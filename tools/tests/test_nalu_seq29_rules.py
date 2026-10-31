@@ -170,6 +170,64 @@ class PostureContinuityR9Tests(unittest.TestCase):
         self.assertEqual(self.sc.posture_continuity_failures(shots)[0], [])
         self.assertEqual(self.sc.posture_class("秦铭盘坐着"), "SIT")
 
+    def _coactor_sits(self):
+        """A shared action is explicit for each actor, not inferred from the group prose."""
+        return [
+            {"shot_id": "S1-01", "scene_id": "S1", "entry_state": "乙站在原处", "completion_state": "乙站定",
+             "prompt_spec": {"cast": [{"character_id": "CHAR-B"}], "action": {"subject_id": "CHAR-B"}}},
+            {"shot_id": "S1-02", "scene_id": "S1", "entry_state": "甲与乙站在平地", "completion_state": "甲与乙各自坐下",
+             "prompt_spec": {"cast": [{"character_id": "CHAR-A"}, {"character_id": "CHAR-B"}], "action": {"subject_id": "CHAR-A"}},
+             "entity_state_delta_evidence": {
+                 "CHAR-A": {"POSTURE": {"entry_code": "STAND", "exit_code": "SIT", "entry": "甲站立", "exit": "甲坐下"}},
+                 "CHAR-B": {"POSTURE": {"entry_code": "STAND", "exit_code": "SIT", "entry": "乙站立", "exit": "乙坐下"}}}},
+            {"shot_id": "S1-03", "scene_id": "S1", "entry_state": "甲坐在原处",
+             "prompt_spec": {"cast": [{"character_id": "CHAR-A"}], "action": {"subject_id": "CHAR-A"}}},
+            {"shot_id": "S1-04", "scene_id": "S1", "entry_state": "乙端正坐在原处",
+             "prompt_spec": {"cast": [{"character_id": "CHAR-B"}], "action": {"subject_id": "CHAR-B"}}},
+        ]
+
+    def test_explicit_coactor_entry_exit_survives_intervening_actor_shot(self):
+        self.assertEqual(self.sc.posture_continuity_failures(self._coactor_sits())[0], [])
+
+    def test_group_prose_without_entity_evidence_does_not_move_all_cast(self):
+        shots = self._coactor_sits()
+        shots[1].pop("entity_state_delta_evidence")
+        self.assertTrue(any(":CHAR-B:STAND->SIT" in f for f in self.sc.posture_continuity_failures(shots)[0]))
+
+    def test_real_jump_after_explicit_coactor_exit_is_still_rejected(self):
+        shots = self._coactor_sits()
+        shots[-1]["entry_state"] = "乙站在原处"
+        self.assertTrue(any(":CHAR-B:SIT->STAND" in f for f in self.sc.posture_continuity_failures(shots)[0]))
+
+    def test_explicit_coactor_entry_is_checked_before_exit_updates_state(self):
+        shots = self._coactor_sits()
+        shots[1]["entity_state_delta_evidence"]["CHAR-B"]["POSTURE"].update(entry_code="SIT", entry="乙坐着")
+        self.assertTrue(any(f.startswith("R9B_ENTRY_POSTURE_JUMP:S1-01->S1-02:CHAR-B:STAND->SIT")
+                            for f in self.sc.posture_continuity_failures(shots)[0]))
+
+    def test_incomplete_entity_evidence_keeps_legacy_subject_only_rule(self):
+        shots = self._coactor_sits()
+        shots[1]["entity_state_delta_evidence"]["CHAR-B"]["POSTURE"] = {"exit_code": "SIT"}
+        self.assertTrue(any(":CHAR-B:STAND->SIT" in f for f in self.sc.posture_continuity_failures(shots)[0]))
+
+    def test_entity_evidence_for_actor_not_in_shot_is_not_consumed(self):
+        shots = self._coactor_sits()
+        shots[1]["prompt_spec"]["cast"] = [{"character_id": "CHAR-A"}]
+        self.assertTrue(any(":CHAR-B:STAND->SIT" in f for f in self.sc.posture_continuity_failures(shots)[0]))
+
+    def test_conflicting_or_unknown_entity_codes_do_not_override_legacy_state(self):
+        for change in ({"exit_code": "STAND"}, {"exit_code": "UNKNOWN"}):
+            with self.subTest(change=change):
+                shots = self._coactor_sits()
+                shots[1]["entity_state_delta_evidence"]["CHAR-B"]["POSTURE"].update(change)
+                self.assertTrue(any(":CHAR-B:STAND->SIT" in f for f in self.sc.posture_continuity_failures(shots)[0]))
+
+    def test_entity_posture_codes_accept_legacy_seated_standing_names(self):
+        shots = self._coactor_sits()
+        for evidence in shots[1]["entity_state_delta_evidence"].values():
+            evidence["POSTURE"].update(entry_code="STANDING", exit_code="SEATED")
+        self.assertEqual(self.sc.posture_continuity_failures(shots)[0], [])
+
 
 class SameSubjectBoundaryTests(unittest.TestCase):
     def test_parity_flags_same_size_same_cast_boundary_only_in_scene(self):

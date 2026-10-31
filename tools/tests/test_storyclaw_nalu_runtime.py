@@ -837,6 +837,64 @@ class StoryClawRuntimeTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             runtime.run_episode(root, runtime_root, "E01", "S3", "S3", False, True)
 
+    def test_historical_identity_plan_preserves_provenance_and_needs_owner_confirmation(self):
+        td, root, runtime_root = self._root()
+        self.addCleanup(td.cleanup)
+        source = self._write_s1_fixture(runtime_root)
+        plan = json.loads(source.read_text())
+        image = runtime_root / "recovered-lead.jpg"
+        image.write_bytes(b"synthetic test fixture, not a real identity")
+        history = runtime_root / "historical-library.json"
+        history.write_text(json.dumps({
+            "schema": "qingshan.asset_library.v1", "episode": "E00",
+            "project_id": "NALU-YEWUJIANG", "assets": {"characters": {"CHAR-LEAD": {
+                "asset_id": "CHAR-LEAD", "category": "characters", "status": "DRAFT",
+                "artifacts": [{"role": "canonical_identity_reference", "sha256": runtime.sha256(image)}],
+            }}},
+        }))
+        review = runtime_root / "current-agent-review.json"
+        review.write_text(json.dumps({
+            "schema": "storyclaw.historical_identity_reference_review.v1",
+            "status": "REUSE_REFERENCE_REVIEWED", "episode": "E01",
+            "series_scope_id": "NALU-YEWUJIANG", "entity_id": "CHAR-LEAD",
+            "source_path": str(image), "source_sha256": runtime.sha256(image),
+            "historical_library_sha256": runtime.sha256(history),
+            "review_scope": "EXACT_REFERENCE_REUSE_ONLY", "reviewer_type": "AGENT",
+            "reviewer_id": "test-agent", "image_actually_viewed": True,
+            "identity_changed": False, "human_review_claimed": False,
+            "historical_owner_approval_claimed": False,
+            "observation": "Synthetic fixture for reference provenance only.",
+            "reviewed_at_utc": "2026-10-31T01:02:03Z",
+        }))
+        reuse = {"library_path": str(history), "library_sha256": runtime.sha256(history),
+                 "current_review_path": str(review), "current_review_sha256": runtime.sha256(review)}
+        plan["character_matches"] = [{
+            "entity_type": "character", "entity_id": "CHAR-LEAD",
+            "source_path": str(image), "source_sha256": runtime.sha256(image),
+            "source_kind": "HISTORICAL_GENERATED_IDENTITY", "media_kind": "portrait",
+            "rights_basis": "Private synthetic fixture.", "historical_identity_reuse": reuse,
+        }]
+        plan["ai_generation_proposals"] = plan["ai_generation_proposals"][1:]
+        plan["total_estimated_credits"] = 13
+        source.write_text(json.dumps(plan))
+        plan_path = runtime.record_asset_plan(runtime_root, "E01", source)
+        with self.assertRaises(SystemExit):
+            runtime._enforce_workflow_policy(runtime_root, "E01", "S3")
+        self._confirm_valid_plan(runtime_root, plan_path)
+        runtime._enforce_workflow_policy(runtime_root, "E01", "S3")
+        sources = runtime_root / "runtime/series/NALU-YEWUJIANG/character_sources"
+        receipt = json.loads((sources / "CONFIRMED_SOURCES_RECEIPT.json").read_text())
+        ref = receipt["historical_identity_references"][0]
+        self.assertEqual(ref["source_kind"], "HISTORICAL_GENERATED_IDENTITY")
+        self.assertEqual(ref["historical_identity_reuse"], reuse)
+        self.assertIs(ref["human_review_claimed"], False)
+        self.assertEqual(Path(ref["path"]).read_bytes(), image.read_bytes())
+        self.assertNotIn("LOCKED", json.dumps(receipt))
+        # Reconfirmation of identical bytes retains the source truth too.
+        self._confirm_valid_plan(runtime_root, plan_path)
+        receipt = json.loads((sources / "CONFIRMED_SOURCES_RECEIPT.json").read_text())
+        self.assertEqual(receipt["historical_identity_references"][0], ref)
+
     def test_confirmed_plan_allows_stage_guard_then_pipeline(self):
         td, root, runtime_root = self._root()
         self.addCleanup(td.cleanup)

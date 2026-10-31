@@ -118,6 +118,45 @@ def shot_subject(shot: dict[str, Any]) -> str:
     return str((cast[0] or {}).get("character_id") or (cast[0] or {}).get("character")) if cast else ""
 
 
+def _entity_posture_pairs(shot: dict[str, Any]) -> dict[str, tuple[str, str]]:
+    """Only complete, explicit per-entity entry/exit evidence updates co-actors.
+
+    Group prose and screen slots do not establish that every cast member moved.
+    Unknown, conflicting or incomplete records leave the legacy subject rule intact.
+    """
+    evidence = shot.get("entity_state_delta_evidence")
+    if not isinstance(evidence, dict):
+        return {}
+    cast_ids = {str(row.get("character_id") or row.get("character") or "")
+                for row in (shot.get("prompt_spec") or {}).get("cast") or [] if isinstance(row, dict)}
+    code_classes = {cls: cls for cls, _ in POSTURE_CLASSES}
+    code_classes.update(STANDING="STAND", SEATED="SIT", SITTING="SIT", KNEELING="KNEEL",
+                        CROUCHING="CROUCH", LYING="LIE")
+
+    def state_class(record: dict[str, Any], side: str) -> str | None:
+        code = record.get(f"{side}_code")
+        text = record.get(side)
+        text_cls = posture_class(text) if isinstance(text, str) else None
+        if code is None or code == "":
+            return text_cls
+        code_cls = code_classes.get(str(code).strip().upper())
+        if not code_cls or (text_cls and text_cls != code_cls):
+            return None
+        return code_cls
+
+    result: dict[str, tuple[str, str]] = {}
+    for entity_id, row in evidence.items():
+        if not entity_id or entity_id not in cast_ids or not isinstance(row, dict):
+            continue
+        record = row.get("POSTURE")
+        if not isinstance(record, dict):
+            continue
+        entry, exit_ = state_class(record, "entry"), state_class(record, "exit")
+        if entry and exit_:
+            result[entity_id] = (entry, exit_)
+    return result
+
+
 def posture_continuity_failures(shots: list[dict[str, Any]]) -> tuple[list[str], list[str]]:
     """R9 (D-68): inside a scene, a character's posture persists from the last state text that named it;
     the next shot's ENTRY posture for the same character must equal it — the change is authored INSIDE
@@ -131,21 +170,23 @@ def posture_continuity_failures(shots: list[dict[str, Any]]) -> tuple[list[str],
             posture = {}
         subject = shot_subject(shot)
         entry_cls = posture_class(shot.get("entry_state"))
+        exit_cls = posture_class(shot.get("completion_state"))
+        entries = {subject: entry_cls} if subject and entry_cls else {}
+        exits = {subject: exit_cls} if subject and exit_cls else {}
+        for entity_id, (entry, exit_) in _entity_posture_pairs(shot).items():
+            entries[entity_id], exits[entity_id] = entry, exit_
         if prev is not None and shot.get("scene_id") == prev.get("scene_id"):
             pe = ((prev.get("state_delta_evidence") or {}).get("POSTURE") or {})
             ne = ((shot.get("state_delta_evidence") or {}).get("POSTURE") or {})
             if pe.get("exit_code") and ne.get("entry_code") and pe["exit_code"] != ne["entry_code"] and shot_subject(prev) == subject:
                 warnings.append(f"R9A_POSTURE_CODE_NOT_CONTINUOUS:{prev.get('shot_id')}->{shot.get('shot_id')}:{pe['exit_code']}!={ne['entry_code']}")
-            known = posture.get(subject)
-            if known and entry_cls and entry_cls != known:
-                failures.append(f"R9B_ENTRY_POSTURE_JUMP:{prev.get('shot_id')}->{shot.get('shot_id')}:{subject}:{known}->{entry_cls}")
-        # update the character's posture from this shot's texts (entry first, completion last wins)
-        if subject:
-            if entry_cls:
-                posture[subject] = entry_cls
-            exit_cls = posture_class(shot.get("completion_state"))
-            if exit_cls:
-                posture[subject] = exit_cls
+            for entity_id, entry in entries.items():
+                known = posture.get(entity_id)
+                if known and entry != known:
+                    failures.append(f"R9B_ENTRY_POSTURE_JUMP:{prev.get('shot_id')}->{shot.get('shot_id')}:{entity_id}:{known}->{entry}")
+        # Check every explicit entry before applying any exit; the transition is inside the shot.
+        posture.update(entries)
+        posture.update(exits)
         prev = shot
     return failures, warnings
 

@@ -28,6 +28,9 @@
 #   paid_stage.sh <EPISODE> <FROM_STAGE> <UNTIL_STAGE>
 #   paid_stage.sh E11 S5 S5
 #   paid_stage.sh E11 S6 S6
+#   paid_stage.sh E11 S3 S3 --s3-subjects CHAR-A,CHAR-B
+#       Narrow S3 to exactly these subject ids (e.g. base plates only). No permission is added;
+#       the core still authorizes and deduplicates the filtered plan through its normal gates.
 #
 #   paid_stage.sh --check <EPISODE>            print the budget position, spend nothing
 #
@@ -51,6 +54,7 @@ die() { printf 'paid_stage: %s\n' "$*" >&2; exit "${2:-3}"; }
 
 usage() {
   printf 'usage: paid_stage.sh <EPISODE> <FROM_STAGE> <UNTIL_STAGE>\n' >&2
+  printf '       paid_stage.sh <EPISODE> S3 S3 --s3-subjects <ID[,ID...]>\n' >&2
   printf '       paid_stage.sh --check <EPISODE>\n' >&2
   printf '       paid_stage.sh <EPISODE> --ab-variant <variant_manifest.json>\n' >&2
   exit 2
@@ -59,14 +63,26 @@ usage() {
 [ $# -ge 2 ] || usage
 CHECK_ONLY=0
 AB_VARIANT=""
-if [ "$1" = "--check" ]; then CHECK_ONLY=1; EPISODE="$2"
+S3_SUBJECT_ARGS=()
+if [ "$1" = "--check" ]; then
+  [ $# -eq 2 ] || usage
+  CHECK_ONLY=1; EPISODE="$2"
 elif [ "$2" = "--ab-variant" ]; then
   [ $# -eq 3 ] && [ -n "$3" ] || usage
   EPISODE="$1"; AB_VARIANT="$3"
 else
-  [ $# -eq 3 ] || usage
-  case "$2$3" in *--*) usage ;; esac
+  [ $# -eq 3 ] || [ $# -eq 5 ] || usage
+  case "$2" in S[1-8]) ;; *) usage ;; esac
+  case "$3" in S[1-8]) ;; *) usage ;; esac
   EPISODE="$1"; FROM_STAGE="$2"; UNTIL_STAGE="$3"
+  [ "${FROM_STAGE#S}" -le "${UNTIL_STAGE#S}" ] || usage
+  if [ $# -eq 5 ]; then
+    [ "$FROM_STAGE" = S3 ] && [ "$UNTIL_STAGE" = S3 ] && [ "$4" = --s3-subjects ] || usage
+    # One literal comma-separated value: no shell syntax, paths, blanks, empty ids or
+    # option injection. Do not split/rewrite it before forwarding to argparse.
+    [[ "$5" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*(,[a-zA-Z0-9][a-zA-Z0-9_.-]*)*$ ]] || usage
+    S3_SUBJECT_ARGS=(--s3-subjects "$5")
+  fi
 fi
 case "$EPISODE" in E[0-9][0-9]) ;; *) die "episode must look like E11, got '$EPISODE'" 2 ;; esac
 
@@ -157,4 +173,5 @@ FORCE_ARGS=()
 if [ "${NALU_PAID_FORCE:-0}" = "1" ]; then FORCE_ARGS=(--force); fi
 echo "paid_stage: $EPISODE $FROM_STAGE..$UNTIL_STAGE --paid ${FORCE_ARGS[*]:-} (order seq=$NALU_PAID_ORDER_SEQ, owner=$NALU_LINE_OWNER_ID)"
 "$VENV" "$ENGINE_ROOT/lines/nalu/runtime/tools/nalu_pipeline.py" run \
-  --episode "$EPISODE" --from "$FROM_STAGE" --until "$UNTIL_STAGE" --paid ${FORCE_ARGS[@]+"${FORCE_ARGS[@]}"}
+  --episode "$EPISODE" --from "$FROM_STAGE" --until "$UNTIL_STAGE" --paid ${FORCE_ARGS[@]+"${FORCE_ARGS[@]}"} \
+  ${S3_SUBJECT_ARGS[@]+"${S3_SUBJECT_ARGS[@]}"}

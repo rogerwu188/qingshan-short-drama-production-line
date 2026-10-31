@@ -1147,7 +1147,12 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
         )
         if role in {"ADMITTED_NEW_EVENT_ENTRY_STATE", "PREVIOUS_UNIT_FINAL_FRAME", "IDENTITY_OR_PROP_REANCHOR"}:
             entity = ""
-        if entity and not role_is_identity:
+        if entity and role == "CREATURE_REFERENCE":
+            reference_lines.append(
+                f"@Image{index}: creature appearance reference for {entity}; not a human face or wardrobe "
+                "identity. This reference does not place the creature in frame; follow the authored presence."
+            )
+        elif entity and not role_is_identity:
             # A geometry / location / prop plate: it carries no face, so it must
             # not be described as an identity lock.  Previously every binding was
             # rendered as "exclusive identity of X", which is what let a plate in
@@ -1360,6 +1365,10 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
     voice_rows = []
     for index, row in enumerate(crossmodal_rows, 1):
         line = (
+            f"{row['provider_entity_label']} is the offscreen creature {row['subject_token']} with appearance "
+            f"reference {row['image_slot']} and exclusive diegetic voice {row['audio_slot']}; "
+            "no visible lip owner and no human may speak its line"
+        ) if row.get("audio_route") == "NATIVE_DIEGETIC_OFFSCREEN" else (
             f"{row['provider_entity_label']} is {row['subject_token']} with identity {row['image_slot']}, "
             f"lip owner {row['speaker_slot']} and exclusive voice {row['audio_slot']}; never reassign this chain"
         )

@@ -13,6 +13,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
+try:
+    from tools.creature_voice_contract import native_creature_references, NATIVE_DIEGETIC_OFFSCREEN
+except ImportError:
+    from creature_voice_contract import native_creature_references, NATIVE_DIEGETIC_OFFSCREEN
+
 
 POLICY = "qingshan.h3_crossmodal_speaker_gate.v1_atomic_speaker_turn"
 _AUDIO_SLOT = re.compile(r"^@(?:音频|Audio)(\d+)$", re.IGNORECASE)
@@ -49,6 +54,10 @@ def evaluate(unit: dict[str, Any]) -> dict[str, Any]:
         }
 
     failures: list[str] = []
+    try:
+        native_creatures = native_creature_references(unit.get("character_entities") or [])
+    except ValueError as exc:
+        return {"schema": POLICY, "source_id": source_id, "status": "FAIL", "bindings": [], "failures": [str(exc)]}
     speakers = _dialogue_speakers(unit)
     if len(speakers) > 1:
         failures.append(
@@ -103,14 +112,21 @@ def evaluate(unit: dict[str, Any]) -> dict[str, Any]:
             failures.append(f"H3_SPEAKER_SUBJECT_BINDING_MISSING:{source_id}:{speaker}")
             continue
 
+        visual_entity_id = native_creatures.get(character_id, character_id)
+        if character_id in native_creatures and (voice.get("visible_speaker") or voice.get("lip_sync")):
+            failures.append(f"H3_CREATURE_NATIVE_VOICE_MUST_BE_OFFSCREEN:{source_id}:{character_id}")
+            continue
         matches = [
             row for row in identity_rows
-            if str(row.get("entity_id") or "").strip() == character_id
+            if str(row.get("entity_id") or "").strip() == visual_entity_id
         ]
         if len(matches) != 1:
             failures.append(
                 f"H3_SPEAKER_IMAGE_BINDING_COUNT:{source_id}:{speaker}:{character_id}:{len(matches)}"
             )
+            continue
+        if character_id in native_creatures and str(matches[0].get("role") or "") != "CREATURE_REFERENCE":
+            failures.append(f"H3_CREATURE_NATIVE_REFERENCE_ROLE_INVALID:{source_id}:{visual_entity_id}")
             continue
         reference_index = matches[0].get("reference_index")
         if type(reference_index) is not int or reference_index < 1:
@@ -144,6 +160,8 @@ def evaluate(unit: dict[str, Any]) -> dict[str, Any]:
         bindings.append({
             "speaker": speaker,
             "character_id": character_id,
+            **({"visual_entity_id": visual_entity_id, "audio_route": NATIVE_DIEGETIC_OFFSCREEN}
+               if character_id in native_creatures else {}),
             "provider_entity_label": label,
             "subject_token": subject,
             "image_slot": image_slot,

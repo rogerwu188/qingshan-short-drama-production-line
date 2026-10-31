@@ -923,6 +923,76 @@ def subtitles_ass_path(ctx: Any) -> Path:
     return ctx.p.assembly / f"{ctx.episode}_subtitles_{ctx_language(ctx)}.ass"
 
 
+def portable_asset_plan_admission(ctx: Any, sid: str) -> dict[str, Any]:
+    """Revalidate the existing confirmed-plan gate on the actual core path.
+
+    An environment-selected legacy profile cannot downgrade a configured portable
+    project or a non-historical series. No approval is created here; the existing
+    validator reopens current layer, plan and external confirmation-receipt bytes.
+    """
+    if sid not in {"S3", "S4", "S5", "S6", "S7", "S8"}:
+        return {"status": "NOT_APPLICABLE"}
+    paths = getattr(ctx, "p", None)
+    scope_id = str((getattr(paths, "scope", None) or {}).get("scope_id") or "")
+    configs = [getattr(ctx, "config", {}) or {}, read_json(CONFIG_PATH, {}) or {}]
+    scopes = read_json(RUNTIME / "runtime/series_scopes.json", {}) or {}
+    bound_scope = str((scopes.get("episodes") or {}).get(getattr(ctx, "episode", ""))
+                      or scopes.get("default_scope") or "")
+    current = _policy.is_current() or bool(scope_id and scope_id != _scope.DEFAULT_SCOPE_ID)
+    current = current or bool(bound_scope and bound_scope != _scope.DEFAULT_SCOPE_ID)
+    for config in configs:
+        storyclaw = config.get("storyclaw") or {}
+        profile = str(storyclaw.get("policy_profile") or "").strip().upper()
+        # Invalid nonempty profiles must not silently become historical replay.
+        current = current or bool(profile and profile != _policy.LEGACY)
+        declared = str(storyclaw.get("series_scope_id") or "")
+        current = current or bool(declared and declared != _scope.DEFAULT_SCOPE_ID)
+    if not current:
+        return {"status": "NOT_APPLICABLE", "policy": _policy.LEGACY}
+    try:
+        # The wrapper owns this existing gate; import lazily to preserve legacy
+        # replay without duplicating its confirmation/schema/authoring rules.
+        import storyclaw_nalu_runtime as asset_runtime
+
+        if bound_scope and bound_scope != scope_id:
+            raise ValueError("ASSET_PLAN_EPISODE_SCOPE_DIFFERS_FROM_CORE")
+        context = asset_runtime._asset_gate_context(RUNTIME, ctx.episode)
+        if context["series_scope_id"] != scope_id:
+            raise ValueError("ASSET_PLAN_SCOPE_DIFFERS_FROM_CORE")
+        expected_layers = context["plan_kwargs"]["layer_paths"]
+        actual_layers = paths.layers()
+        for key, expected in expected_layers.items():
+            if Path(actual_layers[key]).resolve() != expected.resolve():
+                raise ValueError(f"ASSET_PLAN_LAYER_DIFFERS_FROM_CORE:{key}")
+        asset_runtime._enforce_workflow_policy(RUNTIME, ctx.episode, sid)
+        plan_path = context["plan_path"]
+        # Re-read and bind the exact plan to the just-validated confirmation.
+        plan = read_json(plan_path, None)
+        confirmation = read_json(context["confirmation_path"], None)
+        plan_sha = sha256_file(plan_path)
+        if not isinstance(plan, dict) or not isinstance(confirmation, dict) \
+                or confirmation.get("asset_plan_sha256") != plan_sha:
+            raise ValueError("ASSET_PLAN_CHANGED_DURING_ADMISSION")
+        raw_subset = str(getattr(getattr(ctx, "args", None), "s3_subjects", "") or "")
+        if sid == "S3" and raw_subset:
+            subset = raw_subset.split(",")
+            if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", value) for value in subset):
+                raise ValueError("S3_SUBJECTS_INVALID")
+            allowed = {
+                str(row.get("entity_id") or "")
+                for field in ("character_matches", "scene_matches", "prop_matches", "ai_generation_proposals")
+                for row in plan.get(field, []) if isinstance(row, dict)
+            }
+            missing = sorted(set(subset) - allowed)
+            if missing:
+                raise ValueError("S3_SUBJECTS_OUTSIDE_CONFIRMED_PLAN:" + ",".join(missing))
+        return {"status": PASS, "asset_plan_sha256": plan_sha,
+                "asset_plan_path": str(plan_path), "series_scope_id": scope_id}
+    except (Exception, SystemExit) as exc:
+        return {"status": BLOCKED, "blocker": "CONFIRMED_ASSET_PLAN_REQUIRED",
+                "failures": [str(exc)]}
+
+
 class Ctx:
     def __init__(self, episode: str, args: argparse.Namespace) -> None:
         self.episode = episode
@@ -1248,6 +1318,13 @@ class Ctx:
                 "blocker": "PAID_AUTHORITY_NOT_VALID_FOR_STAGE", "failures": failures,
                 "argv": argv, "argv_shell": q(argv), "planned_credits": planned_credits,
             }
+
+        admission = portable_asset_plan_admission(self, sid)
+        if admission["status"] == BLOCKED:
+            self.say("!! BLOCKED confirmed asset plan refused " + name + ": "
+                     + "; ".join(admission["failures"]))
+            return BLOCKED, {"name": name, "paid": self.paid_enabled,
+                             "exit_code": 5, "argv": argv, **admission}
 
         budget = self.budget_check(planned_credits, label=name,
                                    reserve=self.paid_enabled and not self.dry)
@@ -9603,6 +9680,15 @@ def run_episode(ctx: Ctx) -> int:
     exit_code = 0
     for sid in selected:
         row = ctx.stage_state(sid)
+        admission = portable_asset_plan_admission(ctx, sid)
+        if admission["status"] == BLOCKED:
+            row.update({"status": BLOCKED, "blockers": admission["failures"],
+                        "details": {"asset_plan_admission": admission}})
+            ctx.state["current_stage"] = sid
+            ctx.state["overall_status"] = BLOCKED
+            ctx.save_state()
+            ctx.say("!! BLOCKED before " + sid + ": " + "; ".join(admission["failures"]))
+            return 2
         fingerprint = FINGERPRINTS.get(sid, lambda _c: None)(ctx)
         if (not ctx.force and row.get("status") in TERMINAL_OK
                 and (fingerprint is None or fingerprint == row.get("input_fingerprint"))

@@ -31,13 +31,16 @@ from typing import Any, Collection, Mapping, Sequence
 
 try:
     from tools.image_model_policy import allowed_image_models
+    from tools.creature_voice_contract import needs_human_identity_plate, native_creature_references
 except ModuleNotFoundError:
     from image_model_policy import allowed_image_models
+    from creature_voice_contract import needs_human_identity_plate, native_creature_references
 
 
 PLAN_SCHEMA = "storyclaw.asset_match_plan.v2"
 SCRIPT_EVIDENCE_SCHEMA = "storyclaw.script_evidence.v2"
 CONFIRMATION_RECEIPT_SCHEMA = "storyclaw.asset_plan_confirmation_receipt.v1"
+HISTORICAL_REVIEW_SCHEMA = "storyclaw.historical_identity_reference_review.v1"
 REPORT_SCHEMA = "storyclaw.asset_plan_gate.v1"
 LAYER_NAMES = (
     "narrative_canonical",
@@ -56,6 +59,10 @@ DEFAULT_ALLOWED_GENERATION_MODELS = frozenset(allowed_image_models())
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 _PHOTO_KINDS = {"photo", "portrait", "reference_photo", "still_photo"}
 _USER_UPLOAD_KINDS = {"user_upload", "uploaded_by_user"}
+_HISTORICAL_IDENTITY_KIND = "historical_generated_identity"
+_HISTORICAL_LIBRARY_SCHEMAS = {
+    "qingshan.asset_library.v1", "ai_drama.production_asset_library.v1",
+}
 
 
 class AssetPlanRefused(RuntimeError):
@@ -339,15 +346,23 @@ def extract_requirements(contract: Mapping[str, Any]) -> dict[str, list[str]]:
     The first character is the schema-defined protagonist fallback when the
     optional ``protagonist_ids`` list is absent.
     """
-    characters = [
-        _entity_id(row, ("character_id", "entity_id", "id"))
-        for row in (contract.get("character_entities") or [])
-    ]
+    try:
+        entities = contract.get("character_entities") or []
+        characters = [
+            _entity_id(row, ("character_id", "entity_id", "id"))
+            for row in entities
+            if not isinstance(row, dict) or needs_human_identity_plate(row)
+        ]
+        # Offscreen native creatures still require their exact visual card;
+        # ordinary VO narration does not require a human face reference.
+        creature_visuals = list(native_creature_references(entities).values())
+    except (ValueError, AttributeError) as exc:
+        raise AssetPlanRefused(f"GENERATION_CONTRACT_CREATURE_INVALID:{exc}") from exc
     scenes = [
         _entity_id(row, ("scene_id", "id"))
         for row in (contract.get("scene_states") or [])
     ]
-    props: list[str | None] = []
+    props: list[str | None] = list(creature_visuals)
     for shot in contract.get("shots") or []:
         if not isinstance(shot, dict):
             props.append(None)
@@ -457,6 +472,129 @@ def _matched_rows(
             elif sha256_file(path) != expected_sha:
                 failures.append(f"MATCH_SOURCE_SHA256_MISMATCH:{kind}:{entity_id}")
     return matches
+
+
+def _historical_identity_reuse(
+    row: Mapping[str, Any], *, episode: str, series_scope_id: str,
+    character: Mapping[str, Any], roots: Sequence[Path], failures: list[str],
+) -> bool:
+    """Validate reference-only reuse, not owner approval or a new identity QA.
+
+    Historical libraries are provenance, never acceptance authority: LOCKED and
+    qa.status are deliberately not consumed. A current, explicitly AGENT review
+    may replace an unavailable old review, but not the old image's byte identity.
+    The complete plan still needs its independent line-owner confirmation.
+    """
+    entity_id = str(row.get("entity_id") or "")
+    start = len(failures)
+
+    def fail(reason: str) -> None:
+        failures.append(f"HISTORICAL_IDENTITY_{reason}:{entity_id}")
+
+    reuse = row.get("historical_identity_reuse")
+    if not isinstance(reuse, dict):
+        fail("EVIDENCE_MISSING")
+        return False
+    if row.get("entity_type") != "character":
+        fail("NOT_CHARACTER")
+    if str(row.get("media_kind") or "").lower() not in _PHOTO_KINDS:
+        fail("NOT_IMAGE_REFERENCE")
+    source = character.get("identity_source")
+    source_mode = source.get("mode") if isinstance(source, dict) else None
+    if (
+        source_mode not in (None, "EXISTING_REFERENCE_REVIEW_REQUIRED", "PRIOR_APPROVED_REFERENCE", "HISTORICAL_REUSE")
+        or character.get("identity_binding_status") == "AUTHORIZED_TO_CREATE_PENDING_OWNER_IMAGE_REVIEW"
+    ):
+        fail("CURRENT_CONTRACT_REQUIRES_NEW_IDENTITY_OR_OWNER_REVIEW")
+
+    def document(prefix: str) -> dict[str, Any] | None:
+        raw = reuse.get(f"{prefix}_path")
+        path = Path(raw).expanduser() if isinstance(raw, str) and raw else Path()
+        if not path.is_absolute() or not path.is_file() or not _inside(path, roots):
+            fail(f"{prefix.upper()}_NOT_PRIVATE_FILE")
+            return None
+        digest = reuse.get(f"{prefix}_sha256")
+        if not isinstance(digest, str) or not _SHA256_RE.fullmatch(digest) or sha256_file(path) != digest:
+            fail(f"{prefix.upper()}_SHA256_MISMATCH")
+            return None
+        value = _json(path)
+        if not isinstance(value, dict):
+            fail(f"{prefix.upper()}_JSON_INVALID")
+            return None
+        return value
+
+    library = document("library")
+    if library is not None:
+        if library.get("schema") not in _HISTORICAL_LIBRARY_SCHEMAS:
+            fail("LIBRARY_SCHEMA_INVALID")
+        # project_id is the scope field in the two supported legacy schemas.
+        scopes = [library[key] for key in ("project_id", "series_scope_id") if key in library]
+        if not scopes or any(scope != series_scope_id for scope in scopes):
+            fail("LIBRARY_SCOPE_MISMATCH")
+        old_episode = str(library.get("episode") or "")
+        if (
+            not re.fullmatch(r"E\d+", old_episode)
+            or not re.fullmatch(r"E\d+", str(episode))
+            or int(old_episode[1:]) >= int(episode[1:])
+        ):
+            fail("LIBRARY_NOT_PRIOR_EPISODE")
+        assets = library.get("assets")
+        characters = assets.get("characters") if isinstance(assets, dict) else None
+        old_row = characters.get(entity_id) if isinstance(characters, dict) else None
+        if not isinstance(old_row, dict) or old_row.get("asset_id") != entity_id or old_row.get("category") != "characters":
+            fail("LIBRARY_CHARACTER_MISMATCH")
+        else:
+            artifacts = old_row.get("artifacts")
+            refs = list(artifacts) if isinstance(artifacts, list) else []
+            refs.append(old_row.get("canonical_identity_reference"))
+            def identity_reference(ref: Any) -> bool:
+                if not isinstance(ref, dict) or ref.get("sha256") != row.get("source_sha256"):
+                    return False
+                role = str(ref.get("role") or "").lower()
+                if role in {"canonical_identity_reference", "identity_reference"}:
+                    return True
+                # Legacy single-panel crops predate role; require their explicit
+                # character-bound, non-generative derivation, not just a filename.
+                derivation = ref.get("derivation")
+                return (
+                    not role and ref.get("view") == "FRONT_PANEL"
+                    and isinstance(derivation, dict)
+                    and derivation.get("entity_id") == entity_id
+                    and derivation.get("sha256") == row.get("source_sha256")
+                    and derivation.get("operation") == "CROP_ONLY_NO_GENERATION"
+                )
+            if not any(identity_reference(ref) for ref in refs):
+                fail("LIBRARY_REFERENCE_SHA_OR_ROLE_MISMATCH")
+
+    review = document("current_review")
+    if review is not None:
+        expected = {
+            "schema": HISTORICAL_REVIEW_SCHEMA,
+            "status": "REUSE_REFERENCE_REVIEWED",
+            "episode": episode,
+            "series_scope_id": series_scope_id,
+            "entity_id": entity_id,
+            "source_path": row.get("source_path"),
+            "source_sha256": row.get("source_sha256"),
+            "historical_library_sha256": reuse.get("library_sha256"),
+            "review_scope": "EXACT_REFERENCE_REUSE_ONLY",
+            "reviewer_type": "AGENT",
+        }
+        for field, value in expected.items():
+            if review.get(field) != value:
+                fail(f"REVIEW_FIELD_MISMATCH:{field}")
+        for field, value in {
+            "image_actually_viewed": True, "identity_changed": False,
+            "human_review_claimed": False, "historical_owner_approval_claimed": False,
+        }.items():
+            if review.get(field) is not value:
+                fail(f"REVIEW_FIELD_MISMATCH:{field}")
+        for field in ("reviewer_id", "observation"):
+            if not isinstance(review.get(field), str) or not review[field].strip():
+                fail(f"REVIEW_FIELD_MISSING:{field}")
+        if not _valid_utc_timestamp(review.get("reviewed_at_utc")):
+            fail("REVIEW_TIMESTAMP_INVALID")
+    return len(failures) == start
 
 
 def _proposal_rows(
@@ -606,6 +744,25 @@ def validate_asset_plan(
             elif covered > 1:
                 failures.append(f"REQUIRED_ENTITY_AMBIGUOUS:{kind}:{entity_id}")
 
+    historical_matches: set[str] = set()
+    character_rows = {
+        _entity_id(row, ("character_id", "entity_id", "id")): row
+        for row in (contract.get("character_entities") or [])
+        if isinstance(row, dict)
+    } if isinstance(contract, dict) else {}
+    for kind in ENTITY_TYPES:
+        for entity_id, row in matches[kind].items():
+            source_kind = str(row.get("source_kind") or row.get("source_origin") or "").strip().lower()
+            if source_kind == _HISTORICAL_IDENTITY_KIND:
+                if _historical_identity_reuse(
+                    row, episode=episode, series_scope_id=series_scope_id,
+                    character=character_rows.get(entity_id, {}),
+                    roots=roots, failures=failures,
+                ):
+                    historical_matches.add(entity_id)
+            elif "historical_identity_reuse" in row:
+                failures.append(f"HISTORICAL_IDENTITY_SOURCE_KIND_MISMATCH:{entity_id}")
+
     for lead in requirements["protagonists"]:
         if lead in proposals["character"]:
             continue
@@ -614,7 +771,7 @@ def validate_asset_plan(
         source_kind = str(
             row.get("source_kind") or row.get("source_origin") or ""
         ).strip().lower()
-        if media_kind not in _PHOTO_KINDS or source_kind not in _USER_UPLOAD_KINDS:
+        if lead not in historical_matches and (media_kind not in _PHOTO_KINDS or source_kind not in _USER_UPLOAD_KINDS):
             failures.append(f"PROTAGONIST_REQUIRES_USER_PHOTO_OR_AI:{lead}")
 
     declared_total = _decimal(plan.get("total_estimated_credits"))

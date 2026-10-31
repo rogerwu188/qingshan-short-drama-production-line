@@ -5,6 +5,7 @@ prints, matching the injectable-clock design so CI stays fast.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import tempfile
 import unittest
@@ -125,6 +126,81 @@ class RunOptInTests(unittest.TestCase):
                                        {"answer": "INBOX:giggle_tail5s", "reason": "ANSWERED"}, opt_in.now())
         second = json.loads(self.manifest_path.read_text(encoding="utf-8"))["ad_slot"]
         self.assertEqual(first, second)  # second write was a no-op — already present
+
+    def _seal_manifest(self) -> dict:
+        active = {"status": "SEALED", "episode": "E08", "writer_run_id": "fixture-run",
+                  "layers": {"writer_manifest": {"path": str(self.manifest_path),
+                      "sha256": hashlib.sha256(self.manifest_path.read_bytes()).hexdigest()}}}
+        opt_in.write_json(self.root / "ACTIVE_WRITER_HANDOFF.json", active)
+        return active
+
+    def test_sealed_manifest_policy_default_is_runtime_only(self) -> None:
+        active = self._seal_manifest()
+        before = self.manifest_path.read_bytes()
+        opt_in.write_json(self.policy_path, {"ask": False, "default": "INBOX:fixture"})
+        decision = self._run(clock=FakeClock())
+        self.assertEqual(decision, {"answer": "INBOX:fixture", "reason": "POLICY_SKIP_NO_ASK"})
+        self.assertEqual(self.manifest_path.read_bytes(), before)
+        entry = opt_in.read_json(self.ledger)["entries"][0]
+        self.assertEqual(entry["resolved"], decision)
+        self.assertEqual(entry["writer_binding"]["manifest_sha256"],
+                         active["layers"]["writer_manifest"]["sha256"])
+
+    def test_sealed_manifest_explicit_answer_is_runtime_only(self) -> None:
+        self._seal_manifest()
+        before = self.manifest_path.read_bytes()
+        opt_in.write_json(self.prompts / "E08_AD_ANSWER.json",
+                          {"episode": "E08", "answer": "BRIEF:fixture"})
+        decision = self._run(clock=FakeClock())
+        self.assertEqual(decision, {"answer": "BRIEF:fixture", "reason": "ANSWERED"})
+        self.assertEqual(self.manifest_path.read_bytes(), before)
+
+    def test_sealed_crash_replay_recovers_same_decision_without_duplicate_event(self) -> None:
+        self._seal_manifest()
+        opt_in.write_json(self.policy_path, {"ask": False, "default": "INBOX:fixture"})
+        first = self._run(clock=FakeClock())
+        before = self.ledger.read_bytes()
+        # Simulate lost pipeline state. Policy/late answer changes belong to S7,
+        # not to a repeat of the original pre-S1 decision.
+        opt_in.write_json(self.policy_path, {"ask": True, "default": "NONE"})
+        opt_in.write_json(self.prompts / "E08_AD_ANSWER.json", {"episode": "E08", "answer": "NONE"})
+        clock = FakeClock()
+        self.assertEqual(self._run(clock=clock), first)
+        self.assertEqual(self.ledger.read_bytes(), before)
+        self.assertEqual(clock.sleeps, [])
+        self.assertFalse((self.prompts / "E08_AD_PROMPT.json").exists())
+
+    def test_stale_sealed_manifest_is_not_rewritten_or_resealed(self) -> None:
+        self._seal_manifest()
+        self.manifest_path.write_text('{"changed":true}\n', encoding="utf-8")
+        before = self.manifest_path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "SEALED_WRITER_MANIFEST_SHA_MISMATCH"):
+            self._run(clock=FakeClock())
+        self.assertEqual(self.manifest_path.read_bytes(), before)
+        self.assertFalse(self.ledger.exists())
+
+    def test_corrupt_active_handoff_does_not_fall_back_to_legacy_write(self) -> None:
+        (self.root / "ACTIVE_WRITER_HANDOFF.json").write_text('{"broken":', encoding="utf-8")
+        before = self.manifest_path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "ACTIVE_WRITER_HANDOFF_INVALID"):
+            self._run(clock=FakeClock())
+        self.assertEqual(self.manifest_path.read_bytes(), before)
+
+    def test_unsealed_handoff_retains_legacy_write(self) -> None:
+        active = self._seal_manifest()
+        active["status"] = "AUTHORING"
+        opt_in.write_json(self.root / "ACTIVE_WRITER_HANDOFF.json", active)
+        opt_in.write_json(self.policy_path, {"ask": False, "default": "NONE"})
+        self._run(clock=FakeClock())
+        self.assertIn("ad_slot", opt_in.read_json(self.manifest_path))
+
+    def test_different_legacy_manifest_in_same_directory_is_not_treated_as_sealed(self) -> None:
+        active = self._seal_manifest()
+        active["layers"]["writer_manifest"]["path"] = str(self.root / "another_manifest.json")
+        opt_in.write_json(self.root / "ACTIVE_WRITER_HANDOFF.json", active)
+        opt_in.write_json(self.policy_path, {"ask": False, "default": "NONE"})
+        self._run(clock=FakeClock())
+        self.assertIn("ad_slot", opt_in.read_json(self.manifest_path))
 
 
 class RecheckBeforeS7Tests(unittest.TestCase):

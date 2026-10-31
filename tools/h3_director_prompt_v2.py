@@ -208,12 +208,14 @@ def subject_sources(unit: dict[str, Any]) -> list[dict[str, Any]]:
     texts (any language): the renderer keeps the English ones, the English-contract request asks for the rest.
     """
     catalog = _catalog(unit)
+    from tools.creature_voice_contract import native_creature_references
+    native_creatures = native_creature_references(unit.get("character_entities") or [])
     wardrobe = _wardrobe_rows(unit)
     rows: dict[str, dict[str, Any]] = {}
     for spec in unit.get("ordered_prompt_specs") or []:
         for member in spec.get("cast") or []:
             cid = str(member.get("character_id") or member.get("character") or "")
-            if not cid or cid in rows:
+            if not cid or cid in rows or cid in native_creatures:
                 continue
             entity = catalog.get(cid) or {}
             dress = wardrobe.get(cid) or wardrobe.get(str(member.get("character") or "")) or {}
@@ -420,7 +422,12 @@ def _reference_lines(unit: dict[str, Any], plan: dict[str, Any], *, onscreen: se
             entity = ""
         if exact_first_frame and index == 1 and role in _OPENING_FRAME_ROLES:
             entity = ""  # the start frame, never an identity line (identity lines only for identity/sheet roles)
-        if entity and identity:
+        if entity and role == "CREATURE_REFERENCE":
+            line = f"@Image{index} shows {entity}'s creature appearance, not a human facial identity."
+            if entity_id not in onscreen:
+                line += f" {entity} is an offscreen sound source and stays out of frame in this clip."
+            lines.append(line)
+        elif entity and identity:
             body = "face and body" if entity_id.startswith("CHAR-") or not entity_id else "look"
             face_crop = index > 1 and str(ref.get("path") or "") in face_only
             line = (f"@Image{index} is {v1.reference_sheet_clause(entity)}." if v1.is_reference_sheet(ref)

@@ -47,7 +47,9 @@ class FakeCtx:
             grouping_plan=pre / f"{EP}_VIDEO_UNIT_GROUPING_PLAN_V1.json",
             video_transaction=pre / f"{EP}_VIDEO_TRANSACTION_MANIFEST_V1.json",
             grouped_seedance=pre / f"{EP}_GROUPED_SEEDANCE_MANIFEST_V1.json",
-            logs=root / "logs", scope={"scope_id": "lab"})
+            # This fixture exercises historical A/B dispatch, not portable
+            # project admission (covered by CoreConfirmedAssetPlanTests).
+            logs=root / "logs", scope={"scope_id": "NALU-YEWUJIANG"})
         self.p.logs.mkdir(parents=True, exist_ok=True)
         self.run_id = "TESTRUN"
         self.cap = 1800
@@ -140,7 +142,8 @@ class AbVariantEntryTests(unittest.TestCase):
             mock.patch.object(pipeline, "ab_variant_registration", lambda _ctx, _task: None),
             mock.patch.object(pipeline, "ab_task_bound", lambda _ctx, _task: False),
             mock.patch.object(pipeline, "archive_credit_statement", lambda *_a, **_k: None),
-            mock.patch.dict(os.environ, {"GIGGLE_API_KEY": "test-placeholder-not-a-key"}),
+            mock.patch.dict(os.environ, {"GIGGLE_API_KEY": "test-placeholder-not-a-key",
+                                         "NALU_POLICY_PROFILE": "LEGACY_EPISODE_COMPAT"}),
         ]
         for patch in patches:
             patch.start()

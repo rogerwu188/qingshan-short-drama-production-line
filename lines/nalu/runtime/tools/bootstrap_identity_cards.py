@@ -64,6 +64,7 @@ if str(ENGINE_ROOT) not in sys.path:
     sys.path.insert(0, str(ENGINE_ROOT))
 
 from tools.image_model_policy import ACTIVE_IMAGE_MODEL, ACTIVE_IMAGE_RESOLUTION  # noqa: E402  (Roger 2026-10-30 seq=54)
+from tools.creature_voice_contract import needs_human_identity_plate
 from tools.initial_asset_library import (  # noqa: E402
     CATEGORIES,
     canonical_sha256,
@@ -209,7 +210,7 @@ def build_subjects(contract: dict[str, Any], requirements: dict[str, Any]) -> li
         # card.  It has no human face, so an identity plate could never pass the
         # insightface lock; such rows declare identity_source.mode VOICE_ONLY_NO_PLATE and
         # get no plate row here (the voice reference is still built by S4).
-        if str((row.get("identity_source") or {}).get("mode") or "") == VOICE_ONLY_NO_PLATE:
+        if not needs_human_identity_plate(row):
             continue
         spec = (char_reqs.get(character_id) or {}).get("specification") or {}
         subjects.append({

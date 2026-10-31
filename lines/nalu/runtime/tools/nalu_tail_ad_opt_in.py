@@ -11,6 +11,7 @@ Spec: codex_docs/ROGER-20260925-AD-TAIL-INTEGRATION.md §五.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from datetime import datetime, timezone
@@ -100,6 +101,33 @@ def default_decision_at_s7(current: dict[str, Any] | None, *, policy_path: Path,
     return decision
 
 
+def _sealed_manifest_binding(manifest_path: Path) -> dict[str, str] | None:
+    """Identify an immutable writer input, not an authorization to alter its seal.
+
+    Legacy manifests without an active handoff keep their pre-S1 ad_slot behaviour.
+    A malformed handoff must not silently downgrade an immutable input to legacy.
+    Full four-layer/provenance validation remains the existing S1 writer gate's job.
+    """
+    active_path = manifest_path.parent / "ACTIVE_WRITER_HANDOFF.json"
+    if not active_path.is_file():
+        return None
+    active = read_json(active_path)
+    if not isinstance(active, dict):
+        raise ValueError("TAIL_AD_ACTIVE_WRITER_HANDOFF_INVALID")
+    if active.get("status") != "SEALED":
+        return None
+    row = (active.get("layers") or {}).get("writer_manifest")
+    if not isinstance(row, dict) or not row.get("path"):
+        raise ValueError("TAIL_AD_SEALED_WRITER_MANIFEST_BINDING_INVALID")
+    if Path(str(row["path"])).expanduser().resolve() != manifest_path.resolve():
+        return None
+    digest = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    if digest != row.get("sha256"):
+        raise ValueError("TAIL_AD_SEALED_WRITER_MANIFEST_SHA_MISMATCH")
+    return {"writer_run_id": str(active.get("writer_run_id") or ""),
+            "manifest_path": str(manifest_path.resolve()), "manifest_sha256": digest}
+
+
 def run_opt_in(
     episode: str,
     *,
@@ -116,9 +144,24 @@ def run_opt_in(
     sleep_fn: Callable[[float], None] = time.sleep,
     now_fn: Callable[[], float] = time.time,
 ) -> dict[str, Any]:
-    """Ask (once) whether this episode carries a tail ad; write manifest.ad_slot
-    exactly once.  Returns the resolved decision dict; always also appended to
-    the append-only opt-in ledger."""
+    """Ask once and persist the runtime decision before the caller saves state.
+
+    Sealed writer manifests are never changed. Their SHA-bound ledger decision
+    also recovers a crash between this call and ctx.save_state(), without asking
+    again or appending a second event. Legacy unsealed ad_slot writes are retained.
+    """
+    binding = _sealed_manifest_binding(manifest_path)
+    ledger_binding: dict[str, Any] = {}
+    if binding is not None:
+        decision_key = hashlib.sha256(json.dumps(
+            {"episode": episode, **binding}, sort_keys=True).encode()).hexdigest()
+        ledger_binding = {"decision_key": decision_key, "writer_binding": binding}
+        for entry in (read_json(ledger_path) or {}).get("entries", []):
+            resolved = entry.get("resolved") if isinstance(entry, dict) else None
+            if (isinstance(entry, dict) and entry.get("decision_key") == decision_key
+                    and entry.get("episode") == episode and isinstance(resolved, dict)
+                    and _valid_answer_value(str(resolved.get("answer") or ""))):
+                return dict(resolved)
     policy = _load_policy(policy_path, default_policy_path)
     asked_at = now()
 
@@ -128,6 +171,7 @@ def run_opt_in(
         append_ledger(ledger_path, {
             "event": "POLICY_SKIP_NO_ASK", "episode": episode, "asked_at": asked_at,
             "default": default, "recorded_at_utc": now(),
+            **({"resolved": decision, **ledger_binding} if binding is not None else {}),
         })
         _write_manifest_ad_slot(manifest_path, episode, decision, asked_at)
         return decision
@@ -155,6 +199,7 @@ def run_opt_in(
         "event": ledger_event, "episode": episode, "asked_at": asked_at,
         "deadline_seconds": deadline_seconds, "raw_answer": raw_answer,
         "resolved": decision, "recorded_at_utc": now(),
+        **ledger_binding,
     })
     say(f"[tail-ad] {episode}: resolved {decision['answer']} ({decision['reason']})")
     _write_manifest_ad_slot(manifest_path, episode, decision, asked_at)
@@ -175,10 +220,14 @@ def _resolve_answer(episode: str, raw_answer: dict[str, Any] | None,
 
 
 def _write_manifest_ad_slot(manifest_path: Path, episode: str, decision: dict[str, Any], asked_at: str) -> None:
-    """Written exactly once, pre-S1.  The writer manifest is fingerprint-pinned
+    """Legacy manifests only: written exactly once, pre-S1. The writer manifest is fingerprint-pinned
     into every later stage's re-run check (nalu_pipeline.fp_s2 et al.), so this
     field must never change after S1 starts — the produced ad's sha/provenance
-    lives in the mutable pipeline-state file instead (ctx.state["tail_ad"])."""
+    lives in the mutable pipeline-state file instead (ctx.state["tail_ad"]).
+    A SEALED active handoff is immutable even before S1; its ad decision belongs
+    solely in the opt-in ledger and ctx.state["tail_ad_opt_in"]."""
+    if _sealed_manifest_binding(manifest_path) is not None:
+        return
     manifest = read_json(manifest_path)
     if manifest is None or "ad_slot" in manifest:
         return

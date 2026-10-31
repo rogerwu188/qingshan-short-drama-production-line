@@ -1337,13 +1337,15 @@ def confirm_asset_plan(
 
 
 def _materialize_confirmed_character_sources(runtime: Path, context: dict[str, Any]) -> list[dict[str, Any]]:
-    """Copy each confirmed user photo to the scope's character_sources/<character_id>/.
+    """Copy confirmed character/prop references to source-folder/<entity_id>/.
 
     2026-09-22 (device-2 finding #24): S3's bootstrap_identity_cards only discovers operator
     photos by scanning the scope's character_sources folder; a confirmed plan whose matches
     stayed in inbox/ produced text-to-image identity plates that did not resemble the user's
     photos.  The copy is content-addressed (skipped when an identical file is already there)
-    and never overwrites a different file.
+    and never overwrites a different file. The existing S3 scanner handles both
+    character and PROP subjects in this folder; a copied prop is NOT a human
+    identity plate and this operation never declares visual QA or locks it.
     """
     scopes = _json(runtime / "runtime" / "series_scopes.json", {}) or {}
     scope_id = str(context["series_scope_id"])
@@ -1353,25 +1355,38 @@ def _materialize_confirmed_character_sources(runtime: Path, context: dict[str, A
         folder = runtime / folder
     plan = _json(context["plan_path"], {}) or {}
     written: list[dict[str, Any]] = []
-    for row in plan.get("character_matches") or []:
+    historical: list[dict[str, Any]] = []
+    rows = [("character", row) for row in plan.get("character_matches") or []]
+    rows += [("prop", row) for row in plan.get("prop_matches") or []]
+    for entity_type, row in rows:
         entity_id = str((row or {}).get("entity_id") or "").strip()
         source = Path(str((row or {}).get("source_path") or ""))
         if not entity_id or not source.is_file():
             continue
         target = folder / entity_id / source.name
         digest = sha256(source)
+        source_kind = str((row or {}).get("source_kind") or (row or {}).get("source_origin") or "")
+        if entity_type == "character" and source_kind.strip().lower() == "historical_generated_identity":
+            historical.append({
+                "entity_id": entity_id, "path": str(target), "sha256": digest,
+                "source_kind": source_kind,
+                "historical_identity_reuse": row["historical_identity_reuse"],
+                "admission_scope": "REFERENCE_REUSE_ONLY_NOT_NEW_IDENTITY_OR_FRAME_QA",
+                "human_review_claimed": False,
+            })
         if target.exists():
             if sha256(target) != digest:
                 raise SystemExit(f"BLOCKED: character source already exists with different bytes: {target}")
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
-        written.append({"entity_id": entity_id, "path": str(target), "sha256": digest})
-    if written:
+        written.append({"entity_id": entity_id, "entity_type": entity_type, "path": str(target), "sha256": digest})
+    if written or historical:
         _write(folder / "CONFIRMED_SOURCES_RECEIPT.json", {
             "schema": "storyclaw.confirmed_character_sources.v1",
             "asset_plan_path": str(context["plan_path"]),
             "copied": written,
+            "historical_identity_references": historical,
         })
     return written
 

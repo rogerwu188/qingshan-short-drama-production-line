@@ -49,6 +49,10 @@ def validate_generation_contract(payload: dict[str, Any]) -> dict[str, Any]:
         _text(row.get("character_id")) for row in payload.get("character_entities") or []
         if _text(row.get("character_id"))
     }
+    registered_entity_ids = registered_character_ids | {
+        _text(row.get("entity_id")) for row in payload.get("non_character_entities") or []
+        if _text(row.get("entity_id"))
+    }
     scenes = payload.get("scene_states") or []
     scenes_by_id = {_text(row.get("scene_id")): row for row in scenes}
     shots = payload.get("shots") or []
@@ -202,7 +206,7 @@ def validate_generation_contract(payload: dict[str, Any]) -> dict[str, Any]:
                         entity_id = _text((mention or {}).get("entity_id"))
                         if not surface:
                             failures.append(f"{shot_id}_REFERENT_{index}_SURFACE_FORM_MISSING")
-                        if entity_id not in registered_character_ids:
+                        if entity_id not in registered_entity_ids:
                             failures.append(f"{shot_id}_REFERENT_{index}_ENTITY_ID_UNREGISTERED:{entity_id or 'NONE'}")
         if _text(spec.get("audio_contract")) not in {
             "SAME_VIDEO_TASK_NATIVE_AUDIO",

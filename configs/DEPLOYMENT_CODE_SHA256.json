@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2302,
+  "file_count": 2304,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -277,7 +277,7 @@
     },
     {
       "path": "configs/PORTABLE_CORE_MANIFEST.json",
-      "sha256": "af724b7a208f69e5979b7540b5529d7aa142f68947753afc3a5e576abdfc85bb"
+      "sha256": "604af084e5087636c88c7613993682e3c9cd057e391c2cdad23d7b0f6aeff86b"
     },
     {
       "path": "configs/PROMPT_SHOT_SCOPE_POLICY_V1.json",
@@ -573,7 +573,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/bootstrap_identity_cards.py",
-      "sha256": "d05bb51a0b33f045d025bd2c92022da698ac03287d7f99beb754e2b11ac3f152"
+      "sha256": "d0bb04309f5015e9dce3ce94adec6e96e999a53f036c89853e81bb1b0a406680"
     },
     {
       "path": "lines/nalu/runtime/tools/bootstrap_runtime_root.py",
@@ -589,7 +589,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
-      "sha256": "beb44b80c546ae56deb2602a006d39534149c7a2bef24d7ccc717959bd40ce26"
+      "sha256": "6c49f3c48befed8cfc68d0628b8d170eccd89ab3ed493a55f5a7a5a3adc19ad7"
     },
     {
       "path": "lines/nalu/runtime/tools/build_final_cut_speaker_map.py",
@@ -605,7 +605,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "106e766e49b7bac87f840e1101b9b8a0e81057cbe0edbce26b57a5dd807fff63"
+      "sha256": "ebaf9cf0455e5e058dbb52cba8d4d2fe7ac7055ef50d63da0f17b81c460da331"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -621,7 +621,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/character_reference_sheet.py",
-      "sha256": "b4164a06a544304e321801083e5e0066ade8faf47b720674935d26f44bf9ae1c"
+      "sha256": "a445a86a24d78c71d6bee68a5b2f4398e75bcac49032f6fe0812ade0aa7929b8"
     },
     {
       "path": "lines/nalu/runtime/tools/clip_lockoff_stabilize.py",
@@ -709,7 +709,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "ac2f81463106665e119f4c5ef25fb5297a37836b49026e71e1f7c89a22659cf9"
+      "sha256": "c1ad5c163e63810fbf858171cd6e3e9736375a0a85696a8d6d66adf75137c8f8"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -733,7 +733,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_tail_ad_opt_in.py",
-      "sha256": "ccc0e2d887b1e5ee71b6d86e90f8d60142993a3cb879a473912da7c281160965"
+      "sha256": "9668d76775078ab2eeabf55dc0793e4a20c3b238c8e8108d52533a7f9e7764ed"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_video_model.py",
@@ -741,7 +741,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_writer_selfcheck_seq29.py",
-      "sha256": "a1ffe8ef266e6718be968b09f745b9d2b4580dad4343a185a5a5ed1a1d0f9b29"
+      "sha256": "270932e0f2273421699f63711c4e7e1294ae757756be971f569063f28297150e"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -749,7 +749,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/paid_stage.sh",
-      "sha256": "a741c68a3ce2fb8335696fb2ab44bdcdd4c4346b4abf3d57cfb9ecd4f4c28ea6"
+      "sha256": "876e14e59a566c94249ed81284a7075d18926815f121449cc9359f264bf04a0a"
     },
     {
       "path": "lines/nalu/runtime/tools/post_generation_qa_runner.py",
@@ -821,7 +821,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/static_design_gate.py",
-      "sha256": "3988593fc04ae80d6a0760c9cce9467b09ba270e8bd65d62258ab027962cb47a"
+      "sha256": "bc7002992fe59a2582657b471b52eadf04566a3a8fa6de1486c74d2231f04053"
     },
     {
       "path": "lines/nalu/runtime/tools/tests/test_standing_rule_auto_acceptance.py",
@@ -3709,7 +3709,7 @@
     },
     {
       "path": "tools/character_entity_contract.py",
-      "sha256": "1f860533a3158ac722fed582ef5ab0f363a85a55e06bf456ae40c80313441361"
+      "sha256": "618a581234df6b82fe104b8806a3a35f55a2195db51999ec84f219efbaa9c0a6"
     },
     {
       "path": "tools/character_identity_admission_gate.py",
@@ -3917,7 +3917,7 @@
     },
     {
       "path": "tools/compile_grouped_seedance_manifest.py",
-      "sha256": "19aa4bfd3479e3b7eb1571d3b2d5a26c8410dc813bfe7199d3e4627f55cdbf3b"
+      "sha256": "97cef15e47aebd08ca700570d376b3938673a4baf468bb61e186c21a30610155"
     },
     {
       "path": "tools/compile_grouped_seedance_transaction_manifest.py",
@@ -3966,6 +3966,10 @@
     {
       "path": "tools/create_e16_a_visible_text_reroll_tasks.py",
       "sha256": "81447ddbc82d20c2707dc74949547b6f3bb336adbf7c06f0c90c1ab8afb98bc1"
+    },
+    {
+      "path": "tools/creature_voice_contract.py",
+      "sha256": "397ab43147164a71d1b4e630577ee60a64225955c95fce287a6c0085f4c5a993"
     },
     {
       "path": "tools/credit_window_isolation.py",
@@ -5029,11 +5033,11 @@
     },
     {
       "path": "tools/h3_crossmodal_speaker_gate.py",
-      "sha256": "c59749c969395538f6a207bc57d85cd01152062efc02de9254c6ba5d26b94075"
+      "sha256": "09e9f447715542dce328af256f893c61388a929bfb6b5d328bbcc14304a91aba"
     },
     {
       "path": "tools/h3_director_prompt_v2.py",
-      "sha256": "be2fe7e13cee4a6d79dbc556aec7521b475480c3f2a59ac5ed4e5c740df99d45"
+      "sha256": "ad6e4b33d17678e312a70cc9a5c5285f3e529f521f03aed7daaeeaf1a9c46bfc"
     },
     {
       "path": "tools/h3_english_contract_io.py",
@@ -5049,7 +5053,7 @@
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "9111bd1b187d5468e2681654f274dd28b447482af6b007bb82c1afae4219f600"
+      "sha256": "e3512515baf36dd5b2af8d674cbc8cef32c23ffccecadefe641dd7df3f6c60a6"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -5637,7 +5641,7 @@
     },
     {
       "path": "tools/provider_scope_projection.py",
-      "sha256": "5d28b7c0fea6534fde006bb93f33e4a580d4ab2df4905ec4adb379466de85389"
+      "sha256": "c365b2773e1afdea95dbb57aec27905fa96bd70d87ea71e7d37b35ab3672d197"
     },
     {
       "path": "tools/provider_semantic_coverage.py",
@@ -6377,7 +6381,7 @@
     },
     {
       "path": "tools/script_structure_contract_gate.py",
-      "sha256": "b93ac85e868e47f3fee08429a0cd7b6fc8275899b1e6970fb130535c15b6d61a"
+      "sha256": "ade0ee270631868ea745ec0f86b597b7dc15df7808065c8a3917050fc0b1f1da"
     },
     {
       "path": "tools/sd2_background_ecology_contract.py",
@@ -6477,7 +6481,7 @@
     },
     {
       "path": "tools/storyclaw_asset_plan_gate.py",
-      "sha256": "15379ed4a535025658c5915c9da40e6c06b2d0b64c9e2b9b9b94c99815cd8fad"
+      "sha256": "bdb28526fd1e4aef23af41d3586ae8b6569b4be538da50e2ed4f8e4d0a2950db"
     },
     {
       "path": "tools/storyclaw_audio_provider.py",
@@ -6509,7 +6513,7 @@
     },
     {
       "path": "tools/storyclaw_nalu_runtime.py",
-      "sha256": "ca7e620576c54d3224bc165c485dfebb7e5d5652b2f6848c094a4fcead54c8a3"
+      "sha256": "204b1746dcb474d05e9acb9dcded3e34052f7b5d798a3246aa4b285184ef4e60"
     },
     {
       "path": "tools/storyclaw_outbox_poller.py",
@@ -7089,7 +7093,7 @@
     },
     {
       "path": "tools/tests/test_camera_grammar_policy.py",
-      "sha256": "38c95afe120879949655ff602bcb42a7ad6887e5c1224afdcc02dcd2cd4d9a4e"
+      "sha256": "02d9bc7726098685f81dc32a5f57c6d8bc174a77f6c706bb7719e884d09bd2ba"
     },
     {
       "path": "tools/tests/test_camera_grammar_start_frames.py",
@@ -7897,7 +7901,7 @@
     },
     {
       "path": "tools/tests/test_nalu_ab_variant_entry.py",
-      "sha256": "233dbe0767c8b5e8059f1d51a3900939cde5df4b6a5b88d0322130ecc378f3f8"
+      "sha256": "16145388df4a1bd9e9122458ad993a947d80dbc01c77e1617c14c1521d39366a"
     },
     {
       "path": "tools/tests/test_nalu_budget_reservation.py",
@@ -7961,7 +7965,7 @@
     },
     {
       "path": "tools/tests/test_nalu_paid_authority.py",
-      "sha256": "4d0a8fca78fa0de31c2a1bdcc96e7c472ed068868f6c9d880e629b61d0dec4f6"
+      "sha256": "0c48017e79535c64bae35557a2eb77c685c850b2e7ace2b279931a8596f789c0"
     },
     {
       "path": "tools/tests/test_nalu_paths_deployment_pin.py",
@@ -7997,7 +8001,7 @@
     },
     {
       "path": "tools/tests/test_nalu_runtime_port.py",
-      "sha256": "073e38164f5de629609d4fdc78bda544d9b7540f936a7327bb5582e7c8d9283a"
+      "sha256": "9fb2e1e040b553eb1be916498bc32ef6692db8291b1503b7f009d3535ee881a9"
     },
     {
       "path": "tools/tests/test_nalu_s3_locked_view_reuse.py",
@@ -8033,7 +8037,7 @@
     },
     {
       "path": "tools/tests/test_nalu_seq29_rules.py",
-      "sha256": "1de2ef28b2d9e673b90876c4b316c0959d2430c9c51ccb03dba7e43cff8472c0"
+      "sha256": "406bcf294ee6a85d501a77df784a9d4f65ce96f981645dca43ca92258e1ffee5"
     },
     {
       "path": "tools/tests/test_nalu_series_scope.py",
@@ -8045,11 +8049,15 @@
     },
     {
       "path": "tools/tests/test_nalu_tail_ad_opt_in.py",
-      "sha256": "b2f4c5257e0abdf6251710d782fe7ff752fecbc3a0869d393f6593bbf65159e0"
+      "sha256": "0838b054627f8a5ecf1b70181c46596ad646be254e9dfb97a390c4836bcb84e5"
     },
     {
       "path": "tools/tests/test_native_audio_loudness_contract.py",
       "sha256": "816570c9848c70c772da94978fa48d262694cf618fe45066f035f2fa68e9acb2"
+    },
+    {
+      "path": "tools/tests/test_native_creature_voice.py",
+      "sha256": "302dd8ffe7f3f52a95ad1e2d20067e617a36d28d0ef0f39f5103a698402f02c8"
     },
     {
       "path": "tools/tests/test_new_space_cut_transition_scope.py",
@@ -8533,7 +8541,7 @@
     },
     {
       "path": "tools/tests/test_storyclaw_asset_plan_gate.py",
-      "sha256": "0b83e1ac92571f3d4f42c2693719d2f287fd7cfe527faacb4a9c0c19ec87fd22"
+      "sha256": "782e13969f95decbab56fab7d6863afa81c32694407bbe6ff8306b1574e5d996"
     },
     {
       "path": "tools/tests/test_storyclaw_audio_provider.py",
@@ -8553,7 +8561,7 @@
     },
     {
       "path": "tools/tests/test_storyclaw_generic_gate_smoke.py",
-      "sha256": "a417a13285a68538143bfc4c9a2d695f0a923b6775ed8ce09cf6c11222913f38"
+      "sha256": "9adaf44b51162894420ee3c842999fb333011d4f522c7f872d76f6e1219c679a"
     },
     {
       "path": "tools/tests/test_storyclaw_guided_onboarding.py",
@@ -8565,7 +8573,7 @@
     },
     {
       "path": "tools/tests/test_storyclaw_nalu_runtime.py",
-      "sha256": "3d0564e1c720bdb9ece4a52c03cd0fa8a2a64fd1865e867f8deede2eb3ccc08e"
+      "sha256": "d29e97d794fc8347bd990c458a3f9f2e7d59f61374f24b3a47c6525bf0689970"
     },
     {
       "path": "tools/tests/test_storyclaw_project_intake.py",
@@ -8597,7 +8605,7 @@
     },
     {
       "path": "tools/tests/test_storyclaw_writer_workflow.py",
-      "sha256": "b1e84725fac62f80835f0d677db460c1c2993ae0cf48e9667069724276daede0"
+      "sha256": "3815b4e76b765dcd0622d5af4e1cb6b8d567f5b5effbf124eef26185fd173c5e"
     },
     {
       "path": "tools/tests/test_submit_boundary_dialogue_language.py",
@@ -9189,7 +9197,7 @@
     },
     {
       "path": "tools/writer_production_field_gate.py",
-      "sha256": "25b654b09b4708e0ebc707df77df74656ac9152eb046f024fa8c5c3496bbf606"
+      "sha256": "8d776c603942c61fa7dfdda40d78ca88b87d7e0107ff35a1940bab3569494cc5"
     },
     {
       "path": "tools/writer_receipt_resolver.py",

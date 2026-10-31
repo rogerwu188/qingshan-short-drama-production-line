@@ -1090,8 +1090,11 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
         # v4 video units need an explicit provider-visible scope.  Earlier
         # compiles relied on the provider reading the episode contract directly,
         # which is forbidden for E56+ and caused a late preflight failure.
+        from tools.creature_voice_contract import native_creature_references
+        native_creatures = native_creature_references(character_entities)
         visible_character_ids = [str(member.get("character_id") or member.get("character") or "")
                                  for spec in prompt_specs for member in (spec.get("cast") or [])
+                                 if str(member.get("character_id") or "") not in native_creatures
                                  if str(member.get("character_id") or member.get("character") or "")]
         # A carded living being (kind CREATURE/ANIMAL, stamped only on CAMERA_GRAMMAR_V1 contracts) is a visible
         # living entity: count it, or the population clause says "0 living entities" over a shot of the fox.
@@ -1126,6 +1129,8 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
                     cid = str(member.get("character_id") or "")
                     if cid and member.get("character"):
                         names_by_id.setdefault(cid, set()).add(str(member["character"]).strip())
+            for cid, visual_id in native_creatures.items():
+                names_by_id.setdefault(visual_id, set()).update(names_by_id.get(cid, set()))
             token_map: dict[str, str] = {}
             for subject_index, row in enumerate(
                     compiled_unit["provider_scope_projection"].get("reference_identity_bindings") or [], 1):

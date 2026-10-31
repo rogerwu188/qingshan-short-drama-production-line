@@ -29,6 +29,7 @@ import nalu_prompt_rules as _npr
 if str(_pathlib.Path(__file__).resolve().parents[4] / "tools") not in _sys.path:
     _sys.path.append(str(_pathlib.Path(__file__).resolve().parents[4] / "tools"))
 import voice_over_narration as _vo  # V.O. narration: VOICE_ONLY_NO_PLATE lines stay out of the video
+from creature_voice_contract import native_creature_references, needs_human_identity_plate
 import argparse
 import copy
 import hashlib
@@ -721,6 +722,8 @@ def wardrobe_bible(contract: dict[str, Any], episode: str,
     del design  # production_design is art-department prose, not a garment list
     rows: list[dict[str, Any]] = []
     for order, entity in enumerate(contract.get("character_entities") or []):
+        if not needs_human_identity_plate(entity):
+            continue
         name = str(entity.get("canonical_name") or "")
         character_id = str(entity.get("character_id") or "")
         appearance = str(entity.get("appearance_ch1") or "")
@@ -1354,6 +1357,8 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
         "dialogue_character_limit": engine.dialogue_limit,
         "runtime_seconds": round(sum(float(row["duration_seconds"]) for row in shots), 3),
         "wardrobe_bible": bible,
+        **({"native_creature_reference_bindings": native_creature_references(entities)}
+           if native_creature_references(entities) else {}),
         **({"camera_grammar_policy": "CAMERA_GRAMMAR_V1"} if camera_grammar else {}),
         **({"speaking_unit_duration_report": {
             "schema": "qingshan.speaking_unit_duration.v1", "source": "tools/speaking_unit_duration.py",
@@ -2409,6 +2414,29 @@ def _h3_reference_plate(character_id: str, *, episode: str, state: str | None = 
     return _locked_identity_plate(character_id, episode=episode)
 
 
+def _locked_creature_reference(prop_id: str, *, episode: str) -> Path | None:
+    """Read the PROP card, never a human identity row, from the same scoped authority."""
+    path = _scoped_asset_library_path(episode)
+    library = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    scope = _series_scope.resolve_scope(episode)
+    if library and library.get("project_id") != scope["series_id"]:
+        raise ValueError(f"SCOPED_ASSET_LIBRARY_PROJECT_MISMATCH:{path}")
+    row = (((library.get("assets") or {}).get("props") or {}).get(prop_id)) or {}
+    if row.get("status") != "LOCKED" or (row.get("qa") or {}).get("status") != "PASS":
+        return None
+    authority = (row.get("qa") or {}).get("authority") or {}
+    if authority.get("review_file"):
+        review = Path(authority["review_file"])
+        if not review.is_file() or sha256_file(review) != authority.get("review_file_sha256"):
+            raise ValueError(f"CREATURE_REFERENCE_REVIEW_SHA_MISMATCH:{prop_id}")
+    for artifact in row.get("artifacts") or []:
+        ref = Path(str(artifact.get("path") or ""))
+        if not ref.is_file() or sha256_file(ref) != artifact.get("sha256"):
+            raise ValueError(f"CREATURE_REFERENCE_SHA_MISMATCH:{prop_id}")
+        return ref
+    return None
+
+
 def _has_original_authority(library: dict[str, Any], character_id: str) -> bool:
     row = (((library.get("assets") or {}).get("characters") or {}).get(character_id)) or {}
     from tools.original_identity_authority import original_reference
@@ -2496,6 +2524,7 @@ def append_h3_identity_plates(anchor_plan: dict[str, Any], plan: dict[str, Any],
     shot_ids_by_unit = {str(u.get("unit_id")): list(u.get("editorial_shot_ids") or []) for u in plan.get("units") or []}
     # a V.O. narrator (VOICE_ONLY_NO_PLATE) has no plate and never appears in the video
     voice_over_ids = {str(cid) for cid in editorial.get("voice_over_character_ids") or []}
+    creatures = editorial.get("native_creature_reference_bindings") or {}
     missing: list[str] = []
     for unit in anchor_plan.get("units") or []:
         speakers: list[str] = []
@@ -2521,15 +2550,17 @@ def append_h3_identity_plates(anchor_plan: dict[str, Any], plan: dict[str, Any],
         keys = list(unit.get("reference_image_task_keys") or [])
         entities: list[Any] = [None] * len(paths)
         for cid in order:
-            plate = _h3_reference_plate(cid, episode=episode, state=states.get(cid))
+            visual_id = str(creatures.get(cid) or cid)
+            plate = (_locked_creature_reference(visual_id, episode=episode) if cid in creatures
+                     else _h3_reference_plate(cid, episode=episode, state=states.get(cid)))
             if plate is None:
                 missing.append(cid)
                 continue
             if str(plate) in paths or len(paths) >= VIDEO_REFERENCE_MAX:
                 continue
-            paths.append(str(plate)); roles.append("CHARACTER_IDENTITY_REFERENCE")
-            keys.append(f"IDENTITY_PLATE:{cid}")
-            entities.append({"entity_id": cid, "provider_entity_label": h3_identity_label(cid)})
+            paths.append(str(plate)); roles.append("CREATURE_REFERENCE" if cid in creatures else "CHARACTER_IDENTITY_REFERENCE")
+            keys.append(f"CREATURE_REFERENCE:{visual_id}" if cid in creatures else f"IDENTITY_PLATE:{cid}")
+            entities.append({"entity_id": visual_id, "provider_entity_label": h3_identity_label(cid)})
         unit["reference_image_paths"] = paths
         unit["reference_image_task_keys"] = keys
         unit["planned_reference_image_count"] = len(paths)
