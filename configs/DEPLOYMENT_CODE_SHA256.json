@@ -597,7 +597,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "de7cd9f790a4fd2686d27d554040efff63c5f90a18f8a6fa26db65e83f7405c2"
+      "sha256": "131542e5903b5f531bb82f5fce1c0ce58fd10aa8e2a06479f473a06f998d3b02"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -605,7 +605,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "ebaf9cf0455e5e058dbb52cba8d4d2fe7ac7055ef50d63da0f17b81c460da331"
+      "sha256": "1c6f38ba43d82e9abe32474fda67f8c108325ba77a65f5f21f68cb9730ffcf04"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -8493,7 +8493,7 @@
     },
     {
       "path": "tools/tests/test_spatial_dialogue_contract.py",
-      "sha256": "25f6288a1924abc195dc9d3d81a80545799b8a0b754c07f3dee0defa337bd8cc"
+      "sha256": "b2eeaa5d3a7f17cc5a62cbf0c5a2dd4484b40ecd74f4f19ed0623f3eef805f1d"
     },
     {
       "path": "tools/tests/test_speaker_framing.py",

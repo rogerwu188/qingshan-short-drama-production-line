@@ -1169,6 +1169,11 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         visible_contract_ids=visible_contract_ids,
         completion_state=str(shot.get("completion_state") or "").strip(),
     )
+    from tools import spatial_dialogue_contract
+    spatial_failures = spatial_dialogue_contract.validate(role)
+    if spatial_failures:
+        raise ValueError(f"{shot_id}: SPATIAL_DIALOGUE_INVALID:{','.join(spatial_failures)}")
+    authored_spatial = spatial_dialogue_contract.render_zh(role)
 
     reference_lines = []
     for index, row in enumerate(bindings, 1):
@@ -1309,7 +1314,10 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
     # soft behind the person), MEDIUM at most two, wider scales keep the full list.  Unstamped: unchanged.
     framing_rule = keyframe_framing_rule(inputs, shot, spec)
     fixed_elements_line = fixed_elements_prompt_line(framing_rule, join(subspace.get('visible_fixed_element_ids'), '；'))
-    eyeline = keyframe_eyeline(framing_rule, role, spec, visible_contract_ids, inputs.contract)
+    # An authored gaze can be at a letter or another offscreen target, not
+    # necessarily the addressed listener. Do not append a competing default.
+    eyeline = ("" if spatial_dialogue_contract.declared(role).get("speaker_gaze_target") else
+               keyframe_eyeline(framing_rule, role, spec, visible_contract_ids, inputs.contract))
 
     # Decorative/derived lines are optional: if an authored source string carries
     # an extend-word (持续/保持/连续) the line is dropped and recorded rather than
@@ -1356,6 +1364,8 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         ("blocking_props",
          f"道具：{describe_blocking(blocking.get('props') or [], 'prop_id', 'prop')}", True),
         ("role_semantics", role_semantic_prompt_block(role), True),
+        *([("authored_spatial_dialogue", f"空间对话（作者声明）：{authored_spatial}", True)]
+          if authored_spatial else []),
         ("cast_clause", cast_clause, True),
         *([("eyeline", eyeline, True)] if eyeline else []),
         ("scale",

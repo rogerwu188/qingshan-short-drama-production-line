@@ -8,6 +8,11 @@ entirely offscreen.  Absence must render nothing and invent nothing.
 from __future__ import annotations
 
 import unittest
+from copy import deepcopy
+from pathlib import Path
+from types import SimpleNamespace
+import sys
+from unittest.mock import patch
 
 from tools import spatial_dialogue_contract as sdc
 from tools.role_semantic_prompt_gate import SCHEMA, validate_role_semantics
@@ -140,6 +145,118 @@ class SpatialRenderingTests(unittest.TestCase):
             required_from_episode=48,
         )
         self.assertTrue(any("SPATIAL_OFFSCREEN_CUES_FOR_VISIBLE_LISTENER" in item for item in failures))
+
+
+class AuthoredMapBlockingTests(unittest.TestCase):
+    """Exercise the actual subspace producer and final keyframe renderer."""
+
+    @classmethod
+    def setUpClass(cls):
+        runtime_tools = Path(__file__).resolve().parents[2] / 'lines/nalu/runtime/tools'
+        sys.path.insert(0, str(runtime_tools))
+        import build_nalu_preproduction
+        import build_keyframe_manifest
+        cls.pre = build_nalu_preproduction
+        cls.kf = build_keyframe_manifest
+
+    def fixture(self, authored=True, spatial=True):
+        shots = []
+        declarations = {}
+        for n, (actor, listener, facing, x) in enumerate([
+                ('甲', '乙', 'east', 3), ('乙', '甲', 'west', 7)], 1):
+            sid = f'E99-S01-{n:02}'
+            role = row(shot_id=sid, dialogue_speaker=actor, dialogue_listener=listener,
+                       dialogue_speaker_id=actor, dialogue_listener_id=listener,
+                       primary_actor=actor, entity_names={'甲': '甲', '乙': '乙'},
+                       entity_states={actor: '坐在原位', listener: '坐在画外'},
+                       entity_presence={actor: 'VISIBLE_AND_IDENTITY_LOCKED', listener: 'OFFSCREEN_PRESENT'})
+            if spatial:
+                role.update(speaker_facing_direction=f'身体朝向{listener}', speaker_gaze_target=listener,
+                            offscreen_listener_visual_cues='画内眼线指向画外对方')
+            shots.append({'shot_id': sid, 'scene_id': 'E99-S01', 'shot_size': '中近景',
+                          'target_seconds': 4, 'entry_state': f'{actor}坐着尚未开口',
+                          'completion_state': f'{actor}说完停口', 'camera': '固定机位', 'axis': 'AXIS-A',
+                          'prompt_spec': {'camera': '固定机位', 'role_semantic_disambiguation': role,
+                                          'cast': [{'character_id': actor, 'character': actor}],
+                                          'scene_state': {}, 'visual_design': {}, 'space': {}}})
+            declarations[sid] = {'characters': [
+                {'character_id': actor, 'character': actor, 'zone_id': 'ZONE-1',
+                 'position': [x, 5], 'facing': facing}]}
+        mapping = {'scene_id': 'E99-S01', 'room_id': 'ROOM-1', 'zone_ids': ['ZONE-1']}
+        if authored:
+            mapping['shot_blocking'] = declarations
+        gsm = {'episode_global_space_map_id': 'GLOBAL-E99', 'space_maps': [{
+            'global_space_map_id': 'PLACE-1', 'scene_mappings': [mapping], 'rooms': [{
+                'room_id': 'ROOM-1', 'zones': [{'zone_id': 'ZONE-1', 'name': '平地',
+                    'polygon': [[0, 0], [10, 0], [10, 10], [0, 10]]}],
+                'axes': [{'axis_id': 'AXIS-A', 'endpoint_a': [0, 5], 'endpoint_b': [10, 5]}],
+                'fixed_elements': [], 'camera_positions': [{
+                    'angle_id': 'ANGLE-1', 'name': '固定机位', 'zone_id': 'ZONE-1',
+                    'position': [5, 1], 'facing': 'north', 'axis_id': 'AXIS-A'}]}]}]}
+        return {'shots': shots, 'character_entities': [], 'visual_culture_contract': {}}, gsm, mapping
+
+    def test_reverse_shots_keep_authored_position_and_facing_in_final_prompts(self):
+        contract, gsm, _ = self.fixture()
+        before = deepcopy((contract, gsm))
+        tasks, _ = self.pre.build_subspace_tasks(contract, self.pre.SpaceIndex(gsm), 'E99')
+        inputs = SimpleNamespace(episode='E99', contract=contract, visual_culture={},
+            shots={s['shot_id']: s for s in contract['shots']},
+            subspace_tasks={t['unit_id']: t for t in tasks},
+            wardrobe_by_character={}, place_maps={'PLACE-1': gsm['space_maps'][0]})
+        for n, (actor, listener, facing, x) in enumerate([
+                ('甲', '乙', 'east', 3), ('乙', '甲', 'west', 7)]):
+            blocking = tasks[n]['blocking']['characters']
+            self.assertEqual(len(blocking), 1)
+            self.assertEqual(blocking[0]['position'], [x, 5])
+            self.assertEqual(blocking[0]['facing'], facing)
+            self.assertEqual(blocking[0]['derived_from'], 'AUTHORED_GSM_SHOT_BLOCKING')
+            bindings = [{'role': 'character', 'entity_id': actor, 'entity_name': actor}]
+            with patch.object(self.kf, 'keyframe_eyeline', side_effect=AssertionError('default eyeline used')):
+                prompt = self.kf.build_prompt(inputs, contract['shots'][n]['shot_id'],
+                                             bindings, [actor], {}, [])
+            self.assertIn(f'朝向 {facing}', prompt)
+            self.assertNotIn('朝向 south', prompt)
+            self.assertIn(f'{actor}身体朝向{listener}', prompt)
+            self.assertIn(f'{actor}的视线{listener}', prompt)
+            self.assertEqual(prompt.count('空间对话（作者声明）'), 1)
+        self.assertEqual(before, (contract, gsm))
+
+    def test_declared_dialogue_without_geometry_never_defaults_to_camera(self):
+        contract, gsm, _ = self.fixture(authored=False)
+        with self.assertRaisesRegex(ValueError, 'AUTHORING_REQUIRED:shot_blocking.characters'):
+            self.pre.build_subspace_tasks(contract, self.pre.SpaceIndex(gsm), 'E99')
+
+    def test_unstamped_legacy_layout_is_unchanged(self):
+        contract, gsm, _ = self.fixture(authored=False, spatial=False)
+        tasks, _ = self.pre.build_subspace_tasks(contract, self.pre.SpaceIndex(gsm), 'E99')
+        self.assertEqual(tasks[0]['blocking']['characters'][0]['position'], [5.0, 5.0])
+        self.assertEqual(tasks[0]['blocking']['characters'][0]['facing'], 'south')
+
+    def test_invalid_authored_geometry_is_rejected_not_replaced(self):
+        for mutate, failure in [
+            (lambda r: r.update(character_id='画外听者'), 'VISIBLE_CAST_MISMATCH'),
+            (lambda r: r.update(zone_id='OTHER'), 'ZONE_INVALID'),
+            (lambda r: r.update(position=[float('nan'), 5]), 'POSITION_INVALID'),
+            (lambda r: r.update(position=[30, 5]), 'POSITION_OUTSIDE_ZONE'),
+            (lambda r: r.pop('facing'), 'FACING_INVALID'),
+            (lambda r: r.update(character='错误名字'), 'CHARACTER_NAME_MISMATCH'),
+        ]:
+            with self.subTest(failure=failure):
+                contract, gsm, mapping = self.fixture()
+                mutate(mapping['shot_blocking']['E99-S01-01']['characters'][0])
+                with self.assertRaisesRegex(ValueError, failure):
+                    self.pre.build_subspace_tasks(contract, self.pre.SpaceIndex(gsm), 'E99')
+
+    def test_duplicate_visible_character_and_invalid_spatial_role_fail(self):
+        contract, gsm, mapping = self.fixture()
+        rows = mapping['shot_blocking']['E99-S01-01']['characters']
+        rows.append(deepcopy(rows[0]))
+        with self.assertRaisesRegex(ValueError, 'VISIBLE_CAST_MISMATCH'):
+            self.pre.build_subspace_tasks(contract, self.pre.SpaceIndex(gsm), 'E99')
+        contract, gsm, _ = self.fixture()
+        contract['shots'][0]['prompt_spec']['role_semantic_disambiguation']['dialogue_speaker'] = ''
+        with self.assertRaisesRegex(ValueError, 'SPATIAL_DIALOGUE_INVALID'):
+            self.pre.build_subspace_tasks(contract, self.pre.SpaceIndex(gsm), 'E99')
 
 
 if __name__ == "__main__":

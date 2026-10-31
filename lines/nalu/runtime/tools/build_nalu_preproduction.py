@@ -361,6 +361,59 @@ def bind_entry_supports(characters, props, bindings):
     return result
 
 
+def authored_character_blocking(shot, mapping, index, cast):
+    """Consume authored map geometry; dialogue addressing never implies a pose.
+
+    scene_mappings[].shot_blocking uses the existing subspace characters shape.
+    Offscreen listeners are not added to the visible cast. Legacy shots without
+    spatial declarations retain their previous layout; an explicit declaration
+    must not silently become the old camera-opposite/ordinal layout.
+    """
+    from tools.spatial_dialogue_contract import declared, validate
+    sid = str(shot["shot_id"])
+    role = (shot.get("prompt_spec") or {}).get("role_semantic_disambiguation") or {}
+    failures = validate(role)
+    if failures:
+        raise ValueError(f"{sid}: SPATIAL_DIALOGUE_INVALID:{','.join(failures)}")
+    table = mapping.get("shot_blocking")
+    if table is not None and not isinstance(table, dict):
+        raise ValueError(f"{sid}: AUTHORED_BLOCKING_TABLE_INVALID")
+    value = (table or {}).get(sid)
+    if value is None:
+        if cast and declared(role):
+            raise ValueError(f"{sid}: AUTHORING_REQUIRED:shot_blocking.characters")
+        return None
+    if not isinstance(value, dict) or not isinstance(value.get("characters"), list):
+        raise ValueError(f"{sid}: AUTHORED_BLOCKING_CHARACTERS_INVALID")
+    expected = {str(row["character_id"]): row for row in cast}
+    rows = value["characters"]
+    ids = [str(row.get("character_id") or "") if isinstance(row, dict) else "" for row in rows]
+    if len(ids) != len(set(ids)) or set(ids) != set(expected):
+        raise ValueError(f"{sid}: AUTHORED_BLOCKING_VISIBLE_CAST_MISMATCH")
+    result = []
+    for row in rows:
+        cid = str(row["character_id"])
+        zone_id = str(row.get("zone_id") or "")
+        position = row.get("position")
+        if zone_id not in (mapping.get("zone_ids") or []) or zone_id not in index.zones:
+            raise ValueError(f"{sid}: AUTHORED_BLOCKING_ZONE_INVALID:{cid}")
+        if not isinstance(position, list) or len(position) != 2 or any(
+                isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
+                for v in position):
+            raise ValueError(f"{sid}: AUTHORED_BLOCKING_POSITION_INVALID:{cid}")
+        from tools.action_shot_design_gate import _point_in_polygon
+        if not _point_in_polygon(position, index.zones[zone_id]["polygon"]):
+            raise ValueError(f"{sid}: AUTHORED_BLOCKING_POSITION_OUTSIDE_ZONE:{cid}")
+        if row.get("facing") not in _OPPOSITE_FACING:
+            raise ValueError(f"{sid}: AUTHORED_BLOCKING_FACING_INVALID:{cid}")
+        name = str(expected[cid].get("character") or "")
+        if row.get("character") and row["character"] != name:
+            raise ValueError(f"{sid}: AUTHORED_BLOCKING_CHARACTER_NAME_MISMATCH:{cid}")
+        result.append({**copy.deepcopy(row), "character": name,
+                       "derived_from": "AUTHORED_GSM_SHOT_BLOCKING"})
+    return result
+
+
 def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
                          episode: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     hints = index.angle_shot_hints()
@@ -387,7 +440,13 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
             primary_zone = declared_zones[0]
 
         text = shot_text(shot)
+        cast = [row for row in ((shot.get("prompt_spec") or {}).get("cast") or [])
+                if row.get("character_id") and row.get("first_frame_visible", True) is not False]
+        authored = authored_character_blocking(shot, mapping, index, cast)
         selected = [primary_zone]
+        for row in authored or []:
+            if row["zone_id"] not in selected:
+                selected.append(row["zone_id"])
         for zone_id in declared_zones:
             if zone_id in selected:
                 continue
@@ -406,10 +465,8 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
         if not visible:
             visible = [str(element["element_id"]) for element in index.elements(room_id)]
 
-        cast = [row for row in ((shot.get("prompt_spec") or {}).get("cast") or [])
-                if row.get("character_id") and row.get("first_frame_visible", True) is not False]  # hidden at entry: no blocking slot
         facing = _OPPOSITE_FACING.get(str(camera.get("facing") or "north"), "south")
-        char_rows = [{
+        char_rows = authored if authored is not None else [{
             "character_id": str(row["character_id"]),
             "character": str(row.get("character") or ""),
             "zone_id": primary_zone,
