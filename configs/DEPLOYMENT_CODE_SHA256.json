@@ -277,7 +277,7 @@
     },
     {
       "path": "configs/PORTABLE_CORE_MANIFEST.json",
-      "sha256": "604af084e5087636c88c7613993682e3c9cd057e391c2cdad23d7b0f6aeff86b"
+      "sha256": "42f02a82f8f81d06367182539e2319dc39f22263a25b6255a4ea5593e8726c9f"
     },
     {
       "path": "configs/PROMPT_SHOT_SCOPE_POLICY_V1.json",
