@@ -29,6 +29,8 @@ import nalu_prompt_rules as _npr
 if str(_pathlib.Path(__file__).resolve().parents[4] / "tools") not in _sys.path:
     _sys.path.append(str(_pathlib.Path(__file__).resolve().parents[4] / "tools"))
 import voice_over_narration as _vo  # V.O. narration: VOICE_ONLY_NO_PLATE lines stay out of the video
+from creature_voice_contract import native_creature_references, needs_human_identity_plate
+from prop_state_contract import prop_visible_at_entry
 import argparse
 import copy
 import hashlib
@@ -346,6 +348,53 @@ def shot_text(shot: dict[str, Any]) -> str:
     ))
 
 
+def authored_video_end_blocking(block: dict[str, Any]) -> dict[str, Any]:
+    """Keep authored end states, not heuristic coordinates, in video inputs."""
+    result = copy.deepcopy(block)
+    for row in result.get("characters") or []:
+        if row.get("derived_from") == "KEYWORD_AXIS_TRAVEL_ESTIMATE":
+            row.pop("position", None)
+            row.pop("movement", None)
+    return result
+
+
+def authored_prop_rows(shot: dict[str, Any],
+                       registry: dict[str, dict[str, Any]]) -> list[dict[str, Any]] | None:
+    """Resolve an explicit shot prop list without inventing state or visibility.
+
+    An empty authored list is authoritative too.  Only contracts with no list
+    use the historical name-in-prose projection; a negated mention or an
+    offscreen sound must not add a prop to an explicit list.  Reference-only
+    continuity belongs in the episode/persistent-state graph, not this list.
+    """
+    spec = shot.get("prompt_spec") or {}
+    if "props" not in spec:
+        return None
+    source = spec["props"]
+    sid = str(shot.get("shot_id") or "")
+    if not isinstance(source, list):
+        raise ValueError(f"AUTHORED_PROP_LIST_INVALID:{sid}")
+    result: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for prop in source:
+        if not isinstance(prop, dict):
+            raise ValueError(f"AUTHORED_PROP_ROW_INVALID:{sid}")
+        pid = str(prop.get("prop_id") or "")
+        if not pid:
+            matches = [key for key, entity in registry.items()
+                       if prop.get("prop") and entity.get("name") == prop["prop"]]
+            if len(matches) != 1:
+                raise ValueError(f"AUTHORED_PROP_ID_UNRESOLVED:{sid}:{prop.get('prop') or ''}")
+            pid = matches[0]
+        if pid not in registry:
+            raise ValueError(f"AUTHORED_PROP_NOT_REGISTERED:{sid}:{pid}")
+        if pid in seen:
+            raise ValueError(f"AUTHORED_PROP_DUPLICATE:{sid}:{pid}")
+        seen.add(pid)
+        result.append({**copy.deepcopy(prop), "prop_id": pid})
+    return result
+
+
 def bind_entry_supports(characters, props, bindings):
     """Align a declared movable support with its seated owner, without editing the map."""
     result = copy.deepcopy(props)
@@ -356,17 +405,73 @@ def bind_entry_supports(characters, props, bindings):
             raise ValueError(f'ENTRY_SUPPORT_BINDING_UNRESOLVED:{prop_id}:{owner_id}')
         owner, prop = owners[owner_id], supports[prop_id]
         prop.update(position=list(owner['position']), zone_id=owner['zone_id'],
-                    support_owner_id=owner_id, derived_from='EXPLICIT_ENTRY_SUPPORT_BINDING')
+                    support_owner_id=owner_id, derived_from='EXPLICIT_ENTRY_SUPPORT_BINDING',
+                    position_authority='EXPLICIT_ENTRY_SUPPORT_BINDING')
+    return result
+
+
+def authored_character_blocking(shot, mapping, index, cast):
+    """Consume authored map geometry; dialogue addressing never implies a pose.
+
+    scene_mappings[].shot_blocking uses the existing subspace characters shape.
+    Offscreen listeners are not added to the visible cast. Legacy shots without
+    spatial declarations retain their previous layout; an explicit declaration
+    must not silently become the old camera-opposite/ordinal layout.
+    """
+    from tools.spatial_dialogue_contract import declared, validate
+    sid = str(shot["shot_id"])
+    role = (shot.get("prompt_spec") or {}).get("role_semantic_disambiguation") or {}
+    failures = validate(role)
+    if failures:
+        raise ValueError(f"{sid}: SPATIAL_DIALOGUE_INVALID:{','.join(failures)}")
+    table = mapping.get("shot_blocking")
+    if table is not None and not isinstance(table, dict):
+        raise ValueError(f"{sid}: AUTHORED_BLOCKING_TABLE_INVALID")
+    value = (table or {}).get(sid)
+    if value is None:
+        if cast and declared(role):
+            raise ValueError(f"{sid}: AUTHORING_REQUIRED:shot_blocking.characters")
+        return None
+    if not isinstance(value, dict) or not isinstance(value.get("characters"), list):
+        raise ValueError(f"{sid}: AUTHORED_BLOCKING_CHARACTERS_INVALID")
+    expected = {str(row["character_id"]): row for row in cast}
+    rows = value["characters"]
+    ids = [str(row.get("character_id") or "") if isinstance(row, dict) else "" for row in rows]
+    if len(ids) != len(set(ids)) or set(ids) != set(expected):
+        raise ValueError(f"{sid}: AUTHORED_BLOCKING_VISIBLE_CAST_MISMATCH")
+    result = []
+    for row in rows:
+        cid = str(row["character_id"])
+        zone_id = str(row.get("zone_id") or "")
+        position = row.get("position")
+        if zone_id not in (mapping.get("zone_ids") or []) or zone_id not in index.zones:
+            raise ValueError(f"{sid}: AUTHORED_BLOCKING_ZONE_INVALID:{cid}")
+        if not isinstance(position, list) or len(position) != 2 or any(
+                isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
+                for v in position):
+            raise ValueError(f"{sid}: AUTHORED_BLOCKING_POSITION_INVALID:{cid}")
+        from tools.action_shot_design_gate import _point_in_polygon
+        if not _point_in_polygon(position, index.zones[zone_id]["polygon"]):
+            raise ValueError(f"{sid}: AUTHORED_BLOCKING_POSITION_OUTSIDE_ZONE:{cid}")
+        if row.get("facing") not in _OPPOSITE_FACING:
+            raise ValueError(f"{sid}: AUTHORED_BLOCKING_FACING_INVALID:{cid}")
+        name = str(expected[cid].get("character") or "")
+        if row.get("character") and row["character"] != name:
+            raise ValueError(f"{sid}: AUTHORED_BLOCKING_CHARACTER_NAME_MISMATCH:{cid}")
+        result.append({**copy.deepcopy(row), "character": name,
+                       "derived_from": "AUTHORED_GSM_SHOT_BLOCKING"})
     return result
 
 
 def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
                          episode: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    import camera_grammar_policy as camera_grammar
     hints = index.angle_shot_hints()
     used: dict[str, int] = {}
     scenes = {str(row["scene_id"]): row for row in contract.get("scene_states") or []}
     props = [row for row in contract.get("non_character_entities") or []
              if str(row.get("entity_id") or "").startswith(("PROP-", "SET-"))]  # SET-*: fixed-set plates (火泉) bind like props
+    props_by_id = {str(row["entity_id"]): row for row in contract.get("non_character_entities") or []}
     tasks: list[dict[str, Any]] = []
     rows: list[dict[str, Any]] = []
     for shot in contract.get("shots") or []:
@@ -386,7 +491,13 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
             primary_zone = declared_zones[0]
 
         text = shot_text(shot)
+        cast = [row for row in ((shot.get("prompt_spec") or {}).get("cast") or [])
+                if row.get("character_id") and row.get("first_frame_visible", True) is not False]
+        authored = authored_character_blocking(shot, mapping, index, cast)
         selected = [primary_zone]
+        for row in authored or []:
+            if row["zone_id"] not in selected:
+                selected.append(row["zone_id"])
         for zone_id in declared_zones:
             if zone_id in selected:
                 continue
@@ -404,11 +515,15 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
                    if str(element.get("zone_id")) in selected]
         if not visible:
             visible = [str(element["element_id"]) for element in index.elements(room_id)]
+        # Zone membership is a map context, not the author's per-frame visible
+        # set. Retain all topology IDs for layout validation; the still prompt
+        # and Q1 consume this provenance with the authored start framing.
+        fixed_scope = (camera_grammar.mapped_fixed_element_scope(
+            (shot.get("prompt_spec") or {}).get("camera_plan"))
+            if camera_grammar.active(contract, episode=episode) else None)
 
-        cast = [row for row in ((shot.get("prompt_spec") or {}).get("cast") or [])
-                if row.get("character_id") and row.get("first_frame_visible", True) is not False]  # hidden at entry: no blocking slot
         facing = _OPPOSITE_FACING.get(str(camera.get("facing") or "north"), "south")
-        char_rows = [{
+        char_rows = authored if authored is not None else [{
             "character_id": str(row["character_id"]),
             "character": str(row.get("character") or ""),
             "zone_id": primary_zone,
@@ -417,8 +532,32 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
             "derived_from": "GENERATION_CONTRACT_CAST_AND_SHOT_BLOCKING_TEXT",
         } for order, row in enumerate(cast)]
         prop_rows: list[dict[str, Any]] = []
-        for prop in props:
-            if str(prop.get("name") or "") not in text:
+        authored_props = authored_prop_rows(shot, props_by_id)
+        authored_by_id = {p['prop_id']: p for p in authored_props or []}
+        # Only explicit author geometry is directing truth; the legacy ordinal
+        # slots below remain diagnostic when static entry relationships exist.
+        geom_rows = (((mapping.get('shot_blocking') or {}).get(shot_id) or {}).get('props') or [])
+        if not isinstance(geom_rows, list):
+            raise ValueError(f'{shot_id}: AUTHORED_PROP_BLOCKING_INVALID')
+        prop_geometry = {}
+        for geom in geom_rows:
+            pid = str(geom.get('prop_id') or '') if isinstance(geom, dict) else ''
+            if pid not in authored_by_id or pid in prop_geometry:
+                raise ValueError(f'{shot_id}: AUTHORED_PROP_BLOCKING_ID_INVALID:{pid}')
+            zid, pos = str(geom.get('zone_id') or ''), geom.get('position')
+            if zid not in (mapping.get('zone_ids') or []) or zid not in index.zones:
+                raise ValueError(f'{shot_id}: AUTHORED_PROP_BLOCKING_ZONE_INVALID:{pid}')
+            if not isinstance(pos, list) or len(pos) != 2 or any(
+                    isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in pos):
+                raise ValueError(f'{shot_id}: AUTHORED_PROP_BLOCKING_POSITION_INVALID:{pid}')
+            from tools.action_shot_design_gate import _point_in_polygon
+            if not _point_in_polygon(pos, index.zones[zid]['polygon']) or geom.get('facing') not in _OPPOSITE_FACING:
+                raise ValueError(f'{shot_id}: AUTHORED_PROP_BLOCKING_GEOMETRY_INVALID:{pid}')
+            prop_geometry[pid] = geom
+        selected_props = ([props_by_id[row["prop_id"]] for row in authored_props]
+                          if authored_props is not None else props)
+        for prop in selected_props:
+            if authored_props is None and str(prop.get("name") or "") not in text:
                 continue
             element = next((row for row in index.elements(room_id)
                             if str(row.get("zone_id")) in selected
@@ -433,8 +572,21 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
                 "zone_id": zone_id,
                 "position": position,
                 "facing": facing,
-                "derived_from": "NON_CHARACTER_ENTITY_NAME_PRESENT_IN_SHOT_TEXT",
+                "derived_from": ("AUTHORED_SHOT_PROP_LIST" if authored_props is not None
+                                 else "NON_CHARACTER_ENTITY_NAME_PRESENT_IN_SHOT_TEXT"),
             })
+            row = prop_rows[-1]
+            declared = authored_by_id.get(row['prop_id']) or {}
+            entry = (declared.get('state') or declared.get('prop_state') or {}).get('entry') or declared.get('entry_state')
+            if entry:
+                row.update(authored_entry_state=copy.deepcopy(entry),
+                           visibility_scope=declared.get('visibility_scope') or 'VISIBLE_AT_START',
+                           position_authority='ILLUSTRATIVE_NOT_AUTHORITATIVE')
+            if row['prop_id'] in prop_geometry:
+                geom = prop_geometry[row['prop_id']]
+                row.update(position=copy.deepcopy(geom['position']), zone_id=geom['zone_id'],
+                           facing=geom['facing'], derived_from='AUTHORED_GSM_SHOT_BLOCKING',
+                           position_authority='AUTHORED_GSM_SHOT_BLOCKING')
         prop_rows = bind_entry_supports(char_rows, prop_rows,
             (shot.get('prompt_spec') or {}).get('entry_support_bindings') or {})
         end_chars: list[dict[str, Any]] = []
@@ -460,9 +612,18 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
             end_chars.append({**row, "position": end,
                               "movement": "AXIS_ALIGNED_TRAVEL" if end != start else "NO_WORLD_TRANSLATION"})
             if end != start:
+                # A keyword hit (even in "不追拍") and an arbitrary 30% axis
+                # offset do not author an endpoint.  Preserve this diagnostic
+                # estimate but never inherit the start's authored provenance
+                # or draw it as an authoritative path in a provider reference.
+                end_chars[-1].update(
+                    derived_from="KEYWORD_AXIS_TRAVEL_ESTIMATE",
+                    position_authority="ILLUSTRATIVE_NOT_AUTHORITATIVE",
+                    state=str(shot.get("completion_state") or ""))
                 overlays.append({"entity_id": row["character_id"], "kind": "CHARACTER_TRAVEL",
                                  "start": start, "waypoints": [], "end": end,
-                                 "derived_from": "shot blocking text declares translation along the mapped axis"})
+                                 "position_authority": "ILLUSTRATIVE_NOT_AUTHORITATIVE",
+                                 "derived_from": "keyword-axis estimate, not an authored travel endpoint"})
         if not overlays:
             actor = char_rows[0] if char_rows else None
             target = (char_rows[1]["position"] if len(char_rows) > 1
@@ -481,6 +642,12 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
                     "start": [round((x0 + x1) / 2, 2), round(y0, 2)],
                     "waypoints": [], "end": [round((x0 + x1) / 2, 2), round(y1, 2)],
                     "derived_from": "empty shot; vector marks the environment change axis inside the subspace"})
+
+        if prop_rows and prop_rows[0].get('position_authority') == 'ILLUSTRATIVE_NOT_AUTHORITATIVE':
+            for overlay in overlays:
+                if (overlay['kind'] == 'CONTACT_OR_GAZE_VECTOR' and len(char_rows) <= 1
+                        or overlay['kind'] == 'ENVIRONMENT_STATE_CHANGE_VECTOR'):
+                    overlay['position_authority'] = 'ILLUSTRATIVE_NOT_AUTHORITATIVE'
 
         subspace_id = f"SUBSPACE-{shot_id}"
         space_chain_id = f"SPACECHAIN-{episode}-{place_id}-{room_id}"
@@ -507,6 +674,7 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
                 "camera_position_id": angle_id,
                 "axis_id": axis_id,
                 "visible_fixed_element_ids": visible,
+                **({"fixed_element_scope": fixed_scope} if fixed_scope else {}),
                 "polygon": polygon,
                 "angle_selection_basis": angle_basis,
                 "camera_position": camera.get("position"),
@@ -721,6 +889,8 @@ def wardrobe_bible(contract: dict[str, Any], episode: str,
     del design  # production_design is art-department prose, not a garment list
     rows: list[dict[str, Any]] = []
     for order, entity in enumerate(contract.get("character_entities") or []):
+        if not needs_human_identity_plate(entity):
+            continue
         name = str(entity.get("canonical_name") or "")
         character_id = str(entity.get("character_id") or "")
         appearance = str(entity.get("appearance_ch1") or "")
@@ -1051,6 +1221,10 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
         dialogue, cast = bind_dialogue_cast(dialogue, cast, entities, language)
         declared_beings = {str(p.get("prop_id") or "") for p in spec.get("props") or []
                            if isinstance(p, dict) and str(p.get("kind") or "").upper() in {"CREATURE", "ANIMAL"}}
+        authored_props = authored_prop_rows(shot, props_by_id)
+        authored_props_by_id = {p["prop_id"]: p for p in authored_props or []}
+        prop_ids = ([p["prop_id"] for p in authored_props]
+                    if authored_props is not None else row["prop_ids"])
         props = [{
             "prop": str(props_by_id[prop_id].get("name") or prop_id),
             "prop_id": prop_id,
@@ -1061,7 +1235,11 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
             # A contract shot that itself marks the prop row kind CREATURE/ANIMAL gets the same treatment
             # (nalu E13: the spiked leopard was counted as a prop and the unit said "exactly 1 living entity").
             **(_being_fields(props_by_id[prop_id]) if camera_grammar or prop_id in declared_beings else {}),
-        } for prop_id in row["prop_ids"] if prop_id in props_by_id]
+            # Preserve the author's exact per-prop state, transition authority,
+            # visibility and evidence fields.  Registry prose and the shot's
+            # primary actor cannot fill in missing owner/hand/state or PASS.
+            **copy.deepcopy(authored_props_by_id.get(prop_id) or {}),
+        } for prop_id in prop_ids if prop_id in props_by_id]
 
         subject = str(role.get("primary_actor") or "")
         patient = str(role.get("action_patient") or "")
@@ -1284,6 +1462,10 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
                if isinstance(spec.get("camera_plan"), dict) else {}),
             **({"wardrobe_state_overrides": spec["wardrobe_state_overrides"]} if isinstance(spec.get("wardrobe_state_overrides"), dict) else {}),
             **({"wardrobe_reference_exclusions": spec["wardrobe_reference_exclusions"]} if isinstance(spec.get("wardrobe_reference_exclusions"), dict) else {}),
+            # Review-only authored declarations must survive compilation. Do not
+            # infer visibility from prose or promote continuity references to props.
+            **({"prop_visibility_review": spec["prop_visibility_review"]}
+               if "prop_visibility_review" in spec else {}),
             "role_semantic_disambiguation": role,
             "keyframe_source": str(shot.get("keyframe_source") or "entry_state"),
             "expected_keyframe_filename": f"{shot_id}-keyframe-v1.png",
@@ -1337,7 +1519,7 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
             shots[-1]["visible_subject_ids"] = [
                 member["character_id"] or member["character"] for member in cast
                 if member["face_visibility"] != "OFFSCREEN_VOICE_ONLY"] + [
-                prop_id for prop_id in row["prop_ids"]
+                prop_id for prop_id in prop_ids
                 if str((props_by_id.get(prop_id) or {}).get("kind") or "").upper() in {"CREATURE", "ANIMAL"}]
         previous_shot_id = shot_id
 
@@ -1358,6 +1540,8 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
         "dialogue_character_limit": engine.dialogue_limit,
         "runtime_seconds": round(sum(float(row["duration_seconds"]) for row in shots), 3),
         "wardrobe_bible": bible,
+        **({"native_creature_reference_bindings": native_creature_references(entities)}
+           if native_creature_references(entities) else {}),
         **({"camera_grammar_policy": "CAMERA_GRAMMAR_V1"} if camera_grammar else {}),
         **({"speaking_unit_duration_report": {
             "schema": "qingshan.speaking_unit_duration.v1", "source": "tools/speaking_unit_duration.py",
@@ -1523,7 +1707,8 @@ def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str
         exists = bool(reference_path and reference_path.is_file())
         required_characters = sorted({row["character"] for row in spec.get("cast") or []
                                       if row.get("face_visibility") != "OFFSCREEN_VOICE_ONLY"})
-        required_props = sorted({row["prop"] for row in spec.get("props") or []})
+        required_props = sorted({row["prop"] for row in spec.get("props") or []
+                                 if prop_visible_at_entry(row)})
         required_anchors = [spec["space"]["location"], spec["space"]["subspace"]]
         pending: list[str] = []
         if not exists:
@@ -1552,6 +1737,13 @@ def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str
                 actual_sha = sha256_file(reference_path) if exists else None
                 accepted = (candidate.get("status") == "ACCEPTED_BY_LINE_OWNER_ORDER"
                             and isinstance(candidate.get("line_owner_acceptance"), dict))
+                if candidate.get("status") == "ADMITTED_BY_STANDING_POLICY":
+                    from minor_composition_policy import verify_start_frame
+                    try:
+                        verify_start_frame(candidate)
+                        accepted = candidate.get("unit_id") == unit["unit_id"]
+                    except (OSError, ValueError, KeyError, TypeError) as exc:
+                        pending.append("START_FRAME_STANDING_POLICY_INVALID:" + str(exc))
                 if candidate.get("status") != "PASS" and not accepted:
                     pending.append("START_FRAME_OBSERVATION_EVIDENCE_RECEIPT_NOT_PASS")
                 elif str(candidate.get("reference_path") or "") != (reference_value or ""):
@@ -1564,11 +1756,12 @@ def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str
             pending.append("START_FRAME_OBSERVATION_EVIDENCE_RECEIPT_MISSING")
         rows.append({
             "unit_id": unit["unit_id"],
-            "status": (("ACCEPTED_BY_LINE_OWNER_ORDER" if receipt.get("status") == "ACCEPTED_BY_LINE_OWNER_ORDER"
-                        else "PASS") if receipt is not None and not pending
+            "status": (receipt["status"] if receipt is not None and not pending
                        else "BLOCKED_UNTIL_EXACT_SHA_START_FRAME_SEMANTIC_EVIDENCE_PASS"),
             **({"line_owner_acceptance": receipt["line_owner_acceptance"]}
                if receipt is not None and receipt.get("line_owner_acceptance") else {}),
+            **({"standing_policy_admission": receipt["standing_policy_admission"]}
+               if receipt is not None and receipt.get("standing_policy_admission") else {}),
             "derived_from": {
                 "shot_id": first_shot["shot_id"],
                 "entry_state": spec["action"]["start_state"],
@@ -1763,6 +1956,12 @@ def main() -> int:
     # ---------------------------------------------------------------- stage c
     source_sha = sha256_file(editorial_path)
     production, spec = engine.grouping_build(editorial, source_sha)
+    if contract.get("continuous_coverage_groups"):
+        spec["continuous_coverage_groups"] = copy.deepcopy(contract["continuous_coverage_groups"])
+        spec["continuous_coverage_authority"] = {
+            "generation_contract": portable(contract_path, root),
+            "generation_contract_sha256": sha256_file(contract_path),
+        }
     production["source"] = {
         "script_sha256": source_sha,
         "editorial_seedance_manifest": portable(editorial_path, root),
@@ -1992,7 +2191,10 @@ def main() -> int:
         for unit in grouping_x.get("units") or []:
             if unit.get("unit_id") in own_start_units:
                 unit["start_frame_source"] = "OWN_KEYFRAME_TAIL_REJECTED"
-        anchor_plan = engine.anchor_build(grouping_x, editorial, keyframe_dir)
+        anchor_plan = engine.anchor_build(
+            grouping_x, editorial, keyframe_dir,
+            **({"full_grouping": json.loads(full_plan_path.read_text(encoding="utf-8"))}
+               if suffix == "_WAVE" else {}))
         anchor_plan["video_unit_grouping_plan_sha256"] = sha256_file(plan_path_x)
         anchor_plan["keyframe_dir"] = str(keyframe_dir)
         anchor_plan["keyframe_dir_exists"] = keyframe_dir.is_dir()
@@ -2060,7 +2262,8 @@ def main() -> int:
               blocking_check=(f"H3_LOCKED_IDENTITY_PLATE_MISSING:{','.join(missing_plates)}" if missing_plates else None),
               path=portable(compile_anchor_path, root))
     stage("4.3c_start_frame_semantic_contracts",
-          "PASS" if all(row["status"] in ("PASS", "ACCEPTED_BY_LINE_OWNER_ORDER") for row in start_frames)
+          "PASS" if all(row["status"] in ("PASS", "ACCEPTED_BY_LINE_OWNER_ORDER", "ADMITTED_BY_STANDING_POLICY")
+                        for row in start_frames)
           else "BLOCKED_MISSING_KEYFRAME_EVIDENCE",
           units=len(start_frames), path=portable(start_frame_path, root),
           pending_inputs=sorted({value.split(":")[0] for row in start_frames for value in row["pending_inputs"]}))
@@ -2093,7 +2296,7 @@ def main() -> int:
             "resolution_order": list(RESOLUTION_ORDER),
             "subspace_layout": copy.deepcopy(task_map["subspace_layout"]),
             "blocking": copy.deepcopy(task_map["blocking"]),
-            "action_end_blocking": copy.deepcopy(task_map["action_end_blocking"]),
+            "action_end_blocking": authored_video_end_blocking(task_map["action_end_blocking"]),
             "trajectory_overlays": copy.deepcopy(task_map["trajectory_overlays"]),
             "space_chain_id": task_map["space_chain_id"],
             "reference_bindings": copy.deepcopy(task_map["reference_bindings"]),
@@ -2413,6 +2616,29 @@ def _h3_reference_plate(character_id: str, *, episode: str, state: str | None = 
     return _locked_identity_plate(character_id, episode=episode)
 
 
+def _locked_creature_reference(prop_id: str, *, episode: str) -> Path | None:
+    """Read the PROP card, never a human identity row, from the same scoped authority."""
+    path = _scoped_asset_library_path(episode)
+    library = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    scope = _series_scope.resolve_scope(episode)
+    if library and library.get("project_id") != scope["series_id"]:
+        raise ValueError(f"SCOPED_ASSET_LIBRARY_PROJECT_MISMATCH:{path}")
+    row = (((library.get("assets") or {}).get("props") or {}).get(prop_id)) or {}
+    if row.get("status") != "LOCKED" or (row.get("qa") or {}).get("status") != "PASS":
+        return None
+    authority = (row.get("qa") or {}).get("authority") or {}
+    if authority.get("review_file"):
+        review = Path(authority["review_file"])
+        if not review.is_file() or sha256_file(review) != authority.get("review_file_sha256"):
+            raise ValueError(f"CREATURE_REFERENCE_REVIEW_SHA_MISMATCH:{prop_id}")
+    for artifact in row.get("artifacts") or []:
+        ref = Path(str(artifact.get("path") or ""))
+        if not ref.is_file() or sha256_file(ref) != artifact.get("sha256"):
+            raise ValueError(f"CREATURE_REFERENCE_SHA_MISMATCH:{prop_id}")
+        return ref
+    return None
+
+
 def _has_original_authority(library: dict[str, Any], character_id: str) -> bool:
     row = (((library.get("assets") or {}).get("characters") or {}).get(character_id)) or {}
     from tools.original_identity_authority import original_reference
@@ -2500,6 +2726,7 @@ def append_h3_identity_plates(anchor_plan: dict[str, Any], plan: dict[str, Any],
     shot_ids_by_unit = {str(u.get("unit_id")): list(u.get("editorial_shot_ids") or []) for u in plan.get("units") or []}
     # a V.O. narrator (VOICE_ONLY_NO_PLATE) has no plate and never appears in the video
     voice_over_ids = {str(cid) for cid in editorial.get("voice_over_character_ids") or []}
+    creatures = editorial.get("native_creature_reference_bindings") or {}
     missing: list[str] = []
     for unit in anchor_plan.get("units") or []:
         speakers: list[str] = []
@@ -2525,15 +2752,17 @@ def append_h3_identity_plates(anchor_plan: dict[str, Any], plan: dict[str, Any],
         keys = list(unit.get("reference_image_task_keys") or [])
         entities: list[Any] = [None] * len(paths)
         for cid in order:
-            plate = _h3_reference_plate(cid, episode=episode, state=states.get(cid))
+            visual_id = str(creatures.get(cid) or cid)
+            plate = (_locked_creature_reference(visual_id, episode=episode) if cid in creatures
+                     else _h3_reference_plate(cid, episode=episode, state=states.get(cid)))
             if plate is None:
                 missing.append(cid)
                 continue
             if str(plate) in paths or len(paths) >= VIDEO_REFERENCE_MAX:
                 continue
-            paths.append(str(plate)); roles.append("CHARACTER_IDENTITY_REFERENCE")
-            keys.append(f"IDENTITY_PLATE:{cid}")
-            entities.append({"entity_id": cid, "provider_entity_label": h3_identity_label(cid)})
+            paths.append(str(plate)); roles.append("CREATURE_REFERENCE" if cid in creatures else "CHARACTER_IDENTITY_REFERENCE")
+            keys.append(f"CREATURE_REFERENCE:{visual_id}" if cid in creatures else f"IDENTITY_PLATE:{cid}")
+            entities.append({"entity_id": visual_id, "provider_entity_label": h3_identity_label(cid)})
         unit["reference_image_paths"] = paths
         unit["reference_image_task_keys"] = keys
         unit["planned_reference_image_count"] = len(paths)
@@ -2747,7 +2976,7 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             if shot_map.get("blocking"):
                 space["blocking"] = copy.deepcopy(shot_map["blocking"])
             if shot_map.get("action_end_blocking"):
-                space["action_end_blocking"] = copy.deepcopy(shot_map["action_end_blocking"])
+                space["action_end_blocking"] = authored_video_end_blocking(shot_map["action_end_blocking"])
             # Complete the shot-local storyboard ledger for off-screen voice
             # owners as well.  They remain OFFSCREEN in the provider prompt,
             # but the action contract still requires every declared entity in
@@ -2944,7 +3173,8 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
         # ---- action contract (tools/action_video_prompt_compiler.validate_action_contract)
         first_action = (specs[0].get("action") or {}) if specs else {}
         last_action = (specs[-1].get("action") or {}) if specs else {}
-        kf_vectors = {str(r.get("entity_id")): r for r in keyframe_overlays}
+        kf_vectors = {str(r.get("entity_id")): r for r in keyframe_overlays
+                      if r.get("position_authority") != "ILLUSTRATIVE_NOT_AUTHORITATIVE"}
         trajectories = []
         for eid in chars + props:
             if empty_unit:
@@ -2965,8 +3195,9 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
         start_block = task.get("blocking") or {"characters": [], "props": []}
         last_shot_id = shot_ids[-1] if shot_ids else None
         last_map = next((r for r in rendered["tasks"] if r["unit_id"] == last_shot_id), None)
-        end_block = copy.deepcopy((last_map or {}).get("action_end_blocking") or task.get("action_end_blocking")
-                                  or {"characters": [], "props": []})
+        end_block = authored_video_end_blocking(
+            (last_map or {}).get("action_end_blocking") or task.get("action_end_blocking")
+            or {"characters": [], "props": []})
         end_block.setdefault("characters", []); end_block.setdefault("props", [])
         # Off-screen dialogue/action owners are still contract entities.  The
         # authoritative storyboard gate requires their presence in both

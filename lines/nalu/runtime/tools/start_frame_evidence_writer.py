@@ -44,6 +44,7 @@ CLI
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import shutil
 import sys
@@ -182,11 +183,113 @@ def _q1_binding_summary(episode: str, rows: list[dict[str, Any]]) -> dict[str, A
     return _q1.binding_summary(episode, rows)
 
 
+ADMITTED_STATUSES = {"PASS", "ACCEPTED_BY_LINE_OWNER_ORDER", "ADMITTED_BY_STANDING_POLICY"}
+REVIEW_BINDINGS = ("review_file", "review_request_file", "review_answers_file")
+
+
+def _index_binding_failure(row: dict[str, Any], episode: str) -> str | None:
+    path, sha = row.get("reference_path"), row.get("reference_sha256")
+    if not path or not sha or sha256_file(path) != sha:
+        return "MEDIA_SHA"
+    path, sha = row.get("evidence_path"), row.get("evidence_sha256")
+    if not path or not sha or sha256_file(path) != sha:
+        return "EVIDENCE_SHA"
+    payload = read_json(path, {}) or {}
+    if any(payload.get(key) != row.get(key) for key in
+           ("unit_id", "reference_path", "reference_sha256")) or payload.get("episode") != episode:
+        return "EVIDENCE_BINDING"
+    if row.get("shot_id") and payload.get("shot_id") != row["shot_id"]:
+        return "UNIT_SHOT"
+    for key in REVIEW_BINDINGS:
+        # Older index rows carry provenance only in their SHA-bound receipt.
+        path, sha = payload.get(key), payload.get(key + "_sha256")
+        if (path or sha) and (not path or not sha or sha256_file(path) != sha):
+            return key.upper() + "_SHA"
+        if key in row and (row[key] != path or row.get(key + "_sha256") != sha):
+            return key.upper() + "_BINDING"
+    return None
+
+
+def merge_sfe_index_units(existing: dict[str, Any], updates: list[dict[str, Any]],
+                          episode: str) -> list[dict[str, Any]]:
+    """Upsert only reviewed units; keep unrelated receipts, never their stale admission."""
+    if existing and existing.get("episode") != episode:
+        raise ValueError("SFE_INDEX_EPISODE_MISMATCH")
+    prior = existing.get("units") or []
+    by_unit = {row["unit_id"]: dict(row) for row in prior}
+    if len(by_unit) != len(prior):
+        raise ValueError("SFE_INDEX_DUPLICATE_UNIT")
+    seen = set()
+    for row in updates:
+        uid = row.get("unit_id")
+        if not uid or uid in seen or not row.get("shot_id"):
+            raise ValueError("SFE_UPDATE_DUPLICATE_OR_MISSING_UNIT_SHOT")
+        seen.add(uid)
+        old = by_unit.get(uid) or {}
+        old_payload = read_json(old["evidence_path"], {}) if old.get("evidence_path") else {}
+        old_shot = old.get("shot_id") or (old_payload or {}).get("shot_id")
+        if old_shot and old_shot != row["shot_id"]:
+            raise ValueError("SFE_UPDATE_UNIT_SHOT_MISMATCH")
+        failure = _index_binding_failure(row, episode)
+        if failure:
+            raise ValueError(f"SFE_UPDATE_CURRENT_{failure}_MISMATCH")
+        by_unit[uid] = dict(row)
+    for uid, row in by_unit.items():
+        if uid in seen:
+            continue
+        failure = _index_binding_failure(row, episode)
+        if failure and row.get("status") in ADMITTED_STATUSES:
+            row["prior_admission_status"] = row["status"]
+            row["status"] = "STALE_MEDIA_REVIEW_REQUIRED" if failure == "MEDIA_SHA" else "STALE_REVIEW_REQUIRED"
+            row["blockers"] = list(row.get("blockers") or []) + [f"SFE_INDEX_{failure}_STALE"]
+        # Backfill provenance from this row's own receipt, never the latest batch.
+        payload = read_json(row.get("evidence_path") or "", {}) or {}
+        if row.get("evidence_sha256") and sha256_file(row["evidence_path"]) == row["evidence_sha256"]:
+            for key in ("shot_id", *REVIEW_BINDINGS, *(k + "_sha256" for k in REVIEW_BINDINGS)):
+                if key not in row and key in payload:
+                    row[key] = payload[key]
+    return [by_unit[uid] for uid in sorted(by_unit)]
+
+
+def write_merged_sfe_index(path: Path, update: dict[str, Any]) -> dict[str, Any]:
+    """Lock read/upsert/atomic-write; a scoped review never becomes a whole-episode review."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        existing = read_json(path) if path.exists() else {}
+        if not isinstance(existing, dict):
+            raise ValueError("SFE_EXISTING_INDEX_UNREADABLE")
+        rows = merge_sfe_index_units(existing, update["units"], update["episode"])
+        passing = sum(row.get("status") in ADMITTED_STATUSES for row in rows)
+        record = {**update, "units": rows, "unit_count": len(rows), "pass_count": passing,
+                  "provider_request_binding_summary": _q1_binding_summary(update["episode"], rows),
+                  "updated_unit_ids": [row["unit_id"] for row in update["units"]],
+                  "review_scope": "PER_UNIT_ORIGINAL_REVIEW_PROVENANCE",
+                  "status": ("PASS" if rows and passing == len(rows)
+                             else f"PARTIAL_{passing}_OF_{len(rows)}" if rows else "NO_ITEMS")}
+        for key in ("review_file", "review_file_sha256"):
+            if key in record:
+                record["last_update_" + key] = record.pop(key)
+        write_json(path, record)
+        return record
+
+
 def materialise(episode: str, submitted: dict[str, Any],
                 submitted_path: Path) -> dict[str, Any]:
     p = QaPaths(episode)
     exp = Expectations(episode)
     review_sha = sha256_file(submitted_path)
+    persisted = read_json(submitted_path)
+    if not review_sha or not isinstance(persisted, dict) or any(
+            persisted.get(key) != submitted.get(key) for key in
+            ("episode", "kind", "items", "request_path", "request_sha256", "answers_path", "answers_sha256")):
+        raise ValueError("SFE_REVIEW_FILE_CONTENT_MISMATCH")
+    if submitted.get("episode") != episode or submitted.get("kind") != "start_frame":
+        raise ValueError("SFE_REVIEW_EPISODE_OR_KIND_MISMATCH")
+    for key in ("request", "answers"):
+        source, sha = submitted.get(key + "_path"), submitted.get(key + "_sha256")
+        if (source or sha) and (not source or not sha or sha256_file(source) != sha):
+            raise ValueError(f"SFE_REVIEW_{key.upper()}_SHA_MISMATCH")
     contracts = read_json(p.start_frames, {}) or {}
     by_unit = {str(row.get("unit_id")): row for row in contracts.get("units") or []}
 
@@ -255,6 +358,26 @@ def materialise(episode: str, submitted: dict[str, Any],
 
         acceptance = (start_frame_acceptance(episode, unit_id, blockers, reference_sha, orders, issuer)
                       if blockers else None)
+        standing_admission, standing_error = None, None
+        if not acceptance:
+            composition = engine_module("minor_composition_policy")
+            q1 = read_json(p.q1_dir / unit_id / "admission_result.json", {}) or {}
+            if q1.get("standing_policy_admission") is not None:
+                try:
+                    if (q1.get("status") != "ADMITTED_WITH_P2"
+                            or q1.get("downstream_status") != "ADMITTED_FOR_VIDEO_SUBMIT"
+                            or q1.get("asset_sha256") != reference_sha):
+                        raise ValueError("Q1_NOT_ADMITTED_OR_SFE_HAS_OTHER_GAP")
+                    standing_admission = composition.verify_admission(
+                        q1["standing_policy_admission"], episode=episode,
+                        unit_id=unit_id, asset_sha256=reference_sha)
+                    if set(blockers) != composition.start_frame_blockers(standing_admission):
+                        raise ValueError("SFE_HAS_UNCLASSIFIED_GAP")
+                    composition.assert_submitted_matches(standing_admission, submitted, item, "start_frame")
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    standing_admission, standing_error = None, str(exc)
+                    if not blockers:
+                        blockers.append("STANDING_POLICY_REVALIDATION_FAILED")
         status = "PASS" if not blockers else ("ACCEPTED_BY_LINE_OWNER_ORDER" if acceptance else "FAIL")
         # Items 1-2: which provider request this receipt belongs to.  The derived
         # start frame is materialised from the previous unit's real tail, so the
@@ -272,6 +395,8 @@ def materialise(episode: str, submitted: dict[str, Any],
                                  "version": row.get("version")}
                                 for row in reference_media.get("references") or []],
             }
+        if standing_admission:
+            status = composition.ADMITTED
         payload = {
             "schema": EVIDENCE_SCHEMA,
             "episode": episode,
@@ -299,12 +424,17 @@ def materialise(episode: str, submitted: dict[str, Any],
             "review_file_sha256": review_sha,
             "review_request_file": submitted.get("request_path"),
             "review_request_file_sha256": submitted.get("request_sha256"),
+            "review_answers_file": submitted.get("answers_path"),
+            "review_answers_file_sha256": submitted.get("answers_sha256"),
             "reviewed_at": submitted.get("reviewed_at"),
             "observation": item.get("observation"),
             "defects": item.get("defects") or [],
             "blockers": blockers,
+            "original_review_verdict": item["verdict"],
             **({"line_owner_acceptance": acceptance} if acceptance else {}),
             "provider_request_binding": binding,
+            **({"standing_policy_admission": standing_admission} if standing_admission else {}),
+            **({"standing_policy_refusal": standing_error} if standing_error else {}),
             "recorded_at": now(),
             "recorded_by": TOOL_ID,
             "consumed_by": "tools/grouped_anchor_semantic_contract.py"
@@ -316,17 +446,21 @@ def materialise(episode: str, submitted: dict[str, Any],
         shutil.copyfile(target, p.start_frame_evidence_mirror / target.name)
         rows.append({
             "unit_id": unit_id,
+            "shot_id": request_item.get("shot_id"),
             "status": status,
             "evidence_ref": f"{START_FRAME_EVIDENCE_RELDIR}/{target.name}",
             "evidence_path": str(target),
             "evidence_sha256": sha256_file(target),
             "reference_path": payload["reference_path"],
             "reference_sha256": reference_sha,
+            **{key: payload.get(key) for key in
+               (*REVIEW_BINDINGS, *(k + "_sha256" for k in REVIEW_BINDINGS))},
             "blockers": blockers,
             "provider_request_binding": binding,
         })
 
-    passing = [row for row in rows if row["status"] in ("PASS", "ACCEPTED_BY_LINE_OWNER_ORDER")]
+    passing = [row for row in rows if row["status"] in
+               ("PASS", "ACCEPTED_BY_LINE_OWNER_ORDER", "ADMITTED_BY_STANDING_POLICY")]
     record = {
         "schema": "nalu.start_frame_evidence_index.v1",
         "episode": episode,
@@ -352,7 +486,8 @@ def materialise(episode: str, submitted: dict[str, Any],
                 "picks the receipt up from expected_evidence_ref and 4.4 "
                 "compile_grouped_seedance_manifest re-verifies every field.",
     }
-    out = write_json(p.preprod_reports / f"{episode}_START_FRAME_EVIDENCE_INDEX.json", record)
+    out = p.preprod_reports / f"{episode}_START_FRAME_EVIDENCE_INDEX.json"
+    record = write_merged_sfe_index(out, record)
     record["_written_to"] = str(out)
     return record
 
@@ -415,18 +550,60 @@ def route_status(episode: str) -> dict[str, Any]:
     }
 
 
+def materialise_prop_states(episode: str, review_path: Path) -> dict[str, Any]:
+    """Append a separately sourced per-prop review, leaving SFE/policy immutable."""
+    props = engine_module("prop_state_contract")
+    observations = read_json(review_path, {}) or {}
+    unit_id = str(observations.get("unit_id") or "")
+    p = QaPaths(episode)
+    contracts = read_json(p.start_frames, {}) or {}
+    contract = next((row for row in contracts.get("units") or []
+                     if row.get("unit_id") == unit_id), None)
+    if contract is None:
+        raise ValueError(f"PROP_OBSERVATION_UNIT_NOT_IN_START_FRAMES:{unit_id}")
+    shot_id = str((contract.get("derived_from") or {}).get("shot_id") or "")
+    editorial = read_json(p.editorial, {}) or {}
+    shot = next((row for row in editorial.get("shots") or [] if row.get("shot_id") == shot_id), None)
+    if shot is None:
+        raise ValueError(f"PROP_OBSERVATION_SHOT_NOT_IN_EDITORIAL:{shot_id}")
+    reference = {"path": contract.get("reference_path"),
+                 "sha256": sha256_file(contract["reference_path"])}
+    rows = props.validate_prop_observations(
+        observations, root=ENGINE, episode=episode, unit_id=unit_id, shot_id=shot_id,
+        spec=shot.get("prompt_spec") or {}, reference=reference,
+        sfe_ref=str(evidence_path(episode, unit_id)))
+    if observations.get("reviewer") != REVIEWER_ID or observations.get("review_method") != REVIEW_METHOD:
+        raise ValueError("PROP_OBSERVATION_REVIEWER_ENV_MISMATCH")
+    out = props.prop_evidence_path(ENGINE, unit_id)
+    record = {"schema": props.PROP_EVIDENCE_SCHEMA,
+              "status": "PASS" if all(row["verdict"] == "PASS" for row in rows) else "FAIL",
+              "episode": episode, "unit_id": unit_id,
+              "observations_file": str(review_path.resolve()),
+              "observations_file_sha256": sha256_file(review_path),
+              "observations": observations, "recorded_by": TOOL_ID, "recorded_at": now()}
+    write_json(out, record)
+    return {"status": record["status"], "unit_id": unit_id, "prop_count": len(rows), "out": str(out)}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     wr = sub.add_parser("write")
     wr.add_argument("--episode", required=True)
     wr.add_argument("--review", required=True, type=Path)
+    ps = sub.add_parser("write-prop-states")
+    ps.add_argument("--episode", required=True)
+    ps.add_argument("--review", required=True, type=Path)
     vf = sub.add_parser("verify")
     vf.add_argument("--episode", required=True)
     st = sub.add_parser("status")
     st.add_argument("--episode", required=True)
     args = parser.parse_args()
 
+    if args.command == "write-prop-states":
+        record = materialise_prop_states(args.episode, args.review)
+        print(json.dumps(record, ensure_ascii=False))
+        return 0 if record["status"] == "PASS" else 2
     if args.command == "status":
         print(json.dumps(route_status(args.episode), ensure_ascii=False, indent=2))
         return 0

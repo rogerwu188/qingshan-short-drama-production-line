@@ -227,19 +227,52 @@ class _S6Harness:
         self.preprod = tmp / "preproduction"
         self.video = tmp / "video"
         self.reports = tmp / "reports"
-        for path in (self.preprod, self.video, self.reports):
+        self.keyframes = self.preprod / "keyframes"
+        self.engine = tmp / "engine"
+        for path in (self.preprod, self.video, self.reports, self.keyframes):
             path.mkdir(parents=True, exist_ok=True)
         self.tails = self.preprod / "real_final_frames"
         self.provider = _FakeProvider(self.video)
         self.ctx = SimpleNamespace(
             episode="E99", dry=False, say=lambda *_a, **_k: None,
             p=SimpleNamespace(preprod=self.preprod, video_media=self.video, preprod_reports=self.reports,
+                              keyframes=self.keyframes,
                               video_submit=tmp / "video_submit.json",
                               video_remote_status=tmp / "video_remote_status.json",
                               contract=tmp / "contract.json"),
             paths=SimpleNamespace(contract=tmp / "contract.json"),
             **ctx_extra,
         )
+        # Real current-SHA Q1/SFE inputs; only provider work is mocked.  The
+        # scheduler must consume the same receipt pickup/validator as production.
+        grouping, anchors, shots = [], [], []
+        self.q1_paths, self.sfe_paths = {}, {}
+        for uid, _prev, _needs in deps:
+            shot = f"{uid}-SHOT"
+            image = self.keyframes / f"{shot}-keyframe-v1.png"
+            image.write_bytes(f"image:{uid}".encode())
+            digest = P.sha256_file(image)
+            grouping.append({"unit_id": uid, "editorial_shot_ids": [shot]})
+            anchors.append({"unit_id": uid, "editorial_shot_ids": [shot],
+                            "reference_image_task_keys": [f"{shot}:KEYFRAME"],
+                            "reference_image_paths": [str(image)]})
+            shots.append({"shot_id": shot, "prompt_spec": {
+                "cast": [{"character": "Actor"}], "props": [],
+                "space": {"location": "Room", "subspace": "Door"},
+                "action": {"start_state": "Actor waits"},
+                "visual_design": {"still_prompt_contract": "entry only"}}})
+            q1 = self.reports / "qa" / "q1" / uid / "admission_result.json"
+            P.write_json(q1, {"downstream_status": "ADMITTED_FOR_VIDEO_SUBMIT", "asset_sha256": digest})
+            sfe = self.engine / "reports/start_frame_evidence" / f"{uid}_start_frame_evidence.json"
+            P.write_json(sfe, {"status": "PASS", "episode": "E99", "unit_id": uid,
+                              "reference_path": str(image), "reference_sha256": digest,
+                              "observed_visible_characters": ["Actor"], "observed_visible_props": [],
+                              "observed_space_anchors": ["Room", "Door"], "space_match": True,
+                              "camera_start_framing_match": True, "empty_establishing_frame": False})
+            self.q1_paths[uid], self.sfe_paths[uid] = q1, sfe
+        P.write_json(self.preprod / "E99_VIDEO_UNIT_GROUPING_PLAN_V1.json", {"units": grouping})
+        P.write_json(self.preprod / "E99_VIDEO_UNIT_ANCHOR_PLAN_V1.json", {"units": anchors})
+        P.write_json(self.preprod / "E99_EDITORIAL_SEEDANCE_MANIFEST_V1.json", {"shots": shots})
 
         def extract(_ctx, uid):
             src = self.video / f"{uid}.mp4"
@@ -333,6 +366,60 @@ class S6RemoteInflightBoundRepro(unittest.TestCase):
             f"(wave={first_wave}) with max_parallel=2 / max_remote_inflight=2; new_ready is every "
             "ready unit, and --concurrency only bounds POST threads inside the submitter",
         )
+
+
+class S6CurrentStartFrameReadiness(unittest.TestCase):
+    def test_one_unadmitted_independent_does_not_block_two_ready_units(self):
+        deps = [(uid, None, False) for uid in ("BAD", "GOOD1", "GOOD2")]
+        with tempfile.TemporaryDirectory() as tmp, _NoNetwork():
+            with _S6Harness(Path(tmp), deps, max_parallel=6) as h:
+                h.P.write_json(h.q1_paths["BAD"], {"downstream_status": "REVIEW_REQUIRED"})
+                h.tick()
+                self.assertEqual(h.provider.submitted, ["GOOD1", "GOOD2"])
+                wave = h.P.read_json(h.reports / "E99_S6_WAVE_STATE.json")["waves"][-1]
+                self.assertEqual(wave["units"], ["GOOD1", "GOOD2"])
+                self.assertIn("BAD", wave["readiness"]["blocked_by_start_frame"])
+
+    def test_stale_q1_stale_sfe_and_semantically_invalid_sfe_never_enter_new_wave(self):
+        deps = [(uid, None, False) for uid in ("Q1_STALE", "SFE_STALE", "SFE_BAD", "GOOD")]
+        with tempfile.TemporaryDirectory() as tmp, _NoNetwork():
+            with _S6Harness(Path(tmp), deps, max_parallel=6) as h:
+                q1 = h.P.read_json(h.q1_paths["Q1_STALE"])
+                q1["asset_sha256"] = "0" * 64
+                h.P.write_json(h.q1_paths["Q1_STALE"], q1)
+                sfe = h.P.read_json(h.sfe_paths["SFE_STALE"])
+                sfe["reference_sha256"] = "0" * 64
+                h.P.write_json(h.sfe_paths["SFE_STALE"], sfe)
+                sfe = h.P.read_json(h.sfe_paths["SFE_BAD"])
+                sfe["observed_visible_characters"] = []
+                h.P.write_json(h.sfe_paths["SFE_BAD"], sfe)
+                h.tick()
+                self.assertEqual(h.provider.submitted, ["GOOD"])
+
+    def test_existing_inflight_wave_is_harvested_even_when_new_readiness_fails(self):
+        deps = [("LIVE", None, False), ("BAD", None, False)]
+        with tempfile.TemporaryDirectory() as tmp, _NoNetwork():
+            with _S6Harness(Path(tmp), deps, max_parallel=6) as h:
+                for path in h.q1_paths.values():
+                    h.P.write_json(path, {"downstream_status": "REVIEW_REQUIRED"})
+                report = Path(tmp) / "old_submit.json"
+                h.P.write_json(report, {"task_id": "already-bound"})
+                h.P.write_json(h.reports / "E99_S6_WAVE_STATE.json", {
+                    "waves": [{"wave": 1, "units": ["LIVE"], "submit_report": str(report)}]})
+
+                def harvest(_ctx, wave, _live):
+                    self.assertEqual(wave["units"], ["LIVE"])
+                    (h.video / "LIVE.mp4").write_bytes(b"mock-harvest")
+                    return h.P.StageResult(h.P.PASS)
+
+                with mock.patch.object(h.P, "_s6_live_bound_wave", return_value=[{"task_id": "already-bound"}]), \
+                     mock.patch.object(h.P, "_s6_poll_live_bound_wave", side_effect=harvest) as poll:
+                    h.tick()
+                self.assertEqual(poll.call_count, 1)
+                self.assertTrue((h.video / "LIVE.mp4").is_file())
+                self.assertTrue((h.tails / "LIVE.png").is_file())
+                self.assertEqual(h.provider.submitted, [])
+                self.assertEqual(h.provider.calls, [])
 
 
 class EngineSupervisorStreamingScheduler(unittest.TestCase):

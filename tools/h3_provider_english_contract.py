@@ -29,6 +29,10 @@ H3_CONSTRAINT_ZH = {
     "silent": "本段没有任何对白、画外音、旁白或人声，人物都不说话。",
     "only_this_line": "只说这一句台词，只说一次；台词前后没有任何其他对白、画外音、旁白或人声。",
     "only_these_lines": "只说以下这几句台词，每句只说一次，按顺序；台词前后和之间没有任何其他对白、画外音、旁白或人声。",
+    "v2_voice_hygiene": "不添加词句、画外音或旁白；只保留动作或声音中明确写出的非词语发声和不可辨背景人声。",
+    "v2_only_this_line": "只说这一句台词，只说一次。",
+    "v2_only_these_lines": "只说以下几句台词，按顺序各说一次。",
+    "v2_no_speech": "本镜无可辨词句。",
     "no_duplicate": ("视频全程禁止出现外形、着装、配饰完全一致的人物，禁止生成同款分身、双胞胎效果，"
                      "同一画面中仅保留单个对应人物，不出现人物重复复刻。"),
 }
@@ -44,19 +48,29 @@ def h3_constraint_language(payload: dict[str, Any] | None) -> str:
 #: Strict camera lock (owner A/B, lab Holmes E06 2026-10-26: locked units still pushed in, face width
 #: 0.41 -> 0.81; with this wording VU-008 push-in 65% -> 15%, VU-001 98% -> 39%).  DEFAULT for every
 #: CAMERA_GRAMMAR_V1 single-take locked-camera unit (owner 2026-10-26): this English block is the prompt's very
-#: first paragraph (DIRECTOR_PROMPT_V2), plus a frozen-frame-size camera sentence and extra Never items
+#: first paragraph (DIRECTOR_PROMPT_V2), plus a fixed-view camera sentence and extra Never items
 #: (the V1 director renders CAMERA_LOCK_FROZEN_CLAUSE in its camera line).  ``h3_camera_lock: "standard"``
 #: opts a unit/contract out; ``"strict"`` forces it (refused on a moving camera).  Unstamped units never get it.
 H3_CAMERA_LOCK_FIELD = "h3_camera_lock"
 CAMERA_LOCK_STRICT = (
     "CAMERA LOCK \u2014 ABSOLUTE RULE: the camera is bolted to a tripod for the whole clip. No zoom, no push-in, "
+    "no dolly, no crop change. Keep camera position, angle and focal length fixed. Authored subject movement "
+    "may change a subject's position or apparent size, including an explicitly authored entrance or exit; "
+    "never reframe to follow it."
+)
+# Legacy constant name retained for callers. The camera's view is fixed, not a moving actor's image size.
+CAMERA_LOCK_FROZEN_FRAME = "Keep the camera's field of view fixed; do not freeze the authored subject motion."
+CAMERA_LOCK_NEVER = "zooming in, pushing in, dollying in, moving closer to the face, tightening the frame"
+# Read compatibility only: existing locked prompts retain their bytes and must still be recognized as V2.
+_LEGACY_CAMERA_LOCK_STRICT = (
+    "CAMERA LOCK \u2014 ABSOLUTE RULE: the camera is bolted to a tripod for the whole clip. No zoom, no push-in, "
     "no dolly, no crop change. The subject's size in the frame stays exactly the same from the first frame to the "
     "last; the face never gets bigger or smaller. Any move closer is a failed shot."
 )
-CAMERA_LOCK_FROZEN_FRAME = "Frame size is frozen: same shot size as @Image1 at every moment."
-CAMERA_LOCK_NEVER = "zooming in, pushing in, dollying in, moving closer to the face, tightening the frame"
 #: where a DIRECTOR_PROMPT_V2 text starts: "References:", optionally after the strict camera-lock block
-DIRECTOR_V2_TEXT_START = re.compile(r"(?:" + re.escape(CAMERA_LOCK_STRICT) + r"\n\n)?References:\n")
+DIRECTOR_V2_TEXT_START = re.compile(
+    r"(?:(?:" + "|".join(re.escape(v) for v in (CAMERA_LOCK_STRICT, _LEGACY_CAMERA_LOCK_STRICT))
+    + r")\n\n)?References:\n")
 
 
 #: V1 director (key: value) camera-line clause of the same rule
@@ -190,6 +204,17 @@ def require_h3_provider_english_contract(
             if not isinstance(row, dict):
                 failures.append(f"H3_ENGLISH_CONTRACT_SPATIAL_INVALID:{uid}:{index + 1}")
                 continue
+            if index < len(source_spatial):
+                source = source_spatial[index]
+                # Rows follow declared-role order. An optional shot id must
+                # agree; never attach another shot's translation.
+                if row.get("shot_id") and row["shot_id"] != source.get("shot_id"):
+                    failures.append(f"H3_ENGLISH_CONTRACT_SPATIAL_SHOT_MISMATCH:{uid}:{index + 1}")
+                for key, value in (source.get("spatial_dialogue") or {}).items():
+                    if value and (not isinstance(row.get(key), str) or not row[key].strip()):
+                        failures.append(
+                            f"H3_ENGLISH_CONTRACT_SPATIAL_FIELD_MISSING:{uid}:{index + 1}:{key}"
+                        )
             for key, value in row.items():
                 if isinstance(value, str) and CJK.search(value):
                     failures.append(

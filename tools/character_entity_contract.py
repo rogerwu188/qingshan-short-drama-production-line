@@ -12,8 +12,10 @@ from typing import Any
 
 try:
     from tools import voice_over_narration as _vo
+    from tools.creature_voice_contract import validate_native_creature_contract
 except ImportError:  # direct execution from tools/
     import voice_over_narration as _vo  # type: ignore
+    from creature_voice_contract import validate_native_creature_contract
 
 
 SCHEMA = "qingshan.character_entity_contract.v1"
@@ -90,6 +92,11 @@ def validate_character_entity_contract(payload: dict[str, Any]) -> dict[str, Any
     if not required and not payload.get("character_entities"):
         return {"schema": "qingshan.character_entity_gate.v1", "status": "PASS", "required": False, "failures": []}
     by_id, aliases, failures = build_character_index(payload)
+    failures.extend(validate_native_creature_contract(payload))
+    noncharacter_names = {
+        _clean(row.get("entity_id")): {_clean(row.get("name")), *[_clean(v) for v in row.get("aliases") or []]}
+        for row in payload.get("non_character_entities") or [] if _clean(row.get("entity_id"))
+    }
     # V.O. narrator (VOICE_ONLY_NO_PLATE, CURRENT_PORTABLE): never on screen, so it is judged like an
     # off-screen voice — no visible-cast row and no lip owner.  Empty set -> nothing changes.
     voice_over_ids = _vo.voice_over_character_ids(list(by_id.values()))
@@ -142,6 +149,11 @@ def validate_character_entity_contract(payload: dict[str, Any]) -> dict[str, Any
         ):
             name = _clean(role.get(name_field))
             cid = _clean(role.get(id_field))
+            # A declared animal may act, receive action or listen without
+            # becoming a human character. Spoken dialogue still requires a
+            # real character voice identity; this exception cannot speak.
+            if name_field != "dialogue_speaker" and cid in noncharacter_names and name in noncharacter_names[cid]:
+                continue
             is_character_role = (
                 name_field in {"dialogue_speaker", "dialogue_listener"}
                 or (name_field == "primary_actor" and _clean(role.get("primary_actor_kind") or "CHARACTER") == "CHARACTER")

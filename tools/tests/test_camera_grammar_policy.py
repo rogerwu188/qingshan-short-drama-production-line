@@ -83,6 +83,38 @@ class StaticDesignGateTest(unittest.TestCase):
         old = sdg.evaluate({"episode": "E07", "shots": shots, "dialogue_language": "en"}, sdg.POLICY)
         self.assertTrue(any("R8_" in f for f in old["failures"]))
 
+    def test_reverse_shots_on_same_axis_side_are_not_identical_views(self):
+        shots = [_shot(f"S{i}", dialogue="人物：你好") for i in range(4)]
+        for i, shot in enumerate(shots):
+            shot["prompt_spec"]["cast"] = [{
+                "character_id": "CHAR-A" if i % 2 else "CHAR-B",
+                "first_frame_visible": True, "face_visibility": "FULL_FACE",
+            }]
+        marked = {"episode": "E07", "camera_grammar_policy": "CAMERA_GRAMMAR_V1", "shots": shots}
+        self.assertFalse(any("R5_" in f for f in sdg.evaluate(marked, sdg.POLICY)["failures"]))
+        del marked["camera_grammar_policy"]
+        self.assertTrue(any("R5_" in f for f in sdg.evaluate(marked, sdg.POLICY)["failures"]))
+
+    def test_same_framed_person_repeated_still_fails_despite_offscreen_cast_changes(self):
+        shots = [_shot(f"S{i}", dialogue="人物：你好") for i in range(3)]
+        for i, shot in enumerate(shots):
+            shot["prompt_spec"]["cast"] = [
+                {"character_id": "CHAR-A", "first_frame_visible": True},
+                {"character_id": f"CHAR-OFF-{i}", "first_frame_visible": True,
+                 "face_visibility": "OFFSCREEN_VOICE_ONLY"},
+            ]
+        result = sdg.evaluate({"episode": "E07", "camera_grammar_policy": "CAMERA_GRAMMAR_V1",
+                               "shots": shots}, sdg.POLICY)
+        self.assertIn("S2:R5_SAME_AXIS_SCALE_RUN", result["failures"])
+
+    def test_unknown_visibility_cannot_hide_same_view_run(self):
+        shots = [_shot(f"S{i}", dialogue="人物：你好") for i in range(3)]
+        for i, shot in enumerate(shots):
+            shot["prompt_spec"]["cast"] = [{"character_id": f"CHAR-{i}"}]
+        result = sdg.evaluate({"episode": "E07", "camera_grammar_policy": "CAMERA_GRAMMAR_V1",
+                               "shots": shots}, sdg.POLICY)
+        self.assertIn("S2:R5_SAME_AXIS_SCALE_RUN", result["failures"])
+
 
 class DirectionCapsTest(unittest.TestCase):
     def _units(self, extra):

@@ -210,7 +210,20 @@ def evaluate(contract: dict, policy: dict, *, current_policy: bool = False) -> d
                     row["flags"].append(f"R8_DIALOGUE_SHOT_SHORTER_THAN_{need:g}S")
         except Exception as exc:  # noqa: BLE001 - the rule module is optional for old contracts
             row["flags"].append(f"R7R8_UNAVAILABLE:{type(exc).__name__}")
-        key = (sh.get("scene_id"), cp.get("camera_side"), cp.get("shot_scale"))
+        # Staying on one side of the dialogue axis does not make a reverse
+        # shot the same view. Under explicit camera grammar, distinguish the
+        # actually framed cast; changing an offscreen speaker alone is not a
+        # cut. Incomplete visibility evidence preserves the conservative key.
+        framed_cast = ()
+        if grammar:
+            framed_cast = tuple(sorted({
+                str(member.get("character_id"))
+                for member in (sh.get("prompt_spec") or {}).get("cast") or []
+                if member.get("first_frame_visible") is True
+                and member.get("character_id")
+                and str(member.get("face_visibility") or "") != "OFFSCREEN_VOICE_ONLY"
+            }))
+        key = (sh.get("scene_id"), cp.get("camera_side"), cp.get("shot_scale"), framed_cast)
         if sh.get("scene_id") == prev_scene and key == prev_key:
             axis_run += 1
         else:

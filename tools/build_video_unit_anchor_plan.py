@@ -85,13 +85,36 @@ def _anchor_shots(rows: list[dict[str, Any]], *, include_opening: bool = True) -
     return selected, identity_reanchor, prop_reanchor
 
 
-def build(grouping: dict[str, Any], editorial: dict[str, Any], keyframe_dir: Path) -> dict[str, Any]:
+def build(
+    grouping: dict[str, Any], editorial: dict[str, Any], keyframe_dir: Path,
+    *, full_grouping: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     shots = {str(row["shot_id"]): row for row in editorial.get("shots") or []}
     units: list[dict[str, Any]] = []
     missing: list[str] = []
     classes: set[str] = set()
+    if ".partial_ready" in str(grouping.get("schema") or "") and full_grouping is None:
+        raise ValueError("WAVE_ANCHOR_FULL_GROUPING_REQUIRED")
+    if (full_grouping is not None and grouping.get("episode")
+            and grouping.get("episode") != full_grouping.get("episode")):
+        raise ValueError("WAVE_ANCHOR_FULL_EPISODE_MISMATCH")
+    full_units = (full_grouping or grouping).get("units") or []
+    full_by_id = {str(row["unit_id"]): row for row in full_units}
+    predecessor_by_id = {
+        str(row["unit_id"]): full_units[index - 1] if index else None
+        for index, row in enumerate(full_units)
+    }
     previous_unit: dict[str, Any] | None = None
     for unit in grouping.get("units") or []:
+        if full_grouping is not None:
+            original = full_by_id.get(str(unit.get("unit_id")))
+            if original is None or any(unit.get(key) != original.get(key) for key in (
+                    "editorial_shot_ids", "real_tail_dependency", "event_boundary_contract")):
+                raise ValueError(f"WAVE_ANCHOR_FULL_PLAN_MISMATCH:{unit.get('unit_id')}")
+            previous_unit = predecessor_by_id[str(unit["unit_id"])]
+        dependency = unit.get("real_tail_dependency") or {}
+        if dependency and (previous_unit or {}).get("unit_id") != dependency.get("previous_unit_id"):
+            raise ValueError(f"CONTINUOUS_COVERAGE_PREDECESSOR_MISMATCH:{unit['unit_id']}")
         shot_ids = unit["editorial_shot_ids"]
         rows = [shots[shot_id] for shot_id in shot_ids]
         scene_id_value = (
@@ -113,6 +136,10 @@ def build(grouping: dict[str, Any], editorial: dict[str, Any], keyframe_dir: Pat
             raise ValueError(";".join(action_continuity["failures"]))
         previous_unit_id = boundary.get("previous_unit_id")
         boundary_class = str(boundary["boundary_class"])
+        if dependency and boundary_class != "HARD_CONTINUATION":
+            raise ValueError(f"CONTINUOUS_COVERAGE_REQUIRES_UNCHANGED_CAMERA:{unit['unit_id']}")
+        if dependency:
+            boundary["real_tail_dependency"] = deepcopy(dependency)
         independent_opening = boundary_class in {"NEW_EVENT_ANCHOR", "MOTIVATED_CUT"}
         # CAMERA_GRAMMAR_V1 (2026-10-24): S6 rejected this continuity unit's tail start frame (speaker missing /
         # at the edge / extra face; start_frame_source recorded in the S6 wave state, copied onto the grouping
@@ -138,6 +165,9 @@ def build(grouping: dict[str, Any], editorial: dict[str, Any], keyframe_dir: Pat
         withheld = unit.get("withheld_previous_unit_final_frame") or {}
         if withheld and not previous_final and (boundary_class == "HARD_CONTINUATION" or tail_rejected):
             previous_final = withheld
+        if (previous_final and (dependency or previous_final.get("previous_unit_id"))
+                and previous_final.get("previous_unit_id") != previous_unit_id):
+            raise ValueError(f"PREVIOUS_FINAL_FRAME_PREDECESSOR_MISMATCH:{unit['unit_id']}")
         if boundary_class == "NEW_EVENT_ANCHOR":
             opening_key = anchor_shots[0]
             opening_path = str(paths[0])
@@ -292,11 +322,15 @@ def main() -> int:
     parser.add_argument("--editorial-manifest", type=Path, required=True)
     parser.add_argument("--keyframe-dir", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--full-grouping-plan", type=Path,
+                        help="Full episode grouping required when compiling a ready-unit subset")
     args = parser.parse_args()
     plan = build(
         json.loads(args.grouping_plan.read_text(encoding="utf-8")),
         json.loads(args.editorial_manifest.read_text(encoding="utf-8")),
         args.keyframe_dir,
+        full_grouping=(json.loads(args.full_grouping_plan.read_text(encoding="utf-8"))
+                       if args.full_grouping_plan else None),
     )
     import hashlib
     plan["video_unit_grouping_plan_sha256"] = hashlib.sha256(args.grouping_plan.read_bytes()).hexdigest()

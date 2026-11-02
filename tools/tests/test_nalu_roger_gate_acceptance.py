@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import copy
 import importlib.util
 import json
 import sys
@@ -107,6 +108,69 @@ class Acceptance(unittest.TestCase):
     def test_failing_detectors_from_gate_result(self):
         self.assertEqual(mod.failing_detectors({"detectors": {"a": "FAIL", "b": "PASS"}}), ["a"])
         self.assertEqual(mod.failing_detectors({"failures": ["x:FAIL:code", "y:FAIL"]}), ["x", "y"])
+
+
+class HistoricalVoicePairAcceptance(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.failure = "COPRESENT_F0_DIFF_BELOW_40HZ:A:B:10.0"
+        binding = {"schema": "qingshan.voice_cast_pair_binding.v1", "episode": "E04",
+                   "scene_indexes": [0], "minimum_separation_hz": 40.0,
+                   "references": [{"character_id": cid, "voice_id": "voice-" + cid,
+                                   "episode_first_locked": "E03", "reference_sha256": SHA,
+                                   "reference_sha256_matches_registry": True,
+                                   "historical_provenance": {"status": "VERIFIED"}}
+                                  for cid in ("A", "B")]}
+        self.pair = {"media_item_id": "VOICE_PAIR:A:B", "binding": binding}
+        self.rebind()
+        self.row = _order(self.root, detectors=(self.failure,))
+        self.row["decision"].update({"gate_id": mod.VOICE_CAST_GATE,
+            "scope_rule": mod.HISTORICAL_VOICE_SCOPE, "historical_character_ids": ["A", "B"],
+            "risk_disposition": "FINAL_AUDITION_REQUIRED", "audition_performed": False,
+            "media_sha256_by_item": {self.pair["media_item_id"]: self.pair["binding_sha256"]}})
+
+    def rebind(self):
+        self.pair["binding_sha256"] = hashlib.sha256(json.dumps(self.pair["binding"], ensure_ascii=False,
+            sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+    def find(self, *, failure=None):
+        return mod.find_historical_voice_pair_acceptance([self.row], episode="E04",
+            pair_binding=self.pair, failing=[failure or self.failure], expected_issuer="owner-1")
+
+    def test_matching_history_and_receipt_only(self):
+        self.assertIs(self.find(), self.row)
+        self.row.pop("source_receipt")
+        self.assertIsNone(self.find())
+
+    def test_exact_pair_scope_and_explicit_unheard_risk_are_required(self):
+        original = copy.deepcopy(self.row)
+        for key, value in (("scope_rule", "ANY_FAILURE"), ("historical_character_ids", ["A"]),
+                           ("historical_character_ids", [{}]), ("audition_performed", True),
+                           ("risk_disposition", "AUDITION_PASSED"), ("paid_requests_allowed", True)):
+            with self.subTest(key=key, value=value):
+                self.row = copy.deepcopy(original)
+                self.row["decision"][key] = value
+                self.assertIsNone(self.find())
+
+    def test_new_reference_unknown_history_and_stale_binding_are_rejected(self):
+        original = copy.deepcopy(self.pair)
+        for key, value in (("episode_first_locked", "E04"), ("historical_provenance", {}),
+                           ("historical_provenance", "invalid"), ("reference_sha256_matches_registry", False),
+                           ("reference_sha256", "b" * 64), ("voice_id", "voice-B")):
+            with self.subTest(key=key):
+                self.pair = copy.deepcopy(original)
+                self.pair["binding"]["references"][0][key] = value
+                self.rebind()
+                self.assertIsNone(self.find())
+
+    def test_ineligible_failure_cannot_be_accepted_even_when_named_in_order(self):
+        for failure in ("NEW_VOICE_TOO_CLOSE_IN_SCENE:A:B:0.1", "VOICE_ID_SHARED_IN_SCENE:A:B",
+                        "COPRESENT_F0_DIFF_BELOW_40HZ:A:C:10.0"):
+            with self.subTest(failure=failure):
+                self.row["decision"]["detectors"] = [failure]
+                self.assertIsNone(self.find(failure=failure))
 
 
 if __name__ == "__main__":

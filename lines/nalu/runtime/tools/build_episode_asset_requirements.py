@@ -462,8 +462,8 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
     chars = {str(row["character_id"]): row for row in contract.get("character_entities") or []}
     # E05 (seq=26): VOICE_ONLY_NO_PLATE characters (a speaking creature whose picture is a
     # PROP card) get a voices row only — no identity card, no wardrobe state.
-    plate_chars = {cid: row for cid, row in chars.items()
-                   if str((row.get("identity_source") or {}).get("mode") or "") != "VOICE_ONLY_NO_PLATE"}
+    from tools.creature_voice_contract import needs_human_identity_plate
+    plate_chars = {cid: row for cid, row in chars.items() if needs_human_identity_plate(row)}
     speaking = {str(u["speaker_id"]) for u in contract["audio_contract"]["dialogue_units"]}
     line_counts: dict[str, int] = {}
     for unit in contract["audio_contract"]["dialogue_units"]:

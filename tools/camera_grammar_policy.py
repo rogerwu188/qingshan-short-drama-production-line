@@ -9,6 +9,7 @@ contract) or configs/CAMERA_GRAMMAR_V1.json lists the episode.  Any other declar
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -70,7 +71,7 @@ def normalise_scale(value: Any) -> str:
     return re.sub(r"[^A-Z]+", "_", str(value or "").strip().upper()).strip("_")
 
 
-def fixed_element_rule(shot_size: Any) -> dict[str, Any]:
+def _scale_fixed_element_rule(shot_size: Any) -> dict[str, Any]:
     """{scale, mode, max_required, picture_range_zh/en, rule_en} for one keyframe's shot size.
 
     mode: NONE_REQUIRED (close scales), AT_MOST_TWO (MEDIUM), ALL_MAPPED (anything wider / unknown)."""
@@ -88,6 +89,44 @@ def fixed_element_rule(shot_size: Any) -> dict[str, Any]:
                             f"show (in their mapped relationship); the frame is {en}.")}
     return {"scale": scale, "mode": "ALL_MAPPED", "max_required": None, "picture_range_zh": "",
             "picture_range_en": "", "rule_en": "Every mapped fixed element shows in its mapped relationship."}
+
+
+def mapped_fixed_element_scope(camera_plan: Any) -> dict[str, str] | None:
+    """Provenance for a compiler's zone-derived list, not an authored visible-elements list.
+
+    Only a structured, authored start framing enables the new projection. Old
+    manifests without this marker retain their existing scale-based behaviour.
+    No element or character visibility is inferred by parsing camera prose.
+    """
+    framing = camera_plan.get("start_framing") if isinstance(camera_plan, dict) else None
+    if not isinstance(framing, str) or not framing.strip():
+        return None
+    return {"scope": "MAPPED_CONTEXT", "source": "GLOBAL_SPACE_MAP_ZONE_MEMBERSHIP",
+            "frame_scope_source": "prompt_spec.camera_plan.start_framing",
+            "frame_scope_sha256": hashlib.sha256(framing.encode("utf-8")).hexdigest()}
+
+
+def fixed_element_rule(shot_size: Any, *, scope: Any = None,
+                       camera_plan: Any = None) -> dict[str, Any]:
+    """Keep mapped topology, but do not turn it into a per-frame visibility order.
+
+    An explicit compiler provenance marker must match the current authored
+    start framing. Missing scope is deliberately legacy-compatible.
+    """
+    rule = _scale_fixed_element_rule(shot_size)
+    if scope is None:
+        return rule
+    expected = mapped_fixed_element_scope(camera_plan)
+    if expected is None or scope != expected:
+        raise ValueError("FIXED_ELEMENT_SCOPE_SOURCE_MISMATCH")
+    return {**rule, "mode": "AUTHOR_FRAME_SCOPE", "max_required": None,
+            "mapped_element_scope": dict(scope),
+            "authored_start_framing": camera_plan["start_framing"],
+            "rule_en": ("Mapped fixed elements describe location topology, not a requirement to show them all. "
+                        "The authored start framing decides what must be visible or offscreen. "
+                        "Do not widen or move the camera to include mapped elements; any element that is "
+                        "shown must retain its mapped spatial relationship. Explicit authored visibility "
+                        "requirements still apply.")}
 
 
 #: Speaking-shot eyeline (line owner 2026-10-26, lab Holmes E05): "eyes on the listener" alone let the speaker

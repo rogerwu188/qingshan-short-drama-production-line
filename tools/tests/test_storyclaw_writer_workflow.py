@@ -207,6 +207,41 @@ class StoryClawWriterWorkflowTests(unittest.TestCase):
         self.assertEqual(report["status"], "BLOCKED")
         self.assertTrue(any("SHA_MISMATCH" in value for value in report["failures"]))
 
+    def test_real_s1_tail_ad_default_preserves_all_four_sealed_layers(self):
+        """Exercise the real pre-S1 hook and subprocess writer-verification gate.
+
+        The tiny script fixture is not production-ready: unrelated S1 gates may
+        reject it. This test claims only writer verification and byte preservation.
+        No --paid, no external service and only a disposable runtime are used.
+        """
+        active = self.finalize(self.begin())
+        layers = {key: Path(row["path"]) for key, row in active["layers"].items()}
+        before = {key: path.read_bytes() for key, path in layers.items()}
+        self.assertEqual(writer.verify_writer_handoff(self.project, "E01")["status"], "PASS")
+        ads = self.project / "ads"
+        ads.mkdir(exist_ok=True)
+        (ads / "policy.json").write_text(
+            json.dumps({"ask": False, "default": "INBOX:fixture"}), encoding="utf-8")
+        env = {key: value for key, value in os.environ.items()
+               if not any(token in key.upper() for token in ("API_KEY", "SECRET", "TOKEN", "ACCESS_KEY"))}
+        env.update({"NALU_ENGINE_ROOT": str(ROOT), "NALU_RUNTIME_ROOT": str(self.project),
+                    "NALU_WORK_ROOT": str(self.project / "workflow/nalu"),
+                    "NALU_VENV_PYTHON": sys.executable, "NALU_IGNORE_DEPLOYMENT_PIN": "1",
+                    "NALU_SERIES_SCOPE_ID": "PORTABLE_FIXTURE",
+                    "NALU_SERIES_SCOPES": str(self.project / "runtime/series_scopes.json"),
+                    "NALU_POLICY_PROFILE": "CURRENT_PORTABLE", "PYTHONPATH": str(ROOT)})
+        command = [sys.executable, str(ROOT / "lines/nalu/runtime/tools/nalu_pipeline.py"),
+                   "run", "--episode", "E01", "--until", "S1"]
+        proc = subprocess.run(command, env=env, cwd=ROOT, capture_output=True, text=True, timeout=90)
+        checks = list(self.project.rglob("*_writer_handoff_verification.json"))
+        self.assertTrue(checks, proc.stdout[-4000:] + proc.stderr[-2000:])
+        self.assertTrue(all(json.loads(path.read_text())["status"] == "PASS" for path in checks))
+        self.assertEqual({key: path.read_bytes() for key, path in layers.items()}, before)
+        self.assertEqual(writer.verify_writer_handoff(self.project, "E01")["status"], "PASS")
+        ledger = json.loads((ads / "transactions/opt_in_ledger.json").read_text())
+        self.assertEqual(len(ledger["entries"]), 1)
+        self.assertEqual(ledger["entries"][0]["resolved"]["answer"], "INBOX:fixture")
+
     def test_source_receipt_drift_after_begin_blocks_finalize(self):
         task = self.begin()
         bundle = json.loads(Path(task["input_bundle"]).read_text())

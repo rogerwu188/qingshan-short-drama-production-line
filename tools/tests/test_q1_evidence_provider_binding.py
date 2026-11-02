@@ -189,12 +189,14 @@ class Q1MaterialiseCarriesBindingTest(unittest.TestCase):
         import types
 
         submitted = {
+            "episode": "E99", "kind": "keyframe",
             "questionnaire": {}, "request_path": str(self.request_path),
             "request_sha256": _sha(b"{}"), "reviewed_at": "2026-11-01T00:00:00Z",
             "items": [{
                 "item_id": "E99-S01-01", "verdict": "PASS",
                 "answers": {}, "observed": {}, "observation": "x" * 30, "defects": [],
                 "request_item": {
+                    "item_id": "E99-S01-01",
                     "unit_id": "E99-VU-001", "shot_id": "E99-S01-01",
                     "expectations": {"required_visible_character_ids": []},
                     "media": [{"role": "KEYFRAME", "path": str(self.asset),
@@ -207,16 +209,14 @@ class Q1MaterialiseCarriesBindingTest(unittest.TestCase):
                 },
             }],
         }
+        self.request_path.write_text(json.dumps({
+            "episode": "E99", "kind": "keyframe", "questionnaire": {},
+            "items": [submitted["items"][0]["request_item"]],
+        }), encoding="utf-8")
+        submitted["request_sha256"] = _sha(self.request_path.read_bytes())
+        submitted_path = self.tmp / "submitted_review.json"
+        submitted_path.write_text(json.dumps(submitted), encoding="utf-8")
         written: list[Path] = []
-
-        def _fake_read_json(path, default=None):
-            # the manifest is read through this same helper; only the gate result
-            # needs stubbing (its subprocess is replaced below)
-            if Path(str(path)).name.endswith("KEYFRAME_IMAGE_MANIFEST_V1.json"):
-                return json.loads(Path(path).read_text(encoding="utf-8"))
-            return {"status": "ADMITTED",
-                    "downstream_status": "ADMITTED_FOR_VIDEO_SUBMIT",
-                    "passing_registered_gates": []}
 
         def fake_write(path, payload):
             written.append(Path(path))
@@ -244,15 +244,20 @@ class Q1MaterialiseCarriesBindingTest(unittest.TestCase):
                 mock.patch.object(self.q1, "face_measurable_ids", lambda *a, **k: []), \
                 mock.patch.object(self.q1, "still_gate_registry", lambda: self.tmp / "reg.json"), \
                 mock.patch.object(self.q1, "subprocess") as proc, \
-                mock.patch.object(self.q1, "read_json", _fake_read_json), \
                 mock.patch.object(self.q1, "sha256_file", lambda path: _sha(
                     Path(path).read_bytes()) if Path(path).is_file() else None), \
                 mock.patch.object(self.q1, "portable", lambda path, root=None: str(path)), \
                 mock.patch.object(self.q1, "now", lambda: "2026-11-01T00:00:00Z"), \
                 mock.patch.object(self.q1._digest_module(), "policy",
                                   lambda: {"enabled_episodes": [], "enabled_from_episode": None}):
-            proc.run.return_value = types.SimpleNamespace(returncode=0, stdout="", stderr="")
-            record = self.q1.materialise("E99", submitted, self.request_path)
+            def fake_gate(argv, **kwargs):
+                target = Path(argv[argv.index("--out") + 1])
+                fake_write(target, {"status": "ADMITTED",
+                    "downstream_status": "ADMITTED_FOR_VIDEO_SUBMIT",
+                    "passing_registered_gates": []})
+                return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+            proc.run.side_effect = fake_gate
+            record = self.q1.materialise("E99", submitted, submitted_path)
 
         evidence_files = [path for path in written if path.name.endswith("_evidence.json")]
         self.assertTrue(evidence_files, "the materialiser wrote no evidence file")

@@ -25,6 +25,27 @@ def sawtooth(freq_hz: float, seconds: float, amplitude: float = 0.3, sr: int = S
 
 @unittest.skipIf(np is None, "numpy not installed")
 class F0Tests(unittest.TestCase):
+    def test_strong_second_harmonic_does_not_double_low_fundamental(self):
+        # These have a known 80/100 Hz fundamental. The old Hann-biased
+        # autocorrelation returned ~161/201 Hz, inventing a different voice.
+        for sr in (16000, 48000):
+            t = np.arange(sr) / sr
+            for hz in (80.0, 100.0):
+                with self.subTest(sr=sr, hz=hz):
+                    x = (0.3*np.sin(2*np.pi*hz*t) + np.sin(2*np.pi*2*hz*t)
+                         + 0.3*np.sin(2*np.pi*3*hz*t))
+                    self.assertAlmostEqual(dvm.estimate_f0_median(x, sr), hz, delta=1.0)
+
+    def test_window_correction_preserves_higher_fundamentals(self):
+        t = np.arange(SR) / SR
+        for hz in (140.0, 220.0, 300.0, 400.0):
+            with self.subTest(hz=hz):
+                self.assertAlmostEqual(dvm.estimate_f0_median(np.sin(2*np.pi*hz*t), SR), hz, delta=1.0)
+
+    def test_short_window_does_not_turn_noise_into_voice(self):
+        rng = np.random.default_rng(52)
+        self.assertIsNone(dvm.estimate_f0_median(rng.normal(0, 0.1, SR), SR, frame_ms=10))
+
     def test_sawtooth_120hz_within_five_percent(self):
         f0 = dvm.estimate_f0_median(sawtooth(120.0, 0.8), SR)
         self.assertIsNotNone(f0)

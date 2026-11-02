@@ -50,6 +50,7 @@ CLI
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -470,7 +471,8 @@ def pose_exempt(marker: str) -> bool:
 
 def measure_still_identity(episode: str, keyframes: dict[str, Path],
                            visible_by_item: dict[str, list[str]],
-                           *, registry_path: Path | None = None) -> dict[str, Any]:
+                           *, registry_path: Path | None = None,
+                           report_scope: str | None = None) -> dict[str, Any]:
     """Single-still INSIGHTFACE_COSINE_V1 per keyframe, per declared character.
 
     D-13 line-owner decision (``SUPERVISOR_ORDERS seq=4 / D-13 operator call
@@ -489,6 +491,9 @@ def measure_still_identity(episode: str, keyframes: dict[str, Path],
     or a plate that cannot be embedded is a recorded FAILURE.
     """
     p = QaPaths(episode)
+    if report_scope is not None and not re.fullmatch(r"[0-9a-f]{64}", report_scope):
+        raise ValueError("IDENTITY_REPORT_SCOPE_SHA_REQUIRED")
+    report_root = p.qa_root / "keyframe_review_runs" / report_scope if report_scope else p.qa_root
     policy = still_identity_policy()
     canonical_min = int(policy.get("canonical_views_min", 3))
     samples_min = int(policy.get("sample_frames_per_source_min", 1))
@@ -710,12 +715,12 @@ def measure_still_identity(episode: str, keyframes: dict[str, Path],
                 "episode": episode, "sources": sources,
                 "measurement_scope": "SINGLE_STILL_PER_KEYFRAME",
                 "decision_ref": STILL_DECISION_REF}
-    manifest_path = p.qa_root / f"{episode}_KEYFRAME_IDENTITY_MANIFEST.json"
+    manifest_path = report_root / f"{episode}_KEYFRAME_IDENTITY_MANIFEST.json"
     write_json(manifest_path, manifest)
     # D-35: carry the engine's boundary-human-review clock across runs (the engine CLI does this with
     # --prior-report; we call evaluate() directly).  Without it every rebuild restarts the 15-minute
     # window and a BOUNDARY_REQUIRES_HUMAN still can never auto-resolve.
-    report_path = p.qa_root / f"{episode}_KEYFRAME_IDENTITY_ADMISSION.json"
+    report_path = report_root / f"{episode}_KEYFRAME_IDENTITY_ADMISSION.json"
     prior = read_json(report_path, {}) if report_path.is_file() else {}
     if prior.get("boundary_human_review_requested_at") and not manifest.get("boundary_human_review_requested_at"):
         manifest["boundary_human_review_requested_at"] = prior["boundary_human_review_requested_at"]
@@ -729,7 +734,7 @@ def measure_still_identity(episode: str, keyframes: dict[str, Path],
     report["decision_ref"] = STILL_DECISION_REF
     report["decided_by"] = STILL_DECISION_BY
     report["measurement_scope"] = "SINGLE_STILL_PER_KEYFRAME"
-    report_path = p.qa_root / f"{episode}_KEYFRAME_IDENTITY_ADMISSION.json"
+    report_path = report_root / f"{episode}_KEYFRAME_IDENTITY_ADMISSION.json"
     write_json(report_path, report)
     result["manifest"] = str(manifest_path)
     result["engine_report"] = str(report_path)
@@ -780,6 +785,7 @@ def build_identity_verification(item: dict[str, Any], questionnaire: dict[str, A
                                 asset_sha: str, required_characters: list[str],
                                 measurement: dict[str, Any],
                                 declared_characters: list[str] | None = None,
+                                request_item: dict[str, Any] | None = None,
                                 ) -> tuple[dict[str, Any], list[str], str]:
     """Return (objective_verification, failures, method_used).
 
@@ -790,6 +796,32 @@ def build_identity_verification(item: dict[str, Any], questionnaire: dict[str, A
     """
     checks = _checks(item, questionnaire, GATE_QUESTIONS[IDENTITY_GATE])
     declared = list(declared_characters if declared_characters is not None else required_characters)
+    if ((request_item or {}).get("expectations") or {}).get("authored_back_view_review"):
+        semantics = engine_module("keyframe_review_semantics")
+        failures, proof = [], None
+        try:
+            if required_characters:
+                raise ValueError("BACK_REVIEW_HAS_MEASURABLE_FACE")
+            proof = semantics.validate_back_review(request_item, item, asset_sha)
+            if set(declared) != set(request_item["expectations"]["required_visible_character_ids"]):
+                raise ValueError("BACK_REVIEW_DECLARED_CAST_MISMATCH")
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            failures.append(str(exc))
+        # An invisible face is NOT verified. Only the independent, evidence-bound
+        # role-continuity check supplies this intentionally back-facing still.
+        checks = [{"question_id": key, "answer": (item.get("answers") or {}).get(key)}
+                  for key in ("cast_exactly_as_declared", semantics.BACK_QUESTION)]
+        verification = {
+            "method": semantics.BACK_METHOD, "measurement_scope": "SINGLE_STILL_PER_KEYFRAME",
+            "decision": "FAIL" if failures else "PASS", "canonical_characters": declared,
+            "output_sha256": asset_sha, "face_verified": False,
+            "face_measurement_status": "NOT_APPLICABLE_BY_AUTHORED_BACK_VIEW",
+            "face_identity_review_answer": (item.get("answers") or {}).get(
+                "each_visible_character_identity_recognisable"),
+            "checks": checks, "failures": failures, "back_view_review_proof": proof,
+            "note": "Only authored non-face role continuity reviewed; no face or cosine identity PASS.",
+        }
+        return verification, failures, semantics.BACK_METHOD
     if declared and not required_characters:
         failures = [row["question_id"] for row in checks if row["answer"] != "PASS"]
         observed = (item.get("observed") or {}).get("observed_visible_characters") or []
@@ -1044,32 +1076,127 @@ def binding_summary(episode: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def merge_q1_index_results(existing: dict[str, Any], updates: list[dict[str, Any]],
+                           episode: str) -> list[dict[str, Any]]:
+    """Upsert exact unit/shot rows, preserving unrelated evidence and policies.
+
+    An old result stays visible in the index when its media changes, but loses
+    submission eligibility. An incoming stale review is rejected, not applied
+    to replacement pixels. This function grants no admission of its own.
+    """
+    if existing and existing.get("episode") != episode:
+        raise ValueError("Q1_INDEX_EPISODE_MISMATCH")
+    prior = existing.get("results") or []
+    by_unit = {r["unit_id"]: dict(r) for r in prior}
+    if len(by_unit) != len(prior):
+        raise ValueError("Q1_INDEX_DUPLICATE_UNIT")
+    seen = set()
+    def binding_failure(row):
+        path, sha = row.get("asset_path"), row.get("asset_sha256")
+        if not path or not sha or not Path(path).is_file() or sha256_file(path) != sha:
+            return "MEDIA_SHA"
+        provenance = row.get("review_provenance") or {}
+        for key in ("review_file", "request_file"):
+            path, sha = provenance.get(key), provenance.get(key + "_sha256")
+            if (path or sha) and (not path or not sha or not Path(path).is_file() or sha256_file(path) != sha):
+                return key.upper() + "_SHA"
+        if provenance.get("visual_post_qa_policy"):
+            from visual_review_policy import resolve_profile
+            if resolve_profile(provenance)[1]:
+                return "POLICY_SHA"
+        return None
+    for row in updates:
+        uid = row.get("unit_id")
+        if not uid or uid in seen or not row.get("item_id"):
+            raise ValueError("Q1_UPDATE_DUPLICATE_OR_MISSING_UNIT")
+        seen.add(uid)
+        if uid in by_unit and by_unit[uid].get("item_id") != row["item_id"]:
+            raise ValueError("Q1_UPDATE_UNIT_SHOT_MISMATCH")
+        failure = binding_failure(row)
+        if failure:
+            raise ValueError(f"Q1_UPDATE_CURRENT_{failure}_MISMATCH")
+        result_path = row.get("admission_result")
+        if result_path and (not Path(result_path).is_file()
+                            or sha256_file(result_path) != row.get("admission_result_sha256")):
+            raise ValueError("Q1_UPDATE_ADMISSION_RESULT_CHANGED")
+        by_unit[uid] = dict(row)
+    for uid, row in by_unit.items():
+        if uid in seen:
+            continue
+        failure = binding_failure(row)
+        if not failure:
+            continue
+        if row.get("downstream_status") == "ADMITTED_FOR_VIDEO_SUBMIT":
+            row["prior_admission_status"] = {"status": row.get("status"),
+                                              "downstream_status": row.get("downstream_status")}
+            row["status"] = "STALE_MEDIA_REVIEW_REQUIRED" if failure == "MEDIA_SHA" else "STALE_REVIEW_REQUIRED"
+            row["downstream_status"] = "FAIL_NOT_ADMITTED"
+            row["failures"] = list(row.get("failures") or []) + [f"Q1_INDEX_{failure}_STALE"]
+    return [by_unit[uid] for uid in sorted(by_unit)]
+
+
+def write_merged_q1_index(path: Path, update: dict[str, Any]) -> dict[str, Any]:
+    """Short cross-process lock protects read/merge/atomic-write, not free QA work."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        existing = read_json(path) if path.exists() else {}
+        if not isinstance(existing, dict):
+            raise ValueError("Q1_EXISTING_INDEX_UNREADABLE")
+        rows = merge_q1_index_results(existing, update["results"], update["episode"])
+        admitted = [r for r in rows if r.get("downstream_status") == "ADMITTED_FOR_VIDEO_SUBMIT"]
+        index = {**update, "results": rows, "unit_count": len(rows), "admitted_count": len(admitted),
+                 "provider_request_binding_summary": binding_summary(update["episode"], rows),
+                 "updated_unit_ids": [r["unit_id"] for r in update["results"]],
+                 "review_scope": "PER_ITEM_ORIGINAL_REVIEW_PROVENANCE",
+                 "video_submission_allowed_unit_ids": [r["unit_id"] for r in admitted],
+                 "rejected_unit_ids": [r["unit_id"] for r in rows if r not in admitted],
+                 "status": ("ALL_ADMITTED" if rows and len(admitted) == len(rows)
+                            else f"PARTIAL_{len(admitted)}_OF_{len(rows)}_ADMITTED" if rows else "NO_ITEMS")}
+        write_json(path, index)
+        return index
+
+
 def materialise(episode: str, submitted: dict[str, Any],
                 submitted_path: Path) -> dict[str, Any]:
     from visual_review_policy import advisory_questions, resolve_profile
+    from vlm_review_protocol import keyframe_review_context
     visual_qa_profile, policy_error = resolve_profile(submitted)
     if policy_error:
         raise ValueError(f"Q1_VISUAL_POST_QA_POLICY_INVALID:{policy_error}") from policy_error
+    if submitted.get("episode") not in (None, episode):
+        raise ValueError("Q1_REVIEW_EPISODE_MISMATCH")
     p = QaPaths(episode)
     exp = Expectations(episode)
     questionnaire = submitted.get("questionnaire") or {}
     reviewed_at = submitted.get("reviewed_at")
     forbidden_terms = exp.forbidden_terms()
     review_sha = sha256_file(submitted_path)
+    contexts = {item["item_id"]: keyframe_review_context(submitted, item, submitted_path)
+                for item in submitted.get("items") or []}
+    if len(contexts) != len(submitted.get("items") or []):
+        raise ValueError("Q1_DUPLICATE_REVIEW_ITEM")
 
     keyframes: dict[str, Path] = {}
     visible: dict[str, list[str]] = {}
     for item in submitted.get("items") or []:
         request_item = item.get("request_item") or {}
+        unit_id = request_item.get("unit_id") or item["item_id"]
+        if hasattr(exp, "units") and (unit_id not in exp.units
+                or exp._unit_first_shot_id(exp.units[unit_id]) != item["item_id"]):
+            raise ValueError("Q1_CURRENT_UNIT_SHOT_MISMATCH")
         media = [row for row in request_item.get("media") or []
                  if row.get("role") == "KEYFRAME"]
         if media and media[0].get("path"):
             keyframes[item["item_id"]] = Path(media[0]["path"])
+            if hasattr(p, "keyframe") and keyframes[item["item_id"]].resolve() != p.keyframe(item["item_id"]).resolve():
+                raise ValueError("Q1_CURRENT_KEYFRAME_PATH_MISMATCH")
         visible[item["item_id"]] = face_measurable_ids(request_item)
 
     still_registry = still_gate_registry()
-    measurement = measure_still_identity(episode, keyframes, visible)
-    write_json(p.qa_root / f"{episode}_KEYFRAME_IDENTITY_MEASUREMENT.json", measurement)
+    measurement = measure_still_identity(episode, keyframes, visible, report_scope=review_sha)
+    write_json(p.qa_root / "keyframe_review_runs" / review_sha /
+               f"{episode}_KEYFRAME_IDENTITY_MEASUREMENT.json", measurement)
 
     # OCR startup dominates a rebuild, so run every still's audit once up front, in
     # parallel, and keep the per-item assembly below strictly ordered.
@@ -1081,6 +1208,11 @@ def materialise(episode: str, submitted: dict[str, Any],
     manifest_index = manifest_task_index(episode)
     for item in submitted.get("items") or []:
         item_id = item["item_id"]
+        context = contexts[item_id]
+        item_submitted = context["submitted"]
+        item_review_path, item_review_sha = context["review_path"], context["review_sha256"]
+        questionnaire, reviewed_at = context["questionnaire"], context["reviewed_at"]
+        visual_qa_profile = context["profile"]
         request_item = item.get("request_item") or {}
         expectations = request_item.get("expectations") or {}
         unit_id = request_item.get("unit_id") or item_id
@@ -1096,7 +1228,7 @@ def materialise(episode: str, submitted: dict[str, Any],
         # Item 1: bind every gate PASS below to the exact provider request this
         # review item is about.  Built once per item; the fields that cannot
         # exist before a POST stay null with a reason, never invented.
-        binding = provider_request_binding(episode, submitted, submitted_path=submitted_path,
+        binding = provider_request_binding(episode, item_submitted, submitted_path=Path(item_review_path),
                                            shot_id=request_item.get("shot_id") or item_id,
                                            unit_id=request_item.get("unit_id") or item_id,
                                            task_key=item_id, index=manifest_index)
@@ -1118,7 +1250,8 @@ def materialise(episode: str, submitted: dict[str, Any],
         required_all = list(expectations.get("required_visible_character_ids") or [])
         required = face_measurable_ids(request_item)  # D-16: frontal, measurable faces only
         identity_v, identity_f, identity_method = build_identity_verification(
-            item, questionnaire, asset_sha, required, measurement, declared_characters=required_all)
+            item, questionnaire, asset_sha, required, measurement,
+            declared_characters=required_all, request_item=request_item)
         exempt = {str(row.get("character_id")): str(row.get("face_visibility"))
                   for row in expectations.get("cast") or []
                   if row.get("character_id") in required_all and row.get("character_id") not in required}
@@ -1143,19 +1276,24 @@ def materialise(episode: str, submitted: dict[str, Any],
 
         action_checks = _checks(item, questionnaire, GATE_QUESTIONS[ACTION_GATE])
         action_failed = [row["question_id"] for row in action_checks if row["answer"] != "PASS"]
+        if (item.get("answers") or {}).get("props_exactly_as_declared") == "PASS":
+            action_failed.extend(engine_module("keyframe_review_semantics").prop_observation_failures(
+                expectations, item.get("observed") or {}, request_item=request_item))
         action_v = {
             "method": "VLM_STRUCTURED_STATE_QA_V1",
             "decision": "PASS" if not action_failed else "FAIL",
             "reviewer": REVIEWER_ID,
             "review_method": REVIEW_METHOD,
-            "review_file": str(submitted_path),
-            "review_file_sha256": review_sha,
+            "review_file": item_review_path,
+            "review_file_sha256": item_review_sha,
             "contract_derived_from": {
                 "entry_state": expectations.get("entry_state"),
                 "forbidden_completion_state": expectations.get("forbidden_completion_state"),
                 "still_prompt_contract": expectations.get("still_prompt_contract"),
                 "required_visible_characters": expectations.get("required_visible_characters"),
                 "required_visible_props": expectations.get("required_visible_props"),
+                "allowed_visible_props": expectations.get("allowed_visible_props"),
+                "forbidden_visible_props": expectations.get("forbidden_visible_props"),
                 "camera": expectations.get("camera"),
             },
             "observed": item.get("observed"),
@@ -1174,6 +1312,8 @@ def materialise(episode: str, submitted: dict[str, Any],
         specs = [
             (IDENTITY_GATE, identity_v, identity_f,
              f"{identity_method}: " + (
+                 "authored back-view role continuity reviewed; face NOT verified"
+                 if expectations.get("authored_back_view_review") else
                  "canonical identity verified for "
                  + ",".join(sorted(required)) if required else
                  "no canonical character declared visible; structured no-character scope")),
@@ -1228,6 +1368,25 @@ def materialise(episode: str, submitted: dict[str, Any],
                 "finding": prefix + finding,
             })
 
+        # A separate standing-delegation receipt may classify reviewed P2.
+        # Camera-only remains the default schema. The opt-in non-plot schema
+        # separates measured declared faces from anonymous edge/background
+        # presence, without changing overall identity FAIL or any raw answer.
+        composition = engine_module("minor_composition_policy")
+        standing_admission, standing_error = None, None
+        try:
+            standing_admission = composition.create_admission(
+                episode=episode, unit_id=unit_id, asset=asset, evidence=evidence,
+                submitted=item_submitted, item=item, root=ENGINE)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            standing_error = str(exc)
+        if standing_admission:
+            for row in evidence:
+                if row["gate_id"] in composition.conditional_gates(standing_admission) and row["status"] == "FAIL_NOT_ADMITTED":
+                    row.update(defect_tier="P2", p2_within_budget=True,
+                               qa_status="ADVISORY", automatic_paid_regeneration=False,
+                               policy_admission_status=composition.ADMITTED)
+
         request = {
             "schema": REQUEST_SCHEMA,
             "kind": KIND,
@@ -1238,6 +1397,8 @@ def materialise(episode: str, submitted: dict[str, Any],
             "asset_path": portable(asset),
             "asset_sha256": asset_sha,
             "evidence": evidence,
+            **({"standing_policy_admission": standing_admission} if standing_admission else {}),
+            **({"standing_policy_refusal": standing_error} if standing_error else {}),
             # keyframe stage: this must NOT be a content pass — the gate rejects
             # PASS / QA_PASS / ADMITTED_FOR_ASSEMBLY here on purpose (:641-644).
             "technical_qa": {
@@ -1246,12 +1407,14 @@ def materialise(episode: str, submitted: dict[str, Any],
                 "measured_by": TOOL_ID,
             },
             "review_provenance": {
-                "reviewer": REVIEWER_ID,
-                "review_method": REVIEW_METHOD,
-                "review_file": str(submitted_path),
-                "review_file_sha256": review_sha,
-                "request_file": submitted.get("request_path"),
-                "request_file_sha256": submitted.get("request_sha256"),
+                "reviewer": item_submitted.get("reviewer") or REVIEWER_ID,
+                "review_method": item_submitted.get("review_method") or REVIEW_METHOD,
+                "review_file": item_review_path,
+                "review_file_sha256": item_review_sha,
+                "request_file": context["request_path"],
+                "request_file_sha256": context["request_sha256"],
+                "visual_post_qa_profile": visual_qa_profile,
+                "visual_post_qa_policy": context["policy"],
                 "reviewed_at": reviewed_at,
                 "vlm_verdict": item["verdict"],
                 "defects": item.get("defects") or [],
@@ -1302,11 +1465,14 @@ def materialise(episode: str, submitted: dict[str, Any],
             "ocr_report": ocr["report_path"],
             "ocr_status": (ocr.get("report") or {}).get("status"),
             "identity_method": identity_method,
+            "review_provenance": request["review_provenance"],
             "blocking_defects": blocking,
             "p2_defects": p2,
             # Items 1-2: the provider request this row admitted (task id null until
             # a receipt is bound), and the references the reviewer was shown.
             "provider_request_binding": binding,
+            **({"standing_policy_admission": standing_admission} if standing_admission else {}),
+            **({"standing_policy_refusal": standing_error} if standing_error else {}),
         })
 
     admitted = [row for row in rows
@@ -1345,7 +1511,8 @@ def materialise(episode: str, submitted: dict[str, Any],
         # UNENFORCED is reported as UNENFORCED, never folded into a PASS count.
         "provider_request_binding_summary": binding_summary(episode, rows),
     }
-    out = write_json(p.q1_dir / f"{episode}_KEYFRAME_Q1_INDEX.json", index)
+    out = p.q1_dir / f"{episode}_KEYFRAME_Q1_INDEX.json"
+    index = write_merged_q1_index(out, index)
     index["_written_to"] = str(out)
     return index
 

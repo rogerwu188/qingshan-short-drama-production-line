@@ -570,6 +570,64 @@ def check_entity_introduction(
 # --------------------------------------------------------------------------- A6 lexicon
 
 
+def _lexicon_dialogues(contract: dict[str, Any], timeline: list[dict[str, Any]]):
+    """Keep explicit speaker/listener attribution for each independently scanned line."""
+    names: dict[str, str] = {}
+    for row in contract.get("character_entities") or []:
+        if not isinstance(row, dict):
+            continue
+        canonical = _clean(row.get("canonical_name"))
+        if canonical:
+            names[canonical] = canonical
+            cid = _clean(row.get("character_id"))
+            if cid:
+                names[cid] = canonical
+    for unit in (contract.get("audio_contract") or {}).get("dialogue_units") or []:
+        if isinstance(unit, dict) and _clean(unit.get("text")):
+            yield (_clean(unit.get("shot_id")) or "UNIT", _clean(unit["text"]),
+                   names.get(_clean(unit.get("speaker_id")), ""),
+                   names.get(_clean(unit.get("listener_id")), ""))
+    shots = {_clean(row.get("shot_id")): row for row in contract.get("shots") or []
+             if isinstance(row, dict)}
+    for row in timeline:
+        if row["dialogue"]:
+            source = shots.get(row["shot_id"], {})
+            # Do not infer the recipient from cast, proximity or dialogue prose.
+            yield (row["shot_id"], row["dialogue"],
+                   names.get(_clean(source.get("dialogue_speaker")), ""),
+                   names.get(_clean(source.get("dialogue_listener")), ""))
+
+
+def _without_allowed_address(text: str, speaker: str, listener: str,
+                             lexicon: dict[str, Any], variants: dict[str, str]) -> str:
+    """Mask only explicit pair-scoped vocatives, never speaker labels or all aliases.
+
+    Structured address_terms uses {"canonical speaker→canonical listener": [terms]}.
+    Historical prose-valued entries are not machine authorization. Terms must be
+    separated by punctuation/space (or a line boundary), not substrings of names.
+    """
+    if not speaker or not listener:
+        return text
+    rules = lexicon.get("address_terms")
+    if not isinstance(rules, dict):
+        return text
+    terms = rules.get(f"{speaker}→{listener}")
+    if not isinstance(terms, list):
+        return text
+    prefix = ""
+    body = text
+    match = re.match(r"^([^：:\n]{1,12}[：:])(.*)$", text, re.DOTALL)
+    if match:
+        prefix, body = match.groups()
+        if prefix[:-1].strip() != speaker:
+            return text
+    for term in terms:
+        if isinstance(term, str) and variants.get(term) == listener:
+            body = re.sub(r"(?<!\w)" + re.escape(term) + r"(?!\w)",
+                          "□" * len(term), body)
+    return prefix + body
+
+
 def check_lexicon(
     contract: dict[str, Any],
     lexicon: Optional[dict[str, Any]],
@@ -580,7 +638,7 @@ def check_lexicon(
     if _clean(lexicon.get("schema")) != LEXICON_SCHEMA:
         return _result([f"LEXICON_SCHEMA_INVALID:{_clean(lexicon.get('schema')) or 'EMPTY'}"])
     timeline = timeline if timeline is not None else build_timeline(contract)
-    texts = _dialogue_texts(contract, timeline)
+    texts = list(_lexicon_dialogues(contract, timeline))
     forbidden = [_clean(t) for t in lexicon.get("forbidden_terms") or [] if _clean(t)]
     variants: dict[str, str] = {}
     for canonical, spellings in (lexicon.get("canonical_names") or {}).items():
@@ -588,12 +646,13 @@ def check_lexicon(
             if _clean(variant) and _clean(variant) != _clean(canonical):
                 variants[_clean(variant)] = _clean(canonical)
     failures: list[str] = []
-    for sid, text in texts:
+    for sid, text, speaker, listener in texts:
         for term in forbidden:
             if term in text:
                 failures.append(f"MODERN_LEXICON:{term}:{sid}")
+        name_text = _without_allowed_address(text, speaker, listener, lexicon, variants)
         for variant in variants:
-            if variant in text:
+            if variant in name_text:
                 failures.append(f"NAME_VARIANT:{variant}:{sid}")
     return _result(
         failures,

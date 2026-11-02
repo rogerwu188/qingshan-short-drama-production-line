@@ -76,6 +76,101 @@ from nalu_qa_common import (  # noqa: E402
 )
 
 TOOL_ID = "vlm_review_protocol.v1"
+EXISTING_IDENTITY_SCHEMA = "nalu.existing_identity_views.v1"
+EXISTING_IDENTITY_VIEWS = {"FRONT_NEUTRAL_HEADSHOT", "THREE_QUARTER_BUST"}
+
+
+def existing_identity_media(intake_path: Path, p: QaPaths,
+                            subjects: dict[str, dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Bind already-scoped references, not new provider output, into a new request.
+
+    These declarations are review INPUTS, never approval or a substitute for
+    the existing visual questionnaire, view count, or identity measurements.
+    The original file is neither renamed nor copied to the generation plates.
+    """
+    path = Path(intake_path).resolve()
+    data = read_json(path, {})
+    if (not isinstance(data, dict) or data.get("schema") != EXISTING_IDENTITY_SCHEMA
+            or data.get("episode") != p.episode or data.get("scope_id") != p.scope_id):
+        raise ValueError("EXISTING_IDENTITY_INTAKE_SCOPE_OR_SCHEMA_MISMATCH")
+    items = data.get("items")
+    if not isinstance(items, list) or not items:
+        raise ValueError("EXISTING_IDENTITY_INTAKE_ITEMS_REQUIRED")
+    generated = {sha256_file(f) for f in p.plates.glob("*") if f.is_file()}
+    bound: dict[str, list[dict[str, Any]]] = {}
+    seen_sha: set[str] = set()
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {
+                "character_id", "path", "sha256", "declared_view", "source_kind"}:
+            raise ValueError("EXISTING_IDENTITY_INTAKE_FIELDS_INVALID")
+        if not all(isinstance(value, str) and value for value in item.values()):
+            raise ValueError("EXISTING_IDENTITY_INTAKE_VALUES_INVALID")
+        cid, view = item["character_id"], item["declared_view"]
+        subject = subjects.get(cid, {})
+        if (subject.get("category") != "characters" or view not in EXISTING_IDENTITY_VIEWS
+                or view not in (subject.get("expectations") or {}).get("card_deliverables", [])):
+            raise ValueError(f"EXISTING_IDENTITY_SUBJECT_OR_VIEW_INVALID:{cid}:{view}")
+        if item["source_kind"] not in {"HISTORICAL_GENERATED_IDENTITY", "HISTORICAL_IDENTITY_DERIVATIVE"}:
+            raise ValueError(f"EXISTING_IDENTITY_SOURCE_KIND_INVALID:{cid}")
+        image_path = Path(str(item["path"]))
+        # Directory admission is already character-scoped; resolving symlinks
+        # before checking prevents another character's file being borrowed.
+        roots = (p.character_sources / cid,
+                 p.character_sources.parent / "staged_asset_intake/characters" / cid / "images")
+        if (not image_path.is_absolute()
+                or not any(image_path.resolve().is_relative_to(root.resolve()) for root in roots)):
+            raise ValueError(f"EXISTING_IDENTITY_CHARACTER_PATH_MISMATCH:{cid}")
+        if not image_path.is_file():
+            raise ValueError(f"EXISTING_IDENTITY_FILE_MISSING:{cid}")
+        digest = sha256_file(image_path)
+        if digest != item["sha256"]:
+            raise ValueError(f"EXISTING_IDENTITY_SHA_MISMATCH:{cid}")
+        if digest in generated:
+            raise ValueError(f"EXISTING_IDENTITY_CURRENT_GENERATION_NOT_REFERENCE:{cid}")
+        if digest in seen_sha:
+            raise ValueError(f"EXISTING_IDENTITY_DUPLICATE_SHA:{cid}")
+        seen_sha.add(digest)
+        try:
+            from PIL import Image
+            with Image.open(image_path) as image:
+                width, height = image.size
+                image.verify()
+        except ImportError as exc:
+            raise ValueError("ADAPTER_REQUIRED:PIL_FOR_EXISTING_IDENTITY") from exc
+        except Exception as exc:
+            raise ValueError(f"EXISTING_IDENTITY_IMAGE_INVALID:{cid}") from exc
+        row = _media_row(image_path.resolve(), "IDENTITY_PLATE")
+        row.update({"character_id": cid, "declared_view": view,
+                    "source_kind": item["source_kind"],
+                    "width": width, "height": height,
+                    "existing_reference_intake": {"path": str(path), "sha256": sha256_file(path),
+                                                   "schema": EXISTING_IDENTITY_SCHEMA}})
+        bound.setdefault(cid, []).append(row)
+    return bound
+
+
+def validate_existing_identity_media(items: list[dict[str, Any]], p: QaPaths) -> None:
+    """Revalidate explicit rows at submission/locking, including changed bytes.
+
+    Only requests using the new input are affected; old request bytes and
+    generated filename semantics stay unchanged.
+    """
+    subjects = {row["item_id"]: row for row in items}
+    caches: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    for item in items:
+        for media in item.get("media") or []:
+            ref = media.get("existing_reference_intake")
+            if not ref and "declared_view" not in media:
+                continue
+            if (not isinstance(ref, dict) or ref.get("schema") != EXISTING_IDENTITY_SCHEMA
+                    or not ref.get("path") or not Path(ref["path"]).is_file()
+                    or sha256_file(Path(ref["path"])) != ref.get("sha256")):
+                raise ValueError("EXISTING_IDENTITY_INTAKE_BINDING_INVALID")
+            if ref["path"] not in caches:
+                caches[ref["path"]] = existing_identity_media(Path(ref["path"]), p, subjects)
+            expected = caches[ref["path"]].get(item["item_id"], [])
+            if media not in expected:
+                raise ValueError(f"EXISTING_IDENTITY_MEDIA_BINDING_MISMATCH:{item['item_id']}")
 
 PASS_ANSWERS = {"PASS", "YES", "NOT_APPLICABLE"}
 FAIL_ANSWERS = {"FAIL", "NO"}
@@ -657,7 +752,11 @@ def identity_claim_rule(rows: list[dict[str, Any]]) -> str:
 #: whose items carry that rule (stamped contracts) use this wording; every other request is unchanged.
 SCALE_AWARE_SPACE_ANCHORS_QUESTION = (
     "Is the depicted place the declared expectations.space (location + subspace), with the fixed elements "
-    "shown as expectations.fixed_element_rule allows?  Close scales (CLOSE_UP / EXTREME_CLOSE_UP / "
+    "shown as expectations.fixed_element_rule allows? If its mode is AUTHOR_FRAME_SCOPE, the mapped list "
+    "is location context, NOT an all-visible requirement: judge visibility by its authored_start_framing; "
+    "explicitly required elements must show and explicitly offscreen elements must stay offscreen. "
+    "Do not demand a wider frame to include map elements. Otherwise, the legacy scale rules apply: "
+    "Close scales (CLOSE_UP / EXTREME_CLOSE_UP / "
     "MEDIUM_CLOSE_UP) require NO mapped fixed element: a frame filled by the person, with at most one or two "
     "elements partly or softly behind, is PASS; MEDIUM needs at most two; wider scales need the mapped fixed "
     "elements in their mapped relationship.  A shown element must not contradict its mapped position.")
@@ -686,6 +785,8 @@ def _script_reviewer_contract() -> dict[str, Any]:
 
 def build_request(kind: str, episode: str, *, items_filter: list[str] | None = None,
                   media_override: dict[str, list[dict[str, Any]]] | None = None,
+                  identity_intake: Path | None = None,
+                  prop_component_clarifications: Path | None = None,
                   out: Path | None = None, **kwargs: Any) -> dict[str, Any]:
     """Build a review request.
 
@@ -705,7 +806,24 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
 
     keyframe_refs = _manifest_index("keyframe_manifest")
     video_refs = _manifest_index("grouped_seedance")
+    if identity_intake is not None and kind != "identity":
+        raise ValueError("IDENTITY_INTAKE_ONLY_FOR_IDENTITY_REVIEW")
+    if prop_component_clarifications is not None and kind != "keyframe":
+        raise ValueError("PROP_COMPONENT_CLARIFICATION_ONLY_FOR_KEYFRAME")
     questionnaire = QUESTIONNAIRES[kind]
+    if identity_intake is not None:
+        # Historical reference inputs keep their verified native dimensions;
+        # the requested output ratio still applies to every generated plate.
+        # Importing a reference never asserts its framing or facial usability.
+        questionnaire = {**questionnaire, "framing_and_aspect_ratio_correct": {
+            **questionnaire["framing_and_aspect_ratio_correct"],
+            "question": (
+                "Do all generated plates have expectations.aspect_ratio and the required framing? "
+                "For explicit existing_reference_intake media, retain the verified native width/height "
+                "rather than requiring a newly generated output ratio; does the original genuinely "
+                "show declared_view with the complete face clearly visible? No cropping, stretching, "
+                "or automatic approval is implied by importing it."
+            )}}
     vocabulary = {
         "characters": exp.character_ids() + sorted(exp.character_name_to_id()),
         "props": sorted({str(row.get("prop"))
@@ -763,6 +881,10 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
         # at all the filter is still skipped, which keeps the old permissive behaviour.
         if plan:
             rows = [row for row in rows if row["asset_id"] in planned]
+        if identity_intake is not None and items_filter:
+            rows = [row for row in rows if row["item_id"] in set(items_filter)]
+        existing = (existing_identity_media(identity_intake, p, {r["item_id"]: r for r in rows})
+                    if identity_intake is not None else {})
         for row in rows:
             plates = sorted(p.plates.glob(f"*{row['asset_id']}*")) if p.plates.is_dir() else []
             # an H3 multi-view reference sheet (character_reference_sheet.py) shows several faces of one person: it
@@ -772,15 +894,45 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
             # A source-matched subject has no provider-generated plate by
             # design.  Review the real operator source as the canonical
             # identity plate instead of inventing a missing placeholder path.
-            row["media"] = ([_media_row(item, "IDENTITY_PLATE") for item in plates]
+            imported = existing.get(row["asset_id"], [])
+            row["media"] = ([_media_row(item, "IDENTITY_PLATE") for item in plates] + imported
                             or ([_media_row(source, "IDENTITY_PLATE")] if source else
                                 [_media_row(p.plates / f"{row['asset_id']}-plate-v1.png", "IDENTITY_PLATE")]))
             if source is not None:
                 row["media"].append(_media_row(source, "OPERATOR_SOURCE_REFERENCE"))
     elif kind == "keyframe":
         rows = exp.keyframe_items()
+        semantics = engine_module("keyframe_review_semantics")
         for row in rows:
             row["media"] = [_media_row(row.pop("media_path"), "KEYFRAME")]
+            back = (row.get("expectations") or {}).get("authored_back_view_review") or {}
+            for ref in back.get("reference_media") or []:
+                row["media"].append({**_media_row(ref["path"], "LOCKED_ROLE_CONTINUITY_REFERENCE"),
+                                     "character_id": ref["character_id"]})
+        if any("prop_visibility_review" in (row.get("expectations") or {}) for row in rows):
+            questionnaire = {**questionnaire, "props_exactly_as_declared": {
+                **questionnaire["props_exactly_as_declared"],
+                "question": "Inspect actual story props: every required_visible_prop must appear; "
+                "every forbidden_visible_prop must be absent; every observed story prop must be "
+                "in allowed_visible_props. Optional allowed props need not appear. Empty required "
+                "is not itself a ban, nor permission for undeclared props. Hidden props stay hidden. "
+                "If no prop_visibility_review exists, use the original per-shot props contract."}}
+        if any("authored_back_view_review" in (row.get("expectations") or {}) for row in rows):
+            questionnaire = {**questionnaire,
+                "each_visible_character_identity_recognisable": {
+                    **questionnaire["each_visible_character_identity_recognisable"],
+                    "question": "Do visible faces match their locked identities? For a request-bound "
+                    "authored_back_view_review, answer NOT_APPLICABLE: no face was verified; the "
+                    "separate back-view continuity review is mandatory. Otherwise retain the "
+                    "original identity requirement; ambiguity is UNCERTAIN, not a pose exemption."},
+                semantics.BACK_QUESTION: {"enum": PFN, "maps_to": ["CHARACTER-IDENTITY-ADMISSION"],
+                    "question": "Only for authored_back_view_review: open the actual keyframe and "
+                    "each locked role reference. Can distinguishing visible non-face features "
+                    "establish role continuity? Record back_view_continuity_evidence with schema, "
+                    "output_sha256, face_verified=false and one characters row per role containing "
+                    "character_id, decision, observed_features and exact references. Clothing "
+                    "similarity alone is not sufficient; ambiguity is UNCERTAIN. Without this "
+                    "request-bound contract answer NOT_APPLICABLE."}}
         if any("fixed_element_rule" in (row.get("expectations") or {}) for row in rows):
             questionnaire = {**questionnaire, "space_anchors_match": {
                 **questionnaire["space_anchors_match"], "question": SCALE_AWARE_SPACE_ANCHORS_QUESTION}}
@@ -856,8 +1008,25 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
             raise SystemExit(f"--items matched nothing for kind={kind}: {sorted(wanted)}")
 
     for row in rows:
+        if prop_component_clarifications is not None:
+            semantics = engine_module("keyframe_review_semantics")
+            proof = semantics.project_prop_components(
+                semantics.bound_file(prop_component_clarifications), episode=episode,
+                shot_id=row["item_id"], contract_ref=semantics.bound_file(exp.p.contract),
+                image_ref={k: row["media"][0][k] for k in ("path", "sha256")})
+            if proof:
+                row["expectations"]["prop_component_clarification"] = proof
         row["closed_vocabulary"] = {
             key: vocabulary[key] for key in OBSERVED_FIELDS[kind].values() if key in vocabulary}
+        if kind == "keyframe":
+            prop_key = OBSERVED_FIELDS[kind]["observed_visible_props"]
+            row["closed_vocabulary"][prop_key] = sorted(set(
+                row["closed_vocabulary"].get(prop_key) or []) | set(
+                (row.get("expectations") or {}).get("allowed_visible_props") or []))
+            proof = (row.get("expectations") or {}).get("prop_component_clarification")
+            if proof:
+                row["closed_vocabulary"][prop_key] = sorted(set(row["closed_vocabulary"][prop_key]) |
+                    {proof["declaration"]["parent_prop"]["prop"]})
         if kind in {"keyframe", "video_q2"}:
             row["closed_vocabulary"]["forbidden_terms"] = vocabulary["forbidden_terms"]
 
@@ -891,6 +1060,15 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
                        if getattr(p, "grouped_seedance", None) else None},
             "missing_count": sum(1 for row in every if row["status"] != "PRESENT"),
         }
+    if prop_component_clarifications is not None:
+        questionnaire = {**questionnaire, "props_exactly_as_declared": {
+            **questionnaire["props_exactly_as_declared"],
+            "question": questionnaire["props_exactly_as_declared"]["question"] +
+            " A bound prop_component_clarification allows ONLY its named attachments, not the parent "
+            "body or contents. Keep the parent in observed_visible_props when its attachment is seen; "
+            "also record observed.prop_component_observations: parent_prop, visible_components, "
+            "parent_body_visible (boolean), contents_visible (boolean), and actual observation. "
+            "A visible parent body, contents, other component, or uncertainty cannot use this exception."}}
 
     request_id = f"{episode}-{kind}-{run_id()}"
     out = Path(out) if out else REVIEWS_ROOT / episode / f"{request_id}_request.json"
@@ -1075,6 +1253,13 @@ def validate_answers(request: dict[str, Any], request_sha: str,
     kind = request["kind"]
     questions = request["questionnaire"]
     observed_fields = OBSERVED_FIELDS[kind]
+    if kind == "identity" and any(
+            "existing_reference_intake" in media or "declared_view" in media
+            for item in request["items"] for media in item.get("media") or []):
+        try:
+            validate_existing_identity_media(request["items"], QaPaths(request["episode"]))
+        except (ValueError, OSError) as exc:
+            failures.append(str(exc))
 
     visual_qa_profile, policy_error = resolve_profile(request)
     if policy_error:
@@ -1157,6 +1342,29 @@ def validate_answers(request: dict[str, Any], request_sha: str,
                 if text not in allowed and not text.startswith(UNDECLARED_PREFIX):
                     item_failures.append(f"observed_outside_closed_vocabulary:{field}:{text}")
 
+        if kind == "keyframe":
+            semantics = engine_module("keyframe_review_semantics")
+            expected = by_id[item_id].get("expectations") or {}
+            if given.get("props_exactly_as_declared") == "PASS":
+                item_failures.extend(semantics.prop_observation_failures(
+                    expected, obs, request_item=by_id[item_id]))
+            back_question = semantics.BACK_QUESTION
+            if expected.get("authored_back_view_review"):
+                if back_question not in questions:
+                    item_failures.append("BACK_REVIEW_QUESTION_REQUIRED")
+                if given.get(back_question) == "NOT_APPLICABLE":
+                    item_failures.append("BACK_REVIEW_CONTINUITY_REQUIRED")
+                if given.get(back_question) == "PASS":
+                    try:
+                        media = [m for m in by_id[item_id].get("media") or []
+                                 if m.get("role") == "KEYFRAME"]
+                        semantics.validate_back_review(by_id[item_id], row,
+                                                       media[0].get("sha256") if media else "")
+                    except (ValueError, OSError, KeyError, TypeError) as exc:
+                        item_failures.append(str(exc))
+            elif back_question in questions and given.get(back_question) != "NOT_APPLICABLE":
+                item_failures.append("BACK_REVIEW_NOT_AUTHORED")
+
         defects = row.get("defects")
         if defects is None or not isinstance(defects, list):
             item_failures.append("defects_missing_use_empty_list_when_none")
@@ -1213,6 +1421,8 @@ def validate_answers(request: dict[str, Any], request_sha: str,
             "blocking_defects": blocking_defects,
             "p2_defects": p2_defects,
             "validation_failures": item_failures,
+            **({"back_view_continuity_evidence": row["back_view_continuity_evidence"]}
+               if "back_view_continuity_evidence" in row else {}),
         })
 
     for item_id in expected_ids:
@@ -1286,6 +1496,16 @@ def submit(request_path: Path, answers_path: Path, *, out: Path | None = None,
     write_json(out, record)
 
     exit_code = 0 if not counts.get("REJECT") else 5
+    def persist_materialisation():
+        if kind in {"keyframe", "start_frame"}:
+            # Q1/SFE evidence already binds the submitted bytes. Appending its own
+            # result here would immediately invalidate that review SHA.
+            sidecar = out.with_name(out.stem + "_materialisation.json")
+            write_json(sidecar, {"schema": f"nalu.{kind}_materialisation_receipt.v1",
+                "submitted_path": str(out), "submitted_sha256": sha256_file(out),
+                "materialisation": record["materialisation"], "recorded_at": now()})
+        else:
+            write_json(out, record)
     if materialise:
         try:
             record["materialisation"] = materialise_kind(kind, episode, record, out)
@@ -1294,12 +1514,76 @@ def submit(request_path: Path, answers_path: Path, *, out: Path | None = None,
                 "status": "MATERIALISATION_ERROR",
                 "error": f"{type(exc).__name__}: {exc}",
             }
-            write_json(out, record)
+            persist_materialisation()
             record["_written_to"] = str(out)
             return 3, record
-        write_json(out, record)
+        persist_materialisation()
     record["_written_to"] = str(out)
     return exit_code, record
+
+
+def keyframe_review_context(submitted: dict[str, Any], item: dict[str, Any],
+                            submitted_path: Path) -> dict[str, Any]:
+    """Resolve one item's ORIGINAL review policy, never a merged batch's policy.
+
+    Merged rows are exact copies of SHA-bound source receipts. Legacy STRICT
+    receipts without external request files remain readable; WEAK requires the
+    actual request binding, so aggregation cannot manufacture a weaker policy.
+    """
+    source, source_path = submitted, Path(submitted_path)
+    sources = submitted.get("_item_review_sources")
+    if sources is not None:
+        ref = sources.get(str(item.get("item_id"))) if isinstance(sources, dict) else None
+        if not isinstance(ref, dict) or not ref.get("review_path"):
+            raise ValueError("Q1_ITEM_REVIEW_SOURCE_MISSING")
+        source_path = Path(ref["review_path"])
+        if not source_path.is_file() or sha256_file(source_path) != ref.get("review_sha256"):
+            raise ValueError("Q1_ITEM_REVIEW_SOURCE_SHA_MISMATCH")
+        source = read_json(source_path, {}) or {}
+        if (source.get("_item_review_sources") is not None or source.get("kind") != "keyframe"
+                or source.get("episode") != submitted.get("episode")
+                or (source.get("validation") or {}).get("status") != "PASS"):
+            raise ValueError("Q1_ITEM_REVIEW_SOURCE_INVALID")
+        matches = [r for r in source.get("items") or [] if r.get("item_id") == item.get("item_id")]
+        if len(matches) != 1 or matches[0] != item:
+            raise ValueError("Q1_ITEM_REVIEW_CONTENT_MISMATCH")
+    profile, error = resolve_profile(source)
+    if error or profile not in {"STRICT", "WEAK"}:
+        raise ValueError(f"Q1_ITEM_REVIEW_POLICY_INVALID:{error or profile}")
+    request_path, request_sha = source.get("request_path"), source.get("request_sha256")
+    if request_path or request_sha:
+        if not request_path or not Path(request_path).is_file() or sha256_file(request_path) != request_sha:
+            raise ValueError("Q1_ITEM_REQUEST_SHA_MISMATCH")
+        request = read_json(request_path, {}) or {}
+        matches = [r for r in request.get("items") or [] if r.get("item_id") == item.get("item_id")]
+        request_profile, request_error = resolve_profile(request)
+        if (len(matches) != 1 or matches[0] != item.get("request_item")
+                or request_profile != profile or request_error
+                or request.get("visual_post_qa_policy") != source.get("visual_post_qa_policy")
+                or request.get("episode") not in (None, source.get("episode"))
+                or request.get("kind") not in (None, "keyframe")
+                or request.get("questionnaire") != source.get("questionnaire")):
+            raise ValueError("Q1_ITEM_REQUEST_CONTENT_OR_POLICY_MISMATCH")
+    elif profile != "STRICT":
+        raise ValueError("Q1_WEAK_REVIEW_REQUEST_BINDING_REQUIRED")
+    if profile == "WEAK" and not source.get("visual_post_qa_policy"):
+        raise ValueError("Q1_WEAK_REVIEW_POLICY_SNAPSHOT_REQUIRED")
+    answers_path = source.get("answers_path")
+    if answers_path and (not Path(answers_path).is_file()
+                         or sha256_file(answers_path) != source.get("answers_sha256")):
+        raise ValueError("Q1_ITEM_ANSWERS_SHA_MISMATCH")
+    media = [r for r in (item.get("request_item") or {}).get("media") or []
+             if r.get("role") == "KEYFRAME"]
+    if (len(media) != 1 or not media[0].get("path") or not media[0].get("sha256")
+            or not Path(media[0]["path"]).is_file()
+            or sha256_file(media[0]["path"]) != media[0]["sha256"]):
+        raise ValueError("Q1_ITEM_CURRENT_MEDIA_SHA_MISMATCH")
+    return {"submitted": source, "review_path": str(source_path),
+            "review_sha256": sha256_file(source_path), "profile": profile,
+            "policy": source.get("visual_post_qa_policy"),
+            "questionnaire": source.get("questionnaire") or {},
+            "reviewed_at": source.get("reviewed_at"),
+            "request_path": request_path, "request_sha256": request_sha}
 
 
 def materialise_kind(kind: str, episode: str, submitted: dict[str, Any],
@@ -1342,7 +1626,11 @@ def main() -> int:
     req.add_argument("--items", help='JSON list of item ids to restrict the request to, '
                                      'e.g. \'["E01-S01-01"]\'')
     req.add_argument("--media", help="JSON {unit_id: [media rows]} override (post_gen_plot)")
+    req.add_argument("--identity-intake", type=Path,
+                     help="existing scoped identity views JSON; additive review inputs, not approval")
     req.add_argument("--out", type=Path)
+    req.add_argument("--prop-component-clarifications", type=Path,
+                     help="SHA-bound review-only component visibility clarification; keyframes only")
 
     tpl = sub.add_parser("example-answers", help="emit an all-null answers template")
     tpl.add_argument("--request", required=True, type=Path)
@@ -1370,7 +1658,8 @@ def main() -> int:
         items = json.loads(args.items) if args.items else None
         media = json.loads(args.media) if args.media else None
         payload = build_request(args.kind, args.episode, items_filter=items,
-                                media_override=media, out=args.out)
+                                media_override=media, identity_intake=args.identity_intake,
+                                prop_component_clarifications=args.prop_component_clarifications, out=args.out)
         missing = [media_row["path"] for row in payload["items"]
                    for media_row in row.get("media") or [] if not media_row["exists"]]
         print(json.dumps({

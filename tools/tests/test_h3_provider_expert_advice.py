@@ -31,6 +31,7 @@ import character_reference_sheet as sheet  # noqa: E402
 import nalu_pipeline as npl  # noqa: E402
 import q2_auto_redo  # noqa: E402
 from tools import h3_provider_prompt_renderer as h3  # noqa: E402
+from tools import h3_director_prompt_v2 as director_v2  # noqa: E402
 from tools.h3_provider_english_contract import H3_CONSTRAINT_ZH, validate_h3_provider_text_boundary  # noqa: E402
 from tools.speaking_unit_duration import speaking_duration  # noqa: E402
 from tools.tests.test_h3_director_performance import unit_plan  # noqa: E402
@@ -47,8 +48,10 @@ ZH_CAMERA = H3_CONSTRAINT_ZH["one_take"] + "；" + H3_CONSTRAINT_ZH["fixed_camer
 #: one dropped clause, confirmed by diffing old vs new rendered text.
 #: Re-pinned 2026-10-30 (E12 burned subtitles, K143): TEXT-FREE FRAME moved from negative_constraints to the first
 #: line; diffing old vs new rendered text shows that move only.
+#: V2-only re-pin 2026-10-31: phase-scoped presence, no inferred onlooker gaze, and authored-vocal-sound
+#: exceptions. The V1 pins below remain unchanged; all changes have dedicated semantic assertions.
 UNSTAMPED_PINS = {
-    "v2_unstamped": "8604f0b83bd9f1ea20b7f3127ea5d58fda388166968d537613521ab813fc19b2",
+    "v2_unstamped": "2259d2ee537743d155c8d0c36dec7ab209970cfaac0f4e548a07629e3beb0e53",
     "v1_unstamped_two": "838e3f8960139ef5810a783a67462bfac6cf944b0b6546c9966f6524a07d8323",
     "v1_unstamped_dialogue": "a50f6df329cbfcaae1bd79f276879941ff7010a51db3a88029374e892b3f3efe",
     "v1_unstamped_vu011": "4ba536b1b9000a2e1f278f6a35830a62dd73d6c1257a43e124482f83b7ea065d",
@@ -77,7 +80,7 @@ def zh(pair):
 class VoiceAndCameraTest(unittest.TestCase):
     def test_v2_speaking_unit(self):
         text, _ = render(*v2())
-        self.assertIn(h3.ONLY_THIS_LINE, text)
+        self.assertIn(director_v2.ONLY_THIS_LINE_V2 + " " + director_v2.VOICE_HYGIENE_V2, text)
         self.assertNotIn("After the line nobody speaks", text)
         camera = text.split("Camera:\n", 1)[1].split("\n\n", 1)[0]
         self.assertIn("Locked camera, eye level, medium shot. " + h3.ONE_TAKE + " " + h3.FIXED_CAMERA_POSITION, camera)
@@ -89,7 +92,8 @@ class VoiceAndCameraTest(unittest.TestCase):
         unit, plan = vu011(stamped=True)
         unit.update(STYLE)
         text, _ = render(unit, plan)
-        self.assertIn("Dialogue: none. " + h3.NO_VOICE_SILENT, text)
+        self.assertIn("Dialogue: none. " + director_v2.NO_SPEECH_V2, text)
+        self.assertIn(director_v2.VOICE_HYGIENE_V2, text)
         self.assertIn(h3.ONE_TAKE, text)  # a moving camera is still one continuous take
 
     def test_v1_stamped_units(self):
@@ -133,11 +137,13 @@ class ConstraintLanguageTest(unittest.TestCase):
         text, receipt = render(*zh(v2()))
         self.assertEqual(receipt["h3_constraint_language"], "zh")
         self.assertIn(ZH_CAMERA, text)
-        self.assertIn(H3_CONSTRAINT_ZH["only_this_line"], text)
+        self.assertIn(H3_CONSTRAINT_ZH["v2_only_this_line"], text)
+        self.assertIn(H3_CONSTRAINT_ZH["v2_voice_hygiene"], text)
         self.assertEqual(text.rstrip("\n").splitlines()[-1], H3_CONSTRAINT_ZH["no_duplicate"])
-        for sentence in (h3.ONE_TAKE, h3.FIXED_CAMERA_POSITION, h3.ONLY_THIS_LINE, h3.NO_DUPLICATE_PEOPLE):
+        for sentence in (h3.ONE_TAKE, h3.FIXED_CAMERA_POSITION, director_v2.ONLY_THIS_LINE_V2,
+                         director_v2.VOICE_HYGIENE_V2, h3.NO_DUPLICATE_PEOPLE):
             self.assertNotIn(sentence, text)
-        self.assertEqual(h3.localize_constraints(en, "zh"), text)
+        self.assertEqual(director_v2.localize_constraints(en, "zh"), text)
         v1_text, _ = render(*zh(unit_plan(stamped=True, performance=None)))
         self.assertIn("locked camera; " + H3_CONSTRAINT_ZH["fixed_camera"], v1_text)
         self.assertIn(H3_CONSTRAINT_ZH["only_this_line"], v1_text)
@@ -318,6 +324,20 @@ class ReferenceSheetTest(unittest.TestCase):
                              {**self.CONTRACT, "character_reference_sheet": "NONE"}):
                 self.assertEqual(sheet.plan_rows(contract, self._library(tmp), episode="E05", prompt_dir=tmp,
                                                  plates_dir=None, new_subject_ids=set()), ([], [], []))
+
+    def test_current_base_still_uses_locked_historical_headshot(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            library = self._library(tmp)
+            plates = tmp / "plates"
+            plates.mkdir()
+            base = plates / "E05_CHAR-HELEN_1234abcd.png"
+            base.write_bytes(b"current base")
+            contract = {**self.CONTRACT, "character_entities": self.CONTRACT["character_entities"][:1]}
+            rows, _, _ = sheet.plan_rows(contract, library, episode="E05", prompt_dir=tmp / "prompts",
+                                         plates_dir=plates, new_subject_ids=set())
+            self.assertEqual(rows[0]["reference_images"], [str(base),
+                library["assets"]["characters"]["CHAR-HELEN"]["artifacts"][1]["path"]])
 
     def test_new_character_waits_for_its_base_plate(self):
         with tempfile.TemporaryDirectory() as d:

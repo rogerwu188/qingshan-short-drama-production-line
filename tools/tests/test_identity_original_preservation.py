@@ -4,12 +4,49 @@ import unittest
 import tempfile
 import json
 import hashlib
+import copy
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lines/nalu/runtime/tools'))
 
 
 class OriginalPreservation(unittest.TestCase):
+    def test_source_rescan_preserves_only_unchanged_byte_bound_review(self):
+        mod = importlib.import_module('bootstrap_identity_cards')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, plate, review = (root / name for name in ('source.png', 'plate.png', 'review.json'))
+            source.write_bytes(b'original face')
+            plate.write_bytes(b'reviewed plate')
+            media = [{'path': str(path), 'sha256': mod.sha256_file(path), 'role': role}
+                     for path, role in ((source, 'OPERATOR_SOURCE_REFERENCE'), (plate, 'IDENTITY_PLATE'))]
+            payload = {'validation': {'status': 'PASS'}, 'items': [{'item_id': 'CHAR-TEST',
+                       'verdict': 'PASS_WITH_P2', 'request_item': {'media': media}}]}
+            review.write_text(json.dumps(payload))
+            asset = {'status': 'LOCKED', 'qa': {'status': 'PASS', 'review_file': str(review),
+                     'review_file_sha256': mod.sha256_file(review)}, 'rights': {'status': 'PASS', 'basis': 'owner'},
+                     'artifacts': [{'path': str(plate), 'sha256': mod.sha256_file(plate)}],
+                     'lock': {'identity_lock': 'measured'}, 'provenance': [{'event': 'QA'}]}
+            sources = [{'file': str(source), 'sha256': mod.sha256_file(source)}]
+            subject = {'subject_id': 'CHAR-TEST', 'library_category': 'characters'}
+            library = {'assets': {'characters': {'CHAR-TEST': copy.deepcopy(asset)}}}
+            applied = mod.apply_sources_to_library(library, [subject], {'CHAR-TEST': sources},
+                source_folder=root, rights_basis=None, accept_source_qa=False)
+            self.assertEqual(applied[0]['action'], 'PRESERVED_VERIFIED_QA_LOCK')
+            self.assertEqual(library['assets']['characters']['CHAR-TEST'], asset)
+            for change in ('requirement', 'review', 'source', 'plate', 'missing', 'extra_source', 'artifact'):
+                with self.subTest(change=change):
+                    candidate, rows = copy.deepcopy(asset), copy.deepcopy(sources)
+                    if change == 'requirement': candidate['status'] = 'NEEDS_REVALIDATION'
+                    if change == 'review': candidate['qa']['review_file_sha256'] = '0' * 64
+                    if change == 'source': rows[0]['sha256'] = '0' * 64
+                    if change == 'plate': plate.write_bytes(b'changed')
+                    if change == 'missing': plate.unlink()
+                    if change == 'extra_source': rows.append({'file': str(root / 'new.png'), 'sha256': 'a'})
+                    if change == 'artifact': candidate['artifacts'][0]['sha256'] = '0' * 64
+                    self.assertFalse(mod.reviewed_lock_matches_sources(candidate, 'CHAR-TEST', rows))
+                    plate.write_bytes(b'reviewed plate')
+
     def test_reuse_requires_actual_bytes_and_passed_lock(self):
         mod = importlib.import_module('bootstrap_identity_cards')
         with tempfile.TemporaryDirectory() as tmp:

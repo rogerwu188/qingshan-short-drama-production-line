@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -107,6 +108,125 @@ class NaluRuntimePortTest(unittest.TestCase):
             bgm = subprocess.run([sys.executable, str(TOOLS / "nalu_selective_bgm.py"), "status", "--episode", "E00"],
                                  env=self._env(root), capture_output=True, text=True, check=True)
             self.assertEqual(json.loads(bgm.stdout.strip().splitlines()[-1])["episode"], "E00")
+
+
+class PaidStageSubsetEntryTest(unittest.TestCase):
+    """Execute the real shell entry against recording children in a synthetic engine.
+
+    This tests argv and wrapper preflights, not provider/production admission. No
+    real credentials, runtime, ledger or provider tools are reachable from the fixture.
+    """
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix="paid-stage-subset-")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.tools = self.root / "engine/lines/nalu/runtime/tools"
+        self.tools.mkdir(parents=True)
+        self.script = self.tools / "paid_stage.sh"
+        shutil.copyfile(TOOLS / "paid_stage.sh", self.script)
+        self.runtime = self.root / "runtime"
+        (self.runtime / "runtime").mkdir(parents=True)
+        self.record = self.root / "calls.jsonl"
+        orders = self.root / "orders.json"
+        orders.write_text(json.dumps({"latest_order_seq": 7, "orders": []}))
+        recorder = (
+            "import json, os, pathlib, sys\n"
+            "name = pathlib.Path(__file__).name\n"
+            "with open(os.environ['TEST_CALLS'], 'a') as f:\n"
+            "    f.write(json.dumps({'name': name, 'argv': sys.argv[1:]}) + '\\n')\n"
+            "key = 'TEST_BUDGET_EXIT' if 'budget' in name else 'TEST_PIPELINE_EXIT'\n"
+            "sys.exit(int(os.environ.get(key, '0')))\n"
+        )
+        (self.tools / "nalu_budget_ledger.py").write_text(recorder)
+        (self.tools / "nalu_pipeline.py").write_text(recorder)
+        self.env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "NALU_ENGINE_ROOT": str(self.root / "engine"),
+            "NALU_RUNTIME_ROOT": str(self.runtime), "NALU_VENV_PYTHON": sys.executable,
+            "NALU_SUPERVISOR_ORDERS_PATH": str(orders), "NALU_PAID_ORDER_SEQ": "7",
+            "NALU_LATEST_ORDER_SEQ": "7", "NALU_LINE_OWNER_ID": "fixture-owner",
+            "GIGGLE_API_KEY": "not-a-real-key-offline-fixture", "TEST_CALLS": str(self.record),
+        }
+
+    def run_entry(self, *args: str, env=None):
+        return subprocess.run(["bash", str(self.script), *args], env=env or self.env,
+                              capture_output=True, text=True, timeout=30)
+
+    def calls(self):
+        return [json.loads(line) for line in self.record.read_text().splitlines()] if self.record.exists() else []
+
+    def test_subset_forwarded_as_one_exact_value_after_budget(self):
+        subset = "CHAR-LEAD,CHAR-OTHER__BASE_v1"
+        result = self.run_entry("E67", "S3", "S3", "--s3-subjects", subset)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([x["name"] for x in self.calls()], ["nalu_budget_ledger.py", "nalu_pipeline.py"])
+        self.assertEqual(self.calls()[1]["argv"], ["run", "--episode", "E67", "--from", "S3", "--until", "S3", "--paid", "--s3-subjects", subset])
+        self.assertFalse((self.runtime / "runtime/.paid_E67.lock").exists())
+
+    def test_subset_and_force_both_preserved(self):
+        env = dict(self.env, NALU_PAID_FORCE="1")
+        result = self.run_entry("E67", "S3", "S3", "--s3-subjects", "CHAR-A,CHAR-B", env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls()[-1]["argv"][-3:], ["--force", "--s3-subjects", "CHAR-A,CHAR-B"])
+
+    def test_subset_rejects_bad_shape_before_any_child(self):
+        for value in ("", ",CHAR-A", "CHAR-A,", "CHAR-A,,CHAR-B", "CHAR-A, CHAR-B",
+                      "../CHAR-A", "CHAR-A;echo bad", "$(echo bad)", "--paid", "CHAR-A\nCHAR-B"):
+            with self.subTest(value=value):
+                result = self.run_entry("E67", "S3", "S3", "--s3-subjects", value)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(self.calls(), [])
+
+    def test_subset_rejects_other_modes_stages_options_and_extra_arguments(self):
+        cases = (("E67", "S3", "S4", "--s3-subjects", "CHAR-A"),
+                 ("E67", "S4", "S4", "--s3-subjects", "CHAR-A"),
+                 ("E67", "S3", "S3", "--config", "CHAR-A"),
+                 ("E67", "S3", "S3", "--s3-subjects"),
+                 ("E67", "S3", "S3", "--s3-subjects", "CHAR-A", "extra"),
+                 ("--check", "E67", "--s3-subjects", "CHAR-A"),
+                 ("E67", "--ab-variant", "x.json", "--s3-subjects", "CHAR-A"),
+                 ("E67", "S0", "S3"), ("E67", "S3", "S9"), ("E67", "S4", "S3"))
+        for args in cases:
+            with self.subTest(args=args):
+                self.assertEqual(self.run_entry(*args).returncode, 2)
+                self.assertEqual(self.calls(), [])
+
+    def test_existing_triplet_and_ab_dispatch_are_unchanged(self):
+        result = self.run_entry("E67", "S3", "S8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls()[-1]["argv"], ["run", "--episode", "E67", "--from", "S3", "--until", "S8", "--paid"])
+        result = self.run_entry("E67", "--ab-variant", "path with spaces.json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls()[-1]["argv"], ["ab-variant", "--episode", "E67", "--variant", "path with spaces.json", "--paid"])
+
+    def test_check_still_runs_only_read_only_budget_command(self):
+        result = self.run_entry("--check", "E67")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls(), [{"name": "nalu_budget_ledger.py", "argv": ["--check", "--episode", "E67", "--planned-credits", "0"]}])
+        self.assertFalse((self.runtime / "runtime/.paid_E67.lock").exists())
+
+    def test_budget_failure_stops_subset_before_pipeline(self):
+        result = self.run_entry("E67", "S3", "S3", "--s3-subjects", "CHAR-A", env=dict(self.env, TEST_BUDGET_EXIT="2"))
+        self.assertEqual(result.returncode, 3)
+        self.assertEqual([x["name"] for x in self.calls()], ["nalu_budget_ledger.py"])
+
+    def test_missing_authority_or_live_lock_still_refuses(self):
+        env = dict(self.env)
+        env.pop("NALU_LINE_OWNER_ID")
+        self.assertEqual(self.run_entry("E67", "S3", "S3", "--s3-subjects", "CHAR-A", env=env).returncode, 3)
+        self.assertEqual(self.calls(), [])
+        lock = self.runtime / "runtime/.paid_E67.lock"
+        lock.mkdir()
+        (lock / "pid").write_text(str(os.getpid()))
+        result = self.run_entry("E67", "S3", "S3", "--s3-subjects", "CHAR-A")
+        self.assertEqual(result.returncode, 4)
+        self.assertEqual([x["name"] for x in self.calls()], ["nalu_budget_ledger.py"])
+
+    def test_pipeline_exit_is_propagated_and_lock_cleaned(self):
+        result = self.run_entry("E67", "S3", "S3", "--s3-subjects", "CHAR-A", env=dict(self.env, TEST_PIPELINE_EXIT="6"))
+        self.assertEqual(result.returncode, 6)
+        self.assertFalse((self.runtime / "runtime/.paid_E67.lock").exists())
 
 
 if __name__ == "__main__":

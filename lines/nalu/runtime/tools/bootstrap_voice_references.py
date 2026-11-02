@@ -46,6 +46,7 @@ import sys as _sys, pathlib as _pathlib
 _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))  # nalu_paths lives in tools/
 import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (env or auto-detect)
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -317,10 +318,58 @@ def build_brief(
 # Task payloads
 # --------------------------------------------------------------------------- #
 
+def reference_revision_for(voice: dict[str, Any] | None, *, episode: str,
+                           character_id: str | None) -> dict[str, Any] | None:
+    """An explicit, episode-scoped request; this is not an approval or auto-retry.
+
+    S4 verifies the old file, registry identity and current owner order before
+    submission. A past episode's request remains historical and does not reroll
+    the character in every later episode.
+    """
+    request = (voice or {}).get("reference_revision")
+    if request is None:
+        return None
+    if not isinstance(request, dict) or not request.get("episode"):
+        raise ValueError("VOICE_REVISION_EPISODE_REQUIRED")
+    if request["episode"] != episode:
+        return None
+    for field, limit in (("revision", 48), ("character_id", 128)):
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0," + str(limit - 1) + r"}",
+                            str(request.get(field) or "")):
+            raise ValueError(f"VOICE_REVISION_INVALID_{field.upper()}")
+    if request["character_id"] != character_id:
+        raise ValueError("VOICE_REVISION_CHARACTER_MISMATCH")
+    if not re.fullmatch(r"[0-9a-f]{64}", str(request.get("previous_reference_sha256") or "")):
+        raise ValueError("VOICE_REVISION_PREVIOUS_SHA_REQUIRED")
+    if request.get("mode") not in ("REFRESH_SAME_VOICE", "RECAST"):
+        raise ValueError("VOICE_REVISION_MODE_INVALID")
+    if (not isinstance(request.get("order_seq"), int) or isinstance(request["order_seq"], bool)
+            or request["order_seq"] <= 0 or not request.get("order_id")):
+        raise ValueError("VOICE_REVISION_ORDER_REQUIRED")
+    if (not request.get("previous_voice_id") or not request.get("voice_id")
+            or request["voice_id"] != (voice or {}).get("voice_id")):
+        raise ValueError("VOICE_REVISION_VOICE_ID_MISMATCH")
+    same = request["previous_voice_id"] == request["voice_id"]
+    if same != (request["mode"] == "REFRESH_SAME_VOICE"):
+        raise ValueError("VOICE_REVISION_MODE_VOICE_ID_MISMATCH")
+    return copy.deepcopy(request)
+
+
+def reference_output_paths(output_root: Path, entity_id: str,
+                           revision: dict[str, Any] | None) -> tuple[Path, Path]:
+    if revision:
+        directory = output_root / "revisions" / revision["character_id"] / revision["revision"]
+        stem = f"VOICE-{revision['character_id']}-{revision['revision']}"
+    else:
+        directory = output_root / entity_id
+        stem = f"VOICE-{entity_id}-portable-v1"
+    return directory / f"{stem}.mp3", directory / f"{stem}.wav"
+
+
 def build_task_payload(brief: dict[str, Any], *, episode: str, output_root: Path, voice: dict[str, Any] | None) -> dict[str, Any]:
     entity_id = brief["entity_id"]
-    mp3 = output_root / entity_id / f"VOICE-{entity_id}-portable-v1.mp3"
-    wav = output_root / entity_id / f"VOICE-{entity_id}-portable-v1.wav"
+    revision = reference_revision_for(voice, episode=episode, character_id=brief.get("character_id"))
+    mp3, wav = reference_output_paths(output_root, entity_id, revision)
     voice_id = (voice or {}).get("voice_id")
     voice_name = (voice or {}).get("voice_name")
     argv = [
@@ -338,8 +387,12 @@ def build_task_payload(brief: dict[str, Any], *, episode: str, output_root: Path
     ]
     return {
         "entity_id": entity_id,
+        # Preserve the authored identity, not a reverse guess from the provider
+        # entity key. The S4 writer and non-plate lock join on this exact id.
+        "character_id": brief.get("character_id"),
         "character": brief["name"],
         "episode_scope": episode,
+        **({"reference_revision": revision} if revision else {}),
         "route": {
             "endpoint": "/api/v1/generation/text-to-audio",
             "driver": "tools/storyclaw_audio_provider.py speech-generate",
@@ -425,7 +478,9 @@ def build_registry(
     rows = []
     for brief in briefs:
         entity_id = brief["entity_id"]
-        voice = voices.get(entity_id) or {}
+        voice = catalog_voice_for_brief(brief, voices) or {}
+        revision = reference_revision_for(voice, episode=episode, character_id=brief.get("character_id"))
+        _, reference_wav = reference_output_paths(output_root, entity_id, revision)
         rows.append({
             "character": brief["name"],
             "aliases_in_script": brief["aliases_in_script"],
@@ -436,7 +491,7 @@ def build_registry(
             "status": PENDING_STATUS,
             "remote_asset_id": None,
             "remote_url": None,
-            "local_reference": str(output_root / entity_id / f"VOICE-{entity_id}-portable-v1.wav"),
+            "local_reference": str(reference_wav),
             "local_sha256": None,
             "duration_seconds": None,
             "source_type": "AGENTCUT_GENERATED_CHARACTER_REFERENCE",
@@ -699,6 +754,21 @@ def main() -> int:
 
     from tools.voice_reference_sample import apply_reference_sample
     briefs = [apply_reference_sample(brief, catalog_voice_for_brief(brief, voices)) for brief in briefs]
+    # A typo/unknown role must not silently drop a requested revision while S4
+    # continues with other paid tasks. Resolve through the same authored ids.
+    for voice in voices.values():
+        request = voice.get("reference_revision")
+        if request is None:
+            continue
+        if not isinstance(request, dict) or not request.get("episode"):
+            raise ValueError("VOICE_REVISION_EPISODE_REQUIRED")
+        if request["episode"] != episode:
+            continue
+        matches = [brief for brief in briefs if brief.get("character_id") == request.get("character_id")
+                   and catalog_voice_for_brief(brief, voices) is voice]
+        if len(matches) != 1:
+            raise ValueError("VOICE_REVISION_UNKNOWN_OR_AMBIGUOUS_CHARACTER")
+        reference_revision_for(voice, episode=episode, character_id=matches[0]["character_id"])
     from tools.camera_grammar_policy import active as _camera_grammar_active
     if _camera_grammar_active(contract, episode=episode):
         # the reference sample text is never a line of the script (it leaks into other units' speech)

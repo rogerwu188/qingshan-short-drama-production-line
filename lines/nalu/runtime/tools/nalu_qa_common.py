@@ -501,11 +501,51 @@ def find_scoped_operator_source(asset_id: str, folder: Path | str) -> Path | Non
     StoryClaw stores new-series references in nested episode directories, for
     example ``character_sources/fobenshidao/E01``.  Matching stays anchored on
     the complete asset id so ``CHAR-LU`` cannot capture ``CHAR-LUWENHUI``.
-    The priority order preserves the historical identity-lock behaviour.
+    A confirm-assets receipt may retain an original filename which does not
+    contain the current entity id.  Resolve its exact entity/path/SHA binding
+    first; a broken explicit binding must not fall through to another image.
+    This lookup locates evidence only: it never approves or locks the source.
     """
     root = Path(folder)
     if not root.is_dir():
         return None
+    root = root.resolve()
+
+    def usable(path: Path) -> bool:
+        try:
+            relative = path.resolve().relative_to(root)
+        except ValueError:
+            return False
+        return (path.is_file() and path.suffix.lower() in SOURCE_IMAGE_SUFFIXES
+                and not any(part.startswith(("_", ".")) for part in relative.parts[:-1]))
+
+    receipt_path = root / "CONFIRMED_SOURCES_RECEIPT.json"
+    if receipt_path.is_file():
+        receipt = read_json(receipt_path, {}) or {}
+        if receipt.get("schema") != "storyclaw.confirmed_character_sources.v1":
+            return None
+        bound = [row for row in receipt.get("copied") or []
+                 if isinstance(row, dict) and row.get("entity_id") == asset_id]
+        if bound:
+            candidates = []
+            for row in bound:
+                path = Path(str(row.get("path") or ""))
+                if not path.is_absolute():
+                    path = root / path
+                if (not usable(path) or path.resolve().parent.name != asset_id
+                        or not row.get("sha256") or sha256_file(path) != row["sha256"]):
+                    return None
+                candidates.append(path.resolve())
+            unique = set(candidates)
+            return candidates[0] if len(unique) == 1 else None
+
+    # The official folder-per-entity layout is an exact binding, not a broad
+    # substring search.  Multiple unlabeled originals require disambiguation.
+    entity_folder = root / asset_id
+    if entity_folder.is_dir() and entity_folder.resolve().parent == root:
+        candidates = sorted(path.resolve() for path in entity_folder.iterdir() if usable(path))
+        if candidates:
+            return candidates[0] if len(candidates) == 1 else None
     patterns = (
         f"{asset_id}.png",
         f"{asset_id}__SOURCE*",
@@ -516,9 +556,7 @@ def find_scoped_operator_source(asset_id: str, folder: Path | str) -> Path | Non
     for pattern in patterns:
         candidates = sorted(
             (path for path in root.rglob(pattern)
-             if path.is_file() and path.suffix.lower() in SOURCE_IMAGE_SUFFIXES
-             # retired / held sources live in "_retired*" / "_hold*" folders and must never re-bind
-             and not any(part.startswith("_") for part in path.relative_to(root).parts[:-1])),
+             if usable(path)),
             key=lambda path: str(path),
         )
         if candidates:
@@ -662,6 +700,7 @@ class Expectations:
     # -------------------------------------------------------------- keyframe
     def keyframe_items(self) -> list[dict[str, Any]]:
         """One row per planned keyframe (unit first shot), with its expectations."""
+        review_semantics = engine_module("keyframe_review_semantics")
         rows: list[dict[str, Any]] = []
         # E02+ anchor policy v4: a unit whose opening anchor is CONTINUITY_DERIVED_KEYFRAME has no
         # keyframe task; its start frame is materialised at S6 from the previous unit's real tail
@@ -683,6 +722,13 @@ class Expectations:
             stamped = _cgp.active(self.contract, episode=self.episode)
         except Exception:  # noqa: BLE001
             _cgp, stamped = None, False
+        # Use the same scoped topology marker as the rendered keyframe task,
+        # rather than retrospectively changing old images' review contract.
+        preprod = getattr(self.p, "preprod", None)
+        keyframe_manifest = (read_json(Path(preprod) / f"{self.episode}_KEYFRAME_IMAGE_MANIFEST_V1.json", {})
+                             if preprod is not None else {}) or {}
+        keyframe_tasks = {str(row.get("shot_id")): row
+                          for row in keyframe_manifest.get("tasks") or []}
         for unit_id, unit in sorted(self.units.items()):
             shot_id = self._unit_first_shot_id(unit)
             if unit_id in derived and not self.p.keyframe(shot_id).is_file():
@@ -695,6 +741,13 @@ class Expectations:
             name_to_id = self.character_name_to_id()
             visible = [row for row in cast
                        if str(row.get("face_visibility")) != "OFFSCREEN_VOICE_ONLY"]
+            prop_review = review_semantics.project_prop_visibility(spec)
+            back_review = None
+            if review_semantics.back_cast(spec):
+                library_path = (self.p.identity_library if self.p.identity_library.is_file()
+                                else self.p.reusable_asset_library())
+                back_review = review_semantics.project_back_review(
+                    spec, shot_id=shot_id, editorial_path=self.p.editorial, library_path=library_path)
             rows.append({
                 "item_id": shot_id,
                 "unit_id": unit_id,
@@ -717,8 +770,8 @@ class Expectations:
                          for row in visible if row.get("character")} - {""}),
                     "props": spec.get("props") or [],
                     "creature_cards": self.seq19_expectations([shot_id]).get("creature_cards") or {},
-                    "required_visible_props": sorted(
-                        {str(row.get("prop")) for row in (spec.get("props") or []) if row.get("prop")}),
+                    **prop_review,
+                    **({"authored_back_view_review": back_review} if back_review else {}),
                     "space": spec.get("space") or {},
                     "required_space_anchors": [
                         (spec.get("space") or {}).get("location"),
@@ -739,7 +792,9 @@ class Expectations:
                     "aspect_ratio": shot.get("aspect_ratio") or "9:16",
                     "resolution": shot.get("resolution") or "720p",
                     **({"fixed_element_rule": _cgp.fixed_element_rule(
-                        shot.get("shot_size") or (spec.get("camera_plan") or {}).get("shot_scale"))}
+                        shot.get("shot_size") or (spec.get("camera_plan") or {}).get("shot_scale"),
+                        scope=((keyframe_tasks.get(shot_id) or {}).get("subspace_layout") or {}).get("fixed_element_scope"),
+                        camera_plan=spec.get("camera_plan"))}
                        if stamped else {}),
                 },
             })
@@ -839,6 +894,7 @@ class Expectations:
 
     # ------------------------------------------------------------ start frame
     def start_frame_items(self) -> list[dict[str, Any]]:
+        prop_visible_at_entry = engine_module("prop_state_contract").prop_visible_at_entry
         rows: list[dict[str, Any]] = []
         # continuity-derived units (anchor policy v4) are reviewed at S6 once their start frame
         # is materialised from the previous unit's real tail (see keyframe_items)
@@ -856,6 +912,24 @@ class Expectations:
             if unit_id in cd and not (ref and Path(str(ref)).is_file()):
                 self.start_frame_items_skipped_continuity_derived.append(unit_id)
                 continue
+            shot_id = str(derived.get("shot_id") or
+                          self._unit_first_shot_id(self.units.get(unit_id) or {}))
+            if shot_id not in self.shots:
+                raise ValueError(f"START_FRAME_SOURCE_SHOT_UNRESOLVED:{unit_id}:{shot_id}")
+            props = (self.shots[shot_id].get("prompt_spec") or {}).get("props") or []
+            visible_props, nonvisible_props = set(), set()
+            for prop in props:
+                is_visible = prop_visible_at_entry(prop)
+                name = str(prop.get("prop") or "")
+                if name:
+                    (visible_props if is_visible else nonvisible_props).add(name)
+            # Older S2 artifacts listed all beat props, including concealed
+            # contents. Correct only explicitly scoped names in memory; retain
+            # unexplained cached requirements and never create observations.
+            required_props = list(dict.fromkeys(
+                name for name in contract.get("required_visible_props") or []
+                if name not in nonvisible_props or name in visible_props))
+            required_props.extend(sorted(visible_props - set(required_props)))
             rows.append({
                 "item_id": unit_id,
                 "unit_id": unit_id,
@@ -868,7 +942,7 @@ class Expectations:
                     "start_frame_must_show_only_entry_state":
                         contract.get("start_frame_must_show_only_entry_state"),
                     "required_visible_characters": contract.get("required_visible_characters") or [],
-                    "required_visible_props": contract.get("required_visible_props") or [],
+                    "required_visible_props": required_props,
                     "required_space_anchors": contract.get("required_space_anchors") or [],
                     "empty_establishing_frame_expected": contract.get("empty_establishing_frame"),
                     "expected_evidence_ref": contract.get("expected_evidence_ref"),

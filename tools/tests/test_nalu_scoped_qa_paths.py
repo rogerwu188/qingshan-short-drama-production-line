@@ -75,6 +75,115 @@ def _loaded(runtime_root: Path, engine_root: Path, scope_id: str):
 
 
 class ScopedQaPaths(unittest.TestCase):
+    def test_entry_prop_visibility_matches_q1_sfe_and_future_builder_without_mutation(self):
+        from copy import deepcopy
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime, engine, _ = self._fixture(Path(tmp))
+            with _loaded(runtime, engine, 'FOBENSHIDAO'):
+                common = importlib.import_module('nalu_qa_common')
+                preproduction = importlib.import_module('build_nalu_preproduction')
+                exp = common.Expectations.__new__(common.Expectations)
+                exp.episode, exp.contract = 'E01', {}
+                exp.p = SimpleNamespace(anchor_plan=Path(tmp) / 'missing.json',
+                                        keyframe=lambda _: Path(tmp) / 'frame.png')
+                hidden = {'prop_id': 'PROP-HERB', 'prop': '药材',
+                          'visibility_scope': 'HIDDEN_UNTIL_ACTION',
+                          'state': {'entry': {'position': '关闭抽屉内'},
+                                    'exit': {'position': '已打开的抽屉内'}}}
+                visible = {'prop_id': 'PROP-BOX', 'prop': '抽屉'}
+                spec = {'props': [hidden, visible], 'cast': [],
+                        'space': {'location': '医馆', 'subspace': '药柜'},
+                        'action': {'start_state': '抽屉关闭'},
+                        'visual_design': {'still_prompt_contract': 'ENTRY_ONLY'}}
+                exp.shots = {'S1': {'shot_id': 'S1', 'prompt_spec': spec}}
+                exp.units = {'U1': {'unit_id': 'U1', 'editorial_shot_ids': ['S1'],
+                    'reference_image_task_keys': ['S1:KF'],
+                    'reference_image_paths': [str(Path(tmp) / 'frame.png')]}}
+                exp.start_frame_units = {'U1': {'unit_id': 'U1', 'derived_from': {'shot_id': 'S1'},
+                    'required_visible_props': ['药材', '抽屉', '未解释的旧要求'],
+                    'observed_visible_props': []}}
+                exp.character_name_to_id = lambda: {}
+                exp.seq19_expectations = lambda _: {}
+                before = deepcopy((exp.shots, exp.start_frame_units))
+                q1 = exp.keyframe_items()[0]['expectations']
+                sfe = exp.start_frame_items()[0]['expectations']
+                self.assertEqual(q1['required_visible_props'], ['抽屉'])
+                self.assertEqual(q1['props'], spec['props'])  # retain complete entry/exit evidence
+                self.assertEqual(sfe['required_visible_props'], ['抽屉', '未解释的旧要求'])
+                rows = preproduction.build_start_frame_contracts(
+                    {'units': list(exp.units.values())}, {'shots': list(exp.shots.values())}, Path(tmp))
+                self.assertEqual(rows[0]['required_visible_props'], ['抽屉'])
+                self.assertEqual(rows[0]['observed_visible_props'], [])
+                self.assertNotEqual(rows[0]['status'], 'PASS')
+                self.assertEqual(before, (exp.shots, exp.start_frame_units))
+                # Missing cached visible names are restored from the actual source,
+                # but unknown requirements never disappear and no observation is invented.
+                exp.start_frame_units['U1']['required_visible_props'] = ['药材']
+                self.assertEqual(exp.start_frame_items()[0]['expectations']['required_visible_props'], ['抽屉'])
+                hidden['visibility_scope'] = 'VISIBLE_AT_START'
+                self.assertEqual(set(exp.start_frame_items()[0]['expectations']['required_visible_props']),
+                                 {'药材', '抽屉'})
+                hidden['visibility_scope'] = 'MAYBE'
+                for extract in (exp.keyframe_items, exp.start_frame_items):
+                    with self.assertRaisesRegex(ValueError, 'PROP_ENTRY_VISIBILITY_UNKNOWN'):
+                        extract()
+                with self.assertRaisesRegex(ValueError, 'PROP_ENTRY_VISIBILITY_UNKNOWN'):
+                    preproduction.build_start_frame_contracts(
+                        {'units': list(exp.units.values())}, {'shots': list(exp.shots.values())}, Path(tmp))
+                exp.start_frame_units['U1']['derived_from']['shot_id'] = 'UNKNOWN'
+                with self.assertRaisesRegex(ValueError, 'START_FRAME_SOURCE_SHOT_UNRESOLVED'):
+                    exp.start_frame_items()
+
+    def test_confirmed_sources_keep_original_names_and_exact_sha(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime, engine, _ = self._fixture(Path(tmp))
+            with _loaded(runtime, engine, 'FOBENSHIDAO'):
+                common = importlib.import_module('nalu_qa_common')
+                root = Path(tmp) / 'sources'
+                rows = []
+                for entity_id in ('CHAR-FBS', 'PROP-CAT'):
+                    source = _write(root / entity_id / '00_OLD_SOURCE.jpg', {'entity': entity_id})
+                    rows.append({'entity_id': entity_id, 'path': str(source),
+                                 'sha256': common.sha256_file(source)})
+                    _write(root / (entity_id + '.png'), {'stale': entity_id})
+                _write(root / 'CONFIRMED_SOURCES_RECEIPT.json', {
+                    'schema': 'storyclaw.confirmed_character_sources.v1', 'copied': rows})
+                for row in rows:
+                    self.assertEqual(common.find_scoped_operator_source(row['entity_id'], root),
+                                     Path(row['path']).resolve())
+                _write(Path(rows[0]['path']), {'changed': True})
+                self.assertIsNone(common.find_scoped_operator_source('CHAR-FBS', root))
+
+    def test_confirmed_sources_reject_escape_wrong_entity_and_ambiguity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime, engine, _ = self._fixture(Path(tmp))
+            with _loaded(runtime, engine, 'FOBENSHIDAO'):
+                common = importlib.import_module('nalu_qa_common')
+                root = Path(tmp) / 'sources'
+                right = _write(root / 'CHAR-FBS' / 'old.jpg', {'right': True})
+                outside = _write(Path(tmp) / 'elsewhere/CHAR-FBS/source.jpg', {'outside': True})
+                wrong = _write(root / 'CHAR-OTHER' / 'old.jpg', {'wrong': True})
+                second = _write(root / 'CHAR-FBS' / 'second.jpg', {'second': True})
+                for candidates in ([outside], [wrong], [right, second]):
+                    rows = [{'entity_id': 'CHAR-FBS', 'path': str(path),
+                             'sha256': common.sha256_file(path)} for path in candidates]
+                    _write(root / 'CONFIRMED_SOURCES_RECEIPT.json', {
+                        'schema': 'storyclaw.confirmed_character_sources.v1', 'copied': rows})
+                    self.assertIsNone(common.find_scoped_operator_source('CHAR-FBS', root))
+
+    def test_exact_entity_folder_never_uses_neighbor_or_ambiguous_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime, engine, _ = self._fixture(Path(tmp))
+            with _loaded(runtime, engine, 'FOBENSHIDAO'):
+                common = importlib.import_module('nalu_qa_common')
+                root = Path(tmp) / 'sources'
+                source = _write(root / 'CHAR-FBS' / '00_original.jpg', {'source': True})
+                _write(root / 'CHAR-FBS-OTHER' / '00_original.jpg', {'neighbor': True})
+                self.assertEqual(common.find_scoped_operator_source('CHAR-FBS', root), source.resolve())
+                self.assertIsNone(common.find_scoped_operator_source('CHAR-FB', root))
+                _write(root / 'CHAR-FBS' / 'another.jpg', {'ambiguous': True})
+                self.assertIsNone(common.find_scoped_operator_source('CHAR-FBS', root))
+
     def test_historical_wardrobe_requires_same_plate_and_verified_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:
             runtime, engine, _ = self._fixture(Path(tmp))

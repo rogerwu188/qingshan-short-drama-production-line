@@ -3,7 +3,10 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+import sys
+from copy import deepcopy
 from pathlib import Path
+from types import SimpleNamespace
 
 from tools.build_video_unit_anchor_plan import build
 from tools.cross_episode_event_continuity_gate import evaluate as evaluate_cross_episode
@@ -15,6 +18,113 @@ from tools.video_execution_plan_compiler import compile_video_execution_plan
 from tools.event_boundary_continuity_contract import (
     classify_boundary, compile_internal_shot_boundaries,
 )
+
+
+class AuthoredPropProjectionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lines/nalu/runtime/tools"))
+        import build_nalu_preproduction
+        cls.pre = build_nalu_preproduction
+
+    def fixture(self, props):
+        shot = {"shot_id": "E99-S01-01", "scene_id": "S1", "target_seconds": 4,
+                "shot_size": "MEDIUM", "camera": "固定", "axis": "AX1",
+                "entry_state": "只听见猫叫；画内没有猫，刀仍在桌上",
+                "completion_state": "画内仍没有猫，刀已收回",
+                "prompt_spec": {"props": props, "cast": [], "action": {"primary_action": "收回短刀"}}}
+        registry = [{"entity_id": "PROP-KNIFE", "name": "正式长名称短刀", "kind": "PROP"},
+                    {"entity_id": "PROP-CAT", "name": "猫", "kind": "CREATURE"},
+                    {"entity_id": "VEH-CART", "name": "木车", "kind": "VEHICLE"}]
+        contract = {"shots": [shot], "character_entities": [], "non_character_entities": registry,
+                    "scene_states": [{"scene_id": "S1"}], "camera_grammar_policy": "LEGACY_FORCED_MOTION"}
+        gsm = {"episode_global_space_map_id": "GLOBAL-E99", "space_maps": [{
+            "global_space_map_id": "PLACE1", "scene_mappings": [{"scene_id": "S1", "room_id": "R1", "zone_ids": ["Z1"]}],
+            "rooms": [{"room_id": "R1", "name": "房间", "zones": [{"zone_id": "Z1", "name": "桌边",
+                "polygon": [[0, 0], [10, 0], [10, 10], [0, 10]]}], "axes": [], "fixed_elements": [],
+                "camera_positions": [{"angle_id": "A1", "name": "固定", "zone_id": "Z1", "position": [5, 1],
+                                      "facing": "north", "axis_id": "AX1"}]}]}]}
+        return contract, gsm
+
+    def project(self, contract, gsm):
+        index = self.pre.SpaceIndex(gsm)
+        tasks, rows = self.pre.build_subspace_tasks(contract, index, "E99")
+        engine = SimpleNamespace(dialogue_limit=200, dialogue_length=len, language="zh")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cp, gp = root / "contract.json", root / "gsm.json"
+            cp.write_text(json.dumps(contract), encoding="utf-8")
+            gp.write_text(json.dumps(gsm), encoding="utf-8")
+            editorial, _ = self.pre.build_editorial(contract, rows, index, engine, "E99", cp, gp, root)
+        return tasks, rows, editorial["shots"][0]["prompt_spec"]
+
+    def test_source_prop_id_not_text_match_controls_projection(self):
+        contract, gsm = self.fixture([{"prop_id": "PROP-KNIFE", "prop": "短刀"},
+                                      {"prop_id": "VEH-CART", "prop": "木车"}])
+        tasks, rows, spec = self.project(contract, gsm)
+        self.assertEqual(rows[0]["prop_ids"], ["PROP-KNIFE", "VEH-CART"])
+        self.assertEqual([p["prop_id"] for p in spec["props"]], rows[0]["prop_ids"])
+        self.assertNotIn("PROP-CAT", rows[0]["prop_ids"])
+        self.assertEqual(tasks[0]["blocking"]["props"][0]["derived_from"], "AUTHORED_SHOT_PROP_LIST")
+
+    def test_explicit_empty_list_does_not_turn_offscreen_sound_into_prop(self):
+        contract, gsm = self.fixture([])
+        _, rows, spec = self.project(contract, gsm)
+        self.assertEqual(rows[0]["prop_ids"], [])
+        self.assertEqual(spec["props"], [])
+
+    def test_absent_list_keeps_legacy_name_projection(self):
+        contract, gsm = self.fixture([])
+        del contract["shots"][0]["prompt_spec"]["props"]
+        _, rows, spec = self.project(contract, gsm)
+        self.assertEqual(rows[0]["prop_ids"], ["PROP-CAT"])
+        self.assertEqual(spec["props"][0]["prop_id"], "PROP-CAT")
+
+    def test_authored_state_and_authority_survive_without_fabricating_visual_qa(self):
+        state = {"entry": {"owner": "CHAR-A", "hand": "NONE", "position": "桌上", "disposition": "平放"},
+                 "exit": {"owner": "CHAR-A", "hand": "右手", "position": "掌中", "disposition": "握住"}}
+        prop = {"prop_id": "PROP-KNIFE", "prop": "短刀", "state": state,
+                "transition_authorization": {"writer_authored": True, "source_ref": "authored-scene#1"},
+                "visibility_scope": "VISIBLE_AT_START"}
+        contract, gsm = self.fixture([prop]); before = deepcopy(contract)
+        _, _, spec = self.project(contract, gsm)
+        projected = spec["props"][0]
+        for field in ("state", "transition_authorization", "visibility_scope"):
+            self.assertEqual(projected[field], prop[field])
+        self.assertEqual(contract, before)
+        self.assertEqual(compile_prop_states(spec, source_id="U1", preproduction_only=True)[1], [])
+        self.assertTrue(any("START_FRAME_PROP_STATE_NOT_VISUALLY_CONFIRMED" in f
+                            for f in compile_prop_states(spec, source_id="U1")[1]))
+        projected["state"]["entry"]["owner"] = "CHANGED"
+        self.assertEqual(contract, before)
+
+    def test_alternative_state_fields_and_missing_authority_are_preserved(self):
+        entry = {"owner": "CHAR-A", "hand": "右手", "position": "手边", "disposition": "握住"}
+        for field in ("state", "prop_state", "split"):
+            with self.subTest(field=field):
+                prop = {"prop_id": "PROP-KNIFE", "owner": "CHAR-A"}
+                if field == "split":
+                    prop.update(entry_state=entry, exit_state=entry)
+                else:
+                    prop[field] = {"entry": entry, "exit": entry}
+                contract, gsm = self.fixture([prop])
+                _, _, spec = self.project(contract, gsm)
+                for key, value in prop.items():
+                    self.assertEqual(spec["props"][0][key], value)
+                self.assertNotIn("visibility_scope", spec["props"][0])
+                self.assertNotIn("transition_authorization", spec["props"][0])
+                self.assertNotIn("start_frame_visual_confirmation", spec["props"][0])
+        contract, gsm = self.fixture([{"prop_id": "PROP-KNIFE"}])
+        _, _, spec = self.project(contract, gsm)
+        failures = compile_prop_states(spec, source_id="U1", preproduction_only=True)[1]
+        self.assertTrue(any("PROP_STATE_FIELDS_MISSING" in f and "owner" in f for f in failures))
+
+    def test_unregistered_duplicate_and_malformed_authored_props_fail_closed(self):
+        for props in ([{"prop_id": "PROP-UNKNOWN"}], [{"prop_id": "PROP-KNIFE"}] * 2, None, ["knife"]):
+            with self.subTest(props=props):
+                contract, gsm = self.fixture(props)
+                with self.assertRaisesRegex(ValueError, "AUTHORED_PROP_"):
+                    self.project(contract, gsm)
 
 
 class E51PipelineRectificationTests(unittest.TestCase):

@@ -13,7 +13,7 @@ lazily and only by the media-facing helpers.
 Method (no new dependencies):
   * audio is extracted with ffmpeg to a 48 kHz mono float temp wav and read via soundfile;
   * F0 per line = median over voiced 40 ms frames (10 ms hop) of the normalised
-    autocorrelation peak lag inside 70-450 Hz; a frame is voiced when its energy is above a
+    window-corrected autocorrelation peak lag inside 70-450 Hz; a frame is voiced when its energy is above a
     fraction of the window's loudest frame and the autocorrelation peak is clear;
   * fewer than three voiced frames -> ``None`` (never a fabricated number);
   * RMS in dBFS over the whole window; optional integrated LUFS per window via
@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 SCHEMA = "qingshan.dialogue_voice_metrics.v1"
+F0_METHOD = "HANN_WINDOW_CORRECTED_AUTOCORRELATION_V1"
 
 DEFAULT_SAMPLE_RATE = 48000
 FRAME_MS = 40.0
@@ -83,7 +84,22 @@ def _frame_f0(frame, sr: int, lag_min: int, lag_max: int) -> tuple[float | None,
     if ac[0] <= 0.0:
         return None, 0.0
     ac = ac / ac[0]
+    # A Hann window attenuates long lags more than short ones. Without dividing
+    # by the window's own autocorrelation, a strong second harmonic can beat
+    # the real fundamental (e.g. an 80 Hz voice is reported as 161 Hz).
+    # Boersma/Praat: r_x(tau) ~= r_xw(tau) / r_w(tau).
+    # https://www.fon.hum.uva.nl/praat/manual/pitch_analysis_by_raw_autocorrelation.html
+    ws = np.fft.rfft(window, size)
+    window_ac = np.fft.irfft(ws * np.conj(ws), size)[:n]
+    window_ac /= window_ac[0]
+    ac = ac / np.maximum(window_ac, 1e-12)
     hi = min(lag_max, n - 2)
+    # Very short/custom frames must not amplify a vanishing window overlap.
+    # The standard 40 ms / 70 Hz lower bound remains well inside this limit.
+    stable_lags = np.nonzero(window_ac[:hi + 1] >= 0.1)[0]
+    if stable_lags.size == 0:
+        return None, 0.0
+    hi = min(hi, int(stable_lags[-1]))
     if hi <= lag_min + 1:
         return None, 0.0
     region = ac[lag_min:hi + 1]
@@ -433,7 +449,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "duration_s": probe_duration(args.media),
         "segments_source": source,
         "method": {
-            "f0": "numpy autocorrelation, 40 ms frames / 10 ms hop, voiced 70-450 Hz, median of voiced frames",
+            "f0": "numpy Hann-window-corrected autocorrelation, 40 ms frames / 10 ms hop, voiced 70-450 Hz, median of voiced frames",
+            "f0_method_id": F0_METHOD,
             "rms": "RMS dBFS of the ASR window",
             "lufs_window": None if args.no_lufs else "ffmpeg ebur128 integrated per window (>=0.4 s)",
         },

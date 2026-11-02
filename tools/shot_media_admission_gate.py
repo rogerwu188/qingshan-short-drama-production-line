@@ -145,6 +145,35 @@ def _objective_p0_pass(
     verification = payload.get("objective_verification") or {}
     method = str(verification.get("method") or "")
     expected = P0_OBJECTIVE_METHODS.get(gate_id)
+    if gate_id == "CHARACTER-IDENTITY-ADMISSION" and method == "REVIEWER_STRUCTURED_BACK_CONTINUITY_D16_V1":
+        try:
+            try:
+                from tools import keyframe_review_semantics as semantics
+            except ModuleNotFoundError:
+                import keyframe_review_semantics as semantics
+            if (verification.get("measurement_scope") != "SINGLE_STILL_PER_KEYFRAME"
+                    or payload.get("kind", "") not in ("", "KEYFRAME_VIDEO_SUBMIT")
+                    or verification.get("decision") != "PASS"
+                    or verification.get("face_verified") is not False
+                    or verification.get("face_identity_review_answer") != "NOT_APPLICABLE"
+                    or verification.get("face_measurement_status") != "NOT_APPLICABLE_BY_AUTHORED_BACK_VIEW"):
+                raise ValueError("back_review_scope_or_decision_invalid")
+            checks = verification.get("checks") or []
+            if (len(checks) != 2 or {r.get("question_id") for r in checks}
+                    != {"cast_exactly_as_declared", semantics.BACK_QUESTION}
+                    or any(r.get("answer") != "PASS" for r in checks)):
+                raise ValueError("back_review_checks_incomplete")
+            proof = verification.get("back_view_review_proof") or {}
+            rebuilt = semantics.validate_back_review(proof.get("request_item") or {}, proof,
+                                                      verification.get("output_sha256"))
+            if proof != rebuilt:
+                raise ValueError("back_review_proof_mismatch")
+            authored = proof["request_item"]["expectations"]["authored_back_view_review"]["authored_cast"]
+            if set(verification.get("canonical_characters") or []) != {r["character_id"] for r in authored}:
+                raise ValueError("back_review_cast_mismatch")
+            return True, ""
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            return False, f"p0_authored_back_review_invalid:{exc}"
     if (
         gate_id == "CHARACTER-IDENTITY-ADMISSION"
         and method == NO_CHARACTER_IDENTITY_METHOD
@@ -197,39 +226,45 @@ def _objective_p0_pass(
     if str(verification.get("decision") or "").upper() != "PASS":
         return False, "p0_objective_decision_not_pass"
     if gate_id == "CHARACTER-IDENTITY-ADMISSION":
-        parameters = _gate_parameters(registry, gate_id)
-        if float(verification.get("pass_threshold", -1)) != float(
-            parameters.get("embedding_cosine_pass_threshold", -2)
-        ):
-            return False, "p0_identity_threshold_not_registry_bound"
-        decisions = verification.get("decisions") or []
-        if not decisions or any(str(row.get("decision") or "") != "PASS" for row in decisions):
-            return False, "p0_identity_sample_decision_not_pass"
-        expected_entities = {
-            str(value) for value in verification.get("canonical_characters") or [] if value
-        }
-        verified_entities = {
-            str(row.get("character_id") or row.get("entity_id") or "")
-            for row in decisions if isinstance(row, dict)
-        }
-        if expected_entities and not expected_entities.issubset(verified_entities):
-            return False, "p0_identity_canonical_character_coverage_incomplete"
-        output_sha = str(verification.get("output_sha256") or "")
-        if output_sha and any(
-            str(row.get("output_sha256") or output_sha) != output_sha
-            for row in decisions if isinstance(row, dict)
-        ):
-            return False, "p0_identity_decision_output_sha_mismatch"
-        if int(verification.get("canonical_views_min") or 0) < int(parameters.get("canonical_views_min", 3)):
-            return False, "p0_identity_canonical_views_below_registry"
-        if int(verification.get("sample_frames_per_source_min") or 0) < int(
-            parameters.get("sample_frames_per_source_min", 3)
-        ):
-            return False, "p0_identity_samples_below_registry"
+        return _declared_identity_measurements_pass(verification, registry)
     else:
         checks = verification.get("checks") or []
         if not checks or any(str(row.get("answer") or row.get("status") or "").upper() != "PASS" for row in checks):
             return False, "p0_structured_checks_not_pass"
+    return True, ""
+
+
+def _declared_identity_measurements_pass(verification: dict[str, Any], registry: dict[str, Any]) -> tuple[bool, str]:
+    """Check declared subjects only; this never upgrades the overall identity result."""
+    parameters = _gate_parameters(registry, "CHARACTER-IDENTITY-ADMISSION")
+    if float(verification.get("pass_threshold", -1)) != float(
+        parameters.get("embedding_cosine_pass_threshold", -2)
+    ):
+        return False, "p0_identity_threshold_not_registry_bound"
+    decisions = verification.get("decisions") or []
+    if not decisions or any(str(row.get("decision") or "") != "PASS" for row in decisions):
+        return False, "p0_identity_sample_decision_not_pass"
+    expected_entities = {
+        str(value) for value in verification.get("canonical_characters") or [] if value
+    }
+    verified_entities = {
+        str(row.get("character_id") or row.get("entity_id") or "")
+        for row in decisions if isinstance(row, dict)
+    }
+    if expected_entities and not expected_entities.issubset(verified_entities):
+        return False, "p0_identity_canonical_character_coverage_incomplete"
+    output_sha = str(verification.get("output_sha256") or "")
+    if output_sha and any(
+        str(row.get("output_sha256") or output_sha) != output_sha
+        for row in decisions if isinstance(row, dict)
+    ):
+        return False, "p0_identity_decision_output_sha_mismatch"
+    if int(verification.get("canonical_views_min") or 0) < int(parameters.get("canonical_views_min", 3)):
+        return False, "p0_identity_canonical_views_below_registry"
+    if int(verification.get("sample_frames_per_source_min") or 0) < int(
+        parameters.get("sample_frames_per_source_min", 3)
+    ):
+        return False, "p0_identity_samples_below_registry"
     return True, ""
 
 
@@ -499,6 +534,18 @@ def precheck_submission_inputs(
                     semantic_evidence_invalid.append("Q1_DOWNSTREAM_STATUS_INVALID")
                 if not expected_sha or admitted_sha != expected_sha:
                     semantic_evidence_invalid.append("Q1_START_FRAME_SHA_MISMATCH")
+                if start_frame_admission.get("standing_policy_admission") is not None:
+                    try:
+                        try:
+                            from tools.minor_composition_policy import verify_admission
+                        except ModuleNotFoundError:
+                            from minor_composition_policy import verify_admission
+                        verify_admission(start_frame_admission["standing_policy_admission"],
+                                         episode=str(task.get("episode") or ""),
+                                         unit_id=str(task.get("unit_id") or task.get("task_key") or ""),
+                                         asset_sha256=expected_sha)
+                    except (OSError, ValueError, KeyError, TypeError) as exc:
+                        semantic_evidence_invalid.append("Q1_STANDING_POLICY_INVALID:" + str(exc))
                 if action_role_evidence_required:
                     action_role_evidence_failures.extend(
                         _validate_action_role_verification(
@@ -727,6 +774,21 @@ def evaluate(
     elif not declared_asset_sha or declared_asset_sha != actual_asset_sha:
         failures.append("asset_sha256_mismatch")
 
+    standing_admission = admission.get("standing_policy_admission")
+    reviewed_non_plot = False
+    if standing_admission is not None:
+        try:
+            try:
+                from tools.minor_composition_policy import verify_admission, NON_PLOT_ADMISSION_SCHEMA
+            except ModuleNotFoundError:
+                from minor_composition_policy import verify_admission, NON_PLOT_ADMISSION_SCHEMA
+            verify_admission(standing_admission, episode=str(admission.get("episode") or ""),
+                             unit_id=str(admission.get("unit_id") or ""),
+                             asset_sha256=declared_asset_sha)
+            reviewed_non_plot = standing_admission.get("schema") == NON_PLOT_ADMISSION_SCHEMA
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            failures.append("standing_policy_invalid:" + str(exc))
+
     registered = _registered_gate_ids(registry)
     passing: set[str] = set()
     conditional_p2: set[str] = set()
@@ -759,6 +821,11 @@ def evaluate(
         if not evidence_sha or evidence_sha != sha256_file(evidence_path):
             failures.append(f"{prefix}:evidence_sha256_mismatch")
             continue
+        if reviewed_non_plot:
+            refs = [r for r in standing_admission.get("q1_evidence") or [] if r.get("gate_id") == gate_id]
+            if len(refs) != 1 or Path(refs[0]["path"]).resolve() != evidence_path.resolve() or refs[0]["sha256"] != evidence_sha:
+                failures.append(f"{prefix}:evidence_not_bound_to_non_plot_policy")
+                continue
         try:
             evidence_payload = json.loads(evidence_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
@@ -788,6 +855,16 @@ def evaluate(
         if status in PASS_STATUSES:
             passing.add(gate_id)
         elif defect_tier == "P2" and p2_within_budget:
+            if reviewed_non_plot:
+                if gate_id not in {"CHARACTER-IDENTITY-ADMISSION", "ACTION-SHOT-DESIGN-AND-STATE-HANDOFF", "SCENE-AUTHORITY-LOCK"}:
+                    failures.append(f"{prefix}:non_plot_policy_cannot_waive_gate")
+                    continue
+                if gate_id == "CHARACTER-IDENTITY-ADMISSION":
+                    measured_ok, reason = _declared_identity_measurements_pass(
+                        evidence_payload.get("objective_verification") or {}, registry)
+                    if not measured_ok:
+                        failures.append(f"{prefix}:{reason}")
+                        continue
             conditional_p2.add(gate_id)
             p2_defects.append({
                 "gate_id": gate_id,
@@ -809,6 +886,10 @@ def evaluate(
         failures.append("original_resolution_content_review_missing")
 
     technical = admission.get("technical_qa") or {}
+    if reviewed_non_plot and (kind != "KEYFRAME_VIDEO_SUBMIT"
+                             or technical.get("status") != "TECHNICAL_PASS_CONTENT_REVIEWED"
+                             or technical.get("reviewed_asset_sha256") != declared_asset_sha):
+        failures.append("reviewed_non_plot_requires_keyframe_technical_pass")
     if kind == "VIDEO_ASSEMBLY":
         if technical.get("status") != "TECHNICAL_PASS_CONTENT_UNREVIEWED" \
                 and not _technical_qa_line_owner_accepted(technical, declared_asset_sha):
@@ -830,6 +911,8 @@ def evaluate(
         "kind": kind,
         "asset_path": str(asset_path),
         "asset_sha256": declared_asset_sha,
+        **({"episode": admission.get("episode"), "unit_id": admission.get("unit_id"),
+            "standing_policy_admission": standing_admission} if standing_admission is not None else {}),
         "status": status,
         "downstream_status": downstream_status if not failures else "FAIL_NOT_ADMITTED",
         "required_registered_gates": list(required),

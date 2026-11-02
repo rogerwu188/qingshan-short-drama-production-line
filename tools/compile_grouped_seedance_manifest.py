@@ -30,6 +30,7 @@ try:
         validate_transition_sequence,
     )
     from tools.grouped_anchor_semantic_contract import validate_start_anchor_semantics
+    from tools.prop_state_contract import attach_prop_visual_evidence
     from tools.grouped_internal_continuity_contract import (
         compile_internal_transition_prompt,
         validate_internal_transition_sequence,
@@ -84,6 +85,7 @@ except ModuleNotFoundError:  # Direct CLI execution from tools/.
     )
     from grouped_transition_contract import compile_transition_prompt, validate_transition_sequence
     from grouped_anchor_semantic_contract import validate_start_anchor_semantics
+    from prop_state_contract import attach_prop_visual_evidence
     from grouped_internal_continuity_contract import (
         compile_internal_transition_prompt,
         validate_internal_transition_sequence,
@@ -874,9 +876,25 @@ def write_preflight_artifacts(
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def materialize_role_metadata(spec: dict[str, Any], shot_id: str) -> dict[str, Any]:
+    """Add compiler metadata, not a review decision or inferred role/state.
+
+    This is the same machine envelope used by the v4 and keyframe adapters.
+    Preserve explicit conflicts so the downstream role gate still rejects them.
+    """
+    result = deepcopy(spec)
+    role = result.get("role_semantic_disambiguation")
+    if isinstance(role, dict) and role:
+        role.setdefault("schema", "qingshan.role_semantic_disambiguation.v1")
+        role.setdefault("shot_id", shot_id)
+        role.setdefault("forbidden_role_swaps", True)
+    return result
+
+
 def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editorial: dict[str, Any],
                      *, planning_only: bool = False, visual_culture_contract: dict[str, Any] | None = None,
                      character_entities: list[dict[str, Any]] | None = None,
+                     non_character_entities: list[dict[str, Any]] | None = None,
                      dialogue_language: str = "zh") -> dict[str, Any]:
     """``planning_only`` (nalu engine patch e13, 2026-09-12): compile the structured unit
     contracts BEFORE any keyframe exists, for the whole-batch prompt QA that
@@ -931,7 +949,8 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
             raise ValueError(f"{unit_id} contains non-native resolution {resolution} for {model}")
         if aspect_ratio != "9:16":
             raise ValueError(f"{unit_id} must remain vertical 9:16")
-        prompt_specs = [row.get("prompt_spec") or {} for row in shots]
+        prompt_specs = [materialize_role_metadata(row.get("prompt_spec") or {}, str(row["shot_id"]))
+                        for row in shots]
         for spec in prompt_specs:
             cast = spec.get("cast") or []
             seen_cast = set()
@@ -1018,6 +1037,11 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
                 ),
                 root=ROOT,
             )
+            prompt_specs[0] = attach_prop_visual_evidence(
+                prompt_specs[0], root=ROOT, episode=str(grouping.get("episode") or ""),
+                unit_id=unit_id, shot_id=str(shots[0]["shot_id"]),
+                reference=references[0], semantic_contract=semantic_contract,
+            )
         opening_contract = unit.get("opening_anchor_contract") or anchor.get("opening_anchor_contract")
         event_decision = unit.get("event_boundary_decision") or anchor.get("event_boundary_decision")
         # The v4 anchor planner records the predecessor as provenance even for
@@ -1087,11 +1111,19 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
             compiled_unit["visual_culture_contract"] = dict(visual_culture_contract)
         if character_entities:
             compiled_unit["character_entities"] = list(character_entities)
+        if non_character_entities:
+            # Creature voices bind to a separately authored non-human visual
+            # card.  Keep that catalogue for the same downstream identity gate
+            # that validates the character catalogue; never synthesize a card.
+            compiled_unit["non_character_entities"] = deepcopy(non_character_entities)
         # v4 video units need an explicit provider-visible scope.  Earlier
         # compiles relied on the provider reading the episode contract directly,
         # which is forbidden for E56+ and caused a late preflight failure.
+        from tools.creature_voice_contract import native_creature_references
+        native_creatures = native_creature_references(character_entities)
         visible_character_ids = [str(member.get("character_id") or member.get("character") or "")
                                  for spec in prompt_specs for member in (spec.get("cast") or [])
+                                 if str(member.get("character_id") or "") not in native_creatures
                                  if str(member.get("character_id") or member.get("character") or "")]
         # A carded living being (kind CREATURE/ANIMAL, stamped only on CAMERA_GRAMMAR_V1 contracts) is a visible
         # living entity: count it, or the population clause says "0 living entities" over a shot of the fox.
@@ -1126,6 +1158,8 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
                     cid = str(member.get("character_id") or "")
                     if cid and member.get("character"):
                         names_by_id.setdefault(cid, set()).add(str(member["character"]).strip())
+            for cid, visual_id in native_creatures.items():
+                names_by_id.setdefault(visual_id, set()).update(names_by_id.get(cid, set()))
             token_map: dict[str, str] = {}
             for subject_index, row in enumerate(
                     compiled_unit["provider_scope_projection"].get("reference_identity_bindings") or [], 1):
@@ -1337,11 +1371,13 @@ def main() -> int:
     args = parser.parse_args()
     vc = None
     character_entities = None
+    non_character_entities = None
     if args.generation_contract and args.generation_contract.is_file():
         try:
             generation_payload = json.loads(args.generation_contract.read_text(encoding="utf-8"))
             vc = generation_payload.get("visual_culture_contract")
             character_entities = generation_payload.get("character_entities") or []
+            non_character_entities = generation_payload.get("non_character_entities") or []
         except (OSError, ValueError):
             vc = None
     if isinstance(vc, dict):
@@ -1352,6 +1388,7 @@ def main() -> int:
     result = compile_manifest(load(args.grouping_plan), load(args.anchor_plan), load(args.editorial_seedance_manifest),
                               planning_only=bool(args.planning_only), visual_culture_contract=vc,
                               character_entities=character_entities,
+                              non_character_entities=non_character_entities,
                               dialogue_language=args.dialogue_language)
     # Opt-in DIRECTOR_PROMPT_V2 H3 prompt style (generation contract top-level h3_prompt_style): stamp only
     # the H3 units of a contract that declares it; every other unit stays byte-identical (no field).
@@ -1409,7 +1446,9 @@ def main() -> int:
             f"{str(result.get('episode') or args.out.name.split('_')[0])}_H3_ENGLISH_CONTRACTS.json")
         for unit in h3_units:
             unit["action_timeline"] = action_timeline(unit)
-        pending = bind_or_request(h3_units, answers_path)
+        # Translation is part of free preproduction, before a start frame exists.
+        # Strict final compilation keeps the default measured-evidence checks.
+        pending = bind_or_request(h3_units, answers_path, preproduction_only=bool(args.planning_only))
         if pending:
             raise SystemExit(
                 f"H3_ENGLISH_CONTRACT_REQUIRED:{len(pending)}_units:"

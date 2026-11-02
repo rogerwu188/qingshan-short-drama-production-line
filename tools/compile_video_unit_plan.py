@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 import hashlib
 import json
 from collections import Counter
@@ -65,6 +66,51 @@ def find_forbidden_formula_keys(value: Any, prefix: str = "") -> list[str]:
         for index, child in enumerate(value):
             found.extend(find_forbidden_formula_keys(child, f"{prefix}[{index}]"))
     return found
+
+
+def attach_continuous_coverage_dependencies(
+    units: list[dict[str, Any]], coverage_groups: list[Any], *, authority: dict[str, Any],
+) -> None:
+    """Translate only authored uninterrupted coverage split across unit boundaries.
+
+    Editorial cuts and shared locations are not material dependencies. A coverage
+    group wholly inside one unit needs no inter-unit edge. Source order and exact
+    boundary shots are checked so a regrouping cannot quietly point to another tail.
+    """
+    shot_order = [sid for unit in units for sid in unit["editorial_shot_ids"]]
+    by_shot = {sid: unit for unit in units for sid in unit["editorial_shot_ids"]}
+    for index, shot_ids in enumerate(coverage_groups):
+        if (not isinstance(shot_ids, list) or len(shot_ids) < 2
+                or any(not isinstance(sid, str) or sid not in by_shot for sid in shot_ids)):
+            raise ValueError(f"CONTINUOUS_COVERAGE_SHOTS_INVALID:{index}")
+        start = shot_order.index(shot_ids[0])
+        if shot_order[start:start + len(shot_ids)] != shot_ids:
+            raise ValueError(f"CONTINUOUS_COVERAGE_NOT_CONTIGUOUS:{index}")
+        for left_id, right_id in zip(shot_ids, shot_ids[1:]):
+            previous, current = by_shot[left_id], by_shot[right_id]
+            if previous is current:
+                continue
+            if (previous["editorial_shot_ids"][-1] != left_id
+                    or current["editorial_shot_ids"][0] != right_id
+                    or previous["scene_id"] != current["scene_id"]):
+                raise ValueError(f"CONTINUOUS_COVERAGE_BOUNDARY_INVALID:{left_id}->{right_id}")
+            relation = (current.get("event_boundary_contract") or {}).get("relation_to_previous")
+            if relation and str(relation).upper() not in {"CONTINUING", "SAME_EVENT"}:
+                raise ValueError(f"CONTINUOUS_COVERAGE_EVENT_CONFLICT:{current['unit_id']}")
+            dependency = {
+                "previous_unit_id": previous["unit_id"],
+                "from_shot_id": left_id, "to_shot_id": right_id,
+                "source": "AUTHORED_CONTINUOUS_COVERAGE_SPLIT_ACROSS_UNITS",
+                "source_authority": deepcopy(authority),
+            }
+            existing = current.get("real_tail_dependency")
+            if existing and existing != dependency:
+                raise ValueError(f"CONTINUOUS_COVERAGE_PREDECESSOR_CONFLICT:{current['unit_id']}")
+            current["real_tail_dependency"] = dependency
+            current["event_boundary_contract"] = {
+                **(current.get("event_boundary_contract") or {}),
+                "relation_to_previous": "CONTINUING",
+            }
 
 
 def compile_grouping_spec(production: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
@@ -156,6 +202,8 @@ def compile_grouping_spec(production: dict[str, Any], spec: dict[str, Any]) -> d
             unit["shot_state_contracts"] = group["shot_state_contracts"]
         if isinstance(group.get("persistent_state_contract"), dict):
             unit["persistent_state_contract"] = group["persistent_state_contract"]
+        if isinstance(group.get("event_boundary_contract"), dict):
+            unit["event_boundary_contract"] = deepcopy(group["event_boundary_contract"])
         if exception_reason:
             unit["duration_exception_reason"] = exception_reason
         units.append(unit)
@@ -189,6 +237,10 @@ def compile_grouping_spec(production: dict[str, Any], spec: dict[str, Any]) -> d
         raise ValueError("too many sub-preferred video units; regroup continuous editorial beats")
 
     validate_transition_sequence(units)
+    attach_continuous_coverage_dependencies(
+        units, spec.get("continuous_coverage_groups") or [],
+        authority=spec.get("continuous_coverage_authority") or {},
+    )
 
     plan = {
         "schema": "qingshan.video_unit_grouping_plan.v2_transition_contract",
@@ -223,6 +275,9 @@ def compile_grouping_spec(production: dict[str, Any], spec: dict[str, Any]) -> d
     }
     if cut_grammar:
         plan["grouping_policy"] = "CAMERA_GRAMMAR_V1"
+    if spec.get("continuous_coverage_groups"):
+        plan["continuous_coverage_groups"] = deepcopy(spec["continuous_coverage_groups"])
+        plan["continuous_coverage_authority"] = deepcopy(spec.get("continuous_coverage_authority") or {})
     return plan
 
 
@@ -239,6 +294,7 @@ def validate_compiled_plan(production: dict[str, Any], plan: dict[str, Any]) -> 
             "transition_contract": unit.get("transition_contract"),
             "internal_transition_contracts": unit.get("internal_transition_contracts") or [],
             "duration_exception_reason": unit.get("duration_exception_reason"),
+            "event_boundary_contract": unit.get("event_boundary_contract"),
         })
     spec = {
         "episode": plan.get("episode"),
@@ -246,6 +302,8 @@ def validate_compiled_plan(production: dict[str, Any], plan: dict[str, Any]) -> 
         "duration_policy_seconds": plan.get("duration_policy_seconds"),
         "preferred_duration_seconds": plan.get("preferred_duration_seconds"),
         "groups": groups,
+        "continuous_coverage_groups": plan.get("continuous_coverage_groups") or [],
+        "continuous_coverage_authority": plan.get("continuous_coverage_authority") or {},
         **({"grouping_policy": plan["grouping_policy"]} if plan.get("grouping_policy") else {}),
     }
     compiled = compile_grouping_spec(production, spec)
@@ -260,6 +318,8 @@ def validate_compiled_plan(production: dict[str, Any], plan: dict[str, Any]) -> 
             raise ValueError(f"{declared.get('unit_id')} duration is not the source-shot sum")
         if declared.get("scene_id") != derived["scene_id"]:
             raise ValueError(f"{declared.get('unit_id')} scene binding mismatch")
+        if declared.get("real_tail_dependency") != derived.get("real_tail_dependency"):
+            raise ValueError(f"{declared.get('unit_id')} continuous coverage dependency mismatch")
     derivation = plan.get("derivation") or {}
     if derivation.get("unit_count_selected_in_advance") is not False:
         raise ValueError("compiled plan must prove unit count was not selected in advance")

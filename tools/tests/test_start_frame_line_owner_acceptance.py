@@ -62,6 +62,39 @@ class WriterAcceptanceTests(unittest.TestCase):
 
 
 class ValidatorTests(unittest.TestCase):
+    def test_hidden_prop_is_not_required_but_visible_prop_and_exact_sha_still_are(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            image = root / 'start.png'
+            image.write_bytes(b'synthetic offline fixture')
+            sha = hashlib.sha256(image.read_bytes()).hexdigest()
+            evidence = root / 'evidence.json'
+            contract = {'status': 'PASS', 'reference_path': str(image), 'reference_sha256': sha,
+                        'evidence_ref': str(evidence), 'observed_visible_characters': [],
+                        'observed_visible_props': [], 'observed_space_anchors': ['药柜'],
+                        'camera_start_framing_match': True, 'space_match': True,
+                        'empty_establishing_frame': True}
+            evidence.write_text(json.dumps(contract), encoding='utf-8')
+            prop = {'prop_id': 'PROP-HERB', 'prop': '药材',
+                    'visibility_scope': 'HIDDEN_UNTIL_ACTION'}
+            kwargs = {'unit_id': 'U1', 'first_reference': {'path': str(image), 'sha256': sha},
+                      'first_prompt_spec': {'props': [prop]}, 'camera_plan': {},
+                      'required_space_anchors': ['药柜'], 'root': root}
+            result = validate_start_anchor_semantics(contract, **kwargs)
+            self.assertEqual(result['required_visible_props'], [])
+            self.assertEqual(result['observed_visible_props'], [])
+            prop['visibility_scope'] = 'VISIBLE_AT_START'
+            with self.assertRaisesRegex(ValueError, 'missing visible props'):
+                validate_start_anchor_semantics(contract, **kwargs)
+            prop['visibility_scope'] = 'HIDDEN_UNTIL_ACTION'
+            kwargs['first_reference']['sha256'] = '0' * 64
+            with self.assertRaisesRegex(ValueError, 'reference SHA'):
+                validate_start_anchor_semantics(contract, **kwargs)
+            kwargs['first_reference']['sha256'] = sha
+            prop['visibility_scope'] = 'MAYBE'
+            with self.assertRaisesRegex(ValueError, 'PROP_ENTRY_VISIBILITY_UNKNOWN'):
+                validate_start_anchor_semantics(contract, **kwargs)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)

@@ -228,6 +228,229 @@ class StoryClawAssetPlanGateTests(unittest.TestCase):
         report = gate.validate_asset_plan(self.plan_path, **self._plan_kwargs())
         self.assertIn("TOTAL_ESTIMATED_CREDITS_MISMATCH", report["failures"])
 
+    def _historical_plan(self):
+        row = self.plan["character_matches"][0]
+        row["source_kind"] = "HISTORICAL_GENERATED_IDENTITY"
+        self.history_path = self.private / "historical-library.json"
+        self.review_path = self.private / "current-reference-review.json"
+        self.history = {
+            "schema": "qingshan.asset_library.v1", "episode": "E00",
+            "project_id": "TEST", "assets": {"characters": {"CHAR-LEAD": {
+                "asset_id": "CHAR-LEAD", "category": "characters",
+                # Neither this status nor any old PASS is admission authority.
+                "status": "DRAFT", "qa": {"status": "NOT_VERIFIED",
+                    "review_path": "/missing/historical-approval.json"},
+                "artifacts": [{"role": "canonical_identity_reference",
+                    "path": "/missing/old-location.jpg", "sha256": row["source_sha256"]}],
+            }}},
+        }
+        row["historical_identity_reuse"] = {
+            "library_path": str(self.history_path),
+            "current_review_path": str(self.review_path),
+        }
+        self.review = {
+            "schema": gate.HISTORICAL_REVIEW_SCHEMA,
+            "status": "REUSE_REFERENCE_REVIEWED", "episode": "E01",
+            "series_scope_id": "TEST", "entity_id": "CHAR-LEAD",
+            "source_path": row["source_path"], "source_sha256": row["source_sha256"],
+            "review_scope": "EXACT_REFERENCE_REUSE_ONLY",
+            "reviewer_type": "AGENT", "reviewer_id": "test-agent",
+            "image_actually_viewed": True, "identity_changed": False,
+            "human_review_claimed": False, "historical_owner_approval_claimed": False,
+            "observation": "Test fixture only: unchanged single character reference.",
+            "reviewed_at_utc": "2026-10-31T01:02:03Z",
+        }
+        self._write_historical()
+        return row
+
+    def _write_historical(self):
+        self.history_path.write_text(json.dumps(self.history), encoding="utf-8")
+        reuse = self.plan["character_matches"][0]["historical_identity_reuse"]
+        reuse["library_sha256"] = gate.sha256_file(self.history_path)
+        self.review["historical_library_sha256"] = reuse["library_sha256"]
+        self.review_path.write_text(json.dumps(self.review), encoding="utf-8")
+        reuse["current_review_sha256"] = gate.sha256_file(self.review_path)
+        self._write_plan()
+
+    def _historical_report(self):
+        return gate.validate_asset_plan(self.plan_path, **self._plan_kwargs())
+
+    def test_historical_same_identity_allows_current_agent_review_without_old_approval(self):
+        self._historical_plan()
+        before = {str(p): p.read_bytes() for p in self.private.rglob("*") if p.is_file()}
+        report = self._historical_report()
+        self.assertEqual(report["status"], "PASS", report)
+        self.assertEqual(before, {str(p): p.read_bytes() for p in self.private.rglob("*") if p.is_file()})
+        self.assertEqual(json.loads(self.plan_path.read_text())["character_matches"][0]["source_kind"],
+                         "HISTORICAL_GENERATED_IDENTITY")
+
+    def test_historical_library_schema_scope_episode_and_identity_are_bound(self):
+        self._historical_plan()
+        baseline = copy.deepcopy(self.history)
+        mutations = [
+            ("schema", "invented", "LIBRARY_SCHEMA_INVALID"),
+            ("project_id", "OTHER", "LIBRARY_SCOPE_MISMATCH"),
+            ("series_scope_id", "OTHER", "LIBRARY_SCOPE_MISMATCH"),
+            ("episode", "E01", "LIBRARY_NOT_PRIOR_EPISODE"),
+            ("episode", "E02", "LIBRARY_NOT_PRIOR_EPISODE"),
+            ("episode", "", "LIBRARY_NOT_PRIOR_EPISODE"),
+            ("assets", {"characters": {}}, "LIBRARY_CHARACTER_MISMATCH"),
+        ]
+        for key, value, failure in mutations:
+            with self.subTest(key=key, value=value):
+                self.history = copy.deepcopy(baseline)
+                self.history[key] = value
+                self._write_historical()
+                self.assertIn(f"HISTORICAL_IDENTITY_{failure}:CHAR-LEAD", self._historical_report()["failures"])
+
+    def test_historical_wardrobe_scene_and_new_image_cannot_be_identity_reuse(self):
+        self._historical_plan()
+        baseline = copy.deepcopy(self.history)
+        for mutation in ("character", "category", "role", "sha"):
+            with self.subTest(mutation=mutation):
+                self.history = copy.deepcopy(baseline)
+                old = self.history["assets"]["characters"]["CHAR-LEAD"]
+                if mutation == "character": old["asset_id"] = "CHAR-OTHER"
+                if mutation == "category": old["category"] = "scenes"
+                if mutation == "role": old["artifacts"][0]["role"] = "WARDROBE_REFERENCE"
+                if mutation == "sha": old["artifacts"][0]["sha256"] = "0" * 64
+                self._write_historical()
+                self.assertEqual(self._historical_report()["status"], "BLOCKED")
+
+    def test_historical_current_image_bytes_must_still_match(self):
+        self._historical_plan()
+        (self.assets / "lead.jpg").write_bytes(b"new identity")
+        self.assertIn("MATCH_SOURCE_SHA256_MISMATCH:character:CHAR-LEAD", self._historical_report()["failures"])
+
+    def test_historical_reuse_cannot_override_new_identity_or_owner_image_review_contract(self):
+        self._historical_plan()
+        contract = json.loads(self.contract.read_text())
+        for mode, status in (
+            ("AUTHORIZED_NEW_IMAGE_PENDING_REVIEW", "PENDING_CURRENT_EPISODE_ADMISSION"),
+            ("EXISTING_REFERENCE_REVIEW_REQUIRED", "AUTHORIZED_TO_CREATE_PENDING_OWNER_IMAGE_REVIEW"),
+        ):
+            with self.subTest(mode=mode, status=status):
+                contract["character_entities"][0].update(
+                    identity_source={"mode": mode}, identity_binding_status=status)
+                self.contract.write_text(json.dumps(contract))
+                s2 = json.loads(self.s2.read_text())
+                s2["generation_contract_sha256"] = gate.sha256_file(self.contract)
+                self.s2.write_text(json.dumps(s2))
+                self.evidence = self._evidence()
+                self.plan["script_evidence"] = self.evidence
+                self.plan["script_evidence_sha256"] = self.evidence["script_evidence_sha256"]
+                self._write_plan()
+                self.assertIn("HISTORICAL_IDENTITY_CURRENT_CONTRACT_REQUIRES_NEW_IDENTITY_OR_OWNER_REVIEW:CHAR-LEAD",
+                              self._historical_report()["failures"])
+
+    def test_historical_receipt_rejects_owner_claims_identity_change_and_unviewed_image(self):
+        self._historical_plan()
+        baseline = copy.deepcopy(self.review)
+        for field, value in (
+            ("reviewer_type", "LINE_OWNER"), ("human_review_claimed", True),
+            ("historical_owner_approval_claimed", True), ("identity_changed", True),
+            ("image_actually_viewed", False), ("image_actually_viewed", 1),
+            ("identity_changed", 0), ("review_scope", "NEW_IDENTITY_APPROVED"),
+            ("status", "PASS"), ("entity_id", "CHAR-OTHER"),
+            ("source_sha256", "0" * 64), ("source_path", "/another/image.jpg"),
+            ("series_scope_id", "OTHER"), ("episode", "E00"),
+        ):
+            with self.subTest(field=field, value=value):
+                self.review = copy.deepcopy(baseline)
+                self.review[field] = value
+                self._write_historical()
+                self.assertIn(f"HISTORICAL_IDENTITY_REVIEW_FIELD_MISMATCH:{field}:CHAR-LEAD",
+                              self._historical_report()["failures"])
+
+    def test_historical_review_requires_attribution_observation_and_timestamp(self):
+        self._historical_plan()
+        baseline = copy.deepcopy(self.review)
+        for field in ("reviewer_id", "observation", "reviewed_at_utc"):
+            with self.subTest(field=field):
+                self.review = copy.deepcopy(baseline)
+                self.review.pop(field)
+                self._write_historical()
+                self.assertEqual(self._historical_report()["status"], "BLOCKED")
+
+    def test_historical_evidence_is_required_private_sha_bound_and_parseable(self):
+        self._historical_plan()
+        for prefix, file in (("library", self.history_path), ("current_review", self.review_path)):
+            for mutation in ("missing", "tampered", "outside", "json"):
+                with self.subTest(prefix=prefix, mutation=mutation):
+                    self._write_historical()
+                    reuse = self.plan["character_matches"][0]["historical_identity_reuse"]
+                    if mutation == "missing": file.unlink()
+                    elif mutation == "tampered": file.write_text("{}")
+                    elif mutation == "outside":
+                        outside = Path(self._temp.name) / "outside.json"
+                        outside.write_bytes(file.read_bytes())
+                        reuse[prefix + "_path"] = str(outside)
+                    else:
+                        file.write_text("not-json")
+                        reuse[prefix + "_sha256"] = gate.sha256_file(file)
+                    self._write_plan()
+                    self.assertEqual(self._historical_report()["status"], "BLOCKED")
+                    reuse[prefix + "_path"] = str(file)
+        self.plan["character_matches"][0].pop("historical_identity_reuse")
+        self._write_plan()
+        self.assertIn("HISTORICAL_IDENTITY_EVIDENCE_MISSING:CHAR-LEAD", self._historical_report()["failures"])
+
+    def test_historical_library_only_or_fake_user_upload_label_is_not_enough(self):
+        row = self._historical_plan()
+        row["historical_identity_reuse"].pop("current_review_path")
+        self._write_plan()
+        self.assertEqual(self._historical_report()["status"], "BLOCKED")
+        for source_kind in ("USER_UPLOAD", "LIBRARY_MATCH"):
+            row["source_kind"] = source_kind
+            self._write_plan()
+            self.assertIn("HISTORICAL_IDENTITY_SOURCE_KIND_MISMATCH:CHAR-LEAD", self._historical_report()["failures"])
+
+    def test_historical_reference_branch_also_validates_supporting_characters(self):
+        row = self._historical_plan()
+        row["entity_id"] = "CHAR-ALLY"
+        self.plan["ai_generation_proposals"][0]["entity_id"] = "CHAR-LEAD"
+        self._write_plan()
+        self.assertIn("HISTORICAL_IDENTITY_LIBRARY_CHARACTER_MISMATCH:CHAR-ALLY", self._historical_report()["failures"])
+
+    def test_historical_reference_branch_never_covers_scene(self):
+        self._historical_plan()
+        scene = self.plan["scene_matches"][0]
+        scene.update(copy.deepcopy(self.plan["character_matches"][0]))
+        scene.update(entity_type="scene", entity_id="SCENE-A")
+        self._write_plan()
+        self.assertIn("HISTORICAL_IDENTITY_NOT_CHARACTER:SCENE-A", self._historical_report()["failures"])
+
+    def test_historical_legacy_single_panel_derivation_requires_exact_identity(self):
+        self._historical_plan()
+        self.history["schema"] = "ai_drama.production_asset_library.v1"
+        ref = self.history["assets"]["characters"]["CHAR-LEAD"]["artifacts"][0]
+        ref.pop("role")
+        ref.update(view="FRONT_PANEL", derivation={"entity_id": "CHAR-LEAD",
+            "sha256": ref["sha256"], "operation": "CROP_ONLY_NO_GENERATION"})
+        self._write_historical()
+        self.assertEqual(self._historical_report()["status"], "PASS")
+        ref["derivation"]["operation"] = "GENERATE_NEW_FACE"
+        self._write_historical()
+        self.assertEqual(self._historical_report()["status"], "BLOCKED")
+
+    def test_historical_agent_review_does_not_replace_owner_plan_confirmation(self):
+        self._historical_plan()
+        root = self.private / "receipts"
+        root.mkdir()
+        agent_receipt = root / "agent-not-owner.json"
+        agent_receipt.write_bytes(self.review_path.read_bytes())
+        report = gate.validate_confirmation_receipt(agent_receipt,
+            **self._receipt_kwargs(agent_receipt, gate.sha256_file(agent_receipt)))
+        self.assertEqual(report["status"], "BLOCKED")
+        self.assertIn("RECEIPT_FIELD_MISMATCH:line_owner_id", report["failures"])
+        owner_receipt = root / "owner.json"
+        owner_receipt.write_text(json.dumps(self._receipt()))
+        kwargs = self._receipt_kwargs(owner_receipt, gate.sha256_file(owner_receipt))
+        self.assertEqual(gate.validate_confirmation_receipt(owner_receipt, **kwargs)["status"], "PASS")
+        self.review["identity_changed"] = True
+        self._write_historical()
+        self.assertEqual(gate.validate_confirmation_receipt(owner_receipt, **kwargs)["status"], "BLOCKED")
+
     def test_duplicate_match_and_ai_proposal_is_ambiguous(self):
         self.plan["ai_generation_proposals"].append({
             "entity_type": "scene", "entity_id": "SCENE-A",

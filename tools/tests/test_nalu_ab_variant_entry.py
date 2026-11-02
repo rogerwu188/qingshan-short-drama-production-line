@@ -47,7 +47,9 @@ class FakeCtx:
             grouping_plan=pre / f"{EP}_VIDEO_UNIT_GROUPING_PLAN_V1.json",
             video_transaction=pre / f"{EP}_VIDEO_TRANSACTION_MANIFEST_V1.json",
             grouped_seedance=pre / f"{EP}_GROUPED_SEEDANCE_MANIFEST_V1.json",
-            logs=root / "logs", scope={"scope_id": "lab"})
+            # This fixture exercises historical A/B dispatch, not portable
+            # project admission (covered by CoreConfirmedAssetPlanTests).
+            logs=root / "logs", scope={"scope_id": "NALU-YEWUJIANG"})
         self.p.logs.mkdir(parents=True, exist_ok=True)
         self.run_id = "TESTRUN"
         self.cap = 1800
@@ -140,7 +142,8 @@ class AbVariantEntryTests(unittest.TestCase):
             mock.patch.object(pipeline, "ab_variant_registration", lambda _ctx, _task: None),
             mock.patch.object(pipeline, "ab_task_bound", lambda _ctx, _task: False),
             mock.patch.object(pipeline, "archive_credit_statement", lambda *_a, **_k: None),
-            mock.patch.dict(os.environ, {"GIGGLE_API_KEY": "test-placeholder-not-a-key"}),
+            mock.patch.dict(os.environ, {"GIGGLE_API_KEY": "test-placeholder-not-a-key",
+                                         "NALU_POLICY_PROFILE": "LEGACY_EPISODE_COMPAT"}),
         ]
         for patch in patches:
             patch.start()
@@ -283,11 +286,22 @@ class AbVariantEntryTests(unittest.TestCase):
     def test_unregistered_variant_prompt_stops_for_review(self):
         ctx = FakeCtx(self.root)
         path = fixture(self.root, ctx)
+        batch = ctx.p.preprod / f"{EP}_PROMPT_BATCH_V1.json"
+        data = json.loads(batch.read_text())
+        data["execution_id"] = f"{EP}-PROMPT-BATCH-V11"
+        _write(batch, data)
+        policy = _write(self.root / "policy.json", {"executions": {
+            data["execution_id"]: {"manifest_ref": str(batch)}}})
         with mock.patch.object(pipeline, "ab_variant_registration",
-                               lambda _c, _t: "ValueError:WHOLE_BATCH_PROMPT_QA_REQUIRED:FINALIZATION_QA_MISMATCH"):
+                               lambda _c, _t: "ValueError:WHOLE_BATCH_PROMPT_QA_REQUIRED:FINALIZATION_QA_MISMATCH"), \
+             mock.patch("tools.episode_prompt_batch_gate.resolve_policy_path", return_value=policy):
             self.assertEqual(pipeline.run_ab_variant(ctx, path), pipeline.REVIEW_EXIT_CODE)
         diff = ctx.argv("ab_prompt_batch_finalization_diff")
         self.assertEqual(diff[diff.index("--transaction-path") + 1], str(path))
+        self.assertEqual(diff[diff.index("--execution-id") + 1], f"{EP}-PROMPT-BATCH-V11")
+        report = json.loads((ctx.p.work / "video_ab" / f"{KEY}_AB_RUN.json").read_text())
+        instructions = "\n".join(report["details"]["how_to_answer"])
+        self.assertIn(f"--execution-id {EP}-PROMPT-BATCH-V11", instructions)
         self.assertFalse(any(n.startswith("budget_check") for n in ctx.names()))
 
 
@@ -328,6 +342,90 @@ class AbVariantEntryTests(unittest.TestCase):
                 ({"task.task_key": f"{SOURCE}-ZH"}, f"AB_VARIANT_TASK_KEY_NOT_DERIVED_FROM_SOURCE:{SOURCE}-ZH<-{SOURCE}")):
             path = self.lock_fixture(ctx, **overrides)
             self.assertIn(expected, pipeline.ab_variant_failures(ctx, path, json.loads(path.read_text())), overrides)
+
+
+class S6RegisteredPromptBatchTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.ctx = FakeCtx(self.root)
+        p = self.ctx.p
+        self.batch_path = p.preprod / f"{EP}_PROMPT_BATCH_V1.json"
+        self.execution = f"{EP}-PROMPT-BATCH-V11"
+        self.batch = {"episode": EP, "execution_id": self.execution, "rows": []}
+        self.policy = {"executions": {self.execution: {"manifest_ref": str(self.batch_path)}}}
+        self.policy_path = self.root / "policy.json"
+        _write(self.batch_path, self.batch)
+        _write(self.policy_path, self.policy)
+        patch = mock.patch("tools.episode_prompt_batch_gate.resolve_policy_path", return_value=self.policy_path)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def body(self):
+        p = self.ctx.p
+        p.preprod_report = _write(p.preprod / "report.json", {"stages": [
+            {"stage": stage, "status": "PASS"} for stage in
+            ("4.3_video_unit_anchor_plan", "4.4_compile_grouped_seedance_manifest",
+             "4.5_h3_final_prompts_from_finalized_tasks", "5_video_preflight")]})
+        p.video_preflight = p.preprod / "preflight.json"
+        p.keyframes = p.preprod / "keyframes"
+        p.efficiency = p.preprod / "efficiency.json"
+        _write(p.video_transaction, {"tasks": [{"unit_id": SOURCE}]})
+        # No provider or child process: record the real S6 diff command, then
+        # return one changed prompt so the body stops before any paid boundary.
+        original_run = self.ctx.run
+        def run(argv, **kwargs):
+            result = original_run(argv, **kwargs)
+            if kwargs["name"] == "s6_prompt_batch_finalization_diff":
+                _write(Path(argv[argv.index("--out") + 1]), {
+                    "summary": {"changed": 1, "unchanged": 0, "missing": 0},
+                    "rows": [{"unit_id": SOURCE, "status": "CHANGED"}]})
+            return result
+        self.ctx.run = run
+        with mock.patch.object(pipeline, "s6_action_role_evidence", return_value={"status": "PASS"}), \
+             mock.patch.object(pipeline, "record_start_frames_as_submitted", return_value={}), \
+             mock.patch.object(pipeline, "stage_s2", return_value=pipeline.StageResult(pipeline.PASS)), \
+             mock.patch.object(pipeline, "exempt_harvested_bound_takes", side_effect=lambda _c, rows, *_a: (rows, [])):
+            return pipeline._stage_s6_body(self.ctx, ready_units=[SOURCE])
+
+    def test_s6_diff_and_receipt_instruction_use_registered_v11(self):
+        result = self.body()
+        self.assertEqual(result.status, pipeline.REVIEW_REQUIRED)
+        argv = self.ctx.argv("s6_prompt_batch_finalization_diff")
+        self.assertEqual(argv[argv.index("--execution-id") + 1], self.execution)
+        self.assertEqual(argv[argv.index("--batch-path") + 1], str(self.batch_path))
+        self.assertEqual(argv[argv.index("--transaction-path") + 1], str(self.ctx.p.video_transaction))
+        self.assertIn(f"--execution-id {self.execution}", "\n".join(result.details["how_to_answer"]))
+        self.assertFalse(any(paid for _name, _argv, paid in self.ctx.calls))
+
+    def test_missing_execution_stops_before_finalization_or_paid_command(self):
+        self.batch.pop("execution_id")
+        _write(self.batch_path, self.batch)
+        result = self.body()
+        self.assertEqual(result.status, pipeline.BLOCKED)
+        self.assertIn("S6.prompt_finalization:PROMPT_BATCH_EXECUTION_ID_MISSING", result.blockers)
+        self.assertNotIn("s6_prompt_batch_finalization_diff", self.ctx.names())
+        self.assertFalse(any(paid for _name, _argv, paid in self.ctx.calls))
+
+    def test_unregistered_wrong_manifest_and_s5_only_scope_are_refused(self):
+        for entry, reason in (
+                (None, "NOT_REGISTERED"),
+                ({"manifest_ref": str(self.root / "other.json")}, "MANIFEST_MISMATCH"),
+                ({"manifest_ref": str(self.batch_path), "execution_scope": {"kind": "S5_EXECUTION_REPAIR"}},
+                 "S5_ONLY_EXECUTION")):
+            with self.subTest(reason=reason):
+                _write(self.policy_path, {"executions": {self.execution: entry}})
+                with self.assertRaisesRegex(ValueError, reason):
+                    pipeline.s6_prompt_batch_execution_id(self.ctx)
+
+    def test_missing_batch_and_foreign_episode_fail_closed(self):
+        self.batch_path.unlink()
+        with self.assertRaisesRegex(ValueError, "EXECUTION_ID_MISSING"):
+            pipeline.s6_prompt_batch_execution_id(self.ctx)
+        _write(self.batch_path, {**self.batch, "episode": "E88"})
+        with self.assertRaisesRegex(ValueError, "EPISODE_MISMATCH"):
+            pipeline.s6_prompt_batch_execution_id(self.ctx)
 
 
 if __name__ == "__main__":

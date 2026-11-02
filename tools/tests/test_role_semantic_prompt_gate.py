@@ -6,6 +6,7 @@ from tools.role_semantic_prompt_gate import (
     role_semantic_compact_prompt_block,
     role_semantic_prompt_block,
     validate_role_semantics,
+    validate_role_semantics_structure,
 )
 from tools.video_physical_continuity_contract import is_combat_unit
 
@@ -44,6 +45,35 @@ def role_row(**overrides):
 
 
 class RoleSemanticPromptGateTest(unittest.TestCase):
+    def test_offscreen_present_listener_stays_outside_visual_scope(self):
+        row = role_row()
+        row["entity_presence"]["金猪"] = "OFFSCREEN_PRESENT"
+        task = {"episode": "E56", "role_semantic_disambiguation": row}
+        prompt = role_semantic_visual_scope_prompt_block(row)
+        self.assertNotIn("金猪", prompt)
+        self.assertIn("VISIBLE_COUNT=1;", prompt)
+        self.assertEqual(validate_role_semantics(task, prompt), [])
+        self.assertEqual(validate_role_semantics_structure(task), [])
+
+    def test_creature_requires_its_own_state_in_both_gates(self):
+        row = role_row(primary_actor="乌鸦", primary_actor_kind="CREATURE")
+        row["entity_states"]["乌鸦"] = "停在窗台"
+        row["entity_presence"]["乌鸦"] = "VISIBLE_AND_IDENTITY_LOCKED"
+        task = {"episode": "E56", "role_semantic_disambiguation": row}
+        self.assertEqual(validate_role_semantics(task, role_semantic_prompt_block(row)), [])
+        self.assertEqual(validate_role_semantics_structure(task), [])
+        del row["entity_states"]["乌鸦"]
+        for result in (validate_role_semantics(task, role_semantic_prompt_block(row)), validate_role_semantics_structure(task)):
+            self.assertIn("ROLE_1_ACTOR_STATE_MISSING:乌鸦", result)
+
+    def test_unknown_presence_and_actor_kind_still_rejected(self):
+        row = role_row(primary_actor_kind="UNDECLARED_KIND")
+        row["entity_presence"]["金猪"] = "MAYBE_VISIBLE"
+        task = {"episode": "E56", "role_semantic_disambiguation": row}
+        for result in (validate_role_semantics(task, role_semantic_prompt_block(row)), validate_role_semantics_structure(task)):
+            self.assertIn("ROLE_1_PRIMARY_ACTOR_KIND_INVALID:UNDECLARED_KIND", result)
+            self.assertIn("ROLE_1_ENTITY_PRESENCE_INVALID:金猪:MAYBE_VISIBLE", result)
+
     def test_exact_registered_role_block_passes(self):
         row = role_row()
         task = {"episode": "E48", "role_semantic_disambiguation": row}

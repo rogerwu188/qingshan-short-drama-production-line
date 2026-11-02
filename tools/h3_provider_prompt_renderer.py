@@ -789,9 +789,12 @@ def _performance_direction(performance: Any) -> str:
             "with clear rises and falls in pitch and volume, the key words stressed; never a flat read-aloud tone.")
 
 
-def speaker_listener(unit: dict[str, Any], speaker_id: str) -> dict[str, str]:
+def speaker_listener(unit: dict[str, Any], speaker_id: str, *, source_index: int | None = None) -> dict[str, str]:
     """{listener_id, listener (English label or ""), declared_side} of the spec where ``speaker_id`` speaks."""
-    for spec in unit.get("ordered_prompt_specs") or []:
+    specs = unit.get("ordered_prompt_specs") or []
+    if source_index is not None:
+        specs = specs[source_index - 1:source_index]
+    for spec in specs:
         if not isinstance(spec, dict):
             continue
         role = spec.get("role_semantic_disambiguation") or {}
@@ -809,7 +812,8 @@ def speaker_listener(unit: dict[str, Any], speaker_id: str) -> dict[str, str]:
     return {"listener_id": "", "listener": "", "declared_side": ""}
 
 
-def speaker_gaze_clause(unit: dict[str, Any], binding: dict[str, Any] | None) -> str:
+def speaker_gaze_clause(unit: dict[str, Any], binding: dict[str, Any] | None,
+                       *, source_index: int | None = None) -> str:
     """CAMERA_GRAMMAR_V1 speaking units: H3 pans to reveal whatever the speaker looks at (lab Holmes E03), and
     "eyes on the listener" alone let the speaker stare into the lens (E05, line owner 2026-10-26).  The speaker
     looks just off the lens toward the listener's side (declared side, else the pair order so a shot and its
@@ -818,7 +822,7 @@ def speaker_gaze_clause(unit: dict[str, Any], binding: dict[str, Any] | None) ->
         return ""
     cid = str(binding.get("character_id") or "")
     label = str(binding.get("provider_entity_label") or "").strip() or "The speaker"
-    found = speaker_listener(unit, cid)
+    found = speaker_listener(unit, cid, source_index=source_index)
     cast = [r.get("character_id") or r.get("entity_id") for r in unit.get("character_entities") or []
             if isinstance(r, dict)]
     side = _cgp.speaker_gaze_side(cid, found["listener_id"], declared=found["declared_side"], cast_ids=cast)
@@ -1084,6 +1088,43 @@ def h3_visual_culture_block(unit: dict[str, Any]) -> str:
     return H3_AUTHORED_WORLD_LOCK if authored_world(unit) else H3_NEUTRAL_PERIOD_LOCK
 
 
+def spatial_staging_by_source(plan: dict[str, Any], contract: dict[str, Any]) -> dict[int, dict[str, Any]]:
+    """Authored staging only, keyed by the spec's 1-based source index.
+
+    The English-contract gate has checked every declared field. Flatten only
+    for the existing spatial renderer; do not mutate the compiled role or
+    fall back to generic "as authored" instructions when translation is absent.
+    """
+    translations = iter(contract.get("spatial_dialogue") or [])
+    result: dict[int, dict[str, Any]] = {}
+    for index, role in enumerate(plan.get("role_bindings") or [], 1):
+        if not role.get("spatial_dialogue"):
+            continue
+        translated = next(translations)
+        values = spatial_dialogue_contract.declared(role["spatial_dialogue"])
+        clause = spatial_dialogue_contract.render_en({**role, **values}, translated=translated)
+        result[index] = {
+            "clause": clause,
+            "evidence": {f"SPATIAL_DIALOGUE.{index}.{key.upper()}": translated[key].strip()
+                         for key in values},
+        }
+    if result:
+        # No new shape requirement for legacy undeclared units. When staging
+        # exists, its source index must select exactly one beat, never a first
+        # occurrence of the same speaker or a filtered translation-row index.
+        beats = (plan.get("action_ir") or {}).get("causal_chains") or plan.get("beats") or []
+        indices = []
+        for beat in beats:
+            raw = beat.get("source_index")
+            if isinstance(raw, bool) or not isinstance(raw, int) or not 1 <= raw <= len(plan.get("role_bindings") or []):
+                raise ValueError(f"H3_SPATIAL_SOURCE_INDEX_INVALID:{plan.get('unit_id')}:{raw}")
+            indices.append(raw)
+        for index in result:
+            if indices.count(index) != 1:
+                raise ValueError(f"H3_SPATIAL_SOURCE_BINDING_INVALID:{plan.get('unit_id')}:{index}")
+    return result
+
+
 def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     uid = str(plan["unit_id"])
     language = str(unit.get("dialogue_language") or "zh")
@@ -1147,7 +1188,12 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
         )
         if role in {"ADMITTED_NEW_EVENT_ENTRY_STATE", "PREVIOUS_UNIT_FINAL_FRAME", "IDENTITY_OR_PROP_REANCHOR"}:
             entity = ""
-        if entity and not role_is_identity:
+        if entity and role == "CREATURE_REFERENCE":
+            reference_lines.append(
+                f"@Image{index}: creature appearance reference for {entity}; not a human face or wardrobe "
+                "identity. This reference does not place the creature in frame; follow the authored presence."
+            )
+        elif entity and not role_is_identity:
             # A geometry / location / prop plate: it carries no face, so it must
             # not be described as an identity lock.  Previously every binding was
             # rendered as "exclusive identity of X", which is what let a plate in
@@ -1242,6 +1288,7 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
             unbound_visible_living_entity_count=unbound_total,
             anonymous_role_descriptors=scope.get("anonymous_role_descriptors") or [],
         )
+    spatial_staging = spatial_staging_by_source(plan, contract)
     source_transition = plan.get("transition") or {}
     description: list[str] = []
     content_window = content_window_clause(plan, "EN")
@@ -1271,6 +1318,7 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
     director_specs = (unit.get("ordered_prompt_specs") or []) if director_active(unit, plan) else []
     shared_clauses: set[str] = set()
     for beat_number, (source, translated) in enumerate(zip(action_beats, contract["beats"]), 1):
+        staging = spatial_staging.get(source["source_index"]) if spatial_staging else None
         dialogue_binding = None
         if source.get("dialogue"):
             speaker = _dialogue_partition(str(source.get("dialogue") or ""), language)[0].strip()
@@ -1296,8 +1344,12 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
             )
             line += scope_text
             evidence.update(scope_evidence)
-            if director_active(unit, plan) and dialogue_binding is not None:
-                gaze = speaker_gaze_clause(unit, dialogue_binding)
+            # Staging may put the listener behind the speaker without specifying
+            # eyes. Do not invent mutual gaze for any authored spatial block;
+            # undeclared legacy beats retain their previous default.
+            if director_active(unit, plan) and dialogue_binding is not None and not staging:
+                gaze = speaker_gaze_clause(unit, dialogue_binding,
+                                          source_index=source["source_index"] if spatial_staging else None)
                 if gaze:
                     line += f" {gaze}"
             if dialogue_binding is not None and dialogue_binding.get("visible_speaker"):
@@ -1307,30 +1359,11 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
                 )
                 line += f" {keep}."
                 evidence[f"BEAT.{beat_number}.SPEAKER_FACE_VISIBLE"] = keep
+        if staging:
+            line += f" Staging: {staging['clause']}."
+            evidence.update(staging["evidence"])
         description.append(line)
         clause_evidence.update(evidence)
-    # Spatial staging: who faces where, where the listener stands and where the
-    # eyes go.  Only emitted for the role rows that declared it; an absent
-    # declaration renders nothing and never defaults to mutual eye contact.
-    spatial_roles = [
-        (role, translated_row)
-        for role, translated_row in zip(
-            [role for role in (plan.get("role_bindings") or []) if role.get("spatial_dialogue")],
-            contract.get("spatial_dialogue") or [],
-        )
-    ]
-    labels = _entity_labels(unit, plan)
-    for index, (role, translated_row) in enumerate(spatial_roles, 1):
-        speaker = str(role.get("dialogue_speaker") or "")
-        listener = str(role.get("dialogue_listener") or "")
-        clause = spatial_dialogue_contract.render_en(
-            role, translated=translated_row,
-            speaker_label=labels.get(str(role.get("shot_id") or ""), speaker),
-            listener_label=labels.get(str(role.get("shot_id") or ""), listener),
-        )
-        if clause:
-            description.append(f"Staging: {clause}.")
-            clause_evidence[f"SPATIAL_DIALOGUE.{index}"] = clause
     if source_transition.get("outgoing"):
         outgoing = str(translated_transition.get("outgoing") or "").strip()
         if not outgoing:
@@ -1369,6 +1402,10 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
     voice_rows = []
     for index, row in enumerate(crossmodal_rows, 1):
         line = (
+            f"{row['provider_entity_label']} is the offscreen creature {row['subject_token']} with appearance "
+            f"reference {row['image_slot']} and exclusive diegetic voice {row['audio_slot']}; "
+            "no visible lip owner and no human may speak its line"
+        ) if row.get("audio_route") == "NATIVE_DIEGETIC_OFFSCREEN" else (
             f"{row['provider_entity_label']} is {row['subject_token']} with identity {row['image_slot']}, "
             f"lip owner {row['speaker_slot']} and exclusive voice {row['audio_slot']}; never reassign this chain"
         )

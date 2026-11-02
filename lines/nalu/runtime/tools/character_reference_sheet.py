@@ -160,7 +160,8 @@ def plan_rows(contract: dict[str, Any], library: dict[str, Any], *, episode: str
     skipped: list[dict[str, Any]] = []
     for entity in contract.get("character_entities") or []:
         cid = str(entity.get("character_id") or "")
-        if not cid or str((entity.get("identity_source") or {}).get("mode") or "") == VOICE_ONLY_NO_PLATE:
+        from tools.creature_voice_contract import needs_human_identity_plate
+        if not cid or not needs_human_identity_plate(entity):
             continue
         library_row = _library_row(library, cid)
         variants = entity.get("state_variants") if isinstance(entity.get("state_variants"), dict) else {}
@@ -177,6 +178,7 @@ def plan_rows(contract: dict[str, Any], library: dict[str, Any], *, episode: str
             head = _harvested(plates_dir, episode, f"{cid}__FRONT_NEUTRAL_HEADSHOT")
             if base is None:
                 base = _locked_view(library_row, "FULL_BODY_STANDING")
+            if head is None:
                 head = _locked_view(library_row, "FRONT_NEUTRAL_HEADSHOT")
             if base is None:
                 (deferred if cid in new_subject_ids else skipped).append({

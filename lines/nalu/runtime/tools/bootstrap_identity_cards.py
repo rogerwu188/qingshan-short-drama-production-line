@@ -64,6 +64,7 @@ if str(ENGINE_ROOT) not in sys.path:
     sys.path.insert(0, str(ENGINE_ROOT))
 
 from tools.image_model_policy import ACTIVE_IMAGE_MODEL, ACTIVE_IMAGE_RESOLUTION  # noqa: E402  (Roger 2026-10-30 seq=54)
+from tools.creature_voice_contract import needs_human_identity_plate
 from tools.initial_asset_library import (  # noqa: E402
     CATEGORIES,
     canonical_sha256,
@@ -209,7 +210,7 @@ def build_subjects(contract: dict[str, Any], requirements: dict[str, Any]) -> li
         # card.  It has no human face, so an identity plate could never pass the
         # insightface lock; such rows declare identity_source.mode VOICE_ONLY_NO_PLATE and
         # get no plate row here (the voice reference is still built by S4).
-        if str((row.get("identity_source") or {}).get("mode") or "") == VOICE_ONLY_NO_PLATE:
+        if not needs_human_identity_plate(row):
             continue
         spec = (char_reqs.get(character_id) or {}).get("specification") or {}
         subjects.append({
@@ -400,6 +401,45 @@ def prop_lock(subject: dict[str, Any], sources: list[dict[str, Any]]) -> dict[st
     }
 
 
+def reviewed_lock_matches_sources(asset: dict[str, Any], subject_id: str,
+                                  sources: list[dict[str, Any]]) -> bool:
+    """A source-folder rescan must not erase a byte-bound, unchanged QA lock.
+
+    compile_library has already invalidated a changed requirement.  Here we
+    additionally verify the review, its source set and every admitted plate;
+    a bare LOCKED/PASS string is deliberately insufficient.
+    """
+    qa = asset.get("qa") or {}
+    if asset.get("status") != "LOCKED" or qa.get("status") != "PASS":
+        return False
+    review_path = Path(qa.get("review_file") or "")
+    try:
+        if not review_path.is_file() or sha256_file(review_path) != qa.get("review_file_sha256"):
+            return False
+        review = load_json(review_path)
+        if (review.get("validation") or {}).get("status") != "PASS":
+            return False
+        items = [item for item in review.get("items", []) if item.get("item_id") == subject_id]
+        if len(items) != 1 or items[0].get("verdict") not in {"PASS", "PASS_WITH_P2"}:
+            return False
+        media = (items[0].get("request_item") or {}).get("media") or []
+        reviewed_sources = {(str(Path(m["path"]).resolve()), m.get("sha256"))
+                            for m in media if m.get("role") == "OPERATOR_SOURCE_REFERENCE"}
+        current_sources = {(str(Path(row["file"]).resolve()), row["sha256"]) for row in sources}
+        if not current_sources or current_sources != reviewed_sources:
+            return False
+        if any(not Path(m["path"]).is_file() or sha256_file(Path(m["path"])) != m.get("sha256")
+               for m in media):
+            return False
+        plates = {(str(Path(m["path"]).resolve()), m.get("sha256"))
+                  for m in media if m.get("role") == "IDENTITY_PLATE"}
+        artifacts = {(str(Path(a["path"]).resolve()), a.get("sha256"))
+                     for a in asset.get("artifacts") or []}
+        return bool(plates) and artifacts == plates
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+
+
 def apply_sources_to_library(
     library: dict[str, Any],
     subjects: list[dict[str, Any]],
@@ -426,6 +466,13 @@ def apply_sources_to_library(
                 "status": "SKIPPED_NOT_IN_REQUIREMENTS",
                 "note": f"{subject_id} has source images but no {category} requirement row.",
             })
+            continue
+        if reviewed_lock_matches_sources(asset, subject_id, rows):
+            # Source ingestion is not a new QA verdict. Keep the measured plates,
+            # review provenance and the original rights declaration intact.
+            applied.append({"subject_id": subject_id, "category": category,
+                            "status": asset["status"], "action": "PRESERVED_VERIFIED_QA_LOCK",
+                            "artifact_count": len(asset["artifacts"]), "remaining_blockers": []})
             continue
         asset["artifacts"] = [
             {
