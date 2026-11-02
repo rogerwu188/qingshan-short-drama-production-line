@@ -340,6 +340,12 @@ def validate_reference_count(task: dict[str, Any]) -> None:
 
 
 def validate_task(task: dict[str, Any]) -> None:
+    if task.get("s5_execution_repair") is not None:
+        try:
+            from tools.s5_keyframe_repair import validate_execution_task
+        except ModuleNotFoundError:
+            from s5_keyframe_repair import validate_execution_task
+        validate_execution_task(task, ROOT)
     validate_reference_count(task)
     retry_failures = validate_submission_attempt(task)
     if retry_failures:
@@ -442,6 +448,12 @@ def _submit_one_locked(task: dict[str, Any], receipt_dir: Path, transaction_dir:
     recovered = prior_submission_result(task, transaction_dir)
     if recovered:
         return recovered
+    if task.get("s5_execution_repair") is not None:
+        try:
+            from tools.s5_keyframe_repair import validate_execution_task
+        except ModuleNotFoundError:
+            from s5_keyframe_repair import validate_execution_task
+        validate_execution_task(task, ROOT)
     try:
         from tools.episode_prompt_batch_gate import require_generation_batch
     except ModuleNotFoundError:

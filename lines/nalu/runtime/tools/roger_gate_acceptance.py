@@ -209,6 +209,74 @@ def acceptance_record(order: dict[str, Any], *, episode: str, gate_id: str,
     }
 
 
+VOICE_CAST_GATE = "VOICE-CAST-PREGEN"
+HISTORICAL_VOICE_SCOPE = "HISTORICAL_REFERENCE_PITCH_PROXIMITY"
+HISTORICAL_PITCH_DETECTORS = frozenset({
+    "F0_MEDIAN_SEPARATION_LT_40HZ", "COPRESENT_F0_DIFF_BELOW_40HZ",
+    "F0_BAND_OVERLAP_REQUIRES_HUMAN",
+})
+
+
+def find_historical_voice_pair_acceptance(
+        orders: list[dict[str, Any]], *, episode: str, pair_binding: dict[str, Any],
+        failing: list[str], expected_issuer: str,
+        engine_root: Path | None = None) -> dict[str, Any] | None:
+    """Accept only explicitly named historical pairs, never new voices or shared ids.
+
+    The caller measures and hashes the actual reference bytes and verifies historical
+    provenance before constructing this binding. The ordinary receipted-order verifier
+    still binds the exact pair digest; this is a risk decision, not a claimed audition.
+    """
+    binding = pair_binding.get("binding")
+    if not isinstance(binding, dict):
+        return None
+    refs = binding.get("references")
+    if (not isinstance(refs, list)
+            or binding.get("schema") != "qingshan.voice_cast_pair_binding.v1"
+            or binding.get("episode") != episode or len(refs) != 2
+            or any(not isinstance(r, dict) for r in refs)):
+        return None
+    ids = sorted(str(r.get("character_id") or "") for r in refs)
+    if (not all(ids) or len(set(ids)) != 2
+            or any(r.get("episode_first_locked") == episode
+                   or not isinstance(r.get("historical_provenance"), dict)
+                   or r["historical_provenance"].get("status") != "VERIFIED"
+                   or r.get("reference_sha256_matches_registry") is not True
+                   or not SHA256_RE.fullmatch(str(r.get("reference_sha256") or ""))
+                   for r in refs)
+            or not all(r.get("voice_id") for r in refs)
+            or refs[0]["voice_id"] == refs[1]["voice_id"]):
+        return None
+    item_id = "VOICE_PAIR:" + ":".join(ids)
+    digest = hashlib.sha256(json.dumps(binding, ensure_ascii=False, sort_keys=True,
+                                      separators=(",", ":")).encode("utf-8")).hexdigest()
+    if (pair_binding.get("media_item_id") != item_id
+            or pair_binding.get("binding_sha256") != digest or not failing):
+        return None
+    for failure in failing:
+        fields = str(failure).split(":")
+        if (len(fields) < 3 or fields[0] not in HISTORICAL_PITCH_DETECTORS
+                or sorted(fields[1:3]) != ids):
+            return None
+    eligible = []
+    for row in orders:
+        dec = row.get("decision") or {}
+        if not isinstance(dec, dict):
+            continue
+        historical_ids = dec.get("historical_character_ids")
+        if (dec.get("scope_rule") == HISTORICAL_VOICE_SCOPE
+                and isinstance(historical_ids, list)
+                and all(isinstance(cid, str) for cid in historical_ids)
+                and set(ids) <= set(historical_ids)
+                and dec.get("risk_disposition") == "FINAL_AUDITION_REQUIRED"
+                and dec.get("audition_performed") is False
+                and not dec.get("paid_requests_allowed")):
+            eligible.append(row)
+    return find_acceptance(eligible, episode=episode, gate_id=VOICE_CAST_GATE,
+                           failing=failing, media_sha256=digest, media_item_id=item_id,
+                           expected_issuer=expected_issuer, engine_root=engine_root)
+
+
 def failing_detectors(gate_result: dict[str, Any]) -> list[str]:
     """Detector names from a final-cut audience gate result."""
     names = [str(k) for k, v in (gate_result.get("detectors") or {}).items() if str(v) == "FAIL"]

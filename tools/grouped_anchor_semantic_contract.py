@@ -8,6 +8,11 @@ import json
 from pathlib import Path
 from typing import Any
 
+try:
+    from prop_state_contract import prop_visible_at_entry
+except ModuleNotFoundError:
+    from tools.prop_state_contract import prop_visible_at_entry
+
 
 def _resolve(root: Path, value: str) -> Path:
     path = Path(value)
@@ -23,10 +28,12 @@ def _visible_characters(spec: dict[str, Any]) -> list[str]:
 
 
 def _visible_props(spec: dict[str, Any]) -> list[str]:
-    return sorted({str(row.get("prop") or "").strip() for row in spec.get("props") or [] if row.get("prop")})
+    return sorted({str(row.get("prop") or "").strip() for row in spec.get("props") or []
+                   if row.get("prop") and prop_visible_at_entry(row)})
 
 
 ACCEPTED = "ACCEPTED_BY_LINE_OWNER_ORDER"
+POLICY_ADMITTED = "ADMITTED_BY_STANDING_POLICY"
 ACCEPTANCE_GATE_ID = "START-FRAME-SEMANTIC-EVIDENCE"
 
 
@@ -39,6 +46,21 @@ def _accepted_gaps(contract: dict[str, Any], payload: dict[str, Any] | None, *, 
     binds the start frame's sha256.  Here the record must be present, identical on contract and evidence,
     not self-issued, for this gate, this unit and this exact image; then exactly the named gaps are waived.
     """
+    if contract.get("status") == POLICY_ADMITTED:
+        try:
+            from tools.minor_composition_policy import verify_admission, verify_start_frame
+        except ModuleNotFoundError:
+            from minor_composition_policy import verify_admission, verify_start_frame
+        record = contract.get("standing_policy_admission")
+        if not isinstance(record, dict):
+            raise ValueError(f"{label} standing policy record missing")
+        verify_admission(record, episode=record.get("episode"), unit_id=unit_id,
+                         asset_sha256=reference_sha)
+        if payload is not None:
+            if payload.get("standing_policy_admission") != record:
+                raise ValueError(f"{label} standing policy does not match evidence")
+            verify_start_frame(payload)
+        return {"flags": {"CAMERA_START_FRAMING_NOT_VERIFIED"}}
     if contract.get("status") != ACCEPTED:
         return {}
     record = contract.get("line_owner_acceptance")
@@ -91,7 +113,7 @@ def validate_start_anchor_semantics(
     missing = sorted(required - set(contract))
     if missing:
         raise ValueError(f"{label} missing fields: {missing}")
-    if contract.get("status") not in ("PASS", ACCEPTED):
+    if contract.get("status") not in ("PASS", ACCEPTED, POLICY_ADMITTED):
         raise ValueError(f"{label} is not PASS")
     gaps = _accepted_gaps(contract, None, label=label, unit_id=unit_id,
                           reference_sha=first_reference.get("sha256"))

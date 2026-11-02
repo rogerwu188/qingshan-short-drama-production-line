@@ -56,6 +56,7 @@ import voice_over_narration as _vo  # V.O. narration: S4 synthesis, S7 placement
 
 import argparse
 import copy
+import fcntl
 import hashlib
 import json
 import os
@@ -983,9 +984,57 @@ def portable_asset_plan_admission(ctx: Any, sid: str) -> dict[str, Any]:
                 for field in ("character_matches", "scene_matches", "prop_matches", "ai_generation_proposals")
                 for row in plan.get(field, []) if isinstance(row, dict)
             }
-            missing = sorted(set(subset) - allowed)
+            missing = set(subset) - allowed
             if missing:
-                raise ValueError("S3_SUBJECTS_OUTSIDE_CONFIRMED_PLAN:" + ",".join(missing))
+                # S3 task ids use ``CHAR-ID__VIEW`` for the character's
+                # declared auxiliary cards; the confirmed plan names the
+                # character entity. Match the bootstrap's exact canonical
+                # view keys, never strip an arbitrary suffix/prefix.
+                from bootstrap_identity_cards import VIEW_COMPOSITION
+
+                approved_characters = {
+                    str(row.get("entity_id") or "")
+                    for row in plan.get("character_matches", []) if isinstance(row, dict)
+                } | {
+                    str(row.get("entity_id") or "")
+                    for row in plan.get("ai_generation_proposals", [])
+                    if isinstance(row, dict) and row.get("entity_type") == "character"
+                }
+                requirements_path = getattr(paths, "asset_requirements", None)
+                requirements = read_json(requirements_path, {}) if requirements_path else {}
+                characters = {
+                    str(row.get("asset_id") or ""): row
+                    for row in ((requirements or {}).get("assets") or {}).get("characters", [])
+                    if isinstance(row, dict)
+                }
+                for character_id in approved_characters:
+                    spec = (characters.get(character_id, {}).get("specification") or {})
+                    views = spec.get("card_deliverables") or []
+                    if isinstance(views, list):
+                        missing.difference_update(
+                            f"{character_id}__{view}" for view in views
+                            if isinstance(view, str) and view in VIEW_COMPOSITION
+                        )
+                # Turnaround sheets are supplemental references, not identity
+                # card_deliverables. Admit only exact canonical sheet ids for
+                # approved human characters in the already-validated contract.
+                import character_reference_sheet as sheets
+                from tools.creature_voice_contract import needs_human_identity_plate
+
+                contract = read_json(expected_layers["generation_contract"], {}) or {}
+                if sheets.active(contract, episode=ctx.episode):
+                    for entity in contract.get("character_entities") or []:
+                        if not isinstance(entity, dict):
+                            continue
+                        cid = str(entity.get("character_id") or "")
+                        if cid not in approved_characters or not needs_human_identity_plate(entity):
+                            continue
+                        missing.discard(sheets.sheet_id(cid))
+                        variants = entity.get("state_variants")
+                        if isinstance(variants, dict):
+                            missing.difference_update(sheets.sheet_id(cid, str(state)) for state in variants)
+            if missing:
+                raise ValueError("S3_SUBJECTS_OUTSIDE_CONFIRMED_PLAN:" + ",".join(sorted(missing)))
         return {"status": PASS, "asset_plan_sha256": plan_sha,
                 "asset_plan_path": str(plan_path), "series_scope_id": scope_id}
     except (Exception, SystemExit) as exc:
@@ -1898,14 +1947,25 @@ def fp_s2(ctx: Ctx) -> str:
 
 
 def fp_s4(ctx: Ctx) -> str | None:
-    """S4 re-runs when the editorial's V.O. narration lines change (or first appear on an episode
-    whose voices were LOCKED before the rule existed); no narration = no fingerprint = unchanged."""
+    """Explicit reference revisions invalidate an old S4 PASS, never silently reuse it.
+
+    Without revisions the historical V.O. fingerprint is unchanged.
+    """
     lines = editorial_voice_over_lines(read_json(ctx.p.editorial, {}) or {})
+    catalog_path = (getattr(ctx.p, "scope", {}) or {}).get("voice_catalog")
+    catalog = (read_json(Path(catalog_path), {}) or {}) if catalog_path else {}
+    voices = catalog.get("voices", catalog)
+    revisions = {key: value for key, value in voices.items() if isinstance(value, dict)
+                 and value.get("reference_revision") is not None
+                 and (not isinstance(value["reference_revision"], dict)
+                      or value["reference_revision"].get("episode") in (None, ctx.episode))}
+    voice_over = [[line["shot_id"], int(line["line_index"]), str(line["character_id"]), _vo.text_sha256(line["text"])]
+                  for line in lines]
+    if revisions:
+        return sha256_text(json.dumps({"voice_over": voice_over, "reference_revisions": revisions}, sort_keys=True))
     if not lines:
         return None
-    return sha256_text(json.dumps(
-        [[line["shot_id"], int(line["line_index"]), str(line["character_id"]), _vo.text_sha256(line["text"])]
-         for line in lines], sort_keys=True))
+    return sha256_text(json.dumps(voice_over, sort_keys=True))
 
 
 def stage_s2(ctx: Ctx, *, with_keyframes: bool = False, ready_units=None) -> StageResult:
@@ -2154,6 +2214,10 @@ def locked_voice_entities(registry: dict[str, Any], *, require_public_url: bool 
             }.get(alias, alias) for alias in list(aliases))
             for alias in aliases:
                 out.setdefault(alias, value)
+            # S4's todo filter uses this same normalization. Retain the full
+            # multiword suffix (eNN_gold_armored_man -> xuanyuan), rather than
+            # relying only on the historical final-token alias ("man").
+            out.setdefault(canonical_voice_entity(str(entity_id)), value)
     return out
 
 
@@ -2820,6 +2884,119 @@ def s4_generate_all(ctx: "Ctx", p: Any, todo: list[dict[str, Any]]) -> list[dict
     return [s4_generate_one(ctx, p, task) for task in todo]
 
 
+def s4_registry_row(registry: dict[str, Any], task: dict[str, Any]) -> dict[str, Any] | None:
+    """Resolve one real character, including a legacy non-namespaced entity id."""
+    cid = task.get("character_id")
+    entity = canonical_voice_entity(str(task.get("entity_id") or ""))
+    matches = [row for row in voice_rows(registry)
+               if (cid and row.get("character_id") == cid)
+               or canonical_voice_entity(str(row.get("entity_id") or "")) == entity]
+    if len(matches) > 1:
+        raise ValueError("VOICE_REGISTRY_AMBIGUOUS_CHARACTER")
+    if matches and cid and matches[0].get("character_id") not in (None, "", cid):
+        raise ValueError("VOICE_REGISTRY_CHARACTER_MISMATCH")
+    return matches[0] if matches else None
+
+
+def s4_revision_info(ctx: "Ctx", p: Any, task: dict[str, Any],
+                     registry: dict[str, Any]) -> dict[str, Any] | None:
+    """Validate a revision before any reservation/POST, also on dry runs.
+
+    The request is not authority: it must match the actual current order and
+    actual previous file. No pitch threshold or existing paid guard changes.
+    """
+    request = task.get("reference_revision")
+    if request is None:
+        return None
+    from bootstrap_voice_references import reference_revision_for, reference_output_paths
+    request = reference_revision_for({"reference_revision": request,
+                                      "voice_id": (task.get("request") or {}).get("voice_id")},
+                                     episode=ctx.episode, character_id=task.get("character_id"))
+    if request is None:
+        raise ValueError("VOICE_REVISION_PAYLOAD_EPISODE_MISMATCH")
+    order = getattr(ctx, "paid_order", None) or {}
+    if (request["order_seq"] != order.get("seq") or request["order_id"] != order.get("id")):
+        raise ValueError("VOICE_REVISION_CURRENT_ORDER_MISMATCH")
+    known = {row.get("character_id") for row in
+             (read_json(p.contract, {}) or {}).get("character_entities", []) if isinstance(row, dict)}
+    if request["character_id"] not in known:
+        raise ValueError("VOICE_REVISION_UNKNOWN_CHARACTER")
+    mp3, wav = reference_output_paths(p.voice / "references", task["entity_id"], request)
+    if (Path(task["request"]["output_mp3"]).resolve() != mp3.resolve()
+            or Path(task["post_generation_normalization"]["target_wav"]).resolve() != wav.resolve()):
+        raise ValueError("VOICE_REVISION_OUTPUT_PATH_MISMATCH")
+    norm = task["post_generation_normalization"]["command"]
+    expected_norm = ["${FFMPEG}", "-y", "-i", str(mp3), "-vn", "-ac", "1", "-ar", "48000",
+                     "-c:a", "pcm_s16le", str(wav)]
+    if norm != expected_norm:
+        raise ValueError("VOICE_REVISION_NORMALIZATION_MISMATCH")
+    binding = {"schema": "nalu.voice_reference_revision_request.v1", "episode": ctx.episode,
+               "scope_id": p.scope["scope_id"], "reference_revision": request,
+               "orders_file_sha256": order.get("orders_file_sha256"),
+               "request": task["request"], "normalization": task["post_generation_normalization"]}
+    binding_path = p.voice / "revision_requests" / request["character_id"] / f"{request['revision']}.json"
+    if binding_path.exists():
+        previous_binding = read_json(binding_path, {})
+        # The complete inbox SHA is provenance, not the identity of this speech
+        # request. Appending a receipted non-paid review decision must not change
+        # a completed reference's request digest or cause another POST. Ctx reads
+        # and validates the current order at startup; paid_step checks that
+        # snapshot's S4 permission and passes its authority to the submitter,
+        # which checks the environment fields and existing transaction binding
+        # (it does not reread the orders file). The exact order seq/id above and
+        # every request field remain checked. Preserve the original provenance.
+        comparable = lambda value: {k: v for k, v in value.items() if k != "orders_file_sha256"}
+        if (not isinstance(previous_binding, dict)
+                or comparable(previous_binding) != comparable(binding)
+                or not re.fullmatch(r"[0-9a-f]{64}", str(previous_binding.get("orders_file_sha256") or ""))
+                or not re.fullmatch(r"[0-9a-f]{64}", str(binding.get("orders_file_sha256") or ""))):
+            raise ValueError("VOICE_REVISION_ALREADY_BOUND_TO_DIFFERENT_REQUEST")
+        binding = previous_binding
+    digest = sha256_text(json.dumps(binding, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+    row = s4_registry_row(registry, task)
+    if row is None:
+        raise ValueError("VOICE_REVISION_PREVIOUS_CHARACTER_MISSING")
+    if row.get("status") != "LOCKED_PRODUCTION_READY":
+        raise ValueError("VOICE_REVISION_PREVIOUS_REFERENCE_NOT_LOCKED")
+    local = Path(str(row.get("local_reference") or ""))
+    if not local.is_file() or sha256_file(local) != row.get("local_sha256"):
+        raise ValueError("VOICE_REVISION_REFERENCE_BYTES_MISMATCH")
+    current = row.get("reference_revision") or {}
+    if current.get("episode") == ctx.episode and current.get("revision") == request["revision"]:
+        if row.get("reference_revision_request_sha256") != digest:
+            raise ValueError("VOICE_REVISION_ALREADY_APPLIED_WITH_DIFFERENT_REQUEST")
+        if row.get("voice_id") != request["voice_id"] or row.get("generation_voice_id") != request["voice_id"]:
+            raise ValueError("VOICE_REVISION_APPLIED_VOICE_ID_MISMATCH")
+        return {"status": "APPLIED", "request": request, "digest": digest, "row": row,
+                "binding": binding, "binding_path": binding_path}
+    for old in row.get("reference_revision_history") or []:
+        old_request = old.get("request") or {}
+        if old_request.get("episode") == ctx.episode and old_request.get("revision") == request["revision"]:
+            raise ValueError("VOICE_REVISION_SUPERSEDED_CANNOT_REACTIVATE")
+    if row.get("local_sha256") != request["previous_reference_sha256"]:
+        raise ValueError("VOICE_REVISION_PREVIOUS_SHA_MISMATCH")
+    ids = {str(row[k]) for k in ("generation_voice_id", "voice_id", "agentcut_voice_id") if row.get(k)}
+    if ids != {request["previous_voice_id"]}:
+        raise ValueError("VOICE_REVISION_PREVIOUS_VOICE_ID_MISMATCH")
+    if request["mode"] == "RECAST" and row.get("episode_first_locked") != ctx.episode:
+        raise ValueError("VOICE_REVISION_ESTABLISHED_CHARACTER_RECAST_FORBIDDEN")
+    return {"status": "PENDING", "request": request, "digest": digest, "row": row,
+            "binding": binding, "binding_path": binding_path}
+
+
+def s4_bind_revision(info: dict[str, Any]) -> None:
+    """Pin intent under a short local lock; never place non-transaction JSON in the ledger tree."""
+    path = info["binding_path"]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        if path.exists():
+            if read_json(path, {}) != info["binding"]:
+                raise ValueError("VOICE_REVISION_ALREADY_BOUND_TO_DIFFERENT_REQUEST")
+        else:
+            write_json(path, info["binding"])
+
+
 def s4_generate_one(ctx: "Ctx", p: Any, task: dict[str, Any]) -> dict[str, Any]:
     """Generate, normalize and upload one character's voice reference.
 
@@ -2830,6 +3007,15 @@ def s4_generate_one(ctx: "Ctx", p: Any, task: dict[str, Any]) -> dict[str, Any]:
     applied in `todo` order by the caller after the pool drains.
     """
     entity = task["entity_id"]
+    try:
+        revision = s4_revision_info(ctx, p, task, read_json(p.scope["voice_registry"], {}) or {}) \
+            if task.get("reference_revision") is not None else None
+        if revision and revision["status"] == "APPLIED":
+            return {"entity": entity, "status": PASS, "reused_revision": True}
+        if revision and getattr(ctx, "paid_enabled", False) and not getattr(ctx, "dry", False):
+            s4_bind_revision(revision)
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        return {"entity": entity, "status": BLOCKED, "blockers": [str(exc)]}
     wav = Path(task["post_generation_normalization"]["target_wav"])
     mp3 = Path(task["request"]["output_mp3"])
     voice_id = str(task["request"].get("voice_id") or "").strip()
@@ -2846,6 +3032,12 @@ def s4_generate_one(ctx: "Ctx", p: Any, task: dict[str, Any]) -> dict[str, Any]:
         AUDIO_TRANSACTION_ROOT / scope_id / ctx.episode
         / "speech" / f"{safe_entity}.json"
     ).resolve()
+    task_suffix = entity
+    if revision:
+        req = revision["request"]
+        audio_transaction = (AUDIO_TRANSACTION_ROOT / scope_id / ctx.episode / "speech" /
+                             "revisions" / req["character_id"] / f"{req['revision']}.json").resolve()
+        task_suffix = f"{req['character_id']}_{req['revision']}"
     argv = [
         VENV, PORTABLE_AUDIO_PROVIDER, "speech-generate",
         str(task["request"]["text"]),
@@ -2861,7 +3053,7 @@ def s4_generate_one(ctx: "Ctx", p: Any, task: dict[str, Any]) -> dict[str, Any]:
     ]
     norm_argv = [_media.require_ffmpeg() if item == "${FFMPEG}" else str(item)
                  for item in task["post_generation_normalization"]["command"]]
-    upload_out = p.voice_upload_dir / f"{entity}_giggle_asset.json"
+    upload_out = p.voice_upload_dir / f"{task_suffix}_giggle_asset.json"
     # tools/upload_giggle_asset.py: --file / --out / --public  (verified from --help)
     upload_argv = [VENV, ENGINE / "tools/upload_giggle_asset.py",
                    "--file", wav, "--out", upload_out, "--public"]
@@ -2870,7 +3062,7 @@ def s4_generate_one(ctx: "Ctx", p: Any, task: dict[str, Any]) -> dict[str, Any]:
     # concurrent characters cannot jointly overrun the cap; the old serial
     # `2 * remaining` argument assumed later characters were not yet guarded.
     status, step = ctx.paid_step(
-        argv, name=f"s4_speech_generate_{entity}", sid="S4",
+        argv, name=f"s4_speech_generate_{task_suffix}", sid="S4",
         planned_credits=2,
         note=(f"Portable Giggle speech provider, 2 credits. "
               f"voice_id={voice_id} ({task['request'].get('voice_name')}).  "
@@ -2890,18 +3082,21 @@ def s4_generate_one(ctx: "Ctx", p: Any, task: dict[str, Any]) -> dict[str, Any]:
     if not mp3.is_file():
         return {"entity": entity, "status": BLOCKED, "steps": steps,
                 "blockers": [f"SPEECH_OUTPUT_MISSING:{mp3}"]}
-    norm = ctx.run(norm_argv, name=f"s4_normalize_{entity}")
+    norm = ctx.run(norm_argv, name=f"s4_normalize_{task_suffix}")
     steps.append(norm)
     if norm["exit_code"] != 0 or not wav.is_file():
         return {"entity": entity, "status": BLOCKED, "steps": steps,
                 "blockers": [f"VOICE_NORMALIZATION_FAILED:{entity}"]}
-    upload = ctx.run(upload_argv, name=f"s4_upload_{entity}", paid=True)
+    upload = ctx.run(upload_argv, name=f"s4_upload_{task_suffix}", paid=True)
     steps.append(upload)
     receipt = upload_receipt_fields(read_json(upload_out, {}) or {})
     asset_id = receipt.get("asset_id") or receipt.get("assetId")
     if upload["exit_code"] != 0 or not asset_id:
         return {"entity": entity, "status": BLOCKED, "steps": steps,
                 "blockers": [f"VOICE_UPLOAD_FAILED_NO_ASSET_ID:{entity}"]}
+    receipt["voice_generation_transaction"] = str(audio_transaction)
+    receipt["voice_generation_task_id"] = (read_json(audio_transaction, {}) or {}).get("task_id")
+    receipt["registration_receipt_path"] = str(upload_out)
     return {"entity": entity, "status": PASS, "steps": steps, "task": task,
             "wav": wav, "receipt": receipt, "receipt_path": str(upload_out)}
 
@@ -3103,6 +3298,24 @@ def s4_voice_over(ctx: Ctx, res: StageResult) -> None:
     res.receipts.append(str(manifest_path))
 
 
+def s4_validate_voice_cast(ctx: Ctx, res: StageResult) -> None:
+    """Always remeasure reused as well as new references; reuse is not QA."""
+    p = ctx.p
+    step = ctx.run(
+        [VENV, RT_TOOLS / "build_voice_cast.py", "--episode", ctx.episode, "--contract", p.contract,
+         "--registry", p.scope["voice_registry"], "--out", p.scope["voice_cast"],
+         "--report", p.voice / "voice_cast_gate.json"], name="s4_build_voice_cast")
+    res.steps.append(step)
+    res.receipts.append(str(p.voice / "voice_cast_gate.json"))
+    res.details["voice_cast"] = {"table": str(p.scope["voice_cast"]),
+                                 "report": str(p.voice / "voice_cast_gate.json"),
+                                 "exit_code": step["exit_code"], "stdout_tail": step.get("stdout_tail")}
+    if step["exit_code"] != 0:
+        res.status = BLOCKED
+        code = "VOICE_CAST_REQUIRES_HUMAN" if step["exit_code"] == 3 else "VOICE_CAST_FAIL"
+        res.blockers.append(code + ":" + str(step.get("stdout_tail") or "")[-300:])
+
+
 def stage_s4(ctx: Ctx) -> StageResult:
     p = ctx.p
     catalog_path = Path(str(ctx.p.scope["voice_catalog"]))
@@ -3140,8 +3353,43 @@ def stage_s4(ctx: Ctx) -> StageResult:
     tasks = payloads.get("tasks") or []
     registry = read_json(ctx.p.scope["voice_registry"], {}) or {}
     already = locked_voice_entities(registry, require_public_url=episode_video_model(ctx.episode) == "MiniMax-H3")
-    todo = [task for task in tasks
-            if canonical_voice_entity(str(task.get("entity_id") or "")) not in already]
+    # Validate the entire explicit revision batch before submitting any member.
+    # Cached payloads cannot silently retain a removed/changed revision request.
+    try:
+        catalog = read_json(catalog_path, {}) or {}
+        catalog_voices = catalog.get("voices", catalog)
+        active_requests = []
+        for voice in catalog_voices.values():
+            if not isinstance(voice, dict) or "reference_revision" not in voice:
+                continue
+            request = voice["reference_revision"]
+            if not isinstance(request, dict) or not request.get("episode"):
+                raise ValueError("VOICE_REVISION_EPISODE_REQUIRED")
+            if request["episode"] != ctx.episode:
+                continue
+            matching = [task for task in tasks if task.get("character_id") == request.get("character_id")]
+            if len(matching) != 1:
+                raise ValueError("VOICE_REVISION_UNKNOWN_OR_AMBIGUOUS_CHARACTER")
+            if (matching[0].get("reference_revision") != request
+                    or matching[0]["request"].get("voice_id") != voice.get("voice_id")):
+                raise ValueError("VOICE_REVISION_PAYLOAD_STALE")
+            active_requests.append(request)
+        if len({r.get("character_id") for r in active_requests}) != len(active_requests):
+            raise ValueError("VOICE_REVISION_DUPLICATE_CHARACTER")
+        todo = []
+        for task in tasks:
+            if task.get("reference_revision") is not None:
+                if task["reference_revision"] not in active_requests:
+                    raise ValueError("VOICE_REVISION_NOT_IN_CURRENT_CATALOG")
+                info = s4_revision_info(ctx, p, task, registry)
+                if info["status"] == "PENDING":
+                    todo.append(task)
+            elif canonical_voice_entity(str(task.get("entity_id") or "")) not in already:
+                todo.append(task)
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        res = StageResult(BLOCKED)
+        res.blockers = [str(exc)]
+        return res
 
     res = StageResult(PASS)
     res.details = {
@@ -3160,7 +3408,9 @@ def stage_s4(ctx: Ctx) -> StageResult:
     if not todo:
         ctx.say("   every speaking character already has a LOCKED_PRODUCTION_READY voice — "
                 "nothing to generate")
-        s4_voice_over(ctx, res)
+        s4_validate_voice_cast(ctx, res)
+        if res.status == PASS:
+            s4_voice_over(ctx, res)
         return res
 
     planned = 2 * len(todo)
@@ -3174,6 +3424,16 @@ def stage_s4(ctx: Ctx) -> StageResult:
 
     any_dry = False
     outcomes = s4_generate_all(ctx, p, todo)
+    res.details["outcomes"] = [
+        {"entity": outcome["entity"], "status": outcome["status"],
+         "reused_revision": bool(outcome.get("reused_revision")),
+         "blockers": outcome.get("blockers") or []}
+        for outcome in outcomes
+    ]
+    res.details["completed_or_reused"] = [outcome["entity"] for outcome in outcomes
+                                           if outcome["status"] == PASS]
+    res.details["not_completed"] = [outcome["entity"] for outcome in outcomes
+                                     if outcome["status"] != PASS]
 
     # Apply outcomes in `todo` order.  Ordering matters twice: journal/console order
     # must not depend on which character finished first, and every registry row is a
@@ -3181,6 +3441,8 @@ def stage_s4(ctx: Ctx) -> StageResult:
     for outcome in outcomes:
         entity = outcome["entity"]
         res.steps.extend(outcome.get("steps") or [])
+        if outcome.get("reused_revision"):
+            continue
         if outcome.get("dry"):
             any_dry = True
             ctx.say(f"   then (free): {q(outcome['norm_argv'])}")
@@ -3198,12 +3460,17 @@ def stage_s4(ctx: Ctx) -> StageResult:
                          "remote_asset_id), file_url (H3 remote_url) and duration in one call")})
             continue
         if outcome["status"] in (HARD_STOP, BLOCKED):
-            res.status = outcome["status"]
+            if res.status != HARD_STOP:
+                res.status = outcome["status"]
             res.blockers.extend(outcome.get("blockers") or [])
-            return res
+            # The pool has already drained: later rows may have completed paid
+            # work.  Preserve every outcome/registry receipt before stopping.
+            continue
         write_voice_registry_row(ctx, entity, outcome["task"], outcome["wav"], outcome["receipt"])
         res.receipts.append(outcome["receipt_path"])
 
+    if res.status in (HARD_STOP, BLOCKED):
+        return res
     if any_dry:
         res.status = DRY
         return res
@@ -3211,22 +3478,7 @@ def stage_s4(ctx: Ctx) -> StageResult:
     # seq=19 (E04 review, C1): the character → voice table with MEASURED reference pitch bands
     # + the co-presence precheck.  REQUIRES_HUMAN (bands overlap > 50 % between characters who
     # share a scene) is the line owner's decision (D-40); FAIL blocks.
-    voice_cast_step = ctx.run(
-        [VENV, RT_TOOLS / "build_voice_cast.py", "--episode", ctx.episode, "--contract", p.contract,
-         "--registry", ctx.p.scope["voice_registry"], "--out", ctx.p.scope["voice_cast"],
-         "--report", p.voice / "voice_cast_gate.json"],
-        name="s4_build_voice_cast")
-    res.steps.append(voice_cast_step)
-    res.receipts.append(str(p.voice / "voice_cast_gate.json"))
-    res.details["voice_cast"] = {"table": str(ctx.p.scope["voice_cast"]), "report": str(p.voice / "voice_cast_gate.json"),
-                                 "exit_code": voice_cast_step["exit_code"],
-                                 "stdout_tail": voice_cast_step.get("stdout_tail")}
-    if voice_cast_step["exit_code"] == 3:
-        res.status = BLOCKED
-        res.blockers.append("VOICE_CAST_REQUIRES_HUMAN:" + str(voice_cast_step.get("stdout_tail") or "")[-300:])
-    elif voice_cast_step["exit_code"] != 0:
-        res.status = BLOCKED
-        res.blockers.append("VOICE_CAST_FAIL:" + str(voice_cast_step.get("stdout_tail") or "")[-300:])
+    s4_validate_voice_cast(ctx, res)
     if res.status == PASS:
         # V.O. narration lines are spoken with the narrator's now-LOCKED voice reference
         s4_voice_over(ctx, res)
@@ -3286,16 +3538,34 @@ def write_voice_registry_row(ctx: Ctx, entity: str, task: dict[str, Any],
     """
     registry = read_json(ctx.p.scope["voice_registry"], {}) or {}
     roles = registry.setdefault("major_roles", [])
+    existing = s4_registry_row(registry, task)
+    revision = s4_revision_info(ctx, ctx.p, task, registry) if task.get("reference_revision") else None
+    if revision and revision["status"] == "APPLIED":
+        return  # restart/concurrent completion: never duplicate history or relock
+    previous = copy.deepcopy(existing) if existing else None
     if isinstance(roles, list):
         row = next((item for item in roles
-                    if isinstance(item, dict) and item.get("entity_id") == entity), None)
+                    if isinstance(item, dict) and existing
+                    and item.get("entity_id") == existing.get("entity_id")), None)
         if row is None:
             row = {"entity_id": entity}
             roles.append(row)
     else:
-        row = roles.setdefault(entity, {})
+        key = next((key for key, value in roles.items() if existing and isinstance(value, dict)
+                    and value.get("entity_id", key) == existing.get("entity_id")), entity)
+        row = roles.setdefault(key, {})
+    registry_entity = row.get("entity_id") or (existing or {}).get("entity_id") or entity
+    if revision:
+        # Evidence about the OLD bytes belongs in the historical snapshot, not
+        # on the new row (in particular old QA PASS / historical-reuse flags).
+        identity_fields = {"entity_id", "character_id", "canonical_character_id", "character", "name",
+                           "aliases_in_script", "gender", "accent_id", "voice_selection", "production_use",
+                           "episode_first_locked"}
+        identity = {key: value for key, value in row.items() if key in identity_fields}
+        row.clear()
+        row.update(identity)
     row.update({
-        "entity_id": entity,
+        "entity_id": registry_entity,
         "character": task.get("character"),
         # library_lock_non_plate.lock_voice joins registry rows on character_id (E01 rows were
         # authored with it; the E02 S4 writer had dropped it)
@@ -3310,6 +3580,11 @@ def write_voice_registry_row(ctx: Ctx, entity: str, task: dict[str, Any],
         "character_id": task.get("character_id") or row.get("character_id") or str(entity),
         "voice_id": task["request"]["voice_id"],
         "voice_name": task["request"].get("voice_name"),
+        "generation_voice_id": task["request"]["voice_id"],
+        "generation_voice_name": task["request"].get("voice_name"),
+        "generation_task_id": receipt.get("voice_generation_task_id"),
+        "generation_transaction": receipt.get("voice_generation_transaction"),
+        "registration_receipt": receipt.get("registration_receipt_path"),
         "remote_asset_id": receipt.get("asset_id") or receipt.get("assetId"),
         "remote_url": receipt.get("file_url") or receipt.get("fileUrl"),
         "local_reference": str(wav),
@@ -3321,7 +3596,6 @@ def write_voice_registry_row(ctx: Ctx, entity: str, task: dict[str, Any],
         "status": "LOCKED_PRODUCTION_READY",
         "recorded_at_utc": now(),
         "recorded_by": TOOL_ID,
-        "episode_first_locked": ctx.episode,
         "credits_charged": 2,
         "paid_authorization": {
             "order_id": (ctx.paid_order or {}).get("id"),
@@ -3330,6 +3604,26 @@ def write_voice_registry_row(ctx: Ctx, entity: str, task: dict[str, Any],
             "source_receipt": (ctx.paid_order or {}).get("source_receipt"),
         },
     })
+    # A refreshed sample is not a newly cast character. Preserve even an absent
+    # legacy first-lock stamp; inventing E67 here would wrongly invoke new-cast QA.
+    if previous is None or (not revision and previous.get("status") != "LOCKED_PRODUCTION_READY"
+                            and not previous.get("episode_first_locked")):
+        row["episode_first_locked"] = ctx.episode
+    elif "episode_first_locked" in previous:
+        row["episode_first_locked"] = previous["episode_first_locked"]
+    if revision:
+        snapshot = {k: v for k, v in previous.items() if k != "reference_revision_history"}
+        history = copy.deepcopy(previous.get("reference_revision_history") or [])
+        history.append({"request": revision["request"], "request_sha256": revision["digest"],
+                        "previous_reference": snapshot, "new_reference_sha256": row["local_sha256"],
+                        "recorded_at_utc": now()})
+        row["reference_revision_history"] = history
+        row["reference_revision"] = revision["request"]
+        row["reference_revision_request_sha256"] = revision["digest"]
+        row["reference_refreshed_episode"] = ctx.episode
+        # Old aliases must never continue to identify the superseded preset.
+        if "agentcut_voice_id" in row:
+            row["agentcut_voice_id"] = task["request"]["voice_id"]
     registry["updated_at_utc"] = now()
     write_json(ctx.p.scope["voice_registry"], registry)
     ctx.say(f"   voice_registry row LOCKED_PRODUCTION_READY: {entity}")
@@ -3430,9 +3724,15 @@ def merge_keyframe_answers(ctx: Ctx, shots: list[str]) -> tuple[Path | None, lis
     picked: dict[str, dict[str, Any]] = {}
     source_files: list[str] = []
     source_sha: list[str] = []
+    item_sources: dict[str, dict[str, str]] = {}
     base: dict[str, Any] = {}
-    for path in sorted(directory.glob("*_submitted.json"), reverse=True):
-        payload = read_json(path)
+    from vlm_review_protocol import keyframe_review_context
+    from visual_review_policy import policy_snapshot
+    candidates = [(path, read_json(path)) for path in directory.glob("*_submitted.json")]
+    candidates.sort(key=lambda pair: (
+        str((pair[1] or {}).get("submitted_at") or (pair[1] or {}).get("reviewed_at") or "")
+        if isinstance(pair[1], dict) else "", pair[0].name), reverse=True)
+    for path, payload in candidates:
         if (not isinstance(payload, dict) or payload.get("kind") != "keyframe"
                 or (payload.get("validation") or {}).get("status") != "PASS"
                 or str(payload.get("reviewer") or "") != REVIEWER_ID):
@@ -3443,13 +3743,15 @@ def merge_keyframe_answers(ctx: Ctx, shots: list[str]) -> tuple[Path | None, lis
             item_id = str(item.get("item_id"))
             if item_id not in wanted or item_id in picked:
                 continue
-            media = (item.get("request_item") or {}).get("media") or [{}]
-            declared, media_path = media[0].get("sha256"), media[0].get("path")
-            if not media_path or declared != sha256_file(Path(media_path)):
-                continue  # a regenerated frame invalidates the review that judged the old bytes
+            try:
+                context = keyframe_review_context(payload, item, path)
+            except (ValueError, OSError, KeyError, TypeError):
+                continue  # stale media/request/policy is not evidence for the current still
             picked[item_id] = item
             source_files.append(str(path))
             source_sha.append(sha256_file(path))
+            item_sources[item_id] = {"review_path": context["review_path"],
+                                     "review_sha256": context["review_sha256"]}
     missing = sorted(wanted - set(picked))
     if missing or not picked:
         return None, sorted(picked), missing
@@ -3457,7 +3759,20 @@ def merge_keyframe_answers(ctx: Ctx, shots: list[str]) -> tuple[Path | None, lis
     merged["items"] = [picked[s] for s in sorted(picked)]
     merged["reviewer"] = REVIEWER_ID
     merged["review_method"] = base.get("review_method") or "CLAUDE_VLM_STRUCTURED_REVIEW"
-    merged["reviewed_at"] = max(str((picked[s].get("reviewed_at") or "")) for s in picked)
+    # This is an index of independently reviewed items, not a new review.
+    # Consumers must resolve the exact source for EACH item. A legacy consumer
+    # that ignores this marker receives STRICT, never an inherited batch WEAK.
+    merged["_item_review_sources"] = item_sources
+    merged["visual_post_qa_profile"] = "STRICT"
+    merged["visual_post_qa_policy"] = policy_snapshot("STRICT")
+    merged["questionnaire"] = {}
+    merged["request_path"] = None
+    merged["request_sha256"] = None
+    merged["answers_path"] = None
+    merged["answers_sha256"] = None
+    merged["materialisation"] = None
+    merged["verdict_counts"] = {v: sum(r.get("verdict") == v for r in picked.values())
+                                 for v in {r.get("verdict") for r in picked.values()} if v}
     merged["_merged_from"] = {"reviews": sorted(set(source_files)), "sha256": source_sha,
                               "note": "one review file per still, merged so the Q1 builder can "
                                       "materialise a pending derived set in a single pass"}
@@ -3868,6 +4183,11 @@ def stage_s5(ctx: Ctx) -> StageResult:
                         for row in previs.get("machine_failures") or []] or ["PREVIS_BLOCKED"]
         res.receipts = [previs["receipt"]] if previs.get("receipt") else []
         return res
+    repair_path = getattr(getattr(ctx, "args", None), "s5_repair_plan", None)
+    if not repair_path:
+        # An admitted explicit execution overlay is sticky on resume. Rebuilding
+        # canonical prompts here would silently undo the reviewed repair.
+        repair_path = ((read_json(p.keyframe_manifest, {}) or {}).get("s5_execution_repair") or {}).get("path")
     library = p.identity_library if p.identity_library.is_file() else ctx.p.scope["asset_library"]
     if not library.is_file():
         res = StageResult(BLOCKED, asset_library=str(library))
@@ -3893,7 +4213,7 @@ def stage_s5(ctx: Ctx) -> StageResult:
     if anchor_missing:
         keyframe_missing = list(keyframe_missing) + [f"{sid}-KEYFRAME-V1.txt" for sid in anchor_missing
                                                       if f"{sid}-KEYFRAME-V1.txt" not in keyframe_missing]
-    if (q1.get("status") == "ALL_ADMITTED" and p.anchor_plan.is_file()
+    if (not repair_path and q1.get("status") == "ALL_ADMITTED" and p.anchor_plan.is_file()
             and int(q1.get("unit_count") or 0) > 0 and not keyframe_missing
             and not redo_keyframes_unadmitted(ctx)):
         res = StageResult(PASS)
@@ -3924,7 +4244,31 @@ def stage_s5(ctx: Ctx) -> StageResult:
         "--image-resolution", ACTIVE_IMAGE_RESOLUTION,   # registry policy (seq=56: 1K)
         "--precheck-only",
     ]
-    build = ctx.run(build_argv, name="s5_build_keyframe_manifest")
+    repair = None
+    if repair_path:
+        from tools.s5_keyframe_repair import prepare as prepare_s5_repair
+        try:
+            repaired_manifest, repair = prepare_s5_repair(
+                Path(repair_path), episode=ctx.episode, contract_path=p.contract,
+                manifest_path=p.keyframe_manifest, keyframe_dir=p.keyframes,
+                transaction_dir=ENGINE / "workflow/tasks/giggle_submit_transactions" / ctx.episode,
+                harvest_status_path=p.keyframe_harvest_status)
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            res = StageResult(BLOCKED, s5_execution_repair={"error": str(exc)})
+            res.blockers = [f"S5_EXECUTION_REPAIR_REFUSED:{exc}"]
+            return res
+        # No S2, no canonical rewrite, no image promotion, and no QA verdict.
+        # Only the named execution prompts/retry evidence differ from the base.
+        if read_json(p.keyframe_manifest, {}) != repaired_manifest:
+            write_json(p.keyframe_manifest, repaired_manifest)
+        repair_precheck = [VENV, ENGINE / "tools/submit_giggle_image_manifest.py",
+                           "--manifest", p.keyframe_manifest, "--out", p.keyframe_manifest_report,
+                           "--precheck-only"]
+        for key in repair["selected_task_keys"]:
+            repair_precheck += ["--task-key", key]
+        build = ctx.run(repair_precheck, name="s5_execution_repair_precheck")
+    else:
+        build = ctx.run(build_argv, name="s5_build_keyframe_manifest")
     manifest = read_json(p.keyframe_manifest, {}) or {}
     tasks = manifest.get("tasks") or []
     res = StageResult(PASS)
@@ -3938,6 +4282,8 @@ def stage_s5(ctx: Ctx) -> StageResult:
         "keyframe_dir": str(p.keyframes),
         "naming_contract": "{shot_id}-keyframe-v1.png (flat dir; build_video_unit_anchor_plan globs it)",
     }
+    if repair is not None:
+        res.details["s5_execution_repair"] = repair
     if build["exit_code"] != 0 or not tasks:
         res.status = BLOCKED
         res.blockers.append("KEYFRAME_MANIFEST_NOT_BUILT")
@@ -3959,13 +4305,26 @@ def stage_s5(ctx: Ctx) -> StageResult:
     # in a free rebuild turned all 50 tasks into "new" ones.  See keyframe_needs_post().
     _q1_now = read_json(q1_index, {}) or {}
     needs_post, keyframes_done = keyframe_needs_post(ctx, _q1_now)
-    if keyframes_done and needs_post:
+    if repair is not None:
+        # REJECT is not an instruction to reroll every P2. Only explicitly
+        # selected, evidence-bound repairs can reach this execution's submitter.
+        needs_post = repair["execution_task_keys"]
+        keyframes_done = [t["task_key"] for t in tasks if t["task_key"] not in needs_post]
+    if repair is not None:
+        ctx.say(f"   S5 explicit repair: {len(repair['new_submission_task_keys'])} new POST(s), "
+                f"{len(repair['resume_task_keys'])} bound task(s) to recover, "
+                f"{len(repair['completed_task_keys'])} completed repair(s); "
+                "all unselected siblings excluded")
+    elif keyframes_done and needs_post:
         ctx.say(f"   D-46: {len(keyframes_done)} keyframe task(s) already admitted at the current "
                 f"image sha and are excluded from the authorised copy; "
                 f"{len(needs_post)} still need a POST: {needs_post}")
-    res.details["d46_needs_post"] = needs_post
+    res.details["d46_needs_post"] = repair["new_submission_task_keys"] if repair is not None else needs_post
     res.details["d46_already_admitted"] = keyframes_done
     planned = ctx.planned_credits("S5")
+    if repair is not None:
+        image_credits = int(((ctx.cost_plan.get("price_basis") or {}).get("image_credits_per_task")) or 11)
+        planned = min(planned, len(repair["new_submission_task_keys"]) * image_credits)
     if keyframes_done and needs_post:
         # a partial redo plans only the images it will POST, not the whole-episode default estimate
         image_credits = int(((ctx.cost_plan.get("price_basis") or {}).get("image_credits_per_task")) or 11)
@@ -3978,7 +4337,7 @@ def stage_s5(ctx: Ctx) -> StageResult:
         return s5_finish_q1(ctx, res)
     auth_status, auth_manifest, auth = materialize_paid_authorization(
         ctx, res, sid="S5", target=p.keyframe_manifest, is_plan=False,
-        task_keys=(needs_post if (keyframes_done and needs_post) else None),
+        task_keys=(needs_post if repair is not None or (keyframes_done and needs_post) else None),
         note=("the image submitter's validate_submission_authority additionally demands "
               "EXACTLY ONE GIGGLE-REROLL-COST-GUARD report whose reviewed_manifest_sha256 "
               "equals the submitted manifest's own SHA — that report is what this produces"))
@@ -3995,13 +4354,16 @@ def stage_s5(ctx: Ctx) -> StageResult:
     # unless told otherwise, and then refuses: "maximum_new_submissions is below the selected task
     # count" (E11 2026-10-10, before any POST).  The video submitter skips unauthorised tasks on
     # its own; this one needs the same selection passed explicitly.
-    if keyframes_done and needs_post:
+    if repair is not None or (keyframes_done and needs_post):
         for key in needs_post:
             paid_argv += ["--task-key", key]
     dry_argv = [VENV, ENGINE / "tools/submit_giggle_image_manifest.py",
                 "--manifest", p.keyframe_manifest,
                 "--out", p.preprod_reports / f"{ctx.episode}_KEYFRAME_PRECHECK.json",
                 "--precheck-only"]
+    if repair is not None:
+        for key in needs_post:
+            dry_argv += ["--task-key", key]
     status, submit = ctx.paid_step(
         paid_argv, name="s5_submit_giggle_image_manifest", sid="S5",
         planned_credits=planned, dry_argv=dry_argv,
@@ -4045,7 +4407,9 @@ def stage_s5(ctx: Ctx) -> StageResult:
             "paid_argv": [str(x) for x in harvest_argv], "paid_command": q(harvest_argv),
             "note": ("harvest_giggle_image_batch.py has NO dry mode; the query-only "
                      "substitute is poll_giggle_submit_report.py without --download")})
-        rename = plan_keyframe_renames(ctx, manifest)
+        rename_manifest = ({**manifest, "tasks": [t for t in tasks if t["task_key"] in needs_post]}
+                           if repair is not None else manifest)
+        rename = plan_keyframe_renames(ctx, rename_manifest)
         res.details["deterministic_rename"] = rename
     elif status == PASS:
         harvest = ctx.run(harvest_argv, name="s5_harvest_giggle_image_batch", paid=True)
@@ -4056,7 +4420,9 @@ def stage_s5(ctx: Ctx) -> StageResult:
             res.status = BLOCKED
             res.blockers.append("KEYFRAME_HARVEST_FAILED")
             return res
-        rename = apply_keyframe_renames(ctx, manifest)
+        rename_manifest = ({**manifest, "tasks": [t for t in tasks if t["task_key"] in needs_post]}
+                           if repair is not None else manifest)
+        rename = apply_keyframe_renames(ctx, rename_manifest)
         res.details["deterministic_rename"] = rename
         if rename.get("missing"):
             res.status = BLOCKED
@@ -5386,6 +5752,50 @@ def _q1_admitted_now(ctx: Ctx, unit_id: str, keyframe: Path) -> bool:
             and q1.get("asset_sha256") == sha256_file(keyframe))
 
 
+def s6_start_frame_readiness(ctx: Ctx) -> tuple[set[str], dict[str, str]]:
+    """Read-only new-wave eligibility, not a replacement for submit-time QA.
+
+    Reuse the S2 receipt pickup and strict compiler validator so a newly reviewed
+    frame need not wait for a full rebuild.  Only current-image Q1 + SFE qualify;
+    one unreviewed independent unit must not poison a ready unit's wave.  Frozen
+    submitted waves are deliberately not filtered by this snapshot.
+    """
+    from build_nalu_preproduction import build_start_frame_contracts
+    from grouped_anchor_semantic_contract import validate_start_anchor_semantics
+
+    plan = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
+    anchors = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_ANCHOR_PLAN_V1.json", {}) or {}
+    editorial = read_json(ctx.p.preprod / f"{ctx.episode}_EDITORIAL_SEEDANCE_MANIFEST_V1.json", {}) or {}
+    by_unit = {row["unit_id"]: row for row in anchors.get("units") or []}
+    by_shot = {row["shot_id"]: row for row in editorial.get("shots") or []}
+    ready, waiting = set(), {}
+    for unit in plan.get("units") or []:
+        uid = unit["unit_id"]
+        try:
+            shot = unit["editorial_shot_ids"][0]
+            keyframe = ctx.p.keyframes / f"{shot}-keyframe-v1.png"
+            if not _q1_admitted_now(ctx, uid, keyframe):
+                waiting[uid] = "CURRENT_KEYFRAME_Q1_NOT_ADMITTED"
+                continue
+            anchor = by_unit[uid]
+            if Path(anchor["reference_image_paths"][0]).resolve() != keyframe.resolve():
+                raise ValueError("FIRST_REFERENCE_NOT_CURRENT_KEYFRAME")
+            contract = build_start_frame_contracts({"units": [anchor]}, editorial, ENGINE)[0]
+            validate_start_anchor_semantics(
+                contract, unit_id=uid,
+                first_reference={"path": str(keyframe), "sha256": sha256_file(keyframe)},
+                first_prompt_spec=by_shot[shot]["prompt_spec"],
+                camera_plan=unit.get("camera_plan") or {},
+                required_space_anchors=(unit.get("transition_contract") or {}).get(
+                    "anchor_semantic_requirements", {}).get("target_space_anchors",
+                    contract.get("required_space_anchors") or []),
+                root=ENGINE)
+            ready.add(uid)
+        except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+            waiting[uid] = f"START_FRAME_NOT_READY:{exc}"
+    return ready, waiting
+
+
 def redo_keyframes_unadmitted(ctx: Ctx) -> list[str]:
     """Units whose start keyframe a CAMERA_GRAMMAR_V1 redo switched (not tail-derived) and whose current
     image has no Q1 admission + start-frame receipt yet: S5 owns that review, so it must not reuse a stale
@@ -5509,9 +5919,11 @@ def stage_s6(ctx: Ctx) -> StageResult:
         # (E10-VU-022) froze ten admitted, tail-ready units for two days.  Units run concurrently
         # unless they need a predecessor's tail (Roger: 能并发一定并发).
         pending_ids = {uid for uid, _ in pending_q1}
+        start_ready, start_waiting = s6_start_frame_readiness(ctx)
         _derived_now = continuity_derived_units(ctx)
         others_ready = [uid for uid, prev, needs in deps
                         if uid not in done and uid not in pending_ids
+                        and uid in start_ready
                         and (not needs or prev is None or (tails_dir / f"{prev}.png").is_file())
                         and (uid not in _derived_now or _derived_now[uid]["keyframe_path"].is_file())]
         if others_ready and pending_q1:
@@ -5650,6 +6062,7 @@ def stage_s6(ctx: Ctx) -> StageResult:
                 extract_real_final_frame(ctx, uid)
         new_ready = [uid for uid, prev, needs in deps
                      if uid not in done and uid not in pending_ids and uid not in in_open
+                     and uid in start_ready
                      and (not needs or prev is None or (tails_dir / f"{prev}.png").is_file())
                      and (uid not in derived or derived[uid]["keyframe_path"].is_file())]
         # Remote-in-flight bound (2026-10-13).  ``--concurrency`` only bounds how many POST threads
@@ -5680,7 +6093,9 @@ def stage_s6(ctx: Ctx) -> StageResult:
         if not open_waves and not new_ready:
             res = StageResult(BLOCKED)
             res.blockers.append("ROLLING_WAVE_NO_READY_UNITS")
-            res.details = {"done": sorted(done), "waiting": [uid for uid, _, _ in deps if uid not in done]}
+            res.details = {"done": sorted(done), "waiting": [uid for uid, _, _ in deps if uid not in done],
+                           "start_frame_waiting": {uid: reason for uid, reason in start_waiting.items()
+                                                   if uid not in done}}
             return res
         if new_ready:
             wave_no = max([int(w["wave"]) for w in waves] or [0]) + 1
@@ -5696,6 +6111,8 @@ def stage_s6(ctx: Ctx) -> StageResult:
                 "ready_count": len(new_ready),
                 "blocked_by_dependency": sorted(blocked_by_tail),
                 "blocked_by_tail_frame_count": len(blocked_by_tail),
+                "blocked_by_start_frame": {uid: reason for uid, reason in start_waiting.items()
+                                           if uid not in done and uid not in in_open},
                 "in_flight_waves": [int(w["wave"]) for w in open_waves],
                 "in_flight_unit_count": len({uid for w in open_waves
                                              for uid in (w.get("units") or []) if uid not in done}),
@@ -6209,6 +6626,32 @@ def ab_variant_registration(ctx: Ctx, task: dict[str, Any]) -> str | None:
     return None
 
 
+def s6_prompt_batch_execution_id(ctx: Ctx) -> str:
+    """Use the batch actually registered for this episode; never invent a V1 id."""
+    from tools.episode_prompt_batch_gate import resolve_policy_path
+
+    batch_path = ctx.p.preprod / f"{ctx.episode}_PROMPT_BATCH_V1.json"
+    batch = read_json(batch_path, {}) or {}
+    if not isinstance(batch, dict):
+        raise ValueError("PROMPT_BATCH_UNREADABLE")
+    execution = batch.get("execution_id")
+    if not isinstance(execution, str) or not execution.strip():
+        raise ValueError("PROMPT_BATCH_EXECUTION_ID_MISSING")
+    if batch.get("episode", ctx.episode) != ctx.episode:
+        raise ValueError("PROMPT_BATCH_EPISODE_MISMATCH")
+    policy = read_json(resolve_policy_path(VIDEO_PROJECT_ROOT), {}) or {}
+    if not isinstance(policy, dict) or not isinstance(policy.get("executions"), dict):
+        raise ValueError("PROMPT_BATCH_EXECUTION_NOT_REGISTERED")
+    registered = (policy.get("executions") or {}).get(execution)
+    if not isinstance(registered, dict) or not registered.get("manifest_ref"):
+        raise ValueError("PROMPT_BATCH_EXECUTION_NOT_REGISTERED")
+    if (Path(VIDEO_PROJECT_ROOT) / registered["manifest_ref"]).resolve() != batch_path.resolve():
+        raise ValueError("PROMPT_BATCH_REGISTERED_MANIFEST_MISMATCH")
+    if (registered.get("execution_scope") or {}).get("kind") == "S5_EXECUTION_REPAIR":
+        raise ValueError("PROMPT_BATCH_S5_ONLY_EXECUTION_CANNOT_FINALIZE_VIDEO")
+    return execution
+
+
 def ab_task_bound(ctx: Ctx, task: dict[str, Any]) -> bool:
     """The variant's exact fingerprint is already bound to a remote task (re-entry: poll only)."""
     if str(ENGINE) not in sys.path:
@@ -6319,8 +6762,12 @@ def run_ab_variant(ctx: Ctx, variant: Path) -> int:
     if not bound:
         refusal = ab_variant_registration(ctx, task)
         if refusal:
+            try:
+                execution_id = s6_prompt_batch_execution_id(ctx)
+            except (ValueError, TypeError) as exc:
+                return finish(BLOCKED, [f"AB.prompt_finalization:{exc}"])
             fin = ctx.run([VENV, RT_TOOLS / "prompt_batch_finalize.py", "diff", "--episode", ctx.episode,
-                           "--execution-id", f"{ctx.episode}-PROMPT-BATCH-V1", "--out", paths["finalization_digest"],
+                           "--execution-id", execution_id, "--out", paths["finalization_digest"],
                            "--batch-path", ctx.p.preprod / f"{ctx.episode}_PROMPT_BATCH_V1.json",
                            "--transaction-path", path],
                           name="ab_prompt_batch_finalization_diff")
@@ -6330,7 +6777,7 @@ def run_ab_variant(ctx: Ctx, variant: Path) -> int:
                 f"read {paths['finalization_digest']} (only the changed lines of {key})",
                 "write answers {units: {<unit_id>: {verdict: PASS|FAIL, observation: ...}}, reviewer, review_method, reviewed_at}",
                 f"{VENV} {RT_TOOLS / 'prompt_batch_finalize.py'} receipts --episode {ctx.episode} "
-                f"--execution-id {ctx.episode}-PROMPT-BATCH-V1 --digest {paths['finalization_digest']} "
+                f"--execution-id {execution_id} --digest {paths['finalization_digest']} "
                 f"--answers <answers.json> --out-dir {paths['finalization_dir']} "
                 f"--batch-path {ctx.p.preprod / f'{ctx.episode}_PROMPT_BATCH_V1.json'} --transaction-path {path}",
                 f"{RT_TOOLS / 'paid_stage.sh'} {ctx.episode} --ab-variant {path}",
@@ -6509,8 +6956,16 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
     # reviewed INCREMENTAL_EXACT_MATERIALIZATION_QA receipt attached to the task.  Write the
     # diff digest and stop for the Claude reviewer when any changed unit has no receipt.
     fin_digest = p.preprod_reports / f"{ctx.episode}_PROMPT_FINALIZATION_DIGEST.json"
+    try:
+        execution_id = s6_prompt_batch_execution_id(ctx)
+    except (ValueError, TypeError) as exc:
+        res.status = BLOCKED
+        res.blockers.append(f"S6.prompt_finalization:{exc}")
+        return res
     fin = ctx.run([VENV, RT_TOOLS / "prompt_batch_finalize.py", "diff", "--episode", ctx.episode,
-                   "--execution-id", f"{ctx.episode}-PROMPT-BATCH-V1", "--out", fin_digest],
+                   "--execution-id", execution_id, "--out", fin_digest,
+                   "--batch-path", p.preprod / f"{ctx.episode}_PROMPT_BATCH_V1.json",
+                   "--transaction-path", p.video_transaction],
                   name="s6_prompt_batch_finalization_diff")
     res.steps.append(fin)
     fin_report = read_json(fin_digest, {}) or {}
@@ -6546,7 +7001,7 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
         res.details["how_to_answer"] = [
             f"read {fin_digest} (only changed lines per unit)",
             "write answers {units: {<unit_id>: {verdict: PASS|FAIL, observation: ...}}, reviewer, review_method, reviewed_at}",
-            f"{VENV} {RT_TOOLS / 'prompt_batch_finalize.py'} receipts --episode {ctx.episode} --execution-id {ctx.episode}-PROMPT-BATCH-V1 --digest {fin_digest} --answers <answers.json> --out-dir {p.preprod / 'prompt_batch_finalization'}",
+            f"{VENV} {RT_TOOLS / 'prompt_batch_finalize.py'} receipts --episode {ctx.episode} --execution-id {execution_id} --digest {fin_digest} --answers <answers.json> --out-dir {p.preprod / 'prompt_batch_finalization'} --batch-path {p.preprod / f'{ctx.episode}_PROMPT_BATCH_V1.json'} --transaction-path {p.video_transaction}",
             f"{VENV} {RT_TOOLS / 'nalu_pipeline.py'} run --episode {ctx.episode} --from S6 --paid",
         ]
         return res
@@ -9692,7 +10147,8 @@ def run_episode(ctx: Ctx) -> int:
         fingerprint = FINGERPRINTS.get(sid, lambda _c: None)(ctx)
         if (not ctx.force and row.get("status") in TERMINAL_OK
                 and (fingerprint is None or fingerprint == row.get("input_fingerprint"))
-                and not (sid == "S5" and s5_keyframes_missing(ctx))):
+                and not (sid == "S5" and (s5_keyframes_missing(ctx)
+                                          or getattr(ctx.args, "s5_repair_plan", None)))):
             ctx.say(f"\n-- {sid} {STAGE_TITLES[sid]}: SKIPPED (already PASS, inputs unchanged)")
             row["status"] = SKIPPED
             ctx.save_state()
@@ -9741,7 +10197,8 @@ def run_episode(ctx: Ctx) -> int:
                 + f"   [{ledger_event['wall_seconds']:g}s, cum {ledger_event['episode_cumulative_seconds']:g}s]")
 
         if result.status == HARD_STOP:
-            ctx.say("!! budget HARD_STOP — stopping the run.  Nothing was submitted.")
+            ctx.say("!! budget HARD_STOP — stopping new work.  Already-started tasks may have "
+                    "completed; consult stage outcomes and durable transaction receipts before resuming.")
             exit_code = 3
             break
         if result.status == REVIEW_REQUIRED:
@@ -10042,6 +10499,8 @@ def cmd_loop(args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
+    if getattr(args, "s5_repair_plan", None) and (args.from_stage != "S5" or args.until != "S5"):
+        raise SystemExit("--s5-repair-plan requires --from S5 --until S5")
     return run_episode(Ctx(args.episode, args))
 
 
@@ -10079,6 +10538,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--until", metavar="STAGE", help="last stage to run")
     run.add_argument("--s3-subjects", default=None,
                      help="comma-separated subject ids: S3 submits only these rows this run (style sample)")
+    run.add_argument("--s5-repair-plan", type=Path, default=None,
+                     help="explicit failed-Q1/SFE-bound execution-only repair plan; preserves original task keys")
     for sub in (run,):
         sub.add_argument("--layers-dir", default=None, help="directory holding the four <EP>_*_v1 layer files (E59 v4 adapter output)")
         sub.add_argument("--narrative", default=None); sub.add_argument("--directing", default=None)

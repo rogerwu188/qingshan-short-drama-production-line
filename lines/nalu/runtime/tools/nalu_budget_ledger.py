@@ -45,6 +45,7 @@ import os
 import re
 import uuid
 import sys
+import tempfile
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -128,6 +129,7 @@ SETTLED_TRANSACTION_STATES = {"SUBMITTED_TASK_ID_BOUND", "VERIFIED_ZERO_RETRYABL
 
 VIDEO_TRANSACTION_DIRNAME = "giggle_video_submit_transactions"
 IMAGE_TRANSACTION_DIRNAME = "giggle_submit_transactions"
+AUDIO_TRANSACTION_DIRNAME = "giggle_audio_transactions"
 BGM_PROVISIONAL_CREDITS_PER_TASK = Decimal("8")
 BGM_PROVISIONAL_STATES = {
     "SUBMITTED_TASK_ID_BOUND",  # legacy provider
@@ -152,9 +154,22 @@ def load_json(path: Path) -> Any:
 
 def atomic_json(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".part")
-    temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(temporary, path)
+    # Parallel budget checks must not share a .part pathname: one writer can
+    # otherwise replace the other's file before its own os.replace runs.
+    # Keep the private temporary file beside the target for an atomic rename.
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent,
+            prefix=f".{path.name}.", suffix=".part", delete=False,
+        ) as handle:
+            temporary = Path(handle.name)
+            json.dump(payload, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def episode_key(value: str) -> str:
@@ -355,6 +370,146 @@ def _iter_task_json(root: Path):
             continue
 
 
+def _speech_intent_worker_active(path: Path) -> bool:
+    """An audio provider holds this exact flock throughout POST/query/download.
+
+    A live, locked INTENT is normal concurrent work, not a lost response.  Never
+    infer liveness from a timestamp, create a lock, wait for it, or treat an
+    unlocked/abandoned intent as safe.  Its full price remains pending exposure.
+    """
+    import errno
+    import fcntl
+    import stat
+
+    lock = path.with_name(path.name + ".lock")
+    try:
+        fd = os.open(lock, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return False
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return False
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            return exc.errno in (errno.EACCES, errno.EAGAIN)
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return False
+    finally:
+        os.close(fd)
+
+
+def scan_speech_spend(episode: str) -> dict[str, Any]:
+    """Portable S4 transactions: exact task statements or an explicit pending upper bound.
+
+    Ctx.run binds NALU_SERIES_SCOPE_ID for every budget subprocess. Never glob other
+    series sharing the episode number. Legacy unscoped transactions remain readable.
+    Lifecycle completion is NOT charge settlement; neither is reservation release.
+    """
+    root = ENGINE_ROOT / "workflow/tasks" / AUDIO_TRANSACTION_DIRNAME
+    scope = str(os.environ.get("NALU_SERIES_SCOPE_ID") or "").strip()
+    directories = [root / episode]
+    failures: list[dict[str, Any]] = []
+    if scope:
+        if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", scope):
+            directories.append(root / scope / episode)
+        else:
+            failures.append({"reason": "AUDIO_SERIES_SCOPE_UNSAFE"})
+    elif any(p.is_dir() for p in root.glob(f"*/{episode}")):
+        failures.append({"reason": "AUDIO_SERIES_SCOPE_REQUIRED"})
+    transactions: dict[str, dict[str, Any]] = {}
+    for directory in directories:
+        for path in sorted(directory.rglob("*.json")):
+            if _is_parked(path.relative_to(directory)) or path.name.endswith("_credit_statement.json"):
+                continue
+            try:
+                payload = load_json(path)
+            except (OSError, json.JSONDecodeError):
+                failures.append({"source": str(path), "reason": "AUDIO_TRANSACTION_UNREADABLE"})
+                continue
+            if not isinstance(payload, dict) or payload.get("schema") != "qingshan.storyclaw_audio_transaction.v1":
+                failures.append({"source": str(path), "reason": "AUDIO_TRANSACTION_SCHEMA_UNKNOWN"})
+                continue
+            if payload.get("capability") != "AGENTCUT-SPEECH-001":
+                failures.append({"source": str(path), "reason": "AUDIO_CAPABILITY_PRICE_UNKNOWN"})
+                continue
+            tid = str(payload.get("task_id") or "")
+            key = tid or str(payload.get("transaction_id") or path.resolve())
+            if key in transactions:
+                previous = transactions[key]
+                if previous.get("request_fingerprint_sha256") != payload.get("request_fingerprint_sha256"):
+                    failures.append({"source": str(path), "reason": "AUDIO_TASK_FINGERPRINT_CONFLICT"})
+                continue
+            transactions[key] = {**payload, "source": str(path)}
+
+    task_ids = {str(row["task_id"]) for row in transactions.values() if row.get("task_id")}
+    statements: dict[str, dict[tuple[str, ...], tuple[Decimal, str]]] = {}
+    invalid_ids: set[str] = set()
+    for path in sorted(ENGINE_ROOT.rglob("*_credit_statement.json")):
+        if _is_parked(path.relative_to(ENGINE_ROOT)):
+            continue
+        try:
+            receipt = load_json(path)
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(receipt, dict):
+            continue
+        for row in receipt.get("statement_rows") or []:
+            if not isinstance(row, dict):
+                continue
+            tid = str(row.get("project_id") or "")
+            if tid not in task_ids or row.get("event_description") != "SingleGenerateAudio":
+                continue
+            if row.get("event_type") not in {"Pay", "Refund"}:
+                continue
+            try:
+                amount = abs(Decimal(str(row["credit"])))
+                key = _statement_row_key(row)
+                if not amount.is_finite() or key is None:
+                    raise ValueError("invalid credit")
+            except (KeyError, InvalidOperation, ValueError):
+                invalid_ids.add(tid)
+                continue
+            statements.setdefault(tid, {})[key] = (
+                amount if row["event_type"] == "Pay" else -amount, str(path))
+
+    exact = Decimal("0")
+    pending = Decimal("0")
+    rows: list[dict[str, Any]] = []
+    for payload in transactions.values():
+        tid = str(payload.get("task_id") or "")
+        state = str(payload.get("state") or "UNKNOWN")
+        evidence = statements.get(tid, {})
+        net = sum((value[0] for value in evidence.values()), Decimal("0"))
+        has_pay = any(key[1] == "Pay" for key in evidence)
+        settled = bool(evidence and has_pay and net >= 0 and tid not in invalid_ids)
+        known_bound = state in {"TASK_ID_BOUND_QUERY_PENDING", "TASK_ID_BOUND_COMPLETED_DOWNLOAD_PENDING",
+                                "TERMINAL_COMPLETED", "SUBMITTED_TASK_ID_BOUND"} and bool(tid)
+        active_intent = (state == "INTENT_RECORDED" and not tid
+                         and _speech_intent_worker_active(Path(payload["source"])))
+        if settled:
+            exact += net
+            credits = net
+        else:
+            credits = Decimal(str(UNIT_PRICES["audio_minmax_speech_2_8_hd"]["hard_upper"]))
+            pending += credits
+            if (not (known_bound or active_intent) or tid in invalid_ids
+                    or (evidence and (not has_pay or net < 0))):
+                failures.append({"source": payload["source"], "task_id": tid, "state": state,
+                                 "reason": "AUDIO_CHARGE_UNRESOLVED"})
+        rows.append({"source": payload["source"], "task_id": tid, "state": state,
+                     "intent_recorded_at": payload.get("intent_recorded_at"),
+                     "credits": number(credits), "settled": settled,
+                     "active_intent_lock_held": active_intent,
+                     "status": "EXACT_PAY_MINUS_REFUND" if settled else "PROVISIONAL_AWAITING_STATEMENT",
+                     "statement_sources": sorted({value[1] for value in evidence.values()}),
+                     "in_flight": state in {"INTENT_RECORDED", "RESPONSE_LOST", "TASK_ID_BOUND_QUERY_PENDING",
+                                             "TASK_ID_BOUND_COMPLETED_DOWNLOAD_PENDING"}})
+    return {"directories": [str(path) for path in directories], "rows": rows,
+            "task_ids": sorted(task_ids), "exact_credits": number(exact),
+            "provisional_credits": number(pending), "unresolved_transactions": failures}
+
+
 def scan_non_video_spend(
     episode: str, *, bgm_transactions_dir: Path | None = None
 ) -> dict[str, Any]:
@@ -372,6 +527,8 @@ def scan_non_video_spend(
     batch_rows: list[dict[str, Any]] = []
     bound_image_task_ids: set[str] = set()
     bound_image_rows: list[dict[str, Any]] = []
+    speech = scan_speech_spend(episode)
+    speech_ids = set(speech["task_ids"])
 
     for path, payload in _iter_task_json(tasks_root):
         if not isinstance(payload, dict):
@@ -389,6 +546,8 @@ def scan_non_video_spend(
             for attempt in task.get("credit_attempts") or []:
                 if not isinstance(attempt, dict):
                     continue
+                if str(attempt.get("task_id") or "") in speech_ids:
+                    continue  # same durable audio task is accounted separately below
                 credits = attempt.get("actual_charged_credits")
                 if isinstance(credits, (int, float)):
                     per_task += Decimal(str(credits))
@@ -449,6 +608,20 @@ def scan_non_video_spend(
         # in wave 28's AND wave 29's statement, ledger 1382 vs 1334 provider truth).  Statements are
         # never rewritten: a row already counted from an earlier statement is just not added again.
         rows = payload.get("statement_rows")
+        if isinstance(rows, list):
+            managed_audio = [row for row in rows if isinstance(row, dict)
+                             and str(row.get("project_id") or "") in speech_ids
+                             and row.get("event_description") == "SingleGenerateAudio"]
+            if managed_audio:
+                rows = [row for row in rows if row not in managed_audio]
+                if not rows:
+                    continue  # exact speech net is additive, never inside the image max()
+                if all(_statement_row_key(row) is not None for row in rows):
+                    credits = number(sum((abs(Decimal(str(row["credit"]))) for row in rows), Decimal("0")))
+                else:
+                    speech["unresolved_transactions"].append(
+                        {"source": str(path), "reason": "MIXED_AUDIO_STATEMENT_NOT_PARTITIONABLE"})
+                    continue
         if isinstance(credits, (int, float)) and isinstance(rows, list) and rows:
             keys = [_statement_row_key(row) for row in rows]
             if all(key is not None for key in keys):
@@ -541,13 +714,15 @@ def scan_non_video_spend(
         "bgm_provisional_rows": bgm_provisional_rows,
         "bgm_unresolved_transactions": bgm_unresolved_rows,
         "bgm_transactions_dir": str(bgm_dir),
+        "speech": speech,
         "double_count_policy": (
             "per_task, batch-reconciliation, and accepted image-transaction layers are reported "
             "separately and the largest is used as the non-video subtotal. The transaction layer "
             "uses the observed image hard upper, so it cannot undercount receipts stored outside "
             "the engine clone; summing the layers would double count."
         ),
-        "subtotal_credits": number(max(per_task, batch_total, bound_image_upper) + bgm_total + bgm_provisional_total),
+        "subtotal_credits": number(max(per_task, batch_total, bound_image_upper) + bgm_total
+                                   + bgm_provisional_total + Decimal(str(speech["exact_credits"]))),
     }
 
 
@@ -577,6 +752,9 @@ def scan_transaction_states(episode: str) -> dict[str, Any]:
             "transaction_count": sum(states.values()),
             "states": dict(sorted(states.items())),
         }
+    speech = scan_speech_spend(episode)
+    result[AUDIO_TRANSACTION_DIRNAME] = speech
+    unresolved.extend(speech["unresolved_transactions"])
     result["unresolved_transactions"] = unresolved
     return result
 
@@ -666,6 +844,10 @@ def _spend_evidence(episode: str, bgm_transactions_dir: Path | None = None) -> l
                 "at": _parse_utc(payload.get("intent_recorded_at")),
                 "in_flight": state in IN_FLIGHT_TRANSACTION_STATES,
             })
+    for row in scan_speech_spend(episode)["rows"]:
+        rows.append({"source": row["source"], "state": row["state"],
+                     "credits": Decimal(str(row["credits"])),
+                     "at": _parse_utc(row["intent_recorded_at"]), "in_flight": row["in_flight"]})
     return rows
 
 
@@ -898,7 +1080,8 @@ def scan_unevidenced_exposure(episode: str, non_video: dict[str, Any]) -> Decima
         matched = max(0, matched - (len(estimate_rows) - len(uncovered_rows)))
         estimates = [est for _, est in uncovered_rows]
     uncovered = sorted(estimates, reverse=True)[:max(0, len(estimates) - matched)]
-    return sum(uncovered, Decimal("0"))
+    return sum(uncovered, Decimal("0")) + Decimal(str(
+        (non_video.get("speech") or {}).get("provisional_credits") or 0))
 
 
 def _statement_video_task_ids() -> set[str]:
@@ -937,6 +1120,21 @@ def reserve_credits(episode: str, planned: Decimal, reservation_id: str,
         recorded = video_credits + non_video_credits
         pending_exposure = scan_unevidenced_exposure(episode, non_video)
         projected = recorded + active_reserved + pending_exposure + planned
+        # Report the locked check, not the earlier optimistic build_report scan.
+        accounting = {
+            "basis": "ATOMIC_RESERVATION_CHECK_BEFORE_NEW_RESERVATION",
+            "reservations_before": current_reservations,
+            "video_credits": number(video_credits),
+            "non_video_credits": number(non_video_credits),
+            "recorded_total_credits": number(recorded),
+            "active_reserved_credits": number(active_reserved),
+            "pending_exposure_credits": number(pending_exposure),
+            "projected_total_credits": number(projected),
+            "headroom_credits": number(cap - recorded - active_reserved - pending_exposure),
+        }
+        if non_video.get("speech", {}).get("unresolved_transactions"):
+            return {"reserved": False, "reason": "AUDIO_CHARGE_UNRESOLVED",
+                    "accounting_snapshot": accounting}
         if projected > cap:
             return {
                 "reserved": False,
@@ -947,6 +1145,7 @@ def reserve_credits(episode: str, planned: Decimal, reservation_id: str,
                 "planned": number(planned),
                 "projected": number(projected),
                 "cap": number(cap),
+                "accounting_snapshot": accounting,
             }
         # Write reservation
         reservation = {
@@ -964,6 +1163,7 @@ def reserve_credits(episode: str, planned: Decimal, reservation_id: str,
             "reservation_id": reservation_id,
             "credits": number(planned),
             "projected_after_reserve": number(projected),
+            "accounting_snapshot": accounting,
         }
 
 
@@ -1080,8 +1280,18 @@ def build_report(
     if reserve_if_pass and planned is not None and not failures:
         rid = reservation_id or str(uuid.uuid4())
         reservation_result = reserve_credits(episode, planned, rid, Decimal(cap))
+        atomic = reservation_result.get("accounting_snapshot") or {}
+        if atomic:
+            reservations_scan = atomic["reservations_before"]
+            video_credits = Decimal(str(atomic["video_credits"]))
+            non_video_credits = Decimal(str(atomic["non_video_credits"]))
+            recorded = Decimal(str(atomic["recorded_total_credits"]))
+            active_reserved = Decimal(str(atomic["active_reserved_credits"]))
+            pending_exposure = Decimal(str(atomic["pending_exposure_credits"]))
+            projected = Decimal(str(atomic["projected_total_credits"]))
+            headroom = Decimal(str(atomic["headroom_credits"]))
         if not reservation_result.get("reserved"):
-            # Reservation failed after check passed: re-read and report
+            # Reservation failed after check passed: report the locked snapshot.
             failures.append(f"RESERVATION_FAILED:{reservation_result.get('reason')}")
 
     status = "PASS" if not failures else "BLOCKED"
@@ -1097,6 +1307,8 @@ def build_report(
         "status": status,
         "failures": failures,
         "spend": {
+            "snapshot_basis": ((reservation_result or {}).get("accounting_snapshot") or {}).get(
+                "basis", "PRECHECK_SCAN"),
             "video_credits": number(video_credits),
             "non_video_credits": number(non_video_credits),
             "recorded_total_credits": number(recorded),
@@ -1108,9 +1320,12 @@ def build_report(
             "headroom_credits": number(headroom),
             "accounting_complete": (
                 bool(video.get("actual_total_complete"))
+                and not pending_exposure
                 and not non_video["successful_attempts_with_unknown_cost"]
                 and not non_video["bgm_provisional_rows"]
                 and not non_video["bgm_unresolved_transactions"]
+                and not non_video["speech"]["provisional_credits"]
+                and not non_video["speech"]["unresolved_transactions"]
                 and not transactions["unresolved_transactions"]
             ),
         },

@@ -94,11 +94,15 @@ def binding_role_for(entity_id: str, role: Any = None) -> str:
         return "IDENTITY"
     # SET- is a set piece (build_episode_asset_requirements is_set_piece): bound as a prop plate at S5, so it
     # must not fall through to IDENTITY (urban lab E01 2026-10-23: SET-DESK failed every keyframe precheck)
-    if entity.startswith(("PROP-", "OBJ-", "SET-")):
+    # Authored animal and vehicle cards likewise travel through prop bindings;
+    # neither namespace can own a human face or be relabelled as a character.
+    if entity.startswith(("PROP-", "OBJ-", "SET-", "ANIMAL-", "VEH-")):
         return "PROP"
     # EGSM- is the per-episode global space map (nalu, e.g. EGSM-AQ-E04); it was falling through to
     # IDENTITY and failed every keyframe of 401286 《阿Q正传》 E04 (2026-10-16)
-    if entity.startswith(("GSM-", "EGSM-", "LOC-", "SUBSPACE-", "ROOM-", "ZONE-", "FIXED-", "ANGLE-")):
+    # GLOBAL- is also an authored episode-global map namespace.  It is geometry,
+    # never a face owner; preserve the pre-submit role/namespace cross-check.
+    if entity.startswith(("GSM-", "EGSM-", "GLOBAL-", "LOC-", "SUBSPACE-", "ROOM-", "ZONE-", "FIXED-", "ANGLE-")):
         return "NON_IDENTITY"
     return "IDENTITY"
 

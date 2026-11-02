@@ -14,9 +14,10 @@ import copy
 import hashlib
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from PIL import Image, ImageDraw, ImageFont
+if TYPE_CHECKING:
+    from PIL import Image, ImageDraw, ImageFont
 
 try:
     from global_space_layout_gate import content_sha256
@@ -49,6 +50,8 @@ def write_json(path: Path, value: Any) -> None:
 
 
 def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    from PIL import ImageFont
+
     candidates = [
         "/System/Library/Fonts/PingFang.ttc",
         "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
@@ -92,11 +95,21 @@ def draw_arrow(draw: ImageDraw.ImageDraw, points: list[list[float]], width: floa
     draw.polygon([end, left, right], fill=color)
 
 
+def authoritative_geometry_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Do not draw inferred slots/endpoints as authored world geometry."""
+    return [r for r in rows if r.get('position_authority') != 'ILLUSTRATIVE_NOT_AUTHORITATIVE'
+            and r.get('visibility_scope', 'VISIBLE_AT_START') == 'VISIBLE_AT_START']
+
+
 def render_map(
     space_map: dict[str, Any], destination: Path, *, title: str,
     subspace: dict[str, Any] | None = None, blocking: dict[str, Any] | None = None,
     end_blocking: dict[str, Any] | None = None, trajectories: list[dict[str, Any]] | None = None,
 ) -> None:
+    # Pure geometry validation is part of portable core; Pillow is required
+    # only when actually rasterizing an image, never to import those helpers.
+    from PIL import Image, ImageDraw
+
     destination.parent.mkdir(parents=True, exist_ok=True)
     image = Image.new("RGB", CANVAS, (242, 239, 230))
     overlay = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
@@ -147,21 +160,27 @@ def render_map(
     draw = ImageDraw.Draw(image, "RGBA")
     start_rows = [*((blocking or {}).get("characters") or []), *((blocking or {}).get("props") or [])]
     end_rows = [*((end_blocking or {}).get("characters") or []), *((end_blocking or {}).get("props") or [])]
-    for row in start_rows:
+    all_geometry = start_rows + end_rows + list(trajectories or [])
+    omitted = len(all_geometry) - len(authoritative_geometry_rows(all_geometry))
+    for row in authoritative_geometry_rows(start_rows):
         entity = row.get("character_id") or row.get("prop_id")
         x, y = transform(row["position"], width, depth)
         draw.ellipse((x - 20, y - 20, x + 20, y + 20), fill=(20, 101, 153, 235), outline=(255, 255, 255, 255), width=3)
         draw.text((x + 25, y - 17), f"S:{entity}", font=small_font, fill=(20, 70, 110, 255))
-    for row in end_rows:
+    for row in authoritative_geometry_rows(end_rows):
         entity = row.get("character_id") or row.get("prop_id")
         x, y = transform(row["position"], width, depth)
         draw.rectangle((x - 17, y - 17, x + 17, y + 17), fill=(31, 138, 91, 225), outline=(255, 255, 255, 255), width=3)
         draw.text((x + 22, y - 16), f"E:{entity}", font=small_font, fill=(20, 91, 59, 255))
-    for index, row in enumerate(trajectories or []):
+    for index, row in enumerate(authoritative_geometry_rows(trajectories or [])):
         points = [row["start"], *(row.get("waypoints") or []), row["end"]]
         draw_arrow(draw, points, width, depth, ((207, 53, 46, 245) if index % 2 == 0 else (120, 65, 170, 245)), 10)
 
     footer = "蓝圆=起点  绿方=终点  红/紫线=动作轨迹  黄框=镜头可运动子空间  三角=机位"
+    if omitted:
+        draw.text((80, CANVAS[1] - 135),
+                  "默认点/推测轨迹不绘制；站位与道具状态以本镜作者声明为准，非测量图。",
+                  font=small_font, fill=(54, 58, 62, 255))
     draw.text((80, CANVAS[1] - 90), footer, font=body_font, fill=(54, 58, 62, 255))
     image.convert("RGB").save(destination, format="PNG", optimize=True)
 
@@ -175,6 +194,8 @@ def media(path: Path, kind: str, **extra: Any) -> dict[str, Any]:
 
 
 def build(template: dict[str, Any], plan: dict[str, Any], asset_dir: Path) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    from PIL import Image
+
     authority = copy.deepcopy(template)
     tasks = copy.deepcopy(plan)
     places = authority.get("space_maps") or []

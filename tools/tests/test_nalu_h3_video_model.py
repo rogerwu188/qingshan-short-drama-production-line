@@ -85,6 +85,25 @@ class H3EnglishContractTests(unittest.TestCase):
         u["model"], u["resolution"] = "MiniMax-H3", "768p"
         return u
 
+    def test_planning_translation_does_not_require_unmade_frame_but_final_does(self):
+        from tools.tests.test_shared_video_execution_compiler import _unit
+        unit = _unit()
+        unit["model"] = "MiniMax-H3"
+        prop = unit["ordered_prompt_specs"][0]["props"][0]
+        prop.pop("start_frame_visual_confirmation")
+        prop["state"].pop("start_frame_visual_confirmation", None)
+        original = deepcopy(unit)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "answers.json"
+            pending = io.bind_or_request([unit], path, preproduction_only=True)
+            self.assertEqual(len(pending), 1)
+            self.assertEqual(unit, original)
+            with self.assertRaisesRegex(ValueError, "START_FRAME_PROP_STATE_NOT_VISUALLY_CONFIRMED"):
+                io.bind_or_request([unit], path)
+            del prop["state"]["entry"]["owner"]
+            with self.assertRaisesRegex(ValueError, "PROP_STATE_FIELDS_MISSING"):
+                io.bind_or_request([unit], path, preproduction_only=True)
+
     def test_request_answer_render_and_stale_detection(self):
         with tempfile.TemporaryDirectory() as d:
             answers_path = Path(d) / "E01_H3_ENGLISH_CONTRACTS.json"
@@ -123,6 +142,100 @@ class H3EnglishContractTests(unittest.TestCase):
         self.assertTrue(any("CHINESE_TEXT" in p for p in out["problems"]))
         self.assertTrue(any("beats:COUNT" in p for p in out["problems"]))
         self.assertNotIn("h3_provider_english_contract", unit)
+
+
+class H3SpatialTranslationIdentifierTests(unittest.TestCase):
+    """The optional shot identifier is metadata, never English prose to invent."""
+
+    def unit(self, shot_id=""):
+        unit = vpc._unit(dialogue="白鲤：我们先走吧。")
+        unit["resolution"] = "768p"
+        role = unit["ordered_prompt_specs"][0]["role_semantic_disambiguation"]
+        role["speaker_gaze_target"] = "OFFSCREEN_DOWN"
+        if shot_id:
+            role["shot_id"] = shot_id
+        return unit
+
+    def answer(self, unit):
+        row = io.request_row(unit)
+        english = _fill(row["english"])
+        english["spatial_dialogue"][0] = {
+            "shot_id": row["source"]["spatial_dialogue"][0]["shot_id"],
+            "speaker_gaze_target": "Baili looks down at the ground.",
+        }
+        answer = {"execution_semantics_sha256": row["execution_semantics_sha256"], "english": english}
+        return row, answer
+
+    def test_optional_empty_spatial_id_can_be_empty_or_omitted_in_real_render(self):
+        for omit in (False, True):
+            with self.subTest(omit=omit):
+                unit = self.unit()
+                row, answer = self.answer(unit)
+                self.assertEqual(row["source"]["spatial_dialogue"][0]["shot_id"], "")
+                if omit:
+                    answer["english"]["spatial_dialogue"][0].pop("shot_id")
+                self.assertIsNone(io.apply_answers(unit, {"units": {row["answer_key"]: answer}}))
+                self.assertIn("Baili looks down at the ground.", compile_model_prompt(unit))
+
+    def test_source_id_is_prefilled_and_exact_not_translated(self):
+        sid = "E45-S01-01"
+        unit = self.unit(sid)
+        row, answer = self.answer(unit)
+        self.assertEqual(row["english"]["spatial_dialogue"][0]["shot_id"], sid)
+        self.assertIsNone(io.apply_answers(unit, {"units": {row["answer_key"]: answer}}))
+        self.assertIn("Baili looks down at the ground.", compile_model_prompt(unit))
+        for wrong in ("", "ANOTHER-SHOT", "translated scene one", None):
+            with self.subTest(wrong=wrong):
+                changed = deepcopy(answer)
+                if wrong is None:
+                    changed["english"]["spatial_dialogue"][0].pop("shot_id")
+                else:
+                    changed["english"]["spatial_dialogue"][0]["shot_id"] = wrong
+                failure = io.apply_answers(self.unit(sid), {"units": {row["answer_key"]: changed}})
+                self.assertEqual(failure["reason"], "ANSWER_INVALID")
+        unit["h3_provider_english_contract"]["spatial_dialogue"][0]["shot_id"] = "ANOTHER-SHOT"
+        with self.assertRaisesRegex(ValueError, "SPATIAL_SHOT_MISMATCH"):
+            compile_model_prompt(unit)
+
+    def test_empty_source_id_cannot_be_fabricated_or_translated(self):
+        unit = self.unit()
+        row, answer = self.answer(unit)
+        answer["english"]["spatial_dialogue"][0]["shot_id"] = "ANOTHER-SHOT"
+        failure = io.apply_answers(unit, {"units": {row["answer_key"]: answer}})
+        self.assertEqual(failure["reason"], "ANSWER_INVALID")
+        self.assertNotIn("h3_provider_english_contract", unit)
+
+    def test_spatial_prose_is_still_required_and_english(self):
+        for bad in (None, "", "看向地面"):
+            with self.subTest(bad=bad):
+                unit = self.unit()
+                row, answer = self.answer(unit)
+                if bad is None:
+                    answer["english"]["spatial_dialogue"][0].pop("speaker_gaze_target")
+                else:
+                    answer["english"]["spatial_dialogue"][0]["speaker_gaze_target"] = bad
+                failure = io.apply_answers(unit, {"units": {row["answer_key"]: answer}})
+                self.assertEqual(failure["reason"], "ANSWER_INVALID")
+                self.assertTrue(any("speaker_gaze_target:" in p for p in failure["problems"]))
+
+    def test_source_shot_id_change_rejects_prior_answer(self):
+        unit = self.unit()
+        row, answer = self.answer(unit)
+        unit["ordered_prompt_specs"][0]["role_semantic_disambiguation"]["shot_id"] = "E45-S01-02"
+        pending = io.apply_answers(unit, {"units": {row["answer_key"]: answer}})
+        self.assertEqual(pending["reason"], "ANSWER_INVALID")
+        self.assertIn("english.spatial_dialogue[0].shot_id:IDENTIFIER_MISMATCH", pending["problems"])
+        self.assertNotIn("h3_provider_english_contract", unit)
+
+    def test_source_action_change_still_invalidates_sha_binding(self):
+        unit = self.unit()
+        row, answer = self.answer(unit)
+        self.assertIsNone(io.apply_answers(unit, {"units": {row["answer_key"]: answer}}))
+        unit["ordered_prompt_specs"][0]["action"]["primary_action"] = "白鲤放下车帘并后退半步"
+        with self.assertRaisesRegex(ValueError, "SOURCE_SHA_MISMATCH"):
+            compile_model_prompt(unit)
+        pending = io.apply_answers(unit, {"units": {row["answer_key"]: answer}})
+        self.assertEqual(pending["reason"], "STALE_SOURCE_CHANGED")
 
 
 if __name__ == "__main__":

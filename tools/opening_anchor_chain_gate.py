@@ -232,6 +232,8 @@ def validate_opening_anchor_chain(task: dict[str, Any]) -> list[str]:
         if boundary_class != "HARD_CONTINUATION":
             failures.append(f"EVENT_BOUNDARY_CLASS_INVALID:{unit_id}")
             return list(dict.fromkeys(failures))
+        if contract.get("previous_unit_id") != decision.get("previous_unit_id"):
+            failures.append(f"PREVIOUS_REAL_FINAL_FRAME_PREDECESSOR_MISMATCH:{unit_id}")
     scene_first = machine.get("scene_first_unit")
     if scene_first is None:
         scene_first = task.get("scene_first_unit")

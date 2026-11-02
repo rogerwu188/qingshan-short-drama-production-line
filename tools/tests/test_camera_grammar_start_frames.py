@@ -39,6 +39,86 @@ W = 768.0
 
 
 class FixedElementRuleTests(unittest.TestCase):
+    def test_scoped_map_context_preserves_authored_visible_and_offscreen_requirements(self):
+        plan = {"shot_scale": "WIDE", "start_framing":
+                "双人全身固定画框，近处地面须可见；高处巨石在画外。"}
+        scope = cg.mapped_fixed_element_scope(plan)
+        rule = cg.fixed_element_rule("WIDE", scope=scope, camera_plan=plan)
+        self.assertEqual(rule["mode"], "AUTHOR_FRAME_SCOPE")
+        self.assertEqual(rule["authored_start_framing"], plan["start_framing"])
+        self.assertEqual(rule["mapped_element_scope"]["source"], "GLOBAL_SPACE_MAP_ZONE_MEMBERSHIP")
+        line = bkm.fixed_elements_prompt_line(rule, "FIXED-GROUND；FIXED-ROCK")
+        self.assertIn("FIXED-GROUND；FIXED-ROCK", line)  # topology is not deleted
+        self.assertIn("不是本镜必见清单", line)
+        self.assertIn("明确要求可见的元素须可见", line)
+        self.assertIn("明确画外的元素不入画", line)
+        self.assertNotIn("必须全部出现", line)
+        actual = bkm.keyframe_framing_rule(SimpleNamespace(contract=STAMPED, episode="E03"),
+            {"shot_size": "WIDE"}, {"camera_plan": plan}, {"fixed_element_scope": scope})
+        self.assertEqual(actual, rule)
+        # A legacy task stays legacy even when its writer happens to have a camera plan.
+        self.assertEqual(bkm.keyframe_framing_rule(SimpleNamespace(contract=STAMPED, episode="E03"),
+            {"shot_size": "WIDE"}, {"camera_plan": plan})["mode"], "ALL_MAPPED")
+
+    def test_scope_requires_the_exact_authored_camera_source(self):
+        plan = {"start_framing": "高处巨石在画外"}
+        scope = cg.mapped_fixed_element_scope(plan)
+        self.assertIsNone(cg.mapped_fixed_element_scope({}))
+        for bad_scope, bad_plan in ((scope, {}),
+                (scope, {"start_framing": "高处巨石须可见"}),
+                ({**scope, "source": "MODEL_GUESSED_VISIBLE"}, plan)):
+            with self.subTest(scope=bad_scope, plan=bad_plan), self.assertRaisesRegex(
+                    ValueError, "FIXED_ELEMENT_SCOPE_SOURCE_MISMATCH"):
+                cg.fixed_element_rule("WIDE", scope=bad_scope, camera_plan=bad_plan)
+
+    def test_real_subspace_builder_marks_context_without_removing_topology(self):
+        from tools.tests.test_spatial_dialogue_contract import AuthoredMapBlockingTests
+        import build_nalu_preproduction as pre
+        contract, gsm, _mapping = AuthoredMapBlockingTests().fixture()
+        gsm["space_maps"][0]["rooms"][0]["fixed_elements"] = [
+            {"element_id": "FIXED-GROUND", "zone_id": "ZONE-1", "position": [2, 5]},
+            {"element_id": "FIXED-ROCK", "zone_id": "ZONE-1", "position": [8, 8]}]
+        contract["camera_grammar_policy"] = "CAMERA_GRAMMAR_V1"
+        for shot in contract["shots"]:
+            shot["prompt_spec"]["camera_plan"] = {"start_framing": "平地双人全身；远处高台在画外。"}
+        tasks, _ = pre.build_subspace_tasks(contract, pre.SpaceIndex(gsm), "E99")
+        for shot, task in zip(contract["shots"], tasks):
+            sub = task["subspace_layout"]
+            self.assertTrue(sub["visible_fixed_element_ids"])
+            self.assertEqual(sub["fixed_element_scope"], cg.mapped_fixed_element_scope(
+                shot["prompt_spec"]["camera_plan"]))
+        contract["camera_grammar_policy"] = "LEGACY_FORCED_MOTION"
+        legacy, _ = pre.build_subspace_tasks(contract, pre.SpaceIndex(gsm), "E99")
+        for current, old in zip(tasks, legacy):
+            self.assertEqual(current["subspace_layout"]["visible_fixed_element_ids"],
+                             old["subspace_layout"]["visible_fixed_element_ids"])
+            self.assertNotIn("fixed_element_scope", old["subspace_layout"])
+
+    def test_q1_reads_same_manifest_scope_and_keeps_unmarked_legacy_rules(self):
+        import nalu_qa_common as nqa
+        plan = {"start_framing": "平地全身；高处巨石在画外。"}
+        scope = cg.mapped_fixed_element_scope(plan)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            exp = object.__new__(nqa.Expectations)
+            exp.episode, exp.contract = "E03", STAMPED
+            exp.p = SimpleNamespace(anchor_plan=root / "anchors.json", preprod=root,
+                                    keyframe=lambda sid: root / f"{sid}.png")
+            exp.shots = {"S1": {"shot_size": "WIDE", "prompt_spec": {"camera_plan": plan}}}
+            exp.units = {"U1": {"editorial_shot_ids": ["S1"]}}
+            exp.character_name_to_id = lambda: {}
+            exp.seq19_expectations = lambda *_: {}
+            manifest = root / "E03_KEYFRAME_IMAGE_MANIFEST_V1.json"
+            for marked in (True, False):
+                sub = {"fixed_element_scope": scope} if marked else {}
+                manifest.write_text(json.dumps({"tasks": [{"shot_id": "S1", "subspace_layout": sub}]}))
+                rule = exp.keyframe_items()[0]["expectations"]["fixed_element_rule"]
+                expected = cg.fixed_element_rule("WIDE", scope=scope if marked else None, camera_plan=plan)
+                self.assertEqual(rule, expected)
+            self.assertIn("AUTHOR_FRAME_SCOPE", vrp.SCALE_AWARE_SPACE_ANCHORS_QUESTION)
+            self.assertIn("explicitly required elements must show", vrp.SCALE_AWARE_SPACE_ANCHORS_QUESTION)
+            self.assertIn("explicitly offscreen elements must stay offscreen", vrp.SCALE_AWARE_SPACE_ANCHORS_QUESTION)
+
     def test_modes_by_scale(self):
         for scale in ("CLOSE_UP", "EXTREME_CLOSE_UP", "MEDIUM_CLOSE_UP", "medium close-up"):
             self.assertEqual(cg.fixed_element_rule(scale)["mode"], "NONE_REQUIRED", scale)

@@ -246,11 +246,64 @@ class CoreConfirmedAssetPlanTests(unittest.TestCase):
         self.layers["directing_script"].write_text("changed directions")
         self.assert_blocked_without_child("SCRIPT_EVIDENCE")
 
-    def test_subset_cannot_add_unconfirmed_subject_or_derived_view(self):
+    def test_subset_cannot_add_unconfirmed_subject_or_unknown_view(self):
         for subset in ("CHAR-LEAD,CHAR-UNCONFIRMED", "CHAR-LEAD__FRONT", "CHAR-LEAD,,PROP-A"):
             with self.subTest(subset=subset):
                 self.ctx.args.s3_subjects = subset
                 self.assert_blocked_without_child("S3_SUBJECTS_")
+
+    def _write_card_requirements(self, rows):
+        path = self.runtime / "preproduction/E01/asset_requirements.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"assets": {"characters": rows}}))
+        self.ctx.p.asset_requirements = path
+        return path
+
+    def test_confirmed_character_declared_canonical_views_reach_same_paid_dispatcher(self):
+        self._write_card_requirements([{
+            "asset_id": "CHAR-LEAD", "specification": {"card_deliverables": [
+                "FULL_BODY_STANDING", "FRONT_NEUTRAL_HEADSHOT", "THREE_QUARTER_BUST"]},
+        }])
+        self.ctx.args.s3_subjects = "CHAR-LEAD__FRONT_NEUTRAL_HEADSHOT,CHAR-LEAD__THREE_QUARTER_BUST"
+        budget = []
+        self.ctx.budget_check = lambda *args, **kwargs: (
+            budget.append((args, kwargs)) or {"exit_code": 0, "budget_verdict": {}})
+        status, detail = self.dispatch()
+        self.assertEqual(status, pipeline.PASS, detail)
+        self.assertEqual(len(self.calls), 1)
+        self.assertTrue(self.calls[0]["paid"])
+        self.assertEqual(len(budget), 1)  # the existing budget gate is not bypassed
+
+    def test_auxiliary_view_requires_exact_approved_character_and_declared_standard_view(self):
+        self._write_card_requirements([
+            {"asset_id": "CHAR-LEAD", "specification": {"card_deliverables": [
+                "FRONT_NEUTRAL_HEADSHOT", "INVENTED_VIEW"]}},
+            {"asset_id": "CHAR-OTHER", "specification": {"card_deliverables": [
+                "FRONT_NEUTRAL_HEADSHOT"]}},
+            {"asset_id": "PROP-A", "specification": {"card_deliverables": [
+                "FRONT_NEUTRAL_HEADSHOT"]}},
+        ])
+        for subset in (
+            "CHAR-LEAD__THREE_QUARTER_BUST",  # canonical, but not declared for this character
+            "CHAR-LEAD__INVENTED_VIEW",       # declared, but not a canonical bootstrap view
+            "CHAR-LEAD__FULL_BODY_STANDING",  # base task keeps its exact entity id
+            "CHAR-LEAD-OTHER__FRONT_NEUTRAL_HEADSHOT",
+            "CHAR-OTHER__FRONT_NEUTRAL_HEADSHOT",  # AR is not authorization
+            "PROP-A__FRONT_NEUTRAL_HEADSHOT",     # confirmed prop is not a character
+            "CHAR-LEAD__FRONT_NEUTRAL_HEADSHOT__EXTRA",
+        ):
+            with self.subTest(subset=subset):
+                self.ctx.args.s3_subjects = subset
+                self.assert_blocked_without_child("S3_SUBJECTS_OUTSIDE_CONFIRMED_PLAN")
+
+    def test_auxiliary_view_missing_or_malformed_requirements_stays_blocked(self):
+        self.ctx.args.s3_subjects = "CHAR-LEAD__FRONT_NEUTRAL_HEADSHOT"
+        self.assert_blocked_without_child("S3_SUBJECTS_OUTSIDE_CONFIRMED_PLAN")
+        self._write_card_requirements([{
+            "asset_id": "CHAR-LEAD", "specification": {
+                "card_deliverables": "FRONT_NEUTRAL_HEADSHOT"},
+        }])
+        self.assert_blocked_without_child("S3_SUBJECTS_OUTSIDE_CONFIRMED_PLAN")
 
     def test_core_layer_override_and_foreign_scope_cannot_borrow_confirmation(self):
         original = self.layers["directing_script"]
@@ -261,6 +314,48 @@ class CoreConfirmedAssetPlanTests(unittest.TestCase):
         self.layers["directing_script"] = original
         self.ctx.p.scope["scope_id"] = "FOREIGN"
         self.assert_blocked_without_child("SCOPE_DIFFERS_FROM_CORE")
+
+    def _declare_sheets_and_reconfirm_fixture(self, **fields):
+        path = self.layers["generation_contract"]
+        contract = json.loads(path.read_text())
+        contract.update({"camera_grammar_policy": "CAMERA_GRAMMAR_V1", **fields})
+        path.write_text(json.dumps(contract))
+        receipt = self.runtime / "runtime/pipeline_logs/E01/S2_PREPRODUCTION_RECEIPT.json"
+        evidence = json.loads(receipt.read_text())
+        evidence["generation_contract_sha256"] = self.asset_runtime.sha256(path)
+        receipt.write_text(json.dumps(evidence))
+        self.asset_runtime.record_asset_plan(self.runtime, "E01", self.plan)
+        self.confirmation, self.receipt = self.fixture._confirm_valid_plan(self.runtime, self.plan)
+
+    def test_declared_approved_character_sheet_reaches_paid_dispatcher(self):
+        self._declare_sheets_and_reconfirm_fixture()
+        self.ctx.args.s3_subjects = "CHAR-LEAD__MULTIVIEW_REFERENCE_SHEET"
+        status, detail = self.dispatch()
+        self.assertEqual(status, pipeline.PASS, detail)
+        self.assertEqual(len(self.calls), 1)
+
+    def test_sheet_unknown_character_state_suffix_or_prop_stays_blocked(self):
+        self._declare_sheets_and_reconfirm_fixture()
+        for subset in ("CHAR-OTHER__MULTIVIEW_REFERENCE_SHEET",
+                       "CHAR-LEAD__MULTIVIEW_REFERENCE_SHEET__UNKNOWN",
+                       "CHAR-LEAD__MULTIVIEW_REFERENCE_SHEET_EXTRA",
+                       "PROP-A__MULTIVIEW_REFERENCE_SHEET"):
+            with self.subTest(subset=subset):
+                self.ctx.args.s3_subjects = subset
+                self.assert_blocked_without_child("S3_SUBJECTS_OUTSIDE_CONFIRMED_PLAN")
+
+    def test_sheet_opt_out_stays_blocked(self):
+        self._declare_sheets_and_reconfirm_fixture(character_reference_sheet="NONE")
+        self.ctx.args.s3_subjects = "CHAR-LEAD__MULTIVIEW_REFERENCE_SHEET"
+        self.assert_blocked_without_child("S3_SUBJECTS_OUTSIDE_CONFIRMED_PLAN")
+
+    def test_declared_sheet_state_is_exact_not_arbitrary_suffix(self):
+        self._declare_sheets_and_reconfirm_fixture(character_entities=[{
+            "character_id": "CHAR-LEAD", "state_variants": {"one arm": "left arm missing"}}])
+        self.ctx.args.s3_subjects = "CHAR-LEAD__MULTIVIEW_REFERENCE_SHEET__ONE_ARM"
+        status, detail = self.dispatch()
+        self.assertEqual(status, pipeline.PASS, detail)
+        self.assertEqual(len(self.calls), 1)
 
     def test_persisted_episode_scope_cannot_be_downgraded_by_environment(self):
         self.ctx.config = {}

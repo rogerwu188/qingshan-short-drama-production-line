@@ -178,6 +178,7 @@ def plan_rows(contract: dict[str, Any], library: dict[str, Any], *, episode: str
             head = _harvested(plates_dir, episode, f"{cid}__FRONT_NEUTRAL_HEADSHOT")
             if base is None:
                 base = _locked_view(library_row, "FULL_BODY_STANDING")
+            if head is None:
                 head = _locked_view(library_row, "FRONT_NEUTRAL_HEADSHOT")
             if base is None:
                 (deferred if cid in new_subject_ids else skipped).append({

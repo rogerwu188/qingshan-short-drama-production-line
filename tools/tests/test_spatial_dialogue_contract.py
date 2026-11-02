@@ -259,5 +259,208 @@ class AuthoredMapBlockingTests(unittest.TestCase):
             self.pre.build_subspace_tasks(contract, self.pre.SpaceIndex(gsm), 'E99')
 
 
+class H3SpatialFinalProjectionTests(unittest.TestCase):
+    """Synthetic fixtures exercise the real compiler and both final H3 renderers."""
+
+    @staticmethod
+    def compiled_fixture(style):
+        from tools.tests.test_shared_video_execution_compiler import _unit
+        from tools.h3_provider_english_contract import bind_h3_provider_english_contract
+        unit = _unit('MiniMax-H3')
+        if style:
+            unit['h3_prompt_style'] = style
+        role = unit['ordered_prompt_specs'][0]['role_semantic_disambiguation']
+        role.update(dialogue_speaker='蒙面人', dialogue_speaker_id='CHAR-MASKED',
+                    dialogue_listener='陈迹', dialogue_listener_id='CHAR-CHENJI', lip_owner_id='CHAR-MASKED',
+                    entity_names={'CHAR-MASKED': '蒙面人', 'CHAR-CHENJI': '陈迹'},
+                    speaker_facing_direction='身体朝向陈迹', speaker_gaze_target='OFFSCREEN_DOWN',
+                    listener_position_relative_to_speaker='站在蒙面人左侧',
+                    listener_facing_direction='身体朝向蒙面人', listener_gaze_target='OFFSCREEN_DOWN')
+        translated = {
+            'speaker_facing_direction': 'The attacker turns the torso toward Chen Ji',
+            'speaker_gaze_target': 'The attacker looks down at the floor',
+            'listener_position_relative_to_speaker': 'Chen Ji stands to the left of the attacker',
+            'listener_facing_direction': 'Chen Ji faces the attacker',
+            'listener_gaze_target': 'Chen Ji looks downward',
+        }
+        bind_h3_provider_english_contract(unit, {
+            'identity_prop_fact': 'Chen Ji and a masked attacker, one blade and one table',
+            'space_weather_fact': 'Night inn by the north window',
+            'beats': [{'entry_state': 'attacker lands; Chen stands', 'primary_action': 'attacker thrusts blade hard',
+                       'contact_point': 'blade strikes left forearm', 'force_feedback': 'Chen recoils into table',
+                       'exit_state': 'Chen reaches table corner', 'microexpression_cue': 'pupils tighten once'}],
+            'sounds': {'ambience': ['rain outside'], 'foley': ['cloth and wood friction'],
+                       'action_sound': ['blade whoosh and impact']},
+            'environment_motion': [], 'negative_constraints': ['No extra people', 'No malformed limbs'],
+            'spatial_dialogue': [translated],
+        })
+        return unit, translated
+
+    def test_real_compiler_preserves_each_declared_field_and_covers_actual_text(self):
+        from tools.video_prompt_compiler import compile_model_prompt, compile_receipt
+        from tools.video_execution_plan_compiler import compile_video_execution_plan
+        from tools.h3_english_contract_io import request_row
+        for style in ('', 'DIRECTOR_PROMPT_V2'):
+            with self.subTest(style=style):
+                unit, translated = self.compiled_fixture(style)
+                before = deepcopy(unit)
+                plan = compile_video_execution_plan(unit)
+                self.assertTrue(request_row(unit, plan)['source']['spatial_dialogue'])
+                prompt = compile_model_prompt(unit)
+                receipt = compile_receipt(unit['unit_id'])['provider_semantic_coverage_receipt']
+                self.assertEqual(unit, before)
+                self.assertEqual(receipt['status'], 'PASS')
+                coverage = {row['fact_id']: row['covered'] for row in receipt['coverage_rows']}
+                for key, value in translated.items():
+                    self.assertEqual(prompt.count(value), 1)
+                    self.assertTrue(coverage[f'SPATIAL_DIALOGUE.1.{key.upper()}'])
+
+    def test_missing_translation_or_wrong_shot_fails_without_generic_fallback(self):
+        from tools.video_prompt_compiler import compile_model_prompt
+        for style in ('', 'DIRECTOR_PROMPT_V2'):
+            for change, error in (
+                (lambda row: row.pop('speaker_gaze_target'), 'SPATIAL_FIELD_MISSING'),
+                (lambda row: row.update(speaker_gaze_target=''), 'SPATIAL_FIELD_MISSING'),
+                (lambda row: row.update(speaker_gaze_target=['down']), 'SPATIAL_FIELD_MISSING'),
+                (lambda row: row.update(speaker_gaze_target='看向地面'), 'CONTRACT_CJK'),
+                (lambda row: row.update(shot_id='ANOTHER-SHOT'), 'SPATIAL_SHOT_MISMATCH'),
+            ):
+                with self.subTest(style=style, error=error):
+                    unit, _ = self.compiled_fixture(style)
+                    change(unit['h3_provider_english_contract']['spatial_dialogue'][0])
+                    with self.assertRaisesRegex(ValueError, error):
+                        compile_model_prompt(unit)
+
+    def test_coverage_rejects_a_declared_field_removed_from_final_text(self):
+        from tools import h3_provider_prompt_renderer as renderer
+        from tools.video_prompt_compiler import compile_model_prompt
+        original = renderer.spatial_staging_by_source
+        for style in ('', 'DIRECTOR_PROMPT_V2'):
+            unit, translated = self.compiled_fixture(style)
+            def drop_gaze(plan, contract):
+                rows = original(plan, contract)
+                rows[1]['clause'] = rows[1]['clause'].replace(translated['speaker_gaze_target'], '')
+                return rows  # retain the evidence, but deliberately omit its actual text
+            with self.subTest(style=style), patch.object(renderer, 'spatial_staging_by_source', drop_gaze):
+                with self.assertRaisesRegex(ValueError, 'FACT_UNCOVERED:.*SPATIAL_DIALOGUE.1.SPEAKER_GAZE_TARGET'):
+                    compile_model_prompt(unit)
+
+    def test_explicit_gaze_removes_only_generated_defaults_not_dialogue(self):
+        from tools.tests.test_h3_director_prompt_v2 import fixture
+        from tools.h3_provider_prompt_renderer import render_h3_prompt
+        for style in (False, True):
+            unit, plan = fixture(style=style)
+            baseline, _ = render_h3_prompt(unit, plan)
+            source = {'speaker_facing_direction': '身体朝向贝塔', 'speaker_gaze_target': 'OFFSCREEN_DOWN',
+                      'listener_gaze_target': 'OFFSCREEN_DOWN'}
+            english = {'speaker_facing_direction': 'Alpha turns the torso toward Beta',
+                       'speaker_gaze_target': 'Alpha looks down at the table',
+                       'listener_gaze_target': 'Beta looks down at the floor'}
+            unit['ordered_prompt_specs'][0]['role_semantic_disambiguation'].update(source)
+            plan['role_bindings'][0]['spatial_dialogue'] = source
+            unit['h3_provider_english_contract']['spatial_dialogue'] = [english]
+            before = deepcopy((unit, plan))
+            prompt, receipt = render_h3_prompt(unit, plan)
+            self.assertEqual((unit, plan), before)
+            self.assertEqual(receipt['status'], 'PASS')
+            self.assertIn('looks just off the lens', baseline)
+            self.assertNotIn('looks just off the lens', prompt)
+            self.assertNotIn("holding Alpha's gaze", prompt)
+            self.assertEqual(prompt.count('<d>[Chinese] 你好。</d>'), 1)
+            for value in english.values():
+                self.assertIn(value, prompt)
+
+    def test_sparse_multibeat_spatial_is_bound_to_source_not_filtered_row_number(self):
+        from tools.tests.test_h3_shot_scope_v1 import A, B, build
+        from tools.h3_provider_prompt_renderer import render_h3_prompt
+        for style in ('', 'DIRECTOR_PROMPT_V2'):
+            unit, plan = build([{'cast': [A, B], 'speaker': A} for _ in range(3)])
+            if style:
+                unit['h3_prompt_style'] = style
+            translations = []
+            for index, target in ((1, 'the floor'), (2, 'the window')):
+                source = {'speaker_gaze_target': 'OFFSCREEN_DOWN' if index == 1 else 'OFFSCREEN_LEFT'}
+                unit['ordered_prompt_specs'][index]['role_semantic_disambiguation'].update(source)
+                plan['role_bindings'][index]['spatial_dialogue'] = source
+                translations.append({'shot_id': plan['role_bindings'][index]['shot_id'],
+                                     'speaker_gaze_target': f'Alpha looks toward {target}'})
+            unit['h3_provider_english_contract']['spatial_dialogue'] = translations
+            prompt, receipt = render_h3_prompt(unit, plan)
+            lines = ([line for line in prompt.splitlines() if line.startswith(('[0s-', '[3s-', '[6s-'))]
+                     if not style else [line for line in prompt.splitlines() if line.startswith(('0–3 s:', '3–6 s:', '6–9 s:'))])
+            self.assertEqual(len(lines), 3, prompt)
+            self.assertNotIn('Staging:', lines[0])
+            self.assertIn('Alpha looks toward the floor', lines[1])
+            self.assertNotIn('Alpha looks toward the window', lines[1])
+            self.assertIn('Alpha looks toward the window', lines[2])
+            facts = {row['fact_id'] for row in receipt['provider_semantic_coverage_receipt']['coverage_rows']}
+            self.assertIn('SPATIAL_DIALOGUE.2.SPEAKER_GAZE_TARGET', facts)
+            self.assertIn('SPATIAL_DIALOGUE.3.SPEAKER_GAZE_TARGET', facts)
+            self.assertNotIn('SPATIAL_DIALOGUE.1.SPEAKER_GAZE_TARGET', facts)
+
+    def test_offscreen_listener_cue_is_preserved_without_adding_a_visible_listener(self):
+        from tools.tests.test_h3_shot_scope_v1 import A, build
+        from tools.h3_provider_prompt_renderer import render_h3_prompt
+        for style in ('', 'DIRECTOR_PROMPT_V2'):
+            unit, plan = build([{'cast': [A], 'speaker': A}])
+            if style:
+                unit['h3_prompt_style'] = style
+            source = {'offscreen_listener_visual_cues': '画内人物对画外门口说话'}
+            plan['role_bindings'][0]['spatial_dialogue'] = source
+            unit['h3_provider_english_contract']['spatial_dialogue'] = [{
+                'offscreen_listener_visual_cues': 'Alpha addresses the offscreen doorway; the listener stays unseen'}]
+            prompt, _ = render_h3_prompt(unit, plan)
+            self.assertIn('Alpha addresses the offscreen doorway; the listener stays unseen', prompt)
+            self.assertEqual(len(unit['ordered_prompt_specs'][0]['cast']), 1)
+            self.assertNotIn('Beta', prompt)
+
+    def test_mixed_staging_default_uses_current_spec_not_first_same_speaker(self):
+        from tools.tests.test_h3_shot_scope_v1 import A, B, build
+        from tools.tests.test_h3_director_prompt_v2 import CAMERA
+        from tools.h3_provider_prompt_renderer import render_h3_prompt
+        for style in ('', 'DIRECTOR_PROMPT_V2'):
+            unit, plan = build([{'cast': [A, B], 'speaker': A} for _ in range(2)], camera_plan=CAMERA)
+            if style:
+                unit['h3_prompt_style'] = style
+            unit['character_entities'] = [{'character_id': A, 'english_name': 'Alpha'},
+                                          {'character_id': B, 'english_name': 'Beta'}]
+            for index, side in enumerate(('left', 'right')):
+                unit['ordered_prompt_specs'][index]['role_semantic_disambiguation'].update(
+                    dialogue_speaker_id=A, dialogue_listener_id=B, dialogue_listener_screen_side=side)
+            plan['role_bindings'][0]['spatial_dialogue'] = {'speaker_gaze_target': 'OFFSCREEN_DOWN'}
+            unit['h3_provider_english_contract']['spatial_dialogue'] = [
+                {'speaker_gaze_target': 'Alpha looks at the floor'}]
+            prompt, _ = render_h3_prompt(unit, plan)
+            self.assertIn('Alpha looks at the floor', prompt)
+            self.assertIn('Alpha looks just off the lens to the right, at Beta', prompt)
+            self.assertNotIn('Alpha looks just off the lens to the left', prompt)
+
+    def test_staging_requires_an_unambiguous_source_beat_but_no_new_legacy_requirement(self):
+        from tools.tests.test_h3_director_prompt_v2 import fixture
+        from tools.h3_provider_prompt_renderer import render_h3_prompt, spatial_staging_by_source
+        self.assertEqual(spatial_staging_by_source({'beats': [{}]}, {}), {})
+        for invalid in (None, 0, 2, True, '1'):
+            unit, plan = fixture()
+            plan['role_bindings'][0]['spatial_dialogue'] = {'speaker_gaze_target': 'OFFSCREEN_DOWN'}
+            unit['h3_provider_english_contract']['spatial_dialogue'] = [
+                {'speaker_gaze_target': 'Alpha looks at the floor'}]
+            plan['beats'][0]['source_index'] = invalid
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, 'H3_SPATIAL_SOURCE_INDEX_INVALID'):
+                render_h3_prompt(unit, plan)
+
+    def test_position_only_authoring_does_not_invent_mutual_eye_contact(self):
+        from tools.tests.test_h3_director_prompt_v2 import fixture
+        from tools.h3_provider_prompt_renderer import render_h3_prompt
+        unit, plan = fixture()
+        plan['role_bindings'][0]['spatial_dialogue'] = {'listener_position_relative_to_speaker': '在说话人后方'}
+        unit['h3_provider_english_contract']['spatial_dialogue'] = [
+            {'listener_position_relative_to_speaker': 'Beta stands behind Alpha'}]
+        prompt, _ = render_h3_prompt(unit, plan)
+        self.assertIn('Beta stands behind Alpha', prompt)
+        self.assertIn('Beta listens without speaking.', prompt)
+        self.assertNotIn('looks just off the lens', prompt)
+        self.assertNotIn("holding Alpha's gaze", prompt)
+
+
 if __name__ == "__main__":
     unittest.main()

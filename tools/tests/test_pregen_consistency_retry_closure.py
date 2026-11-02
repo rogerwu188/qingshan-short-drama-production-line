@@ -412,6 +412,74 @@ class ReferenceSemanticsPrecheckTest(unittest.TestCase):
         )
         self.assertEqual(report["reference_role_semantics_failures"], [])
 
+    def test_global_map_namespace_is_geometry_not_a_face(self):
+        self.assertEqual(binding_role_for("GLOBAL-TEST-EPISODE"), "NON_IDENTITY")
+        report = precheck_submission_inputs(
+            self._task([
+                {"entity_id": "CHAR-A", "role": "IDENTITY", "path": "a.png"},
+                {"entity_id": "GLOBAL-TEST-EPISODE", "role": "episode_global_space_map", "path": "map.png"},
+            ]), enforce=True,
+        )
+        self.assertEqual(report["reference_role_semantics_failures"], [])
+        self.assertEqual(report["status"], "PASS", report)
+
+    def test_global_map_cannot_be_relabelled_as_character(self):
+        report = precheck_submission_inputs(
+            self._task([
+                {"entity_id": "CHAR-A", "role": "IDENTITY", "path": "a.png"},
+                {"entity_id": "GLOBAL-TEST-EPISODE", "role": "CHARACTER", "path": "map.png"},
+            ]), enforce=True,
+        )
+        self.assertEqual(report["status"], "FAIL")
+        self.assertIn("REFERENCE_ROLE_NAMESPACE_CONFLICT:GLOBAL-TEST-EPISODE", report["reference_role_semantics_failures"])
+        self.assertIn("REFERENCE_IDENTITY_ROLE_NOT_A_CHARACTER:GLOBAL-TEST-EPISODE", report["reference_role_semantics_failures"])
+
+    def test_animal_and_vehicle_namespaces_are_nonhuman_prop_references(self):
+        for entity_id in ("ANIMAL-TEST-INSECT", "ANIMAL-TEST-OXEN", "VEH-TEST-CART"):
+            with self.subTest(entity_id=entity_id):
+                self.assertEqual(binding_role_for(entity_id), "PROP")
+                task = self._task([
+                    {"entity_id": "CHAR-A", "role": "IDENTITY", "path": "a.png"},
+                    {"entity_id": entity_id, "role": "prop", "path": "nonhuman.png"},
+                ])
+                task["canonical_props"] = [entity_id]
+                task["prompt_contract"]["canonical_props"] = [entity_id]
+                report = precheck_submission_inputs(task, enforce=True)
+                self.assertEqual(report["status"], "PASS", report)
+                self.assertEqual(report["reference_role_semantics_failures"], [])
+                scope = build_provider_scope_projection(
+                    visible_character_ids=[], visible_prop_ids=[entity_id],
+                    episode_character_catalog=[], reference_images=task["reference_bindings"][1:],
+                    scene_domain="TEST")
+                binding = scope["reference_identity_bindings"][0]
+                self.assertEqual(binding["binding_role"], "PROP")
+                self.assertFalse(binding["may_define_identity"])
+                self.assertFalse(binding["exclusive_identity_owner"])
+
+    def test_animal_and_vehicle_cannot_be_relabelled_as_human_identity(self):
+        for entity_id in ("ANIMAL-TEST-INSECT", "VEH-TEST-CART"):
+            with self.subTest(entity_id=entity_id):
+                report = precheck_submission_inputs(self._task([
+                    {"entity_id": "CHAR-A", "role": "IDENTITY", "path": "a.png"},
+                    {"entity_id": entity_id, "role": "CHARACTER", "path": "nonhuman.png"},
+                ]), enforce=True)
+                self.assertEqual(report["status"], "FAIL")
+                self.assertIn(f"REFERENCE_ROLE_NAMESPACE_CONFLICT:{entity_id}",
+                              report["reference_role_semantics_failures"])
+                self.assertIn(f"REFERENCE_IDENTITY_ROLE_NOT_A_CHARACTER:{entity_id}",
+                              report["reference_role_semantics_failures"])
+
+    def test_nonhuman_namespace_fix_does_not_exempt_unknown_or_character_ids(self):
+        for entity_id in ("UNKNOWN-TEST", "CHAR-ANIMAL-TEST", "CHAR-VEH-TEST"):
+            with self.subTest(entity_id=entity_id):
+                self.assertEqual(binding_role_for(entity_id), "IDENTITY")
+                report = precheck_submission_inputs(self._task([
+                    {"entity_id": "CHAR-A", "role": "IDENTITY", "path": "a.png"},
+                    {"entity_id": entity_id, "role": "PROP", "path": "other.png"},
+                ]), enforce=True)
+                self.assertIn(f"REFERENCE_ROLE_NAMESPACE_CONFLICT:{entity_id}",
+                              report["reference_role_semantics_failures"])
+
 
 class CauseConfidenceTest(unittest.TestCase):
     """11 — a determinate finding must be distinguishable from an inferred one."""

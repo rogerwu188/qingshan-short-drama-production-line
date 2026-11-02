@@ -43,14 +43,14 @@ def is_h3(unit: dict[str, Any]) -> bool:
     return str(unit.get("model") or "").lower() in {"minimax-h3", "h3"}
 
 
-def plan_for(unit: dict[str, Any]) -> dict[str, Any]:
+def plan_for(unit: dict[str, Any], *, preproduction_only: bool = False) -> dict[str, Any]:
     try:
         from tools.video_execution_plan_compiler import compile_video_execution_plan
     except ModuleNotFoundError:
         from video_execution_plan_compiler import compile_video_execution_plan
     probe = deepcopy(unit)
     probe.pop("h3_provider_english_contract", None)
-    return compile_video_execution_plan(probe)
+    return compile_video_execution_plan(probe, preproduction_only=preproduction_only)
 
 
 def _camera_rows(unit: dict[str, Any], plan: dict[str, Any]) -> list[dict[str, Any]]:
@@ -153,7 +153,9 @@ def request_row(unit: dict[str, Any], plan: dict[str, Any] | None = None) -> dic
         if not values:
             continue
         row_src = {"shot_id": str(role.get("shot_id") or "")}
-        row_tpl = {"shot_id": ""}
+        # This is an identifier, not a translation slot.  The renderer permits an
+        # absent/empty ID only when the source role has no shot ID.
+        row_tpl = {"shot_id": row_src["shot_id"]}
         for key in SPATIAL_FIELDS:
             if values.get(key):
                 row_src[key] = values[key]
@@ -200,6 +202,13 @@ def english_problems(english: dict[str, Any], template: dict[str, Any], path: st
         if not isinstance(english, dict):
             return [f"{path}:NOT_AN_OBJECT"]
         for key, sub in template.items():
+            if key == "shot_id" and re.fullmatch(r"english\.spatial_dialogue\[\d+\]", path):
+                if key not in english:
+                    if sub:
+                        problems.append(f"{path}.{key}:MISSING")
+                elif not isinstance(english[key], str) or english[key] != sub:
+                    problems.append(f"{path}.{key}:IDENTIFIER_MISMATCH")
+                continue
             if key not in english:
                 problems.append(f"{path}.{key}:MISSING")
             else:
@@ -218,9 +227,9 @@ def english_problems(english: dict[str, Any], template: dict[str, Any], path: st
     return problems
 
 
-def apply_answers(unit: dict[str, Any], answers: dict[str, Any]) -> dict[str, Any] | None:
+def apply_answers(unit: dict[str, Any], answers: dict[str, Any], *, preproduction_only: bool = False) -> dict[str, Any] | None:
     """Bind the unit's answer if it matches the current plan; else return the request row."""
-    plan = plan_for(unit)
+    plan = plan_for(unit, preproduction_only=preproduction_only)
     row = request_row(unit, plan)
     rows = (answers or {}).get("units") or {}
     answer = rows.get(row["answer_key"]) or rows.get(str(unit.get("unit_id"))) or {}
@@ -249,13 +258,14 @@ def apply_answers(unit: dict[str, Any], answers: dict[str, Any]) -> dict[str, An
     return None
 
 
-def bind_or_request(units: list[dict[str, Any]], answers_path: Path) -> list[dict[str, Any]]:
+def bind_or_request(units: list[dict[str, Any]], answers_path: Path, *, preproduction_only: bool = False) -> list[dict[str, Any]]:
     """Bind every H3 unit it can; write ``<answers>.REQUEST.json`` for the rest and return them."""
     try:
         answers = json.loads(answers_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         answers = {}
-    pending = [row for row in (apply_answers(unit, answers) for unit in units if is_h3(unit)) if row]
+    pending = [row for row in (apply_answers(unit, answers, preproduction_only=preproduction_only)
+                             for unit in units if is_h3(unit)) if row]
     request_path = answers_path.with_name(answers_path.stem + ".REQUEST.json")
     if pending:
         request_path.parent.mkdir(parents=True, exist_ok=True)
@@ -264,10 +274,12 @@ def bind_or_request(units: list[dict[str, Any]], answers_path: Path) -> list[dic
             "answers_file": str(answers_path),
             "answers_schema": ANSWERS_SCHEMA,
             "instructions": (
-                "For every unit below, fill `english` (same shape, every string non-empty, no Chinese "
+                "For every unit below, fill `english` (same shape, every prose string non-empty, no Chinese "
                 "characters) as a faithful English rendering of `source`: concrete visible states, actions, "
                 "framings and sounds; character names in pinyin as in the identity references; never add or "
                 "drop an event. Dialogue stays out of these fields (it is rendered verbatim in Chinese). "
+                "Copy spatial_dialogue[].shot_id exactly from source; it is an identifier, not prose to "
+                "translate. Only when its source value is empty may it remain empty or be omitted; never invent it. "
                 "Write the answers file as {\"schema\": answers_schema, \"units\": {<answer_key>: "
                 "{\"execution_semantics_sha256\": <copied>, \"source_digest\": <copied>, \"english\": {...}}}} — keep "
                 "every existing entry, add one per requested answer_key — then re-run the same stage."),

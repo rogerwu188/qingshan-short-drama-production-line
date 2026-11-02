@@ -614,6 +614,12 @@ def provider_prompt_unit(task: dict[str, Any]) -> dict[str, Any]:
     prompt_unit["resolution"] = task.get("resolution")
     prompt_unit["aspect_ratio"] = task.get("aspect_ratio")
     prompt_unit["character_entities"] = machine.get("character_entities") or task.get("character_entities")
+    # A native creature's voice identity points to a non-character visual card.
+    # Carry the same authored catalog used by the grouped compiler into the
+    # finalizer AND paid-boundary rerender; presence/aliases cannot replace it.
+    noncharacters = machine.get("non_character_entities") or task.get("non_character_entities")
+    if noncharacters is not None:
+        prompt_unit["non_character_entities"] = copy.deepcopy(noncharacters)
     prompt_unit["visual_culture_contract"] = machine.get("visual_culture_contract") or task.get("visual_culture_contract")
     prompt_unit["speaker_voice_contract"] = machine.get("speaker_voice_contract") or task.get("speaker_voice_contract")
     prompt_unit["provider_scope_projection"] = task.get("provider_scope_projection")

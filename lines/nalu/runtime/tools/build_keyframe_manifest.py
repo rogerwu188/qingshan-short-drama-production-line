@@ -37,6 +37,7 @@ _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))  # nalu_p
 import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (env or auto-detect)
 _sys.path.insert(0, str(_np.ENGINE_ROOT))  # for tools.* imports
 from tools.image_model_policy import ACTIVE_IMAGE_MODEL  # noqa: E402  (Roger 2026-10-30 seq=54)
+from tools.prop_state_contract import prop_visible_at_entry  # shared entry-only projection
 import argparse
 import hashlib
 import json
@@ -309,6 +310,38 @@ def own_camera_text(spec_camera: Any, shot_size: Any) -> str:
     return text or str(shot_size or "").strip() or "无"
 
 
+def keyframe_camera_text(spec: dict[str, Any], shot_size: Any) -> str:
+    """Project authored start framing and optical geometry, never the video move.
+
+    A structured camera plan separates start/end framing from the shot's action
+    prose. The still uses that existing boundary instead of trying to delete
+    movement words from the full video instruction. Older unstructured plans
+    retain their own-camera text and remain subject to the entry-only gate.
+    """
+    plan = spec.get("camera_plan")
+    if not plan:
+        return own_camera_text(spec.get("camera"), shot_size)
+    if not isinstance(plan, dict) or not str(plan.get("start_framing") or "").strip():
+        raise ValueError("KEYFRAME_CAMERA_START_FRAMING_REQUIRED")
+    start = str(plan["start_framing"]).strip()
+    # This exact geometry predicate describes a fixed frame across a video.
+    # Express it as static geometry for the still; never strip general action
+    # predicates such as '人物保持前进' or turn an end pose into an entry pose.
+    geometry = r"(?:位置|焦距|朝向|取景边界|机位|画框)"
+    start = re.sub(rf"((?:摄影机|摄像机)?{geometry}(?:(?:、|与|和|及){geometry})*)(?:全程|始终)不变",
+                   r"\1固定", start)
+    parts = [f"景别={plan.get('shot_scale') or shot_size}"]
+    for key, label in (("camera_height", "机位高度"), ("camera_side", "轴线侧")):
+        if plan.get(key):
+            parts.append(f"{label}={plan[key]}")
+    if plan.get("lens_mm") not in (None, ""):
+        parts.append(f"焦距={plan['lens_mm']}mm")
+    elif plan.get("lens_intent"):
+        parts.append(f"镜头光学={plan['lens_intent']}")
+    parts.append(f"首帧取景：{start}")
+    return "；".join(parts)
+
+
 def scoped_camera_note(sp_task: dict[str, Any], subspace: dict[str, Any], shot: dict[str, Any],
                        spec: dict[str, Any], policy: dict[str, Any] | None = None) -> str:
     """Geometry of this angle + this shot's own camera text; never another shot's label."""
@@ -323,7 +356,7 @@ def scoped_camera_note(sp_task: dict[str, Any], subspace: dict[str, Any], shot: 
         axis_id=subspace.get("axis_id"),
         screen_direction=subspace.get("screen_direction"),
         shot_size=shot.get("shot_size"),
-        own_camera=own_camera_text(spec.get("camera"), shot.get("shot_size")),
+        own_camera=keyframe_camera_text(spec, shot.get("shot_size")),
     )
 
 
@@ -926,6 +959,10 @@ def build_bindings(inputs: Inputs, shot_id: str, gate_ref: str) -> tuple[list[di
         asset_id = str(entry.get("prop_id") or "")
         if not asset_id or asset_id in prop_ids:
             continue
+        authored = next((p for p in (shot.get("prompt_spec") or {}).get("props") or []
+                         if p.get("prop_id") == asset_id), {})
+        if not prop_visible_at_entry(authored):
+            continue
         prop_ids.append(asset_id)
         prop_rows.append(entity_binding(
             inputs, "prop", "props", asset_id,
@@ -977,7 +1014,8 @@ def build_bindings(inputs: Inputs, shot_id: str, gate_ref: str) -> tuple[list[di
 # prompt
 # --------------------------------------------------------------------------- #
 
-def keyframe_framing_rule(inputs: "Inputs", shot: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any] | None:
+def keyframe_framing_rule(inputs: "Inputs", shot: dict[str, Any], spec: dict[str, Any],
+                          subspace: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """CAMERA_GRAMMAR_V1 scale-aware fixed-element rule for this shot's keyframe; None when unstamped."""
     try:
         from tools import camera_grammar_policy as _cgp
@@ -986,12 +1024,27 @@ def keyframe_framing_rule(inputs: "Inputs", shot: dict[str, Any], spec: dict[str
     if not _cgp.active(inputs.contract, episode=inputs.episode):
         return None
     size = shot.get("shot_size") or (spec.get("camera_plan") or {}).get("shot_scale")
-    return _cgp.fixed_element_rule(size)
+    rule = _cgp.fixed_element_rule(size, scope=(subspace or {}).get("fixed_element_scope"),
+                                   camera_plan=spec.get("camera_plan"))
+    # An explicitly character-free insert does not become a human portrait
+    # merely because it uses CLOSE_UP / MEDIUM. Keep the scale and the author's
+    # own camera language; do not invent an animal pose or new crop.
+    if "cast" in spec and not any(c.get("first_frame_visible", True) is not False
+                                  for c in spec.get("cast") or []):
+        rule = {**rule, "subject_kind": "NON_CHARACTER", "picture_range_zh": ""}
+    return rule
 
 
 def fixed_elements_prompt_line(framing_rule: dict[str, Any] | None, fixed_ids: str) -> str:
     """The keyframe prompt's fixed-element line; ``framing_rule`` None (unstamped) = the legacy wording."""
+    if framing_rule and framing_rule["mode"] == "AUTHOR_FRAME_SCOPE":
+        return (f"场景固定元素地图上下文（不是本镜必见清单）：{fixed_ids}。"
+                "以作者本镜首帧取景为准：明确要求可见的元素须可见，明确画外的元素不入画；"
+                "不得为纳入地图元素扩大画框或移动机位，实际入画元素的相对位置仍须符合拓扑。")
     if framing_rule and framing_rule["mode"] == "NONE_REQUIRED":
+        if framing_rule.get("subject_kind") == "NON_CHARACTER":
+            return (f"背景固定元素（{framing_rule['scale']} 近景：不要求全部出现；"
+                    f"按作者本镜构图与主体真实尺度取景，不补人物）：{fixed_ids}")
         return (f"背景固定元素（{framing_rule['scale']} 近景：不要求出现；人物占满画面，最多一两件在人物身后"
                 f"局部、虚化露出，露出的仍与拓扑图相对位置一致）：{fixed_ids}")
     if framing_rule and framing_rule["mode"] == "AT_MOST_TWO":
@@ -1054,9 +1107,72 @@ def has_forbidden_word(text: str) -> str | None:
     return None
 
 
+def entry_weather_text(value: Any) -> str:
+    """Project static wet/dry preservation into an entry-frame predicate.
+
+    Do not remove general temporal/action words: rain continuing, people moving,
+    or a later change of weather must still be caught by the entry-only gate.
+    """
+    return re.sub(r"保持(?=干燥|湿润)", "", str(value or ""))
+
+
+def keyframe_entry_blocking(blocking: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
+    """Project the spatial ledger to the same visible entry cast as its refs.
+
+    The source subspace also tracks props concealed until the video's action.
+    Keeping those rows in an image task falsely declares them visible to the
+    submission gate. Only explicit authored visibility can exclude a row;
+    unknown/unannotated props still require their normal reference anchors.
+    """
+    declared = {str(p.get("prop_id") or ""): p for p in spec.get("props") or []}
+    result = deepcopy(blocking)
+    result["props"] = [row for row in result.get("props") or []
+                       if prop_visible_at_entry(declared.get(str(row.get("prop_id") or ""), {}))]
+    return result
+
+
+def authored_prop_entry_text(prop: dict[str, Any]) -> str:
+    """Serialize only the author's entry endpoint, never a registry note/exit."""
+    entry = (prop.get("state") or prop.get("prop_state") or {}).get("entry") or prop.get("entry_state")
+    if entry is None:
+        return ""  # legacy prop binding without a structured state
+    fields = (("owner", "归属"), ("hand", "持握/接触"),
+              ("position", "位置"), ("disposition", "状态"))
+    if not isinstance(entry, dict) or any(not str(entry.get(k) or "").strip() for k, _ in fields):
+        raise ValueError(f"PROP_ENTRY_STATE_INCOMPLETE:{prop.get('prop_id')}")
+    return "；".join(f"{label}={entry[key]}" for key, label in fields)
+
+
+def describe_entry_props(spec: dict[str, Any], blocking: list[dict[str, Any]]) -> str:
+    """Authored static relationships outrank computed ordinal layout markers.
+
+    Explicit author geometry/support bindings remain visible. Inferred slots
+    and name-matched map elements do not become metre-level directing orders.
+    """
+    authored = {str(p.get("prop_id") or ""): p for p in spec.get("props") or []}
+    by_id = {str(p.get("prop_id") or ""): p for p in blocking}
+    ids = list(dict.fromkeys([*by_id, *authored]))
+    lines = []
+    for pid in ids:
+        prop, geometry = authored.get(pid, {}), by_id.get(pid, {})
+        text = authored_prop_entry_text(prop) if prop else ""
+        if not text:
+            if geometry and prop_visible_at_entry(prop):
+                lines.append(describe_blocking([geometry], "prop_id", "prop"))
+            continue
+        visible = prop_visible_at_entry(prop)
+        line = f"{prop.get('prop') or pid}（{pid}）：首帧{'可见' if visible else '不展示（不从容器中取出、不补成可见物）'}；{text}"
+        if visible and geometry.get("derived_from") in {
+                "AUTHORED_GSM_SHOT_BLOCKING", "EXPLICIT_ENTRY_SUPPORT_BINDING"}:
+            line += "；作者显式几何=" + describe_blocking([geometry], "prop_id", "prop")
+        lines.append(line)
+    return "；".join(lines) if lines else "无"
+
+
 def normalize_keyframe_role_semantics(
     role_value: dict[str, Any], *, shot_id: str, entry_state: str,
     visible_contract_ids: list[str], completion_state: str = "",
+    prop_entries: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Normalize an authored role graph for an entry-frame image task.
 
@@ -1076,6 +1192,25 @@ def normalize_keyframe_role_semantics(
     if role.get("dialogue_speaker") and not role.get("dialogue_listener"):
         role.setdefault("dialogue_mode", "SELF_DIRECTED_SPEECH")
 
+    # Resolve non-human role participants only through exact authored prop IDs
+    # or unique display names. A referenced animal is not an absent human, and
+    # its static entry must not inherit a video trajectory from entity_states.
+    props = {str(p.get("prop_id") or ""): p for p in prop_entries or [] if p.get("prop_id")}
+    for id_key, name_key in (("primary_actor_id", "primary_actor"),
+                             ("action_patient_id", "action_patient")):
+        if id_key == "primary_actor_id" and str(role.get("primary_actor_kind") or "CHARACTER").upper() == "CHARACTER":
+            continue
+        if not role.get(id_key) and role.get(name_key):
+            matches = [pid for pid, p in props.items() if p.get("prop") == role[name_key]]
+            if len(matches) > 1:
+                raise ValueError(f"{shot_id}: NONCHARACTER_ROLE_NAME_AMBIGUOUS:{role[name_key]}")
+            if matches:
+                role[id_key] = matches[0]
+                for field in ("entity_states", "entity_entry_states", "entity_presence"):
+                    values = role.get(field) or {}
+                    if role[name_key] in values:
+                        values[matches[0]] = values.pop(role[name_key])
+
     states = dict(role.get("entity_states") or {})
     presence = dict(role.get("entity_presence") or {})
     visible = set(map(str, visible_contract_ids))
@@ -1091,6 +1226,7 @@ def normalize_keyframe_role_semantics(
     actor_id = str(role.get("primary_actor_id") or "").strip()
     if entry_state and actor_kind == "CHARACTER" and actor_id and actor_id not in visible:
         raise ValueError(f"{shot_id}: ENTRY_STATE_BINDS_TO_ABSENT_ACTOR:{actor_id}")
+    visible.update(pid for pid, p in props.items() if prop_visible_at_entry(p))
     participant_keys = []
     for id_key, name_key in (
         ("primary_actor_id", "primary_actor"),
@@ -1125,6 +1261,11 @@ def normalize_keyframe_role_semantics(
             "VISIBLE_AND_IDENTITY_LOCKED" if entity_id in visible else "ABSENT_REFERENCE_ONLY",
         )
         explicit = str(entry_states.get(entity_id) or "").strip()
+        if entity_id in props:
+            explicit = authored_prop_entry_text(props[entity_id]) or explicit
+            if entity_id not in visible:
+                if str(presence.get(entity_id) or "").startswith("VISIBLE"):
+                    raise ValueError(f"{shot_id}: HIDDEN_PROP_ROLE_VISIBILITY_CONFLICT:{entity_id}")
         # Some older adapters populated ``entity_states`` from the shot's
         # completion text.  That value is invalid for a still entry frame;
         # repair the compatibility representation from the authored entry
@@ -1135,13 +1276,38 @@ def normalize_keyframe_role_semantics(
             states[entity_id] = explicit
         elif entity_id not in visible:
             states[entity_id] = "本首帧不入画；不赋予画内人物的姿态或动作"
-        elif len(visible) == 1:
+        elif len(visible_contract_ids) == 1 and entity_id in visible_contract_ids:
             states[entity_id] = entry_state
         else:
             raise ValueError(f"{shot_id}: ENTITY_ENTRY_STATE_REQUIRED:{entity_id}")
     role["entity_states"] = states
     role["entity_presence"] = presence
     return role
+
+
+def keyframe_role_semantics(inputs: Inputs, shot_id: str,
+                            visible_contract_ids: list[str]) -> dict[str, Any]:
+    """Share the exact entry projection between prompt and machine contract."""
+    shot = inputs.shots[shot_id]
+    spec = shot.get("prompt_spec") or {}
+    role = normalize_keyframe_role_semantics(
+        spec.get("role_semantic_disambiguation") or {},
+        shot_id=shot_id,
+        entry_state=str(shot.get("entry_state") or "").strip(),
+        visible_contract_ids=visible_contract_ids,
+        completion_state=str(shot.get("completion_state") or "").strip(),
+        prop_entries=spec.get("props") or [],
+    )
+    from tools.keyframe_entry_appearance import project_entry_appearance
+    return project_entry_appearance(
+        role, unit=(getattr(inputs, "unit_by_shot", {}) or {}).get(shot_id),
+        shot_id=shot_id, visible_character_ids=visible_contract_ids,
+        known_character_ids=[
+            row.get("character_id") or row.get("entity_id")
+            for row in inputs.contract.get("character_entities") or []
+            if row.get("character_id") or row.get("entity_id")
+        ],
+    )
 
 
 def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
@@ -1162,13 +1328,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         for row in (blocking.get("characters") or [])
         if str(row.get("character_id") or "")
     ]
-    role = normalize_keyframe_role_semantics(
-        spec.get("role_semantic_disambiguation") or {},
-        shot_id=shot_id,
-        entry_state=entry_state,
-        visible_contract_ids=visible_contract_ids,
-        completion_state=str(shot.get("completion_state") or "").strip(),
-    )
+    role = keyframe_role_semantics(inputs, shot_id, visible_contract_ids)
     from tools import spatial_dialogue_contract
     spatial_failures = spatial_dialogue_contract.validate(role)
     if spatial_failures:
@@ -1198,9 +1358,10 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         f"{row.get('entity_name')}（{row['entity_id']}）"
         for row in bindings if row["role"] == "character"
     ]
+    authored_props = {str(p.get("prop_id") or ""): p for p in spec.get("props") or []}
     prop_names = [
         f"{row.get('entity_name')}（{row['entity_id']}）"
-        for row in bindings if row["role"] == "prop"
+        for row in bindings if row["role"] == "prop" and prop_visible_at_entry(authored_props.get(str(row['entity_id']), {}))
     ]
     # E05 (2026-09-17): a character-free frame whose props include a creature card (the talking crow)
     # is not an empty frame — the old "无动物；空镜" clause contradicted the prop line and risked an empty
@@ -1311,8 +1472,11 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
     # CAMERA_GRAMMAR_V1 (line owner 2026-10-24, lab Holmes E03-S01-01): the fixed-element requirement is
     # scale-aware.  "All five room fixed elements must appear" on a MEDIUM_CLOSE_UP made the image model
     # draw a wide room with Helen small at the frame edge.  Close scales require none (at most one or two
-    # soft behind the person), MEDIUM at most two, wider scales keep the full list.  Unstamped: unchanged.
-    framing_rule = keyframe_framing_rule(inputs, shot, spec)
+    # soft behind the person), MEDIUM at most two. A newly marked map-context
+    # list instead defers visibility to authored start framing. Legacy: unchanged.
+    framing_rule = keyframe_framing_rule(inputs, shot, spec, subspace)
+    prop_entry_line = describe_entry_props(spec, blocking.get("props") or [])
+    has_authored_prop_state = any(authored_prop_entry_text(p) for p in spec.get("props") or [])
     fixed_elements_line = fixed_elements_prompt_line(framing_rule, join(subspace.get('visible_fixed_element_ids'), '；'))
     # An authored gaze can be at a letter or another offscreen target, not
     # necessarily the addressed listener. Do not append a competing default.
@@ -1349,7 +1513,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         ("shot_size", f"景别：{shot.get('shot_size')}", True),
         *([("picture_range", f"取景范围：{framing_rule['picture_range_zh']}", True)]
           if framing_rule and framing_rule.get("picture_range_zh") else []),
-        ("camera", f"摄影：{spec.get('camera')}", True),
+        ("camera", f"摄影：{keyframe_camera_text(spec, shot.get('shot_size'))}", True),
         ("axis", f"轴线声明：{shot.get('axis')}", True),
         # K070: E01–E10 keep the legacy multi-shot angle label byte-for-byte; from the policy's
         # active_from_episode the note is this angle's geometry + this shot's own camera text only.
@@ -1362,14 +1526,22 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         ("blocking_characters",
          f"人物：{describe_blocking(blocking.get('characters') or [], 'character_id', 'character')}", True),
         ("blocking_props",
-         f"道具：{describe_blocking(blocking.get('props') or [], 'prop_id', 'prop')}", True),
+         f"道具/生物首帧状态（作者声明）：{prop_entry_line}", True),
+        *([("prop_geometry_scope", "道具/生物以本镜上述归属、持握、位置、状态与可见性为准；"
+            "拓扑图中的默认道具点仅为非权威示意，不定义道具距离、持有关系或出入画；"
+            "不得把同一示意点解释为不同车辆或生物合并。", True)] if has_authored_prop_state else []),
         ("role_semantics", role_semantic_prompt_block(role), True),
         *([("authored_spatial_dialogue", f"空间对话（作者声明）：{authored_spatial}", True)]
           if authored_spatial else []),
         ("cast_clause", cast_clause, True),
+        ("prop_subjects", f"本帧允许入画的道具/生物（仅首帧可见）：{join(prop_names, '、')}", True),
         *([("eyeline", eyeline, True)] if eyeline else []),
         ("scale",
-         (f"比例基准：以人物肩宽为真实比例基准；place map "
+         (f"比例基准：以已声明主体、道具形制和固定环境的真实相对尺度为准，不补人体标尺；place map "
+          if not visible_contract_ids else
+          f"比例基准：以本镜实际入画主体与环境的真实相对尺度为准，不为地图元素扩大取景；place map "
+          if framing_rule and framing_rule["mode"] == "AUTHOR_FRAME_SCOPE" else
+          f"比例基准：以人物肩宽为真实比例基准；place map "
           if framing_rule and framing_rule["mode"] == "NONE_REQUIRED" else
           f"比例基准：以已声明的可见固定元素与人物肩宽为真实比例基准；place map ")
          + f"{sp_task.get('global_space_map_id')} 的坐标单位为{unit}。", True),
@@ -1381,7 +1553,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
           if appearance_lines else []),
         ("blank6", "", True),
         ("state_head", "【场景状态】", True),
-        ("time_weather", f"时间：{scene_state.get('time')}｜天气：{scene_state.get('weather')}", True),
+        ("time_weather", f"时间：{scene_state.get('time')}｜天气：{entry_weather_text(scene_state.get('weather'))}", True),
         # The lighting line is authored per SCENE and copied into every shot of
         # that scene, but a person named in it is the light's motivation, not
         # this shot's cast.  Carried into a shot that does not show that person
@@ -1408,9 +1580,12 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         ("hard_entry", f"画面只表现上面的 entry_state：{entry_state}", True),
         ("hard_no_completion",
          "不得画出本镜动作的结果态、动作进行中的瞬间，或任何在 entry_state 之后才成立的状态。", True),
-        ("hard_cast", "未列入允许入画名单的人物、动物不得出现；不得增删、合并或复制人物。", True),
+        ("hard_cast", "人物仅限上述允许入画人物名单；动物仅限上述首帧可见道具/生物名单；"
+         "画外或尚未出现的主体不得补入画面；不得增删、合并或复制主体。", True),
         ("hard_realism",
-         "真实透视、人物脚底落地、可信人体解剖与真实材质；单帧静止画面，无运动模糊特效。", True),
+         ("真实透视、可信主体形态与真实材质；单帧静止画面，无运动模糊特效。"
+          if not visible_contract_ids else
+          "真实透视、人物脚底落地、可信人体解剖与真实材质；单帧静止画面，无运动模糊特效。"), True),
         ("blank10", "", True),
         ("negative_head", "【严格禁止】", True),
         ("negatives", join(forbidden + negatives, "；"), True),
@@ -1434,7 +1609,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         # Clothing/appearance contracts use words such as “保持整洁” as
         # static preservation constraints; they do not ask the image model to
         # extend a motion.  Do not reject those authored wardrobe lines.
-        static_contract = name.startswith("wardrobe_") or name == "wardrobe_head"
+        static_contract = name.startswith("wardrobe_") or name == "wardrobe_head" or (name == "blocking_props" and has_authored_prop_state)
         word = None if name in {"entry_state", "role_semantics"} or static_contract else has_forbidden_word(text)
         if word and entry_state and entry_state in text:
             # Hard-entry restatements intentionally quote the same frozen
@@ -1473,6 +1648,8 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
     # 保持约束；exclude those lines from the motion-extension scan as well.
     for wardrobe_line in wardrobe_lines + appearance_lines:
         prompt_without_entry = prompt_without_entry.replace(wardrobe_line, "")
+    if has_authored_prop_state:
+        prompt_without_entry = prompt_without_entry.replace(prop_entry_line, "")
     for word in FORBIDDEN_EXTEND_WORDS:
         if word in prompt_without_entry:
             pos = prompt_without_entry.find(word)
@@ -1512,13 +1689,7 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
     bindings, pose_reference_report = supplement_pose_references(
         bindings, inputs.asset_library, entry_state, limit=REFERENCE_TOTAL_MAX
     )
-    role = normalize_keyframe_role_semantics(
-        spec.get("role_semantic_disambiguation") or {},
-        shot_id=shot_id,
-        entry_state=entry_state,
-        visible_contract_ids=character_ids,
-        completion_state=str(shot.get("completion_state") or "").strip(),
-    )
+    role = keyframe_role_semantics(inputs, shot_id, character_ids)
     prompt = build_prompt(inputs, shot_id, bindings, character_ids, decision, dropped)
     identity_sequence, identity_transport, prompt = compile_labeled_flat_identity_transport(
         task_key, bindings, prompt
@@ -1642,7 +1813,8 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
         },
         "role_semantic_disambiguation": deepcopy(role),
         "spatial_continuity": spatial_continuity,
-        # spatial authority chain, copied verbatim from the locked subspace plan
+        # Spatial geometry is copied from the locked plan; the image-only
+        # blocking ledger excludes explicitly authored hidden/later props.
         "episode_global_space_map_id": sp_task.get("episode_global_space_map_id"),
         "global_space_map_id": sp_task.get("global_space_map_id"),
         "room_id": sp_task.get("room_id"),
@@ -1650,7 +1822,7 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
         "angle_id": sp_task.get("angle_id"),
         "resolution_order": list(RESOLUTION_ORDER),
         "subspace_layout": deepcopy(sp_task.get("subspace_layout")),
-        "blocking": deepcopy(sp_task.get("blocking")),
+        "blocking": keyframe_entry_blocking(sp_task.get("blocking") or {}, spec),
         "space_chain_id": sp_task.get("space_chain_id"),
         # entry-only keyframe contract (tools/keyframe_entry_state_gate.py)
         "pipeline_rectification_version": "E51_V1",

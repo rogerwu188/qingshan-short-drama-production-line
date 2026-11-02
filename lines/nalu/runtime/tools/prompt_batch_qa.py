@@ -53,6 +53,13 @@ def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def keyframe_weather_matches(source_weather: str, prompt_text: str) -> bool:
+    # Compare the exact renderer projection, not the unprojected motion word.
+    # This only removes 保持 before 干燥/湿润; real weather changes stay checked.
+    from build_keyframe_manifest import entry_weather_text
+    return entry_weather_text(source_weather) in prompt_text
+
+
 def rel(path: Path) -> str:
     resolved = Path(path).resolve()
     try:
@@ -196,7 +203,7 @@ def wardrobe_expectation(spec, name, bible_row):
     return authored.split('；')[0][:12], str(bible_row.get('outer_layer') or '')
 
 
-def load(ep: str, *, preproduction_dir=None, contract_file=None):
+def load(ep: str, *, preproduction_dir=None, contract_file=None, batch_manifest=None):
     pre = Path(preproduction_dir).resolve() if preproduction_dir else WORK / ep / "preproduction"
     contract_candidates = [
         RUNTIME / "adapter" / ep / f"{ep}_GENERATION_CONTRACT_v1.json",
@@ -217,7 +224,8 @@ def load(ep: str, *, preproduction_dir=None, contract_file=None):
         scene.setdefault("weather", scene.get("weather_state") or "")
         scene.setdefault("time_id", scene.get("time_block_id") or scene.get("time_of_day_state") or "")
         scene.setdefault("lighting", scene.get("lighting_state") or scene.get("lighting") or "")
-    batch = json.loads((pre / f"{ep}_PROMPT_BATCH_V1.json").read_text(encoding="utf-8"))
+    batch_path = Path(batch_manifest).resolve() if batch_manifest else pre / f"{ep}_PROMPT_BATCH_V1.json"
+    batch = json.loads(batch_path.read_text(encoding="utf-8"))
     gsm = json.loads((RUNTIME / "preproduction" / ep / "global_space_map.json").read_text(encoding="utf-8"))
     return pre, contract, grouping, batch, gsm
 
@@ -287,7 +295,9 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
     boiler_kf: dict[str, set] = {"视觉文化档案": set(), "严格禁止": set(), "参考图用途": set()}
     boiler_vp: dict[str, set] = {"限制": set()}
     rows = []
-    for row in batch["rows"]:
+    # A scoped S5 repair still previews every ordered neighbor; old-context
+    # failures remain FAIL in this digest and never become generation approval.
+    for row in batch.get("context_rows", batch["rows"]):
         uid = row["unit_id"]
         kf_text = (ENGINE / row["keyframe_prompt"]["path"]).read_text(encoding="utf-8")
         vp_text = (ENGINE / row["video_prompt"]["path"]).read_text(encoding="utf-8")
@@ -342,7 +352,7 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
                 chk('kf_entry_scene_projection', True, str(projection_ref))
             except (ValueError, KeyError, OSError, TypeError) as exc:
                 chk('kf_entry_scene_projection', False, str(exc))
-        chk("kf_weather", scene_expected["weather"] in kf_text, scene_expected["weather"])
+        chk("kf_weather", keyframe_weather_matches(scene_expected["weather"], kf_text), scene_expected["weather"])
         # The scene's lighting line names the person whose face motivates the
         # light.  A shot that does not put that person in frame carries a scoped
         # line instead (tools/lighting_participant_scope.py), so comparing
@@ -455,6 +465,8 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
               "generated_at": datetime.now(timezone.utc).isoformat(), "rows": rows,
               "boilerplate_variants": boiler,
               "deterministic_summary": {"rows": len(rows), "fail": sum(1 for r in rows if r["deterministic_status"] != "PASS")}}
+    if batch.get("execution_scope"):
+        report["context_sha256"] = batch["execution_scope"]["context_sha256"]
     out.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return report
 
@@ -463,6 +475,13 @@ def receipts(ep: str, digest_path: Path, answers_path: Path, out_dir: Path, **in
     pre, contract, grouping, batch, gsm = load(ep, **input_paths)
     dg = json.loads(digest_path.read_text(encoding="utf-8"))
     answers = json.loads(answers_path.read_text(encoding="utf-8"))
+    context_sha = (batch.get("execution_scope") or {}).get("context_sha256")
+    if context_sha:
+        expected_ids = [r["unit_id"] for r in batch["context_rows"]]
+        if (dg.get("context_sha256") != context_sha or answers.get("context_sha256") != context_sha
+                or dg.get("execution_id") != batch["execution_id"]
+                or [r["unit_id"] for r in dg.get("rows", [])] != expected_ids):
+            raise ValueError("S5_REPAIR_REVIEW_CONTEXT_NOT_EXPLICITLY_BOUND")
     by_uid = {r["unit_id"]: r for r in dg["rows"]}
     out_dir.mkdir(parents=True, exist_ok=True)
     written, failed = [], []
@@ -491,6 +510,7 @@ def receipts(ep: str, digest_path: Path, answers_path: Path, out_dir: Path, **in
             "reviewer_defects": a.get("defects", []),
             "notes": d.get("notes", []),
             "digest_sha256": sha(digest_path),
+            **({"context_sha256": context_sha} if context_sha else {}),
         }
         (out_dir / f"{uid}.json").write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         written.append((uid, status))
@@ -510,8 +530,10 @@ def main() -> int:
     for parser in (d, r):
         parser.add_argument("--preproduction-dir", help="Explicit isolated repair inputs; default unchanged")
         parser.add_argument("--contract-file", help="Explicit approved/repaired contract; no fallback if missing")
+        parser.add_argument("--batch-manifest", help="Explicit registered batch; scoped S5 repairs retain full-context digest")
     args = ap.parse_args()
-    input_paths = dict(preproduction_dir=args.preproduction_dir, contract_file=args.contract_file)
+    input_paths = dict(preproduction_dir=args.preproduction_dir, contract_file=args.contract_file,
+                       batch_manifest=args.batch_manifest)
     if args.cmd == "digest":
         rep = digest(args.episode, Path(args.out), **input_paths)
         print(json.dumps({"rows": rep["deterministic_summary"], "boilerplate_variants": rep["boilerplate_variants"]}, ensure_ascii=False))

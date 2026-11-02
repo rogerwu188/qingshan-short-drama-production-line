@@ -9,6 +9,7 @@ from tools.compile_grouped_seedance_manifest import (
     action_timeline,
     build_writer_agent_provenance,
     compile_manifest,
+    materialize_role_metadata,
     prompt_text,
     validate_model_prompt,
     validate_transition_prompt_binding,
@@ -497,6 +498,29 @@ class CompileGroupedSeedanceManifestTest(unittest.TestCase):
             editorial = {"shots": [{"shot_id": "E44-S01-01", "model": "seedance-2.0-pro", "resolution": "1080p", "aspect_ratio": "9:16", "prompt_spec": spec}]}
             with self.assertRaisesRegex(ValueError, "non-native resolution 1080p"):
                 compile_manifest(grouping, anchors, editorial)
+
+
+class AuthoredRoleMetadataTest(unittest.TestCase):
+    def test_metadata_is_added_without_inventing_pass_or_mutating_source(self):
+        original = {"role_semantic_disambiguation": {"primary_actor": "陈迹"}}
+        result = materialize_role_metadata(original, "E67-S01-02")
+        role = result["role_semantic_disambiguation"]
+        self.assertEqual(role["schema"], "qingshan.role_semantic_disambiguation.v1")
+        self.assertEqual(role["shot_id"], "E67-S01-02")
+        self.assertTrue(role["forbidden_role_swaps"])
+        self.assertNotIn("status", role)
+        self.assertEqual(original, {"role_semantic_disambiguation": {"primary_actor": "陈迹"}})
+
+    def test_explicit_conflicts_are_not_overwritten(self):
+        role = {"schema": "wrong", "shot_id": "other", "forbidden_role_swaps": False,
+                "status": "FAIL", "unresolved": ["actor"]}
+        self.assertEqual(materialize_role_metadata({"role_semantic_disambiguation": role},
+                                                   "E67-S01-02")["role_semantic_disambiguation"], role)
+
+    def test_missing_role_is_not_created(self):
+        self.assertEqual(materialize_role_metadata({}, "E67-S01-02"), {})
+        self.assertEqual(materialize_role_metadata({"role_semantic_disambiguation": {}},
+                                                   "E67-S01-02"), {"role_semantic_disambiguation": {}})
 
 
 if __name__ == "__main__":

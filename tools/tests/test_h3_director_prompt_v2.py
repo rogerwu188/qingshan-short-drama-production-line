@@ -124,8 +124,8 @@ class DirectorPromptV2Shape(unittest.TestCase):
         positions = [text.find(marker) for marker in ORDER]
         self.assertTrue(all(p >= 0 for p in positions), positions)
         self.assertEqual(positions, sorted(positions))
-        self.assertIn("\nWho is in frame (exactly these two people, each exactly once, both visible from the "
-                      "first frame to the last):\n", text)
+        self.assertIn("\nWho is in frame (exactly these two people, each exactly once, presence follows the "
+                      "authored entry, action and exit):\n", text)
         self.assertIn("- Alpha, frame left: Man, 30, short black hair. Plain navy suit.\n", text)
         self.assertIn("- Beta, frame right: Woman, 28, long black hair. A plain off-white shirt and grey trousers.\n", text)
         self.assertIn("Each keeps only their own clothes. Nobody else appears", text)
@@ -142,10 +142,9 @@ class DirectorPromptV2Shape(unittest.TestCase):
         text, _ = render()
         self.assertEqual(text.count("<d>[Chinese] 你好。</d>"), 1)
         self.assertIn("Dialogue (Alpha only, once, lips in sync):\n<d>[Chinese] 你好。</d>\n", text)
-        # stamped (CAMERA_GRAMMAR_V1) units: provider-expert voice sentence (2026-10-26)
-        self.assertIn("Only this one line is spoken, once; before and after it there is no other dialogue, "
-                      "voice-over, narration or human voice.", text)
-        self.assertIn("Beta listens without speaking, holding Alpha's gaze.", text)
+        self.assertIn("Only this one line is spoken, once. " + v2.VOICE_HYGIENE_V2, text)
+        self.assertIn("Beta listens without speaking.", text)
+        self.assertNotIn("holding Alpha's gaze", text)
         self.assertIn("Sound: Low air-conditioning hum. Cloth rustle from this action. One sleeve brush. "
                       "No background music.", text)
         self.assertIn("Never: captions, subtitles, letters or logos on screen; a second copy of anyone; "
@@ -177,7 +176,8 @@ class DirectorPromptV2Shape(unittest.TestCase):
         unit.update(STYLE)
         unit["provider_scope_projection"]["visible_living_entity_instance_total"] = 2
         text, _ = render_h3_prompt(unit, plan)
-        self.assertIn("Who is in frame (exactly these two people, each exactly once, presence as noted for each):", text)
+        self.assertIn("Who is in frame (exactly these two people, each exactly once, presence follows the "
+                      "authored entry, action and exit):", text)
         self.assertIn("0–3 s: only Beta's hands in frame; Beta's face is not shown.", text)
 
 
@@ -243,6 +243,128 @@ class DirectorPromptV2Validators(unittest.TestCase):
         legacy, legacy_plan = fixture(style=False)
         legacy.pop("h3_provider_english_contract")
         self.assertNotIn("director_v2", request_row(legacy, legacy_plan)["english"])
+
+
+class AuthoredActionOverridesNoImpliedFreeze(unittest.TestCase):
+    """A roster/camera lock/silent line must not invent temporal acting constraints."""
+
+    @staticmethod
+    def silent():
+        unit, plan = build([{"cast": [A, B]}], camera_plan=deepcopy(CAMERA))
+        unit.update(STYLE)
+        unit["ordered_prompt_specs"][0]["role_semantic_disambiguation"].update(primary_actor_id=A)
+        return unit, plan
+
+    def test_entry_and_exit_context_is_not_promoted_to_throughout_or_hold(self):
+        unit, plan = self.silent()
+        english = unit["h3_provider_english_contract"]
+        plan["persistent_state_contract"] = {"props": {"entry_state": {"drawer": "closed"},
+                                                       "exit_state": {"drawer": "open"}}}
+        plan["shot_state_contracts"] = [{"entry": "standing", "exit": "seated"}]
+        english["persistent_state_lock"] = "At entry the drawer is closed; at exit it is open. The table stays put."
+        english["shot_state_locks"] = ["At entry Alpha stands; at exit Alpha sits. His clothes are unchanged."]
+        english["beats"][0].update(entry_state="Alpha stands beside the closed drawer",
+                                     primary_action="Alpha opens the drawer once, then sits",
+                                     exit_state="Alpha sits beside the open drawer")
+        text, receipt = render_h3_prompt(unit, plan)
+        self.assertIn("Continuity context (entry and exit states apply at their own phases): "
+                      + english["persistent_state_lock"], text)
+        self.assertIn("Shot continuity (entry to action to exit, without replay): "
+                      + english["shot_state_locks"][0], text)
+        for word in ("Throughout:", "Hold:"):
+            self.assertNotIn(word, text)
+        self.assertIn("Start: Alpha stands beside the closed drawer.", text)
+        self.assertIn("End: Alpha sits beside the open drawer.", text)
+        self.assertEqual(receipt["status"], "PASS")
+
+    def test_cast_members_may_leave_without_camera_follow_or_constant_size(self):
+        unit, plan = self.silent()
+        english = unit["h3_provider_english_contract"]
+        english["beats"][0].update(entry_state="Alpha and Beta stand at the doorway, backs to camera",
+                                     primary_action="They walk away into the passage and leave the frame",
+                                     exit_state="Both are out of frame and do not return")
+        text, _ = render_h3_prompt(unit, plan)
+        self.assertIn("They walk away into the passage and leave the frame.", text)
+        self.assertIn("End: Both are out of frame and do not return.", text)
+        self.assertNotIn("visible from the first frame to the last", text)
+        self.assertNotIn("stays exactly the same size", text)
+        self.assertNotIn("face never gets bigger or smaller", text)
+        self.assertNotIn("stays silent in place", text)
+        self.assertIn("Keep camera position, angle and focal length fixed.", text)
+        self.assertIn("never reframe to follow it", text)
+        self.assertIn("exactly these two people", text)  # whitelist still enforced
+
+    def test_legacy_locked_v2_text_is_still_recognized_without_rewriting_it(self):
+        from tools.h3_provider_english_contract import (
+            CAMERA_LOCK_STRICT, _LEGACY_CAMERA_LOCK_STRICT, is_director_v2_text,
+        )
+        text, _ = render()
+        legacy = text.replace(CAMERA_LOCK_STRICT, _LEGACY_CAMERA_LOCK_STRICT, 1)
+        self.assertTrue(is_director_v2_text(text))
+        self.assertTrue(is_director_v2_text(legacy))
+        self.assertTrue(prompt_batch_qa.is_h3_director_v2(legacy))
+        self.assertTrue(legacy.startswith(_LEGACY_CAMERA_LOCK_STRICT))
+        self.assertNotIn(_LEGACY_CAMERA_LOCK_STRICT, text)
+
+    def test_silent_mouth_action_and_authored_humming_are_preserved(self):
+        unit, plan = self.silent()
+        english = unit["h3_provider_english_contract"]
+        english["beats"][0]["primary_action"] = "Alpha parts his lips to reply, then decides not to speak"
+        plan["sounds"] = {"ambience": ["远处赶车人无词哼唱"], "foley": [], "action_sound": []}
+        english["sounds"] = {"ambience": ["The offscreen driver hums softly without words"],
+                             "foley": [], "action_sound": []}
+        text, _ = render_h3_prompt(unit, plan)
+        self.assertIn("Alpha parts his lips to reply, then decides not to speak.", text)
+        self.assertIn("The offscreen driver hums softly without words.", text)
+        self.assertIn("Dialogue: none. No intelligible speech.", text)
+        self.assertIn(v2.VOICE_HYGIENE_V2, text)
+        self.assertNotIn("mouth closed", text)
+        self.assertNotIn("no human voice", text)
+        self.assertNotIn("<d>", text)
+
+    def test_exact_dialogue_coexists_with_authored_indistinct_background_voices(self):
+        unit, plan = fixture()
+        plan["sounds"]["ambience"] = ["远处巷内人声不可辨，不能盖过对白"]
+        english = unit["h3_provider_english_contract"]
+        english["sounds"]["ambience"] = ["Distant indistinct alley voices, below the dialogue"]
+        text, _ = render_h3_prompt(unit, plan)
+        self.assertEqual(text.count("<d>[Chinese] 你好。</d>"), 1)
+        self.assertIn("Distant indistinct alley voices, below the dialogue.", text)
+        self.assertIn("Only this one line is spoken, once.", text)
+        self.assertIn(v2.VOICE_HYGIENE_V2, text)
+        self.assertNotIn("no other dialogue, voice-over, narration or human voice", text)
+
+    def test_animal_does_not_get_invented_human_listener_gaze(self):
+        unit, plan = self.silent()
+        ox = {"prop_id": "PROP-TEST-OX", "prop": "Ox", "english_name": "Ox", "kind": "ANIMAL",
+              "creature_card": {"locomotion": "quadruped"}, "note": "One draught ox"}
+        unit["ordered_prompt_specs"][0]["props"] = [ox]
+        unit["provider_scope_projection"]["visible_living_entity_instance_total"] = 3
+        english = unit["h3_provider_english_contract"]
+        english["beats"][0]["primary_action"] = "Alpha drives the cart while the ox ahead walks forward"
+        text, _ = render_h3_prompt(unit, plan)
+        self.assertIn("Alpha drives the cart while the ox ahead walks forward.", text)
+        self.assertIn("moves on four legs", text)
+        self.assertNotIn("stays silent, watching", text)
+        self.assertNotIn("Ox listens", text)
+        self.assertNotIn("Ox stays silent", text)
+
+    def test_unassigned_onlooker_gets_no_invented_gaze_or_listening_action(self):
+        unit, plan = fixture()
+        unit["ordered_prompt_specs"][0]["role_semantic_disambiguation"].pop("dialogue_listener_id")
+        text, _ = render_h3_prompt(unit, plan)
+        self.assertNotIn("Beta listens", text)
+        self.assertNotIn("holding Alpha's gaze", text)
+
+    def test_offscreen_line_does_not_freeze_visible_mouth_actions(self):
+        unit, plan = build([{"cast": [B], "speaker": A, "offscreen": True}], camera_plan=deepcopy(CAMERA))
+        unit.update(STYLE)
+        unit["h3_provider_english_contract"]["beats"][0]["primary_action"] = "Beta silently parts her lips"
+        text, _ = render_h3_prompt(unit, plan)
+        self.assertIn("Beta silently parts her lips.", text)
+        self.assertIn("visible people do not lip-sync this offscreen line", text)
+        self.assertNotIn("mouth closed", text)
+        self.assertEqual(text.count("<d>[Chinese] 你好。</d>"), 1)
 
 
 class V1ByteIdentity(unittest.TestCase):

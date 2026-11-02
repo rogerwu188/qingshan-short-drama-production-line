@@ -11,6 +11,16 @@ from typing import Any
 
 SCHEMA = "qingshan.role_semantic_disambiguation.v1"
 
+# A present listener can be outside the shot without speaking or leaving the
+# scene.  CREATURE is the writer's living non-human actor, equivalent to ANIMAL
+# for state coverage, not an environment exemption.
+ACTOR_KINDS = frozenset({"CHARACTER", "GROUP", "PROP", "SET_PIECE", "ENVIRONMENT", "ANIMAL", "CREATURE", "BODY_PART"})
+STATEFUL_ACTOR_KINDS = frozenset({"CHARACTER", "GROUP", "ANIMAL", "CREATURE", "BODY_PART"})
+ALLOWED_PRESENCE = frozenset({
+    "VISIBLE_AND_IDENTITY_LOCKED", "OFFSCREEN_VOICE_ONLY", "OFFSCREEN_PRESENT",
+    "ABSENT_REFERENCE_ONLY", "OWNER_PARTIALLY_OCCLUDED_BUT_ANATOMICALLY_CONTINUOUS",
+})
+
 try:
     from tools import spatial_dialogue_contract
 except ModuleNotFoundError:  # flat sys.path deployments
@@ -207,7 +217,7 @@ def validate_role_semantics(
         visual_scope_mode = prompt_text.count(visual_block) == 1
         if not actor:
             failures.append(f"{prefix}_PRIMARY_ACTOR_MISSING")
-        if actor_kind not in {"CHARACTER", "GROUP", "PROP", "SET_PIECE", "ENVIRONMENT", "ANIMAL", "BODY_PART"}:
+        if actor_kind not in ACTOR_KINDS:
             failures.append(f"{prefix}_PRIMARY_ACTOR_KIND_INVALID:{actor_kind}")
         body_part_owner = _clean(row.get("body_part_owner"))
         if actor_kind == "BODY_PART" and not body_part_owner:
@@ -221,7 +231,7 @@ def validate_role_semantics(
             failures.append(f"{prefix}_SPEAKER_LISTENER_COLLISION:{speaker}")
         if patient and patient == actor and row.get("self_directed_action") is not True:
             failures.append(f"{prefix}_ACTOR_PATIENT_COLLISION:{actor}")
-        if actor_kind in {"CHARACTER", "GROUP", "ANIMAL", "BODY_PART"} and actor_key not in states:
+        if actor_kind in STATEFUL_ACTOR_KINDS and actor_key not in states:
             failures.append(f"{prefix}_ACTOR_STATE_MISSING:{actor_key}")
         if speaker and speaker_key not in states:
             failures.append(f"{prefix}_SPEAKER_STATE_MISSING:{speaker_key}")
@@ -233,14 +243,8 @@ def validate_role_semantics(
             failures.append(f"{prefix}_BODY_PART_OWNER_STATE_MISSING:{body_part_owner}")
         if set(map(str, states)) != set(map(str, presence)):
             failures.append(f"{prefix}_ENTITY_PRESENCE_COVERAGE_MISMATCH")
-        allowed_presence = {
-            "VISIBLE_AND_IDENTITY_LOCKED",
-            "OFFSCREEN_VOICE_ONLY",
-            "ABSENT_REFERENCE_ONLY",
-            "OWNER_PARTIALLY_OCCLUDED_BUT_ANATOMICALLY_CONTINUOUS",
-        }
         for entity, value in presence.items():
-            if _clean(value) not in allowed_presence:
+            if _clean(value) not in ALLOWED_PRESENCE:
                 failures.append(f"{prefix}_ENTITY_PRESENCE_INVALID:{entity}:{value}")
         for spatial_failure in spatial_dialogue_contract.validate(row):
             failures.append(f"{prefix}_{spatial_failure}")
@@ -354,7 +358,7 @@ def validate_role_semantics_structure(
         body_part_owner = _clean(row.get("body_part_owner"))
         if not actor:
             failures.append(f"{prefix}_PRIMARY_ACTOR_MISSING")
-        if actor_kind not in {"CHARACTER", "GROUP", "PROP", "SET_PIECE", "ENVIRONMENT", "ANIMAL", "BODY_PART"}:
+        if actor_kind not in ACTOR_KINDS:
             failures.append(f"{prefix}_PRIMARY_ACTOR_KIND_INVALID:{actor_kind}")
         if actor_kind == "BODY_PART" and not body_part_owner:
             failures.append(f"{prefix}_BODY_PART_OWNER_MISSING")
@@ -368,7 +372,7 @@ def validate_role_semantics_structure(
         if patient and patient == actor and row.get("self_directed_action") is not True:
             failures.append(f"{prefix}_ACTOR_PATIENT_COLLISION:{actor}")
         for label, entity in (
-            ("ACTOR", actor_key if actor_kind in {"CHARACTER", "GROUP", "ANIMAL", "BODY_PART"} else ""),
+            ("ACTOR", actor_key if actor_kind in STATEFUL_ACTOR_KINDS else ""),
             ("SPEAKER", speaker_key if speaker else ""),
             ("LISTENER", listener_key if listener else ""),
             ("PATIENT", patient_key if patient else ""),
@@ -381,12 +385,8 @@ def validate_role_semantics_structure(
         for entity, state in states.items():
             if not _clean(entity) or not _clean(state):
                 failures.append(f"{prefix}_EMPTY_ENTITY_STATE")
-        allowed_presence = {
-            "VISIBLE_AND_IDENTITY_LOCKED", "OFFSCREEN_VOICE_ONLY", "ABSENT_REFERENCE_ONLY",
-            "OWNER_PARTIALLY_OCCLUDED_BUT_ANATOMICALLY_CONTINUOUS",
-        }
         for entity, value in presence.items():
-            if _clean(value) not in allowed_presence:
+            if _clean(value) not in ALLOWED_PRESENCE:
                 failures.append(f"{prefix}_ENTITY_PRESENCE_INVALID:{entity}:{value}")
         for spatial_failure in spatial_dialogue_contract.validate(row):
             failures.append(f"{prefix}_{spatial_failure}")

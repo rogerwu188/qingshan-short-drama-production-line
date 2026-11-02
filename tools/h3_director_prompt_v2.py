@@ -8,7 +8,7 @@ from it (``submit_giggle_video_manifest_v2.provider_prompt_unit``).  Every other
 
 Sections, in order: References / Who is in frame / Setting / Camera / Action / Dialogue / Sound / Never.
 CAMERA_GRAMMAR_V1 single-take locked-camera units get the strict camera lock by default (owner 2026-10-26): a
-CAMERA LOCK block before References, a frozen-frame-size camera sentence and push-in Never items;
+CAMERA LOCK block before References, a fixed-view camera sentence and push-in Never items;
 ``h3_camera_lock: "standard"`` opts out, moving cameras keep their wording, unstamped units render byte-identically.
 Every fact comes from the same execution plan and bound English contract V1 uses; the optional
 ``director_v2`` block of that contract (appearance, wardrobe, setting in English) is requested by
@@ -36,6 +36,7 @@ try:
         CAMERA_LOCK_FROZEN_FRAME,
         CAMERA_LOCK_NEVER,
         CAMERA_LOCK_STRICT,
+        H3_CONSTRAINT_ZH,
         h3_camera_lock,
         strict_camera_lock_applies,
         validate_h3_provider_text_boundary,
@@ -58,6 +59,7 @@ except ModuleNotFoundError:  # pragma: no cover - flat sys.path deployments
         CAMERA_LOCK_FROZEN_FRAME,
         CAMERA_LOCK_NEVER,
         CAMERA_LOCK_STRICT,
+        H3_CONSTRAINT_ZH,
         h3_camera_lock,
         strict_camera_lock_applies,
         validate_h3_provider_text_boundary,
@@ -73,6 +75,27 @@ except ModuleNotFoundError:  # pragma: no cover
     import h3_provider_prompt_renderer as v1  # type: ignore
 
 SCHEMA = "qingshan.minimax_h3_director_prompt.v2"
+# No dialogue is not a ban on authored humming, breath or silent mouth movement. Nor does ambience
+# authorize invented words: the only intelligible speech remains the exact dialogue tags below.
+VOICE_HYGIENE_V2 = ("No added words, voice-over or narration; retain only nonverbal vocal sounds and indistinct "
+                    "background voices explicitly authored in Action or Sound.")
+ONLY_THIS_LINE_V2 = "Only this one line is spoken, once."
+ONLY_THESE_LINES_V2 = "Only these lines are spoken, each once, in order."
+NO_SPEECH_V2 = "No intelligible speech."
+
+
+def localize_constraints(text: str, language: str) -> str:
+    """Keep the V1 optional language mapping, with V2's authored-vocal-sound exceptions."""
+    text = v1.localize_constraints(text, language)
+    if language == "zh":
+        for english, key in ((VOICE_HYGIENE_V2, "v2_voice_hygiene"),
+                             (ONLY_THIS_LINE_V2, "v2_only_this_line"),
+                             (ONLY_THESE_LINES_V2, "v2_only_these_lines"),
+                             (NO_SPEECH_V2, "v2_no_speech")):
+            text = text.replace(english, H3_CONSTRAINT_ZH[key])
+    return text
+
+
 CJK = re.compile(r"[㐀-鿿]")
 #: Internal machine ids that must never reach the provider (spaces, entities, angles, axes, shots, units).
 INTERNAL_ID = re.compile(
@@ -423,7 +446,7 @@ def _reference_lines(unit: dict[str, Any], plan: dict[str, Any], *, onscreen: se
         if exact_first_frame and index == 1 and role in _OPENING_FRAME_ROLES:
             entity = ""  # the start frame, never an identity line (identity lines only for identity/sheet roles)
         if entity and role == "CREATURE_REFERENCE":
-            line = f"@Image{index} shows {entity}'s creature appearance, not a human facial identity."
+            line = f"@Image{index} is a creature appearance reference for {entity}, not a human facial identity."
             if entity_id not in onscreen:
                 line += f" {entity} is an offscreen sound source and stays out of frame in this clip."
             lines.append(line)
@@ -473,6 +496,7 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
     uid = str(plan["unit_id"])
     beats = _beats(plan)
     english_beats = contract.get("beats") or []
+    spatial_staging = v1.spatial_staging_by_source(plan, contract)
     scope = unit.get("provider_scope_projection") or {}
     counts = scope.get("visible_entity_instance_counts") or {}
     v2_english = contract.get("director_v2") if isinstance(contract.get("director_v2"), dict) else {}
@@ -506,7 +530,6 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
     beings = [s for s in subjects if s["kind"] == "BEING"]
     total = (sum(int(counts.get(cid) or 1) for cid in onscreen_ids) if scope.get("visible_character_ids")
              else sum(int(counts.get(s["entity_id"]) or 1) for s in subjects))
-    label_by_id = {s["entity_id"]: s["label"] for s in subjects}
 
     # --- references ------------------------------------------------------------------------------------
     reference_lines = _reference_lines(unit, plan, onscreen=onscreen_ids, people=len(people), beings=len(beings),
@@ -522,7 +545,6 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
         *[(row or {}).get("start_framing") for row in contract.get("camera_plans") or [] if isinstance(row, dict)],
     ] if v)
     who_lines: list[str] = []
-    whole = all(len(s["present"]) == len(beats) and not s["partial"] for s in subjects)
     subjects_v2 = (v2_english.get("subjects") or {}) if isinstance(v2_english.get("subjects"), dict) else {}
 
     def look_of(s: dict[str, Any], compact: bool) -> str:
@@ -554,11 +576,9 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
         core = director_v2_population_core(total)
         multi = any(int(counts.get(s["entity_id"]) or 1) > 1 for s in subjects)
         once = "each as listed" if multi else ("exactly once" if total == 1 else "each exactly once")
-        if whole:
-            presence = ("visible from the first frame to the last" if total == 1 else
-                        f"{'both' if total == 2 else 'all'} visible from the first frame to the last")
-        else:
-            presence = "presence as noted for each"
+        # A cast roster is a whitelist, not evidence of visibility at every instant. A character can
+        # enter or leave within a beat. Preserve the authored entry/action/exit without guessing it.
+        presence = "presence follows the authored entry, action and exit"
         background = director_v2_background_clause(unbound_total,
                                                    scope.get("anonymous_role_descriptors") or [])
         header = f"Who is in frame ({core} {noun}, {once}, {presence}" + (f"; {background}" if background else "") + "):"
@@ -695,13 +715,16 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
         inherited_start = False
     persistent = scrub(contract.get("persistent_state_lock") or "")
     if persistent:
-        action_lines.append(_sentence(f"Throughout: {persistent}"))
+        # The legacy English field mixes stable facts with labelled start/end facts. Do not relabel
+        # the entire paragraph as an invariant, and do not infer new phases from free-form prose.
+        action_lines.append(_sentence(f"Continuity context (entry and exit states apply at their own phases): {persistent}"))
     shot_states = [scrub(v) for v in contract.get("shot_state_locks") or []]
     dialogue_rows: list[dict[str, Any]] = []
     last_exit = ""
     multi_beat = len(beats) > 1
     for number, (source, translated) in enumerate(zip(beats, english_beats), 1):
         prefix = f"BEAT.{number}"
+        staging = spatial_staging.get(source["source_index"]) if spatial_staging else None
         spec = _spec_for(unit, source)
         role = spec.get("role_semantic_disambiguation") or {}
         entry = scrub(translated["entry_state"])
@@ -710,6 +733,9 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
         force = scrub(translated.get("force_origin") or "") or entry
         parts = [_sentence(("Start, inherited from the previous shot with no reset or replay: " if inherited_start
                             and number == 1 else "Start: ") + entry)]
+        if staging:
+            parts.append(_sentence(f"Staging: {staging['clause']}"))
+            evidence.update(staging["evidence"])
         evidence[f"{prefix}.ENTRY"] = entry
         if _same(force, entry):
             evidence[f"{prefix}.FORCE_ORIGIN"] = entry
@@ -764,7 +790,9 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
                 evidence[f"{prefix}.DIALOGUE_DELIVERY"] = delivery
             dialogue_rows.append({"label": speaker_label, "literal": literal, "delivery": delivery,
                                   "visible": bool(binding.get("visible_speaker")),
-                                  "gaze": v1.speaker_gaze_clause(unit, binding) if stamped else "",
+                                  "gaze": (v1.speaker_gaze_clause(
+                                      unit, binding, source_index=source["source_index"] if spatial_staging else None)
+                                      if stamped and not staging else ""),
                                   "window": (float(source["start_seconds"]), float(source["end_seconds"]))})
             evidence[f"{prefix}.DIALOGUE_SPEAKER"] = speaker.strip()
             parts.append(_sentence(f"{speaker_label} speaks" + (f" line {len(dialogue_rows)}" if multi_beat else "")
@@ -777,7 +805,7 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
             parts.append(_sentence(f"Then bridge into the next beat: {bridge}"))
             evidence[f"{prefix}.INTERNAL_TRANSITION_AFTER"] = bridge
         if number <= len(shot_states) and shot_states[number - 1]:
-            parts.append(_sentence(f"Hold: {shot_states[number - 1]}"))
+            parts.append(_sentence(f"Shot continuity (entry to action to exit, without replay): {shot_states[number - 1]}"))
         line = " ".join(parts)
         if multi_beat:
             line = f"{float(source['start_seconds']):g}–{float(source['end_seconds']):g} s: " + line
@@ -798,12 +826,11 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
             if authored:
                 action_lines.append(_sentence(authored if authored.lower().startswith(s["label"].lower())
                                               else f"{s['label']}: {authored}"))
-            elif speaker_label:
-                action_lines.append(f"{s['label']} listens without speaking, holding {speaker_label}'s gaze.")
-            elif actor_id and label_by_id.get(actor_id):
-                action_lines.append(f"{s['label']} stays silent, watching {label_by_id[actor_id]}.")
-            else:
-                action_lines.append(f"{s['label']} stays silent in place.")
+            elif (speaker_label and s["kind"] == "PERSON"
+                  and cid == str(role.get("dialogue_listener_id") or "")):
+                action_lines.append(f"{s['label']} listens without speaking.")
+            # Otherwise leave the authored action alone. Being visible is not a direction to turn
+            # toward the actor, freeze in place, or (for an animal) perform a human listening pose.
     if transition.get("outgoing"):
         outgoing = scrub(translated_transition.get("outgoing") or "")
         if not outgoing:
@@ -827,20 +854,17 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
         evidence["COMBAT.WUXIA_PROFILE_MODULE"] = module
 
     if not dialogue_rows:
-        dialogue_lines = ([f"Dialogue: none. {v1.NO_VOICE_SILENT} Every visible person keeps their mouth closed."]
-                          if stamped else
-                          ["Dialogue: none. Nobody speaks; every visible person keeps their mouth closed."])
+        dialogue_lines = [f"Dialogue: none. {NO_SPEECH_V2} {VOICE_HYGIENE_V2}"]
     elif len(dialogue_rows) == 1:
         row = dialogue_rows[0]
         dialogue_lines = [f"Dialogue ({row['label']} only, once, lips in sync):" if row["visible"] else
-                          f"Dialogue ({row['label']}, offscreen and not shown, once; every visible person keeps "
-                          "their mouth closed):", row["literal"]]
+                          f"Dialogue ({row['label']}, offscreen and not shown, once; visible people do not "
+                          "lip-sync this offscreen line):", row["literal"]]
         if row["delivery"]:
             dialogue_lines.append(row["delivery"])
         if row.get("gaze"):
             dialogue_lines.append(row["gaze"])
-        dialogue_lines.append(v1.ONLY_THIS_LINE if stamped else
-                              "After the line nobody speaks; the remaining time is room tone.")
+        dialogue_lines.append(ONLY_THIS_LINE_V2 + " " + VOICE_HYGIENE_V2)
     else:
         dialogue_lines = ["Dialogue (in this order, each line exactly once, lips in sync; only the named speaker "
                           "talks):"]
@@ -849,8 +873,7 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
             dialogue_lines.append(f"{number}. {who}, {_span(row['window'])}: {row['literal']}"
                                   + (f" {row['delivery']}" if row["delivery"] else "")
                                   + (f" {row['gaze']}" if row.get("gaze") else ""))
-        dialogue_lines.append(v1.ONLY_THESE_LINES if stamped else
-                              "After the last line nobody speaks; the remaining time is room tone.")
+        dialogue_lines.append(ONLY_THESE_LINES_V2 + " " + VOICE_HYGIENE_V2)
 
     # --- never -----------------------------------------------------------------------------------------
     negatives = [NEVER_V2, "any person, hand or body part" if not subjects else
@@ -887,11 +910,11 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
         return "\n\n".join(blocks) + "\n"
 
     constraint_language = v1.h3_constraint_language(unit) if stamped else "en"
-    text = v1.localize_constraints(assemble(False), constraint_language)
+    text = localize_constraints(assemble(False), constraint_language)
     if len(text) > v1._PROVIDER_RUNE_LIMIT:
-        text = v1.localize_constraints(assemble(True), constraint_language)
+        text = localize_constraints(assemble(True), constraint_language)
     if constraint_language == "zh":
-        evidence = {key: v1.localize_constraints(value, "zh") for key, value in evidence.items()}
+        evidence = {key: localize_constraints(value, "zh") for key, value in evidence.items()}
     if not evidence["ANCHOR.IDENTITY_PROP"]:  # no key props: the cast fact is the "Who is in frame" header
         evidence["ANCHOR.IDENTITY_PROP"] = text.split("\n\n")[2 if camera_lock else 1].split("\n")[0]
 
