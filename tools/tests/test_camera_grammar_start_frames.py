@@ -153,6 +153,7 @@ class FixedElementRuleTests(unittest.TestCase):
         class Exp:
             def __init__(self, _ep, rule):
                 self.shots, self.library, self.rule = {}, {}, rule
+                self.contract = {}
             def character_ids(self): return []
             def character_name_to_id(self): return {}
             def forbidden_terms(self): return []

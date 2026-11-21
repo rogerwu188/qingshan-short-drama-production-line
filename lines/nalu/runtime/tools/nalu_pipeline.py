@@ -7668,6 +7668,47 @@ def materialise_derived_keyframes(ctx: Ctx) -> list[dict[str, Any]]:
     return rows
 
 
+def reviewed_redo_start_frame_reuse(ctx: Ctx, unit_id: str, keyframe: Path,
+                                    failed_q2: dict[str, Any]) -> bool:
+    """Keep an explicitly reselected, re-reviewed clean still, never infer it from mtime.
+
+    A failed video can invent people absent from its original image. After a new
+    candidate is worse, an operator may select the clean original again. copy2
+    retains its historical mtime; without this SHA-bound selection S6 parks it
+    forever and S5 recovers the rejected candidate. All ordinary Q1/SFE and
+    population gates still run; this only avoids destroying the selected input.
+    """
+    selection_path = ctx.p.preprod_reports / f"{ctx.episode}_REVIEWED_REDO_START_FRAME_SELECTIONS.json"
+    selection = read_json(selection_path, {}) or {}
+    if (selection.get("schema") != "nalu.reviewed_redo_start_frame_selections.v1"
+            or selection.get("episode") != ctx.episode):
+        return False
+    row = (selection.get("units") or {}).get(unit_id) or {}
+    try:
+        if (row.get("decision") != "REUSE_REVIEWED_CURRENT_START_FRAME"
+                or row.get("selected_by") != REVIEWER_ID or not row.get("reason")
+                or not row.get("selected_at") or not failed_q2.get("media_sha256")
+                or row.get("failed_clip_sha256") != failed_q2["media_sha256"]
+                or not keyframe.is_file() or row.get("reference_sha256") != sha256_file(keyframe)):
+            return False
+        q1 = ctx.p.preprod_reports / "qa" / "q1" / unit_id / "admission_result.json"
+        sfe = start_frame_receipt_path(unit_id)
+        if (row.get("q1_admission_sha256") != sha256_file(q1)
+                or row.get("sfe_evidence_sha256") != sha256_file(sfe)
+                or not _q1_admitted_now(ctx, unit_id, keyframe)
+                or start_frame_receipt_state(unit_id, keyframe) != SFE_CURRENT):
+            return False
+        transaction = read_json(ctx.p.video_transaction, {}) or {}
+        task = next((t for t in transaction.get("tasks", []) if t.get("unit_id") == unit_id), {})
+        if not task.get("provider_scope_projection"):
+            return False
+        population = s6_population_readiness(ctx, unit_id, keyframe, task,
+                                             read_json(ctx.p.contract, {}) or {})
+        return bool(population and population.get("status") == PASS)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def redo_switch_start_frames(ctx: Ctx) -> list[dict[str, Any]]:
     """CAMERA_GRAMMAR_V1 §4/§5 controlled redo (line owner 2026-10-24): a unit whose clip was parked for a
     redo after an objective Q2 speaker-framing / face-count FAIL must not re-shoot from the same start frame.
@@ -7692,6 +7733,9 @@ def redo_switch_start_frames(ctx: Ctx) -> list[dict[str, Any]]:
         keyframe = ctx.p.keyframes / f"{shots[0]}-keyframe-v1.png"
         if not keyframe.is_file() or keyframe.stat().st_mtime > prepare.stat().st_mtime:
             continue  # already replaced after the failed measurement
+        if reviewed_redo_start_frame_reuse(ctx, uid, keyframe, q2):
+            ctx.say(f"-- S6: keeping explicitly re-reviewed clean start frame for {uid}")
+            continue
         park = ctx.p.keyframes / f"_superseded_{ctx.run_id}_q2_redo_start_frame"
         park.mkdir(parents=True, exist_ok=True)
         moved = [str(keyframe)]
