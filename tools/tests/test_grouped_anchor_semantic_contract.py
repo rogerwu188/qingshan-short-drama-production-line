@@ -166,6 +166,29 @@ class PropVisualEvidenceBridgeTests(unittest.TestCase):
 
 
 class GroupedAnchorSemanticContractTests(unittest.TestCase):
+    def test_existing_alias_preserves_exact_evidence_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            image = root / "frame.png"
+            image.write_bytes(b"image")
+            alias = root / "alias.png"
+            alias.symlink_to(image)
+            image_sha = hashlib.sha256(image.read_bytes()).hexdigest()
+            payload = {"status":"PASS", "reference_path":str(image), "reference_sha256":image_sha,
+                       "observed_visible_characters":[], "observed_visible_props":[],
+                       "observed_space_anchors":["ROOM"], "camera_start_framing_match":True,
+                       "space_match":True, "empty_establishing_frame":True}
+            evidence = root / "evidence.json"
+            evidence.write_text(json.dumps(payload))
+            contract = dict(payload, evidence_ref=str(evidence))
+            kwargs = dict(unit_id="U1", first_reference={"path":str(alias),"sha256":image_sha},
+                          first_prompt_spec={}, camera_plan={}, required_space_anchors=["ROOM"], root=root)
+            validate_start_anchor_semantics(contract, **kwargs)
+            alias.unlink()
+            alias.write_bytes(image.read_bytes())
+            with self.assertRaisesRegex(ValueError, "reference path"):
+                validate_start_anchor_semantics(contract, **kwargs)
+
     def test_rejects_empty_anchor_when_first_beat_requires_actor(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

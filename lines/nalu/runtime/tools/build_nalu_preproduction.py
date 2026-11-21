@@ -2062,6 +2062,7 @@ def _tail_start_frame(unit: dict[str, Any], tails_dir: Path | None) -> Path | No
 def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str, Any],
                                 root: Path, grouping: dict[str, Any] | None = None,
                                 tails_dir: Path | None = None) -> list[dict[str, Any]]:
+    from tools.global_space_layout_gate import same_media_path
     by_shot = {str(row["shot_id"]): row for row in editorial["shots"]}
     grouping_first = {str(u.get("unit_id")): str((u.get("editorial_shot_ids") or [""])[0])
                       for u in (grouping or {}).get("units") or []}
@@ -2128,7 +2129,8 @@ def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str
                         pending.append("START_FRAME_STANDING_POLICY_INVALID:" + str(exc))
                 if candidate.get("status") != "PASS" and not accepted:
                     pending.append("START_FRAME_OBSERVATION_EVIDENCE_RECEIPT_NOT_PASS")
-                elif str(candidate.get("reference_path") or "") != (reference_value or ""):
+                elif not same_media_path(
+                        candidate.get("reference_path"), reference_value):
                     pending.append("START_FRAME_OBSERVATION_EVIDENCE_RECEIPT_PATH_MISMATCH")
                 elif not actual_sha or receipt_sha != actual_sha:
                     pending.append("START_FRAME_OBSERVATION_EVIDENCE_RECEIPT_SHA_STALE")
@@ -2344,6 +2346,13 @@ def main() -> int:
     if frozen_grouping is not None:
         spec = frozen_grouping
         spec["source_script_sha256"] = source_sha
+        if args.state_authoring:
+            # The frozen snapshot already contains derived attachments. Re-read
+            # the explicit contract-bound authority below rather than layering it.
+            for group in spec["groups"]:
+                for field in ("shot_state_contracts", "persistent_state_contract",
+                              "state_attachment_source_sha256"):
+                    group.pop(field, None)
         stage("4.0b_frozen_authoring", "PASS", units=len(spec["groups"]),
               reason="Preserve paid episode unit identities and authorized editorial timing")
     if contract.get("continuous_coverage_groups"):

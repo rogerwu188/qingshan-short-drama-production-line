@@ -9461,6 +9461,14 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
     rebuilt = s6_compile(ctx, ready_units=ready_units)
     res.steps.extend(rebuilt.steps)
     res.receipts = list(rebuilt.receipts)
+    failed_compile_steps = [step for step in rebuilt.steps
+                            if str(step.get("name") or "").startswith("s2_build_nalu_preproduction")
+                            and int(step.get("exit_code") or 0) != 0]
+    if failed_compile_steps:
+        res.status = BLOCKED
+        res.blockers = ["VIDEO_COMPILE_FAILED_CURRENT_RUN"]
+        res.details["failed_compile_steps"] = failed_compile_steps
+        return res  # An earlier PASS report never authorizes a failed rebuild.
     report = read_json(p.preprod_report, {}) or {}
     inner = {row.get("stage"): row.get("status") for row in (report.get("stages") or [])}
     res.details.update({

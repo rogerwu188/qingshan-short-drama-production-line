@@ -100,6 +100,7 @@ class _Harness:
             mock.patch.object(P, "ENGINE", tmp / "engine"),
             mock.patch.object(P, "previs_gate", lambda _c, _s: {}),
             mock.patch.object(P, "unit_dependency_order", lambda _c: list(deps)),
+            mock.patch.object(P, "s6_start_frame_readiness", lambda _c: ({u for u, _, _ in deps}, {})),
             mock.patch.object(P, "park_stale_real_final_frames", lambda _c, _u: []),
             mock.patch.object(P, "redo_switch_start_frames", lambda _c: []),
             mock.patch.object(P, "materialise_derived_keyframes", lambda _c: []),

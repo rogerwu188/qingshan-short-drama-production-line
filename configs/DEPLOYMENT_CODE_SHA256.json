@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2555,
+  "file_count": 2556,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -681,7 +681,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "1281bacb46773445fcf749e153f0a4c8e9d75de84e01b3d194f552282af6541e"
+      "sha256": "ce095072911dd61fbd5c9fa8a9be8f713faeaf6728595e0f9d2a16340a2e7022"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -813,7 +813,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "9dde710eb3b453903f3fa52bcf294530984637d7111b7934ebced570d9d4f01c"
+      "sha256": "082dffa99247012161e0e02aa808f9dcab3f7bd705c9aeadf22c9fe295b25ed6"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -5241,7 +5241,7 @@
     },
     {
       "path": "tools/grouped_anchor_semantic_contract.py",
-      "sha256": "d6b3f9965cfb970b9b102bcfd95bb5fa03a0157e2d1ed5c79ddb4f5bfa869bf3"
+      "sha256": "d2054eb8e0f41d8aed0bb6a307ae2b4cffe17027ef1e56dad8ce9b2f656a0fe9"
     },
     {
       "path": "tools/grouped_camera_contract.py",
@@ -8157,7 +8157,7 @@
     },
     {
       "path": "tools/tests/test_grouped_anchor_semantic_contract.py",
-      "sha256": "a7f85eaa655fab910bc25176decf802af91fe9b7f6ed3c31d2fbb5df58b11b6a"
+      "sha256": "1e4bf772d5b568008d48bd23df0fd4da35e8be10b1e226f59ffdff39ca8914ce"
     },
     {
       "path": "tools/tests/test_grouped_camera_contract.py",
@@ -9221,7 +9221,11 @@
     },
     {
       "path": "tools/tests/test_s6_chain_step_latency.py",
-      "sha256": "d056a5254c37aadb26ab23e32628b9ac44b6863c1b09be4edf6772eacb102bd5"
+      "sha256": "65f2db15968031eb0a6325a8bc6096eac7e661d22914acb61f2ffb342ac4b878"
+    },
+    {
+      "path": "tools/tests/test_s6_failed_rebuild.py",
+      "sha256": "f6af893e10d4b0088eaad78843f8f2c67a952584351363de114680450250afaa"
     },
     {
       "path": "tools/tests/test_s6_final_pass_as_submitted.py",
