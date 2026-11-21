@@ -213,12 +213,12 @@ def not_applicable_report(episode: str, render_style: Any) -> dict[str, Any]:
 
 
 def face_backend() -> Any:
-    """The engine's own FaceAnalysis (buffalo_l, CPU) - the same one Q2 uses."""
+    """The same buffalo_l CPU detector as Q2, without unused identity/age models."""
     try:
         from tools.character_identity_admission_gate import InsightFaceBackend
     except ModuleNotFoundError:  # pragma: no cover - flat sys.path deployments
         from character_identity_admission_gate import InsightFaceBackend  # type: ignore
-    return InsightFaceBackend("buffalo_l")._app  # noqa: SLF001 - engine's own FaceAnalysis instance
+    return InsightFaceBackend("buffalo_l", detection_only=True)._app  # noqa: SLF001 - engine's own FaceAnalysis instance
 
 
 def largest_face(app: Any, image: Any) -> dict[str, float] | None:

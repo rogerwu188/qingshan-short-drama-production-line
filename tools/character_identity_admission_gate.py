@@ -30,14 +30,19 @@ class EmbeddingBackend(Protocol):
 class InsightFaceBackend:
     """Lazy InsightFace/ONNX backend used by the production CLI."""
 
-    def __init__(self, model_name: str = "buffalo_l") -> None:
+    def __init__(self, model_name: str = "buffalo_l", *, detection_only: bool = False) -> None:
         try:
             import cv2  # type: ignore
             from insightface.app import FaceAnalysis  # type: ignore
         except ImportError as exc:  # pragma: no cover - environment dependent
             raise RuntimeError("INSIGHTFACE_RUNTIME_UNAVAILABLE") from exc
         self._cv2 = cv2
-        self._app = FaceAnalysis(name=model_name, providers=["CPUExecutionProvider"])
+        options = {"name": model_name, "providers": ["CPUExecutionProvider"]}
+        if detection_only:
+            # Geometry-only callers do not consume embeddings / age / landmarks.
+            # Identity admission keeps the full default model set.
+            options["allowed_modules"] = ["detection"]
+        self._app = FaceAnalysis(**options)
         self._app.prepare(ctx_id=-1, det_size=(640, 640))
 
     def embed_all(self, path: Path) -> list[list[float]]:
