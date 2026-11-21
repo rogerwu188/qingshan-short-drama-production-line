@@ -240,6 +240,7 @@ def build(
             transport = "OMNI_MULTI_REFERENCE"
         units.append({
             "unit_id": unit["unit_id"],
+            "editorial_shot_ids": deepcopy(unit.get("editorial_shot_ids") or []),
             "planned_reference_image_count": count,
             "scene_id": scene_id,
             "scene_first_unit": boundary_class == "NEW_EVENT_ANCHOR",

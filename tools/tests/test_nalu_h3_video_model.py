@@ -32,6 +32,28 @@ def _h3_fixture(root: Path):
 
 
 class H3OrderTests(unittest.TestCase):
+    def test_provider_refuses_three_seconds_before_any_submit(self):
+        from unittest.mock import patch
+        from tools import submit_giggle_video_manifest_v2 as submitter
+        from tools.video_model_adapter import validate_model_contract
+        task = {"task_key": "E99-VU-001", "episode": "E99", "model": "MiniMax-H3",
+                "duration_seconds": 3, "resolution": "768p", "aspect_ratio": "9:16",
+                "prompt": "fixture", "blocking": {"fixture": True},
+                "action_end_blocking": {"fixture": True}, "trajectory_overlays": ["fixture"],
+                "space_chain_id": "fixture"}
+        with patch.object(submitter, "_request") as post:
+            with self.assertRaisesRegex(ValueError, "MODEL_DURATION_OUTSIDE_PROVIDER_LIMITS"):
+                submitter.validate_task(task)
+            post.assert_not_called()
+        task["duration_seconds"] = 4
+        self.assertEqual(validate_model_contract(task, mode="PAID_SUBMIT")["status"], "PASS")
+
+    def test_execution_plan_rejects_three_second_provider_slot(self):
+        from tools.video_execution_plan_compiler import compile_video_execution_plan
+        with self.assertRaisesRegex(ValueError, "VIDEO_DURATION_OUT_OF_RANGE"):
+            compile_video_execution_plan({"unit_id": "E99-VU-001", "model": "MiniMax-H3",
+                                          "duration_seconds": 3, "ordered_prompt_specs": [{}]})
+
     def read(self, root, orders):
         return mod.read_order(orders, 1, "E01", 8000, expected_owner="owner-1", expected_latest_seq=1,
                               engine_root=root / "engine", paid_stage="S6", require_private=True)

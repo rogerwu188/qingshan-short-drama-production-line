@@ -1179,6 +1179,11 @@ def materialise(episode: str, submitted: dict[str, Any],
 
     keyframes: dict[str, Path] = {}
     visible: dict[str, list[str]] = {}
+    # Expectations resolves HARD_CONTINUATION to its actual predecessor tail.
+    # Keep the exact current-path check for both opening sources.
+    current_frames = ({row["item_id"]: Path(row["media_path"])
+                       for row in exp.keyframe_items() if row.get("media_path")}
+                      if hasattr(exp, "keyframe_items") else {})
     for item in submitted.get("items") or []:
         request_item = item.get("request_item") or {}
         unit_id = request_item.get("unit_id") or item["item_id"]
@@ -1189,7 +1194,10 @@ def materialise(episode: str, submitted: dict[str, Any],
                  if row.get("role") == "KEYFRAME"]
         if media and media[0].get("path"):
             keyframes[item["item_id"]] = Path(media[0]["path"])
-            if hasattr(p, "keyframe") and keyframes[item["item_id"]].resolve() != p.keyframe(item["item_id"]).resolve():
+            expected_frame = current_frames.get(item["item_id"])
+            if expected_frame is None and hasattr(p, "keyframe"):
+                expected_frame = p.keyframe(item["item_id"])
+            if expected_frame is not None and keyframes[item["item_id"]].resolve() != expected_frame.resolve():
                 raise ValueError("Q1_CURRENT_KEYFRAME_PATH_MISMATCH")
         visible[item["item_id"]] = face_measurable_ids(request_item)
 

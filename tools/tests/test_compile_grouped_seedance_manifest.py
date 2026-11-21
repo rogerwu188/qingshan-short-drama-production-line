@@ -397,6 +397,7 @@ class CompileGroupedSeedanceManifestTest(unittest.TestCase):
             }
             anchors = {"units": [{
                 "unit_id": "VU-1", "planned_reference_image_count": 2,
+                "scene_first_unit": False,
                 "reference_image_paths": [str(first), str(later)],
                 "reference_transport_strategy": "OMNI_MULTI_REFERENCE",
                 "anchor_count_decision": {
@@ -447,6 +448,7 @@ class CompileGroupedSeedanceManifestTest(unittest.TestCase):
             ]
             result = compile_manifest(grouping, anchors, editorial)
             unit = result["units"][0]
+            self.assertIs(unit["scene_first_unit"], False)
             self.assertEqual(unit["reference_transport_strategy"], "STANDARD_MULTI_REFERENCE")
             self.assertEqual(unit["source_reference_transport_strategy"], "OMNI_MULTI_REFERENCE")
             self.assertEqual(

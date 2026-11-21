@@ -212,6 +212,69 @@ class ExplicitS5RepairTests(unittest.TestCase):
     def save_plan(self):
         self.put("plan.json", self.plan)
 
+    def add_request_review(self):
+        from tools.provider_request_digest import task_request_digest
+        digest = task_request_digest(self.task, prompt_text=self.new_prompt.read_text(),
+                                     reference_paths=[])["request_sha256"]
+        self.request_review = {"schema": "qingshan.provider_request_review.v1",
+            "episode": "E67", "task_key": self.task["task_key"], "verdict": "PASS",
+            "reviewer": "synthetic-reviewer", "review_method": "TEST_ONLY",
+            "reviewed_at": "2026-11-03T00:00:00Z", "observation": "Synthetic redesigned request.",
+            "request_sha256": digest, "evidence": [self.ref(self.new_prompt)]}
+        self.request_review_path = self.put("request-review.json", self.request_review)
+        self.plan["repairs"][0]["request_review_receipt"] = self.ref(self.request_review_path)
+        self.save_plan()
+        return digest
+
+    def test_repair_binds_actual_request_review_and_preserves_sibling(self):
+        digest = self.add_request_review()
+        manifest, _ = self.prepare()
+        self.assertEqual(manifest["tasks"][0]["reviewed_request_sha256"], digest)
+        self.assertEqual(manifest["tasks"][1], self.base["tasks"][1])
+        self.put("manifest.json", manifest)
+        self.repair.validate_execution_task(manifest["tasks"][0], self.root)
+
+    def test_repair_declares_only_verified_prior_fingerprints(self):
+        from tools.provider_request_digest import require_no_silent_resubmission
+        self.add_request_review()
+        manifest, _ = self.prepare()
+        task = manifest["tasks"][0]
+        original_fp = self.submitter.submission_fingerprint(self.task)
+        self.assertEqual(task.get("supersedes_submission_fingerprints"), [original_fp])
+        require_no_silent_resubmission(task, self.txdir, self.submitter.submission_fingerprint(task))
+        self.assertEqual(task["retry_attempt"], 2)
+        self.assertTrue(task["no_further_automatic_retry"])
+        self.assertEqual(json.loads(self.old_tx.read_text())["task_id"], "original-task-id")
+        self.assertEqual(manifest["tasks"][1], self.base["tasks"][1])
+
+    def test_repair_review_tampering_refuses_before_post(self):
+        self.add_request_review()
+        manifest, _ = self.prepare(); self.put("manifest.json", manifest)
+        self.request_review_path.write_text(self.request_review_path.read_text() + "\n")
+        with mock.patch.object(self.submitter, "ROOT", self.root), \
+             mock.patch.object(self.submitter, "_request") as post:
+            with self.assertRaisesRegex(ValueError, "REQUEST_REVIEW_SHA_MISMATCH"):
+                self.submitter.submit_one(manifest["tasks"][0], self.root / "receipts", self.txdir)
+            post.assert_not_called()
+
+    def test_repair_wrong_request_digest_refuses(self):
+        self.add_request_review()
+        self.request_review["request_sha256"] = "0" * 64
+        self.put("request-review.json", self.request_review)
+        self.plan["repairs"][0]["request_review_receipt"] = self.ref(self.request_review_path)
+        self.save_plan()
+        with self.assertRaisesRegex(ValueError, "REQUEST_CHANGED_SINCE_REVIEW"):
+            self.prepare()
+
+    def test_repair_does_not_reuse_original_request_review(self):
+        self.base["tasks"][0]["reviewed_request_sha256"] = "a" * 64
+        self.base["tasks"][0]["request_review_receipt"] = {"path": "old"}
+        self.put("base-manifest.json", self.base); self.put("manifest.json", self.base)
+        self.plan["base_manifest"] = self.ref(self.base_path); self.save_plan()
+        manifest, _ = self.prepare()
+        self.assertNotIn("reviewed_request_sha256", manifest["tasks"][0])
+        self.assertNotIn("request_review_receipt", manifest["tasks"][0])
+
     def add_scene_projection(self):
         """Synthetic reviewed excerpt; never a production review receipt."""
         self.scene = {"scene_id": "E67-S01", "time_id": "night", "weather": "dry indoors",
@@ -311,8 +374,11 @@ class ExplicitS5RepairTests(unittest.TestCase):
         (pre / "E67_GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.planned_prompts.json").write_text(
             json.dumps({"rows": [{"unit_id": "E67-VU-001", **self.ref(vp)}]}))
         qa = self.root / "qa"; qa.mkdir()
-        for uid in ("E67-VU-001", second["shot_id"]):
-            (qa / (uid + ".json")).write_text("{}")
+        for uid, task in (("E67-VU-001", first), (second["shot_id"], second)):
+            (qa / (uid + ".json")).write_text(json.dumps({
+                "status": "PASS", "unit_id": uid, "execution_id": "synthetic-test",
+                "scope": "PLANNED_PROMPTS_AND_CROSS_UNIT_CONTINUITY", "cross_unit_continuity_checked": True,
+                "keyframe_prompt_sha256": task["prompt_sha256"], "video_prompt_sha256": self.ref(vp)["sha256"]}))
         policy = self.put("policy.json", {})
         argv = ["prompt_batch_register", "--episode", "E67", "--execution-id", "synthetic-test",
                 "--qa-dir", str(qa), "--report", str(self.root / "register-report.json")]
@@ -328,7 +394,7 @@ class ExplicitS5RepairTests(unittest.TestCase):
         self.assertEqual(rows[1]["row_kind"], "SECOND_KEYFRAME_OF_UNIT")
         self.assertEqual(rows[1]["keyframe_prompt"]["scene_state_projection_ref"], second["scene_state_projection_ref"])
 
-    def scoped_registration_fixture(self, *, external_author_files=False):
+    def scoped_registration_fixture(self, *, external_author_files=False, external_neighbor=False):
         from tools import episode_prompt_batch_gate as gate
         self.batch_gate = gate
         self.register = importlib.import_module("prompt_batch_register")
@@ -341,6 +407,15 @@ class ExplicitS5RepairTests(unittest.TestCase):
             self.plan["repairs"][0]["new_prompt"] = self.ref(self.new_prompt)
             self.plan_path = self.external_author_dir / "plan.json"
             self.plan_path.write_text(json.dumps(self.plan))
+        if external_neighbor:
+            outside = TemporaryDirectory(); self.addCleanup(outside.cleanup)
+            self.neighbor_prompt = Path(outside.name) / 'previous-repair.txt'
+            self.neighbor_prompt.write_text('Synthetic previously repaired neighbor.')
+            self.base['tasks'][1]['prompt_file'] = str(self.neighbor_prompt)
+            self.base['tasks'][1]['prompt_sha256'] = _sha(self.neighbor_prompt)
+            self.base_path.write_text(json.dumps(self.base))
+            self.plan['base_manifest'] = self.ref(self.base_path)
+            self.save_plan()
         self.pre = self.root / "work/E67/preproduction"; self.pre.mkdir(parents=True)
         self.manifest = self.pre / "E67_KEYFRAME_IMAGE_MANIFEST_V1.json"
         self.manifest.write_text(json.dumps(self.base))
@@ -484,6 +559,31 @@ class ExplicitS5RepairTests(unittest.TestCase):
         self.batch_path.write_text(json.dumps(self.batch))
         with self.assertRaisesRegex(ValueError, "ARTIFACT_OUTSIDE_PROJECT.*prompt_qa"):
             self.check_scoped_batch()
+
+    def test_later_repair_retains_bound_external_neighbor_without_authorizing_it(self):
+        self.scoped_registration_fixture(external_neighbor=True)
+        self.assertEqual(self.check_scoped_batch()['status'], 'PASS')
+        scope = self.batch['execution_scope']
+        self.assertEqual(self.batch_gate._s5_repair_external_path(
+            self.root, scope, self.ref(self.neighbor_prompt), kind='keyframe_context'), self.neighbor_prompt.resolve())
+        self.assertIsNone(self.batch_gate._s5_repair_external_path(
+            self.root, scope, self.ref(self.neighbor_prompt), kind='keyframe_prompt'))
+        with self.assertRaises(ValueError):
+            self.check_scoped_batch(self.base['tasks'][1])
+
+    def test_later_repair_neighbor_byte_drift_blocks_before_post(self):
+        self.scoped_registration_fixture(external_neighbor=True)
+        self.neighbor_prompt.write_text('Changed unreviewed neighbor')
+        with mock.patch.object(self.submitter, '_request') as post:
+            with self.assertRaisesRegex(ValueError, 'CONTEXT_PROMPT_MISMATCH'):
+                self.check_scoped_batch()
+            post.assert_not_called()
+
+    def test_later_repair_base_snapshot_drift_cannot_expand_context_trust(self):
+        self.scoped_registration_fixture(external_neighbor=True)
+        self.base_path.write_text(self.base_path.read_text() + '\n')
+        self.assertIsNone(self.batch_gate._s5_repair_external_path(
+            self.root, self.batch['execution_scope'], self.ref(self.neighbor_prompt), kind='keyframe_context'))
 
     def test_scoped_s5_selected_fail_receipt_still_blocks(self):
         self.scoped_registration_fixture()

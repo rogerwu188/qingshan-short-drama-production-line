@@ -593,11 +593,12 @@ def measure_unit_identity(episode: str, unit_id: str, frames: list[dict[str, Any
 
 
 
-#: D-16 (SUPERVISOR_ORDERS seq=6) extended to video units (2026-09-13): a character whose face
-#: is declared non-frontal in EVERY shot of the unit (over-the-shoulder back, hands-only, far
-#: figure, profile, eyes closed) has no measurable face in this clip; the reviewer's structured
-#: identity answers are its check and the reason is carried into the evidence.
+#: Only explicitly declared no-face poses in EVERY shot can skip measurement.
+#: An unfamiliar marker is not proof that no face is visible. Share Q1's pose
+#: semantics; a first-frame-only absence must not exempt an entire video.
 def pose_scoped_ids(item: dict[str, Any]) -> tuple[list[str], dict[str, str]]:
+    from keyframe_q1_builder import pose_exempt
+
     expectations = item.get("expectations") or {}
     declared = list(expectations.get("required_visible_character_ids") or [])
     visibility: dict[str, list[str]] = {}
@@ -608,7 +609,8 @@ def pose_scoped_ids(item: dict[str, Any]) -> tuple[list[str], dict[str, str]]:
     measurable, exempt = [], {}
     for cid in declared:
         codes = visibility.get(cid) or ["VISIBLE_PER_FRAME_CONTENT"]
-        if any(code == "VISIBLE_PER_FRAME_CONTENT" for code in codes):
+        if any("ENTERS_IN_SHOT_NOT_IN_FIRST_FRAME" in str(code).upper()
+               or not pose_exempt(code) for code in codes):
             measurable.append(cid)
         else:
             exempt[cid] = "+".join(dict.fromkeys(codes))

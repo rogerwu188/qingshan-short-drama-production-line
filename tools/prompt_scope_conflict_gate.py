@@ -107,7 +107,9 @@ _CAMERA_FREE_TEXT_FIELDS = (
     "follow_subject", "subject_to_keep", "start_framing_en", "end_framing_en",
 )
 _CAMERA_SECTION_START = re.compile(r"^\s*(?:【摄影】|camera\s*:)", re.IGNORECASE)
-_SECTION_HEADER = re.compile(r"^\s*(?:【[^】]+】|[a-z_]+\s*:)", re.IGNORECASE)
+_SECTION_HEADER = re.compile(
+    r"^\s*(?:【[^】]+】|[a-z_]+(?:\s*\([^\n)]*\))?\s*:)", re.IGNORECASE
+)
 _SHOT_ORDINAL = re.compile(r"^\s*SHOT\s+(\d+)\b")
 _H3_BEAT_LINE = re.compile(r"^\s*\[(\d+(?:\.\d+)?)s-(\d+(?:\.\d+)?)s\]\s*Start from ")
 _SD2_BEAT_LINE = re.compile(r"^\s*(\d+(?:\.\d+)?)[–-](\d+(?:\.\d+)?)秒：从")

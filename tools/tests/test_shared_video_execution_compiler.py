@@ -281,15 +281,19 @@ class SharedVideoExecutionCompilerTest(unittest.TestCase):
         self.assertEqual(plan["beats"][1]["source_action_kind"], "COMBAT")
         self.assertEqual(plan["motion_density_gate"]["status"], "PASS")
 
-    def test_h3_accepts_official_three_second_minimum(self) -> None:
+    def test_h3_four_second_slot_preserves_three_second_content(self) -> None:
         unit = _unit("MiniMax-H3")
-        unit["duration_seconds"] = 3
+        unit["duration_seconds"] = 4
         unit["authorized_content_seconds"] = 3
+        unit["authorized_tail_handle_seconds"] = 1
         action = unit["ordered_prompt_specs"][0]["action"]
         action["t1_seconds"] = 3
         action["contact_time_seconds"] = 1.0
         plan = compile_video_execution_plan(unit)
-        self.assertEqual(plan["duration_seconds"], 3.0)
+        self.assertEqual(plan["duration_seconds"], 4.0)
+        self.assertEqual(plan["duration_authority"]["authorized_content_seconds"], 3.0)
+        self.assertEqual(plan["duration_authority"]["authorized_tail_handle_seconds"], 1.0)
+        self.assertEqual(plan["beats"][-1]["end_seconds"], 3.0)
 
 
 if __name__ == "__main__":

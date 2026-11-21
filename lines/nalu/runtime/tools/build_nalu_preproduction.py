@@ -1700,7 +1700,9 @@ def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str
         shot_id = str(unit["reference_image_task_keys"][0]).split(":")[0]
         first_shot = by_shot.get(str((unit.get("editorial_shot_ids") or [shot_id])[0])) or by_shot.get(shot_id)
         if first_shot is None:
-            first_shot = by_shot[sorted(by_shot)[0]]
+            # A predecessor video id is not an editorial shot. Never borrow the
+            # first episode shot's cast/props to fill an unresolved continuation.
+            raise ValueError(f"START_FRAME_SOURCE_SHOT_UNRESOLVED:{unit['unit_id']}:{shot_id}")
         spec = first_shot["prompt_spec"]
         reference_value = str((unit.get("reference_image_paths") or [""])[0])
         reference_path = Path(reference_value) if reference_value else None
@@ -2146,6 +2148,25 @@ def main() -> int:
     # on the unit only as withheld audit evidence (never a provider reference).
     as_submitted_own_units = submitted_without_tail_units(out_dir, episode, contract)
     own_start_units = tail_rejected_units | as_submitted_own_units
+    # The full anchor plan is also the review/scheduler input. It must carry the
+    # same available real tails as the wave compile, including HARD_CONTINUATION
+    # openings; otherwise those units have no media to review and never become ready.
+    if args.real_final_frames:
+        full_with_tails = json.loads(full_plan_path.read_text(encoding="utf-8"))
+        prior_id = None
+        for full_unit in full_with_tails.get("units") or []:
+            tail = Path(args.real_final_frames).expanduser().resolve() / f"{prior_id}.png"
+            if prior_id and tail.is_file():
+                row = {"path": str(tail), "sha256": sha256_file(tail),
+                       "previous_unit_id": prior_id, "source": "REAL_FINAL_FRAME_OF_HARVESTED_VIDEO"}
+                if full_unit["unit_id"] in own_start_units:
+                    full_unit["withheld_previous_unit_final_frame"] = {
+                        **row, "reason": ("TAIL_REJECTED" if full_unit["unit_id"] in tail_rejected_units
+                                          else "SUBMITTED_WITHOUT_PREDECESSOR_TAIL")}
+                else:
+                    full_unit["previous_unit_final_frame"] = row
+            prior_id = full_unit["unit_id"]
+        write_json(full_plan_path, full_with_tails)
     if args.ready_units:
         ready = [str(x) for x in json.loads(args.ready_units)]
         tails = Path(args.real_final_frames).expanduser().resolve() if args.real_final_frames else None
@@ -2323,6 +2344,7 @@ def main() -> int:
             "reference_roles": list(unit["anchor_count_decision"]["anchor_roles"]),
             "start_frame_semantic_contract": unit["start_frame_semantic_contract"],
             "opening_anchor_contract": unit["opening_anchor_contract"],
+            **({"scene_first_unit": unit["scene_first_unit"]} if "scene_first_unit" in unit else {}),
             "event_boundary_decision": unit["event_boundary_decision"],
             "submission_status": "NOT_AUTHORIZED_UNTIL_KEYFRAMES_AND_IDENTITY_CARDS_ADMITTED",
         })
@@ -2807,7 +2829,7 @@ def project_provider_slots(plan: dict[str, Any]) -> dict[str, Any]:
         content = float(unit["duration_seconds"])
         slot = int(math.ceil(content - 1e-9))
         if unit.get("duration_exception_reason") == "PROVIDER_MINIMUM_PADDED":  # CAMERA_GRAMMAR_V1 short shot
-            slot = max(slot, int(math.ceil(float((plan.get("duration_policy_seconds") or {}).get("minimum") or 3))))
+            slot = max(slot, int(math.ceil(float((plan.get("duration_policy_seconds") or {}).get("minimum") or 4))))
         unit["authorized_content_seconds"] = round(content, 3)
         unit["authorized_tail_handle_seconds"] = round(max(0.25, slot - content), 3)
         unit["provider_slot_projection"] = ("CEIL_TO_INTEGER_PROVIDER_SECONDS" if slot != content
@@ -2921,7 +2943,7 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
     and, when present and still matching the keyframe, the reviewer's action-role
     verification (reports/action_role_evidence/<unit>_action_role_verification.json)."""
     sys.path.insert(0, str(root))
-    from tools.shot_media_admission_gate import compute_input_template_id  # engine, read-only
+    from tools.shot_media_admission_gate import compute_input_template_id, population_scope_from_q1
     name2char = {e["canonical_name"]: e["character_id"] for e in contract.get("character_entities") or []}
     name2prop = {e["name"]: e["entity_id"] for e in contract.get("non_character_entities") or []}
     admission_dir = out_dir / "video_admission"
@@ -2995,7 +3017,8 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
                     row = {"character_id": eid,
                            "screen_slot": str(member.get("screen_slot") or "OFFSCREEN"),
                            "depth_plane": str(member.get("depth_plane") or "DEFINED_BY_EDITORIAL_BEAT"),
-                           "entity_presence": str(member.get("entity_presence") or "VISIBLE_AND_IDENTITY_LOCKED"),
+                           "entity_presence": ("OFFSCREEN_VOICE_ONLY" if member.get("face_visibility") == "OFFSCREEN_VOICE_ONLY"
+                                               else str(member.get("entity_presence") or "VISIBLE_AND_IDENTITY_LOCKED")),
                            "map_presence": "OFFSCREEN_VOICE_ONLY"}
                     if anchor:
                         row.update({k: copy.deepcopy(anchor[k]) for k in ("zone_id", "position", "facing")})
@@ -3138,7 +3161,10 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             for cid in plate_order:
                 if cid in bound:
                     continue
-                plate = _locked_identity_plate(cid, episode=episode)
+                # Resolve the same model/state-specific plate used above. H3's
+                # multiview sheet can already be present even when the legacy
+                # locked portrait path is not part of this request.
+                plate = _h3_reference_plate(cid, episode=episode, state=unit_states.get(cid))
                 if not plate or str(plate) not in task["reference_images"]:
                     continue
                 bindings.append({"entity_id": cid, "role": "CHARACTER_REFERENCE", "path": str(plate),
@@ -3221,7 +3247,8 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             row = {"character_id": eid,
                    "screen_slot": str(member.get("screen_slot") or "OFFSCREEN"),
                    "depth_plane": str(member.get("depth_plane") or "DEFINED_BY_EDITORIAL_BEAT"),
-                   "entity_presence": str(member.get("entity_presence") or "VISIBLE_AND_IDENTITY_LOCKED"),
+                   "entity_presence": ("OFFSCREEN_VOICE_ONLY" if member.get("face_visibility") == "OFFSCREEN_VOICE_ONLY"
+                                       else str(member.get("entity_presence") or "VISIBLE_AND_IDENTITY_LOCKED")),
                    "map_presence": "OFFSCREEN_VOICE_ONLY"}
             if anchor_row:
                 row.update({k: copy.deepcopy(anchor_row[k]) for k in ("zone_id", "position", "facing")})
@@ -3312,6 +3339,12 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             task["action_role_evidence_status"] = "PRESENT"
         else:
             task["action_role_evidence_status"] = ("STALE_OR_FAILED" if ar else "MISSING")
+        if task.get("provider_scope_projection"):
+            admission["population_scope_verification"] = population_scope_from_q1(
+                q1.parent, episode=episode, unit_id=uid,
+                expected_sha=str(first_ref.get("sha256") or ""),
+                projection=task["provider_scope_projection"], entity_contract=contract, root=root,
+            )
         admission_path = write_json(admission_dir / f"{uid}_START_FRAME_ADMISSION_V1.json", admission)
         task["start_frame_sha256"] = str(first_ref.get("sha256") or "")
         task["start_frame_admission_ref"] = portable(admission_path, root)
@@ -3382,7 +3415,7 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
 
 def _copy_compiled_transport_policies(machine: dict[str, Any], compiled: dict[str, Any]) -> None:
     """Carry only declared policies; never invent defaults or retain stale ones."""
-    for key in ("camera_scope_policy", "camera_time_coordinate", "timeline_policy"):
+    for key in ("camera_scope_policy", "camera_time_coordinate", "timeline_policy", "scene_first_unit"):
         if key in compiled:
             machine[key] = copy.deepcopy(compiled[key])
         else:

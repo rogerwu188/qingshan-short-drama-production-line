@@ -339,6 +339,10 @@ def publish_next() -> dict[str, Any] | None:
     present, else <EP>_final_9x16.mp4; the result carries published_video / published_variant."""
     _, runtime = roots()
     sys.path.insert(0, str(HERE))
+    from x2c_acceptance_outbox import emit_runtime
+    outbox = emit_runtime(runtime)
+    if outbox is not None:
+        return outbox  # Existing external queue is the only uploader.
     import publish_x2creel as px  # noqa: E402
     sent = px.load_state().get("episodes") or {}
     ready = []

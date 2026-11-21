@@ -8,6 +8,26 @@ from tools.episode_prompt_batch_gate import (evaluate,digest,require_generation_
                                              resolve_policy_path,registration_write_path)
 
 class BatchGateTests(unittest.TestCase):
+    def test_external_prompt_archive_preserves_reviewed_bytes_and_rejects_drift(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lines/nalu/runtime/tools'))
+        import prompt_batch_register as register
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory); engine = base/'engine'; runtime = base/'runtime'
+            source = base/'authored.txt'; source.write_text('Exact reviewed prompt 原文')
+            expected = digest(source)
+            with patch.object(register, 'ENGINE', engine), patch.object(register, 'RUNTIME', runtime):
+                target = register.archive_external_prompt(source, expected, runtime/'pre')
+                self.assertTrue(target.is_relative_to(runtime))
+                self.assertEqual(target.read_bytes(), source.read_bytes())
+                self.assertEqual(register.archive_external_prompt(source, expected, runtime/'pre'), target)
+                target.write_text('tampered')
+                with self.assertRaisesRegex(ValueError, 'ARCHIVE_SHA_MISMATCH'):
+                    register.archive_external_prompt(source, expected, runtime/'pre')
+                source.write_text('changed')
+                with self.assertRaisesRegex(ValueError, 'SOURCE_SHA_MISMATCH'):
+                    register.archive_external_prompt(source, expected, runtime/'pre')
+
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name)

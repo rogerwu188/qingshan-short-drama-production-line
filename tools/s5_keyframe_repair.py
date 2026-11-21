@@ -168,6 +168,36 @@ def prepare(plan_path: Path, *, episode: str, contract_path: Path,
         require(len(produced) == 1, "ORIGINAL_IMAGE_TASK_BINDING_MISMATCH")
         target = changed[key]
         target["prompt_file"], target["prompt_sha256"] = str(new_prompt), sha(new_prompt)
+        # A review of the original request cannot authorise redesigned bytes.
+        target.pop("reviewed_request_sha256", None)
+        target.pop("request_review_receipt", None)
+        review_ref = repair.get("request_review_receipt")
+        if review_ref is not None:
+            try:
+                from tools.provider_request_digest import task_request_digest
+            except ModuleNotFoundError:
+                from provider_request_digest import task_request_digest
+            receipt_path = bound(review_ref, "REQUEST_REVIEW")
+            receipt = read(receipt_path)
+            require(receipt.get("schema") == "qingshan.provider_request_review.v1"
+                    and receipt.get("task_key") == key and receipt.get("episode") == episode
+                    and receipt.get("verdict") == "PASS", "REQUEST_REVIEW_INVALID")
+            require(all(isinstance(receipt.get(f), str) and receipt[f].strip()
+                        for f in ("reviewer", "review_method", "reviewed_at", "observation")),
+                    "REQUEST_REVIEW_METADATA_MISSING")
+            evidence_rows = receipt.get("evidence")
+            require(isinstance(evidence_rows, list) and bool(evidence_rows),
+                    "REQUEST_REVIEW_EVIDENCE_MISSING")
+            for evidence_ref in evidence_rows:
+                bound(evidence_ref, "REQUEST_REVIEW_EVIDENCE")
+            engine_root = transaction_dir.parents[3]
+            references = [Path(p) if Path(p).is_absolute() else engine_root / p
+                          for p in target.get("reference_images") or []]
+            digest = task_request_digest(target, prompt_text=new_prompt.read_text(encoding="utf-8"),
+                                         reference_paths=references)["request_sha256"]
+            require(receipt.get("request_sha256") == digest, "REQUEST_CHANGED_SINCE_REVIEW")
+            target["reviewed_request_sha256"] = digest
+            target["request_review_receipt"] = {**review_ref, "reviewer": receipt["reviewer"]}
         if "scene_state_projection_ref" in repair:
             # A reviewed excerpt changes only the execution prompt's scene
             # projection, never the sealed source. Re-read on every prepare,
@@ -221,6 +251,9 @@ def prepare(plan_path: Path, *, episode: str, contract_path: Path,
         require(target["prompt_sha256"] not in prior_prompts, "PROMPT_ALREADY_ATTEMPTED")
         target.update(retry_attempt=attempt, creative_attempt_ordinal=attempt,
                       media_type="IMAGE",
+                      # Explicit replacement of validated bound transactions,
+                      # not permission to erase history or evade retry limits.
+                      supersedes_submission_fingerprints=[h["submission_fingerprint"] for h in history],
                       prior_prompt_sha256=prior_prompts,
                       failure_memory=[evidence], material_change_from_prior_attempt=repair["material_change"],
                       no_further_automatic_retry=True,

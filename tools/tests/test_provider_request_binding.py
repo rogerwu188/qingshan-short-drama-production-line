@@ -73,6 +73,174 @@ class ReviewBindingTest(unittest.TestCase):
                     require_reviewed_request({"task_key": "T", "episode": "E99"}, "y" * 64)
 
 
+class RestoreExplicitReviewTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        (self.root / "prompt.txt").write_text("Ava waits.")
+        (self.root / "ref.png").write_bytes(b"synthetic-image")
+        (self.root / "qa.json").write_text('{"fixture": true}')
+        self.task = {"task_key": "E99-VU001", "episode": "E99", "model": "MiniMax-H3",
+                     "duration_seconds": 4, "resolution": "768p", "prompt_file": "prompt.txt",
+                     "reference_images": ["ref.png"]}
+        self.digest = prd.task_request_digest(
+            self.task, prompt_text="Ava waits.", reference_paths=[self.root / "ref.png"],
+            duration=4, audio=[])["request_sha256"]
+        self.receipt = {"schema": "qingshan.provider_request_review.v1", "task_key": "E99-VU001",
+                        "episode": "E99", "verdict": "PASS", "reviewer": "fixture-reviewer",
+                        "review_method": "SYNTHETIC_TEST", "reviewed_at": "2026-11-02T00:00:00Z",
+                        "observation": "Synthetic complete-request review only.",
+                        "request_sha256": self.digest,
+                        "evidence": [{"path": "qa.json", "sha256": prd.sha256_file(self.root / "qa.json")}]}
+        self.patch = mock.patch.object(prd, "binding_required", return_value=True)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+
+    def restore(self, write_receipt=True):
+        if write_receipt:
+            (self.root / "E99-VU001.json").write_text(json.dumps(self.receipt))
+        return prd.restore_reviewed_requests([self.task], root=self.root, receipt_dir=self.root)
+
+    def test_exact_review_survives_recompile_without_mutating_input(self):
+        restored, issues = self.restore()
+        self.assertEqual(issues, [])
+        self.assertEqual(restored[0]["reviewed_request_sha256"], self.digest)
+        self.assertNotIn("reviewed_request_sha256", self.task)
+        self.assertEqual(prd.require_reviewed_request(restored[0], self.digest)["status"], "MATCH")
+
+    def test_missing_receipt_does_not_invent_review(self):
+        restored, issues = self.restore(False)
+        self.assertEqual(len(issues), 1)
+        self.assertNotIn("reviewed_request_sha256", restored[0])
+
+    def test_changed_request_is_not_restamped(self):
+        self.task["duration_seconds"] = 5
+        restored, issues = self.restore()
+        self.assertEqual(issues[0]["reason"], "REQUEST_CHANGED_SINCE_REVIEW")
+        self.assertNotIn("reviewed_request_sha256", restored[0])
+
+    def test_evidence_drift_is_not_approved(self):
+        (self.root / "qa.json").write_text('{"changed": true}')
+        _, issues = self.restore()
+        self.assertEqual(issues[0]["reason"], "REQUEST_REVIEW_EVIDENCE_CHANGED_OR_MISSING")
+
+    def test_wrong_episode_or_fail_receipt_is_refused(self):
+        for field, value in (("episode", "E98"), ("verdict", "FAIL")):
+            original = self.receipt[field]
+            self.receipt[field] = value
+            _, issues = self.restore()
+            self.assertEqual(issues[0]["reason"], "REQUEST_REVIEW_RECEIPT_INVALID")
+            self.receipt[field] = original
+
+    def test_empty_reviewer_is_refused(self):
+        self.receipt["reviewer"] = ""
+        _, issues = self.restore()
+        self.assertEqual(issues[0]["reason"], "REQUEST_REVIEW_REVIEWER_MISSING")
+
+    def test_stale_inline_digest_cannot_be_overwritten_by_new_receipt(self):
+        self.task["reviewed_request_sha256"] = "f" * 64
+        _, issues = self.restore()
+        self.assertIn("REVIEWED_REQUEST_MISMATCH", issues[0]["reason"])
+
+
+
+class RefundedDurationRetryTest(unittest.TestCase):
+    restore = RestoreExplicitReviewTest.restore
+
+    def setUp(self):
+        RestoreExplicitReviewTest.setUp(self)
+        self.task["prompt_sha256"] = hashlib.sha256(b"Ava waits.").hexdigest()
+        self.txdir = self.root / "workflow/tasks/giggle_video_submit_transactions/E99"
+        self.txdir.mkdir(parents=True)
+        self.txpath = self.txdir / "E99-VU001__aaaaaaaaaaaaaaaa.json"
+        self.tx = {"task_key":"E99-VU001","model":"MiniMax-H3","task_id":"failed-1",
+                   "state":"SUBMITTED_TASK_ID_BOUND","prompt_sha256":"b"*64,
+                   "submission_fingerprint":"a"*64}
+        self.audit = {"results":[
+            {"unit_id":"E99-VU001","task_id":"failed-1","duration_seconds":3,"provider_status":"failed",
+             "provider_error":"duration 3 not supported by model MiniMax-H3",
+             "credit":{"task_id":"failed-1","method":"EXACT_PROJECT_ID_PAY_MINUS_REFUND",
+                       "status":"PASS_ZERO_REFUNDED","invalid_credit_rows":0,"net_charged_credits":0,
+                       "statement_rows":[
+                           {"project_id":"failed-1","model":"MiniMax-H3","event_type":"Pay","credit":"-5.1"},
+                           {"project_id":"failed-1","model":"MiniMax-H3","event_type":"Refund","credit":"+5.1"}]}},
+            {"unit_id":"E99-VU002","task_id":"good-1","duration_seconds":4,"provider_status":"completed",
+             "credit":{"statement_rows":[{"model":"MiniMax-H3"}]}}]}
+        self.resolution={"episode":"E99","model":"MiniMax-H3","status":"VERIFIED_RESOLVED",
+                         "rejected_duration_seconds":3,"replacement_duration_seconds":4,
+                         "reviewer":"test-reviewer","basis":"Synthetic exact rejection and successful duration evidence."}
+        self.refresh_retry()
+
+    def refresh_retry(self):
+        entries={}
+        for name, path, data in (("transaction",self.txpath,self.tx),
+                                ("audit",self.root/"audit.json",self.audit),
+                                ("resolution",self.root/"resolution.json",self.resolution)):
+            path.write_text(json.dumps(data))
+            entries[name]={"path":str(path),"sha256":prd.sha256_file(path)}
+        self.receipt["refunded_duration_retry"]={
+            "schema":"qingshan.refunded_duration_retry.v1",**entries,
+            "material_change":"Duration corrected from rejected 3s to demonstrated 4s; natural-speed handles."}
+
+    def test_explicit_refunded_retry_restores_history_not_authority(self):
+        from tools.retry_cap_gate import validate_submission_attempt
+        tasks,issues=self.restore()
+        self.assertEqual(issues,[])
+        self.assertEqual(tasks[0]["retry_attempt"],2)
+        self.assertEqual(tasks[0]["creative_attempt_ordinal"],1)
+        self.assertEqual(tasks[0]["supersedes_submission_fingerprints"],["a"*64])
+        self.assertEqual(validate_submission_attempt(tasks[0]),[])
+        self.assertNotIn("paid_requests_allowed",tasks[0])
+        self.assertEqual(self.task.get("retry_attempt"),None)
+
+    def test_partial_refund_refused(self):
+        self.audit["results"][0]["credit"]["statement_rows"][1]["credit"]="+2"
+        self.refresh_retry()
+        tasks,issues=self.restore()
+        self.assertIn("NOT_FULLY_REFUNDED",issues[0]["reason"])
+        self.assertNotIn("supersedes_submission_fingerprints",tasks[0])
+
+    def test_live_completed_or_creative_failure_cannot_be_superseded(self):
+        for status,error in (("running","duration 3 not supported by model MiniMax-H3"),
+                             ("completed","duration 3 not supported by model MiniMax-H3"),
+                             ("failed","content policy rejected")):
+            self.audit["results"][0].update(provider_status=status,provider_error=error)
+            self.refresh_retry()
+            self.assertIn("NOT_PARAMETER_REJECTION",self.restore()[1][0]["reason"])
+
+    def test_history_cannot_be_reset(self):
+        (self.txdir/"E99-VU001__cccccccccccccccc.json").write_text("{}")
+        self.assertIn("SINGLE_PRIOR_TRANSACTION",self.restore()[1][0]["reason"])
+
+    def test_drifted_evidence_rejected(self):
+        (self.root/"audit.json").write_text("{}")
+        self.assertIn("EVIDENCE_CHANGED",self.restore()[1][0]["reason"])
+
+    def test_foreign_transaction_and_foreign_billing_rejected(self):
+        self.tx["task_key"]="E98-VU001"
+        self.refresh_retry()
+        self.assertIn("TRANSACTION_SCOPE",self.restore()[1][0]["reason"])
+        self.tx["task_key"]="E99-VU001"
+        self.audit["results"][0]["credit"]["statement_rows"][1]["project_id"]="foreign"
+        self.refresh_retry()
+        self.assertIn("FOREIGN_LEDGER",self.restore()[1][0]["reason"])
+
+    def test_unsupported_replacement_duration_rejected(self):
+        self.audit["results"][1]["duration_seconds"]=5
+        self.refresh_retry()
+        self.assertIn("NEW_DURATION_UNPROVEN",self.restore()[1][0]["reason"])
+
+    def test_ambiguous_evidence_and_wrong_episode_resolution_rejected(self):
+        self.audit["results"].append(self.audit["results"][0].copy())
+        self.refresh_retry()
+        self.assertIn("AUDIT_TASK_AMBIGUOUS",self.restore()[1][0]["reason"])
+        self.audit["results"].pop()
+        self.resolution["episode"]="E98"
+        self.refresh_retry()
+        self.assertIn("RESOLUTION_INVALID",self.restore()[1][0]["reason"])
+
+
 class SilentResubmissionTest(unittest.TestCase):
     """§10.11: a task already bound under another fingerprint is not re-POSTed silently."""
 

@@ -829,7 +829,13 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
         "props": sorted({str(row.get("prop"))
                          for shot in exp.shots.values()
                          for row in ((shot.get("prompt_spec") or {}).get("props") or [])
-                         if row.get("prop")}),
+                         if row.get("prop")} | {
+                             # Naming an observed registered entity does not
+                             # permit it in this shot. Per-shot expectations
+                             # still determine props_exactly_as_declared.
+                             str(row["name"])
+                             for row in exp.contract.get("non_character_entities", [])
+                             if row.get("name")}),
         "space_anchors": sorted({str(value)
                                  for shot in exp.shots.values()
                                  for value in ((shot.get("prompt_spec") or {}).get("space") or {}).values()

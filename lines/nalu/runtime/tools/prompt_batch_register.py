@@ -51,6 +51,34 @@ def rel(path: Path) -> str:
         return str(resolved)
 
 
+def archive_external_prompt(path: Path, expected_sha: str, pre: Path) -> Path:
+    """Keep exact reviewed bytes inside the runtime, without widening gate trust.
+
+    Repair authors may work outside the engine/runtime. S6 reuses their prompt
+    as evidence, not as a new image request. Preserve the original manifest and
+    use a content-addressed copy; an existing corrupt copy must never be hidden.
+    """
+    if any(path.resolve().is_relative_to(base.resolve()) for base in (ENGINE, RUNTIME)):
+        return path
+    content = path.read_bytes()
+    if hashlib.sha256(content).hexdigest() != expected_sha:
+        raise ValueError("EXTERNAL_PROMPT_SOURCE_SHA_MISMATCH")
+    target = pre / "registered_prompt_sources" / f"{expected_sha}.txt"
+    if not any(target.resolve().is_relative_to(base.resolve()) for base in (ENGINE, RUNTIME)):
+        target = RUNTIME / "runtime/registered_prompt_sources" / f"{expected_sha}.txt"
+    if not target.resolve().is_relative_to(RUNTIME.resolve()) and not target.resolve().is_relative_to(ENGINE.resolve()):
+        raise ValueError("PROMPT_ARCHIVE_OUTSIDE_RUNTIME")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with target.open("xb") as stream:
+            stream.write(content)
+    except FileExistsError:
+        pass
+    if sha(target) != expected_sha:
+        raise ValueError("PROMPT_ARCHIVE_SHA_MISMATCH")
+    return target
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--episode", required=True)
@@ -132,6 +160,9 @@ def main() -> int:
         if not kf_path.is_file() or sha(kf_path) != first["prompt_sha256"]:
             problems.append(f"{uid}: keyframe prompt missing or sha mismatch vs keyframe manifest")
             continue
+        kf_source_path = kf_path
+        if not repair_scope:
+            kf_path = archive_external_prompt(kf_path, first["prompt_sha256"], pre)
         vp = planned.get(uid)
         if not vp:
             problems.append(f"{uid}: no planned video prompt")
@@ -144,6 +175,7 @@ def main() -> int:
                "task_key": first.get("task_key"),
                "editorial_shot_ids": shots,
                "keyframe_prompt": {"path": rel(kf_path), "sha256": first["prompt_sha256"], "shot_id": first["shot_id"],
+                                   **({"original_source_path": str(kf_source_path)} if kf_path != kf_source_path else {}),
                                    **({"scene_state_projection_ref": first["scene_state_projection_ref"]}
                                       if "scene_state_projection_ref" in first else {}),
                                    **({"derivation": derivation} if derivation else {})},
@@ -167,10 +199,14 @@ def main() -> int:
             if not ep_path.is_file() or sha(ep_path) != extra["prompt_sha256"]:
                 problems.append(f"{uid}/{shot_id}: second keyframe prompt missing or sha mismatch")
                 continue
+            ep_source_path = ep_path
+            if not repair_scope:
+                ep_path = archive_external_prompt(ep_path, extra["prompt_sha256"], pre)
             row2 = {"unit_id": shot_id, "parent_unit_id": uid, "row_kind": "SECOND_KEYFRAME_OF_UNIT",
                     "task_key": extra.get("task_key"),
                     "editorial_shot_ids": shots,
                     "keyframe_prompt": {"path": rel(ep_path), "sha256": extra["prompt_sha256"], "shot_id": shot_id,
+                                        **({"original_source_path": str(ep_source_path)} if ep_path != ep_source_path else {}),
                                         **({"scene_state_projection_ref": extra["scene_state_projection_ref"]}
                                            if "scene_state_projection_ref" in extra else {})},
                     "video_prompt": dict(row["video_prompt"])}
@@ -287,6 +323,7 @@ def main() -> int:
     if execution_scope:
         report.update(execution_scope=execution_scope, context_rows=len(context_rows),
                       note="Context-only rows are not generation or media admission; prior full-batch registration is unchanged.")
+    if rows:
         from tools.episode_prompt_batch_gate import evaluate
         gate_report = evaluate(ENGINE, policy["executions"][args.execution_id],
                                execution_id=args.execution_id, unit_id=rows[0]["unit_id"])

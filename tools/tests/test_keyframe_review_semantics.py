@@ -235,6 +235,7 @@ class BackReview(unittest.TestCase):
         row["media_path"] = str(self.image)
         row.pop("media")
         exp = SimpleNamespace(character_ids=lambda: ["A"], character_name_to_id=lambda: {},
+                              contract={"non_character_entities": [{"entity_id": "KNIFE", "name": "knife", "kind": "PROP"}]},
                               shots={}, library={}, identity_subjects=lambda: [], forbidden_terms=lambda: [],
                               keyframe_items=lambda: [row])
         with patch.object(vlm, "Expectations", return_value=exp), patch.object(vlm, "QaPaths"), \
@@ -245,6 +246,11 @@ class BackReview(unittest.TestCase):
         refs = [r for r in request["items"][0]["media"] if r["role"] == "LOCKED_ROLE_CONTINUITY_REFERENCE"]
         self.assertEqual(len(refs), 1)
         self.assertEqual(refs[0]["sha256"], s.digest(self.ref))
+        item = request["items"][0]
+        self.assertIn("knife", item["closed_vocabulary"]["props"])
+        self.assertNotIn("knife", item["expectations"]["allowed_visible_props"])
+        self.assertIn("UNDECLARED_PROP_OBSERVED:knife", s.prop_observation_failures(
+            item["expectations"], {"observed_visible_props": ["knife"]}))
 
 
 class ComponentClarification(unittest.TestCase):

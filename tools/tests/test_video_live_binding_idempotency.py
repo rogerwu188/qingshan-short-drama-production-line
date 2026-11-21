@@ -87,6 +87,31 @@ class LiveBindingRuleTest(unittest.TestCase):
         _tx(self.store, KEY, "a" * 64, "dead", time.time() - 10, remote_terminal_state="failed")
         self.assertEqual(self.live(), [])
 
+    def test_terminal_report_in_explicit_external_runtime_is_read(self):
+        _tx(self.store, KEY, "a" * 64, "dead", time.time() - 10)
+        episode_dir = self.root / "separate-runtime/workflow/nalu" / EP
+        report = episode_dir / "preproduction/reports/E05_VIDEO_REMOTE_STATUS_V1_wave3.json"
+        report.parent.mkdir(parents=True)
+        report.write_text(json.dumps({"results": [{"task_id": "dead", "remote_status": "failed"}]}))
+        self.assertEqual(self.live(video_dirs=[episode_dir / "video"]), [])
+        self.assertEqual(self.live(), ["dead"], "an undeclared runtime must not be searched")
+
+    def test_external_running_report_preserves_live_binding(self):
+        _tx(self.store, KEY, "a" * 64, "running", time.time() - 10)
+        episode_dir = self.root / "separate-runtime/workflow/nalu" / EP
+        report = episode_dir / "preproduction/reports/E05_VIDEO_REMOTE_STATUS_V1_wave3.json"
+        report.parent.mkdir(parents=True)
+        report.write_text(json.dumps({"results": [{"task_id": "running", "remote_status": "running"}]}))
+        self.assertEqual(self.live(video_dirs=[episode_dir / "video"]), ["running"])
+
+    def test_other_episode_runtime_report_cannot_release_binding(self):
+        _tx(self.store, KEY, "a" * 64, "bound", time.time() - 10)
+        episode_dir = self.root / "separate-runtime/workflow/nalu/E99"
+        report = episode_dir / "preproduction/reports/E99_VIDEO_REMOTE_STATUS_V1.json"
+        report.parent.mkdir(parents=True)
+        report.write_text(json.dumps({"results": [{"task_id": "bound", "remote_status": "failed"}]}))
+        self.assertEqual(self.live(video_dirs=[episode_dir / "video"]), ["bound"])
+
     def test_declared_supersede_and_own_fingerprint_are_excluded(self):
         _tx(self.store, KEY, "a" * 64, "t1", time.time() - 10)
         self.assertEqual(self.live(exclude_fingerprints={"a" * 64}), [])

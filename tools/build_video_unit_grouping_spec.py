@@ -74,7 +74,9 @@ def cut_grammar_active(manifest: dict[str, Any]) -> bool:
 
 
 def provider_min_seconds(model: str | None) -> float:
-    return 3.0 if str(model or "").strip().lower() in {"minimax-h3", "h3"} else 4.0
+    # Giggle's live H3 rejects 3 s after task creation (2026-11-02).
+    # Keep editorial cuts short; project the provider slot separately.
+    return 4.0
 
 
 def visible_subjects(shot: dict[str, Any]) -> set[str]:

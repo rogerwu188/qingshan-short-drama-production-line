@@ -368,6 +368,173 @@ def require_reviewed_request(task: dict[str, Any], computed: str) -> dict[str, A
                     " the send is UNENFORCED, not verified"}
 
 
+
+def _refunded_duration_retry(task: dict[str, Any], receipt: dict[str, Any], root: Path) -> dict[str, Any]:
+    """Restore a reviewed first retry of a fully refunded parameter rejection.
+
+    This is not a general creative-retry escape hatch. Exactly one previous
+    transaction must exist, its exact-task ledger must fully refund it, and a
+    completed same-model request must prove the replacement duration works.
+    The ordinary authorization, budget, request and retry gates still run.
+    """
+    retry = receipt.get("refunded_duration_retry")
+    if retry is None:
+        return {}
+    if not isinstance(retry, dict) or retry.get("schema") != "qingshan.refunded_duration_retry.v1":
+        raise ValueError("DURATION_RETRY_INVALID")
+    def evidence(name):
+        row = retry.get(name) or {}
+        path = Path(str(row.get("path") or ""))
+        if not path.is_absolute():
+            path = root / path
+        if not re.fullmatch(r"[a-f0-9]{64}", str(row.get("sha256") or "")) or sha256_file(path) != row["sha256"]:
+            raise ValueError("DURATION_RETRY_EVIDENCE_CHANGED:" + name)
+        return path.resolve(), json.loads(path.read_text(encoding="utf-8"))
+    tx_path, tx = evidence("transaction")
+    audit_path, audit = evidence("audit")
+    resolution_path, resolution = evidence("resolution")
+    key, episode = str(task["task_key"]), str(task["episode"])
+    expected_dir = (root / "workflow/tasks/giggle_video_submit_transactions" / episode).resolve()
+    if tx_path.parent != expected_dir or tx.get("task_key") != key or tx.get("model") != task.get("model"):
+        raise ValueError("DURATION_RETRY_TRANSACTION_SCOPE")
+    fingerprint = str(tx.get("submission_fingerprint") or "")
+    old_prompt = str(tx.get("prompt_sha256") or "")
+    if (not tx.get("task_id") or tx.get("state") != "SUBMITTED_TASK_ID_BOUND"
+            or not re.fullmatch(r"[a-f0-9]{64}", fingerprint)
+            or not re.fullmatch(r"[a-f0-9]{64}", old_prompt)):
+        raise ValueError("DURATION_RETRY_TRANSACTION_INVALID")
+    transactions = sorted(expected_dir.glob(f"{key}__*.json"))
+    # Never erase/restart an existing creative or submission history.
+    if len(transactions) != 1 or transactions[0].resolve() != tx_path:
+        raise ValueError("DURATION_RETRY_REQUIRES_SINGLE_PRIOR_TRANSACTION")
+    rows = audit.get("results") or []
+    matching = [r for r in rows if r.get("task_id") == tx["task_id"]]
+    if len(matching) != 1:
+        raise ValueError("DURATION_RETRY_AUDIT_TASK_AMBIGUOUS")
+    row = matching[0]
+    old_seconds = row.get("duration_seconds")
+    error = f"duration {old_seconds} not supported by model {task['model']}"
+    if (row.get("unit_id") != key or row.get("provider_status") != "failed"
+            or row.get("provider_error") != error):
+        raise ValueError("DURATION_RETRY_NOT_PARAMETER_REJECTION")
+    credit = row.get("credit") or {}
+    from decimal import Decimal
+    statements = credit.get("statement_rows") or []
+    if (credit.get("task_id") != tx["task_id"]
+            or credit.get("method") != "EXACT_PROJECT_ID_PAY_MINUS_REFUND"
+            or credit.get("status") != "PASS_ZERO_REFUNDED"
+            or credit.get("invalid_credit_rows") != 0
+            or not statements):
+        raise ValueError("DURATION_RETRY_REFUND_UNPROVEN")
+    paid, refunded = Decimal("0"), Decimal("0")
+    for statement in statements:
+        if statement.get("project_id") != tx["task_id"] or statement.get("model") != task["model"]:
+            raise ValueError("DURATION_RETRY_FOREIGN_LEDGER_ROW")
+        amount = Decimal(str(statement.get("credit")))
+        if statement.get("event_type") == "Pay" and amount < 0:
+            paid -= amount
+        elif statement.get("event_type") == "Refund" and amount > 0:
+            refunded += amount
+        else:
+            raise ValueError("DURATION_RETRY_INVALID_LEDGER_ROW")
+    if paid <= 0 or refunded != paid or Decimal(str(credit.get("net_charged_credits"))) != 0:
+        raise ValueError("DURATION_RETRY_NOT_FULLY_REFUNDED")
+    new_seconds = task.get("duration_seconds")
+    supported = any(r.get("provider_status") == "completed" and r.get("duration_seconds") == new_seconds
+                    and any(s.get("model") == task["model"] for s in (r.get("credit") or {}).get("statement_rows") or [])
+                    for r in rows)
+    if not supported or new_seconds == old_seconds:
+        raise ValueError("DURATION_RETRY_NEW_DURATION_UNPROVEN")
+    if (resolution.get("episode") != episode or resolution.get("status") != "VERIFIED_RESOLVED"
+            or resolution.get("rejected_duration_seconds") != old_seconds
+            or resolution.get("replacement_duration_seconds") != new_seconds
+            or resolution.get("model") != task["model"]
+            or not str(resolution.get("reviewer") or "").strip()
+            or not str(resolution.get("basis") or "").strip()):
+        raise ValueError("DURATION_RETRY_RESOLUTION_INVALID")
+    change = str(retry.get("material_change") or "").strip()
+    if not change or task.get("prompt_sha256") == old_prompt:
+        raise ValueError("DURATION_RETRY_CHANGE_MISSING")
+    return {
+        "retry_attempt": 2, "creative_attempt_ordinal": 1,
+        "prior_failure_classifications": ["SUBMISSION_NOT_ACCEPTED"],
+        "prior_prompt_sha256": [old_prompt],
+        "supersedes_submission_fingerprints": [fingerprint],
+        "provider_resolution_status": "VERIFIED_RESOLVED",
+        "provider_resolution_ref": str(resolution_path),
+        "material_change_from_prior_attempt": change,
+        "failure_memory": [{"task_id": tx["task_id"], "failure_class": "SUBMISSION_NOT_ACCEPTED",
+                            "provider_error": error, "evidence": str(audit_path),
+                            "evidence_sha256": sha256_file(audit_path), "net_charged_credits": 0}],
+        "no_further_automatic_retry": True,
+    }
+
+
+def restore_reviewed_requests(tasks: list[dict[str, Any]], *, root: Path,
+                              receipt_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Reattach explicit reviewer receipts after a compile, without inventing reviews.
+
+    Receipts are written by the reviewer after inspecting the complete request.
+    Merely having passed earlier file-level checks is not such a receipt. A
+    changed prompt, ordered reference, audio or generation parameter requires
+    a new review. This function does not write files or contact a provider.
+    """
+    restored, issues = [], []
+    for original in tasks:
+        task = dict(original)
+        restored.append(task)
+        if not binding_required(task) and not task.get("reviewed_request_sha256"):
+            continue
+        key = str(task.get("task_key") or "")
+        try:
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", key):
+                raise ValueError("INVALID_TASK_KEY")
+
+            def resolve(value: str) -> Path:
+                path = Path(value)
+                return path if path.is_absolute() else root / path
+
+            digest = task_request_digest(
+                task, prompt_text=resolve(task["prompt_file"]).read_text(encoding="utf-8"),
+                reference_paths=[resolve(p) for p in task.get("reference_images") or []],
+                duration=int(task["duration_seconds"]), audio=sent_audio_references(task),
+            )["request_sha256"]
+            if task.get("reviewed_request_sha256"):
+                require_reviewed_request(task, digest)
+                continue
+            path = receipt_dir / f"{key}.json"
+            receipt = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(receipt, dict):
+                raise ValueError("REQUEST_REVIEW_RECEIPT_INVALID")
+            if (receipt.get("schema") != "qingshan.provider_request_review.v1"
+                    or receipt.get("task_key") != key
+                    or receipt.get("episode") != task.get("episode")
+                    or receipt.get("verdict") != "PASS"):
+                raise ValueError("REQUEST_REVIEW_RECEIPT_INVALID")
+            for field in ("reviewer", "review_method", "reviewed_at", "observation"):
+                if not isinstance(receipt.get(field), str) or not receipt[field].strip():
+                    raise ValueError(f"REQUEST_REVIEW_{field.upper()}_MISSING")
+            if receipt.get("request_sha256") != digest:
+                raise ValueError("REQUEST_CHANGED_SINCE_REVIEW")
+            evidence = receipt.get("evidence")
+            if not isinstance(evidence, list) or not evidence:
+                raise ValueError("REQUEST_REVIEW_EVIDENCE_MISSING")
+            for row in evidence:
+                if (not isinstance(row, dict) or not row.get("path")
+                        or not re.fullmatch(r"[a-f0-9]{64}", str(row.get("sha256") or ""))
+                        or sha256_file(resolve(row["path"])) != row["sha256"]):
+                    raise ValueError("REQUEST_REVIEW_EVIDENCE_CHANGED_OR_MISSING")
+            retry_context = _refunded_duration_retry(task, receipt, root)
+            task.update(retry_context)
+            task["reviewed_request_sha256"] = digest
+            task["request_review_receipt"] = {"path": str(path), "sha256": sha256_file(path),
+                                              "reviewer": receipt["reviewer"]}
+            require_reviewed_request(task, digest)
+        except (OSError, ValueError, KeyError, TypeError, ArithmeticError) as exc:
+            issues.append({"task_key": key, "reason": str(exc)})
+    return restored, issues
+
+
 def bound_under_other_fingerprint(transaction_dir: Path, task_key: str, fingerprint: str) -> list[str]:
     """Transactions already bound to a provider task under a DIFFERENT fingerprint.
 

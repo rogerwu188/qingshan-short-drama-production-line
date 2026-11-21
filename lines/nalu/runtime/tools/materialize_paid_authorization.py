@@ -405,11 +405,16 @@ def check_models(document: dict[str, Any], tasks: list[dict[str, Any]], *,
 def price(tasks: list[dict[str, Any]], *, video: bool, image_credits: int,
           video_credits_per_second: int, video_model: str = SD2) -> dict[str, Any]:
     if video and video_model == H3:
+        from tools.video_pricing_policy import quote
+        quotes = [quote(task) for task in tasks]
         seconds = sum(float(task.get("duration_seconds") or 0) for task in tasks)
         return {
-            "basis": "VIDEO_SECONDS_PLUS_PER_TASK", "seconds": seconds,
-            "credits_per_second": H3_CREDITS_PER_SECOND, "credits_per_task": H3_CREDITS_PER_TASK,
-            "planned_credits": int(round(seconds * H3_CREDITS_PER_SECOND)) + H3_CREDITS_PER_TASK * len(tasks),
+            "basis": ("VIDEO_SECONDS_PLUS_PER_TASK" if all(q["basis"] == "LEGACY_CONSERVATIVE_ESTIMATE" for q in quotes)
+                      else "VIDEO_PER_TASK_EVIDENCE_BOUND_ESTIMATES"), "seconds": seconds,
+            "credits_per_second": (H3_CREDITS_PER_SECOND if all(q["basis"] == "LEGACY_CONSERVATIVE_ESTIMATE" for q in quotes) else None),
+            "credits_per_task": (H3_CREDITS_PER_TASK if all(q["basis"] == "LEGACY_CONSERVATIVE_ESTIMATE" for q in quotes) else None),
+            "planned_credits": sum(q["reserved_credits"] for q in quotes),
+            "task_quotes": quotes,
             "task_count": len(tasks),
         }
     if video:

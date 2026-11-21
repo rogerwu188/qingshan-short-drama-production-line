@@ -1124,7 +1124,7 @@ def validate_task(task: dict[str, Any]) -> None:
             raise ValueError(f"{task['task_key']} MiniMax-H3 omni accepts at most 9 images")
         if audio_asset_ids:
             raise ValueError(f"{task['task_key']} MiniMax-H3 audio/video references require public HTTPS URLs")
-        minimum_duration = 3
+        minimum_duration = 4
     else:
         raise ValueError(f"{task['task_key']} has no deployed prompt/submission adapter for model {model}")
     duration = task.get("duration_seconds")
@@ -1233,10 +1233,8 @@ def estimated_video_credits(task: dict[str, Any]) -> int:
     SD2 720p 20 credits/s; MiniMax-H3 768p 14 credits/s + 6 per task.  Over-estimating
     here would stop a healthy H3 episode early; under-estimating would hide exposure.
     """
-    seconds = int(task.get("duration_seconds", 6))
-    if str(task.get("model") or "") == "MiniMax-H3":
-        return int(round(seconds * 14)) + 6
-    return int(seconds * 20)
+    from tools.video_pricing_policy import quote
+    return quote(task)["reserved_credits"]
 
 
 def live_bound_elsewhere(task: dict[str, Any], transaction_dir: Path) -> dict[str, Any] | None:
@@ -1526,9 +1524,13 @@ def classify_failures(failures: list[dict[str, Any]], known: int, matched: int, 
             failure["credit_status"] = "NOT_CHARGED_NO_INTENT_RECORDED"
             continue
         row = json.loads(path.read_text(encoding="utf-8"))
-        if row.get("state") == "SUBMITTED_TASK_ID_BOUND" and row.get("task_id"):
+        if row.get("task_id"):
+            # A refusal while recovering an existing task is not a new POST.
+            # Never let this run's empty billing window erase terminal refund
+            # evidence or any other already-bound transaction state.
             failure["task_id"] = row["task_id"]
-            failure["credit_status"] = "BOUND_TASK_RECEIPT_RECOVERY_REQUIRED"
+            failure["credit_status"] = "BOUND_TASK_STATE_PRESERVED"
+            failure["prior_transaction_state"] = row.get("state")
             continue
         # Aggregate absence is not per-attempt zero-charge evidence: ledgers can lag.
         retry_guard = "RETRY_ALLOWED_NEW_ATTEMPT" if state == "VERIFIED_ZERO_RETRYABLE" else "DO_NOT_RESUBMIT_RECOVER_TASK_ID"

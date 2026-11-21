@@ -162,6 +162,21 @@ def _s5_repair_external_path(root, scope, ref, *, kind):
         return None
     allowed=([plan_ref] if kind=='repair_plan_ref' else
              [r.get('new_prompt') for r in plan.get('repairs',[])] if kind=='keyframe_prompt' else [])
+    if kind=='keyframe_context':
+        # A later repair retains earlier external author prompts as neighbors.
+        # Bind only unchanged tasks in the SHA-bound base snapshot, never a
+        # directory and never a QA/video artifact or executable selected row.
+        base_ref=plan.get('base_manifest') or {}
+        base_path=Path(str(base_ref.get('path') or ''))
+        if not base_path.is_absolute() or not base_path.is_file() or digest(base_path)!=base_ref.get('sha256'):
+            return None
+        base=json.loads(base_path.read_text())
+        selected={r.get('task_key') for r in plan.get('repairs',[])}
+        current=json.loads(manifest_path.read_text())
+        old={t.get('task_key'):t for t in base.get('tasks',[])}
+        allowed=[{'path':t.get('prompt_file'),'sha256':t.get('prompt_sha256')}
+                 for t in current.get('tasks',[]) if t.get('task_key') not in selected
+                 and t==old.get(t.get('task_key'))]
     path=Path(str(ref.get('path') or ''))
     exact=any(isinstance(candidate,dict) and candidate.get('sha256')==ref.get('sha256')
               and Path(str(candidate.get('path') or '')).is_absolute()
@@ -242,6 +257,8 @@ def s5_repair_context_failures(root, config, report):
                 ('video_prompt',{'path':vp.get('path'),'sha256':vp.get('sha256')})):
             ref=row.get(kind) or {}
             path=_trusted_path(root,ref.get('path')) or _s5_repair_external_path(root,scope,ref,kind=kind)
+            if path is None and kind=='keyframe_prompt' and row.get('mode')=='CONTEXT_ONLY':
+                path=_s5_repair_external_path(root,scope,ref,kind='keyframe_context')
             expected_path=Path(str(expected.get('path') or ''))
             expected_path=(expected_path if expected_path.is_absolute() else Path(root)/expected_path).resolve()
             check(path is not None and path.is_file() and digest(path)==ref.get('sha256')

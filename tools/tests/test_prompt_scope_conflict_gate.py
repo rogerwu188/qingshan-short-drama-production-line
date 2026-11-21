@@ -132,6 +132,21 @@ class CheckTaskTests(unittest.TestCase):
         self.assertIn("LOCKED_CAMERA_MOVE_INSTRUCTION:BEAT.1:横移", failures)
         self.assertFalse(any(":BEAT.2:" in f for f in failures), failures)
 
+    def test_timed_action_header_ends_camera_section(self):
+        sample = task([spec("S1", 0, 4, camera=LOCKED)], camera_plan=LOCKED)
+        text = (
+            "Camera: locked camera.\n"
+            "Action (0–4 s): Ava sits. Eyelines follow the seated posture.\n"
+            "Keep the established side; no tilt following her head, zoom, reset or replay.\n"
+        )
+        result = gate.check_task(sample, text)
+        self.assertEqual(result["status"], "PASS", result["failures"])
+        # Recognising the action heading must not hide a real move in Camera.
+        bad = text.replace("Camera: locked camera.", "Camera: locked camera; zoom in.")
+        failures = gate.check_task(sample, bad)["failures"]
+        self.assertTrue(any("LOCKED_CAMERA_MOVE_INSTRUCTION" in f and "zoom" in f
+                            for f in failures), failures)
+
     def test_renderer_partial_clause_leaks_is_used_when_present(self):
         h3 = {**task(TWO_BEATS), "model": "MiniMax-H3", "execution_plan": {"unit_id": "U"}}
         fake = types.ModuleType("h3_provider_prompt_renderer")

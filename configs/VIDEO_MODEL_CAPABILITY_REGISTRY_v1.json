@@ -97,7 +97,7 @@
         "human_listening_exception_without_machine_evidence_forbidden": true
       },
       "provider_limits": {
-        "duration_seconds_min": 3,
+        "duration_seconds_min": 4,
         "duration_seconds_max": 15,
         "resolution_values": ["480p", "768p"],
         "aspect_ratio_values": ["1:1", "9:16", "16:9", "4:3", "3:4"],

@@ -888,6 +888,16 @@ def materialize_role_metadata(spec: dict[str, Any], shot_id: str) -> dict[str, A
         role.setdefault("schema", "qingshan.role_semantic_disambiguation.v1")
         role.setdefault("shot_id", shot_id)
         role.setdefault("forbidden_role_swaps", True)
+        # Map an explicit writer declaration; never infer this from a missing listener.
+        primary = str((result.get("action") or {}).get("primary_action") or "")
+        if (not role.get("dialogue_mode") and role.get("dialogue_speaker")
+                and not role.get("dialogue_listener") and not role.get("dialogue_listener_id")
+                and "声音只给自己听" in primary):
+            role["dialogue_mode"] = "SELF_DIRECTED_SPEECH"
+            role["dialogue_mode_source"] = {
+                "field": "action.primary_action", "explicit_clause": "声音只给自己听",
+                "shot_id": shot_id,
+            }
     return result
 
 
@@ -1097,6 +1107,7 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
             "persistent_state_contract": unit.get("persistent_state_contract"),
             "shot_state_contracts": unit.get("shot_state_contracts") or [],
             "event_boundary_decision": event_decision,
+            **({"scene_first_unit": anchor["scene_first_unit"]} if "scene_first_unit" in anchor else {}),
             "opening_anchor_contract": opening_contract,
             "start_frame_semantic_contract": semantic_contract,
             "combat_choreography_contract": unit.get("combat_choreography_contract"),

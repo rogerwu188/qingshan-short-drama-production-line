@@ -85,10 +85,17 @@ def park_time(task_key: str, video_dirs: Iterable[Path]) -> float | None:
     return latest
 
 
-def terminal_failed_task_ids(root: Path, episode: str) -> set[str]:
+def terminal_failed_task_ids(root: Path, episode: str, *, video_dirs: Iterable[Path] = ()) -> set[str]:
     """Task ids a remote status report shows as terminally failed."""
     failed: set[str] = set()
-    for d in episode_dirs(root, episode):
+    # Split engine/runtime deployments keep reports beside the explicitly supplied
+    # video directory, not beneath engine/workflow. Do not search other runtimes.
+    directories = set(episode_dirs(root, episode))
+    for video_dir in video_dirs:
+        parent = Path(video_dir).parent
+        if parent.name == episode and parent.is_dir():
+            directories.add(parent)
+    for d in sorted(directories):
         for path in [*d.glob("preproduction/reports/*REMOTE_STATUS*.json"), *d.glob("video_ab/*REMOTE_STATUS*.json")]:
             try:
                 payload = json.loads(path.read_text(encoding="utf-8"))
@@ -117,8 +124,9 @@ def live_bindings(
     if not transaction_dir.is_dir():
         return []
     excluded = {str(value) for value in exclude_fingerprints if value}
-    parked = park_time(task_key, default_video_dirs(root, episode) if video_dirs is None else video_dirs)
-    failed = terminal_failed_task_ids(root, episode) if failed_task_ids is None else failed_task_ids
+    media_dirs = list(default_video_dirs(root, episode) if video_dirs is None else video_dirs)
+    parked = park_time(task_key, media_dirs)
+    failed = terminal_failed_task_ids(root, episode, video_dirs=media_dirs) if failed_task_ids is None else failed_task_ids
     rows: list[dict[str, Any]] = []
     for path in sorted(transaction_dir.glob(f"{task_key}__*.json")):
         try:

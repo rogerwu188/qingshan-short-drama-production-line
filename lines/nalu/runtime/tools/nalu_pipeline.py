@@ -5554,13 +5554,19 @@ def continuity_derived_units(ctx: Ctx) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for row in anchors.get("units") or []:
         oac = row.get("opening_anchor_contract") or {}
-        if str(oac.get("source") or "") != "CONTINUITY_DERIVED_KEYFRAME":
+        source = str(oac.get("source") or "")
+        if source not in {"CONTINUITY_DERIVED_KEYFRAME", "PREVIOUS_UNIT_REAL_FINAL_FRAME"}:
             continue
         uid = row["unit_id"]; shot = first_shot.get(uid)
         if not shot:
             continue
+        # Hard continuations review the actual predecessor tail. They must never
+        # be silently replaced by an independently generated keyframe.
+        frame = (ctx.p.preprod / "real_final_frames" / f"{oac.get('previous_unit_id')}.png"
+                 if source == "PREVIOUS_UNIT_REAL_FINAL_FRAME" else
+                 ctx.p.preprod / "keyframes" / f"{shot}-keyframe-v1.png")
         out[uid] = {"previous_unit_id": oac.get("previous_unit_id"), "first_shot_id": shot,
-                    "keyframe_path": ctx.p.preprod / "keyframes" / f"{shot}-keyframe-v1.png"}
+                    "keyframe_path": frame}
     return out
 
 
@@ -5852,6 +5858,26 @@ def s6_start_frame_readiness(ctx: Ctx) -> tuple[set[str], dict[str, str]]:
     plan = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
     anchors = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_ANCHOR_PLAN_V1.json", {}) or {}
     editorial = read_json(ctx.p.preprod / f"{ctx.episode}_EDITORIAL_SEEDANCE_MANIFEST_V1.json", {}) or {}
+    transaction = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_TRANSACTION_MANIFEST_V1.json", {}) or {}
+    compiled = {row.get("unit_id"): row for row in transaction.get("tasks") or []}
+    # A scoped wave drops deferred units from the transaction manifest. Keep
+    # checking those units using the full planning compile, but only when its
+    # ordered cast/prop declarations match the current editorial inputs. Otherwise they would
+    # alternate ready/blocked on successive free runs.
+    planning = read_json(ctx.p.preprod / f"{ctx.episode}_GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.json", {}) or {}
+    source_shots = {row.get("shot_id"): row.get("prompt_spec") or {} for row in editorial.get("shots") or []}
+    source_units = {row.get("unit_id"): row.get("editorial_shot_ids") or [] for row in plan.get("units") or []}
+    for row in planning.get("units") or []:
+        ids = row.get("editorial_shot_ids") or []
+        specs = row.get("ordered_prompt_specs") or []
+        # Build timestamps/QA receipts change file hashes even when population
+        # scope is unchanged. Compare precisely the source fields that define it.
+        if (ids and ids == source_units.get(row.get("unit_id")) and len(ids) == len(specs)
+                and all(sid in source_shots and all(spec.get(key) == source_shots[sid].get(key)
+                                                  for key in ("cast", "props"))
+                        for sid, spec in zip(ids, specs))):
+            compiled.setdefault(row.get("unit_id"), row)
+    entity_contract = read_json(ctx.p.contract, {}) or {}
     by_unit = {row["unit_id"]: row for row in anchors.get("units") or []}
     by_shot = {row["shot_id"]: row for row in editorial.get("shots") or []}
     ready, waiting = set(), {}
@@ -5859,11 +5885,14 @@ def s6_start_frame_readiness(ctx: Ctx) -> tuple[set[str], dict[str, str]]:
         uid = unit["unit_id"]
         try:
             shot = unit["editorial_shot_ids"][0]
-            keyframe = ctx.p.keyframes / f"{shot}-keyframe-v1.png"
+            anchor = by_unit[uid]
+            opening = anchor.get("opening_anchor_contract") or {}
+            keyframe = (ctx.p.preprod / "real_final_frames" / f"{opening.get('previous_unit_id')}.png"
+                        if opening.get("source") == "PREVIOUS_UNIT_REAL_FINAL_FRAME" else
+                        ctx.p.keyframes / f"{shot}-keyframe-v1.png")
             if not _q1_admitted_now(ctx, uid, keyframe):
                 waiting[uid] = "CURRENT_KEYFRAME_Q1_NOT_ADMITTED"
                 continue
-            anchor = by_unit[uid]
             if Path(anchor["reference_image_paths"][0]).resolve() != keyframe.resolve():
                 raise ValueError("FIRST_REFERENCE_NOT_CURRENT_KEYFRAME")
             contract = build_start_frame_contracts({"units": [anchor]}, editorial, ENGINE)[0]
@@ -5876,10 +5905,37 @@ def s6_start_frame_readiness(ctx: Ctx) -> tuple[set[str], dict[str, str]]:
                     "anchor_semantic_requirements", {}).get("target_space_anchors",
                     contract.get("required_space_anchors") or []),
                 root=ENGINE)
+            population = s6_population_readiness(ctx, uid, keyframe, compiled.get(uid) or {}, entity_contract)
+            if population is not None and population.get("status") != PASS:
+                waiting[uid] = "POPULATION_SCOPE_NOT_READY:" + ";".join(population.get("failures") or ["FAIL"])
+                continue
             ready.add(uid)
         except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
             waiting[uid] = f"START_FRAME_NOT_READY:{exc}"
     return ready, waiting
+
+
+def s6_population_readiness(ctx: Ctx, unit_id: str, keyframe: Path,
+                            compiled_task: dict[str, Any], entity_contract: dict[str, Any]) -> dict[str, Any] | None:
+    """Filter only NEW waves by the same observed population evidence used at POST.
+
+    No transaction or submitted wave is rewritten.  Before a unit's first compile
+    there is no projection to inspect; the strict submit-time consumer still runs,
+    and the next readiness snapshot can isolate that unit if the compile fails.
+    Re-read exact Q1 sources rather than trust a cached population PASS/FAIL so a
+    corrected review can unblock its own unit without holding independent units.
+    """
+    projection = compiled_task.get("provider_scope_projection") or {}
+    match = re.match(r"E(\d+)", ctx.episode.upper())
+    if not projection or not (projection.get("population_scope_verification_required")
+                              or (match and int(match.group(1)) >= 57)):
+        return None
+    from tools.shot_media_admission_gate import population_scope_from_q1
+    return population_scope_from_q1(
+        ctx.p.preprod_reports / "qa" / "q1" / unit_id,
+        episode=ctx.episode, unit_id=unit_id, expected_sha=sha256_file(keyframe),
+        projection=projection, entity_contract=entity_contract, root=ENGINE,
+    )
 
 
 def redo_keyframes_unadmitted(ctx: Ctx) -> list[str]:
@@ -5938,6 +5994,19 @@ def derived_units_pending_q1(ctx: Ctx) -> list[tuple[str, str]]:
     return out
 
 
+def s6_new_unit_scope(value: str | None, known_units: list[str]) -> set[str] | None:
+    """Restrict NEW wave scheduling only; never alter submitted wave membership or gates."""
+    if value is None:
+        return None
+    units = value.split(",")
+    if not units or any(not u or u.strip() != u for u in units) or len(units) != len(set(units)):
+        raise ValueError("S6_NEW_UNIT_SCOPE_INVALID")
+    unknown = set(units) - set(known_units)
+    if unknown:
+        raise ValueError("S6_NEW_UNIT_SCOPE_UNKNOWN:" + ",".join(sorted(unknown)))
+    return set(units)
+
+
 def stage_s6(ctx: Ctx) -> StageResult:
     """Rolling-wave video stage (2026-09-13): wave N = units whose video is not yet on disk
     and whose predecessor tail (when the anchor plan demands one) has been extracted.  Each
@@ -5972,6 +6041,13 @@ def stage_s6(ctx: Ctx) -> StageResult:
                 + "; ".join(f"wave {r['wave']} ({r['reason']})" for r in released))
     for _iteration in range(1, 8):
         deps = unit_dependency_order(ctx)
+        try:
+            new_unit_scope = s6_new_unit_scope(os.environ.get("NALU_S6_NEW_UNIT_SCOPE"),
+                                               [uid for uid, _, _ in deps])
+        except ValueError as exc:
+            res = StageResult(BLOCKED)
+            res.blockers = [str(exc)]
+            return res
         done = {uid for uid, _, _ in deps if (p.video_media / f"{uid}.mp4").is_file()}
         if not deps or len(done) == len(deps):
             break
@@ -6012,6 +6088,8 @@ def stage_s6(ctx: Ctx) -> StageResult:
                         and uid in start_ready
                         and (not needs or prev is None or (tails_dir / f"{prev}.png").is_file())
                         and (uid not in _derived_now or _derived_now[uid]["keyframe_path"].is_file())]
+        if new_unit_scope is not None:
+            others_ready = [u for u in others_ready if u in new_unit_scope]
         if others_ready and pending_q1:
             ctx.say(f"-- S6: {sorted(pending_ids)} wait(s) on Q1; not holding back {len(others_ready)} ready unit(s)")
             pending_q1_deferred, pending_q1 = pending_q1, []
@@ -6151,6 +6229,11 @@ def stage_s6(ctx: Ctx) -> StageResult:
                      and uid in start_ready
                      and (not needs or prev is None or (tails_dir / f"{prev}.png").is_file())
                      and (uid not in derived or derived[uid]["keyframe_path"].is_file())]
+        if new_unit_scope is not None:
+            deferred_new = [u for u in new_ready if u not in new_unit_scope]
+            new_ready = [u for u in new_ready if u in new_unit_scope]
+            ctx.say(f"-- S6 new-unit scheduling scope: {sorted(new_unit_scope)}; "
+                    f"deferred {deferred_new}; existing waves unchanged")
         # Remote-in-flight bound (2026-10-13).  ``--concurrency`` only bounds how many POST threads
         # the submitter runs; it says nothing about how many units are still generating on the
         # provider's side.  A wave used to open with EVERY ready unit, so one tick could put the whole
@@ -6195,6 +6278,7 @@ def stage_s6(ctx: Ctx) -> StageResult:
             ready_now = {uid for uid in new_ready}
             ready_units = {
                 "ready_count": len(new_ready),
+                "new_unit_scope": sorted(new_unit_scope) if new_unit_scope is not None else None,
                 "blocked_by_dependency": sorted(blocked_by_tail),
                 "blocked_by_tail_frame_count": len(blocked_by_tail),
                 "blocked_by_start_frame": {uid: reason for uid, reason in start_waiting.items()
@@ -6267,8 +6351,9 @@ def stage_s6(ctx: Ctx) -> StageResult:
                     w["completed_at"] = now()
                     write_json(wave_state_path, wave_state)
                 results.append((wave_no, r))
-                if ctx.dry and live_poll is None:
-                    break  # a live-bound poll wave compiles nothing: keep showing the other waves' plans
+                # A dry run must inspect every open wave. An older review-blocked
+                # wave must not hide the independent ready units behind it.
+                # Each body keeps ctx.dry=True, so paid calls remain disabled.
         finally:
             ctx.p.video_submit, ctx.p.video_remote_status = legacy_submit, legacy_status
         if ctx.dry:
@@ -6414,8 +6499,8 @@ def s6_planned_credits_for_unbound(ctx: Ctx) -> int:
         return ctx.planned_credits("S6")
     bound_keys = s6_bound_task_keys(ctx, tasks, task_fingerprint)
     unbound = [t for t in tasks if str(t.get("task_key")) not in bound_keys]
-    planned = video_task_credits(episode_video_model(ctx.episode),
-                                 sum(float(t.get("duration_seconds") or 0) for t in unbound), len(unbound))
+    from tools.video_pricing_policy import quote
+    planned = sum(quote(t)["reserved_credits"] for t in unbound)
     ctx.say(f"   S6 planned credits: {planned} for {len(unbound)} unbound task(s) "
             f"({len(tasks) - len(unbound)} already bound in the durable store)")
     return planned
@@ -7157,6 +7242,25 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
             ctx.say("   every task without a clip is already bound to a remote task: poll only, no authorisation")
             status = PASS
         else:
+            # Compilation must not erase a review of the exact provider request.
+            # Restore only explicit, evidence-bound receipts for NEW submissions;
+            # already bound provider tasks remain poll-only and need no new review.
+            from tools.provider_request_digest import restore_reviewed_requests
+            reviewed_rows, review_issues = restore_reviewed_requests(
+                [t for t in manifest_now.get("tasks") or [] if str(t.get("task_key")) in post_keys],
+                root=ENGINE, receipt_dir=p.preprod / "provider_request_reviews")
+            res.details["provider_request_reviews"] = {
+                "checked": len(reviewed_rows), "issues": review_issues,
+                "receipt_dir": str(p.preprod / "provider_request_reviews"),
+            }
+            if review_issues:
+                res.status = REVIEW_REQUIRED
+                res.blockers.append(f"PROVIDER_REQUEST_REVIEW_REQUIRED:{len(review_issues)}_units")
+                return res
+            reviewed_by_key = {str(t["task_key"]): t for t in reviewed_rows}
+            manifest_now["tasks"] = [reviewed_by_key.get(str(t.get("task_key")), t)
+                                     for t in manifest_now.get("tasks") or []]
+            write_json(p.video_transaction, manifest_now)
             auth_status, auth_manifest, auth = materialize_paid_authorization(
                 ctx, res, sid="S6", target=p.video_transaction, is_plan=False,
                 task_keys=(needs_post if (on_disk and needs_post) else None),

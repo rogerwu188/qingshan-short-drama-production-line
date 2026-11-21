@@ -25,6 +25,43 @@ sys.path.insert(0, str(ROOT / "lines/nalu/runtime/tools"))
 import video_q2_builder as q2  # noqa: E402
 
 
+class DeclaredVideoPoseScopeTest(unittest.TestCase):
+    def scope(self, *codes):
+        return q2.pose_scoped_ids({"expectations": {
+            "required_visible_character_ids": ["CHAR-A"],
+            "cast": [{"character_id": "CHAR-A", "face_visibility": code}
+                     for code in codes],
+        }})
+
+    def test_full_face_and_unknown_markers_must_be_measured(self):
+        for code in ("FULL_FACE_WITH_HEADROOM", "FRONTAL", "NEW_UNKNOWN_MARKER",
+                     " full_face_with_headroom ", "VISIBLE_PER_FRAME_CONTENT", ""):
+            with self.subTest(code=code):
+                self.assertEqual(self.scope(code), (["CHAR-A"], {}))
+
+    def test_profile_and_three_quarter_are_not_no_face_poses(self):
+        for code in ("PROFILE", "THREE_QUARTER", "HEAD_DOWN", "EYES_CLOSED"):
+            with self.subTest(code=code):
+                self.assertEqual(self.scope(code), (["CHAR-A"], {}))
+
+    def test_explicit_no_face_poses_remain_scoped(self):
+        for code in ("BACK_VIEW", "INTENTIONAL_DEPARTING_BACK_VIEW", "HANDS_ONLY",
+                     "FACE_OUT_OF_FRAME", "OFFSCREEN_VOICE_ONLY", "FAR_FIGURE"):
+            with self.subTest(code=code):
+                self.assertEqual(self.scope(code), ([], {"CHAR-A": code}))
+
+    def test_one_measurable_shot_requires_video_measurement(self):
+        self.assertEqual(self.scope("BACK_VIEW", "FULL_FACE_WITH_HEADROOM"),
+                         (["CHAR-A"], {}))
+
+    def test_entry_frame_absence_cannot_exempt_whole_video(self):
+        self.assertEqual(self.scope("ENTERS_IN_SHOT_NOT_IN_FIRST_FRAME"),
+                         (["CHAR-A"], {}))
+
+    def test_missing_cast_metadata_does_not_silently_exempt(self):
+        self.assertEqual(self.scope(), (["CHAR-A"], {}))
+
+
 class ReviewerPoseExemptionShapeTest(unittest.TestCase):
     """The exemption the reviewer actually submits must reach the measurement."""
 

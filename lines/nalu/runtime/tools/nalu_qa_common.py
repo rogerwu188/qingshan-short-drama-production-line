@@ -710,7 +710,7 @@ class Expectations:
             anchors = json.loads(self.p.anchor_plan.read_text(encoding="utf-8")).get("units") or []
             for a in anchors:
                 oac = a.get("opening_anchor_contract") or {}
-                if str(oac.get("source") or "") == "CONTINUITY_DERIVED_KEYFRAME":
+                if str(oac.get("source") or "") in {"CONTINUITY_DERIVED_KEYFRAME", "PREVIOUS_UNIT_REAL_FINAL_FRAME"}:
                     derived[a["unit_id"]] = oac
         except Exception:  # noqa: BLE001
             derived = {}
@@ -731,7 +731,12 @@ class Expectations:
                           for row in keyframe_manifest.get("tasks") or []}
         for unit_id, unit in sorted(self.units.items()):
             shot_id = self._unit_first_shot_id(unit)
-            if unit_id in derived and not self.p.keyframe(shot_id).is_file():
+            frame_path = self.p.keyframe(shot_id)
+            opening = derived.get(unit_id) or {}
+            if opening.get("source") == "PREVIOUS_UNIT_REAL_FINAL_FRAME":
+                value = str(opening.get("materialized_path") or "")
+                frame_path = Path(value) if value else None
+            if unit_id in derived and not (frame_path and frame_path.is_file()):
                 self.keyframe_items_skipped_continuity_derived.append(
                     {"unit_id": unit_id, "shot_id": shot_id, "previous_unit_id": derived[unit_id].get("previous_unit_id")})
                 continue
@@ -752,7 +757,7 @@ class Expectations:
                 "item_id": shot_id,
                 "unit_id": unit_id,
                 "shot_id": shot_id,
-                "media_path": str(self.p.keyframe(shot_id)),
+                "media_path": str(frame_path),
                 "expectations": {
                     "entry_state": (spec.get("action") or {}).get("start_state"),
                     "forbidden_completion_state": (spec.get("action") or {}).get("completion_state"),
@@ -801,11 +806,16 @@ class Expectations:
         return rows
 
     def _unit_first_shot_id(self, unit: dict[str, Any]) -> str:
-        keys = unit.get("reference_image_task_keys") or []
-        if keys:
-            return str(keys[0]).split(":")[0]
         shots = unit.get("editorial_shot_ids") or []
-        return str(shots[0]) if shots else ""
+        if not shots:
+            grouping = getattr(self, "grouping_units", {}).get(str(unit.get("unit_id"))) or {}
+            shots = grouping.get("editorial_shot_ids") or []
+        if shots:
+            return str(shots[0])
+        keys = unit.get("reference_image_task_keys") or []
+        if keys and ":REAL_FINAL_FRAME" not in str(keys[0]):
+            return str(keys[0]).split(":")[0]
+        raise ValueError(f"START_FRAME_SOURCE_SHOT_UNRESOLVED:{unit.get('unit_id')}")
 
     # ------------------------------------------------------------ action role
     def action_role_items(self) -> list[dict[str, Any]]:
@@ -901,7 +911,7 @@ class Expectations:
         cd: set[str] = set()
         try:
             for a in json.loads(self.p.anchor_plan.read_text(encoding="utf-8")).get("units") or []:
-                if str(((a.get("opening_anchor_contract") or {}).get("source")) or "") == "CONTINUITY_DERIVED_KEYFRAME":
+                if str(((a.get("opening_anchor_contract") or {}).get("source")) or "") in {"CONTINUITY_DERIVED_KEYFRAME", "PREVIOUS_UNIT_REAL_FINAL_FRAME"}:
                     cd.add(a["unit_id"])
         except Exception:  # noqa: BLE001
             cd = set()

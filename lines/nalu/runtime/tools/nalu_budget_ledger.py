@@ -40,6 +40,7 @@ import sys as _sys, pathlib as _pathlib
 _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))  # nalu_paths lives in tools/
 import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (env or auto-detect)
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -726,6 +727,39 @@ def scan_non_video_spend(
     }
 
 
+def verified_terminal_refund(payload: dict[str, Any]) -> bool:
+    """Accept a terminal video refund only from exact, hash-bound provider evidence."""
+    if payload.get("state") != "TERMINAL_FAILED_REFUNDED" or not payload.get("task_id"):
+        return False
+    try:
+        evidence = []
+        for key in ("credit_evidence", "provider_status_evidence"):
+            reference = payload[key]
+            raw = Path(reference["path"]).read_bytes()
+            if hashlib.sha256(raw).hexdigest() != reference["sha256"]:
+                return False
+            evidence.append(json.loads(raw))
+        tid = str(payload["task_id"])
+        charges = [r for r in evidence[0]["results"] if str(r.get("task_id")) == tid]
+        states = [r for r in evidence[1]["results"] if str(r.get("task_id")) == tid]
+        if len(charges) != 1 or len(states) != 1:
+            return False
+        credit, remote = charges[0], states[0]
+        if credit.get("status") != "PASS_ZERO_REFUNDED" or remote.get("code") != 200 or remote.get("status") != "failed":
+            return False
+        rows = credit["statement_rows"]
+        if not rows or any(str(r.get("project_id")) != tid or r.get("event_description") != "SingleGenerateVideo"
+                           or r.get("event_type") not in ("Pay", "Refund") for r in rows):
+            return False
+        paid = sum((abs(Decimal(str(r["credit"]))) for r in rows if r["event_type"] == "Pay"), Decimal(0))
+        refunded = sum((abs(Decimal(str(r["credit"]))) for r in rows if r["event_type"] == "Refund"), Decimal(0))
+        return (paid.is_finite() and refunded.is_finite() and paid > 0 and paid == refunded
+                and Decimal(str(credit["net_charged_credits"])) == 0
+                and Decimal(str(payload["net_charged_credits"])) == 0)
+    except (OSError, KeyError, TypeError, ValueError, InvalidOperation):
+        return False
+
+
 def scan_transaction_states(episode: str) -> dict[str, Any]:
     tasks_root = ENGINE_ROOT / "workflow" / "tasks"
     result: dict[str, Any] = {}
@@ -740,6 +774,8 @@ def scan_transaction_states(episode: str) -> dict[str, Any]:
                 continue
             state = str(payload.get("state") or "UNKNOWN")
             states[state] = states.get(state, 0) + 1
+            if state == "TERMINAL_FAILED_REFUNDED" and verified_terminal_refund(payload):
+                continue
             if state in UNRESOLVED_TRANSACTION_STATES or state not in SETTLED_TRANSACTION_STATES | {"INTENT_RECORDED"}:
                 unresolved.append({
                     "transaction": str(path),

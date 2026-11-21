@@ -228,7 +228,7 @@ def compile_video_execution_plan(unit: dict[str, Any], *, preproduction_only: bo
     if not specs:
         raise ValueError(f"{unit.get('unit_id')}:ORDERED_PROMPT_SPECS_MISSING")
     duration = float(unit.get("duration_seconds") or 0.0)
-    minimum_duration = 3.0 if family == "MINIMAX_H3" else 4.0
+    minimum_duration = 4.0  # H3 and SD2 provider minimum; editorial content may be shorter.
     if duration < minimum_duration or duration > 15:
         raise ValueError(f"{unit.get('unit_id')}:VIDEO_DURATION_OUT_OF_RANGE:{duration}")
     source_spans = [
