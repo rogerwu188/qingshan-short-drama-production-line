@@ -7700,6 +7700,25 @@ def reviewed_redo_start_frame_reuse(ctx: Ctx, unit_id: str, keyframe: Path,
             return False
         transaction = read_json(ctx.p.video_transaction, {}) or {}
         task = next((t for t in transaction.get("tasks", []) if t.get("unit_id") == unit_id), {})
+        if not task:
+            # A later wave's transaction manifest intentionally omits siblings.
+            # Use the same declaration-bound full-plan fallback as readiness.
+            preprod = getattr(ctx.p, "preprod", None)
+            if preprod is None:
+                return False
+            planning = read_json(preprod / f"{ctx.episode}_GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.json", {}) or {}
+            editorial = read_json(preprod / f"{ctx.episode}_EDITORIAL_SEEDANCE_MANIFEST_V1.json", {}) or {}
+            grouping = read_json(preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
+            candidate = next((t for t in planning.get("units", []) if t.get("unit_id") == unit_id), {})
+            unit = next((t for t in grouping.get("units", []) if t.get("unit_id") == unit_id), {})
+            ids, specs = candidate.get("editorial_shot_ids") or [], candidate.get("ordered_prompt_specs") or []
+            sources = {r.get("shot_id"): r.get("prompt_spec") or {} for r in editorial.get("shots", [])}
+            if (not ids or ids != unit.get("editorial_shot_ids") or len(ids) != len(specs)
+                    or not all(sid in sources and all(spec.get(k) == sources[sid].get(k)
+                                                     for k in ("cast", "props"))
+                               for sid, spec in zip(ids, specs))):
+                return False
+            task = candidate
         if not task.get("provider_scope_projection"):
             return False
         population = s6_population_readiness(ctx, unit_id, keyframe, task,

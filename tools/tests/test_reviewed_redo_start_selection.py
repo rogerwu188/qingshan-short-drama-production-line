@@ -40,6 +40,19 @@ class SelectedStartTest(unittest.TestCase):
                     self.assertFalse(n.reviewed_redo_start_frame_reuse(ctx,uid,key,{'media_sha256':'failed-video-sha'}))
             with patch.object(n,'start_frame_receipt_path',return_value=sfe),patch.object(n,'s6_population_readiness',return_value={'status':'PASS'}):
                 self.assertFalse(n.reviewed_redo_start_frame_reuse(ctx,uid,key,{'media_sha256':'different-clip'}))
+    def test_filtered_wave_uses_full_plan_only_when_declarations_match(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);ctx,uid,key,q1,sfe,selection=self.fixture(root);ctx.p.preprod=root
+            ctx.p.video_transaction.write_text('{"tasks": []}')
+            candidate={'unit_id':uid,'editorial_shot_ids':['S1'],'ordered_prompt_specs':[{'cast':['one'],'props':[]}],'provider_scope_projection':{'population_scope_verification_required':True}}
+            (root/'E03_GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.json').write_text(json.dumps({'units':[candidate]}))
+            (root/'E03_VIDEO_UNIT_GROUPING_PLAN_V1.json').write_text(json.dumps({'units':[{'unit_id':uid,'editorial_shot_ids':['S1']}]}))
+            editorial=root/'E03_EDITORIAL_SEEDANCE_MANIFEST_V1.json'
+            with patch.object(n,'start_frame_receipt_path',return_value=sfe),patch.object(n,'s6_population_readiness',return_value={'status':'PASS'}):
+                for cast,want in [(['one'],True),(['different'],False)]:
+                    editorial.write_text(json.dumps({'shots':[{'shot_id':'S1','prompt_spec':{'cast':cast,'props':[]}}]}))
+                    self.assertEqual(n.reviewed_redo_start_frame_reuse(ctx,uid,key,{'media_sha256':'failed-video-sha'}),want)
+
     def test_scheduler_keeps_explicit_selection_and_does_not_park(self):
         import os,time
         with tempfile.TemporaryDirectory() as td,PipelineFixture(Path(td),STAMPED) as fx:
