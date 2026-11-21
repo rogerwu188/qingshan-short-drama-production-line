@@ -6789,7 +6789,7 @@
     },
     {
       "path": "tools/storyclaw_asset_plan_gate.py",
-      "sha256": "bdb28526fd1e4aef23af41d3586ae8b6569b4be538da50e2ed4f8e4d0a2950db"
+      "sha256": "29352a154a5c036416d02872914d501a132088ed56ac398d8ed2951c81f8d54d"
     },
     {
       "path": "tools/storyclaw_audio_provider.py",
@@ -9441,7 +9441,7 @@
     },
     {
       "path": "tools/tests/test_storyclaw_asset_plan_gate.py",
-      "sha256": "782e13969f95decbab56fab7d6863afa81c32694407bbe6ff8306b1574e5d996"
+      "sha256": "ca8078e89f5fc0c13f8d00beb185e08d2acb1256b33352cb5cf3348ecb99cf92"
     },
     {
       "path": "tools/tests/test_storyclaw_audio_provider.py",

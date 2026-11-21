@@ -433,6 +433,38 @@ class StoryClawAssetPlanGateTests(unittest.TestCase):
         self._write_historical()
         self.assertEqual(self._historical_report()["status"], "BLOCKED")
 
+    def test_surviving_home_alias_keeps_original_script_digest(self):
+        alias = self.private.parent / "home-alias"
+        alias.symlink_to(self.private, target_is_directory=True)
+        evidence = self.plan["script_evidence"]
+        for binding in [*evidence["layers"].values(), evidence["s1_gate_evidence"],
+                        evidence["s2_preproduction_evidence"], evidence["writer_selfcheck_seq29"]]:
+            binding["path"] = str(alias / Path(binding["path"]).relative_to(self.private))
+        evidence.pop("script_evidence_sha256")
+        evidence["script_evidence_sha256"] = gate._canonical_sha256(evidence)
+        self.plan["script_evidence_sha256"] = evidence["script_evidence_sha256"]
+        self._write_plan()
+        before = self.plan_path.read_bytes()
+        result = gate.validate_asset_plan(self.plan_path, **self._plan_kwargs())
+        self.assertEqual(result["status"], "PASS", result["failures"])
+        self.assertEqual(result["script_evidence_sha256"], evidence["script_evidence_sha256"])
+        self.assertEqual(self.plan_path.read_bytes(), before)
+        alias.unlink()
+        result = gate.validate_asset_plan(self.plan_path, **self._plan_kwargs())
+        self.assertIn("SCRIPT_EVIDENCE_BINDING_MISMATCH", result["failures"])
+
+    def test_equal_bytes_at_different_file_do_not_rebind_approval(self):
+        evidence = copy.deepcopy(self.evidence)
+        copied = self.private / "copy.md"
+        copied.write_bytes(self.layers["narrative_canonical"].read_bytes())
+        evidence["layers"]["narrative_canonical"]["path"] = str(copied)
+        evidence.pop("script_evidence_sha256")
+        evidence["script_evidence_sha256"] = gate._canonical_sha256(evidence)
+        self.assertFalse(gate._same_script_files(evidence, self.evidence))
+        tampered = copy.deepcopy(self.evidence)
+        tampered["script_evidence_sha256"] = "0" * 64
+        self.assertFalse(gate._same_script_files(tampered, self.evidence))
+
     def test_historical_agent_review_does_not_replace_owner_plan_confirmation(self):
         self._historical_plan()
         root = self.private / "receipts"
