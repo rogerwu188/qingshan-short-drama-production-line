@@ -448,7 +448,7 @@ class BurnRetryTransportTest(unittest.TestCase):
                 {"units": {"U1": {"sentence": sentence, "kinds": ["BURNED_TEXT"], "burn_retry": 1}}}), encoding="utf-8")
             digest = root / "digest.json"
             digest.write_text("{}", encoding="utf-8")
-            report = {"rows": [{"unit_id": "U1", "status": "CHANGED", "planned_sha256": P.sha256_text(base),
+            report = {"execution_id": "E01-PROMPT-BATCH-V11", "rows": [{"unit_id": "U1", "status": "CHANGED", "planned_sha256": P.sha256_text(base),
                                 "final_sha256": hashlib.sha256(final.read_bytes()).hexdigest()}]}
             ctx = SimpleNamespace(episode="E01", p=SimpleNamespace(preprod=pre, preprod_reports=pre / "reports",
                                                                     video_transaction=tx))

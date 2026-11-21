@@ -499,7 +499,7 @@ class FinalizationReceiptTest(unittest.TestCase):
             digest = root / "digest.json"
             digest.write_text("{}", encoding="utf-8")
             planned = P.sha256_text(base)
-            report = {"rows": [{"unit_id": u, "status": "CHANGED", "planned_sha256": planned,
+            report = {"execution_id": "E01-PROMPT-BATCH-V11", "rows": [{"unit_id": u, "status": "CHANGED", "planned_sha256": planned,
                                 "final_sha256": hashlib.sha256(f.read_bytes()).hexdigest()}
                                for u, f in (("U1", final_ok), ("U2", final_bad))]}
             ctx = SimpleNamespace(episode="E01", p=SimpleNamespace(preprod=pre, preprod_reports=pre / "reports",
@@ -508,6 +508,7 @@ class FinalizationReceiptTest(unittest.TestCase):
             self.assertEqual(list(done), ["U1"])
             receipt = json.loads((pre / "prompt_batch_finalization" / "U1.final_fix.json").read_text(encoding="utf-8"))
             self.assertEqual((receipt["status"], receipt["base_authority"]), ("PASS", "PLANNED_PROMPT"))
+            self.assertEqual(receipt["execution_id"], "E01-PROMPT-BATCH-V11")
             task = json.loads(tx.read_text(encoding="utf-8"))["tasks"][0]
             self.assertIn("prompt_batch_finalization", task)
             self.assertEqual(bnp.finalization_receipt_for(pre, "U1", receipt["final_prompt_sha256"]),

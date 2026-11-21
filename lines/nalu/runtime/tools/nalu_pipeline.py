@@ -7087,6 +7087,9 @@ def s6_final_fix_finalization_receipts(ctx: Ctx, unbound: list[str], fin_report:
     import h3_burn_retry as _br
     redo = (read_json(final_fix_redo_path(ctx), {}) or {}).get("units") or {}
     rows = {str(r.get("unit_id")): r for r in fin_report.get("rows") or []}
+    execution_id = fin_report.get("execution_id")
+    if not isinstance(execution_id, str) or not execution_id.strip():
+        return {}  # No invented legacy batch id; require the verified finalization digest.
     fin_dir = ctx.p.preprod / "prompt_batch_finalization"
     tx = read_json(ctx.p.video_transaction, {}) or {}
     done: dict[str, Any] = {}
@@ -7124,7 +7127,7 @@ def s6_final_fix_finalization_receipts(ctx: Ctx, unbound: list[str], fin_report:
         fin_dir.mkdir(parents=True, exist_ok=True)
         receipt_path = fin_dir / f"{uid}.final_fix.json"
         write_json(receipt_path, {
-            "status": "PASS", "execution_id": f"{ctx.episode}-PROMPT-BATCH-V1", "unit_id": uid,
+            "status": "PASS", "execution_id": execution_id, "unit_id": uid,
             "artifact_kind": "video_prompt", "planned_prompt_sha256": row["planned_sha256"],
             "final_prompt_sha256": row["final_sha256"], "scope": "INCREMENTAL_EXACT_MATERIALIZATION_QA",
             "reviewer": "nalu_pipeline:FINAL_FIX_ROUND", "review_method": "ENGINE_EXACT_SENTENCE_DELTA",
@@ -7201,6 +7204,9 @@ def s6_burn_retry_finalization_receipts(ctx: Ctx, unbound: list[str], fin_report
     import h3_burn_retry as _br
     indices = s6_burn_retry_indices(read_json(_wave_state_path(ctx), {}) or {})
     rows = {str(r.get("unit_id")): r for r in fin_report.get("rows") or []}
+    execution_id = fin_report.get("execution_id")
+    if not isinstance(execution_id, str) or not execution_id.strip():
+        return {}  # No invented legacy batch id; require the verified finalization digest.
     fin_dir = ctx.p.preprod / "prompt_batch_finalization"
     done: dict[str, Any] = {}
     tx = read_json(ctx.p.video_transaction, {}) or {}
@@ -7228,7 +7234,7 @@ def s6_burn_retry_finalization_receipts(ctx: Ctx, unbound: list[str], fin_report
             continue
         fin_dir.mkdir(parents=True, exist_ok=True)
         receipt_path = fin_dir / f"{uid}.burn_retry.json"
-        receipt = {"status": "PASS", "execution_id": f"{ctx.episode}-PROMPT-BATCH-V1", "unit_id": uid,
+        receipt = {"status": "PASS", "execution_id": execution_id, "unit_id": uid,
                    "artifact_kind": "video_prompt", "planned_prompt_sha256": row["planned_sha256"],
                    "final_prompt_sha256": row["final_sha256"], "scope": "INCREMENTAL_EXACT_MATERIALIZATION_QA",
                    "reviewer": "nalu_pipeline:S6_BURN_RETRY", "review_method": "ENGINE_EXACT_SENTENCE_DELTA",

@@ -291,6 +291,7 @@ class _Harness:
             mock.patch.object(P, "ENGINE", tmp / "engine"),
             mock.patch.object(P, "previs_gate", lambda _c, _s: {}),
             mock.patch.object(P, "unit_dependency_order", lambda _c: deps),
+            mock.patch.object(P, "s6_start_frame_readiness", lambda _c: ({u for u, _, _ in deps}, {})),
             mock.patch.object(P, "park_stale_real_final_frames", park_stale),
             mock.patch.object(P, "redo_switch_start_frames", lambda _c: []),
             mock.patch.object(P, "materialise_derived_keyframes", lambda _c: []),
@@ -440,7 +441,13 @@ class FinalizationReceiptTest(unittest.TestCase):
                "final_sha256": P.sha256_file(prompt)}
         ctx = SimpleNamespace(episode="E99", p=SimpleNamespace(preprod=pre, preprod_reports=pre / "reports",
                                                                video_transaction=tx))
-        return ctx, {"rows": [row]}, digest, tx
+        return ctx, {"execution_id": "E99-PROMPT-BATCH-V11", "rows": [row]}, digest, tx
+
+    def test_missing_batch_id_cannot_mint_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx, report, digest, tx = self._ctx(Path(tmp), br.apply_retry_sentence("base\n", 1), "base\n")
+            report.pop("execution_id")
+            self.assertEqual(P.s6_burn_retry_finalization_receipts(ctx, ["U1"], report, digest), {})
 
     def test_engine_receipt_only_for_the_exact_sentence_delta(self):
         base = "References:\nline one\n"
@@ -448,6 +455,7 @@ class FinalizationReceiptTest(unittest.TestCase):
             ctx, report, digest, tx = self._ctx(Path(tmp), br.apply_retry_sentence(base, 1), base)
             done = P.s6_burn_retry_finalization_receipts(ctx, ["U1"], report, digest)
             self.assertEqual(done["U1"]["base_authority"], "PLANNED_PROMPT")
+            self.assertEqual(json.loads(Path(done["U1"]["receipt"]).read_text())["execution_id"], "E99-PROMPT-BATCH-V11")
             receipt = json.loads(Path(done["U1"]["receipt"]).read_text())
             self.assertEqual((receipt["status"], receipt["scope"], receipt["final_prompt_sha256"]),
                              ("PASS", "INCREMENTAL_EXACT_MATERIALIZATION_QA", report["rows"][0]["final_sha256"]))
