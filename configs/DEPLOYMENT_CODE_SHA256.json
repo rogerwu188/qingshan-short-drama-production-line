@@ -5229,7 +5229,7 @@
     },
     {
       "path": "tools/global_space_layout_gate.py",
-      "sha256": "b02cbd01d7d143b603c3a0d204a18bc5e9e6ce9043e5ad1371617840b2bda499"
+      "sha256": "00e364736993acd6f756cfe41e3826b543c601ceee6acd174627b2b4a449fde0"
     },
     {
       "path": "tools/grand_cinematic_prompt_compiler.py",
@@ -8145,7 +8145,7 @@
     },
     {
       "path": "tools/tests/test_global_space_layout_gate.py",
-      "sha256": "179e205ce82db2f2c28e62bb2125fc249a7441bfdb1786722a21e8fe8a81d30c"
+      "sha256": "d1ea40df0a03e6a3531b2712f354e0dd34ee2887883627efdbfd73fd8f30fcd7"
     },
     {
       "path": "tools/tests/test_grand_cinematic_prompt_compiler.py",

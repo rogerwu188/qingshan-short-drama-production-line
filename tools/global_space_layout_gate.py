@@ -45,6 +45,18 @@ def abs_path(value: str | Path) -> Path:
     return path if path.is_absolute() else ROOT / path
 
 
+def same_media_path(left, right) -> bool:
+    if left == right:
+        return True
+    if not left or not right:
+        return False
+    try:
+        # Same extant file, not merely identical bytes at a different location.
+        return abs_path(left).samefile(abs_path(right))
+    except (OSError, ValueError):
+        return False
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -410,7 +422,7 @@ def evaluate_task(task: dict[str, Any], authority_report: dict[str, Any]) -> dic
     for rows, expected, role in expected_bindings:
         if len(rows) != 1:
             failures.append({"check": "reference_bindings", "reason": f"exactly_one_{role}_required"})
-        elif rows[0].get("path") != expected.get("path") or rows[0].get("sha256") != expected.get("sha256"):
+        elif not same_media_path(rows[0].get("path"), expected.get("path")) or rows[0].get("sha256") != expected.get("sha256"):
             failures.append({"check": "reference_bindings", "reason": f"{role}_binding_mismatch"})
         elif rows[0].get("transmitted") is False:
             # Provider reference exclusion (tools/provider_reference_exclusions.py): only the PLACE map may
