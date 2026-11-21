@@ -1425,6 +1425,18 @@ def prepare(episode: str, *, frames: int = DEFAULT_FRAMES,
     anime = _render_style.resolve_runtime(episode, contract=getattr(exp, "contract", None)) == _render_style.ANIME
     grouping_units = {str(u.get("unit_id")): u for u in (exp.grouping.get("units") or []) if isinstance(u, dict)}
 
+    # Opt-in until deployment validation is complete. A cache hit preserves all
+    # original failures and is independent of VLM review / admission decisions.
+    import q2_measurement_cache as measurement_cache
+    cache_context = None
+    if os.environ.get("NALU_Q2_MEASUREMENT_CACHE") == "1":
+        try:
+            cache_context = measurement_cache.context(episode, exp, frames, anime, face_count_on)
+        except Exception as exc:
+            print(f"Q2 measurement cache unavailable: {type(exc).__name__}; measuring normally", file=sys.stderr)
+    cache_keys = {}
+    reused = set()
+
     def prepare_unit(index: int) -> dict[str, Any]:
         """Frames + OCR + identity of ONE unit — independent of every other unit."""
         item = items[index]
@@ -1435,6 +1447,12 @@ def prepare(episode: str, *, frames: int = DEFAULT_FRAMES,
         if not media.is_file():
             return {"unit_id": unit_id, "status": "MEDIA_MISSING", "media": str(media),
                     "blocker": f"UNIT_VIDEO_NOT_DOWNLOADED:{media}"}
+        if cache_context is not None:
+            cache_keys[unit_id] = measurement_cache.key(cache_context, item, grouping_units.get(unit_id), media)
+            cached = measurement_cache.load(out_dir, cache_keys[unit_id])
+            if cached is not None:
+                reused.add(unit_id)
+                return cached
         extraction = extract_frames(unit_id, media, out_dir / "frames", frames)
         # A character who is on screen for only part of a clip (E11-VU-014's 刘老头, VU-025's
         # 秦铭 — each present in one of the unit's shots) may land on fewer than the registered
@@ -1527,11 +1545,18 @@ def prepare(episode: str, *, frames: int = DEFAULT_FRAMES,
     for index, item in enumerate(items):
         row = prepared[index]
         write_json(p.q2_dir / item["unit_id"] / "prepare.json", row)
+        uid = item["unit_id"]
+        if uid in cache_keys and uid not in reused:
+            # A replaced clip must not inherit a receipt from an in-flight run.
+            current_key = measurement_cache.key(cache_context, item, grouping_units.get(uid), unit_media(episode, uid))
+            if current_key == cache_keys[uid]:
+                measurement_cache.save(p.q2_dir / uid, current_key, row)
         rows.append(row)
     summary = {
         "schema": "nalu.video_q2_prepare_index.v1",
         "episode": episode, "recorded_at": now(), "recorded_by": TOOL_ID,
         "frames_per_unit": frames,
+        "measurement_cache_reused_unit_ids": sorted(reused),
         "unit_count": len(rows),
         "ready_unit_ids": [row["unit_id"] for row in rows if row.get("status") == "OK"],
         "blocked": [{"unit_id": row["unit_id"], "status": row.get("status"),
