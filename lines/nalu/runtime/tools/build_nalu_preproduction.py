@@ -2301,6 +2301,9 @@ def main() -> int:
     editorial, splits = build_editorial(contract, plan_rows, index, engine, episode,
                                         contract_path, gsm_path, root,
                                         requirements=requirements)
+    from tools.frozen_episode_authoring import load_frozen_authoring
+    editorial, frozen_grouping = load_frozen_authoring(
+        out_dir / f"{prefix}FROZEN_AUTHORING_V1.json", editorial)
     beat_failures: list[str] = []
     for shot in editorial["shots"]:
         try:
@@ -2338,6 +2341,11 @@ def main() -> int:
     # ---------------------------------------------------------------- stage c
     source_sha = sha256_file(editorial_path)
     production, spec = engine.grouping_build(editorial, source_sha)
+    if frozen_grouping is not None:
+        spec = frozen_grouping
+        spec["source_script_sha256"] = source_sha
+        stage("4.0b_frozen_authoring", "PASS", units=len(spec["groups"]),
+              reason="Preserve paid episode unit identities and authorized editorial timing")
     if contract.get("continuous_coverage_groups"):
         spec["continuous_coverage_groups"] = copy.deepcopy(contract["continuous_coverage_groups"])
         spec["continuous_coverage_authority"] = {
