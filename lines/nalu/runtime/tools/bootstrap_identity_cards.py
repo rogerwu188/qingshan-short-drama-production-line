@@ -48,6 +48,7 @@ from __future__ import annotations
 import sys as _sys, pathlib as _pathlib
 _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))  # nalu_paths lives in tools/
 import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (env or auto-detect)
+import studio_asset_resolve as _studio  # studio asset library: recorded sha256 -> local original (S2 reuse)
 import argparse
 import hashlib
 import json
@@ -74,6 +75,9 @@ from tools.initial_asset_library import (  # noqa: E402
 )
 from tools.visual_culture_contract import DEFAULT_CONTRACT as QINGSHAN_VISUAL_CULTURE_CONTRACT, prompt_block_zh as qingshan_visual_prompt_block  # noqa: E402
 from tools.visual_culture_contract import ACTIVE_FROM_EPISODE as QINGSHAN_ACTIVE_FROM_EPISODE  # noqa: E402
+from tools.visual_culture_contract import authored_world_prompt_block, is_authored_world  # noqa: E402
+import render_style as _render_style  # noqa: E402  (runtime tools dir: per-series live_action | anime)
+import character_distinctness as _distinct  # noqa: E402  (cross-character face distinctness, 2026-11-19)
 
 #: 2026-10-16 (miniPC 《画皮》 E01 CODE_BLOCKER): every identity plate got the qingshan Northern-Song
 #: wuxia block, so a late-Ming/Qing story was asked for Song dress and lamellar armour.  The qingshan
@@ -95,11 +99,112 @@ NEUTRAL_PERIOD_PROMPT_BLOCK_ZH = (
 )
 
 
-def culture_lock_for(episode: str) -> tuple[dict[str, Any], str]:
+#: Fields an authored contract falls back to when the writer left one empty: structurally complete for the
+#: submitter's validator, and naming no culture (an authored world brings its own; holmes lab E11 2026-10-31).
+AUTHORED_WORLD_FALLBACK_CONTRACT: dict[str, Any] = {
+    "schema": QINGSHAN_VISUAL_CULTURE_CONTRACT["schema"],
+    "status": "LOCKED",
+    "profile_id": "NALU_AUTHORED_WORLD_FROM_CONTRACT",
+    "decision_owner": "WRITER_DIRECTOR",
+    "decision_basis": "the episode script and generation contract's own world",
+    "source_ref": "WRITER_GENERATION_CONTRACT",
+    "era_lock": "AUTHORED_WORLD",
+    "story_world": "the world, era and region the episode script states",
+    "production_design": "architecture, wardrobe and props of the world the episode script states",
+    "armor_tradition": "only when the script states it, in the script's own world",
+    "palette_system": {
+        "base": "natural, muted palette of the stated world",
+        "accent": "small narrative accents only",
+        "skin": "natural complexions as each character is described",
+    },
+    "lighting_language": "natural motivated light, soft highlight roll-off, shadow detail kept",
+    "image_texture": "live-action photographic realism, real materials",
+    "forbidden_influences": [
+        "drift into another era or culture", "game CG or concept-poster look", "black-gold fantasy poster light",
+        "teal-orange blockbuster grade", "unmotivated rim light", "visible text and watermarks",
+    ],
+}
+
+#: Legacy locks S3 appended before the authored world was honoured; stripped from an authored prompt.
+_LEGACY_LOCK_PREFIXES = ("【东方时代视觉锁】", "【东方视觉文化硬合同】")
+
+
+def _episode_number(episode: str) -> int | None:
     match = re.match(r"E(\d+)", str(episode or "").upper())
-    if match and int(match.group(1)) >= QINGSHAN_ACTIVE_FROM_EPISODE:
+    return int(match.group(1)) if match else None
+
+
+def culture_lock_for(episode: str, generation_contract: dict[str, Any] | None = None, *,
+                     render_style: str | None = None) -> tuple[dict[str, Any], str]:
+    """(row culture contract, prompt lock block); live-action exactly as before, an anime series (render_style,
+    resolved from the contract / brief / qingshan.json when not given) gets the anime texture, an anime ban list
+    in place of the live-action one and the lock followed by the anime art-style block."""
+    style = _render_style.normalise(render_style) or _render_style.resolve_runtime(
+        episode, contract=generation_contract)
+    contract, block = _culture_lock_for(episode, generation_contract)
+    if style != _render_style.ANIME:
+        return contract, block
+    anime_contract = {**contract, "render_style": _render_style.ANIME}
+    if str(contract.get("era_lock") or "").upper() == "AUTHORED_WORLD":
+        anime_contract["image_texture"] = _render_style.IMAGE_TEXTURE_EN
+        anime_contract["forbidden_influences"] = list(dict.fromkeys(
+            [value for value in contract.get("forbidden_influences") or []
+             if value not in AUTHORED_WORLD_FALLBACK_CONTRACT["forbidden_influences"]]
+            + list(_render_style.FORBIDDEN_INFLUENCES_EN)))
+        language = (generation_contract or {}).get("dialogue_language") if isinstance(generation_contract, dict) else None
+        lang = "en" if str(language or "").strip().lower()[:2] in ("en", "ja", "ko") else "zh"
+        return anime_contract, authored_world_prompt_block(anime_contract, language=lang,
+                                                           render_style=_render_style.ANIME)
+    anime_contract["image_texture"] = _render_style.IMAGE_TEXTURE_ZH
+    return anime_contract, _render_style.anime_lock(block) + "\n" + _render_style.IMAGE_STYLE_BLOCK_ZH
+
+
+def _culture_lock_for(episode: str, generation_contract: dict[str, Any] | None = None) -> tuple[dict[str, Any], str]:
+    """(row culture contract, prompt lock block) for an episode's identity plates.
+
+    The generation contract decides first: a declared authored world (era_lock AUTHORED_WORLD, or an English line
+    with no era_lock below ACTIVE_FROM_EPISODE) uses the writer's own visual_culture_contract and a lock derived
+    from it.  Otherwise the legacy choice by episode number stands (qingshan from ACTIVE_FROM_EPISODE on, the
+    East-Asian neutral period lock below it).
+    """
+    number = _episode_number(episode)
+    gc = generation_contract if isinstance(generation_contract, dict) else {}
+    vcc = gc.get("visual_culture_contract") if isinstance(gc.get("visual_culture_contract"), dict) else None
+    language = gc.get("dialogue_language")
+    if is_authored_world(vcc, dialogue_language=language, episode_number=number):
+        authored = {key: value for key, value in (vcc or {}).items() if value not in (None, "", [], {})}
+        palette = {**AUTHORED_WORLD_FALLBACK_CONTRACT["palette_system"],
+                   **{k: v for k, v in (authored.get("palette_system") or {}).items() if str(v or "").strip()}}
+        contract = {**AUTHORED_WORLD_FALLBACK_CONTRACT, **authored, "palette_system": palette,
+                    "era_lock": "AUTHORED_WORLD"}
+        if len(contract.get("forbidden_influences") or []) < 6:
+            contract["forbidden_influences"] = list(dict.fromkeys(
+                list(contract.get("forbidden_influences") or [])
+                + AUTHORED_WORLD_FALLBACK_CONTRACT["forbidden_influences"]))
+        # the image-prompt block is Chinese only for a Chinese line; en / ja / ko get the English block
+        lang = "en" if str(language or "").strip().lower()[:2] in ("en", "ja", "ko") else "zh"
+        return contract, authored_world_prompt_block(contract, language=lang)
+    if number is not None and number >= QINGSHAN_ACTIVE_FROM_EPISODE:
         return QINGSHAN_VISUAL_CULTURE_CONTRACT, qingshan_visual_prompt_block(QINGSHAN_VISUAL_CULTURE_CONTRACT)
     return NEUTRAL_PERIOD_CONTRACT, NEUTRAL_PERIOD_PROMPT_BLOCK_ZH
+
+
+def apply_culture_lock(row: dict[str, Any], block: str) -> None:
+    """Append the lock to the row's prompt once; an authored lock also drops a stale legacy East-Asian lock."""
+    prompt_path = Path(row.get("prompt_file") or "")
+    if not prompt_path.is_file():
+        return
+    text = prompt_path.read_text(encoding="utf-8")
+    updated = text
+    if not block.startswith(_LEGACY_LOCK_PREFIXES):
+        lines = [line for line in updated.splitlines() if not line.startswith(_LEGACY_LOCK_PREFIXES)]
+        updated = "\n".join(lines) + ("\n" if updated.endswith("\n") else "")
+    if block not in updated:
+        updated = updated.rstrip() + "\n" + block + "\n"
+    if updated != text:
+        prompt_path.write_text(updated, encoding="utf-8")
+        row["prompt_sha256"] = sha256_file(prompt_path)
+
 
 SCHEMA = "nalu.identity_card_bootstrap.v1"
 PLAN_SCHEMA = "qingshan.character_asset_plan.v1"
@@ -629,7 +734,9 @@ def verified_requirement_reuse(requirements: dict[str, Any]) -> set[str]:
                 asset = assets.get(row['asset_id'], {}) if isinstance(assets, dict) else {}
                 artifacts = asset.get('artifacts') or []
                 if (asset.get('status') == 'LOCKED' and asset.get('qa', {}).get('status') == 'PASS'
-                        and artifacts and all(Path(a['path']).is_file() and sha256_file(Path(a['path'])) == a.get('sha256') for a in artifacts)):
+                        and artifacts and all(_studio.present(a) for a in artifacts)):
+                    # present(): the recorded path still verifies by sha256, else the studio library holds the same
+                    # bytes (an episode folder that was moved or cleaned no longer turns a reuse into a paid redo)
                     reused.add(row['asset_id'])
     return reused
 
@@ -713,7 +820,7 @@ def base_plate_for(subject_id: str, plates_dir: Path | None, episode: str) -> Pa
     """
     if plates_dir is None or not plates_dir.is_dir():
         return None
-    pattern = re.compile(rf"^{re.escape(episode)}_{re.escape(subject_id)}_[0-9a-fA-F-]{{8,}}\.png$")
+    pattern = re.compile(rf"^{re.escape(episode)}_{re.escape(subject_id)}_(?:[0-9a-fA-F-]{{8,}}|tsk_[0-9A-Za-z_]{{8,}})\.png$")
     matches = sorted(p for p in plates_dir.iterdir() if pattern.match(p.name))
     return matches[-1] if matches else None
 
@@ -727,6 +834,8 @@ def build_plan(
     gate_report_path: Path,
     authorization_ref: str,
     plates_dir: Path | None = None,
+    generation_contract: dict[str, Any] | None = None,
+    render_style: str | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
     """Rows for the character-asset submitter.
 
@@ -742,7 +851,14 @@ def build_plan(
         base plate exists on disk.  The orchestrator re-runs this tool after
         each harvest, so views land in the next round.
     Returns (plan, unbuildable, deferred).
+
+    render_style=anime: a character card is generated from its description only (an operator's real face photo
+    is not a reference for a drawn character), and the other views keep the anime character design.
     """
+    style = _render_style.normalise(render_style) or _render_style.resolve_runtime(
+        episode, contract=generation_contract)
+    anime = style == _render_style.ANIME
+    same_identity_clause = _render_style.SAME_IDENTITY_CLAUSE_ZH if anime else SAME_IDENTITY_CLAUSE
     rows: list[dict[str, Any]] = []
     unbuildable: list[dict[str, Any]] = []
     deferred: list[dict[str, Any]] = []
@@ -750,6 +866,8 @@ def build_plan(
     for subject in subjects:
         subject_id = subject["subject_id"]
         sources = by_subject.get(subject_id) or []
+        if anime and subject["kind"] == "CHARACTER":
+            sources = []  # anime: the card comes from the description, never from a real photo
         preserve = subject_id in preserve_ids
         source_suffix = '_PRESERVE_ORIGINAL_V1' if preserve else ''
         if subject["kind"] != "CHARACTER":
@@ -789,6 +907,16 @@ def build_plan(
             })
             continue
         base_text = base_prompt.read_text(encoding="utf-8")
+        # Cross-character distinctness (line owner 2026-11-19): a card S3 measured as too similar to another
+        # character's card is regenerated ONCE with the differentiation block appended.  The derived prompt has its
+        # own file name, so the row fingerprint changes and the parked old plate is never handed back.  Never for
+        # an operator-photo card (the operator chose that face).
+        regen = None if sources else _distinct.regeneration_for(prompt_dir, subject_id)
+        regen_suffix = ""
+        if regen:
+            regen_suffix = str(regen.get("suffix") or "__DISTINCT_R1")
+            base_text = base_text.rstrip() + "\n\n" + str(regen["block"]).strip() + "\n"
+            base_prompt = ensure_prompt_file(prompt_dir / f"{episode}-{subject_id}{regen_suffix}.txt", base_text)
         views = list(subject.get("card_deliverables") or [BASE_VIEW])
         if BASE_VIEW not in views:
             views.insert(0, BASE_VIEW)
@@ -826,6 +954,8 @@ def build_plan(
                 "status": "READY_TO_SUBMIT",
                 "maximum_new_submissions": 1,
                 "identity_rule": "NEW_UNIQUE_FACE_NO_REUSE",
+                **({"distinctness_regeneration": {k: regen.get(k) for k in ("round", "against", "cosine_before")}}
+                   if regen else {}),
             })
 
         # --- the other views: image-to-image on the subject's own base plate ---
@@ -843,9 +973,9 @@ def build_plan(
             # {"dual_reference_subjects": ["CHAR-QINMING"]}.
             dual = bool(sources) and subject_id in dual_reference_subjects(prompt_dir)
             prompt = ensure_prompt_file(
-                prompt_dir / f"{episode}-{subject_id}__{view}{source_suffix}.txt",
+                prompt_dir / f"{episode}-{subject_id}__{view}{source_suffix}{regen_suffix}.txt",
                 view_prompt_text(base_text, view, reference_clause=(
-                    source_clauses(sources, preserve_original=preserve)[1] if dual else SAME_IDENTITY_CLAUSE)))
+                    source_clauses(sources, preserve_original=preserve)[1] if dual else same_identity_clause)))
             if base_plate is None:
                 deferred.append({
                     "id": f"{subject_id}__{view}", "subject_id": subject_id, "view": view,
@@ -890,19 +1020,16 @@ def build_plan(
         "deferred_view_rows": deferred,
         "new_asset_groups": rows,
     }
-    contract, block = culture_lock_for(episode)
+    if anime:
+        plan["render_style"] = _render_style.ANIME
+    contract, block = culture_lock_for(episode, generation_contract, render_style=style)
     for row in plan["new_asset_groups"]:
         # The submitter validates the culture contract on each transport row,
         # not only inside the asset-requirements specification.  Carry the
-        # episode's culture lock (qingshan from ACTIVE_FROM_EPISODE on, else the
-        # neutral period lock) onto migrated prop/character rows.
+        # episode's culture lock (the writer's authored world when declared, else
+        # qingshan from ACTIVE_FROM_EPISODE on, else the neutral period lock).
         row.setdefault("visual_culture_contract", dict(contract))
-        prompt_path = Path(row.get("prompt_file") or "")
-        if prompt_path.is_file():
-            text = prompt_path.read_text(encoding="utf-8")
-            if block not in text:
-                prompt_path.write_text(text.rstrip() + "\n" + block + "\n", encoding="utf-8")
-                row["prompt_sha256"] = sha256_file(prompt_path)
+        apply_culture_lock(row, block)
     return plan, unbuildable, deferred
 
 
@@ -1069,6 +1196,7 @@ def main() -> int:
 
     gate_report_path = Path(args.gate_report_out)
     reused_subjects = verified_requirement_reuse(requirements)
+    style = _render_style.resolve_runtime(episode, contract=contract)
     plan, unbuildable, deferred = build_plan(
         [subject for subject in subjects if subject['subject_id'] not in reused_subjects],
         by_subject,
@@ -1077,6 +1205,8 @@ def main() -> int:
         gate_report_path=gate_report_path,
         authorization_ref=args.authorization_ref.strip(),
         plates_dir=Path(args.plates_dir) if args.plates_dir else None,
+        generation_contract=contract,
+        render_style=style,
     )
     # CAMERA_GRAMMAR_V1: one multi-view reference sheet per character (+ one per declared state variant), once
     # per series; nothing for any other contract (character_reference_sheet.active).
@@ -1085,16 +1215,13 @@ def main() -> int:
     sheet_rows, sheet_deferred, sheet_skipped = _sheet.plan_rows(
         contract, load_json(series_library_path) if series_library_path and series_library_path.is_file() else library,
         episode=episode, prompt_dir=prompt_dir, plates_dir=Path(args.plates_dir) if args.plates_dir else None,
-        new_subject_ids={s["subject_id"] for s in subjects if s["subject_id"] not in reused_subjects})
+        new_subject_ids={s["subject_id"] for s in subjects if s["subject_id"] not in reused_subjects},
+        render_style=style)
     if sheet_rows or sheet_deferred or sheet_skipped:
-        culture, block = culture_lock_for(episode)
+        culture, block = culture_lock_for(episode, contract, render_style=style)
         for row in sheet_rows:
             row["visual_culture_contract"] = dict(culture)
-            prompt_path = Path(row["prompt_file"])
-            text = prompt_path.read_text(encoding="utf-8")
-            if block not in text:
-                prompt_path.write_text(text.rstrip() + "\n" + block + "\n", encoding="utf-8")
-                row["prompt_sha256"] = sha256_file(prompt_path)
+            apply_culture_lock(row, block)
         plan["new_asset_groups"].extend(sheet_rows)
         plan["maximum_new_submissions"] = len(plan["new_asset_groups"])
         plan["deferred_view_rows"] = list(plan.get("deferred_view_rows") or []) + sheet_deferred

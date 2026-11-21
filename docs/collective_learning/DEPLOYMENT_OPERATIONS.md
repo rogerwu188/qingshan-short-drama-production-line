@@ -114,6 +114,36 @@ $S3SYNC install-device-agent --config <reports>/COLLECTIVE_LEARNING_CONFIG.json 
 
 S1 仍只读本地缓存（`line_upgrade_gate.collective_preflight` 回执多一项 `sync_mode`），付费任务前没有任何云端等待；桶不通只意味着事件留在 outbox、设备继续用已锁定的本地包。桶公开读：上传前每个条目过 `sensitive_findings`，命中即 REJECTED 不上传；收集器隔离说明里的异常文本若含敏感片段会被脱敏。
 
+## 3c. 机队开通：fleet 服务器是唯一 collector + publisher（2026-11-12 审计后的批准方案）
+
+**谁发布**：只有 fleet 服务器（Hetzner）上的 collector，用它自己新生成的发布者私钥签指针；设备**永不发布**，只上传事件到 inbox、下载签名包。
+
+**设备端（自动，无人值守）**——`skills/nalu-claude-code/scripts/collective_provision.py`，由 3 分钟系统 tick 经 `fleet_sync.sync` 调用：
+
+- 每 30 分钟 `GET /v1/collective/provision`（设备 token）。服务器开通时写入 `<runtime>/runtime/reports/COLLECTIVE_LEARNING_CONFIG.json`、`collective/trust.json`、`collective/s3.env`（0600，`s3_sync.load_env_file` 格式）与 `collective/bundle_cache/`，字节不变不重写；未开通 / 404 / 连不上 / 响应不合法 → 什么都不动。设备 id = `sn-<序列号>`（仅在新建 DeviceStore 时生效）。
+- 每 15 分钟**脱离 tick** 启动一次 `s3_sync.py device-sync`（锁 `collective_logs/device-sync.lock`，上一次还在跑就跳过，600 s 超时），结果写 `collective_logs/device-sync.last.json`。替代 macOS 专用的 `install-device-agent`。
+- fleet diagnose 的 `knowledge` 字段（`knowledge_status.py`）显示：开通状态、最近一次 device-sync 时间与结果、频道（CANARY/RELEASED）、本地缓存包版本。
+
+**生产事件**（`lines/nalu/runtime/tools/nalu_knowledge_events.py`，经 `knowledge_event_log.record_event`）：S5 Q1 / S6 Q2 / 生成后 QA 每轮一条比率事实 + 每个失败码一条；S7 观众检测器、终审驳回与低分维度、成片门；HopsAPI 424 区分内容风控（同一任务 ≥2 次、期间其他任务成功）与故障（跨任务连续 424、无成功，记为 RUN_ANOMALY，不当经验）。全部去重、尽力而为，`NALU_KNOWLEDGE_EVENTS=off` 关闭。
+
+**服务器端**：`deploy/collective_collector/install_collector.sh --pin <sha>` 装好 collector（用户 nalucollect、venv、systemd 定时器：5 分钟 `collector_cycle.sh` = 登记机队设备 → `run-cycle` → 刷新看板状态；每天 18:00 UTC `collector_daily.sh` = `release_train.py daily`）。上线前（第二阶段，需真实凭证）：
+
+1. `/var/lib/nalu-collector/runtime/collective/env`（0600）放 5 行 S3 变量；
+2. `s3_sync.py bootstrap --runtime-root /var/lib/nalu-collector --tenant nalu --key-id pub-fleet`（新私钥；**覆盖**桶里 `trust.json`，只信任新 key）；
+3. `/etc/nalu-fleet/collective/` 放 `config.json`（tenant/line/object_store/engine_api_version/capabilities，不含密钥）、`trust.json`（第 2 步生成的）、`credentials.env`（设备用的桶凭证），重启 nalu-fleet；
+4. `install_collector.sh --pin <sha> --enable`；`POST /v1/admin/collective/canary {"devices": [...]}` 选灰度机。
+
+**发布列车**（`tools/collective_learning/release_train.py`，只在 collector 上跑）：≥3 台设备或 ≥5 集出现的问题才成为候选 → `export-review` 写评审请求、巡检（Claude）给出 `import-review` 结果（逐条 APPROVE+规则 / REJECT+理由）→ 每天至多一个包、至多 5 条新规则、总数上限 40，先发 CANARY → 24 h 后对比灰度与非灰度设备（Q1 准入率、Q2 通过率、每集重做轮数、每集内容拒单数；以及每条规则在已应用设备上的目标失败复发）：不更差 → 同一规则集重签为下一版本、标签 RELEASED 全量；明显更差 → 吊销该版本（CANARY 指针回退、撤销列表让所有缓存弃用）并记录原因 → 应用 ≥N 次而目标失败未下降的规则退役，下一包剔除。状态写 `/var/lib/nalu-fleet/collective/release_train_status.json`，看板「自动化运维」显示一行。
+
+**写作阶段注入（2026-11-16）**：规则新增载体 `DIRECTING_GUIDANCE`（`scope.stages` 含 `SCRIPT_AUTHORING`，可加 `languages` / `genres`），给写派单、剧本、分镜与镜头 prompt_spec 的 Codex 看，从不进视频提示词。`codex_production.start` 开工即用引擎 venv 跑 `tools/collective_learning/authoring.py prepare`：提前跑 S1 的 `line_upgrade_gate.preflight`（写本集知识简报与运行锁，S1 之后沿用同一把锁），按语言/题材/模型挑适用规则 + 2–3 条成功样例，拼成 ≤1500 字的「本集导演经验」一节附在开工提示末尾（含简报路径）；启动成功后 `record` 记 APPLIED 回执（stage `SCRIPT_AUTHORING`，复发统计与退役照常）和 `<reports>/<EP>_AUTHORING_GUIDANCE.json`。无配置、无适用知识或出错 = 不注入，提示词与以前逐字节相同。diagnose `knowledge` 增加 `authoring_guidance`（上次开工提示是否带本节）、`collective.exemplars`（缓存样例数）、摘要 `ex` / `gd`。
+
+**成功样例库**（`tools/collective_learning/exemplars.py`）：S7 终审后 `nalu_knowledge_events.record_success_exemplars` 写本集场景类型画像（本地），终审 PASS、总分 ≥4.0、无硬伤、各维度 ≥3.0（`COLLECTIVE_LEARNING_CONFIG.json` 的 `exemplars` 或 `NALU_EXEMPLAR_MIN_OVERALL` 可调）时，把 Q1/Q2/生成后 QA 一次通过、无付费重做的单元（每集 ≤4、按场景类型分散）和终审 ≥4.5 的维度做法记成 `SUCCESS_EXEMPLAR` 事件：只有标签（内外景、日夜、景别、运镜、动作类型、语言、题材）、截短的机位/走位/动作拍/表演/约束短语和 QA/终审分；角色名换成角色A/B、引号内台词换成「…」、ID/路径/URL 去掉、每字段封顶，上传前过 `sensitive_findings` 与控制语过滤。collector 的 `release_train daily` 新步骤 `exemplars`：按场景类型聚类、近似去重（合并支持设备/集数）、每类留 2 条、总数 ≤60，签成独立包 `nalu-exemplars`（`rules: []` + `exemplars`）走同一闸门/频道：先 CANARY，24 h 无否决再 RELEASED。巡检无需批准；评审请求里有 `exemplar_changes` 一节，结果加 `exemplar_veto: [id]` 即否决（吊销该灰度包、id 永不再收）。状态 JSON 新增 `exemplars`（count / released_version / canary / vetoed），有样例时 `summary_zh` 尾部加「· 样例 N」。
+
+**全局快速通道**（线主 2026-11-20：「通用的问题不分语言……应该是 global 的 lesson 立即生效」）：终审确认的每条发现默认 **global**，只有真正依赖对白语言的才按语言分（台词用词、发音/ASR/口型、配音音色、字幕文字/断行/标点、翻译腔/敬语/语体、该语种市场的文化习惯）。判定在引擎里（`nalu_knowledge_events.final_review_scope`，不是固定类别白名单）：先看结构化信号（kind、QA 条目：烧字/换脸/服装/撞脸/静止镜/黑边/配乐等 → global，VOICE/ASR/字幕折行 → language），再看发现文字只指向一边的信号（画面/剪辑/剧情 vs 台词/字幕/翻译），仍不明确时用同一遍终审里 Codex 给每条 problem / 每条确认的 Gemini 发现写的 `kb_scope` + 一句理由（不加任何模型调用），最后默认 global。事件带 `kb_scope`、`scope_decision {scope, basis, reason}`、`confirmed: true`，聚类键 `FINAL_REVIEW:<kind>|global` 或 `FINAL_REVIEW:<kind>|<语言>`。ENGINE 类仍只进 engine items。
+`release_train.py fasttrack`（每小时 :10 UTC，巡检 :23 跑，`nalu-collective-fasttrack.timer` → `collector_fasttrack.sh`）：先跑安全阀，再把已批准未发布的规则发布，最后把 1 集即达标的 `|global` 确认聚类（路由 DIRECTING_GUIDANCE 或 MODEL_CONSTRAINT）导出为独立评审请求 `ft-…`（与每日 `rv-…` 并行，桥接镜像到 `review_request_fasttrack.json`）。巡检一小时内评审；`import-review` 一个 `ft-` 结果时，没有 `scope.languages` 的批准规则直接 VALIDATED→CANARY→RELEASED（服务端豁免 `FAST_TRACK_SINGLE_SOURCE`，只有 publisher 能用，写进候选历史），签一个 RELEASED 包同时指向 RELEASED 与 CANARY 频道（灰度包在飞时把它重签进灰度包；灰度回滚时 CANARY 回指最新 RELEASED 包），桥接随即跑一次 `run-cycle` 推指针。巡检加了 `scope.languages` 的批准走正常 backlog/灰度。安全阀：快速通道规则上限 `fasttrack_max_rules`（默认 12，且受总上限 40 约束）；规则发布 6 h 宽限后同一聚类又在 ≥3 个不同集出现 → 自动退役；发布前后各 72 h 窗口全机队对比（Q1/Q2、每集重做轮数、内容拒单、终审拒片）明显变差 → 该批退役；手动：`release_train.py fasttrack-kill --rule ID|--all --reason …` 或评审结果里 `fasttrack_kill: [id]`；总开关：`touch /var/lib/nalu-collector/runtime/collective/release_train/FASTTRACK_KILL` 或配置 `fasttrack_enabled: false`（停导出和发布，安全阀照跑；关闭期间 global 聚类按普通作者侧阈值进每日评审）。全部写入 state history。设备端：没有 `scope.languages` 的 DIRECTING_GUIDANCE 规则对所有语言线生效（ja/ko 用英文条款，zh 用中文条款）。
+
+**闸门**：`S3Channel.publish` 无 `release_gate` 拒签；新增/变更的指针条目逐条从桶里重读签名包、核 sha/摘要/标签，再由 service 核每条规则状态（CANARY 需 CANARY/RELEASED，RELEASED 需 RELEASED）。`baseline: true` 只对 `s3_sync.py import-baseline` 显式导入过的那一个版本生效，每租户一次。
+
 ## 3a. 对象存储（已定：自建 S3，MinIO / JuiceFS Gateway）
 
 线主 2026-10-29 决定：所有生产线统一接入同一个自建 S3；对象存储不再是待授权项。

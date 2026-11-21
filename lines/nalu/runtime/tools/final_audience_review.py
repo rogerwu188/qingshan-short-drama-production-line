@@ -16,6 +16,11 @@ This tool deliberately separates two roles:
     dimensions, and timestamped visible events.  Only this command can create
     ``*_AUDIENCE_SCORE_REPORT.json`` and ``*_FINAL_CUT_EVENT_LEDGER.json``.
 
+Craft standard v1 (line owner 2026-11-17): the request also carries ``craft_standard_request`` (the core items
+of ``lines/nalu/standards/NALU_CRAFT_STANDARD_v1`` and pacing numbers measured on the cut) and the same reviewer
+may fill an optional ``craft_standard`` answer block.  It is parsed leniently into ``<EP>_CRAFT_STANDARD.json``
+after the gates were evaluated; a missing or malformed block never changes validity, verdict or exit code.
+
 The command always preserves an honest reviewer verdict.  A rejected film
 still gets its report and ledger; the audience and final-cut gates are then
 evaluated and the command exits non-zero so S7 remains blocked.
@@ -36,6 +41,9 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import nalu_craft_standard as _craft  # noqa: E402
+import nalu_qa_defect_checklist as _qa_defects  # noqa: E402  must-check defect list (line owner 2026-11-19)
+import render_style as _render_style  # noqa: E402  per-series live_action | anime
 import nalu_paths as _np  # noqa: E402
 from nalu_qa_common import (  # noqa: E402
     ENGINE,
@@ -59,6 +67,9 @@ ALLOWED_REVIEW_MODELS = {
     "storyclaw/gpt-6-astra",
     "storyclaw/claude-opus-5",
     "storyclaw/gpt-5.6-sol",
+    # line owner 2026-11-09: the engine-launched Codex reviewer (codex_production.launch_reviewer) on the line's
+    # HopsAPI provider; declared as what it is, never as a storyclaw/* model
+    "hopsapi/gpt-6.1-sol",
 }
 
 DIMENSIONS = (
@@ -81,6 +92,24 @@ SUBJECTIVE_CHECKS = (
 )
 MIN_NOTE_CHARS = 20
 MIN_REASON_CHARS = 12
+#: OPTIONAL per problem (owner 2026-11-20, knowledge base): would the same problem recur in ANY dialogue language
+#: (picture, edit, story, pacing, continuity, identity, model artefacts -> global) or does it depend on THIS
+#: language (dialogue wording, pronunciation / ASR, voice casting, subtitle text, translation / register /
+#: honorifics, culture of that market -> language)?  Advisory: a missing or malformed value is ignored.
+KB_SCOPE_HINT = ("OPTIONAL global|language: global unless the problem depends on this dialogue language "
+                 "(wording, pronunciation/ASR, voice casting, subtitle text, translation/register/honorifics, "
+                 "culture of that market)")
+
+
+def kb_scope_fields(row: Any) -> dict[str, str]:
+    """``kb_scope`` / ``kb_scope_reason`` of a reviewer row when well formed, else {} (never a validity failure)."""
+    if not isinstance(row, dict):
+        return {}
+    scope = str(row.get("kb_scope") or "").strip().lower()
+    if scope not in ("global", "language"):
+        return {}
+    reason = re.sub(r"\s+", " ", str(row.get("kb_scope_reason") or "")).strip()[:200]
+    return {"kb_scope": scope, **({"kb_scope_reason": reason} if reason else {})}
 TEMPLATE_RE = re.compile(
     r"^(画面正常|无异常|正常|通过|同上|无问题|pass|ok|n/?a|待填写|template)[。.!！ ]*$",
     re.IGNORECASE,
@@ -290,10 +319,37 @@ def _existing_request_matches(request_path: Path, *, video_sha: str,
     return request
 
 
+def dimension_questions(render_style: str | None = None) -> dict[str, str]:
+    """The reviewer's question per scored dimension.  render_style=anime REDEFINES ``anti_ai`` (same key, same 3.5
+    floor in final_cut_quality_gates / audience_score_gate): clean cel-shaded stylization is intended, warping,
+    off-model frames and mid-clip style drift are penalised."""
+    anime = _render_style.normalise(render_style) == _render_style.ANIME
+    return {
+        "story": "Does the finished cut tell a coherent and satisfying story?",
+        "continuation": "Does it create a clear reason to continue to the next episode?",
+        "pacing": "Does visible story progress occur without dead stretches?",
+        "opening": "Do the first 3 and 10 seconds earn attention?",
+        "clarity": "Can a first-time viewer follow who acts, why, and what changes?",
+        "visual": "Are composition, continuity, diversity, and legibility release-ready?",
+        "anti_ai": (_render_style.ANTI_AI_QUESTION_ANIME if anime else
+                    "Does the film avoid obvious AI drift, repetition, warping, and synthetic rhythm?"),
+        "completeness": "Are subtitles, sound, beginning, ending, and story handoff complete?",
+    }
+
+
+def _episode_render_style(episode: str) -> str:
+    """contract -> brief -> qingshan.json (render_style.py); live_action when nothing can be read."""
+    try:
+        contract = read_json(QaPaths(episode).contract)
+    except (Exception, SystemExit):  # noqa: BLE001
+        contract = None
+    return _render_style.resolve_runtime(episode, contract=contract if isinstance(contract, dict) else None)
+
+
 def prepare(*, episode: str, video: Path, metrics_path: Path, contact_sheet: Path,
             request_path: Path, asr_path: Path, detector_path: Path,
             technical_path: Path, subtitle_report_path: Path,
-            producer_process_id: str) -> dict[str, Any]:
+            producer_process_id: str, render_style: str | None = None) -> dict[str, Any]:
     video = video.resolve()
     metrics_path = metrics_path.resolve()
     contact_sheet = contact_sheet.resolve()
@@ -366,6 +422,28 @@ def prepare(*, episode: str, video: Path, metrics_path: Path, contact_sheet: Pat
     build_contact_sheet(video, shots, contact_sheet,
                         contact_sheet.parent / f".{episode}_audience_frames")
 
+    try:  # advisory: a failure here only leaves the block out
+        craft_request = _craft.reviewer_request(
+            _craft.measure_pacing(shots, _asr, float(metrics.get("duration_seconds") or 0.0)), ENGINE)
+    except Exception:  # noqa: BLE001
+        craft_request = {}
+
+    try:  # advisory: the must-check defect list + its free measurements; a failure only leaves the block out
+        defect_request = (_qa_defects.reviewer_request(qa_defect_measurements(
+            episode, shots=shots, asr=_asr, subtitle_report_path=subtitle_report_path))
+            if str(os.environ.get("NALU_QA_DEFECT_CHECKLIST") or "").strip().lower() not in ("off", "0", "false")
+            else {})
+    except Exception:  # noqa: BLE001
+        defect_request = {}
+
+    # render_style=anime: the anti_ai dimension is REDEFINED (same key, same 3.5 floor) -- clean cel-shaded stylization
+    # is intended; warping, off-model frames and mid-clip style drift are what it scores (render_style.py)
+    style = _render_style.normalise(render_style) or _episode_render_style(episode)
+    anime = style == _render_style.ANIME
+    # local A/V evidence pack (video-native final review, line owner 2026-11-19): advisory, SHA-bound, free
+    av_pack = build_av_evidence_pack(episode, video=video, video_sha=video_sha, shots=shots, asr=_asr,
+                                     subtitle_report_path=subtitle_report_path, out_dir=metrics_path.parent,
+                                     render_style=style, defect_request=defect_request)
     refs = {
         "final_video": {"path": str(video), "sha256": video_sha},
         "objective_metrics": {"path": str(metrics_path.resolve()), "sha256": _sha(metrics_path)},
@@ -378,6 +456,7 @@ def prepare(*, episode: str, video: Path, metrics_path: Path, contact_sheet: Pat
             "status": technical_status,
         },
         "subtitle_burnin": subtitle_evidence,
+        **(av_pack or {}),
     }
     request = {
         "schema": REQUEST_SCHEMA,
@@ -387,6 +466,7 @@ def prepare(*, episode: str, video: Path, metrics_path: Path, contact_sheet: Pat
         "prepared_at": _now(),
         "prepared_by": TOOL_ID,
         "producer_process_id": producer_process_id,
+        **({"render_style": _render_style.ANIME} if anime else {}),
         "reviewer_contract": {
             "agent_id": REVIEWER_AGENT_ID,
             "role": REVIEWER_ROLE,
@@ -397,6 +477,9 @@ def prepare(*, episode: str, video: Path, metrics_path: Path, contact_sheet: Pat
                 "once muted, and once sound-only. Do not infer viewing from decoder exit codes. "
                 "Write an independent observation for every measured shot and timestamp every "
                 "externally visible story event. Never copy a production-agent verdict."
+                + (" Check every item of qa_defect_checklist_request (burned text, cut-off line tails, oversized "
+                   "masks, look-alike cast, bad subtitle wraps, discontinuous music) specifically, with timestamps."
+                   if defect_request else "")
             ),
         },
         "media": refs["final_video"],
@@ -414,17 +497,10 @@ def prepare(*, episode: str, video: Path, metrics_path: Path, contact_sheet: Pat
             "sound": "listen to the complete soundtrack without picture; judge speech, mix, and rhythm",
         },
         "shots": shots,
-        "dimension_questions": {
-            "story": "Does the finished cut tell a coherent and satisfying story?",
-            "continuation": "Does it create a clear reason to continue to the next episode?",
-            "pacing": "Does visible story progress occur without dead stretches?",
-            "opening": "Do the first 3 and 10 seconds earn attention?",
-            "clarity": "Can a first-time viewer follow who acts, why, and what changes?",
-            "visual": "Are composition, continuity, diversity, and legibility release-ready?",
-            "anti_ai": "Does the film avoid obvious AI drift, repetition, warping, and synthetic rhythm?",
-            "completeness": "Are subtitles, sound, beginning, ending, and story handoff complete?",
-        },
+        "dimension_questions": dimension_questions(style),
         "subjective_checks_required": list(SUBJECTIVE_CHECKS),
+        **({"craft_standard_request": craft_request} if craft_request else {}),
+        **({"qa_defect_checklist_request": defect_request} if defect_request else {}),
         "answer_contract": {
             "schema": ANSWERS_SCHEMA,
             "request_sha256": "sha256 of this exact request file",
@@ -450,7 +526,12 @@ def prepare(*, episode: str, video: Path, metrics_path: Path, contact_sheet: Pat
             "events": [{"shot_index": 0, "t": 0.0,
                         "what": "externally visible event at this exact time"}],
             "problems": [{"severity": "P0|P1|P2|P3", "shot_index": 0,
-                          "at_seconds": 0.0, "issue": "observed defect", "fix": "specific recut"}],
+                          "at_seconds": 0.0, "issue": "observed defect", "fix": "specific recut",
+                          "kb_scope": KB_SCOPE_HINT, "kb_scope_reason": "one line: why"}],
+            **({"craft_standard": "OPTIONAL, see craft_standard_request.answer_block (advisory, never a gate)"}
+               if craft_request else {}),
+            **({"qa_defect_checklist": "MUST-CHECK, see qa_defect_checklist_request.answer_block (timestamps; "
+                                       "advisory, never a gate)"} if defect_request else {}),
         },
         "producer_may_submit_answers": False,
         "timeout_autopass_allowed": False,
@@ -664,6 +745,7 @@ def _validate_answers(request: dict[str, Any], request_sha: str,
                            label=f"problem.{pos}.issue", failures=failures),
             "fix": _text(problem.get("fix"), minimum=MIN_REASON_CHARS,
                          label=f"problem.{pos}.fix", failures=failures),
+            **kb_scope_fields(problem),
         })
 
     hard_fail: list[str] = []
@@ -791,6 +873,128 @@ def _record_evaluation_in_device_store(runtime_root: Path | None, evaluation: di
         return {"status": "RECORDED", "store": str(path)}
     except Exception as exc:  # noqa: BLE001 -- never changes the review's exit code
         return {"status": "FAILED", "error": f"{type(exc).__name__}:{exc}"}
+
+
+def _record_craft_standard(request: dict[str, Any], request_sha: str, answers: dict[str, Any],
+                           report_path: Path) -> dict[str, Any]:
+    """Advisory: the reviewer's optional ``craft_standard`` block, parsed leniently, plus the measured pacing, written
+    to ``<EP>_CRAFT_STANDARD.json`` next to the score report.  Runs after the gates; never raises, never gates."""
+    craft_request = request.get("craft_standard_request")
+    if not isinstance(craft_request, dict):
+        return {"status": "NOT_REQUESTED"}
+    try:
+        summary = request.get("objective_summary") or {}
+        parsed = _craft.parse_block(answers.get("craft_standard"),
+                                    duration=float(summary.get("duration_seconds") or 0.0) or None,
+                                    shot_count=len(request.get("shots") or []) or None,
+                                    measured=craft_request.get("measured_pacing") or {})
+        parsed["bindings"] = {"episode": request.get("episode"), "request_sha256": request_sha,
+                              "final_video_sha256": (request.get("media") or {}).get("sha256"),
+                              "reviewer_model": (answers.get("reviewer") or {}).get("model")}
+        path = report_path.parent / f"{request.get('episode')}_CRAFT_STANDARD.json"
+        _atomic_json(path, parsed)
+        return {"status": parsed["status"], "path": str(path), "sha256": _sha(path),
+                "top_gaps": [g["item_id"] for g in parsed.get("top_gaps") or []],
+                "layer_scores": {k: v.get("score") for k, v in (parsed.get("layer_scores") or {}).items()},
+                "notes": (parsed.get("notes") or [])[:10], "authority": "ADVISORY_NOT_A_GATE"}
+    except Exception as exc:  # noqa: BLE001 -- never changes the review's exit code
+        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:160]}"}
+
+
+def qa_defect_measurements(episode: str, *, shots: list[dict[str, Any]], asr: Any,
+                           subtitle_report_path: Path | None = None) -> dict[str, Any]:
+    """The free measurements behind the must-check list, read from S3 / S7 reports that already exist (read only:
+    the S7 subtitle, mask, trim and BGM code is owned elsewhere)."""
+    p = QaPaths(episode)
+    assembly = Path(p.assembly)
+    subtitle = read_json(subtitle_report_path, {}) if subtitle_report_path else {}
+    ass = (subtitle or {}).get("ass") if isinstance(subtitle, dict) else None
+    return _qa_defects.measure(
+        shots=shots, asr=asr,
+        scan_path=assembly / f"{episode}_H3_BURNED_TEXT_INTERVALS.json",
+        verify_path=assembly / f"{episode}_H3_BURNED_TEXT_COVER_CHECK.json",
+        ass_path=ass,
+        distinctness_path=Path(p.identity) / f"{episode}_CHARACTER_DISTINCTNESS.json",
+        bgm_plan_path=assembly / f"{episode}_BGM_PLAN.json",
+        audio_bed_path=assembly / f"{episode}_AUDIO_BED.json",
+        s6_wave_state_path=Path(p.preprod_reports) / f"{episode}_S6_WAVE_STATE.json",
+        skin_sheen_dir=Path(p.preprod) / "real_final_frames", keyframes_dir=Path(p.preprod) / "keyframes")
+
+
+def build_av_evidence_pack(episode: str, *, video: Path, video_sha: str, shots: list[dict[str, Any]], asr: Any,
+                           subtitle_report_path: Path | None, out_dir: Path, render_style: str | None,
+                           defect_request: dict[str, Any] | None) -> dict[str, Any]:
+    """The local evidence pack (av_evidence_pack.py) written to ``<EP>_AV_EVIDENCE_PACK.json`` and returned as the
+    request's evidence rows (``av_evidence_pack`` + ``cast_lineup_sheet``, path + sha, verified at submit).  Its
+    summary is also handed to the must-check list as ``measurements.av_evidence_pack``.  Advisory: any failure (or
+    NALU_AV_EVIDENCE_PACK=off) returns {} and the request is written without it."""
+    if str(os.environ.get("NALU_AV_EVIDENCE_PACK") or "").strip().lower() in ("off", "0", "false"):
+        return {}
+    try:
+        import av_evidence_pack as _pack  # noqa: PLC0415
+        info = _pack.probe(video)
+        if not info.get("width") or not info.get("height"):
+            return {}
+        subtitle = read_json(subtitle_report_path, {}) if subtitle_report_path else {}
+        ass = (subtitle or {}).get("ass") if isinstance(subtitle, dict) else None
+        ass_text = Path(str(ass)).read_text(encoding="utf-8") if ass and Path(str(ass)).is_file() else None
+        measured = ((defect_request or {}).get("measurements") or {})
+        pack = _pack.build(video, shots=shots, asr=asr, ass_text=ass_text, render_style=render_style,
+                           bgm_measurement=measured.get("bgm"), out_dir=out_dir, episode=episode,
+                           media_sha256=video_sha, info=info)
+        path = out_dir / f"{episode}_AV_EVIDENCE_PACK.json"
+        _atomic_json(path, pack)
+        if isinstance(defect_request, dict) and isinstance(defect_request.get("measurements"), dict):
+            defect_request["measurements"]["av_evidence_pack"] = pack.get("summary") or {}
+        rows: dict[str, Any] = {"av_evidence_pack": {"path": str(path), "sha256": _sha(path),
+                                                     "media_sha256": video_sha, "authority": "ADVISORY_NOT_A_GATE"}}
+        sheet = (pack.get("lookalike_cast") or {}).get("lineup_sheet")
+        if sheet and Path(sheet).is_file():
+            rows["cast_lineup_sheet"] = {"path": str(Path(sheet).resolve()), "sha256": _sha(Path(sheet))}
+        return rows
+    except Exception:  # noqa: BLE001 -- advisory: the request is written without the pack
+        return {}
+
+
+def gemini_review_path(episode: str) -> Path:
+    """Where codex_production.launch_reviewer writes the video-native pass (``final_reviewer/gemini_review.json``)."""
+    runtime = Path(os.environ.get("NALU_RUNTIME_ROOT") or str(RUNTIME)).expanduser()
+    return runtime / "claude_code" / episode / "final_reviewer" / "gemini_review.json"
+
+
+def gemini_review_for(request: dict[str, Any], request_sha: str) -> dict[str, Any]:
+    """The video-native pass bound to THIS request (same request sha), else {}."""
+    path = gemini_review_path(str(request.get("episode")))
+    record = read_json(path, {}) if path.is_file() else {}
+    if not isinstance(record, dict) or record.get("request_sha256") != request_sha:
+        return {}
+    return {**record, "_sha256": sha256_file(path)}
+
+
+def _record_qa_defects(request: dict[str, Any], request_sha: str, answers: dict[str, Any],
+                       report_path: Path) -> dict[str, Any]:
+    """Advisory: the must-check defect list (reviewer block, parsed leniently, + the measured flags) written to
+    ``<EP>_QA_DEFECT_CHECKLIST.json`` next to the score report.  Runs after the gates; never raises, never gates."""
+    block_request = request.get("qa_defect_checklist_request")
+    if not isinstance(block_request, dict):
+        return {"status": "NOT_REQUESTED"}
+    try:
+        duration = float((request.get("objective_summary") or {}).get("duration_seconds") or 0.0) or None
+        parsed = _qa_defects.parse_block(answers.get("qa_defect_checklist"), duration=duration)
+        gemini = gemini_review_for(request, request_sha)
+        record = _qa_defects.build_record(
+            parsed, block_request.get("measurements") or {}, episode=str(request.get("episode")),
+            bindings={"request_sha256": request_sha, "final_video_sha256": (request.get("media") or {}).get("sha256"),
+                      "reviewer_model": (answers.get("reviewer") or {}).get("model"),
+                      **({"gemini_review_sha256": gemini.get("_sha256")} if gemini else {})},
+            gemini=gemini)
+        path = report_path.parent / f"{request.get('episode')}_QA_DEFECT_CHECKLIST.json"
+        _atomic_json(path, record)
+        return {"status": parsed.get("status"), "path": str(path), "sha256": _sha(path),
+                "defects": record["defects"], "flagged_unreviewed": record["flagged_unreviewed"],
+                "authority": "ADVISORY_NOT_A_GATE"}
+    except Exception as exc:  # noqa: BLE001 -- never changes the review's exit code
+        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:160]}"}
 
 
 def submit(*, request_path: Path, answers_path: Path, report_path: Path,
@@ -939,6 +1143,14 @@ def submit(*, request_path: Path, answers_path: Path, report_path: Path,
         "quality_gate_status": quality_result.get("gate_status"),
         "verdict": verdict,
     }
+    if "craft_standard" in answers:  # optional craft-standard block: advisory, after the gates, never changes the code
+        result["craft_standard"] = _record_craft_standard(request, request_sha, answers, report_path)
+    if "qa_defect_checklist_request" in request:  # must-check list: advisory, after the gates, never changes the code
+        # the record (measured flags at least) is always written for S7 / S8; the result names it only when the
+        # reviewer filled the block, so a legacy answer keeps its exact result shape
+        qa_defects = _record_qa_defects(request, request_sha, answers, report_path)
+        if "qa_defect_checklist" in answers:
+            result["qa_defect_checklist"] = qa_defects
     if director_evaluation is not None:
         # Advisory outputs written after the gates were evaluated, so they cannot
         # influence them; the exit code below is the gates' alone.
@@ -1049,6 +1261,8 @@ def main() -> int:
     prepare_parser.add_argument("--technical-gate", type=Path)
     prepare_parser.add_argument("--subtitle-report", type=Path)
     prepare_parser.add_argument("--producer-process-id", required=True)
+    prepare_parser.add_argument("--render-style", choices=("live_action", "anime"), default=None,
+                                help="the series render style (default: resolved from contract / brief / qingshan.json)")
 
     submit_parser = sub.add_parser("submit", help="validate independent review and materialise evidence")
     submit_parser.add_argument("--episode", required=True)
@@ -1083,6 +1297,7 @@ def main() -> int:
                 technical_path=args.technical_gate or defaults["technical"],
                 subtitle_report_path=args.subtitle_report or defaults["subtitles"],
                 producer_process_id=args.producer_process_id,
+                render_style=args.render_style,
             )
             print(json.dumps(result, ensure_ascii=False))
             return 0

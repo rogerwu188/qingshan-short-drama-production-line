@@ -31,7 +31,8 @@ def _sha256(path: Path) -> str:
 
 
 def _orders(path: Path, *, expected_latest_seq: int,
-            engine_root: Path | None = None) -> list[dict[str, Any]]:
+            engine_root: Path | None = None,
+            expected_issuer: str | None = None) -> list[dict[str, Any]]:
     """Read a current, uniquely sequenced private order inbox or return no authority."""
     try:
         resolved = Path(path).expanduser().resolve()
@@ -63,10 +64,115 @@ def _orders(path: Path, *, expected_latest_seq: int,
     if latest != expected_latest_seq:
         ok, _reason = newer_orders_self_acknowledging(
             rows, expected_latest_seq=expected_latest_seq,
-            expected_issuer=os.environ.get("NALU_LINE_OWNER_ID", ""), engine_root=engine_root)
+            expected_issuer=(expected_issuer if expected_issuer is not None
+                             else os.environ.get("NALU_LINE_OWNER_ID", "")), engine_root=engine_root)
         if not ok:
             return []
     return rows
+
+
+def gate_acceptance_orders(path: Path, *, expected_latest_seq: int, engine_root: Path | None = None,
+                           expected_issuer: str = "") -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """The inbox rows a NON-PAID gate acceptance may read, plus why (``_orders`` returns ``[]`` silently).
+
+    Structural refusals stay total (unreadable, inside the engine, wrong schema, bad / duplicate seqs,
+    ``latest_order_seq`` not the highest row).  The acknowledged-seq check exists so a newer order that changes
+    SPENDING authority is never silently ignored -- a gate acceptance spends nothing, so when the inbox is ahead
+    of the acknowledgement because of a paid / other row (device 1101 E19, 2026-11-21: the whole inbox read as
+    empty at S7 although the receipted acceptance rows were valid), the gate still reads every acknowledged row
+    and every newer row that is itself self-acknowledging (active, non-paid kind, expected issuer, valid
+    receipt).  The un-acknowledged rows are named in the diagnosis and are never read here."""
+    diag: dict[str, Any] = {"orders_path": str(path), "expected_latest_seq": expected_latest_seq}
+    strict = _orders(path, expected_latest_seq=expected_latest_seq, engine_root=engine_root,
+                     expected_issuer=expected_issuer)
+    if strict:
+        diag["inbox"] = "STRICT_OK"
+        return strict, diag
+    try:
+        resolved = Path(path).expanduser().resolve()
+        if engine_root is not None:
+            try:
+                resolved.relative_to(Path(engine_root).expanduser().resolve())
+                diag["inbox"] = "REFUSED_INBOX_INSIDE_ENGINE_ROOT"
+                return [], diag
+            except ValueError:
+                pass
+        payload = json.loads(resolved.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError) as exc:
+        diag["inbox"] = f"REFUSED_UNREADABLE:{type(exc).__name__}"
+        return [], diag
+    if not isinstance(payload, dict) or payload.get("_schema") != ORDERS_SCHEMA:
+        diag["inbox"] = "REFUSED_SCHEMA"
+        return [], diag
+    rows = payload.get("orders")
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        diag["inbox"] = "REFUSED_ROWS_NOT_OBJECTS"
+        return [], diag
+    seqs = [row.get("seq") for row in rows]
+    if any(isinstance(seq, bool) or not isinstance(seq, int) or seq < 1 for seq in seqs) or len(seqs) != len(set(seqs)):
+        diag["inbox"] = "REFUSED_BAD_OR_DUPLICATE_SEQ"
+        return [], diag
+    latest = payload.get("latest_order_seq")
+    if not rows:
+        diag["inbox"] = "EMPTY"
+        return [], diag
+    if isinstance(latest, bool) or not isinstance(latest, int) or max(seqs) != latest:
+        diag["inbox"] = f"REFUSED_LATEST_ORDER_SEQ_FIELD_{latest}_NOT_HIGHEST_ROW_{max(seqs)}"
+        return [], diag
+    if not expected_issuer:
+        diag["inbox"] = "REFUSED_LINE_OWNER_ID_NOT_SET"
+        return [], diag
+    if latest < (expected_latest_seq or 0):
+        diag["inbox"] = f"REFUSED_INBOX_SEQ_{latest}_BELOW_ACKNOWLEDGED_{expected_latest_seq}"
+        return [], diag
+    kept, ignored = [], []
+    for row in rows:
+        if int(row.get("seq") or 0) <= (expected_latest_seq or 0):
+            kept.append(row)
+            continue
+        ok, _why = newer_orders_self_acknowledging([row], expected_latest_seq=expected_latest_seq,
+                                                   expected_issuer=expected_issuer, engine_root=engine_root)
+        (kept if ok else ignored).append(row)
+    diag.update(inbox="ACK_TRAILS_INBOX_GATE_READ", inbox_latest_seq=latest,
+                ignored_unacknowledged_seqs=[r.get("seq") for r in ignored],
+                note=("NALU_LATEST_ORDER_SEQ trails the inbox because of rows that need acknowledgement; gate "
+                      "acceptances read only acknowledged and self-acknowledging non-paid rows"))
+    return kept, diag
+
+
+def acceptance_row_refusal(row: dict[str, Any], *, episode: str, gate_id: str, expected_issuer: str,
+                           engine_root: Path | None = None) -> str | None:
+    """Why ``row`` cannot be a GATE_FAIL_ACCEPTANCE for ``episode``/``gate_id`` (None = it can); the same
+    checks ``find_acceptance`` applies before detectors and sha, named for the S7 diagnostics."""
+    dec = row.get("decision") or {}
+    if dec.get("kind") != KIND:
+        return f"KIND_{dec.get('kind')}"
+    if str(dec.get("episode") or "") != episode:
+        return f"EPISODE_{dec.get('episode')}"
+    if normalize_gate_id(dec.get("gate_id")) != normalize_gate_id(gate_id):
+        return f"GATE_{dec.get('gate_id')}"
+    if str(row.get("issued_by") or "") != expected_issuer:
+        return f"ISSUER_{row.get('issued_by')}_NOT_{expected_issuer}"
+    if str(row.get("status") or "") != "active":
+        return f"STATUS_{row.get('status')}"
+    if not str(row.get("id") or "").strip() or not str(row.get("order") or "").strip():
+        return "MISSING_ID_OR_VERBATIM"
+    if not _receipt_valid(row, expected_issuer=expected_issuer, engine_root=engine_root):
+        return "SOURCE_RECEIPT_INVALID"
+    return None
+
+
+def bound_shas(decision: dict[str, Any]) -> dict[str | None, str]:
+    """Every sha256 an order binds: ``{None: media_sha256, <item>: media_sha256_by_item[item], ...}``."""
+    out: dict[str | None, str] = {}
+    if SHA256_RE.fullmatch(str(decision.get("media_sha256") or "")):
+        out[None] = str(decision["media_sha256"])
+    by_item = decision.get("media_sha256_by_item")
+    if isinstance(by_item, dict):
+        for key, value in by_item.items():
+            if SHA256_RE.fullmatch(str(value or "")):
+                out[str(key)] = str(value)
+    return out
 
 
 # Kinds that can only admit or approve; none of them can grant, widen or revoke spending.
@@ -148,6 +254,23 @@ def _bound_sha(decision: dict[str, Any], media_item_id: str | None) -> str:
     return str(by_item.get(media_item_id) or "")
 
 
+#: Spellings an order may carry for a registered gate id (normalised: upper case, ``_`` -> ``-``).  Device
+#: agents record orders from the S7 blocker text, which names the blocker code, not the gate id (device 1101 E18
+#: 2026-11-20 RELEASE_AUDIO_LEVELLING_FAILED; KO-01 camera-motion order recorded under the blocker name).
+GATE_ID_ALIASES = {
+    "RELEASE-AUDIO-LEVELLING-FAILED": "RELEASE-AUDIO-LOUDNESS",
+    "RELEASE-AUDIO-LEVELLING": "RELEASE-AUDIO-LOUDNESS",
+    "FINAL-CUT-CAMERA-MOTION-FAIL": "FINAL-CUT-CAMERA-MOTION",
+    "FINAL-CUT-AUDIENCE-DETECTORS-FAIL": "FINAL-CUT-AUDIENCE-DETECTORS",
+}
+
+
+def normalize_gate_id(gate_id: Any) -> str:
+    """One canonical spelling per gate: upper case, ``-`` separators, blocker-code aliases folded."""
+    norm = str(gate_id or "").strip().upper().replace("_", "-")
+    return GATE_ID_ALIASES.get(norm, norm)
+
+
 def find_acceptance(orders: list[dict[str, Any]], *, episode: str, gate_id: str,
                     failing: list[str], media_sha256: str | None,
                     expected_issuer: str, media_item_id: str | None = None,
@@ -167,7 +290,7 @@ def find_acceptance(orders: list[dict[str, Any]], *, episode: str, gate_id: str,
                 or not str(row.get("order") or "").strip()
                 or dec.get("kind") != KIND
                 or str(dec.get("episode") or "") != episode
-                or str(dec.get("gate_id") or "") != gate_id
+                or normalize_gate_id(dec.get("gate_id")) != normalize_gate_id(gate_id)
                 or not _receipt_valid(row, expected_issuer=expected_issuer,
                                       engine_root=engine_root)):
             continue
@@ -180,6 +303,30 @@ def find_acceptance(orders: list[dict[str, Any]], *, episode: str, gate_id: str,
         if match is None or int(row.get("seq") or 0) > int(match.get("seq") or 0):
             match = row
     return match
+
+
+def find_acceptance_any_binding(orders: list[dict[str, Any]], *, episode: str, gate_id: str,
+                                failing: list[str], media_sha256: str | None, expected_issuer: str,
+                                media_item_ids: list[str | None],
+                                engine_root: Path | None = None) -> tuple[dict[str, Any] | None, str | None]:
+    """``find_acceptance`` over several media-binding keys; returns ``(order, matched_item_id)``.
+
+    The sha binding stays exact -- only the KEY the sha sits under may vary.  Each S7 gate historically
+    looked under one engine-chosen key (``UNIT_LOUDNESS_OUT_OF_ROLE_RANGE``, ``camera_motion``, ``loudness``)
+    that nothing told the recording agent, so an order bound under ``media_sha256`` or under the gate id
+    matched in the read-only helper and never in the runner (device 1101 E18, 2026-11-20).  ``None`` in
+    ``media_item_ids`` means the order's plain ``decision.media_sha256``."""
+    seen: set[Any] = set()
+    for item in media_item_ids:
+        if item in seen:
+            continue
+        seen.add(item)
+        order = find_acceptance(orders, episode=episode, gate_id=gate_id, failing=failing,
+                                media_sha256=media_sha256, expected_issuer=expected_issuer,
+                                media_item_id=item, engine_root=engine_root)
+        if order is not None:
+            return order, item
+    return None, None
 
 
 def acceptance_record(order: dict[str, Any], *, episode: str, gate_id: str,
@@ -325,9 +472,42 @@ NO_FACE_PIXELS_FAILURE_CODES = (
     "DECLARED_CHARACTER_FACE_NOT_FOUND",
 )
 
+#: ``FACE_COUNT_ZERO:<item_id>`` (keyframe_q1_builder, when InsightFace finds no face anywhere in the
+#: still) is the same no-face state as the two codes above but names the ITEM, not a character, so it
+#: cannot go in the character-keyed tuple: the regex would read the item id as a character id and the
+#: unresolvable "character" would then count as a measured failure, which is exactly backwards.
+#: Order 107 (E14, 2026-11-04) names FACE_COUNT_ZERO explicitly as a covered no-face-pixels code;
+#: it excuses nobody by itself — the per-character excuse still has to come from a character-keyed
+#: code — it only stops this still from being read as "a face was found and measured wrong".
+STILL_NO_FACE_CODES = ("FACE_COUNT_ZERO",)
+
+#: Codes that only COUNT what no-face already implies: with zero faces there are zero samples and
+#: zero comparable canonical views, so a minimum over those counts is not independent evidence that
+#: "a face was found and measured wrong".  They are not proof either way — they are consequences.
+#: Counting them as measured failures made the rule read a by-design solo back view as an identity
+#: drift (E14 VU-025, 2026-11-04).  A real low cosine is still a measured failure.
+NO_FACE_COUNT_CONSEQUENCE_CODES = (
+    "SAMPLE_FRAMES_BELOW_STILL_MINIMUM",
+    "CANONICAL_VIEWS_BELOW_POLICY_MINIMUM",
+)
+NO_FACE_COUNT_CONSEQUENCE_RE = re.compile(
+    r"(?:" + "|".join(NO_FACE_COUNT_CONSEQUENCE_CODES) + r"):")
+
+
+def is_no_face_count_consequence(failure: str) -> bool:
+    """A sample/view-count minimum that only restates the absence of any face."""
+    return bool(NO_FACE_COUNT_CONSEQUENCE_RE.match(str(failure or "")))
+
 
 NO_FACE_PIXELS_RE = re.compile(
     r"(?:" + "|".join(NO_FACE_PIXELS_FAILURE_CODES) + r"):(?:[A-Z0-9-]+:)?([A-Za-z0-9][A-Za-z0-9-]*)")
+
+STILL_NO_FACE_RE = re.compile(r"(?:" + "|".join(STILL_NO_FACE_CODES) + r"):")
+
+
+def still_has_no_face(failure: str) -> bool:
+    """A failure asserting the still contains no face at all (``FACE_COUNT_ZERO:<item_id>``)."""
+    return bool(STILL_NO_FACE_RE.match(str(failure or "")))
 
 
 def no_face_pixels_character(failure: str) -> str | None:
@@ -371,7 +551,7 @@ def find_standing_rule(orders: list[dict[str, Any]], *, episode: str, gate_id: s
 
 def standing_rule_condition(*, failed_gates: list[str], identity_failures: list[str],
                             identity_gate_id: str, decisions: list[dict[str, Any]],
-                            declared_characters: list[str]) -> dict[str, Any]:
+                            declared_characters: list[str], render_style: str | None = None) -> dict[str, Any]:
     """Re-derive the NO_FACE_PIXELS_IN_STILL condition from one still's own measurements.
 
     ``identity_failures`` are the identity gate's raw failure codes, not "<item>:<char>"
@@ -379,7 +559,14 @@ def standing_rule_condition(*, failed_gates: list[str], identity_failures: list[
     decision rested on, so the acceptance stays auditable without re-reading the media.
     """
     no_face = [str(f) for f in identity_failures if no_face_pixels_character(f)]
-    measured = [str(f) for f in identity_failures if not no_face_pixels_character(f)]
+    # A still-level FACE_COUNT_ZERO asserts no face pixels anywhere: it excuses no character by
+    # itself (the character excuse comes from the character-keyed code above), but it must not be
+    # read as "a face was found and measured wrong".
+    still_no_face = [str(f) for f in identity_failures if still_has_no_face(f)]
+    count_consequences = [str(f) for f in identity_failures if is_no_face_count_consequence(f)]
+    measured = [str(f) for f in identity_failures
+                if not no_face_pixels_character(f) and not still_has_no_face(f)
+                and not is_no_face_count_consequence(f)]
     excused = sorted({no_face_pixels_character(f) for f in no_face} - {None})
     decided = {str(d.get("character_id")): str(d.get("decision")) for d in decisions if d.get("character_id")}
     others = {cid: decided.get(cid, "NO_DECISION") for cid in declared_characters if cid not in excused}
@@ -388,11 +575,18 @@ def standing_rule_condition(*, failed_gates: list[str], identity_failures: list[
         "rule": NO_FACE_PIXELS_SCOPE,
         "identity_gate_failures": sorted(str(f) for f in identity_failures),
         "no_face_pixels_failures": no_face,
+        "still_no_face_failures": still_no_face,
+        "no_face_count_consequences": count_consequences,
         "excused_characters": excused,
         "other_declared_character_decisions": others,
         "other_failing_gates": other_gates,
         "declared_characters": sorted(declared_characters),
     }
+    if str(render_style or "").strip().lower() == "anime":
+        # render_style=anime: identity is the VLM character-consistency review, so a face-detector "no face pixels"
+        # code is not evidence of anything and this rule never admits (or refuses) on it
+        return {**condition, "covered": False, "render_style": "anime",
+                "reason": "NO_FACE_RULE_NOT_APPLICABLE_RENDER_STYLE_ANIME"}
     if not no_face:
         return {**condition, "covered": False, "reason": "NO_NO_FACE_PIXELS_FAILURE"}
     if measured:
@@ -401,9 +595,12 @@ def standing_rule_condition(*, failed_gates: list[str], identity_failures: list[
                 "measured_failures": sorted(set(measured))}
     if other_gates:
         return {**condition, "covered": False, "reason": "OTHER_REGISTERED_GATE_ALSO_FAILED"}
-    if not others or sorted(set(others.values())) != ["PASS"]:
-        # every other declared character must have been measured and passed.  A missing
-        # decision is NOT a pass: it is an unmeasured declared face.
+    # Every OTHER declared character must have been measured and passed.  "Other" is read literally:
+    # when the excused characters are the whole cast of the still (E14 S12-03, Qinming walking away
+    # from camera, nobody else in frame) there is no other face to measure, and demanding one made
+    # the rule unusable for exactly the case it exists for.  A missing decision on a character who
+    # is NOT excused is still not a pass.
+    if sorted(set(others.values())) not in ([], ["PASS"]):
         return {**condition, "covered": False, "reason": "OTHER_DECLARED_CHARACTER_NOT_MEASURED_PASS"}
     return {**condition, "covered": True,
             "reason": "NO_FACE_PIXELS_AND_ALL_OTHER_DECLARED_CHARACTERS_PASSED"}
@@ -435,6 +632,13 @@ def standing_rule_acceptance(order: dict[str, Any], *, episode: str, gate_id: st
         "condition_source": "the still's own gate measurements, re-derived at evaluation time",
         "media_item_id": media_item_id,
         "media_sha256_admitted": str(media_sha256 or ""),
+        # The engine's VIDEO start-frame gate (tools/shot_media_admission_gate.py:493-497) reads
+        # line_owner_acceptance.media_sha256 and nothing else, and refuses every admission whose
+        # record does not carry it.  A standing-rule record that only wrote media_sha256_admitted
+        # therefore admitted the still for Q1 and then failed the video preflight with
+        # Q1_START_FRAME_NOT_ADMITTED (E14 VU-025, 2026-11-04).  Same value, second key: it says
+        # which still this record was written for, not that the rule is bound to it.
+        "media_sha256": str(media_sha256 or ""),
         "media_sha256_binding": ("NOT_A_SHA_BINDING: the rule covers a condition, so a regenerated still "
                                  "is re-checked rather than inherited"),
         "gate_result": gate_result_path,

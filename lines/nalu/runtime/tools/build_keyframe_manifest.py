@@ -38,6 +38,9 @@ import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (e
 _sys.path.insert(0, str(_np.ENGINE_ROOT))  # for tools.* imports
 from tools.image_model_policy import ACTIVE_IMAGE_MODEL  # noqa: E402  (Roger 2026-10-30 seq=54)
 from tools.prop_state_contract import prop_visible_at_entry  # shared entry-only projection
+
+import studio_asset_resolve as _studio  # noqa: E402  studio asset library: recorded sha256 -> local original
+import render_style as _render_style  # noqa: E402  per-series live_action | anime
 import argparse
 import hashlib
 import json
@@ -56,11 +59,13 @@ try:
     from image_model_adapter import compile_labeled_flat_identity_transport
     from provider_scope_projection import build_provider_scope_projection
     from lighting_participant_scope import scoped_lighting_line
+    import provider_reference_exclusions as _pre
 except ModuleNotFoundError:  # Imported as a package in tests
     from tools.role_semantic_prompt_gate import role_semantic_prompt_block
     from tools.image_model_adapter import compile_labeled_flat_identity_transport
     from tools.provider_scope_projection import build_provider_scope_projection
     from tools.lighting_participant_scope import scoped_lighting_line
+    from tools import provider_reference_exclusions as _pre
 
 SCHEMA_MANIFEST = "qingshan.giggle_image_batch_manifest.v2"
 SCHEMA_REPORT = "nalu.keyframe_manifest_build_report.v1"
@@ -405,6 +410,10 @@ class Inputs:
         self.gate_bundle = load_json(self.gate_bundle_path)
 
         self.visual_culture = self.contract.get("visual_culture_contract") or {}
+        # render_style (render_style.py): an anime series' prompts say 2D anime, never 实拍 / 真实材质
+        self.render_style = _render_style.resolve_runtime(episode, contract=self.contract)
+        if self.render_style == _render_style.ANIME:
+            self.visual_culture = _render_style.stamp(self.visual_culture, self.render_style)
         # v4 adapters encode the authored visual-culture lock by the complete
         # profile fields and do not repeat a redundant ``status`` key.  Accept
         # that canonical shape while still requiring every lock-bearing field;
@@ -849,6 +858,14 @@ def entity_binding(
         resolved = Path(path_value)
         resolved = resolved if resolved.is_absolute() else inputs.engine_root / resolved
         declared = str(artifact.get("sha256") or "")
+        studio_from = None
+        if path_value and declared and not (resolved.is_file() and sha256_file(resolved) == declared):
+            # studio asset library (S5): the recorded path no longer verifies; use a copy of the library original
+            # with the SAME sha256 (the binding, the digest and the review all keep binding the recorded sha)
+            studio_path = _studio.resolve(resolved, declared)
+            if studio_path is not None:
+                studio_from = {"recorded_path_name": resolved.name, "sha256": declared}
+                path_value, resolved = str(studio_path), Path(studio_path)
         if path_value and resolved.is_file() and declared and sha256_file(resolved) == declared:
             return {
                 "role": role,
@@ -864,6 +881,7 @@ def entity_binding(
                 "asset_origin": "EPISODE_NEW_ASSET",
                 "binding_status": "BOUND_EXACT_SHA",
                 "asset_library_status": str((asset or {}).get("status") or ""),
+                **({"studio_asset_resolved_from": studio_from} if studio_from else {}),
             }
     return {
         "role": role,
@@ -912,7 +930,8 @@ def scene_binding(inputs: Inputs, shot: dict[str, Any], subspace_row: dict[str, 
         "awaited_path": bound["path"],
         "transport_note": (
             "俯视拓扑图承担唯一 scene 参考位，只提供空间布局与相对位置；"
-            "输出必须是实拍质感画面，不得画成地图、示意图、平面图或带任何标注线条。"
+            + (_render_style.TOPOLOGY_OUTPUT_ZH if _render_style.is_anime(getattr(inputs, "render_style", None)) else
+               "输出必须是实拍质感画面，不得画成地图、示意图、平面图或带任何标注线条。")
         ),
     })
     return row
@@ -928,6 +947,16 @@ def wardrobe_plate_excluded(spec: dict[str, Any], asset_id: str) -> bool:
     if not (spec.get("wardrobe_state_overrides") or {}).get(asset_id):
         raise ValueError(f"WARDROBE_EXCLUSION_AUTHORED_STATE_REQUIRED:{asset_id}")
     return True
+
+
+def shot_keeps_face_hidden(spec: dict[str, Any], character_id: str) -> bool:
+    """True when the shot's cast row marks this character's face as not shown (NOT_MEASURABLE /
+    FACE_OUT_OF_FRAME)."""
+    for row in spec.get("cast") or []:
+        if str(row.get("character_id") or "") == str(character_id):
+            value = str(row.get("face_visibility") or "").upper()
+            return value.endswith("NOT_MEASURABLE") or value.endswith("FACE_OUT_OF_FRAME")
+    return False
 
 
 def build_bindings(inputs: Inputs, shot_id: str, gate_ref: str) -> tuple[list[dict[str, Any]], list[str], list[str]]:
@@ -950,8 +979,11 @@ def build_bindings(inputs: Inputs, shot_id: str, gate_ref: str) -> tuple[list[di
         name = str(entry.get("character") or asset_id)
         # Roger 2026-09-18 ②: the front neutral headshot is the face reference and leads the
         # sequence; the full-body plate is demoted to a wardrobe reference.
-        face_rows.append(entity_binding(inputs, "character", "characters", asset_id, name,
-                                        "CHARACTER_IDENTITY_PLATE", view=CHARACTER_FACE_VIEW))
+        # K075 (nalu E14 巡山者乙): a person this shot keeps faceless (back, hands, feet) gets no face
+        # plate -- a headshot tells the image model to show that face.  The wardrobe plate stays.
+        if not shot_keeps_face_hidden(shot.get("prompt_spec") or {}, asset_id):
+            face_rows.append(entity_binding(inputs, "character", "characters", asset_id, name,
+                                            "CHARACTER_IDENTITY_PLATE", view=CHARACTER_FACE_VIEW))
         if not wardrobe_plate_excluded(shot.get("prompt_spec") or {}, asset_id):
             wardrobe_rows.append(entity_binding(inputs, "character_wardrobe", "characters", asset_id, name,
                                                 "CHARACTER_WARDROBE_PLATE", view=CHARACTER_WARDROBE_VIEW))
@@ -1084,15 +1116,58 @@ def describe_blocking(rows: list[dict[str, Any]], id_field: str, name_field: str
     return "；".join(parts) if parts else "无"
 
 
-def visual_culture_block(contract: dict[str, Any]) -> str:
+#: Built-interior clauses that must not reach a shot whose location declares no buildings.
+_EXTERIOR_DROP = ("木构穿斗/抬梁屋架、瓦顶或压雪茅顶带出檐、直棂格窗、夯土院墙与木板门；", "屋内以铜盆太阳石为唯一光源，肤色暖；",
+                  "屋内铜盆太阳石为唯一光源；", "院中石盆光与雪面反光；")
+
+
+def _is_exterior(inputs: "Inputs", shot: dict[str, Any]) -> bool:
+    """True when the shot's scene declares an outdoor location (…-EXT).
+
+    Read from the contract's own scene_states by the shot's scene_id.  Deliberately
+    NOT stored on the shot's scene_state dict: adding a field there changes every
+    compiled prompt in the episode and makes a one-scene fix churn the whole batch.
+    A scene with no declared location keeps the old unscoped behaviour.
+    """
+    scene_id = str(shot.get("scene_id") or "")
+    for row in inputs.contract.get("scene_states") or []:
+        if str(row.get("scene_id") or "") == scene_id:
+            return str(row.get("location_id") or "").strip().upper().endswith("-EXT")
+    return False
+
+
+def _exterior_design(text: str) -> str:
+    for clause in _EXTERIOR_DROP:
+        text = text.replace(clause, "")
+    return text.strip("；") or "山林外景：落叶松、云杉、白桦与积雪，无任何人造物"
+
+
+def _exterior_lighting(text: str) -> str:
+    for clause in _EXTERIOR_DROP:
+        text = text.replace(clause, "")
+    return text.strip("；")
+
+
+from tools import visual_culture_contract as _vcc  # noqa: E402
+
+
+def visual_culture_block(contract: dict[str, Any], *, exterior: bool = False) -> str:
+    """World/美术/色彩/光线/质感 for one shot.
+
+    ``exterior`` scopes the two lines that describe built interiors: on a forest,
+    mountain or snowfield shot the 美术 and 光线 lines used to carry 木构屋架、瓦顶、
+    夯土院墙 and 屋内铜盆光 verbatim, and the image model drew a hut in a place the
+    space map declares has no buildings at all (E14 S11-03, twice).  Only the
+    built-interior clauses are dropped; the world, palette and texture stay.
+    """
     palette = contract.get("palette_system") or {}
     return "\n".join([
         f"【视觉文化档案】{contract.get('profile_id')}",
         f"世界：{contract.get('story_world')}",
-        f"美术：{contract.get('production_design')}",
+        f"美术：{_exterior_design(str(contract.get('production_design') or '')) if exterior else contract.get('production_design')}",
         f"色彩：底色{palette.get('base')}；点色{palette.get('accent')}；肤色{palette.get('skin')}",
-        f"光线：{contract.get('lighting_language')}",
-        f"质感：{contract.get('image_texture')}",
+        f"光线：{_exterior_lighting(str(contract.get('lighting_language') or '')) if exterior else contract.get('lighting_language')}",
+        f"质感：{_vcc.image_texture(contract) if _render_style.is_anime(contract) else contract.get('image_texture')}",
         "画幅：9:16 竖构图。画面内不得出现任何文字、字幕、水印、logo。"
         # the period ban belongs to the East-Asian period lock; an AUTHORED_WORLD contract (Victorian London,
         # sci-fi, modern) must not be told 禁欧洲 (holmes lab E01 2026-10-23)
@@ -1318,6 +1393,32 @@ def keyframe_role_semantics(inputs: Inputs, shot_id: str,
         ],
     )
 
+def reference_use_lines(bindings: list[dict[str, Any]], role: dict[str, Any]) -> list[str]:
+    """The prompt's 参考图N purpose block, numbered over the TRANSMITTED bindings only."""
+    reference_lines: list[str] = []
+    # Provider reference exclusion: the block numbers and describes only the images actually sent; an
+    # excluded binding keeps its spatial authority (ids/coordinates in the text) but is never "参考图N".
+    for index, row in enumerate(_pre.transmitted_bindings(bindings), 1):
+        binding_role = str(row["role"])
+        purpose = {
+            "episode_global_space_map": "仅提供全集空间拓扑与地点相对位置",
+            "global_space_map": "仅提供本地点的房间/区域拓扑与坐标",
+            "subspace_layout": "仅提供本镜机位、轴线、可见固定元素与站位几何",
+            "scene": "唯一场景参考位",
+            "character": "正面头像：锁定该人物的脸型、五官、发型与年龄（脸以此图为准）",
+            "character_reference": "补充视角：配合主参考理解面部几何（同一人）",
+            "character_wardrobe": "全身像：仅锁定该人物的服装形制、体型比例与配饰；脸不以此图为准",
+            "prop": "仅锁定该道具的形制、材质与尺度",
+        }[binding_role]
+        if binding_role == "prop" and str((role.get("entity_presence") or {}).get(row["entity_id"]) or "") == "VISIBLE_AND_IDENTITY_LOCKED":
+            purpose = "生物：锁定该生物的形貌、体型、毛色与特征（本帧可见）"
+        # Binding bookkeeping stays out of the provider text so the prompt SHA is
+        # stable across the stage-3(a) plate upgrade.
+        reference_lines.append(
+            f"- 参考图{index} {row['role']} / {row['entity_id']}：{purpose}。"
+        )
+    return reference_lines
+
 
 def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
                  character_ids: list[str], decision: dict[str, Any],
@@ -1344,32 +1445,22 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         raise ValueError(f"{shot_id}: SPATIAL_DIALOGUE_INVALID:{','.join(spatial_failures)}")
     authored_spatial = spatial_dialogue_contract.render_zh(role)
 
-    reference_lines = []
-    for index, row in enumerate(bindings, 1):
-        binding_role = str(row["role"])
-        purpose = {
-            "episode_global_space_map": "仅提供全集空间拓扑与地点相对位置",
-            "global_space_map": "仅提供本地点的房间/区域拓扑与坐标",
-            "subspace_layout": "仅提供本镜机位、轴线、可见固定元素与站位几何",
-            "scene": "唯一场景参考位",
-            "character": "正面头像：锁定该人物的脸型、五官、发型与年龄（脸以此图为准）",
-            "character_reference": "补充视角：配合主参考理解面部几何（同一人）",
-            "character_wardrobe": "全身像：仅锁定该人物的服装形制、体型比例与配饰；脸不以此图为准",
-            "prop": "仅锁定该道具的形制、材质与尺度",
-        }[binding_role]
-        if binding_role == "prop" and str((role.get("entity_presence") or {}).get(row["entity_id"]) or "") == "VISIBLE_AND_IDENTITY_LOCKED":
-            purpose = "生物：锁定该生物的形貌、体型、毛色与特征（本帧可见）"
-        # Binding bookkeeping stays out of the provider text so the prompt SHA is
-        # stable across the stage-3(a) plate upgrade.
-        reference_lines.append(
-            f"- 参考图{index} {row['role']} / {row['entity_id']}：{purpose}。"
-        )
+    reference_lines = reference_use_lines(bindings, role)
 
     cast_names = [
         f"{row.get('entity_name')}（{row['entity_id']}）"
         for row in bindings if row["role"] == "character"
     ]
     authored_props = {str(p.get("prop_id") or ""): p for p in spec.get("props") or []}
+
+    # K075: a person whose face this shot hides has no face plate (build_bindings) but is still allowed
+    # in frame, so the clause must name him or the image model is told he may not appear.
+    _named = {row["entity_id"] for row in bindings if row["role"] == "character"}
+    for _member in spec.get("cast") or []:
+        _cid = str(_member.get("character_id") or "")
+        if _cid and _cid not in _named and shot_keeps_face_hidden(spec, _cid):
+            cast_names.append(f"{_member.get('character') or _cid}（{_cid}）")
+            _named.add(_cid)
     prop_names = [
         f"{row.get('entity_name')}（{row['entity_id']}）"
         for row in bindings if row["role"] == "prop" and prop_visible_at_entry(authored_props.get(str(row['entity_id']), {}))
@@ -1504,10 +1595,12 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
     # an extend-word (持续/保持/连续) the line is dropped and recorded rather than
     # rewritten, because a keyframe prompt must never invite continuation.  Lines
     # that carry the shot's actual authority are required and must be clean.
+    anime = _render_style.is_anime(getattr(inputs, "render_style", None))
     segments: list[tuple[str, str, bool]] = [
         ("header",
-         f"用途：{inputs.episode} 逐镜关键帧（entry_state 首帧）。竖屏 9:16 实拍质感单帧电影画面，"
-         "不是拼贴板、人物设定卡、分镜表、平面图或空间示意图。", True),
+         f"用途：{inputs.episode} 逐镜关键帧（entry_state 首帧）。"
+         + (_render_style.KEYFRAME_HEADER_STYLE_ZH if anime else "竖屏 9:16 实拍质感单帧电影画面，")
+         + "不是拼贴板、人物设定卡、分镜表、平面图或空间示意图。", True),
         ("slate", f"镜号：{shot_id}｜场：{shot.get('scene_id')}｜视频单元：{decision.get('video_unit_id')}", True),
         ("blank1", "", True),
         ("entry_head", "【entry_state（逐字绑定；本帧唯一允许表现的状态）】", True),
@@ -1591,7 +1684,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
          "承担空间与 scene 位的都是本地渲染的俯视拓扑图，只作空间几何依据；"
          "不得把图中的线条、标注、网格、图例或任何文字画进正片。", True),
         ("blank8", "", True),
-        ("visual_culture", visual_culture_block(inputs.visual_culture), True),
+        ("visual_culture", visual_culture_block(inputs.visual_culture, exterior=_is_exterior(inputs, shot)), True),
         ("blank9", "", True),
         ("hard_head", "【本帧硬约束】", True),
         ("hard_entry", f"画面只表现上面的 entry_state：{entry_state}", True),
@@ -1600,6 +1693,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         ("hard_cast", "人物仅限上述允许入画人物名单；动物仅限上述首帧可见道具/生物名单；"
          "画外或尚未出现的主体不得补入画面；不得增删、合并或复制主体。", True),
         ("hard_realism",
+         _render_style.KEYFRAME_HARD_STYLE_ZH if anime else
          ("真实透视、可信主体形态与真实材质；单帧静止画面，无运动模糊特效。"
           if not visible_contract_ids else
           "真实透视、人物脚底落地、可信人体解剖与真实材质；单帧静止画面，无运动模糊特效。"), True),
@@ -1687,6 +1781,17 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
 # task compilation
 # --------------------------------------------------------------------------- #
 
+def _space_scene_override(sp_task: dict[str, Any]) -> dict[str, str]:
+    """A cross-cut shot's ``space_scene_id`` (contract.shot_scene_overrides) from the locked subspace task.
+
+    tools/global_space_layout_gate.py selects the scene mapping by ``space_scene_id or scene_id``; the
+    room/zone copied above already belong to the override scene, so dropping it failed SCENE-AUTHORITY-LOCK
+    (field E06 2026-11-12: three shots placed in E06-S05's space).
+    """
+    value = str(sp_task.get("space_scene_id") or "")
+    return {"space_scene_id": value} if value else {}
+
+
 def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
                  keyframe_dir: Path, gate_ref: str, model: str, resolution: str,
                  dropped: list[dict[str, str]], task_version: str = "V1") -> dict[str, Any]:
@@ -1707,9 +1812,16 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
         bindings, inputs.asset_library, entry_state, limit=REFERENCE_TOTAL_MAX
     )
     role = keyframe_role_semantics(inputs, shot_id, character_ids)
+    # Provider reference exclusion (device …1324 E01 S5, 2026-11-06): a declared non-identity file the
+    # provider deterministically refuses stays in reference_bindings as authority (transmitted: false)
+    # and is left out of the provider array, the @图片N labels and the reference-use block.
+    bindings, reference_exclusions = _pre.apply_exclusions(
+        bindings, getattr(inputs, "provider_reference_exclusions", None), task_key=task_key)
     prompt = build_prompt(inputs, shot_id, bindings, character_ids, decision, dropped)
+    anime = _render_style.is_anime(getattr(inputs, "render_style", None))
     identity_sequence, identity_transport, prompt = compile_labeled_flat_identity_transport(
-        task_key, bindings, prompt
+        task_key, _pre.transmitted_bindings(bindings), prompt,
+        **({"output_identity_verification_method": _render_style.VLM_IDENTITY_METHOD} if anime else {}),
     )
     # Protected identity/spatial bindings may prevent cap_non_character_bindings
     # from reaching its target. Never serialize an unsupported provider request.
@@ -1789,6 +1901,8 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
         "spatial_continuity": spatial_continuity,
         "failures": [],
     }
+    if reference_exclusions:
+        prompt_contract["provider_reference_exclusions"] = reference_exclusions
 
     source_shot_contract = {
         key: value
@@ -1816,6 +1930,7 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
         "prompt_sha256": sha256_text(prompt),
         "prompt_contract": prompt_contract,
         "identity_reference_transport": identity_transport,
+        **({"render_style": _render_style.ANIME} if anime else {}),
         "provider_scope_projection": provider_scope,
         "visual_culture_contract": {
             **deepcopy(inputs.visual_culture),
@@ -1841,6 +1956,7 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
         "subspace_layout": deepcopy(sp_task.get("subspace_layout")),
         "blocking": keyframe_entry_blocking(sp_task.get("blocking") or {}, spec),
         "space_chain_id": sp_task.get("space_chain_id"),
+        **_space_scene_override(sp_task),
         # entry-only keyframe contract (tools/keyframe_entry_state_gate.py)
         "pipeline_rectification_version": "E51_V1",
         "source_shot_contract": source_shot_contract,
@@ -1872,6 +1988,8 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
         "provider_post_allowed": False,
         "maximum_new_submissions": 1,
     }
+    if reference_exclusions:
+        task["provider_reference_exclusions"] = reference_exclusions
 
     def describe(row: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -1979,7 +2097,30 @@ def build_manifest(inputs: Inputs, tasks: list[dict[str, Any]], keyframe_dir: Pa
         "wardrobe_policy_report": getattr(inputs, "wardrobe_policy_report", {}) or {},
         "generated_by": "runtime/tools/build_keyframe_manifest.py",
         "generated_at": utc_now(),
+        **provider_reference_exclusion_summary(inputs, tasks),
     }
+
+
+def provider_reference_exclusion_summary(inputs: Inputs, tasks: list[dict[str, Any]]) -> dict[str, Any]:
+    """Manifest/report block for a declared provider reference exclusion; {} (byte-identical) without one."""
+    declaration = getattr(inputs, "provider_reference_exclusions", None)
+    if not declaration:
+        return {}
+    by_task = {str(task["task_key"]): [
+        {"role": row.get("role"), "entity_id": row.get("entity_id"), "sha256": row.get("sha256"),
+         "reason": row.get("reason")} for row in task.get("provider_reference_exclusions") or []]
+        for task in tasks if task.get("provider_reference_exclusions")}
+    return {"provider_reference_exclusions": {
+        "schema": _pre.SCHEMA,
+        "declaration_ref": declaration.get("_source_path"),
+        "declaration_sha256": declaration.get("_source_sha256"),
+        "declared": [{k: entry.get(k) for k in ("asset_id", "sha256", "path", "role", "reason", "declared_by", "declared_at")}
+                     for entry in declaration.get("exclusions") or []],
+        "tasks_affected": len(by_task),
+        "by_task": by_task,
+        "rule": "excluded files keep their spatial authority in reference_bindings (transmitted: false); "
+                "the provider array, @图片N labels and the reference-use block cover transmitted files only",
+    }}
 
 
 # --------------------------------------------------------------------------- #
@@ -2107,6 +2248,59 @@ def _authored_cut(contract: dict[str, Any], prev_last: str, first: str) -> bool:
     return any(str(r.get("from_shot_id")) == prev_last and str(r.get("to_shot_id")) == first
                and str(r.get("transition_mode") or "").upper() in CUT_TRANSITION_MODES
                for r in contract.get("internal_transition_authoring") or [])
+
+
+MONOLOGUE_REUSE_MODE = "MONOLOGUE_SAME_SETUP_KEYFRAME_REUSE"
+
+
+def monologue_keyframe_reuse(inputs: "Inputs", decisions: list[dict[str, Any]], *,
+                             camera_grammar: bool | None = None) -> list[dict[str, Any]]:
+    """CAMERA_GRAMMAR_V1 (owner 2026-11-01, lab E12 long take): a speaking unit that continues the same speaker's
+    earlier take after a cutaway (grouping ``same_setup_as_unit``) starts from that take's keyframe -- the SAME
+    camera setup, no new paid image.  Its opener row becomes a reuse of the earlier unit's opener keyframe
+    (nalu_pipeline.materialise_monologue_reuse_keyframes copies the bytes at S5).  Only when that opener gets a
+    keyframe of its own (NEW, or itself such a reuse); a tail-derived (D-68) opener stays as it is.  Rows are
+    updated in place; returns the changed rows."""
+    if camera_grammar is None:
+        try:
+            from tools.camera_grammar_policy import active
+            camera_grammar = active(inputs.contract, episode=inputs.episode)
+        except ImportError:
+            camera_grammar = False
+    if not camera_grammar:
+        return []
+    units = {str(u.get("unit_id")): u for u in (inputs.grouping_plan.get("units") or [])}
+    by_shot = {str(row.get("shot_id")): row for row in decisions}
+    changed: list[dict[str, Any]] = []
+    for unit in inputs.grouping_plan.get("units") or []:
+        earlier = units.get(str(unit.get("same_setup_as_unit") or ""))
+        shots = [str(s) for s in unit.get("editorial_shot_ids") or []]
+        if not earlier or not shots:
+            continue
+        row = by_shot.get(shots[0])
+        source_row = by_shot.get(str((earlier.get("editorial_shot_ids") or [""])[0]))
+        if not row or not source_row or row.get("decision") != "NEW_KEYFRAME":
+            continue
+        if source_row.get("decision") == "NEW_KEYFRAME":
+            source = str(source_row["shot_id"])
+        elif source_row.get("reuse_mode") == MONOLOGUE_REUSE_MODE:
+            source = str(source_row.get("reuse_source") or "")
+        else:
+            continue
+        if not source:
+            continue
+        row.update({
+            "decision": "REUSE_NO_NEW_KEYFRAME",
+            "reuse_mode": MONOLOGUE_REUSE_MODE,
+            "reuse_source": source,
+            "reuse_source_unit_id": str(earlier.get("unit_id")),
+            "superseded_novelty_classes": row.get("novelty_classes") or [],
+            "novelty_classes": [],
+            "policy_basis": "CAMERA_GRAMMAR_V1 monologue group: same speaker, same locked setup after a cutaway",
+            "reuse_materialization": f"COPY_EXACT_SHA_BYTES_FROM_SOURCE_KEYFRAME_INTO_{shots[0]}-keyframe-v1.png",
+        })
+        changed.append(row)
+    return changed
 
 
 def derived_opener_shot_ids(inputs: "Inputs", *, camera_grammar: bool | None = None) -> set[str]:
@@ -2260,6 +2454,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--image-resolution", default=None, choices=["1K", "2K"],
                         help="default: the registry policy's active resolution (tools/image_model_policy.py; "
                              "Roger 2026-10-30 seq=56 = 1K)")
+    parser.add_argument("--provider-reference-exclusions", type=Path, default=None,
+                        help="nalu.provider_reference_exclusions.v1 declaration (normally "
+                             "$NALU_RUNTIME_ROOT/preproduction/<EP>/provider_reference_exclusions.json); "
+                             "absent file = nothing excluded")
     parser.add_argument("--task-version", default="V1",
                         help="Portable task/output version such as V1 or V2; use a new value after a rejected attempt")
     args = parser.parse_args(argv)
@@ -2284,6 +2482,11 @@ def main(argv: list[str] | None = None) -> int:
         args.awaited_asset_dir.resolve() if args.awaited_asset_dir else None,
     )
     gate_ref = inputs.scene_authority_gate_ref()
+    try:
+        inputs.provider_reference_exclusions = _pre.load_declaration(
+            args.provider_reference_exclusions, episode=episode)
+    except _pre.ExclusionError as exc:
+        raise SystemExit(str(exc)) from None
 
     decisions = decide_keyframes(inputs)
     # D-68 (Roger seq=36, 2026-09-18): a unit whose opening anchor is CONTINUITY_DERIVED_KEYFRAME starts
@@ -2295,13 +2498,19 @@ def main(argv: list[str] | None = None) -> int:
     for row in deferred:
         row["decision"] = "DEFERRED_TO_PREVIOUS_UNIT_REAL_FINAL_FRAME"
         row["decision_basis"] = "D-68 continuity-derived opener: start frame = previous unit real tail"
+    # CAMERA_GRAMMAR_V1 monologue groups (owner 2026-11-01): the continuation of a speaker's take after a cutaway
+    # reuses that take's keyframe (same setup, no new image)
+    monologue_keyframe_reuse(inputs, decisions)
     new_shots = [row for row in decisions if row["decision"] == "NEW_KEYFRAME"]
     reuse_shots = [row for row in decisions if row["decision"] != "NEW_KEYFRAME"]
 
     dropped_prompt_segments: list[dict[str, str]] = []
-    all_tasks = compile_tasks(inputs, new_shots, prompt_dir, keyframe_dir, gate_ref,
-                              args.model, args.image_resolution, dropped_prompt_segments,
-                              task_version)
+    try:
+        all_tasks = compile_tasks(inputs, new_shots, prompt_dir, keyframe_dir, gate_ref,
+                                  args.model, args.image_resolution, dropped_prompt_segments,
+                                  task_version)
+    except _pre.ExclusionError as exc:
+        raise SystemExit(str(exc)) from None
     selected = [task for task in all_tasks if task_is_fully_bound(task)] if args.locations_only else all_tasks
     if not selected:
         raise SystemExit("no tasks selected; nothing to write")
@@ -2395,6 +2604,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
         "credits": credit_estimate(engine_root, len(selected)),
     }
+    report.update(provider_reference_exclusion_summary(inputs, selected))
     # CAMERA_GRAMMAR_V1: openers that now get their own keyframe instead of the previous tail
     cut_openers = sorted(derived_opener_shot_ids(inputs, camera_grammar=False) - derived_openers)
     if cut_openers:

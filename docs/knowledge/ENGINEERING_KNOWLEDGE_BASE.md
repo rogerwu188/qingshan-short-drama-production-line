@@ -1497,3 +1497,267 @@ K023 起的条目另带 `evidence`：伴生运行时 runbook 的决策号（如 
 - **证据**：离线：所有路径为临时目录，无付费阶段。三个文件共 60 项测试；导入这些模块的 222 项测试全部通过。尚未在真实发送上运行（E14 起才可能启用）。
 - **授权**：线主 2026-11-01 第 3 条：「实际提交的数据」与「审核通过的数据」不得不同
 - **状态**：REFERENCE_IMPLEMENTATION
+
+### K151 — S3
+
+- **规则**：生成出来的参考原图按内容保管，不按集目录路径保管。(1) 真实 S3 收割处把下载的原件复制（不是链接、不重新编码）进公司素材库 `objects/sha256/<前两位>/<sha>.<扩展名>`，登记为 UNREVIEWED；(2) 身份锁把真实审核结论（审核文件 sha256）关联到不可变的资产版本：PASS 为 APPROVED 并绑定到本作品角色，其余为 REJECTED 且不绑定；(3) 所有消费已登记参考图的位置（S2 复用校验、跨集复用锁、S5 关键帧绑定、S6 视频身份牌查找）经同一个解析器取图：旧路径字节仍匹配 sha 就用旧路径，否则用公司库同 sha 原件的副本，否则无；(4) 只按字节去重，版本号不得复用于不同内容，绑定固定版本而不跟随推荐版本，跨项目使用是明确的绑定、创建独立角色（project_fields 从空开始）、不去掉 project_id 检查；(5) 母版损坏或缺失只阻塞依赖它的阶段（STUDIO_ASSET_RESTORE_PENDING）并写恢复请求，不退化成付费重做；(6) 备份是单独配置的私有目标，未配置如实报 UNCONFIGURED，与知识库或成片中转共用的桶被拒绝。
+- **教训**：资产登记表登记了路径和 sha，但字节只在单集工作目录里（2026-11-02 快照 228 个 PNG 路径中 205 个在单集目录）。S2 复用校验与关键帧/视频参考绑定都要求旧路径存在，所以集目录被移走或清理后，免费复用会悄悄变成“素材缺失”，进而规划付费重做；只记路径的登记表无法回答图片是否仍然拿得到。这与「门存了状态却没有在使用点增量检查」是同一形状：记录在，它指向的东西不在，没有消费者在自己的使用点检查。
+- **恢复**：用 `QINGSHAN_STUDIO_ASSET_ROOT` 启用（见 `configs/STUDIO_ASSET_LIBRARY_V1.json`）。历史一次性、幂等导入：`tools/studio_asset_library.py migrate --library <asset_library.json> [--source-map ...] [--harvest-status ...]`（先预览，再加 `--apply`）。旧引用消失：`legacy-resolve --path <旧路径> --sha256 <sha>`。损坏：`verify`，然后 `repair --sha256 <sha> --from <候选文件>`（只接受 sha 匹配）或 `backup restore --sha256 <sha>`。清理是另一回事：`cleanup-plan` 只列字节已在库内验证的集内文件，`release-plan` 没有已核验备份回执就什么都不列，模块内没有任何命令会删除公司库原件。
+- **实现**：`tools/studio_asset_library.py`、`tools/studio_asset_backup.py`、`tools/studio_asset_migrate.py`、`configs/STUDIO_ASSET_LIBRARY_V1.json`、`lines/nalu/runtime/tools/studio_asset_resolve.py`、`tools/harvest_giggle_image_batch.py`、`lines/nalu/runtime/tools/identity_qa_lock.py`、`lines/nalu/runtime/tools/library_lock_non_plate.py`、`lines/nalu/runtime/tools/bootstrap_identity_cards.py`、`lines/nalu/runtime/tools/build_keyframe_manifest.py`、`lines/nalu/runtime/tools/build_nalu_preproduction.py`、`tools/initial_asset_library.py`
+- **回归**：`tools/tests/test_studio_asset_library.py`、`tools/tests/test_studio_asset_library_wiring.py`
+- **证据**：离线：临时目录、内存假 S3、被桩替换的供应商查询；核心（含跨进程并发、备份恢复、迁移）与接线（真实收割轮询、`identity_qa_lock.materialise`、S2 `verified_requirement_reuse` 与 `run_lock`、S5 `entity_binding`、S6 `_locked_identity_plate`、`provider_request_digest`）两个测试文件。云端备份与跨设备恢复未对真实存储桶验证。
+- **授权**：2026-11-02 公司级人物道具原图库实施方案（交给工程维护者）
+- **状态**：REFERENCE_IMPLEMENTATION
+### K152 — S5
+
+- **规则**：When a review rejects an item, enumerate EVERY constraint the item must satisfy before editing it once: the reviewer's answers, every contract or prompt field that quotes the same sentence, and a one-line physical check of the requested frame. Do not fix one reported defect per round and resubmit. Batch the edits, rebuild once, review once.
+- **教训**：E14 S5 spent 6 whole-batch prompt rounds and 3 Q1 rounds on the same three keyframes because each round fixed only the defect just reported, and the next round surfaced a second constraint already sitting in the same sentence (framing vs prop placement; a scene-conditional wardrobe clause vs the shot; face wording vs the identity reference). Every extra round re-costs the whole-batch gate for all rows because that gate binds the batch by sha.
+- **恢复**：Before editing a rejected row, write out its full constraint set (reviewer answers + every field quoting the same text + a physical check of the frame), edit once, rebuild S1-S2 and the prompt batch in one pass, review once.
+- **实现**：`lines/nalu/runtime/tools/build_keyframe_manifest.py`、`lines/nalu/runtime/tools/keyframe_q1_builder.py`
+- **回归**：`tools/tests/test_knowledge_registry.py`
+- **证据**：E14 S5 2026-11-02/03: six prepare/finish cycles, three Q1 rounds; two of the rounds were self-introduced contradictions (an invented face description, a prop clause impossible in the declared crop), not model failures.
+- **授权**：Roger 2026-11-03 in-session: 「这类太慢的错误不要重犯，怎么通过git通知其他生产线」
+- **状态**：REFERENCE_IMPLEMENTATION
+### K153 — S5
+
+- **规则**：Face and body wording in a shot's camera text may only quote what the identity reference and the contract's character row actually show. Never write age, jaw shape, brow weight or build from a reviewer's paraphrase or from another episode's look. If more facial detail is needed, change the framing so the face is large enough to carry it, or point at the reference image by name.
+- **教训**：E14 S11-01: an independent reviewer described the identity reference as an adult with a broad face and heavy brows and rejected the still as younger and narrower. That paraphrase was wrong: the reference is a slim, clean-shaven young man and the contract row says so. Taking the paraphrase as truth, the writer put 'in his thirties, square broad face, thick black brows' into the prompt, creating a P0 contradiction with the reference and with the unchanged video prompt in the same unit.
+- **恢复**：Open the identity reference and the contract's character row before writing any appearance clause and quote only those. When a reviewer's paraphrase disagrees with them, the reference wins; record the paraphrase as a paraphrase, not as ground truth.
+- **实现**：`lines/nalu/runtime/tools/build_keyframe_manifest.py`
+- **回归**：`tools/tests/test_knowledge_registry.py`
+- **证据**：E14 S5 2026-11-03: the round-3 reviewer asked for 'the adult broad-faced heavy-browed identity reference'; the crop and the contract row ('young man, clean-shaven', lean silhouette) contradicted it; the invented clause produced a P0 prompt defect in round 4 and was withdrawn in round 5.
+- **授权**：Roger 2026-11-03 in-session.
+- **状态**：REFERENCE_IMPLEMENTATION
+### K154 — S5
+
+- **规则**：A head at body scale one third of frame height occupies about 4-5% of frame height; likeness and prop detail cannot be rendered or measured there. Do not put an identity commitment on a wide two-shot: carry identity on the close shot of the same video unit and say so in the shot text, or tighten the framing, or turn the face toward camera and raise its share of the frame before generating.
+- **教训**：E14 S11-01 is a 30mm far two-shot with both figures at about one third frame height. Two paid generations of the same framing both failed likeness review, and the machine cosine of the comparable medium shot S11-03 with a three-quarter face was 0.347, below the 0.375 boundary, while the same scale with the face toward camera (S10-04) measured 0.548. Rerolling the same wide framing is a fine-tune retry, not a remedy.
+- **恢复**：Before committing a keyframe to identity, check the face size the declared framing gives. Under about 8-10% of frame height, plan the identity anchor on a closer shot of the same unit and record that in the shot text; at 8-15% with the face turned away, turn it toward camera first.
+- **实现**：`tools/character_identity_admission_gate.py`、`lines/nalu/runtime/tools/keyframe_q1_builder.py`
+- **回归**：`tools/tests/test_knowledge_registry.py`
+- **证据**：E14 S5 2026-11-03: S11-01 rejected twice for likeness at one-third frame height; S11-03 machine cosine 0.347 (boundary 0.375) with a three-quarter face; S10-04 same scale 0.548 face-on.
+- **授权**：Roger 2026-11-03 in-session; operator judgement confirmed with 「你自己定」.
+- **状态**：REFERENCE_IMPLEMENTATION
+### K155 — S5
+
+- **规则**：The whole-batch prompt gate binds every row by sha. Editing one shot voids the batch register and forces digest, receipts and register to be rebuilt for all rows, and the prepare script deletes the per-unit QA receipts. Archive those receipts and the answers file before running prepare, diff each row's prompt shas afterwards, and re-review only the rows that changed; carry the rest with their recorded cross-unit continuity check.
+- **教训**：E14 S5 2026-11-02/03: every rebuild after a one-line edit cost a full 30-row digest plus register, and each prepare run wiped reports/prompt_batch_qa, so the unchanged 27-29 rows had to be carried forward by hand from a backup before the register could pass again.
+- **恢复**：Copy reports/prompt_batch_qa and the answers file aside before prompt_batch_prepare.sh; after it, diff keyframe and video prompt shas per row and re-review only changed rows.
+- **实现**：`lines/nalu/runtime/tools/prompt_batch_qa.py`
+- **回归**：`tools/tests/test_knowledge_registry.py`
+- **证据**：E14 S5 2026-11-02/03, six prepare/finish cycles.
+- **授权**：Roger 2026-11-03 in-session.
+- **状态**：REFERENCE_IMPLEMENTATION
+### K156 — S6
+
+- **规则**：A continuity-derived start frame (D-68) IS the previous unit's real final frame. Judge it on the tail standard: entry state, cast, space, and world facts. Never raise shot-size or axis defects against the unit's own camera text, because the camera text cannot change an inherited frame.
+- **教训**：E14 S6: the reviewer was told to compare derived frames with each unit's camera text and rejected five correct frames for shot size. Re-reviewed on the tail standard, those five passed; only two had real world defects.
+- **恢复**：Before any derived-frame review, read the derived start-frame standard; brief the reviewer with entry_state and inherited tail only.
+- **实现**：`lines/nalu/runtime/tools/vlm_review_protocol.py`
+- **回归**：`tools/tests/test_knowledge_registry.py`
+- **证据**：E14 S6 2026-11-03: 7 derived frames, 5 wrongly rejected then passed on re-review; S04-04 and S09-03 kept as real rejects.
+- **授权**：Roger 2026-11-03/04 in-session: 「你自己定」「不要总问我」
+- **状态**：REFERENCE_IMPLEMENTATION
+### K157 — S6
+
+- **规则**：qingshan.json paid_order_seq points at one episode's paid order. Running another episode without NALU_PAID_ORDER_SEQ set to that episode's order sets authority_blockers, and every acceptance path then reads zero orders and refuses with NO_LINE_OWNER_ORDERS. Check line_owner_authority.status in the pipeline state before recording or re-recording any acceptance order.
+- **教训**：E14 S6: three correct, receipted acceptance orders did nothing for several rounds because qingshan.json still named the E12 paid order (seq 36). The state file said EPISODE_OUT_OF_ORDER_SCOPE:E14; the stage blocker only said NOT_ADMITTED.
+- **恢复**：Read pipeline_state/<EP>.json line_owner_authority first; set NALU_PAID_ORDER_SEQ to the episode's paid order and NALU_LATEST_ORDER_SEQ to the inbox max.
+- **实现**：`lines/nalu/runtime/tools/nalu_pipeline.py`
+- **回归**：`tools/tests/test_knowledge_registry.py`
+- **证据**：E14 S6 2026-11-04: derived_start_frame_acceptance reason NO_LINE_OWNER_ORDERS until NALU_PAID_ORDER_SEQ=98 was set.
+- **授权**：Roger 2026-11-03/04 in-session: 「你自己定」「不要总问我」
+- **状态**：REFERENCE_IMPLEMENTATION
+### K158 — S6
+
+- **规则**：FACE_COUNT_ZERO:<item> means no face pixels anywhere in the still. It excuses no character by itself, but it must never be counted as a face that was measured wrong. When the excused no-face characters are the whole cast, the 'every other declared character passed' clause is vacuously true.
+- **教训**：E14 S12-03 shows Qinming walking away from camera, alone. The NO_FACE_PIXELS_IN_STILL standing rule refused it twice: FACE_COUNT_ZERO was counted as a measured failure, and the rule demanded another measured PASS face that cannot exist in a solo back view.
+- **恢复**：Fixed in roger_gate_acceptance.standing_rule_condition with regression tests; measured low-cosine codes still refuse.
+- **实现**：`lines/nalu/runtime/tools/roger_gate_acceptance.py`、`tools/tests/test_nalu_standing_rule_and_still_registry.py`
+- **回归**：`tools/tests/test_knowledge_registry.py`
+- **证据**：E14 S6 2026-11-04: VU-025 refusal reason MEASURED_IDENTITY_FAILURE_PRESENT [FACE_COUNT_ZERO:E14-S12-03] under order seq 107.
+- **授权**：Roger 2026-11-03/04 in-session: 「你自己定」「不要总问我」
+- **状态**：REFERENCE_IMPLEMENTATION
+### K159 — S6
+
+- **规则**：An admission record is read by the engine gate as well as by the line. When the two disagree on a field name, the line admits and the engine refuses later, at the video preflight, with a message about the still not being admitted. Write the field the engine reads.
+- **教训**：E14 S6: standing_rule_acceptance wrote media_sha256_admitted; shot_media_admission_gate reads line_owner_acceptance.media_sha256. Q1 admitted VU-025 and the video preflight refused it with Q1_START_FRAME_NOT_ADMITTED on the same sha.
+- **恢复**：Both keys are written now. Grep the engine gate for every field it reads before adding a new record schema.
+- **实现**：`lines/nalu/runtime/tools/roger_gate_acceptance.py`
+- **回归**：`tools/tests/test_knowledge_registry.py`
+- **证据**：E14 S6 2026-11-04: E14_VIDEO_PREFLIGHT_V1 status BLOCKED, E14-VU-025 INPUT_COMPLETENESS_FAILED:SEMANTIC_ANCHOR_EVIDENCE_INVALID.
+- **授权**：Roger 2026-11-04 in-session
+- **状态**：REFERENCE_IMPLEMENTATION
+### K160 — S6
+
+- **规则**：The derived start-frame admission path must accept a receipt whose status is PASS and whose sha matches the still. Only a FAILING receipt needs a line-owner order to turn into an accepted one.
+- **教训**：E14 VU-025: the reviewer passed the start frame outright, yet the path demanded ACCEPTED_BY_LINE_OWNER_ORDER and refused a correct frame with NO_ACCEPTED_START_FRAME_RECEIPT_FOR_THIS_SHA.
+- **恢复**：handle both: PASS admits, ACCEPTED_BY_LINE_OWNER_ORDER admits on its re-found order, everything else refuses.
+- **实现**：`lines/nalu/runtime/tools/nalu_pipeline.py`
+- **回归**：`tools/tests/test_knowledge_registry.py`
+- **证据**：E14 S6 2026-11-04: derived_start_frame_acceptance refused VU-025 while its receipt read status PASS.
+- **授权**：Roger 2026-11-04 in-session
+- **状态**：REFERENCE_IMPLEMENTATION
+### K161 — S7
+
+- **规则**：The height at which H3 burns the spoken line varies by episode and even by shot size. Before enabling the cover, OCR the native picture and set band_by_episode to cover every measured burn position; never copy the previous episode's band.
+- **教训**：E14 burned at y 0.69-0.82 in most units and 0.84-0.93 in close-ups; the E13 band 0.66-0.81 left a full line readable at 89 s and the S7 verify refused the cut.
+- **恢复**：band_for(episode) reads band_by_episode; E14 uses 0.66-0.95.
+- **实现**：`tools/burned_text_cover.py`、`lines/nalu/runtime/tools/build_burnin_subtitles.py`、`configs/H3_BURNED_TEXT_COVER_V1.json`
+- **回归**：`tools/tests/test_knowledge_registry.py`
+- **证据**：E14 S7 2026-11-04: 75 OCR hits, centres 0.71-0.79 and 0.88-0.89.
+- **授权**：Roger 2026-11-04 in-session
+- **状态**：REFERENCE_IMPLEMENTATION
+### K162 — S7
+
+- **规则**：The dialogue gate passes at recall 0.55, so a PASS can miss a whole line. A trim measured from those segments must not be applied unless recall is at least 0.95; otherwise keep the unit at full length.
+- **教训**：E14-VU-001 passed at recall 0.765 with one segment for two lines; the trim kept 2.62-4.82 s and silently removed the second line, which was only caught by the final-cut subtitle read-back (caption over silence).
+- **恢复**：build_measured_edit_constraints skips units with recall < 0.95 (ASR_RECALL_TOO_LOW_TO_BOUND_DIALOGUE).
+- **实现**：`lines/nalu/runtime/tools/build_measured_edit_constraints.py`、`tools/tests/test_measured_edit_recall_guard.py`
+- **回归**：`tools/tests/test_knowledge_registry.py`
+- **证据**：E14 S7 2026-11-04: per-second levels -10 to -15 dB at 3-8 s versus kept window ending 4.82 s.
+- **授权**：Roger 2026-11-04 in-session
+- **状态**：REFERENCE_IMPLEMENTATION
+
+### K163 — S6
+
+- **规则**：A re-issued review request covers every unit, but the reviewer's work is per clip: an item whose UNIT_VIDEO sha256 equals the sha in the previous submitted review of the same kind carries that review's answers, observation and defects verbatim; only the changed items are looked at and written fresh.
+- **教训**：E14 re-issued post_gen_plot (25 items) and video_q2 (25 items) after three fight clips were re-rendered; re-reading 22 unchanged clips adds hours of human_wait and adds no information, because the bytes being judged are identical.
+- **恢复**：Match by media sha against the last submitted review of that kind, carry the unchanged rows, review only the changed ones, then submit once.
+- **实现**：`lines/nalu/runtime/tools/vlm_review_protocol.py`、`tools/prompt_batch_finalize.py`
+- **回归**：`tools/tests/test_knowledge_registry.py`
+- **证据**：E14 2026-11-05: two re-issued 25-item reviews answered in minutes by carrying 22 rows keyed on clip sha, versus 41 keyframe items reviewed from scratch earlier in the episode.
+- **授权**：Roger 2026-11-05 in-session「这些教训都需要提交到git发布」
+- **状态**：REFERENCE_IMPLEMENTATION
+
+### K164 — S1
+
+- **规则**：MiniMax-H3 ignores several constraints even when they lead the prompt (no burned-in text, locked camera, one held prop, registered pitch band). Those are post-generation cost, not prompt failures: put the remedy in the pipeline up front (cover policy, camera lock check, prop single-owner wording, per-line pitch unify) and never spend a reroll on the same text.
+- **教训**：E14: 7-8 of 25 clips burned the spoken line into the picture with TEXT-FREE FRAME as the first prompt line (K143); dialogue units measured 0.28 locked share against a 0.70 target; 秦铭 pitched 110-171 Hz against a 172-233 Hz band; in two of the three re-rendered fight clips the chopping knife read as a slim guarded weapon after the strike.
+- **恢复**：Post-processing remedies already wired: H3_BURNED_TEXT_COVER_V1 (BLUR over burned runs, OCR verify fails closed), S7 camera-motion detectors, VOICE_TIMBRE_LOCK_V1 plus S7 per-line pitch unify (K069, K144). Identical-prompt reroll stays forbidden (K130).
+- **实现**：`configs/H3_BURNED_TEXT_COVER_V1.json`、`configs/CAMERA_GRAMMAR_V1.json`、`configs/VOICE_TIMBRE_LOCK_V1.json`
+- **回归**：`tools/tests/test_knowledge_registry.py`
+- **证据**：E14 S6/S7 2026-11-04/05 reviews and final-cut detector reports.
+- **授权**：Roger 2026-11-05 in-session
+- **状态**：GUIDANCE_ONLY
+
+### K165 — S2
+
+- **规则**：A change to authored shot text cascades: the prompt hash moves, the English contract has to be re-keyed, the whole-batch prompt gate re-runs, and every anchor fingerprint downstream changes. Decide the full intent (script text, camera, timing, structured combat fields) in one edit and rebuild once; never fix one sentence and re-run the chain.
+- **教训**：E14 fight redesign: the first pass wrote the fight into one prose line per shot and changed nothing downstream, so the clips still read as posing; the second pass added the combat classification and the structured fields, which then hit the 10000-rune prompt limit and needed a further trim. Three rebuild cycles for one intent.
+- **恢复**：Before editing, write down every field the intent touches (primary_action, combat_choreography, contact_time_seconds, camera plan, sound), edit them together, and validate the rune budget with --planning-only before the paid run.
+- **实现**：（未链接到代码；状态见下）
+- **回归**：`tools/tests/test_knowledge_registry.py`
+- **证据**：E14 2026-11-04, wave 33 recompiled four times.
+- **授权**：Roger 2026-11-05 in-session
+- **状态**：GUIDANCE_ONLY
+
+### K166 — S6
+
+- **规则**：Every review question whose answer is a measurement (duration, resolution, frame rate, burned-text presence, black frame, freeze, dialogue recall) must be computed by a gate and cited as evidence; the human/VLM reviewer answers only the fields a machine cannot settle (plot correspondence, identity plausibility, staging intent) and spends attention on P0/P1.
+- **教训**：E14 reviews carried 25 items x 8-15 questions per round, most of them already computed by the scope gate, the defect-tolerance gate and the OCR pass; the reviewer's time went to re-checking measurements instead of judging the three clips that had actually changed.
+- **恢复**：Keep the registered gates authoritative for measurements, add a deterministic pre-answer for those fields, and write observations only where judgement is needed.
+- **实现**：`lines/nalu/runtime/tools/post_generation_qa_runner.py`、`lines/nalu/runtime/tools/video_q2_builder.py`、`tools/direction_policy_gate.py`
+- **回归**：`tools/tests/test_knowledge_registry.py`
+- **证据**：E14 2026-11-05 post_gen_plot and video_q2 rounds: 25 items each, 8 and 15 questions per item, of which the technical checks were already gate outputs.
+- **授权**：Roger 2026-11-05 in-session
+- **状态**：GUIDANCE_ONLY
+
+### K167 — S2
+
+- **规则**：Every combat beat is one complete exchange: the initiator's committed action, the other side's named answer (block, parry, slip, catch or counter), visible force on both bodies, and a new position the next exchange starts from. Across a unit the initiative must change hands at least once, no two consecutive exchanges may repeat the same attack against the same answer, and a fight scene carries at least three exchanges spread over its units (at most two per unit for the provider's 4-8 s window).
+- **教训**：E14's three fight clips were each one swing by the protagonist with the opponent only sliding or falling. Every engine check passed because every check asked about ONE contact (force origin, contact point, feedback, exit state). Nothing required the other side to act, and COMBAT_EXCHANGE capped a unit at two contacts, so a block plus a hit could not even coexist: the cheapest passing shape was a single strike. Roger, on watching: 「还是太简单，没有你来我往的打斗场面」 — the whole episode had to be re-cut around a design the engine had made impossible to express.
+- **恢复**：tools/combat_exchange_gate.py runs inside compile_video_execution_plan next to the motion-density gate and refuses a combat plan that lacks a defender answer, a new position, or alternating initiative; the performance contract now requires combat_choreography.exchange{initiator,attack,defender_answer,new_position}; the COMBAT_EXCHANGE contact ceiling became an exchange ceiling.
+- **实现**：`tools/combat_exchange_gate.py`、`configs/COMBAT_EXCHANGE_V1.json`、`tools/grouped_performance_contract.py`、`tools/video_execution_plan_compiler.py`、`tools/sd2_motion_density_gate.py`、`tools/tests/test_combat_exchange_gate.py`
+- **回归**：`tools/tests/test_combat_exchange_gate.py`
+- **证据**：E14 2026-11-05: VU-014/020/023 re-rendered and still read as single strikes; external references agree the unit of choreography is attack-defence-impact-recovery strung into several exchanges (Seedance 2.5 prompt formula: 15 s = one exchange, 30 s = two connected exchanges).
+- **授权**：Roger 2026-11-05「打斗至少要有几个回合才有感觉，没有你来我往的打斗场面」
+- **状态**：REFERENCE_IMPLEMENTATION
+
+### K168 — S2
+
+- **规则**：A gate is not installed until it has been shown to judge a plan that the real compiler produced. And a per-episode parallelism split is standard for episode construction: cut the work by file boundary, give each concurrent worker an explicit "do not touch these files" list, and have it self-check with the builder's own regexes before reporting.
+- **教训**：COMBAT_EXCHANGE_V1 (K167) was declared at E15 and had never judged anything. The compiler entered the gate on `unit.combat_exchange_policy`, the gate scoped itself on `plan.combat_exchange_policy`, and the plan did not carry the field — so every unit took the NOT_APPLICABLE branch. Seventeen tests passed because they hand-built plans and stuffed the fields in themselves; the first real compile took the silent path. Separately, serial construction (run, read the first failing assertion, fix, re-run) turned one episode into dozens of rounds and Roger's read was 「为什么这么慢」.
+- **恢复**：(1) Carry every declaration a gate reads into the artifact the gate reads it from, and test through the compiler, not around it. (2) Assertions that belong to the writer layer accumulate into one `_FAILS` list and report together (K079), so a pass costs one run, not one run per defect. (3) Episode construction is cut by file boundary across concurrent workers — narrative canon, per-episode tail/contract/manifest, and the shot-table main path do not overlap — with each worker self-checking against the builder's own regexes.
+- **实现**：`tools/video_execution_plan_compiler.py`、`tools/combat_exchange_gate.py`、`tools/compile_grouped_seedance_manifest.py`、`tools/tests/test_shared_video_execution_compiler.py`
+- **回归**：`tools/tests/test_shared_video_execution_compiler.py`（`test_exchange_policy_reaches_the_plan_the_gate_reads`）、`tools/tests/test_combat_exchange_gate.py`
+- **证据**：E15 2026-11-05: 12 combat units all reported NOT_APPLICABLE before the fix; after it, E15-FIGHT-FET judged 4 exchanges with initiative going both ways and E15-FIGHT-CAMP 0 rounds / 2 sequences. The E15 builder went from one-assertion-per-run to a full failure list per run.
+- **授权**：Roger 2026-11-05「并行是必须的，这个功能必须要整合入生产线，成为标配」
+- **状态**：REFERENCE_IMPLEMENTATION
+
+### K169 — S5
+
+- **规则**：A keyframe prompt copies the shot axis verbatim, so the axis must describe only the START moment, must not name a screen side for a single-subject frame (the model centres it and Q1 fails the slot), must put a hands-only or face-out framing in words the image model can honour (state where the frame is cut, e.g. top edge at the chest, face not in frame), and must state which forearm carries an asymmetric prop such as a bracer.
+- **教训**：E15 Q1: 9 of 26 first-frame stills were rejected. An axis that said the tree 'falls' drew a fallen tree; 'right of frame' for a lone subject drew him centred; a close-up spec of hands drew a waist-up shot with the face; a bracer described only by name appeared on the wrong arm; a medium-wide spec came back as medium close-up. Q1 reads the pixels, not the intent.
+- **恢复**：Rewrite at the source, never re-POST the same text: start-state axis, centre-slot wording for lone subjects, explicit frame cut for hands-only shots, left/right forearm stated, and declare the shot size the model actually produces when it keeps overriding the spec.
+- **实现**：`docs/knowledge/ENGINEERING_KNOWLEDGE_BASE.md`
+- **证据**：E15 2026-11-06 Q1: S01-02, S06-01, S06-03, S09-01, S10-01, S12-05, S13-04, S13-07, S14-04 rejected; axes rewritten, then re-prompt batch review.
+- **授权**：Roger 2026-11-06「你自己定，不要问我」 (E15 S5 Q1 rework)
+- **状态**：REFERENCE_IMPLEMENTATION
+
+### K170 — S5
+
+- **规则**：Before asking the owner to record a gate acceptance, read the consumer: (1) a pipeline run only sees orders when the authority coordinates in .env are loaded (paid_stage.sh sources .env; a bare nalu_pipeline.py run does not, so every order is silently ignored); (2) NALU_LATEST_ORDER_SEQ must equal the inbox's latest seq; (3) the Q1 detector is <item>:<CHAR-ID> only for CHARACTER-IDENTITY-ADMISSION and <item>:<GATE-ID> for every other gate (q1_gate_detectors). Rework loops carry a fixed window: 3 fast keyframe attempts, 1 pro, then the best of the generated stills is accepted.
+- **教训**：E15 S5: keyframes were reworked 5+ rounds (S01-02, S12-01 five fast attempts each); then 8 acceptance orders were recorded with guessed detector names and a free S5 recompute was run without .env, so the Q1 overlay read no orders and reported PARTIAL_22_OF_26 three times with no refusal reason. The owner ran every one of those commands.
+- **恢复**：Record acceptances with gate-correct detectors; run recomputes through paid_stage.sh (or source .env first); apply the retry window instead of another rewrite round. prompt_batch_prepare.sh now continues past the expected register HOLD so the digest is never stale.
+- **实现**：`skills/nalu-claude-code/scripts/prompt_batch_prepare.sh`、`docs/knowledge/ENGINEERING_KNOWLEDGE_BASE.md`
+- **证据**：E15 2026-11-06: orders seq 124–136; Q1 PARTIAL_22_OF_26_ADMITTED with accepted_unit_ids=[] on every bare recompute.
+- **授权**：Roger 2026-11-06「以后严禁这种反复重做，没有窗口期的做法」「3遍fast不过，就用pro做一遍，如果还是不过，取4个中最好的一个通过」
+- **状态**：REFERENCE_IMPLEMENTATION
+
+### K171 — S6
+
+- **规则**：When one reference clause delegates a fact (wardrobe, headwear, props) to another image, the renderer must prove that image contains that entity: use the opening frame only when the unit's start-frame contract lists the character, else another non-crop reference bound to the same entity, else fall back to the written description — never a fixed slot number.
+- **教训**：E15 S6 finalization: the face-crop identity line hardcoded 'wardrobe and headwear from @Image1'. In VU-004/016/024 the opening keyframe shows Fuentao alone and Qinming exists only as a face crop, so the line told the model to dress Qinming in imagery that contains none of his clothes — a costume-crossing risk one review caught out of 15 units.
+- **恢复**：Resolve the source image per entity through face_crop_wardrobe_source(); keep FACE_ONLY_LOCK_TEXT_ONLY as the no-image fallback; regression tests cover opening-frame-without-character, opening-frame-with-character and same-entity alternative.
+- **实现**：`tools/h3_provider_prompt_renderer.py`、`tools/tests/test_h3_face_crop_identity_lock.py`
+- **证据**：E15 2026-11-06 S6.prompt_finalization: 12 changed units, 1 P1 (VU-004), fixed and tested (7 tests).
+- **授权**：Roger 2026-11-06 「你自己定，不要问我」 / 「生产线的时间是定死的」
+- **状态**：REFERENCE_IMPLEMENTATION
+
+### K172 — S1-S5
+
+- **规则**：A fight is written and grouped as silent combat runs of at least 4 s per video unit (lines go before/after the exchange or to V.O.), each combat unit keeps the writer's motivated camera move, fighters are blocked as opponents (side-on or over-the-shoulder), never both faces to the lens, and no combat beat is told to hold or settle. In a scene that contains combat, combat units are at least 50 % of the scene's seconds. COMBAT_UNIT_DIRECTION_V1 blocks the paid submission otherwise (CU1-CU5).
+- **教训**：E15 shipped a 70 s fight with zero visible weapon contact. The writer contract authored 9 COMBAT beats with full attack/defence chains, but each exchange sat between tactical lines, so unit grouping merged every combat shot into a dialogue unit; K148 then locked all 30 units to a tripod (authored moves survived only in motivation); builder fallbacks and the H3 renderer told every 1.5-2.5 s exchange to 'settle and hold'; S12-01/S14-01 composed both fighters facing the lens. Every existing gate passed, and the camera gate rewarded the locked shots.
+- **恢复**：Run tools/combat_unit_direction_gate.py on the transaction manifest (it also runs inside production_video_submission_gate). On BLOCK, return the fight scenes to the writer for redesign: silent combat runs >= 4 s, lines moved out, opponent blocking; never patch the old prompts and retry Second E15 take (2026-11-07): no-contact approach beats collapsed into posing (VU-020), a prop-only beat rendered the door hole as a glowing disc (VU-014), the curved-back sabre turned into a straight sword mid-clip (VU-019) → every beat ends in contact or a clear evasion (approach folded into the wind-up), a prop event carries a human action, weapons are locked by text in `character_entities[].weapon_lock_en` (rendered into the 'Same look in every frame' line); the renderer never labels a 本拍无接触 beat 'physical contact' and drops 'then hold' / 'keep natural micro-motion' for combat units; CU3 covers the camera and handoff lines, CU6 blocks more than one no-contact beat (or > 1/3).
+- **实现**：`tools/combat_unit_direction_gate.py`、`configs/COMBAT_UNIT_DIRECTION_V1.json`、`tools/production_video_submission_gate.py`、`lines/nalu/runtime/tools/build_nalu_preproduction.py`、`tools/h3_provider_prompt_renderer.py`、`tools/tests/test_combat_unit_direction_gate.py`
+- **证据**：E15 2026-11-06 final candidate: transaction manifest blocks on 33 items (CU1 x7, CU2 x7, CU3 x9, CU4 x4 scenes S06/S11/S12/S15, CU5 x2 VU-020/VU-027).
+- **授权**：Roger 2026-11-06 E15 成片审看「检查下这集的问题，特别是打斗的问题」/「查清楚原因，解决这个问题」/「防止本机或者其他生产线以后再犯同样问题」
+- **状态**：REFERENCE_IMPLEMENTATION
+
+### K173 — S1/S6
+
+- **规则**：A fight is designed right at writing time and judged on execution after generation. S1 (static_design_gate FD rules) and the writer self-check R13 block: a COMBAT shot on a locked camera (FD1), an in-video line inside a COMBAT shot (FD2), a fight scene under 50 % combat seconds (FD3), a silent combat run under 4 s (FD4), fighters facing the lens (FD5), a weapon in a COMBAT shot without a prop reference card (FD6). After S6, major_event_presence passes a COMBAT beat only when the contact is visible, the bodies keep moving after it, the fighters are opponents not a side-by-side pose, and every weapon keeps one shape.
+- **教训**：COMBAT_UNIT_DIRECTION_V1 (K172) only fires at the paid boundary, after keyframes are paid and the writer has moved on, and it cannot see what the model draws. Run on real contracts, FIGHT_DESIGN_V1 blocks E14 (3 locked COMBAT shots, S10 combat share 0.11, S11 0.31, two exchanges under 4 s): E14 had the same narrated fight as E15, and nothing caught it. The E15 rework passes FD1-FD5 but still blocks on FD6: the long sabre, iron spear and hard bow have no reference card, which is why VU-019's sabre turned into a straight sword mid-unit. E15 VU-020 passed every prompt gate and still collapsed into a 4.5 s side-by-side pose after one spark; only the post-generation review can see that.
+- **恢复**：On an FD block, rewrite the fight per docs/knowledge/FIGHT_DIRECTION_PLAYBOOK.md before S2. Do not lower the thresholds. On a COMBAT major_event_presence FAIL, redesign that unit's beats (every beat must make contact or evade; no no-contact positioning beat on its own) rather than rerolling the same prompt.
+- **实现**：`tools/fight_design_gate.py`、`configs/FIGHT_DESIGN_V1.json`、`lines/nalu/runtime/tools/static_design_gate.py`、`lines/nalu/runtime/tools/nalu_writer_selfcheck_seq29.py`、`lines/nalu/runtime/tools/nalu_qa_common.py`、`lines/nalu/runtime/tools/vlm_review_protocol.py`、`docs/knowledge/FIGHT_DIRECTION_PLAYBOOK.md`、`tools/tests/test_fight_design_gate.py`
+- **证据**：Real contracts: E13 PASS; E14 BLOCK (FD1 x3, FD3 x2, FD4 x2); E15 rework BLOCK only on FD6 (长刀 x11, 铁矛 x20, 硬弓 x2). E15 S6 reroll frames: VU-021/027 pass the four combat conditions; VU-020 fails (2), (3); VU-019 fails (4).
+- **授权**：Roger 2026-11-07「我希望以后的打斗片段，生产线都能学会怎么生产，不要再犯同类错误」
+- **状态**：REFERENCE_IMPLEMENTATION
+
+### K174 — S1-S5
+
+- **规则**：A COMBAT beat that carries an authored ladder renders as [Shot N] lines: each shot states who moves, the body met, the direction and the distance, exactly one contact shot per segment at most 0.4 s, and the last shot's result is an ongoing move. The dialogue-scene grammar (Start from … Force origin … primary feedback … End at) is not emitted for a fight beat. The beat's entry/force-origin/interaction/contact-point/feedback/exit facts are still stated once around the shot list, so the provider semantic coverage gate keeps finding them.
+- **教训**：E15 VU-020 rendered the same freeze in three takes (2.0 s, 1.75 s, 2.0 s of blade resting on shaft) because every beat was written as a state change ('Start from X … End at Y') and the model completed the state instead of fighting. Rewriting the words three times changed nothing; the grammar had to change.
+- **恢复**：Contract declares combat_motion_policy=COMBAT_MOTION_V1 (or episode >= enabled_from_episode). Beats without an authored ladder keep the legacy template, so delivered episodes recompile byte-identically.
+- **实现**：`tools/combat_unit_compiler.py`、`configs/COMBAT_MOTION_V1.json`、`tools/h3_provider_prompt_renderer.py`、`tools/tests/test_combat_unit_compiler.py`
+- **授权**：Roger 2026-11-08 E15 看片（SUPERVISOR_ORDERS seq=219）：打斗镜头根本不像是专业的武侠打斗，这些错误后续不再犯
+- **状态**：REFERENCE_IMPLEMENTATION
+
+### K175 — S1
+
+- **规则**：Before a line can be spoken: it shares no run of >= 8 characters with the source chapter (DIALOGUE_SOURCE_VERBATIM), it carries no classical/instructional register marker and no judged comparison about the speaker (DIALOGUE_WRITTEN_REGISTER), two characters with 3+ lines each do not share one sentence-length and bigram profile (DIALOGUE_ONE_VOICE), and it stays inside the speaker's declared speech_fingerprint.
+- **教训**：E15 shipped 5 of 27 lines copied from ch0015 (one whole 22-character sentence), a 49 % weighted overlap with the chapter, and two leads of very different station sharing one clipped judging voice — that is what the line owner heard as 'AI'. Nothing compared a line to its source before; every line passed every gate.
+- **恢复**：Policy active from E15 or when the contract declares dialogue_register_policy. Without a source text file the gate reports NOT_ACTIVE, so episodes with no source are untouched.
+- **实现**：`tools/dialogue_register_gate.py`、`configs/DIALOGUE_REGISTER_V1.json`、`lines/nalu/runtime/tools/nalu_pipeline.py`、`tools/tests/test_dialogue_register_gate.py`
+- **授权**：Roger 2026-11-08 E15 看片（SUPERVISOR_ORDERS seq=219）：对话台词不像剧中人说的，更像照搬小说原著，AI 味太重
+- **状态**：REFERENCE_IMPLEMENTATION
+
+### K176 — S6
+
+- **规则**：In a fight unit, one detected cut per 4 s (CUT_DENSITY_LOW otherwise), and every unit that binds a prop card keeps that prop's silhouette above 0.62 similarity (SHAPE_LOCK_LOW otherwise). Both are diagnostics: a FAIL sends the unit back to the writer, never an automatic reroll.
+- **教训**：E15 VU-020 carried zero cuts over 7.3 s — a single unbroken camera move smeared three authored beats together — while VU-027 carried seven. The same sabre rendered as a straight sword, a curved sabre, a broad blade and a short cleaver across VU-018..021, and no check compared the weapon across units.
+- **恢复**：Run tools/combat_density_check.py on COMBAT units with --card for each bound prop reference. It is an allowed post-generation combat check (post_generation_qa_scope_gate).
+- **实现**：`tools/combat_density_check.py`、`tools/post_generation_qa_scope_gate.py`、`tools/tests/test_combat_density_check.py`
+- **授权**：Roger 2026-11-08 E15 看片（SUPERVISOR_ORDERS seq=219）：打斗没有专业感；同一把刀在不同单元形状不同
+- **状态**：REFERENCE_IMPLEMENTATION

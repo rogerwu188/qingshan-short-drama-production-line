@@ -47,11 +47,11 @@ class BgmDuckTest(unittest.TestCase):
         row = cue(dialogue_duck_db=smooth.STAMPED_DUCK_DB, duck_shape=smooth.duck_shape(cue()["dialogue_windows"]))
         expr = sbgm.duck_expr(row)
         self.assertEqual(expr.count("cos(PI*"), 7)          # one ramp pair per merged window
-        self.assertTrue(expr.startswith("1-(1-0.5012)*"))   # -6 dB
+        self.assertTrue(expr.startswith("1-(1-0.3162)*"))   # -10 dB (owner 2026-11-19)
         self.assertIn("/0.4,0,1)", expr)                    # 0.4 s down
         self.assertIn("/1.2,0,1)", expr)                    # 1.2 s up
-        self.assertGreaterEqual(smooth.STAMPED_DUCK_DB, -6.0)  # bgm_authenticity_gate -6..-10 contract
-        self.assertLessEqual(smooth.STAMPED_DUCK_DB, -6.0)
+        self.assertGreaterEqual(smooth.STAMPED_DUCK_DB, -10.0)  # bgm_authenticity_gate -6..-10 contract
+        self.assertLessEqual(smooth.STAMPED_DUCK_DB, -10.0)
 
     def test_unstamped_duck_expression_is_unchanged(self) -> None:
         row = cue(dialogue_windows=[{"start": 23.3, "end": 24.22}, {"start": 29.134, "end": 30.114}])
@@ -141,10 +141,10 @@ class CrossfadeTest(unittest.TestCase):
             graph = command[command.index("-filter_complex") + 1]
             self.assertEqual(graph, ";".join([
                 "[0:v:0]trim=start=0.000000:duration=3.000000,setpts=PTS-STARTPTS,scale=720:1280:"
-                "force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:black,fps=24,format=yuv420p[v0]",
+                "force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=24,format=yuv420p[v0]",
                 "[0:a:0]atrim=start=0.000000:duration=3.000000,asetpts=PTS-STARTPTS,aresample=48000,volume=0.78[a0]",
                 "[1:v:0]trim=start=0.000000:duration=3.000000,setpts=PTS-STARTPTS,scale=720:1280:"
-                "force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:black,fps=24,format=yuv420p[v1]",
+                "force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=24,format=yuv420p[v1]",
                 "[1:a:0]atrim=start=0.000000:duration=3.000000,asetpts=PTS-STARTPTS,aresample=48000,volume=0.78[a1]",
                 "[v0][a0][v1][a1]concat=n=2:v=1:a=1[vout][aout]"]))
 

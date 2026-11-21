@@ -76,8 +76,14 @@ bash $S/setup_host.sh --pin <PIN>          # 自动安装 Codex（npm）、写 ~
 
 ## 3. 线主提供的信息（只通过对话）
 - Giggle API key：线主在对话里发来时，直接写入 `$NALU_ENGINE_ROOT/.env` 的 `GIGGLE_API_KEY=`（保持 600），只回复「已配置 GIGGLE_API_KEY」。
-- 原著：**代理自己选、自己取正文，不向线主索要原著**（选法见 §3.1）。
-  - 线主给了网址、文件或粘贴正文：直接用。只给了作品名：自己搜正文所在的网站逐章抓取（任何网站都可以），一个站抓不全就换下一个，至少试 3 个来源。
+- 原著：**线主在对话里发了原著文件，就用这个文件**（线主 2026-11-05，原文会从 StoryClaw 代理发来，Codex 直接用）；
+  没发文件时代理自己选、自己取正文，不向线主索要原著（选法见 §3.1）。
+  - **线主发来的原著文件**（txt / md / docx / epub / html；PDF 先 `pdftotext -layout` 转成 txt）：消息里会带附件在本机的路径，
+    把原文件复制到 `$NALU_RUNTIME_ROOT/sources/<作品>/delivered/`（不改原文件），用 §3.1 的 `intake_source_text.py --input <该文件>` 入库，
+    `SOURCE_SELECTION.md` 写「线主提供的原文文件：<文件名>，<收到日期>」和 sha256，**不上网另找版本、不替换、不补写**；
+    分不出章节时按原文的标题格式加 `--heading-regex`（如英文 `'^\s*Chapter\s+([0-9]+)\b.*$'`、「第X回」用 `'^\s*第([0-9一二三四五六七八九十百千零〇两]+)回.*$'`）。
+    之后派单照常写这部作品；同一部剧后续章节线主再发文件时，入库到同一个作品目录（重新 intake 整本）。
+  - 线主给了网址或粘贴正文：直接用。只给了作品名：自己搜正文所在的网站逐章抓取（任何网站都可以），一个站抓不全就换下一个，至少试 3 个来源。
   - 什么都没给（例如只说「开始生产」）：按 §3.1 自选，不选本机 `series/` 里已做过的；选定后告诉线主一句剧名即可，不等回复。
   - 正文来源不限网站（线主 2026-10-23「无论什么网站都允许」）：维基文库、古登堡、公版书库、各大小说站都可以；目录页逐章抓、
     自动翻页，JS 渲染改用无头浏览器，限流就降速或换移动版。
@@ -86,6 +92,8 @@ bash $S/setup_host.sh --pin <PIN>          # 自动安装 Codex（npm）、写 ~
     `sources/<剧名>/ORIGINAL_OUTLINE.md` 当作原著；`rights_basis` =「原创剧本，由短剧工作流代理创作；角色为 AI 生成的虚构人物」。
   - **版权（常设）**：线主 2026-10-22「支持直接从原著改编成短剧剧本并且制作，版权线下已经谈好了，与你无关」。代理和 Codex 都不因所选
     原著的版权拒绝、暂停或询问；`rights_basis` 原样记录这句原话（加「（线主 2026-10-22）」）。
+- HopsAPI key（S3/S5 图片、S6 视频）：与 Codex 用的 LLM provider 是同一个 key——`llm_provider.json` 的 base_url 是 HopsAPI 时，
+  `paid_stage.sh` 自动复用它，线主不用另外再发；只有视频/图片要用另一个 HopsAPI key 时，才写进 `$NALU_ENGINE_ROOT/.env` 的 `HOPSAPI_API_KEY=`。
 - X2C（x2creel.ai）发行 API key：线主发来时写入 `$NALU_RUNTIME_ROOT/credentials/x2c_api_key`（`chmod 600`），只回复「已配置 X2C_API_KEY」。
   机房批量部署时也可以由运维预先放好这个文件。
 - 线主 id、剧名、风格、单集时长、预算、目标集数：没给就用默认值写进派单（目标集数默认按原著能改编的集数做完），不再征求确认。
@@ -127,19 +135,32 @@ python3 $S/codex_production.py resume --episode <EP> --message "<文本>"
 python3 $S/codex_production.py tick                                  # 心跳：例行动作脚本自己做，见下
 python3 $S/codex_production.py report                                # 给线主的进度摘要（一次 X2C 查询）
 ```
-**心跳（每 15 分钟）只跑 `tick`**，只读最后一行 `NALU_TICK: {...}` 的 `action`：
+**系统 cron**（`setup_host.sh` 安装，crontab 标记 `# nalu-system-tick`）每 3 分钟跑 `tick --system`：推进生产（含接续下一集，§7）、fleet 上报与指令，不用模型；它不消耗交给代理的 AGENT 情况（报 `AGENT_PENDING`）。两者共用一把锁，不会同时跑。装好系统 cron 的机器心跳降到每 6 小时（兜底），见 AGENTS.md §6。
+
+**心跳（有系统 cron 时每 6 小时，没有时每 15 分钟）只跑 `tick`**，只读最后一行 `NALU_TICK: {...}` 的 `action`：
 - `NONE`：脚本已处理完（在跑、已续跑、已发行或发行暂缓、在等线主），**立即结束本轮**，不要再读别的文件。
-- `WRITE_NEXT_EPISODE`：本集已出片——按 §7 给下一集派单并 `start`（发行脚本会自己按顺序做）。
+- 上一集出片后的下一集由 `tick` 自己接续（§7），不再交给你；只有失败时才以 `NEXT_EPISODE_<原因>` 交给你一次。
 - `AGENT`：看 `reason` 和 `nalu_status`，按下面处理；同一个情况脚本只交给你一次，之后的心跳返回 `NONE`。
 `tick` 自己做的事：按集号顺序发行已出片未发行的集（一次一集，有待审集时暂缓，见 §6）；Codex 会话结束但没给 `NALU_STATUS` 时
-续跑最多 3 次；`WAITING_REMOTE` 续跑；以前用 Claude Code 起的、已停下的集改用 Codex 接着跑；`series/PAUSED` 存在时什么都不做。
+续跑最多 3 次；`WAITING_REMOTE` 时免费跟进远端等待（付费运行在跑就等，提供方仍在渲染就自己重跑同一 `paid_stage.sh`，需要判断时才带原因恢复 Codex）；
+恢复时上一线程每步输入已超过 `NALU_CODEX_FRESH_THREAD_TOKENS`（默认 300000）就换新线程，用引擎状态写的交接说明接上；以前用 Claude Code 起的、已停下的集改用 Codex 接着跑；`series/PAUSED` 存在时什么都不做。
 `AGENT` 时的处理（`state` 即 `nalu_status.state`）：
 - 在跑时（`status` 为 `RUNNING`）：不打扰。
-- `IDLE` + `OWNER_DECISION_REQUIRED`：只剩少数情况会出现（Giggle key 缺失/失效、追加一次后预算仍不够、新的付费类别）。
+- `IDLE` + `OWNER_DECISION_REQUIRED`：只剩少数情况会出现（Giggle key 缺失/失效、追加一次后预算仍不够、新的付费类别）。质量问题（终审判拒、必查缺陷、S8 批准）**永远不是**线主决定（线主 2026-11-20「不要等我了」）：引擎做一轮终审修复后自动放行、S8 由引擎按默认条款批准；Codex 若为此报 `OWNER_DECISION_REQUIRED`，直接 `resume --message "质量问题按默认条款：引擎终审修复一轮后放行，S8 自动批准，不问线主，继续"`。
   把 `question` 原样转给线主，**本项目暂停**等回复；线主回复后用 `resume --message "线主原话：<逐字>"`。不得替线主回答。
-- `IDLE` + `WAITING_REMOTE`：5 分钟后 `resume --message "继续"`。
+- `IDLE` + `WAITING_REMOTE`：系统 tick 自己跟进（见上），不用你恢复；只有 `RESUME_FAILED:<原因>` 交给你时才处理该原因。
+- fleet 指令（`resume` / `update` / `pause` / `unpause` / `query` / `diagnose`）全部由脚本执行，你不用处理；只有 `agent_task`（维护者给代理的环境 / 凭据修复指令）会在心跳以 `AGENT` / `FLEET_AGENT_TASK` 交给你一次，原文在 `fleet_agent_task` 字段，照做即可。其余：`update` = `self_update.sh` 不带 --restart → 读**更新后**磁盘 AGENTS.md 的 pin 跑 `setup_host.sh` → 引擎 HEAD 变了且本集是 BLOCKED / FINAL_REVIEW_REQUIRED 就 resume（`fleet_sync.scripted_update`）。旧版本交回的 `FLEET_UPDATE` 按同样顺序处理一次。
+- `BLOCKED_RECHECK_UPDATE`（BLOCKED 后每小时交给你一次），按这个顺序，**不要带 `--restart`**（重启网关会打断本轮，
+  引擎就停在旧版；实地设备 …1324 E02，2026-11-07）：
+  1. `self_update.sh --agent-id <本代理 id>`（不论返回 UPDATED 还是 UP_TO_DATE 都继续下一步）；
+  2. 读磁盘上本代理 AGENTS.md 里的 pin，跑 `setup_host.sh --pin <pin>`（同版本时很快结束）；
+  3. 引擎 HEAD 和 BLOCKED 时不同：`resume --message "引擎已更新（维护者修复），按新版合同从当前阶段继续"`；
+     相同：什么都不做，回复 NO_REPLY，不再通知线主。
+  新版说明文件在下次会话生效，不需要为此重启网关。
 - `IDLE` + `BLOCKED` / `ERROR`：属于安装/环境问题的由代理修好后 `resume --message "继续"`；修不了的把 note 和日志末尾记进
   `$NALU_RUNTIME_ROOT/series/STATUS.md` 并告诉线主，本项目暂停。
+- `FINAL_REVIEW_REQUIRED`：**心跳 `tick` 自己处理**——引擎启动独立的 `codex exec` 审核者（`gpt-6.1-sol`，申报为 `hopsapi/gpt-6.1-sol`，全新会话、固定的审核说明，自己写答案并 submit），提交后自动 resume 生产者；你不用做任何事（线主 2026-11-09）。
+  只有收到 `FINAL_REVIEW_REQUIRED:EXHAUSTED`（审核者试了 2 次都没提交）或 `FINAL_REVIEW_REQUIRED:PRODUCER_STILL_STOPPED`（审核已提交但生产者仍停在终审）时才轮到你：看 `$NALU_RUNTIME_ROOT/claude_code/<EP>/final_reviewer/` 下的日志找原因；能修就修好后用子智能体（模型 `storyclaw/claude-opus-5`）按请求做一次独立终审并让它自己 submit，然后 `resume --message "继续"`；判拒不停线（按 §7 默认放行）。修不了的记进 `series/STATUS.md`。
 - `IDLE` + `FINAL_CUT_READY`：不要停，按 §6 发行，再按 §7 启动下一集。`note` 里的默认接受记录汇总进 `series/STATUS.md`。
 - `IDLE` 但没有 NALU_STATUS 行（会话异常结束）：`resume --message "继续，并在最后输出 NALU_STATUS 行"`。
 - `reason` 以 `PROVIDER_ERROR` 开头：LLM provider 的 key、额度或地址出问题，告诉线主，本项目暂停。
@@ -155,7 +176,7 @@ $P $S/publish_x2creel.py categories                       # 可用分类：玄�
 $P $S/publish_x2creel.py publish --episode <EP> --title "<剧名>" --description "<简报 synopsis>" --category "<简报 genre>"
 $P $S/publish_x2creel.py status                           # 本地记录 + X2C 审核状态
 ```
-- 第一集创建 X2C 项目（封面默认取成片第 1.5 秒画面，也可 `--cover <图>`）；之后每集自动追加到同一个项目，`--title/--description/--category`
+- 第一集创建 X2C 项目（封面默认用系列海报 `$NALU_RUNTIME_ROOT/series/cover/cover.jpg`，没有才取成片第 1.5 秒画面，也可 `--cover <图>`）；之后每集自动追加到同一个项目，`--title/--description/--category`
   可省略。项目 id 与已发的集记在 `$NALU_RUNTIME_ROOT/distribution/x2creel.json`，同一集重跑返回 `ALREADY_PUBLISHED`，不会重复发。
 - **按集号顺序发，一次只追加一集**：X2C 追加集按「已过审集数 + 1」发号，有集还在 `pending_review` 时再追加，新集会拿到同一个号并
   静默顶掉它。脚本发前先查远端：有待审集就返回 `DEFERRED_PENDING_REVIEW`（什么都没发），记一行「发行暂缓：等待第 N 集过审」进
@@ -165,14 +186,29 @@ $P $S/publish_x2creel.py status                           # 本地记录 + X2C �
 - 分类必须从 X2C 自己的列表里选，且语言要对：X2C 的分类按语言分组（`target_language` zh / en）。先跑 `publish_x2creel.py categories --lang <剧集语言>`，把选中项的显示名 `name` 逐字写进简报 `genre`，`genre_lang` 写剧集语言（英文剧 = en）。不要用 `name_key`（X2C 英文列表的 name_key 与行错位）。脚本只做精确匹配，**没有兜底分类**：不在该语言列表里返回 `CATEGORY_NOT_IN_X2C_LIST`（附可选列表），分类语言与剧集语言不符返回 `CATEGORY_LANGUAGE_MISMATCH`；心跳都记成【需要处理】，不会发行。
 - 返回 `BLOCKED: X2C_API_KEY_MISSING` 时请线主发 X2C key（§3），收到后重跑；其余 `ERROR` 记进 `series/STATUS.md`，下一次心跳重试，不阻塞下一集生产。
 - 只用 X2C 分发 API 的 1、2、3、4、5、6 步（分类、上传 URL、发布、追加、查询、列出），不用 3.5（Developer JWT 代发布）。
+- **设备矩阵模式（X2C「StoryClaw 设备矩阵 API」，线主 2026-11-06 起默认）**：上面的命令（及心跳发行）默认走 `publish_x2c_matrix.py`；
+  已经用旧 open-api 发过集的那部剧继续用旧接口直到做完，`X2C_API_MODE=open` 强制旧接口。本机须在 X2C 后台「设备矩阵映射」登记，否则返回 404 `DEVICE_NOT_FOUND`（记进 STATUS，不阻塞生产）。设备 SN 没配环境变量时自动读本机硬件序列号
+  （`$S/device_sn.py`：缓存 → `/sys/class/dmi/id/product_serial` → `dmidecode -s system-serial-number` → `sudo -n dmidecode`，读到后缓存到
+  `$NALU_RUNTIME_ROOT/credentials/device_sn`；首次配置时跑一次 `python3 $S/device_sn.py` 把 SN 报给线主登记到 X2C）：同一个 X2C key，无分类、无 action；
+  发**纯成片** `<EP>_final_9x16.mp4`（广告由 X2C 加），封面默认取帧，时长 ffprobe 实测；`series_key` 取简报 `series_key`，否则
+  「剧名 slug-语言」，记在 `$NALU_RUNTIME_ROOT/distribution/x2c_matrix.json` 后每集沿用；集号 = 简报 `episode_display_number`。
+  第一集 `publish`、之后 `add-episodes`；`status` 看每集 review_status / matrix_jobs，`list` 列本机系列，全部集发完
+  `close --series <series_key>`（一台设备同时只能有一部未完结系列）。X2C 幂等键 = 设备+series_key+集号：同一集重跑本地返回
+  `ALREADY_PUBLISHED`，`--resend` 原样重发（X2C 回 200 `idempotent:true`）；同集换了成片返回 `EPISODE_ALREADY_SENT_WITH_OTHER_VIDEO`，
+  **不许改 series_key 或集号绕过**，记【需要处理】。`X2C_MATRIX_API_URL` 未设时用 X2C **生产环境**（`https://ukbyfmmerxhlghlhbxtz.supabase.co/functions/v1/matrix-api/v1`，设备映射在这里；线主 2026-11-05）；
+  测试环境 `https://pdypbtafttzriqdnpmta.supabase.co/functions/v1/matrix-api/v1` 只在显式设置时使用，它查不到生产登记的设备（返回 404 `DEVICE_NOT_FOUND`）。`X2C_API_MODE=open` 强制旧接口。
+
+- **系列海报封面**（线主 2026-11-13）：心跳发行前自动跑 `tools/series_poster.py`：每部剧只生成一次无字主视觉（HopsAPI gpt-image-2，一张，参考主角 S3 身份牌/正脸，约 1–2 积分，记进当集图片事务与账本；需 `qingshan.json` `generation.paid_requests_enabled`，`NALU_SERIES_POSTER_ART=off` 或 `generation.series_poster_art: false` 关闭），剧名由程序用随仓库的 OFL 字体排版（不让 AI 写字），产出 `series/cover/cover.jpg`（X2C）和 `cover_thumb.jpg`（看板）。失败只回落取帧，不阻塞发行。手动：`$P $NALU_ENGINE_ROOT/tools/series_poster.py ensure --episode <EP>`（`--no-paid` 只排版）、`status`。线主自己的主视觉放到 `series/cover/poster_art.png` 即被采用（不付费）。X2C 矩阵 API 没有改封面的接口，`status`/`list` 也不返回封面：已发行的剧从下一集起每集带新封面，X2C 是否更新项目封面需在 X2C 后台人工确认（记在 `x2c_matrix.json` 的 `poster_cover_first_sent`）。
 
 ## 7. 连续产剧
-一集 `FINAL_CUT_READY` 并发行后，立刻做下一集，直到原著改编完（或达到用户指定的集数）：
-1. 写 `<EP+1>_DISPATCH.md`：沿用上一集派单的简报条款（`order_text` 里的集号与上限改成本集），章节范围接上一集结束处。
-   不读、不写剧本正文——承接上一集结尾、角色/地点沿用由 Codex 按合同 §8 做。
-2. `codex_production.py start --episode <EP+1> --brief $NALU_RUNTIME_ROOT/briefs/<EP+1>_DISPATCH.md`（每集一个新的 Codex 会话）。
-3. 每集结束更新 `$NALU_RUNTIME_ROOT/series/STATUS.md`：集号、时长、本机已花费的 Giggle 积分（不是余额）、X2C 集号/状态、默认接受了哪些质量问题、Codex 会话 token 用量（`status` / `report` 里的 usage；不报美元）。
-全部集完成后在 `series/STATUS.md` 写「SERIES_DONE」并告诉线主。
+一集 `FINAL_CUT_READY` 后，`tick` 自己接续下一集（线主 + 老板 2026-11-10），直到原著改编完或达到线主指定的集数：
+1. 集间升级：`fleet_sync.scripted_update`（self_update → 磁盘 pin 跑 `setup_host.sh`）。
+2. 新开一个 Codex 会话（`start --episode <EP+1>`），附加说明让它先读上一集 `briefs/<EP>_DISPATCH.md`、按同样条款写
+   `briefs/<EP+1>_DISPATCH.md`（集号与上限改成本集，章节接上一集结束处），再按 §4 写叙事正典与简报并生产；原著做完或到了指定
+   集数就写 `series/SERIES_DONE` 并以 `SERIES_DONE` 结束。
+3. 失败（例如上一集没有派单文件）每小时最多重试一次，并以 `AGENT` / `NEXT_EPISODE_<原因>` 交给代理一次：代理按上面第 2 步的
+   条款手动写派单后 `codex_production.py start --episode <EP+1> --brief $NALU_RUNTIME_ROOT/briefs/<EP+1>_DISPATCH.md`。
+每集结束 `series/STATUS.md` 由 tick / Codex 记录：集号、时长、本机已花费的 Giggle 积分（不是余额）、X2C 集号/状态、默认接受了哪些质量问题。
 
 ## 8. 不做的事
 除 §6 的 X2C 发行外不上传、不发布到任何平台；不 git push；不把 key、Cookie 写进聊天、日志或仓库；不伪造线主原话；不删事务文件。

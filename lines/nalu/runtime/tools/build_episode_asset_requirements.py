@@ -84,6 +84,8 @@ from __future__ import annotations
 import sys as _sys, pathlib as _pathlib
 _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))  # nalu_paths lives in tools/
 import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (env or auto-detect)
+import render_style as _render_style  # per-series live_action | anime
+import character_distinctness as _distinct  # face-structure contrast between characters (2026-11-19)
 import argparse
 import hashlib
 import json
@@ -312,21 +314,26 @@ def gsm_elements(room: dict[str, Any]) -> list[str]:
 # --------------------------------------------------------------------------- #
 # prompt bodies — byte-exact E01 format
 # --------------------------------------------------------------------------- #
-def style_block(vcc: dict[str, Any]) -> str:
+def style_block(vcc: dict[str, Any], render_style: str | None = None) -> str:
     palette = vcc["palette_system"]
+    anime = _render_style.normalise(render_style) == _render_style.ANIME
     return "\n".join([
         f"【视觉文化档案】{vcc['profile_id']}",
         f"世界：{vcc['story_world']}",
         f"美术：{vcc['production_design']}",
         f"色彩：底色{palette['base']}；点色{palette['accent']}；肤色{palette['skin']}",
         f"光线：{vcc['lighting_language']}",
-        f"质感：{vcc['image_texture']}",
+        f"质感：{_render_style.IMAGE_TEXTURE_ZH if anime else vcc['image_texture']}",
         "画幅：9:16 竖构图。画面内不得出现任何文字、字幕、水印、logo。",
         "【严格禁止】" + "；".join(vcc["forbidden_influences"]),
+        *([_render_style.IMAGE_STYLE_BLOCK_ZH] if anime else []),
     ])
 
 
-def character_prompt(row: dict[str, Any], wardrobe_desc: str, style: str) -> tuple[str, str]:
+def character_prompt(row: dict[str, Any], wardrobe_desc: str, style: str,
+                     contrast: str = "") -> tuple[str, str]:
+    """``contrast``: the face-structure contrast paragraph (character_distinctness.contrast_block, line owner
+    2026-11-19: two characters of one episode came out with the same face); '' keeps the earlier body."""
     spec = row["specification"]
     cid = row["asset_id"]
     source_action = (
@@ -346,13 +353,15 @@ def character_prompt(row: dict[str, Any], wardrobe_desc: str, style: str) -> tup
         "均匀柔和的正面照明，仅为记录五官与形体，不做戏剧化打光。"
         "全身直立，双手自然垂放，面部无遮挡，发际线与耳廓可见。",
         "身份锁定要素必须清晰可辨：脸型骨骼、发型、眼型、肤色、体型。",
+        *([contrast] if contrast else []),
         "",
         style,
     ])
     return body, source_action
 
 
-def location_prompt(row: dict[str, Any], place: dict[str, Any], room: dict[str, Any], style: str) -> tuple[str, str]:
+def location_prompt(row: dict[str, Any], place: dict[str, Any], room: dict[str, Any], style: str,
+                    render_style: str | None = None) -> tuple[str, str]:
     spec = row["specification"]
     loc = row["asset_id"]
     lighting = spec["lighting_variants_required"][0]
@@ -362,7 +371,8 @@ def location_prompt(row: dict[str, Any], place: dict[str, Any], room: dict[str, 
         f"【场景基准参考图】{row['label']}（{loc}）",
         f"所属空间图：{place['global_space_map_id']} / 房间 {room['room_id']}",
         "第一张参考图是本地渲染的俯视拓扑图，只作为空间布局与相对位置的依据；"
-        "输出必须是实拍质感的场景照片，不得画成地图、示意图、平面图或带任何标注线条。",
+        + (_render_style.LOCATION_OUTPUT_ZH if _render_style.normalise(render_style) == _render_style.ANIME else
+           "输出必须是实拍质感的场景照片，不得画成地图、示意图、平面图或带任何标注线条。"),
         "",
         source_action,
         "",
@@ -431,6 +441,7 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
     contract = load_json(contract_path)
     manifest = load_json(manifest_path)
     vcc = contract["visual_culture_contract"]
+    render_style = _render_style.resolve_runtime(episode, contract=contract)
     overlay = load_json(Path(args.overlay).resolve()) if args.overlay else {}
     if overlay and overlay.get("schema") != OVERLAY_SCHEMA:
         raise SystemExit(f"--overlay schema must be {OVERLAY_SCHEMA}")
@@ -455,8 +466,10 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
         "palette_accent": vcc["palette_system"]["accent"],
         "palette_skin": vcc["palette_system"]["skin"],
         "lighting_language": vcc["lighting_language"],
-        "image_texture": vcc["image_texture"],
+        "image_texture": (_render_style.IMAGE_TEXTURE_ZH if render_style == _render_style.ANIME
+                          else vcc["image_texture"]),
         "forbidden_influences": vcc["forbidden_influences"],
+        **({"render_style": _render_style.ANIME} if render_style == _render_style.ANIME else {}),
     }
 
     chars = {str(row["character_id"]): row for row in contract.get("character_entities") or []}
@@ -793,7 +806,8 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
                             "sentinel": AUTHORING + "ACCENT_PROFILE"})
 
     # ------------------------------------------------------------------ music
-    bgm_contract = contract["audio_contract"]["bgm"]
+    # an omitted bgm declaration is allowed (the line default bed is derived later, nalu_bgm_default; lab E11)
+    bgm_contract = (contract.get("audio_contract") or {}).get("bgm")
     bgm_mode = str(
         (bgm_contract or {}).get("mode")
         or (bgm_contract or {}).get("usage_mode")
@@ -956,10 +970,19 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
     }
 
     # ---------------------------------------------------------------- prompts
-    style = style_block(vcc)
+    style = style_block(vcc, render_style)
     prompts: dict[str, str] = {}
     prompt_rows: list[dict[str, Any]] = []
     reused_ids = {row["asset_id"] for row in reuse_decisions if row["decision"] == "REUSED"}
+    # every character of the episode (new and reused) is a peer the new cards must not resemble
+    cast_rows = []
+    for row in characters:
+        spec = dict(row.get("specification") or {})
+        card_appearance = overlay_get(overlay, "characters", row["asset_id"], "identity_card_appearance")
+        if card_appearance:
+            spec["appearance_ch1"] = card_appearance
+        if not str(row["asset_id"]).startswith("GROUP-"):
+            cast_rows.append(_distinct.cast_row(spec, row["asset_id"]))
     for row in characters:
         cid = row["asset_id"]
         if cid in reused_ids:
@@ -971,7 +994,9 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
         card_row = dict(row, specification=dict(row["specification"]))
         if card_appearance:
             card_row["specification"]["appearance_ch1"] = card_appearance
-        body, action = character_prompt(card_row, card_wardrobe or wardrobe_desc_by_char[cid], style)
+        contrast = ("" if cid.startswith("GROUP-") else
+                    _distinct.contrast_block(_distinct.cast_row(card_row["specification"], cid), cast_rows))
+        body, action = character_prompt(card_row, card_wardrobe or wardrobe_desc_by_char[cid], style, contrast)
         name = prompt_filename(episode, cid)
         prompts[name] = body
         prompt_rows.append({"asset_id": cid, "kind": "CHARACTER", "file": name,
@@ -986,7 +1011,7 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
                             "resolution": "PROMPT_SKIPPED_NO_GLOBAL_SPACE_MAP_ENTRY",
                             "sentinel": AUTHORING + "GLOBAL_SPACE_MAP_PLACE_FOR_LOCATION"})
             continue
-        body, action = location_prompt(row, place_room[0], place_room[1], style)
+        body, action = location_prompt(row, place_room[0], place_room[1], style, render_style)
         name = prompt_filename(episode, loc)
         prompts[name] = body
         prompt_rows.append({"asset_id": loc, "kind": "LOCATION", "file": name,
@@ -1109,6 +1134,16 @@ def extract_overlay(existing_path: Path, episode: str) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- #
+def keep_existing_prompt(path: Path, body: str, rewrite: bool) -> bool:
+    """WRITE-IF-MISSING, except a kept prompt that still carries an AUTHORING_REQUIRED_* sentinel
+    from an earlier incomplete run is a placeholder, not an operator edit: once the fresh body is
+    sentinel-free it is rewritten (fleet device 0841 E08, 2026-11-12: S2 PASS kept a sentinel
+    prompt for CHAR-012 and S3 paid for it)."""
+    if rewrite or not path.is_file():
+        return False
+    return not (AUTHORING in path.read_text(encoding="utf-8") and AUTHORING not in body)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--episode", required=True)
@@ -1165,7 +1200,7 @@ def main() -> int:
                 # 2026-09-13 (E02 identity round): derived prompts are WRITE-IF-MISSING — an operator
                 # correction inside an existing prompt (e.g. 【双树颜色·硬性】) is part of a paid
                 # row's fingerprint and must survive a requirements rebuild.  --rewrite-prompts forces.
-                if (prompt_dir / name).is_file() and not getattr(args, "rewrite_prompts", False):
+                if keep_existing_prompt(prompt_dir / name, body, getattr(args, "rewrite_prompts", False)):
                     prompts_kept.append(name)
                     continue
                 (prompt_dir / name).write_text(body, encoding="utf-8")

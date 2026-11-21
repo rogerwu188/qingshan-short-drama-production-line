@@ -69,6 +69,7 @@ from typing import Any, Callable, Iterable
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import nalu_policy_profile as _policy_profile  # noqa: E402
+import lang_profile as _lang  # noqa: E402  zh/en/ja/ko dialogue-language profile
 
 from nalu_qa_common import (  # noqa: E402
     DIALOGUE_QA_POLICY, ENGINE, REROLL_POLICY, REVIEWER_ID,
@@ -132,6 +133,9 @@ def required_prompt_change_for(reason: str) -> str | None:
     text = str(reason or "")
     if "SPEECH_RATE_UNDER_TARGET" in text:
         return "PERFORMANCE_INSTRUCTION_CHANGE (seq=29 规则 6：换表演指令，不许只改字/秒)"
+    if "combat_execution:" in text:
+        return ("UNIT_REDESIGN_REQUIRED (Roger 2026-11-07：打斗单元接触后两人静止超过 1 秒；按 "
+                "docs/knowledge/FIGHT_DIRECTION_PLAYBOOK.md 重设计该单元的节拍与首帧，同一提示词不得重投)")
     if any(code in text for code in CONSTRAINT_IGNORED_CODES):
         return ("PROMPT_OR_DESIGN_CHANGE_REQUIRED (Roger 2026-10-29：约束已在提示词里、模型无视，同一提示词不得重投；"
                 "先评估裁切/遮蔽后处理，再改构图或换模型，都不行才交线主决定)")
@@ -195,6 +199,27 @@ ALLOWED_BASIC_PLOT = ("episode_scene_correspondence", "principal_character_prese
                       # seq=19 (E04 review): contract-holds questions answered by the reviewer
                       "action_outcome_visible", "antagonist_motive_readable",
                       "new_entity_purpose_readable")
+#: Roger 2026-11-07: the one measured fight check (COMBAT units only; FAIL -> writer redesign, never auto reroll)
+ALLOWED_COMBAT = ("combat_execution",)
+COMBAT_KINDS = {"COMBAT", "ACTION_COMBAT", "FIGHT", "COMBAT_IMPULSE", "COMBAT_EXCHANGE"}
+
+
+def is_combat_unit(shot_ids: Iterable[str], shots: dict[str, Any]) -> bool:
+    return any(str(((((shots.get(sid) or {}).get("prompt_spec") or {}).get("action") or {}).get("action_kind"))
+                   or "").strip().upper() in COMBAT_KINDS for sid in shot_ids)
+
+
+def combat_execution(media: Path, out_dir: Path, unit_id: str) -> dict[str, Any]:
+    try:
+        check = engine_module("combat_execution_check")
+        result = check.measure(media)
+    except Exception as exc:  # noqa: BLE001 - never a PASS when the measurer cannot run
+        result = {"check": "combat_execution", "status": "NOT_MEASURED",
+                  "reason": f"MEASURER_ERROR:{type(exc).__name__}", "on_fail": "PLOT_REVIEW_DECIDES"}
+    write_json(out_dir / f"{unit_id}_combat_execution.json", result)
+    return result
+
+
 TARGET = {"width": 720, "height": 1280, "aspect_ratio": "9:16",
           "video_codec": {"h264", "hevc"}, "audio_sample_rate": DELIVERY_SAMPLE_RATE_HZ}
 ACCEPTED_UNIT_SAMPLE_RATES = set((POSTGEN_POLICY or {}).get("accepted_unit_sample_rates_hz")
@@ -220,12 +245,59 @@ def missing_plot_review_checks(policy: dict[str, Any]) -> tuple[dict[str, Any], 
 #: strings the model emits when there is no speech; never treated as Mandarin dialogue
 ASR_HALLUCINATION_PATTERNS = ("字幕", "by索", "索兰娅", "独播", "YoYo", "Television",
                               "Exclusive", "订阅", "点赞", "转发", "明镜", "Amara",
-                              "subtitle", "谢谢观看", "请不吝")
+                              "subtitle", "谢谢观看", "请不吝",
+                              # whisper's song-credit boilerplate on music/ambience (lab 化缘 E01-VU-008: 「詞曲 李宗盛」)
+                              "词曲", "詞曲", "作词", "作詞", "李宗盛")
 DURATION_TOLERANCE_SECONDS = 0.35
 #: MiniMax-H3 returns clips somewhat longer than requested (400334 《画皮》 E01, 2026-10-16: twelve 4 s units
 #: came back 4.459 s, all FAIL at +-0.35 s, and the failed-unit redesign has no paid route).  For an H3 raster
 #: (768-wide portrait) an overrun up to this much is accepted; an underrun keeps the normal tolerance.
 H3_DURATION_OVERRUN_SECONDS = 0.6
+#: MiniMax-H3 native rasters per resolution (owner 2026-11-12: 480p from each device's next episode).
+#: 768p was delivered as 768x1344 (E02, 2026-10-14); older builders assumed 768x1366.  No source states the
+#: exact 480p raster, so 480p is accepted as a portrait frame whose short edge is 480 +- this tolerance and
+#: whose height/width is 9:16-ish (the 768p deliveries span 1.75..1.78); the observed raster is recorded.
+H3_SHORT_EDGE_TOLERANCE_PX = 16
+H3_PORTRAIT_RATIO_RANGE = (1.70, 1.80)
+
+
+def h3_native_raster(width: int, height: int, resolution: str | None = None) -> bool:
+    """True for MiniMax-H3's native output at ``resolution`` (``None``: either 480p or 768p)."""
+    if resolution not in (None, "480p", "768p"):
+        return False
+    if resolution in (None, "768p") and width == 768 and 1336 <= height <= 1374:
+        return True
+    if resolution in (None, "480p") and width > 0 and abs(width - 480) <= H3_SHORT_EDGE_TOLERANCE_PX:
+        low, high = H3_PORTRAIT_RATIO_RANGE
+        return low <= height / width <= high
+    return False
+
+
+def h3_delivered_above_episode(width: int, height: int, resolution: str | None) -> str | None:
+    """"768p" when a 480p episode's clip came back as the provider's larger native 768p raster, else None.
+
+    Fleet device ...0334 E03 (2026-11-14): 31 units requested at 480p (episode lock, manifest and every
+    transaction say 480p) were all delivered 768x1344.  The technical check failed every one of them on
+    resolution (and the 4 s units on the H3 duration overrun, which is only accepted for a native raster);
+    post-generation QA has no acceptance-order route, so the only way forward was 31 paid redos of clips
+    that are not defective.  A delivery ABOVE the episode's resolution is a native H3 clip: the final cut is
+    rescaled to the delivery raster either way.  The other direction stays a failure (a 768p episode never
+    takes a 480p clip)."""
+    if resolution == "480p" and h3_native_raster(width, height, "768p"):
+        return "768p"
+    return None
+
+
+def episode_h3_resolution(episode: str) -> str | None:
+    """The episode's fixed H3 resolution (nalu_video_model); None for SD2 or when it cannot be resolved
+    (the lock/selection gates own that failure -- QA then accepts either H3 raster as before)."""
+    try:
+        import nalu_video_model as _vm
+        if _vm.episode_video_model(episode) != _vm.H3:
+            return None
+        return _vm.episode_video_resolution(episode)
+    except Exception:  # noqa: BLE001 - measuring never depends on the selection being healthy
+        return None
 AV_SYNC_TOLERANCE_SECONDS = 0.25
 #: bounded per-unit parallelism for the FREE measurers (ffmpeg/ffprobe subprocesses, the
 #: faster-whisper gate subprocess, the contact sheet).  Every unit's work is independent and
@@ -329,7 +401,8 @@ def pacing_policy(episode: str) -> dict[str, Any]:
 def technical_checks(unit_id: str, media: Path, planned_duration: float | None,
                      out_dir: Path, designed_shot_count: int = 1,
                      pacing: dict[str, Any] | None = None,
-                     asr_segments: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+                     asr_segments: list[dict[str, Any]] | None = None,
+                     h3_resolution: str | None = None) -> dict[str, Any]:
     """The 12 allowed technical checks, each from a real measurement.
 
     asr_segments — the unit's measured speech segments (dialogue_check runs FIRST in measure()
@@ -371,7 +444,9 @@ def technical_checks(unit_id: str, media: Path, planned_duration: float | None,
                planned_seconds=None, note="no planned duration declared for this unit")
     else:
         delta = abs(duration - float(planned_duration))
-        h3_raster = bool(video) and int(video.get("width") or 0) == 768 and 1336 <= int(video.get("height") or 0) <= 1374
+        _w, _h = (int(video.get("width") or 0), int(video.get("height") or 0)) if video else (0, 0)
+        h3_raster = bool(video) and (h3_native_raster(_w, _h, h3_resolution)
+                                     or h3_delivered_above_episode(_w, _h, h3_resolution) is not None)
         over = duration - float(planned_duration)
         ok = delta <= DURATION_TOLERANCE_SECONDS or (h3_raster and 0 < over <= H3_DURATION_OVERRUN_SECONDS)
         record("duration", "PASS" if ok else "FAIL",
@@ -384,11 +459,22 @@ def technical_checks(unit_id: str, media: Path, planned_duration: float | None,
     height = int(video.get("height") or 0) if video else 0
     # native unit rasters: seedance-2.0-pro 720p = 720x1280; MiniMax-H3 768p was delivered as 768x1344 on
     # the first H3 episode (E02, 2026-10-14) — the engine's earlier H3 builders assumed 768x1366, so any
-    # 768-wide portrait frame between the two is accepted.  The final cut is rescaled to TARGET either way.
-    h3_native = width == 768 and 1336 <= height <= 1374
+    # 768-wide portrait frame between the two is accepted; MiniMax-H3 480p (owner 2026-11-12, new episodes)
+    # is a 9:16 portrait with a 480 short edge (h3_native_raster).  Only the episode's own H3 resolution is
+    # accepted when it is known.  The final cut is rescaled to TARGET either way.
+    delivered_above = h3_delivered_above_episode(width, height, h3_resolution)
+    h3_native = h3_native_raster(width, height, h3_resolution) or delivered_above is not None
     native_ok = (width, height) == (TARGET["width"], TARGET["height"]) or h3_native
+    h3_expected = {"768p": "768x1344..1366", "480p": "480(+-16)x(1.70..1.80 x width)"}
     record("resolution", "PASS" if native_ok else "FAIL", measured=f"{width}x{height}",
-           expected=f"{TARGET['width']}x{TARGET['height']} (SD2) or 768x1344..1366 (MiniMax-H3)")
+           expected=(f"{TARGET['width']}x{TARGET['height']} (SD2) or "
+                     + (f"{h3_expected[h3_resolution]} (MiniMax-H3 {h3_resolution})" if h3_resolution in h3_expected
+                        else "768x1344..1366 / 480p 9:16 (MiniMax-H3)")),
+           **({"h3_resolution": h3_resolution} if h3_resolution else {}),
+           **({"observed_native_raster": f"{width}x{height}"} if h3_native else {}),
+           **({"delivered_above_episode_resolution": delivered_above,
+               "note": "provider delivered its larger native raster for a 480p request; accepted, "
+                       "the final cut is rescaled"} if delivered_above else {}))
     ratio = (width / height) if height else 0.0
     expected_ratio = TARGET["width"] / TARGET["height"]
     record("aspect_ratio", "PASS" if abs(ratio - expected_ratio) < 0.01 or h3_native else "FAIL",
@@ -580,12 +666,37 @@ def _t2s(text: str) -> str:
 #: already written) — a recorded gate_exit_code that must not vary run to run.
 _ASR_LOCK = threading.RLock()
 _WHISPER = None
+#: ja / ko models (ja prefers a locally installed "medium", owner 2026-11-18), keyed by model reference;
+#: zh / en keep the single historical "small" instance above
+_WHISPER_BY_MODEL: dict[str, Any] = {}
 
 
-def _whisper_model_locked():
+def _whisper_model_name(language: str = "zh") -> str:
+    if language not in ("ja", "ko"):
+        return "small"
+    try:
+        from portable_runtime import language_whisper_model_name  # engine tools/ on sys.path
+    except ImportError:  # pragma: no cover
+        try:
+            sys.path.insert(0, str(ENGINE / "tools"))
+            from portable_runtime import language_whisper_model_name
+        except ImportError:
+            return "small"
+    return language_whisper_model_name(language)
+
+
+def _whisper_model_locked(language: str = "zh"):
     """The in-process faster-whisper model, loaded once.  Call with _ASR_LOCK held; the
     model is used from that lock only (the transcribe generator does its work on iteration)."""
     global _WHISPER
+    if language in ("ja", "ko"):
+        name = _whisper_model_name(language)
+        if name == "small" and _WHISPER is not None:
+            return _WHISPER
+        if name not in _WHISPER_BY_MODEL:
+            from faster_whisper import WhisperModel  # type: ignore
+            _WHISPER_BY_MODEL[name] = WhisperModel(name, device="cpu", compute_type="int8")
+        return _WHISPER_BY_MODEL[name]
     if _WHISPER is None:
         from faster_whisper import WhisperModel  # type: ignore
         _WHISPER = WhisperModel("small", device="cpu", compute_type="int8")
@@ -597,9 +708,11 @@ def _has_chinese(value: str) -> bool:
 
 
 def _has_speech_text(value: str, language: str = "zh") -> bool:
-    """zh: any CJK ideograph; en: any Latin letter."""
+    """zh: any CJK ideograph; en: any Latin letter; ja: kana or kanji; ko: Hangul."""
     if language == "en":
         return any(("a" <= ch <= "z") or ("A" <= ch <= "Z") for ch in value)
+    if language in ("ja", "ko"):
+        return bool(_lang.normalise(value, language))
     return _has_chinese(value)
 
 
@@ -610,7 +723,7 @@ def _script_normalise(text: str, language: str = "zh") -> str:
 
 def _speech_codes(language: str = "zh") -> dict[str, str]:
     """The source_video_dialogue_gate failure codes for this language."""
-    if language == "en":
+    if language in ("en", "ja", "ko"):  # source_video_dialogue_gate reports the language-neutral codes
         return {"missing": "native_speech_missing",
                 "unexpected": "unexpected_native_speech_present"}
     return {"missing": "native_mandarin_speech_missing",
@@ -622,7 +735,7 @@ def _verify_no_speech(media: Path, language: str = "zh") -> dict[str, Any]:
     try:
         rows = []
         with _ASR_LOCK:
-            model = _whisper_model_locked()
+            model = _whisper_model_locked(language)
             segments, _info = model.transcribe(str(media), language=language, beam_size=5, vad_filter=True,
                                                word_timestamps=True)
             for seg in segments:
@@ -704,7 +817,7 @@ def _rate_segments(media: Path, segments: list[dict[str, Any]],
         return rows
     try:
         with _ASR_LOCK:
-            model = _whisper_model_locked()
+            model = _whisper_model_locked(language)
             segs, _info = model.transcribe(str(media), language=language, beam_size=1, vad_filter=True,
                                            word_timestamps=True)
             timed = [{"start": round(float(seg.start), 2), "end": round(float(seg.end), 2),
@@ -724,7 +837,7 @@ def _reverify_dialogue(media: Path, expected_texts: list[str], language: str = "
     import re as _re
     try:
         with _ASR_LOCK:
-            model = _whisper_model_locked()
+            model = _whisper_model_locked(language)
             segments, _info = model.transcribe(str(media), language=language, beam_size=1, vad_filter=True,
                                                word_timestamps=True)
             rows = [{"start": round(float(seg.start), 2), "end": round(float(seg.end), 2),
@@ -734,7 +847,7 @@ def _reverify_dialogue(media: Path, expected_texts: list[str], language: str = "
                     for seg in segments]
     except Exception as exc:  # noqa: BLE001
         return {"status": "REVERIFY_FAILED", "error": f"{type(exc).__name__}: {exc}", "recall": None}
-    transcript = (" " if language == "en" else "").join(r["text"] for r in rows)
+    transcript = (" " if language == "en" else _lang.profile(language).joiner).join(r["text"] for r in rows)
     if any(pat.lower() in transcript.lower() for pat in ASR_HALLUCINATION_PATTERNS):
         return {"status": "STILL_HALLUCINATION", "transcript": transcript, "segments": rows, "recall": 0.0}
     from collections import Counter
@@ -747,6 +860,18 @@ def _reverify_dialogue(media: Path, expected_texts: list[str], language: str = "
         hit = sum(min(n, cg.get(w, 0)) for w, n in ce.items())
         return {"status": "REVERIFIED", "method": "faster-whisper small int8, language=en, beam_size=1, vad_filter=True; lowercase word recall",
                 "transcript": transcript, "segments": rows, "recall": round(hit / max(1, len(exp_w)), 3)}
+    if language in ("ja", "ko"):
+        # character recall on the lang_profile normalisation (ja: katakana -> hiragana, never t2s;
+        # ko: Hangul syllables, word spaces dropped)
+        exp = _lang.normalise("".join(expected_texts), language); got = _lang.normalise(transcript, language)
+        if not exp:
+            return {"status": "NO_EXPECTED_TEXT", "transcript": transcript, "segments": rows, "recall": None}
+        ce, cg = Counter(exp), Counter(got)
+        hit = sum(min(n, cg.get(ch, 0)) for ch, n in ce.items())
+        return {"status": "REVERIFIED",
+                "method": f"faster-whisper {_whisper_model_name(language)} int8, language={language}, beam_size=1, "
+                          "vad_filter=True; character recall after lang_profile normalisation",
+                "transcript": transcript, "segments": rows, "recall": round(hit / max(1, len(exp)), 3)}
     clean = lambda t: _re.sub(r"[^\u4e00-\u9fff0-9a-zA-Z]", "", _t2s(str(t)))
     exp = clean("".join(expected_texts)); got = clean(transcript)
     if not exp:
@@ -771,8 +896,9 @@ def dialogue_check(unit_id: str, media: Path, expected_dialogue: list[dict[str, 
     # (2026-09-13: "秦铭：陆哥。" vs transcript "陆哥" scored 0.5 and rejected E01-VU-011)
     def spoken_only(value: Any) -> str:
         text = str(value or "")
-        if language == "en":
-            # English plots write "Name: line" (ASCII colon); names run longer than CJK names.
+        if language in ("en", "ja", "ko"):
+            # English plots write "Name: line" (ASCII colon); names run longer than CJK names
+            # (Japanese / Korean plots may use either colon).
             head = text[:32]
             for mark in ("：", ":"):
                 if mark in head:
@@ -788,7 +914,10 @@ def dialogue_check(unit_id: str, media: Path, expected_dialogue: list[dict[str, 
             "--video", media, "--dialogue-json", dialogue_json, "--out", report,
             "--minimum-recall", minimum_recall, "--ffprobe", require_ffprobe(),
             "--language", language]
-    if asr.get("model"):
+    if language in ("ja", "ko"):
+        # the policy's "small" is the zh / en model; ja prefers a locally installed "medium" (owner 2026-11-18)
+        argv += ["--model", _whisper_model_name(language)]
+    elif asr.get("model"):
         argv += ["--model", asr["model"]]
     if not expected_dialogue:
         argv += ["--require-no-dialogue"]
@@ -798,6 +927,7 @@ def dialogue_check(unit_id: str, media: Path, expected_dialogue: list[dict[str, 
     failures = list(payload.get("failures") or [])
     adjudications: list[dict[str, Any]] = []
     machine_adjudications: list[dict[str, Any]] = []
+    advisories: list[str] = []
     # nalu D-18a: whisper emits traditional characters at times (陸哥 / 讓我看一看); an
     # orthographic variant is RECORDED, never rejected (policy) — normalise t2s first.
     t2s = _script_normalise(str(payload.get("transcript") or ""), language)
@@ -814,6 +944,16 @@ def dialogue_check(unit_id: str, media: Path, expected_dialogue: list[dict[str, 
         machine_adjudications.append(verify)
         if verify.get("real_speech_segments") == []:
             failures = [v for v in failures if v != codes["unexpected"]]
+        elif verify.get("real_speech_segments"):
+            # H3 murmurs in some silent units although the prompt says nobody speaks (fleet 2026-11-13, 10
+            # devices).  A reroll repeats the same prompt; the murmur is muted on the native cut at S7 instead
+            # (tools/silent_unit_stray_speech.py, free).  Recorded, not rejected, while it is a minority of the clip.
+            stray = engine_module("silent_unit_stray_speech").assess(
+                verify["real_speech_segments"], payload.get("duration_seconds"))
+            machine_adjudications.append(stray)
+            if stray["mutable"]:
+                failures = [v for v in failures if v != codes["unexpected"]]
+                advisories.append(f"dialogue:{codes['unexpected']}:MUTED_AT_S7:{stray['speech_seconds']:g}s")
     # nalu D-18d (E04 VU-012): the engine gate primes whisper with initial_prompt=<expected text>;
     # on some clips that primed decode degenerates to a single replacement char ("\ufffd") and the
     # gate reports native_mandarin_speech_missing although the line is spoken.  Re-verify with an
@@ -823,7 +963,7 @@ def dialogue_check(unit_id: str, media: Path, expected_dialogue: list[dict[str, 
             and not _has_speech_text(str(payload.get("transcript") or ""), language):
         verify = _verify_no_speech(media, language)
         gate = engine_module("source_video_dialogue_gate")
-        joiner = " " if language == "en" else ""
+        joiner = " " if language == "en" else _lang.profile(language).joiner
         expected_join = joiner.join(spoken_only(row.get("spoken_text")) for row in expected_dialogue)
         second = joiner.join(r["text"] for r in (verify.get("segments") or []))
         second_recall = gate.recall(expected_join, _script_normalise(second, language), language) if second else 0.0
@@ -904,6 +1044,8 @@ def dialogue_check(unit_id: str, media: Path, expected_dialogue: list[dict[str, 
         "gate_report": str(report),
         "gate_status": payload.get("status"),
         "failures": failures,
+        "advisories": advisories,
+        "duration_seconds": payload.get("duration_seconds"),
         "machine_adjudications": machine_adjudications,
         "homophone_adjudications": adjudications,
         "homophone_rule": "RECORDED_NOT_REJECTED",
@@ -1024,7 +1166,7 @@ def build_reroll_requests(episode: str, rejected: list[dict[str, Any]],
 def run_scope_gate(episode: str, out: Path) -> dict[str, Any]:
     argv = [VENV, ENGINE / "tools/post_generation_qa_scope_gate.py",
             "--episode", episode, "--out", out]
-    for check in (*ALLOWED_TECHNICAL, *ALLOWED_BASIC_PLOT):
+    for check in (*ALLOWED_TECHNICAL, *ALLOWED_BASIC_PLOT, *ALLOWED_COMBAT):
         argv += ["--check", check]
     completed = _run(argv, timeout=300)
     return {"exit_code": completed.returncode, "report": str(out),
@@ -1052,11 +1194,16 @@ def run(episode: str, *, review_path: Path | None = None,
     wanted = [uid for uid in sorted(plot_items) if not units or uid in set(units)]
 
     scope = run_scope_gate(episode, p.postgen_dir / f"{episode}_POST_GENERATION_QA_SCOPE.json")
+    h3_resolution = episode_h3_resolution(episode)
 
     import unit_voice_consistency as _uvc
     voice_check_active = _uvc.active_for(episode)
     voice_cast = (read_json(p.voice_cast, {}) or {}) if voice_check_active else {}
     name_to_id = exp.character_name_to_id() if voice_check_active else {}
+    # before VOICE_TIMBRE_LOCK's active episode the same free measurement still runs, advisory only, for the
+    # VOICE_GENDER_MISMATCH flag (2026-11-20: JA-01 E02 had no voice check at all)
+    gender_cast = voice_cast if voice_check_active else (read_json(p.voice_cast, {}) or {})
+    gender_names = name_to_id if voice_check_active else (exp.character_name_to_id() if gender_cast else {})
 
     plot_by_unit: dict[str, dict[str, Any]] = {}
     submitted = read_json(review_path) if review_path else None
@@ -1083,6 +1230,9 @@ def run(episode: str, *, review_path: Path | None = None,
             reused = reuse_measurement(out_dir / f"{unit_id}_POST_GENERATION_QA.json", fingerprint)
             if reused is not None:
                 reused["measurement_fingerprint"] = fingerprint
+                reused["combat"] = (combat_execution(media, out_dir, unit_id)
+                                    if is_combat_unit(expectations.get("editorial_shot_ids") or [], exp.shots)
+                                    else None)
                 return reused
         # nalu D-28: dialogue first — its speech segments make the static-hold measurement
         # speech-aware (a held frame under a spoken line is not an unmotivated static hold).
@@ -1092,7 +1242,8 @@ def run(episode: str, *, review_path: Path | None = None,
                                      expectations.get("duration_seconds"), out_dir,
                                      designed_shot_count=len(expectations.get("editorial_shot_ids") or []) or 1,
                                      pacing=pacing_policy(episode),
-                                     asr_segments=dialogue.get("segments") or None)
+                                     asr_segments=dialogue.get("segments") or None,
+                                     h3_resolution=h3_resolution)
         sheet = contact_sheet(unit_id, media, out_dir)
         # SUPERVISOR_ORDERS seq=29 规则 6: realised cps from the SAME ASR segments vs the director's
         # per-shot target — MINOR is recorded, BLOCKER joins the reroll flow (no new capture, no new gate).
@@ -1110,9 +1261,22 @@ def run(episode: str, *, review_path: Path | None = None,
                                     expectations.get("expected_dialogue") or [], voice_cast, name_to_id,
                                     language=language)
             write_json(out_dir / f"{unit_id}_voice_consistency.json", voice)
+        elif gender_cast and (expectations.get("expected_dialogue") or []):
+            try:
+                probe = _uvc.check_unit(unit_id, media, dialogue.get("segments") or [],
+                                        expectations.get("expected_dialogue") or [], gender_cast, gender_names,
+                                        language=language)
+                voice = {**{k: probe.get(k) for k in ("schema", "unit_id", "speakers", "gender_flags")},
+                         "status": "ADVISORY_ONLY", "failures": [], "unverified": [],
+                         "failures_not_enforced": probe.get("failures") or []}
+                write_json(out_dir / f"{unit_id}_voice_consistency.json", voice)
+            except Exception as exc:  # noqa: BLE001 - advisory measurement never blocks
+                voice = {"status": "ADVISORY_ONLY", "failures": [], "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+        combat = (combat_execution(media, out_dir, unit_id)
+                  if is_combat_unit(expectations.get("editorial_shot_ids") or [], exp.shots) else None)
         return {"media": media, "media_sha256": media_sha, "measurement_fingerprint": fingerprint,
                 "technical": technical, "dialogue": dialogue, "sheet": sheet, "speech_rate": speech_rate,
-                "voice": voice, "reused_from": None}
+                "voice": voice, "combat": combat, "reused_from": None}
 
     try:
         engine_module("run_regression_ci")   # import once, before the pool
@@ -1181,6 +1345,10 @@ def run(episode: str, *, review_path: Path | None = None,
                                    original_tier="BLOCKER",
                                    policy="WEAK_POSTGEN_SPEECH_RATE_ADVISORY")
         reasons.extend(plot_failures)
+        combat = measured[unit_id].get("combat")
+        if combat and combat.get("status") == "FAIL":
+            reasons.extend(f"combat_execution:{code}:{combat.get('longest_still_seconds')}s"
+                           for code in combat.get("reasons") or ["COMBAT_TABLEAU_STILL"])
         voice = measured[unit_id].get("voice")
         if voice and voice.get("status") == "FAIL":
             reasons.extend(f"voice:{value}" for value in voice.get("failures") or [])
@@ -1213,9 +1381,15 @@ def run(episode: str, *, review_path: Path | None = None,
             # None = check not active for this episode (VOICE_TIMBRE_LOCK active_from_episode);
             # UNVERIFIED is recorded as an advisory, never as a pass.
             "voice_consistency_qa": voice,
-            "advisories": ([f"{speech_rate['code']}:{speech_rate.get('ratio')}" ] if speech_rate.get("tier") in {"MINOR", "ADVISORY"} else [])
+            # Roger 2026-11-07: None = not a COMBAT unit; NOT_MEASURED = pose backend missing (plot review decides)
+            "combat_execution_qa": combat,
+            "advisories": list(dialogue.get("advisories") or [])
+                          + ([f"{speech_rate['code']}:{speech_rate.get('ratio')}" ] if speech_rate.get("tier") in {"MINOR", "ADVISORY"} else [])
                           + ([f"voice:UNVERIFIED:{value}" for value in voice.get("unverified") or []]
-                             if voice and voice.get("status") == "UNVERIFIED" else []),
+                             if voice and voice.get("status") == "UNVERIFIED" else [])
+                          + [f"voice:{value}" for value in (voice or {}).get("gender_flags") or []]
+                          + ([f"combat_execution:NOT_MEASURED:{combat.get('reason')}"]
+                             if combat and combat.get("status") == "NOT_MEASURED" else []),
             "postgen_profile": POSTGEN_PROFILE,
             "postgen_policy": POSTGEN_POLICY,
             "basic_plot_qa": {
@@ -1475,7 +1649,7 @@ def main() -> int:
     rn.add_argument("--remeasure", action="store_true",
                     help="measure every unit again even when its clip and inputs are unchanged")
     rn.add_argument("--unit", action="append", default=[])
-    rn.add_argument("--language", choices=("zh", "en"), default="zh",
+    rn.add_argument("--language", choices=("zh", "en", "ja", "ko"), default="zh",
                     help="dialogue language resolved by nalu_pipeline (default zh)")
     args = parser.parse_args()
 
@@ -1508,10 +1682,11 @@ def main() -> int:
             engine_module("run_regression_ci")   # import once, before the pool
         except Exception:  # noqa: BLE001
             pass
+        h3_resolution = episode_h3_resolution(args.episode)
         measured = parallel_map(lambda unit_id: technical_checks(
             unit_id, unit_media(args.episode, unit_id),
             units[unit_id]["expectations"].get("duration_seconds"),
-            p.postgen_dir / unit_id), wanted)
+            p.postgen_dir / unit_id, h3_resolution=h3_resolution), wanted)
         out = [{"unit_id": unit_id, **measured[unit_id]} for unit_id in wanted]
         print(json.dumps({"units": [{"unit_id": row["unit_id"], "status": row["status"],
                                      "failures": row["failures"][:6]} for row in out]},

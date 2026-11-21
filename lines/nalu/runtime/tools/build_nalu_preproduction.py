@@ -23,14 +23,19 @@ from __future__ import annotations
 import sys as _sys, pathlib as _pathlib
 _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))  # nalu_paths lives in tools/
 import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (env or auto-detect)
+import studio_asset_resolve as _studio  # studio asset library: recorded sha256 -> local original (S6 video refs)
 import nalu_policy_profile as _policy_profile
 import nalu_series_scope as _series_scope
 import nalu_prompt_rules as _npr
+import lang_profile as _lang  # zh/en/ja/ko dialogue-language profile
+import render_style as _render_style  # per-series live_action | anime
 if str(_pathlib.Path(__file__).resolve().parents[4] / "tools") not in _sys.path:
     _sys.path.append(str(_pathlib.Path(__file__).resolve().parents[4] / "tools"))
 import voice_over_narration as _vo  # V.O. narration: VOICE_ONLY_NO_PLATE lines stay out of the video
 from creature_voice_contract import native_creature_references, needs_human_identity_plate
 from prop_state_contract import prop_visible_at_entry
+
+import performance_variety as _pv  # PERFORMANCE_VARIETY_V1: varied physical business per dialogue beat
 import argparse
 import copy
 import hashlib
@@ -61,8 +66,11 @@ VIDEO_MODEL_CONTRACTS = {
         "aspect_ratio": "9:16",
         "route": "STANDARD_MULTI_REFERENCE",
     },
-    # configs/VIDEO_MODEL_CAPABILITY_REGISTRY_v1.json MINIMAX_H3_GIGGLE: 768p, 3-15 s, <=9 images,
+    # configs/VIDEO_MODEL_CAPABILITY_REGISTRY_v1.json MINIMAX_H3_GIGGLE: 480p/768p, 3-15 s, <=9 images,
     # audio references as public HTTPS URLs only.  The final cut is still rendered at 720x1280.
+    # resolution / native_raster below are the legacy (768p) values; select_video_model() overwrites them with
+    # the episode's own fixed resolution (nalu_video_model.episode_video_resolution, owner 2026-11-12: 480p
+    # from each device's next episode, 768p for every episode already started).
     "MiniMax-H3": {
         "model": "MiniMax-H3",
         "model_registry_key": "MINIMAX_H3_GIGGLE",
@@ -74,6 +82,18 @@ VIDEO_MODEL_CONTRACTS = {
 }
 # Selected per episode in main() (select_video_model); module default keeps legacy behaviour.
 MODEL_CONTRACT = dict(VIDEO_MODEL_CONTRACTS["seedance-2.0-pro"])
+
+
+def video_space_scene_override(task_map: dict[str, Any]) -> dict[str, str]:
+    """Carry a cross-cut shot's ``space_scene_id`` from its rendered subspace task into the S6 video task.
+
+    The video task copies the override scene's global map / room / zone, and
+    tools/global_space_layout_gate.py resolves the mapping by ``space_scene_id or scene_id``;
+    without it the complete-map gate checks those ids against the narrative scene and fails
+    (field E06 2026-11-12, VU014).
+    """
+    value = str(task_map.get("space_scene_id") or "")
+    return {"space_scene_id": value} if value else {}
 
 
 def select_video_model(episode: str) -> dict[str, Any]:
@@ -88,6 +108,10 @@ def select_video_model(episode: str) -> dict[str, Any]:
     K145: no default model.  A new episode without an explicit, supported ``generation.video_model``, or an
     episode whose lock / manifest is unreadable, invalid or conflicting, stops here before anything is
     compiled or locked (nalu_video_model.VideoModelSelectionError).
+
+    The H3 resolution is locked the same way (owner 2026-11-12): the lock records ``resolution`` from
+    ``generation.h3_resolution`` (default 480p) at the first build; an episode started before keeps 768p
+    whatever the engine version or config, so a mid-episode engine update or S2/S6 recompile never mixes.
     """
     import nalu_video_model as _vm
     try:
@@ -97,10 +121,20 @@ def select_video_model(episode: str) -> dict[str, Any]:
         # Always claim: the first write is atomic and exclusive, and an existing lock (also one another
         # build wrote after the read above) wins and is re-checked against the editorial manifest.
         chosen = _vm.claim_video_model(episode, chosen)
+        resolution = _vm.episode_video_resolution(episode)
     except _vm.VideoModelSelectionError as exc:
         raise SystemExit(f"VIDEO_MODEL_SELECTION_BLOCKED {exc}") from exc
     MODEL_CONTRACT.clear()
     MODEL_CONTRACT.update(VIDEO_MODEL_CONTRACTS[chosen])
+    if chosen == _vm.H3:
+        # the episode's fixed resolution (recorded at its first S2 build; 768p for an episode started before)
+        MODEL_CONTRACT["resolution"] = resolution
+        MODEL_CONTRACT["native_raster"] = _vm.H3_NATIVE_RASTERS[resolution]
+        if MODEL_CONTRACT["native_raster"] is None:
+            MODEL_CONTRACT["native_short_edge"] = _vm.H3_NATIVE_SHORT_EDGE[resolution]
+            MODEL_CONTRACT["native_raster_rule"] = ("provider 9:16 portrait output, short edge "
+                                                    f"{_vm.H3_NATIVE_SHORT_EDGE[resolution]}px; exact height "
+                                                    "observed and recorded by post-generation QA")
     return MODEL_CONTRACT
 _OPPOSITE_FACING = {
     "north": "south", "south": "north", "east": "west", "west": "east",
@@ -204,6 +238,34 @@ def slot_point(polygon: list[list[float]], index: int, total: int) -> list[float
     return [round((x0 + x1) / 2, 2), round(y0 + step * (index + 1), 2)]
 
 
+def offscreen_voice_anchor(block: dict[str, Any] | None, task: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Where an off-screen voice owner sits on the map: zone_id / position / facing.
+
+    The space gate (global_space_layout_gate.evaluate_task) requires every blocking row to carry a
+    zone inside the subspace, a position and a facing.  A voice-only speaker has no slot of his own,
+    so he borrows one: a visible character's, else a visible prop's, else the camera's own position
+    in the task's primary zone.  The last two cover an empty insert (no visible cast) that carries
+    an off-screen line: with nobody to borrow from, the row used to be written without a zone and
+    the unit blocked at video preflight with id_zone_position_or_facing_invalid (field device 1144
+    E02-VU-029, 2026-11-13).
+    """
+    block = block or {}
+    for collection in ("characters", "props"):
+        for row in block.get(collection) or []:
+            if row.get("zone_id") and row.get("position") and row.get("facing"):
+                return {key: copy.deepcopy(row[key]) for key in ("zone_id", "position", "facing")}
+    task = task or {}
+    layout = task.get("subspace_layout") or {}
+    zone_id = task.get("zone_id") or next(iter(layout.get("zone_ids") or []), None)
+    position = layout.get("camera_position")
+    if not position and layout.get("polygon"):
+        position = slot_point(layout["polygon"], 0, 1)
+    facing = layout.get("camera_facing")
+    if zone_id and position and facing:
+        return {"zone_id": zone_id, "position": copy.deepcopy(position), "facing": facing}
+    return None
+
+
 def first_clause(text: str) -> str:
     parts = [row for row in re.split(r"[，。？！、；：\n“”‘’\"']+", str(text or "")) if row.strip()]
     return max(parts, key=len).strip() if parts else str(text or "").strip()
@@ -246,7 +308,8 @@ class Engine:
         self.language = "zh"
 
     def set_dialogue_language(self, language: str) -> None:
-        """English dialogue counts words (limit 20) instead of characters (limit 30)."""
+        """English dialogue counts words (limit 20) instead of characters (limit 30); Japanese counts
+        characters and Korean syllables at their own limits (multimodal_character_binding_guard.dialogue_limit)."""
         self.language = language
         if language != "zh":
             self.dialogue_limit = self._dialogue_limit_for(language)
@@ -463,6 +526,18 @@ def authored_character_blocking(shot, mapping, index, cast):
     return result
 
 
+def blocking_cast(spec: dict[str, Any]) -> list[dict[str, Any]]:
+    """Cast rows that get a blocking slot (and so a keyframe plate and an allowed-in-frame entry).
+
+    Not a person hidden at entry, and not an AUTHORED offscreen speaker: bind_dialogue_cast adds an
+    offscreen speaker after this point, but a writer may keep the row in cast with
+    face_visibility=OFFSCREEN_VOICE_ONLY (field E11 2026-11-15, device 1101: the keyframe of an object
+    insert then allowed her in frame and kf_visible_cast_equals_contract could never pass)."""
+    return [row for row in spec.get("cast") or []
+            if row.get("character_id") and row.get("first_frame_visible", True) is not False
+            and str(row.get("face_visibility") or "") != "OFFSCREEN_VOICE_ONLY"]
+
+
 def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
                          episode: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     import camera_grammar_policy as camera_grammar
@@ -470,16 +545,19 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
     used: dict[str, int] = {}
     scenes = {str(row["scene_id"]): row for row in contract.get("scene_states") or []}
     props = [row for row in contract.get("non_character_entities") or []
-             if str(row.get("entity_id") or "").startswith(("PROP-", "SET-"))]  # SET-*: fixed-set plates (火泉) bind like props
+             if str(row.get("entity_id") or "").startswith(("PROP-", "SET-", "CREATURE-", "ANIMAL-"))  # SET-*: fixed-set plates (火泉) bind like props
+             or str(row.get("kind") or "").strip().upper() in {"CREATURE", "ANIMAL"}]  # registered beings (lab 化神 E01 白鹤)
     props_by_id = {str(row["entity_id"]): row for row in contract.get("non_character_entities") or []}
     tasks: list[dict[str, Any]] = []
     rows: list[dict[str, Any]] = []
     for shot in contract.get("shots") or []:
         shot_id = str(shot["shot_id"])
         scene_id = str(shot["scene_id"])
-        mapping = index.scene_map.get(scene_id)
+        # a cross-cut shot borrows another scene's space mapping (contract.shot_scene_overrides[shot].space_scene_id)
+        _ov_scene = str(((contract.get("shot_scene_overrides") or {}).get(shot_id) or {}).get("space_scene_id") or "")
+        mapping = index.scene_map.get(_ov_scene or scene_id)
         if not mapping:
-            raise SystemExit(f"{shot_id}: scene {scene_id} is not mapped by the global space map")
+            raise SystemExit(f"{shot_id}: scene {_ov_scene or scene_id} is not mapped by the global space map")
         place_id = str(mapping["global_space_map_id"])
         room_id = str(mapping["room_id"])
         declared_zones = [str(value) for value in mapping.get("zone_ids") or []]
@@ -522,6 +600,7 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
             (shot.get("prompt_spec") or {}).get("camera_plan"))
             if camera_grammar.active(contract, episode=episode) else None)
 
+        cast = blocking_cast(shot.get("prompt_spec") or {})
         facing = _OPPOSITE_FACING.get(str(camera.get("facing") or "north"), "south")
         char_rows = authored if authored is not None else [{
             "character_id": str(row["character_id"]),
@@ -657,6 +736,7 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
             "tool_type": "image_generation",
             "spatial_layout_stage": "SHOT_KEYFRAME",
             "scene_id": scene_id,
+            **({"space_scene_id": _ov_scene} if _ov_scene else {}),
             "episode": episode,
             "episode_global_space_map_id": index.episode_map_id,
             "global_space_map_id": place_id,
@@ -716,9 +796,9 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
 # editorial seedance manifest (E-4 / E-5 / E-10)
 # --------------------------------------------------------------------------- #
 def _speaker_partition(line: str, language: str = "zh") -> tuple[str, str, str]:
-    """``speaker：text``; English dialogue may also use an ASCII colon."""
+    """``speaker：text``; English / Japanese / Korean dialogue may also use an ASCII colon."""
     speaker, separator, spoken = line.partition("：")
-    if not separator and language == "en":
+    if not separator and language in ("en", "ja", "ko"):
         speaker, separator, spoken = line.partition(":")
     return speaker, separator, spoken
 
@@ -740,7 +820,7 @@ def split_dialogue(dialogue: str, limit: int, length: Any,
         if not separator or length(spoken) <= limit:
             output.append(line)
             continue
-        marks_pattern = r"[，、；。！？,.;!?]" if language == "en" else r"[，、；。！？]"
+        marks_pattern = r"[，、；。！？,.;!?]" if language in ("en", "ja", "ko") else r"[，、；。！？]"
         marks = [match.end() for match in re.finditer(marks_pattern, spoken)]
         target = len(spoken) / 2
         cut = min(marks, key=lambda value: abs(value - target)) if marks else None
@@ -752,7 +832,8 @@ def split_dialogue(dialogue: str, limit: int, length: Any,
             })
             continue
         head, tail = spoken[:cut], spoken[cut:]
-        if language == "en":
+        spaced = language == "en" or _lang.profile(language).joiner == " "  # en / ko write spaces between words
+        if spaced:
             # keep the authored text exactly; only the inter-word space moves to the line break
             head, tail = head.rstrip(" "), spoken[len(head.rstrip(" ")):].lstrip(" ")
         output.append(f"{speaker}：{head}")
@@ -763,7 +844,7 @@ def split_dialogue(dialogue: str, limit: int, length: Any,
             "split_at_character_index": cut,
             "resulting_lines": [f"{speaker}：{head}", f"{speaker}：{tail}"],
             "resulting_spoken_lengths": [length(head), length(tail)],
-            "text_preserved_exactly": (head + tail == spoken if language != "en"
+            "text_preserved_exactly": (head + tail == spoken if not spaced
                                        else " ".join((head + " " + tail).split()) == " ".join(spoken.split())),
             "status": "SPLIT_AT_EXISTING_PUNCTUATION_BOUNDARY",
         })
@@ -969,7 +1050,7 @@ def bind_dialogue_cast(dialogue, cast, entities, language="zh"):
         speaker, separator, spoken = _speaker_partition(line, language)
         if not separator or not speaker.strip():
             raise ValueError("DIALOGUE_SPEAKER_UNRESOLVED")
-        if language == "en":
+        if language in ("en", "ja", "ko"):
             spoken = spoken.lstrip(" ")
         cid = names.get(speaker.strip())
         if not cid:
@@ -1066,9 +1147,77 @@ def _speaking_shot_duration(shot: dict[str, Any], separated_row: tuple[str, list
     if not speaker or speaker in offscreen:
         return authored
     row = _sud.speaking_duration(authored, lines, language, shot.get("dialogue_delivery"))
-    if row["action"] != "UNCHANGED":
+    if row["action"] != "UNCHANGED" or row.get("advisory"):  # a short-line advisory is reported too
         report.append({"shot_id": str(shot.get("shot_id")), **row})
     return float(row["duration_seconds"])
+
+
+def monologue_group_durations(contract: dict[str, Any], separated: dict[str, tuple[str, list[dict[str, Any]]]],
+                              language: str) -> dict[str, dict[str, Any]]:
+    """CAMERA_GRAMMAR_V1 (owner 2026-11-02, lab 化神 E01-VU-002): one speaker's consecutive on-screen lines joined by
+    an authored CONTINUOUS_ACTION in one unchanged locked setup are one take.  The 4 s HopsAPI floor is the unit's,
+    not each line's: the group's shots run the line estimates back to back (speaking_unit_duration.
+    monologue_group_durations), so the prompt's per-line windows carry no multi-second slack.
+    Returns shot_id -> report row (with ``duration_seconds``) for every shot of a group of two or more."""
+    import speaking_unit_duration as _sud
+    modes = {(str(r.get("from_shot_id")), str(r.get("to_shot_id"))): str(r.get("transition_mode") or "").upper()
+             for r in contract.get("internal_transition_authoring") or [] if isinstance(r, dict)}
+
+    def speaking(shot: dict[str, Any]) -> tuple[str, list[str]] | None:
+        spec = shot.get("prompt_spec") or {}
+        in_video = (separated.get(str(shot.get("shot_id"))) or (str(spec.get("dialogue") or ""), []))[0]
+        lines = [line for line in str(in_video or "").splitlines() if line.strip()]
+        role = spec.get("role_semantic_disambiguation") or {}
+        who = str(role.get("lip_owner_id") or role.get("dialogue_speaker_id") or "")
+        offscreen = {str(m.get("character_id") or "") for m in spec.get("cast") or []
+                     if str(m.get("face_visibility") or "") == "OFFSCREEN_VOICE_ONLY"}
+        return (who, lines) if lines and who and who not in offscreen else None
+
+    groups: list[list[dict[str, Any]]] = []
+    previous = None
+    for shot in contract.get("shots") or []:
+        current = speaking(shot)
+        plan = (shot.get("prompt_spec") or {}).get("camera_plan") or {}
+        joins = (previous is not None and current is not None and groups
+                 and current[0] == previous[0][0]
+                 and modes.get((str(previous[1].get("shot_id")), str(shot.get("shot_id")))) == "CONTINUOUS_ACTION"
+                 and _sud.locked_setup(plan)
+                 and _sud.setup_key(plan) == _sud.setup_key((previous[1].get("prompt_spec") or {}).get("camera_plan")))
+        if joins:
+            groups[-1].append(shot)
+        elif current is not None:
+            groups.append([shot])
+        previous = (current, shot) if current is not None else None
+    out: dict[str, dict[str, Any]] = {}
+    for group in groups:
+        if len(group) < 2:
+            continue
+        estimates = [_sud.estimated_line_seconds(speaking(s)[1], language, s.get("dialogue_delivery")) for s in group]
+        durations = _sud.monologue_group_durations(estimates)
+        for shot, estimate, seconds in zip(group, estimates, durations):
+            out[str(shot["shot_id"])] = {
+                "authored_seconds": float(shot["target_seconds"]), "estimated_line_seconds": estimate,
+                "duration_seconds": seconds, "action": "MONOLOGUE_GROUP_BACK_TO_BACK",
+                "group_shot_ids": [str(s["shot_id"]) for s in group],
+                "group_seconds": round(sum(durations), 3)}
+    return out
+
+
+def location_materials(location: Any, vcc: dict[str, Any], element_names: list[str],
+                       zone_names: list[str]) -> list[str]:
+    """材质细节 for one shot.
+
+    production_design verbatim on a forest-edge scene handed the image model 木构屋架、瓦顶、夯土院墙
+    and drew a hut where the space map declares no man-made object (E14 S11-03), so an exterior never
+    takes the built-interior clauses.  It used to get a fixed snow/forest/period list instead, which
+    put 积雪、松针、粗布 into a contemporary chapel entrance (Abandoned at the Altar E01-S03).  An
+    exterior now takes only what its own space map declares for the shot's zones.
+    """
+    if str(location or "").upper().endswith("-EXT"):
+        declared = [name for name in dict.fromkeys(element_names + zone_names) if name]
+        return [f"{name}的真实材质" for name in declared[:4]] or ["场景已声明的室外真实材质"]
+    return [value.strip() for value in re.split(r"[、，；]", str(vcc.get("production_design") or ""))
+            if value.strip()][:4] or ["夯土与粗布材质"]
 
 
 def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
@@ -1135,13 +1284,24 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
     authored_modes = {(str(r.get("from_shot_id")), str(r.get("to_shot_id"))): str(r.get("transition_mode") or "")
                       for r in contract.get("internal_transition_authoring") or [] if isinstance(r, dict)}
     previous_shot_id = ""
+    group_rows = monologue_group_durations(contract, separated, language) if camera_grammar else {}
     for shot in contract.get("shots") or []:
         shot_id = str(shot["shot_id"])
         scene_id = str(shot["scene_id"])
         scene = scenes.get(scene_id) or {}
+        # A cross-cut scene (E15 S03 2026-11-09: inside the hut ↔ Qinming behind a rock ↔ the mastiff by the
+        # lean-to) has shots in another space.  ``shot_scene_overrides[shot_id]`` replaces that shot's
+        # location / weather / lighting / palette only; every other shot keeps its scene row unchanged.
+        override = (contract.get("shot_scene_overrides") or {}).get(shot_id) or {}
+        if override:
+            scene = {**scene, **{k: v for k, v in override.items()
+                                 if k in {"location_id", "weather", "lighting", "palette", "weather_provenance"} and v}}
         row = by_shot[shot_id]
         duration = float(shot["target_seconds"])
-        if camera_grammar:  # CAMERA_GRAMMAR_V1: a speaking shot runs line + 0.5 s (3-5 s), reported, never blocked
+        if shot_id in group_rows:  # monologue group: lines back to back, the 4 s floor is the unit's
+            duration = float(group_rows[shot_id]["duration_seconds"])
+            duration_report.append({"shot_id": shot_id, **group_rows[shot_id]})
+        elif camera_grammar:  # CAMERA_GRAMMAR_V1: a speaking shot runs line + 0.5 s (3-5 s), reported, never blocked
             duration = _speaking_shot_duration(shot, separated.get(shot_id), language, duration, duration_report)
         start_seconds = round(cursor, 3)
         cursor = round(cursor + duration, 3)
@@ -1161,6 +1321,12 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
             role["lip_owner_id"] = first_id if first_id in visible_ids else ""
             role["voice_over_speaker_ids"] = sorted({line["character_id"] for line in voice_over})
         source_action = spec.get("action") or {}
+        combat = source_action.get("combat_choreography") if isinstance(
+            source_action.get("combat_choreography"), dict) else None
+        # COMBAT_UNIT_DIRECTION_V1 (Roger 2026-11-06, E15 成片审看：打斗像静态 PPT): every fallback below
+        # used to end a COMBAT beat on 「…并保持 / 随后保持 / 停在」, so a 1.5–2.5 s exchange was told three
+        # times to settle and hold.  A COMBAT beat gets real-time wording instead; authored text still wins.
+        combat_beat = normalize_action_kind(source_action.get("action_kind")) == "COMBAT"
         entry = str(shot.get("entry_state") or "")
         completion = str(shot.get("completion_state") or "")
         primary = str(source_action.get("primary_action") or "")
@@ -1225,12 +1391,18 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
         authored_props_by_id = {p["prop_id"]: p for p in authored_props or []}
         prop_ids = ([p["prop_id"] for p in authored_props]
                     if authored_props is not None else row["prop_ids"])
+
+        # Roger 2026-11-07 (E15 fight redesign ①): a contract prop row flagged video_reference_card asks for
+        # the prop's LOCKED card as an @Image reference of the video unit (append_h3_prop_plates).
+        card_props = {str(p.get("prop_id") or "") for p in spec.get("props") or []
+                      if isinstance(p, dict) and p.get("video_reference_card")}
         props = [{
             "prop": str(props_by_id[prop_id].get("name") or prop_id),
             "prop_id": prop_id,
             "anchor": "PRIMARY_ACTION_PLANE",
             "continuity_scope": "SCENE_OR_RECURRING_PROP",
             "note": str(props_by_id[prop_id].get("note") or ""),
+            **({"video_reference_card": True} if prop_id in card_props else {}),
             # CAMERA_GRAMMAR_V1 director prompt: a creature/animal card is a visible subject, not a prop.
             # A contract shot that itself marks the prop row kind CREATURE/ANIMAL gets the same treatment
             # (nalu E13: the spiked leopard was counted as a prop and the unit said "exactly 1 living entity").
@@ -1262,8 +1434,13 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
                 "continuous_micro_action": (
                     f"呼吸连续；{member['character']}的眼神先于头部改变一次，"
                     f"眼睑与下颌只在因果点响应"),
-                "event_reaction": f"只对「{primary or entry}」发生一次可见反应，随后保持「{state}」",
+                "event_reaction": (
+                    f"接触瞬间被「{primary or entry}」的力道带动一次，身体继续移动到「{state}」，不摆姿势"
+                    if combat_beat else
+                    f"只对「{primary or entry}」发生一次可见反应，随后保持「{state}」"),
                 "body_sync": (
+                    f"重心先动，手臂与兵器随后，接触后肩背吸收冲击并继续移动到「{state}」，不定格不复位"
+                    if combat_beat else
                     f"视线先动，下颌与肩颈随后，重心最后完成并停在「{state}」，不复位不重演"),
                 "state_authority": state,
             }
@@ -1296,8 +1473,8 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
         ]
         if len(element_names) > 1:
             depth_layers.append(f"纵深补充：{element_names[1]}")
-        materials = [value.strip() for value in re.split(r"[、，；]", str(vcc.get("production_design") or ""))
-                     if value.strip()][:4] or ["夯土与粗布材质"]
+        materials = location_materials(row.get("location_id") or row.get("location"), vcc,
+                                       element_names, zone_names)
         env_motion = [
             f"天候：{scene.get('weather')}（只做连续微动，不做特效）",
             f"光源微动：{scene.get('lighting')}",
@@ -1317,6 +1494,8 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
             "still_prompt_contract": (
                 f"首帧只表现 entry_state「{entry}」；严禁出现 completion_state「{completion}」"),
             "video_motion_contract": (
+                f"从「{entry}」经「{primary or delta_text}」到「{completion}」实时完成，接触后继续位移，不定格不慢放"
+                if combat_beat else
                 f"从「{entry}」经「{primary or delta_text}」到「{completion}」一次完成并保持结果态"),
             "palette": {
                 "dominant": str(palette.get("base") or "靛黑夜色"),
@@ -1388,6 +1567,25 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
                     f"接触先发生，眼神与下颌随后，肩颈与重心最后完成" if target else
                     f"{subject}完成本镜动作「{primary or entry}」，到达「{completion}」；不增加接触对象"),
                 "freeze_or_speed_ramp_forbidden": True,
+                # A combat beat owes the engine three more facts than an ordinary beat: where the
+                # force comes from, what the single contact does to the receiving body, and the
+                # authored attack/defence chain itself.  tools/grouped_performance_contract rejects
+                # a COMBAT beat without them, and tools/performance_tempo_gate then prices the
+                # action windows as real-time fighting instead of a silent pose slideshow.
+                **({"force_origin": combat["attack_defense_chain"]}
+                   if combat else {}),
+                **({"primary_feedback": combat["contact_and_force"],
+                    "contact_point": combat["contact_and_force"]}
+                   if combat else {}),
+                # When in the beat the single contact lands.  Authored as an offset from the beat's
+                # own start; the gate reads it against the beat's absolute start inside the unit and
+                # requires it inside 25%–75% of the beat and within 1.2 s of the beat start.
+                # The writer authors an offset inside the beat; the contract records it in episode
+                # seconds plus the basis, and the exec-plan compiler rebases it onto the unit
+                # (the gate's contact window is unit-relative).
+                **({"contact_time_seconds": round(start_seconds + float(source_action["contact_time_seconds"]), 3),
+                    "contact_time_basis": "EPISODE_ABSOLUTE"}
+                   if isinstance(source_action.get("contact_time_seconds"), (int, float)) else {}),
                 # CAMERA_GRAMMAR_V1: carry the writer's performance (emotion / delivery_en) through so the
                 # H3 renderer can direct the line; other contracts keep their action mapping byte-identical.
                 **({"performance": source_action["performance"]}
@@ -1396,6 +1594,8 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
                 **({"listener_reaction_en": source_action["listener_reaction_en"]}
                    if source_action.get("listener_reaction_en") else {}),
                 "microexpression_design": source_action.get('microexpression_design') or (
+                    "眼神盯住对手的兵器，接触瞬间咬牙发力，受力后呼吸加重；表情随动作连续变化，不停顿摆姿势"
+                    if cast_rows and combat_beat else
                     f"眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「{arc_exit}」"
                     if cast_rows else
                     # 2026-10-16 (miniPC 《画皮》 E01 S5): the no-cast fallback spelled 夜无疆's snow, so a
@@ -1406,6 +1606,9 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
                 # Authored design wins; the template is only a fallback.  Before
                 # this, an authored physical_action_design was silently replaced.
                 "physical_action_design": source_action.get('physical_action_design') or (
+                    f"「{primary or entry}」实时完成：起势→接触或闪避→受力反馈→移到新位置「{completion}」；"
+                    f"接触后身体继续移动，禁止定格、摆姿势或慢动作"
+                    if combat_beat else
                     f"「{primary or entry}」一次完成并停在「{completion}」；"
                     f"尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作"),
                 # Was hard-coded NON_COMBAT.  is_combat_unit trusts declared kinds
@@ -1436,10 +1639,19 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
                 "continuous_micro_action": (
                     "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次"
                     if cast_rows else "本镜已登记主体与场景光影保持连续微动，不新增天气或物件"),
-                "event_reaction": (spec.get('performance') or {}).get('event_reaction') or f"对「{primary or entry}」只发生一次可见反应，随后保持「{completion}」",
+                "event_reaction": (spec.get('performance') or {}).get('event_reaction') or (
+                    f"接触瞬间被「{primary or entry}」的力道带动，继续移动到「{completion}」，不摆姿势"
+                    if combat_beat else
+                    f"对「{primary or entry}」只发生一次可见反应，随后保持「{completion}」"),
                 "body_sync": (spec.get('performance') or {}).get('body_sync') or (
+                    "重心先动，手臂与兵器随后，接触后肩背吸收冲击并继续移动，不定格"
+                    if cast_rows and combat_beat else
                     "视线先行，下颌与肩颈随后，手部或重心最后完成并保持"
-                    if cast_rows else "环境力学按同一方向完成一次变化并保持"),
+                    if cast_rows else
+                    # A no-cast COMBAT beat (a tree crashing down mid-fight) is still a fight beat: it must not
+                    # end on 「并保持」 (E15 VU-028 2026-11-09, blind prompt review: "complete one change … and hold").
+                    "环境力学按同一方向完成一次变化，余势继续，不定格"
+                    if combat_beat else "环境力学按同一方向完成一次变化并保持"),
                 "actor_performance": actor_performance,
             },
             "dialogue": dialogue,
@@ -1451,6 +1663,17 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
             **({"dialogue_delivery": shot["dialogue_delivery"]}
                if dialogue and isinstance(shot.get("dialogue_delivery"), dict) else {}),
             "visual_design": visual,
+            # The authored combat chain travels at spec level too: the compiler requires it on any
+            # beat declared COMBAT (tools/grouped_performance_contract).
+            **({"combat_choreography": combat} if combat else {}),
+            # Writer-declared wuxia profile signals (tools/wuxia_combat_profile_selector): the compiler
+            # lifts them onto the unit, so a unit can opt out of an inferred PRIMARY_ACTION profile.
+            **({"wuxia_combat_profile_signals": spec["wuxia_combat_profile_signals"]}
+               if isinstance(spec.get("wuxia_combat_profile_signals"), dict) else {}),
+            # COMBAT_EXCHANGE_V1 is opt-in by declaration on the prompt spec (configs/COMBAT_EXCHANGE_V1.json);
+            # the projection dropped it, so the exchange gate silently stayed NOT_ACTIVE on E15 (2026-11-07).
+            **({"combat_exchange_policy": str(spec["combat_exchange_policy"])}
+               if str(spec.get("combat_exchange_policy") or "").strip() else {}),
             "sound_design": sound,
             "audio_contract": "SAME_VIDEO_TASK_NATIVE_AUDIO" if dialogue else "DIEGETIC_OR_SILENT_NO_TTS",
             "negative_prompts": negatives,
@@ -1523,6 +1746,11 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
                 if str((props_by_id.get(prop_id) or {}).get("kind") or "").upper() in {"CREATURE", "ANIMAL"}]
         previous_shot_id = shot_id
 
+    # PERFORMANCE_VARIETY_V1 (line owner 2026-11-20, JA-01 E02: talking without small movements, always the same
+    # both-palms-out gesture): every on-screen speaker gets one concrete, beat-motivated business, never the same
+    # gesture family within 4 dialogue units or more than twice per scene; listeners get reactive business.
+    # CAMERA_GRAMMAR_V1 episodes only (the DIRECTOR_PROMPT_V2 renderer reads the English fields).
+    variety = _pv.assign_episode(shots, entities) if camera_grammar else None
     manifest = {
         "schema": "qingshan.editorial_seedance_manifest.v2_performance_complete",
         "episode": episode,
@@ -1545,9 +1773,12 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
         **({"camera_grammar_policy": "CAMERA_GRAMMAR_V1"} if camera_grammar else {}),
         **({"speaking_unit_duration_report": {
             "schema": "qingshan.speaking_unit_duration.v1", "source": "tools/speaking_unit_duration.py",
-            "rule": "speaking shot = estimated line + 0.5 s, 3-5 s, whole seconds; longer lines: writer splits",
+            "rule": "speaking shot = estimated line + 0.5 s, 4-5 s, whole seconds; longer lines: writer splits; "
+                    "lines under 2.8 s carry the advisory SHORT_LINE_OK_S7_CUTS_TO_PERFORMANCE; a monologue group's "
+                    "lines run back to back (lead 0.2 s, gaps 0.3 s, tail 0.5 s; the 4 s floor is the unit's)",
             "rows": duration_report}} if duration_report else {}),
         "shots": shots,
+        **({"performance_variety": variety} if variety else {}),
     }
     if any(shot["prompt_spec"].get("voice_over") for shot in shots):
         manifest["voice_over_character_ids"] = sorted(vo_ids)
@@ -1692,12 +1923,157 @@ def submitted_without_tail_units(out_dir: Path, episode: str, contract: dict[str
             if isinstance(row, dict) and row.get("predecessor_tail_submitted") is False}
 
 
+def as_submitted_start_frame(out_dir: Path, episode: str, unit_id: str,
+                             search_dirs: list[Path]) -> dict[str, Any] | None:
+    """The image a bound take actually opened on (its first bound reference sha, ``start_frame_as_submitted``
+    in the S6 wave state), found by exact sha among ``search_dirs``.  A hard-continuation unit whose take was
+    submitted with an OLDER predecessor tail (the predecessor was redone afterwards) must keep opening on that
+    image, not on the new tail: the Q1 admission is bound to the old sha (fleet device 1101 E04 VU-020,
+    2026-11-12: Q1_ASSET_SHA_MISMATCH after the auto-redo of VU-019)."""
+    path = out_dir / "reports" / f"{episode}_S6_WAVE_STATE.json"
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8")).get("start_frame_as_submitted") or {} if path.is_file() else {}
+    except (OSError, ValueError):
+        return None
+    row = rows.get(unit_id)
+    refs = [str(v) for v in (row or {}).get("reference_sha256") or []] if isinstance(row, dict) else []
+    if not refs:
+        return None
+    for folder in search_dirs:
+        if not folder or not folder.is_dir():
+            continue
+        for candidate in sorted(folder.glob("*.png")):
+            if sha256_file(candidate) == refs[0]:
+                return {"path": str(candidate), "sha256": refs[0], "source": "BOUND_SUBMISSION_FIRST_REFERENCE",
+                        "task_id": row.get("task_id"), "transaction": row.get("transaction")}
+    return None
+
+
+def withhold_own_start_tail(unit: dict[str, Any], prev_id: str, tails: Path, out_dir: Path, episode: str,
+                            keyframe_dir: Path, tail_rejected_units: set[str]) -> None:
+    """Record the predecessor tail on an own-start unit as withheld audit evidence (never a provider reference),
+    with the image its bound take was actually submitted with, when known."""
+    tail = tails / f"{prev_id}.png"
+    if not tail.is_file():
+        return
+    uid = unit["unit_id"]
+    unit["withheld_previous_unit_final_frame"] = {
+        "path": str(tail), "sha256": sha256_file(tail), "previous_unit_id": prev_id,
+        "source": "REAL_FINAL_FRAME_OF_HARVESTED_VIDEO",
+        "reason": "TAIL_REJECTED" if uid in tail_rejected_units else "SUBMITTED_WITHOUT_PREDECESSOR_TAIL"}
+    if uid not in tail_rejected_units:
+        submitted = as_submitted_start_frame(out_dir, episode, uid, [keyframe_dir, tails])
+        if submitted:
+            unit["withheld_previous_unit_final_frame"]["as_submitted_start_frame"] = submitted
+
+
+def q2_redo_prompt_findings(out_dir: Path, episode: str, contract: dict[str, Any]) -> dict[str, list[str]]:
+    """CAMERA_GRAMMAR_V1: unit -> ``h3_redo_findings`` of units the engine redid after an objective Q2 FAIL whose
+    redo prompt states the measured problem (push-in; lab E08, owner 2026-10-29).  Read from the S6 wave state
+    ``q2_auto_redo`` record, which is never removed, so a recompile after the redo keeps the submitted prompt."""
+    import camera_grammar_policy as _cg
+    if not _cg.active(contract, episode=episode):
+        return {}
+    import q2_auto_redo as _redo
+    path = out_dir / "reports" / f"{episode}_S6_WAVE_STATE.json"
+    try:
+        state = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for uid in (state.get(_redo.STATE_KEY) or {}):
+        findings = _redo.redo_findings(state, str(uid))
+        if findings:
+            out[str(uid)] = findings
+    return out
+
+
+def s6_burn_retry_indices(out_dir: Path, episode: str) -> dict[str, int]:
+    """unit -> ``h3_burn_retry`` index of units the engine retried after S6 detected model-burned text (line owner
+    2026-11-19; tools/h3_burn_retry.py).  Read from the S6 wave state ``s6_burn_retry`` record, which is never
+    removed, so a recompile after the retry keeps the prompt the retry was submitted with.  Every render style."""
+    path = out_dir / "reports" / f"{episode}_S6_WAVE_STATE.json"
+    try:
+        state = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for uid, row in (state.get("s6_burn_retry") or {}).items():
+        attempts = (row or {}).get("attempts") or []
+        if attempts:
+            out[str(uid)] = len(attempts)
+    return out
+
+
+def final_fix_redo_fields(out_dir: Path, episode: str) -> dict[str, dict[str, Any]]:
+    """unit -> ``h3_final_fix`` {round, kind, kinds, sentence} of units the final fix round (owner 2026-11-20,
+    final_fix_round.py) parked for one paid redo.  Read from ``reports/<EP>_FINAL_FIX_REDO.json``, which is never
+    removed, so a recompile after the redo keeps the prompt the redo was submitted with."""
+    path = out_dir / "reports" / f"{episode}_FINAL_FIX_REDO.json"
+    try:
+        state = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for uid, row in ((state or {}).get("units") or {}).items():
+        if isinstance(row, dict) and row.get("sentence"):
+            out[str(uid)] = {"round": int(row.get("round") or 1), "kind": row.get("kind"),
+                             "kinds": list(row.get("kinds") or [row.get("kind")]), "sentence": str(row["sentence"]),
+                             # burned-text retry n of the redo (2026-11-20): the submitter's stronger perturbation
+                             **({"burn_retry": int(row["burn_retry"])} if int(row.get("burn_retry") or 0) else {})}
+    return out
+
+
+def finalization_receipt_for(out_dir: Path, uid: str, prompt_sha256: str | None) -> Path | None:
+    """The reviewed incremental-finalization receipt binding exactly ``prompt_sha256``: the reviewer's
+    ``<unit>.json`` first, then the engine's burn-retry receipt ``<unit>.burn_retry.json`` (nalu_pipeline
+    s6_burn_retry_finalization_receipts: approved prompt + exactly the retry sentence), then the engine's final-fix
+    receipt ``<unit>.final_fix.json`` (approved prompt + exactly the final-fix redo sentence)."""
+    for name in (f"{uid}.json", f"{uid}.burn_retry.json", f"{uid}.final_fix.json"):
+        receipt_path = out_dir / "prompt_batch_finalization" / name
+        if not receipt_path.is_file():
+            continue
+        try:
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        if receipt.get("status") == "PASS" and prompt_sha256 and receipt.get("final_prompt_sha256") == prompt_sha256:
+            return receipt_path
+    return None
+
+
+def _tail_start_frame(unit: dict[str, Any], tails_dir: Path | None) -> Path | None:
+    """A hard-continuation unit's start frame: the previous unit's real final frame, when it exists on disk
+    (the wave unit's previous_unit_final_frame, else <tails_dir>/<prev>.png from a "<prev>:REAL_FINAL_FRAME"
+    reference key).  Fleet device …1101 E04 S6: the full plan carried no path for VU-012/020/023, so the
+    action-role review read null media although the tails were already extracted."""
+    row = unit.get("previous_unit_final_frame") or {}
+    if row.get("path") and Path(str(row["path"])).is_file():
+        return Path(str(row["path"]))
+    if tails_dir is None:
+        return None
+    for key in unit.get("reference_image_task_keys") or []:
+        prev, _, kind = str(key).partition(":")
+        if kind == "REAL_FINAL_FRAME" and (tails_dir / f"{prev}.png").is_file():
+            return tails_dir / f"{prev}.png"
+    return None
+
+
 def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str, Any],
-                                root: Path) -> list[dict[str, Any]]:
+                                root: Path, grouping: dict[str, Any] | None = None,
+                                tails_dir: Path | None = None) -> list[dict[str, Any]]:
     by_shot = {str(row["shot_id"]): row for row in editorial["shots"]}
+    grouping_first = {str(u.get("unit_id")): str((u.get("editorial_shot_ids") or [""])[0])
+                      for u in (grouping or {}).get("units") or []}
     rows: list[dict[str, Any]] = []
     for unit in anchor_plan.get("units") or []:
-        shot_id = str(unit["reference_image_task_keys"][0]).split(":")[0]
+        # a hard-continuation unit's first key names the PREVIOUS unit's real tail
+        # ("E04-VU-011:REAL_FINAL_FRAME"), not a shot: the first shot is the first key that is an
+        # editorial shot, else the grouping plan's first shot; never the episode's first shot
+        # (E04 VU-012/020/023 bound to S01-01's entry state, fleet device 1101, 2026-11-11)
+        keys = [str(k).split(":")[0] for k in unit.get("reference_image_task_keys") or []]
+        shot_id = next((k for k in keys if k in by_shot), "") or grouping_first.get(str(unit.get("unit_id")), "") \
+            or (keys[0] if keys else "")
         first_shot = by_shot.get(str((unit.get("editorial_shot_ids") or [shot_id])[0])) or by_shot.get(shot_id)
         if first_shot is None:
             # A predecessor video id is not an editorial shot. Never borrow the
@@ -1707,6 +2083,10 @@ def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str
         reference_value = str((unit.get("reference_image_paths") or [""])[0])
         reference_path = Path(reference_value) if reference_value else None
         exists = bool(reference_path and reference_path.is_file())
+        if not exists:
+            tail = _tail_start_frame(unit, tails_dir)
+            if tail is not None:
+                reference_path, reference_value, exists = tail, str(tail), True
         required_characters = sorted({row["character"] for row in spec.get("cast") or []
                                       if row.get("face_visibility") != "OFFSCREEN_VOICE_ONLY"})
         required_props = sorted({row["prop"] for row in spec.get("props") or []
@@ -1842,7 +2222,7 @@ def main() -> int:
     parser.add_argument("--shot-scope-policy",
                         help="override configs/PROMPT_SHOT_SCOPE_POLICY_V1.json (offline what-if only; "
                              "the committed config stays the production switch)")
-    parser.add_argument("--language", choices=("zh", "en"), default="zh",
+    parser.add_argument("--language", choices=("zh", "en", "ja", "ko"), default="zh",
                         help="episode dialogue language resolved by nalu_pipeline (default zh)")
     args = parser.parse_args()
 
@@ -2182,14 +2562,13 @@ def main() -> int:
             if prev_id and tails is not None:
                 tail = tails / f"{prev_id}.png"
                 if tail.is_file():
-                    row = {"path": str(tail), "sha256": sha256_file(tail), "previous_unit_id": prev_id,
-                           "source": "REAL_FINAL_FRAME_OF_HARVESTED_VIDEO"}
                     if unit["unit_id"] in own_start_units:
-                        unit["withheld_previous_unit_final_frame"] = {
-                            **row, "reason": ("TAIL_REJECTED" if unit["unit_id"] in tail_rejected_units
-                                              else "SUBMITTED_WITHOUT_PREDECESSOR_TAIL")}
+                        withhold_own_start_tail(unit, prev_id, tails, out_dir, episode, keyframe_dir,
+                                                tail_rejected_units)
                     else:
-                        unit["previous_unit_final_frame"] = row
+                        unit["previous_unit_final_frame"] = {
+                            "path": str(tail), "sha256": sha256_file(tail), "previous_unit_id": prev_id,
+                            "source": "REAL_FINAL_FRAME_OF_HARVESTED_VIDEO"}
             wave_units.append(unit)
         wave = copy.deepcopy(full)
         wave["schema"] = str(full.get("schema") or "qingshan.video_unit_grouping_plan.v1") + ".partial_ready.wave"
@@ -2212,10 +2591,27 @@ def main() -> int:
         for unit in grouping_x.get("units") or []:
             if unit.get("unit_id") in own_start_units:
                 unit["start_frame_source"] = "OWN_KEYFRAME_TAIL_REJECTED"
-        anchor_plan = engine.anchor_build(
-            grouping_x, editorial, keyframe_dir,
-            **({"full_grouping": json.loads(full_plan_path.read_text(encoding="utf-8"))}
-               if suffix == "_WAVE" else {}))
+        # the FULL plan carries no tail rows, so an own-start unit fell back to <tails>/<prev>.png and its canonical
+        # start-frame contract (read by review requests and the evidence writer) bound the predecessor's NEW tail
+        # while the wave contract bound the as-submitted image: one receipt could never satisfy both (fleet device
+        # 1284 E06 VU-006, 2026-11-12).  Withhold the tail here exactly as the wave does.
+        if args.real_final_frames:
+            _order = [str(u.get("unit_id")) for u in json.loads(full_plan_path.read_text(encoding="utf-8"))["units"]]
+            for unit in grouping_x.get("units") or []:
+                uid = str(unit.get("unit_id"))
+                if (uid in own_start_units and uid in _order and _order.index(uid) > 0
+                        and not unit.get("previous_unit_final_frame")
+                        and not unit.get("withheld_previous_unit_final_frame")):
+                    withhold_own_start_tail(unit, _order[_order.index(uid) - 1],
+                                            Path(args.real_final_frames).expanduser().resolve(),
+                                            out_dir, episode, keyframe_dir, tail_rejected_units)
+        # A rolling wave is a SUBSET of the episode's units: pass the full plan so the
+        # predecessor of its first (and of every non-adjacent) unit is the true predecessor,
+        # not "none"/"the previous wave member".  Without this the wave classified every unit
+        # as NEW_EVENT_ANCHOR and silently dropped the predecessor tail state reference that
+        # was just attached above (E14 wave 6).
+        _full = json.loads(full_plan_path.read_text(encoding="utf-8")) if args.ready_units else None
+        anchor_plan = engine.anchor_build(grouping_x, editorial, keyframe_dir, full_grouping=_full)
         anchor_plan["video_unit_grouping_plan_sha256"] = sha256_file(plan_path_x)
         anchor_plan["keyframe_dir"] = str(keyframe_dir)
         anchor_plan["keyframe_dir_exists"] = keyframe_dir.is_dir()
@@ -2225,7 +2621,9 @@ def main() -> int:
             f"{Path(value).name}" for unit in anchor_plan["units"]
             for value in unit["reference_image_paths"] if value and value.endswith(".png")})
 
-        start_frames = build_start_frame_contracts(anchor_plan, editorial, root)
+        start_frames = build_start_frame_contracts(
+            anchor_plan, editorial, root, grouping_x,
+            Path(args.real_final_frames).expanduser().resolve() if args.real_final_frames else None)
         by_unit = {row["unit_id"]: row for row in start_frames}
         for unit in anchor_plan["units"]:
             unit["start_frame_semantic_contract"] = by_unit[unit["unit_id"]]
@@ -2246,11 +2644,22 @@ def main() -> int:
         # canonical (un-suffixed) anchor plan + start-frame contracts always describe the FULL
         # grouping — the wave scheduler, the review requests (Expectations) and every later
         # wave read them; the wave's own subset goes to the _WAVE files used for this compile.
-        build_anchor_outputs(full_plan_path, "")
+        _full_anchor = build_anchor_outputs(full_plan_path, "")
         anchor_plan, anchor_path, start_frames, start_frame_path = build_anchor_outputs(plan_path, "_WAVE")
     else:
+        _full_anchor = None
         anchor_plan, anchor_path, start_frames, start_frame_path = build_anchor_outputs(plan_path, "")
     anchor_report = engine.anchor_gate(json.loads(anchor_path.read_text(encoding="utf-8")))
+    if _full_anchor is not None and anchor_report.get("failures"):
+        # the uniform-count audit judges the whole episode's anchor design; an automatically scheduled wave is an
+        # arbitrary subset whose class mix is accidental (lab 化神 E01: 4 silent prop units in one wave).  Keep
+        # every per-unit failure; take the uniformity verdict from the FULL plan.
+        full_report = engine.anchor_gate(json.loads(_full_anchor[1].read_text(encoding="utf-8")))
+        full_uniform = [f for f in full_report.get("failures") or [] if str(f.get("code", "")).startswith("UNIFORM_COUNT_")]
+        kept = [f for f in anchor_report["failures"] if not str(f.get("code", "")).startswith("UNIFORM_COUNT_")]
+        anchor_report["failures"] = kept + full_uniform
+        anchor_report["status"] = "FAIL" if anchor_report["failures"] else "PASS"
+        anchor_report["uniform_count_judged_on"] = "FULL_EPISODE_PLAN"
     anchor_report["gate_id"] = "VIDEO-UNIT-ANCHOR-COUNT"
     anchor_report_path = write_json(reports_dir / f"{prefix}ANCHOR_COUNT_GATE_V1.json", anchor_report)
     stage("4.3_video_unit_anchor_plan",
@@ -2274,13 +2683,24 @@ def main() -> int:
         missing_plates = append_h3_identity_plates(
             compile_anchor, json.loads(plan_path.read_text(encoding="utf-8")), editorial, episode=episode)
         compile_anchor["h3_identity_plates_missing"] = missing_plates
+        missing_cards = append_h3_prop_plates(
+            compile_anchor, json.loads(plan_path.read_text(encoding="utf-8")), editorial, episode=episode)
+        compile_anchor["h3_prop_reference_cards_missing"] = missing_cards
         compile_anchor["source_gated_anchor_plan_sha256"] = sha256_file(anchor_path)
         compile_anchor["planned_reference_image_count"] = sum(
             int(u.get("planned_reference_image_count") or 0) for u in compile_anchor.get("units") or [])
         compile_anchor_path = write_json(anchor_path.with_name(anchor_path.name.replace(
             "ANCHOR_PLAN", "ANCHOR_PLAN_H3_COMPILE")), compile_anchor)
-        stage("4.3h_h3_identity_references", "PASS" if not missing_plates else "BLOCKED",
-              blocking_check=(f"H3_LOCKED_IDENTITY_PLATE_MISSING:{','.join(missing_plates)}" if missing_plates else None),
+        if _full_anchor is not None:
+            # A rolling wave rewrites the FULL grouping plan and the FULL gated anchor plan on every run, but
+            # the full compile copy (read by plan_compile.sh and the fight-scope compile) was written only by
+            # S2.  When the grouping moved after S5 that copy still described the old units, so the planning
+            # compile failed with H3_SPEAKER_SUBJECT_BINDING_MISSING and the planning manifest could not be
+            # brought back in line with the grouping (fleet device 1101 E15, 2026-11-17).  Keep it current.
+            write_full_h3_compile_anchor(_full_anchor[1], full_plan_path, editorial, episode=episode)
+        stage("4.3h_h3_identity_references", "PASS" if not (missing_plates or missing_cards) else "BLOCKED",
+              blocking_check=(f"H3_LOCKED_IDENTITY_PLATE_MISSING:{','.join(missing_plates)}" if missing_plates
+                              else f"H3_LOCKED_PROP_CARD_MISSING:{','.join(missing_cards)}" if missing_cards else None),
               path=portable(compile_anchor_path, root))
     stage("4.3c_start_frame_semantic_contracts",
           "PASS" if all(row["status"] in ("PASS", "ACCEPTED_BY_LINE_OWNER_ORDER", "ADMITTED_BY_STANDING_POLICY")
@@ -2309,6 +2729,7 @@ def main() -> int:
             "tool_type": "video_generation",
             "spatial_layout_stage": "VIDEO_GENERATION",
             "scene_id": unit["scene_id"],
+            **video_space_scene_override(task_map),
             "episode_global_space_map_id": index.episode_map_id,
             "global_space_map_id": task_map["global_space_map_id"],
             "room_id": task_map["room_id"],
@@ -2371,6 +2792,17 @@ def main() -> int:
     }
     transaction_path = write_json(out_dir / f"{prefix}VIDEO_TRANSACTION_MANIFEST_V1.json", transaction)
 
+    def _fight_scope_args(plan_x: dict[str, Any], out_dir_x: Path, prefix_x: str) -> list[str]:
+        if not plan_x.get("wave"):
+            return []
+        full_plan = out_dir_x / f"{prefix_x}VIDEO_UNIT_GROUPING_PLAN_V1.json"
+        full_anchor = out_dir_x / f"{prefix_x}VIDEO_UNIT_ANCHOR_PLAN_H3_COMPILE_V1.json"
+        if not full_anchor.is_file():
+            full_anchor = out_dir_x / f"{prefix_x}VIDEO_UNIT_ANCHOR_PLAN_V1.json"
+        if not (full_plan.is_file() and full_anchor.is_file()):
+            return []
+        return ["--fight-scope-grouping-plan", str(full_plan), "--fight-scope-anchor-plan", str(full_anchor)]
+
     compile_attempt = run_cli(engine, [
         str(root / "tools" / "compile_grouped_seedance_manifest.py"),
         "--grouping-plan", str(plan_path), "--anchor-plan", str(compile_anchor_path),
@@ -2382,6 +2814,13 @@ def main() -> int:
         "--out", str(out_dir / f"{prefix}GROUPED_SEEDANCE_MANIFEST_V1.json"),
         "--final-prompt-dir", str(prompt_dir),  # nalu e13b: strict final prompts + index
         *(["--dialogue-language", args.language] if args.language != "zh" else []),
+        # render_style=anime (render_style.py): stamped onto every unit's visual_culture_contract, so every H3 render
+        # of the unit (compile, finalize, submit) writes the anime prompt; live-action passes nothing (unchanged)
+        *(["--render-style", "anime"] if _render_style.resolve_runtime(
+            str(args.episode), contract=contract) == _render_style.ANIME else []),
+        # A rolling wave is a slice of the episode: COMBAT_EXCHANGE_V1 adds a declared fight up over the
+        # full grouping plan (planning-only compile), not over the few units in the wave (E15 2026-11-07).
+        *_fight_scope_args(plan, out_dir, prefix),
     ], root)
     stage("4.4_compile_grouped_seedance_manifest",
           "PASS" if compile_attempt["returncode"] == 0 else "BLOCKED",
@@ -2554,13 +2993,46 @@ def _spec_dialogue_rows(specs: list[dict[str, Any]], shot_ids: list[str]) -> lis
                 speaker, sep, spoken = text.partition("：")
                 if not sep:
                     speaker, spoken = "", text
-                text = spoken
+                text = _join_continuation_lines(speaker.strip(), spoken)
             if text.strip():
                 rows.append({"shot_id": shot_id, "speaker": speaker.strip(), "spoken_text": text.strip()})
     return rows
 
 
+def _join_continuation_lines(speaker: str, spoken: str) -> str:
+    """One utterance from same-speaker continuation lines: drop the repeated ``speaker：`` labels and join the
+    fragments exactly as the H3 renderer does (tools/h3_provider_prompt_renderer._dialogue_partition; no
+    separator in Chinese, a space otherwise).  Field device …1324 E04-VU-010: the renderer stripped the label
+    but the transaction kept it, and the S6 submitter's native-dialogue check failed on the mismatch."""
+    if "\n" not in spoken:
+        return spoken
+    fragments = []
+    for line in spoken.splitlines():
+        line = line.strip()
+        for sep in ("：", ":"):
+            if speaker and line.startswith(speaker + sep):
+                line = line[len(speaker) + len(sep):].strip()
+                break
+        if line:
+            fragments.append(line)
+    han = any("\u4e00" <= ch <= "\u9fff" for ch in "".join(fragments))
+    # Japanese joins without a space like Chinese (kana-only fragments have no Han); Korean keeps the space
+    joined = "".join(fragments)
+    kana = bool(_lang.KANA_RE.search(joined))
+    hangul = bool(_lang.HANGUL_RE.search(joined))
+    return ("" if (han or kana) and not hangul else " ").join(fragments)
+
+
 _ASSET_LIBRARY_CACHE: dict[str, dict[str, Any]] = {}
+
+
+def _studio_view(path: Path, sha: Any) -> Path:
+    """The recorded identity view when it is still on disk; else a copy of the studio library original with the
+    same sha256; else the recorded path unchanged (the caller's own is_file check then drops it, as before)."""
+    if path.is_file() or not sha:
+        return path
+    found = _studio.resolve(path, sha)
+    return found if found is not None else path
 
 
 def _scoped_asset_library_path(episode: str) -> Path:
@@ -2598,6 +3070,8 @@ def _locked_identity_plate(character_id: str, *, episode: str) -> Path | None:
         return None
     identity_lock = (row.get("lock") or {}).get("identity_lock") or {}
     views = [Path(v) for v in identity_lock.get("canonical_view_paths") or []] if isinstance(identity_lock, dict) else []
+    view_shas = (identity_lock.get("canonical_view_sha256") or {}) if isinstance(identity_lock, dict) else {}
+    views = [_studio_view(v, view_shas.get(str(v))) for v in views]   # studio asset library (S6 video references)
     views = [v for v in views if v.is_file()]
     if not views:
         return locked_artifact_headshot(row)
@@ -2681,6 +3155,8 @@ def locked_artifact_headshot(row):
         path = Path(str(artifact.get("path") or ""))
         if "FRONT_NEUTRAL_HEADSHOT" not in str(artifact.get("role") or "") and "FRONT_NEUTRAL_HEADSHOT" not in path.name:
             continue
+        if not path.is_file() and artifact.get("sha256"):
+            path = _studio_view(path, artifact.get("sha256"))   # studio asset library: same bytes, same sha256
         if not path.is_file() or sha256_file(path) != artifact.get("sha256"):
             raise ValueError(f"IDENTITY_ARTIFACT_SHA_MISMATCH:{path}")
         if path not in heads:
@@ -2738,6 +3214,38 @@ def h3_identity_label(character_id: str) -> str:
     return re.sub(r"[^A-Za-z0-9]+", " ", str(character_id).replace("CHAR-", "", 1)).strip().title() or "Character"
 
 
+def faceless_character_ids(editorial: dict[str, Any]) -> set[str]:
+    """Characters that appear in shots but whose face is NOT_MEASURABLE (back, hands, feet) in every one."""
+    seen: dict[str, bool] = {}
+    for row in editorial.get("shots") or []:
+        for member in ((row.get("prompt_spec") or {}).get("cast") or []):
+            cid = str(member.get("character_id") or "")
+            if not cid:
+                continue
+            faceless = str(member.get("face_visibility") or "").upper().endswith("NOT_MEASURABLE") or \
+                str(member.get("face_visibility") or "").upper().endswith("FACE_OUT_OF_FRAME")
+            seen[cid] = seen.get(cid, True) and faceless
+    return {cid for cid, faceless in seen.items() if faceless}
+
+
+def write_full_h3_compile_anchor(full_anchor_path: Path, full_plan_path: Path, editorial: dict[str, Any],
+                                 *, episode: str) -> Path:
+    """Rewrite ``<EP>_VIDEO_UNIT_ANCHOR_PLAN_H3_COMPILE_V1.json`` from the current FULL gated anchor plan
+    and the current FULL grouping plan (same content rules as the wave copy)."""
+    compile_anchor = json.loads(Path(full_anchor_path).read_text(encoding="utf-8"))
+    full_plan = json.loads(Path(full_plan_path).read_text(encoding="utf-8"))
+    compile_anchor["h3_identity_plates_missing"] = append_h3_identity_plates(
+        compile_anchor, full_plan, editorial, episode=episode)
+    compile_anchor["h3_prop_reference_cards_missing"] = append_h3_prop_plates(
+        compile_anchor, full_plan, editorial, episode=episode)
+    compile_anchor["source_gated_anchor_plan_sha256"] = sha256_file(Path(full_anchor_path))
+    compile_anchor["planned_reference_image_count"] = sum(
+        int(u.get("planned_reference_image_count") or 0) for u in compile_anchor.get("units") or [])
+    full_anchor_path = Path(full_anchor_path)
+    return write_json(full_anchor_path.with_name(full_anchor_path.name.replace(
+        "ANCHOR_PLAN", "ANCHOR_PLAN_H3_COMPILE")), compile_anchor)
+
+
 def append_h3_identity_plates(anchor_plan: dict[str, Any], plan: dict[str, Any], editorial: dict[str, Any],
                               *, episode: str) -> list[str]:
     """MiniMax-H3 renders identity, speaker and voice bindings from the unit's own references, so the
@@ -2749,6 +3257,12 @@ def append_h3_identity_plates(anchor_plan: dict[str, Any], plan: dict[str, Any],
     # a V.O. narrator (VOICE_ONLY_NO_PLATE) has no plate and never appears in the video
     voice_over_ids = {str(cid) for cid in editorial.get("voice_over_character_ids") or []}
     creatures = editorial.get("native_creature_reference_bindings") or {}
+
+    # K075: a person whose face is never shown gets no face plate.  A plate tells H3 "lock this entity's
+    # face", which invites the model to turn him to camera (nalu E14 巡山者乙, back/side only in every
+    # shot).  Only a character marked NOT_MEASURABLE in EVERY shot of the episode is skipped; anyone whose
+    # face is shown once (E14 巡山者甲 in S10-02) keeps the plate everywhere.
+    never_face = faceless_character_ids(editorial)
     missing: list[str] = []
     for unit in anchor_plan.get("units") or []:
         speakers: list[str] = []
@@ -2765,7 +3279,7 @@ def append_h3_identity_plates(anchor_plan: dict[str, Any], plan: dict[str, Any],
                 if cid and str(member.get("face_visibility") or "") != "OFFSCREEN_VOICE_ONLY" and cid not in visible:
                     visible.append(cid)
         order = [cid for cid in speakers + [cid for cid in visible if cid not in speakers]
-                 if cid not in voice_over_ids]
+                 if cid not in voice_over_ids and cid not in never_face]
         states = unit_reference_states([(shots.get(sid) or {}).get("prompt_spec") or {}
                                         for sid in shot_ids_by_unit.get(str(unit.get("unit_id")), [])])
         paths = list(unit.get("reference_image_paths") or [])
@@ -2792,6 +3306,123 @@ def append_h3_identity_plates(anchor_plan: dict[str, Any], plan: dict[str, Any],
         decision["planned_reference_image_count"] = len(paths)
         unit["reference_entity_bindings"] = entities
     return sorted(set(missing))
+
+
+#: H3 reference role of a prop card: provider_scope_projection classifies it PROP (geometry, material and
+#: scale only, may_define_identity False) and the renderer prints it as a declared-role reference.
+H3_PROP_PLATE_ROLE = "PROP_REFERENCE"
+
+
+def h3_prop_label(prop_id: str) -> str:
+    """ASCII provider label for an H3 prop reference (PROP-FUENTAO-SABRE -> "Fuentao Sabre")."""
+    return (re.sub(r"[^A-Za-z0-9]+", " ", re.sub(r"^(PROP|OBJ|SET|CREATURE|ANIMAL)-", "", str(prop_id)))
+            .strip().title() or "Prop")
+
+
+#: machine id namespaces provider_scope_projection.binding_role_for classifies as PROP (never an identity)
+_PROP_ENTITY_PREFIXES = ("PROP-", "OBJ-", "SET-", "CREATURE-", "ANIMAL-")
+
+
+def _override_names_a_prop(extra: dict[str, Any]) -> bool:
+    return str(extra.get("character_id") or "").strip().upper().startswith(_PROP_ENTITY_PREFIXES)
+
+
+def override_reference_role(extra: dict[str, Any]) -> str:
+    """reference_roles entry of one identity_reference_overrides.json row.  The declared role wins; the
+    default follows the entity namespace, so a prop row is never labelled an identity plate."""
+    return str(extra.get("role") or (H3_PROP_PLATE_ROLE if _override_names_a_prop(extra)
+                                     else "CHARACTER_IDENTITY_REFERENCE"))
+
+
+def override_reference_binding(extra: dict[str, Any], *, path: str, sha256: str,
+                               english_names: bool) -> dict[str, Any]:
+    """Entity binding of one identity_reference_overrides.json row.  The file was written for characters
+    and every row was bound CHARACTER_REFERENCE; a row naming a prop (fleet device ...1342 E04-VU-011,
+    PROP-TABLE, 2026-11-14: the prop's shot has no keyframe among the unit's references, so the locked
+    prop card was added through this file) then failed shot_media_admission_gate with
+    REFERENCE_ROLE_NAMESPACE_CONFLICT at every S6 precheck.  The binding role follows the id namespace."""
+    entity_id = extra["character_id"]
+    if _override_names_a_prop(extra):
+        return {"entity_id": entity_id, "role": H3_PROP_PLATE_ROLE, "path": path,
+                **({"provider_entity_label": h3_prop_label(entity_id)} if english_names else {}),
+                "sha256": sha256, "source": "REFERENCE_OVERRIDE_LOCKED_PROP_CARD"}
+    return {"entity_id": entity_id, "role": "CHARACTER_REFERENCE", "path": path,
+            **({"provider_entity_label": h3_identity_label(entity_id)} if english_names else {}),
+            "sha256": sha256, "source": "IDENTITY_REFERENCE_OVERRIDE_LOCKED_PLATE"}
+
+
+def _locked_prop_plate(prop_id: str, *, episode: str) -> Path | None:
+    """The LOCKED (qa PASS) card of a prop from this episode's scoped asset library, sha-verified; None
+    when the prop has no such card.  Nothing is fabricated: an unverifiable artifact is a missing card."""
+    library_path = _scoped_asset_library_path(episode)
+    cache_key = str(library_path.resolve())
+    if cache_key not in _ASSET_LIBRARY_CACHE:
+        _ASSET_LIBRARY_CACHE[cache_key] = (
+            json.loads(library_path.read_text(encoding="utf-8")) if library_path.is_file() else {})
+    row = (((_ASSET_LIBRARY_CACHE[cache_key].get("assets") or {}).get("props") or {}).get(prop_id)) or {}
+    if str(row.get("status") or "") != "LOCKED" or str((row.get("qa") or {}).get("status") or "") != "PASS":
+        return None
+    for artifact in row.get("artifacts") or []:
+        if not isinstance(artifact, dict):
+            continue
+        path = Path(str(artifact.get("path") or ""))
+        declared = str(artifact.get("sha256") or "")
+        if path.is_file() and declared and sha256_file(path) == declared:
+            return path
+    return None
+
+
+def append_h3_prop_plates(anchor_plan: dict[str, Any], plan: dict[str, Any], editorial: dict[str, Any],
+                          *, episode: str) -> list[str]:
+    """Roger 2026-11-07 (E15 fight redesign ①, seq=7 c6 "关键道具出参考卡…挂进视频参考列表"): a prop whose
+    contract row carries ``video_reference_card`` joins its unit's H3 references as the LOCKED prop card,
+    after the identity plates, with an aligned entity binding (binding_role PROP: geometry, material and
+    scale only, never a face).  Opt-in per shot, so units the writer leaves unflagged keep their reference
+    set and prompt sha.  Returns ``"<unit>:<prop>"`` for every flagged prop without a LOCKED card."""
+    shots = {str(row.get("shot_id")): row for row in editorial.get("shots") or []}
+    shot_ids_by_unit = {str(u.get("unit_id")): list(u.get("editorial_shot_ids") or []) for u in plan.get("units") or []}
+    missing: list[str] = []
+    for unit in anchor_plan.get("units") or []:
+        unit_id = str(unit.get("unit_id"))
+        wanted: list[str] = []
+        for sid in shot_ids_by_unit.get(unit_id, []):
+            spec = (shots.get(sid) or {}).get("prompt_spec") or {}
+            for prop in spec.get("props") or []:
+                prop_id = str(prop.get("prop_id") or "")
+                if prop_id and prop.get("video_reference_card") and prop_id not in wanted:
+                    wanted.append(prop_id)
+        if not wanted:
+            continue
+        paths = list(unit.get("reference_image_paths") or [])
+        decision = unit.setdefault("anchor_count_decision", {})
+        roles = list(decision.get("anchor_roles") or [])
+        keys = list(unit.get("reference_image_task_keys") or [])
+        entities: list[Any] = list(unit.get("reference_entity_bindings") or [])
+        entities += [None] * (len(paths) - len(entities))
+        bound: list[str] = []
+        for prop_id in wanted:
+            plate = _locked_prop_plate(prop_id, episode=episode)
+            if plate is None:
+                missing.append(f"{unit_id}:{prop_id}")
+                continue
+            if str(plate) in paths:
+                continue
+            if len(paths) >= VIDEO_REFERENCE_MAX:
+                unit.setdefault("prop_reference_dropped_over_cap", []).append(prop_id)
+                continue
+            paths.append(str(plate)); roles.append(H3_PROP_PLATE_ROLE)
+            keys.append(f"PROP_PLATE:{prop_id}")
+            entities.append({"entity_id": prop_id, "provider_entity_label": h3_prop_label(prop_id)})
+            bound.append(prop_id)
+        unit["reference_image_paths"] = paths
+        unit["reference_image_task_keys"] = keys
+        unit["planned_reference_image_count"] = len(paths)
+        decision["anchor_roles"] = roles
+        decision["planned_reference_image_count"] = len(paths)
+        unit["reference_entity_bindings"] = entities
+        if bound:
+            unit["h3_prop_reference_cards"] = bound
+    return missing
 
 
 def identity_plate_reference_rows(character_ids: list[str], plate_lookup, *, existing_paths: list[str],
@@ -2891,15 +3522,10 @@ def render_h3_final_prompts(transaction: dict[str, Any], *, out_dir: Path, root:
         # sha; this render changed the sha, so re-attach by the SAME exact rule against the final one (and
         # drop a receipt that no longer binds).  Without this S6 asked for the same review forever (E02).
         task.pop("prompt_batch_finalization", None)
-        receipt_path = out_dir / "prompt_batch_finalization" / f"{uid}.json"
-        if receipt_path.is_file():
-            try:
-                receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-            except Exception:  # noqa: BLE001
-                receipt = {}
-            if receipt.get("status") == "PASS" and receipt.get("final_prompt_sha256") == task["prompt_sha256"]:
-                task["prompt_batch_finalization"] = {"path": portable(receipt_path, root),
-                                                     "sha256": sha256_file(receipt_path)}
+        receipt_path = finalization_receipt_for(out_dir, uid, task["prompt_sha256"])
+        if receipt_path is not None:
+            task["prompt_batch_finalization"] = {"path": portable(receipt_path, root),
+                                                 "sha256": sha256_file(receipt_path)}
         if uid in index_rows:
             index_rows[uid]["sha256"] = task["prompt_sha256"]
             index_rows[uid]["runes"] = len(text)
@@ -2927,6 +3553,46 @@ def render_h3_final_prompts(transaction: dict[str, Any], *, out_dir: Path, root:
             "blocking_check": ";".join(blocking) or None}
 
 
+def offscreen_only_speaker_ids(specs: list[dict[str, Any]], name2char: dict[str, str] | None = None) -> list[str]:
+    """Cast members a unit only ever hears: OFFSCREEN_VOICE_ONLY in a shot and shown in none.
+
+    finalize_video_tasks keeps such a speaker in both blocking ledgers (the action contract needs every
+    declared entity there) but leaves her out of canonical_characters, the keyframe bindings and the
+    identity plates, and shot_media_admission_gate reads the blocking ledgers too -- so the unit stopped
+    at video preflight with MISSING_ANCHOR_FOR_CANONICAL_ENTITY for a person who is never in frame
+    (field E11-VU-005, device 1101, 2026-11-15: an object insert with an offscreen line).  She is
+    declared exempt from identity authority, the gate's existing field, like a never-face character."""
+    name2char = name2char or {}
+
+    def cid(member: dict[str, Any]) -> str:
+        return str(member.get("character_id") or name2char.get(str(member.get("character")), "") or "")
+
+    def offscreen(member: dict[str, Any]) -> bool:
+        return str(member.get("face_visibility") or "") == "OFFSCREEN_VOICE_ONLY"
+
+    rows = [member for spec in specs or [] for member in (spec.get("cast") or []) if isinstance(member, dict)]
+    shown = {cid(member) for member in rows if not offscreen(member)}
+    return sorted({cid(member) for member in rows if offscreen(member)} - shown - {""})
+
+
+def semantic_refs_by_shot(refs: list[dict[str, Any]], shot_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """The semantic reference image of each shot: its own keyframe, and for a hard-continuation unit
+    the previous unit's real final frame stands in for the first shot, whose keyframe S5 deferred to
+    that tail.  Fleet device …1101 E04 VU-012/020/023 (2026-11-11): only "<shot>-keyframe" names were
+    matched, so the tail bound nothing and the submitter precheck raised
+    MISSING_ANCHOR_FOR_CANONICAL_ENTITY for the opening shot's character and props."""
+    ref_by_shot: dict[str, dict[str, Any]] = {}
+    for r in refs:
+        m = re.match(r"(E\d+-S\d+-\d+)-keyframe", Path(str(r["path"])).name)
+        if m:
+            ref_by_shot.setdefault(m.group(1), r)
+    if shot_ids and shot_ids[0] not in ref_by_shot:
+        tail = next((r for r in refs if str(r.get("role") or "") == "PREVIOUS_UNIT_REAL_FINAL_FRAME"), None)
+        if tail is not None:
+            ref_by_shot[shot_ids[0]] = tail
+    return ref_by_shot
+
+
 def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, dict[str, Any]],
                          final_rows: dict[str, dict[str, Any]], *, rendered: dict[str, Any],
                          contract: dict[str, Any], out_dir: Path, prefix: str, root: Path,
@@ -2951,6 +3617,14 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
     q1_dir = out_dir / "reports" / "qa" / "q1"
     action_role_dir = (action_role_evidence_dir if action_role_evidence_dir is not None
                        else root / "reports" / "action_role_evidence")
+    redo_findings = q2_redo_prompt_findings(out_dir, episode, contract)
+    burn_retries = s6_burn_retry_indices(out_dir, episode)
+    final_fixes = final_fix_redo_fields(out_dir, episode)
+    # K075 is an episode-wide judgement (a face shown once keeps the plate everywhere), so it reads the
+    # full editorial manifest, never the wave subset.
+    editorial_path = out_dir / f"{prefix}EDITORIAL_SEEDANCE_MANIFEST_V1.json"
+    episode_never_face = (faceless_character_ids(json.loads(editorial_path.read_text(encoding="utf-8")))
+                          if editorial_path.is_file() else set())
     for task in transaction["tasks"]:
         uid = task["unit_id"]
         row = final_rows.get(uid)
@@ -2961,15 +3635,10 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
         task["prompt_status"] = "COMPILED_STRICT_4_4"
         # re-attach a reviewed incremental-finalization receipt (prompt_batch_finalize.py) when
         # it binds exactly this final prompt; the manifest is rebuilt on every wave re-entry
-        receipt_path = out_dir / "prompt_batch_finalization" / f"{uid}.json"
-        if receipt_path.is_file():
-            try:
-                receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-            except Exception:  # noqa: BLE001
-                receipt = {}
-            if receipt.get("status") == "PASS" and receipt.get("final_prompt_sha256") == row["sha256"]:
-                task["prompt_batch_finalization"] = {"path": portable(receipt_path, root),
-                                                     "sha256": sha256_file(receipt_path)}
+        receipt_path = finalization_receipt_for(out_dir, uid, row["sha256"])
+        if receipt_path is not None:
+            task["prompt_batch_finalization"] = {"path": portable(receipt_path, root),
+                                                 "sha256": sha256_file(receipt_path)}
         # ---- the compiled unit IS the creative contract: spread it (engine: task = {**original, ...})
         space_map_bindings = copy.deepcopy(task.get("reference_bindings") or [])
         keyframe_overlays = copy.deepcopy(task.get("trajectory_overlays") or [])
@@ -3009,8 +3678,7 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             local_cast = [m for m in spec.get("cast") or [] if m.get("character_id")]
             for member in local_cast:
                 eid = str(member["character_id"])
-                anchor = next((dict(r) for r in space["blocking"]["characters"]
-                               if r.get("zone_id") and r.get("position") and r.get("facing")), None)
+                anchor = offscreen_voice_anchor(space["blocking"], shot_map)
                 for phase in ("blocking", "action_end_blocking"):
                     if any(str(r.get("character_id")) == eid for r in space[phase]["characters"]):
                         continue
@@ -3062,6 +3730,19 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
                 return (2, character_ids.index(cid))
             return sorted(character_ids, key=key)
         plate_order = _speaker_first(list(chars))
+        # K075: append_h3_identity_plates already leaves out the plate of a character whose face is
+        # never shown in the episode, but the seq=7 C4 pass below re-added it, so H3 got
+        # "lock this entity's face" for a man filmed only from behind (nalu E14 VU-023 巡山者乙,
+        # 2026-11-04).  Such a character stays in the cast and blocking; it is declared exempt
+        # from identity authority (the admission gate's existing field) instead of bound to a face.
+        never_face_ids = sorted(cid for cid in plate_order if cid in episode_never_face)
+        plate_order = [cid for cid in plate_order if cid not in episode_never_face]
+        if never_face_ids:
+            task["identity_authority_exempt_character_ids"] = never_face_ids
+        # an offscreen-only speaker is in the blocking ledgers but never in frame: no face to anchor
+        offscreen_speaker_ids = offscreen_only_speaker_ids(specs, name2char)
+        if offscreen_speaker_ids:
+            task["identity_authority_exempt_character_ids"] = sorted(set(never_face_ids) | set(offscreen_speaker_ids))
         unit_states = unit_reference_states(specs)
         props = sorted({str(p.get("prop_id") or name2prop.get(str(p.get("prop")), ""))
                         for spec in specs for p in spec.get("props") or []} - {""})
@@ -3069,12 +3750,7 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
         if empty_unit:
             props = [f"SPACE-{cu.get('scene_id')}"]
         # ---- semantic reference bindings: entity -> the keyframe of the shot it appears in
-        ref_by_shot = {}
-        for r in refs:
-            name = Path(str(r["path"])).name
-            m = re.match(r"(E\d+-S\d+-\d+)-keyframe", name)
-            if m:
-                ref_by_shot.setdefault(m.group(1), r)
+        ref_by_shot = semantic_refs_by_shot(refs, shot_ids)
         bindings, bound = [], set()
         # 2026-10-16 (miniPC 400926 《雨伞缘》 E01 S6): a two-shot keyframe was bound as the
         # CHARACTER_REFERENCE of every face in it, and shot_media_admission_gate rejects one image as
@@ -3123,12 +3799,10 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             if str(extra_path) not in task["reference_images"]:
                 task["reference_images"].append(str(extra_path))
                 task["reference_sha256"].append(extra_sha)
-                task["reference_roles"].append(str(extra.get("role") or "CHARACTER_IDENTITY_REFERENCE"))
+                task["reference_roles"].append(override_reference_role(extra))
             if extra["character_id"] not in bound:
-                bindings.append({"entity_id": extra["character_id"], "role": "CHARACTER_REFERENCE", "path": str(extra_path),
-                                 **({"provider_entity_label": h3_identity_label(extra["character_id"])}
-                                    if _H3_ENGLISH_NAMES else {}),
-                                 "sha256": extra_sha, "source": "IDENTITY_REFERENCE_OVERRIDE_LOCKED_PLATE"})
+                bindings.append(override_reference_binding(
+                    extra, path=str(extra_path), sha256=extra_sha, english_names=bool(_H3_ENGLISH_NAMES)))
                 bound.add(extra["character_id"])
             task.setdefault("identity_reference_overrides", []).append({**extra, "sha256": extra_sha})
         # seq=7 condition 4 (Roger 2026-09-13, E02+) as RE-STATED by Roger 2026-09-18 (identity chain ③):
@@ -3158,13 +3832,16 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             # ``bound`` and shot_media_admission_gate raised MISSING_ANCHOR_FOR_CANONICAL_ENTITY.
             # A plate that is already in the array still needs its binding row (binding only, the
             # image is not appended twice).
+            # The anchor plan may already carry the plate as an entity-bound reference (a reference
+            # sheet, not the locked headshot path), so bind the reference that names the character first.
+            present_plates = {str(r.get("entity_id")): Path(str(r["path"])) for r in refs if r.get("entity_id")}
             for cid in plate_order:
                 if cid in bound:
                     continue
                 # Resolve the same model/state-specific plate used above. H3's
                 # multiview sheet can already be present even when the legacy
                 # locked portrait path is not part of this request.
-                plate = _h3_reference_plate(cid, episode=episode, state=unit_states.get(cid))
+                plate = present_plates.get(cid) or _h3_reference_plate(cid, episode=episode, state=unit_states.get(cid))
                 if not plate or str(plate) not in task["reference_images"]:
                     continue
                 bindings.append({"entity_id": cid, "role": "CHARACTER_REFERENCE", "path": str(plate),
@@ -3242,8 +3919,7 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
         for eid, member in cast_by_id.items():
             if eid in have_c:
                 continue
-            anchor_row = next((r for r in start_block.get("characters") or []
-                               if r.get("zone_id") and r.get("position") and r.get("facing")), None)
+            anchor_row = offscreen_voice_anchor(start_block, task)
             row = {"character_id": eid,
                    "screen_slot": str(member.get("screen_slot") or "OFFSCREEN"),
                    "depth_plane": str(member.get("depth_plane") or "DEFINED_BY_EDITORIAL_BEAT"),
@@ -3288,6 +3964,12 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             task["h3_constraint_language"] = cu["h3_constraint_language"]
         if cu.get("h3_camera_lock"):  # declared camera lock (strict|standard); absent == renderer default
             task["h3_camera_lock"] = cu["h3_camera_lock"]
+        if redo_findings.get(uid):  # CAMERA_GRAMMAR_V1 engine redo: the prompt states the measured problem
+            task["h3_redo_findings"] = list(redo_findings[uid])
+        if burn_retries.get(uid):  # S6 burned-text retry n (h3_burn_retry): retry sentence + perturbed @Image1
+            task["h3_burn_retry"] = int(burn_retries[uid])
+        if final_fixes.get(uid):  # final fix round redo (final_fix_round.py): the redo sentence + perturbed @Image1
+            task["h3_final_fix"] = dict(final_fixes[uid])
         task["dialogue_lines"] = lines
         task["native_dialogue_required"] = bool(lines)
         task["dialogue_transport"] = "MODEL_NATIVE_TEXT_DIALOGUE" if lines else "SAME_TASK_NATIVE_AMBIENCE_FOLEY_ACTION_SOUND"

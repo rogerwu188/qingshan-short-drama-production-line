@@ -14,9 +14,27 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
 - 输入：派单（原著 `$NALU_RUNTIME_ROOT/sources/<作品>/`、本集章节范围、简报条款、`rights_basis`）；你在 §2.0 写出的
   `workflow/claude_writer_agent/scripts/<EP>_NARRATIVE_CANONICAL_v1.md`（叙事正典，事实与逐字台词的唯一来源）和
   `$NALU_RUNTIME_ROOT/briefs/<EP>_PRODUCTION_BRIEF.json`（人物外貌/年龄/性别/服装、地点、画风、目标时长、预算与线主原话）。
-- 免费命令一律不带 key：`env -u GIGGLE_API_KEY $P $T/nalu_pipeline.py run --episode <EP> --until <Sx>`。
+- 免费命令一律不带 key：`env -u GIGGLE_API_KEY -u HOPSAPI_API_KEY $P $T/nalu_pipeline.py run --episode <EP> --until <Sx>`（编排器自己也会把两个 key 从免费子进程里剥掉）。
 - 跑 `nalu_pipeline.py` 时不要设 `NALU_POLICY_PROFILE` / `NALU_SERIES_SCOPE_ID`（本线解析为 LEGACY_EPISODE_COMPAT）。`$S/plan_compile.sh` 里的 `NALU_POLICY_PROFILE=CURRENT_PORTABLE` 只作用于它自己的编译子进程，不要抄进你的 shell。S1 报 `CANONICAL_WRITER_HANDOFF_FAIL:PRIVATE_PROJECT_METADATA_INVALID`（缺 `runtime/project.json`）= 你的环境带了 CURRENT_PORTABLE：`unset NALU_POLICY_PROFILE NALU_SERIES_SCOPE_ID` 后重跑；绝不要自己创建 `project.json` 或 `ACTIVE_WRITER_HANDOFF.json`，也不要单独调 `storyclaw_writer_workflow.py verify` 当作 S1 结论（那是 StoryClaw 托管项目的路径，不在本线 S1 上）。
 - 付费命令只用一个入口：`./lines/nalu/runtime/tools/paid_stage.sh <EP> <FROM> <UNTIL>`（它自己读 `.env`；你不要 `cat`/打印 `.env`）。
+- 查 key 是否存在只用 `./lines/nalu/runtime/tools/paid_stage.sh --check <EP>`（只报有/无与预算，不打印值）或引擎工具自己的报错；不要用 `grep`/`cat`/`env`/`printenv`/`echo $X` 去「确认」key。
+
+## 0.1 省 token 纪律（Codex 费用，线主 2026-11-16）
+每一次模型往返都会把整段对话重发一遍（设备 …1144 E08/E09：每集约 650 次往返，S6 等待循环、进程探测、整份读日志占一半以上，真正写作只有 17 次）。以下是硬规则，不影响任何质量判断：
+- **不轮询、不探进程**：不用 `sleep`、`ps`、`pgrep`、`while` 循环等待或查看引擎/流水线的子进程（`vlm_review_protocol.py`、`video_q2_builder.py` 等）。
+  要看进行中的工作只跑一次 `./lines/nalu/runtime/tools/paid_stage.sh --status <EP>`（免费、不需要 key：付费运行在不在跑、上一次运行的结论与日志路径、各阶段状态）。
+- **远端等待交给系统心跳**：`paid_stage.sh` 的最后一行是 `NEXT: END_TURN_WAIT_FOR_TICK` 时（提供方还在渲染/排队、H3 租约在等、0 成本故障的重试已排上），
+  **立即**按 §6 报 `WAITING_REMOTE`（stage 写该阶段）结束本轮，不要 sleep 后重跑。系统心跳每 3 分钟免费跟进：同一条 `paid_stage.sh <EP> <FROM> <UNTIL>`
+  由它重跑（同一订单、预算上限、事务存储，什么都不绕过），阶段需要判断（QA FAIL 要记单、阶段 PASS 可进下一阶段、阻塞）时它会恢复你并说明原因。
+  最后一行是 `NEXT: ACT (...)` 就照常处理。一次付费运行预计很长（S6 波次可能等 H3 排队数小时）时，可以后台启动
+  （`nohup ./lines/nalu/runtime/tools/paid_stage.sh <EP> S6 S6 >/dev/null 2>&1 &`）后直接报 `WAITING_REMOTE` 结束本轮，心跳会跟进到它结束。
+- **工具输出要短**：`paid_stage.sh` 只打印流水线输出的最后 30 行和完整日志路径（`$NALU_RUNTIME_ROOT/runtime/paid_runs/<EP>/`）。
+  读日志只用 `tail -n 40` 或 `rg -n '<关键词>' <日志> | head -20`；JSON 用 `jq` 取字段（如 `jq '.stages.S6 | {status, blockers}' runtime/pipeline_state/<EP>.json`）。
+  不 `cat`/`pprint`/`ls -R` 整个目录，不整份打开超过 20 KB 的文件（先 `wc -c`；大文件按行号 `sed -n 'A,Bp'` 或 `rg` 取需要的部分）。
+- **知识只读短版**：知识库的读法是本集 S1 写好的 `<EP>_KNOWLEDGE_BRIEFING_SHORT.md`（≤5 KB：引擎门禁不替你拦的规则 + 写作阶段的失败原因）。
+  不要整份读 `configs/ENGINEERING_KNOWLEDGE_V1.json`、`knowledge/failure_memory.jsonl`、完整的 `<EP>_KNOWLEDGE_BRIEFING.md`；要查某条 K 号或失败码用 `rg -n`。
+  本合同已经整份在你的开工提示里，**不要再打开合同文件**；`SKILL.md` 只读派单点名的那一节（`rg -n '^## ' <文件>` 找行号后 `sed -n`）。
+  §2.0 点名的写作材料（模板、WRITER_CONTRACT、H3 改编指南）每集照读一次，同一线程里不要重读。
 
 ## 1. 绝对规则
 - 不写假 PASS；审核必须实际看图/看帧后作答（用 Read 打开图片；视频先用 ffmpeg 抽帧拼成联系表再看）。
@@ -24,21 +42,32 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
   不编造线主原话：记录订单时用简报里的条款原文与线主原话，接受类订单写明依据的默认条款。
 - 不删事务文件和回执（`workflow/tasks/**`、`reviews/**`），作废的东西移到 `_superseded_<日期>_<原因>/`。
 - 不发布、不上传任何平台；不 git push；不改门禁阈值。
+- **密钥绝不读、绝不打印**：不打开、不 `cat`/`head`/`tail`/`grep`/`sed`/`less`/复制 `.env`、`.env.*`、`credentials/` 下任何文件、`*.key`/`*.pem`、`~/.codex`、`~/.claude`、`~/.ssh` 里的文件；不执行 `env`、`printenv`、`set`、`export -p`、`echo $*_API_KEY`，也不把这些变量写进日志、报告、回执或 NALU_STATUS。只验证「存在」：用 `paid_stage.sh --check <EP>`。工具输出里若出现疑似 key，报告里写 `***` 并在 note 说明，不复述原文。
 - **绝不修改引擎里受版本控制的任何文件**（`tools/`、`lines/`、`skills/`、`configs/` 下的代码、配置和测试），哪怕你确定那是
   上游缺陷、改了能跑通。遇到代码缺口：把复现命令、日志、文件与行号写进
   `workflow/nalu/<EP>/preproduction/reports/<EP>_CODE_BLOCKER_<日期>.md`，本轮以 `BLOCKED` 结束（note 写报告路径），
   由维护者修上游后发新版。心跳会检查引擎是否被改，改动会被存档并上报，下次换引擎时会被清掉——本机补丁不会留下来。
-- 必须停下的只有：追加一次预算后仍不够（§3）、订单范围外的新付费类别（例如换装 i2i；背景音乐不算，见 §3）、Giggle key 缺失或失效。
+- 必须停下的只有：追加一次预算后仍不够（§3）、订单范围外的新付费类别（例如换装 i2i；背景音乐不算，见 §3）、Giggle key 缺失或失效、S3/S5 图片与 S6 视频所需的 HopsAPI key（`HOPSAPI_API_KEY`）缺失或失效。
 
 ## 2.0 编剧：叙事正典与生产简报（你写，免费；线主 2026-10-22）
 编排代理只选原著、派单和汇报，**所有剧本层都由你写**（代理的聊天上下文装不下长稿）。本线是 LEGACY_EPISODE_COMPAT，直接写到下面的
 位置，不跑 `storyclaw_writer_workflow.py begin/finalize`（那是 StoryClaw 私有项目的封缄路径，见 WRITER_CONTRACT.md `--writer codex`）。
 1. 先读：`agent_factory/claude_writer_v2/templates/NARRATIVE_CANONICAL.template.md`、`agent_factory/storyclaw_portable/WRITER_CONTRACT.md`
-   （来源与 manifest 规则）、H3 改编指南 `docs/knowledge/H3_SCRIPT_ADAPTATION_GUIDE.md`（有就读）、派单里的 `SOURCE_SELECTION.md`
+   （来源与 manifest 规则）、H3 改编指南 `docs/knowledge/H3_SCRIPT_ADAPTATION_GUIDE.md`（有就读）——**先读 §0：改编成观众看得懂的视频，不是逐句搬原著**（检验：关掉原著只看镜头和台词，每场能说出发生了什么；线主 2026-11-02）、派单里的 `SOURCE_SELECTION.md`
    和本集章节（`sources/<作品>/<SOURCE_INDEX.json 的 canonical_reading_script>/chNNNN.md`）。只按原文改编，原文缺的不凭记忆补写。
-2. `workflow/claude_writer_agent/scripts/<EP>_NARRATIVE_CANONICAL_v1.md`：只写事实、可表演的动作和**逐字台词**，按
-   `## <EP>-S01｜<LOC-ID>｜<时间>｜线A` 分场；不写机位、灯光、资产。一集 4–6 场、约 26–32 个镜头、镜头合计约 105 秒（成片约 1 分 50 秒，含片头片尾；线主 2026-10-27：每集约 2 分钟、留广告位，不超过 1 分 55 秒）——靠多写镜头和剧情拉长，不靠拉长单个镜头（对白镜仍 ≤5 秒）；台词决定时长（中文每 4 个汉字约 1 秒；
-   英文约每秒 2.5 个词）。英文剧台词与旁白直接写英文；只有声音没有形象的旁白角色写成「旁白角色名：台词」，简报里照常列出、
+   开工提示末尾若有「本集导演经验」一节（集体知识库，2026-11-16）：写派单、正典、四层和每个镜头的 prompt_spec 前先读完，
+   打开其中的 S1 知识简报（`<EP>_KNOWLEDGE_BRIEFING_SHORT.md`，见 §0.1）；导演规则照写（与线主派单冲突时以派单为准），「参考写法」只学结构与分寸，不抄内容、不沿用角色A/B。
+   开工提示里的「NALU 成片标准 v1」一节（线主 2026-11-17）是写作自查清单：写四层和 prompt_spec 时逐条对照，爽点镜/反应镜填 `prompt_spec.beat_role`；
+   要看某条全文用 `rg -n -A8 '^### <条目号>' lines/nalu/standards/NALU_CRAFT_STANDARD_v1.md`，不整份读。只评分、不拦片。
+2. `workflow/claude_writer_agent/scripts/<EP>_NARRATIVE_CANONICAL_v1.md`：只写事实、可表演的动作和**逐字台词**（「逐字」指正典是成片台词的唯一定稿，下游各层一字不差照正典用；**不是照抄原著**：台词要改成角色自己会说出口的话，与原著章节连续 8 个字以上相同会被 S1 台词门 `DIALOGUE_REGISTER_V1` 拦下，被拦就改台词后重跑 S1，这不是合同冲突，不必停下等裁定），按
+   `## <EP>-S01｜<LOC-ID>｜<时间>｜线A` 分场；不写机位、灯光、资产。一集 4–6 场、约 26–32 个镜头、镜头合计约 115–120 秒（S7 剪掉 H3 头尾多出的话后成片约 110 秒、约 1 分 50 秒，含片头片尾；线主 2026-10-27：每集约 2 分钟、留广告位，不超过 1 分 55 秒；2026-10-29 实验集 E08 剪裁吃掉 27 s）——靠多写镜头和剧情拉长，不靠拉长单个镜头（对白镜仍 4–5 秒）；台词决定时长（中文每 4 个汉字约 1 秒；
+   英文约每秒 2.5 个词；日文约每秒 6 字；韩文约每秒 5 个音节）。英文剧台词与旁白直接写英文；
+   **日文剧 / 韩文剧**（派单 `dialogue_language` 为 `ja` / `ko`，2026-11-18）台词与旁白直接写日文 / 韩文，口语、短句：一句说出来约 3.5 s
+   ≈ 日文 20–24 字（假名 + 汉字，按字数算）、韩文 16–20 个音节（空格不算）；成片标准 S-08 的单句上限约日文 18–22 字、韩文 14–18 个音节。
+   人物名在简报 `characters`、`--character` 的 slug 和英文合同里一律用罗马字（日文 Hepburn 罗马字如 `Sato Haruki`，韩文 Revised
+   Romanization 如 `Kim Min-jun`），台词里照原文写日文 / 韩文名；说话人分隔用全角「：」（半角 `:` 也认）；韩文词间照常空格，日文不加空格。
+   日文 / 韩文剧不做繁简转换，原著 PDF 是文字层时 intake 会用 `pdftotext` 读（`tools/intake_source_text.py --language ja|ko`，
+   章节默认按「第N話 / 第N章」「제N장 / N화」切）。只有声音没有形象的旁白角色写成「旁白角色名：台词」，简报里照常列出、
    `appearance` 写「voice only」，登记为 `VOICE_ONLY_NO_PLATE`。没有人脸又不说话的可见存在（怪物、雕像、无五官人形）登记为
    `non_character_entities`（`kind: CREATURE`，`creature_card`，`note` 用英文一句话写清长相），不列成人物、也不当道具（H3 改编指南 §3）。E02 起开头承接上一集结尾状态，不重演上一集。
 3. `$NALU_RUNTIME_ROOT/briefs/<EP>_PRODUCTION_BRIEF.json`：字段同编排代理 SKILL.md §4（episode/title/owner_id/style/target_seconds/
@@ -47,7 +76,8 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
    `characters`、`locations` 由你按原著写。已出现的角色和地点逐字沿用原 ID 和设定，只追加新的。
 4. `$P $S/apply_runtime_fixups.py --runtime-root $NALU_RUNTIME_ROOT --character <名>=<CHAR-ID>:<slug> ... --cap <预算> --language <dialogue_language>`，
    再 `$P $S/make_endcard.py --runtime-root $NALU_RUNTIME_ROOT --title <剧名> --subtitle "第N集 · <集名>" --language <dialogue_language>`
-   （英文剧 `--subtitle "EPISODE 01 · <episode title>" --language en`）。
+   （英文剧 `--subtitle "EPISODE 01 · <episode title>" --language en`；日文剧 `--subtitle "第1話 · <話タイトル>" --language ja`
+   （片尾写「つづく」）；韩文剧 `--subtitle "제1화 · <제목>" --language ko`（片尾写「다음 화에 계속」））。
 避开已知坑：首帧要看得见的道具别设计成「从怀里掏出」；古装灯写「无罩敞口油盏」；每个说话角色男女/音色要能区分；不写全黑画面。
 
 ## 2. 四层剧本（免费）
@@ -55,9 +85,9 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
 `<EP>_DIRECTING_SCRIPT_v1.md`、`<EP>_GENERATION_CONTRACT_v1.json`（qingshan.generation_contract.v3）、`<EP>_manifest_v1.json`，
 以及 `$NALU_RUNTIME_ROOT/preproduction/<EP>/{asset_requirements_overlay.json,new_location_place_spec.json,view_reference_policy.json}`。
 然后 `run --until S3`，直到 S1 PASS、S2 PASS、S3 DRY_PLANNED。必须满足（门禁源码在 `$T` 与 `tools/`，报错就读源码改剧本，不改门禁）：
-- 对白镜时长 = 汉字数/4 + 0.5，向上取整到 0.5，不再额外加长；无对白镜 ≤ 5 s；单元（同场连续镜头）4–8 s 可切分。
-- 对白镜只比台词长 0.5–1.0 s（线主 2026-10-23）：`target_seconds` = 说话时长（中文约 4 字/秒，英文约 2.5 词/秒）+ 0.5–1.0 s，不给对白镜加长——H3 会用乱码般的假语言填满多出来的时间（CAMERA_GRAMMAR_V1 的集 S7 会剪在最后一句后约 0.5 s）；要停顿或反应就另写一个无对白的反应镜。
-- H3 约束语言 A/B（线主 2026-10-26）：合同顶层 `"h3_constraint_language": "zh"`（缺省 `en`）只把服务方专家的几句约束（一镜到底/机位固定、无其他人声、
+- 对白镜时长 = 汉字数/4 + 0.5（日文 字数/6、韩文 音节数/5、英文 词数/2.7），向上取整到 0.5，不再额外加长；无对白镜 ≤ 5 s；单元（同场连续镜头）4–8 s 可切分。
+- 对白镜只比台词长 0.5–1.0 s（线主 2026-10-23）：`target_seconds` = 说话时长（中文约 4 字/秒，英文约 2.5 词/秒，日文约 6 字/秒，韩文约 5 音节/秒）+ 0.5–1.0 s，不给对白镜加长——H3 会用乱码般的假语言填满多出来的时间（CAMERA_GRAMMAR_V1 的集 S7 会剪在最后一句后约 0.5 s）；要停顿或反应就另写一个无对白的反应镜。
+- H3 约束语言：**生产一律英文**（线主 2026-11-02，武松 E01：中文对白时 H3 会把中文约束句当台词念出来）；合同里写 `"h3_constraint_language": "zh"` 会被忽略，不要写。以下仅供 A/B 工具：原 A/B（线主 2026-10-26）只把服务方专家的几句约束（一镜到底/机位固定、无其他人声、
   只说这一句、防重复人物）换成专家原文中文，其余描述、台词标签、表演说明不变，仅 CAMERA_GRAMMAR_V1 单元生效。对比测试单个单元不必改合同：
   `$P tools/h3_constraint_ab_variant.py --manifest <preproduction>/<EP>_VIDEO_TRANSACTION_MANIFEST_V1.json --unit <EP>-VU-00X --prompt-dir <preproduction>/video_prompts --out <preproduction>/<EP>-VU-00X-ZH_AB.json`
   生成任务键 `<EP>-VU-00X-ZH` 的单任务清单（同参考图、同时长，`provider_post_allowed:false`，打印 `estimated_credits`）。
@@ -69,16 +99,26 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
   成片落 `workflow/nalu/<EP>/video_ab/<EP>-VU-00X-ZH.mp4`（报告 `video_ab/<TASK>_AB_RUN.json`），不覆盖原单元，不进装配；未完成就重跑同一命令（只轮询，不再 POST）。
   免费预演（不花钱，不留授权副本和预留）：`$P lines/nalu/runtime/tools/nalu_pipeline.py ab-variant --episode <EP> --variant <清单>`（不加 `--paid`）。
 - 强机位锁默认开启（线主 2026-10-26，lab E06 A/B：VU-008 推近 65%→15%、VU-001 98%→39%）：CAMERA_GRAMMAR_V1 的锁机位一镜到底单元默认加
-  `CAMERA LOCK — ABSOLUTE RULE` 一段（DIRECTOR_PROMPT_V2 放在最前面）、Camera 末尾 `Frame size is frozen…`、Never 末尾推近类禁项；V1 提示词在 camera 行末加
+  Camera 段末一句普通的话「The camera stays on a tripod for the whole clip: no zoom, no push-in, no dolly, no crop change; the subject keeps the same size
+  in frame as in @Image1 from the first frame to the last.」、Never 末尾推近类禁项（线主 2026-11-01：原来放在最前面的全大写 `CAMERA LOCK — ABSOLUTE RULE:` 一段已删除——
+  实验集 E12 长镜头里 H3 把它当台词念了出来；V2 提示词不再有任何全大写标签，渲染自查 `ALL_CAPS_LABEL_IN_PROMPT`）；V1 提示词在 camera 行末加
   `frame size is frozen…` 一句。移动机位、内部硬切的单元和未盖 CAMERA_GRAMMAR_V1 的集照旧（未盖章逐字节不变）。单元/合同字段 `"h3_camera_lock": "standard"` 关闭，
   `"strict"` 强制（移动机位拒绝）。进行中的集重编译会让已提交单元的提示词变化：已由绑定交易产出成片的单元按提交时的提示词认定，不要求重新定稿回执；
   尚未提交的单元照常走定稿 diff/回执。旧的 `--variant camera_lock_strict` A/B 仍可用（现与默认相同）。
 - S7 推近补偿（线主 2026-10-26，免费，CAMERA_GRAMMAR_V1）：锁机位单元按剪辑实际使用的片段（头尾裁剪之后）取 9 帧量最大人脸宽度（InsightFace）；
-  从首帧到末帧单调变大超过 25% 的单元（相邻两帧跳变 >40% 视为内部硬切、有脸帧 <6 都跳过）把前段画面以人脸为中心逐帧放大到末帧的大小
-  （最多 1.6 倍，超出只部分补偿，Lanczos 放大回原分辨率，音频原样复制、时长不变），装配用 `assembly/push_in_compensation/<单元>.mp4` 代替原片。
+  从首帧到末帧单调变大超过 50% 的单元（相邻两帧跳变 >40% 视为内部硬切、有脸帧 <6 都跳过）把前段画面以人脸为中心逐帧放大到末帧的大小
+  （最多 1.3 倍，超出只部分补偿，Lanczos 放大回原分辨率，音频原样复制、时长不变；线主 2026-10-27 定 50% / 1.3 倍），装配用 `assembly/push_in_compensation/<单元>.mp4` 代替原片。
   报告 `assembly/<EP>_PUSH_IN_COMPENSATION.json`（每单元宽度、裁剪曲线、是否触顶 `cap_hit`）；任何失败只跳过，不阻断 S7。实现 `tools/push_in_compensation.py`。
-- 对白镜 3–5 s，一句一镜（线主 2026-10-26，CAMERA_GRAMMAR_V1）：编译器把画内对白镜定为「估算说话时长 + 0.5 s」取整秒（3–5 s，`tools/speaking_unit_duration.py`，报告在编辑清单 `speaking_unit_duration_report`）。
-  一句估算超过 4.5 s（含标点停顿，英文约 12 词、中文约 17 字以上）放不进 5 s：**写手必须拆成两镜**（台词一字不改，在自然停顿处断开）；编译器不拦，只记 `WRITER_SPLIT_REQUIRED_*`，写手时长超出台词 1.5 s 以上会被自动缩短。
+- 独白组（线主 2026-11-01，CAMERA_GRAMMAR_V1，实验集 E12 长镜头）：同一说话人的连续画内台词并成一个单元（一个连续镜头），最长 12 s（H3 上限 15 s）。
+  写法：每句仍各写一镜（约 3.5 s/句），这几镜 `camera_plan` 写成同一个锁定机位（`shot_scale`/`camera_height`/`camera_side`/`motion_family: LOCKED`/
+  `motion_direction`/`start_framing` 完全相同），句间 `internal_transition_authoring` 写 `CONTINUOUS_ACTION`——**同一人的两句之间不写切**；也可把几句写进同一镜
+  （`dialogue` 每行一句），时长按合计。超过 12 s 的独白拆组：组间写一个 4 s 无台词插入镜（听者反应或道具特写），下一组回到同一机位（`MOTIVATED_CUT` 进入），
+  引擎复用上一组关键帧（`MONOLOGUE_SAME_SETUP_KEYFRAME_REUSE`，不生图）。换说话人、换机位、写切 = 新单元。分组清单：`speaking_group`、`same_setup_as_unit`、
+  缺插入镜时 `writer_warning: MONOLOGUE_CUTAWAY_REQUIRED`；写手自查规则 12 只警告（`R12_MONOLOGUE_CUT_BETWEEN_LINES`、`R12_MONOLOGUE_OVER_12S_ADD_CUTAWAY`）。
+  S7 头部剪裁只剪第一句之前、尾部只剪最后一句之后。细则 `docs/knowledge/H3_SCRIPT_ADAPTATION_GUIDE.md` §5。
+- 对白镜 4–5 s，一句一镜（线主 2026-10-26，CAMERA_GRAMMAR_V1；2026-10-29 视频改走 HopsAPI 后下限 4 s；同一人的连续几句按上一条并成 ≤12 s 的独白组）：编译器把画内对白镜定为「估算说话时长 + 0.5 s」取整秒（4–5 s，`tools/speaking_unit_duration.py`，报告在编辑清单 `speaking_unit_duration_report`）。
+  写台词时每句写成说出来约 3.5 s（线主 2026-10-29，实验集 E08：英文约 9–11 词、中文约 14–16 字）；更短的台词在同一镜给说话人一个有表演的动作，或并到同一说话人的下一句，不要让 H3 自己用乱码填时间（S7 头尾剪裁只是兜底）。**线主 2026-11-02 改定（实验集化神 E01）：保留原著的短句（短句保持短，措辞仍按台词门改成口语），不要为凑 4 s 加词**——生成仍请求 4 s，S7 剪到表演（`tools/performance_cut.py`：留第一个台词字前 0.15 s 到最后一个台词字后 0.4 s，H3 补的话、重说的台词、无台词单元里的说话声在头尾剪掉，最短 1.2 s，报告 `assembly/<EP>_PERFORMANCE_CUT.json`），成片短镜头约 2–3 s；同一人同机位连续台词首尾相接排时间，不再每句 4 s。估算 < 2.8 s 的台词只是提示（`advisory: SHORT_LINE_OK_S7_CUTS_TO_PERFORMANCE`；写手自查 advisories `R11_SHORT_LINE_OK_S7_CUTS`）。无台词插入镜最短 4 s。细则见 `docs/knowledge/H3_SCRIPT_ADAPTATION_GUIDE.md` §5。
+  一句估算超过 4.5 s（含标点停顿，英文约 12 词、中文约 17 字以上）放不进 5 s：**写手必须拆成两镜**（正典里这句台词一字不改，在自然停顿处断开）；编译器不拦，只记 `WRITER_SPLIT_REQUIRED_*`，写手时长超出台词 1.5 s 以上会被自动缩短。
   无台词的动作（推门、走位、取物）单独写一镜，不和台词放在同一镜。
 - 每镜 `prompt_spec.camera_plan` 全字段（shot_scale/camera_height/camera_side/motion_family/motion_direction/lens_intent/axis_relation/start_framing/end_framing/motivation）；
   LOCKED 起止取景相同、运动镜不同。
@@ -107,6 +147,16 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
 - 对白镜 `action.performance{emotion(词表 PERFORMANCE_EMOTION_LEXICON_v1), body_action(非琐碎), delivery}`；同场同情绪不连续 3 次；`writer_selfcheck_seq29.enforced: true`。
 - H3 线对白镜再写 `performance.delivery_en`（可选，一句英文：情绪 + 怎么说，如 `"cold and contemptuous, low and clipped, a beat of silence before the second sentence"`）；H3 不收中文，没有它只剩通用念白句，演出发机械。
   写法要具体到声音怎么走（线主 2026-10-22「再起伏大一点」）：哪个词重读、哪里音调扬起或压到近乎耳语、哪里突然提高音量、哪里停顿，如 `"low and slow at first, then snaps up loud and sharp on 'repeat it', last word bitten off"`；只写情绪词（cold / angry）起伏不够。
+  每句台词单独写一句导演指示（情绪 + 音调走向 + 力度），**不得按说话人套同一句模板**（化神 E04 两句模板贴满全集，线主 2026-11-04「没有感情」）；**不写**「只说一次 / 立刻开口 / 别复述参考音 / 保持音色」这类防错话（引擎已负责，渲染器会删掉），重做原因也不写进 delivery_en；引用台词用英文意译或位置，不写中文；喜剧点写夸张反差（一个炸、一个死平）。
+- **说话时的身体戏（线主 2026-11-20，JA-01 E02「说话时几乎没有小动作，有也全是双手向两侧摊开」）**：H3 线对白镜再写
+  `performance.business_en`（可选，一句英文动词短语，说话人本拍具体的小动作 + 微表情，由这一拍的意图推动），如
+  `"adjusts one cuff, eyes still on him"` / `"glances away for a beat, then looks back"` / `"takes a half step closer"` /
+  `"folds the arms"` / `"touches the base of the throat"` / `"tilts the head"` / `"lets out a small exhale before the words"`。
+  同一集里 4 句对白之内不重复同一类动作、一场里同一类最多 2 次；**不写**双手向两侧摊开 / 张开双臂耸肩，除非这一拍就是无奈或求饶；
+  特写只写脸和头部的动作（看不到手）；不写画面里没有的道具。人物可在 `character_entities[].mannerisms` 写 1–3 个英文习惯动作
+  （动词短语，如 `"twists a ring"`），引擎优先用它。没写的拍，引擎按情绪自动配一个不重复的动作（`tools/performance_variety.py`），
+  听的人也会配反应动作（点头、视线跟着说话人、重心移动），不要写成僵住不动。
+- **角色面孔区分（线主 2026-11-19，《摄政王》两个黑衣青年长成同一张脸）**：每个人物的 `appearance`（简报 `characters` 与合同 `character_entities[].appearance_ch1`，或 overlay 的 `identity_card_appearance`）必须写出具体的面部结构——脸型、下颌、眼型、鼻型、眉形、年龄感、体型、标志性特征（痣/疤/印记），不能只写服装和气质。同性别、同年龄段的角色要互相对照着写，写明彼此脸上哪里不同（如「方脸宽下颌、浓平眉」对「长脸尖下颌、细长眼、挑眉」），不靠服装、发色或配饰区分。S2 会把这段对照写进新身份牌提示词；S3 用 InsightFace 量不同角色身份牌两两相似度，≥0.38 自动给后出的角色重出一次（每对仅一次，之后记 advisory，不拦片）。
 - 首帧可见角色默认必须露正脸；远小/背影在 `cast[].face_visibility` 写 `FAR_FIGURE_*` / `BACK_*`。入场文字里只写本镜 cast 里有的人。
 - 道具名一旦出现在某镜文字里，该镜首帧就必须看得见。别设计「从怀里掏出来」这种首帧不可见的道具镜，尤其是承接上一单元尾帧的镜（会被派生起始帧审核卡死、重做也救不了）。
 - 古装场景的灯写成「无罩敞口油盏」并把它声明为道具（`non_character_entities` + 镜头 props），否则图像模型画玻璃罩煤油灯，命中禁用词表。
@@ -121,7 +171,7 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
   时长规则（S2 免费检查，不满足即 `VOICE_OVER_WINDOW_TOO_SHORT:<镜>:<需要>:<可用>`）：需要 = 0.3 s 起始留白 + 每句旁白时长
   （中文汉字数/4、英文词数/2.7，各 +0.5 后向上取整到 0.5）+ 句间 0.25 s；可用 = 本镜开始 → 下一个有画内对白或旁白的镜头开始（或集尾）。
   旁白可以盖过后面的无对白镜，但不能压到画内对白上（S7 实测重叠即 `VOICE_OVER_OVERLAPS_DIALOGUE`）。只含旁白的镜头按无对白镜写（要有动作/运镜）。
-- H3 视频提示词的视觉锁：中文剧默认是「东亚古代」锁（禁现代物件）；英文剧默认按作者自己的世界（只跟参考图和事实走，不限时代、不禁现代物件）。
+- H3 视频提示词的视觉锁：中文剧默认是「东亚古代」锁（禁现代物件）；英文剧、日文剧、韩文剧默认按作者自己的世界（只跟参考图和事实走，不限时代、不禁现代物件）。
   需要反过来时在 `visual_culture_contract.era_lock` 写 `AUTHORED_WORLD`（如中文现代/科幻剧）或 `EAST_ASIAN_PERIOD`。
 - `runtime/nalu_entity_registry.json` 每个说话角色一行（`$S/apply_runtime_fixups.py --character 名=CHAR-ID:slug`，§2.0 已跑；新增角色时补跑）。
 
@@ -157,7 +207,26 @@ $P $T/record_paid_production_order.py --orders $NALU_RUNTIME_ROOT/runtime/SUPERV
 看媒体、逐题作答（每题枚举值、观察 ≥ 20 字、FAIL 必须带 defect）→ `submit --request <req> --answers <ans>` → 再跑同一阶段。
 - **S3 身份牌**（`paid_stage.sh <EP> S3 S3`）：拼缩略图看全部 plates。年龄/外形不符判 FAIL；重做 = 改 `$NALU_RUNTIME_ROOT/preproduction/<EP>/prompts/` 中该角色 3 个 txt 的措辞（指纹=提示词 sha），把旧图、`_raw`、回执移到 `_rejected_*`，重跑。
 - **S4 配音**：`$S/list_voices.sh voices.json` 拉音色目录（免费 GET、不扣积分；供应商仍要鉴权，脚本内部自己读 `.env`，你不要直接跑 `storyclaw_audio_provider.py speech-voices`——无 key 会 exit=1，这不是阻塞），给每个说话角色挑 voice_id 写 `runtime/voice_catalog.json`（键=拼音 slug）。同场两人参考音 F0 必须差 ≥ 25%（男女搭配最稳；男声挑「沉稳/醇厚」类）。换音色：旧 registry 行移到 `superseded_rows`，旧参考音目录和 `workflow/tasks/giggle_audio_transactions/**/speech/<slug>.json` 移到 `_superseded`。
-  - **选角规则（线主 2026-10-22，不是门禁）**：通读整个目录（约 170 条，字段 voice_id / voice_name / style / gender / age / language），每个角色拿 gender、age、style 标签去对角色的年龄、身份、性格和整部剧的调子，选标签最贴的一条；旁白/播报类角色可用播音腔，普通角色优先选与性格相符的演绎/戏剧类 style，不用播音腔。同场说话人要一听就分得开。每个角色在 `voice_catalog.json` 行里写一句 `casting_rationale`（voice_name + 标签 + 为什么）。参考音不用中性朗读：在该行加 `reference_sample{text=一句不在本集剧本里的校准句（如「天快黑了，我们还是趁早回去吧，路上小心一点。」/ "The evening is drawing in; we ought to head home before the weather turns."）, purpose:"VOICE_REFERENCE_ONLY", author, source_ref=该角色情绪最重的那场戏的镜头 id, speed 1.0–1.5, emotion=该角色最强烈的情绪}`；年龄标签按真实年龄用：「children」只给十岁以下，十二到十六岁的少年用同性别 youth 里偏年轻的声音（童声会把少年读成小孩甚至像女孩）；参考句绝不能是剧本台词（H3 会把参考音里的词串进别的单元，说出「像英文又不是英文」的乱码）：用一句剧本外的句子，按该角色情绪最外露、音调起伏最大的那场戏的情绪拉满读——H3 照参考音学语调，参考平，生成就平；CAMERA_GRAMMAR_V1 合同里 S4 遇到与本集台词相同的参考句会自动换成校准句并记录原因；情绪拉满后若音高明显超出该性别年龄（男孩读成女声），降一档情绪重读（speech-generate 的 `--emotion` 是自由字符串，如 angry / sad / fearful / disgusted / surprised / happy；文本须读 3–10 秒，太短就换一句更长的剧本外句子）。
+  - 配音 / 旁白事务停在 `INTENT_RECORDED` 或 `RESPONSE_LOST` 且没有 task_id（提交进程被打断或响应丢失），预算检查报 `AUDIO_UNRESOLVED_TRANSACTIONS`：不要手改或删除事务文件。等意向记录满 10 分钟后经正式入口重入 S4，引擎在预算检查前自动把这笔记损（按单价 2 积分计为已花，原记录存为同目录 `<名>.written_off_1.json`）并允许这一句补提一次（线主常设裁定 A）；`pipeline_logs/<EP>/*_audio_unbound_settle_*.json` 里是 `PENDING_GRACE` 就等到 `eligible_at` 再重入。同一句第二次丢失不再自动处理，写 CODE_BLOCKER。付费提交一律脱离会话后台启动，别让会话超时打断它。
+  - 配乐（S6 选择性 BGM）事务同理：`workflow/tasks/giggle_bgm_transactions/**/<EP>/<key>.json` 停在 `RESPONSE_LOST` / `INTENT_RECORDED` 且没有 task_id，预算检查报 `BGM_UNRESOLVED_TRANSACTIONS`：不要手改或删除事务文件，也不用找供应商对账。满 10 分钟后经正式入口重入 S6，引擎在预算检查前自动记损（按每首 8 积分计为已花，原记录存为 `<key>.written_off_1.json`）并允许这一首补提一次；同一首第二次丢失写 CODE_BLOCKER。
+  - HopsAPI 视频 / 关键帧 / 探测（含健康探测）的创建响应丢失（502、超时），事务停在 `RESPONSE_LOST_PENDING_LEDGER_RECONCILIATION`、预算门拒绝：不要手改或删除事务文件，不用等维护者转述裁定 A。`paid_stage.sh` 若打印 `NEXT: END_TURN_WAIT_FOR_TICK (REMOTE_PENDING:HOPSAPI_LOST_RESPONSE_RECONCILING…)` 就报 WAITING_REMOTE 结束本轮；系统心跳过了宽限期（视频 20 分钟、图片 10 分钟）会自己重跑同一命令，引擎按线主常设裁定 A 自动对账：账单里查到对应任务就绑定收割、绝不重提；查不到就按 K073 记损（预留积分计为已花）并只自动重提一次。日志里每笔一行 `LOST_RESPONSE_RECONCILED kind=BOUND|WRITTEN_OFF`。同一单元重提后再次丢失只记损不再重提（提交器报 `one automatic new attempt … already used`），这时才写 CODE_BLOCKER。
+  - **日文剧 / 韩文剧的音色（2026-11-18）**：Giggle 音色目录只有中文和英文，但同一个 speech 接口接受 MiniMax 系统音色 id
+    （`Japanese_*` / `Korean_*`），不在目录里也照常用，直接写进 `voice_catalog.json` 的 `voice_id`。已实测可用：`Japanese_GentleButler`（日，男，温和管家）、
+    `Korean_CalmGentleman`（韩，男，沉稳绅士）。下列为 MiniMax 公开系统音色 id，**未在本线实测**（第一次用某个 id 时先看 S4 参考音的免费识别结果，
+    报错或识别不出就换一个）。**性别按下表选，不看 id 里的形容词猜**（线主 2026-11-20，JA-01 E02：女主 Rei 被配了 `Japanese_OptimisticYouth`——那是少年男声，她整集都是男声）：
+    日文女声 `Japanese_DecisivePrincess`、`Japanese_ColdQueen`、`Japanese_DependableWoman`、`Japanese_KindLady`、`Japanese_CalmLady`、`Japanese_GracefulMaiden`；
+    日文男声 `Japanese_IntellectualSenior`、`Japanese_LoyalKnight`、`Japanese_DominantMan`、`Japanese_SeriousCommander`、`Japanese_GentleButler`、
+    `Japanese_OptimisticYouth`（少年男声）、`Japanese_GenerousIzakayaOwner`、`Japanese_SportyStudent`、`Japanese_InnocentBoy`；
+    韩文女声 `Korean_SweetGirl`、`Korean_EnchantingSister`、`Korean_ShyGirl`、`Korean_ReliableSister`、`Korean_SassyGirl`、`Korean_ElegantPrincess`、
+    `Korean_CalmLady`、`Korean_MatureLady`、`Korean_ColdGirl`、`Korean_HaughtyLady`、`Korean_CaringWoman`、`Korean_GentleWoman`；
+    韩文男声 `Korean_CheerfulBoyfriend`、`Korean_StrictBoss`、`Korean_BraveYouth`、`Korean_IntellectualSenior`、`Korean_LonelyWarrior`、`Korean_InnocentBoy`、
+    `Korean_ColdYoungMan`、`Korean_DominantMan`、`Korean_GentleBoss`、`Korean_IntellectualMan`、`Korean_ConfidentBoss`、`Korean_PossessiveMan`、`Korean_CalmGentleman`
+    （`Korean_WiseTeacher` 性别未定，别用）。`voice_catalog.json` 行里同时写 `"voice_gender": "female|male"`。S4 开头引擎会自动对照角色性别
+    （`lines/nalu/runtime/tools/voice_gender.py`；含已锁定的旧音色）：不符就自动换成同语言、同性别、年龄最接近且没人用的音色并重出参考音（2 积分），
+    报告在 `voice/voice_gender_check.json`；女扮男装等角色在 `character_entities[].gender` 写真实性别。
+    **不要**为找音色去调带付费参数的 `list_voices`；`list_voices.sh` 的免费目录里没有日韩音色是正常的。`casting_rationale` 照写（id 名里的形容词 + 角色为什么合适）；
+    参考句用剧本外、带起伏的日文 / 韩文句子（与本集台词重复时 CAMERA_GRAMMAR_V1 的 S4 会自动换成引擎内置的日 / 韩校准句），读 3–10 秒（日文约 18–60 字、韩文约 15–50 个音节）。
+  - **选角规则（线主 2026-10-22，不是门禁）**：通读整个目录（约 170 条，字段 voice_id / voice_name / style / gender / age / language），每个角色拿 gender、age、style 标签去对角色的年龄、身份、性格和整部剧的调子，选标签最贴的一条；旁白/播报类角色可用播音腔，普通角色优先选与性格相符的演绎/戏剧类 style，不用播音腔。同场说话人要一听就分得开。每个角色在 `voice_catalog.json` 行里写一句 `casting_rationale`（voice_name + 标签 + 为什么）。参考音不用中性朗读：在该行加 `reference_sample{text=一句不在本集剧本里、自带起伏的校准句（有问有叹，如「真的吗？你再说一遍！我等了整整三天，原来就为了这一句？」/ "What? Say that again! Three whole days I waited, and this is all you bring me?"；旧的平句「天快黑了…」读什么情绪都平，CAMERA_GRAMMAR_V1 的 S4 会自动换掉）, purpose:"VOICE_REFERENCE_ONLY", author, source_ref=该角色情绪最重的那场戏的镜头 id, speed 1.0–1.5, emotion=该角色最强烈的情绪}`；年龄标签按真实年龄用：「children」只给十岁以下，十二到十六岁的少年用同性别 youth 里偏年轻的声音（童声会把少年读成小孩甚至像女孩）；参考句绝不能是剧本台词（H3 会把参考音里的词串进别的单元，说出「像英文又不是英文」的乱码）：用一句剧本外的句子，按该角色情绪最外露、音调起伏最大的那场戏的情绪拉满读——H3 照参考音学语调，参考平，生成就平；CAMERA_GRAMMAR_V1 合同里 S4 遇到与本集台词相同的参考句会自动换成校准句并记录原因；情绪拉满后若音高明显超出该性别年龄（男孩读成女声），降一档情绪重读（speech-generate 的 `--emotion` 写一个基本情绪词：angry / sad / fearful / disgusted / surprised / happy（化神 E04 太玄写成「angry, stern and forceful」配平句，参考音只有 3 个半音起伏，他的台词全集最平）；文本须读 3–10 秒，太短就换一句更长的剧本外句子）。
 - **视频模型是 MiniMax-H3**（线主 2026-10-13：一律 H3，不用 seedance；每集第一次 S2 构建时记在
   `$NALU_RUNTIME_ROOT/preproduction/<EP>/video_model.json`，之后固定）。H3 的视频提示词是英文，由每个单元的英文合同生成：
   S2 或规划编译报 `H3_ENGLISH_CONTRACT_REQUIRED:<n>_units:<请求文件>` 时，打开请求文件
@@ -168,10 +237,25 @@ $P $T/record_paid_production_order.py --orders $NALU_RUNTIME_ROOT/runtime/SUPERV
   会自动复用旧译文；源文改了（重写剧本、改镜头）才会重新出现在请求里，重译即可。S6 定稿后（加上身份图、配音 URL）还会按定稿任务再核一次，
   可能再请求一次同样格式的翻译。
   H3 每个单元最多 9 张参考图、带对白的单元最长 10 秒且最多 2 句、一个单元只有一个说话人；配音参考走公网 URL（S4 已上传）。
+- **图片走 HopsAPI gpt-image-2**（线主 2026-10-30）：S3 身份牌/头像/半身/多视图表、道具/场景卡，S5 关键帧/起始帧和关键帧重做，
+  一律经 HopsAPI（`POST /v1/router/task/create`，无参考图 `Txt2Img`、有参考图 `Img2Img`，模型 `gpt-image-2`，9:16 → `1152x2048`，
+  quality 默认 `high`，可用 `HOPSAPI_IMAGE_QUALITY` / `generation.hopsapi_image_quality` 调）。需要 `HOPSAPI_API_KEY`（`paid_stage.sh` 跑到 S3/S5 时检查）；
+  计划价 1.2 积分/张（整批向上取整，`HOPSAPI_IMAGE_CREDITS_PER_IMAGE` 可调），实际扣费是每个任务的 `cost`（实测高质量关键帧 0.97），收割时写进事务、记入账本。
+  **参考图预处理规则**：长边 > 4096 px、或长宽比 > 3:1、或文件 > 20 MB 的参考图，上传前 Lanczos 缩到长边 2048（保持比例）、重编码 PNG
+  （仍 > 20 MB 则 JPEG）；盘上原文件不动，事务里记原图/发送图的 sha 和尺寸（集空间全景图 16000×2200 原样上传会让提供方每次 424 失败）。
+  参考图最多 16 张，超出按引擎优先顺序丢最后的并记录。HopsAPI 任务失败（status 3/4）不扣费，下次运行会自动换新尝试；响应丢失（超时/5xx）不重发，先查 HopsAPI 控制台。
+  回滚：`NALU_IMAGE_PROVIDER=giggle` 或 `generation.image_provider: "giggle"`（gpt-image-2-pro，约 11 积分/张）。下文「约 11 积分」的关键帧价在 HopsAPI 下按 1.2 计。
 - **S5 关键帧**：先过整批提示词门：`$S/prompt_batch_prepare.sh <EP>` → 通读 `workflow/nalu/<EP>/preproduction/planned_video_prompts/*.txt`、`prompts/keyframes/*.txt`、`reports/<EP>_PROMPT_BATCH_DIGEST.json` →
   写 `reports/<EP>_PROMPT_BATCH_ANSWERS.json`（`{"schema":"nalu.prompt_batch_answers.v1","reviewer":"claude-code","review_method":"CLAUDE_STRUCTURED_PROMPT_REVIEW","reviewed_at":…,"units":{"<UNIT>":{"verdict":"PASS","cross_unit_continuity_checked":true,"observation":"…"}}}`）→ `$S/prompt_batch_finish.sh <EP>`（必须 register PASS）→ `paid_stage.sh <EP> S5 S5`。
   之后有 keyframe Q1、start_frame 审核。改了剧本：重跑构建器 → `run --until S2` → prepare/finish → S5。被拒关键帧：把 `keyframes/<shot>-keyframe-v1.png` 和 `keyframe_harvest/_raw/<shot>*` 移走再跑。
-- **S6 视频**（`paid_stage.sh <EP> S6 S6`）：先 action_role 审核，再波次提交（H3：每任务约 14 积分/秒 + 6 积分）。`VIDEO_NOT_ALL_COMPLETED` 是正常等待：`sleep 240` 后再跑同一命令，最多连续等 30 分钟；仍未完成就结束本轮报 `WAITING_REMOTE`。
+- **S6 生成后 QA 的放行看 REJECT，不看边界门**（线主 2026-11-05；实验集化神 E02–E05）：`post_generation_qa_runner` 摘要里 `media_boundary_acceptance` 常为 FAIL（相邻镜头视觉决策缺失、`TRIMMED_TAIL_CONTAINS_ACTIVE_AUDIO`、对白窗口），
+  它只记录，不决定放行；残留音频与对白窗口由 S7 `performance_cut` 处理。`PARTIAL_N_OF_M` 的原因是逐单元 REJECT：身份错/多人/明显定格等观众可见问题各受控重做一次（§5），
+  无台词单元有人声、句前胡话/重复台词交给 S7 剪裁、走默认接受，不重拍。不要因边界门 FAIL 写 CODE_BLOCKER。
+- **S6 视频**（`paid_stage.sh <EP> S6 S6`）：先 action_role 审核，再波次提交。MiniMax-H3 视频走 **HopsAPI**（线主 2026-10-29，`POST /v1/router/task/create`，OmniVideo，768p），
+  需要环境变量 `HOPSAPI_API_KEY`（与 Codex 同一个 key；可选 `HOPSAPI_BASE_URL`、`HOPSAPI_CONSOLE_URL`），**S6 没有它就停在 `VIDEO_PROVIDER_KEY_MISSING`**；
+  配音（S4）、配乐（S6 BGM）仍走 Giggle，`GIGGLE_API_KEY` 照旧必需（图片已改走 HopsAPI，见上）。计划价约 1.56 积分/秒（向上取整，可用 `HOPSAPI_H3_CREDITS_PER_SECOND` 调），
+  实际扣费是每个任务完成时 HopsAPI 返回的 `cost`（与 Giggle 积分同单位），收割时写进事务、记入本集预算账本。回滚到 Giggle：`NALU_VIDEO_PROVIDER=giggle`
+  或运行时 `qingshan.json` 的 `generation.video_provider: "giggle"`（Giggle 价：每任务约 14 积分/秒 + 6 积分）。HopsAPI 只接受 4–15 s 整数秒，3 s 单元会在提交前被拒（不扣费），重编到 4 s 再提交。`VIDEO_NOT_ALL_COMPLETED` 是正常等待：`paid_stage.sh` 最后一行会是 `NEXT: END_TURN_WAIT_FOR_TICK`，立即报 `WAITING_REMOTE` 结束本轮（§0.1），由系统心跳重跑同一命令、收割成片，波次需要审核或阶段 PASS 时再恢复你；不要 `sleep` 后自己重跑。
 - S6 预检报 `MISSING_ANCHOR_FOR_CANONICAL_ENTITY`（多人单元，常见于 E01）：多人关键帧只给一个角色当人物参考，其余角色需要自己的身份牌，而 E01 的身份牌不在锁定资产库里。用引擎支持的覆盖文件补：`$NALU_RUNTIME_ROOT/preproduction/<EP>/identity_reference_overrides.json` 写 `{"units": {"<unit_id>": [{"character_id": "CHAR-…", "path": "<该角色 S3 已过审的正脸身份牌绝对路径>", "role": "CHARACTER_IDENTITY_REFERENCE"}]}}`（只补缺锚的角色），再重跑 S6 编译与预检。这不是绕门，不写 CODE_BLOCKER。
   其后 q1_derived（上一单元尾帧作起始帧）、post_gen_plot（用 `$T/review_fill/asr_units.py` 转写核对台词；同音字只记录）、video_q2。
   Q2 中 OCR 读出的低置信乱码（背景招牌/标签纹理、道具上的手写字）在 `observed_text_strings` 写 `NOISE:<文本>`；动作幅度/表情细节不算缺陷。
@@ -182,23 +266,27 @@ $P $T/record_paid_production_order.py --orders $NALU_RUNTIME_ROOT/runtime/SUPERV
   S7 报 `SELECTIVE_BGM_CREDIT_RECONCILIATION_NEEDS_KEY`（S6 时配乐账单还没出）：改用 `./lines/nalu/runtime/tools/paid_stage.sh <EP> S7 S7` 重跑 S7（S7 没有任何提交路径，key 只用于只读账单查询），不是新付费。
 
 ## 5. 质量不阻塞：默认接受（不问）
-默认条款：**质量问题不阻塞连续生产。** 门禁 FAIL 时先按 §4 正常修复/受控重做；同一镜第 2 次创意重做仍失败，或失败无法靠重做解决
-（例如派生起始帧、成片观众检测器、模型反复画出的穿帮），就直接记录接受订单并继续，不停下问：
+默认条款：**质量问题不阻塞连续生产。** 门禁 FAIL 时先按 §4 正常修复/受控重做；**视频单元的付费重做每个单元最多一次，不管是你受控重做还是引擎自动重做（q2_auto_redo）**：`video/_superseded_*/` 里已有该单元旧片就不再重做，直接按本节记单接受（实地设备 …1324 E03：两边各重做一次，VU-015 生成了 3 次）；同一镜第 2 次创意重做仍失败，或失败无法靠重做解决
+（例如派生起始帧、成片观众检测器、响度门 `RELEASE_AUDIO_LEVELLING_FAILED`（gate `RELEASE-AUDIO-LOUDNESS`）、机位门、模型反复画出的穿帮），就直接记录接受订单并继续，不停下问。这些是质量 FAIL，不是代码缺口，不要写 CODE_BLOCKER（实地设备 …1324 E03，2026-11-09：响度门被报成代码缺口停了一轮）；只有引擎自相矛盾、崩溃或缺证据才是 CODE_BLOCKER：
 ```bash
 $P $T/record_supervisor_order.py --owner-id <owner_id，缺省 owner> --seq <下一个 seq> \
   --order "默认条款自动接受：质量问题不阻塞连续生产（短剧工作流）" --episode <EP> \
   --gate-id <门禁 ID> --detector <…> [--media <item>=<文件>] --context "<失败事实：门禁、帧号/单元、原因、已重做次数>" \
   --orders $NALU_RUNTIME_ROOT/runtime/SUPERVISOR_ORDERS.json --recorded-by claude-code
 ```
+- **同一门禁的多个单元记成一张订单**：`--detector` 与 `--media` 都可重复，同一 `--gate-id` 下每个单元各加一组，一次调用、一个 seq（不要一单元一调用）；不同门禁仍各记一张。
 - 关键帧（S5/S6 派生）：`--gate-id PERIOD-ANACHRONISM-LOCK --detector <shot_id>:PERIOD-ANACHRONISM-LOCK`（身份类用 `CHARACTER-IDENTITY-ADMISSION`、`<shot_id>:<CHAR-ID>`；给不出 `<CHAR-ID>` 的身份失败（无人物镜头出现未登记人物、人脸测不到而判 UNCERTAIN 等）用 `<shot_id>:CHARACTER-IDENTITY-ADMISSION`；
   动作/状态交接用 `ACTION-SHOT-DESIGN-AND-STATE-HANDOFF`、`<shot_id>:ACTION-SHOT-DESIGN-AND-STATE-HANDOFF`），`--media <shot_id>=<关键帧/尾帧>`。
   **一张图同时挂多个门禁**（派生起始帧常见：身份 + 动作/状态交接）：每个失败门禁各记一条订单，绑同一张图；少一个门禁就不会放行。
+  S6 `S6.q1_derived:NOT_ADMITTED` 时照抄 S6 结果 `q1_orders_needed` 里的门禁、detector 与 `--media`（shot 或 unit 作键都认，sha 必须是当前图）。
+  派生起始帧的 START-FRAME-SEMANTIC-EVIDENCE 回执**由引擎在 Q1 放行之后**按当前图的 sha 自动生成（需要时会发 start_frame 审核请求）；
+  它不是 Q1 放行的前提，不要手写、不要等它，也不要因为缺它停线。
 - 声线一致性（S6 `voice:VOICE_OUT_OF_BAND`、成片 `voice_distinctness` 的 VOICE_OUT_OF_BAND / VOICE_COLLISION）：受控重做一次仍失败就默认接受，不停线问人；
   `--context` 必须写说话人、时间段、实测 F0 与登记范围（引擎 AGENTS.md §4.9，线主 2026-10-22）。
 - 起始帧语义证据（start_frame 审核 FAIL，例如上一单元尾帧里缺人、背身、缺道具）：
   `--gate-id START-FRAME-SEMANTIC-EVIDENCE --media <unit_id>=<起始帧图>`，并对证据回执 `blockers` 里的**每一项**加
   `--detector <unit_id>:<blocker>`（列表型拆开写：`<unit_id>:REQUIRED_CHARACTER_NOT_OBSERVED:<人名>`、
-  `<unit_id>:REQUIRED_PROP_NOT_OBSERVED:<道具名>`）；然后重跑 `start_frame_evidence_writer.py write` 与 S6。
+  `<unit_id>:REQUIRED_PROP_NOT_OBSERVED:<道具名>`）；然后重跑 S6（派生起始帧的回执由 S6 自动重写；S6 结果 `start_frame_orders_needed` 列出要记的 detector）。
   回执里的观察照实写（没看到的人不写成看到）；`KEYFRAME_MISSING` / `KEYFRAME_CHANGED_SINCE_REVIEW` 不能接受，要重新出图或重审。
 - 动作归属证据（S6 action_role 审核 FAIL，例如起始帧里看不到动作的发起人/道具）：同样做法，`--gate-id ACTION-ROLE-EVIDENCE
   --media <unit_id>=<起始帧图>`，回执 `blockers` 每一项加 `--detector <unit_id>:<blocker>`；然后重跑
@@ -211,10 +299,16 @@ $P $T/record_supervisor_order.py --owner-id <owner_id，缺省 owner> --seq <下
   多个单元要重做时按观众影响排序：开场前 10 秒 > 有台词/主角正脸 > 结尾 > 其余；预算用到上限为止。其余 Q2 失败项（构图、道具数量、动作细节）照旧直接接受。
   CAMERA_GRAMMAR_V1 剧集的 Q2 会客观数脸（InsightFace，`objective_face_count`）：≥2 帧人脸数多于声明人数时 `cast_exactly_as_declared` 自动判 FAIL（审核答 PASS 也不能改回），同样走这条重做一次。
   同样客观量说话人构图（`objective_speaker_framing`）：有台词且说话人声明在画面内的单元，≥1/3 帧里说话人脸不在画面、被画框切掉、贴左右边（≤2%）或脸中心落在外侧 12% 时 `cast_exactly_as_declared` 自动判 FAIL，同样走这条重做一次（镜头文字写明说话人居中、完整入画）。
-  **引擎自动重做（线主 2026-10-26，实验集 E04 派单里的 Q2 重做被跳过）**：CAMERA_GRAMMAR_V1 集的这两类客观 FAIL 不再等你决定——
+  同样客观量推近（`objective_push_in`，线主 2026-10-29，实验集 E08 VU-017 锁机位推近 +90%，H3 把它做成两个景别之间的叠化、约 1 s 人物半透明重影，S7 1.3 倍补偿后又发虚）：
+  锁机位单元用 Q2 的 9 帧、同一次 InsightFace，按 S7 推近补偿的同一规则（最大人脸宽度首→末增长 >50%、单调、相邻跳变 >40% 视为硬切、有脸帧 ≥6）量整段片子，
+  超过就 `camera_axis_stable_and_declared` 自动判 FAIL（审核答 PASS 也不能改回）。
+  **引擎自动重做（线主 2026-10-26，实验集 E04 派单里的 Q2 重做被跳过）**：CAMERA_GRAMMAR_V1 集的这三类客观 FAIL 不再等你决定——
   S6.q2 在 `video_q2_builder prepare` 量完、发 video_q2 审核请求**之前**，由引擎（`lines/nalu/runtime/tools/q2_auto_redo.py`，`nalu_pipeline.s6_q2_auto_redo`）
-  挑出 `prepare.json` 里 `face_count`（多人/重复人物）或 `speaker_framing` FAIL 的单元，按「重复人物 > 说话人构图 > 单元顺序」排序，
-  每单元只重做一次（记在 `reports/<EP>_S6_WAVE_STATE.json` 的 `q2_auto_redo`），费用 = 该单元视频价 + 1 张自有关键帧（~11 积分），
+  挑出 `prepare.json` 里 `face_count`（多人/重复人物）、`speaker_framing` 或 `push_in` FAIL 的单元，按「重复人物 > 说话人构图 > 推近 > 单元顺序」排序，
+  每单元只重做一次（记在 `reports/<EP>_S6_WAVE_STATE.json` 的 `q2_auto_redo`），费用 = 该单元视频价（HopsAPI 按秒估价向上取整，4–5 s 计划约 8–9 积分）+ 1 张自有关键帧（~11 积分，只有重复人物/说话人构图才换起始帧；
+  只因推近重做的单元沿用原起始帧，提示词保留强机位锁，并在 Camera 段末多一句 `The previous take pushed in on the face; this take must keep exactly the @Image1 shot size for the whole clip.`
+  ——任务字段 `h3_redo_findings: ["push_in"]`，由引擎按 `q2_auto_redo` 记录写进交易清单，提示词变了会照常要求定稿回执），
+  重做后仍推近的照旧由 S7 推近补偿兜底（>50%、最多 1.3 倍）。
   先查本集余量（`budget_check`），累计放不下就停，剩下的单元照旧走审核 + 默认接受（`--context` 写「预算不足未重做」或「已重做一次」）。
   选中的单元成片移到 `video/_superseded_<run>_q2_auto_redo/`，同一次 `paid_stage.sh <EP> S6 S7`（或正常 `run`）里 S6 立刻重进波次循环：
   下面 ③ 的自动换起始帧 → S5 出自有关键帧 → 单单元波次提交。你只需照常回答它产生的审核请求（关键帧 Q1、start_frame、新的 video_q2）；
@@ -232,19 +326,49 @@ $P $T/record_supervisor_order.py --owner-id <owner_id，缺省 owner> --seq <下
   `defect_tolerance_minor_budget_override`（只列失败码，`authorized_by` 写「短剧工作流默认条款：质量不阻塞」）。
 - 成片观众检测器：`--gate-id FINAL-CUT-AUDIENCE-DETECTORS --detector <每个失败检测器> --media loudness=<成片> --media <检测器>=<成片>`；
   记好后把 `deliverables/<EP>/<EP>_final_9x16.mp4` 和 `workflow/nalu/<EP>/assembly/<EP>_NATIVE_AUDIO_LOUDNESS.json` 移到 `_superseded_*` 再跑 S7（成片编码确定，sha 不变）。
+- 响度门 `RELEASE_AUDIO_LEVELLING_FAILED`：照抄 S7 结果 `details.release_audio_loudness_acceptance_lookup.record_hint`
+  （`--gate-id RELEASE-AUDIO-LOUDNESS`，每条失败一个 `--detector`，`--media <失败码>=<EP>_final_levelled_9x16.mp4`），记好后**直接重跑 S7**，不要移走响度报告或成片；
+  仍不放行时看同一处的 `reason` 与 `candidates`（逐张订单写明被拒原因），不要写 CODE_BLOCKER。
 - 每条接受都要在 `NALU_STATUS.note` 里列一句（门禁 + 单元），编排代理会汇总给用户。记完同步更新 `.env` 与 `qingshan.json` 的 latest_order_seq。
 - 审核答案仍必须如实（看到穿帮就判 FAIL）；默认接受只改变「失败后停不停」，不改变「怎么判」。
+
+**剧本超长（S1 报 `SCRIPT_TOO_LONG:<写的秒数>s><上限>s`）**：不是代码缺口，也不记单——在任何付费阶段之前改写四层剧本：合并或删掉镜头（插入镜、重复反应镜、逐句拆开的旁白镜优先），保住剧情与关键台词，直到镜头 target_seconds 合计不超过上限（简报 target_seconds × 1.3；默认 110 → 143 s），再重跑 S1。改写免费；超长一集的视频、重做、配乐都按单元数翻倍（实地设备 …1324 E03：61 单元、231 s、860 积分）。
 
 ## 6. 每轮结束的固定格式（编排代理只读这一行）
 本轮最后一行必须是：
 `NALU_STATUS: {"episode":"<EP>","state":"<STATE>","stage":"<S?>","question":"<给线主的中文问题，没有则空>","credits_ledger":<账本数>,"final_mp4":"<路径或空>","note":"<一句话>"}`
-STATE 取值：`OWNER_DECISION_REQUIRED`（需要线主原话）· `WAITING_REMOTE`（等云端渲染，编排代理稍后用「继续」恢复）·
-`BLOCKED`（需要人修复的环境/代码问题，note 写清）· `FINAL_CUT_READY`（成片已在 deliverables，S7 停在独立终审或 S8）· `ERROR`。
+STATE 取值：`OWNER_DECISION_REQUIRED`（需要线主原话）· `WAITING_REMOTE`（等云端渲染/排队；系统心跳免费重跑同一付费阶段，需要判断时带原因恢复你，见 §0.1）·
+`BLOCKED`（需要人修复的环境/代码问题，note 写清）· `FINAL_REVIEW_REQUIRED`（S7 停在独立终审，见 §7）·
+`FINAL_CUT_READY`（成片已在 deliverables，S7 PASS；S8 由引擎按默认条款自动批准，发行待做）· `ERROR`。
+**质量问题永远不是 `OWNER_DECISION_REQUIRED`**（线主 2026-11-20：「不要等我了，我自己看不过来」）：终审判拒、必查缺陷、S8 批准都不问线主。
 被恢复时如果收到「继续」，就从 `runtime/pipeline_state/<EP>.json` 的当前阶段接着做。
 
 ## 7. 已知停点
-S7 最后的「独立终审」要求独立进程、StoryClaw 白名单模型的审核者。没有时停在 `REVIEW_REQUIRED: FINAL_AUDIENCE_REVIEW_REQUIRED`——成片已在
-`$NALU_RUNTIME_ROOT/deliverables/<EP>/<EP>_final_9x16.mp4`。不得冒充审核者身份或绕过该门，报 `FINAL_CUT_READY`。
+S7 最后的「独立终审」要求独立进程、StoryClaw 白名单模型的审核者。S7 停在 `REVIEW_REQUIRED: FINAL_AUDIENCE_REVIEW_REQUIRED` 时，
+候选片在 `workflow/nalu/<EP>/assembly/<EP>_final_candidate_9x16.mp4`，请求在 `runtime/reviews/<EP>/final_audience_request.json`；
+终审通过前成片**不会**进 deliverables（Roger 2026-10-29）。你不得冒充审核者、不得写答案或绕过该门：报 `FINAL_REVIEW_REQUIRED`，
+note 写请求路径；编排代理安排审核者（SKILL.md §5），提交后用「继续」恢复你，你接着做终包 QA、放入 deliverables，报 `FINAL_CUT_READY`。
+**终审后的一轮自动修复（线主 2026-11-20，`final_fix_round.py`）**：终审判拒（`REJECT_RECUT`），或判过但有确认的必查缺陷时，
+引擎自己做**一轮**修复再终审一次，第二次结论无论如何都继续（`NALU_FINAL_FIX_ROUNDS` 默认 1，0 关闭；绝不循环）：
+免费的 S7 修复（静止长镜用相邻单元未用画面切开/推近、音频床跳变→加长切点交叉淡化、配乐生硬起停→加长淡入淡出、字幕换行→拆成连续字幕、尾音被剪→加宽尾音保护）
+由引擎立即重跑 S7；需要付费重做的单元（烧进画面的字、服装/身份颜色不一致、脸漂移，仅 MiniMax-H3，每单元最多一次，本轮上限
+`NALU_FINAL_FIX_BUDGET_CREDITS` 默认 45 积分）由引擎停好旧片、写好重做句，S7 报 `FINAL_FIX_ROUND_S6_REDO_PENDING:<单元>`：
+你直接跑 `lines/nalu/runtime/tools/paid_stage.sh <EP> S6 S8`（照常 `WAITING_REMOTE`、照常回答新出的 Q2 审核），不要问线主、不要自己再移片或重做。
+重做确实做不成（提供方反复拒绝该单元、预算 HARD_STOP）时，把 `video/_superseded_*_final_fix/<单元>.mp4` 移回 `video/<单元>.mp4` 再跑 S7：本轮以原片结束（`CANDIDATE_UNCHANGED_AFTER_FIX`），照常放行，note 写原因。
+新候选片会再次停在 `FINAL_REVIEW_REQUIRED`（第二次终审），之后照下面继续。记录在 `workflow/nalu/<EP>/assembly/final_qa/final_fix_round.json`，
+`note` 写一句结果（如「终审修复一轮：重做 VU-007，二审 PASS」）。节奏、剧情、时长不足、声线撞、ASR 不符只记录不修。
+（第二次）终审判拒或终包门有 FAIL 时不停线（线主 2026-11-07）：S7 报 `FINAL_RELEASE_DEFAULT_ACCEPTANCE_ORDER_REQUIRED:<清单>`，
+你按 §5 默认条款记**一张**订单——`record_supervisor_order.py --gate-id FINAL-RELEASE-DEFAULT-ACCEPTANCE`，清单里每项一个
+`--detector final:<项>`，`--media final=<候选片>`，`--order` 写「默认条款自动接受：质量问题不阻塞连续生产（短剧工作流）」——再继续；
+审核者的判词、评分报告和所有 FAIL 原样保留，`note` 写判词要点。本线从不产出的 5 项终包证据（`final_package_manifest`、`ci_report`、`render_plan`、`audio_provenance_manifest`、`watch_report`）缺失引起的门 FAIL 由引擎列进同一张清单，照常记单，不要去补造这些文件；其余证据缺失（引擎报 `FINAL_EVIDENCE_MISSING:<门>`）不是质量 FAIL，不能这样放行，报 `BLOCKED`。**判断由引擎做，不由你做**：引擎报 `FINAL_RELEASE_DEFAULT_ACCEPTANCE_ORDER_REQUIRED` 时，清单里的每一项（包括 `gate_execution_failed`、上面 5 项证据缺失）都已判定可以记单，照清单逐项记，不要自己再剔除或以「证据缺失」为由停下；只有 `FINAL_EVIDENCE_MISSING` 才停（实地设备 …1324 E02，2026-11-07：清单 20 项，Codex 自行判为证据缺失而停了 1 小时以上）。
+
+HopsAPI 图片任务成批以 `status 3 / code 424 "Provider error (request id: aitk-…)"`、0 credits 失败（日志/阻塞含 `HOPSAPI_IMAGE_PROVIDER_OUTAGE`）= 上游 gpt-image-2 通道故障（提交器只在通道确实坏了时才报：≥2 个不同任务 424，且 60 分钟内库里没有任何 HopsAPI 图片任务成功，且中性无参考图健康探针也 424；探针约 0.1–0.2 credits、结论缓存 15 分钟），不是参考图/提示词问题（E10/E11 实测：同字节请求先失败后成功，无参考图的 Txt2Img 也同样失败）。不要改参考图、提示词或写 CODE_BLOCKER；免费、不扣费：`paid_stage.sh` 最后一行是 `NEXT: END_TURN_WAIT_FOR_TICK` 时报 `WAITING_REMOTE` 结束本轮，系统心跳每 10 分钟原样重跑同一 `paid_stage.sh <EP> <Sx> <Sx>`（提交器自己会先发一个探针任务、冷却期内拒绝整批 POST），连续 6 次仍是 424 才以 `REMOTE_WAIT_CAP` 恢复你：那时以 `BLOCKED` 结束，note 写 `HOPSAPI_IMAGE_PROVIDER_OUTAGE`。
+例外：**通道正常**（有任务同期能过 / 近期有成功 / 健康探针通过）时，任何 424 都只是该任务被拒（阻塞/日志含 `HOPSAPI_IMAGE_TASK_REJECTED:<task_key>`，提交报告 `provider_rejected_tasks` / failures 里 `PROVIDER_REJECTED_TASK`）= 该任务的提示词/参数被内容过滤拒绝，不是故障（设备 …1324 E01 实测：偷馒头的孩子 + 破棉絮参考图）。提交器探针 424 后会换一个参考图最不同的任务再探，过了就放行整批、只把被拒的任务记为拒绝（连续 5 个被拒后也照样提交其余任务，每个任务每轮都会 POST 一次）；通道正常时多个任务被拒也不是故障（设备 …1324 E01：6 岁矿工家庭女孩的故事多镜头被拒）。不要等冷却：把该任务的提示词中性改写（未成年 + 贫困/暴力措辞是已知触发），重跑同一阶段。
+某一个参考图被拒（设备 …1324 E01 S5 实测：地点俯视图 `GSM-NALU-HUT_V1.png` 单图 Img2Img 每次 424，头像/集全景图单图都能过；每个 S5 任务都绑它，整集 0/35）：中性改写提示词后仍是同一类 0 成本 424、且多个任务都绑同一张非身份参考图时，按下面走，不写 CODE_BLOCKER：
+1. 定位（付费、低质量单图探针，走付费入口）：`lines/nalu/runtime/tools/paid_stage.sh <EP> --isolate-reference <TASK_KEY>`（免费看计划：`nalu_pipeline.py isolate-reference --episode <EP> --task-key <TASK_KEY>`）。每张非身份参考图先各探 1 次，只对 424 的再探第 2 次（第一轮全部 424 就不再探）；只有它 2 次都 424、其它参考图能过，才写声明。全部失败 = 故障（按上面冷却），全部能过 = 提示词/画面内容被拒：按 H3_SCRIPT_ADAPTATION_GUIDE §1b 改构图（不是只改措辞）再提交，改构图后仍被拒就换成空镜或物件特写，按 §5 默认条款记录继续。
+2. 声明（工具自动写，或按已有证据手写）：`$NALU_RUNTIME_ROOT/preproduction/<EP>/provider_reference_exclusions.json`，schema `nalu.provider_reference_exclusions.v1`，每条 `sha256`（或 `asset_id`/`path`）+ `reason` + `evidence{provider, provider_code:424, request_ids:[aitk-…], single_reference_probe:true}` + `declared_by` + `declared_at`。只能排除地图/场景/服装/道具图；人物身份头像一律拒绝。
+3. 免费重编 S5（`NALU_PAID_FORCE=1 paid_stage.sh <EP> S5 S5` 会先重建清单；或免费 `nalu_pipeline.py run --episode <EP> --from S5 --until S5`）：被排除的图仍作为空间权威留在 `reference_bindings`（`transmitted:false`），不再发送，`@图片N` 和参考图用途块重新编号；空间闸门记 `PLACE_MAP_TRANSPORT_EXCLUDED` 提示（集全景图和本镜子空间图必须仍在发送）。
+4. 提示词变了 → 整批提示词重新审（prompt batch 回执），再按正常 S5 走（探针任务 → 整批）。旧的已绑定失败事务不动，新请求是新指纹，不会重复 POST。
 
 ## 8. 连续产剧：E02 及以后
 编排代理在上一集 `FINAL_CUT_READY` 后为下一集派单（章节范围与沿用的简报条款），再新开一个你的会话。每集都是独立会话，按本合同从 §2.0 开始，另外：
@@ -256,4 +380,7 @@ S7 最后的「独立终审」要求独立进程、StoryClaw 白名单模型的�
   音色要与已有角色区分（同场 F0 差 ≥ 25%）。
 - 构建器写成 `build_<ep小写>_layers.py`，可以复制上一集的构建器改数据块，但每集的镜头、台词必须来自本集叙事正典。
 - 预算按 §3 每集单独记订单；默认接受按 §5。本集完成后报 `FINAL_CUT_READY`，编排代理负责发行和启动下一集。
+- **S8 不等线主**（线主 2026-11-20）：S7 放行后 S8 由引擎写批准记录（`approved_by: engine_default_terms`，`owner_policy: never_wait_quality`，附未解决问题清单）；`nalu_pipeline.py approve` 只在运行时 `qingshan.json` 设了 `project.owner_review_required: true` 时才需要线主本人执行。看到 `AWAITING_LINE_OWNER_APPROVAL` 以外的 S8 状态都不是问题；不要把 S8 当成给线主的问题，不要报 `OWNER_DECISION_REQUIRED`。
+- 发行（编排代理做，Codex 不做）：旧 X2C open-api 或设备矩阵 API（配了 `NALU_DEVICE_SN` 时，见 SKILL.md §6）。矩阵模式按简报
+  `episode_display_number` 发号、`series_key`（缺省剧名 slug-语言）归系列，所以这两项在整部剧里必须稳定、逐集连续。
 

@@ -36,6 +36,7 @@ def sawtooth_wav(path: Path, f0: float, seconds: float = 1.5, sr: int = 48000):
     sf.write(str(path), y.astype("float32"), sr)
 
 
+@patch.dict(os.environ, {"NALU_VOICE_COPRESENT_RULE": "F0_40HZ"})
 class VoiceCast(unittest.TestCase):
     def test_copresence(self):
         self.assertEqual(mod.scene_copresence(CONTRACT), [["CHAR-A", "CHAR-B"]])
@@ -62,6 +63,7 @@ class VoiceCast(unittest.TestCase):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+@patch.dict(os.environ, {"NALU_VOICE_COPRESENT_RULE": "F0_40HZ"})
 class HistoricalVoiceAdmission(unittest.TestCase):
     """Synthetic references exercise real order receipts and the real CLI, offline."""
 

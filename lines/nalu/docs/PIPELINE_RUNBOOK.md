@@ -26,7 +26,7 @@ export PIPE=$RUNTIME_ROOT/runtime/tools/nalu_pipeline.py
 | **S5** | keyframes | `runtime/tools/build_keyframe_manifest.py --episode --preproduction-dir --contract --asset-library --out --report --prompt-dir --keyframe-dir --engine-root --python --image-resolution 2K --precheck-only` → `tools/keyframe_entry_state_gate.py <manifest> --output` → **`materialize_paid_authorization.py --order-seq 3 --manifest …`** → 💰 `tools/submit_giggle_image_manifest.py --manifest <…_PAID_AUTHORIZED.json> --out --concurrency 6` → `tools/harvest_giggle_image_batch.py …` → deterministic rename → **Q1 admission (see §5 D-4, D-5)** | a **LOCKED** asset library from S3, the preproduction dir | `workflow/nalu/<EP>/preproduction/keyframes/{shot_id}-keyframe-v1.png` (flat dir — `build_video_unit_anchor_plan.py` globs `{shot_id}-keyframe-v*.png` and takes the highest version), entry-state gate report, Q1 route status | 💰 **330 cr** (30 × 11) | Renaming is idempotent: a destination that already exists is left alone (`ALREADY_PRESENT`). Destination names come from each task's `output_contract.expected_output_path`, never from a guess. Submission reuse via the same durable store as S3. |
 | **S6** | video | re-run **S2 with `--keyframe-dir`** (completes 4.3 / 4.3c / 4.4 / preflight) → `tools/production_efficiency_contract.py --manifest --output` (rolling waves + in-batch duplicate-request detector) → **`materialize_paid_authorization.py --order-seq 3 --manifest …`** → 💰 `BACKLOT_PIPELINE_TOOLS_DIR=$ENGINE_ROOT/tools tools/submit_giggle_video_manifest_v2.py --manifest <…_PAID_AUTHORIZED.json> --out --concurrency 6 --project-root $ENGINE_ROOT` → `tools/poll_giggle_submit_report.py --submit-report --out-dir --status-report --download` → `tools/post_generation_qa_scope_gate.py --episode --out --check …` → **S6.qa post-gen QA (D-6)** → **S6.q2 Q2 `VIDEO_ASSEMBLY` admission (D-7)** | admitted keyframes + start-frame receipts + the 3 PASS `machine_gate_reports` | `<EP>_VIDEO_SUBMIT_V1.json`, `<EP>_VIDEO_REMOTE_STATUS_V1.json`, mp4s under `workflow/nalu/<EP>/video/`, QA scope report, `reports/qa/q2/<UNIT>/admission_result.json` + `ai_review.json` | 💰 **3500 cr** (175 s × 20 cr/s) | Durable store `workflow/tasks/giggle_video_submit_transactions/<EP>/`, per-task `flock`, intent-before-POST. A same-fingerprint task already `SUBMITTED_TASK_ID_BOUND` is recovered with **no POST**. A lost HTTP response becomes `RESPONSE_LOST_PENDING_LEDGER_RECONCILIATION` — **never blindly resend**; reconcile the ledger first. Rerolls only via `tools/reroll_cost_guard.py` (gate `GIGGLE-REROLL-COST-GUARD`) **and** a fresh budget check. |
 | **S7** | assembly | **S7.q2 verify** (`runtime/tools/video_q2_builder.py status` — every unit must hold an `ADMITTED_FOR_ASSEMBLY` receipt whose asset SHA still matches) → `tools/build_agentcut_from_admitted_storyboard_sources.py --episode --receipt… --review-result… --out-project --out-admission --output-video --expected-slots 29 --generation-contract` → `tools/render_portable_timeline.py <project> --output <picture_native> --dry-run` then for real → `tools/level_native_release_audio.py --source <picture_native> --timeline --grouped --output <final> --qa --episode --version v1 --expected-sha256 <real sha of picture_native>` → `runtime/tools/final_qa_evidence_bundle.py run --episode --gate-subset applicable` | Q2 admission receipts + per-unit `ai_review.json` + the grouped manifest + the generation contract | `deliverables/<EP>/<EP>_final_9x16.mp4` + `<EP>_QA_REPORT.json` + `CHECKPOINT.md` | 💚 free | Each link runs only when its real input exists — **no media is ever stubbed**. A link whose input is missing prints its exact command, records `details.missing_input`, and BLOCKS. The renderer writes a temp file then `os.replace`, so a failed encode never damages an approved cut. `level_native_release_audio.py` **refuses to overwrite** an existing `--output`/`--qa` — bump `--version`. Release loudness band is −17.0…−15.0 LUFS. `tools/run_episode_qa.sh` is recorded in the state file but **not run**: it hardcodes `--phase final --phase release` and cannot express D-12. |
-| **S8** | checkpoint | this tool | everything above | `deliverables/<EP>/CHECKPOINT.md` | 💚 free | Always rewritten; then blocks on the approval flag. |
+| **S8** | checkpoint | this tool | everything above | `deliverables/<EP>/CHECKPOINT.md` + approval flag | 💚 free | Always rewritten; a released cut is approved by the engine under the default terms (`approved_by: engine_default_terms`, owner policy 2026-11-20); only `project.owner_review_required: true` makes it block on the owner's `approve`. |
 
 🔑 note: `harvest_giggle_image_batch.py`, `poll_giggle_submit_report.py` and
 `upload_giggle_asset.py` need `GIGGLE_API_KEY` but issue **no generation POST** and cost **no
@@ -252,12 +252,15 @@ $VENV $PIPE status --episode E01 --json              # the whole state file
 $VENV $PIPE loop --start E01 --end E10 --paid --poll-seconds 60
 ```
 The loop runs each episode's S1→S8 in order, then **always** writes
-`deliverables/<EP>/CHECKPOINT.md` and blocks, polling
-`runtime/pipeline_state/approvals/<EP>.APPROVED.json`. There is no `--yes`, no
-`--auto-approve`, and no timeout that self-approves. A **failed** episode also gets a
-checkpoint and also blocks — a human always looks before the next episode starts.
+`deliverables/<EP>/CHECKPOINT.md` and polls
+`runtime/pipeline_state/approvals/<EP>.APPROVED.json`. Since 2026-11-20 (line owner: 「不要等我了，
+我自己看不过来」) S8 writes that flag itself for a released cut (`approved_by: engine_default_terms`,
+`owner_policy: never_wait_quality`, with the unresolved findings), so the loop continues exactly as on
+FINAL_CUT_READY.  A **failed** episode (no deliverable) is never auto-approved and still blocks.  A line
+that wants the old wait sets `project.owner_review_required: true` in the runtime `qingshan.json`; then
+nothing self-approves.  See "Final fix round + S8 engine approval" at the end of this file.
 
-### Approve (unblocks the loop)
+### Approve (owner override; required only with `project.owner_review_required: true`)
 ```bash
 $VENV $PIPE approve --episode E01 --note "watched it, ship E02"
 ```
@@ -478,9 +481,10 @@ run --episode E01 --from S6  →  the stage picks the submitted review up and co
 
 ## 4d. What Roger sees at the checkpoint
 
-S8 always writes `deliverables/<EP>/CHECKPOINT.md` — for a failed episode too — and then blocks
-on `runtime/pipeline_state/approvals/<EP>.APPROVED.json`. There is no `--yes`, no
-`--auto-approve`, and no timeout that self-approves. The checkpoint contains, in this order:
+S8 always writes `deliverables/<EP>/CHECKPOINT.md` — for a failed episode too.  A released cut (S7 PASS +
+deliverable) is then approved by the engine under the default terms (owner policy 2026-11-20); only
+`project.owner_review_required: true` (or a failed episode) blocks on
+`runtime/pipeline_state/approvals/<EP>.APPROVED.json`. The checkpoint contains, in this order:
 
 1. **Stage status table** — every stage, its status, and its blockers.
 2. **What to watch** — when the cut exists: `deliverables/<EP>/<EP>_final_9x16.mp4` with its
@@ -500,7 +504,9 @@ on `runtime/pipeline_state/approvals/<EP>.APPROVED.json`. There is no `--yes`, n
    plan total, and the ledger path.
 6. **Known defects / open decisions blocking release**, then the ones resolved since the last
    checkpoint with their residuals.
-7. **Approval** — the one command that unblocks the loop.
+7. **Final fix round** — first / second verdict, free fixes, units redone, credits, unresolved findings.
+8. **Approval** — how S8 was approved (engine default terms), or, with `owner_review_required`, the one
+   command that unblocks the loop.
 
 ```bash
 $VENV $PIPE approve --episode E01 --note "watched it, ship E02"
@@ -1088,3 +1094,169 @@ measurement policy, not content; `post_generation_qa_runner.py` now records:
   (giggle_bgm_transactions/<EP>, additive): E03 recorded 4 546 / 8 000, accounting complete.
   Open for Roger: (1) approve E03 after viewing; (2) bgm_authenticity_gate window-label acceptance (above);
   (3) D-9/D-12 as before.  Next: S7-SYNC per SUPERVISOR_ORDERS seq=14 (repo work only in idle windows).
+
+## S6 chain-step latency (2026-11-19)
+A tail-chained unit (HARD_CONTINUATION / MOTIVATED_CUT, anchor role contains PREVIOUS) still waits for its
+predecessor's real tail frame -- dependency rules and anchor roles are unchanged.  What changed is the dead
+time around each chain step (~12 min before):
+* **In-run polling.**  When a paid S6 run has POSTed and the only remaining work is a successor waiting on an
+  in-flight unit's tail, the run sleeps `NALU_S6_INRUN_POLL_INTERVAL_SECONDS` (25, 5..120) and re-plans instead
+  of exiting.  The re-entry wave is live-bound, so that pass is a GET-only poll (no compile, no POST); when the
+  predecessor lands the same run extracts its tail and prepares + submits the successor through every gate
+  (order, budget, D-11, durable store).  Bounds: one wait <= `NALU_S6_INRUN_POLL_WAIT_SECONDS` (600), all
+  in-run waiting <= `NALU_S6_INRUN_POLL_MAX_SECONDS` (1500; 0 disables).  It never waits when a review is
+  pending, a wave is not live-bound, a blocker is anything but `VIDEO_NOT_ALL_COMPLETED`, or the run POSTed
+  nothing (a poll-only re-run exits in seconds as before).  Then the tick owns the wait.
+* **Tick interval.**  `paid_run_status.REMOTE_WAIT["VIDEO_NOT_ALL_COMPLETED"]`: 240 s -> 75 s, cap 90 -> 288
+  re-runs (same 6 h budget).
+* **Narrower preparation.**  `S6.are` verifies only the wave's units (`action_role_evidence_writer.py verify
+  --units`; the final pass still verifies all).  The strict compile is skipped when nothing it reads or writes
+  changed since the last PASS compile with the same argv (`s6_compile`, stat fingerprint, record in
+  `pipeline_logs/<EP>/S6_COMPILE_CACHE.json`; `NALU_S6_COMPILE_CACHE=0` disables) -- typically the second of
+  the two back-to-back compiles when the start frame had to be bound first.
+* **Measure it.**  Every step line now ends `dur=<s>`; each POST logs
+  `S6_CHAIN_STEP wave=N units=… prep=…s (from predecessor_landed|previous_post|run_start; body=…s) wait=…s`, and
+  the stage details carry `s6_inrun_poll` (polls, waits, chain steps, stop reason).
+
+## S6 tail-frame normalisation + skin-sheen drift (line owner 2026-11-20)
+KO E01 on device …0080: inside one scene the lead's face turned oily / glossy / sweaty with wet-looking hair and
+crunchy over-sharpened texture from one unit to the next.  A tail-chained unit opens on the predecessor's REAL final
+frame; H3 re-sharpens that compressed frame (lab H3 pairs: the first frame is ~1.15x sharper / ~1.06x more local
+contrast than the tail it starts from), so texture and sheen can compound down a chain.
+* **Normalise** (`tools/tail_frame_normalize.py`, local, zero credits): right after the OCR text clean at both
+  tail extraction points, the tail is pulled toward the chain root's own generated keyframe (supervisor: the planned
+  start keyframe): sharpness capped at the frame its unit opened on (bilateral + Gaussian blend, no unsharp mask),
+  L / a / b spread only ever lowered (L mean never moved: no brightness jump at a hard-continuation cut), a/b mean
+  pulled <= 2.5, skin highlights above the anchor's own level compressed.  Per-pixel / small symmetric filters only:
+  geometry untouched.  `<unit>.raw.png` keeps the pre-normalisation frame, `<unit>.tail_normalize.json` records
+  `tail_normalized` + before / after / anchor stats.  Fail-open; `NALU_TAIL_NORMALIZE=0` turns it off.
+* **Prompt**: stamped (CAMERA_GRAMMAR_V1) live-action H3 units with people carry `SKIN_FINISH_NEGATIVE` (natural
+  matte skin, dry hair, no sweaty sheen) -- skipped for anime and when the unit's text makes skin or hair wet.
+* **Detect** (free, never a gate): every freshly extracted unit gets `real_final_frames/<unit>.skin_sheen.json`
+  (an early and the last frame vs the start frame and the anchor: specular share of the face region, Laplacian
+  variance, local contrast).  The final review's must-check list shows flagged units as `QA-SKIN-SHEEN-DRIFT` leads;
+  a confirmed DEFECT is a `SKIN_SHEEN` paid redo in the final fix round (after face drift, same budget) and a global
+  `FINAL_REVIEW:SKIN_SHEEN` MODEL_CONSTRAINT knowledge event.  `NALU_SKIN_SHEEN_CHECK=0` turns the measurement off.
+
+## S6 burned-text retry (line owner 2026-11-19)
+MiniMax-H3 sometimes burns the spoken line into the clip as a caption (centred, y ~0.74, 52-60 px glyphs at
+720 w).  HopsAPI returns a byte-identical clip for an identical request (changing the reference URL or
+`resolution` does not help; changing reference image bytes does), so a plain resubmit is useless.
+* **Detect** (`tools/h3_burn_retry.py detect`, local, ~1 s/clip, zero credits): every H3 clip that lands in the
+  S6 wave loop is checked BEFORE its tail frame is cut (so neither a tail-chained successor nor the in-run poll
+  ever anchors on a take that is about to be retried).  4 fps, RapidOCR on y 0.55-0.95 with the
+  `tail_frame_text_clean` filters (>= 2 CJK/Latin/kana/hangul chars, score >= 0.6, glyph >= 40 px at 720 w,
+  horizontal, centred); BURNED = hits in >= 2 consecutive samples.  Fails open.
+* **Retry** (owner: only on detected burned text, at most `NALU_S6_BURN_RETRY_MAX` = 2 per unit, 0 disables):
+  the take is parked to `video/_superseded_<run>_burn_retry<n>/`; the recompile sets `h3_burn_retry` = n, so the
+  prompt gets retry sentence n as its last line (`RETRY_SENTENCES`) and the HopsAPI submitter re-encodes @Image1
+  with an imperceptible retry-indexed change (1 px, JPEG q 92-n; `burn_retry_perturbation` in the upload note).
+  Everything else is the normal redo path: D-11, budget ledger, durable store, owner-acceptance check.  A
+  retry the episode headroom cannot cover is skipped and recorded (`BUDGET_HEADROOM_SHORT`).  The changed
+  prompt gets an engine finalization receipt `prompt_batch_finalization/<unit>.burn_retry.json` only when it
+  is the approved prompt plus exactly that sentence; any other change still goes to the reviewer.
+* **Unresolved**: still burned after the last retry (or no retry allowed): the take with the fewest burned
+  frames stays at `video/<unit>.mp4`, the unit is marked `burned_text_unresolved` in `<EP>_S6_WAVE_STATE.json`
+  `s6_burn_retry`, and the S8 checkpoint / QA defect checklist list it under `QA-BURNED-TEXT`.  Never blocks.
+* **Log lines**: `S6_BURN_DETECTED unit=… frames=b/n retry=k/2 -> RETRY|KEEP_BEST (reason)`,
+  `S6_BURN_RETRY_SUBMITTED unit=… retry=n/2`, `S6_BURN_RESOLVED unit=…`, `S6_BURN_UNRESOLVED unit=… reason=…`.
+* **Blur cover off by default**: `H3_BURNED_TEXT_COVER_V1` no longer turns on by episode number (the E12-E14
+  list leaked into every series); it is active only when the generation contract or the runtime config
+  declares `h3_burned_text_cover_policy: H3_BURNED_TEXT_COVER_V1`.
+
+## Multi-pass Gemini video review (line owner 2026-11-20)
+Owner: 「既然 gemini 可以'看'视频，需要做的非常细致」.  Code: `lines/nalu/runtime/tools/gemini_review_passes.py`, called by
+`gemini_video_review.py` (mode `NALU_GEMINI_REVIEW_MODE=multipass`, the default; `single` = the 11-19 one-call pass).
+* **Four passes in parallel**, one `generateContent` each, own prompt + JSON answer, all ADVISORY (each fails open
+  on its own; 429 / 5xx retried with backoff): **A** picture / AI artefacts (720x1280, no audio, fps 2,
+  `mediaResolution` HIGH ≈264 tokens/frame: face, eyes, teeth, hands, skin sheen / wet hair, body morph, object pop,
+  flicker, physics, burned text, our subtitle wrap, masks, letterbox; OCR / wrap / S6 skin-sheen leads),
+  **B** identity & continuity (720p, the episode's identity plates as inline JPEGs labelled 角色A/B.., scene windows
+  from the grouping plan + release timeline; costume, hair, props, light, positions, look-alikes; thinking budget
+  3072), **C** sound (432x768 + audio: lip sync, voice consistency / fit, wrong speaker, tails, loudness jumps, BGM,
+  SFX, artefacts; the local tail / music suspects; a per-line log whose flags become P3 findings), **D** director /
+  craft (432x768 + audio: anonymised storyboard beats, craft standard v1 items pacing first, measured pacing).
+* **Budget** `NALU_GEMINI_REVIEW_MAX_CREDITS` (default 8.0 per episode): estimated before sending; D, C, B, A step
+  down (fps, resolution) lowest priority first, then D → C → B are skipped.  Benchmark 2026-11-20: 6-8 credits per
+  episode, 1.5-5 min wall time (mostly upstream 429 retries).
+* **Record**: same `final_reviewer/gemini_review.json` (G/S ids, `item`, times, severity) plus `pass`, `scope_hint`
+  (global|language → the KB scope after the reviewer's own `kb_scope`), `passes` (per-pass status, settings, cost,
+  shot / line logs), `craft_summary`.  Fix round: burned text, identity / costume (LOOK-DRIFT, QA-IDENTITY-MISMATCH),
+  face (QA-FACE-ARTIFACT), skin sheen, hands (QA-HAND-ARTIFACT → HAND_ARTIFACT) → paid S6 redo; loudness / audio
+  artefacts / tails / BGM → free S7; lip sync, voice, continuity, AI artefacts and every CRAFT-* → record + KB.
+
+## Final fix round + S8 engine approval (line owner 2026-11-20)
+Owner: 「不要等我了，我自己看不过来」 — episodes never stop and wait for the line owner on quality.  Code:
+`lines/nalu/runtime/tools/final_fix_round.py` (pure) wired in `nalu_pipeline.py` (`s7_final_fix_round`,
+`stage_s7`, `s8_auto_approve`).
+* **Trigger**: the independent final review returns REJECT_RECUT, or PASS with a confirmed must-check DEFECT
+  (reviewer DEFECT in `<EP>_QA_DEFECT_CHECKLIST.json` or a Gemini finding the reviewer CONFIRMED).  A PASS that
+  merely lists problems, measured-but-unreviewed flags, and dismissed / unverified Gemini findings do not trigger.
+* **One round, never a loop** (`NALU_FINAL_FIX_ROUNDS`, default 1, 0 disables, >1 is clamped to 1).  After the
+  round S7 re-assembles and the reviewer watches the new candidate ONCE more; whatever that second verdict is,
+  the line proceeds (a second REJECT goes to the default-terms release order exactly as before, §7 of the
+  device contract).
+* **Fix classes** (each confirmed finding, located on the release timeline):
+  * FREE S7 (zero credits): over-long static shot → `UNIT_RECUT_PLAN` entry splitting it with a cutaway from a
+    neighbour's unused frames (the unit's own sound runs on), else a punch-in on its second half; audio-bed RMS
+    jump / loudness window too hot → `NALU_S7_CUT_CROSSFADE_SECONDS=0.16`; abrupt music start / stop →
+    `NALU_BGM_MIN_CUE_SECONDS=16`, `NALU_BGM_FADE_SCALE=1.6`; bad caption wrap → `NALU_S7_SPLIT_LONG_CAPTIONS=1`;
+    clipped line tail → `NALU_S7_TAIL_GUARD_SECONDS=0.4`, `NALU_S7_POST_LINE_BEAT_SECONDS=0.7`.  The settings
+    live in `assembly/<EP>_FINAL_FIX_S7_SETTINGS.json` (bound into the candidate's source bindings) and apply
+    to every later S7 pass of the episode; an env name the operator set is never overridden.  Free-only rounds
+    re-run S7 at once in the same process (`FINAL_FIX_ROUND_S7_RERUN`, one re-run).
+  * PAID S6 redo (MiniMax-H3 only): burned text (QA-BURNED-TEXT), costume / identity colour mismatch, face drift /
+    wrong face, skin sheen, hand artefacts (HAND_ARTIFACT, multi-pass review) on a located unit.  At most one redo per unit in the round.  The clip is parked to
+    `video/_superseded_<run>_final_fix/`, the redo sentence is recorded in `reports/<EP>_FINAL_FIX_REDO.json`
+    (compile → task `h3_final_fix` → last prompt line; costume redo pins the identity card's English colours;
+    @Image1 bytes perturbed like a burn retry), S6 is reopened (`REOPENED_FINAL_FIX`), and the redo goes through
+    every existing gate (budget ledger + episode cap, D-11, paid order, durable store, stale-binding guard, Q2).
+    The prompt change gets an engine receipt `prompt_batch_finalization/<unit>.final_fix.json` only when it is
+    an approved prompt plus exactly that sentence.  A BURNED_TEXT redo take (v2, 2026-11-20) is measured on landing
+    with the S6 detector (`h3_burn_retry.detect`, one sample with a hit is enough) and, while still burned, retried
+    up to `NALU_FINAL_FIX_BURN_RETRY_MAX` (default 2) times inside the round's remaining budget (cap − planned
+    redos − earlier retries, all units share it) and the episode headroom: the take is parked to
+    `video/_superseded_<run>_final_fix_burn<n>/`, the redo record gets `burn_retry` = n and the retry-indexed
+    clean-picture sentence (`final_fix_round.BURN_RETRY_SENTENCES`), and the submitter escalates the @Image1
+    perturbation (1 % then 2 % crop/scale jitter at JPEG quality 86 / 80, `perturb_start_frame_strong`).  The take
+    with the fewest burned frames is kept.  Other paid kinds keep exactly one take.
+  * RECORD ONLY: pacing, story, length shortfall, voice collision, ASR / lip mismatch, look-alike cast,
+    letterbox, oversized mask, anything else.  A speaker / voice gender mismatch (`VOICE_GENDER_MISMATCH`) is
+    checked against the unit's `speaker_voice_contract` and the voice registry (`voice_check`: `MAPPING_BUG` /
+    `CONTRACT_OK` / `UNKNOWN`, plus any S7 V.O. line placed over the shot); a mapping bug is logged
+    (`FINAL_FIX_VOICE_MAPPING_BUG`) and named in the fleet note — H3 voices natively, so nothing re-voices it.
+  * Classification: wording that names model-burned text (烧字 / 烧进 / burned-in / model-burned "…" / text in the
+    picture / 字幕上叠 …) is BURNED_TEXT on every path (checklist, confirmed Gemini incl. class OTHER, reviewer
+    problems); face drift / identity swap / skin sheen wording wins over a record-only item.  Findings are deduped
+    (same kind, window ±1 s) across the paths before planning and counting.
+* **Budget**: planned paid spend ≤ `NALU_FINAL_FIX_BUDGET_CREDITS` (default 45) and ≤ the episode headroom
+  (unknown headroom = no paid redo).  When they do not cover every redo: burned text, then costume / identity,
+  then face drift, each by on-screen duration; a unit that does not fit is skipped (`BUDGET_CAP`).
+* **Paid redo pending**: S7 stops with `FINAL_FIX_ROUND_S6_REDO_PENDING:<units>`; run
+  `lines/nalu/runtime/tools/paid_stage.sh <EP> S6 S8` (a paid run that includes S6 loops back from S7 to S6 by
+  itself, once).  Waiting for the render is the usual `WAITING_REMOTE`.
+  A redo that cannot complete (provider keeps rejecting the unit, budget HARD_STOP): move
+  `video/_superseded_*_final_fix/<unit>.mp4` back to `video/<unit>.mp4` and re-run S7; the round ends with the
+  unchanged cut (`CANDIDATE_UNCHANGED_AFTER_FIX`) and the line proceeds.
+* **Record**: `workflow/nalu/<EP>/assembly/final_qa/final_fix_round.json` (`nalu.final_fix_round.v1`: findings
+  with class / unit, free actions, paid plan with skipped reasons, credits at start and spent, first / second
+  review, unresolved findings); the first review's report / ledger / gates / checklist are copied to
+  `final_qa/final_fix_round/first_review/` before the second review overwrites them.  The S8 details, the
+  checkpoint and the fleet status (`final_fix_round` + a note suffix) carry its summary.  After the second review
+  every first finding is reconciled (`reconciliation`: RESOLVED / PERSISTS / UNVERIFIED, plus the second review's
+  NEW findings, counts by status); `unresolved` = PERSISTS + NEW (distinct).  A clipped tail carries its measured
+  cause (`tail_cause`: `CLIP_END_NO_ROOM` — the line runs to the take's last frame, no S7 cut can save it;
+  `NEXT_SHOT_SPEECH_AT_HEAD`; `NEXT_SPEECH_IN_TAKE`; `GUARD_APPLIED`).  Statuses:
+  `NOT_NEEDED`, `NO_ACTIONABLE_FIX`, `DISABLED`, `S7_RERUN`, `S6_REDO_PENDING`, `DONE`.
+* **S8 engine approval**: after the round (or when the first review passed), S8 writes
+  `runtime/pipeline_state/approvals/<EP>.APPROVED.json` itself — `approved_by: "engine_default_terms"`,
+  `owner_policy: "never_wait_quality"`, the round summary, `unresolved_findings`, and the paid order's
+  publication scope (`release_scope: DELIVERABLE_ONLY_NO_PLATFORM_PUBLICATION` unless the order says
+  `publication_allowed=true`; the pipeline itself still never uploads).  Only a released cut is approved (S7
+  PASS + deliverable); otherwise S8 stays `AWAITING_APPROVAL` with `S8_AUTO_APPROVE_NOT_ELIGIBLE`.
+  `project.owner_review_required: true` in the runtime `qingshan.json` restores the old wait for `approve`.
+* **Log lines**: `FINAL_FIX_ROUND_START`, `FINAL_FIX_FREE_RECUT kind=…`, `FINAL_FIX_UNIT_REDO unit=… kind=…`,
+  `FINAL_FIX_BURN_RETRY unit=… retry=n/2`, `FINAL_FIX_BURN_RESOLVED|UNRESOLVED unit=…`,
+  `FINAL_FIX_VOICE_MAPPING_BUG unit=…`, `FINAL_FIX_ROUND_DONE verdict=… resolved= persists= new= unverified=`,
+  `S6_BURN_DETECTOR_FAIL_OPEN` (once per run: burned text is not being measured on this device),
+  `S8_AUTO_APPROVED episode=… by=engine_default_terms`.

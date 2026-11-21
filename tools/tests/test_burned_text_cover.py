@@ -21,11 +21,15 @@ def hit(t, text, *, conf=0.9, y=(0.70, 0.74), x=(0.3, 0.7)):
 
 
 class PolicyTests(unittest.TestCase):
-    def test_e12_listed_and_contract_declaration_wins(self):
-        self.assertTrue(btc.active({}, episode="E12"))
-        self.assertFalse(btc.active({}, episode="E14"))
+    def test_explicit_opt_in_only_never_by_episode_number(self):
+        # line owner 2026-11-19: the cover is off by default; the E12-E14 list leaked across series
+        for ep in ("E12", "E13", "E14", "E01"):
+            self.assertFalse(btc.active({}, episode=ep))
+            self.assertFalse(btc.active({"episode": ep}))
+        self.assertNotIn("enabled_episodes", CFG)
         self.assertTrue(btc.active({btc.FIELD: btc.POLICY_ID}, episode="E14"))
-        self.assertFalse(btc.active({btc.FIELD: "NONE"}, episode="E12"))
+        self.assertTrue(btc.active({}, episode="E03", config={btc.FIELD: btc.POLICY_ID}))
+        self.assertFalse(btc.active({btc.FIELD: "NONE"}, episode="E12", config={btc.FIELD: btc.POLICY_ID}))
 
     def test_band_covers_every_measured_e12_burn(self):
         band = CFG["band"]
@@ -124,25 +128,24 @@ class VerifyScopeTests(unittest.TestCase):
 
 
 class CaptionPlateTests(unittest.TestCase):
-    """E13 2026-11-01 viewing note: subtitles keep a transparent plate; only the burned-text bar is dark."""
+    """E13 2026-11-01: captions keep a transparent plate.  Owner 2026-11-19: the dark bar / band-wide blur is
+    retired (tight text-box blur only) and the caption is never drawn on a blurred box."""
 
-    def test_bar_alpha_can_be_set_per_episode(self):
+    def test_band_wide_bar_and_blur_styles_are_retired(self):
         policy = json.loads((pathlib.Path(__file__).resolve().parents[2]
                              / 'configs/H3_BURNED_TEXT_COVER_V1.json').read_text(encoding='utf-8'))
-        self.assertIn('E13', policy['bar_rgba_by_episode'])
-        self.assertLess(policy['bar_rgba_by_episode']['E13'][3], policy['bar_rgba'][3])
+        for key in ('bar_rgba', 'bar_rgba_by_episode', 'cover_style_by_episode', 'blur_radius'):
+            self.assertNotIn(key, policy)
+        self.assertLessEqual(policy['cover']['max_area_fraction'], 0.12)
 
-    def test_the_caption_plate_is_never_painted_dark(self):
-        # The caption keeps its transparent plate (E13 note 「字幕底以前都是透明的」): nothing in the caption
-        # block may paint a background.  It does sit INSIDE the cover band once a cover exists, so the burned
-        # line is hidden under our one caption row instead of showing as a second row (E13「有两排字幕了」).
+    def test_the_caption_plate_is_never_painted_dark_and_keeps_its_normal_place(self):
         source = (pathlib.Path(__file__).resolve().parents[2]
                   / 'lines/nalu/runtime/tools/build_burnin_subtitles.py').read_text(encoding='utf-8')
         caption_block = source[source.index('for i, (s_t, e_t, ln) in enumerate(events):'):
                                source.index('last = f"[v{len(events)}]"')]
-        self.assertNotIn('cover["rgba"]', caption_block)
+        self.assertNotIn('rgba', caption_block)
         self.assertIn('Image.new("RGBA", (W, LINE_H * len(rows) + 24), (0, 0, 0, 0))', caption_block)
-        self.assertIn('if cover else H - MARGIN_BOTTOM - img.height', caption_block)
+        self.assertIn('caption_y(H - MARGIN_BOTTOM - img.height', caption_block)
 
 
 class CaptionOutsideBandTests(unittest.TestCase):
@@ -160,3 +163,50 @@ class CaptionOutsideBandTests(unittest.TestCase):
         hits = [(2.5, "画面残留旧行", 0.98, 0.265, 0.813, 0.714, 0.848)]
         out = btc.verify(hits, self.CAPTIONS, CFG)
         self.assertEqual(out["status"], "FAIL")
+
+
+class EpisodeBandTests(unittest.TestCase):
+    """Where H3 burns the line is measured per episode, not assumed constant."""
+
+    def test_episode_band_overrides_the_default(self):
+        cfg = {"band": {"y0": 0.66, "y1": 0.81, "x0": 0.06, "x1": 0.94},
+               "band_by_episode": {"E14": {"y0": 0.82, "y1": 0.95, "x0": 0.01, "x1": 0.99}}}
+        self.assertEqual(btc.band_for("E14", cfg)["y0"], 0.82)
+        self.assertEqual(btc.band_for("E13", cfg)["y0"], 0.66)
+        self.assertEqual(btc.band_for(None, cfg)["y0"], 0.66)
+
+    def test_a_hit_below_the_old_band_is_caught_with_the_episode_band(self):
+        # E14 89.0 s: the burned line centre sits at y 0.885, under E13's 0.66-0.81 bar
+        cfg = {"band": {"y0": 0.66, "y1": 0.81, "x0": 0.06, "x1": 0.94},
+               "band_by_episode": {"E14": {"y0": 0.82, "y1": 0.95, "x0": 0.01, "x1": 0.99}},
+               "verify": {"fps": 2, "min_cjk_chars": 2, "min_confidence": 0.7, "inside_bar_min_similarity": 0.5,
+                          "dialogue_band_pad": 0.1}}
+        hits = [(89.0, "山中的凶禽猛兽危害", 0.99, 0.014, 0.844, 0.997, 0.927)]
+        captions = [{"start": 88.5, "end": 91.1, "text": "比山中的凶禽猛兽危害还大，"}]
+        self.assertEqual(btc.verify(hits, captions, cfg, episode="E13")["status"], "FAIL")
+        self.assertEqual(btc.verify(hits, captions, cfg, episode="E14")["status"], "PASS")
+
+
+class WrappedCaptionRowTests(unittest.TestCase):
+    """Fleet 2026-11-14 E12 S7: one OCR row of our own wrapped caption, with a misread character, is the caption."""
+
+    LONG = "她不挑事，不代表怕事。这些小孩看着就是家里横惯了的二世祖，打架经验哪里及得上矿区混的老手鹿竹。"
+    CAPTIONS = [{"text": "师……师兄，是她欺负我！呜呜……", "start": 35.9, "end": 37.2},
+                {"text": LONG, "start": 45.0, "end": 53.4}]
+
+    def test_a_misread_row_of_a_long_caption_passes(self):
+        hits = [(51.5, "看着就是家里横惯了的工世祖，", 0.9, 0.09, 0.698, 0.871, 0.735),
+                (52.5, "看着就是家里横惯了的云世祖", 0.9, 0.09, 0.698, 0.863, 0.736),
+                (36.5, "呜鸣", 0.9, 0.375, 0.735, 0.51, 0.777)]
+        out = btc.verify(hits, self.CAPTIONS, CFG, episode="E12")
+        self.assertEqual(out["status"], "PASS", out["text_inside_bar_not_the_caption"])
+
+    def test_other_words_inside_the_bar_still_fail(self):
+        hits = [(51.5, "画面残留的另一句旧台词内容", 0.9, 0.09, 0.698, 0.871, 0.735)]
+        out = btc.verify(hits, self.CAPTIONS, CFG, episode="E12")
+        self.assertEqual(out["status"], "FAIL")
+        self.assertEqual(len(out["text_inside_bar_not_the_caption"]), 1)
+
+    def test_text_where_no_caption_is_shown_still_fails(self):
+        hits = [(40.0, "看着就是家里横惯了的二世祖", 0.9, 0.09, 0.698, 0.871, 0.735)]
+        self.assertEqual(btc.verify(hits, self.CAPTIONS, CFG, episode="E12")["status"], "FAIL")

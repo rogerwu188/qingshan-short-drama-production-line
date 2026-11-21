@@ -284,6 +284,35 @@ class PlacementTests(unittest.TestCase):
         _, failures = vo.place(self.LINES, {"S1": 10.0, "S2": 20.0}, [(12.5, 13.0)], picture_end=30.0)
         self.assertEqual(failures, ["VOICE_OVER_OVERLAPS_DIALOGUE:S1:1"])
 
+    def test_trimmed_grouped_unit_packs_its_voice_over_inside_the_kept_clip(self):
+        # Field case (E01 VU-019): two 4 s silent V.O. shots cut to a 5.092 s clip; next unit speaks at 71.820.
+        lines = [{"shot_id": "A", "line_index": 0, "text": "a", "duration_seconds": 2.357},
+                 {"shot_id": "B", "line_index": 0, "text": "b", "duration_seconds": 1.985}]
+        starts = {"A": 66.728, "B": 70.728}
+        speech = [(71.820, 74.300)]
+        _, failures = vo.place(lines, starts, speech, picture_end=120.0)
+        self.assertEqual(failures, ["VOICE_OVER_OVERLAPS_DIALOGUE:B:0"])
+        bounds = {"A": (66.728, 71.820), "B": (66.728, 71.820)}
+        rows, failures = vo.place(lines, starts, speech, picture_end=120.0, trimmed_units=bounds)
+        self.assertEqual(failures, [])
+        self.assertEqual([(r["start"], r["end"]) for r in rows], [(67.028, 69.385), (69.635, 71.62)])
+
+    def test_trimmed_bounds_never_pull_a_line_before_its_unit(self):
+        lines = [{"shot_id": "A", "line_index": 0, "text": "a", "duration_seconds": 3.0}]
+        rows, _ = vo.place(lines, {"A": 10.0}, [], picture_end=30.0, trimmed_units={"A": (10.0, 12.0)})
+        self.assertEqual(rows[0]["start"], 10.3)
+
+    def test_trimmed_unit_bounds_only_list_shortened_units(self):
+        import nalu_pipeline as pipeline  # noqa: PLC0415
+        contract = {"shots": [{"shot_id": s, "target_seconds": 4} for s in ("A", "B", "C")]}
+        grouping = {"units": [{"unit_id": "U1", "editorial_shot_ids": ["A", "B"]},
+                              {"unit_id": "U2", "editorial_shot_ids": ["C"]}]}
+        project = {"timeline": {"videoTracks": [{"clips": [
+            {"start": 0.0, "duration": 5.092, "metadata": {"source_id": "U1"}},
+            {"start": 5.092, "duration": 4.0, "metadata": {"source_id": "U2"}}]}]}}
+        self.assertEqual(pipeline.trimmed_unit_bounds(contract, grouping, project),
+                         {"A": (0.0, 5.092), "B": (0.0, 5.092)})
+
     def test_past_picture_end_blocks(self):
         _, failures = vo.place(self.LINES[:1], {"S1": 10.0}, [], picture_end=11.0)
         self.assertEqual(failures, ["VOICE_OVER_RUNS_PAST_PICTURE_END:S1:0"])
@@ -435,8 +464,10 @@ class SelectiveBgmDuckingTests(unittest.TestCase):
             args = SimpleNamespace(episode="E01", contract=tmp / "contract.json", assembly=assembly,
                                    grouping=tmp / "grouping.json", project=None, work=tmp / "work",
                                    bgm_transactions_dir=None)
+            # 8 s fixture cue < the 12 s no-fragment floor (bgm_cue_shaping); this test is about V.O. ducking
             with patch.object(bgm, "_load_current_source_plan", return_value=source_plan), \
-                    patch.object(bgm, "sha256_file", return_value="0" * 64):
+                    patch.object(bgm, "sha256_file", return_value="0" * 64), \
+                    patch.dict(os.environ, {"NALU_BGM_MIN_CUE_SECONDS": "4"}):
                 bgm.cmd_plan(args)
             plan = json.loads((assembly / "E01_BGM_PLAN.json").read_text())
         windows = plan["cues"][0]["dialogue_windows"]
@@ -684,3 +715,34 @@ class PromptBatchAndTimingTests(unittest.TestCase):
         self.assertEqual(sorted(str(r.get("sound_source") or r["sound_source_unit_id"]) for r in rows),
                          ["E01-VU-002", "VOICE_OVER_S4", "VOICE_OVER_S4"])
 
+
+
+class VoiceOverAsrRecheckTest(unittest.TestCase):
+    """Field fleet 2026-11-06: the prompted pass hallucinated a stock caption over a clean V.O. read."""
+
+    def test_unprompted_recheck_rescues_a_prompted_hallucination(self):
+        import importlib
+        import types
+        npl = importlib.import_module("nalu_pipeline")
+        calls = []
+
+        class Seg:
+            def __init__(self, text):
+                self.text = text
+
+        class FakeModel:
+            def __init__(self, *a, **k):
+                pass
+
+            def transcribe(self, wav, **kw):
+                calls.append(kw.get("initial_prompt"))
+                return ([Seg("优优独播剧场——YoYo Television Series Exclusive")] if kw.get("initial_prompt")
+                        else [Seg("他们家世世代代都以挖矿为生")]), None
+
+        fake_fw = types.SimpleNamespace(WhisperModel=FakeModel)
+        with unittest.mock.patch.dict(sys.modules, {"faster_whisper": fake_fw}):
+            res = npl.voice_over_asr(Path("/x.wav"), "他们家世世代代都以挖矿为生", "zh")
+        self.assertEqual(res["asr_pass"], "UNPROMPTED_RECHECK")
+        self.assertGreaterEqual(res["recall"], 0.9)
+        self.assertEqual(len(calls), 2)
+        self.assertIsNone(calls[1])

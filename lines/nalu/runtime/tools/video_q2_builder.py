@@ -81,7 +81,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -90,6 +90,8 @@ from nalu_qa_common import (  # noqa: E402
     REVIEW_METHOD, VENV, Expectations, QaPaths, engine_module, gate_parameters,
     now, portable, read_json, require_ffmpeg, require_ffprobe, sha256_file, write_json,
 )
+
+import render_style as _render_style  # noqa: E402  per-series live_action | anime
 
 TOOL_ID = "video_q2_builder.v1"
 KIND = "VIDEO_ASSEMBLY"
@@ -388,9 +390,14 @@ def measure_unit_identity(episode: str, unit_id: str, frames: list[dict[str, Any
         result["failures"].append("NO_CANONICAL_EMBEDDING_FOR_ANY_DECLARED_CHARACTER")
         return result
 
+    # Wrong-face check (line owner 2026-11-19): the faces are also scored against every OTHER locked character of
+    # the series, so a declared character rendered with another character's face is caught (wrong_face_verdict).
+    other_canonical = _other_character_embeddings(backend, characters, set(canonical))
+
     import cv2  # provided by the insightface install
 
     crop_dir = out_dir / "face_crops"
+    wrong_face_samples: dict[str, list[dict[str, Any]]] = {}
     crop_dir.mkdir(parents=True, exist_ok=True)
     crops: dict[str, list[tuple[str, Path, float]]] = {}
     for row in frames:
@@ -415,8 +422,10 @@ def measure_unit_identity(episode: str, unit_id: str, frames: list[dict[str, Any
         if not faces:
             continue
         pairs = []
+        face_embeddings: dict[int, list[float]] = {}
         for f_index, face in enumerate(faces):
             embedding = [float(value) for value in face.normed_embedding]
+            face_embeddings[f_index] = embedding
             for char_id in canonical:
                 score = max(float(gate._cosine(embedding, ref))  # noqa: SLF001
                             for ref in canonical[char_id])
@@ -429,6 +438,13 @@ def measure_unit_identity(episode: str, unit_id: str, frames: list[dict[str, Any
                 continue
             used_faces.add(f_index)
             used_chars.add(char_id)
+            try:
+                wrong_face_samples.setdefault(char_id, []).append(wrong_face_sample(
+                    frame_path.name, char_id, float(score), face_embeddings[f_index],
+                    {**{c: e for c, e in canonical.items() if c != char_id}, **other_canonical},
+                    gate._cosine))  # noqa: SLF001
+            except Exception:  # noqa: BLE001 -- advisory measurement only
+                pass
             # the engine re-runs its own detector on the crop; a tight bbox crop returned
             # FACE_COUNT_ZERO on every unit (2026-09-13) -> 70 % margin each side, clamped
             bx1, by1, bx2, by2 = face.bbox.tolist()
@@ -571,6 +587,9 @@ def measure_unit_identity(episode: str, unit_id: str, frames: list[dict[str, Any
             "samples": [{"frame": frame, "crop": str(path), "cosine": round(score, 6)}
                         for frame, path, score in rows],
         })
+    result["wrong_face"] = wrong_face_verdict(
+        wrong_face_samples, pass_threshold=threshold, samples_min=samples_min,
+        declared=set(declared_ids), compared_with=sorted(set(canonical) | set(other_canonical)))
     result.update({
         "manifest": str(manifest_path),
         "engine_report": str(report_path),
@@ -591,6 +610,128 @@ def measure_unit_identity(episode: str, unit_id: str, frames: list[dict[str, Any
     })
     return result
 
+
+
+# --------------------------------------------------------------------------- wrong face (2026-11-19)
+WRONG_FACE_METHOD = "INSIGHTFACE_CLOSER_TO_OTHER_CHARACTER_V1"
+#: a face is "the other character's" when it scores this much higher against the other character's plates than
+#: against the intended one's (median over the unit's samples)
+WRONG_FACE_MARGIN = 0.05
+_OTHER_CANONICAL_CACHE: dict[tuple[str, tuple[str, ...]], list[list[float]]] = {}
+
+
+def _other_character_embeddings(backend: Any, characters: dict[str, Any], exclude: set[str]) -> dict[str, list[list[float]]]:
+    """Canonical embeddings of every registry character not declared in this unit (cached per process)."""
+    out: dict[str, list[list[float]]] = {}
+    try:
+        from tools.original_identity_authority import measurement_paths
+    except Exception:  # noqa: BLE001
+        return out
+    for char_id, row in sorted((characters or {}).items()):
+        if char_id in exclude or not isinstance(row, dict):
+            continue
+        try:
+            paths = tuple(value for value in measurement_paths(row) if Path(value).is_file())
+        except Exception:  # noqa: BLE001
+            continue
+        if not paths:
+            continue
+        key = (char_id, paths)
+        if key not in _OTHER_CANONICAL_CACHE:
+            embeddings: list[list[float]] = []
+            for value in paths:
+                try:
+                    with _INSIGHT_LOCK:
+                        embeddings.extend(_canonical_embeddings(backend, value))
+                except Exception:  # noqa: BLE001
+                    continue
+            _OTHER_CANONICAL_CACHE[key] = embeddings
+        if _OTHER_CANONICAL_CACHE[key]:
+            out[char_id] = _OTHER_CANONICAL_CACHE[key]
+    return out
+
+
+def wrong_face_sample(frame: str, char_id: str, own: float, embedding: list[float],
+                      others: dict[str, list[list[float]]], cosine: Callable[..., float]) -> dict[str, Any]:
+    """One sampled face assigned to ``char_id``: its own score and the closest OTHER character."""
+    best_id, best = None, -1.0
+    for other_id, refs in others.items():
+        if other_id == char_id or not refs:
+            continue
+        score = max(float(cosine(embedding, ref)) for ref in refs)
+        if score > best:
+            best_id, best = other_id, score
+    return {"frame": frame, "own": round(float(own), 6), "closest_other": best_id,
+            "other": round(best, 6) if best_id else None}
+
+
+def wrong_face_verdict(samples: dict[str, list[dict[str, Any]]], *, pass_threshold: float = 0.45,
+                       samples_min: int = 3, declared: set[str] | None = None,
+                       compared_with: list[str] | None = None) -> dict[str, Any]:
+    """Is a declared character's face closer to a DIFFERENT character than to the intended one?
+
+    Per declared character, over its sampled faces (>= ``samples_min``): the median of (closest other - own) and the
+    most frequent closest other.  FAIL (redo-eligible under the one-redo-per-unit rule, q2_auto_redo) only when the
+    face is confidently the other person: median margin >= WRONG_FACE_MARGIN, the other at or above the PASS
+    threshold (same person) and the intended one below it.  Closer to another character without that confidence is
+    an ADVISORY (two cards that look alike are an S3 distinctness matter; a redo would not fix it).  Never raises."""
+    rows, failures, advisories = [], [], []
+    for char_id, items in sorted((samples or {}).items()):
+        scored = [r for r in items if r.get("other") is not None]
+        if len(scored) < max(1, samples_min):
+            continue
+        margins = sorted(float(r["other"]) - float(r["own"]) for r in scored)
+        own = sorted(float(r["own"]) for r in scored)
+        other = sorted(float(r["other"]) for r in scored)
+        mid = len(scored) // 2
+        counts: dict[str, int] = {}
+        for r in scored:
+            if float(r["other"]) > float(r["own"]):
+                counts[str(r["closest_other"])] = counts.get(str(r["closest_other"]), 0) + 1
+        closest = max(counts, key=counts.get) if counts else None
+        row = {"character_id": char_id, "samples": len(scored), "median_own": round(own[mid], 6),
+               "median_closest_other": round(other[mid], 6), "median_margin": round(margins[mid], 6),
+               "closest_other_character": closest,
+               "closest_other_declared": bool(closest and declared and closest in declared),
+               "frames_closer_to_other": sum(counts.values())}
+        if closest and row["median_margin"] >= WRONG_FACE_MARGIN and other[mid] >= pass_threshold \
+                and own[mid] < pass_threshold:
+            row["decision"] = "WRONG_FACE"
+            failures.append(f"WRONG_CHARACTER_FACE:{char_id}:looks_like:{closest}:{row['median_margin']:.3f}")
+        elif closest and row["median_margin"] > 0:
+            row["decision"] = "CLOSER_TO_OTHER_ADVISORY"
+            advisories.append(f"FACE_CLOSER_TO_OTHER_CHARACTER:{char_id}:{closest}:{row['median_margin']:.3f}")
+        else:
+            row["decision"] = "INTENDED"
+        rows.append(row)
+    status = "FAIL" if failures else "ADVISORY" if advisories else ("PASS" if rows else "NOT_MEASURED")
+    return {"method": WRONG_FACE_METHOD, "status": status, "margin": WRONG_FACE_MARGIN,
+            "pass_threshold": pass_threshold, "compared_with": list(compared_with or []), "per_character": rows,
+            "failure": failures[0] if failures else None, "failures": failures, "advisories": advisories,
+            "authority": "redo-eligible under the existing one-redo-per-unit rule (q2_auto_redo); never a new gate"}
+
+
+def apply_wrong_face(wrong_face: dict[str, Any] | None, checks: list[dict[str, Any]], failures: list[Any]) -> bool:
+    """A WRONG_FACE verdict fails ``each_visible_character_identity_recognisable`` (the reviewer's answer is kept as
+    ``reviewer_answer``), exactly like the face-count override.  True when applied."""
+    if not wrong_face or wrong_face.get("status") != "FAIL":
+        return False
+    question = "each_visible_character_identity_recognisable"
+    row = next((r for r in checks if r.get("question_id") == question), None)
+    if row is None:
+        row = {"question_id": question, "reviewer_answer": None, "contract_derived": True}
+        checks.append(row)
+    if "reviewer_answer" not in row:
+        row["reviewer_answer"] = row.get("answer")
+    overrides = row.get("objective_overrides") or ([row["objective_override"]] if row.get("objective_override") else [])
+    row.update({"answer": "FAIL", "objective_overrides": overrides + [
+        {"method": WRONG_FACE_METHOD, "failure": wrong_face.get("failure")}]})
+    checks.append({"question_id": "objective_wrong_face", "method": WRONG_FACE_METHOD, "answer": "FAIL",
+                   "per_character": wrong_face.get("per_character"), "contract_derived": True})
+    if question not in failures:
+        failures.append(question)
+    failures.append(str(wrong_face.get("failure")))
+    return True
 
 
 #: Only explicitly declared no-face poses in EVERY shot can skip measurement.
@@ -934,6 +1075,156 @@ def measure_speaker_framing(episode: str, expectations: dict[str, Any], frames: 
     return result
 
 
+#: CAMERA_GRAMMAR_V1 objective push-in (line owner 2026-10-29, lab E08: VU-017 locked camera pushed in +90% and H3
+#: rendered it as a cross-dissolve between two framings — a translucent duplicate for ~1 s — which the S7 1.3x
+#: compensation cap then left soft).  The measurement is S7's own (tools/push_in_compensation.analyze: largest face
+#: width per frame, >50% start->end growth, monotonic fit, a >40% step between samples is a cut, >= 6 face samples),
+#: run with the same InsightFace instance as the face count on 9 frames of the KEPT window (push_in_window).
+#: Locked-camera units only.  Not a new gate: a FAIL only makes ``camera_axis_stable_and_declared`` fail, and the engine's one
+#: controlled redo (q2_auto_redo, after duplicates and speaker framing) re-shoots it with the measured problem
+#: stated in the prompt.  S7 compensation stays the fallback.
+PUSH_IN_METHOD = "INSIGHTFACE_PUSH_IN_V1"
+
+
+def push_in_verdict(unit: dict[str, Any] | None, per_frame: list[dict[str, Any]]) -> dict[str, Any]:
+    """Pure verdict over per-frame largest faces [{frame_index, at_seconds, width, cx, cy}] (fractions of the frame;
+    width None = no face).  ``unit`` is the grouping-plan unit (its camera plans decide locked or not)."""
+    pic = engine_module("push_in_compensation")
+    result: dict[str, Any] = {"method": PUSH_IN_METHOD, "growth_min": pic.GROWTH_MIN, "cut_jump": pic.CUT_JUMP,
+                              "min_face_samples": pic.MIN_FACE_SAMPLES}
+    if not unit or not pic.locked_camera_unit(unit):
+        return {**result, "status": "NOT_APPLICABLE", "reason": "MOVING_CAMERA" if unit else "UNIT_NOT_IN_GROUPING_PLAN"}
+    samples = [{"t": row.get("at_seconds"), "width": row.get("width"), "cx": row.get("cx"), "cy": row.get("cy")}
+               for row in per_frame]
+    analysis = pic.analyze(samples)
+    result.update({key: analysis.get(key) for key in ("widths", "face_samples", "start_width", "end_width", "growth",
+                                                      "max_step_change", "monotone_residual") if key in analysis},
+                  analysis_status=analysis["status"],
+                  per_frame=[{k: row.get(k) for k in ("frame_index", "at_seconds", "width")} for row in per_frame])
+    if analysis["status"] == "COMPENSATE":
+        result["status"] = "FAIL"
+        result["failure"] = f"OBJECTIVE_PUSH_IN:face_width_growth={analysis['growth']:.2f}>{pic.GROWTH_MIN:.2f}"
+    elif analysis["status"] == "NO_PUSH_IN":
+        result["status"] = "PASS"
+    else:  # SKIPPED_FEW_FACES / SKIPPED_INTERNAL_CUT / SKIPPED_NOT_MONOTONIC: not a measurable push-in
+        result.update(status="NOT_APPLICABLE", reason=analysis["status"])
+    return result
+
+
+#: Kept window (line owner 2026-10-29, lab E08: VU-006/009/015 pushed in only during the filler speech that the S7
+#: dialogue head/tail trims remove).  The push-in is measured only on the part of the clip that will be in the cut:
+#: S7's own trims (tools/dialogue_tail_trim.plan, tools/dialogue_head_trim.plan, push_in_compensation.cut_windows)
+#: run here on the unit's untrimmed word-timestamped ASR (S7's whisper pass, nalu_pipeline.transcribe_clip — local,
+#: free; cached per clip sha256) and the same audio energy.  A unit with no line in its first or last shot is the
+#: whole clip; any ASR / analysis failure falls back to the whole clip (recorded).
+PUSH_IN_WINDOW_ASR = "push_in_window_asr.json"
+_WHISPER_LOCK = threading.Lock()
+_WHISPER: Any = None
+
+
+def _whisper_model() -> Any:
+    global _WHISPER
+    with _WHISPER_LOCK:
+        if _WHISPER is None:
+            from faster_whisper import WhisperModel  # type: ignore  # same model as S7 transcribe_units
+            _WHISPER = WhisperModel("small", device="cpu", compute_type="int8")
+        return _WHISPER
+
+
+def _untrimmed_unit_asr(episode: str, unit_id: str, media: Path, media_sha: str, language: str,
+                        cache: Path) -> tuple[list[dict[str, Any]], str]:
+    """(word-timestamped ASR segments of the untrimmed clip, source).  Q2 cache of this exact clip -> S7's
+    ``<EP>_unit_asr_untrimmed.json`` when written after the clip -> S7's whisper pass on the clip."""
+    cached = read_json(cache, {}) or {}
+    if cached.get("media_sha256") == media_sha and isinstance(cached.get("segments"), list):
+        return cached["segments"], "Q2_CACHE"
+    s7 = QaPaths(episode).assembly / f"{episode}_unit_asr_untrimmed.json"
+    if s7.is_file() and s7.stat().st_mtime >= media.stat().st_mtime:
+        segs = (read_json(s7, {}) or {}).get(unit_id)
+        if isinstance(segs, list) and all("words" in seg for seg in segs):
+            write_json(cache, {"media_sha256": media_sha, "source": "S7_UNTRIMMED_ASR", "segments": segs})
+            return segs, "S7_UNTRIMMED_ASR"
+    npl = engine_module("nalu_pipeline")
+    model = _whisper_model()
+    segs = npl.transcribe_clip(model, media, language, words=True)
+    write_json(cache, {"media_sha256": media_sha, "source": "S7_WHISPER_PASS", "language": language,
+                       "segments": segs})
+    return segs, "S7_WHISPER_PASS"
+
+
+def push_in_window(episode: str, unit: dict[str, Any], media: Path, duration: float | None,
+                   contract: dict[str, Any], cache: Path) -> dict[str, Any]:
+    """[start, end] of the clip that S7 will keep (its dialogue head/tail trims), with how it was found."""
+    whole = {"start_seconds": 0.0, "end_seconds": round(float(duration or 0.0), 3),
+             "clip_seconds": round(float(duration or 0.0), 3)}
+    if not duration or duration <= 0:
+        return {**whole, "source": "WHOLE_CLIP_FALLBACK", "reason": "CLIP_DURATION_UNKNOWN"}
+    uid = str(unit.get("unit_id"))
+    shot_ids = [str(sid) for sid in unit.get("editorial_shot_ids") or []]
+    spoken = {str(row.get("shot_id") or "") for row in (contract.get("audio_contract") or {}).get("dialogue_units")
+              or []}
+    if not shot_ids or (shot_ids[0] not in spoken and shot_ids[-1] not in spoken):
+        return {**whole, "source": "WHOLE_CLIP_SILENT", "reason": "NO_LINE_IN_FIRST_OR_LAST_SHOT"}
+    try:
+        head_mod = engine_module("dialogue_head_trim")
+        tail_mod = engine_module("dialogue_tail_trim")
+        pic = engine_module("push_in_compensation")
+        npl = engine_module("nalu_pipeline")
+        language = npl.resolve_dialogue_language(contract, None)
+        segs, asr_source = _untrimmed_unit_asr(episode, uid, media, sha256_file(media), language, cache)
+        asr, clips, grouping = {uid: segs}, {uid: float(duration)}, {"units": [unit]}
+        energy = npl._unit_energy_db(media, tail_mod.ENERGY_HOP)  # noqa: SLF001 -- S7's own energy pass
+        tail = tail_mod.plan(contract, grouping, asr, clips, unit_energy={uid: energy} if energy else None)
+        head = head_mod.plan(contract, grouping, asr, clips, tail)
+        start, end = pic.cut_windows([uid], clips, tail, head)[uid]
+    except Exception as exc:  # noqa: BLE001 -- the window only narrows the measurement; never blocks Q2
+        return {**whole, "source": "WHOLE_CLIP_FALLBACK", "reason": f"WINDOW_ERROR:{type(exc).__name__}:{exc}"[:300]}
+    if not end or end <= start:
+        return {**whole, "source": "WHOLE_CLIP_FALLBACK", "reason": "EMPTY_WINDOW"}
+    tail_row, head_row = tail["units"][0], head["units"][0]
+    return {**whole, "start_seconds": round(start, 3), "end_seconds": round(end, 3), "source": "S7_DIALOGUE_TRIMS",
+            "asr_source": asr_source, "head_trimmed": bool(head_row.get("trimmed")), "head_reason": head_row.get("reason"),
+            "tail_trimmed": bool(tail_row.get("trimmed")), "tail_reason": tail_row.get("reason")}
+
+
+def measure_push_in(unit: dict[str, Any] | None, detections: dict[str, Any], *, media: Path | None = None,
+                    window: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Largest kept face per frame (same filters as push_in_compensation).  With ``media`` + ``window`` the 9
+    frames are S7's own sample_times inside the kept window (the engine's InsightFace instance of the face-count
+    pass); without them, the Q2 frames of the face-count detections."""
+    if detections.get("status") != "OK":
+        return {"method": PUSH_IN_METHOD, "status": "NOT_MEASURED", "reason": detections.get("reason")}
+    per_frame = []
+    if media is not None and window is not None:
+        pic = engine_module("push_in_compensation")
+        app, ffmpeg = detections["backend"]._app, require_ffmpeg()  # noqa: SLF001 -- engine's own FaceAnalysis
+        for index, t in enumerate(pic.sample_times(float(window["start_seconds"]), float(window["end_seconds"])), 1):
+            image = pic.frame_at(media, t, ffmpeg)
+            with _INSIGHT_LOCK:
+                face = pic.largest_face(app, image) if image is not None else None
+            row = {"frame_index": index, "at_seconds": t, "width": None}
+            if face is not None:
+                row.update({k: round(face[k], 5) for k in ("width", "cx", "cy")})
+            per_frame.append(row)
+    else:
+        for det in detections["frames"]:
+            width, height = float(det["width"]), float(det["height"])
+            best = max(det["faces"], key=lambda f: float(f.bbox[2] - f.bbox[0]), default=None)
+            row = {"frame_index": det["frame_index"], "at_seconds": det["row"].get("at_seconds"), "width": None}
+            if best is not None:
+                x1, y1, x2, y2 = (float(v) for v in best.bbox[:4])
+                row.update(width=round((x2 - x1) / width, 5), cx=round((x1 + x2) / 2 / width, 5),
+                           cy=round((y1 + y2) / 2 / height, 5))
+            per_frame.append(row)
+    if not per_frame:
+        return {"method": PUSH_IN_METHOD, "status": "NOT_MEASURED", "reason": "NO_READABLE_FRAME",
+                **({"window": window} if window else {})}
+    result = push_in_verdict(unit, per_frame)
+    if window is not None:
+        result["window"] = window
+    return result
+
+
 #: CAMERA_GRAMMAR_V1 derived (tail-frame) start frames (line owner 2026-10-24, lab Holmes E03 VU-002: the
 #: previous unit's last frame had Helen out of frame, and VU-002 opened on the empty room).  The same
 #: objective speaker-framing measurement, on ONE candidate still: a unit whose first shot has a declared
@@ -995,9 +1286,23 @@ def start_frame_speaker_verdict(expectations: dict[str, Any], frame: dict[str, A
             "measurement": {k: v for k, v in row.items() if k != "speaker_similarity"}}
 
 
+def _episode_render_style(episode: str) -> str:
+    """The episode's render style (contract -> brief -> qingshan.json); live_action when nothing can be read."""
+    try:
+        contract = read_json(QaPaths(episode).contract, None)
+    except (Exception, SystemExit):  # noqa: BLE001 -- a test double / partial runtime has no scope
+        contract = None
+    return _render_style.resolve_runtime(episode, contract=contract)
+
+
 def check_start_frame(episode: str, unit_id: str, image: Path,
                       expectations: dict[str, Any] | None = None) -> dict[str, Any]:
     """Measure one candidate start frame (a previous unit's tail) for ``unit_id``."""
+    if _episode_render_style(episode) == _render_style.ANIME:
+        # render_style=anime: the speaker / face-count measurement is InsightFace -> NOT_APPLICABLE, the tail stays
+        return {"unit_id": unit_id, "image": str(image), "method": START_FRAME_CHECK_METHOD,
+                "status": "NOT_APPLICABLE", "verdict": "ACCEPT", "render_style": _render_style.ANIME,
+                "reason": "RENDER_STYLE_ANIME_FACE_MEASUREMENT_NOT_APPLICABLE"}
     if expectations is None:
         item = next((row for row in Expectations(episode).video_unit_items() if row["unit_id"] == unit_id), None)
         if item is None:
@@ -1062,6 +1367,39 @@ def apply_speaker_framing(framing: dict[str, Any] | None, checks: list[dict[str,
     return True
 
 
+def apply_push_in(push_in: dict[str, Any] | None, checks: list[dict[str, Any]], failures: list[Any]) -> bool:
+    """An objective push-in FAIL forces ``camera_axis_stable_and_declared`` to FAIL (a locked camera that pushed
+    in); the reviewer's answer is kept as ``reviewer_answer``.  True when applied."""
+    if not push_in or push_in.get("status") != "FAIL":
+        return False
+    row = next((r for r in checks if r.get("question_id") == "camera_axis_stable_and_declared"), None)
+    if row is None:
+        row = {"question_id": "camera_axis_stable_and_declared", "reviewer_answer": None, "contract_derived": True}
+        checks.append(row)
+    overrides = row.get("objective_overrides") or ([row["objective_override"]] if row.get("objective_override") else [])
+    row.update({"answer": "FAIL", "objective_overrides": overrides + [
+        {"method": PUSH_IN_METHOD, "failure": push_in.get("failure")}]})
+    checks.append({"question_id": "objective_push_in", "method": PUSH_IN_METHOD, "answer": "FAIL",
+                   "growth": push_in.get("growth"), "start_width": push_in.get("start_width"),
+                   "end_width": push_in.get("end_width"), "window": push_in.get("window"), "contract_derived": True})
+    if "camera_axis_stable_and_declared" not in failures:
+        failures.append("camera_axis_stable_and_declared")
+    failures.append(str(push_in.get("failure")))
+    return True
+
+
+def clip_letterbox_check(media: Path) -> dict[str, Any] | None:
+    """av_evidence_pack.clip_letterbox on one unit clip (decoded aspect ~9:16, no dark bands); None when switched
+    off (NALU_LETTERBOX_CHECK=off).  Never raises."""
+    if str(os.environ.get("NALU_LETTERBOX_CHECK") or "").strip().lower() in ("off", "0", "false"):
+        return None
+    try:
+        import av_evidence_pack as _avp  # noqa: PLC0415
+        return _avp.clip_letterbox(media)
+    except Exception as exc:  # noqa: BLE001 -- advisory measurement
+        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:160]}"}
+
+
 def prepare(episode: str, *, frames: int = DEFAULT_FRAMES,
             units: list[str] | None = None) -> dict[str, Any]:
     """Extract frames, run OCR over every one, and measure identity per unit.
@@ -1082,6 +1420,10 @@ def prepare(episode: str, *, frames: int = DEFAULT_FRAMES,
              if not units or item["unit_id"] in set(units)]
     # CAMERA_GRAMMAR_V1 only: objective face count (see FACE_COUNT_METHOD); other episodes unchanged.
     face_count_on = engine_module("camera_grammar_policy").active(exp.contract, episode=episode)
+    # render_style=anime: every InsightFace measurement (identity, face count, speaker framing, push-in) is
+    # NOT_APPLICABLE -- recorded, never a FAIL, never an auto-redo (render_style.py)
+    anime = _render_style.resolve_runtime(episode, contract=getattr(exp, "contract", None)) == _render_style.ANIME
+    grouping_units = {str(u.get("unit_id")): u for u in (exp.grouping.get("units") or []) if isinstance(u, dict)}
 
     def prepare_unit(index: int) -> dict[str, Any]:
         """Frames + OCR + identity of ONE unit — independent of every other unit."""
@@ -1135,11 +1477,11 @@ def prepare(episode: str, *, frames: int = DEFAULT_FRAMES,
                     for frame in extraction.get("frames") or []]
         declared_all = list(item["expectations"].get("required_visible_character_ids") or [])
         measurable, exempt = pose_scoped_ids(item)
-        identity = measure_unit_identity(
-            episode, unit_id, extraction.get("frames") or [], measurable, out_dir)
+        identity = (_render_style.not_applicable_measurement("INSIGHTFACE_COSINE_V1") if anime else
+                    measure_unit_identity(episode, unit_id, extraction.get("frames") or [], measurable, out_dir))
         identity["declared_character_ids_all"] = sorted(declared_all)
         identity["not_measurable_by_pose"] = exempt
-        if not measurable and declared_all:
+        if not measurable and declared_all and not anime:
             identity["status"] = "ALL_DECLARED_NOT_MEASURABLE_BY_POSE"
         row = {
             "unit_id": unit_id,
@@ -1153,13 +1495,31 @@ def prepare(episode: str, *, frames: int = DEFAULT_FRAMES,
             "ocr_reports": [ocr["report_path"] for ocr in ocr_rows],
             "identity": identity,
             "closed_set_size": len(forbidden),
+            # wrong-face check (2026-11-19): read by q2_auto_redo as a redo-eligible objective failure
+            **({"wrong_face": identity["wrong_face"]} if isinstance(identity.get("wrong_face"), dict) else {}),
         }
-        if face_count_on:
+        # letterbox / non-9:16 clip (line owner 2026-11-19: two 16:9 letterboxed shots inside a 9:16 episode):
+        # a free decode check on every clip, any render style; FAIL = technical defect, one redo (q2_auto_redo)
+        letterbox = clip_letterbox_check(media)
+        if letterbox:
+            row["letterbox"] = letterbox
+        if anime:
+            row["render_style"] = _render_style.ANIME
+            if face_count_on:
+                row["face_count"] = _render_style.not_applicable_measurement(FACE_COUNT_METHOD)
+                row["speaker_framing"] = _render_style.not_applicable_measurement(SPEAKER_FRAMING_METHOD)
+                row["push_in"] = _render_style.not_applicable_measurement(PUSH_IN_METHOD)
+        elif face_count_on:
             unit_frames = extraction.get("frames") or []
             detections = detect_unit_faces(unit_frames)
             row["face_count"] = measure_face_count(item["expectations"], unit_frames, detections)
             row["speaker_framing"] = measure_speaker_framing(episode, item["expectations"], unit_frames,
                                                              detections)
+            unit_plan = grouping_units.get(unit_id)
+            locked = bool(unit_plan) and engine_module("push_in_compensation").locked_camera_unit(unit_plan)
+            window = push_in_window(episode, unit_plan, media, extraction.get("duration_seconds"), exp.contract,
+                                    out_dir / PUSH_IN_WINDOW_ASR) if locked else None
+            row["push_in"] = measure_push_in(unit_plan, detections, media=media if locked else None, window=window)
         return row
 
     prepared = parallel_map(prepare_unit, range(len(items)))
@@ -1302,11 +1662,37 @@ def build_period_verification(item: dict[str, Any], questionnaire: dict[str, Any
     return verification, failures
 
 
+def anime_identity_verification(item: dict[str, Any], questionnaire: dict[str, Any], asset_sha: str,
+                                declared_ids: list[str]) -> tuple[dict[str, Any], list[str], str]:
+    """render_style=anime: the reviewer's structured anime character-consistency review over the clip is the identity
+    method; InsightFace (identity, face count, speaker framing) is NOT_APPLICABLE and never fails or redoes a unit."""
+    keys = (*GATE_QUESTIONS[IDENTITY_GATE], _render_style.VLM_IDENTITY_QUESTION)
+    checks = _checks(item, questionnaire, keys)
+    failures = [row["question_id"] for row in checks if row["answer"] != "PASS"]
+    if _render_style.VLM_IDENTITY_QUESTION not in failures:
+        failures += _render_style.vlm_identity_failures(item.get("answers"), characters_declared=True)
+    verification = {
+        "method": _render_style.VLM_IDENTITY_METHOD,
+        "render_style": _render_style.ANIME,
+        "measurement_scope": "VIDEO_UNIT_REVIEWED_CLIP",
+        "decision": "PASS" if not failures else "FAIL",
+        "canonical_characters": sorted(declared_ids),
+        "observed_visible_characters": (item.get("observed") or {}).get("observed_visible_characters") or [],
+        "output_sha256": asset_sha,
+        "checks": checks,
+        "failures": failures,
+        "insightface": _render_style.not_applicable_measurement("INSIGHTFACE_COSINE_V1"),
+    }
+    return verification, failures, _render_style.VLM_IDENTITY_METHOD
+
+
 def build_identity_verification(item: dict[str, Any], questionnaire: dict[str, Any],
                                 asset_sha: str, declared_ids: list[str],
-                                measurement: dict[str, Any]
+                                measurement: dict[str, Any], *, render_style: str | None = None,
                                 ) -> tuple[dict[str, Any], list[str], str]:
-    """INSIGHTFACE_COSINE_V1 per unit, or the registry's no-character method."""
+    """INSIGHTFACE_COSINE_V1 per unit, or the registry's no-character method (anime: the VLM review)."""
+    if declared_ids and _render_style.is_anime(render_style):
+        return anime_identity_verification(item, questionnaire, asset_sha, declared_ids)
     checks = _checks(item, questionnaire, GATE_QUESTIONS[IDENTITY_GATE])
     if not declared_ids:
         failures = [row["question_id"] for row in checks if row["answer"] != "PASS"]
@@ -1754,6 +2140,8 @@ def materialise(episode: str, submitted: dict[str, Any],
         read_json(path, {}) or {} for path in
         sorted(p.postgen_dir.glob("*/*_POST_GENERATION_QA.json"))] if row.get("unit_id")}
 
+    anime = (_render_style.is_anime(submitted.get("render_style"))
+             or _render_style.resolve_runtime(episode, contract=getattr(exp, "contract", None)) == _render_style.ANIME)
     rows: list[dict[str, Any]] = []
     for item in submitted.get("items") or []:
         unit_id = item["item_id"]
@@ -1794,12 +2182,14 @@ def materialise(episode: str, submitted: dict[str, Any],
         period_v, period_f = build_period_verification(
             item, questionnaire, ocr_rows, forbidden_terms)
         identity_v, identity_f, identity_method = build_identity_verification(
-            item, questionnaire, asset_sha, declared, identity_measurement)
+            item, questionnaire, asset_sha, declared, identity_measurement,
+            render_style=_render_style.ANIME if anime else None)
         action_checks = _checks(item, questionnaire, GATE_QUESTIONS[ACTION_GATE])
         action_failed = [row["question_id"] for row in action_checks if row["answer"] != "PASS"]
         # CAMERA_GRAMMAR_V1 objective face count (absent from prepare.json otherwise): a count FAIL makes
         # cast_exactly_as_declared fail in both gates that ask it, whatever the reviewer answered.
-        face_count = prepared.get("face_count")
+        # render_style=anime: the face count / speaker framing / push-in rows are NOT_APPLICABLE records (never FAIL)
+        face_count = None if anime else prepared.get("face_count")
         if apply_face_count(face_count, action_checks, action_failed):
             if identity_f is not identity_v.get("failures"):
                 identity_f = list(identity_f)
@@ -1809,7 +2199,7 @@ def materialise(episode: str, submitted: dict[str, Any],
             identity_v["face_count"] = face_count
         # CAMERA_GRAMMAR_V1 objective speaker framing (absent otherwise): the declared on-screen speaker
         # cramped / cut at the frame edge / out of frame in >= 1/3 of the frames fails the same question.
-        speaker_framing = prepared.get("speaker_framing")
+        speaker_framing = None if anime else prepared.get("speaker_framing")
         if apply_speaker_framing(speaker_framing, action_checks, action_failed):
             if identity_f is not identity_v.get("failures"):
                 identity_f = list(identity_f)
@@ -1817,6 +2207,20 @@ def materialise(episode: str, submitted: dict[str, Any],
             identity_v["failures"] = identity_f
             identity_v["decision"] = "FAIL"
             identity_v["speaker_framing"] = speaker_framing
+        # wrong-face check (line owner 2026-11-19): a declared character rendered with ANOTHER character's face
+        # (InsightFace, live-action only) fails the identity question; redo-eligible under the one-redo rule.
+        wrong_face = None if anime else (prepared.get("wrong_face") or identity_measurement.get("wrong_face"))
+        if isinstance(wrong_face, dict) and wrong_face.get("status") in ("FAIL", "ADVISORY"):
+            identity_v["objective_wrong_face"] = wrong_face
+        wrong_face_failures = list(identity_f)
+        if apply_wrong_face(wrong_face, identity_v.setdefault("checks", []), wrong_face_failures):
+            identity_f = wrong_face_failures
+            identity_v["failures"] = identity_f
+            identity_v["decision"] = "FAIL"
+        # CAMERA_GRAMMAR_V1 objective push-in (absent otherwise): a locked camera whose face grew > 50 % fails the
+        # camera-axis question in both gates that ask it (the scene gate below), whatever the reviewer answered.
+        push_in = None if anime else prepared.get("push_in")
+        apply_push_in(push_in, action_checks, action_failed)
         action_v = {
             "method": "VLM_STRUCTURED_STATE_QA_V1",
             "decision": "PASS" if not action_failed else "FAIL",
@@ -1843,9 +2247,11 @@ def materialise(episode: str, submitted: dict[str, Any],
             "failures": action_failed,
             **({"objective_face_count": face_count} if face_count else {}),
             **({"objective_speaker_framing": speaker_framing} if speaker_framing else {}),
+            **({"objective_push_in": push_in} if push_in else {}),
         }
         scene_checks = _checks(item, questionnaire, GATE_QUESTIONS[SCENE_GATE])
         scene_failed = [row["question_id"] for row in scene_checks if row["answer"] != "PASS"]
+        apply_push_in(push_in, scene_checks, scene_failed)
         defect_block, defect_failed = build_defect_tolerance(
             episode, item, expectations, prepared, unit_dir)
         defect_answers = _checks(item, questionnaire, GATE_QUESTIONS[DEFECT_GATE])
@@ -2056,6 +2462,9 @@ def materialise(episode: str, submitted: dict[str, Any],
                    if k in speaker_framing},
                 "per_frame": [{k: v for k, v in r.items() if k != "speaker_similarity"}
                               for r in speaker_framing.get("per_frame") or []]}} if speaker_framing else {}),
+            **({"objective_push_in": {k: push_in.get(k) for k in
+                                      ("status", "analysis_status", "growth", "start_width", "end_width", "failure",
+                                       "reason", "window") if k in push_in}} if push_in else {}),
             "defect_tolerance_status": (defect_block.get("defect_tolerance_report") or {}
                                         ).get("status"),
             "frames_reviewed": len(review_frames),

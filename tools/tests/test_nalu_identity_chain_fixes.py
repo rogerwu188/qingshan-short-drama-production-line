@@ -183,7 +183,7 @@ class ExistingIdentityViewIntake(unittest.TestCase):
         generated = self.paths.plates / "E02_CHAR-A_real-task.png"
         Image.new("RGB", (9, 16), "blue").save(generated)
         self._bound()
-        exp = SimpleNamespace(shots={}, library={}, character_ids=lambda: ["CHAR-A"],
+        exp = SimpleNamespace(shots={}, library={}, contract={}, character_ids=lambda: ["CHAR-A"],
                               character_name_to_id=lambda: {}, forbidden_terms=lambda: [],
                               identity_subjects=lambda: [dict(self.subject)])
         with patch.object(self.vlm, "QaPaths", return_value=self.paths), \
