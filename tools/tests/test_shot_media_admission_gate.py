@@ -758,6 +758,25 @@ class PopulationQ1ProjectionTests(unittest.TestCase):
         self.assertEqual(result["status"], "FAIL")
         self.assertIn("Q1_POPULATION_OBSERVED_ENTITY_COUNTS_MISMATCH", result["failures"])
 
+    def test_explicit_nonliving_observation_preserves_prop_defect(self):
+        self.item["observed"].update(observed_visible_props=["UNDECLARED:book"],
+                                     observed_nonliving_props=["UNDECLARED:book"])
+        self.item["answers"]["props_exactly_as_declared"] = "FAIL"
+        self.write_sources()
+        result = self.project()
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["source_checks"]["props_exactly_as_declared"], "FAIL")
+
+    def test_nonliving_classification_cannot_hide_known_creature(self):
+        self.item["observed"].update(observed_visible_props=["Cat"], observed_nonliving_props=["Cat"])
+        self.write_sources()
+        self.assertEqual(self.project()["status"], "FAIL")
+
+    def test_nonliving_classification_requires_visible_observation(self):
+        self.item["observed"]["observed_nonliving_props"] = ["UNDECLARED:book"]
+        self.write_sources()
+        self.assertEqual(self.project()["status"], "FAIL")
+
     def test_unresolved_prop_cannot_hide_creature_with_failed_prop_check(self):
         self.item["answers"]["props_exactly_as_declared"] = "FAIL"
         self.item["observed"]["observed_visible_props"] = ["UNDECLARED:animal silhouette"]

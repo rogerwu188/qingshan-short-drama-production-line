@@ -563,6 +563,13 @@ def population_scope_from_q1(
                 living_props.add(eid)
         counts: dict[str, int] = {}
         unbound: list[str] = []
+        # Optional explicit visual classification, bound to the same review SHA.
+        # Never infer nonliving from a prop-check waiver or from missing identity.
+        nonliving = observed.get("observed_nonliving_props", [])
+        if (not isinstance(nonliving, list)
+                or any(not isinstance(v, str) or v not in observed.get("observed_visible_props", [])
+                       for v in nonliving)):
+            raise ValueError("Q1_POPULATION_NONLIVING_OBSERVATION_INVALID")
         for field, names, only_living in (
             ("observed_visible_characters", character_names, False),
             ("observed_visible_props", prop_names, True),
@@ -572,6 +579,11 @@ def population_scope_from_q1(
                 raise ValueError("Q1_POPULATION_OBSERVATION_LIST_MISSING:" + field)
             for value in values:
                 matches = names.get(str(value), set())
+                if only_living and value in nonliving:
+                    if matches & living_props or character_names.get(str(value)):
+                        failures.append("Q1_POPULATION_NONLIVING_CLASSIFICATION_CONFLICT:" + str(value))
+                    elif not matches and str(value).startswith("UNDECLARED:"):
+                        continue
                 if not only_living and str(value).startswith("UNDECLARED:"):
                     unbound.append(str(value))
                     continue
