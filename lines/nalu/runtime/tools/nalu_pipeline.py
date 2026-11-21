@@ -9952,8 +9952,8 @@ def s6_q2_auto_redo(ctx: Ctx) -> dict[str, Any]:
     for uid in order:
         if uid not in attempted and any(ctx.p.video_media.glob(f"_superseded_*/{uid}.mp4")):
             attempted[uid] = {"source": "SUPERSEDED_CLIP_ON_DISK"}
-    seconds = {str(t.get("unit_id") or t.get("task_key")): float(t.get("duration_seconds") or 0)
-               for t in (read_json(ctx.p.video_transaction, {}) or {}).get("tasks") or []}
+    tasks = {str(t.get("unit_id") or t.get("task_key")): t
+             for t in (read_json(ctx.p.video_transaction, {}) or {}).get("tasks") or []}
     model = episode_video_model(ctx.episode)
     resolution = episode_video_resolution(ctx.episode)
 
@@ -9962,7 +9962,16 @@ def s6_q2_auto_redo(ctx: Ctx) -> dict[str, Any]:
         # failure needs a new start frame (a push-in redo keeps its start frame; owner 2026-10-29)
         keyframe = (image_batch_credits(ctx, 1) if _redo.needs_own_keyframe(
             _redo.objective_failures(rows.get(uid) or {}, technical_only=technical_only)) else 0)
-        return video_task_credits(model, seconds.get(uid, 6.0), 1, resolution) + keyframe
+        task = tasks.get(uid)
+        if task:
+            # Use the same evidence-bound reservation quote as the paid submitter.
+            # Legacy rates here used to reject affordable repairs despite a valid
+            # deployment pricing policy. Invalid/expired policy must still fail closed.
+            from tools.video_pricing_policy import quote
+            video = quote(task)["reserved_credits"]
+        else:
+            video = video_task_credits(model, 6.0, 1, resolution)
+        return video + keyframe
 
     headroom = None
     if not ctx.dry:
