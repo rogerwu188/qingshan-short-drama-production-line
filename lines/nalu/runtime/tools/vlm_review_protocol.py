@@ -1533,6 +1533,20 @@ def validate_answers(request: dict[str, Any], request_sha: str,
     return failures, verdicts
 
 
+def review_output_path(request_path: Path, suffix: str, out: Path | None = None,
+                       protected: tuple[Path, ...] = ()) -> Path:
+    """Arbitrary request names must never cause an audit input to be overwritten."""
+    request_path = Path(request_path)
+    stem = request_path.stem.removesuffix("_request")
+    target = Path(out) if out is not None else request_path.with_name(stem + suffix + ".json")
+    for source in (request_path, *protected):
+        source = Path(source)
+        if (target.resolve() == source.resolve()
+                or (target.exists() and source.exists() and target.samefile(source))):
+            raise ValueError("REVIEW_OUTPUT_WOULD_OVERWRITE_INPUT")
+    return target
+
+
 def submit(request_path: Path, answers_path: Path, *, out: Path | None = None,
            materialise: bool = True) -> tuple[int, dict[str, Any]]:
     request = read_json(request_path)
@@ -1551,9 +1565,7 @@ def submit(request_path: Path, answers_path: Path, *, out: Path | None = None,
     else:
         failures, verdicts = validate_answers(request, request_sha, answers)
     episode, kind = request["episode"], request["kind"]
-    out = Path(out) if out else (
-        Path(request_path).with_name(Path(request_path).name.replace("_request.json",
-                                                                    "_submitted.json")))
+    out = review_output_path(request_path, "_submitted", out, (answers_path,))
     record = {
         "schema": SCHEMA_SUBMITTED,
         "request_id": request["request_id"],
@@ -1780,8 +1792,7 @@ def main() -> int:
         request = read_json(args.request)
         if not isinstance(request, dict) or request.get("schema") != SCHEMA_REQUEST:
             raise SystemExit(f"not a {SCHEMA_REQUEST}: {args.request}")
-        out = args.out or Path(str(args.request).replace("_request.json",
-                                                        "_answers_TEMPLATE.json"))
+        out = review_output_path(args.request, "_answers_TEMPLATE", args.out)
         write_json(out, example_answers(request))
         print(json.dumps({"status": "TEMPLATE_ONLY_NOT_A_REVIEW", "out": str(out),
                           "items": len(request["items"]),
