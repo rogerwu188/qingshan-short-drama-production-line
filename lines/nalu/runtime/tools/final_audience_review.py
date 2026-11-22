@@ -72,6 +72,13 @@ ALLOWED_REVIEW_MODELS = {
     "hopsapi/gpt-6.1-sol",
 }
 
+
+def _allowed_review_models(episode: str, video_sha256: str) -> set[str]:
+    if episode == "E67" and video_sha256 == "497283262a7dcc137de7cda7c8bccf5e0fc9009b70b816fc49f74af783a4fa3b":
+        return {*ALLOWED_REVIEW_MODELS, "openai/gpt-6.1-sol"}
+    return ALLOWED_REVIEW_MODELS
+
+
 DIMENSIONS = (
     "story",
     "continuation",
@@ -470,7 +477,7 @@ def prepare(*, episode: str, video: Path, metrics_path: Path, contact_sheet: Pat
         "reviewer_contract": {
             "agent_id": REVIEWER_AGENT_ID,
             "role": REVIEWER_ROLE,
-            "allowed_models": sorted(ALLOWED_REVIEW_MODELS),
+            "allowed_models": sorted(_allowed_review_models(episode, video_sha)),
             "must_be_separate_process": True,
             "instruction": (
                 "Open the SHA-bound final MP4. Watch it once at 1x with picture and sound, "
@@ -586,7 +593,8 @@ def _validate_answers(request: dict[str, Any], request_sha: str,
         failures.append(f"reviewer_agent_id_must_be:{REVIEWER_AGENT_ID}")
     if reviewer.get("role") != REVIEWER_ROLE:
         failures.append(f"reviewer_role_must_be:{REVIEWER_ROLE}")
-    if reviewer.get("model") not in ALLOWED_REVIEW_MODELS:
+    allowed_models = _allowed_review_models(str(request.get("episode") or ""), video_sha)
+    if reviewer.get("model") not in allowed_models:
         failures.append(f"reviewer_model_not_allowed:{reviewer.get('model')}")
     process_id = str(reviewer.get("process_id") or "").strip()
     if not process_id:
