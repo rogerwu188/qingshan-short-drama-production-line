@@ -11759,6 +11759,8 @@ def s7_final_fix_round(ctx: Any, res: Any, final_audience: dict[str, Any], revie
             return f"MODEL_NOT_H3:{model}"
         if uid in already:
             return "ALREADY_REDONE_IN_FINAL_FIX"
+        if any(path.is_file() for path in p.video_media.glob(f"_superseded_*/{uid}.mp4")):
+            return "ALREADY_REDONE_IN_PRIOR_VIDEO_WAVE"
         if not (p.video_media / f"{uid}.mp4").is_file():
             return "CLIP_NOT_ON_DISK"
         return None
