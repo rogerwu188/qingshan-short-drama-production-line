@@ -162,6 +162,8 @@ BUNDLE_KEYS: dict[str, dict[str, Any]] = {
                      "note": "the human checkpoint record; produced by `approve`"},
     "bgm_stem": {"gates": ["BGM-SOURCE-PRIORITY-AUTHENTICITY"],
                  "note": "real S6 selective-BGM stem; absent evidence blocks current projects"},
+    "native_mix_evidence": {"gates": ["BGM-SOURCE-PRIORITY-AUTHENTICITY"],
+                            "note": "rendered mix evidence for a bound no-external-BGM contract"},
     "audience_report": {"gates": ["AUDIENCE-SCORE-PRE-RELEASE", "FINAL-CUT-*"],
                         "note": "reviewer-submitted, final-video-SHA-bound audience report"},
     "final_cut_metrics": {"gates": ["FINAL-CUT-*"],
@@ -326,7 +328,15 @@ def build_bundle(episode: str, *, out: Path | None = None) -> dict[str, Any]:
             ),
         })
     if "bgm_stem" not in unsatisfiable:
-        bundle["bgm_stem"] = portable(p.assembly / f"{episode}_bgm_stem.wav")
+        project_path = p.assembly / f"{episode}_agentcut_project.json"
+        project = read_json(project_path, {}) or {}
+        binding = (project.get("metadata") or {}).get("audio_profile_binding") or {}
+        if profile == "NATIVE_MULTIMODAL_NO_EXTERNAL_BGM" and binding.get("creative_bgm_mode") == "FORBIDDEN":
+            # This gate still runs. Its evidence is the bound native mix, not a
+            # stem which the source contract specifically forbids us to produce.
+            bundle["native_mix_evidence"] = portable(p.assembly / f"{episode}_AUDIO_BED.json")
+        else:
+            bundle["bgm_stem"] = portable(p.assembly / f"{episode}_bgm_stem.wav")
     if ad_tail_qa_report.is_file():
         # Optional, per-episode — omitted entirely (not None) when this episode
         # carries no ad, so it never shows up as "missing" evidence below.

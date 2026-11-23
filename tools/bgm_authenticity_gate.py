@@ -80,19 +80,63 @@ def validate_bgm_contract(project: dict) -> list[str]:
     return failures
 
 
+def validate_native_mix(project: dict, mix: dict, final_path: Path) -> list[str]:
+    """Verify an explicitly forbidden external BGM path against the rendered mix."""
+    failures = validate_audio_profile(project)
+    binding = (project.get("metadata") or {}).get("audio_profile_binding") or {}
+    if (binding.get("creative_bgm_mode") != "FORBIDDEN"
+            or binding.get("resolved_audio_profile_id") != "NATIVE_MULTIMODAL_NO_EXTERNAL_BGM"):
+        failures.append("NATIVE_MIX_REQUIRES_BOUND_NO_EXTERNAL_BGM_CONTRACT")
+    if (mix.get("schema") != "nalu.final_cut_audio_bed.v1"
+            or (mix.get("params") or {}).get("music_mode") != "cues_only"
+            or mix.get("pad_regions") != [] or mix.get("pad_sources") != {}):
+        failures.append("FINAL_MIX_EXTERNAL_BGM_ABSENCE_UNPROVEN")
+    source = mix.get("input") or {}
+    source_path = Path(str(source.get("path") or ""))
+    if not source_path.is_file() or sha256(source_path) != source.get("sha256"):
+        failures.append("NATIVE_MIX_SOURCE_SHA_MISMATCH")
+    output = mix.get("output") or {}
+    if (not final_path.is_file() or final_path.stat().st_size == 0
+            or sha256(final_path) != output.get("sha256")
+            or output.get("video_stream_bit_exact") is not True):
+        failures.append("NATIVE_MIX_FINAL_SHA_MISMATCH")
+    return failures
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--project", required=True)
-    parser.add_argument("--stem", required=True)
+    music_input = parser.add_mutually_exclusive_group(required=True)
+    music_input.add_argument("--stem")
+    music_input.add_argument("--native-mix-evidence")
     parser.add_argument("--final", required=True)
     parser.add_argument("--generation-log")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
 
     project_path = Path(args.project).resolve()
-    stem_path = Path(args.stem).resolve()
     final_path = Path(args.final).resolve()
     project = json.loads(project_path.read_text(encoding="utf-8"))
+    if args.native_mix_evidence:
+        evidence = Path(args.native_mix_evidence).resolve()
+        mix = json.loads(evidence.read_text(encoding="utf-8"))
+        failures = validate_native_mix(project, mix, final_path)
+        report = {
+            "schema": "qingshan.bgm_authenticity_gate.v1",
+            "gate_id": "BGM-SOURCE-PRIORITY-AUTHENTICITY",
+            "status": "FAIL" if failures else "PASS",
+            "mode": "AUTHOR_FORBIDS_EXTERNAL_BGM",
+            "project_sha256": sha256(project_path),
+            "native_mix_evidence_sha256": sha256(evidence),
+            "final_video_sha256": sha256(final_path) if final_path.is_file() else None,
+            "failures": failures,
+        }
+        output = Path(args.out)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(report, ensure_ascii=False))
+        return 2 if failures else 0
+    stem_path = Path(args.stem).resolve()
     contract = (project.get("metadata") or {}).get("bgm_contract") or {}
     bgm_track = next(
         (track for track in project.get("timeline", {}).get("audioTracks", []) if track.get("id") == "Audio.BGM"),
