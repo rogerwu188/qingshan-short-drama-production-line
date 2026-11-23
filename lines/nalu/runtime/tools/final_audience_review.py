@@ -74,7 +74,10 @@ ALLOWED_REVIEW_MODELS = {
 
 
 def _allowed_review_models(episode: str, video_sha256: str) -> set[str]:
-    if episode == "E67" and video_sha256 == "497283262a7dcc137de7cda7c8bccf5e0fc9009b70b816fc49f74af783a4fa3b":
+    if episode == "E67" and video_sha256 in {
+        "497283262a7dcc137de7cda7c8bccf5e0fc9009b70b816fc49f74af783a4fa3b",
+        "cbb73d3f747e85aabee47d4a5d77eb3d2e6bd7491ee1a7ca9fd6327d3224ef03",
+    }:
         return {*ALLOWED_REVIEW_MODELS, "openai/gpt-6.1-sol"}
     return ALLOWED_REVIEW_MODELS
 
