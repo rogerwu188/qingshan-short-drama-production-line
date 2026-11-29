@@ -181,5 +181,40 @@ class VideoStampTests(unittest.TestCase):
         self.assertEqual(stamp.task_fingerprint(out["VU-001"]), own["VU-001"])
 
 
+    def test_engine_q2_auto_redo_declares_only_the_take_bound_before_its_decision(self):
+        """Field device ...1205 E17 VU-026 (2026-11-29): the engine's Q2 auto-redo parked a bound take whose
+        redo keeps prompt and start frame; the rebuilt task was refused BOUND_UNDER_OTHER_FINGERPRINT.  With
+        the wave-state record the take bound before the decision is superseded; a take bound after it (the
+        redo already went out) or no record keeps the refusal."""
+        store = self.tmp / "workflow/tasks/giggle_video_submit_transactions/E99"
+        store.mkdir(parents=True)
+        for unit, bound_at in (("VU-001", "2026-11-28T20:00:00Z"), ("VU-002", "2026-11-29T01:00:00Z"),
+                               ("VU-003", "2026-11-28T20:00:00Z")):
+            (store / f"{unit}-VIDEO-V1__old.json").write_text(json.dumps(
+                {"submission_fingerprint": f"old-{unit}", "state": "SUBMITTED_TASK_ID_BOUND", "task_id": "t",
+                 "prompt_sha256": _sha("reviewed"), "reference_sha256": ["frame"],
+                 "response_recorded_at": bound_at}), encoding="utf-8")
+        tasks = []
+        for unit in ("VU-001", "VU-002", "VU-003"):
+            task = self._task(unit, "reviewed")
+            task["reference_sha256"] = ["frame"]
+            tasks.append(task)
+        record = {"parked_clip": "video/_superseded_x_q2_auto_redo/clip.mp4", "recorded_at": "2026-11-28T23:55:09Z"}
+        wave = self.tmp / "wave.json"
+        wave.write_text(json.dumps({"q2_auto_redo": {"VU-001": record, "VU-002": record}}), encoding="utf-8")
+        manifest = self.tmp / "manifest.json"
+        manifest.write_text(json.dumps({"tasks": tasks}), encoding="utf-8")
+        digest = self.tmp / "digest.json"
+        digest.write_text(json.dumps({"rows": [{"unit_id": u, "status": "UNCHANGED", "sha256": _sha("reviewed")}
+                                               for u in ("VU-001", "VU-002", "VU-003")]}), encoding="utf-8")
+        rc = stamp.main(["--episode", "E99", "--manifest", str(manifest), "--finalization-digest", str(digest),
+                         "--wave-state", str(wave)])
+        out = {t["unit_id"]: t for t in json.loads(manifest.read_text(encoding="utf-8"))["tasks"]}
+        self.assertEqual(rc, 0)
+        self.assertEqual(out["VU-001"].get("supersedes_submission_fingerprints"), ["old-VU-001"])
+        self.assertNotIn("supersedes_submission_fingerprints", out["VU-002"])
+        self.assertNotIn("supersedes_submission_fingerprints", out["VU-003"])
+
+
 if __name__ == "__main__":
     unittest.main()
