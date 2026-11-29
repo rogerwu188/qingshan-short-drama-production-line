@@ -33,7 +33,7 @@ The task field ``h3_burn_retry`` (int, 1..max) carries the retry index from the 
 (``s6_burn_retry``) through the compile into ``provider_prompt_unit`` and the submitter.  Absent on every other task,
 so their prompts, fingerprints and request bytes are unchanged.
 
-Env: ``NALU_S6_BURN_RETRY_MAX`` (default 2; 0 disables detection-triggered retries).
+Env: ``NALU_S6_BURN_RETRY_MAX`` (default 1 since 2026-11-29; 0 disables detection-triggered retries).
 
 Camera wobble (KO E05 on device ...0080, 2026-11-21): a locked-off unit whose take moves the set with the actor
 (tools/h3_camera_wobble.detect) is retried once through this same record (attempt flag ``camera_wobble``) with the
@@ -65,7 +65,7 @@ SCHEMA = "qingshan.s6_burned_text_detect.v1"
 TASK_FIELD = "h3_burn_retry"
 STATE_KEY = "s6_burn_retry"
 ENV_MAX = "NALU_S6_BURN_RETRY_MAX"
-DEFAULT_MAX = 2
+DEFAULT_MAX = 1  # line owner 2026-11-29: one S6 retry; the final-fix clean-frame escalation (#360) covers the rest
 SAMPLE_FPS = 4.0
 MIN_CONSECUTIVE = 2
 UNRESOLVED_FLAG = "burned_text_unresolved"

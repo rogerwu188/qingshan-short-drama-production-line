@@ -5385,7 +5385,7 @@
     },
     {
       "path": "tools/h3_burn_retry.py",
-      "sha256": "8013b0e15bb4680c1b65511d06dd7c9f8deddd5b2cfa3f7e8a08a4a23e0a8981"
+      "sha256": "9da78054900d5887d91c36cd94cc73c37876c3952e8fab970d9997f2088e33da"
     },
     {
       "path": "tools/h3_camera_wobble.py",
@@ -9541,7 +9541,7 @@
     },
     {
       "path": "tools/tests/test_s6_burned_text_retry.py",
-      "sha256": "36735383e78587daaeb15d7c79a1e86f605517bb004fdb8c6439ef04db0af599"
+      "sha256": "0f5e7567fee6c8887496419fdcf16c8713987f7413de49d09f293d144ce7836d"
     },
     {
       "path": "tools/tests/test_s6_chain_step_latency.py",

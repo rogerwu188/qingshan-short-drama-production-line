@@ -183,9 +183,9 @@ class PerturbationTest(unittest.TestCase):
             self.assertIsNone(bnp.finalization_receipt_for(out, "U", "other"))
 
     def test_env_max_and_plan(self):
-        self.assertEqual(br.max_retries({}), 2)
+        self.assertEqual(br.max_retries({}), 1)  # line owner 2026-11-29
         self.assertEqual(br.max_retries({br.ENV_MAX: "0"}), 0)
-        self.assertEqual(br.max_retries({br.ENV_MAX: "junk"}), 2)
+        self.assertEqual(br.max_retries({br.ENV_MAX: "junk"}), 1)
         burned = {"status": "BURNED"}
         self.assertEqual(br.plan(None, burned, retry_max=2, headroom=100, cost=10),
                          {"action": "RETRY", "reason": "BURNED_TEXT_DETECTED", "retry": 1, "cost": 10})
