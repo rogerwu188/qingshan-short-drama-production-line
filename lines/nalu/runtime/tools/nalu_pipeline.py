@@ -10512,7 +10512,7 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
     # rest unstamped so the submitter still refuses them.
     stamp = ctx.run([VENV, RT_TOOLS / "stamp_reviewed_video_requests.py",
                      "--episode", ctx.episode, "--manifest", p.video_transaction,
-                     "--finalization-digest", fin_digest],
+                     "--finalization-digest", fin_digest, "--wave-state", _wave_state_path(ctx)],
                     name="s6_stamp_reviewed_video_requests")
     res.steps.append(stamp)
     stamped = json.loads(stamp.get("stdout") or "{}") if stamp.get("stdout") else {}

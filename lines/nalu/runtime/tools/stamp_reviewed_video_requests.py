@@ -24,6 +24,7 @@ import argparse
 import hashlib
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parents[4]
@@ -79,13 +80,62 @@ def _every_bound_take_is_another_request(transaction_dir: Path, task_key: str, p
                 return False
     return seen
 
+def _ts(value) -> "datetime | None":
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+
+
+def _takes_parked_by_engine_redo(transaction_dir: Path, task_key: str, others: list[str],
+                                 record: dict | None) -> list[str]:
+    """The bound takes the engine's own Q2 auto-redo replaced (``<EP>_S6_WAVE_STATE.json`` ``q2_auto_redo``).
+
+    Field device ...1205 E17 VU-026 (2026-11-29): the auto-redo parked a bound take whose failure keeps the same
+    start frame (letterbox / VLM plan failures), so the rebuilt task had the same prompt and references and
+    ``_every_bound_take_is_another_request`` treated it as an identical reroll; the redo wave was refused
+    BOUND_UNDER_OTHER_FINGERPRINT before any POST.  The redo is the engine's deliberate one-redo-per-unit, so
+    the takes bound BEFORE its decision (``recorded_at``) are superseded.  Fail-closed otherwise: no record, no
+    parked clip, a take without a bound time, or any other take bound after the decision (the redo already
+    went out; a second identical request stays refused, K130) -> nothing is declared."""
+    if not isinstance(record, dict) or not record.get("parked_clip"):
+        return []
+    decided = _ts(record.get("recorded_at"))
+    if decided is None:
+        return []
+    wanted = set(others)
+    parked = []
+    for path in sorted(Path(transaction_dir).glob(f"{task_key}__*.json")):
+        try:
+            row = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        fingerprint = str(row.get("submission_fingerprint") or path.name)
+        if fingerprint not in wanted:
+            continue
+        bound = _ts(row.get("response_recorded_at") or row.get("bound_at") or row.get("submitted_at"))
+        if bound is None or bound >= decided:
+            return []
+        parked.append(fingerprint)
+    return parked if set(parked) == wanted else []
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--episode", required=True)
     ap.add_argument("--manifest", type=Path, required=True)
     ap.add_argument("--finalization-digest", type=Path, required=True,
                     help="<EP>_PROMPT_FINALIZATION_DIGEST.json from prompt_batch_finalize.py diff")
+    ap.add_argument("--wave-state", type=Path, default=None,
+                    help="<EP>_S6_WAVE_STATE.json; its q2_auto_redo records authorise the engine's own redo")
     args = ap.parse_args(argv)
+    wave_state = {}
+    if args.wave_state and args.wave_state.is_file():
+        try:
+            wave_state = json.loads(args.wave_state.read_text(encoding="utf-8")) or {}
+        except (OSError, ValueError):
+            wave_state = {}
+    auto_redo = dict(wave_state.get("q2_auto_redo") or {})
 
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     digest = json.loads(args.finalization_digest.read_text(encoding="utf-8"))
@@ -152,6 +202,12 @@ def main(argv=None) -> int:
                     transaction_dir, key, task_sha, task.get("reference_sha256"), own_fingerprint=own):
                 task["supersedes_submission_fingerprints"] = others
                 out["supersedes_declared"][key] = others
+            elif others:
+                parked = _takes_parked_by_engine_redo(
+                    transaction_dir, key, others, auto_redo.get(str(task.get("unit_id") or key)))
+                if parked:
+                    task["supersedes_submission_fingerprints"] = parked
+                    out["supersedes_declared"][key] = parked
 
     args.manifest.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     out["status"] = "PASS" if not out["left_unstamped"] else "PARTIAL"
