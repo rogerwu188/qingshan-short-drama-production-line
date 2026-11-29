@@ -317,8 +317,8 @@ def launch_reviewer(episode: str) -> dict[str, Any]:
     argv = [exe, "exec", "--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check",
             "-m", REVIEWER_MODEL, "-o", str(last), "-"]
     with open(log, "w", encoding="utf-8") as out, open(pfile, encoding="utf-8") as stdin:
-        proc = subprocess.Popen(argv, cwd=engine, stdout=out, stderr=subprocess.DEVNULL, stdin=stdin, env=env,
-                                start_new_session=True)
+        proc = subprocess.Popen(with_follow_up_tick(argv), cwd=engine, stdout=out, stderr=subprocess.DEVNULL,
+                                stdin=stdin, env=env, start_new_session=True)
     state.update({"pid": proc.pid, "attempts": attempts + 1, "log": str(log), "process_id": process_id,
                   "model": REVIEWER_MODEL_ID, "started_at": datetime.now(timezone.utc).isoformat()})
     write_json(d / "reviewer.json", state)
@@ -480,8 +480,8 @@ def launch_script_reviewer(episode: str) -> dict[str, Any]:
     argv = [exe, "exec", "--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check",
             "-m", REVIEWER_MODEL, "-o", str(last), "-"]
     with open(log, "w", encoding="utf-8") as out, open(pfile, encoding="utf-8") as stdin:
-        proc = subprocess.Popen(argv, cwd=engine, stdout=out, stderr=subprocess.DEVNULL, stdin=stdin, env=env,
-                                start_new_session=True)
+        proc = subprocess.Popen(with_follow_up_tick(argv), cwd=engine, stdout=out, stderr=subprocess.DEVNULL,
+                                stdin=stdin, env=env, start_new_session=True)
     state.update({"pid": proc.pid, "attempts": attempts + 1, "log": str(log), "process_id": process_id,
                   "request": str(request), "model": REVIEWER_MODEL_ID,
                   "started_at": datetime.now(timezone.utc).isoformat()})
@@ -638,6 +638,64 @@ def gateway_path_dirs() -> list[str]:
     return out
 
 
+# --------------------------------------------------------------------------------- follow-up tick (wall time)
+# Line owner 2026-11-28 「每集时长比以前翻倍了都不止」: an S6 chain link is render -> paid run stops for a review ->
+# tick resumes Codex -> Codex reviews -> tick re-runs S6.  Every hand-off waited for the next 3-min system cron
+# (~1.5 min on average, 30-50 hand-offs per BILI_V1 episode on …1101 E30 / …1205 E17).  The process that ends a
+# step -- a Codex turn, a tick-launched paid re-run, an engine-launched reviewer -- now starts ONE system tick a few
+# seconds after it exits.  It is the very tick the cron runs (same lock, same decisions, same budget / order /
+# durable-store path, nothing bypassed); a tick that finds the lock held simply exits.  NALU_FOLLOW_UP_TICK=0
+# switches it off.
+FOLLOW_UP_TICK_ENV = "NALU_FOLLOW_UP_TICK"
+FOLLOW_UP_TICK_DELAY_S = 5
+
+
+def follow_up_tick_enabled() -> bool:
+    """On unless switched off, and only where the system cron tick runs (it writes runtime/system_tick.log): a host
+    without the cron (a lab checkout, a test runtime) never gets a tick it did not have before."""
+    if str(os.environ.get(FOLLOW_UP_TICK_ENV, "1")).strip().lower() in ("0", "off", "false", "no"):
+        return False
+    return (roots()[1] / "runtime" / "system_tick.log").is_file()
+
+
+def follow_up_tick_snippet() -> str | None:
+    """A detached ``sleep; tick --system`` shell fragment (ending in ``&``), or None when switched off."""
+    if not follow_up_tick_enabled():
+        return None
+    import shlex  # noqa: PLC0415
+    engine, runtime = roots()
+    log = runtime / "runtime" / "system_tick.log"
+    work = os.environ.get("NALU_WORK_ROOT") or str(engine / "workflow" / "nalu")
+    unset = " ".join(f"-u {n}" for n in (KEY_ENV, *SECRET_ENV_NAMES))
+    cmd = (f"env {unset} NALU_ENGINE_ROOT={shlex.quote(str(engine))} NALU_RUNTIME_ROOT={shlex.quote(str(runtime))} "
+           f"NALU_WORK_ROOT={shlex.quote(work)} NALU_TICK_FOLLOW_UP=1 "
+           f"{shlex.quote(sys.executable)} {shlex.quote(str(Path(__file__).resolve()))} tick --system")
+    return (f"( sleep {FOLLOW_UP_TICK_DELAY_S}; cd {shlex.quote(str(engine))} && exec {cmd} ) "
+            f">> {shlex.quote(str(log))} 2>&1 < /dev/null &")
+
+
+def with_follow_up_tick(argv: list[str]) -> list[str]:
+    """``argv`` wrapped so that one follow-up tick starts once it exits (its exit code is kept)."""
+    snippet = follow_up_tick_snippet()
+    if not snippet:
+        return list(argv)
+    return ["/bin/sh", "-c", f'"$@"; rc=$?; {snippet} exit $rc', "nalu-follow-up-tick", *[str(a) for a in argv]]
+
+
+def spawn_follow_up_tick() -> bool:
+    """Start the follow-up tick now (detached; it sleeps first, so the caller has exited by then)."""
+    snippet = follow_up_tick_snippet()
+    if not snippet:
+        return False
+    try:
+        (roots()[1] / "runtime").mkdir(parents=True, exist_ok=True)
+        subprocess.Popen(["/bin/sh", "-c", snippet], cwd=str(roots()[0]), stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    except OSError:
+        return False
+
+
 def runner(episode: str, log: str, last: str, argv_json: str) -> int:
     """Background runner: run codex, then append its last message verbatim as a Claude-compatible result line."""
     argv = json.loads(argv_json)
@@ -678,6 +736,7 @@ def runner(episode: str, log: str, last: str, argv_json: str) -> int:
         s["codex_thread_id"] = thread_id
         s["session_id"] = thread_id
         write_json(d / "session.json", s)
+    spawn_follow_up_tick()   # the turn ended: the tick decides now instead of at the next 3-min cron
     return rc
 
 
@@ -1162,7 +1221,8 @@ def launch_paid_rerun(episode: str, from_stage: str, until_stage: str) -> dict[s
         fh.write(f"--- {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} tick re-run "
                  f"{episode} {from_stage}..{until_stage}\n")
         fh.flush()
-        proc = subprocess.Popen(["/bin/bash", str(script), episode, from_stage, until_stage], cwd=str(engine),
+        proc = subprocess.Popen(with_follow_up_tick(["/bin/bash", str(script), episode, from_stage, until_stage]),
+                                cwd=str(engine),
                                 stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env,
                                 start_new_session=True)
     return {"status": "STARTED", "pid": proc.pid, "output": str(out_dir / "tick_rerun.out")}

@@ -319,6 +319,7 @@ $P $T/record_paid_production_order.py --orders $NALU_RUNTIME_ROOT/runtime/SUPERV
 ## 4. S3→S7（每次 exit=4 = 有审核请求）
 审核通用做法：`$NALU_RUNTIME_ROOT/runtime/reviews/<EP>/` 最新 `*_request.json` → `$P $T/vlm_review_protocol.py example-answers --request <req>` →
 看媒体、逐题作答（每题枚举值、观察 ≥ 20 字、FAIL 必须带 defect）→ `submit --request <req> --answers <ans>` → 再跑同一阶段。
+- **一次停点可能有多份请求**：S6 承接尾帧的单元会把 keyframe（Q1）和 start_frame 两份请求同时发出（同一张起始帧），本次输出里每个 `Request written` 都要答完、各自 submit，再重跑一次 S6——不要答一份就重跑（省一轮审核）。S7 也可能一次列出 `FINAL_CUT_CAMERA_MOTION_FAIL` 和 `FINAL_CUT_AUDIENCE_DETECTORS_FAIL` 两个门禁：按 §5 一轮记两张订单，再重跑 S7。
 - **S3 身份牌**（`paid_stage.sh <EP> S3 S3`）：拼缩略图看全部 plates。年龄/外形不符判 FAIL；重做 = 改 `$NALU_RUNTIME_ROOT/preproduction/<EP>/prompts/` 中该角色 3 个 txt 的措辞（指纹=提示词 sha），把旧图、`_raw`、回执移到 `_rejected_*`，重跑。
 - **S4 配音**：`$S/list_voices.sh voices.json` 拉音色目录（免费 GET、不扣积分；供应商仍要鉴权，脚本内部自己读 `.env`，你不要直接跑 `storyclaw_audio_provider.py speech-voices`——无 key 会 exit=1，这不是阻塞），给每个说话角色挑 voice_id 写 `runtime/voice_catalog.json`（键=拼音 slug）。同场两人参考音 F0 必须差 ≥ 25%（男女搭配最稳；男声挑「沉稳/醇厚」类）。换音色：旧 registry 行移到 `superseded_rows`，旧参考音目录和 `workflow/tasks/giggle_audio_transactions/**/speech/<slug>.json` 移到 `_superseded`。
   - 配音 / 旁白事务停在 `INTENT_RECORDED` 或 `RESPONSE_LOST` 且没有 task_id（提交进程被打断或响应丢失），预算检查报 `AUDIO_UNRESOLVED_TRANSACTIONS`：不要手改或删除事务文件。等意向记录满 10 分钟后经正式入口重入 S4，引擎在预算检查前自动把这笔记损（按单价 2 积分计为已花，原记录存为同目录 `<名>.written_off_1.json`）并允许这一句补提一次（线主常设裁定 A）；`pipeline_logs/<EP>/*_audio_unbound_settle_*.json` 里是 `PENDING_GRACE` 就等到 `eligible_at` 再重入。同一句第二次丢失不再自动处理，写 CODE_BLOCKER。付费提交一律脱离会话后台启动，别让会话超时打断它。
