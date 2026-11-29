@@ -873,7 +873,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "810a82f88a76f7cb3e9721f11cdfcbfc60ee3c564e65f1ce7155a518f046c80f"
+      "sha256": "dfe95f3f3448019e7d5d8d54feedd07da1235e1843f68b48d979f5d35cae2c83"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1109,7 +1109,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "5f3a0f5a80da29e5349c455df7439d1c7076873ccc08bfff1ee282b78de4c931"
+      "sha256": "ea62474186f1bc258d3c2249d64897016f6df8ffa76c45883bc990461d2bf161"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -1129,7 +1129,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "c1a283714960863aa9e8b01e025bdaed8ad366354562f82318311cbcb5553897"
+      "sha256": "3c34a1146bb2a51db74033bf623b338d0c904445f8564a7a2464bbdefee80b2e"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",

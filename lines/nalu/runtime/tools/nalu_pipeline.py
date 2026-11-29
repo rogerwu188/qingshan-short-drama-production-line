@@ -6517,6 +6517,51 @@ def start_frame_orders_needed(unit_ids: list[str]) -> list[dict[str, Any]]:
     return out
 
 
+#: S6 wall time (line owner 2026-11-28 「每集时长比以前翻倍了都不止」, …1101 E30 / …1205 E17): every tail-chained unit
+#: asked for its keyframe Q1 review, and only after the Q1 admission for the start_frame review of the SAME bytes --
+#: two Codex review turns (~12 min each + hand-offs) per chain link.  The start_frame request is now written together
+#: with the Q1 request; the receipt is still written only after Q1 admission, from an answer whose media sha is the
+#: admitted frame (merge_review_answers' expected_sha), so a frame that changes in between is simply asked again.
+#: NALU_S6_PREISSUE_START_FRAME_REVIEW=0 restores the old order.
+PREISSUE_START_FRAME_ENV = "NALU_S6_PREISSUE_START_FRAME_REVIEW"
+
+
+def preissue_derived_start_frame_review(ctx: Ctx, res: StageResult, unit_ids: list[str]) -> dict[str, Any] | None:
+    """Ask the start_frame questionnaire for these tail-sourced units' frames in the same stop as their Q1 request.
+
+    Never blocks anything by itself: no frame on disk, receipt already current, answers already submitted, or a
+    request that could not be written -> None and ``res`` is left exactly as it was."""
+    if str(os.environ.get(PREISSUE_START_FRAME_ENV, "1")).strip().lower() in ("0", "off", "false", "no"):
+        return None
+    try:
+        tsu = tail_sourced_units(ctx)
+        need = {uid: tsu[uid]["keyframe_path"] for uid in unit_ids
+                if uid in tsu and tsu[uid]["keyframe_path"].is_file()
+                and start_frame_receipt_state(uid, tsu[uid]["keyframe_path"]) != SFE_CURRENT}
+        if not need:
+            return None
+        shas = {uid: sha256_file(kf) for uid, kf in need.items()}
+        _path, _covered, missing = merge_review_answers(ctx, "start_frame", sorted(need), expected_sha=shas)
+        if not missing:
+            return None
+        before = (res.status, list(res.blockers), list(res.receipts), len(res.steps))
+        detail = request_review(ctx, res, "start_frame", sub_stage="S6.sfe_derived",
+                                note="pre-issued together with the keyframe Q1 request of the same start frames: "
+                                     "answer both requests in this pass (the receipt is written after Q1 admission)",
+                                items=missing)
+    except Exception as exc:  # noqa: BLE001 -- an optimisation only: the old order still works
+        ctx.say(f"   S6: start_frame pre-issue skipped ({type(exc).__name__}: {str(exc)[:120]})")
+        return None
+    if not detail.get("review_request") or not int(detail.get("items") or 0):
+        res.status, res.blockers, res.receipts = before[0], before[1], before[2]
+        del res.steps[before[3] + 1:]
+        return None
+    res.details["start_frame_review_preissued"] = {k: detail.get(k) for k in
+                                                   ("review_request", "review_request_sha256", "items", "note",
+                                                    "how_to_answer")}
+    return detail
+
+
 def ensure_derived_start_frame_receipts(ctx: Ctx, res: StageResult, units: dict[str, Path], *,
                                         sub_stage: str = "S6.sfe_derived") -> str:
     """Make the engine (never an agent) produce a current START-FRAME-SEMANTIC-EVIDENCE receipt for every
@@ -8774,6 +8819,7 @@ def ensure_own_keyframe_admission(ctx: Ctx, unit_ids: list[str]) -> StageResult 
                                                    "questionnaire",
                                               items=unanswered or [first[uid] for uid in need_q1]))
             res.blockers.append(f"S6.q1_own:REVIEW_REQUIRED:{len(unanswered or need_q1)}_frames")
+            preissue_derived_start_frame_review(ctx, res, sorted(need_q1))
             return res
         build_step = qa_run(ctx, [KEYFRAME_Q1, "build", "--episode", ctx.episode, "--review", review_path],
                             name="s6_q1_build_admission_own")
@@ -9311,6 +9357,9 @@ def stage_s6(ctx: Ctx) -> StageResult:
                                                       note="continuity-derived start frames (previous unit real tail) need the keyframe questionnaire",
                                                       items=unanswered))
                     res.blockers.append(f"S6.q1_derived:REVIEW_REQUIRED:{len(unanswered)}_frames")
+                    _shot_unit = {shot: uid for uid, shot in pending_q1}
+                    preissue_derived_start_frame_review(
+                        ctx, res, sorted({_shot_unit[s_] for s_ in unanswered if s_ in _shot_unit}))
                     return res
                 if review_path is not None:
                     build_step = qa_run(ctx, [KEYFRAME_Q1, "build", "--episode", ctx.episode, "--review", review_path],
@@ -9357,6 +9406,9 @@ def stage_s6(ctx: Ctx) -> StageResult:
                                                   note="continuity-derived start frames (previous unit real tail) need the keyframe questionnaire",
                                                   items=missing_now or [shot for _, shot in pending_q1]))
                 res.blockers.append(f"S6.q1_derived:REVIEW_REQUIRED:{len(missing_now or pending_q1)}_frames")
+                _shot_unit = {shot: uid for uid, shot in pending_q1}
+                preissue_derived_start_frame_review(
+                    ctx, res, sorted({_shot_unit[s_] for s_ in (missing_now or list(_shot_unit)) if s_ in _shot_unit}))
                 return res
             return None
 
@@ -14966,13 +15018,19 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
 
     # 6c. camera motion gate on the clips that made the candidate (Roger 2026-10-30 item 2: locked-off share
     # >= 70 % of units, 0 units with >= 1 reversal/s).  FAIL blocks unless a sha-bound line-owner order carries it.
+    # S7 wall time (line owner 2026-11-28, …1101 E27: loudness, camera motion and audience detectors each stopped S7
+    # in turn, one Codex turn + one full S7 re-run apiece): the camera gate and the audience detectors both measure
+    # the same candidate and neither reads the other, so a camera FAIL without an order no longer returns before
+    # the detectors run -- the stop names both gates at once (one turn records both sha-bound orders).  Still a
+    # stop: nothing is carried without its order.
+    deferred_s7_blockers: list[str] = []
     camera_step = s7_camera_motion_gate(ctx, res)
     if camera_step is not None:
         steps.append(camera_step)
         if camera_step["exit_code"] != 0 and not camera_step.get("accepted_by_line_owner_order"):
-            res.steps.extend(steps)
-            res.blockers = ["FINAL_CUT_CAMERA_MOTION_FAIL:" + ",".join(camera_step.get("failing") or [])]
-            return res
+            deferred_s7_blockers.append("FINAL_CUT_CAMERA_MOTION_FAIL:" + ",".join(camera_step.get("failing") or []))
+            ctx.say("   !! FINAL-CUT-CAMERA-MOTION FAIL without an order; running the audience detectors before "
+                    "stopping so both orders can be recorded in one pass")
 
     chain_windows = (res.details.get("final_candidate_chain") or {}).get("line_windows_for_detectors")
     chain_windows_ok = bool(chain_windows and Path(str(chain_windows)).is_file())
@@ -15038,7 +15096,8 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
             accepted_order_seq=(order or {}).get("seq"))
         if order is None:
             res.steps.extend(steps)
-            res.blockers = ["FINAL_CUT_AUDIENCE_DETECTORS_FAIL:" + str(gate_step.get("stdout_tail") or "")[-400:]]
+            res.blockers = deferred_s7_blockers + [
+                "FINAL_CUT_AUDIENCE_DETECTORS_FAIL:" + str(gate_step.get("stdout_tail") or "")[-400:]]
             return res
         record = _rga.acceptance_record(order, episode=ctx.episode, gate_id="FINAL-CUT-AUDIENCE-DETECTORS",
                                         failing=failing, media_sha256=final_sha, media_item_id="loudness",
@@ -15051,6 +15110,11 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
         res.receipts.append(str(acceptance_path))
         ctx.say(f"   !! FINAL-CUT-AUDIENCE-DETECTORS stays FAIL ({', '.join(failing)}); continuing on line-owner order "
                 f"seq={order.get('seq')} {order.get('order')!s:.40} -> {acceptance_path.name}")
+
+    if deferred_s7_blockers:
+        res.steps.extend(steps)
+        res.blockers = deferred_s7_blockers
+        return res
 
     # ------------------------------- 7. independent final-audience review
     # The production process may create the media-bound request, but it cannot
