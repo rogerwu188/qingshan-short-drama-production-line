@@ -885,7 +885,7 @@ def _reverify_dialogue(media: Path, expected_texts: list[str], language: str = "
         return {"status": "STILL_HALLUCINATION", "transcript": transcript, "segments": rows, "recall": 0.0}
     from collections import Counter
     if language == "en":
-        words = lambda t: _re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)*", str(t).lower().replace("\u2019", "'"))
+        words = lambda t: _lang.normalise(t, "en").split()  # contractions compare as their expansion
         exp_w, got_w = words(" ".join(expected_texts)), words(transcript)
         if not exp_w:
             return {"status": "NO_EXPECTED_TEXT", "transcript": transcript, "segments": rows, "recall": None}

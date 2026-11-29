@@ -689,6 +689,32 @@ def _dialogue_seconds(dialogue: str, language: str) -> float:
         return _sec_half(len(re.findall(r"[㐀-鿿]", spoken)) / 4.0 + 0.5)
 
 
+#: English lines in the CUT (S7 trims a dialogue unit to its words): measured on 1205 E17 (2026-11-29, BILI_V1 /
+#: SCREENPLAY_V1): 24 English dialogue units, 246 words, 83.7 s in the release timeline -> a least-squares fit of
+#: 0.318 s/word + 0.22 s per unit (~3.1 words/s).  The writer-side floor (min_dialogue_seconds, 2.7 words/s + 0.5 s,
+#: rounded up to 0.5 s) is what H3 is GIVEN, not what S7 keeps: it estimated 108.5 s for those 83.7 s, so the
+#: 92.6 s cut was estimated at 114.5 s and RUNTIME_ESTIMATE_SHORT never reached the writer.
+CUT_EN_WORDS_PER_SECOND = 3.1
+CUT_EN_LINE_PAD_SECONDS = 0.25
+
+
+def _cut_dialogue_seconds(dialogue: str, language: str) -> float:
+    """What S7 keeps of one dialogue unit (the cut-runtime estimate).  English: spoken words at
+    CUT_EN_WORDS_PER_SECOND + CUT_EN_LINE_PAD_SECONDS (speaker labels stripped, contractions are one word);
+    every other language: the derived line seconds (calibrated on 1101 E27).  Never raises."""
+    try:
+        import nalu_prompt_rules as _npr  # noqa: PLC0415 -- same directory
+        spoken = _npr.spoken_dialogue_text(dialogue)
+        cjk = re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", spoken)
+        if not cjk and re.search(r"[A-Za-z]", spoken):
+            words = _npr._spoken_words(spoken)  # noqa: SLF001 -- the shared English word count
+            if words:
+                return round(words / CUT_EN_WORDS_PER_SECOND + CUT_EN_LINE_PAD_SECONDS, 2)
+    except Exception:  # noqa: BLE001
+        pass
+    return _dialogue_seconds(dialogue, language)
+
+
 def _has_any(text: str, words: list[str]) -> bool:
     return any(w and w in (text or "") for w in words)
 
@@ -1018,7 +1044,7 @@ def _grouped_estimate(grouped: list[list[dict[str, Any]]], language: str) -> flo
     for shots in grouped:
         for sh in shots:
             if sh["kind"] == "dialogue":
-                total += _dialogue_seconds(f"X：{sh.get('line') or ''}", language)
+                total += _cut_dialogue_seconds(f"X：{sh.get('line') or ''}", language)
             else:
                 heads = _tag_heads(sh)
                 total += CUT_REACTION_SECONDS if "反应" in heads else CUT_MUSIC_SECONDS if "音乐" in heads \
@@ -1104,7 +1130,7 @@ def cut_runtime_estimate(shots: list[dict[str, Any]], *, language: str = "zh", t
             pass
         line = _clean(spec.get("dialogue") or shot.get("dialogue"))
         if line and line.split("：", 1)[-1].strip():
-            dialogue += _dialogue_seconds(line, language)
+            dialogue += _cut_dialogue_seconds(line, language)
             continue
         role = _clean(spec.get("beat_role")).upper()
         silent_units += 1

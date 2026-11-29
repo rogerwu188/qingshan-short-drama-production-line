@@ -27,7 +27,8 @@ def chinese(value: str) -> str:
 
 
 def english_words(value: str) -> list[str]:
-    return re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)*", value.lower().replace("\u2019", "'"))
+    # contractions compare as their expansion ("don't" == ASR "do not"; 1205 E17 2026-11-29)
+    return re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)*", _lang.expand_en_contractions(value.lower()))
 
 
 #: languages normalised by lang_profile (kana -> hiragana / Hangul kept); zh / en keep their historical rules

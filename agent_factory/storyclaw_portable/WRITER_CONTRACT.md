@@ -245,6 +245,12 @@ Every other series keeps the sections above unchanged.
   `（画面）`, `@card`/`@see` keys, `#` tags); set `dialogue_language` in `<EP>_CAST_PROPS.yaml` to the series
   language (do not copy the example's `zh`); names and props inside markup are one token without spaces
   (`[Mara 反应：…]`, `{道具 brass_token @Mara.右手 …}`), the full names live in CAST_PROPS.
+- **English dialogue is spoken English** (1205 E17 2026-11-29: "Do not call it a mistake", "I am not ready", "You do
+  not have to fight" read as stiff, translated prose): write the contractions people say -- don't, I'm, you're,
+  can't, won't, it's, let's, we'll, I'd -- and keep the full form only for deliberate emphasis ("I do NOT forgive
+  you"). Apostrophes are safe everywhere (compile, H3 `<d>[English] …</d>`, subtitles, ASR checks, word counts: a
+  contraction is one word). Expanding a contraction never gets a line past the source-verbatim check (it compares
+  contractions expanded): to keep a source line's meaning, rewrite it in the character's own voice.
 - **Compile.** `python3 lines/nalu/runtime/tools/screenplay_compile.py <EP>` writes the four legacy layers, so S2–S8 are
   untouched. S1 recompiles by itself when the screenplay is newer than the contract. Exit 3 = English twins missing:
   **always answer the request in the same run** -- translate every row of `<EP>_SCREENPLAY_EN_REQUEST.json`

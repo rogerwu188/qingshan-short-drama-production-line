@@ -55,8 +55,31 @@ def _norm_zh(text: str) -> str:
     return "".join(re.findall(r"[一-鿿]", str(text or "")))
 
 
+#: English contractions, expanded for COMPARISON only (1205 E17 2026-11-29: the writer spelled every contraction out --
+#: "Do not call it a mistake", "I am not ready" -- and the dialogue reads stiff).  A written "don't" and an ASR "do
+#: not" (or the reverse) are the same words, and expanding a contraction must never be a way past the source-verbatim
+#: check.  The spoken / displayed text keeps its apostrophes; only comparison forms call this.
+_EN_CONTRACTIONS = (
+    (re.compile(r"\b(won)'t\b", re.I), "will not"), (re.compile(r"\b(shan)'t\b", re.I), "shall not"),
+    (re.compile(r"\b(ca)n't\b", re.I), "can not"), (re.compile(r"\bcannot\b", re.I), "can not"),
+    (re.compile(r"\b(ai)n't\b", re.I), "is not"), (re.compile(r"\blet's\b", re.I), "let us"),
+    (re.compile(r"n't\b", re.I), " not"), (re.compile(r"'re\b", re.I), " are"), (re.compile(r"'m\b", re.I), " am"),
+    (re.compile(r"'ll\b", re.I), " will"), (re.compile(r"'ve\b", re.I), " have"), (re.compile(r"'d\b", re.I), " would"),
+    (re.compile(r"\b(it|that|what|there|here|he|she|who|where|how|this)'s\b", re.I), r"\1 is"),
+)
+
+
+def expand_en_contractions(text: Any) -> str:
+    """``"I'm sure you won't"`` -> ``"I am sure you will not"`` (curly apostrophes too).  Comparison only."""
+    value = str(text or "").replace("\u2019", "'")
+    for pattern, repl in _EN_CONTRACTIONS:
+        value = pattern.sub(repl, value)
+    return value
+
+
 def _norm_en(text: str) -> str:
-    return " ".join(re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)*", str(text or "").lower().replace("’", "'")))
+    value = expand_en_contractions(str(text or "").lower())
+    return " ".join(re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)*", value))
 
 
 def _norm_ja(text: str) -> str:
@@ -233,7 +256,7 @@ def whisper_model_for(language: Any = None) -> str:
 
 
 __all__ = [
-    "CJK_SPEECH_RE", "CJK_TOKEN_RE", "DEFAULT_LANGUAGE", "cjk_tokens", "is_cjk_token", "EN_WORD_RE", "HAN", "HANGUL", "HANGUL_RE", "HAN_RE", "KANA",
+    "CJK_SPEECH_RE", "CJK_TOKEN_RE", "DEFAULT_LANGUAGE", "cjk_tokens", "expand_en_contractions", "is_cjk_token", "EN_WORD_RE", "HAN", "HANGUL", "HANGUL_RE", "HAN_RE", "KANA",
     "KANA_RE", "LANGUAGES", "LangProfile", "PROFILES", "episode_label", "has_speech", "is_cjk_language",
     "language_code", "normalise", "profile", "speech_seconds", "speech_units", "split_speaker",
     "whisper_model_for", "zh_numeral",

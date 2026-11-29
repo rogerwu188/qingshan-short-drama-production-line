@@ -1982,7 +1982,9 @@ def script_length_check(ctx: Ctx) -> dict[str, Any]:
                                              language=str(contract.get("dialogue_language") or "zh"))
         out["cut_estimate_seconds"] = estimate["estimated_cut_seconds"]
         out["cut_estimate_ratio"] = estimate["ratio"]
-        if estimate["warning"] and declared is not None:
+        # 1205 E17 2026-11-29 (held RUNTIME_SHORT 92.6 s / 110 s, no brief target): the writer revision uses the
+        # target the release check holds against -- the brief's, else the engine default -- never only a declared one
+        if estimate["warning"]:
             out["advisory"] = f"{estimate['warning']}: {_spc.RUNTIME_SHORT_FIX}"
     except Exception:  # noqa: BLE001 -- an estimate never breaks S1
         pass
@@ -2055,7 +2057,8 @@ def s1_integrity_round(p: Any, layer_shas: dict[str, Any], blockers: list[str]) 
 
 def s1_runtime_feedback(p: Any, layer_shas: dict[str, Any], length: dict[str, Any]) -> str:
     """RUNTIME_ESTIMATE_SHORT as ONE writer revision (E27 2026-11-25; E26 was held RUNTIME_SHORT at release): the
-    expected cut runtime (``script_length.advisory``, after folding) under 0.95 x the declared brief target goes back
+    expected cut runtime (``script_length.advisory``, after folding) under 0.95 x the brief target (else the engine
+    default 110 s, the same target the release RUNTIME_SHORT check holds against; 1205 E17 2026-11-29) goes back
     to the writer through the bounded integrity loop once -- on the first failing script that carries it (re-running
     the same bytes stays that round).  Once a different script was already sent back for it, it is only recorded:
     never a second round, never a hard stop.  '' when nothing is owed.  Never raises."""
