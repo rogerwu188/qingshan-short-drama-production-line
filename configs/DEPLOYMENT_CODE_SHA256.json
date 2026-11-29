@@ -873,7 +873,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "43cca127e4feaeb38ad2c11bf43ce733e3ec5be400bef6cb519437fe3d0551c6"
+      "sha256": "810a82f88a76f7cb3e9721f11cdfcbfc60ee3c564e65f1ce7155a518f046c80f"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1025,7 +1025,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/stamp_reviewed_video_requests.py",
-      "sha256": "93750c6a622f17d2fa6a36c5f2a94ab84901180cab33ac71f99135d36665e6a0"
+      "sha256": "4a2a7ac396d5739f3fe1cc28b2e601ebd0edd66fb34a097988d5d019a29e4935"
     },
     {
       "path": "lines/nalu/runtime/tools/start_frame_evidence_writer.py",
@@ -9757,7 +9757,7 @@
     },
     {
       "path": "tools/tests/test_stamp_reviewed_video_requests.py",
-      "sha256": "e23759ec1473fd0103838d541394fc05da90b0312c67db2a73f32100c7630664"
+      "sha256": "36cc79001d7457e84ed7e2c1dff45cc574e7b660265a4eec4761316ca44c106c"
     },
     {
       "path": "tools/tests/test_start_frame_contract_tail_media.py",
