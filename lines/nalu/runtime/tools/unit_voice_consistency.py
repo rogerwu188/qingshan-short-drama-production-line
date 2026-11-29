@@ -61,8 +61,9 @@ def _norm(text: str, language: str = "zh") -> str:
     if language in ("ja", "ko"):  # kana (folded to hiragana) + kanji / Hangul; never t2s
         import lang_profile as _lang  # noqa: PLC0415 - runtime tools dir is on sys.path
         return _lang.normalise(text, language)
-    if language == "en":
-        return re.sub(r"[\W_]+", "", str(text or "").lower())
+    if language == "en":  # a contraction compares as its expansion
+        import lang_profile as _lang  # noqa: PLC0415 - runtime tools dir is on sys.path
+        return re.sub(r"[\W_]+", "", _lang.expand_en_contractions(str(text or "").lower()))
     try:
         import opencc  # type: ignore
         text = opencc.OpenCC("t2s").convert(text)

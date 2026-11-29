@@ -121,9 +121,21 @@ def _normalise(text: str) -> str:
     return "".join(ch for ch in text if CJK.match(ch) or ch.isalnum())
 
 
+def _expand_contractions(text: str) -> str:
+    try:
+        from tools import lang_profile as _lang  # noqa: PLC0415
+    except ImportError:  # only tools/ on sys.path
+        import lang_profile as _lang  # type: ignore[no-redef]  # noqa: PLC0415
+    return _lang.expand_en_contractions(text)
+
+
 def longest_common_run(line: str, source: str) -> str:
-    """Longest substring of ``line`` that occurs in ``source`` (both normalised), as original text."""
-    a, b = _normalise(line), _normalise(source)
+    """Longest substring of ``line`` that occurs in ``source`` (both normalised), as original text.
+
+    English contractions are compared expanded on both sides (1205 E17 2026-11-29): spelling "don't" out as "do not"
+    is not an adaptation, and it must never be the way past this check -- the writer did exactly that and every
+    line read stiff ("Do not call it a mistake", "I am not ready")."""
+    a, b = _normalise(_expand_contractions(line).lower()), _normalise(_expand_contractions(source).lower())
     if not a or not b:
         return ""
     best = ""

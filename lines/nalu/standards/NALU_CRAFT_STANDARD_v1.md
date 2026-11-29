@@ -108,6 +108,7 @@
 
 ### S-08 台词：短、冲，信息只能以指控或揭示出现 · core
 - **原则**：一句台词中文约 12–15 字以内、英文约 8–10 词以内、日文约 18–22 字以内、韩文约 14–18 个音节以内；每一句都在对抗；交代信息只能以指控或揭示的方式出现，人物不自报情绪。*Short, punchy, conflict-driven lines (≤ ~12–15 zh chars / ~8–10 en words / ~18–22 ja characters / ~14–18 ko syllables); exposition only as an accusation or reveal; no one names their own feelings.*
+- **英文口语**：英文台词是说出来的英语，用自然缩写（don't / I'm / you're / can't / it's / let's），全写只用于刻意强调。*English lines use natural contractions; the full form only for deliberate emphasis (1205 E17: "Do not call it a mistake" read as translated prose).*
 - **为什么**：竖屏字幕一长就挡脸、拖慢；说明性对白是最常见的弃剧点。爽剧台词可以直接，但要像子弹，不能像说明书。
 - **Codex**：超长的台词在自然停顿处拆成两句；「你也知道，三年前……」改成「三年前是你推她下楼的！」；禁止「我好伤心 / I'm so scared」这类台词；情绪写进 `delivery_en` 和身体动作。参考值（不打分）：画内台词约占成片时长的 45–65%。
 - **终审**：数一数超长句（超过 15 字 / 10 词 / 日文 22 字 / 韩文 18 音节）、说明性台词、自报情绪的台词（记时间）；字幕有没有超过 2 行。三类合计超过 3 句，记 gap。

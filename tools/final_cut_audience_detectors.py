@@ -225,7 +225,7 @@ EMOTION_CENTROID_RATIO = 1.15       # pressed/tense phonation lifts spectral ene
                                     # above the per-line centroid scatter of one speaker reading calmly
 EMOTION_DELIVERED_SHARE_MIN = 0.70  # 7 of 10 emotive lines must read as emotive; allows a few flat deliveries
                                     # without letting a flat scene pass
-_CJK_OR_WORD = re.compile(r"[\u3400-\u9fff]|[A-Za-z0-9]+")
+_CJK_OR_WORD = re.compile(r"[\u3400-\u9fff]|[A-Za-z0-9]+(?:['\u2019][A-Za-z0-9]+)*")  # a contraction is one word
 
 
 def speech_rate_cps(text: str | None, duration_s: float | None) -> float | None:
