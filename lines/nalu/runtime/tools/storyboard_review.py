@@ -201,7 +201,9 @@ def collect(editorial: dict[str, Any], contract: dict[str, Any] | None, keyframe
             if isinstance(row, dict) and _clean(row.get("speaker") or row.get("speaker_name")):
                 speaker = _clean(row.get("speaker_name") or row.get("speaker"))
                 break
+        blocking = _continuity_label(spec)
         shots.append({"shot_id": sid, "scene_id": scene, "scene": _short_scene(scene), "location_id": loc,
+                      **({"blocking": blocking} if blocking else {}),
                       "place": place, "subspace": _clean(space.get("subspace")), "cast": [c for c in cast if c],
                       "action": text, "speaker": speaker, "keyframe": str(frame), "keyframe_sha256": sha256_file(frame)})
     leads = _ls.scene_findings(sp_scenes) if sp_scenes else []
@@ -272,12 +274,29 @@ def review_prompt(board: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _continuity_label(spec: dict[str, Any]) -> str:
+    """CONTINUITY_V1: the planned positions / posture and where each prop is at the shot's first frame (English
+    twins), so the review can flag a seated <-> standing flip or a prop that changed between frames."""
+    block = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
+    names = {_clean(m.get("character_id")): _clean(m.get("character")) for m in spec.get("cast") or []
+             if isinstance(m, dict)}
+    bits = [f"{names.get(cid) or cid} {_clean(state.get('where_en') or state.get('posture'))}"
+            for cid, state in (block.get("people") or {}).items() if isinstance(state, dict)]
+    for row in (block.get("props") or []) + (block.get("held") or []):
+        start = row.get("start") or {}
+        where = (f"in {names.get(start['holder']) or start['holder']}'s {start.get('hand') or ''} hand"
+                 if start.get("holder") else _clean(start.get("place_en") or start.get("place")))
+        bits.append(f"{_clean(row.get('what_en') or row.get('name'))} {where}".strip())
+    return _clean("; ".join(b for b in bits if b), 260)
+
+
 def shot_label(row: dict[str, Any]) -> str:
     return (f"[{row['shot_id']}] scene {row['scene']} | planned place: {row['place'] or '?'}"
             + (f" ({row['subspace']})" if row.get("subspace") else "")
             + f" | in frame: {', '.join(row['cast']) or 'nobody'}"
             + (f" | speaking: {row['speaker']}" if row.get("speaker") else "")
-            + f" | action: {row['action'] or '-'}")
+            + f" | action: {row['action'] or '-'}"
+            + (f" | planned blocking / props: {row['blocking']}" if row.get("blocking") else ""))
 
 
 def recheck_prompt(pairs: list[dict[str, Any]]) -> str:

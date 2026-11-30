@@ -1770,3 +1770,12 @@ K023 起的条目另带 `evidence`：伴生运行时 runbook 的决策号（如 
 - **实现**：`tools/h3_official_ref_prompt.py`、`tools/h3_director_prompt_v2.py`、`tools/compile_grouped_seedance_manifest.py`、`tools/provider_scope_projection.py`、`tools/video_prompt_compiler.py`、`tools/submit_giggle_video_manifest_v2.py`、`lines/nalu/runtime/tools/build_nalu_preproduction.py`、`lines/nalu/runtime/tools/prompt_batch_qa.py`
 - **授权**：Owner 2026-11-27「好的」(~50 credit lab A/B of the official MiniMax-H3 prompt format)
 - **状态**：REFERENCE_IMPLEMENTATION
+
+### K178 — S1
+
+- **规则**：SCREENPLAY_V1 scenes declare @站位 (positions, posture, props, set at the first frame), @接 (应 / 入 / 出 / 物 / 姿 per shot: entry and exit are actions in progress, the next shot starts from the previous exit), @关键 (the key visual moment: the compiler adds a POV insert of the thing seen + the seer's reaction) and @过场 (the bridge into a later scene). The compiler walks a per-scene blocking state into prompt_spec.continuity (posture inherited, props keep identity and holder, entrances shown); the director frames the scene's first shot as a MEDIUM_WIDE master; the OFFICIAL_REF_V1 H3 prompt states positions, props in hands, the opening action in progress, the mid-motion exit and the specific posture. Warnings + one SCRIPT_CRAFT_REVISE:CONTINUITY round only; no gate.
+- **教训**：0899 E20 S03-S04 (owner: 不连贯): 8 static units, the mirror showed the old man's face, seated/standing flips, scroll -> book, beads missing, 陈七 without an entrance. Lab rewrite with CONTINUITY_V1 (9 units, one gpt-image-2 master plate as the room reference for every first frame, H3 480P): see ~/Desktop/NALU短剧工作文件/评审与测试/分镜连贯性改版/说明.md.
+- **恢复**：A screenplay without the markup compiles as before (no continuity block); remove the @站位/@接/@关键/@过场 lines to fall back.
+- **实现**：`lines/nalu/runtime/tools/continuity_plan.py`、`lines/nalu/runtime/tools/screenplay_compile.py`、`lines/nalu/runtime/tools/director_pass.py`、`tools/h3_official_ref_prompt.py`、`lines/nalu/runtime/tools/storyboard_review.py`、`tools/lab/snippet_lab.py`
+- **授权**：Owner 2026-11-30「好的」(director-layer round on 0899 E20 S03-S04, lab demo before shipping)
+- **状态**：REFERENCE_IMPLEMENTATION

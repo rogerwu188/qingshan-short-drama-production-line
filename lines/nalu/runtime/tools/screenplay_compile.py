@@ -56,6 +56,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import performance_timeline as _ptl  # noqa: E402 -- same directory (E27 2026-11-25 micro-performance)
+import continuity_plan as _cont  # noqa: E402 -- same directory (CONTINUITY_V1, 0899 E20 2026-11-30)
 
 SCHEMA = "nalu.screenplay_compile.v1"
 BLOCK_SCHEMA = "nalu.screenplay_v1.block.v1"
@@ -368,6 +369,12 @@ _SEE = re.compile(r"^@(?:see|画面)\s+(?P<body>.+)$")
 #: across the scene (``@arc 凌瑶=强撑的冷静→第一次求人``)
 _PERF = re.compile(r"^@(?:演|表演|perf)\s+(?P<body>.+)$")
 _ARC = re.compile(r"^@(?:arc|弧|情绪线)\s+(?P<body>.+)$")
+#: CONTINUITY_V1 (0899 E20 2026-11-30, continuity_plan.py): the scene's geography at its first frame, the cut-on-action
+#: flow of the line / silent shot above, the scene's key visual moment, the bridge the scene opens on
+_BLOCKING = re.compile(r"^@(?:站位|blocking)\s+(?P<body>.+)$")
+_FLOW = re.compile(r"^@(?:接|flow)\s+(?P<body>.+)$")
+_KEY = re.compile(r"^@(?:关键|key)\s+(?P<body>.+)$")
+_BRIDGE = re.compile(r"^@(?:过场|bridge)\s+(?P<body>.+)$")
 #: engine rules leaking into the script (E28: 「拇指离开桌面，不让药碗进入首帧」): the engine enforces first-frame /
 #: framing / prop-visibility rules itself; the script says what the character does and wants
 RULE_TALK = re.compile(r"首帧|尾帧|画面外|画面之外|入画|出画|镜头|机位|景别|构图|取景|画框|"
@@ -486,6 +493,23 @@ def parse(md: str) -> dict[str, Any]:
         m = _PERF.match(line)
         if m:
             current["items"].append({"kind": "perf", "body": m.group("body").strip(), "tags": [], "line_no": no})
+            continue
+        m = _BLOCKING.match(line)
+        if m:
+            parsed_blocking = _cont.parse_blocking(m.group("body"))
+            merged_blocking = current.setdefault("blocking", {"people": {}, "props": [], "set": {}})
+            merged_blocking["people"].update(parsed_blocking["people"])
+            merged_blocking["props"].extend(parsed_blocking["props"])
+            merged_blocking["set"].update(parsed_blocking["set"])
+            continue
+        m = _BRIDGE.match(line)
+        if m:
+            current["bridge"] = "；".join(x for x in (current.get("bridge"), _clean(m.group("body"))) if x)
+            continue
+        m = _FLOW.match(line) or _KEY.match(line)
+        if m:
+            current["items"].append({"kind": "flow" if _FLOW.match(line) else "key", "body": m.group("body").strip(),
+                                     "tags": [], "line_no": no})
             continue
         m = _ARC.match(line)
         if m:
@@ -905,6 +929,17 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: 
                         tail["visible"] = perf["visible"]
                     target["perf"] = tail
             continue
+        if kind in ("flow", "key"):
+            # CONTINUITY_V1: the cut-on-action flow / the key moment of the shot just above (a line or a silent shot)
+            target = shots[-1] if shots else None
+            if target is None:
+                scene.setdefault("warnings", []).append(f"SCREENPLAY_{kind.upper()}_WITHOUT_SHOT:{scene['num']}:"
+                                                        f"{it['line_no']}")
+            elif kind == "flow":
+                target["flow"] = {**(target.get("flow") or {}), **_cont.parse_flow(it["body"])}
+            else:
+                target["key"] = _cont.parse_key(it["body"])
+            continue
         if kind == "prop":
             props_next.append(it)
             continue
@@ -1305,6 +1340,12 @@ CRAFT_FIX = {
                                "scene (entry→exit)"),
     "SERIES_CARD_VOICE_MISSING": ("add voice (diction + rhythm) and verbal_habit (one habit only this character has) "
                                   "for these characters to SERIES_CARD.yaml once; change nothing else on the card"),
+    "CONTINUITY": ("CONTINUITY_V1 (docs/knowledge/SCREENPLAY_FORMAT_V1.md, Continuity): per multi-person scene one "
+                   "@站位 line (who sits / stands where, 物=每件关键道具@人.手 or @地方, 门=…); under every line or silent "
+                   "shot @接 应=它回应上一句的什么 | 入=第一帧已在进行的动作 | 出=最后一帧仍在进行的动作（不写停住/定住）| "
+                   "物=道具换手后的位置; the scene's key visual moment as @关键 看见=… | 谁=… | 反应=…; every later "
+                   "scene opens with @过场 (the time / place passage); show every entrance in an action line; in each "
+                   "exchange let the listener react in frame at least once ([X 反应：…] or 听=)"),
     "RULE_TALK": ("action lines describe acting, intent and visible business only; the engine handles first frames, "
                   "framing and what is in or out of the picture -- delete phrases like 首帧 / 画面外 / 不让…进入 / 镜头"),
 }
@@ -1372,7 +1413,15 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     perf_counts = {"authored": 0, "fallback": 0, "unauthored_shots": []}
 
     # group every scene first: the runtime budget of the silent policy is episode-wide (opening scene first)
-    grouped = [(scene["num"], _shot_items(scene, cast, errors, language)) for scene in parsed.get("scenes") or []]
+    def _resolve(label: str) -> str:
+        return cast.resolve(label) or (cast.prefix(label) or ("", ""))[0] if _clean(label) else ""
+
+    continuity_warnings: list[str] = []
+    grouped = [(scene["num"], _cont.ensure_key_moment(_shot_items(scene, cast, errors, language), scene, _resolve,
+                                                      continuity_warnings))
+               for scene in parsed.get("scenes") or []]
+    continuity_codes: list[str] = []
+    continuity_stats: list[dict[str, Any]] = []
     try:
         fold_target = float(brief.get("target_seconds") or outline.get("target_seconds")
                             or RUNTIME_DEFAULT_TARGET_SECONDS)
@@ -1476,6 +1525,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         prev_speaker = ""
         curve = _ptl.EmotionCurve()  # per character per scene: each line's exit state is that character's next entry
         scene_shot_ids: list[str] = []
+        continuity_pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
         narrative.append(f"## {sid}｜{loc_id}｜{time_of_day or '—'}｜线A")
         narrative.append("")
         directing.append(f"## {sid} {loc_name} · {time_of_day} · {light}")
@@ -1859,6 +1909,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 "screenplay_ref": {"line_no": sh.get("line_no"), "kind": sh["kind"]},
             }
             shots_out.append(shot)
+            continuity_pairs.append((sh, shot))
             for cid, _ in visible:
                 first_shot.setdefault(cid, shot_id)
             if speaking:
@@ -1927,6 +1978,33 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                                    for p in shot_props))
             directing.append("")
         narrative.append("")
+        # CONTINUITY_V1: blocking state, cut-on-action entry / exit, props, entrances, master, bridge
+        cont = _cont.apply_scene(scene, continuity_pairs, _cont.Ctx(
+            resolve=_resolve, name=cast.name, en_name=lambda cid: _en_name(cast, cid),
+            translate=lambda field, zh, where: tr.get(field, zh, where, ""), prop_rows=prop_rows),
+            scene_index=scene_index)
+        continuity_warnings.extend(cont["warnings"])
+        continuity_codes.extend(c for c in cont["codes"] if c not in continuity_codes)
+        continuity_stats.append({"scene": scene["num"], **cont["stats"]})
+        if cont["stats"].get("authored"):
+            directing.append(f"### {sid} 连贯（CONTINUITY_V1）")
+            for _sh, shot in continuity_pairs:
+                block = (shot.get("prompt_spec") or {}).get("continuity") or {}
+                bits = [f"入={block['entry']}" if block.get("entry") else "",
+                        f"出={block['exit']}" if block.get("exit") else "",
+                        "站位=" + "、".join(f"{cast.name(c)}{v.get('where') or ''}" for c, v in
+                                           (block.get("people") or {}).items()) if block.get("people") else "",
+                        "道具=" + "、".join(p["name"] + "@" + (cast.name(p["start"].get("holder", "")) + {
+                            "left": "左手", "right": "右手", "both": "双手"}.get(p["start"].get("hand") or "", "")
+                                                             if p["start"].get("holder")
+                                                             else p["start"].get("place", "")) for p in
+                                          block.get("props") or []) if block.get("props") else "",
+                        "母镜头" if block.get("master") else "", f"过场={block['bridge']}" if block.get("bridge") else "",
+                        f"关键={block['key_moment'].get('role')}" if block.get("key_moment") else "",
+                        "入场=" + "、".join(cast.name(c) for c in block.get("entrance") or []) if block.get("entrance")
+                        else ""]
+                directing.append(f"- {shot['shot_id']}：" + "｜".join(b for b in bits if b))
+            directing.append("")
         warnings.extend(f"EMOTION_CURVE_JUMP:{sid}:{j}" for j in curve.jumps)
         scene_seconds = round(sum(s["target_seconds"] for s in shots_out if s["scene_id"] == sid), 3)
         ambient_life = loc.get("ambient_life") if isinstance(loc.get("ambient_life"), dict) else {}
@@ -2155,6 +2233,16 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                "quote, name or point at the spoken words, the line, a word, a syllable, the voice or "
                                "a time; no Chinese; one short clause"),
                       "arc": "the character's emotional state at the start / end of the scene, in plain visible words",
+                      # CONTINUITY_V1: entry / exit actions in progress, positions, places, the bridge, the key sight
+                      "flow": ("an action already in progress, present tense, who moves which hand / object where "
+                               "(\"the old man is dropping the cloth onto the table\"); never a feeling, never the "
+                               "spoken words"),
+                      "blocking": "where the person is and their posture, as a place phrase (\"seated on the low "
+                                  "stool at the left end of the long table\")",
+                      "place": "a place phrase for an object (\"face down on the table\")",
+                      "bridge": "what visibly shows the passage of time / place at the new scene's first frame",
+                      "key": "exactly what is seen, as a picture (\"the bronze mirror shows Ashi's own new face: an "
+                             "ordinary face with a small mole at the temple\")",
                       "delivery": ("the voice only -- volume, pace, pitch, breath, pauses; never quote, paraphrase or "
                                    "name the spoken words or a part of the line (a Delivery that names the stressed "
                                    "words makes H3 burn the line in as subtitles)")},
@@ -2179,6 +2267,9 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     warnings.extend(f"SCRIPT_RULE_TALK:{hit}" for hit in rule_talk_hits[:8])
     if rule_talk_hits:
         craft.append(f"{CRAFT_FEEDBACK_PREFIX}:RULE_TALK:{len(rule_talk_hits)}")
+    warnings.extend(continuity_warnings)
+    if continuity_codes:
+        craft.append(f"{CRAFT_FEEDBACK_PREFIX}:{_cont.CRAFT_CODE}:" + ",".join(continuity_codes))
     voiceless = series_card_voice_missing(series_card, cast, dialogue_units)
     if voiceless:
         warnings.append("SERIES_CARD_VOICE_MISSING:" + ",".join(voiceless))
@@ -2201,6 +2292,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
               "performance": {"authored": perf_counts["authored"], "lexicon_fallback": perf_counts["fallback"],
                               "unauthored_shots": perf_counts["unauthored_shots"][:24]},
               "craft_feedback": craft,
+              "continuity": {"scenes": continuity_stats, "codes": continuity_codes},
               "craft_feedback_fix": {code.split(":")[1]: CRAFT_FIX[code.split(":")[1]] for code in craft},
               "runtime_estimate": runtime}
     return {"contract": contract, "narrative_md": narrative_md, "directing_md": directing_md, "manifest": manifest,

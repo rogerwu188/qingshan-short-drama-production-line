@@ -788,6 +788,64 @@ def _apply_cu_mcu_ceiling(contract: dict[str, Any], shots: list[dict[str, Any]],
         advisories.append(f"SHOT_GRAMMAR_CU_MCU_OVER:{ratio():.2f}")
 
 
+# --------------------------------------------------------------------------- CONTINUITY_V1 (0899 E20 2026-11-30)
+#: the master: the first shot of a multi-person scene with an authored ``@站位`` shows the scene's geography (who sits
+#: where, the door, the props on the table) in one medium-wide frame with every present face, bound to the location
+#: plate; the scale is outside the vertical grammar's options, so the grammar pass leaves it alone.
+MASTER_SCALE = "MEDIUM_WIDE"
+MASTER_LISTENER_FACE = "THREE_QUARTER_BUST"
+MASTER_MAX_PEOPLE = 3
+
+
+def _continuity(shot: dict[str, Any]) -> dict[str, Any]:
+    block = _spec(shot).get("continuity")
+    return block if isinstance(block, dict) else {}
+
+
+def _apply_continuity(contract: dict[str, Any], shots: list[dict[str, Any]], idx: list[int], applied: list[str],
+                      advisories: list[str]) -> None:
+    """The master framing of the scene's first shot + the key-moment coverage check (advisory only)."""
+    if not idx:
+        return
+    first = shots[idx[0]]
+    block = _continuity(first)
+    people = [c for c in block.get("master_people") or [] if c][:MASTER_MAX_PEOPLE]
+    if block.get("master") and len(people) >= 2:
+        spec = first.setdefault("prompt_spec", {})
+        sid = _clean(first.get("shot_id"))
+        rows = {(_clean(r.get("character_id"))): r for r in spec.get("cast") or [] if isinstance(r, dict)}
+        role = _role(first)
+        for cid in people:
+            row = rows.get(cid)
+            if row is None:
+                spec.setdefault("cast", []).append({"character": _name_of(contract, cid, first), "character_id": cid,
+                                                    "face_visibility": MASTER_LISTENER_FACE, "director_added": True,
+                                                    "first_frame_visible": True})
+                if isinstance(role.get("entity_presence"), dict):
+                    role["entity_presence"].setdefault(cid, "VISIBLE_AND_IDENTITY_LOCKED")
+            elif cid != speaker_id(first) and _PARTIAL_FACE.search(_clean(row.get("face_visibility")).upper()):
+                row["face_visibility"] = MASTER_LISTENER_FACE
+        plan = spec.setdefault("camera_plan", {})
+        before = _scale(first)
+        plan.update(shot_scale=MASTER_SCALE, scale_source="continuity_master")
+        for key in ("start_framing", "end_framing"):
+            if isinstance(plan.get(key), str):
+                plan[key] = _OTS_CLAUSE.sub("", plan[key])
+        first["shot_size"] = MASTER_SCALE
+        camera = _clean(first.get("camera"))
+        first["camera"] = _SCALE_HEAD.sub(MASTER_SCALE, camera, count=1) if _SCALE_HEAD.match(camera) else camera
+        spec.setdefault("space", {})["establishing"] = True
+        spec.setdefault("director", {})["master"] = {"people": people, "scale": MASTER_SCALE,
+                                                     "reason": "the scene's geography first (CONTINUITY_V1)",
+                                                     "original_scale": before}
+        applied.append(f"MASTER:{sid}:{before}->{MASTER_SCALE}")
+    looks = [i for i in idx if _continuity(shots[i]).get("key_moment", {}).get("role") == "LOOK"]
+    for i in looks:
+        roles = [_continuity(shots[j]).get("key_moment", {}).get("role") for j in idx if j > i][:3]
+        if "POV_INSERT" not in roles[:1] or "REACTION" not in roles[:2]:
+            advisories.append(f"KEY_MOMENT_UNCOVERED:{_clean(shots[i].get('shot_id'))}")
+
+
 # --------------------------------------------------------------------------- silent units policy (E27 2026-11-25)
 #: 1101 E27 S01: 4 of 9 units were silent 2.5-3 s procedure inserts nobody could read.  The screenplay compiler
 #: folds / merges them (screenplay_compile.apply_silent_policy); this pass only reports what is left on any contract
@@ -884,6 +942,7 @@ def direct(contract: dict[str, Any], *, force: bool = False) -> tuple[dict[str, 
                 _camera_plan(shots[authored_push[0]])[PUSH_MARK] = True
                 applied.append(f"PUSH_IN_ADOPTED:{_clean(shots[authored_push[0]].get('shot_id'))}")
                 already = True
+        _apply_continuity(out, shots, idx, applied, advisories)
         decided_here = _apply_scene_grammar(out, shots, idx, people, applied, advisories)
         grammar_decided |= decided_here
         for i in idx:

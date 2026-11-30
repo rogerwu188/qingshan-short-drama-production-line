@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2649,
+  "file_count": 2651,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -197,7 +197,7 @@
     },
     {
       "path": "agent_factory/storyclaw_portable/WRITER_CONTRACT.md",
-      "sha256": "0ba47c705beb0f79d0372b150ae25f99b956d7d192e045d0d51b86f1cb02dfc1"
+      "sha256": "344b20b27ed5a5ff424bdce6cf4f998e8cba9b48acc2cbe3642be39396908357"
     },
     {
       "path": "configs/ACTION_PROMPT_FAILURE_CODE_MAP_V1.json",
@@ -257,7 +257,7 @@
     },
     {
       "path": "configs/ENGINEERING_KNOWLEDGE_V1.json",
-      "sha256": "bb3a965d2c84982c624082cbd6690d126310a2823105f156c21c360ecff105f1"
+      "sha256": "521c12e89cefeebc41ee170c957e5f13cfff6078428ca0826a56c79798d199f0"
     },
     {
       "path": "configs/EPISODE_PREVIS_V1.json",
@@ -441,7 +441,7 @@
     },
     {
       "path": "docs/knowledge/ENGINEERING_KNOWLEDGE_BASE.md",
-      "sha256": "06edcb37e3e4ce31019da8ca7311d4deadfa3b0aff33f46913e79d35e32addf0"
+      "sha256": "cff8c03224b230c00491d7bce055efd51112721bdb4abf5b1d661470886716a8"
     },
     {
       "path": "docs/knowledge/FIGHT_DIRECTION_PLAYBOOK.md",
@@ -477,7 +477,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "07edbf49d0449706758791b0a974e1f63b2bd86a10c2e3479d3a47c8abfda33a"
+      "sha256": "086c549888f773729caafd330fe78871399fc212b8ba4879ad46c73b7ed6748d"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -501,7 +501,7 @@
     },
     {
       "path": "lines/nalu/docs/PIPELINE_RUNBOOK.md",
-      "sha256": "c0bfd27ae34dff014fd1d6bded4590bf144257b80acb40f33a4eddf2c5dd8320"
+      "sha256": "46291c82ffa66fe597761408daa17adfcec13757594406180821518c5aaf3f13"
     },
     {
       "path": "lines/nalu/docs/PORT_PARITY_REPORT.md",
@@ -752,6 +752,10 @@
       "sha256": "b2960c3215a0cd95db56f746997ffa718d93df0efddfec5dafbce147d554f854"
     },
     {
+      "path": "lines/nalu/runtime/tools/continuity_plan.py",
+      "sha256": "8dab64164344bbfae123ef86dd52268544f97a144e68684c7908b35a21eb0fc6"
+    },
+    {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
       "sha256": "7d00b18619ee04c18208ac3f85bc23a6241f0a7b890aa9b7dc624ca45ba48d10"
     },
@@ -761,7 +765,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/director_pass.py",
-      "sha256": "8035c1eaa69c1cb312c7a80253d72895fadb0d809ddb58e36218dc27c501cc8c"
+      "sha256": "002c92bc028770a727ea5c2a184add33840e976d1ae137be04e5b3e91ef540e5"
     },
     {
       "path": "lines/nalu/runtime/tools/extend_global_space_map.py",
@@ -1009,7 +1013,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "726c024492ad88545873d1605361bf36da6eb3f672aa1114a821321d614589e7"
+      "sha256": "9b8e84541cdb37337f11ce821f8165b2fbff1ce95c21c18a8d9438282608bc7d"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -1041,7 +1045,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/storyboard_review.py",
-      "sha256": "0d316462f0f1b6e3a84e5a2ee3d78831f314707da3542029c18d973b0c971aa5"
+      "sha256": "83d61f4bb0c6590a9cf8e421c41f02331946cfde475b873a8803ac4178bb1270"
     },
     {
       "path": "lines/nalu/runtime/tools/studio_asset_resolve.py",
@@ -1121,7 +1125,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "0481e517b06ce5ba286cb7a9fc0c4a3df0b5153a60f340be901248271cb95739"
+      "sha256": "9c9dbdde5dd098ce482b5bdd9351e999d57f5a7d12ee30504fc5bca1570d7548"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -5441,7 +5445,7 @@
     },
     {
       "path": "tools/h3_official_ref_prompt.py",
-      "sha256": "ca42f6f1339b3e6191db828964a0b4f99dcbf2c611b85e6a8efef12d74860141"
+      "sha256": "6215655791bbc4763320f5b157ffcf273dceb73744ca7171bef840019bbc6f78"
     },
     {
       "path": "tools/h3_provider_english_contract.py",
@@ -5697,7 +5701,7 @@
     },
     {
       "path": "tools/lab/snippet_lab.py",
-      "sha256": "623fcad05b2387df385315e0d637a24e4dd494de6f06e565ffe6f89276b829ca"
+      "sha256": "3d5d71af7f0889608483ee87313e124587f69e74ccc2cfae3d334934ce4749ef"
     },
     {
       "path": "tools/lang_profile.py",
@@ -7870,6 +7874,10 @@
     {
       "path": "tools/tests/test_content_window_timeline.py",
       "sha256": "e3dc7d87f1113f3d7e2b92f80c0feacf2d8b3b66f4c8851ca47ef5e1af170e5c"
+    },
+    {
+      "path": "tools/tests/test_continuity_plan.py",
+      "sha256": "6f2272818e0d4b86efbadca050a116b5e5233720cacda7e26ba27d01879d0799"
     },
     {
       "path": "tools/tests/test_continuity_state_contract_gate.py",
