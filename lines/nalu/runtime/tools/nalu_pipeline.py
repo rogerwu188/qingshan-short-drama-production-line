@@ -3262,6 +3262,31 @@ def initial_global_space_map_seed(ctx: Ctx) -> Path:
     return seed
 
 
+def gsm_scene_location_drift(contract: dict[str, Any], gsm: dict[str, Any], episode: str) -> list[str]:
+    """Scene bindings in this episode's map that the current contract no longer supports.
+
+    ``<scene>:<map loc>!=<contract loc>`` for a contract scene bound to another location, and
+    ``<scene>:NOT_IN_CONTRACT`` for an ``<EP>-`` scene the contract no longer has.  A scene the map
+    does not bind at all is left to the gates (no drift), so a map that legitimately skips a scene
+    is not regenerated on every run.  Empty list = the map still matches the contract."""
+    want = {str(s.get("scene_id")): str(s.get("location_id"))
+            for s in contract.get("scene_states") or [] if isinstance(s, dict) and s.get("scene_id")}
+    if not want:
+        return []
+    drift: list[str] = []
+    for place in gsm.get("space_maps") or []:
+        for row in (place.get("scene_mappings") or []) if isinstance(place, dict) else []:
+            if not isinstance(row, dict):
+                continue
+            sid, loc = str(row.get("scene_id")), str(row.get("location_id"))
+            if sid in want:
+                if loc != want[sid]:
+                    drift.append(f"{sid}:{loc}!={want[sid]}")
+            elif sid.startswith(f"{episode}-"):
+                drift.append(f"{sid}:NOT_IN_CONTRACT")
+    return sorted(set(drift))
+
+
 def ensure_episode_inputs(ctx: Ctx) -> dict[str, Any]:
     """D-10 — make sure this episode has its own GSM, asset requirements and prompts.
 
@@ -3306,6 +3331,25 @@ def ensure_episode_inputs(ctx: Ctx) -> dict[str, Any]:
     }
     have_gsm = p.gsm_own.is_file()
     have_ar = p.asset_requirements.is_file()
+    if have_gsm:
+        # 0899 E20 (2026-11-30): the script was rewritten after S2 had already generated this
+        # episode's map; REUSED_EXISTING kept the old scene->location bindings (yard / hut for a
+        # contract that now says underground chamber) and the extender skips known scene_ids, so the
+        # stale binding could never heal.  Set the derived inputs aside and regenerate them.
+        stale = gsm_scene_location_drift(read_json(p.contract, {}) or {},
+                                         read_json(p.gsm_own, {}) or {}, ctx.episode)
+        if stale:
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            moved = []
+            for src in (p.gsm_own, p.asset_requirements):
+                if src.is_file():
+                    dst = src.with_name(f"{src.name}.stale-{stamp}")
+                    src.rename(dst)
+                    moved.append(str(dst))
+            detail["warnings"].append("GSM_STALE_VS_CONTRACT:" + ",".join(stale[:12]))
+            detail["actions"].append("SET_ASIDE_STALE_EPISODE_INPUTS")
+            detail["stale_inputs_moved_to"] = moved
+            have_gsm = have_ar = False
     if have_gsm and have_ar:
         detail["status"] = PASS
         detail["action"] = "REUSED_EXISTING"
