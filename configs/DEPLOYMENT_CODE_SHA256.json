@@ -1125,7 +1125,7 @@
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
-      "sha256": "c4969db5d67e1a99132246ac0f6ad9451745007f586cb6fd09bfe6a43ced208c"
+      "sha256": "bf9b3f6a0d83d18a7209341e4246fc2566616a538c97f58b012abb147503a628"
     },
     {
       "path": "skills/nalu-claude-code/scripts/apply_runtime_fixups.py",
@@ -1141,7 +1141,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "e734893a5fa180966a071bee22b7b90a966aedc70d7fd9015e08aad34a32a620"
+      "sha256": "2e976d18fe8c4feeafc71312e327c8bbb5e756db34d1a92d60c687185508adb2"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -1157,7 +1157,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/deployment_mode.py",
-      "sha256": "b7df412265347506bc4f4f08494b07b5345c6b2efe286f8804ce6006fee59d47"
+      "sha256": "1676576024ec7a577d87072163faebf26da257ebc452282e8d27b1ffc55fc01f"
     },
     {
       "path": "skills/nalu-claude-code/scripts/device_sn.py",
@@ -1165,11 +1165,11 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/engine_restart.py",
-      "sha256": "1890bfae7314c0769f38f4857fb0a26c42d5fbfd424c25ab5a7e7c84e230c0dc"
+      "sha256": "d2e62eecbf4eca825ab0cb48f63529c740ddf3101c6bbe21ab1878045dea8d2b"
     },
     {
       "path": "skills/nalu-claude-code/scripts/fleet_sync.py",
-      "sha256": "bb4bb76a80fc44f1c1ff526fbd8211d5e723868c79dc0583b43a2bca83ca49f4"
+      "sha256": "84589dea7982fa05d4a7e289e7b2624802c608e88d683917253c0cbd85cd6214"
     },
     {
       "path": "skills/nalu-claude-code/scripts/heartbeat_kick.py",

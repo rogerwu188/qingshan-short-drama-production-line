@@ -238,5 +238,12 @@ $P $S/publish_x2creel.py status                           # 本地记录 + X2C �
    条款手动写派单后 `codex_production.py start --episode <EP+1> --brief $NALU_RUNTIME_ROOT/briefs/<EP+1>_DISPATCH.md`。
 每集结束 `series/STATUS.md` 由 tick / Codex 记录：集号、时长、本机已花费的 Giggle 积分（不是余额）、X2C 集号/状态、默认接受了哪些质量问题。
 
+### 7.1 ROAN 订单（系统代码，2026-11-30 第二阶段）
+本机收到 fleet `roan_job_start` 时，`roan_job.py` 自动：停下在产的一集 → 把当前系列整体**移到** `~/nalu_archive/series_<时间>_<剧名>/`
+（运行时根 + 引擎里各集产物，`manifest.json` 写了怎么恢复，不删除）→ 新建单机模式运行时 → 用户剧本放进 `sources/<剧名>/delivered/`、
+主演照片放进 `sources/<剧名>/cast/` → 写 `series/ROAN_JOB.json` 和 `briefs/E01_DISPATCH.md` → 启动 E01。订单进行中：**不发行 X2C**；
+每集出片后 tick 把成片上传并在 fleet 状态 `roan` 里报给 ROAN 服务；下一集要等服务 `roan_release` 放行（每天一集），做满订单集数就停。
+`roan_job_stop` 停止订单并暂停本机。这些都由系统 tick 做，代理不用处理；`series/ROAN_JOB.json` 不要手改。
+
 ## 8. 不做的事
-除 §6 的 X2C 发行外不上传、不发布到任何平台；不 git push；不把 key、Cookie 写进聊天、日志或仓库；不伪造线主原话；不删事务文件。
+除 §6 的 X2C 发行与 §7.1 的 ROAN 交付外不上传、不发布到任何平台；不 git push；不把 key、Cookie 写进聊天、日志或仓库；不伪造线主原话；不删事务文件。

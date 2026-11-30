@@ -679,6 +679,11 @@ def finish(engine: Path, runtime: Path, episode: str, pin: str) -> dict[str, Any
     row = find_restart(runtime, episode, pin) or {}
     if row.get("phase") != "ARCHIVED":
         return {"phase": row.get("phase") or "NOT_PREPARED"}
+    if (runtime / "series" / "PAUSED").exists():
+        # a paused line stays paused (SKILL.md §5): archive + engine update happen now, the episode starts on the
+        # first unpaused tick (codex_production.finish_paused_restart) -- 2026-11-30, …1205 parked for ROAN
+        status_note(runtime, f"{episode} 已存档、引擎已更新；本机暂停中，取消暂停后从 S1 重做")
+        return {"phase": "ARCHIVED_PAUSED", "archive": row.get("archive")}
     head = engine_sha(engine)
     started = start_fresh(engine, runtime, episode, Path(row["archive"]), row.get("old_engine") or "", pin,
                           row.get("abandoned_key") or "")
@@ -692,6 +697,12 @@ def finish(engine: Path, runtime: Path, episode: str, pin: str) -> dict[str, Any
         status_note(runtime, f"{episode} 重做启动失败（{started.get('status')} {started.get('reason') or ''}），"
                              "系统心跳会接手；存档 " + str(row.get("archive")))
     return {"phase": row["phase"], "new_engine": head, "start": started, "archive": row.get("archive")}
+
+
+def pending_restart(runtime: Path, episode: str) -> dict[str, Any] | None:
+    """The newest restart of ``episode`` that was archived but never started (e.g. the line was paused)."""
+    rows = [r for r in load_record(runtime)["restarts"] if r.get("episode") == episode and r.get("phase") == "ARCHIVED"]
+    return rows[-1] if rows else None
 
 
 def resume_unfinished(engine: Path, runtime: Path, episode: str, pin: str) -> dict[str, Any] | None:
