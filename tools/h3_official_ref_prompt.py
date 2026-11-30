@@ -58,9 +58,6 @@ _SCALE = {"EXTREME_CLOSE_UP": "extreme close-up", "ECU": "extreme close-up", "CL
           "WIDE": "wide shot", "EXTREME_WIDE": "extreme wide shot"}
 _HEIGHT = {"EYE_LEVEL": "eye level", "LOW": "a low angle", "LOW_ANGLE": "a low angle", "HIGH": "a high angle",
            "HIGH_ANGLE": "a high angle"}
-#: the official guide's playback-order sentence for the writer's performance rows (bili_carry.AUTHORED_ROWS keys)
-_BEFORE_LINE = ("entry", "want", "hide", "leak")
-_AFTER_LINE = ("crack", "visible", "end")
 
 
 #: what the grouped compiler stamps on a BILI_V1 H3 unit when the generation contract names no format
@@ -205,34 +202,55 @@ def _camera_sentence(p: Parts) -> str:
             "no cuts; it never pulls back, pans or drifts." + dof)
 
 
-def _performance(p: Parts, record: dict[str, Any], keys: tuple[str, ...], cid: str, label: str,
-                 listener: str) -> list[str]:
+#: a performance clause that already has its own subject ("his eyes drop", "thumb rubs the hem", "Levi exhales")
+_OWN_SUBJECT = re.compile(r"^(?:his|her|their|its|the|a|an|one|both|each|first|for|eyes?|eyelids?|brows?|gaze|face|"
+                          r"jaw|chin|lips?|mouth|nostrils?|cheeks?|head|neck|throat|shoulders?|chest|breath\w*|hand|"
+                          r"fingers?|fingertips?|knuckles?|thumbs?|palms?|fists?|wrists?|arms?|knees?|keys?|pen|"
+                          r"[A-Z][a-z]+)\b")
+#: a speaking unit's speech statement (said once, in official style): only the dialogue is voiced (1205 E17); no
+#: literal tag name here, so every <d> in the prompt still opens a dialogue
+SPEECH_ONLY_ONE = ("This dialogue is the only speech in the clip; everything else in this description is silent "
+                   "visual direction, and before and after it only the room sound is heard.")
+SPEECH_ONLY_MANY = ("These dialogue lines are the only speech, each once and in this order; everything else in this "
+                    "description is silent visual direction, and between and after them only the room sound is heard.")
+#: the screenplay compiler's placeholder action for a dialogue beat ("Bryson says the line to Matilda"): the
+#: dialogue sentence states it already, and a speech-like sentence next to <d> invites H3 to voice the prose
+_SAYS_THE_LINE = re.compile(r"^[^.]{1,60}? (?:says|speaks|delivers) the line(?: to [^.]{1,60})?\.$")
+#: a delivery clause that is thought or intention, not voice ("Thinking of the nearer route, she begins softly")
+DELIVERY_THOUGHT = re.compile(r"\b(?:think\w*|thought|decid\w*|decision|hesitat\w*|puzzl\w*|knowing|wants?|"
+                             r"wanting|hop\w*|fear\w*|remember\w*|realiz\w*|realis\w*)\b", re.I)
+
+
+def _performance(p: Parts, record: dict[str, Any], cid: str, label: str, listener: str) -> str:
+    """The writer's authored performance as ONE third-person stage sentence of visible behaviour (face, eyes, hands,
+    posture, breath), or ''.  1205 E17 2026-11-29: the rows "What he wants: ...", "Underneath, he holds back: ...",
+    "As the line lands, his guard cracks: choice becomes the gift" sat right before / after <d> and H3 SPOKE them;
+    want / hide never reach H3 now, the other rows only through bili_carry.visible_only, and the caller places the
+    sentence away from the dialogue sentence.  The full performance stays in the contract (directing / review)."""
     action = (record.get("spec") or {}).get("action") or {}
-    rows = _bili.authored_performance_lines(action, label, listener)[1:]  # same filtering as the V2 block
-    heads = {head: key for key, head in _bili.AUTHORED_ROWS}
-    names = sorted({str(v) for v in p.label_by_id.values() if v} | {label, listener} - {""}, key=len, reverse=True)
-    by_key: dict[str, str] = {}
-    for row in rows:
-        head, _, text = row[2:].partition(": ")
-        key = heads.get(head.format(other=listener or "the other person")) or heads.get(head)
-        if key:
-            text = text.rstrip(".")
-            for name in names:  # bili_carry lower-cases the row's first letter; a name keeps its capital
-                if text.lower().startswith(name.lower() + " ") or text.lower() == name.lower():
-                    text = name + text[len(name):]
-            by_key[key] = text
+    rows = _bili.visible_performance_rows(action, label, listener)
+    if not rows:
+        return ""
     pronoun = _pronoun(p.unit, cid, label)
-    poss = {"She": "her", "He": "his"}.get(pronoun, f"{label}'s")
-    phrase = {
-        "entry": lambda t: f"{label} starts with {t}",
-        "want": lambda t: f"{pronoun} wants {t}" if t.lower().startswith("to ") else f"What {_low(pronoun) if pronoun in ('She', 'He') else pronoun} wants: {t}",
-        "hide": lambda t: f"Underneath, {_low(pronoun) if pronoun in ('She', 'He') else pronoun} holds back: {t}",
-        "leak": lambda t: f"What leaks out: {t}",
-        "crack": lambda t: f"As the line lands, {poss} guard cracks: {t}",
-        "visible": lambda t: f"Visibly, {t}",
-        "end": lambda t: f"{pronoun} ends on {t}",
-    }
-    return [_s(phrase[k](by_key[k])) for k in keys if by_key.get(k)]
+    subject = _low(pronoun) if pronoun in ("She", "He") else label
+    names = sorted({str(v) for v in p.label_by_id.values() if v} | {label, listener} - {""}, key=len, reverse=True)
+    clauses = []
+    for key, text in rows:
+        text = text.rstrip(".")
+        for name in names:  # bili_carry lower-cases the row's first letter; a name keeps its capital
+            if text.lower().startswith(name.lower() + " ") or text.lower() == name.lower():
+                text = name + text[len(name):]
+        if not _OWN_SUBJECT.match(text):
+            text = f"{subject} {text}"
+        clauses.append({"entry": "at first, ", "end": "at the end, "}.get(key, "") + text)
+    return _s(f"Throughout the shot, {label} acts only through the body: " + "; ".join(clauses))
+
+
+def _delivery(text: str) -> str:
+    """The voice direction without thought / intention clauses ('' when nothing about the voice is left)."""
+    text = re.sub(r"^Delivery:\s*", "", str(text or "").strip()).rstrip(".")
+    kept = [c for c in re.split(r",\s+", text) if c.strip() and not DELIVERY_THOUGHT.search(c)]
+    return ", ".join(kept).strip()
 
 
 def compose(p: Parts) -> str:
@@ -418,6 +436,7 @@ def compose(p: Parts) -> str:
     first_beat = p.records[0]["line_index"] if p.records else p.beats_end
     body.extend(_labels(x) for x in p.action_lines[1:first_beat] if x)
     multi = len(p.records) > 1
+    single_line = len(p.dialogue_rows) == 1
     for number, record in enumerate(p.records):
         prefix = f"BEAT.{number + 1}"
         out: list[str] = []
@@ -426,10 +445,10 @@ def compose(p: Parts) -> str:
         row = p.dialogue_rows[record["dialogue_index"]] if record.get("dialogue_index") is not None else None
         listener = (row or {}).get("listeners") or []
         speaks = re.compile(rf"^{re.escape(label)} speaks(?: line \d+)?(?: from offscreen)?\.$") if label else None
-        perf_before = _performance(p, record, _BEFORE_LINE, cid, label, _join(listener)) if row else []
-        perf_after = _performance(p, record, _AFTER_LINE, cid, label, _join(listener)) if row else []
-        if perf_before or perf_after:
-            ev[f"{prefix}.PERFORMANCE_TIMELINE"] = " ".join(perf_before + perf_after)
+        perf = _performance(p, record, cid, label, _join(listener)) if row else ""
+        if perf:
+            ev[f"{prefix}.PERFORMANCE_TIMELINE"] = perf
+        dialogue_at = None
         for part in record["parts"]:
             if part.startswith("Start"):
                 entry = part.split(": ", 1)[1] if ": " in part else part
@@ -443,22 +462,45 @@ def compose(p: Parts) -> str:
                 out.append(_s("By the end, " + _low(part[5:])))
                 ev[f"{prefix}.EXIT"] = out[-1].rstrip(".")
                 continue
+            if row is not None and _SAYS_THE_LINE.match(part.strip()):
+                continue  # placeholder action; the dialogue sentence below says who speaks to whom
             if speaks is not None and speaks.match(part) and row is not None:
-                out.extend(perf_before)
+                dialogue_at = len(out)
                 out.append(_dialogue_sentence(row, tag.get(cid, label), speaker_ids[label],
                                               audio_by_label.get(label, "")))
                 ev[f"{prefix}.DIALOGUE_DELIVERY"] = out[-1].split(" <d>", 1)[0]
-                out.extend(perf_after)
                 continue
             out.append(_labels(part))
-        if row is not None and not any("<d>" in o for o in out):  # no "X speaks" sentence: the line goes last
-            out.extend(perf_before)
-            out.append(_dialogue_sentence(row, tag.get(cid, label), speaker_ids[label], audio_by_label.get(label, "")))
-            out.extend(perf_after)
-        if row is not None and row.get("gaze"):
-            out.append(row["gaze"])
-        nxt = p.records[number + 1]["line_index"] if number + 1 < len(p.records) else p.beats_end
-        out.extend(_labels(x) for x in p.action_lines[record["line_index"] + 1:nxt])
+        if row is not None and dialogue_at is None:  # no "X speaks" sentence: the line goes last
+            exit_at = next((i for i, o in enumerate(out) if o.startswith("By the end, ")), len(out))
+            dialogue_at = exit_at
+            out.insert(exit_at, _dialogue_sentence(row, tag.get(cid, label), speaker_ids[label],
+                                                   audio_by_label.get(label, "")))
+            ev[f"{prefix}.DIALOGUE_DELIVERY"] = out[exit_at].split(" <d>", 1)[0]
+        if row is not None:
+            for key in [k for k in ev if k.startswith(prefix + ".")]:  # the dropped placeholder's facts
+                if ev[key] and _SAYS_THE_LINE.match(_s(ev[key])):
+                    ev[key] = ev[f"{prefix}.DIALOGUE_DELIVERY"]
+            after = []
+            if single_line:  # the speech statement directly follows the only <d> line (stated once)
+                after.append(SPEECH_ONLY_ONE)
+            if row.get("gaze"):
+                after.append(row["gaze"])
+            out[dialogue_at + 1:dialogue_at + 1] = after
+        nxt_line = p.records[number + 1]["line_index"] if number + 1 < len(p.records) else p.beats_end
+        trailing = [_labels(x) for x in p.action_lines[record["line_index"] + 1:nxt_line] if x]
+        if perf:
+            # never next to the dialogue sentence: before the beat when something already separates it from <d>,
+            # else after everything that follows the line in this beat
+            if dialogue_at is not None and dialogue_at > 0 and not single_line:
+                out.insert(0, perf)
+            else:
+                exit_at = next((i for i, o in enumerate(out) if o.startswith("By the end, ")), len(out))
+                if dialogue_at is not None and exit_at == dialogue_at + 1 and not trailing:
+                    out.insert(0, perf) if dialogue_at > 0 else out.append(perf)
+                else:
+                    trailing.append(perf) if exit_at == len(out) else out.insert(exit_at, perf)
+        out.extend(trailing)
         text = " ".join(o for o in out if o)
         if multi:
             text = f"From {record['start']:g} to {record['end']:g} seconds, " + text[:1].lower() + text[1:]
@@ -492,12 +534,9 @@ def compose(p: Parts) -> str:
             ev["PHYSICAL.INTERACTION_TOPOLOGY"] = body[-1].rstrip(".")
         else:
             body.append(_labels(line))
-    if p.dialogue_rows:
-        body.append("This is the only speech in the clip; before and after it only the room sound is heard."
-                    if len(p.dialogue_rows) == 1 else
-                    "These are the only lines spoken, each once and in this order; between and after them only the "
-                    "room sound is heard.")
-    else:
+    if len(p.dialogue_rows) > 1:
+        body.append(SPEECH_ONLY_MANY)
+    elif not p.dialogue_rows:
         body.append("Nobody speaks; every visible person keeps their mouth closed.")
     description = style + "\n[Shot 1] " + " ".join(b for b in body if b)
 
@@ -538,13 +577,17 @@ def _ots(label: str) -> str:
 
 
 def _dialogue_sentence(row: dict[str, Any], subject: str, speaker_id: str, audio_slot: str) -> str:
-    delivery = str(row.get("delivery") or "").strip()
-    delivery = re.sub(r"^Delivery:\s*", "", delivery).rstrip(".")
+    delivery = _delivery(row.get("delivery") or "")
     voice = f", using the voice timbre referenced from {_labels(audio_slot)}," if audio_slot else ""
-    lead = _s(delivery) + " " if delivery else ""
+    lead, manner = "", ""
+    if delivery and len(delivery.split()) <= 3 and "," not in delivery:  # "Soft" -> "says in a soft voice"
+        manner = f" in a {_low(delivery)} voice"
+    elif delivery:  # a longer voice direction stays its own sentence, voice only (no thought / intention clause)
+        lead = _s(delivery) + " "
     if not row.get("visible"):
         listeners = row.get("listeners") or []
         closed = (f" while {_join(listeners)}'s lips remain completely closed" if listeners
                   else " while every visible mouth stays closed")
-        return f"{lead}{subject} ({speaker_id}){voice} says in an off-screen voiceover: {row['literal']}{closed}."
-    return f"{lead}{subject} ({speaker_id}){voice} says: {row['literal']}"
+        manner = f"{manner}," if manner else ""
+        return f"{lead}{subject} ({speaker_id}){voice} says{manner} in an off-screen voiceover: {row['literal']}{closed}."
+    return f"{lead}{subject} ({speaker_id}){voice} says{manner}: {row['literal']}"

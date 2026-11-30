@@ -125,6 +125,16 @@ ITEMS: dict[str, dict[str, Any]] = {
                     "timestamp and who.  measurements.silent_mouth lists the windows where S7 muted a voice the video "
                     "model generated in a unit with no scripted line (free): look at the mouths there first.",
         "s7_fixable": False, "fix_owner": "S6", "craft_item": "C-08"},
+    # 1205 E17 2026-11-29 (engine 17c0377): H3 read the prompt's performance prose aloud around the line
+    # ("Underneath we are sorry", "Choice becomes the gift") and dropped a line's second sentence
+    "QA-EXTRA-SPEECH": {
+        "title_zh": "多念了剧本外的词（模型把提示词念出来）或漏了一整句台词",
+        "question": "Does anyone SAY words that are not in the planned line -- an extra phrase before, inside or after "
+                    "it (often stage-direction words such as \"underneath\", \"holds back\", a goal or a feeling "
+                    "read aloud) -- or is a whole planned sentence of a line missing?  Give each timestamp and the "
+                    "words.  measurements.extra_speech lists, per unit, the content words the final-cut ASR heard "
+                    "beyond the planned line and the planned sentences it did not hear (free).",
+        "s7_fixable": False, "fix_owner": "S6", "craft_item": "C-08"},
 }
 ITEM_IDS = tuple(ITEMS)
 
@@ -435,6 +445,61 @@ def measure_silent_mouth(report: Any) -> dict[str, Any]:
     return {"source": "S7 stray-speech mute report (read only)", "units": rows[:40]} if rows else {}
 
 
+def _gate():
+    try:
+        from tools import source_video_dialogue_gate as gate  # noqa: PLC0415
+    except ModuleNotFoundError:  # pragma: no cover - flat tools/ on sys.path
+        import source_video_dialogue_gate as gate  # type: ignore  # noqa: PLC0415
+    return gate
+
+
+def measure_extra_speech(asr: Any, contract: Any, grouping: Any = None) -> dict[str, Any]:
+    """Per unit of the final cut: the content words the ASR heard beyond the planned line(s) and the planned
+    sentences it did not hear (source_video_dialogue_gate.speech_precision; 1205 E17 2026-11-29).  ``asr`` = the
+    final-cut ASR windows (unit_id, shot_id, text); ``contract`` = the generation contract (shots[].dialogue);
+    ``grouping`` = the unit grouping plan (unit -> editorial_shot_ids; else the windows' own shot ids).  Only
+    units with both a planned line and heard text are measured.  {} when nothing is flagged."""
+    rows_in = asr if isinstance(asr, list) else ((asr or {}).get("segments") or (asr or {}).get("windows") or []
+                                                 if isinstance(asr, dict) else [])
+    if not rows_in or not isinstance(contract, dict):
+        return {}
+    language = str(contract.get("dialogue_language") or "zh").lower()[:2]
+    lines = {}
+    for shot in contract.get("shots") or []:
+        raw = str(shot.get("dialogue") or (shot.get("prompt_spec") or {}).get("dialogue") or "")
+        spoken = [r.split("：", 1)[-1] if "：" in r[:40] else (r.split(":", 1)[-1] if language != "zh" and ":" in r[:40]
+                                                              else r) for r in raw.splitlines() if r.strip()]
+        if spoken:
+            lines[str(shot.get("shot_id"))] = (" " if language in ("en", "ko") else "").join(s.strip() for s in spoken)
+    unit_shots = {str(u.get("unit_id")): [str(x) for x in u.get("editorial_shot_ids") or []]
+                  for u in ((grouping or {}).get("units") or []) if isinstance(u, dict)}
+    heard: dict[str, list[dict[str, Any]]] = {}
+    for row in rows_in:
+        if isinstance(row, dict) and row.get("unit_id") and row.get("text") and str(row.get("presence") or "") != "VOICE_OVER":
+            heard.setdefault(str(row["unit_id"]), []).append(row)
+    gate = _gate()
+    joiner = " " if language in ("en", "ko") else ""
+    flagged = []
+    for uid, rows in heard.items():
+        shots = unit_shots.get(uid) or list(dict.fromkeys(str(r.get("shot_id")) for r in rows if r.get("shot_id")))
+        planned = joiner.join(lines[s] for s in shots if s in lines)
+        if not planned:
+            continue
+        text = " ".join(str(r["text"]).strip() for r in rows)
+        verdict = gate.speech_precision(planned, text, language)
+        if verdict["verdict"] == "CLEAN":
+            continue
+        starts = [_num(r.get("start")) for r in rows if _num(r.get("start")) is not None]
+        ends = [_num(r.get("end")) for r in rows if _num(r.get("end")) is not None]
+        flagged.append({"unit_id": uid, "verdict": verdict["verdict"], "extra": verdict.get("extra") or [],
+                        "missing_sentences": verdict.get("missing_sentences") or [],
+                        **({"window": [round(min(starts), 2), round(max(ends), 2)]} if starts and ends else {}),
+                        "planned": planned[:200], "heard": text[:200]})
+    flagged.sort(key=lambda r: (r.get("window") or [0])[0])
+    return {"source": "final-cut ASR windows vs the contract's planned lines (precision + sentence recall)",
+            "language": language, "units": flagged[:40]} if flagged else {}
+
+
 def measure_identity_swap_risk(keyframes_dir: Any) -> dict[str, Any]:
     """Tail-started units whose start frame (the predecessor's real tail) does not show the storyboard's on-screen
     speaker / cast (``identity_swap_risk`` on ``keyframes/<shot>-keyframe-v1.derived.json``, written by S6
@@ -492,7 +557,8 @@ def measure(*, shots: list[dict[str, Any]], asr: Any = None, scan_path: Any = No
             audio_bed_path: Any = None, s6_wave_state_path: Any = None,
             skin_sheen_dir: Any = None, keyframes_dir: Any = None, release_timeline_path: Any = None,
             performance_cut_path: Any = None, unit_recut_path: Any = None,
-            stabilize_summary_path: Any = None, silent_speech_path: Any = None) -> dict[str, Any]:
+            stabilize_summary_path: Any = None, silent_speech_path: Any = None,
+            contract_path: Any = None, grouping_path: Any = None) -> dict[str, Any]:
     """All free measurements, each best-effort ({} when its input is missing).  Never raises."""
     out: dict[str, Any] = {}
     steps = (
@@ -510,6 +576,7 @@ def measure(*, shots: list[dict[str, Any]], asr: Any = None, scan_path: Any = No
                                             _read(unit_recut_path))),
         ("camera_wobble", lambda: measure_camera_wobble(_read(s6_wave_state_path), _read(stabilize_summary_path))),
         ("silent_mouth", lambda: measure_silent_mouth(_read(silent_speech_path))),
+        ("extra_speech", lambda: measure_extra_speech(asr, _read(contract_path), _read(grouping_path))),
     )
     for key, fn in steps:
         try:
@@ -527,7 +594,8 @@ MEASUREMENT_ITEM = {"burned_text": "QA-BURNED-TEXT", "masks": "QA-OVERSIZED-MASK
                     "lookalike_cast": "QA-LOOKALIKE-CAST", "bgm": "QA-BGM-DISCONTINUOUS",
                     "s6_burn_unresolved": "QA-BURNED-TEXT", "skin_sheen": "QA-SKIN-SHEEN-DRIFT",
                     "identity_swap_risk": "QA-LOOKALIKE-CAST", "s7_edit": "QA-EDIT-FRAGMENT",
-                    "camera_wobble": "QA-CAMERA-WOBBLE", "silent_mouth": "QA-SILENT-MOUTH"}
+                    "camera_wobble": "QA-CAMERA-WOBBLE", "silent_mouth": "QA-SILENT-MOUTH",
+                    "extra_speech": "QA-EXTRA-SPEECH"}
 
 
 def reviewer_request(measurements: dict[str, Any]) -> dict[str, Any]:
@@ -658,6 +726,11 @@ def _measured_findings(measurements: dict[str, Any]) -> list[dict[str, Any]]:
         out.append({"item_id": "QA-SILENT-MOUTH", "window": row.get("window"), "source": "S7_SILENT_UNIT_MUTE",
                     "unit_id": row.get("unit_id"),
                     "detail": f"{row.get('unit_id')}: {row.get('speech_seconds')} s of model voice muted (no line)"})
+    for row in (measurements.get("extra_speech") or {}).get("units") or []:
+        out.append({"item_id": "QA-EXTRA-SPEECH", "window": row.get("window"), "source": "MEASURED_ASR",
+                    "unit_id": row.get("unit_id"),
+                    "detail": f"{row.get('unit_id')}: {row.get('verdict')} extra {row.get('extra')} missing "
+                              f"{row.get('missing_sentences')}"})
     for row in (measurements.get("camera_wobble") or {}).get("measured") or []:
         out.append({"item_id": "QA-CAMERA-WOBBLE", "source": "S6_CAMERA_WOBBLE", "unit_id": row.get("unit_id"),
                     "detail": f"{row.get('unit_id')}: set moved {row.get('excursion_pct')} % of the width with the "
@@ -792,6 +865,10 @@ def build_record(parsed: dict[str, Any], measurements: dict[str, Any], *, episod
                 "unresolved") or []) if not r.get("s7_stabilized")]}
                if [r for r in (((measurements or {}).get("camera_wobble") or {}).get("unresolved") or [])
                    if not r.get("s7_stabilized")] else {}),
+            # unscripted speech / a missing planned sentence measured on the final-cut ASR (1205 E17): objective
+            # findings (and a trigger) of the final fix round -- never a release hold
+            **({"extra_speech": ((measurements or {}).get("extra_speech") or {}).get("units")}
+               if ((measurements or {}).get("extra_speech") or {}).get("units") else {}),
             # pass D's per-unit plan parity (bound to this cut with the Gemini record): NO units are PLAN_MISMATCH
             # findings of the final fix round, a P0 NO a trigger (final_fix_round.plan_parity_findings)
             **({"plan_parity": video["plan_parity"]} if (video or {}).get("plan_parity") else {}),

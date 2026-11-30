@@ -152,6 +152,11 @@ def speaking_duration(authored: float, lines: list[str] | str, language: str = "
     else:
         new = float(math.ceil(need - 1e-9)) if authored > line + SHORTEN_ABOVE_LINE_PLUS else authored
         action = "WRITER_SPLIT_REQUIRED" + ("_SHORTENED" if new < authored else "_KEPT")
+        # 1205 E17 2026-11-29: an authored duration shorter than the line kept the unit too short and H3 dropped the
+        # line's second sentence -- the unit always holds the whole line (up to the H3 request window)
+        if new < need - 1e-9 and need <= GROUP_HARD_MAX_SECONDS:
+            new = float(math.ceil(need - 1e-9))
+            action = "WRITER_SPLIT_REQUIRED_LENGTHENED"
     row = {"authored_seconds": authored, "estimated_line_seconds": line, "target_seconds": round(need, 3),
            "duration_seconds": new, "action": action}
     if line < SHORT_LINE_WARN_SECONDS:  # advisory only: keep the source's short line, S7 cuts to the performance

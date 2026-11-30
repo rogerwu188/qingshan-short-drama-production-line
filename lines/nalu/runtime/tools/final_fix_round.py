@@ -141,7 +141,7 @@ RECORD = "RECORD_ONLY"
 
 FREE_KINDS = ("STATIC_SHOT_SPLIT", "AUDIO_SMOOTHING", "BGM_FADES", "SUBTITLE_WRAP", "DIALOGUE_TAIL_GUARD",
               "EDIT_FRAGMENT")
-PAID_KINDS = ("BURNED_TEXT", "REFERENCE_SHEET_LEAK", "PLAN_MISMATCH", "CAMERA_WOBBLE", "SILENT_MOUTH", "COSTUME_IDENTITY", "FACE_DRIFT", "SKIN_SHEEN", "HAND_ARTIFACT", "VOICE_GENDER_MISMATCH")
+PAID_KINDS = ("BURNED_TEXT", "REFERENCE_SHEET_LEAK", "PLAN_MISMATCH", "EXTRA_SPEECH", "CAMERA_WOBBLE", "SILENT_MOUTH", "COSTUME_IDENTITY", "FACE_DRIFT", "SKIN_SHEEN", "HAND_ARTIFACT", "VOICE_GENDER_MISMATCH")
 #: owner order when the round's budget does not cover every paid redo
 PAID_PRIORITY = {kind: rank for rank, kind in enumerate(PAID_KINDS)}
 
@@ -161,6 +161,8 @@ ITEM_KIND = {
     "QA-SKIN-SHEEN-DRIFT": "SKIN_SHEEN",
     # 2026-11-24 (KO E01 0:39, device ...1437): lips moving with no sound (S7 muted the voice of a unit with no line)
     "QA-SILENT-MOUTH": "SILENT_MOUTH",
+    # 1205 E17 2026-11-29: unscripted words (the prompt's prose read aloud) or a planned sentence missing
+    "QA-EXTRA-SPEECH": "EXTRA_SPEECH",
     "QA-OVERSIZED-MASK": "MASK",
     "QA-LOOKALIKE-CAST": "LOOKALIKE",
     "LETTERBOX": "LETTERBOX",
@@ -292,6 +294,8 @@ SENTENCES = {
                       "of a person ever moves the frame."),
     "SKIN_SHEEN": ("Every face keeps natural matte skin and dry hair from the first frame to the last: no oily, glossy "
                    "or sweaty sheen, no wet-looking strands and no harsh over-sharpened skin texture."),
+    "EXTRA_SPEECH": ("Only the dialogue is heard, every sentence of it complete and in order; every other sentence "
+                     "here is silent stage direction that nobody reads aloud, and nothing else is said."),
     "SILENT_MOUTH": ("Only a person whose line is heard moves the lips, and only while that line is heard; everyone "
                      "else keeps the lips closed and still from the first frame to the last, with no talking, "
                      "murmuring or mouthing of words."),
@@ -615,6 +619,7 @@ def collect_findings(report: dict[str, Any] | None, checklist: dict[str, Any] | 
     out.extend(edit_measure_findings(checklist.get("s7_edit_measure")))
     out.extend(s6_unresolved_findings(checklist.get("s6_wobble_unresolved")))
     out.extend(plan_parity_findings(checklist.get("plan_parity")))
+    out.extend(extra_speech_findings(checklist.get("extra_speech")))
     return out
 
 
@@ -622,8 +627,32 @@ S6_SOURCE = "S6_UNRESOLVED"
 EDIT_SOURCE = "S7_EDIT_MEASURE"
 STACKED_SOURCE = "S7_STACKED_SUBTITLE"
 PLAN_SOURCE = "GEMINI_PLAN_PARITY"
+SPEECH_SOURCE = "S7_ASR_SPEECH_PRECISION"
 #: a planned unit with no window in the release timeline: recorded (a redo cannot put it back into the cut)
 PLAN_NOT_IN_CUT = "PLAN_UNIT_NOT_IN_CUT"
+
+
+def extra_speech_findings(rows: Any) -> list[dict[str, Any]]:
+    """The final-cut ASR against the planned lines (nalu_qa_defect_checklist.measure_extra_speech, kept as
+    ``extra_speech``; 1205 E17 2026-11-29): unscripted words spoken in a unit (H3 read the prompt's prose aloud) or a
+    planned sentence missing -> EXTRA_SPEECH P1 of that unit, a trigger of the round (measured, not opinion): one
+    paid redo through the round's budget.  Never a release-hold class (owner: hold only runtime short and unresolved
+    burned text)."""
+    out = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or not row.get("unit_id"):
+            continue
+        what = (f"unscripted words {', '.join(map(str, (row.get('extra') or [])[:8]))}"
+                if row.get("verdict") == "EXTRA_SPEECH" else
+                f"missing sentence {' / '.join(map(str, (row.get('missing_sentences') or [])[:2]))}")
+        w = row.get("window")
+        out.append({"source": SPEECH_SOURCE, "item": "QA-EXTRA-SPEECH", "kind_hint": "EXTRA_SPEECH",
+                    "severity": "P1", "trigger": True, "unit_id": str(row["unit_id"]),
+                    **({"window": [round(float(w[0]), 3), round(float(w[1]), 3)]}
+                       if isinstance(w, (list, tuple)) and len(w) == 2 and _num(w[0]) is not None
+                       and _num(w[1]) is not None else {}),
+                    "text": f"S7 measured (final-cut ASR vs the planned line): {what}"})
+    return out
 
 
 def stacked_subtitle_findings(rows: Any) -> list[dict[str, Any]]:
@@ -789,7 +818,7 @@ def map_findings(findings: list[dict[str, Any]], segments: list[dict[str, Any]])
 CONFIRMED_SOURCES = ("QA_CHECKLIST_REVIEWER", "GEMINI_CONFIRMED")
 #: which copy of a duplicated finding is kept (confirmed must-check first, so the trigger rule is unchanged)
 SOURCE_RANK = {"QA_CHECKLIST_REVIEWER": 0, "GEMINI_CONFIRMED": 1, "REVIEW_HARD_FAIL": 2, "REVIEW_PROBLEM": 3,
-               S6_SOURCE: 4, STACKED_SOURCE: 5, EDIT_SOURCE: 6, PLAN_SOURCE: 7}
+               S6_SOURCE: 4, STACKED_SOURCE: 5, EDIT_SOURCE: 6, PLAN_SOURCE: 7, SPEECH_SOURCE: 8}
 DEDUPE_S = 1.0
 _SEVERITY_RANK = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 #: a confirmed finding without a severity (must-check DEFECT, hard fail) ranks as P1
@@ -926,7 +955,8 @@ def triggered(rejected: bool, mapped: list[dict[str, Any]]) -> bool:
     report merely lists problems is not a trigger."""
     return bool(rejected) or any(f.get("source") in CONFIRMED_SOURCES
                                  or (f.get("source") == EDIT_SOURCE and f.get("s7_cut"))
-                                 or (f.get("source") in (S6_SOURCE, STACKED_SOURCE, EDIT_SOURCE, PLAN_SOURCE)
+                                 or (f.get("source") in (S6_SOURCE, STACKED_SOURCE, EDIT_SOURCE, PLAN_SOURCE,
+                                                         SPEECH_SOURCE)
                                      and f.get("trigger"))
                                  for f in mapped)
 

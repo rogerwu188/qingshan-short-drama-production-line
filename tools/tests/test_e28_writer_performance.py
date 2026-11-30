@@ -204,13 +204,17 @@ class LeanPromptTest(unittest.TestCase):
 
     def test_performance_block_has_the_bulk_and_never_points_at_the_words(self):
         text = self.render("S01-03")
-        block = text.split("Lingyao's performance", 1)[1].split("\n\nDialogue", 1)[0]
-        self.assertLess(text.index("Action (0"), text.index("Lingyao's performance"))
-        self.assertLess(text.index("Lingyao's performance"), text.index("Dialogue ("))
-        for head in ("Starts", "Wants right now", "Holding back", "What leaks out", "Then the guard cracks", "Visibly",
-                     "Ends on"):
+        block = text.split("Lingyao's visible acting", 1)[1].split("\n\nDialogue", 1)[0]
+        self.assertLess(text.index("Action (0"), text.index("Lingyao's visible acting"))
+        self.assertLess(text.index("Lingyao's visible acting"), text.index("Dialogue ("))
+        for head in ("At first", "Then", "Throughout", "At the end"):
             self.assertIn(f"- {head}: ", block)
+        # 1205 E17 2026-11-29: H3 spoke the inner-state rows; 要 / 压 never reach the prompt
+        for head in ("Wants right now", "Holding back", "guard cracks", "What leaks out"):
+            self.assertNotIn(head, text)
+        self.assertNotIn("panic already inside her", text)
         self.assertIn("eyes redden", block)
+        self.assertIn(v2.SILENT_DIRECTION_V2, text)
         self.assertNotRegex(block, SPOKEN)
         outside = re.sub(r"<d>.*?</d>", "", text, flags=re.S)
         self.assertFalse(CJK.search(outside))
@@ -272,7 +276,7 @@ class VoiceOnlyDeliveryTest(unittest.TestCase):
                  "She keeps the question very low, then suddenly stresses that he cannot wait.":
                      "Delivery: She keeps the question very low.",
                  "Thinking of the nearer route, she begins softly and becomes steady on going to find him.":
-                     "Delivery: Thinking of the nearer route, she begins softly and becomes steady.",
+                     "Delivery: She begins softly and becomes steady.",  # 1205 E17: no thought clause by <d>
                  "Almost whispering, lowering his voice on the Heavenly Ruler's title.":
                      "Delivery: Almost whispering, lowering his voice.",
                  "Low, clipped and impatient, cutting him off, with rising pressure.":
