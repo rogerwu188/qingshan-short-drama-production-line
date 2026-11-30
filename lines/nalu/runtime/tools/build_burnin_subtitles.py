@@ -73,7 +73,8 @@ def speech(text: str, language: str = "zh") -> str:
     if language in ("ja", "ko"):
         return _lang.normalise(text, language)
     # en: a contraction compares as its expansion (the line's "don't" vs an ASR "do not")
-    return latin(_lang.expand_en_contractions(text)) if language == "en" else cjk(text)
+    # zh: Traditional folded to Simplified (an ASR read in Traditional is the same line; 0899 E20 2026-11-30)
+    return latin(_lang.expand_en_contractions(text)) if language == "en" else cjk(_lang.t2s(text))
 
 def weight(text: str, language: str = "zh") -> int:
     """Timing weight of one line: CJK characters (zh) or words (en)."""

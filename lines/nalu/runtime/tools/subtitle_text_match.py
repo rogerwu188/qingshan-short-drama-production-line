@@ -36,7 +36,16 @@ def normalise(text: Any) -> str:
         if 0 <= at < 24 and at < len(raw) - 1:
             raw = raw[at + 1:]
             break
-    return "".join(ch for ch in raw if ch.isalnum())
+    return "".join(ch for ch in _t2s(raw) if ch.isalnum())
+
+
+def _t2s(text: str) -> str:
+    """Traditional -> Simplified (an OCR / ASR read in Traditional is the same line; 0899 E20 2026-11-30)."""
+    try:
+        import lang_profile as _lang  # noqa: PLC0415 - runtime tools dir is on sys.path
+    except ImportError:  # pragma: no cover - engine tools/ on sys.path instead
+        from tools import lang_profile as _lang  # noqa: PLC0415
+    return _lang.t2s(text)
 
 
 def similarity(a: Any, b: Any) -> float:

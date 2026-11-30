@@ -20,10 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def chinese(value: str) -> str:
-    normalized = value.translate(
-        str.maketrans({"開": "开", "請": "请", "門": "门"})
-    )
-    return "".join(re.findall(r"[\u4e00-\u9fff]", normalized))
+    # Traditional -> Simplified on every comparison (unprimed whisper often answers in Traditional: 0899 E20
+    # 2026-11-30 heard 「痛才剛起頭」 vs plan 「痛才刚起头」 and counted 剛/頭 as extra speech)
+    return "".join(re.findall(r"[\u4e00-\u9fff]", _lang.t2s(value)))
 
 
 def english_words(value: str) -> list[str]:
@@ -144,6 +143,10 @@ def speech_precision(expected: str, actual: str, language: str = "zh") -> dict:
                 # "Underneath": a prompt word spoken in its place)
                 if len(got[j1]) < max(len(exp[i1]) * 1.6, len(exp[i1]) + 4):
                     continue
+            if language != "en" and i2 - i1 == j2 - j1 == 1:
+                # zh / ja / ko: one character heard in place of one planned character is a near-homophone
+                # mishearing (佛珠 -> 符珠, 谈好 -> 躺好; 0899 E20 2026-11-30), never unscripted speech
+                continue
             extra.extend(got[j1:j2])
     extra = _content(extra, language)
     if language == "en":  # a cut-off fragment ("ga...") or an ASR echo of a planned word is not unscripted speech
