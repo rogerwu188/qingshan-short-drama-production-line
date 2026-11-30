@@ -7806,19 +7806,120 @@ def final_fix_band_units(ctx: Any) -> dict[str, dict[str, Any]]:
 
 def final_fix_band_verdicts(ctx: Any) -> dict[str, list[str]]:
     """uid -> the S7 strict burned-line verdicts (``<EP>_BURNIN_SUBTITLES.json`` burned_line_checks) of the
-    final-fix units in :func:`final_fix_band_units` -- objective_defects(burn_verdicts=...).  {} when none."""
+    final-fix units in :func:`final_fix_band_units` -- objective_defects(burn_verdicts=...).  {} when none.
+    Owner 2026-11-30 (rule A): a stored REJECT_* row whose recorded segments are verbatim parts of the unit's lines
+    reads ACCEPT_PARTIAL (subtitle_text_match.upgrade_partial_row -- rows of an older engine, and the release
+    re-evaluation of a held episode)."""
     units = final_fix_band_units(ctx)
     if not units:
         return {}
     try:
+        import subtitle_text_match as _stm  # noqa: PLC0415 -- same directory
         burnin = read_json(ctx.p.assembly / f"{ctx.episode}_BURNIN_SUBTITLES.json", {}) or {}
     except Exception:  # noqa: BLE001
         return {}
+    rows = [r for r in burnin.get("burned_line_checks") or [] if isinstance(r, dict) and str(r.get("unit_id")) in units]
+    lines: dict[str, list[str]] = {}
+    for r in rows:
+        uid = str(r.get("unit_id"))
+        have = lines.setdefault(uid, s6_unit_lines(ctx, uid) if uid not in lines else [])
+        if r.get("line") and str(r["line"]) not in have:
+            have.append(str(r["line"]))
     out: dict[str, list[str]] = {}
-    for r in burnin.get("burned_line_checks") or []:
-        if isinstance(r, dict) and str(r.get("unit_id")) in units:
-            out.setdefault(str(r.get("unit_id")), []).append(str(r.get("verdict")))
+    for r in rows:
+        uid = str(r.get("unit_id"))
+        out.setdefault(uid, []).append(_stm.upgrade_partial_row(r, lines.get(uid) or []))
     return out
+
+
+#: a unit's plan names an object that carries writing (rule B, owner 2026-11-30: E20 VU-024 「户籍卷册」)
+TEXT_PROP_SHOT_WORDS = re.compile(r"书页|书本|书册|书卷|册|簿|信纸|信封|书信|卷轴|匾|招牌|告示|榜文|契|标签|对联|碑|令牌|腰牌|"
+                                  r"户籍|账本|文书|字条|纸条|\b(?:book|register|ledger|letter|scroll|plaque|"
+                                  r"signboard|label|notice|document|deed)s?\b", re.I)
+
+
+def s6_unit_shots(ctx: Any, uid: str) -> list[dict[str, Any]]:
+    """The contract shots of unit ``uid`` (grouping plan editorial shots), in order.  [] on any error."""
+    try:
+        ids: list[str] = []
+        for unit in (read_json(ctx.p.grouping_plan, {}) or {}).get("units") or []:
+            if str(unit.get("unit_id")) == str(uid):
+                ids = [str(x) for x in unit.get("editorial_shot_ids") or []]
+        shots = {str(s.get("shot_id")): s for s in (read_json(ctx.p.contract, {}) or {}).get("shots") or []
+                 if isinstance(s, dict)}
+        return [shots[i] for i in ids if i in shots]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def unit_declares_text_prop(ctx: Any, uid: str) -> bool:
+    """Rule B (owner 2026-11-30): the unit's plan puts an object that carries writing in the picture -- a prop card
+    used in its shots (or named in them) that is a book / register / letter / scroll / plaque / sign / label, or the
+    shots' own action naming one.  Never raises."""
+    try:
+        shots = s6_unit_shots(ctx, uid)
+        if not shots:
+            return False
+        ids = {str(s.get("shot_id")) for s in shots}
+        text = " ".join(str(s.get(k) or "") for s in shots for k in (
+            "frame_content", "blocking", "entry_state", "completion_state", "first_frame_motion_state"))
+        if TEXT_PROP_SHOT_WORDS.search(text):
+            return True
+        cards = ((read_json(ctx.p.contract, {}) or {}).get("props") or {}).get("reference_cards") or []
+        for card in cards:
+            if not isinstance(card, dict):
+                continue
+            used = ids & {str(x) for x in card.get("used_in_shot_ids") or []}
+            named = card.get("name") and str(card["name"]) in text
+            words = " ".join(str(card.get(k) or "") for k in ("name", "description", "description_en"))
+            if (used or named) and TEXT_PROP_SHOT_WORDS.search(words):
+                return True
+    except Exception:  # noqa: BLE001
+        return False
+    return False
+
+
+def final_fix_burn_evidence(ctx: Any, uids: Iterable[str]) -> dict[str, dict[str, Any]]:
+    """uid -> {hits, declared_prop, source} for the release decision's rule B (final_fix_round.hits_text_class): the
+    detection hits of the unit's KEPT take -- the final-fix redo record's, else the S6 wave state's -- only while that
+    take is still the unit's clip; ``declared_prop`` from :func:`unit_declares_text_prop`.  Never raises."""
+    out: dict[str, dict[str, Any]] = {}
+    try:
+        redo = (read_json(final_fix_redo_path(ctx), {}) or {}).get("units") or {}
+        wave = (read_json(_wave_state_path(ctx), {}) or {}).get("s6_burn_retry") or {}
+    except Exception:  # noqa: BLE001
+        return out
+    for uid in sorted({str(u) for u in uids if u}):
+        clip = ctx.p.video_media / f"{uid}.mp4"
+        sha = sha256_file(clip) if clip.is_file() else None
+        hits, source = None, None
+        for name, rec, key in (("FINAL_FIX_REDO", redo.get(uid), "burn_checks"), ("S6_WAVE_STATE", wave.get(uid), "checks")):
+            if not isinstance(rec, dict) or not sha or rec.get("kept_take_sha256") != sha:
+                continue
+            check = (rec.get(key) or {}).get(sha) or {}
+            if isinstance(check, dict) and check.get("hits"):
+                hits, source = list(check["hits"]), name
+                break
+        out[uid] = {"hits": hits or [], "declared_prop": unit_declares_text_prop(ctx, uid),
+                    **({"source": source} if source else {})}
+    return out
+
+
+def release_objective_inputs(ctx: Any, record: dict[str, Any], checks: list[dict[str, Any]],
+                             segments: list[dict[str, Any]]) -> dict[str, Any]:
+    """The burn evidence objective_defects reads for rules A / B (owner 2026-11-30): the units of the release
+    timeline that carry a burn row or a burned-text suspect, their contract lines and kept-take detection hits."""
+    import final_fix_round as _ffr
+    uids = {str(r.get("unit_id")) for r in (record.get("unresolved") or _ffr.unresolved(record))
+            if r.get("kind") in ("BURNED_TEXT", "REFERENCE_SHEET_LEAK") and r.get("unit_id")}
+    for row in checks or []:
+        sus = (row or {}).get("suspect") or {}
+        if sus.get("kind") == "burned_text":
+            seg = _ffr.unit_at(segments, sus.get("window")) if sus.get("window") else None
+            if seg and seg.get("unit_id"):
+                uids.add(str(seg["unit_id"]))
+    return {"segments": segments, "unit_lines": {u: s6_unit_lines(ctx, u) for u in sorted(uids)},
+            "burn_evidence": final_fix_burn_evidence(ctx, uids)}
 
 
 def s7_burned_line_ocr(ctx: Any, clip: Path, rec: dict[str, Any]) -> dict[str, Any]:
@@ -13344,7 +13445,10 @@ def s7_review_plan_parity(ctx: Any, res: Any, final_audience: dict[str, Any]) ->
         record["objective_defects"] = _ffr.objective_defects(
             record, runtime_s=timeline.get("content_runtime_seconds"), target_s=target, plan_parity=parity,
             suspect_checks=checks, text_removed=s7_text_removed_in_cut(ctx),
-            burn_verdicts=final_fix_band_verdicts(ctx))
+            burn_verdicts=final_fix_band_verdicts(ctx),
+            **release_objective_inputs(ctx, record, checks, timeline.get("segments") or []))
+        # owner 2026-11-30: rule A / B burns are accepted cosmetic defects -- recorded, never a hold
+        record["accepted_cosmetic_defects"] = record["objective_defects"].get("accepted_cosmetic") or []
         record["release_policy"] = _ffr.release_policy(record["objective_defects"])
         hold = _ffr.release_hold(record)
         if hold:
@@ -13392,6 +13496,98 @@ def series_redo_backlog(ctx: Any, hold: str, record: dict[str, Any], cand_sha: s
     except OSError as exc:
         ctx.say(f"   redo backlog not written ({type(exc).__name__})")
     return path
+
+
+RELEASE_REEVALUATION_POLICY = "owner 2026-11-30: burned text -- A) verbatim part of the unit's line kept with our " \
+                              "full subtitle, B) writing on a prop -- accepted cosmetic defects, not a hold"
+
+
+def release_reevaluate(ctx: Any, *, apply: bool = False) -> dict[str, Any]:
+    """Re-run the release decision of a RELEASE_HELD episode under the CURRENT objective-defect rules (owner
+    2026-11-30: 0899 E20 was held for a verbatim partial burn above our full subtitle and for garbled writing on a
+    book -- both accepted under the new rules A / B).  Reads only what S7 recorded for the held cut (final-fix
+    record, Gemini final review + must-check list bound to that cut, release timeline, S7 burned-line checks, the
+    kept takes' detection hits); spends nothing, re-renders nothing.  With ``apply`` and no blocking class left:
+    the record's objective defects / accepted cosmetic defects / release policy are replaced, ``release_hold`` is
+    removed (the heartbeat's X2C publisher then sends the episode like any finished one), the REDO_BACKLOG row is
+    moved to ``released`` and one STATUS.md line is written.  Still held: nothing is changed.  Never raises."""
+    import final_fix_round as _ffr
+    p = ctx.p
+    out: dict[str, Any] = {"episode": ctx.episode, "apply": bool(apply), "policy": RELEASE_REEVALUATION_POLICY}
+    try:
+        path = final_fix_record_path(ctx)
+        record = read_json(path, {}) or {}
+        hold = record.get("release_hold") or {}
+        if not (isinstance(hold, dict) and hold.get("status") == _ffr.RELEASE_HELD):
+            return {**out, "status": "NOT_HELD", "record": str(path)}
+        cand_sha = str(hold.get("final_video_sha256") or "")
+        report_path = str((record.get("second_review") or {}).get("report")
+                          or (record.get("first_review") or {}).get("report") or "")
+        try:
+            import final_audience_review as _far  # noqa: PLC0415 -- same directory
+            gemini = read_json(_far.gemini_review_path(ctx.episode), {}) or {}
+        except Exception:  # noqa: BLE001
+            gemini = {}
+        bound = bool(gemini) and gemini.get("final_video_sha256") in (None, cand_sha)
+        checklist = (read_json(Path(report_path).parent / f"{ctx.episode}_QA_DEFECT_CHECKLIST.json", {}) or {}
+                     if report_path else {})
+        if (checklist.get("bindings") or {}).get("final_video_sha256") not in (None, cand_sha):
+            checklist = {}
+        checks = ((checklist.get("video_review") or {}).get("suspect_checks")
+                  or (gemini.get("suspect_checks") if bound else None) or [])
+        parity = dict(gemini.get("plan_parity") or {}) if bound else {}
+        timeline = read_json(p.assembly / f"{ctx.episode}_release_timeline.json", {}) or {}
+        brief = read_json(RUNTIME / "briefs" / f"{ctx.episode}_PRODUCTION_BRIEF.json", {}) or {}
+        target = float(brief.get("target_seconds") or SCRIPT_DEFAULT_TARGET_SECONDS)
+        objective = _ffr.objective_defects(
+            record, runtime_s=timeline.get("content_runtime_seconds"), target_s=target,
+            plan_parity=parity or None, suspect_checks=checks, text_removed=s7_text_removed_in_cut(ctx),
+            burn_verdicts=final_fix_band_verdicts(ctx),
+            **release_objective_inputs(ctx, record, checks, timeline.get("segments") or []))
+        if not parity and (record.get("objective_defects") or {}).get("plan_no_units"):
+            # the review that judged the plan is not readable any more: its NO units stand as recorded
+            objective["plan_no_units"] = record["objective_defects"]["plan_no_units"]
+            objective["blocking_classes"] = sorted(set(objective["blocking_classes"]) | {"PLAN_NO_UNITS"},
+                                                   key=_ffr.OBJECTIVE_CLASSES.index)
+        policy = _ffr.release_policy(objective)
+        out.update(previous_hold=hold.get("hold"), review_bound=bound, final_video_sha256=cand_sha,
+                   burns=[{k: b.get(k) for k in ("unit_id", "source", "blocking", "accepted", "window")
+                           if b.get(k) is not None} for b in objective.get("unresolved_burns") or []],
+                   accepted_cosmetic=objective.get("accepted_cosmetic") or [],
+                   blocking_classes=objective.get("blocking_classes") or [],
+                   decision=policy.get("hold") or "RELEASE",
+                   deliverable=p.final_mp4.is_file())
+        if policy.get("blocks"):
+            return {**out, "status": "STILL_HELD"}
+        if not apply:
+            return {**out, "status": "WOULD_RELEASE"}
+        record["objective_defects"] = objective
+        record["accepted_cosmetic_defects"] = objective.get("accepted_cosmetic") or []
+        record["release_policy"] = policy
+        record.pop("release_hold", None)
+        record["release_reevaluation"] = {"at": now(), "by": TOOL_ID, "policy": RELEASE_REEVALUATION_POLICY,
+                                          "previous_hold": hold, "decision": "RELEASE"}
+        _ffr.write_record(path, record)
+        series = RUNTIME / "series"
+        backlog_path = series / REDO_BACKLOG_NAME
+        backlog = read_json(backlog_path, {}) or {}
+        row = (backlog.get("episodes") or {}).pop(ctx.episode, None)
+        if row is not None:
+            backlog.setdefault("released", {})[ctx.episode] = {**row, "status": "RELEASED_ON_REEVALUATION",
+                                                               "released_at": now(),
+                                                               "policy": RELEASE_REEVALUATION_POLICY}
+            write_json(backlog_path, {"schema": "nalu.series_redo_backlog.v1", **backlog, "updated_at": now()})
+        line = (f"RELEASE_REEVALUATED {ctx.episode}: {hold.get('hold')} lifted ({RELEASE_REEVALUATION_POLICY}); "
+                f"accepted cosmetic {len(out['accepted_cosmetic'])}; the heartbeat sends it to X2C")
+        try:
+            series.mkdir(parents=True, exist_ok=True)
+            with (series / "STATUS.md").open("a", encoding="utf-8") as fh:
+                fh.write(f"- {now()} {line}\n")
+        except OSError:
+            pass
+        return {**out, "status": "RELEASED", "record": str(path)}
+    except Exception as exc:  # noqa: BLE001
+        return {**out, "status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
 
 
 def promote_final_candidate(p: Any) -> dict[str, Any]:
@@ -16391,6 +16587,13 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_release_reevaluate(args: argparse.Namespace) -> int:
+    """One line ``RELEASE_REEVALUATE: {...}`` (status NOT_HELD / STILL_HELD / WOULD_RELEASE / RELEASED / ERROR)."""
+    result = release_reevaluate(Ctx(args.episode, args), apply=bool(args.apply))
+    print("RELEASE_REEVALUATE: " + json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+    return 0 if result.get("status") != "ERROR" else 1
+
+
 def cmd_start_frame_decision(args: argparse.Namespace) -> int:
     ctx = Ctx(args.episode, args)
     row = record_line_owner_start_frame_decision(ctx, args.unit, authority=args.authority, reason=args.reason,
@@ -16649,6 +16852,13 @@ def build_parser() -> argparse.ArgumentParser:
     iso.add_argument("--paid", action="store_true")
     iso.add_argument("--dry-run", action="store_true")
     iso.set_defaults(func=cmd_isolate_reference, force=False, from_stage=None, until=None)
+
+    rr = subs.add_parser("release-reevaluate",
+                         help="re-run the release decision of a RELEASE_HELD episode under the current rules "
+                              "(free; --apply lifts a hold the rules no longer support)")
+    rr.add_argument("--episode", required=True)
+    rr.add_argument("--apply", action="store_true")
+    rr.set_defaults(func=cmd_release_reevaluate, dry_run=False, paid=False, force=False, from_stage=None, until=None)
 
     loop = subs.add_parser("loop", help="run episodes in sequence, blocking at each checkpoint")
     loop.add_argument("--start", required=True)

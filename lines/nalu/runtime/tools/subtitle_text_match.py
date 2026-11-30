@@ -39,6 +39,14 @@ def normalise(text: Any) -> str:
     return "".join(ch for ch in _t2s(raw) if ch.isalnum())
 
 
+def _lang_profile():
+    try:
+        import lang_profile as _lang  # noqa: PLC0415 - runtime tools dir is on sys.path
+    except ImportError:  # pragma: no cover - engine tools/ on sys.path instead
+        from tools import lang_profile as _lang  # noqa: PLC0415
+    return _lang
+
+
 def _t2s(text: str) -> str:
     """Traditional -> Simplified (an OCR / ASR read in Traditional is the same line; 0899 E20 2026-11-30)."""
     try:
@@ -106,6 +114,11 @@ def stacked_duplicate(rows: list[tuple[float, str]], *, min_gap: float = 0.02,
 # Everything else keeps our cue (moved clear of the burned band) and the unit goes to the final fix round.
 
 ACCEPT_CORRECT = "ACCEPT_CORRECT"
+#: owner 2026-11-30 (0899 E20 VU-014, rule A): the burned text is a correct, verbatim contiguous PART of the unit's own
+#: line (>= 4 CJK characters or >= 2 English words, after the loose comparison normalisation below) -- our full cue is
+#: KEPT (never suppressed), the release is not held, the final-fix record lists it as an accepted cosmetic defect
+ACCEPT_PARTIAL = "ACCEPT_PARTIAL"
+ACCEPT_VERDICTS = (ACCEPT_CORRECT, ACCEPT_PARTIAL)
 REJECT_WRONG = "REJECT_WRONG"
 REJECT_UNSTABLE = "REJECT_UNSTABLE"
 NO_BURN = "NO_BURN"
@@ -130,6 +143,99 @@ PUNCT_LOOKALIKES = {
     "ja": {"、": "ー一丶ヽ", "，": "ー一丶ヽ", "。": "o0〇口", "…": "ー一", "‥": "ー一", "・": "ー一",
            "～": "ー一", "〜": "ー一", "―": "ー一", "—": "ー一"},
 }
+
+
+# ------------------------------------------------------------- rule A: a verbatim PART of the unit's own line
+#: the smallest burned piece rule A accepts (owner 2026-11-30): 4 CJK / kana / hangul characters, or 2 English words
+PARTIAL_MIN_CHARS = 4
+PARTIAL_MIN_WORDS = 2
+
+
+def loose_tokens(text: Any) -> list[str]:
+    """Comparison tokens of a line or an OCR read (owner 2026-11-30, rule A): NFKC, English contractions expanded,
+    Traditional -> Simplified, case-folded; Latin / digit runs are one token each (a word), every other letter (CJK,
+    kana, hangul) one token per character; punctuation and whitespace dropped.  Comparison only."""
+    lang = _lang_profile()
+    raw = unicodedata.normalize("NFKC", str(text or ""))
+    raw = _t2s(lang.expand_en_contractions(raw)).casefold()
+    out: list[str] = []
+    word = ""
+    for ch in raw:
+        if ch.isascii() and ch.isalnum():
+            word += ch
+            continue
+        if word:
+            out.append(word)
+            word = ""
+        if ch.isalnum():
+            out.append(ch)
+    if word:
+        out.append(word)
+    return out
+
+
+def _piece_size(tokens: list[str]) -> tuple[int, int]:
+    """(CJK-like characters, Latin words) of a token run."""
+    words = sum(1 for t in tokens if t.isascii())
+    return len(tokens) - words, words
+
+
+def partial_line_piece(read: Any, lines: Iterable[Any]) -> dict[str, Any] | None:
+    """Rule A (owner 2026-11-30): {line, piece, whole, chars, words} when ``read`` -- after :func:`loose_tokens`, its
+    separators dropped -- spells a CONTIGUOUS run of one of ``lines``' tokens that holds >= PARTIAL_MIN_CHARS CJK
+    characters or >= PARTIAL_MIN_WORDS English words (``whole``: the run is the entire line); None otherwise (a
+    wrong / garbled / extra character, a piece too short, or no line).  An OCR read without spaces still matches a
+    run of English words.  Pure."""
+    target = "".join(loose_tokens(read))
+    if not target:
+        return None
+    best = None
+    for line in lines or []:
+        toks = loose_tokens(line)
+        for i in range(len(toks)):
+            acc = ""
+            for j in range(i, len(toks)):
+                acc += toks[j]
+                if len(acc) > len(target) or not target.startswith(acc):
+                    break
+                if acc == target:
+                    chars, words = _piece_size(toks[i:j + 1])
+                    if chars >= PARTIAL_MIN_CHARS or words >= PARTIAL_MIN_WORDS:
+                        row = {"line": str(line), "piece": "".join(toks[i:j + 1]), "whole": i == 0 and j == len(toks) - 1,
+                               "chars": chars, "words": words}
+                        if best is None or (row["whole"], chars + words) > (best["whole"], best["chars"] + best["words"]):
+                            best = row
+                    break
+    return best
+
+
+def partial_burn_verdict(segments: Iterable[Any], lines: Iterable[Any]) -> dict[str, Any] | None:
+    """Rule A on the stable burned segments of a strict check (or a stored ``burned_line_checks`` row): every segment
+    is a verbatim part of one of the unit's ``lines`` -> {verdict: ACCEPT_PARTIAL, pieces}; None when any segment is
+    not (or there is none).  Pure."""
+    segs = [s for s in segments or [] if "".join(loose_tokens(s))]
+    lines = [x for x in lines or [] if loose_tokens(x)]
+    if not segs or not lines:
+        return None
+    pieces = []
+    for seg in segs:
+        hit = partial_line_piece(seg, lines)
+        if hit is None:
+            return None
+        pieces.append({"segment": str(seg), **hit})
+    return {"verdict": ACCEPT_PARTIAL, "pieces": pieces}
+
+
+def upgrade_partial_row(row: dict[str, Any] | None, lines: Iterable[Any]) -> str:
+    """The verdict of a stored strict-check row under rule A: a REJECT_* row whose recorded ``segments`` are all
+    verbatim parts of the unit's ``lines`` reads ACCEPT_PARTIAL (rows written before 2026-11-30, and the release
+    re-evaluation of a held episode); every other row keeps its verdict.  Pure."""
+    row = row if isinstance(row, dict) else {}
+    verdict = str(row.get("verdict") or "")
+    if verdict.upper().startswith("REJECT") and row.get("segments"):
+        if partial_burn_verdict(row.get("segments"), lines) is not None:
+            return ACCEPT_PARTIAL
+    return verdict
 
 
 def strict_normalise(text: Any) -> str:
@@ -276,7 +382,10 @@ def strict_burned_line_check(frames_ocr: Any, cue_text: Any, lang: str = "zh", *
     segments; mean OCR confidence >= 0.90 and no box < 0.80; glyph-size jitter <= 6 % and position jitter <= 1 % of
     the frame height per segment; the burned window overlaps the spoken window.  Otherwise REJECT_WRONG (text or
     timing), REJECT_UNSTABLE (reads / confidence / jitter / no usable OCR) or NO_BURN (no caption text for this
-    line)."""
+    line) -- except ACCEPT_PARTIAL (owner 2026-11-30, rule A): every stable segment is a verbatim contiguous part of
+    one of the unit's lines (:func:`partial_line_piece`: T->S, punctuation / case folded, contractions expanded,
+    >= 4 CJK chars or >= 2 English words), >= 90 % of the text frames read them, mean conf >= 0.90, no box < 0.80.
+    ACCEPT_PARTIAL never suppresses our cue (``strict_verdict`` keeps the strict decision)."""
     rule = STRICT_RULE
     out: dict[str, Any] = {"schema": STRICT_SCHEMA, "lang": lang, "cue": str(cue_text or ""), "reasons": []}
     try:
@@ -342,10 +451,29 @@ def strict_burned_line_check(frames_ocr: Any, cue_text: Any, lang: str = "zh", *
             if owner is not None:
                 seq = grown
         out["segments"] = [u["read"] for u in seq]
+
+        def partial(strict: dict[str, Any]) -> dict[str, Any]:
+            """Rule A (owner 2026-11-30): a REJECT whose stable segments are all verbatim parts of the unit's lines,
+            read steadily (>= min_stable_cover of the text frames) and confidently (mean >= min_mean_conf, no box <
+            min_box_conf), is ACCEPT_PARTIAL -- our cue stays, the release is not held.  Anything else: as is."""
+            hit = partial_burn_verdict(out["segments"], [x for x in lines])
+            if hit is None:
+                return strict
+            reads = set(out["segments"])
+            ok_rows = [r for r in text_rows if r["read"] in reads]
+            cover = len(ok_rows) / float(len(text_rows))
+            scores = [float(b["score"]) for r in ok_rows for b in r["boxes"]]
+            mean = sum(scores) / len(scores) if scores else 0.0
+            if cover < rule["min_stable_cover"] or mean < rule["min_mean_conf"] or \
+                    (scores and min(scores) < rule["min_box_conf"]):
+                return {**strict, "partial_rejected": f"cover={cover:.2f} mean_conf={mean:.2f}"}
+            return {**strict, "verdict": ACCEPT_PARTIAL, "strict_verdict": strict.get("verdict"),
+                    "partial_of": hit["pieces"], "stable_cover": round(cover, 3)}
+
         if owner is None:
-            return {**out, "verdict": REJECT_WRONG,
+            return partial({**out, "verdict": REJECT_WRONG,
                     "reasons": [f"TEXT_MISMATCH read={'|'.join(out['segments'])!r} expected={cue!r}"
-                                + (f" (unit lines {'|'.join(p[0] for p in parsed)!r})" if len(parsed) > 1 else "")]}
+                                + (f" (unit lines {'|'.join(p[0] for p in parsed)!r})" if len(parsed) > 1 else "")]})
         mine = [u for u, k in zip(seq, owner) if k in targets]
         if not mine:
             return {**out, "verdict": NO_BURN, "reasons": ["LINE_NOT_BURNED (other lines of the unit are)"]}
@@ -392,9 +520,9 @@ def strict_burned_line_check(frames_ocr: Any, cue_text: Any, lang: str = "zh", *
             if not (burn[0] < b and burn[1] > a):
                 wrong.append(f"TIME_WINDOW_MISMATCH burned {out['burn_window']} vs spoken {out['spoken_window']}")
         if wrong:
-            return {**out, "verdict": REJECT_WRONG, "reasons": wrong + reasons}
+            return partial({**out, "verdict": REJECT_WRONG, "reasons": wrong + reasons})
         if reasons:
-            return {**out, "verdict": REJECT_UNSTABLE, "reasons": reasons}
+            return partial({**out, "verdict": REJECT_UNSTABLE, "reasons": reasons})
         return {**out, "verdict": ACCEPT_CORRECT}
     except Exception as exc:  # noqa: BLE001 - a check that cannot decide never suppresses
         return {**out, "verdict": REJECT_UNSTABLE, "reasons": [f"CHECK_ERROR {type(exc).__name__}: {str(exc)[:160]}"]}

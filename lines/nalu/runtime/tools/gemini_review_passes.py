@@ -186,7 +186,10 @@ CLASS_TEXT: dict[str, tuple[str, str]] = {
     "QA-BURNED-TEXT": ("A", "画面里视频模型自己烧进去的文字：大号台词字、第二行字幕、乱码字、字幕上下多出的单个大字（片头剧名卡和片尾卡不算）。"
                             "底部出现上下两行相同或几乎相同的字幕（同一句台词叠了两遍）也是这一类：那是模型烧进画面的台词压在我方字幕下面，"
                             "不是 QA-SUBTITLE-WRAP。"
-                            "每一段文字（每个短语）出现到消失单独列一条，不要把多段合成一个长时间窗。"),
+                            "每一段文字（每个短语）出现到消失单独列一条，不要把多段合成一个长时间窗。"
+                            # owner 2026-11-30 (0899 E20 VU-024, rule B): writing on a prop is not burned text
+                            "场景里道具表面上的字（书页/封面、牌匾、招牌、信、卷轴、物品标签：贴在物体上、随物体移动、带透视，"
+                            "不是对着屏幕的字幕）哪怕是乱码也不算这一类，不要报。"),
     # 2026-11-21 (JA-01 anime E04 VU-007): H3 drew the multi-view identity sheet itself as the picture -- reported as
     # CRAFT-SHOT-GRAMMAR "角色设定三视图静态立绘" and never re-rendered
     "QA-REFERENCE-SHEET-LEAK": ("A", "角色设定图泄漏进画面：画面变成角色设定图/人设卡/三视图/转面图（正面、侧面、背面全身像并排，"
@@ -269,6 +272,8 @@ SCOPES = ("global", "language")
 LANGUAGE_CLASSES = frozenset({"QA-EXTRA-SPEECH", "QA-LIPSYNC", "QA-VOICE-INCONSISTENT", "QA-WRONG-SPEAKER", "QA-SUBTITLE-WRAP",
                               "CRAFT-SUBTITLE-READABILITY"})
 #: legacy single-pass shorthand
+#: owner 2026-11-30 (rule B): a burned-text item's class -- writing on a prop does not hold the release
+TEXT_CLASSES = ("PROP_TEXT", "CAPTION", "OVERLAY")
 LEGACY_IDS = {"C1": "QA-BURNED-TEXT", "C2": "QA-DIALOGUE-TAIL-CUT", "C3": "QA-OVERSIZED-MASK",
               "C4": "QA-LOOKALIKE-CAST", "C5": "QA-SUBTITLE-WRAP", "C6": "QA-BGM-DISCONTINUOUS"}
 
@@ -944,7 +949,10 @@ def build_pass_prompt(pid: str, *, duration: float, context: dict[str, Any] | No
                   _json({k: _clip_suspects(v, window) for k, v in own.items()})]
         if own.get("burned_text"):
             lines += ["burned_text：本地 OCR 读到的字。到那个时间窗看：除了我方字幕和片头片尾卡，画面里真有字（含乱码、第二行字幕）就是"
-                      "CONFIRMED，同时报 QA-BURNED-TEXT。"]
+                      "CONFIRMED，同时报 QA-BURNED-TEXT。每个 burned_text 还要写 text_class：PROP_TEXT = 字在场景里的"
+                      "道具表面上（书页/封面、牌匾、招牌、信、卷轴、物品标签；随物体移动、带透视，不是对着屏幕的字幕），"
+                      "这种哪怕是乱码也判 DISMISSED；CAPTION = 对着屏幕的字幕式文字（含第二行字幕、乱码字幕、画面中间横排大字）；"
+                      "OVERLAY = 其它叠在画面上的字。拿不准就写 CAPTION。"]
         if own.get("silent_mouth"):
             lines += ["silent_mouth：计划这里没有台词，引擎已把模型生成的人声静音。到那个时间窗看画面：有人嘴在一张一合、像在说话"
                       "（不是惊讶张嘴、喘气）就是 CONFIRMED，写出是谁，并报 QA-SILENT-MOUTH（P1）。"]
@@ -972,7 +980,9 @@ def build_pass_prompt(pid: str, *, duration: float, context: dict[str, Any] | No
         extra = ('"craft_summary":{"opening_hook":{"at":0.0,"ok":true,"note":""},"ending_hook":{"ok":true,"note":""},'
                  '"beats":[{"start":0.0,"end":0.0,"delivered":true,"pacing":"ok|slow|rushed","note":""}]},')
     lines += ["", "只输出 JSON：", ANSWER_SHAPE +
-              ('"suspect_checks":[{"id":"S1","decision":"CONFIRMED|DISMISSED|UNSURE","reason":""}],' if own else "") +
+              (('"suspect_checks":[{"id":"S1","decision":"CONFIRMED|DISMISSED|UNSURE","reason":""'
+                + (',"text_class":"PROP_TEXT|CAPTION|OVERLAY（只 burned_text 写）"' if own.get("burned_text") else "")
+                + '}],') if own else "") +
               extra + '"verdict":"PASS|REJECT_RECUT"}',
               ("shot_log 是逐镜头清单：每个镜头一行（按实测切点，一个不漏），对本清单每个类别逐项检查，fail 写这一镜没通过的"
                "类别，全部通过就写 []；先逐镜头写完再汇总 findings，fail 里出现的类别必须在 findings 里有对应条目。"
@@ -1227,15 +1237,20 @@ def parse_pass(text: str, *, pid: str, duration: float | None, offset: float = 0
                          "evidence": str(row.get("evidence") or "")[:300],
                          "scope_hint": scope if scope in SCOPES else
                          ("language" if cls in LANGUAGE_CLASSES else "global"),
+                         **({"text_class": str(row["text_class"]).strip().upper()}
+                            if str(row.get("text_class") or "").strip().upper() in TEXT_CLASSES else {}),
                          "pass": pid})
     checks = []
     known = known_suspects or {}
     for row in data.get("suspect_checks") or []:
         if isinstance(row, dict) and str(row.get("id")) in known:
             decision = str(row.get("decision") or "").strip().upper()
+            text_class = str(row.get("text_class") or "").strip().upper()
             checks.append({"id": str(row["id"]), "decision": decision if decision in ("CONFIRMED", "DISMISSED",
                                                                                           "UNSURE") else "UNSURE",
                            "reason": str(row.get("reason") or "")[:300], "suspect": known[str(row["id"])],
+                           # owner 2026-11-30 (rule B): the reviewer's class of a burned-text suspect
+                           **({"text_class": text_class} if text_class in TEXT_CLASSES else {}),
                            "pass": pid})
     verdict = str(data.get("verdict") or "").strip().upper()
     out = {"findings": findings[:80], "suspect_checks": checks, "parse_notes": notes,

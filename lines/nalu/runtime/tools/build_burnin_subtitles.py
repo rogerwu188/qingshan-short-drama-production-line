@@ -545,6 +545,8 @@ def suppress_already_burned(events: list, report: list, burned: dict[str, dict],
     band is checked with the STRICT rule (subtitle_text_match.strict_burned_line_check, owner 2026-11-23: the >= 0.6
     fuzzy match of PR #299 suppressed our correct caption under a WRONG burned line -- 「嬷媽」, a missing character,
     「…看上你妈」, traditional characters).  Only ACCEPT_CORRECT drops the line's cues (every sequential piece);
+    ACCEPT_PARTIAL (owner 2026-11-30: the burned text is a verbatim PART of the unit's line) keeps them -- our full
+    line stays on screen and the burn does not hold the release;
     REJECT_WRONG / REJECT_UNSTABLE / NO_BURN keep them (--avoid-bands moves them clear of the burned band) and the
     unit stays a BURNED_TEXT P1 of the final fix round.  ``events`` and ``report`` are index-aligned.  Pure."""
     if not burned:
@@ -583,7 +585,8 @@ def suppress_already_burned(events: list, report: list, burned: dict[str, dict],
             checks[(uid, x["shot_id"], x["text"])] = {
                 "unit_id": uid, "shot_id": x["shot_id"], "line": x["text"], **{k: verdict.get(k) for k in (
                     "verdict", "reasons", "segments", "burn_window", "spoken_window", "stable_cover", "mean_conf",
-                    "min_conf", "jitter", "text_frames") if verdict.get(k) is not None},
+                    "min_conf", "jitter", "text_frames", "strict_verdict", "partial_of")
+                    if verdict.get(k) is not None},
                 "ocr_source": ocr.get("source"), "ocr_model": ocr.get("model"),
                 "suppressed": verdict["verdict"] == _stm.ACCEPT_CORRECT}
     keep_e, keep_r, gone = [], [], []

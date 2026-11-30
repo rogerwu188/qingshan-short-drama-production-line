@@ -114,6 +114,21 @@ episode RELEASE_HELD:BURN_UNRESOLVED):
   exactly our line, steady) suppresses our duplicate cue and the burn no longer holds the release
   (``objective_defects(burn_verdicts=...)``); anything else keeps the hold.  No blur, no mask.
 
+v8 (owner decision 2026-11-30, 0899 E20 held RELEASE_HELD:BURN_UNRESOLVED for VU-014 and VU-024):
+
+* rule A -- H3 burned a correct, verbatim contiguous PART of the unit's own line (>= 4 CJK chars / >= 2 English words
+  after T->S, punctuation / case folding and contraction expansion; subtitle_text_match.partial_line_piece) in / next
+  to our subtitle band: ACCEPT_PARTIAL -- our FULL cue is kept (never suppressed), the burn does not hold the release
+  and is recorded as an accepted cosmetic defect (``accepted_cosmetic_defects``).  The exact whole line keeps
+  ACCEPT_CORRECT (our duplicate dropped);
+* rule B -- writing on a PROP (book cover / pages, plaque / sign, letter, scroll, label: on an object's surface, not a
+  screen-aligned caption) is not burned text for the hold, even garbled: PROP_TEXT from the kept take's detection
+  hits (:func:`hits_text_class`: whole-frame reads only, none screen-aligned, vertical or a declared text prop) and /
+  or the reviewers' ``text_class`` / wording (:func:`reviewer_text_class`); a caption-band hit or a line match, a
+  reviewer's CAPTION / OVERLAY, or an unclassified confirmed burn with unknown geometry keep the hold.
+* a held episode is re-decided under the current rules by ``nalu_pipeline.py release-reevaluate --episode <EP>
+  [--apply]`` (free; lifts the hold only when no blocking class is left; the heartbeat then publishes it).
+
 Pure functions (no I/O except :func:`write_record`); nalu_pipeline wires them into S7 / S6 / S8.
 """
 from __future__ import annotations
@@ -607,6 +622,8 @@ def collect_findings(report: dict[str, Any] | None, checklist: dict[str, Any] | 
                     "severity": g.get("severity"),
                     **({"window": [round(span[0], 3), round(span[1], 3)]} if span else {}), **_kb_scope(g),
                     **({"scope_hint": g["scope_hint"]} if g.get("scope_hint") in ("global", "language") else {}),
+                    # owner 2026-11-30 (rule B): the reviewer's PROP_TEXT / CAPTION / OVERLAY class travels along
+                    **({"text_class": g["text_class"]} if g.get("text_class") in TEXT_CLASSES else {}),
                     **({"pass": g["pass"]} if g.get("pass") else {})})
     for p in report.get("problems") or []:
         if not isinstance(p, dict):
@@ -1593,6 +1610,8 @@ RUNTIME_MIN_RATIO = 0.85
 _BURN_KINDS = ("BURNED_TEXT", "REFERENCE_SHEET_LEAK")
 #: a burn the S7 burned-text handling accepted (the burned line IS the correct cue) does not hold the release
 BURN_ACCEPTED = "ACCEPT_CORRECT"
+#: owner 2026-11-30 (rule A): a verbatim PART of the unit's own line in / near our band -- not held, our cue kept
+BURN_ACCEPTED_PARTIAL = "ACCEPT_PARTIAL"
 
 
 def release_block_objective_defects(env: dict[str, str] | None = None) -> bool:
@@ -1622,23 +1641,113 @@ def _suspect_decision(row: dict[str, Any]) -> str:
     return str(row.get("reviewer") or row.get("decision") or row.get("gemini") or "NOT_ANSWERED").upper()
 
 
-def burn_accepted(row: dict[str, Any] | None) -> bool:
-    """A burn the S7 strict burned-line check accepted (#303, owner 2026-11-23): the row's ``strict_burn_verdicts``
-    (S6 rows / their findings, from ``burned_line_checks`` of <EP>_BURNIN_SUBTITLES.json) hold ACCEPT_CORRECT and no
-    REJECT_*; or a single ``burn_verdict``/``verdict``/... field (a ``burned_line_checks`` row) says ACCEPT_CORRECT.
-    ``duplicate_suppressed`` counts only with an accepting strict verdict (the strict check is the only thing that
-    may suppress our copy); the S6 finding's "our copy was suppressed in S7" text is the legacy marker of the same."""
+def burn_acceptance(row: dict[str, Any] | None) -> str:
+    """How a burn the S7 strict burned-line check decided is accepted: ACCEPT_CORRECT (#303, owner 2026-11-23: the
+    burned line IS the cue's line, our copy suppressed), ACCEPT_PARTIAL (owner 2026-11-30, rule A: the burned text is
+    a verbatim PART of the unit's line, our full cue kept), or '' (not accepted).  The row's ``strict_burn_verdicts``
+    (S6 rows / their findings, from ``burned_line_checks`` of <EP>_BURNIN_SUBTITLES.json) must hold no REJECT_*;
+    any ACCEPT_PARTIAL makes it partial, else ACCEPT_CORRECT accepts.  Or a single ``burn_verdict``/``verdict``/...
+    field (a ``burned_line_checks`` row) says so.  ``duplicate_suppressed`` counts only with an accepting strict
+    verdict; the S6 finding's "our copy was suppressed in S7" text is the legacy marker of ACCEPT_CORRECT."""
     row = row if isinstance(row, dict) else {}
     verdicts = [str(v).upper() for v in row.get("strict_burn_verdicts") or []]
     if verdicts:
-        return BURN_ACCEPTED in verdicts and not any(v.startswith("REJECT") for v in verdicts)
+        if any(v.startswith("REJECT") for v in verdicts):
+            return ""
+        return (BURN_ACCEPTED_PARTIAL if BURN_ACCEPTED_PARTIAL in verdicts
+                else BURN_ACCEPTED if BURN_ACCEPTED in verdicts else "")
     fields = [str(row.get(k) or "").upper() for k in ("burn_verdict", "verdict", "decision", "status", "state",
                                                       "resolution")]
     if any(v.startswith("REJECT") for v in fields):
-        return False
+        return ""
+    if BURN_ACCEPTED_PARTIAL in fields:
+        return BURN_ACCEPTED_PARTIAL
     if BURN_ACCEPTED in fields or row.get("accept_correct"):
-        return True
-    return "our copy was suppressed in S7" in str(row.get("text") or "")
+        return BURN_ACCEPTED
+    return BURN_ACCEPTED if "our copy was suppressed in S7" in str(row.get("text") or "") else ""
+
+
+def burn_accepted(row: dict[str, Any] | None) -> bool:
+    """A burn the S7 strict burned-line check accepted (ACCEPT_CORRECT or ACCEPT_PARTIAL, :func:`burn_acceptance`)."""
+    return bool(burn_acceptance(row))
+
+
+# ---------------------------------------------------------------- rule B: writing on a PROP is not burned text
+#: owner 2026-11-30 (0899 E20 VU-024: garbled characters on the book the heroine holds held the release): writing
+#: that belongs to a prop in the scene -- a book cover / pages, a plaque / sign, a letter, a scroll, a label on an
+#: object: text on an object's surface that moves with it, not a screen-aligned caption -- does NOT count as burned
+#: text for the release hold, even garbled.  Decided deterministically where the S6 / final-fix detection hits allow
+#: (:func:`hits_text_class`) and / or by the final review's classification (``text_class`` of a burned-text suspect
+#: or finding, else its wording, :func:`reviewer_text_class`); when unsure it stays burned.
+PROP_TEXT = "PROP_TEXT"
+CAPTION_TEXT = "CAPTION"
+OVERLAY_TEXT = "OVERLAY"
+TEXT_CLASSES = (PROP_TEXT, CAPTION_TEXT, OVERLAY_TEXT)
+#: a reviewer's words that put the text on a prop (Gemini / Codex write Chinese; a few English forms)
+PROP_WORDS = re.compile(
+    r"道具|书页|书上|书本|书封|书皮|封面|册子|卷册|户籍|账本|账册|簿|牌匾|匾额|招牌|告示|榜文|布告|信纸|信封|信上|书信|卷轴|"
+    r"标签|对联|碑|印章|令牌|腰牌|\bprops?\b|\bbook\b|\bplaque\b|\bsignboard\b|\bscroll\b|\benvelope\b|"
+    r"\blabel on\b", re.I)
+#: words that make it a caption whatever else is said (a burned dialogue line, a second subtitle row, stacking)
+CAPTION_WORDS = re.compile(r"台词|第二行|两行|压在|叠在|字幕下|字幕上方|stack|second (?:subtitle|caption)|"
+                           r"dialogue line", re.I)
+#: a whole-frame hit smaller than a caption glyph (the band pass's own floor, 40 px at 720 w) or off the centre line
+CAPTION_MIN_GLYPH_PX = 40.0
+CAPTION_MAX_X_OFFSET = 0.12
+
+
+def reviewer_text_class(row: dict[str, Any] | None) -> str:
+    """PROP_TEXT / CAPTION / OVERLAY when a reviewer classified a burned-text item (its ``text_class`` field, or the
+    suspect it answers), else PROP_TEXT when its words put the text on a prop and nothing makes it a caption, else ''
+    (unknown).  Pure."""
+    row = row if isinstance(row, dict) else {}
+    for key in ("text_class",):
+        value = str(row.get(key) or (row.get("suspect") or {}).get(key) or "").strip().upper()
+        if value in TEXT_CLASSES:
+            return value
+    words = " ".join(str(row.get(k) or "") for k in ("reason", "text", "evidence", "description"))
+    if CAPTION_WORDS.search(words):
+        return ""
+    return PROP_TEXT if PROP_WORDS.search(words) else ""
+
+
+def hits_text_class(hits: list[dict[str, Any]] | None, *, declared_prop: bool = False) -> str:
+    """The deterministic class of a kept take's burned-text detection hits (h3_burn_retry.detect): CAPTION when any
+    hit is the band caption pass (screen-aligned, centred, caption-sized) or says the unit's line (LINE_MATCH);
+    PROP_TEXT when every hit is a whole-frame read that is not screen-aligned (vertical, smaller than a caption glyph
+    or off the centre line) and the text is vertical or the unit declares a text-bearing prop; '' otherwise
+    (unknown -- the reviewer decides, and unsure stays burned).  Pure."""
+    rows = [h for h in hits or [] if isinstance(h, dict)]
+    if not rows:
+        return ""
+    for h in rows:
+        if h.get("pass") != "WHOLE_FRAME" or str(h.get("kind") or "").upper() == "LINE_MATCH":
+            return CAPTION_TEXT
+
+    def off_axis(h: dict[str, Any]) -> bool:
+        glyph, x = _num(h.get("glyph_px_at_720")), _num(h.get("x_centre"))
+        return bool(h.get("vertical")) or (glyph is not None and glyph < CAPTION_MIN_GLYPH_PX) or \
+            (x is not None and abs(x - 0.5) > CAPTION_MAX_X_OFFSET)
+
+    if all(off_axis(h) for h in rows) and (declared_prop or all(h.get("vertical") for h in rows)):
+        return PROP_TEXT
+    return ""
+
+
+def prop_text_decision(det_class: str, reviewer_classes: Iterable[str]) -> bool:
+    """Rule B: the burn is a prop's writing.  A deterministic CAPTION always holds; a deterministic PROP_TEXT holds
+    unless a reviewer explicitly called it a caption / overlay; unknown geometry follows the reviewer's PROP_TEXT
+    (only when no reviewer called it otherwise)."""
+    classes = [c for c in reviewer_classes if c]
+    if det_class == CAPTION_TEXT:
+        return False
+    if any(c in (CAPTION_TEXT, OVERLAY_TEXT) for c in classes):
+        return False
+    return det_class == PROP_TEXT or PROP_TEXT in classes
+
+
+def _suspect_parts(text: Any) -> list[str]:
+    return [t.strip() for t in str(text or "").split(" / ") if t.strip()]
 
 
 def _burn_source(record: dict[str, Any], row: dict[str, Any]) -> dict[str, Any] | None:
@@ -1657,7 +1766,10 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
                       target_s: float | None = None, plan_parity: dict[str, Any] | None = None,
                       suspect_checks: list[dict[str, Any]] | None = None,
                       text_removed: Any = None,
-                      burn_verdicts: dict[str, list[str]] | None = None) -> dict[str, Any]:
+                      burn_verdicts: dict[str, list[str]] | None = None,
+                      segments: list[dict[str, Any]] | None = None,
+                      unit_lines: dict[str, list[str]] | None = None,
+                      burn_evidence: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     """The objective (measured, not opinion) defects left at release:
 
     runtime           the cut's content runtime vs the brief's target (short below RUNTIME_MIN_RATIO)
@@ -1674,25 +1786,83 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
     (tools/burned_text_removal.py, 2026-11-23) -- their round-unresolved burn is listed, never blocking.
     ``burn_verdicts``: unit -> the S7 strict burned-line verdicts (``burned_line_checks``) of units whose KEPT
     final-fix take burns only inside our subtitle band (v7): all ACCEPT_CORRECT = the burned line is exactly our
-    line, steady, and S7 drew no second copy -- listed, not blocking (the same rule as an S6 unresolved burn)."""
+    line, steady, and S7 drew no second copy -- listed, not blocking (the same rule as an S6 unresolved burn).
+
+    Owner 2026-11-30 (0899 E20): rule A -- a burn whose text is a verbatim contiguous PART of the unit's own line
+    (ACCEPT_PARTIAL: the strict check / its stored segments, or a local OCR run in our subtitle band whose rows are
+    parts of the unit's lines -- ``unit_lines`` by unit, the unit from ``segments``, the release timeline) is listed,
+    not blocking, ``accepted`` ACCEPT_PARTIAL; rule B -- writing on a PROP (``burn_evidence`` {unit: {hits,
+    declared_prop}} for the deterministic class, the reviewers' ``text_class`` / wording) is listed, not blocking,
+    ``accepted`` PROP_TEXT.  ``accepted_cosmetic`` lists both (the final-fix record's accepted cosmetic defects)."""
+    import subtitle_text_match as _stm  # noqa: PLC0415 -- same directory
     record = record if isinstance(record, dict) else {}
     runtime: dict[str, Any] = {}
     if _num(runtime_s) is not None and _num(target_s):
         ratio = round(float(runtime_s) / float(target_s), 3)
         runtime = {"runtime_seconds": round(float(runtime_s), 2), "target_seconds": round(float(target_s), 2),
                    "ratio": ratio, "min_ratio": RUNTIME_MIN_RATIO, "short": ratio < RUNTIME_MIN_RATIO}
+    lines_of = {str(k): [str(x) for x in v or []] for k, v in (unit_lines or {}).items()}
+    evidence = burn_evidence or {}
+
+    def unit_of(window: Any, uid: Any = None) -> str:
+        if uid:
+            return str(uid)
+        seg = unit_at(segments or [], window) if window else None
+        return str((seg or {}).get("unit_id") or "")
+
+    def parts_partial(text: Any, uid: str) -> bool:
+        parts = _suspect_parts(text)
+        return bool(parts) and bool(lines_of.get(uid)) and all(
+            _stm.partial_line_piece(t, lines_of[uid]) is not None for t in parts)
+
+    # the reviewers' classifications of burned text per unit (rule B), and the units whose burn rule A accepts
+    live_checks = [row for row in suspect_checks or [] if (row.get("suspect") or {}).get("kind") == "burned_text"]
+    reviewer: dict[str, list[str]] = {}
+    for row in live_checks:
+        sus = row.get("suspect") or {}
+        uid = unit_of(sus.get("window"), sus.get("unit"))
+        if not uid:
+            continue
+        cls = reviewer_text_class(row) or reviewer_text_class(sus)
+        if not cls and _suspect_decision(row) == "CONFIRMED":
+            cls = "CONFIRMED_UNCLASSIFIED"  # a confirmed burn nobody put on a prop: the unit is not "all prop"
+        reviewer.setdefault(uid, []).append(cls)
+    partial_units = set()
+    for uid, verdicts in (burn_verdicts or {}).items():
+        if burn_acceptance({"strict_burn_verdicts": verdicts}) == BURN_ACCEPTED_PARTIAL:
+            partial_units.add(str(uid))
+    for row in live_checks:
+        sus = row.get("suspect") or {}
+        uid = unit_of(sus.get("window"), sus.get("unit"))
+        if _suspect_decision(row) != "DISMISSED" and sus.get("where") == "字幕带" and parts_partial(sus.get("text"), uid):
+            partial_units.add(uid)
+
+    def prop_of(uid: str, *rows: dict[str, Any] | None) -> bool:
+        ev = evidence.get(uid) or {}
+        det = hits_text_class(ev.get("hits"), declared_prop=bool(ev.get("declared_prop")))
+        classes = [reviewer_text_class(r) for r in rows if r] + [c for c in reviewer.get(uid, [])]
+        if "CONFIRMED_UNCLASSIFIED" in classes and det != PROP_TEXT:
+            return False
+        return prop_text_decision(det, [c for c in classes if c != "CONFIRMED_UNCLASSIFIED"])
+
     burns = []
     for r in (record.get("unresolved") or unresolved(record)):
         if r.get("kind") not in _BURN_KINDS:
             continue
-        accepted = burn_accepted(r) or burn_accepted(_burn_source(record, r))
-        unit_verdicts = (burn_verdicts or {}).get(str(r.get("unit_id") or ""))
-        if not accepted and unit_verdicts and r.get("kind") == "BURNED_TEXT":
-            accepted = burn_accepted({"strict_burn_verdicts": unit_verdicts})
-        removed = str(r.get("unit_id") or "") in set(map(str, text_removed or ()))
+        src = _burn_source(record, r)
+        uid = str(r.get("unit_id") or "")
+        how = burn_acceptance(r) or burn_acceptance(src)
+        unit_verdicts = (burn_verdicts or {}).get(uid)
+        if not how and unit_verdicts and r.get("kind") == "BURNED_TEXT":
+            how = burn_acceptance({"strict_burn_verdicts": unit_verdicts})
+        if not how and r.get("kind") == "BURNED_TEXT" and uid in partial_units:
+            how = BURN_ACCEPTED_PARTIAL
+        if not how and r.get("kind") == "BURNED_TEXT" and prop_of(uid, r, src):
+            how = PROP_TEXT
+        removed = uid in set(map(str, text_removed or ()))
         burns.append({**{k: r.get(k) for k in ("kind", "unit_id", "window", "state") if r.get(k) is not None},
-                      "source": "FINAL_FIX_UNRESOLVED", "blocking": not accepted and not removed,
-                      **({"accepted": BURN_ACCEPTED} if accepted else {}),
+                      "source": "FINAL_FIX_UNRESOLVED", "blocking": not how and not removed,
+                      **({"accepted": how} if how else {}),
                       **({"resolved_by": "LOCAL_TEXT_REMOVAL"} if removed else {})})
     stray: list[dict[str, Any]] = []
     mouths: list[dict[str, Any]] = []
@@ -1705,11 +1875,18 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
             w = sus.get("window")
             if any(_near(w, b.get("window"), DEDUPE_S) for b in burns if b.get("window")):
                 continue
-            accepted = burn_accepted(row) or burn_accepted(sus)
+            uid = unit_of(w, sus.get("unit"))
+            how = burn_acceptance(row) or burn_acceptance(sus)
+            # rule A: a run in our band whose rows are parts of the unit's lines, or the same unit's accepted band burn
+            if not how and uid in partial_units and parts_partial(sus.get("text"), uid):
+                how = BURN_ACCEPTED_PARTIAL
+            if not how and prop_of(uid, row, sus):
+                how = PROP_TEXT
             burns.append({"kind": "BURNED_TEXT", "window": w, "text": sus.get("text"), "where": sus.get("where"),
                           "decision": decision, "source": "LOCAL_OCR",
-                          "blocking": decision == "CONFIRMED" and not accepted,
-                          **({"accepted": BURN_ACCEPTED} if accepted else {})})
+                          **({"unit_id": uid} if uid else {}),
+                          "blocking": decision == "CONFIRMED" and not how,
+                          **({"accepted": how} if how else {})})
         elif sus.get("kind") == "stray_voice":
             stray.append({"unit": sus.get("unit"), "window": sus.get("window"), "heard": sus.get("heard"),
                           "decision": decision, "source": "LOCAL_ASR"})
@@ -1726,7 +1903,15 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
     blocking = {"RUNTIME_SHORT": bool(runtime.get("short")),
                 "BURN_UNRESOLVED": any(b.get("blocking") for b in burns),
                 "STRAY_VOICES": bool(stray), "PLAN_NO_UNITS": bool(no_units), "SILENT_MOUTH": bool(mouths)}
+    accepted = [{**{k: b.get(k) for k in ("kind", "unit_id", "window", "text", "source") if b.get(k) is not None},
+                 "accepted": b["accepted"],
+                 "note": ("H3 burned a verbatim part of the unit's line next to our full subtitle (kept)"
+                          if b["accepted"] == BURN_ACCEPTED_PARTIAL else
+                          "writing on a prop in the scene, not a caption" if b["accepted"] == PROP_TEXT else
+                          "the burned line is exactly our line (our duplicate dropped)")}
+                for b in burns if b.get("accepted") in (BURN_ACCEPTED_PARTIAL, PROP_TEXT)]
     return {"runtime": runtime, "unresolved_burns": burns, "stray_voices": stray, "plan_no_units": no_units,
+            "accepted_cosmetic": accepted,
             "silent_mouths": mouths, "plan_not_in_cut": missing,
             "count": int(bool(runtime.get("short"))) + len(burns) + len(stray) + len(no_units) + len(mouths),
             "classes": [c for c in OBJECTIVE_CLASSES if present[c]],
@@ -1807,7 +1992,11 @@ def objective_lines(record: dict[str, Any] | None) -> list[str]:
                      + (f" — runtime {rt.get('runtime_seconds')} s vs target {rt.get('target_seconds')} s "
                         f"({rt.get('ratio')}{', SHORT' if rt.get('short') else ''})" if rt else "")
                      + f"; unresolved burns {len(obj.get('unresolved_burns') or [])} "
-                       f"(blocking {sum(1 for b in obj.get('unresolved_burns') or [] if b.get('blocking'))}), stray voices "
+                       f"(blocking {sum(1 for b in obj.get('unresolved_burns') or [] if b.get('blocking'))}"
+                       + (f", accepted cosmetic {len(obj['accepted_cosmetic'])}: "
+                          + ", ".join(f"{a.get('unit_id') or '?'} {a.get('accepted')}" for a in obj["accepted_cosmetic"][:6])
+                          if obj.get("accepted_cosmetic") else "")
+                       + "), stray voices "
                        f"{len(obj.get('stray_voices') or [])}, plan NO units {len(obj.get('plan_no_units') or [])}"
                      + (f", not in cut {len(obj['plan_not_in_cut'])}" if obj.get("plan_not_in_cut") else ""))
     if policy:
