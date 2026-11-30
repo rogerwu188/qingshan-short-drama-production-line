@@ -442,7 +442,13 @@ def _to_simplified(text: str) -> str:
             _T2S = OpenCC("t2s")
         except Exception:  # noqa: BLE001
             _T2S = False
-    return _T2S.convert(text) if _T2S else text
+    if _T2S:
+        return _T2S.convert(text)
+    try:  # vendored character table when OpenCC is absent (0899 E20 2026-11-30)
+        from tools import lang_profile as _lang  # noqa: PLC0415
+    except ImportError:  # pragma: no cover - flat tools/ on sys.path
+        import lang_profile as _lang  # type: ignore  # noqa: PLC0415
+    return _lang.t2s(text)
 
 
 def normalise_subtitle_text(text: str, language: str = "zh") -> str:

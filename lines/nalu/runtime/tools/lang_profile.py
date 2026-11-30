@@ -21,9 +21,12 @@ Pure data and functions: no I/O at import, no third-party imports.
 """
 from __future__ import annotations
 
+import importlib.util as _importlib_util
 import re
+import sys as _sys
 import unicodedata
 from dataclasses import dataclass, field
+from pathlib import Path as _Path
 from typing import Any, Callable
 
 #: every dialogue language the production path supports ("zh" is the historical default)
@@ -50,9 +53,36 @@ def _katakana_to_hiragana(text: str) -> str:
     return "".join(chr(ord(ch) - 0x60) if "ァ" <= ch <= "ヶ" else ch for ch in text)
 
 
+# --------------------------------------------------------------------------- Traditional -> Simplified
+def _load_t2s():
+    """The vendored character table (``zh_t2s.py`` next to this file), loaded by path: this module is itself
+    loaded by path under two names (``lang_profile`` / ``nalu_lang_profile_impl``), so no sys.path assumption."""
+    name = "nalu_zh_t2s_table"
+    module = _sys.modules.get(name)
+    if module is None:
+        spec = _importlib_util.spec_from_file_location(name, _Path(__file__).resolve().with_name("zh_t2s.py"))
+        module = _importlib_util.module_from_spec(spec)
+        _sys.modules[name] = module
+        spec.loader.exec_module(module)  # type: ignore[union-attr]
+    return module.t2s
+
+
+_T2S: Callable[[Any], str] | None = None  # loaded on first use (no I/O at import)
+
+
+def t2s(text: Any) -> str:
+    """Traditional -> Simplified, one character for one character (vendored OpenCC table; no third-party import).
+    For COMPARISON only: unprimed faster-whisper often answers Mandarin in Traditional characters (0899 E20
+    2026-11-30: heard 「痛才剛起頭」 vs plan 「痛才刚起头」 counted 剛/頭 as unscripted speech).  Fold both sides."""
+    global _T2S
+    if _T2S is None:
+        _T2S = _load_t2s()
+    return _T2S(text)
+
+
 # --------------------------------------------------------------------------- normalisers (ASR comparison)
 def _norm_zh(text: str) -> str:
-    return "".join(re.findall(r"[一-鿿]", str(text or "")))
+    return "".join(re.findall(r"[一-鿿]", t2s(text)))
 
 
 #: English contractions, expanded for COMPARISON only (1205 E17 2026-11-29: the writer spelled every contraction out --
@@ -243,8 +273,9 @@ CJK_TOKEN_RE = re.compile("[\u4e00-\u9fff\u3041-\u3096\u30a1-\u30fa\uac00-\ud7a3
 
 def cjk_tokens(text: Any) -> list[str]:
     """Character tokens for ASR / script alignment (head / tail trim, performance cut): Han as before, kana
-    folded to hiragana, Hangul syllables.  A Chinese text yields exactly the historical Han-only tokens."""
-    return [_katakana_to_hiragana(ch) for ch in CJK_TOKEN_RE.findall(str(text or ""))]
+    folded to hiragana, Hangul syllables.  A Chinese text yields the historical Han-only tokens, Traditional
+    characters folded to Simplified (:func:`t2s`; ASR often answers in Traditional, 0899 E20 2026-11-30)."""
+    return [_katakana_to_hiragana(ch) for ch in CJK_TOKEN_RE.findall(t2s(text))]
 
 
 def is_cjk_token(ch: str) -> bool:
@@ -259,5 +290,5 @@ __all__ = [
     "CJK_SPEECH_RE", "CJK_TOKEN_RE", "DEFAULT_LANGUAGE", "cjk_tokens", "expand_en_contractions", "is_cjk_token", "EN_WORD_RE", "HAN", "HANGUL", "HANGUL_RE", "HAN_RE", "KANA",
     "KANA_RE", "LANGUAGES", "LangProfile", "PROFILES", "episode_label", "has_speech", "is_cjk_language",
     "language_code", "normalise", "profile", "speech_seconds", "speech_units", "split_speaker",
-    "whisper_model_for", "zh_numeral",
+    "t2s", "whisper_model_for", "zh_numeral",
 ]

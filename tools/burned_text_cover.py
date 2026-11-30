@@ -220,7 +220,12 @@ def reads_as_part_of(caption: str, read: str, min_ratio: float) -> bool:
     caption read as 「…工世祖」/「…云世祖」, ratio 0.43, and 「呜呜」 read as 「呜鸣」, ratio 0.17 -- five hits,
     all our own caption on the opaque bar, and S7 stopped).  Compare against every window of the same length.
     """
-    cap = "".join(CJK.findall(caption or ""))
+    try:  # Traditional folded to Simplified on both sides (an OCR read in Traditional; 0899 E20 2026-11-30)
+        from tools import lang_profile as _lang  # noqa: PLC0415
+    except ImportError:  # pragma: no cover - flat tools/ on sys.path
+        import lang_profile as _lang  # type: ignore  # noqa: PLC0415
+    cap = "".join(CJK.findall(_lang.t2s(caption)))
+    read = _lang.t2s(read)
     if not read or not cap:
         return False
     if read in cap:

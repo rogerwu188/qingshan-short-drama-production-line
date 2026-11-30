@@ -96,7 +96,8 @@ except Exception:  # noqa: BLE001 -- optional; alignment still works char-for-ch
 
 
 def _simp(text: str) -> str:
-    return _T2S(text) if _T2S else text
+    # no opencc on the device: the vendored character table (0899 E20 2026-11-30)
+    return _T2S(text) if _T2S else _lang.t2s(text)
 
 
 def _is_cjk(ch: str) -> bool:

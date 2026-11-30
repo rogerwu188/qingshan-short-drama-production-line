@@ -68,7 +68,8 @@ def _norm(text: str, language: str = "zh") -> str:
         import opencc  # type: ignore
         text = opencc.OpenCC("t2s").convert(text)
     except Exception:  # noqa: BLE001
-        pass
+        import lang_profile as _lang  # noqa: PLC0415 - vendored T->S table when opencc is absent
+        text = _lang.t2s(text)
     return re.sub(r"[\W_]+", "", str(text or ""))
 
 

@@ -657,7 +657,8 @@ def _t2s(text: str) -> str:
                 _OPENCC = opencc.OpenCC("t2s")
             return _OPENCC.convert(text)
     except Exception:  # noqa: BLE001
-        return text
+        # no opencc on the device: the vendored character table (0899 E20 2026-11-30)
+        return _lang.t2s(text)
 
 
 #: ASR is strictly serialised: one faster-whisper process/model at a time.  Measured with
