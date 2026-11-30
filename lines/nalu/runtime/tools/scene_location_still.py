@@ -142,7 +142,9 @@ def plan(editorial: dict[str, Any], keyframe_dir: Path, *, episode: str, runtime
         people, _, shot_id, frame, spec = sorted(row["candidates"], key=lambda c: (c[0], c[1]))[0]
         out.append({"location_id": location, "scene_ids": row["scene_ids"], "source_shot_id": shot_id,
                     "source_keyframe": str(frame), "source_keyframe_sha256": sha256_file(frame),
-                    "people_in_source": people, "location_words": _location_words(spec)})
+                    "people_in_source": people, "location_words": _location_words(spec),
+                    **({"plate_en": _plate_en(editorial, row["scene_ids"])} if _plate_en(editorial, row["scene_ids"])
+                       else {})})
     return out
 
 
@@ -158,10 +160,21 @@ def _location_words(spec: dict[str, Any]) -> str:
     return "" if any("㐀" <= ch <= "鿿" for ch in words) else words
 
 
+def _plate_en(editorial: dict[str, Any], scene_ids: list[str]) -> str:
+    """CONTINUITY_V1 STATE_LEDGER: the scene's empty-plate brief (no movable props, doors in their default state)."""
+    for shot in editorial.get("shots") or []:
+        spec = shot.get("prompt_spec") if isinstance(shot, dict) and isinstance(shot.get("prompt_spec"), dict) else {}
+        block = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
+        if block.get("plate_en") and str(shot.get("scene_id") or "") in scene_ids:
+            return str(block["plate_en"])
+    return ""
+
+
 def still_prompt(row: dict[str, Any]) -> str:
     place = f" The place is the {row['location_words']}." if row.get("location_words") else ""
     return ("Edit this image: show exactly the same place -- the same architecture, furniture, set dressing, materials, "
             "light, time of day and camera position -- with every person removed, as an empty location plate." + place
+            + (f" {row['plate_en']}" if row.get("plate_en") else "")
             + " No people, no figures, no hands or body parts, no reflections of people, no text, letters, captions or "
             "logos. Keep the period of the place exactly as shown; add no modern object. Keep the image's own visual "
             "style and light.")

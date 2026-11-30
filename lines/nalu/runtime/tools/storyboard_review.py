@@ -74,9 +74,19 @@ RETRY_BACKOFF_S = (8.0, 25.0)
 DONE_STATES = ("REVIEWED", "NO_FINDINGS", "NOT_APPLICABLE", "SKIPPED_NO_KEY", "REVIEW_FAILED", "DISABLED")
 
 CLASSES = ("LOCATION_MISMATCH", "CAST_MISMATCH", "PROP_MISMATCH", "LIGHT_MISMATCH", "AXIS_FLIP", "STORY_CONTINUITY",
-           "TEXT_AMBIGUOUS", "OTHER")
+           "STATE_MISMATCH", "GAZE_AT_LENS", "TEXT_AMBIGUOUS", "OTHER")
 #: defects of the picture's surroundings: an Img2Img edit that keeps the people can fix them
-REPAIRABLE = ("LOCATION_MISMATCH", "LIGHT_MISMATCH", "PROP_MISMATCH")
+REPAIRABLE = ("LOCATION_MISMATCH", "LIGHT_MISMATCH", "PROP_MISMATCH", "STATE_MISMATCH", "GAZE_AT_LENS")
+#: STATE_LEDGER (CONTINUITY_V1, owner review of the E20 demo 2026-11-30): H3 continues whatever the first frame holds
+#: (a scroll already on the shelf, the door already shut, a face turned to the lens).  A frame that does not match its
+#: shot's planned START state is edited against the ledger (no reference frame needed) and re-checked, up to
+#: MAX_STATE_ROUNDS edits per shot.
+STATE_CLASSES = ("STATE_MISMATCH", "GAZE_AT_LENS")
+MAX_STATE_ROUNDS = 2
+#: deterministic gaze check: a detected face turned less than this many degrees from the lens (|yaw|) while the plan
+#: has that shot's people looking at someone / something else
+LENS_YAW_DEG = 12.0
+YAW_CHECK_ENV = "NALU_STORYBOARD_YAW_CHECK"  # "off" disables the InsightFace head-pose check
 SEVERITIES = ("P0", "P1", "P2", "P3")
 CLASS_TEXT = {
     "LOCATION_MISMATCH": "the frame shows a different place from the plan or from the scene's other frames (a bus "
@@ -88,6 +98,10 @@ CLASS_TEXT = {
     "AXIS_FLIP": "screen direction flips: two people swap left / right between consecutive frames of a conversation",
     "STORY_CONTINUITY": "the frames do not follow from each other: who is where, who holds what, cause -> effect "
                         "between consecutive shots / scenes, a character acting on something they cannot know",
+    "STATE_MISMATCH": "the frame does not show the shot's planned START state: a prop in the wrong place or hand (e.g. "
+                      "a scroll on the shelf that should be EMPTY, a prop that appears twice), a door open that should be "
+                      "closed or the reverse, a person in the wrong position or posture",
+    "GAZE_AT_LENS": "a person looks into the camera although the plan has them looking at another person or object",
     "TEXT_AMBIGUOUS": "the planned text itself is ambiguous or contradictory (puts a person in two places, names a "
                       "place that can be drawn two ways)",
     "OTHER": "anything else a viewer would notice that breaks the storyboard",
@@ -202,8 +216,20 @@ def collect(editorial: dict[str, Any], contract: dict[str, Any] | None, keyframe
                 speaker = _clean(row.get("speaker_name") or row.get("speaker"))
                 break
         blocking = _continuity_label(spec)
+        ledger = ((spec.get("continuity") or {}).get("state") or {}) if isinstance(spec.get("continuity"), dict) else {}
+        start_en = [_clean(x) for x in ledger.get("start_en") or [] if _clean(x)]
+        # a frontal face is right when the plan wants the lens, in a point-of-view insert (the face in the mirror) and
+        # when the person looks at an over-the-shoulder listener whose back sits between them and the lens (lab E20
+        # 2026-11-30: both were head-yaw false positives)
+        ots = {_clean(m.get("character_id")) for m in spec.get("cast") or [] if isinstance(m, dict)
+               and any(k in _clean(m.get("face_visibility")).upper() for k in ("BACK", "OTS"))}
+        people = (ledger.get("start") or {}).get("people") or {}
+        pov = ((spec.get("continuity") or {}).get("key_moment") or {}).get("role") == "POV_INSERT"
+        lens_ok = pov or any(((row or {}).get("gaze") or {}).get("kind") == "lens" for row in people.values()) or \
+            any(((row or {}).get("gaze") or {}).get("id") in ots for cid, row in people.items() if cid not in ots)
         shots.append({"shot_id": sid, "scene_id": scene, "scene": _short_scene(scene), "location_id": loc,
-                      **({"blocking": blocking} if blocking else {}),
+                      **({"blocking": blocking} if blocking and not start_en else {}),
+                      **({"start_state": start_en, "lens_gaze_planned": lens_ok} if start_en else {}),
                       "place": place, "subspace": _clean(space.get("subspace")), "cast": [c for c in cast if c],
                       "action": text, "speaker": speaker, "keyframe": str(frame), "keyframe_sha256": sha256_file(frame)})
     leads = _ls.scene_findings(sp_scenes) if sp_scenes else []
@@ -251,6 +277,12 @@ def review_prompt(board: dict[str, Any]) -> str:
         "4. STORY CONTINUITY between consecutive shots and scenes: who is where, who holds what, cause -> effect, "
         "nobody acting on something they cannot know.  Also report when the planned text itself is ambiguous or puts "
         "a person in two places (TEXT_AMBIGUOUS).",
+        "5. START STATE: when a label gives the planned START state, the frame must show exactly it -- every prop in "
+        "the named hand or place and only once, every place called empty really empty, every door open / closed as "
+        "stated, each person in the stated position and posture with the head turned toward whom / what they look at "
+        "(STATE_MISMATCH); anybody looking into the camera who should look at someone or something else is "
+        "GAZE_AT_LENS.  The fix then names the exact change (e.g. remove the scroll from the shelf; turn her head "
+        "toward the old man in three-quarter profile).",
         "",
         "Classes (use only these): " + "; ".join(f"{k}: {v}" for k, v in CLASS_TEXT.items()),
         "",
@@ -296,20 +328,39 @@ def shot_label(row: dict[str, Any]) -> str:
             + f" | in frame: {', '.join(row['cast']) or 'nobody'}"
             + (f" | speaking: {row['speaker']}" if row.get("speaker") else "")
             + f" | action: {row['action'] or '-'}"
-            + (f" | planned blocking / props: {row['blocking']}" if row.get("blocking") else ""))
+            + (f" | planned blocking / props: {row['blocking']}" if row.get("blocking") else "")
+            + (f" | planned START state: {'; '.join(row['start_state'])}" if row.get("start_state") else ""))
 
 
 def recheck_prompt(pairs: list[dict[str, Any]]) -> str:
-    return ("Each pair below is a REFERENCE keyframe of a scene followed by an EDITED keyframe of the same scene.  For "
+    return ("Each EDITED keyframe below follows the REFERENCE keyframe of its scene when there is one.  For "
             "each edited keyframe answer: does it now show the same place as the reference (same kind of vehicle / "
-            "room, layout, interior vs exterior, light) AND the planned people, with no new defect (faces melted, "
-            "extra people, text in the image)?\n"
+            "room, layout, interior vs exterior, light) AND the planned people AND, when given, exactly the planned "
+            "START state (props in the stated hand or place and only once, empty places empty, doors as stated, "
+            "nobody looking into the camera unless stated), with no new defect (faces melted, extra people, text in "
+            "the image)?  When not ok, note says exactly what is still wrong.\n"
             "Answer ONLY JSON: {\"shots\":[{\"shot\":\"<edited shot id>\",\"ok\":true,\"note\":\"<= 20 words\"}]}\n"
-            + json.dumps([{"shot": p["shot_id"], "reference": p["reference_shot"], "place": p["place"]}
+            + json.dumps([{"shot": p["shot_id"], "reference": p["reference_shot"], "place": p["place"],
+                           **({"start_state": p["start_state"]} if p.get("start_state") else {})}
                           for p in pairs], ensure_ascii=False))
 
 
+def state_repair_prompt(row: dict[str, Any], fix: str) -> str:
+    """Edit a keyframe to its shot's planned START state (STATE_LEDGER): props / door / positions / gaze."""
+    return ("Edit image 1.  Keep the same place, light, camera angle, framing and lens, and keep every person's face, "
+            "hair and clothes.  Make the picture show exactly this starting moment: "
+            + "; ".join(row.get("start_state") or []) + ".  "
+            + (f"Specifically: {_clean(fix, 300)}  " if _clean(fix) else "")
+            + "Each object appears only once, in the place or hand stated; places stated as empty are empty.  Nobody "
+            "looks into the camera; each person's head is turned toward whom or what they look at.  "
+            + ("Image 2 shows the same place for reference only; do not copy its people.  " if row.get("reference_keyframe")
+               else "")
+            + "Do not add or remove any person.  No text, letters, captions or logos anywhere.")
+
+
 def repair_prompt(row: dict[str, Any], fix: str) -> str:
+    if set(row.get("classes") or []) & set(STATE_CLASSES) and row.get("start_state"):
+        return state_repair_prompt(row, fix)
     return ("Edit image 1.  Keep the people of image 1 exactly as they are: the same faces, hair, clothes, body pose, "
             "expression, hands, framing, camera angle and lens.  Change only the place around them so it is exactly "
             f"the place shown in image 2: {row['place'] or 'the same place as image 2'} -- the same kind of space, "
@@ -459,12 +510,16 @@ def plan_repairs(review: dict[str, Any], board: dict[str, Any], *, max_images: i
             continue
         shot = by_id[sid]
         ref = scene_reference(review, board, shot["scene_id"])
-        if not ref or ref == sid:
+        state = bool(set(row["classes"]) & set(STATE_CLASSES)) and bool(shot.get("start_state"))
+        if (not ref or ref == sid) and not state:
             continue
+        if ref == sid:
+            ref = None
         out.append({"shot_id": sid, "scene_id": shot["scene_id"], "place": shot["place"], "reference_shot": ref,
-                    "reference_keyframe": by_id[ref]["keyframe"], "keyframe": shot["keyframe"],
+                    "reference_keyframe": by_id[ref]["keyframe"] if ref else None, "keyframe": shot["keyframe"],
                     "keyframe_sha256": shot["keyframe_sha256"], "classes": row["classes"],
-                    "severity": row["severity"], "fix": row["fix"]})
+                    "severity": row["severity"], "fix": row["fix"],
+                    **({"start_state": shot["start_state"]} if shot.get("start_state") else {})})
     out.sort(key=lambda r: (0 if "LOCATION_MISMATCH" in r["classes"] else 1, SEVERITIES.index(r["severity"]),
                             order.get(r["shot_id"], 0)))
     return out[:max(0, max_images)]
@@ -479,21 +534,23 @@ def _image_client(engine_root: Path):
 
 
 def repair_one(row: dict[str, Any], registry: dict[str, Any], *, client: Any, engine_root: Path, out_dir: Path,
-               episode: str, save: Callable[[], None], generate: Callable[..., dict[str, Any]] | None = None
-               ) -> dict[str, Any]:
+               episode: str, save: Callable[[], None], generate: Callable[..., dict[str, Any]] | None = None,
+               round_no: int = 1) -> dict[str, Any]:
     """One Img2Img edit [shot, reference] -> ``<out_dir>/repaired/<shot>.png`` (not yet swapped in)."""
     import scene_location_still as _sls  # noqa: PLC0415
     generate = generate or _sls.generate_one
-    target = out_dir / "repaired" / f"{_sls.safe_key(row['shot_id'])}.png"
+    suffix = "" if round_no <= 1 else f"__r{round_no}"
+    target = out_dir / "repaired" / f"{_sls.safe_key(row['shot_id'])}{suffix}.png"
     target.parent.mkdir(parents=True, exist_ok=True)
-    job = {"location_id": f"{row['shot_id']}", "scene_ids": [row["scene_id"]], "source_shot_id": row["shot_id"],
+    job = {"location_id": f"{row['shot_id']}{suffix}", "scene_ids": [row["scene_id"]], "source_shot_id": row["shot_id"],
            "source_keyframe": row["keyframe"], "source_keyframe_sha256": row["keyframe_sha256"]}
     result = generate(job, registry, client=client, engine_root=engine_root, out_dir=target.parent, episode=episode,
                       save=save, prompt=repair_prompt(row, row.get("fix") or ""),
-                      task_key=f"{TASK_PREFIX}__{_sls.safe_key(row['shot_id'])}", out_path=target,
+                      task_key=f"{TASK_PREFIX}__{_sls.safe_key(row['shot_id'])}{suffix}", out_path=target,
                       intent_extra={"storyboard_repair": True, "shot_id": row["shot_id"],
                                     "reference_shot_id": row["reference_shot"]},
-                      reference_paths=[row["keyframe"], row["reference_keyframe"]])
+                      reference_paths=[row["keyframe"]] + ([row["reference_keyframe"]] if row.get("reference_keyframe")
+                                                           else []))
     return {**result, "path": str(target) if result.get("status") == "READY" else None}
 
 
@@ -514,6 +571,74 @@ def revert(row: dict[str, Any], originals: Path) -> bool:
         shutil.copyfile(backup, row["keyframe"])
         return True
     return False
+
+
+# ------------------------------------------------------------------------------------------------ gaze (deterministic)
+_FACE_APP: Any = None
+
+
+def face_yaws(path: Path) -> list[dict[str, float]] | None:
+    """[{yaw, pitch, width_ratio}] of the faces InsightFace finds (head pose from its 3D landmarks); None when
+    InsightFace / cv2 is not installed or the image cannot be read (the VLM check still runs)."""
+    global _FACE_APP
+    try:
+        import cv2  # noqa: PLC0415
+        if _FACE_APP is None:
+            from insightface.app import FaceAnalysis  # noqa: PLC0415
+            app = FaceAnalysis(name="buffalo_l", allowed_modules=["detection", "landmark_3d_68"],
+                               providers=["CPUExecutionProvider"])
+            app.prepare(ctx_id=-1, det_size=(640, 640))
+            _FACE_APP = app
+        img = cv2.imread(str(path))
+        if img is None:
+            return None
+        out = []
+        for face in _FACE_APP.get(img):
+            pose = getattr(face, "pose", None)
+            if pose is None:
+                continue
+            pitch, yaw, _roll = (float(v) for v in pose)
+            out.append({"yaw": round(yaw, 1), "pitch": round(pitch, 1),
+                        "width_ratio": round(float(face.bbox[2] - face.bbox[0]) / img.shape[1], 3)})
+        return out
+    except Exception:  # noqa: BLE001 -- optional dependency, never a failure
+        return None
+
+
+def lens_gaze_findings(board: dict[str, Any], environ: dict[str, str] | None = None,
+                       yaws: Callable[[Path], list[dict[str, float]] | None] = face_yaws) -> dict[str, dict[str, Any]]:
+    """{shot_id: finding}: a face turned to the lens (|yaw| < LENS_YAW_DEG, |pitch| < 20, face >= 6 % of the width)
+    in a shot whose ledger has nobody looking at the lens.  Empty when disabled or InsightFace is missing."""
+    env = os.environ if environ is None else environ
+    if _clean(env.get(YAW_CHECK_ENV)).lower() == "off":
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for row in board.get("shots") or []:
+        if not row.get("start_state") or row.get("lens_gaze_planned"):
+            continue
+        faces = yaws(Path(row["keyframe"]))
+        if not faces:
+            continue
+        frontal = [f for f in faces if abs(f["yaw"]) < LENS_YAW_DEG and abs(f["pitch"]) < 20
+                   and f["width_ratio"] >= 0.06]
+        if frontal:
+            out[row["shot_id"]] = {"faces": faces, "frontal": frontal}
+    return out
+
+
+def merge_gaze(review: dict[str, Any], gaze: dict[str, dict[str, Any]]) -> None:
+    """The deterministic lens-gaze finding joins the VLM's verdict on that shot (GAZE_AT_LENS, P1)."""
+    for sid, finding in gaze.items():
+        row = review["shots"].setdefault(sid, {"shot_id": sid, "ok": True, "classes": [], "severity": "P3",
+                                               "seen": "", "fix": ""})
+        if "GAZE_AT_LENS" not in row["classes"]:
+            row["classes"].append("GAZE_AT_LENS")
+        row["ok"] = False
+        row["severity"] = "P1" if row["severity"] in ("P2", "P3") else row["severity"]
+        yaw = finding["frontal"][0]["yaw"]
+        row["fix"] = _clean(f"{row.get('fix') or ''} Turn the face that looks into the camera (head yaw {yaw:g} deg) "
+                            "three-quarter toward the person or object it should look at.", 300)
+        row["head_pose"] = finding["faces"]
 
 
 # ------------------------------------------------------------------------------------------------ run
@@ -584,6 +709,9 @@ def run(*, episode: str, editorial: dict[str, Any], contract: dict[str, Any] | N
     if not parsed:
         return finish("REVIEW_FAILED", remaining=[])
     review = normalise_review(parsed, board)
+    gaze = lens_gaze_findings(board, env)
+    merge_gaze(review, gaze)
+    record["head_pose_check"] = {"shots_flagged": sorted(gaze), "enabled": _clean(env.get(YAW_CHECK_ENV)).lower() != "off"}
     record["review"] = {"scenes": review["scenes"], "shots": review["shots"], "continuity": review["continuity"],
                         "unanswered_shots": review["unanswered_shots"]}
     left = cap - record["credits"]["review"] - estimate_credits(model, images=4, prompt_chars=800, res=res)
@@ -604,44 +732,65 @@ def run(*, episode: str, editorial: dict[str, Any], contract: dict[str, Any] | N
             planned = []
     registry_file = path.parent / f"{episode}_STORYBOARD_REPAIR_TRANSACTIONS.json"
     registry = read_json(registry_file, {}) or {"schema": SCHEMA + ".repairs", "episode": episode, "locations": {}}
-    for row in planned:
-        result = repair_one(row, registry, client=client, engine_root=engine_root, out_dir=path.parent,
-                            episode=episode, save=lambda: atomic_json(registry_file, registry), generate=generate)
-        record["credits"]["repair"] = round(record["credits"]["repair"] + float(result.get("cost_credits") or 0.0), 3)
-        entry = {**{k: row[k] for k in ("shot_id", "scene_id", "reference_shot", "classes", "severity", "fix",
-                                        "keyframe", "keyframe_sha256")},
-                 "image_status": result.get("status"), "task_id": result.get("task_id"),
-                 "cost_credits": result.get("cost_credits")}
-        if result.get("status") == "READY" and result.get("path"):
-            entry.update(swap_in(row, Path(result["path"]), originals))
-            entry["outcome"] = "SWAPPED_PENDING_RECHECK"
-        else:
-            entry["outcome"] = "IMAGE_FAILED"
-        repairs.append(entry)
-    swapped = [r for r in repairs if r["outcome"] == "SWAPPED_PENDING_RECHECK"]
-    if swapped:
-        by_id = {row["shot_id"]: row for row in board["shots"]}
-        pairs = [{**r, "place": by_id[r["shot_id"]]["place"]} for r in swapped]
-        rparts: list[dict[str, Any]] = [{"text": recheck_prompt(pairs)}]
-        for r in pairs:
-            rparts += [{"text": f"REFERENCE [{r['reference_shot']}]"},
-                       image_part(jpeg_bytes(Path(by_id[r["reference_shot"]]["keyframe"]))),
-                       {"text": f"EDITED [{r['shot_id']}]"}, image_part(jpeg_bytes(Path(r["keyframe"])))]
-        again = call_vlm(rparts, model=model, res=res, key=key, base_url=base_url, post=post, sleep=sleep)
-        record["credits"]["recheck"] = again.get("credits") or 0.0
-        verdicts = {_clean(x.get("shot")): x for x in (parse_json(again.get("text") or "").get("shots") or [])
-                    if isinstance(x, dict)} if again.get("status") == "OK" else {}
-        record["recheck_call"] = {k: again.get(k) for k in ("status", "http_status", "retries", "usage", "error")}
-        for r in swapped:
-            verdict = verdicts.get(r["shot_id"])
-            if verdict is None and again.get("status") != "OK":
-                r["outcome"] = "REPAIRED"  # the re-check itself failed: keep the edit the reviewer asked for
-                r["recheck"] = "RECHECK_UNAVAILABLE"
-            elif verdict is not None and verdict.get("ok"):
-                r["outcome"], r["recheck"] = "REPAIRED", _clean(verdict.get("note"), 160)
+    by_id = {row["shot_id"]: row for row in board["shots"]}
+    repairs: list[dict[str, Any]] = []
+    for round_no in range(1, MAX_STATE_ROUNDS + 1):
+        if not planned:
+            break
+        this_round: list[dict[str, Any]] = []
+        for row in planned:
+            result = repair_one(row, registry, client=client, engine_root=engine_root, out_dir=path.parent,
+                                episode=episode, save=lambda: atomic_json(registry_file, registry),
+                                generate=generate, round_no=round_no)
+            record["credits"]["repair"] = round(record["credits"]["repair"] + float(result.get("cost_credits") or 0.0),
+                                                3)
+            entry = {**{k: row.get(k) for k in ("shot_id", "scene_id", "reference_shot", "classes", "severity", "fix",
+                                                 "keyframe", "keyframe_sha256")},
+                     "round": round_no, "image_status": result.get("status"), "task_id": result.get("task_id"),
+                     "cost_credits": result.get("cost_credits")}
+            if result.get("status") == "READY" and result.get("path"):
+                entry.update(swap_in(row, Path(result["path"]), originals))
+                entry["outcome"] = "SWAPPED_PENDING_RECHECK"
             else:
-                r["outcome"] = "REVERTED" if revert(r, originals) else "REVERT_FAILED"
-                r["recheck"] = _clean((verdict or {}).get("note"), 160) or "NOT_CONFIRMED"
+                entry["outcome"] = "IMAGE_FAILED"
+            this_round.append(entry)
+        swapped = [r for r in this_round if r["outcome"] == "SWAPPED_PENDING_RECHECK"]
+        if swapped:
+            pairs = [{**r, "place": by_id[r["shot_id"]]["place"],
+                      **({"start_state": by_id[r["shot_id"]]["start_state"]}
+                         if by_id[r["shot_id"]].get("start_state") else {})} for r in swapped]
+            rparts: list[dict[str, Any]] = [{"text": recheck_prompt(pairs)}]
+            for r in pairs:
+                if r.get("reference_shot"):
+                    rparts += [{"text": f"REFERENCE [{r['reference_shot']}]"},
+                               image_part(jpeg_bytes(Path(by_id[r["reference_shot"]]["keyframe"])))]
+                rparts += [{"text": f"EDITED [{r['shot_id']}]"}, image_part(jpeg_bytes(Path(r["keyframe"])))]
+            again = call_vlm(rparts, model=model, res=res, key=key, base_url=base_url, post=post, sleep=sleep)
+            record["credits"]["recheck"] = round(record["credits"]["recheck"] + (again.get("credits") or 0.0), 3)
+            verdicts = {_clean(x.get("shot")): x for x in (parse_json(again.get("text") or "").get("shots") or [])
+                        if isinstance(x, dict)} if again.get("status") == "OK" else {}
+            record[f"recheck_call{'' if round_no == 1 else f'_round{round_no}'}"] = {
+                k: again.get(k) for k in ("status", "http_status", "retries", "usage", "error")}
+            fixed_again = lens_gaze_findings({"shots": [by_id[r["shot_id"]] for r in swapped]}, env)
+            for r in swapped:
+                verdict = verdicts.get(r["shot_id"])
+                if verdict is None and again.get("status") != "OK":
+                    r["outcome"] = "REPAIRED"  # the re-check itself failed: keep the edit the reviewer asked for
+                    r["recheck"] = "RECHECK_UNAVAILABLE"
+                elif verdict is not None and verdict.get("ok") and r["shot_id"] not in fixed_again:
+                    r["outcome"], r["recheck"] = "REPAIRED", _clean(verdict.get("note"), 160)
+                else:
+                    r["outcome"] = "REVERTED" if revert(r, originals) else "REVERT_FAILED"
+                    r["recheck"] = _clean((verdict or {}).get("note"), 160) or (
+                        "STILL_LOOKS_AT_LENS" if r["shot_id"] in fixed_again else "NOT_CONFIRMED")
+        repairs.extend(this_round)
+        # STATE_LEDGER: a start-state / gaze edit the re-check did not confirm gets one more ledger edit (<= 2)
+        left = cap - sum(v for k, v in record["credits"].items() if k != "total")
+        retry_ids = [r["shot_id"] for r in this_round if r["outcome"] in ("REVERTED", "IMAGE_FAILED")
+                     and set(r.get("classes") or []) & set(STATE_CLASSES)]
+        notes = {r["shot_id"]: r.get("recheck") or "" for r in this_round}
+        planned = [{**row, "fix": _clean(f"{row.get('fix') or ''} {notes.get(row['shot_id'], '')}", 300)}
+                   for row in planned if row["shot_id"] in retry_ids][:int(max(0.0, left) // IMAGE_CREDITS)]
     record["repairs"] = repairs
     remaining = remaining_findings(review, repairs)
     status = "REVIEWED" if remaining or repairs else "NO_FINDINGS"

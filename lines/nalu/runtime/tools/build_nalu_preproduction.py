@@ -2450,6 +2450,15 @@ def main() -> int:
         tails = Path(args.real_final_frames).expanduser().resolve() if args.real_final_frames else None
         full = json.loads(plan_path.read_text(encoding="utf-8"))
         order = [u["unit_id"] for u in full["units"]]
+        # CONTINUITY_V1 STATE_LEDGER (owner 2026-11-30): only a same-setup cut-on-action continuation opens on the
+        # previous tail; every other ledger shot opens on its own keyframe drawn from its START state
+        try:
+            import continuity_plan as _cont  # noqa: PLC0415
+            ledger_own = _cont.ledger_own_start_units(full["units"], contract)
+            ledger_tail_of = _cont.ledger_tail_sources(full["units"], contract)
+        except Exception:  # noqa: BLE001 -- no ledger, the wave keeps its tail rule
+            ledger_own, ledger_tail_of = set(), {}
+        own_start_units = own_start_units | ledger_own
         wave_units = []
         for unit in full["units"]:
             if unit["unit_id"] not in ready:
@@ -2457,6 +2466,7 @@ def main() -> int:
             unit = copy.deepcopy(unit)
             idx = order.index(unit["unit_id"])
             prev_id = order[idx - 1] if idx > 0 else None
+            prev_id = ledger_tail_of.get(unit["unit_id"], prev_id)  # a return from a POV cutaway
             if prev_id and tails is not None:
                 tail = tails / f"{prev_id}.png"
                 if tail.is_file():

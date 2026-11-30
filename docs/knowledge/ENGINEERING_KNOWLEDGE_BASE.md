@@ -1779,3 +1779,12 @@ K023 起的条目另带 `evidence`：伴生运行时 runbook 的决策号（如 
 - **实现**：`lines/nalu/runtime/tools/continuity_plan.py`、`lines/nalu/runtime/tools/screenplay_compile.py`、`lines/nalu/runtime/tools/director_pass.py`、`tools/h3_official_ref_prompt.py`、`lines/nalu/runtime/tools/storyboard_review.py`、`tools/lab/snippet_lab.py`
 - **授权**：Owner 2026-11-30「好的」(director-layer round on 0899 E20 S03-S04, lab demo before shipping)
 - **状态**：REFERENCE_IMPLEMENTATION
+
+### K179 — S5
+
+- **规则**：Every CONTINUITY_V1 shot carries a START/END state ledger (doors, each movable prop's holder or place, places a prop has left = empty, positions / posture, gaze target -- never the lens unless scripted). The location plate is the empty room (no movable props, doors in default state). Start frames are drawn from the shot's START state (keyframe 起始状态 rows); only a same-setup cut-on-action continuation (also across a POV cutaway) opens on the previous clip's texture-normalised real tail, every other ledger unit opens on its own keyframe (the S6 wave never binds a tail to it). The pre-video storyboard review checks each frame against its START state (STATE_MISMATCH, GAZE_AT_LENS + an InsightFace head-yaw check; POV inserts and looks at an OTS listener exempt) and edits failing frames against the ledger, <= 2 rounds; the H3 prompt states the start state, gaze and end-state changes.
+- **教训**：0899 E20 demo v1: the S04 start frames came from the master showing the scroll on the shelf (the old man then shelved a second scroll), 阿拾 opened facing the lens at 19 s / 31 s, the door opened at the end of one shot and was shut in the next. Lab v2 with the ledger: see ~/Desktop/NALU短剧工作文件/评审与测试/分镜连贯性改版/说明.md (v2 section).
+- **恢复**：NALU_STORYBOARD_YAW_CHECK=off disables only the head-yaw check; a screenplay without @站位/@接 has no ledger and keeps the previous start-frame behaviour.
+- **实现**：`lines/nalu/runtime/tools/continuity_plan.py`、`lines/nalu/runtime/tools/director_pass.py`、`lines/nalu/runtime/tools/storyboard_review.py`、`lines/nalu/runtime/tools/build_keyframe_manifest.py`、`lines/nalu/runtime/tools/scene_location_still.py`、`lines/nalu/runtime/tools/build_nalu_preproduction.py`、`tools/h3_official_ref_prompt.py`
+- **授权**：Owner review of the CONTINUITY_V1 demo 2026-11-30 (root fix, not patches)
+- **状态**：REFERENCE_IMPLEMENTATION

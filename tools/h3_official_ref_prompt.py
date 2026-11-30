@@ -334,6 +334,27 @@ def continuity_sentences(record: dict[str, Any], labels: dict[str, str], refs: l
     posture = cp.posture_sentence(block, labels)
     if posture:
         out["posture"] = _s(posture)
+    ledger = block.get("state") if isinstance(block.get("state"), dict) else {}
+    if ledger.get("start_en") and key.get("role") != "POV_INSERT":
+        # STATE_LEDGER (owner review 2026-11-30): H3 continues whatever the first frame holds, so the prompt states the
+        # shot's START state from the ledger (positions, facing + gaze target, every prop's hand or place, empty places,
+        # the door) instead of the scene-wide positions / props, and what is different by the last frame
+        facts = [_cont_en(x) for x in ledger["start_en"]]
+        facts = [f for f in facts if f]
+        if facts:
+            out.pop("positions", None)
+            out.pop("props", None)
+            out["start_state"] = _s("At the first frame: " + "; ".join(facts))
+            out["gaze"] = ("From the very first frame each person looks at the person or object named above and keeps "
+                           "the head turned toward them; nobody looks into the camera at any moment.")
+        changes = [_cont_en(x) for x in ledger.get("end_changes_en") or []]
+        changes = [c for c in changes if c]
+        holds = [_cont_en(x) for x in ledger.get("holds_en") or []]
+        holds = [h for h in holds if h]
+        if changes or holds:
+            out["end_state"] = " ".join(x for x in (_s("Throughout the clip: " + "; ".join(holds)) if holds else "",
+                                                    _s("By the last frame: " + "; ".join(changes)) if changes
+                                                    else "") if x)
     if key.get("role") == "POV_INSERT":
         # lab 2026-11-30 (E20 S03-03): positions / posture of the seer made H3 open on a side view of her before
         # cutting into the mirror; a point-of-view insert states only the thing seen and the hand holding it
@@ -534,7 +555,7 @@ def compose(p: Parts) -> str:
     body.extend(_labels(x) for x in p.action_lines[1:first_beat] if x)
     # CONTINUITY_V1: the bridge, the positions / posture state and the props' identity and hands, the key insert
     cont = continuity_sentences(p.records[0], p.label_by_id, refs) if len(p.records) == 1 else {}
-    for key in ("bridge", "positions", "props", "key"):
+    for key in ("bridge", "start_state", "gaze", "positions", "props", "key"):
         if cont.get(key):
             body.append(cont[key])
             ev[f"CONTINUITY.{key.upper()}"] = cont[key].rstrip(".")
@@ -652,6 +673,9 @@ def compose(p: Parts) -> str:
             ev["PHYSICAL.INTERACTION_TOPOLOGY"] = body[-1].rstrip(".")
         else:
             body.append(_labels(line))
+    if cont.get("end_state"):
+        body.append(cont["end_state"])
+        ev["CONTINUITY.END_STATE"] = cont["end_state"].rstrip(".")
     if cont.get("motion"):
         body.append(cont["motion"])
         ev["CONTINUITY.MOTION"] = cont["motion"].rstrip(".")

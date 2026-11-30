@@ -3996,6 +3996,33 @@
       "rule": "SCREENPLAY_V1 scenes declare @站位 (positions, posture, props, set at the first frame), @接 (应 / 入 / 出 / 物 / 姿 per shot: entry and exit are actions in progress, the next shot starts from the previous exit), @关键 (the key visual moment: the compiler adds a POV insert of the thing seen + the seer's reaction) and @过场 (the bridge into a later scene). The compiler walks a per-scene blocking state into prompt_spec.continuity (posture inherited, props keep identity and holder, entrances shown); the director frames the scene's first shot as a MEDIUM_WIDE master; the OFFICIAL_REF_V1 H3 prompt states positions, props in hands, the opening action in progress, the mid-motion exit and the specific posture. Warnings + one SCRIPT_CRAFT_REVISE:CONTINUITY round only; no gate.",
       "lesson": "0899 E20 S03-S04 (owner: 不连贯): 8 static units, the mirror showed the old man's face, seated/standing flips, scroll -> book, beads missing, 陈七 without an entrance. Lab rewrite with CONTINUITY_V1 (9 units, one gpt-image-2 master plate as the room reference for every first frame, H3 480P): see ~/Desktop/NALU短剧工作文件/评审与测试/分镜连贯性改版/说明.md.",
       "recovery": "A screenplay without the markup compiles as before (no continuity block); remove the @站位/@接/@关键/@过场 lines to fall back."
+    },
+    {
+      "id": "K179",
+      "scope": "generalizable",
+      "owner": "DEPLOYMENT_MAINTAINER",
+      "status": "REFERENCE_IMPLEMENTATION",
+      "authority": "Owner review of the CONTINUITY_V1 demo 2026-11-30 (root fix, not patches)",
+      "runtime_gate_added": false,
+      "key": "start-frames-from-per-shot-state-ledger",
+      "stage": "S5",
+      "category": "KEYFRAME",
+      "implementation": [
+        "lines/nalu/runtime/tools/continuity_plan.py",
+        "lines/nalu/runtime/tools/director_pass.py",
+        "lines/nalu/runtime/tools/storyboard_review.py",
+        "lines/nalu/runtime/tools/build_keyframe_manifest.py",
+        "lines/nalu/runtime/tools/scene_location_still.py",
+        "lines/nalu/runtime/tools/build_nalu_preproduction.py",
+        "tools/h3_official_ref_prompt.py"
+      ],
+      "do_not_repeat": "Drawing start frames from a static scene master / plate that already shows a later prop layout, or letting the image model face people to the lens: H3 continues whatever the first frame holds (a second scroll on the shelf, a look into the camera before speaking, a door shut again after it opened).",
+      "failure_code": "START_FRAME_NOT_FROM_SHOT_STATE",
+      "decision_record": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
+      "regression": "tools/tests/test_continuity_plan.py",
+      "rule": "Every CONTINUITY_V1 shot carries a START/END state ledger (doors, each movable prop's holder or place, places a prop has left = empty, positions / posture, gaze target -- never the lens unless scripted). The location plate is the empty room (no movable props, doors in default state). Start frames are drawn from the shot's START state (keyframe 起始状态 rows); only a same-setup cut-on-action continuation (also across a POV cutaway) opens on the previous clip's texture-normalised real tail, every other ledger unit opens on its own keyframe (the S6 wave never binds a tail to it). The pre-video storyboard review checks each frame against its START state (STATE_MISMATCH, GAZE_AT_LENS + an InsightFace head-yaw check; POV inserts and looks at an OTS listener exempt) and edits failing frames against the ledger, <= 2 rounds; the H3 prompt states the start state, gaze and end-state changes.",
+      "lesson": "0899 E20 demo v1: the S04 start frames came from the master showing the scroll on the shelf (the old man then shelved a second scroll), 阿拾 opened facing the lens at 19 s / 31 s, the door opened at the end of one shot and was shut in the next. Lab v2 with the ledger: see ~/Desktop/NALU短剧工作文件/评审与测试/分镜连贯性改版/说明.md (v2 section).",
+      "recovery": "NALU_STORYBOARD_YAW_CHECK=off disables only the head-yaw check; a screenplay without @站位/@接 has no ledger and keeps the previous start-frame behaviour."
     }
   ]
 }

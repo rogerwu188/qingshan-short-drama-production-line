@@ -307,6 +307,10 @@ Every other series keeps the sections above unchanged.
   exchange the listener reacts in frame at least once. Translate the `flow` rows as actions in progress ("is pushing
   the pouch across the table"), never a feeling or the spoken words. Missing pieces come back once as
   `SCRIPT_CRAFT_REVISE:CONTINUITY:<codes>`. Format: `docs/knowledge/SCREENPLAY_FORMAT_V1.md` *Continuity*.
+  State ledger (11-30): give every door / window its state in `@站位` (`门=石阶顶上的木门·关`) and write each change
+  (`@接 景=门:开`, or 推门 in the action) — the next shot starts from it; write `看=人:看谁/看什么` when a character
+  looks at something other than the person they talk to (a mirror, a paper); nobody looks into the camera unless you
+  write `看=X:镜头`. Every prop that moves gets `物=` so the engine knows where it is at each shot's first frame.
 - **Clean action lines (11-26).** Action lines, `@see` and `（画面）` describe acting, intent and visible business --
   never engine rules: no 首帧 / 画面外 / 入画 / 镜头 / 机位 / "不让X进入画面" (the engine handles first frames, framing and
   prop visibility; such clauses are dropped and reported, `SCRIPT_CRAFT_REVISE:RULE_TALK`).  One thing per character
