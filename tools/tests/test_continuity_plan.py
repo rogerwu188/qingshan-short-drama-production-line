@@ -191,3 +191,154 @@ class RenderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --------------------------------------------------------------------------- STATE_LEDGER (owner review 2026-11-30)
+LEDGER_SCRIPT = """
+## S01 暗室 · 夜 · 油灯
+@card goal[阿拾]=拿户籍 | obstacle=陈七追问 | turn=她起身 | type=交易
+@站位 阿拾=坐在案左矮凳上 | 老叟=站在案右 | 物=户籍卷@木架上 | 门=石阶顶上的木门·关
+老叟（对阿拾）：拿去。
+@接 入=老叟伸手去够木架上的户籍卷 | 出=老叟把户籍卷推到阿拾面前，门被推开 | 物=户籍卷@案上 | 景=门:开
+陈七从石阶走下来。
+陈七（对阿拾）：还认得吗？
+@接 入=陈七从敞开的门走下石阶 | 出=陈七停在案尾
+阿拾（对陈七）：认得。
+@接 应=回他 | 入=阿拾拿起户籍卷 | 出=阿拾站起来 | 看=阿拾:户籍卷
+"""
+
+
+def ledger_out():
+    return compile_(LEDGER_SCRIPT)["contract"]["shots"]
+
+
+class LedgerTests(unittest.TestCase):
+    def test_door_and_empty_shelf(self):
+        s1, s2, s3 = ledger_out()
+        st1, st2 = cont(s1)["state"], cont(s2)["state"]
+        self.assertEqual(st1["start"]["set"], {"门": "closed"})
+        self.assertEqual(st1["end"]["set"], {"门": "open"})
+        self.assertEqual(st2["start"]["set"], {"门": "open"})  # the next shot starts from the open door
+        self.assertEqual(st1["start"]["props"]["PROP-S"], {"place": "木架上"})
+        self.assertEqual(st1["start"]["empty_places"], [])
+        self.assertEqual(st2["start"]["empty_places"], ["木架上"])  # the scroll is on the table now
+        self.assertIn("木架上空着，什么都没有", st2["start_zh"])
+        self.assertTrue(any("stays open for the whole clip" in h for h in st2["holds_en"]))  # never shut again
+        self.assertEqual(st1["holds_en"], [])
+        self.assertTrue(any("门" in x and "开着" in x for x in st2["start_zh"]))
+
+    def test_gaze_targets_never_the_lens(self):
+        s1, s2, s3 = ledger_out()
+        p1 = cont(s1)["state"]["start"]["people"]
+        self.assertEqual(p1["CHAR-L"]["gaze"], {"kind": "person", "id": "CHAR-A"})
+        self.assertEqual(p1["CHAR-A"]["gaze"], {"kind": "person", "id": "CHAR-L"})
+        p3 = cont(s3)["state"]["start"]["people"]
+        self.assertEqual(p3["CHAR-A"]["gaze"], {"kind": "prop", "id": "PROP-S"})  # 看= override
+        self.assertEqual(p3["CHAR-C"]["gaze"], {"kind": "person", "id": "CHAR-A"})
+        self.assertFalse(any(row.get("gaze", {}).get("kind") == "lens" for s in (s1, s2, s3)
+                             for row in cont(s)["state"]["start"]["people"].values()))
+
+    def test_prop_handled_in_entry_starts_in_hand(self):
+        script = LEDGER_SCRIPT.replace("@接 应=回他 | 入=阿拾拿起户籍卷 | 出=阿拾站起来 | 看=阿拾:户籍卷",
+                                       "@接 应=回他 | 入=阿拾正把户籍卷塞进衣襟 | 出=阿拾站起来 | 物=户籍卷@阿拾.左手")
+        last = compile_(script)["contract"]["shots"][-1]
+        start = cont(last)["state"]["start"]["props"]["PROP-S"]
+        self.assertEqual(start, {"holder": "CHAR-A", "hand": "left"})  # never also "on the table"
+
+    def test_entrant_starts_in_doorway(self):
+        _s1, s2, _s3 = ledger_out()
+        self.assertIn("石阶顶上的木门", cont(s2)["state"]["start"]["people"]["CHAR-C"]["where"])
+
+    def test_plate_is_empty(self):
+        plate = cont(ledger_out()[0])["plate_en"]
+        self.assertIn("no people and none of the movable props", plate)
+        self.assertIn("closed", plate)
+
+    def test_start_frame_source(self):
+        directed, report = dp.direct(compile_()["contract"], force=True)
+        src = {s["shot_id"]: cont(s).get("start_frame_source") for s in directed["shots"]}
+        self.assertEqual(src["E99-S01-01"], "LEDGER_KEYFRAME")
+        self.assertEqual(src["E99-S01-03"], "LEDGER_KEYFRAME")  # the POV insert: its own frame
+        units = [{"unit_id": f"U{i}", "editorial_shot_ids": [s["shot_id"]]} for i, s in enumerate(directed["shots"])]
+        own = cp.ledger_own_start_units(units, directed)
+        self.assertIn("U0", own)
+        tails = {s["shot_id"]: cont(s).get("start_frame_tail_of") for s in directed["shots"]
+                 if cont(s).get("start_frame_source") == "PREVIOUS_TAIL"}
+        for sid, of in tails.items():  # a continuation only ever starts from the same setup, past a POV insert
+            self.assertNotEqual(of, "E99-S01-03")
+            self.assertTrue(set(cp.ledger_tail_sources(units, directed).values()) <= {u["unit_id"] for u in units})
+
+    def test_h3_states_start_and_end(self):
+        from tools import h3_official_ref_prompt as off
+        s1 = ledger_out()[0]
+        labels = {"CHAR-A": "Ashi", "CHAR-L": "Old Man", "CHAR-C": "Chenqi"}
+        block = dict(cont(s1))
+        block["state"] = {**block["state"],
+                          "start_en": ["Old Man is standing, eyes on Ashi, not looking at the camera",
+                                       "nothing at all is on the shelf (it is empty)", "the door is closed"],
+                          "end_changes_en": ["the door is open by the end"],
+                          "holds_en": ["the window stays closed for the whole clip"]}
+        out = off.continuity_sentences({"spec": {"continuity": block}}, labels, [])
+        self.assertTrue(out["start_state"].startswith("At the first frame: Old Man is standing"))
+        self.assertIn("nobody looks into the camera", out["gaze"])
+        self.assertIn("the door is open by the end", out["end_state"])
+        self.assertIn("Throughout the clip: the window stays closed", out["end_state"])
+        self.assertNotIn("positions", out)
+
+
+class StoryboardLedgerTests(unittest.TestCase):
+    def test_lens_gaze_merge_and_state_repair_without_reference(self):
+        import storyboard_review as sbr
+        board = {"shots": [{"shot_id": "A", "scene_id": "S1", "place": "room", "keyframe": "/x/a.png",
+                            "keyframe_sha256": "0", "start_state": ["Ashi looks at Old Man"]},
+                           {"shot_id": "B", "scene_id": "S1", "place": "room", "keyframe": "/x/b.png",
+                            "keyframe_sha256": "0", "start_state": ["x"], "lens_gaze_planned": True}]}
+        fake = {"/x/a.png": [{"yaw": 3.0, "pitch": 2.0, "width_ratio": 0.2}],
+                "/x/b.png": [{"yaw": 1.0, "pitch": 1.0, "width_ratio": 0.2}]}
+        found = sbr.lens_gaze_findings(board, {}, yaws=lambda p: fake[str(p)])
+        self.assertEqual(sorted(found), ["A"])  # B is scripted to look at the lens
+        self.assertEqual(sbr.lens_gaze_findings(board, {sbr.YAW_CHECK_ENV: "off"}, yaws=lambda p: fake[str(p)]), {})
+        review = {"scenes": {}, "shots": {"A": {"shot_id": "A", "ok": True, "classes": [], "severity": "P3",
+                                                "seen": "", "fix": ""},
+                                          "B": {"shot_id": "B", "ok": True, "classes": [], "severity": "P3",
+                                                "seen": "", "fix": ""}}, "continuity": []}
+        sbr.merge_gaze(review, found)
+        self.assertEqual(review["shots"]["A"]["classes"], ["GAZE_AT_LENS"])
+        self.assertFalse(review["shots"]["A"]["ok"])
+        planned = sbr.plan_repairs(review, board, max_images=4)
+        self.assertEqual([r["shot_id"] for r in planned], ["A"])  # no passing reference needed for a state fix
+        prompt = sbr.repair_prompt(planned[0], planned[0]["fix"])
+        self.assertIn("Ashi looks at Old Man", prompt)
+        self.assertIn("Nobody looks into the camera", prompt)
+
+    def test_label_carries_start_state(self):
+        import storyboard_review as sbr
+        row = {"shot_id": "A", "scene": "S1", "place": "room", "cast": ["阿拾"], "action": "-",
+               "start_state": ["the shelf is empty"]}
+        self.assertIn("planned START state: the shelf is empty", sbr.shot_label(row))
+
+
+class YawExemptionTests(unittest.TestCase):
+    def test_pov_and_ots_target_are_not_lens_gaze(self):
+        import storyboard_review as sbr
+        from pathlib import Path as _P
+        import tempfile
+        shots = []
+        for sid, cast, people, key in (
+                ("POV", [{"character_id": "A", "face_visibility": "FRONT_FACE_VISIBLE"}],
+                 {"A": {"gaze": {"kind": "prop", "id": "M"}}}, {"role": "POV_INSERT"}),
+                ("OTS", [{"character_id": "C", "face_visibility": "FRONT_FACE_VISIBLE"},
+                         {"character_id": "A", "face_visibility": "BACK_AND_SHOULDERS_ONLY"}],
+                 {"C": {"gaze": {"kind": "person", "id": "A"}}, "A": {"gaze": {"kind": "person", "id": "C"}}}, {}),
+                ("TWO", [{"character_id": "C", "face_visibility": "FRONT_FACE_VISIBLE"},
+                         {"character_id": "A", "face_visibility": "THREE_QUARTER_BUST"}],
+                 {"C": {"gaze": {"kind": "person", "id": "A"}}, "A": {"gaze": {"kind": "person", "id": "C"}}}, {})):
+            shots.append({"shot_id": sid, "scene_id": "S1", "prompt_spec": {"cast": cast, "continuity": {
+                "key_moment": key, "state": {"start": {"people": people}, "start_en": ["x"]}}}})
+        with tempfile.TemporaryDirectory() as tmp:
+            for sh in shots:
+                (_P(tmp) / f"{sh['shot_id']}-keyframe-v1.png").write_bytes(b"x")
+            board = sbr.collect({"shots": shots}, {"shots": shots}, _P(tmp))
+        frontal = [{"yaw": 1.0, "pitch": 0.0, "width_ratio": 0.3}]
+        found = sbr.lens_gaze_findings(board, {}, yaws=lambda p: frontal)
+        self.assertEqual(sorted(found), ["TWO"])

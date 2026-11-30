@@ -846,6 +846,40 @@ def _apply_continuity(contract: dict[str, Any], shots: list[dict[str, Any]], idx
             advisories.append(f"KEY_MOMENT_UNCOVERED:{_clean(shots[i].get('shot_id'))}")
 
 
+def _setup(shot: dict[str, Any]) -> tuple[Any, ...]:
+    cast = tuple(sorted((_clean(r.get("character_id")), _clean(r.get("face_visibility")).upper())
+                        for r in _spec(shot).get("cast") or [] if isinstance(r, dict)))
+    plan = _camera_plan(shot)
+    return (_scale(shot), _clean(plan.get("camera_side")), cast)
+
+
+def _apply_start_frame_source(shots: list[dict[str, Any]], applied: list[str]) -> None:
+    """STATE_LEDGER (owner review of the E20 demo, 2026-11-30): where each CONTINUITY_V1 shot's first frame comes from.
+    ``PREVIOUS_TAIL`` -- a cut-on-action continuation in the SAME camera setup (same scale, side and people / face
+    visibility) whose entry carries the previous shot's exit: the previous clip's real tail (texture-normalised by
+    tail_frame_normalize, #344) so the action literally continues; ``LEDGER_KEYFRAME`` -- every other shot: its own
+    keyframe drawn from the ledger's START state (props, doors, positions, gaze) and checked by the storyboard review.
+    A different setup never opens on the previous tail (the tail would carry the old framing / a state the next
+    shot's plan does not have)."""
+    prev = None
+    for shot in shots:
+        block = _continuity(shot)
+        if not block:
+            prev = None
+            continue
+        # a cutaway to a point-of-view insert and back (look -> what is seen -> the same setup again) continues from
+        # the last shot before the insert
+        same_scene = prev is not None and _clean(prev.get("scene_id")) == _clean(shot.get("scene_id"))
+        tail = bool(same_scene and _continuity(prev).get("exit") and block.get("entry")
+                    and _setup(prev) == _setup(shot) and beat_role(shot) != "INSERT")
+        block["start_frame_source"] = "PREVIOUS_TAIL" if tail else "LEDGER_KEYFRAME"
+        if tail:
+            block["start_frame_tail_of"] = _clean(prev.get("shot_id"))
+            applied.append(f"START_FROM_PREVIOUS_TAIL:{_clean(shot.get('shot_id'))}<-{_clean(prev.get('shot_id'))}")
+        if beat_role(shot) != "INSERT":
+            prev = shot
+
+
 # --------------------------------------------------------------------------- silent units policy (E27 2026-11-25)
 #: 1101 E27 S01: 4 of 9 units were silent 2.5-3 s procedure inserts nobody could read.  The screenplay compiler
 #: folds / merges them (screenplay_compile.apply_silent_policy); this pass only reports what is left on any contract
@@ -979,6 +1013,7 @@ def direct(contract: dict[str, Any], *, force: bool = False) -> tuple[dict[str, 
             advisories.append(f"PUSH_IN_UNMARKED:{scene_id}")
     if grammar_decided:
         _apply_cu_mcu_ceiling(out, shots, grammar_decided, applied, advisories)
+    _apply_start_frame_source(shots, applied)
     _apply_cuts(shots, applied, advisories)
     advisories += silent_policy_advisories(shots)
     if unit_min_seconds() <= 2:

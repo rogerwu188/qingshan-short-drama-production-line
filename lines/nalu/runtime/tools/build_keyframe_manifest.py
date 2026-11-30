@@ -1349,6 +1349,10 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
     scene_state = spec.get("scene_state") or {}
     design = spec.get("visual_design") or {}
     see = spec.get("visual") if isinstance(spec.get("visual"), dict) else {}
+    # STATE_LEDGER (CONTINUITY_V1, owner review 2026-11-30): this shot's START state -- where each prop is (and which
+    # places are EMPTY), the door, where each person stands and whom they look at (never the lens)
+    ledger = ((spec.get("continuity") or {}).get("state") or {}) if isinstance(spec.get("continuity"), dict) else {}
+    start_zh = [str(x) for x in ledger.get("start_zh") or [] if str(x).strip()]
     entry_state = str(shot.get("entry_state") or "").strip()
     if not entry_state:
         raise ValueError(f"{shot_id}: entry_state is empty; keyframes have no fallback source")
@@ -1598,6 +1602,8 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         # E27 脑补 (screenplay @see): the stakes made visible (the scene's first shot) and the environment's sensory
         # state -- static facts the still may show; a line with an extend-word or an action leak is dropped
         *([("see_stakes", f"看得见的处境：{see['stakes']}", False)] if see.get("stakes") else []),
+        *([("continuity_start", "起始状态（逐项照画，人物侧身朝向所看的人或物、不看镜头）：" + "；".join(start_zh), True)]
+          if start_zh else []),
         *([("see_environment", f"环境细节：{see['environment']}", False)] if see.get("environment") else []),
         ("blank7", "", True),
         ("reference_head", "【参考图用途（逐张，不得越权）】", True),
