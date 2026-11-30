@@ -328,6 +328,18 @@ class PausedRestartTest(unittest.TestCase):
                 self.assertEqual(er.finish(Path(d), rt, "E19", "a" * 40)["phase"], "STARTED")
             self.assertIsNone(er.pending_restart(rt, "E19"))
 
+    def test_tick_starts_a_paused_restart_only_when_the_episode_was_emptied(self):
+        with tempfile.TemporaryDirectory() as d:
+            rt, eng = Path(d) / "rt", Path(d) / "eng"
+            _write(rt / "series" / "CURRENT_EPISODE", "E19\n")
+            er.save_restart(rt, {"episode": "E19", "pin": "b" * 40, "phase": "ARCHIVED", "archive": "/x"})
+            env = {"NALU_ENGINE_ROOT": str(eng), "NALU_RUNTIME_ROOT": str(rt)}
+            with mock.patch.dict(os.environ, env), mock.patch.object(er, "finish", return_value={"phase": "STARTED"}) as fin:
+                self.assertEqual(cpm.finish_paused_restart()["phase"], "STARTED")
+                _write(rt / "claude_code" / "E19" / "session.json", "{}")
+                self.assertIsNone(cpm.finish_paused_restart())
+            self.assertEqual(fin.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

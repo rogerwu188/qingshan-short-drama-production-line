@@ -1476,7 +1476,8 @@ def finish_paused_restart() -> dict[str, Any] | None:
         engine, runtime = roots()
         ep = current_episode() or ""
         row = engine_restart.pending_restart(runtime, ep) if ep else None
-        if not row or alive(read_json(run_dir(ep) / "session.json").get("pid")):
+        # only an episode the archive emptied (no session): one started any other way is never started again
+        if not row or (run_dir(ep) / "session.json").exists():
             return None
         return engine_restart.finish(engine, runtime, ep, str(row.get("pin") or ""))
     except Exception as exc:  # noqa: BLE001
