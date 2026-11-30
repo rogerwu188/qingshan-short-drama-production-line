@@ -16,6 +16,8 @@ The independent final reviewer is asked SPECIFICALLY, with timestamps, about six
                           nothing before the cut, a line cut before it finishes, cuts far too fast
   QA-CAMERA-WOBBLE        (2026-11-21, KO E05 on device …0080) on a locked-off shot the whole frame / the set moves
                           with a character's small movements (fake handheld, jelly warp)
+  QA-LOCATION-CONSISTENCY (2026-11-30, 1205 E18) one place drawn as different places inside a scene (car / bus)
+  QA-STORY-CONTINUITY     (2026-11-30, 1205 E18) who is where / props / time / cause -> effect / knowledge breaks
 
 Where the engine can measure something for free, the reviewer gets the measurement (``measure``): OCR hits from the
 S7 burned-text scan / verify, the gap between each line's ASR end and the next cut, the cover-band area per burned
@@ -135,6 +137,24 @@ ITEMS: dict[str, dict[str, Any]] = {
                     "words.  measurements.extra_speech lists, per unit, the content words the final-cut ASR heard "
                     "beyond the planned line and the planned sentences it did not hear (free).",
         "s7_fixable": False, "fix_owner": "S6", "craft_item": "C-08"},
+    # 2026-11-30 (1205 E18, line owner: "男女主一会儿在车里，一会在公交车里"): one place drawn as a car, a minivan and a
+    # city bus inside one scene; the family that should stand outside the car window sat inside the bus with her
+    "QA-LOCATION-CONSISTENCY": {
+        "title_zh": "地点不一致：同一场里同一个地点画成了不同的地方（一会轿车一会公交车、车内变车外）",
+        "question": "Inside one scene, is the same place drawn as different places -- a car in one shot and a van or "
+                    "a bus in the next, different seat rows / layout, inside vs outside, a room whose architecture "
+                    "or furniture changes -- or is a place not the one the plan names?  Give each timestamp and what "
+                    "it shows vs the scene's other shots.  measurements.storyboard_review lists what the pre-video "
+                    "storyboard review (S5, on the keyframes) found and could not repair.",
+        "s7_fixable": False, "fix_owner": "S1/S5", "craft_item": "C-06"},
+    "QA-STORY-CONTINUITY": {
+        "title_zh": "故事不连贯：谁在哪、道具、时间、因果、谁知道什么前后对不上",
+        "question": "Does the story stay continuous between consecutive shots and scenes: who is where (inside / "
+                    "outside, someone who left appearing again), who holds which prop, the time of day, cause -> "
+                    "effect from one scene to the next, a character acting on something they cannot know?  Give "
+                    "both timestamps of each break.  measurements.storyboard_review lists the continuity breaks the "
+                    "pre-video storyboard review found on the keyframes.",
+        "s7_fixable": False, "fix_owner": "S1", "craft_item": "C-09"},
 }
 ITEM_IDS = tuple(ITEMS)
 
@@ -552,13 +572,33 @@ def measure_s7_edit(asr: Any, shots: list[dict[str, Any]], timeline: Any = None,
     return out if any(out["counts"].values()) or out.get("pacing") else {}
 
 
+def measure_storyboard_review(record: Any) -> dict[str, Any]:
+    """PRE_VIDEO_STORYBOARD_REVIEW_V1 (storyboard_review.py, S5): what the keyframe review found and did not repair,
+    keyed by shot (the cut's units carry the same shots).  {} when the episode had no review."""
+    if not isinstance(record, dict) or not record.get("status"):
+        return {}
+    rows = []
+    for row in record.get("remaining") or []:
+        if not isinstance(row, dict):
+            continue
+        classes = [str(c) for c in row.get("classes") or []]
+        item = "QA-STORY-CONTINUITY" if any(c in ("STORY_CONTINUITY", "TEXT_AMBIGUOUS") for c in classes) \
+            else "QA-LOCATION-CONSISTENCY"
+        rows.append({"item_id": item, "shots": [row["shot_id"]] if row.get("shot_id") else list(row.get("shots") or []),
+                     "classes": classes, "severity": row.get("severity"), "seen": _clean(row.get("seen"), 160)})
+    repaired = [r.get("shot_id") for r in record.get("repairs") or [] if r.get("outcome") == "REPAIRED"]
+    return {"status": record.get("status"), "remaining": rows[:30], "repaired_shots": repaired} \
+        if rows or repaired else {"status": record.get("status"), "remaining": []}
+
+
 def measure(*, shots: list[dict[str, Any]], asr: Any = None, scan_path: Any = None, verify_path: Any = None,
             ass_path: Any = None, distinctness_path: Any = None, bgm_plan_path: Any = None,
             audio_bed_path: Any = None, s6_wave_state_path: Any = None,
             skin_sheen_dir: Any = None, keyframes_dir: Any = None, release_timeline_path: Any = None,
             performance_cut_path: Any = None, unit_recut_path: Any = None,
             stabilize_summary_path: Any = None, silent_speech_path: Any = None,
-            contract_path: Any = None, grouping_path: Any = None) -> dict[str, Any]:
+            contract_path: Any = None, grouping_path: Any = None,
+            storyboard_review_path: Any = None) -> dict[str, Any]:
     """All free measurements, each best-effort ({} when its input is missing).  Never raises."""
     out: dict[str, Any] = {}
     steps = (
@@ -577,6 +617,7 @@ def measure(*, shots: list[dict[str, Any]], asr: Any = None, scan_path: Any = No
         ("camera_wobble", lambda: measure_camera_wobble(_read(s6_wave_state_path), _read(stabilize_summary_path))),
         ("silent_mouth", lambda: measure_silent_mouth(_read(silent_speech_path))),
         ("extra_speech", lambda: measure_extra_speech(asr, _read(contract_path), _read(grouping_path))),
+        ("storyboard_review", lambda: measure_storyboard_review(_read(storyboard_review_path))),
     )
     for key, fn in steps:
         try:
@@ -595,7 +636,7 @@ MEASUREMENT_ITEM = {"burned_text": "QA-BURNED-TEXT", "masks": "QA-OVERSIZED-MASK
                     "s6_burn_unresolved": "QA-BURNED-TEXT", "skin_sheen": "QA-SKIN-SHEEN-DRIFT",
                     "identity_swap_risk": "QA-LOOKALIKE-CAST", "s7_edit": "QA-EDIT-FRAGMENT",
                     "camera_wobble": "QA-CAMERA-WOBBLE", "silent_mouth": "QA-SILENT-MOUTH",
-                    "extra_speech": "QA-EXTRA-SPEECH"}
+                    "extra_speech": "QA-EXTRA-SPEECH", "storyboard_review": "QA-LOCATION-CONSISTENCY"}
 
 
 def reviewer_request(measurements: dict[str, Any]) -> dict[str, Any]:
@@ -731,6 +772,10 @@ def _measured_findings(measurements: dict[str, Any]) -> list[dict[str, Any]]:
                     "unit_id": row.get("unit_id"),
                     "detail": f"{row.get('unit_id')}: {row.get('verdict')} extra {row.get('extra')} missing "
                               f"{row.get('missing_sentences')}"})
+    for row in (measurements.get("storyboard_review") or {}).get("remaining") or []:
+        out.append({"item_id": row.get("item_id") or "QA-LOCATION-CONSISTENCY", "source": "S5_STORYBOARD_REVIEW",
+                    "detail": f"{','.join(row.get('shots') or [])}: {','.join(row.get('classes') or [])} "
+                              f"{row.get('seen') or ''}".strip()})
     for row in (measurements.get("camera_wobble") or {}).get("measured") or []:
         out.append({"item_id": "QA-CAMERA-WOBBLE", "source": "S6_CAMERA_WOBBLE", "unit_id": row.get("unit_id"),
                     "detail": f"{row.get('unit_id')}: set moved {row.get('excursion_pct')} % of the width with the "

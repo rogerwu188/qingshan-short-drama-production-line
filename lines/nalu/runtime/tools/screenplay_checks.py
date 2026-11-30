@@ -20,8 +20,12 @@ checks measure the SHAPE of templated writing instead:
    text masked (the "<Name> grabs the prop ... in response to the exact line: <line>" family);
 7. ``GENERATOR_SCRIPT_PRESENT:<file>`` -- ``build_<ep>_layers.py`` exists for a SCREENPLAY_V1 episode (the writer
    must not script the content; raised by the pipeline, which knows the file system).
+8. ``LOCATION_AMBIGUOUS:<loc>:<reasons>`` / ``LOCATION_JUMP_IN_SCENE:<scene>:<shot>`` (LOCATION_SPECIFICITY_V1, 1205
+   E18 2026-11-30: "stationary passenger car" with four people rendered as a car, a van and a bus inside one scene,
+   and a line stepped "onto the roadside" inside the interior scene) -- a vehicle place without a concrete type /
+   interior-exterior / seat count, or an action line that leaves an interior place without a new scene.
 
-Severity: INTEGRITY for 1, 5, 6, 7 under ``writer_format: SCREENPLAY_V1`` (never admitted inside the taste loop;
+Severity: INTEGRITY for 1, 5, 6, 7, 8 under ``writer_format: SCREENPLAY_V1`` (never admitted inside the taste loop;
 the S1 integrity loop is bounded and then admits + records, owner rule "never stall the line"); the same codes are
 TASTE (the pacing revise loop) for a BILI_V1 contract written as CONTRACT_JSON.  LEGACY: nothing runs -- the
 caller (``script_pacing_check.evaluate``) only calls ``evaluate`` when ``active(contract)``.
@@ -45,7 +49,7 @@ CYCLE_COVER = 0.6
 MIN_EMOTIONS = 9
 MAX_PAIRS = 4
 INTEGRITY_CODES = frozenset({"SCENE_CARD_REPEATED", "EMOTION_PERIODIC", "ACTION_TEXT_TEMPLATE",
-                             "GENERATOR_SCRIPT_PRESENT"})
+                             "GENERATOR_SCRIPT_PRESENT", "LOCATION_AMBIGUOUS", "LOCATION_JUMP_IN_SCENE"})
 FIXES = {
     "SCENE_CARD_REPEATED": "every scene card is its own: a different goal (what THIS person wants from THAT person "
                            "here), a different obstacle and a different turn -- if two scenes really want the same "
@@ -61,6 +65,12 @@ FIXES = {
                         "now; never assign emotions by rotation or script",
     "ACTION_TEXT_TEMPLATE": "two shots carry the same action sentence with the names / line swapped: write each "
                             "action from that moment (which hand, what object, what changes) -- never a template",
+    "LOCATION_AMBIGUOUS": "give the place one concrete look in CAST_PROPS locations[].description (+ description_en): "
+                          "for a vehicle the type, colour and seat count and which side we are on, e.g. \"Bryson's "
+                          "grey five-seat SUV, interior, rear bench\" -- never \"passenger car\" / \"the car\" / 车里",
+    "LOCATION_JUMP_IN_SCENE": "an action line leaves the scene's interior place (steps onto the roadside, gets out of "
+                              "the car, 下车): end the scene there and start a new ## scene at the new place (its own "
+                              "location row, e.g. LOC-ROADSIDE), or keep the action inside the place",
     "GENERATOR_SCRIPT_PRESENT": "SCREENPLAY_V1: delete the build_<ep>_layers.py generator; write OUTLINE + SCREENPLAY "
                                 "+ CAST_PROPS by hand and run screenplay_compile.py",
 }
@@ -339,6 +349,22 @@ def fallback_share(contract: dict[str, Any]) -> float | None:
     return round(sum(1 for r in marked if _clean(r.get("source")).lower() == "fallback") / len(marked), 3)
 
 
+# --------------------------------------------------------------------------- 8. location specificity
+def location_checks(contract: dict[str, Any]) -> list[str]:
+    """LOCATION_SPECIFICITY_V1 codes over the compiled screenplay_v1 scenes (location_specificity.scene_findings)."""
+    import sys  # noqa: PLC0415
+    if str(_HERE) not in sys.path:
+        sys.path.insert(0, str(_HERE))
+    import location_specificity as _ls  # noqa: PLC0415 -- same directory
+    out: list[str] = []
+    for row in _ls.scene_findings(_scenes(contract)):
+        if row["kind"] == "AMBIGUOUS":
+            out.append(f"LOCATION_AMBIGUOUS:{row['location_id'] or row['scene_id']}:{'+'.join(row['reasons'])}")
+        else:
+            out.append(f"LOCATION_JUMP_IN_SCENE:{row['scene_id']}:{row['shot_id'] or '-'}")
+    return list(dict.fromkeys(out))
+
+
 # --------------------------------------------------------------------------- 7. generator script
 def generator_scripts(episode: str, tools_dir: Path | None = None) -> list[str]:
     folder = Path(tools_dir) if tools_dir else _HERE
@@ -357,6 +383,7 @@ def evaluate(contract: dict[str, Any], *, generator_files: list[str] | None = No
     periodic, emotion_metrics = emotion_periodic(contract)
     shape += periodic + action_templates(contract)
     shape += [f"GENERATOR_SCRIPT_PRESENT:{Path(f).name}" for f in generator_files or []] if sp else []
+    shape += location_checks(contract)
     taste: list[str] = []
     advisory: list[str] = []
     metrics: dict[str, Any] = {"emotion": emotion_metrics, "writer_format": "SCREENPLAY_V1" if sp else
@@ -375,5 +402,5 @@ def evaluate(contract: dict[str, Any], *, generator_files: list[str] | None = No
 
 
 __all__ = ["active", "screenplay", "evaluate", "scene_card_repeats", "emotion_periodic", "periodicity",
-           "action_templates", "detail_checks", "generator_scripts", "similarity", "mask", "fallback_share",
+           "action_templates", "detail_checks", "location_checks", "generator_scripts", "similarity", "mask", "fallback_share",
            "INTEGRITY_CODES", "FIXES"]

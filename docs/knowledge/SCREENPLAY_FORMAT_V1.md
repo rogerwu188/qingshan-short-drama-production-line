@@ -40,7 +40,7 @@ The light YAML is a stdlib subset: block mappings and lists, flow `[...]` / `{..
 
 | Line | Meaning |
 |---|---|
-| `## Snn 地点 · 时间 · 光线` | a scene. The place is matched against `locations[].name` (or `@card location=LOC-…`) |
+| `## Snn 地点 · 时间 · 光线` | a scene. The place is matched against `locations[].name` (or `@card location=LOC-…`). One scene = one place on one side (interior OR exterior); a person who steps out / gets out of the car starts a new scene at the new place (`LOCATION_JUMP_IN_SCENE`). Each `locations[]` row carries `description` (+ `description_en`): one concrete look -- for a vehicle the type, colour, seat count and side, e.g. "Bryson's grey five-seat SUV, interior, rear bench", never "passenger car" / "the car" (`LOCATION_AMBIGUOUS`, LOCATION_SPECIFICITY_V1, 1205 E18). The compile puts it on every shot's `space.location_name` / `location_en` |
 | `@see k=v \| …` | what the viewer must SEE in this scene (E27 脑补): `赌注` (stakes as visible evidence), `关系` (who stands where, who blocks whom), `环境` / `感官` (environment state, sensory specifics), and `<character name>=` that character's own business / behaviour this scene. No faces or looks |
 | `（画面）…` | a concrete visual detail of the shot that follows (objects, positions, light, material, the body) |
 | `@card k=v \| …` | the scene card. `goal[人]` (repeatable), `obstacle`, `turn`, `type`, `source` (`;`-separated source detail quotes), `source_lines`, `mirror_of`, `mood`, `music_stop` |

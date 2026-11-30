@@ -5817,6 +5817,8 @@ def s5_finish_q1(ctx: Ctx, res: StageResult) -> StageResult:
     Split out of stage_s5 so the D-46 no-POST path reaches it without passing through the paid
     submit and its harvest.  First the monologue keyframe reuse copies (CAMERA_GRAMMAR_V1, free).
     """
+    # PRE_VIDEO_STORYBOARD_REVIEW_V1 (1205 E18): one VLM read of the keyframes + cheap image repairs, before Q1
+    res.details["storyboard_review"] = s5_storyboard_review(ctx, res)
     reused = materialise_monologue_reuse_keyframes(ctx)
     if reused:
         res.details["monologue_keyframe_reuse"] = reused
@@ -5844,6 +5846,39 @@ def s5_finish_q1(ctx: Ctx, res: StageResult) -> StageResult:
     # 6) SCENE_LOCATION_STILL_V1 (device 1101 E24): one people-free still per scene place, never blocks
     res.details["scene_location_stills"] = s5_scene_location_stills(ctx, res)
     return res
+
+
+def s5_storyboard_review(ctx: Ctx, res: StageResult) -> dict[str, Any]:
+    """PRE_VIDEO_STORYBOARD_REVIEW_V1 (line owner 2026-11-30, 1205 E18: the leads sat in a car, then a bus, inside one
+    scene, and only the final review on the paid cut saw it).  storyboard_review.py: one Gemini read of every keyframe
+    in shot order (place / cast / props / light / screen direction / story continuity), then one gpt-image-2 Img2Img
+    edit per failing shot whose scene has a passing reference frame (keep the people, put them in the reference's
+    place), one re-check, a failed edit reverted.  Once per episode (the record is reused), before Q1 so Q1 and S6
+    read the repaired keyframes through their usual paths.  ~10 credits at most (NALU_STORYBOARD_REVIEW_BUDGET).
+    Never blocks S5: any failure is recorded and the line goes on; the remaining findings reach the final review."""
+    try:
+        import storyboard_review as _sbr  # noqa: PLC0415 -- same directory
+        p = ctx.p
+        if not _sbr.enabled():
+            return {"status": "DISABLED"}
+        record = read_json(_sbr.record_path(p.preprod, ctx.episode), {}) or {}
+        if record.get("status") in _sbr.DONE_STATES:
+            return {"status": "ALREADY_DONE", "record_status": record.get("status"),
+                    "record": str(_sbr.record_path(p.preprod, ctx.episode))}
+        tool = RT_TOOLS / "storyboard_review.py"
+        common = ["--episode", ctx.episode, "--editorial", p.editorial, "--contract", p.contract,
+                  "--keyframe-dir", p.keyframes, "--preproduction-dir", p.preprod, "--engine-root", ENGINE]
+        planned = int(-(-_sbr.budget() // 1))
+        status, step = ctx.paid_step([VENV, tool, "run", *common], name="s5_storyboard_review", sid="S5",
+                                     planned_credits=planned, dry_argv=[VENV, tool, "plan", *common],
+                                     note="pre-video storyboard review: one VLM read of the keyframes + image repairs",
+                                     timeout=1800)
+        res.steps.append(step)
+        out = qa_json(step) if status == PASS else {}
+        return {**out, "status": out.get("status") or status, "paid_step_status": status, "planned_credits": planned,
+                "record": str(_sbr.record_path(p.preprod, ctx.episode))}
+    except Exception as exc:  # noqa: BLE001 - never blocks S5
+        return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
 
 
 def s5_scene_location_stills(ctx: Ctx, res: StageResult) -> dict[str, Any]:
