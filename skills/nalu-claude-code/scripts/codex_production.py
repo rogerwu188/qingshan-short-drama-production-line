@@ -175,7 +175,10 @@ def reviewer_prompt(episode: str, request: Path, answers: Path, process_id: str,
    QA-SILENT-MOUTH 有人嘴在一张一合像在说话却听不到他的台词（`measurements.silent_mouth` 是引擎静音掉模型人声的时间窗，先看那里；
    抽帧 0.25 s 一帧看嘴，同时量那一段音频）、
    QA-EXTRA-SPEECH 有人多念了剧本外的词（常是舞台说明式的词被念出来，如 underneath）或计划台词缺了一整句（`measurements.extra_speech`
-   是成片 ASR 对照计划台词量出的多出词/缺句，逐个听核实）。画框外伸进来、看不到主人的手/手臂（和角色握手、拉手、递东西）是多出来的人，写进 problems（P1）。
+   是成片 ASR 对照计划台词量出的多出词/缺句，逐个听核实）、
+   QA-LOCATION-CONSISTENCY 同一场里同一个地点画成了不同的地方（一会轿车一会公交车、车内变车外、房间结构变了）、
+   QA-STORY-CONTINUITY 镜头/场之间谁在哪、道具、时间、因果、谁知道什么对不上（`measurements.storyboard_review` 是视频生成前
+   S5 分镜审核在关键帧上发现但没修好的问题，先看那些镜头）。画框外伸进来、看不到主人的手/手臂（和角色握手、拉手、递东西）是多出来的人，写进 problems（P1）。
    `measurements` 里是免费量出来的线索（OCR、尾音距切点、遮挡面积、身份牌相似度、字幕分行、配乐段、S6 皮肤油光/锐化漂移的单元、
    `s7_edit` 碎镜头/不说话的说话人镜头/尾音距切点不足 0.15 s/切在台词中间），逐个用眼睛/听感核实；
    确认的缺陷同时按严重度写进 problems。这一块只记录不拦片。
@@ -421,7 +424,9 @@ def script_reviewer_prompt(episode: str, request: Path, answers: Path, process_i
 
 1. 读审核请求：`{request}`。`reviewer_contract` 的规则、`questionnaire`（每题的 enum）、`observed_fields` 和每个 item 的
    `media[].path`（匿名梗概，sha 已绑定）、`closed_vocabulary`、`scene_labels` 就是你要做的全部。
-2. 从头到尾读完梗概（`media[].path` 指向的文件）再作答。
+2. 从头到尾读完梗概（`media[].path` 指向的文件）再作答。梗概末尾的「Places」列表是剧本声明的每个地点（L1、L2…）的原话和在场人数：
+   逐个判断它是不是一个画得出来、每个镜头都一样的具体地点（车要写清什么车、几座、车内还是车外），每场有没有不换场就跑到别处
+   （比如车内场里有人「走到路边」）；再检查故事连贯：谁在哪、道具在谁手里、时间、场与场的因果、角色知道什么。问题都写进 confusion_points。
 3. 先生成空模板看格式：`{template_cmd}`（它写出 `*_answers_TEMPLATE.json`，那只是模板，不能提交）。
    按模板格式把你自己的答案写到 `{answers}`：
    - `schema` 用模板里的值；删掉模板标记字段 `__NOT_A_REVIEW_FILL_EVERY_NULL__` 和 `_refusal`，`reviewer` = `{SCRIPT_REVIEWER_ID}`，
@@ -496,7 +501,9 @@ SCRIPT_REVIEW_RESPOND_MESSAGE = (
     "S1 的 WRITER_CAPABILITY_STEP_OWED:SCRIPT_REVIEW_* 已由引擎处理：引擎启动的独立剧本审核者已提交审核 {submitted}"
     "（你没有写、也不要改）。现在正式回应：读它的 items[].confusion_points，按 lines/nalu/runtime/tools/script_review.py "
     "写回应 JSON（schema nalu.script_review_writer_responses.v1，responder 写 codex-writer，submitted_sha256 = 该文件 sha256，"
-    "每个困惑点一条 REVISED/EXPLAINED，没有困惑点就 items: []），然后跑 "
+    "每个困惑点一条 REVISED/EXPLAINED，没有困惑点就 items: []；地点/连贯类困惑点按 LOCATION_SPECIFICITY_V1 改："
+    "CAST_PROPS locations[].description(+description_en) 写成唯一具体的地点（车：车型、颜色、几座、车内/车外），"
+    "一场只在一个地点的一侧，人物出车/出门就另起一场新地点），然后跑 "
     "`script_review.py respond --submitted {submitted} --responses <你的回应> --out {report}`，"
     "改了剧本就先改再回应；之后重跑 S1→S3 照常生产。免费，不问线主，不要自己审自己的剧本，不报 BLOCKED。")
 

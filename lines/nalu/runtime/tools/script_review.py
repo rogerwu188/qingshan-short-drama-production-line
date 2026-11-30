@@ -156,7 +156,40 @@ def anonymise(narrative: str) -> dict[str, Any]:
         labels.append(label)
         out.append(("## " + "｜".join([label, *fields])) if fields else ("## " + label))
     return {"synopsis": "\n".join(out).strip() + "\n", "scene_labels": labels,
-            "dropped_preamble_lines": len(dropped)}
+            "dropped_preamble_lines": len(dropped), "location_labels": dict(loc_map)}
+
+
+def places_section(location_labels: dict[str, str], contract: dict[str, Any] | None) -> str:
+    """LOCATION_SPECIFICITY_V1 (1205 E18 2026-11-30): the places the synopsis calls L1, L2 .. in the script's own
+    words, with who is present and the free text check's leads, so the reader can judge whether each place is one
+    concrete place.  '' when the contract carries no screenplay scenes."""
+    scenes = [r for r in ((contract or {}).get("screenplay_v1") or {}).get("scenes") or [] if isinstance(r, dict)]
+    if not scenes or not location_labels:
+        return ""
+    import location_specificity as _ls  # noqa: PLC0415 -- same directory
+
+    by_loc: dict[str, dict[str, Any]] = {}
+    for row in scenes:
+        loc = str(row.get("location_id") or "")
+        if loc not in location_labels:
+            continue
+        entry = by_loc.setdefault(loc, {"place": _ls.place_words(row), "people": 0})
+        entry["people"] = max(entry["people"], len([c for c in row.get("present") or [] if c]))
+    leads: dict[str, list[str]] = {}
+    for row in _ls.scene_findings(scenes):
+        loc = str(row.get("location_id") or "")
+        if row["kind"] == "AMBIGUOUS":
+            leads.setdefault(loc, []).append("text check: " + ", ".join(row["reasons"]))
+        else:
+            leads.setdefault(loc, []).append(f"text check: an action line leaves this place ({row['phrase']!r})")
+    lines = ["", "## Places (as the script declares them)"]
+    for loc, label in sorted(location_labels.items(), key=lambda kv: int(kv[1][1:]) if kv[1][1:].isdigit() else 0):
+        entry = by_loc.get(loc)
+        if not entry:
+            continue
+        lines.append(f"- {label}: {entry['place'] or '(no description)'} -- up to {entry['people']} people present"
+                     + ("; " + "; ".join(dict.fromkeys(leads.get(loc) or [])) if leads.get(loc) else ""))
+    return "\n".join(lines) + "\n" if len(lines) > 2 else ""
 
 
 def synopsis_for(episode: str, narrative: Path | str | None = None) -> tuple[Path, dict[str, Any], str]:
@@ -169,6 +202,14 @@ def synopsis_for(episode: str, narrative: Path | str | None = None) -> tuple[Pat
     result = anonymise(path.read_text(encoding="utf-8"))
     if not result["synopsis"].strip():
         raise SystemExit(f"SCRIPT_REVIEW_SYNOPSIS_EMPTY:{path}")
+    try:  # the places list is advisory: a missing / unreadable contract leaves the synopsis as it was
+        from nalu_qa_common import QaPaths, read_json  # noqa: PLC0415
+        contract = read_json(QaPaths(episode).contract) if not narrative else read_json(
+            path.with_name(path.name.replace("NARRATIVE_CANONICAL", "GENERATION_CONTRACT").replace(".md", ".json")))
+        result["synopsis"] += places_section(result.get("location_labels") or {},
+                                             contract if isinstance(contract, dict) else None)
+    except (Exception, SystemExit):  # noqa: BLE001
+        pass
     target = REVIEWS_ROOT / episode / f"{episode}_{KIND}_synopsis.md"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(result["synopsis"], encoding="utf-8")

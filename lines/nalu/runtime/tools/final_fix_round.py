@@ -179,6 +179,10 @@ ITEM_KIND = {
     "QA-PROP-CONTINUITY": "CONTINUITY",
     "QA-LIGHTING-CONTINUITY": "CONTINUITY",
     "QA-POSITION-CONTINUITY": "CONTINUITY",
+    # 2026-11-30 (1205 E18): recorded, never a paid redo -- the pre-video storyboard review (S5) is where a wrong
+    # place is fixed cheaply; on the cut it goes to the knowledge base
+    "QA-LOCATION-CONSISTENCY": "CONTINUITY",
+    "QA-STORY-CONTINUITY": "STORY",
     "QA-LIPSYNC": "ASR_MISMATCH",
     "QA-VOICE-INCONSISTENT": "VOICE",
     "QA-WRONG-SPEAKER": "VOICE",

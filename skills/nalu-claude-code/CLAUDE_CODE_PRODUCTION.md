@@ -135,7 +135,8 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
 - `<EP>_SCREENPLAY.md`（L2 场景卡 + L3 中文剧本正文，**这是编译输入**）：`## S01 地点 · 时间 · 光线`；`@card goal[人]=… | obstacle=… | turn=… | type=… | source=原著细节;… | mirror_of=- | mood=… | music_stop=…`；
   动作行写「谁的哪只手对什么东西做了什么」；台词 `名字（对谁、怎么说）：台词`；反应拍 `[某人 反应：…]`；道具 `{道具 名 @人.右手 描述}`；无台词镜头行首 `（无声）`；画面细节行首 `（画面）`（描述紧接着的那一镜）；每场一行 `@see 赌注=… | 关系=… | 环境=… | 人名=…`；
   行尾标签 `#揭示:IDENTITY_REVEAL`、`#转折:REVERSAL`、`#爽点:<类型>`、`#结尾`、`#招牌`、`#双关`、`#先物:PROP:名:TILT_UP`、`#反应`（独立无声反应特写，全集 ≤3）。
-- `<EP>_CAST_PROPS.yaml`：cast（id、名字、简称、english_name、面部结构、服装）、props（id、owner、hand、描述）、locations（id、时间、天气、光线、3 件可用陈设、环境声、轴线）、`ledger`（伏笔/回收/回扣/钩子）。
+- `<EP>_CAST_PROPS.yaml`：cast（id、名字、简称、english_name、面部结构、服装）、props（id、owner、hand、描述）、locations（id、时间、天气、光线、3 件可用陈设、环境声、轴线，以及 `description`(+`description_en`)：唯一具体的地点外观——车写清车型、颜色、几座、车内还是车外，如 "Bryson's grey five-seat SUV, interior, rear bench"，不要写 "passenger car"/"the car"/车里）、`ledger`（伏笔/回收/回扣/钩子）。
+- **地点唯一、一场一地（LOCATION_SPECIFICITY_V1，1205 E18：「stationary passenger car」四个人，成片里一会轿车一会公交车）**：一场只在一个地点的一侧（车内/车外、屋内/院子）；人物下车、出门、走到路边，就在那里另起一场（新的 location 行）。S1 检查 `LOCATION_AMBIGUOUS` / `LOCATION_JUMP_IN_SCENE`（完整性），独立剧本审核也会逐场查地点和连贯（谁在哪、道具、时间、因果、谁知道什么）。
 - **非中文系列**（`qingshan.json` `project.language` 为 en 等）：台词、动作行和反应拍正文都写系列语言（英文），不要写中文再翻译；标记词原样保留（`反应`、`道具`、`（无声）`、`（画面）`、`@card`/`@see` 键、`#` 标签）；`<EP>_CAST_PROPS.yaml` 的 `dialogue_language` 写系列语言（样例 E25 的 `zh` 不要照抄）；标记里的人名、道具名用不含空格的简称（`[Mara 反应：…]`、`{道具 brass_token @Mara.右手 …}`），全名写在 CAST_PROPS。
 写法规则（S1 用相似度/周期性/重复度量，不再靠黑名单）：
 - 每场目标、阻力、转折全集不重复（`SCENE_CARD_REPEATED`，完整性）；任意两镜动作文本不雷同（`ACTION_TEXT_TEMPLATE`，完整性）。

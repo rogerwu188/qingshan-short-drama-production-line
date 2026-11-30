@@ -1,0 +1,732 @@
+{
+ "schema": "fixture.e18_storyboard.v1",
+ "note": "1205 E18 (2026-11-30) GENERATION_CONTRACT_v1 trimmed to the two LOC-CAR scenes: 'stationary passenger car', four people; the cut alternated a car, a minivan and a city bus",
+ "episode": "E18",
+ "craft_profile": "BILI_V1",
+ "writer_format": "SCREENPLAY_V1",
+ "scene_states": [
+  {
+   "scene_id": "E18-S01",
+   "location_id": "LOC-CAR",
+   "time_id": "late morning",
+   "time_of_day_state": "late morning",
+   "weather": "晴",
+   "weather_state": "晴",
+   "lighting": "overcast side light",
+   "target_seconds": 44.0,
+   "ambient_life": {
+    "grade": "B",
+    "motion_trend": "stationary passenger car：overcast side light下的细微流动",
+    "first_frame_state": "首帧stationary passenger car已在overcast side light之中",
+    "reaction_progression": "panic→choice推进时stationary passenger car的光影随人物走动变化"
+   },
+   "weather_provenance": {
+    "source_type": "SCREENPLAY",
+    "source_ref": "E18_CAST_PROPS.yaml:LOC-CAR",
+    "visibility_mode": "VISIBLE"
+   }
+  },
+  {
+   "scene_id": "E18-S03",
+   "location_id": "LOC-CAR",
+   "time_id": "early afternoon",
+   "time_of_day_state": "early afternoon",
+   "weather": "晴",
+   "weather_state": "晴",
+   "lighting": "bright daylight",
+   "target_seconds": 16.5,
+   "ambient_life": {
+    "grade": "B",
+    "motion_trend": "stationary passenger car：bright daylight下的细微流动",
+    "first_frame_state": "首帧stationary passenger car已在bright daylight之中",
+    "reaction_progression": "pursuit→cliffhanger推进时stationary passenger car的光影随人物走动变化"
+   },
+   "weather_provenance": {
+    "source_type": "SCREENPLAY",
+    "source_ref": "E18_CAST_PROPS.yaml:LOC-CAR",
+    "visibility_mode": "VISIBLE"
+   }
+  }
+ ],
+ "shots": [
+  {
+   "shot_id": "E18-S01-01",
+   "scene_id": "E18-S01",
+   "location_id": "LOC-CAR",
+   "subspace_id": "grey seats",
+   "blocking": "Matilda leans forward and pulls one knee free.",
+   "prompt_spec": {
+    "space": {
+     "location": "LOC-CAR",
+     "subspace": "grey seats"
+    },
+    "scene_state": {
+     "time": "late morning",
+     "weather": "晴",
+     "light": "overcast side light"
+    },
+    "cast": [
+     {
+      "character": "Matilda",
+      "character_id": "CHAR-MATILDA",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character": "Harley",
+      "character_id": "CHAR-HARLEY",
+      "face_visibility": "THREE_QUARTER_BUST"
+     }
+    ],
+    "action": {
+     "primary_action": "Matilda leans forward and pulls one knee free."
+    },
+    "dialogue": []
+   }
+  },
+  {
+   "shot_id": "E18-S01-02",
+   "scene_id": "E18-S01",
+   "location_id": "LOC-CAR",
+   "subspace_id": "seatbelts",
+   "blocking": "Harley turns his shoulders toward her without touching.",
+   "prompt_spec": {
+    "space": {
+     "location": "LOC-CAR",
+     "subspace": "seatbelts"
+    },
+    "scene_state": {
+     "time": "late morning",
+     "weather": "晴",
+     "light": "overcast side light"
+    },
+    "cast": [
+     {
+      "character": "Harley",
+      "character_id": "CHAR-HARLEY",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character": "Matilda",
+      "character_id": "CHAR-MATILDA",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY"
+     }
+    ],
+    "action": {
+     "primary_action": "Harley turns his shoulders toward her without touching."
+    },
+    "dialogue": []
+   }
+  },
+  {
+   "shot_id": "E18-S01-03",
+   "scene_id": "E18-S01",
+   "location_id": "LOC-CAR",
+   "subspace_id": "dashboard",
+   "blocking": "Matilda unclips the belt with her left hand.",
+   "prompt_spec": {
+    "space": {
+     "location": "LOC-CAR",
+     "subspace": "dashboard"
+    },
+    "scene_state": {
+     "time": "late morning",
+     "weather": "晴",
+     "light": "overcast side light"
+    },
+    "cast": [
+     {
+      "character": "Matilda",
+      "character_id": "CHAR-MATILDA",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character": "Harley",
+      "character_id": "CHAR-HARLEY",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY"
+     }
+    ],
+    "action": {
+     "primary_action": "Matilda unclips the belt with her left hand."
+    },
+    "dialogue": []
+   }
+  },
+  {
+   "shot_id": "E18-S01-04",
+   "scene_id": "E18-S01",
+   "location_id": "LOC-CAR",
+   "subspace_id": "grey seats",
+   "blocking": "Levi folds himself toward the window and clears the middle.",
+   "prompt_spec": {
+    "space": {
+     "location": "LOC-CAR",
+     "subspace": "grey seats"
+    },
+    "scene_state": {
+     "time": "late morning",
+     "weather": "晴",
+     "light": "overcast side light"
+    },
+    "cast": [
+     {
+      "character": "Levi",
+      "character_id": "CHAR-LEVI",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character": "Matilda",
+      "character_id": "CHAR-MATILDA",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY"
+     }
+    ],
+    "action": {
+     "primary_action": "Levi folds himself toward the window and clears the middle."
+    },
+    "dialogue": []
+   }
+  },
+  {
+   "shot_id": "E18-S01-05",
+   "scene_id": "E18-S01",
+   "location_id": "LOC-CAR",
+   "subspace_id": "seatbelts",
+   "blocking": "Bryson signals, brakes, and turns the hazard lights on.",
+   "prompt_spec": {
+    "space": {
+     "location": "LOC-CAR",
+     "subspace": "seatbelts"
+    },
+    "scene_state": {
+     "time": "late morning",
+     "weather": "晴",
+     "light": "overcast side light"
+    },
+    "cast": [
+     {
+      "character": "Bryson",
+      "character_id": "CHAR-BRYSON",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character": "Levi",
+      "character_id": "CHAR-LEVI",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY"
+     }
+    ],
+    "action": {
+     "primary_action": "Bryson signals, brakes, and turns the hazard lights on."
+    },
+    "dialogue": []
+   }
+  },
+  {
+   "shot_id": "E18-S01-06",
+   "scene_id": "E18-S01",
+   "location_id": "LOC-CAR",
+   "subspace_id": "dashboard",
+   "blocking": "Matilda steps onto the roadside, folds at the waist, and takes three measured breaths while Harley stands between her and the open traffic lane.",
+   "prompt_spec": {
+    "space": {
+     "location": "LOC-CAR",
+     "subspace": "dashboard"
+    },
+    "scene_state": {
+     "time": "late morning",
+     "weather": "晴",
+     "light": "overcast side light"
+    },
+    "cast": [
+     {
+      "character": "Matilda",
+      "character_id": "CHAR-MATILDA",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character": "Harley",
+      "character_id": "CHAR-HARLEY",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     }
+    ],
+    "action": {
+     "primary_action": "Matilda steps onto the roadside, folds at the waist, and takes three measured breaths while Harley stands between her and the open traffic lane."
+    },
+    "dialogue": []
+   }
+  },
+  {
+   "shot_id": "E18-S01-07",
+   "scene_id": "E18-S01",
+   "location_id": "LOC-CAR",
+   "subspace_id": "grey seats",
+   "blocking": "Harley holds both palms open at chest height.",
+   "prompt_spec": {
+    "space": {
+     "location": "LOC-CAR",
+     "subspace": "grey seats"
+    },
+    "scene_state": {
+     "time": "late morning",
+     "weather": "晴",
+     "light": "overcast side light"
+    },
+    "cast": [
+     {
+      "character": "Harley",
+      "character_id": "CHAR-HARLEY",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character": "Matilda",
+      "character_id": "CHAR-MATILDA",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY"
+     }
+    ],
+    "action": {
+     "primary_action": "Harley holds both palms open at chest height."
+    },
+    "dialogue": []
+   }
+  },
+  {
+   "shot_id": "E18-S01-08",
+   "scene_id": "E18-S01",
+   "location_id": "LOC-CAR",
+   "subspace_id": "seatbelts",
+   "blocking": "Matilda points once to the front seat, then drops her hand.",
+   "prompt_spec": {
+    "space": {
+     "location": "LOC-CAR",
+     "subspace": "seatbelts"
+    },
+    "scene_state": {
+     "time": "late morning",
+     "weather": "晴",
+     "light": "overcast side light"
+    },
+    "cast": [
+     {
+      "character": "Matilda",
+      "character_id": "CHAR-MATILDA",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character": "Bryson",
+      "character_id": "CHAR-BRYSON",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY"
+     }
+    ],
+    "action": {
+     "primary_action": "Matilda points once to the front seat, then drops her hand."
+    },
+    "dialogue": []
+   }
+  },
+  {
+   "shot_id": "E18-S01-09",
+   "scene_id": "E18-S01",
+   "location_id": "LOC-CAR",
+   "subspace_id": "dashboard",
+   "blocking": "Bryson unlocks the front passenger door and steps aside.",
+   "prompt_spec": {
+    "space": {
+     "location": "LOC-CAR",
+     "subspace": "dashboard"
+    },
+    "scene_state": {
+     "time": "late morning",
+     "weather": "晴",
+     "light": "overcast side light"
+    },
+    "cast": [
+     {
+      "character": "Bryson",
+      "character_id": "CHAR-BRYSON",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character": "Matilda",
+      "character_id": "CHAR-MATILDA",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY"
+     }
+    ],
+    "action": {
+     "primary_action": "Bryson unlocks the front passenger door and steps aside."
+    },
+    "dialogue": []
+   }
+  },
+  {
+   "shot_id": "E18-S03-01",
+   "scene_id": "E18-S03",
+   "location_id": "LOC-CAR",
+   "subspace_id": "grey seats",
+   "blocking": "The car door shuts between Matilda and the family; the window reflects the open gate and the untouched birthday table.",
+   "prompt_spec": {
+    "space": {
+     "location": "LOC-CAR",
+     "subspace": "grey seats"
+    },
+    "scene_state": {
+     "time": "early afternoon",
+     "weather": "晴",
+     "light": "bright daylight"
+    },
+    "cast": [
+     {
+      "character": "Matilda",
+      "character_id": "CHAR-MATILDA",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character": "Joshua",
+      "character_id": "CHAR-JOSHUA",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     }
+    ],
+    "action": {
+     "primary_action": "The car door shuts between Matilda and the family; the window reflects the open gate and the untouched birthday table."
+    },
+    "dialogue": []
+   }
+  },
+  {
+   "shot_id": "E18-S03-02",
+   "scene_id": "E18-S03",
+   "location_id": "LOC-CAR",
+   "subspace_id": "seatbelts",
+   "blocking": "Joshua leans toward the closed window but does not knock.Joshua places one palm on the closed car window.",
+   "prompt_spec": {
+    "space": {
+     "location": "LOC-CAR",
+     "subspace": "seatbelts"
+    },
+    "scene_state": {
+     "time": "early afternoon",
+     "weather": "晴",
+     "light": "bright daylight"
+    },
+    "cast": [
+     {
+      "character": "Joshua",
+      "character_id": "CHAR-JOSHUA",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character": "Matilda",
+      "character_id": "CHAR-MATILDA",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY"
+     }
+    ],
+    "action": {
+     "primary_action": "Joshua leans toward the closed window but does not knock.Joshua places one palm on the closed car window."
+    },
+    "dialogue": []
+   }
+  },
+  {
+   "shot_id": "E18-S03-03",
+   "scene_id": "E18-S03",
+   "location_id": "LOC-CAR",
+   "subspace_id": "dashboard",
+   "blocking": "Matilda keeps her forehead off the window and faces forward.",
+   "prompt_spec": {
+    "space": {
+     "location": "LOC-CAR",
+     "subspace": "dashboard"
+    },
+    "scene_state": {
+     "time": "early afternoon",
+     "weather": "晴",
+     "light": "bright daylight"
+    },
+    "cast": [
+     {
+      "character": "Matilda",
+      "character_id": "CHAR-MATILDA",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character": "Joshua",
+      "character_id": "CHAR-JOSHUA",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY"
+     }
+    ],
+    "action": {
+     "primary_action": "Matilda keeps her forehead off the window and faces forward."
+    },
+    "dialogue": []
+   }
+  },
+  {
+   "shot_id": "E18-S03-04",
+   "scene_id": "E18-S03",
+   "location_id": "LOC-CAR",
+   "subspace_id": "grey seats",
+   "blocking": "Joshua lifts his hand toward the closed passenger window; Matilda presses the lock down before he reaches the glass.",
+   "prompt_spec": {
+    "space": {
+     "location": "LOC-CAR",
+     "subspace": "grey seats"
+    },
+    "scene_state": {
+     "time": "early afternoon",
+     "weather": "晴",
+     "light": "bright daylight"
+    },
+    "cast": [
+     {
+      "character": "Joshua",
+      "character_id": "CHAR-JOSHUA",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character": "Matilda",
+      "character_id": "CHAR-MATILDA",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     }
+    ],
+    "action": {
+     "primary_action": "Joshua lifts his hand toward the closed passenger window; Matilda presses the lock down before he reaches the glass."
+    },
+    "dialogue": []
+   }
+  }
+ ],
+ "screenplay_v1": {
+  "schema": "nalu.screenplay_v1.block.v1",
+  "scenes": [
+   {
+    "scene_id": "E18-S01",
+    "heading": "stationary passenger car · late morning · overcast side light",
+    "location_id": "LOC-CAR",
+    "time_of_day": "late morning",
+    "light": "overcast side light",
+    "set_pieces": [
+     "grey seats",
+     "seatbelts",
+     "dashboard"
+    ],
+    "present": [
+     "CHAR-MATILDA",
+     "CHAR-HARLEY",
+     "CHAR-LEVI",
+     "CHAR-BRYSON"
+    ],
+    "lines": [
+     {
+      "kind": "action",
+      "text": "Matilda leans forward and pulls one knee free.",
+      "subject": "CHAR-MATILDA",
+      "shot_id": "E18-S01-01"
+     },
+     {
+      "kind": "dialogue",
+      "text": "I can't breathe in this seat. Don't tell me to calm down.",
+      "speaker": "CHAR-MATILDA",
+      "shot_id": "E18-S01-01"
+     },
+     {
+      "kind": "reaction",
+      "text": "Harley loosens his grip",
+      "shot_id": "E18-S01-01"
+     },
+     {
+      "kind": "action",
+      "text": "Harley turns his shoulders toward her without touching.",
+      "subject": "CHAR-HARLEY",
+      "shot_id": "E18-S01-02"
+     },
+     {
+      "kind": "dialogue",
+      "text": "I'm sorry, babe. Want me to ask Bry to stop here?",
+      "speaker": "CHAR-HARLEY",
+      "shot_id": "E18-S01-02"
+     },
+     {
+      "kind": "reaction",
+      "text": "Matilda shakes her head",
+      "shot_id": "E18-S01-02"
+     },
+     {
+      "kind": "action",
+      "text": "Matilda unclips the belt with her left hand.",
+      "subject": "CHAR-MATILDA",
+      "shot_id": "E18-S01-03"
+     },
+     {
+      "kind": "dialogue",
+      "text": "Stop the car; I need space, not another hand on me.",
+      "speaker": "CHAR-MATILDA",
+      "shot_id": "E18-S01-03"
+     },
+     {
+      "kind": "reaction",
+      "text": "Harley draws his hand back",
+      "shot_id": "E18-S01-03"
+     },
+     {
+      "kind": "action",
+      "text": "Levi folds himself toward the window and clears the middle.",
+      "subject": "CHAR-LEVI",
+      "shot_id": "E18-S01-04"
+     },
+     {
+      "kind": "dialogue",
+      "text": "I'm moving to the back. Pull over before she climbs over us.",
+      "speaker": "CHAR-LEVI",
+      "shot_id": "E18-S01-04"
+     },
+     {
+      "kind": "reaction",
+      "text": "Matilda braces her palm on the seat",
+      "shot_id": "E18-S01-04"
+     },
+     {
+      "kind": "action",
+      "text": "Bryson signals, brakes, and turns the hazard lights on.",
+      "subject": "CHAR-BRYSON",
+      "shot_id": "E18-S01-05"
+     },
+     {
+      "kind": "dialogue",
+      "text": "I'm stopping now, two minutes from mine. Nobody argues with that.",
+      "speaker": "CHAR-BRYSON",
+      "shot_id": "E18-S01-05"
+     },
+     {
+      "kind": "reaction",
+      "text": "Levi draws his knees aside",
+      "shot_id": "E18-S01-05"
+     },
+     {
+      "kind": "action",
+      "text": "Matilda steps onto the roadside, folds at the waist, and takes three measured breaths while Harley stands between her and the open traffic lane.",
+      "subject": "CHAR-MATILDA",
+      "shot_id": "E18-S01-06"
+     },
+     {
+      "kind": "action",
+      "text": "Harley holds both palms open at chest height.",
+      "subject": "CHAR-HARLEY",
+      "shot_id": "E18-S01-07"
+     },
+     {
+      "kind": "dialogue",
+      "text": "You can stay right here, babe. Nobody's pushing you back inside.",
+      "speaker": "CHAR-HARLEY",
+      "shot_id": "E18-S01-07"
+     },
+     {
+      "kind": "reaction",
+      "text": "Matilda straightens",
+      "shot_id": "E18-S01-07"
+     },
+     {
+      "kind": "action",
+      "text": "Matilda points once to the front seat, then drops her hand.",
+      "subject": "CHAR-MATILDA",
+      "shot_id": "E18-S01-08"
+     },
+     {
+      "kind": "dialogue",
+      "text": "I'll come, but I need the front seat, not another squeeze.",
+      "speaker": "CHAR-MATILDA",
+      "shot_id": "E18-S01-08"
+     },
+     {
+      "kind": "reaction",
+      "text": "Bryson nods",
+      "shot_id": "E18-S01-08"
+     },
+     {
+      "kind": "action",
+      "text": "Bryson unlocks the front passenger door and steps aside.",
+      "subject": "CHAR-BRYSON",
+      "shot_id": "E18-S01-09"
+     },
+     {
+      "kind": "dialogue",
+      "text": "Done. Your birthday gift is a car with room to breathe.",
+      "speaker": "CHAR-BRYSON",
+      "shot_id": "E18-S01-09"
+     },
+     {
+      "kind": "reaction",
+      "text": "Matilda gets in",
+      "shot_id": "E18-S01-09"
+     }
+    ]
+   },
+   {
+    "scene_id": "E18-S03",
+    "heading": "stationary passenger car outside backyard · early afternoon · bright daylight",
+    "location_id": "LOC-CAR",
+    "time_of_day": "early afternoon",
+    "light": "bright daylight",
+    "set_pieces": [
+     "grey seats",
+     "seatbelts",
+     "dashboard"
+    ],
+    "present": [
+     "CHAR-MATILDA",
+     "CHAR-JOSHUA"
+    ],
+    "lines": [
+     {
+      "kind": "action",
+      "text": "The car door shuts between Matilda and the family; the window reflects the open gate and the untouched birthday table.",
+      "subject": "CHAR-MATILDA",
+      "shot_id": "E18-S03-01"
+     },
+     {
+      "kind": "action",
+      "text": "Joshua leans toward the closed window but does not knock.",
+      "subject": "CHAR-JOSHUA",
+      "shot_id": "E18-S03-02"
+     },
+     {
+      "kind": "action",
+      "text": "Joshua places one palm on the closed car window.",
+      "subject": "CHAR-JOSHUA",
+      "shot_id": "E18-S03-02"
+     },
+     {
+      "kind": "dialogue",
+      "text": "Matilda, wait! Can we talk before you go, just us?",
+      "speaker": "CHAR-JOSHUA",
+      "shot_id": "E18-S03-02"
+     },
+     {
+      "kind": "reaction",
+      "text": "Matilda turns the key in the lock",
+      "shot_id": "E18-S03-02"
+     },
+     {
+      "kind": "action",
+      "text": "Matilda keeps her forehead off the window and faces forward.",
+      "subject": "CHAR-MATILDA",
+      "shot_id": "E18-S03-03"
+     },
+     {
+      "kind": "dialogue",
+      "text": "You had your chance when she said it.",
+      "speaker": "CHAR-MATILDA",
+      "shot_id": "E18-S03-03"
+     },
+     {
+      "kind": "reaction",
+      "text": "Joshua lowers his hand",
+      "shot_id": "E18-S03-03"
+     },
+     {
+      "kind": "action",
+      "text": "Joshua lifts his hand toward the closed passenger window; Matilda presses the lock down before he reaches the glass.",
+      "subject": "CHAR-JOSHUA",
+      "shot_id": "E18-S03-04"
+     }
+    ]
+   }
+  ]
+ }
+}

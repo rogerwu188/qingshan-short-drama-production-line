@@ -206,6 +206,10 @@ CLASS_TEXT: dict[str, tuple[str, str]] = {
     "QA-PROP-CONTINUITY": ("B", "同一场内道具不连续：道具位置、数量、状态前后跳变。"),
     "QA-LIGHTING-CONTINUITY": ("B", "同一场内光线不连续：主光方向、色温、昼夜前后镜头不一致。"),
     "QA-POSITION-CONTINUITY": ("B", "同一场内人物站位/左右关系前后跳变（不是走位造成的）。"),
+    # 2026-11-30 (1205 E18): "stationary passenger car" drawn as a car, a minivan and a city bus inside one scene
+    "QA-LOCATION-CONSISTENCY": ("B", "地点不一致：同一场里同一个地点前后画成了不同的地方——车的种类/大小/座位排数变了（轿车↔面包车↔"
+                                     "公交车）、车内变车外、房间的结构/家具/墙色变了，或画面里的地方不是分场表 where 写的那个地方。"
+                                     "每个不一致的镜头单独列，写出它画成了什么、本场其它镜头是什么。P1。"),
     "QA-LOOKALIKE-CAST": ("B", "两个不同角色看起来像同一个人：对照身份卡，脸型、五官、发型发色、年龄感、眼镜/胡子、体型都差不多，"
                                "观众只能靠衣服或站位分清（尤其是同性别、同年龄段、轮流说话的两个人）。start/end 写其中一人出镜的时间，"
                                "evidence 写另一人出镜的时间点和两人相同的特征；同时在 cast_compare 里给结论。"),
@@ -236,6 +240,10 @@ CLASS_TEXT: dict[str, tuple[str, str]] = {
     "CRAFT-OPENING-HOOK": ("D", "开头钩子：前 3 秒没有冲突/揭示/危险，或以空镜、建立镜开场。"),
     "CRAFT-ENDING-HOOK": ("D", "结尾钩子：最后 2-3 秒没有落在揭示或威胁上（解决了、抒情、淡出、无悬念）。"),
     "CRAFT-CLARITY": ("D", "清晰度：观众看不懂谁在说话、谁对谁做了什么、为什么。"),
+    # 2026-11-30 (1205 E18): the family that should stand outside the car window sat inside the bus with her
+    "QA-STORY-CONTINUITY": ("D", "故事不连贯：相邻镜头/相邻场之间对不上——谁在哪（车里还是车外、谁已经离开又出现）、道具在谁手里、"
+                                 "时间（昼夜/光线）、因果（上一场的结果下一场没接上）、角色做了他不可能知道的事。写出前后两个时间点"
+                                 "和对不上的地方。P1。"),
     "CRAFT-EMOTION": ("D", "情绪节拍没落地：该有的反应/情绪高点没拍出来或表演不到位。"),
     # 2026-11-20 (line owner, JA-01 anime E02): characters talk with almost no small movements, and what there is is
     # always the same stock gesture (both hands spread outward)
@@ -398,6 +406,13 @@ def episode_context(episode: str, *, work_root: Path | None = None, assembly: Pa
                    for s in timeline.get("segments") or [] if _num(s.get("output_start")) is not None
                    and _num(s.get("output_end")) is not None}
         scenes: dict[str, dict[str, Any]] = {}
+        # the planned place per scene in words (2026-11-30, 1205 E18): pass B judges "same place across the scene"
+        where: dict[str, str] = {}
+        for shot in contract.get("shots") or []:
+            if isinstance(shot, dict) and str(shot.get("scene_id") or "") not in where:
+                place = _shot_place(shot)
+                if place:
+                    where[str(shot.get("scene_id"))] = place
         for unit in grouping.get("units") or []:
             uid = str(unit.get("unit_id"))
             if uid not in windows:
@@ -409,7 +424,8 @@ def episode_context(episode: str, *, work_root: Path | None = None, assembly: Pa
             ctx["shots"].append({"unit": short_unit(uid), "scene": scene.split("-")[-1], "start": round(a, 1),
                                  "end": round(b, 1), "scale": (unit.get("camera_plan") or {}).get("shot_scale"),
                                  "cast": cast, "beat": anonymise(unit.get("narrative_beat"), names, 90)})
-            row = scenes.setdefault(scene, {"scene": scene.split("-")[-1], "start": a, "end": b, "cast": set()})
+            row = scenes.setdefault(scene, {"scene": scene.split("-")[-1], "start": a, "end": b, "cast": set(),
+                                            **({"where": where[scene]} if where.get(scene) else {})})
             row["start"], row["end"] = min(row["start"], a), max(row["end"], b)
             row["cast"].update(cast)
         ctx["shots"].sort(key=lambda r: r["start"])
@@ -482,6 +498,18 @@ def _humanise_location(loc: Any) -> str:
     return " ".join(w for w in re.split(r"[-_\s]+", raw) if w).lower()[:60]
 
 
+def _shot_place(shot: dict[str, Any]) -> str:
+    """The shot's planned place in words: the authored ``space.location_en`` / ``location_name`` (screenplay compile,
+    LOCATION_SPECIFICITY_V1) when it has one, else the location id made readable."""
+    spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
+    space = spec.get("space") if isinstance(spec.get("space"), dict) else {}
+    for key in ("location_en", "location_name"):
+        text = " ".join(str(space.get(key) or "").split())
+        if text:
+            return text[:80]
+    return _humanise_location(shot.get("location_id") or spec.get("location_id") or space.get("location"))
+
+
 def _prop_names(props: Any) -> list[str]:
     out = []
     for row in props if isinstance(props, list) else []:
@@ -544,7 +572,7 @@ def plan_units(contract: dict[str, Any] | None, grouping: dict[str, Any] | None,
                 actions.append(action)
             props += [x for x in _prop_names(spec.get("props") or shot.get("props")) if x not in props]
             lines += _dialogue_lines(spec)
-            place = _humanise_location(shot.get("location_id") or spec.get("location_id"))
+            place = _shot_place(shot)
             if place and place not in places:
                 places.append(place)
         window = windows.get(uid)
@@ -828,12 +856,15 @@ def build_pass_prompt(pid: str, *, duration: float, context: dict[str, Any] | No
              "），检查每个镜头里每个角色是否就是卡上的人；在每一场内部检查服装颜色、发型、配饰、道具、光线方向和色温、"
              "人物站位是否前后一致；不同角色是否长得几乎一样——把本集所有同性别角色两两对比（脸型、五官、发型发色、年龄感、"
              "眼镜/胡子、体型），只靠衣服才能分清的就是 QA-LOOKALIKE-CAST。没有身份卡的角色（配角）按他在本集第一次出场的样子作为基准。"
+             "分场表的 where 是每场计划的地点：逐场检查同一场的所有镜头是不是同一个地方（车的种类和大小、座位排数、车内/车外、"
+             "房间结构），不是就报 QA-LOCATION-CONSISTENCY。"
              "身份卡写了 gender 和 age：逐个角色核对画面里的性别特征和年龄感——女性角色有胡子/八字胡、男性角色被画成女性、"
              "卡上 50 岁的人画成 20 多岁（或反过来）都报 QA-IDENTITY-MISMATCH，至少 P1，不要当成妆造粗糙报 OTHER/P3。",
         "C": "声音专审：认真听完整条音轨并看口型。逐句检查口型同步、每个角色前后声音是否一致且符合性别年龄、说话人是否对、"
              "句尾是否被切或没有自然停顿、相邻台词响度是否跳变、背景音乐起停是否生硬、音效是否缺失或突兀、音频瑕疵。",
         "D": "导演/剪辑专审：按分镜表逐镜头判断它有没有交代它的剧情节拍，镜头语法是否成立，每个节拍的节奏，"
-             "开头 3 秒钩子、结尾钩子，观众能否看懂谁/做什么/为什么，情绪节拍是否落地，字幕是否好读。节奏优先。",
+             "开头 3 秒钩子、结尾钩子，观众能否看懂谁/做什么/为什么，情绪节拍是否落地，字幕是否好读；"
+             "并检查镜头之间、场与场之间故事是否连贯（谁在哪、道具、时间、因果、谁知道什么）。节奏优先。",
         "E": "片尾高帧率复查：这是全集最后一段，按高帧率逐帧看、带声音听。逐个镜头检查：是否有一串很短（约 2 秒以内）的碎镜头"
              "接连切换、和前面剧情脱节（像被拼到片尾的蒙太奇）；没有字幕的地方是否有人在说话或发出含混不清的人声；"
              "固定机位里背景是否抖动、推拉；人物是否在镜头内变脸/变成另一个人、身体变形；画面里有没有多余的字；"

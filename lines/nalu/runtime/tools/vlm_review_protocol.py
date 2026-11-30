@@ -532,6 +532,22 @@ QUESTIONNAIRES["script_review"] = {
         "question": "Can you tell the people and places apart as the text introduces them, "
                     "without a cast list?  NOT_APPLICABLE when the episode is a single "
                     "character in a single place."},
+    # LOCATION_SPECIFICITY_V1 (1205 E18 2026-11-30, line owner: "男女主一会儿在车里，一会在公交车里"): "stationary
+    # passenger car" with four people became a car, a van and a bus; one line stepped onto the roadside inside it
+    "places_concrete_and_stable": {
+        "enum": PFN, "maps_to": ["script_review.place_clarity"],
+        "question": "Read the 'Places' list and every scene: is each place ONE concrete place you would picture the "
+                    "same way in every shot (for a vehicle: what kind, how many seats, inside or outside), does it fit "
+                    "the people in it, and does each scene stay in its place -- nobody steps outside, into the street "
+                    "or into another room without the text starting a new scene there?  FAIL and list each case in "
+                    "confusion_points (scene label, which place, what is ambiguous or where it jumps).  "
+                    "NOT_APPLICABLE only when the synopsis declares no places."},
+    "story_continuity_holds": {
+        "enum": PF, "maps_to": ["script_review.continuity"],
+        "question": "Is the story continuous from beat to beat and scene to scene: who is where (inside / outside, "
+                    "who already left), who holds which prop, the time of day, cause -> effect between scenes, and "
+                    "what each character knows (nobody acts on something they have not learned)?  FAIL and list each "
+                    "break in confusion_points with its scene label."},
     "no_p0_p1_confusion": {
         "enum": PF, "maps_to": ["script_review.confusion"],
         "question": "Is the text free of a blocking confusion — a scene you cannot follow at "
@@ -816,6 +832,10 @@ def _script_reviewer_contract() -> dict[str, Any]:
             "question in your own words and why the text left it open.",
             "Do not score the script and do not count questions the text raises and then "
             "answers inside the same scene.",
+            "Check the places and the continuity explicitly: every place one concrete place (a vehicle's kind, "
+            "seats, inside or outside), no scene that jumps to another place without a new scene, and who is where, "
+            "props, time of day, cause and effect and each character's knowledge consistent across scenes.  The "
+            "'Places' list's text-check leads are hints, not verdicts.",
         ],
     }
 

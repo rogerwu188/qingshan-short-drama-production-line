@@ -54,7 +54,8 @@ _NUM_RE = re.compile(r"-?\d+(?:\.\d+)?")
 QA_DEFECT_CRAFT_ITEMS = {"QA-BURNED-TEXT": "C-04", "QA-DIALOGUE-TAIL-CUT": "C-08", "QA-OVERSIZED-MASK": "C-13",
                          "QA-LOOKALIKE-CAST": "C-12", "QA-SUBTITLE-WRAP": "S-08", "QA-BGM-DISCONTINUOUS": "C-16",
                          "QA-SKIN-SHEEN-DRIFT": "C-12", "QA-EDIT-FRAGMENT": "C-08",
-                         "QA-CAMERA-WOBBLE": "C-12", "QA-SILENT-MOUTH": "C-08", "QA-EXTRA-SPEECH": "C-08"}
+                         "QA-CAMERA-WOBBLE": "C-12", "QA-SILENT-MOUTH": "C-08", "QA-EXTRA-SPEECH": "C-08",
+                         "QA-LOCATION-CONSISTENCY": "C-06", "QA-STORY-CONTINUITY": "C-09"}
 
 #: what the author is told about the optional beat_role field (S7 cuts reactions to their v1 length from it)
 BEAT_ROLE_LINE = ("爽点表里的镜头填 `prompt_spec.beat_role`：SETUP 铺垫 | PAYOFF 爽点 | REACTION 爽点后的反应；"

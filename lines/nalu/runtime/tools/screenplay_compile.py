@@ -817,6 +817,10 @@ def _scene_id(episode: str, num: str) -> str:
     return f"{episode}-{num}"
 
 
+def _has_cjk(text: str) -> bool:
+    return any("\u3400" <= ch <= "\u9fff" for ch in str(text or ""))
+
+
 def _resolve_location(scene: dict[str, Any], locations: list[dict[str, Any]]) -> dict[str, Any]:
     wanted = _clean(scene["card"].get("location"))
     for row in locations:
@@ -1384,6 +1388,12 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         loc_id = _clean(loc.get("id")) or f"LOC-{scene['num']}"
         loc_name = _clean(loc.get("name")) or scene.get("location_name") or loc_id
         set_pieces = [_clean(x) for x in loc.get("set_pieces") or [] if _clean(x)]
+        # LOCATION_SPECIFICITY_V1 (1205 E18 2026-11-30): the place's concrete look ("Bryson's grey five-seat SUV,
+        # interior") reaches every shot's space as words -- a bare id / name ("stationary passenger car") let the
+        # image and video models alternate a car and a bus inside one scene
+        loc_desc = _clean(loc.get("description"))
+        loc_words_en = (_clean(loc.get("description_en")) or _clean(loc.get("name_en"))
+                        or next((w for w in (loc_desc, loc_name) if w and not _has_cjk(w)), ""))
         ambience = _clean(loc.get("ambience")) or f"{loc_name}的环境声"
         if not _clean(loc.get("ambience")):
             warnings.append(f"LOCATION_AMBIENCE_FALLBACK:{loc_id}")
@@ -1806,7 +1816,9 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             if push:
                 turn_shots.setdefault(sid, (shot_id, actor or speaker))
             spec: dict[str, Any] = {
-                "space": {"location": loc_id, "subspace": piece},
+                "space": {"location": loc_id, "subspace": piece,
+                          **({"location_name": loc_desc or loc_name} if (loc_desc or loc_name) != loc_id else {}),
+                          **({"location_en": loc_words_en} if loc_words_en else {})},
                 "scene_state": {"time": time_of_day, "weather": weather, "light": light},
                 "cast": cast_rows,
                 "dialogue": dialogue,
@@ -1954,6 +1966,8 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 errors.append(f"SCENE_CARD_FIELD_MISSING:{scene['num']}:{key}")
         scene_plan.append(plan_row)
         block_scenes.append({"scene_id": sid, "heading": scene["heading"], "location_id": loc_id,
+                             "location_name": loc_name, "location_description": loc_desc,
+                             **({"location_en": loc_words_en} if loc_words_en else {}),
                              "time_of_day": time_of_day, "light": light, "weather": weather,
                              "set_pieces": set_pieces, "present": present, "card": {k: v for k, v in plan_row.items()
                                                                                        if k != "scene_id"},

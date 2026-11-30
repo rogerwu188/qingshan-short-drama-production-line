@@ -216,11 +216,17 @@ def generate_one(row: dict[str, Any], registry: dict[str, Any], *, client: Any, 
                  out_dir: Path, episode: str, wait_seconds: float = DEFAULT_WAIT_SECONDS,
                  sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic,
                  save: Callable[[], None] = lambda: None, prompt: str | None = None, task_key: str | None = None,
-                 out_path: Path | None = None, intent_extra: dict[str, Any] | None = None) -> dict[str, Any]:
+                 out_path: Path | None = None, intent_extra: dict[str, Any] | None = None,
+                 reference_paths: list[Path | str] | None = None) -> dict[str, Any]:
     """Resume / submit / poll one location.  ``registry`` is mutated (the caller persists it via ``save``).
 
     ``prompt`` / ``task_key`` / ``out_path`` / ``intent_extra`` let another single-image Img2Img job reuse the same
-    durable path (burn_clean_start_frame.py, 2026-11-27); omitted, everything is exactly the location still."""
+    durable path (burn_clean_start_frame.py, 2026-11-27); omitted, everything is exactly the location still.
+    ``reference_paths`` (storyboard_review.py, 2026-11-30): the images sent, in order (default: the source keyframe
+    alone); their shas are bound into the fingerprint and the intent."""
+    refs = [Path(str(r)) for r in reference_paths] if reference_paths else [Path(row["source_keyframe"])]
+    ref_shas = ([row["source_keyframe_sha256"]] if not reference_paths
+                else [sha256_file(r) for r in refs])
     location = row["location_id"]
     entry = registry.setdefault("locations", {}).setdefault(location, {"attempts": []})
     entry.update({k: row[k] for k in ("scene_ids", "source_shot_id", "source_keyframe", "source_keyframe_sha256")})
@@ -255,12 +261,12 @@ def generate_one(row: dict[str, Any], registry: dict[str, Any], *, client: Any, 
     prompt_sha = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
     task_key = task_key or f"{TASK_PREFIX}__{safe_key(location)}"
     try:
-        prepared = client.prepare_request(prompt=prompt, reference_paths=[row["source_keyframe"]], aspect_ratio="9:16",
+        prepared = client.prepare_request(prompt=prompt, reference_paths=[str(r) for r in refs], aspect_ratio="9:16",
                                           task_key=task_key)
     except Exception as exc:  # noqa: BLE001 -- pre-intent: nothing POSTed, nothing charged
         return {"location_id": location, "status": "PREPARE_FAILED", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
     fingerprint = hashlib.sha256(json.dumps({"task": task_key, "prompt_sha256": prompt_sha, "attempt": attempt_no,
-                                             "reference_sha256": [row["source_keyframe_sha256"]],
+                                             "reference_sha256": ref_shas,
                                              "model": client.MODEL, "resolution": prepared["resolution"]},
                                             sort_keys=True).encode("utf-8")).hexdigest()
     tx_path = Path(engine_root) / "workflow" / "tasks" / IMAGE_STORE_DIRNAME / episode / f"{task_key}__{fingerprint[:16]}.json"
@@ -268,7 +274,7 @@ def generate_one(row: dict[str, Any], registry: dict[str, Any], *, client: Any, 
         "schema": "qingshan.giggle_submit_transaction.v1", "episode": episode, "task_key": task_key,
         "attempt_id": str(uuid.uuid4()), "submission_fingerprint": fingerprint, "state": "INTENT_RECORDED",
         "intent_recorded_at": utc_now(), "model": getattr(client, "LOGICAL_MODEL", client.MODEL),
-        "prompt_sha256": prompt_sha, "reference_image_sha256s": [row["source_keyframe_sha256"]],
+        "prompt_sha256": prompt_sha, "reference_image_sha256s": ref_shas,
         "endpoint": "hopsapi:/router/task/create", "retry_guard": "DO_NOT_RESUBMIT_UNTIL_LEDGER_RECONCILED",
         **({"scene_location_still": True, "location_id": location} if intent_extra is None else dict(intent_extra)),
         "still_attempt": attempt_no, **client.intent_fields(prepared),
