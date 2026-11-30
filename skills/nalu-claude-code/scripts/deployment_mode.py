@@ -147,10 +147,19 @@ def codex_section(root: Path | None = None) -> str:
     if not is_single(root):
         return ""
     x2c = x2c_api_mode(root)
+    try:  # a ROAN order (roan_job.py): the cut goes to ROAN, nothing is published to X2C
+        import roan_job  # noqa: PLC0415
+        if roan_job.active(Path(root) if root else runtime()):
+            x2c = "off"
+    except Exception:  # noqa: BLE001
+        pass
     lines = ["## 单机模式（线主 2026-11-25）",
              "- 原著只用用户提供的文件（`$NALU_RUNTIME_ROOT/sources/<作品>/delivered/` 及其入库结果）：不上网搜索或抓取、"
              "不自选公版书、不写原创大纲兜底；派单指向的原著缺失或不全时，最后一行输出 "
              f'`NALU_STATUS: {{"state":"BLOCKED","note":"{SOURCE_REQUIRED_REASON}：<缺什么>"}}` 停下，等用户补发。']
+    if x2c == "off":
+        lines.append("- 本剧是 ROAN 平台订单（`series/ROAN_JOB.json`）：**不发行 X2C**，简报不写 genre、不跑 `publish_x2creel.py "
+                     "categories`；每集成片由系统交付给 ROAN，下一集由 ROAN 每天放行一集后系统自动接续。")
     if x2c == "open":
         lines.append("- X2C 走旧 open-api（用户自己的 X2C 账号，无设备矩阵）：生产简报必须写 `genre`（先跑 "
                      "`publish_x2creel.py categories --lang <剧集语言>`，把选中项的显示名 name 逐字复制）和 `genre_lang`（zh|en），"

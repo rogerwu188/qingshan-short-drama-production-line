@@ -1468,6 +1468,22 @@ def note(line: str) -> None:
         fh.write(f"- {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%MZ')} {line}\n")
 
 
+def finish_paused_restart() -> dict[str, Any] | None:
+    """An engine restart archived while the line was paused starts its episode on the first unpaused tick
+    (engine_restart.finish leaves a paused line alone).  Never raises."""
+    try:
+        import engine_restart  # noqa: PLC0415
+        engine, runtime = roots()
+        ep = current_episode() or ""
+        row = engine_restart.pending_restart(runtime, ep) if ep else None
+        # only an episode the archive emptied (no session): one started any other way is never started again
+        if not row or (run_dir(ep) / "session.json").exists():
+            return None
+        return engine_restart.finish(engine, runtime, ep, str(row.get("pin") or ""))
+    except Exception as exc:  # noqa: BLE001
+        return {"phase": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+
+
 def episode_key(ep: str) -> tuple[int, str]:
     m = re.search(r"(\d+)", ep)
     return (int(m.group(1)) if m else 0, ep)
@@ -1524,6 +1540,9 @@ def publish_next() -> dict[str, Any] | None:
     present, else <EP>_final_9x16.mp4; the result carries published_video / published_variant."""
     _, runtime = roots()
     sys.path.insert(0, str(HERE))
+    import roan_job  # noqa: E402
+    if roan_job.active(runtime):  # a ROAN order (phase 2, 2026-11-30): X2C off, the cut goes to ROAN (deliver_tick)
+        return None
     import publish_x2creel as px  # noqa: E402
     import publish_x2c_matrix as mx  # noqa: E402
     matrix = mx.matrix_mode()  # X2C 设备矩阵 API: clean final, series_key + episode_number from the brief
@@ -1864,6 +1883,15 @@ def tick(system: bool = False) -> dict[str, Any]:
     if (runtime / "series" / "PAUSED").exists():
         res["reason"] = "PAUSED"
         return res
+    sys.path.insert(0, str(HERE))
+    restarted = finish_paused_restart()
+    if restarted:
+        did.append(f"engine_restart:{restarted.get('phase')}")
+    import roan_job  # noqa: PLC0415  (ROAN order: upload a finished episode for the ROAN service)
+    roan = roan_job.deliver_tick(sys.modules[__name__])
+    if roan:
+        did.append(f"roan_deliver:{roan.get('episode') or roan.get('error')}")
+        res["roan_delivery"] = roan
     modified = engine_modification()
     if modified:
         seen = runtime / "engine_patches" / ".reported"
@@ -2050,6 +2078,11 @@ def tick(system: bool = False) -> dict[str, Any]:
     elif state == "FINAL_CUT_READY" or state == "SERIES_DONE":
         if state == "SERIES_DONE" or (runtime / "series" / "SERIES_DONE").exists():
             res["reason"] = "SERIES_DONE"
+            return res
+        import roan_job  # noqa: PLC0415
+        gate = roan_job.next_episode_gate(runtime, ep)
+        if gate:  # ROAN order: the service releases one episode per UTC day; the job ends at its episode count
+            res["reason"] = gate
             return res
         last = session.get("next_episode_attempt_at")
         if last and _hours_since(last) < 1:

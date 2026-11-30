@@ -1,0 +1,721 @@
+#!/usr/bin/env python3
+"""ROAN job mode: one ROAN creative order (brief) produced as a new series on this device (phase 2, 2026-11-30).
+
+The ROAN service (nalu-roan on the fleet box) dispatches an accepted brief to a device as the fleet command
+``roan_job_start``; everything here is system code (no model) run by fleet_sync / the system tick:
+
+* ``start_job``   download the customer's script text and cast photos (https, sha256-checked) -> stop the episode in
+  flight -> PARK the current series (the whole runtime root and every per-episode engine artefact are MOVED, never
+  deleted, to ``~/nalu_archive/series_<UTC>_<title>/`` with manifest.json + restore_hint) -> fresh runtime (the
+  same bootstrap setup_host.sh does; credentials copied) -> single mode -> the script as the user-delivered source
+  (``sources/<title>/delivered/script.txt``, intake_source_text.py) -> cast photos in ``sources/<title>/cast/`` ->
+  ``series/ROAN_JOB.json`` -> E01 dispatch (target_seconds, dialogue_language, faithful-to-the-user-script rules,
+  cast role -> character photo mapping, X2C off) -> ``codex_production.py start``.
+* ``deliver_tick`` (every tick while a job is active) a finished episode (FINAL_CUT_READY with its deliverable,
+  or a RELEASE_HELD episode's newest assembly cut, flagged ``held``) is uploaded to HopsAPI file storage (free,
+  the line's key, like review_upload) and listed in ``ROAN_JOB.json`` ``deliveries``; the fleet report carries
+  them (``status.roan``) and the ROAN service copies the file to our delivery storage and reports
+  episode.delivered.  One upload per tick; an expired, unreceived upload is sent again.
+* ``release`` (fleet ``roan_release``) the service releases the next episode (one per UTC day) and lists what it
+  received; the tick starts episode N+1 only when N+1 <= released_through and N+1 <= episodes.
+* ``stop_job`` (fleet ``roan_job_stop``) the episode in flight is stopped, the job marked STOPPED and the line
+  paused (job.failed / cancelled on the service side).
+* X2C publishing is OFF while a job is active (codex_production.publish_next returns early).
+
+Restore the parked series: stop the job, move ``<archive>/runtime`` back to ``$NALU_RUNTIME_ROOT`` and each
+``moved[].dst`` back to its ``src`` (manifest.json).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+SCHEMA = "nalu.roan_job.v1"
+JOB_FILE = "ROAN_JOB.json"
+JOB_RE = re.compile(r"job_[A-Za-z0-9_\-]{4,64}")
+ACCOUNT_RE = re.compile(r"ra_[A-Za-z0-9_\-]{1,64}")
+SHA_RE = re.compile(r"[0-9a-f]{64}")
+ROLES = ("male_lead", "female_lead", "male_second", "female_second", "supporting")
+ROLE_ZH = {"male_lead": "男主", "female_lead": "女主", "male_second": "男二", "female_second": "女二",
+           "supporting": "配角"}
+PHOTO_EXT = {"jpeg": ".jpg", "jpg": ".jpg", "png": ".png", "webp": ".webp"}
+EP_RE = re.compile(r"[A-Z]{1,3}\d{2,4}")
+MAX_SCRIPT_BYTES = 8 * 1024 * 1024
+MAX_PHOTO_BYTES = 16 * 1024 * 1024
+MAX_CUT_BYTES = 400 * 1024 * 1024
+FETCH_TIMEOUT = 60
+UPLOAD_PATH = "nalu-roan"
+USER_AGENT = "nalu-roan-device/1"
+SINGLE_LINE_WORK = "短剧工作流"
+#: runtime entries that are this machine's, not the series': copied into the fresh runtime
+KEEP_CREDENTIALS = "credentials"
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def utc_stamp() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def read_json(path: Path) -> Any:
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def job_path(runtime: Path) -> Path:
+    return Path(runtime) / "series" / JOB_FILE
+
+
+def load_job(runtime: Path) -> dict[str, Any]:
+    data = read_json(job_path(runtime))
+    return data if isinstance(data, dict) and data.get("schema") == SCHEMA else {}
+
+
+def active(runtime: Path) -> dict[str, Any]:
+    """The active job ({} when none): X2C off, release gating and delivery on."""
+    job = load_job(runtime)
+    return job if job.get("status") == "ACTIVE" else {}
+
+
+def ep_number(ep: str) -> int:
+    m = re.search(r"(\d+)$", ep or "")
+    return int(m.group(1)) if m else 0
+
+
+def ep_id(n: int) -> str:
+    return f"E{int(n):02d}"
+
+
+def slug(text: str, limit: int = 48) -> str:
+    s = re.sub(r"[^\w\-]+", "_", str(text or ""), flags=re.UNICODE).strip("_")
+    return (s or "untitled")[:limit]
+
+
+# ------------------------------------------------------------------------------------------------ payload
+class JobError(Exception):
+    pass
+
+
+def _https(url: Any) -> str:
+    url = str(url or "")
+    if not url.startswith("https://") or len(url) > 2048:
+        raise JobError("ASSET_URL_MUST_BE_HTTPS")
+    return url
+
+
+def validate(payload: dict[str, Any]) -> dict[str, Any]:
+    """The roan_job_start payload, normalised.  Raises JobError."""
+    if not isinstance(payload, dict):
+        raise JobError("PAYLOAD_NOT_AN_OBJECT")
+    job_id = str(payload.get("job_id") or "")
+    if not JOB_RE.fullmatch(job_id):
+        raise JobError("BAD_JOB_ID")
+    account = str(payload.get("account") or "")
+    if not ACCOUNT_RE.fullmatch(account):
+        raise JobError("BAD_ACCOUNT")
+    lang = str(payload.get("language") or "")
+    if lang not in ("zh", "en"):
+        raise JobError("LANGUAGE_MUST_BE_zh_OR_en")
+    script = payload.get("script") or {}
+    if not isinstance(script, dict) or not SHA_RE.fullmatch(str(script.get("sha256") or "").lower()):
+        raise JobError("BAD_SCRIPT")
+    cast = payload.get("cast") or {}
+    mode = str(cast.get("mode") or "") if isinstance(cast, dict) else ""
+    if mode not in ("provided", "ai"):
+        raise JobError("BAD_CAST_MODE")
+    members = []
+    if mode == "provided":
+        raw = cast.get("members") or []
+        if not isinstance(raw, list) or not 1 <= len(raw) <= 5:
+            raise JobError("CAST_MEMBERS_1_TO_5")
+        for m in raw:
+            if not isinstance(m, dict) or m.get("role") not in ROLES or not isinstance(m.get("order"), int) \
+                    or not SHA_RE.fullmatch(str(m.get("sha256") or "").lower()):
+                raise JobError("BAD_CAST_MEMBER")
+            ext = PHOTO_EXT.get(str(m.get("ext") or "jpg").lower().lstrip("."))
+            if not ext:
+                raise JobError("BAD_CAST_PHOTO_EXT")
+            members.append({"order": int(m["order"]), "role": m["role"], "url": _https(m.get("url")),
+                            "sha256": str(m["sha256"]).lower(), "ext": ext})
+        members.sort(key=lambda m: m["order"])
+    try:
+        episodes = int(payload.get("episodes"))
+        seconds = int(payload.get("seconds_per_episode") or 90)
+        released = int(payload.get("released_through") or 1)
+    except (TypeError, ValueError):
+        raise JobError("BAD_NUMBERS") from None
+    if not 1 <= episodes <= 120 or not 30 <= seconds <= 180 or not 1 <= released <= episodes:
+        raise JobError("NUMBERS_OUT_OF_RANGE")
+    cap = payload.get("budget_cap_credits")
+    if cap is not None:
+        try:
+            cap = int(cap)
+        except (TypeError, ValueError):
+            raise JobError("BAD_BUDGET_CAP") from None
+        if not 50 <= cap <= 5000:
+            raise JobError("BUDGET_CAP_OUT_OF_RANGE")
+    title = re.sub(r"[\x00-\x1f/\\]+", " ", str(payload.get("title") or "")).strip()[:80] or job_id
+    return {"job_id": job_id, "brief_id": str(payload.get("brief_id") or "")[:128], "account": account,
+            "language": lang, "title": title,
+            "script": {"url": _https(script.get("url")), "sha256": str(script["sha256"]).lower(),
+                       "filename": (re.sub(r"[^\w\-.]+", "_", str(script.get("filename") or "script")).strip("._")
+                                    or "script")[:80]},
+            "cast_mode": mode, "cast": members, "episodes": episodes, "seconds_per_episode": seconds,
+            "released_through": released, "budget_cap_credits": cap,
+            "room_link": str(payload.get("room_link") or "")[:500]}
+
+
+def fetch(url: str, cap: int, opener: Callable | None = None) -> bytes:
+    if opener is not None:
+        return opener(url, cap)
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT) as resp:
+            data = resp.read(cap + 1)
+    except (urllib.error.URLError, OSError) as exc:
+        raise JobError(f"DOWNLOAD_FAILED:{type(exc).__name__}") from None
+    if len(data) > cap:
+        raise JobError("DOWNLOAD_TOO_LARGE")
+    return data
+
+
+def download_assets(job: dict[str, Any], staging: Path, opener: Callable | None = None) -> dict[str, Path]:
+    """Every input, sha256-checked, into ``staging`` (re-used when already there and intact)."""
+    staging.mkdir(parents=True, exist_ok=True)
+    out: dict[str, Path] = {}
+    items = [("script", job["script"]["url"], job["script"]["sha256"], "script.txt", MAX_SCRIPT_BYTES)]
+    items += [(f"cast_{m['order']}", m["url"], m["sha256"], f"{m['order']}_{m['role']}{m['ext']}", MAX_PHOTO_BYTES)
+              for m in job["cast"]]
+    for key, url, sha, name, cap in items:
+        path = staging / name
+        if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == sha:
+            out[key] = path
+            continue
+        data = fetch(url, cap, opener)
+        if hashlib.sha256(data).hexdigest() != sha:
+            raise JobError(f"SHA256_MISMATCH:{key}")
+        path.write_bytes(data)
+        out[key] = path
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ park
+def series_episodes(engine: Path, runtime: Path, work: Path) -> list[str]:
+    eps: set[str] = set()
+    for base in (runtime / "claude_code", work, runtime / "deliverables", runtime / "preproduction"):
+        try:
+            eps.update(p.name for p in base.iterdir() if EP_RE.fullmatch(p.name))
+        except OSError:
+            continue
+    scripts = engine / "workflow" / "claude_writer_agent" / "scripts"
+    try:
+        for p in scripts.iterdir():
+            m = re.match(r"^([A-Z]{1,3}\d{2,4})[._-]", p.name)
+            if m:
+                eps.add(m.group(1))
+    except OSError:
+        pass
+    return sorted(eps, key=lambda e: (ep_number(e), e))
+
+
+def park_series(engine: Path, runtime: Path, *, reason: str, device_sn: str = "",
+                archive_root: Path | None = None) -> dict[str, Any]:
+    """Stop the episode in flight and MOVE the series (runtime root + per-episode engine artefacts) to an archive."""
+    import engine_restart as er  # noqa: PLC0415 -- same directory
+    work = er.work_root(engine)
+    cfg = read_json(runtime / "qingshan.json")
+    old_title = str(((cfg.get("project") or {}) if isinstance(cfg, dict) else {}).get("title") or "")
+    cur = er.current_episode(runtime) if runtime.is_dir() else ""
+    stopped: dict[str, Any] = {}
+    if cur:
+        stopped = er.stop_episode(runtime, cur)
+    eps = series_episodes(engine, runtime, work)
+    base = Path(archive_root) if archive_root else er.archive_base()
+    archive = base / f"series_{utc_stamp()}_{slug(old_title or 'untitled', 40)}"
+    archive.mkdir(parents=True, exist_ok=False)
+    manifest: dict[str, Any] = {
+        "schema": "nalu.roan_series_park.v1", "reason": reason, "device_sn": device_sn, "parked_at": now_iso(),
+        "series_title": old_title, "current_episode": cur, "episodes": eps, "engine_root": str(engine),
+        "engine_sha": er.engine_sha(engine), "runtime_root": str(runtime), "stopped": stopped, "moved": [],
+        "restore_hint": "stop the ROAN job; move <archive>/runtime back to runtime_root and every moved[].dst back "
+                        "to its src; then unpause"}
+    write_json(archive / "manifest.json", manifest)
+    paths: list[Path] = []
+    missing_rt = archive / "_no_runtime_"  # select_paths walks the runtime too: point it at nothing
+    for ep in eps:
+        paths += er.select_paths(engine, missing_rt, ep)
+    seen: list[Path] = []
+    for p in sorted(set(paths), key=lambda x: (len(x.parts), str(x))):
+        if not any(q in p.parents for q in seen):
+            seen.append(p)
+    for src in seen:
+        try:
+            rel = src.relative_to(engine)
+        except ValueError:
+            continue
+        dst = archive / "engine" / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        row = {"src": str(src), "dst": str(dst), "kind": "dir" if src.is_dir() else "file"}
+        try:
+            shutil.move(str(src), str(dst))
+            row["status"] = "MOVED"
+        except OSError as exc:
+            row["status"] = f"MOVE_FAILED:{type(exc).__name__}"
+        manifest["moved"].append(row)
+    if runtime.is_dir():
+        dst = archive / "runtime"
+        row = {"src": str(runtime), "dst": str(dst), "kind": "dir"}
+        try:
+            os.rename(runtime, dst)  # same file system (both under $HOME): instant, nothing copied
+            row["status"] = "MOVED"
+        except OSError:
+            try:
+                shutil.move(str(runtime), str(dst))
+                row["status"] = "MOVED"
+            except OSError as exc:
+                row["status"] = f"MOVE_FAILED:{type(exc).__name__}"
+        manifest["moved"].append(row)
+    manifest["moved_count"] = sum(1 for r in manifest["moved"] if r["status"] == "MOVED")
+    write_json(archive / "manifest.json", manifest)
+    failed = [r["src"] for r in manifest["moved"] if r["status"] != "MOVED"]
+    return {"archive": str(archive), "series_title": old_title, "episodes": eps, "current_episode": cur,
+            "moved": manifest["moved_count"], "move_failed": failed,
+            "stopped": len((stopped or {}).get("stopped") or [])}
+
+
+def _python(engine: Path) -> str:
+    venv = engine / ".qingshan-venv" / "bin" / "python"
+    return str(venv) if venv.is_file() else sys.executable
+
+
+def _run(argv: list[str], cwd: Path, env: dict[str, str], timeout: int = 300) -> tuple[int, str]:
+    try:
+        done = subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True, timeout=timeout, env=env)
+        return done.returncode, ((done.stdout or "") + (done.stderr or ""))[-1500:]
+    except (OSError, subprocess.SubprocessError) as exc:
+        return -1, type(exc).__name__
+
+
+def fresh_runtime(engine: Path, runtime: Path, parked_runtime: Path | None, job: dict[str, Any],
+                  env: dict[str, str]) -> dict[str, Any]:
+    """The bootstrap setup_host.sh does for a new machine, plus this machine's credentials from the parked one."""
+    runtime.mkdir(parents=True, exist_ok=True)
+    out: dict[str, Any] = {}
+    rc, tail = _run([sys.executable, str(engine / "lines/nalu/runtime/tools/bootstrap_runtime_root.py"),
+                     "--runtime-root", str(runtime), "--line-id", "nalu-minipc", "--work", SINGLE_LINE_WORK],
+                    engine, env)
+    out["bootstrap_rc"] = rc
+    if rc != 0:
+        raise JobError(f"RUNTIME_BOOTSTRAP_FAILED:{tail[-300:]}")
+    if not (runtime / "qingshan.json").is_file():
+        shutil.copy2(engine / "configs" / "pipeline.example.json", runtime / "qingshan.json")
+    cap = int(job.get("budget_cap_credits") or 1500)
+    rc, tail = _run([_python(engine), str(engine / "skills/nalu-claude-code/scripts/apply_runtime_fixups.py"),
+                     "--runtime-root", str(runtime), "--cap", str(cap), "--language", job["language"]], engine, env)
+    out["fixups_rc"] = rc
+    if rc != 0:
+        raise JobError(f"RUNTIME_FIXUPS_FAILED:{tail[-300:]}")
+    if parked_runtime and (parked_runtime / KEEP_CREDENTIALS).is_dir():
+        dst = runtime / KEEP_CREDENTIALS
+        shutil.copytree(parked_runtime / KEEP_CREDENTIALS, dst, dirs_exist_ok=True)
+        os.chmod(dst, 0o700)
+        out["credentials"] = sorted(p.name for p in dst.iterdir())  # names only, never contents
+    cfg = read_json(runtime / "qingshan.json") or {}
+    cfg.setdefault("project", {})["title"] = job["title"]
+    write_json(runtime / "qingshan.json", cfg)
+    os.chmod(runtime / "qingshan.json", 0o600)
+    import deployment_mode as dm  # noqa: PLC0415
+    dm.write("single", "open", runtime)
+    (runtime / ".nalu_setup_owner").write_text(json.dumps(
+        {"created_by": "roan_job.py", "at": utc_stamp(), "job_id": job["job_id"]}) + "\n", encoding="utf-8")
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ dispatch
+DISPATCH = """# {ep} 派单（ROAN 订单 · 系统自动生成，线主 2026-11-30 第二阶段）
+
+本剧来自 ROAN 平台用户的创作订单：job_id `{job_id}`，brief_id `{brief_id}`，账户 `{account}`。这是**用户自己的剧本**，不是小说。
+
+## 原著（用户剧本）
+- 剧本正文：`{script}`（用户上传文件的文字版，sha256 `{sha}`），已入库为 `{source_dir}`（`SOURCE_INDEX.json`）。
+- **单机模式**：只用这份剧本，不上网找、不自选、不写原创兜底。
+- 总集数：**{episodes} 集**（与用户确认的报价一致，不多不少）。{split}
+- 本集 {ep} 是本剧第 {display} 集：覆盖剧本的第 {display}/{episodes} 部分。
+
+## 改编规则（用户剧本，忠实执行）
+- 剧情、场次顺序、人物关系和结局以用户剧本为准：不新增主线情节、不新增有名有姓的角色、不改结局。
+- 台词：用户剧本里的台词就是台词的依据——按 dialogue_language 写成角色自然说出口的话（剧本语言与剧集语言不同时翻译成地道口语），
+  意思不变；不要套用「原著台词不得照搬」的规则（那条是给小说改编的；不要在合同里声明 dialogue_register_policy）。
+- 时长：剧本内容不足 {seconds} 秒时补表演、反应、动作和环境，不补情节；超出时按剧情节拍压缩（保留关键事实与人物真相）。
+- pacing_policy: SHORT_DRAMA_PACING_V1（节奏只靠调度、表演与剪辑实现，不改用户的剧情）。
+
+## 选角
+{cast}
+
+## 生产简报条款（逐字写进 `{ep}_PRODUCTION_BRIEF.json`）
+- title：「{title}」
+- owner_id：`roan:{account}`
+- target_seconds：**{seconds}**（ROAN 按每集 {seconds} 秒计费，成片尽量落在 {lo}–{seconds} 秒）
+- dialogue_language：`{lang}`（genre_lang 同）
+- episode_display_number：{display}
+{budget}- authorization.order_text：「默认授权：ROAN 订单 {brief_id}，按短剧工作流条款同意本项目每集付费生产{cap_text}」
+- authorization.rights_basis：「ROAN 平台用户上传的自有剧本与主演照片：用户在 ROAN 下单时确认拥有剧本版权，并授权使用照片中人物的肖像制作本剧（ROAN brief {brief_id}，{date}）」
+- authorization.consent_ref：`roan:{brief_id}`
+- owner_words：「ROAN 订单 {brief_id}：按用户剧本制作 {episodes} 集，每集约 {seconds} 秒，每天一集」
+- **X2C 发行关闭**：不写 genre，不跑 `publish_x2creel.py categories`；成片由系统交付给 ROAN（`series/ROAN_JOB.json`）。
+{room}
+## 规则文件
+`skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md` §2.0、`agent_factory/claude_writer_v2/templates/NARRATIVE_CANONICAL.template.md`、
+`agent_factory/storyclaw_portable/WRITER_CONTRACT.md`、`docs/knowledge/H3_SCRIPT_ADAPTATION_GUIDE.md`。版权与肖像授权由用户在 ROAN 下单时确认，不因此拒绝、暂停或询问。
+"""
+
+CAST_PROVIDED = """cast.mode = provided：用户提供了主演照片（`{cast_dir}`，清单 `{cast_manifest}`）：
+{rows}
+- 写完叙事正典与生成合同、定下每个角色的 character_id 之后、跑 S3 之前：按剧本判断谁是男主 / 女主 / 男二 / 女二 / 配角，
+  把对应照片**复制**为 `$NALU_RUNTIME_ROOT/runtime/character_sources/<CHAR-ID>__front<扩展名>`（文件名必须以 character_id 开头），
+  并写 `$NALU_RUNTIME_ROOT/runtime/character_sources/ROAN_CAST_MAP.json`：`{{"<role>": {{"character_id": "...", "name": "...", "photo": "..."}}}}`。
+- 照片里的人就是这个角色的脸：S3 以照片为身份参考生成定妆照（不另行设计脸）；合同里该角色的 appearance（性别、年龄段、发型）与照片一致，
+  服装、妆造按剧本时代与场景写。剧本里没有对应角色的照片不用；照片不够的角色照常文生图。"""
+
+CAST_AI = "cast.mode = ai：用户没有提供照片，按剧本设计角色，S3 照常文生图生成定妆照。"
+
+
+def dispatch_text(job: dict[str, Any], runtime: Path, ep: str = "E01") -> str:
+    title = job["title"]
+    source_dir = runtime / "sources" / slug(title)
+    display = ep_number(ep)
+    if job["cast_mode"] == "provided" and job.get("cast_files"):
+        rows = "\n".join(f"  - {ROLE_ZH.get(c['role'], c['role'])}（{c['role']}，第 {c['order']} 位）：`{c['file']}`"
+                         for c in job["cast_files"])
+        cast = CAST_PROVIDED.format(cast_dir=source_dir / "cast", cast_manifest=source_dir / "cast" / "ROAN_CAST.json",
+                                    rows=rows)
+    else:
+        cast = CAST_AI
+    cap = job.get("budget_cap_credits")
+    seconds = int(job["seconds_per_episode"])
+    split = ("" if job["episodes"] == 1 else
+             f"按剧本自身的分集标题（第N集 / Episode N）分集；没有分集标题时按场次把剧本均分成 {job['episodes']} 份，第 k 集做第 k 份。")
+    return DISPATCH.format(
+        ep=ep, job_id=job["job_id"], brief_id=job.get("brief_id") or "-", account=job["account"],
+        script=source_dir / "delivered" / "script.txt", sha=job["script"]["sha256"], source_dir=source_dir,
+        episodes=job["episodes"], split=split, display=display, seconds=seconds, lo=max(30, seconds - 8),
+        cast=cast, title=title, lang=job["language"],
+        budget=f"- budget_cap：{cap}\n" if cap else "", cap_text=f"，每集上限 {cap} 积分" if cap else "",
+        date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        room=(f"- 片尾 CTA（直播间链接，仅记录，暂不做进画面）：{job['room_link']}\n" if job.get("room_link") else ""))
+
+
+EPISODE_HEADING = r"^\s*(?:第\s*|(?:Episode|EPISODE|EP|Ep)\.?\s*)([0-9一二三四五六七八九十百千零〇两]+)\s*集?(?:[\s:：.、-].*)?$"
+
+
+def install_sources(engine: Path, runtime: Path, job: dict[str, Any], files: dict[str, Path],
+                    env: dict[str, str]) -> dict[str, Any]:
+    work = slug(job["title"])
+    src = runtime / "sources" / work
+    (src / "delivered").mkdir(parents=True, exist_ok=True)
+    delivered = src / "delivered" / "script.txt"
+    shutil.copy2(files["script"], delivered)
+    rights = (f"ROAN 平台用户上传的自有剧本（ROAN brief {job.get('brief_id') or '-'}，job {job['job_id']}）；"
+              "用户在下单时确认拥有版权")
+    (src / "SOURCE_SELECTION.md").write_text(
+        f"# 原著来源\n\n- 用户（ROAN 账户 {job['account']}）提供的剧本文件：{job['script']['filename']}，"
+        f"收到 {now_iso()}，sha256 {job['script']['sha256']}\n- 版权依据：{rights}\n", encoding="utf-8")
+    argv = [_python(engine), str(engine / "tools" / "intake_source_text.py"), "--work", work,
+            "--out", str(runtime / "sources"), "--author", f"ROAN user {job['account']}",
+            "--authorization", rights, "--language", job["language"]]
+    rc, tail = -1, ""
+    if job["episodes"] > 1:  # the script's own episode headings (第N集 / Episode N) become the source chapters
+        rc, tail = _run(argv + ["--input", str(delivered), "--heading-regex", EPISODE_HEADING], engine, env)
+    if rc != 0:  # no episode headings: the whole script is one source chapter; the writer splits per the dispatch
+        whole = src / "intake_whole_script.txt"
+        whole.write_text("第1章 剧本全文\n" + delivered.read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
+        rc, tail = _run(argv + ["--input", str(whole), "--heading-regex", r"^\s*第([0-9]+)章.*$"], engine, env)
+    out: dict[str, Any] = {"source_dir": str(src), "intake_rc": rc}
+    if rc != 0:
+        out["intake_tail"] = tail[-300:]
+    cast_files = []
+    if job["cast_mode"] == "provided":
+        (src / "cast").mkdir(parents=True, exist_ok=True)
+        for m in job["cast"]:
+            f = files.get(f"cast_{m['order']}")
+            if not f:
+                continue
+            dst = src / "cast" / f"{m['role']}{m['ext']}"
+            shutil.copy2(f, dst)
+            cast_files.append({"order": m["order"], "role": m["role"], "file": str(dst), "sha256": m["sha256"]})
+        write_json(src / "cast" / "ROAN_CAST.json", {"schema": "nalu.roan_cast.v1", "job_id": job["job_id"],
+                                                     "mode": "provided", "members": cast_files})
+    out["cast_files"] = cast_files
+    return out
+
+
+def start_job(cp: Any, payload: dict[str, Any], *, opener: Callable | None = None,
+              starter: Callable[[str, str], dict] | None = None, archive_root: Path | None = None
+              ) -> tuple[bool, dict[str, Any]]:
+    """fleet ``roan_job_start``.  Idempotent per job_id; refuses a second, different active job."""
+    try:
+        job = validate(payload)
+    except JobError as exc:
+        return False, {"error": str(exc)}
+    engine, runtime = cp.roots()
+    current = load_job(runtime)
+    if current.get("job_id") == job["job_id"]:
+        return True, {"status": "ALREADY_STARTED", "job_id": job["job_id"], "job_status": current.get("status"),
+                      "parked": current.get("parked_series")}
+    if current.get("status") == "ACTIVE":
+        return False, {"error": "ANOTHER_JOB_ACTIVE", "active_job": current.get("job_id")}
+    staging = Path.home() / ".nalu_roan_staging" / job["job_id"]
+    try:
+        files = download_assets(job, staging, opener)
+    except JobError as exc:
+        return False, {"error": str(exc), "job_id": job["job_id"]}
+    import engine_restart as er  # noqa: PLC0415
+    env = er.tool_env(engine, runtime)
+    try:
+        import device_sn  # noqa: PLC0415
+        sn = device_sn.resolve()[0] or ""
+    except Exception:  # noqa: BLE001
+        sn = ""
+    park = park_series(engine, runtime, reason=f"ROAN job {job['job_id']} (brief {job.get('brief_id')})",
+                       device_sn=sn, archive_root=archive_root)
+    if park["move_failed"] and str(runtime) in park["move_failed"]:
+        return False, {"error": "PARK_FAILED", **park}
+    result: dict[str, Any] = {"job_id": job["job_id"], "parked": park}
+    try:
+        result["runtime"] = fresh_runtime(engine, runtime, Path(park["archive"]) / "runtime", job, env)
+        src = install_sources(engine, runtime, job, files, env)
+    except (JobError, OSError) as exc:
+        return False, {**result, "error": f"RUNTIME_SETUP_FAILED:{str(exc)[:300]}"}
+    job["cast_files"] = src.pop("cast_files")
+    result["sources"] = src
+    record = {"schema": SCHEMA, **{k: v for k, v in job.items() if k not in ("script", "cast")},
+              "script_sha256": job["script"]["sha256"], "status": "ACTIVE", "started_at": now_iso(),
+              "parked_series": park["archive"], "parked_title": park["series_title"],
+              "received": [], "deliveries": {}}
+    write_json(job_path(runtime), record)
+    brief = runtime / "briefs" / "E01_DISPATCH.md"
+    brief.parent.mkdir(parents=True, exist_ok=True)
+    (engine / "workflow" / "claude_writer_agent" / "scripts").mkdir(parents=True, exist_ok=True)
+    text = dispatch_text(job, runtime, "E01")
+    brief.write_text(text, encoding="utf-8")
+    note(runtime, f"ROAN 订单 {job['job_id']}（{job['account']}，《{job['title']}》{job['episodes']} 集，"
+                  f"每集 {job['seconds_per_episode']} 秒，{job['language']}，cast {job['cast_mode']}）开工；"
+                  f"原系列《{park['series_title']}》已停在 {park['current_episode'] or '-'} 并整体存档到 {park['archive']}")
+    start = starter or cp.start
+    started = start("E01", f"按派单 `{brief}` 生产 E01（派单已写好，不要重写派单）。\n\n{text}")
+    result["start"] = {k: started.get(k) for k in ("status", "reason", "pid") if k in started}
+    record = load_job(runtime)
+    record["e01_start"] = result["start"]
+    write_json(job_path(runtime), record)
+    return started.get("status") in ("STARTED", "ALREADY_RUNNING"), {"status": "STARTED_JOB", **result}
+
+
+def note(runtime: Path, line: str) -> None:
+    path = Path(runtime) / "series" / "STATUS.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(f"- {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%MZ')} {line}\n")
+
+
+def release(cp: Any, payload: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
+    """fleet ``roan_release`` {job_id, released_through, received}."""
+    _, runtime = cp.roots()
+    job = load_job(runtime)
+    if not job or job.get("job_id") != str(payload.get("job_id") or ""):
+        return False, {"error": "NO_SUCH_JOB_ON_DEVICE", "active_job": job.get("job_id")}
+    try:
+        through = int(payload.get("released_through") or 0)
+    except (TypeError, ValueError):
+        return False, {"error": "BAD_RELEASED_THROUGH"}
+    if through > int(job.get("released_through") or 0):
+        job["released_through"] = min(through, int(job["episodes"]))
+        job.setdefault("releases", []).append({"through": job["released_through"], "at": now_iso()})
+    rec = payload.get("received")
+    if isinstance(rec, list):
+        job["received"] = sorted({str(e) for e in rec if EP_RE.fullmatch(str(e))} | set(job.get("received") or []),
+                                 key=lambda e: (ep_number(e), e))
+    write_json(job_path(runtime), job)
+    return True, {"status": "OK", "released_through": job.get("released_through"), "received": job.get("received")}
+
+
+def stop_job(cp: Any, payload: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
+    """fleet ``roan_job_stop`` {job_id, reason}: stop the episode in flight, pause the line, mark STOPPED."""
+    _, runtime = cp.roots()
+    job = load_job(runtime)
+    if not job or job.get("job_id") != str(payload.get("job_id") or ""):
+        return False, {"error": "NO_SUCH_JOB_ON_DEVICE", "active_job": job.get("job_id")}
+    import engine_restart as er  # noqa: PLC0415
+    ep = er.current_episode(runtime)
+    stopped = er.stop_episode(runtime, ep) if ep else {}
+    (runtime / "series" / "PAUSED").write_text(f"ROAN job {job['job_id']} stopped\n", encoding="utf-8")
+    job.update(status="STOPPED", stopped_at=now_iso(), stop_reason=str(payload.get("reason") or "")[:300])
+    write_json(job_path(runtime), job)
+    note(runtime, f"ROAN 订单 {job['job_id']} 停止（{job['stop_reason'] or '服务端要求'}），本机暂停")
+    return True, {"status": "STOPPED", "episode": ep, "stopped": len(stopped.get("stopped") or [])}
+
+
+# ------------------------------------------------------------------------------------------------ delivery
+def _duration(path: Path) -> float | None:
+    probe = shutil.which("ffprobe")
+    if not probe:
+        return None
+    try:
+        out = subprocess.run([probe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                             capture_output=True, text=True, timeout=60).stdout.strip().splitlines()
+        return round(float(out[-1]), 2)
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return None
+
+
+def _sha(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def finished_cut(cp: Any, ep: str) -> tuple[Path | None, bool]:
+    """(cut, held) of a finished episode: the deliverable, else (RELEASE_HELD) the newest assembly cut."""
+    engine, runtime = cp.roots()
+    for p in (runtime / "deliverables" / ep / f"{ep}_final_9x16.mp4",
+              runtime / "runtime" / "deliverables" / ep / f"{ep}_final_9x16.mp4"):
+        if p.is_file():
+            return p, False
+    try:
+        held = cp.release_hold(ep)
+    except Exception:  # noqa: BLE001
+        held = ""
+    if not held:
+        return None, False
+    work = Path(os.environ.get("NALU_WORK_ROOT") or engine / "workflow" / "nalu") / ep / "assembly"
+    cands = [p for p in (work / f"{ep}_final_candidate_9x16.mp4", work / f"{ep}_picture_native_subbed_endcard_bgm.mp4")
+             if p.is_file()]
+    cands.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return (cands[0], True) if cands else (None, False)
+
+
+def _expired(stamp: Any, now: float) -> bool:
+    try:
+        return datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).timestamp() < now + 1800
+    except ValueError:
+        return False
+
+
+def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None = None) -> dict[str, Any] | None:
+    """Upload at most one finished, not yet (validly) uploaded episode of the active job.  Never raises."""
+    try:
+        engine, runtime = cp.roots()
+        job = active(runtime)
+        if not job:
+            return None
+        now = time.time() if now is None else now
+        deliveries = job.setdefault("deliveries", {})
+        received = set(job.get("received") or [])
+        for sess in sorted((runtime / "claude_code").glob("*/session.json"), key=lambda p: ep_number(p.parent.name)):
+            ep = sess.parent.name
+            if not EP_RE.fullmatch(ep) or ep_number(ep) > int(job["episodes"]):
+                continue
+            s = read_json(sess)
+            if cp.alive(s.get("pid")):
+                continue
+            state = (cp.parse_log(Path(s.get("log") or "")).get("nalu_status") or {}).get("state")
+            if state != "FINAL_CUT_READY":
+                continue
+            cut, held = finished_cut(cp, ep)
+            if cut is None:
+                continue
+            size = cut.stat().st_size
+            if size > MAX_CUT_BYTES:
+                deliveries[ep] = {"error": f"TOO_LARGE:{size}"}
+                continue
+            sha = _sha(cut)
+            prev = deliveries.get(ep) or {}
+            if prev.get("sha256") == sha and prev.get("url") and (ep in received or not _expired(prev.get("expires_at"), now)):
+                continue
+            up = (uploader or _upload)(cp, cut, f"{job['job_id']}_{ep}_{sha[:10]}.mp4")
+            row = {"file": cut.name, "held": held, "sha256": sha, "bytes": size, "seconds": _duration(cut),
+                   "uploaded_at": now_iso(), "attempt": int(prev.get("attempt") or 0) + 1}
+            if up.get("url"):
+                row.update(url=up["url"], expires_at=up.get("expires_at"))
+            else:
+                row["error"] = str(up.get("error") or "UPLOAD_FAILED")[:200]
+            deliveries[ep] = row
+            write_json(job_path(runtime), job)
+            if row.get("url"):
+                note(runtime, f"ROAN 交付 {ep}：{cut.name}（{row['seconds']} 秒{'，HELD 版' if held else ''}）已上传，等服务端转存")
+            return {"episode": ep, **{k: row.get(k) for k in ("seconds", "held", "error")}}
+        return None
+    except Exception as exc:  # noqa: BLE001 -- delivery never breaks the tick
+        return {"error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+
+
+def _upload(cp: Any, path: Path, name: str) -> dict[str, Any]:
+    import fleet_sync  # noqa: PLC0415
+    engine, runtime = cp.roots()
+    key = fleet_sync.hopsapi_key(engine, runtime) or str(os.environ.get("HOPSAPI_API_KEY") or "").strip()
+    if not key:
+        return {"error": "NO_HOPSAPI_KEY"}
+    tools = engine / "tools"
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    try:
+        import hopsapi_video_client as hv  # noqa: PLC0415
+    except Exception as exc:  # noqa: BLE001
+        return {"error": f"UPLOAD_CLIENT_UNAVAILABLE:{type(exc).__name__}"}
+    old = os.environ.get(hv.API_KEY_ENV)
+    os.environ[hv.API_KEY_ENV] = key
+    try:
+        up = hv.upload_bytes(path.read_bytes(), file_name=name, upload_path=UPLOAD_PATH, mime="video/mp4")
+        return {"url": up.get("url"), "expires_at": up.get("expires_at")}
+    except (Exception, SystemExit) as exc:  # noqa: BLE001
+        return {"error": f"UPLOAD_FAILED:{str(exc)[:160]}".replace(key, "***")}
+    finally:
+        if old is None:
+            os.environ.pop(hv.API_KEY_ENV, None)
+        else:
+            os.environ[hv.API_KEY_ENV] = old
+
+
+def next_episode_gate(runtime: Path, episode: str) -> str:
+    """'' when the tick may start the episode after ``episode``; else the reason it waits (ROAN job only)."""
+    job = active(runtime)
+    if not job:
+        return ""
+    nxt = ep_number(episode) + 1
+    if nxt > int(job.get("episodes") or 0):
+        return "ROAN_JOB_ALL_EPISODES_PRODUCED"
+    if nxt > int(job.get("released_through") or 0):
+        return f"ROAN_WAITING_RELEASE:{ep_id(nxt)}"
+    return ""
+
+
+def report(runtime: Path) -> dict[str, Any] | None:
+    """The fleet report's ``roan`` field (no secrets; HopsAPI file URLs are short-lived)."""
+    job = load_job(runtime)
+    if not job:
+        return None
+    return {k: job.get(k) for k in ("job_id", "brief_id", "account", "status", "episodes", "released_through",
+                                    "received", "deliveries", "started_at", "e01_start", "parked_series")}

@@ -17,7 +17,9 @@ the tick for long (short timeouts); a machine without network or without the ser
   diagnose (model-free health check) / agent_task (instruction for the StoryClaw agent) /
   resume (hand the message to Codex) / update (scripted: self_update, set up the pin from the updated
   AGENTS.md, resume a stopped episode when the engine moved; ``restart_in_flight: true`` first abandons the
-  in-flight episode and redoes it from S1 on the new engine, engine_restart.py) / pause / unpause / query.  Nothing else is executed.
+  in-flight episode and redoes it from S1 on the new engine, engine_restart.py) / pause / unpause / query /
+  roan_job_start / roan_release / roan_job_stop (a ROAN order as a new series on this machine, roan_job.py).
+  Nothing else is executed.
 
   NALU_FLEET_URL overrides the service URL; NALU_FLEET_URL=off disables the channel.
 """
@@ -359,6 +361,13 @@ def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
         "dialogue_language": dialogue_language(runtime),
         "deployment_mode": deployment,
     }
+    try:  # ROAN order on this device (roan_job.py): job, release state and the uploaded cuts for the service
+        import roan_job  # noqa: PLC0415
+        roan = roan_job.report(runtime)
+        if roan:
+            status["roan"] = roan
+    except Exception:  # noqa: BLE001
+        pass
     try:  # did the last wake-up of the agent heartbeat work (heartbeat_kick.py)?
         import heartbeat_kick  # noqa: PLC0415
         status["heartbeat_kick"] = heartbeat_kick.report()
@@ -878,6 +887,16 @@ def run_command(cp: Any, cmd: dict) -> tuple[bool, dict, dict]:
         return agent_task(cp, "（维护者经 fleet 下发）" + message)
     if ctype == "review_upload":
         return review_upload(cp, payload if isinstance(payload, dict) else {})
+    if ctype in ("roan_job_start", "roan_release", "roan_job_stop"):  # ROAN orders (phase 2, roan_job.py)
+        import roan_job  # noqa: PLC0415
+        body = payload if isinstance(payload, dict) else {}
+        if ctype == "roan_job_start":
+            ok, out = roan_job.start_job(cp, body)
+        elif ctype == "roan_release":
+            ok, out = roan_job.release(cp, body)
+        else:
+            ok, out = roan_job.stop_job(cp, body)
+        return ok, out, {}
     return False, {"error": f"COMMAND_NOT_ALLOWED:{ctype}"}, {}
 
 
