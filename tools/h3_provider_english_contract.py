@@ -92,6 +92,9 @@ REDO_FINDING_SENTENCES = {
     # the voice and the lips kept moving in silence
     "silent_speech": ("Nobody speaks in this clip: every visible person keeps the lips closed and still from the "
                       "first frame to the last, with no talking, murmuring or mouthing of words."),
+    # 1205 E17 2026-11-29: the previous take read the prompt's stage directions aloud around the line
+    "extra_speech": ("Only the dialogue is heard in this clip: every other sentence here is silent stage direction "
+                     "that nobody reads aloud, and nothing is said before, between or after the dialogue."),
     # line owner 2026-11-24 (KO E01 0:32): an oily, wet-looking face
     "skin_sheen": ("Every face keeps natural matte skin and dry hair from the first frame to the last: no oily, "
                    "glossy or sweaty sheen and no bright highlights on the forehead, nose or cheeks."),

@@ -166,7 +166,7 @@ def performance_timeline_sentences(action: Any, who: str, listener: str = "",
         if not isinstance(beat, dict):
             continue
         raw = str(beat.get("en") or "").replace("{listener}", other).replace("{who}", who)
-        text = silent_performance_text(raw)
+        text = visible_only(raw)  # 1205 E17: "then choice becomes the gift" was voiced by H3
         if not text or CJK.search(text):
             continue
         out.append(text)
@@ -193,16 +193,74 @@ def performance_timeline_line(action: Any, who: str, listener: str = "",
 #: they hold back, the physical leak, where the guard cracks, the visible face / eyes / hands / breath, the end state.
 #: Untimed, never a reference to the spoken words (#352): every clause naming the line, a word, the voice or a time is
 #: dropped (``silent_performance_text``).
-PERFORMANCE_HEAD = ("{who}'s performance — a real actor playing against {other}: the feeling shows through small, "
-                    "resisted, specific changes in the face, eyes, hands and breath, never a held pose or a recital:")
-AUTHORED_ROWS = (("entry", "Starts"), ("want", "Wants right now"), ("hide", "Holding back"),
-                 ("leak", "What leaks out"), ("crack", "Then the guard cracks"), ("visible", "Visibly"),
-                 ("end", "Ends on"))
+PERFORMANCE_HEAD = ("{who}'s visible acting against {other}, seen only in the face, eyes, hands, breath and "
+                    "posture through small, resisted changes, never a held pose:")
+#: the writer's @演 keys (要 压 漏 裂 做 收 + the carried entry) and the stage-direction head each renders under
+AUTHORED_ROWS = (("entry", "At first"), ("want", "Wants right now"), ("hide", "Holding back"),
+                 ("leak", "Then"), ("crack", "Then"), ("visible", "Throughout"), ("end", "At the end"))
+#: 1205 E17 2026-11-29 (engine 17c0377, OFFICIAL_REF_V1): MiniMax-H3 SPOKE the inner-state rows aloud -- "Underneath
+#: we are sorry", "I am make the difference plain. Underneath he how ... trusted. Choice becomes the gift": 要 (what
+#: the character wants) and 压 (what they hold back) are psychology by definition and never reach H3; 漏 / 裂 / 做 / 收
+#: and the carried entry reach it only as visible physical description (``visible_only``).  The writer's full
+#: performance stays in the contract for directing and review.
+VISIBLE_KEYS = ("entry", "leak", "crack", "visible", "end")
+#: a clause H3 could read as speech or thought: intention, feeling, meaning, the spoken exchange (dropped)
+_INNER = re.compile(
+    r"\b(?:wants?|wanted|wanting|wish\w*|hopes?|hoped|hopeful\w*|hoping|fears?|feared|afraid|terror|panic\w*|dread\w*|"
+    r"scared|trust\w*|choice|choos\w*|chose|chosen|decid\w*|decision|truth|lie|lies|lying|feels?|feeling|felt|guard|"
+    r"mind|realis\w*|realiz\w*|knows?|knowing|knew|think\w*|thought|believ\w*|means?|meaning|admit\w*|apolog\w*|"
+    r"sorry|blame\w*|forgiv\w*|names?|named|naming|calls?|called|asks?|asked|tells?|told|questions?|answers?|"
+    r"answering|sounds?|sounded|plain|gift|prid\w*|proud|shame\w*|guilt\w*|love\w*|hate\w*|anger|angry|grief|"
+    r"regret\w*|pain|needs?|needed|pretend\w*|refus\w*|accept\w*|absolv\w*|defend\w*|boundar\w*|terms|family|"
+    r"relationship|becomes?|became|makes?|made|real|silence|distance|performance|loses|despite|selling|sells?|"
+    r"intends?|intention|purpose|secret\w*|courage|resolve|determin\w*|desperat\w*|relief|"
+    r"calm|composure|dignity|hurt|lonel\w*|ashamed|hopeless\w*|doubt\w*|suspic\w*|weigh\w*|instead)\b", re.I)
+#: what a camera can see a body or a hand-held thing do
+_PHYSICAL = re.compile(
+    r"\b(?:eyes?|eyelids?|lids?|lashes|brows?|eyebrows?|forehead|gaze|glanc\w*|looks?|looking|looked|star\w*|"
+    r"faces?|facing|jaw|chin|lips?|mouth|smil\w*|frown\w*|nose|nostrils?|cheeks?|tears?|head|neck|throat|"
+    r"shoulders?|chest|breath\w*|exhal\w*|inhal\w*|sigh\w*|swallow\w*|hands?|fingers?|fingertips?|knuckles?|"
+    r"thumbs?|palms?|fists?|wrists?|arms?|elbows?|knees?|lap|legs?|feet|foot|toes|spine|posture|body|hips?|"
+    r"blink\w*|nod\w*|shrug\w*|trembl\w*|shak\w*|shiver\w*|flinch\w*|wince\w*|lean\w*|lift\w*|rais\w*|"
+    r"lower\w*|drops?|dropped|dropping|push\w*|pull\w*|grip\w*|grab\w*|hold\w*|held|releas\w*|touch\w*|"
+    r"fold\w*|lays?|laid|sets?|places?|placed|puts?|steps?|stepp\w*|stand\w*|stood|sits?|sitting|seated|turn\w*|"
+    r"ris\w*|rose|tighten\w*|clench\w*|press\w*|rub\w*|taps?|tapp\w*|pinch\w*|clamp\w*|reach\w*|pick\w*|"
+    r"opens?|opened|clos\w*|peel\w*|walk\w*|exits?|enters?|mov\w*|slid\w*|stops?|stopp\w*|paus\w*|freez\w*|"
+    r"froze|still|tilt\w*|checks?|slip\w*|click\w*|circl\w*|rests?|resting|cross\w*|drag\w*|trac\w*|"
+    r"smooth\w*|draws?|drew|gather\w*|straighten\w*|jumps?|flick\w*|knot\w*|steadies|hug\w*|kneel\w*|"
+    r"sway\w*|bow\w*|grin\w*|redden\w*|whiten\w*|clutch\w*|squeez\w*|wip\w*|scratch\w*|bit\w*|chew\w*|"
+    r"fall\w*|fell|pac\w*|shift\w*|lands?|tuck\w*|twist\w*|pat\w*|stroke\w*|hand\w*|offer\w*|keys?|bag|door\w*)\b", re.I)
+#: an interpretive tail inside one clause ("his shoulders drop as he makes up his mind")
+_TAIL = re.compile(r"\s+(?=(?:as if|as though|as|like|because|so that|despite|instead of|before he|before she)\b)",
+                   re.I)
 
 
-def authored_performance_lines(action: Any, who: str, listener: str = "") -> list[str]:
-    """[head, "- Wants from <listener> right now: ...", ...] from ``performance.authored_en`` ([] when the writer
-    authored none: the lexicon timeline line is the fallback).  The ENTRY is the timeline's first beat (the
+def not_inner(text: str) -> str:
+    """``text`` without the clauses that state intention, feeling or meaning (``_INNER``): what stays is scene fact."""
+    clauses = [c for c in re.split(r"(?<=[;,])\s+", str(text or "")) if c.strip()]
+    return " ".join(c for c in clauses if not _INNER.search(c)).strip().rstrip(".;,")
+
+
+def visible_only(text: str) -> str:
+    """The clauses of one performance row a camera can see (face, eyes, hands, posture, breath, a held thing),
+    with every spoken / inner-state clause and interpretive tail dropped ('' when nothing visible is left)."""
+    text = silent_performance_text(text)
+    kept = []
+    for clause in (c.strip() for c in re.split(r"[;,]\s+|\s+then\s+", text) if c.strip()):
+        parts = _TAIL.split(clause)
+        head = parts[0]
+        tails = [t for t in parts[1:] if not (_INNER.search(t) or re.match(r"(?:as if|as though|like)\b", t, re.I))]
+        clause = " ".join([head, *tails]).strip()
+        if re.match(r"(?:as if|as though|like)\b", clause, re.I):
+            continue
+        if clause and _PHYSICAL.search(clause) and not _INNER.search(clause):
+            kept.append(clause)
+    return ", ".join(dict.fromkeys(kept)).strip().rstrip(".;,: ")
+
+
+def visible_performance_rows(action: Any, who: str, listener: str = "") -> list[tuple[str, str]]:
+    """[(key, visible text)] of the writer's ``performance.authored_en`` in playback order (entry, 漏, 裂, 做, 收):
+    want / hide never; every other row only through ``visible_only``.  The ENTRY is the timeline's first beat (the
     character's previous exit in the scene, or the scene arc's entry), when it is not the same as what they hold."""
     performance = action.get("performance") if isinstance(action, dict) else None
     authored = performance.get("authored_en") if isinstance(performance, dict) else None
@@ -216,15 +274,29 @@ def authored_performance_lines(action: Any, who: str, listener: str = "") -> lis
         entry = str(beats[0].get("en") or "")
         if entry and entry != rows.get("hide"):
             rows["entry"] = entry
-    out = []
-    for key, head in AUTHORED_ROWS:
-        text = silent_performance_text(str(rows.get(key) or "").replace("{listener}", other).replace("{who}", who))
-        if not text or CJK.search(text):
+    out: list[tuple[str, str]] = []
+    for key in VISIBLE_KEYS:
+        text = visible_only(str(rows.get(key) or "").replace("{listener}", other).replace("{who}", who))
+        if not text or CJK.search(text) or any(_same_words(text, t) for _, t in out):
             continue
-        out.append(f"- {head.format(other=other)}: {text[:1].lower() + text[1:] if not text[:2].isupper() else text}.")
-    if not out:
+        out.append((key, text[:1].lower() + text[1:] if not text[:2].isupper() else text))
+    return out
+
+
+def _same_words(a: str, b: str) -> bool:
+    return re.sub(r"\W+", " ", a).strip().lower() == re.sub(r"\W+", " ", b).strip().lower()
+
+
+def authored_performance_lines(action: Any, who: str, listener: str = "") -> list[str]:
+    """[head, "- At first: ...", "- Then: ...", ...]: the writer's authored performance as visible stage direction
+    (``visible_performance_rows``); [] when the writer authored none or nothing visible is left (the lexicon
+    timeline line is the fallback)."""
+    rows = visible_performance_rows(action, who, listener)
+    if not rows:
         return []
-    return [PERFORMANCE_HEAD.format(who=who, other=other)] + out
+    heads = dict(AUTHORED_ROWS)
+    other = listener or "the other person"
+    return [PERFORMANCE_HEAD.format(who=who, other=other)] + [f"- {heads[key]}: {text}." for key, text in rows]
 
 
 # --------------------------------------------------------------------------- 脑补: what the viewer must see (E27)
@@ -270,10 +342,11 @@ def visual_sentences(spec: Any, subjects: list[tuple[str, str]], *, speaking: bo
     action = spec.get("action") if isinstance(spec.get("action"), dict) else {}
     skip = set(skip)
     rows: list[tuple[str, str]] = []
-    stakes = _not_spoken(_no_appearance(english(visual.get("stakes_en"), 420)))
+    # 1205 E17: an intention clause ("Bry leaves the choice in her hands") is prose H3 may voice; scene facts stay
+    stakes = not_inner(_not_spoken(_no_appearance(english(visual.get("stakes_en"), 420))))
     if stakes:
         rows.append(("STAKES", f"In the frame: {stakes}."))  # E28: no "viewer must see" (burned text)
-    detail = _not_spoken(_no_appearance(english(visual.get("detail_en"), 420)))
+    detail = not_inner(_not_spoken(_no_appearance(english(visual.get("detail_en"), 420))))
     if detail:
         rows.append(("DETAIL", f"Visible detail: {detail}."))
     if speaking and action.get("folded_silent"):

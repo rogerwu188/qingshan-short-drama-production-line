@@ -80,6 +80,90 @@ def recall(expected: str, actual: str, language: str = "zh") -> float:
     return matched / len(expected_text)
 
 
+# --------------------------------------------------------------------------- precision (1205 E17 2026-11-29)
+#: H3 SPOKE prompt prose around the line ("Underneath we are sorry", "No. I am make the difference plain.
+#: Underneath he how Gar trusted. Choice becomes the gift."); recall alone (were the planned words heard?) stayed
+#: ~0.9.  Precision: the content words / characters heard BEYOND the planned line.  A 1:1 substitution of a similar
+#: word is an ASR mishearing (Tilly / Telly), never "extra"; function words and fillers never count.
+EN_FUNCTION_WORDS = frozenset((
+    "a an the and or but so if then than to of in on at by for with from as into onto off up down out over is am are "
+    "was were be been being do does did have has had will would shall should can could may might must not no yes "
+    "oh uh um ah er hm hmm mm yeah okay ok well just i me my mine you your yours he him his she her hers it its we "
+    "us our they them their this that these those there here what who whom which when where why how all some any "
+    "very too also now let lets s").split())
+ZH_FILLERS = frozenset("啊呃嗯哦噢呢吧呀嘛哈唉哎诶喔啦呐的了")
+#: extra content words / characters (zh, ja, ko) above which a take carries unscripted speech
+EXTRA_WORDS_TOLERANCE = 0
+EXTRA_CHARS_TOLERANCE = 3
+#: a planned sentence heard below this recall is missing from the take (LINE_INCOMPLETE)
+SENTENCE_RECALL_MIN = 0.5
+_SENTENCES = re.compile(r"(?<=[.!?。！？])\s*")
+
+
+def _tokens(value: str, language: str) -> list[str]:
+    if language == "en":
+        return english_words(value)
+    return list(spoken(value, language))
+
+
+def _similar(a: list[str], b: list[str], language: str) -> bool:
+    joiner = "" if language != "en" else " "
+    x, y = joiner.join(a), joiner.join(b)
+    if not x or not y:
+        return False
+    return SequenceMatcher(None, x, y, autojunk=False).ratio() >= (0.6 if language == "en" else 0.5)
+
+
+def _content(tokens: list[str], language: str) -> list[str]:
+    if language == "en":
+        return [t for t in tokens if t not in EN_FUNCTION_WORDS and not t.isdigit()]
+    return [t for t in tokens if t not in ZH_FILLERS]
+
+
+def speech_precision(expected: str, actual: str, language: str = "zh") -> dict:
+    """Extra speech beyond the planned line(s) and planned sentences that are missing, measured on one ASR transcript.
+
+    ``extra``: heard content tokens matched by no planned token (inserted, or replacing a planned token they do not
+    resemble); ``missing_sentences``: planned sentences whose own recall is below SENTENCE_RECALL_MIN.  ``verdict``
+    EXTRA_SPEECH when extra content exceeds the tolerance (English: any unplanned content word of 3+ letters that is
+    no echo of a planned word; zh / ja / ko: more than EXTRA_CHARS_TOLERANCE characters), LINE_INCOMPLETE when a
+    planned sentence is missing, else CLEAN.  Pure."""
+    language = str(language or "zh").lower()[:2]
+    exp, got = _tokens(expected, language), _tokens(actual, language)
+    out = {"language": language, "expected_tokens": len(exp), "heard_tokens": len(got), "extra": [],
+           "missing_sentences": [], "verdict": "CLEAN"}
+    if not exp or not got:
+        return out
+    extra: list[str] = []
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, exp, got, autojunk=False).get_opcodes():
+        if op == "insert":
+            extra.extend(got[j1:j2])
+        elif op == "replace" and not _similar(exp[i1:i2], got[j1:j2], language):
+            if language == "en" and i2 - i1 == j2 - j1 == 1:
+                # one word for one word is a mishearing unless the heard word is far longer ("Matty" ->
+                # "Underneath": a prompt word spoken in its place)
+                if len(got[j1]) < max(len(exp[i1]) * 1.6, len(exp[i1]) + 4):
+                    continue
+            extra.extend(got[j1:j2])
+    extra = _content(extra, language)
+    if language == "en":  # a cut-off fragment ("ga...") or an ASR echo of a planned word is not unscripted speech
+        planned = set(exp)
+        extra = [t for t in extra if len(t) >= 3 and t not in planned and not any(t in w for w in planned)]
+    if language == "en":
+        limit = EXTRA_WORDS_TOLERANCE
+    else:
+        limit = EXTRA_CHARS_TOLERANCE
+    missing = []
+    sentences = [x for x in _SENTENCES.split(str(expected or "")) if _tokens(x, language)]
+    if len(sentences) > 1:
+        for sentence in sentences:
+            if recall(sentence, actual, language) < SENTENCE_RECALL_MIN:
+                missing.append(sentence.strip())
+    out.update(extra=extra, extra_count=len(extra), tolerance=limit, missing_sentences=missing,
+               verdict="EXTRA_SPEECH" if len(extra) > limit else "LINE_INCOMPLETE" if missing else "CLEAN")
+    return out
+
+
 def transcription_prompt(expected: str, language: str = "zh") -> str:
     """Keep punctuation-only cues from turning into Whisper hallucinations."""
     if language == "en":

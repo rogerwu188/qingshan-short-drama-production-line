@@ -1444,6 +1444,57 @@ def silent_speech_check(expectations: dict[str, Any], media: Path,
         return {"status": "ERROR", "method": SILENT_SPEECH_METHOD, "error": f"{type(exc).__name__}:{str(exc)[:160]}"}
 
 
+EXTRA_SPEECH_METHOD = "ASR_PRECISION_VS_PLANNED_LINE_V1"
+
+
+def _spoken_only(value: Any, language: str) -> str:
+    text = str(value or "")
+    head = text[:40]
+    for mark in (("：", ":") if language != "zh" else ("：",)):
+        if mark in head:
+            return text.split(mark, 1)[1].strip()
+    return text
+
+
+def extra_speech_check(episode: str, expectations: dict[str, Any], media: Path, cache: Path,
+                       contract: dict[str, Any] | None = None,
+                       asr: Callable[[], list[dict[str, Any]]] | None = None) -> dict[str, Any] | None:
+    """1205 E17 2026-11-29 (engine 17c0377): MiniMax-H3 SPOKE the prompt's performance prose around the line
+    ("Underneath we are sorry", "No. I am make the difference plain ... Choice becomes the gift").  The S6 dialogue
+    ASR check is recall only (were the planned words heard?) and stayed ~0.9.  This is its precision half: the
+    unit's untrimmed, unprimed ASR (the push-in window's cached S7 whisper pass, else one pass) against the planned
+    line(s) -- unscripted content words above the tolerance (source_video_dialogue_gate.speech_precision) are FAIL:
+    a technical failure q2_auto_redo redoes once inside the existing headroom.  A planned sentence that is missing is
+    recorded (``line_incomplete``), not redone here.  None when the unit has no line; ``NALU_EXTRA_SPEECH_CHECK=off``
+    switches it off.  Never raises."""
+    if str(os.environ.get("NALU_EXTRA_SPEECH_CHECK") or "").strip().lower() in ("off", "0", "false"):
+        return None
+    rows = expectations.get("expected_dialogue") or []
+    if not rows:
+        return None
+    try:
+        npl = engine_module("nalu_pipeline")
+        language = npl.resolve_dialogue_language(contract or {}, None)
+        gate = engine_module("source_video_dialogue_gate")
+        if asr is None:
+            def asr() -> list[dict[str, Any]]:
+                return _untrimmed_unit_asr(episode, str(expectations.get("unit_id") or media.stem), media,
+                                           sha256_file(media), language, cache)[0]
+        segments = asr() or []
+        heard = " ".join(str(seg.get("text") or "").strip() for seg in segments if isinstance(seg, dict))
+        joiner = " " if language in ("en", "ko") else ""
+        planned = joiner.join(_spoken_only(r.get("spoken_text"), language) for r in rows if isinstance(r, dict))
+        verdict = gate.speech_precision(planned, heard, language)
+        return {"status": "FAIL" if verdict["verdict"] == "EXTRA_SPEECH" else "PASS", "method": EXTRA_SPEECH_METHOD,
+                "language": language, "planned": planned, "heard": heard, "extra": verdict.get("extra") or [],
+                "tolerance": verdict.get("tolerance"),
+                **({"line_incomplete": verdict["missing_sentences"]} if verdict.get("missing_sentences") else {}),
+                "rule": "only the planned line is spoken: unscripted words (the prompt's prose read aloud) are a "
+                        "speech defect, one redo (q2_auto_redo)"}
+    except Exception as exc:  # noqa: BLE001 -- advisory measurement
+        return {"status": "ERROR", "method": EXTRA_SPEECH_METHOD, "error": f"{type(exc).__name__}:{str(exc)[:160]}"}
+
+
 def prepare(episode: str, *, frames: int = DEFAULT_FRAMES,
             units: list[str] | None = None) -> dict[str, Any]:
     """Extract frames, run OCR over every one, and measure identity per unit.
@@ -1551,6 +1602,10 @@ def prepare(episode: str, *, frames: int = DEFAULT_FRAMES,
                                             duration=extraction.get("duration_seconds"))
         if silent_speech:
             row["silent_speech"] = silent_speech
+        extra_speech = extra_speech_check(episode, {**item["expectations"], "unit_id": unit_id}, media,
+                                          out_dir / PUSH_IN_WINDOW_ASR, contract=exp.contract)
+        if extra_speech:
+            row["extra_speech"] = extra_speech
         if anime:
             row["render_style"] = _render_style.ANIME
             if face_count_on:

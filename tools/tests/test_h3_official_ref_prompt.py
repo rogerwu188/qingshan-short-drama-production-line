@@ -102,14 +102,21 @@ class OfficialFormatTest(unittest.TestCase):
         self.assertIn("Dongyang is seen from behind in the foreground, over-the-shoulder", text)
         self.assertIn("Exactly two people are in frame, each exactly once", text)
 
-    def test_writer_performance_plays_around_the_line_in_playback_order(self):
+    def test_writer_performance_is_visible_stage_direction_away_from_the_line(self):
+        # 1205 E17 2026-11-29 (engine 17c0377): H3 SPOKE "Underneath, he holds back: ..." / "choice becomes the
+        # gift" -- the inner-state rows sat right before / after <d>
         text, _, _ = self.render("S01-03")
-        start = text.index("Lingyao starts with")
-        line = text.index("<d>[Chinese]")
-        crack = text.index("her guard cracks")
-        self.assertLess(start, line)
-        self.assertLess(line, crack)
-        self.assertIn("eyes redden", text)
+        description = text.split("[Shot 1] ", 1)[1].split("\n\noverall_soundscape:", 1)[0]
+        sentences = re.split(r"(?<=[.!?])\s+(?![^<]*</d>)|(?<=</d>)\s+", description)
+        line = next(i for i, x in enumerate(sentences) if "<d>[Chinese]" in x)
+        perf = next(i for i, x in enumerate(sentences) if x.startswith("Throughout the shot, Lingyao acts only"))
+        self.assertGreater(abs(perf - line), 1)  # never the sentence right before or after the dialogue
+        self.assertEqual(sentences[line + 1], official.SPEECH_ONLY_ONE)
+        self.assertEqual(text.count("is the only speech"), 1)
+        self.assertIn("eyes redden", sentences[perf])
+        for inner in ("wants", "Underneath", "holds back", "guard cracks", "What leaks out", "panic", "drag Dongyang"):
+            self.assertNotIn(inner, text)
+        self.assertNotIn("says the line", text)
 
     def test_scope_gate_accepts_the_official_text(self):
         text, _, unit = self.render("S01-01")

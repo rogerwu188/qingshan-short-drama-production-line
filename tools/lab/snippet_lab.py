@@ -100,6 +100,11 @@ def _scene_md(scene: dict[str, Any], names: dict[str, str], keep: set[str], visu
         elif row["kind"] == "dialogue":
             paren = f"（{row['paren']}）" if row.get("paren") else ""
             out.append(f"{names.get(row['speaker'], row['speaker'])}{paren}：{row['text']}")
+            perf = row.get("perf") or {}
+            heads = (("want", "要"), ("hide", "压"), ("leak", "漏"), ("crack", "裂"), ("visible", "做"), ("end", "收"))
+            body = " | ".join(f"{zh}={perf[key]}" for key, zh in heads if perf.get(key))
+            if body:  # the writer's @演 block (without it the lab renders the lexicon fallback, not the device text)
+                out.append(f"@演 {body}")
         elif row["kind"] == "reaction":
             out.append(f"[{names.get(row['who'], row['who'])} 反应：{row['text']}]")
     return out

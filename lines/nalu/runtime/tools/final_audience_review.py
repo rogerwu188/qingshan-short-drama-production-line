@@ -958,7 +958,9 @@ def qa_defect_measurements(episode: str, *, shots: list[dict[str, Any]], asr: An
         performance_cut_path=assembly / f"{episode}_PERFORMANCE_CUT.json",
         unit_recut_path=assembly / f"{episode}_UNIT_RECUT.json",
         stabilize_summary_path=assembly / f"{episode}_CLIP_STABILIZE.json",
-        silent_speech_path=assembly / f"{episode}_SILENT_UNIT_STRAY_SPEECH.json")
+        silent_speech_path=assembly / f"{episode}_SILENT_UNIT_STRAY_SPEECH.json",
+        contract_path=getattr(p, "contract", None),
+        grouping_path=Path(p.preprod) / f"{episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json")
 
 
 def build_av_evidence_pack(episode: str, *, video: Path, video_sha: str, shots: list[dict[str, Any]], asr: Any,

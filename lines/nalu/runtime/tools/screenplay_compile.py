@@ -715,6 +715,50 @@ def _cut_dialogue_seconds(dialogue: str, language: str) -> float:
     return _dialogue_seconds(dialogue, language)
 
 
+#: 1205 E17 2026-11-29: a two-sentence line in one speaking unit lost its second sentence ("Sorry cannot give me my
+#: childhood back. Any relationship now is on my terms." -> only the first in the cut).  A dialogue unit must hold
+#: the whole line at the measured speech rate (English CUT_EN_WORDS_PER_SECOND + CUT_EN_LINE_PAD_SECONDS; other
+#: languages their lang_profile rate) plus the tail guard; a line that cannot fit the single-line maximum
+#: (speaking_unit_duration.MAX_SECONDS) is split at a sentence boundary into two consecutive shots of the same
+#: speaker (one locked take: the preproduction monologue group runs them back to back).  Every word is kept.
+SPLIT_LINE_MAX_SECONDS = 5.0
+#: the @演 keys the first half of a split line plays (the rest go to the second half)
+HEAD_HALF_PERF_KEYS = ("want", "hide", "leak", "visible")
+SPLIT_LINE_TAIL_GUARD_SECONDS = 0.5
+_SENTENCE_END = re.compile(r"(?<=[.!?。！？])[\"'”’」』)）]*\s*")
+
+
+def line_fit_seconds(line: str, language: str) -> float:
+    """Seconds one dialogue line needs in its unit: the measured speech estimate + the tail guard."""
+    spoken = str(line or "").strip()
+    language = str(language or "zh").lower()[:2]
+    if language == "en":
+        words = len(re.findall(r"[A-Za-z0-9]+(?:['\u2019][A-Za-z0-9]+)*", spoken))
+        speech = words / CUT_EN_WORDS_PER_SECOND + CUT_EN_LINE_PAD_SECONDS if words else 0.0
+    else:
+        try:
+            import lang_profile as _lp  # noqa: PLC0415 -- same directory
+            speech = _lp.speech_seconds(spoken, language)
+        except Exception:  # noqa: BLE001
+            speech = len(re.findall(r"[㐀-鿿]", spoken)) / 4.2
+    return round(speech + SPLIT_LINE_TAIL_GUARD_SECONDS, 3) if speech else 0.0
+
+
+def split_long_line(line: str, language: str) -> list[str]:
+    """[line] when it fits one speaking unit, else [head, tail] split at the sentence boundary nearest its middle
+    (by spoken units); [line] when it has a single sentence (the preproduction lengthens that unit)."""
+    text = str(line or "").strip()
+    if line_fit_seconds(text, language) <= SPLIT_LINE_MAX_SECONDS + 1e-9:
+        return [line]
+    cuts = [m.end() for m in _SENTENCE_END.finditer(text) if 0 < m.end() < len(text)]
+    if not cuts:
+        return [line]
+    total = line_fit_seconds(text, language)
+    cut = min(cuts, key=lambda c: abs(line_fit_seconds(text[:c], language) - total / 2))
+    head, tail = text[:cut].strip(), text[cut:].strip()
+    return [head, tail] if head and tail else [line]
+
+
 def _has_any(text: str, words: list[str]) -> bool:
     return any(w and w in (text or "") for w in words)
 
@@ -786,7 +830,7 @@ def _resolve_location(scene: dict[str, Any], locations: list[dict[str, Any]]) ->
     return {}
 
 
-def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str]) -> list[dict[str, Any]]:
+def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: str = "zh") -> list[dict[str, Any]]:
     """Resolve dialogue candidates (a cast name before '：') and group the scene's items into shots."""
     items: list[dict[str, Any]] = []
     for it in scene["items"]:
@@ -847,6 +891,15 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str]) -> list[di
                 scene.setdefault("warnings", []).append(f"SCREENPLAY_PERF_WITHOUT_LINE:{scene['num']}:{it['line_no']}")
             else:
                 target["perf"] = {**(target.get("perf") or {}), **_ptl.parse_authored(it["body"])}
+                if target.get("split_head") is not None:
+                    # a long line split in two: the first half plays 漏 / 做, the second 裂 / 收 (+ the listener);
+                    # both keep 要 / 压 for directing and review
+                    perf = target["perf"]
+                    target["split_head"]["perf"] = {k: v for k, v in perf.items() if k in HEAD_HALF_PERF_KEYS}
+                    tail = {k: v for k, v in perf.items() if k not in ("leak", "visible")}
+                    if not (tail.get("crack") or tail.get("end")) and perf.get("visible"):
+                        tail["visible"] = perf["visible"]
+                    target["perf"] = tail
             continue
         if kind == "prop":
             props_next.append(it)
@@ -855,12 +908,25 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str]) -> list[di
             visual_next.append(it)
             continue
         if kind == "dialogue":
-            shot = new_shot("dialogue", speaker=it["speaker"], paren=it["paren"], line=it["line"],
-                            line_no=it["line_no"])
-            shot["actions"] = pending + ([{"kind": "action", "text": it["inline_action"], "tags": [],
-                                            "line_no": it["line_no"], "inline": True}]
-                                          if it["inline_action"] else [])
-            shot["tags"] = list(dict.fromkeys([t for a in pending for t in a.get("tags") or []] + it["tags"]))
+            pieces = split_long_line(it["line"], language)
+            head = None
+            for number, piece in enumerate(pieces):
+                shot = new_shot("dialogue", speaker=it["speaker"], paren=it["paren"], line=piece,
+                                line_no=it["line_no"])
+                if number == 0:
+                    shot["actions"] = pending + ([{"kind": "action", "text": it["inline_action"], "tags": [],
+                                                    "line_no": it["line_no"], "inline": True}]
+                                                  if it["inline_action"] else [])
+                    shot["tags"] = list(dict.fromkeys([t for a in pending for t in a.get("tags") or []] + it["tags"]))
+                else:
+                    shot["tags"] = list(it["tags"])
+                    shot["split_head"] = head
+                    shot["line_split"] = {"original": it["line"], "part": number + 1, "parts": len(pieces)}
+                    head["line_split"] = {"original": it["line"], "part": 1, "parts": len(pieces)}
+                head = shot
+            if len(pieces) > 1:
+                scene.setdefault("line_splits", []).append({"line_no": it["line_no"], "original": it["line"],
+                                                            "pieces": pieces})
             pending = []
             continue
         if kind == "action":
@@ -902,6 +968,8 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str]) -> list[di
         shots[-1]["props"].extend(props_next)
     if visual_next and shots:
         shots[-1]["visual"].extend(visual_next)
+    for shot in shots:  # the twin link only routes the @演 block of a split line; never serialised
+        shot.pop("split_head", None)
     return shots
 
 
@@ -1300,7 +1368,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     perf_counts = {"authored": 0, "fallback": 0, "unauthored_shots": []}
 
     # group every scene first: the runtime budget of the silent policy is episode-wide (opening scene first)
-    grouped = [(scene["num"], _shot_items(scene, cast, errors)) for scene in parsed.get("scenes") or []]
+    grouped = [(scene["num"], _shot_items(scene, cast, errors, language)) for scene in parsed.get("scenes") or []]
     try:
         fold_target = float(brief.get("target_seconds") or outline.get("target_seconds")
                             or RUNTIME_DEFAULT_TARGET_SECONDS)

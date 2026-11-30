@@ -213,6 +213,10 @@ CLASS_TEXT: dict[str, tuple[str, str]] = {
     "QA-LIPSYNC": ("C", "口型不同步：说话时嘴不动、嘴动没声音、口型明显超前或滞后。"),
     "QA-VOICE-INCONSISTENT": ("C", "同一角色前后声音不一致（音色、年龄感明显变了），或声音与角色性别/年龄不符。"),
     "QA-WRONG-SPEAKER": ("C", "说话人错了：台词声音出自画面里另一个人，或该说话的人没开口。"),
+    # 1205 E17 2026-11-29: H3 read the prompt's stage directions aloud around the planned line
+    "QA-EXTRA-SPEECH": ("C", "多念了剧本外的词：台词前后或中间多出计划台词里没有的话（常是舞台说明式的词，如 underneath、"
+                             "holds back、想要什么、什么感受被念了出来），或计划台词里有一整句没说出来。对照逐单元计划的台词，"
+                             "写出多出/缺少的词和时间窗。P1。"),
     # 2026-11-20 (JA-01 E02 ~1:13, 摄政王 E18 ~40 s): a woman on screen speaking with a man's voice, or the reverse
     "QA-VOICE-GENDER": ("C", "声音性别不对：画面里正在说话的是女性却是男声（或男性却是女声），或声音年龄感明显和角色不符；"
                              "写明画面里是谁、听到的是什么样的声音。"),
@@ -254,7 +258,7 @@ SEVERITIES = ("P0", "P1", "P2", "P3")
 SCOPES = ("global", "language")
 #: default knowledge-base scope per class when the model gives none (PR #283: global unless it depends on the
 #: dialogue language)
-LANGUAGE_CLASSES = frozenset({"QA-LIPSYNC", "QA-VOICE-INCONSISTENT", "QA-WRONG-SPEAKER", "QA-SUBTITLE-WRAP",
+LANGUAGE_CLASSES = frozenset({"QA-EXTRA-SPEECH", "QA-LIPSYNC", "QA-VOICE-INCONSISTENT", "QA-WRONG-SPEAKER", "QA-SUBTITLE-WRAP",
                               "CRAFT-SUBTITLE-READABILITY"})
 #: legacy single-pass shorthand
 LEGACY_IDS = {"C1": "QA-BURNED-TEXT", "C2": "QA-DIALOGUE-TAIL-CUT", "C3": "QA-OVERSIZED-MASK",

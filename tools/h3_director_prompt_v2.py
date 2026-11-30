@@ -199,6 +199,8 @@ ANIME_FINISH_NEVER = ("glossy, oily or wet-looking shine on skin or hair, or 3D-
 IDENTITY_LOCK_V2 = ("Each person keeps their own reference face, hair and outfit to the last frame and never turns into "
                     "another character, even the speaker.")
 #: said once after the dialogue literal(s): the words exist as sound only.  No all-caps label (H3 voices labels).
+#: 1205 E17 2026-11-29: H3 spoke the performance prose; BILI_V1 says once that only the dialogue is voiced
+SILENT_DIRECTION_V2 = "Everything except the dialogue above is silent visual direction and is never spoken."
 SPOKEN_NOT_WRITTEN_ONE = ("The line is only heard: the picture stays clean, with no subtitle, caption or written "
                           "word of it.")
 SPOKEN_NOT_WRITTEN_MANY = ("The lines are only heard: the picture stays clean, with no subtitles, captions or "
@@ -487,7 +489,8 @@ def stamped_delivery(performance: Any) -> tuple[str, list[str]]:
         clauses = [c.strip() for c in re.split(r"[;,]\s*|\s+-+\s+|\.\s*$", sentence) if c.strip(" .")]
         clauses = [_DANGLING.sub("", _DELIVERY_POINTS_AT_WORDS.sub("", c)).strip(" .,;") for c in clauses
                    if not _DELIVERY_META.search(c)]
-        clauses = [c for c in clauses if c]
+        # 1205 E17: a thought / intention clause beside <d> ("Thinking of the nearer route") is prose H3 may voice
+        clauses = [c for c in clauses if c and not _official.DELIVERY_THOUGHT.search(c)]
         clauses = [re.sub(r"^(?:and|then|but)\s+(?=\S)", "", c) if i == 0 else c for i, c in enumerate(clauses)]
         if clauses:
             kept.append(", ".join(clauses))
@@ -1546,6 +1549,8 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
             dialogue_lines.append(row["gaze"])
         dialogue_lines.append(v1.ONLY_THIS_LINE if stamped else
                               "After the line nobody speaks; the remaining time is room tone.")
+        if bili:
+            dialogue_lines.append(SILENT_DIRECTION_V2)
         if stamped:
             dialogue_lines.append(SPOKEN_NOT_WRITTEN_ONE)
     else:
@@ -1560,6 +1565,8 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
                                   + (f" {row['gaze']}" if row.get("gaze") else ""))
         dialogue_lines.append(v1.ONLY_THESE_LINES if stamped else
                               "After the last line nobody speaks; the remaining time is room tone.")
+        if bili:
+            dialogue_lines.append(SILENT_DIRECTION_V2)
         if stamped:
             dialogue_lines.append(SPOKEN_NOT_WRITTEN_MANY)
     if redo_notes and dialogue_rows:  # a redo note is said once per prompt, never inside each Delivery

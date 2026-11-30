@@ -288,6 +288,11 @@ Every other series keeps the sections above unchanged.
   a syllable, the voice or a time (H3 burns quoted words in as text); the `delivery` rows are the voice only
   (volume, pace, pitch, breath, pauses) -- never which words are stressed (the compiler already drops them).  Lines without `@演` fall back to a generic
   lexicon timeline and S1 sends the script back once (`SCRIPT_CRAFT_REVISE:PERFORMANCE_UNAUTHORED`).
+  Only what a camera can see reaches the video model (1205 E17, 11-29: it SPOKE "underneath…" / "choice becomes the
+  gift" aloud): 要 / 压 steer the director and review only; write 漏 / 裂 / 做 / 收 as body behaviour (eyes, hands,
+  breath, posture, a held object), because an abstract 裂 ("terms replaces family") is dropped before H3.  A line too
+  long for one ~5 s unit is split by the compiler at a sentence boundary into two shots; write long lines as two
+  sentences, not one run-on.
 - **Clean action lines (11-26).** Action lines, `@see` and `（画面）` describe acting, intent and visible business --
   never engine rules: no 首帧 / 画面外 / 入画 / 镜头 / 机位 / "不让X进入画面" (the engine handles first frames, framing and
   prop visibility; such clauses are dropped and reported, `SCRIPT_CRAFT_REVISE:RULE_TALK`).  One thing per character
