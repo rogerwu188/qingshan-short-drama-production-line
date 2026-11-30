@@ -1189,6 +1189,16 @@ MiniMax-H3 sometimes burns the spoken line into the clip as a caption (centred, 
   REJECT_WRONG / REJECT_UNSTABLE / NO_BURN keep our cue (moved clear of the band) and the final fix round takes the
   unit as BURNED_TEXT P1 (a trigger on its own; rows are read from the wave state when the must-check list lacks
   them).  S6 keeps the per-frame band OCR (`ocr_frames`, text/conf/box) of burned takes as the fallback.
+* **Release hold, owner 2026-11-30 (0899 E20)**: rule A -- a burn that is a verbatim contiguous PART of the unit's
+  own line (>= 4 CJK chars / >= 2 English words after T->S, punctuation / case folding, contraction expansion;
+  `subtitle_text_match.partial_line_piece`), read steadily and confidently, is `ACCEPT_PARTIAL`: our full cue stays,
+  the release is NOT held, the final-fix record lists it under `accepted_cosmetic_defects` (stored REJECT rows are
+  re-read the same way, `upgrade_partial_row`).  Rule B -- writing on a PROP (book, plaque / sign, letter, scroll,
+  label; on an object, not screen-aligned) is `PROP_TEXT`, not a hold, from the kept take's detection hits (whole-frame
+  reads only, none screen-aligned, vertical or a declared text prop in the unit's plan) and / or the final review's
+  `text_class` (Gemini burned-text suspects now carry PROP_TEXT / CAPTION / OVERLAY).  A caption-band hit, a line
+  match, a reviewer's CAPTION, or an unclassified confirmed burn with unknown geometry still holds.  A held episode is
+  re-decided with `nalu_pipeline.py release-reevaluate --episode <EP> [--apply]` (free; prints `RELEASE_REEVALUATE:`).
 * **Whole-frame text pass (E24 review, 2026-11-23)**: the S6 detector also OCRs the whole frame (score >= 0.4, any
   orientation / position, area <= 25 %) and flags text that says the unit's line or is garbled (zh: a character
   outside GB2312 level 1; any language: a read < 0.6 of >= 2 characters) -- E24's 「不姒伴」「揞哓」 and the

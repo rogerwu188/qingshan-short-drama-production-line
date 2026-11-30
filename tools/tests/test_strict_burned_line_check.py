@@ -85,9 +85,13 @@ class LabFixtureTest(unittest.TestCase):
         self.assertTrue(v["reasons"][0].startswith("TEXT_MISMATCH"))
 
     def test_missing_wrong_and_traditional_characters_rejected(self):
-        for name in ("ZH_bad_miss", "ZH_bad_near", "ZH_bad_trad"):
+        for name in ("ZH_bad_miss", "ZH_bad_near"):
             with self.subTest(name):
                 self.assertEqual(check(name, ZH)["verdict"], stm.REJECT_WRONG)
+        # owner 2026-11-30 (rule A): a Traditional copy of the line folds to the line (T->S) -- never ACCEPT_CORRECT
+        # (our cue is kept, not suppressed), but a verbatim part: ACCEPT_PARTIAL, the release is not held
+        trad = check("ZH_bad_trad", ZH)
+        self.assertEqual((trad["verdict"], trad["strict_verdict"]), (stm.ACCEPT_PARTIAL, stm.REJECT_WRONG))
 
     def test_other_text_and_no_text(self):
         self.assertEqual(check("NOLINE_A", ZH)["verdict"], stm.REJECT_WRONG)       # garbled lines of its own
@@ -135,18 +139,20 @@ class SyntheticRuleTest(unittest.TestCase):
         heights = [50, 54, 58, 51, 57, 50, 58, 54]
         frames = [frame(1.0 + i / 4, "你觉得我会看上你吗", h=hh) for i, hh in enumerate(heights)]
         v = self.v(frames)
-        self.assertEqual(v["verdict"], stm.REJECT_UNSTABLE)
+        # owner 2026-11-30 (rule A): the text is the exact line -- strict REJECT_UNSTABLE (our cue kept), not a hold
+        self.assertEqual((v["verdict"], v["strict_verdict"]), (stm.ACCEPT_PARTIAL, stm.REJECT_UNSTABLE))
         self.assertTrue(any(r.startswith("SIZE_JITTER") for r in v["reasons"]))
         ys = [0.69, 0.70, 0.71, 0.69, 0.705, 0.69, 0.71, 0.70]
         v = self.v([frame(1.0 + i / 4, "你觉得我会看上你吗", yc=y) for i, y in enumerate(ys)])
-        self.assertEqual(v["verdict"], stm.REJECT_UNSTABLE)
+        self.assertEqual((v["verdict"], v["strict_verdict"]), (stm.ACCEPT_PARTIAL, stm.REJECT_UNSTABLE))
         self.assertTrue(any(r.startswith("POSITION_JITTER") for r in v["reasons"]))
 
     def test_time_window_mismatch_rejected(self):
         v = self.v(clip(["你觉得我会看上你吗"] * 8), window=(5.0, 6.5))
-        self.assertEqual(v["verdict"], stm.REJECT_WRONG)
+        # owner 2026-11-30 (rule A): the unit's own line at another time is never suppressed, but not a hold
+        self.assertEqual((v["verdict"], v["strict_verdict"]), (stm.ACCEPT_PARTIAL, stm.REJECT_WRONG))
         self.assertTrue(v["reasons"][0].startswith("TIME_WINDOW_MISMATCH"))
-        self.assertEqual(self.v(clip(["你觉得我会看上你吗"] * 8), window=None)["verdict"], stm.REJECT_UNSTABLE)
+        self.assertEqual(self.v(clip(["你觉得我会看上你吗"] * 8), window=None)["strict_verdict"], stm.REJECT_UNSTABLE)
 
     def test_confidence_and_unstable_reads(self):
         self.assertEqual(self.v(clip(["你觉得我会看上你吗"] * 8, score=0.86))["verdict"], stm.REJECT_UNSTABLE)
@@ -203,11 +209,12 @@ class BurnInWiringTest(unittest.TestCase):
         self.assertFalse(by_shot["S2"]["suppressed"])
 
     def test_wrong_line_keeps_our_cue(self):
-        for burned in ("你觉得我会看上你妈", "你覺得我會看上你", "你觉得我看上你吗"):
+        for burned, verdict in (("你觉得我会看上你妈", stm.REJECT_WRONG), ("你覺得我會看上你", stm.ACCEPT_PARTIAL),
+                                ("你觉得我看上你吗", stm.REJECT_WRONG)):
             events, report, ocr = self.rows(burned)
             ev, rep, gone, checks = self.bbs.suppress_already_burned(events, report, ocr, "zh")
-            self.assertEqual((len(rep), gone), (3, []), burned)
-            self.assertEqual(checks[0]["verdict"], stm.REJECT_WRONG)
+            self.assertEqual((len(rep), gone), (3, []), burned)   # rule A's partial keeps our cue too
+            self.assertEqual(checks[0]["verdict"], verdict)
 
     def test_old_bands_without_frames_and_ocr_errors_keep_our_cue(self):
         events, report, _ = self.rows()

@@ -1,0 +1,421 @@
+{
+ "source": "0899 焚骨宴 E20 (device G022807726400899, 2026-11-30): E20_gemini_review.json burned-text suspects + QA-BURNED-TEXT finding, E20_GENERATION_CONTRACT_v1.json shots/lines/props of VU-014 / VU-024, E20_release_timeline.json segments",
+ "final_video_sha256": "8feca4d15126e06436c8d89925e7123426150d88594cbaee4d00177cedac1edc",
+ "suspect_checks": [
+  {
+   "id": "S25",
+   "decision": "CONFIRMED",
+   "reason": "画面底部确实有烧进去的台词，压在我方字幕下面",
+   "suspect": {
+    "kind": "burned_text",
+    "window": [
+     46.5,
+     48.25
+    ],
+    "where": "字幕带",
+    "text": "佛珠还在我手里 / 佛珠还在我手里，谁也拿不走。",
+    "why": "本地 OCR：字幕带里上下两行是同一句（模型烧进的台词压在我方字幕下）",
+    "id": "S25"
+   },
+   "pass": "A"
+  },
+  {
+   "id": "S26",
+   "decision": "DISMISSED",
+   "reason": "这是片头剧名卡，不属于瑕疵",
+   "suspect": {
+    "kind": "burned_text",
+    "window": [
+     0.0,
+     2.5
+    ],
+    "where": "画面",
+    "text": "梦骨宴",
+    "why": "本地 OCR：画面里有不是我方字幕的字（乱码）",
+    "id": "S26"
+   },
+   "pass": "A"
+  },
+  {
+   "id": "S27",
+   "decision": "DISMISSED",
+   "reason": "画面里没有烧进去的字，只有正常的字幕",
+   "suspect": {
+    "kind": "burned_text",
+    "window": [
+     43.0,
+     43.25
+    ],
+    "where": "画面",
+    "text": "我没求它替我疼，只求手别",
+    "why": "本地 OCR：画面里有不是我方字幕的字",
+    "id": "S27"
+   },
+   "pass": "A"
+  },
+  {
+   "id": "S28",
+   "decision": "DISMISSED",
+   "reason": "画面里没有烧进去的字，只有正常的字幕",
+   "suspect": {
+    "kind": "burned_text",
+    "window": [
+     43.75,
+     44.0
+    ],
+    "where": "画面",
+    "text": "我没求它替我疼，只求手别",
+    "why": "本地 OCR：画面里有不是我方字幕的字",
+    "id": "S28"
+   },
+   "pass": "A"
+  },
+  {
+   "id": "S29",
+   "decision": "DISMISSED",
+   "reason": "画面里没有烧进去的字，只有正常的字幕",
+   "suspect": {
+    "kind": "burned_text",
+    "window": [
+     44.75,
+     45.25
+    ],
+    "where": "画面",
+    "text": "我没求它替我疼，只求手别",
+    "why": "本地 OCR：画面里有不是我方字幕的字",
+    "id": "S29"
+   },
+   "pass": "A"
+  },
+  {
+   "id": "S30",
+   "decision": "CONFIRMED",
+   "reason": "同S25，画面底部有烧进去的台词",
+   "suspect": {
+    "kind": "burned_text",
+    "window": [
+     46.75,
+     49.75
+    ],
+    "where": "画面",
+    "text": "佛珠还在我手里",
+    "why": "本地 OCR：画面里有不是我方字幕的字",
+    "id": "S30"
+   },
+   "pass": "A"
+  },
+  {
+   "id": "S31",
+   "decision": "DISMISSED",
+   "reason": "这是道具书上的字，不是烧进去的字幕",
+   "suspect": {
+    "kind": "burned_text",
+    "window": [
+     81.5,
+     81.75
+    ],
+    "where": "画面",
+    "text": "林县除粮",
+    "why": "本地 OCR：画面里有不是我方字幕的字（乱码）",
+    "id": "S31"
+   },
+   "pass": "A"
+  },
+  {
+   "id": "S32",
+   "decision": "DISMISSED",
+   "reason": "这是道具书上的字，不是烧进去的字幕",
+   "suspect": {
+    "kind": "burned_text",
+    "window": [
+     82.75,
+     83.0
+    ],
+    "where": "画面",
+    "text": "张务人免会",
+    "why": "本地 OCR：画面里有不是我方字幕的字（乱码）",
+    "id": "S32"
+   },
+   "pass": "A"
+  },
+  {
+   "id": "S33",
+   "decision": "DISMISSED",
+   "reason": "画面里没有烧进去的字，只有正常的字幕",
+   "suspect": {
+    "kind": "burned_text",
+    "window": [
+     85.25,
+     85.5
+    ],
+    "where": "画面",
+    "text": "两清。",
+    "why": "本地 OCR：画面里有不是我方字幕的字",
+    "id": "S33"
+   },
+   "pass": "A"
+  }
+ ],
+ "findings": [
+  {
+   "item": "QA-BURNED-TEXT",
+   "start": 46.6,
+   "end": 49.4,
+   "severity": "P1",
+   "description": "画面烧入台词",
+   "evidence": "画面底部出现烧进去的台词“佛珠还在我手里”，压在我方字幕下面",
+   "scope_hint": "language",
+   "pass": "A",
+   "id": "G12"
+  }
+ ],
+ "shots": [
+  {
+   "shot_id": "E20-S03-01",
+   "scene_id": "E20-S03",
+   "frame_content": "阿拾对缺耳老叟说出「佛珠还在我手里，谁也拿不走。」",
+   "blocking": "阿拾对缺耳老叟说出「佛珠还在我手里，谁也拿不走。」",
+   "entry_state": "棺材铺地底暗室里，阿拾、缺耳老叟已在场",
+   "completion_state": "缺耳老叟老叟停住擦手的布巾。",
+   "first_frame_motion_state": "棺材铺地底暗室里，阿拾、缺耳老叟已在场"
+  },
+  {
+   "shot_id": "E20-S04-08",
+   "scene_id": "E20-S04",
+   "frame_content": "阿拾左手把已经收好的户籍卷册贴紧胸口，右手仍压着佛珠。",
+   "blocking": "阿拾左手把已经收好的户籍卷册贴紧胸口，右手仍压着佛珠。",
+   "entry_state": "阿拾、缺耳老叟在棺材铺地底暗室；承上一拍：阿拾Ashi folds the register",
+   "completion_state": "阿拾左手把已经收好的户籍卷册贴紧胸口，右手仍压着佛珠。",
+   "first_frame_motion_state": "阿拾、缺耳老叟在棺材铺地底暗室；承上一拍：阿拾Ashi folds the register"
+  }
+ ],
+ "dialogue_units": [
+  {
+   "shot_id": "E20-S03-01",
+   "text": "佛珠还在我手里，谁也拿不走。",
+   "speaker_id": "CHAR-ASHI"
+  },
+  {
+   "shot_id": "E20-S04-08",
+   "text": "钱在你手边，人情也到此为止。",
+   "speaker_id": "CHAR-ASHI"
+  }
+ ],
+ "props": [
+  {
+   "entity_id": "PROP-INCENSE-BEADS",
+   "name": "沉香佛珠",
+   "owner_id": "CHAR-ASHI",
+   "hand": "右手",
+   "description": "dark brown polished incense beads on a short cord",
+   "description_en": "dark brown polished incense beads on a short cord",
+   "acquired": {
+    "episode": "E20",
+    "shot_id": "E20-S01-01"
+   },
+   "used_in_shot_ids": [
+    "E20-S01-01",
+    "E20-S01-04",
+    "E20-S02-07"
+   ],
+   "payoff_shot_ids": [
+    "E20-S02-07"
+   ]
+  },
+  {
+   "entity_id": "PROP-HOUSEHOLD-REGISTER",
+   "name": "新户籍",
+   "owner_id": "CHAR-ASHI",
+   "hand": "阿拾.左手",
+   "description": "folded paper household register, writing never readable",
+   "description_en": "folded paper household register, writing never readable",
+   "acquired": {
+    "episode": "E20",
+    "shot_id": "E20-S05-04"
+   },
+   "used_in_shot_ids": [
+    "E20-S05-04"
+   ],
+   "payoff_shot_ids": [
+    "E20-S05-04"
+   ]
+  }
+ ],
+ "segments": [
+  {
+   "unit_id": "E20-VU-001",
+   "output_start": 0.0,
+   "output_end": 4.307,
+   "clip_id": "E20-E20-VU-001-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-002",
+   "output_start": 4.307,
+   "output_end": 7.67,
+   "clip_id": "E20-E20-VU-002-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-003",
+   "output_start": 7.67,
+   "output_end": 11.24,
+   "clip_id": "E20-E20-VU-003-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-004",
+   "output_start": 11.24,
+   "output_end": 13.968,
+   "clip_id": "E20-E20-VU-004-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-005",
+   "output_start": 13.968,
+   "output_end": 16.856,
+   "clip_id": "E20-E20-VU-005-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-006",
+   "output_start": 16.856,
+   "output_end": 19.644,
+   "clip_id": "E20-E20-VU-006-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-007",
+   "output_start": 19.644,
+   "output_end": 24.611,
+   "clip_id": "E20-E20-VU-007-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-008",
+   "output_start": 24.611,
+   "output_end": 27.819,
+   "clip_id": "E20-E20-VU-008-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-009",
+   "output_start": 27.819,
+   "output_end": 31.286,
+   "clip_id": "E20-E20-VU-009-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-010",
+   "output_start": 31.286,
+   "output_end": 35.324,
+   "clip_id": "E20-E20-VU-010-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-011",
+   "output_start": 35.324,
+   "output_end": 39.342,
+   "clip_id": "E20-E20-VU-011-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-012",
+   "output_start": 39.342,
+   "output_end": 42.732,
+   "clip_id": "E20-E20-VU-012-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-013",
+   "output_start": 42.732,
+   "output_end": 46.24,
+   "clip_id": "E20-E20-VU-013-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-014",
+   "output_start": 46.24,
+   "output_end": 50.17,
+   "clip_id": "E20-E20-VU-014-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-015",
+   "output_start": 50.17,
+   "output_end": 54.147,
+   "clip_id": "E20-E20-VU-015-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-016",
+   "output_start": 54.147,
+   "output_end": 57.224,
+   "clip_id": "E20-E20-VU-016-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-017",
+   "output_start": 57.224,
+   "output_end": 60.152,
+   "clip_id": "E20-E20-VU-017-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-018",
+   "output_start": 60.152,
+   "output_end": 64.211,
+   "clip_id": "E20-E20-VU-018-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-019",
+   "output_start": 64.211,
+   "output_end": 68.041,
+   "clip_id": "E20-E20-VU-019-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-020",
+   "output_start": 68.041,
+   "output_end": 71.209,
+   "clip_id": "E20-E20-VU-020-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-021",
+   "output_start": 71.209,
+   "output_end": 73.937,
+   "clip_id": "E20-E20-VU-021-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-022",
+   "output_start": 73.937,
+   "output_end": 77.445,
+   "clip_id": "E20-E20-VU-022-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-023",
+   "output_start": 77.445,
+   "output_end": 81.093,
+   "clip_id": "E20-E20-VU-023-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-024",
+   "output_start": 81.093,
+   "output_end": 84.263,
+   "clip_id": "E20-E20-VU-024-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-025",
+   "output_start": 84.263,
+   "output_end": 85.653,
+   "clip_id": "E20-E20-VU-025-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-026",
+   "output_start": 85.653,
+   "output_end": 90.08,
+   "clip_id": "E20-E20-VU-026-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-027",
+   "output_start": 90.08,
+   "output_end": 93.67,
+   "clip_id": "E20-E20-VU-027-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-028",
+   "output_start": 93.67,
+   "output_end": 96.838,
+   "clip_id": "E20-E20-VU-028-VIDEO"
+  },
+  {
+   "unit_id": "E20-VU-029",
+   "output_start": 96.838,
+   "output_end": 101.149,
+   "clip_id": "E20-E20-VU-029-VIDEO"
+  }
+ ],
+ "content_runtime_seconds": 101.149
+}
