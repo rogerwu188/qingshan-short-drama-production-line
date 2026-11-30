@@ -293,6 +293,20 @@ Every other series keeps the sections above unchanged.
   breath, posture, a held object), because an abstract 裂 ("terms replaces family") is dropped before H3.  A line too
   long for one ~5 s unit is split by the compiler at a sentence boundary into two shots; write long lines as two
   sentences, not one run-on.
+- **Continuity first (11-30, 0899 E20: static tableaux, the key moment never shown, room / posture / props drifting,
+  lines that did not answer each other).** Write each scene as one continuous piece of space and action:
+  `@站位 阿拾=坐在长木案左端的矮凳上 | 缺耳老叟=站在长木案右侧 | 物=佛珠@阿拾.右手;铜镜@案上;户籍卷@木架上 | 门=后方石阶`
+  (every multi-person scene; every prop a line names must be placed here); under every line or silent shot
+  `@接 应=它回应上一句的什么 | 入=第一帧已经在进行的动作 | 出=最后一帧仍在进行的动作 | 物=道具换手后在哪 | 姿=阿拾=站` --
+  the next shot starts from this `出` (cut on action: 递镜 -> 接镜 -> 翻镜 -> 镜中的脸), never 停住 / 定住; the scene's key
+  visual moment as `@关键 看见=铜镜里映出阿拾自己的新脸… | 谁=阿拾 | 反应=呼吸停了一拍…` right after the line on which
+  the character looks (the engine adds the point-of-view insert and the reaction; do not let a character announce
+  what we have not seen yet); every later scene opens with `@过场 …` (what visibly shows the time / place passage),
+  and the last line of a scene should hand the next scene its subject (死透了，才好上户籍 -> 户籍拿来); show every
+  entrance in an action line (陈七从石阶走下来); every line answers the one before (self-check with `应=`), and in each
+  exchange the listener reacts in frame at least once. Translate the `flow` rows as actions in progress ("is pushing
+  the pouch across the table"), never a feeling or the spoken words. Missing pieces come back once as
+  `SCRIPT_CRAFT_REVISE:CONTINUITY:<codes>`. Format: `docs/knowledge/SCREENPLAY_FORMAT_V1.md` *Continuity*.
 - **Clean action lines (11-26).** Action lines, `@see` and `（画面）` describe acting, intent and visible business --
   never engine rules: no 首帧 / 画面外 / 入画 / 镜头 / 机位 / "不让X进入画面" (the engine handles first frames, framing and
   prop visibility; such clauses are dropped and reported, `SCRIPT_CRAFT_REVISE:RULE_TALK`).  One thing per character

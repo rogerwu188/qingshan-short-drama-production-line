@@ -231,6 +231,8 @@ def _label(contract: dict[str, Any], cid: str) -> str:
 def _framing(spec: dict[str, Any], labels: dict[str, str]) -> str:
     cam = spec.get("camera_plan") or {}
     scale = SCALE_EN.get(str(cam.get("shot_scale") or ""), "Medium shot")
+    if cam.get("start_framing_en"):  # CONTINUITY_V1 point-of-view insert: S2 translates the compiler's framing
+        return f"{scale}, vertical frame: {cam['start_framing_en']}"
     faces = [labels[c["character_id"]] for c in spec.get("cast") or [] if c.get("face_visibility") != "BACK_AND_SHOULDERS_ONLY"]
     backs = [labels[c["character_id"]] for c in spec.get("cast") or [] if c.get("face_visibility") == "BACK_AND_SHOULDERS_ONLY"]
     text = f"{scale}, vertical frame: {' and '.join(faces) or 'the subject'} facing camera"
@@ -371,8 +373,8 @@ def render(args: argparse.Namespace) -> int:
     voice = any((c or {}).get("voice") for c in (cfg.get("characters") or {}).values())
     prompts = {}
     for shot in out["contract"]["shots"]:
-        if not shot.get("dialogue"):
-            continue
+        if not shot.get("dialogue") and not ((shot.get("prompt_spec") or {}).get("continuity") or {}).get("key_moment"):
+            continue  # silent units: only a CONTINUITY_V1 key-moment insert / reaction is rendered
         key = shot["shot_id"].replace(f"{EP}-", "")
         if wanted and key not in wanted and shot["shot_id"] not in wanted:
             continue
@@ -381,7 +383,7 @@ def render(args: argparse.Namespace) -> int:
         if not voice:
             text = strip_voice_lines(text)
         prompts[key] = {"text": text, "chars": len(text), "receipt_status": receipt.get("status"),
-                        "dialogue": shot["dialogue"], "speaker": shot["prompt_spec"]["role_semantic_disambiguation"]
+                        "dialogue": shot.get("dialogue") or "", "speaker": shot["prompt_spec"]["role_semantic_disambiguation"]
                         .get("dialogue_speaker_id"), "cast": [c["character_id"] for c in shot["prompt_spec"]["cast"]]}
         (dest / f"{key}.txt").write_text(text, "utf-8")
         print(f"\n===== {key} [{arm}] {len(text)} chars, receipt {receipt.get('status')} =====\n{text}")
