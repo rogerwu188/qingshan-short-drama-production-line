@@ -762,6 +762,12 @@ def s6_unresolved_findings(rows: Any) -> list[dict[str, Any]]:
         verdicts = [str(v) for v in row.get("strict_burn_verdicts") or []]
         suppressed = (bool(row.get("duplicate_suppressed")) and "ACCEPT_CORRECT" in verdicts
                       and not any(v.startswith("REJECT") for v in verdicts))
+        # SCENE_CHUNK option A (owner 2026-12-01): the chunk's correct burned dialogue replaced our subtitles -- the
+        # viewer reads each line once, nothing stacks (P2, never a trigger); a REJECT line keeps the old rule
+        chunk_off = (bool(row.get("scene_chunk_captions_off"))
+                     and any(v in ("ACCEPT_CORRECT", "ACCEPT_PARTIAL") for v in verdicts)
+                     and not any(v.startswith("REJECT") for v in verdicts))
+        suppressed = suppressed or chunk_off
         stacks = in_band and not suppressed and not sheet
         out.append({"source": S6_SOURCE, "item": "QA-REFERENCE-SHEET-LEAK" if sheet else "QA-BURNED-TEXT",
                     "unit_id": str(row["unit_id"]),
@@ -771,10 +777,13 @@ def s6_unresolved_findings(rows: Any) -> list[dict[str, Any]]:
                     # #303's strict decisions travel with the finding: the release hold reads them (burn_accepted)
                     **({"strict_burn_verdicts": verdicts} if verdicts else {}),
                     **({"duplicate_suppressed": True} if suppressed else {}),
+                    **({"scene_chunk_captions_off": True} if chunk_off else {}),
                     "text": ("S6: the kept take still shows the identity reference sheet" if sheet else
                              "S6: the kept take still carries model-burned text"
                              + (" in the subtitle band" if in_band else "")
-                             + (" (the burned line is the cue's line: our copy was suppressed in S7)"
+                             + (" (SCENE_CHUNK: the chunk's dialogue is burned correctly; our subtitles are off "
+                                "for the chunk)" if chunk_off else
+                                " (the burned line is the cue's line: our copy was suppressed in S7)"
                                 if suppressed else " (it stacks with our caption)" if stacks else ""))
                     + f" after {int(row.get('retries') or 0)} retries ({row.get('reason') or 'unresolved'})"})
     return out
@@ -1612,6 +1621,8 @@ _BURN_KINDS = ("BURNED_TEXT", "REFERENCE_SHEET_LEAK")
 BURN_ACCEPTED = "ACCEPT_CORRECT"
 #: owner 2026-11-30 (rule A): a verbatim PART of the unit's own line in / near our band -- not held, our cue kept
 BURN_ACCEPTED_PARTIAL = "ACCEPT_PARTIAL"
+#: SCENE_CHUNK option A (owner 2026-12-01): our subtitles are off for a chunk whose dialogue H3 burned correctly
+CHUNK_CAPTIONS_OFF = "SCENE_CHUNK_CAPTIONS_OFF"
 
 
 def release_block_objective_defects(env: dict[str, str] | None = None) -> bool:
@@ -1650,6 +1661,8 @@ def burn_acceptance(row: dict[str, Any] | None) -> str:
     field (a ``burned_line_checks`` row) says so.  ``duplicate_suppressed`` counts only with an accepting strict
     verdict; the S6 finding's "our copy was suppressed in S7" text is the legacy marker of ACCEPT_CORRECT."""
     row = row if isinstance(row, dict) else {}
+    if str(row.get("accepted") or "").upper() == CHUNK_CAPTIONS_OFF:
+        return CHUNK_CAPTIONS_OFF
     verdicts = [str(v).upper() for v in row.get("strict_burn_verdicts") or []]
     if verdicts:
         if any(v.startswith("REJECT") for v in verdicts):
@@ -1769,7 +1782,8 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
                       burn_verdicts: dict[str, list[str]] | None = None,
                       segments: list[dict[str, Any]] | None = None,
                       unit_lines: dict[str, list[str]] | None = None,
-                      burn_evidence: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+                      burn_evidence: dict[str, dict[str, Any]] | None = None,
+                      captions_off: Any = None) -> dict[str, Any]:
     """The objective (measured, not opinion) defects left at release:
 
     runtime           the cut's content runtime vs the brief's target (short below RUNTIME_MIN_RATIO)
@@ -1880,6 +1894,9 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
             # rule A: a run in our band whose rows are parts of the unit's lines, or the same unit's accepted band burn
             if not how and uid in partial_units and parts_partial(sus.get("text"), uid):
                 how = BURN_ACCEPTED_PARTIAL
+            # SCENE_CHUNK option A: the chunk's own correct dialogue captions (our subtitles are off there)
+            if not how and uid in set(map(str, captions_off or ())) and parts_partial(sus.get("text"), uid):
+                how = CHUNK_CAPTIONS_OFF
             if not how and prop_of(uid, row, sus):
                 how = PROP_TEXT
             burns.append({"kind": "BURNED_TEXT", "window": w, "text": sus.get("text"), "where": sus.get("where"),
@@ -1903,13 +1920,21 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
     blocking = {"RUNTIME_SHORT": bool(runtime.get("short")),
                 "BURN_UNRESOLVED": any(b.get("blocking") for b in burns),
                 "STRAY_VOICES": bool(stray), "PLAN_NO_UNITS": bool(no_units), "SILENT_MOUTH": bool(mouths)}
+    # SCENE_CHUNK option A (owner 2026-12-01, 0899 E22): a chunk whose correct-text dialogue burn (whole or part)
+    # replaced our subtitles is an accepted cosmetic defect of its own kind ("captions_off": S7 dropped every cue)
+    off = set(map(str, captions_off or ()))
+    for b in burns:
+        if str(b.get("unit_id") or "") in off and b.get("accepted") in (BURN_ACCEPTED_PARTIAL, BURN_ACCEPTED):
+            b["accepted"] = CHUNK_CAPTIONS_OFF
     accepted = [{**{k: b.get(k) for k in ("kind", "unit_id", "window", "text", "source") if b.get(k) is not None},
                  "accepted": b["accepted"],
                  "note": ("H3 burned a verbatim part of the unit's line next to our full subtitle (kept)"
                           if b["accepted"] == BURN_ACCEPTED_PARTIAL else
                           "writing on a prop in the scene, not a caption" if b["accepted"] == PROP_TEXT else
+                          "H3 burned the chunk's dialogue as captions (correct text); our subtitles are off for the "
+                          "whole chunk" if b["accepted"] == CHUNK_CAPTIONS_OFF else
                           "the burned line is exactly our line (our duplicate dropped)")}
-                for b in burns if b.get("accepted") in (BURN_ACCEPTED_PARTIAL, PROP_TEXT)]
+                for b in burns if b.get("accepted") in (BURN_ACCEPTED_PARTIAL, PROP_TEXT, CHUNK_CAPTIONS_OFF)]
     return {"runtime": runtime, "unresolved_burns": burns, "stray_voices": stray, "plan_no_units": no_units,
             "accepted_cosmetic": accepted,
             "silent_mouths": mouths, "plan_not_in_cut": missing,

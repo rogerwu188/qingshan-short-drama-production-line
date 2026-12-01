@@ -539,8 +539,20 @@ def text_removed_units(path: Path | None) -> set[str]:
     return {str(uid) for uid, row in units.items() if isinstance(row, dict) and row.get("status") == "APPLIED"}
 
 
-def suppress_already_burned(events: list, report: list, burned: dict[str, dict], language: str = "zh"
-                            ) -> tuple[list, list, list[dict], list[dict]]:
+#: SCENE_CHUNK (owner 2026-12-01, option A, 0899 E22): when H3 burned ANY of a chunk's dialogue as captions with the
+#: correct text (strict check ACCEPT_CORRECT or ACCEPT_PARTIAL), none of our subtitles is drawn for that chunk
+CHUNK_CAPTIONS_OFF = "SCENE_CHUNK_DIALOGUE_BURNED_IN_PICTURE"
+CHUNK_ACCEPTING = ("ACCEPT_CORRECT", "ACCEPT_PARTIAL")
+
+
+def scene_chunk_units(grouping: dict | None) -> set[str]:
+    """Units of a SCENE_CHUNK grouping plan (tools/h3_scene_chunk.py); empty for a LINE_UNIT episode."""
+    return {str(u.get("unit_id")) for u in (grouping or {}).get("units") or []
+            if isinstance(u, dict) and u.get("h3_unit_model") == "SCENE_CHUNK"}
+
+
+def suppress_already_burned(events: list, report: list, burned: dict[str, dict], language: str = "zh",
+                            chunk_units: set[str] | None = None) -> tuple[list, list, list[dict], list[dict]]:
     """(events, report rows, suppressed rows, checks): a line of a unit whose kept take still shows burned text in our
     band is checked with the STRICT rule (subtitle_text_match.strict_burned_line_check, owner 2026-11-23: the >= 0.6
     fuzzy match of PR #299 suppressed our correct caption under a WRONG burned line -- 「嬷媽」, a missing character,
@@ -589,9 +601,24 @@ def suppress_already_burned(events: list, report: list, burned: dict[str, dict],
                     if verdict.get(k) is not None},
                 "ocr_source": ocr.get("source"), "ocr_model": ocr.get("model"),
                 "suppressed": verdict["verdict"] == _stm.ACCEPT_CORRECT}
+    # SCENE_CHUNK (owner 2026-12-01, option A): a chunk whose kept take burned any of its lines with the correct text
+    # (whole or a verbatim part) gets none of our cues -- the model's captions are the chunk's subtitles; a wrong /
+    # garbled burn keeps its REJECT verdict and the existing hold rules
+    chunks_off = {uid for (uid, _sid, _text), c in checks.items()
+                  if uid in (chunk_units or set()) and c.get("verdict") in CHUNK_ACCEPTING}
+    for (uid, _sid, _text), c in checks.items():
+        if uid in chunks_off:
+            c["scene_chunk_captions_off"] = True
     keep_e, keep_r, gone = [], [], []
     for ev, row in zip(events, report):
         uid = str(row.get("unit_id") or "")
+        if uid in chunks_off and row.get("presence") != "VOICE_OVER":
+            gone.append({"unit_id": row.get("unit_id"), "shot_id": row.get("shot_id"), "text": row.get("text"),
+                         "start": row.get("start"), "end": row.get("end"), "verdict": "SCENE_CHUNK_CAPTIONS_OFF",
+                         "line_verdict": (checks.get((uid, row.get("shot_id"), row.get("line_text")
+                                                      or row.get("text"))) or {}).get("verdict"),
+                         "reason": CHUNK_CAPTIONS_OFF})
+            continue
         check = checks.get((uid, row.get("shot_id"), row.get("line_text") or row.get("text")))
         if check and check["suppressed"]:
             gone.append({"unit_id": row.get("unit_id"), "shot_id": row.get("shot_id"), "text": row.get("text"),
@@ -759,7 +786,8 @@ def main() -> int:
     cleaned = text_removed_units(a.text_removal)  # their burned line is gone from the picture: never suppressed
     events, report, suppressed, line_checks = suppress_already_burned(events, report, burned_band_ocr(a.avoid_bands,
                                                                                                       exclude=cleaned),
-                                                                     a.language)
+                                                                     a.language,
+                                                                     chunk_units=scene_chunk_units(grouping))
     # no overlaps: clamp each caption's end to the next start
     events.sort(key=lambda x: x[0])
     report.sort(key=lambda row: row["start"])
@@ -855,6 +883,9 @@ def main() -> int:
            "unmapped_dialogue_lines": unmapped_lines,
            **({"suppressed_duplicate_cues": suppressed} if suppressed else {}),
            **({"burned_line_checks": line_checks} if line_checks else {}),
+           **({"scene_chunk_captions_off": sorted({str(r.get("unit_id")) for r in suppressed
+                                                   if r.get("reason") == CHUNK_CAPTIONS_OFF})}
+              if any(r.get("reason") == CHUNK_CAPTIONS_OFF for r in suppressed) else {}),
            **({"text_removed_units": sorted(cleaned)} if cleaned else {}),
            **({"avoid_bands": str(a.avoid_bands), "avoid_rects": [{"start": s0, "end": e0, "y": r[1], "h": r[3]}
                                                                  for s0, e0, r in avoid]} if avoid else {}),

@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2662,
+  "file_count": 2664,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -257,7 +257,7 @@
     },
     {
       "path": "configs/ENGINEERING_KNOWLEDGE_V1.json",
-      "sha256": "f3c8bf6ed782436afb1bf8d894ffe696391c8d04771deb6f5de525cb21d00d70"
+      "sha256": "f1c343327237dde600a3cf1fa5ac6b8ba137328619d3f42dc6441725cb5ba52f"
     },
     {
       "path": "configs/EPISODE_PREVIS_V1.json",
@@ -477,7 +477,7 @@
     },
     {
       "path": "docs/knowledge/SCENE_CHUNK_V1.md",
-      "sha256": "404b3f5c5103d6a9a1b6955f398dacd8fb5cc0804afb78a22489ee07d385b7b6"
+      "sha256": "8a10bd153594ffed6dd4129d79f28d83c37be41d3bc88fa1634a2021e8d509c0"
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
@@ -705,7 +705,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_burnin_subtitles.py",
-      "sha256": "f1b3db89fdbdfe4eb2b9f3a4f241e2e2193c91e46db07d0bd121a93893999e7f"
+      "sha256": "39fbe312173531e826daa4aae1addf1b797bcdfd7f8dc0eb6999b0a71199a511"
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
@@ -801,7 +801,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/final_fix_round.py",
-      "sha256": "54fe45d5b3d7aa4fc8208a5051305a48fb4d0b7ce5a56a1232565d485e8f9e76"
+      "sha256": "b27a89b2c8e9a93a5ac7bd2fea0fc6d42b273572901865bd2c2d38606ea64a7e"
     },
     {
       "path": "lines/nalu/runtime/tools/final_qa_evidence_bundle.py",
@@ -813,7 +813,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/gemini_review_passes.py",
-      "sha256": "ec6d6e935301b770a9992135be8f447c30c6d2ba9d6c9e4cb41b5f5384350292"
+      "sha256": "5d8a236f6b6cad241c2e2732a3f5a0781b0d66b6a6b5cd036cb107c53321e9ef"
     },
     {
       "path": "lines/nalu/runtime/tools/gemini_video_review.py",
@@ -889,7 +889,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "501d48b1cf460ed410391ccb0116fc4e17d832980067c82b1682e969e32313b4"
+      "sha256": "4b8927e716ef3a1f82b26f8a40675285bf32d0d775fc78c341bad02e56fca9b4"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -9672,6 +9672,10 @@
       "sha256": "9fb2c6ddfbdcb7880729ecb5e50074704386369c0ec98cc9d3dceb92c3098397"
     },
     {
+      "path": "tools/tests/test_scene_chunk_burned_captions.py",
+      "sha256": "f649fec2ac5e88a8192c2ad2b3d362440bf6a3eba8a16b027bbb8f9192e9588b"
+    },
+    {
       "path": "tools/tests/test_screenplay_compile.py",
       "sha256": "74bb440711389c8785e6d683cee4efac42d2a06ad7bc42bbb052fd92f726e7f6"
     },
@@ -9950,6 +9954,10 @@
     {
       "path": "tools/tests/test_studio_resolve_archive_restore.py",
       "sha256": "b321c46441b0ba0252c1b71a2949f85bcdb8be967dc0a43a93c3aef9afdbe021"
+    },
+    {
+      "path": "tools/tests/test_submit_audio_reference_provider_limit.py",
+      "sha256": "5e303eda36ebf1f14b245f29d1246c2911170bda29f873ce41210b4577a63a96"
     },
     {
       "path": "tools/tests/test_submit_boundary_dialogue_language.py",
