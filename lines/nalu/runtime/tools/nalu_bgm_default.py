@@ -22,17 +22,27 @@ bgm_cue_shaping.bed_volume).
 
 WP5-C mood cues (craft_profile BILI_V1 + ``bgm_mood_cues: true``; ``~/nalu_lab/bili_work/CHANGE_SPEC.md``): when the
 default applies and the writer marked scene moods (``pacing.scene_plan[].mood`` / ``pacing_scene_plan`` /
-``scene_states[].mood``, ids or aliases of ``configs/BGM_MOOD_PALETTE_V1.json``), the default is 2-3 mood cues
+``scene_states[].mood``; any label -- ``map_mood`` maps it to the nearest mood of ``configs/BGM_MOOD_PALETTE_V2.json``
+by id / alias / compound / keywords, else the palette fallback, never a silent inherit), the default is 2-3 mood cues
 instead of the one episode bed (``mood_cues``): consecutive scenes of one mood are one cue, at most
 ``MAX_MOOD_CUES``; a scene-card ``music_stop`` (true = the scene's PUNCHLINE shot, else its last shot; or a shot id;
 or a shot's own ``music_stop``) ends the music on that shot's start (the shot and the rest of its scene stay
 unscored).  The declaration carries ``series_cache: true`` (each mood is paid once per series) and
 ``hard_stop_shots``.  Without marked moods, or with the switch off (every LEGACY series), nothing changes.
+
+Palette V2 (owner 2026-12-01 「BGM的选择有些奇怪」): briefs come per style family (``ancient_cn``, ``modern_urban``,
+``suspense_dark``, ``fantasy_xianxia``, ``western_en``) x mood, 2-3 variants each.  The family is resolved once per
+series (``resolve_style_family``: override ``bgm_style_family`` in contract / brief / qingshan.json ``project`` >
+the series lock ``<RUNTIME>/sources/<scope>/bgm/STYLE_FAMILY.json`` > detection from era lock / period lock / genre /
+language, then locked); the variant rotates by episode number ((N - 1) % variants).  Every distinct brief is one
+series-cached source, so each variant is paid once per series.  With mood cues on but no scene mood marked, the
+episode bed takes the family's ``episode_bed`` brief (western_en keeps the historical one).
 """
 from __future__ import annotations
 
 import copy
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -47,7 +57,8 @@ except ModuleNotFoundError:  # pragma: no cover - runtime tools dir only
     import craft_profile as _cp
 
 MOOD_POLICY_ID = "NALU_BGM_MOOD_CUES_BILI_V1_20261123"
-MOOD_PALETTE_PATH = Path(__file__).resolve().parents[1] / "configs" / "BGM_MOOD_PALETTE_V1.json"
+MOOD_PALETTE_ID = "BGM_MOOD_PALETTE_V2"
+MOOD_PALETTE_PATH = Path(__file__).resolve().parents[1] / "configs" / f"{MOOD_PALETTE_ID}.json"
 MAX_MOOD_CUES = 3
 MIN_MOOD_CUE_SECONDS = 12.0   # bgm_cue_shaping.MIN_CUE_SECONDS: a shorter mood run joins its neighbour
 
@@ -167,17 +178,220 @@ def load_palette(path: Path | None = None) -> dict[str, Any]:
     return json.loads(Path(path or MOOD_PALETTE_PATH).read_text(encoding="utf-8"))
 
 
-def _mood_key(value: Any, palette: dict[str, Any]) -> str | None:
-    text = str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
-    if not text:
-        return None
+def _norm(value: Any) -> str:
+    return re.sub(r"[\s\-]+", "_", str(value or "").strip().lower()).strip("_")
+
+
+def _is_cjk(text: str) -> bool:
+    return any(ord(ch) > 0x2E7F for ch in text)
+
+
+def _exact_mood(text: str, palette: dict[str, Any]) -> str | None:
     moods = palette.get("moods") or {}
     if text in moods:
         return text
     for key, row in moods.items():
-        if text in {str(a).strip().lower().replace("-", "_").replace(" ", "_") for a in row.get("aliases") or []}:
+        if text in {_norm(a) for a in row.get("aliases") or []}:
             return key
     return None
+
+
+def _keyword_hits(text: str, palette: dict[str, Any]) -> list[tuple[int, str]]:
+    """(end position, mood) of every alias / keyword found in ``text`` (CJK: substring; latin: token prefix)."""
+    hits: list[tuple[int, str]] = []
+    tokens = [(m.end(), m.group()) for m in re.finditer(r"[a-z]+", text)]
+    for key, row in (palette.get("moods") or {}).items():
+        for word in list(row.get("aliases") or []) + list(row.get("keywords") or []) + [key]:
+            word = _norm(word)
+            if not word:
+                continue
+            if _is_cjk(word):
+                pos = text.rfind(word)
+                if pos >= 0:
+                    hits.append((pos + len(word), key))
+            elif "_" in word:
+                pos = text.rfind(word)
+                if pos >= 0:
+                    hits.append((pos + len(word), key))
+            else:
+                for end, tok in tokens:
+                    if tok == word or (len(word) >= 4 and tok.startswith(word)):
+                        hits.append((end, key))
+    return hits
+
+
+def _combine(moods: list[str], palette: dict[str, Any]) -> tuple[str, str]:
+    """Distinct moods in label order -> (mood, how): a palette compound of two, else the head (the last one)."""
+    compounds = palette.get("compounds") or {}
+    distinct = list(dict.fromkeys(moods))
+    if len(distinct) >= 2:
+        for i in range(len(distinct) - 1, 0, -1):
+            pair = "+".join(sorted((distinct[i - 1], distinct[i])))
+            if pair in compounds and compounds[pair] in (palette.get("moods") or {}):
+                return compounds[pair], "COMPOUND"
+    return distinct[-1], ("COMPOUND_HEAD" if len(distinct) > 1 else "TOKEN")
+
+
+def map_mood(value: Any, palette: dict[str, Any] | None = None) -> tuple[str | None, str]:
+    """A writer mood label -> (palette mood id, how).  how: ID | ALIAS | COMPOUND | COMPOUND_HEAD | TOKEN |
+    LOW_ENERGY | KEYWORD | FALLBACK | EMPTY.  Never None for a non-empty label (FALLBACK = palette fallback_mood)."""
+    palette = palette or load_palette()
+    text = _norm(value)
+    if not text:
+        return None, "EMPTY"
+    exact = _exact_mood(text, palette)
+    if exact:
+        return exact, ("ID" if exact == text else "ALIAS")
+    low = palette.get("low_energy") or {}
+    modifiers = {_norm(m) for m in low.get("modifiers") or []}
+    parts = [x for x in re.split(r"[_/+&|,，、·;；]+|(?:\band\b)|与|和|又|而", text) if x]
+    found = [m for m in (_exact_mood(x, palette) for x in parts) if m]
+    if len(parts) > 1 and found:
+        mood, how = _combine(found, palette)
+        if any(x in modifiers for x in parts) and mood in (low.get("map") or {}):
+            return low["map"][mood], "LOW_ENERGY"
+        return mood, how
+    hits = sorted(_keyword_hits(text, palette))
+    if hits:
+        mood, how = _combine([m for _, m in hits], palette)
+        if any(x in modifiers for x in parts) and mood in (low.get("map") or {}):
+            return low["map"][mood], "LOW_ENERGY"
+        return mood, ("KEYWORD" if how in ("TOKEN", "COMPOUND_HEAD") else how)
+    return str(palette.get("fallback_mood") or "tension"), "FALLBACK"
+
+
+def _mood_key(value: Any, palette: dict[str, Any]) -> str | None:
+    """Back-compat: the palette mood of a label (None only for an empty one)."""
+    return map_mood(value, palette)[0]
+
+
+# ------------------------------------------------------------------------------------- style family (per series)
+STYLE_FAMILY_KEY = "bgm_style_family"
+STYLE_FAMILY_LOCK = "STYLE_FAMILY.json"
+_FAMILY_ALIASES = {
+    "ancient_cn": "ancient_cn", "ancient": "ancient_cn", "guofeng": "ancient_cn", "period_cn": "ancient_cn",
+    "chinese_period": "ancient_cn", "古风": "ancient_cn", "古装": "ancient_cn", "宫廷": "ancient_cn",
+    "modern_urban": "modern_urban", "modern": "modern_urban", "urban": "modern_urban", "都市": "modern_urban",
+    "现代": "modern_urban",
+    "suspense_dark": "suspense_dark", "suspense": "suspense_dark", "dark": "suspense_dark", "thriller": "suspense_dark",
+    "horror": "suspense_dark", "悬疑": "suspense_dark", "惊悚": "suspense_dark",
+    "fantasy_xianxia": "fantasy_xianxia", "xianxia": "fantasy_xianxia", "fantasy": "fantasy_xianxia",
+    "仙侠": "fantasy_xianxia", "玄幻": "fantasy_xianxia",
+    "western_en": "western_en", "western": "western_en", "en": "western_en", "cinematic": "western_en",
+}
+_XIANXIA_WORDS = ("xianxia", "cultivat", "immortal", "celestial", "demon realm", "仙侠", "修仙", "修真", "玄幻", "仙门",
+                  "宗门", "妖族", "妖皇", "灵根", "渡劫", "飞升", "灵力", "仙尊")
+_ANCIENT_WORDS = ("east-asian period visual lock", "ancient", "imperial", "dynasty", "palace", "宫廷", "宫斗", "王府",
+                  "侯府", "深宅", "皇帝", "皇后", "朝堂", "古代", "古装", "宅斗", "嫡女", "庶女", "王爷", "太子", "县衙")
+_SUSPENSE_WORDS = ("thriller", "horror", "crime", "murder", "detective", "serial killer", "悬疑", "惊悚", "恐怖", "罪案",
+                   "凶杀", "刑侦", "探案", "灵异")
+
+
+def normalise_family(value: Any) -> str | None:
+    return _FAMILY_ALIASES.get(_norm(value))
+
+
+def _family_override(contract: dict[str, Any], brief: Any, config: Any) -> tuple[str | None, str]:
+    project = config.get("project") if isinstance(config, dict) else None
+    for where, source in (("CONTRACT", contract), ("BRIEF", brief), ("QINGSHAN_JSON", project)):
+        if not isinstance(source, dict):
+            continue
+        block = source.get("craft") if isinstance(source.get("craft"), dict) else {}
+        for value in (source.get(STYLE_FAMILY_KEY), block.get(STYLE_FAMILY_KEY)):
+            family = normalise_family(value)
+            if family:
+                return family, f"OVERRIDE_{where}"
+    return None, ""
+
+
+def _signal_text(contract: dict[str, Any], brief: Any) -> str:
+    """Genre / period text of a contract + brief (the visual culture contract minus its forbidden lists, the series
+    card premise / engine, titles, genre fields, render style); lower-cased."""
+    parts: list[str] = []
+    vcc = contract.get("visual_culture_contract") if isinstance(contract.get("visual_culture_contract"), dict) else {}
+    parts += [str(v) for k, v in vcc.items() if "forbidden" not in k and isinstance(v, (str, int, float))]
+    card = contract.get("series_card") if isinstance(contract.get("series_card"), dict) else {}
+    parts += [str(card.get(k) or "") for k in ("premise", "engine", "genre", "logline", "title")]
+    for source in (contract, brief if isinstance(brief, dict) else {}):
+        parts += [str(source.get(k) or "") for k in ("genre", "series_genre", "series_title", "title",
+                                                       "episode_title", "logline", "premise", "render_style")]
+    blob = json.dumps(contract, ensure_ascii=False)
+    if "EAST-ASIAN PERIOD VISUAL LOCK" in blob:
+        parts.append("EAST-ASIAN PERIOD VISUAL LOCK")
+    return " ".join(parts).lower()
+
+
+def detect_family(contract: dict[str, Any], brief: Any = None) -> tuple[str, str]:
+    """(family, reason) from the contract's genre / period signals; xianxia > ancient > suspense > language."""
+    vcc = contract.get("visual_culture_contract") if isinstance(contract.get("visual_culture_contract"), dict) else {}
+    era = str(vcc.get("era_lock") or "").upper()
+    text = _signal_text(contract, brief)
+    language = str(contract.get("dialogue_language")
+                   or (brief.get("dialogue_language") if isinstance(brief, dict) else "") or "").lower()
+    hit = next((w for w in _XIANXIA_WORDS if w in text), None)
+    if hit:
+        return "fantasy_xianxia", f"XIANXIA_KEYWORD:{hit}"
+    if era == "EAST_ASIAN_PERIOD":
+        return "ancient_cn", "ERA_LOCK:EAST_ASIAN_PERIOD"
+    hit = next((w for w in _ANCIENT_WORDS if w in text), None)
+    if hit:
+        return "ancient_cn", f"PERIOD_KEYWORD:{hit}"
+    hit = next((w for w in _SUSPENSE_WORDS if w in text), None)
+    if hit:
+        return "suspense_dark", f"GENRE_KEYWORD:{hit}"
+    if language.startswith("en"):
+        return "western_en", "DIALOGUE_LANGUAGE:en"
+    return "modern_urban", f"DIALOGUE_LANGUAGE:{language or 'unknown'}"
+
+
+def resolve_style_family(contract: dict[str, Any], *, series_dir: Path | str | None = None,
+                         palette: dict[str, Any] | None = None) -> dict[str, Any]:
+    """{"family", "source", "reason"}: override (contract / brief / qingshan.json ``project.bgm_style_family``) >
+    the series lock (``<series_dir>/STYLE_FAMILY.json``) > detection, which is then locked for the series."""
+    palette = palette or load_palette()
+    families = palette.get("families") or {}
+    episode = str(contract.get("episode") or "") or None
+    try:
+        brief, config = _cp.runtime_sources(episode)
+    except Exception:  # noqa: BLE001 -- runtime lookups never break the default
+        brief, config = None, None
+    family, source = _family_override(contract, brief, config)
+    if family in families:
+        return {"family": family, "source": source, "reason": STYLE_FAMILY_KEY}
+    lock = Path(series_dir) / STYLE_FAMILY_LOCK if series_dir else None
+    if lock is not None and lock.is_file():
+        try:
+            locked = json.loads(lock.read_text(encoding="utf-8"))
+            if locked.get("family") in families:
+                return {"family": locked["family"], "source": "SERIES_LOCK", "reason": str(locked.get("reason") or "")}
+        except (OSError, ValueError, AttributeError):
+            pass
+    family, reason = detect_family(contract, brief)
+    if family not in families:
+        family, reason = next(iter(families)), f"UNKNOWN_FAMILY:{family}"
+    if lock is not None:
+        try:
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            lock.write_text(json.dumps({"schema": "nalu.bgm_style_family_lock.v1", "family": family, "reason": reason,
+                                        "decided_on_episode": episode, "palette": palette.get("palette_id")},
+                                       ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    return {"family": family, "source": "DETECTED", "reason": reason}
+
+
+def episode_number(contract: dict[str, Any]) -> int:
+    match = re.search(r"(\d+)", str(contract.get("episode") or ""))
+    return int(match.group(1)) if match else 1
+
+
+def mood_brief(palette: dict[str, Any], family: str, mood: str, episode: int) -> tuple[str, int]:
+    """(brief, variant index) for (family, mood), rotating by episode number: variant (episode - 1) % n."""
+    variants = [str(b) for b in ((palette.get("families") or {}).get(family, {}).get("moods") or {}).get(mood) or [] if b]
+    if not variants:
+        raise KeyError(f"palette has no {family}/{mood} brief")
+    index = (max(episode, 1) - 1) % len(variants)
+    return variants[index], index
 
 
 def _scene_cards(contract: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -210,9 +424,15 @@ def mood_cues_enabled(contract: dict[str, Any]) -> bool:
         return False
 
 
-def mood_cues(contract: dict[str, Any], palette: dict[str, Any] | None = None) -> dict[str, Any] | None:
-    """{"cues", "hard_stop_shots", "moods"} for a contract whose scenes carry moods; None when none is marked."""
+_CARD_TEXT_KEYS = ("type", "scene_type", "turn", "objective", "obstacle", "emotion", "emotional_beat", "tone")
+
+
+def mood_cues(contract: dict[str, Any], palette: dict[str, Any] | None = None, *,
+              family: str | None = None) -> dict[str, Any] | None:
+    """{"cues", "hard_stop_shots", "moods", "mood_map"} for a contract whose scenes carry moods; None when none is
+    marked.  ``family`` = the series style family (default: detected from the contract, no lock)."""
     palette = palette or load_palette()
+    family = family or detect_family(contract)[0]
     moods_cfg = palette.get("moods") or {}
     max_cues = int(palette.get("max_cues_per_episode") or MAX_MOOD_CUES)
     shots = [row for row in (contract.get("shots") or []) if isinstance(row, dict)
@@ -225,14 +445,26 @@ def mood_cues(contract: dict[str, Any], palette: dict[str, Any] | None = None) -
         sid = str(row.get("scene_id") or "")
         if not scenes or scenes[-1] != sid:
             scenes.append(sid)
-    marked = [_mood_key(cards.get(sid, {}).get("mood"), palette) for sid in scenes]
-    if not any(marked):
+    mapped = [map_mood(cards.get(sid, {}).get("mood"), palette) for sid in scenes]
+    if not any(m for m, _ in mapped):
         return None
-    # unmarked scenes inherit the previous mood (a leading run: the first marked one)
-    first = next(m for m in marked if m)
+    # every labelled scene maps to the nearest palette mood (never silently inherits); an unlabelled scene reads
+    # its card text (type / turn / objective ...) by keywords, and only then takes its neighbour's mood
+    mood_map: list[dict[str, Any]] = []
+    for i, (sid, (mood, how)) in enumerate(zip(scenes, mapped)):
+        if mood is None:
+            card = cards.get(sid, {})
+            text = _norm(" ".join(str(card.get(k) or "") for k in _CARD_TEXT_KEYS))
+            hits = sorted(_keyword_hits(text, palette)) if text else []
+            if hits:
+                mood, how = _combine([m for _, m in hits], palette)[0], "CARD_KEYWORDS"
+        mood_map.append({"scene_id": sid, "label": cards.get(sid, {}).get("mood"), "mood": mood, "how": how})
+    first = next(row["mood"] for row in mood_map if row["mood"])
     moods, current = [], first
-    for m in marked:
-        current = m or current
+    for row in mood_map:
+        if row["mood"] is None:
+            row["mood"], row["how"] = current, "INHERITED_UNLABELLED"
+        current = row["mood"]
         moods.append(current)
     # hard stops: the shot whose start ends the music; it and the rest of its scene stay unscored
     stop_ids: list[str] = []
@@ -316,25 +548,35 @@ def mood_cues(contract: dict[str, Any], palette: dict[str, Any] | None = None) -
     if not pieces:
         return None
     cues = []
+    number = episode_number(contract)
     for i, piece in enumerate(pieces, 1):
         row = moods_cfg[piece["mood"]]
+        brief, variant = mood_brief(palette, family, piece["mood"], number)
         cues.append({"cue_id": f"MOOD_{i}_{piece['mood'].upper()}", "shots": piece["shots"],
                      "narrative_function": str(row.get("narrative_function") or f"MOOD_{piece['mood'].upper()}"),
-                     "brief": str(row["brief"]), "mood": piece["mood"]})
-    return {"cues": cues, "hard_stop_shots": stop_ids, "moods": sorted({c["mood"] for c in cues})}
+                     "brief": brief, "mood": piece["mood"], "style_family": family, "variant": variant + 1})
+    return {"cues": cues, "hard_stop_shots": stop_ids, "moods": sorted({c["mood"] for c in cues}),
+            "mood_map": mood_map}
 
 
-def resolve(contract: dict[str, Any]) -> dict[str, Any]:
-    """{"source": AUTHORED|AUTHORED_OPT_OUT|LINE_DEFAULT|DEFAULT_NOT_APPLICABLE, "declaration": ...}."""
+def resolve(contract: dict[str, Any], *, series_dir: Path | str | None = None) -> dict[str, Any]:
+    """{"source": AUTHORED|AUTHORED_OPT_OUT|LINE_DEFAULT|DEFAULT_NOT_APPLICABLE, "declaration": ...}.
+
+    ``series_dir`` (``<RUNTIME>/sources/<scope>/bgm``) holds the series style-family lock (mood cues only)."""
     audio = contract.get("audio_contract") if isinstance(contract.get("audio_contract"), dict) else {}
     authored = audio.get("bgm")
     if is_explicit_opt_out(authored):
         return {"source": "AUTHORED_OPT_OUT", "declaration": authored}
     if is_authored_music(authored):
         return {"source": "AUTHORED", "declaration": authored}
+    family_bed: dict[str, Any] | None = None
     if mood_cues_enabled(contract):
         try:
-            planned = mood_cues(contract)
+            palette = load_palette()
+            style = resolve_style_family(contract, series_dir=series_dir, palette=palette)
+            planned = mood_cues(contract, palette, family=style["family"])
+            family_bed = {"style": style, "brief": (palette.get("families") or {}).get(style["family"], {})
+                          .get("episode_bed")}
         except Exception:  # noqa: BLE001 -- a broken palette / card falls back to the line default
             planned = None
         if planned:
@@ -342,8 +584,18 @@ def resolve(contract: dict[str, Any]) -> dict[str, Any]:
                     "declaration": {"mode": DEFAULT_MODE, "cues": planned["cues"], "default_policy": MOOD_POLICY_ID,
                                     "authored_declaration": authored, "mood_cues": True, "series_cache": True,
                                     "hard_stop_shots": planned["hard_stop_shots"],
-                                    "palette": "BGM_MOOD_PALETTE_V1"}}
+                                    "palette": MOOD_PALETTE_ID, "style_family": style["family"],
+                                    "style_family_source": style["source"], "style_family_reason": style["reason"],
+                                    "mood_map": planned["mood_map"]}}
     cues = default_cues(contract)
+    if cues and family_bed and family_bed.get("brief"):
+        # mood cues on but no scene mood marked: the one episode bed in the series' instrumentation
+        cues = [{**cue, "brief": str(family_bed["brief"])} for cue in cues]
+        return {"source": "LINE_DEFAULT", "policy": DEFAULT_POLICY_ID,
+                "declaration": {"mode": DEFAULT_MODE, "cues": cues, "default_policy": DEFAULT_POLICY_ID,
+                                "authored_declaration": authored, "palette": MOOD_PALETTE_ID,
+                                "style_family": family_bed["style"]["family"],
+                                "style_family_source": family_bed["style"]["source"]}}
     if not cues:
         return {"source": "DEFAULT_NOT_APPLICABLE", "declaration": authored,
                 "reason": "NO_SHOTS_OR_TOO_SHORT_FOR_A_DEFAULT_CUE"}
@@ -352,9 +604,9 @@ def resolve(contract: dict[str, Any]) -> dict[str, Any]:
                             "authored_declaration": authored}}
 
 
-def effective_contract(contract: dict[str, Any]) -> dict[str, Any] | None:
+def effective_contract(contract: dict[str, Any], *, series_dir: Path | str | None = None) -> dict[str, Any] | None:
     """The derived contract when the line default applies, else None (use the authored contract)."""
-    decision = resolve(contract)
+    decision = resolve(contract, series_dir=series_dir)
     if decision["source"] != "LINE_DEFAULT":
         return None
     derived = copy.deepcopy(contract)
@@ -362,13 +614,14 @@ def effective_contract(contract: dict[str, Any]) -> dict[str, Any] | None:
     return derived
 
 
-def write_effective_contract(contract_path: Path, out_path: Path) -> dict[str, Any]:
+def write_effective_contract(contract_path: Path, out_path: Path, *,
+                             series_dir: Path | str | None = None) -> dict[str, Any]:
     """Write the derived contract (byte-stable: rewritten only when its content changes).
 
     Returns {"source", "contract": <path to hand to the BGM tool / AgentCut builder>, ...}."""
     contract = json.loads(Path(contract_path).read_text(encoding="utf-8"))
-    decision = resolve(contract)
-    derived = effective_contract(contract)
+    decision = resolve(contract, series_dir=series_dir)
+    derived = effective_contract(contract, series_dir=series_dir)
     if derived is None:
         return {"source": decision["source"], "contract": str(contract_path),
                 **({"reason": decision["reason"]} if decision.get("reason") else {})}
