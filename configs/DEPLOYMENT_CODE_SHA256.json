@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2660,
+  "file_count": 2661,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -5977,7 +5977,7 @@
     },
     {
       "path": "tools/performance_tempo_gate.py",
-      "sha256": "08fd6bbf820dd3a03d60311f1ffd1c7a826187d39795f30d7364d57db5929327"
+      "sha256": "80c252f8c16ee586c9a5c4eadb02bbc700c963fdb153a1065defbc99c4053337"
     },
     {
       "path": "tools/performance_unit_split_gate.py",
@@ -8724,6 +8724,10 @@
       "sha256": "508de80f03d6c9f230c37a4ed3de8d6b38c971452ac097f4e9dccf5a8a120ac3"
     },
     {
+      "path": "tools/tests/test_keyframe_role_primary_action_leak.py",
+      "sha256": "0af2d574e77208a0f057dc4cd457e1c5778b4e823cd9d7fbff2431cc758b2b13"
+    },
+    {
       "path": "tools/tests/test_keyframe_space_scene_override.py",
       "sha256": "80ceb968c7fedf496c200fe6afd919483a6150ea6ad7daf4b2a848c3cf8631c4"
     },
@@ -9233,7 +9237,7 @@
     },
     {
       "path": "tools/tests/test_performance_tempo_gate_combat_contract.py",
-      "sha256": "2f539ae1e4dbdd93f00991d427d1d80e92bf868ea974fc9dc674f7140dba11ce"
+      "sha256": "f5e48cb2ba1be2ab7f3b069348838c0ba5533605c222d28ab4e0e8ad94095299"
     },
     {
       "path": "tools/tests/test_performance_unit_split_gate.py",
