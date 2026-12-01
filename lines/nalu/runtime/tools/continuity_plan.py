@@ -450,6 +450,13 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             **({"answers": flow["answer"]} if flow.get("answer") else {}),
             **({"entrance": entrance} if entrance else {}),
             **({"key_moment": key_moment} if key_moment else {}),
+            # everyone the ledger has in the room during this shot (on screen or not): a whole-scene chunk names
+            # them all and gives them a face reference (SCENE_CHUNK, tools/h3_scene_chunk.inject_room_presence)
+            "present": {cid: {"where": (people.get(cid) or {}).get("where", ""),
+                              "posture": (people.get(cid) or {}).get("posture", ""),
+                              **({"where_en": _english(ctx, "blocking", (people.get(cid) or {}).get("where", ""), sid)}
+                                 if (people.get(cid) or {}).get("where") else {})}
+                        for cid in sorted(on_stage | set(visible))},
         }
         if index == 0:
             block["master"] = len([c for c in people if c in present_ids]) >= 2 and \

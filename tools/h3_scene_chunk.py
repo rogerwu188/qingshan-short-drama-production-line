@@ -185,6 +185,41 @@ def shot_people(shot: dict[str, Any]) -> list[str]:
     return out
 
 
+ROOM_PRESENCE_FIELD = "room_presence"
+ROOM_PRESENCE_VISIBILITY = "SOFT_PROFILE"
+
+
+def inject_room_presence(shots: list[dict[str, Any]], names: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """SCENE_CHUNK: everyone the CONTINUITY_V1 ledger has in the room during a shot (``continuity.present``) but the
+    shot's cast leaves out joins that cast as a silent, visible room presence (``room_presence``: named with position
+    and gaze in the chunk prompt, a face reference, counted for the chunk's people cap).  Lab E20 chunk C: the old man
+    stood in the start frame but no shot named him, so H3 was free to drop or morph him.  A point-of-view insert shows
+    nobody and is left alone.  In place; returns the rows added."""
+    added = []
+    for shot in shots:
+        spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else None
+        if spec is None:
+            continue
+        cont = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
+        if (cont.get("key_moment") or {}).get("role") == "POV_INSERT" or spec.get("beat_role") == "INSERT":
+            continue
+        cast = spec.setdefault("cast", [])
+        have = {str(r.get("character_id") or "") for r in cast}
+        for cid, row in (cont.get("present") or {}).items():
+            if not cid or cid in have or not str(cid).startswith("CHAR-"):
+                continue
+            entry = {"character": (names or {}).get(cid) or cid, "character_id": cid,
+                     "face_visibility": ROOM_PRESENCE_VISIBILITY, ROOM_PRESENCE_FIELD: True,
+                     **({"where_en": row["where_en"]} if isinstance(row, dict) and row.get("where_en") else {})}
+            cast.append(entry)
+            added.append({"shot_id": shot.get("shot_id"), "character_id": cid})
+    return added
+
+
+def is_room_presence(row: dict[str, Any]) -> bool:
+    return bool((row or {}).get(ROOM_PRESENCE_FIELD))
+
+
 def spoken_text(dialogue: str) -> str:
     return dialogue.partition("：")[2].strip() if "：" in dialogue else dialogue.strip()
 
@@ -384,12 +419,13 @@ def chunk_summary(rows: list[dict[str, Any]]) -> list[str]:
 # =========================================================================== pictures (<= 5)
 def select_pictures(start: Any, faces: list[tuple[str, Any]], plates: list[tuple[str, Any]],
                     cap: int = MAX_PICTURES) -> dict[str, Any]:
-    """start frame + every face (people on screen, never dropped: identity is mandatory) + plates to fill the cap,
-    MASTER first, at least one plate when any exists (a sixth picture only then)."""
+    """start frame + every face (everyone present in the room: identity is never dropped) + plates to fill the cap,
+    MASTER first.  Plates go before a face; only a single unsplittable shot with more people than the cap allows
+    leaves ``over_cap`` (the chunk planner splits every longer run at MAX_PEOPLE_PER_CHUNK)."""
     pictures = [("START", start)]
     pictures += [(f"FACE:{cid}", path) for cid, path in faces]
     ordered = sorted(plates, key=lambda row: (ANGLES.index(row[0]) if row[0] in ANGLES else 9))
-    room = max(1 if ordered else 0, cap - len(pictures))
+    room = max(0, cap - len(pictures))
     chosen = ordered[:room]
     pictures += [(f"PLATE:{angle}", path) for angle, path in chosen]
     return {"pictures": pictures, "plates": [a for a, _ in chosen], "dropped_plates": [a for a, _ in ordered[room:]],
@@ -961,7 +997,9 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             plate = None  # a point-of-view insert of a thing: no wall in frame
         in_shot = [c for c in subjects_order if any(str(r.get("character_id")) == c and
                                                     r.get("face_visibility") != "OFFSCREEN_VOICE_ONLY"
-                                                    for r in spec.get("cast") or [])]
+                                                    and not is_room_presence(r) for r in spec.get("cast") or [])]
+        room_people = [c for c in subjects_order if c not in in_shot and any(
+            str(r.get("character_id")) == c and is_room_presence(r) for r in spec.get("cast") or [])]
         scale = _SCALE.get(str(cam.get("shot_scale") or "").upper(), "medium shot")
         body: list[str] = []
         pov = key.get("role") == "POV_INSERT"
@@ -994,6 +1032,15 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                     body.append(f"{labels[cid]} is {where.rstrip('.')}")
                     previous_where[cid] = where
                 body.append(gaze_sentence(labels[cid], _target(row.get("gaze"), labels, prop_names)))
+            for cid in room_people:  # in the room, not in this shot's action: stays where he is, silent
+                where = next((_en(r.get("where_en")) for r in spec.get("cast") or []
+                              if str(r.get("character_id")) == cid and _en(r.get("where_en"))), "")
+                look = next((labels.get(str(x.get("character_id"))) for x in spec.get("cast") or []
+                             if str(x.get("character_id")) == sid_of(spec) and sid_of(spec) in labels), "")
+                body.append(f"{labels[cid]} is still in the room" + (f", {where.rstrip('.')}" if where else "")
+                            + ", silent and keeping still"
+                            + (f"; {gaze_sentence(labels[cid], look)}" if look else f"; {labels[cid]} never looks at "
+                               "the lens"))
             lead = _en(action.get("lead_in_reaction_en"))
             if lead:
                 body.append(_no_inner(lead))
@@ -1029,7 +1076,8 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                 body.append("By the end of the shot " + "; ".join(c.rstrip(".") for c in changes))
         push = str(cam.get("motion_direction") or "").upper() == "PUSH_IN" or str(
             cam.get("motion_family") or "").upper() in ("PUSH_IN", "SLOW_PUSH")
-        cp.shots.append({"start": float(starts[i]), "framing": framing, "plate": plate, "people": in_shot,
+        cp.shots.append({"start": float(starts[i]), "framing": framing, "plate": plate,
+                         "people": in_shot + room_people,
                          "push": push and not pov, "tail_start": i == 0 and bool(block.get("opens_on_previous_tail")),
                          "time_cut": (block.get("time_cuts") or {}).get(shot_ids[i] if i < len(shot_ids) else "")
                          if shot_ids and i and shot_ids[i] in (block.get("time_cuts") or {}) else None,

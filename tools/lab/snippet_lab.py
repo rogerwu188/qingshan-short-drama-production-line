@@ -432,6 +432,9 @@ def eng_chunk():
 
 
 def render_chunks(lab: Path, eng: dict[str, Any], out: dict[str, Any], dest: Path, cfg: dict[str, Any]) -> int:
+    eng["chunk"].inject_room_presence(out["contract"]["shots"], {
+        e["character_id"]: e.get("canonical_name") or e["character_id"]
+        for e in out["contract"].get("character_entities") or []})  # as S2 does for a SCENE_CHUNK episode
     rows = eng["chunk"].plan_chunks(out["contract"]["shots"], language=out["contract"].get("dialogue_language") or "zh")
     prompts = {}
     for row in rows:

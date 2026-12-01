@@ -2286,7 +2286,12 @@ def main() -> int:
     # SCENE_CHUNK unit model (tools/h3_scene_chunk.py, owner 2026-11-30): pinned per episode at its first S2
     unit_model = resolve_h3_unit_model(contract, episode, out_dir, prefix)
     if unit_model["h3_unit_model"] == "SCENE_CHUNK":
+        # everyone the ledger has in the room joins each shot as a silent room presence (face ref, named, counted)
+        presence = _scene_chunk_module().inject_room_presence(editorial["shots"], {
+            str(e.get("character_id")): str(e.get("canonical_name") or e.get("character_id"))
+            for e in contract.get("character_entities") or []})
         chunk_rows = apply_scene_chunk_durations(editorial, getattr(engine, "language", "zh") or "zh")
+        stage("4.0p_scene_chunk_room_presence", "PASS", added=len(presence), rows=presence[:40])
         stage("4.0s_scene_chunk_durations", "PASS", unit_model=unit_model, shots=len(chunk_rows),
               runtime_seconds=editorial["runtime_seconds"])
     beat_failures: list[str] = []
@@ -3370,6 +3375,9 @@ def append_h3_scene_location_references(anchor_plan: dict[str, Any], plan: dict[
         paths = list(unit.get("reference_image_paths") or [])
         if len(paths) >= VIDEO_REFERENCE_MAX:
             continue
+        if uid in chunk_by_unit and _chunk_face_count(chunk_by_unit[uid], editorial) + 2 > \
+                _scene_chunk_module().MAX_PICTURES:
+            continue  # SCENE_CHUNK: a present person's face goes before the location plate (<= 5 pictures)
         ref = _sll.location_reference_for_unit(
             unit, shot_ids_by_unit.get(uid, []), editorial,
             scene_plate=lambda location: _locked_scene_plate(location, episode=episode))
@@ -3397,6 +3405,16 @@ def append_h3_scene_location_references(anchor_plan: dict[str, Any], plan: dict[
     return attached
 
 
+def _chunk_face_count(chunk: dict[str, Any], editorial: dict[str, Any]) -> int:
+    """People of a chunk that get a face reference: everyone on screen or present in the room in any of its shots."""
+    _hc = _scene_chunk_module()
+    shots = {str(s.get("shot_id")): s for s in editorial.get("shots") or []}
+    faces: list[str] = []
+    for sid in chunk.get("shot_ids") or []:
+        faces += [c for c in _hc.shot_people(shots.get(sid) or {}) if c not in faces]
+    return len(faces)
+
+
 def _attach_chunk_angle_plates(unit: dict[str, Any], chunk: dict[str, Any], editorial: dict[str, Any],
                                ref: dict[str, Any], *, episode: str) -> list[dict[str, Any]]:
     _hc = _scene_chunk_module()
@@ -3406,11 +3424,7 @@ def _attach_chunk_angle_plates(unit: dict[str, Any], chunk: dict[str, Any], edit
                                    runtime_root=_np.RUNTIME_ROOT)
     except Exception:  # noqa: BLE001 - no angle plate: the chunk stays on the master plate
         return []
-    shots = {str(s.get("shot_id")): s for s in editorial.get("shots") or []}
-    faces: list[str] = []
-    for sid in chunk.get("shot_ids") or []:
-        faces += [c for c in _hc.shot_people(shots.get(sid) or {}) if c not in faces]
-    room = _hc.MAX_PICTURES - 1 - len(faces) - 1  # start frame, faces, the master plate already attached
+    room = _hc.MAX_PICTURES - 1 - _chunk_face_count(chunk, editorial) - 1  # start, faces, the master plate
     out = []
     paths = list(unit.get("reference_image_paths") or [])
     decision = unit.setdefault("anchor_count_decision", {})
