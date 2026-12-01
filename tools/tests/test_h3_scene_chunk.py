@@ -398,3 +398,61 @@ class RuntimeEstimateTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EngineAddedCastRowTest(unittest.TestCase):
+    """0899 E22 S1 (2026-12-01): the director's master row (and the SCENE_CHUNK room-presence row) lacked life_state
+    -> continuity_state_contract_gate LIFE_STATE_UNDECLARED.  Engine-added rows are built from the character's own
+    authored row; the S1 gate set gives the same verdict with and without them."""
+
+    VARIANT = Path(__file__).resolve().parent / "fixtures" / "scene_chunk_e20_master"  # S04 opens on 阿拾 alone
+
+    def _gates(self, contract: dict) -> dict:
+        import subprocess
+        from tools.character_entity_contract import validate_character_entity_contract
+        from tools.continuity_state_contract_gate import evaluate
+        out = {"continuity": evaluate(contract), "entity": validate_character_entity_contract(contract)}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "c.json"
+            path.write_text(json.dumps(contract, ensure_ascii=False), encoding="utf-8")
+            for name, tool in (("static", "static_design_gate.py"), ("selfcheck", "nalu_writer_selfcheck_seq29.py")):
+                extra = ["--episode", "LAB"] if name == "static" else []
+                proc = subprocess.run([sys.executable, str(_ROOT / "lines/nalu/runtime/tools" / tool), "--contract",
+                                       str(path), *extra, "--out", str(Path(tmp) / f"{name}.json")],
+                                      capture_output=True, text=True)
+                report = json.loads((Path(tmp) / f"{name}.json").read_text()) if (Path(tmp) / f"{name}.json").is_file() \
+                    else {}
+                out[name] = {"rc": proc.returncode, "failures": sorted(map(str, report.get("failures") or []))}
+        return out
+
+    def test_master_and_room_presence_rows_pass_the_s1_gates(self):
+        eng = compiled()["eng"]
+        contract = sl.compile_lab(self.VARIANT, eng)["contract"]
+        added = [(s["shot_id"], r) for s in contract["shots"] for r in s["prompt_spec"]["cast"] if r.get("director_added")]
+        self.assertTrue(added, "the variant must trigger the director's master row")
+        for _sid, row in added:
+            self.assertEqual(row["life_state"], "alive")
+            self.assertTrue(row.get("wardrobe_garments"))
+            self.assertTrue(row.get("first_frame_visible"))
+        with_room = copy.deepcopy(contract)
+        rows = hc.inject_room_presence(with_room["shots"], None, with_room.get("character_entities"))
+        self.assertTrue(rows)
+        for shot in with_room["shots"]:
+            for row in shot["prompt_spec"]["cast"]:
+                self.assertTrue(row.get("life_state"), (shot["shot_id"], row))
+                self.assertTrue(row.get("character"), (shot["shot_id"], row))
+        base, room = self._gates(contract), self._gates(with_room)
+        self.assertEqual(base["continuity"]["status"], "PASS", base["continuity"]["failures"])
+        self.assertEqual(room["continuity"]["status"], "PASS", room["continuity"]["failures"])
+        self.assertEqual(sorted(base["entity"].get("failures") or []), sorted(room["entity"].get("failures") or []))
+        self.assertEqual(base["static"], room["static"])
+        self.assertEqual(base["selfcheck"], room["selfcheck"])
+
+    def test_row_falls_back_to_the_entity(self):
+        shots = [_shot("01", cast=("CHAR-A",))]
+        row = hc.cast_row_for(shots, "CHAR-Z", shots[0], entities=[
+            {"character_id": "CHAR-Z", "canonical_name": "Z", "life_state_default": "dead",
+             "wardrobe_garments": {"outer_layer": "robe"}}], face_visibility="SOFT_PROFILE")
+        self.assertEqual((row["life_state"], row["character"], row["face_visibility"]), ("dead", "Z", "SOFT_PROFILE"))
+        self.assertEqual(row["wardrobe_garments"], {"outer_layer": "robe"})
+        self.assertEqual(hc.cast_row_for(shots, "CHAR-Q", shots[0])["life_state"], "alive")

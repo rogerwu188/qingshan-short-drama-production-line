@@ -35,6 +35,7 @@ Pure stdlib; no I/O except the optional runtime lookups in :func:`resolve_unit_m
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
@@ -185,11 +186,56 @@ def shot_people(shot: dict[str, Any]) -> list[str]:
     return out
 
 
+#: the per-row fields the S1 gates read on every cast row (continuity_state_contract_gate LIFE_STATE / costume
+#: inheritance, character_entity_contract, the keyframe wardrobe) -- an engine-added row carries them like an authored one
+_ROW_SKIP = {"face_visibility", "director_added", "room_presence", "where_en", "screen_slot", "depth_plane"}
+
+
+def cast_row_for(shots: list[dict[str, Any]], cid: str, shot: dict[str, Any], *,
+                 entities: list[dict[str, Any]] | None = None, name: str = "", **overrides: Any) -> dict[str, Any]:
+    """A cast row for ``cid`` that an engine pass adds to ``shot`` (director master / OTS listener, SCENE_CHUNK room
+    presence): the character's own authored row from the nearest shot (same scene first) -- life_state, wardrobe,
+    every other per-row field -- else built from the character entity (life_state / life_state_default, wardrobe
+    garments; living by default, as screenplay_compile writes living cast).  ``overrides`` win (face_visibility,
+    markers).  0899 E22 S1 (2026-12-01): the director's master row had no life_state -> LIFE_STATE_UNDECLARED."""
+    try:
+        here = shots.index(shot)
+    except ValueError:
+        here = 0
+    scene = shot_scene(shot)
+    template: dict[str, Any] = {}
+    best = None
+    for index, other in enumerate(shots):
+        if other is shot:
+            continue
+        for row in ((other.get("prompt_spec") or {}).get("cast") or []):
+            if not isinstance(row, dict) or str(row.get("character_id") or "") != cid or not row.get("life_state"):
+                continue
+            if row.get("director_added") or row.get(ROOM_PRESENCE_FIELD):
+                continue
+            rank = (0 if shot_scene(other) == scene else 1, abs(index - here))
+            if best is None or rank < best:
+                best, template = rank, row
+    entity = next((e for e in entities or [] if isinstance(e, dict)
+                   and str(e.get("character_id") or e.get("entity_id") or "") == cid), {})
+    row = {k: copy.deepcopy(v) for k, v in template.items() if k not in _ROW_SKIP}
+    row["character_id"] = cid
+    row["character"] = row.get("character") or name or str(entity.get("canonical_name") or entity.get("name") or cid)
+    if not row.get("life_state"):
+        row["life_state"] = str(entity.get("life_state") or entity.get("life_state_default") or "alive")
+    if not row.get("wardrobe_garments") and isinstance(entity.get("wardrobe_garments"), dict):
+        row["wardrobe_garments"] = copy.deepcopy(entity["wardrobe_garments"])
+    row.setdefault("first_frame_visible", True)
+    row.update(overrides)
+    return row
+
+
 ROOM_PRESENCE_FIELD = "room_presence"
 ROOM_PRESENCE_VISIBILITY = "SOFT_PROFILE"
 
 
-def inject_room_presence(shots: list[dict[str, Any]], names: dict[str, str] | None = None) -> list[dict[str, Any]]:
+def inject_room_presence(shots: list[dict[str, Any]], names: dict[str, str] | None = None,
+                         entities: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """SCENE_CHUNK: everyone the CONTINUITY_V1 ledger has in the room during a shot (``continuity.present``) but the
     shot's cast leaves out joins that cast as a silent, visible room presence (``room_presence``: named with position
     and gaze in the chunk prompt, a face reference, counted for the chunk's people cap).  Lab E20 chunk C: the old man
@@ -208,10 +254,16 @@ def inject_room_presence(shots: list[dict[str, Any]], names: dict[str, str] | No
         for cid, row in (cont.get("present") or {}).items():
             if not cid or cid in have or not str(cid).startswith("CHAR-"):
                 continue
-            entry = {"character": (names or {}).get(cid) or cid, "character_id": cid,
-                     "face_visibility": ROOM_PRESENCE_VISIBILITY, ROOM_PRESENCE_FIELD: True,
-                     **({"where_en": row["where_en"]} if isinstance(row, dict) and row.get("where_en") else {})}
+            entry = cast_row_for(shots, cid, shot, entities=entities, name=(names or {}).get(cid) or "",
+                                 face_visibility=ROOM_PRESENCE_VISIBILITY, **{ROOM_PRESENCE_FIELD: True},
+                                 **({"where_en": row["where_en"]} if isinstance(row, dict) and row.get("where_en")
+                                    else {}))
             cast.append(entry)
+            role = spec.get("role_semantic_disambiguation")
+            if isinstance(role, dict) and isinstance(role.get("entity_presence"), dict):
+                role["entity_presence"].setdefault(cid, "VISIBLE_AND_IDENTITY_LOCKED")
+            if isinstance(shot.get("visible_subject_ids"), list) and cid not in shot["visible_subject_ids"]:
+                shot["visible_subject_ids"].append(cid)
             added.append({"shot_id": shot.get("shot_id"), "character_id": cid})
     return added
 

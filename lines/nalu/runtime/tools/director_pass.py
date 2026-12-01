@@ -281,6 +281,24 @@ def _scenes(shots: list[dict[str, Any]]) -> list[tuple[str, list[int]]]:
     return [(sid, rows[sid]) for sid in order]
 
 
+def _added_cast_row(contract: dict[str, Any], cid: str, shot: dict[str, Any], face: str,
+                    **extra: Any) -> dict[str, Any]:
+    """A cast row this pass adds (master / OTS listener) built like an authored one (h3_scene_chunk.cast_row_for:
+    the character's nearest authored row -- life_state, wardrobe -- else the entity; 0899 E22 S1 2026-12-01)."""
+    try:
+        try:
+            from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover - flat sys.path deployments
+            import h3_scene_chunk as _hc  # type: ignore  # noqa: PLC0415
+        return _hc.cast_row_for(contract.get("shots") or [], cid, shot,
+                                entities=contract.get("character_entities") or [],
+                                name=_name_of(contract, cid, shot), face_visibility=face, director_added=True,
+                                **extra)
+    except Exception:  # noqa: BLE001 - the minimal row with the gate-required life_state
+        return {"character": _name_of(contract, cid, shot), "character_id": cid, "life_state": "alive",
+                "face_visibility": face, "director_added": True, "first_frame_visible": True, **extra}
+
+
 def _name_of(contract: dict[str, Any], cid: str, shot: dict[str, Any]) -> str:
     role = _role(shot)
     if _clean(role.get("dialogue_listener_id")) == cid and _clean(role.get("dialogue_listener")):
@@ -452,8 +470,7 @@ def _apply_listener(contract: dict[str, Any], shot: dict[str, Any], scene_people
     if others or len(visible_cast(shot)) >= 2:
         return "FRAME_FULL"                  # never a third subject (grouping MAX_VISIBLE_SUBJECTS = 2)
     spec = shot.setdefault("prompt_spec", {})
-    spec.setdefault("cast", []).append({"character": _name_of(contract, lid, shot), "character_id": lid,
-                                        "face_visibility": OTS_LISTENER, "director_added": True})
+    spec.setdefault("cast", []).append(_added_cast_row(contract, lid, shot, OTS_LISTENER))
     role = spec.get("role_semantic_disambiguation")
     if isinstance(role, dict) and isinstance(role.get("entity_presence"), dict):
         role["entity_presence"].setdefault(lid, "VISIBLE_AND_IDENTITY_LOCKED")
@@ -666,8 +683,7 @@ def _set_grammar(contract: dict[str, Any], shot: dict[str, Any], scale: str, kin
         if row is not None:
             row["face_visibility"] = OTS_LISTENER
         elif lid:
-            spec.setdefault("cast", []).append({"character": _name_of(contract, lid, shot), "character_id": lid,
-                                                "face_visibility": OTS_LISTENER, "director_added": True})
+            spec.setdefault("cast", []).append(_added_cast_row(contract, lid, shot, OTS_LISTENER))
             if isinstance(role.get("entity_presence"), dict):
                 role["entity_presence"].setdefault(lid, "VISIBLE_AND_IDENTITY_LOCKED")
     if plan:
@@ -818,9 +834,7 @@ def _apply_continuity(contract: dict[str, Any], shots: list[dict[str, Any]], idx
         for cid in people:
             row = rows.get(cid)
             if row is None:
-                spec.setdefault("cast", []).append({"character": _name_of(contract, cid, first), "character_id": cid,
-                                                    "face_visibility": MASTER_LISTENER_FACE, "director_added": True,
-                                                    "first_frame_visible": True})
+                spec.setdefault("cast", []).append(_added_cast_row(contract, cid, first, MASTER_LISTENER_FACE))
                 if isinstance(role.get("entity_presence"), dict):
                     role["entity_presence"].setdefault(cid, "VISIBLE_AND_IDENTITY_LOCKED")
             elif cid != speaker_id(first) and _PARTIAL_FACE.search(_clean(row.get("face_visibility")).upper()):

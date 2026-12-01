@@ -1,0 +1,38 @@
+{
+ "episode": "LAB",
+ "duration": 4,
+ "resolution": "480p",
+ "time_en": "Before dawn; warm oil-lamp light, light rain outside",
+ "characters": {
+  "CHAR-ASHI": {
+   "wardrobe_en": "Faded blue-grey coarse cotton cross-collar jacket over a plain cotton inner shirt, plain cloth waist fastening; worn but intact",
+   "face": "faces/CHAR-ASHI.png",
+   "voice": "voices/CHAR-ASHI.wav"
+  },
+  "CHAR-CHENQI": {
+   "wardrobe_en": "Dark slate coarse cotton cross-collar guard tunic, charcoal trousers, plain black cloth belt",
+   "face": "faces/CHAR-CHENQI.png",
+   "voice": "voices/CHAR-CHENQI.wav"
+  },
+  "CHAR-LEATHER": {
+   "wardrobe_en": "Black-brown coarse cotton work robe over a grey cotton shirt; worn but intact",
+   "face": "faces/CHAR-LEATHER.png",
+   "voice": "voices/CHAR-LEATHER.wav"
+  }
+ },
+ "locations": {
+  "LOC-UNDERGROUND-CHAMBER": {
+   "setting_en": "A hidden brick chamber under a coffin shop: grey-blue brick walls and one brick arch, one long dark wooden work table with an open oil lamp, a wooden shelf on the back wall, and a short flight of stone steps at the back leading up to the street door",
+   "sound_en": "Soft rain above the ceiling, a faint oil-lamp hiss, quiet room tone"
+  }
+ },
+ "plates": {
+  "MASTER": "plates/P1.png",
+  "SIDE": "plates/P3.png"
+ },
+ "chunk_first_frames": {
+  "S03-1": "frames/A.png",
+  "S03-2": "frames/B.png",
+  "S03-3": "frames/C.png"
+ }
+}

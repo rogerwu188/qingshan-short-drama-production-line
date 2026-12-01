@@ -2289,7 +2289,7 @@ def main() -> int:
         # everyone the ledger has in the room joins each shot as a silent room presence (face ref, named, counted)
         presence = _scene_chunk_module().inject_room_presence(editorial["shots"], {
             str(e.get("character_id")): str(e.get("canonical_name") or e.get("character_id"))
-            for e in contract.get("character_entities") or []})
+            for e in contract.get("character_entities") or []}, contract.get("character_entities") or [])
         chunk_rows = apply_scene_chunk_durations(editorial, getattr(engine, "language", "zh") or "zh")
         stage("4.0p_scene_chunk_room_presence", "PASS", added=len(presence), rows=presence[:40])
         stage("4.0s_scene_chunk_durations", "PASS", unit_model=unit_model, shots=len(chunk_rows),
