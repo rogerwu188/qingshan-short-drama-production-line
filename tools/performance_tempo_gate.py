@@ -138,8 +138,13 @@ def evaluate_batch(tasks: list[dict[str, Any]]) -> dict[str, Any]:
                 str(task.get("model") or "").lower() == "seedance-2.0-pro"
                 and bool(task.get("ordered_prompt_specs"))
             )
-            minimum, maximum = (4.0, 15.0) if sd2_storyboard else (3.0, 12.0)
-            if not minimum <= duration <= maximum or (sd2_storyboard and not duration.is_integer()):
+            # H3 SCENE_CHUNK units are compiled to the same 4-15 second
+            # provider range (tools/h3_scene_chunk.py); the generic 3-12
+            # second grouped-unit range must not reject them at paid submit.
+            scene_chunk = str(task.get("h3_unit_model") or "").strip().upper() == "SCENE_CHUNK"
+            provider_range = sd2_storyboard or scene_chunk
+            minimum, maximum = (4.0, 15.0) if provider_range else (3.0, 12.0)
+            if not minimum <= duration <= maximum or (provider_range and not duration.is_integer()):
                 failures.append({"code": "GROUPED_VIDEO_UNIT_DURATION_INVALID", "task_key": key, "actual_seconds": duration})
             if contract.get("timing_mode") == "SOURCE_AUTHORED_PHASES_V1":
                 from tools.storyboard_tempo_phases import evaluate_phases
