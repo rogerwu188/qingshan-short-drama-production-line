@@ -7137,7 +7137,7 @@
     },
     {
       "path": "tools/submit_giggle_video_manifest_v2.py",
-      "sha256": "7965c1496a673226c749abf35aca436697f7a7ad400c27b3efd2eac05a6eee4e"
+      "sha256": "3fa27c643f52b58ee00a34a4bf13a320311abdc8c684b15235bf73f9432e1ed7"
     },
     {
       "path": "tools/summarize_e40_u12_v63_status_chain.py",
