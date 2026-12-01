@@ -30,7 +30,12 @@ Rollback per device: `project.h3_unit_model: "LINE_UNIT"` in `qingshan.json` (ap
   (texture-normalised, #344) → `scene_chunk_qa.tail_check`: IMPOSSIBLE_FRAME physics pass + a ledger check against
   the planned START state. An impossible frame → the chunk opens on its own keyframe; small ledger differences become
   `start_frame_notes_en` that the prompt describes instead of the plan.
-* **Pictures** ≤ 5: start frame, the face of everyone on screen, then location plates (the empty master + angle
+* **Room presence**: every person the CONTINUITY_V1 ledger has in the room during a shot (`continuity.present`: the
+  scene's `@站位` people + every entrance so far) joins the shot's cast as a silent `room_presence` row
+  (`SOFT_PROFILE`; S2 `4.0p_scene_chunk_room_presence`): named in the chunk prompt with position and gaze, given a
+  face reference, counted for the ≤ 3 people per chunk (4 present people → the chunk is split). A point-of-view
+  insert is left alone. Exits are not tracked by the ledger (someone who leaves stays present until the scene ends).
+* **Pictures** ≤ 5: start frame, the face of everyone present, then location plates (an angle plate is dropped before the master, the master before a face) (the empty master + angle
   plates of the directions the chunk's shots look). S5 makes 2 angle plates per location (`SIDE`, `CLOSE`;
   `NALU_PLATE_ANGLES`), gpt-image-2 edits of the master, each checked by a VLM against the master; an inconsistent
   plate is `REJECTED` and never used.

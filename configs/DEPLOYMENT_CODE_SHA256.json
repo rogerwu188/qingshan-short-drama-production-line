@@ -257,7 +257,7 @@
     },
     {
       "path": "configs/ENGINEERING_KNOWLEDGE_V1.json",
-      "sha256": "c5570d95d1f54bbe18d80ee167f364defef309e4e9051e38088b75bf593eab62"
+      "sha256": "f3c8bf6ed782436afb1bf8d894ffe696391c8d04771deb6f5de525cb21d00d70"
     },
     {
       "path": "configs/EPISODE_PREVIS_V1.json",
@@ -477,7 +477,7 @@
     },
     {
       "path": "docs/knowledge/SCENE_CHUNK_V1.md",
-      "sha256": "53cde7bc0846004fc2511030a88f5b6bab52a147633ad01acccf1f9b4d225c19"
+      "sha256": "404b3f5c5103d6a9a1b6955f398dacd8fb5cc0804afb78a22489ee07d385b7b6"
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
@@ -725,7 +725,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "4306d84b9d3d2ef63b3c1b24002fb18ab07fb2971c2a29a57498305e2b2bc662"
+      "sha256": "b039e998a70f5292c1f8f84b96a6f23c70b62afe7b89d1a8eaa02b44fb1d152c"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -761,7 +761,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "df70e5a6cd1aadd1913c37fe32de0cac3c3b466713be37a2cb01b90510356501"
+      "sha256": "93cd97690f2c1f51012d9037e7303333003c0e0990ea29c72854314f0ac96e73"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -5477,7 +5477,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "1979a09f2d4abaa502d47fc71644e6ee349c71fd913425a2289b57448a49f10f"
+      "sha256": "d3023c7a4f09317eda31ae26155a0720f92f4bca89378e072135d44c2a26a55d"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -5721,7 +5721,7 @@
     },
     {
       "path": "tools/lab/snippet_lab.py",
-      "sha256": "b589453ec2b6293d7723bfb14bccee462d9e162b266c9a4952c35a6f5ee477c3"
+      "sha256": "9b53b7d0e1e7bf34b98eef181f5309a9dc97416ca17305d1ddcfc46bb564fbb1"
     },
     {
       "path": "tools/lang_profile.py",
@@ -8565,7 +8565,7 @@
     },
     {
       "path": "tools/tests/test_h3_scene_chunk.py",
-      "sha256": "14db799546b737f858972d50a87c965f96c34785332f6d4f7ed4443914a32d81"
+      "sha256": "815ae4b9244636825ce8c954ad1d11a06143fbc403987d1011bd6ee33102b349"
     },
     {
       "path": "tools/tests/test_h3_shot_scope_v1.py",

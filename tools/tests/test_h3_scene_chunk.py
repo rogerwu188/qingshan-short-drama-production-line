@@ -145,8 +145,54 @@ class ChunkPlanTest(unittest.TestCase):
                                   [("SIDE", "s.png"), ("MASTER", "m.png"), ("CLOSE", "c.png")])
         self.assertEqual(len(pick["pictures"]), 5)
         self.assertEqual(pick["plates"], ["MASTER", "SIDE"])
+        three = hc.select_pictures("start.png", [("A", 1), ("B", 2), ("C", 3)], [("SIDE", "s"), ("MASTER", "m")])
+        self.assertEqual((three["plates"], three["over_cap"]), (["MASTER"], False))  # an angle plate goes first
         crowd = hc.select_pictures("start.png", [("A", 1), ("B", 2), ("C", 3), ("D", 4)], [("MASTER", "m")])
-        self.assertEqual(crowd["plates"], ["MASTER"])  # identity is never dropped; one plate stays
+        self.assertEqual((crowd["plates"], crowd["over_cap"]), ([], False))  # a face before the master plate
+
+
+class RoomPresenceTest(unittest.TestCase):
+    """Every person the ledger has in the room during a chunk is in that chunk (coordinator 2026-11-30, gap 1)."""
+
+    def _shots(self):
+        shots = copy.deepcopy(compiled()["contract"]["shots"])
+        names = {e["character_id"]: e["canonical_name"] for e in compiled()["contract"]["character_entities"]}
+        return shots, hc.inject_room_presence(shots, names)
+
+    def test_ledger_records_who_is_in_the_room(self):
+        shots = {s["shot_id"]: s for s in compiled()["contract"]["shots"]}
+        present = shots["LAB-S04-03"]["prompt_spec"]["continuity"]["present"]
+        self.assertEqual(sorted(present), ["CHAR-ASHI", "CHAR-CHENQI", "CHAR-LEATHER"])
+        self.assertIn("right side", present["CHAR-LEATHER"]["where_en"])
+
+    def test_present_people_join_the_chunk_named_and_with_a_face(self):
+        shots, added = self._shots()
+        self.assertIn({"shot_id": "LAB-S04-03", "character_id": "CHAR-LEATHER"}, added)
+        self.assertNotIn("LAB-S03-03", {r["shot_id"] for r in added})  # the POV insert shows nobody
+        rows = hc.plan_chunks(shots)
+        self.assertEqual([r["shot_ids"] for r in rows][-1], ["LAB-S04-03", "LAB-S04-04"])
+        eng = compiled()["eng"]
+        cfg = sl.arm_config(FIXTURE, FIXTURE / "none")
+        unit, plan, inputs = sl.lab_chunk_unit(compiled()["contract"] | {"shots": shots}, rows[-1], cfg,
+                                               eng["english_schema"])
+        text, _ = eng["renderer"].render_h3_prompt(unit, plan)
+        self.assertRegex(text, r"<Subject 3> is The Earless Leatherworker, whose face, hair and build come from "
+                               r"<Picture 4>")
+        self.assertIn("The Earless Leatherworker is still in the room, standing at the right side", text)
+        self.assertIn("faces/CHAR-LEATHER.png", inputs["images"])
+        # three faces: the master plate stays, the side-wall angle plate goes (<= 5 pictures)
+        self.assertEqual(len(inputs["images"]), 5)
+        self.assertIn("plates/P1.png", inputs["images"])
+        self.assertNotIn("plates/P3.png", inputs["images"])
+        self.assertNotIn("of Chenqi, Ashi and The Earless", text)  # framing keeps the shot's own cast
+
+    def test_four_people_in_the_room_split_the_chunk(self):
+        shots = [_shot(f"{i:02d}", line="A：好。", speaker="CHAR-A", cast=("CHAR-A", "CHAR-B")) for i in range(1, 4)]
+        for shot in shots:
+            shot["prompt_spec"]["continuity"]["present"] = {c: {} for c in ("CHAR-A", "CHAR-B", "CHAR-C", "CHAR-D")}
+        hc.inject_room_presence(shots)
+        rows = hc.plan_chunks(shots)
+        self.assertEqual(len(rows), 3)  # 4 present people never share one call
 
 
 class EndToEndE20Test(unittest.TestCase):
