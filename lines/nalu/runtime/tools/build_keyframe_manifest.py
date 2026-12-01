@@ -1215,6 +1215,7 @@ def has_forbidden_word(text: str) -> str | None:
 def normalize_keyframe_role_semantics(
     role_value: dict[str, Any], *, shot_id: str, entry_state: str,
     visible_contract_ids: list[str], completion_state: str = "",
+    primary_action: str = "",
 ) -> dict[str, Any]:
     """Normalize an authored role graph for an entry-frame image task.
 
@@ -1296,7 +1297,14 @@ def normalize_keyframe_role_semantics(
         # completion text.  That value is invalid for a still entry frame;
         # repair the compatibility representation from the authored entry
         # state instead of leaking the result state into the prompt.
-        if explicit and completion_state and explicit == completion_state:
+        # The screenplay compiler can also derive the subject's state from the
+        # full action line, so it equals (or quotes) ``primary_action`` -- the
+        # entry-only gate then rejects the required role block (0899 E22 S5
+        # PRIMARY_ACTION_LEAK).  Repair that the same way.
+        if explicit and (
+            (completion_state and explicit == completion_state)
+            or (primary_action and primary_action in explicit)
+        ):
             explicit = entry_state if entity_id in visible else ""
         if explicit:
             states[entity_id] = explicit
@@ -1367,6 +1375,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         entry_state=entry_state,
         visible_contract_ids=visible_contract_ids,
         completion_state=str(shot.get("completion_state") or "").strip(),
+        primary_action=str((spec.get("action") or {}).get("primary_action") or "").strip(),
     )
 
     reference_lines = reference_use_lines(bindings, role)
@@ -1743,6 +1752,7 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
         entry_state=entry_state,
         visible_contract_ids=character_ids,
         completion_state=str(shot.get("completion_state") or "").strip(),
+        primary_action=str((spec.get("action") or {}).get("primary_action") or "").strip(),
     )
     # Provider reference exclusion (device …1324 E01 S5, 2026-11-06): a declared non-identity file the
     # provider deterministically refuses stays in reference_bindings as authority (transmitted: false)
