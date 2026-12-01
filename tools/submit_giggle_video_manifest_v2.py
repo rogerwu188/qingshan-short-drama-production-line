@@ -1022,6 +1022,21 @@ def transaction_path(transaction_dir: Path, task: dict[str, Any]) -> Path:
     return transaction_dir / f"{task['task_key']}__{task_fingerprint(task)[:16]}.json"
 
 
+def audio_reference_limit_failure(task: dict[str, Any], count: int) -> str | None:
+    """Provider-aware audio-reference count check.
+
+    Giggle's own limit is < 3 audio references.  A HopsAPI-routed task (production H3) is held to
+    the HopsAPI omni window instead (<= hopsapi.MAX_AUDIOS), which lets an H3 SCENE_CHUNK carry one
+    reference per speaker (h3_scene_chunk.MAX_SPEAKERS_PER_CHUNK = 3)."""
+    if hopsapi.task_uses_hopsapi(task):
+        if count > hopsapi.MAX_AUDIOS:
+            return f"HOPSAPI_OMNI_TOO_MANY_AUDIOS:{count}>{hopsapi.MAX_AUDIOS}"
+        return None
+    if count >= 3:
+        return "Giggle accepts fewer than 3 total audio references"
+    return None
+
+
 def validate_task(task: dict[str, Any]) -> None:
     require_paid_model_contract(task, str(task.get("episode") or "E40"))
     for field in ("task_key", "prompt_file", "prompt_sha256", "reference_images", "reference_sha256"):
@@ -1151,8 +1166,9 @@ def validate_task(task: dict[str, Any]) -> None:
         raise ValueError(f"{task['task_key']} audio references must be public HTTPS URLs")
     validate_source_caption_safe_dialogue(task, prompt_text)
     selected_audio_references = audio_asset_ids or audio_urls
-    if len(selected_audio_references) >= 3:
-        raise ValueError(f"{task['task_key']} Giggle accepts fewer than 3 total audio references")
+    audio_limit = audio_reference_limit_failure(task, len(selected_audio_references))
+    if audio_limit:
+        raise ValueError(f"{task['task_key']} {audio_limit}")
     model = task.get("model")
     resolution = task.get("resolution")
     if model == "seedance-2.0-pro":
