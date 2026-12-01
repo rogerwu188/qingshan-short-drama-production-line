@@ -57,21 +57,207 @@ def contract(moods, *, seconds=4.0, shots_per_scene=4, profile="BILI_V1", mood_s
 
 
 class PaletteTests(unittest.TestCase):
-    def test_six_moods_with_distinct_instrumental_briefs(self) -> None:
+    MOODS = {"tender", "comic_bounce", "heartbreak", "tension", "triumph", "mystery",
+             "oppressive", "grief_anger", "relief", "scheming", "romance_tension"}
+    FAMILIES = {"ancient_cn", "modern_urban", "suspense_dark", "fantasy_xianxia", "western_en"}
+
+    def test_families_x_moods_with_distinct_instrumental_briefs(self) -> None:
         palette = bgm_default.load_palette()
-        self.assertEqual(set(palette["moods"]),
-                         {"tender", "comic_bounce", "heartbreak", "tension", "triumph", "mystery"})
-        briefs = [row["brief"] for row in palette["moods"].values()]
-        self.assertEqual(len(set(briefs)), 6)
+        self.assertEqual(palette["palette_id"], "BGM_MOOD_PALETTE_V2")
+        self.assertEqual(set(palette["moods"]), self.MOODS)
+        self.assertEqual(set(palette["families"]), self.FAMILIES)
+        briefs = []
+        for family, row in palette["families"].items():
+            self.assertEqual(set(row["moods"]), self.MOODS, family)
+            for mood, variants in row["moods"].items():
+                self.assertTrue(2 <= len(variants) <= 3, (family, mood))
+                briefs += variants
+        self.assertEqual(len(set(briefs)), len(briefs))
         for brief in briefs:
             self.assertIn("no vocals", brief)
+            self.assertIn("no lyrics", brief)
         self.assertEqual(palette["max_cues_per_episode"], 3)
+
+    def test_ancient_cn_has_no_synth_or_brass_and_uses_chinese_instruments(self) -> None:
+        palette = bgm_default.load_palette()
+        chinese = ("guzheng", "guqin", "erhu", "dizi", "xiao", "pipa", "bianzhong", "bell", "ruan", "yangqin",
+                   "liuqin", "clapper", "gong", "muyu")
+        for mood, variants in palette["families"]["ancient_cn"]["moods"].items():
+            for brief in variants:
+                lead = brief.split(": ", 1)[1].split(";")[0]
+                for banned in ("synth", "brass", "piano", "electronic", "french horn", "pizzicato"):
+                    self.assertNotIn(banned, lead.lower(), (mood, brief))
+                self.assertTrue(any(word in lead for word in chinese), (mood, brief))
+                self.assertIn("no synth, no brass", brief)
+
+    def test_western_en_keeps_the_v1_briefs_as_variant_one(self) -> None:
+        v1 = json.loads((bgm_default.MOOD_PALETTE_PATH.parent / "BGM_MOOD_PALETTE_V1.json").read_text())
+        v2 = bgm_default.load_palette()
+        for mood, row in v1["moods"].items():
+            self.assertEqual(v2["families"]["western_en"]["moods"][mood][0], row["brief"])
+
+    def test_aliases_are_unique(self) -> None:
+        palette = bgm_default.load_palette()
+        seen: dict[str, str] = {}
+        for mood, row in palette["moods"].items():
+            for alias in row["aliases"]:
+                key = bgm_default._norm(alias)
+                self.assertNotIn(key, seen, (alias, mood, seen.get(key)))
+                seen[key] = mood
 
     def test_aliases_resolve(self) -> None:
         palette = bgm_default.load_palette()
         for value, key in (("TENDER", "tender"), ("comic-bounce", "comic_bounce"), ("悬疑", "mystery"),
-                           ("爽", "triumph"), ("紧张", "tension"), ("心碎", "heartbreak"), ("nonsense", None)):
+                           ("爽", "triumph"), ("紧张", "tension"), ("心碎", "heartbreak"), ("", None)):
             self.assertEqual(bgm_default._mood_key(value, palette), key, value)
+
+
+class MoodMappingTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.palette = bgm_default.load_palette()
+
+    def test_writer_labels_map_to_the_nearest_mood(self) -> None:
+        for label, mood in (("tense", "tension"), ("tender_tension", "romance_tension"),
+                            ("quiet_suspense", "oppressive"), ("压抑暗涌", "oppressive"), ("悲愤", "grief_anger"),
+                            ("悲愤交加", "grief_anger"), ("释然", "relief"), ("宫斗暗流", "scheming"),
+                            ("算计", "scheming"), ("暧昧拉扯", "romance_tension"), ("温柔又紧张", "romance_tension"),
+                            ("suspenseful", "tension"), ("sad_triumph", "triumph"), ("quiet tension", "oppressive"),
+                            ("slow-burn", "oppressive"), ("对峙后的释然", "relief"), ("bittersweet", "heartbreak"),
+                            ("court intrigue", "scheming"), ("romantic", "tender"), ("Comedy", "comic_bounce")):
+            self.assertEqual(bgm_default.map_mood(label, self.palette)[0], mood, label)
+
+    def test_unknown_label_falls_back_never_none(self) -> None:
+        mood, how = bgm_default.map_mood("zzz_qqq", self.palette)
+        self.assertEqual((mood, how), (self.palette["fallback_mood"], "FALLBACK"))
+        self.assertIn(mood, self.palette["moods"])
+
+    def test_unlisted_labels_no_longer_inherit_the_previous_mood(self) -> None:
+        c = contract(["tense", "tender_tension", "quiet_suspense"], shots_per_scene=6)
+        bgm = bgm_default.resolve(c)["declaration"]
+        self.assertEqual([row["mood"] for row in bgm["mood_map"]], ["tension", "romance_tension", "oppressive"])
+        self.assertEqual([cue["mood"] for cue in bgm["cues"]], ["tension", "romance_tension", "oppressive"])
+
+    def test_unlabelled_scene_reads_its_card_before_inheriting(self) -> None:
+        c = contract(["tension", None, None], shots_per_scene=6,
+                     extra_cards={"E05-S02": {"type": "争吵→喜剧落空"}})
+        rows = bgm_default.resolve(c)["declaration"]["mood_map"]
+        self.assertEqual((rows[1]["mood"], rows[1]["how"]), ("comic_bounce", "CARD_KEYWORDS"))
+        self.assertEqual((rows[2]["mood"], rows[2]["how"]), ("comic_bounce", "INHERITED_UNLABELLED"))
+
+
+E22_CONTRACT = Path("/Users/stone/Desktop/NALU短剧工作文件/评审与测试/0899_E22_整场生成/E22_GENERATION_CONTRACT_v1.json")
+
+
+class StyleFamilyTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        # no runtime qingshan.json / brief leaks in from the machine
+        self.rt = mock.patch.object(bgm_default._cp, "runtime_sources", return_value=(None, None))
+        self.rt.start()
+
+    def tearDown(self) -> None:
+        self.rt.stop()
+        self.tmp.cleanup()
+
+    def test_0899_e22_contract_resolves_ancient_cn(self) -> None:
+        if not E22_CONTRACT.is_file():
+            self.skipTest("0899 E22 contract not on this machine")
+        c = json.loads(E22_CONTRACT.read_text(encoding="utf-8"))
+        self.assertEqual(bgm_default.detect_family(c)[0], "ancient_cn")
+        c["bgm_mood_cues"] = True
+        bgm = bgm_default.resolve(c)["declaration"]
+        self.assertEqual(bgm["style_family"], "ancient_cn")
+        self.assertEqual([row["mood"] for row in bgm["mood_map"]], ["tension", "romance_tension", "oppressive"])
+        for cue in bgm["cues"]:
+            self.assertIn("traditional Chinese", cue["brief"])
+            self.assertNotIn("synth bass", cue["brief"])
+
+    def test_detection_signals(self) -> None:
+        cases = (({"visual_culture_contract": {"era_lock": "EAST_ASIAN_PERIOD"}}, "ancient_cn"),
+                 ({"shots": [{"prompt": "Look: EAST-ASIAN PERIOD VISUAL LOCK: Northern Song"}]}, "ancient_cn"),
+                 ({"visual_culture_contract": {"era_lock": "EAST_ASIAN_PERIOD", "profile_id": "LINGYAO-XIANXIA"}},
+                  "fantasy_xianxia"),
+                 ({"series_card": {"premise": "一个修仙宗门的废柴逆袭"}}, "fantasy_xianxia"),
+                 ({"series_card": {"premise": "连环凶杀案的刑侦悬疑"}, "dialogue_language": "zh"}, "suspense_dark"),
+                 ({"dialogue_language": "en"}, "western_en"),
+                 ({"dialogue_language": "zh"}, "modern_urban"),
+                 ({"visual_culture_contract": {"era_lock": "EAST_ASIAN_PERIOD", "forbidden_influences": ["仙侠"]}},
+                  "ancient_cn"))
+        for c, family in cases:
+            self.assertEqual(bgm_default.detect_family(c)[0], family, c)
+
+    def test_override_wins_and_qingshan_json_key(self) -> None:
+        c = {"episode": "E03", "visual_culture_contract": {"era_lock": "EAST_ASIAN_PERIOD"}}
+        self.rt.stop()
+        with mock.patch.object(bgm_default._cp, "runtime_sources",
+                               return_value=(None, {"project": {"bgm_style_family": "modern"}})):
+            got = bgm_default.resolve_style_family(c, series_dir=self.root)
+        self.rt.start()
+        self.assertEqual((got["family"], got["source"]), ("modern_urban", "OVERRIDE_QINGSHAN_JSON"))
+        got = bgm_default.resolve_style_family({**c, "bgm_style_family": "仙侠"})
+        self.assertEqual((got["family"], got["source"]), ("fantasy_xianxia", "OVERRIDE_CONTRACT"))
+
+    def test_series_lock_keeps_every_episode_on_one_family(self) -> None:
+        first = {"episode": "E01", "visual_culture_contract": {"era_lock": "EAST_ASIAN_PERIOD"}}
+        got = bgm_default.resolve_style_family(first, series_dir=self.root)
+        self.assertEqual((got["family"], got["source"]), ("ancient_cn", "DETECTED"))
+        lock = json.loads((self.root / bgm_default.STYLE_FAMILY_LOCK).read_text())
+        self.assertEqual((lock["family"], lock["decided_on_episode"]), ("ancient_cn", "E01"))
+        # a later episode whose contract lost the period signal still gets the series family
+        later = {"episode": "E02", "dialogue_language": "zh"}
+        got = bgm_default.resolve_style_family(later, series_dir=self.root)
+        self.assertEqual((got["family"], got["source"]), ("ancient_cn", "SERIES_LOCK"))
+
+    def test_derived_contract_carries_the_locked_family(self) -> None:
+        sealed = self.root / "E04_GENERATION_CONTRACT_v1.json"
+        sealed.write_text(json.dumps({**contract(["tension", "tender"]), "episode": "E04",
+                                      "visual_culture_contract": {"era_lock": "EAST_ASIAN_PERIOD"}}), encoding="utf-8")
+        info = bgm_default.write_effective_contract(sealed, self.root / "out.json", series_dir=self.root / "bgm")
+        derived = json.loads(Path(info["contract"]).read_text())
+        self.assertEqual(derived["audio_contract"]["bgm"]["style_family"], "ancient_cn")
+        self.assertTrue((self.root / "bgm" / bgm_default.STYLE_FAMILY_LOCK).is_file())
+
+    def test_no_marked_mood_bed_uses_the_family_instrumentation(self) -> None:
+        c = {**contract([None, None, None]), "visual_culture_contract": {"era_lock": "EAST_ASIAN_PERIOD"}}
+        bgm = bgm_default.resolve(c)["declaration"]
+        self.assertEqual(bgm["style_family"], "ancient_cn")
+        self.assertIn("guqin", bgm["cues"][0]["brief"])
+        en = {**contract([None, None, None]), "dialogue_language": "en"}
+        self.assertEqual(bgm_default.resolve(en)["declaration"]["cues"][0]["brief"],
+                         bgm_default.default_cues(en)[0]["brief"])
+
+
+class VariantRotationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.rt = mock.patch.object(bgm_default._cp, "runtime_sources", return_value=(None, None))
+        self.rt.start()
+
+    def tearDown(self) -> None:
+        self.rt.stop()
+
+    def briefs(self, episode: str) -> list[str]:
+        c = {**contract(["tension", "tension", "tender", "tender"]), "episode": episode,
+             "visual_culture_contract": {"era_lock": "EAST_ASIAN_PERIOD"}}
+        return [cue["brief"] for cue in bgm_default.resolve(c)["declaration"]["cues"]]
+
+    def test_rotation_is_deterministic_by_episode_number(self) -> None:
+        palette = bgm_default.load_palette()
+        n = len(palette["families"]["ancient_cn"]["moods"]["tension"])
+        self.assertEqual(n, 3)
+        e1, e2, e3, e4 = (self.briefs(f"E{i:02d}") for i in (1, 2, 3, 4))
+        self.assertEqual(e1, self.briefs("E01"))
+        self.assertNotEqual(e1[0], e2[0])
+        self.assertNotEqual(e2[0], e3[0])
+        self.assertEqual(e1, e4)                                   # (4 - 1) % 3 == 0
+        self.assertEqual(e1[0], palette["families"]["ancient_cn"]["moods"]["tension"][0])
+        self.assertEqual(bgm_default.mood_brief(palette, "ancient_cn", "tension", 23)[1], 1)
+
+    def test_cache_keys_are_per_variant(self) -> None:
+        keys = {sbgm.sha256_text(b)[:16] for ep in ("E01", "E02", "E03") for b in self.briefs(ep)}
+        self.assertEqual(len(keys), 6)                             # 2 moods x 3 variants, each paid once
+        again = {sbgm.sha256_text(b)[:16] for ep in ("E04", "E05", "E06") for b in self.briefs(ep)}
+        self.assertEqual(keys, again)                              # later episodes reuse the cached variants
 
 
 class MoodGroupingTests(unittest.TestCase):
@@ -293,9 +479,10 @@ class SourcePlanAndCacheTests(unittest.TestCase):
             tx = self.complete(p1, gen, f"task-{i}")
             self.assertTrue(sbgm._completed_transaction(tx, gen)[0])
             sbgm.store_in_series_cache(p1, gen, tx)
-        # second episode, same three moods, different scenes: zero new paid sources, nothing in its ledger store
-        p2 = self.paths("E06", self.derived("E06", contract(["mystery", "mystery", "tender", "tender", "tension", "tension"])))
-        plan2 = self.plan(p2, "E06")
+        # a later episode on the same variant ((8 - 1) % 3 == (5 - 1) % 3), same three moods, different scenes:
+        # zero new paid sources, nothing in its ledger store
+        p2 = self.paths("E08", self.derived("E08", contract(["mystery", "mystery", "tender", "tender", "tension", "tension"])))
+        plan2 = self.plan(p2, "E08")
         pending, completed, blocked = sbgm._pending_generations(p2, plan2)
         self.assertEqual((pending, blocked), ([], []))
         self.assertEqual(len(completed), 3)
@@ -374,13 +561,13 @@ class SourcePlanAndCacheTests(unittest.TestCase):
         plan1 = self.plan(p1, "E05")
         for i, gen in enumerate(plan1["generations"]):
             sbgm.store_in_series_cache(p1, gen, self.complete(p1, gen, f"task-{i}"))
-        p2 = self.paths("E06", self.derived("E06", contract(moods)))
-        self.plan(p2, "E06")
+        p2 = self.paths("E08", self.derived("E08", contract(moods)))
+        self.plan(p2, "E08")
         with mock.patch.object(pipeline, "selective_bgm_transaction_dir", return_value=p2.tx), \
                 mock.patch.object(pipeline, "bgm_work_dir", return_value=p2.work):
-            self.assertTrue(pipeline.bgm_credit_reconciled(mock.Mock(episode="E06")))
-            (p2.work / "E06_BGM_SOURCE_PLAN.json").unlink()
-            self.assertFalse(pipeline.bgm_credit_reconciled(mock.Mock(episode="E06")))
+            self.assertTrue(pipeline.bgm_credit_reconciled(mock.Mock(episode="E08")))
+            (p2.work / "E08_BGM_SOURCE_PLAN.json").unlink()
+            self.assertFalse(pipeline.bgm_credit_reconciled(mock.Mock(episode="E08")))
 
 
 if __name__ == "__main__":

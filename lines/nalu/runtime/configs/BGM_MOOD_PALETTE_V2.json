@@ -1,0 +1,778 @@
+{
+  "schema": "nalu.bgm_mood_palette.v2",
+  "palette_id": "BGM_MOOD_PALETTE_V2",
+  "owner_decision": "2026-12-01 owner 「BGM的选择有些奇怪」→「好的」: instrumentation follows the series' genre/period (style family, resolved once per series and locked in <RUNTIME>/sources/<scope>/bgm/STYLE_FAMILY.json; override qingshan.json project.bgm_style_family); writer mood labels map to the nearest palette mood (alias -> compound -> keywords -> fallback, never a silent inherit); 2-3 variants per (family, mood) rotate by episode number. Each brief is one paid source (~8 credits) per series, keyed by sha256(brief)[:16] in the series cache. Still opt-in per series (BILI_V1 + bgm_mood_cues). Supersedes BGM_MOOD_PALETTE_V1 (its six briefs are the western_en variant 1, so cached western sources stay valid).",
+  "max_cues_per_episode": 3,
+  "fallback_mood": "tension",
+  "compounds": {
+    "tender+tension": "romance_tension",
+    "romance_tension+tension": "romance_tension",
+    "heartbreak+tension": "grief_anger",
+    "heartbreak+grief_anger": "grief_anger",
+    "mystery+tension": "oppressive",
+    "scheming+tension": "scheming",
+    "mystery+scheming": "scheming",
+    "heartbreak+relief": "relief",
+    "tender+heartbreak": "heartbreak"
+  },
+  "low_energy": {
+    "modifiers": [
+      "quiet",
+      "low",
+      "slow",
+      "simmering",
+      "subdued",
+      "hidden",
+      "silent",
+      "muted",
+      "still",
+      "静",
+      "暗",
+      "低",
+      "默"
+    ],
+    "map": {
+      "tension": "oppressive",
+      "mystery": "oppressive",
+      "triumph": "relief"
+    }
+  },
+  "moods": {
+    "tender": {
+      "narrative_function": "MOOD_TENDER",
+      "label_zh": "温情",
+      "aliases": [
+        "warm",
+        "warmth",
+        "gentle",
+        "sweet",
+        "soft",
+        "romance",
+        "romantic",
+        "温情",
+        "温柔",
+        "温馨",
+        "甜",
+        "甜蜜",
+        "亲情",
+        "やさしい",
+        "설렘"
+      ],
+      "keywords": [
+        "tender",
+        "warm",
+        "sweet",
+        "温",
+        "甜",
+        "亲情",
+        "守护",
+        "关怀",
+        "依偎"
+      ]
+    },
+    "comic_bounce": {
+      "narrative_function": "MOOD_COMIC_BOUNCE",
+      "label_zh": "喜剧轻快",
+      "aliases": [
+        "comic",
+        "comedy",
+        "comedic",
+        "funny",
+        "bounce",
+        "playful",
+        "humor",
+        "humorous",
+        "lighthearted",
+        "whimsical",
+        "silly",
+        "喜剧",
+        "搞笑",
+        "俏皮",
+        "轻快",
+        "滑稽",
+        "诙谐",
+        "コミカル",
+        "코믹"
+      ],
+      "keywords": [
+        "comic",
+        "comed",
+        "funny",
+        "playful",
+        "humor",
+        "喜剧",
+        "搞笑",
+        "俏皮",
+        "滑稽",
+        "诙谐",
+        "逗",
+        "落空"
+      ]
+    },
+    "heartbreak": {
+      "narrative_function": "MOOD_HEARTBREAK",
+      "label_zh": "心碎",
+      "aliases": [
+        "sad",
+        "sadness",
+        "sorrow",
+        "grief",
+        "melancholy",
+        "heartbroken",
+        "loss",
+        "mourning",
+        "farewell",
+        "lonely",
+        "bittersweet",
+        "心碎",
+        "悲伤",
+        "伤感",
+        "虐",
+        "失落",
+        "伤心",
+        "离别",
+        "孤独",
+        "哀伤",
+        "切ない",
+        "슬픔"
+      ],
+      "keywords": [
+        "sad",
+        "sorrow",
+        "grief",
+        "melanchol",
+        "mourn",
+        "farewell",
+        "lonely",
+        "悲",
+        "伤",
+        "哀",
+        "泪",
+        "离别",
+        "失去",
+        "孤独"
+      ]
+    },
+    "tension": {
+      "narrative_function": "MOOD_TENSION",
+      "label_zh": "紧张对峙",
+      "aliases": [
+        "tense",
+        "suspense",
+        "suspenseful",
+        "conflict",
+        "danger",
+        "dangerous",
+        "confrontation",
+        "standoff",
+        "threat",
+        "urgent",
+        "chase",
+        "pressure",
+        "紧张",
+        "对峙",
+        "冲突",
+        "危机",
+        "危险",
+        "逼问",
+        "緊張",
+        "긴장"
+      ],
+      "keywords": [
+        "tens",
+        "suspens",
+        "conflict",
+        "danger",
+        "confront",
+        "standoff",
+        "threat",
+        "urgent",
+        "chase",
+        "紧张",
+        "对峙",
+        "冲突",
+        "危机",
+        "危险",
+        "逼",
+        "追",
+        "争吵",
+        "质问",
+        "威胁"
+      ]
+    },
+    "triumph": {
+      "narrative_function": "MOOD_TRIUMPH",
+      "label_zh": "逆袭爽点",
+      "aliases": [
+        "victory",
+        "triumphant",
+        "payoff",
+        "revenge",
+        "heroic",
+        "win",
+        "comeback",
+        "face_slap",
+        "power_shift",
+        "爽",
+        "逆袭",
+        "打脸",
+        "胜利",
+        "高燃",
+        "反击",
+        "翻盘",
+        "扬眉吐气",
+        "勝利",
+        "통쾌"
+      ],
+      "keywords": [
+        "triumph",
+        "victor",
+        "payoff",
+        "reveng",
+        "heroic",
+        "comeback",
+        "win",
+        "爽",
+        "逆袭",
+        "打脸",
+        "胜",
+        "燃",
+        "反击",
+        "翻盘",
+        "逆转",
+        "霸气",
+        "痛快"
+      ]
+    },
+    "mystery": {
+      "narrative_function": "MOOD_MYSTERY",
+      "label_zh": "悬疑神秘",
+      "aliases": [
+        "mysterious",
+        "secret",
+        "eerie",
+        "enigma",
+        "puzzle",
+        "clue",
+        "uncanny",
+        "悬疑",
+        "神秘",
+        "诡异",
+        "秘密",
+        "谜",
+        "线索",
+        "疑云",
+        "ミステリー",
+        "미스터리"
+      ],
+      "keywords": [
+        "myster",
+        "secret",
+        "eerie",
+        "enigma",
+        "puzzl",
+        "clue",
+        "uncann",
+        "悬疑",
+        "神秘",
+        "诡",
+        "秘",
+        "谜",
+        "线索",
+        "疑"
+      ]
+    },
+    "oppressive": {
+      "narrative_function": "MOOD_OPPRESSIVE",
+      "label_zh": "压抑暗涌",
+      "aliases": [
+        "brooding",
+        "ominous",
+        "dread",
+        "foreboding",
+        "quiet_suspense",
+        "quiet_tension",
+        "slow_burn",
+        "undercurrent",
+        "heavy",
+        "somber",
+        "sombre",
+        "gloomy",
+        "压抑",
+        "暗涌",
+        "压迫",
+        "沉重",
+        "阴沉",
+        "山雨欲来",
+        "不安",
+        "隐忍",
+        "重苦しい",
+        "압박"
+      ],
+      "keywords": [
+        "brood",
+        "oppress",
+        "ominous",
+        "dread",
+        "forebod",
+        "undercurrent",
+        "heavy",
+        "somber",
+        "sombre",
+        "gloom",
+        "压抑",
+        "暗涌",
+        "压迫",
+        "沉",
+        "阴",
+        "不安",
+        "隐忍",
+        "窒息"
+      ]
+    },
+    "grief_anger": {
+      "narrative_function": "MOOD_GRIEF_ANGER",
+      "label_zh": "悲愤",
+      "aliases": [
+        "anger",
+        "angry",
+        "rage",
+        "fury",
+        "furious",
+        "outrage",
+        "indignation",
+        "bitter",
+        "vengeful",
+        "grief_and_anger",
+        "悲愤",
+        "愤怒",
+        "愤恨",
+        "控诉",
+        "血仇",
+        "怒火",
+        "怒り",
+        "분노"
+      ],
+      "keywords": [
+        "anger",
+        "angry",
+        "rage",
+        "fury",
+        "furious",
+        "outrage",
+        "indign",
+        "bitter",
+        "vengeful",
+        "悲愤",
+        "愤",
+        "怒",
+        "恨",
+        "控诉",
+        "血仇"
+      ]
+    },
+    "relief": {
+      "narrative_function": "MOOD_RELIEF",
+      "label_zh": "释然",
+      "aliases": [
+        "relieved",
+        "release",
+        "hopeful",
+        "hope",
+        "希望",
+        "resolution",
+        "resolved",
+        "calm",
+        "peace",
+        "peaceful",
+        "aftermath",
+        "释然",
+        "释怀",
+        "放下",
+        "松一口气",
+        "平静",
+        "安宁",
+        "和解",
+        "尘埃落定",
+        "安堵",
+        "안도"
+      ],
+      "keywords": [
+        "relie",
+        "release",
+        "resolv",
+        "calm",
+        "peace",
+        "aftermath",
+        "释",
+        "放下",
+        "松",
+        "平静",
+        "安宁",
+        "和解",
+        "落定"
+      ]
+    },
+    "scheming": {
+      "narrative_function": "MOOD_SCHEMING",
+      "label_zh": "算计暗流",
+      "aliases": [
+        "scheme",
+        "plot",
+        "plotting",
+        "intrigue",
+        "calculating",
+        "cunning",
+        "manipulation",
+        "strategy",
+        "power_play",
+        "court_intrigue",
+        "palace_intrigue",
+        "算计",
+        "宫斗",
+        "暗流",
+        "谋划",
+        "心机",
+        "布局",
+        "筹谋",
+        "博弈",
+        "权谋",
+        "试探",
+        "策略",
+        "駆け引き",
+        "계략"
+      ],
+      "keywords": [
+        "schem",
+        "plot",
+        "intrigu",
+        "calculat",
+        "cunning",
+        "manipul",
+        "strateg",
+        "算",
+        "宫斗",
+        "暗流",
+        "谋",
+        "心机",
+        "布局",
+        "博弈",
+        "试探",
+        "交易",
+        "账",
+        "筹码",
+        "收网"
+      ]
+    },
+    "romance_tension": {
+      "narrative_function": "MOOD_ROMANCE_TENSION",
+      "label_zh": "暧昧拉扯",
+      "aliases": [
+        "romantic_tension",
+        "tender_tension",
+        "romance_tension",
+        "flirt",
+        "flirty",
+        "flirting",
+        "push_pull",
+        "chemistry",
+        "attraction",
+        "sexual_tension",
+        "暧昧",
+        "拉扯",
+        "心动",
+        "撩",
+        "情愫",
+        "暗生情愫",
+        "ときめき",
+        "썸"
+      ],
+      "keywords": [
+        "flirt",
+        "chemistry",
+        "attract",
+        "push_pull",
+        "暧昧",
+        "拉扯",
+        "心动",
+        "撩",
+        "情愫",
+        "心跳"
+      ]
+    }
+  },
+  "families": {
+    "ancient_cn": {
+      "label": "古风（中国古代宫廷/宅斗/市井）",
+      "episode_bed": "restrained traditional Chinese instrumental underscore for a whole ancient Chinese period short-drama episode: low guqin, soft guzheng and a distant xiao that stay under the dialogue, slowly building tension toward the closing cliffhanger; only traditional Chinese instruments, no synth, no brass, no drum kit; no vocals, no lyrics, no drum hits",
+      "moods": {
+        "tender": [
+          "gentle, warm traditional Chinese instrumental underscore for an ancient Chinese period short-drama tender moment: soft guqin harmonics with a gentle dizi melody and a light guzheng accompaniment; slow and intimate, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "gentle, warm traditional Chinese instrumental underscore for an ancient Chinese period short-drama tender moment: warm solo guzheng arpeggios answered by a quiet xiao line; slow and intimate, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "gentle, warm traditional Chinese instrumental underscore for an ancient Chinese period short-drama tender moment: intimate slow pipa tremolo with soft erhu sustains over a low guqin note; slow and intimate, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits"
+        ],
+        "comic_bounce": [
+          "light, bouncy comedic traditional Chinese instrumental underscore for an ancient Chinese period short-drama comic beat: plucked pipa and guzheng staccato with a playful dizi and light wooden clapper ticks; mid tempo, mischievous and cheerful, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no heavy drums",
+          "light, bouncy comedic traditional Chinese instrumental underscore for an ancient Chinese period short-drama comic beat: bouncy yangqin (hammered dulcimer) figures with plucked liuqin and small woodblock accents; mid tempo, mischievous and cheerful, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no heavy drums",
+          "light, bouncy comedic traditional Chinese instrumental underscore for an ancient Chinese period short-drama comic beat: cheeky bamboo-flute trills over plucked zhongruan and a soft muyu (wooden fish) tick; mid tempo, mischievous and cheerful, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no heavy drums"
+        ],
+        "heartbreak": [
+          "melancholic, heartbroken traditional Chinese instrumental underscore for an ancient Chinese period short-drama heartbreak moment: a slow solo erhu over a low guqin and sparse guzheng drops; slow, aching and restrained, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "melancholic, heartbroken traditional Chinese instrumental underscore for an ancient Chinese period short-drama heartbreak moment: a lonely xiao melody over soft guzheng harmonics and a low guqin drone; slow, aching and restrained, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "melancholic, heartbroken traditional Chinese instrumental underscore for an ancient Chinese period short-drama heartbreak moment: an aching slow pipa tremolo with a distant erhu answering; slow, aching and restrained, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits"
+        ],
+        "tension": [
+          "tense, suspenseful traditional Chinese instrumental underscore for an ancient Chinese period short-drama confrontation: low guqin plucks and a tense guzheng tremolo over a slow, muted tanggu frame-drum pulse; steady build without a climax, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no loud drum hits",
+          "tense, suspenseful traditional Chinese instrumental underscore for an ancient Chinese period short-drama confrontation: scraping erhu tremolo and dark pipa strikes over soft bianzhong temple-bell tones; steady build without a climax, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no loud drum hits",
+          "tense, suspenseful traditional Chinese instrumental underscore for an ancient Chinese period short-drama confrontation: a low dizi breath, a tense plucked zhongruan ostinato and a ticking wooden clapper; steady build without a climax, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no loud drum hits"
+        ],
+        "triumph": [
+          "confident, triumphant traditional Chinese instrumental underscore for an ancient Chinese period short-drama payoff: bold guzheng glissandi and driving pipa strums over steady Chinese war drums and a rising erhu; uplifting and decisive, controlled so dialogue stays clear, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no cymbal crashes",
+          "confident, triumphant traditional Chinese instrumental underscore for an ancient Chinese period short-drama payoff: a heroic dizi melody over strummed ruan and measured big-drum hits; uplifting and decisive, controlled so dialogue stays clear, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no cymbal crashes",
+          "confident, triumphant traditional Chinese instrumental underscore for an ancient Chinese period short-drama payoff: bright bianzhong bell strikes with sweeping guzheng runs and a confident frame-drum pulse; uplifting and decisive, controlled so dialogue stays clear, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no cymbal crashes"
+        ],
+        "mystery": [
+          "mysterious, intriguing traditional Chinese instrumental underscore for an ancient Chinese period short-drama mystery beat: sparse guqin harmonics and distant temple bells over a soft xiao breath; slow and curious, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "mysterious, intriguing traditional Chinese instrumental underscore for an ancient Chinese period short-drama mystery beat: eerie bowed-guzheng scrapes with faint bianzhong tones and a wind-like xiao; slow and curious, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "mysterious, intriguing traditional Chinese instrumental underscore for an ancient Chinese period short-drama mystery beat: slow single plucked pipa notes over a low muted gong shimmer; slow and curious, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits"
+        ],
+        "oppressive": [
+          "oppressive, brooding traditional Chinese instrumental underscore for an ancient Chinese period short-drama scene of quiet menace and suppressed pressure: a low guqin drone, slow heavy gong swells and a faint held erhu note; very slow and heavy, an undercurrent that never breaks, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "oppressive, brooding traditional Chinese instrumental underscore for an ancient Chinese period short-drama scene of quiet menace and suppressed pressure: a dark low zhongruan pulse with a muffled frame drum and a strained erhu; very slow and heavy, an undercurrent that never breaks, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no loud drum hits",
+          "oppressive, brooding traditional Chinese instrumental underscore for an ancient Chinese period short-drama scene of quiet menace and suppressed pressure: sustained low xiao and scraped low guzheng strings over a slow heartbeat-like drum; very slow and heavy, an undercurrent that never breaks, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no loud drum hits"
+        ],
+        "grief_anger": [
+          "grief-stricken and furious traditional Chinese instrumental underscore for an ancient Chinese period short-drama moment of grief turning to rage: a fierce erhu lament over pounding low Chinese drums and an urgent guzheng tremolo; slow-to-mid tempo, swelling with resolve, controlled under dialogue, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no cymbal crashes",
+          "grief-stricken and furious traditional Chinese instrumental underscore for an ancient Chinese period short-drama moment of grief turning to rage: a crying dizi over hard pipa strikes and a building tanggu drum pulse; slow-to-mid tempo, swelling with resolve, controlled under dialogue, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no cymbal crashes",
+          "grief-stricken and furious traditional Chinese instrumental underscore for an ancient Chinese period short-drama moment of grief turning to rage: an intense low guqin and erhu duet with heavy gong accents; slow-to-mid tempo, swelling with resolve, controlled under dialogue, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no cymbal crashes"
+        ],
+        "relief": [
+          "relieved, softly resolving traditional Chinese instrumental underscore for an ancient Chinese period short-drama release after danger: an open, breathing dizi melody over gentle guzheng arpeggios; slow, breathing and warm, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "relieved, softly resolving traditional Chinese instrumental underscore for an ancient Chinese period short-drama release after danger: calm guqin and a soft xiao resolving into a warm guzheng chord; slow, breathing and warm, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "relieved, softly resolving traditional Chinese instrumental underscore for an ancient Chinese period short-drama release after danger: light pipa and erhu settling into a quiet, consonant phrase; slow, breathing and warm, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits"
+        ],
+        "scheming": [
+          "cool, calculating traditional Chinese instrumental underscore for an ancient Chinese period short-drama scheme or court intrigue: a sly plucked pipa ostinato with muted guzheng and soft wooden clapper ticks; measured mid-slow tempo, sly and cold, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no loud drum hits",
+          "cool, calculating traditional Chinese instrumental underscore for an ancient Chinese period short-drama scheme or court intrigue: a low guqin pattern with dry woodblock ticks and a sly dizi grace-note motif; measured mid-slow tempo, sly and cold, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no loud drum hits",
+          "cool, calculating traditional Chinese instrumental underscore for an ancient Chinese period short-drama scheme or court intrigue: plucked zhongruan and guzheng staccato in a calculating, chess-like rhythm with faint temple-bell accents; measured mid-slow tempo, sly and cold, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no loud drum hits"
+        ],
+        "romance_tension": [
+          "charged, hesitant romantic traditional Chinese instrumental underscore for an ancient Chinese period short-drama moment of unspoken attraction and push-pull: a hesitant guzheng and xiao duet with held erhu notes, unresolved; slow, suspended, never fully resolving, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "charged, hesitant romantic traditional Chinese instrumental underscore for an ancient Chinese period short-drama moment of unspoken attraction and push-pull: a soft pipa tremolo and a breathy dizi answering each other across silence; slow, suspended, never fully resolving, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "charged, hesitant romantic traditional Chinese instrumental underscore for an ancient Chinese period short-drama moment of unspoken attraction and push-pull: a warm guqin with a tentative erhu over a slow, suspended guzheng pulse; slow, suspended, never fully resolving, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits"
+        ]
+      }
+    },
+    "modern_urban": {
+      "label": "现代都市",
+      "episode_bed": "restrained modern instrumental underscore for a whole contemporary short-drama episode: soft piano, low sustained strings and a light ambient electronic pulse that stay under the dialogue, slowly building tension toward the closing cliffhanger; no vocals, no lyrics, no drum hits",
+      "moods": {
+        "tender": [
+          "gentle, warm instrumental underscore for a modern city short-drama tender moment: soft felt piano with light sustained strings; slow and intimate, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "gentle, warm instrumental underscore for a modern city short-drama tender moment: warm acoustic guitar fingerpicking with a soft piano and an airy pad; slow and intimate, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "gentle, warm instrumental underscore for a modern city short-drama tender moment: a gentle celesta melody over warm strings; slow and intimate, sits under dialogue; no vocals, no lyrics, no drum hits"
+        ],
+        "comic_bounce": [
+          "light, bouncy comedic instrumental underscore for a modern city short-drama comic beat: pizzicato strings, staccato piano and a playful clarinet; mid tempo, mischievous and cheerful, sits under dialogue; no vocals, no lyrics, no heavy drums",
+          "light, bouncy comedic instrumental underscore for a modern city short-drama comic beat: a bouncy plucked synth and ukulele with light finger snaps; mid tempo, mischievous and cheerful, sits under dialogue; no vocals, no lyrics, no heavy drums",
+          "light, bouncy comedic instrumental underscore for a modern city short-drama comic beat: a quirky marimba and bassoon with a light shaker; mid tempo, mischievous and cheerful, sits under dialogue; no vocals, no lyrics, no heavy drums"
+        ],
+        "heartbreak": [
+          "melancholic, heartbroken instrumental underscore for a modern city short-drama heartbreak moment: a slow solo piano over a low cello; slow, aching and restrained, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "melancholic, heartbroken instrumental underscore for a modern city short-drama heartbreak moment: a lone violin over soft piano chords and a faint ambient pad; slow, aching and restrained, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "melancholic, heartbroken instrumental underscore for a modern city short-drama heartbreak moment: sparse reverberant piano with a muted string pad; slow, aching and restrained, sits under dialogue; no vocals, no lyrics, no drum hits"
+        ],
+        "tension": [
+          "tense, suspenseful instrumental underscore for a modern city short-drama confrontation: a low pulsing electronic bass, tremolo strings and a slow ticking pulse; steady build without a climax, sits under dialogue; no vocals, no lyrics, no loud drum hits",
+          "tense, suspenseful instrumental underscore for a modern city short-drama confrontation: a staccato string ostinato over a muted kick pulse and dark piano notes; steady build without a climax, sits under dialogue; no vocals, no lyrics, no loud drum hits",
+          "tense, suspenseful instrumental underscore for a modern city short-drama confrontation: a dark ambient synth drone with tense high strings and a clock-like tick; steady build without a climax, sits under dialogue; no vocals, no lyrics, no loud drum hits"
+        ],
+        "triumph": [
+          "confident, triumphant instrumental underscore for a modern city short-drama payoff: rising strings, driving piano chords and a light electronic beat; uplifting and decisive, controlled so dialogue stays clear, sits under dialogue; no vocals, no lyrics, no cymbal crashes",
+          "confident, triumphant instrumental underscore for a modern city short-drama payoff: confident orchestral strings with a punchy low drum pulse and bright piano; uplifting and decisive, controlled so dialogue stays clear, sits under dialogue; no vocals, no lyrics, no cymbal crashes",
+          "confident, triumphant instrumental underscore for a modern city short-drama payoff: uplifting cinematic strings with modern percussion and a soaring synth lead; uplifting and decisive, controlled so dialogue stays clear, sits under dialogue; no vocals, no lyrics, no cymbal crashes"
+        ],
+        "mystery": [
+          "mysterious, intriguing instrumental underscore for a modern city short-drama mystery beat: sparse celesta and harp notes over dark ambient pads; slow and curious, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "mysterious, intriguing instrumental underscore for a modern city short-drama mystery beat: muted single piano notes over a soft reversed-texture pad; slow and curious, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "mysterious, intriguing instrumental underscore for a modern city short-drama mystery beat: plucked strings over a hollow electronic texture; slow and curious, sits under dialogue; no vocals, no lyrics, no drum hits"
+        ],
+        "oppressive": [
+          "oppressive, brooding instrumental underscore for a modern city short-drama scene of quiet menace and suppressed pressure: a low droning cello and a dark synth pad with a slow heartbeat pulse; very slow and heavy, an undercurrent that never breaks, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "oppressive, brooding instrumental underscore for a modern city short-drama scene of quiet menace and suppressed pressure: heavy sustained low piano notes under a distorted ambient texture; very slow and heavy, an undercurrent that never breaks, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "oppressive, brooding instrumental underscore for a modern city short-drama scene of quiet menace and suppressed pressure: low brooding strings over a muffled sub-bass pulse; very slow and heavy, an undercurrent that never breaks, sits under dialogue; no vocals, no lyrics, no drum hits"
+        ],
+        "grief_anger": [
+          "grief-stricken and furious instrumental underscore for a modern city short-drama moment of grief turning to rage: a driving cello ostinato with pounding low piano and rising strings; slow-to-mid tempo, swelling with resolve, controlled under dialogue, sits under dialogue; no vocals, no lyrics, no cymbal crashes",
+          "grief-stricken and furious instrumental underscore for a modern city short-drama moment of grief turning to rage: an intense string section with hard low hits and dark piano; slow-to-mid tempo, swelling with resolve, controlled under dialogue, sits under dialogue; no vocals, no lyrics, no cymbal crashes",
+          "grief-stricken and furious instrumental underscore for a modern city short-drama moment of grief turning to rage: a raw violin line over a building electronic pulse; slow-to-mid tempo, swelling with resolve, controlled under dialogue, sits under dialogue; no vocals, no lyrics, no cymbal crashes"
+        ],
+        "relief": [
+          "relieved, softly resolving instrumental underscore for a modern city short-drama release after danger: an open piano melody over warm resolving strings; slow, breathing and warm, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "relieved, softly resolving instrumental underscore for a modern city short-drama release after danger: soft acoustic guitar and a light pad settling into a major chord; slow, breathing and warm, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "relieved, softly resolving instrumental underscore for a modern city short-drama release after danger: gentle strings and a breathing piano with a light airy texture; slow, breathing and warm, sits under dialogue; no vocals, no lyrics, no drum hits"
+        ],
+        "scheming": [
+          "cool, calculating instrumental underscore for a modern city short-drama scheme or court intrigue: a sly pizzicato pattern with muted piano and a ticking clock pulse; measured mid-slow tempo, sly and cold, sits under dialogue; no vocals, no lyrics, no loud drum hits",
+          "cool, calculating instrumental underscore for a modern city short-drama scheme or court intrigue: a cool minimal electronic beat with a low staccato bass and a sly piano motif; measured mid-slow tempo, sly and cold, sits under dialogue; no vocals, no lyrics, no loud drum hits",
+          "cool, calculating instrumental underscore for a modern city short-drama scheme or court intrigue: dry plucked cello and sparse noir piano with soft brushed snare; measured mid-slow tempo, sly and cold, sits under dialogue; no vocals, no lyrics, no loud drum hits"
+        ],
+        "romance_tension": [
+          "charged, hesitant romantic instrumental underscore for a modern city short-drama moment of unspoken attraction and push-pull: hesitant piano and a slow violin line that never resolves over a soft pulse; slow, suspended, never fully resolving, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "charged, hesitant romantic instrumental underscore for a modern city short-drama moment of unspoken attraction and push-pull: warm electric piano and muted strings on suspended chords; slow, suspended, never fully resolving, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "charged, hesitant romantic instrumental underscore for a modern city short-drama moment of unspoken attraction and push-pull: an intimate cello and piano exchange over a light heartbeat pulse; slow, suspended, never fully resolving, sits under dialogue; no vocals, no lyrics, no drum hits"
+        ]
+      }
+    },
+    "suspense_dark": {
+      "label": "悬疑暗黑（罪案/惊悚/恐怖）",
+      "episode_bed": "restrained dark cinematic instrumental underscore for a whole suspense short-drama episode: a low drone, distant bowed-metal textures and sparse prepared-piano notes that stay under the dialogue, slowly building dread toward the closing cliffhanger; no vocals, no lyrics, no drum hits",
+      "moods": {
+        "tender": [
+          "gentle, warm dark cinematic instrumental underscore for a dark suspense short-drama tender moment: a fragile music-box melody over a low warm drone; slow and intimate, sits under dialogue; no brass stabs; no vocals, no lyrics, no drum hits",
+          "gentle, warm dark cinematic instrumental underscore for a dark suspense short-drama tender moment: soft piano in a minor key over a hushed string pad; slow and intimate, sits under dialogue; no brass stabs; no vocals, no lyrics, no drum hits"
+        ],
+        "comic_bounce": [
+          "light, bouncy comedic dark cinematic instrumental underscore for a dark suspense short-drama comic beat: dry pizzicato and a wry bass clarinet over muted ticks, darkly playful; mid tempo, mischievous and cheerful, sits under dialogue; no brass stabs; no vocals, no lyrics, no heavy drums",
+          "light, bouncy comedic dark cinematic instrumental underscore for a dark suspense short-drama comic beat: plucked prepared piano and a quirky low marimba, deadpan; mid tempo, mischievous and cheerful, sits under dialogue; no brass stabs; no vocals, no lyrics, no heavy drums"
+        ],
+        "heartbreak": [
+          "melancholic, heartbroken dark cinematic instrumental underscore for a dark suspense short-drama heartbreak moment: a slow cello over a cold ambient drone; slow, aching and restrained, sits under dialogue; no brass stabs; no vocals, no lyrics, no drum hits",
+          "melancholic, heartbroken dark cinematic instrumental underscore for a dark suspense short-drama heartbreak moment: a sparse detuned piano over a hollow pad; slow, aching and restrained, sits under dialogue; no brass stabs; no vocals, no lyrics, no drum hits"
+        ],
+        "tension": [
+          "tense, suspenseful dark cinematic instrumental underscore for a dark suspense short-drama confrontation: a low sub pulse with string clusters and a ticking metallic clock; steady build without a climax, sits under dialogue; no brass stabs; no vocals, no lyrics, no loud drum hits",
+          "tense, suspenseful dark cinematic instrumental underscore for a dark suspense short-drama confrontation: scraping bowed metal and tremolo strings over a slow heartbeat thump; steady build without a climax, sits under dialogue; no brass stabs; no vocals, no lyrics, no loud drum hits"
+        ],
+        "triumph": [
+          "confident, triumphant dark cinematic instrumental underscore for a dark suspense short-drama payoff: dark driving strings with a deep percussive pulse, grim and decisive; uplifting and decisive, controlled so dialogue stays clear, sits under dialogue; no brass stabs; no vocals, no lyrics, no cymbal crashes",
+          "confident, triumphant dark cinematic instrumental underscore for a dark suspense short-drama payoff: a rising low synth ostinato with taut strings and heavy low hits; uplifting and decisive, controlled so dialogue stays clear, sits under dialogue; no brass stabs; no vocals, no lyrics, no cymbal crashes"
+        ],
+        "mystery": [
+          "mysterious, intriguing dark cinematic instrumental underscore for a dark suspense short-drama mystery beat: sparse prepared-piano notes and glassy harmonics over a dark drone; slow and curious, sits under dialogue; no brass stabs; no vocals, no lyrics, no drum hits",
+          "mysterious, intriguing dark cinematic instrumental underscore for a dark suspense short-drama mystery beat: a reversed-piano texture with distant chimes and a low hum; slow and curious, sits under dialogue; no brass stabs; no vocals, no lyrics, no drum hits"
+        ],
+        "oppressive": [
+          "oppressive, brooding dark cinematic instrumental underscore for a dark suspense short-drama scene of quiet menace and suppressed pressure: a deep droning bass, slow bowed-metal swells and a faint distorted pulse; very slow and heavy, an undercurrent that never breaks, sits under dialogue; no brass stabs; no vocals, no lyrics, no drum hits",
+          "oppressive, brooding dark cinematic instrumental underscore for a dark suspense short-drama scene of quiet menace and suppressed pressure: a heavy low string cluster with breath-like noise and a muffled thump; very slow and heavy, an undercurrent that never breaks, sits under dialogue; no brass stabs; no vocals, no lyrics, no loud drum hits"
+        ],
+        "grief_anger": [
+          "grief-stricken and furious dark cinematic instrumental underscore for a dark suspense short-drama moment of grief turning to rage: a harsh cello ostinato over pounding low hits and a rising drone; slow-to-mid tempo, swelling with resolve, controlled under dialogue, sits under dialogue; no brass stabs; no vocals, no lyrics, no cymbal crashes",
+          "grief-stricken and furious dark cinematic instrumental underscore for a dark suspense short-drama moment of grief turning to rage: distorted strings over a building industrial pulse; slow-to-mid tempo, swelling with resolve, controlled under dialogue, sits under dialogue; no brass stabs; no vocals, no lyrics, no cymbal crashes"
+        ],
+        "relief": [
+          "relieved, softly resolving dark cinematic instrumental underscore for a dark suspense short-drama release after danger: a cold drone opening into a soft consonant piano chord; slow, breathing and warm, sits under dialogue; no brass stabs; no vocals, no lyrics, no drum hits",
+          "relieved, softly resolving dark cinematic instrumental underscore for a dark suspense short-drama release after danger: a hushed string pad resolving slowly with a faint chime; slow, breathing and warm, sits under dialogue; no brass stabs; no vocals, no lyrics, no drum hits"
+        ],
+        "scheming": [
+          "cool, calculating dark cinematic instrumental underscore for a dark suspense short-drama scheme or court intrigue: a minimal ticking pulse with a sly low piano motif and muted plucks; measured mid-slow tempo, sly and cold, sits under dialogue; no brass stabs; no vocals, no lyrics, no loud drum hits",
+          "cool, calculating dark cinematic instrumental underscore for a dark suspense short-drama scheme or court intrigue: a cold electronic ostinato with dry clicks and a low string stab pattern; measured mid-slow tempo, sly and cold, sits under dialogue; no brass stabs; no vocals, no lyrics, no loud drum hits"
+        ],
+        "romance_tension": [
+          "charged, hesitant romantic dark cinematic instrumental underscore for a dark suspense short-drama moment of unspoken attraction and push-pull: a slow hesitant piano over a dark warm pad, unresolved; slow, suspended, never fully resolving, sits under dialogue; no brass stabs; no vocals, no lyrics, no drum hits",
+          "charged, hesitant romantic dark cinematic instrumental underscore for a dark suspense short-drama moment of unspoken attraction and push-pull: an intimate low cello and breathy synth pad with a faint pulse; slow, suspended, never fully resolving, sits under dialogue; no brass stabs; no vocals, no lyrics, no drum hits"
+        ]
+      }
+    },
+    "fantasy_xianxia": {
+      "label": "仙侠玄幻",
+      "episode_bed": "restrained ethereal Chinese fantasy instrumental underscore for a whole xianxia short-drama episode: guqin and a distant dizi over shimmering ethereal pads and soft wind chimes that stay under the dialogue, slowly building tension toward the closing cliffhanger; Chinese instruments with ethereal pads, no brass, no drum kit; no vocals, no lyrics, no drum hits",
+      "moods": {
+        "tender": [
+          "gentle, warm ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama tender moment: a soft guzheng melody over a shimmering ethereal pad and wind chimes; slow and intimate, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "gentle, warm ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama tender moment: a gentle xiao over guqin harmonics and an airy celestial pad; slow and intimate, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits"
+        ],
+        "comic_bounce": [
+          "light, bouncy comedic ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama comic beat: plucked pipa and playful dizi trills with tinkling bells over a light pad; mid tempo, mischievous and cheerful, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no heavy drums",
+          "light, bouncy comedic ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama comic beat: bouncy yangqin figures with small woodblocks and a sparkling texture; mid tempo, mischievous and cheerful, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no heavy drums"
+        ],
+        "heartbreak": [
+          "melancholic, heartbroken ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama heartbreak moment: a slow erhu over a misty ethereal pad and distant bells; slow, aching and restrained, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "melancholic, heartbroken ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama heartbreak moment: a lonely xiao over sparse guqin and a cold shimmering drone; slow, aching and restrained, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits"
+        ],
+        "tension": [
+          "tense, suspenseful ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama confrontation: a tense guzheng tremolo over a dark ethereal drone and a slow frame-drum pulse; steady build without a climax, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no loud drum hits",
+          "tense, suspenseful ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama confrontation: scraping erhu over deep resonant bells and a pulsing low pad; steady build without a climax, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no loud drum hits"
+        ],
+        "triumph": [
+          "confident, triumphant ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama payoff: soaring dizi and sweeping guzheng over a radiant pad and steady Chinese drums; uplifting and decisive, controlled so dialogue stays clear, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no cymbal crashes",
+          "confident, triumphant ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama payoff: bold pipa strums and bianzhong bells over a rising celestial pad; uplifting and decisive, controlled so dialogue stays clear, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no cymbal crashes"
+        ],
+        "mystery": [
+          "mysterious, intriguing ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama mystery beat: sparse guqin harmonics with glassy bells over a floating misty pad; slow and curious, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "mysterious, intriguing ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama mystery beat: a breathy xiao and bowed-guzheng shimmer over a slow cosmic drone; slow and curious, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits"
+        ],
+        "oppressive": [
+          "oppressive, brooding ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama scene of quiet menace and suppressed pressure: a low guqin drone with dark resonant gongs and a heavy shadowy pad; very slow and heavy, an undercurrent that never breaks, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "oppressive, brooding ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama scene of quiet menace and suppressed pressure: a strained erhu over a deep rumbling pad and slow distant drums; very slow and heavy, an undercurrent that never breaks, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no loud drum hits"
+        ],
+        "grief_anger": [
+          "grief-stricken and furious ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama moment of grief turning to rage: a fierce erhu over pounding Chinese drums and a storming pad; slow-to-mid tempo, swelling with resolve, controlled under dialogue, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no cymbal crashes",
+          "grief-stricken and furious ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama moment of grief turning to rage: a crying dizi over hard pipa strikes and a swelling dark pad; slow-to-mid tempo, swelling with resolve, controlled under dialogue, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no cymbal crashes"
+        ],
+        "relief": [
+          "relieved, softly resolving ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama release after danger: a calm guzheng and xiao resolving over a warm glowing pad; slow, breathing and warm, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "relieved, softly resolving ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama release after danger: an open dizi melody over soft bells and a clear airy pad; slow, breathing and warm, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits"
+        ],
+        "scheming": [
+          "cool, calculating ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama scheme or court intrigue: a sly plucked pipa motif with soft clapper ticks over a cool shimmering pad; measured mid-slow tempo, sly and cold, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no loud drum hits",
+          "cool, calculating ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama scheme or court intrigue: a low guqin pattern with dry woodblocks and a faint glassy texture; measured mid-slow tempo, sly and cold, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no loud drum hits"
+        ],
+        "romance_tension": [
+          "charged, hesitant romantic ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama moment of unspoken attraction and push-pull: a hesitant guzheng and xiao duet over a floating pad, unresolved; slow, suspended, never fully resolving, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
+          "charged, hesitant romantic ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama moment of unspoken attraction and push-pull: a soft pipa tremolo with a breathy dizi over a gentle shimmering pad; slow, suspended, never fully resolving, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits"
+        ]
+      }
+    },
+    "western_en": {
+      "label": "西式电影感（英文剧）",
+      "episode_bed": null,
+      "moods": {
+        "tender": [
+          "gentle, warm instrumental underscore for a tender short-drama moment: soft felt piano, light sustained strings and a quiet acoustic guitar, slow and intimate, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "gentle, warm instrumental underscore for a short-drama tender moment: a warm solo cello and soft harp over a light string pad; slow and intimate, sits under dialogue; no vocals, no lyrics, no drum hits"
+        ],
+        "comic_bounce": [
+          "light, bouncy comedic instrumental underscore for a short drama: pizzicato strings, staccato woodwinds and a playful marimba, mid tempo, mischievous and cheerful, leaves room for dialogue; no vocals, no lyrics, no heavy drums",
+          "light, bouncy comedic instrumental underscore for a short-drama comic beat: a playful bassoon and staccato strings with a light glockenspiel; mid tempo, mischievous and cheerful, sits under dialogue; no vocals, no lyrics, no heavy drums"
+        ],
+        "heartbreak": [
+          "melancholic, heartbroken instrumental underscore for a short drama: slow solo piano over low sustained cello and soft string pads, aching and restrained, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "melancholic, heartbroken instrumental underscore for a short-drama heartbreak moment: a lone oboe over soft sustained strings and sparse piano; slow, aching and restrained, sits under dialogue; no vocals, no lyrics, no drum hits"
+        ],
+        "tension": [
+          "tense, suspenseful instrumental underscore for a short-drama confrontation: low pulsing synth bass, tremolo strings and a slow ticking pulse, steady build without a climax, stays under dialogue; no vocals, no lyrics, no loud drum hits",
+          "tense, suspenseful instrumental underscore for a short-drama confrontation: staccato low strings and a ticking pulse under a dark piano drone; steady build without a climax, sits under dialogue; no vocals, no lyrics, no loud drum hits"
+        ],
+        "triumph": [
+          "confident, triumphant instrumental underscore for a short-drama payoff: rising strings, bold brass swells and a driving low percussion pulse, uplifting and decisive, controlled so dialogue stays clear; no vocals, no lyrics",
+          "confident, triumphant instrumental underscore for a short-drama payoff: a rising string ostinato with French-horn swells and a steady timpani pulse; uplifting and decisive, controlled so dialogue stays clear, sits under dialogue; no vocals, no lyrics, no cymbal crashes"
+        ],
+        "mystery": [
+          "mysterious, intriguing instrumental underscore for a short drama: sparse celesta and harp notes over dark ambient pads and a soft bowed-metal texture, slow and curious, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "mysterious, intriguing instrumental underscore for a short-drama mystery beat: muted piano and pizzicato bass over a misty string pad; slow and curious, sits under dialogue; no vocals, no lyrics, no drum hits"
+        ],
+        "oppressive": [
+          "oppressive, brooding instrumental underscore for a short-drama scene of quiet menace and suppressed pressure: a low droning cello and double bass with a slow heavy pulse; very slow and heavy, an undercurrent that never breaks, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "oppressive, brooding instrumental underscore for a short-drama scene of quiet menace and suppressed pressure: dark sustained low strings over a muffled timpani heartbeat; very slow and heavy, an undercurrent that never breaks, sits under dialogue; no vocals, no lyrics, no loud drum hits"
+        ],
+        "grief_anger": [
+          "grief-stricken and furious instrumental underscore for a short-drama moment of grief turning to rage: an intense string section with a driving cello ostinato and hard low hits; slow-to-mid tempo, swelling with resolve, controlled under dialogue, sits under dialogue; no vocals, no lyrics, no cymbal crashes",
+          "grief-stricken and furious instrumental underscore for a short-drama moment of grief turning to rage: a raw solo violin over pounding low piano and building strings; slow-to-mid tempo, swelling with resolve, controlled under dialogue, sits under dialogue; no vocals, no lyrics, no cymbal crashes"
+        ],
+        "relief": [
+          "relieved, softly resolving instrumental underscore for a short-drama release after danger: an open piano melody over warm resolving strings; slow, breathing and warm, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "relieved, softly resolving instrumental underscore for a short-drama release after danger: a soft acoustic guitar and gentle strings settling into a major chord; slow, breathing and warm, sits under dialogue; no vocals, no lyrics, no drum hits"
+        ],
+        "scheming": [
+          "cool, calculating instrumental underscore for a short-drama scheme or court intrigue: a sly pizzicato pattern with muted piano and a ticking clock pulse; measured mid-slow tempo, sly and cold, sits under dialogue; no vocals, no lyrics, no loud drum hits",
+          "cool, calculating instrumental underscore for a short-drama scheme or court intrigue: a cool low clarinet motif over dry plucked strings and brushed snare; measured mid-slow tempo, sly and cold, sits under dialogue; no vocals, no lyrics, no loud drum hits"
+        ],
+        "romance_tension": [
+          "charged, hesitant romantic instrumental underscore for a short-drama moment of unspoken attraction and push-pull: hesitant piano and a slow violin line that never resolves; slow, suspended, never fully resolving, sits under dialogue; no vocals, no lyrics, no drum hits",
+          "charged, hesitant romantic instrumental underscore for a short-drama moment of unspoken attraction and push-pull: an intimate cello and piano exchange over suspended string chords; slow, suspended, never fully resolving, sits under dialogue; no vocals, no lyrics, no drum hits"
+        ]
+      }
+    }
+  }
+}

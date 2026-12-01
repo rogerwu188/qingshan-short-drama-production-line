@@ -7020,7 +7020,24 @@ def bgm_contract(ctx: Ctx) -> dict[str, Any]:
     import nalu_bgm_default as _bgm_default
 
     return _bgm_default.write_effective_contract(
-        ctx.p.contract, bgm_work_dir(ctx) / f"{ctx.episode}_GENERATION_CONTRACT_BGM_DEFAULT.json")
+        ctx.p.contract, bgm_work_dir(ctx) / f"{ctx.episode}_GENERATION_CONTRACT_BGM_DEFAULT.json",
+        series_dir=bgm_series_dir(ctx))
+
+
+def bgm_series_dir(ctx: Ctx) -> Path | None:
+    """The series BGM dir (``<RUNTIME>/sources/<scope>/bgm``, = nalu_selective_bgm.series_cache_dir): holds the
+    mood-cue source cache and the series style-family lock.  ``NALU_BGM_SERIES_CACHE_DIR`` overrides; None for a
+    historical (non-current) store."""
+    override = os.environ.get("NALU_BGM_SERIES_CACHE_DIR")
+    if override:
+        return Path(override)
+    try:
+        scope_id = str(ctx.p.scope["scope_id"])
+    except Exception:  # noqa: BLE001
+        return None
+    if not _policy.is_current() or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", scope_id):
+        return None
+    return RUNTIME / "sources" / scope_id / "bgm"
 
 
 def s7_bgm_contract(ctx: Ctx) -> dict[str, Any]:
