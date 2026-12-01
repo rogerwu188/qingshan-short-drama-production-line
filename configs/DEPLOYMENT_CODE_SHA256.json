@@ -717,7 +717,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "309e14d62d77e1b77a61adc6ed74b855338db7db7a14c3fb4aed8827bb615ef1"
+      "sha256": "ecb2d6a2f5c71006936718c85cd704c1ed49c93a7cad7f703a2f5d1c07969554"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
