@@ -98,7 +98,7 @@ def compile_grouping_spec(production: dict[str, Any], spec: dict[str, Any]) -> d
 
     # CAMERA_GRAMMAR_V1 grouping cuts where the writer cut: near 1:1 units and short authored shots are
     # expected there, and a shot below the provider minimum is padded (project_provider_slots), not refused.
-    cut_grammar = spec.get("grouping_policy") == "CAMERA_GRAMMAR_V1"
+    cut_grammar = spec.get("grouping_policy") in ("CAMERA_GRAMMAR_V1", "SCENE_CHUNK")
     # NALU_CRAFT_STANDARD_v1 (line owner 2026-11-17/19): fast 爽剧 pacing asks the writer for short single-beat
     # shots at the provider minimum, so the legacy "group into 5-8 s units" refusals are skipped while the
     # standard is on (NALU_CRAFT_STANDARD=off restores them).  Same billed seconds; hard 3-12 s limits stay.
@@ -126,8 +126,13 @@ def compile_grouping_spec(production: dict[str, Any], spec: dict[str, Any]) -> d
             raise ValueError(f"{unit_id} contains unknown shots: {unknown}")
 
         scene_ids = {shot_by_id[shot_id].get("scene_id") for shot_id in shot_ids}
-        if len(scene_ids) != 1:
+        # SCENE_CHUNK: a chunk may run across a time cut into the next scene of the SAME location (a scene chain,
+        # tools/h3_scene_chunk.chains); the unit keeps its first scene id and records the others
+        chunk = group.get("scene_chunk") if str(group.get("h3_unit_model") or "") == "SCENE_CHUNK" else None
+        if len(scene_ids) != 1 and not chunk:
             raise ValueError(f"{unit_id} crosses scene boundaries")
+        if chunk:
+            scene_ids = {shot_by_id[shot_ids[0]].get("scene_id")}
         duration = round(sum(
             _number(shot_by_id[shot_id]["duration_seconds"], f"{shot_id} duration_seconds")
             for shot_id in shot_ids
@@ -169,6 +174,9 @@ def compile_grouping_spec(production: dict[str, Any], spec: dict[str, Any]) -> d
         for key in ("speaking_group", "same_setup_as_unit", "writer_warning", "provider_minimum_seconds"):
             if cut_grammar and group.get(key):
                 unit[key] = group[key]
+        if chunk:  # SCENE_CHUNK (tools/h3_scene_chunk.py): the chunk plan rides on the unit to the prompt and QA
+            unit["h3_unit_model"] = "SCENE_CHUNK"
+            unit["scene_chunk"] = chunk
         units.append(unit)
         unit_ids.append(unit_id)
         assigned_shots.extend(shot_ids)
@@ -233,7 +241,10 @@ def compile_grouping_spec(production: dict[str, Any], spec: dict[str, Any]) -> d
         "units": units,
     }
     if cut_grammar:
+        # SCENE_CHUNK keeps the camera-grammar plan semantics (BILI_V1 is a CAMERA_GRAMMAR_V1 line) + its own marker
         plan["grouping_policy"] = "CAMERA_GRAMMAR_V1"
+    if spec.get("grouping_policy") == "SCENE_CHUNK":
+        plan["h3_unit_model"] = "SCENE_CHUNK"
     return plan
 
 

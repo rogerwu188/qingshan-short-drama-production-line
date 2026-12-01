@@ -491,10 +491,83 @@ def derive_camera_plan(
     }, None)
 
 
+def _scene_chunk_module():
+    try:
+        from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+    except ModuleNotFoundError:  # pragma: no cover - flat sys.path deployments
+        import h3_scene_chunk as _hc  # type: ignore  # noqa: PLC0415
+    return _hc
+
+
+def scene_chunk_active(manifest: dict[str, Any]) -> bool:
+    """SCENE_CHUNK unit model (tools/h3_scene_chunk.py): stamped on the editorial manifest by the S2 compile."""
+    return str(manifest.get("h3_unit_model") or "").strip().upper() == "SCENE_CHUNK"
+
+
+def build_scene_chunks(manifest: dict[str, Any], source_sha: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """SCENE_CHUNK (owner 2026-11-30): one unit per 10-15 s chunk of a scene chain (h3_scene_chunk.plan_chunks).
+    The editorial shot durations are already the shots' natural in-chunk times (S2 sets them), so a unit's
+    duration is the sum of its shots, as for every other plan."""
+    _hc = _scene_chunk_module()
+    shots = manifest["shots"]
+    by_id = {str(shot["shot_id"]): shot for shot in shots}
+    rows = _hc.plan_chunks(shots, language=str(manifest.get("dialogue_language") or "zh"))
+    episode = str(manifest.get("episode") or "")
+    production = {
+        "episode": episode,
+        "runtime_seconds": round(sum(float(shot["duration_seconds"]) for shot in shots), 6),
+        "source": {"script_sha256": source_sha},
+        "shots": [{"shot_id": shot["shot_id"], "scene_id": scene_key(shot), "duration_seconds": shot["duration_seconds"]}
+                  for shot in shots],
+    }
+    groups = []
+    previous_dynamic_direction: str | None = None
+    for index, row in enumerate(rows, start=1):
+        group = [by_id[sid] for sid in row["shot_ids"]]
+        duration = round(sum(float(shot["duration_seconds"]) for shot in group), 6)
+        camera_plan, new_direction = derive_camera_plan(group, unit_index=index,
+                                                        previous_dynamic_direction=previous_dynamic_direction)
+        if new_direction:
+            previous_dynamic_direction = new_direction
+        unit = {
+            "unit_id": f"{episode}-VU-{index:03d}",
+            "editorial_shot_ids": [shot["shot_id"] for shot in group],
+            "duration_seconds": duration,
+            "action_unit": any((shot.get("prompt_spec") or {}).get("action") for shot in group),
+            "narrative_beat": narrative_beat(group),
+            "camera_plan": camera_plan,
+            "h3_unit_model": "SCENE_CHUNK",
+            "scene_chunk": row,
+        }
+        if not _hc.CHUNK_MIN_SECONDS <= duration <= _hc.CHUNK_MAX_SECONDS:
+            unit["duration_exception_reason"] = ("SCENE_CHUNK_REMAINDER" if duration < _hc.CHUNK_MIN_SECONDS
+                                                 else "SCENE_CHUNK_SINGLE_LONG_SHOT")
+            if duration < _hc.PROVIDER_MIN_SECONDS:
+                unit["duration_exception_reason"] = "PROVIDER_MINIMUM_PADDED"
+        groups.append(unit)
+    spec = {
+        "episode": episode,
+        "source_script_sha256": source_sha,
+        "grouping_policy": "SCENE_CHUNK",
+        "duration_policy_seconds": {"minimum": float(_hc.PROVIDER_MIN_SECONDS), "maximum": float(_hc.CHUNK_MAX_SECONDS),
+                                    "authority": "SCENE_CHUNK provider window (owner 2026-11-30)"},
+        "preferred_duration_seconds": {"minimum": _hc.CHUNK_MIN_SECONDS, "maximum": _hc.CHUNK_MAX_SECONDS},
+        "groups": groups,
+        "transition_authoring_required": [
+            {"from_unit_id": groups[i - 1]["unit_id"], "to_unit_id": groups[i]["unit_id"],
+             "status": "BLOCKED_UNTIL_DIRECTOR_OR_EDITOR_AUTHORS_TRANSITION_CONTRACT"}
+            for i in range(1, len(groups))
+        ],
+    }
+    return production, spec
+
+
 def build(manifest: dict[str, Any], source_sha: str) -> tuple[dict[str, Any], dict[str, Any]]:
     shots = manifest.get("shots") or []
     if not shots:
         raise ValueError("manifest has no editorial shots")
+    if scene_chunk_active(manifest):
+        return build_scene_chunks(manifest, source_sha)
     groups: list[list[dict[str, Any]]] = []
     recent_directions: list[str] = []
     cut_grammar = cut_grammar_active(manifest)

@@ -840,6 +840,11 @@ def ledger_own_start_units(units: list[dict[str, Any]], contract: dict[str, Any]
     out = set()
     for unit in units or []:
         ids = [str(x) for x in unit.get("editorial_shot_ids") or unit.get("shot_ids") or []]
+        chunk = unit.get("scene_chunk") if str(unit.get("h3_unit_model") or "") == "SCENE_CHUNK" else None
+        if chunk:  # SCENE_CHUNK: only a chain's first chunk opens on its own ledger keyframe
+            if int(chunk.get("chunk_index") or 1) == 1:
+                out.add(str(unit.get("unit_id")))
+            continue
         if ids and source.get(ids[0]) == "LEDGER_KEYFRAME":
             out.add(str(unit.get("unit_id")))
     return out
@@ -861,6 +866,8 @@ def ledger_tail_sources(units: list[dict[str, Any]], contract: dict[str, Any]) -
     out = {}
     for unit in units or []:
         ids = [str(x) for x in unit.get("editorial_shot_ids") or unit.get("shot_ids") or []]
+        if str(unit.get("h3_unit_model") or "") == "SCENE_CHUNK":
+            continue  # a chunk opens on the previous chunk of its chain (the grouping predecessor)
         if ids and tail_of.get(ids[0]) in unit_of_last:
             out[str(unit.get("unit_id"))] = unit_of_last[tail_of[ids[0]]]
     return out

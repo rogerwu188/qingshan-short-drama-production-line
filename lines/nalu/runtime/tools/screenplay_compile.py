@@ -1214,7 +1214,7 @@ def _visual_block(sh: dict[str, Any], shot_id: str, visible: list[tuple[str, str
 
 
 def cut_runtime_estimate(shots: list[dict[str, Any]], *, language: str = "zh", target: Any = None,
-                         target_declared: bool | None = None) -> dict[str, Any]:
+                         target_declared: bool | None = None, unit_model: str = "") -> dict[str, Any]:
     """The expected content runtime of the cut (after folding, after S7's trims) vs the brief target.
 
     {nominal_seconds, estimated_cut_seconds, target_seconds, target_declared, ratio, warn_below, hold_below,
@@ -1227,8 +1227,33 @@ def cut_runtime_estimate(shots: list[dict[str, Any]], *, language: str = "zh", t
     goal = declared or RUNTIME_DEFAULT_TARGET_SECONDS
     nominal = dialogue = silent_total = 0.0
     silent_units = 0
+    chunk_seconds = None
+    if str(unit_model or "").upper() == "SCENE_CHUNK":
+        # SCENE_CHUNK (tools/h3_scene_chunk.py): S7 keeps each chunk whole, so the cut is the shots' natural in-chunk
+        # times (line + pad, lead-in reaction, entrance, insert, silent beat)
+        try:
+            try:
+                from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+            except ModuleNotFoundError:  # pragma: no cover
+                import h3_scene_chunk as _hc  # type: ignore  # noqa: PLC0415
+            chunk_seconds = _hc.natural_shot_seconds
+        except Exception:  # noqa: BLE001 -- the LINE_UNIT estimate
+            chunk_seconds = None
     for shot in shots or []:
         if not isinstance(shot, dict):
+            continue
+        if chunk_seconds is not None:
+            try:
+                nominal += float(shot.get("target_seconds") or 0)
+            except (TypeError, ValueError):
+                pass
+            spec_ = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
+            seconds = float(chunk_seconds(shot, language))
+            if _clean(spec_.get("dialogue") or shot.get("dialogue")).split("：", 1)[-1].strip():
+                dialogue += seconds
+            else:
+                silent_units += 1
+                silent_total += seconds
             continue
         spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
         try:

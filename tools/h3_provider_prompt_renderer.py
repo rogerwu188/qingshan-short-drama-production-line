@@ -17,6 +17,10 @@ try:
 except ModuleNotFoundError:  # pragma: no cover
     import bili_carry as _bili
 try:
+    from tools import h3_scene_chunk as _scene_chunk  # SCENE_CHUNK unit model (owner 2026-11-30)
+except ModuleNotFoundError:  # pragma: no cover
+    import h3_scene_chunk as _scene_chunk  # type: ignore
+try:
     from tools import performance_variety as _pv
 except ModuleNotFoundError:  # pragma: no cover
     import performance_variety as _pv  # type: ignore
@@ -1726,6 +1730,30 @@ def _with_final_fix(unit: dict[str, Any], plan: dict[str, Any], text: str,
                     "prompt_budget": measure_prompt(varied, source_id=uid, model_family="MINIMAX_H3")}
 
 
+def _render_scene_chunk(unit: dict[str, Any], plan: dict[str, Any], contract: dict[str, Any],
+                        crossmodal_rows: list[dict[str, Any]]) -> tuple[str, dict[str, Any]]:
+    """tools/h3_scene_chunk.render_unit + the receipt every paid-boundary check reads (coverage = the chunk's own:
+    every line verbatim in one <d>, every shot marker, every voice; English boundary; prompt budget)."""
+    uid = str(plan["unit_id"])
+    text, extra = _scene_chunk.render_unit(unit, plan, contract, crossmodal_rows)
+    h3_boundary = validate_h3_provider_text_boundary(text, source_id=uid)
+    if h3_boundary["status"] != "PASS":
+        raise ValueError(";".join(h3_boundary["failures"]))
+    chunk_cov = extra["scene_chunk_coverage"]
+    return text, {
+        "schema": SCHEMA, "status": "PASS", "unit_id": uid, "model_family": "MINIMAX_H3",
+        "h3_prompt_profile": "SCENE_CHUNK", "h3_unit_model": "SCENE_CHUNK",
+        "immutable_contract_sha256": plan["immutable_contract_sha256"],
+        "execution_semantics_sha256": plan["execution_semantics_sha256"],
+        "camera_language_selection": plan.get("camera_language_selection"),
+        "motion_density_gate": plan.get("motion_density_gate"),
+        "provider_semantic_coverage_receipt": {**chunk_cov, "status": chunk_cov["status"]},
+        "provider_boundary": {"status": "PASS"}, "h3_english_boundary": h3_boundary,
+        "prompt_budget": measure_prompt(text, source_id=uid, model_family="MINIMAX_H3"),
+        "scene_chunk": {k: v for k, v in extra.items() if k != "scene_chunk_coverage"},
+    }
+
+
 def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     uid = str(plan["unit_id"])
     language = str(unit.get("dialogue_language") or "zh")
@@ -1748,6 +1776,9 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
     if crossmodal.get("status") not in {"PASS", "NOT_APPLICABLE"}:
         raise ValueError(";".join(crossmodal.get("failures") or [f"H3_CROSSMODAL_BINDING_INVALID:{uid}"]))
     crossmodal_rows = crossmodal.get("bindings") or []
+    if _scene_chunk.is_chunk_unit(unit):
+        # SCENE_CHUNK (owner 2026-11-30, lab E20 v3/v4): one multi-shot, multi-speaker call per 10-15 s of a scene
+        return _with_burn_retry(unit, plan, *_render_scene_chunk(unit, plan, contract, crossmodal_rows))
     crossmodal_by_speaker = {
         str(row.get("speaker") or "").strip(): row for row in crossmodal_rows
     }

@@ -1945,6 +1945,25 @@ SCRIPT_DEFAULT_TARGET_SECONDS = 110.0  # line owner 2026-10-27: an episode is ~1
 CONTRACT_TARGET_KEYS = ("target_seconds", "target_duration_seconds", "episode_target_seconds")
 
 
+def s1_unit_model(ctx: Any, contract: dict[str, Any]) -> str:
+    """The unit model this episode will be compiled with (its S2 pin when it exists, else what S2 would resolve);
+    LINE_UNIT on any error."""
+    try:
+        pin = read_json(Path(ctx.p.preprod) / "H3_UNIT_MODEL.json", {}) or {}
+        if pin.get("h3_unit_model"):
+            return str(pin["h3_unit_model"])
+        if Path(ctx.p.grouping_plan).is_file():
+            return "LINE_UNIT"  # compiled before SCENE_CHUNK existed (build_nalu_preproduction grandfathers it)
+        try:
+            from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover
+            import h3_scene_chunk as _hc  # type: ignore  # noqa: PLC0415
+        return _hc.resolve_runtime(ctx.episode, contract=contract, craft_profile=ctx_craft_profile(ctx),
+                                   runtime_root=RUNTIME)
+    except Exception:  # noqa: BLE001
+        return "LINE_UNIT"
+
+
 def script_length_check(ctx: Ctx) -> dict[str, Any]:
     """Stop an over-long or a degenerate short script at S1, while a rewrite is still free.
 
@@ -1979,7 +1998,9 @@ def script_length_check(ctx: Ctx) -> dict[str, Any]:
         import screenplay_compile as _spc  # noqa: PLC0415 -- same directory
         estimate = _spc.cut_runtime_estimate(contract.get("shots") or [], target=target,
                                              target_declared=declared is not None,
-                                             language=str(contract.get("dialogue_language") or "zh"))
+                                             language=str(contract.get("dialogue_language") or "zh"),
+                                             unit_model=s1_unit_model(ctx, contract))
+        out["h3_unit_model"] = s1_unit_model(ctx, contract)
         out["cut_estimate_seconds"] = estimate["estimated_cut_seconds"]
         out["cut_estimate_ratio"] = estimate["ratio"]
         # 1205 E17 2026-11-29 (held RUNTIME_SHORT 92.6 s / 110 s, no brief target): the writer revision uses the
@@ -2876,6 +2897,35 @@ def s2_argv(ctx: Ctx, *, with_keyframes: bool, ready_units=None) -> list[Any]:
     return argv
 
 
+def s2_scene_chunk_fallback(ctx: Ctx, step: dict[str, Any], stages: dict[str, Any], *, with_keyframes: bool
+                            ) -> dict[str, Any] | None:
+    """SCENE_CHUNK safety net (tools/h3_scene_chunk.py): when the S2 compile of a SCENE_CHUNK episode fails in the
+    grouping / unit-plan stages and no video of the episode was submitted yet, re-pin the episode to LINE_UNIT
+    (``<preprod>/H3_UNIT_MODEL.json``) so the same compile runs on the proven per-line units.  None otherwise."""
+    try:
+        pin_path = ctx.p.preprod / "H3_UNIT_MODEL.json"
+        pin = read_json(pin_path, {}) or {}
+        if pin.get("h3_unit_model") != "SCENE_CHUNK":
+            return None
+        keys = ("4.0_editorial_seedance_manifest", "4.1_grouping_spec", "4.2_compile_video_unit_plan",
+                "4.2b_video_unit_grouping_gate")
+        failed = [k for k in keys if stages.get(k) not in (PASS, None)]
+        if stages.get("4.3b_anchor_count_gate") not in (PASS, None):
+            failed.append("4.3b_anchor_count_gate")
+        if not failed and step.get("exit_code") != 0 and not Path(ctx.p.preprod_report).is_file():
+            failed = ["S2_COMPILE_CRASHED"]  # no report at all: the compile raised (the old one was moved aside)
+        if not failed or _units_with_bound_submission(ctx):
+            return None
+        row = {**pin, "h3_unit_model": "LINE_UNIT", "source": "SCENE_CHUNK_COMPILE_FALLBACK",
+               "fallback_from": "SCENE_CHUNK", "failed_stages": failed, "with_keyframes": with_keyframes,
+               "recorded_at": now()}
+        write_json(pin_path, row)
+        ctx.say(f"S2 SCENE_CHUNK compile failed ({','.join(failed)}): episode re-pinned to LINE_UNIT, recompiling")
+        return row
+    except Exception:  # noqa: BLE001 - the fallback never breaks S2
+        return None
+
+
 def fp_s2(ctx: Ctx) -> str:
     p = ctx.p
     return sha256_text(json.dumps({
@@ -2928,10 +2978,19 @@ def stage_s2(ctx: Ctx, *, with_keyframes: bool = False, ready_units=None) -> Sta
         res.blockers = [f"GLOBAL_SPACE_MAP_MISSING:{p.gsm_own}"]
         return res
     reused_gsm = p.gsm != p.gsm_own
+    if episode_h3_unit_model(ctx) == "SCENE_CHUNK" and Path(p.preprod_report).is_file():
+        # a crashed SCENE_CHUNK compile must not be judged on the previous run's report (s2_scene_chunk_fallback)
+        os.replace(p.preprod_report, Path(str(p.preprod_report) + ".previous"))
     step = ctx.run(s2_argv(ctx, with_keyframes=with_keyframes, ready_units=ready_units),
                    name="s2_build_nalu_preproduction" + ("_with_keyframes" if with_keyframes else ""))
     report = read_json(p.preprod_report, {}) or {}
     stages = {row.get("stage"): row.get("status") for row in (report.get("stages") or [])}
+    fallback = s2_scene_chunk_fallback(ctx, step, stages, with_keyframes=with_keyframes)
+    if fallback:  # SCENE_CHUNK compile failed before any video was paid: the episode goes back to LINE_UNIT
+        step = ctx.run(s2_argv(ctx, with_keyframes=with_keyframes, ready_units=ready_units),
+                       name="s2_build_nalu_preproduction_line_unit_fallback")
+        report = read_json(p.preprod_report, {}) or {}
+        stages = {row.get("stage"): row.get("status") for row in (report.get("stages") or [])}
     blockers = [row.get("id") for row in (report.get("remaining_blockers") or [])]
     # build_nalu_preproduction is PARTIAL_BLOCKED until keyframes + identity cards
     # exist; that is expected on the first pass and is not an orchestration error.
@@ -5944,7 +6003,7 @@ def s5_scene_location_stills(ctx: Ctx, res: StageResult) -> dict[str, Any]:
         res.steps.append(plan_step)
         planned_rows = (qa_json(plan_step) or {}).get("rows") or []
         if not planned_rows:
-            return {"status": "NONE_NEEDED"}
+            return {"status": "NONE_NEEDED", "angle_plates": s5_scene_angle_plates(ctx, res, tool, common)}
         if image_provider_info()["provider"] != "hopsapi":
             return {"status": "SKIPPED_PROVIDER_NOT_HOPSAPI", "locations": [r["location_id"] for r in planned_rows]}
         planned = image_batch_credits(ctx, len(planned_rows))
@@ -5953,9 +6012,39 @@ def s5_scene_location_stills(ctx: Ctx, res: StageResult) -> dict[str, Any]:
                                      note="one image-to-image location still per scene place (no people)")
         res.steps.append(step)
         return {"status": status, "planned_credits": planned,
-                "locations": [r["location_id"] for r in planned_rows], "result": qa_json(step) if status == PASS else None}
+                "locations": [r["location_id"] for r in planned_rows], "result": qa_json(step) if status == PASS else None,
+                "angle_plates": s5_scene_angle_plates(ctx, res, tool, common) if status == PASS else None}
     except Exception as exc:  # noqa: BLE001 - never blocks S5
         return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+
+
+def episode_h3_unit_model(ctx: Any) -> str:
+    """The episode's pinned unit model (build_nalu_preproduction.resolve_h3_unit_model): SCENE_CHUNK | LINE_UNIT."""
+    try:
+        pin = read_json(Path(ctx.p.preprod) / "H3_UNIT_MODEL.json", {}) or {}
+        return str(pin.get("h3_unit_model") or "LINE_UNIT")
+    except Exception:  # noqa: BLE001
+        return "LINE_UNIT"
+
+
+def s5_scene_angle_plates(ctx: Ctx, res: StageResult, tool: Path, common: list[Any]) -> dict[str, Any]:
+    """SCENE_CHUNK episodes: 2 consistency-checked angle plates per location (scene_location_still.py ``angles``;
+    ~0.3 credit an image + ~0.15 a check), so a chunk's shots name "the same room as <Picture n>" for each
+    direction they look.  Never blocks S5: a missing plate leaves the chunk on the master plate."""
+    if episode_h3_unit_model(ctx) != "SCENE_CHUNK":
+        return {"status": "NOT_APPLICABLE"}
+    plan_step = ctx.run([VENV, tool, "angles-plan", *common], name="s5_scene_angle_plate_plan")
+    res.steps.append(plan_step)
+    rows = (qa_json(plan_step) or {}).get("rows") or []
+    if not rows:
+        return {"status": "NONE_NEEDED"}
+    planned = image_batch_credits(ctx, len(rows)) + 1
+    status, step = ctx.paid_step([VENV, tool, "angles", *common], name="s5_scene_angle_plates", sid="S5",
+                                 planned_credits=planned, dry_argv=[VENV, tool, "angles-plan", *common],
+                                 note="SCENE_CHUNK angle plates: edits of the empty master + a same-room check")
+    res.steps.append(step)
+    return {"status": status, "planned_credits": planned, "plates": len(rows),
+            "result": qa_json(step) if status == PASS else None}
 
 
 def keyframe_rename_map(manifest: dict[str, Any]) -> list[dict[str, Any]]:
@@ -7453,6 +7542,7 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
     import h3_burn_retry as _br
     retry_max = _br.max_retries()
     state_path = _wave_state_path(ctx)
+    chunks = scene_chunk_blocks(ctx)  # SCENE_CHUNK: per-line QA, one redo per chunk
     out: list[dict[str, Any]] = []
     # a final-fix redo take is measured by the fix round's own loop (2026-11-20: a burned-text redo is detected and
     # retried with an escalated perturbation inside NALU_FINAL_FIX_BUDGET_CREDITS), never by the S6 retry counter
@@ -7489,6 +7579,11 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
         # only when the take carries no burned text (burned text is retried first, with its own sentence)
         wob = s6_camera_wobble_check(ctx, uid, clip) if det.get("status") != "BURNED" else None
         wobble = bool(wob and wob.get("status") == "WOBBLE")
+        chunk = chunks.get(uid)
+        unit_retry_max = min(retry_max, SCENE_CHUNK_REDO_MAX) if chunk else retry_max
+        lineqa = s6_chunk_line_qa(ctx, uid, clip, chunk) if chunk and det.get("status") != "BURNED" and not wobble \
+            else None
+        line_redo = bool(lineqa and lineqa.get("redo"))
         check = {k: det.get(k) for k in ("status", "frames_sampled", "burned_frames", "longest_run", "elapsed_ms",
                                          "error", _br.SHEET_LEAK_FLAG, "sheet_leak") if det.get(k) is not None}
         check.update(at=now(), retry=len(attempts), hits=(det.get("hits") or [])[:6])
@@ -7500,7 +7595,13 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
             check["suspect_hits"] = det["suspect_hits"]
         if wob is not None:
             check[_br.WOBBLE_FLAG] = _wob_summary(wob)
-        if det.get("status") != "BURNED" and not attempts and not wobble:
+        if lineqa is not None:
+            check["scene_chunk_line_qa"] = {k: lineqa.get(k) for k in ("status", "redo", "findings", "advisory")}
+        if det.get("status") != "BURNED" and not attempts and not wobble and not line_redo:
+            if lineqa is not None:  # a clean chunk: its per-line QA stays on record (advisories, S8 evidence)
+                state = read_json(state_path, {}) or {"schema": "nalu.s6_wave_state.v1", "waves": []}
+                state.setdefault("scene_chunk_line_qa", {})[uid] = {"clip_sha256": clip_sha, "at": now(), **lineqa}
+                write_json(state_path, state)
             continue  # clean first take: nothing to record
         rec.setdefault("checks", {})[clip_sha] = check
         takes = list(rec.get("takes") or [])
@@ -7534,10 +7635,20 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
             return cost_, None if headroom_ is None else int(headroom_), accepted_
 
         decision: dict[str, Any]
-        if det.get("status") == "BURNED" and retry_max > 0 and len(attempts) < retry_max:
+        if det.get("status") == "BURNED" and unit_retry_max > 0 and len(attempts) < unit_retry_max:
             cost, headroom, accepted = retry_terms()
-            decision = _br.plan(rec, det, retry_max=retry_max, headroom=headroom, cost=cost,
+            decision = _br.plan(rec, det, retry_max=unit_retry_max, headroom=headroom, cost=cost,
                                 owner_accepted=accepted)
+        elif line_redo:
+            # SCENE_CHUNK per-line QA (a missing / extra-speech line, a line in the other speaker's voice): one redo
+            # of the whole chunk when the budget covers it, else the take is kept and the findings stay on record
+            cost, headroom, accepted = retry_terms() if len(attempts) < unit_retry_max else (0, 0, False)
+            if len(attempts) < unit_retry_max and not accepted and (headroom is None or headroom >= cost):
+                decision = {"action": "RETRY", "retry": len(attempts) + 1, "cost": cost,
+                            "reason": "SCENE_CHUNK_LINE_QA:" + ",".join(lineqa.get("findings") or [])}
+            else:
+                decision = {"action": "KEEP", "reason": "SCENE_CHUNK_LINE_QA_REDO_SPENT_OR_NO_HEADROOM:"
+                            + ",".join(lineqa.get("findings") or [])}
         elif det.get("status") != "BURNED" and wobble:
             import h3_camera_wobble as _wobm  # noqa: PLC0415 - engine tools/, like h3_burn_retry
             wob_max = _wobm.max_retries()
@@ -7549,6 +7660,9 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
                                   owner_accepted=accepted)
         else:
             decision = _br.plan(rec, det, retry_max=retry_max, headroom=0, cost=0)
+        if line_redo:
+            ctx.say(f"S6_SCENE_CHUNK_LINE_QA unit={uid} findings={','.join(lineqa.get('findings') or [])} "
+                    f"retry={len(attempts)}/{unit_retry_max} -> {decision['action']} ({decision['reason']})")
         frames = f"{det.get('burned_frames')}/{det.get('frames_sampled')}"
         if det.get("status") == "BURNED":
             ctx.say(f"S6_BURN_DETECTED unit={uid} frames={frames} retry={len(attempts)}/{retry_max} "
@@ -7627,6 +7741,28 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
         write_json(state_path, state)
         out.append(row)
     return out
+
+
+#: SCENE_CHUNK: one paid redo per chunk (a chunk is 10-15 s, ~11-16 credits; owner cost rule <= 10-15 extra/episode)
+SCENE_CHUNK_REDO_MAX = int(os.environ.get("NALU_SCENE_CHUNK_REDO_MAX", "1") or 1)
+
+
+def s6_chunk_line_qa(ctx: Any, uid: str, clip: Path, block: dict[str, Any]) -> dict[str, Any] | None:
+    """SCENE_CHUNK per-line QA of a landed chunk (scene_chunk_qa.line_qa): ASR precision / recall per line, the line's
+    voice against its own speaker's anchor F0, cut count vs plan, lens-gaze advisory.  Free; never raises."""
+    try:
+        import scene_chunk_qa as _scq  # noqa: PLC0415
+        cast_path = Path(str((getattr(ctx.p, "scope", None) or {}).get("voice_cast") or ""))
+        anchors = _scq.voice_anchors(read_json(cast_path, {}) or {}) if cast_path.is_file() else {}
+        # the speakers' identity plates (the task's reference sequence) feed the lens-gaze advisory
+        task = next((t for t in (read_json(ctx.p.video_transaction, {}) or {}).get("tasks") or []
+                     if str(t.get("unit_id") or t.get("task_key")) == uid), {}) or {}
+        faces = {str(r.get("entity_id")): str(r.get("path")) for r in task.get("reference_image_sequence") or []
+                 if str(r.get("entity_id") or "").startswith("CHAR-") and r.get("path") and Path(str(r["path"])).is_file()
+                 and str(r.get("source") or "").startswith("IDENTITY_PLATE")}
+        return _scq.line_qa(clip, block, language=ctx_language(ctx), anchors=anchors, faces=faces or None)
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "NOT_MEASURED", "redo": False, "findings": [], "reason": f"{type(exc).__name__}"}
 
 
 def _s6_burn_attempt_awaiting_take(rec: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -7723,6 +7859,8 @@ def s6_camera_wobble_check(ctx: Ctx, uid: str, clip: Path) -> dict[str, Any] | N
                      if str(t.get("unit_id") or t.get("task_key")) == uid), None)
         if _wobm.static_plan(task) is not True:
             return None
+        if (task or {}).get("h3_unit_model") == "SCENE_CHUNK":
+            return None  # a multi-shot chunk cuts between setups by design; the wobble measure would read the cuts
         return _wobm.detect(clip, plan_static=True)
     except Exception as exc:  # noqa: BLE001 - advisory: never blocks
         return {"status": "FAIL_OPEN", "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
@@ -8664,6 +8802,54 @@ def check_tail_start_frame(ctx: Ctx, unit_id: str, tail: Path, previous_unit_id:
     return verdict
 
 
+def scene_chunk_blocks(ctx: Any) -> dict[str, dict[str, Any]]:
+    """{unit_id: scene_chunk block} of a SCENE_CHUNK episode's grouping plan (tools/h3_scene_chunk.py); {} otherwise."""
+    try:
+        plan = read_json(ctx.p.grouping_plan, {}) or {}
+        return {str(u.get("unit_id")): u["scene_chunk"] for u in plan.get("units") or []
+                if u.get("h3_unit_model") == "SCENE_CHUNK" and isinstance(u.get("scene_chunk"), dict)}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def scene_chunk_start_state(ctx: Any, block: dict[str, Any]) -> list[str]:
+    """The planned START-state facts (English) of a chunk's first shot (CONTINUITY_V1 ledger)."""
+    first = str((block.get("shot_ids") or [""])[0])
+    for shot in (read_json(ctx.p.editorial, {}) or {}).get("shots") or []:
+        if str(shot.get("shot_id")) == first:
+            state = (((shot.get("prompt_spec") or {}).get("continuity") or {}).get("state") or {})
+            return [str(x) for x in state.get("start_en") or [] if str(x).strip()]
+    return []
+
+
+def scene_chunk_tail_gate(ctx: Ctx, uid: str, tail: Path, block: dict[str, Any]) -> dict[str, Any]:
+    """SCENE_CHUNK chunk k > 1: IMPOSSIBLE_FRAME + ledger check of the previous chunk's real (normalised) last frame
+    (scene_chunk_qa.tail_check), cached per tail sha in ``<preprod>/scene_chunk_start_notes.json``.  The small ledger
+    differences become prompt notes (build_nalu_preproduction.scene_chunk_with_start_notes); never raises."""
+    notes_path = ctx.p.preprod / "scene_chunk_start_notes.json"
+    record = read_json(notes_path, {}) or {"schema": "nalu.scene_chunk_start_notes.v1", "units": {}}
+    tail_sha = sha256_file(tail)
+    cached = (record.get("units") or {}).get(uid) or {}
+    if cached.get("sha256") == tail_sha and cached.get("verdict"):
+        return cached
+    try:
+        import scene_chunk_qa as _scq  # noqa: PLC0415
+        check = _scq.tail_check(tail, scene_chunk_start_state(ctx, block))
+    except Exception as exc:  # noqa: BLE001 - a check that did not run never rejects
+        check = {"verdict": "ACCEPT", "status": "NOT_MEASURED", "reason": f"{type(exc).__name__}"}
+    row = {"sha256": tail_sha, "verdict": check.get("verdict") or "ACCEPT", "status": check.get("status"),
+           "notes_en": list(check.get("notes_en") or []), "physics": check.get("physics"),
+           "credits": check.get("credits"), "at": now()}
+    record.setdefault("units", {})[uid] = row
+    try:
+        write_json(notes_path, record)
+    except OSError:
+        pass
+    ctx.say(f"   S6 scene-chunk start frame {uid}: {row['verdict']} ({row.get('status')})"
+            + (f" notes={len(row['notes_en'])}" if row["notes_en"] else ""))
+    return row
+
+
 def materialise_derived_keyframes(ctx: Ctx) -> list[dict[str, Any]]:
     """Copy the previous unit's real final frame into keyframes/<first_shot>-keyframe-v1.png for
     every continuity-derived unit whose tail exists (write-if-missing; sidecar records the source).
@@ -8674,6 +8860,7 @@ def materialise_derived_keyframes(ctx: Ctx) -> list[dict[str, Any]]:
     tails = ctx.p.preprod / "real_final_frames"
     stamped = _camera_grammar_on(ctx)
     decisions = start_frame_source_decisions(ctx) if stamped else line_owner_start_frame_decisions(ctx)
+    chunks = scene_chunk_blocks(ctx)
     for uid, info in tail_sourced_units(ctx).items():
         dst: Path = info["keyframe_path"]; prev = info["previous_unit_id"]
         src = tails / f"{prev}.png" if prev else None
@@ -8706,6 +8893,19 @@ def materialise_derived_keyframes(ctx: Ctx) -> list[dict[str, Any]]:
                                  "reason": "TAIL_REJECTED", "reasons": cast.get("reasons")}); continue
             rows.append({"unit_id": uid, "status": "TAIL_NOT_YET_EXTRACTED", "previous_unit_id": prev}); continue
         check: dict[str, Any] | None = None
+        chunk_block = chunks.get(uid) if hard else None
+        if chunk_block:
+            # SCENE_CHUNK chunk k > 1: physics + ledger check of the real tail; an impossible frame -> own keyframe
+            gate = scene_chunk_tail_gate(ctx, uid, src, chunk_block)
+            if gate.get("verdict") == "REJECT":
+                record_start_frame_source(ctx, uid, {
+                    "start_frame_source": START_FRAME_OWN, "reason": "TAIL_REJECTED", "previous_unit_id": prev,
+                    "tail": str(src), "tail_sha256": gate.get("sha256"), "first_shot_id": info["first_shot_id"],
+                    "measurement": {"method": "SCENE_CHUNK_TAIL_CHECK", "verdict": "REJECT",
+                                    "reasons": ["IMPOSSIBLE_FRAME"], "physics": gate.get("physics")},
+                    "next": "the chunk's own ledger keyframe (S5 keyframe path)"})
+                rows.append({"unit_id": uid, "status": "OWN_KEYFRAME_REQUIRED", "start_frame_source": START_FRAME_OWN,
+                             "reason": "TAIL_REJECTED", "reasons": ["IMPOSSIBLE_FRAME"]}); continue
         if stamped and not hard:
             tail_sha = sha256_file(src)
             prior = decisions.get(uid) or {}
@@ -11065,6 +11265,12 @@ def s6_q2_auto_redo(ctx: Ctx, review: dict[str, Any] | None = None) -> dict[str,
             if (ctx.p.video_media / f"{uid}.mp4").is_file()}
     if review:
         rows = _redo.with_vlm_failures(rows, review)
+    chunk_ids = set(scene_chunk_blocks(ctx))
+    if chunk_ids:
+        # SCENE_CHUNK: the single-shot InsightFace measures read a chunk's designed cuts (a wide -> MCU cut looks like a
+        # push-in; the opening speaker may enter later) -- never a redo reason for a chunk
+        rows = {uid: ({k: v for k, v in row.items() if k not in ("push_in", "speaker_framing")}
+                      if uid in chunk_ids else row) for uid, row in rows.items()}
     if not any(_redo.objective_failures(row, technical_only=technical_only) for row in rows.values()):
         if not _camera_grammar_on(ctx):
             return {"status": "NOT_APPLICABLE"}
@@ -11080,6 +11286,10 @@ def s6_q2_auto_redo(ctx: Ctx, review: dict[str, Any] | None = None) -> dict[str,
     for uid in order:
         if uid not in attempted and any(ctx.p.video_media.glob(f"_superseded_*/{uid}.mp4")):
             attempted[uid] = {"source": "SUPERSEDED_CLIP_ON_DISK"}
+        # SCENE_CHUNK: one paid redo per chunk in total (owner cost rule), whichever check spent it
+        if uid in chunk_ids and uid not in attempted and ((state.get("s6_burn_retry") or {}).get(uid) or {}).get(
+                "attempts"):
+            attempted[uid] = {"source": "SCENE_CHUNK_REDO_ALREADY_SPENT_IN_S6"}
     seconds = {str(t.get("unit_id") or t.get("task_key")): float(t.get("duration_seconds") or 0)
                for t in (read_json(ctx.p.video_transaction, {}) or {}).get("tasks") or []}
     model = episode_video_model(ctx.episode)
@@ -14175,6 +14385,9 @@ def s7_dialogue_tail_trim(ctx: Ctx, res: StageResult, contract: dict[str, Any]
                       report, head, vo_seconds)
     # craft standard v1 (owner 2026-11-17, option A): silent units cut to their v1 length around the motion peak
     peak = s7_peak_window_trim(ctx, perf, contract, grouping)
+    # SCENE_CHUNK (tools/h3_scene_chunk.py): a chunk is one designed multi-shot take -- used whole, only its head /
+    # tail fixed; its planned internal cuts (the prompt's [Shot N] At times) are never trimmed below
+    chunk_windows = s7_scene_chunk_windows(ctx, perf, grouping)
     # device 1101 E24 (2026-11-23): fragments of H3's own internal cuts (0.25 s / 0.37 s flashes) are trimmed away
     internal = s7_internal_cut_trim(ctx, res, perf, asr)
     # device 1101 E27 (2026-11-25, "排队朗读"): the next speaker's line enters 0.1-0.2 s before the picture cut (J-cut;
@@ -14194,6 +14407,7 @@ def s7_dialogue_tail_trim(ctx: Ctx, res: StageResult, contract: dict[str, Any]
         "warnings": perf["warnings"],
         "peak_trim": {k: peak.get(k) for k in ("status", "candidates", "peak_units", "head_units", "scale",
                                                "removed_seconds", "before_total_seconds", "after_total_seconds")},
+        "scene_chunk_windows": chunk_windows,
         "internal_cut_trim": {k: internal.get(k) for k in ("status", "report", "trimmed_units", "left_fragments",
                                                             "removed_seconds")}}
     if perf["warnings"]:
@@ -14244,6 +14458,36 @@ def s7_dialogue_jcut(ctx: Any, res: Any, perf: dict[str, Any], contract: dict[st
         return {}
 
 
+def s7_scene_chunk_windows(ctx: Ctx, perf: dict[str, Any], grouping: dict[str, Any]) -> dict[str, Any]:
+    """SCENE_CHUNK: every chunk row of the performance-cut plan keeps its whole designed take -- the head stays (a
+    chunk k > 1 opens on chunk k-1's last frame, the cut is a continuation) and the tail runs at least to the planned
+    content end (the last shot's action / silent beat; lab v4 A and B end on a silent wide).  Never raises."""
+    try:
+        blocks = {str(u.get("unit_id")): u.get("scene_chunk") for u in grouping.get("units") or []
+                  if u.get("h3_unit_model") == "SCENE_CHUNK" and isinstance(u.get("scene_chunk"), dict)}
+        if not blocks:
+            return {"status": "NOT_APPLICABLE"}
+        changed = []
+        for row in perf.get("units") or []:
+            block = blocks.get(str(row.get("unit_id")))
+            if not block or not row.get("original_seconds"):
+                continue
+            orig = float(row["original_seconds"])
+            content = float(block.get("content_seconds") or orig)
+            a = 0.0
+            b = min(orig, max(float(row.get("after_out") or orig), content + 0.2))
+            if (round(a, 3), round(b, 3)) != (round(float(row.get("after_in") or 0.0), 3),
+                                                round(float(row.get("after_out") or orig), 3)):
+                row.update(after_in=a, after_out=round(b, 3), kept_seconds=round(b - a, 3), changed=b - a < orig)
+                row.setdefault("reasons", []).append("SCENE_CHUNK_WHOLE_TAKE")
+                changed.append(str(row.get("unit_id")))
+        perf["after_total_seconds"] = round(sum(float(r.get("after_out") or 0) - float(r.get("after_in") or 0)
+                                                for r in perf.get("units") or []), 3)
+        return {"status": "PASS", "chunks": len(blocks), "changed": changed}
+    except Exception as exc:  # noqa: BLE001
+        return {"status": f"SKIPPED_ERROR:{type(exc).__name__}"}
+
+
 def s7_internal_cut_trim(ctx: Ctx, res: StageResult, perf: dict[str, Any], asr: dict[str, Any]) -> dict[str, Any]:
     """Trim fragments of H3's own internal cuts (tools/h3_internal_cut_trim.py; device 1101 E24 2026-11-23): every
     unit clip is scanned with ffmpeg scdet, the performance-cut row keeps the segment with its scripted line (silent:
@@ -14258,9 +14502,24 @@ def s7_internal_cut_trim(ctx: Ctx, res: StageResult, perf: dict[str, Any], asr: 
         ffmpeg = _media.require_ffmpeg()
         clips = {mp4.stem: mp4 for mp4 in sorted(ctx.p.video_media.glob(f"{ctx.episode}-VU-*.mp4"))}
         cuts, errors = _ict.measure_all(clips, lambda clip: _ict.scene_cuts(clip, ffmpeg=ffmpeg))
+        # SCENE_CHUNK: the cuts the prompt planned are the chunk's designed shots, never trimmed; only an unplanned
+        # cut (H3 cutting on its own) can leave a fragment
+        planned_cuts: dict[str, list[float]] = {}
+        try:
+            try:
+                from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+            except ModuleNotFoundError:  # pragma: no cover - flat engine tools/ on sys.path
+                import h3_scene_chunk as _hc  # type: ignore  # noqa: PLC0415
+            for uid, block in scene_chunk_blocks(ctx).items():
+                if uid in cuts:
+                    planned_cuts[uid] = _hc.planned_cut_times(block)
+                    cuts[uid] = _hc.protect_planned_cuts(cuts[uid], planned_cuts[uid])
+        except Exception:  # noqa: BLE001 -- no chunk plan readable: every measured cut is treated as before
+            planned_cuts = {}
         skip = {str(r.get("unit_id")) for r in perf.get("units") or [] if r.get("vo_seconds")}
         report = _ict.apply(perf, cuts, asr, skip_units=skip)
-        report.update(episode=ctx.episode, scan_errors=errors, skipped_vo_units=sorted(skip), status="PASS")
+        report.update(episode=ctx.episode, scan_errors=errors, skipped_vo_units=sorted(skip), status="PASS",
+                      **({"scene_chunk_planned_cuts": planned_cuts} if planned_cuts else {}))
         if report["trimmed_units"]:
             perf["changed_units"] = sum(1 for r in perf.get("units") or [] if r.get("changed"))
             perf["after_total_seconds"] = round(sum(float(r["after_out"] or 0) - float(r["after_in"] or 0)

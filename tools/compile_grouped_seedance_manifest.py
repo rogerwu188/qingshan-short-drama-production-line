@@ -1148,6 +1148,10 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
             "paid_attempt": 0,
             "remote_task_id": None,
         }
+        if str(unit.get("h3_unit_model") or "") == "SCENE_CHUNK" and isinstance(unit.get("scene_chunk"), dict):
+            # SCENE_CHUNK (tools/h3_scene_chunk.py): the multi-shot, multi-speaker chunk plan reaches the renderer
+            compiled_unit["h3_unit_model"] = "SCENE_CHUNK"
+            compiled_unit["scene_chunk"] = deepcopy(unit["scene_chunk"])
         if visual_culture_contract:
             compiled_unit["visual_culture_contract"] = dict(visual_culture_contract)
         if character_entities:

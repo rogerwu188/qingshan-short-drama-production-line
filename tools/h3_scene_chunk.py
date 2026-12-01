@@ -1,0 +1,1042 @@
+"""SCENE_CHUNK unit model: whole-scene MiniMax-H3 generation (owner 2026-11-30, 「改吧」).
+
+Lab evidence: ``~/nalu_lab/continuity_lab`` v3 / v4 (0899 《焚骨宴》 E20 S03-S04), notes in
+``NALU短剧工作文件/评审与测试/分镜连贯性改版/说明.md``.  Per-line 4 s single-speaker units (``LINE_UNIT``) re-imagine
+the room, the door, the props and the gaze at every cut; one multi-shot H3 call per 10-15 s of a scene keeps them,
+because inside one generation there is no "next shot" that re-invents the door.
+
+The model:
+
+* **chunks** -- a *chain* is a run of consecutive scenes in one location (a later scene joins the run when it opens
+  with a ``@过场`` bridge, i.e. a time cut in the same room).  Each chain is cut at shot (line / beat) boundaries
+  into chunks of 10-15 s (H3 range 4-15), <= 3 people on screen and <= 3 speakers per chunk.  Every chunk is one
+  H3 call with several ``[Shot N] At MM:SS.mmm`` shots, stable speaker ids ``(S1)..`` and one ``<Audio N>`` voice
+  reference per speaker.
+* **start frames** -- chunk 1 of a chain opens on its own ledger-drawn keyframe (STATE_LEDGER, #378); chunk k > 1
+  opens on chunk k-1's real last frame (texture-normalised #344, checked IMPOSSIBLE_FRAME + ledger).  Chains are
+  independent (parallel); chunks of one chain are sequential.
+* **pictures** -- <= 5 per call: start frame + the faces of the people on screen + 1-2 location plates of the
+  room (the empty master and consistency-checked angle plates, ``scene_location_still`` angle set).  Every shot
+  names "the same room as <Picture n>" and is only planned toward an angle a plate covers.
+* **prompt** -- the official reference format (``tools/h3_official_ref_prompt`` sections, #359); per shot: props that
+  stay visible and where, what changes (scripted hand-overs / doors only), who stands where, every gaze target
+  (never the lens unless scripted), time cuts keep light / colour.  Dialogue only inside ``<d>``, no inner state
+  (#373), no text negatives beyond the official grammar.
+* **QA** (:func:`line_rows`, :func:`chunk_line_qa`) -- per LINE: ASR precision / recall on the line's own window
+  (split by ASR word timings), the line's F0 against its own speaker's anchor, cut count vs plan.  Redo = one chunk.
+* **S7** (:func:`planned_cut_times`) -- the planned internal cuts come from the prompt's shot timings (scdet misses
+  cuts between similar framings); ``h3_internal_cut_trim`` never trims a planned cut.
+
+Switch: ``h3_unit_model`` = ``SCENE_CHUNK`` | ``LINE_UNIT`` -- env ``QINGSHAN_H3_UNIT_MODEL``, else the generation
+contract / production brief / runtime ``qingshan.json`` ``project.h3_unit_model``, else ``SCENE_CHUNK`` for the BILI_V1
+craft profile and ``LINE_UNIT`` otherwise.  A scene the chunker cannot plan falls back to LINE_UNIT on its own.
+
+Pure stdlib; no I/O except the optional runtime lookups in :func:`resolve_unit_model`.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+from pathlib import Path
+from typing import Any, Iterable
+
+SCHEMA = "nalu.scene_chunk.v1"
+FIELD = "h3_unit_model"
+ENV = "QINGSHAN_H3_UNIT_MODEL"
+SCENE_CHUNK = "SCENE_CHUNK"
+LINE_UNIT = "LINE_UNIT"
+MODELS = (SCENE_CHUNK, LINE_UNIT)
+
+#: chunk window (seconds of planned content); H3 request range is integer 4-15
+CHUNK_MIN_SECONDS = 10.0
+CHUNK_TARGET_SECONDS = 12.5
+CHUNK_MAX_SECONDS = 15.0
+PROVIDER_MIN_SECONDS = 4
+PROVIDER_MAX_SECONDS = 15
+#: <= 5 pictures per call (more costs ~0.16 credit/s per picture and the 6-picture v4 call 424'd twice)
+MAX_PICTURES = 5
+MAX_PEOPLE_PER_CHUNK = 3
+MAX_SPEAKERS_PER_CHUNK = 3
+#: per-shot natural timing (lab v4: the planned cut times H3 honoured to within 0-0.5 s)
+LINE_PAD_SECONDS = 0.5
+LEAD_IN_REACTION_SECONDS = 1.5
+ENTRANCE_SECONDS = 2.5
+POV_INSERT_SECONDS = 2.0
+SILENT_SHOT_SECONDS = 2.5
+MIN_SHOT_SECONDS = 1.5
+
+PLATE_ROLE = "SCENE_ANGLE_PLATE"
+LOCATION_ROLE = "SCENE_LOCATION_REFERENCE"
+ANGLES = ("MASTER", "SIDE", "REVERSE", "CLOSE")
+
+
+# =========================================================================== switch
+def normalise(value: Any) -> str | None:
+    text = re.sub(r"[^A-Z_]", "", str(value or "").strip().upper().replace("-", "_"))
+    return text if text in MODELS else None
+
+
+def _pick(source: Any) -> Any:
+    if not isinstance(source, dict):
+        return None
+    if source.get(FIELD):
+        return source[FIELD]
+    project = source.get("project")
+    if isinstance(project, dict) and project.get(FIELD):
+        return project[FIELD]
+    craft = source.get("craft")
+    if isinstance(craft, dict) and craft.get(FIELD):
+        return craft[FIELD]
+    return None
+
+
+def resolve_unit_model(contract: Any = None, *, craft_profile: str | None = None, brief: Any = None,
+                       config: Any = None, environ: dict[str, str] | None = None) -> str:
+    """env > contract > brief > runtime config > (BILI_V1 -> SCENE_CHUNK, else LINE_UNIT)."""
+    env = (environ if environ is not None else os.environ).get(ENV)
+    for value in (env, _pick(contract), _pick(brief), _pick(config)):
+        picked = normalise(value)
+        if picked:
+            return picked
+    return SCENE_CHUNK if str(craft_profile or "").strip().upper() == "BILI_V1" else LINE_UNIT
+
+
+def resolve_runtime(episode: str | None = None, *, contract: Any = None, craft_profile: str | None = None,
+                    runtime_root: Path | str | None = None) -> str:
+    """:func:`resolve_unit_model` with the episode brief and the runtime ``qingshan.json`` read from disk."""
+    brief = config = None
+    root = Path(runtime_root) if runtime_root else None
+    if root is None:
+        raw = os.environ.get("NALU_RUNTIME_ROOT") or os.environ.get("QINGSHAN_RUNTIME_ROOT")
+        root = Path(raw) if raw else Path.home() / "nalu_runtime"
+    try:
+        if episode:
+            path = root / "briefs" / f"{episode}_PRODUCTION_BRIEF.json"
+            brief = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+        cfg = root / "qingshan.json"
+        config = json.loads(cfg.read_text(encoding="utf-8")) if cfg.is_file() else None
+    except (OSError, ValueError):
+        pass
+    return resolve_unit_model(contract, craft_profile=craft_profile, brief=brief, config=config)
+
+
+def is_chunk_unit(unit: Any) -> bool:
+    if not isinstance(unit, dict):
+        return False
+    if normalise(unit.get(FIELD)) == SCENE_CHUNK:
+        return True
+    machine = unit.get("machine_contract")
+    return isinstance(machine, dict) and normalise(machine.get(FIELD)) == SCENE_CHUNK
+
+
+def chunk_block(unit: Any) -> dict[str, Any]:
+    if not isinstance(unit, dict):
+        return {}
+    block = unit.get("scene_chunk")
+    if not isinstance(block, dict):
+        block = (unit.get("machine_contract") or {}).get("scene_chunk") if isinstance(
+            unit.get("machine_contract"), dict) else None
+    return block if isinstance(block, dict) else {}
+
+
+# =========================================================================== shot facts
+def _spec(shot: dict[str, Any]) -> dict[str, Any]:
+    return shot.get("prompt_spec") or {}
+
+
+def _cont(shot: dict[str, Any]) -> dict[str, Any]:
+    block = _spec(shot).get("continuity")
+    return block if isinstance(block, dict) else {}
+
+
+def shot_location(shot: dict[str, Any]) -> str:
+    space = _spec(shot).get("space") or {}
+    return str(shot.get("location_id") or space.get("location") or "").strip()
+
+
+def shot_scene(shot: dict[str, Any]) -> str:
+    if shot.get("scene_id"):
+        return str(shot["scene_id"])
+    match = re.match(r"(E\d+|LAB)-(S\d+)-", str(shot.get("shot_id") or ""), re.I)
+    return f"{match.group(1)}-{match.group(2)}" if match else ""
+
+
+def shot_dialogue(shot: dict[str, Any]) -> str:
+    return str(_spec(shot).get("dialogue") or shot.get("dialogue") or "").strip()
+
+
+def shot_speaker(shot: dict[str, Any]) -> str:
+    role = _spec(shot).get("role_semantic_disambiguation") or {}
+    value = str(role.get("lip_owner_id") or role.get("dialogue_speaker_id") or "").strip()
+    if value:
+        return value
+    raw = shot_dialogue(shot)
+    return raw.partition("：")[0].strip() if "：" in raw else ""
+
+
+def shot_people(shot: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for row in _spec(shot).get("cast") or []:
+        cid = str(row.get("character_id") or row.get("character") or "")
+        if cid and str(row.get("face_visibility") or "") != "OFFSCREEN_VOICE_ONLY" and cid not in out:
+            out.append(cid)
+    return out
+
+
+def spoken_text(dialogue: str) -> str:
+    return dialogue.partition("：")[2].strip() if "：" in dialogue else dialogue.strip()
+
+
+def estimated_speech_seconds(text: str, language: str = "zh") -> float:
+    try:
+        from tools import speaking_unit_duration as _sud  # noqa: PLC0415
+    except ModuleNotFoundError:  # pragma: no cover - flat sys.path deployments
+        import speaking_unit_duration as _sud  # type: ignore  # noqa: PLC0415
+    return float(_sud.estimated_line_seconds(text, language=language))
+
+
+def _half_up(value: float) -> float:
+    return math.ceil(value * 2 - 1e-9) / 2
+
+
+def natural_shot_seconds(shot: dict[str, Any], language: str = "zh") -> float:
+    """The shot's own playing time inside a chunk (not the 4 s single-unit floor): the line + a pad, plus the
+    authored lead-in reaction / entrance; a point-of-view insert 2 s; a silent beat 2.5 s.  Rounded up to 0.5 s."""
+    spec = _spec(shot)
+    cont = _cont(shot)
+    action = spec.get("action") or {}
+    key = cont.get("key_moment") or {}
+    if key.get("role") == "POV_INSERT" or spec.get("beat_role") == "INSERT":
+        return POV_INSERT_SECONDS
+    dialogue = shot_dialogue(shot)
+    seconds = estimated_speech_seconds(dialogue, language) + LINE_PAD_SECONDS if dialogue else SILENT_SHOT_SECONDS
+    if dialogue and (action.get("lead_in_reaction") or key.get("role") == "REACTION"):
+        seconds += LEAD_IN_REACTION_SECONDS
+    if cont.get("entrance"):
+        seconds += ENTRANCE_SECONDS
+    return max(MIN_SHOT_SECONDS, _half_up(seconds))
+
+
+# =========================================================================== chains + chunks
+def chains(shots: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """Consecutive shots of one location; a new scene in the same location joins the run only when it opens with a
+    scene bridge (``@过场``: a time cut in the same room), else it starts its own chain."""
+    out: list[list[dict[str, Any]]] = []
+    for shot in shots:
+        if out:
+            last = out[-1][-1]
+            same_scene = shot_scene(shot) == shot_scene(last)
+            same_place = shot_location(shot) and shot_location(shot) == shot_location(last)
+            bridged = bool(_cont(shot).get("bridge") or _cont(shot).get("bridge_en"))
+            if same_scene or (same_place and bridged):
+                out[-1].append(shot)
+                continue
+        out.append([shot])
+    return out
+
+
+def _chunk_cost(seconds: float, crosses_scene: bool) -> float:
+    if seconds > CHUNK_MAX_SECONDS + 1e-9:
+        return 1e9
+    cost = 1.0  # fewer calls first
+    if seconds < CHUNK_MIN_SECONDS:
+        cost += 3.0 * (CHUNK_MIN_SECONDS - seconds) + 2.0
+    else:
+        cost += 0.3 * abs(seconds - CHUNK_TARGET_SECONDS)
+    if seconds < PROVIDER_MIN_SECONDS:
+        cost += 10.0
+    if crosses_scene:
+        cost += 0.5
+    return cost
+
+
+def plan_chain(shots: list[dict[str, Any]], seconds: list[float]) -> list[list[int]]:
+    """Optimal contiguous partition of one chain (indices), 10-15 s per chunk where possible, never > 15 s, never
+    more than 3 people on screen or 3 speakers.  A single shot longer than 15 s stays alone (the writer split
+    feedback is unchanged)."""
+    n = len(shots)
+    best: list[tuple[float, list[list[int]]] | None] = [None] * (n + 1)
+    best[0] = (0.0, [])
+    for end in range(1, n + 1):
+        total = 0.0
+        people: set[str] = set()
+        speakers: set[str] = set()
+        scenes: set[str] = set()
+        for start in range(end - 1, -1, -1):
+            total += seconds[start]
+            people |= set(shot_people(shots[start]))
+            if shot_speaker(shots[start]) and shot_dialogue(shots[start]):
+                speakers.add(shot_speaker(shots[start]))
+            scenes.add(shot_scene(shots[start]))
+            single = start == end - 1
+            if not single and (total > CHUNK_MAX_SECONDS + 1e-9 or len(people) > MAX_PEOPLE_PER_CHUNK
+                               or len(speakers) > MAX_SPEAKERS_PER_CHUNK):
+                break
+            if best[start] is None:
+                continue
+            cost = best[start][0] + (_chunk_cost(min(total, CHUNK_MAX_SECONDS), len(scenes) > 1))
+            if best[end] is None or cost < best[end][0]:
+                best[end] = (cost, best[start][1] + [list(range(start, end))])
+    assert best[n] is not None
+    return best[n][1]
+
+
+def shot_timeline(seconds: list[float]) -> list[float]:
+    out, at = [], 0.0
+    for value in seconds:
+        out.append(round(at, 3))
+        at += value
+    return out
+
+
+def stamp(seconds: float) -> str:
+    whole = int(seconds)
+    millis = int(round((seconds - whole) * 1000))
+    if millis == 1000:
+        whole, millis = whole + 1, 0
+    return f"{whole // 60:02d}:{whole % 60:02d}.{millis:03d}"
+
+
+def request_seconds(content: float) -> int:
+    return int(min(PROVIDER_MAX_SECONDS, max(PROVIDER_MIN_SECONDS, math.ceil(content - 1e-9))))
+
+
+def angle_for(shot: dict[str, Any], order: list[str]) -> str:
+    """Which covered direction the shot looks: the master direction for wides / two-shots / entrances and the
+    first-blocked person's singles; the SIDE plate for singles of the people blocked opposite; CLOSE for a
+    point-of-view insert of a thing (falls back to the master when that plate is missing)."""
+    spec = _spec(shot)
+    cont = _cont(shot)
+    if (cont.get("key_moment") or {}).get("role") == "POV_INSERT" or spec.get("beat_role") == "INSERT":
+        return "CLOSE"
+    scale = str((spec.get("camera_plan") or {}).get("shot_scale") or shot.get("shot_size") or "").upper()
+    people = shot_people(shot)
+    if cont.get("master") or cont.get("entrance") or scale in {"WIDE", "MEDIUM_WIDE", "FULL", "EXTREME_WIDE"}:
+        return "MASTER"
+    speaker = shot_speaker(shot) if shot_dialogue(shot) else ""
+    if speaker in people:  # a single on the speaker (the listener soft in the foreground)
+        people = [speaker]
+    if len(people) != 1:
+        return "MASTER"
+    return "SIDE" if order and people[0] != order[0] else "MASTER"
+
+
+def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[dict[str, Any]]:
+    """Editorial shots (episode order) -> chunk rows ``{shot_ids, seconds, starts, content_seconds,
+    request_seconds, chain_id, chunk_index, chunk_count, scene_ids, location_id, angles, time_cuts}``."""
+    rows: list[dict[str, Any]] = []
+    for chain in chains(shots):
+        secs = [natural_shot_seconds(s, language) for s in chain]
+        first_cont = _cont(chain[0])
+        order = list(first_cont.get("master_people") or (first_cont.get("people") or {}).keys())
+        if not order:
+            for s in chain:
+                order += [c for c in shot_people(s) if c not in order]
+        parts = plan_chain(chain, secs)
+        chain_id = shot_scene(chain[0]) or str(chain[0].get("shot_id"))
+        previous_angles: list[str] = []
+        for k, idx in enumerate(parts, 1):
+            group = [chain[i] for i in idx]
+            group_secs = [secs[i] for i in idx]
+            content = round(sum(group_secs), 3)
+            time_cuts = {}
+            for i in idx:
+                if i and shot_scene(chain[i]) != shot_scene(chain[i - 1]):
+                    time_cuts[str(chain[i]["shot_id"])] = str(_cont(chain[i]).get("bridge_en") or "")
+            starts = shot_timeline(group_secs)
+            lines = []
+            for shot, at, dur in zip(group, starts, group_secs):
+                if not shot_dialogue(shot):
+                    continue
+                action = _spec(shot).get("action") or {}
+                lead = LEAD_IN_REACTION_SECONDS if (action.get("lead_in_reaction") or (
+                    _cont(shot).get("key_moment") or {}).get("role") == "REACTION") else 0.0
+                lead += ENTRANCE_SECONDS if _cont(shot).get("entrance") else 0.0
+                lines.append({"shot_id": str(shot["shot_id"]), "speaker_id": shot_speaker(shot),
+                              "text": spoken_text(shot_dialogue(shot)), "start": round(at + min(lead, dur - 1.0), 3),
+                              "end": round(at + dur, 3)})
+            angles = [angle_for(s, order) for s in group]
+            if k > 1 and previous_angles:  # opens on the previous chunk's last frame: its framing, its wall
+                angles[0] = previous_angles[-1]
+            previous_angles = angles
+            rows.append({
+                "schema": SCHEMA, FIELD: SCENE_CHUNK, "lines": lines, "opens_on_previous_tail": k > 1,
+                "chain_id": chain_id, "chunk_index": k, "chunk_count": len(parts),
+                "shot_ids": [str(s["shot_id"]) for s in group],
+                "seconds": group_secs, "starts": starts,
+                "content_seconds": content, "request_seconds": request_seconds(content),
+                "scene_ids": list(dict.fromkeys(shot_scene(s) for s in group)),
+                "location_id": shot_location(group[0]),
+                "angles": angles,
+                "blocking_order": order,
+                **({"time_cuts": time_cuts} if time_cuts else {}),
+            })
+    return rows
+
+
+def chunk_summary(rows: list[dict[str, Any]]) -> list[str]:
+    return [f"{r['chain_id']}#{r['chunk_index']}/{r['chunk_count']} {r['content_seconds']}s "
+            f"{','.join(s.split('-', 1)[-1] for s in r['shot_ids'])}" for r in rows]
+
+
+# =========================================================================== pictures (<= 5)
+def select_pictures(start: Any, faces: list[tuple[str, Any]], plates: list[tuple[str, Any]],
+                    cap: int = MAX_PICTURES) -> dict[str, Any]:
+    """start frame + every face (people on screen, never dropped: identity is mandatory) + plates to fill the cap,
+    MASTER first, at least one plate when any exists (a sixth picture only then)."""
+    pictures = [("START", start)]
+    pictures += [(f"FACE:{cid}", path) for cid, path in faces]
+    ordered = sorted(plates, key=lambda row: (ANGLES.index(row[0]) if row[0] in ANGLES else 9))
+    room = max(1 if ordered else 0, cap - len(pictures))
+    chosen = ordered[:room]
+    pictures += [(f"PLATE:{angle}", path) for angle, path in chosen]
+    return {"pictures": pictures, "plates": [a for a, _ in chosen], "dropped_plates": [a for a, _ in ordered[room:]],
+            "over_cap": len(pictures) > cap}
+
+
+# =========================================================================== prompt composition
+_SCALE = {"EXTREME_CLOSE_UP": "extreme close-up", "CLOSE_UP": "close-up", "MEDIUM_CLOSE_UP": "medium close-up",
+          "MEDIUM": "medium shot", "MEDIUM_WIDE": "medium-wide shot", "MEDIUM_FULL": "medium-full shot",
+          "FULL": "full shot", "WIDE": "wide shot", "EXTREME_WIDE": "extreme wide shot"}
+_ANGLE_EN = {"MASTER": "toward the master direction of the room", "SIDE": "across the room toward the side wall",
+             "REVERSE": "toward the opposite side of the room", "CLOSE": "close on the set piece"}
+_INNER = re.compile(r"\b(?:feels?|felt|thinks?|thought|wonders?|remembers?|realis\w+|realiz\w+|decides?|"
+                    r"knows?|hopes?|fears?|wants? to|inside (?:her|him)|inner|heart (?:sinks|races))\b", re.I)
+_CJK = re.compile(r"[㐀-鿿豈-﫿]")
+LANG_TAG = {"zh": "Chinese", "en": "English", "ja": "Japanese", "ko": "Korean"}
+
+
+def _en(value: Any) -> str:
+    text = " ".join(str(value or "").split()).strip()
+    return "" if _CJK.search(text) else text
+
+
+def _sentence(text: str) -> str:
+    text = text.strip().rstrip(";,")
+    if not text:
+        return ""
+    text = text[0].upper() + text[1:]
+    return text if text[-1] in ".!?" or text.endswith("</d>") else text + "."
+
+
+def _no_inner(text: str) -> str:
+    """#373: no inner-state prose reaches H3 -- a sentence that narrates a feeling / thought is dropped."""
+    parts = re.split(r"(?<=[.!?])\s+", text)
+    return " ".join(p for p in parts if p and not _INNER.search(p))
+
+
+class ChunkPrompt:
+    """Collects the per-call facts and writes the six official sections."""
+
+    def __init__(self, *, duration: int, look: str, setting: str, time_light: str, language: str,
+                 anime: bool = False) -> None:
+        self.duration = duration
+        self.look = look
+        self.setting = setting
+        self.time_light = time_light
+        self.language = language
+        self.anime = anime
+        self.subjects: list[dict[str, Any]] = []   # {cid, label, picture, wardrobe, speaker}
+        self.plates: list[dict[str, Any]] = []     # {angle, picture, note}
+        self.start_note = ""
+        self.audios: list[dict[str, Any]] = []     # {audio, cid}
+        self.shots: list[dict[str, Any]] = []
+        self.holds: list[str] = []
+        self.sound = ""
+        self.content = 0.0
+        self.speaker_ids: dict[str, str] = {}
+
+    # ----------------------------------------------------------------- labels
+    def subject_no(self, cid: str) -> int | None:
+        for i, s in enumerate(self.subjects, 1):
+            if s["cid"] == cid:
+                return i
+        return None
+
+    def room_no(self) -> int:
+        return len(self.subjects) + 1
+
+    def label(self, cid: str) -> str:
+        for s in self.subjects:
+            if s["cid"] == cid:
+                return s["label"]
+        return cid
+
+    def plate_picture(self, angle: str) -> int | None:
+        for p in self.plates:
+            if p["angle"] == angle:
+                return p["picture"]
+        return self.plates[0]["picture"] if self.plates else None
+
+    def speaker(self, cid: str) -> str:
+        if cid not in self.speaker_ids:
+            self.speaker_ids[cid] = f"S{len(self.speaker_ids) + 1}"
+        return self.speaker_ids[cid]
+
+    # ----------------------------------------------------------------- sections
+    def render(self) -> str:
+        room = self.room_no()
+        defs: list[str] = []
+        for i, s in enumerate(self.subjects, 1):
+            dress = s.get("wardrobe") or ""
+            dress = dress[:1].lower() + dress[1:] if dress[:2] != dress[:2].upper() else dress
+            wardrobe = f", wearing {dress.rstrip('.')}" if dress else ""
+            defs.append(f"<Subject {i}> is {s['label']}, whose face, hair and build come from <Picture {s['picture']}>"
+                        f"{wardrobe}.")
+        if self.plates:
+            plate_txt = " and ".join(f"<Picture {p['picture']}> ({p['note']})" for p in self.plates)
+            noun = "plate" if len(self.plates) == 1 else "plates"
+            defs.append(f"<Subject {room}> is the room: {self.setting.rstrip('.')}, defined by the empty location "
+                        f"{noun} {plate_txt}. {self.time_light.rstrip('.')}.")
+        else:
+            defs.append(f"<Subject {room}> is the room: {self.setting.rstrip('.')}. {self.time_light.rstrip('.')}.")
+        defs.append(f"<Picture 1> is the first frame of [Shot 1]: {self.start_note.rstrip('.')}.")
+        for a in self.audios:
+            defs.append(f"<Audio {a['audio']}> is the voice-timbre reference for <Subject {self.subject_no(a['cid'])}> "
+                        f"({self.speaker_ids.get(a['cid']) or self.speaker(a['cid'])}).")
+        kind = "anime" if self.anime else "live-action"
+        speakers = [f"<Subject {self.subject_no(c)}> ({sid})" for c, sid in self.speaker_ids.items()
+                    if self.subject_no(c)]
+        voices = " and ".join(f"<Audio {a['audio']}>" for a in self.audios)
+        summary = (f"[keyframe completion + reference generation + audio reference] A {self.duration}-second vertical "
+                   f"9:16 {kind} scene in {len(self.shots)} shots"
+                   + (f" ({self.content:g} seconds of action)" if self.content and self.content != self.duration else "")
+                   + f" inside <Subject {room}>, starting on <Picture 1>."
+                   + (f" {', '.join(speakers)} speak in turn; {voices} give the voices." if speakers else ""))
+        retention = ["<Picture 1> ([Shot 1] first frame): fully_preserved - the video opens exactly on this frame."]
+        for p in self.plates:
+            used = [f"[Shot {i}]" for i, sh in enumerate(self.shots, 1) if sh.get("plate") == p["picture"]]
+            where = f"background of {', '.join(used)}" if used else "room reference"
+            retention.append(f"<Picture {p['picture']}> ({where}): fully_preserved - the same walls, fixtures and "
+                             "light.")
+        for i, s in enumerate(self.subjects, 1):
+            shots = [f"[Shot {k}]" for k, sh in enumerate(self.shots, 1) if s["cid"] in sh.get("people", [])]
+            retention.append(f"<Subject {i}> (appears in {', '.join(shots) or 'all shots'}): fully_preserved - "
+                             f"{s['label']}'s face, hair and clothing.")
+        for a in self.audios:
+            retention.append(f"<Audio {a['audio']}>: reference - only {self.label(a['cid'])}'s voice timbre is "
+                             f"followed.")
+        detail = [self._opening()] + [self._shot(i, sh) for i, sh in enumerate(self.shots, 1)]
+        return "\n\n".join([
+            "subject_definitions:\n" + "\n".join(defs),
+            "summary:\n" + summary,
+            "retention_analysis:\n" + "\n".join(retention),
+            "detailed_description:\n" + "\n".join(detail),
+            "overall_soundscape:\n" + (self.sound.rstrip(".") + "." if self.sound else "Quiet room tone throughout."),
+            "non_diegetic_music:\nN/A",
+        ])
+
+    def _opening(self) -> str:
+        time_cut = any(sh.get("time_cut") is not None for sh in self.shots)
+        out = [f"The target video is a {self.look}; the light, colour and exposure stay the same in every shot"
+               + (", before and after the time cut" if time_cut else "") + "."]
+        plates = sorted({sh["plate"] for sh in self.shots if sh.get("plate")})
+        if plates:
+            out.append("Every shot is in the same room as " + " and ".join(f"<Picture {p}>" for p in plates)
+                       + "; the camera only looks in the directions these pictures show, never at any other wall.")
+        if self.holds:
+            out.append("In every shot " + "; ".join(h.rstrip(".") for h in self.holds)
+                       + "; nothing appears or disappears except the scripted hand-overs described below.")
+        return " ".join(out)
+
+    def _shot(self, index: int, sh: dict[str, Any]) -> str:
+        parts: list[str] = []
+        room = f", the same room as <Picture {sh['plate']}>" if sh.get("plate") else ""
+        if index == 1 and sh.get("tail_start"):
+            parts.append(f"[Shot 1] The shot begins exactly on <Picture 1> and keeps its camera position and "
+                         f"framing{room}.")
+        elif index == 1:
+            parts.append(f"[Shot 1] The shot begins exactly on <Picture 1>, {_move(sh)} {sh['framing']}{room}.")
+        elif sh.get("time_cut") is not None:
+            later = sh["time_cut"].rstrip(".") if sh["time_cut"] else ""
+            parts.append(f"[Shot {index}] At {stamp(sh['start'])}, the shot cuts forward in time to {_move(sh)} "
+                         f"{sh['framing']}{room}. "
+                         + (f"Only these things are different: {later}. " if later else "")
+                         + "The light, colour and exposure are exactly the same as before the cut.")
+        else:
+            parts.append(f"[Shot {index}] At {stamp(sh['start'])}, the shot cuts to {_move(sh)} {sh['framing']}{room}.")
+        for text in sh.get("body") or []:
+            parts.append(_sentence(text))
+        return " ".join(p for p in parts if p)
+
+
+def _move(sh: dict[str, Any]) -> str:
+    """The scene's one slow push (director pass) where the shot carries it; every other shot is locked off."""
+    return "a slow push-in on a" if sh.get("push") else "a static"
+
+
+def gaze_sentence(label: str, target: str) -> str:
+    if target == "LENS":
+        return f"{label} looks straight into the lens"
+    if target:
+        return f"{label}'s eyes stay on {target}, never on the lens"
+    return f"{label} never looks at the lens"
+
+
+def coverage(text: str, lines: list[dict[str, Any]], shots: int, audios: int) -> dict[str, Any]:
+    """The chunk's own coverage receipt: every line verbatim inside one ``<d>``, every shot marker, every voice."""
+    failures: list[str] = []
+    for row in lines:
+        if f"] {row['text']}</d>" not in text:
+            failures.append(f"SCENE_CHUNK_LINE_MISSING:{row['shot_id']}")
+    for k in range(2, shots + 1):
+        if f"[Shot {k}] At " not in text:
+            failures.append(f"SCENE_CHUNK_SHOT_MARKER_MISSING:{k}")
+    for a in range(1, audios + 1):
+        if f"<Audio {a}>" not in text:
+            failures.append(f"SCENE_CHUNK_AUDIO_MISSING:{a}")
+    if text.count("<d>") != len(lines):
+        failures.append(f"SCENE_CHUNK_SPEECH_COUNT:{text.count('<d>')}!={len(lines)}")
+    outside = re.sub(r"<d>.*?</d>", "", text, flags=re.S)
+    if _CJK.search(outside):
+        failures.append("SCENE_CHUNK_CJK_OUTSIDE_DIALOGUE")
+    return {"schema": SCHEMA + ".coverage", "status": "PASS" if not failures else "FAIL", "failures": failures,
+            "lines": len(lines), "shots": shots}
+
+
+# =========================================================================== QA helpers (S6, per chunk)
+def line_rows(unit_or_block: dict[str, Any]) -> list[dict[str, Any]]:
+    """Planned lines of a chunk: ``[{shot_id, speaker_id, text, start, end}]`` (planned window, seconds)."""
+    block = chunk_block(unit_or_block) if "scene_chunk" in unit_or_block or "machine_contract" in unit_or_block \
+        else unit_or_block
+    return [dict(r) for r in block.get("lines") or []]
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[\s\W_]+", "", str(text or "")).lower()
+
+
+def _to_simplified(text: str) -> str:
+    """zh T->S (faster-whisper often answers in traditional characters, #376): opencc, else the vendored table."""
+    try:
+        import opencc  # type: ignore  # noqa: PLC0415
+        return opencc.OpenCC("t2s").convert(text)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        try:
+            from tools import lang_profile as _lang  # type: ignore  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover
+            import lang_profile as _lang  # type: ignore  # noqa: PLC0415
+        return _lang.t2s(text)
+    except Exception:  # noqa: BLE001
+        return text
+
+
+def _lcs(a: str, b: str) -> int:
+    if not a or not b:
+        return 0
+    prev = [0] * (len(b) + 1)
+    for ch in a:
+        cur = [0]
+        for j, other in enumerate(b, 1):
+            cur.append(prev[j - 1] + 1 if ch == other else max(prev[j], cur[-1]))
+        prev = cur
+    return prev[-1]
+
+
+def split_asr_by_lines(words: list[dict[str, Any]], lines: list[dict[str, Any]]) -> list[str]:
+    """Assign every ASR word (``{text|word, start, end}``) to the planned line whose window holds its midpoint
+    (else the nearest window); returns the heard text per line."""
+    heard = ["" for _ in lines]
+    if not lines:
+        return heard
+    for w in words or []:
+        token = str(w.get("text") or w.get("word") or "")
+        try:
+            mid = (float(w.get("start")) + float(w.get("end"))) / 2
+        except (TypeError, ValueError):
+            continue
+        best, gap = 0, None
+        for i, row in enumerate(lines):
+            s, e = float(row["start"]), float(row["end"])
+            d = 0.0 if s <= mid <= e else min(abs(mid - s), abs(mid - e))
+            if gap is None or d < gap:
+                best, gap = i, d
+        heard[best] += token
+    return heard
+
+
+def line_precision_recall(expected: str, heard: str, language: str = "zh") -> dict[str, float]:
+    exp = _norm(_to_simplified(expected) if language == "zh" else expected)
+    got = _norm(_to_simplified(heard) if language == "zh" else heard)
+    common = _lcs(exp, got)
+    return {"recall": round(common / len(exp), 3) if exp else 1.0,
+            "precision": round(common / len(got), 3) if got else (1.0 if not exp else 0.0)}
+
+
+def nearest_speaker(f0: float | None, anchors: dict[str, float]) -> str | None:
+    """The speaker whose voice anchor F0 is nearest (log scale); None when unmeasured."""
+    if not f0 or not anchors:
+        return None
+    return min(anchors, key=lambda cid: abs(math.log(f0) - math.log(max(1.0, float(anchors[cid])))))
+
+
+#: per-line thresholds (lab v3/v4: homophone-only WER 0-12.5 %, 0 extra words, F0 within its own speaker)
+LINE_RECALL_MIN = 0.6
+LINE_PRECISION_MIN = 0.6
+
+
+def chunk_line_qa(lines: list[dict[str, Any]], words: list[dict[str, Any]], *, f0_by_line: list[float | None]
+                  | None = None, anchors: dict[str, float] | None = None, language: str = "zh",
+                  measured_cuts: list[float] | None = None, planned_cuts: list[float] | None = None,
+                  cut_tolerance: float = 0.8) -> dict[str, Any]:
+    """Per-LINE ASR precision / recall (split by ASR timings), per-line voice owner (F0 vs anchors), cut count vs
+    plan (advisory: scdet misses same-room cuts).  ``redo`` is True on a missing / extra-speech line or a line voiced
+    by the wrong speaker; one redo per chunk is the caller's budget."""
+    heard = split_asr_by_lines(words, lines)
+    rows, findings = [], []
+    for i, row in enumerate(lines):
+        pr = line_precision_recall(row["text"], heard[i], language)
+        out = {"shot_id": row.get("shot_id"), "speaker_id": row.get("speaker_id"), "expected": row["text"],
+               "heard": heard[i], **pr}
+        if pr["recall"] < LINE_RECALL_MIN:
+            findings.append(f"LINE_MISSING:{row.get('shot_id')}")
+        if heard[i] and pr["precision"] < LINE_PRECISION_MIN:
+            findings.append(f"LINE_EXTRA_SPEECH:{row.get('shot_id')}")
+        f0 = (f0_by_line or [None] * len(lines))[i] if f0_by_line and i < len(f0_by_line) else None
+        owner = nearest_speaker(f0, anchors or {})
+        out.update(f0=f0, voice_owner=owner)
+        if owner and row.get("speaker_id") and owner != row.get("speaker_id"):
+            findings.append(f"LINE_WRONG_VOICE:{row.get('shot_id')}:{owner}")
+        rows.append(out)
+    advisory = []
+    if planned_cuts is not None and measured_cuts is not None:
+        extra = [c for c in measured_cuts if not any(abs(c - p) <= cut_tolerance for p in planned_cuts)]
+        if extra:
+            advisory.append(f"UNPLANNED_CUT:{','.join(f'{c:.2f}' for c in extra)}")
+    return {"schema": SCHEMA + ".line_qa", "status": "FAIL" if findings else "PASS", "redo": bool(findings),
+            "findings": findings, "advisory": advisory, "lines": rows}
+
+
+# =========================================================================== S7 helpers
+def planned_cut_times(unit_or_block: dict[str, Any]) -> list[float]:
+    """Internal cut times the prompt planned (the [Shot N] At times, N >= 2)."""
+    block = chunk_block(unit_or_block) or unit_or_block
+    return [float(t) for t in (block.get("starts") or [])[1:]]
+
+
+def protect_planned_cuts(measured: Iterable[float], planned: Iterable[float], tolerance: float = 0.8) -> list[float]:
+    """Measured cuts minus the planned ones (H3 cuts 0-0.5 s early, lab v3/v4): what is left is unplanned."""
+    planned = list(planned)
+    return [c for c in measured if not any(abs(float(c) - p) <= tolerance for p in planned)]
+
+
+def boundary_kind(unit_ids: list[str], blocks: dict[str, dict[str, Any]], index: int) -> str:
+    """S7: the cut after ``unit_ids[index]``: ``CHUNK_CHAIN`` (next chunk of the same chain -- a J-cut point),
+    ``CHAIN_END`` (the chain ends: scene change), ``NOT_CHUNK``."""
+    here = blocks.get(unit_ids[index]) or {}
+    nxt = blocks.get(unit_ids[index + 1]) if index + 1 < len(unit_ids) else None
+    if not here:
+        return "NOT_CHUNK"
+    if nxt and nxt.get("chain_id") == here.get("chain_id"):
+        return "CHUNK_CHAIN"
+    return "CHAIN_END"
+
+
+# =========================================================================== production renderer (unit -> prompt)
+_PLATE_NOTE = {"MASTER": "the empty room from the master camera position",
+               "SIDE": "the same empty room seen across toward the side wall",
+               "REVERSE": "the same empty room seen toward the opposite side",
+               "CLOSE": "a close view of the same set piece"}
+
+
+def _v2():
+    try:
+        from tools import h3_director_prompt_v2 as v2  # noqa: PLC0415
+    except ModuleNotFoundError:  # pragma: no cover
+        import h3_director_prompt_v2 as v2  # type: ignore  # noqa: PLC0415
+    return v2
+
+
+def _delivery(text: str) -> str:
+    text = _en(text)
+    if not text:
+        return ""
+    try:
+        v2 = _v2()
+        text = v2._DELIVERY_POINTS_AT_WORDS.sub("", text)
+        text = ", ".join(p.strip() for p in re.split(r"[,;]", text) if p.strip() and not v2._DELIVERY_META.search(p))
+    except Exception:  # noqa: BLE001
+        pass
+    return text.strip(" ,.;")[:160]
+
+
+def _labels(unit: dict[str, Any], plan: dict[str, Any], ids: Iterable[str]) -> dict[str, str]:
+    out = {}
+    for cid in ids:
+        try:
+            out[cid] = _v2().subject_label(unit, plan, cid)
+        except Exception:  # noqa: BLE001
+            row = next((r for r in unit.get("character_entities") or [] if r.get("character_id") == cid), {})
+            out[cid] = _en(row.get("english_name")) or cid
+    return out
+
+
+def _target(gaze: Any, labels: dict[str, str], prop_names: dict[str, str]) -> str:
+    gaze = gaze if isinstance(gaze, dict) else {}
+    if gaze.get("kind") == "lens":
+        return "LENS"
+    if gaze.get("kind") == "person":
+        return labels.get(str(gaze.get("id")), "")
+    if gaze.get("kind") == "prop" and gaze.get("id"):
+        name = prop_names.get(str(gaze["id"]))
+        return f"the {name}" if name else ""
+    return ""
+
+
+def _prop_names(specs: list[dict[str, Any]]) -> dict[str, str]:
+    names: dict[str, str] = {}
+    for spec in specs:
+        for row in ((spec.get("continuity") or {}).get("props") or []):
+            what = _en(row.get("what_en"))
+            if row.get("prop_id") and what:
+                names.setdefault(str(row["prop_id"]), re.sub(r"^(?:a|an|the)\s+", "", what, flags=re.I).split(",")[0])
+        for row in spec.get("props") or []:
+            what = _en(row.get("english_name") or row.get("description_en"))
+            if row.get("prop_id") and what:
+                names.setdefault(str(row["prop_id"]), what.split(",")[0])
+    return names
+
+
+def sid_of(spec: dict[str, Any]) -> str:
+    return str((spec.get("role_semantic_disambiguation") or {}).get("dialogue_speaker_id")
+               or (spec.get("action") or {}).get("subject_id") or "")
+
+
+def _person_fact(text: str, labels: Iterable[str]) -> bool:
+    """A position / gaze fact ("Ashi is seated ..."), not a prop one ("Ashi's right hand holds the pouch")."""
+    return any(text.startswith(label + " is ") for label in labels if label)
+
+
+_FILLER = re.compile(r"\bsays the line to\b|\bspeaks the line\b|\bsays (?:her|his|their) line\b", re.I)
+
+
+def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, Any],
+                crossmodal_rows: list[dict[str, Any]]) -> tuple[str, dict[str, Any]]:
+    """The SCENE_CHUNK prompt of one compiled chunk unit (official reference format, several shots, one voice per
+    speaker).  Raises ValueError with an ``H3_SCENE_CHUNK_*`` code when the unit cannot be rendered."""
+    uid = str(plan.get("unit_id") or unit.get("unit_id"))
+    block = chunk_block(unit)
+    specs = [s for s in unit.get("ordered_prompt_specs") or [] if isinstance(s, dict)]
+    if not block or not specs:
+        raise ValueError(f"{uid}:H3_SCENE_CHUNK_BLOCK_MISSING")
+    starts = list(block.get("starts") or [])
+    angles = list(block.get("angles") or [])
+    shot_ids = list(block.get("shot_ids") or [])
+    if len(starts) != len(specs):
+        raise ValueError(f"{uid}:H3_SCENE_CHUNK_SHOT_COUNT:{len(starts)}!={len(specs)}")
+    language = str(unit.get("dialogue_language") or "zh")
+    tag = LANG_TAG.get(language, "Chinese")
+    refs = [r if isinstance(r, dict) else {"path": str(r)} for r in unit.get("reference_images") or []]
+    identity = {int(r["reference_index"]): r for r in (unit.get("provider_scope_projection") or {})
+                .get("reference_identity_bindings") or [] if r.get("reference_index") is not None}
+    face_picture: dict[str, int] = {}
+    plates: list[dict[str, Any]] = []
+    for index, ref in enumerate(refs, 1):
+        bound = identity.get(index) or {}
+        cid = str(bound.get("entity_id") or ref.get("entity_id") or "")
+        role = str(ref.get("role") or "")
+        if index > 1 and cid.startswith("CHAR-") and cid not in face_picture:
+            face_picture[cid] = index
+        elif index > 1 and role in (PLATE_ROLE, LOCATION_ROLE):
+            named = re.search(r"_ANGLE_([A-Z]+)\.", str(ref.get("path") or ""))
+            angle = str(ref.get("angle") or (named.group(1) if named and role == PLATE_ROLE else "MASTER")).upper()
+            if not any(p["angle"] == angle for p in plates):
+                plates.append({"angle": angle, "picture": index,
+                               "note": _en(ref.get("note_en")) or _PLATE_NOTE.get(angle, _PLATE_NOTE["MASTER"])})
+    # people / speakers
+    people: list[str] = []
+    for spec in specs:
+        for row in spec.get("cast") or []:
+            cid = str(row.get("character_id") or "")
+            if cid and row.get("face_visibility") != "OFFSCREEN_VOICE_ONLY" and cid not in people:
+                people.append(cid)
+    voice_of = {str(r.get("character_id")): r for r in crossmodal_rows or [] if r.get("character_id")}
+    order: list[str] = []
+    for spec in specs:
+        sid = str((spec.get("role_semantic_disambiguation") or {}).get("dialogue_speaker_id") or "")
+        if str(spec.get("dialogue") or "").strip() and sid and sid not in order:
+            order.append(sid)
+    subjects_order = order + [c for c in people if c not in order]
+    labels = _labels(unit, plan, subjects_order)
+    v2e = english.get("director_v2") if isinstance(english.get("director_v2"), dict) else {}
+    wardrobe = (v2e.get("subjects") or {}) if isinstance(v2e.get("subjects"), dict) else {}
+    anime = False
+    try:
+        try:
+            from tools import render_style as _rs  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover
+            import render_style as _rs  # type: ignore  # noqa: PLC0415
+        anime = bool(_rs.is_anime(unit))
+    except Exception:  # noqa: BLE001
+        anime = False
+    try:
+        period = bool(_v2().period_setting(unit))
+    except Exception:  # noqa: BLE001
+        period = False
+    look = ("anime-style vertical " if anime else "live-action cinematic vertical ") + \
+           ("period drama" if period else "drama") + \
+           (" with natural matte skin and a muted palette" if not anime else " with clean line art and soft colour")
+    setting = _en(v2e.get("setting")) or _en(((specs[0].get("space") or {}).get("location_en"))) or "the location"
+    time_light = _en(english.get("space_weather_fact")) or "Natural light"
+    cp = ChunkPrompt(duration=int(unit.get("duration_seconds") or block.get("request_seconds") or
+                                  request_seconds(sum(block.get("seconds") or [0]))),
+                     look=look, setting=setting, time_light=time_light, language=language, anime=anime)
+    cp.content = round(float(block.get("content_seconds") or 0.0), 1)
+    missing_faces = [c for c in subjects_order if c not in face_picture]
+    if missing_faces:
+        raise ValueError(f"{uid}:H3_SCENE_CHUNK_FACE_PICTURE_MISSING:{','.join(missing_faces)}")
+    for cid in subjects_order:
+        row = wardrobe.get(cid) or wardrobe.get(labels[cid]) or {}
+        cp.subjects.append({"cid": cid, "label": labels[cid], "picture": face_picture[cid],
+                            "wardrobe": _en(row.get("wardrobe") if isinstance(row, dict) else "")})
+    cp.plates = plates
+    for cid in order:
+        cp.speaker(cid)
+        row = voice_of.get(cid)
+        if not row:
+            raise ValueError(f"{uid}:H3_SCENE_CHUNK_VOICE_MISSING:{cid}")
+        match = re.search(r"(\d+)$", str(row.get("audio_slot") or ""))
+        cp.audios.append({"audio": int(match.group(1)) if match else len(cp.audios) + 1, "cid": cid})
+    prop_names = _prop_names(specs)
+    label_values = [labels[c] for c in subjects_order]
+    beats_en = english.get("beats") or []
+    lines: list[dict[str, Any]] = []
+    first_state = ((specs[0].get("continuity") or {}).get("state") or {})
+    # the real tail's small differences from the plan (S6 tail check): set and prop facts only -- who is where is what
+    # the frame itself shows, and a checker naming people mixes them up (lab C tail: the old man read as Chenqi)
+    adapt = [_en(x) for x in block.get("start_frame_notes_en") or [] if _en(x)
+             and not any(re.search(rf"\b{re.escape(label)}\b", _en(x), re.I) for label in labels.values())]
+    if adapt:  # the real last frame of the previous chunk: its own people, plus the set / prop facts measured on it
+        cp.start_note = "the last frame of the previous part of this scene, exactly as it is; " + "; ".join(adapt)
+    else:
+        cp.start_note = "; ".join(x for x in (_en(t) for t in first_state.get("start_en") or []) if x) \
+            or "the opening state of [Shot 1]"
+    # global holds: doors, postures, single props
+    last_state = ((specs[-1].get("continuity") or {}).get("state") or {})
+    start_set = (first_state.get("start") or {}).get("set") or {}
+    end_set = (last_state.get("end") or {}).get("set") or {}
+    for key, value in start_set.items():
+        door = "door"
+        for spec in specs:
+            door = _en(((spec.get("continuity") or {}).get("set_en") or {}).get(key)) or door
+        door = re.sub(r"^(?:a|an|the)\s+", "", door, flags=re.I)
+        if end_set.get(key, value) == value:
+            cp.holds.append(f"the {door} stays {value}")
+        else:
+            opened = next((i for i, s in enumerate(specs, 1) if ((((s.get("continuity") or {}).get("state") or {})
+                                                                   .get("end") or {}).get("set") or {}).get(key)
+                           != value), len(specs))
+            cp.holds.append(f"the {door} is {value} until Shot {opened}, then {end_set.get(key)} to the end")
+    postures: dict[str, set[str]] = {}
+    for spec in specs:
+        st = (spec.get("continuity") or {}).get("state") or {}
+        for side in ("start", "end"):
+            for cid, row in ((st.get(side) or {}).get("people") or {}).items():
+                if row.get("posture"):
+                    postures.setdefault(cid, set()).add(row["posture"])
+    for cid in subjects_order:
+        if len(postures.get(cid, set())) == 1:
+            cp.holds.append(f"{labels[cid]} stays {next(iter(postures[cid]))}")
+    if prop_names:
+        cp.holds.append("each prop is one single object (" + ", ".join(f"one {n}" for n in prop_names.values()) + ")")
+    # shots
+    previous_where: dict[str, str] = {}
+    sound = [_en(x) for x in ((english.get("sounds") or {}).get("ambience") or []) if _en(x)]
+    cp.sound = "; ".join(dict.fromkeys(sound))
+    for i, spec in enumerate(specs):
+        cont = spec.get("continuity") or {}
+        state = cont.get("state") or {}
+        start = state.get("start") or {}
+        cam = spec.get("camera_plan") or {}
+        action = spec.get("action") or {}
+        perf = action.get("performance") or {}
+        key = cont.get("key_moment") or {}
+        angle = angles[i] if i < len(angles) else "MASTER"
+        plate = cp.plate_picture(angle) if plates else None
+        if angle == "CLOSE" and not any(p["angle"] == "CLOSE" for p in plates):
+            plate = None  # a point-of-view insert of a thing: no wall in frame
+        in_shot = [c for c in subjects_order if any(str(r.get("character_id")) == c and
+                                                    r.get("face_visibility") != "OFFSCREEN_VOICE_ONLY"
+                                                    for r in spec.get("cast") or [])]
+        scale = _SCALE.get(str(cam.get("shot_scale") or "").upper(), "medium shot")
+        body: list[str] = []
+        pov = key.get("role") == "POV_INSERT"
+        if pov:
+            seen = _en(key.get("seen_en")) or _en(cam.get("start_framing_en")) or "the thing seen"
+            framing = f"close point-of-view insert of {seen.rstrip('.')}"
+            seer = str(key.get("seer") or "")
+            if seer in labels and re.search(r"\b(?:mirror|reflect\w*|glass|water)\b", seen, re.I):
+                body.append(f"Inside it is the face of <Subject {cp.subject_no(seer)}>, reflected; no other "
+                            "person's face appears in it")
+            body.append("Nobody speaks; only the room is heard")
+            in_shot = []
+        else:
+            who = " and ".join(labels[c] for c in in_shot) or "the room"
+            vis = {str(r.get("character_id")): str(r.get("face_visibility") or "") for r in spec.get("cast") or []}
+            backs = [c for c in in_shot if vis.get(c) in ("BACK_AND_SHOULDERS_ONLY", "OVER_SHOULDER", "BACK",
+                                                          "OTS_LISTENER")]
+            faces = [c for c in in_shot if c not in backs] or in_shot
+            who = " and ".join(labels[c] for c in faces)
+            framing = f"{scale} of {who}" if len(faces) <= 2 else f"{scale} of everyone at the table"
+            if backs:
+                framing += ", " + " and ".join(labels[c] for c in backs) + "'s back and shoulder soft in the near " \
+                    "foreground"
+            if angle == "SIDE":
+                framing += ", seen across the room toward the side wall"
+            for cid in in_shot:
+                row = (start.get("people") or {}).get(cid) or {}
+                where = _en(((cont.get("people") or {}).get(cid) or {}).get("where_en"))
+                if where and previous_where.get(cid) != where:
+                    body.append(f"{labels[cid]} is {where.rstrip('.')}")
+                    previous_where[cid] = where
+                body.append(gaze_sentence(labels[cid], _target(row.get("gaze"), labels, prop_names)))
+            lead = _en(action.get("lead_in_reaction_en"))
+            if lead:
+                body.append(_no_inner(lead))
+            beat = beats_en[i] if i < len(beats_en) and isinstance(beats_en[i], dict) else {}
+            act = _en(perf.get("business_en")) or _en(action.get("action_en")) or _en(beat.get("primary_action"))
+            if not act or _FILLER.search(act):  # the compiler's "X says the line to Y": the writer's visible business
+                authored = perf.get("authored_en") if isinstance(perf.get("authored_en"), dict) else {}
+                act = "; ".join(_en(authored.get(k)) for k in ("visible", "end") if _en(authored.get(k)))
+                act = f"{labels.get(sid_of(spec), '')}: {act}" if act and sid_of(spec) in labels else act
+            if act:
+                body.append(_no_inner(act))
+            dialogue = str(spec.get("dialogue") or "").strip()
+            sid = str((spec.get("role_semantic_disambiguation") or {}).get("dialogue_speaker_id") or "")
+            if dialogue and sid in cp.speaker_ids:
+                words = spoken_text(dialogue)
+                delivery = _delivery(perf.get("delivery_en") or "")
+                audio = next(a["audio"] for a in cp.audios if a["cid"] == sid)
+                voice = (f"speaking {delivery}, in the voice referenced from <Audio {audio}>" if delivery
+                         else f"in the voice referenced from <Audio {audio}>")
+                body.append(f"<Subject {cp.subject_no(sid)}> ({cp.speaker_ids[sid]}), {voice}, says, "
+                            f"<d>[{tag}] {words}</d>")
+                lines.append({"shot_id": shot_ids[i] if i < len(shot_ids) else "", "speaker_id": sid,
+                              "text": words})
+            listen = _en(action.get("listener_reaction_en"))
+            if listen:
+                body.append(_no_inner(listen))
+            props = [_en(t) for t in state.get("start_en") or [] if _en(t) and not _person_fact(_en(t), label_values)]
+            if props:
+                body.append("Visible props and set: " + "; ".join(p.rstrip(".") for p in props))
+            changes = [re.sub(r"\s+by the end$", "", _en(t).rstrip(".")) for t in state.get("end_changes_en") or []
+                       if _en(t)]
+            if changes:
+                body.append("By the end of the shot " + "; ".join(c.rstrip(".") for c in changes))
+        push = str(cam.get("motion_direction") or "").upper() == "PUSH_IN" or str(
+            cam.get("motion_family") or "").upper() in ("PUSH_IN", "SLOW_PUSH")
+        cp.shots.append({"start": float(starts[i]), "framing": framing, "plate": plate, "people": in_shot,
+                         "push": push and not pov, "tail_start": i == 0 and bool(block.get("opens_on_previous_tail")),
+                         "time_cut": (block.get("time_cuts") or {}).get(shot_ids[i] if i < len(shot_ids) else "")
+                         if shot_ids and i and shot_ids[i] in (block.get("time_cuts") or {}) else None,
+                         "body": [b for b in body if b]})
+    text = cp.render()
+    receipt = coverage(text, lines, len(cp.shots), len(cp.audios))
+    if receipt["status"] != "PASS":
+        raise ValueError(f"{uid}:" + ";".join(receipt["failures"]))
+    return text, {"scene_chunk_coverage": receipt, "pictures": len(refs), "speakers": dict(cp.speaker_ids),
+                  "plates": [p["angle"] for p in plates]}

@@ -1,0 +1,354 @@
+"""SCENE_CHUNK unit model (owner 2026-11-30, lab E20 v3/v4): whole-scene H3 chunks of 10-15 s.
+
+The synthetic end-to-end test compiles the 0899 《焚骨宴》 E20 S03-S04 screenplay (CONTINUITY_V1 rewrite, fixture
+``fixtures/scene_chunk_e20``) through screenplay_compile -> director_pass -> the S2 grouping -> the unit plan and renders
+every chunk with the production H3 renderer: it must give the lab's three v4 calls (A 13 s / B 12 s / C 10 s)."""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+_ROOT = Path(__file__).resolve().parents[2]
+for _p in (_ROOT / "lines" / "nalu" / "runtime" / "tools", _ROOT / "tools", _ROOT / "tools" / "lab", _ROOT):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+from tools import h3_scene_chunk as hc  # noqa: E402
+from tools import build_video_unit_grouping_spec as grouping  # noqa: E402
+from tools import compile_video_unit_plan as cvp  # noqa: E402
+from tools import h3_crossmodal_speaker_gate as crossmodal  # noqa: E402
+from tools import build_video_unit_anchor_plan as anchors  # noqa: E402
+from tools.video_unit_grouping_gate import evaluate as grouping_gate  # noqa: E402
+import continuity_plan as cont  # noqa: E402
+import snippet_lab as sl  # noqa: E402
+
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "scene_chunk_e20"
+#: the lab v4 calls (说明.md v4): shots and seconds
+V4 = [(["S03-01", "S03-02", "S03-03", "S03-04"], 13.0), (["S03-05", "S04-01", "S04-02"], 12.0),
+      (["S04-03", "S04-04"], 10.0)]
+
+_COMPILED: dict = {}
+
+
+def compiled() -> dict:
+    if not _COMPILED:
+        eng = sl.load_engine(_ROOT)
+        _COMPILED.update(sl.compile_lab(FIXTURE, eng), eng=eng)
+    return _COMPILED
+
+
+def editorial_manifest(contract: dict) -> dict:
+    shots = []
+    for shot in contract["shots"]:
+        shot = copy.deepcopy(shot)
+        shot["duration_seconds"] = hc.natural_shot_seconds(shot)
+        shots.append(shot)
+    return {"episode": "LAB", "model": "MiniMax-H3", "h3_unit_model": "SCENE_CHUNK",
+            "camera_grammar_policy": "CAMERA_GRAMMAR_V1", "dialogue_language": "zh", "shots": shots}
+
+
+def _shot(sid, *, scene="S01", loc="LOC-A", line="", speaker="", cast=("CHAR-A", "CHAR-B"), bridge="", insert=False):
+    spec = {"space": {"location": loc}, "dialogue": line, "cast": [{"character_id": c} for c in cast],
+            "role_semantic_disambiguation": {"dialogue_speaker_id": speaker} if speaker else {},
+            "continuity": {**({"bridge_en": bridge} if bridge else {}),
+                           **({"key_moment": {"role": "POV_INSERT"}} if insert else {})}}
+    return {"shot_id": f"E09-{scene}-{sid}", "scene_id": f"E09-{scene}", "prompt_spec": spec}
+
+
+class SwitchTest(unittest.TestCase):
+    def test_default_follows_the_craft_profile(self):
+        self.assertEqual(hc.resolve_unit_model(craft_profile="BILI_V1", environ={}), hc.SCENE_CHUNK)
+        self.assertEqual(hc.resolve_unit_model(craft_profile="LEGACY", environ={}), hc.LINE_UNIT)
+
+    def test_env_contract_brief_config_order(self):
+        cfg = {"project": {"h3_unit_model": "LINE_UNIT"}}
+        self.assertEqual(hc.resolve_unit_model(craft_profile="BILI_V1", config=cfg, environ={}), hc.LINE_UNIT)
+        self.assertEqual(hc.resolve_unit_model({"h3_unit_model": "scene-chunk"}, config=cfg, environ={}),
+                         hc.SCENE_CHUNK)
+        self.assertEqual(hc.resolve_unit_model({"h3_unit_model": "SCENE_CHUNK"},
+                                               environ={hc.ENV: "LINE_UNIT"}), hc.LINE_UNIT)
+        self.assertEqual(hc.resolve_unit_model({"h3_unit_model": "bogus"}, craft_profile="LEGACY", environ={}),
+                         hc.LINE_UNIT)
+
+    def test_runtime_config_rollback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "qingshan.json").write_text(json.dumps({"project": {"h3_unit_model": "LINE_UNIT"}}))
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop(hc.ENV, None)
+                self.assertEqual(hc.resolve_runtime("E22", craft_profile="BILI_V1", runtime_root=tmp), hc.LINE_UNIT)
+            Path(tmp, "qingshan.json").write_text("{}")
+            os.environ.pop(hc.ENV, None)
+            self.assertEqual(hc.resolve_runtime("E22", craft_profile="BILI_V1", runtime_root=tmp), hc.SCENE_CHUNK)
+
+    def test_s2_pin_grandfathers_compiled_episodes(self):
+        import build_nalu_preproduction as bnp
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(bnp, "_bili_v1", return_value=True), \
+                mock.patch.dict(bnp.MODEL_CONTRACT, {"model": "MiniMax-H3"}), \
+                mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(hc.ENV, None)
+            out = Path(tmp)
+            (out / "E21_VIDEO_UNIT_GROUPING_PLAN_V1.json").write_text("{}")
+            row = bnp.resolve_h3_unit_model({}, "E21", out, "E21_")
+            self.assertEqual(row["h3_unit_model"], "LINE_UNIT")  # in flight on the old engine: stays per-line
+            (out / "E21_VIDEO_UNIT_GROUPING_PLAN_V1.json").unlink()
+            self.assertEqual(bnp.resolve_h3_unit_model({}, "E21", out, "E21_")["source"], "pin")  # pinned now
+            (out / bnp.H3_UNIT_MODEL_PIN).unlink()
+            with mock.patch.object(hc, "resolve_runtime", return_value="SCENE_CHUNK"):
+                self.assertEqual(bnp.resolve_h3_unit_model({}, "E22", out, "E22_")["h3_unit_model"], "SCENE_CHUNK")
+            self.assertEqual(json.loads((out / bnp.H3_UNIT_MODEL_PIN).read_text())["h3_unit_model"], "SCENE_CHUNK")
+
+
+class ChunkPlanTest(unittest.TestCase):
+    def test_natural_seconds(self):
+        self.assertEqual(hc.natural_shot_seconds(_shot("01", insert=True)), hc.POV_INSERT_SECONDS)
+        self.assertEqual(hc.natural_shot_seconds(_shot("01")), hc.SILENT_SHOT_SECONDS)
+        line = _shot("01", line="阿拾：认不认得，我自己看。", speaker="CHAR-A")
+        base = hc.natural_shot_seconds(line)
+        line["prompt_spec"]["action"] = {"lead_in_reaction": "呼吸一停"}
+        self.assertEqual(hc.natural_shot_seconds(line), base + 1.5)
+
+    def test_chains_follow_location_and_bridges(self):
+        shots = [_shot("01"), _shot("02"), _shot("01", scene="S02", bridge="an hour later"),
+                 _shot("01", scene="S03"), _shot("01", scene="S04", loc="LOC-B", bridge="x")]
+        self.assertEqual([[s["shot_id"] for s in c] for c in hc.chains(shots)],
+                         [["E09-S01-01", "E09-S01-02", "E09-S02-01"], ["E09-S03-01"], ["E09-S04-01"]])
+
+    def test_chunks_stay_inside_the_h3_window_and_cast_cap(self):
+        shots = [_shot(f"{i:02d}", line=f"A：{'台词' * 4}", speaker="CHAR-A") for i in range(1, 12)]
+        rows = hc.plan_chunks(shots)
+        self.assertTrue(all(r["content_seconds"] <= hc.CHUNK_MAX_SECONDS for r in rows))
+        self.assertEqual(sum(len(r["shot_ids"]) for r in rows), 11)
+        self.assertTrue(all(hc.CHUNK_MIN_SECONDS - 3 <= r["content_seconds"] for r in rows))
+        crowd = [_shot("01", cast=("A", "B")), _shot("02", cast=("C", "D"))]
+        self.assertEqual(len(hc.plan_chunks(crowd)), 2)  # 4 people never share one call
+
+    def test_planned_lines_and_cut_times(self):
+        shots = [_shot("01", line="A：你好。", speaker="CHAR-A"), _shot("02", insert=True),
+                 _shot("03", line="B：我知道了。", speaker="CHAR-B")]
+        row = hc.plan_chunks(shots)[0]
+        self.assertEqual(row["starts"][0], 0.0)
+        self.assertEqual(hc.planned_cut_times(row), row["starts"][1:])
+        self.assertEqual([l["text"] for l in row["lines"]], ["你好。", "我知道了。"])
+        self.assertEqual(hc.stamp(3.5), "00:03.500")
+        self.assertEqual(hc.request_seconds(13.2), 14)
+        self.assertEqual(hc.request_seconds(2.0), 4)
+
+    def test_pictures_cap(self):
+        pick = hc.select_pictures("start.png", [("A", "a.png"), ("B", "b.png")],
+                                  [("SIDE", "s.png"), ("MASTER", "m.png"), ("CLOSE", "c.png")])
+        self.assertEqual(len(pick["pictures"]), 5)
+        self.assertEqual(pick["plates"], ["MASTER", "SIDE"])
+        crowd = hc.select_pictures("start.png", [("A", 1), ("B", 2), ("C", 3), ("D", 4)], [("MASTER", "m")])
+        self.assertEqual(crowd["plates"], ["MASTER"])  # identity is never dropped; one plate stays
+
+
+class EndToEndE20Test(unittest.TestCase):
+    """新版v2剧本片段_SCREENPLAY.md -> the same three chunks as the lab v4 calls."""
+
+    def test_compile_gives_the_v4_chunks(self):
+        out = compiled()
+        manifest = editorial_manifest(out["contract"])
+        production, spec = grouping.build(manifest, "sha")
+        self.assertEqual(spec["grouping_policy"], "SCENE_CHUNK")
+        with mock.patch.object(cvp, "validate_transition_sequence", lambda units: None):  # S2 authors transitions
+            plan = cvp.compile_grouping_spec(production, spec)
+        self.assertEqual(plan["h3_unit_model"], "SCENE_CHUNK")
+        self.assertEqual(grouping_gate(plan)["status"], "PASS")
+        got = [([s.replace("LAB-", "") for s in u["editorial_shot_ids"]], u["duration_seconds"]) for u in plan["units"]]
+        self.assertEqual([g[0] for g in got], [v[0] for v in V4])
+        for (_, seconds), (_, lab) in zip(got, V4):
+            self.assertLessEqual(abs(seconds - lab), 1.0)
+        # chunk 2 crosses the S03 -> S04 time cut in the same room; the unit keeps its first scene id
+        self.assertEqual(plan["units"][1]["scene_id"], "LAB-S03")
+        self.assertIn("LAB-S04-01", plan["units"][1]["scene_chunk"]["time_cuts"])
+        # start frames: chunk 1 on its own ledger keyframe, chunks 2-3 on the previous chunk's real tail
+        self.assertEqual(cont.ledger_own_start_units(plan["units"], out["contract"]), {"LAB-VU-001"})
+        self.assertEqual(cont.ledger_tail_sources(plan["units"], out["contract"]), {})
+        boundary = anchors.scene_chunk_boundary({"status": "PASS", "failures": []}, plan["units"][0],
+                                                plan["units"][1], plan["units"][1]["scene_chunk"])
+        self.assertEqual(boundary["boundary_class"], "HARD_CONTINUATION")
+        first = anchors.scene_chunk_boundary({"status": "PASS", "failures": ["UNMOTIVATED_VIDEO_UNIT_CAMERA_CHANGE:x"]},
+                                             None, plan["units"][0], plan["units"][0]["scene_chunk"])
+        self.assertEqual((first["boundary_class"], first["status"]), ("NEW_EVENT_ANCHOR", "PASS"))
+        rejected = anchors.scene_chunk_boundary({"status": "PASS", "failures": []}, plan["units"][0],
+                                                {**plan["units"][1], "start_frame_source": "OWN_KEYFRAME_TAIL_REJECTED"},
+                                                plan["units"][1]["scene_chunk"])
+        self.assertEqual(rejected["boundary_class"], "NEW_EVENT_ANCHOR")
+
+    def test_production_renderer_writes_the_official_multi_shot_prompt(self):
+        out = compiled()
+        eng = out["eng"]
+        cfg = sl.arm_config(FIXTURE, FIXTURE / "none")
+        rows = hc.plan_chunks(out["contract"]["shots"])
+        texts = []
+        for row in rows:
+            unit, plan, inputs = sl.lab_chunk_unit(out["contract"], row, cfg, eng["english_schema"])
+            text, receipt = eng["renderer"].render_h3_prompt(unit, plan)
+            texts.append(text)
+            self.assertEqual(receipt["status"], "PASS")
+            self.assertEqual(receipt["h3_unit_model"], "SCENE_CHUNK")
+            self.assertEqual(receipt["provider_semantic_coverage_receipt"]["status"], "PASS")
+            self.assertLessEqual(len(inputs["images"]), hc.MAX_PICTURES)
+            self.assertEqual(len(inputs["audios"]), len(inputs["speakers"]))
+            for marker in ("subject_definitions:\n<Subject ", "\n\nsummary:\n[", "\n\nretention_analysis:\n",
+                           "\n\ndetailed_description:\n", "\n\noverall_soundscape:\n", "\n\nnon_diegetic_music:\n"):
+                self.assertIn(marker, text)
+            for line in row["lines"]:
+                self.assertEqual(text.count(f"<d>[Chinese] {line['text']}</d>"), 1)
+            for at in row["starts"][1:]:
+                self.assertIn(f"At {hc.stamp(at)}", text)
+            self.assertEqual(len(re.findall(r"^\[Shot \d+\]", text, re.M)), len(row["shot_ids"]))
+            self.assertNotRegex(re.sub(r"<d>.*?</d>", "", text), r"[㐀-鿿]")
+            self.assertIn("the same room as <Picture", text)
+            self.assertIn("never on the lens", text)
+            self.assertNotIn("says the line to", text)
+            self.assertIn("(S1)", text)
+            self.assertIn("(S2)", text)
+            self.assertIn("<Audio 2> is the voice-timbre reference", text)
+        # chunk 2: the time cut keeps the light; the door opens once at its end and stays open
+        self.assertIn("cuts forward in time", texts[1])
+        self.assertIn("exactly the same as before the cut", texts[1])
+        self.assertRegex(texts[1], r"closed until Shot 3, then open to the end")
+        # the point-of-view insert shows the seer's own face
+        self.assertIn("Inside it is the face of <Subject 2>", texts[0])
+
+    def test_start_frame_notes_describe_the_real_tail(self):
+        out = compiled()
+        eng = out["eng"]
+        cfg = sl.arm_config(FIXTURE, FIXTURE / "none")
+        row = dict(hc.plan_chunks(out["contract"]["shots"])[1],
+                   start_frame_notes_en=["the mirror lies face up", "Ashi is looking down at her hands"])
+        unit, plan, _ = sl.lab_chunk_unit(out["contract"], row, cfg, eng["english_schema"])
+        text, _ = eng["renderer"].render_h3_prompt(unit, plan)
+        self.assertIn("<Picture 1> is the first frame of [Shot 1]: the last frame of the previous part of this scene, "
+                      "exactly as it is; the mirror lies face up.", text)
+        self.assertNotIn("looking down at her hands", text)  # people come from the frame, never from the checker
+
+
+class GateTest(unittest.TestCase):
+    def _unit(self, model=""):
+        specs = [{"dialogue": "阿拾：一。"}, {"dialogue": "老叟：二。"}]
+        return {"unit_id": "U1", "model": "MiniMax-H3", "ordered_prompt_specs": specs,
+                **({"h3_unit_model": model} if model else {}),
+                "speaker_voice_contract": {"bindings": [
+                    {"speaker": "阿拾", "character_id": "CHAR-A", "audio_slot": "@Audio1"},
+                    {"speaker": "老叟", "character_id": "CHAR-B", "audio_slot": "@Audio2"}]},
+                "provider_entity_token_map": {"阿拾": "SUBJECT_1", "老叟": "SUBJECT_2"},
+                "provider_scope_projection": {"reference_identity_bindings": [
+                    {"entity_id": "CHAR-A", "reference_index": 2}, {"entity_id": "CHAR-B", "reference_index": 3}]}}
+
+    def test_multi_speaker_only_in_a_chunk(self):
+        self.assertIn("H3_SPEAKER_CHANGE_REQUIRES_ATOMIC_VIDEO_UNIT",
+                      ";".join(crossmodal.evaluate(self._unit())["failures"]))
+        verdict = crossmodal.evaluate(self._unit("SCENE_CHUNK"))
+        self.assertEqual(verdict["status"], "PASS", verdict["failures"])
+        self.assertEqual([b["audio_slot"] for b in verdict["bindings"]], ["@Audio1", "@Audio2"])
+
+
+class LineQaTest(unittest.TestCase):
+    LINES = [{"shot_id": "A", "speaker_id": "CHAR-A", "text": "药敷妥了。", "start": 0.0, "end": 3.0},
+             {"shot_id": "B", "speaker_id": "CHAR-B", "text": "认不认得，我自己看。", "start": 3.0, "end": 6.0}]
+
+    def test_traditional_asr_is_folded_and_split_by_timing(self):
+        words = [{"word": "藥", "start": 0.4, "end": 0.6}, {"word": "敷妥了", "start": 0.6, "end": 1.4},
+                 {"word": "認不認得", "start": 3.4, "end": 4.2}, {"word": "我自己看", "start": 4.3, "end": 5.0}]
+        report = hc.chunk_line_qa(self.LINES, words, f0_by_line=[130.0, 225.0],
+                                  anchors={"CHAR-A": 133.0, "CHAR-B": 229.0})
+        self.assertEqual(report["status"], "PASS", report)
+        self.assertEqual([r["recall"] for r in report["lines"]], [1.0, 1.0])
+
+    def test_wrong_voice_missing_line_and_extra_speech_ask_for_the_chunk_redo(self):
+        words = [{"word": "药敷妥了", "start": 0.4, "end": 1.4}]
+        report = hc.chunk_line_qa(self.LINES, words, f0_by_line=[230.0, None],
+                                  anchors={"CHAR-A": 133.0, "CHAR-B": 229.0})
+        self.assertTrue(report["redo"])
+        self.assertIn("LINE_MISSING:B", report["findings"])
+        self.assertIn("LINE_WRONG_VOICE:A:CHAR-B", report["findings"])
+        extra = hc.chunk_line_qa(self.LINES[:1], [{"word": "药敷妥了还有很多别的废话呢", "start": 0.4, "end": 2.0}])
+        self.assertIn("LINE_EXTRA_SPEECH:A", extra["findings"])
+
+    def test_cut_count_is_advisory(self):
+        report = hc.chunk_line_qa(self.LINES[:1], [{"word": "药敷妥了", "start": 0.2, "end": 1.0}],
+                                  measured_cuts=[2.9, 5.1], planned_cuts=[3.0])
+        self.assertFalse(report["redo"])
+        self.assertEqual(report["advisory"], ["UNPLANNED_CUT:5.10"])
+
+    def test_s7_keeps_planned_cuts(self):
+        self.assertEqual(hc.protect_planned_cuts([3.2, 6.0, 9.4], [3.5, 6.0, 11.5]), [9.4])
+        blocks = {"U1": {"chain_id": "S03"}, "U2": {"chain_id": "S03"}, "U3": {"chain_id": "S05"}}
+        self.assertEqual([hc.boundary_kind(["U1", "U2", "U3"], blocks, i) for i in range(3)],
+                         ["CHUNK_CHAIN", "CHAIN_END", "CHAIN_END"])
+
+
+class TailCheckTest(unittest.TestCase):
+    def test_impossible_frame_rejects_and_ledger_differences_become_notes(self):
+        import scene_chunk_qa as scq
+        with tempfile.TemporaryDirectory() as tmp:
+            img = Path(tmp) / "t.png"
+            try:
+                from PIL import Image  # noqa: PLC0415
+            except ImportError:  # pragma: no cover
+                self.skipTest("PIL")
+            Image.new("RGB", (90, 160), (90, 70, 40)).save(img)
+            impossible = '{"impossible": true, "problem": "arm from behind the back", "fix": "x"}'
+            calls = iter([{"status": "OK", "text": impossible, "credits": 0.1}])
+            out = scq.tail_check(img, ["Ashi is seated"], call=lambda parts: next(calls))
+            self.assertEqual((out["verdict"], out["reason"]), ("REJECT", "IMPOSSIBLE_FRAME"))
+            answers = iter([{"status": "OK", "text": '{"impossible": false}', "credits": 0.1},
+                            {"status": "OK", "text": '{"ok": false, "actual": ["the mirror lies face up"]}',
+                             "credits": 0.1}])
+            out = scq.tail_check(img, ["the mirror lies face down"], call=lambda parts: next(answers))
+            self.assertEqual(out["verdict"], "ACCEPT")
+            self.assertEqual(out["notes_en"], ["the mirror lies face up"])
+            self.assertEqual(scq.tail_check(img, [], call=None, environ={})["verdict"], "ACCEPT")
+
+
+class AnglePlateTest(unittest.TestCase):
+    def test_angle_plates_are_checked_and_inconsistent_ones_rejected(self):
+        import scene_location_still as sls
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            d = sls.stills_dir(root, "E22")
+            d.mkdir(parents=True)
+            master = d / "master.png"
+            master.write_bytes(b"master")
+            registry = {"locations": {"LOC-A": {"status": sls.READY, "path": str(master),
+                                                "sha256": sls.sha256_file(master)}}}
+            sls.atomic_json(sls.registry_path(root, "E22"), registry)
+            rows = sls.angles_plan("E22", root, environ={})
+            self.assertEqual([r["angle"] for r in rows], list(sls.DEFAULT_ANGLES))
+
+            def fake_generate(row, reg, **kw):
+                Path(kw["out_path"]).write_bytes(kw["task_key"].encode())
+                return {"status": sls.READY, "task_id": "t", "cost_credits": 0.3}
+
+            verdicts = {"SIDE": {"status": "PASS"}, "CLOSE": {"status": "FAIL", "problems": "new arch"}}
+            with mock.patch.object(sls, "generate_one", fake_generate):
+                out = sls.generate_angles(rows, registry, client=None, engine_root=root, out_dir=d, episode="E22",
+                                          save=lambda: sls.atomic_json(sls.registry_path(root, "E22"), registry),
+                                          check=lambda m, p: verdicts["SIDE" if "side" in p.name.lower() else "CLOSE"])
+            self.assertEqual({r["angle"]: r["status"] for r in out}, {"SIDE": sls.READY, "CLOSE": "REJECTED"})
+            self.assertEqual(list(sls.angle_plates("LOC-A", episode="E22", runtime_root=root)), ["SIDE"])
+            self.assertEqual(sls.angles_plan("E22", root, environ={}), [])
+
+
+class RuntimeEstimateTest(unittest.TestCase):
+    def test_chunk_estimate_is_the_natural_shot_time(self):
+        import screenplay_compile as spc
+        shots = compiled()["contract"]["shots"]
+        est = spc.cut_runtime_estimate(shots, unit_model="SCENE_CHUNK", target=110)
+        self.assertAlmostEqual(est["estimated_cut_seconds"], round(sum(hc.natural_shot_seconds(s) for s in shots), 1))
+        legacy = spc.cut_runtime_estimate(shots, target=110)
+        self.assertGreater(est["estimated_cut_seconds"], 0)
+        self.assertGreater(legacy["estimated_cut_seconds"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1429,5 +1429,9 @@ clips for burned text and makes 4 fps contact sheets.  One iteration is minutes 
 * CONTINUITY_V1 (2026-11-30): `render` also renders the silent key-moment insert / reaction units (a
   `prompt_spec.continuity.key_moment`); a POV insert's framing comes from `camera_plan.start_framing_en`.  Demo lab:
   `~/nalu_lab/continuity_lab/` (`gen_frames.py`: master plate first, every other first frame from it).
+* SCENE_CHUNK (K180, 2026-11-30): `render --chunks` compiles the lab screenplay into the production chunks
+  (`h3_scene_chunk.plan_chunks`) and renders each with the production renderer; a per-arm `LAB.json` gives `plates`
+  (`{MASTER: path, SIDE: path}`) and `chunk_first_frames` (`{"S03-1": path}`); `run --only S03-2` sends one chunk
+  (its pictures / voices / duration come with the prompt).  Fixture: `tools/tests/fixtures/scene_chunk_e20`.
 * Prompt-format A/B: a per-arm `LAB.json` may set `"h3_prompt_format": "OFFICIAL_REF_V1" | "DIRECTOR_V2"`;
   official-format round 2026-11-27 in `~/nalu_lab/perf_lab/OFFICIAL_FORMAT_AB.md` (K177).

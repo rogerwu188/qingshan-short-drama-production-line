@@ -1070,6 +1070,65 @@ def _bili_v1(contract: dict[str, Any], episode: str) -> bool:
         return False
 
 
+H3_UNIT_MODEL_PIN = "H3_UNIT_MODEL.json"
+
+
+def _scene_chunk_module():
+    try:
+        from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+    except ModuleNotFoundError:  # pragma: no cover
+        import h3_scene_chunk as _hc  # type: ignore  # noqa: PLC0415
+    return _hc
+
+
+def resolve_h3_unit_model(contract: dict[str, Any], episode: str, out_dir: Path, prefix: str) -> dict[str, Any]:
+    """SCENE_CHUNK | LINE_UNIT for this episode, pinned in ``<preprod>/H3_UNIT_MODEL.json`` at its first S2 so a later
+    switch flip (qingshan.json / env) never regroups an episode in flight.  An episode whose grouping plan predates the
+    pin (compiled by an engine without SCENE_CHUNK) stays LINE_UNIT.  Only MiniMax-H3 lines chunk."""
+    _hc = _scene_chunk_module()
+    pin = out_dir / H3_UNIT_MODEL_PIN
+    env = _hc.normalise(os.environ.get(_hc.ENV))
+    try:
+        pinned = json.loads(pin.read_text(encoding="utf-8")) if pin.is_file() else {}
+    except (OSError, ValueError):
+        pinned = {}
+    if env:  # lab / emergency override, never written to the pin
+        return {"h3_unit_model": env, "source": "env"}
+    if _hc.normalise(pinned.get("h3_unit_model")):
+        return {"h3_unit_model": _hc.normalise(pinned.get("h3_unit_model")), "source": "pin", "pin": str(pin)}
+    if (out_dir / f"{prefix}VIDEO_UNIT_GROUPING_PLAN_V1.json").is_file():
+        model, source = _hc.LINE_UNIT, "grandfathered_episode_compiled_before_scene_chunk"
+    elif MODEL_CONTRACT.get("model") != "MiniMax-H3":
+        model, source = _hc.LINE_UNIT, "video_model_not_h3"
+    else:
+        model = _hc.resolve_runtime(episode, contract=contract,
+                                    craft_profile="BILI_V1" if _bili_v1(contract, episode) else "LEGACY")
+        source = "resolved"
+    try:
+        write_json(pin, {"schema": "nalu.h3_unit_model_pin.v1", "episode": episode, "h3_unit_model": model,
+                         "source": source, "recorded_at": now()})
+    except OSError:
+        pass
+    return {"h3_unit_model": model, "source": source, "pin": str(pin)}
+
+
+def apply_scene_chunk_durations(editorial: dict[str, Any], language: str) -> list[dict[str, Any]]:
+    """SCENE_CHUNK: every editorial shot plays its natural in-chunk time (line + pad, lead-in reaction, entrance,
+    2 s insert; tools/h3_scene_chunk.natural_shot_seconds) instead of the 4 s single-unit floor."""
+    _hc = _scene_chunk_module()
+    rows = []
+    for shot in editorial.get("shots") or []:
+        before = float(shot.get("duration_seconds") or 0)
+        after = _hc.natural_shot_seconds(shot, language)
+        shot["duration_seconds"] = after
+        rows.append({"shot_id": shot.get("shot_id"), "line_unit_seconds": before, "scene_chunk_seconds": after})
+    editorial["runtime_seconds"] = round(sum(float(s["duration_seconds"]) for s in editorial.get("shots") or []), 3)
+    editorial["h3_unit_model"] = "SCENE_CHUNK"
+    editorial["dialogue_language"] = language
+    editorial["scene_chunk_durations"] = rows
+    return rows
+
+
 def _bili_field_sources(source_action: dict[str, Any]) -> dict[str, str]:
     """BILI_V1: "authored" | "fallback" per template-backed action field (tools/bili_carry.FALLBACK_FIELDS)."""
     return {field: ("authored" if str(source_action.get(field) or "").strip() else "fallback")
@@ -2224,6 +2283,12 @@ def main() -> int:
                                         requirements=requirements,
                                         variety_grandfathered=performance_variety_grandfathered(
                                             out_dir / f"{prefix}EDITORIAL_SEEDANCE_MANIFEST_V1.json"))
+    # SCENE_CHUNK unit model (tools/h3_scene_chunk.py, owner 2026-11-30): pinned per episode at its first S2
+    unit_model = resolve_h3_unit_model(contract, episode, out_dir, prefix)
+    if unit_model["h3_unit_model"] == "SCENE_CHUNK":
+        chunk_rows = apply_scene_chunk_durations(editorial, getattr(engine, "language", "zh") or "zh")
+        stage("4.0s_scene_chunk_durations", "PASS", unit_model=unit_model, shots=len(chunk_rows),
+              runtime_seconds=editorial["runtime_seconds"])
     beat_failures: list[str] = []
     for shot in editorial["shots"]:
         try:
@@ -3297,6 +3362,8 @@ def append_h3_scene_location_references(anchor_plan: dict[str, Any], plan: dict[
     if "scene_location_lock" not in (editorial or {}):
         return []
     shot_ids_by_unit = {str(u.get("unit_id")): list(u.get("editorial_shot_ids") or []) for u in plan.get("units") or []}
+    chunk_by_unit = {str(u.get("unit_id")): u["scene_chunk"] for u in plan.get("units") or []
+                     if u.get("h3_unit_model") == "SCENE_CHUNK" and isinstance(u.get("scene_chunk"), dict)}
     attached: list[dict[str, Any]] = []
     for unit in anchor_plan.get("units") or []:
         uid = str(unit.get("unit_id"))
@@ -3324,7 +3391,48 @@ def append_h3_scene_location_references(anchor_plan: dict[str, Any], plan: dict[
         unit["reference_entity_bindings"] = entities
         unit["scene_location_reference"] = ref
         attached.append({"unit_id": uid, **ref})
+        chunk = chunk_by_unit.get(uid)
+        if chunk:  # SCENE_CHUNK: the angle plates this chunk's shots look toward, within <= 5 pictures per call
+            attached.extend(_attach_chunk_angle_plates(unit, chunk, editorial, ref, episode=episode))
     return attached
+
+
+def _attach_chunk_angle_plates(unit: dict[str, Any], chunk: dict[str, Any], editorial: dict[str, Any],
+                               ref: dict[str, Any], *, episode: str) -> list[dict[str, Any]]:
+    _hc = _scene_chunk_module()
+    try:
+        import scene_location_still as _sls  # noqa: PLC0415
+        plates = _sls.angle_plates(str(chunk.get("location_id") or ref.get("location_id") or ""), episode=episode,
+                                   runtime_root=_np.RUNTIME_ROOT)
+    except Exception:  # noqa: BLE001 - no angle plate: the chunk stays on the master plate
+        return []
+    shots = {str(s.get("shot_id")): s for s in editorial.get("shots") or []}
+    faces: list[str] = []
+    for sid in chunk.get("shot_ids") or []:
+        faces += [c for c in _hc.shot_people(shots.get(sid) or {}) if c not in faces]
+    room = _hc.MAX_PICTURES - 1 - len(faces) - 1  # start frame, faces, the master plate already attached
+    out = []
+    paths = list(unit.get("reference_image_paths") or [])
+    decision = unit.setdefault("anchor_count_decision", {})
+    roles = list(decision.get("anchor_roles") or [])
+    keys = list(unit.get("reference_image_task_keys") or [])
+    entities: list[Any] = list(unit.get("reference_entity_bindings") or [])
+    for angle in dict.fromkeys(a for a in chunk.get("angles") or [] if a != "MASTER"):
+        plate = plates.get(angle)
+        if room <= 0 or plate is None or str(plate) in paths:
+            continue
+        paths.append(str(plate)); roles.append(_hc.PLATE_ROLE); entities.append(None)
+        keys.append(f"SCENE_ANGLE_PLATE:{chunk.get('location_id')}:{angle}")
+        out.append({"unit_id": unit.get("unit_id"), "angle": angle, "path": str(plate)})
+        room -= 1
+    if out:
+        unit["reference_image_paths"] = paths
+        unit["reference_image_task_keys"] = keys
+        unit["planned_reference_image_count"] = len(paths)
+        decision["anchor_roles"] = roles
+        decision["planned_reference_image_count"] = len(paths)
+        unit["reference_entity_bindings"] = entities
+    return out
 
 
 def append_h3_prop_plates(anchor_plan: dict[str, Any], plan: dict[str, Any], editorial: dict[str, Any],
@@ -3917,6 +4025,10 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             task["h3_prompt_format"] = cu["h3_prompt_format"]
         if cu.get("craft_profile"):  # BILI_V1 (grouped compiler stamp); absent on every LEGACY unit
             task["craft_profile"] = cu["craft_profile"]
+        if cu.get("h3_unit_model") == "SCENE_CHUNK":  # tools/h3_scene_chunk.py: absent on every LINE_UNIT task
+            task["h3_unit_model"] = "SCENE_CHUNK"
+            task["scene_chunk"] = scene_chunk_with_start_notes(out_dir, episode, uid, cu["scene_chunk"],
+                                                               task.get("reference_images") or [])
         if cu.get("h3_constraint_language"):  # opt-in "zh" provider-expert constraint sentences; absent == en
             task["h3_constraint_language"] = cu["h3_constraint_language"]
         if cu.get("h3_camera_lock"):  # declared camera lock (strict|standard); absent == renderer default
@@ -3998,6 +4110,9 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             "video_transport": {"mode": "standard_multi_reference", "endpoint": "/api/v1/generation/omni-video"},
         })
         machine = dict(task.get("machine_contract") or {})
+        if task.get("h3_unit_model") == "SCENE_CHUNK":
+            machine["h3_unit_model"] = "SCENE_CHUNK"
+            machine["scene_chunk"] = task["scene_chunk"]
         machine.update({
             "scene_id": cu.get("scene_id"), "camera_plan": cu.get("camera_plan"),
             "ordered_prompt_specs": specs, "editorial_shot_ids": shot_ids,
@@ -4049,6 +4164,29 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             scope["global_context_units"] = portable(Path(context_units_path), root)
             scope["global_context_units_sha256"] = sha256_file(Path(context_units_path))
         transaction["staged_generation_scope"] = scope
+
+SCENE_CHUNK_START_NOTES = "scene_chunk_start_notes.json"
+
+
+def scene_chunk_with_start_notes(out_dir: Path, episode: str, uid: str, chunk: dict[str, Any],
+                                 references: list[Any]) -> dict[str, Any]:
+    """The chunk plan + the S6 real-tail check's small ledger differences for THIS start frame (sha-bound), which
+    the prompt then describes instead of the planned state (lab v4: the mirror lay face up, not face down)."""
+    out = copy.deepcopy(chunk)
+    notes = (read_json_quiet(out_dir / SCENE_CHUNK_START_NOTES).get("units") or {}).get(uid) or {}
+    first = str(references[0]) if references else ""
+    if notes.get("notes_en") and first and Path(first).is_file() and notes.get("sha256") == sha256_file(Path(first)):
+        out["start_frame_notes_en"] = list(notes["notes_en"])
+    return out
+
+
+def read_json_quiet(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
 
 def _copy_compiled_transport_policies(machine: dict[str, Any], compiled: dict[str, Any]) -> None:
     """Carry only declared policies; never invent defaults or retain stale ones."""
