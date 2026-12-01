@@ -7213,8 +7213,17 @@ def unit_dependency_order(ctx: Ctx) -> list[tuple[str, str | None, bool]]:
                            f"(e.g. {missing[:3]}); refuse to treat them as ready")
     rows = []
     for idx, uid in enumerate(order):
-        roles = ((by_unit.get(uid) or {}).get("anchor_count_decision") or {}).get("anchor_roles") or []
+        row = by_unit.get(uid) or {}
+        roles = (row.get("anchor_count_decision") or {}).get("anchor_roles") or []
         needs = any("PREVIOUS" in str(r) for r in roles)
+        # A motivated cut / hard continuation whose tail was rejected (own start) carries no PREVIOUS role in
+        # this plan, but that decision is re-made on every compile: once the predecessor's clip is parked for a
+        # redo the old take's "submitted without the tail" record no longer counts, the wave compile binds the
+        # predecessor tail again and finds none -> "<unit> anchor missing:" (ROAN test …1205 E01 final-fix round,
+        # 2026-12-01: VU-018 and VU-019 redone in one wave).  Such a unit waits for its predecessor's tail.
+        boundary = str((row.get("event_boundary_decision") or {}).get("boundary_class") or "")
+        if boundary in ("MOTIVATED_CUT", "HARD_CONTINUATION"):
+            needs = True
         rows.append((uid, order[idx - 1] if idx > 0 else None, needs))
     return rows
 
