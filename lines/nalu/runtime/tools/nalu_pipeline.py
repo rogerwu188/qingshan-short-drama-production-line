@@ -8065,8 +8065,11 @@ def release_objective_inputs(ctx: Any, record: dict[str, Any], checks: list[dict
             seg = _ffr.unit_at(segments, sus.get("window")) if sus.get("window") else None
             if seg and seg.get("unit_id"):
                 uids.add(str(seg["unit_id"]))
+    burnin = read_json(ctx.p.assembly / f"{ctx.episode}_BURNIN_SUBTITLES.json", {}) or {}
     return {"segments": segments, "unit_lines": {u: s6_unit_lines(ctx, u) for u in sorted(uids)},
-            "burn_evidence": final_fix_burn_evidence(ctx, uids)}
+            "burn_evidence": final_fix_burn_evidence(ctx, uids),
+            # SCENE_CHUNK option A (owner 2026-12-01): chunks whose model-burned dialogue replaced our subtitles
+            "captions_off": sorted(map(str, burnin.get("scene_chunk_captions_off") or []))}
 
 
 def s7_burned_line_ocr(ctx: Any, clip: Path, rec: dict[str, Any]) -> dict[str, Any]:
@@ -13413,7 +13416,8 @@ def final_fix_s6_rows(ctx: Any, checklist: dict[str, Any]) -> dict[str, Any]:
             rows.append({**row, "source_fallback": "S6_WAVE_STATE"})
         burnin = read_json(ctx.p.assembly / f"{ctx.episode}_BURNIN_SUBTITLES.json", {}) or {}
         suppressed = {str(r.get("unit_id")) for r in burnin.get("suppressed_duplicate_cues") or []
-                      if isinstance(r, dict) and r.get("verdict") == "ACCEPT_CORRECT"}
+                      if isinstance(r, dict) and r.get("verdict") in ("ACCEPT_CORRECT", "SCENE_CHUNK_CAPTIONS_OFF")}
+        chunks_off = set(map(str, burnin.get("scene_chunk_captions_off") or []))
         verdicts: dict[str, list[str]] = {}
         for r in burnin.get("burned_line_checks") or []:
             if isinstance(r, dict):
@@ -13426,6 +13430,8 @@ def final_fix_s6_rows(ctx: Any, checklist: dict[str, Any]) -> dict[str, Any]:
             # exactly the cue's line, and no other line of the unit was rejected -- anything else stacks: P1 trigger
             if uid in suppressed and not any(v.startswith("REJECT") for v in verdicts.get(uid, [])):
                 row["duplicate_suppressed"] = True
+            if uid in chunks_off:  # SCENE_CHUNK option A: the model's captions are this chunk's subtitles
+                row["scene_chunk_captions_off"] = True
         if rows or out.get("s6_burn_unresolved"):
             out["s6_burn_unresolved"] = rows
     except Exception as exc:  # noqa: BLE001 - the list as it was

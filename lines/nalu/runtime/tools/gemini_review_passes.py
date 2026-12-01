@@ -437,6 +437,12 @@ def episode_context(episode: str, *, work_root: Path | None = None, assembly: Pa
         ctx["scenes"] = sorted(({**r, "start": round(r["start"], 1), "end": round(r["end"], 1),
                                  "cast": sorted(r["cast"])} for r in scenes.values()), key=lambda r: r["start"])
         ctx["plan_units"] = plan_units(contract, grouping, windows, labels, names, order)
+        # SCENE_CHUNK option A (owner 2026-12-01): chunks whose dialogue the model burned correctly carry no
+        # subtitles of ours (build_burnin_subtitles scene_chunk_captions_off)
+        burnin = _read_json(assembly / f"{episode}_BURNIN_SUBTITLES.json") or {}
+        ctx["model_captioned_windows"] = [
+            {"unit": short_unit(u), "start": round(windows[u][0], 1), "end": round(windows[u][1], 1)}
+            for u in map(str, burnin.get("scene_chunk_captions_off") or []) if u in windows]
         ctx["source"] = {"grouping": bool(grouping), "editorial": bool(editorial), "timeline": bool(timeline),
                          "contract": bool(contract), "plates": sum(1 for c in ctx["cards"] if c["image"])}
     except Exception as exc:  # noqa: BLE001 -- advisory
@@ -878,6 +884,14 @@ def build_pass_prompt(pid: str, *, duration: float, context: dict[str, Any] | No
     lines = [f"你是竖屏 9:16 短剧平台的终审审片员（{PASSES[pid]['name']}）。{span}{role}",
              "每发现一处单独列一条，不合并、不编造；没有就不列；宁可具体也不要笼统。时间用秒，保留 1 位小数。",
              "我方字幕：画面底部居中的小号白字黑边，一到两行。除此之外画面里的字都不是我方加的。" +
+             (("下面这些时间窗里，台词字幕是画面自带的（文字正确，已接受），我方字幕按规定不加："
+               + "、".join(f"{max(0.0, w['start'] - (window[0] if window else 0.0)):.1f}-"
+                          f"{w['end'] - (window[0] if window else 0.0):.1f}"
+                          for w in context.get("model_captioned_windows") or []
+                          if not window or (w["end"] > window[0] and w["start"] < window[1]))
+               + "。这些窗里不要报缺字幕，也不要把其中的正确台词字幕报成 QA-BURNED-TEXT 或字幕排版问题；"
+               "文字错误、乱码或画面中间的非台词文字照常报。")
+              if context.get("model_captioned_windows") else "") +
              ("本剧是 2D 动画风格，画风本身不算问题，只查崩坏、走形、跳变。" if anime else ""),
              "", "清单（class 只能用这些）："]
     lines += [f"{c}：{CLASS_TEXT[c][1]}" for c in pass_classes(pid)]

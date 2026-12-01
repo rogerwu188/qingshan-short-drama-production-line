@@ -48,6 +48,11 @@ Rollback per device: `project.h3_unit_model: "LINE_UNIT"` in `qingshan.json` (ap
 * **S6**: burn check per chunk (release rules unchanged); per-line ASR precision / recall (words split by the planned
   line windows, zh T→S), each line's F0 against its own speaker's anchor, cut count vs plan (advisory), lens-gaze
   advisory. One paid redo per chunk in total (`NALU_SCENE_CHUNK_REDO_MAX`, default 1; Q2 auto redo counts it).
+* **S7 subtitles, option A** (owner 2026-12-01, 0899 E22): when H3 burned ANY of a chunk's dialogue as captions with
+  the correct text (strict burned-line check ACCEPT_CORRECT or ACCEPT_PARTIAL), none of our subtitles is drawn for
+  that chunk (`scene_chunk_captions_off` in `<EP>_BURNIN_SUBTITLES.json`). Final fix: accepted cosmetic
+  `SCENE_CHUNK_CAPTIONS_OFF`, P2 (not a trigger), never a release hold; the final reviewers are told those windows carry
+  the model's captions. Wrong / garbled / mid-frame non-dialogue text keeps the existing rules. LINE_UNIT unchanged.
 * **S7**: a chunk is kept whole (head kept, tail to at least the planned content); `h3_internal_cut_trim` never trims
   a planned cut (only an unplanned cut can leave a fragment); captions per line from the ASR timings as before.
 
