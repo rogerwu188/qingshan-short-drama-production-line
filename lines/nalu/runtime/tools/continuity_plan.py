@@ -1,0 +1,877 @@
+#!/usr/bin/env python3
+"""CONTINUITY_V1: continuity-first storyboard for SCREENPLAY_V1 (0899 E20 S03-S04 review, 2026-11-30).
+
+Owner on 0899 E20 (「剧本分镜有点问题，还是有点不连贯」).  Start / end frames of every unit showed:
+
+1. every 4 s unit was a static tableau (first frame ~= last frame), one person saying one line -- the cuts were slide
+   changes, not cut-on-action;
+2. the scene's key moment (阿拾 sees her new face) was never shown: the mirror held the OLD MAN's face, no
+   point-of-view insert of her face, no reaction;
+3. space / props / blocking drifted: a different room per shot, seated <-> standing flips, the scroll became a book,
+   the prayer beads named in the first line were nowhere, 陈七 appeared without an entrance;
+4. the lines were standalone statements, not answers; nobody reacted; nothing bridged S03 (face) to S04 (papers).
+
+The writer now declares, in the screenplay (``docs/knowledge/SCREENPLAY_FORMAT_V1.md`` *Continuity*):
+
+* ``@站位 阿拾=坐·案左矮凳 | 缺耳老叟=站·案右 | 物=铜镜@案上;佛珠@阿拾.右手 | 门=后方石阶``: the scene's
+  geography at its first frame (who sits / stands where, the set, where every key prop is);
+* ``@接 应=… | 入=… | 出=… | 物=… | 姿=…`` under a line (or a silent shot): what in the previous line this one
+  answers (directing only), the action already in progress at the first frame, the action still in progress at the
+  last frame, where props are at the end (``铜镜@阿拾.左手``), an explicit posture change (``阿拾=站``);
+* ``@关键 看见=… | 谁=… | 反应=… | 物=…`` after the line on which a character looks: the scene's key visual moment;
+* ``@过场 …`` (scenes after the first): the passage of time / space the next scene opens on.
+
+This module (pure, stdlib) turns them into data the director pass, the keyframe and the H3 renderers use:
+
+* :func:`ensure_key_moment` (before the shot loop): the key moment gets a point-of-view INSERT of the thing seen
+  (``#插入``) right after the look and a reaction -- the seer's lead-in reaction on their next line (cheap), else a
+  dedicated ``#反应`` close-up (<= 3 per episode, the owner's reaction policy); shots the writer already wrote are kept;
+* :func:`apply_scene` (after the shot loop): a per-scene blocking state walked shot by shot -- positions and posture
+  are inherited (seated stays seated unless an action changes it), props keep their identity and holder (a prop named
+  in a line or action is staged and visible), entrances are shown, each shot's entry is the previous shot's exit
+  (matched action) and every exit is an action in progress (``prompt_spec.continuity``), the first shot of a
+  multi-person scene is the master, the scene bridge rides on the first shot;
+* warnings (never a gate) and one ``SCRIPT_CRAFT_REVISE:CONTINUITY`` code for the writer's existing one-revision loop.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any, Callable
+
+SCHEMA = "nalu.continuity.v1"
+CRAFT_CODE = "CONTINUITY"
+#: a shot exit that is a held pose, not an action still in progress (cut-on-action needs motion at the cut)
+HELD_POSE = re.compile(r"(?:停住|定住|不动|静止|凝住|僵住|站定|坐定|保持不动|一动不动|定格|停在原处|停下(?:来)?$)\s*[。.]?$")
+#: action words that change posture (the subject's posture in the blocking state)
+POSTURE_CHANGE = (
+    (re.compile(r"起身|站起|站了起来|立起|直起身"), "standing"),
+    (re.compile(r"坐下|坐回|落座|坐到"), "seated"),
+    (re.compile(r"跪下|跪倒|跪在"), "kneeling"),
+    (re.compile(r"躺下|倒下|倒在"), "lying"),
+)
+POSTURE_WORDS = (("坐", "seated"), ("站", "standing"), ("立", "standing"), ("跪", "kneeling"), ("躺", "lying"),
+                 ("蹲", "crouching"), ("倚", "leaning"), ("靠", "leaning"))
+POSTURE_EN = {"seated": "seated", "standing": "standing", "kneeling": "kneeling", "lying": "lying down",
+              "crouching": "crouching", "leaning": "leaning"}
+POSTURE_STAY_EN = {"seated": "stays seated", "standing": "stays standing", "kneeling": "stays kneeling",
+                   "lying": "stays lying down", "crouching": "stays crouching", "leaning": "keeps leaning"}
+#: someone arriving on screen (the screenplay lexicon's entrance words + steps / doors)
+ENTRANCE = re.compile(r"走进|进门|进来|闯进|赶到|走下|走入|下到|推门|掀帘|踏进|跨进|从[^，。；]{0,8}(?:走|下|进)")
+HAND_ZH = {"左手": "left", "右手": "right", "双手": "both", "两手": "both", "左": "left", "右": "right"}
+HAND_EN = {"left": "left hand", "right": "right hand", "both": "both hands"}
+#: a scene with this many people needs @站位; the share of shots without @接 that triggers the writer feedback
+FLOW_MISSING_SHARE = 1 / 3
+RESPONSE_MISSING_SHARE = 1 / 3
+SET_KEYS = {"门", "出口", "入口", "案", "案上", "桌", "桌上", "窗", "床", "set", "door"}
+#: STATE_LEDGER (owner review of the E20 demo, 2026-11-30): a set item's state word after "·"
+#: (``门=石阶顶上的木门·关``); a door / window without one is closed by default
+SET_STATES = {"开": "open", "开着": "open", "敞开": "open", "关": "closed", "关着": "closed", "掩着": "closed",
+              "半开": "half open", "虚掩": "half open"}
+SET_STATES_ZH = {"open": "开着", "closed": "关着", "half open": "半开"}
+DOOR_OPEN = re.compile(r"推开[^，。；]{0,4}门|推门|开门|门被[^，。；]{0,3}推开|门开了|拉开[^，。；]{0,4}门|门[^，。；]{0,3}打开")
+DOOR_CLOSE = re.compile(r"关上[^，。；]{0,4}门|关门|带上门|门[^，。；]{0,3}关上|掩上门")
+#: an entry action that has the prop in the person's hands at the first frame (塞 / 握 / 举 …), not one reaching for it
+HANDLING = re.compile(r"塞|握着|握住|拿着|拿起|举着|举起|攥|捧着|翻过|收进|夹着|抱着|揣|按着")
+GAZE_SPLIT = re.compile(r"\s*[;；,，]\s*")
+PROP_KEYS = {"物", "道具", "props"}
+
+
+# =========================================================================== parsing
+def _clean(value: Any) -> str:
+    return " ".join(str(value if value is not None else "").split())
+
+
+def _pairs(body: str) -> list[tuple[str, str]]:
+    out = []
+    for part in re.split(r"\s*[|｜]\s*", str(body or "").strip()):
+        key, sep, value = part.partition("=")
+        if not sep:
+            key, sep, value = part.partition("＝")
+        if sep and key.strip() and value.strip():
+            out.append((key.strip(), _clean(value)))
+    return out
+
+
+def parse_prop_states(text: str) -> list[dict[str, str]]:
+    """``铜镜@阿拾.左手;户籍卷@案上`` -> [{name, holder (a label), hand, place}] (holder or place)."""
+    rows = []
+    for part in re.split(r"\s*[;；、，,]\s*", str(text or "").strip()):
+        name, sep, where = part.partition("@")
+        name, where = name.strip(), where.strip()
+        if not name:
+            continue
+        row = {"name": name, "holder": "", "hand": "", "place": ""}
+        if sep and where:
+            who, dot, hand = where.partition(".")
+            if dot and HAND_ZH.get(hand.strip()) is not None:
+                row.update(holder=who.strip(), hand=HAND_ZH[hand.strip()])
+            elif HAND_ZH.get(where[-2:]) and len(where) > 2 and not dot:
+                row.update(holder=where[:-2], hand=HAND_ZH[where[-2:]])
+            else:
+                row["place"] = where
+        rows.append(row)
+    return rows
+
+
+def posture_of(text: str) -> str:
+    text = str(text or "")
+    for word, posture in POSTURE_WORDS:
+        if word in text[:6]:
+            return posture
+    return ""
+
+
+def parse_blocking(body: str) -> dict[str, Any]:
+    """``@站位`` body -> {people: {label: text}, props: [...], set: {key: text}}."""
+    out: dict[str, Any] = {"people": {}, "props": [], "set": {}}
+    for key, value in _pairs(body):
+        if key in PROP_KEYS:
+            out["props"].extend(parse_prop_states(value))
+        elif key in SET_KEYS:
+            out["set"][key] = value
+        else:
+            out["people"][key] = value
+    return out
+
+
+FLOW_KEYS = {"应": "answer", "答": "answer", "answer": "answer", "入": "in", "进": "in", "in": "in",
+             "出": "out", "out": "out", "物": "props", "道具": "props", "props": "props",
+             "姿": "posture", "posture": "posture", "看": "gaze", "视线": "gaze", "gaze": "gaze",
+             "景": "set", "set": "set"}
+KEY_KEYS = {"看见": "seen", "看到": "seen", "见": "seen", "seen": "seen", "谁": "who", "who": "who",
+            "反应": "reaction", "reaction": "reaction", "物": "prop", "prop": "prop"}
+
+
+def parse_flow(body: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for key, value in _pairs(body):
+        field = FLOW_KEYS.get(key) or FLOW_KEYS.get(key.lower())
+        if field:
+            out[field] = "；".join(x for x in (out.get(field), value) if x)
+    return out
+
+
+def parse_key(body: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for key, value in _pairs(body):
+        field = KEY_KEYS.get(key) or KEY_KEYS.get(key.lower())
+        if field:
+            out[field] = value
+    return out
+
+
+# =========================================================================== key moment (before the shot loop)
+def _tag_heads(shot: dict[str, Any]) -> set[str]:
+    return {str(t).partition(":")[0] for t in shot.get("tags") or []}
+
+
+def ensure_key_moment(shots: list[dict[str, Any]], scene: dict[str, Any], resolve: Callable[[str], str],
+                      warnings: list[str]) -> list[dict[str, Any]]:
+    """Guarantee the coverage of the scene's ``@关键`` moment on the grouped shots (in place; returns them).
+
+    After the look (the shot the ``@关键`` follows): a point-of-view INSERT of the thing seen, then the seer's
+    reaction -- a lead-in reaction on the seer's next line when that line follows the insert, else a dedicated
+    ``#反应`` close-up.  Shots the writer already wrote there (an ``#插入`` / ``#反应`` silent shot) are kept."""
+    i = 0
+    while i < len(shots):
+        sh = shots[i]
+        key = sh.get("key")
+        if not key or sh.get("key_done"):
+            i += 1
+            continue
+        sh["key_done"] = True
+        seer = resolve(key.get("who") or "") or sh.get("speaker") or ""
+        if not seer:
+            warnings.append(f"KEY_MOMENT_WHO_UNKNOWN:{scene['num']}")
+            i += 1
+            continue
+        seen = _clean(key.get("seen"))
+        sh.setdefault("key_moment", {"role": "LOOK", "seer": seer})
+        nxt = shots[i + 1] if i + 1 < len(shots) else None
+        if nxt is not None and nxt["kind"] == "silent" and "插入" in _tag_heads(nxt):
+            insert = nxt
+        else:
+            if not seen:
+                warnings.append(f"KEY_MOMENT_UNSEEN:{scene['num']}")
+                i += 1
+                continue
+            insert = {"kind": "silent", "actions": [{"kind": "action", "text": seen, "subject": seer, "tags": [],
+                                                     "line_no": sh.get("line_no"), "key_insert": True}],
+                      "reactions": [], "lead_in": [], "props": [], "visual": [], "tags": ["插入", "关键"],
+                      "line_no": sh.get("line_no"), "synth": "KEY_INSERT"}
+            shots.insert(i + 1, insert)
+            warnings.append(f"KEY_MOMENT_INSERT_ADDED:{scene['num']}")
+        insert["key_moment"] = {"role": "POV_INSERT", "seer": seer, "seen": seen, "prop": _clean(key.get("prop"))}
+        reaction = _clean(key.get("reaction"))
+        after = shots[i + 2] if i + 2 < len(shots) else None
+        if after is not None and after["kind"] == "silent" and "反应" in _tag_heads(after):
+            after["key_moment"] = {"role": "REACTION", "seer": seer}
+        elif after is not None and after["kind"] == "dialogue" and after.get("speaker") == seer:
+            if reaction and not after.get("lead_in"):
+                after["lead_in"] = [{"kind": "reaction", "who_id": seer, "text": reaction, "tags": [],
+                                     "line_no": after.get("line_no"), "key_reaction": True}]
+            after["key_moment"] = {"role": "REACTION", "seer": seer}
+        elif reaction:
+            shots.insert(i + 2, {"kind": "silent", "actions": [{"kind": "action", "text": reaction, "subject": seer,
+                                                                "tags": [], "line_no": sh.get("line_no")}],
+                                 "reactions": [], "lead_in": [], "props": [], "visual": [], "tags": ["反应", "关键"],
+                                 "line_no": sh.get("line_no"), "synth": "KEY_REACTION",
+                                 "key_moment": {"role": "REACTION", "seer": seer}})
+            warnings.append(f"KEY_MOMENT_REACTION_CLOSEUP_ADDED:{scene['num']}")
+        else:
+            warnings.append(f"KEY_MOMENT_NO_REACTION:{scene['num']}")
+        i += 2
+    return shots
+
+
+# =========================================================================== the per-scene walk (after the loop)
+class Ctx:
+    """What the walk needs from the compiler: name resolution, English twins, prop rows."""
+
+    def __init__(self, *, resolve: Callable[[str], str], name: Callable[[str], str], en_name: Callable[[str], str],
+                 translate: Callable[[str, str, str], str], prop_rows: dict[str, dict[str, Any]]) -> None:
+        self.resolve = resolve
+        self.name = name
+        self.en_name = en_name
+        self.translate = translate  # (field, zh, where) -> English ('' when unanswered)
+        self.prop_rows = prop_rows
+
+    def prop_id(self, name: str) -> str:
+        name = _clean(name)
+        for pid, row in self.prop_rows.items():
+            names = [_clean(row.get("name"))] + [_clean(a) for a in row.get("aliases") or []]
+            if name and any(n and (n == name or n in name or name in n) for n in names):
+                return pid
+        return ""
+
+    def prop_names(self, pid: str) -> list[str]:
+        row = self.prop_rows.get(pid) or {}
+        return [n for n in [_clean(row.get("name"))] + [_clean(a) for a in row.get("aliases") or []] if n]
+
+
+def _place_state(ctx: Ctx, row: dict[str, str], where: str) -> dict[str, str]:
+    holder = ctx.resolve(row.get("holder") or "") if row.get("holder") else ""
+    if row.get("holder") and not holder:  # "铜镜@案上" parsed as a holder when the place is a cast-less word
+        return {"holder": "", "hand": "", "place": row["holder"]}
+    return {"holder": holder, "hand": row.get("hand") or "", "place": "" if holder else (row.get("place") or "")}
+
+
+def _english(ctx: Ctx, field: str, zh: str, where: str) -> str:
+    zh = _clean(zh)
+    return ctx.translate(field, zh, where) if zh else ""
+
+
+def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[str, Any]]], ctx: Ctx, *,
+                scene_index: int) -> dict[str, Any]:
+    """Walk one compiled scene shot by shot; writes ``prompt_spec.continuity`` + the action-in-progress entry /
+    exit states.  Returns {warnings, codes (craft), stats}.  Scenes without any continuity markup get only the
+    warnings (and no ``continuity`` block), so a legacy screenplay compiles as before."""
+    warnings: list[str] = []
+    num = scene["num"]
+    blocking_raw = scene.get("blocking") or {}
+    bridge = _clean(scene.get("bridge"))
+    authored = bool(blocking_raw.get("people") or blocking_raw.get("props") or bridge
+                    or any(sh.get("flow") or sh.get("key_moment") for sh, _ in pairs))
+    present_ids: list[str] = []
+    for _sh, shot in pairs:
+        for row in (shot.get("prompt_spec") or {}).get("cast") or []:
+            cid = row.get("character_id")
+            if cid and cid not in present_ids:
+                present_ids.append(cid)
+    stats = {"authored": authored, "shots": len(pairs), "flow_missing": 0, "held_pose": 0, "response_missing": 0,
+             "lines_answering": 0}
+    if not authored:
+        if len(present_ids) >= 2:
+            warnings.append(f"CONTINUITY_UNAUTHORED:{num}")
+        return {"warnings": warnings, "codes": ["UNAUTHORED"] if len(present_ids) >= 2 else [], "stats": stats}
+    # ---- the scene's first-frame state
+    people: dict[str, dict[str, str]] = {}
+    for label, text in (blocking_raw.get("people") or {}).items():
+        cid = ctx.resolve(label)
+        if not cid:
+            warnings.append(f"BLOCKING_WHO_UNKNOWN:{num}:{label}")
+            continue
+        people[cid] = {"where": text, "posture": posture_of(text)}
+    if len(present_ids) >= 2 and not people:
+        warnings.append(f"BLOCKING_MISSING:{num}")
+    props: dict[str, dict[str, str]] = {}
+    for row in blocking_raw.get("props") or []:
+        pid = ctx.prop_id(row["name"])
+        if not pid:
+            warnings.append(f"BLOCKING_PROP_UNDECLARED:{num}:{row['name']}")
+            continue
+        props[pid] = _place_state(ctx, row, num)
+    set_zh, set_state = split_set(dict(blocking_raw.get("set") or {}))
+    # places a prop has already been in this scene: once a prop leaves one, it is stated EMPTY (the scroll taken off
+    # the shelf -- never "the shelf still holds a scroll"); a place a prop has yet to reach is not called empty
+    scene_places = {state["place"] for state in props.values() if state.get("place")}
+    if scene_index > 0 and not bridge:
+        warnings.append(f"SCENE_BRIDGE_MISSING:{num}")
+    on_stage = set(people)
+    prev_exit = ""
+    prev_exit_en = ""
+    prev_shot = ""
+    prev_speaker = ""
+    codes: list[str] = []
+    for index, (sh, shot) in enumerate(pairs):
+        sid = shot["shot_id"]
+        spec = shot.setdefault("prompt_spec", {})
+        flow = dict(sh.get("flow") or {})
+        visible = [r.get("character_id") for r in spec.get("cast") or [] if r.get("character_id")]
+        texts = " ".join([_clean(a.get("text")) for a in sh.get("actions") or []] + [flow.get("in", ""),
+                                                                                       flow.get("out", "")])
+        line = _clean(sh.get("line"))
+        speaker = sh.get("speaker") or ""
+        # ---- entrances: someone on screen who was not on stage needs an entrance shown in this shot
+        entrance: list[str] = []
+        for cid in visible:
+            if cid in on_stage or not people:
+                continue
+            if ENTRANCE.search(texts) and (ctx.name(cid) in texts or cid == speaker or len(visible) == 1):
+                entrance.append(cid)
+            else:
+                warnings.append(f"ENTRANCE_UNSHOWN:{sid}:{cid}")
+            on_stage.add(cid)
+        start_people = {cid: dict(people.get(cid) or {}) for cid in visible}
+        # ---- posture: explicit 姿=阿拾=站, else a posture verb in this shot's own action / exit
+        changes: dict[str, tuple[str, str]] = {}
+        for part in re.split(r"\s*[;；,，]\s*", flow.get("posture", "")):
+            who, sep, value = part.partition("=")
+            if not sep:
+                who, sep, value = part.partition("：")
+            cid = ctx.resolve(who.strip()) if sep else ""
+            if cid and posture_of(value):
+                changes[cid] = ((people.get(cid) or {}).get("posture", ""), posture_of(value))
+        subject = (spec.get("action") or {}).get("subject_id") or speaker
+        for pattern, posture in POSTURE_CHANGE:
+            if subject and subject not in changes and pattern.search(texts):
+                before = (people.get(subject) or {}).get("posture", "")
+                if before != posture:
+                    changes[subject] = (before, posture)
+        for cid, (_before, after) in changes.items():
+            people.setdefault(cid, {"where": "", "posture": ""})["posture"] = after
+        # ---- props: named in the line / actions / flow -> staged and visible; flow 物= -> the end state
+        named: list[str] = []
+        blob = " ".join([line, texts] + [_clean(r.get("text")) for r in (sh.get("reactions") or [])
+                                         + (sh.get("lead_in") or [])])
+        for pid in ctx.prop_rows:
+            if any(n in blob for n in ctx.prop_names(pid)):
+                named.append(pid)
+        for row in parse_prop_states(flow.get("props", "")):
+            pid = ctx.prop_id(row["name"])
+            if pid and pid not in named:
+                named.append(pid)
+        for pid in named:
+            if pid not in props:
+                row = ctx.prop_rows.get(pid) or {}
+                owner = ctx.resolve(_clean(row.get("owner"))) or _clean(row.get("owner"))
+                if line and any(n in line for n in ctx.prop_names(pid)):
+                    warnings.append(f"PROP_NAMED_NOT_STAGED:{sid}:{_clean(row.get('name'))}")
+                props[pid] = {"holder": owner if owner in on_stage else "",
+                              "hand": HAND_ZH.get(_clean(row.get("hand")), ""),
+                              "place": "" if owner in on_stage else (set_zh.get("案上") or "")}
+        start_props = {pid: dict(state) for pid, state in props.items()}
+        # ---- STATE_LEDGER: the set (doors / windows) and every person's gaze target at START and END
+        start_set = dict(set_state)
+        for part in GAZE_SPLIT.split(flow.get("set", "")):
+            item, sep, word = part.replace("：", ":").replace("=", ":").partition(":")
+            key = next((k for k in set_zh if item.strip() and (item.strip() in k or k in item.strip())), item.strip())
+            if sep and SET_STATES.get(word.strip()):
+                set_state[key] = SET_STATES[word.strip()]
+        for key in [k for k in set_zh if "门" in k or "door" in k.lower()]:
+            if DOOR_OPEN.search(texts):
+                set_state[key] = "open"
+            elif DOOR_CLOSE.search(texts):
+                set_state[key] = "closed"
+        key_now = dict(sh.get("key_moment") or {})
+        listener = ((spec.get("role_semantic_disambiguation") or {}).get("dialogue_listener_id") or "")
+        gaze = gaze_targets(visible, speaker=speaker, listener=listener, key_moment=key_now, override=flow.get("gaze", ""),
+                            ctx=ctx, subject=(spec.get("action") or {}).get("subject_id") or "")
+        # a prop the entry action is already handling starts in that person's hand (lab E20 2026-11-30: 阿拾 tucking
+        # the scroll away started with the scroll on the table AND in her hand)
+        entry_text = _clean(flow.get("in"))
+        if entry_text and HANDLING.search(entry_text):
+            who = next((c for c in visible if entry_text.startswith(ctx.name(c))), "")
+            ends = {ctx.prop_id(r["name"]): r for r in parse_prop_states(flow.get("props", ""))}
+            for pid in ctx.prop_rows:
+                if who and any(n in entry_text for n in ctx.prop_names(pid)):
+                    end_row = ends.get(pid) or {}
+                    hand = end_row.get("hand") if ctx.resolve(end_row.get("holder") or "") == who else ""
+                    start_props[pid] = {"holder": who, "hand": hand or "", "place": ""}
+        entering_where = next((f"在{v}处" for k, v in set_zh.items() if "门" in k), "")
+        start_state = _snapshot({cid: (start_people.get(cid) or ({"where": entering_where, "posture": "standing"}
+                                                                 if cid in entrance else {})) for cid in visible},
+                                start_props, start_set, gaze, scene_places)
+        _with_set_desc(start_state, set_zh)
+        for row in parse_prop_states(flow.get("props", "")):
+            pid = ctx.prop_id(row["name"])
+            if pid:
+                props[pid] = _place_state(ctx, row, num)
+            else:
+                warnings.append(f"FLOW_PROP_UNDECLARED:{sid}:{row['name']}")
+        # ---- cut-on-action: entry = the action in progress (else the previous exit), exit = an action in progress
+        entry_zh = _clean(flow.get("in"))
+        exit_zh = _clean(flow.get("out"))
+        if not entry_zh and not exit_zh and not sh.get("synth"):  # a compiler-added key shot carries the look
+            stats["flow_missing"] += 1
+            warnings.append(f"FLOW_MISSING:{sid}")
+        if exit_zh and HELD_POSE.search(exit_zh):
+            stats["held_pose"] += 1
+            warnings.append(f"EXIT_HELD_POSE:{sid}")
+        entry_en = _english(ctx, "flow", entry_zh, sid)
+        exit_en = _english(ctx, "flow", exit_zh, sid)
+        carried = not entry_zh and bool(prev_exit)
+        if carried:
+            entry_zh, entry_en = prev_exit, prev_exit_en
+        # ---- response chain: a line after someone else's line says what it answers (directing / review only)
+        if speaker and prev_speaker and prev_speaker != speaker:
+            if flow.get("answer"):
+                stats["lines_answering"] += 1
+            else:
+                stats["response_missing"] += 1
+        # ---- write the shot
+        key_moment = dict(sh.get("key_moment") or {})
+        if key_moment.get("role") == "POV_INSERT":
+            key_moment["seen_en"] = _english(ctx, "key", key_moment.get("seen", ""), sid)
+        block: dict[str, Any] = {
+            "schema": SCHEMA, "scene_id": shot.get("scene_id"),
+            "people": {cid: {"where": state.get("where", ""), "posture": state.get("posture", ""),
+                             **({"where_en": _english(ctx, "blocking", state.get("where", ""), sid)}
+                                if state.get("where") else {})}
+                       for cid, state in start_people.items() if state},
+            "posture_changes": {cid: {"from": a, "to": b} for cid, (a, b) in changes.items()},
+            "props": [_prop_row(ctx, pid, start_props.get(pid) or props[pid], props[pid], sid) for pid in named
+                      if pid in props],
+            "held": [_prop_row(ctx, pid, state, props[pid], sid) for pid, state in start_props.items()
+                     if state.get("holder") in visible and pid not in named],
+            **({"entry": entry_zh} if entry_zh else {}), **({"entry_en": entry_en} if entry_en else {}),
+            **({"exit": exit_zh} if exit_zh else {}), **({"exit_en": exit_en} if exit_en else {}),
+            **({"entry_carried_from": prev_shot} if carried and prev_shot else {}),
+            **({"answers": flow["answer"]} if flow.get("answer") else {}),
+            **({"entrance": entrance} if entrance else {}),
+            **({"key_moment": key_moment} if key_moment else {}),
+        }
+        if index == 0:
+            block["master"] = len([c for c in people if c in present_ids]) >= 2 and \
+                key_moment.get("role") != "POV_INSERT"
+            block["master_people"] = [c for c in people if c in present_ids]
+            if set_zh:
+                block["set"] = set_zh
+                block["set_en"] = {k: _english(ctx, "blocking", v, sid) for k, v in set_zh.items()}
+            set_en = {k: _set_en(ctx, k, v, sid) for k, v in set_zh.items() if k in set_state}
+            names_en = [_prop_name_en(ctx, pid) for pid in dict.fromkeys(list(props) + named)]
+            block["plate_en"] = plate_brief(set_zh, split_set(dict(blocking_raw.get("set") or {}))[1], names_en,
+                                            set_en)
+            if bridge:
+                block["bridge"] = bridge
+                block["bridge_en"] = _english(ctx, "bridge", bridge, sid)
+        end_people = {cid: {**(start_people.get(cid) or {}), **({"posture": changes[cid][1]} if cid in changes else {})}
+                      for cid in visible}
+        scene_places |= {state["place"] for state in props.values() if state.get("place")}
+        end_state = _with_set_desc(_snapshot(end_people, props, set_state, gaze, scene_places), set_zh)
+        block["state"] = {"start": start_state, "end": end_state,
+                          "start_en": state_brief_en(start_state, ctx, sid, pov=key_now.get("role") == "POV_INSERT"),
+                          "start_zh": state_brief_zh(start_state, ctx),
+                          "end_changes_en": state_changes_en(start_state, end_state, ctx, sid),
+                          "holds_en": state_holds_en(start_state, end_state, ctx, sid)}
+        spec["continuity"] = block
+        # the action-in-progress states reach the keyframe (entry) and every exit check (completion)
+        if entry_zh:
+            head = "承上一拍动作：" if carried else "动作进行中："
+            shot["entry_state"] = shot["first_frame_motion_state"] = head + entry_zh.rstrip("。")
+            spec.setdefault("action", {})["start_state"] = shot["entry_state"]
+        if exit_zh:
+            shot["completion_state"] = "收在动作中：" + exit_zh.rstrip("。")
+            spec.setdefault("action", {})["completion_state"] = shot["completion_state"]
+        for holder in (shot, spec.get("action") or {}):
+            ev = holder.get("state_delta_evidence")
+            if isinstance(ev, dict):
+                for row in ev.values():
+                    if isinstance(row, dict):
+                        row.update(entry=shot["entry_state"], exit=shot["completion_state"])
+        if key_moment.get("role") == "POV_INSERT":
+            cam = spec.setdefault("camera_plan", {})
+            cam.update(shot_scale="CLOSE_UP", scale_source="continuity_key_insert")
+            seer_name = ctx.name(key_moment.get("seer") or "")
+            cam["start_framing"] = cam["end_framing"] = f"{seer_name}的视线特写：{key_moment.get('seen') or ''}"
+            if key_moment.get("seen_en"):
+                cam["start_framing_en"] = f"what {ctx.en_name(key_moment.get('seer') or '')} sees: {key_moment['seen_en']}"
+            shot["shot_size"] = "CLOSE_UP"
+            spec["beat_role"] = "INSERT"
+        elif entrance:
+            cam = spec.setdefault("camera_plan", {})
+            cam.update(shot_scale="MEDIUM_WIDE", scale_source="continuity_entrance")
+            shot["shot_size"] = "MEDIUM_WIDE"
+        # the shot's props carry the CURRENT holder / hand (a prop handed over stays in the new hand)
+        refs = spec.get("props") or []
+        for ref in refs:
+            state = start_props.get(ref.get("prop_id")) or props.get(ref.get("prop_id"))
+            if state and state.get("holder"):
+                ref.update(owner_id=state["holder"], owner_name=ctx.name(state["holder"]),
+                           **({"hand": state["hand"]} if state.get("hand") else {}))
+            elif state and state.get("place"):
+                ref.pop("owner_id", None)
+                ref.pop("owner_name", None)
+                ref["place"] = state["place"]
+        known = {r.get("prop_id") for r in refs}
+        for pid in named:
+            if pid not in known:
+                row = ctx.prop_rows.get(pid) or {}
+                state = start_props.get(pid) or props.get(pid) or {}
+                refs.append({"prop": _clean(row.get("name")), "prop_id": pid, "entity_id": pid,
+                             **({"owner_id": state["holder"], "owner_name": ctx.name(state["holder"])}
+                                if state.get("holder") else {}),
+                             **({"hand": state["hand"]} if state.get("hand") else {}),
+                             **({"place": state["place"]} if state.get("place") else {}),
+                             "continuity_staged": True})
+        spec["props"] = refs
+        for cid in entrance:  # the newcomer is on stage from here on (standing unless an action changes it)
+            people.setdefault(cid, {"where": "", "posture": "standing"})
+        prev_exit, prev_exit_en, prev_shot = exit_zh, exit_en, sid
+        if speaker:
+            prev_speaker = speaker
+    # ---- exchanges: >= 2 consecutive lines between two people need >= 1 in-frame listener reaction
+    run: list[dict[str, Any]] = []
+    runs: list[list[dict[str, Any]]] = []
+    for sh, shot in pairs:
+        if sh["kind"] != "dialogue":
+            continue
+        pair = {sh.get("speaker"), (shot.get("prompt_spec") or {}).get("role_semantic_disambiguation", {})
+                .get("dialogue_listener_id")}
+        if run and pair != run[-1]["pair"]:
+            runs.append(run)
+            run = []
+        run.append({"pair": pair, "shot": shot})
+    if run:
+        runs.append(run)
+    for rows in runs:
+        if len(rows) < 2:
+            continue
+        reacted = any(((r["shot"].get("prompt_spec") or {}).get("action") or {}).get("listener_reaction")
+                      and len((r["shot"].get("prompt_spec") or {}).get("cast") or []) >= 2 for r in rows)
+        if not reacted:
+            warnings.append(f"EXCHANGE_NO_LISTENER_REACTION:{rows[0]['shot']['shot_id']}")
+            codes.append("EXCHANGE_NO_LISTENER_REACTION")
+    lines = sum(1 for sh, _ in pairs if sh["kind"] == "dialogue")
+    if stats["flow_missing"] and stats["flow_missing"] > len(pairs) * FLOW_MISSING_SHARE:
+        codes.append("FLOW_MISSING")
+    if stats["held_pose"]:
+        codes.append("EXIT_HELD_POSE")
+    answers_owed = stats["response_missing"] + stats["lines_answering"]
+    if answers_owed >= 2 and stats["response_missing"] > answers_owed * RESPONSE_MISSING_SHARE:
+        warnings.append(f"RESPONSE_CHAIN_UNDECLARED:{num}:{stats['response_missing']}/{answers_owed}")
+        codes.append("RESPONSE_CHAIN_UNDECLARED")
+    if any(w.startswith(("ENTRANCE_UNSHOWN", "BLOCKING_MISSING", "PROP_NAMED_NOT_STAGED")) for w in warnings):
+        codes.extend(w.split(":")[0] for w in warnings
+                     if w.startswith(("ENTRANCE_UNSHOWN", "BLOCKING_MISSING", "PROP_NAMED_NOT_STAGED")))
+    if scene_index > 0 and not bridge:
+        codes.append("SCENE_BRIDGE_MISSING")
+    stats["lines"] = lines
+    return {"warnings": warnings, "codes": list(dict.fromkeys(codes)), "stats": stats}
+
+
+def split_set(raw: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
+    """{key: '石阶顶上的木门·关'} -> ({key: '石阶顶上的木门'}, {key: 'closed'}); a door / window without a state word is
+    closed (the default state; the location plate is drawn that way)."""
+    desc, state = {}, {}
+    for key, value in raw.items():
+        parts = [p.strip() for p in re.split(r"\s*[·•]\s*", str(value or "")) if p.strip()]
+        word = next((SET_STATES[p] for p in parts if p in SET_STATES), "")
+        desc[key] = "·".join(p for p in parts if p not in SET_STATES)
+        if word or "门" in key or "窗" in key or "door" in key.lower():
+            state[key] = word or "closed"
+    return desc, state
+
+
+def gaze_targets(visible: list[str], *, speaker: str, listener: str, key_moment: dict[str, Any], override: str,
+                 ctx: Ctx, subject: str = "") -> dict[str, dict[str, str]]:
+    """{cid: {kind: person|prop, id}}: where each person in frame looks -- never the lens unless the writer says so
+    (``看=阿拾:镜头``).  Default: the speaker at the listener, everyone else at the speaker, a point-of-view seer at
+    the thing seen; ``@接 看=阿拾:铜镜;陈七:阿拾`` overrides."""
+    out: dict[str, dict[str, str]] = {}
+    for cid in visible:
+        others = [c for c in visible if c != cid]
+        if key_moment.get("role") == "POV_INSERT" and cid == key_moment.get("seer"):
+            pid = ctx.prop_id(key_moment.get("prop") or "")
+            out[cid] = {"kind": "prop", "id": pid} if pid else {"kind": "thing", "id": ""}
+        elif cid == speaker and listener and listener != speaker:
+            out[cid] = {"kind": "person", "id": listener}
+        elif speaker and cid != speaker:
+            out[cid] = {"kind": "person", "id": speaker}
+        elif others:
+            out[cid] = {"kind": "person", "id": (subject if subject in others else others[0])}
+    for part in GAZE_SPLIT.split(str(override or "")):
+        who, sep, what = part.replace("：", ":").replace("→", ":").replace("=", ":").partition(":")
+        cid = ctx.resolve(who.strip()) if sep else ""
+        if not cid:
+            continue
+        what = what.strip()
+        if what in ("镜头", "观众", "camera", "lens"):
+            out[cid] = {"kind": "lens", "id": ""}
+        elif ctx.resolve(what):
+            out[cid] = {"kind": "person", "id": ctx.resolve(what)}
+        elif ctx.prop_id(what):
+            out[cid] = {"kind": "prop", "id": ctx.prop_id(what)}
+    return out
+
+
+def _snapshot(people: dict[str, dict[str, str]], props: dict[str, dict[str, str]], set_state: dict[str, str],
+              gaze: dict[str, dict[str, str]], places: set[str]) -> dict[str, Any]:
+    used = {state.get("place") for state in props.values() if state.get("place")}
+    return {"people": {cid: {"where": state.get("where", ""), "posture": state.get("posture", ""),
+                             **({"gaze": gaze[cid]} if cid in gaze else {})} for cid, state in people.items()},
+            "props": {pid: {k: v for k, v in state.items() if v} for pid, state in props.items()},
+            "set": dict(set_state), "empty_places": sorted(p for p in places if p and p not in used)}
+
+
+def _with_set_desc(state: dict[str, Any], desc: dict[str, str]) -> dict[str, Any]:
+    state["set_desc"] = {k: desc.get(k, "") for k in state.get("set") or {}}
+    return state
+
+
+def _prop_name_en(ctx: Ctx, pid: str) -> str:
+    row = ctx.prop_rows.get(pid) or {}
+    name = _clean(row.get("name_en")) or _clean(row.get("description_en")).split(",")[0]
+    return re.sub(r"^(?:a|an|the)\s+", "", name, flags=re.I) or "prop"
+
+
+def _target_en(ctx: Ctx, target: dict[str, str]) -> str:
+    if target.get("kind") == "person":
+        return ctx.en_name(target["id"])
+    if target.get("kind") == "prop" and target.get("id"):
+        return "the " + _prop_name_en(ctx, target["id"])
+    return ""
+
+
+def _target_zh(ctx: Ctx, target: dict[str, str]) -> str:
+    if target.get("kind") == "person":
+        return ctx.name(target["id"])
+    if target.get("kind") == "prop" and target.get("id"):
+        return _clean((ctx.prop_rows.get(target["id"]) or {}).get("name"))
+    return ""
+
+
+def _set_en(ctx: Ctx, key: str, desc: str, where: str) -> str:
+    return _english(ctx, "blocking", desc, where) if desc else ("the door" if "门" in key else key)
+
+
+_LYING = re.compile(r"^(?:lying|standing|resting)\s+", re.I)
+
+
+def state_brief_en(state: dict[str, Any], ctx: Ctx, where: str, *, pov: bool = False) -> list[str]:
+    """The START (or any) state as plain English facts for the start-frame image edit, the pre-video check and the H3
+    prompt: positions / posture / facing + gaze target, every prop's holder or place, places that are EMPTY, the set
+    (door) state.  No inner state, no spoken words."""
+    out: list[str] = []
+    if not pov:
+        for cid, row in (state.get("people") or {}).items():
+            label = ctx.en_name(cid)
+            where_en = _english(ctx, "blocking", row.get("where", ""), where).rstrip(".")
+            posture = POSTURE_EN.get(row.get("posture") or "", "")
+            target = row.get("gaze") or {}
+            if target.get("kind") == "lens":
+                look = "looking straight into the camera"
+            else:
+                tgt = _target_en(ctx, target)
+                look = (f"head and shoulders turned three-quarter toward {tgt}, eyes on {tgt}, not looking at the camera"
+                        if tgt else "eyes away from the camera")
+            place = where_en if where_en else posture
+            if posture and where_en and posture.split()[0] not in where_en.lower():
+                place = f"{posture}, {where_en}"
+            out.append(f"{label} is {place + ', ' if place else ''}{look}")
+    for pid, row in (state.get("props") or {}).items():
+        name = _prop_name_en(ctx, pid)
+        if row.get("holder"):
+            out.append(f"{ctx.en_name(row['holder'])}'s {_hand(row.get('hand'))} holds the {name}")
+        elif row.get("place"):
+            out.append(f"the {name} is {_english(ctx, 'place', row['place'], where).rstrip('.')}")
+    for key, value in (state.get("set") or {}).items():
+        noun = _set_en(ctx, key, (state.get("set_desc") or {}).get(key, ""), where)
+        noun = re.sub(r"^(?:a|an|the)\s+", "", noun.rstrip("."), flags=re.I)
+        out.append(f"the {noun} is {value}" + (" -- shut, nobody in it" if value == "closed" else ""))
+    for place in state.get("empty_places") or []:
+        place_en = _english(ctx, "place", place, where).rstrip(".")
+        place_en = _LYING.sub("", place_en)
+        if place_en:
+            out.append(f"nothing at all is {place_en} (it is empty)")
+    return out
+
+
+def state_brief_zh(state: dict[str, Any], ctx: Ctx) -> list[str]:
+    out: list[str] = []
+    for cid, row in (state.get("people") or {}).items():
+        target = row.get("gaze") or {}
+        look = "直视镜头" if target.get("kind") == "lens" else (
+            f"侧身朝向{_target_zh(ctx, target)}，视线落在{_target_zh(ctx, target)}，不看镜头" if _target_zh(ctx, target)
+            else "不看镜头")
+        out.append(f"{ctx.name(cid)}{row.get('where') or ''}，{look}")
+    for pid, row in (state.get("props") or {}).items():
+        name = _clean((ctx.prop_rows.get(pid) or {}).get("name"))
+        hand = {"left": "左手", "right": "右手", "both": "双手"}.get(row.get("hand") or "", "手")
+        out.append(f"{name}在{ctx.name(row['holder'])}{hand}里" if row.get("holder") else f"{name}在{row.get('place')}")
+    out += [f"{(state.get('set_desc') or {}).get(k) or k}{SET_STATES_ZH.get(v, v)}" for k, v in
+            (state.get("set") or {}).items()]
+    out += [f"{p}空着，什么都没有" for p in state.get("empty_places") or []]
+    return out
+
+
+def state_changes_en(start: dict[str, Any], end: dict[str, Any], ctx: Ctx, where: str) -> list[str]:
+    """What is different at the END: a door that opened / closed, a prop that moved (so the next shot starts there)."""
+    out: list[str] = []
+    for key, value in (end.get("set") or {}).items():
+        if (start.get("set") or {}).get(key) != value:
+            noun = re.sub(r"^(?:a|an|the)\s+", "", _set_en(ctx, key, (end.get("set_desc") or {}).get(key, ""),
+                                                             where).rstrip("."), flags=re.I)
+            out.append(f"the {noun} is {value} by the end")
+    for pid, row in (end.get("props") or {}).items():
+        if (start.get("props") or {}).get(pid) != row:
+            name = _prop_name_en(ctx, pid)
+            if row.get("holder"):
+                out.append(f"the {name} ends in {ctx.en_name(row['holder'])}'s {_hand(row.get('hand'))}")
+            elif row.get("place"):
+                out.append(f"the {name} ends {_english(ctx, 'place', row['place'], where).rstrip('.')}")
+    return out
+
+
+def state_holds_en(start: dict[str, Any], end: dict[str, Any], ctx: Ctx, where: str) -> list[str]:
+    """Set items (doors / windows) that do NOT change in the shot: stated as holding for the whole clip (lab E20 v2
+    2026-11-30: a door H3 opened by itself at the end of S04-01 was shut again at the start of S04-02)."""
+    out = []
+    for key, value in (start.get("set") or {}).items():
+        if (end.get("set") or {}).get(key) == value:
+            noun = re.sub(r"^(?:a|an|the)\s+", "", _set_en(ctx, key, (start.get("set_desc") or {}).get(key, ""),
+                                                             where).rstrip("."), flags=re.I)
+            out.append(f"the {noun} stays {value} for the whole clip")
+    return out
+
+
+def plate_brief(scene_set: dict[str, str], set_state: dict[str, str], prop_names_en: list[str],
+                set_en: dict[str, str] | None = None) -> str:
+    """The location plate: the empty room -- no people, NO movable props, every door / window in its default state;
+    props and doors are added per shot from the ledger (the plate never carries a later prop layout)."""
+    doors = [f"the {(set_en or {}).get(k) or 'door'} is {v}" for k, v in set_state.items()]
+    return ("Empty location plate: no people and none of the movable props"
+            + (f" ({', '.join(prop_names_en)})" if prop_names_en else "")
+            + " -- shelves and tables bare except fixed furniture; "
+            + ("; ".join(doors) + "." if doors else "doors in their closed default state."))
+
+
+def _prop_row(ctx: Ctx, pid: str, start: dict[str, str], end: dict[str, str], where: str) -> dict[str, Any]:
+    row = ctx.prop_rows.get(pid) or {}
+    desc_en = _clean(row.get("description_en")) or (
+        _english(ctx, "prop", _clean(row.get("description") or row.get("name")), pid))
+    out = {"prop_id": pid, "name": _clean(row.get("name")), **({"what_en": desc_en} if desc_en else {}),
+           "start": {k: v for k, v in start.items() if v}, "end": {k: v for k, v in end.items() if v}}
+    for key, state in (("start", start), ("end", end)):
+        if state.get("place"):
+            out[key]["place_en"] = _english(ctx, "place", state["place"], where)
+    return out
+
+
+# =========================================================================== English rendering (H3)
+def _hand(value: str) -> str:
+    return HAND_EN.get(str(value or ""), "hand")
+
+
+def _what(row: dict[str, Any]) -> str:
+    what = _clean(row.get("what_en")) or "the prop"
+    what = re.sub(r"^(?:a|an|the)\s+", "", what, flags=re.I)
+    return "the " + what[:1].lower() + what[1:]
+
+
+def prop_sentence(rows: list[dict[str, Any]], labels: dict[str, str]) -> str:
+    """'The same objects all through: Ashi's right hand holds the dark incense beads; the bronze hand mirror lies
+    face down on the table.' -- where each staged prop is at the first frame (holder / hand, else its place)."""
+    parts = []
+    for row in rows:
+        start = row.get("start") or {}
+        holder = labels.get(start.get("holder") or "")
+        if holder:
+            parts.append(f"{holder}'s {_hand(start.get('hand'))} holds {_what(row)}")
+        elif start.get("place_en"):
+            parts.append(f"{_what(row)} is {start['place_en'].rstrip('.')}")
+    if not parts:
+        return ""
+    return ("Each object stays the same single object, with the same shape, from the first frame to the last: "
+            + "; ".join(parts) + ".")
+
+
+def blocking_sentence(block: dict[str, Any], labels: dict[str, str]) -> str:
+    rows = []
+    for cid, state in (block.get("people") or {}).items():
+        label = labels.get(cid)
+        where = _clean(state.get("where_en")).rstrip(".")
+        if label and where:
+            rows.append(f"{label} is {where[:1].lower() + where[1:]}" if not where.lower().startswith(
+                label.lower()) else where)
+    return ("Positions in the room: " + "; ".join(rows) + ".") if rows else ""
+
+
+def posture_sentence(block: dict[str, Any], labels: dict[str, str]) -> str:
+    """Specific posture continuity in place of the generic hold: who stays seated / standing, and the ONE posture
+    change an action makes (the blocking state's own)."""
+    stays, moves = [], []
+    changes = block.get("posture_changes") or {}
+    for cid, state in (block.get("people") or {}).items():
+        label = labels.get(cid)
+        if not label:
+            continue
+        if cid in changes:
+            to = POSTURE_EN.get(changes[cid].get("to") or "", "")
+            if to:
+                moves.append(f"{label} goes from {POSTURE_EN.get(changes[cid].get('from') or '', 'the first-frame pose')}"
+                             f" to {to} during the clip")
+            continue
+        stay = POSTURE_STAY_EN.get(state.get("posture") or "")
+        if stay:
+            stays.append(f"{label} {stay}")
+    text = "; ".join(moves + stays)
+    return (text + "; nobody else changes posture.") if text else ""
+
+
+def ledger_own_start_units(units: list[dict[str, Any]], contract: dict[str, Any]) -> set[str]:
+    """Video units whose first shot opens on its own ledger-checked keyframe (``start_frame_source:
+    LEDGER_KEYFRAME``): the S6 wave must not bind the previous unit's tail as their start frame."""
+    source = {}
+    for shot in (contract or {}).get("shots") or []:
+        block = ((shot.get("prompt_spec") or {}).get("continuity") or {}) if isinstance(shot, dict) else {}
+        if block.get("start_frame_source"):
+            source[str(shot.get("shot_id"))] = block["start_frame_source"]
+    out = set()
+    for unit in units or []:
+        ids = [str(x) for x in unit.get("editorial_shot_ids") or unit.get("shot_ids") or []]
+        chunk = unit.get("scene_chunk") if str(unit.get("h3_unit_model") or "") == "SCENE_CHUNK" else None
+        if chunk:  # SCENE_CHUNK: only a chain's first chunk opens on its own ledger keyframe
+            if int(chunk.get("chunk_index") or 1) == 1:
+                out.add(str(unit.get("unit_id")))
+            continue
+        if ids and source.get(ids[0]) == "LEDGER_KEYFRAME":
+            out.add(str(unit.get("unit_id")))
+    return out
+
+
+def ledger_tail_sources(units: list[dict[str, Any]], contract: dict[str, Any]) -> dict[str, str]:
+    """{unit_id: unit whose real tail it opens on} for ``PREVIOUS_TAIL`` shots that continue across a point-of-view
+    cutaway (the source is not the immediately previous unit)."""
+    tail_of = {}
+    for shot in (contract or {}).get("shots") or []:
+        block = ((shot.get("prompt_spec") or {}).get("continuity") or {}) if isinstance(shot, dict) else {}
+        if block.get("start_frame_source") == "PREVIOUS_TAIL" and block.get("start_frame_tail_of"):
+            tail_of[str(shot.get("shot_id"))] = str(block["start_frame_tail_of"])
+    unit_of_last = {}
+    for unit in units or []:
+        ids = [str(x) for x in unit.get("editorial_shot_ids") or unit.get("shot_ids") or []]
+        if ids:
+            unit_of_last[ids[-1]] = str(unit.get("unit_id"))
+    out = {}
+    for unit in units or []:
+        ids = [str(x) for x in unit.get("editorial_shot_ids") or unit.get("shot_ids") or []]
+        if str(unit.get("h3_unit_model") or "") == "SCENE_CHUNK":
+            continue  # a chunk opens on the previous chunk of its chain (the grouping predecessor)
+        if ids and tail_of.get(ids[0]) in unit_of_last:
+            out[str(unit.get("unit_id"))] = unit_of_last[tail_of[ids[0]]]
+    return out
+
+
+CONTINUOUS_MOTION = ("The movement is continuous from the first frame to the last; nobody settles into a still pose, "
+                     "and the clip ends while the motion is still under way.")

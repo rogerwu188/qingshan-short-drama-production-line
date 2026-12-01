@@ -142,7 +142,9 @@ def plan(editorial: dict[str, Any], keyframe_dir: Path, *, episode: str, runtime
         people, _, shot_id, frame, spec = sorted(row["candidates"], key=lambda c: (c[0], c[1]))[0]
         out.append({"location_id": location, "scene_ids": row["scene_ids"], "source_shot_id": shot_id,
                     "source_keyframe": str(frame), "source_keyframe_sha256": sha256_file(frame),
-                    "people_in_source": people, "location_words": _location_words(spec)})
+                    "people_in_source": people, "location_words": _location_words(spec),
+                    **({"plate_en": _plate_en(editorial, row["scene_ids"])} if _plate_en(editorial, row["scene_ids"])
+                       else {})})
     return out
 
 
@@ -158,10 +160,21 @@ def _location_words(spec: dict[str, Any]) -> str:
     return "" if any("㐀" <= ch <= "鿿" for ch in words) else words
 
 
+def _plate_en(editorial: dict[str, Any], scene_ids: list[str]) -> str:
+    """CONTINUITY_V1 STATE_LEDGER: the scene's empty-plate brief (no movable props, doors in their default state)."""
+    for shot in editorial.get("shots") or []:
+        spec = shot.get("prompt_spec") if isinstance(shot, dict) and isinstance(shot.get("prompt_spec"), dict) else {}
+        block = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
+        if block.get("plate_en") and str(shot.get("scene_id") or "") in scene_ids:
+            return str(block["plate_en"])
+    return ""
+
+
 def still_prompt(row: dict[str, Any]) -> str:
     place = f" The place is the {row['location_words']}." if row.get("location_words") else ""
     return ("Edit this image: show exactly the same place -- the same architecture, furniture, set dressing, materials, "
             "light, time of day and camera position -- with every person removed, as an empty location plate." + place
+            + (f" {row['plate_en']}" if row.get("plate_en") else "")
             + " No people, no figures, no hands or body parts, no reflections of people, no text, letters, captions or "
             "logos. Keep the period of the place exactly as shown; add no modern object. Keep the image's own visual "
             "style and light.")
@@ -330,9 +343,130 @@ def _image_client(engine_root: Path):
     return hopsapi_image_client
 
 
+# =========================================================================== SCENE_CHUNK angle plates
+#: SCENE_CHUNK (tools/h3_scene_chunk.py, lab E20 v4 2026-11-30): beside the empty master, each location gets a small
+#: set of angle plates -- gpt-image-2 edits of the master from other camera positions, consistency-checked by a VLM
+#: (the v4 reverse plate invented a pillar and an arch and was rejected).  A chunk only plans shots toward a covered
+#: direction and names "the same room as <Picture n>" in every shot.  ``NALU_PLATE_ANGLES`` (comma list) overrides.
+ANGLE_ROLE = "SCENE_ANGLE_PLATE"
+DEFAULT_ANGLES = ("SIDE", "CLOSE")
+ANGLE_COMMON = (" It is exactly the same room as image 1: the same walls, floor and ceiling materials, the same fixed "
+                "furniture, the same doors and windows, the same light sources, light and colour.  Do not add any "
+                "architecture that image 1 does not show (no new pillars, arches, doors, windows or walls).  Empty: no "
+                "people, no hands, no movable objects except what image 1 shows fixed in place.  Vertical 9:16 "
+                "photorealistic film still in the same style as image 1.  Nothing is written anywhere.")
+ANGLE_PROMPTS = {
+    "SIDE": ("New camera angle in the room of image 1: the camera stands at the left side of the room and looks right, "
+             "across the middle of the room, at the side wall on the right of image 1's view; the far end of image "
+             "1's view is just visible at the left edge, far back."),
+    "REVERSE": ("New camera angle in the room of image 1: the camera stands at the far end of image 1's view and "
+                "looks back toward where image 1's camera stood."),
+    "CLOSE": ("New camera angle in the room of image 1: a close, slightly high view of the main work surface or table "
+              "of image 1 (the main set piece in the middle of the room), the room soft behind it."),
+}
+CONSISTENCY_PROMPT = (
+    "Image 1 is the master view of an empty film set.  Image 2 should be the SAME room from another camera angle.  "
+    "Check: same wall / floor materials and colours, same fixed furniture, same light and colour temperature, nothing "
+    "added that image 1 does not support (an extra pillar, arch, door, window or wall), no people, no text.  Answer "
+    "ONLY JSON {\"same_room\": true|false, \"problems\": \"...\"}.")
+
+
+def angle_list(environ: dict[str, str] | None = None) -> list[str]:
+    env = os.environ if environ is None else environ
+    raw = str(env.get("NALU_PLATE_ANGLES") or "").strip()
+    picked = [a.strip().upper() for a in raw.split(",") if a.strip()] if raw else list(DEFAULT_ANGLES)
+    return [a for a in picked if a in ANGLE_PROMPTS]
+
+
+def angle_plates(location_id: str, *, episode: str, runtime_root: Path | str) -> dict[str, Path]:
+    """{angle: path} of READY (consistency-checked) angle plates whose bytes match the registry."""
+    row = ((read_json(registry_path(runtime_root, episode), {}) or {}).get("locations") or {}).get(str(location_id))
+    out: dict[str, Path] = {}
+    for angle, plate in ((row or {}).get("angles") or {}).items() if isinstance(row, dict) else []:
+        if not isinstance(plate, dict) or plate.get("status") != READY:
+            continue
+        path = Path(str(plate.get("path") or ""))
+        if path.is_file() and plate.get("sha256") and sha256_file(path) == plate["sha256"]:
+            out[str(angle)] = path
+    return out
+
+
+def angles_plan(episode: str, runtime_root: Path | str, environ: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """Angle plates still owed: every location with a READY master still and no final angle row."""
+    registry = read_json(registry_path(runtime_root, episode), {}) or {}
+    out = []
+    for location, row in (registry.get("locations") or {}).items():
+        master = registered_still(location, episode=episode, runtime_root=runtime_root)
+        if master is None:
+            continue
+        for angle in angle_list(environ):
+            done = ((row.get("angles") or {}).get(angle) or {}).get("status") in (READY, "REJECTED", "FAILED",
+                                                                                  "RESPONSE_LOST")
+            if not done:
+                out.append({"location_id": location, "angle": angle, "master": str(master),
+                            "master_sha256": sha256_file(master)})
+    return out
+
+
+def consistency_check(master: Path, plate: Path, environ: dict[str, str] | None = None) -> dict[str, Any]:
+    """VLM: is ``plate`` the same room as ``master``?  A check that cannot run never rejects."""
+    try:
+        import gemini_video_review as _gvr  # noqa: PLC0415
+        import storyboard_review as _sbr  # noqa: PLC0415
+        env = dict(os.environ if environ is None else environ)
+        key, _src = _gvr.resolve_key(env)
+        if not key:
+            return {"status": "NOT_MEASURED", "reason": "NO_KEY"}
+        answer = _sbr.call_vlm([{"text": CONSISTENCY_PROMPT}, _sbr.image_part(_sbr.jpeg_bytes(master)),
+                                _sbr.image_part(_sbr.jpeg_bytes(plate))], model=_sbr.DEFAULT_MODEL, res="DEFAULT",
+                               key=key, base_url=env.get("HOPSAPI_BASE_URL") or _gvr.DEFAULT_BASE_URL)
+        if answer.get("status") != "OK":
+            return {"status": "NOT_MEASURED", "reason": answer.get("status"), "credits": answer.get("credits")}
+        verdict = _sbr.parse_json(answer.get("text") or "")
+        return {"status": "PASS" if verdict.get("same_room") is True else "FAIL",
+                "problems": str(verdict.get("problems") or "")[:300], "credits": answer.get("credits")}
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "NOT_MEASURED", "reason": f"{type(exc).__name__}: {str(exc)[:160]}"}
+
+
+def generate_angles(rows: list[dict[str, Any]], registry: dict[str, Any], *, client: Any, engine_root: Path,
+                    out_dir: Path, episode: str, save: Callable[[], None], wait_seconds: float = DEFAULT_WAIT_SECONDS,
+                    check: Callable[[Path, Path], dict[str, Any]] = consistency_check) -> list[dict[str, Any]]:
+    """One gpt-image-2 edit of the master per (location, angle), through the durable single-image path; a READY
+    plate is kept only when the consistency check does not FAIL."""
+    results = []
+    for row in rows:
+        location, angle = row["location_id"], row["angle"]
+        entry = registry.setdefault("locations", {}).setdefault(location, {})
+        sub = registry.setdefault("angle_jobs", {})
+        job_reg = {"locations": sub}
+        key = f"{location}#{angle}"
+        out_path = out_dir / f"{episode}_{safe_key(location)}_ANGLE_{angle}.png"
+        job_row = {"location_id": key, "scene_ids": entry.get("scene_ids") or [], "source_shot_id": "",
+                   "source_keyframe": row["master"], "source_keyframe_sha256": row["master_sha256"]}
+        result = generate_one(job_row, job_reg, client=client, engine_root=engine_root, out_dir=out_dir,
+                              episode=episode, wait_seconds=wait_seconds, save=save,
+                              prompt=ANGLE_PROMPTS[angle] + ANGLE_COMMON,
+                              task_key=f"{TASK_PREFIX}__{safe_key(location)}__angle_{angle.lower()}",
+                              out_path=out_path, intent_extra={"scene_location_angle_plate": True,
+                                                               "location_id": location, "angle": angle})
+        plate = {"status": result["status"], "task_id": result.get("task_id")}
+        if result["status"] == READY:
+            verdict = check(Path(row["master"]), out_path)
+            plate.update(path=str(out_path), sha256=sha256_file(out_path), consistency=verdict,
+                         status=READY if verdict.get("status") != "FAIL" else "REJECTED",
+                         cost_credits=result.get("cost_credits"))
+        elif result["status"] in ("PENDING", "SUBMITTED", "DOWNLOAD_PENDING"):
+            plate["status"] = "SUBMITTED"
+        entry.setdefault("angles", {})[angle] = plate
+        save()
+        results.append({"location_id": location, "angle": angle, **plate})
+    return results
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("command", choices=("plan", "generate"))
+    parser.add_argument("command", choices=("plan", "generate", "angles-plan", "angles"))
     parser.add_argument("--episode", required=True)
     parser.add_argument("--editorial", required=True)
     parser.add_argument("--keyframe-dir", required=True)
@@ -346,6 +480,27 @@ def main(argv: list[str] | None = None) -> int:
     library = read_json(Path(args.asset_library), {}) if args.asset_library else {}
     reg_path = registry_path(args.runtime_root, args.episode)
     registry = read_json(reg_path, {}) or {"schema": SCHEMA, "policy": POLICY, "episode": args.episode, "locations": {}}
+    if args.command in ("angles-plan", "angles"):  # SCENE_CHUNK angle plates of every READY master
+        rows = angles_plan(args.episode, args.runtime_root)[:max(0, args.max * 3)]
+        if args.command == "angles-plan" or not rows:
+            print(json.dumps({"schema": SCHEMA, "status": "PLANNED", "episode": args.episode, "rows": rows,
+                              "images": len(rows)}, ensure_ascii=False))
+            return 0
+        engine = Path(args.engine_root)
+        client = _image_client(engine)
+        if client.resolve_image_provider().get("provider") != client.PROVIDER_HOPSAPI:
+            print(json.dumps({"schema": SCHEMA, "status": "SKIPPED_PROVIDER_NOT_HOPSAPI"}))
+            return 0
+        out_dir = stills_dir(args.runtime_root, args.episode)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        results = generate_angles(rows, registry, client=client, engine_root=engine, out_dir=out_dir,
+                                  episode=args.episode, wait_seconds=args.wait_seconds,
+                                  save=lambda: atomic_json(reg_path, registry))
+        registry["updated_at"] = utc_now()
+        atomic_json(reg_path, registry)
+        print(json.dumps({"schema": SCHEMA, "status": "DONE", "episode": args.episode, "results": results},
+                         ensure_ascii=False))
+        return 3 if any(r.get("status") == "RESPONSE_LOST" for r in results) else 0
     pending = [loc for loc, row in (registry.get("locations") or {}).items()
                if isinstance(row, dict) and row.get("status") in {"SUBMITTING", "SUBMITTED"}]
     rows = plan(editorial, Path(args.keyframe_dir), episode=args.episode, runtime_root=args.runtime_root,

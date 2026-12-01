@@ -106,6 +106,36 @@ def _anchor_shots(rows: list[dict[str, Any]], *, include_opening: bool = True) -
     return selected, identity_reanchor, prop_reanchor
 
 
+#: boundary failures that describe a cut between two separately generated takes; a chunk boundary is a planned
+#: continuation of one scene (the next chunk opens on the previous chunk's real last frame)
+_CHUNK_IGNORED_FAILURES = ("UNMOTIVATED_VIDEO_UNIT_CAMERA_CHANGE", "FALSE_EVENT_BREAK_WITHOUT_AUTHORITY")
+
+
+def scene_chunk_boundary(boundary: dict[str, Any], previous_unit: dict[str, Any] | None, unit: dict[str, Any],
+                         chunk: dict[str, Any]) -> dict[str, Any]:
+    """SCENE_CHUNK (tools/h3_scene_chunk.py): chunk 1 of a chain is a NEW_EVENT_ANCHOR (its own ledger keyframe);
+    chunk k > 1 is a HARD_CONTINUATION of chunk k-1 (opens pixel-exactly on its real last frame)."""
+    out = deepcopy(boundary)
+    # chunk 1, or a later chunk whose predecessor tail S6 rejected (IMPOSSIBLE_FRAME): its own ledger keyframe
+    first = (int(chunk.get("chunk_index") or 1) == 1 or previous_unit is None
+             or unit.get("start_frame_source") == TAIL_REJECTED_START_FRAME_SOURCE)
+    same_chain = previous_unit is not None and (previous_unit.get("scene_chunk") or {}).get("chain_id") == chunk.get(
+        "chain_id")
+    if first or not same_chain:
+        out.update(boundary_class="NEW_EVENT_ANCHOR", opening_source="NEW_EVENT_GENERATED_KEYFRAME",
+                   same_continuous_event=False,
+                   camera_transition={"change_required": False, "mode": "ESTABLISH_NEW_EVENT"})
+    else:
+        out.update(boundary_class="HARD_CONTINUATION", opening_source="PREVIOUS_UNIT_REAL_FINAL_FRAME",
+                   previous_unit_id=previous_unit.get("unit_id"), same_continuous_event=True,
+                   camera_transition={"change_required": False, "mode": "PIXEL_CONTINUATION",
+                                      "state_inheritance_survives_camera_change": True})
+    out["failures"] = [f for f in out.get("failures") or [] if not str(f).startswith(_CHUNK_IGNORED_FAILURES)]
+    out["status"] = "FAIL" if out["failures"] else "PASS"
+    out["scene_chunk"] = {"chain_id": chunk.get("chain_id"), "chunk_index": chunk.get("chunk_index")}
+    return out
+
+
 def build(grouping: dict[str, Any], editorial: dict[str, Any], keyframe_dir: Path,
           full_grouping: dict[str, Any] | None = None) -> dict[str, Any]:
     """Build the anchor plan for a grouping (a full plan, or one rolling wave of it).
@@ -150,6 +180,9 @@ def build(grouping: dict[str, Any], editorial: dict[str, Any], keyframe_dir: Pat
         if internal_chain["status"] == "FAIL":
             raise ValueError(";".join(internal_chain["failures"]))
         boundary = classify_boundary(previous_unit, unit)
+        chunk = unit.get("scene_chunk") if str(unit.get("h3_unit_model") or "") == "SCENE_CHUNK" else None
+        if chunk:
+            boundary = scene_chunk_boundary(boundary, previous_unit, unit, chunk)
         if boundary["status"] != "PASS":
             raise ValueError(";".join(boundary["failures"]))
         action_continuity = unit_action_continuity_contract.evaluate(previous_unit, unit)
@@ -181,6 +214,12 @@ def build(grouping: dict[str, Any], editorial: dict[str, Any], keyframe_dir: Pat
         anchor_shots, identity_reanchor, prop_reanchor = _anchor_shots(
             rows, include_opening=independent_opening
         )
+        if chunk:
+            # SCENE_CHUNK: one start frame per call (chunk 1: its own ledger keyframe; later chunks: the previous
+            # chunk's real tail); faces come from the identity plates, the room from the location plates, so no
+            # mid-chunk keyframe is drawn (<= 5 pictures per call)
+            anchor_shots = anchor_shots[:1] if independent_opening else []
+            identity_reanchor = prop_reanchor = False
         paths = [_latest_keyframe(keyframe_dir, shot_id) for shot_id in anchor_shots]
         missing.extend(shot_id for shot_id, path in zip(anchor_shots, paths) if not path.is_file())
         previous_final = unit.get("previous_unit_final_frame") or {}

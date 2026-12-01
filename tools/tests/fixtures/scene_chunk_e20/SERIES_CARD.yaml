@@ -1,0 +1,38 @@
+{
+ "premise": "一个被旧伤和旧名困住的女人，用一场疼痛换掉身份，再把新身份变成棋局。",
+ "engine": "把换皮当作重生仪式，把每一次克制都演成反击。",
+ "characters": [
+  {
+   "id": "CHAR-ASHI",
+   "name": "阿拾",
+   "voice": "句子短，冷静克制，偶尔用极轻的反问压住对方",
+   "verbal_habit": "只用“无妨”截断劝阻",
+   "signature_business": "捻沉香佛珠，一颗一颗不乱",
+   "signature_prop": "沉香佛珠"
+  },
+  {
+   "id": "CHAR-CHENQI",
+   "name": "陈七",
+   "voice": "低声直问，称呼谨慎，话到嘴边会先停半拍",
+   "verbal_habit": "每次称呼前先说“姑娘”",
+   "signature_business": "在阴影边角攥紧拳又放开",
+   "signature_prop": "黑布伞"
+  },
+  {
+   "id": "CHAR-LEATHER",
+   "name": "缺耳老叟",
+   "voice": "词少、像报尺寸一样平直，问句落地很重",
+   "verbal_habit": "只用两个字报出关键结论",
+   "signature_business": "用指腹检查材料边缘",
+   "signature_prop": "打磨铜镜"
+  },
+  {
+   "id": "CHAR-NARRATOR",
+   "name": "旁白",
+   "voice": "低沉简短，只说可见事实和余波",
+   "verbal_habit": "每段只落一句判断",
+   "signature_business": "在动作停下时才开口",
+   "signature_prop": "无"
+  }
+ ]
+}

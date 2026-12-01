@@ -71,6 +71,7 @@ def load_engine(engine: Path) -> dict[str, Any]:
     for name in ("screenplay_compile", "director_pass"):
         mods[name] = importlib.import_module(name)
     mods["renderer"] = importlib.import_module("tools.h3_provider_prompt_renderer")
+    mods["chunk"] = importlib.import_module("tools.h3_scene_chunk")
     mods["english_schema"] = importlib.import_module("tools.h3_provider_english_contract").SCHEMA
     return mods
 
@@ -231,6 +232,8 @@ def _label(contract: dict[str, Any], cid: str) -> str:
 def _framing(spec: dict[str, Any], labels: dict[str, str]) -> str:
     cam = spec.get("camera_plan") or {}
     scale = SCALE_EN.get(str(cam.get("shot_scale") or ""), "Medium shot")
+    if cam.get("start_framing_en"):  # CONTINUITY_V1 point-of-view insert: S2 translates the compiler's framing
+        return f"{scale}, vertical frame: {cam['start_framing_en']}"
     faces = [labels[c["character_id"]] for c in spec.get("cast") or [] if c.get("face_visibility") != "BACK_AND_SHOULDERS_ONLY"]
     backs = [labels[c["character_id"]] for c in spec.get("cast") or [] if c.get("face_visibility") == "BACK_AND_SHOULDERS_ONLY"]
     text = f"{scale}, vertical frame: {' and '.join(faces) or 'the subject'} facing camera"
@@ -341,6 +344,109 @@ def lab_unit(contract: dict[str, Any], shot: dict[str, Any], lab_cfg: dict[str, 
     return unit, plan
 
 
+def lab_chunk_unit(contract: dict[str, Any], row: dict[str, Any], lab_cfg: dict[str, Any], english_schema: str,
+                   ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """SCENE_CHUNK: one production-shaped unit per chunk (h3_scene_chunk.plan_chunks row): references = the chunk's
+    start frame (``chunk_first_frames.<n>`` else the first shot's ``first_frames``), the faces of everyone in the
+    chunk (speakers first), then the location plates (``plates``: {MASTER: path, SIDE: path}) up to 5 pictures; one
+    voice per speaker.  Returns (unit, plan, inputs) -- inputs = the files ``run`` uploads, in request order."""
+    shots = {s["shot_id"]: s for s in contract["shots"]}
+    group = [shots[sid] for sid in row["shot_ids"]]
+    n = f"{row['chain_id'].split('-')[-1]}-{row['chunk_index']}"
+    uid = f"{EP}-VU-{n}"
+    chars = lab_cfg.get("characters") or {}
+    specs = []
+    for shot in group:
+        spec = copy.deepcopy(shot["prompt_spec"])
+        spec["shot_id"] = shot["shot_id"]
+        spec["dialogue"] = shot.get("dialogue") or ""
+        specs.append(spec)
+    speakers: list[str] = []
+    people: list[str] = []
+    for spec in specs:
+        sid = (spec.get("role_semantic_disambiguation") or {}).get("dialogue_speaker_id") or ""
+        if spec.get("dialogue") and sid and sid not in speakers:
+            speakers.append(sid)
+        for c in spec.get("cast") or []:
+            if c.get("face_visibility") != "OFFSCREEN_VOICE_ONLY" and c["character_id"] not in people:
+                people.append(c["character_id"])
+    order = speakers + [c for c in people if c not in speakers]
+    labels = {cid: _label(contract, cid) for cid in order}
+    first = ((lab_cfg.get("chunk_first_frames") or {}).get(n) or (lab_cfg.get("first_frames") or {})
+             .get(row["shot_ids"][0].replace(f"{EP}-", "")) or "")
+    plates = [(a, p) for a, p in (lab_cfg.get("plates") or {}).items() if p]
+    pick = eng_chunk().select_pictures(first, [(c, (chars.get(c) or {}).get("face")) for c in order], plates)
+    refs, bindings, image_files = [], [], []
+    for key, path in pick["pictures"]:
+        image_files.append(path)
+        if key == "START":
+            refs.append({"path": path, "role": "ADMITTED_NEW_EVENT_ENTRY_STATE"})
+        elif key.startswith("FACE:"):
+            cid = key.split(":", 1)[1]
+            refs.append({"path": path, "role": "CHARACTER_IDENTITY_REFERENCE", "entity_id": cid})
+            bindings.append({"reference_index": len(refs), "entity_id": cid, "provider_entity_label": labels[cid],
+                             "binding_role": "IDENTITY", "role": "CHARACTER_IDENTITY_REFERENCE"})
+        else:
+            refs.append({"path": path, "role": "SCENE_ANGLE_PLATE", "angle": key.split(":", 1)[1]})
+    crossmodal = [{"speaker": shots_speaker, "character_id": cid, "provider_entity_label": labels[cid],
+                   "audio_slot": f"@Audio{i}", "speaker_slot": f"SPEAKER_{i}"}
+                  for i, (cid, shots_speaker) in enumerate(((c, c) for c in speakers), 1)]
+    beats = []
+    for spec, start, secs in zip(specs, row["starts"], row["seconds"]):
+        action = spec.get("action") or {}
+        beats.append({"entry_state": "as in the opening frame",
+                      "primary_action": action.get("action_en") or (action.get("performance") or {})
+                      .get("business_en") or "the scene continues", "exit_state": "the action continues",
+                      "secondary_feedback": []})
+    loc = (lab_cfg.get("locations") or {}).get(group[0].get("location_id") or "", {})
+    english = {"schema": english_schema, "source_execution_semantics_sha256": SHA,
+               "identity_prop_fact": "Characters: " + ", ".join(labels.values()),
+               "space_weather_fact": lab_cfg.get("time_en") or "Natural light",
+               "beats": beats, "sounds": {"ambience": [loc.get("sound_en") or "Quiet room tone"]},
+               "director_v2": {"subjects": {cid: {"wardrobe": (chars.get(cid) or {}).get("wardrobe_en") or ""}
+                                            for cid in order}, "setting": loc.get("setting_en") or ""}}
+    block = {k: v for k, v in row.items()}
+    if (lab_cfg.get("chunk_start_notes") or {}).get(n):  # the S6 tail check's notes for this chunk's real start frame
+        block["start_frame_notes_en"] = list(lab_cfg["chunk_start_notes"][n])
+    unit = {"unit_id": uid, "model": "MiniMax-H3", "episode": EP, "craft_profile": "BILI_V1",
+            "h3_unit_model": "SCENE_CHUNK", "scene_chunk": block, "duration_seconds": row["request_seconds"],
+            "h3_prompt_style": "DIRECTOR_PROMPT_V2", "dialogue_language": contract.get("dialogue_language") or "zh",
+            "reference_images": refs, "ordered_prompt_specs": specs,
+            "provider_scope_projection": {"reference_identity_bindings": bindings, "visible_character_ids": people},
+            "visual_culture_contract": contract.get("visual_culture_contract") or {},
+            "character_entities": [{**e, "english_name": e.get("english_name") or e["character_id"]}
+                                   for e in contract.get("character_entities") or [] if e["character_id"] in labels],
+            "h3_provider_english_contract": english}
+    plan = {"unit_id": uid, "model_family": "MINIMAX_H3", "duration_seconds": row["request_seconds"],
+            "execution_semantics_sha256": SHA, "immutable_contract_sha256": SHA, "camera_language_selection": {},
+            "motion_density_gate": {"status": "PASS"}, "beats": beats,
+            "h3_crossmodal_speaker_binding": {"status": "PASS" if crossmodal else "NOT_APPLICABLE",
+                                              "bindings": crossmodal, "failures": []}}
+    inputs = {"images": image_files, "audios": [(chars.get(c) or {}).get("voice") for c in speakers],
+              "duration": row["request_seconds"], "speakers": speakers}
+    return unit, plan, inputs
+
+
+def eng_chunk():
+    return importlib.import_module("tools.h3_scene_chunk")
+
+
+def render_chunks(lab: Path, eng: dict[str, Any], out: dict[str, Any], dest: Path, cfg: dict[str, Any]) -> int:
+    rows = eng["chunk"].plan_chunks(out["contract"]["shots"], language=out["contract"].get("dialogue_language") or "zh")
+    prompts = {}
+    for row in rows:
+        unit, plan, inputs = lab_chunk_unit(out["contract"], row, cfg, eng["english_schema"])
+        text, receipt = eng["renderer"].render_h3_prompt(unit, plan)
+        key = unit["unit_id"].replace(f"{EP}-VU-", "")
+        prompts[key] = {"text": text, "chars": len(text), "receipt_status": receipt.get("status"),
+                        "chunk": row, "inputs": inputs}
+        (dest / f"{key}.txt").write_text(text, "utf-8")
+        print(f"\n===== chunk {key} {row['content_seconds']} s -> {row['request_seconds']} s, "
+              f"{len(inputs['images'])} pictures, {len(inputs['audios'])} voices =====\n{text}")
+    (dest / "prompts.json").write_text(json.dumps(prompts, ensure_ascii=False, indent=1) + "\n", "utf-8")
+    return 0
+
+
 def strip_voice_lines(text: str) -> str:
     return "\n".join(line for line in text.split("\n") if not line.startswith("@Audio"))
 
@@ -367,12 +473,14 @@ def render(args: argparse.Namespace) -> int:
               f"{dest / 'en_request.json'}")
     for w in report.get("warnings") or []:
         print("warning:", w)
+    if getattr(args, "chunks", False):  # SCENE_CHUNK: one multi-shot unit per chunk (h3_scene_chunk)
+        return render_chunks(lab, eng, out, dest, cfg)
     wanted = {s.strip() for s in (args.shots or "").split(",") if s.strip()}
     voice = any((c or {}).get("voice") for c in (cfg.get("characters") or {}).values())
     prompts = {}
     for shot in out["contract"]["shots"]:
-        if not shot.get("dialogue"):
-            continue
+        if not shot.get("dialogue") and not ((shot.get("prompt_spec") or {}).get("continuity") or {}).get("key_moment"):
+            continue  # silent units: only a CONTINUITY_V1 key-moment insert / reaction is rendered
         key = shot["shot_id"].replace(f"{EP}-", "")
         if wanted and key not in wanted and shot["shot_id"] not in wanted:
             continue
@@ -381,7 +489,7 @@ def render(args: argparse.Namespace) -> int:
         if not voice:
             text = strip_voice_lines(text)
         prompts[key] = {"text": text, "chars": len(text), "receipt_status": receipt.get("status"),
-                        "dialogue": shot["dialogue"], "speaker": shot["prompt_spec"]["role_semantic_disambiguation"]
+                        "dialogue": shot.get("dialogue") or "", "speaker": shot["prompt_spec"]["role_semantic_disambiguation"]
                         .get("dialogue_speaker_id"), "cast": [c["character_id"] for c in shot["prompt_spec"]["cast"]]}
         (dest / f"{key}.txt").write_text(text, "utf-8")
         print(f"\n===== {key} [{arm}] {len(text)} chars, receipt {receipt.get('status')} =====\n{text}")
@@ -493,6 +601,32 @@ def run(args: argparse.Namespace) -> int:
 
         chars = cfg.get("characters") or {}
         for key, row in prompts.items():
+            if args.only and key not in args.only.split(","):
+                continue
+            if row.get("inputs"):  # a SCENE_CHUNK prompt: its pictures / voices / duration in request order
+                chunk_inputs = row["inputs"]
+                clip_secs = int(chunk_inputs["duration"])
+                cost = round(CREDITS_PER_SECOND_480P * clip_secs, 2)
+                name = f"{key}_0"
+                rec = ledger.setdefault(name, {})
+                if rec.get("task"):
+                    continue
+                if spent + cost > args.budget:
+                    print(f"budget {args.budget} reached ({spent:.2f} spent); stop")
+                    break
+                payload = hv.build_omni_request(
+                    prompt=row["text"], image_urls=[upload(p, "images") for p in chunk_inputs["images"]],
+                    audio_urls=[upload(a, "audios") for a in chunk_inputs["audios"] if a], duration=clip_secs,
+                    resolution=cfg.get("resolution") or "480p", aspect_ratio="9:16", generate_audio=True)
+                rec.update(state="INTENT", prompt_sha=hashlib.sha256(row["text"].encode()).hexdigest()[:12],
+                           est=cost)
+                save()
+                rec["task"] = hv.create_task(payload)["task_id"]
+                rec["state"] = "SUBMITTED"
+                spent += cost
+                save()
+                print(f"submitted {args.arm}/{name} ({clip_secs} s, {len(chunk_inputs['images'])} pictures)")
+                continue
             first = (cfg.get("first_frames") or {}).get(key) or (cfg.get("first_frames") or {}).get(f"{EP}-{key}")
             if not first:
                 print(f"skip {key}: no first frame in LAB.json")
@@ -594,12 +728,14 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--engine")
     a.add_argument("--shots")
     a.add_argument("--arm")
+    a.add_argument("--chunks", action="store_true", help="SCENE_CHUNK: one multi-shot prompt per 10-15 s chunk")
     a = sub.add_parser("run")
     a.add_argument("lab")
     a.add_argument("--arm", required=True)
     a.add_argument("--engine")
     a.add_argument("--samples", type=int, default=1)
     a.add_argument("--budget", type=float, default=20.0)
+    a.add_argument("--only", help="comma list of prompt keys to run (default: all)")
     a = sub.add_parser("check")
     a.add_argument("lab")
     a.add_argument("--arm", required=True)

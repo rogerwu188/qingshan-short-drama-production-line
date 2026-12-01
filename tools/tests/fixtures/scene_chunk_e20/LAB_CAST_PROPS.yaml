@@ -1,0 +1,192 @@
+{
+ "episode": "LAB",
+ "dialogue_language": "zh",
+ "cast": [
+  {
+   "id": "CHAR-ASHI",
+   "name": "阿拾",
+   "english_name": "Ashi",
+   "aliases": [
+    "ashi"
+   ],
+   "gender": "女",
+   "age": "18–22",
+   "wardrobe": {
+    "silhouette": "Plain period jacket over an ankle-length skirt",
+    "outer_layer": "Faded blue-grey coarse cotton cross-collar jacket",
+    "inner_layer": "Plain cotton inner cross-collar shirt",
+    "primary_color": "faded blue-grey",
+    "secondary_color": "charcoal",
+    "material": "coarse cotton",
+    "pattern": "solid without decorative pattern",
+    "belt_or_fastening": "plain cloth waist fastening",
+    "footwear": "plain black cloth shoes",
+    "condition": "worn but intact"
+   }
+  },
+  {
+   "id": "CHAR-CHENQI",
+   "name": "陈七",
+   "english_name": "Chenqi",
+   "aliases": [
+    "chenqi"
+   ],
+   "gender": "男",
+   "age": "28–35",
+   "wardrobe": {
+    "silhouette": "Period guard tunic and trousers",
+    "outer_layer": "Dark slate coarse cotton cross-collar guard tunic, charcoal trousers, plain black cloth belt and black cloth boots.",
+    "inner_layer": "Plain cotton inner cross-collar shirt",
+    "primary_color": "dark slate",
+    "secondary_color": "charcoal",
+    "material": "coarse cotton",
+    "pattern": "solid without decorative pattern",
+    "belt_or_fastening": "plain dark cloth sash",
+    "footwear": "black cloth boots",
+    "condition": "intact"
+   }
+  },
+  {
+   "id": "CHAR-LEATHER",
+   "name": "缺耳老叟",
+   "english_name": "The Earless Leatherworker",
+   "aliases": [
+    "leatherworker"
+   ],
+   "gender": "男",
+   "age": "65–75",
+   "wardrobe": {
+    "silhouette": "Plain dark work robe",
+    "outer_layer": "Black-brown coarse cotton robe",
+    "inner_layer": "Grey cotton shirt",
+    "primary_color": "black-brown",
+    "secondary_color": "grey",
+    "material": "coarse cotton",
+    "pattern": "solid",
+    "belt_or_fastening": "plain cloth belt",
+    "footwear": "plain black cloth shoes",
+    "condition": "worn but intact",
+    "description": "Black-brown coarse cotton work robe over a grey cotton shirt, plain black cloth shoes; worn but intact."
+   }
+  }
+ ],
+ "props": [
+  {
+   "id": "PROP-INCENSE-BEADS",
+   "name": "佛珠",
+   "aliases": [
+    "沉香佛珠",
+    "珠串"
+   ],
+   "owner": "CHAR-ASHI",
+   "hand": "右手",
+   "description": "深褐色沉香佛珠，一短串",
+   "description_en": "short string of dark brown polished incense prayer beads",
+   "name_en": "string of dark prayer beads"
+  },
+  {
+   "id": "PROP-BRONZE-MIRROR",
+   "name": "铜镜",
+   "aliases": [
+    "铜手镜",
+    "镜子",
+    "镜"
+   ],
+   "owner": "CHAR-LEATHER",
+   "hand": "右手",
+   "description": "掌心大小的圆形磨光铜手镜，带短木柄，背面素面",
+   "description_en": "palm-sized round polished bronze hand mirror with a short wooden handle and a plain back",
+   "name_en": "round bronze hand mirror"
+  },
+  {
+   "id": "PROP-SILVER",
+   "name": "钱袋",
+   "aliases": [
+    "银钱",
+    "银袋"
+   ],
+   "owner": "CHAR-ASHI",
+   "hand": "右手",
+   "description": "扎口的灰布小钱袋，装着碎银",
+   "description_en": "small grey cloth pouch of silver pieces tied at the neck",
+   "name_en": "small grey cloth pouch of silver"
+  },
+  {
+   "id": "PROP-HOUSEHOLD-REGISTER",
+   "name": "户籍卷",
+   "aliases": [
+    "户籍",
+    "卷册",
+    "卷轴"
+   ],
+   "owner": "CHAR-LEATHER",
+   "hand": "右手",
+   "description": "一卷用细麻绳系着的黄麻纸卷轴，纸面朝里卷着",
+   "description_en": "rolled scroll of yellowed hemp paper tied with a thin cord, the paper rolled inward",
+   "name_en": "rolled paper scroll tied with a cord"
+  },
+  {
+   "id": "PROP-CLOTH",
+   "name": "布巾",
+   "aliases": [
+    "擦手布"
+   ],
+   "owner": "CHAR-LEATHER",
+   "hand": "右手",
+   "description": "沾着药渍的灰白粗布巾",
+   "description_en": "grey-white coarse rag stained with ointment",
+   "name_en": "grey-white rag"
+  },
+  {
+   "id": "PROP-UMBRELLA",
+   "name": "黑布伞",
+   "aliases": [
+    "伞"
+   ],
+   "owner": "CHAR-CHENQI",
+   "hand": "右手",
+   "description": "收拢的湿黑布伞",
+   "description_en": "closed wet black cloth umbrella",
+   "name_en": "folded black cloth umbrella"
+  }
+ ],
+ "locations": [
+  {
+   "id": "LOC-UNDERGROUND-CHAMBER",
+   "name": "棺材铺地底暗室",
+   "set_pieces": [
+    "长木案",
+    "矮凳",
+    "石阶"
+   ],
+   "weather": "细雨",
+   "ambience": "油灯轻响，地面上的细雨声，压住的呼吸",
+   "description": "棺材铺地底暗室：青灰砖墙与砖拱，一张长木案，案后墙边木架，画面后方一段石阶通向地面的门",
+   "description_en": "a hidden brick chamber under a coffin shop: grey-blue brick walls and one brick arch, one long dark wooden work table, a wooden shelf on the back wall, and a short flight of stone steps at the back leading up to the street door"
+  }
+ ],
+ "visual_culture_contract": {
+  "profile_id": "EAST_ASIAN_PERIOD",
+  "era_lock": "EAST_ASIAN_PERIOD",
+  "decision_owner": "WRITER_DIRECTOR",
+  "decision_basis": "原著架空古代深宅，派单写实冷调古装",
+  "source_ref": "ch0019",
+  "production_design": "Wet ancient East Asian alley, abandoned coffin shop, underground brick chamber, no blood, no exposed tissue, no readable text.",
+  "lighting_language": "可辨清晨天光，夜间承接月光",
+  "image_texture": "写实真人细腻皮肤与真实粗布纹理",
+  "story_world": "A fictional ancient East Asian world.",
+  "armor_tradition": "无甲胄，平民与管事穿交领粗布衣",
+  "palette_system": {
+   "base": "冷调青灰",
+   "skin": "自然肤色",
+   "accent": "暗红木柱"
+  },
+  "forbidden_influences": [
+   "现代服饰",
+   "玻璃罩煤油灯",
+   "现代建筑",
+   "神话特效"
+  ],
+  "lighting": "Cold rain light outside and warm open oil lamps inside."
+ }
+}

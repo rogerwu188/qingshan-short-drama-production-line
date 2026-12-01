@@ -50,7 +50,10 @@ def evaluate(unit: dict[str, Any]) -> dict[str, Any]:
 
     failures: list[str] = []
     speakers = _dialogue_speakers(unit)
-    if len(speakers) > 1:
+    # SCENE_CHUNK (owner 2026-11-30, lab E20 v3/v4): a whole-scene chunk carries several speakers, each on its own
+    # audio slot / subject / image (the distinct-slot checks below still hold); every other H3 unit stays atomic
+    scene_chunk = str(unit.get("h3_unit_model") or "").strip().upper() == "SCENE_CHUNK"
+    if len(speakers) > 1 and not scene_chunk:
         failures.append(
             f"H3_SPEAKER_CHANGE_REQUIRES_ATOMIC_VIDEO_UNIT:{source_id}:"
             + ",".join(speakers)
@@ -163,7 +166,8 @@ def evaluate(unit: dict[str, Any]) -> dict[str, Any]:
         "schema": POLICY,
         "source_id": source_id,
         "status": "PASS" if not failures else "FAIL",
-        "policy": "ONE_NAMED_SPEAKING_IDENTITY_PER_H3_GENERATION_TASK",
+        "policy": ("DISTINCT_AUDIO_SLOT_PER_SPEAKER_SCENE_CHUNK" if scene_chunk
+                   else "ONE_NAMED_SPEAKING_IDENTITY_PER_H3_GENERATION_TASK"),
         "dialogue_speakers": speakers,
         "bindings": bindings,
         "failures": failures,

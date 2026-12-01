@@ -246,6 +246,124 @@ def _performance(p: Parts, record: dict[str, Any], cid: str, label: str, listene
     return _s(f"Throughout the shot, {label} acts only through the body: " + "; ".join(clauses))
 
 
+# --------------------------------------------------------------------------- CONTINUITY_V1 (0899 E20 2026-11-30)
+def _continuity_module():
+    try:
+        import continuity_plan as cp  # type: ignore
+    except ModuleNotFoundError:
+        import importlib.util
+        import sys
+        from pathlib import Path
+        path = Path(__file__).resolve().parents[1] / "lines" / "nalu" / "runtime" / "tools" / "continuity_plan.py"
+        spec = importlib.util.spec_from_file_location("continuity_plan", path)
+        cp = importlib.util.module_from_spec(spec)
+        sys.modules["continuity_plan"] = cp
+        spec.loader.exec_module(cp)  # type: ignore[union-attr]
+    return cp
+
+
+def _cont_block(record: dict[str, Any]) -> dict[str, Any]:
+    block = ((record.get("spec") or {}) if isinstance(record.get("spec"), dict) else {}).get("continuity")
+    return block if isinstance(block, dict) and block.get("schema") else {}
+
+
+def _cont_en(text: Any, *, action: bool = False) -> str:
+    """A continuity English twin as plain visible direction: clauses naming the spoken words (and, for an action,
+    an inner state) dropped (#373), no quotes (#352).  Objects / places / sights keep their adjectives."""
+    text = _bili.silent_performance_text(str(text or ""))
+    if action:
+        text = _bili.not_inner(text)
+    return re.sub(r"[\"“”「」]", "", text).strip().rstrip(".;, ")
+
+
+def continuity_sentences(record: dict[str, Any], labels: dict[str, str], refs: list[dict[str, Any]]) -> dict[str, str]:
+    """{bridge, positions, props, key, entry, exit, posture, motion}: the unit's continuity as stage sentences."""
+    block = _cont_block(record)
+    if not block:
+        return {}
+    cp = _continuity_module()
+    out: dict[str, str] = {}
+    names = sorted((v for v in labels.values() if v), key=len, reverse=True)
+
+    def low(text: str) -> str:  # lower-case the first letter unless the clause opens on a name
+        hit = next((n for n in names if text.lower().startswith(n.lower())), "")
+        return hit + text[len(hit):] if hit else _low(text)
+
+    bridge = _cont_en(block.get("bridge_en"), action=True)
+    if bridge:
+        out["bridge"] = _s("Time has passed since the previous scene; the first frame already shows it: " + low(bridge))
+    people = {cid: {**state, "where_en": _cont_en(state.get("where_en"))}
+              for cid, state in (block.get("people") or {}).items()}
+    positions = cp.blocking_sentence({**block, "people": people}, labels)
+    set_en = [_cont_en(v) for v in (block.get("set_en") or {}).values() if _cont_en(v)]
+    if set_en and (block.get("master") or block.get("entrance")):
+        positions = (positions + " " if positions else "") + _s("The room around them: " + "; ".join(set_en))
+    if positions:
+        out["positions"] = positions
+    rows = [{**r, "what_en": _cont_en(r.get("what_en")),
+             "start": {**(r.get("start") or {}), "place_en": _cont_en((r.get("start") or {}).get("place_en"))}}
+            for r in (block.get("props") or []) + (block.get("held") or [])]
+    key = block.get("key_moment") or {}
+    if key.get("role") == "POV_INSERT" and key.get("prop"):  # only the object the seer looks into
+        rows = [r for r in rows if r.get("name") and (r["name"] in key["prop"] or key["prop"] in r["name"])]
+    props = cp.prop_sentence(rows, labels)
+    if props:
+        out["props"] = props
+    key = block.get("key_moment") or {}
+    seen = _cont_en(key.get("seen_en"))
+    if key.get("role") == "POV_INSERT" and seen:
+        seer = labels.get(str(key.get("seer") or ""), "")
+        text = f"This shot is what {seer} sees, close: {low(seen)}." if seer else _s(seen)
+        if seer and re.search(r"\b(?:mirror|reflect\w*|glass|water)\b", seen, re.I):
+            pictures = [f"<Picture {r['index']}>" for r in refs if r["entity_id"] == key.get("seer") and r["identity"]
+                        and r["index"] > 1]
+            text += (f" The face seen in it is {seer}'s own face" + (f", as in {_join(pictures)}" if pictures else "")
+                     + ", reflected; no other person's face appears in it.")
+        out["key"] = text
+    entry = _cont_en(block.get("entry_en"), action=True)
+    if key.get("role") == "POV_INSERT":
+        entry = ""  # a point-of-view insert opens on the thing seen, not on the seer's action
+    if entry:
+        out["entry"] = _s(("Continuing straight from the previous shot, the motion is already under way in the first "
+                           "frame: " if block.get("entry_carried_from") else
+                           "The clip opens in the middle of an action already under way: ") + low(entry))
+    exit_text = _cont_en(block.get("exit_en"), action=True)
+    if exit_text:
+        out["exit"] = _s("It ends mid-motion, not on a held pose: " + low(exit_text))
+        out["motion"] = cp.CONTINUOUS_MOTION
+    posture = cp.posture_sentence(block, labels)
+    if posture:
+        out["posture"] = _s(posture)
+    ledger = block.get("state") if isinstance(block.get("state"), dict) else {}
+    if ledger.get("start_en") and key.get("role") != "POV_INSERT":
+        # STATE_LEDGER (owner review 2026-11-30): H3 continues whatever the first frame holds, so the prompt states the
+        # shot's START state from the ledger (positions, facing + gaze target, every prop's hand or place, empty places,
+        # the door) instead of the scene-wide positions / props, and what is different by the last frame
+        facts = [_cont_en(x) for x in ledger["start_en"]]
+        facts = [f for f in facts if f]
+        if facts:
+            out.pop("positions", None)
+            out.pop("props", None)
+            out["start_state"] = _s("At the first frame: " + "; ".join(facts))
+            out["gaze"] = ("From the very first frame each person looks at the person or object named above and keeps "
+                           "the head turned toward them; nobody looks into the camera at any moment.")
+        changes = [_cont_en(x) for x in ledger.get("end_changes_en") or []]
+        changes = [c for c in changes if c]
+        holds = [_cont_en(x) for x in ledger.get("holds_en") or []]
+        holds = [h for h in holds if h]
+        if changes or holds:
+            out["end_state"] = " ".join(x for x in (_s("Throughout the clip: " + "; ".join(holds)) if holds else "",
+                                                    _s("By the last frame: " + "; ".join(changes)) if changes
+                                                    else "") if x)
+    if key.get("role") == "POV_INSERT":
+        # lab 2026-11-30 (E20 S03-03): positions / posture of the seer made H3 open on a side view of her before
+        # cutting into the mirror; a point-of-view insert states only the thing seen and the hand holding it
+        out.pop("positions", None)
+        out["posture"] = _s("The whole clip stays on this close view of what is seen; the seer's body and face "
+                            "outside it are never shown, and there is no cut to another angle")
+    return out
+
+
 def _delivery(text: str) -> str:
     """The voice direction without thought / intention clauses ('' when nothing about the voice is left)."""
     text = re.sub(r"^Delivery:\s*", "", str(text or "").strip()).rstrip(".")
@@ -435,6 +553,12 @@ def compose(p: Parts) -> str:
     # uncovered (1205 E17-VU-006)
     first_beat = p.records[0]["line_index"] if p.records else p.beats_end
     body.extend(_labels(x) for x in p.action_lines[1:first_beat] if x)
+    # CONTINUITY_V1: the bridge, the positions / posture state and the props' identity and hands, the key insert
+    cont = continuity_sentences(p.records[0], p.label_by_id, refs) if len(p.records) == 1 else {}
+    for key in ("bridge", "start_state", "gaze", "positions", "props", "key"):
+        if cont.get(key):
+            body.append(cont[key])
+            ev[f"CONTINUITY.{key.upper()}"] = cont[key].rstrip(".")
     multi = len(p.records) > 1
     single_line = len(p.dialogue_rows) == 1
     for number, record in enumerate(p.records):
@@ -449,7 +573,16 @@ def compose(p: Parts) -> str:
         if perf:
             ev[f"{prefix}.PERFORMANCE_TIMELINE"] = perf
         dialogue_at = None
+        if cont.get("entry"):
+            out.append(cont["entry"])
+            ev[f"{prefix}.ENTRY"] = cont["entry"].rstrip(".")
         for part in record["parts"]:
+            if part.startswith("Start") and cont.get("entry"):
+                continue  # the continuity entry above (an action already under way) replaces it
+            if part.startswith("End: ") and cont.get("exit"):
+                out.append(cont["exit"])
+                ev[f"{prefix}.EXIT"] = out[-1].rstrip(".")
+                continue
             if part.startswith("Start"):
                 entry = part.split(": ", 1)[1] if ": " in part else part
                 if number == 0 and _OPENING_ENTRY.match(entry):
@@ -471,8 +604,11 @@ def compose(p: Parts) -> str:
                 ev[f"{prefix}.DIALOGUE_DELIVERY"] = out[-1].split(" <d>", 1)[0]
                 continue
             out.append(_labels(part))
+        if cont.get("exit") and cont["exit"] not in out:
+            out.append(cont["exit"])
+            ev[f"{prefix}.EXIT"] = cont["exit"].rstrip(".")
         if row is not None and dialogue_at is None:  # no "X speaks" sentence: the line goes last
-            exit_at = next((i for i, o in enumerate(out) if o.startswith("By the end, ")), len(out))
+            exit_at = next((i for i, o in enumerate(out) if o.startswith(("By the end, ", "It ends mid-motion"))), len(out))
             dialogue_at = exit_at
             out.insert(exit_at, _dialogue_sentence(row, tag.get(cid, label), speaker_ids[label],
                                                    audio_by_label.get(label, "")))
@@ -495,7 +631,7 @@ def compose(p: Parts) -> str:
             if dialogue_at is not None and dialogue_at > 0 and not single_line:
                 out.insert(0, perf)
             else:
-                exit_at = next((i for i, o in enumerate(out) if o.startswith("By the end, ")), len(out))
+                exit_at = next((i for i, o in enumerate(out) if o.startswith(("By the end, ", "It ends mid-motion"))), len(out))
                 if dialogue_at is not None and exit_at == dialogue_at + 1 and not trailing:
                     out.insert(0, perf) if dialogue_at > 0 else out.append(perf)
                 else:
@@ -525,7 +661,10 @@ def compose(p: Parts) -> str:
             ev[f"BEAT.{number}.FORCE_ORIGIN"] = ev[entry_key]
     tail = p.action_lines[p.beats_end:]
     for line in tail:
-        if line.startswith("Everyone keeps the posture"):
+        if line.startswith("Everyone keeps the posture") and cont.get("posture"):
+            body.append(cont["posture"])  # CONTINUITY_V1: the blocking state's own posture (and its one change)
+            ev["PHYSICAL.POSTURE_HOLD"] = body[-1].rstrip(".")
+        elif line.startswith("Everyone keeps the posture"):
             body.append("Everyone keeps the posture of the first frame for the whole clip: whoever is seated stays "
                         "seated and whoever stands stays standing.")
             ev["PHYSICAL.POSTURE_HOLD"] = body[-1].rstrip(".")
@@ -534,6 +673,12 @@ def compose(p: Parts) -> str:
             ev["PHYSICAL.INTERACTION_TOPOLOGY"] = body[-1].rstrip(".")
         else:
             body.append(_labels(line))
+    if cont.get("end_state"):
+        body.append(cont["end_state"])
+        ev["CONTINUITY.END_STATE"] = cont["end_state"].rstrip(".")
+    if cont.get("motion"):
+        body.append(cont["motion"])
+        ev["CONTINUITY.MOTION"] = cont["motion"].rstrip(".")
     if len(p.dialogue_rows) > 1:
         body.append(SPEECH_ONLY_MANY)
     elif not p.dialogue_rows:

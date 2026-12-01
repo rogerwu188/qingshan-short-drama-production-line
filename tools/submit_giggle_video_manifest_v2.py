@@ -615,6 +615,10 @@ def provider_prompt_unit(task: dict[str, Any]) -> dict[str, Any]:
     # OFFICIAL_REF_V1 / DIRECTOR_V2 H3 prompt format (BILI_V1 stamp): absent on older tasks == V2 text
     if task.get("h3_prompt_format") or machine.get("h3_prompt_format"):
         prompt_unit["h3_prompt_format"] = task.get("h3_prompt_format") or machine.get("h3_prompt_format")
+    # SCENE_CHUNK unit model (tools/h3_scene_chunk.py): absent on every LINE_UNIT task
+    if (task.get("h3_unit_model") or machine.get("h3_unit_model")) == "SCENE_CHUNK":
+        prompt_unit["h3_unit_model"] = "SCENE_CHUNK"
+        prompt_unit["scene_chunk"] = task.get("scene_chunk") or machine.get("scene_chunk")
     # BILI_V1 craft profile (CHANGE_SPEC WP4, grouped compiler stamp): absent on every LEGACY task
     if task.get("craft_profile") or machine.get("craft_profile"):
         prompt_unit["craft_profile"] = task.get("craft_profile") or machine.get("craft_profile")
