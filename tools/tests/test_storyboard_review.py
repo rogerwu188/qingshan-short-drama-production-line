@@ -181,7 +181,8 @@ class StoryboardReviewRunTest(unittest.TestCase):
         for i, row in enumerate(contract()["shots"]):
             png(self.kf / f"{row['shot_id']}-keyframe-v1.png", (200, 10 + i, 10))
         self.preprod = self.root / "preproduction"
-        self.env = {"HOPSAPI_API_KEY": "k", "NALU_ENGINE_ROOT": str(self.root)}
+        self.env = {"HOPSAPI_API_KEY": "k", "NALU_ENGINE_ROOT": str(self.root),
+                    "NALU_STORYBOARD_PHYSICS_CHECK": "off"}  # physics pass: own test below
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -388,3 +389,48 @@ class CompileCarriesThePlaceTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_impossible_frame_is_a_repairable_state_class_without_a_ledger():
+    import storyboard_review as sbr
+    assert "IMPOSSIBLE_FRAME" in sbr.CLASSES and "IMPOSSIBLE_FRAME" in sbr.REPAIRABLE
+    assert "PHYSICS" in sbr.review_prompt({"scenes": {}, "text_leads": []})
+    row = {"shot_id": "S1-01", "classes": ["IMPOSSIBLE_FRAME"], "place": "room",
+           "fix": "his fingers close around the scroll on the shelf"}
+    prompt = sbr.repair_prompt(row, row["fix"])
+    assert "nothing floats" in prompt and "starting moment" not in prompt
+    board = {"shots": [{"shot_id": "S1-01", "scene_id": "S1", "place": "room", "keyframe": "k.png",
+                        "keyframe_sha256": "x"}], "scenes": {"S1": {}}}
+    review = {"shots": {"S1-01": {"ok": False, "classes": ["IMPOSSIBLE_FRAME"], "severity": "P0", "fix": "f"}},
+              "scenes": {}}
+    assert [r["shot_id"] for r in sbr.plan_repairs(review, board, max_images=2)] == ["S1-01"]
+
+
+def test_physics_pass_flags_unnatural_arm_and_floating_prop():
+    import storyboard_review as sbr
+    with tempfile.TemporaryDirectory() as tmp:
+        shots = []
+        for i in range(3):
+            p = Path(tmp) / f"k{i}.png"
+            png(p, (100, 10 * i, 10))
+            shots.append({"shot_id": f"S1-0{i}", "keyframe": str(p)})
+        answers = iter([
+            {"hands": [{"owner": "man", "path": "from behind his back to the shelf", "natural": False}],
+             "props": [], "impossible": True, "problem": "arm from behind his back", "fix": "arm in front"},
+            {"hands": [{"owner": "man", "path": "down to the table", "natural": True}],
+             "props": [{"prop": "scroll", "support": "floating"}], "impossible": False},
+            {"hands": [{"owner": "woman", "path": "lap", "natural": True}],
+             "props": [{"prop": "mirror", "support": "surface"}], "impossible": False}])
+
+        def call(parts):
+            assert "trace it from the owner's shoulder" in parts[0]["text"]
+            return {"status": "OK", "text": json.dumps(next(answers)), "credits": 0.1}
+
+        found, credits = sbr.physics_findings(shots, call, {})
+        assert sorted(found) == ["S1-00", "S1-01"] and credits == 0.3
+        review = {"shots": {"S1-00": {"shot_id": "S1-00", "ok": True, "classes": [], "severity": "P3", "seen": "",
+                                      "fix": ""}}}
+        sbr.merge_physics(review, found)
+        assert review["shots"]["S1-00"]["classes"] == ["IMPOSSIBLE_FRAME"]
+        assert review["shots"]["S1-00"]["severity"] == "P0" and not review["shots"]["S1-01"]["ok"]
+        assert sbr.physics_findings(shots, call, {sbr.PHYSICS_CHECK_ENV: "off"}) == ({}, 0.0)

@@ -74,19 +74,42 @@ RETRY_BACKOFF_S = (8.0, 25.0)
 DONE_STATES = ("REVIEWED", "NO_FINDINGS", "NOT_APPLICABLE", "SKIPPED_NO_KEY", "REVIEW_FAILED", "DISABLED")
 
 CLASSES = ("LOCATION_MISMATCH", "CAST_MISMATCH", "PROP_MISMATCH", "LIGHT_MISMATCH", "AXIS_FLIP", "STORY_CONTINUITY",
-           "STATE_MISMATCH", "GAZE_AT_LENS", "TEXT_AMBIGUOUS", "OTHER")
+           "STATE_MISMATCH", "GAZE_AT_LENS", "IMPOSSIBLE_FRAME", "TEXT_AMBIGUOUS", "OTHER")
 #: defects of the picture's surroundings: an Img2Img edit that keeps the people can fix them
-REPAIRABLE = ("LOCATION_MISMATCH", "LIGHT_MISMATCH", "PROP_MISMATCH", "STATE_MISMATCH", "GAZE_AT_LENS")
+REPAIRABLE = ("LOCATION_MISMATCH", "LIGHT_MISMATCH", "PROP_MISMATCH", "STATE_MISMATCH", "GAZE_AT_LENS",
+              "IMPOSSIBLE_FRAME")
 #: STATE_LEDGER (CONTINUITY_V1, owner review of the E20 demo 2026-11-30): H3 continues whatever the first frame holds
 #: (a scroll already on the shelf, the door already shut, a face turned to the lens).  A frame that does not match its
 #: shot's planned START state is edited against the ledger (no reference frame needed) and re-checked, up to
 #: MAX_STATE_ROUNDS edits per shot.
-STATE_CLASSES = ("STATE_MISMATCH", "GAZE_AT_LENS")
+#: IMPOSSIBLE_FRAME (owner review of the v2 demo, 2026-11-30): an Img2Img state edit drew the old man's hand reaching
+#: into empty air beside a scroll hanging off the shelf edge; the state check passed it because every prop was "in its
+#: place".  A frame must also be physically possible before H3 animates it.
+STATE_CLASSES = ("STATE_MISMATCH", "GAZE_AT_LENS", "IMPOSSIBLE_FRAME")
 MAX_STATE_ROUNDS = 2
 #: deterministic gaze check: a detected face turned less than this many degrees from the lens (|yaw|) while the plan
 #: has that shot's people looking at someone / something else
 LENS_YAW_DEG = 12.0
 YAW_CHECK_ENV = "NALU_STORYBOARD_YAW_CHECK"  # "off" disables the InsightFace head-pose check
+PHYSICS_CHECK_ENV = "NALU_STORYBOARD_PHYSICS_CHECK"  # "off" disables the per-frame hands / props physics pass
+PHYSICS_IMAGE_SIDE = 1024
+#: one frame per call, hands traced shoulder -> fingers: the batched board review saw the v2 S04-02 frame (the old
+#: man's arm coming out from behind his own back to a scroll at the shelf edge) as "reaches back to the shelf" and
+#: passed it; this focused pass flagged it and passed the other 4 frames of the lab set (2026-11-30, ~0.15 cr/frame).
+PHYSICS_PROMPT = (
+    "You check one still frame that a video model will animate from.  Ignore story, place and style; judge only "
+    "physical possibility.\n"
+    "For EVERY visible hand: trace it from the owner's shoulder along the upper arm and forearm to the wrist and "
+    "fingers.  Say which person it belongs to, whether the whole path is visible or plausibly hidden by something in "
+    "front of it, and whether that path is anatomically natural for how the body faces (an arm cannot come out from "
+    "behind the person's own back or over the far shoulder while the chest faces away from what the hand touches; a "
+    "hand cannot appear without a forearm that leads to a shoulder).\n"
+    "For EVERY prop: is it resting on a surface it visibly touches, or gripped by fingers?  A prop hanging off an "
+    "edge with no support, hovering, or touched only by fingertips in the air is floating.\n"
+    "Report impossible=true when any hand or prop fails.\n"
+    "Answer ONLY JSON: {\"hands\":[{\"owner\":\"...\",\"path\":\"<= 15 words\",\"natural\":true}],"
+    "\"props\":[{\"prop\":\"...\",\"support\":\"surface|grip|floating\"}],\"impossible\":false,"
+    "\"problem\":\"<= 25 words\",\"fix\":\"<= 30 words for an image editor\"}")
 SEVERITIES = ("P0", "P1", "P2", "P3")
 CLASS_TEXT = {
     "LOCATION_MISMATCH": "the frame shows a different place from the plan or from the scene's other frames (a bus "
@@ -102,6 +125,10 @@ CLASS_TEXT = {
                       "a scroll on the shelf that should be EMPTY, a prop that appears twice), a door open that should be "
                       "closed or the reverse, a person in the wrong position or posture",
     "GAZE_AT_LENS": "a person looks into the camera although the plan has them looking at another person or object",
+    "IMPOSSIBLE_FRAME": "the picture is physically impossible: a prop floating in the air (neither resting on a surface "
+                        "nor gripped by fingers), a hand reaching or closing on empty air where it should hold the prop, "
+                        "a hand or arm that cannot connect to its owner's shoulder (bent backwards, through the body, "
+                        "from behind the back), extra / missing hands or fingers, two people or objects merged",
     "TEXT_AMBIGUOUS": "the planned text itself is ambiguous or contradictory (puts a person in two places, names a "
                       "place that can be drawn two ways)",
     "OTHER": "anything else a viewer would notice that breaks the storyboard",
@@ -283,6 +310,11 @@ def review_prompt(board: dict[str, Any]) -> str:
         "(STATE_MISMATCH); anybody looking into the camera who should look at someone or something else is "
         "GAZE_AT_LENS.  The fix then names the exact change (e.g. remove the scroll from the shelf; turn her head "
         "toward the old man in three-quarter profile).",
+        "6. PHYSICS: look at every hand and every prop.  A prop is either resting on a surface it visibly touches or "
+        "gripped by the fingers of a hand; a held prop is in a hand whose arm runs to its owner's shoulder by a "
+        "natural path; no hand reaches into or grips empty air.  Anything else is IMPOSSIBLE_FRAME (P0), even when "
+        "the prop is in the planned place; the fix names the physical correction (e.g. his right arm reaches in "
+        "front of his body and his fingers close around the scroll lying on the shelf).",
         "",
         "Classes (use only these): " + "; ".join(f"{k}: {v}" for k, v in CLASS_TEXT.items()),
         "",
@@ -337,8 +369,9 @@ def recheck_prompt(pairs: list[dict[str, Any]]) -> str:
             "each edited keyframe answer: does it now show the same place as the reference (same kind of vehicle / "
             "room, layout, interior vs exterior, light) AND the planned people AND, when given, exactly the planned "
             "START state (props in the stated hand or place and only once, empty places empty, doors as stated, "
-            "nobody looking into the camera unless stated), with no new defect (faces melted, extra people, text in "
-            "the image)?  When not ok, note says exactly what is still wrong.\n"
+            "nobody looking into the camera unless stated) AND is physically possible (every prop rests on a surface "
+            "or is gripped by fingers of a hand whose arm runs naturally to its owner's shoulder; no floating prop, no "
+            "hand on empty air), with no new defect (faces melted, extra people, text in the image)?  When not ok, note says exactly what is still wrong.\n"
             "Answer ONLY JSON: {\"shots\":[{\"shot\":\"<edited shot id>\",\"ok\":true,\"note\":\"<= 20 words\"}]}\n"
             + json.dumps([{"shot": p["shot_id"], "reference": p["reference_shot"], "place": p["place"],
                            **({"start_state": p["start_state"]} if p.get("start_state") else {})}
@@ -348,10 +381,13 @@ def recheck_prompt(pairs: list[dict[str, Any]]) -> str:
 def state_repair_prompt(row: dict[str, Any], fix: str) -> str:
     """Edit a keyframe to its shot's planned START state (STATE_LEDGER): props / door / positions / gaze."""
     return ("Edit image 1.  Keep the same place, light, camera angle, framing and lens, and keep every person's face, "
-            "hair and clothes.  Make the picture show exactly this starting moment: "
-            + "; ".join(row.get("start_state") or []) + ".  "
+            "hair and clothes.  "
+            + ("Make the picture show exactly this starting moment: " + "; ".join(row["start_state"]) + ".  "
+               if row.get("start_state") else "")
             + (f"Specifically: {_clean(fix, 300)}  " if _clean(fix) else "")
-            + "Each object appears only once, in the place or hand stated; places stated as empty are empty.  Nobody "
+            + "Each object appears only once, in the place or hand stated; places stated as empty are empty.  Every "
+            "prop either rests on a surface it touches or is gripped by the fingers of a hand whose arm runs naturally "
+            "to its owner's shoulder; nothing floats and no hand closes on empty air.  Nobody "
             "looks into the camera; each person's head is turned toward whom or what they look at.  "
             + ("Image 2 shows the same place for reference only; do not copy its people.  " if row.get("reference_keyframe")
                else "")
@@ -359,7 +395,8 @@ def state_repair_prompt(row: dict[str, Any], fix: str) -> str:
 
 
 def repair_prompt(row: dict[str, Any], fix: str) -> str:
-    if set(row.get("classes") or []) & set(STATE_CLASSES) and row.get("start_state"):
+    classes = set(row.get("classes") or [])
+    if classes & set(STATE_CLASSES) and (row.get("start_state") or "IMPOSSIBLE_FRAME" in classes):
         return state_repair_prompt(row, fix)
     return ("Edit image 1.  Keep the people of image 1 exactly as they are: the same faces, hair, clothes, body pose, "
             "expression, hands, framing, camera angle and lens.  Change only the place around them so it is exactly "
@@ -510,7 +547,8 @@ def plan_repairs(review: dict[str, Any], board: dict[str, Any], *, max_images: i
             continue
         shot = by_id[sid]
         ref = scene_reference(review, board, shot["scene_id"])
-        state = bool(set(row["classes"]) & set(STATE_CLASSES)) and bool(shot.get("start_state"))
+        state = (bool(set(row["classes"]) & set(STATE_CLASSES)) and bool(shot.get("start_state"))) \
+            or "IMPOSSIBLE_FRAME" in row["classes"]
         if (not ref or ref == sid) and not state:
             continue
         if ref == sid:
@@ -641,6 +679,56 @@ def merge_gaze(review: dict[str, Any], gaze: dict[str, dict[str, Any]]) -> None:
         row["head_pose"] = finding["faces"]
 
 
+def physics_verdict(answer: dict[str, Any]) -> dict[str, Any] | None:
+    """The physics pass's JSON -> a finding when any hand path is unnatural, any prop floats, or impossible=true."""
+    hands = [h for h in answer.get("hands") or [] if isinstance(h, dict)]
+    props = [p for p in answer.get("props") or [] if isinstance(p, dict)]
+    bad_hands = [h for h in hands if h.get("natural") is False]
+    floating = [p for p in props if _clean(p.get("support")).lower() == "floating"]
+    if not (bad_hands or floating or answer.get("impossible") is True):
+        return None
+    problem = _clean(answer.get("problem"), 200) or "; ".join(
+        [f"{_clean(h.get('owner'))}: {_clean(h.get('path'))}" for h in bad_hands]
+        + [f"{_clean(p.get('prop'))} floating" for p in floating])
+    return {"problem": problem, "fix": _clean(answer.get("fix"), 240), "hands": bad_hands, "floating": floating}
+
+
+def physics_findings(shots: list[dict[str, Any]], call: Callable[[list[dict[str, Any]]], dict[str, Any]],
+                     environ: dict[str, str] | None = None) -> tuple[dict[str, dict[str, Any]], float]:
+    """({shot_id: finding}, credits): the per-frame hands / props physics pass (IMPOSSIBLE_FRAME)."""
+    env = os.environ if environ is None else environ
+    if _clean(env.get(PHYSICS_CHECK_ENV)).lower() == "off":
+        return {}, 0.0
+    out: dict[str, dict[str, Any]] = {}
+    credits = 0.0
+    for row in shots:
+        try:
+            data = jpeg_bytes(Path(row["keyframe"]), side=PHYSICS_IMAGE_SIDE)
+        except Exception:  # noqa: BLE001 -- a missing frame is the board review's business
+            continue
+        answer = call([{"text": PHYSICS_PROMPT}, image_part(data)])
+        credits += float(answer.get("credits") or 0.0)
+        if answer.get("status") != "OK":
+            continue
+        finding = physics_verdict(parse_json(answer.get("text") or ""))
+        if finding:
+            out[row["shot_id"]] = finding
+    return out, round(credits, 3)
+
+
+def merge_physics(review: dict[str, Any], found: dict[str, dict[str, Any]]) -> None:
+    """A physics finding joins the VLM's verdict on that shot as IMPOSSIBLE_FRAME, P0."""
+    for sid, finding in found.items():
+        row = review["shots"].setdefault(sid, {"shot_id": sid, "ok": True, "classes": [], "severity": "P3",
+                                               "seen": "", "fix": ""})
+        if "IMPOSSIBLE_FRAME" not in row["classes"]:
+            row["classes"].append("IMPOSSIBLE_FRAME")
+        row["ok"] = False
+        row["severity"] = "P0"
+        row["fix"] = _clean(f"{finding.get('fix') or finding['problem']} {row.get('fix') or ''}", 300)
+        row["physics"] = finding
+
+
 # ------------------------------------------------------------------------------------------------ run
 def remaining_findings(review: dict[str, Any], repairs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """What the final review should look for on the cut: every failing shot not repaired + continuity breaks."""
@@ -664,7 +752,8 @@ def run(*, episode: str, editorial: dict[str, Any], contract: dict[str, Any] | N
         return {**existing, "reused": True}
     record: dict[str, Any] = {"schema": SCHEMA, "policy": POLICY, "tool": TOOL_ID, "episode": episode,
                               "started_at": utc_now(), "authority": "ADVISORY_NOT_A_GATE: never blocks S5 or S6",
-                              "budget_credits": budget(env), "credits": {"review": 0.0, "repair": 0.0, "recheck": 0.0}}
+                              "budget_credits": budget(env), "credits": {"review": 0.0, "physics": 0.0, "repair": 0.0,
+                                                                         "recheck": 0.0}}
 
     def finish(status: str, **extra: Any) -> dict[str, Any]:
         record.update(extra)
@@ -711,6 +800,14 @@ def run(*, episode: str, editorial: dict[str, Any], contract: dict[str, Any] | N
     review = normalise_review(parsed, board)
     gaze = lens_gaze_findings(board, env)
     merge_gaze(review, gaze)
+
+    def vlm(parts: list[dict[str, Any]]) -> dict[str, Any]:
+        return call_vlm(parts, model=model, res="DEFAULT", key=key, base_url=base_url, post=post, sleep=sleep)
+
+    physics, record["credits"]["physics"] = physics_findings(shots, vlm, env)
+    merge_physics(review, physics)
+    record["physics_check"] = {"shots_flagged": sorted(physics),
+                               "enabled": _clean(env.get(PHYSICS_CHECK_ENV)).lower() != "off"}
     record["head_pose_check"] = {"shots_flagged": sorted(gaze), "enabled": _clean(env.get(YAW_CHECK_ENV)).lower() != "off"}
     record["review"] = {"scenes": review["scenes"], "shots": review["shots"], "continuity": review["continuity"],
                         "unanswered_shots": review["unanswered_shots"]}
@@ -772,17 +869,23 @@ def run(*, episode: str, editorial: dict[str, Any], contract: dict[str, Any] | N
             record[f"recheck_call{'' if round_no == 1 else f'_round{round_no}'}"] = {
                 k: again.get(k) for k in ("status", "http_status", "retries", "usage", "error")}
             fixed_again = lens_gaze_findings({"shots": [by_id[r["shot_id"]] for r in swapped]}, env)
+            # every edited frame must also be physically possible (an edit can create a floating prop)
+            still_impossible, spent = physics_findings([by_id[r["shot_id"]] for r in swapped], vlm, env)
+            record["credits"]["physics"] = round(record["credits"].get("physics", 0.0) + spent, 3)
             for r in swapped:
                 verdict = verdicts.get(r["shot_id"])
                 if verdict is None and again.get("status") != "OK":
                     r["outcome"] = "REPAIRED"  # the re-check itself failed: keep the edit the reviewer asked for
                     r["recheck"] = "RECHECK_UNAVAILABLE"
-                elif verdict is not None and verdict.get("ok") and r["shot_id"] not in fixed_again:
+                elif verdict is not None and verdict.get("ok") and r["shot_id"] not in fixed_again \
+                        and r["shot_id"] not in still_impossible:
                     r["outcome"], r["recheck"] = "REPAIRED", _clean(verdict.get("note"), 160)
                 else:
                     r["outcome"] = "REVERTED" if revert(r, originals) else "REVERT_FAILED"
-                    r["recheck"] = _clean((verdict or {}).get("note"), 160) or (
-                        "STILL_LOOKS_AT_LENS" if r["shot_id"] in fixed_again else "NOT_CONFIRMED")
+                    r["recheck"] = (f"IMPOSSIBLE: {still_impossible[r['shot_id']]['problem']}"
+                                    if r["shot_id"] in still_impossible
+                                    else _clean((verdict or {}).get("note"), 160) or (
+                                        "STILL_LOOKS_AT_LENS" if r["shot_id"] in fixed_again else "NOT_CONFIRMED"))
         repairs.extend(this_round)
         # STATE_LEDGER: a start-state / gaze edit the re-check did not confirm gets one more ledger edit (<= 2)
         left = cap - sum(v for k, v in record["credits"].items() if k != "total")
