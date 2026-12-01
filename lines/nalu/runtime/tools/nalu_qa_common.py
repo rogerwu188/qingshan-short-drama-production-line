@@ -893,6 +893,16 @@ class Expectations:
         return rows
 
     # ------------------------------------------------------------ start frame
+    def _tail_sourced_start_frame(self, unit_id: str) -> Path | None:
+        """The materialised start frame of a tail-sourced unit: <keyframes>/<first shot>-keyframe-v1.png of the
+        grouping plan's first shot (the same file nalu_pipeline.continuity_derived_units binds), when on disk."""
+        shots = (getattr(self, "grouping_units", {}).get(unit_id) or {}).get("editorial_shot_ids") or []
+        keyframes = getattr(getattr(self, "p", None), "keyframes", None)
+        if not shots or keyframes is None:
+            return None
+        path = Path(keyframes) / f"{shots[0]}-keyframe-v1.png"
+        return path if path.is_file() else None
+
     def start_frame_items(self) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
         # continuity-derived units (anchor policy v4) are reviewed at S6 once their start frame
@@ -909,13 +919,21 @@ class Expectations:
             derived = contract.get("derived_from") or {}
             ref = contract.get("reference_path")
             if unit_id in cd and not (ref and Path(str(ref)).is_file()):
-                self.start_frame_items_skipped_continuity_derived.append(unit_id)
-                continue
+                # the canonical contract set can predate the tail materialisation (built before the previous
+                # unit's tail existed), so reference_path stays null although S6 already wrote the derived start
+                # frame where nalu_pipeline.tail_sourced_units() looks for it and asks for this review: use that
+                # exact file, else the request matched nothing and S6 stopped for good (fleet …0899 E22
+                # VU-007/012, 2026-12-01).  The evidence writer takes the request media path when the contract
+                # has none.
+                ref = self._tail_sourced_start_frame(unit_id)
+                if ref is None:
+                    self.start_frame_items_skipped_continuity_derived.append(unit_id)
+                    continue
             rows.append({
                 "item_id": unit_id,
                 "unit_id": unit_id,
                 "shot_id": derived.get("shot_id"),
-                "media_path": contract.get("reference_path"),
+                "media_path": str(ref) if ref else ref,
                 "expectations": {
                     "entry_state": derived.get("entry_state"),
                     "keyframe_source": derived.get("keyframe_source"),
