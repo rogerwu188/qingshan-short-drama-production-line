@@ -31,6 +31,26 @@ class PerformanceTempoCombatContractTest(unittest.TestCase):
         self.assertIn('GROUPED_EDITORIAL_BEAT_DURATION_INVALID',
                       {r['code'] for r in evaluate_batch([task])['failures']})
 
+    def test_h3_scene_chunk_uses_provider_duration_range(self):
+        task = {'task_key': 'E22-VU-011', 'semantic_video_unit': True,
+                'h3_unit_model': 'SCENE_CHUNK', 'action_unit': True,
+                'duration_seconds': 13,
+                'performance_tempo_contract': {
+                    'playback_speed': 'REAL_TIME_1X', 'grouped_editorial_beat_count': 4,
+                    'atomic_action_windows': [
+                        {'start_seconds': i * 3, 'end_seconds': (i + 1) * 3, 'action': 'dialogue'}
+                        for i in range(4)]}}
+        self.assertNotIn('GROUPED_VIDEO_UNIT_DURATION_INVALID',
+                         {r['code'] for r in evaluate_batch([task])['failures']})
+        for duration in (3, 13.5, 16):
+            task['duration_seconds'] = duration
+            self.assertIn('GROUPED_VIDEO_UNIT_DURATION_INVALID',
+                          {r['code'] for r in evaluate_batch([task])['failures']})
+        task.pop('h3_unit_model')
+        task['duration_seconds'] = 13
+        self.assertIn('GROUPED_VIDEO_UNIT_DURATION_INVALID',
+                      {r['code'] for r in evaluate_batch([task])['failures']})
+
     def test_semantic_grouped_unit_allows_multiple_ordered_editorial_beats(self):
         task = {
             "task_key": "GROUPED-8S",
