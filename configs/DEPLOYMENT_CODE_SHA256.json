@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2659,
+  "file_count": 2660,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -725,7 +725,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "b039e998a70f5292c1f8f84b96a6f23c70b62afe7b89d1a8eaa02b44fb1d152c"
+      "sha256": "9cb1b28a4cd26372c9bd576f651b9e5b2293fc6ffcc85973d5f7794cdbbf4eca"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -773,7 +773,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/director_pass.py",
-      "sha256": "e5b844986b026bcb4adef8af617f706e06a0139d7601b9fdb2476c358be6d8ba"
+      "sha256": "c4a31fc050c08a718e1830041ef6bf89f2609e53f0451515620c0fc401f1a59a"
     },
     {
       "path": "lines/nalu/runtime/tools/extend_global_space_map.py",
@@ -5477,7 +5477,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "d3023c7a4f09317eda31ae26155a0720f92f4bca89378e072135d44c2a26a55d"
+      "sha256": "d5547d0bec217a18030877ab2aec00d8fc841bd870f60779c8bc7e6e2ef322bf"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -5721,7 +5721,7 @@
     },
     {
       "path": "tools/lab/snippet_lab.py",
-      "sha256": "9b53b7d0e1e7bf34b98eef181f5309a9dc97416ca17305d1ddcfc46bb564fbb1"
+      "sha256": "a64aed106b94ed9c913b7bac4ffc30bbb06eba83f20a23d26f45db9b08aab786"
     },
     {
       "path": "tools/lang_profile.py",
@@ -8565,7 +8565,7 @@
     },
     {
       "path": "tools/tests/test_h3_scene_chunk.py",
-      "sha256": "815ae4b9244636825ce8c954ad1d11a06143fbc403987d1011bd6ee33102b349"
+      "sha256": "3179c8349a8f551d4c1036c088dd9f402c8586edb831d61903f38efd856d0342"
     },
     {
       "path": "tools/tests/test_h3_shot_scope_v1.py",
@@ -10214,6 +10214,10 @@
     {
       "path": "tools/tests/test_wave_full_h3_compile_anchor_and_s1_register_blocker.py",
       "sha256": "76e443d0f7be0b5e974562a2b69c5781220238fc9c33b0185433493b18e390c7"
+    },
+    {
+      "path": "tools/tests/test_wave_motivated_cut_dependency.py",
+      "sha256": "79d3b6f5f48137fe3abb619cfb1bfc98fd9be568372552a8334fdbdb5e1c4857"
     },
     {
       "path": "tools/tests/test_weak_media_admission.py",
