@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2661,
+  "file_count": 2662,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -901,7 +901,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_common.py",
-      "sha256": "304f972a30aba0f5964bfbd7351441bd643c47590b99f1c248c713f8fc83486f"
+      "sha256": "ab31f8be8a3ad292f0cec836797d0026ba248b44b06aa0ae7992a741f9f4c9f4"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_defect_checklist.py",
@@ -9838,6 +9838,10 @@
     {
       "path": "tools/tests/test_start_frame_contract_tail_media.py",
       "sha256": "0b3fb9b296b50f21c8083f956bac41594c5e9b725d188c98d7a59b6ef02e7d5f"
+    },
+    {
+      "path": "tools/tests/test_start_frame_items_derived_fallback.py",
+      "sha256": "20c5147c38a9af2a3a8c38584cdb2c2e0489ff1a60681e4d7dac61ef1028e7b5"
     },
     {
       "path": "tools/tests/test_start_frame_line_owner_acceptance.py",
