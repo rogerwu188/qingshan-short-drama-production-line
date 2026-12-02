@@ -24,6 +24,12 @@ Built on the engine, not duplicating it
   this tool records the balance snapshots that gate needs rather than
   reimplementing its arithmetic.
 
+LLM legs (owner 2026-12-02)
+---------------------------
+``llm_codex_credits`` (every Codex thread of the episode) and ``llm_review_credits`` (every Gemini call, recorded at
+call time) come from ``llm_spend.py`` and are reported next to the media total as ``all_in_total_credits``.  They are
+NOT part of ``recorded_total_credits``: the per-episode cap, the headroom and every gate stay on production media.
+
 Money safety
 ------------
 The ONLY endpoint this tool can reach is GET /api/v1/payment/credit-statements,
@@ -1457,6 +1463,17 @@ def scan_voice_registry_spend(registry_path: Path | None) -> dict[str, Any]:
     return {"registry": str(registry_path), "present": True, "credits": number(total), "rows": rows}
 
 
+def llm_spend_report(episode: str) -> dict[str, Any]:
+    """The episode's LLM legs (llm_spend.py: Codex threads + recorded Gemini calls).  Never raises; zeros when the
+    runtime has none."""
+    try:
+        import llm_spend  # noqa: PLC0415 -- same directory
+        return llm_spend.episode_llm_spend(episode, Path(f"{_np.RUNTIME_ROOT}"))
+    except Exception as exc:  # noqa: BLE001 -- accounting of the LLM legs never blocks a media budget check
+        return {"llm_codex_credits": 0, "llm_review_credits": 0, "llm_credits": 0,
+                "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+
+
 # --------------------------------------------------------------------------- #
 
 def build_report(
@@ -1499,6 +1516,10 @@ def build_report(
     pending_exposure = scan_unevidenced_exposure(episode, non_video) + hopsapi_pending
 
     recorded = video_credits + non_video_credits + hopsapi_settled
+    # LLM legs (owner 2026-12-02): Codex + Gemini review calls on the same key.  Reported next to the media figure,
+    # never added to ``recorded`` -- the cap, the headroom and every gate stay on production media as before.
+    llm = llm_spend_report(episode)
+    all_in = recorded + Decimal(str(llm.get("llm_credits") or 0))
     projected = recorded + active_reserved + pending_exposure + (planned or Decimal("0"))
     headroom = Decimal(cap) - recorded - active_reserved - pending_exposure
 
@@ -1562,6 +1583,9 @@ def build_report(
             "bgm_credits": number(Decimal(str(non_video["bgm_credits"]))
                                   + Decimal(str(non_video["bgm_provisional_credits"]))),
             "recorded_total_credits": number(recorded),
+            "llm_codex_credits": llm.get("llm_codex_credits"),
+            "llm_review_credits": llm.get("llm_review_credits"),
+            "all_in_total_credits": number(all_in.quantize(Decimal("0.01"))),
             "active_reserved_credits": number(active_reserved),
             "pending_exposure_credits": number(pending_exposure),
             "bound_exposure_credits": number(bound_exposure),
@@ -1580,6 +1604,7 @@ def build_report(
             ),
         },
         "hopsapi_spend": hopsapi,
+        "llm_spend": llm,
         "hopsapi_video_spend": scan_hopsapi_video_spend(episode),
         "engine_video_gate": {
             "tool": "tools/episode_video_generation_guard.evaluate_episode_credit_gate",
@@ -1713,6 +1738,9 @@ def main() -> int:
         "status": report["status"],
         "cap_credits": args.cap,
         "recorded_total_credits": report["spend"]["recorded_total_credits"],
+        "llm_codex_credits": report["spend"].get("llm_codex_credits"),
+        "llm_review_credits": report["spend"].get("llm_review_credits"),
+        "all_in_total_credits": report["spend"].get("all_in_total_credits"),
         "planned_credits": report["spend"]["planned_credits"],
         "projected_total_credits": report["spend"]["projected_total_credits"],
         "headroom_credits": report["spend"]["headroom_credits"],
@@ -1733,6 +1761,9 @@ def main() -> int:
         "episode": episode,
         "cap_credits": args.cap,
         "recorded_total_credits": report["spend"]["recorded_total_credits"],
+        "llm_codex_credits": report["spend"].get("llm_codex_credits"),
+        "llm_review_credits": report["spend"].get("llm_review_credits"),
+        "all_in_total_credits": report["spend"].get("all_in_total_credits"),
         "audio_credits": report["spend"].get("audio_credits"),
         "audio_estimated_credits": report["spend"].get("audio_estimated_credits"),
         "bgm_credits": report["spend"].get("bgm_credits"),

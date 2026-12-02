@@ -1055,6 +1055,8 @@ def subtitles_ass_path(ctx: Any) -> Path:
 class Ctx:
     def __init__(self, episode: str, args: argparse.Namespace) -> None:
         self.episode = episode
+        # the episode every LLM call of this run and of its child tools is charged to (llm_spend.py, 2026-12-02)
+        os.environ["NALU_SPEND_EPISODE"] = str(episode)
         self.args = args
         self.p = Paths(episode)
         layers = explicit_layers_from_args(episode, args)

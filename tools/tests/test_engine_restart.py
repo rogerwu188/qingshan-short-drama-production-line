@@ -74,7 +74,9 @@ class Fixture:
             "schema": "nalu.episode_credit_budget_ledger_log.v1", "cap_credits_per_episode": 400,
             "entries": [{"episode": "E15", "recorded_total_credits": 200},
                         {"episode": ep, "recorded_total_credits": 120},
-                        {"episode": ep, "recorded_total_credits": 230.5}]}))
+                        {"episode": ep, "recorded_total_credits": 230.5, "llm_codex_credits": 60.0,
+                         "llm_review_credits": 10.0, "all_in_total_credits": 300.5}]}))
+        _write(rt / "budget" / "llm_spend" / f"{ep}.jsonl", "{}\n")   # Gemini calls (llm_spend.py): moved
         _write(r / "deliverables" / ep / "cut.mp4", "v")
         _write(r / "deliverables" / "E15" / "E15_final_9x16.mp4", "v")
         _write(r / "briefs" / f"{ep}_DISPATCH.md", "dispatch")
@@ -108,6 +110,7 @@ class EngineRestartTest(unittest.TestCase):
             "runtime/runtime/pipeline_state/approvals/E16.APPROVED.json",
             "runtime/runtime/paid_runs/E16", "runtime/runtime/reviews/E16",
             "runtime/runtime/reports/E16_AUTHORING_GUIDANCE.json", "runtime/runtime/budget/E16_cost_plan.json",
+            "runtime/runtime/budget/llm_spend/E16.jsonl",
             "runtime/deliverables/E16", "runtime/claude_code/E16"})
 
     def test_restart_archives_with_manifest_keeps_series_state_and_runs_once_per_pin(self):
@@ -121,7 +124,7 @@ class EngineRestartTest(unittest.TestCase):
                 archive = Path(prep["archive"])
                 self.assertTrue(archive.name.startswith("E16_abandoned_") and archive.name.endswith(f.old[:7]))
                 manifest = json.loads((archive / "manifest.json").read_text())
-                self.assertEqual(manifest["moved_count"], 12)
+                self.assertEqual(manifest["moved_count"], 13)
                 self.assertTrue(all(row["status"] == "MOVED" for row in manifest["moved"]))
                 # moved, never deleted
                 self.assertTrue((archive / "engine/workflow/nalu/E16/preproduction/x.json").is_file())
@@ -143,6 +146,10 @@ class EngineRestartTest(unittest.TestCase):
                 self.assertEqual(entries[3]["episode"], prep["ledger"]["abandoned_key"])
                 self.assertEqual(entries[3]["recorded_total_credits"], 230.5)
                 self.assertEqual((entries[4]["episode"], entries[4]["recorded_total_credits"]), ("E16", 0))
+                # the LLM legs go with the abandoned attempt; the redo starts at 0 (its spend stores were moved)
+                self.assertEqual((entries[3]["all_in_total_credits"], entries[3]["llm_codex_credits"]), (300.5, 60.0))
+                self.assertEqual((entries[4]["all_in_total_credits"], entries[4]["llm_review_credits"]), (0, 0))
+                self.assertFalse((f.runtime / "runtime/budget/llm_spend/E16.jsonl").exists())
                 last = {}
                 for row in entries:
                     last[row["episode"]] = row["recorded_total_credits"]
