@@ -36,6 +36,23 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
   本合同已经整份在你的开工提示里，**不要再打开合同文件**；`SKILL.md` 只读派单点名的那一节（`rg -n '^## ' <文件>` 找行号后 `sed -n`）。
   §2.0 点名的写作材料（模板、WRITER_CONTRACT、H3 改编指南）每集照读一次，同一线程里不要重读。
 
+- **翻译和看图审核不在你的线程里做**（线主 2026-12-02，Codex 费用研究：读进来的图和译文会跟着之后每一次往返重发）：
+  - 英文翻译请求一律交给 `$P $T/llm_translate.py`（gpt-6-luna，不合格的批次自动由 gpt-6.1-sol 重答，一行结果）：
+    `screenplay_compile.py` 退出码 3 / S1 报 `SCREENPLAY_EN_TRANSLATION_REQUIRED` → `$P $T/llm_translate.py screenplay --episode <EP>`；
+    `H3_ENGLISH_CONTRACT_REQUIRED:<n>_units:<请求文件>` → `$P $T/llm_translate.py h3 --request <请求文件>`。
+    退出码 0 = 全部答完，直接重编译 / 重跑同一阶段；1 = 只有输出里 `missing` 列出的行没答上，只补这几行（按请求里的规则写进同一答案文件）；
+    2 = 工具用不了（无 key 等），才按旧做法自己翻译。不要整份打开请求文件。
+  - vlm 审核请求（`paid_stage.sh` exit=4、输出里的 `Request written <…_request.json>`：S3 身份牌、Q1 关键帧、start_frame、
+    action_role、post_gen_plot、视频 Q2）不要自己看图作答，交给审核子线程（独立的短 `codex exec`，同样是 gpt-6.1-sol、同样的 §1/§4 审核标准）：
+    `python3 $S/review_subthread.py start --episode <EP> --request <请求1> [--request <请求2> …] --rerun <FROM> <UNTIL>`
+    ——同一停点的所有请求一次交给它；`--rerun` 写你答完后本来要重跑的那条 `paid_stage.sh <EP> <FROM> <UNTIL>` 范围。
+    看到 `"status": "STARTED"` 就**立即**按 §6 报 `WAITING_REMOTE`（stage 写该阶段）结束本轮。系统心跳跟进：全部 PASS 时它自己重跑该范围；
+    有 REJECT / 没提交成功时它恢复你，并给出每份请求的结果和 REJECT 项——你按 §4/§5 受控重做或记默认接受订单，不用再看一遍图。
+    `start` 返回 REFUSED（例如找不到 codex）才按 §4 自己答。整批提示词门（`PROMPT_BATCH_ANSWERS`）、终审、剧本审核不走这条，照旧。
+  - 心跳跟进远端等待时，合同已经写死答案的停点由引擎自己处理、不唤醒你：S7 只剩响度门 `RELEASE_AUDIO_LEVELLING_FAILED`、
+    S6 生成后 QA 只剩已用过一次重做（`reroll` 为 `NOT_EXECUTABLE`）的单元——引擎按 §5 记同样的默认接受订单（`recorded_by` 写明引擎代记）；
+    只剩 `H3_ENGLISH_CONTRACT_REQUIRED`——引擎跑 `llm_translate.py h3`。然后它重跑同一范围。同一停点第二次出现才恢复你。你自己跑到这些停点时照常按本合同做。
+
 ## 1. 绝对规则
 - 不写假 PASS；审核必须实际看图/看帧后作答（用 Read 打开图片；视频先用 ffmpeg 抽帧拼成联系表再看）。
 - 默认条款（§3、§5）覆盖付费、版权、预算追加和质量接受；只有本合同明确写了「停下」的情况才结束本轮问线主（见 §6）。
@@ -320,7 +337,7 @@ $P $T/record_paid_production_order.py --orders $NALU_RUNTIME_ROOT/runtime/SUPERV
 5. 直接进入 S3，不等任何确认。
 
 ## 4. S3→S7（每次 exit=4 = 有审核请求）
-审核通用做法：`$NALU_RUNTIME_ROOT/runtime/reviews/<EP>/` 最新 `*_request.json` → `$P $T/vlm_review_protocol.py example-answers --request <req>` →
+审核交给审核子线程（§0.1 `review_subthread.py start`）；下面是它（以及 `start` 被拒时的你）照做的审核通用做法：`$NALU_RUNTIME_ROOT/runtime/reviews/<EP>/` 最新 `*_request.json` → `$P $T/vlm_review_protocol.py example-answers --request <req>` →
 看媒体、逐题作答（每题枚举值、观察 ≥ 20 字、FAIL 必须带 defect）→ `submit --request <req> --answers <ans>` → 再跑同一阶段。
 - **一次停点可能有多份请求**：S6 承接尾帧的单元会把 keyframe（Q1）和 start_frame 两份请求同时发出（同一张起始帧），本次输出里每个 `Request written` 都要答完、各自 submit，再重跑一次 S6——不要答一份就重跑（省一轮审核）。S7 也可能一次列出 `FINAL_CUT_CAMERA_MOTION_FAIL` 和 `FINAL_CUT_AUDIENCE_DETECTORS_FAIL` 两个门禁：按 §5 一轮记两张订单，再重跑 S7。
 - **S3 身份牌**（`paid_stage.sh <EP> S3 S3`）：拼缩略图看全部 plates。年龄/外形不符判 FAIL；重做 = 改 `$NALU_RUNTIME_ROOT/preproduction/<EP>/prompts/` 中该角色 3 个 txt 的措辞（指纹=提示词 sha），把旧图、`_raw`、回执移到 `_rejected_*`，重跑。
@@ -347,8 +364,8 @@ $P $T/record_paid_production_order.py --orders $NALU_RUNTIME_ROOT/runtime/SUPERV
   - **选角规则（线主 2026-10-22，不是门禁）**：通读整个目录（约 170 条，字段 voice_id / voice_name / style / gender / age / language），每个角色拿 gender、age、style 标签去对角色的年龄、身份、性格和整部剧的调子，选标签最贴的一条；旁白/播报类角色可用播音腔，普通角色优先选与性格相符的演绎/戏剧类 style，不用播音腔。同场说话人要一听就分得开。每个角色在 `voice_catalog.json` 行里写一句 `casting_rationale`（voice_name + 标签 + 为什么）。参考音不用中性朗读：在该行加 `reference_sample{text=一句不在本集剧本里、自带起伏的校准句（有问有叹，如「真的吗？你再说一遍！我等了整整三天，原来就为了这一句？」/ "What? Say that again! Three whole days I waited, and this is all you bring me?"；旧的平句「天快黑了…」读什么情绪都平，CAMERA_GRAMMAR_V1 的 S4 会自动换掉）, purpose:"VOICE_REFERENCE_ONLY", author, source_ref=该角色情绪最重的那场戏的镜头 id, speed 1.0–1.5, emotion=该角色最强烈的情绪}`；年龄标签按真实年龄用：「children」只给十岁以下，十二到十六岁的少年用同性别 youth 里偏年轻的声音（童声会把少年读成小孩甚至像女孩）；参考句绝不能是剧本台词（H3 会把参考音里的词串进别的单元，说出「像英文又不是英文」的乱码）：用一句剧本外的句子，按该角色情绪最外露、音调起伏最大的那场戏的情绪拉满读——H3 照参考音学语调，参考平，生成就平；CAMERA_GRAMMAR_V1 合同里 S4 遇到与本集台词相同的参考句会自动换成校准句并记录原因；情绪拉满后若音高明显超出该性别年龄（男孩读成女声），降一档情绪重读（speech-generate 的 `--emotion` 写一个基本情绪词：angry / sad / fearful / disgusted / surprised / happy（化神 E04 太玄写成「angry, stern and forceful」配平句，参考音只有 3 个半音起伏，他的台词全集最平）；文本须读 3–10 秒，太短就换一句更长的剧本外句子）。
 - **视频模型是 MiniMax-H3**（线主 2026-10-13：一律 H3，不用 seedance；每集第一次 S2 构建时记在
   `$NALU_RUNTIME_ROOT/preproduction/<EP>/video_model.json`，之后固定）。H3 的视频提示词是英文，由每个单元的英文合同生成：
-  S2 或规划编译报 `H3_ENGLISH_CONTRACT_REQUIRED:<n>_units:<请求文件>` 时，打开请求文件
-  （`workflow/nalu/<EP>/preproduction/<EP>_H3_ENGLISH_CONTRACTS.REQUEST.json`），按其中 `instructions` 把每个单元的
+  S2 或规划编译报 `H3_ENGLISH_CONTRACT_REQUIRED:<n>_units:<请求文件>` 时，跑 `$P $T/llm_translate.py h3 --request <请求文件>`（§0.1），
+  它按请求文件（`workflow/nalu/<EP>/preproduction/<EP>_H3_ENGLISH_CONTRACTS.REQUEST.json`）里的 `instructions` 把每个单元的
   `source`（中文执行计划）忠实译成 `english`（形状不变、每个字段非空、不含任何汉字；人名用拼音；不增删事件；对白不进这些字段），
   写进同目录的 `<EP>_H3_ENGLISH_CONTRACTS.json`（`{"schema":"nalu.h3_english_contracts.v1","units":{<answer_key>:{"execution_semantics_sha256":<照抄>,"source_digest":<照抄>,"english":{…}}}}`，
   `answer_key`、两个摘要都从请求里照抄；保留已有条目，每个被请求的 answer_key 加一条），然后重跑同一阶段。中文源文没变、只是计划元数据变了时

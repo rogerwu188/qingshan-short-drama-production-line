@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -320,7 +321,7 @@ def launch_reviewer(episode: str) -> dict[str, Any]:
                                      gemini=Path(gemini["path"]) if gemini.get("status") == "OK" else None),
                      encoding="utf-8")
     argv = [exe, "exec", "--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check",
-            "-m", REVIEWER_MODEL, "-o", str(last), "-"]
+            "-m", REVIEWER_MODEL, "-o", str(last), *cache_relay_args(), "-"]
     with open(log, "w", encoding="utf-8") as out, open(pfile, encoding="utf-8") as stdin:
         proc = subprocess.Popen(with_follow_up_tick(argv), cwd=engine, stdout=out, stderr=subprocess.DEVNULL,
                                 stdin=stdin, env=env, start_new_session=True)
@@ -485,7 +486,7 @@ def launch_script_reviewer(episode: str) -> dict[str, Any]:
     pfile, log, last = d / f"review_{ts}.prompt.md", d / f"review_{ts}.jsonl", d / f"review_{ts}.last.txt"
     pfile.write_text(prompt, encoding="utf-8")
     argv = [exe, "exec", "--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check",
-            "-m", REVIEWER_MODEL, "-o", str(last), "-"]
+            "-m", REVIEWER_MODEL, "-o", str(last), *cache_relay_args(), "-"]
     with open(log, "w", encoding="utf-8") as out, open(pfile, encoding="utf-8") as stdin:
         proc = subprocess.Popen(with_follow_up_tick(argv), cwd=engine, stdout=out, stderr=subprocess.DEVNULL,
                                 stdin=stdin, env=env, start_new_session=True)
@@ -565,6 +566,27 @@ def codex_env() -> dict[str, str] | None:
 
 
 CODEX_LOOKUP_ENV = "NALU_CODEX_LOOKUP_PATH"
+
+
+def cache_relay_args() -> list[str]:
+    """``-c model_providers.nalu.base_url=<local relay>`` when the prompt-cache relay is up (codex_cache_relay.py:
+    adds ``prompt_cache_retention: "24h"`` so an idle wait on remote work does not re-bill the whole context; owner
+    2026-12-02).  [] -- Codex talks to the provider directly, as before -- when the Codex config is not the NALU one,
+    the relay is disabled (NALU_CODEX_CACHE_RELAY=off) or does not answer its health check.  Never raises."""
+    try:
+        cfg = (codex_home() / "config.toml").read_text(encoding="utf-8")
+        if not cfg.startswith("# NALU") or not re.search(r'^model_provider\s*=\s*"nalu"', cfg, re.M):
+            return []
+        m = re.search(r'^\s*base_url\s*=\s*"([^"]+)"', cfg, re.M)
+        if not m:
+            return []
+        if str(HERE) not in sys.path:
+            sys.path.insert(0, str(HERE))
+        import codex_cache_relay  # noqa: PLC0415
+        url = codex_cache_relay.ensure(roots()[1], m.group(1))
+    except Exception:  # noqa: BLE001 -- the relay is an optimisation; direct always works
+        return []
+    return ["-c", f'model_providers.nalu.base_url="{url}"'] if url else []
 
 
 def codex_exe(env: dict[str, str] | None) -> str | None:
@@ -765,7 +787,8 @@ def launch(episode: str, prompt: str, resume_id: str | None, *, keep_counters: b
     last = d / f"run_{ts}.last.txt"
     pfile = d / f"run_{ts}.prompt.md"
     pfile.write_text(prompt, encoding="utf-8")
-    common = ["--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "-o", str(last)]
+    common = ["--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "-o", str(last),
+              *cache_relay_args()]
     argv = [exe, "exec", "resume", *common, resume_id, "-"] if resume_id else [exe, "exec", *common, "-"]
     # the contract is long: feed the prompt on stdin from a file instead of argv
     argv = ["/bin/sh", "-c", 'exec "$0" "$@" < "$NALU_CODEX_PROMPT_FILE"', *argv]
@@ -1330,6 +1353,199 @@ def remote_wait_step(ep: str, session: dict[str, Any]) -> dict[str, Any]:
     return {**dec, "reruns": int(rw["reruns"])}
 
 
+# ------------------------------------------------------------------------------- engine-side mechanical steps
+# Owner 2026-12-02 (cost study item 4): a wake-up whose answer is fixed by the contract does not need the producer's
+# judgement -- the tick does it and re-runs the stage itself (the same order Codex would record under §5, the same
+# translation tool Codex would run).  Each step runs at most once per (stage, blocker set) per producer turn; anything
+# else, or a step that fails, wakes Codex exactly as before.
+H3_EN_RE = re.compile(r"H3_ENGLISH_CONTRACT_REQUIRED:\d+_units:(\S+?\.REQUEST\.json)")
+DEFAULT_TERMS_ORDER = "默认条款自动接受：质量问题不阻塞连续生产（短剧工作流）"
+ENGINE_RECORDED_BY = "codex_production.tick（合同 §5 默认条款，引擎代记）"
+TRANSLATE_TIMEOUT_S = 900
+
+
+def _dotenv(name: str) -> str:
+    """A NON-secret setting from the engine .env (orders path, owner id); never used for keys."""
+    try:
+        m = re.search(rf"^\s*(?:export\s+)?{re.escape(name)}=(.*)$",
+                      (roots()[0] / ".env").read_text(encoding="utf-8", errors="ignore"), re.M)
+    except OSError:
+        return ""
+    return m.group(1).strip().strip("'\"") if m else ""
+
+
+def orders_inbox() -> Path:
+    _, runtime = roots()
+    return Path(os.environ.get("NALU_SUPERVISOR_ORDERS_PATH") or _dotenv("NALU_SUPERVISOR_ORDERS_PATH")
+                or runtime / "runtime" / "SUPERVISOR_ORDERS.json")
+
+
+def line_owner_id() -> str:
+    auth = read_json(roots()[1] / "qingshan.json").get("authorization") or {}
+    return str(os.environ.get("NALU_LINE_OWNER_ID") or _dotenv("NALU_LINE_OWNER_ID")
+               or auth.get("line_owner_id") or "owner")
+
+
+def _next_order_seq(path: Path) -> int:
+    rows = read_json(path).get("orders") or []
+    return max((int(r.get("seq") or 0) for r in rows if isinstance(r, dict)), default=0) + 1
+
+
+def record_default_order(episode: str, gate_id: str, detectors: list[str], media: list[str], context: str
+                         ) -> dict[str, Any]:
+    """record_supervisor_order.py with the §5 default-terms text, the private inbox and the next seq."""
+    engine, runtime = roots()
+    tool = engine / "lines" / "nalu" / "runtime" / "tools" / "record_supervisor_order.py"
+    inbox = orders_inbox()
+    argv = [_engine_python(engine), str(tool), "--owner-id", line_owner_id(), "--seq", str(_next_order_seq(inbox)),
+            "--order", DEFAULT_TERMS_ORDER, "--episode", episode, "--gate-id", gate_id, "--context", context[:900],
+            "--orders", str(inbox), "--recorded-by", ENGINE_RECORDED_BY]
+    for d in detectors:
+        argv += ["--detector", d]
+    for m in media:
+        argv += ["--media", m]
+    try:
+        done = subprocess.run(argv, cwd=str(engine), capture_output=True, text=True, timeout=120, env=_engine_env())
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"status": "ERROR", "error": f"{type(exc).__name__}"}
+    try:
+        out = json.loads((done.stdout or "").strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        out = {"status": "UNREADABLE", "stderr": (done.stderr or "")[-300:]}
+    return out if isinstance(out, dict) else {"status": "UNREADABLE"}
+
+
+def run_translator(argv_tail: list[str]) -> dict[str, Any]:
+    """lines/nalu/runtime/tools/llm_translate.py (gpt-6-luna, sol fallback) -- {status, exit_code, ...}."""
+    engine, _ = roots()
+    tool = engine / "lines" / "nalu" / "runtime" / "tools" / "llm_translate.py"
+    if not tool.is_file():
+        return {"status": "TOOL_MISSING"}
+    try:
+        done = subprocess.run([_engine_python(engine), str(tool), *argv_tail], cwd=str(engine), capture_output=True,
+                              text=True, timeout=TRANSLATE_TIMEOUT_S, env=_engine_env())
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"status": "ERROR", "error": type(exc).__name__}
+    try:
+        out = json.loads((done.stdout or "").strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        out = {"status": "UNREADABLE"}
+    out["exit_code"] = done.returncode
+    return out
+
+
+def _stage_row(episode: str, stage: str) -> dict[str, Any]:
+    state = read_json(roots()[1] / "runtime" / "pipeline_state" / f"{episode}.json")
+    row = (state.get("stages") or {}).get(stage)
+    return row if isinstance(row, dict) else {}
+
+
+def mechanical_plan(episode: str, stage: str) -> dict[str, Any] | None:
+    """What the tick can do itself for this BLOCKED stage, or None (the producer decides)."""
+    row = _stage_row(episode, stage)
+    if row.get("status") != "BLOCKED":
+        return None
+    blockers = [str(b) for b in row.get("blockers") or []]
+    details = row.get("details") if isinstance(row.get("details"), dict) else {}
+    if not blockers:
+        return None
+    h3 = [H3_EN_RE.search(b) for b in blockers]
+    if all(h3):
+        requests = sorted({m.group(1) for m in h3 if m})
+        return {"kind": "H3_ENGLISH_CONTRACTS", "requests": requests, "blockers": blockers}
+    if stage == "S7" and set(blockers) == {"RELEASE_AUDIO_LEVELLING_FAILED"}:
+        look = details.get("release_audio_loudness_acceptance_lookup") or {}
+        failing = [str(f) for f in look.get("failing") or [] if str(f)]
+        media = str(look.get("media") or "")
+        if failing and media and Path(media).is_file():
+            codes = sorted({f.split(":", 1)[0] for f in failing})
+            return {"kind": "RELEASE_AUDIO_LOUDNESS", "gate_id": str(look.get("gate_id") or "RELEASE-AUDIO-LOUDNESS"),
+                    "detectors": failing, "media": [f"{c}={media}" for c in codes], "blockers": blockers,
+                    "context": f"S7 响度门 FAIL（{'; '.join(failing)[:400]}）；响度失败无法靠重做解决，按 §5 默认接受"}
+        return None
+    if stage == "S6":
+        qa = details.get("post_generation_qa") if isinstance(details.get("post_generation_qa"), dict) else {}
+        needed = [n for n in qa.get("postgen_orders_needed") or [] if isinstance(n, dict)]
+        only_postgen = all(b.startswith("POST_GENERATION_QA_") or ":REROLL_" in b for b in blockers)
+        if (needed and only_postgen
+                and all(str(n.get("reroll") or "").startswith("NOT_EXECUTABLE") for n in needed)
+                and all(n.get("detectors") and n.get("media") and Path(str(n["media"])).is_file() for n in needed)):
+            return {"kind": "POST_GENERATION_QA", "gate_id": "POST-GENERATION-QA-ADMISSION",
+                    "detectors": sorted({str(d) for n in needed for d in n["detectors"]}),
+                    "media": [f"{n['unit_id']}={n['media']}" for n in needed], "blockers": blockers,
+                    "context": "S6 生成后 QA 仍 REJECT（" + "; ".join(
+                        f"{n['unit_id']}: {n.get('reason') or ','.join(n['detectors'])}" for n in needed)[:500]
+                               + "）；这些单元已用过一次付费重做（reroll NOT_EXECUTABLE），按 §5 默认接受"}
+    return None
+
+
+def mechanical_step(ep: str, session: dict[str, Any], wait: dict[str, Any]) -> dict[str, Any] | None:
+    """Run the mechanical answer to this wake-up and re-run the paid range; None = wake the producer."""
+    rec = wait.get("record") or {}
+    stage, frm, until = str(rec.get("stage") or ""), str(rec.get("from") or ""), str(rec.get("until") or "")
+    if not re.fullmatch(r"S[1-8]", stage) or not re.fullmatch(r"S[1-8]", frm) or not re.fullmatch(r"S[1-8]", until):
+        return None
+    plan = mechanical_plan(ep, stage)
+    if plan is None:
+        return None
+    sig = hashlib.sha256(json.dumps([session.get("log"), stage, sorted(plan["blockers"])]).encode()).hexdigest()[:16]
+    done = list(session.get("mechanical_done") or [])
+    if sig in done:
+        return None   # the same stop came back after our step: the producer looks at it
+    if plan["kind"] == "H3_ENGLISH_CONTRACTS":
+        outs = [run_translator(["h3", "--request", r]) for r in plan["requests"]]
+        if not all(o.get("status") in ("OK", "NOTHING_TO_DO") for o in outs):
+            return None
+        what = f"H3 英文合同 {sum(int(o.get('answered') or 0) for o in outs)} 个单元由 llm_translate 翻译"
+    else:
+        out = record_default_order(ep, plan["gate_id"], plan["detectors"], plan["media"], plan["context"])
+        if out.get("status") != "RECORDED":
+            return None
+        what = f"{plan['gate_id']} 默认接受订单 seq={out.get('seq')}（{len(plan['detectors'])} 项）由引擎代记"
+    started = launch_paid_rerun(ep, frm, until)
+    if started.get("status") != "STARTED":
+        return None
+    session["mechanical_done"] = (done + [sig])[-50:]
+    rw = session.get("remote_wait") if isinstance(session.get("remote_wait"), dict) else {}
+    rw.update(key=session.get("log"), reruns=int(rw.get("reruns") or 0) + 1, last_rerun_at=time.time())
+    session["remote_wait"] = rw
+    write_json(run_dir(ep) / "session.json", session)
+    note(f"{ep} {stage} 机械停点由心跳处理（不唤醒 Codex）：{what}，重跑 {frm}..{until}")
+    return {"action": "MECHANICAL_RERUN", "kind": plan["kind"], "what": what, "from": frm, "until": until}
+
+
+# ------------------------------------------------------------------------------- review sub-thread (item 3)
+def review_subthread_step(ep: str, session: dict[str, Any]) -> dict[str, Any] | None:
+    """Follow the producer's review sub-thread (review_subthread.py): RUNNING (stay quiet), RERUN_STARTED (all PASS:
+    the tick re-runs the stage), RESUME (message for the producer), or None (none for this producer turn)."""
+    path = run_dir(ep) / "review_subthreads" / "state.json"
+    st = read_json(path)
+    if not st or st.get("consumed") or st.get("producer_log") != session.get("log"):
+        return None
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    import review_subthread as rs  # noqa: PLC0415
+    if st.get("status") == "RUNNING":
+        if alive(st.get("pid") if isinstance(st.get("pid"), int) else None):
+            return {"action": "RUNNING", "pid": st.get("pid")}
+        res = rs.results(st)   # the runner died: judge from what was submitted
+        st.update(status="DONE", exit_code="RUNNER_GONE", results=res,
+                  all_pass=bool(res) and all(r["status"] == "PASS" for r in res))
+    st["consumed"] = datetime.now(timezone.utc).isoformat()
+    write_json(path, st)
+    rerun = st.get("rerun") or []
+    if st.get("all_pass") and len(rerun) == 2:
+        started = launch_paid_rerun(ep, rerun[0], rerun[1])
+        if started.get("status") == "STARTED":
+            rw = session.get("remote_wait") if isinstance(session.get("remote_wait"), dict) else {}
+            rw.update(key=session.get("log"), reruns=int(rw.get("reruns") or 0) + 1, last_rerun_at=time.time())
+            session["remote_wait"] = rw
+            write_json(run_dir(ep) / "session.json", session)
+            note(f"{ep} 审核子线程全部 PASS，心跳直接重跑 {rerun[0]}..{rerun[1]}（不唤醒 Codex）")
+            return {"action": "RERUN_STARTED", "from": rerun[0], "until": rerun[1]}
+    return {"action": "RESUME", "message": rs.summary_message(st)}
+
+
 def wake_message(ep: str, wait: dict[str, Any]) -> str:
     rec = wait.get("record") or {}
     lines = [f"系统心跳在你结束上一轮后替你跟进了远端等待（免费重跑 {wait.get('reruns', 0)} 次，没有经过你）。"
@@ -1857,13 +2073,18 @@ def integrity_revision_pending(episode: str, session: dict[str, Any]) -> str:
 
 
 TRANSLATION_REQUEST_MESSAGE = ("S1 的 SCREENPLAY_EN_TRANSLATION_REQUIRED 是翻译请求，不是阻塞、也不算改稿轮次（writer_format SCREENPLAY_V1，"
-                               "WP4 要求每个中文字段都有英文孪生字段）：打开 workflow/claude_writer_agent/scripts/<EP>_SCREENPLAY_EN_REQUEST.json，"
+                               "WP4 要求每个中文字段都有英文孪生字段）：先跑 `$P $T/llm_translate.py screenplay --episode <EP>`（引擎翻译，"
+                               "合同 §0.1；退出码 0 就直接跳到重编译）；工具不可用时才打开 workflow/claude_writer_agent/scripts/<EP>_SCREENPLAY_EN_REQUEST.json，"
                                "把每一行的 zh 直译成一句英文（保留物件、哪只手、动词和谁对谁，不改写成情绪词），按 key 写进 "
                                "<EP>_SCREENPLAY_EN.json（{\"schema\": \"nalu.screenplay_en.v1\", \"rows\": {key: english}}，保留已有行）；"
                                "field=perf / arc 的行（写手的表演）照 instruction_by_field 翻成看得见的行为或意图，不引用、不指向台词里的字、声音或时间，"
                                "然后跑 lines/nalu/runtime/tools/screenplay_compile.py <EP> 直到退出码 0，再重跑 S1→S3。免费，不问线主，不报 BLOCKED。")
 
 
+TRANSLATION_DONE_MESSAGE = ("S1 的 SCREENPLAY_EN_TRANSLATION_REQUIRED 已由引擎答完（lines/nalu/runtime/tools/llm_translate.py，"
+                            "gpt-6-luna、不合格的批次由 gpt-6.1-sol 重答，写进 <EP>_SCREENPLAY_EN.json）：不要自己翻译、不要打开请求文件。"
+                            "直接跑 lines/nalu/runtime/tools/screenplay_compile.py <EP> 到退出码 0（仍报缺英文就先跑 "
+                            "`$P $T/llm_translate.py screenplay --episode <EP>`），再重跑 S1→S3。免费，不问线主，不报 BLOCKED。")
 #: an unanswered English-twin request is resumed this many times, at least this far apart; then the tick writes
 #: <EP>_SCREENPLAY_EN_FALLBACK.json and S1 fills the missing twins with compiler English (never stall the line)
 TRANSLATION_MAX_RESUMES = 3
@@ -2035,9 +2256,16 @@ def tick(system: bool = False) -> dict[str, Any]:
         # times >= 30 min apart; then the fallback marker lets S1 proceed on compiler English (never stall the line)
         key = translation_request_pending(ep, session)
         step = translation_step(ep, session)
+        message = TRANSLATION_FALLBACK_MESSAGE if step == "FALLBACK" else TRANSLATION_REQUEST_MESSAGE
         if step == "FALLBACK":
             write_translation_fallback(ep, key)
-        out = resume(ep, TRANSLATION_FALLBACK_MESSAGE if step == "FALLBACK" else TRANSLATION_REQUEST_MESSAGE)
+        else:   # cost item 3 (owner 2026-12-02): the engine translates (gpt-6-luna, sol fallback), not the thread
+            tr = run_translator(["screenplay", "--episode", ep])
+            res["translation"] = {k: tr.get(k) for k in ("status", "answered", "requested", "credits", "exit_code")}
+            if tr.get("status") in ("OK", "NOTHING_TO_DO"):
+                message = TRANSLATION_DONE_MESSAGE
+                note(f"{ep} 英文孪生由引擎翻译（llm_translate，{tr.get('answered')} 行，{tr.get('credits')} credits）")
+        out = resume(ep, message)
         session = read_json(d / "session.json")
         if step == "FALLBACK":
             session["translation_fallback"] = sorted(set(session.get("translation_fallback") or []) | {key})
@@ -2090,20 +2318,44 @@ def tick(system: bool = False) -> dict[str, Any]:
         if opus_writer_running(ep):  # the Opus screenplay writer is still working (a detached worker): stay quiet
             res["reason"] = "REMOTE_WAIT_OPUS_WRITER"
             return res
-        wait = remote_wait_step(ep, session)
-        res["remote_wait"] = {k: v for k, v in wait.items() if k != "record"}
-        if wait["action"] in REMOTE_WAIT_QUIET:
-            res["reason"] = f"REMOTE_WAIT_{wait['action']}"
-            if wait["action"] == "RERUN_STARTED":
-                did.append(f"paid_rerun:{wait.get('from')}..{wait.get('until')}:{wait.get('reruns')}")
-            return res
-        out = resume(ep, "继续" if wait["action"] == "NO_RECORD" else wake_message(ep, wait))
-        did.append(f"resume_waiting_remote:{wait['action']}:{out.get('status')}")
-        if out.get("status") == "STARTED":
-            return res
-        # the resume itself failed (e.g. CODEX_NOT_INSTALLED under the cron): surface it instead of silently
-        # retrying every 3 min (…1101 sat at WAITING_REMOTE for hours)
-        reason = f"RESUME_FAILED:{out.get('reason') or out.get('status')}"
+        sub = review_subthread_step(ep, session)
+        if sub is not None:   # the producer handed this stop's image reviews to a sub-thread (review_subthread.py)
+            res["review_subthread"] = {k: v for k, v in sub.items() if k != "message"}
+            if sub["action"] == "RUNNING":
+                res["reason"] = "REMOTE_WAIT_REVIEW_SUBTHREAD"
+                return res
+            if sub["action"] == "RERUN_STARTED":
+                did.append(f"review_subthread_rerun:{sub['from']}..{sub['until']}")
+                res["reason"] = "REMOTE_WAIT_RERUN_STARTED"
+                return res
+            out = resume(ep, sub["message"])
+            did.append(f"resume_after_review_subthread:{out.get('status')}")
+            if out.get("status") == "STARTED":
+                return res
+            reason = f"RESUME_FAILED:{out.get('reason') or out.get('status')}"
+        else:
+            wait = remote_wait_step(ep, session)
+            res["remote_wait"] = {k: v for k, v in wait.items() if k != "record"}
+            if wait["action"] in REMOTE_WAIT_QUIET:
+                res["reason"] = f"REMOTE_WAIT_{wait['action']}"
+                if wait["action"] == "RERUN_STARTED":
+                    did.append(f"paid_rerun:{wait.get('from')}..{wait.get('until')}:{wait.get('reruns')}")
+                return res
+            if wait["action"] == "RESUME" and wait.get("record"):
+                # a stop whose answer the contract fixes (§5 default order, a translation): the tick does it
+                mech = mechanical_step(ep, read_json(d / "session.json"), wait)
+                if mech is not None:
+                    res["mechanical"] = mech
+                    did.append(f"mechanical:{mech['kind']}:{mech['from']}..{mech['until']}")
+                    res["reason"] = "REMOTE_WAIT_MECHANICAL_RERUN"
+                    return res
+            out = resume(ep, "继续" if wait["action"] == "NO_RECORD" else wake_message(ep, wait))
+            did.append(f"resume_waiting_remote:{wait['action']}:{out.get('status')}")
+            if out.get("status") == "STARTED":
+                return res
+            # the resume itself failed (e.g. CODEX_NOT_INSTALLED under the cron): surface it instead of silently
+            # retrying every 3 min (…1101 sat at WAITING_REMOTE for hours)
+            reason = f"RESUME_FAILED:{out.get('reason') or out.get('status')}"
     elif state == "OWNER_DECISION_REQUIRED" and default_terms_resume_due(ep, session, ns)[0]:
         stage = default_terms_resume_due(ep, session, ns)[0]
         out = resume(ep, DEFAULT_TERMS_MESSAGE.format(stage=stage))

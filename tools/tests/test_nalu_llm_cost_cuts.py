@@ -1,0 +1,393 @@
+"""Codex / LLM cost cuts approved by the owner 2026-12-02 (cost study items 1, 3, 4):
+
+1. codex_cache_relay.py -- a localhost relay that adds ``prompt_cache_retention: "24h"`` to Codex's /responses calls
+   (fail-open, streams, never logs), wired into every ``codex exec`` launch only when it answers its health check;
+3. llm_translate.py (English twins / H3 contracts on gpt-6-luna, sol fallback) and review_subthread.py (image reviews
+   in a short separate Codex thread) instead of the producer's own thread;
+4. the tick records the contract-fixed §5 orders / runs the translator itself and re-runs the stage.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / "skills" / "nalu-claude-code" / "scripts"
+TOOLS = ROOT / "lines" / "nalu" / "runtime" / "tools"
+for _p in (SCRIPTS, TOOLS, ROOT / "tools", ROOT):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+import codex_cache_relay as relay  # noqa: E402
+import llm_translate  # noqa: E402
+
+FAKE_CODEX = r"""#!/bin/sh
+[ "$1" = "--version" ] && { echo "codex-cli 0.0-test"; exit 0; }
+out=""; prev=""
+for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
+cat >/dev/null 2>&1 || true
+echo '{"type":"thread.started","thread_id":"th-1"}'
+echo '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":5}}'
+[ -n "$out" ] && printf '%s' "${FAKE_REPLY:-OK}" > "$out"
+exit 0
+"""
+
+
+# ------------------------------------------------------------------------------------------------ 1. relay
+class _Upstream(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    seen: list = []
+    reject_field = False
+
+    def log_message(self, *a):
+        return
+
+    def do_POST(self):  # noqa: N802
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        _Upstream.seen.append({"path": self.path, "body": json.loads(body or b"{}"),
+                               "auth": self.headers.get("Authorization")})
+        if _Upstream.reject_field and b"prompt_cache_retention" in body:
+            msg = b'{"error":{"message":"Unknown parameter: prompt_cache_retention"}}'
+            self.send_response(400)
+            self.send_header("Content-Length", str(len(msg)))
+            self.end_headers()
+            self.wfile.write(msg)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        for i in range(3):
+            chunk = f"data: {{\"n\": {i}}}\n\n".encode()
+            self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
+            self.wfile.flush()
+        self.wfile.write(b"0\r\n\r\n")
+
+
+class RelayTest(unittest.TestCase):
+    def setUp(self):
+        _Upstream.seen, _Upstream.reject_field = [], False
+        self.up = ThreadingHTTPServer(("127.0.0.1", 0), _Upstream)
+        threading.Thread(target=self.up.serve_forever, daemon=True).start()
+        self.rl = relay.Relay(("127.0.0.1", 0), f"http://127.0.0.1:{self.up.server_address[1]}/v1")
+        threading.Thread(target=self.rl.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.rl.server_address[1]}"
+
+    def tearDown(self):
+        for s in (self.rl, self.up):
+            s.shutdown()
+            s.server_close()
+
+    def post(self, path, payload):
+        req = urllib.request.Request(self.base + path, data=json.dumps(payload).encode(), method="POST",
+                                     headers={"Authorization": "Bearer sk-test", "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, r.read()
+
+    def test_inject_only_into_responses_posts(self):
+        body = json.dumps({"model": "m", "input": []}).encode()
+        out, did = relay.inject(body, "/v1/responses", "POST")
+        self.assertTrue(did)
+        self.assertEqual(json.loads(out)["prompt_cache_retention"], "24h")
+        self.assertFalse(relay.inject(body, "/v1/models", "POST")[1])
+        self.assertFalse(relay.inject(body, "/v1/responses", "GET")[1])
+        self.assertFalse(relay.inject(b"not json", "/v1/responses", "POST")[1])
+        kept = json.dumps({"prompt_cache_retention": "in_memory"}).encode()
+        self.assertFalse(relay.inject(kept, "/v1/responses", "POST")[1])   # an explicit choice is never overridden
+
+    def test_streams_through_with_the_field_and_the_auth_header(self):
+        status, data = self.post("/v1/responses", {"model": "gpt-6.1-sol", "prompt_cache_key": "th-1", "stream": True})
+        self.assertEqual(status, 200)
+        self.assertEqual(data.count(b"data: "), 3)
+        seen = _Upstream.seen[-1]
+        self.assertEqual(seen["path"], "/v1/responses")
+        self.assertEqual(seen["body"]["prompt_cache_retention"], "24h")
+        self.assertEqual(seen["body"]["prompt_cache_key"], "th-1")
+        self.assertEqual(seen["auth"], "Bearer sk-test")
+        health = json.loads(urllib.request.urlopen(self.base + relay.HEALTH_PATH, timeout=5).read())
+        self.assertEqual((health["injected"], health["fallbacks"]), (1, 0))
+        self.assertNotIn("sk-test", json.dumps(health))
+
+    def test_fails_open_when_the_provider_rejects_the_field(self):
+        _Upstream.reject_field = True
+        status, data = self.post("/v1/responses", {"model": "m"})
+        self.assertEqual(status, 200)                       # retried without the field
+        self.assertNotIn("prompt_cache_retention", _Upstream.seen[-1]["body"])
+        self.assertFalse(self.rl.inject_on)                 # and stops injecting for the process
+        self.post("/v1/responses", {"model": "m"})
+        self.assertEqual(len(_Upstream.seen), 3)
+
+    def test_ensure_only_for_hopsapi_and_never_when_disabled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(relay.ensure(Path(tmp), "https://relay.example/v1"))
+            saved = os.environ.get(relay.ENV_SWITCH)
+            os.environ[relay.ENV_SWITCH] = "off"
+            try:
+                self.assertIsNone(relay.ensure(Path(tmp), "https://hopsapi.com/v1"))
+            finally:
+                if saved is None:
+                    os.environ.pop(relay.ENV_SWITCH, None)
+                else:
+                    os.environ[relay.ENV_SWITCH] = saved
+
+
+# ------------------------------------------------------------------------------------------------ 3. translator
+def _fake_post(replies):
+    calls = []
+
+    def post(url, body, headers, timeout):
+        req = json.loads(body)
+        calls.append(req["model"])
+        text = replies.pop(0)(req) if replies else "{}"
+        return 200, json.dumps({"choices": [{"message": {"content": text}}],
+                                "usage": {"prompt_tokens": 1000, "completion_tokens": 200}}).encode()
+    return post, calls
+
+
+class TranslateTest(unittest.TestCase):
+    def test_screenplay_twins_luna_first_sol_for_the_rest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            scripts = Path(tmp)
+            rows = [{"key": f"k{i}", "field": "flow", "zh": f"他把碗推到桌边{i}"} for i in range(3)]
+            (scripts / "E07_SCREENPLAY_EN_REQUEST.json").write_text(json.dumps(
+                {"instruction": "literal", "instruction_by_field": {"flow": "in progress"}, "rows": rows,
+                 "answer_schema": "nalu.screenplay_en.v1"}, ensure_ascii=False))
+            (scripts / "E07_SCREENPLAY_EN.json").write_text(json.dumps({"rows": {"old": "kept"}}))
+            luna = lambda req: json.dumps({"rows": {"k0": "He pushes the bowl to the table edge.", "k1": "他推碗"}})
+            sol = lambda req: "```json\n" + json.dumps({"rows": {"k1": "He is pushing the bowl.",
+                                                                 "k2": "He pushes the bowl away."}}) + "\n```"
+            post, calls = _fake_post([luna, sol])
+            client = llm_translate.Client("k", base_url="https://x/v1", episode="", post=post)
+            out = llm_translate.translate_screenplay("E07", client, scripts=scripts)
+            self.assertEqual(calls, ["gpt-6-luna", "gpt-6.1-sol"])   # only the failed rows go to sol
+            self.assertEqual(out["status"], "OK")
+            saved = json.loads((scripts / "E07_SCREENPLAY_EN.json").read_text())["rows"]
+            self.assertEqual(saved["old"], "kept")
+            self.assertEqual(set(saved), {"old", "k0", "k1", "k2"})
+            self.assertNotRegex("".join(saved.values()), "[㐀-鿿]")
+
+    def test_h3_contract_shape_is_validated_and_misses_are_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ans = Path(tmp) / "E07_H3_ENGLISH_CONTRACTS.json"
+            unit = {"answer_key": "VU-1@ab", "unit_id": "VU-1", "execution_semantics_sha256": "s1",
+                    "source_digest": "d1", "source": {"beats": [{"primary_action": "拔剑"}]},
+                    "english": {"beats": [{"primary_action": ""}], "identity_prop_fact": ""}}
+            req = Path(tmp) / "E07_H3_ENGLISH_CONTRACTS.REQUEST.json"
+            req.write_text(json.dumps({"answers_file": str(ans), "answers_schema": "nalu.h3_english_contracts.v1",
+                                       "instructions": "translate", "units": [unit]}, ensure_ascii=False))
+            wrong = lambda r: json.dumps({"units": {"VU-1@ab": {"english": {"beats": []}}}})   # wrong shape
+            post, calls = _fake_post([wrong, wrong])
+            out = llm_translate.translate_h3(req, llm_translate.Client("k", base_url="https://x/v1", episode="",
+                                                                        post=post))
+            self.assertEqual((out["status"], out["missing"]), ("PARTIAL", ["VU-1@ab"]))
+            good = lambda r: json.dumps({"units": {"VU-1@ab": {"english": {
+                "beats": [{"primary_action": "draws the sword"}], "identity_prop_fact": "a long sword"}}}})
+            post, calls = _fake_post([good])
+            out = llm_translate.translate_h3(req, llm_translate.Client("k", base_url="https://x/v1", episode="",
+                                                                        post=post))
+            self.assertEqual(out["status"], "OK")
+            row = json.loads(ans.read_text())["units"]["VU-1@ab"]
+            self.assertEqual((row["execution_semantics_sha256"], row["source_digest"]), ("s1", "d1"))
+
+
+# ------------------------------------------------------------------------------------------------ tick (3 + 4)
+class TickCostCutTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.home, self.runtime, self.engine = root / "home", root / "runtime", root / "engine"
+        bindir = root / "bin"
+        for d in (self.home, self.runtime / "credentials", self.engine / "skills/nalu-claude-code", bindir):
+            d.mkdir(parents=True)
+        (self.engine / "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md").write_text(
+            "## 1. 绝对规则\n- 不写假 PASS\n## 4. S3→S7\n审核通用做法\n## 5. 质量\n", encoding="utf-8")
+        (bindir / "codex").write_text(FAKE_CODEX)
+        (bindir / "codex").chmod(0o755)
+        self.saved = dict(os.environ)
+        os.environ.update(HOME=str(self.home), NALU_RUNTIME_ROOT=str(self.runtime), NALU_ENGINE_ROOT=str(self.engine),
+                          PATH=f"{bindir}:{os.environ['PATH']}")
+        (self.runtime / "credentials/llm_provider.json").write_text(json.dumps(
+            {"base_url": "https://relay.example/v1", "api_key": "sk-test-1234", "model": "gpt-6.1-sol"}))
+        import codex_production
+        self.cp = codex_production
+        self.resumed, self.reruns = [], []
+        self._patch("resume", lambda ep, msg: self.resumed.append(msg) or {"status": "STARTED"})
+        self._patch("launch_paid_rerun",
+                    lambda ep, a, b: self.reruns.append((ep, a, b)) or {"status": "STARTED", "pid": 1})
+
+    def tearDown(self):
+        os.environ.clear()
+        os.environ.update(self.saved)
+        self.tmp.cleanup()
+
+    def _patch(self, name, fn):
+        saved = getattr(self.cp, name)
+        setattr(self.cp, name, fn)
+        self.addCleanup(setattr, self.cp, name, saved)
+
+    def start(self, reply, ep="E08"):
+        os.environ["FAKE_REPLY"] = reply
+        out = self.cp.start(ep)
+        self.assertEqual(out["status"], "STARTED")
+        try:
+            os.waitpid(out["pid"], 0)
+        except ChildProcessError:
+            pass
+
+    def waiting(self, ep="E08", stage="S7", stages=None, record=True):
+        import paid_run_status as prs  # noqa: PLC0415
+        self.start(f'等\nNALU_STATUS: {{"episode":"{ep}","state":"WAITING_REMOTE","stage":"{stage}"}}', ep)
+        path = self.runtime / "runtime/pipeline_state" / f"{ep}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"stages": stages or {}}, ensure_ascii=False))
+        if record:
+            prs.record(self.runtime, ep, stage, stage, 1, "/x.log", time.time() - 2)
+
+    def test_loudness_stop_is_recorded_and_rerun_without_codex(self):
+        media = self.runtime / "final_levelled.mp4"
+        media.write_bytes(b"x")
+        self.waiting(stages={"S6": {"status": "PASS"}, "S7": {
+            "status": "BLOCKED", "blockers": ["RELEASE_AUDIO_LEVELLING_FAILED"],
+            "details": {"release_audio_loudness_acceptance_lookup": {
+                "gate_id": "RELEASE-AUDIO-LOUDNESS", "failing": ["integrated_lufs:-19.2"], "media": str(media)}}}})
+        orders = []
+        self._patch("record_default_order", lambda *a: orders.append(a) or {"status": "RECORDED", "seq": 9})
+        t = self.cp.tick(system=True)
+        self.assertEqual(t["reason"], "REMOTE_WAIT_MECHANICAL_RERUN", t)
+        self.assertEqual(self.resumed, [])
+        self.assertEqual(self.reruns, [("E08", "S7", "S7")])
+        ep, gate, detectors, media_args, _ = orders[0]
+        self.assertEqual((gate, detectors, media_args),
+                         ("RELEASE-AUDIO-LOUDNESS", ["integrated_lufs:-19.2"], [f"integrated_lufs={media}"]))
+        # the same stop again in this producer turn: the producer decides
+        wait = {"action": "RESUME", "record": {"stage": "S7", "from": "S7", "until": "S7"}}
+        session = self.cp.read_json(self.cp.run_dir("E08") / "session.json")
+        self.assertIsNone(self.cp.mechanical_step("E08", session, wait))
+
+    def test_postgen_only_after_the_one_redo_and_never_for_other_blockers(self):
+        clip = self.runtime / "VU-3.mp4"
+        clip.write_bytes(b"x")
+        needed = [{"unit_id": "VU-3", "reason": "freeze", "reroll": "NOT_EXECUTABLE:ALREADY_REDONE",
+                   "detectors": ["VU-3:freeze:FAIL"], "media": str(clip)}]
+        s6 = {"status": "BLOCKED", "blockers": ["POST_GENERATION_QA_PARTIAL_9_OF_10", "VU-3:freeze:REROLL_NOT"],
+              "details": {"post_generation_qa": {"postgen_orders_needed": needed}}}
+        self.waiting(stage="S6", stages={"S6": s6})
+        plan = self.cp.mechanical_plan("E08", "S6")
+        self.assertEqual(plan["kind"], "POST_GENERATION_QA")
+        self.assertEqual(plan["media"], [f"VU-3={clip}"])
+        needed[0]["reroll"] = "AVAILABLE_ONCE"          # a redo is still possible: the producer chooses
+        path = self.runtime / "runtime/pipeline_state/E08.json"
+        path.write_text(json.dumps({"stages": {"S6": s6}}))
+        self.assertIsNone(self.cp.mechanical_plan("E08", "S6"))
+        s6["blockers"].append("VIDEO_Q2_REVIEW_REQUIRED")
+        needed[0]["reroll"] = "NOT_EXECUTABLE"
+        path.write_text(json.dumps({"stages": {"S6": s6}}))
+        self.assertIsNone(self.cp.mechanical_plan("E08", "S6"))
+
+    def test_h3_contract_request_is_translated_by_the_engine(self):
+        req = "/w/E08/preproduction/E08_H3_ENGLISH_CONTRACTS.REQUEST.json"
+        self.waiting(stage="S6", stages={"S6": {"status": "BLOCKED",
+                                                "blockers": [f"S6_COMPILE: H3_ENGLISH_CONTRACT_REQUIRED:3_units:{req}"]}})
+        ran = []
+        self._patch("run_translator", lambda argv: ran.append(argv) or {"status": "OK", "answered": 3})
+        t = self.cp.tick(system=True)
+        self.assertEqual(t["reason"], "REMOTE_WAIT_MECHANICAL_RERUN", t)
+        self.assertEqual(ran, [["h3", "--request", req]])
+        self.assertEqual(self.resumed, [])
+
+    def test_translator_failure_wakes_the_producer_as_before(self):
+        self.waiting(stage="S6", stages={"S6": {"status": "BLOCKED",
+                                                "blockers": ["H3_ENGLISH_CONTRACT_REQUIRED:3_units:/a.REQUEST.json"]}})
+        self._patch("run_translator", lambda argv: {"status": "PARTIAL"})
+        self.cp.tick(system=True)
+        self.assertEqual(len(self.resumed), 1)
+        self.assertEqual(self.reruns, [])
+
+    def _subthread(self, **st):
+        session = self.cp.read_json(self.cp.run_dir("E08") / "session.json")
+        d = self.cp.run_dir("E08") / "review_subthreads"
+        d.mkdir(parents=True, exist_ok=True)
+        self.cp.write_json(d / "state.json", {"episode": "E08", "producer_log": session["log"], **st})
+
+    def test_review_subthread_running_then_all_pass_reruns(self):
+        self.waiting(stage="S5", record=False)
+        self._subthread(status="RUNNING", pid=os.getpid(), requests=[])
+        self.assertEqual(self.cp.tick(system=True)["reason"], "REMOTE_WAIT_REVIEW_SUBTHREAD")
+        self._subthread(status="DONE", all_pass=True, rerun=["S5", "S6"],
+                        results=[{"request": "/r/E08_keyframe_request.json", "status": "PASS"}])
+        t = self.cp.tick(system=True)
+        self.assertEqual(t["reason"], "REMOTE_WAIT_RERUN_STARTED", t)
+        self.assertEqual(self.reruns, [("E08", "S5", "S6")])
+        self.assertEqual(self.resumed, [])
+        self.assertTrue(self.cp.read_json(self.cp.run_dir("E08") / "review_subthreads/state.json")["consumed"])
+
+    def test_review_subthread_reject_resumes_the_producer_with_the_result(self):
+        self.waiting(stage="S6", record=False)
+        self._subthread(status="DONE", all_pass=False, rerun=["S6", "S6"], results=[
+            {"request": "/r/E08_video_q2_request.json", "status": "REJECT", "verdict_counts": {"REJECT": 1},
+             "rejects": [{"item": "VU-4", "defects": ["EXTRA_PERSON"]}]}])
+        self.cp.tick(system=True)
+        self.assertEqual(self.reruns, [])
+        self.assertIn("VU-4", self.resumed[0])
+        self.assertIn("EXTRA_PERSON", self.resumed[0])
+
+    def test_screenplay_twins_translated_before_the_writer_is_resumed(self):
+        self.start('缺英文\nNALU_STATUS: {"episode":"E08","state":"BLOCKED","stage":"S1"}')
+        path = self.runtime / "runtime/pipeline_state/E08.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"stages": {"S1": {"status": "BLOCKED", "blockers": [
+            "SCREENPLAY_EN_TRANSLATION_REQUIRED:abc123:12_rows"]}}}))
+        ran = []
+        self._patch("run_translator", lambda argv: ran.append(argv) or {"status": "OK", "answered": 12})
+        self.cp.tick(system=True)
+        self.assertEqual(ran, [["screenplay", "--episode", "E08"]])
+        self.assertEqual(self.resumed, [self.cp.TRANSLATION_DONE_MESSAGE])
+
+    def test_cache_relay_args_only_for_the_nalu_config(self):
+        cfg = self.home / ".codex" / "config.toml"
+        cfg.parent.mkdir(parents=True, exist_ok=True)
+        cfg.write_text('model = "x"\n')
+        self.assertEqual(self.cp.cache_relay_args(), [])
+        cfg.write_text('# NALU configure_codex.py\nmodel_provider = "nalu"\n[model_providers.nalu]\n'
+                       'base_url = "https://hopsapi.com/v1"\n')
+        import codex_cache_relay  # noqa: PLC0415
+        seen = []
+        saved = codex_cache_relay.ensure
+        codex_cache_relay.ensure = lambda runtime, upstream: seen.append(upstream) or "http://127.0.0.1:5/v1"
+        try:
+            self.assertEqual(self.cp.cache_relay_args(),
+                             ["-c", 'model_providers.nalu.base_url="http://127.0.0.1:5/v1"'])
+            codex_cache_relay.ensure = lambda runtime, upstream: None   # relay down: Codex goes direct
+            self.assertEqual(self.cp.cache_relay_args(), [])
+        finally:
+            codex_cache_relay.ensure = saved
+        self.assertEqual(seen, ["https://hopsapi.com/v1"])
+
+    def test_review_subthread_results_read_the_submission_of_this_request(self):
+        import review_subthread as rs  # noqa: PLC0415
+        req = self.runtime / "E08_keyframe_request.json"
+        req.write_text("{}")
+        st = {"requests": [str(req)], "request_sha256": {str(req): rs._sha(req)}}
+        self.assertEqual(rs.results(st)[0]["status"], "NOT_SUBMITTED")
+        rs.submitted_path(req).write_text(json.dumps({
+            "request_sha256": rs._sha(req), "validation": {"status": "PASS"}, "verdict_counts": {"REJECT": 1},
+            "materialisation": {"status": "OK"},
+            "items": [{"item_id": "S01-02", "verdict": "REJECT", "defects": [{"code": "WRONG_FACE"}]}]}))
+        row = rs.results(st)[0]
+        self.assertEqual((row["status"], row["rejects"][0]["defects"]), ("REJECT", ["WRONG_FACE"]))
+        self.assertIn("WRONG_FACE", rs.summary_message({"episode": "E08", "results": [row]}))
+        prompt = rs.reviewer_prompt("E08", [req], "pid-1")
+        self.assertIn("vlm_review_protocol.py submit", prompt)
+        self.assertIn("审核通用做法", prompt)
+
+
+if __name__ == "__main__":
+    unittest.main()
