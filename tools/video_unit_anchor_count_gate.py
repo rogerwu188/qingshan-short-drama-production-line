@@ -195,10 +195,18 @@ def evaluate(plan: dict) -> dict:
             "detail": f"Plan declares {declared_total}, but unit decisions total {total}.",
         })
 
+    # SCENE_CHUNK units (tools/h3_scene_chunk.py) open on exactly one start frame by design -- chunk 1 on its own
+    # ledger keyframe, chunk k>1 on chunk k-1's real tail; faces and the room travel as identity / location plates,
+    # never as anchors.  Their uniform count is structural, not a fixed default: they are left out of the
+    # uniform-count audit (0899 E23 2026-12-02: 11 all-dialogue chunks -> UNIFORM_COUNT_MECHANICAL_RESULT -> the
+    # episode fell back to LINE_UNIT).  Every per-unit rule above still applies to them.
+    structural = {str(u.get("unit_id") or "UNKNOWN") for u in units
+                  if isinstance(u, dict) and str(u.get("h3_unit_model") or "").upper() == "SCENE_CHUNK"
+                  and u.get("planned_reference_image_count") == 1}
     valid_counts = [
         row["planned_reference_image_count"]
         for row in decisions
-        if isinstance(row.get("planned_reference_image_count"), int)
+        if isinstance(row.get("planned_reference_image_count"), int) and row["unit_id"] not in structural
     ]
     if len(valid_counts) >= 4 and len(set(valid_counts)) == 1:
         audit = plan.get("uniform_count_independence_audit")
@@ -211,7 +219,7 @@ def evaluate(plan: dict) -> dict:
                 sort_keys=True,
             )
             for row in decisions
-            if isinstance(row.get("criteria"), dict)
+            if isinstance(row.get("criteria"), dict) and row["unit_id"] not in structural
         }
         if not isinstance(audit, dict) or audit.get("status") != "PASS":
             failures.append({
@@ -237,6 +245,7 @@ def evaluate(plan: dict) -> dict:
         "video_unit_count": len(units),
         "planned_reference_image_count": total,
         "decisions": decisions,
+        **({"scene_chunk_structural_units": sorted(structural)} if structural else {}),
         "failures": failures,
     }
 

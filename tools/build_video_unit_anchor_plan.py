@@ -316,6 +316,9 @@ def build(grouping: dict[str, Any], editorial: dict[str, Any], keyframe_dir: Pat
             "reference_image_task_keys": task_keys,
             "reference_image_paths": reference_paths,
             "reference_transport_strategy": transport,
+            # SCENE_CHUNK: one start frame per call is the unit model itself (faces / room come from plates), so the
+            # anchor-count gate does not read a uniform 1 across chunks as a mechanical default (0899 E23)
+            **({"h3_unit_model": "SCENE_CHUNK"} if chunk else {}),
             "opening_anchor_contract": {
                 "status": "PASS" if boundary_class != "HARD_CONTINUATION" or (opening_path and previous_final.get("sha256")) else "BLOCKED_UNTIL_PREVIOUS_FINAL_FRAME_MATERIALIZED",
                 "policy": POLICY,

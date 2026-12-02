@@ -227,6 +227,11 @@ class EndToEndE20Test(unittest.TestCase):
                                                 {**plan["units"][1], "start_frame_source": "OWN_KEYFRAME_TAIL_REJECTED"},
                                                 plan["units"][1]["scene_chunk"])
         self.assertEqual(rejected["boundary_class"], "NEW_EVENT_ANCHOR")
+        # 0899 E23: the anchor plan marks chunks so the anchor-count gate treats their single start frame as structural
+        anchor_plan = anchors.build(plan, manifest, Path(tempfile.gettempdir()) / "no_keyframes_here")
+        self.assertEqual({u.get("h3_unit_model") for u in anchor_plan["units"]}, {"SCENE_CHUNK"})
+        from tools.video_unit_anchor_count_gate import evaluate as anchor_gate  # noqa: PLC0415
+        self.assertEqual(anchor_gate(anchor_plan)["status"], "PASS")
 
     def test_production_renderer_writes_the_official_multi_shot_prompt(self):
         out = compiled()
