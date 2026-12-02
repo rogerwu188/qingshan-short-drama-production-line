@@ -1189,7 +1189,7 @@ def validate_task(task: dict[str, Any]) -> None:
             raise ValueError(f"{task['task_key']} MiniMax-H3 omni accepts at most 9 images")
         if audio_asset_ids:
             raise ValueError(f"{task['task_key']} MiniMax-H3 audio/video references require public HTTPS URLs")
-        minimum_duration = 3
+        minimum_duration = min(3, _h3_min_seconds())
     else:
         raise ValueError(f"{task['task_key']} has no deployed prompt/submission adapter for model {model}")
     duration = task.get("duration_seconds")
@@ -1598,6 +1598,15 @@ def submit_one(task: dict[str, Any], receipt_dir: Path, transaction_dir: Path) -
         "receipt": portable(receipt), "transaction": portable(transaction), "recovered_from_transaction": False,
         "credit_attempts": [{"attempt": 1, "task_id": str(task_id), "success": None, "charge_status": "PENDING_REMOTE_RESULT", "actual_charged_credits": None}],
     }
+
+
+def _h3_min_seconds() -> int:
+    """Shortest MiniMax-H3 request HopsAPI accepts (tools/h3_limits.min_unit_seconds; 2 s since 2026-11-24)."""
+    try:
+        from tools import h3_limits as _limits  # noqa: PLC0415
+    except ModuleNotFoundError:  # engine tools/ dir on sys.path only
+        import h3_limits as _limits  # type: ignore  # noqa: PLC0415
+    return int(_limits.min_unit_seconds())
 
 
 def hopsapi_request_window_failures(task: dict[str, Any]) -> list[str]:

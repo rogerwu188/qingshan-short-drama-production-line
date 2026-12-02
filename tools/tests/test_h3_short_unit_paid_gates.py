@@ -6,6 +6,8 @@ from unittest import mock
 
 from tools.performance_tempo_gate import evaluate_batch
 from tools.video_model_adapter import validate_model_contract
+from tools import production_efficiency_contract as efficiency
+from tools import submit_giggle_video_manifest_v2 as submitter
 
 
 def _task(duration, model="MiniMax-H3"):
@@ -46,6 +48,25 @@ class H3ShortUnitPaidGatesTest(unittest.TestCase):
         with mock.patch("tools.h3_limits.min_unit_seconds", return_value=4):
             result = validate_model_contract(_task(2))
             self.assertIn("MODEL_DURATION_OUTSIDE_PROVIDER_LIMITS", result["failures"])
+
+    def test_submitter_and_efficiency_gate_follow_h3_limits(self):
+        """a3273d8 still refused E23-VU-001 in validate_task ("duration outside 3-15 seconds")."""
+        unit = {"unit_id": "E23-VU-001", "model": "MiniMax-H3", "duration_seconds": 2}
+        with mock.patch("tools.h3_limits.min_unit_seconds", return_value=2):
+            self.assertEqual(submitter._h3_min_seconds(), 2)
+            self.assertNotIn("E23-VU-001:H3_DURATION_OUTSIDE_3_TO_15_SECONDS",
+                             efficiency.evaluate_grouped_manifest({"units": [unit]})["failures"])
+            unit["duration_seconds"] = 1
+            self.assertIn("E23-VU-001:H3_DURATION_OUTSIDE_3_TO_15_SECONDS",
+                          efficiency.evaluate_grouped_manifest({"units": [unit]})["failures"])
+        with mock.patch("tools.h3_limits.min_unit_seconds", return_value=4):
+            unit["duration_seconds"] = 2
+            self.assertIn("E23-VU-001:H3_DURATION_OUTSIDE_3_TO_15_SECONDS",
+                          efficiency.evaluate_grouped_manifest({"units": [unit]})["failures"])
+            # never raised above the historical 3 s H3 floor
+            unit["duration_seconds"] = 3
+            self.assertNotIn("E23-VU-001:H3_DURATION_OUTSIDE_3_TO_15_SECONDS",
+                             efficiency.evaluate_grouped_manifest({"units": [unit]})["failures"])
 
 
 if __name__ == "__main__":
