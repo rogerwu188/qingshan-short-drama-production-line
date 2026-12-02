@@ -425,8 +425,11 @@ def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
         "credits_episode": spent.get(ep), "credits_total": round(sum(spent.values()), 2),
         # all-in = production media (credits_episode) + Codex + Gemini review calls (llm_spend.py, owner 2026-12-02)
         "credits_episode_total": all_in.get(ep),
-        "credits_episode_llm": ({k: llm.get(k) for k in ("llm_codex_credits", "llm_review_credits",
-                                                          "llm_writer_credits")}
+        "credits_episode_llm": ({**{k: llm.get(k) for k in ("llm_codex_credits", "llm_review_credits",
+                                                             "llm_writer_credits")},
+                                 # cached vs uncached Codex input shows the prompt-cache relay at work (2026-12-02)
+                                 "codex_tokens": (llm.get("codex") or {}).get("tokens"),
+                                 "by_category": (llm.get("review") or {}).get("by_category")}
                                 if llm is not None else None),
         "credits_total_all_in": round(sum(all_in.values()), 2),
         "pipeline": pipeline, "x2c": x2c, "engine_sha": _engine_sha(engine),
