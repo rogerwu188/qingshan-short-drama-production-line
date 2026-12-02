@@ -119,8 +119,8 @@ The light YAML is a stdlib subset: block mappings and lists, flow `[...]` / `{..
 | `EMOTION_PERIODIC:<p>:<score>` | the per-line emotion sequence is periodic: lag 3–6 autocorrelation ≥ 0.8, or one 3–6 word cycle covering ≥ 60 % of the lines (E11) | integrity | taste |
 | `ACTION_TEXT_TEMPLATE:<a>,<b>` | two shots' authored `primary_action` ≥ 0.6 similar (names and the line masked; fallback rows skipped) | integrity | taste |
 | `GENERATOR_SCRIPT_PRESENT:<file>` | `lines/nalu/runtime/tools/build_<ep>_layers.py` exists | integrity | — |
-| `ACTION_LINES_THIN:<scene>` | ≥ 1 action line per 3 dialogue lines | taste | — |
-| `NO_TOUCH_IN_TWO_PERSON_SCENE:<scene>` | a scene with ≥ 2 people has a contact / handover verb naming both | taste | — |
+| `ACTION_LINES_THIN:<scene>` | ≥ 1 action line per 3 dialogue lines; a line whose parenthetical carries a physical action (「（把纸包塞进他手里，对乙）」) counts as one | taste | — |
+| `NO_TOUCH_IN_TWO_PERSON_SCENE:<scene>` | a scene with ≥ 2 people has a contact / handover verb naming both; a contact verb in a line's parenthetical counts as the speaker touching the person spoken to | taste | — |
 | `PROP_UNDECLARED:<noun>` / `PROP_UNUSED:<id>` | prop nouns in action lines are declared; declared props are used | advisory | — |
 
 - Under SCREENPLAY_V1, the phrase blacklists (`KNOWN_BOILERPLATE_PHRASES`, `placeholder_acting`) are superseded. The seq29 per-shot emotion requirement (R7B emotion field, R7C three-in-a-row) is dropped, because the compiler guarantees lexicon members.

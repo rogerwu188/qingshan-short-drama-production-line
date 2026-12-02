@@ -1,0 +1,295 @@
+"""Opus screenplay writer (owner 2026-12-02): the SCREENPLAY_V1 screenplay layer on claude-opus-5-5 via HopsAPI,
+Codex for everything else, a loud fallback to Codex, the writer's credits in the episode ledger, and the
+parenthetical-action reading that stops the false ACTION_LINES_THIN / NO_TOUCH warnings (0899 E24 A/B)."""
+from __future__ import annotations
+
+import io
+import json
+import sys
+import urllib.error
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+RT_TOOLS = ROOT / "lines" / "nalu" / "runtime" / "tools"
+SCRIPTS = ROOT / "skills" / "nalu-claude-code" / "scripts"
+FX = ROOT / "tools" / "tests" / "fixtures" / "screenplay_e25"
+for p in (RT_TOOLS, SCRIPTS):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
+
+import llm_spend  # noqa: E402
+import opus_screenplay_writer as w  # noqa: E402
+import screenplay_checks  # noqa: E402
+
+EP = "E25"
+CHAPTER = "第二百二十六章\n白桃翘着二郎腿坐在宝座上。妖皇拱了拱手，说要去天宫当面称臣。\n"
+
+
+@pytest.fixture()
+def env(tmp_path, monkeypatch):
+    runtime = tmp_path / "runtime"
+    scripts = tmp_path / "scripts"
+    scripts.mkdir(parents=True)
+    work = runtime / "sources" / "zaonie"
+    (work / "zh-CN").mkdir(parents=True)
+    (work / "SOURCE_INDEX.json").write_text(json.dumps({"canonical_reading_script": "zh-CN", "work": "造孽啊",
+                                                        "author": "东南雀"}), encoding="utf-8")
+    (work / "zh-CN" / "ch0226.md").write_text(CHAPTER, encoding="utf-8")
+    (work / "zh-CN" / "ch0227.md").write_text("第二百二十七章\n天宫。\n", encoding="utf-8")
+    (runtime / "qingshan.json").write_text(json.dumps({"project": {"craft_profile": "BILI_V1",
+                                                                   "writer_format": "SCREENPLAY_V1"}}), encoding="utf-8")
+    (runtime / "briefs").mkdir()
+    (runtime / "briefs" / f"{EP}_DISPATCH.md").write_text("派单：E25 从第 226 章开始，目标 110 秒。\n", encoding="utf-8")
+    (runtime / "briefs" / "E24_PRODUCTION_BRIEF.json").write_text(json.dumps(
+        {"title": "造孽啊", "target_seconds": 110, "dialogue_language": "zh", "secret": "x"}), encoding="utf-8")
+    (scripts / "SERIES_CARD.yaml").write_text((FX / "SERIES_CARD.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    (scripts / "E24_CAST_PROPS.yaml").write_text("cast:\n  - id: CHAR-BAITAODIJI\n    name: 白桃帝姬\n", encoding="utf-8")
+    (scripts / "E24_SCREENPLAY.md").write_text("# E24\n\n## S01 殿 · 日 · 光\n甲走进来。\n\n## S02 殿外 · 夜 · 灯\n"
+                                               "白桃把战神令收回腰间。\n", encoding="utf-8")
+    monkeypatch.setenv("NALU_ENGINE_ROOT", str(ROOT))
+    monkeypatch.setenv("NALU_RUNTIME_ROOT", str(runtime))
+    monkeypatch.setenv("NALU_WRITER_SCRIPTS_DIR", str(scripts))
+    monkeypatch.setenv("HOPSAPI_API_KEY", "sk-test-secret-key")
+    monkeypatch.delenv("NALU_WRITER_MODEL", raising=False)
+    monkeypatch.delenv("NALU_LLM_SPEND", raising=False)
+    return {"runtime": runtime, "scripts": scripts, "chapter": work / "zh-CN" / "ch0226.md"}
+
+
+def _response(text: str, *, stop: str = "end_turn", usage: dict | None = None) -> dict:
+    return {"content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": text}], "stop_reason": stop,
+            "usage": usage or {"input_tokens": 9000, "cache_creation_input_tokens": 40000,
+                               "cache_creation": {"ephemeral_1h_input_tokens": 40000, "ephemeral_5m_input_tokens": 0},
+                               "cache_read_input_tokens": 0, "output_tokens": 30000}}
+
+
+def _files_text() -> str:
+    parts = []
+    for name, src in (("SERIES_CARD.yaml", "SERIES_CARD.yaml"), (f"{EP}_OUTLINE.md", "E25_OUTLINE.md"),
+                      (f"{EP}_SCREENPLAY.md", "E25_SCREENPLAY.md"), (f"{EP}_CAST_PROPS.yaml", "E25_CAST_PROPS.yaml")):
+        parts.append(f"=== FILE: {name} ===\n{(FX / src).read_text(encoding='utf-8')}")
+    return "\n".join(parts) + "\n=== END ===\n"
+
+
+class Recorder:
+    def __init__(self, *responses):
+        self.responses = list(responses)
+        self.bodies: list[dict] = []
+        self.keys: list[str] = []
+
+    def __call__(self, url, body, key, timeout):
+        self.bodies.append(json.loads(json.dumps(body)))
+        self.keys.append(key)
+        item = self.responses.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def _write(env, post):
+    return w.do_write(EP, [226, 227], engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
+
+
+# ------------------------------------------------------------------------------------------------ prompt assembly
+def test_system_prompt_carries_the_engine_guidance_and_the_opus_rules():
+    s = w.system_prompt(ROOT)
+    for marker in ("## 2.0", "BILI_V1", "Adapt for viewers", "# Screenplay format (SCREENPLAY_V1)",
+                   "## 0.", "### 5.2", "--- E25_SCREENPLAY.md ---", "动作单独成行", "密度按 110 秒成片写", "scheming"):
+        assert marker in s, marker
+    assert "@站位" in s and "@接" in s and "@过场" in s
+    assert w.system_prompt(ROOT) == s  # deterministic: the cached prefix of the revision is byte-identical
+
+
+def test_user_prompt_has_dispatch_canon_previous_state_and_source(env):
+    user, info = w.user_prompt(ROOT, env["runtime"], EP, [226, 227])
+    assert "派单：E25 从第 226 章开始" in user
+    assert "战神令" in user or "SERIES_CARD" in user
+    assert "CHAR-BAITAODIJI" in user                  # registered cast of E24
+    assert "白桃把战神令收回腰间" in user               # the previous episode's last scene
+    assert "## S01 殿" not in user                      # only the LAST scene, not a replay of the episode
+    assert "翘着二郎腿" in user and str(env["chapter"]) in user
+    assert "secret" not in user                         # only the whitelisted brief keys
+    assert f"=== FILE: {EP}_SCREENPLAY.md ===" in user and "=== END ===" in user
+    assert info["chapters"] == [226, 227] and info["work"] == "造孽啊"
+
+
+# ------------------------------------------------------------------------------------------------ success + cost
+def test_write_success_writes_the_files_binds_the_source_and_bills_llm_writer(env):
+    post = Recorder(_response(_files_text()))
+    out = _write(env, post)
+    assert out["status"] == "OK" and out["exit"] == w.EXIT_OK
+    body = post.bodies[0]
+    assert body["model"] == "claude-opus-5-5"
+    assert body["thinking"] == {"type": "adaptive"} and body["output_config"] == {"effort": "low"}
+    assert "budget_tokens" not in json.dumps(body)
+    assert body["max_tokens"] == 40000
+    assert body["system"][0]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
+    assert body["messages"][0]["content"][0]["cache_control"]["ttl"] == "1h"
+    cast = (env["scripts"] / f"{EP}_CAST_PROPS.yaml").read_text(encoding="utf-8")
+    assert f"path: {env['chapter']}" in cast and cast.count("\nsource:") == 1
+    assert (env["scripts"] / f"{EP}_SCREENPLAY.md").read_text(encoding="utf-8").startswith("# E25")
+    spend = llm_spend.episode_llm_spend(EP, env["runtime"], use_rollouts=False)
+    assert spend["llm_writer_credits"] == pytest.approx(out["credits"], abs=0.01)
+    assert spend["llm_review_credits"] == 0
+    status = (env["runtime"] / "series" / "STATUS.md").read_text(encoding="utf-8")
+    assert "claude-opus-5-5 写稿完成" in status
+    # never twice: a second write returns the recorded result without a call
+    again = _write(env, Recorder())
+    assert again["status"] == "OK"
+
+
+def test_credits_match_the_ab_bill():
+    # Opus r1 of the 0899 E24 A/B: 10,101 input, 40,198 5-min cache write, 41,459 output -> 26.76 credits
+    usage = {"input_tokens": 10101, "cache_creation_input_tokens": 40198,
+             "cache_creation": {"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 40198},
+             "cache_read_input_tokens": 0, "output_tokens": 41459}
+    assert w.credits(usage) == pytest.approx(26.76, abs=0.01)
+
+
+def test_cost_cap_falls_back_before_any_call(env, monkeypatch):
+    monkeypatch.setenv("NALU_WRITER_CREDIT_CAP", "5")
+    post = Recorder()
+    out = _write(env, post)
+    assert out["status"] == "FALLBACK" and out["reason"].startswith("WRITER_BUDGET")
+    assert post.bodies == []
+
+
+def test_worst_case_of_write_plus_revise_fits_the_default_cap():
+    sys_tokens = w.estimate_tokens(w.system_prompt(ROOT)) + 8000
+    write = w.worst_case_credits(sys_tokens, 0, w.DEFAULTS["write_max_tokens"], "1h")
+    revise = w.worst_case_credits(25000, sys_tokens, w.DEFAULTS["revise_max_tokens"], "1h")
+    assert write + revise <= w.DEFAULTS["credit_cap"], (write, revise)
+
+
+# ------------------------------------------------------------------------------------------------ fallback
+def test_http_errors_after_retries_fall_back_loudly_without_leaking_the_key(env):
+    err = lambda: urllib.error.HTTPError("u", 503, "busy", {}, io.BytesIO(b"sk-test-secret-key overloaded"))  # noqa: E731
+    post = Recorder(err(), err(), err())
+    out = _write(env, post)
+    assert out["status"] == "FALLBACK" and out["exit"] == w.EXIT_FALLBACK and "HTTP_503" in out["reason"]
+    assert len(post.bodies) == 3
+    state = json.loads((env["runtime"] / "claude_code" / EP / "opus_writer" / "state.json").read_text())
+    assert state["fallback"]["step"] == "write"
+    blob = json.dumps(state) + (env["runtime"] / "series" / "STATUS.md").read_text(encoding="utf-8")
+    assert "sk-test-secret-key" not in blob
+    assert "写手 FALLBACK→Codex" in blob
+    assert not (env["scripts"] / f"{EP}_SCREENPLAY.md").exists()
+
+
+def test_a_bad_request_is_not_retried(env):
+    post = Recorder(urllib.error.HTTPError("u", 400, "bad", {}, io.BytesIO(b"invalid")))
+    assert _write(env, post)["status"] == "FALLBACK"
+    assert len(post.bodies) == 1
+
+
+@pytest.mark.parametrize("text,stop,code", [
+    ("=== FILE: E25_OUTLINE.md ===\n# only an outline\n=== END ===\n", "end_turn", "MALFORMED"),
+    (None, "max_tokens", "STOP_REASON:max_tokens"),
+])
+def test_malformed_or_truncated_output_falls_back(env, text, stop, code):
+    out = _write(env, Recorder(_response(text or _files_text(), stop=stop)))
+    assert out["status"] == "FALLBACK" and code in out["reason"]
+    assert not (env["scripts"] / f"{EP}_SCREENPLAY.md").exists()
+    # the call was paid: it is still on the episode's ledger
+    assert llm_spend.episode_llm_spend(EP, env["runtime"], use_rollouts=False)["llm_writer_credits"] > 0
+
+
+def test_writer_model_switch(env, monkeypatch):
+    assert w.writer_model(env["runtime"], EP) == "claude-opus-5-5"
+    cfg = env["runtime"] / "qingshan.json"
+    cfg.write_text(json.dumps({"project": {"craft_profile": "BILI_V1", "writer_format": "SCREENPLAY_V1",
+                                           "writer_model": "codex"}}), encoding="utf-8")
+    assert w.writer_model(env["runtime"], EP) == "codex"
+    post = Recorder()
+    assert _write(env, post)["reason"] == "WRITER_MODEL_CODEX" and post.bodies == []
+    cfg.write_text(json.dumps({"project": {"craft_profile": "LEGACY"}}), encoding="utf-8")
+    assert w.writer_model(env["runtime"], EP) == "codex"   # not a SCREENPLAY_V1 series
+    monkeypatch.setenv("NALU_WRITER_MODEL", "claude-opus-5-5")
+    assert w.writer_model(env["runtime"], EP) == "claude-opus-5-5"
+
+
+# ------------------------------------------------------------------------------------------------ revision
+def _pipeline_state(runtime: Path) -> None:
+    path = runtime / "runtime" / "pipeline_state" / f"{EP}.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"stages": {"S1": {"blockers": ["SCRIPT_INTEGRITY_REVISE:round=1/4",
+                                                               "SCRIPT_TOO_LONG:146.5s>143.0s"],
+                                                  "details": {"script_pacing": {
+                                                      "failures": ["TURN_GAP_TOO_LONG:39.0s@29-68"],
+                                                      "fixes": {"TURN_GAP_TOO_LONG": "add a reversal"}}}}}}),
+                    encoding="utf-8")
+
+
+def test_revision_reuses_the_cached_prefix_splices_scenes_and_runs_once(env):
+    _write(env, Recorder(_response(_files_text())))
+    _pipeline_state(env["runtime"])
+    patch = ("=== FILE: E25_SCREENPLAY.md ===\nSCENES_PATCH\n## S01 妖皇宫正殿 · 日 · 殿门逆光\n"
+             "白桃把战神令拍在扶手上。\n=== END ===\n")
+    post = Recorder(_response(patch, usage={"input_tokens": 20000, "cache_read_input_tokens": 49000,
+                                            "output_tokens": 15000}))
+    out = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
+    assert out["status"] == "OK"
+    body = post.bodies[0]
+    req = json.loads((env["runtime"] / "claude_code" / EP / "opus_writer" / "request.json").read_text())
+    assert body["system"][0]["text"] == req["system"]
+    assert body["messages"][0]["content"][0]["text"] == req["user"]      # identical prefix -> cache read
+    assert body["messages"][1]["role"] == "assistant" and body["messages"][2]["role"] == "user"
+    assert "SCRIPT_TOO_LONG" in body["messages"][2]["content"] and "add a reversal" in body["messages"][2]["content"]
+    assert body["max_tokens"] == 32000 and body["output_config"] == {"effort": "low"}
+    sp = (env["scripts"] / f"{EP}_SCREENPLAY.md").read_text(encoding="utf-8")
+    assert "白桃把战神令拍在扶手上" in sp and sp.startswith("# E25")
+    assert out["credits"] == pytest.approx((20000 * 100 + 49000 * 10 + 15000 * 500) / 1e6, abs=0.01)
+    again = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=Recorder(), sleep=lambda s: None)
+    assert again["exit"] == w.EXIT_FALLBACK and again["reason"] == "OPUS_REVISION_ALREADY_USED"
+
+
+def test_revision_without_an_opus_draft_is_codex_s(env):
+    out = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=Recorder(), sleep=lambda s: None)
+    assert out["status"] == "FALLBACK" and out["reason"] == "NO_OPUS_DRAFT"
+
+
+def test_run_step_reattaches_instead_of_paying_twice(env, monkeypatch):
+    spawned = []
+    monkeypatch.setattr(w, "_alive", lambda pid: True)
+    out = w.run_step("write", EP, [226], 0, spawn=lambda argv: spawned.append(argv) or 4242)
+    assert out["exit"] == w.EXIT_RUNNING and len(spawned) == 1
+    assert w.worker_running(env["runtime"], EP)
+    out = w.run_step("write", EP, [226], 0, spawn=lambda argv: spawned.append(argv) or 4243)
+    assert len(spawned) == 1   # the running worker is re-attached, not started again
+
+
+# ------------------------------------------------------------------------------------------------ parenthetical actions
+def _contract(paren: str, actions: int = 0) -> dict:
+    lines = [{"kind": "action", "text": "甲坐着。", "subject": "CHAR-A", "named": ["CHAR-A"]}] * actions
+    lines += [{"kind": "dialogue", "speaker": "CHAR-A", "listener": "CHAR-B", "text": f"第{i}句", "paren": paren}
+              for i in range(6)]
+    return {"screenplay_v1": {"scenes": [{"scene_id": "E25-S01", "present": ["CHAR-A", "CHAR-B"], "lines": lines}]}}
+
+
+def test_actions_in_the_parenthetical_count_as_action_and_contact():
+    taste, _, metrics = screenplay_checks.detail_checks(_contract("把烟丝纸包塞进他手里，指头在他手背上按了一下，对乙"))
+    assert not [t for t in taste if t.startswith(("ACTION_LINES_THIN", "NO_TOUCH"))], taste
+    assert metrics["paren_actions_per_scene"]["E25-S01"] == 6
+
+
+def test_delivery_only_parentheticals_still_warn():
+    taste, _, _ = screenplay_checks.detail_checks(_contract("对乙，声音压低，语速慢"))
+    assert any(t.startswith("ACTION_LINES_THIN:E25-S01:0/6") for t in taste), taste
+    assert "NO_TOUCH_IN_TWO_PERSON_SCENE:E25-S01" in taste
+    assert not screenplay_checks.paren_action("对周小吏")
+    assert screenplay_checks.paren_action("从台阶下来两级，把阿福的手一根指头一根指头掰下来，对阿福")
+
+
+# ------------------------------------------------------------------------------------------------ Codex integration
+def test_codex_start_prompt_and_revise_message_route_the_writer(env, monkeypatch):
+    import codex_production as cp
+    monkeypatch.setattr(cp, "roots", lambda: (ROOT, env["runtime"]))
+    section = cp.writer_section(EP)
+    assert "opus_screenplay_writer.py write --episode E25" in section and "退出码 10" in section
+    assert "opus_screenplay_writer.py revise --episode E25" in cp.revise_message(cp.INTEGRITY_REVISE_MESSAGE, EP)
+    (env["runtime"] / "qingshan.json").write_text(json.dumps({"project": {"craft_profile": "BILI_V1",
+                                                                          "writer_format": "SCREENPLAY_V1",
+                                                                          "writer_model": "codex"}}))
+    assert cp.writer_section(EP) == ""
+    assert "opus_screenplay_writer" not in cp.revise_message(cp.INTEGRITY_REVISE_MESSAGE, EP)

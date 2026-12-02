@@ -26,8 +26,9 @@ Built on the engine, not duplicating it
 
 LLM legs (owner 2026-12-02)
 ---------------------------
-``llm_codex_credits`` (every Codex thread of the episode) and ``llm_review_credits`` (every Gemini call, recorded at
-call time) come from ``llm_spend.py`` and are reported next to the media total as ``all_in_total_credits``.  They are
+``llm_codex_credits`` (every Codex thread of the episode), ``llm_review_credits`` (every Gemini call, recorded at
+call time) and ``llm_writer_credits`` (the Opus screenplay writer, recorded at call time) come from ``llm_spend.py``
+and are reported next to the media total as ``all_in_total_credits``.  They are
 NOT part of ``recorded_total_credits``: the per-episode cap, the headroom and every gate stay on production media.
 
 Money safety
@@ -1470,7 +1471,7 @@ def llm_spend_report(episode: str) -> dict[str, Any]:
         import llm_spend  # noqa: PLC0415 -- same directory
         return llm_spend.episode_llm_spend(episode, Path(f"{_np.RUNTIME_ROOT}"))
     except Exception as exc:  # noqa: BLE001 -- accounting of the LLM legs never blocks a media budget check
-        return {"llm_codex_credits": 0, "llm_review_credits": 0, "llm_credits": 0,
+        return {"llm_codex_credits": 0, "llm_review_credits": 0, "llm_writer_credits": 0, "llm_credits": 0,
                 "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
 
@@ -1585,6 +1586,7 @@ def build_report(
             "recorded_total_credits": number(recorded),
             "llm_codex_credits": llm.get("llm_codex_credits"),
             "llm_review_credits": llm.get("llm_review_credits"),
+            "llm_writer_credits": llm.get("llm_writer_credits"),
             "all_in_total_credits": number(all_in.quantize(Decimal("0.01"))),
             "active_reserved_credits": number(active_reserved),
             "pending_exposure_credits": number(pending_exposure),
@@ -1740,6 +1742,7 @@ def main() -> int:
         "recorded_total_credits": report["spend"]["recorded_total_credits"],
         "llm_codex_credits": report["spend"].get("llm_codex_credits"),
         "llm_review_credits": report["spend"].get("llm_review_credits"),
+        "llm_writer_credits": report["spend"].get("llm_writer_credits"),
         "all_in_total_credits": report["spend"].get("all_in_total_credits"),
         "planned_credits": report["spend"]["planned_credits"],
         "projected_total_credits": report["spend"]["projected_total_credits"],
@@ -1763,6 +1766,7 @@ def main() -> int:
         "recorded_total_credits": report["spend"]["recorded_total_credits"],
         "llm_codex_credits": report["spend"].get("llm_codex_credits"),
         "llm_review_credits": report["spend"].get("llm_review_credits"),
+        "llm_writer_credits": report["spend"].get("llm_writer_credits"),
         "all_in_total_credits": report["spend"].get("all_in_total_credits"),
         "audio_credits": report["spend"].get("audio_credits"),
         "audio_estimated_credits": report["spend"].get("audio_estimated_credits"),

@@ -944,9 +944,59 @@ def revise_message(base: str, episode: str) -> str:
     """The revise resume message; a SCREENPLAY_V1 episode is revised in its screenplay, never in the layers."""
     if writer_format_for(episode) != "SCREENPLAY_V1":
         return base
-    return base + ("（本系列 writer_format SCREENPLAY_V1：改 <EP>_SCREENPLAY.md / <EP>_OUTLINE.md / <EP>_CAST_PROPS.yaml，"
-                   "补 <EP>_SCREENPLAY_EN.json，然后跑 lines/nalu/runtime/tools/screenplay_compile.py <EP> 重编译；"
-                   "不手改四层，不写 build_<ep>_layers.py。）")
+    opus = ""
+    if writer_model_for(episode) == OPUS_WRITER_MODEL:
+        opus = (f"本集编剧是 {OPUS_WRITER_MODEL}（writer_model）：**先**跑一次 "
+                f"`$P lines/nalu/runtime/tools/opus_screenplay_writer.py revise --episode {episode}`（把 S1 结果交给 Opus 改一轮，"
+                "每集只有一次；命令被超时打断就原样再跑，它会接上同一个后台写手、不会重复付费）。退出码 0 = Opus 已改好文件，"
+                "你只做编译、答英文请求、重跑 S1；退出码 10 = 由你自己按下面改稿。")
+    return base + opus + ("（本系列 writer_format SCREENPLAY_V1：改 <EP>_SCREENPLAY.md / <EP>_OUTLINE.md / <EP>_CAST_PROPS.yaml，"
+                          "补 <EP>_SCREENPLAY_EN.json，然后跑 lines/nalu/runtime/tools/screenplay_compile.py <EP> 重编译；"
+                          "不手改四层，不写 build_<ep>_layers.py。）")
+
+
+# ---------------------------------------------------------------------------------- the Opus screenplay writer
+# Owner 2026-12-02 (0899 E24 A/B, blind judges 8.6 vs 6.6/6.9): the screenplay + shot-writing layer of a SCREENPLAY_V1
+# series is written by claude-opus-5-5 via HopsAPI (lines/nalu/runtime/tools/opus_screenplay_writer.py); Codex keeps
+# orchestrating and runs everything else.  qingshan.json project.writer_model = claude-opus-5-5 | codex.
+OPUS_WRITER_MODEL = "claude-opus-5-5"
+
+
+def writer_model_for(episode: str | None) -> str:
+    """``claude-opus-5-5`` | ``codex`` for the episode (opus_screenplay_writer.writer_model).  Never raises."""
+    mod = _load_engine_tool("opus_screenplay_writer")
+    if mod is None or not episode:
+        return "codex"
+    try:
+        return str(mod.writer_model(roots()[1], episode))
+    except Exception:  # noqa: BLE001
+        return "codex"
+
+
+def opus_writer_running(episode: str) -> bool:
+    mod = _load_engine_tool("opus_screenplay_writer")
+    try:
+        return bool(mod is not None and mod.worker_running(roots()[1], episode))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def writer_section(episode: str) -> str:
+    """The start-prompt note that hands the four SCREENPLAY_V1 files to the Opus writer; '' for a Codex-written
+    series (the prompt is then byte-identical to before)."""
+    if writer_format_for(episode) != "SCREENPLAY_V1" or writer_model_for(episode) != OPUS_WRITER_MODEL:
+        return ""
+    return f"""## 编剧模型：{OPUS_WRITER_MODEL}（writer_model，线主 2026-12-02；优先于 §2.0/§2 里「你写四个文件」）
+本系列的四个编剧文件（SERIES_CARD.yaml、{episode}_OUTLINE.md、{episode}_SCREENPLAY.md、{episode}_CAST_PROPS.yaml）由 Opus 写手写，你负责其余一切。顺序：
+1. 照常写派单 `briefs/{episode}_DISPATCH.md`（续集），读本集章节，定起始章。
+2. 跑 `$P lines/nalu/runtime/tools/opus_screenplay_writer.py write --episode {episode} --chapters <起始章>,<下一章>`（免费给你，积分记在本集账本 llm_writer；
+   约 5–15 分钟，前台跑；被超时打断就原样再跑一次——它接上同一个后台写手，绝不重复付费；仍在跑时退出码 11，再跑即可，不用 sleep/ps）。
+3. 退出码 0：四个文件已写好。**不要重写、不要润色剧情和台词**；按 `{episode}_CAST_PROPS.yaml` 的 cast/locations 写生产简报
+   `briefs/{episode}_PRODUCTION_BRIEF.json`（characters/locations 与它一致），跑 §2.0 第 4 步，再跑 `screenplay_compile.py {episode}`、答完英文请求、跑 S1。
+   编译报错（退出码 2）只做最小的机械修复（ID 拼写、标记格式、缺的道具声明），不改戏。
+4. 退出码 10（FALLBACK：接口失败、预算、输出残缺，或 writer_model=codex）：按 §2.0/§2 自己写四个文件，照常生产；在 NALU_STATUS 的 note 里写 `writer fallback codex`。
+5. S1 退回改稿（SCRIPT_INTEGRITY_REVISE / SCRIPT_PACING_REVISE）时先跑 `opus_screenplay_writer.py revise --episode {episode}`（每集一次）；退出码 10 再自己改。
+"""
 
 
 def deployment_section() -> str:
@@ -962,8 +1012,10 @@ def deployment_section() -> str:
 def build_prompt(episode: str, brief: str, guidance: str = "", craft: str | None = None) -> str:
     craft = craft_standard_section(episode) if craft is None else craft
     single = deployment_section()
+    writer = writer_section(episode)
     return (f"你是 NALU 短剧生产线的生产执行者。严格按照下面的生产合同执行集 {episode}。\n\n"
             + production_contract_text(episode) + "\n" + CODEX_ADAPTER
+            + (f"\n\n{writer}" if writer else "")
             + (f"\n\n{single}" if single else "")
             + (f"\n\n## 本次线主/编排代理附加说明\n{brief}" if brief else "")
             + (f"\n\n{craft}" if craft else "")
@@ -2035,6 +2087,9 @@ def tick(system: bool = False) -> dict[str, Any]:
     elif state == "WAITING_REMOTE":
         # remote work (S6 rendering, H3 queue, zero-cost provider outage) is followed here for free; Codex is woken
         # only when the stage needs judgement (paid_run_status.tick_decision; device …1144 E08/E09 cost study)
+        if opus_writer_running(ep):  # the Opus screenplay writer is still working (a detached worker): stay quiet
+            res["reason"] = "REMOTE_WAIT_OPUS_WRITER"
+            return res
         wait = remote_wait_step(ep, session)
         res["remote_wait"] = {k: v for k, v in wait.items() if k != "record"}
         if wait["action"] in REMOTE_WAIT_QUIET:

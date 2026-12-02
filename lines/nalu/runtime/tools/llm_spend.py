@@ -13,6 +13,8 @@ charge.  This module measures the two LLM legs; the ledger adds them as their ow
   four resumes of one E02 thread), so a thread counts once at the largest total seen -- in its logs, or in Codex's own
   rollout file (``$CODEX_HOME/sessions/**/rollout-*-<thread>.jsonl``, last ``total_token_usage``), which also covers
   a run killed before its ``turn.completed``.  Priced with ``CODEX_PRICES`` (uncached input / cached input / output).
+* ``llm_writer``: the Opus screenplay writer's Messages calls (``opus_screenplay_writer.py``, owner 2026-12-02),
+  appended at call time to the same spend file with ``category: llm_writer`` and the call's usage x its price table.
 * ``llm_review``: every Gemini ``generateContent`` call that went through ``gemini_video_review.http_post`` (the final
   video review's passes, the S5 storyboard review, scene-location / scene-chunk VLM checks), appended at call time to
   ``<runtime>/runtime/budget/llm_spend/<EP>.jsonl`` with the call's own usage x the engine's Gemini price table.  The
@@ -44,6 +46,8 @@ CODEX_PRICES: dict[str, dict[str, float]] = {
     "gpt-6.1-sol": {"input": 11.28, "cached_input": 0.75, "output": 30.36},
 }
 DEFAULT_CODEX_MODEL = "gpt-6.1-sol"
+#: the screenplay writer on claude-opus-5-5 (opus_screenplay_writer.py) records its calls here as ``llm_writer``
+WRITER_CATEGORY = "llm_writer"
 
 _context: dict[str, str] = {}
 
@@ -272,9 +276,12 @@ def episode_llm_spend(episode: str, root: Path | None = None, **kw: Any) -> dict
         review = review_spend(episode, root)
     except Exception as exc:  # noqa: BLE001
         review = {"credits": 0.0, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
-    c, r = float(codex.get("credits") or 0), float(review.get("credits") or 0)
+    c, total = float(codex.get("credits") or 0), float(review.get("credits") or 0)
+    # the Opus screenplay writer's calls share the call-time file under their own category (owner 2026-12-02)
+    w = float((review.get("by_category") or {}).get(WRITER_CATEGORY) or 0)
+    r = max(0.0, total - w)
     return {"schema": SCHEMA, "episode": _episode(episode), "llm_codex_credits": round(c, 2),
-            "llm_review_credits": round(r, 2), "llm_credits": round(c + r, 2),
+            "llm_review_credits": round(r, 2), "llm_writer_credits": round(w, 2), "llm_credits": round(c + r + w, 2),
             "codex_prices_per_1m": CODEX_PRICES, "codex": codex, "review": review}
 
 

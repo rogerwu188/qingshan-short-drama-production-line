@@ -130,7 +130,8 @@ def test_fleet_status_reports_all_in_total_and_keeps_credits_episode(tmp_path):
     codex = round(llm_spend.codex_credits(_u(10_000_000, 9_000_000, 20_000)), 2)
     assert status["credits_episode"] == 500.0                       # unchanged: production media
     assert status["credits_total"] == 800.0
-    assert status["credits_episode_llm"] == {"llm_codex_credits": codex, "llm_review_credits": 10.0}
+    assert status["credits_episode_llm"] == {"llm_codex_credits": codex, "llm_review_credits": 10.0,
+                                            "llm_writer_credits": 0.0}
     assert status["credits_episode_total"] == round(500.0 + codex + 10.0, 2)
     assert status["credits_total_all_in"] == round(420.0 + 500.0 + codex + 10.0, 2)
 

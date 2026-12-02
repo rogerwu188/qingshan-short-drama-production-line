@@ -500,7 +500,8 @@ def ledger_entries(runtime: Path, episode: str, archive: Path, old_sha: str, pin
               "reservation_result": None, "failures": [], "balance_snapshot": None, "network_calls_made": 0,
               "engine_restart": {"archive": str(archive), "old_engine": old_sha, "new_pin": pin, "reason": REASON}}
     # the LLM legs (llm_spend.py) of the abandoned attempt go with it; the redo's stores were moved, so they restart at 0
-    llm = {k: rows[-1][k] for k in ("llm_codex_credits", "llm_review_credits", "all_in_total_credits")
+    llm = {k: rows[-1][k] for k in ("llm_codex_credits", "llm_review_credits", "llm_writer_credits",
+                                    "all_in_total_credits")
            if rows and isinstance(rows[-1].get(k), (int, float))}
     ledger["entries"].append({**common, "episode": key, "mode": "ENGINE_RESTART_ARCHIVED", "status": "ARCHIVED",
                               "recorded_total_credits": old if isinstance(old, (int, float)) else 0,

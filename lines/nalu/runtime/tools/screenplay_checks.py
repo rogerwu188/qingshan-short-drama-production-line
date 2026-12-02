@@ -10,8 +10,10 @@ checks measure the SHAPE of templated writing instead:
 1. ``SCENE_CARD_REPEATED:<field>:<a>,<b>`` -- two scenes' goal / obstacle / turn (``pacing.scene_plan`` objective /
    conflict / physical_action) are the same after masking names and scene numbers (char-trigram Jaccard >= 0.6);
 2. ``ACTION_LINES_THIN:<scene>`` -- fewer than 1 action line per 3 dialogue lines in a scene (screenplay only, taste);
+   a line whose parenthetical carries a physical action (「（把纸包塞进他手里，对乙）」) counts as one;
 3. ``NO_TOUCH_IN_TWO_PERSON_SCENE:<scene>`` -- a scene with >= 2 characters has no action line with a contact /
-   handover verb naming both people (screenplay only, taste);
+   handover verb naming both people (screenplay only, taste); a contact verb in a line's parenthetical counts as the
+   speaker touching the person spoken to;
 4. ``PROP_UNDECLARED:<noun>`` / ``PROP_UNUSED:<id>`` -- a prop noun in an action line nobody declared, a declared
    prop no action line uses (screenplay only, advisory);
 5. ``EMOTION_PERIODIC:<period>:<score>`` -- the per-line emotion sequence repeats with period 3-6 (autocorrelation
@@ -285,11 +287,47 @@ def _contact_verb(text: str) -> bool:
         re.search(r"\b(?:" + "|".join(lexicon().get("contact_verbs_en") or ["grab"]) + r")\w*\b", text or "", re.I))
 
 
+#: a physical action written inside a line's parenthetical (Opus writer, 2026-12-02 A/B: 「阿禾（把烟丝塞进他手里，指头在
+#: 他手背上按了一下，对周小吏）：拿着」 is a real action + contact, but only action LINES were counted, so every such scene
+#: reported ACTION_LINES_THIN / NO_TOUCH_IN_TWO_PERSON_SCENE).  Segments that are only the addressee (对谁) or only voice
+#: (语速、停顿、重音、声音) are not actions.
+_PAREN_ACTION_ZH = ("把", "递", "接过", "塞", "放下", "拿起", "抢", "夺", "起身", "站起", "转身", "走", "蹲", "跪", "掀",
+                    "摔", "拍", "推", "按", "抓", "握", "扶", "举", "攥", "掏", "扔", "收回", "亮出", "翻开", "合上",
+                    "跨", "上前", "抹", "灌", "捻", "摆", "掰", "敲", "磕", "挪", "端", "倒酒", "撕", "甩", "拽", "扯",
+                    "揪", "拉", "牵", "搂", "抱", "捏", "掐", "拦", "挡", "踹", "踢", "扔", "丢", "搁", "伸手", "抬手")
+_PAREN_VOICE_ZH = ("语速", "停顿", "重音", "落重", "声音", "嗓音", "低声", "轻声", "压低", "拖长", "笑", "冷声", "哑")
+
+
+def _paren_segments(paren: str) -> list[str]:
+    segs = [s.strip() for s in re.split(r"[，,、；;。]", paren or "") if s.strip()]
+    keep = []
+    for s in segs:
+        if re.match(r"^(?:对|朝|冲|向)[^，,]{0,8}$", s) or (s.startswith(("对", "朝")) and len(s) <= 6):
+            continue  # the addressee
+        if any(v in s for v in _PAREN_VOICE_ZH) and "把" not in s:
+            continue  # delivery only
+        keep.append(s)
+    return keep
+
+
+def paren_action(paren: str) -> bool:
+    """True when a line's parenthetical carries a visible physical action (not only addressee / delivery)."""
+    for s in _paren_segments(paren):
+        if any(v in s for v in _PAREN_ACTION_ZH) or _contact_verb(s):
+            return True
+    return False
+
+
+def paren_contact(paren: str) -> bool:
+    return any(_contact_verb(s) for s in _paren_segments(paren))
+
+
 def detail_checks(contract: dict[str, Any]) -> tuple[list[str], list[str], dict[str, Any]]:
     """(taste, advisory, metrics) for the screenplay block."""
     taste: list[str] = []
     advisory: list[str] = []
     touches: dict[str, int] = {}
+    paren_actions: dict[str, int] = {}
     props_per_scene: dict[str, int] = {}
     block = contract.get("screenplay_v1") if isinstance(contract.get("screenplay_v1"), dict) else {}
     declared = [p for p in block.get("props") or [] if isinstance(p, dict)]
@@ -309,13 +347,20 @@ def detail_checks(contract: dict[str, Any]) -> tuple[list[str], list[str], dict[
         lines = [ln for ln in scene.get("lines") or [] if isinstance(ln, dict)]
         actions = [ln for ln in lines if ln.get("kind") == "action"]
         dialogue = [ln for ln in lines if ln.get("kind") == "dialogue"]
-        if dialogue and len(actions) * 3 < len(dialogue):
-            taste.append(f"ACTION_LINES_THIN:{sid}:{len(actions)}/{len(dialogue)}")
+        paren_acts = [ln for ln in dialogue if paren_action(ln.get("paren") or "")]
+        paren_actions[sid] = len(paren_acts)
+        n_actions = len(actions) + len(paren_acts)
+        if dialogue and n_actions * 3 < len(dialogue):
+            taste.append(f"ACTION_LINES_THIN:{sid}:{n_actions}/{len(dialogue)}")
         present = [c for c in scene.get("present") or [] if c]
         n_touch = 0
         for ln in actions:
             people = set(ln.get("named") or []) | ({ln.get("subject")} if ln.get("subject") else set())
             if _contact_verb(ln.get("text") or "") and len(people) >= 2:
+                n_touch += 1
+        for ln in paren_acts:  # 「甲（把纸包塞进他手里，对乙）：…」: the speaker touches the person spoken to
+            who = {x for x in (ln.get("speaker"), ln.get("listener")) if x}
+            if paren_contact(ln.get("paren") or "") and len(who) >= 2:
                 n_touch += 1
         touches[sid] = n_touch
         if len(present) >= 2 and n_touch == 0:
@@ -337,6 +382,7 @@ def detail_checks(contract: dict[str, Any]) -> tuple[list[str], list[str], dict[
         if not (aliases & used):
             advisory.append(f"PROP_UNUSED:{_clean(p.get('id'))}")
     return taste, advisory, {"touches_per_scene": touches, "props_per_scene": props_per_scene,
+                             "paren_actions_per_scene": paren_actions,
                              "action_fallback_share": fallback_share(contract)}
 
 

@@ -38,6 +38,18 @@ the copyright of the chosen source; it records the rights basis given in the tas
 
 ## Private workflow
 
+### Opus as screenplay writer (SCREENPLAY_V1 series, owner 2026-12-02)
+
+For a `writer_format: SCREENPLAY_V1` series the four screenplay files (`SERIES_CARD.yaml`, `<EP>_OUTLINE.md`,
+`<EP>_SCREENPLAY.md`, `<EP>_CAST_PROPS.yaml`) are written by `claude-opus-5-5` through HopsAPI
+(`lines/nalu/runtime/tools/opus_screenplay_writer.py write|revise`), with this contract's adaptation, pacing and
+BILI_V1 sections, `SCREENPLAY_FORMAT_V1.md`, H3 guide §0/§5.2 and the E25 fixture as its guidance. Codex still writes
+the dispatch and the production brief, compiles, answers the English requests and runs S1-S8. One Opus revision per
+episode answers the first S1 revise round; later rounds, and any Opus failure (HTTP after retries, budget, malformed
+or truncated output), fall back to Codex and are noted in `series/STATUS.md` and the fleet status. Switch:
+`qingshan.json` `project.writer_model` = `claude-opus-5-5` | `codex` (default `claude-opus-5-5` for BILI_V1 +
+SCREENPLAY_V1, `codex` otherwise). The calls are billed to the episode as `llm_writer`.
+
 ### Codex as author (default since 2026-10-22)
 
 The StoryClaw agent selects and ingests the source, then dispatches the writer
