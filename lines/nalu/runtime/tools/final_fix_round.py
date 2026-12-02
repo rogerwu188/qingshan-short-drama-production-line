@@ -1850,6 +1850,20 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
         uid = unit_of(sus.get("window"), sus.get("unit"))
         if _suspect_decision(row) != "DISMISSED" and sus.get("where") == "字幕带" and parts_partial(sus.get("text"), uid):
             partial_units.add(uid)
+    # owner 2026-12-02 (0899 E23, LINE_UNIT): "correct burned subtitles -> don't add ours" per unit -- a unit whose
+    # every burned-text run the local OCR read (anywhere in the picture, whatever a reviewer decided) is a verbatim
+    # part of its own lines, and whose strict verdicts hold no REJECT, burned only its correct dialogue: its burn is
+    # accepted (ACCEPT_PARTIAL) like rule A.  One garbled / wrong / foreign run keeps the unit's old rule.
+    runs: dict[str, list[bool]] = {}
+    for row in live_checks:
+        sus = row.get("suspect") or {}
+        uid = unit_of(sus.get("window"), sus.get("unit"))
+        if uid:
+            runs.setdefault(uid, []).append(parts_partial(sus.get("text"), uid))
+    for uid, ok in runs.items():
+        verdicts = [str(v).upper() for v in (burn_verdicts or {}).get(uid) or []]
+        if ok and all(ok) and not any(v.startswith("REJECT") for v in verdicts):
+            partial_units.add(uid)
 
     def prop_of(uid: str, *rows: dict[str, Any] | None) -> bool:
         ev = evidence.get(uid) or {}
@@ -1931,8 +1945,8 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
                  "note": ("H3 burned a verbatim part of the unit's line next to our full subtitle (kept)"
                           if b["accepted"] == BURN_ACCEPTED_PARTIAL else
                           "writing on a prop in the scene, not a caption" if b["accepted"] == PROP_TEXT else
-                          "H3 burned the chunk's dialogue as captions (correct text); our subtitles are off for the "
-                          "whole chunk" if b["accepted"] == CHUNK_CAPTIONS_OFF else
+                          "H3 burned the unit's dialogue as captions (correct text); our subtitles are off for the "
+                          "whole unit / chunk" if b["accepted"] == CHUNK_CAPTIONS_OFF else
                           "the burned line is exactly our line (our duplicate dropped)")}
                 for b in burns if b.get("accepted") in (BURN_ACCEPTED_PARTIAL, PROP_TEXT, CHUNK_CAPTIONS_OFF)]
     return {"runtime": runtime, "unresolved_burns": burns, "stray_voices": stray, "plan_no_units": no_units,

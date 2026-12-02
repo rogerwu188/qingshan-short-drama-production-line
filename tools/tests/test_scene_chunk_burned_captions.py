@@ -1,6 +1,7 @@
 """SCENE_CHUNK option A (owner 2026-12-01, 0899 E22): when H3 burned ANY of a chunk's dialogue as captions with the
 correct text (strict check ACCEPT_CORRECT or ACCEPT_PARTIAL), our subtitles are off for that whole chunk; wrong /
-garbled burns keep the existing rules; LINE_UNIT episodes are unchanged.  Accepted cosmetic, never a release hold,
+garbled burns keep the existing rules; LINE_UNIT units (owner 2026-12-02) drop the cue of a line whose correct
+part is burned.  Accepted cosmetic, never a release hold,
 never a P1 / missing-subtitle finding."""
 from __future__ import annotations
 
@@ -47,14 +48,17 @@ class ChunkCaptionsOffTest(unittest.TestCase):
             self.assertEqual({c["shot_id"]: c["verdict"] for c in checks}["S1"], verdict)
             self.assertTrue(all(c.get("scene_chunk_captions_off") for c in checks if c["unit_id"] == "U4"))
 
-    def test_wrong_burn_keeps_ours_and_line_units_are_unchanged(self):
+    def test_wrong_burn_keeps_ours_and_line_units_drop_only_the_accepted_line(self):
         events, report, ocr = rows("你觉得我会看上你妈")
         _e, rep, gone, checks = bbs.suppress_already_burned(events, report, ocr, "zh", chunk_units={"U4"})
         self.assertEqual((len(rep), gone), (3, []))
         self.assertEqual(checks[0]["verdict"], stm.REJECT_WRONG)
+        # LINE_UNIT (owner 2026-12-02): only the line whose correct part is burned loses our cue; the unit's other
+        # line (no burn) and the other unit keep theirs
         events, report, ocr = rows(PART)
         _e, rep, gone, _c = bbs.suppress_already_burned(events, report, ocr, "zh")  # LINE_UNIT: no chunk units
-        self.assertEqual((len(rep), gone), (3, []))
+        self.assertEqual([r["shot_id"] for r in rep], ["S2", "S3"])
+        self.assertEqual([(g["shot_id"], g["reason"]) for g in gone], [("S1", bbs.LINE_CAPTIONS_OFF)])
 
     def test_chunk_units_from_the_grouping_plan(self):
         plan = {"units": [{"unit_id": "A", "h3_unit_model": "SCENE_CHUNK"}, {"unit_id": "B"}]}

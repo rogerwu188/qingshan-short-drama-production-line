@@ -129,13 +129,14 @@ class StrictCheckTest(unittest.TestCase):
         self.assertNotEqual(stm.strict_burned_line_check(shaky, LINE14, "zh", spoken_window=(0.8, 3.8))["verdict"],
                             stm.ACCEPT_PARTIAL)
 
-    def test_burnin_keeps_the_cue_on_partial(self):
+    def test_burnin_drops_the_cue_on_partial(self):
         events = [{"text": LINE14}]
         report = [{"unit_id": U14, "shot_id": "E20-S03-01", "text": LINE14, "line_text": LINE14,
                    "source_start": 0.8, "source_end": 3.8, "start": 46.6, "end": 49.4}]
         ocr = {U14: {"frames": burned("佛珠还在我手里"), "sample_fps": 12.0, "source": "S7_REOCR", "model": "zh"}}
         keep_e, keep_r, gone, rows = bbs.suppress_already_burned(events, report, ocr, "zh")
-        self.assertEqual((len(keep_e), gone), (1, []))
+        # owner 2026-12-02 (0899 E23): a correct partial burn of the line drops our cue too (was: kept)
+        self.assertEqual((len(keep_e), [g["reason"] for g in gone]), (0, [bbs.LINE_CAPTIONS_OFF]))
         self.assertEqual((rows[0]["verdict"], rows[0]["suppressed"]), (stm.ACCEPT_PARTIAL, False))
         self.assertEqual(rows[0]["partial_of"][0]["piece"], "佛珠还在我手里")
         ocr[U14]["frames"] = burned(LINE14)
@@ -173,9 +174,13 @@ class ReleaseHoldTest(unittest.TestCase):
         follows = ffr.objective_defects({}, suspect_checks=checks("S30"), segments=E20["segments"], unit_lines=LINES,
                                         burn_verdicts={U14: [stm.ACCEPT_PARTIAL]})
         self.assertEqual([b["accepted"] for b in follows["unresolved_burns"]], ["ACCEPT_PARTIAL"])
-        # without the band row, mid-frame text saying the line is a caption in the picture: held
+        # without the band row, text elsewhere in the picture that is a verbatim part of the line: held before;
+        # accepted since owner 2026-12-02 (0899 E23: correct burned subtitles, per unit, wherever they sit)
         mid = ffr.objective_defects({}, suspect_checks=checks("S30"), segments=E20["segments"], unit_lines=LINES)
-        self.assertEqual(mid["blocking_classes"], ["BURN_UNRESOLVED"])
+        self.assertEqual(mid["blocking_classes"], [])
+        garbled = [dict(r, suspect={**r["suspect"], "text": "佛珠还在我手理"}) for r in checks("S30")]
+        held = ffr.objective_defects({}, suspect_checks=garbled, segments=E20["segments"], unit_lines=LINES)
+        self.assertEqual(held["blocking_classes"], ["BURN_UNRESOLVED"])
 
     def test_e20_case_b_prop_by_reviewer_and_by_geometry(self):
         record = e20_record()

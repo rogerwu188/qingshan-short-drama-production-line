@@ -73,6 +73,8 @@ class ReviewUploadTest(unittest.TestCase):
         self.write(self.engine / "workflow/nalu" / ep / f"{ep}_GENERATION_CONTRACT_v1.json", {"episode": ep, "x": 1})
         self.write(self.engine / "workflow/nalu" / ep / "assembly" / f"{ep}_release_timeline.json", {"episode": ep})
         self.write(self.runtime / "claude_code" / ep / "final_reviewer" / "gemini_review.json", {"status": "OK"})
+        self.write(self.engine / "workflow/nalu" / ep / "preproduction" / "H3_UNIT_MODEL.json",
+                   {"h3_unit_model": "SCENE_CHUNK", "source": "resolved"})
 
     def test_uploads_the_fixed_files_with_explicit_mime_and_returns_urls(self):
         self.episode()
@@ -84,9 +86,9 @@ class ReviewUploadTest(unittest.TestCase):
         self.assertEqual(res["missing"], [])
         self.assertEqual([c["file_name"] for c in self.calls],
                          ["E05_final_9x16.mp4", "E05_GENERATION_CONTRACT_v1.json", "E05_release_timeline.json",
-                          "E05_gemini_review.json"])
+                          "E05_gemini_review.json", "E05_H3_UNIT_MODEL.json"])
         self.assertEqual({c["upload_path"] for c in self.calls}, {"maint-review"})
-        self.assertEqual([c["mime"] for c in self.calls], ["video/mp4"] + ["application/json"] * 3)
+        self.assertEqual([c["mime"] for c in self.calls], ["video/mp4"] + ["application/json"] * 4)
         self.assertEqual({c["key"] for c in self.calls}, {KEY})            # the line's key for the upload ...
         self.assertNotIn("HOPSAPI_API_KEY", os.environ)                    # ... and gone afterwards
         self.assertNotIn(KEY, json.dumps(res))
@@ -136,7 +138,7 @@ class ReviewUploadTest(unittest.TestCase):
         self.assertEqual(reasons["timeline"], "OUTSIDE_ENGINE_OR_RUNTIME")
         self.assertTrue(reasons["gemini_review"].startswith("UPLOAD_FAILED:"))
         self.assertNotIn(KEY, json.dumps(res))
-        self.assertEqual(list(res["files"]), ["contract"])
+        self.assertEqual(list(res["files"]), ["contract", "unit_model"])
 
     def test_held_episode_uploads_the_newest_assembly_cut(self):
         # RELEASE_HELD (2026-11-27, 1101 E29): no deliverable -> the newest assembly cut as <EP>_held_cut.mp4

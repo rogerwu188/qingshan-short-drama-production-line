@@ -543,6 +543,10 @@ def text_removed_units(path: Path | None) -> set[str]:
 #: correct text (strict check ACCEPT_CORRECT or ACCEPT_PARTIAL), none of our subtitles is drawn for that chunk
 CHUNK_CAPTIONS_OFF = "SCENE_CHUNK_DIALOGUE_BURNED_IN_PICTURE"
 CHUNK_ACCEPTING = ("ACCEPT_CORRECT", "ACCEPT_PARTIAL")
+#: LINE_UNIT (owner 2026-12-02): the same for a per-line unit whose burned dialogue is correct (whole or part).  Its
+#: dropped cues share the verdict SCENE_CHUNK_CAPTIONS_OFF and the report key ``scene_chunk_captions_off`` (the
+#: final-fix round / release / reviewers read those for "the model's captions are this unit's subtitles")
+LINE_CAPTIONS_OFF = "LINE_UNIT_DIALOGUE_BURNED_IN_PICTURE"
 
 
 def scene_chunk_units(grouping: dict | None) -> set[str]:
@@ -556,9 +560,10 @@ def suppress_already_burned(events: list, report: list, burned: dict[str, dict],
     """(events, report rows, suppressed rows, checks): a line of a unit whose kept take still shows burned text in our
     band is checked with the STRICT rule (subtitle_text_match.strict_burned_line_check, owner 2026-11-23: the >= 0.6
     fuzzy match of PR #299 suppressed our correct caption under a WRONG burned line -- 「嬷媽」, a missing character,
-    「…看上你妈」, traditional characters).  Only ACCEPT_CORRECT drops the line's cues (every sequential piece);
-    ACCEPT_PARTIAL (owner 2026-11-30: the burned text is a verbatim PART of the unit's line) keeps them -- our full
-    line stays on screen and the burn does not hold the release;
+    「…看上你妈」, traditional characters).  ACCEPT_CORRECT drops the line's cues (every sequential piece);
+    ACCEPT_PARTIAL (owner 2026-11-30: the burned text is a verbatim PART of the unit's line) does not hold the release
+    and, since owner 2026-12-02 (correct burned subtitles -> none of ours), drops the line's cues too unless a line of
+    the same unit was rejected (a SCENE_CHUNK unit: any accepted line drops every cue of the chunk);
     REJECT_WRONG / REJECT_UNSTABLE / NO_BURN keep them (--avoid-bands moves them clear of the burned band) and the
     unit stays a BURNED_TEXT P1 of the final fix round.  ``events`` and ``report`` are index-aligned.  Pure."""
     if not burned:
@@ -606,18 +611,31 @@ def suppress_already_burned(events: list, report: list, burned: dict[str, dict],
     # garbled burn keeps its REJECT verdict and the existing hold rules
     chunks_off = {uid for (uid, _sid, _text), c in checks.items()
                   if uid in (chunk_units or set()) and c.get("verdict") in CHUNK_ACCEPTING}
+    # LINE_UNIT (owner 2026-12-02, 0899 E23: "correct burned subtitles -> don't add ours"): in a per-line unit a line
+    # whose burn is a verbatim PART of that same line (ACCEPT_PARTIAL with partial_of naming it; ACCEPT_CORRECT
+    # already drops the line) loses our cue too,
+    # unless any line of the unit burned wrong / garbled / unsteady text (REJECT_*: every cue stays, old rules)
+    rejected = {uid for (uid, _sid, _text), c in checks.items() if str(c.get("verdict") or "").startswith("REJECT")}
+    line_keys = {key for key, c in checks.items()
+                 if key[0] not in (chunk_units or set()) and key[0] not in rejected
+                 and c.get("verdict") == "ACCEPT_PARTIAL"
+                 and any(isinstance(x, dict) and x.get("line") == c.get("line") for x in c.get("partial_of") or [])}
+    for key in line_keys:
+        checks[key]["scene_chunk_captions_off"] = True
     for (uid, _sid, _text), c in checks.items():
         if uid in chunks_off:
             c["scene_chunk_captions_off"] = True
     keep_e, keep_r, gone = [], [], []
     for ev, row in zip(events, report):
         uid = str(row.get("unit_id") or "")
-        if uid in chunks_off and row.get("presence") != "VOICE_OVER":
+        line_off = (uid, row.get("shot_id"), row.get("line_text") or row.get("text")) in line_keys
+        if (uid in chunks_off or line_off) and row.get("presence") != "VOICE_OVER":
             gone.append({"unit_id": row.get("unit_id"), "shot_id": row.get("shot_id"), "text": row.get("text"),
                          "start": row.get("start"), "end": row.get("end"), "verdict": "SCENE_CHUNK_CAPTIONS_OFF",
                          "line_verdict": (checks.get((uid, row.get("shot_id"), row.get("line_text")
                                                       or row.get("text"))) or {}).get("verdict"),
-                         "reason": CHUNK_CAPTIONS_OFF})
+                         "reason": LINE_CAPTIONS_OFF if line_off else CHUNK_CAPTIONS_OFF,
+                         **({"unit_model": "LINE_UNIT"} if line_off else {})})
             continue
         check = checks.get((uid, row.get("shot_id"), row.get("line_text") or row.get("text")))
         if check and check["suppressed"]:
@@ -884,8 +902,8 @@ def main() -> int:
            **({"suppressed_duplicate_cues": suppressed} if suppressed else {}),
            **({"burned_line_checks": line_checks} if line_checks else {}),
            **({"scene_chunk_captions_off": sorted({str(r.get("unit_id")) for r in suppressed
-                                                   if r.get("reason") == CHUNK_CAPTIONS_OFF})}
-              if any(r.get("reason") == CHUNK_CAPTIONS_OFF for r in suppressed) else {}),
+                                                   if r.get("reason") in (CHUNK_CAPTIONS_OFF, LINE_CAPTIONS_OFF)})}
+              if any(r.get("reason") in (CHUNK_CAPTIONS_OFF, LINE_CAPTIONS_OFF) for r in suppressed) else {}),
            **({"text_removed_units": sorted(cleaned)} if cleaned else {}),
            **({"avoid_bands": str(a.avoid_bands), "avoid_rects": [{"start": s0, "end": e0, "y": r[1], "h": r[3]}
                                                                  for s0, e0, r in avoid]} if avoid else {}),

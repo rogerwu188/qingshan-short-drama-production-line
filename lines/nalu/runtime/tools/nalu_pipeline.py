@@ -2917,13 +2917,57 @@ def s2_scene_chunk_fallback(ctx: Ctx, step: dict[str, Any], stages: dict[str, An
         if not failed or _units_with_bound_submission(ctx):
             return None
         row = {**pin, "h3_unit_model": "LINE_UNIT", "source": "SCENE_CHUNK_COMPILE_FALLBACK",
+               "source_before_fallback": pin.get("source"),
                "fallback_from": "SCENE_CHUNK", "failed_stages": failed, "with_keyframes": with_keyframes,
                "recorded_at": now()}
         write_json(pin_path, row)
         ctx.say(f"S2 SCENE_CHUNK compile failed ({','.join(failed)}): episode re-pinned to LINE_UNIT, recompiling")
+        unit_model_status_note(ctx, f"H3_UNIT_MODEL_FALLBACK SCENE_CHUNK->LINE_UNIT trial ({','.join(failed)})")
         return row
     except Exception:  # noqa: BLE001 - the fallback never breaks S2
         return None
+
+
+def s2_fallback_failed_again(failed: list[str], step: dict[str, Any], stages: dict[str, Any], report_exists: bool
+                             ) -> list[str]:
+    """The stages that failed on SCENE_CHUNK and fail again on the LINE_UNIT recompile (a crash counts as
+    S2_COMPILE_CRASHED).  Non-empty = the failure is not the chunk model's: the fallback is undone."""
+    again = [k for k in failed if k != "S2_COMPILE_CRASHED" and stages.get(k) not in (PASS, None)]
+    if "S2_COMPILE_CRASHED" in failed and step.get("exit_code") != 0 and not report_exists:
+        again.append("S2_COMPILE_CRASHED")
+    return again
+
+
+def s2_undo_scene_chunk_fallback(ctx: Ctx, fallback: dict[str, Any], again: list[str]) -> dict[str, Any]:
+    """0899 E23 (2026-12-02): the SCENE_CHUNK -> LINE_UNIT safety net re-pinned a BILI_V1 episode for good although
+    the LINE_UNIT recompile failed the same way (a broken input, not the chunk model).  Undo it: the pin goes back
+    to SCENE_CHUNK (the attempt recorded in ``fallback_attempts``), loudly; S2 stays BLOCKED on the real failure."""
+    pin_path = ctx.p.preprod / "H3_UNIT_MODEL.json"
+    restored = {k: v for k, v in fallback.items()
+                if k not in ("fallback_from", "failed_stages", "with_keyframes", "fallback_attempts")}
+    restored.update({"h3_unit_model": "SCENE_CHUNK",
+                     "source": str(fallback.get("source_before_fallback") or "resolved"),
+                     "fallback_attempts": [*(fallback.get("fallback_attempts") or []),
+                                           {"at": now(), "failed_stages": fallback.get("failed_stages") or [],
+                                            "line_unit_failed_too": again, "outcome": "REVERTED"}],
+                     "recorded_at": now()})
+    write_json(pin_path, restored)
+    ctx.say(f"S2 LINE_UNIT recompile failed the same stages ({','.join(again)}): not the chunk model -- "
+            "episode re-pinned to SCENE_CHUNK, fix the S2 input")
+    unit_model_status_note(ctx, f"H3_UNIT_MODEL_FALLBACK reverted, stays SCENE_CHUNK (LINE_UNIT failed too: "
+                                f"{','.join(again)})")
+    return restored
+
+
+def unit_model_status_note(ctx: Any, text: str) -> None:
+    """One line in ``<runtime>/series/STATUS.md`` (fleet status_tail) for a unit-model switch -- never silent."""
+    try:
+        path = RUNTIME / "series" / "STATUS.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(f"- {time.strftime('%Y-%m-%d %H:%MZ', time.gmtime())} {ctx.episode} {text}\n")
+    except OSError:
+        pass
 
 
 def fp_s2(ctx: Ctx) -> str:
@@ -2991,6 +3035,19 @@ def stage_s2(ctx: Ctx, *, with_keyframes: bool = False, ready_units=None) -> Sta
                        name="s2_build_nalu_preproduction_line_unit_fallback")
         report = read_json(p.preprod_report, {}) or {}
         stages = {row.get("stage"): row.get("status") for row in (report.get("stages") or [])}
+        again = s2_fallback_failed_again(list(fallback.get("failed_stages") or []), step, stages,
+                                         Path(p.preprod_report).is_file())
+        if again:  # LINE_UNIT fails the same way: a broken input, not the chunk model -- back to SCENE_CHUNK
+            s2_undo_scene_chunk_fallback(ctx, fallback, again)
+            if Path(p.preprod_report).is_file():
+                os.replace(p.preprod_report, Path(str(p.preprod_report) + ".line_unit_trial"))
+            step = ctx.run(s2_argv(ctx, with_keyframes=with_keyframes, ready_units=ready_units),
+                           name="s2_build_nalu_preproduction_scene_chunk_restored")
+            report = read_json(p.preprod_report, {}) or {}
+            stages = {row.get("stage"): row.get("status") for row in (report.get("stages") or [])}
+        else:
+            unit_model_status_note(ctx, "H3_UNIT_MODEL_FALLBACK kept: LINE_UNIT compiles where SCENE_CHUNK failed "
+                                        f"({','.join(fallback.get('failed_stages') or [])}) -- a chunk compile bug")
     blockers = [row.get("id") for row in (report.get("remaining_blockers") or [])]
     # build_nalu_preproduction is PARTIAL_BLOCKED until keyframes + identity cards
     # exist; that is expected on the first pass and is not an orchestration error.
