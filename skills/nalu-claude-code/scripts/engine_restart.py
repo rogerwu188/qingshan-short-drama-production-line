@@ -499,11 +499,15 @@ def ledger_entries(runtime: Path, episode: str, archive: Path, old_sha: str, pin
     common = {"recorded_at_utc": stamp, "cap_credits": cap, "planned_credits": 0, "accounting_complete": True,
               "reservation_result": None, "failures": [], "balance_snapshot": None, "network_calls_made": 0,
               "engine_restart": {"archive": str(archive), "old_engine": old_sha, "new_pin": pin, "reason": REASON}}
+    # the LLM legs (llm_spend.py) of the abandoned attempt go with it; the redo's stores were moved, so they restart at 0
+    llm = {k: rows[-1][k] for k in ("llm_codex_credits", "llm_review_credits", "all_in_total_credits")
+           if rows and isinstance(rows[-1].get(k), (int, float))}
     ledger["entries"].append({**common, "episode": key, "mode": "ENGINE_RESTART_ARCHIVED", "status": "ARCHIVED",
                               "recorded_total_credits": old if isinstance(old, (int, float)) else 0,
-                              "projected_total_credits": old, "headroom_credits": None})
+                              "projected_total_credits": old, "headroom_credits": None, **llm})
     ledger["entries"].append({**common, "episode": episode, "mode": "ENGINE_RESTART_RESET", "status": "RESET",
-                              "recorded_total_credits": 0, "projected_total_credits": 0, "headroom_credits": cap})
+                              "recorded_total_credits": 0, "projected_total_credits": 0, "headroom_credits": cap,
+                              **({k: 0 for k in llm} if llm else {})})
     ledger["updated_at_utc"] = stamp
     shutil.copy2(path, archive / "ledger.json.before_restart")
     write_json(path, ledger)

@@ -329,6 +329,22 @@ def h3_unit_model_status(engine: Path, ep: str) -> dict | None:
             "at": pin.get("recorded_at")}
 
 
+def episode_llm(engine: Path, runtime: Path, ep: str) -> dict | None:
+    """The episode's LLM spend (engine lines/nalu/runtime/tools/llm_spend.py: Codex threads + Gemini calls), or None
+    when the engine has no such tool / it fails.  Never raises."""
+    try:
+        import importlib.util  # noqa: PLC0415
+        path = engine / "lines" / "nalu" / "runtime" / "tools" / "llm_spend.py"
+        if not path.is_file():
+            return None
+        spec = importlib.util.spec_from_file_location("nalu_llm_spend", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)  # type: ignore[union-attr]
+        return mod.episode_llm_spend(ep, runtime)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
     engine, runtime = cp.roots()
     ep = cp.current_episode() or ""
@@ -342,9 +358,15 @@ def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
         run = st.get("status") or ""
     stage = next((k for k, v in pipeline.items() if v not in ("PASS", "SKIPPED_ALREADY_PASS")), "") if pipeline else ""
     spent: dict[str, float] = {}
+    all_in: dict[str, float] = {}
     for row in cp.read_json(runtime / "runtime" / "budget" / "ledger.json").get("entries") or []:
         if row.get("episode") and isinstance(row.get("recorded_total_credits"), (int, float)):
             spent[row["episode"]] = row["recorded_total_credits"]
+            total = row.get("all_in_total_credits")
+            all_in[row["episode"]] = total if isinstance(total, (int, float)) else row["recorded_total_credits"]
+    llm = episode_llm(engine, runtime, ep) if ep else None
+    if ep and llm is not None:  # the current episode's LLM legs are live (the ledger only runs at paid steps)
+        all_in[ep] = round(float(spent.get(ep) or 0) + float(llm.get("llm_credits") or 0), 2)
     x2c: dict[str, Any] = {}
     try:
         import publish_x2c_matrix as mx  # noqa: PLC0415
@@ -382,6 +404,11 @@ def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
                     str(tick_result.get("reason") or "") if tick_result.get("action") == "AGENT" else ""),
         "tick_action": tick_result.get("action"), "tick_reason": tick_result.get("reason"),
         "credits_episode": spent.get(ep), "credits_total": round(sum(spent.values()), 2),
+        # all-in = production media (credits_episode) + Codex + Gemini review calls (llm_spend.py, owner 2026-12-02)
+        "credits_episode_total": all_in.get(ep),
+        "credits_episode_llm": ({k: llm.get(k) for k in ("llm_codex_credits", "llm_review_credits")}
+                                if llm is not None else None),
+        "credits_total_all_in": round(sum(all_in.values()), 2),
         "pipeline": pipeline, "x2c": x2c, "engine_sha": _engine_sha(engine),
         "final_review": (tick_result.get("final_review") or {}).get("status"),
         "dialogue_language": dialogue_language(runtime),

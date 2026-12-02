@@ -746,6 +746,11 @@ def run(*, episode: str, editorial: dict[str, Any], contract: dict[str, Any] | N
         generate: Callable[..., dict[str, Any]] | None = None, sleep: Callable[[float], None] = time.sleep
         ) -> dict[str, Any]:
     env = dict(os.environ if environ is None else environ)
+    try:
+        import llm_spend  # noqa: PLC0415 -- same directory; the VLM calls below are charged to this episode
+        llm_spend.set_episode(episode, TOOL_ID, env)
+    except Exception:  # noqa: BLE001
+        pass
     path = record_path(preprod, episode)
     existing = read_json(path, {}) or {}
     if existing.get("status") in DONE_STATES:

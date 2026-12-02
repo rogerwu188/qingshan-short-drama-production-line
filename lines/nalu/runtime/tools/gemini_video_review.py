@@ -283,9 +283,29 @@ def http_post(url: str, body: bytes, headers: dict[str, str], timeout: float) ->
     request = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 -- fixed https base
-            return response.status, response.read()
+            status, raw = response.status, response.read()
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read()
+    _account(url, status, raw)
+    return status, raw
+
+
+def _account(url: str, status: int, raw: bytes) -> None:
+    """Every billed Gemini call of the device lands in the episode's LLM spend (llm_spend.py, owner 2026-12-02):
+    the call's own usageMetadata x the price table.  Never raises."""
+    try:
+        match = re.search(r"/models/([^/:?]+):generateContent", url)
+        if status != 200 or not match:
+            return
+        usage = (json.loads(raw.decode("utf-8", errors="replace") or "{}") or {}).get("usageMetadata") or {}
+        if not usage:
+            return
+        import llm_spend  # noqa: PLC0415 -- same directory
+        llm_spend.record_call(model=match.group(1), credits=actual_credits(match.group(1), usage),
+                              usage={k: usage.get(k) for k in ("promptTokenCount", "candidatesTokenCount",
+                                                               "thoughtsTokenCount")})
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def call_gemini(*, video_bytes: bytes, prompt: str, model: str, fps: float, key: str, base_url: str,
@@ -448,6 +468,11 @@ def run(*, request_path: Path, out: Path, model: str | None = None, fps: float |
         if str(env.get("NALU_GEMINI_REVIEW") or "").strip().lower() in ("off", "0", "false"):
             return finish("SKIPPED", reason="DISABLED_BY_NALU_GEMINI_REVIEW")
         request = json.loads(request_path.read_text(encoding="utf-8"))
+        try:
+            import llm_spend  # noqa: PLC0415 -- the calls below are charged to this episode
+            llm_spend.set_episode(request.get("episode"), TOOL_ID, env)
+        except Exception:  # noqa: BLE001
+            pass
         media = request.get("media") or {}
         video = Path(str(media.get("path") or ""))
         record["final_video_sha256"] = media.get("sha256")

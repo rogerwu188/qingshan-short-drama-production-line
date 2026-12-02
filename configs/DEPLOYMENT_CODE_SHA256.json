@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2668,
+  "file_count": 2670,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -821,7 +821,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/gemini_video_review.py",
-      "sha256": "1874b3ad18f417ad84775a8d40a94f76c0220ea86aaaa4a30f4c047287a89ebf"
+      "sha256": "2afc6f2ba737c10d3a62c9945b22662237efd2c6c42204ba88f93c1c86847ae6"
     },
     {
       "path": "lines/nalu/runtime/tools/generate_period_look.py",
@@ -852,6 +852,10 @@
       "sha256": "559b46acb315dd1cbb680b9e6d4aedf46d50d6637c5adf419143fefa39c0a22b"
     },
     {
+      "path": "lines/nalu/runtime/tools/llm_spend.py",
+      "sha256": "84c61758288a6d14b65cb27480c762c0580ed6c62b661e303741d7386fe3aaaf"
+    },
+    {
       "path": "lines/nalu/runtime/tools/location_specificity.py",
       "sha256": "8353c36023e6752f6ff33e608e357f23b152f0c911f63197c5861ff9a8c1ec1a"
     },
@@ -869,7 +873,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_budget_ledger.py",
-      "sha256": "3b22965c07493ee0ea4d2bc5823c683bf1107c361349d21d97bc854b0170bab6"
+      "sha256": "340663c2d2e24fed35e3982fb45a921c1b5476796e27a2c9032285ca3086cece"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_craft_standard.py",
@@ -893,7 +897,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "1251cc71890d0ce69f73eab98b6a9471669fa74fcd08614fc257988f7f174753"
+      "sha256": "d327886582794633c067664db31903e14ff1fae0836ca4bfe5f301a6da512045"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1061,7 +1065,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/storyboard_review.py",
-      "sha256": "a380276305ccb1882903762267d8fac33d3db88dec90ae69d30f15dfdbbc2cdb"
+      "sha256": "0531be9a0c87032f498e11dd296add029b3bc66f82e9fb5a111d12b47eb06df8"
     },
     {
       "path": "lines/nalu/runtime/tools/studio_asset_resolve.py",
@@ -1185,11 +1189,11 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/engine_restart.py",
-      "sha256": "d2e62eecbf4eca825ab0cb48f63529c740ddf3101c6bbe21ab1878045dea8d2b"
+      "sha256": "bd71c632de9b8909d11a2a0c08d62c9ca63d3d2293f2254501e6d6d03374770a"
     },
     {
       "path": "skills/nalu-claude-code/scripts/fleet_sync.py",
-      "sha256": "139e6a15fd30f889eab9960ca8ab9463d81d9deb8fed10ff62d9f8ef01e513a6"
+      "sha256": "d7f22224ad0d8de37a7a793b4404612f6bfae49b0aa528777e2a74080b72e3ee"
     },
     {
       "path": "skills/nalu-claude-code/scripts/heartbeat_kick.py",
@@ -8197,7 +8201,7 @@
     },
     {
       "path": "tools/tests/test_engine_restart.py",
-      "sha256": "693a9b88893b01f8485520c7ce4372e901045829fa06f748b5c97a744a4d438a"
+      "sha256": "1ea5762f0c3fdc31f51dac75e7fdd5e2e4ee10ff2c975e8cfdeedf1094b441bf"
     },
     {
       "path": "tools/tests/test_english_contract_forbidden_terms_lint.py",
@@ -8818,6 +8822,10 @@
     {
       "path": "tools/tests/test_live_skin_prompt_hygiene.py",
       "sha256": "6c75adf7092fd03d15bca9e30416c49da820f512ab3d36d7e8f700964ed12b1e"
+    },
+    {
+      "path": "tools/tests/test_llm_spend_accounting.py",
+      "sha256": "812d94a611974dabd2bbabb2fee1cfbbf31f4fbbba195f4423c1eb8f3085373f"
     },
     {
       "path": "tools/tests/test_locked_dialogue_camera_policy.py",
