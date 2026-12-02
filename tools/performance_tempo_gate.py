@@ -104,6 +104,22 @@ def _evaluate_atomic_windows(key: str, contract: dict[str, Any], *, fight_or_cha
     return failures
 
 
+def _h3_provider_minimum_seconds(task: dict[str, Any]) -> float | None:
+    """MiniMax-H3 tasks: the shortest request HopsAPI accepts (tools/h3_limits.min_unit_seconds; live 2 s), so a
+    director short unit the grouping spec padded only to that minimum (PROVIDER_MINIMUM_PADDED) is not rejected
+    by the older 3 / 4 s grouped-unit floors at paid submit.  None for other models."""
+    if "h3" not in str(task.get("model") or "").strip().lower():
+        return None
+    try:
+        try:
+            from tools import h3_limits as _limits  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover - flat sys.path deployments
+            import h3_limits as _limits  # type: ignore  # noqa: PLC0415
+        return float(_limits.min_unit_seconds())
+    except Exception:  # noqa: BLE001 -- keep the registered floors
+        return None
+
+
 def evaluate_batch(tasks: list[dict[str, Any]]) -> dict[str, Any]:
     rows, failures = [], []
     for task in tasks:
@@ -144,6 +160,9 @@ def evaluate_batch(tasks: list[dict[str, Any]]) -> dict[str, Any]:
             scene_chunk = str(task.get("h3_unit_model") or "").strip().upper() == "SCENE_CHUNK"
             provider_range = sd2_storyboard or scene_chunk
             minimum, maximum = (4.0, 15.0) if provider_range else (3.0, 12.0)
+            h3_minimum = None if sd2_storyboard else _h3_provider_minimum_seconds(task)
+            if h3_minimum is not None:
+                minimum = min(minimum, h3_minimum)
             if not minimum <= duration <= maximum or (provider_range and not duration.is_integer()):
                 failures.append({"code": "GROUPED_VIDEO_UNIT_DURATION_INVALID", "task_key": key, "actual_seconds": duration})
             if contract.get("timing_mode") == "SOURCE_AUTHORED_PHASES_V1":

@@ -5981,7 +5981,7 @@
     },
     {
       "path": "tools/performance_tempo_gate.py",
-      "sha256": "80c252f8c16ee586c9a5c4eadb02bbc700c963fdb153a1065defbc99c4053337"
+      "sha256": "3ce8b1bc096174dc6cbcfe0ae5e5f61c88ea8680a984032e05d70460f666ccf5"
     },
     {
       "path": "tools/performance_unit_split_gate.py",
@@ -10545,7 +10545,7 @@
     },
     {
       "path": "tools/video_model_adapter.py",
-      "sha256": "336e7fecb53ed1a53c0b9b54e998a3171ef0ce0b2819ce8970787fc469fbefe2"
+      "sha256": "1266a352c51f8d2f3ea1fef3f8e1b6a19ffc515ce0d241ea3d3e7b9eeb6b01b0"
     },
     {
       "path": "tools/video_motion_density_gate.py",

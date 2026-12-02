@@ -64,7 +64,17 @@ def validate_model_contract(
         if match and effective and int(match.group(1)) >= int(effective.group(1)):
             if profile.get("profile_id") not in set(policy.get("allowed_paid_profile_ids") or []):
                 failures.append("MODEL_NOT_AUTHORIZED_BY_ACTIVE_EPISODE_POLICY")
-    limits = profile.get("provider_limits") or {}
+    limits = dict(profile.get("provider_limits") or {})
+    if str(profile.get("family") or "").lower() == "minimax-h3" and "duration_seconds_min" in limits:
+        # the live HopsAPI minimum is one knob (tools/h3_limits.py; 2 s since 2026-11-24), not the registry copy
+        try:
+            try:
+                from tools import h3_limits as _limits  # noqa: PLC0415
+            except ModuleNotFoundError:  # pragma: no cover - flat sys.path deployments
+                import h3_limits as _limits  # type: ignore  # noqa: PLC0415
+            limits["duration_seconds_min"] = min(limits["duration_seconds_min"], _limits.min_unit_seconds())
+        except Exception:  # noqa: BLE001 -- keep the registry value
+            pass
     if status == "DEPLOYED":
         duration = task.get("duration_seconds") or task.get("duration")
         if isinstance(duration, (int, float)):
