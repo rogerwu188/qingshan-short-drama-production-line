@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2667,
+  "file_count": 2668,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -3965,7 +3965,7 @@
     },
     {
       "path": "tools/build_video_unit_anchor_plan.py",
-      "sha256": "d206ec134c71b8d9fdae9e58aec19b00ce95b95a5c91cddaad3fa26ec0bc36ea"
+      "sha256": "de205989b610d26f3ad7b4452923e2dccbef4c52b0821d4f50a455d97694f22a"
     },
     {
       "path": "tools/build_video_unit_grouping_spec.py",
@@ -8569,7 +8569,7 @@
     },
     {
       "path": "tools/tests/test_h3_scene_chunk.py",
-      "sha256": "3179c8349a8f551d4c1036c088dd9f402c8586edb831d61903f38efd856d0342"
+      "sha256": "6f66961c1cf9ef8ad8ace5cc6a6ca8ae66bf48b19d7a88b0f1a9cbfb93cc1866"
     },
     {
       "path": "tools/tests/test_h3_short_unit_paid_gates.py",
@@ -9680,6 +9680,10 @@
       "sha256": "9fb2c6ddfbdcb7880729ecb5e50074704386369c0ec98cc9d3dceb92c3098397"
     },
     {
+      "path": "tools/tests/test_scene_chunk_anchor_count_gate.py",
+      "sha256": "bcd8efdae5e482427ee04b38d5620622b39819f4e1b5082d51eac2c42b3eb09c"
+    },
+    {
       "path": "tools/tests/test_scene_chunk_burned_captions.py",
       "sha256": "c902ceaf9b46c5f76b16ea927d774cbd9da2badfaba2d8b11d43c602e81e9df9"
     },
@@ -10577,7 +10581,7 @@
     },
     {
       "path": "tools/video_unit_anchor_count_gate.py",
-      "sha256": "39f739b64dcc0c0e01f2961d5d2fa0f7ff596011678fb776e4492a5c8bbf684b"
+      "sha256": "14ba33dc8a943cff30e745fa45192204ddab6645297107a261340bc183342421"
     },
     {
       "path": "tools/video_unit_boundary_continuity_gate.py",
