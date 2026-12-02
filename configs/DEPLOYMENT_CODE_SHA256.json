@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2665,
+  "file_count": 2666,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -5817,11 +5817,11 @@
     },
     {
       "path": "tools/minimax_h3_prompt_compiler.py",
-      "sha256": "b79701dee3444cc6569b4f88654aa1f98db69d53bd16405f55edd8b303c300c3"
+      "sha256": "deb32bf68e25a89c45de4cbac7c1f21d18f2d358764870ee6c74e5b2e18e93e4"
     },
     {
       "path": "tools/minimax_h3_ref2va_prompt_compiler.py",
-      "sha256": "b8cc1ea679ef2d230c52f3aac5dc4c71f59c860de07589440483e17e1ca3d06a"
+      "sha256": "2f9d5c8331a8b03a94bc95ed65e7319656cfdcc077b9128d75adaa692d9c6b8d"
     },
     {
       "path": "tools/mix_e03_fast_voice_audio.js",
@@ -6069,7 +6069,7 @@
     },
     {
       "path": "tools/production_efficiency_contract.py",
-      "sha256": "8ca906ed7ab9baba11c1723dc8d50285fbed329b2ba225fc8064470f31ec4398"
+      "sha256": "bfa91cb2be114c84e09ac740be457b5fd0056d16956eebeb3b119c7b1552500c"
     },
     {
       "path": "tools/production_line_patrol.py",
@@ -7141,7 +7141,7 @@
     },
     {
       "path": "tools/submit_giggle_video_manifest_v2.py",
-      "sha256": "3fa27c643f52b58ee00a34a4bf13a320311abdc8c684b15235bf73f9432e1ed7"
+      "sha256": "6c2f69a949e78183c6b0c9c31acf6f38e8c7973a59e45d25e68f6a881bba1718"
     },
     {
       "path": "tools/summarize_e40_u12_v63_status_chain.py",
@@ -8570,6 +8570,10 @@
     {
       "path": "tools/tests/test_h3_scene_chunk.py",
       "sha256": "3179c8349a8f551d4c1036c088dd9f402c8586edb831d61903f38efd856d0342"
+    },
+    {
+      "path": "tools/tests/test_h3_short_unit_paid_gates.py",
+      "sha256": "4ccf78dabd1c3a8838286f80d995b0d6f943121545ff50181a0ffe857f90e62a"
     },
     {
       "path": "tools/tests/test_h3_shot_scope_v1.py",

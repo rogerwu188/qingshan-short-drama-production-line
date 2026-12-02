@@ -143,6 +143,15 @@ def _validate_reference_text_audit(
     }
 
 
+def _h3_min_seconds() -> int:
+    """Shortest MiniMax-H3 request HopsAPI accepts (tools/h3_limits.min_unit_seconds; 2 s since 2026-11-24)."""
+    try:
+        from tools import h3_limits as _limits  # noqa: PLC0415
+    except ModuleNotFoundError:  # engine tools/ dir on sys.path only
+        import h3_limits as _limits  # type: ignore  # noqa: PLC0415
+    return int(_limits.min_unit_seconds())
+
+
 def compile_h3_official_ref2va_prompt(unit: dict[str, Any]) -> str:
     """Serialize an approved English Ref2VA contract into the exact six sections."""
     if str(unit.get("model") or "MiniMax-H3").strip().lower() not in {"minimax-h3", "h3"}:
@@ -151,7 +160,7 @@ def compile_h3_official_ref2va_prompt(unit: dict[str, Any]) -> str:
     duration = float(unit.get("duration_seconds") or 0)
     if not 1 <= len(refs) <= 9:
         raise ValueError("H3 official Ref2VA requires 1-9 reference images")
-    if not 3 <= duration <= 15:
+    if not min(3, _h3_min_seconds()) <= duration <= 15:
         raise ValueError("H3 official Ref2VA duration must be 3-15 seconds")
     contract = _contract(unit)
     rendered = []

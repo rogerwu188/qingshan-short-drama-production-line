@@ -57,6 +57,15 @@ def generation_cache_key(task: dict[str, Any]) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _h3_min_seconds() -> int:
+    """Shortest MiniMax-H3 request HopsAPI accepts (tools/h3_limits.min_unit_seconds; 2 s since 2026-11-24)."""
+    try:
+        from tools import h3_limits as _limits  # noqa: PLC0415
+    except ModuleNotFoundError:  # engine tools/ dir on sys.path only
+        import h3_limits as _limits  # type: ignore  # noqa: PLC0415
+    return int(_limits.min_unit_seconds())
+
+
 def evaluate_grouped_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
     failures: list[str] = []
     rows: list[dict[str, Any]] = []
@@ -70,7 +79,7 @@ def evaluate_grouped_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
         unit_failures: list[str] = []
         exception = str(unit.get("efficiency_exception_reason") or "").strip()
         if family == "minimax-h3":
-            if duration < 3 or duration > 15:
+            if duration < min(3, _h3_min_seconds()) or duration > 15:
                 unit_failures.append("H3_DURATION_OUTSIDE_3_TO_15_SECONDS")
             if dialogue_count and duration > 10 and not exception:
                 unit_failures.append("H3_DIALOGUE_UNIT_OVER_10_SECONDS")

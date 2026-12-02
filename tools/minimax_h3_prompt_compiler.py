@@ -348,6 +348,15 @@ def _soundscape(unit: dict[str, Any]) -> str:
     return "。".join(parts[:4]) + "。"
 
 
+def _h3_min_seconds() -> int:
+    """Shortest MiniMax-H3 request HopsAPI accepts (tools/h3_limits.min_unit_seconds; 2 s since 2026-11-24)."""
+    try:
+        from tools import h3_limits as _limits  # noqa: PLC0415
+    except ModuleNotFoundError:  # engine tools/ dir on sys.path only
+        import h3_limits as _limits  # type: ignore  # noqa: PLC0415
+    return int(_limits.min_unit_seconds())
+
+
 def compile_h3_prompt(unit: dict[str, Any]) -> str:
     """Serialize a model-neutral grouped unit as H3 full-reference prompt text."""
     if str(unit.get("model") or "MiniMax-H3").lower() not in {"minimax-h3", "h3"}:
@@ -535,7 +544,7 @@ def compile_h3_concise_combat_repair_prompt(unit: dict[str, Any]) -> str:
     if not references or len(references) > 9:
         raise ValueError("H3 concise combat repair requires 1-9 reference images")
     duration = float(unit.get("duration_seconds") or 0)
-    if duration < 3 or duration > 15:
+    if duration < min(3, _h3_min_seconds()) or duration > 15:
         raise ValueError("H3 concise combat repair duration must be 3-15 seconds")
     specs = unit.get("ordered_prompt_specs") or []
     if not specs:
@@ -704,7 +713,7 @@ def compile_h3_speech_isolation_repair_prompt(unit: dict[str, Any]) -> str:
     if not specs or not references or len(references) > 9:
         raise ValueError("H3 concise repair requires ordered specs and 1-9 reference images")
     duration = float(unit.get("duration_seconds") or 0)
-    if duration < 3 or duration > 15:
+    if duration < min(3, _h3_min_seconds()) or duration > 15:
         raise ValueError("H3 concise repair duration must be 3-15 seconds")
     dialogues = _dialogues(unit)
     voice_block = speaker_voice_prompt_block(unit, model_family="minimax-h3")
@@ -820,7 +829,7 @@ def compile_h3_minimal_audio_rescue_prompt(unit: dict[str, Any]) -> str:
     """
     references = unit.get("reference_images") or []
     duration = int(float(unit.get("duration_seconds") or 0))
-    if not references or len(references) > 9 or duration < 3 or duration > 15:
+    if not references or len(references) > 9 or duration < min(3, _h3_min_seconds()) or duration > 15:
         raise ValueError("H3 minimal rescue requires 1-9 references and 3-15 seconds")
     order = "→".join(f"@图片{index}" for index in range(1, len(references) + 1))
     dialogues = _dialogues(unit)
@@ -886,7 +895,7 @@ def compile_h3_english_machine_audio_rescue_prompt(unit: dict[str, Any]) -> str:
     references = unit.get("reference_images") or []
     specs = unit.get("ordered_prompt_specs") or []
     duration = float(unit.get("duration_seconds") or 0)
-    if not references or len(references) > 9 or not specs or not 3 <= duration <= 15:
+    if not references or len(references) > 9 or not specs or not min(3, _h3_min_seconds()) <= duration <= 15:
         raise ValueError("H3 English rescue requires 1-9 references, specs, and 3-15 seconds")
     dialogues = _dialogues(unit)
     order = " -> ".join(f"@Image{index}" for index in range(1, len(references) + 1))
