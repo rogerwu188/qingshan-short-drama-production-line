@@ -970,9 +970,10 @@ def revise_message(base: str, episode: str) -> str:
     opus = ""
     if writer_model_for(episode) == OPUS_WRITER_MODEL:
         opus = (f"本集编剧是 {OPUS_WRITER_MODEL}（writer_model）：**先**跑一次 "
-                f"`$P lines/nalu/runtime/tools/opus_screenplay_writer.py revise --episode {episode}`（把 S1 结果交给 Opus 改一轮，"
-                "每集只有一次；命令被超时打断就原样再跑，它会接上同一个后台写手、不会重复付费）。退出码 0 = Opus 已改好文件，"
-                "你只做编译、答英文请求、重跑 S1；退出码 10 = 由你自己按下面改稿。")
+                f"`$P lines/nalu/runtime/tools/opus_screenplay_writer.py revise --episode {episode}`（把 S1 结果交给 Opus 改这一轮；"
+                "每一轮改稿都先交给 Opus，每集最多 3 轮；命令被超时打断就原样再跑，它会接上同一个后台写手、不会重复付费）。"
+                "退出码 0 = Opus 已改好文件，你只做编译、答英文请求、重跑 S1，**不要再自己改戏或改节奏**；"
+                "退出码 10 = 由你自己按下面改稿。")
     return base + opus + ("（本系列 writer_format SCREENPLAY_V1：改 <EP>_SCREENPLAY.md / <EP>_OUTLINE.md / <EP>_CAST_PROPS.yaml，"
                           "补 <EP>_SCREENPLAY_EN.json，然后跑 lines/nalu/runtime/tools/screenplay_compile.py <EP> 重编译；"
                           "不手改四层，不写 build_<ep>_layers.py。）")
@@ -1018,7 +1019,7 @@ def writer_section(episode: str) -> str:
    `briefs/{episode}_PRODUCTION_BRIEF.json`（characters/locations 与它一致），跑 §2.0 第 4 步，再跑 `screenplay_compile.py {episode}`、答完英文请求、跑 S1。
    编译报错（退出码 2）只做最小的机械修复（ID 拼写、标记格式、缺的道具声明），不改戏。
 4. 退出码 10（FALLBACK：接口失败、预算、输出残缺，或 writer_model=codex）：按 §2.0/§2 自己写四个文件，照常生产；在 NALU_STATUS 的 note 里写 `writer fallback codex`。
-5. S1 退回改稿（SCRIPT_INTEGRITY_REVISE / SCRIPT_PACING_REVISE）时先跑 `opus_screenplay_writer.py revise --episode {episode}`（每集一次）；退出码 10 再自己改。
+5. S1 退回改稿（SCRIPT_INTEGRITY_REVISE / SCRIPT_PACING_REVISE）时每一轮都先跑 `opus_screenplay_writer.py revise --episode {episode}`（每集最多 3 轮，Opus 改，你不改戏）；退出码 10 再自己改。
 """
 
 

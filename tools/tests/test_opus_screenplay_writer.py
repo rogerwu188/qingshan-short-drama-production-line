@@ -160,6 +160,9 @@ def test_worst_case_of_write_plus_revise_fits_the_default_cap():
     write = w.worst_case_credits(sys_tokens, 0, w.DEFAULTS["write_max_tokens"], "1h")
     revise = w.worst_case_credits(25000, sys_tokens, w.DEFAULTS["revise_max_tokens"], "1h")
     assert write + revise <= w.DEFAULTS["credit_cap"], (write, revise)
+    # the A/B write bill (26.76) + two typical revisions (~15 each: a full rewrite) still leave a worst-case third
+    assert 26.76 + 2 * 15 + revise <= w.DEFAULTS["credit_cap"], revise
+    assert w.DEFAULTS["max_revisions"] == 3 and w.DEFAULTS["effort"] == "low"
 
 
 # ------------------------------------------------------------------------------------------------ fallback
@@ -240,8 +243,59 @@ def test_revision_reuses_the_cached_prefix_splices_scenes_and_runs_once(env):
     sp = (env["scripts"] / f"{EP}_SCREENPLAY.md").read_text(encoding="utf-8")
     assert "白桃把战神令拍在扶手上" in sp and sp.startswith("# E25")
     assert out["credits"] == pytest.approx((20000 * 100 + 49000 * 10 + 15000 * 500) / 1e6, abs=0.01)
-    again = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=Recorder(), sleep=lambda s: None)
-    assert again["exit"] == w.EXIT_FALLBACK and again["reason"] == "OPUS_REVISION_ALREADY_USED"
+    assert out["round"] == 1
+
+
+def test_every_s1_round_is_revised_by_opus_up_to_the_cap(env):
+    _write(env, Recorder(_response(_files_text())))
+    _pipeline_state(env["runtime"])
+    usage = {"input_tokens": 20000, "cache_read_input_tokens": 49000, "output_tokens": 15000}
+    for n in (1, 2, 3):
+        patch = (f"=== FILE: E25_SCREENPLAY.md ===\nSCENES_PATCH\n## S01 妖皇宫正殿 · 日 · 殿门逆光\n"
+                 f"白桃第{n}次把战神令拍在扶手上。\n=== END ===\n")
+        post = Recorder(_response(patch, usage=usage))
+        out = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
+        assert out["status"] == "OK" and out["round"] == n, out
+        body = post.bodies[0]
+        req = json.loads((env["runtime"] / "claude_code" / EP / "opus_writer" / "request.json").read_text())
+        assert body["messages"][0]["content"][0]["text"] == req["user"]     # the cached prefix every round
+        assert body["output_config"] == {"effort": "low"}
+        prev = body["messages"][1]["content"]                                 # the script as it stands now
+        assert (f"白桃第{n - 1}次" in prev) if n > 1 else ("=== FILE: E25_SCREENPLAY.md ===" in prev)
+        assert "≤28 镜" in body["messages"][2]["content"] and "≤125 秒" in body["messages"][2]["content"]
+    state = w.load_state(env["runtime"], EP)
+    assert w.revisions_used(state) == 3 and len(state["revisions"]) == 2
+    assert state["credits_total"] == pytest.approx(state["write"]["credits"] + 3 * out["credits"], abs=0.01)
+    post = Recorder()
+    capped = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
+    assert capped["exit"] == w.EXIT_FALLBACK and capped["reason"] == "OPUS_REVISION_CAP" and post.bodies == []
+
+
+def test_a_reported_round_opens_the_next_one_in_run_step(env, monkeypatch):
+    state = {"schema": w.SCHEMA, "episode": EP, "write": {"status": "OK", "credits": 20.0},
+             "revise": {"status": "OK", "credits": 10.0, "_reported": True}}
+    w.save_state(env["runtime"], EP, state)
+    spawned = []
+    monkeypatch.setattr(w, "_alive", lambda pid: True)
+    out = w.run_step("revise", EP, None, 0, spawn=lambda argv: spawned.append(argv) or 4242)
+    assert out["exit"] == w.EXIT_RUNNING and len(spawned) == 1   # not OPUS_REVISION_ALREADY_USED any more
+    state = w.load_state(env["runtime"], EP)
+    assert state["revisions"][0]["credits"] == 10.0 and state["credits_total"] == 30.0
+    monkeypatch.setenv("NALU_WRITER_MAX_REVISIONS", "1")
+    state["revise"] = {"status": "OK", "credits": 5.0, "_reported": True}
+    state["revisions"] = []
+    w.save_state(env["runtime"], EP, state)
+    out = w.run_step("revise", EP, None, 0, spawn=lambda argv: spawned.append(argv) or 4243)
+    assert out["reason"] == "OPUS_REVISION_CAP" and len(spawned) == 1
+
+
+def test_density_targets_and_feedback_numbers():
+    assert w.density_targets(110) == {"target_seconds": 110.0, "nominal_seconds_max": 125.0, "shots_max": 28}
+    lines = w.density_feedback({"shots": 33, "seconds": 137.5, "runtime_estimate": {"target_seconds": 110}}, 110)
+    text = "\n".join(lines)
+    assert "成片 110 秒" in text and "≤125 秒" in text and "≤28 镜" in text
+    assert "镜数 33 超 5 镜" in text and "名义时长 137.5 秒超 12.5 秒" in text
+    assert "≤28 镜" in w.OPUS_ADDENDUM and "≤125 秒" in w.OPUS_ADDENDUM
 
 
 def test_revision_without_an_opus_draft_is_codex_s(env):
