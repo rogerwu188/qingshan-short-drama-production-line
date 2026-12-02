@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2670,
+  "file_count": 2672,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -197,7 +197,7 @@
     },
     {
       "path": "agent_factory/storyclaw_portable/WRITER_CONTRACT.md",
-      "sha256": "cf5ee484ec4010c61464d1c9e54afc028556fe17b11c2f9529d5f3b79dd0266f"
+      "sha256": "8e8c3394e9e0b657b22f24863643f27728cfe6b73b129f9d89ce5be94d301397"
     },
     {
       "path": "configs/ACTION_PROMPT_FAILURE_CODE_MAP_V1.json",
@@ -481,7 +481,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "978165b01bb624633f735349c08a771c95bceff0e8951788b38cd0da0407e55f"
+      "sha256": "757520fbcd5b7c3cb85188ad002859910cb5610fcf67f99c76cee9be5085405d"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -853,7 +853,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/llm_spend.py",
-      "sha256": "84c61758288a6d14b65cb27480c762c0580ed6c62b661e303741d7386fe3aaaf"
+      "sha256": "b04857501d6979c533abee4c9d56adcd99d24b55ff5e4813664159f87c5f577f"
     },
     {
       "path": "lines/nalu/runtime/tools/location_specificity.py",
@@ -873,7 +873,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_budget_ledger.py",
-      "sha256": "340663c2d2e24fed35e3982fb45a921c1b5476796e27a2c9032285ca3086cece"
+      "sha256": "628d36915fc4763d482cc75ec7e402c719e5427773e1e45a1b4068feb205814b"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_craft_standard.py",
@@ -934,6 +934,10 @@
     {
       "path": "lines/nalu/runtime/tools/nalu_writer_selfcheck_seq29.py",
       "sha256": "5b32e964577dfbc197a4840ab133273ff350a4f5581962ccdbde2b5b5ae2939c"
+    },
+    {
+      "path": "lines/nalu/runtime/tools/opus_screenplay_writer.py",
+      "sha256": "964110e44278c4ab1e27b61a6180a6dc4f81a373bda4712f04bcfabcd0d1f44d"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -1029,7 +1033,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_checks.py",
-      "sha256": "38acf2182a756a44b99bb59bf7f48124a23a1f66a2e5e70e54d38dd225738820"
+      "sha256": "ddec4bb45d3352ad4e4158debc16b90786781cf82b602e183d42d1b71fc90f06"
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
@@ -1165,7 +1169,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "fe561978915f39733ff1b6ec03e223d37ed43f3ce4af050d0953bbee895cc2c6"
+      "sha256": "4d6f93b4b9cd65ab44dd4252613eef422cd76eaddd129a752a22558e5748b6bb"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -1189,11 +1193,11 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/engine_restart.py",
-      "sha256": "bd71c632de9b8909d11a2a0c08d62c9ca63d3d2293f2254501e6d6d03374770a"
+      "sha256": "1378e2af4cc02fc97557296e44e82241a185a2cf77a9a309c65c15fecdbc92bc"
     },
     {
       "path": "skills/nalu-claude-code/scripts/fleet_sync.py",
-      "sha256": "d7f22224ad0d8de37a7a793b4404612f6bfae49b0aa528777e2a74080b72e3ee"
+      "sha256": "7e7c4696487d9f518e2b462067c42f4e2c18b180cbce8b35e37b2885f3cbbfde"
     },
     {
       "path": "skills/nalu-claude-code/scripts/heartbeat_kick.py",
@@ -8825,7 +8829,7 @@
     },
     {
       "path": "tools/tests/test_llm_spend_accounting.py",
-      "sha256": "812d94a611974dabd2bbabb2fee1cfbbf31f4fbbba195f4423c1eb8f3085373f"
+      "sha256": "8fad1a6dc282138e9fd51f2c5b9e5e3e42f859c36000d1ca6e0f7ccf8d604dac"
     },
     {
       "path": "tools/tests/test_locked_dialogue_camera_policy.py",
@@ -9226,6 +9230,10 @@
     {
       "path": "tools/tests/test_opening_anchor_chain_gate_structured_state.py",
       "sha256": "8665dea464ee1157c4e5ecd3dda03fa77d2d0871e905f31ff2c135db6a187932"
+    },
+    {
+      "path": "tools/tests/test_opus_screenplay_writer.py",
+      "sha256": "204fd561a3b1cfa871de5ca9929e34af19670e37b4231f2310c8b87193c963ce"
     },
     {
       "path": "tools/tests/test_original_identity_asset_types.py",

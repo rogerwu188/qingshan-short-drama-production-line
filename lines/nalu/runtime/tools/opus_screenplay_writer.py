@@ -1,0 +1,964 @@
+#!/usr/bin/env python3
+"""The screenplay writer on Claude Opus 5.5 via HopsAPI (owner 2026-12-02; SCREENPLAY_V1 series).
+
+Owner decision after the 0899 E24 A/B (three blind judges ranked the Opus screenplay first, 8.6 vs 6.6 / 6.9): ONLY
+the screenplay + shot-writing layer moves from gpt-6.1-sol (Codex) to ``claude-opus-5-5``.  Codex still orchestrates
+the episode and runs everything else (dispatch, production brief, compile, English twins, S1-S8, reviews).  The
+on-screen effect matters most: there is deliberately NO faithfulness-to-the-novel check here; inventions are fine as
+long as they keep the series' own canon (series card, registered cast, the previous episode's ending).
+
+Two calls per episode at most, both on one cached request prefix (system + user identical, ``cache_control`` with the
+1 h TTL), with a hard output cap (``max_tokens``) and a low adaptive-thinking effort (Opus 5.5 rejects
+``budget_tokens``; effort is the only thinking control):
+
+    write   --episode E24 [--chapters 24,25]  the four writer files (SERIES_CARD.yaml, <EP>_OUTLINE.md,
+                                              <EP>_SCREENPLAY.md, <EP>_CAST_PROPS.yaml) into the scripts dir
+    revise  --episode E24                     ONE revision from the S1 findings (SCRIPT_INTEGRITY_REVISE /
+                                              SCRIPT_PACING_REVISE): changed scenes spliced in, other files replaced
+    status  --episode E24                     the writer state as JSON
+
+The paid call runs in a detached worker (``_worker``), so a shell timeout in the caller never kills it and never pays
+twice: running ``write`` / ``revise`` again re-attaches to the running worker or prints its finished result.
+
+Exit codes: 0 = the files are written by Opus (Codex continues: compile, English twins, S1); 10 = FALLBACK -- Codex
+writes / revises itself (HTTP errors after retries, budget, malformed or truncated output, writer_model codex, the
+one revision already used); 11 = still running after ``--wait`` seconds (run the same command again); 2 = usage error.
+Every fallback is loud: ``<runtime>/series/STATUS.md`` gets a line and the state file the fleet status reads carries
+it (``fleet_sync``).
+
+Switch: ``qingshan.json`` ``project.writer_model`` = ``claude-opus-5-5`` | ``codex`` (env ``NALU_WRITER_MODEL``
+overrides); default ``claude-opus-5-5`` for a BILI_V1 + SCREENPLAY_V1 series, ``codex`` otherwise.
+Billing: every call is appended to the episode's LLM spend file as ``llm_writer`` (``llm_spend.record_call``), next to
+``llm_codex`` / ``llm_review`` in the budget ledger and the fleet status.
+
+The HopsAPI key is read from ``HOPSAPI_API_KEY`` (env, else ``$NALU_ENGINE_ROOT/.env``, else the line's
+``credentials/llm_provider.json`` when it points at HopsAPI); it is never printed, logged or written anywhere.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+SCHEMA = "nalu.opus_writer.v1"
+MODEL = "claude-opus-5-5"
+CODEX = "codex"
+WRITER_MODELS = (MODEL, CODEX)
+EXIT_OK, EXIT_USAGE, EXIT_FALLBACK, EXIT_RUNNING = 0, 2, 10, 11
+FILES = ("SERIES_CARD.yaml", "{ep}_OUTLINE.md", "{ep}_SCREENPLAY.md", "{ep}_CAST_PROPS.yaml")
+CATEGORY = "llm_writer"
+
+#: HopsAPI credits per 1M tokens for claude-opus-5-5 (flex channel; 100 credits = 1 USD).  input / 5 min cache write /
+#: output measured by two probes and the A/B bill (2026-12-02: 100 / 125 / 500); the cache read (0.1x) and the 1 h
+#: cache write (2x) follow the provider's standard multipliers.
+PRICES: dict[str, float] = {"input": 100.0, "cache_write_5m": 125.0, "cache_write_1h": 200.0, "cache_read": 10.0,
+                            "output": 500.0}
+
+DEFAULTS: dict[str, Any] = {
+    "effort": "low",               # Opus 5.5: thinking cannot be disabled; low keeps it near 8-12k tokens
+    "write_max_tokens": 40000,     # hard ceiling incl. thinking: ~18-20k of files + thinking
+    "revise_max_tokens": 32000,    # a scene patch (or a full rewrite: 23.8k in the 2026-12-02 live run) + thinking
+    "cache_ttl": "1h",             # S1 runs between the two calls; the 5 min TTL expired in the A/B
+    "credit_cap": 60.0,            # per episode, both calls together (worst case write ~27 + revise ~15)
+    "retries": 2,                  # 3 attempts on 429 / 5xx / network
+    "timeout_s": 1800,
+    "wait_s": 1500,                # how long write/revise waits on the worker before exit 11
+}
+RETRY_SLEEP_S = (20, 60, 120)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def _read(path: Path) -> str:
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_json(path: Path, data: dict[str, Any]) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def _episode(value: Any) -> str:
+    text = str(value or "").strip().upper()
+    return text if re.fullmatch(r"E\d{1,4}", text) else ""
+
+
+def prev_episode(ep: str) -> str:
+    m = re.fullmatch(r"E(\d+)", ep)
+    if not m or int(m.group(1)) <= 1:
+        return ""
+    return f"E{int(m.group(1)) - 1:0{len(m.group(1))}d}"
+
+
+# ------------------------------------------------------------------------------------------------ roots / config
+def roots() -> tuple[Path, Path]:
+    import nalu_paths  # noqa: PLC0415 -- same directory
+    engine = Path(os.environ.get("NALU_ENGINE_ROOT") or nalu_paths.ENGINE_ROOT).expanduser()
+    runtime = Path(os.environ.get("NALU_RUNTIME_ROOT") or nalu_paths.RUNTIME_ROOT).expanduser()
+    return engine, runtime
+
+
+def scripts_dir(engine: Path) -> Path:
+    override = os.environ.get("NALU_WRITER_SCRIPTS_DIR")  # tests / maintainers' offline replays
+    return Path(override) if override else Path(engine) / "workflow" / "claude_writer_agent" / "scripts"
+
+
+def writer_dir(runtime: Path, ep: str) -> Path:
+    return Path(runtime) / "claude_code" / ep / "opus_writer"
+
+
+def setting(name: str, cast: Callable[[Any], Any] = str) -> Any:
+    raw = os.environ.get(f"NALU_WRITER_{name.upper()}")
+    if raw not in (None, ""):
+        try:
+            return cast(raw)
+        except (TypeError, ValueError):
+            pass
+    return DEFAULTS[name]
+
+
+def normalise_writer_model(value: Any) -> str | None:
+    text = str(value or "").strip().lower().replace("_", "-").replace(".", "-")
+    if text in ("claude-opus-5-5", "opus", "claude-opus", "claude", "opus-5-5"):
+        return MODEL
+    if text in ("codex", "gpt", "gpt-6-1-sol"):
+        return CODEX
+    return None
+
+
+def writer_model(runtime: Path, ep: str | None = None) -> str:
+    """env NALU_WRITER_MODEL > qingshan.json project.writer_model > claude-opus-5-5 for a BILI_V1 + SCREENPLAY_V1
+    series, codex otherwise (Opus only writes SCREENPLAY_V1 files).  Never raises."""
+    explicit = normalise_writer_model(os.environ.get("NALU_WRITER_MODEL"))
+    if explicit:
+        return explicit
+    try:
+        project = (_read_json(Path(runtime) / "qingshan.json").get("project") or {})
+        explicit = normalise_writer_model(project.get("writer_model")) if isinstance(project, dict) else None
+    except Exception:  # noqa: BLE001
+        explicit = None
+    try:
+        import craft_profile as _cp  # noqa: PLC0415
+        s = _cp.settings_runtime(ep, runtime_root=runtime)
+        screenplay = s.get("craft_profile") == _cp.BILI_V1 and s.get("writer_format") == _cp.SCREENPLAY_V1
+    except Exception:  # noqa: BLE001
+        screenplay = False
+    if not screenplay:
+        return CODEX
+    return explicit or MODEL
+
+
+# ------------------------------------------------------------------------------------------------ credentials
+def _dotenv_value(path: Path, name: str) -> str:
+    for line in _read(path).splitlines():
+        m = re.match(rf"^\s*(?:export\s+)?{re.escape(name)}\s*=\s*(.*)$", line)
+        if m:
+            value = m.group(1).strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+                value = value[1:-1]
+            return value.strip()
+    return ""
+
+
+def api_key(engine: Path, runtime: Path) -> str:
+    key = os.environ.get("HOPSAPI_API_KEY") or _dotenv_value(Path(engine) / ".env", "HOPSAPI_API_KEY")
+    if key:
+        return key
+    provider = _read_json(Path(runtime) / "credentials" / "llm_provider.json")
+    if "hopsapi" in str(provider.get("base_url") or "").lower():
+        return str(provider.get("api_key") or "")
+    return ""
+
+
+def messages_url() -> str:
+    base = (os.environ.get("HOPSAPI_BASE_URL") or "https://hopsapi.com/v1").rstrip("/")
+    return base + "/messages" if base.endswith("/v1") else base + "/v1/messages"
+
+
+# ------------------------------------------------------------------------------------------------ prompt assembly
+def _section(text: str, start: str, stop: str | None) -> str:
+    """Lines from the heading that starts with ``start`` up to (not incl.) the next heading starting with ``stop``."""
+    lines = text.splitlines()
+    out: list[str] = []
+    on = False
+    for ln in lines:
+        if not on and ln.startswith(start):
+            on = True
+        elif on and stop is not None and ln.startswith(stop):
+            break
+        if on:
+            out.append(ln)
+    return "\n".join(out).strip()
+
+
+def _between(text: str, a: str, b: str) -> str:
+    i = text.find(a)
+    j = text.find(b, i + len(a)) if i >= 0 else -1
+    return text[i + len(a):j].strip() if i >= 0 and j > i else ""
+
+
+def mood_ids(engine: Path) -> list[str]:
+    data = _read_json(Path(engine) / "lines" / "nalu" / "runtime" / "configs" / "BGM_MOOD_PALETTE_V2.json")
+    moods = data.get("moods")
+    return list(moods) if isinstance(moods, dict) else []
+
+
+OPUS_ADDENDUM = """=============== 写手附加要求（Opus 写手，线主 2026-12-02；与上面冲突时以本节为准） ===============
+线主最看重**成片效果**：戏要好看、观众看得懂。你可以为了戏补写原著没有的衔接事件、道具、筹码和动作（这不是错误，不会被查「忠实度」），
+但必须和本系列自己的正典连续：SERIES_CARD、已登记的人物/道具/地点（ID、长相、关系、谁知道什么）、上一集结尾的状态，一个都不能矛盾。
+S1 仍会检查：每场 `source=` 的原著细节短引文（≤30 字）要在附上的原著章节里**逐字找得到**；揭示的名字/称号与原文一致；台词不要与原著连续 8 字以上相同。
+
+1. **动作单独成行**：人物的身体动作、触碰、递物（抓、按、塞、递、推、扶、掰开手指……）写成台词上方或下方**独立的动作行**
+   （「阿禾把烟丝纸包塞进周小吏手里，指头在他手背上按了一下。」），台词括号里只写对谁说、怎么说（音量、快慢、停顿、重音），
+   最多带一个说话时持续的小动作。每 3 句台词至少 1 行动作行；每个两人以上的场至少一行点名双方的触碰或递物。
+2. **密度按 110 秒成片写**：1 个主事件（≤1 个次事件），4–5 场、约 26–32 镜；少几个节拍、把每场挖深（同一冲突层层加码、
+   一个看得见的转折），不要把原著的每个情节点都塞进来；台词短（一句 ≤2 个短句）。硬上限：全集台词 ≤25 句、`（无声）` 镜 ≤4 个、
+   合计 ≤30 镜，名义时长 115–125 秒（S1 超过 143 秒就退回改稿；2026-12-02 实测 36 镜 / 155 秒太长）。
+3. **标记一个都不能少**（引擎靠它们排镜头、接戏、配乐）：每场 `@card`（goal/obstacle/turn/type/source/mirror_of/mood/music_stop）、
+   `@see`、多人场 `@站位`、每句台词或无声镜下一行 `@接`、关键画面 `@关键`、第二场起每场开头 `@过场`、每句有人在画面里的台词下一行 `@演`、
+   每场 `@arc`、需要时 `（画面）`、`（无声）`、`{道具 …}`、`[某人 反应：…]`、行尾 `#` 标签。
+   `@接` 只跟在台词行或 `（无声）` 镜下面（普通动作行不是镜头，下面不写 `@接`）；`@站位`/`@接` 的 `物=` 里出现的道具都先用 `{道具 …}` 声明。
+4. `mood=` 只用 BGM 调色板里的 id：{moods}。
+5. `<EP>_CAST_PROPS.yaml` 的 `source:` 块写派单给的原著文件路径（`work` / `author` / `source_file` / `files: [{{chapter, path}}]`）；
+   人物、道具、地点已登记的逐字沿用原 ID 与设定，只追加新的（新人物写具体面部结构与服装）。
+6. 只输出文件内容，按派单末尾的分隔格式；不要解释，不要 Markdown 代码围栏。"""
+
+
+def system_prompt(engine: Path) -> str:
+    """Engine writer guidance, extracted from the engine's own files at call time (so it follows engine updates)."""
+    engine = Path(engine)
+    prod = _read(engine / "skills" / "nalu-claude-code" / "CLAUDE_CODE_PRODUCTION.md")
+    wc = _read(engine / "agent_factory" / "storyclaw_portable" / "WRITER_CONTRACT.md")
+    fmt = _read(engine / "docs" / "knowledge" / "SCREENPLAY_FORMAT_V1.md")
+    guide = _read(engine / "docs" / "knowledge" / "H3_SCRIPT_ADAPTATION_GUIDE.md")
+    fx = engine / "tools" / "tests" / "fixtures" / "screenplay_e25"
+    parts = [
+        "你是 NALU 短剧产线（青山引擎）的编剧，负责为一部竖屏真人短剧写下一集的 SCREENPLAY_V1 剧本层"
+        "（SERIES_CARD.yaml、<EP>_OUTLINE.md、<EP>_SCREENPLAY.md、<EP>_CAST_PROPS.yaml）。"
+        "下面是引擎自带的编剧规范原文。其中提到的命令、文件路径、编译、英文孪生、S1 流程由引擎和执行代理替你完成；你只负责写文件内容。",
+        "=============== 文件一：CLAUDE_CODE_PRODUCTION.md §2.0 编剧 ===============\n"
+        + _section(prod, "## 2.0", "## 2. "),
+        "=============== 文件一（续）：§2 四层剧本 BILI_V1 + SCREENPLAY_V1 段 ===============\n"
+        + _between(prod, "<!-- BILI_V1_SCREENPLAY_V1:BEGIN -->", "<!-- BILI_V1_SCREENPLAY_V1:END -->"),
+        "=============== 文件二：WRITER_CONTRACT.md（改编、节奏、BILI_V1 剧本段） ===============\n"
+        + _section(wc, "## Adapt for viewers", "## Camera grammar"),
+        "=============== 文件三：docs/knowledge/SCREENPLAY_FORMAT_V1.md ===============\n" + fmt.strip(),
+        "=============== 文件四：H3_SCRIPT_ADAPTATION_GUIDE.md §0 与 §5.2 ===============\n"
+        + _section(guide, "## 0.", "## 1.") + "\n\n" + _section(guide, "### 5.2", "## 6."),
+        "=============== 样例：tools/tests/fixtures/screenplay_e25/（只学格式，不抄内容） ===============\n"
+        + "\n".join(f"--- {n} ---\n{_read(fx / n).strip()}" for n in
+                    ("SERIES_CARD.yaml", "E25_OUTLINE.md", "E25_SCREENPLAY.md", "E25_CAST_PROPS.yaml")),
+        OPUS_ADDENDUM.replace("{moods}", " / ".join(mood_ids(engine)) or "tension").replace("{{", "{").replace("}}", "}"),
+    ]
+    return "\n\n".join(p for p in parts if p.strip()) + "\n"
+
+
+def source_folder(runtime: Path, chapters: list[int]) -> tuple[Path | None, dict[str, Any]]:
+    """The work's canonical reading folder holding the chapters (SOURCE_INDEX.json), and its index."""
+    for index in sorted((Path(runtime) / "sources").glob("*/SOURCE_INDEX.json")):
+        meta = _read_json(index)
+        folder = index.parent / str(meta.get("canonical_reading_script") or "as_delivered").strip()
+        if not folder.is_dir():
+            folder = index.parent
+        if any((folder / f"ch{c:04d}.md").is_file() for c in chapters):
+            return folder, {**meta, "_work_dir": str(index.parent)}
+    return None, {}
+
+
+def default_chapters(runtime: Path, dispatch: str) -> list[int]:
+    """next_chapter of SOURCE_COVERAGE (and the one after), else the first chapter number the dispatch names."""
+    try:
+        import script_pacing_check as spc  # noqa: PLC0415
+        nxt = spc.coverage(Path(runtime)).get("next_chapter")
+    except Exception:  # noqa: BLE001
+        nxt = None
+    if not nxt:
+        m = re.search(r"next_chapter\D{0,6}(\d+)|第\s*(\d+)\s*章|ch(\d{3,4})", dispatch or "")
+        nxt = int(next(g for g in m.groups() if g)) if m else 1
+    return [int(nxt), int(nxt) + 1]
+
+
+def last_scene(screenplay: str) -> str:
+    blocks = re.split(r"(?m)^(?=## S\d+)", screenplay or "")
+    blocks = [b for b in blocks if b.startswith("## S")]
+    return blocks[-1].strip() if blocks else ""
+
+
+def _cap(text: str, n: int) -> str:
+    text = (text or "").strip()
+    return text if len(text) <= n else text[:n] + "\n…（截断）"
+
+
+def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tuple[str, dict[str, Any]]:
+    engine, runtime = Path(engine), Path(runtime)
+    scripts = scripts_dir(engine)
+    prev = prev_episode(ep)
+    briefs = runtime / "briefs"
+    dispatch = _read(briefs / f"{ep}_DISPATCH.md") or _read(runtime / "claude_code" / ep / "start_brief.md")
+    brief = _read_json(briefs / f"{ep}_PRODUCTION_BRIEF.json") or (_read_json(briefs / f"{prev}_PRODUCTION_BRIEF.json")
+                                                                    if prev else {})
+    keep = ("title", "style", "target_seconds", "genre", "dialogue_language", "synopsis", "characters", "locations",
+            "owner_words", "episode_display_number", "craft_profile", "writer_format")
+    brief_view = {k: brief[k] for k in keep if k in brief}
+    folder, meta = source_folder(runtime, chapters)
+    files = [(c, folder / f"ch{c:04d}.md") for c in chapters] if folder else []
+    files = [(c, f) for c, f in files if f.is_file()]
+    target = brief.get("target_seconds") or 110
+    lang = brief.get("dialogue_language") or "zh"
+    work = str(meta.get("work") or meta.get("title") or (Path(meta["_work_dir"]).name if meta.get("_work_dir") else ""))
+    author = str(meta.get("author") or "")
+    card = _read(scripts / "SERIES_CARD.yaml")
+    prev_cast = _read(scripts / f"{prev}_CAST_PROPS.yaml") if prev else ""
+    prev_outline = _read(scripts / f"{prev}_OUTLINE.md") if prev else ""
+    prev_last = last_scene(_read(scripts / f"{prev}_SCREENPLAY.md")) if prev else ""
+    if prev and not prev_last:
+        narrative = _read(scripts / f"{prev}_NARRATIVE_CANONICAL_v1.md")
+        prev_last = narrative[-3000:].strip() if narrative else ""
+    ledger = ""
+    try:
+        import craft_ledger  # noqa: PLC0415
+        ledger = str(craft_ledger.codex_note_zh(runtime, ep) or "")
+    except Exception:  # noqa: BLE001
+        ledger = ""
+    guidance = _read(runtime / "claude_code" / ep / "knowledge_guidance.section.md")
+    out: list[str] = [f"# 派单：{work or '本剧'} {ep}" + (f"（上一集 {prev}）" if prev else "（首集）"), ""]
+    out += [f"- target_seconds: {target}（成片约 1 分 50 秒，不超过 1 分 55 秒）；一集 4–5 场。",
+            f"- dialogue_language: {lang}；craft_profile: BILI_V1；writer_format: SCREENPLAY_V1。",
+            "- 角色和地点：已登记的人物、道具、地点逐字沿用原 ID 和设定，只追加新的。"]
+    if files:
+        out.append("- 原著：" + (f"《{work}》" if work else "") + (f" 作者 {author}" if author else "")
+                   + "；本集从第 %d 章开始取材（需要几章取几章，常常 1 章；后面附的章节需要时再用）。" % files[0][0])
+        out.append("- 原著文件（写进 CAST_PROPS 的 source 块）：" + "；".join(f"第 {c} 章 {f}" for c, f in files))
+    out.append("")
+    if dispatch:
+        out += ["## 本集派单（线主条款，照办）", _cap(dispatch, 8000), ""]
+    if brief_view:
+        out += ["## 生产简报（" + ("本集" if (briefs / f"{ep}_PRODUCTION_BRIEF.json").is_file() else f"上一集 {prev}，仅供沿用设定")
+                + "）", "```json", _cap(json.dumps(brief_view, ensure_ascii=False, indent=1), 12000), "```", ""]
+    out += ["## 当前 SERIES_CARD.yaml" + ("（每部一次，之后只追加；原有内容逐字保留）" if card else "（还没有：本集是本系列第一次写，写一张新卡）")]
+    if card:
+        out += ["```yaml", card.strip(), "```"]
+    out.append("")
+    if prev_cast:
+        out += [f"## 已登记的人物 / 道具 / 地点（{prev}_CAST_PROPS.yaml）", "```yaml", _cap(prev_cast, 16000), "```", ""]
+    if prev_outline:
+        out += [f"## 上一集大纲（{prev}_OUTLINE.md：结尾钩子、谁知道什么）", _cap(prev_outline, 5000), ""]
+    if prev_last:
+        out += [f"## 上一集结尾（{prev} 最后一场；本集开头承接这个状态，不重演上一集）", _cap(prev_last, 6000), ""]
+    if ledger:
+        out += ["## 系列账本（伏笔/回收/钩子）", _cap(ledger, 3000), ""]
+    if guidance:
+        out += ["## 本集导演经验（集体知识库）", _cap(guidance, 2000), ""]
+    for c, f in files:
+        out += [f"## 原著第 {c} 章", _cap(_read(f), 30000), ""]
+    names = [n.format(ep=ep) for n in FILES]
+    out += ["---", "# 交付要求",
+            "直接写出本集的四个编剧文件（引擎会用 screenplay_compile.py 编译、跑 S1；英文孪生由另一步完成，本次不用写）。",
+            "按下面的分隔格式输出完整文件内容，不要输出别的解释：", ""]
+    out += [f"=== FILE: {n} ===" for n in names] + ["=== END ==="]
+    info = {"chapters": [c for c, _ in files], "chapter_files": [str(f) for _, f in files], "work": work,
+            "author": author, "dispatch_chars": len(dispatch), "prev": prev, "series_card": bool(card),
+            "prev_cast_props": bool(prev_cast)}
+    return "\n".join(out) + "\n", info
+
+
+# ------------------------------------------------------------------------------------------------ output handling
+def split_files(text: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    parts = re.split(r"(?m)^=== FILE: (.+?) ===\s*$", text or "")
+    for i in range(1, len(parts), 2):
+        name = parts[i].strip()
+        body = re.split(r"(?m)^=== END ===\s*$", parts[i + 1])[0]
+        body = re.sub(r"^\s*```[a-zA-Z]*\s*\n", "", body)
+        body = re.sub(r"\n```\s*$", "\n", body.rstrip())
+        out[name] = body.strip("\n") + "\n"
+    return out
+
+
+def splice_scenes(old: str, patch: str) -> str:
+    """Replace the ``## Snn`` scenes the patch carries; keep the others (and the title block) as they were."""
+    def scenes(t: str) -> tuple[str, dict[str, str]]:
+        if not re.search(r"(?m)^## S\d+", t):
+            return t, {}
+        head, rest = re.split(r"(?m)^(?=## S\d+)", t, maxsplit=1)
+        blocks = re.split(r"(?m)^(?=## S\d+)", rest)
+        return head, {re.match(r"## (S\d+)", b).group(1).upper(): b for b in blocks if b.startswith("## S")}
+    head, old_s = scenes(old)
+    _, new_s = scenes(re.sub(r"(?m)^\s*SCENES_PATCH\s*$", "", patch))
+    merged = {**old_s, **new_s}
+    order = sorted(merged, key=lambda s: int(s[1:]))
+    return head + "".join(merged[k].rstrip("\n") + "\n\n" for k in order)
+
+
+def _yaml_quote(value: str) -> str:
+    return value if re.fullmatch(r"[\w\-./一-鿿]+", value or "") else json.dumps(value, ensure_ascii=False)
+
+
+def fix_source_block(cast_props: str, info: dict[str, Any], outline: str) -> str:
+    """The ``source:`` block bound to the chapter files the episode really used (the S1 source checks read the
+    chapter text through it): the OUTLINE's source_chapters that exist on disk, else every chapter supplied."""
+    supplied = dict(zip(info.get("chapters") or [], info.get("chapter_files") or []))
+    if not supplied:
+        return cast_props
+    used: list[int] = []
+    m = re.search(r"source_chapters\s*:\s*\[([^\]]*)\]", outline or "")
+    if m:
+        used = [int(x) for x in re.findall(r"\d+", m.group(1))]
+    folder = Path(next(iter(supplied.values()))).parent
+    files = [(c, str(folder / f"ch{c:04d}.md")) for c in used if (folder / f"ch{c:04d}.md").is_file()] \
+        or list(supplied.items())
+    lines, keep, skip = cast_props.splitlines(), [], False
+    work = info.get("work") or ""
+    author = info.get("author") or ""
+    for ln in lines:
+        if re.match(r"^source\s*:", ln):
+            skip = True
+            continue
+        if skip and (ln.startswith((" ", "\t")) or not ln.strip()):
+            mw = re.match(r"^\s+work\s*:\s*(.+)$", ln)
+            ma = re.match(r"^\s+author\s*:\s*(.+)$", ln)
+            work = work or (mw.group(1).strip().strip("'\"") if mw else "")
+            author = author or (ma.group(1).strip().strip("'\"") if ma else "")
+            continue
+        skip = False
+        keep.append(ln)
+    block = ["source:"]
+    if work:
+        block.append(f"  work: {_yaml_quote(work)}")
+    if author:
+        block.append(f"  author: {_yaml_quote(author)}")
+    block.append(f"  source_file: {files[0][1]}")
+    block.append(f"  chapters: [{', '.join(str(c) for c, _ in files)}]")
+    block.append("  files:")
+    block += [f"    - {{chapter: {c}, path: {p}}}" for c, p in files]
+    return "\n".join(keep).rstrip() + "\n" + "\n".join(block) + "\n"
+
+
+def validate(files: dict[str, str], ep: str, *, partial: bool = False) -> list[str]:
+    """Malformed-output reasons ([] = usable).  ``partial`` (a revision) only checks what it carries."""
+    import screenplay_compile as sc  # noqa: PLC0415
+    errors: list[str] = []
+    names = [n.format(ep=ep) for n in FILES]
+    if not partial:
+        for n in names[1:]:
+            if not (files.get(n) or "").strip():
+                errors.append(f"FILE_MISSING:{n}")
+    sp = files.get(f"{ep}_SCREENPLAY.md")
+    if sp is not None and not partial:
+        parsed = sc.parse(sp)
+        if len(parsed["scenes"]) < 1:
+            errors.append(f"SCREENPLAY_TOO_FEW_SCENES:{len(parsed['scenes'])}")
+        errors += [f"SCREENPLAY_{e}" for e in parsed["errors"]]
+    for n in (names[0], names[3]):
+        if files.get(n):
+            try:
+                sc.read_light_yaml(files[n])
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"YAML_ERROR:{n}:{str(exc)[:120]}")
+    if partial and not any((files.get(n) or "").strip() for n in names):
+        errors.append("REVISION_EMPTY")
+    return errors
+
+
+# ------------------------------------------------------------------------------------------------ HTTP + cost
+def credits(usage: dict[str, Any], ttl: str = "1h") -> float:
+    """HopsAPI credits of one Messages call from its usage (input_tokens excludes the cache rows)."""
+    u = usage or {}
+    cc = u.get("cache_creation") if isinstance(u.get("cache_creation"), dict) else {}
+    w1h = int(cc.get("ephemeral_1h_input_tokens") or 0)
+    w5m = int(cc.get("ephemeral_5m_input_tokens") or 0)
+    total_write = int(u.get("cache_creation_input_tokens") or 0)
+    if total_write and not (w1h or w5m):
+        w1h, w5m = (total_write, 0) if ttl == "1h" else (0, total_write)
+    return round((int(u.get("input_tokens") or 0) * PRICES["input"] + w5m * PRICES["cache_write_5m"]
+                  + w1h * PRICES["cache_write_1h"] + int(u.get("cache_read_input_tokens") or 0) * PRICES["cache_read"]
+                  + int(u.get("output_tokens") or 0) * PRICES["output"]) / 1e6, 4)
+
+
+def estimate_tokens(text: str) -> int:
+    return int(len((text or "").encode("utf-8")) / 2.6) + 1
+
+
+def worst_case_credits(prefix_chars_new: int, cached_tokens: int, max_tokens: int, ttl: str) -> float:
+    write = PRICES["cache_write_1h" if ttl == "1h" else "cache_write_5m"]
+    return round((prefix_chars_new * write + cached_tokens * PRICES["cache_read"]
+                  + max_tokens * PRICES["output"]) / 1e6, 2)
+
+
+class WriterCallError(RuntimeError):
+    pass
+
+
+def request_body(system: str, messages: list[dict[str, Any]], *, max_tokens: int, effort: str,
+                 ttl: str) -> dict[str, Any]:
+    cache = {"type": "ephemeral", **({"ttl": "1h"} if ttl == "1h" else {})}
+    return {"model": MODEL, "max_tokens": int(max_tokens), "stream": False,
+            "system": [{"type": "text", "text": system, "cache_control": cache}],
+            "messages": messages,
+            "thinking": {"type": "adaptive"}, "output_config": {"effort": effort}}
+
+
+def cached_user(user: str, ttl: str) -> dict[str, Any]:
+    cache = {"type": "ephemeral", **({"ttl": "1h"} if ttl == "1h" else {})}
+    return {"role": "user", "content": [{"type": "text", "text": user, "cache_control": cache}]}
+
+
+def http_post(url: str, body: dict[str, Any], key: str, timeout: float) -> dict[str, Any]:
+    headers = {"x-api-key": key, "Authorization": "Bearer " + key, "anthropic-version": "2023-06-01",
+               "content-type": "application/json"}
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST", headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 -- fixed provider URL
+        return json.loads(resp.read())
+
+
+def call(body: dict[str, Any], key: str, *, post: Callable[..., dict[str, Any]] = http_post,
+         sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
+    retries = int(setting("retries", int))
+    last = ""
+    for attempt in range(retries + 1):
+        try:
+            return post(messages_url(), body, key, float(setting("timeout_s", float)))
+        except urllib.error.HTTPError as exc:
+            detail = ""
+            try:
+                detail = exc.read().decode("utf-8", "replace")[:300]
+            except Exception:  # noqa: BLE001
+                pass
+            last = f"HTTP_{exc.code}:{detail}"
+            if exc.code not in (408, 409, 429, 500, 502, 503, 504, 529) or attempt == retries:
+                break
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+            last = f"{type(exc).__name__}:{str(exc)[:200]}"
+            if attempt == retries:
+                break
+        sleep(RETRY_SLEEP_S[min(attempt, len(RETRY_SLEEP_S) - 1)])
+    raise WriterCallError(last.replace(key, "***") if key else last)
+
+
+def response_text(data: dict[str, Any]) -> str:
+    return "".join(c.get("text", "") for c in data.get("content") or [] if isinstance(c, dict)
+                   and c.get("type") == "text")
+
+
+def record_spend(ep: str, runtime: Path, usage: dict[str, Any], cost: float, tool: str) -> None:
+    try:
+        import llm_spend  # noqa: PLC0415
+        flat = {k: v for k, v in (usage or {}).items() if isinstance(v, (int, float))}
+        llm_spend.record_call(model=MODEL, credits=cost, usage=flat, tool=tool, category=CATEGORY, episode=ep,
+                              environ={**os.environ, "NALU_RUNTIME_ROOT": str(runtime)})
+    except Exception:  # noqa: BLE001 -- accounting never breaks the writer
+        pass
+
+
+def status_note(runtime: Path, line: str) -> None:
+    """One line in <runtime>/series/STATUS.md (the tail the fleet status reports); never twice in a row."""
+    try:
+        path = Path(runtime) / "series" / "STATUS.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        prev = [x for x in _read(path).splitlines() if x.strip()]
+        if prev and prev[-1].split(" ", 3)[-1] == line:
+            return
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(f"- {time.strftime('%Y-%m-%d %H:%MZ', time.gmtime())} {line}\n")
+    except OSError:
+        pass
+
+
+# ------------------------------------------------------------------------------------------------ state
+def state_path(runtime: Path, ep: str) -> Path:
+    return writer_dir(runtime, ep) / "state.json"
+
+
+def load_state(runtime: Path, ep: str) -> dict[str, Any]:
+    return _read_json(state_path(runtime, ep)) or {"schema": SCHEMA, "episode": ep, "model": MODEL}
+
+
+def save_state(runtime: Path, ep: str, state: dict[str, Any]) -> None:
+    state["updated_at"] = _now()
+    spent = sum(float((state.get(k) or {}).get("credits") or 0) for k in ("write", "revise"))
+    state["credits_total"] = round(spent, 4)
+    _write_json(state_path(runtime, ep), state)
+
+
+def fallback(runtime: Path, ep: str, state: dict[str, Any], step: str, reason: str) -> dict[str, Any]:
+    row = dict(state.get(step) or {})
+    row.update(status="FALLBACK", reason=reason[:400], finished_at=_now())
+    state[step] = row
+    state["fallback"] = {"step": step, "reason": reason[:400], "at": _now()}
+    save_state(runtime, ep, state)
+    status_note(runtime, f"{ep} 写手 FALLBACK→Codex（{step}：{reason[:160]}）")
+    return {"status": "FALLBACK", "step": step, "reason": reason, "exit": EXIT_FALLBACK}
+
+
+def _alive(pid: Any) -> bool:
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    try:
+        if Path(f"/proc/{pid}/stat").read_text().split(") ", 1)[1].startswith("Z"):
+            return False
+    except (OSError, IndexError):
+        pass
+    return True
+
+
+def worker_running(runtime: Path, ep: str) -> bool:
+    """The detached writer worker of ``ep`` is still running (the tick stays quiet meanwhile)."""
+    state = _read_json(state_path(runtime, ep))
+    return any((state.get(s) or {}).get("status") == "RUNNING" and _alive((state.get(s) or {}).get("pid"))
+               for s in ("write", "revise"))
+
+
+# ------------------------------------------------------------------------------------------------ the two steps
+def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None = None, runtime: Path | None = None,
+             post: Callable[..., dict[str, Any]] = http_post, sleep: Callable[[float], None] = time.sleep
+             ) -> dict[str, Any]:
+    eng, rt = roots()
+    engine, runtime = Path(engine or eng), Path(runtime or rt)
+    state = load_state(runtime, ep)
+    if (state.get("write") or {}).get("status") in ("OK", "FALLBACK"):
+        return {**state["write"], "exit": EXIT_OK if state["write"]["status"] == "OK" else EXIT_FALLBACK}
+    state["write"] = {"status": "RUNNING", "pid": os.getpid(), "started_at": _now()}
+    save_state(runtime, ep, state)
+    key = api_key(engine, runtime)
+    if not key:
+        return fallback(runtime, ep, state, "write", "HOPSAPI_API_KEY_MISSING")
+    if writer_model(runtime, ep) != MODEL:
+        return fallback(runtime, ep, state, "write", "WRITER_MODEL_CODEX")
+    dispatch = _read(runtime / "briefs" / f"{ep}_DISPATCH.md") or _read(runtime / "claude_code" / ep / "start_brief.md")
+    chapters = chapters or default_chapters(runtime, dispatch)
+    system = system_prompt(engine)
+    user, info = user_prompt(engine, runtime, ep, chapters)
+    if not info["chapters"]:
+        return fallback(runtime, ep, state, "write", f"SOURCE_CHAPTERS_NOT_FOUND:{chapters}")
+    ttl, effort = str(setting("cache_ttl")), str(setting("effort"))
+    max_tokens = int(setting("write_max_tokens", int))
+    cap = float(setting("credit_cap", float))
+    worst = worst_case_credits(estimate_tokens(system + user), 0, max_tokens, ttl)
+    spent = float(state.get("credits_total") or 0)
+    if spent + worst > cap:
+        return fallback(runtime, ep, state, "write", f"WRITER_BUDGET:{spent}+{worst}>{cap}")
+    d = writer_dir(runtime, ep)
+    d.mkdir(parents=True, exist_ok=True)
+    # the exact request prefix, kept for the revision (byte-identical system + user = a cache hit)
+    _write_json(d / "request.json", {"schema": SCHEMA, "system": system, "user": user, "info": info, "ttl": ttl,
+                                      "system_sha256": hashlib.sha256(system.encode()).hexdigest(),
+                                      "user_sha256": hashlib.sha256(user.encode()).hexdigest()})
+    body = request_body(system, [cached_user(user, ttl)], max_tokens=max_tokens, effort=effort, ttl=ttl)
+    t0 = time.time()
+    try:
+        data = call(body, key, post=post, sleep=sleep)
+    except WriterCallError as exc:
+        return fallback(runtime, ep, state, "write", f"HTTP:{exc}")
+    usage = data.get("usage") or {}
+    cost = credits(usage, ttl)
+    record_spend(ep, runtime, usage, cost, "opus_screenplay_writer.write")
+    text = response_text(data)
+    (d / "write_response.txt").write_text(text, encoding="utf-8")
+    state["write"].update(credits=cost, usage={k: v for k, v in usage.items() if isinstance(v, (int, float))},
+                          stop_reason=data.get("stop_reason"), elapsed_s=round(time.time() - t0, 1),
+                          chapters=info["chapters"], effort=effort, max_tokens=max_tokens)
+    if data.get("stop_reason") != "end_turn":
+        return fallback(runtime, ep, state, "write", f"STOP_REASON:{data.get('stop_reason')}")
+    files = split_files(text)
+    errors = validate(files, ep)
+    if errors:
+        return fallback(runtime, ep, state, "write", "MALFORMED:" + ";".join(errors[:6]))
+    scripts = scripts_dir(engine)
+    scripts.mkdir(parents=True, exist_ok=True)
+    names = [n.format(ep=ep) for n in FILES]
+    files[names[3]] = fix_source_block(files[names[3]], info, files.get(names[1], ""))
+    written = []
+    for name in names:
+        body_text = files.get(name)
+        if name == "SERIES_CARD.yaml" and not (body_text or "").strip():
+            continue  # unchanged card
+        target = scripts / name
+        if target.is_file() and name != "SERIES_CARD.yaml":
+            keep = target.with_name(target.name + ".pre_opus")
+            if not keep.exists():
+                keep.write_bytes(target.read_bytes())
+        target.write_text(body_text, encoding="utf-8")
+        written.append(str(target))
+    state["write"].update(status="OK", files=written, finished_at=_now())
+    state.pop("fallback", None)
+    save_state(runtime, ep, state)
+    status_note(runtime, f"{ep} 写手 {MODEL} 写稿完成（{cost:.1f} 积分，{len(written)} 个文件）")
+    return {**state["write"], "exit": EXIT_OK}
+
+
+def s1_feedback(engine: Path, runtime: Path, ep: str) -> str:
+    """The S1 findings as the writer's revision request (blockers, pacing/integrity failures with fixes, compile)."""
+    st = _read_json(Path(runtime) / "runtime" / "pipeline_state" / f"{ep}.json")
+    s1 = (st.get("stages") or {}).get("S1") or {}
+    det = s1.get("details") or {}
+    L = ["S1 结果（引擎编译 + S1 检查）。这是给你的免费改稿要求（SCRIPT_INTEGRITY_REVISE / SCRIPT_PACING_REVISE）：",
+         "按下列问题改四个剧本文件（不改门禁）。", ""]
+    blockers = [str(b) for b in s1.get("blockers") or []]
+    if blockers:
+        L.append("S1 阻塞项：")
+        L += [f"- {b[:300]}" for b in blockers[:30]]
+    rep = _read_json(scripts_dir(engine) / f"{ep}_SCREENPLAY_COMPILE.json")
+    if rep:
+        rt = rep.get("runtime_estimate") or {}
+        L.append(f"编译：{rep.get('shots')} 镜 / {rep.get('scenes')} 场；名义时长 {rep.get('seconds')} s；"
+                 f"估算成片 {rt.get('estimated_cut_seconds')} s（目标 {rt.get('target_seconds') or 110} s）")
+        if rep.get("errors"):
+            L.append("编译错误：" + "；".join(str(e) for e in rep["errors"][:20]))
+        if rep.get("warnings"):
+            L.append("编译警告：" + "；".join(str(w) for w in rep["warnings"][:30]))
+        for code in rep.get("craft_feedback") or []:
+            fix = (rep.get("craft_feedback_fix") or {}).get(str(code).split(":")[1] if ":" in str(code) else "", "")
+            L.append(f"- {code}（fix: {str(fix)[:400]}）")
+        if rt.get("warning"):
+            L.append(f"- {rt['warning']}（fix: {str(rt.get('fix') or '')[:300]}）")
+    pacing = det.get("script_pacing") or {}
+    fixes = pacing.get("fixes") or {}
+    rows = [str(f) for f in (pacing.get("integrity_failures") or []) + (pacing.get("failures") or [])]
+    if rows:
+        L.append("节奏 / 完整性检查：")
+        L += [f"- {f}（fix: {str(fixes.get(f.split(':')[0], ''))[:300]}）" for f in rows[:30]]
+    length = det.get("script_length") or {}
+    if isinstance(length, dict) and length.get("status") not in (None, "PASS"):
+        L.append("时长：" + json.dumps({k: length.get(k) for k in ("status", "seconds", "target_seconds", "failures")
+                                       if k in length}, ensure_ascii=False)[:400])
+    reg = det.get("dialogue_register_gate") or {}
+    if isinstance(reg, dict) and reg.get("status") not in (None, "PASS"):
+        L.append("台词门：" + json.dumps(reg, ensure_ascii=False)[:600])
+    names = [n.format(ep=ep) for n in FILES]
+    L += ["", "交付：只输出需要改动的文件，格式同前（=== FILE: 名字 === … === END ===）。",
+          f"{names[2]} 可以只输出改动的整场（每场以「## Snn」开头，整场替换；没输出的场保持不变），"
+          f"此时在 {names[2]} 的分隔行后第一行写 SCENES_PATCH。其余文件要改就输出完整文件。"
+          "动作和触碰写成独立的动作行；保留所有标记（@card/@see/@站位/@接/@关键/@演/@arc/@过场/（画面））。"]
+    return "\n".join(L) + "\n"
+
+
+def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = None,
+              post: Callable[..., dict[str, Any]] = http_post, sleep: Callable[[float], None] = time.sleep
+              ) -> dict[str, Any]:
+    eng, rt = roots()
+    engine, runtime = Path(engine or eng), Path(runtime or rt)
+    state = load_state(runtime, ep)
+    if (state.get("revise") or {}).get("status") in ("OK", "FALLBACK"):
+        prior = state["revise"]
+        if prior["status"] == "OK":  # the one Opus revision is used: later rounds are Codex's
+            return {"status": "FALLBACK", "reason": "OPUS_REVISION_ALREADY_USED", "exit": EXIT_FALLBACK}
+        return {**prior, "exit": EXIT_FALLBACK}
+    write = state.get("write") or {}
+    d = writer_dir(runtime, ep)
+    req = _read_json(d / "request.json")
+    prev_text = _read(d / "write_response.txt")
+    state["revise"] = {"status": "RUNNING", "pid": os.getpid(), "started_at": _now()}
+    save_state(runtime, ep, state)
+    if write.get("status") != "OK" or not req or not prev_text:
+        return fallback(runtime, ep, state, "revise", "NO_OPUS_DRAFT")
+    if writer_model(runtime, ep) != MODEL:
+        return fallback(runtime, ep, state, "revise", "WRITER_MODEL_CODEX")
+    key = api_key(engine, runtime)
+    if not key:
+        return fallback(runtime, ep, state, "revise", "HOPSAPI_API_KEY_MISSING")
+    feedback = s1_feedback(engine, runtime, ep)
+    ttl, effort = str(req.get("ttl") or setting("cache_ttl")), str(setting("effort"))
+    max_tokens = int(setting("revise_max_tokens", int))
+    cap = float(setting("credit_cap", float))
+    worst = worst_case_credits(estimate_tokens(prev_text + feedback), estimate_tokens(req["system"] + req["user"]),
+                               max_tokens, ttl)
+    spent = float(state.get("credits_total") or 0)
+    if spent + worst > cap:
+        return fallback(runtime, ep, state, "revise", f"WRITER_BUDGET:{spent}+{worst}>{cap}")
+    (d / "revise_feedback.txt").write_text(feedback, encoding="utf-8")
+    messages = [cached_user(req["user"], ttl), {"role": "assistant", "content": prev_text},
+                {"role": "user", "content": feedback}]
+    body = request_body(req["system"], messages, max_tokens=max_tokens, effort=effort, ttl=ttl)
+    t0 = time.time()
+    try:
+        data = call(body, key, post=post, sleep=sleep)
+    except WriterCallError as exc:
+        return fallback(runtime, ep, state, "revise", f"HTTP:{exc}")
+    usage = data.get("usage") or {}
+    cost = credits(usage, ttl)
+    record_spend(ep, runtime, usage, cost, "opus_screenplay_writer.revise")
+    text = response_text(data)
+    (d / "revise_response.txt").write_text(text, encoding="utf-8")
+    state["revise"].update(credits=cost, usage={k: v for k, v in usage.items() if isinstance(v, (int, float))},
+                           stop_reason=data.get("stop_reason"), elapsed_s=round(time.time() - t0, 1),
+                           effort=effort, max_tokens=max_tokens)
+    if data.get("stop_reason") != "end_turn":
+        return fallback(runtime, ep, state, "revise", f"STOP_REASON:{data.get('stop_reason')}")
+    files = split_files(text)
+    errors = validate(files, ep, partial=True)
+    if errors:
+        return fallback(runtime, ep, state, "revise", "MALFORMED:" + ";".join(errors[:6]))
+    scripts = scripts_dir(engine)
+    names = [n.format(ep=ep) for n in FILES]
+    written = []
+    for name in names:
+        body_text = files.get(name)
+        if not (body_text or "").strip():
+            continue
+        target = scripts / name
+        old = _read(target)
+        if name == names[2]:
+            patch = "SCENES_PATCH" in body_text.split("\n", 2)[0] or \
+                len(re.findall(r"(?m)^## S\d+", body_text)) < len(re.findall(r"(?m)^## S\d+", old))
+            if patch:
+                body_text = splice_scenes(old, body_text)
+            if len(sc_scenes(body_text)) < 1:
+                return fallback(runtime, ep, state, "revise", "MALFORMED:SCREENPLAY_AFTER_SPLICE")
+        if name == names[3]:
+            body_text = fix_source_block(body_text, req.get("info") or {}, files.get(names[1]) or
+                                         _read(scripts / names[1]))
+        if old:
+            keep = target.with_name(target.name + ".pre_opus_revise")
+            if not keep.exists():
+                keep.write_text(old, encoding="utf-8")
+        target.write_text(body_text, encoding="utf-8")
+        written.append(str(target))
+    state["revise"].update(status="OK", files=written, finished_at=_now())
+    save_state(runtime, ep, state)
+    status_note(runtime, f"{ep} 写手 {MODEL} 改稿完成（{cost:.1f} 积分，{len(written)} 个文件；之后的改稿轮由 Codex 做）")
+    return {**state["revise"], "exit": EXIT_OK}
+
+
+def sc_scenes(text: str) -> list[Any]:
+    import screenplay_compile as sc  # noqa: PLC0415
+    return sc.parse(text)["scenes"]
+
+
+# ------------------------------------------------------------------------------------------------ detach / wait
+def run_step(step: str, ep: str, chapters: list[int] | None, wait_s: float, *,
+             spawn: Callable[[list[str]], Any] | None = None) -> dict[str, Any]:
+    """Start (or re-attach to) the detached worker for ``step`` and wait up to ``wait_s`` for its result."""
+    _, runtime = roots()
+    state = load_state(runtime, ep)
+    row = state.get(step) or {}
+    if row.get("status") in ("OK", "FALLBACK"):
+        return result_of(step, row, state)
+    if not (row.get("status") == "RUNNING" and _alive(row.get("pid"))):
+        argv = [sys.executable, str(Path(__file__).resolve()), "_worker", step, "--episode", ep]
+        if chapters:
+            argv += ["--chapters", ",".join(str(c) for c in chapters)]
+        d = writer_dir(runtime, ep)
+        d.mkdir(parents=True, exist_ok=True)
+        if spawn is not None:
+            pid = spawn(argv)
+        else:
+            with (d / f"{step}_worker.log").open("a", encoding="utf-8") as log:
+                pid = subprocess.Popen(argv, stdout=log, stderr=log, stdin=subprocess.DEVNULL,  # noqa: S603
+                                       start_new_session=True, cwd=str(HERE), env=dict(os.environ)).pid
+        state = load_state(runtime, ep)
+        if (state.get(step) or {}).get("status") not in ("OK", "FALLBACK", "RUNNING") or \
+                not _alive((state.get(step) or {}).get("pid")):
+            state[step] = {"status": "RUNNING", "pid": pid, "started_at": _now()}
+            save_state(runtime, ep, state)
+    deadline = time.time() + max(0.0, wait_s)
+    while True:
+        state = load_state(runtime, ep)
+        row = state.get(step) or {}
+        if row.get("status") in ("OK", "FALLBACK"):
+            return result_of(step, row, state)
+        if time.time() >= deadline:
+            return {"status": "RUNNING", "step": step, "exit": EXIT_RUNNING}
+        time.sleep(5)
+
+
+def result_of(step: str, row: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
+    if step == "revise" and row.get("status") == "OK" and row.get("_reported"):
+        return {"status": "FALLBACK", "reason": "OPUS_REVISION_ALREADY_USED", "exit": EXIT_FALLBACK}
+    return {**{k: v for k, v in row.items() if k != "usage"}, "step": step,
+            "credits_total": state.get("credits_total"),
+            "exit": EXIT_OK if row.get("status") == "OK" else EXIT_FALLBACK}
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("write", "revise", "status", "_worker"):
+        p = sub.add_parser(name)
+        if name == "_worker":
+            p.add_argument("step", choices=("write", "revise"))
+        p.add_argument("--episode", required=True)
+        p.add_argument("--chapters", default="")
+        p.add_argument("--wait", type=float, default=None)
+    a = ap.parse_args(argv)
+    ep = _episode(a.episode)
+    if not ep:
+        print(json.dumps({"status": "USAGE", "reason": "EPISODE_INVALID"}))
+        return EXIT_USAGE
+    chapters = [int(x) for x in re.findall(r"\d+", a.chapters or "")] or None
+    if a.cmd == "status":
+        _, runtime = roots()
+        print(json.dumps({**load_state(runtime, ep), "writer_model": writer_model(runtime, ep),
+                          "worker_running": worker_running(runtime, ep)}, ensure_ascii=False, indent=1))
+        return EXIT_OK
+    if a.cmd == "_worker":
+        try:
+            out = do_write(ep, chapters) if a.step == "write" else do_revise(ep)
+        except Exception as exc:  # noqa: BLE001 -- a crash is a loud fallback, never a silent stall
+            _, runtime = roots()
+            out = fallback(runtime, ep, load_state(runtime, ep), a.step, f"CRASH:{type(exc).__name__}:{str(exc)[:200]}")
+        print(json.dumps({k: v for k, v in out.items() if k != "usage"}, ensure_ascii=False))
+        return int(out.get("exit") or 0)
+    _, runtime = roots()
+    if writer_model(runtime, ep) != MODEL:
+        print(json.dumps({"status": "FALLBACK", "reason": "WRITER_MODEL_CODEX", "exit": EXIT_FALLBACK}))
+        print("NEXT: WRITE_YOURSELF (writer_model codex)")
+        return EXIT_FALLBACK
+    if a.cmd == "revise":
+        state = load_state(runtime, ep)
+        if (state.get("revise") or {}).get("status") == "OK" and (state["revise"].get("_reported")):
+            print(json.dumps({"status": "FALLBACK", "reason": "OPUS_REVISION_ALREADY_USED", "exit": EXIT_FALLBACK}))
+            print("NEXT: REVISE_YOURSELF (the one Opus revision of this episode is used)")
+            return EXIT_FALLBACK
+    out = run_step(a.cmd, ep, chapters, setting("wait_s", float) if a.wait is None else a.wait)
+    if a.cmd == "revise" and out.get("status") == "OK":  # the result is handed over once; the next ask is Codex's
+        state = load_state(runtime, ep)
+        state["revise"]["_reported"] = True
+        save_state(runtime, ep, state)
+    print(json.dumps({k: v for k, v in out.items() if k != "usage"}, ensure_ascii=False))
+    nxt = {EXIT_OK: "NEXT: COMPILE (screenplay_compile.py <EP>, answer the EN request, then S1)",
+           EXIT_FALLBACK: "NEXT: WRITE_YOURSELF (Opus writer fell back; write / revise the four files per the contract)",
+           EXIT_RUNNING: "NEXT: RUN_AGAIN (the writer is still running; the same command re-attaches, never pays twice)"}
+    print(nxt.get(int(out.get("exit") or 0), ""))
+    return int(out.get("exit") or 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

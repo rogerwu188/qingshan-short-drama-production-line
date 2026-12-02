@@ -345,6 +345,21 @@ def episode_llm(engine: Path, runtime: Path, ep: str) -> dict | None:
         return None
 
 
+def writer_status(runtime: Path, ep: str) -> dict | None:
+    """The Opus screenplay writer's state for the episode (opus_screenplay_writer.py, owner 2026-12-02): which model
+    wrote the screenplay, credits, and a loud fallback to Codex.  None when the episode never used it."""
+    try:
+        state = json.loads((runtime / "claude_code" / ep / "opus_writer" / "state.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(state, dict):
+        return None
+    steps = {s: (state.get(s) or {}).get("status") for s in ("write", "revise") if state.get(s)}
+    fb = state.get("fallback") if isinstance(state.get("fallback"), dict) else None
+    return {"model": state.get("model"), "steps": steps, "credits": state.get("credits_total"),
+            "fallback": (f"{fb.get('step')}:{str(fb.get('reason') or '')[:120]}" if fb else None)}
+
+
 def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
     engine, runtime = cp.roots()
     ep = cp.current_episode() or ""
@@ -395,10 +410,14 @@ def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
     if unit_model and unit_model.get("fallback"):
         fallback_note = (f"H3 {unit_model.get('model')} FALLBACK from SCENE_CHUNK "
                          f"({','.join(unit_model.get('failed_stages') or []) or '?'})")
+    writer = writer_status(runtime, ep) if ep else None
+    if writer and writer.get("fallback"):  # loud: the Opus writer fell back to Codex
+        fallback_note = " | ".join(x for x in (f"WRITER FALLBACK→codex ({writer['fallback']})", fallback_note) if x)
     status = {
         "episode": ep, "stage": stage or str(ns.get("stage") or ""), "state": state, "run": run,
         "note": " | ".join(x for x in (fallback_note, str(ns.get("note") or ""), fix_note) if x)[:500],
         "h3_unit_model": unit_model,
+        "writer": writer,
         "final_fix_round": fix_summary,
         "blocker": (blocker_text.splitlines()[0] if blocker_text else
                     str(tick_result.get("reason") or "") if tick_result.get("action") == "AGENT" else ""),
@@ -406,7 +425,8 @@ def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
         "credits_episode": spent.get(ep), "credits_total": round(sum(spent.values()), 2),
         # all-in = production media (credits_episode) + Codex + Gemini review calls (llm_spend.py, owner 2026-12-02)
         "credits_episode_total": all_in.get(ep),
-        "credits_episode_llm": ({k: llm.get(k) for k in ("llm_codex_credits", "llm_review_credits")}
+        "credits_episode_llm": ({k: llm.get(k) for k in ("llm_codex_credits", "llm_review_credits",
+                                                          "llm_writer_credits")}
                                 if llm is not None else None),
         "credits_total_all_in": round(sum(all_in.values()), 2),
         "pipeline": pipeline, "x2c": x2c, "engine_sha": _engine_sha(engine),
