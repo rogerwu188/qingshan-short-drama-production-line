@@ -49,6 +49,11 @@ LEXICON_PATH = Path(__file__).resolve().parent.parent / "configs" / "PERFORMANCE
 #: unit tail + 0.16 s per punctuation mark, so a derived length may sit up to 1.0 s above the bare rule (rounded to 0.5).
 TEMPLATE_TOLERANCE_S = 1.0
 NO_DIALOGUE_SHOT_MAX_S = 5.0
+#: BILI_V1 director_pass adds up to this much to a speaking shot that opens on an authored lead-in reaction (CHANGE_SPEC
+#: WP3 L4 7: <= +2 s) and stamps it in ``prompt_spec.director.lead_in_seconds_added``.  That silent reaction is not
+#: template padding, so rule 5a's upper bound reads the shot without it (E24 2026-12-02: 4.0 s line + 1.5 s lead-in =
+#: 5.5 s was rejected as a template duration and the writer had to strip the lead-in).
+DIRECTOR_LEAD_IN_MAX_S = 2.0
 CHILD_CPS_MIN = 4.5
 PRESSURE_SOURCE_WINDOW_S = 30.0
 CONSECUTIVE_EMOTION_MAX = 2   # the third identical word in a row fails
@@ -195,6 +200,17 @@ def voice_timbre_findings(contract: dict[str, Any], policy: dict[str, Any] | Non
             by_shot[sid] = terms
             codes.extend(f"R10_VOICE_TIMBRE_DIRECTION:{sid}:{term}" for term in terms)
     return {"blocking": blocking and bool(policy), "codes": codes, "by_shot": by_shot}
+
+
+def director_lead_in_seconds(shot: dict[str, Any]) -> float:
+    """Seconds the director pass added for an authored lead-in reaction (0 when none; capped at the spec's +2 s)."""
+    spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
+    director = spec.get("director") if isinstance(spec.get("director"), dict) else {}
+    try:
+        added = float(director.get("lead_in_seconds_added") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return min(max(added, 0.0), DIRECTOR_LEAD_IN_MAX_S)
 
 
 def in_video_contract(contract: dict[str, Any]) -> dict[str, Any]:
@@ -375,7 +391,9 @@ def evaluate(contract: dict[str, Any], lexicon: dict[str, Any] | None = None) ->
         derived = derived_dialogue_seconds(dialogue, cps, shot.get("dialogue_delivery"), contract.get("dialogue_language"))
         m["derived_seconds_by_shot"][sid] = derived
         # 5a — the shot length follows the line
-        if target > max(derived + TEMPLATE_TOLERANCE_S, floor_s) + 1e-9:
+        # the director's own lead-in seconds are not the writer's template padding (BILI_V1 director_pass)
+        written = target - director_lead_in_seconds(shot)
+        if written > max(derived + TEMPLATE_TOLERANCE_S, floor_s) + 1e-9:
             failures.append(f"R5A_DIALOGUE_SHOT_TEMPLATE_DURATION:{sid}:{target:g}>{derived:g}")
         elif target + 1e-9 < derived:
             failures.append(f"R5A_DIALOGUE_SHOT_TOO_SHORT:{sid}:{target:g}<{derived:g}")

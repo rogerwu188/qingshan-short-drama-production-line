@@ -7,14 +7,16 @@ the episode and runs everything else (dispatch, production brief, compile, Engli
 on-screen effect matters most: there is deliberately NO faithfulness-to-the-novel check here; inventions are fine as
 long as they keep the series' own canon (series card, registered cast, the previous episode's ending).
 
-Two calls per episode at most, both on one cached request prefix (system + user identical, ``cache_control`` with the
-1 h TTL), with a hard output cap (``max_tokens``) and a low adaptive-thinking effort (Opus 5.5 rejects
-``budget_tokens``; effort is the only thinking control):
+One write and up to three revisions per episode (owner 2026-12-02: every S1 writer revise round stays in the Opus
+voice; Codex only on an error or the cap), all on one cached request prefix (system + user identical,
+``cache_control`` with the 1 h TTL), with a hard output cap (``max_tokens``), a low adaptive-thinking effort (Opus 5.5
+rejects ``budget_tokens``; effort is the only thinking control) and a per-episode credit cap over all calls:
 
     write   --episode E24 [--chapters 24,25]  the four writer files (SERIES_CARD.yaml, <EP>_OUTLINE.md,
                                               <EP>_SCREENPLAY.md, <EP>_CAST_PROPS.yaml) into the scripts dir
-    revise  --episode E24                     ONE revision from the S1 findings (SCRIPT_INTEGRITY_REVISE /
-                                              SCRIPT_PACING_REVISE): changed scenes spliced in, other files replaced
+    revise  --episode E24                     one revision per S1 round (SCRIPT_INTEGRITY_REVISE /
+                                              SCRIPT_PACING_REVISE), at most ``max_revisions`` (3) per episode:
+                                              changed scenes spliced in, other files replaced
     status  --episode E24                     the writer state as JSON
 
 The paid call runs in a detached worker (``_worker``), so a shell timeout in the caller never kills it and never pays
@@ -22,7 +24,7 @@ twice: running ``write`` / ``revise`` again re-attaches to the running worker or
 
 Exit codes: 0 = the files are written by Opus (Codex continues: compile, English twins, S1); 10 = FALLBACK -- Codex
 writes / revises itself (HTTP errors after retries, budget, malformed or truncated output, writer_model codex, the
-one revision already used); 11 = still running after ``--wait`` seconds (run the same command again); 2 = usage error.
+episode's revisions used up: ``OPUS_REVISION_CAP``); 11 = still running after ``--wait`` seconds (run the same command again); 2 = usage error.
 Every fallback is loud: ``<runtime>/series/STATUS.md`` gets a line and the state file the fleet status reads carries
 it (``fleet_sync``).
 
@@ -73,12 +75,29 @@ DEFAULTS: dict[str, Any] = {
     "write_max_tokens": 40000,     # hard ceiling incl. thinking: ~18-20k of files + thinking
     "revise_max_tokens": 32000,    # a scene patch (or a full rewrite: 23.8k in the 2026-12-02 live run) + thinking
     "cache_ttl": "1h",             # S1 runs between the two calls; the 5 min TTL expired in the A/B
-    "credit_cap": 60.0,            # per episode, both calls together (worst case write ~27 + revise ~15)
+    "credit_cap": 90.0,            # per episode, all calls together (write ~27 + three revisions ~12-20 each)
+    "max_revisions": 3,            # Opus revisions per episode (every S1 writer revise round); then Codex
     "retries": 2,                  # 3 attempts on 429 / 5xx / network
     "timeout_s": 1800,
     "wait_s": 1500,                # how long write/revise waits on the worker before exit 11
 }
 RETRY_SLEEP_S = (20, 60, 120)
+#: the screenplay's own size for a 110 s cut (owner 2026-12-02; 0899 E24 came out at 33 shots / 137.5 s nominal)
+NOMINAL_SECONDS_MAX_AT_110 = 125.0
+SHOTS_MAX_AT_110 = 28
+
+
+def density_targets(target_seconds: Any) -> dict[str, Any]:
+    """The hard size of the screenplay for a ``target_seconds`` cut: nominal seconds and shots (scaled from 110 s)."""
+    try:
+        target = float(target_seconds or 110)
+    except (TypeError, ValueError):
+        target = 110.0
+    if target <= 0:
+        target = 110.0
+    scale = target / 110.0
+    return {"target_seconds": round(target, 1), "nominal_seconds_max": round(NOMINAL_SECONDS_MAX_AT_110 * scale, 1),
+            "shots_max": int(round(SHOTS_MAX_AT_110 * scale))}
 
 
 def _now() -> str:
@@ -241,9 +260,10 @@ S1 仍会检查：每场 `source=` 的原著细节短引文（≤30 字）要在
 1. **动作单独成行**：人物的身体动作、触碰、递物（抓、按、塞、递、推、扶、掰开手指……）写成台词上方或下方**独立的动作行**
    （「阿禾把烟丝纸包塞进周小吏手里，指头在他手背上按了一下。」），台词括号里只写对谁说、怎么说（音量、快慢、停顿、重音），
    最多带一个说话时持续的小动作。每 3 句台词至少 1 行动作行；每个两人以上的场至少一行点名双方的触碰或递物。
-2. **密度按 110 秒成片写**：1 个主事件（≤1 个次事件），4–5 场、约 26–32 镜；少几个节拍、把每场挖深（同一冲突层层加码、
-   一个看得见的转折），不要把原著的每个情节点都塞进来；台词短（一句 ≤2 个短句）。硬上限：全集台词 ≤25 句、`（无声）` 镜 ≤4 个、
-   合计 ≤30 镜，名义时长 115–125 秒（S1 超过 143 秒就退回改稿；2026-12-02 实测 36 镜 / 155 秒太长）。
+2. **密度按 110 秒成片写**：1 个主事件（≤1 个次事件），4–5 场、约 22–28 镜；少几个节拍、把每场挖深（同一冲突层层加码、
+   一个看得见的转折），不要把原著的每个情节点都塞进来；台词短（一句 ≤2 个短句，多数 ≤15 字）。硬上限：全集台词 ≤24 句、
+   `（无声）` 镜 ≤4 个、合计 **≤28 镜**（镜数 = 台词句数 + `（无声）` 镜数），名义时长 **≤125 秒**（导演还会给部分台词镜加 1.5 秒反应，宁短勿长）。
+   交稿前自己数一遍镜数和台词句数，超了就删节拍、并句，不要靠压缩每句时长（2026-12-02 实测：36 镜 / 155 秒、33 镜 / 137.5 秒都太长，被退回改稿）。
 3. **标记一个都不能少**（引擎靠它们排镜头、接戏、配乐）：每场 `@card`（goal/obstacle/turn/type/source/mirror_of/mood/music_stop）、
    `@see`、多人场 `@站位`、每句台词或无声镜下一行 `@接`、关键画面 `@关键`、第二场起每场开头 `@过场`、每句有人在画面里的台词下一行 `@演`、
    每场 `@arc`、需要时 `（画面）`、`（无声）`、`{道具 …}`、`[某人 反应：…]`、行尾 `#` 标签。
@@ -352,7 +372,9 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
         ledger = ""
     guidance = _read(runtime / "claude_code" / ep / "knowledge_guidance.section.md")
     out: list[str] = [f"# 派单：{work or '本剧'} {ep}" + (f"（上一集 {prev}）" if prev else "（首集）"), ""]
-    out += [f"- target_seconds: {target}（成片约 1 分 50 秒，不超过 1 分 55 秒）；一集 4–5 场。",
+    dens = density_targets(target)
+    out += [f"- target_seconds: {target}（成片约 1 分 50 秒，不超过 1 分 55 秒）；一集 4–5 场；"
+            f"剧本名义时长 ≤{dens['nominal_seconds_max']:g} 秒、合计 ≤{dens['shots_max']} 镜（硬上限）。",
             f"- dialogue_language: {lang}；craft_profile: BILI_V1；writer_format: SCREENPLAY_V1。",
             "- 角色和地点：已登记的人物、道具、地点逐字沿用原 ID 和设定，只追加新的。"]
     if files:
@@ -605,7 +627,8 @@ def load_state(runtime: Path, ep: str) -> dict[str, Any]:
 
 def save_state(runtime: Path, ep: str, state: dict[str, Any]) -> None:
     state["updated_at"] = _now()
-    spent = sum(float((state.get(k) or {}).get("credits") or 0) for k in ("write", "revise"))
+    rows = [state.get("write"), state.get("revise"), *(state.get("revisions") or [])]
+    spent = sum(float((r or {}).get("credits") or 0) for r in rows if isinstance(r, dict))
     state["credits_total"] = round(spent, 4)
     _write_json(state_path(runtime, ep), state)
 
@@ -637,6 +660,26 @@ def _alive(pid: Any) -> bool:
     except (OSError, IndexError):
         pass
     return True
+
+
+def revisions_used(state: dict[str, Any]) -> int:
+    """Opus revisions this episode already delivered (earlier rounds + the current one when it is OK)."""
+    done = sum(1 for r in state.get("revisions") or [] if isinstance(r, dict) and r.get("status") == "OK")
+    return done + (1 if (state.get("revise") or {}).get("status") == "OK" else 0)
+
+
+def next_revision_round(state: dict[str, Any], *, force: bool = False) -> str | None:
+    """Close a finished revise round that was handed over (``_reported``; ``force``: the worker itself) and open the
+    next one.  Returns ``OPUS_REVISION_CAP`` when the episode's revisions are used up (Codex revises from then on),
+    None when a new round may start (or the current one is still open / not handed over yet)."""
+    row = state.get("revise") or {}
+    if row.get("status") not in ("OK", "FALLBACK") or not (force or row.get("_reported")):
+        return None
+    if revisions_used(state) >= int(setting("max_revisions", int)):
+        return "OPUS_REVISION_CAP"
+    state.setdefault("revisions", []).append(dict(row))
+    state.pop("revise", None)
+    return None
 
 
 def worker_running(runtime: Path, ep: str) -> bool:
@@ -724,6 +767,36 @@ def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None 
     return {**state["write"], "exit": EXIT_OK}
 
 
+def _brief_target(runtime: Path, ep: str) -> Any:
+    briefs = Path(runtime) / "briefs"
+    prev = prev_episode(ep)
+    brief = _read_json(briefs / f"{ep}_PRODUCTION_BRIEF.json") or (_read_json(briefs / f"{prev}_PRODUCTION_BRIEF.json")
+                                                                    if prev else {})
+    return brief.get("target_seconds") or 110
+
+
+def density_feedback(rep: dict[str, Any], target_seconds: Any) -> list[str]:
+    """The size targets, stated as numbers in every revision request, with how far the compiled script is over."""
+    dens = density_targets(((rep or {}).get("runtime_estimate") or {}).get("target_seconds") or target_seconds)
+    out = [f"目标（硬上限）：成片 {dens['target_seconds']:g} 秒；剧本名义时长 ≤{dens['nominal_seconds_max']:g} 秒；"
+           f"合计 ≤{dens['shots_max']} 镜（镜数 = 台词句数 + （无声）镜数）。"]
+    try:
+        shots = int((rep or {}).get("shots") or 0)
+        seconds = float((rep or {}).get("seconds") or 0)
+    except (TypeError, ValueError):
+        shots, seconds = 0, 0.0
+    if shots or seconds:
+        over = []
+        if shots > dens["shots_max"]:
+            over.append(f"镜数 {shots} 超 {shots - dens['shots_max']} 镜")
+        if seconds > dens["nominal_seconds_max"] + 1e-9:
+            over.append(f"名义时长 {seconds:g} 秒超 {seconds - dens['nominal_seconds_max']:.1f} 秒")
+        out.append(f"现在：{shots} 镜 / 名义 {seconds:g} 秒。" + (
+            ("**" + "，".join(over) + "**：删节拍、并句（删整句台词或整个无声镜），不要只压每句时长。") if over
+            else "在上限内：改稿时不要加镜、不要加长。"))
+    return out
+
+
 def s1_feedback(engine: Path, runtime: Path, ep: str) -> str:
     """The S1 findings as the writer's revision request (blockers, pacing/integrity failures with fixes, compile)."""
     st = _read_json(Path(runtime) / "runtime" / "pipeline_state" / f"{ep}.json")
@@ -736,6 +809,7 @@ def s1_feedback(engine: Path, runtime: Path, ep: str) -> str:
         L.append("S1 阻塞项：")
         L += [f"- {b[:300]}" for b in blockers[:30]]
     rep = _read_json(scripts_dir(engine) / f"{ep}_SCREENPLAY_COMPILE.json")
+    L += density_feedback(rep, _brief_target(runtime, ep))
     if rep:
         rt = rep.get("runtime_estimate") or {}
         L.append(f"编译：{rep.get('shots')} 镜 / {rep.get('scenes')} 场；名义时长 {rep.get('seconds')} s；"
@@ -770,22 +844,36 @@ def s1_feedback(engine: Path, runtime: Path, ep: str) -> str:
     return "\n".join(L) + "\n"
 
 
+def current_files_text(engine: Path, ep: str) -> str:
+    """The four writer files as they stand now (after compile fixes and earlier revisions), in the output format --
+    the assistant turn of a revision, so every round revises the real current script."""
+    scripts = scripts_dir(engine)
+    names = [n.format(ep=ep) for n in FILES]
+    texts = {n: _read(scripts / n) for n in names}
+    if not all(texts[n].strip() for n in names[1:]):
+        return ""
+    return "\n".join(f"=== FILE: {n} ===\n{texts[n].rstrip()}" for n in names if texts[n].strip()) + "\n=== END ===\n"
+
+
 def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = None,
               post: Callable[..., dict[str, Any]] = http_post, sleep: Callable[[float], None] = time.sleep
               ) -> dict[str, Any]:
     eng, rt = roots()
     engine, runtime = Path(engine or eng), Path(runtime or rt)
     state = load_state(runtime, ep)
-    if (state.get("revise") or {}).get("status") in ("OK", "FALLBACK"):
-        prior = state["revise"]
-        if prior["status"] == "OK":  # the one Opus revision is used: later rounds are Codex's
-            return {"status": "FALLBACK", "reason": "OPUS_REVISION_ALREADY_USED", "exit": EXIT_FALLBACK}
-        return {**prior, "exit": EXIT_FALLBACK}
+    prior = state.get("revise") or {}
+    if prior.get("status") == "FALLBACK" and not prior.get("_reported"):
+        return {**prior, "exit": EXIT_FALLBACK}  # this round is Codex's; the next round tries Opus again
+    if prior.get("status") in ("OK", "FALLBACK"):  # a new S1 round: Opus revises again, up to max_revisions
+        if next_revision_round(state, force=True):
+            return {"status": "FALLBACK", "reason": "OPUS_REVISION_CAP", "exit": EXIT_FALLBACK}
     write = state.get("write") or {}
     d = writer_dir(runtime, ep)
     req = _read_json(d / "request.json")
-    prev_text = _read(d / "write_response.txt")
-    state["revise"] = {"status": "RUNNING", "pid": os.getpid(), "started_at": _now()}
+    prev_text = current_files_text(engine, ep) or _read(d / "write_response.txt")
+    n = revisions_used(state) + 1
+    tag = "" if n == 1 else str(n)
+    state["revise"] = {"status": "RUNNING", "pid": os.getpid(), "started_at": _now(), "round": n}
     save_state(runtime, ep, state)
     if write.get("status") != "OK" or not req or not prev_text:
         return fallback(runtime, ep, state, "revise", "NO_OPUS_DRAFT")
@@ -803,7 +891,7 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
     spent = float(state.get("credits_total") or 0)
     if spent + worst > cap:
         return fallback(runtime, ep, state, "revise", f"WRITER_BUDGET:{spent}+{worst}>{cap}")
-    (d / "revise_feedback.txt").write_text(feedback, encoding="utf-8")
+    (d / f"revise{tag}_feedback.txt").write_text(feedback, encoding="utf-8")
     messages = [cached_user(req["user"], ttl), {"role": "assistant", "content": prev_text},
                 {"role": "user", "content": feedback}]
     body = request_body(req["system"], messages, max_tokens=max_tokens, effort=effort, ttl=ttl)
@@ -816,7 +904,7 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
     cost = credits(usage, ttl)
     record_spend(ep, runtime, usage, cost, "opus_screenplay_writer.revise")
     text = response_text(data)
-    (d / "revise_response.txt").write_text(text, encoding="utf-8")
+    (d / f"revise{tag}_response.txt").write_text(text, encoding="utf-8")
     state["revise"].update(credits=cost, usage={k: v for k, v in usage.items() if isinstance(v, (int, float))},
                            stop_reason=data.get("stop_reason"), elapsed_s=round(time.time() - t0, 1),
                            effort=effort, max_tokens=max_tokens)
@@ -846,14 +934,16 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
             body_text = fix_source_block(body_text, req.get("info") or {}, files.get(names[1]) or
                                          _read(scripts / names[1]))
         if old:
-            keep = target.with_name(target.name + ".pre_opus_revise")
+            keep = target.with_name(target.name + f".pre_opus_revise{tag}")
             if not keep.exists():
                 keep.write_text(old, encoding="utf-8")
         target.write_text(body_text, encoding="utf-8")
         written.append(str(target))
     state["revise"].update(status="OK", files=written, finished_at=_now())
     save_state(runtime, ep, state)
-    status_note(runtime, f"{ep} 写手 {MODEL} 改稿完成（{cost:.1f} 积分，{len(written)} 个文件；之后的改稿轮由 Codex 做）")
+    left = max(0, int(setting("max_revisions", int)) - n)
+    status_note(runtime, f"{ep} 写手 {MODEL} 第 {n} 次改稿完成（{cost:.1f} 积分，{len(written)} 个文件；"
+                         + (f"还可改 {left} 次）" if left else "之后的改稿轮由 Codex 做）"))
     return {**state["revise"], "exit": EXIT_OK}
 
 
@@ -868,6 +958,11 @@ def run_step(step: str, ep: str, chapters: list[int] | None, wait_s: float, *,
     """Start (or re-attach to) the detached worker for ``step`` and wait up to ``wait_s`` for its result."""
     _, runtime = roots()
     state = load_state(runtime, ep)
+    if step == "revise" and (state.get("revise") or {}).get("_reported"):
+        cap = next_revision_round(state)
+        if cap:
+            return {"status": "FALLBACK", "reason": cap, "exit": EXIT_FALLBACK}
+        save_state(runtime, ep, state)
     row = state.get(step) or {}
     if row.get("status") in ("OK", "FALLBACK"):
         return result_of(step, row, state)
@@ -900,8 +995,6 @@ def run_step(step: str, ep: str, chapters: list[int] | None, wait_s: float, *,
 
 
 def result_of(step: str, row: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
-    if step == "revise" and row.get("status") == "OK" and row.get("_reported"):
-        return {"status": "FALLBACK", "reason": "OPUS_REVISION_ALREADY_USED", "exit": EXIT_FALLBACK}
     return {**{k: v for k, v in row.items() if k != "usage"}, "step": step,
             "credits_total": state.get("credits_total"),
             "exit": EXIT_OK if row.get("status") == "OK" else EXIT_FALLBACK}
@@ -941,17 +1034,17 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"status": "FALLBACK", "reason": "WRITER_MODEL_CODEX", "exit": EXIT_FALLBACK}))
         print("NEXT: WRITE_YOURSELF (writer_model codex)")
         return EXIT_FALLBACK
-    if a.cmd == "revise":
-        state = load_state(runtime, ep)
-        if (state.get("revise") or {}).get("status") == "OK" and (state["revise"].get("_reported")):
-            print(json.dumps({"status": "FALLBACK", "reason": "OPUS_REVISION_ALREADY_USED", "exit": EXIT_FALLBACK}))
-            print("NEXT: REVISE_YOURSELF (the one Opus revision of this episode is used)")
-            return EXIT_FALLBACK
     out = run_step(a.cmd, ep, chapters, setting("wait_s", float) if a.wait is None else a.wait)
-    if a.cmd == "revise" and out.get("status") == "OK":  # the result is handed over once; the next ask is Codex's
+    if a.cmd == "revise" and out.get("reason") == "OPUS_REVISION_CAP":
+        print(json.dumps({k: v for k, v in out.items() if k != "usage"}, ensure_ascii=False))
+        print(f"NEXT: REVISE_YOURSELF (this episode's {setting('max_revisions', int)} Opus revisions are used)")
+        return EXIT_FALLBACK
+    if a.cmd == "revise" and out.get("status") in ("OK", "FALLBACK"):
+        # the round's result is handed over once; the next revise ask is a new S1 round (Opus again, up to the cap)
         state = load_state(runtime, ep)
-        state["revise"]["_reported"] = True
-        save_state(runtime, ep, state)
+        if isinstance(state.get("revise"), dict):
+            state["revise"]["_reported"] = True
+            save_state(runtime, ep, state)
     print(json.dumps({k: v for k, v in out.items() if k != "usage"}, ensure_ascii=False))
     nxt = {EXIT_OK: "NEXT: COMPILE (screenplay_compile.py <EP>, answer the EN request, then S1)",
            EXIT_FALLBACK: "NEXT: WRITE_YOURSELF (Opus writer fell back; write / revise the four files per the contract)",

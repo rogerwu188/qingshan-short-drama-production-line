@@ -356,7 +356,9 @@ def writer_status(runtime: Path, ep: str) -> dict | None:
         return None
     steps = {s: (state.get(s) or {}).get("status") for s in ("write", "revise") if state.get(s)}
     fb = state.get("fallback") if isinstance(state.get("fallback"), dict) else None
-    return {"model": state.get("model"), "steps": steps, "credits": state.get("credits_total"),
+    revisions = sum(1 for r in [*(state.get("revisions") or []), state.get("revise")]
+                    if isinstance(r, dict) and r.get("status") == "OK")
+    return {"model": state.get("model"), "steps": steps, "revisions": revisions, "credits": state.get("credits_total"),
             "fallback": (f"{fb.get('step')}:{str(fb.get('reason') or '')[:120]}" if fb else None)}
 
 

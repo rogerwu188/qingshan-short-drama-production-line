@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2676,
+  "file_count": 2677,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -937,11 +937,11 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_writer_selfcheck_seq29.py",
-      "sha256": "5b32e964577dfbc197a4840ab133273ff350a4f5581962ccdbde2b5b5ae2939c"
+      "sha256": "ff59c54e1f714b9a166859772e67dc79094cd48f515aabb4e24bd537e2c65a52"
     },
     {
       "path": "lines/nalu/runtime/tools/opus_screenplay_writer.py",
-      "sha256": "964110e44278c4ab1e27b61a6180a6dc4f81a373bda4712f04bcfabcd0d1f44d"
+      "sha256": "507ea1d78ccace1faf8d9570135c2dde667d0b621b92e01e46839145032d5813"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -1177,7 +1177,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "bbd6bf763c9abcf055c155917944f5310f727e448717c5426a1f415313dcfcee"
+      "sha256": "3fd5c31d3815c9dd43e4e8c7f46d6d03406a18943747d504a70144e9868389e5"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -1205,7 +1205,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/fleet_sync.py",
-      "sha256": "7f0f53281ff6add5041d1df6c1319ef189749e388e944c23f1ca02b97b207626"
+      "sha256": "06e6e334400e6296a807b50de8ba8a461de120d63d825cde3a0fd1c79ece930e"
     },
     {
       "path": "skills/nalu-claude-code/scripts/heartbeat_kick.py",
@@ -9249,7 +9249,7 @@
     },
     {
       "path": "tools/tests/test_opus_screenplay_writer.py",
-      "sha256": "204fd561a3b1cfa871de5ca9929e34af19670e37b4231f2310c8b87193c963ce"
+      "sha256": "ff040e04676ac351941b7f417d90bfa24586872e47921ff04149ee33d5478d9d"
     },
     {
       "path": "tools/tests/test_original_identity_asset_types.py",
@@ -9778,6 +9778,10 @@
     {
       "path": "tools/tests/test_seedance2_prompt_compiler.py",
       "sha256": "0d66a505f17ecfed346606ee3c0230f2ed6a3dd16155a1f73e8bf85892f535a8"
+    },
+    {
+      "path": "tools/tests/test_selfcheck_director_lead_in.py",
+      "sha256": "f78d2db3d2bcc90dd7936cf13ee55e12078dd03b16c8d5776bce823859b12fac"
     },
     {
       "path": "tools/tests/test_series_poster.py",
