@@ -52,7 +52,10 @@ Rollback per device: `project.h3_unit_model: "LINE_UNIT"` in `qingshan.json` (ap
   the correct text (strict burned-line check ACCEPT_CORRECT or ACCEPT_PARTIAL), none of our subtitles is drawn for
   that chunk (`scene_chunk_captions_off` in `<EP>_BURNIN_SUBTITLES.json`). Final fix: accepted cosmetic
   `SCENE_CHUNK_CAPTIONS_OFF`, P2 (not a trigger), never a release hold; the final reviewers are told those windows carry
-  the model's captions. Wrong / garbled / mid-frame non-dialogue text keeps the existing rules. LINE_UNIT unchanged.
+  the model's captions. Wrong / garbled / mid-frame non-dialogue text keeps the existing rules.
+  LINE_UNIT units (owner 2026-12-02, 0899 E23): a line whose burn is a verbatim part of that same line
+  (ACCEPT_PARTIAL) loses our cue too, unless a line of the unit was rejected. The release accepts a unit whose every
+  OCR'd burn run (anywhere, whatever a reviewer decided) is a verbatim part of its own lines.
 * **S7**: a chunk is kept whole (head kept, tail to at least the planned content); `h3_internal_cut_trim` never trims
   a planned cut (only an unplanned cut can leave a fragment); captions per line from the ASR timings as before.
 
@@ -61,3 +64,17 @@ Rollback per device: `project.h3_unit_model: "LINE_UNIT"` in `qingshan.json` (ap
 Vertical 9:16, no new BLOCK gate, ≤ 3 reaction close-ups and one slow push per scene (director pass), the storyboard
 review (#374), the burn release policy (#352/#377), the official format (#359), extra-speech precision with zh T→S
 (#373/#376). LINE_UNIT episodes compile byte-identically.
+
+## Fallback guard (0899 E23, 2026-12-02)
+
+E23 of the BILI_V1 series 《焚骨宴》 ran LINE_UNIT (31 units) right after E22 ran SCENE_CHUNK, and nothing on the
+fleet said why. The S2 safety net used to re-pin the episode to LINE_UNIT for good on any failed grouping-side stage
+(4.0 / 4.1 / 4.2 / 4.2b / 4.3b) or a crash, even when the cause was a broken input that fails on both models. Now:
+
+* the LINE_UNIT recompile is a trial: when it fails the same stages, the pin goes back to SCENE_CHUNK
+  (`fallback_attempts` in `H3_UNIT_MODEL.json`), the compile runs again on SCENE_CHUNK and S2 stays BLOCKED on the real
+  failure;
+* the fallback is kept only when LINE_UNIT passes where SCENE_CHUNK failed (a chunk compile bug to fix);
+* both outcomes write a STATUS.md line (`H3_UNIT_MODEL_FALLBACK ...`); fleet status carries `h3_unit_model`
+  {model, source, fallback, failed_stages} and prefixes the note with the fallback; `review_upload` serves the pin as
+  `unit_model`.

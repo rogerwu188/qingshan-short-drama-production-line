@@ -213,7 +213,10 @@ class BurnInWiringTest(unittest.TestCase):
                                 ("你觉得我看上你吗", stm.REJECT_WRONG)):
             events, report, ocr = self.rows(burned)
             ev, rep, gone, checks = self.bbs.suppress_already_burned(events, report, ocr, "zh")
-            self.assertEqual((len(rep), gone), (3, []), burned)   # rule A's partial keeps our cue too
+            if verdict == stm.ACCEPT_PARTIAL:  # owner 2026-12-02: a correct partial burn drops that line's cue
+                self.assertEqual((len(rep), [g["shot_id"] for g in gone]), (2, [report[0]["shot_id"]]), burned)
+            else:
+                self.assertEqual((len(rep), gone), (3, []), burned)
             self.assertEqual(checks[0]["verdict"], verdict)
 
     def test_old_bands_without_frames_and_ocr_errors_keep_our_cue(self):

@@ -309,6 +309,26 @@ def final_fix_note(engine: Path, episode: str) -> tuple[dict | None, str]:
         return None, ""
 
 
+def h3_unit_model_status(engine: Path, ep: str) -> dict | None:
+    """The episode's pinned H3 unit model (``<work>/<EP>/preproduction/H3_UNIT_MODEL.json``, written at its first S2):
+    {model, source, fallback, failed_stages, reverted}.  0899 E23 (2026-12-02) ran LINE_UNIT on a BILI_V1 series and
+    nobody could see why -- the pin and any SCENE_CHUNK -> LINE_UNIT fallback are now in every report.  None when
+    the episode has no pin yet."""
+    work = Path(os.environ.get("NALU_WORK_ROOT") or engine / "workflow" / "nalu") / ep
+    try:
+        pin = json.loads((work / "preproduction" / "H3_UNIT_MODEL.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(pin, dict):
+        return None
+    attempts = [a for a in pin.get("fallback_attempts") or [] if isinstance(a, dict)]
+    return {"model": pin.get("h3_unit_model"), "source": pin.get("source"),
+            "fallback": pin.get("source") == "SCENE_CHUNK_COMPILE_FALLBACK",
+            **({"failed_stages": list(pin.get("failed_stages") or [])} if pin.get("failed_stages") else {}),
+            **({"reverted": len(attempts)} if attempts else {}),
+            "at": pin.get("recorded_at")}
+
+
 def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
     engine, runtime = cp.roots()
     ep = cp.current_episode() or ""
@@ -348,9 +368,15 @@ def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
         tail = "\n".join([x for x in lines if x.strip()][-15:])
     except OSError:
         tail = ""
+    unit_model = h3_unit_model_status(engine, ep) if ep else None
+    fallback_note = ""
+    if unit_model and unit_model.get("fallback"):
+        fallback_note = (f"H3 {unit_model.get('model')} FALLBACK from SCENE_CHUNK "
+                         f"({','.join(unit_model.get('failed_stages') or []) or '?'})")
     status = {
         "episode": ep, "stage": stage or str(ns.get("stage") or ""), "state": state, "run": run,
-        "note": " | ".join(x for x in (str(ns.get("note") or ""), fix_note) if x)[:500],
+        "note": " | ".join(x for x in (fallback_note, str(ns.get("note") or ""), fix_note) if x)[:500],
+        "h3_unit_model": unit_model,
         "final_fix_round": fix_summary,
         "blocker": (blocker_text.splitlines()[0] if blocker_text else
                     str(tick_result.get("reason") or "") if tick_result.get("action") == "AGENT" else ""),
@@ -711,7 +737,7 @@ def agent_task(cp: Any, message: str) -> tuple[bool, dict, dict]:
     return True, {"status": "QUEUED_FOR_AGENT", "heartbeat_kick": kicked}, {}
 
 
-REVIEW_FILES = ("final_cut", "contract", "timeline", "gemini_review")
+REVIEW_FILES = ("final_cut", "contract", "timeline", "gemini_review", "unit_model")
 REVIEW_EPISODE_RE = re.compile(r"E\d{2,3}")
 REVIEW_MAX_BYTES = 200 * 1024 * 1024
 REVIEW_UPLOAD_PATH = "maint-review"
@@ -784,6 +810,9 @@ def review_files(engine: Path, runtime: Path, ep: str) -> dict[str, tuple[Path |
     out["timeline"] = (timeline, timeline.name) if timeline.is_file() else (None, "NOT_FOUND")
     review = runtime / "claude_code" / ep / "final_reviewer" / "gemini_review.json"
     out["gemini_review"] = (review, f"{ep}_gemini_review.json") if review.is_file() else (None, "NOT_FOUND")
+    # the episode's H3 unit-model pin (SCENE_CHUNK / LINE_UNIT, source, any fallback; 0899 E23 2026-12-02)
+    pin = work / "preproduction" / "H3_UNIT_MODEL.json"
+    out["unit_model"] = (pin, f"{ep}_H3_UNIT_MODEL.json") if pin.is_file() else (None, "NOT_FOUND")
     return out
 
 
