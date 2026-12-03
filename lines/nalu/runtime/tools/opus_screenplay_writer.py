@@ -441,16 +441,31 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
 
 
 # ------------------------------------------------------------------------------------------------ output handling
+#: a file header the way Opus writes it: ``=== FILE: X ===`` plus the drift seen live / in replays -- any run of 3+
+#: ``=``, markdown wrappers (``#``, ``**``, backticks), a full-width colon, a path before the name (2026-12-03, 0899 E26)
+_FILE_HEAD = re.compile(r"(?mi)^[ \t>#*`]*={3,}[ \t*`]*FILE[ \t]*[:：][ \t*`]*(.+?)[ \t*`]*={3,}[ \t*`]*$")
+_FILE_END = re.compile(r"(?mi)^[ \t>#*`]*={3,}[ \t*`]*END[ \t*`]*={3,}[ \t*`]*$")
+
+
 def split_files(text: str) -> dict[str, str]:
+    """{file name: body} from the delimited answer; tolerant of header drift, a name is its basename."""
     out: dict[str, str] = {}
-    parts = re.split(r"(?m)^=== FILE: (.+?) ===\s*$", text or "")
+    parts = _FILE_HEAD.split(text or "")
     for i in range(1, len(parts), 2):
-        name = parts[i].strip()
-        body = re.split(r"(?m)^=== END ===\s*$", parts[i + 1])[0]
+        name = re.split(r"[\\/]", parts[i].strip().strip("`*'\"").strip())[-1]
+        body = _FILE_END.split(parts[i + 1])[0]
         body = re.sub(r"^\s*```[a-zA-Z]*\s*\n", "", body)
         body = re.sub(r"\n```\s*$", "\n", body.rstrip())
         out[name] = body.strip("\n") + "\n"
     return out
+
+
+def response_shape(data: dict[str, Any]) -> str:
+    """Block types, text size and stop reason of one answer (diagnostics when it cannot be used)."""
+    blocks = [c for c in data.get("content") or [] if isinstance(c, dict)]
+    kinds = ",".join(str(c.get("type")) for c in blocks) or "none"
+    out_tok = (data.get("usage") or {}).get("output_tokens")
+    return f"blocks={kinds};text_chars={len(response_text(data))};stop={data.get('stop_reason')};out_tokens={out_tok}"
 
 
 def splice_scenes(old: str, patch: str) -> str:
@@ -809,26 +824,55 @@ def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None 
     _write_json(d / "request.json", {"schema": SCHEMA, "system": system, "user": user, "info": info, "ttl": ttl,
                                       "system_sha256": hashlib.sha256(system.encode()).hexdigest(),
                                       "user_sha256": hashlib.sha256(user.encode()).hexdigest()})
-    body = request_body(system, [cached_user(user, ttl)], max_tokens=max_tokens, effort=effort, ttl=ttl)
+    # one automatic retry before the Codex fallback (2026-12-03, 0899 E26: an end_turn answer the parser could not
+    # split): an unusable answer is asked again on the cached prefix with a format reminder; a max_tokens stop gets
+    # a larger cap.  A second failure (or an HTTP error, or the budget) falls back as before.
+    messages, attempts, files, cost = [cached_user(user, ttl)], [], {}, 0.0
     t0 = time.time()
-    try:
-        data = call(body, key, post=post, sleep=sleep)
-    except WriterCallError as exc:
-        return fallback(runtime, ep, state, "write", f"HTTP:{exc}")
-    usage = data.get("usage") or {}
-    cost = credits(usage, ttl)
-    record_spend(ep, runtime, usage, cost, "opus_screenplay_writer.write")
-    text = response_text(data)
-    (d / "write_response.txt").write_text(text, encoding="utf-8")
-    state["write"].update(credits=cost, usage={k: v for k, v in usage.items() if isinstance(v, (int, float))},
-                          stop_reason=data.get("stop_reason"), elapsed_s=round(time.time() - t0, 1),
-                          chapters=info["chapters"], effort=effort, max_tokens=max_tokens)
-    if data.get("stop_reason") != "end_turn":
-        return fallback(runtime, ep, state, "write", f"STOP_REASON:{data.get('stop_reason')}")
-    files = split_files(text)
-    errors = validate(files, ep)
-    if errors:
-        return fallback(runtime, ep, state, "write", "MALFORMED:" + ";".join(errors[:6]))
+    for attempt in (1, 2):
+        body = request_body(system, messages, max_tokens=max_tokens, effort=effort, ttl=ttl)
+        try:
+            data = call(body, key, post=post, sleep=sleep)
+        except WriterCallError as exc:
+            return fallback(runtime, ep, state, "write", f"HTTP:{exc}")
+        usage = data.get("usage") or {}
+        cost = round(cost + credits(usage, ttl), 4)
+        record_spend(ep, runtime, usage, credits(usage, ttl), "opus_screenplay_writer.write")
+        text = response_text(data)
+        suffix = "" if attempt == 1 else f".{attempt}"
+        (d / f"write_response{suffix}.txt").write_text(text, encoding="utf-8")
+        _write_json(d / f"write_response{suffix}.json", {**{k: v for k, v in data.items() if k != "content"},
+                                                          "shape": response_shape(data)})
+        state["write"].update(credits=cost, usage={k: v for k, v in usage.items() if isinstance(v, (int, float))},
+                              stop_reason=data.get("stop_reason"), elapsed_s=round(time.time() - t0, 1),
+                              chapters=info["chapters"], effort=effort, max_tokens=max_tokens)
+        if data.get("stop_reason") == "max_tokens":
+            reason = "STOP_REASON:max_tokens"
+        elif data.get("stop_reason") != "end_turn":
+            reason = f"STOP_REASON:{data.get('stop_reason')}"
+        elif not text.strip():
+            reason = "NO_TEXT_BLOCK"
+        else:
+            files = split_files(text)
+            errors = validate(files, ep)
+            reason = ("MALFORMED:" + ";".join(errors[:6])) if errors else ""
+        if not reason:
+            break
+        attempts.append({"attempt": attempt, "reason": reason[:300], "shape": response_shape(data)})
+        state["write"]["attempts"] = attempts
+        save_state(runtime, ep, state)
+        if attempt == 2 or (reason.startswith("STOP_REASON:") and reason != "STOP_REASON:max_tokens"):
+            return fallback(runtime, ep, state, "write", f"{reason} [{response_shape(data)}]")
+        if reason == "STOP_REASON:max_tokens":
+            max_tokens = min(int(max_tokens * 1.5), 64000)
+        else:
+            messages = [{"role": "user", "content": [*cached_user(user, ttl)["content"], {"type": "text", "text": (
+                "（重试提醒：上一次的回答没有给出可用的文件。请直接输出四个文件的完整内容，每个文件前一行写 "
+                "`=== FILE: 文件名 ===`，最后一行写 `=== END ===`，不要输出别的解释。）")}]}]
+        worst = worst_case_credits(200, estimate_tokens(system + user), max_tokens, ttl)
+        if float(state.get("credits_total") or 0) + worst > cap:
+            return fallback(runtime, ep, state, "write", f"{reason} (retry over budget)")
+        status_note(runtime, f"{ep} 写手 {MODEL} 第 1 稿不可用（{reason[:120]}），自动重试一次")
     scripts = scripts_dir(engine)
     scripts.mkdir(parents=True, exist_ok=True)
     names = [n.format(ep=ep) for n in FILES]

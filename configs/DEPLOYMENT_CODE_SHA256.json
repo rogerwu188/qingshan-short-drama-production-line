@@ -949,7 +949,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/opus_screenplay_writer.py",
-      "sha256": "29ab92698fef5f0de24404b722e647edb09697a5a531c967db3b2cfb490225dd"
+      "sha256": "71bcc7ef6396c28bef828d9c5dc0daf9daa620ad8307ac652c2da72b8692cee7"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -9289,7 +9289,7 @@
     },
     {
       "path": "tools/tests/test_opus_screenplay_writer.py",
-      "sha256": "c7cfa1d9dadc6b09cd44748a9a6e6aadce8de45fb334d4e355f16c041905c7e5"
+      "sha256": "b49eff508ecf0c44bb8264eb74bf80cbdd4964eb4f7c102b1e8b008e47bd550f"
     },
     {
       "path": "tools/tests/test_original_identity_asset_types.py",

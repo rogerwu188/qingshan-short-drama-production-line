@@ -196,13 +196,55 @@ def test_a_bad_request_is_not_retried(env):
 @pytest.mark.parametrize("text,stop,code", [
     ("=== FILE: E25_OUTLINE.md ===\n# only an outline\n=== END ===\n", "end_turn", "MALFORMED"),
     (None, "max_tokens", "STOP_REASON:max_tokens"),
+    ("", "end_turn", "NO_TEXT_BLOCK"),
 ])
-def test_malformed_or_truncated_output_falls_back(env, text, stop, code):
-    out = _write(env, Recorder(_response(text or _files_text(), stop=stop)))
-    assert out["status"] == "FALLBACK" and code in out["reason"]
+def test_malformed_or_truncated_output_falls_back_after_one_retry(env, text, stop, code):
+    post = Recorder(_response(text if text is not None else _files_text(), stop=stop),
+                    _response(text if text is not None else _files_text(), stop=stop))
+    out = _write(env, post)
+    assert out["status"] == "FALLBACK" and code in out["reason"] and "blocks=" in out["reason"]
+    assert len(post.bodies) == 2
     assert not (env["scripts"] / f"{EP}_SCREENPLAY.md").exists()
-    # the call was paid: it is still on the episode's ledger
+    # both calls were paid: they are on the episode's ledger
     assert llm_spend.episode_llm_spend(EP, env["runtime"], use_rollouts=False)["llm_writer_credits"] > 0
+    state = json.loads((w.writer_dir(env["runtime"], EP) / "state.json").read_text(encoding="utf-8"))
+    assert [a["attempt"] for a in state["write"]["attempts"]] == [1, 2]
+
+
+def test_an_unusable_answer_is_retried_once_on_the_cached_prefix(env):
+    thinking_only = {"content": [{"type": "thinking", "thinking": "..."}], "stop_reason": "end_turn",
+                     "usage": {"input_tokens": 9000, "cache_creation_input_tokens": 40000, "output_tokens": 900}}
+    post = Recorder(thinking_only, _response(_files_text()))
+    out = _write(env, post)
+    assert out["status"] == "OK" and len(post.bodies) == 2
+    first, second = post.bodies
+    assert second["system"] == first["system"]
+    assert second["messages"][0]["content"][0] == first["messages"][0]["content"][0]  # cache hit on the prefix
+    assert "=== FILE:" in second["messages"][0]["content"][-1]["text"]
+    assert (env["scripts"] / f"{EP}_SCREENPLAY.md").is_file()
+    state = json.loads((w.writer_dir(env["runtime"], EP) / "state.json").read_text(encoding="utf-8"))
+    assert state["write"]["attempts"][0]["reason"] == "NO_TEXT_BLOCK"
+
+
+def test_a_max_tokens_stop_retries_with_a_larger_cap(env):
+    post = Recorder(_response(_files_text()[:500], stop="max_tokens"), _response(_files_text()))
+    out = _write(env, post)
+    assert out["status"] == "OK"
+    assert post.bodies[1]["max_tokens"] == int(post.bodies[0]["max_tokens"] * 1.5)
+
+
+def test_a_refusal_is_not_retried(env):
+    post = Recorder(_response("", stop="refusal"))
+    out = _write(env, post)
+    assert out["status"] == "FALLBACK" and "STOP_REASON:refusal" in out["reason"] and len(post.bodies) == 1
+
+
+def test_split_files_tolerates_header_drift():
+    text = ("前言\n**=== FILE: E26_OUTLINE.md ===**\na\n=============== FILE：workflow/x/E26_SCREENPLAY.md "
+            "===============\n```markdown\nb\n```\n### === FILE: `E26_CAST_PROPS.yaml` ===\nc\n**=== END ===**\ntail\n")
+    assert w.split_files(text) == {"E26_OUTLINE.md": "a\n", "E26_SCREENPLAY.md": "b\n", "E26_CAST_PROPS.yaml": "c\n"}
+    assert w.split_files(_files_text()).keys() == {"SERIES_CARD.yaml", f"{EP}_OUTLINE.md", f"{EP}_SCREENPLAY.md",
+                                                   f"{EP}_CAST_PROPS.yaml"}
 
 
 def test_writer_model_switch(env, monkeypatch):
