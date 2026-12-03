@@ -427,6 +427,16 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual(rj.load_job(self.runtime)["deliveries"]["E01"]["sha256"], sha(b"repaired"))
         self.assertEqual(len(self.uploads), 2)
 
+    def test_failed_redraw_is_retried_up_to_three_attempts(self):
+        _write(self.runtime / "briefs" / "E01_PRODUCTION_BRIEF.json", json.dumps({"title": "守夜人老高"}))
+        job = {**rj.load_job(self.runtime), "language": "en", "title": "守夜人老高", "display_title": "The Night Guard"}
+        rec = rj._assembly(self.engine, "E01") / rj.REPAIR_FILE.format(ep="E01")
+        with mock.patch.dict(os.environ, {"NALU_WORK_ROOT": str(self.engine / "workflow" / "nalu")}):
+            rj.write_json(rec, {"status": "FAILED", "display_title": "The Night Guard"})  # pre-attempts record = 1
+            self.assertTrue(rj.title_repair_needed(self.engine, self.runtime, job, "E01"))
+            rj.write_json(rec, {"status": "FAILED", "display_title": "The Night Guard", "attempts": 3})
+            self.assertEqual(rj.title_repair_needed(self.engine, self.runtime, job, "E01"), "")
+
     def test_right_title_is_not_redrawn(self):
         _write(self.runtime / "briefs" / "E01_PRODUCTION_BRIEF.json", json.dumps({"title": "The Last Ferry"}))
         job = rj.load_job(self.runtime)
