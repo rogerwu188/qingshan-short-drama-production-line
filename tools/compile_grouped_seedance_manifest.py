@@ -574,7 +574,7 @@ def prompt_text(unit: dict[str, Any], memory_rules: list[dict[str, Any]] | None 
     resolution = str(unit.get("resolution") or "720p")
     aspect_ratio = str(unit.get("aspect_ratio") or "9:16")
     lines = [
-        f"【视频任务】{unit['duration_seconds']}秒，竖屏{aspect_ratio}，{resolution}，{model_display_name(model)}；写实古装悬疑剧。",
+        f"【视频任务】{unit['duration_seconds']}秒，{'横屏' if aspect_ratio == '16:9' else '竖屏'}{aspect_ratio}，{resolution}，{model_display_name(model)}；写实古装悬疑剧。",
         f"【天气硬合同】weather={weather}",
         "【场景与人物】" + "；".join(scene_parts) + "。使用随任务传入的参考图保持人物面孔、服装、场景和道具一致。",
         "【服装身份硬合同】" + wardrobe_line,
@@ -980,7 +980,9 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
             raise ValueError(f"{unit_id} contains forbidden model: {model}")
         if resolution not in NATIVE_VIDEO_MODEL_RESOLUTIONS[model]:
             raise ValueError(f"{unit_id} contains non-native resolution {resolution} for {model}")
-        if aspect_ratio != "9:16":
+        # 9:16 everywhere; 16:9 only on MiniMax-H3 (owner 2026-12-02 landscape support, fixed per series by
+        # lines/nalu/runtime/tools/nalu_video_model.py)
+        if aspect_ratio != "9:16" and not (aspect_ratio == "16:9" and model == "MiniMax-H3"):
             raise ValueError(f"{unit_id} must remain vertical 9:16")
         prompt_specs = [row.get("prompt_spec") or {} for row in shots]
         for spec in prompt_specs:

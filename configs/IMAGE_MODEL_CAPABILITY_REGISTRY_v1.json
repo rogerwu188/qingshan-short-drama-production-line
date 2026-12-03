@@ -49,7 +49,8 @@
       },
       "provider_limits": {
         "aspect_ratio_values": [
-          "9:16"
+          "9:16",
+          "16:9"
         ],
         "resolution_values": [
           "1K",
@@ -84,7 +85,8 @@
       },
       "provider_limits": {
         "aspect_ratio_values": [
-          "9:16"
+          "9:16",
+          "16:9"
         ],
         "resolution_values": [
           "1K",
