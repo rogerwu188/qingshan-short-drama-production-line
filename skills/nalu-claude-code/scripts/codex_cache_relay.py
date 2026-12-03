@@ -7,6 +7,13 @@ it, a 23-minute one kept it).  ``prompt_cache_retention: "24h"`` kept the cache 
 no cache-write fee, and adds nothing when the request carries its own ``instructions`` (Codex always does).  The
 Codex CLI cannot send that field (it sends ``prompt_cache_key`` only), so this relay adds it.
 
+Measured catch (0899 E24/E25 and a direct probe, 2026-12-03): on HopsAPI a hit on the 24 h cache is capped at exactly
+92% of the input (20764 / 22570 cached, two 24 h calls; a default call after a 24 h one is capped too; a 24 h call
+after default ones misses completely), so every Codex step pays 8% uncached -- E25: 8.3M of its 10.6M uncached tokens.
+The default retention gives 99% on back-to-back calls, but calls minutes apart hit or miss at random (4- and 8-minute
+probes, touched or not), so neither turning the field off nor keep-warm touches is reliably cheaper.  The lever is on
+the provider side (lift the 92% cap); keep the field until then.
+
 What it does, and nothing more:
 * listens on 127.0.0.1 only; forwards every request to the provider base URL unchanged, except that a JSON
   ``POST .../responses`` body without ``prompt_cache_retention`` gets ``"prompt_cache_retention": "24h"``;

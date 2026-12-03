@@ -1181,7 +1181,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_cache_relay.py",
-      "sha256": "c9bc2550d347ac9c5866c5419fe94e5ce44559cae10d6496c818b81ebe962ea2"
+      "sha256": "131d3074d777eff49dffc1aae863eb12727c227874b57d68cf94b4f13961a43e"
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
@@ -1213,7 +1213,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/fleet_sync.py",
-      "sha256": "06e6e334400e6296a807b50de8ba8a461de120d63d825cde3a0fd1c79ece930e"
+      "sha256": "3f030bd60fedc011045cd14ca4eb9c00b6d369fe001011b8f700acd7db470c79"
     },
     {
       "path": "skills/nalu-claude-code/scripts/heartbeat_kick.py",
@@ -9085,7 +9085,7 @@
     },
     {
       "path": "tools/tests/test_nalu_llm_cost_cuts.py",
-      "sha256": "9226db15ebabb6e59a0cf302ae37c86de8abb802e61db59d966d771573f090fd"
+      "sha256": "1cc22d794b4006c50d0eecffe8d2b9ea20599e5b704eba1668d494a3025c74e5"
     },
     {
       "path": "tools/tests/test_nalu_media_tools.py",
