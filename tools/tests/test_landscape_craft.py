@@ -128,7 +128,7 @@ class LandscapeKeyframeAndLabTest(unittest.TestCase):
         spec = {"dialogue": "阿瓦：你来晚了。"}
         contract = {"character_entities": []}
         portrait = bkm.keyframe_eyeline({}, role, spec, ["A", "B"], contract)
-        self.assertEqual(portrait, cgp.keyframe_eyeline_line("阿瓦", "right", "阿本"))
+        self.assertEqual(portrait, cgp.keyframe_eyeline_line("阿瓦", "right", "阿本", listener_in_frame=True))
         landscape = bkm.keyframe_eyeline({}, role, spec, ["A", "B"], contract, aspect="16:9")
         self.assertTrue(landscape.startswith(portrait))
         self.assertIn("站位（横屏 16:9）：阿瓦在画面左侧", landscape)
