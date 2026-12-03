@@ -461,3 +461,45 @@ class EngineAddedCastRowTest(unittest.TestCase):
         self.assertEqual((row["life_state"], row["character"], row["face_visibility"]), ("dead", "Z", "SOFT_PROFILE"))
         self.assertEqual(row["wardrobe_garments"], {"outer_layer": "robe"})
         self.assertEqual(hc.cast_row_for(shots, "CHAR-Q", shots[0])["life_state"], "alive")
+
+
+class RenderedSpaceAndReactionTest(unittest.TestCase):
+    """0899 E25 S5 (2026-12-03): the renderer wrote a raw Python dict for a per-listener reaction map and called any
+    shot with three faces "everyone at the table", whatever the blocking was."""
+
+    def _render_first_chunk(self, contract: dict) -> str:
+        eng = compiled()["eng"]
+        cfg = sl.arm_config(FIXTURE, FIXTURE / "none")
+        row = hc.plan_chunks(contract["shots"])[0]
+        unit, plan, _ = sl.lab_chunk_unit(contract, row, cfg, eng["english_schema"])
+        text, receipt = eng["renderer"].render_h3_prompt(unit, plan)
+        self.assertEqual(receipt["status"], "PASS")
+        return text
+
+    def test_reaction_map_is_written_per_listener_in_the_shot(self):
+        contract = copy.deepcopy(compiled()["contract"])
+        shot = next(s for s in contract["shots"] if s["shot_id"] == "LAB-S03-01")
+        shot["prompt_spec"].setdefault("action", {})["listener_reaction_en"] = {
+            "CHAR-ASHI": "her right hand stops turning the prayer beads", "CHAR-NOT-HERE": "he nods twice"}
+        text = self._render_first_chunk(contract)
+        self.assertNotIn("{'", text)
+        self.assertNotIn("CHAR-", text)
+        self.assertIn("her right hand stops turning the prayer beads", text)
+        self.assertNotIn("he nods twice", text)
+
+    def test_reaction_map_helper(self):
+        labels = {"CHAR-A": "Alpha", "CHAR-B": "Beta"}
+        got = hc._listener_reactions({"CHAR-B": "Beta looks away", "Alpha": "grips the cup", "CHAR-Z": "leaves"},
+                                     ["CHAR-A", "CHAR-B"], labels)
+        self.assertEqual(got, ["Alpha: grips the cup", "Beta looks away"])
+        self.assertEqual(hc._listener_reactions("Beta looks away", ["CHAR-A"], labels), ["Beta looks away"])
+        self.assertEqual(hc._listener_reactions(None, ["CHAR-A"], labels), [])
+
+    def test_three_faces_are_named_not_seated_at_a_table(self):
+        contract = copy.deepcopy(compiled()["contract"])
+        shot = next(s for s in contract["shots"] if s["shot_id"] == "LAB-S03-01")
+        donor = next(r for s in contract["shots"] for r in s["prompt_spec"]["cast"] if r["character_id"] == "CHAR-CHENQI")
+        shot["prompt_spec"]["cast"].append(dict(copy.deepcopy(donor), face_visibility="FRONT_FACE_VISIBLE"))
+        text = self._render_first_chunk(contract)
+        self.assertNotIn("everyone at the table", text)
+        self.assertRegex(text, r"of [^.\n]+, [^.\n]+ and [^.\n]+")
