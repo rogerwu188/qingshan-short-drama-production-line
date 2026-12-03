@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2689,
+  "file_count": 2690,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -717,7 +717,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_burnin_subtitles.py",
-      "sha256": "749ba94f6445f1f9d738dc6e0d6e688a092b746a79003fc054dd9ad93237e158"
+      "sha256": "0f4ffb09174bc8de9c67ef2d29cedc20b75cb849eeec916215f09565a84db296"
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
@@ -901,7 +901,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_opening_title.py",
-      "sha256": "fd7641af95471d560097615f43615868a5633855ec91965631ec80eeab376813"
+      "sha256": "01cc9fe43b753c39e6e060640cd6bc0228a1f62a4285bcb8f8cb72dd1c69297d"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_paths.py",
@@ -909,7 +909,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "120f3a06c0889522eaf2a20bdccc799762fa14eca3a0b4da60057c24e146dd80"
+      "sha256": "89c144048d3cd0ae2d38f990e70177d4a08c4b73c0455d3ef78921108cf346b5"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1229,7 +1229,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/make_endcard.py",
-      "sha256": "bda8f0f4c56a0e263839aceb02652870031410edc227b6663d1702f16175eb39"
+      "sha256": "8dd67bc44e8bb7d620dac0d2000375f0d4c35ee6d513a4ac871503c8225433d2"
     },
     {
       "path": "skills/nalu-claude-code/scripts/plan_compile.sh",
@@ -1257,7 +1257,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_job.py",
-      "sha256": "b99d34f11f2f61700001937471b6cd35db0640249f2886afa669dea55f9485f2"
+      "sha256": "989338ff07192f2b61b29c47388147459822f9f9c77c50a45414adf5c998700c"
     },
     {
       "path": "skills/nalu-claude-code/scripts/self_update.sh",
@@ -1313,7 +1313,7 @@
     },
     {
       "path": "tools/ad_tail_package.py",
-      "sha256": "d7fb2cb2c0464e2aa3307b1a6170ecd32bea25343ac6045815f9160e7dfbffba"
+      "sha256": "59b0f87eadd92d21382ce7bef5e58208305fad7e3aba9edbdc5d45df60808640"
     },
     {
       "path": "tools/adaptation_policy.py",
@@ -8756,6 +8756,10 @@
       "sha256": "32874c295826b0e456e16e294c4bba57615df81724467fac3ffda6571a92a5d9"
     },
     {
+      "path": "tools/tests/test_keyframe_listener_in_frame.py",
+      "sha256": "5ea5eb48f3891b491589d97e4a085a613edee8342ef43b12e6768946e6f8cc60"
+    },
+    {
       "path": "tools/tests/test_keyframe_output_identity_gate.py",
       "sha256": "7f8a5fbba456aafb65a6ed6f916907d82e483edeb1baed8c8d4fd35ce8f37cb5"
     },
@@ -9653,7 +9657,7 @@
     },
     {
       "path": "tools/tests/test_roan_job.py",
-      "sha256": "d26906e6df57cd0edfdafa9e106cc413810e889452eec136d30f036c69867923"
+      "sha256": "1fbf8c7c1a697d7786c9009923cfe55593b90a7b48fb25e6a6421745b3abfd66"
     },
     {
       "path": "tools/tests/test_role_line_secondary_action.py",

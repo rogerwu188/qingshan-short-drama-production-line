@@ -560,6 +560,7 @@ def start_job(cp: Any, payload: dict[str, Any], *, opener: Callable | None = Non
         return False, {**result, "error": f"RUNTIME_SETUP_FAILED:{str(exc)[:300]}"}
     job["cast_files"] = src.pop("cast_files")
     result["sources"] = src
+    job["display_title"] = display_title(job, read_script(files.get("script")))
     record = {"schema": SCHEMA, **{k: v for k, v in job.items() if k not in ("script", "cast")},
               "script_sha256": job["script"]["sha256"], "status": "ACTIVE", "started_at": now_iso(),
               "parked_series": park["archive"], "parked_title": park["series_title"],
@@ -627,6 +628,254 @@ def stop_job(cp: Any, payload: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
     return True, {"status": "STOPPED", "episode": ep, "stopped": len(stopped.get("stopped") or [])}
 
 
+# ------------------------------------------------------------------------------------------------ title
+CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]")
+LATIN_TITLE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9 '’&:,.!?\-]{1,70}$")
+TITLE_LABEL_RE = re.compile(r"^\s*(?:english\s+title|title|剧名|英文剧名|英文名)\s*[:：]\s*(.+?)\s*$", re.IGNORECASE)
+NOT_A_TITLE_RE = re.compile(r"^(?:episode|ep\.?|scene|int\.|ext\.|act|chapter|part|logline|synopsis|cast|"
+                            r"characters?|fade|cut|written by|by)\b", re.IGNORECASE)
+
+
+def read_script(path: Any) -> str:
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace")[:4000] if path else ""
+    except OSError:
+        return ""
+
+
+def _tidy_title(text: str) -> str:
+    text = text.strip().strip("《》\"'“”「」*#_ ").strip()
+    if text.isupper():  # THE NIGHT GUARD -> The Night Guard
+        small = {"a", "an", "the", "of", "in", "on", "at", "to", "and", "or", "for"}
+        words = text.lower().split()
+        text = " ".join(w if i and w in small else w[:1].upper() + w[1:] for i, w in enumerate(words))
+    return text
+
+
+def display_title(job: dict[str, Any], script: str = "") -> str:
+    """The series title drawn on screen (opening title, end card) in the order's language (SD-BUG-1 2026-12-03:
+    job_21be8248, an en order, carried the Chinese title 守夜人老高 guessed from 中文剧名：《…》 while the script's own
+    first line is THE NIGHT GUARD).  An en order whose title has CJK characters (or is only the job id) takes the
+    script's English title: a ``Title:`` / ``English title:`` line, else the first Latin-only line of the script head;
+    without one the order title stays (the renderers' glyph fallback then draws it in a CJK face)."""
+    title = str(job.get("title") or "").strip()
+    if job.get("language") != "en" or (title and title != job.get("job_id") and not CJK_RE.search(title)):
+        return title
+    lines = [ln.strip() for ln in (script or "").splitlines()[:40] if ln.strip()]
+    for ln in lines:
+        m = TITLE_LABEL_RE.match(ln)
+        if m and LATIN_TITLE_RE.match(_tidy_title(m.group(1))):
+            return _tidy_title(m.group(1))
+    for ln in lines[:12]:
+        cand = _tidy_title(ln)
+        if LATIN_TITLE_RE.match(cand) and not NOT_A_TITLE_RE.match(cand) and len(cand.split()) <= 8:
+            return cand
+    return title
+
+
+def ensure_display_title(runtime: Path, job: dict[str, Any]) -> str:
+    """A job started before display_title existed gets it from its delivered script (written once)."""
+    if "display_title" in job:
+        return str(job.get("display_title") or "")
+    script = Path(runtime) / "sources" / slug(job.get("title") or "") / "delivered" / "script.txt"
+    job["display_title"] = display_title(job, read_script(script))
+    write_json(job_path(runtime), job)
+    if job["display_title"] != job.get("title"):
+        note(runtime, f"ROAN 订单 {job.get('job_id')} 画面剧名改为「{job['display_title']}」（订单语言 {job.get('language')}；"
+                      f"订单标题「{job.get('title')}」）")
+    return job["display_title"]
+
+
+# ------------------------------------------------------------------------------------------------ card repair
+CARD_SECONDS = 3.0
+REPAIR_FILE = "{ep}_ROAN_TITLE_REPAIR.json"
+
+
+def _engine_tools(engine: Path) -> None:
+    for d in (engine / "lines" / "nalu" / "runtime" / "tools", engine / "skills" / "nalu-claude-code" / "scripts"):
+        if str(d) not in sys.path:
+            sys.path.insert(0, str(d))
+
+
+def _assembly(engine: Path, ep: str) -> Path:
+    return Path(os.environ.get("NALU_WORK_ROOT") or engine / "workflow" / "nalu") / ep / "assembly"
+
+
+def title_repair_needed(engine: Path, runtime: Path, job: dict[str, Any], ep: str) -> str:
+    """Why this finished episode's on-screen titles must be redrawn ('' = they are right).
+
+    A card rendered by the glyph-checked make_endcard leaves ``<EP>_endcard_3s_*.json``: it is right when its title
+    is the job's display title.  An older card (no sidecar) is wrong when the brief title it drew differs from the
+    display title, or the end-card font of its language lacks a glyph of it (the tofu of SD-BUG-1)."""
+    want = str(job.get("display_title") or job.get("title") or "")
+    asm = _assembly(engine, ep)
+    repaired = read_json(asm / REPAIR_FILE.format(ep=ep))
+    if repaired.get("status") in ("APPLIED", "FAILED") and repaired.get("display_title") == want:
+        return ""
+    for name in (f"{ep}_endcard_3s_9x16.json", f"{ep}_endcard_3s_16x9.json"):
+        side = read_json(asm / name)
+        if side:
+            return "" if str(side.get("title") or "") == want else f"CARD_TITLE:{side.get('title')}"
+    brief = read_json(Path(runtime) / "briefs" / f"{ep}_PRODUCTION_BRIEF.json")
+    drawn = str(brief.get("title") or "")
+    if not drawn:
+        return ""
+    if drawn != want:
+        return f"BRIEF_TITLE:{drawn}"
+    try:
+        _engine_tools(engine)
+        import make_endcard  # noqa: PLC0415
+        import text_glyphs  # noqa: PLC0415
+        font = make_endcard.resolve_font(str(job.get("language") or "zh"))
+        return "" if font and text_glyphs.covers(font, drawn) else "TITLE_GLYPHS_MISSING"
+    except (Exception, SystemExit):  # noqa: BLE001
+        return ""
+
+
+def _probe(path: Path, stream: bool = False) -> tuple[int, int, float]:
+    """(width, height, seconds): the container duration, or the video stream's with ``stream``."""
+    import nalu_media_tools as media  # noqa: PLC0415
+    out = subprocess.run([media.require_ffprobe(), "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "stream=width,height,duration:format=duration", "-of", "json", str(path)],
+                         capture_output=True, text=True, timeout=60).stdout
+    data = json.loads(out or "{}")
+    st = (data.get("streams") or [{}])[0]
+    seconds = float((st.get("duration") if stream else None) or (data.get("format") or {}).get("duration") or 0)
+    return int(st.get("width") or 0), int(st.get("height") or 0), seconds
+
+
+def _looks_like_card(ffmpeg: str, cut: Path, at: float, width: int, height: int) -> bool:
+    """The studio card is a flat near-black frame: its four corners read as BACKGROUND (14,12,10)."""
+    try:
+        raw = subprocess.run([ffmpeg, "-v", "error", "-ss", f"{at:.3f}", "-i", str(cut), "-frames:v", "1",
+                              "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if len(raw) < width * height * 3:
+        return False
+    corners = [(8, 8), (width - 9, 8), (8, height - 9), (width - 9, height - 9)]
+    for x, y in corners:
+        i = (y * width + x) * 3
+        if max(abs(raw[i] - 14), abs(raw[i + 1] - 12), abs(raw[i + 2] - 10)) > 24:
+            return False
+    return True
+
+
+def _card_start(ffmpeg: str, cut: Path, video_seconds: float, fps: float = 24.0) -> float:
+    """The first frame of the trailing flat card (scanned 1/fps-wise around video end - 3 s); end - 3 s if unsure."""
+    t0 = max(0.0, video_seconds - CARD_SECONDS - 0.35)
+    try:
+        raw = subprocess.run([ffmpeg, "-v", "error", "-ss", f"{t0:.3f}", "-i", str(cut), "-t", "0.7",
+                              "-vf", f"fps={fps},crop=8:8:8:8,scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                             capture_output=True, timeout=120).stdout
+    except (OSError, subprocess.SubprocessError):
+        return video_seconds - CARD_SECONDS
+    flat = [max(abs(raw[i] - 14), abs(raw[i + 1] - 12), abs(raw[i + 2] - 10)) <= 24 for i in range(0, len(raw) - 2, 3)]
+    for k in range(len(flat)):
+        if all(flat[k:]):
+            return round(t0 + k / fps, 3)
+    return video_seconds - CARD_SECONDS
+
+
+def repair_titles(cp: Any, job: dict[str, Any], ep: str, cut: Path, reason: str) -> dict[str, Any]:
+    """Redraw the opening title and the end card of a finished cut with the display title and a glyph-checked font
+    (system code, free, no model).  The picture is re-encoded only under the two overlays; audio is copied and the
+    duration is unchanged.  The original cut is kept as ``<assembly>/<EP>_title_repair/<cut stem>.pre_title_repair.mp4``.  Never raises."""
+    engine, runtime = cp.roots()
+    asm = _assembly(engine, ep)
+    title = str(job.get("display_title") or job.get("title") or "")
+    rec: dict[str, Any] = {"schema": "nalu.roan_title_repair.v1", "episode": ep, "job_id": job.get("job_id"),
+                           "display_title": title, "reason": reason, "cut": str(cut), "at": now_iso(),
+                           "warnings": []}
+    try:
+        _engine_tools(engine)
+        import make_endcard  # noqa: PLC0415
+        import nalu_media_tools as media  # noqa: PLC0415
+        import nalu_opening_title as opening  # noqa: PLC0415
+        ffmpeg = media.require_ffmpeg()
+        language = str(job.get("language") or "zh")
+        width, height, dur = _probe(cut)
+        rec.update(sha256_before=_sha(cut), seconds=dur)
+        work = asm / f"{ep}_title_repair"
+        work.mkdir(parents=True, exist_ok=True)
+        brief = opening.load_brief(Path(runtime), ep)
+        _series, episode_line = opening.title_lines(brief, ep, language)
+        inputs: list[str] = ["-i", str(cut)]
+        graph: list[str] = []
+        last = "0:v"
+        # opening title: the pre-title subtitled picture's first seconds with the new title over them
+        pre = asm / f"{ep}_picture_native_subbed.mp4"
+        if pre.is_file() and abs(_probe(pre)[2] - (dur - CARD_SECONDS)) <= 0.5:
+            head = work / "pre_title_head.mp4"
+            subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(pre), "-t", f"{opening.TITLE_SECONDS + 0.5:.2f}",
+                            "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", "-an",
+                            str(head)], check=True, capture_output=True, timeout=600)
+            info = opening.apply_opening_title(runtime_root=Path(runtime), episode=ep, language=language,
+                                               source=head, out=work / "titled_head.mp4")
+            rec["opening_title"] = {k: info.get(k) for k in ("status", "reason", "series_title", "font",
+                                                              "glyph_warnings")}
+            rec["warnings"] += info.get("glyph_warnings") or []
+            if info.get("status") == "APPLIED":
+                inputs += ["-i", str(work / "titled_head.mp4")]
+                graph.append(f"[0:v][1:v]overlay=0:0:eof_action=pass:"
+                             f"enable='lte(t,{opening.TITLE_SECONDS:.2f})'[t]")
+                last = "t"
+            elif info.get("status") == "SKIPPED":  # title undrawable: the untitled picture, never tofu
+                inputs += ["-i", str(head)]
+                graph.append(f"[0:v][1:v]overlay=0:0:eof_action=pass:"
+                             f"enable='lte(t,{opening.TITLE_SECONDS:.2f})'[t]")
+                last = "t"
+        else:
+            rec["warnings"].append(f"OPENING_TITLE_NOT_REDRAWN:PRE_TITLE_PICTURE_MISSING:{pre.name}")
+        # end card: the last 3 s, when they are the flat studio card
+        start = max(0.0, dur - CARD_SECONDS)
+        if _looks_like_card(ffmpeg, cut, start + 1.5, width, height):
+            start = _card_start(ffmpeg, cut, _probe(cut, stream=True)[2])
+            png = work / "endcard.png"
+            report: dict[str, Any] = {}
+            make_endcard.render_png(title, episode_line, language, make_endcard.resolve_font(language), png,
+                                    aspect="16:9" if width > height else "9:16", report=report)
+            png.with_suffix(".json").write_text(json.dumps({**report, "title": title}, ensure_ascii=False, indent=2),
+                                                encoding="utf-8")
+            rec["endcard"] = {"lines": report.get("lines"), "start": round(start, 3)}
+            rec["warnings"] += report.get("warnings") or []
+            idx = len(inputs) // 2
+            inputs += ["-loop", "1", "-i", str(png)]
+            graph.append(f"[{idx}:v]scale={width}:{height}[card];[{last}][card]overlay=0:0:shortest=1:"
+                         f"enable='gte(t,{start - 0.005:.3f})'[c]")
+            last = "c"
+        else:
+            rec["warnings"].append("END_CARD_NOT_REDRAWN:LAST_SECONDS_ARE_NOT_THE_STUDIO_CARD")
+        if last == "0:v":
+            rec["status"] = "FAILED"
+            rec["error"] = "NOTHING_TO_REDRAW"
+            return rec
+        out = work / f"{ep}_title_repaired.mp4"
+        graph[-1] = graph[-1].rsplit("[", 1)[0] + ",format=yuv420p[v]"
+        subprocess.run([ffmpeg, "-v", "error", "-y", *inputs, "-filter_complex", ";".join(graph), "-map", "[v]",
+                        "-map", "0:a?", "-t", f"{dur:.3f}", "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+                        "-pix_fmt", "yuv420p", "-r", "24", "-c:a", "copy", "-movflags", "+faststart", str(out)],
+                       check=True, capture_output=True, timeout=1800)
+        new_dur = _probe(out)[2]
+        if abs(new_dur - dur) > 0.15:
+            rec.update(status="FAILED", error=f"DURATION_CHANGED:{dur:.2f}->{new_dur:.2f}")
+            return rec
+        backup = work / f"{cut.stem}.pre_title_repair.mp4"
+        if not backup.exists():
+            shutil.copy2(cut, backup)
+        shutil.copy2(out, cut)
+        rec.update(status="APPLIED", sha256_after=_sha(cut), backup=str(backup))
+        return rec
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 -- the cut is delivered as it is
+        rec.update(status="FAILED", error=f"{type(exc).__name__}:{str(exc)[:300]}")
+        return rec
+    finally:
+        try:
+            write_json(asm / REPAIR_FILE.format(ep=ep), rec)
+        except OSError:
+            pass
+
+
 # ------------------------------------------------------------------------------------------------ delivery
 def _duration(path: Path) -> float | None:
     probe = shutil.which("ffprobe")
@@ -675,7 +924,8 @@ def _expired(stamp: Any, now: float) -> bool:
         return False
 
 
-def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None = None) -> dict[str, Any] | None:
+def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None = None,
+                 repairer: Callable | bool | None = None, title_fixer: Callable | None = None) -> dict[str, Any] | None:
     """Upload at most one finished, not yet (validly) uploaded episode of the active job.  Never raises."""
     try:
         engine, runtime = cp.roots()
@@ -683,6 +933,7 @@ def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None
         if not job:
             return None
         now = time.time() if now is None else now
+        ensure_display_title(runtime, job)
         deliveries = job.setdefault("deliveries", {})
         received = set(job.get("received") or [])
         for sess in sorted((runtime / "claude_code").glob("*/session.json"), key=lambda p: ep_number(p.parent.name)):
@@ -698,6 +949,11 @@ def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None
             cut, held = finished_cut(cp, ep)
             if cut is None:
                 continue
+            why = (repairer or title_repair_needed)(engine, runtime, job, ep) if repairer is not False else ""
+            if why:  # SD-BUG-1: redraw a wrong / tofu title before (re-)delivery; the new sha uploads as a new version
+                fixed = (title_fixer or repair_titles)(cp, job, ep, cut, why)
+                note(runtime, f"ROAN {ep} 片头/片尾剧名重画（{why}）：{fixed.get('status')}"
+                              f"{'，' + str(fixed.get('error')) if fixed.get('error') else ''}")
             size = cut.stat().st_size
             if size > MAX_CUT_BYTES:
                 deliveries[ep] = {"error": f"TOO_LARGE:{size}"}

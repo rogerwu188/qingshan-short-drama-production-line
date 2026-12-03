@@ -11816,6 +11816,8 @@ def s7_opening_title(ctx: Ctx, res: StageResult, picture: Path) -> Path:
                                       language=ctx_language(ctx), source=picture, out=out,
                                       render_style=ctx_render_style(ctx))
     res.details["opening_title"] = info
+    if info.get("glyph_warnings"):
+        res.details.setdefault("warnings", []).extend(info["glyph_warnings"])
     if info.get("status") == "APPLIED":
         return out
     ctx.say(f"   -- opening title {info.get('status')}: {info.get('reason')}")
@@ -11847,12 +11849,15 @@ def s7_episode_endcard(ctx: Ctx, res: StageResult) -> Path | None:
         import make_endcard as _endcard
         font = _endcard.resolve_font(language)
         out.parent.mkdir(parents=True, exist_ok=True)
+        glyphs: dict[str, Any] = {}  # SD-BUG-1: per-line font + glyph-coverage warnings (never blocks)
         if landscape:  # 1280x720 card for a 16:9 series (2026-12-02)
             _endcard.make(series, episode_line, language, font, out.with_suffix(".png"), out,
-                          ffmpeg=_media.require_ffmpeg(), aspect="16:9")
+                          ffmpeg=_media.require_ffmpeg(), aspect="16:9", report=glyphs)
         else:
             _endcard.make(series, episode_line, language, font, out.with_suffix(".png"), out,
-                          ffmpeg=_media.require_ffmpeg())
+                          ffmpeg=_media.require_ffmpeg(), report=glyphs)
+        if glyphs.get("warnings"):
+            res.details.setdefault("warnings", []).extend(glyphs["warnings"])
     except (Exception, SystemExit) as exc:  # noqa: BLE001 -- fall back to the global card
         res.details["episode_endcard"] = {"status": "FAILED", "reason": f"{type(exc).__name__}:{exc}"}
         return None
@@ -11860,7 +11865,8 @@ def s7_episode_endcard(ctx: Ctx, res: StageResult) -> Path | None:
         res.details["episode_endcard"] = {"status": "FAILED", "reason": "NO_OUTPUT"}
         return None
     res.details["episode_endcard"] = {"status": "APPLIED", "asset": str(out), "title": series,
-                                      "subtitle": episode_line, "language": language}
+                                      "subtitle": episode_line, "language": language,
+                                      "glyph_lines": glyphs.get("lines"), "glyph_warnings": glyphs.get("warnings")}
     return out
 
 

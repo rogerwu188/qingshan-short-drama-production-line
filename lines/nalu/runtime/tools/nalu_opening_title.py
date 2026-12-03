@@ -43,12 +43,32 @@ def brief_path(runtime_root: Path, episode: str) -> Path:
     return Path(runtime_root) / "briefs" / f"{episode}_PRODUCTION_BRIEF.json"
 
 
+def roan_display_title(runtime_root: Path) -> str:
+    """The series title an active ROAN job shows on screen (series/ROAN_JOB.json ``display_title``, SD-BUG-1
+    2026-12-03: an en order carried the Chinese script title 守夜人老高; roan_job.display_title picks the order
+    language's title).  '' when no ROAN job is active."""
+    try:
+        job = json.loads((Path(runtime_root) / "series" / "ROAN_JOB.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(job, dict) or job.get("status") != "ACTIVE":
+        return ""
+    return str(job.get("display_title") or "").strip()
+
+
 def load_brief(runtime_root: Path, episode: str) -> dict[str, Any]:
+    """The episode's production brief; an active ROAN job's display title replaces the brief title."""
     try:
         payload = json.loads(brief_path(runtime_root, episode).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {}
-    return payload if isinstance(payload, dict) else {}
+        payload = {}
+    payload = payload if isinstance(payload, dict) else {}
+    override = roan_display_title(runtime_root)
+    if override:
+        if payload.get("title") and payload.get("title") != override:
+            payload["brief_title"] = payload.get("title")
+        payload["title"] = override
+    return payload
 
 
 def episode_number(episode: str) -> int | None:
@@ -160,9 +180,11 @@ def detect_faces(source: Path, *, times: tuple[float, ...] = FACE_SAMPLE_TIMES) 
 
 def render_overlay_png(series: str, episode_line: str, font_file: str, width: int, height: int, out: Path,
                        faces: list[list[float]] | None = None,
-                       bands: tuple[tuple[str, float], ...] = TITLE_BANDS) -> dict[str, Any]:
+                       bands: tuple[tuple[str, float], ...] = TITLE_BANDS,
+                       episode_font_file: str | None = None) -> dict[str, Any]:
     """Transparent full-frame PNG with the two title lines centred horizontally, in the band that clears ``faces``
-    (upper third when there are none)."""
+    (upper third when there are none).  An empty line is not drawn; ``episode_font_file`` (default ``font_file``)
+    draws the episode line."""
     from PIL import Image, ImageDraw
 
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
@@ -170,8 +192,10 @@ def render_overlay_png(series: str, episode_line: str, font_file: str, width: in
     max_width = width * MAX_WIDTH_RATIO
     # glyphs scale with the short edge: 720 on both the 720x1280 portrait and the 1280x720 landscape cut
     scale = min(width, height) / 720.0
-    big, big_size, big_lines = _fit(draw, series, font_file, int(84 * scale), int(44 * scale), max_width)
-    small, small_size, small_lines = _fit(draw, episode_line, font_file, int(38 * scale), int(26 * scale), max_width)
+    big, big_size, big_lines = (_fit(draw, series, font_file, int(84 * scale), int(44 * scale), max_width)
+                                if series else (None, 0, []))
+    small, small_size, small_lines = (_fit(draw, episode_line, episode_font_file or font_file, int(38 * scale),
+                                           int(26 * scale), max_width) if episode_line else (None, 0, []))
     rows = [(line, big, big_size, (240, 214, 150, 255)) for line in big_lines]
     rows += [(line, small, small_size, (236, 230, 220, 255)) for line in small_lines]
     gap = int(18 * scale)
@@ -181,7 +205,7 @@ def render_overlay_png(series: str, episode_line: str, font_file: str, width: in
     y = placement["top"]
     widest = 0.0
     for index, (line, font, size, colour) in enumerate(rows):
-        if index == len(big_lines):
+        if index == len(big_lines) and big_lines:
             y += gap
         line_width = draw.textlength(line, font=font)
         widest = max(widest, line_width)
@@ -234,6 +258,15 @@ def apply_opening_title(*, runtime_root: Path, episode: str, language: str, sour
             font_file, font_source = resolve_font(language)
         except _media.MediaToolBlocked as exc:
             return {"status": "SKIPPED", "reason": f"NO_TITLE_FONT:{exc}"}
+        import text_glyphs  # noqa: PLC0415 -- same directory
+        title_pick = text_glyphs.choose(series, language, font_file, what="opening_title")
+        line_pick = text_glyphs.choose(episode_line, language, font_file, what="opening_episode_line")
+        glyph_warnings = title_pick["warnings"] + line_pick["warnings"]
+        if title_pick["text"] is None:  # nothing can draw the title: no opening title rather than tofu
+            return {"status": "SKIPPED", "reason": "TITLE_GLYPHS_MISSING", "series_title": series,
+                    "glyph_warnings": glyph_warnings}
+        series, episode_line = title_pick["text"], line_pick["text"] or ""
+        font_file = title_pick["font"] or font_file
         width, height = probe_size(source)
         png = out.with_suffix(".title.png")
         try:
@@ -241,7 +274,10 @@ def apply_opening_title(*, runtime_root: Path, episode: str, language: str, sour
         except Exception as exc:  # noqa: BLE001 -- no face backend: the upper third, as before
             faces, face_note = [], f"FACE_DETECTION_UNAVAILABLE:{type(exc).__name__}"
         bands = title_bands(render_style, faces)
-        layout = render_overlay_png(series, episode_line, font_file, width, height, png, faces=faces, bands=bands)
+        layout = render_overlay_png(series, episode_line, font_file, width, height, png, faces=faces, bands=bands,
+                                    episode_font_file=line_pick["font"] or font_file)
+        if glyph_warnings:
+            layout["glyph_warnings"] = glyph_warnings
         if bands is ANIME_NO_FACE_BANDS:
             layout["band_preference"] = "ANIME_NO_FACE_LOWER_FIRST"
         if face_note:

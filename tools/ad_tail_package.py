@@ -221,6 +221,16 @@ def _render_badge_png(text: str, out_path: Path, language: str = "zh") -> Path:
     machine this session) — `overlay` has no such dependency."""
     from PIL import Image, ImageDraw, ImageFont
     font_path, _ = resolve_latin_font() if language == "en" else resolve_cjk_font()
+    try:  # glyph coverage (SD-BUG-1): a badge the font cannot draw switches font; nothing covers -> no text
+        import sys as _sys
+        _tools = Path(__file__).resolve().parents[1] / "lines" / "nalu" / "runtime" / "tools"
+        if str(_tools) not in _sys.path:
+            _sys.path.insert(0, str(_tools))
+        import text_glyphs as _glyphs
+        pick = _glyphs.choose(text, language, font_path, what="ad_badge")
+        text, font_path = (pick["text"] or ""), (pick["font"] or font_path)
+    except Exception:  # noqa: BLE001 -- the badge renders as before
+        pass
     font = ImageFont.truetype(font_path, 34)
     width, height = 166, 54
     canvas = Image.new("RGBA", (width, height), (0, 0, 0, int(255 * 0.45)))

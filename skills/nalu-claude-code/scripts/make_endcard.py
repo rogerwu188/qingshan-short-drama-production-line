@@ -12,13 +12,25 @@ usage: make_endcard.py --runtime-root $NALU_RUNTIME_ROOT --title <剧名> --subt
   $QINGSHAN_JA_FONT / $QINGSHAN_KO_FONT, Noto Sans CJK JP / KR, the Noto Sans CJK collection (Linux; it carries
   kana and Hangul), Hiragino / Apple SD Gothic Neo (macOS), then the zh CJK chain.
 Every line is auto-fitted (font shrunk, subtitle/title wrapped to 2 lines if needed) to <= 88% of the frame width.
+Glyph coverage (SD-BUG-1, 2026-12-03: an en card drew the Chinese title 守夜人老高 as six tofu boxes): every line is
+checked against its font (lines/nalu/runtime/tools/text_glyphs.py); a line the font cannot draw switches to the first
+covering font of the chain (Noto Sans CJK ...); a line nothing covers is dropped, never drawn as tofu.  The choices and
+warnings go to ``<card>.json`` next to the PNG (``render_png(..., report=dict)``).
 """
 import argparse
 import os
 import subprocess
 from pathlib import Path
 
+import json
+import sys
+
 from PIL import Image, ImageDraw, ImageFont
+
+_TOOLS = Path(__file__).resolve().parents[3] / "lines" / "nalu" / "runtime" / "tools"
+if str(_TOOLS) not in sys.path:
+    sys.path.insert(0, str(_TOOLS))
+import text_glyphs  # noqa: E402
 
 CANDIDATES = [
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
@@ -124,8 +136,11 @@ def is_landscape(aspect):
     return str(aspect or "").strip().lower().replace("x", ":") == "16:9"
 
 
-def render_png(title, subtitle, language, font, png, aspect="9:16"):
+def render_png(title, subtitle, language, font, png, aspect="9:16", report=None):
+    """``report`` (a dict, optional) receives {"lines": [...], "warnings": [...]}: the font and text of every line."""
     landscape = is_landscape(aspect)
+    report = {} if report is None else report
+    report.update(lines=[], warnings=[])
     width, height = (LANDSCAPE_W, LANDSCAPE_H) if landscape else (W, H)
     im = Image.new("RGB", (width, height), BACKGROUND)
     d = ImageDraw.Draw(im)
@@ -134,11 +149,17 @@ def render_png(title, subtitle, language, font, png, aspect="9:16"):
     if landscape:
         blocks = tuple((text, *geometry, col) for (text, _s, _m, _y, col), geometry in zip(blocks, LANDSCAPE_BLOCKS))
     shift = 0
-    for text, size, min_size, y, col in blocks:
+    for (text, size, min_size, y, col), what in zip(blocks, ("title", "subtitle", "tagline")):
         if not text:
             continue
-        f, size_used, lines = (fit_lines(d, text, font, size, min_size, language) if not landscape else
-                               fit_lines(d, text, font, size, min_size, language, max_width=int(width * 0.88)))
+        pick = text_glyphs.choose(text, language, font, what=f"endcard_{what}")
+        report["warnings"] += pick["warnings"]
+        report["lines"].append({"what": what, "text": text, "drawn": pick["text"], "font": pick["font"]})
+        if pick["text"] is None:  # nothing can draw it: drop the line, never tofu
+            continue
+        text, line_font = pick["text"], (pick["font"] if pick["font"] else font)
+        f, size_used, lines = (fit_lines(d, text, line_font, size, min_size, language) if not landscape else
+                               fit_lines(d, text, line_font, size, min_size, language, max_width=int(width * 0.88)))
         y += shift
         line_h = int(size_used * 1.25)
         for i, line in enumerate(lines):
@@ -148,10 +169,15 @@ def render_png(title, subtitle, language, font, png, aspect="9:16"):
     return png
 
 
-def make(title, subtitle, language, font, png, out, ffmpeg="ffmpeg", aspect="9:16"):
-    """Render the card PNG and its 3 s mp4 (silent stereo track); returns out.  ``aspect`` 16:9 -> 1280x720."""
-    png = render_png(title, subtitle, language, font, png) if not is_landscape(aspect) else \
-        render_png(title, subtitle, language, font, png, aspect="16:9")
+def make(title, subtitle, language, font, png, out, ffmpeg="ffmpeg", aspect="9:16", report=None):
+    """Render the card PNG and its 3 s mp4 (silent stereo track); returns out.  ``aspect`` 16:9 -> 1280x720.
+    The glyph report (fonts per line, warnings) is written to ``<png>.json`` and into ``report`` when given."""
+    report = {} if report is None else report
+    png = render_png(title, subtitle, language, font, png, report=report) if not is_landscape(aspect) else \
+        render_png(title, subtitle, language, font, png, aspect="16:9", report=report)
+    report.update(title=title, subtitle=subtitle, language=language)
+    Path(png).with_suffix(".json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+                                              encoding="utf-8")
     subprocess.run([ffmpeg, "-v", "error", "-y", "-loop", "1", "-i", str(png), "-f", "lavfi", "-i",
                     "anullsrc=r=48000:cl=stereo", "-t", "3", "-r", "24", "-c:v", "libx264", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-shortest", str(out)], check=True)
