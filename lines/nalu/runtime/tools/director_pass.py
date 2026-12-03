@@ -281,6 +281,23 @@ def _scenes(shots: list[dict[str, Any]]) -> list[tuple[str, list[int]]]:
     return [(sid, rows[sid]) for sid in order]
 
 
+#: the entry state of a person this pass puts on screen who is not the shot's actor -- the standby contract the
+#: v4 adapter gives non-performing cast and the keyframe builder exempts from its motion-word scan.
+ADDED_CAST_ENTRY_STATE = "保持已声明站位与出入画状态，闭口，不执行主动作，不接管其他实体动作"
+
+
+def _mark_added_visible(role: dict[str, Any], cid: str) -> None:
+    """A director-added listener is visible, so it needs an entry state as well as a presence mark: the keyframe
+    builder refuses a multi-person frame whose visible participant has none (0899 E25 S5 2026-12-03,
+    ENTITY_ENTRY_STATE_REQUIRED:CHAR-LAODING on a master-added cast member)."""
+    if not isinstance(role.get("entity_presence"), dict):
+        return
+    role["entity_presence"].setdefault(cid, "VISIBLE_AND_IDENTITY_LOCKED")
+    for key in ("entity_entry_states", "entity_states"):
+        if isinstance(role.get(key), dict):
+            role[key].setdefault(cid, ADDED_CAST_ENTRY_STATE)
+
+
 def _added_cast_row(contract: dict[str, Any], cid: str, shot: dict[str, Any], face: str,
                     **extra: Any) -> dict[str, Any]:
     """A cast row this pass adds (master / OTS listener) built like an authored one (h3_scene_chunk.cast_row_for:
@@ -472,8 +489,8 @@ def _apply_listener(contract: dict[str, Any], shot: dict[str, Any], scene_people
     spec = shot.setdefault("prompt_spec", {})
     spec.setdefault("cast", []).append(_added_cast_row(contract, lid, shot, OTS_LISTENER))
     role = spec.get("role_semantic_disambiguation")
-    if isinstance(role, dict) and isinstance(role.get("entity_presence"), dict):
-        role["entity_presence"].setdefault(lid, "VISIBLE_AND_IDENTITY_LOCKED")
+    if isinstance(role, dict):
+        _mark_added_visible(role, lid)
     if isinstance(shot.get("visible_subject_ids"), list) and lid not in shot["visible_subject_ids"]:
         shot["visible_subject_ids"].append(lid)
     applied.append(f"LISTENER_OTS_ADDED:{sid}:{lid}")
@@ -692,8 +709,7 @@ def _set_grammar(contract: dict[str, Any], shot: dict[str, Any], scale: str, kin
             row["face_visibility"] = OTS_LISTENER
         elif lid:
             spec.setdefault("cast", []).append(_added_cast_row(contract, lid, shot, OTS_LISTENER))
-            if isinstance(role.get("entity_presence"), dict):
-                role["entity_presence"].setdefault(lid, "VISIBLE_AND_IDENTITY_LOCKED")
+            _mark_added_visible(role, lid)
     if plan:
         plan["shot_scale"] = scale
     shot["shot_size"] = scale
@@ -850,8 +866,7 @@ def _apply_continuity(contract: dict[str, Any], shots: list[dict[str, Any]], idx
             row = rows.get(cid)
             if row is None:
                 spec.setdefault("cast", []).append(_added_cast_row(contract, cid, first, MASTER_LISTENER_FACE))
-                if isinstance(role.get("entity_presence"), dict):
-                    role["entity_presence"].setdefault(cid, "VISIBLE_AND_IDENTITY_LOCKED")
+                _mark_added_visible(role, cid)
             elif cid != speaker_id(first) and _PARTIAL_FACE.search(_clean(row.get("face_visibility")).upper()):
                 row["face_visibility"] = MASTER_LISTENER_FACE
         plan = spec.setdefault("camera_plan", {})

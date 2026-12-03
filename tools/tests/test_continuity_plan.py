@@ -342,3 +342,35 @@ class YawExemptionTests(unittest.TestCase):
         frontal = [{"yaw": 1.0, "pitch": 0.0, "width_ratio": 0.3}]
         found = sbr.lens_gaze_findings(board, {}, yaws=lambda p: frontal)
         self.assertEqual(sorted(found), ["TWO"])
+
+
+class DirectorAddedCastEntryStateTests(unittest.TestCase):
+    """0899 E25 S5 (2026-12-03): a listener the director adds to the visible cast gets an entry state too."""
+
+    def test_added_listener_has_entry_state_and_builds(self):
+        import build_keyframe_manifest as bkm
+        out = compile_()
+        shot = out["contract"]["shots"][4]
+        spec = shot["prompt_spec"]
+        spec["cast"] = [c for c in spec["cast"] if c["character_id"] != "CHAR-A"]
+        role = spec["role_semantic_disambiguation"]
+        for key in ("entity_presence", "entity_states"):
+            role[key].pop("CHAR-A", None)
+        directed, _ = dp.direct(out["contract"], force=True)
+        shot = directed["shots"][4]
+        cast = [c["character_id"] for c in shot["prompt_spec"]["cast"]]
+        self.assertIn("CHAR-A", cast)
+        role = shot["prompt_spec"]["role_semantic_disambiguation"]
+        self.assertEqual(role["entity_states"]["CHAR-A"], dp.ADDED_CAST_ENTRY_STATE)
+        norm = bkm.normalize_keyframe_role_semantics(role, shot_id=shot["shot_id"], entry_state="陈七停在案尾",
+                                                     visible_contract_ids=cast)
+        self.assertEqual(norm["entity_states"]["CHAR-A"], dp.ADDED_CAST_ENTRY_STATE)
+
+    def test_master_added_person_has_entry_state(self):
+        role = {"entity_presence": {"CHAR-A": "VISIBLE_AND_IDENTITY_LOCKED"}, "entity_states": {"CHAR-A": "x"},
+                "entity_entry_states": {"CHAR-A": "x"}}
+        dp._mark_added_visible(role, "CHAR-L")
+        self.assertEqual(role["entity_presence"]["CHAR-L"], "VISIBLE_AND_IDENTITY_LOCKED")
+        self.assertEqual(role["entity_states"]["CHAR-L"], dp.ADDED_CAST_ENTRY_STATE)
+        self.assertEqual(role["entity_entry_states"]["CHAR-L"], dp.ADDED_CAST_ENTRY_STATE)
+        self.assertEqual(role["entity_states"]["CHAR-A"], "x")
