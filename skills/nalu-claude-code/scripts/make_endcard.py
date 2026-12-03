@@ -136,8 +136,9 @@ def is_landscape(aspect):
     return str(aspect or "").strip().lower().replace("x", ":") == "16:9"
 
 
-def render_png(title, subtitle, language, font, png, aspect="9:16", report=None):
-    """``report`` (a dict, optional) receives {"lines": [...], "warnings": [...]}: the font and text of every line."""
+def render_png(title, subtitle, language, font, png, aspect="9:16", report=None, tagline=None):
+    """``report`` (a dict, optional) receives {"lines": [...], "warnings": [...]}: the font and text of every line.
+    ``tagline`` replaces the language's 未完待续 line (a ROAN job's last episode draws 全剧完 / THE END, SD-AD-3)."""
     landscape = is_landscape(aspect)
     report = {} if report is None else report
     report.update(lines=[], warnings=[])
@@ -145,7 +146,7 @@ def render_png(title, subtitle, language, font, png, aspect="9:16", report=None)
     im = Image.new("RGB", (width, height), BACKGROUND)
     d = ImageDraw.Draw(im)
     blocks = ((title, 96, 48, 520, (232, 196, 120)), (subtitle, 40, 28, 660, (200, 190, 170)),
-              (TAGLINE[language], 40, 28, 740, (150, 140, 120)))
+              (tagline or TAGLINE[language], 40, 28, 740, (150, 140, 120)))
     if landscape:
         blocks = tuple((text, *geometry, col) for (text, _s, _m, _y, col), geometry in zip(blocks, LANDSCAPE_BLOCKS))
     shift = 0
