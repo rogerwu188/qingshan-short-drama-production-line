@@ -1481,6 +1481,9 @@ def mechanical_plan(episode: str, stage: str) -> dict[str, Any] | None:
                     "context": f"S7 响度门 FAIL（{'; '.join(failing)[:400]}）；响度失败无法靠重做解决，按 §5 默认接受"}
         return None
     if stage == "S6":
+        review_plan = review_default_plan(blockers, details)
+        if review_plan is not None:
+            return review_plan
         qa = details.get("post_generation_qa") if isinstance(details.get("post_generation_qa"), dict) else {}
         needed = [n for n in qa.get("postgen_orders_needed") or [] if isinstance(n, dict)]
         only_postgen = all(b.startswith("POST_GENERATION_QA_") or ":REROLL_" in b for b in blockers)
@@ -1494,6 +1497,172 @@ def mechanical_plan(episode: str, stage: str) -> dict[str, Any] | None:
                         f"{n['unit_id']}: {n.get('reason') or ','.join(n['detectors'])}" for n in needed)[:500]
                                + "）；这些单元已用过一次付费重做（reroll NOT_EXECUTABLE），按 §5 默认接受"}
     return None
+
+
+# Owner 2026-12-03 (0899 E25 cost review item 3): the review stops whose §5 answer is fixed -- a derived start frame's
+# failing START-FRAME-SEMANTIC-EVIDENCE receipt, a derived start frame's Q1 rejection, a failing ACTION-ROLE-EVIDENCE
+# receipt -- woke the producer only to copy the engine's own ``*_orders_needed`` into record_supervisor_order.py.
+# The derived frame is the previous unit's real tail (no redo exists for it, §5), the action-role / start-frame
+# bullets of §5 name no redo step, and the engine names the exact detectors, so the tick records the same order.
+# Never: an integrity blocker (KEYFRAME_MISSING / KEYFRAME_CHANGED_SINCE_REVIEW), a script gap
+# (CONTRACT_INITIATOR_OR_TARGET_UNDECLARED), a gate the engine marks not acceptable, an own keyframe's Q1 (S5 /
+# S6.q1_own: a redo is the producer's call), video Q2, post_gen_plot, identity -- those still wake Codex.
+START_FRAME_GATE_ID = "START-FRAME-SEMANTIC-EVIDENCE"
+ACTION_ROLE_GATE_ID = "ACTION-ROLE-EVIDENCE"
+START_FRAME_NEVER = ("KEYFRAME_MISSING", "KEYFRAME_CHANGED_SINCE_REVIEW")
+ACTION_ROLE_NEVER = START_FRAME_NEVER + ("CONTRACT_INITIATOR_OR_TARGET_UNDECLARED",)
+SFE_STOP_RE = re.compile(r"^S6\.sfe_derived:START_FRAME_EVIDENCE_NOT_PASS:")   # not sfe_own: a redo is possible
+Q1_DERIVED_STOP_RE = re.compile(r"^S6\.q1_derived:NOT_ADMITTED:")
+#: the S6 review stops the tick may answer for the producer once the reviewer sub-thread has judged them
+AUTO_REVIEW_STOP_RE = re.compile(r"^S6\.(?:are|q1_derived|sfe_derived):REVIEW_REQUIRED:")
+AUTO_REVIEW_KINDS = ("action_role", "keyframe", "start_frame")
+
+
+def blocker_detectors(unit_id: str, blockers: list[str]) -> list[str]:
+    """start_frame_evidence_writer.blocker_detectors: one detector per gap, list-valued blockers split per item."""
+    out: list[str] = []
+    for blocker in blockers:
+        code, sep, items = blocker.partition(":")
+        if sep and code.startswith("REQUIRED_") and items:
+            out.extend(f"{unit_id}:{code}:{item}" for item in items.split(",") if item)
+        else:
+            out.append(f"{unit_id}:{blocker}")
+    return sorted(set(out))
+
+
+def _media_ok(spec: str, sha: Any = None) -> bool:
+    """``<item>=<file>``: the file exists and (when the engine named one) still has the judged sha256."""
+    item, sep, path = str(spec).partition("=")
+    if not sep or not item or not path or not Path(path).is_file():
+        return False
+    if sha:
+        try:
+            return hashlib.sha256(Path(path).read_bytes()).hexdigest() == str(sha)
+        except OSError:
+            return False
+    return True
+
+
+def review_default_plan(blockers: list[str], details: dict[str, Any]) -> dict[str, Any] | None:
+    """S6 stopped only on derived start-frame receipts (``start_frame_orders_needed``) or only on derived Q1
+    admissions (``q1_orders_needed``) the engine says a default order admits: the orders, else None."""
+    if all(SFE_STOP_RE.match(b) for b in blockers):
+        needed = [n for n in details.get("start_frame_orders_needed") or [] if isinstance(n, dict)]
+        if not needed or any(n.get("not_acceptable") or not n.get("detectors")
+                             or str(n.get("gate_id") or START_FRAME_GATE_ID) != START_FRAME_GATE_ID
+                             or not _media_ok(str(n.get("media") or ""), n.get("media_sha256")) for n in needed):
+            return None
+        if any(str(d).split(":", 2)[1] in START_FRAME_NEVER for n in needed for d in n["detectors"]
+               if str(d).count(":")):
+            return None
+        return {"kind": "START_FRAME_EVIDENCE", "blockers": blockers, "orders": [{
+            "gate_id": START_FRAME_GATE_ID, "detectors": sorted({str(d) for n in needed for d in n["detectors"]}),
+            "media": [str(n["media"]) for n in needed],
+            "context": "S6 派生起始帧语义证据 FAIL（" + "; ".join(
+                f"{n.get('unit_id')}: {', '.join(str(d).split(':', 1)[-1] for d in n['detectors'])}"
+                for n in needed)[:500] + "）；承接尾帧无法靠重做解决，按 §5 默认接受（start_frame_orders_needed）"}]}
+    if all(Q1_DERIVED_STOP_RE.match(b) for b in blockers):
+        needed = [n for n in details.get("q1_orders_needed") or [] if isinstance(n, dict)]
+        if not needed or any(n.get("not_acceptable") or not n.get("orders")
+                             or not _media_ok(str(n.get("media") or ""), n.get("media_sha256")) for n in needed):
+            return None
+        gates: dict[str, dict[str, Any]] = {}
+        for n in needed:
+            for o in n["orders"]:
+                if not isinstance(o, dict) or not o.get("acceptable") or not o.get("detectors") or not o.get("gate_id"):
+                    return None
+                g = gates.setdefault(str(o["gate_id"]), {"detectors": set(), "media": [], "units": []})
+                g["detectors"] |= {str(d) for d in o["detectors"]}
+                if str(n["media"]) not in g["media"]:
+                    g["media"].append(str(n["media"]))
+                g["units"].append(str(n.get("unit_id")))
+        return {"kind": "Q1_DERIVED", "blockers": blockers, "orders": [{
+            "gate_id": gate, "detectors": sorted(g["detectors"]), "media": g["media"],
+            "context": f"S6 派生起始帧 Q1 {gate} FAIL（{', '.join(g['units'])[:300]}）；承接上一单元真实尾帧，"
+                       "无法靠重做解决，按 §5 默认接受（q1_orders_needed）"} for gate, g in sorted(gates.items())]}
+    return None
+
+
+def action_role_default_order(result: dict[str, Any]) -> dict[str, Any] | None:
+    """A judged action_role REJECT: the §5 ACTION-ROLE-EVIDENCE order for its failing receipts (from the submission's
+    own materialisation), or None when one of them may not be accepted (the producer decides)."""
+    sub = read_json(Path(str(result.get("request") or "")).with_name(
+        Path(str(result.get("request") or "")).name.replace("_request.json", "_submitted.json")))
+    mat = sub.get("materialisation") if isinstance(sub.get("materialisation"), dict) else {}
+    rows = [r for r in mat.get("units") or [] if isinstance(r, dict)
+            and r.get("status") not in ("PASS", "ACCEPTED_BY_LINE_OWNER_ORDER")]
+    if not rows:
+        return None
+    frames: dict[str, str] = {}
+    for item in sub.get("items") or []:
+        media = [m for m in ((item.get("request_item") or {}).get("media") or [])
+                 if isinstance(m, dict) and m.get("role") == "START_FRAME_KEYFRAME"]
+        if media and media[0].get("path"):
+            frames[str(item.get("item_id"))] = str(media[0]["path"])
+    detectors: set[str] = set()
+    media: list[str] = []
+    for r in rows:
+        uid, blockers = str(r.get("unit_id") or ""), [str(b) for b in r.get("blockers") or []]
+        if not uid or not blockers or any(b.split(":")[0] in ACTION_ROLE_NEVER for b in blockers):
+            return None
+        spec = f"{uid}={frames.get(uid, '')}"
+        if not _media_ok(spec, r.get("reviewed_asset_sha256")):
+            return None
+        detectors |= set(blocker_detectors(uid, blockers))
+        media.append(spec)
+    return {"gate_id": ACTION_ROLE_GATE_ID, "detectors": sorted(detectors), "media": media,
+            "context": "S6 动作归属证据 FAIL（" + "; ".join(
+                f"{r.get('unit_id')}: {', '.join(str(b) for b in r.get('blockers') or [])}" for r in rows)[:500]
+                       + "）；审核子线程如实判 REJECT，按 §5 默认接受（引擎代记）"}
+
+
+def review_reject_step(ep: str, session: dict[str, Any], st: dict[str, Any]) -> dict[str, Any] | None:
+    """The reviewer sub-thread judged an S6 derived-frame / action-role stop with REJECTs whose §5 answer is fixed:
+    record the action-role order(s) now, re-run the stage (its derived Q1 / start-frame stops then come back to
+    ``mechanical_step`` with the engine's own orders_needed).  None = the producer decides, exactly as before."""
+    rerun = st.get("rerun") or []
+    results = [r for r in st.get("results") or [] if isinstance(r, dict)]
+    if len(rerun) != 2 or not rerun[0] == "S6" or not results:
+        return None
+    if any(r.get("status") not in ("PASS", "REJECT") for r in results):
+        return None
+    rejects = [r for r in results if r.get("status") == "REJECT"]
+    if not rejects or any(r.get("kind") not in AUTO_REVIEW_KINDS for r in rejects):
+        return None
+    row = _stage_row(ep, "S6")
+    blockers = [str(b) for b in row.get("blockers") or []]
+    if row.get("status") != "REVIEW_REQUIRED" or not blockers or not all(AUTO_REVIEW_STOP_RE.match(b) for b in blockers):
+        return None
+    orders = []
+    for r in rejects:
+        if r.get("kind") == "action_role":
+            order = action_role_default_order(r)
+            if order is None:
+                return None
+            orders.append(order)
+    sig = hashlib.sha256(json.dumps([session.get("log"), "review", st.get("id"),
+                                     sorted(str(r.get("request")) for r in rejects)]).encode()).hexdigest()[:16]
+    done = list(session.get("mechanical_done") or [])
+    if sig in done:
+        return None
+    recorded = []
+    for o in orders:
+        out = record_default_order(ep, o["gate_id"], o["detectors"], o["media"], o["context"])
+        if out.get("status") != "RECORDED":
+            return None
+        recorded.append(f"{o['gate_id']} seq={out.get('seq')}（{len(o['detectors'])} 项）")
+    started = launch_paid_rerun(ep, rerun[0], rerun[1])
+    if started.get("status") != "STARTED":
+        return None
+    session["mechanical_done"] = (done + [sig])[-50:]
+    rw = session.get("remote_wait") if isinstance(session.get("remote_wait"), dict) else {}
+    rw.update(key=session.get("log"), reruns=int(rw.get("reruns") or 0) + 1, last_rerun_at=time.time())
+    session["remote_wait"] = rw
+    write_json(run_dir(ep) / "session.json", session)
+    kinds = ",".join(sorted({str(r.get("kind")) for r in rejects}))
+    what = (("默认接受订单 " + "；".join(recorded) + " 由引擎代记，") if recorded else "") + f"REJECT 种类 {kinds}"
+    note(f"{ep} 审核子线程 REJECT 按 §5 由心跳处理（不唤醒 Codex）：{what}，重跑 {rerun[0]}..{rerun[1]}")
+    return {"action": "RERUN_STARTED", "from": rerun[0], "until": rerun[1], "kind": "REVIEW_DEFAULT", "what": what}
 
 
 def mechanical_step(ep: str, session: dict[str, Any], wait: dict[str, Any]) -> dict[str, Any] | None:
@@ -1515,10 +1684,13 @@ def mechanical_step(ep: str, session: dict[str, Any], wait: dict[str, Any]) -> d
             return None
         what = f"H3 英文合同 {sum(int(o.get('answered') or 0) for o in outs)} 个单元由 llm_translate 翻译"
     else:
-        out = record_default_order(ep, plan["gate_id"], plan["detectors"], plan["media"], plan["context"])
-        if out.get("status") != "RECORDED":
-            return None
-        what = f"{plan['gate_id']} 默认接受订单 seq={out.get('seq')}（{len(plan['detectors'])} 项）由引擎代记"
+        parts = []
+        for o in plan.get("orders") or [plan]:
+            out = record_default_order(ep, o["gate_id"], o["detectors"], o["media"], o["context"])
+            if out.get("status") != "RECORDED":
+                return None
+            parts.append(f"{o['gate_id']} 默认接受订单 seq={out.get('seq')}（{len(o['detectors'])} 项）")
+        what = "；".join(parts) + " 由引擎代记"
     started = launch_paid_rerun(ep, frm, until)
     if started.get("status") != "STARTED":
         return None
@@ -1550,6 +1722,10 @@ def review_subthread_step(ep: str, session: dict[str, Any]) -> dict[str, Any] | 
                   all_pass=bool(res) and all(r["status"] == "PASS" for r in res))
     st["consumed"] = datetime.now(timezone.utc).isoformat()
     write_json(path, st)
+    if not st.get("all_pass"):
+        auto = review_reject_step(ep, session, st)   # §5 answers that need no judgement (cost review item 3)
+        if auto is not None:
+            return auto
     rerun = st.get("rerun") or []
     if st.get("all_pass") and len(rerun) == 2:
         started = launch_paid_rerun(ep, rerun[0], rerun[1])

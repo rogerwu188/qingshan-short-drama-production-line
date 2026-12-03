@@ -51,7 +51,12 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
     `start` 返回 REFUSED（例如找不到 codex）才按 §4 自己答。整批提示词门（`PROMPT_BATCH_ANSWERS`）、终审、剧本审核不走这条，照旧。
   - 心跳跟进远端等待时，合同已经写死答案的停点由引擎自己处理、不唤醒你：S7 只剩响度门 `RELEASE_AUDIO_LEVELLING_FAILED`、
     S6 生成后 QA 只剩已用过一次重做（`reroll` 为 `NOT_EXECUTABLE`）的单元——引擎按 §5 记同样的默认接受订单（`recorded_by` 写明引擎代记）；
-    只剩 `H3_ENGLISH_CONTRACT_REQUIRED`——引擎跑 `llm_translate.py h3`。然后它重跑同一范围。同一停点第二次出现才恢复你。你自己跑到这些停点时照常按本合同做。
+    只剩 `H3_ENGLISH_CONTRACT_REQUIRED`——引擎跑 `llm_translate.py h3`；
+    S6 只剩派生起始帧的 `START_FRAME_EVIDENCE_NOT_PASS`（照抄 `start_frame_orders_needed`）或只剩 `S6.q1_derived:NOT_ADMITTED`（照抄 `q1_orders_needed`，每个门禁一张）——
+    引擎记 §5 同样的订单。审核子线程在 S6 的 action_role / 派生帧 keyframe / start_frame 停点判 REJECT 时（线主 2026-12-03，0899 E25 成本复盘），
+    引擎照 §5 记 `ACTION-ROLE-EVIDENCE` 订单（回执 blockers 逐项，`KEYFRAME_MISSING`/`KEYFRAME_CHANGED_SINCE_REVIEW`/`CONTRACT_INITIATOR_OR_TARGET_UNDECLARED` 除外）并重跑 S6，
+    之后的派生帧停点按上一句处理。然后它重跑同一范围。同一停点第二次出现、或有一项不能照抄（引擎标了不可接受、图已变、自有关键帧、Q2 / post_gen_plot / 身份），才恢复你。
+    你自己跑到这些停点时照常按本合同做。
 
 ## 1. 绝对规则
 - 不写假 PASS；审核必须实际看图/看帧后作答（用 Read 打开图片；视频先用 ffmpeg 抽帧拼成联系表再看）。

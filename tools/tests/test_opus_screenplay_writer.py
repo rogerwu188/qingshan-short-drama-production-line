@@ -72,6 +72,13 @@ def _files_text() -> str:
     return "\n".join(parts) + "\n=== END ===\n"
 
 
+def _scene_patch(new_line: str) -> str:
+    """A real scene patch: the fixture's S01, one action line rewritten."""
+    old = (FX / "E25_SCREENPLAY.md").read_text(encoding="utf-8")
+    s01 = old[old.index("## S01"):].replace('白桃停下令牌，"嗒"地磕在宝座扶手上。', new_line)
+    return f"=== FILE: {EP}_SCREENPLAY.md ===\nSCENES_PATCH\n{s01}=== END ===\n"
+
+
 class Recorder:
     def __init__(self, *responses):
         self.responses = list(responses)
@@ -269,8 +276,7 @@ def _pipeline_state(runtime: Path) -> None:
 def test_revision_reuses_the_cached_prefix_splices_scenes_and_runs_once(env):
     _write(env, Recorder(_response(_files_text())))
     _pipeline_state(env["runtime"])
-    patch = ("=== FILE: E25_SCREENPLAY.md ===\nSCENES_PATCH\n## S01 妖皇宫正殿 · 日 · 殿门逆光\n"
-             "白桃把战神令拍在扶手上。\n=== END ===\n")
+    patch = _scene_patch("白桃把战神令拍在扶手上。")
     post = Recorder(_response(patch, usage={"input_tokens": 20000, "cache_read_input_tokens": 49000,
                                             "output_tokens": 15000}))
     out = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
@@ -286,6 +292,43 @@ def test_revision_reuses_the_cached_prefix_splices_scenes_and_runs_once(env):
     assert "白桃把战神令拍在扶手上" in sp and sp.startswith("# E25")
     assert out["credits"] == pytest.approx((20000 * 100 + 49000 * 10 + 15000 * 500) / 1e6, abs=0.01)
     assert out["round"] == 1
+    assert out["screenplay_delivery"] == "SCENES_PATCH" and out["patched_scenes"] == ["S01"]
+    assert "只输出你改动过的场" in body["messages"][2]["content"] and "SCENES_PATCH" in body["messages"][2]["content"]
+
+
+def test_a_patch_that_does_not_splice_is_asked_again_in_full(env):
+    """Cost review item 3 (2026-12-03): the patch must splice cleanly (same compiler as S1, no new error); otherwise
+    one more call on the same cached prefix asks for the whole screenplay."""
+    _write(env, Recorder(_response(_files_text())))
+    _pipeline_state(env["runtime"])
+    broken = ("=== FILE: E25_SCREENPLAY.md ===\nSCENES_PATCH\n## S01 妖皇宫正殿 · 日 · 殿门逆光\n"
+              "白桃把战神令拍在扶手上。\n=== END ===\n")            # no @card: SCENE_CARD_FIELD_MISSING
+    full = ("=== FILE: E25_SCREENPLAY.md ===\n" + (FX / "E25_SCREENPLAY.md").read_text(encoding="utf-8")
+            .replace('白桃停下令牌，"嗒"地磕在宝座扶手上。', "白桃把战神令整个拍进扶手里。") + "=== END ===\n")
+    usage = {"input_tokens": 20000, "cache_read_input_tokens": 49000, "output_tokens": 15000}
+    post = Recorder(_response(broken, usage=usage), _response(full, usage=usage))
+    out = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
+    assert out["status"] == "OK" and out["screenplay_delivery"] == "FULL_AFTER_SPLICE_FAILED", out
+    assert any("SCENE_CARD_FIELD_MISSING" in e for e in out["splice_errors"])
+    assert len(post.bodies) == 2
+    retry = post.bodies[1]
+    assert retry["messages"][0]["content"][0]["text"] == post.bodies[0]["messages"][0]["content"][0]["text"]
+    assert "完整剧本" in retry["messages"][2]["content"] and "只输出你改动过的场" not in retry["messages"][2]["content"]
+    assert out["credits"] == pytest.approx(2 * (20000 * 100 + 49000 * 10 + 15000 * 500) / 1e6, abs=0.01)
+    sp = (env["scripts"] / f"{EP}_SCREENPLAY.md").read_text(encoding="utf-8")
+    assert "整个拍进扶手里" in sp and "@card" in sp
+
+
+def test_splice_checks_scene_numbers_and_new_errors():
+    old = (FX / "E25_SCREENPLAY.md").read_text(encoding="utf-8")
+    s01 = old[old.index("## S01"):]
+    merged, ids, errors = w.splice_screenplay(old, "SCENES_PATCH\n" + s01.replace("## S01", "## S03"), ep=EP)
+    assert errors == ["PATCH_SCENE_NUMBER:S03"] and merged == old
+    assert w.splice_screenplay(old, "SCENES_PATCH\n" + s01 + "\n" + s01, ep=EP)[2] == ["PATCH_SCENE_TWICE:S01"]
+    assert w.splice_screenplay(old, "SCENES_PATCH\n", ep=EP)[2] == ["PATCH_NO_SCENES"]
+    merged, ids, errors = w.splice_screenplay(old, "SCENES_PATCH\n" + s01.replace("## S01", "## S02"), ep=EP)
+    assert errors == [] and ids == ["S02"] and merged.count("## S0") == 2      # a new scene appended in order
+    assert w.is_scene_patch(old, "SCENES_PATCH\n" + s01) and not w.is_scene_patch(old, old)
 
 
 def test_every_s1_round_is_revised_by_opus_up_to_the_cap(env):
@@ -293,8 +336,7 @@ def test_every_s1_round_is_revised_by_opus_up_to_the_cap(env):
     _pipeline_state(env["runtime"])
     usage = {"input_tokens": 20000, "cache_read_input_tokens": 49000, "output_tokens": 15000}
     for n in (1, 2, 3):
-        patch = (f"=== FILE: E25_SCREENPLAY.md ===\nSCENES_PATCH\n## S01 妖皇宫正殿 · 日 · 殿门逆光\n"
-                 f"白桃第{n}次把战神令拍在扶手上。\n=== END ===\n")
+        patch = _scene_patch(f"白桃第{n}次把战神令拍在扶手上。")
         post = Recorder(_response(patch, usage=usage))
         out = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
         assert out["status"] == "OK" and out["round"] == n, out

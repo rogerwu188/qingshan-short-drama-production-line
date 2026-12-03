@@ -357,6 +357,145 @@ class TickCostCutTests(unittest.TestCase):
         self.assertIn("VU-4", self.resumed[0])
         self.assertIn("EXTRA_PERSON", self.resumed[0])
 
+    # ---- cost review item 3 (2026-12-03): review stops whose §5 answer is fixed, recorded by the engine
+    def _frame(self, name="VU-3_start.png", data=b"frame"):
+        path = self.runtime / name
+        path.write_bytes(data)
+        import hashlib  # noqa: PLC0415
+        return path, hashlib.sha256(data).hexdigest()
+
+    def test_derived_start_frame_receipt_order_is_recorded_by_the_engine(self):
+        frame, sha = self._frame()
+        needed = [{"unit_id": "VU-3", "gate_id": "START-FRAME-SEMANTIC-EVIDENCE", "media": f"VU-3={frame}",
+                   "media_sha256": sha, "not_acceptable": [],
+                   "detectors": ["VU-3:REQUIRED_CHARACTER_NOT_OBSERVED:白桃", "VU-3:VLM_REVIEW_REJECT"]}]
+        s6 = {"status": "BLOCKED", "blockers": ["S6.sfe_derived:START_FRAME_EVIDENCE_NOT_PASS:VU-3"],
+              "details": {"start_frame_orders_needed": needed}}
+        self.waiting(stage="S6", stages={"S6": s6})
+        orders = []
+        self._patch("record_default_order", lambda *a: orders.append(a) or {"status": "RECORDED", "seq": 4})
+        t = self.cp.tick(system=True)
+        self.assertEqual(t["reason"], "REMOTE_WAIT_MECHANICAL_RERUN", t)
+        self.assertEqual(self.resumed, [])
+        self.assertEqual(self.reruns, [("E08", "S6", "S6")])
+        ep, gate, detectors, media, _ = orders[0]
+        self.assertEqual((gate, detectors, media), ("START-FRAME-SEMANTIC-EVIDENCE", needed[0]["detectors"],
+                                                    [f"VU-3={frame}"]))
+        # never: an integrity blocker, a frame that changed since it was judged, another blocker in the stop
+        path = self.runtime / "runtime/pipeline_state/E08.json"
+        for change in ({"not_acceptable": ["KEYFRAME_CHANGED_SINCE_REVIEW"]}, {"media_sha256": "0" * 64}):
+            bad = [{**needed[0], **change}]
+            path.write_text(json.dumps({"stages": {"S6": {**s6, "details": {"start_frame_orders_needed": bad}}}}))
+            self.assertIsNone(self.cp.mechanical_plan("E08", "S6"))
+        path.write_text(json.dumps({"stages": {"S6": {**s6, "blockers": s6["blockers"] + ["VIDEO_NOT_ALL_COMPLETED"]}}}))
+        self.assertIsNone(self.cp.mechanical_plan("E08", "S6"))
+        own = ["S6.sfe_own:START_FRAME_EVIDENCE_NOT_PASS:VU-3"]   # an own keyframe: a redo is the producer's call
+        path.write_text(json.dumps({"stages": {"S6": {**s6, "blockers": own}}}))
+        self.assertIsNone(self.cp.mechanical_plan("E08", "S6"))
+
+    def test_derived_q1_orders_one_per_gate_and_never_for_own_keyframes(self):
+        frame, sha = self._frame()
+        frame2, sha2 = self._frame("VU-5_start.png", b"other")
+        needed = [{"unit_id": "VU-3", "item_id": "S01-04", "media": f"S01-04={frame}", "media_sha256": sha,
+                   "orders": [{"gate_id": "CHARACTER-IDENTITY-ADMISSION", "acceptable": True,
+                               "detectors": ["S01-04:CHAR-BAITAO"]},
+                              {"gate_id": "ACTION-SHOT-DESIGN-AND-STATE-HANDOFF", "acceptable": True,
+                               "detectors": ["S01-04:ACTION-SHOT-DESIGN-AND-STATE-HANDOFF"]}]},
+                  {"unit_id": "VU-5", "item_id": "S02-01", "media": f"S02-01={frame2}", "media_sha256": sha2,
+                   "orders": [{"gate_id": "CHARACTER-IDENTITY-ADMISSION", "acceptable": True,
+                               "detectors": ["S02-01:CHAR-ZHANLEI"]}]}]
+        s6 = {"status": "BLOCKED", "blockers": ["S6.q1_derived:NOT_ADMITTED:VU-3,VU-5"],
+              "details": {"q1_orders_needed": needed}}
+        self.waiting(stage="S6", stages={"S6": s6})
+        plan = self.cp.mechanical_plan("E08", "S6")
+        self.assertEqual(plan["kind"], "Q1_DERIVED")
+        by_gate = {o["gate_id"]: o for o in plan["orders"]}
+        self.assertEqual(by_gate["CHARACTER-IDENTITY-ADMISSION"]["detectors"], ["S01-04:CHAR-BAITAO", "S02-01:CHAR-ZHANLEI"])
+        self.assertEqual(by_gate["CHARACTER-IDENTITY-ADMISSION"]["media"], [f"S01-04={frame}", f"S02-01={frame2}"])
+        self.assertEqual(by_gate["ACTION-SHOT-DESIGN-AND-STATE-HANDOFF"]["media"], [f"S01-04={frame}"])
+        orders = []
+        self._patch("record_default_order", lambda *a: orders.append(a) or {"status": "RECORDED", "seq": len(orders)})
+        t = self.cp.tick(system=True)
+        self.assertEqual(t["reason"], "REMOTE_WAIT_MECHANICAL_RERUN", t)
+        self.assertEqual(len(orders), 2)
+        path = self.runtime / "runtime/pipeline_state/E08.json"
+        needed[1]["orders"][0]["acceptable"] = False          # a gate the engine does not let an order waive
+        path.write_text(json.dumps({"stages": {"S6": s6}}))
+        self.assertIsNone(self.cp.mechanical_plan("E08", "S6"))
+        needed[1]["orders"][0]["acceptable"] = True             # an own keyframe's Q1: a redo is the producer's call
+        path.write_text(json.dumps({"stages": {"S6": {**s6, "blockers": ["S6.q1_own:NOT_ADMITTED:VU-3"]}}}))
+        self.assertIsNone(self.cp.mechanical_plan("E08", "S6"))
+
+    def _action_role_submission(self, blockers, frame, sha):
+        req = self.runtime / "E08-action_role-1_request.json"
+        req.write_text("{}")
+        self.cp.write_json(req.with_name(req.name.replace("_request", "_submitted")), {
+            "kind": "action_role", "validation": {"status": "PASS"},
+            "items": [{"item_id": "VU-3", "verdict": "REJECT", "request_item": {"media": [
+                {"role": "START_FRAME_KEYFRAME", "path": str(frame), "sha256": sha}]}}],
+            "materialisation": {"status": "PARTIAL_0_OF_1", "units": [
+                {"unit_id": "VU-3", "status": "FAIL", "reviewed_asset_sha256": sha, "blockers": blockers}]}})
+        return str(req)
+
+    def _s6_review_stop(self, blockers):
+        path = self.runtime / "runtime/pipeline_state/E08.json"
+        path.write_text(json.dumps({"stages": {"S6": {"status": "REVIEW_REQUIRED", "blockers": blockers}}}))
+
+    def test_action_role_reject_is_accepted_by_the_engine_after_the_sub_thread(self):
+        frame, sha = self._frame()
+        self.waiting(stage="S6", record=False)
+        self._s6_review_stop(["S6.are:REVIEW_REQUIRED:action_role"])
+        req = self._action_role_submission(["VLM_REVIEW_REJECT", "INITIATOR_IS_EXPECTED_ENTITY_NOT_PASS"], frame, sha)
+        self._subthread(status="DONE", all_pass=False, rerun=["S6", "S6"], id="E08-x",
+                        results=[{"request": req, "kind": "action_role", "status": "REJECT"}])
+        orders = []
+        self._patch("record_default_order", lambda *a: orders.append(a) or {"status": "RECORDED", "seq": 7})
+        t = self.cp.tick(system=True)
+        self.assertEqual(t["reason"], "REMOTE_WAIT_RERUN_STARTED", t)
+        self.assertEqual(self.resumed, [])
+        self.assertEqual(self.reruns, [("E08", "S6", "S6")])
+        ep, gate, detectors, media, _ = orders[0]
+        self.assertEqual((gate, detectors, media), ("ACTION-ROLE-EVIDENCE",
+                                                    ["VU-3:INITIATOR_IS_EXPECTED_ENTITY_NOT_PASS",
+                                                     "VU-3:VLM_REVIEW_REJECT"], [f"VU-3={frame}"]))
+        # the engine's own detector naming
+        import start_frame_evidence_writer as sfw  # noqa: PLC0415
+        for b in (["REQUIRED_PROP_NOT_OBSERVED:A,B", "X"], ["VLM_REVIEW_REJECT"]):
+            self.assertEqual(self.cp.blocker_detectors("U", b), sfw.blocker_detectors("U", b))
+
+    def test_review_rejects_that_need_judgement_still_wake_the_producer(self):
+        frame, sha = self._frame()
+        self.waiting(stage="S6", record=False)
+        self._patch("record_default_order", lambda *a: self.fail("no order may be recorded"))
+        cases = [  # (S6 stop, rejects)
+            (["S6.are:REVIEW_REQUIRED:action_role"],
+             [{"kind": "action_role", "blockers": ["CONTRACT_INITIATOR_OR_TARGET_UNDECLARED"]}]),   # script gap
+            (["S6.q1_own:REVIEW_REQUIRED:keyframe"], [{"kind": "keyframe"}]),                     # own keyframe
+            (["S6.q1_derived:REVIEW_REQUIRED:keyframe"], [{"kind": "video_q2"}]),                 # Q2: redo first
+        ]
+        for n, (stop, rejects) in enumerate(cases):
+            self._s6_review_stop(stop)
+            results = []
+            for r in rejects:
+                req = (self._action_role_submission(r["blockers"], frame, sha) if r["kind"] == "action_role"
+                       else f"/r/E08_{r['kind']}_request.json")
+                results.append({"request": req, "kind": r["kind"], "status": "REJECT"})
+            self._subthread(status="DONE", all_pass=False, rerun=["S6", "S6"], id=f"E08-{n}", results=results)
+            self.cp.tick(system=True)
+            self.assertEqual(len(self.resumed), n + 1, stop)
+        self.assertEqual(self.reruns, [])
+
+    def test_start_frame_and_derived_q1_rejects_rerun_s6_without_the_producer(self):
+        self.waiting(stage="S6", record=False)
+        self._s6_review_stop(["S6.q1_derived:REVIEW_REQUIRED:keyframe", "S6.q1_derived:REVIEW_REQUIRED:2_frames",
+                              "S6.sfe_derived:REVIEW_REQUIRED:start_frame"])
+        self._subthread(status="DONE", all_pass=False, rerun=["S6", "S6"], id="E08-y", results=[
+            {"request": "/r/E08_keyframe_request.json", "kind": "keyframe", "status": "REJECT"},
+            {"request": "/r/E08_start_frame_request.json", "kind": "start_frame", "status": "REJECT"}])
+        t = self.cp.tick(system=True)
+        self.assertEqual(t["reason"], "REMOTE_WAIT_RERUN_STARTED", t)
+        self.assertEqual((self.resumed, self.reruns), ([], [("E08", "S6", "S6")]))
+
     def test_screenplay_twins_translated_before_the_writer_is_resumed(self):
         self.start('缺英文\nNALU_STATUS: {"episode":"E08","state":"BLOCKED","stage":"S1"}')
         path = self.runtime / "runtime/pipeline_state/E08.json"
