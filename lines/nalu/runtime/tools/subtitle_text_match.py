@@ -238,6 +238,99 @@ def upgrade_partial_row(row: dict[str, Any] | None, lines: Iterable[Any]) -> str
     return verdict
 
 
+# ------------------------------------------------------------- fragments: the line burned phrase by phrase
+#: owner 2026-12-03 (0899 E24, SCENE_CHUNK): H3 burned 「写，写。将来出了事，别说我知情。」 progressively, in sync with the
+#: speech -- 「写」, 「写」, 「将来出了事」, 「别说我知情」 -- each piece verbatim.  The unit-wide partition needs every stable
+#: segment of the WHOLE unit to spell the unit's lines (one 1-character piece, or one garbled line elsewhere in the
+#: chunk, rejected every line), and rule A needs every segment >= 4 characters.  So our subtitle was drawn under the
+#: correct burned line (two subtitles on screen).  Rule F: the stable segments burned during the cue line's own spoken
+#: window (+- FRAGMENT_WINDOW_PAD s) that are verbatim pieces of THIS line, in the line's order, count together; a
+#: segment there that is a piece of no line of the unit (wrong / garbled text, 「销」 for 「捎」) rejects as before.
+FRAGMENT_WINDOW_PAD = 0.6
+
+
+def _token_span(tokens: list[str], target: str, start: int = 0) -> tuple[int, int] | None:
+    """(i, j) of the first contiguous run tokens[i..j] (i >= start) whose concatenation is ``target``; None if none."""
+    for i in range(max(0, start), len(tokens)):
+        acc = ""
+        for j in range(i, len(tokens)):
+            acc += tokens[j]
+            if len(acc) > len(target) or not target.startswith(acc):
+                break
+            if acc == target:
+                return i, j
+    return None
+
+
+def fragment_line_verdict(segments: list[dict[str, Any]], cue_text: Any, lines: Iterable[Any],
+                          spoken_window: Any, text_rows: list[dict[str, Any]], sample_fps: float,
+                          pad: float = FRAGMENT_WINDOW_PAD) -> dict[str, Any] | None:
+    """Rule F (owner 2026-12-03): {partial_of, fragment_cover, fragments_window, stable_cover, ...} when the stable
+    segments (``[{read, frames: [{t, boxes}]}]``) burned inside the cue's spoken window are all verbatim pieces of
+    the cue line or of another line of the unit, at least one is the cue line's, the cue line's pieces come in the
+    line's order (the same piece drawn again is counted once; a piece out of order rejects), together cover >=
+    PARTIAL_MIN_CHARS CJK characters / PARTIAL_MIN_WORDS words (or the whole line when it is shorter), read steadily (>= min_stable_cover of the text
+    frames in the window) and confidently (mean >= min_mean_conf, no box < min_box_conf).  None otherwise.  Pure."""
+    rule = STRICT_RULE
+    try:
+        a, b = (float(v) for v in spoken_window)  # type: ignore[union-attr]
+    except (TypeError, ValueError):
+        return None
+    if b <= a:
+        return None
+    lo, hi = a - pad, b + pad
+    step = 1.0 / sample_fps if sample_fps else 0.0
+    cue_toks = loose_tokens(cue_text)
+    if not cue_toks:
+        return None
+    others = [loose_tokens(x) for x in lines or [] if loose_tokens(x) and loose_tokens(x) != cue_toks]
+    mine: list[tuple[dict[str, Any], tuple[int, int]]] = []
+    neighbour: list[dict[str, Any]] = []
+    cursor = 0
+    for u in segments or []:
+        ts = [float(r["t"]) for r in u.get("frames") or []]
+        if not ts or not (min(ts) < hi and max(ts) + step > lo):
+            continue
+        piece = "".join(loose_tokens(u.get("read")))
+        if not piece:
+            continue
+        span = _token_span(cue_toks, piece, cursor)
+        if span is None and any(m[0]["read"] == u.get("read") for m in mine):
+            continue  # the same piece drawn again (karaoke re-draw): already counted
+        if span is not None:
+            mine.append((u, span))
+            cursor = max(cursor, span[1] + 1)
+            continue
+        if any(_token_span(o, piece) is not None for o in others):
+            neighbour.append(u)  # a neighbouring line's piece whose window overlaps ours
+            continue
+        return None  # wrong / garbled / foreign text during this line: rule F never accepts
+    if not mine:
+        return None
+    covered = sorted({k for _, (i, j) in mine for k in range(i, j + 1)})
+    chars, words = _piece_size([cue_toks[k] for k in covered])
+    whole = len(covered) == len(cue_toks)
+    need_chars, need_words = _piece_size(cue_toks)
+    if not whole and chars < min(PARTIAL_MIN_CHARS, need_chars or PARTIAL_MIN_CHARS) and \
+            words < min(PARTIAL_MIN_WORDS, need_words or PARTIAL_MIN_WORDS):
+        return None
+    reads = {u["read"] for u, _ in mine} | {u["read"] for u in neighbour}
+    window_rows = [r for r in text_rows or [] if lo <= float(r["t"]) <= hi]
+    ok_rows = [r for r in window_rows if r.get("read") in reads]
+    cover = len(ok_rows) / float(len(window_rows)) if window_rows else 0.0
+    scores = [float(bx["score"]) for u, _ in mine for r in u["frames"] for bx in r.get("boxes") or []]
+    mean = sum(scores) / len(scores) if scores else 0.0
+    if cover < rule["min_stable_cover"] or mean < rule["min_mean_conf"] or \
+            (scores and min(scores) < rule["min_box_conf"]):
+        return None
+    return {"partial_of": [{"segment": str(u["read"]), "line": str(cue_text), "piece": "".join(cue_toks[i:j + 1]),
+                            "whole": whole, **dict(zip(("chars", "words"), _piece_size(cue_toks[i:j + 1])))}
+                           for u, (i, j) in mine],
+            "fragments": [str(u["read"]) for u, _ in mine], "fragment_cover": round(len(covered) / len(cue_toks), 3),
+            "fragments_window": [round(lo, 3), round(hi, 3)], "stable_cover": round(cover, 3),
+            "reasons": [f"FRAGMENTS_OF_LINE {'|'.join(str(u['read']) for u, _ in mine)}"]}
+
+
 def strict_normalise(text: Any) -> str:
     """NFKC, lower case, letters / digits / CJK / kana / hangul only -- NO simplified / traditional folding and NO
     speaker-label stripping (a burned speaker label is not the line)."""
@@ -454,7 +547,7 @@ def strict_burned_line_check(frames_ocr: Any, cue_text: Any, lang: str = "zh", *
                 seq = grown
         out["segments"] = [u["read"] for u in seq]
 
-        def partial(strict: dict[str, Any]) -> dict[str, Any]:
+        def rule_a(strict: dict[str, Any]) -> dict[str, Any]:
             """Rule A (owner 2026-11-30): a REJECT whose stable segments are all verbatim parts of the unit's lines,
             read steadily (>= min_stable_cover of the text frames) and confidently (mean >= min_mean_conf, no box <
             min_box_conf), is ACCEPT_PARTIAL -- our cue stays, the release is not held.  Anything else: as is."""
@@ -471,6 +564,17 @@ def strict_burned_line_check(frames_ocr: Any, cue_text: Any, lang: str = "zh", *
                 return {**strict, "partial_rejected": f"cover={cover:.2f} mean_conf={mean:.2f}"}
             return {**strict, "verdict": ACCEPT_PARTIAL, "strict_verdict": strict.get("verdict"),
                     "partial_of": hit["pieces"], "stable_cover": round(cover, 3)}
+
+        def partial(strict: dict[str, Any]) -> dict[str, Any]:
+            """Rule A, then (owner 2026-12-03, 0899 E24) the cue line's own burned fragments in its spoken window."""
+            got = rule_a(strict)
+            if got.get("verdict") in ACCEPT_VERDICTS:
+                return got
+            frag = fragment_line_verdict(seq, cue_text, lines, spoken_window, text_rows, float(sample_fps))
+            if frag is None:
+                return got
+            return {**got, **frag, "verdict": ACCEPT_PARTIAL, "strict_verdict": strict.get("verdict"),
+                    "reasons": [*(got.get("reasons") or []), *frag["reasons"]]}
 
         if owner is None:
             return partial({**out, "verdict": REJECT_WRONG,

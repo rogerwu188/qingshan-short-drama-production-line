@@ -270,6 +270,45 @@ class EndToEndE20Test(unittest.TestCase):
         # the point-of-view insert shows the seer's own face
         self.assertIn("Inside it is the face of <Subject 2>", texts[0])
 
+    def test_voice_named_the_same_way_in_every_chunk_and_delivery_is_its_own_sentence(self):
+        # 0899 E24 (owner 2026-12-03): one character sounded like two men in two chunks; "speaking His voice drops
+        # in volume, in the voice ..." was broken English and "No vocal quality is specified" reached H3
+        out = compiled()
+        eng = out["eng"]
+        cfg = sl.arm_config(FIXTURE, FIXTURE / "none")
+        defs: dict[str, set] = {}
+        for row in hc.plan_chunks(out["contract"]["shots"]):
+            unit, plan, _ = sl.lab_chunk_unit(out["contract"], row, cfg, eng["english_schema"])
+            text, _ = eng["renderer"].render_h3_prompt(unit, plan)
+            for m in re.finditer(r"<Audio \d+> is the voice-timbre reference for <Subject \d+> \(S\d\)(.*)", text):
+                self.assertIn("uses this one voice", m.group(1))
+            for cid in {str(line.get("speaker_id")) for line in row["lines"] if line.get("speaker_id")}:
+                defs.setdefault(cid, set()).add(hc.voice_words(unit, cid))
+                self.assertIn(hc.voice_words(unit, cid) + "; every line", text)
+            self.assertNotIn("speaking ", text)
+            self.assertRegex(text, r"says, <d>\[Chinese\]")
+            self.assertIn("the reference recording's own words are not spoken", text)
+            self.assertIn(hc.PERFORMED_VOICES, text.split("overall_soundscape:")[1])
+        self.assertTrue(defs and all(len(v) == 1 and "" not in v for v in defs.values()), defs)
+
+    def test_voice_words_and_delivery_sentence(self):
+        unit = {"character_entities": [{"character_id": "L", "gender": "男", "apparent_age_range": "45–55"},
+                                       {"character_id": "A", "gender": "女", "apparent_age_range": "18–22"},
+                                       {"character_id": "K", "gender": "男", "apparent_age_range": "8-10"}]}
+        self.assertEqual(hc.voice_words(unit, "L"), "a 45-to-55-year-old man's voice")
+        self.assertEqual(hc.voice_words(unit, "A"), "an 18-to-22-year-old woman's voice")
+        self.assertEqual(hc.voice_words(unit, "K"), "an 8-to-10-year-old boy's voice")
+        self.assertEqual(hc.voice_words(unit, "X"), "")
+        self.assertEqual(hc.delivery_sentence({"delivery_en": "His voice drops in volume.", "emotion": "冷",
+                                               "emotion_basis": "default", "authored_en": {"want": "x"}}),
+                         "Delivery: His voice drops in volume.")
+        self.assertEqual(hc.delivery_sentence({"delivery_en": "No vocal quality is specified.", "emotion": "冷",
+                                               "emotion_basis": "default"}), "")
+        self.assertEqual(hc.delivery_sentence({"delivery_en": "clear and natural, the voice unchanged",
+                                               "emotion": "疑", "emotion_basis": "punctuation"}),
+                         "Delivery: Suspicious, the pitch and volume rising and falling with the meaning.")
+        self.assertEqual(hc.delivery_sentence(None), "")
+
     def test_start_frame_notes_describe_the_real_tail(self):
         out = compiled()
         eng = out["eng"]

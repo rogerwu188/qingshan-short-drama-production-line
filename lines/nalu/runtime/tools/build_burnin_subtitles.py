@@ -620,7 +620,8 @@ def suppress_already_burned(events: list, report: list, burned: dict[str, dict],
             checks[(uid, x["shot_id"], x["text"])] = {
                 "unit_id": uid, "shot_id": x["shot_id"], "line": x["text"], **{k: verdict.get(k) for k in (
                     "verdict", "reasons", "segments", "burn_window", "spoken_window", "stable_cover", "mean_conf",
-                    "min_conf", "jitter", "text_frames", "strict_verdict", "partial_of")
+                    "min_conf", "jitter", "text_frames", "strict_verdict", "partial_of", "fragments",
+                    "fragment_cover", "fragments_window")
                     if verdict.get(k) is not None},
                 "ocr_source": ocr.get("source"), "ocr_model": ocr.get("model"),
                 "suppressed": verdict["verdict"] == _stm.ACCEPT_CORRECT}
