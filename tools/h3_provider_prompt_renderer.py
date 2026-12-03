@@ -224,6 +224,15 @@ TEXTURE_NEGATIVE_NO_PEOPLE = "No over-processed HDR or oversaturated colour"
 CHARACTER_COUNT_NEGATIVE = "No unscripted change in the character count"
 
 
+def _frame_aspect():
+    """tools/frame_aspect (episode frame aspect, 2026-12-02); importable from the engine root or tools/."""
+    try:
+        from tools import frame_aspect as _fa  # noqa: PLC0415
+    except ImportError:
+        import frame_aspect as _fa  # type: ignore  # noqa: PLC0415
+    return _fa
+
+
 def shot_prop_names_en(unit: dict[str, Any]) -> list[str]:
     """English names of the objects (not beings) the unit's specs declare: never forbidden by its own negatives."""
     names: list[str] = []
@@ -1150,7 +1159,11 @@ def speaker_gaze_clause(unit: dict[str, Any], binding: dict[str, Any] | None) ->
     cast = [r.get("character_id") or r.get("entity_id") for r in unit.get("character_entities") or []
             if isinstance(r, dict)]
     side = _cgp.speaker_gaze_side(cid, found["listener_id"], declared=found["declared_side"], cast_ids=cast)
-    return _cgp.speaker_gaze_sentence(label, side["side"], found["listener"])
+    sentence = _cgp.speaker_gaze_sentence(label, side["side"], found["listener"])
+    if found["listener_id"] and _frame_aspect().unit_aspect(unit) == "16:9":
+        # LANDSCAPE_16x9_CRAFT_V1 §2: the wide frame states each side of the axis (portrait text unchanged)
+        sentence += " " + _cgp.landscape_position_sentence(label, side["side"], found["listener"])
+    return sentence
 
 
 #: reference role of a scene's location image (lines/nalu/runtime/tools/scene_location_lock.LOCATION_REFERENCE_ROLE)
@@ -2293,7 +2306,7 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
         *([roster] if roster else []),
         # render_style=anime (JA-01 probe 2026-11-19): the art-style line held 2D cel-shaded anime through the clip
         *([_render_style.H3_ART_STYLE_LINE] if anime else []),
-        f"summary: [reference generation + keyframe completion] {plan['duration_seconds']:g}s vertical 9:16 {genre}; {contract['identity_prop_fact']}; {contract['space_weather_fact']}.",
+        f"summary: [reference generation + keyframe completion] {plan['duration_seconds']:g}s {_frame_aspect().framing_phrase(_frame_aspect().unit_aspect(unit))} {genre}; {contract['identity_prop_fact']}; {contract['space_weather_fact']}.",
         "visual_culture: " + h3_visual_culture_block(unit),
         *( ["persistent_state_lock: " + persistent_state_lock + "."] if persistent_state_lock else [] ),
         *( ["shot_state_chain:", *[f"SHOT_{index}: {value}." for index, value in enumerate(shot_state_locks, 1)]] if shot_state_locks else [] ),

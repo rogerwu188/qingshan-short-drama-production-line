@@ -274,8 +274,22 @@ S1 仍会检查：每场 `source=` 的原著细节短引文（≤30 字）要在
 6. 只输出文件内容，按派单末尾的分隔格式；不要解释，不要 Markdown 代码围栏。"""
 
 
-def system_prompt(engine: Path) -> str:
-    """Engine writer guidance, extracted from the engine's own files at call time (so it follows engine updates)."""
+def episode_aspect(ep: str) -> str:
+    """The episode's frame aspect ('9:16' default / '16:9'; tools/frame_aspect, never raises)."""
+    try:
+        engine_tools = str(Path(__file__).resolve().parents[4] / "tools")
+        if engine_tools not in sys.path:
+            sys.path.append(engine_tools)
+        import frame_aspect as _fa  # noqa: PLC0415
+        return _fa.episode_aspect_ratio(ep)
+    except Exception:  # noqa: BLE001
+        return "9:16"
+
+
+def system_prompt(engine: Path, aspect: str = "9:16") -> str:
+    """Engine writer guidance, extracted from the engine's own files at call time (so it follows engine updates).
+    ``aspect`` 16:9 (owner 2026-12-02): the landscape craft branch (docs/knowledge/LANDSCAPE_16x9_CRAFT_V1.md) is
+    added and the series is named a landscape drama; a portrait prompt is unchanged."""
     engine = Path(engine)
     prod = _read(engine / "skills" / "nalu-claude-code" / "CLAUDE_CODE_PRODUCTION.md")
     wc = _read(engine / "agent_factory" / "storyclaw_portable" / "WRITER_CONTRACT.md")
@@ -300,6 +314,10 @@ def system_prompt(engine: Path) -> str:
                     ("SERIES_CARD.yaml", "E25_OUTLINE.md", "E25_SCREENPLAY.md", "E25_CAST_PROPS.yaml")),
         OPUS_ADDENDUM.replace("{moods}", " / ".join(mood_ids(engine)) or "tension").replace("{{", "{").replace("}}", "}"),
     ]
+    if aspect == "16:9":
+        parts[0] = parts[0].replace("一部竖屏真人短剧", "一部横屏（16:9）真人短剧")
+        parts.insert(-1, "=============== 文件五：横屏 16:9 手艺分支（本剧是横屏，以下条目覆盖上文的竖屏镜头语法） "
+                         "===============\n" + _read(engine / "docs" / "knowledge" / "LANDSCAPE_16x9_CRAFT_V1.md").strip())
     return "\n\n".join(p for p in parts if p.strip()) + "\n"
 
 
@@ -707,7 +725,7 @@ def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None 
         return fallback(runtime, ep, state, "write", "WRITER_MODEL_CODEX")
     dispatch = _read(runtime / "briefs" / f"{ep}_DISPATCH.md") or _read(runtime / "claude_code" / ep / "start_brief.md")
     chapters = chapters or default_chapters(runtime, dispatch)
-    system = system_prompt(engine)
+    system = system_prompt(engine) if episode_aspect(ep) != "16:9" else system_prompt(engine, aspect="16:9")
     user, info = user_prompt(engine, runtime, ep, chapters)
     if not info["chapters"]:
         return fallback(runtime, ep, state, "write", f"SOURCE_CHAPTERS_NOT_FOUND:{chapters}")

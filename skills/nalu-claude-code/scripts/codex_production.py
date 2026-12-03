@@ -896,6 +896,20 @@ def craft_profile_for(episode: str | None) -> str:
         return "LEGACY"
 
 
+def episode_aspect_for(episode: str | None) -> str:
+    """The episode's frame aspect ('9:16' default / '16:9'), from the engine's tools/frame_aspect.  Never raises."""
+    if not episode:
+        return "9:16"
+    try:
+        engine_tools = str(roots()[0] / "tools")
+        if engine_tools not in sys.path:
+            sys.path.append(engine_tools)
+        import frame_aspect as _fa  # noqa: PLC0415
+        return str(_fa.episode_aspect_ratio(episode))
+    except Exception:  # noqa: BLE001
+        return "9:16"
+
+
 def craft_standard_section(episode: str | None = None) -> str:
     """NALU_CRAFT_STANDARD_v1 (line owner 2026-11-17, option A): the compressed zh standard as its OWN section of the
     start prompt (<= 1500 chars, lines/nalu/runtime/tools/nalu_craft_standard.codex_section), separate from the
@@ -908,6 +922,8 @@ def craft_standard_section(episode: str | None = None) -> str:
         style = render_style_for(episode) if episode else "live_action"
         # BILI_V1 series (craft_profile.py, CHANGE_SPEC WP4): the BILI_V1 compressed standard; LEGACY call unchanged
         bili = {"craft_profile": "BILI_V1"} if episode and craft_profile_for(episode) == "BILI_V1" else {}
+        if bili and episode_aspect_for(episode) == "16:9":  # landscape series: the 16:9 shot block (2026-12-02)
+            bili["aspect"] = "16:9"
         if style == "anime":  # the short anime note (anime acting, one consistent character design)
             base = str(mod.codex_section(roots()[0], render_style=style, **bili) or "")
         else:

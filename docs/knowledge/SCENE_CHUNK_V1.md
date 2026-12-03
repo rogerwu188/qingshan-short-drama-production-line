@@ -78,3 +78,7 @@ fleet said why. The S2 safety net used to re-pin the episode to LINE_UNIT for go
 * both outcomes write a STATUS.md line (`H3_UNIT_MODEL_FALLBACK ...`); fleet status carries `h3_unit_model`
   {model, source, fallback, failed_stages} and prefixes the note with the fallback; `review_upload` serves the pin as
   `unit_model`.
+
+Landscape 16:9 (owner 2026-12-02): a chunk of a 16:9 series is rendered with `horizontal 16:9` in its summary and
+look line (`tools/frame_aspect.framing_phrase` from the unit's `aspect_ratio`); the shot grammar inside the chunk
+follows `docs/knowledge/LANDSCAPE_16x9_CRAFT_V1.md`.  Portrait chunks are unchanged.

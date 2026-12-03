@@ -346,6 +346,18 @@ def _episode_render_style(episode: str) -> str:
     return _render_style.resolve_runtime(episode, contract=contract if isinstance(contract, dict) else None)
 
 
+def _episode_aspect(episode: str) -> str:
+    """'9:16' (default) or '16:9' (tools/frame_aspect; never raises)."""
+    try:
+        engine_tools = str(Path(ENGINE) / "tools")
+        if engine_tools not in sys.path:
+            sys.path.append(engine_tools)
+        import frame_aspect as _fa  # noqa: PLC0415
+        return _fa.episode_aspect_ratio(episode)
+    except Exception:  # noqa: BLE001
+        return "9:16"
+
+
 def _episode_craft_profile(episode: str) -> str:
     """contract -> brief -> qingshan.json (craft_profile.py); LEGACY when nothing can be read."""
     try:
@@ -456,7 +468,8 @@ def prepare(*, episode: str, video: Path, metrics_path: Path, contact_sheet: Pat
     try:  # advisory: a failure here only leaves the block out
         craft_request = _craft.reviewer_request(
             _craft.measure_pacing(shots, _asr, float(metrics.get("duration_seconds") or 0.0)), ENGINE,
-            profile=_episode_craft_profile(episode))
+            profile=_episode_craft_profile(episode),
+            **({"aspect": "16:9"} if _episode_aspect(episode) == "16:9" else {}))
     except Exception:  # noqa: BLE001
         craft_request = {}
     script_pacing = script_pacing_context(episode)

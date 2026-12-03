@@ -148,6 +148,25 @@ def speaker_gaze_sentence(label: str, side: str, listener: str = "") -> str:
             "the camera does not follow the gaze.")
 
 
+def landscape_position_sentence(label: str, side: str, listener: str = "") -> str:
+    """16:9 only (docs/knowledge/LANDSCAPE_16x9_CRAFT_V1.md §2): who holds which side of the wide frame.  The speaker
+    who looks right stands left of centre and the listener is on the right (and the reverse), so the shot, its reverse
+    and the side-by-side two-shot of one pair all keep one 180-degree axis."""
+    other = listener.strip() or "the other person"
+    here, there = ("left", "right") if side == "right" else ("right", "left")
+    return (f"In the wide 16:9 frame {label} is on the {here} side and {other} on the {there} side; they keep these "
+            "sides for the whole scene, on one 180-degree axis that the camera never crosses.")
+
+
+def keyframe_landscape_position_line(speaker: str, side: str, listener: str = "") -> str:
+    """The keyframe twin of :func:`landscape_position_sentence` (zh + English picture instruction)."""
+    target = listener.strip() or "对方"
+    here_zh, there_zh = ("左", "右") if side == "right" else ("右", "左")
+    here, there = ("left", "right") if side == "right" else ("right", "left")
+    return (f"站位（横屏 16:9）：{speaker}在画面{here_zh}侧，{target}在{there_zh}侧，整场不越轴"
+            f"（{speaker} on the {here} side of the wide frame, {target} on the {there} side）。")
+
+
 def keyframe_eyeline_line(speaker: str, side: str, listener: str = "") -> str:
     """The keyframe prompt's eyeline line for a speaking shot (zh + the English picture instruction)."""
     side_zh = "左" if side == "left" else "右"

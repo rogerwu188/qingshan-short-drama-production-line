@@ -207,6 +207,9 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
 引擎改用编译器的通用英文兜底并记 `SCREENPLAY_EN_FALLBACK_USED`，H3 提示词会变差，所以一定要答）。S1 遇到剧本比合同新会自动重编译；改稿只改这四个文件，不手改四层。
 `lines/nalu/runtime/tools/build_<ep>_layers.py` 存在即报 `GENERATOR_SCRIPT_PRESENT`（完整性）。之后照常 `run --until S3`。
 <!-- BILI_V1_SCREENPLAY_V1:END -->
+**横屏 16:9 剧**（`generation.aspect_ratio: "16:9"`，按剧锁定，线主 2026-12-02）：上面的「竖屏镜头语法」由
+`docs/knowledge/LANDSCAPE_16x9_CRAFT_V1.md` 覆盖：对白默认过肩中近景正反打、听者反应用左右并排双人、每个多人场 ≥3 个双人镜、CU+MCU ≤65 %、
+同一场不越轴。导演层、H3 提示词、字幕、片尾自动按画幅走；节奏规则不变，不加门。竖屏剧一字不变。
 写 `lines/nalu/runtime/tools/build_<ep小写>_layers.py`（作品文本，.gitignore 已拦，不入库），由叙事正典和简报生成
 `<EP>_DIRECTING_SCRIPT_v1.md`、`<EP>_GENERATION_CONTRACT_v1.json`（qingshan.generation_contract.v3）、`<EP>_manifest_v1.json`，
 以及 `$NALU_RUNTIME_ROOT/preproduction/<EP>/{asset_requirements_overlay.json,new_location_place_spec.json,view_reference_policy.json}`。

@@ -223,6 +223,9 @@
   （`tools/performance_cut.apply_peak_windows`：峰值落在窗口约 2/3 处；看不出峰值就留开头；成片总长不会因此低于简报时长的 90%）。
   所以动作从第 0 帧开始、一镜一拍：写「已经扬起的手落下」，不写「抬手、停顿、落下」。爽点镜填 `prompt_spec.beat_role: PAYOFF`、
   紧跟的反应镜填 `REACTION`（铺垫镜 `SETUP`）。未打 CAMERA_GRAMMAR_V1 标记的旧集时长不变。
+- **横屏 16:9 剧**（线主 2026-12-02）：本节景别与双人构图的竖屏默认由 `docs/knowledge/LANDSCAPE_16x9_CRAFT_V1.md` 覆盖
+  （过肩正反打守同一轴线、左右并排双人、交代镜可用中远景）；H3 摘要句自动写 `horizontal 16:9`，竖屏提示词不变。
+
 ### 5.2 `craft_profile: BILI_V1` 系列：电视剧式对白覆盖（线主 2026-11-23，B 站对标 ep2+ep3，CHANGE_SPEC WP3）
 
 只对 `craft_profile: BILI_V1` 的系列生效（`docs/knowledge/CRAFT_PROFILE.md`）；其它系列照上文。S1 的导演层

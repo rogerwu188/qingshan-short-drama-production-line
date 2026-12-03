@@ -149,3 +149,23 @@ def episode_aspect_ratio(episode: Any, *, runtime_root: Path | str | None = None
         return normalise(_vm.episode_aspect_ratio(str(episode)))
     except Exception:  # noqa: BLE001 -- a conflicting / unreadable config fails closed at the S2 claim, not here
         return DEFAULT_ASPECT
+
+
+def unit_aspect(unit: Any) -> str:
+    """The aspect of a video unit / task row: its own ``aspect_ratio`` (S2 stamps the episode's on every row), else its
+    machine contract's, else its episode's (:func:`episode_aspect_ratio`).  Never raises; portrait by default."""
+    if not isinstance(unit, dict):
+        return DEFAULT_ASPECT
+    for value in (unit.get("aspect_ratio"), (unit.get("machine_contract") or {}).get("aspect_ratio")
+                  if isinstance(unit.get("machine_contract"), dict) else None):
+        if value:
+            try:
+                return normalise(value)
+            except AspectError:
+                return DEFAULT_ASPECT
+    return episode_aspect_ratio(unit.get("episode")) if unit.get("episode") else DEFAULT_ASPECT
+
+
+def framing_phrase(aspect: Any = DEFAULT_ASPECT) -> str:
+    """'vertical 9:16' / 'horizontal 16:9' for H3 prompt summaries."""
+    return "vertical 9:16" if normalise(aspect) == PORTRAIT else "horizontal 16:9"

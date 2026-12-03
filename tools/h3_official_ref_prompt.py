@@ -371,6 +371,15 @@ def _delivery(text: str) -> str:
     return ", ".join(kept).strip()
 
 
+def _frame_aspect():
+    """tools/frame_aspect (episode frame aspect, 2026-12-02); importable from the engine root or tools/."""
+    try:
+        from tools import frame_aspect as _fa  # noqa: PLC0415
+    except ImportError:
+        import frame_aspect as _fa  # type: ignore  # noqa: PLC0415
+    return _fa
+
+
 def compose(p: Parts) -> str:
     unit, plan, ev = p.unit, p.plan, p.evidence
     duration = float(plan["duration_seconds"])
@@ -467,7 +476,8 @@ def compose(p: Parts) -> str:
             f"{'one line' if len(speaking) == 1 else f'{len(speaking)} lines'}" if speaking
             else f"{_join([s['label'] for s in p.subjects])} act without dialogue")
     listeners = [s["label"] for s in people if s["label"] not in speaking]
-    summary = (f"[{' + '.join(task)}] A {duration:g}-second vertical 9:16 live-action {scale} in one continuous take, "
+    framing = _frame_aspect().framing_phrase(_frame_aspect().unit_aspect(unit))
+    summary = (f"[{' + '.join(task)}] A {duration:g}-second {framing} live-action {scale} in one continuous take, "
                f"in which {what}" + (f" to {_join(listeners)}" if speaking and listeners else "")
                + f" in <Subject {setting_no}>. The video starts on <Picture 1>; "
                + _join([f"{tag[s['entity_id']]}" for s in p.subjects])
@@ -508,6 +518,8 @@ def compose(p: Parts) -> str:
                   if sentence.strip() and (required_lock or not sentence.strip().lower().startswith(("never", "no ")))]
     style = ("The target video is a live-action, cinematic vertical drama with natural matte skin texture."
              if not p.anime else "The target video is a 2D anime vertical drama.")
+    if framing != "vertical 9:16":
+        style = style.replace(" vertical drama", " horizontal 16:9 drama")
     if not required_lock:  # an authored-world / neutral lock's all-caps title would trip the V2 self-check
         style_bits = [b for b in (_LOCK_TITLE.sub("", b, count=1).strip() for b in style_bits) if b]
     if style_bits:
