@@ -219,11 +219,29 @@ def test_an_unusable_answer_is_retried_once_on_the_cached_prefix(env):
     assert out["status"] == "OK" and len(post.bodies) == 2
     first, second = post.bodies
     assert second["system"] == first["system"]
-    assert second["messages"][0]["content"][0] == first["messages"][0]["content"][0]  # cache hit on the prefix
-    assert "=== FILE:" in second["messages"][0]["content"][-1]["text"]
+    assert second["messages"][0] == first["messages"][0]  # the cached prefix, unchanged
+    assert [m["role"] for m in second["messages"]] == ["user", "assistant", "user"]
+    assert "=== FILE:" in second["messages"][2]["content"][0]["text"]
     assert (env["scripts"] / f"{EP}_SCREENPLAY.md").is_file()
     state = json.loads((w.writer_dir(env["runtime"], EP) / "state.json").read_text(encoding="utf-8"))
     assert state["write"]["attempts"][0]["reason"] == "NO_TEXT_BLOCK"
+
+
+def test_a_bare_chapter_number_answer_is_shown_back_on_the_retry(env):
+    """0899 E26 (2026-12-03): a long think, then only "[26]" as the answer -- twice."""
+    post = Recorder(_response("[26]"), _response(_files_text()))
+    out = _write(env, post)
+    assert out["status"] == "OK"
+    retry = post.bodies[1]["messages"]
+    assert retry[1] == {"role": "assistant", "content": [{"type": "text", "text": "[26]"}]}
+    assert "「[26]」" in retry[2]["content"][0]["text"]
+
+
+def test_the_delivery_section_says_the_files_are_the_answer(env):
+    user, _ = w.user_prompt(ROOT, env["runtime"], EP, [226, 227])
+    tail = user.split("# 交付要求", 1)[1]
+    assert "你没有任何工具" in tail and "回复第一行就是 `=== FILE: SERIES_CARD.yaml ===`" in tail
+    assert tail.rstrip().endswith("=== END ===")
 
 
 def test_a_max_tokens_stop_retries_with_a_larger_cap(env):

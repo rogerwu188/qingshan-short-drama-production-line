@@ -446,8 +446,13 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
     names = [n.format(ep=ep) for n in FILES]
     out += ["---", "# 交付要求",
             "直接写出本集的四个编剧文件（引擎会用 screenplay_compile.py 编译、跑 S1；英文孪生由另一步完成，本次不用写）。",
-            "按下面的分隔格式输出完整文件内容，不要输出别的解释：", ""]
-    out += [f"=== FILE: {n} ===" for n in names] + ["=== END ==="]
+            # 0899 E26 (2026-12-03): twice a long think and then only "[26]" as the answer -- say plainly that the
+            # files ARE the answer (no tools, nothing is opened or written by the writer)
+            "你没有任何工具：不能打开、读取或写入文件，也不能运行命令；上文提到的路径、命令、简报文件由引擎和执行代理处理，"
+            "你需要的材料都已附在本条消息里。四个文件的**完整内容就是你这次回复的正文**：思考里只做简短规划，不要在思考里起草全文；"
+            "回复第一行就是 `=== FILE: SERIES_CARD.yaml ===`，不要只回复章节号、编号或一句确认。",
+            "按下面的分隔格式输出完整文件内容（每个分隔行下面紧跟该文件全文），不要输出别的解释：", ""]
+    out += [f"=== FILE: {n} ===\n（{n} 全文）" for n in names] + ["=== END ==="]
     info = {"chapters": [c for c, _ in files], "chapter_files": [str(f) for _, f in files], "work": work,
             "author": author, "dispatch_chars": len(dispatch), "prev": prev, "series_card": bool(card),
             "prev_cast_props": bool(prev_cast)}
@@ -880,9 +885,14 @@ def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None 
         if reason == "STOP_REASON:max_tokens":
             max_tokens = min(int(max_tokens * 1.5), 64000)
         else:
-            messages = [{"role": "user", "content": [*cached_user(user, ttl)["content"], {"type": "text", "text": (
-                "（重试提醒：上一次的回答没有给出可用的文件。请直接输出四个文件的完整内容，每个文件前一行写 "
-                "`=== FILE: 文件名 ===`，最后一行写 `=== END ===`，不要输出别的解释。）")}]}]
+            # the retry shows the model its own unusable answer (0899 E26: "[26]" twice; a reminder appended to the
+            # same user turn did not help) -- a plain follow-up turn on the cached prefix
+            said = text.strip()[:200] or "（空）"
+            messages = [cached_user(user, ttl), {"role": "assistant", "content": [{"type": "text", "text": said}]},
+                        {"role": "user", "content": [{"type": "text", "text": (
+                            f"你上一条回复只有「{said[:60]}」，没有任何文件内容（{reason[:80]}）。你没有工具，文件只能写在回复正文里。"
+                            "现在请在回复正文里输出四个文件的完整内容：第一行 `=== FILE: SERIES_CARD.yaml ===`，"
+                            "每个文件前一行写 `=== FILE: 文件名 ===`，最后一行写 `=== END ===`，不要输出别的解释。")}]}]
         worst = worst_case_credits(200, estimate_tokens(system + user), max_tokens, ttl)
         if float(state.get("credits_total") or 0) + worst > cap:
             return fallback(runtime, ep, state, "write", f"{reason} (retry over budget)")
