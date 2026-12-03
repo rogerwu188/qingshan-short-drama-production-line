@@ -359,6 +359,28 @@ Every other series keeps the sections above unchanged.
   he names the danger to make her back off).  Every speaker with >= 2 lines needs `voice` + `verbal_habit` on
   `SERIES_CARD.yaml`; when S1 returns `SCRIPT_CRAFT_REVISE:SERIES_CARD_VOICE_MISSING:<names>`, add them for those
   characters once (free; change nothing else on the card) and write their lines in that voice.
+- **Research-report craft (owner 2026-12-03; the intern's breakdown of 8 benchmark short dramas).** Writing rules
+  only -- no extra shot, no extra credit, nothing blocks; the engine records the numbers.
+  - *Opening checkpoints:* a concrete on-screen event (an action, an object, an entrance -- not an explanation) by
+    3 s, 10 s and 30 s of the cut, and the first clear conflict or contrast inside the first 10 s, tagged `#攻击` or
+    `#揭示` (compile `report.opening.checkpoints` / `first_conflict`; late = warning `OPENING_CONFLICT_LATE`).
+  - *Cut to the listener at every information change* (reveal, threat, deal, reversal): the speaker finishes the
+    whole line, then we see the person it lands on. Write the listener's own action line, then `[X 反应：…]`, then X's
+    reply -- it compiles to the reply's `lead_in_reaction` and the director frames that shot on X's face
+    (`director.reaction_cut`); no reply -> a `#反应` close-up (<= 3 per episode). Only information-change beats,
+    <= 2 per scene; reaction shots about 15-35 % of the episode (`REACTION_SHARE_LOW/HIGH`,
+    `INFO_BEAT_NO_REACTION`, advisories).
+  - *Evidence close-up (物证特写):* land key information on a hand and a prop (ring, coin, document, token): after the
+    reveal / reversal line use the scene's `@关键 看见=… | 谁=… | 反应=… | 物=…` or one `（无声）<hand + object> #插入`;
+    the director frames it CLOSE_UP (`director.evidence_insert`, <= 2 per episode, exempt from `SILENT_UNITS_OVER`).
+  - *Purposeful silence:* stretches with nobody speaking, carried by action and looks, about 15-30 % of the runtime
+    (`NO_DIALOGUE_SHARE_LOW/HIGH`, estimated by the director pass). Put it in the reaction openings, the evidence
+    close-ups, entrances / exits, `@过场` and the final image -- not in extra `（无声）` procedure shots; every silent
+    stretch shows a change. It does not loosen the pacing: a payoff still every 20-30 s, and the silence is often the
+    held breath before a payoff or the reaction after it.
+  - *Pick up the previous episode's last image:* the first shot continues the last shot / action of the previous
+    episode's final scene (`<prev>_SCREENPLAY.md`) -- the same action, object or person -- and pays the cliffhanger
+    off within 5 s (craft standard S-07); never replay the previous episode or add a recap.
 
 ## Camera grammar (CAMERA_GRAMMAR_V1)
 

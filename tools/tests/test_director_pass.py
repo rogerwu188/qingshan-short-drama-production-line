@@ -255,6 +255,61 @@ class ReactionsAndMusicTest(unittest.TestCase):
         self.assertIn("MUSIC_PASSAGES_OVER:2>1", dp.music_passages(c)["codes"])
 
 
+class ResearchCraftTest(unittest.TestCase):
+    """Research report craft (owner 2026-12-03): reaction cut, evidence close-up, recorded shares -- no gate."""
+
+    @staticmethod
+    def _compiler_scaled(c):
+        for s in c["shots"]:
+            s["prompt_spec"]["camera_plan"]["scale_source"] = dp.SCALE_SOURCE_COMPILER
+        return c
+
+    def test_reaction_cut_after_an_information_change_beat(self):
+        out, report = dp.direct(self._compiler_scaled(contract()))
+        s = by_id(out)
+        self.assertEqual(s["E05-S01-03"]["prompt_spec"]["director"]["reaction_cut"]["after"], "E05-S01-02")
+        self.assertIn("REACTION_CUT:E05-S01-03<-E05-S01-02", report["applied"])
+        self.assertIn("reaction cut", s["E05-S01-03"]["prompt_spec"]["director"]["shot_grammar"]["reason"])
+        self.assertEqual(s["E05-S01-03"]["prompt_spec"]["director"]["shot_grammar"]["framing"], "SINGLE")
+        beats = report["metrics"]["research_craft"]["info_beats"]["beats"]
+        self.assertEqual(beats["E05-S01-02"]["mode"], "CUT_TO_LISTENER")
+        self.assertEqual(beats["E05-S02-01"]["mode"], "NONE")                 # a TURN followed by music only
+        self.assertIn("INFO_BEAT_NO_REACTION:E05-S02-01", report["advisories"])
+        self.assertIn("no_dialogue", report["metrics"]["research_craft"])
+        self.assertFalse([a for a in dp.direct(out)[1]["applied"] if a.startswith("REACTION_CUT")])  # marked once
+        land, _ = dp.direct(self._compiler_scaled(contract()), aspect="16:9")
+        self.assertEqual(by_id(land)["E05-S01-03"]["prompt_spec"]["director"]["shot_grammar"]["framing"],
+                         dp.OTS_LISTENER)                                       # 16:9: over-the-shoulder reverse
+
+    def test_evidence_insert_is_a_close_up_and_exempt_from_the_silent_advisories(self):
+        c = self._compiler_scaled(contract())
+        insert = shot("E05-S01-02b", "S01", cast=(A,), role="INSERT", action="A's thumb uncovers the ring's crest")
+        insert["prompt_spec"]["props"] = [{"prop": "ring", "prop_id": "PROP-RING"}]
+        insert["prompt_spec"]["camera_plan"].update(shot_scale="MEDIUM", scale_source=dp.SCALE_SOURCE_COMPILER)
+        c["shots"].insert(2, insert)
+        out, report = dp.direct(c)
+        s = by_id(out)
+        self.assertEqual(s["E05-S01-02b"]["shot_size"], "CLOSE_UP")
+        self.assertEqual(s["E05-S01-02b"]["prompt_spec"]["director"]["evidence_insert"]["props"], ["ring"])
+        self.assertIn("EVIDENCE_INSERT:E05-S01-02b:MEDIUM->CLOSE_UP", report["applied"])
+        self.assertFalse([a for a in report["advisories"] if a.startswith(("SILENT_UNITS_OVER:S01", "SILENT_RUN"))])
+        self.assertEqual(s["E05-S01-03"]["prompt_spec"]["director"]["reaction_cut"]["after"], "E05-S01-02")
+        self.assertEqual(report["metrics"]["research_craft"]["info_beats"]["beats"]["E05-S01-02"]["mode"],
+                         "CUT_TO_LISTENER")
+        # away from an information-change beat it is an ordinary insert
+        c2 = copy.deepcopy(c)
+        by_id(c2)["E05-S01-02"]["prompt_spec"]["beat_role"] = ""
+        self.assertNotIn("evidence_insert", by_id(dp.direct(c2)[0])["E05-S01-02b"]["prompt_spec"].get("director", {}))
+
+    def test_shares_are_advisories_only(self):
+        info = dp.info_beat_reactions(contract())
+        self.assertEqual(info["shots"], 8)
+        self.assertEqual(info["reaction_shots"], 1)                            # the lead-in reply
+        out, report = dp.direct(contract())
+        self.assertEqual(report["status"], "PASS")
+        self.assertIn("REACTION_SHARE_LOW:0.12<0.15", report["advisories"])
+
+
 class DirectionPolicyTest(unittest.TestCase):
     POLICY = dpg.load_policy(ROOT / "configs" / "DIRECTION_POLICY_V1.json")
 
