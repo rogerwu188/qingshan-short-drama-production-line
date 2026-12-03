@@ -21,6 +21,13 @@ The ROAN service (nalu-roan on the fleet box) dispatches an accepted brief to a 
 * ``stop_job`` (fleet ``roan_job_stop``) the episode in flight is stopped, the job marked STOPPED and the line
   paused (job.failed / cancelled on the service side).
 * X2C publishing is OFF while a job is active (codex_production.publish_next returns early).
+* ``video`` (owner 2026-12-02 「分辨率按新的走」): the order's ``{"orientation": "portrait", "resolution": "480p" |
+  "768p"}`` becomes the job runtime's ``qingshan.json generation.h3_resolution`` (the job runs in a fresh runtime,
+  so every job episode is new; the per-episode lock in ``preproduction/<EP>/video_model.json`` still pins an episode
+  once its S2 has run, and the planning price / budget ledger read that per-episode resolution).  An order without
+  ``video`` keeps the engine's behaviour (project config, default 480p).  Anything but portrait fails the job start
+  (``VIDEO_ORIENTATION_NOT_SUPPORTED``) with a STATUS.md note -- a landscape order is never produced as portrait.
+  The parked series keeps its own qingshan.json untouched, so restoring it restores its production config.
 
 Restore the parked series: stop the job, move ``<archive>/runtime`` back to ``$NALU_RUNTIME_ROOT`` and each
 ``moved[].dst`` back to its ``src`` (manifest.json).
@@ -51,6 +58,10 @@ ROLE_ZH = {"male_lead": "男主", "female_lead": "女主", "male_second": "男�
            "supporting": "配角"}
 PHOTO_EXT = {"jpeg": ".jpg", "jpg": ".jpg", "png": ".png", "webp": ".webp"}
 EP_RE = re.compile(r"[A-Z]{1,3}\d{2,4}")
+#: ROAN order video spec (nalu-roan payload.video); only portrait (9:16) is produced
+VIDEO_ORIENTATIONS = ("portrait",)
+VIDEO_RESOLUTIONS = ("480p", "768p")  # = nalu_video_model.H3_RESOLUTIONS
+VIDEO_DEFAULT_RESOLUTION = "768p"  # the service's default when an order's video omits it
 MAX_SCRIPT_BYTES = 8 * 1024 * 1024
 MAX_PHOTO_BYTES = 16 * 1024 * 1024
 MAX_CUT_BYTES = 400 * 1024 * 1024
@@ -125,6 +136,21 @@ def _https(url: Any) -> str:
     return url
 
 
+def validate_video(raw: Any) -> dict[str, str] | None:
+    """payload.video -> {"orientation", "resolution"}; None when the order carries no video spec.  Raises JobError."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise JobError("BAD_VIDEO_SPEC")
+    orientation = str(raw.get("orientation") or "portrait").strip().lower()
+    if orientation not in VIDEO_ORIENTATIONS:
+        raise JobError(f"VIDEO_ORIENTATION_NOT_SUPPORTED:{orientation[:20]}")
+    resolution = str(raw.get("resolution") or VIDEO_DEFAULT_RESOLUTION).strip().lower()
+    if resolution not in VIDEO_RESOLUTIONS:
+        raise JobError(f"VIDEO_RESOLUTION_NOT_SUPPORTED:{resolution[:20]}")
+    return {"orientation": orientation, "resolution": resolution}
+
+
 def validate(payload: dict[str, Any]) -> dict[str, Any]:
     """The roan_job_start payload, normalised.  Raises JobError."""
     if not isinstance(payload, dict):
@@ -176,6 +202,7 @@ def validate(payload: dict[str, Any]) -> dict[str, Any]:
             raise JobError("BAD_BUDGET_CAP") from None
         if not 50 <= cap <= 5000:
             raise JobError("BUDGET_CAP_OUT_OF_RANGE")
+    video = validate_video(payload.get("video"))
     title = re.sub(r"[\x00-\x1f/\\]+", " ", str(payload.get("title") or "")).strip()[:80] or job_id
     return {"job_id": job_id, "brief_id": str(payload.get("brief_id") or "")[:128], "account": account,
             "language": lang, "title": title,
@@ -184,7 +211,7 @@ def validate(payload: dict[str, Any]) -> dict[str, Any]:
                                     or "script")[:80]},
             "cast_mode": mode, "cast": members, "episodes": episodes, "seconds_per_episode": seconds,
             "released_through": released, "budget_cap_credits": cap,
-            "room_link": str(payload.get("room_link") or "")[:500]}
+            "room_link": str(payload.get("room_link") or "")[:500], "video": video}
 
 
 def fetch(url: str, cap: int, opener: Callable | None = None) -> bytes:
@@ -344,6 +371,9 @@ def fresh_runtime(engine: Path, runtime: Path, parked_runtime: Path | None, job:
         out["credentials"] = sorted(p.name for p in dst.iterdir())  # names only, never contents
     cfg = read_json(runtime / "qingshan.json") or {}
     cfg.setdefault("project", {})["title"] = job["title"]
+    if job.get("video"):  # the order's resolution for every (new) episode of this job runtime
+        cfg.setdefault("generation", {})["h3_resolution"] = job["video"]["resolution"]
+        out["h3_resolution"] = job["video"]["resolution"]
     write_json(runtime / "qingshan.json", cfg)
     os.chmod(runtime / "qingshan.json", 0o600)
     import deployment_mode as dm  # noqa: PLC0415
@@ -380,7 +410,7 @@ DISPATCH = """# {ep} 派单（ROAN 订单 · 系统自动生成，线主 2026-11
 - target_seconds：**{seconds}**（ROAN 按每集 {seconds} 秒计费，成片尽量落在 {lo}–{seconds} 秒）
 - dialogue_language：`{lang}`（genre_lang 同）
 - episode_display_number：{display}
-{budget}- authorization.order_text：「默认授权：ROAN 订单 {brief_id}，按短剧工作流条款同意本项目每集付费生产{cap_text}」
+{budget}{video}- authorization.order_text：「默认授权：ROAN 订单 {brief_id}，按短剧工作流条款同意本项目每集付费生产{cap_text}」
 - authorization.rights_basis：「ROAN 平台用户上传的自有剧本与主演照片：用户在 ROAN 下单时确认拥有剧本版权，并授权使用照片中人物的肖像制作本剧（ROAN brief {brief_id}，{date}）」
 - authorization.consent_ref：`roan:{brief_id}`
 - owner_words：「ROAN 订单 {brief_id}：按用户剧本制作 {episodes} 集，每集约 {seconds} 秒，每天一集」
@@ -422,7 +452,10 @@ def dispatch_text(job: dict[str, Any], runtime: Path, ep: str = "E01") -> str:
         script=source_dir / "delivered" / "script.txt", sha=job["script"]["sha256"], source_dir=source_dir,
         episodes=job["episodes"], split=split, display=display, seconds=seconds, lo=max(30, seconds - 8),
         cast=cast, title=title, lang=job["language"],
-        budget=f"- budget_cap：{cap}\n" if cap else "", cap_text=f"，每集上限 {cap} 积分" if cap else "",
+        budget=f"- budget_cap：{cap}\n" if cap else "",
+        video=(f"- 画面：竖屏 9:16，MiniMax-H3 {job['video']['resolution']}（ROAN 订单指定，系统已写入 qingshan.json "
+               f"generation.h3_resolution，不要改）\n" if job.get("video") else ""),
+        cap_text=f"，每集上限 {cap} 积分" if cap else "",
         date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         room=(f"- 片尾 CTA（直播间链接，仅记录，暂不做进画面）：{job['room_link']}\n" if job.get("room_link") else ""))
 
@@ -475,11 +508,18 @@ def start_job(cp: Any, payload: dict[str, Any], *, opener: Callable | None = Non
               starter: Callable[[str, str], dict] | None = None, archive_root: Path | None = None
               ) -> tuple[bool, dict[str, Any]]:
     """fleet ``roan_job_start``.  Idempotent per job_id; refuses a second, different active job."""
+    engine, runtime = cp.roots()
     try:
         job = validate(payload)
     except JobError as exc:
-        return False, {"error": str(exc)}
-    engine, runtime = cp.roots()
+        if str(exc).startswith(("VIDEO_", "BAD_VIDEO")):  # loud: an order we cannot produce as specified
+            try:
+                note(runtime, f"ROAN 订单 {str(payload.get('job_id') or '-')[:80]} 拒绝开工：{exc}"
+                              "（只做竖屏 9:16、480p/768p；不会把横屏订单做成竖屏）")
+            except OSError:
+                pass
+        return False, {"error": str(exc), "job_id": str((payload or {}).get("job_id") or "")[:80]
+                       if isinstance(payload, dict) else ""}
     current = load_job(runtime)
     if current.get("job_id") == job["job_id"]:
         return True, {"status": "ALREADY_STARTED", "job_id": job["job_id"], "job_status": current.get("status"),
@@ -521,7 +561,8 @@ def start_job(cp: Any, payload: dict[str, Any], *, opener: Callable | None = Non
     text = dispatch_text(job, runtime, "E01")
     brief.write_text(text, encoding="utf-8")
     note(runtime, f"ROAN 订单 {job['job_id']}（{job['account']}，《{job['title']}》{job['episodes']} 集，"
-                  f"每集 {job['seconds_per_episode']} 秒，{job['language']}，cast {job['cast_mode']}）开工；"
+                  f"每集 {job['seconds_per_episode']} 秒，{job['language']}，cast {job['cast_mode']}，"
+                  f"视频 {(job.get('video') or {}).get('resolution') or '按项目配置'}）开工；"
                   f"原系列《{park['series_title']}》已停在 {park['current_episode'] or '-'} 并整体存档到 {park['archive']}")
     start = starter or cp.start
     started = start("E01", f"按派单 `{brief}` 生产 E01（派单已写好，不要重写派单）。\n\n{text}")
@@ -718,4 +759,4 @@ def report(runtime: Path) -> dict[str, Any] | None:
     if not job:
         return None
     return {k: job.get(k) for k in ("job_id", "brief_id", "account", "status", "episodes", "released_through",
-                                    "received", "deliveries", "started_at", "e01_start", "parked_series")}
+                                    "received", "deliveries", "started_at", "e01_start", "parked_series", "video")}

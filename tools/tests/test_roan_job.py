@@ -106,6 +106,18 @@ class ValidateTest(unittest.TestCase):
             with self.assertRaises(rj.JobError):
                 rj.validate(bad)
 
+    def test_video_spec(self):
+        self.assertIsNone(rj.validate(payload())["video"])  # no spec: project config (engine default 480p)
+        self.assertEqual(rj.validate(payload(video={"orientation": "portrait", "resolution": "480p"}))["video"],
+                         {"orientation": "portrait", "resolution": "480p"})
+        self.assertEqual(rj.validate(payload(video={"orientation": "portrait"}))["video"]["resolution"], "768p")
+        self.assertEqual(rj.validate_video({"orientation": "portrait", "resolution": "768P"})["resolution"], "768p")
+        for bad, code in (({"orientation": "landscape", "resolution": "768p"}, "VIDEO_ORIENTATION_NOT_SUPPORTED"),
+                          ({"orientation": "portrait", "resolution": "1080p"}, "VIDEO_RESOLUTION_NOT_SUPPORTED"),
+                          ("768p", "BAD_VIDEO_SPEC")):
+            with self.assertRaisesRegex(rj.JobError, code):
+                rj.validate(payload(video=bad))
+
     def test_download_checks_sha(self):
         with tempfile.TemporaryDirectory() as d:
             job = rj.validate(payload())
@@ -159,6 +171,25 @@ class FreshRuntimeTest(unittest.TestCase):
             self.assertEqual(dm.resolve(rt)["mode"], "single")
             self.assertTrue((rt / ".nalu_setup_owner").is_file())
             self.assertTrue((rt / "runtime" / "character_sources").is_dir())
+
+    def test_fresh_runtime_writes_the_order_resolution_only_when_given(self):
+        tools = str(ROOT / "lines/nalu/runtime/tools")
+        if tools not in sys.path:
+            sys.path.insert(0, tools)
+        import nalu_video_model as nvm  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as d:
+            for video, want, written in ((None, "480p", False),
+                                         ({"orientation": "portrait", "resolution": "768p"}, "768p", True),
+                                         ({"orientation": "portrait", "resolution": "480p"}, "480p", True)):
+                rt = Path(d) / f"rt_{want}_{written}"
+                job = rj.validate(payload(video=video))
+                env = {**os.environ, "NALU_RUNTIME_ROOT": str(rt)}
+                out = rj.fresh_runtime(ROOT, rt, None, job, env)
+                cfg = json.loads((rt / "qingshan.json").read_text())
+                self.assertEqual("h3_resolution" in cfg["generation"], written)
+                self.assertEqual(out.get("h3_resolution"), want if written else None)
+                with mock.patch.object(nvm, "config_path", return_value=rt / "qingshan.json"):
+                    self.assertEqual(nvm.configured_h3_resolution(), want)  # what S2 locks for a new episode
 
     def test_install_sources_writes_delivered_index_and_cast(self):
         with tempfile.TemporaryDirectory() as d:
@@ -219,6 +250,43 @@ class StartJobTest(unittest.TestCase):
                 ok3, out3 = rj.start_job(cp, payload(job_id="job_otherotherother"), opener=opener, starter=starter)
                 self.assertFalse(ok3)
                 self.assertEqual(out3["error"], "ANOTHER_JOB_ACTIVE")
+
+    def test_video_spec_reaches_dispatch_record_and_report(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = Series(Path(d))
+            cp, starter, started = self._cp(s)
+            seen = {}
+
+            def fresh(engine, runtime, parked, job, env):
+                seen["video"] = job["video"]
+                runtime.mkdir(parents=True)
+                dm.write("single", "open", runtime)
+                return {}
+
+            with s.env(), mock.patch.object(er, "stop_episode", return_value={"stopped": []}), \
+                    mock.patch.object(rj, "fresh_runtime", side_effect=fresh), \
+                    mock.patch.object(Path, "home", return_value=Path(d) / "home"):
+                ok, out = rj.start_job(cp, payload(video={"orientation": "portrait", "resolution": "768p"}),
+                                       opener=opener, starter=starter)
+            self.assertTrue(ok, out)
+            self.assertEqual(seen["video"]["resolution"], "768p")
+            self.assertIn("MiniMax-H3 768p", (s.runtime / "briefs" / "E01_DISPATCH.md").read_text())
+            self.assertEqual(rj.report(s.runtime)["video"], {"orientation": "portrait", "resolution": "768p"})
+            parked = Path(out["parked"]["archive"]) / "runtime" / "qingshan.json"
+            self.assertNotIn("generation", json.loads(parked.read_text()))  # the parked series' config untouched
+
+    def test_landscape_order_fails_loudly_and_touches_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = Series(Path(d))
+            cp, starter, started = self._cp(s)
+            with s.env(), mock.patch.object(Path, "home", return_value=Path(d) / "home"):
+                ok, out = rj.start_job(cp, payload(video={"orientation": "landscape", "resolution": "768p"}),
+                                       opener=opener, starter=starter)
+            self.assertFalse(ok)
+            self.assertEqual(out["error"], "VIDEO_ORIENTATION_NOT_SUPPORTED:landscape")
+            self.assertIn("VIDEO_ORIENTATION_NOT_SUPPORTED", (s.runtime / "series" / "STATUS.md").read_text())
+            self.assertTrue((s.runtime / "series" / "CURRENT_EPISODE").is_file())
+            self.assertEqual(started, [])
 
     def test_bad_download_leaves_the_series_untouched(self):
         with tempfile.TemporaryDirectory() as d:
