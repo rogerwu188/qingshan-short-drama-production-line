@@ -357,6 +357,18 @@ def _h3_min_seconds() -> int:
     return int(_limits.min_unit_seconds())
 
 
+def _ar_zh(unit: dict[str, Any]) -> str:
+    """'9:16' (portrait, historical text) or '16:9横屏' for a landscape unit (2026-12-02)."""
+    try:
+        try:
+            from tools import frame_aspect as _fa  # noqa: PLC0415
+        except ImportError:
+            import frame_aspect as _fa  # type: ignore  # noqa: PLC0415
+        return "9:16" if _fa.unit_aspect(unit) == _fa.PORTRAIT else "16:9横屏"
+    except Exception:  # noqa: BLE001
+        return "9:16"
+
+
 def compile_h3_prompt(unit: dict[str, Any]) -> str:
     """Serialize a model-neutral grouped unit as H3 full-reference prompt text."""
     if str(unit.get("model") or "MiniMax-H3").lower() not in {"minimax-h3", "h3"}:
@@ -430,7 +442,7 @@ def compile_h3_prompt(unit: dict[str, Any]) -> str:
         for row in (unit.get("speaker_voice_contract") or {}).get("bindings") or []
     )
     summary_parts = [
-        f"[reference generation + keyframe completion] 生成{float(unit['duration_seconds']):g}秒9:16真人实拍古装悬疑短剧",
+        f"[reference generation + keyframe completion] 生成{float(unit['duration_seconds']):g}秒{_ar_zh(unit)}真人实拍古装悬疑短剧",
         f"人物为{'、'.join(cast)}" if cast else "本段以场景和道具为主体",
         f"关键道具为{'、'.join(props)}" if props else "不新增无关道具",
         "@图片1锁定首帧，其余参考图只锁定各自对应的人物、道具或结果状态",
@@ -596,7 +608,7 @@ def compile_h3_concise_combat_repair_prompt(unit: dict[str, Any]) -> str:
 
     text = "\n".join([
         "【H3短促打斗物理修复】",
-        f"9:16真人实拍古装悬疑短剧，{duration:g}秒，实时1倍速，连续完成一次攻防，不停顿摆姿势，不做静态图组或幻灯片。",
+        f"{_ar_zh(unit)}真人实拍古装悬疑短剧，{duration:g}秒，实时1倍速，连续完成一次攻防，不停顿摆姿势，不做静态图组或幻灯片。",
         "【参考绑定】",
         *[
             f"@图片{index}：{_reference_role(str(ref.get('role') or ''), index)}；只锁定身份、服装、地图、道具形制和起始空间，不复制旧动作姿势。"
@@ -747,7 +759,7 @@ def compile_h3_speech_isolation_repair_prompt(unit: dict[str, Any]) -> str:
     ]
     text = "\n".join([
         "【H3短剧技术修复】",
-        f"9:16真人实拍古装悬疑短剧，时长{duration:g}秒。",
+        f"{_ar_zh(unit)}真人实拍古装悬疑短剧，时长{duration:g}秒。",
         "【参考图】",
         *[f"@图片{index}：只锁定该图中的人物身份、服装、场景、道具、构图和光向。" for index in range(1, len(references) + 1)],
         "【画面】",
@@ -833,7 +845,7 @@ def compile_h3_minimal_audio_rescue_prompt(unit: dict[str, Any]) -> str:
         raise ValueError("H3 minimal rescue requires 1-9 references and 3-15 seconds")
     order = "→".join(f"@图片{index}" for index in range(1, len(references) + 1))
     dialogues = _dialogues(unit)
-    lines = [f"9:16真人古装短剧，{duration}秒；按{order}连续演进，人物身份、服装、场景、道具和方向不变。"]
+    lines = [f"{_ar_zh(unit)}真人古装短剧，{duration}秒；按{order}连续演进，人物身份、服装、场景、道具和方向不变。"]
     if dialogues:
         lines.append(speaker_voice_prompt_block(unit, model_family="minimax-h3"))
         for speaker, words in dialogues:

@@ -579,6 +579,14 @@ SCALE_SOURCE_COMPILER = "screenplay_compile"
 GRAMMAR_MAX_RUN = 2
 GRAMMAR_GROUP_FLOOR = 2
 GRAMMAR_CU_MCU_CEILING = 0.80
+#: 16:9 branch (owner 2026-12-02 landscape support; docs/knowledge/LANDSCAPE_16x9_CRAFT_V1.md).  A wide frame holds two
+#: faces side by side and a MEDIUM face reads fine, so the grammar leans on the two-person coverage a portrait frame
+#: cannot give: dialogue defaults to an over-the-shoulder MCU (shot / reverse shot across one 180-degree line, the
+#: speaker's eyeline side from camera_grammar_policy.speaker_gaze_side), the listener's authored reaction plays in a
+#: side-by-side two-shot, at least 3 two-person units per multi-character scene, and CU+MCU stays <= 65 % (more
+#: MEDIUMs).  The hardest line is still the tightest single.  Same option set, no new gate.
+LANDSCAPE_GROUP_FLOOR = 3
+LANDSCAPE_CU_MCU_CEILING = 0.65
 CU, MCU, MS = "CLOSE_UP", "MEDIUM_CLOSE_UP", "MEDIUM"
 _CU_MCU = frozenset({CU, MCU})
 _REMOVABLE_LISTENER = frozenset({"BACK_AND_SHOULDERS_ONLY", OTS_LISTENER})
@@ -712,8 +720,8 @@ def _hardest_index(shots: list[dict[str, Any]], idx: list[int]) -> int | None:
 
 
 def _apply_scene_grammar(contract: dict[str, Any], shots: list[dict[str, Any]], idx: list[int], people: set[str],
-                         applied: list[str], advisories: list[str]) -> set[int]:
-    """Plan one scene; returns the indices whose listener framing the grammar decided."""
+                         applied: list[str], advisories: list[str], *, landscape: bool = False) -> set[int]:
+    """Plan one scene; returns the indices whose listener framing the grammar decided (``landscape``: 16:9 branch)."""
     flexible = {i: _grammar_options(shots[i]) for i in idx if _grammar_shot(shots[i])
                 and not (_spec(shots[i]).get("director") or {}).get("mirror_of")}
     flexible = {i: o for i, o in flexible.items() if o}
@@ -726,6 +734,10 @@ def _apply_scene_grammar(contract: dict[str, Any], shots: list[dict[str, Any]], 
         if i == hardest:
             pick = next((o for o in ((CU, "SINGLE"), (MCU, "OTS"), (MCU, "TWO")) if o in opts), opts[0])
             plan[i] = (*pick, "hardest line of the scene: the tightest shot")
+        elif landscape and speaking(shots[i]) and (MCU, "OTS") in opts:
+            plan[i] = (MCU, "OTS", "dialogue default on 16:9: over-the-shoulder MCU, shot / reverse shot on one axis")
+        elif landscape and opts[0][1] == "TWO" and speaking(shots[i]):
+            plan[i] = (MS, "TWO", "the listener reacts in frame: side-by-side two-shot (16:9)")
         elif opts[0] == (MCU, "SINGLE"):
             plan[i] = (MCU, "SINGLE", "dialogue default on 9:16: MCU single (a MEDIUM face is small on a phone)")
         elif opts[0] == (MCU, "OTS"):
@@ -742,7 +754,7 @@ def _apply_scene_grammar(contract: dict[str, Any], shots: list[dict[str, Any]], 
     def groups() -> int:
         return sum(1 for i in idx if kind_of(i)[1] != "SINGLE")
 
-    need = min(GRAMMAR_GROUP_FLOOR, len(idx)) if multi else 0
+    need = min(LANDSCAPE_GROUP_FLOOR if landscape else GRAMMAR_GROUP_FLOOR, len(idx)) if multi else 0
     # DP9 floor: the scene's first line gives the geography (OTS MEDIUM), then OTS MCUs spread over the scene
     order = ([first_line] if first_line is not None and first_line != hardest else []) + \
         [i for i in flexible if i not in (first_line, hardest)][::2] + \
@@ -780,8 +792,9 @@ def _apply_scene_grammar(contract: dict[str, Any], shots: list[dict[str, Any]], 
 
 
 def _apply_cu_mcu_ceiling(contract: dict[str, Any], shots: list[dict[str, Any]], decided: set[int],
-                          applied: list[str], advisories: list[str]) -> None:
-    """Keep DP9's CU+MCU <= 80 %: widen director-decided OTS MCUs (then singles, as OTS) to MEDIUM."""
+                          applied: list[str], advisories: list[str], *,
+                          ceiling: float = GRAMMAR_CU_MCU_CEILING) -> None:
+    """Keep DP9's CU+MCU <= 80 % (16:9: 65 %): widen director-decided OTS MCUs (then singles, as OTS) to MEDIUM."""
     total = len(shots)
     if not total:
         return
@@ -793,14 +806,16 @@ def _apply_cu_mcu_ceiling(contract: dict[str, Any], shots: list[dict[str, Any]],
     pool = sorted((i for i in decided if _scale(shots[i]) == MCU),
                   key=lambda i: (rank.get(_frame_kind(shots[i]), 3), i))
     for i in pool:
-        if ratio() <= GRAMMAR_CU_MCU_CEILING + 1e-9:
+        if ratio() <= ceiling + 1e-9:
             return
         opts = _grammar_options(shots[i])
         kind = _frame_kind(shots[i])
         pick = (MS, kind) if (MS, kind) in opts else ((MS, "OTS") if (MS, "OTS") in opts else None)
         if pick:
-            _set_grammar(contract, shots[i], pick[0], pick[1], "DP9 ceiling: CU+MCU <= 80 %", applied)
-    if ratio() > GRAMMAR_CU_MCU_CEILING + 1e-9:
+            _set_grammar(contract, shots[i], pick[0], pick[1],
+                         "DP9 ceiling: CU+MCU <= 80 %" if ceiling == GRAMMAR_CU_MCU_CEILING
+                         else f"16:9 ceiling: CU+MCU <= {round(ceiling * 100)} %", applied)
+    if ratio() > ceiling + 1e-9:
         advisories.append(f"SHOT_GRAMMAR_CU_MCU_OVER:{ratio():.2f}")
 
 
@@ -942,13 +957,31 @@ def _apply_short_units(shots: list[dict[str, Any]], applied: list[str]) -> None:
             applied.append(f"SHORT_UNIT:{_clean(shot.get('shot_id'))}:{old:g}->{new:g}")
 
 
-def direct(contract: dict[str, Any], *, force: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
-    """(directed contract, report).  LEGACY (and ``force`` False) -> the input object itself, untouched."""
+def contract_aspect(contract: dict[str, Any], aspect: Any = None) -> str:
+    """'9:16' or '16:9': an explicit ``aspect``, else the episode's (tools/frame_aspect: its lock, else the aspect the
+    series / qingshan.json will lock it at), else portrait.  Never raises."""
+    try:
+        try:
+            from tools import frame_aspect as _fa  # noqa: PLC0415
+        except ImportError:
+            import frame_aspect as _fa  # type: ignore  # noqa: PLC0415
+        if aspect is not None:
+            return _fa.normalise(aspect)
+        return _fa.episode_aspect_ratio(contract.get("episode")) if contract.get("episode") else _fa.PORTRAIT
+    except Exception:  # noqa: BLE001
+        return "9:16"
+
+
+def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
+           ) -> tuple[dict[str, Any], dict[str, Any]]:
+    """(directed contract, report).  LEGACY (and ``force`` False) -> the input object itself, untouched.
+    ``aspect`` ('9:16' / '16:9'; default the episode's) picks the shot grammar branch."""
     if not isinstance(contract, dict):
         return contract, {"schema": SCHEMA, "status": "NO_CONTRACT"}
     if not force and not _cp.is_bili_v1(contract):
         return contract, {"schema": SCHEMA, "status": "NOT_APPLICABLE", "profile": _cp.profile_of(contract)}
     before = content_fingerprint(contract)
+    landscape = contract_aspect(contract, aspect) == "16:9"
     out = copy.deepcopy(contract)
     shots = [s for s in out.get("shots") or [] if isinstance(s, dict)]
     applied: list[str] = []
@@ -991,7 +1024,8 @@ def direct(contract: dict[str, Any], *, force: bool = False) -> tuple[dict[str, 
                 applied.append(f"PUSH_IN_ADOPTED:{_clean(shots[authored_push[0]].get('shot_id'))}")
                 already = True
         _apply_continuity(out, shots, idx, applied, advisories)
-        decided_here = _apply_scene_grammar(out, shots, idx, people, applied, advisories)
+        decided_here = (_apply_scene_grammar(out, shots, idx, people, applied, advisories) if not landscape else
+                        _apply_scene_grammar(out, shots, idx, people, applied, advisories, landscape=True))
         grammar_decided |= decided_here
         for i in idx:
             shot = shots[i]
@@ -1026,7 +1060,10 @@ def direct(contract: dict[str, Any], *, force: bool = False) -> tuple[dict[str, 
         elif len(idx) >= 3 and not marked and not moved and not already:
             advisories.append(f"PUSH_IN_UNMARKED:{scene_id}")
     if grammar_decided:
-        _apply_cu_mcu_ceiling(out, shots, grammar_decided, applied, advisories)
+        if landscape:
+            _apply_cu_mcu_ceiling(out, shots, grammar_decided, applied, advisories, ceiling=LANDSCAPE_CU_MCU_CEILING)
+        else:
+            _apply_cu_mcu_ceiling(out, shots, grammar_decided, applied, advisories)
     _apply_start_frame_source(shots, applied)
     _apply_cuts(shots, applied, advisories)
     advisories += silent_policy_advisories(shots)

@@ -1108,7 +1108,7 @@ def fixed_elements_prompt_line(framing_rule: dict[str, Any] | None, fixed_ids: s
 
 
 def keyframe_eyeline(framing_rule: dict[str, Any] | None, role: dict[str, Any], spec: dict[str, Any],
-                     visible_ids: list[str], contract: dict[str, Any]) -> str:
+                     visible_ids: list[str], contract: dict[str, Any], aspect: str = "9:16") -> str:
     """CAMERA_GRAMMAR_V1 speaking shot (line owner 2026-10-26, lab Holmes E05): the same off-lens eyeline as the H3
     prompt (camera_grammar_policy.speaker_gaze_side), so the start image already looks toward the listener's side
     and not into the lens.  "" when unstamped, silent, or the speaker is not in frame."""
@@ -1126,7 +1126,11 @@ def keyframe_eyeline(framing_rule: dict[str, Any] | None, role: dict[str, Any], 
                                   cast_ids=visible_ids)
     speaker = str(role.get("dialogue_speaker") or names.get(speaker_id) or speaker_id)
     listener = str(role.get("dialogue_listener") or names.get(listener_id) or "") if listener_id else ""
-    return _cgp.keyframe_eyeline_line(speaker, side["side"], listener)
+    line = _cgp.keyframe_eyeline_line(speaker, side["side"], listener)
+    if aspect == "16:9" and listener_id and listener_id in visible_ids:
+        # LANDSCAPE_16x9_CRAFT_V1 §2: the two people hold the sides of the wide frame on one axis
+        line += _cgp.keyframe_landscape_position_line(speaker, side["side"], listener)
+    return line
 
 
 def describe_blocking(rows: list[dict[str, Any]], id_field: str, name_field: str) -> str:
@@ -1530,7 +1534,9 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
     # soft behind the person), MEDIUM at most two, wider scales keep the full list.  Unstamped: unchanged.
     framing_rule = keyframe_framing_rule(inputs, shot, spec)
     fixed_elements_line = fixed_elements_prompt_line(framing_rule, join(subspace.get('visible_fixed_element_ids'), '；'))
-    eyeline = keyframe_eyeline(framing_rule, role, spec, visible_contract_ids, inputs.contract)
+    eyeline = (keyframe_eyeline(framing_rule, role, spec, visible_contract_ids, inputs.contract)
+               if getattr(inputs, "aspect_ratio", "9:16") != "16:9" else
+               keyframe_eyeline(framing_rule, role, spec, visible_contract_ids, inputs.contract, aspect="16:9"))
 
     # Decorative/derived lines are optional: if an authored source string carries
     # an extend-word (持续/保持/连续) the line is dropped and recorded rather than

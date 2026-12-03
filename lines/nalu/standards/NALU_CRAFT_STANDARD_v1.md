@@ -448,3 +448,17 @@ C-14 默认LOCKED，推近只给最大的爽点。C-15 插入镜只拍证据，�
 | C-07 | C-07 | 删除「先给无声双人镜」 |
 | C-14 / C-15 / C-16 | C-16 / C-19 / C-20 | 插入镜限定为证据；删除氛围和情绪淡出 |
 | 其余 C | 对应的 v0 条目 | 例子改成中英两套，并删掉慢节奏的写法 |
+
+## 横屏 16:9 分支（线主 2026-12-02）
+
+上面的条目按竖屏 9:16 写。`generation.aspect_ratio: "16:9"` 的系列：
+
+- C-01 和 C-02 改用 `NALU_CRAFT_STANDARD_v1.items.json` 里这两条的 `landscape_16x9` 块：
+  - CU+MCU 45–65 %；
+  - 每个多人场 ≥ 3 个双人镜；
+  - 过肩正反打守同一条轴线；
+  - 左右并排双人。
+- Codex 的压缩标准改用 `codex_compressed_zh_bili_v1_landscape_16x9`。
+- 完整写法见 `docs/knowledge/LANDSCAPE_16x9_CRAFT_V1.md`。
+- 节奏条目（S-01..S-10）与画幅无关，不变。
+- 竖屏系列逐字不变。

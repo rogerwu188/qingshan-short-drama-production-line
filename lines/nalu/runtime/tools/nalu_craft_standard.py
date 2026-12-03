@@ -109,7 +109,8 @@ def _anime_note() -> str:
 
 
 def codex_section(engine: Path | None = None, *, limit: int = MAX_CODEX_SECTION_CHARS,
-                  render_style: str | None = None, craft_profile: str | None = None) -> str:
+                  render_style: str | None = None, craft_profile: str | None = None,
+                  aspect: str | None = None) -> str:
     """The standard's own section of Codex's start prompt (<= ``limit`` chars) or '' when off / missing.
 
     The compressed zh standard plus where to look things up: the full text is grepped by item id, never read whole
@@ -120,6 +121,9 @@ def codex_section(engine: Path | None = None, *, limit: int = MAX_CODEX_SECTION_
     (OTS listener default, >= 2 two-person shots per scene, CU+MCU cap), one small action while speaking, reaction
     placement a/b/c, one push per scene, the ledger and the English twins; any other profile is unchanged."""
     key = "codex_compressed_zh_bili_v1" if str(craft_profile or "").strip().upper() == "BILI_V1" else "codex_compressed_zh"
+    if _landscape(aspect) and key == "codex_compressed_zh_bili_v1":
+        # 16:9 series (owner 2026-12-02): the landscape shot block (docs/knowledge/LANDSCAPE_16x9_CRAFT_V1.md)
+        key = "codex_compressed_zh_bili_v1_landscape_16x9"
     if str(render_style or "").strip().lower() == "anime":
         note = _anime_note()
         if note:
@@ -208,6 +212,22 @@ def measure_pacing(shots: list[dict[str, Any]], asr: Any, duration: float) -> di
     return out
 
 
+def _landscape(aspect: Any) -> bool:
+    return str(aspect or "").strip().lower().replace("x", ":") == "16:9"
+
+
+def for_aspect(standard: dict[str, Any], aspect: str | None) -> dict[str, Any]:
+    """16:9 series: an item's ``landscape_16x9`` block replaces its fields (after the profile's); portrait: the same
+    object, unchanged."""
+    if not _landscape(aspect) or not standard:
+        return standard
+    items = []
+    for row in standard.get("items") or []:
+        over = row.get("landscape_16x9") if isinstance(row, dict) else None
+        items.append({**row, **{k: v for k, v in over.items() if k != "authority"}} if isinstance(over, dict) else row)
+    return {**standard, "items": items}
+
+
 def for_profile(standard: dict[str, Any], profile: str | None) -> dict[str, Any]:
     """The standard as a craft profile reads it: under ``BILI_V1`` an item's ``bili_v1`` block (principle /
     reviewer check / Codex line) replaces those fields (line owner 2026-11-23, CHANGE_SPEC WP3: OTS listener, small
@@ -223,12 +243,12 @@ def for_profile(standard: dict[str, Any], profile: str | None) -> dict[str, Any]
 
 
 def reviewer_request(measured: dict[str, Any], engine: Path | None = None,
-                     profile: str | None = None) -> dict[str, Any]:
+                     profile: str | None = None, aspect: str | None = None) -> dict[str, Any]:
     """The ``craft_standard_request`` block of the final-audience request ({} when off / missing).  ``profile``:
     the series' craft profile (BILI_V1 reads the items' ``bili_v1`` checks, :func:`for_profile`)."""
     if not enabled():
         return {}
-    standard = for_profile(load_items(engine), profile)
+    standard = for_aspect(for_profile(load_items(engine), profile), aspect)
     if not standard:
         return {}
     items = [{"id": row["id"], "severity": row.get("severity"), "layer": row.get("layer"),

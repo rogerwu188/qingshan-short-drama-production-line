@@ -112,7 +112,9 @@ class ValidateTest(unittest.TestCase):
                          {"orientation": "portrait", "resolution": "480p"})
         self.assertEqual(rj.validate(payload(video={"orientation": "portrait"}))["video"]["resolution"], "768p")
         self.assertEqual(rj.validate_video({"orientation": "portrait", "resolution": "768P"})["resolution"], "768p")
-        for bad, code in (({"orientation": "landscape", "resolution": "768p"}, "VIDEO_ORIENTATION_NOT_SUPPORTED"),
+        self.assertEqual(rj.validate_video({"orientation": "landscape", "resolution": "480p"}),
+                         {"orientation": "landscape", "resolution": "480p"})  # owner 2026-12-02: landscape supported
+        for bad, code in (({"orientation": "square", "resolution": "768p"}, "VIDEO_ORIENTATION_NOT_SUPPORTED"),
                           ({"orientation": "portrait", "resolution": "1080p"}, "VIDEO_RESOLUTION_NOT_SUPPORTED"),
                           ("768p", "BAD_VIDEO_SPEC")):
             with self.assertRaisesRegex(rj.JobError, code):
@@ -180,7 +182,8 @@ class FreshRuntimeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             for video, want, written in ((None, "480p", False),
                                          ({"orientation": "portrait", "resolution": "768p"}, "768p", True),
-                                         ({"orientation": "portrait", "resolution": "480p"}, "480p", True)):
+                                         ({"orientation": "portrait", "resolution": "480p"}, "480p", True),
+                                         ({"orientation": "landscape", "resolution": "480p"}, "480p", True)):
                 rt = Path(d) / f"rt_{want}_{written}"
                 job = rj.validate(payload(video=video))
                 env = {**os.environ, "NALU_RUNTIME_ROOT": str(rt)}
@@ -188,8 +191,12 @@ class FreshRuntimeTest(unittest.TestCase):
                 cfg = json.loads((rt / "qingshan.json").read_text())
                 self.assertEqual("h3_resolution" in cfg["generation"], written)
                 self.assertEqual(out.get("h3_resolution"), want if written else None)
+                aspect = {"landscape": "16:9", "portrait": "9:16"}.get((video or {}).get("orientation"))
+                self.assertEqual(cfg["generation"].get("aspect_ratio"), aspect)
+                self.assertEqual(out.get("aspect_ratio"), aspect)
                 with mock.patch.object(nvm, "config_path", return_value=rt / "qingshan.json"):
                     self.assertEqual(nvm.configured_h3_resolution(), want)  # what S2 locks for a new episode
+                    self.assertEqual(nvm.configured_aspect_ratio(), aspect)
 
     def test_install_sources_writes_delivered_index_and_cast(self):
         with tempfile.TemporaryDirectory() as d:
@@ -275,15 +282,38 @@ class StartJobTest(unittest.TestCase):
             parked = Path(out["parked"]["archive"]) / "runtime" / "qingshan.json"
             self.assertNotIn("generation", json.loads(parked.read_text()))  # the parked series' config untouched
 
-    def test_landscape_order_fails_loudly_and_touches_nothing(self):
+    def test_landscape_order_starts_a_16x9_job(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = Series(Path(d))
+            cp, starter, started = self._cp(s)
+            seen = {}
+
+            def fresh(engine, runtime, parked, job, env):
+                seen["video"] = job["video"]
+                runtime.mkdir(parents=True)
+                dm.write("single", "open", runtime)
+                return {}
+
+            with s.env(), mock.patch.object(er, "stop_episode", return_value={"stopped": []}), \
+                    mock.patch.object(rj, "fresh_runtime", side_effect=fresh), \
+                    mock.patch.object(Path, "home", return_value=Path(d) / "home"):
+                ok, out = rj.start_job(cp, payload(video={"orientation": "landscape", "resolution": "480p"}),
+                                       opener=opener, starter=starter)
+            self.assertTrue(ok, out)
+            self.assertEqual(seen["video"]["orientation"], "landscape")
+            dispatch = (s.runtime / "briefs" / "E01_DISPATCH.md").read_text()
+            self.assertIn("横屏 16:9", dispatch)
+            self.assertIn("generation.aspect_ratio", dispatch)
+
+    def test_unknown_orientation_fails_loudly_and_touches_nothing(self):
         with tempfile.TemporaryDirectory() as d:
             s = Series(Path(d))
             cp, starter, started = self._cp(s)
             with s.env(), mock.patch.object(Path, "home", return_value=Path(d) / "home"):
-                ok, out = rj.start_job(cp, payload(video={"orientation": "landscape", "resolution": "768p"}),
+                ok, out = rj.start_job(cp, payload(video={"orientation": "square", "resolution": "768p"}),
                                        opener=opener, starter=starter)
             self.assertFalse(ok)
-            self.assertEqual(out["error"], "VIDEO_ORIENTATION_NOT_SUPPORTED:landscape")
+            self.assertEqual(out["error"], "VIDEO_ORIENTATION_NOT_SUPPORTED:square")
             self.assertIn("VIDEO_ORIENTATION_NOT_SUPPORTED", (s.runtime / "series" / "STATUS.md").read_text())
             self.assertTrue((s.runtime / "series" / "CURRENT_EPISODE").is_file())
             self.assertEqual(started, [])

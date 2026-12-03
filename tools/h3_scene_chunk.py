@@ -519,8 +519,9 @@ class ChunkPrompt:
     """Collects the per-call facts and writes the six official sections."""
 
     def __init__(self, *, duration: int, look: str, setting: str, time_light: str, language: str,
-                 anime: bool = False) -> None:
+                 anime: bool = False, framing: str = "vertical 9:16") -> None:
         self.duration = duration
+        self.framing = framing  # "vertical 9:16" | "horizontal 16:9" (frame_aspect.framing_phrase)
         self.look = look
         self.setting = setting
         self.time_light = time_light
@@ -588,8 +589,8 @@ class ChunkPrompt:
         speakers = [f"<Subject {self.subject_no(c)}> ({sid})" for c, sid in self.speaker_ids.items()
                     if self.subject_no(c)]
         voices = " and ".join(f"<Audio {a['audio']}>" for a in self.audios)
-        summary = (f"[keyframe completion + reference generation + audio reference] A {self.duration}-second vertical "
-                   f"9:16 {kind} scene in {len(self.shots)} shots"
+        summary = (f"[keyframe completion + reference generation + audio reference] A {self.duration}-second "
+                   f"{self.framing} {kind} scene in {len(self.shots)} shots"
                    + (f" ({self.content:g} seconds of action)" if self.content and self.content != self.duration else "")
                    + f" inside <Subject {room}>, starting on <Picture 1>."
                    + (f" {', '.join(speakers)} speak in turn; {voices} give the voices." if speakers else ""))
@@ -965,14 +966,24 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
         period = bool(_v2().period_setting(unit))
     except Exception:  # noqa: BLE001
         period = False
-    look = ("anime-style vertical " if anime else "live-action cinematic vertical ") + \
+    try:
+        try:
+            from tools import frame_aspect as _fa  # noqa: PLC0415
+        except ImportError:
+            import frame_aspect as _fa  # type: ignore  # noqa: PLC0415
+        framing = _fa.framing_phrase(_fa.unit_aspect(unit))
+    except Exception:  # noqa: BLE001
+        framing = "vertical 9:16"
+    orient = "vertical " if framing == "vertical 9:16" else "horizontal 16:9 "
+    look = ("anime-style " + orient if anime else "live-action cinematic " + orient) + \
            ("period drama" if period else "drama") + \
            (" with natural matte skin and a muted palette" if not anime else " with clean line art and soft colour")
     setting = _en(v2e.get("setting")) or _en(((specs[0].get("space") or {}).get("location_en"))) or "the location"
     time_light = _en(english.get("space_weather_fact")) or "Natural light"
     cp = ChunkPrompt(duration=int(unit.get("duration_seconds") or block.get("request_seconds") or
                                   request_seconds(sum(block.get("seconds") or [0]))),
-                     look=look, setting=setting, time_light=time_light, language=language, anime=anime)
+                     look=look, setting=setting, time_light=time_light, language=language, anime=anime,
+                     framing=framing)
     cp.content = round(float(block.get("content_seconds") or 0.0), 1)
     missing_faces = [c for c in subjects_order if c not in face_picture]
     if missing_faces:

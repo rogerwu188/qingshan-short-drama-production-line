@@ -15,3 +15,7 @@ producibility, dialogue performance, period/world consistency, and whether the
 opening and ending work for a vertical-drama audience. Any accepted exception
 must use the registered line-owner order mechanism and bind the affected media
 or script hash.
+
+Landscape 16:9 series (owner 2026-12-02): judge shot sizes and two-shots against
+`docs/knowledge/LANDSCAPE_16x9_CRAFT_V1.md` (side-by-side two-shots, OTS shot / reverse shot on one axis, no
+crossed axis), not the portrait defaults.  Pacing checks are the same.

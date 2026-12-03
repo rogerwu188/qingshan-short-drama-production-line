@@ -25,8 +25,10 @@ The ROAN service (nalu-roan on the fleet box) dispatches an accepted brief to a 
   "768p"}`` becomes the job runtime's ``qingshan.json generation.h3_resolution`` (the job runs in a fresh runtime,
   so every job episode is new; the per-episode lock in ``preproduction/<EP>/video_model.json`` still pins an episode
   once its S2 has run, and the planning price / budget ledger read that per-episode resolution).  An order without
-  ``video`` keeps the engine's behaviour (project config, default 480p).  Anything but portrait fails the job start
-  (``VIDEO_ORIENTATION_NOT_SUPPORTED``) with a STATUS.md note -- a landscape order is never produced as portrait.
+  ``video`` keeps the engine's behaviour (project config, default 480p).  ``orientation`` (owner 2026-12-02 landscape
+  support) becomes ``generation.aspect_ratio``: ``portrait`` -> ``9:16``, ``landscape`` -> ``16:9`` (fixed per series
+  by nalu_video_model; the job runtime is a fresh series).  Any other orientation fails the job start
+  (``VIDEO_ORIENTATION_NOT_SUPPORTED``) with a STATUS.md note -- an order is never produced at another aspect.
   The parked series keeps its own qingshan.json untouched, so restoring it restores its production config.
 
 Restore the parked series: stop the job, move ``<archive>/runtime`` back to ``$NALU_RUNTIME_ROOT`` and each
@@ -58,8 +60,9 @@ ROLE_ZH = {"male_lead": "男主", "female_lead": "女主", "male_second": "男�
            "supporting": "配角"}
 PHOTO_EXT = {"jpeg": ".jpg", "jpg": ".jpg", "png": ".png", "webp": ".webp"}
 EP_RE = re.compile(r"[A-Z]{1,3}\d{2,4}")
-#: ROAN order video spec (nalu-roan payload.video); only portrait (9:16) is produced
-VIDEO_ORIENTATIONS = ("portrait",)
+#: ROAN order video spec (nalu-roan payload.video): orientation -> the job runtime's generation.aspect_ratio
+VIDEO_ASPECTS = {"portrait": "9:16", "landscape": "16:9"}
+VIDEO_ORIENTATIONS = tuple(VIDEO_ASPECTS)
 VIDEO_RESOLUTIONS = ("480p", "768p")  # = nalu_video_model.H3_RESOLUTIONS
 VIDEO_DEFAULT_RESOLUTION = "768p"  # the service's default when an order's video omits it
 MAX_SCRIPT_BYTES = 8 * 1024 * 1024
@@ -374,6 +377,9 @@ def fresh_runtime(engine: Path, runtime: Path, parked_runtime: Path | None, job:
     if job.get("video"):  # the order's resolution for every (new) episode of this job runtime
         cfg.setdefault("generation", {})["h3_resolution"] = job["video"]["resolution"]
         out["h3_resolution"] = job["video"]["resolution"]
+        aspect = VIDEO_ASPECTS[job["video"].get("orientation") or "portrait"]
+        cfg["generation"]["aspect_ratio"] = aspect  # fixed per series (nalu_video_model); this runtime is one
+        out["aspect_ratio"] = aspect
     write_json(runtime / "qingshan.json", cfg)
     os.chmod(runtime / "qingshan.json", 0o600)
     import deployment_mode as dm  # noqa: PLC0415
@@ -432,6 +438,10 @@ CAST_PROVIDED = """cast.mode = provided：用户提供了主演照片（`{cast_d
 CAST_AI = "cast.mode = ai：用户没有提供照片，按剧本设计角色，S3 照常文生图生成定妆照。"
 
 
+def video_frame_zh(video: dict[str, Any]) -> str:
+    return "横屏 16:9" if video.get("orientation") == "landscape" else "竖屏 9:16"
+
+
 def dispatch_text(job: dict[str, Any], runtime: Path, ep: str = "E01") -> str:
     title = job["title"]
     source_dir = runtime / "sources" / slug(title)
@@ -453,8 +463,8 @@ def dispatch_text(job: dict[str, Any], runtime: Path, ep: str = "E01") -> str:
         episodes=job["episodes"], split=split, display=display, seconds=seconds, lo=max(30, seconds - 8),
         cast=cast, title=title, lang=job["language"],
         budget=f"- budget_cap：{cap}\n" if cap else "",
-        video=(f"- 画面：竖屏 9:16，MiniMax-H3 {job['video']['resolution']}（ROAN 订单指定，系统已写入 qingshan.json "
-               f"generation.h3_resolution，不要改）\n" if job.get("video") else ""),
+        video=(f"- 画面：{video_frame_zh(job['video'])}，MiniMax-H3 {job['video']['resolution']}（ROAN 订单指定，系统已写入 "
+               f"qingshan.json generation.h3_resolution / generation.aspect_ratio，不要改）\n" if job.get("video") else ""),
         cap_text=f"，每集上限 {cap} 积分" if cap else "",
         date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         room=(f"- 片尾 CTA（直播间链接，仅记录，暂不做进画面）：{job['room_link']}\n" if job.get("room_link") else ""))

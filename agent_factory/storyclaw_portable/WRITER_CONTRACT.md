@@ -362,6 +362,11 @@ Every other series keeps the sections above unchanged.
 
 ## Camera grammar (CAMERA_GRAMMAR_V1)
 
+Landscape 16:9 series (`generation.aspect_ratio: "16:9"`, locked per series, owner 2026-12-02): the shot-size and
+two-shot defaults below are portrait rules; a landscape series follows `docs/knowledge/LANDSCAPE_16x9_CRAFT_V1.md`
+(over-the-shoulder shot / reverse shot on one axis, side-by-side two-shots, >= 3 two-person units per multi-character
+scene, CU+MCU <= 65 %).  Pacing rules are unchanged; no new blocking check.
+
 `finalize` stamps `"camera_grammar_policy": "CAMERA_GRAMMAR_V1"` on every newly sealed contract. It adds no
 blocking check; direct the episode the way people watch films:
 

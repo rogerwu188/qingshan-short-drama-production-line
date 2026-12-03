@@ -208,6 +208,15 @@ def _yaml_or_json(spc: Any, text: str) -> Any:
         return spc.read_light_yaml(text) if text.strip() else None
 
 
+def lab_aspect(lab: Path) -> str:
+    """LAB.json ``aspect_ratio`` ('9:16' default / '16:9': a landscape snippet, 2026-12-02)."""
+    try:
+        value = json.loads((lab / "LAB.json").read_text(encoding="utf-8")).get("aspect_ratio")
+    except (OSError, ValueError, AttributeError):
+        value = None
+    return "16:9" if str(value or "").strip().lower().replace("x", ":") == "16:9" else "9:16"
+
+
 def compile_lab(lab: Path, eng: dict[str, Any]) -> dict[str, Any]:
     spc = eng["screenplay_compile"]
     cast_props = _yaml_or_json(spc, _read(lab / "LAB_CAST_PROPS.yaml")) or {}
@@ -216,7 +225,10 @@ def compile_lab(lab: Path, eng: dict[str, Any]) -> dict[str, Any]:
     answers = json.loads(answers_path.read_text(encoding="utf-8")) if answers_path.is_file() else None
     out = spc.compile_screenplay(spc.parse(_read(lab / "LAB_SCREENPLAY.md")), cast_props, series, {}, episode=EP,
                                  translations=answers, en_fallback=True)
-    directed, report = eng["director_pass"].direct(out["contract"], force=True)
+    if lab_aspect(lab) == "16:9":  # the director's 16:9 shot grammar branch
+        directed, report = eng["director_pass"].direct(out["contract"], force=True, aspect="16:9")
+    else:
+        directed, report = eng["director_pass"].direct(out["contract"], force=True)
     out["contract"] = directed
     out["director_report"] = report
     return out
@@ -229,14 +241,14 @@ def _label(contract: dict[str, Any], cid: str) -> str:
     return cid
 
 
-def _framing(spec: dict[str, Any], labels: dict[str, str]) -> str:
+def _framing(spec: dict[str, Any], labels: dict[str, str], orient: str = "vertical") -> str:
     cam = spec.get("camera_plan") or {}
     scale = SCALE_EN.get(str(cam.get("shot_scale") or ""), "Medium shot")
     if cam.get("start_framing_en"):  # CONTINUITY_V1 point-of-view insert: S2 translates the compiler's framing
-        return f"{scale}, vertical frame: {cam['start_framing_en']}"
+        return f"{scale}, {orient} frame: {cam['start_framing_en']}"
     faces = [labels[c["character_id"]] for c in spec.get("cast") or [] if c.get("face_visibility") != "BACK_AND_SHOULDERS_ONLY"]
     backs = [labels[c["character_id"]] for c in spec.get("cast") or [] if c.get("face_visibility") == "BACK_AND_SHOULDERS_ONLY"]
-    text = f"{scale}, vertical frame: {' and '.join(faces) or 'the subject'} facing camera"
+    text = f"{scale}, {orient} frame: {' and '.join(faces) or 'the subject'} facing camera"
     if backs:
         text += f", {' and '.join(backs)}'s back and shoulder soft in the near foreground"
     return text
@@ -270,7 +282,8 @@ def lab_unit(contract: dict[str, Any], shot: dict[str, Any], lab_cfg: dict[str, 
     spec["role_semantic_disambiguation"] = {**role, "shot_id": sid, "entity_visible_extent": {}}
     spec["shot_id"] = sid
     cam = {**(spec.get("camera_plan") or {}), "camera_grammar": "CAMERA_GRAMMAR_V1"}
-    framing = _framing(spec, labels)
+    landscape = str(lab_cfg.get("aspect_ratio") or "").replace("x", ":") == "16:9"
+    framing = _framing(spec, labels) if not landscape else _framing(spec, labels, "horizontal")
     cam.update(start_framing=framing, end_framing=framing)
     spec["camera_plan"] = cam
     dialogue = shot.get("dialogue") or ""
@@ -341,6 +354,8 @@ def lab_unit(contract: dict[str, Any], shot: dict[str, Any], lab_cfg: dict[str, 
     }
     if lab_cfg.get("h3_prompt_format"):  # per-arm A/B of the H3 prompt format (OFFICIAL_REF_V1 / DIRECTOR_V2)
         unit["h3_prompt_format"] = lab_cfg["h3_prompt_format"]
+    if landscape:  # the unit's aspect, as S2 stamps it on every task row of a 16:9 episode
+        unit["aspect_ratio"] = "16:9"
     return unit, plan
 
 
@@ -413,6 +428,8 @@ def lab_chunk_unit(contract: dict[str, Any], row: dict[str, Any], lab_cfg: dict[
             "h3_prompt_style": "DIRECTOR_PROMPT_V2", "dialogue_language": contract.get("dialogue_language") or "zh",
             "reference_images": refs, "ordered_prompt_specs": specs,
             "provider_scope_projection": {"reference_identity_bindings": bindings, "visible_character_ids": people},
+            **({"aspect_ratio": "16:9"} if str(lab_cfg.get("aspect_ratio") or "").replace("x", ":") == "16:9"
+               else {}),
             "visual_culture_contract": contract.get("visual_culture_contract") or {},
             "character_entities": [{**e, "english_name": e.get("english_name") or e["character_id"]}
                                    for e in contract.get("character_entities") or [] if e["character_id"] in labels],
@@ -621,7 +638,8 @@ def run(args: argparse.Namespace) -> int:
                 payload = hv.build_omni_request(
                     prompt=row["text"], image_urls=[upload(p, "images") for p in chunk_inputs["images"]],
                     audio_urls=[upload(a, "audios") for a in chunk_inputs["audios"] if a], duration=clip_secs,
-                    resolution=cfg.get("resolution") or "480p", aspect_ratio="9:16", generate_audio=True)
+                    resolution=cfg.get("resolution") or "480p", aspect_ratio=cfg.get("aspect_ratio") or "9:16",
+                    generate_audio=True)
                 rec.update(state="INTENT", prompt_sha=hashlib.sha256(row["text"].encode()).hexdigest()[:12],
                            est=cost)
                 save()
@@ -652,7 +670,7 @@ def run(args: argparse.Namespace) -> int:
                     break
                 payload = hv.build_omni_request(prompt=row["text"], image_urls=images, audio_urls=audios,
                                                 duration=duration, resolution=cfg.get("resolution") or "480p",
-                                                aspect_ratio="9:16",
+                                                aspect_ratio=cfg.get("aspect_ratio") or "9:16",
                                                 generate_audio=bool(cfg.get("generate_audio", True)))
                 rec.update(state="INTENT", prompt_sha=hashlib.sha256(row["text"].encode()).hexdigest()[:12])
                 save()
