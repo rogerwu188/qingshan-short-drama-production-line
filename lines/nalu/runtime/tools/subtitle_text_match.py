@@ -328,7 +328,9 @@ def _frame_boxes(frame: dict[str, Any]) -> list[dict[str, float | str]]:
         norm = strict_normalise(text)
         if not norm:
             continue
-        if width and gh < STRICT_RULE["min_glyph_width_frac"] * width:
+        # the floor is a share of the frame's SHORT edge: the width of a portrait frame (as before), the height of a
+        # 16:9 one (a 5 %-of-1280 floor would drop every 40 px landscape caption, 2026-12-02)
+        if width and gh < STRICT_RULE["min_glyph_width_frac"] * (width if not height or height >= width else height):
             continue
         if score < STRICT_RULE["texture_score"] and len(norm) <= 2:
             continue

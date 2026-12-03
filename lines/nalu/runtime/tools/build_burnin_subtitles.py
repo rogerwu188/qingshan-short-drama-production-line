@@ -62,6 +62,24 @@ EN_WRAP_CHARS = 42
 EN_FONT_SIZE = 36
 CAPTION_MAX_WIDTH = 720 - 40
 
+#: caption layout per frame aspect.  9:16 is the historical layout (720x1280, 42 px CJK, 170 px bottom margin above the
+#: platform UI, 15 CJK / 42 Latin per row).  16:9 (owner 2026-12-02 landscape support; 1280x720): a wider row (20 CJK /
+#: 60 Latin / 24 Hangul), a slightly smaller glyph (40 px CJK = 5.6 % of the 720 px height) and a low 56 px margin --
+#: landscape players put no UI over the bottom of the picture the way vertical feeds do; captions stay centred
+#: inside a 1080 px column so a 2-row line never runs edge to edge.
+CAPTION_LAYOUTS = {
+    "9:16": {"W": 720, "H": 1280, "margin_bottom": 170, "line_h": 54, "max_width": 720 - 40, "side_margin": 72,
+             "font": {"zh": 42, "ja": 42, "ko": 40, "en": EN_FONT_SIZE},
+             "wrap": {"zh": 15, "ja": 15, "ko": 18, "en": EN_WRAP_CHARS}},
+    "16:9": {"W": 1280, "H": 720, "margin_bottom": 56, "line_h": 52, "max_width": 1080, "side_margin": 100,
+             "font": {"zh": 40, "ja": 40, "ko": 38, "en": 34},
+             "wrap": {"zh": 20, "ja": 20, "ko": 24, "en": 60}},
+}
+
+
+def caption_layout(aspect: str | None) -> dict:
+    return CAPTION_LAYOUTS["16:9" if str(aspect or "").strip().lower().replace("x", ":") == "16:9" else "9:16"]
+
 def cjk(text: str) -> str:
     return "".join(ch for ch in text if "一" <= ch <= "鿿")
 
@@ -677,6 +695,8 @@ def main() -> int:
     ap.add_argument("--out-ass", required=True, type=Path); ap.add_argument("--out-video", required=True, type=Path)
     ap.add_argument("--out-report", type=Path); ap.add_argument("--pad", type=float, default=0.08)
     ap.add_argument("--language", choices=("zh", "en", "ja", "ko"), default="zh")
+    ap.add_argument("--aspect-ratio", choices=("9:16", "16:9"), default=None,
+                    help="frame aspect of the cut (default: the episode's recorded aspect, 9:16 when none)")
     ap.add_argument("--voice-over-placement", type=Path,
                     help="<EP>_voice_over_placement.json: V.O. narration lines are timed from it, never ASR-assigned")
     ap.add_argument("--split-long-captions", action="store_true",
@@ -698,9 +718,21 @@ def main() -> int:
     a = ap.parse_args()
     english = a.language == "en"
     korean = a.language == "ko"
+    if a.aspect_ratio is None:  # the episode's own aspect (lock), portrait when none is recorded
+        sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
+        import frame_aspect as _fa
+        a.aspect_ratio = _fa.episode_aspect_ratio(a.episode)
+    layout = caption_layout(a.aspect_ratio)
+    lang_key = "en" if english else "ko" if korean else "ja" if a.language == "ja" else "zh"
     style, font_size = (("EN", EN_FONT_SIZE) if english else ("KO", 40) if korean
                         else ("JA", 42) if a.language == "ja" else ("ZH", 42))
     wrap_text = wrap_en if english else wrap_ko if korean else wrap_ja if a.language == "ja" else wrap
+    if layout is not CAPTION_LAYOUTS["9:16"]:  # landscape: wider rows, its own glyph size (portrait untouched)
+        font_size = layout["font"][lang_key]
+        _row = layout["wrap"][lang_key]
+        _base = wrap_text
+        wrap_text = (lambda text, _b=_base, _w=_row: _b(text, _w))
+    max_width = layout["max_width"]
     font_file, font_source = (_media.resolve_latin_font() if english
                               else _media.resolve_language_font(a.language) if a.language in ("ja", "ko")
                               else _media.resolve_cjk_font())
@@ -732,7 +764,7 @@ def main() -> int:
 
         def fits(chunk: str) -> bool:
             rows = wrap_text(chunk).split("\\N")
-            return len(rows) <= 2 and all(_measure.textlength(r, font=_font) <= CAPTION_MAX_WIDTH for r in rows)
+            return len(rows) <= 2 and all(_measure.textlength(r, font=_font) <= max_width for r in rows)
     for clip in sorted(clips, key=lambda c: float(c["start"])):
         uid = str((clip.get("metadata") or {}).get("source_id") or "")
         lines = lines_by_unit.get(uid) or []
@@ -813,9 +845,9 @@ def main() -> int:
         if events[i][1] > events[i + 1][0]:
             events[i] = (events[i][0], events[i + 1][0], events[i][2])
             report[i]["end"] = round(events[i][1], 3)
-    header = ("[Script Info]\nScriptType: v4.00+\nPlayResX: 720\nPlayResY: 1280\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n"
+    header = (f"[Script Info]\nScriptType: v4.00+\nPlayResX: {layout['W']}\nPlayResY: {layout['H']}\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n"
               "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-              f"Style: {style},{font_name},{font_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,0,2,72,72,170,1\n\n"
+              f"Style: {style},{font_name},{font_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,0,2,{layout['side_margin']},{layout['side_margin']},{layout['margin_bottom']},1\n\n"
               "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
     body = "".join(f"Dialogue: 0,{ass_time(s)},{ass_time(e)},{style},{ln['speaker']},0,0,0,,{wrap_text(ln['text'])}\n" for s, e, ln in events)
     a.out_ass.parent.mkdir(parents=True, exist_ok=True); a.out_ass.write_text(header + body, encoding="utf-8")
@@ -826,7 +858,7 @@ def main() -> int:
     font = ImageFont.truetype(font_file, font_size)
     png_dir = a.out_ass.parent / "subtitle_png"; png_dir.mkdir(parents=True, exist_ok=True)
     inputs, chain = [], []
-    W, H, MARGIN_BOTTOM, LINE_H = 720, 1280, 170, 54
+    W, H, MARGIN_BOTTOM, LINE_H = layout["W"], layout["H"], layout["margin_bottom"], layout["line_h"]
     cover = None
     blurs: list[tuple[float, float, tuple[int, int, int, int]]] = []
     gap_px = 8
@@ -866,8 +898,8 @@ def main() -> int:
         if english or korean:
             # Latin / word-wrapped Hangul rows run wider than 15-char CJK rows: shrink this caption to fit the frame
             widest = max(d.textlength(row, font=font) for row in rows)
-            if widest > W - 40:
-                cap_font = ImageFont.truetype(font_file, max(22, int(font_size * (W - 40) / widest)))
+            if widest > max_width:
+                cap_font = ImageFont.truetype(font_file, max(22, int(font_size * max_width / widest)))
         for r, row in enumerate(rows):
             tw = d.textlength(row, font=cap_font)
             d.text(((W - tw) / 2, top + r * LINE_H), row, font=cap_font, fill=(255, 255, 255, 255),

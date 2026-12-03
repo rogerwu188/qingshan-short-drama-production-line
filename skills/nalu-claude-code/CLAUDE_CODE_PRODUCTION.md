@@ -396,6 +396,7 @@ $P $T/record_paid_production_order.py --orders $NALU_RUNTIME_ROOT/runtime/SUPERV
   Q2 中 OCR 读出的低置信乱码（背景招牌/标签纹理、道具上的手写字）在 `observed_text_strings` 写 `NOISE:<文本>`；动作幅度/表情细节不算缺陷。
 - **S7 装配**（`env -u GIGGLE_API_KEY $P $T/nalu_pipeline.py run --episode <EP> --from S7 --until S8`）：需要 `$NALU_RUNTIME_ROOT/brand/NALU_MOTION_endcard_3s_9x16.mp4`（没有就 `$P $S/make_endcard.py --runtime-root $NALU_RUNTIME_ROOT --title <剧名> --subtitle "第N集 · <集名>" --language <简报 dialogue_language>`）。
   CAMERA_GRAMMAR_V1 剧集 S7 按简报自动生成本集片尾卡（`workflow/nalu/<EP>/assembly/<EP>_endcard_3s_9x16.mp4`，失败才回落到全局卡）；简报 `episode_display_number`（本剧第几集，如 E03 = 2）同时用于片头和片尾，缺省用 EP 编号。
+  横屏 16:9 剧（`generation.aspect_ratio: "16:9"`）：片尾卡出 1280×720（`<EP>_endcard_3s_16x9.mp4`）；全局卡用 `brand/NALU_MOTION_endcard_3s_16x9.mp4`，没有就由竖版卡自动生成；广告尾只收 `<sku>_16x9.mp4` / `configs/AD_SLOT_CONTRACT_V1_16x9.json`，没有横版素材就跳过（不阻塞）。字幕 1280×720、每行 20 字。
   CAMERA_GRAMMAR_V1 剧集 S7 同一遍 ASR 带词级时间戳：单元开头在台词第一个词之前多出的话（如「Ha!」「That.」）自动剪掉，画面和声音一起从台词第一个词前 0.15 秒开始（单元不短于 1.5 秒；台词开头自己的重复不剪），记在 `workflow/nalu/<EP>/assembly/<EP>_DIALOGUE_HEAD_TRIM.json`（线主 2026-10-26）。
   S7 自动加片头标题（简报 `title` + 集数，前 2.5 秒叠加，免费、不加时长）、默认配乐混音（S6 已生成并对账）和尾贴广告版（素材缺失只记 `AD_ASSET_MISSING`，不阻塞）。
   S7 报 `SELECTIVE_BGM_CREDIT_RECONCILIATION_NEEDS_KEY`（S6 时配乐账单还没出）：改用 `./lines/nalu/runtime/tools/paid_stage.sh <EP> S7 S7` 重跑 S7（S7 没有任何提交路径，key 只用于只读账单查询），不是新付费。

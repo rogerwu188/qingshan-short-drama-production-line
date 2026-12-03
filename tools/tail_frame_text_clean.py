@@ -75,6 +75,14 @@ def _thresholds() -> tuple[float, int, dict[str, Any]]:
     return (float(scan.get("min_confidence", 0.6)), int(scan.get("min_cjk_chars", 2)), _btc._cover_cfg(cfg))
 
 
+def glyph_scale(width: int, height: int) -> float:
+    """Pixels -> ``glyph_px_at_720``: the glyph size in a 720x1280 portrait frame.  Portrait scales by the width (as
+    always); a landscape frame (2026-12-02) by the height, so the number keeps meaning "share of the frame height x
+    1280" for h3_burn_retry.residual_text_band and the 40 px floors (40 px at 720 w ~ 22 px of a 720 px-high
+    landscape frame -- deliberately inclusive until landscape burns are measured)."""
+    return 720.0 / float(width) if height >= width else 1280.0 / float(height)
+
+
 def find_text_boxes(image: Any, ocr: OcrFn) -> list[dict[str, Any]]:
     """OCR hits in the band that read as a burned caption line; boxes in full-frame pixels."""
     h, w = image.shape[:2]
@@ -82,7 +90,7 @@ def find_text_boxes(image: Any, ocr: OcrFn) -> list[dict[str, Any]]:
     y1 = int(round(h * BAND_Y1))
     crop = image[y0:y1]
     min_conf, min_chars, cover = _thresholds()
-    scale = 720.0 / float(w)
+    scale = glyph_scale(w, h)
     boxes: list[dict[str, Any]] = []
     for box, text, score in ocr(crop) or []:
         xs = [float(p[0]) for p in box]
@@ -184,7 +192,7 @@ def find_suspect_text_boxes(image: Any, ocr: OcrFn, *, lines: list[str] | None =
             continue
         out.append({"text": str(text), "score": round(float(score), 4), "kind": kind,
                     "x0": int(bx0), "y0": int(by0), "x1": int(round(bx1)), "y1": int(round(by1)),
-                    "vertical": bh > bw * 1.5, "glyph_px_at_720": round(glyph * 720.0 / float(w), 1)})
+                    "vertical": bh > bw * 1.5, "glyph_px_at_720": round(glyph * glyph_scale(w, h), 1)})
     return out
 
 

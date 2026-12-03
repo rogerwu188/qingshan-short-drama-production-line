@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Make the 3 s 9:16 studio end card S7 requires: $NALU_RUNTIME_ROOT/brand/NALU_MOTION_endcard_3s_9x16.mp4.
+(--aspect-ratio 16:9: the 1280x720 card of a landscape series, brand/NALU_MOTION_endcard_3s_16x9.mp4.)
 
 usage: make_endcard.py --runtime-root $NALU_RUNTIME_ROOT --title <剧名> --subtitle "第一集 · <集名>"
                        [--language zh|en|ja|ko] [--font <ttf/ttc>]
@@ -112,31 +113,63 @@ def fit_lines(draw, text, font, size, min_size, language, max_width=MAX_TEXT_WID
     return f, 8, lines
 
 
-def render_png(title, subtitle, language, font, png):
-    im = Image.new("RGB", (W, H), (14, 12, 10))
+#: 16:9 card (landscape support, owner 2026-12-02): 1280x720, the same three blocks at the same relative heights
+#: (title 0.41 / episode line 0.52 / tagline 0.58 of the height), glyphs a little smaller for the 720 px height
+LANDSCAPE_W, LANDSCAPE_H = 1280, 720
+LANDSCAPE_BLOCKS = ((84, 44, 268), (36, 26, 350), (36, 26, 398))
+BACKGROUND = (14, 12, 10)
+
+
+def is_landscape(aspect):
+    return str(aspect or "").strip().lower().replace("x", ":") == "16:9"
+
+
+def render_png(title, subtitle, language, font, png, aspect="9:16"):
+    landscape = is_landscape(aspect)
+    width, height = (LANDSCAPE_W, LANDSCAPE_H) if landscape else (W, H)
+    im = Image.new("RGB", (width, height), BACKGROUND)
     d = ImageDraw.Draw(im)
     blocks = ((title, 96, 48, 520, (232, 196, 120)), (subtitle, 40, 28, 660, (200, 190, 170)),
               (TAGLINE[language], 40, 28, 740, (150, 140, 120)))
+    if landscape:
+        blocks = tuple((text, *geometry, col) for (text, _s, _m, _y, col), geometry in zip(blocks, LANDSCAPE_BLOCKS))
     shift = 0
     for text, size, min_size, y, col in blocks:
         if not text:
             continue
-        f, size_used, lines = fit_lines(d, text, font, size, min_size, language)
+        f, size_used, lines = (fit_lines(d, text, font, size, min_size, language) if not landscape else
+                               fit_lines(d, text, font, size, min_size, language, max_width=int(width * 0.88)))
         y += shift
         line_h = int(size_used * 1.25)
         for i, line in enumerate(lines):
-            d.text(((W - d.textlength(line, font=f)) / 2, y + i * line_h), line, font=f, fill=col)
+            d.text(((width - d.textlength(line, font=f)) / 2, y + i * line_h), line, font=f, fill=col)
         shift += (len(lines) - 1) * line_h
     im.save(png)
     return png
 
 
-def make(title, subtitle, language, font, png, out, ffmpeg="ffmpeg"):
-    """Render the card PNG and its 3 s mp4 (silent stereo track); returns out."""
-    png = render_png(title, subtitle, language, font, png)
+def make(title, subtitle, language, font, png, out, ffmpeg="ffmpeg", aspect="9:16"):
+    """Render the card PNG and its 3 s mp4 (silent stereo track); returns out.  ``aspect`` 16:9 -> 1280x720."""
+    png = render_png(title, subtitle, language, font, png) if not is_landscape(aspect) else \
+        render_png(title, subtitle, language, font, png, aspect="16:9")
     subprocess.run([ffmpeg, "-v", "error", "-y", "-loop", "1", "-i", str(png), "-f", "lavfi", "-i",
                     "anullsrc=r=48000:cl=stereo", "-t", "3", "-r", "24", "-c:v", "libx264", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-shortest", str(out)], check=True)
+    return out
+
+
+def landscape_from_portrait(portrait, out, ffmpeg="ffmpeg"):
+    """A 1280x720 card from an existing 9:16 card (owner 2026-12-02: a landscape series on a device that only has the
+    portrait brand card).  The portrait card is scaled to the 720 px height and centred on its own flat background
+    colour, so the plain card reads as one picture; audio is copied.  Returns out."""
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    colour = "0x%02x%02x%02x" % BACKGROUND
+    subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(portrait),
+                    "-vf", f"scale=-2:{LANDSCAPE_H},pad={LANDSCAPE_W}:{LANDSCAPE_H}:(ow-iw)/2:0:color={colour},"
+                           "setsar=1,format=yuv420p",
+                    "-r", "24", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "48000",
+                    "-ac", "2", str(out)], check=True)
     return out
 
 
@@ -148,6 +181,8 @@ def main(argv=None):
     ap.add_argument("--language", choices=["zh", "en", "ja", "ko"], default="zh")
     ap.add_argument("--font", default="")
     ap.add_argument("--out", default="", help="per-episode card mp4 (PNG next to it); default = the global brand card")
+    ap.add_argument("--aspect-ratio", choices=["9:16", "16:9"], default="9:16",
+                    help="16:9 -> a 1280x720 card; the global one is brand/NALU_MOTION_endcard_3s_16x9.mp4")
     a = ap.parse_args(argv)
     font = resolve_font(a.language, a.font)
     if a.out:
@@ -158,7 +193,10 @@ def main(argv=None):
         brand = Path(a.runtime_root).expanduser() / "brand"
         brand.mkdir(parents=True, exist_ok=True)
         png, out = brand / "endcard_9x16.png", brand / "NALU_MOTION_endcard_3s_9x16.mp4"
-    print(make(a.title, a.subtitle, a.language, font, png, out))
+        if is_landscape(a.aspect_ratio):
+            png, out = brand / "endcard_16x9.png", brand / "NALU_MOTION_endcard_3s_16x9.mp4"
+    print(make(a.title, a.subtitle, a.language, font, png, out) if not is_landscape(a.aspect_ratio)
+          else make(a.title, a.subtitle, a.language, font, png, out, aspect="16:9"))
 
 
 if __name__ == "__main__":
