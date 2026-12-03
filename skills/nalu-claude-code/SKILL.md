@@ -246,6 +246,7 @@ $P $S/publish_x2creel.py status                           # 本地记录 + X2C �
 主演照片放进 `sources/<剧名>/cast/` → 写 `series/ROAN_JOB.json` 和 `briefs/E01_DISPATCH.md` → 启动 E01。订单进行中：**不发行 X2C**；
 每集出片后 tick 把成片上传并在 fleet 状态 `roan` 里报给 ROAN 服务；下一集要等服务 `roan_release` 放行（每天一集），做满订单集数就停。
 `roan_job_stop` 停止订单并暂停本机。这些都由系统 tick 做，代理不用处理；`series/ROAN_JOB.json` 不要手改。
+订单带 `ad`（SD-AD-3）时，交付前 `roan_ad.py` 自动在成片里插 5 秒片中广告（镜头切换处，不切台词）和片尾广告（3 秒字卡之后），只上报 drama_seconds 计费；合成失败照常交付无广告版。代理不要手动剪广告。
 
 ## 8. 不做的事
 除 §6 的 X2C 发行与 §7.1 的 ROAN 交付外不上传、不发布到任何平台；不 git push；不把 key、Cookie 写进聊天、日志或仓库；不伪造线主原话；不删事务文件。

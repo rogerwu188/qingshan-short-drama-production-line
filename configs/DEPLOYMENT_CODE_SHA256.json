@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2694,
+  "file_count": 2696,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1169,7 +1169,7 @@
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
-      "sha256": "ccb4a6266b7a6502df63d01d8af648ef599485027a15ca6001be09193dc7233e"
+      "sha256": "414ca399d3eb227f5646de24cfa159b439e099f3af7a02ce42d1fae14e54d4af"
     },
     {
       "path": "skills/nalu-claude-code/scripts/apply_runtime_fixups.py",
@@ -1233,7 +1233,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/make_endcard.py",
-      "sha256": "8dd67bc44e8bb7d620dac0d2000375f0d4c35ee6d513a4ac871503c8225433d2"
+      "sha256": "2b9015fc7bf32e766681b3d5d53e373a7657205367d4e51e26c5d420245b2cc4"
     },
     {
       "path": "skills/nalu-claude-code/scripts/plan_compile.sh",
@@ -1260,8 +1260,12 @@
       "sha256": "4a021c9e1c4c6f469e3a0388d98d665f3c057aff35c8665b49c430e1f0c5eb0d"
     },
     {
+      "path": "skills/nalu-claude-code/scripts/roan_ad.py",
+      "sha256": "015bcffb5ba2b74ca59f25909c122b80582b7de0ccf624adcc6ac28a34866593"
+    },
+    {
       "path": "skills/nalu-claude-code/scripts/roan_job.py",
-      "sha256": "b585710239f57e84cbaf4d078b330a95f8ba4de6dfff41686496b5407479649c"
+      "sha256": "dc57dc6aaeac1048b209788b903766a090a1b6508a5c4f025796910427140455"
     },
     {
       "path": "skills/nalu-claude-code/scripts/self_update.sh",
@@ -9666,6 +9670,10 @@
     {
       "path": "tools/tests/test_reviewed_face_regions.py",
       "sha256": "b2745b7e7572c9a8b1e0bd977db0d494062221c0369987f2ff41860aeacf0747"
+    },
+    {
+      "path": "tools/tests/test_roan_ad.py",
+      "sha256": "476073070c7cec50958cba847f08ccfe6509de26fcf79191f5cc02d00ef5a4a4"
     },
     {
       "path": "tools/tests/test_roan_job.py",

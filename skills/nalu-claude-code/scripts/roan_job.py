@@ -191,8 +191,8 @@ def cast_extras(m: dict[str, Any]) -> dict[str, Any]:
 
 
 def order_extras(payload: dict[str, Any]) -> dict[str, Any]:
-    """Recorded, optional order fields: theme, purpose (e.g. host_ip), ai_casting_for_rest, ad (SD-AD-2: kept on
-    the job record only; ad segments are not rendered yet)."""
+    """Recorded, optional order fields: theme, purpose (e.g. host_ip), ai_casting_for_rest, ad (SD-AD-2/3: the ad
+    segments roan_ad.py splices into each delivered episode that ``ad.segments_by_episode`` lists)."""
     out: dict[str, Any] = {}
     for key in ("theme", "purpose"):
         if _short(payload.get(key), 80):
@@ -995,6 +995,30 @@ def repair_titles_venv(cp: Any, job: dict[str, Any], ep: str, cut: Path, reason:
     return rec
 
 
+def render_ads_venv(cp: Any, job: dict[str, Any], ep: str, cut: Path) -> dict[str, Any]:
+    """roan_ad.render in the engine venv (the system tick's host python3 may lack Pillow): the record it wrote for
+    this very cut (``<assembly>/<EP>_roan_ad/<EP>_ROAN_AD.json``), else FAILED.  Never raises."""
+    engine, runtime = cp.roots()
+    try:
+        import roan_ad  # noqa: PLC0415
+        done = roan_ad.cached(cp, job, ep, cut)
+        if done is not None:  # rendered (or given up on) for this very cut: no process, no re-render
+            return done
+    except Exception:  # noqa: BLE001
+        pass
+    env = {**os.environ, "NALU_ENGINE_ROOT": str(engine), "NALU_RUNTIME_ROOT": str(runtime)}
+    rc, tail = _run([_python(engine), str(Path(__file__).resolve()), "render-ads", "--episode", ep, "--cut", str(cut)],
+                    engine, env, timeout=3600)
+    rec = read_json(_assembly(engine, ep) / f"{ep}_roan_ad" / f"{ep}_ROAN_AD.json")
+    try:
+        mine = bool(rec) and rec.get("source_sha256") == _sha(cut)
+    except OSError:
+        mine = False
+    if not mine:
+        return {"status": "FAILED", "error": f"AD_PROCESS_RC_{rc}:{tail[-200:]}"}
+    return rec
+
+
 def _cli(argv: list[str] | None = None) -> int:
     import argparse  # noqa: PLC0415
     ap = argparse.ArgumentParser()
@@ -1003,6 +1027,9 @@ def _cli(argv: list[str] | None = None) -> int:
     rt.add_argument("--episode", required=True)
     rt.add_argument("--cut", required=True)
     rt.add_argument("--reason", default="")
+    ra = sub.add_parser("render-ads")
+    ra.add_argument("--episode", required=True)
+    ra.add_argument("--cut", required=True)
     a = ap.parse_args(argv)
     engine = Path(os.environ.get("NALU_ENGINE_ROOT") or Path(__file__).resolve().parents[3])
     runtime = Path(os.environ["NALU_RUNTIME_ROOT"])
@@ -1012,6 +1039,13 @@ def _cli(argv: list[str] | None = None) -> int:
         return 2
     ensure_display_title(runtime, job)
     cp = type("CP", (), {"roots": staticmethod(lambda: (engine, runtime))})()
+    if a.cmd == "render-ads":
+        import roan_ad  # noqa: PLC0415
+        rec = roan_ad.render(cp, job, a.episode, Path(a.cut))
+        keys = ("status", "error", "out", "out_sha256", "seconds", "drama_seconds", "ad_seconds", "placements",
+                "warnings", "cached")
+        print(json.dumps({k: rec.get(k) for k in keys if k in rec}, ensure_ascii=False))
+        return 0 if rec.get("status") in ("APPLIED", "SKIPPED") else 1
     rec = repair_titles(cp, job, a.episode, Path(a.cut), a.reason)
     print(json.dumps({k: rec.get(k) for k in ("status", "error", "sha256_after")}, ensure_ascii=False))
     return 0 if rec.get("status") == "APPLIED" else 1
@@ -1065,9 +1099,25 @@ def _expired(stamp: Any, now: float) -> bool:
         return False
 
 
+def wants_ads(job: dict[str, Any], ep: str, prev: dict[str, Any]) -> bool:
+    """SD-AD-3: the order's ad lists this episode, and the episode was not already delivered without ads (an
+    episode uploaded before ad rendering keeps its delivered shape; a re-delivery never adds ads to it)."""
+    if not isinstance(job.get("ad"), dict) or os.environ.get("NALU_ROAN_AD", "1") == "0":
+        return False
+    segs = job["ad"].get("segments_by_episode")
+    if not isinstance(segs, dict) or not isinstance(segs.get(ep), dict):
+        return False
+    return not prev.get("url") or "ad_seconds" in prev
+
+
 def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None = None,
-                 repairer: Callable | bool | None = None, title_fixer: Callable | None = None) -> dict[str, Any] | None:
-    """Upload at most one finished, not yet (validly) uploaded episode of the active job.  Never raises."""
+                 repairer: Callable | bool | None = None, title_fixer: Callable | None = None,
+                 ad_renderer: Callable | None = None) -> dict[str, Any] | None:
+    """Upload at most one finished, not yet (validly) uploaded episode of the active job.  Never raises.
+
+    SD-AD-3: an episode the order's ``ad`` lists is delivered with its ad segments spliced in (roan_ad.py, after the
+    title repair); the row then carries ``drama_seconds`` (the story incl. title / end cards: what is billed) and
+    ``ad_seconds``.  A failed ad render records the warning and delivers the cut as it is (ad_seconds 0)."""
     try:
         engine, runtime = cp.roots()
         job = active(runtime)
@@ -1095,17 +1145,36 @@ def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None
                 fixed = (title_fixer or repair_titles_venv)(cp, job, ep, cut, why)
                 note(runtime, f"ROAN {ep} 片头/片尾剧名重画（{why}）：{fixed.get('status')}"
                               f"{'，' + str(fixed.get('error')) if fixed.get('error') else ''}")
+            prev = deliveries.get(ep) or {}
+            drama = cut
+            ad_fields: dict[str, Any] = {}
+            if wants_ads(job, ep, prev):
+                adr = (ad_renderer or render_ads_venv)(cp, job, ep, cut)
+                out = Path(str(adr.get("out") or ""))
+                if adr.get("status") == "APPLIED" and out.is_file():
+                    cut = out
+                    ad_fields = {"ad_seconds": float(adr.get("ad_seconds") or 0), "ad": {
+                        "placements": adr.get("placements"), "warnings": (adr.get("warnings") or [])[:6]}}
+                else:
+                    ad_fields = {"ad_seconds": 0.0, "ad": {"error": str(adr.get("error") or "AD_RENDER_FAILED")[:200]}}
+                    if not adr.get("cached") and prev.get("ad", {}).get("error") != ad_fields["ad"]["error"]:
+                        note(runtime, f"ROAN {ep} 广告段合成失败，按无广告交付：{ad_fields['ad']['error'][:120]}")
             size = cut.stat().st_size
             if size > MAX_CUT_BYTES:
                 deliveries[ep] = {"error": f"TOO_LARGE:{size}"}
                 continue
             sha = _sha(cut)
-            prev = deliveries.get(ep) or {}
             if prev.get("sha256") == sha and prev.get("url") and (ep in received or not _expired(prev.get("expires_at"), now)):
                 continue
             up = (uploader or _upload)(cp, cut, f"{job['job_id']}_{ep}_{sha[:10]}.mp4")
             row = {"file": cut.name, "held": held, "sha256": sha, "bytes": size, "seconds": _duration(cut),
                    "uploaded_at": now_iso(), "attempt": int(prev.get("attempt") or 0) + 1}
+            if ad_fields:
+                total = row["seconds"]
+                drama_s = _duration(drama) if drama != cut else total
+                row.update(ad_fields, drama_seconds=drama_s)
+                if ad_fields["ad_seconds"] and isinstance(total, (int, float)) and isinstance(drama_s, (int, float)):
+                    row["ad_seconds"] = round(max(0.0, total - drama_s), 2)
             if up.get("url"):
                 row.update(url=up["url"], expires_at=up.get("expires_at"))
             else:
@@ -1113,7 +1182,8 @@ def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None
             deliveries[ep] = row
             write_json(job_path(runtime), job)
             if row.get("url"):
-                note(runtime, f"ROAN 交付 {ep}：{cut.name}（{row['seconds']} 秒{'，HELD 版' if held else ''}）已上传，等服务端转存")
+                ads = f"，含广告 {row['ad_seconds']} 秒" if row.get("ad_seconds") else ""
+                note(runtime, f"ROAN 交付 {ep}：{cut.name}（{row['seconds']} 秒{ads}{'，HELD 版' if held else ''}）已上传，等服务端转存")
             return {"episode": ep, **{k: row.get(k) for k in ("seconds", "held", "error")}}
         return None
     except Exception as exc:  # noqa: BLE001 -- delivery never breaks the tick

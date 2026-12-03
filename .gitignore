@@ -142,6 +142,7 @@
 !/assets/fonts/
 /assets/fonts/*
 !/assets/fonts/poster/
+!/assets/fonts/ad/
 !/lines/
 # Per-episode one-off scripts, generated registries and local working
 # media inside a line's runtime tree are local production state, not
