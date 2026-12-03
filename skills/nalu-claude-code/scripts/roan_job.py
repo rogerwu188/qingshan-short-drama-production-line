@@ -689,6 +689,7 @@ def ensure_display_title(runtime: Path, job: dict[str, Any]) -> str:
 # ------------------------------------------------------------------------------------------------ card repair
 CARD_SECONDS = 3.0
 REPAIR_FILE = "{ep}_ROAN_TITLE_REPAIR.json"
+REPAIR_ATTEMPTS = 3
 
 
 def _engine_tools(engine: Path) -> None:
@@ -710,7 +711,9 @@ def title_repair_needed(engine: Path, runtime: Path, job: dict[str, Any], ep: st
     want = str(job.get("display_title") or job.get("title") or "")
     asm = _assembly(engine, ep)
     repaired = read_json(asm / REPAIR_FILE.format(ep=ep))
-    if repaired.get("status") in ("APPLIED", "FAILED") and repaired.get("display_title") == want:
+    if repaired.get("display_title") == want and (
+            repaired.get("status") == "APPLIED"
+            or (repaired.get("status") == "FAILED" and int(repaired.get("attempts") or 1) >= REPAIR_ATTEMPTS)):
         return ""
     for name in (f"{ep}_endcard_3s_9x16.json", f"{ep}_endcard_3s_16x9.json"):
         side = read_json(asm / name)
@@ -784,9 +787,12 @@ def repair_titles(cp: Any, job: dict[str, Any], ep: str, cut: Path, reason: str)
     engine, runtime = cp.roots()
     asm = _assembly(engine, ep)
     title = str(job.get("display_title") or job.get("title") or "")
+    prev = read_json(asm / REPAIR_FILE.format(ep=ep))
+    attempts = (int(prev.get("attempts") or 1) + 1 if prev.get("status") == "FAILED"
+                and prev.get("display_title") == title else 1)
     rec: dict[str, Any] = {"schema": "nalu.roan_title_repair.v1", "episode": ep, "job_id": job.get("job_id"),
                            "display_title": title, "reason": reason, "cut": str(cut), "at": now_iso(),
-                           "warnings": []}
+                           "warnings": [], "attempts": attempts}
     try:
         _engine_tools(engine)
         import make_endcard  # noqa: PLC0415
@@ -876,6 +882,40 @@ def repair_titles(cp: Any, job: dict[str, Any], ep: str, cut: Path, reason: str)
             pass
 
 
+def repair_titles_venv(cp: Any, job: dict[str, Any], ep: str, cut: Path, reason: str) -> dict[str, Any]:
+    """repair_titles in the engine venv (the system tick runs under the host python3, which may lack Pillow)."""
+    engine, runtime = cp.roots()
+    env = {**os.environ, "NALU_ENGINE_ROOT": str(engine), "NALU_RUNTIME_ROOT": str(runtime)}
+    rc, tail = _run([_python(engine), str(Path(__file__).resolve()), "repair-titles", "--episode", ep,
+                     "--cut", str(cut), "--reason", reason], engine, env, timeout=1800)
+    rec = read_json(_assembly(engine, ep) / REPAIR_FILE.format(ep=ep))
+    if rc != 0 and rec.get("status") != "APPLIED":
+        rec = {**rec, "status": "FAILED", "error": rec.get("error") or f"REPAIR_PROCESS_RC_{rc}:{tail[-200:]}"}
+    return rec
+
+
+def _cli(argv: list[str] | None = None) -> int:
+    import argparse  # noqa: PLC0415
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    rt = sub.add_parser("repair-titles")
+    rt.add_argument("--episode", required=True)
+    rt.add_argument("--cut", required=True)
+    rt.add_argument("--reason", default="")
+    a = ap.parse_args(argv)
+    engine = Path(os.environ.get("NALU_ENGINE_ROOT") or Path(__file__).resolve().parents[3])
+    runtime = Path(os.environ["NALU_RUNTIME_ROOT"])
+    job = active(runtime)
+    if not job or not EP_RE.fullmatch(a.episode):
+        print(json.dumps({"status": "FAILED", "error": "NO_ACTIVE_JOB_OR_BAD_EPISODE"}))
+        return 2
+    ensure_display_title(runtime, job)
+    cp = type("CP", (), {"roots": staticmethod(lambda: (engine, runtime))})()
+    rec = repair_titles(cp, job, a.episode, Path(a.cut), a.reason)
+    print(json.dumps({k: rec.get(k) for k in ("status", "error", "sha256_after")}, ensure_ascii=False))
+    return 0 if rec.get("status") == "APPLIED" else 1
+
+
 # ------------------------------------------------------------------------------------------------ delivery
 def _duration(path: Path) -> float | None:
     probe = shutil.which("ffprobe")
@@ -951,7 +991,7 @@ def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None
                 continue
             why = (repairer or title_repair_needed)(engine, runtime, job, ep) if repairer is not False else ""
             if why:  # SD-BUG-1: redraw a wrong / tofu title before (re-)delivery; the new sha uploads as a new version
-                fixed = (title_fixer or repair_titles)(cp, job, ep, cut, why)
+                fixed = (title_fixer or repair_titles_venv)(cp, job, ep, cut, why)
                 note(runtime, f"ROAN {ep} 片头/片尾剧名重画（{why}）：{fixed.get('status')}"
                               f"{'，' + str(fixed.get('error')) if fixed.get('error') else ''}")
             size = cut.stat().st_size
@@ -1026,3 +1066,7 @@ def report(runtime: Path) -> dict[str, Any] | None:
         return None
     return {k: job.get(k) for k in ("job_id", "brief_id", "account", "status", "episodes", "released_through",
                                     "received", "deliveries", "started_at", "e01_start", "parked_series", "video")}
+
+
+if __name__ == "__main__":
+    sys.exit(_cli())
