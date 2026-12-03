@@ -22,7 +22,8 @@ Facts from the paid probe (2026-10-29, ~/Desktop/nalu_lab_preview/hopsapi_probe/
 ------------------------------------------------------------------------------------
 * POST {base}/router/task/create {task:"OmniVideo", model:"MiniMax-H3", input:{prompt, images[],
   audios[], duration (int 4-15), resolution:"480p"|"768p" (fixed per episode by nalu_video_model),
-  aspect_ratio:"9:16", generate_audio:true}}
+  aspect_ratio:"9:16"|"16:9" (fixed per series by nalu_video_model; 16:9 returns 1344x768 at both resolution
+  labels, probe 2026-12-02), generate_audio:true}}
   -> top-level ``task_id`` (``tsk_…``).  No idempotency key exists: a lost response is never resent.
 * GET {base}/router/tasks/{id} -> integer status 0 queued, 1 processing, 2 success (settled,
   ``cost``), 3 failed (not charged), 4 cancelled (not charged); a failure may come back as HTTP 200

@@ -217,6 +217,45 @@ PROMPT_BATCH_FRAME_EN = ("Create exactly one continuous 2D anime frame (modern J
                          "art, not photorealistic, not 3D) with one camera position and one decisive dramatic moment; "
                          "no collage, panels, split screen, storyboard sheet, contact sheet, or inset image. ")
 
+# frame aspect words for keyframes / location stills (owner 2026-12-02: landscape 16:9 support).  Identity cards,
+# props and wardrobe stay 9:16 portrait references; only frames the episode is shot in follow its aspect.
+PORTRAIT_ASPECT = "9:16"
+LANDSCAPE_ASPECT = "16:9"
+
+
+def frame_aspect(value: Any) -> str:
+    """'16:9' for a landscape value ('16:9' / '16x9' / 'landscape'), else '9:16'."""
+    text = str(value or "").strip().lower().replace("x", ":")
+    return LANDSCAPE_ASPECT if text in (LANDSCAPE_ASPECT, "landscape", "horizontal") else PORTRAIT_ASPECT
+
+
+def episode_aspect(episode: Any) -> str:
+    """The episode's recorded frame aspect (tools/frame_aspect.episode_aspect_ratio); 9:16 when unknown."""
+    try:
+        import sys  # noqa: PLC0415
+        import nalu_paths as _np  # noqa: PLC0415
+        tools = str(Path(f"{_np.ENGINE_ROOT}") / "tools")
+        if tools not in sys.path:
+            sys.path.append(tools)
+        import frame_aspect as _fa  # noqa: PLC0415
+        return frame_aspect(_fa.episode_aspect_ratio(episode))
+    except Exception:  # noqa: BLE001 -- geometry only; the paid gates read the lock themselves
+        return PORTRAIT_ASPECT
+
+
+def aspect_frame_zh(aspect: Any) -> str:
+    """'画幅：9:16 竖构图。' / '画幅：16:9 横构图。'"""
+    return "画幅：16:9 横构图。" if frame_aspect(aspect) == LANDSCAPE_ASPECT else "画幅：9:16 竖构图。"
+
+
+def aspect_header(text: str, aspect: Any) -> str:
+    """A portrait keyframe header ('竖屏 9:16 …') turned landscape ('横屏 16:9 …'); unchanged for portrait."""
+    if frame_aspect(aspect) != LANDSCAPE_ASPECT:
+        return text
+    return (str(text).replace("竖屏 9:16", "横屏 16:9").replace("竖幅 9:16", "横幅 16:9")
+            .replace("Vertical 9:16", "Horizontal 16:9").replace("vertical 9:16", "horizontal 16:9"))
+
+
 # identity cards (bootstrap_identity_cards, character_reference_sheet)
 SAME_IDENTITY_CLAUSE_ZH = (
     "【参考图】参考图是同一角色已锁定的全身设定图：发型与发色、眼睛颜色与眼型、脸型、体型、服装与配饰必须与参考图完全一致，"
@@ -539,6 +578,7 @@ __all__ = [
     "STYLE_PHRASE_EN", "IMAGE_STYLE_BLOCK_EN", "IMAGE_STYLE_BLOCK_ZH", "IMAGE_TEXTURE_ZH", "IMAGE_TEXTURE_EN",
     "FORBIDDEN_INFLUENCES_EN", "H3_GENRE", "H3_ART_STYLE_LINE", "H3_NEGATIVES", "h3_insert_genre",
     "H3_RESCUE_HEADER", "H3_RESCUE_STYLE", "anime_lock", "style_lock", "KEYFRAME_HEADER_STYLE_ZH",
+    "PORTRAIT_ASPECT", "LANDSCAPE_ASPECT", "frame_aspect", "episode_aspect", "aspect_frame_zh", "aspect_header",
     "KEYFRAME_HARD_STYLE_ZH", "TOPOLOGY_OUTPUT_ZH", "LOCATION_OUTPUT_ZH", "PROMPT_BATCH_FRAME_EN",
     "SAME_IDENTITY_CLAUSE_ZH", "SHEET_REFERENCE_CLAUSE_ZH", "POSTER_OPENING_EN", "POSTER_COMPOSITION_EN",
     "CODEX_NOTE_ZH", "VLM_IDENTITY_METHOD", "VLM_IDENTITY_QUESTION", "ART_STYLE_QUESTION",

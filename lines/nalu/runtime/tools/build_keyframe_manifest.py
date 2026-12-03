@@ -422,6 +422,8 @@ class Inputs:
         self.visual_culture = self.contract.get("visual_culture_contract") or {}
         # render_style (render_style.py): an anime series' prompts say 2D anime, never 实拍 / 真实材质
         self.render_style = _render_style.resolve_runtime(episode, contract=self.contract)
+        # keyframes are the H3 start frames: shot in the episode's aspect (16:9 landscape series, 2026-12-02)
+        self.aspect_ratio = _render_style.episode_aspect(episode)
         if self.render_style == _render_style.ANIME:
             self.visual_culture = _render_style.stamp(self.visual_culture, self.render_style)
         # v4 adapters encode the authored visual-culture lock by the complete
@@ -1172,7 +1174,7 @@ from tools import visual_culture_contract as _vcc  # noqa: E402
 
 
 def visual_culture_block(contract: dict[str, Any], *, exterior: bool = False, shot_scale: Any = None,
-                         people: bool = True) -> str:
+                         people: bool = True, aspect: str = "9:16") -> str:
     """World/美术/色彩/光线/质感 for one shot.
 
     ``exterior`` scopes the two lines that describe built interiors: on a forest,
@@ -1194,7 +1196,7 @@ def visual_culture_block(contract: dict[str, Any], *, exterior: bool = False, sh
         f"色彩：底色{palette.get('base')}；点色{palette.get('accent')}；肤色{palette.get('skin')}",
         f"光线：{_exterior_lighting(str(contract.get('lighting_language') or '')) if exterior else contract.get('lighting_language')}",
         f"质感：{_vcc.image_texture(contract) if _render_style.is_anime(contract) else _render_style.strip_quality_boosters(contract.get('image_texture'))}",
-        "画幅：9:16 竖构图。画面内不得出现任何文字、字幕、水印、logo。"
+        _render_style.aspect_frame_zh(aspect) + "画面内不得出现任何文字、字幕、水印、logo。"
         # the period ban belongs to the East-Asian period lock; an AUTHORED_WORLD contract (Victorian London,
         # sci-fi, modern) must not be told 禁欧洲 (holmes lab E01 2026-10-23)
         + ("" if str(contract.get("era_lock") or "").upper() == "AUTHORED_WORLD" else "禁欧洲、板甲、黑金。"),
@@ -1538,7 +1540,8 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
     segments: list[tuple[str, str, bool]] = [
         ("header",
          f"用途：{inputs.episode} 逐镜关键帧（entry_state 首帧）。"
-         + (_render_style.KEYFRAME_HEADER_STYLE_ZH if anime else "竖屏 9:16 实拍质感单帧电影画面，")
+         + _render_style.aspect_header(_render_style.KEYFRAME_HEADER_STYLE_ZH if anime else "竖屏 9:16 实拍质感单帧电影画面，",
+                                       getattr(inputs, "aspect_ratio", "9:16"))
          + "不是拼贴板、人物设定卡、分镜表、平面图或空间示意图。", True),
         ("slate", f"镜号：{shot_id}｜场：{shot.get('scene_id')}｜视频单元：{decision.get('video_unit_id')}", True),
         ("blank1", "", True),
@@ -1624,7 +1627,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         ("visual_culture", visual_culture_block(
             inputs.visual_culture, exterior=_is_exterior(inputs, shot),
             shot_scale=shot.get("shot_size") or (spec.get("camera_plan") or {}).get("shot_scale"),
-            people=bool(cast_names)), True),
+            people=bool(cast_names), aspect=getattr(inputs, "aspect_ratio", "9:16")), True),
         ("blank9", "", True),
         ("hard_head", "【本帧硬约束】", True),
         ("hard_entry", f"画面只表现上面的 entry_state：{entry_state}", True),
@@ -1865,7 +1868,7 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
         "spatial_layout_stage": "SHOT_KEYFRAME",
         "media_stage": "KEYFRAME",
         "model": model,
-        "aspect_ratio": "9:16",
+        "aspect_ratio": getattr(inputs, "aspect_ratio", "9:16"),
         "resolution": resolution,
         "source_script_sha256": inputs.contract_sha256,
         "prompt_file": str(prompt_path),
@@ -1979,7 +1982,7 @@ def build_manifest(inputs: Inputs, tasks: list[dict[str, Any]], keyframe_dir: Pa
         ),
         "provider": "giggle",
         "model": model,
-        "aspect_ratio": "9:16",
+        "aspect_ratio": getattr(inputs, "aspect_ratio", "9:16"),
         "resolution": resolution,
         "machine_gate_reports": inputs.gate_report_refs(),
         "episode_global_space_map_ref": engine_relative(inputs.authority_path, inputs.engine_root),

@@ -132,16 +132,26 @@ def resolve_key(environ: dict[str, str] | None = None) -> tuple[str, str]:
 
 
 # ------------------------------------------------------------------------------------------------ media
-def transcode(video: Path, out: Path, *, crf: int = 30) -> Path:
+def transcode(video: Path, out: Path, *, crf: int = 30, aspect: str = "9:16") -> Path:
     ffmpeg = os.environ.get("FFMPEG_BIN") or shutil.which("ffmpeg") or "ffmpeg"
     out.parent.mkdir(parents=True, exist_ok=True)
-    run = subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(video), "-vf", "scale=432:768", "-c:v", "libx264",
+    scale = "scale=768:432" if _landscape(aspect) else "scale=432:768"  # 16:9 episodes: transposed (2026-12-02)
+    run = subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(video), "-vf", scale, "-c:v", "libx264",
                           "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "64k",
                           "-ac", "1", "-movflags", "+faststart", str(out)],
                          capture_output=True, text=True, timeout=900)
     if run.returncode != 0 or not out.is_file():
         raise RuntimeError(f"transcode failed: {(run.stderr or '')[-300:]}")
     return out
+
+
+def _episode_aspect(episode: str) -> str:
+    """The episode's recorded frame aspect (tools/frame_aspect.py); 9:16 when unknown.  Never raises."""
+    try:
+        import gemini_review_passes as _gp  # noqa: PLC0415
+        return _gp.episode_aspect(episode) if episode else "9:16"
+    except Exception:  # noqa: BLE001
+        return "9:16"
 
 
 def media_duration(video: Path) -> float:
@@ -245,8 +255,16 @@ def _compact_suspects(pack_summary: dict[str, Any], measurements: dict[str, Any]
     return out
 
 
+def _landscape(aspect: Any) -> bool:
+    return str(aspect or "9:16").strip().lower().replace("x", ":") == "16:9"
+
+
+#: landscape wording (owner 2026-12-02); a portrait episode's prompt is unchanged byte for byte
+LANDSCAPE_LETTERBOX_TEXT = "画幅：横屏 16:9 成片里混入竖版镜头（左右黑边）或上下黑边。"
+
+
 def build_prompt(*, duration: float, pack_summary: dict[str, Any] | None, measurements: dict[str, Any] | None,
-                 anime: bool = False) -> tuple[str, dict[str, list[dict[str, Any]]]]:
+                 anime: bool = False, aspect: str = "9:16") -> tuple[str, dict[str, list[dict[str, Any]]]]:
     pack_summary, measurements = pack_summary or {}, measurements or {}
     suspects = _compact_suspects(pack_summary, measurements)
     leads = {
@@ -256,13 +274,14 @@ def build_prompt(*, duration: float, pack_summary: dict[str, Any] | None, measur
         "lookalike_faces": (pack_summary.get("lookalike") or {}).get("suspects", [])[:6],
     }
     lines = [
-        f"你是竖屏 9:16 短剧平台的终审审片员。请完整观看并收听这一集（约 {duration:.0f} 秒，画面+声音），按清单逐项检查。"
+        f"你是{'横屏 16:9' if _landscape(aspect) else '竖屏 9:16'} 短剧平台的终审审片员。请完整观看并收听这一集（约 {duration:.0f} 秒，画面+声音），按清单逐项检查。"
         "每发现一处单独列一条，不合并、不编造；没有就不列。时间用秒，保留 1 位小数。",
         "我方字幕：画面底部居中的小号白字黑边，一到两行。除此之外画面里的字都不是我方加的。" +
         ("本剧是 2D 动画风格，画风本身不算问题。" if anime else ""),
         "", "清单：",
     ]
-    lines += [f"{cid}：{ITEM_TEXT[cid]}" for cid in CLASSES]
+    lines += [f"{cid}：{LANDSCAPE_LETTERBOX_TEXT if cid == 'LETTERBOX' and _landscape(aspect) else ITEM_TEXT[cid]}"
+              for cid in CLASSES]
     lines += ["", "本地免费测量给出的线索（OCR/人脸/字幕像素，供参考，以你看到的为准）：",
               json.dumps(leads, ensure_ascii=False, separators=(",", ":"))]
     if any(suspects.values()):
@@ -489,9 +508,15 @@ def run(*, request_path: Path, out: Path, model: str | None = None, fps: float |
                                   model=pass_models or model,
                                   cap=cap, key=key, env=env, post=post, transcoder=transcoder,
                                   measurements=measurements, context=context, passes=passes)
+        aspect = _episode_aspect(str(request.get("episode") or ""))
+        default_transcoder = transcoder is None or transcoder is transcode
+        if transcoder is None and _landscape(aspect):
+            def transcoder(src: Path, dst: Path, *, crf: int = 30) -> Path:
+                return transcode(src, dst, crf=crf, aspect=aspect)
         transcoder = transcoder or transcode
         prompt, suspects = build_prompt(duration=duration, pack_summary=_pack_summary(request),
-                                        measurements=measurements, anime=request.get("render_style") == "anime")
+                                        measurements=measurements, anime=request.get("render_style") == "anime",
+                                        **({"aspect": aspect} if _landscape(aspect) else {}))
         chosen = choose_fps(model, duration, len(prompt), cap, preferred)
         estimate = estimate_credits(model, duration, len(prompt), chosen or min(FPS_STEPS))
         record.update({"duration_s": round(duration, 2), "estimated_credits": estimate, "max_credits": cap})
@@ -500,8 +525,9 @@ def run(*, request_path: Path, out: Path, model: str | None = None, fps: float |
         record["fps"] = chosen
         with tempfile.TemporaryDirectory(prefix="nalu_gemini_") as tmp:
             small = transcoder(video, Path(tmp) / "review_432x768.mp4")
-            if small.stat().st_size > MAX_UPLOAD_BYTES and transcoder is transcode:
-                small = transcode(video, Path(tmp) / "review_432x768_crf34.mp4", crf=34)
+            if small.stat().st_size > MAX_UPLOAD_BYTES and default_transcoder:
+                small = transcode(video, Path(tmp) / "review_432x768_crf34.mp4", crf=34,
+                                  **({"aspect": aspect} if _landscape(aspect) else {}))
             if small.stat().st_size > MAX_UPLOAD_BYTES:
                 return finish("SKIPPED", reason="UPLOAD_TOO_LARGE", upload_bytes=small.stat().st_size)
             data = small.read_bytes()

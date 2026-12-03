@@ -223,6 +223,12 @@ def combat_execution(media: Path, out_dir: Path, unit_id: str) -> dict[str, Any]
 
 TARGET = {"width": 720, "height": 1280, "aspect_ratio": "9:16",
           "video_codec": {"h264", "hevc"}, "audio_sample_rate": DELIVERY_SAMPLE_RATE_HZ}
+#: landscape 16:9 episodes (owner 2026-12-02): the delivery raster is transposed; everything else is TARGET's
+TARGET_LANDSCAPE = {**TARGET, "width": 1280, "height": 720, "aspect_ratio": "16:9"}
+
+
+def target_for(aspect: str | None) -> dict[str, Any]:
+    return TARGET_LANDSCAPE if aspect == "16:9" else TARGET
 ACCEPTED_UNIT_SAMPLE_RATES = set((POSTGEN_POLICY or {}).get("accepted_unit_sample_rates_hz")
                                  or DEFAULT_ACCEPTED_UNIT_SAMPLE_RATES)
 
@@ -262,10 +268,15 @@ H3_SHORT_EDGE_TOLERANCE_PX = 16
 H3_PORTRAIT_RATIO_RANGE = (1.70, 1.80)
 
 
-def h3_native_raster(width: int, height: int, resolution: str | None = None) -> bool:
-    """True for MiniMax-H3's native output at ``resolution`` (``None``: either 480p or 768p)."""
+def h3_native_raster(width: int, height: int, resolution: str | None = None, aspect: str | None = None) -> bool:
+    """True for MiniMax-H3's native output at ``resolution`` (``None``: either 480p or 768p).
+
+    ``aspect`` "16:9" (landscape episode, 2026-12-02): the same rasters transposed (1344x768; 480p label probed
+    1344x768 too, accepted through :func:`h3_delivered_above_episode`)."""
     if resolution not in (None, "480p", "768p"):
         return False
+    if aspect == "16:9":
+        width, height = height, width
     if resolution in (None, "768p") and width == 768 and 1336 <= height <= 1374:
         return True
     if resolution in (None, "480p") and width > 0 and abs(width - 480) <= H3_SHORT_EDGE_TOLERANCE_PX:
@@ -274,7 +285,8 @@ def h3_native_raster(width: int, height: int, resolution: str | None = None) -> 
     return False
 
 
-def h3_delivered_above_episode(width: int, height: int, resolution: str | None) -> str | None:
+def h3_delivered_above_episode(width: int, height: int, resolution: str | None,
+                               aspect: str | None = None) -> str | None:
     """"768p" when a 480p episode's clip came back as the provider's larger native 768p raster, else None.
 
     Fleet device ...0334 E03 (2026-11-14): 31 units requested at 480p (episode lock, manifest and every
@@ -284,7 +296,7 @@ def h3_delivered_above_episode(width: int, height: int, resolution: str | None) 
     that are not defective.  A delivery ABOVE the episode's resolution is a native H3 clip: the final cut is
     rescaled to the delivery raster either way.  The other direction stays a failure (a 768p episode never
     takes a 480p clip)."""
-    if resolution == "480p" and h3_native_raster(width, height, "768p"):
+    if resolution == "480p" and h3_native_raster(width, height, "768p", aspect):
         return "768p"
     return None
 
@@ -299,6 +311,17 @@ def episode_h3_resolution(episode: str) -> str | None:
         return _vm.episode_video_resolution(episode)
     except Exception:  # noqa: BLE001 - measuring never depends on the selection being healthy
         return None
+
+
+def episode_frame_aspect(episode: str) -> str | None:
+    """"16:9" for a landscape episode (nalu_video_model, fixed per series); None for portrait or when it cannot be
+    resolved (portrait checks, exactly as before 2026-12-02)."""
+    try:
+        import nalu_video_model as _vm
+        aspect = _vm.episode_aspect_ratio(episode)
+    except Exception:  # noqa: BLE001 - measuring never depends on the selection being healthy
+        return None
+    return aspect if aspect == "16:9" else None
 AV_SYNC_TOLERANCE_SECONDS = 0.25
 #: bounded per-unit parallelism for the FREE measurers (ffmpeg/ffprobe subprocesses, the
 #: faster-whisper gate subprocess, the contact sheet).  Every unit's work is independent and
@@ -403,8 +426,10 @@ def technical_checks(unit_id: str, media: Path, planned_duration: float | None,
                      out_dir: Path, designed_shot_count: int = 1,
                      pacing: dict[str, Any] | None = None,
                      asr_segments: list[dict[str, Any]] | None = None,
-                     h3_resolution: str | None = None) -> dict[str, Any]:
+                     h3_resolution: str | None = None, aspect: str | None = None) -> dict[str, Any]:
     """The 12 allowed technical checks, each from a real measurement.
+
+    aspect — "16:9" for a landscape episode (delivery 1280x720, H3 1344x768); None / "9:16" = portrait.
 
     asr_segments — the unit's measured speech segments (dialogue_check runs FIRST in measure()
     and hands them over, nalu D-28); static_hold_stats then knows which holds carry dialogue
@@ -446,8 +471,8 @@ def technical_checks(unit_id: str, media: Path, planned_duration: float | None,
     else:
         delta = abs(duration - float(planned_duration))
         _w, _h = (int(video.get("width") or 0), int(video.get("height") or 0)) if video else (0, 0)
-        h3_raster = bool(video) and (h3_native_raster(_w, _h, h3_resolution)
-                                     or h3_delivered_above_episode(_w, _h, h3_resolution) is not None)
+        h3_raster = bool(video) and (h3_native_raster(_w, _h, h3_resolution, aspect)
+                                     or h3_delivered_above_episode(_w, _h, h3_resolution, aspect) is not None)
         over = duration - float(planned_duration)
         ok = delta <= DURATION_TOLERANCE_SECONDS or (h3_raster and 0 < over <= H3_DURATION_OVERRUN_SECONDS)
         record("duration", "PASS" if ok else "FAIL",
@@ -463,23 +488,29 @@ def technical_checks(unit_id: str, media: Path, planned_duration: float | None,
     # 768-wide portrait frame between the two is accepted; MiniMax-H3 480p (owner 2026-11-12, new episodes)
     # is a 9:16 portrait with a 480 short edge (h3_native_raster).  Only the episode's own H3 resolution is
     # accepted when it is known.  The final cut is rescaled to TARGET either way.
-    delivered_above = h3_delivered_above_episode(width, height, h3_resolution)
-    h3_native = h3_native_raster(width, height, h3_resolution) or delivered_above is not None
-    native_ok = (width, height) == (TARGET["width"], TARGET["height"]) or h3_native
-    h3_expected = {"768p": "768x1344..1366", "480p": "480(+-16)x(1.70..1.80 x width)"}
+    delivered_above = h3_delivered_above_episode(width, height, h3_resolution, aspect)
+    h3_native = h3_native_raster(width, height, h3_resolution, aspect) or delivered_above is not None
+    target = target_for(aspect)
+    native_ok = (width, height) == (target["width"], target["height"]) or h3_native
+    if aspect == "16:9":
+        h3_expected = {"768p": "1344..1366x768", "480p": "(1.70..1.80 x height)x480(+-16) or 1344x768"}
+        h3_any = "1344..1366x768 / 480p 16:9 (MiniMax-H3)"
+    else:
+        h3_expected = {"768p": "768x1344..1366", "480p": "480(+-16)x(1.70..1.80 x width)"}
+        h3_any = "768x1344..1366 / 480p 9:16 (MiniMax-H3)"
     record("resolution", "PASS" if native_ok else "FAIL", measured=f"{width}x{height}",
-           expected=(f"{TARGET['width']}x{TARGET['height']} (SD2) or "
+           expected=(f"{target['width']}x{target['height']} (SD2) or "
                      + (f"{h3_expected[h3_resolution]} (MiniMax-H3 {h3_resolution})" if h3_resolution in h3_expected
-                        else "768x1344..1366 / 480p 9:16 (MiniMax-H3)")),
+                        else h3_any)),
            **({"h3_resolution": h3_resolution} if h3_resolution else {}),
            **({"observed_native_raster": f"{width}x{height}"} if h3_native else {}),
            **({"delivered_above_episode_resolution": delivered_above,
                "note": "provider delivered its larger native raster for a 480p request; accepted, "
                        "the final cut is rescaled"} if delivered_above else {}))
     ratio = (width / height) if height else 0.0
-    expected_ratio = TARGET["width"] / TARGET["height"]
+    expected_ratio = target["width"] / target["height"]
     record("aspect_ratio", "PASS" if abs(ratio - expected_ratio) < 0.01 or h3_native else "FAIL",
-           measured=round(ratio, 5), expected=TARGET["aspect_ratio"],
+           measured=round(ratio, 5), expected=target["aspect_ratio"],
            expected_ratio=round(expected_ratio, 5))
     v_codec = str((video or {}).get("codec_name") or "")
     record("codec", "PASS" if v_codec in TARGET["video_codec"] else "FAIL",
@@ -1274,6 +1305,7 @@ def run(episode: str, *, review_path: Path | None = None,
 
     scope = run_scope_gate(episode, p.postgen_dir / f"{episode}_POST_GENERATION_QA_SCOPE.json")
     h3_resolution = episode_h3_resolution(episode)
+    frame_aspect = episode_frame_aspect(episode)  # None = portrait (unchanged)
 
     import unit_voice_consistency as _uvc
     # E01+ since 2026-11-23; an episode whose post-gen QA already ran advisory stays advisory (sticky record)
@@ -1323,7 +1355,7 @@ def run(episode: str, *, review_path: Path | None = None,
                                      designed_shot_count=len(expectations.get("editorial_shot_ids") or []) or 1,
                                      pacing=pacing_policy(episode),
                                      asr_segments=dialogue.get("segments") or None,
-                                     h3_resolution=h3_resolution)
+                                     h3_resolution=h3_resolution, **({"aspect": frame_aspect} if frame_aspect else {}))
         sheet = contact_sheet(unit_id, media, out_dir)
         # SUPERVISOR_ORDERS seq=29 规则 6: realised cps from the SAME ASR segments vs the director's
         # per-shot target — MINOR is recorded, BLOCKER joins the reroll flow (no new capture, no new gate).
@@ -2006,10 +2038,12 @@ def main() -> int:
         except Exception:  # noqa: BLE001
             pass
         h3_resolution = episode_h3_resolution(args.episode)
+        frame_aspect = episode_frame_aspect(args.episode)
         measured = parallel_map(lambda unit_id: technical_checks(
             unit_id, unit_media(args.episode, unit_id),
             units[unit_id]["expectations"].get("duration_seconds"),
-            p.postgen_dir / unit_id, h3_resolution=h3_resolution), wanted)
+            p.postgen_dir / unit_id, h3_resolution=h3_resolution,
+            **({"aspect": frame_aspect} if frame_aspect else {})), wanted)
         out = [{"unit_id": unit_id, **measured[unit_id]} for unit_id in wanted]
         print(json.dumps({"units": [{"unit_id": row["unit_id"], "status": row["status"],
                                      "failures": row["failures"][:6]} for row in out]},

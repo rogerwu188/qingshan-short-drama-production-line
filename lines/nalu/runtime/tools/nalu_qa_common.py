@@ -1048,7 +1048,9 @@ class Expectations:
                 "negative_prompts": negatives,
                 "start_frame_reference": (anchor.get("start_frame")
                                           or {}).get("reference_path"),
-                "aspect_ratio": "9:16",
+                # the submitted task's aspect: 16:9 for a landscape episode (owner 2026-12-02), else 9:16
+                "aspect_ratio": ("16:9" if str(self.submitted_video_field(unit_id, "aspect_ratio", "9:16"))
+                                 .strip().lower().replace("x", ":") == "16:9" else "9:16"),
                 # the model/resolution actually submitted for this unit (lab E10: MiniMax-H3 via HopsAPI),
                 # never a hardcoded legacy default
                 "resolution": self.submitted_video_field(unit_id, "resolution", unit.get("resolution") or "720p"),

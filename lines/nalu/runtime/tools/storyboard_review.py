@@ -282,13 +282,26 @@ def _mime(data: bytes) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ prompts
-def review_prompt(board: dict[str, Any]) -> str:
+def _framing(aspect: Any) -> str:
+    """'vertical 9:16' (default, unchanged) or 'horizontal 16:9' for a landscape episode (owner 2026-12-02)."""
+    return "horizontal 16:9" if str(aspect or "9:16").strip().lower().replace("x", ":") == "16:9" else "vertical 9:16"
+
+
+def episode_aspect(episode: str) -> str:
+    try:
+        import gemini_review_passes as _gp  # noqa: PLC0415
+        return _gp.episode_aspect(episode)
+    except Exception:  # noqa: BLE001
+        return "9:16"
+
+
+def review_prompt(board: dict[str, Any], aspect: str = "9:16") -> str:
     scenes = [{k: v for k, v in row.items() if k in ("scene", "place", "time", "light", "present")}
               for row in board["scenes"].values()]
     leads = [{k: v for k, v in row.items() if k in ("scene_id", "place", "kind", "reasons", "shot_id", "phrase")}
              for row in board.get("text_leads") or []]
     lines = [
-        "You are the storyboard supervisor of a vertical 9:16 short drama.  The images that follow are the episode's "
+        f"You are the storyboard supervisor of a {_framing(aspect)} short drama.  The images that follow are the episode's "
         "keyframes IN SHOT ORDER; each image is preceded by its label (shot id, scene, the PLANNED place, who is "
         "planned in frame, the planned action).  Nothing has been filmed yet: a problem found now is fixed by editing "
         "one still image, a problem found later costs a whole video re-render.",
@@ -786,7 +799,8 @@ def run(*, episode: str, editorial: dict[str, Any], contract: dict[str, Any] | N
     model = _clean(env.get(MODEL_ENV)) or DEFAULT_MODEL
     base_url = _clean(env.get("HOPSAPI_BASE_URL")) or _gvr.DEFAULT_BASE_URL
     shots = board["shots"][:MAX_IMAGES]
-    prompt = review_prompt(board)
+    aspect = episode_aspect(episode)
+    prompt = review_prompt(board) if aspect == "9:16" else review_prompt(board, aspect)
     cap = budget(env)
     res = "DEFAULT" if estimate_credits(model, images=len(shots), prompt_chars=len(prompt), res="DEFAULT") <= cap / 3 \
         else "LOW"

@@ -131,10 +131,13 @@ def check_clip_vlm(clip: str | Path, *, speech: list[tuple[float, float, str]], 
     exempt = exempt or []
     cap = cv2.VideoCapture(str(clip))
     fps = cap.get(cv2.CAP_PROP_FPS) or 24.0
+    # a landscape clip (16:9 episode, 2026-12-02) is described as horizontal; portrait wording is unchanged
+    wide = (cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0) > (cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+    prompt = VLM_PROMPT.replace("one vertical video clip", "one horizontal video clip") if wide else VLM_PROMPT
     step = 1.0 / sample_fps
     samples, credits = [], 0.0
     for a, b, who in speech:
-        parts = [{"text": VLM_PROMPT.format(who=who_text.get(who, who))}]
+        parts = [{"text": prompt.format(who=who_text.get(who, who))}]
         times, t = [], a
         while t <= b:
             if not any(x <= t <= y for x, y in exempt):

@@ -10,7 +10,7 @@ re-render) gave 0 burned renders on all three lines where every wording burned.
 ``generate`` (paid, run by S6 through ``Ctx.paid_step``) sends ONE Img2Img request per unit: "re-render this exact
 frame, nothing written anywhere" (final_fix_round.CLEAN_FRAME_PROMPT) on the unit's start frame, through the same
 durable path as the scene location stills (scene_location_still.generate_one: intent before the POST, never resent
-after a lost response, at most two creates for an uncharged failure), normalised to 9:16.  The landed image is read
+after a lost response, at most two creates for an uncharged failure), normalised to the episode aspect (9:16; 16:9 in a landscape series).  The landed image is read
 by the S6 burned-text detector's OCR (tail_frame_text_clean.find_text_boxes, our subtitle band): a frame with text
 in it is ``TEXT_IN_CLEAN_FRAME`` and is not used.  Registry:
 ``<preproduction>/burn_clean_start_frames/<EP>_CLEAN_START_FRAMES.json``.  ~1.4 credits (gpt-image-2 planning rate).

@@ -16,7 +16,7 @@ the budget ledger reads):
 * ``generate`` (paid, run by S5 through ``Ctx.paid_step`` after Q1 + start-frame evidence) one image-to-image
                      request per row: "this exact place with every person removed".  Durable intent before the POST,
                      never resent after a lost response, at most ``MAX_ATTEMPTS`` creates per location (the first + the
-                     existing one-redo rule for an uncharged failure).  The still is normalised to 9:16 and registered
+                     existing one-redo rule for an uncharged failure).  The still is normalised to the episode aspect (9:16, or 16:9 in a landscape series) and registered
                      in ``<runtime>/preproduction/<EP>/scene_location_stills/scene_location_stills.json`` (sha-bound).
 
 ``registered_still`` is what the H3 compile (build_nalu_preproduction._locked_scene_plate) reads: the LOCKED plate
@@ -39,6 +39,7 @@ from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import scene_location_lock as _sll  # noqa: E402
+import render_style as _render_style  # noqa: E402  (episode frame aspect words, 2026-12-02)
 
 SCHEMA = "nalu.scene_location_stills.v1"
 POLICY = "SCENE_LOCATION_STILL_V1"
@@ -193,8 +194,16 @@ def _attempt_finished(tx: dict[str, Any]) -> str | None:
     return "LOST"
 
 
+def _normalise_landed(client: Any, out_path: Path, aspect: str) -> None:
+    """Crop the landed image to the episode aspect: 9:16 as before; 16:9 for a landscape episode (2026-12-02)."""
+    if aspect == "9:16":
+        client.normalise_portrait_9_16(out_path)
+    else:
+        client.normalise_to_aspect(out_path, aspect)
+
+
 def _poll(client: Any, tx_path: Path, out_path: Path, *, wait_seconds: float,
-          sleep: Callable[[float], None], clock: Callable[[], float]) -> dict[str, Any]:
+          sleep: Callable[[float], None], clock: Callable[[], float], aspect: str = "9:16") -> dict[str, Any]:
     tx = read_json(tx_path, {}) or {}
     task_id = str(tx.get("task_id") or "")
     deadline = clock() + max(0.0, wait_seconds)
@@ -211,7 +220,7 @@ def _poll(client: Any, tx_path: Path, out_path: Path, *, wait_seconds: float,
             except Exception as exc:  # noqa: BLE001 -- paid: retry the download next run
                 return {"status": "DOWNLOAD_PENDING", "task_id": task_id, "error": str(exc)[:200]}
             try:
-                client.normalise_portrait_9_16(out_path)
+                _normalise_landed(client, out_path, aspect)
             except Exception:  # noqa: BLE001 -- a non-9:16 still is still a usable background reference
                 pass
             tx = read_json(tx_path, {}) or {}
@@ -230,13 +239,17 @@ def generate_one(row: dict[str, Any], registry: dict[str, Any], *, client: Any, 
                  sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic,
                  save: Callable[[], None] = lambda: None, prompt: str | None = None, task_key: str | None = None,
                  out_path: Path | None = None, intent_extra: dict[str, Any] | None = None,
-                 reference_paths: list[Path | str] | None = None) -> dict[str, Any]:
+                 reference_paths: list[Path | str] | None = None,
+                 aspect_ratio: str | None = None) -> dict[str, Any]:
     """Resume / submit / poll one location.  ``registry`` is mutated (the caller persists it via ``save``).
 
     ``prompt`` / ``task_key`` / ``out_path`` / ``intent_extra`` let another single-image Img2Img job reuse the same
     durable path (burn_clean_start_frame.py, 2026-11-27); omitted, everything is exactly the location still.
     ``reference_paths`` (storyboard_review.py, 2026-11-30): the images sent, in order (default: the source keyframe
-    alone); their shas are bound into the fingerprint and the intent."""
+    alone); their shas are bound into the fingerprint and the intent.
+    ``aspect_ratio`` (2026-12-02): the frame requested and landed; default the episode's recorded aspect (9:16 unless
+    the series is landscape)."""
+    aspect = _render_style.frame_aspect(aspect_ratio or _render_style.episode_aspect(episode))
     refs = [Path(str(r)) for r in reference_paths] if reference_paths else [Path(row["source_keyframe"])]
     ref_shas = ([row["source_keyframe_sha256"]] if not reference_paths
                 else [sha256_file(r) for r in refs])
@@ -249,7 +262,8 @@ def generate_one(row: dict[str, Any], registry: dict[str, Any], *, client: Any, 
         tx_path = Path(attempts[-1]["transaction"])
         finished = _attempt_finished(read_json(tx_path, {}) or {})
         if finished is None:
-            result = _poll(client, tx_path, out_path, wait_seconds=wait_seconds, sleep=sleep, clock=clock)
+            result = _poll(client, tx_path, out_path, wait_seconds=wait_seconds, sleep=sleep, clock=clock,
+                           aspect=aspect)
             if result["status"] != "TASK_FAILED":
                 if result["status"] == READY:
                     entry.update({"status": READY, "path": str(out_path), "sha256": result["sha256"],
@@ -274,7 +288,7 @@ def generate_one(row: dict[str, Any], registry: dict[str, Any], *, client: Any, 
     prompt_sha = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
     task_key = task_key or f"{TASK_PREFIX}__{safe_key(location)}"
     try:
-        prepared = client.prepare_request(prompt=prompt, reference_paths=[str(r) for r in refs], aspect_ratio="9:16",
+        prepared = client.prepare_request(prompt=prompt, reference_paths=[str(r) for r in refs], aspect_ratio=aspect,
                                           task_key=task_key)
     except Exception as exc:  # noqa: BLE001 -- pre-intent: nothing POSTed, nothing charged
         return {"location_id": location, "status": "PREPARE_FAILED", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
@@ -328,7 +342,8 @@ def generate_one(row: dict[str, Any], registry: dict[str, Any], *, client: Any, 
     atomic_json(tx_path, intent)
     entry["status"] = "SUBMITTED"
     save()
-    result = _poll(client, tx_path, out_path, wait_seconds=wait_seconds, sleep=sleep, clock=clock)
+    result = _poll(client, tx_path, out_path, wait_seconds=wait_seconds, sleep=sleep, clock=clock,
+                           aspect=aspect)
     if result["status"] == READY:
         entry.update({"status": READY, "path": str(out_path), "sha256": result["sha256"],
                       "cost_credits": result.get("cost_credits"), "ready_at": utc_now()})
@@ -446,7 +461,8 @@ def generate_angles(rows: list[dict[str, Any]], registry: dict[str, Any], *, cli
                    "source_keyframe": row["master"], "source_keyframe_sha256": row["master_sha256"]}
         result = generate_one(job_row, job_reg, client=client, engine_root=engine_root, out_dir=out_dir,
                               episode=episode, wait_seconds=wait_seconds, save=save,
-                              prompt=ANGLE_PROMPTS[angle] + ANGLE_COMMON,
+                              prompt=ANGLE_PROMPTS[angle] + _render_style.aspect_header(
+                                  ANGLE_COMMON, _render_style.episode_aspect(episode)),
                               task_key=f"{TASK_PREFIX}__{safe_key(location)}__angle_{angle.lower()}",
                               out_path=out_path, intent_extra={"scene_location_angle_plate": True,
                                                                "location_id": location, "angle": angle})

@@ -721,7 +721,13 @@ def submit_one(task: dict[str, Any], receipt_dir: Path, transaction_dir: Path,
     transaction.parent.mkdir(parents=True, exist_ok=True)
     with transaction.with_suffix(".lock").open("a") as handle:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-        return _submit_one_locked(task, receipt_dir, transaction_dir, provider)
+        row = _submit_one_locked(task, receipt_dir, transaction_dir, provider)
+    aspect = str(task.get("aspect_ratio") or "9:16").strip().lower().replace("x", ":")
+    if aspect != "9:16" and isinstance(row, dict):
+        # a landscape keyframe (2026-12-02): harvest crops the landed image to the row's aspect; portrait rows are
+        # unchanged (no field -> 9:16)
+        row = {**row, "aspect_ratio": aspect}
+    return row
 
 
 def _task_reference_shas(task: dict[str, Any]) -> set[str]:

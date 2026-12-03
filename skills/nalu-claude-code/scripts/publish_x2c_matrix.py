@@ -296,7 +296,7 @@ def cmd_publish(a: argparse.Namespace) -> dict[str, Any]:
         endpoint = "distribution/add-episodes" if series.get("project_id") else "distribution/publish"
         row = {"episode_number": int(number), "video_sha256": digest, "published_video": str(video),
                "endpoint": endpoint, "request": body, "prepared_at": datetime.now(timezone.utc).isoformat(),
-               "cover_source": cover_source, "cover_sha256": px.sha256(cover)}
+               "cover_source": cover_source, "cover_sha256": px.sha256(cover), **px.aspect_fields(a.episode)}
         # X2C's matrix API has no cover-update endpoint and status/list return no cover field (matrix-openapi
         # V1.3.0): cover_url rides on every episode.  Record when the series poster first went out after a
         # frame-grab cover, so whether X2C's project page picked it up can be checked by hand.
@@ -322,6 +322,7 @@ def cmd_publish(a: argparse.Namespace) -> dict[str, Any]:
             "routing_status": res.get("routing_status"), "review_status": res.get("review_status"),
             "x2c_status": res.get("review_status"), "published_video": str(video), "published_variant": "FINAL",
             "duration_seconds": body.get("duration_seconds"), "cover_source": row.get("cover_source"),
+            **px.aspect_fields(a.episode),
             # X2C 广告创意上下文 (characters' images + locked voices for ROAN ads): non-blocking, after project_id
             "creative_context": _creative_context_after_publish(key, a.episode, series.get("project_id"))}
 

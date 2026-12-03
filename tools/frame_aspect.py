@@ -125,17 +125,27 @@ def _runtime_root() -> Path | None:
 
 
 def episode_aspect_ratio(episode: Any, *, runtime_root: Path | str | None = None) -> str:
-    """The aspect recorded in ``<runtime>/preproduction/<EP>/video_model.json`` (``aspect_ratio``), else portrait.
-
-    Geometry helpers call this; it never raises and never reads qingshan.json (a new episode's aspect is decided
-    once, by nalu_video_model.claim_video_model at its first S2 build)."""
+    """The aspect recorded in ``<runtime>/preproduction/<EP>/video_model.json`` (``aspect_ratio``; a lock without it is
+    portrait); for an episode not locked yet, the aspect it will be locked at (nalu_video_model: the series', else
+    qingshan.json ``generation.aspect_ratio``, else 9:16).  Never raises -- the S2 claim is the fail-closed gate."""
     if not episode:
         return DEFAULT_ASPECT
     root = Path(runtime_root).expanduser() if runtime_root else _runtime_root()
     if root is None:
         return DEFAULT_ASPECT
+    lock = root / "preproduction" / str(episode) / "video_model.json"
+    if lock.is_file():
+        try:
+            data = json.loads(lock.read_text(encoding="utf-8"))
+            return normalise(data.get("aspect_ratio")) if isinstance(data, dict) else DEFAULT_ASPECT
+        except Exception:  # noqa: BLE001
+            return DEFAULT_ASPECT
+    if runtime_root is not None:
+        return DEFAULT_ASPECT
+    # not locked yet (S1 writer / director, asset planning before the first S2 build): the aspect the episode WILL
+    # be locked at -- the series' aspect, else qingshan.json generation.aspect_ratio, else 9:16
     try:
-        data = json.loads((root / "preproduction" / str(episode) / "video_model.json").read_text(encoding="utf-8"))
-        return normalise(data.get("aspect_ratio")) if isinstance(data, dict) else DEFAULT_ASPECT
-    except Exception:  # noqa: BLE001
+        import nalu_video_model as _vm  # noqa: PLC0415 (on sys.path via _runtime_root)
+        return normalise(_vm.episode_aspect_ratio(str(episode)))
+    except Exception:  # noqa: BLE001 -- a conflicting / unreadable config fails closed at the S2 claim, not here
         return DEFAULT_ASPECT

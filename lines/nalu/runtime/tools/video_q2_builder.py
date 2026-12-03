@@ -1395,14 +1395,27 @@ def apply_push_in(push_in: dict[str, Any] | None, checks: list[dict[str, Any]], 
     return True
 
 
-def clip_letterbox_check(media: Path) -> dict[str, Any] | None:
-    """av_evidence_pack.clip_letterbox on one unit clip (decoded aspect ~9:16, no dark bands); None when switched
-    off (NALU_LETTERBOX_CHECK=off).  Never raises."""
+def episode_frame_aspect(episode: str | None) -> str | None:
+    """"16:9" for a landscape episode (nalu_video_model, fixed per series), else None (portrait).  Never raises."""
+    if not episode:
+        return None
+    try:
+        import nalu_video_model as _vm  # noqa: PLC0415
+        aspect = _vm.episode_aspect_ratio(episode)
+    except Exception:  # noqa: BLE001 -- measuring never depends on the selection being healthy
+        return None
+    return aspect if aspect == "16:9" else None
+
+
+def clip_letterbox_check(media: Path, episode: str | None = None) -> dict[str, Any] | None:
+    """av_evidence_pack.clip_letterbox on one unit clip (decoded aspect ~9:16 -- ~16:9 in a landscape episode --,
+    no dark bands); None when switched off (NALU_LETTERBOX_CHECK=off).  Never raises."""
     if str(os.environ.get("NALU_LETTERBOX_CHECK") or "").strip().lower() in ("off", "0", "false"):
         return None
     try:
         import av_evidence_pack as _avp  # noqa: PLC0415
-        return _avp.clip_letterbox(media)
+        aspect = episode_frame_aspect(episode)
+        return _avp.clip_letterbox(media, aspect=aspect) if aspect else _avp.clip_letterbox(media)
     except Exception as exc:  # noqa: BLE001 -- advisory measurement
         return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:160]}"}
 
@@ -1595,7 +1608,7 @@ def prepare(episode: str, *, frames: int = DEFAULT_FRAMES,
         }
         # letterbox / non-9:16 clip (line owner 2026-11-19: two 16:9 letterboxed shots inside a 9:16 episode):
         # a free decode check on every clip, any render style; FAIL = technical defect, one redo (q2_auto_redo)
-        letterbox = clip_letterbox_check(media)
+        letterbox = clip_letterbox_check(media, episode)
         if letterbox:
             row["letterbox"] = letterbox
         silent_speech = silent_speech_check(item["expectations"], media,
