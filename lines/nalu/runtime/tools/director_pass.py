@@ -30,6 +30,14 @@ line the person it lands on reacts, in order of preference:
 Silence: one ``beat_role: MUSIC_PASSAGE`` run per episode (3-4 silent shots, <= 8 s together) is allowed (the same
 marker WP5 mixes the passage's music on).
 
+Research report craft (owner 2026-12-03, the intern's breakdown of 8 benchmark short dramas; framing + records
+only, no gate, no added shot): at an information-change beat (``INFO_CHANGE_ROLES``: reveal, threat, deal / payoff,
+reversal) the reactor's reply that opens on an authored lead-in reaction is a *reaction cut* (``director.reaction_cut``,
+framed on the reactor's face: an MCU single on 9:16, an over-the-shoulder MCU on 16:9); the writer's prop close-up
+next to such a beat is an *evidence insert* (``director.evidence_insert``: CLOSE_UP, <= 2 per episode, exempt from the
+silent-unit and insert-cap advisories); ``metrics.research_craft`` records each beat's reaction mode, the reaction-shot
+share (15-35 %) and the estimated no-dialogue share of the cut (15-30 %), with advisories outside those ranges.
+
 WP6 hooks (``craft_ledger.director_hints``, optional import): an object-first entrance that tilts / pushes / pans to
 the face is that scene's one move; a ``mirror_of`` scene's first shot reuses the mirrored scene's camera setup; more
 dedicated inserts than WP6's cap get the zero-cost insert-alternative advisory.
@@ -80,6 +88,18 @@ CUT_MODES = frozenset({"MOTIVATED_CUT", "REACTION_CUT", "MATCH_CUT", "HARD_CUT",
 SHORT_UNIT_SECONDS = 2.0
 SHORT_UNIT_RANGE = (1.5, 2.5)
 SHORT_ROLES = frozenset({REACTION_ROLE, "INSERT"})
+#: Short-drama research report (intern, 8 benchmark series; owner 2026-12-03 「研报那几条现在就加进去吧」).  Recorded
+#: numbers and framing preferences only -- no gate, no added shot, no added credit.
+#: information-change beats: reveal, threat (ATTACK), deal / payoff, reversal (TURN) -- the person the information
+#: lands on gets a reaction (speaker finishes the whole line -> cut to the listener)
+INFO_CHANGE_ROLES = frozenset({"REVEAL", "ATTACK", "PAYOFF", "TURN"})
+#: reaction shots in the benchmark: 11-38 % of the shots; outside 15-35 % is an advisory
+REACTION_SHARE_RANGE = (0.15, 0.35)
+#: a writer's prop / hand close-up (``#插入``) next to an information-change beat (物证特写: ring, coin, document,
+#: token) is framed CLOSE_UP and exempt from the silent-unit / insert-cap advisories, up to this many per episode
+EVIDENCE_INSERT_MAX = 2
+#: purposeful silence: share of the cut without dialogue (benchmark EP01: 17-48 %); outside 15-30 % is an advisory
+NO_DIALOGUE_SHARE_RANGE = (0.15, 0.30)
 
 
 def unit_min_seconds() -> int:
@@ -446,6 +466,86 @@ def music_passages(contract: dict[str, Any]) -> dict[str, Any]:
     return {"runs": runs, "codes": codes}
 
 
+def info_beat_reactions(contract: dict[str, Any], evidence: Any = ()) -> dict[str, Any]:
+    """Research report (2026-12-03): at every information-change beat the person it lands on reacts, ideally after
+    the speaker's whole line (cut to the listener).  Per beat: ``CUT_TO_LISTENER`` (the reactor's next shot opens on
+    an authored lead-in reaction, or a dedicated reaction close-up follows), ``IN_FRAME`` (the reaction plays in the
+    two-shot during the line, or the reactor's own action line), ``NEXT_LINE`` (the reactor answers at once, no
+    reaction beat) or ``NONE``.  ``share``: reaction shots / all shots (dedicated reaction close-ups, lead-in
+    reactions, in-frame reactions on an information-change beat).  Measurement only."""
+    shots = [s for s in (contract or {}).get("shots") or [] if isinstance(s, dict)]
+    beats: dict[str, dict[str, str]] = {}
+    reaction_shots: set[int] = set()
+    for i, shot in enumerate(shots):
+        if beat_role(shot) == REACTION_ROLE and not speaking(shot):
+            reaction_shots.add(i)
+        if speaking(shot) and lead_in_reaction(shot):
+            reaction_shots.add(i)
+    for i, shot in enumerate(shots):
+        if beat_role(shot) not in INFO_CHANGE_ROLES:
+            continue
+        sid = _clean(shot.get("shot_id")) or f"SHOT-{i + 1}"
+        reactor = listener_id(shot)
+        nxt = shots[i + 1] if i + 1 < len(shots) else None
+        same = nxt is not None and _clean(nxt.get("scene_id")) == _clean(shot.get("scene_id"))
+        if same and ((beat_role(nxt) == REACTION_ROLE and not speaking(nxt)) or (
+                speaking(nxt) and lead_in_reaction(nxt) and (not reactor or speaker_id(nxt) in ("", reactor)))):
+            mode = "CUT_TO_LISTENER"
+        elif same and _clean(nxt.get("shot_id")) in evidence and i + 2 < len(shots) and speaking(shots[i + 2]) \
+                and lead_in_reaction(shots[i + 2]):
+            mode = "CUT_TO_LISTENER"  # beat -> the evidence close-up -> the reactor's face
+        elif (listener_reaction(shot) and len(visible_cast(shot)) >= 2) or (
+                reactor and any(s is not None and _reactor_acts(s, reactor) for s in (shot, nxt if same else None))):
+            mode = "IN_FRAME"
+            reaction_shots.add(i)
+        elif same and speaking(nxt) and reactor and speaker_id(nxt) == reactor:
+            mode = "NEXT_LINE"
+        else:
+            mode = "NONE"
+        beats[sid] = {"mode": mode, "reactor": reactor, "role": beat_role(shot)}
+    share = round(len(reaction_shots) / len(shots), 3) if shots else 0.0
+    return {"beats": beats, "reaction_shots": len(reaction_shots), "shots": len(shots), "share": share,
+            "share_target": list(REACTION_SHARE_RANGE),
+            "cut_to_listener": sum(1 for b in beats.values() if b["mode"] == "CUT_TO_LISTENER"),
+            "without_reaction": [sid for sid, b in beats.items() if b["mode"] == "NONE"]}
+
+
+def _scene_chunk_module() -> Any:
+    try:
+        try:
+            from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+        except ModuleNotFoundError:
+            sys.path.append(str(Path(__file__).resolve().parents[4] / "tools"))
+            import h3_scene_chunk as _hc  # type: ignore  # noqa: PLC0415
+        return _hc
+    except Exception:  # noqa: BLE001 -- the metric is optional
+        return None
+
+
+def no_dialogue_share(contract: dict[str, Any]) -> dict[str, Any]:
+    """Purposeful silence (research report 2026-12-03): the share of the cut in which nobody speaks, from the shots'
+    natural in-cut times (tools/h3_scene_chunk: line + pad, lead-in reaction, entrance, insert, silent beat) minus the
+    estimated speech and the 0.5 s line pad.  An estimate for the record, never a gate."""
+    hc = _scene_chunk_module()
+    shots = [s for s in (contract or {}).get("shots") or [] if isinstance(s, dict)]
+    if hc is None or not shots:
+        return {"share": None}
+    language = _clean((contract or {}).get("dialogue_language")) or "zh"
+    total = silent = 0.0
+    try:
+        for shot in shots:
+            seconds = float(hc.natural_shot_seconds(shot, language))
+            line = hc.shot_dialogue(shot)
+            speech = float(hc.estimated_speech_seconds(hc.spoken_text(line), language)) if line else 0.0
+            pad = float(hc.LINE_PAD_SECONDS) if line else 0.0
+            total += seconds
+            silent += max(0.0, seconds - speech - pad)
+    except Exception:  # noqa: BLE001
+        return {"share": None}
+    return {"share": round(silent / total, 3) if total else None, "silent_seconds": round(silent, 1),
+            "estimated_seconds": round(total, 1), "target": list(NO_DIALOGUE_SHARE_RANGE)}
+
+
 def coverage_metrics(contract: dict[str, Any]) -> dict[str, Any]:
     shots = [s for s in (contract or {}).get("shots") or [] if isinstance(s, dict)]
     dialogue_s = sum(_num(s.get("target_seconds")) for s in shots if speaking(s))
@@ -582,6 +682,78 @@ def _apply_cuts(shots: list[dict[str, Any]], applied: list[str], advisories: lis
         shot.setdefault("prompt_spec", {}).setdefault("director", {})["authored_cut"] = {
             "mode": mode, "rule": f"<= {AUTHORED_CUT_MAX} per episode; each costs one start keyframe"}
         applied.append(f"AUTHORED_CUT:{_clean(shot.get('shot_id'))}:{mode}")
+
+
+# --------------------------------------------------------------------------- research report craft (2026-12-03)
+def reaction_cut_targets(shots: list[dict[str, Any]]) -> dict[int, tuple[str, str]]:
+    """{index: (beat shot id, reactor)} -- the reactor's reply that opens on an authored lead-in reaction right after
+    an information-change beat (directly, or after the beat's evidence / point-of-view insert): the cut lands on the
+    listener's face after the speaker's whole line, so the grammar frames it on that face."""
+    out: dict[int, tuple[str, str]] = {}
+    for i, shot in enumerate(shots):
+        if beat_role(shot) not in INFO_CHANGE_ROLES:
+            continue
+        scene, reactor = _clean(shot.get("scene_id")), listener_id(shot)
+        for j in (i + 1, i + 2):
+            if j >= len(shots) or _clean(shots[j].get("scene_id")) != scene:
+                break
+            if j == i + 2 and beat_role(shots[i + 1]) != "INSERT":
+                break
+            nxt = shots[j]
+            if speaking(nxt):
+                who = speaker_id(nxt)
+                if lead_in_reaction(nxt) and who and (not reactor or who == reactor):
+                    out[j] = (_clean(shot.get("shot_id")), who)
+                break
+    return out
+
+
+def evidence_insert_indices(shots: list[dict[str, Any]]) -> list[int]:
+    """The writer's prop / hand close-ups (silent ``INSERT`` with a prop, or a ``@关键`` point-of-view insert) next to
+    an information-change beat in the same scene, at most EVIDENCE_INSERT_MAX per episode (物证特写)."""
+    out: list[int] = []
+    for i, shot in enumerate(shots):
+        if beat_role(shot) != "INSERT" or speaking(shot):
+            continue
+        scene = _clean(shot.get("scene_id"))
+        near = [shots[k] for k in (i - 1, i + 1) if 0 <= k < len(shots) and _clean(shots[k].get("scene_id")) == scene]
+        if not any(beat_role(s) in INFO_CHANGE_ROLES for s in near):
+            continue
+        key = _continuity(shot).get("key_moment") if isinstance(_continuity(shot).get("key_moment"), dict) else {}
+        if not (_spec(shot).get("props") or key.get("role") == "POV_INSERT"):
+            continue
+        out.append(i)
+        if len(out) >= EVIDENCE_INSERT_MAX:
+            break
+    return out
+
+
+def _apply_evidence_inserts(shots: list[dict[str, Any]], applied: list[str]) -> set[str]:
+    """Frame each evidence insert CLOSE_UP on the hand and the prop (a compiler-scaled one only; a writer-authored
+    scale is kept).  Returns their shot ids (exempt from the silent-unit and insert-cap advisories)."""
+    ids: set[str] = set()
+    for i in evidence_insert_indices(shots):
+        shot = shots[i]
+        sid = _clean(shot.get("shot_id"))
+        ids.add(sid)
+        before = _scale(shot)
+        props = [_clean(p.get("prop") if isinstance(p, dict) else p) for p in _spec(shot).get("props") or []]
+        key = _continuity(shot).get("key_moment") or {}
+        note = {"props": [p for p in props if p] or ([key.get("prop")] if key.get("prop") else []),
+                "rule": "research report 2026-12-03: key information shown on a hand / prop close-up at the beat",
+                "original_scale": before}
+        if before not in (CU, "EXTREME_CLOSE_UP") and (_grammar_shot(shot) or not before):
+            plan = _camera_plan(shot)
+            if plan:
+                plan["shot_scale"] = CU
+            shot["shot_size"] = CU
+            camera = _clean(shot.get("camera"))
+            if _SCALE_HEAD.match(camera):
+                shot["camera"] = _SCALE_HEAD.sub(CU, camera, count=1)
+            note["scale"] = CU
+            applied.append(f"EVIDENCE_INSERT:{sid}:{before or '-'}->{CU}")
+        shot.setdefault("prompt_spec", {}).setdefault("director", {})["evidence_insert"] = note
+    return ids
 
 
 # --------------------------------------------------------------------------- vertical shot grammar (E27 2026-11-25)
@@ -736,8 +908,12 @@ def _hardest_index(shots: list[dict[str, Any]], idx: list[int]) -> int | None:
 
 
 def _apply_scene_grammar(contract: dict[str, Any], shots: list[dict[str, Any]], idx: list[int], people: set[str],
-                         applied: list[str], advisories: list[str], *, landscape: bool = False) -> set[int]:
-    """Plan one scene; returns the indices whose listener framing the grammar decided (``landscape``: 16:9 branch)."""
+                         applied: list[str], advisories: list[str], *, landscape: bool = False,
+                         reaction_cut: dict[int, tuple[str, str]] | None = None) -> set[int]:
+    """Plan one scene; returns the indices whose listener framing the grammar decided (``landscape``: 16:9 branch;
+    ``reaction_cut``: replies that open on the reactor's lead-in after an information-change beat -- an MCU on the
+    reactor's face, a single on 9:16, over the shoulder on 16:9)."""
+    cuts = reaction_cut or {}
     flexible = {i: _grammar_options(shots[i]) for i in idx if _grammar_shot(shots[i])
                 and not (_spec(shots[i]).get("director") or {}).get("mirror_of")}
     flexible = {i: o for i, o in flexible.items() if o}
@@ -750,6 +926,11 @@ def _apply_scene_grammar(contract: dict[str, Any], shots: list[dict[str, Any]], 
         if i == hardest:
             pick = next((o for o in ((CU, "SINGLE"), (MCU, "OTS"), (MCU, "TWO")) if o in opts), opts[0])
             plan[i] = (*pick, "hardest line of the scene: the tightest shot")
+        elif i in cuts:
+            prefs = ((MCU, "OTS"), (MCU, "SINGLE"), (MCU, "TWO")) if landscape else \
+                ((MCU, "SINGLE"), (MCU, "OTS"), (MCU, "TWO"))
+            pick = next((o for o in prefs if o in opts), opts[0])
+            plan[i] = (*pick, f"reaction cut after {cuts[i][0]}: the shot opens on the listener's face")
         elif landscape and speaking(shots[i]) and (MCU, "OTS") in opts:
             plan[i] = (MCU, "OTS", "dialogue default on 16:9: over-the-shoulder MCU, shot / reverse shot on one axis")
         elif landscape and opts[0][1] == "TWO" and speaking(shots[i]):
@@ -790,7 +971,7 @@ def _apply_scene_grammar(contract: dict[str, Any], shots: list[dict[str, Any]], 
         if len(set(window)) > 1:
             continue
         for j in (idx[pos], idx[pos - 1]):
-            if j not in flexible or j == hardest:
+            if j not in flexible or j == hardest or j in cuts:
                 continue
             current = kind_of(j)
             neighbours = {kind_of(k) for k in (j - 1, j + 1) if k in idx}
@@ -934,15 +1115,18 @@ SILENT_PER_SCENE_MAX = 1
 OPENING_WINDOW_SECONDS = 10.0
 
 
-def silent_policy_advisories(shots: list[dict[str, Any]]) -> list[str]:
+def silent_policy_advisories(shots: list[dict[str, Any]], exempt: Any = ()) -> list[str]:
+    """``exempt``: shot ids that never count (the evidence close-ups next to an information-change beat)."""
     out: list[str] = []
+    free = {i for i, s in enumerate(shots) if _clean(s.get("shot_id")) in exempt} if exempt else set()
     for scene_id, idx in _scenes(shots):
         silent = [i for i in idx if not speaking(shots[i])]
-        counted = [i for i in silent if beat_role(shots[i]) not in SILENT_EXEMPT_ROLES]
+        counted = [i for i in silent if beat_role(shots[i]) not in SILENT_EXEMPT_ROLES and i not in free]
         if len(counted) > SILENT_PER_SCENE_MAX:
             out.append(f"SILENT_UNITS_OVER:{scene_id}:{len(counted)}")
         for a, b in zip(idx, idx[1:]):
-            if a in silent and b in silent and not (beat_role(shots[a]) == beat_role(shots[b]) == "MUSIC_PASSAGE"):
+            if a in silent and b in silent and not (beat_role(shots[a]) == beat_role(shots[b]) == "MUSIC_PASSAGE") \
+                    and a not in free and b not in free:
                 out.append(f"SILENT_RUN:{_clean(shots[b].get('shot_id'))}")
     clock, heavy = 0.0, 0
     for shot in shots:
@@ -1015,6 +1199,15 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
                 hinted_move.add(_clean(target.get("scene_id")) or "SCENE")
     mirrors = (hints or {}).get("mirror_setups") or {}
     grammar_decided: set[int] = set()
+    cuts = reaction_cut_targets(shots)
+    for j, (after, reactor) in cuts.items():
+        director = shots[j].setdefault("prompt_spec", {}).setdefault("director", {})
+        mark = {"after": after, "reactor": reactor,
+                "rule": "research report 2026-12-03: the speaker finishes the line, the cut opens on the listener's "
+                        "authored reaction"}
+        if director.get("reaction_cut") != mark:
+            director["reaction_cut"] = mark
+            applied.append(f"REACTION_CUT:{_clean(shots[j].get('shot_id'))}<-{after}")
     for scene_id, idx in _scenes(shots):
         people: set[str] = set()  # who is physically in this scene: seen in frame in at least one of its shots
         for i in idx:
@@ -1039,8 +1232,8 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
                 applied.append(f"PUSH_IN_ADOPTED:{_clean(shots[authored_push[0]].get('shot_id'))}")
                 already = True
         _apply_continuity(out, shots, idx, applied, advisories)
-        decided_here = (_apply_scene_grammar(out, shots, idx, people, applied, advisories) if not landscape else
-                        _apply_scene_grammar(out, shots, idx, people, applied, advisories, landscape=True))
+        decided_here = _apply_scene_grammar(out, shots, idx, people, applied, advisories, landscape=landscape,
+                                            reaction_cut={j: v for j, v in cuts.items() if j in idx})
         grammar_decided |= decided_here
         for i in idx:
             shot = shots[i]
@@ -1074,6 +1267,7 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
             _apply_push(shots[target[0]], applied)
         elif len(idx) >= 3 and not marked and not moved and not already:
             advisories.append(f"PUSH_IN_UNMARKED:{scene_id}")
+    evidence = _apply_evidence_inserts(shots, applied)
     if grammar_decided:
         if landscape:
             _apply_cu_mcu_ceiling(out, shots, grammar_decided, applied, advisories, ceiling=LANDSCAPE_CU_MCU_CEILING)
@@ -1081,15 +1275,29 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
             _apply_cu_mcu_ceiling(out, shots, grammar_decided, applied, advisories)
     _apply_start_frame_source(shots, applied)
     _apply_cuts(shots, applied, advisories)
-    advisories += silent_policy_advisories(shots)
+    advisories += silent_policy_advisories(shots, evidence)
     if unit_min_seconds() <= 2:
         _apply_short_units(shots, applied)
     reactions = reaction_coverage(out)
     music = music_passages(out)
     advisories += [f"DEDICATED_REACTION_MISPLACED:{sid}" for sid in reactions["misplaced_dedicated"]]
     advisories += music["codes"]
+    # research report 2026-12-03: recorded numbers, advisories only
+    info = info_beat_reactions(out, evidence)
+    silence = no_dialogue_share(out)
+    advisories += [f"INFO_BEAT_NO_REACTION:{sid}" for sid in info["without_reaction"]]
+    if shots and info["share"] < REACTION_SHARE_RANGE[0]:
+        advisories.append(f"REACTION_SHARE_LOW:{info['share']:.2f}<{REACTION_SHARE_RANGE[0]:.2f}")
+    elif info["share"] > REACTION_SHARE_RANGE[1]:
+        advisories.append(f"REACTION_SHARE_HIGH:{info['share']:.2f}>{REACTION_SHARE_RANGE[1]:.2f}")
+    if silence.get("share") is not None:
+        if silence["share"] < NO_DIALOGUE_SHARE_RANGE[0]:
+            advisories.append(f"NO_DIALOGUE_SHARE_LOW:{silence['share']:.2f}<{NO_DIALOGUE_SHARE_RANGE[0]:.2f}")
+        elif silence["share"] > NO_DIALOGUE_SHARE_RANGE[1]:
+            advisories.append(f"NO_DIALOGUE_SHARE_HIGH:{silence['share']:.2f}>{NO_DIALOGUE_SHARE_RANGE[1]:.2f}")
     if hints is not None:
-        inserts = [_clean(s.get("shot_id")) for s in shots if beat_role(s) == "INSERT"]
+        inserts = [_clean(s.get("shot_id")) for s in shots if beat_role(s) == "INSERT"
+                   and _clean(s.get("shot_id")) not in evidence]
         cap = int(hints["insert_max"]) if isinstance(hints.get("insert_max"), int) else 3
         if len(inserts) > cap:
             advisories.append(f"INSERT_ALTERNATIVE:{len(inserts)}>{cap}:"
@@ -1097,6 +1305,9 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
     metrics = coverage_metrics(out)
     if metrics["dialogue_seconds"] and metrics["listener_in_frame_share"] < LISTENER_IN_FRAME_TARGET:
         advisories.append(f"LISTENER_IN_FRAME_LOW:{metrics['listener_in_frame_share']:.2f}<{LISTENER_IN_FRAME_TARGET:.2f}")
+    metrics["research_craft"] = {"info_beats": info, "no_dialogue": silence,
+                                 "evidence_inserts": sorted(evidence),
+                                 "reaction_cuts": sorted(_clean(shots[j].get("shot_id")) for j in cuts)}
     after = content_fingerprint(out)
     integrity = [] if before == after else ["DIRECTOR_CHANGED_CONTENT"]
     report = {"schema": SCHEMA, "version": VERSION, "profile": PROFILE,

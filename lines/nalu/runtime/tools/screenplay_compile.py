@@ -84,6 +84,11 @@ FOLD_MAX_ACTIONS = 2
 FOLD_MAX_CHARS = 72
 #: the first ~10 s of an episode must make who / where / what is at stake visible
 OPENING_WINDOW_SECONDS = 10.0
+#: research report 2026-12-03 (8 benchmark series): a concrete on-screen event by 3 / 10 / 30 s of the cut and the
+#: first clear conflict or contrast (a tagged beat) within 10 s.  Recorded in report.opening; one warning, no gate.
+OPENING_CHECKPOINTS = (3.0, 10.0, 30.0)
+OPENING_CONFLICT_ROLES = frozenset({"ATTACK", "REVEAL", "TURN", "PAYOFF", "PUNCHLINE"})
+OPENING_CONFLICT_MAX_SECONDS = 10.0
 #: an unanswered visual English twin (advisory text): the prompt simply omits it, the compile never stalls on it
 VISUAL_EN_NONE = "(none)"
 
@@ -1291,7 +1296,40 @@ RUNTIME_SHORT_FIX = ("the cut will run short of the brief after S7's trims (sile
                      "inserts or new plot events")
 
 
-def opening_check(shots: list[dict[str, Any]], scenes: list[dict[str, Any]]) -> dict[str, Any]:
+def opening_timeline(shots: list[dict[str, Any]], language: str = "zh") -> dict[str, Any]:
+    """Research report 2026-12-03: what is on screen at 3 / 10 / 30 s of the cut (the shots' natural in-cut times,
+    tools/h3_scene_chunk; nominal target_seconds when that module is missing) and when the first tagged conflict /
+    contrast beat starts.  ``checkpoints``: [{at, shot_id, event, authored_action}]."""
+    try:
+        try:
+            from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover - flat sys.path deployments
+            import h3_scene_chunk as _hc  # type: ignore  # noqa: PLC0415
+        seconds_of = lambda shot: float(_hc.natural_shot_seconds(shot, language))  # noqa: E731
+    except Exception:  # noqa: BLE001
+        seconds_of = lambda shot: float(shot.get("target_seconds") or 0)  # noqa: E731
+    marks, rows, clock, first = list(OPENING_CHECKPOINTS), [], 0.0, None
+    for shot in shots:
+        spec = shot.get("prompt_spec") or {}
+        action = spec.get("action") or {}
+        try:
+            dur = seconds_of(shot)
+        except Exception:  # noqa: BLE001
+            dur = float(shot.get("target_seconds") or 0)
+        if first is None and _clean(spec.get("beat_role")).upper() in OPENING_CONFLICT_ROLES:
+            first = {"at": round(clock, 1), "shot_id": shot.get("shot_id"), "role": _clean(spec.get("beat_role"))}
+        while marks and clock + dur >= marks[0]:
+            line = _clean(spec.get("dialogue") or shot.get("dialogue"))
+            event = _clean(action.get("primary_action")) or line
+            rows.append({"at": marks.pop(0), "shot_id": shot.get("shot_id"), "event": event[:60],
+                         "authored_action": action.get("source") == AUTHORED})
+        clock += dur
+        if not marks and first is not None:
+            break
+    return {"checkpoints": rows, "first_conflict": first}
+
+
+def opening_check(shots: list[dict[str, Any]], scenes: list[dict[str, Any]], language: str = "zh") -> dict[str, Any]:
     """The first ~OPENING_WINDOW_SECONDS must show who / where / what is at stake (E27: 阿夜, bound to the
     pillar, was not on screen for the first 15 s).  Warnings only."""
     warnings: list[str] = []
@@ -1312,8 +1350,12 @@ def opening_check(shots: list[dict[str, Any]], scenes: list[dict[str, Any]]) -> 
     silent = sum(1 for s in window if not s.get("dialogue"))
     if silent >= 2:
         warnings.append(f"OPENING_SILENT_HEAVY:{silent}")
+    timeline = opening_timeline(shots, language)
+    first_at = (timeline["first_conflict"] or {}).get("at")
+    if shots and (first_at is None or first_at > OPENING_CONFLICT_MAX_SECONDS):
+        warnings.append("OPENING_CONFLICT_LATE:" + ("none" if first_at is None else f"{first_at:g}s"))
     return {"warnings": warnings, "window_shots": [s.get("shot_id") for s in window], "cast_seen": sorted(seen),
-            "cast_unseen": unseen, "stakes_visible": stakes, "silent_shots": silent}
+            "cast_unseen": unseen, "stakes_visible": stakes, "silent_shots": silent, **timeline}
 
 
 def _offscreen(paren: str) -> bool:
@@ -2357,7 +2399,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     fallback_fields = sum(1 for s in shots_out for v in s["prompt_spec"]["action"]["field_sources"].values()
                           if v == FALLBACK)
     all_fields = sum(len(s["prompt_spec"]["action"]["field_sources"]) for s in shots_out) or 1
-    opening = opening_check(shots_out, block_scenes)
+    opening = opening_check(shots_out, block_scenes, language=language)
     warnings.extend(opening["warnings"])
     runtime = cut_runtime_estimate(shots_out, language=language,
                                    target=brief.get("target_seconds") or outline.get("target_seconds"))
