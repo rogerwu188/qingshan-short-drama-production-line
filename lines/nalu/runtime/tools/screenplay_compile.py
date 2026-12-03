@@ -629,6 +629,10 @@ class Cast:
 
 
 # =========================================================================== emotion
+#: a character just before an emotion cue that negates it
+NEGATION = "不别没莫勿未毫"
+
+
 def derive_emotion(paren: str, line: str, scene_type: str, explicit: str = "") -> tuple[str, str]:
     """(lexicon word, basis): the parenthetical's cue words, else the scene type, else the line's punctuation."""
     lex = emotion_lexicon()
@@ -642,6 +646,8 @@ def derive_emotion(paren: str, line: str, scene_type: str, explicit: str = "") -
             continue
         for key in keys:
             at = (paren or "").find(key)
+            while at > 0 and paren[at - 1] in NEGATION:  # 「不急」「别慌」 negate the cue (0899 E24: 不急 -> 急)
+                at = paren.find(key, at + 1)
             if at >= 0:
                 cand = (at, -len(key), word)
                 best = cand if best is None or cand < best else best
@@ -747,7 +753,7 @@ def _cut_dialogue_seconds(dialogue: str, language: str) -> float:
 #: speaker (one locked take: the preproduction monologue group runs them back to back).  Every word is kept.
 SPLIT_LINE_MAX_SECONDS = 5.0
 #: the @演 keys the first half of a split line plays (the rest go to the second half)
-HEAD_HALF_PERF_KEYS = ("want", "hide", "leak", "visible")
+HEAD_HALF_PERF_KEYS = ("want", "hide", "leak", "visible", "voice")
 SPLIT_LINE_TAIL_GUARD_SECONDS = 0.5
 _SENTENCE_END = re.compile(r"(?<=[.!?。！？])[\"'”’」』)）]*\s*")
 
@@ -1335,6 +1341,73 @@ def _delivery_cues(paren: str) -> str:
     return "，".join(keep)
 
 
+#: owner 2026-12-03 (0899 E24 "voices have flat emotion"): the parenthetical tokens that direct the VOICE (pitch,
+#: volume, pace, breath, pause, tone) -- a face / body token (皱眉, 垂首) is not a vocal cue and became "No vocal
+#: quality is specified." on H3
+VOCAL_TOKEN = re.compile(r"声|音|嗓|语|调|腔|气|息|喘|哽|颤|抖|哑|沙|尖|粗|笑|哭|叹|喊|吼|嚷|叫|骂|嘟囔|喃|低|高|"
+                         r"轻|重|快|慢|急|缓|顿|停|拖|拉长|冷|淡|柔|软|硬|平|稳|狠|厉|闷|脆|咬|压|扬|沉|飘|紧|"
+                         r"耳语|悄|大声|小声|一字一|结巴|迟疑|犹豫|赔笑|讨好|不耐|嘲|讥|讽|怒|恼|慌|怯|温|甜|冲")
+#: a parenthetical token about the face / body only (皱眉, 垂首, 回头, 看着他): not a voice cue, dropped from the Delivery
+BODY_TOKEN = re.compile(r"眉|垂首|低头|抬头|回头|扭头|点头|摇头|偏头|眼|目光|看|望|盯|瞪|瞥|瞄|打量|端详|扫视|手|指尖|掌|拳|拍|握|抱|搂|"
+                        r"推开|拉住|扶|递|接过|起身|坐下|站起|走|跑|后退|退后|"
+                        r"靠|转身|侧身|俯|仰|弯腰|鞠|跪|踱|凑|挪|背对|面向|嘴角|撇嘴|咬唇|抿")
+#: a 裂 / 漏 clause that is about the voice (「说到不掺和三个字声音低下去」) carries into the Delivery
+VOCAL_CLAUSE = re.compile(r"声|音|嗓|语气|语调|腔调|哽|气息|气声|咬字|一字一顿|笑出|叹气|喊|吼")
+#: the compiler's English when a line has no vocal direction at all (owner 2026-12-03: every line carries a voice
+#: cue; replaces "<emotion>, clear and natural, the voice unchanged", which H3 played flat)
+VOICE_FALLBACK_EN = {
+    "冷": "cold and clipped, low and level, each phrase bitten off short",
+    "急": "fast and urgent, the pitch climbing, breath short between phrases",
+    "怒": "angry, the volume rising hard, almost shouting by the end",
+    "惧": "afraid, breathy and unsteady, the voice shrinking at the end",
+    "怯": "timid and halting, soft, trailing off at the end",
+    "疑": "doubtful, slow, the pitch rising at the end like a real question",
+    "喜": "bright and quick, warm, the pitch lifting",
+    "讥": "mocking, drawn out, a short scornful laugh in the voice",
+    "慌": "flustered, fast and uneven, words tumbling over each other",
+    "狠": "menacing, low and slow, every word pressed down hard",
+    "哀": "sad, low and soft, the voice catching near the end",
+    "羞": "shy, quiet and quick, dropping away at the end",
+    "傲": "haughty, slow and level, the chin-up drawl of someone above it",
+    "厌": "disgusted, flat and curt, tossed off at the end",
+    "悔": "regretful, quiet and heavy, slowing down toward the end",
+    "惊": "startled, sharp and high, the words jumping out",
+    "怜": "tender, soft and slow, warm and low",
+    "倦": "weary, slow and low, sighing out the words",
+    "坚": "firm, steady and low, each word set down clearly",
+    "戏": "teasing, light and sing-song, a smile in the voice",
+}
+
+
+def vocal_direction(cues: str, authored: dict | None, emotion: str = "") -> str:
+    """The line's vocal direction in Chinese for the Delivery: the writer's own 声= (@演), plus the
+    parenthetical's tokens except the face / body-only ones (皱眉, 回头) and a 裂 / 漏 clause about the voice.  "" when the
+    writer gave none (the compiler's per-emotion English then stands in)."""
+    authored = authored or {}
+    parts: list[str] = []
+    if authored.get("voice"):
+        parts.append(str(authored["voice"]).strip("，,；;。 "))
+    for token in re.split(r"[，,、；;]+", cues or ""):
+        token = token.strip()
+        if token and (VOCAL_TOKEN.search(token) or not BODY_TOKEN.search(token)) and token not in "，".join(parts):
+            parts.append(token)
+    if not authored.get("voice"):
+        for key in ("crack", "leak"):
+            clause = _ptl.strip_anchor(authored.get(key) or "")
+            if clause and VOCAL_CLAUSE.search(clause):
+                parts.append(clause)
+                break
+    # 「说到一次付清时尾音轻了一分」 points at the line's words (H3 then burns them as captions): keep the vocal change
+    # only, placed by time (「随后尾音轻了一分」)
+    parts = [_WORD_ANCHOR.sub("随后", p).strip("，,；; ") for p in parts]
+    return "，".join(dict.fromkeys(p for p in parts if p))
+
+
+_WORD_ANCHOR = re.compile(r"(?:说到|讲到|念到|提到|到)[「“\"'‘]?[^，,；;」”\"'’]{1,14}?[」”\"'’]?"
+                          r"(?:[两三四五六七八九十]个字)?(?:时候?|的时候|那里|处)|"
+                          r"(?:说到|讲到|念到|提到)[「“\"'‘]?[^，,；;」”\"'’]{1,14}?[」”\"'’]?[两三四五六七八九十]个字")
+
+
 def rule_talk(text: str) -> tuple[str, list[str]]:
     """(text without the clauses that state an engine rule, the dropped clauses) -- E28 review: 「拇指离开桌面，不让
     药碗进入首帧」.  The engine enforces first-frame / framing / prop-visibility itself (director pass, keyframe
@@ -1435,7 +1508,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     silent_applied: list[str] = []
     silent_counts: list[dict[str, Any]] = []
     rule_talk_hits: list[str] = []
-    perf_counts = {"authored": 0, "fallback": 0, "unauthored_shots": []}
+    perf_counts = {"authored": 0, "fallback": 0, "unauthored_shots": [], "spoken": 0, "voice_missing": []}
 
     # group every scene first: the runtime budget of the silent policy is episode-wide (opening scene first)
     def _resolve(label: str) -> str:
@@ -1685,8 +1758,14 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             sources["body_action"] = AUTHORED if body_action else FALLBACK
             if not body_action and speaking:
                 body_action = f"{cast.name(speaker)}说「{line[:10]}」时身体前倾半步、视线压住{listener_name or '对方'}"
-            delivery = cues or f"按「{emotion}」说出这一句"
-            sources["delivery"] = AUTHORED if cues else FALLBACK
+            voice_note = vocal_direction(cues, authored, emotion)
+            written = "，".join(x for x in (str(authored.get("voice") or "").strip("，,；; "), cues) if x)
+            delivery = written or f"按「{emotion}」说出这一句"  # the data keeps the full note (stress words too)
+            sources["delivery"] = AUTHORED if written else FALLBACK
+            if speaking:
+                perf_counts["spoken"] += 1
+                if not voice_note:
+                    perf_counts["voice_missing"].append(shot_id)
             # English twins (Codex translates the request rows in the same run)
             own_text = "".join(_sentence(a["text"]) for a in own_actions)
             business_en = tr.get("action", own_text, shot_id, _en_action_fallback(cast, own_text)) \
@@ -1695,7 +1774,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                _en_action_fallback(cast, "".join(action_texts))) if action_texts else ""
             # the H3 Delivery is the voice only: the stress note's words are dropped before translation (lab A/B
             # 2026-11-26: a Delivery naming / paraphrasing the stressed words made H3 burn the line as subtitles)
-            voice_cues = _ptl.voice_only(cues, line) if cues else ""
+            voice_cues = _ptl.voice_only(voice_note, line) if voice_note else ""
             delivery_en = tr.get("delivery", voice_cues, shot_id,
                                  EMOTION_EN.get(emotion, "steady") + ", clear and natural") \
                 if speaking and voice_cues else ""
@@ -1706,7 +1785,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                              if addressee else f"{_en_name(cast, speaker)} says the line")
                 sources["business_en"] = FALLBACK
             if speaking and not voice_cues:
-                delivery_en = EMOTION_EN.get(emotion, "steady") + ", clear and natural, the voice unchanged"
+                delivery_en = VOICE_FALLBACK_EN.get(emotion, VOICE_FALLBACK_EN["冷"])
                 sources["delivery_en"] = FALLBACK
             reaction_en = tr.get("reaction", reaction_zh, shot_id, _en_reaction_fallback(cast, sh["reactions"])) \
                 if reaction_zh else ""
@@ -1984,7 +2063,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 directing.append(f"对白：{dialogue}（{emotion}；{delivery}）")
                 if authored:
                     labels_zh = {"want": "要", "hide": "压", "leak": "漏", "crack": "裂", "visible": "做", "end": "收",
-                                 "listener": "听"}
+                                 "listener": "听", "voice": "声"}
                     directing.append("表演（写手）：" + "｜".join(f"{labels_zh[k]}={authored[k]}" for k in
                                                               labels_zh if authored.get(k)))
                 if timeline:
@@ -2268,9 +2347,12 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                       "bridge": "what visibly shows the passage of time / place at the new scene's first frame",
                       "key": "exactly what is seen, as a picture (\"the bronze mirror shows Ashi's own new face: an "
                              "ordinary face with a small mole at the temple\")",
-                      "delivery": ("the voice only -- volume, pace, pitch, breath, pauses; never quote, paraphrase or "
-                                   "name the spoken words or a part of the line (a Delivery that names the stressed "
-                                   "words makes H3 burn the line in as subtitles)")},
+                      "delivery": ("a director's note to the actor about the VOICE only, in natural English: the "
+                                   "emotion plus how pitch, volume, pace and breath move and where the voice shifts "
+                                   "(\"speaks low and tight, the voice cracking at the end\"); never quote, "
+                                   "paraphrase or name the spoken words, a word or a part of the line (a Delivery that "
+                                   "names the stressed words makes H3 burn the line in as subtitles); say where by "
+                                   "time instead: \"at the end\", \"toward the end\", \"then\"")},
                   "answer_schema": EN_SCHEMA, "rows": list(tr.requests.values())}
     fallback_fields = sum(1 for s in shots_out for v in s["prompt_spec"]["action"]["field_sources"].values()
                           if v == FALLBACK)
@@ -2285,6 +2367,8 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     # one-time writer feedback (E28 review; S1 sends it back once, then records it -- never a hard stop)
     craft: list[str] = []
     on_screen_lines = perf_counts["authored"] + perf_counts["fallback"]
+    if perf_counts["voice_missing"]:  # owner 2026-12-03: a line without 声= / a vocal paren plays a stock voice
+        warnings.append(f"VOICE_DIRECTION_MISSING:{len(perf_counts['voice_missing'])}/{perf_counts['spoken']}")
     if perf_counts["fallback"]:
         warnings.append(f"PERFORMANCE_LEXICON_FALLBACK:{perf_counts['fallback']}/{on_screen_lines}")
         if on_screen_lines >= 3 and perf_counts["fallback"] > on_screen_lines * PERF_UNAUTHORED_SHARE:
