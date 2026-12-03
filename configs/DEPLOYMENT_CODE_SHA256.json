@@ -1249,7 +1249,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_job.py",
-      "sha256": "c6a9241b506eaefb6eaef4278d508a88a300d2a59699bd2a4962721bee529e64"
+      "sha256": "95099b3ad04c81a88ff422bb5dff9d8142a7f52b107f68404c892f81bc698aa5"
     },
     {
       "path": "skills/nalu-claude-code/scripts/self_update.sh",
@@ -9609,7 +9609,7 @@
     },
     {
       "path": "tools/tests/test_roan_job.py",
-      "sha256": "1bcbf8dd5776e92a5865e9f5858057724c3d81bd9b5231e81a097239216ac57d"
+      "sha256": "012751bd095c19cf540499df05eec107ca466c5b5a8644df6511198a2f8ff72c"
     },
     {
       "path": "tools/tests/test_role_line_secondary_action.py",
