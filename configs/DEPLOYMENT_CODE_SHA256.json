@@ -729,7 +729,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "ba6b01302aa59f78699b022156ed335eb7523599d6b8cd64e945d582f567e3bf"
+      "sha256": "bf4a71d02c2d4084a6b44e194e58ee0c160c89b102e09785f2ba23a0612d2472"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -4029,7 +4029,7 @@
     },
     {
       "path": "tools/camera_grammar_policy.py",
-      "sha256": "ae3c4aa85a18d2b47ff665cd21852fbc866b82e73113f6b314323cc9649592c9"
+      "sha256": "4868ca5c16009fb8628767eb58b941765ed7d56a19bd7373c9000717711e39c8"
     },
     {
       "path": "tools/camera_language_selector.py",
@@ -8825,7 +8825,7 @@
     },
     {
       "path": "tools/tests/test_landscape_craft.py",
-      "sha256": "31370bf5bbf70fba1a61d429e528a2ba64a8ca8eaf9051386faa5bb04c109468"
+      "sha256": "02b8847a0da956049d1b9a6289792faff71e268fb740e4f71d67f25abcdfc52b"
     },
     {
       "path": "tools/tests/test_landscape_image_chain.py",

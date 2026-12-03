@@ -1126,8 +1126,9 @@ def keyframe_eyeline(framing_rule: dict[str, Any] | None, role: dict[str, Any], 
                                   cast_ids=visible_ids)
     speaker = str(role.get("dialogue_speaker") or names.get(speaker_id) or speaker_id)
     listener = str(role.get("dialogue_listener") or names.get(listener_id) or "") if listener_id else ""
-    line = _cgp.keyframe_eyeline_line(speaker, side["side"], listener)
-    if aspect == "16:9" and listener_id and listener_id in visible_ids:
+    listener_in_frame = bool(listener_id and listener_id in visible_ids)
+    line = _cgp.keyframe_eyeline_line(speaker, side["side"], listener, listener_in_frame=listener_in_frame)
+    if aspect == "16:9" and listener_in_frame:
         # LANDSCAPE_16x9_CRAFT_V1 §2: the two people hold the sides of the wide frame on one axis
         line += _cgp.keyframe_landscape_position_line(speaker, side["side"], listener)
     return line
@@ -1585,7 +1586,8 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         ("blocking_characters",
          f"人物：{describe_blocking(blocking.get('characters') or [], 'character_id', 'character')}", True),
         ("blocking_props",
-         f"道具：{describe_blocking(blocking.get('props') or [], 'prop_id', 'prop')}", True),
+         ("道具：" + (describe_blocking(blocking.get('props') or [], 'prop_id', 'prop') if blocking.get('props')
+                     else "无单独站位的道具（人物手中或身边的物件以入画状态描述为准）")), True),
         ("role_semantics", role_semantic_prompt_block(role), True),
         ("cast_clause", cast_clause, True),
         *[(f"ots_listener_{index}", line, True) for index, line in enumerate(ots_listener_lines(spec))],

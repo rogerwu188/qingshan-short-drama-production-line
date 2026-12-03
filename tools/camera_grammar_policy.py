@@ -167,9 +167,15 @@ def keyframe_landscape_position_line(speaker: str, side: str, listener: str = ""
             f"（{speaker} on the {here} side of the wide frame, {target} on the {there} side）。")
 
 
-def keyframe_eyeline_line(speaker: str, side: str, listener: str = "") -> str:
-    """The keyframe prompt's eyeline line for a speaking shot (zh + the English picture instruction)."""
+def keyframe_eyeline_line(speaker: str, side: str, listener: str = "", listener_in_frame: bool = False) -> str:
+    """The keyframe prompt's eyeline line for a speaking shot (zh + the English picture instruction).
+
+    ``listener_in_frame``: the listener is one of the shot's visible, identity-locked people (two-shot / master),
+    so the line must not call them off-screen -- that contradicted the cast list (0899 E26 PROMPT_CONTRADICTION)."""
     side_zh = "左" if side == "left" else "右"
     target = listener.strip() or "对方"
+    if listener_in_frame and listener.strip():
+        return (f"视线：{speaker}看向画面中位于镜头{side_zh}侧的{target}（{target}同在画内），不直视镜头"
+                f"（eyes on {target}, who is in the frame on the {side}, not looking into the lens）。")
     return (f"视线：{speaker}的眼睛看向镜头{side_zh}侧略偏处、看着画外的{target}，不直视镜头"
             f"（eyes just off-camera to the {side}, not looking into the lens）。")
