@@ -12,12 +12,14 @@ try:
     from tools.audio_profile_binding import apply_audio_profile_binding, validate_audio_profile_binding
     from tools.sound_cue_contract import evaluate as evaluate_sound_cues
     from tools.editorial_pacing_contract import editorial_duration
+    from tools import frame_aspect as _frame_aspect
 except ModuleNotFoundError:  # Direct execution from tools/.
     from measured_edit_constraints import load_constraints, resolve_source_interval
     from audio_postproduction_contract import PROFILE_CONFIG, validate_audio_profile  # type: ignore
     from audio_profile_binding import apply_audio_profile_binding, validate_audio_profile_binding  # type: ignore
     from sound_cue_contract import evaluate as evaluate_sound_cues  # type: ignore
     from editorial_pacing_contract import editorial_duration  # type: ignore
+    import frame_aspect as _frame_aspect  # type: ignore
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,7 +55,10 @@ def build(
     audio_cut_crossfade_seconds=None,
     text_removal=None,
     dialogue_jcut=None,
+    aspect_ratio=None,
 ):
+    _output_size = _frame_aspect.frame_size(aspect_ratio if aspect_ratio
+                                            else _frame_aspect.episode_aspect_ratio(episode))
     if generation_contract is None:
         raise ValueError("generation_contract is required for automatic audio-profile binding")
     generation_contract_path = _abs(generation_contract)
@@ -487,8 +492,10 @@ def build(
         },
         "output": {
             "path": str(output_path),
-            "width": 720,
-            "height": 1280,
+            # 720x1280; 1280x720 for a landscape episode (owner 2026-12-02; aspect fixed per series by the episode
+            # lock -- preproduction/<EP>/video_model.json -- unless the caller passes it)
+            "width": _output_size[0],
+            "height": _output_size[1],
             "fps": 24,
             "videoCodec": "libx264",
             "audioCodec": "aac",
@@ -576,6 +583,8 @@ def main():
     parser.add_argument("--stabilized-clips", help="Optional S7 lock-off/smoothing summary (clip_lockoff_stabilize.py --summary, Roger 2026-10-30 E12 item 2): use each LOCK_OFF/SMOOTH derived clip for the unit's picture and its bit-exact copied sound")
     parser.add_argument("--unit-recut", help="Optional S7 unit re-cut report (nalu.unit_recut_report.v1, Roger 2026-10-30 E12 item 3): use each APPLIED derived clip for the unit's picture and sound (in=0, report duration), overriding measured-edit / head / tail trims")
     parser.add_argument("--dialogue-jcut", help="Optional S7 J-cut report (tools/dialogue_jcut.py): register each APPLIED J-cut's audio pre-roll (metadata.audio_jcut) when the head-trim in-point matches; otherwise restore the in-point")
+    parser.add_argument("--aspect-ratio", choices=("9:16", "16:9"), default=None,
+                        help="Output frame aspect (default: the episode's recorded aspect, 9:16 when none)")
     parser.add_argument("--text-removal", help="Optional S7 burned-text removal report (tools/burned_text_removal.py, line owner 2026-11-23): use each APPLIED cleaned copy of the unit's picture (same frames and audio) when its source path + sha match the picture this builder chose")
     args = parser.parse_args()
     print(json.dumps(build(
@@ -598,6 +607,7 @@ def main():
         unit_audio_levelling=args.unit_audio_levelling,
         audio_cut_crossfade_seconds=args.audio_cut_crossfade_seconds,
         text_removal=args.text_removal,
+        aspect_ratio=args.aspect_ratio,
         dialogue_jcut=args.dialogue_jcut,
     ), ensure_ascii=False))
 

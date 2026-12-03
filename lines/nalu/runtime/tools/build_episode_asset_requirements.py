@@ -346,7 +346,7 @@ def gsm_elements(room: dict[str, Any]) -> list[str]:
 # --------------------------------------------------------------------------- #
 # prompt bodies — byte-exact E01 format
 # --------------------------------------------------------------------------- #
-def style_block(vcc: dict[str, Any], render_style: str | None = None) -> str:
+def style_block(vcc: dict[str, Any], render_style: str | None = None, aspect: str = "9:16") -> str:
     palette = vcc["palette_system"]
     anime = _render_style.normalise(render_style) == _render_style.ANIME
     return "\n".join([
@@ -356,7 +356,7 @@ def style_block(vcc: dict[str, Any], render_style: str | None = None) -> str:
         f"色彩：底色{palette['base']}；点色{palette['accent']}；肤色{palette['skin']}",
         f"光线：{vcc['lighting_language']}",
         f"质感：{_render_style.IMAGE_TEXTURE_ZH if anime else _render_style.strip_quality_boosters(vcc['image_texture'])}",
-        "画幅：9:16 竖构图。画面内不得出现任何文字、字幕、水印、logo。",
+        _render_style.aspect_frame_zh(aspect) + "画面内不得出现任何文字、字幕、水印、logo。",
         "【严格禁止】" + "；".join(vcc["forbidden_influences"]),
         *([_render_style.IMAGE_STYLE_BLOCK_ZH] if anime else []),
     ])
@@ -479,6 +479,7 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
     manifest = load_json(manifest_path)
     vcc = contract["visual_culture_contract"]
     render_style = _render_style.resolve_runtime(episode, contract=contract)
+    frame_aspect = _render_style.episode_aspect(episode)  # characters / props stay 9:16 references
     overlay = load_json(Path(args.overlay).resolve()) if args.overlay else {}
     if overlay and overlay.get("schema") != OVERLAY_SCHEMA:
         raise SystemExit(f"--overlay schema must be {OVERLAY_SCHEMA}")
@@ -709,7 +710,8 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
                     for state in states
                 ],
                 "lighting_variants_required": sorted({state["lighting"] for state in states}),
-                "aspect_ratio": "9:16",
+                # a place is shot in the episode's frame (16:9 in a landscape series, 2026-12-02)
+                "aspect_ratio": frame_aspect,
                 "visual_culture": visual_culture,
             },
             [a_narr, a_cont, a_mani],
@@ -1009,6 +1011,7 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
 
     # ---------------------------------------------------------------- prompts
     style = style_block(vcc, render_style)
+    location_style = style if frame_aspect == "9:16" else style_block(vcc, render_style, frame_aspect)
     # PERIOD_TRAIT_LOCK (device 1101 E24): a pre-modern world's trait plan has no glasses / modern haircuts
     try:
         if str(ENGINE_ROOT) not in _sys.path:
@@ -1058,7 +1061,7 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
                             "resolution": "PROMPT_SKIPPED_NO_GLOBAL_SPACE_MAP_ENTRY",
                             "sentinel": AUTHORING + "GLOBAL_SPACE_MAP_PLACE_FOR_LOCATION"})
             continue
-        body, action = location_prompt(row, place_room[0], place_room[1], style, render_style)
+        body, action = location_prompt(row, place_room[0], place_room[1], location_style, render_style)
         name = prompt_filename(episode, loc)
         prompts[name] = body
         prompt_rows.append({"asset_id": loc, "kind": "LOCATION", "file": name,

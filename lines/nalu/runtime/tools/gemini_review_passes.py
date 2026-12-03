@@ -150,6 +150,40 @@ PASSES: dict[str, dict[str, Any]] = {
     "E": {"name": "TAIL_HIGH_FPS", "audio": True, "scale": (720, 1280), "expected_out": 2600, "tail_seconds": 28.0,
           "ladder": ((8.0, "HIGH"), (6.0, "HIGH"), (8.0, "DEFAULT"), (4.0, "DEFAULT"))},
 }
+#: landscape twins (owner 2026-12-02): a 16:9 episode is reviewed at the transposed scale and with landscape wording;
+#: a portrait episode keeps every value and every word above byte for byte.
+LANDSCAPE_LETTERBOX_TEXT = "画幅：横屏 16:9 成片里混入竖版镜头（左右黑边）或上下黑边。"
+
+
+def _is_landscape(aspect: Any) -> bool:
+    return str(aspect or "9:16").strip().lower().replace("x", ":") == "16:9"
+
+
+def pass_scale(pid: str, aspect: Any = "9:16") -> tuple[int, int]:
+    """The upload scale of a pass for the episode aspect ((w, h) of PASSES, transposed for 16:9)."""
+    width, height = PASSES[pid]["scale"]
+    return (height, width) if _is_landscape(aspect) else (width, height)
+
+
+def class_text(cls: str, aspect: Any = "9:16") -> str:
+    if cls == "LETTERBOX" and _is_landscape(aspect):
+        return LANDSCAPE_LETTERBOX_TEXT
+    return CLASS_TEXT[cls][1]
+
+
+def episode_aspect(episode: str) -> str:
+    """The episode's recorded frame aspect (tools/frame_aspect.py; never raises, 9:16 when unknown)."""
+    try:
+        import sys as _sys  # noqa: PLC0415
+        engine_tools = str(Path(__file__).resolve().parents[4] / "tools")
+        if engine_tools not in _sys.path:
+            _sys.path.append(engine_tools)
+        import frame_aspect as _fa  # noqa: PLC0415
+        return _fa.episode_aspect_ratio(episode)
+    except Exception:  # noqa: BLE001
+        return "9:16"
+
+
 TAIL_CLASSES = ("QA-EDIT-FRAGMENT", "QA-WRONG-SPEAKER", "QA-CAMERA-WOBBLE", "QA-IDENTITY-MISMATCH", "QA-BODY-MORPH",
                 "QA-FACE-ARTIFACT", "QA-BURNED-TEXT", "QA-DIALOGUE-TAIL-CUT", "CRAFT-ENDING-HOOK", "CRAFT-CLARITY",
                 "CRAFT-ACTING-MONOTONY", "QA-PLAN-MISMATCH", "QA-SILENT-MOUTH")
@@ -358,6 +392,8 @@ def episode_context(episode: str, *, work_root: Path | None = None, assembly: Pa
     plan_units  [{unit_id, unit, start, end, location, cast, action, props, dialogue, silent, beat}] -- each unit's
             PLANNED content from the generation contract (:func:`plan_units`; start/end None = not in the cut)"""
     ctx: dict[str, Any] = {"cards": [], "scenes": [], "shots": [], "plan_units": [], "source": {}}
+    if _is_landscape(episode_aspect(episode)):
+        ctx["aspect_ratio"] = "16:9"  # portrait context keeps its historical keys
     try:
         work = Path(work_root) if work_root else None
         if work is None:
@@ -881,7 +917,8 @@ def build_pass_prompt(pid: str, *, duration: float, context: dict[str, Any] | No
              "固定机位里背景是否抖动、推拉；人物是否在镜头内变脸/变成另一个人、身体变形；画面里有没有多余的字；"
              "结尾是否落在悬念上。每处写出精确到 0.1 秒的时间点和看到/听到的内容。",
     }[pid]
-    lines = [f"你是竖屏 9:16 短剧平台的终审审片员（{PASSES[pid]['name']}）。{span}{role}",
+    orientation = "横屏 16:9" if _is_landscape(context.get("aspect_ratio")) else "竖屏 9:16"
+    lines = [f"你是{orientation} 短剧平台的终审审片员（{PASSES[pid]['name']}）。{span}{role}",
              "每发现一处单独列一条，不合并、不编造；没有就不列；宁可具体也不要笼统。时间用秒，保留 1 位小数。",
              "我方字幕：画面底部居中的小号白字黑边，一到两行。除此之外画面里的字都不是我方加的。" +
              (("下面这些时间窗里，台词字幕是画面自带的（文字正确，已接受），我方字幕按规定不加："
@@ -894,7 +931,7 @@ def build_pass_prompt(pid: str, *, duration: float, context: dict[str, Any] | No
               if context.get("model_captioned_windows") else "") +
              ("本剧是 2D 动画风格，画风本身不算问题，只查崩坏、走形、跳变。" if anime else ""),
              "", "清单（class 只能用这些）："]
-    lines += [f"{c}：{CLASS_TEXT[c][1]}" for c in pass_classes(pid)]
+    lines += [f"{c}：{class_text(c, context.get('aspect_ratio'))}" for c in pass_classes(pid)]
     others = "、".join(v for k, v in DOMAINS.items() if k != pid)
     lines += [f"只报本清单里的问题（OTHER 只放本专审范围内但清单没写到的）；{others}由其它专审负责，不要报。"]
     cuts = _clip_rows(context.get("cuts") or [], window)
@@ -1165,10 +1202,10 @@ Transcoder = Callable[..., Path]
 
 
 def prepare_media(video: Path, pid: str, workdir: Path, *, duration: float,
-                  transcoder: Transcoder | None = None) -> list[dict[str, Any]]:
+                  transcoder: Transcoder | None = None, aspect: Any = "9:16") -> list[dict[str, Any]]:
     """[{path, window|None}] for one pass: the whole episode, or time windows when one file would not fit the
-    inline limit (each window ``duration / n``)."""
-    meta = PASSES[pid]
+    inline limit (each window ``duration / n``).  A 16:9 episode is scaled to the transposed size."""
+    meta = {**PASSES[pid], "scale": pass_scale(pid, aspect)}
     tc = transcoder or transcode_pass
     tag = f"{meta['scale'][0]}x{meta['scale'][1]}_{'av' if meta['audio'] else 'v'}"
     win = tail_window(pid, duration)
@@ -1545,7 +1582,10 @@ def run_passes(*, video: Path, duration: float, model: str | dict[str, str] | No
                 results[p] = {"status": "SKIPPED", "reason": cfg["skipped"]}
                 continue
             try:
-                media = prepare_media(video, p, work, duration=duration, transcoder=transcoder)
+                media = (prepare_media(video, p, work, duration=duration, transcoder=transcoder)
+                         if not _is_landscape(ctx.get("aspect_ratio")) else
+                         prepare_media(video, p, work, duration=duration, transcoder=transcoder,
+                                       aspect=ctx.get("aspect_ratio")))
             except Exception as exc:  # noqa: BLE001
                 results[p] = {"status": "ERROR", "reason": f"MEDIA:{type(exc).__name__}:{str(exc)[:160]}"}
                 continue

@@ -115,7 +115,17 @@ def _narration_text(brief: dict[str, Any]) -> str:
     return "".join(parts) if parts else str(brief.get("idea") or brief.get("cta") or "")
 
 
-def _build_project_json(brief: dict[str, Any], *, sku: str, shot_duration_seconds: float) -> dict[str, Any]:
+def _episode_aspect(episode: str) -> str:
+    """The episode's frame aspect (tools/frame_aspect, never raises): a landscape episode's tail ad is 16:9."""
+    try:
+        from tools import frame_aspect as _fa  # noqa: PLC0415
+        return _fa.episode_aspect_ratio(episode)
+    except Exception:  # noqa: BLE001
+        return "9:16"
+
+
+def _build_project_json(brief: dict[str, Any], *, sku: str, shot_duration_seconds: float,
+                        aspect_ratio: str = "9:16") -> dict[str, Any]:
     cta = str(brief.get("cta") or "")
     narration_text = _narration_text(brief)
     return {
@@ -123,7 +133,7 @@ def _build_project_json(brief: dict[str, Any], *, sku: str, shot_duration_second
         "product_description": brief.get("idea") or "",
         "lang": "zh",
         "mode": "BR",
-        "aspect_ratio": "9:16",
+        "aspect_ratio": aspect_ratio,
         "shot_duration_seconds": round(shot_duration_seconds, 1),
         "resolution": "720p",
         "shots": [[f"{sku}_tail", brief.get("idea") or narration_text]],
@@ -158,7 +168,8 @@ def generate(*, brief_path: Path, sku: str, episode: str, run_id: str,
     narration_text = _narration_text(brief)
 
     if not paid:
-        planned_project = _build_project_json(brief, sku=sku, shot_duration_seconds=float(dur["min"]))
+        planned_project = _build_project_json(brief, sku=sku, shot_duration_seconds=float(dur["min"]),
+                                              aspect_ratio=_episode_aspect(episode))
         planned_project_path = project_dir / "project.json"
         planned_project_path.write_text(json.dumps(planned_project, ensure_ascii=False, indent=2), encoding="utf-8")
         planned_cmd = [sys.executable, str(root / "scripts/generate_ad.py"), "--project", sku,
@@ -190,7 +201,8 @@ def generate(*, brief_path: Path, sku: str, episode: str, run_id: str,
         return {"status": "FAIL", "sku": sku, "episode": episode,
                 "failures": ["CTA_URL_LEAKED_INTO_NARRATION_SCRIPT"], "recorded_at": now()}
 
-    project = _build_project_json(brief, sku=sku, shot_duration_seconds=shot_duration)
+    project = _build_project_json(brief, sku=sku, shot_duration_seconds=shot_duration,
+                                  aspect_ratio=_episode_aspect(episode))
     project_json_path = project_dir / "project.json"
     project_json_path.write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
 

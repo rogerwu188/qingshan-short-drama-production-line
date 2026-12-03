@@ -204,6 +204,23 @@ def resolve_category(category: str, lang: str = "zh") -> str:
                                 ensure_ascii=False))
 
 
+def episode_aspect(episode: str) -> str:
+    """The episode's frame aspect from its lock (``preproduction/<EP>/video_model.json`` ``aspect_ratio``,
+    owner 2026-12-02); '9:16' when absent or unreadable.  The file names stay ``_final_9x16`` (path contract)."""
+    try:
+        lock = json.loads((runtime() / "preproduction" / episode / "video_model.json").read_text(encoding="utf-8"))
+        value = str(lock.get("aspect_ratio") or "9:16").strip().lower().replace("x", ":")
+        return "16:9" if value == "16:9" else "9:16"
+    except Exception:  # noqa: BLE001
+        return "9:16"
+
+
+def aspect_fields(episode: str) -> dict[str, str]:
+    """{'aspect_ratio': '16:9'} for a landscape episode; {} for portrait (its records keep their historical keys)."""
+    aspect = episode_aspect(episode)
+    return {} if aspect == "9:16" else {"aspect_ratio": aspect}
+
+
 def default_video(episode: str) -> tuple[Path, str]:
     """(video, variant): the S7 tail-ad version <EP>_final_9x16_AD.mp4 when present and not older than
     the final (an AD left over from an earlier cut is never sent), else <EP>_final_9x16.mp4."""
@@ -275,13 +292,13 @@ def cmd_publish(a: argparse.Namespace) -> dict[str, Any]:
                    if ep != a.episode and number is not None and row.get("episode_number") == number)
     state["episodes"][a.episode] = {"episode_number": number, "video_sha256": digest, "video_url": urls["video"],
                                     "sent_at": now, "status": status, "published_video": str(video),
-                                    "published_variant": variant}
+                                    "published_variant": variant, **aspect_fields(a.episode)}
     if clash:
         state["episodes"][a.episode]["collides_with"] = clash
     save_state(state)
     return {"status": "EPISODE_NUMBER_COLLISION" if clash else "PUBLISHED", "episode": a.episode,
             "project_id": state["project_id"], "episode_number": number, "x2c_status": status,
-            "published_video": str(video), "published_variant": variant,
+            "published_video": str(video), "published_variant": variant, **aspect_fields(a.episode),
             **({"collides_with": clash,
                 "note": "X2C gave this episode a number another local episode already holds; that episode "
                         "was probably replaced. Check `status` and re-send it after this one is approved."}

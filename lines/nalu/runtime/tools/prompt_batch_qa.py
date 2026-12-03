@@ -362,6 +362,18 @@ def cross_shot_summary(state_path: Path, items: list[dict]) -> dict:
     }
 
 
+def _episode_aspect(ep: str) -> str:
+    """The episode's frame aspect (tools/frame_aspect.py, owner 2026-12-02); '9:16' when unknown.  Never raises."""
+    try:
+        engine_tools = str(Path(__file__).resolve().parents[4] / "tools")
+        if engine_tools not in sys.path:
+            sys.path.append(engine_tools)
+        import frame_aspect as _fa  # noqa: PLC0415
+        return _fa.episode_aspect_ratio(ep)
+    except Exception:  # noqa: BLE001
+        return "9:16"
+
+
 def digest(ep: str, out: Path, **input_paths) -> dict:
     pre, contract, grouping, batch, gsm = load(ep, **input_paths)
     # the authored state ledger S2 already consumes; absent = UNKNOWN, never a failure
@@ -407,6 +419,7 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
     # boilerplate identity across prompts
     boiler_kf: dict[str, set] = {"视觉文化档案": set(), "严格禁止": set(), "参考图用途": set()}
     boiler_vp: dict[str, set] = {"限制": set()}
+    kf_aspect = _episode_aspect(ep)
     rows = []
     for row in batch["rows"]:
         uid = row["unit_id"]
@@ -491,7 +504,9 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
         chk("kf_location_matches_scene", bool(loc) and loc.group(1) == sc["location_id"], loc.group(1) if loc else "")
         chk("kf_room_exists_in_gsm", bool(loc and gm and loc.group(2) in kf_text), f"{gm.group(1) if gm else ''}/{loc.group(2) if loc else ''}")
         chk("kf_no_completion_state_leak", shot["completion_state"] not in section(kf_text, "entry_state") , shot["completion_state"][:30])
-        chk("kf_9_16_and_no_text_rule", "9:16" in kf_text and "不得出现任何文字" in kf_text, "")
+        # check id kept; the aspect is the episode's (16:9 for a landscape series, owner 2026-12-02)
+        chk("kf_9_16_and_no_text_rule", kf_aspect in kf_text and "不得出现任何文字" in kf_text,
+            "" if kf_aspect == "9:16" else kf_aspect)
         # K087: an authored-prose gap must never reach the provider.  When the writer leaves a
         # wardrobe/voice/space field unfilled, the asset build inherits whatever the prior
         # library held — and for a character whose description was never authorised that is the

@@ -229,6 +229,18 @@ def wants_true_9_16(row: dict[str, Any]) -> bool:
     return not any(marker in key for marker in NO_ASPECT_NORMALISATION_MARKERS)
 
 
+def wants_true_16_9(row: dict[str, Any]) -> bool:
+    """A 16:9 request (keyframes / location stills of a landscape episode, 2026-12-02): gpt-image-2 answered
+    2048x1152 with 1752x897, so the landed image is cropped to a true 16:9 before H3."""
+    aspect = str(row.get("aspect_ratio") or "").strip().lower().replace("x", ":")
+    if not aspect and str(row.get("provider_resolution") or "") == "2048x1152":
+        aspect = "16:9"
+    if aspect != "16:9":
+        return False
+    key = str(row.get("task_key") or "")
+    return not any(marker in key for marker in NO_ASPECT_NORMALISATION_MARKERS)
+
+
 def harvest_one_hopsapi(row: dict[str, Any], episode: str, output_dir: Path, raw_dir: Path,
                         studio_project_id: str | None = None,
                         earlier: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -275,6 +287,8 @@ def harvest_one_hopsapi(row: dict[str, Any], episode: str, output_dir: Path, raw
                 image_client.download_image(str(status["urls"][0]), output)
                 if wants_true_9_16(row):  # gpt-image-2 returns 2:3 for a 9:16 request (normalise_portrait_9_16)
                     item["aspect_normalisation"] = image_client.normalise_portrait_9_16(output)
+                elif wants_true_16_9(row):
+                    item["aspect_normalisation"] = image_client.normalise_to_aspect(output, "16:9")
             digest = sha256(output)
             item.update({"output_path": str(output), "sha256": digest, "bytes": output.stat().st_size})
             archived = studio_archive(output, episode, row, raw_path, studio_project_id, digest)

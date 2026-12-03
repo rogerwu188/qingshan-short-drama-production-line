@@ -49,6 +49,7 @@ import nalu_tail_ad_opt_in as _tail_ad_optin
 if str(_np.ENGINE_ROOT / "tools") not in _sys.path:
     _sys.path.insert(0, str(_np.ENGINE_ROOT / "tools"))
 from image_model_policy import ACTIVE_IMAGE_MODEL, ACTIVE_IMAGE_RESOLUTION, known_image_models, known_image_resolutions  # noqa: E402  (Roger 2026-10-30 seq=54/56)
+import frame_aspect as _aspect  # noqa: E402  episode frame aspect, 9:16 default / 16:9 opt-in per series (2026-12-02)
 import stage_time_ledger as _time_ledger
 import episode_previs as _previs  # plan §4: zero-credit previs, run before every paid stage
 import unit_timing_map as _timing  # plan §6: beat/shot/request/returned/cut durations, recorded separately
@@ -10219,6 +10220,12 @@ def episode_video_resolution(episode: str) -> str:
     return _vm.episode_video_resolution(episode)
 
 
+def ctx_aspect(ctx: Any) -> str:
+    """The episode's frame aspect: '9:16' (default) or '16:9' (recorded in its video_model.json lock at the first
+    S2 build, fixed per series -- nalu_video_model).  Geometry / wording only; never raises."""
+    return _aspect.episode_aspect_ratio(getattr(ctx, "episode", None))
+
+
 def video_task_credits(model: str, seconds: float, tasks: int, resolution: str | None = "768p") -> int:
     """Planning price: SD2 720p 20 credits/s; MiniMax-H3 768p 14 credits/s + 6 per task
     (materialize_paid_authorization.H3_CREDITS_PER_SECOND / H3_CREDITS_PER_TASK) on Giggle (no 480p price
@@ -15140,7 +15147,8 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
             "which(ffmpeg)); exactly 1 videoTrack + 1 audioTrack with equal non-zero clip "
             "counts, even width/height, libx264|h264_videotoolbox + aac, no gaps beyond "
             "0.002s, and it hard-rejects effects/transitions/subtitleTracks/textTracks/"
-            "overlays/volumeEnvelope and speed!=1.  Target 720x1280 9:16."),
+            "overlays/volumeEnvelope and speed!=1.  Target "
+            + f"{_aspect.frame_size_str(ctx_aspect(ctx))} {ctx_aspect(ctx)}."),
         "loudness_contract": "native_audio_loudness_contract.py DEFAULT_RELEASE_RANGE_LUFS "
                              "= (-17.0, -15.0); level_native_release_audio.py refuses to "
                              "overwrite an existing --output/--qa, so bump --version.  It runs "
@@ -16138,7 +16146,11 @@ def write_checkpoint(ctx: Ctx) -> Path:
     add(f"* written by `{TOOL_ID}` at {now()}")
     add(f"* state file `{p.state}`")
     add(f"* logs `{p.logs}`")
-    add(f"* deliverable target `{p.final_mp4}`  (9:16, SD2 seedance-2.0-pro 720p → 720x1280)")
+    if ctx_aspect(ctx) == _aspect.PORTRAIT:
+        add(f"* deliverable target `{p.final_mp4}`  (9:16, SD2 seedance-2.0-pro 720p → 720x1280)")
+    else:  # the file keeps its historical _final_9x16 name (path contract); the picture is landscape
+        add(f"* deliverable target `{p.final_mp4}`  ({ctx_aspect(ctx)} landscape, MiniMax-H3 → "
+            f"{_aspect.frame_size_str(ctx_aspect(ctx))}; file name kept as the path contract)")
     add("")
     # SUPERVISOR_ORDERS seq=29 规则 6: the episode's realised speech rate goes to the S8 screening note
     postgen = read_json(p.postgen_summary, {}) or {}
@@ -16173,7 +16185,7 @@ def write_checkpoint(ctx: Ctx) -> Path:
     add("## What to watch (line-owner review list)")
     add("")
     if p.final_mp4.is_file():
-        add(f"1. `{p.final_mp4}` — full episode, 9:16.")
+        add(f"1. `{p.final_mp4}` — full episode, {ctx_aspect(ctx)}.")
         add(f"   sha256 `{sha256_file(p.final_mp4)}`")
         if p.qa_report.is_file():
             add(f"2. QA report `{p.qa_report}`")

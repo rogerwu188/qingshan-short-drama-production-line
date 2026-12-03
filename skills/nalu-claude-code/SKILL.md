@@ -128,6 +128,8 @@ $NALU_ENGINE_ROOT/.qingshan-venv/bin/python $NALU_ENGINE_ROOT/tools/intake_sourc
 `mkdir -p $NALU_RUNTIME_ROOT/briefs $NALU_ENGINE_ROOT/workflow/claude_writer_agent/scripts`），内容：
 - 原著：`$NALU_RUNTIME_ROOT/sources/<作品>/`（`SOURCE_INDEX.json`、`SOURCE_SELECTION.md`）和本集的起始章节（E02 起取
   `$NALU_ENGINE_ROOT/.qingshan-venv/bin/python $NALU_ENGINE_ROOT/lines/nalu/runtime/tools/script_pacing_check.py coverage` 的 `next_chapter`，没有记录时接上一集结束处）。
+- **画幅（线主 2026-12-02）**：默认竖屏 9:16。`qingshan.json` `generation.aspect_ratio: "16:9"` 让一部新剧走横屏（仅 MiniMax-H3；成片 1280×720）。
+  画幅**按剧锁定**：第一集 S2 写进每集的 `video_model.json`，之后改配置不会改已开工的剧，和本剧不一致的配置会 fail closed（`VIDEO_ASPECT_SERIES_LOCKED`），要换画幅就开新剧运行时。
 - **改编预算（线主 2026-11-22：剧情推进太慢）**：按剧情事件，不按章节——本集覆盖 ≥ max(4, ⌊时长/25⌋) 个剧情事件（115 秒约 4–6 个），
   从起始章往后需要几章就取几章（通常 2–5 章）；授权 Codex 删减过场和次要人物、合并场次、压缩时间、为钩子调序、补写衔接动作，只保留关键剧情事实和人物真相。
   craft_profile BILI_V1 的系列（`qingshan.json` `project.craft_profile`）改为：1 个主事件 + ≤1 个次事件；需要几章取几章（常常 1 章）；事件密集的章可拆成 2 集（见 CLAUDE_CODE_PRODUCTION.md §2.0 第 5 条）。
@@ -217,7 +219,7 @@ $P $S/publish_x2creel.py status                           # 本地记录 + X2C �
   已经用旧 open-api 发过集的那部剧继续用旧接口直到做完，`X2C_API_MODE=open` 强制旧接口。本机须在 X2C 后台「设备矩阵映射」登记，否则返回 404 `DEVICE_NOT_FOUND`（记进 STATUS，不阻塞生产）。设备 SN 没配环境变量时自动读本机硬件序列号
   （`$S/device_sn.py`：缓存 → `/sys/class/dmi/id/product_serial` → `dmidecode -s system-serial-number` → `sudo -n dmidecode`，读到后缓存到
   `$NALU_RUNTIME_ROOT/credentials/device_sn`；首次配置时跑一次 `python3 $S/device_sn.py` 把 SN 报给线主登记到 X2C）：同一个 X2C key，无分类、无 action；
-  发**纯成片** `<EP>_final_9x16.mp4`（广告由 X2C 加），封面默认取帧，时长 ffprobe 实测；`series_key` 取简报 `series_key`，否则
+  发**纯成片** `<EP>_final_9x16.mp4`（广告由 X2C 加；横屏剧文件名也不变，是路径约定，发行记录多一个 `aspect_ratio: "16:9"`），封面默认取帧，时长 ffprobe 实测；`series_key` 取简报 `series_key`，否则
   「剧名 slug-语言」，记在 `$NALU_RUNTIME_ROOT/distribution/x2c_matrix.json` 后每集沿用；集号 = 简报 `episode_display_number`。
   第一集 `publish`、之后 `add-episodes`；`status` 看每集 review_status / matrix_jobs，`list` 列本机系列，全部集发完
   `close --series <series_key>`（一台设备同时只能有一部未完结系列）。X2C 幂等键 = 设备+series_key+集号：同一集重跑本地返回

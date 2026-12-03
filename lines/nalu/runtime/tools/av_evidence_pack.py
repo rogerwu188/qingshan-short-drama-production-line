@@ -92,6 +92,7 @@ LETTERBOX_GAP_TOLERANCE = 0.10      # a caption may interrupt the bottom band (<
 LETTERBOX_FRAME_SHARE = 0.6         # share of a shot's frames that must show the same bands
 LETTERBOX_BAND_JITTER = 0.008
 PORTRAIT_9_16 = 9 / 16
+LANDSCAPE_16_9 = 16 / 9             # landscape episodes (2026-12-02): H3 1344x768 is 1.6 % off 16:9
 ASPECT_TOLERANCE = 0.03             # H3 768x1344 is 1.6 % off 9:16
 
 # --- dialogue tail (C2)
@@ -974,9 +975,11 @@ def summary(pack: dict[str, Any]) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------------------------------------ S6 clip check
-def clip_letterbox(media: Path, *, samples: int = 8) -> dict[str, Any]:
-    """Free post-generation check of ONE unit clip: decoded aspect ~9:16 and no letterbox / pillarbox bands.
+def clip_letterbox(media: Path, *, samples: int = 8, aspect: str | None = None) -> dict[str, Any]:
+    """Free post-generation check of ONE unit clip: decoded aspect ~9:16 (``aspect`` "16:9": ~16:9 for a landscape
+    episode, where a portrait clip shows as pillarbox / wrong aspect) and no letterbox / pillarbox bands.
     ``status`` FAIL is a technical defect, redo-eligible once under q2_auto_redo.  Never raises."""
+    expected_aspect = aspect
     try:
         info = probe(media)
         width, height, duration = info["width"], info["height"], info["duration"]
@@ -985,8 +988,10 @@ def clip_letterbox(media: Path, *, samples: int = 8) -> dict[str, Any]:
         aspect = width / height
         out: dict[str, Any] = {"method": CLIP_METHOD, "decoded": f"{width}x{height}", "aspect": round(aspect, 4)}
         failures = []
-        if abs(aspect - PORTRAIT_9_16) / PORTRAIT_9_16 > ASPECT_TOLERANCE:
-            failures.append("DECODED_ASPECT_NOT_9_16")
+        expected, code = ((LANDSCAPE_16_9, "DECODED_ASPECT_NOT_16_9") if expected_aspect == "16:9"
+                          else (PORTRAIT_9_16, "DECODED_ASPECT_NOT_9_16"))
+        if abs(aspect - expected) / expected > ASPECT_TOLERANCE:
+            failures.append(code)
         fps = samples / max(duration, 0.5)
         bands = [letterbox_bands(frame.mean(2)) for _, frame in iter_frames(media, fps, width, height)]
         verdict = letterbox_verdict(bands, width, height)
@@ -1017,9 +1022,11 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--episode", default="")
     c = sub.add_parser("clip")
     c.add_argument("--video", type=Path, required=True)
+    c.add_argument("--aspect", choices=("9:16", "16:9"), default=None, help="episode frame aspect (default 9:16)")
     args = ap.parse_args(argv)
     if args.cmd == "clip":
-        print(json.dumps(clip_letterbox(args.video), ensure_ascii=False))
+        print(json.dumps(clip_letterbox(args.video, **({"aspect": args.aspect} if args.aspect else {})),
+                         ensure_ascii=False))
         return 0
     shots = None
     if args.cuts:

@@ -251,6 +251,18 @@ def applicability(episode: str) -> dict[str, Any]:
     }
 
 
+def _delivery_aspect(episode: str) -> str:
+    """'9:16' unless the episode is locked at 16:9 (tools/frame_aspect.py, owner 2026-12-02); never raises."""
+    try:
+        engine_tools = str(Path(__file__).resolve().parents[4] / "tools")
+        if engine_tools not in sys.path:
+            sys.path.append(engine_tools)
+        import frame_aspect as _fa  # noqa: PLC0415
+        return _fa.episode_aspect_ratio(episode)
+    except Exception:  # noqa: BLE001
+        return "9:16"
+
+
 def _final_or_candidate(episode: str, p: "QaPaths") -> Path:
     """The released final when it exists, else S7's staged candidate (Roger 2026-10-30: a cut that has not
     passed every S7 gate is never written to deliverables/, so final QA measures the candidate)."""
@@ -284,7 +296,7 @@ def build_bundle(episode: str, *, out: Path | None = None) -> dict[str, Any]:
         "generated_at": now(),
         "generated_by": TOOL_ID,
         "_line_profile": (
-            f"{profile}, {bgm_description}, 9:16 delivery, "
+            f"{profile}, {bgm_description}, {_delivery_aspect(episode)} delivery, "
             "real audience detectors, no automatic publish path"
         ),
         "_applicable_gates": list(applicable),

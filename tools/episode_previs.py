@@ -533,8 +533,8 @@ def _still_filter(row: dict[str, Any], width: int, height: int, fps: int) -> str
             f"format=yuv420p")
 
 
-def render_previs(previs: dict[str, Any], out: Path, *, renderer: Path, width: int = 720,
-                  height: int = 1280, fps: int = 24,
+def render_previs(previs: dict[str, Any], out: Path, *, renderer: Path, width: int | None = None,
+                  height: int | None = None, fps: int = 24,
                   dialogue_audio: dict[str, list[dict[str, Any]]] | None = None
                   ) -> dict[str, Any]:
     """Render a watchable sequence previs: declared camera motion plus real dialogue.
@@ -548,6 +548,15 @@ def render_previs(previs: dict[str, Any], out: Path, *, renderer: Path, width: i
     A shot with dialogue but no supplied clip is reported, never silently faked:
     a previs that plays silence over a speaking shot claims a check it did not do.
     """
+    if width is None or height is None:
+        # 720x1280; 1280x720 for a landscape episode (owner 2026-12-02, aspect fixed per series by its lock)
+        try:
+            from tools import frame_aspect as _fa  # noqa: PLC0415
+        except ModuleNotFoundError:
+            import frame_aspect as _fa  # type: ignore  # noqa: PLC0415
+        default_w, default_h = _fa.frame_size(_fa.episode_aspect_ratio(previs.get("episode")))
+        width = default_w if width is None else width
+        height = default_h if height is None else height
     audio = dialogue_audio or {}
     work = Path(tempfile.mkdtemp(prefix="previs_"))
     video, audio_clips = [], []
