@@ -38,6 +38,19 @@ The resolution is fixed per episode exactly like the model and never changes onc
 A lock, manifest or transaction naming an unsupported resolution, or two records naming different ones,
 raises :class:`VideoModelSelectionError` (``VIDEO_RESOLUTION_*``); nothing is rewritten.  seedance-2.0-pro
 is always 720p.
+
+Frame aspect (owner 2026-12-02: landscape 16:9 support, portrait 9:16 stays the default).  The aspect is fixed per
+SERIES (one runtime = one series: its asset library, location plates, keyframes and identity cards are generated at
+one aspect) and recorded per episode:
+
+1. an ``aspect_ratio`` field in the episode lock (written by :func:`claim_video_model` only for a non-portrait
+   episode, so a portrait lock stays byte-identical to the locks written before this rule), the editorial
+   manifest's ``model_contract.aspect_ratio`` / shot rows, and the H3 transactions' ``aspect_ratio``;
+2. an episode that is already started but records no aspect is portrait;
+3. a NEW episode takes the series aspect -- the aspect every other episode of the runtime is locked at -- and
+   qingshan.json ``generation.aspect_ratio`` only when the series has no episode yet (absent -> ``9:16``).  A
+   config that names an aspect different from the series' fails closed (``VIDEO_ASPECT_SERIES_LOCKED``): a
+   series never changes aspect mid-way; a new aspect needs a new series runtime.
 """
 from __future__ import annotations
 
@@ -65,6 +78,15 @@ MODEL_RESOLUTIONS = {SD2: (SD2_RESOLUTION,), H3: H3_RESOLUTIONS}
 #: "480p"), so it is checked as a 9:16-ish portrait frame whose short edge is 480 (post_generation_qa_runner).
 H3_NATIVE_RASTERS = {"768p": "768x1344", "480p": None}
 H3_NATIVE_SHORT_EDGE = {"480p": 480, "768p": 768}
+PORTRAIT = "9:16"
+LANDSCAPE = "16:9"
+ASPECT_RATIOS = (PORTRAIT, LANDSCAPE)
+DEFAULT_ASPECT_RATIO = PORTRAIT
+#: H3 native raster per (resolution, aspect); portrait values equal H3_NATIVE_RASTERS (tools/frame_aspect.py).
+H3_NATIVE_RASTERS_BY_ASPECT = {
+    ("768p", PORTRAIT): "768x1344", ("480p", PORTRAIT): None,
+    ("768p", LANDSCAPE): "1344x768", ("480p", LANDSCAPE): "1344x768",  # probe 2026-12-02: 480p label, 768 raster
+}
 
 
 class VideoModelSelectionError(RuntimeError):
@@ -203,14 +225,21 @@ def claim_video_model(episode: str, model: str) -> str:
     # resolved BEFORE the lock is written so an invalid config leaves no lock behind
     resolution = (SD2_RESOLUTION if model == SD2
                   else recorded_h3_resolution(episode) or configured_h3_resolution())
+    aspect = episode_aspect_ratio(episode)
+    if aspect != PORTRAIT and model != H3:
+        raise VideoModelSelectionError("VIDEO_ASPECT_MODEL_UNSUPPORTED", episode=episode, expected=[PORTRAIT],
+                                       actual=aspect, source="claim",
+                                       detail=f"{model} episodes are portrait only; landscape needs {H3}")
     lock = record_path(episode)
     lock.parent.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     fd, tmp = tempfile.mkstemp(prefix=".video_model.", suffix=".tmp", dir=lock.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(json.dumps({"episode": episode, "video_model": model, "resolution": resolution,
-                                     "chosen_at": stamp}, ensure_ascii=False, indent=2) + "\n")
+            record = {"episode": episode, "video_model": model, "resolution": resolution, "chosen_at": stamp}
+            if aspect != PORTRAIT:  # a portrait lock keeps its historical bytes; no field = 9:16
+                record["aspect_ratio"] = aspect
+            handle.write(json.dumps(record, ensure_ascii=False, indent=2) + "\n")
         try:
             os.link(tmp, lock)
         except FileExistsError:
@@ -221,6 +250,7 @@ def claim_video_model(episode: str, model: str) -> str:
     if selection is None:  # pragma: no cover - the lock was just linked
         raise VideoModelSelectionError("VIDEO_MODEL_LOCK_NOT_WRITTEN", episode=episode, files=[lock])
     episode_video_resolution(episode)  # the winner's lock must agree with every other record (raises otherwise)
+    episode_aspect_ratio(episode)
     return selection["video_model"]
 
 
@@ -380,5 +410,156 @@ def check_task_resolutions(episode: str, *, tasks: list[dict[str, Any]], manifes
     if wrong:
         raise VideoModelSelectionError("VIDEO_RESOLUTION_MISMATCH", episode=episode, expected=expected, actual=wrong,
                                        source="episode resolution",
+                                       files=[record_path(episode), *([manifest_path] if manifest_path else [])])
+    return expected
+
+
+# --------------------------------------------------------------------------- #
+# Frame aspect, fixed per series (owner 2026-12-02: 「做横屏支持，当然默认还是竖屏」)
+# --------------------------------------------------------------------------- #
+def _aspect(value: Any, *, code: str, episode: str | None, source: str, path: Path) -> str:
+    text = value.strip().lower().replace("x", ":") if isinstance(value, str) else None
+    if text not in ASPECT_RATIOS:
+        raise VideoModelSelectionError(code, episode=episode, expected=list(ASPECT_RATIOS), actual=value,
+                                       source=source, files=[path])
+    return text
+
+
+def configured_aspect_ratio() -> str | None:
+    """qingshan.json ``generation.aspect_ratio``; None when the key (or the file / generation block) is absent.
+
+    A present value must be ``9:16`` or ``16:9`` (``9x16`` / ``16x9`` accepted); anything else fails closed."""
+    path = config_path()
+    cfg = _load(path, code="VIDEO_ASPECT_CONFIG_UNREADABLE", episode=None, source="qingshan.json")
+    if cfg is None:
+        return None
+    generation = cfg.get("generation")
+    if not isinstance(generation, dict) or "aspect_ratio" not in generation:
+        return None
+    return _aspect(generation["aspect_ratio"], code="VIDEO_ASPECT_CONFIG_INVALID", episode=None,
+                   source="qingshan.json generation.aspect_ratio", path=path)
+
+
+def _transaction_aspects(episode: str) -> list[tuple[str, Path]]:
+    directory = transactions_dir(episode)
+    if not directory.is_dir():
+        return []
+    found: list[tuple[str, Path]] = []
+    for path in sorted(directory.glob("*.json")):
+        try:
+            row = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(row, dict) or row.get("model") != H3:
+            continue
+        request = row.get("provider_request_input")
+        value = row.get("aspect_ratio")
+        if value is None and isinstance(request, dict):
+            value = request.get("aspect_ratio")
+        if value is None:
+            continue
+        found.append((_aspect(value, code="VIDEO_ASPECT_TRANSACTION_INVALID", episode=episode,
+                              source="video_transaction", path=path), path))
+    return found
+
+
+def recorded_aspect_ratio(episode: str) -> str | None:
+    """The aspect an already-started episode is fixed at; None for a new episode.
+
+    Records: the lock's ``aspect_ratio`` (absent = portrait for a lock that exists), the editorial manifest's
+    ``model_contract.aspect_ratio`` and shot rows, the H3 transactions.  Disagreeing records raise."""
+    found: list[tuple[str, str, Path]] = []
+    lock = record_path(episode)
+    data = _load(lock, code="VIDEO_MODEL_LOCK_UNREADABLE", episode=episode, source="episode_lock")
+    if data is not None:
+        found.append((_aspect(data.get("aspect_ratio", PORTRAIT), code="VIDEO_ASPECT_LOCK_INVALID", episode=episode,
+                              source="episode_lock", path=lock), "episode_lock", lock))
+    editorial = editorial_path(episode)
+    manifest = _load(editorial, code="VIDEO_MODEL_MANIFEST_UNREADABLE", episode=episode, source="editorial_manifest")
+    if manifest is not None:
+        named = [(manifest.get("model_contract") or {}).get("aspect_ratio")]
+        named += [row.get("aspect_ratio") for row in manifest.get("shots") or [] if isinstance(row, dict)]
+        named = [value for value in named if value is not None]
+        values = {_aspect(value, code="VIDEO_ASPECT_MANIFEST_INVALID", episode=episode, source="editorial_manifest",
+                          path=editorial) for value in named} or {PORTRAIT}
+        found += [(value, "editorial_manifest", editorial) for value in sorted(values)]
+    found += [(value, "video_transaction", path) for value, path in _transaction_aspects(episode)]
+    values = sorted({value for value, _, _ in found})
+    if len(values) > 1:
+        raise VideoModelSelectionError("VIDEO_ASPECT_RECORDS_CONFLICT", episode=episode, expected=values[0],
+                                       actual=values, source="+".join(sorted({s for _, s, _ in found})),
+                                       files=sorted({str(p) for _, _, p in found}),
+                                       detail="an episode's aspect is fixed; records disagree")
+    return values[0] if values else None
+
+
+def series_aspect_ratio(*, exclude: str | None = None) -> dict[str, Any] | None:
+    """{aspect_ratio, episodes, files} of the episodes of this runtime (the series) that hold a lock; None when
+    no other episode is locked.  Episodes locked at different aspects raise ``VIDEO_ASPECT_SERIES_CONFLICT``."""
+    root = Path(f"{_np.RUNTIME_ROOT}") / "preproduction"
+    if not root.is_dir():
+        return None
+    by_aspect: dict[str, list[tuple[str, Path]]] = {}
+    for lock in sorted(root.glob("*/video_model.json")):
+        episode = lock.parent.name
+        if episode == exclude:
+            continue
+        # another episode's unreadable / invalid lock is that episode's own failure (its gates raise on it);
+        # it is not evidence of the series aspect and must not stop this episode
+        try:
+            data = _load(lock, code="VIDEO_MODEL_LOCK_UNREADABLE", episode=episode, source="series_episode_lock")
+            aspect = _aspect((data or {}).get("aspect_ratio", PORTRAIT), code="VIDEO_ASPECT_LOCK_INVALID",
+                             episode=episode, source="series_episode_lock", path=lock)
+        except VideoModelSelectionError:
+            continue
+        by_aspect.setdefault(aspect, []).append((episode, lock))
+    if not by_aspect:
+        return None
+    if len(by_aspect) > 1:
+        raise VideoModelSelectionError(
+            "VIDEO_ASPECT_SERIES_CONFLICT", expected=sorted(by_aspect)[0], actual=sorted(by_aspect),
+            source="series episode locks", files=[str(p) for rows in by_aspect.values() for _, p in rows],
+            detail="episodes of one series are locked at different aspects: "
+                   + "; ".join(f"{a}: {','.join(e for e, _ in rows)}" for a, rows in sorted(by_aspect.items())))
+    (aspect, rows), = by_aspect.items()
+    return {"aspect_ratio": aspect, "episodes": [e for e, _ in rows], "files": [str(p) for _, p in rows]}
+
+
+def episode_aspect_ratio(episode: str) -> str:
+    """The frame aspect of ``episode``: recorded (fixed), else the series', else qingshan.json, else 9:16.
+
+    A new episode whose qingshan.json names an aspect other than the series' raises VIDEO_ASPECT_SERIES_LOCKED."""
+    recorded = recorded_aspect_ratio(episode)
+    if recorded is not None:
+        return recorded
+    configured = configured_aspect_ratio()
+    series = series_aspect_ratio(exclude=episode)
+    if series is not None:
+        if configured is not None and configured != series["aspect_ratio"]:
+            raise VideoModelSelectionError(
+                "VIDEO_ASPECT_SERIES_LOCKED", episode=episode, expected=series["aspect_ratio"], actual=configured,
+                source="qingshan.json generation.aspect_ratio", files=[config_path(), *series["files"]],
+                detail=(f"this series is locked at {series['aspect_ratio']} by its episodes "
+                        f"{','.join(series['episodes'])}; qingshan.json generation.aspect_ratio={configured} would "
+                        "mix aspects inside one series.  Set generation.aspect_ratio back to "
+                        f"{series['aspect_ratio']} (or remove it), or start the {configured} work as a new series "
+                        "runtime."))
+        return series["aspect_ratio"]
+    return configured or DEFAULT_ASPECT_RATIO
+
+
+def h3_native_raster(resolution: str, aspect: str = PORTRAIT) -> str | None:
+    return H3_NATIVE_RASTERS_BY_ASPECT[(resolution, aspect)]
+
+
+def check_task_aspects(episode: str, *, tasks: list[dict[str, Any]], manifest_path: Any = None) -> str:
+    """Every H3 task of a video manifest must carry the episode's aspect (a task without one is portrait)."""
+    expected = episode_aspect_ratio(episode)
+    wrong = [f"task:{task.get('task_key')}.aspect_ratio={task.get('aspect_ratio')}" for task in tasks
+             if task.get("model") == H3
+             and str(task.get("aspect_ratio") or PORTRAIT).strip().lower().replace("x", ":") != expected]
+    if wrong:
+        raise VideoModelSelectionError("VIDEO_ASPECT_MISMATCH", episode=episode, expected=expected, actual=wrong,
+                                       source="episode aspect",
                                        files=[record_path(episode), *([manifest_path] if manifest_path else [])])
     return expected

@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2677,
+  "file_count": 2679,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -285,7 +285,7 @@
     },
     {
       "path": "configs/IMAGE_MODEL_CAPABILITY_REGISTRY_v1.json",
-      "sha256": "6eba8886385e33df74a446dcee0892299bf6295752af35644d59ea2e7fde8d26"
+      "sha256": "577e8e9291f1b4406181d7b76165b84f31396b0d56cb8dd3d9c55e95c25d6bf4"
     },
     {
       "path": "configs/KEYFRAME_CAMERA_NOTE_SCOPE_V1.json",
@@ -729,7 +729,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "9cb1b28a4cd26372c9bd576f651b9e5b2293fc6ffcc85973d5f7794cdbbf4eca"
+      "sha256": "fb4ebe6453148dd67a0f5d592f24d641d4e579246067a8cd3c1813e5998cf18b"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -933,7 +933,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_video_model.py",
-      "sha256": "c5f839c37f230cf315a7fd62cd2d71081870d6ba8c62d72ada9818a33996d81d"
+      "sha256": "ac9965ca579a5c787ba8eadf3b6a05956be358fae0c4deb8ba154f2d77ffa1e7"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_writer_selfcheck_seq29.py",
@@ -4301,7 +4301,7 @@
     },
     {
       "path": "tools/compile_grouped_seedance_manifest.py",
-      "sha256": "b98f290d350eac88d799c1e1d8ffea210720c74f91aa0964b1ee9b4ba86f8325"
+      "sha256": "d0e1c2568e2ada12d4b745a983705fc2c4c41db907df66ff3319d2461c2e1777"
     },
     {
       "path": "tools/compile_grouped_seedance_transaction_manifest.py",
@@ -5200,6 +5200,10 @@
       "sha256": "7fc57e4dac274cea6940df535984d3cb157c321c1dca064f7e5109378cade1c4"
     },
     {
+      "path": "tools/frame_aspect.py",
+      "sha256": "e204cb86629aba0f9591db8f3c31660e2d494007ab42ceae65ad9c05b4f7a77b"
+    },
+    {
       "path": "tools/frame_cadence_audit.py",
       "sha256": "1ae80d9c539adf9fb7567ba4601983b951619121d2dbe1465666b5324f5222b1"
     },
@@ -5589,7 +5593,7 @@
     },
     {
       "path": "tools/hopsapi_image_client.py",
-      "sha256": "dc06c1bc7708e7609439dcfedfa044676f206830a9ae24a5bd31b61fe2fdea80"
+      "sha256": "49026ba262c3ce20995d5fd3996354ebd4b449f555e89818afcf63405d8f4741"
     },
     {
       "path": "tools/hopsapi_usage.py",
@@ -7161,7 +7165,7 @@
     },
     {
       "path": "tools/submit_giggle_video_manifest_v2.py",
-      "sha256": "6c2f69a949e78183c6b0c9c31acf6f38e8c7973a59e45d25e68f6a881bba1718"
+      "sha256": "77fc022c31aab64465e2a66580f39b4bc071eefceb201bc2b315b7082f9775ae"
     },
     {
       "path": "tools/summarize_e40_u12_v63_status_chain.py",
@@ -8922,6 +8926,10 @@
     {
       "path": "tools/tests/test_nalu_acting_variety_voice_gender.py",
       "sha256": "af0dd6ab9f52e7f39edd017ab895b332453b0f7a8964032d9e79b277ef3cbf58"
+    },
+    {
+      "path": "tools/tests/test_nalu_aspect_lock.py",
+      "sha256": "d3e7839c8a014014aec3db3903494b7fcc152283e27837d0885d43f4d5dba246"
     },
     {
       "path": "tools/tests/test_nalu_av_final_review.py",

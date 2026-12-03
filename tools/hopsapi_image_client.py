@@ -509,12 +509,43 @@ ASPECT_TOLERANCE = 0.005
 MAX_SIDE_CROP_FRACTION = 0.20
 
 
-def normalise_portrait_9_16(path: Path | str) -> dict[str, Any]:
-    """Centre-crop a landed portrait image to a true 9:16 in place (PNG, lossless).  Never raises.
+#: 16:9 twin (owner 2026-12-02, landscape support): a 2048x1152 request came back 1752x897 (~1.95:1, wider than
+#: 16:9) at quality low; the sides are centre-cropped to 16:9.  A frame TALLER than 16:9 (e.g. a 3:2 answer) loses
+#: a quarter of the excess rows at the top and three quarters at the bottom (headroom kept, nothing centred on the
+#: chin).  The same MAX_SIDE_CROP_FRACTION bounds the side crop.
+LANDSCAPE_16_9 = 16 / 9
+_TARGET_RATIOS = {"9:16": PORTRAIT_9_16, "16:9": LANDSCAPE_16_9}
 
-    Returns ``{"status": UNCHANGED | CROPPED | SKIPPED_*, "original_size", "size", "method"}``.  A frame taller than
-    9:16 keeps its top (heads) and loses only bottom rows."""
+
+def _aspect_crop_box(width: int, height: int, aspect: str) -> tuple[str, Any, float | None]:
+    """('UNCHANGED' | 'CROP' | 'TOO_WIDE', box_and_method, side_fraction) for one frame (shared by both twins)."""
+    target = _TARGET_RATIOS[aspect]
+    ratio = width / float(height)
+    if abs(ratio - target) <= ASPECT_TOLERANCE * (target / PORTRAIT_9_16 if aspect == "16:9" else 1):
+        return "UNCHANGED", None, None
+    if ratio > target:
+        target_w = int(round(height * target))
+        target_w -= target_w % 2
+        removed = (width - target_w) / float(width)
+        if removed > MAX_SIDE_CROP_FRACTION:
+            return "TOO_WIDE", None, round(removed, 4)
+        left = (width - target_w) // 2
+        return "CROP", ((left, 0, left + target_w, height), "CENTRE_CROP_SIDES"), None
+    target_h = int(round(width / target))
+    target_h -= target_h % 2
+    if aspect == "9:16":
+        return "CROP", ((0, 0, width, target_h), "TOP_ANCHORED_CROP_BOTTOM"), None
+    top = (height - target_h) // 4
+    return "CROP", ((0, top, width, top + target_h), "UPPER_BIASED_CROP_TOP_BOTTOM"), None
+
+
+def normalise_to_aspect(path: Path | str, aspect: str = "9:16") -> dict[str, Any]:
+    """Crop a landed image to a true ``aspect`` (9:16 / 16:9) in place (PNG, lossless).  Never raises.
+
+    Returns ``{"status": UNCHANGED | CROPPED | SKIPPED_*, "original_size", "size", "method"}``.  Portrait: a frame
+    taller than 9:16 keeps its top (heads) and loses only bottom rows.  Landscape: see LANDSCAPE_16_9."""
     path = Path(path)
+    aspect = "16:9" if str(aspect).strip().lower().replace("x", ":") == "16:9" else "9:16"
     try:
         from PIL import Image  # noqa: PLC0415
     except ImportError:
@@ -523,23 +554,15 @@ def normalise_portrait_9_16(path: Path | str) -> dict[str, Any]:
         with Image.open(path) as image:
             image.load()
             width, height = image.size
-            ratio = width / float(height)
-            result: dict[str, Any] = {"original_size": [width, height], "target_aspect": "9:16"}
-            if abs(ratio - PORTRAIT_9_16) <= ASPECT_TOLERANCE:
+            result: dict[str, Any] = {"original_size": [width, height], "target_aspect": aspect}
+            verdict, plan, removed = _aspect_crop_box(width, height, aspect)
+            if verdict == "UNCHANGED":
                 return {**result, "status": "UNCHANGED", "size": [width, height]}
-            if ratio > PORTRAIT_9_16:
-                target_w = int(round(height * PORTRAIT_9_16))
-                target_w -= target_w % 2
-                removed = (width - target_w) / float(width)
-                if removed > MAX_SIDE_CROP_FRACTION:
-                    return {**result, "status": "SKIPPED_NOT_A_NEAR_PORTRAIT_FRAME", "size": [width, height],
-                            "side_crop_fraction_needed": round(removed, 4)}
-                left = (width - target_w) // 2
-                box, method = (left, 0, left + target_w, height), "CENTRE_CROP_SIDES"
-            else:
-                target_h = int(round(width / PORTRAIT_9_16))
-                target_h -= target_h % 2
-                box, method = (0, 0, width, target_h), "TOP_ANCHORED_CROP_BOTTOM"
+            if verdict == "TOO_WIDE":
+                return {**result, "status": ("SKIPPED_NOT_A_NEAR_PORTRAIT_FRAME" if aspect == "9:16"
+                                             else "SKIPPED_NOT_A_NEAR_LANDSCAPE_FRAME"),
+                        "size": [width, height], "side_crop_fraction_needed": removed}
+            box, method = plan
             cropped = image.crop(box)
             temporary = path.with_suffix(path.suffix + ".part")
             cropped.save(temporary, format="PNG")
@@ -550,12 +573,19 @@ def normalise_portrait_9_16(path: Path | str) -> dict[str, Any]:
         return {"status": "SKIPPED_ERROR", "error": f"{type(exc).__name__}:{str(exc)[:200]}"}
 
 
-def portrait_9_16_bytes(data: bytes) -> tuple[bytes, dict[str, Any]]:
-    """Send-time twin of :func:`normalise_portrait_9_16` for an H3 START FRAME (@Image1) held in memory (owner
-    2026-11-19: two 16:9 letterboxed shots in a 9:16 episode; start frames harvested before the landing crop, through
-    the Giggle route or from an approved original photo still reach H3 at 2:3 or wider).  Same rule: a near-portrait
-    frame is centre-cropped to 9:16 (sides only; a taller frame loses bottom rows), a frame needing more than
-    MAX_SIDE_CROP_FRACTION is left as is and reported.  Returns (bytes to send, note).  Never raises."""
+def normalise_portrait_9_16(path: Path | str) -> dict[str, Any]:
+    """Centre-crop a landed portrait image to a true 9:16 in place (PNG, lossless).  Never raises.
+
+    Returns ``{"status": UNCHANGED | CROPPED | SKIPPED_*, "original_size", "size", "method"}``.  A frame taller than
+    9:16 keeps its top (heads) and loses only bottom rows."""
+    return normalise_to_aspect(path, "9:16")
+
+
+def aspect_bytes(data: bytes, aspect: str = "9:16") -> tuple[bytes, dict[str, Any]]:
+    """Send-time twin of :func:`normalise_to_aspect` for an H3 START FRAME (@Image1) held in memory.  Returns
+    (bytes to send, note); a frame needing more than MAX_SIDE_CROP_FRACTION is sent as is and reported.  Never
+    raises."""
+    aspect = "16:9" if str(aspect).strip().lower().replace("x", ":") == "16:9" else "9:16"
     try:
         import io  # noqa: PLC0415
         from PIL import Image  # noqa: PLC0415
@@ -565,23 +595,15 @@ def portrait_9_16_bytes(data: bytes) -> tuple[bytes, dict[str, Any]]:
         with Image.open(io.BytesIO(data)) as image:
             image.load()
             width, height = image.size
-            note: dict[str, Any] = {"original_size": [width, height], "target_aspect": "9:16"}
-            ratio = width / float(height)
-            if abs(ratio - PORTRAIT_9_16) <= ASPECT_TOLERANCE:
+            note: dict[str, Any] = {"original_size": [width, height], "target_aspect": aspect}
+            verdict, plan, removed = _aspect_crop_box(width, height, aspect)
+            if verdict == "UNCHANGED":
                 return data, {**note, "status": "UNCHANGED"}
-            if ratio > PORTRAIT_9_16:
-                target_w = int(round(height * PORTRAIT_9_16))
-                target_w -= target_w % 2
-                removed = (width - target_w) / float(width)
-                if removed > MAX_SIDE_CROP_FRACTION:
-                    return data, {**note, "status": "NOT_PORTRAIT_SENT_AS_IS",
-                                  "side_crop_fraction_needed": round(removed, 4)}
-                left = (width - target_w) // 2
-                box, method = (left, 0, left + target_w, height), "CENTRE_CROP_SIDES"
-            else:
-                target_h = int(round(width / PORTRAIT_9_16))
-                target_h -= target_h % 2
-                box, method = (0, 0, width, target_h), "TOP_ANCHORED_CROP_BOTTOM"
+            if verdict == "TOO_WIDE":
+                return data, {**note, "status": ("NOT_PORTRAIT_SENT_AS_IS" if aspect == "9:16"
+                                                 else "NOT_LANDSCAPE_SENT_AS_IS"),
+                              "side_crop_fraction_needed": removed}
+            box, method = plan
             out = io.BytesIO()
             cropped = image.crop(box)
             cropped = cropped.convert("RGB") if cropped.mode not in ("RGB", "L") else cropped
@@ -590,6 +612,15 @@ def portrait_9_16_bytes(data: bytes) -> tuple[bytes, dict[str, Any]]:
                                 "size": [box[2] - box[0], box[3] - box[1]], "format": "JPEG"}
     except Exception as exc:  # noqa: BLE001 -- never lose the reference
         return data, {"status": "SKIPPED_ERROR", "error": f"{type(exc).__name__}:{str(exc)[:200]}"}
+
+
+def portrait_9_16_bytes(data: bytes) -> tuple[bytes, dict[str, Any]]:
+    """Send-time twin of :func:`normalise_portrait_9_16` for an H3 START FRAME (@Image1) held in memory (owner
+    2026-11-19: two 16:9 letterboxed shots in a 9:16 episode; start frames harvested before the landing crop, through
+    the Giggle route or from an approved original photo still reach H3 at 2:3 or wider).  Same rule: a near-portrait
+    frame is centre-cropped to 9:16 (sides only; a taller frame loses bottom rows), a frame needing more than
+    MAX_SIDE_CROP_FRACTION is left as is and reported.  Returns (bytes to send, note).  Never raises."""
+    return aspect_bytes(data, "9:16")
 
 
 def terminal_failed_binding(transaction: dict[str, Any]) -> bool:

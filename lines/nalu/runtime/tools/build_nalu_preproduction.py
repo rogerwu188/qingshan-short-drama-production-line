@@ -120,6 +120,7 @@ def select_video_model(episode: str) -> dict[str, Any]:
         # build wrote after the read above) wins and is re-checked against the editorial manifest.
         chosen = _vm.claim_video_model(episode, chosen)
         resolution = _vm.episode_video_resolution(episode)
+        aspect = _vm.episode_aspect_ratio(episode)  # fixed per series (owner 2026-12-02); 9:16 unless opted in
     except _vm.VideoModelSelectionError as exc:
         raise SystemExit(f"VIDEO_MODEL_SELECTION_BLOCKED {exc}") from exc
     MODEL_CONTRACT.clear()
@@ -128,6 +129,9 @@ def select_video_model(episode: str) -> dict[str, Any]:
         # the episode's fixed resolution (recorded at its first S2 build; 768p for an episode started before)
         MODEL_CONTRACT["resolution"] = resolution
         MODEL_CONTRACT["native_raster"] = _vm.H3_NATIVE_RASTERS[resolution]
+        if aspect != _vm.PORTRAIT:
+            MODEL_CONTRACT["aspect_ratio"] = aspect
+            MODEL_CONTRACT["native_raster"] = _vm.h3_native_raster(resolution, aspect)
         if MODEL_CONTRACT["native_raster"] is None:
             MODEL_CONTRACT["native_short_edge"] = _vm.H3_NATIVE_SHORT_EDGE[resolution]
             MODEL_CONTRACT["native_raster_rule"] = ("provider 9:16 portrait output, short edge "
@@ -4119,8 +4123,12 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             "source_duration_seconds": task.get("source_duration_seconds") or cu.get("duration_seconds"),
             "retry_attempt": 1, "creative_attempt_ordinal": 1, "paid_attempt": 0,
             "provider_post_allowed": False,
-            "vertical_short_drama_contract": {"required": True, "aspect_ratio": "9:16",
-                                              "all_reference_images_portrait": True},
+            # field name kept (path contract); a landscape episode records its real aspect here (2026-12-02)
+            "vertical_short_drama_contract": ({"required": True, "aspect_ratio": "9:16",
+                                               "all_reference_images_portrait": True}
+                                              if MODEL_CONTRACT["aspect_ratio"] == "9:16" else
+                                              {"required": False, "aspect_ratio": MODEL_CONTRACT["aspect_ratio"],
+                                               "all_reference_images_portrait": False}),
             "video_transport": {"mode": "standard_multi_reference", "endpoint": "/api/v1/generation/omni-video"},
         })
         machine = dict(task.get("machine_contract") or {})

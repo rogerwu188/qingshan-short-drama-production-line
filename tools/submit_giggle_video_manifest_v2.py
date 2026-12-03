@@ -316,6 +316,8 @@ def require_episode_video_model(manifest: dict[str, Any], manifest_path: Path) -
             allowed_video_models=manifest.get("allowed_video_models"), manifest_path=manifest_path)
         # owner 2026-11-12: the H3 resolution is fixed per episode too (480p new, 768p already started)
         _vm.check_task_resolutions(episode, tasks=rows, manifest_path=manifest_path)
+        # owner 2026-12-02: the frame aspect is fixed per series / episode too (9:16 default, 16:9 opt-in)
+        _vm.check_task_aspects(episode, tasks=rows, manifest_path=manifest_path)
     return checked or None
 
 
@@ -1629,12 +1631,18 @@ def hopsapi_request_window_failures(task: dict[str, Any]) -> list[str]:
     return failures
 
 
-def _portrait_start_frame(data: bytes) -> tuple[bytes, dict[str, Any]]:
+def _portrait_start_frame(data: bytes, aspect: Any = "9:16") -> tuple[bytes, dict[str, Any]]:
+    """The start frame cropped to the task's aspect (9:16 default; 16:9 for a landscape episode, 2026-12-02)."""
     try:
-        from tools.hopsapi_image_client import portrait_9_16_bytes
+        from tools.hopsapi_image_client import aspect_bytes
     except ModuleNotFoundError:
-        from hopsapi_image_client import portrait_9_16_bytes
-    return portrait_9_16_bytes(data)
+        from hopsapi_image_client import aspect_bytes
+    return aspect_bytes(data, str(aspect or "9:16"))
+
+
+def _start_frame_for_task(task: dict[str, Any], data: bytes) -> tuple[bytes, dict[str, Any]]:
+    aspect = str(task.get("aspect_ratio") or "9:16").strip().lower().replace("x", ":")
+    return _portrait_start_frame(data) if aspect == "9:16" else _portrait_start_frame(data, aspect)
 
 
 def _burn_retry_index(task: dict[str, Any]) -> int:
@@ -1765,11 +1773,11 @@ def _hopsapi_reference_uploads(task: dict[str, Any]) -> tuple[list[dict[str, Any
     for index, value in enumerate(task.get("reference_images") or [], 1):
         data, note = _compressed_reference_bytes(resolve(value))
         if index == 1 and isinstance(semantic, dict) and semantic.get("reference_path") == value:
-            # @Image1 is the bound START FRAME: H3 renders 9:16, and a 2:3 / wider opening frame made it re-compose
+            # @Image1 is the bound START FRAME: H3 renders the episode aspect (9:16 / 16:9), and a 2:3 / wider opening frame made it re-compose
             # (owner 2026-11-19: 16:9 letterboxed shots).  Normalised at send time like the landing crop of
             # hopsapi_image_client.normalise_portrait_9_16; recorded in the note, so sent_reference_sha256 still
             # means "the bytes H3 received".
-            data, aspect = _portrait_start_frame(data)
+            data, aspect = _start_frame_for_task(task, data)
             note = {**note, "start_frame_aspect": aspect}
         clean = _final_fix_clean_start_frame(task) if index == 1 and _final_fix_round(task) else None
         if clean is not None:
@@ -1778,7 +1786,7 @@ def _hopsapi_reference_uploads(task: dict[str, Any]) -> tuple[list[dict[str, Any
             # perturbation; a missing / changed file falls back to the perturbed frame below (recorded)
             clean_data, clean_note = _clean_start_frame_bytes(clean)
             if clean_data is not None:
-                data, aspect = _portrait_start_frame(clean_data)
+                data, aspect = _start_frame_for_task(task, clean_data)
                 note = {**note, "burn_escalation_clean_start_frame": {**clean_note, "start_frame_aspect": aspect}}
             else:
                 note = {**note, "burn_escalation_clean_start_frame": clean_note}
