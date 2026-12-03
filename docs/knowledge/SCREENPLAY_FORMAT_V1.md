@@ -32,7 +32,7 @@ The light YAML is a stdlib subset: block mappings and lists, flow `[...]` / `{..
 白桃（不抬眼，悠悠，对战雷）：三天到了。你们的妖皇呢？
 白桃停下令牌，"嗒"地磕在宝座扶手上。
 白桃（冷笑）：三天变五天，你当我是来做客的？ #爽点:THREAT_ESCALATION
-@演 要=逼战雷当场交出妖皇 | 压=三天白等的火气 | 漏=令牌在指间停住 | 裂=到"做客"时笑意没了，眼皮一垂 | 做=下巴微抬；鼻里轻哼；指节压着令牌 | 收=目光钉在战雷脸上不放 | 听=战雷低头，喉结一滚
+@演 要=逼战雷当场交出妖皇 | 压=三天白等的火气 | 漏=令牌在指间停住 | 裂=到"做客"时笑意没了，眼皮一垂 | 做=下巴微抬；鼻里轻哼；指节压着令牌 | 收=目光钉在战雷脸上不放 | 听=战雷低头，喉结一滚 | 声=先慢条斯理地拖着，后半句突然压低变冷
 [麒麟 反应：离开柱子，右拳攥紧]
 商余烬（OS，殿外）：找我何事？
 麒麟冲上一步，抓住商余烬的袖子：带上我。
@@ -45,7 +45,7 @@ The light YAML is a stdlib subset: block mappings and lists, flow `[...]` / `{..
 | `（画面）…` | a concrete visual detail of the shot that follows (objects, positions, light, material, the body) |
 | `@card k=v \| …` | the scene card. `goal[人]` (repeatable), `obstacle`, `turn`, `type`, `source` (`;`-separated source detail quotes), `source_lines`, `mirror_of`, `mood`, `music_stop` |
 | `@arc 名字=入场状态→出场状态 \| …` | (E28 review) each character's emotional arc across this scene (protective layer failing a step at a time, never a jump); the first line of the character takes the entry, the curve chains each line's end into the next |
-| `@演 要=… \| 压=… \| 漏=… \| 裂=… \| 做=… \| 收=… \| 听=…` | (E28 review) the writer's acting for the line directly above: 要 what the character wants from the other right now, 压 what they hold back, 漏 the physiological leak, 裂 where the protective layer cracks (by meaning; 「到"救他"时……」 is fine here, it never reaches H3 as a word), 做 concrete visible face / eyes / hands / breath, 收 the end state, 听 the in-frame listener's visible reaction |
+| `@演 要=… \| 压=… \| 漏=… \| 裂=… \| 做=… \| 收=… \| 听=… \| 声=…` | (E28 review) the writer's acting for the line directly above: 要 what the character wants from the other right now, 压 what they hold back, 漏 the physiological leak, 裂 where the protective layer cracks (by meaning; 「到"救他"时……」 is fine here, it never reaches H3 as a word), 做 concrete visible face / eyes / hands / breath, 收 the end state, 听 the in-frame listener's visible reaction; **声** (owner 2026-12-03, required on every line) the line's vocal direction -- the emotion and how pitch / volume / pace / breath move and where they shift (「声音压低、尾音发颤」), never the line's words; it becomes the H3 `Delivery` (with the parenthetical's voice tokens; face / body tokens such as 皱眉 are not vocal and are dropped from it) |
 | `@站位 名字=位置姿势 \| … \| 物=道具@人.手;道具@地方 \| 门=…` | (CONTINUITY_V1) the scene's geography at its first frame: who sits / stands where, where each key prop is, the door / set. One per multi-person scene |
 | `@接 应=… \| 入=… \| 出=… \| 物=… \| 姿=人=站` | (CONTINUITY_V1) under a line or a `（无声）` shot: what in the previous line it answers (directing only), the action already under way at the first frame, the action still under way at the last frame (never 停住 / 定住), where props are at the end, an explicit posture change |
 | `@关键 看见=… \| 谁=… \| 反应=… \| 物=…` | (CONTINUITY_V1) after the line on which a character looks: the scene's key visual moment (the compiler adds the point-of-view insert + the reaction) |

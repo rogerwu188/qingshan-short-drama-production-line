@@ -218,8 +218,11 @@ PERF_KEYS = {"要": "want", "想要": "want", "want": "want", "目的": "want",
              "裂": "crack", "破": "crack", "crack": "crack",
              "做": "visible", "可见": "visible", "visible": "visible", "动作": "visible",
              "收": "end", "结束": "end", "end": "end",
-             "听": "listener", "听者": "listener", "listener": "listener"}
-PERF_FIELDS = ("want", "hide", "leak", "crack", "visible", "end", "listener")
+             "听": "listener", "听者": "listener", "listener": "listener",
+             # owner 2026-12-03 (0899 E24 "flat voices"): the line's explicit vocal direction -- pitch / volume /
+             # pace / breath / where the emotion shifts (「声音压低，尾音发颤」); it reaches H3 only as Delivery
+             "声": "voice", "声音": "voice", "嗓": "voice", "voice": "voice"}
+PERF_FIELDS = ("want", "hide", "leak", "crack", "visible", "end", "listener", "voice")
 #: the Chinese directing note may anchor the crack on a word (「到"救他"时……」); the English twin never does (#352)
 _ANCHOR = re.compile(r"(?:说到|到|在|念到|讲到)?\s*[「『“\"'‘](?P<word>[^」』”\"'’]{1,12})[」』”\"'’]\s*(?:时|的时候|那里|这里|处|上|前|后)?\s*[，,：:]?\s*")
 #: stress / pacing notes in the parenthetical: 「先救他三个字落重」「等不起突然加重」「在一部分前停顿」「天君压到耳语」
@@ -254,7 +257,8 @@ def voice_only(note: str, line: str = "") -> str:
 
 
 def parse_authored(body: str) -> dict[str, str]:
-    """``要=… | 压=… | …`` -> {want, hide, leak, crack, visible, end, listener} (unknown keys ignored)."""
+    """``要=… | 压=… | … | 声=…`` -> {want, hide, leak, crack, visible, end, listener, voice} (unknown keys
+    ignored)."""
     out: dict[str, str] = {}
     for part in re.split(r"\s*[|｜]\s*", str(body or "").strip()):
         key, sep, value = part.partition("=")

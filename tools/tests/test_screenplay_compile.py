@@ -394,7 +394,7 @@ class TranslationCycleTest(unittest.TestCase):
         self.assertEqual("Shang Yujin says the line to Bai Tao", a["business_en"])
         self.assertEqual("fallback", a["field_sources"]["business_en"])
         b = shot(compiled()["contract"], "E25-S01-13")["prompt_spec"]["action"]["performance"]  # no parenthetical
-        self.assertTrue(b["delivery_en"].startswith("urgent"))
+        self.assertTrue(b["delivery_en"].startswith("fast and urgent"))  # owner 2026-12-03: an expressive voice
 
     def test_codex_tick_resumes_three_times_spaced_then_falls_back(self):
         import codex_production as cxp

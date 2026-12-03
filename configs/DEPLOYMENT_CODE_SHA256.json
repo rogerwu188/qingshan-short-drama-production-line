@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2687,
+  "file_count": 2688,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "757520fbcd5b7c3cb85188ad002859910cb5610fcf67f99c76cee9be5085405d"
+      "sha256": "26953f38034183561117954c65f96eeb1f88dec63cf1660cdb2aa8b13c40203c"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -949,7 +949,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/opus_screenplay_writer.py",
-      "sha256": "c98e207c19c485b68b486dba067425c4eb64bdbf6ce9ef4154c0c018ed8a89af"
+      "sha256": "083e3d8e2618078115a4cc5ae0dd8b818068e0b6c08f58f78b3c3cbd3ac07e4b"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -965,7 +965,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/performance_timeline.py",
-      "sha256": "da12e19e76c121bf74dca98ddf569f4176b862c818acfa2fcc2f02eeee018398"
+      "sha256": "598bd1c1c7e00264f1eb887a3d0e69c0594cfca9d3476b15ab2231f3b972ba82"
     },
     {
       "path": "lines/nalu/runtime/tools/post_generation_qa_runner.py",
@@ -1049,7 +1049,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "991f6ea11471c4ebca768b048a1b48c9866ef40ea2a6c7f042bbe17a8b84298b"
+      "sha256": "6562ee98e79918cb978e2ed079dc97b712ecc60514dbb54299f0bbf856d1215e"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -1185,7 +1185,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "78541ff09a07b378ffe40f5fc6480997679070ef56074a20aca78dca3a127440"
+      "sha256": "bd624b4898bde291173f005cd0c8072a9d2eb87b73cf908975077d5394d29d42"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -5757,7 +5757,7 @@
     },
     {
       "path": "tools/lab/snippet_lab.py",
-      "sha256": "899b61727aa86fca91662ea9cb8e231e5272e0514eb2204f90fb8cb0af994330"
+      "sha256": "d124e78382b0375f5f59908e2f6081fe838a24e484d42681ec9666b438b207bc"
     },
     {
       "path": "tools/lang_profile.py",
@@ -9761,7 +9761,7 @@
     },
     {
       "path": "tools/tests/test_screenplay_compile.py",
-      "sha256": "74bb440711389c8785e6d683cee4efac42d2a06ad7bc42bbb052fd92f726e7f6"
+      "sha256": "6be72aae625885c4d540b0367532bb194ba239eb31226fa5f8902ab76a5beed6"
     },
     {
       "path": "tools/tests/test_script_density_gate_preflight.py",
@@ -10362,6 +10362,10 @@
     {
       "path": "tools/tests/test_writer_staged_facts_job.py",
       "sha256": "dfb0c050ed0ec60bcf11246bd1763c5e04b6fc1cc26fd51eaa436a19f818b1de"
+    },
+    {
+      "path": "tools/tests/test_writer_voice_direction.py",
+      "sha256": "a92475460d3377b98d2f5f322704fef5dfe2d411e24f8b9fd8a1af917951d22d"
     },
     {
       "path": "tools/tests/test_wuxia_combat_profile_selector.py",
