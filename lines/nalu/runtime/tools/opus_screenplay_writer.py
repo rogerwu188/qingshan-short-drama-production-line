@@ -16,7 +16,10 @@ rejects ``budget_tokens``; effort is the only thinking control) and a per-episod
                                               <EP>_SCREENPLAY.md, <EP>_CAST_PROPS.yaml) into the scripts dir
     revise  --episode E24                     one revision per S1 round (SCRIPT_INTEGRITY_REVISE /
                                               SCRIPT_PACING_REVISE), at most ``max_revisions`` (3) per episode:
-                                              changed scenes spliced in, other files replaced
+                                              only the changed scenes come back (SCENES_PATCH, cost review
+                                              2026-12-03) and are spliced in, checked by the S1 compiler (no
+                                              new error); a patch that does not splice is asked once more in
+                                              full on the same cached prefix; other files replaced
     status  --episode E24                     the writer state as JSON
 
 The paid call runs in a detached worker (``_worker``), so a shell timeout in the caller never kills it and never pays
@@ -465,6 +468,65 @@ def splice_scenes(old: str, patch: str) -> str:
     return head + "".join(merged[k].rstrip("\n") + "\n\n" for k in order)
 
 
+def _scene_ids(text: str) -> list[str]:
+    return [m.group(1).upper() for m in re.finditer(r"(?m)^## (S\d+)", text or "")]
+
+
+def is_scene_patch(old: str, text: str) -> bool:
+    """The revision carries only some scenes (SCENES_PATCH first line, or fewer scenes than the current script)."""
+    return "SCENES_PATCH" in (text or "").lstrip("\n").split("\n", 1)[0] or \
+        len(_scene_ids(text)) < len(_scene_ids(old))
+
+
+def _compile_errors(screenplay: str, cast_props: str, series_card: str, outline: str, ep: str) -> set[str] | None:
+    """The compiler's errors for these texts (pure, offline), or None when the compiler itself fails."""
+    import screenplay_compile as sc  # noqa: PLC0415
+    try:
+        out = sc.compile_screenplay(sc.parse(screenplay), sc.read_light_yaml(cast_props) or {},
+                                    sc.read_light_yaml(series_card) or {}, sc.yaml_blocks_in_markdown(outline) or {},
+                                    episode=ep)
+    except Exception:  # noqa: BLE001
+        return None
+    return {str(e) for e in ((out.get("report") or {}).get("errors") or [])}
+
+
+def splice_screenplay(old: str, patch: str, *, ep: str, cast_props: str = "", series_card: str = "",
+                      outline: str = "") -> tuple[str, list[str], list[str]]:
+    """Splice a scene patch into the current screenplay and check the result: (merged, patched scene ids, errors).
+
+    Errors (any one -> the caller asks for the full screenplay instead): a patch without scenes, a scene twice, a
+    new scene that is not the next number, or a merged script that parses / compiles with an error the current one
+    did not have (offline, the same compiler S1 runs; cast / card / outline as they will stand after this round)."""
+    import screenplay_compile as sc  # noqa: PLC0415
+    errors: list[str] = []
+    ids = _scene_ids(patch)
+    old_ids = _scene_ids(old)
+    if not ids:
+        errors.append("PATCH_NO_SCENES")
+    dup = sorted({i for i in ids if ids.count(i) > 1})
+    if dup:
+        errors.append("PATCH_SCENE_TWICE:" + ",".join(dup))
+    top = max((int(i[1:]) for i in old_ids), default=0)
+    added = sorted((int(i[1:]) for i in set(ids) - set(old_ids)))
+    if added and added != list(range(top + 1, top + 1 + len(added))):
+        errors.append("PATCH_SCENE_NUMBER:" + ",".join(f"S{n:02d}" for n in added))
+    if errors:
+        return old, ids, errors
+    merged = splice_scenes(old, patch)
+    if len(_scene_ids(merged)) != len(set(old_ids) | set(ids)):
+        errors.append("PATCH_SCENE_COUNT")
+    before = set(sc.parse(old)["errors"])
+    errors += [f"PATCH_PARSE:{e}" for e in sc.parse(merged)["errors"] if e not in before]
+    if not errors and cast_props:
+        was = _compile_errors(old, cast_props, series_card, outline, ep)
+        now = _compile_errors(merged, cast_props, series_card, outline, ep)
+        if now is None and was is not None:
+            errors.append("PATCH_COMPILE_CRASH")
+        elif now is not None:
+            errors += [f"PATCH_COMPILE:{e}" for e in sorted(now - (was or set()))][:8]
+    return merged, ids, errors
+
+
 def _yaml_quote(value: str) -> str:
     return value if re.fullmatch(r"[\w\-./一-鿿]+", value or "") else json.dumps(value, ensure_ascii=False)
 
@@ -859,12 +921,25 @@ def s1_feedback(engine: Path, runtime: Path, ep: str) -> str:
     reg = det.get("dialogue_register_gate") or {}
     if isinstance(reg, dict) and reg.get("status") not in (None, "PASS"):
         L.append("台词门：" + json.dumps(reg, ensure_ascii=False)[:600])
+    return "\n".join(L + [""] + delivery_rules(ep)) + "\n"
+
+
+def delivery_rules(ep: str, *, full: bool = False) -> list[str]:
+    """How a revision is delivered.  Default (owner 2026-12-03, 0899 E25 cost review item 3): only the scenes that
+    changed, spliced into the current screenplay by the engine -- the output tokens are most of a revision's price.
+    ``full``: the whole screenplay (the retry when a scene patch does not splice cleanly)."""
     names = [n.format(ep=ep) for n in FILES]
-    L += ["", "交付：只输出需要改动的文件，格式同前（=== FILE: 名字 === … === END ===）。",
-          f"{names[2]} 可以只输出改动的整场（每场以「## Snn」开头，整场替换；没输出的场保持不变），"
-          f"此时在 {names[2]} 的分隔行后第一行写 SCENES_PATCH。其余文件要改就输出完整文件。"
-          "动作和触碰写成独立的动作行；保留所有标记（@card/@see/@站位/@接/@关键/@演/@arc/@过场/（画面））。"]
-    return "\n".join(L) + "\n"
+    keep = "动作和触碰写成独立的动作行；保留所有标记（@card/@see/@站位/@接/@关键/@演/@arc/@过场/（画面））。"
+    if full:
+        return ["交付：输出需要改动的文件，格式同前（=== FILE: 名字 === … === END ===）。",
+                f"{names[2]} 这次必须输出**完整剧本**（所有场，不写 SCENES_PATCH）；其余文件要改就输出完整文件，没改的不输出。",
+                keep]
+    return ["交付（只输出改动，省输出）：格式同前（=== FILE: 名字 === … === END ===）。",
+            f"- {names[2]}：**只输出你改动过的场**。分隔行后第一行写 SCENES_PATCH，然后每个改动的场从它的「## Snn …」标题行起"
+            "整场写出（整场替换原稿同号的场；场号与原稿一致）。**没改动的场一律不要输出**，引擎原样保留。"
+            "需要新增一场时用接在最后的新场号；要删场、并场或调整场序时不写 SCENES_PATCH，改为输出完整剧本。",
+            "- 其余三个文件：没改就不输出；要改就输出完整文件。",
+            keep]
 
 
 def current_files_text(engine: Path, ep: str) -> str:
@@ -915,30 +990,84 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
     if spent + worst > cap:
         return fallback(runtime, ep, state, "revise", f"WRITER_BUDGET:{spent}+{worst}>{cap}")
     (d / f"revise{tag}_feedback.txt").write_text(feedback, encoding="utf-8")
-    messages = [cached_user(req["user"], ttl), {"role": "assistant", "content": prev_text},
-                {"role": "user", "content": feedback}]
-    body = request_body(req["system"], messages, max_tokens=max_tokens, effort=effort, ttl=ttl)
+    scripts = scripts_dir(engine)
+    names = [n.format(ep=ep) for n in FILES]
     t0 = time.time()
-    try:
-        data = call(body, key, post=post, sleep=sleep)
-    except WriterCallError as exc:
-        return fallback(runtime, ep, state, "revise", f"HTTP:{exc}")
-    usage = data.get("usage") or {}
-    cost = credits(usage, ttl)
-    record_spend(ep, runtime, usage, cost, "opus_screenplay_writer.revise")
-    text = response_text(data)
-    (d / f"revise{tag}_response.txt").write_text(text, encoding="utf-8")
-    state["revise"].update(credits=cost, usage={k: v for k, v in usage.items() if isinstance(v, (int, float))},
-                           stop_reason=data.get("stop_reason"), elapsed_s=round(time.time() - t0, 1),
-                           effort=effort, max_tokens=max_tokens)
-    if data.get("stop_reason") != "end_turn":
-        return fallback(runtime, ep, state, "revise", f"STOP_REASON:{data.get('stop_reason')}")
+    total = {"credits": 0.0, "usage": {}}
+
+    def ask(text_feedback: str, suffix: str) -> tuple[dict[str, Any] | None, str]:
+        """One revision call on the cached prefix; (data, text), or (None, reason) when it could not be made."""
+        messages = [cached_user(req["user"], ttl), {"role": "assistant", "content": prev_text},
+                    {"role": "user", "content": text_feedback}]
+        body = request_body(req["system"], messages, max_tokens=max_tokens, effort=effort, ttl=ttl)
+        try:
+            data = call(body, key, post=post, sleep=sleep)
+        except WriterCallError as exc:
+            return None, f"HTTP:{exc}"
+        usage = data.get("usage") or {}
+        cost = credits(usage, ttl)
+        record_spend(ep, runtime, usage, cost, "opus_screenplay_writer.revise")
+        total["credits"] = round(total["credits"] + cost, 4)
+        for k, v in usage.items():
+            if isinstance(v, (int, float)):
+                total["usage"][k] = total["usage"].get(k, 0) + v
+        text = response_text(data)
+        (d / f"revise{tag}{suffix}_response.txt").write_text(text, encoding="utf-8")
+        state["revise"].update(credits=total["credits"], usage=dict(total["usage"]),
+                               stop_reason=data.get("stop_reason"), elapsed_s=round(time.time() - t0, 1),
+                               effort=effort, max_tokens=max_tokens)
+        if data.get("stop_reason") != "end_turn":
+            return None, f"STOP_REASON:{data.get('stop_reason')}"
+        return data, text
+
+    data, text = ask(feedback, "")
+    if data is None:
+        return fallback(runtime, ep, state, "revise", text)
     files = split_files(text)
     errors = validate(files, ep, partial=True)
     if errors:
         return fallback(runtime, ep, state, "revise", "MALFORMED:" + ";".join(errors[:6]))
-    scripts = scripts_dir(engine)
-    names = [n.format(ep=ep) for n in FILES]
+    current = {n: _read(scripts / n) for n in names}
+    after = {n: (files.get(n) if (files.get(n) or "").strip() else current[n]) for n in names}
+    sp_text = files.get(names[2])
+    delivery = "UNCHANGED"
+    if (sp_text or "").strip():
+        delivery = "FULL"
+        if is_scene_patch(current[names[2]], sp_text):
+            merged, patched, splice_errors = splice_screenplay(
+                current[names[2]], sp_text, ep=ep, cast_props=after[names[3]], series_card=after[names[0]],
+                outline=after[names[1]])
+            state["revise"].update(patched_scenes=patched,
+                                   patch_output_tokens=int((data.get("usage") or {}).get("output_tokens") or 0))
+            if not splice_errors:
+                files[names[2]] = merged
+                delivery = "SCENES_PATCH"
+            else:
+                # the patch does not splice cleanly: ask once more for the whole screenplay (same cached prefix)
+                state["revise"]["splice_errors"] = splice_errors[:8]
+                retry_feedback = (feedback.rsplit("\n\n" + delivery_rules(ep)[0], 1)[0] + "\n\n"
+                                  + f"（上一版的场次补丁拼不进原稿：{'；'.join(splice_errors[:4])}）\n"
+                                  + "\n".join(delivery_rules(ep, full=True)) + "\n")
+                (d / f"revise{tag}_full_feedback.txt").write_text(retry_feedback, encoding="utf-8")
+                spent = float(state.get("credits_total") or 0) + total["credits"]
+                worst = worst_case_credits(estimate_tokens(prev_text + retry_feedback),
+                                           estimate_tokens(req["system"] + req["user"]), max_tokens, ttl)
+                if spent + worst > cap:
+                    return fallback(runtime, ep, state, "revise",
+                                    f"SPLICE_FAILED:{splice_errors[0]};WRITER_BUDGET:{spent}+{worst}>{cap}")
+                data, text = ask(retry_feedback, "_full")
+                if data is None:
+                    return fallback(runtime, ep, state, "revise", text)
+                files = split_files(text)
+                errors = validate(files, ep, partial=True)
+                full_sp = files.get(names[2]) or ""
+                if errors or not full_sp.strip() or is_scene_patch(current[names[2]], full_sp):
+                    return fallback(runtime, ep, state, "revise", "MALFORMED_AFTER_SPLICE_RETRY:"
+                                    + ";".join((errors or ["SCREENPLAY_NOT_FULL"])[:6]))
+                delivery = "FULL_AFTER_SPLICE_FAILED"
+        if len(sc_scenes(files[names[2]])) < 1:
+            return fallback(runtime, ep, state, "revise", "MALFORMED:SCREENPLAY_AFTER_SPLICE")
+    state["revise"]["screenplay_delivery"] = delivery
     written = []
     for name in names:
         body_text = files.get(name)
@@ -946,13 +1075,6 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
             continue
         target = scripts / name
         old = _read(target)
-        if name == names[2]:
-            patch = "SCENES_PATCH" in body_text.split("\n", 2)[0] or \
-                len(re.findall(r"(?m)^## S\d+", body_text)) < len(re.findall(r"(?m)^## S\d+", old))
-            if patch:
-                body_text = splice_scenes(old, body_text)
-            if len(sc_scenes(body_text)) < 1:
-                return fallback(runtime, ep, state, "revise", "MALFORMED:SCREENPLAY_AFTER_SPLICE")
         if name == names[3]:
             body_text = fix_source_block(body_text, req.get("info") or {}, files.get(names[1]) or
                                          _read(scripts / names[1]))
@@ -965,7 +1087,8 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
     state["revise"].update(status="OK", files=written, finished_at=_now())
     save_state(runtime, ep, state)
     left = max(0, int(setting("max_revisions", int)) - n)
-    status_note(runtime, f"{ep} 写手 {MODEL} 第 {n} 次改稿完成（{cost:.1f} 积分，{len(written)} 个文件；"
+    status_note(runtime, f"{ep} 写手 {MODEL} 第 {n} 次改稿完成（{total['credits']:.1f} 积分，{len(written)} 个文件，"
+                         f"剧本 {delivery}；"
                          + (f"还可改 {left} 次）" if left else "之后的改稿轮由 Codex 做）"))
     return {**state["revise"], "exit": EXIT_OK}
 
