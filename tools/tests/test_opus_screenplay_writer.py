@@ -244,6 +244,45 @@ def test_the_delivery_section_says_the_files_are_the_answer(env):
     assert tail.rstrip().endswith("=== END ===")
 
 
+E26_DISPATCH = (
+    "# E26 派单\n- 原著目录：`/home/storyclaw/nalu_runtime/sources/焚骨宴/`。\n"
+    "- 沿用 E25_CAST_PROPS.yaml 的人物 ID。\n"
+    "- 规则：agent_factory/storyclaw_portable/WRITER_CONTRACT.md；docs/knowledge/H3_SCRIPT_ADAPTATION_GUIDE.md；"
+    "本集短知识简报runtime/reports/E26_KNOWLEDGE_BRIEFING_SHORT.md；本次合同的CONTINUITY_V1、@演、ledger与knowledge要求。\n")
+E26_GUIDANCE = (
+    "## 本集导演经验（集体知识库）\n写派单、叙事正典、剧本之前先读完本节，并打开本集 S1 知识简报 "
+    "`/home/storyclaw/nalu_runtime/runtime/reports/E26_KNOWLEDGE_BRIEFING_SHORT.md`（要避免的失败原因）。\n"
+    "- S-02：每15–25秒安排一个看得见的翻转。\n")
+
+
+def test_sanitise_drops_codex_only_instructions_and_keeps_the_material():
+    d = w.sanitise_for_writer(E26_DISPATCH)
+    assert "KNOWLEDGE_BRIEFING" not in d and "WRITER_CONTRACT" not in d and "runtime/reports" not in d
+    assert "- 规则：编剧规范（已附在系统提示里）；本次合同的CONTINUITY_V1" in d  # rule docs -> one label, rest verbatim
+    assert "/home/storyclaw/nalu_runtime/sources/焚骨宴/" in d                    # a plain fact stays
+    assert "沿用 `E25_CAST_PROPS.yaml` 的人物 ID" in d                            # a file named as data: bare name
+    g = w.sanitise_for_writer(E26_GUIDANCE)
+    assert "打开" not in g and "KNOWLEDGE_BRIEFING" not in g and "S-02：每15–25秒" in g
+    import craft_ledger
+    note = w.sanitise_for_writer(craft_ledger.codex_note_zh(None, "E26"))
+    assert "python3" not in note and "craft_ledger.py" not in note and "signature_business" in note
+    assert w.sanitise_for_writer("运行 `bash tools/x.sh` 看结果。") == ""
+
+
+def test_the_writer_message_has_no_task_it_cannot_do_and_ends_with_the_format(env):
+    (env["runtime"] / "briefs" / f"{EP}_DISPATCH.md").write_text(E26_DISPATCH, encoding="utf-8")
+    g = env["runtime"] / "claude_code" / EP / "knowledge_guidance.section.md"
+    g.parent.mkdir(parents=True)
+    g.write_text(E26_GUIDANCE, encoding="utf-8")
+    user, _ = w.user_prompt(ROOT, env["runtime"], EP, [226, 227])
+    body, tail = user.split("# 交付要求", 1)
+    for bad in ("打开本集", "KNOWLEDGE_BRIEFING", "python3", "craft_ledger.py", "需要几章取几章"):
+        assert bad not in body, bad
+    assert "S-02：每15–25秒" in body and "source_chapters" in body
+    assert not any(ln.strip() in ("[226]", "[226, 227]") for ln in user.splitlines())  # nothing to echo back
+    assert "source_chapters" in tail and tail.rstrip().endswith("=== END ===")
+
+
 def test_a_max_tokens_stop_retries_with_a_larger_cap(env):
     post = Recorder(_response(_files_text()[:500], stop="max_tokens"), _response(_files_text()))
     out = _write(env, post)

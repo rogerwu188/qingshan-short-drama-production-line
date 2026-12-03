@@ -368,6 +368,62 @@ def default_chapters(runtime: Path, dispatch: str) -> list[int]:
     return [int(nxt), int(nxt) + 1]
 
 
+#: Codex-oriented material in the writer's inputs (0899 E26, 2026-12-03: three first attempts in a row answered only
+#: "[26]" after a long think, while the user message told the writer -- who has no tools -- to open the S1 knowledge
+#: briefing, to run ``craft_ledger.py``, and to "take as many chapters as needed").  The writer gets the material,
+#: never a task it cannot perform: clauses that open / run / read a file or a command are dropped, links to the
+#: engine's writer rules (already in the system prompt) become a plain label, engine reports are dropped, any other
+#: file reference keeps only its bare name.
+_PATH_TOKEN = re.compile(r"`?(?:~?/)?(?:[\w.\-]+/)*[\w.\-]+\.(?:md|py|json|ya?ml|sh|txt|jsonl)\b`?")
+_COMMAND = re.compile(r"python3?\s|\brg\s+-|\bcat\s|\bbash\s|`[\w./\-]+\.(?:py|sh)\b[^`]*`|\.py\s+(?:open|check|--)")
+_ACTION_VERB = re.compile(r"打开|运行|执行|读取|读完|先读|读一遍|写入|自查|查看|look one up|open |run ")
+_WRITER_RULE_DOCS = ("WRITER_CONTRACT", "H3_SCRIPT_ADAPTATION_GUIDE", "SCREENPLAY_FORMAT", "CLAUDE_CODE_PRODUCTION")
+_RULES_LABEL = "编剧规范（已附在系统提示里）"
+#: engine reports / receipts the writer never sees (the S1 knowledge briefing, preflight receipts, review requests)
+_CODEX_ONLY = re.compile(r"KNOWLEDGE_BRIEFING|(?:^|[/`])reports/|_PREFLIGHT|_request\.json|_RECEIPT")
+_CLAUSE = re.compile(r"[^。；;]*(?:[。；;]|$)")
+
+
+def _sanitise_clause(clause: str) -> str:
+    paths = [m.group(0) for m in _PATH_TOKEN.finditer(clause)]
+    if _COMMAND.search(clause):
+        return ""
+    if not paths:
+        return clause
+    if _ACTION_VERB.search(clause):
+        return ""
+    if any(_CODEX_ONLY.search(p) for p in paths):
+        return ""
+    out = clause
+    for p in paths:  # a rule doc -> the label; another file (E25_CAST_PROPS.yaml ...) -> its bare name, as data
+        bare = p.strip("`").rsplit("/", 1)[-1]
+        out = out.replace(p, _RULES_LABEL if any(doc in p for doc in _WRITER_RULE_DOCS) else f"`{bare}`", 1)
+    return out
+
+
+def sanitise_for_writer(text: str) -> str:
+    """The writer's copy of a Codex-oriented section (dispatch, ledger note, director guidance): no instruction to open,
+    run, read or write a file or a command (the writer has no tools), rule-doc links as a label; content otherwise
+    verbatim.  A line emptied of everything but its bullet / label is dropped."""
+    out: list[str] = []
+    for line in (text or "").splitlines():
+        if not (_PATH_TOKEN.search(line) or _COMMAND.search(line)):
+            out.append(line)
+            continue
+        kept: list[str] = []
+        for clause in _CLAUSE.findall(line):
+            if not clause:
+                continue
+            c = _sanitise_clause(clause)
+            if c and (not kept or not kept[-1].rstrip("。；; ").endswith(c.strip("。；; "))):
+                kept.append(c)
+        new = "".join(kept).rstrip()
+        bare = re.sub(r"^[\s\-*>#]*", "", new)
+        if bare and not re.fullmatch(r"[^：:]{0,16}[：:]\s*", bare):
+            out.append(new)
+    return "\n".join(out)
+
+
 def last_scene(screenplay: str) -> str:
     blocks = re.split(r"(?m)^(?=## S\d+)", screenplay or "")
     blocks = [b for b in blocks if b.startswith("## S")]
@@ -418,12 +474,16 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
             f"- dialogue_language: {lang}；craft_profile: BILI_V1；writer_format: SCREENPLAY_V1。",
             "- 角色和地点：已登记的人物、道具、地点逐字沿用原 ID 和设定，只追加新的。"]
     if files:
+        # a statement, not a question to answer (0899 E26: "需要几章取几章" + "[本集用到的章节号]" -> a bare "[26]")
         out.append("- 原著：" + (f"《{work}》" if work else "") + (f" 作者 {author}" if author else "")
-                   + "；本集从第 %d 章开始取材（需要几章取几章，常常 1 章；后面附的章节需要时再用）。" % files[0][0])
-        out.append("- 原著文件（写进 CAST_PROPS 的 source 块）：" + "；".join(f"第 {c} 章 {f}" for c, f in files))
+                   + "；本集从第 %d 章开始改编，原文附在下面" % files[0][0]
+                   + ("（后面的章节是备用，戏不够时再借）" if len(files) > 1 else "")
+                   + "；用到哪几章由你在 OUTLINE 的 `source_chapters` 里写明。")
+        out.append("- 原著文件路径（只是抄进 CAST_PROPS `source` 块的字符串，原文已附在下面）："
+                   + "；".join(f"第 {c} 章 {f}" for c, f in files))
     out.append("")
     if dispatch:
-        out += ["## 本集派单（线主条款，照办）", _cap(dispatch, 8000), ""]
+        out += ["## 本集派单（线主条款，照办）", _cap(sanitise_for_writer(dispatch), 8000), ""]
     if brief_view:
         out += ["## 生产简报（" + ("本集" if (briefs / f"{ep}_PRODUCTION_BRIEF.json").is_file() else f"上一集 {prev}，仅供沿用设定")
                 + "）", "```json", _cap(json.dumps(brief_view, ensure_ascii=False, indent=1), 12000), "```", ""]
@@ -438,9 +498,9 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
     if prev_last:
         out += [f"## 上一集结尾（{prev} 最后一场；本集开头承接这个状态，不重演上一集）", _cap(prev_last, 6000), ""]
     if ledger:
-        out += ["## 系列账本（伏笔/回收/钩子）", _cap(ledger, 3000), ""]
+        out += ["## 系列账本（伏笔/回收/钩子）", _cap(sanitise_for_writer(ledger), 3000), ""]
     if guidance:
-        out += ["## 本集导演经验（集体知识库）", _cap(guidance, 2000), ""]
+        out += ["## 本集导演经验（集体知识库）", _cap(sanitise_for_writer(guidance), 2000), ""]
     for c, f in files:
         out += [f"## 原著第 {c} 章", _cap(_read(f), 30000), ""]
     names = [n.format(ep=ep) for n in FILES]
@@ -450,7 +510,8 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
             # files ARE the answer (no tools, nothing is opened or written by the writer)
             "你没有任何工具：不能打开、读取或写入文件，也不能运行命令；上文提到的路径、命令、简报文件由引擎和执行代理处理，"
             "你需要的材料都已附在本条消息里。四个文件的**完整内容就是你这次回复的正文**：思考里只做简短规划，不要在思考里起草全文；"
-            "回复第一行就是 `=== FILE: SERIES_CARD.yaml ===`，不要只回复章节号、编号或一句确认。",
+            "回复第一行就是 `=== FILE: SERIES_CARD.yaml ===`，不要只回复章节号、编号或一句确认"
+            "（章节号写在 OUTLINE 的 `source_chapters` 里）。",
             "按下面的分隔格式输出完整文件内容（每个分隔行下面紧跟该文件全文），不要输出别的解释：", ""]
     out += [f"=== FILE: {n} ===\n（{n} 全文）" for n in names] + ["=== END ==="]
     info = {"chapters": [c for c, _ in files], "chapter_files": [str(f) for _, f in files], "work": work,
