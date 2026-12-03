@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2692,
+  "file_count": 2694,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -729,7 +729,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "bf4a71d02c2d4084a6b44e194e58ee0c160c89b102e09785f2ba23a0612d2472"
+      "sha256": "f79ecbaf7b886f5c45d714aa4264a58504a13b733c00fe283b9923ae4d2e29c4"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -1261,7 +1261,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_job.py",
-      "sha256": "021a8a3d7eb0a8c86d4005bdf7adebe456f99b842ba4087baa44fbacb7297197"
+      "sha256": "b585710239f57e84cbaf4d078b330a95f8ba4de6dfff41686496b5407479649c"
     },
     {
       "path": "skills/nalu-claude-code/scripts/self_update.sh",
@@ -5477,7 +5477,7 @@
     },
     {
       "path": "tools/h3_director_prompt_v2.py",
-      "sha256": "88b55d0af85a4ab86d7f551bd5d3e3e39838eeb57f462e60f0044aafc517a855"
+      "sha256": "6186e568a05edadaac59b452e50ef5999d9c96bc7406b9273bb476890859ad0d"
     },
     {
       "path": "tools/h3_english_contract_io.py",
@@ -5501,7 +5501,7 @@
     },
     {
       "path": "tools/h3_official_ref_prompt.py",
-      "sha256": "19d0c3b7b56b5427e96c6dec4ee08268ac14f156a9a5384d463101856b9a9724"
+      "sha256": "329ab1c18b657f2f5ebdef0ddecae82f1bcc86bfb93c1d8a703dc1778884fcf3"
     },
     {
       "path": "tools/h3_provider_english_contract.py",
@@ -6030,6 +6030,10 @@
     {
       "path": "tools/pipeline_environment_baseline.py",
       "sha256": "41a25180498852b94a76725137f02993bc54bd824a7f38d42f60b9d7dc83c262"
+    },
+    {
+      "path": "tools/plain_props_policy.py",
+      "sha256": "ee228959ff321607036e8ef9f95a15f70bb7502bb6d2edc303468c5c17a6d36a"
     },
     {
       "path": "tools/plan_e36_v23_missing_dialogue_insertion_windows.py",
@@ -8533,7 +8537,7 @@
     },
     {
       "path": "tools/tests/test_h3_director_prompt_v2.py",
-      "sha256": "c9704efb0a1347c5f091824c02b477eb0059e78eecbfc2ef19c56a7adb41ed49"
+      "sha256": "e086ec87b36fb3e5dc20523951bf8b6197c0debddca97c58b2f216f6deeda196"
     },
     {
       "path": "tools/tests/test_h3_director_v2_delivery.py",
@@ -8585,7 +8589,7 @@
     },
     {
       "path": "tools/tests/test_h3_official_ref_prompt.py",
-      "sha256": "807536453033a986b9b105d665b1edfafee0e11692d6fe7c9b992500987a38fc"
+      "sha256": "fcacfe0f90cd22baa82991fe03ca4e4ac108e6c337ce3d69c4e177511c59bbd3"
     },
     {
       "path": "tools/tests/test_h3_ots_listener.py",
@@ -9340,6 +9344,10 @@
       "sha256": "c0de2d62c239fa79d461c0ffd15a251db5aa3c467286cb7fce7c62c57ce51997"
     },
     {
+      "path": "tools/tests/test_plain_props_policy.py",
+      "sha256": "d0d64a2b30cf0e81662c00ee07d33fdba85d4f440fae2a33d3e8e720deef113d"
+    },
+    {
       "path": "tools/tests/test_platform_release_preflight.py",
       "sha256": "69aad6ffdc508e87d8fe1855950a53c6ccdc2d4764a24795261aea6604490cf2"
     },
@@ -9661,7 +9669,7 @@
     },
     {
       "path": "tools/tests/test_roan_job.py",
-      "sha256": "b344159b66b7a4fa7cf4c438478a1f1196e81f163626fe15a2ff156e9fe14aee"
+      "sha256": "4ab67b75f347277df1131f62363739e51117399ebde6badadecd69655921f852"
     },
     {
       "path": "tools/tests/test_role_line_secondary_action.py",

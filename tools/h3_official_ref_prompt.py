@@ -524,6 +524,8 @@ def compose(p: Parts) -> str:
         style_bits = [b for b in (_LOCK_TITLE.sub("", b, count=1).strip() for b in style_bits) if b]
     if style_bits:
         style += " " + " ".join(_s(b) for b in style_bits)
+    if _plain_props().active():  # SD-TEST-1 (ROAN 2026-12-03): plain props, said positively in the style opening
+        style += " " + _plain_props().OFFICIAL_EN
     body: list[str] = []
     entry_first = str(p.records[0]["entry"] or "")
     if _OPENING_ENTRY.match(entry_first):
@@ -707,6 +709,14 @@ def compose(p: Parts) -> str:
         "non_diegetic_music:\nN/A",
     ]
     return "\n\n".join(sections) + "\n"
+
+
+def _plain_props():
+    try:
+        from tools import plain_props_policy as pp
+    except ModuleNotFoundError:  # pragma: no cover
+        import plain_props_policy as pp  # type: ignore
+    return pp
 
 
 def _psp():
