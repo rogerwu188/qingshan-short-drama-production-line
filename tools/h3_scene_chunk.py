@@ -515,6 +515,21 @@ def _no_inner(text: str) -> str:
     return " ".join(p for p in parts if p and not _INNER.search(p))
 
 
+def _listener_reactions(value: Any, in_shot: list[str], labels: dict[str, str]) -> list[str]:
+    """0899 E25: listener_reaction_en is a text or a {character_id: reaction} map.  The map is written per listener
+    in this shot (keyed by id or label); a listener not in the shot is dropped -- never a raw Python dict."""
+    if not isinstance(value, dict):
+        text = _en(value)
+        return [text] if text else []
+    out = []
+    for cid in in_shot:
+        label = labels.get(cid, "")
+        text = _en(value.get(cid) or (value.get(label) if label else ""))
+        if text and label:
+            out.append(text if text.lower().startswith(label.lower()) else f"{label}: {text}")
+    return out
+
+
 class ChunkPrompt:
     """Collects the per-call facts and writes the six official sections."""
 
@@ -1082,7 +1097,9 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                                                           "OTS_LISTENER")]
             faces = [c for c in in_shot if c not in backs] or in_shot
             who = " and ".join(labels[c] for c in faces)
-            framing = f"{scale} of {who}" if len(faces) <= 2 else f"{scale} of everyone at the table"
+            # 0899 E25: never invent a table -- three or more faces are named, their places come from where_en
+            framing = f"{scale} of {who}" if len(faces) <= 2 else \
+                f"{scale} of {', '.join(labels[c] for c in faces[:-1])} and {labels[faces[-1]]}"
             if backs:
                 framing += ", " + " and ".join(labels[c] for c in backs) + "'s back and shoulder soft in the near " \
                     "foreground"
@@ -1127,8 +1144,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                             f"<d>[{tag}] {words}</d>")
                 lines.append({"shot_id": shot_ids[i] if i < len(shot_ids) else "", "speaker_id": sid,
                               "text": words})
-            listen = _en(action.get("listener_reaction_en"))
-            if listen:
+            for listen in _listener_reactions(action.get("listener_reaction_en"), in_shot, labels):
                 body.append(_no_inner(listen))
             props = [_en(t) for t in state.get("start_en") or [] if _en(t) and not _person_fact(_en(t), label_values)]
             if props:
