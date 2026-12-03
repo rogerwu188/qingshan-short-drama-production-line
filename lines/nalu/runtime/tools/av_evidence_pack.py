@@ -58,6 +58,12 @@ CAPTION_BAND_Y = (0.770, 0.866)     # centre-y range of our caption rows
 CAPTION_MAX_H = 0.0453              # our glyph box height (58 px of 1280)
 BURNED_MIN_H = 0.039                # model-burned glyphs are 55-80 px tall (>= 50 px of 1280)
 BURNED_MAX_H = 0.078                # a single big glyph (H3's 「能」) up to 100 px
+#: 16:9 cut (1280x720, owner 2026-12-02; build_burnin_subtitles.CAPTION_LAYOUTS["16:9"]: 40 px CJK, MarginV 56, 52 px
+#: rows -> one row centred ~0.85, two rows ~0.78 / 0.86 of the height, glyph box ~0.07).  H3's landscape burns are not
+#: measured yet: the burned floor is set low (inclusive) and the caption-band text check (foreign_to_caption) still
+#: separates a burned copy from ours.
+LANDSCAPE_CAPTION_GEOMETRY = {"CAPTION_BAND_Y": (0.745, 0.905), "CAPTION_MAX_H": 0.080, "BURNED_MIN_H": 0.045,
+                              "BURNED_MAX_H": 0.140}
 OCR_MIN_SCORE = 0.75
 OCR_LOW_SCORE = 0.60                # 0.60-0.75 big-glyph reads count as garbled candidates
 LOWCONF_MARK = "?"
@@ -289,13 +295,22 @@ def caption_lookup(captions: list[dict[str, Any]]) -> Callable[[float], str] | N
     return at
 
 
+def caption_geometry(width: int, height: int) -> dict[str, Any] | None:
+    """The landscape caption / burned-text geometry for a frame wider than tall; None (portrait constants) else."""
+    return LANDSCAPE_CAPTION_GEOMETRY if width and height and width > height else None
+
+
 def classify_box(t: float, text: str, score: float, geom: tuple[float, float, float, float], duration: float,
-                 caption_text_at: Callable[[float], str] | None = None) -> str:
+                 caption_text_at: Callable[[float], str] | None = None,
+                 geometry: dict[str, Any] | None = None) -> str:
     """OURS | BURNED | TITLE_CARD | END_CARD | SCENE_TEXT | LOW_CONFIDENCE.  Glyphs are hanzi, kana, hangul and
     Latin letters (>= LATIN_MIN_LETTERS of them); with ``caption_text_at`` a caption-band read that is not the
     caption on screen (:func:`foreign_to_caption`) is BURNED, not ours."""
     x0, y0, x1, y1 = geom
     h, yc = y1 - y0, (y0 + y1) / 2
+    band_y, cap_max_h, burned_min_h, burned_max_h = (
+        (CAPTION_BAND_Y, CAPTION_MAX_H, BURNED_MIN_H, BURNED_MAX_H) if geometry is None else
+        (geometry["CAPTION_BAND_Y"], geometry["CAPTION_MAX_H"], geometry["BURNED_MIN_H"], geometry["BURNED_MAX_H"]))
     n_cjk, n_lat = glyph_counts(text)
     n = n_cjk + (n_lat if n_lat >= LATIN_MIN_LETTERS else 0)
     if n < 1 or score < OCR_LOW_SCORE:
@@ -304,13 +319,13 @@ def classify_box(t: float, text: str, score: float, geom: tuple[float, float, fl
         return "TITLE_CARD"
     if duration and t > duration - END_CARD_S:
         return "END_CARD"
-    if CAPTION_BAND_Y[0] <= yc <= CAPTION_BAND_Y[1] and h <= CAPTION_MAX_H:
+    if band_y[0] <= yc <= band_y[1] and h <= cap_max_h:
         if caption_text_at is not None and score >= OCR_MIN_SCORE and foreign_to_caption(text, caption_text_at(t)):
             return "BURNED"
         return "OURS"
     if n_cjk == 0 and score < OCR_MIN_SCORE:
         return "LOW_CONFIDENCE"       # a low-confidence Latin read is texture, never a garbled-glyph candidate
-    if h >= BURNED_MIN_H and (n >= 2 or h < BURNED_MAX_H * 1.3):
+    if h >= burned_min_h and (n >= 2 or h < burned_max_h * 1.3):
         # big glyphs the OCR reads with low confidence are typically garbled model glyphs
         return "BURNED" if score >= OCR_MIN_SCORE else ("BURNED_LOW_CONFIDENCE" if n >= 2 else "LOW_CONFIDENCE")
     if score < OCR_MIN_SCORE:
@@ -836,7 +851,10 @@ def build(video: Path, *, shots: list[dict[str, Any]] | None = None, asr: Any = 
                 caption_rows = []
                 for box, text, score in boxes:
                     geom = box_geometry(box, width, height)
-                    kind = classify_box(t, text, score, geom, duration, caption_at)
+                    kind = (classify_box(t, text, score, geom, duration, caption_at)
+                            if caption_geometry(width, height) is None else
+                            classify_box(t, text, score, geom, duration, caption_at,
+                                         geometry=caption_geometry(width, height)))
                     if kind in ("BURNED", "BURNED_LOW_CONFIDENCE"):
                         burned_hits.append((t, text if kind == "BURNED" else LOWCONF_MARK + text,
                                             (geom[1] + geom[3]) / 2, geom[3] - geom[1]))

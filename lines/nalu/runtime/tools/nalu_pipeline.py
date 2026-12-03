@@ -11831,7 +11831,9 @@ def s7_episode_endcard(ctx: Ctx, res: StageResult) -> Path | None:
     import nalu_opening_title as _title
     if not _cgp.active(read_json(ctx.p.contract, {}) or {}, episode=ctx.episode):
         return None
-    out = ctx.p.assembly / f"{ctx.episode}_endcard_3s_9x16.mp4"
+    landscape = ctx_aspect(ctx) == _aspect.LANDSCAPE
+    out = ctx.p.assembly / (f"{ctx.episode}_endcard_3s_9x16.mp4" if not landscape
+                            else f"{ctx.episode}_endcard_3s_16x9.mp4")
     try:
         brief = _title.load_brief(Path(f"{_np.RUNTIME_ROOT}"), ctx.episode)
         language = _lang.language_code(ctx_language(ctx)) or "zh"
@@ -11845,8 +11847,12 @@ def s7_episode_endcard(ctx: Ctx, res: StageResult) -> Path | None:
         import make_endcard as _endcard
         font = _endcard.resolve_font(language)
         out.parent.mkdir(parents=True, exist_ok=True)
-        _endcard.make(series, episode_line, language, font, out.with_suffix(".png"), out,
-                      ffmpeg=_media.require_ffmpeg())
+        if landscape:  # 1280x720 card for a 16:9 series (2026-12-02)
+            _endcard.make(series, episode_line, language, font, out.with_suffix(".png"), out,
+                          ffmpeg=_media.require_ffmpeg(), aspect="16:9")
+        else:
+            _endcard.make(series, episode_line, language, font, out.with_suffix(".png"), out,
+                          ffmpeg=_media.require_ffmpeg())
     except (Exception, SystemExit) as exc:  # noqa: BLE001 -- fall back to the global card
         res.details["episode_endcard"] = {"status": "FAILED", "reason": f"{type(exc).__name__}:{exc}"}
         return None
@@ -11856,6 +11862,36 @@ def s7_episode_endcard(ctx: Ctx, res: StageResult) -> Path | None:
     res.details["episode_endcard"] = {"status": "APPLIED", "asset": str(out), "title": series,
                                       "subtitle": episode_line, "language": language}
     return out
+
+
+def s7_landscape_brand_endcard(ctx: Ctx, res: StageResult) -> Path:
+    """The global 16:9 brand card of a landscape series (owner 2026-12-02): brand/NALU_MOTION_endcard_3s_16x9.mp4;
+    when the device only has the portrait card it is derived once from it (make_endcard.landscape_from_portrait:
+    scaled to the 720 px height, centred on the card's own flat colour).  Returns the path (missing -> S7's
+    REQUIRED_BRAND_OUTRO_ASSET_MISSING blocker names it)."""
+    brand = Path(f"{_np.RUNTIME_ROOT}/brand")
+    landscape = brand / "NALU_MOTION_endcard_3s_16x9.mp4"
+    portrait = brand / "NALU_MOTION_endcard_3s_9x16.mp4"
+    if landscape.is_file() or not portrait.is_file():
+        return landscape
+    try:
+        scripts = str(ENGINE / "skills/nalu-claude-code/scripts")
+        if scripts not in sys.path:
+            sys.path.insert(0, scripts)
+        import make_endcard as _endcard
+        _endcard.landscape_from_portrait(portrait, landscape, ffmpeg=_media.require_ffmpeg())
+        res.details["landscape_brand_endcard"] = {"status": "DERIVED_FROM_PORTRAIT", "asset": str(landscape),
+                                                  "source": str(portrait)}
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 -- the missing card blocks S7 with its own reason
+        res.details["landscape_brand_endcard"] = {"status": "FAILED", "reason": f"{type(exc).__name__}:{exc}"}
+    return landscape
+
+
+def ad_slot_contract(ctx: Ctx) -> Path:
+    """configs/AD_SLOT_CONTRACT_V1.json, or its 1280x720 twin for a 16:9 episode (2026-12-02)."""
+    if ctx_aspect(ctx) == _aspect.LANDSCAPE:
+        return AD_SLOT_CONTRACT.with_name("AD_SLOT_CONTRACT_V1_16x9.json")
+    return AD_SLOT_CONTRACT
 
 
 def s7_tail_ad(ctx: Ctx, res: StageResult, *, endcard_seconds: float) -> dict[str, Any]:
@@ -11900,18 +11936,24 @@ def _s7_tail_ad_body(ctx: Ctx, res: StageResult, *, endcard_seconds: float) -> d
         ctx.save_state()                        # nalu_tail_ad_opt_in._write_manifest_ad_slot's docstring
 
     answer = str(decision.get("answer") or "NONE")
-    if answer == "NONE" or not AD_SLOT_CONTRACT.is_file():
+    slot_contract = ad_slot_contract(ctx)  # 16:9 episode: the 1280x720 slot (portrait: the historical contract)
+    if answer == "NONE" or not slot_contract.is_file():
         return {"status": "SKIPPED", "reason": decision.get("reason", "NO_AD_SLOT")}
 
     sku = answer.split(":", 1)[1] if ":" in answer else ""
     if not sku:
         return {"status": "SKIPPED", "reason": f"MALFORMED_ANSWER:{answer}"}
 
-    packaged = ADS_PACKAGED / f"{sku}_tail.mp4"
-    packaged_qa = ADS_PACKAGED / f"{sku}_tail.qa.json"
+    landscape = ctx_aspect(ctx) == _aspect.LANDSCAPE
+    packaged = ADS_PACKAGED / (f"{sku}_tail.mp4" if not landscape else f"{sku}_16x9_tail.mp4")
+    packaged_qa = ADS_PACKAGED / (f"{sku}_tail.qa.json" if not landscape else f"{sku}_16x9_tail.qa.json")
 
     if answer.startswith("INBOX:"):
-        raw_input = resolve_ad_inbox_asset(sku)
+        raw_input = resolve_ad_inbox_asset(sku) if not landscape else resolve_ad_inbox_asset(f"{sku}_16x9")
+        if raw_input is None and landscape:
+            # a 16:9 episode only takes a 16:9 drop (<sku>_16x9.mp4); a portrait ad is never stretched into it
+            return {"status": "SKIPPED", "reason": f"AD_ASSET_MISSING_16x9:{sku}", "sku": sku,
+                    "searched": [str(ADS_INBOX / f"{sku}_16x9.mp4"), str(ADS_REPO_ASSETS / f"{sku}_16x9.mp4")]}
         if raw_input is None:
             return {"status": "SKIPPED", "reason": f"AD_ASSET_MISSING:{sku}", "sku": sku,
                     "searched": [str(ADS_INBOX / f"{sku}.mp4"), str(ADS_REPO_ASSETS / f"{sku}.mp4")]}
@@ -11929,7 +11971,7 @@ def _s7_tail_ad_body(ctx: Ctx, res: StageResult, *, endcard_seconds: float) -> d
         adapter_report = ADS_TRANSACTIONS / ctx.p.scope["scope_id"] / ctx.episode / f"{sku}_adforge_report.json"
         adapter_video = ADS_TRANSACTIONS / ctx.p.scope["scope_id"] / ctx.episode / f"{sku}_adforge_output.mp4"
         adapter_argv = [VENV, ADFORGE_ADAPTER_TOOL, "generate", "--brief", brief_path, "--sku", sku,
-                        "--episode", ctx.episode, "--run-id", run_id, "--slot-contract", AD_SLOT_CONTRACT,
+                        "--episode", ctx.episode, "--run-id", run_id, "--slot-contract", slot_contract,
                         "--out-video", adapter_video, "--out-report", adapter_report]
         if ctx.paid_enabled:
             adapter_argv.append("--paid")
@@ -11956,7 +11998,7 @@ def _s7_tail_ad_body(ctx: Ctx, res: StageResult, *, endcard_seconds: float) -> d
         return {"status": "SKIPPED", "reason": f"UNKNOWN_ANSWER_PREFIX:{answer}"}
 
     package_argv = [VENV, AD_TAIL_PACKAGE_TOOL, "package", "--input", raw_input, "--sku", sku,
-                    "--provenance", provenance, "--slot-contract", AD_SLOT_CONTRACT,
+                    "--provenance", provenance, "--slot-contract", slot_contract,
                     "--out", packaged, "--out-qa", packaged_qa, "--language", ctx_language(ctx)]
     if cta_text:
         package_argv += ["--cta-text", cta_text]
@@ -11995,7 +12037,7 @@ def _s7_tail_ad_body(ctx: Ctx, res: StageResult, *, endcard_seconds: float) -> d
                    "--packaged-ad", packaged, "--packaged-ad-qa", packaged_qa,
                    "--expected-packaged-sha256", packaged_qa_payload.get("packaged_sha256") or "",
                    "--sku", sku, "--provenance", provenance, "--episode", ctx.episode,
-                   "--slot-contract", AD_SLOT_CONTRACT, "--out", p.ad_tail_candidate,
+                   "--slot-contract", slot_contract, "--out", p.ad_tail_candidate,
                    "--out-qa", p.ad_tail_qa_report]
     insert_step = ctx.run(insert_argv, name="s7_ad_tail_insert")
     res.steps.append(insert_step)
@@ -15387,7 +15429,8 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
     # 5c. studio end card (Roger 2026-09-13): append nalu_runtime/brand/NALU_MOTION_endcard_3s_9x16.mp4
     # CAMERA_GRAMMAR_V1: this episode's own card when it renders; otherwise the global brand card.
     endcard = (s7_episode_endcard(ctx, res)
-               or Path(f"{_np.RUNTIME_ROOT}/brand/NALU_MOTION_endcard_3s_9x16.mp4"))
+               or (Path(f"{_np.RUNTIME_ROOT}/brand/NALU_MOTION_endcard_3s_9x16.mp4")
+                   if ctx_aspect(ctx) == _aspect.PORTRAIT else s7_landscape_brand_endcard(ctx, res)))
     outro_seconds = 0.0
     if not endcard.is_file():
         res.steps.extend(steps)

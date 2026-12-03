@@ -30,6 +30,9 @@ TITLE_BANDS = (("UPPER_THIRD", 1.0 / 3.0), ("TOP", 0.14), ("LOWER", 0.64))
 ANIME_NO_FACE_BANDS = (("LOWER", 0.64), ("TOP", 0.14), ("UPPER_THIRD", 1.0 / 3.0))
 #: the burned-in subtitles sit bottom-centre with a 170/1280 px margin: the title block stays above this line
 SUBTITLE_BAND_TOP = 0.76
+#: 16:9 (landscape support 2026-12-02): captions sit 56/720 px above the bottom with up to two 52 px rows, so their
+#: top is ~0.74 of the height (build_burnin_subtitles.CAPTION_LAYOUTS)
+SUBTITLE_BAND_TOP_LANDSCAPE = 0.74
 TOP_MARGIN = 0.04
 FACE_MARGIN = 0.03          # a face box is grown by this much (fraction of the height) on each side
 FACE_SAMPLE_TIMES = (0.25, 0.75, 1.25, 1.75, 2.25)
@@ -117,13 +120,15 @@ def _fit(draw: Any, text: str, font_file: str, size: int, min_size: int, max_wid
 
 
 def choose_title_band(height: int, block_height: float, faces: list[list[float]] | None,
-                      bands: tuple[tuple[str, float], ...] = TITLE_BANDS) -> dict[str, Any]:
+                      bands: tuple[tuple[str, float], ...] = TITLE_BANDS, *, landscape: bool = False
+                      ) -> dict[str, Any]:
     """The title block's top y: the first of ``TITLE_BANDS`` whose block (clamped between the top margin and the
     subtitle band) overlaps no face box (``[x1, y1, x2, y2]`` px, grown by FACE_MARGIN); none clear -> the band with
     the least overlap.  Pure."""
     grow = FACE_MARGIN * height
     boxes = [(float(b[1]) - grow, float(b[3]) + grow) for b in faces or [] if len(b) >= 4]
-    lo_limit, hi_limit = TOP_MARGIN * height, SUBTITLE_BAND_TOP * height - block_height
+    band_top = SUBTITLE_BAND_TOP if not landscape else SUBTITLE_BAND_TOP_LANDSCAPE
+    lo_limit, hi_limit = TOP_MARGIN * height, band_top * height - block_height
     rows = []
     for name, centre in bands:
         top = min(max(centre * height - block_height / 2.0, lo_limit), max(lo_limit, hi_limit))
@@ -163,14 +168,16 @@ def render_overlay_png(series: str, episode_line: str, font_file: str, width: in
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
     max_width = width * MAX_WIDTH_RATIO
-    scale = width / 720.0
+    # glyphs scale with the short edge: 720 on both the 720x1280 portrait and the 1280x720 landscape cut
+    scale = min(width, height) / 720.0
     big, big_size, big_lines = _fit(draw, series, font_file, int(84 * scale), int(44 * scale), max_width)
     small, small_size, small_lines = _fit(draw, episode_line, font_file, int(38 * scale), int(26 * scale), max_width)
     rows = [(line, big, big_size, (240, 214, 150, 255)) for line in big_lines]
     rows += [(line, small, small_size, (236, 230, 220, 255)) for line in small_lines]
     gap = int(18 * scale)
     total = sum(int(size * 1.25) for _, _, size, _ in rows) + gap
-    placement = choose_title_band(height, total, faces, bands)
+    placement = (choose_title_band(height, total, faces, bands) if height >= width
+                 else choose_title_band(height, total, faces, bands, landscape=True))
     y = placement["top"]
     widest = 0.0
     for index, (line, font, size, colour) in enumerate(rows):
