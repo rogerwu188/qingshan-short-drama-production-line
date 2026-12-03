@@ -125,6 +125,24 @@ class RelayTest(unittest.TestCase):
         self.post("/v1/responses", {"model": "m"})
         self.assertEqual(len(_Upstream.seen), 3)
 
+    def test_fleet_status_reports_relay_counts_without_secrets(self):
+        import fleet_sync  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertIsNone(fleet_sync.codex_relay_status(root))              # never ran
+            self.post("/v1/responses", {"model": "m"})
+            state = relay.state_path(root)
+            state.parent.mkdir(parents=True, exist_ok=True)
+            state.write_text(json.dumps({"port": self.rl.server_address[1], "version": relay.VERSION}))
+            out = fleet_sync.codex_relay_status(root)
+            self.assertEqual((out["up"], out["requests"], out["injected"], out["version"]), (True, 1, 1, "1"))
+            self.assertNotIn("sk-test", json.dumps(out))
+            self.rl.shutdown()
+            self.rl.server_close()
+            self.assertEqual(fleet_sync.codex_relay_status(root), {"up": False, "version": "1"})
+            self.rl = relay.Relay(("127.0.0.1", 0), "http://127.0.0.1:9/v1")   # tearDown shuts a live one down
+            threading.Thread(target=self.rl.serve_forever, daemon=True).start()
+
     def test_ensure_only_for_hopsapi_and_never_when_disabled(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertIsNone(relay.ensure(Path(tmp), "https://relay.example/v1"))

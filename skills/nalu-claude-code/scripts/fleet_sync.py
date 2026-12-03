@@ -362,6 +362,22 @@ def writer_status(runtime: Path, ep: str) -> dict | None:
             "fallback": (f"{fb.get('step')}:{str(fb.get('reason') or '')[:120]}" if fb else None)}
 
 
+def codex_relay_status(runtime: Path) -> dict | None:
+    """The Codex prompt-cache relay's health counters (codex_cache_relay.py; counts only, never a header or body): is
+    it up, which version, how many requests it carried and how many got the retention field.  None when it never ran.
+    (0899 E25, 2026-12-03: the only evidence of the relay at work was the exact 92% cached share it causes.)"""
+    try:
+        import codex_cache_relay as relay  # noqa: PLC0415
+        state = json.loads(relay.state_path(runtime).read_text(encoding="utf-8"))
+        h = relay.health(int(state["port"]), timeout=1.0) if state.get("port") else None
+    except Exception:  # noqa: BLE001
+        return None
+    if not h:
+        return {"up": False, "version": state.get("version")}
+    keys = ("version", "pid", "inject", "requests", "injected", "fallbacks", "errors")
+    return {"up": True, **{k: h.get(k) for k in keys if k in h}}
+
+
 def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
     engine, runtime = cp.roots()
     ep = cp.current_episode() or ""
@@ -451,6 +467,7 @@ def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
         status["heartbeat_kick"] = heartbeat_kick.report()
     except Exception:  # noqa: BLE001
         status["heartbeat_kick"] = None
+    status["codex_relay"] = codex_relay_status(runtime)
     try:
         status["hopsapi_credits"] = hopsapi_credits(engine, runtime)
     except Exception:  # noqa: BLE001 -- the report never fails on the balance probe
