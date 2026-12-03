@@ -598,8 +598,14 @@ class ChunkPrompt:
             defs.append(f"<Subject {room}> is the room: {self.setting.rstrip('.')}. {self.time_light.rstrip('.')}.")
         defs.append(f"<Picture 1> is the first frame of [Shot 1]: {self.start_note.rstrip('.')}.")
         for a in self.audios:
+            sid = self.speaker_ids.get(a['cid']) or self.speaker(a['cid'])
+            # 0899 E24 (owner 2026-12-03): the landlord sounded like two different men in two chunks -- every chunk
+            # names the same voice in the same words (gender + age, as the LINE_UNIT prompt does) and says the one
+            # voice holds for every line of the speaker
+            voice = f", {a['voice']}" if a.get("voice") else ""
             defs.append(f"<Audio {a['audio']}> is the voice-timbre reference for <Subject {self.subject_no(a['cid'])}> "
-                        f"({self.speaker_ids.get(a['cid']) or self.speaker(a['cid'])}).")
+                        f"({sid}){voice}; every line {sid} speaks uses this one voice, with the same timbre, pitch "
+                        "and age.")
         kind = "anime" if self.anime else "live-action"
         speakers = [f"<Subject {self.subject_no(c)}> ({sid})" for c, sid in self.speaker_ids.items()
                     if self.subject_no(c)]
@@ -621,14 +627,16 @@ class ChunkPrompt:
                              f"{s['label']}'s face, hair and clothing.")
         for a in self.audios:
             retention.append(f"<Audio {a['audio']}>: reference - only {self.label(a['cid'])}'s voice timbre is "
-                             f"followed.")
+                             f"followed, unchanged from {self.label(a['cid'])}'s first line to the last; the reference "
+                             "recording's own words are not spoken.")
         detail = [self._opening()] + [self._shot(i, sh) for i, sh in enumerate(self.shots, 1)]
         return "\n\n".join([
             "subject_definitions:\n" + "\n".join(defs),
             "summary:\n" + summary,
             "retention_analysis:\n" + "\n".join(retention),
             "detailed_description:\n" + "\n".join(detail),
-            "overall_soundscape:\n" + (self.sound.rstrip(".") + "." if self.sound else "Quiet room tone throughout."),
+            "overall_soundscape:\n" + (self.sound.rstrip(".") + "." if self.sound else "Quiet room tone throughout.")
+            + (" " + PERFORMED_VOICES if self.audios else ""),
             "non_diegetic_music:\nN/A",
         ])
 
@@ -868,6 +876,64 @@ def _delivery(text: str) -> str:
     return text.strip(" ,.;")[:160]
 
 
+#: overall_soundscape (owner 2026-12-03, 0899 E24 "voices have flat emotion"): said once per chunk -- the per-line
+#: Delivery sentences carry each line's emotion; this asks for acted (not read) speech and one voice per person
+PERFORMED_VOICES = ("The dialogue is acted, not read: every line carries its emotion in the voice, with clear changes "
+                    "in pitch, pace and volume; each person keeps one unchanged voice from the first line to the last.")
+#: the compiler's filler for a line without a vocal note ("No vocal quality is specified.", "clear and natural, the
+#: voice unchanged") -- read by H3 as a flat, neutral read; dropped (the emotion word, when the writer gave one, stays)
+_FILLER_DELIVERY = re.compile(r"no vocal quality|not specified|clear and natural|the voice unchanged", re.I)
+
+
+def delivery_sentence(perf: Any) -> str:
+    """``Delivery: <emotion / contour>.`` for one chunk line (h3_director_prompt_v2.stamped_delivery: the writer's
+    voice contour, meta and word-pointing clauses removed), or "" when the writer gave no vocal note and no emotion
+    of its own (a defaulted emotion word is not one: E28 review)."""
+    if not isinstance(perf, dict):
+        return ""
+    try:
+        v2 = _v2()
+        text, _redo = v2.stamped_delivery(perf)
+    except Exception:  # noqa: BLE001
+        text = ""
+    body = re.sub(r"^Delivery:\s*", "", text).strip(" .")
+    if body and _FILLER_DELIVERY.search(body):
+        emotion = []
+        if str(perf.get("emotion_basis") or "") not in ("", "default"):
+            try:
+                emotion = _v2()._emotion_words(perf.get("emotion"))
+            except Exception:  # noqa: BLE001
+                emotion = []
+        body = (" and ".join(emotion[:2]) + ", the pitch and volume rising and falling with the meaning"
+                if emotion else "")
+    if not body or _CJK.search(body):
+        return ""
+    return f"Delivery: {body[0].upper()}{body[1:]}."
+
+
+_AGE = re.compile(r"(\d{1,2})\s*[-–—~～至到]\s*(\d{1,2})")
+
+
+def voice_words(unit: dict[str, Any], cid: str) -> str:
+    """"a 45-to-55-year-old man's voice" (gender + the registered apparent age) for a speaker -- the same words in
+    every chunk of the episode; "" when neither is known."""
+    try:
+        gender = _v2().speaker_voice_gender(unit, cid)
+    except Exception:  # noqa: BLE001
+        gender = None
+    row = next((r for r in unit.get("character_entities") or []
+                if isinstance(r, dict) and str(r.get("character_id") or "") == str(cid)), {})
+    age = _AGE.search(str(row.get("apparent_age_range") or ""))
+    noun = "woman" if gender == "female" else "man" if gender == "male" else ""
+    if age and noun:
+        lo, hi = int(age.group(1)), int(age.group(2))
+        if lo < 18:
+            noun = "girl" if noun == "woman" else "boy"
+        article = "an" if lo in (8, 11, 18) or 80 <= lo <= 89 else "a"
+        return f"{article} {lo}-to-{hi}-year-old {noun}'s voice"
+    return f"a {noun}'s voice" if noun else ""
+
+
 def _labels(unit: dict[str, Any], plan: dict[str, Any], ids: Iterable[str]) -> dict[str, str]:
     out = {}
     for cid in ids:
@@ -1014,7 +1080,8 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
         if not row:
             raise ValueError(f"{uid}:H3_SCENE_CHUNK_VOICE_MISSING:{cid}")
         match = re.search(r"(\d+)$", str(row.get("audio_slot") or ""))
-        cp.audios.append({"audio": int(match.group(1)) if match else len(cp.audios) + 1, "cid": cid})
+        cp.audios.append({"audio": int(match.group(1)) if match else len(cp.audios) + 1, "cid": cid,
+                          "voice": voice_words(unit, cid)})
     prop_names = _prop_names(specs)
     label_values = [labels[c] for c in subjects_order]
     beats_en = english.get("beats") or []
@@ -1136,12 +1203,12 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             sid = str((spec.get("role_semantic_disambiguation") or {}).get("dialogue_speaker_id") or "")
             if dialogue and sid in cp.speaker_ids:
                 words = spoken_text(dialogue)
-                delivery = _delivery(perf.get("delivery_en") or "")
+                delivery = delivery_sentence(perf)
                 audio = next(a["audio"] for a in cp.audios if a["cid"] == sid)
-                voice = (f"speaking {delivery}, in the voice referenced from <Audio {audio}>" if delivery
-                         else f"in the voice referenced from <Audio {audio}>")
-                body.append(f"<Subject {cp.subject_no(sid)}> ({cp.speaker_ids[sid]}), {voice}, says, "
-                            f"<d>[{tag}] {words}</d>")
+                if delivery:  # its own sentence (was "speaking His voice drops ..." -- broken English H3 skipped)
+                    body.append(delivery)
+                body.append(f"<Subject {cp.subject_no(sid)}> ({cp.speaker_ids[sid]}), in the voice referenced from "
+                            f"<Audio {audio}>, says, <d>[{tag}] {words}</d>")
                 lines.append({"shot_id": shot_ids[i] if i < len(shot_ids) else "", "speaker_id": sid,
                               "text": words})
             for listen in _listener_reactions(action.get("listener_reaction_en"), in_shot, labels):

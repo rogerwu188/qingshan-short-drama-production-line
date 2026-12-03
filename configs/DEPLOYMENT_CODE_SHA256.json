@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2686,
+  "file_count": 2687,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -717,7 +717,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_burnin_subtitles.py",
-      "sha256": "ac9b9b7c6ae621a24167bb1719177f602a9b8780a0a70a6a411e404ae18d98fe"
+      "sha256": "749ba94f6445f1f9d738dc6e0d6e688a092b746a79003fc054dd9ad93237e158"
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
@@ -1089,7 +1089,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/subtitle_text_match.py",
-      "sha256": "aa22f3ae6f3bebaa121b6b930afeb9f2e5c8cdee67d53f58c3429f3c59cc2525"
+      "sha256": "7dcf92aa3dcfc9d47e17dfaf4a48d661a2d3c1203284e766918d4cfe6113e95a"
     },
     {
       "path": "lines/nalu/runtime/tools/tail_cast_check.py",
@@ -5513,7 +5513,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "f98108bc784edca15fa2a03d00ca0194ae16159141500497b97a85ed09b7edf7"
+      "sha256": "4c41396f3efe685cd4c1fb394da33989a3a268000cf0fe9c5614353735e747e2"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -7696,6 +7696,10 @@
       "sha256": "7bd92a041d863dbfae3f545fd20a024b0cbf20deb69c3841c7c15c554683ef34"
     },
     {
+      "path": "tools/tests/test_burn_fragments_rule_f.py",
+      "sha256": "0ab5ce46a0c0ec07f1d73c7e9ce166dee31bc68141c8897d2e57d6380d101d48"
+    },
+    {
       "path": "tools/tests/test_burn_hold_partial_and_prop.py",
       "sha256": "a178f2e5e66db0d5e28f0e533aeff8397e000e840f2de294fc0fbcfaef282214"
     },
@@ -8601,7 +8605,7 @@
     },
     {
       "path": "tools/tests/test_h3_scene_chunk.py",
-      "sha256": "0772c6e5e6adf3959608c902e0b935e54041777da54b1c48dfb8750656dfae50"
+      "sha256": "2dbb6f5fdd126d5a450bc69e3dc27584ad0a1f156955ddde45c05d2464ce3901"
     },
     {
       "path": "tools/tests/test_h3_short_unit_paid_gates.py",
