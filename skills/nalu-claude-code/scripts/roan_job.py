@@ -154,6 +154,61 @@ def validate_video(raw: Any) -> dict[str, str] | None:
     return {"orientation": orientation, "resolution": resolution}
 
 
+MAX_EXTRA_PHOTOS = 4
+NAME_RE = re.compile(r"[\x00-\x1f`<>{}\[\]\\|]+")
+
+
+def _short(value: Any, limit: int = 40) -> str:
+    return NAME_RE.sub(" ", str(value or "")).strip()[:limit]
+
+
+def cast_extras(m: dict[str, Any]) -> dict[str, Any]:
+    """Optional DRAMA-IP-1 cast fields (2026-12-03): ``name`` (the character's name), ``is_host`` (order 1 = the
+    room's host), ``relation`` and ``photos[]`` (more photos of the same person, {url, sha256, ext}).  The old
+    single-photo member shape stays valid; a malformed extra photo is dropped, never fails the order."""
+    out: dict[str, Any] = {}
+    if _short(m.get("name")):
+        out["name"] = _short(m.get("name"))
+    if m.get("is_host") is True:
+        out["is_host"] = True
+    if _short(m.get("relation")):
+        out["relation"] = _short(m.get("relation"))
+    photos = []
+    for ph in (m.get("photos") or [])[:MAX_EXTRA_PHOTOS] if isinstance(m.get("photos"), list) else []:
+        if not isinstance(ph, dict) or not SHA_RE.fullmatch(str(ph.get("sha256") or "").lower()):
+            continue
+        ext = PHOTO_EXT.get(str(ph.get("ext") or "jpg").lower().lstrip("."))
+        try:
+            url = _https(ph.get("url"))
+        except JobError:
+            continue
+        sha = str(ph["sha256"]).lower()
+        if ext and sha != str(m.get("sha256") or "").lower() and sha not in {p["sha256"] for p in photos}:
+            photos.append({"url": url, "sha256": sha, "ext": ext})
+    if photos:
+        out["photos"] = photos
+    return out
+
+
+def order_extras(payload: dict[str, Any]) -> dict[str, Any]:
+    """Recorded, optional order fields: theme, purpose (e.g. host_ip), ai_casting_for_rest, ad (SD-AD-2: kept on
+    the job record only; ad segments are not rendered yet)."""
+    out: dict[str, Any] = {}
+    for key in ("theme", "purpose"):
+        if _short(payload.get(key), 80):
+            out[key] = _short(payload.get(key), 80)
+    if isinstance(payload.get("ai_casting_for_rest"), bool):
+        out["ai_casting_for_rest"] = payload["ai_casting_for_rest"]
+    if isinstance(payload.get("ad"), dict):
+        try:
+            ad = json.loads(json.dumps(payload["ad"]))
+            if len(json.dumps(ad)) <= 20000:
+                out["ad"] = ad
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
 def validate(payload: dict[str, Any]) -> dict[str, Any]:
     """The roan_job_start payload, normalised.  Raises JobError."""
     if not isinstance(payload, dict):
@@ -186,9 +241,14 @@ def validate(payload: dict[str, Any]) -> dict[str, Any]:
             ext = PHOTO_EXT.get(str(m.get("ext") or "jpg").lower().lstrip("."))
             if not ext:
                 raise JobError("BAD_CAST_PHOTO_EXT")
-            members.append({"order": int(m["order"]), "role": m["role"], "url": _https(m.get("url")),
-                            "sha256": str(m["sha256"]).lower(), "ext": ext})
+            member = {"order": int(m["order"]), "role": m["role"], "url": _https(m.get("url")),
+                      "sha256": str(m["sha256"]).lower(), "ext": ext}
+            member.update(cast_extras(m))
+            members.append(member)
         members.sort(key=lambda m: m["order"])
+        for m in members:  # the host is order 1 (DRAMA-IP-1 §4); a host flag elsewhere is ignored
+            if m.get("is_host") and m["order"] != 1:
+                m.pop("is_host")
     try:
         episodes = int(payload.get("episodes"))
         seconds = int(payload.get("seconds_per_episode") or 90)
@@ -214,7 +274,8 @@ def validate(payload: dict[str, Any]) -> dict[str, Any]:
                                     or "script")[:80]},
             "cast_mode": mode, "cast": members, "episodes": episodes, "seconds_per_episode": seconds,
             "released_through": released, "budget_cap_credits": cap,
-            "room_link": str(payload.get("room_link") or "")[:500], "video": video}
+            "room_link": str(payload.get("room_link") or "")[:500], "video": video,
+            **order_extras(payload)}
 
 
 def fetch(url: str, cap: int, opener: Callable | None = None) -> bytes:
@@ -238,13 +299,23 @@ def download_assets(job: dict[str, Any], staging: Path, opener: Callable | None 
     items = [("script", job["script"]["url"], job["script"]["sha256"], "script.txt", MAX_SCRIPT_BYTES)]
     items += [(f"cast_{m['order']}", m["url"], m["sha256"], f"{m['order']}_{m['role']}{m['ext']}", MAX_PHOTO_BYTES)
               for m in job["cast"]]
+    items += [(f"cast_{m['order']}_{k}", ph["url"], ph["sha256"], f"{m['order']}_{m['role']}_{k}{ph['ext']}",
+               MAX_PHOTO_BYTES) for m in job["cast"] for k, ph in enumerate(m.get("photos") or [], 2)]
     for key, url, sha, name, cap in items:
         path = staging / name
         if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == sha:
             out[key] = path
             continue
-        data = fetch(url, cap, opener)
+        extra = key.count("_") == 2  # cast_<order>_<k>: an extra photo never fails the order
+        try:
+            data = fetch(url, cap, opener)
+        except JobError:
+            if extra:
+                continue
+            raise
         if hashlib.sha256(data).hexdigest() != sha:
+            if extra:
+                continue
             raise JobError(f"SHA256_MISMATCH:{key}")
         path.write_bytes(data)
         out[key] = path
@@ -406,6 +477,8 @@ DISPATCH = """# {ep} 派单（ROAN 订单 · 系统自动生成，线主 2026-11
   意思不变；不要套用「原著台词不得照搬」的规则（那条是给小说改编的；不要在合同里声明 dialogue_register_policy）。
 - 时长：剧本内容不足 {seconds} 秒时补表演、反应、动作和环境，不补情节；超出时按剧情节拍压缩（保留关键事实与人物真相）。
 - pacing_policy: SHORT_DRAMA_PACING_V1（节奏只靠调度、表演与剪辑实现，不改用户的剧情）。
+- 画面道具（ROAN 要求，SD-TEST-1）：道具、服装、包袋、招牌一律素面，不出现可读文字、字母、数字或品牌 logo / 徽标；
+  剧情需要的信件、合同、手机屏幕只拍背面、折起或虚焦，内容靠台词交代。
 
 ## 选角
 {cast}
@@ -432,10 +505,28 @@ CAST_PROVIDED = """cast.mode = provided：用户提供了主演照片（`{cast_d
 - 写完叙事正典与生成合同、定下每个角色的 character_id 之后、跑 S3 之前：按剧本判断谁是男主 / 女主 / 男二 / 女二 / 配角，
   把对应照片**复制**为 `$NALU_RUNTIME_ROOT/runtime/character_sources/<CHAR-ID>__front<扩展名>`（文件名必须以 character_id 开头），
   并写 `$NALU_RUNTIME_ROOT/runtime/character_sources/ROAN_CAST_MAP.json`：`{{"<role>": {{"character_id": "...", "name": "...", "photo": "..."}}}}`。
+- 对应规则：成员写了「演剧本角色「名字」」的，照片给剧本里这个名字的角色（名字按剧本里的写法或其译名匹配）；
+  标了「直播间主播本人」的（第 1 位）演该角色，没写名字时演剧本的主角；其余按 role 对应。
 - 照片里的人就是这个角色的脸：S3 以照片为身份参考生成定妆照（不另行设计脸）；合同里该角色的 appearance（性别、年龄段、发型）与照片一致，
   服装、妆造按剧本时代与场景写。剧本里没有对应角色的照片不用；照片不够的角色照常文生图。"""
 
 CAST_AI = "cast.mode = ai：用户没有提供照片，按剧本设计角色，S3 照常文生图生成定妆照。"
+
+
+def cast_row(c: dict[str, Any]) -> str:
+    """One dispatch line per provided cast member: role, order, optional character name / host / relation, photos."""
+    bits = [f"{c['role']}，第 {c['order']} 位"]
+    if c.get("is_host"):
+        bits.append("直播间主播本人")
+    if c.get("name"):
+        bits.append(f"演剧本角色「{c['name']}」")
+    if c.get("relation"):
+        bits.append(f"与主角关系：{c['relation']}")
+    line = f"  - {ROLE_ZH.get(c['role'], c['role'])}（{'，'.join(bits)}）：`{c['file']}`"
+    if c.get("more_photos"):
+        line += ("\n    同一人的其他照片（只用于核对长相、发型、年龄段，不复制进 character_sources）："
+                 + "、".join(f"`{p}`" for p in c["more_photos"]))
+    return line
 
 
 def video_frame_zh(video: dict[str, Any]) -> str:
@@ -447,8 +538,7 @@ def dispatch_text(job: dict[str, Any], runtime: Path, ep: str = "E01") -> str:
     source_dir = runtime / "sources" / slug(title)
     display = ep_number(ep)
     if job["cast_mode"] == "provided" and job.get("cast_files"):
-        rows = "\n".join(f"  - {ROLE_ZH.get(c['role'], c['role'])}（{c['role']}，第 {c['order']} 位）：`{c['file']}`"
-                         for c in job["cast_files"])
+        rows = "\n".join(cast_row(c) for c in job["cast_files"])
         cast = CAST_PROVIDED.format(cast_dir=source_dir / "cast", cast_manifest=source_dir / "cast" / "ROAN_CAST.json",
                                     rows=rows)
     else:
@@ -507,7 +597,18 @@ def install_sources(engine: Path, runtime: Path, job: dict[str, Any], files: dic
                 continue
             dst = src / "cast" / f"{m['role']}{m['ext']}"
             shutil.copy2(f, dst)
-            cast_files.append({"order": m["order"], "role": m["role"], "file": str(dst), "sha256": m["sha256"]})
+            row = {"order": m["order"], "role": m["role"], "file": str(dst), "sha256": m["sha256"],
+                   **{k: m[k] for k in ("name", "is_host", "relation") if m.get(k)}}
+            extra_files = []
+            for k, ph in enumerate(m.get("photos") or [], 2):
+                fk = files.get(f"cast_{m['order']}_{k}")
+                if fk:
+                    dk = src / "cast" / f"{m['role']}_{k}{ph['ext']}"
+                    shutil.copy2(fk, dk)
+                    extra_files.append(str(dk))
+            if extra_files:
+                row["more_photos"] = extra_files
+            cast_files.append(row)
         write_json(src / "cast" / "ROAN_CAST.json", {"schema": "nalu.roan_cast.v1", "job_id": job["job_id"],
                                                      "mode": "provided", "members": cast_files})
     out["cast_files"] = cast_files

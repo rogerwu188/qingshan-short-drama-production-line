@@ -90,6 +90,20 @@ class OfficialFormatTest(unittest.TestCase):
         for phrase in ("subtitle", "caption", "lettering", "written word", "Never:", "@Image", "@Audio"):
             self.assertNotIn(phrase, text)
 
+    def test_roan_job_adds_the_plain_props_sentence_without_naming_text(self):
+        import tempfile  # noqa: PLC0415
+        from tools import plain_props_policy as pp  # noqa: PLC0415
+        plain, _, _ = self.render("S01-05")
+        self.assertNotIn(pp.OFFICIAL_EN, plain)
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "series").mkdir()
+            (Path(d) / "series" / "ROAN_JOB.json").write_text('{"status": "ACTIVE"}', encoding="utf-8")
+            with mock.patch.dict(os.environ, {"NALU_RUNTIME_ROOT": d}):
+                text, _, _ = self.render("S01-05")
+        self.assertIn(pp.OFFICIAL_EN, text)
+        for phrase in ("subtitle", "caption", "lettering", "written word", "Never:", "logo"):
+            self.assertNotIn(phrase, text)
+
     def test_camera_lock_and_identity_binding_live_in_the_official_sections(self):
         text, _, _ = self.render("S01-03")
         retention = text.split("retention_analysis:\n", 1)[1].split("\n\n", 1)[0]

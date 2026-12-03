@@ -169,6 +169,22 @@ class DirectorPromptV2Shape(unittest.TestCase):
         self.assertIn("Key prop: gray long table.", text)
         self.assertIn("Time: dusk; clear weather.", text)
 
+    def test_roan_job_never_lists_writing_and_logos_on_props(self):
+        """SD-TEST-1 (ROAN 2026-12-03): props and costumes stay plain on a ROAN job; other lines are unchanged."""
+        import os  # noqa: PLC0415
+        import tempfile  # noqa: PLC0415
+        from unittest import mock  # noqa: PLC0415
+        from tools import plain_props_policy as pp  # noqa: PLC0415
+        plain, _ = render()
+        self.assertNotIn(pp.NEVER_EN, plain)
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "series").mkdir()
+            (Path(d) / "series" / "ROAN_JOB.json").write_text('{"status": "ACTIVE"}', encoding="utf-8")
+            with mock.patch.dict(os.environ, {"NALU_RUNTIME_ROOT": d}):
+                text, receipt = render()
+        self.assertIn(pp.NEVER_EN + "; music;", text)
+        self.assertEqual(receipt["status"], "PASS")
+
     def test_no_cjk_outside_dialogue_no_ids_no_v1_templates(self):
         text, _ = render()
         outside = re.sub(r"<d>\[Chinese\].*?</d>", "", text)

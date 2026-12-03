@@ -130,6 +130,58 @@ class ValidateTest(unittest.TestCase):
                                    Path(d) / "b", opener)
 
 
+class CastExtrasTest(unittest.TestCase):
+    """DRAMA-IP-1 cast extension (2026-12-03): name / is_host / relation / photos[]; the old shape still works."""
+    PHOTO2 = b"\xff\xd8\xff\xe0" + b"1" * 600
+
+    def opener2(self, url, cap):
+        return self.PHOTO2 if url.endswith("/1b.jpg") else opener(url, cap)
+
+    def extended(self):
+        members = [
+            {"order": 1, "role": "male_lead", "url": "https://x.test/1.jpg", "sha256": sha(PHOTO), "ext": "jpg",
+             "name": "Old Gao", "is_host": True, "relation": "self",
+             "photos": [{"url": "https://x.test/1b.jpg", "sha256": sha(self.PHOTO2), "ext": "jpg"},
+                        {"url": "https://x.test/1c.jpg", "sha256": "f" * 64, "ext": "jpg"},   # fails sha: dropped
+                        {"url": "http://x.test/bad.jpg", "sha256": "e" * 64, "ext": "jpg"},   # not https: dropped
+                        {"url": "https://x.test/1.jpg", "sha256": sha(PHOTO), "ext": "jpg"}]},  # = primary
+            {"order": 2, "role": "female_lead", "url": "https://x.test/2.jpg", "sha256": sha(PHOTO), "ext": "jpg",
+             "is_host": True, "name": "Mei"}]
+        return payload(episodes=1, released_through=1, cast={"mode": "provided", "members": members},
+                       theme="suspense", purpose="host_ip", ai_casting_for_rest=True,
+                       ad={"placements": ["end"], "segments_by_episode": {"E01": {"room_code": "1092"}}})
+
+    def test_extended_members_validate_download_install_and_dispatch(self):
+        job = rj.validate(self.extended())
+        lead, second = job["cast"]
+        self.assertEqual((lead["name"], lead["is_host"], lead["relation"]), ("Old Gao", True, "self"))
+        self.assertEqual(len(lead["photos"]), 2)
+        self.assertNotIn("is_host", second)                       # only order 1 is the host
+        self.assertEqual((job["purpose"], job["theme"], job["ai_casting_for_rest"]), ("host_ip", "suspense", True))
+        self.assertEqual(job["ad"]["segments_by_episode"]["E01"]["room_code"], "1092")
+        with tempfile.TemporaryDirectory() as d:
+            files = rj.download_assets(job, Path(d) / "stage", self.opener2)
+            self.assertIn("cast_1_2", files)
+            self.assertNotIn("cast_1_3", files)                   # a bad extra photo never fails the order
+            rt = Path(d) / "rt"
+            out = rj.install_sources(ROOT, rt, job, files, dict(os.environ))
+            row = out["cast_files"][0]
+            self.assertEqual(row["name"], "Old Gao")
+            self.assertEqual([Path(p).name for p in row["more_photos"]], ["male_lead_2.jpg"])
+            job["cast_files"] = out["cast_files"]
+            text = rj.dispatch_text(job, rt)
+            self.assertIn("直播间主播本人", text)
+            self.assertIn("演剧本角色「Old Gao」", text)
+            self.assertIn("male_lead_2.jpg", text)
+            self.assertIn("SD-TEST-1", text)
+
+    def test_old_single_photo_shape_unchanged(self):
+        job = rj.validate(payload())
+        self.assertEqual(set(job["cast"][0]), {"order", "role", "url", "sha256", "ext"})
+        for key in ("theme", "purpose", "ad", "ai_casting_for_rest"):
+            self.assertNotIn(key, job)
+
+
 class ParkTest(unittest.TestCase):
     def test_park_moves_the_whole_series_never_deletes(self):
         with tempfile.TemporaryDirectory() as d:

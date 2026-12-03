@@ -37,6 +37,7 @@ _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))  # nalu_p
 import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (env or auto-detect)
 _sys.path.insert(0, str(_np.ENGINE_ROOT))  # for tools.* imports
 from tools.image_model_policy import ACTIVE_IMAGE_MODEL  # noqa: E402  (Roger 2026-10-30 seq=54)
+from tools import plain_props_policy as _plain_props  # noqa: E402  SD-TEST-1 plain props (ROAN jobs)
 import studio_asset_resolve as _studio  # noqa: E402  studio asset library: recorded sha256 -> local original
 import render_style as _render_style  # noqa: E402  per-series live_action | anime
 import argparse
@@ -1204,7 +1205,9 @@ def visual_culture_block(contract: dict[str, Any], *, exterior: bool = False, sh
         _render_style.aspect_frame_zh(aspect) + "画面内不得出现任何文字、字幕、水印、logo。"
         # the period ban belongs to the East-Asian period lock; an AUTHORED_WORLD contract (Victorian London,
         # sci-fi, modern) must not be told 禁欧洲 (holmes lab E01 2026-10-23)
-        + ("" if str(contract.get("era_lock") or "").upper() == "AUTHORED_WORLD" else "禁欧洲、板甲、黑金。"),
+        + ("" if str(contract.get("era_lock") or "").upper() == "AUTHORED_WORLD" else "禁欧洲、板甲、黑金。")
+        # SD-TEST-1 (ROAN 2026-12-03): plain props -- no writing / brand marks on props and costumes (ROAN jobs)
+        + (_plain_props.KEYFRAME_ZH if _plain_props.active(_np.RUNTIME_ROOT) else ""),
         # live-action skin finish (line owner 2026-11-24, KO E01 oily face); anime keeps its own texture line
         *([] if _render_style.is_anime(contract) else [_render_style.LIVE_SKIN_FINISH_ZH]),
         *([_render_style.live_skin_positive(shot_scale, "zh")] if people and not _render_style.is_anime(contract)
