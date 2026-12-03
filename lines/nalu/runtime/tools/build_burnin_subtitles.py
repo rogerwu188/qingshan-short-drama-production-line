@@ -846,6 +846,29 @@ def main() -> int:
         if events[i][1] > events[i + 1][0]:
             events[i] = (events[i][0], events[i + 1][0], events[i][2])
             report[i]["end"] = round(events[i][1], 3)
+    # glyph coverage (SD-BUG-1, 2026-12-03): a caption the subtitle font cannot draw switches to the first covering
+    # font of the chain; one nothing covers loses its missing symbols, else is dropped -- never tofu, never a block
+    import text_glyphs as _glyphs
+    glyph_warnings: list[str] = []
+    caption_fonts: dict[int, str] = {}
+    kept_events, kept_report = [], []
+    parallel = len(report) == len(events)
+    for i, (s_t, e_t, ln) in enumerate(events):
+        pick = _glyphs.choose(ln["text"], a.language, font_file, what=f"caption_{i + 1}")
+        glyph_warnings += pick["warnings"]
+        if pick["text"] is None:
+            continue
+        if pick["text"] != ln["text"]:
+            ln = dict(ln, text=pick["text"])
+        if pick["font"] and pick["font"] != font_file:
+            caption_fonts[len(kept_events)] = pick["font"]
+        kept_events.append((s_t, e_t, ln))
+        if parallel:
+            kept_report.append(report[i])
+    if len(kept_events) != len(events) or caption_fonts:
+        events = kept_events
+        if parallel:
+            report = kept_report
     header = (f"[Script Info]\nScriptType: v4.00+\nPlayResX: {layout['W']}\nPlayResY: {layout['H']}\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n"
               "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
               f"Style: {style},{font_name},{font_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,0,2,{layout['side_margin']},{layout['side_margin']},{layout['margin_bottom']},1\n\n"
@@ -895,12 +918,13 @@ def main() -> int:
         # sits behind the caption, never inside it
         img = Image.new("RGBA", (W, LINE_H * len(rows) + 24), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
         top = 8
-        cap_font = font
+        cap_file = caption_fonts.get(i, font_file)
+        cap_font = font if cap_file == font_file else ImageFont.truetype(cap_file, font_size)
         if english or korean:
             # Latin / word-wrapped Hangul rows run wider than 15-char CJK rows: shrink this caption to fit the frame
-            widest = max(d.textlength(row, font=font) for row in rows)
+            widest = max(d.textlength(row, font=cap_font) for row in rows)
             if widest > max_width:
-                cap_font = ImageFont.truetype(font_file, max(22, int(font_size * max_width / widest)))
+                cap_font = ImageFont.truetype(cap_file, max(22, int(font_size * max_width / widest)))
         for r, row in enumerate(rows):
             tw = d.textlength(row, font=cap_font)
             d.text(((W - tw) / 2, top + r * LINE_H), row, font=cap_font, fill=(255, 255, 255, 255),
@@ -932,6 +956,7 @@ def main() -> int:
            "text_source": "generation contract dialogue_units (verbatim)", "timing_source": str(a.asr),
            "unit_recut": str(a.unit_recut) if a.unit_recut else None, "unit_recut_dropped_lines": recut_dropped,
            "unmapped_dialogue_lines": unmapped_lines,
+           **({"glyph_warnings": glyph_warnings} if glyph_warnings else {}),
            **({"suppressed_duplicate_cues": suppressed} if suppressed else {}),
            **({"burned_line_checks": line_checks} if line_checks else {}),
            **({"scene_chunk_captions_off": sorted({str(r.get("unit_id")) for r in suppressed

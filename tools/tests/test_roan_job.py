@@ -331,6 +331,18 @@ class StartJobTest(unittest.TestCase):
             self.assertEqual(started, [])
 
 
+class DisplayTitleTest(unittest.TestCase):
+    def test_en_order_takes_the_scripts_english_title(self):
+        job = {"job_id": "job_x1234", "language": "en", "title": "守夜人老高"}
+        self.assertEqual(rj.display_title(job, "THE NIGHT GUARD\n\nWritten by X\n中文剧名：《守夜人老高》\n"),
+                         "The Night Guard")
+        self.assertEqual(rj.display_title(job, "中文剧名：《守夜人老高》\nEnglish title: The Night Guard\n"),
+                         "The Night Guard")
+        self.assertEqual(rj.display_title(job, "第1集\n老高上班\n"), "守夜人老高")  # nothing better: glyph fallback
+        self.assertEqual(rj.display_title({**job, "title": "The Last Ferry"}, "X"), "The Last Ferry")
+        self.assertEqual(rj.display_title({**job, "language": "zh"}, "THE NIGHT GUARD"), "守夜人老高")
+
+
 class DeliveryTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -390,6 +402,42 @@ class DeliveryTest(unittest.TestCase):
             self.assertIsNone(cpm.publish_next())
         rj.job_path(self.runtime).unlink()
         self.assertIsNone(rj.deliver_tick(self.cp, uploader=self.up))
+
+    def test_wrong_title_is_redrawn_before_redelivery(self):
+        """SD-BUG-1: an en job whose cards drew the Chinese title gets them redrawn and the new sha uploaded."""
+        job = rj.load_job(self.runtime)
+        job.update(language="en", title="守夜人老高")
+        rj.write_json(rj.job_path(self.runtime), job)
+        _write(self.runtime / "sources" / rj.slug("守夜人老高") / "delivered" / "script.txt",
+               "THE NIGHT GUARD\n\n中文剧名：《守夜人老高》\nEpisode 1\n")
+        _write(self.runtime / "briefs" / "E01_PRODUCTION_BRIEF.json", json.dumps({"title": "守夜人老高"}))
+        self.assertEqual(rj.deliver_tick(self.cp, uploader=self.up, repairer=False)["episode"], "E01")
+        calls = []
+
+        def fixer(cp, job, ep, cut, why):
+            calls.append((ep, why, job["display_title"]))
+            cut.write_text("repaired")
+            rj.write_json(rj._assembly(self.engine, ep) / rj.REPAIR_FILE.format(ep=ep),
+                          {"status": "APPLIED", "display_title": job["display_title"]})
+            return {"status": "APPLIED"}
+        with mock.patch.dict(os.environ, {"NALU_WORK_ROOT": str(self.engine / "workflow" / "nalu")}):
+            self.assertEqual(rj.deliver_tick(self.cp, uploader=self.up, title_fixer=fixer)["episode"], "E01")
+            self.assertIsNone(rj.deliver_tick(self.cp, uploader=self.up, title_fixer=fixer))  # repaired once
+        self.assertEqual(calls, [("E01", "BRIEF_TITLE:守夜人老高", "The Night Guard")])
+        self.assertEqual(rj.load_job(self.runtime)["deliveries"]["E01"]["sha256"], sha(b"repaired"))
+        self.assertEqual(len(self.uploads), 2)
+
+    def test_right_title_is_not_redrawn(self):
+        _write(self.runtime / "briefs" / "E01_PRODUCTION_BRIEF.json", json.dumps({"title": "The Last Ferry"}))
+        job = rj.load_job(self.runtime)
+        job.update(language="zh", title="The Last Ferry", display_title="The Last Ferry")
+        self.assertEqual(rj.title_repair_needed(self.engine, self.runtime, job, "E01"), "")
+        _write(self.engine / "workflow" / "nalu" / "E01" / "assembly" / "E01_endcard_3s_9x16.json",
+               json.dumps({"title": "The Last Ferry"}))
+        with mock.patch.dict(os.environ, {"NALU_WORK_ROOT": str(self.engine / "workflow" / "nalu")}):
+            self.assertEqual(rj.title_repair_needed(self.engine, self.runtime, job, "E01"), "")
+            job["display_title"] = "Another"
+            self.assertTrue(rj.title_repair_needed(self.engine, self.runtime, job, "E01").startswith("CARD_TITLE"))
 
     def test_release_gate_and_commands(self):
         self.assertEqual(rj.next_episode_gate(self.runtime, "E01"), "ROAN_WAITING_RELEASE:E02")
