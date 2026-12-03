@@ -870,6 +870,28 @@ def worker_running(runtime: Path, ep: str) -> bool:
 
 
 # ------------------------------------------------------------------------------------------------ the two steps
+#: the write is asked as a short follow-up turn after the material (0899 E26, 2026-12-03: with the material and the
+#: delivery in one turn Opus thought ~7-16k tokens and answered only "[26]" -- 3/3 on the device and 1/1 in an
+#: offline E26 replay, also after the Codex-only instructions were removed; the follow-up turn always delivered).
+#: The cached user turn stays byte-identical, so the revision still reads it from the cache.
+WRITE_ACK = "材料已读完。我没有工具，四个文件的完整内容会直接写在下一条回复的正文里。"
+WRITE_GO = ("现在输出。回复正文第一行就是 `=== FILE: SERIES_CARD.yaml ===`，每个文件前一行写 `=== FILE: 文件名 ===`，"
+            "最后一行写 `=== END ===`；思考里只做简短规划，不要在思考里起草全文，也不要输出别的解释。")
+
+
+def delivery_turns(user: str, ttl: str, *, said: str | None = None, reason: str = "") -> list[dict[str, Any]]:
+    """[material (cached), assistant ack, "write now"]; on the retry the ack is the model's own unusable answer."""
+    if said is None:
+        ack, go = WRITE_ACK, WRITE_GO
+    else:
+        ack = said
+        go = (f"你上一条回复只有「{said[:60]}」，没有任何文件内容（{reason[:80]}）。你没有工具，文件只能写在回复正文里。"
+              "现在请在回复正文里输出四个文件的完整内容：第一行 `=== FILE: SERIES_CARD.yaml ===`，"
+              "每个文件前一行写 `=== FILE: 文件名 ===`，最后一行写 `=== END ===`，不要输出别的解释。")
+    return [cached_user(user, ttl), {"role": "assistant", "content": [{"type": "text", "text": ack}]},
+            {"role": "user", "content": [{"type": "text", "text": go}]}]
+
+
 def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None = None, runtime: Path | None = None,
              post: Callable[..., dict[str, Any]] = http_post, sleep: Callable[[float], None] = time.sleep
              ) -> dict[str, Any]:
@@ -907,7 +929,7 @@ def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None 
     # one automatic retry before the Codex fallback (2026-12-03, 0899 E26: an end_turn answer the parser could not
     # split): an unusable answer is asked again on the cached prefix with a format reminder; a max_tokens stop gets
     # a larger cap.  A second failure (or an HTTP error, or the budget) falls back as before.
-    messages, attempts, files, cost = [cached_user(user, ttl)], [], {}, 0.0
+    messages, attempts, files, cost = delivery_turns(user, ttl), [], {}, 0.0
     t0 = time.time()
     for attempt in (1, 2):
         body = request_body(system, messages, max_tokens=max_tokens, effort=effort, ttl=ttl)
@@ -949,11 +971,7 @@ def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None 
             # the retry shows the model its own unusable answer (0899 E26: "[26]" twice; a reminder appended to the
             # same user turn did not help) -- a plain follow-up turn on the cached prefix
             said = text.strip()[:200] or "（空）"
-            messages = [cached_user(user, ttl), {"role": "assistant", "content": [{"type": "text", "text": said}]},
-                        {"role": "user", "content": [{"type": "text", "text": (
-                            f"你上一条回复只有「{said[:60]}」，没有任何文件内容（{reason[:80]}）。你没有工具，文件只能写在回复正文里。"
-                            "现在请在回复正文里输出四个文件的完整内容：第一行 `=== FILE: SERIES_CARD.yaml ===`，"
-                            "每个文件前一行写 `=== FILE: 文件名 ===`，最后一行写 `=== END ===`，不要输出别的解释。")}]}]
+            messages = delivery_turns(user, ttl, said=said, reason=reason)
         worst = worst_case_credits(200, estimate_tokens(system + user), max_tokens, ttl)
         if float(state.get("credits_total") or 0) + worst > cap:
             return fallback(runtime, ep, state, "write", f"{reason} (retry over budget)")

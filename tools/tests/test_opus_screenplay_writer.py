@@ -237,6 +237,18 @@ def test_a_bare_chapter_number_answer_is_shown_back_on_the_retry(env):
     assert "「[26]」" in retry[2]["content"][0]["text"]
 
 
+def test_the_first_write_asks_for_the_files_in_a_short_follow_up_turn(env):
+    """0899 E26: material + delivery in one turn -> "[26]" (3/3 device, 1/1 offline); the follow-up turn delivers."""
+    post = Recorder(_response(_files_text()))
+    assert _write(env, post)["status"] == "OK"
+    msgs = post.bodies[0]["messages"]
+    assert [m["role"] for m in msgs] == ["user", "assistant", "user"]
+    user, _ = w.user_prompt(ROOT, env["runtime"], EP, [226, 227])
+    assert msgs[0]["content"][0]["text"] == user and "cache_control" in msgs[0]["content"][0]  # cached, unchanged
+    assert msgs[1]["content"][0]["text"] == w.WRITE_ACK
+    assert "=== FILE: SERIES_CARD.yaml ===" in msgs[2]["content"][0]["text"]
+
+
 def test_the_delivery_section_says_the_files_are_the_answer(env):
     user, _ = w.user_prompt(ROOT, env["runtime"], EP, [226, 227])
     tail = user.split("# 交付要求", 1)[1]
