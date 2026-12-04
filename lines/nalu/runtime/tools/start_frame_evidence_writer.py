@@ -9,6 +9,8 @@ from ``compile_grouped_seedance_manifest.py:849-859``, re-reads a
 
     payload.status                        == "PASS"
     payload.reference_path                == the admitted first reference's path
+                                             (or another path to the same bytes:
+                                             the exact sha256 below is the binding)
     payload.reference_sha256              == that reference's sha256
     sorted(set(observed_visible_characters)) == the contract's own
     sorted(set(observed_visible_props))      == the contract's own
@@ -127,6 +129,25 @@ def start_frame_acceptance(episode: str, unit_id: str, blockers: list[str], refe
 EVIDENCE_SCHEMA = "qingshan.start_frame_semantic_evidence.v1"
 
 
+def canonical_start_frame(reference_value: Any) -> Any:
+    """The canonical path of a start frame: a continuity-derived keyframe (``keyframes/<shot>-keyframe-v1.png``
+    with its ``.derived.json`` sidecar) is a byte copy of the predecessor's real tail, and the rolling wave the
+    provider is fed from binds that tail (``real_final_frames/<prev>.png``).  The receipt binds the tail path when
+    the bytes are still identical, so the review request and the wave compiler name one file; otherwise the
+    reviewed path is kept.  The exact sha256 stays the binding (fleet …0301 E01 VU-003/008/011, 2026-12-04)."""
+    if not reference_value:
+        return reference_value
+    path = Path(str(reference_value))
+    sidecar = path.with_suffix(".derived.json")
+    if not (path.is_file() and sidecar.is_file()):
+        return reference_value
+    side = read_json(sidecar, {}) or {}
+    tail = Path(str(side.get("source_real_final_frame") or ""))
+    if str(tail) in ("", ".") or not tail.is_file():
+        return reference_value
+    return str(tail) if sha256_file(tail) == sha256_file(path) else reference_value
+
+
 def evidence_path(episode: str, unit_id: str) -> Path:
     return ENGINE / START_FRAME_EVIDENCE_RELDIR / f"{unit_id}_start_frame_evidence.json"
 
@@ -199,8 +220,8 @@ def materialise(episode: str, submitted: dict[str, Any],
         expectations = request_item.get("expectations") or {}
         media = [row for row in request_item.get("media") or []
                  if row.get("role") == "START_FRAME_KEYFRAME"]
-        reference_value = contract.get("reference_path") or (
-            media[0].get("path") if media else None)
+        reference_value = canonical_start_frame(contract.get("reference_path") or (
+            media[0].get("path") if media else None))
         reference_path = Path(str(reference_value)) if reference_value else None
         reference_sha = sha256_file(reference_path) if reference_path else None
 

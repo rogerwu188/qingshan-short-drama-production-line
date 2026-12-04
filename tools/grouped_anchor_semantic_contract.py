@@ -26,6 +26,19 @@ def _visible_props(spec: dict[str, Any]) -> list[str]:
     return sorted({str(row.get("prop") or "").strip() for row in spec.get("props") or [] if row.get("prop")})
 
 
+def same_reference(path: Any, sha: Any, expected_path: Any, expected_sha: Any) -> bool:
+    """One start frame, possibly reached by two paths.
+
+    A continuity-derived start frame is a byte copy of the previous unit's real tail: the canonical contract and the
+    review request bind ``keyframes/<shot>-keyframe-v1.png`` while a rolling wave binds
+    ``real_final_frames/<prev>.png``.  The exact sha256 is the integrity guarantee, so a path difference is accepted
+    when both shas are present and equal; a sha mismatch is still refused by the caller (fleet …0301 焚骨宴 E01
+    VU-003/008/011, 2026-12-04)."""
+    if path == expected_path:
+        return True
+    return bool(sha) and bool(expected_sha) and str(sha) == str(expected_sha)
+
+
 ACCEPTED = "ACCEPTED_BY_LINE_OWNER_ORDER"
 ACCEPTANCE_GATE_ID = "START-FRAME-SEMANTIC-EVIDENCE"
 
@@ -96,7 +109,8 @@ def validate_start_anchor_semantics(
     gaps = _accepted_gaps(contract, None, label=label, unit_id=unit_id,
                           reference_sha=first_reference.get("sha256"))
     flags = gaps.get("flags") or set()
-    if contract.get("reference_path") != first_reference.get("path"):
+    if not same_reference(contract.get("reference_path"), contract.get("reference_sha256"),
+                          first_reference.get("path"), first_reference.get("sha256")):
         raise ValueError(f"{label} reference path does not match the admitted first reference")
     if contract.get("reference_sha256") != first_reference.get("sha256"):
         raise ValueError(f"{label} reference SHA does not match the admitted first reference")
@@ -130,11 +144,8 @@ def validate_start_anchor_semantics(
     if payload.get("status") != contract.get("status"):
         raise ValueError(f"{label} evidence is not PASS")
     _accepted_gaps(contract, payload, label=label, unit_id=unit_id, reference_sha=first_reference.get("sha256"))
-    # A receipt reviewed on a byte-identical copy (keyframes/ vs the tail copy in
-    # real_final_frames/) binds the same image: the exact-SHA check decides.
-    if (payload.get("reference_path") != first_reference.get("path")
-            and (not first_reference.get("sha256")
-                 or payload.get("reference_sha256") != first_reference.get("sha256"))):
+    if not same_reference(payload.get("reference_path"), payload.get("reference_sha256"),
+                          first_reference.get("path"), first_reference.get("sha256")):
         raise ValueError(f"{label} evidence reference path mismatch")
     if payload.get("reference_sha256") != first_reference.get("sha256"):
         raise ValueError(f"{label} evidence reference SHA mismatch")
