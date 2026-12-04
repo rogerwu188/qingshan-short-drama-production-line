@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2701,
+  "file_count": 2703,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -513,7 +513,7 @@
     },
     {
       "path": "lines/nalu/docs/PIPELINE_RUNBOOK.md",
-      "sha256": "2d2644528d88e1752611de5d3c78cc9e4f827ffb87c2188334f681aeb513d978"
+      "sha256": "2d308f42e60497c93b88106041a2a2e7d819100ab5df58382477f26c09974e79"
     },
     {
       "path": "lines/nalu/docs/PORT_PARITY_REPORT.md",
@@ -693,7 +693,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/av_evidence_pack.py",
-      "sha256": "94846a437580a5564f6156b2a370a6f35b58983f95c31dcd47b969af7b2d7a01"
+      "sha256": "83f7212f9c7171581bf050b535109fedba3fb913f5128f5733a66519d63e3ab0"
     },
     {
       "path": "lines/nalu/runtime/tools/batch_preauthorization.py",
@@ -753,7 +753,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/camera_motion_metrics.py",
-      "sha256": "577252939f8422a68db822bb37db859571a981929c1fedfeddf6aafdf2e70314"
+      "sha256": "71626dbdd87786566a58f620f2557d9554c9333c15e2dde6de5f8cf1e3e26fc7"
     },
     {
       "path": "lines/nalu/runtime/tools/camera_move_lint.py",
@@ -773,7 +773,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/clip_lockoff_stabilize.py",
-      "sha256": "b2960c3215a0cd95db56f746997ffa718d93df0efddfec5dafbce147d554f854"
+      "sha256": "92faf9327f78995d420cba7932917aac125d83f87d8e70dbe16f3b733f2fea8d"
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
@@ -797,7 +797,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/final_audience_review.py",
-      "sha256": "af4647173741b01cbaa6c31d7f29ed288c1c55c833b9d474e86c0fe12dc412de"
+      "sha256": "9ffc829a72f3ad0f494e0edb1b266f9065ecc55e52eb666626ac980f931a8451"
     },
     {
       "path": "lines/nalu/runtime/tools/final_cut_audio_bed.py",
@@ -849,7 +849,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/keyframe_q1_builder.py",
-      "sha256": "1933d82c122defd889ba1cdee9bc21013242ba13823d37989ae92ef7ad20aef2"
+      "sha256": "db34f5c87c29d2ef5068247052d8aa25e0d1b34f04ed8adda8c9f419a8492fa8"
     },
     {
       "path": "lines/nalu/runtime/tools/knowledge_sync.py",
@@ -900,6 +900,10 @@
       "sha256": "996a75a27c0b91c2c43b2ca6f5b0e8c8be49edd1c9ba6ff7c6d7dbad5fd2c1d7"
     },
     {
+      "path": "lines/nalu/runtime/tools/nalu_lowmem.py",
+      "sha256": "390b1f1c56c086797aba3775ae182d23322d1d80350d70d111b45fe4a1ee2370"
+    },
+    {
       "path": "lines/nalu/runtime/tools/nalu_media_tools.py",
       "sha256": "7997f867728846d85797d580366d400a59bfa49dc686d491215e9e50e0cc83ca"
     },
@@ -913,7 +917,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "fa068df484812838aa89c82392a9299d8da80dd9fdf4bf434c9fd47b91547300"
+      "sha256": "abea417cd258f218d62e5c8ac982ee3532914871ca042cc1f90ac25dc7d42ea1"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -973,7 +977,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/post_generation_qa_runner.py",
-      "sha256": "fbae7325f20850370e2961bd30acf0ea9b2da99ff4ce3e3eba8cf1ef58eecee4"
+      "sha256": "fed6917afe1a80452dbedbfd0ecdb5e5b700bde30e06e31c0e2a4c8b4e6eb496"
     },
     {
       "path": "lines/nalu/runtime/tools/prompt_batch_finalize.py",
@@ -1013,7 +1017,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/review_fill/asr_units.py",
-      "sha256": "ab49421b8fba798269117f3ca7fab8e00f04b2f2e7682ad19352e80d1d92773b"
+      "sha256": "ac3f00270f890af1b215a4b2c4075aafa6606fe572a88f4a68bbf10565ebd3d8"
     },
     {
       "path": "lines/nalu/runtime/tools/review_fill/contact_sheet.py",
@@ -1121,7 +1125,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/video_q2_builder.py",
-      "sha256": "74cf3a8b1fb70cff9074ef828bac7906ef8e9be3ca3a783c3f263912c1a98c18"
+      "sha256": "ac66f2539b41a31af56b5b51f78dc13e01ebe581b4d4d7993ff60f5667011419"
     },
     {
       "path": "lines/nalu/runtime/tools/visual_review_policy.py",
@@ -1129,7 +1133,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/vlm_review_protocol.py",
-      "sha256": "57391852ae2f7e4ad748bdee1d9edcfa48244ef9100f3c11b36b7ee1348ede8f"
+      "sha256": "1b91194349ec65f36ae1ed50024fcf47625a9dcf491231c0838975f87427d519"
     },
     {
       "path": "lines/nalu/runtime/tools/voice_gender.py",
@@ -4925,7 +4929,7 @@
     },
     {
       "path": "tools/final_cut_audience_detectors.py",
-      "sha256": "bf99f17d5d8971f77b3c7920db16546bfe237a60a4b31cb55453952b5913779d"
+      "sha256": "032f828e0ae81fb8c25047c433c1e893b208b120e927251c0ebeef9ad203803c"
     },
     {
       "path": "tools/final_cut_audience_gate.py",
@@ -6177,7 +6181,7 @@
     },
     {
       "path": "tools/qa_bgm_candidates.py",
-      "sha256": "35c82473823f40783d0c8bcd04d72a90fb47feb95a46763a116200ea273c3f9b"
+      "sha256": "f390440124e0117dee2acba4bbf3b29974cbb09449de4a3427bca53e6a6d92cf"
     },
     {
       "path": "tools/qa_e19r_multimodal_binding_batch.py",
@@ -6521,7 +6525,7 @@
     },
     {
       "path": "tools/render_portable_timeline.py",
-      "sha256": "5a53df19dd7c226f4b3ff669eb2c0e39b4ad306dec1000f7818d65f8b8b493e6"
+      "sha256": "431a805e001e6601eec822ae60ce7cce67d79d3d6e4de022630ee998b06790b3"
     },
     {
       "path": "tools/render_qa_e40_u05_v4_local_authority.py",
@@ -6985,7 +6989,7 @@
     },
     {
       "path": "tools/source_video_dialogue_gate.py",
-      "sha256": "bb4ae250171fea48861fd371137198cc21a55e9bd67be7721514c6bcda4226db"
+      "sha256": "e91212e7231a44731126923a9987c74bb950ab2b4ebf8a67444186bf15a17c47"
     },
     {
       "path": "tools/spatial_dialogue_contract.py",
@@ -9122,6 +9126,10 @@
     {
       "path": "tools/tests/test_nalu_llm_cost_cuts.py",
       "sha256": "bf254474fc0fe058deb5c077dc58ccb0085f4e4c88f774d74d0ef43107b3bf5c"
+    },
+    {
+      "path": "tools/tests/test_nalu_lowmem.py",
+      "sha256": "88b3b92e7e88d7dd4a0a7a2e5671f0c1c867c2ce96c4d1ba0683dd722ed620aa"
     },
     {
       "path": "tools/tests/test_nalu_media_tools.py",

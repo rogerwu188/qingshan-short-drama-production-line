@@ -380,4 +380,11 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    try:  # low-memory boxes (nalu_lowmem): one heavy QA process at a time; never blocks a tool from running
+        import sys as _s
+        _s.path.append(str(Path(__file__).resolve().parents[1] / "lines/nalu/runtime/tools"))
+        import nalu_lowmem as _lowmem
+        _lowmem.hold_for_process("source_video_dialogue_gate")
+    except Exception:  # noqa: BLE001
+        pass
     raise SystemExit(main())

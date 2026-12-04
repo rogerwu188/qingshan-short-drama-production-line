@@ -3,6 +3,11 @@
 import argparse, glob, json, os
 ap = argparse.ArgumentParser(); ap.add_argument("--videos", required=True); ap.add_argument("--out", required=True); ap.add_argument("--units", default="")
 a = ap.parse_args()
+try:  # low-memory boxes (nalu_lowmem): one heavy QA process at a time; never blocks the tool from running
+    import sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    import nalu_lowmem; nalu_lowmem.hold_for_process("asr_units")
+except Exception:
+    pass
 from faster_whisper import WhisperModel
 m = WhisperModel("small", device="cpu", compute_type="int8")
 vids = sorted(glob.glob(os.path.join(a.videos, "*.mp4")))

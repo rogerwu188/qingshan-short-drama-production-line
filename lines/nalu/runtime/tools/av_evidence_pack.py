@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import nalu_lowmem as _lowmem  # noqa: E402 -- same directory
 
 SCHEMA = "nalu.av_evidence_pack.v1"
 AUTHORITY = "ADVISORY_NOT_A_GATE: leads for the final reviewers, measured locally for free"
@@ -155,10 +156,27 @@ def probe(video: Path) -> dict[str, Any]:
             "duration": float((data.get("format") or {}).get("duration") or 0.0)}
 
 
-def iter_frames(video: Path, fps: float, width: int, height: int) -> Iterable[tuple[float, Any]]:
-    """(t, BGR uint8 frame) at ``fps`` through one ffmpeg pipe."""
+def scan_size(width: int, height: int, max_short_edge: int | None) -> tuple[int, int]:
+    """Frame size the scan decodes at: the native size, or (low-memory mode) scaled down to ``max_short_edge``p
+    (720p: our 720x1280 finals and the native 768p/480p H3 clips pass through unscaled -- measured on 0899 E24, a
+    405x720 scan moved burned-text windows and pushed two cast clusters over the look-alike line, so nothing
+    smaller than 720p is scanned; the saving comes from one model per process, not from pixels)."""
+    if not max_short_edge or min(width, height) <= max_short_edge:
+        return width, height
+    k = max_short_edge / min(width, height)
+    return max(2, int(round(width * k / 2)) * 2), max(2, int(round(height * k / 2)) * 2)
+
+
+def iter_frames(video: Path, fps: float, width: int, height: int, *, native: tuple[int, int] | None = None,
+                threads: int | None = None) -> Iterable[tuple[float, Any]]:
+    """(t, BGR uint8 frame of ``width`` x ``height``) at ``fps`` through one ffmpeg pipe; ffmpeg scales when
+    ``native`` (the probed size) differs from ``width`` x ``height`` (:func:`scan_size`)."""
     import numpy as np  # noqa: PLC0415
-    proc = subprocess.Popen([ffmpeg_bin(), "-v", "error", "-i", str(video), "-vf", f"fps={fps}",
+    vf = f"fps={fps}"
+    if native and tuple(native) != (width, height):
+        vf += f",scale={width}:{height}:flags=area"
+    proc = subprocess.Popen([ffmpeg_bin(), "-v", "error", *(["-threads", str(threads)] if threads else []),
+                             "-i", str(video), "-vf", vf, *(["-threads", str(threads)] if threads else []),
                              "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], stdout=subprocess.PIPE)
     size = width * height * 3
     index = 0
@@ -629,23 +647,64 @@ def lineup_sheet(faces: list[dict[str, Any]], analysis: dict[str, Any], out: Pat
     return str(out)
 
 
-def _insightface_detector() -> Callable[[Any], list[dict[str, Any]]] | None:
+def _insightface_detector(min_w: float = FACE_MIN_W, lean: bool = False) -> Callable[[Any], list[dict[str, Any]]] | None:
+    """InsightFace buffalo_l.  ``lean`` (low-memory mode) loads only the detector and the ArcFace recogniser -- the
+    pack reads bbox, det_score and normed_embedding; the 3D/2D landmark and gender-age models (~150 MB of weights)
+    change none of them."""
     try:
         from insightface.app import FaceAnalysis  # noqa: PLC0415
     except Exception:  # noqa: BLE001
         return None
-    app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
-    app.prepare(ctx_id=-1, det_size=(640, 640))
+    app = _lean_face_app() if lean else None
+    if app is None:
+        app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
+        app.prepare(ctx_id=-1, det_size=(640, 640))
 
     def detect(frame: Any) -> list[dict[str, Any]]:
         out = []
         for f in app.get(frame):
             x1, y1, x2, y2 = [int(v) for v in f.bbox]
-            if x2 - x1 < FACE_MIN_W or float(f.det_score) < FACE_MIN_SCORE:
+            if x2 - x1 < min_w or float(f.det_score) < FACE_MIN_SCORE:
                 continue
             out.append({"bbox": [x1, y1, x2, y2], "emb": [float(v) for v in f.normed_embedding]})
         return out
     return detect
+
+
+class _LeanFaceApp:
+    """FaceAnalysis.get() with just the SCRFD detector and the ArcFace recogniser of buffalo_l.  FaceAnalysis opens
+    every model of the pack (filtering by allowed_modules only after loading): ~0.7 GB transient on load."""
+
+    def __init__(self, det: Any, rec: Any) -> None:
+        self.det, self.rec = det, rec
+
+    def get(self, img: Any) -> list[Any]:
+        from insightface.app.common import Face  # noqa: PLC0415
+        bboxes, kpss = self.det.detect(img, max_num=0, metric="default")
+        out = []
+        for i in range(bboxes.shape[0]):
+            face = Face(bbox=bboxes[i, 0:4], kps=None if kpss is None else kpss[i], det_score=bboxes[i, 4])
+            self.rec.get(img, face)
+            out.append(face)
+        return out
+
+
+def _lean_face_app() -> Any:
+    try:
+        from insightface import model_zoo  # noqa: PLC0415
+        root = Path(os.environ.get("INSIGHTFACE_HOME") or "~/.insightface").expanduser() / "models" / "buffalo_l"
+        det_path, rec_path = root / "det_10g.onnx", root / "w600k_r50.onnx"
+        if not (det_path.is_file() and rec_path.is_file()):
+            return None
+        det = model_zoo.get_model(str(det_path), providers=["CPUExecutionProvider"])
+        det.prepare(ctx_id=-1, input_size=(640, 640), det_thresh=0.5)
+        rec = model_zoo.get_model(str(rec_path), providers=["CPUExecutionProvider"])
+        rec.prepare(ctx_id=-1)
+        if getattr(det, "taskname", "") != "detection" or getattr(rec, "taskname", "") != "recognition":
+            return None
+        return _LeanFaceApp(det, rec)
+    except Exception:  # noqa: BLE001 -- fall back to the full FaceAnalysis
+        return None
 
 
 def caption_language(text: str) -> str:
@@ -787,6 +846,152 @@ def bgm_from_reports(measured: dict[str, Any]) -> dict[str, Any]:
                          for r in measured.get("flagged") or []][:20]}
 
 
+def _release_memory() -> None:
+    """Drop freed model sessions and hand the heap back to the OS (glibc keeps freed arenas otherwise)."""
+    import gc  # noqa: PLC0415
+    gc.collect()
+    if not sys.platform.startswith("linux"):
+        return
+    try:
+        import ctypes  # noqa: PLC0415
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+class _ScanAcc:
+    """What the frame scan accumulates (picklable: a low-memory pass returns it from its own process)."""
+
+    def __init__(self) -> None:
+        self.burned_hits: list[tuple[float, str, float, float]] = []
+        self.stacked_hits: list[tuple[float, dict[str, Any]]] = []
+        self.lone_hits: list[float] = []
+        self.bands_by_t: list[tuple[float, dict[str, float]]] = []
+        self.faces: list[dict[str, Any]] = []
+        self.frame_count = 0
+        self.errors: dict[str, str] = {}
+        self.face_ran = False
+
+    def merge(self, other: "_ScanAcc") -> None:
+        self.burned_hits += other.burned_hits
+        self.stacked_hits += other.stacked_hits
+        self.lone_hits += other.lone_hits
+        self.bands_by_t += other.bands_by_t
+        self.faces += other.faces
+        self.frame_count += other.frame_count
+        self.errors.update(other.errors)
+        self.face_ran = self.face_ran or other.face_ran
+
+
+def _scan(source: Iterable[tuple[float, Any]], acc: _ScanAcc, *, ocr_fn: Any, face_fn: Any, face_stride: int,
+          scan_w: int, scan_h: int, width: int, height: int, duration: float,
+          caption_at: Callable[[float], str] | None, bands: bool = True) -> Any:
+    """One decode pass: letterbox bands + OCR (when ``bands``) and faces on every ``face_stride``-th frame (bbox in
+    scan pixels).  Returns the face detector (None once it failed)."""
+    geometry = caption_geometry(width, height)
+    for index, (t, frame) in enumerate(source):
+        if bands:
+            acc.frame_count += 1
+            gray = frame.mean(2) if frame.ndim == 3 else frame
+            acc.bands_by_t.append((t, letterbox_bands(gray)))
+        if bands and ocr_fn is not None:
+            try:
+                boxes = ocr_fn(frame)
+            except Exception:  # noqa: BLE001
+                boxes = []
+            try:
+                stack = stacked_rows(boxes, scan_w, scan_h)
+            except Exception:  # noqa: BLE001
+                stack = None
+            if stack:
+                acc.stacked_hits.append((t, stack))
+            caption_rows = []
+            for box, text, score in boxes:
+                geom = box_geometry(box, scan_w, scan_h)
+                kind = (classify_box(t, text, score, geom, duration, caption_at) if geometry is None else
+                        classify_box(t, text, score, geom, duration, caption_at, geometry=geometry))
+                if kind in ("BURNED", "BURNED_LOW_CONFIDENCE"):
+                    acc.burned_hits.append((t, text if kind == "BURNED" else LOWCONF_MARK + text,
+                                            (geom[1] + geom[3]) / 2, geom[3] - geom[1]))
+                elif kind == "OURS":
+                    caption_rows.append(geom)
+            rows_y: list[tuple[float, float, float, float]] = []
+            for geom in sorted(caption_rows, key=lambda g: g[1]):  # one entry per caption row
+                if rows_y and abs((geom[1] + geom[3]) - (rows_y[-1][1] + rows_y[-1][3])) / 2 < 0.012:
+                    prev = rows_y[-1]
+                    rows_y[-1] = (min(prev[0], geom[0]), min(prev[1], geom[1]), max(prev[2], geom[2]),
+                                  max(prev[3], geom[3]))
+                else:
+                    rows_y.append(geom)
+            if lone_row_pixels(gray, rows_y):
+                acc.lone_hits.append(t)
+        if face_fn is not None and index % face_stride == 0 and len(acc.faces) < FACE_MAX:
+            try:
+                for f in face_fn(frame):
+                    x1, y1, x2, y2 = f["bbox"]
+                    crop = frame[max(0, y1):max(0, y2), max(0, x1):max(0, x2)].copy()
+                    acc.faces.append({"t": round(t, 2), "bbox": f["bbox"], "emb": f["emb"],
+                                      "crop": crop if crop.size else None})
+            except Exception as exc:  # noqa: BLE001
+                acc.errors["lookalike_cast"] = f"{type(exc).__name__}:{str(exc)[:120]}"
+                face_fn = None
+    return face_fn
+
+
+def _scan_pass(spec: dict[str, Any], ocr_fn: Any = None, face_fn: Any = None) -> _ScanAcc:
+    """A low-memory pass: ``mode`` "ocr" (bands + OCR) or "face" (faces only, on the 2 fps grid).  Loads its own
+    model unless one is injected; run in a child process by :func:`_run_pass`."""
+    acc = _ScanAcc()
+    width, height, scan_w, scan_h = spec["width"], spec["height"], spec["scan_w"], spec["scan_h"]
+    frames = spec.get("frames")
+    face_pass = spec["mode"] == "face"
+    if face_pass:
+        if face_fn is None:
+            try:
+                face_fn = _insightface_detector(min_w=FACE_MIN_W * scan_w / width, lean=True)
+            except Exception as exc:  # noqa: BLE001
+                face_fn, acc.errors["lookalike_cast"] = None, f"{type(exc).__name__}:{str(exc)[:120]}"
+            if face_fn is None:
+                acc.errors.setdefault("lookalike_cast", "INSIGHTFACE_UNAVAILABLE")
+                return acc
+    elif ocr_fn is None:
+        ocr_fn = _rapidocr(spec["lang"])
+        if ocr_fn is None:
+            acc.errors["burned_text"] = "RAPIDOCR_UNAVAILABLE"
+    # the face pass decodes the same SCAN_FPS grid and looks at every FACE_EVERY-th frame (an fps=2 decode picks
+    # slightly different source frames)
+    source = frames if frames is not None else iter_frames(Path(spec["video"]), SCAN_FPS, scan_w, scan_h,
+                                                           native=(width, height), threads=spec.get("threads"))
+    try:
+        face_fn = _scan(source, acc, ocr_fn=None if face_pass else ocr_fn, face_fn=face_fn,
+                        face_stride=FACE_EVERY, scan_w=scan_w, scan_h=scan_h, width=width,
+                        height=height, duration=spec["duration"], caption_at=caption_lookup(spec["captions"]),
+                        bands=not face_pass)
+    except Exception as exc:  # noqa: BLE001
+        acc.errors["video_decode"] = f"{type(exc).__name__}:{str(exc)[:160]}"
+    acc.face_ran = face_pass and face_fn is not None
+    return acc
+
+
+def _run_pass(spec: dict[str, Any], *, ocr_fn: Any = None, face_fn: Any = None, isolated: bool) -> _ScanAcc:
+    """Run :func:`_scan_pass` in a fresh spawned process (its models die with it) when ``isolated``; in-process
+    otherwise (injected detectors, tests) or when the child cannot start."""
+    if isolated and str(os.environ.get("NALU_SCAN_IN_PROCESS") or "").strip().lower() not in ("1", "true", "yes"):
+        try:
+            import multiprocessing as _mp  # noqa: PLC0415
+            from concurrent.futures import ProcessPoolExecutor  # noqa: PLC0415
+            with ProcessPoolExecutor(max_workers=1, mp_context=_mp.get_context("spawn")) as pool:
+                return pool.submit(_scan_pass, {**spec, "frames": None}).result()
+        except Exception as exc:  # noqa: BLE001 -- e.g. an OOM-killed child: the component is left out (advisory)
+            acc = _ScanAcc()
+            key = "lookalike_cast" if spec["mode"] == "face" else "burned_text"
+            acc.errors[key] = f"ISOLATED_PASS_FAILED:{type(exc).__name__}:{str(exc)[:120]}"
+            return acc
+    acc = _scan_pass(spec, ocr_fn=ocr_fn, face_fn=face_fn)
+    _release_memory()
+    return acc
+
+
 # ------------------------------------------------------------------------------------------------ build
 def build(video: Path, *, shots: list[dict[str, Any]] | None = None, asr: Any = None,
           ass_text: str | None = None, render_style: str | None = None, bgm_measurement: dict[str, Any] | None = None,
@@ -813,75 +1018,49 @@ def build(video: Path, *, shots: list[dict[str, Any]] | None = None, asr: Any = 
     reference_text = "".join(r["text"] for r in rows) + "".join(c["text"] for c in captions)
     anime = str(render_style or "").lower() == "anime"
     caption_at = caption_lookup(captions)
-    if ocr_fn is None:
-        ocr_fn = _rapidocr(caption_language("".join(c["text"] for c in captions)))
+    # low-memory mode (nalu_lowmem, cluster 2 2026-12-04): frames scanned at <= 720p (scan_size); OCR and
+    # faces run in two decode passes, each in its own short-lived process, so the OCR and face models are never
+    # resident together and each is really freed (glibc keeps a freed ORT heap otherwise)
+    lowmem = _lowmem.enabled() and (frames is None or isinstance(frames, (list, tuple)))
+    scan_w, scan_h = scan_size(width, height, _lowmem.scan_max_short_edge() if frames is None else None)
+    scale = scan_w / width
+    acc = _ScanAcc()
+    if lowmem:
+        spec = {"video": str(video), "width": width, "height": height, "scan_w": scan_w, "scan_h": scan_h,
+                "duration": duration, "captions": captions, "lang": caption_language("".join(c["text"] for c in captions)),
+                "threads": _lowmem.ffmpeg_threads(), "frames": frames}
+        own_face = face_fn is None and not anime
+        acc.merge(_run_pass({**spec, "mode": "ocr"}, ocr_fn=ocr_fn, face_fn=None if own_face else face_fn,
+                            isolated=ocr_fn is None and frames is None))
+        if own_face:
+            acc.merge(_run_pass({**spec, "mode": "face"}, isolated=frames is None))
+        errors.update(acc.errors)
+        face_ran = acc.face_ran or (face_fn is not None and not own_face)
+    else:
         if ocr_fn is None:
-            errors["burned_text"] = "RAPIDOCR_UNAVAILABLE"
-    if face_fn is None and not anime:
+            ocr_fn = _rapidocr(caption_language("".join(c["text"] for c in captions)))
+            if ocr_fn is None:
+                errors["burned_text"] = "RAPIDOCR_UNAVAILABLE"
+        if face_fn is None and not anime:
+            try:
+                face_fn = _insightface_detector()
+            except Exception as exc:  # noqa: BLE001
+                face_fn, errors["lookalike_cast"] = None, f"{type(exc).__name__}:{str(exc)[:120]}"
+            if face_fn is None:
+                errors.setdefault("lookalike_cast", "INSIGHTFACE_UNAVAILABLE")
         try:
-            face_fn = _insightface_detector()
+            face_fn = _scan(frames if frames is not None else iter_frames(video, SCAN_FPS, width, height),
+                            acc, ocr_fn=ocr_fn, face_fn=face_fn, face_stride=FACE_EVERY, scan_w=width,
+                            scan_h=height, width=width, height=height, duration=duration, caption_at=caption_at)
         except Exception as exc:  # noqa: BLE001
-            face_fn, errors["lookalike_cast"] = None, f"{type(exc).__name__}:{str(exc)[:120]}"
-        if face_fn is None:
-            errors.setdefault("lookalike_cast", "INSIGHTFACE_UNAVAILABLE")
-
-    burned_hits: list[tuple[float, str, float, float]] = []
-    stacked_hits: list[tuple[float, dict[str, Any]]] = []
-    lone_hits: list[float] = []
-    bands_by_t: list[tuple[float, dict[str, float]]] = []
-    faces: list[dict[str, Any]] = []
-    frame_count = 0
-    try:
-        for index, (t, frame) in enumerate(frames if frames is not None else
-                                           iter_frames(video, SCAN_FPS, width, height)):
-            frame_count += 1
-            gray = frame.mean(2) if frame.ndim == 3 else frame
-            bands_by_t.append((t, letterbox_bands(gray)))
-            if ocr_fn is not None:
-                try:
-                    boxes = ocr_fn(frame)
-                except Exception:  # noqa: BLE001
-                    boxes = []
-                try:
-                    stack = stacked_rows(boxes, width, height)
-                except Exception:  # noqa: BLE001
-                    stack = None
-                if stack:
-                    stacked_hits.append((t, stack))
-                caption_rows = []
-                for box, text, score in boxes:
-                    geom = box_geometry(box, width, height)
-                    kind = (classify_box(t, text, score, geom, duration, caption_at)
-                            if caption_geometry(width, height) is None else
-                            classify_box(t, text, score, geom, duration, caption_at,
-                                         geometry=caption_geometry(width, height)))
-                    if kind in ("BURNED", "BURNED_LOW_CONFIDENCE"):
-                        burned_hits.append((t, text if kind == "BURNED" else LOWCONF_MARK + text,
-                                            (geom[1] + geom[3]) / 2, geom[3] - geom[1]))
-                    elif kind == "OURS":
-                        caption_rows.append(geom)
-                rows_y: list[tuple[float, float, float, float]] = []
-                for geom in sorted(caption_rows, key=lambda g: g[1]):  # one entry per caption row
-                    if rows_y and abs((geom[1] + geom[3]) - (rows_y[-1][1] + rows_y[-1][3])) / 2 < 0.012:
-                        prev = rows_y[-1]
-                        rows_y[-1] = (min(prev[0], geom[0]), min(prev[1], geom[1]), max(prev[2], geom[2]),
-                                      max(prev[3], geom[3]))
-                    else:
-                        rows_y.append(geom)
-                if lone_row_pixels(gray, rows_y):
-                    lone_hits.append(t)
-            if face_fn is not None and index % FACE_EVERY == 0 and len(faces) < FACE_MAX:
-                try:
-                    for f in face_fn(frame):
-                        x1, y1, x2, y2 = f["bbox"]
-                        crop = frame[max(0, y1):max(0, y2), max(0, x1):max(0, x2)].copy()
-                        faces.append({"t": round(t, 2), "bbox": f["bbox"], "emb": f["emb"],
-                                      "crop": crop if crop.size else None})
-                except Exception as exc:  # noqa: BLE001
-                    errors["lookalike_cast"] = f"{type(exc).__name__}:{str(exc)[:120]}"
-                    face_fn = None
-    except Exception as exc:  # noqa: BLE001
-        errors["video_decode"] = f"{type(exc).__name__}:{str(exc)[:160]}"
+            errors["video_decode"] = f"{type(exc).__name__}:{str(exc)[:160]}"
+        errors.update(acc.errors)
+        face_ran = face_fn is not None
+    burned_hits, stacked_hits, lone_hits = acc.burned_hits, acc.stacked_hits, acc.lone_hits
+    bands_by_t, faces, frame_count = acc.bands_by_t, acc.faces, acc.frame_count
+    if scale != 1:
+        for f in faces:
+            f["bbox"] = [int(round(v / scale)) for v in f["bbox"]]
 
     pack: dict[str, Any] = {"schema": SCHEMA, "authority": AUTHORITY, "episode": episode,
                             "media_sha256": media_sha256, "video": str(video),
@@ -925,7 +1104,7 @@ def build(video: Path, *, shots: list[dict[str, Any]] | None = None, asr: Any = 
     if anime:
         pack["lookalike_cast"] = {"status": "NOT_APPLICABLE", "reason": "RENDER_STYLE_ANIME: InsightFace cannot "
                                   "separate anime characters; the video reviewer judges it"}
-    elif face_fn is not None or faces:
+    elif face_ran or faces:
         analysis = lookalike_analysis(faces)
         sheet = lineup_sheet(faces, analysis, (out_dir or video.parent) / f"{episode or video.stem}_CAST_LINEUP.jpg") \
             if faces else None

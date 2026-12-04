@@ -454,6 +454,12 @@ def main(argv: list[str] | None = None) -> int:
 
     measured: dict[str, dict[str, Any]] = {}
     todo = [(uid, path) for uid, path in clips if path.is_file()]
+    try:  # low-memory boxes (nalu_lowmem): a hand-run --workers N is capped too (each worker is 0.7-1.1 GB)
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import nalu_lowmem as _lowmem  # noqa: PLC0415
+        args.workers = _lowmem.cap_workers(args.workers)
+    except ImportError:
+        pass
     if args.workers > 1 and len(todo) > 1:
         from concurrent.futures import ProcessPoolExecutor
         with ProcessPoolExecutor(max_workers=args.workers) as pool:
@@ -517,4 +523,6 @@ def unit_has_dialogue(unit: dict[str, Any]) -> bool:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import nalu_lowmem as _lowmem  # noqa: E402 -- low-memory boxes: one heavy QA process at a time
+    with _lowmem.heavy_qa_lock("camera_motion_metrics"):
+        sys.exit(main())

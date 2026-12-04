@@ -1435,3 +1435,26 @@ clips for burned text and makes 4 fps contact sheets.  One iteration is minutes 
   (its pictures / voices / duration come with the prompt).  Fixture: `tools/tests/fixtures/scene_chunk_e20`.
 * Prompt-format A/B: a per-arm `LAB.json` may set `"h3_prompt_format": "OFFICIAL_REF_V1" | "DIRECTOR_V2"`;
   official-format round 2026-11-27 in `~/nalu_lab/perf_lab/OFFICIAL_FORMAT_AB.md` (K177).
+
+## Low-memory mode — `NALU_LOWMEM` (cluster 2, 2026-12-04)
+Cluster-2 boxes run the line in `nalu.slice` (MemoryMax=2800M, MemorySwapMax=512M, owner's terms).  S7 was OOM-killed
+10 times on the ROAN canary: stabiliser / camera-metrics pools (3 workers, 2.0–2.6 GB), the assembly concat ffmpeg
+(1.6 GB, 268 threads) and `final_audience_review.py prepare` (RapidOCR + InsightFace in one process, 2.55–2.7 GB).
+`lines/nalu/runtime/tools/nalu_lowmem.py` is ON with `NALU_LOWMEM=1` or automatically when the process's cgroup-v2
+`memory.max` (any ancestor) is < 4 GiB; `NALU_LOWMEM=0` forces it off.  Big boxes are unchanged.
+* camera_motion_metrics / clip_lockoff_stabilize: 1 worker (no "at least 4" floor); `NALU_CAMERA_WORKERS` overrides
+  everywhere; a hand-run `--workers N` is capped too.
+* `tools/render_portable_timeline.py`: `-threads 2` on every decoder, the filter graph and the encoder
+  (`NALU_FFMPEG_THREADS` overrides).
+* `av_evidence_pack.py`: OCR pass and face pass each in its own spawned process (models really freed), lean
+  InsightFace (detector + ArcFace only), scan capped at 720p (`NALU_SCAN_MAX_SHORT_EDGE`; our 720x1280 finals and
+  the 768p/480p H3 clips are not scaled — a 405x720 scan moved burned-text windows and look-alike scores on 0899
+  E24).  Findings on 0899 E24 identical to the one-process scan.
+* Heavy-QA lock (flock, `<runtime>/runtime/.nalu_heavy_qa.lock`, `NALU_HEAVY_QA_LOCK` overrides): one >= 0.7 GB QA
+  process at a time — vlm_review request/submit, video_q2 prepare/build, keyframe_q1 build/ocr/identity,
+  post_generation_qa run/technical, final_audience_review prepare/submit, asr_units, source_video_dialogue_gate,
+  final_cut_audience_detectors, qa_bgm_candidates, stabiliser, camera metrics, and the pipeline's in-process S7 /
+  V.O. whisper.  Pipeline and Codex subthread take the same lock.  Waiters wait (a line a minute on stderr); a
+  child of the holder runs through; after `NALU_HEAVY_QA_LOCK_MAX_WAIT_S` (default 7200, 0 = forever) a waiter runs
+  anyway rather than fail.
+* Box env: `/etc/nalu-line.env` carries `NALU_LOWMEM=1` (jump `/root/nalu-deploy/box_setup.sh lowmem`).

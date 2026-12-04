@@ -43,6 +43,7 @@ import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (e
 import nalu_series_scope as _scope  # per-episode asset-library / registry scope (Roger 2026-09-18, E59)
 import materialize_paid_authorization as _paid_order
 import nalu_media_tools as _media
+import nalu_lowmem as _lowmem  # small boxes: 1 camera worker, ffmpeg -threads 2, one heavy QA process at a time
 import nalu_policy_profile as _policy
 import roger_gate_acceptance as _rga
 import nalu_tail_ad_opt_in as _tail_ad_optin
@@ -4500,6 +4501,11 @@ def voice_over_minimum_recall() -> float:
 
 def voice_over_asr(wav: Path, text: str, language: str) -> dict[str, Any]:
     """Free faster-whisper check of one V.O. wav (same model/settings/recall as source_video_dialogue_gate)."""
+    with _lowmem.heavy_qa_lock("nalu_pipeline:voice_over_asr"):
+        return _voice_over_asr(wav, text, language)
+
+
+def _voice_over_asr(wav: Path, text: str, language: str) -> dict[str, Any]:
     import source_video_dialogue_gate as _svdg  # noqa: PLC0415 - engine tools/ is on sys.path
     from faster_whisper import WhisperModel  # type: ignore  # noqa: PLC0415
     model = WhisperModel(_whisper_model_name(language), device="cpu", compute_type="int8")
@@ -12177,8 +12183,12 @@ def s7_asr_model() -> str:
 
 
 def _camera_workers(ctx: Ctx) -> int:
+    """camera_motion_metrics / clip_lockoff_stabilize pool size.  Big boxes: cpu-1, at least 4, at most 8 (unchanged).
+    Low-memory mode (nalu_lowmem, cluster 2 2026-12-04: 3 workers x 0.7-1.1 GB OOM-killed S7): 1, no floor;
+    NALU_CAMERA_WORKERS overrides both."""
     import os as _os
-    return max(1, min(8, (_os.cpu_count() or 2) - 1, max(int(getattr(ctx, "max_parallel", 1) or 1), 4)))
+    return _lowmem.camera_workers(
+        max(1, min(8, (_os.cpu_count() or 2) - 1, max(int(getattr(ctx, "max_parallel", 1) or 1), 4))))
 
 
 def s7_camera_stabilize(ctx: Ctx, res: StageResult) -> Path | None:
@@ -14269,6 +14279,12 @@ def transcribe_units(ctx: Ctx, media_dir: Path, episode: str, *,
     clips = sorted(media_dir.glob(f"{episode}-VU-*.mp4"))
     if not clips:
         return {}
+    with _lowmem.heavy_qa_lock("nalu_pipeline:s7_asr"):
+        return _transcribe_units(WhisperModel, clips, ctx, words=words)
+
+
+def _transcribe_units(WhisperModel: Any, clips: list[Path], ctx: Ctx, *,  # noqa: N803
+                      words: bool) -> dict[str, list[dict[str, Any]]]:
     model = WhisperModel(_whisper_model_name(ctx_language(ctx)), device="cpu", compute_type="int8")
 
     def _one(mp4: Path) -> list[dict[str, Any]]:
