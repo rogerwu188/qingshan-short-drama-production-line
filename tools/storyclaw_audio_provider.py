@@ -344,6 +344,9 @@ def list_speech_voices() -> dict[str, Any]:
             "gender": row.get("gender"),
             "age": row.get("age"),
             "language": row.get("language"),
+            # the provider's own timbre description (「老年女性声线，音色偏高，带明显沙哑…」): casting by the
+            # character's voice persona reads it (lines/nalu/runtime/tools/voice_persona.py, owner 2026-12-04)
+            **({"description": str(row["prompt"]).strip()[:400]} if str(row.get("prompt") or "").strip() else {}),
         })
     return {
         "ok": bool(voices),

@@ -40,6 +40,7 @@ import json
 import math
 import os
 import re
+import sys
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -924,9 +925,46 @@ def delivery_sentence(perf: Any) -> str:
 _AGE = re.compile(r"(\d{1,2})\s*[-–—~～至到]\s*(\d{1,2})")
 
 
+def _persona_module():
+    """lines/nalu/runtime/tools/voice_persona.py, or None where it is not shipped."""
+    try:
+        import voice_persona as module  # type: ignore
+        return module
+    except ModuleNotFoundError:
+        runtime_tools = Path(__file__).resolve().parents[1] / "lines/nalu/runtime/tools"
+        if runtime_tools.is_dir() and str(runtime_tools) not in sys.path:
+            sys.path.append(str(runtime_tools))
+        try:
+            import voice_persona as module  # type: ignore
+            return module
+        except ModuleNotFoundError:  # pragma: no cover
+            return None
+
+
+def _entity(unit: dict[str, Any], cid: str) -> dict[str, Any]:
+    return next((r for r in unit.get("character_entities") or []
+                 if isinstance(r, dict) and str(r.get("character_id") or "") == str(cid)), {})
+
+
+def persona_words(unit: dict[str, Any], cid: str) -> str:
+    """The speaker's voice persona in English ("low, hoarse and rasping, slow and venomous, a sneer under every
+    word"; owner 2026-12-04, 焚骨宴 E01) -- "" when the character has none, or is the active ROAN job's host (the host's
+    own voice is the timbre: VOICE-CONSENT-1)."""
+    vp = _persona_module()
+    if vp is None:
+        return ""
+    row = next((r for r in unit.get("character_entities") or []
+                if isinstance(r, dict) and str(r.get("character_id") or "") == str(cid)), {})
+    words = vp.prompt_words(row)
+    if words and str(cid) in vp.host_character_ids():
+        return ""
+    return words
+
+
 def voice_words(unit: dict[str, Any], cid: str) -> str:
-    """"a 45-to-55-year-old man's voice" (gender + the registered apparent age) for a speaker -- the same words in
-    every chunk of the episode; "" when neither is known."""
+    """"a 45-to-55-year-old man's voice" (gender + the registered apparent age) for a speaker, followed by the
+    character's voice persona when the series bible gives one -- the same words in every chunk of the episode; ""
+    when nothing is known."""
     try:
         gender = _v2().speaker_voice_gender(unit, cid)
     except Exception:  # noqa: BLE001
@@ -935,13 +973,17 @@ def voice_words(unit: dict[str, Any], cid: str) -> str:
                 if isinstance(r, dict) and str(r.get("character_id") or "") == str(cid)), {})
     age = _AGE.search(str(row.get("apparent_age_range") or ""))
     noun = "woman" if gender == "female" else "man" if gender == "male" else ""
+    persona = persona_words(unit, cid)
+    tail = f", {persona}" if persona else ""
     if age and noun:
         lo, hi = int(age.group(1)), int(age.group(2))
         if lo < 18:
             noun = "girl" if noun == "woman" else "boy"
         article = "an" if lo in (8, 11, 18) or 80 <= lo <= 89 else "a"
-        return f"{article} {lo}-to-{hi}-year-old {noun}'s voice"
-    return f"a {noun}'s voice" if noun else ""
+        return f"{article} {lo}-to-{hi}-year-old {noun}'s voice{tail}"
+    if noun:
+        return f"a {noun}'s voice{tail}"
+    return f"a voice that is {persona}" if persona else ""
 
 
 def _labels(unit: dict[str, Any], plan: dict[str, Any], ids: Iterable[str]) -> dict[str, str]:
@@ -1226,6 +1268,9 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             if dialogue and sid in cp.speaker_ids:
                 words = spoken_text(dialogue)
                 delivery = delivery_sentence(perf)
+                vp = _persona_module()
+                if vp is not None:  # the character's attitude leads the line (owner 2026-12-04, 焚骨宴 E01)
+                    delivery = vp.with_attitude(delivery, _entity(unit, sid))
                 audio = next(a["audio"] for a in cp.audios if a["cid"] == sid)
                 if delivery:  # its own sentence (was "speaking His voice drops ..." -- broken English H3 skipped)
                     body.append(delivery)

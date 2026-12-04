@@ -643,6 +643,7 @@ PLANNER_SYSTEM = """你是 NALU 竖屏真人短剧的总编剧（showrunner）�
 6. 结尾停在悬念上（不解决、不抒情），并写清下一集开头怎样兑现它。
 7. 人物数量克制：每集 2–4 个说话角色；不新增没必要的配角；人物名、身份、关系沿用正典。
 8. 不写镜头、机位、台词全文；写的是每集的戏剧骨架，供编剧发挥。
+9. **人物的声音要有特点**（线主 2026-12-04：「狠毒的嬷嬷声音要再狠毒一些，小女孩一开始带着哭腔」）：每集的 voice_notes 给本集每个说话人物一句声音画像（音色、年龄感、质感、惯常态度）和最该听出来的那一下；已有人物沿用正典里的画像。
 
 研报模式工具箱（对标头部短剧，按需使用，每集标出用了哪些）：
 - IDENTITY_GAP 身份信息差：隐藏身份、被错认、观众知道而对手不知道；
@@ -676,7 +677,8 @@ PLANNER_SYSTEM = """你是 NALU 竖屏真人短剧的总编剧（showrunner）�
    "patterns": ["IDENTITY_GAP"],
    "source": {{"chapters": [本集用作素材的原著章号], "events_used": ["用了原著哪些事件（一句一个）"], "compressed_chapters": [被压成一笔带过或跳过、之后不再单独拍的章号]}},
    "inventions": ["原著没有、为戏发明的对峙/交易/揭穿/道具（一句一个）"],
-   "canon_changes": ["本集之后正典的变化：关系、秘密、谁知道什么、谁死了或离开"]
+   "canon_changes": ["本集之后正典的变化：关系、秘密、谁知道什么、谁死了或离开"],
+   "voice_notes": [{{"who": "本集说话的人物", "persona": "这个人的声音听起来什么样：音色、年龄感、质感、惯常态度（如：低哑粗粝的中年妇人嗓，说话慢，字字带冷笑）", "moment": "本集最该听出这一点的那一下（如：小丫鬟一开口就带哭腔）"}}]
   }}
  ],
  "assumptions": ["这版大纲成立的前提（编剧若改动了这些就要重做大纲）"],
@@ -788,6 +790,10 @@ def entry_markdown(e: dict[str, Any]) -> str:
         L.append("- 发明：" + "；".join(str(x) for x in e["inventions"]))
     if e.get("canon_changes"):
         L.append("- 正典变化：" + "；".join(str(x) for x in e["canon_changes"]))
+    voices = [v for v in e.get("voice_notes") or [] if isinstance(v, dict) and v.get("who")]
+    if voices:  # owner 2026-12-04: each speaker's voice persona -> SERIES_CARD voice_persona, the line's 声=
+        L.append("- 人物声音：" + "；".join(f"{v.get('who')}：{v.get('persona', '')}"
+                                          + (f"（{v['moment']}）" if v.get("moment") else "") for v in voices))
     return "\n".join(L)
 
 

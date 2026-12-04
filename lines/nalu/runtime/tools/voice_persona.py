@@ -1,0 +1,415 @@
+#!/usr/bin/env python3
+"""Character voice persona: what a character SOUNDS like, carried from the series bible into casting and the H3 prompt.
+
+Line owner 2026-12-04 (cluster-2 焚骨宴 E01): 「人物说话还有提升空间，更突出角色的特点，比如E01这个老嬷嬷的心狠手辣声音要再
+狠毒一些，小女孩一开始带着哭腔这样的，会更好」.  Measured on that cut: the vicious matron was cast 「坚毅英姿」 (a brisk,
+reliable heroine's voice, F0 ~230 Hz, ~4 chars/s -- not slow, not rough), the frightened 12-year-old 「元气少女」 (bright,
+bubbly; HNR 11 dB, clean, no catch in the voice), and no prompt said anything about either character's voice beyond
+gender + age.  The series card's ``voice`` is the character's *diction* (words, sentence length); nothing described the
+*sound*.
+
+A ``voice_persona`` (SERIES_CARD ``characters[]`` row, or the episode's CAST_PROPS ``cast[]`` row) is one line: timbre,
+age, texture and typical attitude (「低哑粗粝的中年妇人嗓，说话慢，字字带冷笑，狠毒」); ``voice_persona_en`` is its English
+twin (written by the writer, else the screenplay translator, else :func:`fallback_en`).  It is used three ways:
+
+* **casting** (:func:`rank_voices`, :func:`plan_persona_casting`, run free at the start of S4): the provider catalog's
+  name / style / description are matched against the persona's traits (hoarse, low, shrill, cold, vicious, old,
+  child-like, tearful, gentle, bright ...).  A character whose cast voice CONTRADICTS the persona (a venomous matron on a
+  bright heroine voice) is recast to the best-fitting unused voice of the same gender -- only while the character has
+  no locked voice and no reference was generated for it yet, so it never costs a credit and never changes a voice the
+  audience has already heard;
+* **the H3 prompt** (h3_scene_chunk / h3_director_prompt_v2): every chunk names the voice in the same words, gender +
+  age + persona ("a 45-to-52-year-old woman's voice, low, hoarse and rasping, slow and venomous, a sneer under every
+  word") -- the drift fix of #405 keeps holding because the words are identical in every chunk;
+* **the ROAN host** keeps his / her own voice: :func:`host_character_ids` names the host character of an active ROAN
+  job; the persona never reaches that character's casting or timbre words (the per-line Delivery still does).
+
+Pure helpers + one optional runtime lookup (the ROAN host); no network, no credits.  Never a gate.
+"""
+from __future__ import annotations
+
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any, Iterable
+
+SCHEMA = "nalu.voice_persona_check.v1"
+HERE = Path(__file__).resolve().parent
+
+# trait -> (zh / catalog words, English words).  Matched on the persona (zh + en) and on a catalog voice's
+# name + style + description.  Short and concrete: the words casting directors and the Giggle catalog actually use.
+TRAITS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "hoarse": (("沙哑", "嘶哑", "粗粝", "粗哑", "低哑", "哑嗓", "破锣", "烟嗓", "沧桑", "颗粒感", "粗嗓"),
+               ("hoarse", "rasp", "gravel", "husky", "rough", "croak", "smoky")),
+    "low": (("低沉", "低哑", "中低频", "浑厚", "醇厚", "深沉", "沉嗓", "低音", "厚重"),
+            ("low", "deep", "bass", "heavy")),
+    "shrill": (("尖厉", "尖细", "尖利", "尖声", "尖嗓", "高亢", "偏高", "尖刻"),
+               ("shrill", "piercing", "high-pitched", "sharp-voiced", "screech")),
+    "cold": (("冷", "阴冷", "冷厉", "冷硬", "冷峻", "冷艳", "冰冷", "清冷", "冷淡", "冷漠", "冷笑", "冷意"),
+             ("cold", "icy", "chill", "frosty")),
+    "vicious": (("狠毒", "阴狠", "狠辣", "狠厉", "心狠", "恶毒", "毒辣", "老辣", "泼辣", "泼劲", "刻薄", "尖酸", "凶狠",
+                 "暴戾", "阴毒", "狠劲", "阴险", "歹毒", "嚣张", "挑衅", "心机", "反派"),
+                ("venom", "vicious", "cruel", "menac", "sneer", "spite", "malic", "nasty", "sinister", "villain",
+                 "wicked", "poison")),
+    "commanding": (("威严", "压迫", "霸气", "掌控", "强势", "号令", "威而", "严厉"),
+                   ("command", "authorit", "imperious", "domineer", "stern", "overbearing")),
+    "old": (("苍老", "年长", "老年", "老妇", "老妪", "老太", "婆子", "嬷嬷", "老嬷嬷", "老爷子", "奶奶", "老者", "老头", "老翁"),
+            ("old", "elderly", "aged", "crone", "grandmother", "grandfather")),
+    "child": (("稚气", "稚嫩", "童声", "奶气", "孩童", "小女孩", "小姑娘", "小丫头", "小丫鬟", "女童", "男童", "幼", "萌",
+               "未足", "小孩", "少女音", "少年音"),
+              ("child", "childlike", "little girl", "little boy", "small and young", "young girl", "young boy",
+               "thin and young", "kid")),
+    "fragile": (("哭腔", "哽咽", "发颤", "颤抖", "怯", "柔弱", "隐忍", "哀怨", "忧郁", "委屈", "惊恐", "抽噎", "带哭",
+                 "可怜", "胆小", "微颤", "含泪", "泪"),
+                ("tearful", "sob", "trembl", "tremul", "frighten", "fearful", "timid", "fragile", "weep", "whimper",
+                 "quaver", "shaky", "plaintive")),
+    "gentle": (("温柔", "温和", "温暖", "温润", "亲切", "慈爱", "慈祥", "和蔼", "柔和", "治愈", "安抚", "暖心", "宠溺"),
+               ("gentle", "warm", "kind", "tender", "soothing", "caring", "motherly")),
+    "bright": (("明亮", "元气", "活泼", "俏皮", "甜美", "阳光", "灵动", "笑意", "轻快", "活力", "开朗", "爽朗", "清脆",
+                "天真", "甜妹", "可爱"),
+               ("bright", "cheerful", "sweet", "bubbly", "playful", "perky", "sunny", "upbeat", "lively", "chirpy")),
+    "brisk": (("干练", "利落", "果断", "坚定", "坚毅", "英气", "正气", "飒"),
+              ("brisk", "crisp", "decisive", "resolute", "no-nonsense", "heroic")),
+    "slow": (("慢条斯理", "说话慢", "语速慢", "偏慢", "缓慢", "拖长", "越狠越慢", "一字一顿", "慢慢"),
+             ("slow", "drawl", "unhurried", "measured")),
+    "breathy": (("气声", "气息感", "虚弱", "气若游丝", "有气无力", "病弱", "气音"),
+                ("breathy", "whisper", "faint", "weak", "feeble")),
+}
+#: a persona trait the voice must NOT have (a venomous matron on a bright, gentle voice).  Symmetric pairs.
+OPPOSITE: dict[str, tuple[str, ...]] = {
+    "vicious": ("gentle", "bright"),
+    "cold": ("gentle", "bright"),
+    "fragile": ("bright", "commanding", "brisk"),
+    "child": ("old", "low"),
+    "old": ("child",),
+    "hoarse": (),
+    "low": ("child",),
+    "shrill": ("low",),
+    "commanding": ("fragile",),
+    "gentle": ("vicious", "cold"),
+    "bright": ("vicious", "cold", "fragile"),
+    "brisk": ("fragile",),
+    "slow": (),
+    "breathy": ("commanding",),
+}
+#: catalog styles that are announcer / ad voices, not actors (CLAUDE_CODE_PRODUCTION.md 选角规则): never a persona pick
+_ANNOUNCER = re.compile(r"口播|播报|主播|解说|带货|旁白|主持|电台|DJ|赛评|广告|新闻|百科|咨询", re.I)
+#: dialect / regional voices: only when the persona itself asks for an accent
+_DIALECT = re.compile(r"地方特色|粤语|港普|方言|东北|陕西|河南|广西|台湾腔|台式")
+_NEGATION = re.compile(r"(?:不|没有|并不|毫无|无)$")
+
+
+def _clean(value: Any) -> str:
+    return re.sub(r"\s+", " ", str(value or "")).strip()
+
+
+def persona_text(value: Any) -> str:
+    """A persona given as a string, or as a mapping ({timbre, age, texture, attitude, ...}) -> one line."""
+    if isinstance(value, dict):
+        return "；".join(_clean(v) for k, v in value.items() if _clean(v) and not (str(k) == "en" or str(k).endswith("_en")))
+    if isinstance(value, (list, tuple)):
+        return "；".join(_clean(v) for v in value if _clean(v))
+    return _clean(value)
+
+
+def persona_text_en(value: Any) -> str:
+    if isinstance(value, dict):
+        return "; ".join(_clean(v) for k, v in value.items() if _clean(v))
+    if isinstance(value, (list, tuple)):
+        return "; ".join(_clean(v) for v in value if _clean(v))
+    return _clean(value)
+
+
+def traits(*texts: Any) -> set[str]:
+    """Trait tags found in the texts (zh words, English stems).  A zh word right after a negation (不温柔) is ignored."""
+    found: set[str] = set()
+    joined = " ".join(_clean(t) for t in texts if _clean(t))
+    low = joined.lower()
+    for tag, (zh_words, en_words) in TRAITS.items():
+        for w in zh_words:
+            for m in re.finditer(re.escape(w), joined):
+                if not _NEGATION.search(joined[max(0, m.start() - 2):m.start()]):
+                    found.add(tag)
+                    break
+            if tag in found:
+                break
+        if tag not in found and any(re.search(r"\b" + re.escape(w), low) for w in en_words):
+            found.add(tag)
+    return found
+
+
+# ------------------------------------------------------------------------------------------- English fallback
+_EN_FALLBACK_ORDER = (("hoarse", "hoarse and rasping"), ("low", "low"), ("shrill", "shrill and sharp"),
+                      ("old", "old"), ("child", "small and young"), ("breathy", "breathy and weak"),
+                      ("slow", "slow"), ("cold", "cold"), ("vicious", "venomous, a sneer under the words"),
+                      ("commanding", "commanding"), ("fragile", "frightened and tearful, the voice trembling"),
+                      ("gentle", "gentle and warm"), ("bright", "bright and lively"), ("brisk", "brisk and crisp"))
+
+
+def fallback_en(zh: str) -> str:
+    """English persona words from the zh persona's traits (when neither the writer nor the translator gave one):
+    "hoarse and rasping, low, old, cold, venomous, a sneer under the words".  "" when no trait is recognised."""
+    tags = traits(zh)
+    return ", ".join(words for tag, words in _EN_FALLBACK_ORDER if tag in tags)
+
+
+def entity_persona(entity: dict[str, Any] | None) -> tuple[str, str]:
+    """(zh persona, English persona) of a contract character entity ('' when absent)."""
+    e = entity or {}
+    zh = persona_text(e.get("voice_persona"))
+    en = persona_text_en(e.get("voice_persona_en"))
+    if zh and not en and not re.search(r"[㐀-鿿]", zh):
+        en = zh  # an English series writes the persona in English
+    return zh, en
+
+
+_PROMPT_SAFE = re.compile(r"[^A-Za-z0-9 ,;:'()\-]")
+
+
+def prompt_words(entity: dict[str, Any] | None, *, limit: int = 160) -> str:
+    """The persona's English words for an H3 voice definition: no CJK, no quotes, at most ``limit`` chars cut on a
+    word boundary.  "" when the entity has no English persona."""
+    _zh, en = entity_persona(entity)
+    if not en or re.search(r"[㐀-鿿]", en):
+        return ""
+    text = _PROMPT_SAFE.sub(" ", en)
+    text = re.sub(r"\s+", " ", text).strip(" ,;.:")
+    # it follows "a 45-to-52-year-old woman's voice, ": a leading article would read "..., a low voice"
+    text = re.sub(r"^(?:an?|the)\s+", "", text, flags=re.I)
+    if len(text) > limit:
+        text = text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:")
+    return text
+
+
+# ------------------------------------------------------------------------------------------- per-line delivery
+#: the persona's ATTITUDE (not its timbre) leads every line's Delivery, unless the line's own direction already says
+#: it: (trait, words, the words that mean it is already said).  Lab 2026-12-04 (焚骨宴 E01 VU-003): persona in the voice
+#: definition + this lead.
+ATTITUDE_EN = (("vicious", "venomous, a sneer in the voice", ("venom", "sneer", "spite", "cruel", "vicious", "malic")),
+               ("fragile", "tearful and frightened, the voice trembling and catching",
+                ("tear", "sob", "cry", "weep", "trembl", "quaver", "catch")),
+               ("cold", "cold", ("cold", "icy", "chill")),
+               ("commanding", "commanding", ("command", "authorit", "stern", "imperious")))
+
+
+def attitude_words(entity: dict[str, Any] | None) -> str:
+    """"venomous, a sneer in the voice" / "tearful and frightened, ..." from the persona's attitude traits ('')."""
+    zh, en = entity_persona(entity)
+    if not (zh or en):
+        return ""
+    tags = traits(zh, en)
+    return ", ".join(words for tag, words, _said in ATTITUDE_EN if tag in tags)
+
+
+def with_attitude(delivery: str, entity: dict[str, Any] | None) -> str:
+    """``Delivery: <persona attitude>; <the line's own direction>.`` -- the attitude words the line's direction does
+    not already carry; the delivery unchanged when there is nothing to add.  An empty delivery gets the attitude
+    alone (a line the writer gave no vocal note still sounds like the character)."""
+    zh, en = entity_persona(entity)
+    if not (zh or en):
+        return delivery
+    tags = traits(zh, en)
+    body = re.sub(r"^Delivery:\s*", "", delivery or "").strip().rstrip(".")
+    low = body.lower()
+    lead = [words for tag, words, said in ATTITUDE_EN if tag in tags and not any(w in low for w in said)]
+    if not lead:
+        return delivery
+    head = ", ".join(lead)
+    text = f"{head}; {body[:1].lower() + body[1:]}" if body and not re.match(r"I\b|[A-Z]{2}", body) else \
+        (f"{head}; {body}" if body else head)
+    return f"Delivery: {text[0].upper()}{text[1:]}."
+
+
+# ------------------------------------------------------------------------------------------- casting
+def _age_class(value: Any) -> str:
+    """child / youth / adult / senior from an apparent age range or a catalog age label."""
+    text = str(value or "").lower()
+    nums = [int(n) for n in re.findall(r"\d{1,3}", text)]
+    if nums:
+        age = sum(nums[:2]) / len(nums[:2])
+        return "child" if age < 11 else "youth" if age <= 25 else "senior" if age >= 55 else "adult"
+    if "child" in text or "kid" in text:
+        return "child"
+    if "elder" in text or "senior" in text or "old" in text:
+        return "senior"
+    if "youth" in text or "young" in text or "teen" in text:
+        return "youth"
+    if "middle" in text or "adult" in text:
+        return "adult"
+    return ""
+
+
+_AGE_DISTANCE = {("child", "youth"): 1, ("youth", "adult"): 1, ("adult", "senior"): 1, ("child", "adult"): 3,
+                 ("youth", "senior"): 2, ("child", "senior"): 4}
+
+
+def _age_gap(a: str, b: str) -> int:
+    if not a or not b or a == b:
+        return 0
+    return _AGE_DISTANCE.get((a, b)) or _AGE_DISTANCE.get((b, a)) or 2
+
+
+def voice_text(row: dict[str, Any]) -> str:
+    return " ".join(_clean(row.get(k)) for k in ("voice_name", "name", "style", "description", "prompt")
+                    if _clean(row.get(k)))
+
+
+def score_voice(persona_tags: set[str], row: dict[str, Any], *, age: Any = None, persona_hint: str = "") -> dict[str, Any]:
+    """How well one catalog voice fits a persona: +2 per shared trait, -3 per contradicted trait, -1 per age class of
+    distance (a 12-year-old on an elderly voice), -4 for an announcer / ad voice, -4 for a dialect voice the persona
+    does not ask for.  Pure."""
+    vt = traits(voice_text(row))
+    shared = sorted(persona_tags & vt)
+    against = sorted({t for p in persona_tags for t in OPPOSITE.get(p, ()) if t in vt})
+    want_age = _age_class(age)
+    have_age = _age_class(row.get("age"))
+    if want_age == "child" and have_age == "youth":
+        gap = 0  # a 12-year-old is cast on a young (youth) voice: CLAUDE_CODE_PRODUCTION.md 选角规则
+    else:
+        gap = _age_gap(want_age, have_age)
+    announcer = bool(_ANNOUNCER.search(_clean(row.get("style")) + " " + _clean(row.get("voice_name") or row.get("name"))))
+    dialect = bool(_DIALECT.search(voice_text(row))) and not _DIALECT.search(persona_hint)
+    score = 2 * len(shared) - 3 * len(against) - gap - (4 if announcer else 0) - (4 if dialect else 0)
+    return {"score": score, "shared": shared, "against": against, "age_gap": gap, "announcer": announcer,
+            "dialect": dialect,
+            "voice_traits": sorted(vt)}
+
+
+def rank_voices(persona_tags: set[str], catalog: Iterable[dict[str, Any]], *, gender: str | None, language: str,
+                age: Any = None, used: Iterable[str] = (), limit: int = 5, persona_hint: str = "") -> list[dict[str, Any]]:
+    """Catalog voices of the character's gender and language, best persona fit first (ties: catalog order)."""
+    taken = {str(v) for v in used if v}
+    lang = str(language or "").lower()[:2]
+    out = []
+    for index, row in enumerate(catalog or []):
+        if not isinstance(row, dict) or not row.get("voice_id") or str(row["voice_id"]) in taken:
+            continue
+        g = str(row.get("gender") or "").lower()
+        if gender and g and g != gender:
+            continue
+        if gender and not g:
+            continue
+        rl = str(row.get("language") or "").lower()[:2]
+        if lang and rl and rl != lang:
+            continue
+        s = score_voice(persona_tags, row, age=age, persona_hint=persona_hint)
+        out.append({"voice_id": str(row["voice_id"]), "voice_name": _clean(row.get("voice_name") or row.get("name")),
+                    "gender": g, "age": row.get("age"), "style": row.get("style"), **s, "_i": index})
+    out.sort(key=lambda r: (-r["score"], r["_i"]))
+    for r in out:
+        r.pop("_i", None)
+    return out[:limit]
+
+
+#: a recast happens only when the cast voice contradicts the persona or shares none of its traits, AND the best
+#: candidate shares at least one trait, contradicts none and scores this much higher
+RECAST_MARGIN = 4
+
+
+def plan_persona_casting(character_entities: Iterable[dict[str, Any]], catalog_voices: dict[str, dict[str, Any]], *,
+                         provider_catalog: Iterable[dict[str, Any]], language: str = "zh",
+                         locked_keys: Iterable[str] = (), generated_keys: Iterable[str] = (),
+                         host_ids: Iterable[str] = ()) -> dict[str, Any]:
+    """One row per character that has a persona and a catalog voice: the cast voice's fit and, when it contradicts the
+    persona (and the character is not locked, has no generated reference this episode, and is not the ROAN host), the
+    better-fitting unused voice of the same gender.  Pure."""
+    import voice_gender as _vg  # noqa: PLC0415 -- same directory
+    provider = [r for r in provider_catalog or [] if isinstance(r, dict)]
+    by_id = {str(r.get("voice_id")): r for r in provider if r.get("voice_id")}
+    locked = {str(k).lower() for k in locked_keys}
+    generated = {str(k).lower() for k in generated_keys}
+    hosts = {str(k).lower() for h in host_ids for k in _vg.entity_keys(str(h))}
+    used = {str((row or {}).get("voice_id") or "") for row in (catalog_voices or {}).values() if isinstance(row, dict)}
+    rows, recasts = [], []
+    for entity in character_entities or []:
+        if not isinstance(entity, dict) or not entity.get("character_id"):
+            continue
+        cid = str(entity["character_id"])
+        zh, en = entity_persona(entity)
+        if not (zh or en):
+            continue
+        keys = _vg.entity_keys(cid)
+        key = next((k for k in keys if isinstance((catalog_voices or {}).get(k), dict)
+                    and catalog_voices[k].get("voice_id")), None)
+        if not key:
+            continue
+        cat = catalog_voices[key]
+        tags = traits(zh, en)
+        voice_id = str(cat.get("voice_id"))
+        current_row = {**(by_id.get(voice_id) or {}), **{k: cat.get(k) for k in ("voice_name", "style", "description")
+                                                         if cat.get(k)}, "voice_id": voice_id}
+        fit = score_voice(tags, current_row, age=entity.get("apparent_age_range"), persona_hint=f"{zh} {en}")
+        row = {"character_id": cid, "catalog_key": key, "name": entity.get("canonical_name"), "persona": zh or en,
+               "persona_traits": sorted(tags), "voice_id": voice_id,
+               "voice_name": cat.get("voice_name") or current_row.get("voice_name"), "fit": fit}
+        status = ("CONTRADICTS" if fit["against"] else "NO_SHARED_TRAIT" if tags and not fit["shared"] else "OK")
+        skip = ("ROAN_HOST" if {k.lower() for k in keys} & hosts else
+                "LOCKED" if {k.lower() for k in keys} & locked else
+                "REFERENCE_ALREADY_GENERATED" if {k.lower() for k in keys} & generated else "")
+        gender = _vg.norm_gender(cat.get("voice_gender")) or _vg.character_gender(entity).get("gender")
+        ranked = rank_voices(tags, provider, gender=gender, language=language,
+                             age=entity.get("apparent_age_range"), used=used - {voice_id}, limit=3,
+                             persona_hint=f"{zh} {en}") if tags else []
+        row["suggestions"] = [{k: r[k] for k in ("voice_id", "voice_name", "style", "score", "shared", "against")}
+                              for r in ranked]
+        best = next((r for r in ranked if r["voice_id"] != voice_id), None)
+        if status != "OK" and best and best["score"] >= fit["score"] + RECAST_MARGIN and best["shared"] \
+                and not best["against"]:
+            if skip:
+                status = f"CONTRADICTS_KEPT_{skip}"
+            else:
+                status = "RECAST"
+                used.add(best["voice_id"])
+                row["recast"] = {"from_voice_id": voice_id, "to_voice_id": best["voice_id"],
+                                 "to_voice_name": best["voice_name"], "to_gender": best["gender"] or gender,
+                                 "to_style": best.get("style"), "score": best["score"], "from_score": fit["score"]}
+                recasts.append(row["recast"] | {"character_id": cid, "catalog_key": key})
+        row["status"] = status
+        rows.append(row)
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    return {"schema": SCHEMA, "language": language, "counts": counts, "rows": rows, "recasts": recasts}
+
+
+# ------------------------------------------------------------------------------------------- ROAN host
+_HOST_CACHE: dict[str, tuple[float, frozenset[str]]] = {}
+
+
+def host_character_ids(runtime: Path | str | None = None) -> set[str]:
+    """Character ids of the active ROAN job's host (their timbre is their own: no persona timbre, no persona recast).
+    Empty when no ROAN job is active or the lookup is unavailable.  Cached for 60 s (called once per prompt line)."""
+    import time  # noqa: PLC0415
+    key = str(runtime or os.environ.get("NALU_RUNTIME_ROOT") or "")
+    hit = _HOST_CACHE.get(key)
+    if hit and time.monotonic() - hit[0] < 60:
+        return set(hit[1])
+    ids = _host_character_ids(runtime)
+    _HOST_CACHE[key] = (time.monotonic(), frozenset(ids))
+    return ids
+
+
+def _host_character_ids(runtime: Path | str | None = None) -> set[str]:
+    try:
+        root = Path(runtime) if runtime else None
+        if root is None:
+            env = os.environ.get("NALU_RUNTIME_ROOT")
+            if env:
+                root = Path(env)
+            else:
+                try:
+                    import nalu_paths  # noqa: PLC0415
+                    root = Path(nalu_paths.RUNTIME_ROOT)
+                except Exception:  # noqa: BLE001
+                    root = None
+        if root is None or not (root / "series").is_dir():
+            return set()
+        scripts = HERE.parents[3] / "skills" / "nalu-claude-code" / "scripts"
+        if str(scripts) not in sys.path:
+            sys.path.append(str(scripts))
+        import roan_voice  # noqa: PLC0415
+        cid = roan_voice.host_character(root)
+        return {cid} if cid else set()
+    except Exception:  # noqa: BLE001 -- never blocks a prompt
+        return set()
