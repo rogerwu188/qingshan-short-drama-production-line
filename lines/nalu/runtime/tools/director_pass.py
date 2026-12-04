@@ -101,6 +101,18 @@ EVIDENCE_INSERT_MAX = 2
 #: purposeful silence: share of the cut without dialogue (benchmark EP01: 17-48 %); outside 15-30 % is an advisory
 NO_DIALOGUE_SHARE_RANGE = (0.15, 0.30)
 
+# Coverage mix (owner 2026-12-04, 0899 E24, a film-school note: 「对话的时候正反打镜头太单调了，偶尔也可以是双人
+# 镜头」).  E24 S01 ran six one-face shots in a row (speaker + a back-of-head sliver, alternating) -- on a phone an
+# over-the-shoulder listener reads as a single.  On 9:16 the director breaks every run of more than
+# COVERAGE_ONE_FACE_RUN_MAX one-face shots with a two-shot and gives every dialogue scene of >= 4 lines at least one
+# two-face framing.  A speaking two-shot shows the listener's face in profile, the lips closed (lab 2026-12-04,
+# 对话镜头多样化); the prompt names the one speaker and the listener's closed lips.  Recorded as coverage_variety;
+# no gate, no added shot, no added credit.
+COVERAGE_ONE_FACE_RUN_MAX = 3
+COVERAGE_DIALOGUE_SCENE_LINES = 4
+#: the speaking two-shot's listener: face in profile toward the speaker, lips closed (h3_scene_chunk renders it)
+TWO_SHOT_LISTENER = "PROFILE_LISTENER"
+
 
 def unit_min_seconds() -> int:
     """The shortest H3 unit (tools/h3_limits.py: NALU_H3_MIN_UNIT_SECONDS > configs/H3_LIMITS_V1.json > 4)."""
@@ -546,6 +558,72 @@ def no_dialogue_share(contract: dict[str, Any]) -> dict[str, Any]:
             "estimated_seconds": round(total, 1), "target": list(NO_DIALOGUE_SHARE_RANGE)}
 
 
+#: what the viewer sees on a phone: a back-of-head / soft-profile listener is a sliver at the frame edge, so an
+#: over-the-shoulder shot reads as a single (owner 2026-12-04, 0899 E24: 「正反打镜头太单调」)
+_EDGE_LISTENER = re.compile(r"BACK|OTS|SOFT_PROFILE|_ONLY$|FACE_OUT")
+ONE_FACE_KINDS = frozenset({"SINGLE", "OTS"})
+
+
+def render_kind(shot: dict[str, Any]) -> str:
+    """INSERT (no face: a prop / point-of-view insert) | SINGLE | OTS (one face + an edge listener) | TWO (two
+    faces) | GROUP (three or more faces)."""
+    key = _continuity(shot).get("key_moment") if isinstance(_continuity(shot).get("key_moment"), dict) else {}
+    if key.get("role") == "POV_INSERT":
+        return "INSERT"
+    vis = visible_cast(shot)
+    faces = [c for c in vis if not _EDGE_LISTENER.search(_clean((_cast_row(shot, c) or {}).get("face_visibility"))
+                                                         .upper())]
+    if not faces:
+        return "INSERT"
+    if len(faces) >= 3:
+        return "GROUP"
+    if len(faces) == 2:
+        return "TWO"
+    return "OTS" if len(vis) >= 2 else "SINGLE"
+
+
+def _one_face_runs(kinds: list[str]) -> list[tuple[int, int]]:
+    """[(start, length)] of the maximal runs of consecutive one-face shots."""
+    runs: list[tuple[int, int]] = []
+    start = None
+    for k, kind in enumerate(kinds + ["END"]):
+        if kind in ONE_FACE_KINDS:
+            start = k if start is None else start
+        elif start is not None:
+            runs.append((start, k - start))
+            start = None
+    return runs
+
+
+def coverage_variety(contract: dict[str, Any]) -> dict[str, Any]:
+    """Recorded only (no gate): per multi-person scene the shot-type sequence (S single, O over-the-shoulder,
+    T two-shot, G group, I insert), its speaking lines, the longest run of one-face shots (S / O: shot / reverse
+    shot) and the two-face framings (T / G); the episode's longest run and the scenes over the run cap."""
+    shots = [s for s in (contract or {}).get("shots") or [] if isinstance(s, dict)]
+    letter = {"SINGLE": "S", "OTS": "O", "TWO": "T", "GROUP": "G", "INSERT": "I"}
+    scenes: dict[str, Any] = {}
+    for scene_id, idx in _scenes(shots):
+        people: set[str] = set()
+        for i in idx:
+            people |= set(visible_cast(shots[i]))
+        if len(people) < 2:
+            continue
+        kinds = [render_kind(shots[i]) for i in idx]
+        runs = _one_face_runs(kinds)
+        scenes[scene_id] = {"sequence": "".join(letter[k] for k in kinds),
+                            "lines": sum(1 for i in idx if speaking(shots[i])),
+                            "longest_one_face_run": max((n for _, n in runs), default=0),
+                            "two_face": sum(1 for k in kinds if k in ("TWO", "GROUP")),
+                            "speaking_two_face": sum(1 for i, k in zip(idx, kinds)
+                                                     if k in ("TWO", "GROUP") and speaking(shots[i]))}
+    longest = max((row["longest_one_face_run"] for row in scenes.values()), default=0)
+    return {"scenes": scenes, "longest_one_face_run": longest, "run_max": COVERAGE_ONE_FACE_RUN_MAX,
+            "scenes_over_run": sorted(s for s, r in scenes.items() if r["longest_one_face_run"]
+                                      > COVERAGE_ONE_FACE_RUN_MAX),
+            "dialogue_scenes_without_two_face": sorted(
+                s for s, r in scenes.items() if r["lines"] >= COVERAGE_DIALOGUE_SCENE_LINES and not r["two_face"])}
+
+
 def coverage_metrics(contract: dict[str, Any]) -> dict[str, Any]:
     shots = [s for s in (contract or {}).get("shots") or [] if isinstance(s, dict)]
     dialogue_s = sum(_num(s.get("target_seconds")) for s in shots if speaking(s))
@@ -988,6 +1066,104 @@ def _apply_scene_grammar(contract: dict[str, Any], shots: list[dict[str, Any]], 
     return set(plan)
 
 
+def _two_shot_listener(shot: dict[str, Any], people: set[str]) -> str:
+    """The listener a speaking shot can turn into a two-shot with ('' when it cannot: a writer-scaled shot, a third
+    person in frame, no listener in the scene)."""
+    who = speaker_id(shot)
+    if not speaking(shot) or not _grammar_shot(shot) or not who or who not in visible_cast(shot):
+        return ""
+    if _clean((_cast_row(shot, who) or {}).get("face_visibility")).upper() not in _FRONT_FACE:
+        return ""
+    others = [c for c in visible_cast(shot) if c != who]
+    lid = others[0] if len(others) == 1 else (listener_id(shot) if not others else "")
+    if not lid or lid == who or lid not in people:
+        return ""
+    face = _clean((_cast_row(shot, lid) or {}).get("face_visibility")).upper()
+    if face and face not in _REMOVABLE_LISTENER | {"BACK_AND_SHOULDERS_ONLY", TWO_SHOT_LISTENER}:
+        return ""          # the writer chose this listener's framing (profile, bust, hands ...): keep it
+    return lid
+
+
+def _set_two_shot(contract: dict[str, Any], shot: dict[str, Any], lid: str, reason: str, applied: list[str]) -> None:
+    """A speaking two-shot for 9:16: MEDIUM, the speaker three-quarter to camera, the listener nearer the camera in
+    profile with the lips closed (lab 2026-12-04 clip b: only the speaker's mouth moved)."""
+    spec = shot.setdefault("prompt_spec", {})
+    _set_grammar(contract, shot, MS, "TWO", reason, applied)
+    row = _cast_row(shot, lid)
+    if row is not None:
+        row["face_visibility"] = TWO_SHOT_LISTENER
+    else:
+        spec.setdefault("cast", []).append(_added_cast_row(contract, lid, shot, TWO_SHOT_LISTENER))
+        _mark_added_visible(_role(shot), lid)
+        if isinstance(shot.get("visible_subject_ids"), list) and lid not in shot["visible_subject_ids"]:
+            shot["visible_subject_ids"].append(lid)
+    plan = _camera_plan(shot)
+    for key in ("start_framing", "end_framing"):
+        if isinstance(plan.get(key), str):
+            plan[key] = _OTS_CLAUSE.sub("", plan[key])
+    shot["camera"] = re.sub(r"，过肩[^，；]*", "", _clean(shot.get("camera")))
+    director = spec.setdefault("director", {})
+    director["listener_framing"] = TWO_SHOT_LISTENER
+    director["coverage_two_shot"] = {"speaker": speaker_id(shot), "listener": lid,
+                                     "rule": "owner 2026-12-04: break shot / reverse-shot runs with a two-shot; the "
+                                             "listener in profile keeps the lips closed"}
+    applied.append(f"COVERAGE_TWO_SHOT:{_clean(shot.get('shot_id'))}:{lid}")
+
+
+def _apply_coverage_mix(contract: dict[str, Any], shots: list[dict[str, Any]], idx: list[int], people: set[str],
+                        applied: list[str], advisories: list[str], *, keep: set[int]) -> None:
+    """9:16: no more than COVERAGE_ONE_FACE_RUN_MAX one-face shots (single / over-the-shoulder) in a row, and a
+    dialogue scene of >= COVERAGE_DIALOGUE_SCENE_LINES lines gets at least one two-face framing.  A run is broken at
+    its middle by a speaking two-shot; a line whose listener reacts in frame (the reaction then reads on a face) or
+    that touches the other person goes first.  ``keep``: shots whose framing another rule owns (the hardest line's
+    tight single, a reaction cut on the reactor's face, the scene's push-in, a mirrored opening)."""
+    if len(people) < 2:
+        return
+    lines = sum(1 for i in idx if speaking(shots[i]))
+    budget = max(1, lines // 3)
+
+    def score(i: int) -> int:
+        shot = shots[i]
+        lid = _two_shot_listener(shot, people)
+        reacts = lid in (_action(shot).get("listener_reaction_by") or []) or bool(listener_reaction(shot))
+        contact = _clean(_action(shot).get("interaction_mode")).upper() == "CONTACT"
+        return 2 * int(reacts) + int(contact)
+
+    def eligible(i: int) -> bool:
+        shot = shots[i]
+        return (i not in keep and not is_push_in(_camera_plan(shot)) and not _hardest(shot)
+                and not (_spec(shot).get("director") or {}).get("mirror_of") and bool(_two_shot_listener(shot, people)))
+
+    done = 0
+    skipped: set[int] = set()
+    while done < budget:
+        kinds = [render_kind(shots[i]) for i in idx]
+        runs = [(s, n) for s, n in _one_face_runs(kinds) if n > COVERAGE_ONE_FACE_RUN_MAX and s not in skipped]
+        if not runs:
+            break
+        s, n = runs[0]
+        cands = [p for p in range(s, s + n) if eligible(idx[p])]
+        if not cands:
+            skipped.add(s)
+            advisories.append(f"COVERAGE_RUN_KEPT:{_clean(shots[idx[s]].get('shot_id'))}:{n}")
+            continue
+        p = min(cands, key=lambda q: (max(q - s, s + n - 1 - q), -score(idx[q]), q))
+        i = idx[p]
+        _set_two_shot(contract, shots[i], _two_shot_listener(shots[i], people),
+                      f"coverage mix: break a run of {n} one-face shots (shot / reverse shot) with a two-shot", applied)
+        done += 1
+    kinds = [render_kind(shots[i]) for i in idx]
+    if lines >= COVERAGE_DIALOGUE_SCENE_LINES and not any(k in ("TWO", "GROUP") for k in kinds):
+        cands = [i for i in idx if eligible(i)]
+        if cands:
+            mid = idx[len(idx) // 2]
+            i = min(cands, key=lambda q: (-score(q), abs(q - mid), q))
+            _set_two_shot(contract, shots[i], _two_shot_listener(shots[i], people),
+                          "coverage mix: a dialogue scene gets at least one two-shot", applied)
+        else:
+            advisories.append(f"COVERAGE_NO_TWO_SHOT:{_clean(shots[idx[0]].get('scene_id'))}")
+
+
 def _apply_cu_mcu_ceiling(contract: dict[str, Any], shots: list[dict[str, Any]], decided: set[int],
                           applied: list[str], advisories: list[str], *,
                           ceiling: float = GRAMMAR_CU_MCU_CEILING) -> None:
@@ -1263,6 +1439,12 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
             if decided:
                 spec["director"] = {**(spec.get("director") if isinstance(spec.get("director"), dict) else {}),
                                     **decided}
+        if not landscape:  # 16:9 already leans on two-person coverage (LANDSCAPE_GROUP_FLOOR)
+            keep = {j for j in cuts if j in idx} | set(target[:1])
+            hardest = _hardest_index(shots, idx)
+            if hardest is not None:
+                keep.add(hardest)
+            _apply_coverage_mix(out, shots, idx, people, applied, advisories, keep=keep)
         if target and not moved and not already:
             _apply_push(shots[target[0]], applied)
         elif len(idx) >= 3 and not marked and not moved and not already:
@@ -1305,6 +1487,7 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
     metrics = coverage_metrics(out)
     if metrics["dialogue_seconds"] and metrics["listener_in_frame_share"] < LISTENER_IN_FRAME_TARGET:
         advisories.append(f"LISTENER_IN_FRAME_LOW:{metrics['listener_in_frame_share']:.2f}<{LISTENER_IN_FRAME_TARGET:.2f}")
+    metrics["coverage_variety"] = coverage_variety(out)
     metrics["research_craft"] = {"info_beats": info, "no_dialogue": silence,
                                  "evidence_inserts": sorted(evidence),
                                  "reaction_cuts": sorted(_clean(shots[j].get("shot_id")) for j in cuts)}

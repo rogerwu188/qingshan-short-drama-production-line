@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2711,
+  "file_count": 2712,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -225,7 +225,7 @@
     },
     {
       "path": "configs/CAMERA_GRAMMAR_V1.json",
-      "sha256": "1a78af52abd96eee541cf64f5889fa84daa15041aaa5180f33f97fa5b0657fef"
+      "sha256": "c4758c942d917a4617ad3e6da580e4bae4040c693a313aee7572ec86cbc32699"
     },
     {
       "path": "configs/COMBAT_ACTION_LIBRARY_V1.json",
@@ -453,7 +453,7 @@
     },
     {
       "path": "docs/knowledge/H3_SCRIPT_ADAPTATION_GUIDE.md",
-      "sha256": "e441a9efd0bbe9735f36f9b23f4baaa40a996e76c5c1fc188289d0a35dd3637f"
+      "sha256": "9d764913e74e9e4674a5b5777ac87751d43c00940fb10bfe0579abb8b41d7cf8"
     },
     {
       "path": "docs/knowledge/IDENTITY_REFERENCE_POSE_AND_ACCEPTANCE.md",
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "838162b3d9971fd93ea886fa9494e5224a17005776fb7c409689aa4e058f6d7c"
+      "sha256": "befaa86142f7f2d939cb487a251ad9085faf7dbddc3173f820ca9ea0a77fb570"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -789,7 +789,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/director_pass.py",
-      "sha256": "89f08e6f9d39a196ed56b20d14c175b1a3d3ccf04f8ba6b858c7c574511965ef"
+      "sha256": "93bde2d34432be7e88630e060d034a65d6278c34a5b9e1bdd0b2c7cd8051065e"
     },
     {
       "path": "lines/nalu/runtime/tools/extend_global_space_map.py",
@@ -1153,11 +1153,11 @@
     },
     {
       "path": "lines/nalu/standards/NALU_CRAFT_STANDARD_v1.items.json",
-      "sha256": "0917181f3a0051b9dc999bd3357312a99ba5be28bbd092fbfff96659f6a34ad6"
+      "sha256": "6b87cc54d701aa524f168cdcfbf3a1ff64ee127953a7308437d22e743c45ec63"
     },
     {
       "path": "lines/nalu/standards/NALU_CRAFT_STANDARD_v1.md",
-      "sha256": "f9790561eeb969c07affe83ec77aeff3479c31ab53bad88d2352dca6debf970b"
+      "sha256": "5dcb63348d4f7e4af46f9096d04c7f2f270606ebc5b4376668a512372633af0c"
     },
     {
       "path": "pyproject.toml",
@@ -1177,7 +1177,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "de187dc9c3b709407a85e74346175ce014fab72ab2443653bf4cc6a7172ba4c7"
+      "sha256": "31fdea57dea56898bd9334f06a8208b30d037e61cebf39c9e60e60c003284383"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -5521,7 +5521,7 @@
     },
     {
       "path": "tools/h3_official_ref_prompt.py",
-      "sha256": "329ab1c18b657f2f5ebdef0ddecae82f1bcc86bfb93c1d8a703dc1778884fcf3"
+      "sha256": "3b53614efb8eb36366d1bf60ca25a23bc6c28b0cf0406fa65530a9c01676a44a"
     },
     {
       "path": "tools/h3_provider_english_contract.py",
@@ -5537,7 +5537,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "4c41396f3efe685cd4c1fb394da33989a3a268000cf0fe9c5614353735e747e2"
+      "sha256": "cf224459b64a5a5f03dc42a8506f6c38cd53a25a6852351ff01f578735c302b3"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -7988,6 +7988,10 @@
       "sha256": "d7e1d0d44068a36005cc43ed6f82107db7b022e3451ce3daa66ad7c24b6a713e"
     },
     {
+      "path": "tools/tests/test_coverage_mix.py",
+      "sha256": "e7569941bd2d960113033c3f9e7df25a691a7c1d45f3b9d4f14502ec9ebab03f"
+    },
+    {
       "path": "tools/tests/test_craft_metrics.py",
       "sha256": "7bda2082807a0c1c6f5c95cb357518a9b2ea56f0e0b0c75f18a3c71ae729dca4"
     },
@@ -8621,7 +8625,7 @@
     },
     {
       "path": "tools/tests/test_h3_official_ref_prompt.py",
-      "sha256": "fcacfe0f90cd22baa82991fe03ca4e4ac108e6c337ce3d69c4e177511c59bbd3"
+      "sha256": "3c902173692487a958de3ba10180b217e84d4bd730048d57e7904779a6b814ad"
     },
     {
       "path": "tools/tests/test_h3_ots_listener.py",
@@ -8645,7 +8649,7 @@
     },
     {
       "path": "tools/tests/test_h3_scene_chunk.py",
-      "sha256": "2dbb6f5fdd126d5a450bc69e3dc27584ad0a1f156955ddde45c05d2464ce3901"
+      "sha256": "d49a7a254752acf84ea1426ce3fc75e68e15cadb011e805176adf4ab505685ad"
     },
     {
       "path": "tools/tests/test_h3_short_unit_paid_gates.py",
@@ -8873,7 +8877,7 @@
     },
     {
       "path": "tools/tests/test_landscape_craft.py",
-      "sha256": "02b8847a0da956049d1b9a6289792faff71e268fb740e4f71d67f25abcdfc52b"
+      "sha256": "7557071d10f45be57bdc4b0f7488719b955e0481021c4088d1ecf427e78be5c0"
     },
     {
       "path": "tools/tests/test_landscape_image_chain.py",

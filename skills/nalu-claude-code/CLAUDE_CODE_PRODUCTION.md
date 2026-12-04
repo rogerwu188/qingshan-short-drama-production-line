@@ -304,7 +304,7 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
 - H3 出视频的集按 `docs/knowledge/H3_SCRIPT_ADAPTATION_GUIDE.md` 改编剧本（每拍分桶、≤2 人、无脸存在登记为 CREATURE 并写长相、服装写成文字、对白说话镜只拍说话人、双人镜留给无台词时刻、转折才切）。
 - **`craft_profile: BILI_V1` 系列（线主 2026-11-23，B 站对标；其它系列照上文）：电视剧式对白覆盖**，细则 GUIDE §5.2 / WRITER_CONTRACT BILI_V1 条。
   S1 导演层 `lines/nalu/runtime/tools/director_pass.py` 只排景别/听者/运镜/时长，不改台词、动作、道具、镜序（改了 = integrity `DIRECTOR_CHANGED_CONTENT`）。
-  说话镜默认过肩：说话人正脸、听者 `OTS_LISTENER`（后脑+肩）或 `SOFT_PROFILE`（虚焦侧脸），绝不两张清晰正脸；说话时可带一个持续小动作（拿着/吃/搓手/推眼镜/转令牌/揉脖子/擦泪/掰手指），大动作单独一镜；
+  说话镜默认过肩：说话人正脸、听者 `OTS_LISTENER`（后脑+肩）或 `SOFT_PROFILE`（虚焦侧脸），不两张清晰正脸；竖屏单人/过肩不连续超过 3 镜，导演层把中间一句改成说话双人中景（听者 `PROFILE_LISTENER` 侧脸闭嘴，线主 2026-12-04）；说话时可带一个持续小动作（拿着/吃/搓手/推眼镜/转令牌/揉脖子/擦泪/掰手指），大动作单独一镜；
   每场一个缓慢推近（约 10%），在写手标的最难一句（`prompt_spec.hardest_line: true`，每场一镜）；S7 锁定稳定不会抹掉它，成片锁定占比门槛 55%；
   反应按省钱规则：同镜听者 `listener_reaction(_en)` → 下一句开头 1–2 s `lead_in_reaction(_en)` → 关键揭示/转折/结尾才给无声反应特写（每集 ≤3）；
   每集一段音乐段落（3–4 个无台词镜 `beat_role: MUSIC_PASSAGE`，合计 ≤8 s），其它无台词段 ≤4 s；对白占比只报告（50–75%），不再按 0.75 拦；双人单元最长 12 s。

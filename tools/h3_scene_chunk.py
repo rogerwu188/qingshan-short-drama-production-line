@@ -679,6 +679,16 @@ def _move(sh: dict[str, Any]) -> str:
     return "a slow push-in on a" if sh.get("push") else "a static"
 
 
+#: director_pass.TWO_SHOT_LISTENER: the listener of a vertical speaking two-shot, in profile, lips closed
+TWO_SHOT_LISTENER = "PROFILE_LISTENER"
+
+
+def two_shot_listener_sentence(label: str) -> str:
+    """The listener of a speaking two-shot (no trailing period)."""
+    return (f"{label} only listens: {label}'s lips stay closed for the whole shot and {label}'s jaw does not move; "
+            f"{label} does not speak")
+
+
 def gaze_sentence(label: str, target: str) -> str:
     if target == "LENS":
         return f"{label} looks straight into the lens"
@@ -1148,6 +1158,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
         scale = _SCALE.get(str(cam.get("shot_scale") or "").upper(), "medium shot")
         body: list[str] = []
         pov = key.get("role") == "POV_INSERT"
+        two_shot = False
         if pov:
             seen = _en(key.get("seen_en")) or _en(cam.get("start_framing_en")) or "the thing seen"
             framing = f"close point-of-view insert of {seen.rstrip('.')}"
@@ -1170,6 +1181,17 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             if backs:
                 framing += ", " + " and ".join(labels[c] for c in backs) + "'s back and shoulder soft in the near " \
                     "foreground"
+            speaker_cid = sid_of(spec)
+            profile = [c for c in faces if vis.get(c) == TWO_SHOT_LISTENER and c != speaker_cid]
+            two_shot = bool(profile) and speaker_cid in faces and len(faces) == 2 and bool(spoken_text(
+                str(spec.get("dialogue") or "")).strip())
+            if two_shot:
+                # director coverage mix (owner 2026-12-04, lab 对话镜头多样化 clip b): a vertical speaking two-shot;
+                # only the speaker's mouth moved when the listener was in profile with the lips named closed
+                framing = (f"{re.sub(r' shot$', '', scale)} two-shot of {labels[speaker_cid]} and {labels[profile[0]]}, stacked in depth: "
+                           f"{labels[speaker_cid]} in the middle ground, three-quarter toward the camera, face and "
+                           f"mouth clearly visible; {labels[profile[0]]} nearer the camera, seen in profile, facing "
+                           f"{labels[speaker_cid]}")
             if angle == "SIDE":
                 framing += ", seen across the room toward the side wall"
             for cid in in_shot:
@@ -1207,8 +1229,12 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                 audio = next(a["audio"] for a in cp.audios if a["cid"] == sid)
                 if delivery:  # its own sentence (was "speaking His voice drops ..." -- broken English H3 skipped)
                     body.append(delivery)
+                if two_shot:
+                    body.append(f"Only {labels[sid]} speaks")
                 body.append(f"<Subject {cp.subject_no(sid)}> ({cp.speaker_ids[sid]}), in the voice referenced from "
                             f"<Audio {audio}>, says, <d>[{tag}] {words}</d>")
+                if two_shot:
+                    body.append(two_shot_listener_sentence(labels[profile[0]]))
                 lines.append({"shot_id": shot_ids[i] if i < len(shot_ids) else "", "speaker_id": sid,
                               "text": words})
             for listen in _listener_reactions(action.get("listener_reaction_en"), in_shot, labels):
