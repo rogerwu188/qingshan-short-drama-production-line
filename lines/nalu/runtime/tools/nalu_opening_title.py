@@ -28,8 +28,9 @@ TITLE_BANDS = (("UPPER_THIRD", 1.0 / 3.0), ("TOP", 0.14), ("LOWER", 0.64))
 #: third straight across the speaker's eyes of the CU/MCU first shot.  Without a measured face an anime title goes
 #: to the lower band (chest height in a CU/MCU, above the subtitles), then the top.
 ANIME_NO_FACE_BANDS = (("LOWER", 0.64), ("TOP", 0.14), ("UPPER_THIRD", 1.0 / 3.0))
-#: the burned-in subtitles sit bottom-centre with a 170/1280 px margin: the title block stays above this line
-SUBTITLE_BAND_TOP = 0.76
+#: the burned-in subtitles' first row is centred on H3's caption line (build_burnin_subtitles FIRST_ROW_Y_9X16 = 0.71,
+#: owner 2026-12-04; was bottom-centre with a 170/1280 px margin, top 0.76): the title block stays above the row's top
+SUBTITLE_BAND_TOP = 0.68
 #: 16:9 (landscape support 2026-12-02): captions sit 56/720 px above the bottom with up to two 52 px rows, so their
 #: top is ~0.74 of the height (build_burnin_subtitles.CAPTION_LAYOUTS)
 SUBTITLE_BAND_TOP_LANDSCAPE = 0.74

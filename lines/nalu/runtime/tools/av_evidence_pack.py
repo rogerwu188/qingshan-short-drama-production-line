@@ -53,9 +53,12 @@ SR = 16000
 HOP = 160                      # 10 ms
 NFFT = 1024
 
-# --- caption / burned-text geometry (fractions of the frame; build_burnin_subtitles: 720x1280, MarginV 170,
-#     bottom-centre, glyph ~40 px -> two rows at y ~996-1043 / 1051-1095)
-CAPTION_BAND_Y = (0.770, 0.866)     # centre-y range of our caption rows
+# --- caption / burned-text geometry (fractions of the frame; build_burnin_subtitles 720x1280: since 2026-12-04
+#     (SUBTITLE_H3_BAND_V1) the first row is centred on H3's caption line, y 0.71, a second row at ~0.75, a caption
+#     moved clear of a residual burned line goes down to the 170 px floor (0.867); before: bottom-anchored rows at
+#     ~0.80 / 0.84).  Our caption and an H3 burn now share the band: the caption-band text check (foreign_to_caption,
+#     with the ASS) tells a burned line that is not the caption on screen from ours.
+CAPTION_BAND_Y = (0.685, 0.870)     # centre-y range of our caption rows
 CAPTION_MAX_H = 0.0453              # our glyph box height (58 px of 1280)
 BURNED_MIN_H = 0.039                # model-burned glyphs are 55-80 px tall (>= 50 px of 1280)
 BURNED_MAX_H = 0.078                # a single big glyph (H3's 「能」) up to 100 px

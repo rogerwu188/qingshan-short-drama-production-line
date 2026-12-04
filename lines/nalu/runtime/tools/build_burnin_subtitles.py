@@ -9,7 +9,9 @@ timing = the unit clip's timeline start + the faster-whisper speech window of th
 inside the unit (segments matched to lines in order by CJK similarity; when fewer
 segments than lines, the speech span is split by character count).  Style follows the
 engine's add_agentcut_subtitle_track DEFAULT_STYLE (42 px, white, 3 px black outline,
-bottom-centre, 170 px bottom margin, wrap at 15 chars) with a resolved CJK font file.
+centred, wrap at 15 chars) with a resolved CJK font file; 9:16 captions put their first row on
+MiniMax-H3's own burned-caption line (CAPTION_LAYOUTS first_row_y, owner 2026-12-04), 16:9 sits
+on the bottom margin.
 
 --language en (English dialogue): similarity on lowercase letters+digits, word-count timing
 weights, word-boundary wrap at ~42 chars and at most 2 lines, style "EN" at 36 px (shrunk per
@@ -61,14 +63,22 @@ TAIL_GUARD = 0.25
 EN_WRAP_CHARS = 42
 EN_FONT_SIZE = 36
 CAPTION_MAX_WIDTH = 720 - 40
+FIRST_ROW_Y_9X16 = 0.71
 
 #: caption layout per frame aspect.  9:16 is the historical layout (720x1280, 42 px CJK, 170 px bottom margin above the
 #: platform UI, 15 CJK / 42 Latin per row).  16:9 (owner 2026-12-02 landscape support; 1280x720): a wider row (20 CJK /
 #: 60 Latin / 24 Hangul), a slightly smaller glyph (40 px CJK = 5.6 % of the 720 px height) and a low 56 px margin --
 #: landscape players put no UI over the bottom of the picture the way vertical feeds do; captions stay centred
 #: inside a 1080 px column so a 2-row line never runs edge to edge.
+#: 9:16 vertical position (owner 2026-12-04, SUBTITLE_H3_BAND_V1): MiniMax-H3 burns the spoken line centred at y ~0.71
+#: of the frame (OCR of 26 real cuts + raw takes, 2026-12-04), our captions sat at 0.80 / 0.84 (bottom-anchored, 170 px
+#: margin), so the caption jumped between a shot with H3's line and the next shot with ours.  Our FIRST row is now
+#: centred on H3's typical line (``first_row_y``, fraction of the height, glyph centre); a second row goes BELOW it
+#: (never higher up the face than H3's own line) and the block is pushed up only if it would cross the 170 px
+#: platform-UI floor (``margin_bottom``).  16:9 keeps the bottom anchor.
 CAPTION_LAYOUTS = {
     "9:16": {"W": 720, "H": 1280, "margin_bottom": 170, "line_h": 54, "max_width": 720 - 40, "side_margin": 72,
+             "first_row_y": FIRST_ROW_Y_9X16,
              "font": {"zh": 42, "ja": 42, "ko": 40, "en": EN_FONT_SIZE},
              "wrap": {"zh": 15, "ja": 15, "ko": 18, "en": EN_WRAP_CHARS}},
     "16:9": {"W": 1280, "H": 720, "margin_bottom": 56, "line_h": 52, "max_width": 1080, "side_margin": 100,
@@ -79,6 +89,38 @@ CAPTION_LAYOUTS = {
 
 def caption_layout(aspect: str | None) -> dict:
     return CAPTION_LAYOUTS["16:9" if str(aspect or "").strip().lower().replace("x", ":") == "16:9" else "9:16"]
+
+
+#: transparent caption plate: rows start this far below the plate top (the plate is ``line_h * rows + 24`` tall)
+PLATE_TOP_PAD = 8
+
+
+def caption_default_y(layout: dict, plate_h: int, glyph_centre: float) -> int:
+    """Plate top of one caption at its normal place.  ``glyph_centre``: px from a row's draw origin to the centre of
+    the font's glyph box (font-dependent: STHeiti vs Noto CJK differ by ~10 px), so the first row's glyphs are centred
+    on ``first_row_y`` whatever font the device resolved.  Without ``first_row_y`` (16:9) the plate sits on the bottom
+    margin as before.  Pure."""
+    H, floor = int(layout["H"]), int(layout["H"]) - int(layout["margin_bottom"])
+    if layout.get("first_row_y") is None:
+        return floor - plate_h
+    y = int(round(float(layout["first_row_y"]) * H - PLATE_TOP_PAD - glyph_centre))
+    return max(0, min(y, floor - plate_h))
+
+
+def ass_alignment_margin(layout: dict, font_size: int) -> str:
+    """``Alignment, MarginL, MarginR, MarginV`` of the ASS style (the record of where captions go; the burn itself
+    draws PNG plates): top-centre (8) with the first row's top for a ``first_row_y`` layout, else bottom-centre (2) on
+    the bottom margin."""
+    side = layout["side_margin"]
+    if layout.get("first_row_y") is None:
+        return f"2,{side},{side},{layout['margin_bottom']}"
+    return f"8,{side},{side},{int(round(float(layout['first_row_y']) * layout['H'] - font_size / 2))}"
+
+
+def glyph_centre_px(font, sample: str) -> float:
+    """Centre of ``sample``'s glyph box below the draw origin (PIL ``la`` anchor), px."""
+    box = font.getbbox(sample)
+    return (box[1] + box[3]) / 2.0
 
 def cjk(text: str) -> str:
     return "".join(ch for ch in text if "一" <= ch <= "鿿")
@@ -669,16 +711,20 @@ def suppress_already_burned(events: list, report: list, burned: dict[str, dict],
 
 def caption_y_above(default_y: int, cap_h: int, start: float, end: float,
                     rects: list[tuple[float, float, tuple[int, int, int, int]]], height: int, gap: int = 8,
-                    bottom_margin: int = 24, top_limit: float = 0.5) -> int:
+                    bottom_margin: int = 24, top_limit: float = 0.5, below_floor: int | None = None) -> int:
     """Where to draw one caption so it never stacks on a residual burned line (JA-01 E04 VU-004 2026-11-21): unchanged
     when no band on screen with it overlaps; else just ABOVE the band (not above ``top_limit``), else just below it
-    (inside the bottom margin), else unchanged."""
+    (inside the bottom margin), else unchanged.  ``below_floor`` (px from the bottom; 9:16 captions on H3's band,
+    SUBTITLE_H3_BAND_V1): try just BELOW the band first while the caption stays above that platform-UI floor -- the
+    burned line now sits where our caption does, and above it is the speaker's chin."""
     hit = [r for s0, e0, r in rects if s0 < end and e0 > start
            and not (r[1] + r[3] <= default_y or r[1] >= default_y + cap_h)]
     if not hit:
         return default_y
     top = min(r[1] for r in hit)
     bottom = max(r[1] + r[3] for r in hit)
+    if below_floor is not None and bottom + gap + cap_h <= height - below_floor:
+        return bottom + gap
     above = top - gap - cap_h
     if above >= int(top_limit * height):
         return above
@@ -871,7 +917,8 @@ def main() -> int:
             report = kept_report
     header = (f"[Script Info]\nScriptType: v4.00+\nPlayResX: {layout['W']}\nPlayResY: {layout['H']}\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n"
               "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-              f"Style: {style},{font_name},{font_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,0,2,{layout['side_margin']},{layout['side_margin']},{layout['margin_bottom']},1\n\n"
+              f"Style: {style},{font_name},{font_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,0,"
+              f"{ass_alignment_margin(layout, font_size)},1\n\n"
               "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
     body = "".join(f"Dialogue: 0,{ass_time(s)},{ass_time(e)},{style},{ln['speaker']},0,0,0,,{wrap_text(ln['text'])}\n" for s, e, ln in events)
     a.out_ass.parent.mkdir(parents=True, exist_ok=True); a.out_ass.write_text(header + body, encoding="utf-8")
@@ -880,6 +927,8 @@ def main() -> int:
     # resolved CJK font, white with 3 px black outline) and overlay it time-gated.
     from PIL import Image, ImageDraw, ImageFont
     font = ImageFont.truetype(font_file, font_size)
+    # glyph centre of a full-height reference glyph, so every caption of the episode sits on the same row line
+    row_centre = glyph_centre_px(font, "Hx" if english else "한" if korean else "中")
     png_dir = a.out_ass.parent / "subtitle_png"; png_dir.mkdir(parents=True, exist_ok=True)
     inputs, chain = [], []
     W, H, MARGIN_BOTTOM, LINE_H = layout["W"], layout["H"], layout["margin_bottom"], layout["line_h"]
@@ -934,10 +983,11 @@ def main() -> int:
         # the caption keeps its normal place; it moves clear of a blurred burned-text box on screen with it and
         # never sits on one (owner 2026-11-19); the report row records where it was drawn for the cover verify
         widest_px = int(max(d.textlength(row, font=cap_font) for row in rows)) if rows else 0
-        y = caption_y(H - MARGIN_BOTTOM - img.height, img.height, ((W - widest_px) // 2, (W + widest_px) // 2),
+        y = caption_y(caption_default_y(layout, img.height, row_centre), img.height, ((W - widest_px) // 2, (W + widest_px) // 2),
                       s_t, e_t, blurs, H, gap=gap_px)
         if avoid:
-            moved = caption_y_above(y, img.height, s_t, e_t, avoid, H, gap=gap_px)
+            moved = caption_y_above(y, img.height, s_t, e_t, avoid, H, gap=gap_px,
+                                    below_floor=MARGIN_BOTTOM if layout.get("first_row_y") is not None else None)
             if moved != y and i < len(report):
                 report[i]["moved_clear_of_burned_text"] = {"from_y": y, "to_y": moved}
             y = moved
