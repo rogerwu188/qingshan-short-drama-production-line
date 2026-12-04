@@ -7217,17 +7217,19 @@ def bgm_contract(ctx: Ctx) -> dict[str, Any]:
 
 def bgm_series_dir(ctx: Ctx) -> Path | None:
     """The series BGM dir (``<RUNTIME>/sources/<scope>/bgm``, = nalu_selective_bgm.series_cache_dir): holds the
-    mood-cue source cache and the series style-family lock.  ``NALU_BGM_SERIES_CACHE_DIR`` overrides; None for a
-    historical (non-current) store."""
+    mood-cue source cache and the series style-family lock.  ``NALU_BGM_SERIES_CACHE_DIR`` overrides.  A historical
+    (non-current) store has no series scope: its style-family lock lives in ``<RUNTIME>/series/bgm`` when the runtime
+    has a ``series/`` dir (2026-12-04, headless cluster boxes run without a policy profile; nalu_selective_bgm keeps
+    no source cache there), else None."""
     override = os.environ.get("NALU_BGM_SERIES_CACHE_DIR")
     if override:
         return Path(override)
     try:
         scope_id = str(ctx.p.scope["scope_id"])
     except Exception:  # noqa: BLE001
-        return None
+        scope_id = ""
     if not _policy.is_current() or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", scope_id):
-        return None
+        return RUNTIME / "series" / "bgm" if (RUNTIME / "series").is_dir() else None
     return RUNTIME / "sources" / scope_id / "bgm"
 
 

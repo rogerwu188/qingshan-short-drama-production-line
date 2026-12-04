@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2710,
+  "file_count": 2711,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -533,7 +533,7 @@
     },
     {
       "path": "lines/nalu/runtime/configs/BGM_MOOD_PALETTE_V2.json",
-      "sha256": "0100803dbfb18fd9e82258a646fb8704b2f530b638f6d330521cd643eb3a1593"
+      "sha256": "212b2300c530d24cae1914d32a6acf64e52f1d993a9b70d448fa979f16ba28a3"
     },
     {
       "path": "lines/nalu/runtime/configs/FOLEY_LIBRARY_CC0_V1.json",
@@ -885,7 +885,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_bgm_default.py",
-      "sha256": "782e8d2b6806c4721515cd80fe19ee8ad9f281ba4af58995a72a65d130d34832"
+      "sha256": "bc1a16965e14a69c7a29cd3257ebbd0ea075769420a2d963645fe9894682cfe3"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_budget_ledger.py",
@@ -917,7 +917,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "d56774e9fa7752365a75a8fb41dff4f7387afba667d367d855e0d1ed8092d27e"
+      "sha256": "a4da6536f846b12fc6918a8bf9b49df146828b0489eea9e2e0f618114d250283"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1177,7 +1177,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "8b5752717e330b336ca2802296eb3c19b13d0fd149ef6b1a964568df72bc666b"
+      "sha256": "de187dc9c3b709407a85e74346175ce014fab72ab2443653bf4cc6a7172ba4c7"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -7585,7 +7585,11 @@
     },
     {
       "path": "tools/tests/test_bgm_mood_palette.py",
-      "sha256": "ea44718035cc3850181807893c93f21c8ca906bbd80f788d72db9676c86582d5"
+      "sha256": "afcde32a70279b54a2250055b337dd6253689204e47721eee5b13c9895298b13"
+    },
+    {
+      "path": "tools/tests/test_bgm_style_family_default.py",
+      "sha256": "db9c311b9f14911ed3b0c635da08fef74686899bdd46c3cd686de96e8887d2f3"
     },
     {
       "path": "tools/tests/test_bgm_unbound_write_off.py",

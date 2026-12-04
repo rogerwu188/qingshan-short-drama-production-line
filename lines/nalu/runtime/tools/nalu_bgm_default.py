@@ -37,10 +37,23 @@ the series lock ``<RUNTIME>/sources/<scope>/bgm/STYLE_FAMILY.json`` > detection 
 language, then locked); the variant rotates by episode number ((N - 1) % variants).  Every distinct brief is one
 series-cached source, so each variant is paid once per series.  With mood cues on but no scene mood marked, the
 episode bed takes the family's ``episode_bed`` brief (western_en keeps the historical one).
+
+Family for every series (owner 2026-12-04, cluster-2 焚骨宴 E01 「西方式弦乐+钢琴的悬疑/阴暗音效」): the family used to be
+resolved only with mood cues on, so every other series -- a 侯府 palace drama included -- got the hard-coded Western
+strings + piano bed.  Now every line default resolves it: ancient_cn / fantasy_xianxia (palette ``line_default_bed``)
+take their own bed and every brief of theirs carries the family ``instrument_rules`` (no piano, no Western orchestral
+strings as lead); modern / suspense / western keep the historical bed byte for byte.  Detection also reads the
+production brief (style / synopsis / locations / wardrobe) and, in a pipeline run, the series adaptation plan, series
+card / bible and project title / style.  suspense_dark never overrides an ancient setting (override folded, lock
+corrected).  Without a series scope the pipeline keeps the lock in ``<RUNTIME>/series/bgm/STYLE_FAMILY.json``;
+``nalu_bgm_default.py lock`` writes it at series start.  ``audit_brief`` records (never blocks) a brief that asks a
+Chinese-period series for Western leads (``<EP>_BGM_INSTRUMENT_AUDIT.json``).  A derived contract an S6 source plan is
+already bound to is kept as is, so an engine update between S6 and S7 never drops the music.
 """
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 import sys
@@ -281,10 +294,25 @@ _FAMILY_ALIASES = {
 }
 _XIANXIA_WORDS = ("xianxia", "cultivat", "immortal", "celestial", "demon realm", "仙侠", "修仙", "修真", "玄幻", "仙门",
                   "宗门", "妖族", "妖皇", "灵根", "渡劫", "飞升", "灵力", "仙尊")
-_ANCIENT_WORDS = ("east-asian period visual lock", "ancient", "imperial", "dynasty", "palace", "宫廷", "宫斗", "王府",
-                  "侯府", "深宅", "皇帝", "皇后", "朝堂", "古代", "古装", "宅斗", "嫡女", "庶女", "王爷", "太子", "县衙")
+#: ancient / period China (2026-12-04 cluster-2 焚骨宴: 古装权谋 / 侯府 / 深宅 / 通房 / 主母 all mean ancient_cn).  No
+#: word a modern CEO drama uses as slang (太子爷, 公主抱) -- a keyword hit may only correct a suspense lock.
+_ANCIENT_WORDS = ("east-asian period visual lock", "ancient china", "ancient chinese", "imperial court", "dynasty",
+                  "palace intrigue", "concubine", "hanfu", "wuxia", "宫廷", "宫斗", "王府", "侯府", "公府", "深宅", "内宅",
+                  "皇帝", "皇后", "后宫", "朝堂", "古代", "古装", "古风", "宅斗", "权谋", "嫡女", "庶女", "嫡母", "王爷",
+                  "县衙", "通房", "姨娘", "主母", "侯爷", "世子", "郡主", "朝廷", "科举", "武侠", "江湖", "将军府", "丫鬟",
+                  "架空王朝", "王朝")
 _SUSPENSE_WORDS = ("thriller", "horror", "crime", "murder", "detective", "serial killer", "悬疑", "惊悚", "恐怖", "罪案",
                    "凶杀", "刑侦", "探案", "灵异")
+#: families whose instrumentation a Western strings + piano bed contradicts (palette ``line_default_bed``)
+_CULTURAL_FAMILIES = ("ancient_cn", "fantasy_xianxia")
+_STRONG_ANCIENT = ("ERA_LOCK:", "PERIOD_KEYWORD:")
+#: runtime series files read for genre / period signals (series_dir given = a pipeline run, never a unit test)
+_RUNTIME_SERIES_FILES = ("series/ADAPTATION_PLAN.json", "series/SERIES_BIBLE.json", "series/SERIES_CARD.yaml",
+                         "series/SERIES_CARD.json")
+_ENGINE_SERIES_FILES = ("workflow/claude_writer_agent/scripts/SERIES_CARD.yaml",
+                        "workflow/claude_writer_agent/scripts/SERIES_BIBLE.md")
+_BRIEF_KEYS = ("genre", "series_genre", "series_title", "title", "episode_title", "logline", "premise", "render_style",
+               "style", "synopsis", "setting", "era", "story_world", "world")
 
 
 def normalise_family(value: Any) -> str | None:
@@ -304,28 +332,99 @@ def _family_override(contract: dict[str, Any], brief: Any, config: Any) -> tuple
     return None, ""
 
 
-def _signal_text(contract: dict[str, Any], brief: Any) -> str:
+def _strip_forbidden(value: Any) -> Any:
+    """``value`` without any key naming a forbidden / negative list (a 「禁止仙侠」 list is not a xianxia signal)."""
+    if isinstance(value, dict):
+        return {k: _strip_forbidden(v) for k, v in value.items()
+                if not any(w in str(k).lower() for w in ("forbidden", "banned", "avoid", "negative", "禁"))}
+    if isinstance(value, list):
+        return [_strip_forbidden(v) for v in value]
+    return value
+
+
+def _brief_text(brief: Any) -> list[str]:
+    """Genre / period text of a production brief: the title / style / synopsis fields + its locations and wardrobe."""
+    if not isinstance(brief, dict):
+        return []
+    parts = [str(brief.get(k) or "") for k in _BRIEF_KEYS]
+    for key in ("locations", "characters"):
+        for row in brief.get(key) or []:
+            if isinstance(row, dict):
+                parts += [str(row.get(k) or "") for k in ("name", "set_pieces", "wardrobe", "appearance")]
+    return parts
+
+
+def runtime_series_text(config: Any, *, runtime_root: Path | str | None = None,
+                        engine_root: Path | str | None = None) -> str:
+    """Series-level genre / period text beside a readable runtime ``qingshan.json`` (``config``): the project title /
+    style, the series adaptation plan (arc, assumptions), series card / bible; '' without a config."""
+    if not isinstance(config, dict):
+        return ""
+    project = config.get("project") if isinstance(config.get("project"), dict) else {}
+    parts = [str(project.get(k) or "") for k in ("title", "style", "genre", "logline", "premise")]
+    roots: list[tuple[Path | None, tuple[str, ...]]] = []
+    try:
+        rt = Path(runtime_root) if runtime_root else _cp.default_runtime_root()
+    except Exception:  # noqa: BLE001
+        rt = None
+    try:
+        if engine_root:
+            eng = Path(engine_root)
+        else:
+            import nalu_paths as _np  # noqa: PLC0415 - runtime tools dir
+            eng = Path(f"{_np.ENGINE_ROOT}")
+    except Exception:  # noqa: BLE001
+        eng = None
+    roots = [(rt, _RUNTIME_SERIES_FILES), (eng, _ENGINE_SERIES_FILES)]
+    for root, names in roots:
+        if root is None:
+            continue
+        for name in names:
+            path = Path(root) / name
+            try:
+                if not path.is_file() or path.stat().st_size > 2_000_000:
+                    continue
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if path.suffix == ".json":
+                try:
+                    data = _strip_forbidden(json.loads(text))
+                    if isinstance(data, dict):
+                        data.pop("episodes", None)   # the series arc, not every episode's beat list
+                    text = json.dumps(data, ensure_ascii=False)
+                except ValueError:
+                    pass
+            parts.append(text[:20000])
+    return " ".join(parts)
+
+
+def _signal_text(contract: dict[str, Any], brief: Any, extra: str = "") -> str:
     """Genre / period text of a contract + brief (the visual culture contract minus its forbidden lists, the series
-    card premise / engine, titles, genre fields, render style); lower-cased."""
+    card premise / engine / setting, titles, genre / style / synopsis fields, render style, locations) + ``extra``
+    (runtime series text); lower-cased."""
     parts: list[str] = []
     vcc = contract.get("visual_culture_contract") if isinstance(contract.get("visual_culture_contract"), dict) else {}
     parts += [str(v) for k, v in vcc.items() if "forbidden" not in k and isinstance(v, (str, int, float))]
     card = contract.get("series_card") if isinstance(contract.get("series_card"), dict) else {}
-    parts += [str(card.get(k) or "") for k in ("premise", "engine", "genre", "logline", "title")]
-    for source in (contract, brief if isinstance(brief, dict) else {}):
-        parts += [str(source.get(k) or "") for k in ("genre", "series_genre", "series_title", "title",
-                                                       "episode_title", "logline", "premise", "render_style")]
+    parts += [str(card.get(k) or "") for k in ("premise", "engine", "genre", "logline", "title", "setting", "era",
+                                               "story_world")]
+    parts += [str(contract.get(k) or "") for k in _BRIEF_KEYS]
+    parts += _brief_text(brief)
     blob = json.dumps(contract, ensure_ascii=False)
     if "EAST-ASIAN PERIOD VISUAL LOCK" in blob:
         parts.append("EAST-ASIAN PERIOD VISUAL LOCK")
+    if extra:
+        parts.append(extra)
     return " ".join(parts).lower()
 
 
-def detect_family(contract: dict[str, Any], brief: Any = None) -> tuple[str, str]:
-    """(family, reason) from the contract's genre / period signals; xianxia > ancient > suspense > language."""
+def detect_family(contract: dict[str, Any], brief: Any = None, *, extra_text: str = "") -> tuple[str, str]:
+    """(family, reason) from the contract's / brief's / series' genre / period signals; xianxia > ancient (era lock,
+    then period keywords) > suspense > language.  Suspense never beats an ancient setting: it is a mood there."""
     vcc = contract.get("visual_culture_contract") if isinstance(contract.get("visual_culture_contract"), dict) else {}
     era = str(vcc.get("era_lock") or "").upper()
-    text = _signal_text(contract, brief)
+    text = _signal_text(contract, brief, extra_text)
     language = str(contract.get("dialogue_language")
                    or (brief.get("dialogue_language") if isinstance(brief, dict) else "") or "").lower()
     hit = next((w for w in _XIANXIA_WORDS if w in text), None)
@@ -344,10 +443,43 @@ def detect_family(contract: dict[str, Any], brief: Any = None) -> tuple[str, str
     return "modern_urban", f"DIALOGUE_LANGUAGE:{language or 'unknown'}"
 
 
+def _ancient_beats(family: str, detected: tuple[str, str]) -> bool:
+    """A resolved ``family`` that an ancient / xianxia setting must replace: suspense_dark on any strong period signal
+    (era lock or period keyword); modern_urban / western_en only on the era lock (keywords are too weak there)."""
+    det_family, reason = detected
+    if det_family not in _CULTURAL_FAMILIES or family in _CULTURAL_FAMILIES:
+        return False
+    if family == "suspense_dark":
+        return det_family == "fantasy_xianxia" or reason.startswith(_STRONG_ANCIENT)
+    return reason.startswith("ERA_LOCK:")
+
+
+def _series_title(config: Any) -> str:
+    project = config.get("project") if isinstance(config, dict) and isinstance(config.get("project"), dict) else {}
+    return str(project.get("title") or "")
+
+
+def write_lock(lock: Path, family: str, reason: str, *, episode: str | None, palette: dict[str, Any],
+               title: str = "", extra: dict[str, Any] | None = None) -> None:
+    try:
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        lock.write_text(json.dumps({"schema": "nalu.bgm_style_family_lock.v1", "family": family, "reason": reason,
+                                    "decided_on_episode": episode, "palette": palette.get("palette_id"),
+                                    **({"series_title": title} if title else {}), **(extra or {})},
+                                   ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def resolve_style_family(contract: dict[str, Any], *, series_dir: Path | str | None = None,
                          palette: dict[str, Any] | None = None) -> dict[str, Any]:
     """{"family", "source", "reason"}: override (contract / brief / qingshan.json ``project.bgm_style_family``) >
-    the series lock (``<series_dir>/STYLE_FAMILY.json``) > detection, which is then locked for the series."""
+    the series lock (``<series_dir>/STYLE_FAMILY.json``) > detection, which is then locked for the series.
+
+    With ``series_dir`` (a pipeline run) detection also reads the runtime series files (adaptation plan, series card /
+    bible, project title / style).  An ancient / xianxia setting is never overridden by suspense_dark (override or lock)
+    nor locked as modern / western against an EAST_ASIAN_PERIOD era lock: the lock is corrected (``corrected_from``).
+    A lock written for another series title is ignored."""
     palette = palette or load_palette()
     families = palette.get("families") or {}
     episode = str(contract.get("episode") or "") or None
@@ -355,29 +487,78 @@ def resolve_style_family(contract: dict[str, Any], *, series_dir: Path | str | N
         brief, config = _cp.runtime_sources(episode)
     except Exception:  # noqa: BLE001 -- runtime lookups never break the default
         brief, config = None, None
+    extra = runtime_series_text(config) if series_dir else ""
+    detected = detect_family(contract, brief, extra_text=extra)
+    title = _series_title(config)
     family, source = _family_override(contract, brief, config)
     if family in families:
+        if family == "suspense_dark" and _ancient_beats(family, detected):
+            return {"family": detected[0], "source": f"{source}_FOLDED",
+                    "reason": f"{STYLE_FAMILY_KEY}=suspense_dark is a mood inside {detected[0]} ({detected[1]})"}
         return {"family": family, "source": source, "reason": STYLE_FAMILY_KEY}
     lock = Path(series_dir) / STYLE_FAMILY_LOCK if series_dir else None
     if lock is not None and lock.is_file():
         try:
             locked = json.loads(lock.read_text(encoding="utf-8"))
-            if locked.get("family") in families:
+            other_series = bool(title and locked.get("series_title") and locked.get("series_title") != title)
+            if locked.get("family") in families and not other_series:
+                if _ancient_beats(locked["family"], detected):
+                    write_lock(lock, detected[0], detected[1], episode=episode, palette=palette, title=title,
+                               extra={"corrected_from": locked["family"], "corrected_on_episode": episode})
+                    return {"family": detected[0], "source": "SERIES_LOCK_CORRECTED",
+                            "reason": f"{locked['family']} -> {detected[0]} ({detected[1]})"}
                 return {"family": locked["family"], "source": "SERIES_LOCK", "reason": str(locked.get("reason") or "")}
         except (OSError, ValueError, AttributeError):
             pass
-    family, reason = detect_family(contract, brief)
+    family, reason = detected
     if family not in families:
         family, reason = next(iter(families)), f"UNKNOWN_FAMILY:{family}"
     if lock is not None:
-        try:
-            lock.parent.mkdir(parents=True, exist_ok=True)
-            lock.write_text(json.dumps({"schema": "nalu.bgm_style_family_lock.v1", "family": family, "reason": reason,
-                                        "decided_on_episode": episode, "palette": palette.get("palette_id")},
-                                       ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        except OSError:
-            pass
+        write_lock(lock, family, reason, episode=episode, palette=palette, title=title)
     return {"family": family, "source": "DETECTED", "reason": reason}
+
+
+def family_rules(palette: dict[str, Any], family: str) -> str:
+    return str(((palette.get("families") or {}).get(family) or {}).get("instrument_rules") or "")
+
+
+def apply_family_rules(brief: str, palette: dict[str, Any], family: str) -> str:
+    """``brief`` + the family's instrument rules (ancient_cn / xianxia: no piano, no Western orchestral strings as
+    lead); unchanged for a family without rules or a brief that already carries them."""
+    rules = family_rules(palette, family)
+    if not rules or rules in brief:
+        return brief
+    return f"{brief.rstrip().rstrip(';')}; {rules}"
+
+
+#: lead instruments that contradict a Chinese-period family when a brief asks for them (not after a "no ")
+#: (bare "strings" is not one: "scraped low guzheng strings" is Chinese)
+_WESTERN_LEADS = ("piano", "violin", "cello", "orchestral strings", "sustained strings", "low strings", "lush strings",
+                  "string section", "string ensemble", "string pad", "tremolo strings", "string clusters", "synth",
+                  "brass", "electric guitar")
+_CHINESE_LEADS = ("guzheng", "guqin", "erhu", "pipa", "xiao", "dizi", "bianzhong", "ruan", "yangqin", "liuqin",
+                  "tanggu", "muyu", "clapper", "gong", "temple bell", "suona", "sheng", "chinese")
+
+
+def audit_brief(brief: str, family: str) -> list[str]:
+    """Instrumentation warnings of a music brief for a Chinese-period family (free, text only; never a gate):
+    ``WESTERN_LEAD:<word>`` for a Western lead the brief asks for (a "no <word>" negation is fine) and
+    ``NO_CHINESE_INSTRUMENT`` when it names none."""
+    if family not in _CULTURAL_FAMILIES:
+        return []
+    text = str(brief or "").lower()
+    out: list[str] = []
+    for word in _WESTERN_LEADS:
+        for match in re.finditer(re.escape(word), text):
+            clause = text[max(0, text.rfind(";", 0, match.start()) + 1, text.rfind(",", 0, match.start()) + 1):
+                          match.start()]
+            if re.search(r"\b(no|without|never|not|nor)\b", clause):
+                continue
+            out.append(f"WESTERN_LEAD:{word}")
+            break
+    if not any(word in text for word in _CHINESE_LEADS):
+        out.append("NO_CHINESE_INSTRUMENT")
+    return out
 
 
 def episode_number(contract: dict[str, Any]) -> int:
@@ -391,7 +572,7 @@ def mood_brief(palette: dict[str, Any], family: str, mood: str, episode: int) ->
     if not variants:
         raise KeyError(f"palette has no {family}/{mood} brief")
     index = (max(episode, 1) - 1) % len(variants)
-    return variants[index], index
+    return apply_family_rules(variants[index], palette, family), index
 
 
 def _scene_cards(contract: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -559,10 +740,22 @@ def mood_cues(contract: dict[str, Any], palette: dict[str, Any] | None = None, *
             "mood_map": mood_map}
 
 
+def family_default_bed(palette: dict[str, Any], family: str, *, episode_bed: bool) -> str | None:
+    """The line-default bed brief of a family with ``line_default_bed`` (ancient_cn / xianxia), its instrument rules
+    applied; None for a family that keeps the historical Western bed (modern / suspense / western)."""
+    row = (palette.get("families") or {}).get(family) or {}
+    if not row.get("line_default_bed"):
+        return None
+    brief = row.get("episode_bed") if episode_bed else (row.get("ending_cue") or row.get("episode_bed"))
+    return apply_family_rules(str(brief), palette, family) if brief else None
+
+
 def resolve(contract: dict[str, Any], *, series_dir: Path | str | None = None) -> dict[str, Any]:
     """{"source": AUTHORED|AUTHORED_OPT_OUT|LINE_DEFAULT|DEFAULT_NOT_APPLICABLE, "declaration": ...}.
 
-    ``series_dir`` (``<RUNTIME>/sources/<scope>/bgm``) holds the series style-family lock (mood cues only)."""
+    ``series_dir`` (``<RUNTIME>/sources/<scope>/bgm``, or ``<RUNTIME>/series/bgm`` without a series scope) holds the
+    series style-family lock.  The family is resolved for every line default (2026-12-04): with mood cues it picks the
+    cue briefs; without, an ancient_cn / xianxia series gets its own bed instead of the Western strings + piano one."""
     audio = contract.get("audio_contract") if isinstance(contract.get("audio_contract"), dict) else {}
     authored = audio.get("bgm")
     if is_explicit_opt_out(authored):
@@ -575,8 +768,8 @@ def resolve(contract: dict[str, Any], *, series_dir: Path | str | None = None) -
             palette = load_palette()
             style = resolve_style_family(contract, series_dir=series_dir, palette=palette)
             planned = mood_cues(contract, palette, family=style["family"])
-            family_bed = {"style": style, "brief": (palette.get("families") or {}).get(style["family"], {})
-                          .get("episode_bed")}
+            family_bed = {"style": style, "brief": family_default_bed(palette, style["family"], episode_bed=True)
+                          or (palette.get("families") or {}).get(style["family"], {}).get("episode_bed")}
         except Exception:  # noqa: BLE001 -- a broken palette / card falls back to the line default
             planned = None
         if planned:
@@ -587,9 +780,18 @@ def resolve(contract: dict[str, Any], *, series_dir: Path | str | None = None) -
                                     "palette": MOOD_PALETTE_ID, "style_family": style["family"],
                                     "style_family_source": style["source"], "style_family_reason": style["reason"],
                                     "mood_map": planned["mood_map"]}}
+    else:
+        try:
+            palette = load_palette()
+            style = resolve_style_family(contract, series_dir=series_dir, palette=palette)
+            brief = family_default_bed(palette, style["family"], episode_bed=_cg.active(contract))
+            if brief:
+                family_bed = {"style": style, "brief": brief}
+        except Exception:  # noqa: BLE001 -- the family must never break the line default
+            family_bed = None
     cues = default_cues(contract)
     if cues and family_bed and family_bed.get("brief"):
-        # mood cues on but no scene mood marked: the one episode bed in the series' instrumentation
+        # no mood cues (or none marked): the one default bed in the series' instrumentation
         cues = [{**cue, "brief": str(family_bed["brief"])} for cue in cues]
         return {"source": "LINE_DEFAULT", "policy": DEFAULT_POLICY_ID,
                 "declaration": {"mode": DEFAULT_MODE, "cues": cues, "default_policy": DEFAULT_POLICY_ID,
@@ -614,22 +816,157 @@ def effective_contract(contract: dict[str, Any], *, series_dir: Path | str | Non
     return derived
 
 
+def _bound_by_source_plan(out_path: Path, contract: dict[str, Any]) -> bool:
+    """True when ``out_path`` (an existing derived contract) is the one a recorded S6 BGM source plan beside it is
+    bound to (contract_sha256) and differs from ``contract`` only in ``audio_contract.bgm``: the sources were generated
+    for it, so an engine update between S6 and S7 must not re-derive it (S7 would then skip the music)."""
+    try:
+        if not out_path.is_file():
+            return False
+        sha = hashlib.sha256(out_path.read_bytes()).hexdigest()
+        bound = False
+        for plan_path in out_path.parent.glob("*_BGM_SOURCE_PLAN.json"):
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            if isinstance(plan, dict) and plan.get("contract_sha256") == sha:
+                bound = True
+                break
+        if not bound:
+            return False
+        existing = json.loads(out_path.read_text(encoding="utf-8"))
+        authored = (contract.get("audio_contract") or {}).get("bgm")
+        if ((existing.get("audio_contract") or {}).get("bgm") or {}).get("authored_declaration") != authored:
+            return False   # the writer changed the music decision itself (e.g. an explicit NONE opt-out)
+        if is_explicit_opt_out(authored) or is_authored_music(authored):
+            return False
+        a, b = copy.deepcopy(existing), copy.deepcopy(contract)
+        for row in (a, b):
+            if isinstance(row.get("audio_contract"), dict):
+                row["audio_contract"].pop("bgm", None)
+        return a == b
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def instrument_audit(declaration: Any, contract: dict[str, Any], *, series_dir: Path | str | None = None
+                     ) -> dict[str, Any] | None:
+    """Free text audit of the music briefs against the series family (``audit_brief``); None when nothing is off.
+    Advisory: the warning is recorded, nothing is blocked."""
+    try:
+        cues = declaration.get("cues") if isinstance(declaration, dict) else None
+        if not cues:
+            return None
+        family = declaration.get("style_family")
+        if not family:
+            family = resolve_style_family(contract, series_dir=series_dir)["family"]
+        rows = [{"cue_id": cue.get("cue_id"), "warnings": audit_brief(str(cue.get("brief") or ""), family)}
+                for cue in cues if isinstance(cue, dict)]
+        rows = [row for row in rows if row["warnings"]]
+        if not rows:
+            return None
+        return {"schema": "nalu.bgm_instrument_audit.v1", "authority": "ADVISORY_NOT_A_GATE", "style_family": family,
+                "cues": rows}
+    except Exception:  # noqa: BLE001 -- an audit never breaks the music
+        return None
+
+
 def write_effective_contract(contract_path: Path, out_path: Path, *,
                              series_dir: Path | str | None = None) -> dict[str, Any]:
-    """Write the derived contract (byte-stable: rewritten only when its content changes).
+    """Write the derived contract (byte-stable: rewritten only when its content changes; kept as is while an S6 source
+    plan is bound to it and the authored contract is unchanged).
 
-    Returns {"source", "contract": <path to hand to the BGM tool / AgentCut builder>, ...}."""
+    Returns {"source", "contract": <path to hand to the BGM tool / AgentCut builder>, ...}; ``instrument_warnings``
+    (advisory, also written to ``<out dir>/<EP>_BGM_INSTRUMENT_AUDIT.json``) when a brief contradicts the family."""
     contract = json.loads(Path(contract_path).read_text(encoding="utf-8"))
-    decision = resolve(contract, series_dir=series_dir)
-    derived = effective_contract(contract, series_dir=series_dir)
-    if derived is None:
-        return {"source": decision["source"], "contract": str(contract_path),
-                **({"reason": decision["reason"]} if decision.get("reason") else {})}
-    payload = json.dumps(derived, ensure_ascii=False, indent=2) + "\n"
     out_path = Path(out_path)
+    if _bound_by_source_plan(out_path, contract):
+        derived = json.loads(out_path.read_text(encoding="utf-8"))
+        bgm = derived["audio_contract"]["bgm"]
+        return {"source": "LINE_DEFAULT", "policy": bgm.get("default_policy", DEFAULT_POLICY_ID),
+                "contract": str(out_path), "authored_contract": str(contract_path), "cues": bgm.get("cues") or [],
+                "kept": "BOUND_BY_S6_SOURCE_PLAN"}
+    decision = resolve(contract, series_dir=series_dir)
+    audit = instrument_audit(decision.get("declaration"), contract, series_dir=series_dir)
+    if audit is not None:
+        try:
+            episode = str(contract.get("episode") or "EP")
+            target = out_path.parent / f"{episode}_BGM_INSTRUMENT_AUDIT.json"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    warn = {"instrument_warnings": audit["cues"], "style_family": audit["style_family"]} if audit else {}
+    if decision["source"] != "LINE_DEFAULT":
+        return {"source": decision["source"], "contract": str(contract_path),
+                **({"reason": decision["reason"]} if decision.get("reason") else {}), **warn}
+    derived = copy.deepcopy(contract)
+    derived.setdefault("audio_contract", {})["bgm"] = decision["declaration"]
+    payload = json.dumps(derived, ensure_ascii=False, indent=2) + "\n"
     if not out_path.is_file() or out_path.read_text(encoding="utf-8") != payload:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(payload, encoding="utf-8")
     return {"source": "LINE_DEFAULT", "policy": derived["audio_contract"]["bgm"].get("default_policy", DEFAULT_POLICY_ID),
             "contract": str(out_path),
-            "authored_contract": str(contract_path), "cues": derived["audio_contract"]["bgm"]["cues"]}
+            "authored_contract": str(contract_path), "cues": derived["audio_contract"]["bgm"]["cues"], **warn}
+
+
+# ------------------------------------------------------------------------------------------------------------ CLI
+def lock_series_family(*, episode: str = "E01", series_dir: Path | str | None = None, family: str | None = None,
+                       runtime_root: Path | str | None = None) -> dict[str, Any]:
+    """Series start (hub agent or headless nalu-deploy): lock the style family from the runtime sources (brief, plan,
+    series card, ``project.bgm_style_family``) before any music exists.  ``family`` = an explicit choice.  A weak
+    detection (language only) writes nothing -- the first BGM run decides with the contract."""
+    palette = load_palette()
+    families = palette.get("families") or {}
+    brief, config = _cp.runtime_sources(episode, runtime_root)
+    root = Path(runtime_root) if runtime_root else _cp.default_runtime_root()
+    lock_dir = Path(series_dir) if series_dir else (Path(root) / "series" / "bgm" if root else None)
+    if lock_dir is None:
+        return {"status": "NO_RUNTIME_ROOT"}
+    chosen = normalise_family(family) if family else None
+    if family and chosen not in families:
+        return {"status": "ERROR", "reason": f"UNKNOWN_FAMILY:{family}"}
+    if chosen:
+        reason = "EXPLICIT"
+    else:
+        override, where = _family_override({}, brief, config)
+        detected = detect_family({}, brief, extra_text=runtime_series_text(config, runtime_root=root))
+        if override in families and not (override == "suspense_dark" and _ancient_beats(override, detected)):
+            chosen, reason = override, where
+        elif detected[1].startswith(("XIANXIA_KEYWORD:", "ERA_LOCK:", "PERIOD_KEYWORD:", "GENRE_KEYWORD:")):
+            chosen, reason = detected
+        else:
+            return {"status": "NOT_LOCKED_WEAK_SIGNAL", "detected": detected[0], "reason": detected[1]}
+    lock = lock_dir / STYLE_FAMILY_LOCK
+    write_lock(lock, chosen, reason, episode=episode, palette=palette, title=_series_title(config),
+               extra={"locked_at_series_start": True})
+    return {"status": "LOCKED", "family": chosen, "reason": reason, "lock": str(lock)}
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse  # noqa: PLC0415
+    ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    lk = sub.add_parser("lock", help="lock the series BGM style family (series start)")
+    lk.add_argument("--episode", default="E01")
+    lk.add_argument("--family", default=None, help="ancient_cn | modern_urban | suspense_dark | fantasy_xianxia | "
+                                                    "western_en (default: detect from the runtime sources)")
+    lk.add_argument("--series-dir", default=None)
+    lk.add_argument("--runtime-root", default=None)
+    ds = sub.add_parser("detect", help="print the family the contract / runtime resolves to (read only)")
+    ds.add_argument("--contract", required=True)
+    a = ap.parse_args(argv)
+    if a.cmd == "lock":
+        out = lock_series_family(episode=a.episode, series_dir=a.series_dir, family=a.family,
+                                 runtime_root=a.runtime_root)
+        print(json.dumps(out, ensure_ascii=False))
+        return 0 if out.get("status") in ("LOCKED", "NOT_LOCKED_WEAK_SIGNAL") else 2
+    contract = json.loads(Path(a.contract).read_text(encoding="utf-8"))
+    brief, config = _cp.runtime_sources(str(contract.get("episode") or "") or None)
+    print(json.dumps(dict(zip(("family", "reason"), detect_family(contract, brief,
+                                                                 extra_text=runtime_series_text(config)))),
+                     ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

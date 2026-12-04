@@ -2,6 +2,7 @@
   "schema": "nalu.bgm_mood_palette.v2",
   "palette_id": "BGM_MOOD_PALETTE_V2",
   "owner_decision": "2026-12-01 owner 「BGM的选择有些奇怪」→「好的」: instrumentation follows the series' genre/period (style family, resolved once per series and locked in <RUNTIME>/sources/<scope>/bgm/STYLE_FAMILY.json; override qingshan.json project.bgm_style_family); writer mood labels map to the nearest palette mood (alias -> compound -> keywords -> fallback, never a silent inherit); 2-3 variants per (family, mood) rotate by episode number. Each brief is one paid source (~8 credits) per series, keyed by sha256(brief)[:16] in the series cache. Still opt-in per series (BILI_V1 + bgm_mood_cues). Supersedes BGM_MOOD_PALETTE_V1 (its six briefs are the western_en variant 1, so cached western sources stay valid).",
+  "owner_decision_20261204": "2026-12-04 owner on cluster-2 焚骨宴 E01 「背景音乐的选择还是有点怪，是西方式弦乐+钢琴的悬疑/阴暗音效」: the line default (no bgm_mood_cues) used one hard-coded Western strings+piano brief for every series. The style family is now resolved for EVERY default bed; families with line_default_bed=true (ancient_cn, fantasy_xianxia) replace the Western bed with their own, and every brief of such a family carries its instrument_rules (explicitly no piano, no Western orchestral strings as lead). suspense_dark never overrides an ancient_cn series: suspense is a mood inside ancient_cn. Without a scoped series dir the lock lives in <RUNTIME>/series/bgm/STYLE_FAMILY.json.",
   "max_cues_per_episode": 3,
   "fallback_mood": "tension",
   "compounds": {
@@ -561,7 +562,10 @@
           "charged, hesitant romantic traditional Chinese instrumental underscore for an ancient Chinese period short-drama moment of unspoken attraction and push-pull: a soft pipa tremolo and a breathy dizi answering each other across silence; slow, suspended, never fully resolving, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
           "charged, hesitant romantic traditional Chinese instrumental underscore for an ancient Chinese period short-drama moment of unspoken attraction and push-pull: a warm guqin with a tentative erhu over a slow, suspended guzheng pulse; slow, suspended, never fully resolving, sits under dialogue; only traditional Chinese instruments, no synth, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits"
         ]
-      }
+      },
+      "line_default_bed": true,
+      "instrument_rules": "lead instruments only guzheng, pipa, erhu, xiao, dizi, guqin and Chinese percussion, at most a sparse modern low-end pulse underneath; no piano, no Western orchestral strings, no violins or cellos as lead",
+      "ending_cue": "restrained traditional Chinese instrumental underscore for the closing moments of an ancient Chinese period short-drama episode: a low guqin, a tense guzheng tremolo and a distant xiao building slowly toward a cliffhanger; only traditional Chinese instruments, no synth, no brass, no drum kit; no vocals, no lyrics, no drum hits"
     },
     "modern_urban": {
       "label": "现代都市",
@@ -722,7 +726,10 @@
           "charged, hesitant romantic ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama moment of unspoken attraction and push-pull: a hesitant guzheng and xiao duet over a floating pad, unresolved; slow, suspended, never fully resolving, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits",
           "charged, hesitant romantic ethereal Chinese fantasy instrumental underscore for a xianxia fantasy short-drama moment of unspoken attraction and push-pull: a soft pipa tremolo with a breathy dizi over a gentle shimmering pad; slow, suspended, never fully resolving, sits under dialogue; Chinese instruments with ethereal pads, no brass, no electric guitar, no drum kit; no vocals, no lyrics, no drum hits"
         ]
-      }
+      },
+      "line_default_bed": true,
+      "instrument_rules": "lead instruments only guqin, guzheng, dizi, xiao, erhu, pipa and temple bells over ethereal pads; no piano, no Western orchestral strings, no violins or cellos as lead",
+      "ending_cue": "restrained ethereal Chinese fantasy instrumental underscore for the closing moments of a xianxia short-drama episode: guqin and a distant dizi over a shimmering ethereal pad, building slowly toward a cliffhanger; Chinese instruments with ethereal pads, no brass, no drum kit; no vocals, no lyrics, no drum hits"
     },
     "western_en": {
       "label": "西式电影感（英文剧）",
