@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2719,
+  "file_count": 2720,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -741,7 +741,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "1f4f02af64bd6ad11bc5b3c2456fe18df58b3ddc07286d3dc84bb48cdb6db926"
+      "sha256": "42ae3f83936c2cdf7186666122735019982a87c895f7d17d811096ddd2a7b42a"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -8781,7 +8781,7 @@
     },
     {
       "path": "tools/tests/test_interaction_framing.py",
-      "sha256": "6f13fe92123b6f29a1094baaa62d719793ced9d29b84e7f42d2d8c374658b3ab"
+      "sha256": "e6cd77102a03bd2ce9ed4579480ec34810284134cf94eb607d7c89f03ca7d8dc"
     },
     {
       "path": "tools/tests/test_ja_anime_s7_polish.py",
@@ -9770,6 +9770,10 @@
     {
       "path": "tools/tests/test_s3_episode_archive.py",
       "sha256": "466240c61a08b80ca8d4bda04eedc9ec2f2618cb0ed501583ff6c6b8a9e377d1"
+    },
+    {
+      "path": "tools/tests/test_s3_harvest_424_routing.py",
+      "sha256": "3403a8346f3b4e6873eed847d22f3bf9d377506428b2b5dbcc8a4d86a34eea50"
     },
     {
       "path": "tools/tests/test_s3_relay_client.py",
