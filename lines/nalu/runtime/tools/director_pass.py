@@ -915,6 +915,10 @@ def _grammar_options(shot: dict[str, Any]) -> list[tuple[str, str]]:
     if _scale(shot) not in (CU, MCU, MS) or len(vis) >= 3 or not vis:
         return []
     if not speaking(shot):
+        if (_action(shot).get("interaction") or {}).get("own_shot"):
+            # an action shot of one character on another frames both whole (焚骨宴 E01 2026-12-04): an MCU that breaks a
+            # run would crop the actor, the target or the contact between them
+            return []
         kind = _frame_kind(shot)
         return [(MS, kind), (MCU, kind)]          # silent action: MEDIUM keeps the hands, MCU breaks a run
     who = speaker_id(shot)

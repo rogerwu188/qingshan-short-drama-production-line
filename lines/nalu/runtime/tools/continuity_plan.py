@@ -66,7 +66,7 @@ SET_KEYS = {"门", "出口", "入口", "案", "案上", "桌", "桌上", "窗", 
 #: STATE_LEDGER (owner review of the E20 demo, 2026-11-30): a set item's state word after "·"
 #: (``门=石阶顶上的木门·关``); a door / window without one is closed by default
 SET_STATES = {"开": "open", "开着": "open", "敞开": "open", "关": "closed", "关着": "closed", "掩着": "closed",
-              "半开": "half open", "虚掩": "half open"}
+              "半开": "half open", "虚掩": "half open", "敞着": "open", "大开": "open", "大敞": "open", "洞开": "open"}
 SET_STATES_ZH = {"open": "开着", "closed": "关着", "half open": "半开"}
 DOOR_OPEN = re.compile(r"推开[^，。；]{0,4}门|推门|开门|门被[^，。；]{0,3}推开|门开了|拉开[^，。；]{0,4}门|门[^，。；]{0,3}打开")
 DOOR_CLOSE = re.compile(r"关上[^，。；]{0,4}门|关门|带上门|门[^，。；]{0,3}关上|掩上门")
@@ -584,6 +584,10 @@ def split_set(raw: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
     for key, value in raw.items():
         parts = [p.strip() for p in re.split(r"\s*[·•]\s*", str(value or "")) if p.strip()]
         word = next((SET_STATES[p] for p in parts if p in SET_STATES), "")
+        if not word:  # 「院门在院子北头，两扇敞着」: the state is the description's last clause, not a ·-separated part
+            tail = re.split(r"[，,；;。]", parts[-1] if parts else "")[-1].strip()
+            word = next((v for k, v in sorted(SET_STATES.items(), key=lambda kv: -len(kv[0]))
+                         if len(k) >= 2 and tail.endswith(k)), "")
         desc[key] = "·".join(p for p in parts if p not in SET_STATES)
         if word or "门" in key or "窗" in key or "door" in key.lower():
             state[key] = word or "closed"
@@ -638,7 +642,11 @@ def _with_set_desc(state: dict[str, Any], desc: dict[str, str]) -> dict[str, Any
 
 def _prop_name_en(ctx: Ctx, pid: str) -> str:
     row = ctx.prop_rows.get(pid) or {}
-    name = _clean(row.get("name_en")) or _clean(row.get("description_en")).split(",")[0]
+    # the writer's description translated like the ledger row's what_en (_prop_row): CAST_PROPS rows rarely carry
+    # description_en, and every start-frame fact read "Zhao Liu's both hands holds the prop" (焚骨宴 E01 2026-12-04)
+    desc_en = _clean(row.get("description_en")) or (
+        _english(ctx, "prop", _clean(row.get("description") or row.get("name")), pid) if row else "")
+    name = _clean(row.get("name_en")) or desc_en.split(",")[0]
     return re.sub(r"^(?:a|an|the)\s+", "", name, flags=re.I) or "prop"
 
 

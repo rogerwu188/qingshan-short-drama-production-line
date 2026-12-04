@@ -23,7 +23,7 @@ previous line has already ended: its sound end (the tail guard's energy-measured
 so two voices' words never overlap and the last syllable is never cut (DIALOGUE_TAIL_GUARD unchanged: the picture
 cut and the previous audio's end do not move).  Units carrying V.O. narration, re-cut units and units without a
 line onset are skipped; so is a J-cut that would leave the next unit shorter than ``MIN_KEEP_SECONDS``, and one
-into a unit whose head carries a decisive action before its line (performance-cut ``head_action_beat``; 焚骨宴 E01
+into a unit whose head carries an authored action before its line (performance-cut ``head_action_beat``; 焚骨宴 E01
 VU-004, owner 2026-12-04: the "dead lead" the J-cut removed was the staff's impact -- HEAD_ACTION_BEAT).
 
 Pure functions; ``plan`` returns the report rows and ``apply_to_performance_cut`` folds the in-point shift into

@@ -101,6 +101,8 @@ VISUAL_EN_NONE = "(none)"
 #: RUNTIME_MIN_RATIO); the writer is warned below 0.95 x so a fold-shortened script is deepened with scene content
 #: (more exchanges, a developed conflict), never padded with silent inserts.  Warning only.
 CUT_SILENT_SECONDS = 3.0
+#: an action of one character on another that no adjacent line frames gets its own short shot (owner 2026-12-04)
+INTERACTION_SHOT_SECONDS = 3.0
 CUT_REACTION_SECONDS = 2.0
 CUT_MUSIC_SECONDS = 2.0
 RUNTIME_DEFAULT_TARGET_SECONDS = 110.0   # = nalu_pipeline.SCRIPT_DEFAULT_TARGET_SECONDS (line owner 2026-10-27)
@@ -821,6 +823,89 @@ def _contact(text: str) -> bool:
     return _has_any(text, lex.get("contact_verbs_zh") or []) or _has_any_en(text, lex.get("contact_verbs_en") or [])
 
 
+def _verbs(kind: str) -> tuple[list[str], list[str]]:
+    lex = screenplay_lexicon()
+    return list(lex.get(f"{kind}_verbs_zh") or []), list(lex.get(f"{kind}_verbs_en") or [])
+
+
+def _says(text: str, kind: str) -> bool:
+    zh, en = _verbs(kind)
+    return _has_any(text, zh) or _has_any_en(text, en)
+
+
+_PATIENT = "被"
+
+
+def interaction_participants(text: str, scene: dict[str, Any], cast: "Cast",
+                             prop_owners: dict[str, str] | None = None, before: list[str] | None = None) -> list[str]:
+    """[actor, target] of an action line in which one character acts on another (hit, push, grab, pour, throw, hand
+    over, embrace ...), else [] (owner 2026-12-04, 焚骨宴 E01: the staff's impact was folded into 秋雁's line, a shot
+    with neither the striker nor the victim).  Decided by the line's structure, not by what kind of action it is:
+
+    * 「X被Y…」 -> Y acts on X;
+    * the line names two characters and one acts on the other through contact (the lexicon's ``contact_verbs``:
+      grab, push, hand over, embrace ...) or across space (``across_verbs``: throw, pour, strike ...) -> the first
+      named acts on the second;
+    * the line names one character (or none) and an object: the actor is the named character, else whoever holds
+      the object (the scene's ``@站位 物=``, its ``{道具}`` owner, CAST_PROPS ``prop_owners``); the target is the
+      holder of an object the actor takes (contact: 「阿拾接过信」 -> the letter's holder), or -- for an action across
+      space done with a held object (「木杖落下」) -- the character the actor's ``@站位`` row places him against
+      (「赵六=春杏右侧半步」), else the last character an earlier line of the scene (``before``) put under 被."""
+    text = _clean(text)
+    if not text:
+        return []
+    sentences = [x for x in re.split(r"(?<=[。；;！？!?，,])", text) if x.strip("，,。；; ")]
+    if len(sentences) > 1:  # one clause is one action: a clause never borrows another clause's names
+        for sentence in sentences:
+            found = interaction_participants(sentence, scene, cast, prop_owners, before)
+            if found:
+                return found
+        return []
+    named = cast.mentions(text)
+    for label, cid in cast.labels:
+        m = re.search(re.escape(label) + _PATIENT, text)
+        if m:
+            rest = [c for c in cast.mentions(text[m.end():]) if c != cid]
+            return [rest[0], cid] if rest else []
+    contact, across = _says(text, "contact"), _says(text, "across")
+    if not (contact or across):
+        return []
+    if len(named) >= 2:
+        return named[:2]
+    holders: list[tuple[int, str, str]] = []  # (position, object name, holder)
+    blocking = scene.get("blocking") or {}
+    declared = [(r.get("name") or "", r.get("holder") or "") for r in blocking.get("props") or []]
+    declared += [(it.get("name") or "", it.get("owner") or "") for it in scene.get("items") or []
+                 if it.get("kind") == "prop"]
+    for name, owner in declared:
+        cid = (cast.resolve(owner) or (cast.prefix(owner) or ("", ""))[0]) if owner else ""
+        if name and cid and name in text:
+            holders.append((text.index(name), name, cid))
+    for name, cid in (prop_owners or {}).items():
+        if name and cid and name in text and cid in cast.rows and not any(name in h[1] for h in holders):
+            holders.append((text.index(name), name, cid))
+    holders.sort()
+    actor = named[0] if named else (holders[0][2] if holders else "")
+    if not actor:
+        return []
+    if contact:
+        other = next((h[2] for h in holders if h[2] != actor), "")
+        if other:
+            return [actor, other]
+    if across and any(h[2] == actor for h in holders):
+        rows = blocking.get("people") or {}
+        for label, where in rows.items():
+            if (cast.resolve(label) or (cast.prefix(label) or ("", ""))[0]) == actor:
+                target = next((c for c in cast.mentions(where) if c != actor), "")
+                if target:
+                    return [actor, target]
+        for earlier in reversed(before or []):
+            hit = [cid for label, cid in cast.labels if cid != actor and label + _PATIENT in earlier]
+            if hit:
+                return [actor, hit[0]]
+    return []
+
+
 def _dims(texts: list[str], speaking: bool) -> list[str]:
     blob = " ".join(texts)
     dims: list[str] = []
@@ -888,8 +973,53 @@ def _resolve_location(scene: dict[str, Any], locations: list[dict[str, Any]]) ->
     return {}
 
 
-def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: str = "zh") -> list[dict[str, Any]]:
-    """Resolve dialogue candidates (a cast name before '：') and group the scene's items into shots."""
+#: an object an action puts something on / into / by (「溅到X边沿」「按在X上」「放进X里」) -- grammar,
+#: not a noun list; body parts, clothing and pronouns are the people themselves
+_OBJECT_PLACE = re.compile(r"(?:在|到|进|向|往|从|于|朝|入)(?:那|这|一)?(?:只|个|把|张|块|根|条|口)?"
+                           r"(?P<noun>[一-鿿]{1,5}?)(?:的)?(?:边沿|上面|里面|下面|旁边|上|里|边|沿|旁|下|中|内|口)")
+_NOT_OBJECT = re.compile(r"[她他它我你手脚脸肩头额腰背腿膝眼嘴唇鼻耳指掌胸颈喉身袖衣裙鞋发心声话气地砖空半处被着了过得外面]")
+
+
+def object_mentions(text: str) -> list[str]:
+    """Objects the action text places something on / in / by (owner 2026-12-04 rule a: every object a shot's text
+    needs is a known prop or set piece, or it is resolved before the prompt is built)."""
+    out = []
+    for m in _OBJECT_PLACE.finditer(_clean(text)):
+        noun = m.group("noun")
+        if not _NOT_OBJECT.search(noun) and noun not in out:
+            out.append(noun)
+    return out
+
+
+def unregistered_objects(texts: list[str], known: str) -> list[str]:
+    """The object mentions of ``texts`` that no known prop / set piece / place text (``known``) names."""
+    return [n for t in texts for n in object_mentions(t) if n not in known and n[:2] not in known]
+
+
+def frames(shot: dict[str, Any], cast: Cast) -> set[str]:
+    """Who a (not yet compiled) shot puts in frame: its speaker (unless off-screen), the addressee its paren names,
+    the characters its actions name and its reaction owners (the compiled cast puts each of them in frame)."""
+    out: set[str] = set()
+    if shot.get("speaker") and not _offscreen(shot.get("paren", "")):
+        out.add(shot["speaker"])
+    if shot.get("paren"):
+        addressee = _addressee(shot["paren"], cast)
+        if addressee:
+            out.add(addressee)
+    for a in shot.get("actions") or []:
+        out.update(cast.mentions(a.get("text") or ""))
+    out.update(r.get("who_id") for r in (shot.get("reactions") or []) + (shot.get("lead_in") or [])
+               if r.get("who_id"))
+    return out
+
+
+def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: str = "zh",
+                prop_owners: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """Resolve dialogue candidates (a cast name before '：') and group the scene's items into shots.
+
+    An action of one character on another (:func:`interaction_participants`) goes into the adjacent line's shot only
+    when that shot already frames actor and target; otherwise it gets its own short shot (``interaction``), and the
+    reactions written under it still lead into the next line."""
     items: list[dict[str, Any]] = []
     for it in scene["items"]:
         if it["kind"] != "dialogue_candidate":
@@ -931,7 +1061,11 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: 
                 return None
         return None
 
+    earlier: list[str] = []  # the scene's action text so far (an interaction's 「X被…」 target)
+
     def new_shot(kind: str, **kw: Any) -> dict[str, Any]:
+        if shots:
+            shots[-1].pop("interaction_open", None)
         shot = {"kind": kind, "actions": [], "reactions": [], "lead_in": list(lead_in), "props": list(props_next),
                 "visual": list(visual_next), "tags": [], **kw}
         lead_in.clear()
@@ -1000,14 +1134,39 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: 
             continue
         if kind == "action":
             it = {**it, "subject": subject_of(it["text"])}
+            participants = interaction_participants(it["text"], scene, cast, prop_owners, earlier)
+            earlier.append(it["text"])
+            if participants:
+                it["participants"] = participants
+                if not it["subject"]:
+                    it["subject"] = participants[0]
             if it.get("silent"):
                 shot = new_shot("silent", line_no=it["line_no"])
                 shot["actions"] = pending + [it]
                 shot["tags"] = list(dict.fromkeys([t for a in shot["actions"] for t in a.get("tags") or []]))
+                if participants:
+                    shot["interaction"] = participants
                 pending = []
                 continue
             prev = shots[-1] if shots else None
             nxt = next_dialogue(index)
+            if participants:
+                need = set(participants)
+                if nxt is not None and need <= frames({**nxt, "actions": pending + [it]}, cast):
+                    pending.append(it)  # the next line frames both: the action leads into it
+                    continue
+                if prev is not None and not pending and prev["kind"] == "dialogue" and need <= frames(prev, cast):
+                    prev["actions"].append(it)  # the line just spoken already frames both
+                    prev["tags"] = list(dict.fromkeys(prev["tags"] + (it.get("tags") or [])))
+                    continue
+                # nobody adjacent frames actor + target: a short action shot of its own, before the next line
+                shot = new_shot("silent", line_no=it["line_no"])
+                shot["actions"] = pending + [it]
+                shot["tags"] = list(dict.fromkeys([t for a in shot["actions"] for t in a.get("tags") or []]))
+                shot["interaction"] = participants
+                shot["interaction_open"] = True  # reactions written under it lead into the next line
+                pending = []
+                continue
             if (prev is not None and not pending and prev["kind"] == "dialogue" and it["subject"]
                     and it["subject"] == prev.get("speaker") and (nxt is None or nxt["speaker"] != it["subject"])):
                 prev["actions"].append(it)
@@ -1021,7 +1180,7 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: 
                 errors.append(f"SCREENPLAY_REACTION_WHO_UNKNOWN:{scene['num']}:{it['who']}")
                 continue
             row = {**it, "who_id": who}
-            if pending or not shots:
+            if pending or not shots or shots[-1].get("interaction_open"):
                 lead_in.append(row)
             else:
                 shots[-1]["reactions"].append(row)
@@ -1039,6 +1198,7 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: 
         shots[-1]["visual"].extend(visual_next)
     for shot in shots:  # the twin link only routes the @演 block of a split line; never serialised
         shot.pop("split_head", None)
+        shot.pop("interaction_open", None)
     return shots
 
 
@@ -1100,7 +1260,7 @@ def _procedure_rank(shot: dict[str, Any]) -> int:
 
 
 def apply_silent_policy(shots: list[dict[str, Any]], scene_num: str,
-                        allowed: set[Any] | None = None) -> dict[str, Any]:
+                        allowed: set[Any] | None = None, cast: Cast | None = None) -> dict[str, Any]:
     """Fold / merge the scene's silent procedure shots in place.  {applied, warnings, before, after}.
 
     1. an untagged (or only ``#转折`` / ``#招牌``) silent shot folds into the adjacent dialogue shot -- the line it
@@ -1111,7 +1271,10 @@ def apply_silent_policy(shots: list[dict[str, Any]], scene_num: str,
 
     ``allowed`` (runtime-aware folding, :func:`fold_budget`): the ``line_no`` of the silent shots the runtime budget
     lets go; any other one is kept (``SILENT_KEPT_FOR_RUNTIME``) and still gets its SILENT_* advisory.  None = all.
-    ``removed`` in the result: [{line_no, rank, scene}] of the shots folded / merged away."""
+    ``removed`` in the result: [{line_no, rank, scene}] of the shots folded / merged away.
+
+    An interaction shot (``interaction``: [actor, target]) folds only into a line that already frames both
+    (:func:`frames`, needs ``cast``), and never merges with another silent shot."""
     applied: list[str] = []
     warnings: list[str] = []
     removed: list[dict[str, Any]] = []
@@ -1142,6 +1305,9 @@ def apply_silent_policy(shots: list[dict[str, Any]], scene_num: str,
         # the subject's own line first (he does it while he speaks), then the line it leads into
         options.sort(key=lambda o: (o[0].get("speaker") != subject, o[1] != "next"))
         fitting = [(cand, where) for cand, where in options if _fits(cand, sh)]
+        if sh.get("interaction"):
+            fitting = [(cand, where) for cand, where in fitting
+                       if cast is not None and set(sh["interaction"]) <= frames(cand, cast)]
         if not fitting or not budget_ok(sh):
             warnings.append(f"SILENT_PROCEDURE_KEPT:{scene_num}:L{sh.get('line_no')}")
             i += 1
@@ -1155,7 +1321,8 @@ def apply_silent_policy(shots: list[dict[str, Any]], scene_num: str,
     while i < len(shots):
         a, b = shots[i - 1], shots[i]
         if a["kind"] == "silent" and b["kind"] == "silent" and not ("音乐" in _tag_heads(a) and "音乐" in _tag_heads(b)):
-            if _fits(a, b) and not (silent_exempt(a) or silent_exempt(b)) and budget_ok(b):
+            if _fits(a, b) and not (silent_exempt(a) or silent_exempt(b) or a.get("interaction") or b.get("interaction")) \
+                    and budget_ok(b):
                 removed.append({"line_no": b.get("line_no"), "rank": _procedure_rank(b), "scene": scene_num})
                 a["actions"] = [*a["actions"], *b["actions"]]
                 a["reactions"] = [*a["reactions"], *b.get("lead_in", []), *b["reactions"]]
@@ -1568,6 +1735,8 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     turn_shots: dict[str, tuple[str, str]] = {}
     silent_applied: list[str] = []
     silent_counts: list[dict[str, Any]] = []
+    interaction_rows: list[dict[str, Any]] = []
+    objects_unregistered: list[dict[str, Any]] = []
     rule_talk_hits: list[str] = []
     perf_counts = {"authored": 0, "fallback": 0, "unauthored_shots": [], "spoken": 0, "voice_missing": [],
                    "vocal_texture": {}}
@@ -1577,7 +1746,15 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         return cast.resolve(label) or (cast.prefix(label) or ("", ""))[0] if _clean(label) else ""
 
     continuity_warnings: list[str] = []
-    grouped = [(scene["num"], _cont.ensure_key_moment(_shot_items(scene, cast, errors, language), scene, _resolve,
+    prop_owners: dict[str, str] = {}  # CAST_PROPS {prop name / alias: owner cid}: an interaction's actor
+    for row in prop_rows.values():
+        owner = _clean(row.get("owner"))
+        owner = owner if owner in cast.rows else _resolve(owner) if owner else ""
+        for name in [_clean(row.get("name"))] + [_clean(a) for a in row.get("aliases") or []]:
+            if name and owner:
+                prop_owners.setdefault(name, owner)
+    grouped = [(scene["num"], _cont.ensure_key_moment(_shot_items(scene, cast, errors, language, prop_owners), scene,
+                                                      _resolve,
                                                       continuity_warnings))
                for scene in parsed.get("scenes") or []]
     continuity_codes: list[str] = []
@@ -1645,7 +1822,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 arc_by_id[cid] = row
             else:
                 warnings.append(f"ARC_WHO_UNKNOWN:{scene['num']}:{name}")
-        policy = apply_silent_policy(shots, scene["num"], budget["allowed"])
+        policy = apply_silent_policy(shots, scene["num"], budget["allowed"], cast)
         silent_applied.extend(policy["applied"])
         warnings.extend(policy["warnings"])
         silent_counts.append({"scene": scene["num"], "before": policy["before"], "after": policy["after"]})
@@ -1672,12 +1849,19 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             warnings.append(f"SEE_MISSING:{scene['num']}")
         if stakes_zh and shots:
             shots[0].setdefault("visual", []).insert(0, {"kind": "visual", "text": stakes_zh, "stakes": True})
+        known_objects = " ".join([loc_name, loc_desc, " ".join(set_pieces), _clean(loc.get("description_en")),
+                                  json.dumps(scene.get("see") or {}, ensure_ascii=False),
+                                  json.dumps(scene.get("blocking") or {}, ensure_ascii=False)]
+                                 + [" ".join([_clean(r.get("name"))] + [_clean(a) for a in r.get("aliases") or []]
+                                             + [_clean(r.get("description"))]) for r in prop_rows.values()]
+                                 + [label for label, _ in cast.labels])
         present: list[str] = []
         for sh in shots:
             for cid in ([sh.get("speaker")] if sh.get("speaker") and not _offscreen(sh.get("paren", "")) else []) + \
                     [c for a in sh["actions"] for c in cast.mentions(a["text"])] + \
                     [c for v in sh.get("visual") or [] for c in cast.mentions(v["text"])] + \
-                    [r["who_id"] for r in sh["reactions"] + sh["lead_in"]]:
+                    [r["who_id"] for r in sh["reactions"] + sh["lead_in"]] + \
+                    [c for a in sh["actions"] for c in a.get("participants") or []]:
                 if cid and cid not in present:
                     present.append(cid)
         block_lines: list[dict[str, Any]] = []
@@ -1697,6 +1881,13 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         for index, sh in enumerate(shots, 1):
             shot_id = f"{sid}-{index:02d}"
             scene_shot_ids.append(shot_id)
+            for noun in unregistered_objects([a["text"] for a in sh["actions"]] + [v["text"] for v in sh.get("visual")
+                                                                                   or [] if not v.get("stakes")],
+                                             known_objects):
+                # rule a (owner 2026-12-04): register it (CAST_PROPS props / {道具 名 @人.手 描述}) or rewrite the mention;
+                # until then the H3 prompt's no-new-objects rule keeps it out of the frame (advisory, no gate)
+                objects_unregistered.append({"shot_id": shot_id, "object": noun})
+                warnings.append(f"OBJECT_UNREGISTERED:{shot_id}:{noun}")
             speaking = sh["kind"] == "dialogue"
             speaker = sh.get("speaker") or ""
             paren = sh.get("paren") or ""
@@ -1728,9 +1919,15 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                     if cid not in named:
                         named.append(cid)
             reactors = [r["who_id"] for r in sh["reactions"] + sh["lead_in"]]
+            # an interaction's actor + target are in frame (owner 2026-12-04, 焚骨宴 E01): its own shot leads with
+            # them; a line that took it already frames them (speaker / addressee / named)
+            participants = list(dict.fromkeys(c for a in sh["actions"] for c in a.get("participants") or []))
             visible: list[tuple[str, str]] = []
             if speaking and not offscreen_speaker:
                 visible.append((speaker, "FRONT_FACE_VISIBLE"))
+            if not speaking:
+                visible.extend((cid, "FRONT_FACE_VISIBLE") for cid in participants
+                               if cid not in [v[0] for v in visible])
             for cid in named + reactors:
                 if cid and cid not in [v[0] for v in visible] and not (offscreen_speaker and cid == speaker
                                                                          and cid not in named):
@@ -1738,6 +1935,9 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             if speaking and addressee and addressee not in [v[0] for v in visible] and len(present) >= 2:
                 # an OS line plays on the listener's face; an on-screen line keeps the listener over the shoulder
                 visible.append((addressee, "FRONT_FACE_VISIBLE" if offscreen_speaker else "BACK_AND_SHOULDERS_ONLY"))
+            for cid in participants:
+                if cid not in [v[0] for v in visible]:
+                    visible.append((cid, "THREE_QUARTER_BUST"))
             if not visible and subject:
                 visible.append((subject, "FRONT_FACE_VISIBLE"))
             authored = dict(sh.get("perf") or {}) if speaking and not offscreen_speaker else {}
@@ -1909,7 +2109,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 seconds = _dialogue_seconds(dialogue, language)
                 target = max(_sec_half(seconds), 4.0)
             else:
-                target = SILENT_SECONDS
+                target = INTERACTION_SHOT_SECONDS if sh.get("interaction") else SILENT_SECONDS
             dims = _dims(action_texts, speaking)
             # each visible entity gets only a state that is its own: the completion goes to the entity it names
             # (a listener's 听= reaction was attached to the speaker as 「CHAR-LIUMAMA=阿拾…」, 焚骨宴 E01 S04-01)
@@ -1941,6 +2141,8 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             if _contact(" ".join(action_texts)):
                 others_named = [c for c in named if c != actor]
                 touch_partner = others_named[0] if others_named else ""
+            if sh.get("interaction") and len(sh["interaction"]) > 1 and actor == sh["interaction"][0]:
+                touch_partner = sh["interaction"][1]  # the action lands on the target the shot frames
             action: dict[str, Any] = {
                 "subject_id": actor,
                 "initiator_entity_id": actor,
@@ -1957,6 +2159,13 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 "source": AUTHORED if sources.get("primary_action") == AUTHORED else FALLBACK,
                 "field_sources": sources,
             }
+            if participants:
+                # the shot frames the interaction's actor + target (director_pass keeps both in the frame)
+                action["interaction"] = {"actor_id": participants[0],
+                                             **({"target_id": participants[1]} if len(participants) > 1 else {}),
+                                             "own_shot": bool(sh.get("interaction")) and not speaking}
+                interaction_rows.append({"shot_id": shot_id, "participants": participants,
+                                      "own_shot": action["interaction"]["own_shot"]})
             timeline = None
             authored_en: dict[str, str] = {}
             if authored:
@@ -2493,6 +2702,10 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
               "silent_policy": {"applied": silent_applied, "scenes": silent_counts,
                                 "runtime_budget": {k: v for k, v in budget.items() if k != "allowed"},
                                 "silent_shots": sum(1 for s in shots_out if not s.get("dialogue"))},
+              # actions of one character on another and the shot that frames actor + target (no gate)
+              "interactions": interaction_rows,
+              # objects a shot's action text needs that no prop / set piece / place names (rule a, advisory)
+              "objects_unregistered": objects_unregistered,
               "opening": {k: v for k, v in opening.items() if k != "warnings"},
               "performance": {"authored": perf_counts["authored"], "lexicon_fallback": perf_counts["fallback"],
                               "unauthored_shots": perf_counts["unauthored_shots"][:24],
