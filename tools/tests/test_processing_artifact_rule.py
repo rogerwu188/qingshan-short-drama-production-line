@@ -1,0 +1,248 @@
+"""焚骨宴 E01 (device ...0301, owner 2026-12-04): a 「油腻」 lock-off shot, a drifting burned caption, a lost strike and an
+invented blood basin.
+
+* clip_lockoff_stabilize: zoom cap, detail guard, lossless pipe, never warps a clip with burned text;
+* processing_artifact_check: OILY (cut vs raw clip) and SUBTITLE_DRIFT (OCR box drift) measurements;
+* final_fix_round: both are redo TRIGGERS (free re-render without processing / paid redo), never record-only;
+* nalu_pipeline: motion-processing skips (burned units, final-fix units) and the round's per-unit setting;
+* performance_cut / dialogue_jcut: a decisive action before the first line keeps the head;
+* h3_scene_chunk: a blow brings in no basin.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+REPO = Path(__file__).resolve().parents[2]
+TOOLS = REPO / "lines" / "nalu" / "runtime" / "tools"
+for _p in (TOOLS, REPO / "tools", REPO):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+import numpy as np  # noqa: E402
+
+import dialogue_jcut as jc  # noqa: E402
+import final_fix_round as ffr  # noqa: E402
+import nalu_qa_defect_checklist as qadc  # noqa: E402
+import performance_cut as pc  # noqa: E402
+import processing_artifact_check as pac  # noqa: E402
+
+W, H, FPS = 240, 426, 24
+
+
+def _write_clip(path: Path, frames) -> Path:
+    import cv2
+    raw = path.with_suffix(".avi")
+    vw = cv2.VideoWriter(str(raw), cv2.VideoWriter_fourcc(*"MJPG"), FPS, (frames[0].shape[1], frames[0].shape[0]))
+    for f in frames:
+        vw.write(f)
+    vw.release()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono",
+                    "-shortest", "-c:v", "libx264", "-crf", "12", "-pix_fmt", "yuv420p", "-c:a", "aac", str(path)],
+                   check=True)
+    raw.unlink()
+    return path
+
+
+def _texture(n=24, seed=1):
+    rng = np.random.default_rng(seed)
+    base = (rng.random((H, W, 3)) * 255).astype(np.uint8)
+    return [np.roll(base, k % 3, axis=1).copy() for k in range(n)]
+
+
+# ============================================================================================ stabiliser
+@unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg required")
+class StabiliserResampleTest(unittest.TestCase):
+    def test_burned_text_unit_is_never_warped(self):
+        import clip_lockoff_stabilize as cls
+        with tempfile.TemporaryDirectory() as tmp:
+            src = _write_clip(Path(tmp) / "VU-005.mp4", _texture())
+            prov = cls.stabilize_clip(src, Path(tmp) / "out", out_size=(W, H), face_guard=False,
+                                      skip_reason="BURNED_TEXT_IN_PICTURE")
+            self.assertEqual(prov["mode"], "NONE")
+            self.assertEqual(prov["reasons"], ["BURNED_TEXT_IN_PICTURE"])
+            self.assertEqual(cls.sha256_file(src), prov["output_sha256"])  # source bytes, untouched
+            self.assertEqual(cls.applied_sources({"results": [prov]}), {})
+
+    def test_zoom_and_detail_measures(self):
+        import clip_lockoff_stabilize as cls
+        ident = [np.array([[1.0, 0, 0], [0, 1.0, 0]])]
+        self.assertEqual(cls.max_zoom(ident, (0, 0, 768, 1344), 768, 1344, (768, 1344)), 1.0)
+        # E01 VU-005: a 6 % crop of the frame rescaled back = 1.065 > the 1.04 cap
+        self.assertGreater(cls.max_zoom(ident, (28, 42, 749, 1303), 768, 1344, (768, 1344)), cls.MAX_ZOOM)
+        zoom_in = [np.array([[1.05, 0, -19.2], [0, 1.05, -33.6]])]
+        self.assertGreater(cls.max_zoom(zoom_in, (0, 0, 768, 1344), 768, 1344, (768, 1344)), cls.MAX_ZOOM)
+        with tempfile.TemporaryDirectory() as tmp:
+            src = _write_clip(Path(tmp) / "a.mp4", _texture())
+            import cv2
+            blurred = [cv2.GaussianBlur(f, (0, 0), 1.6) for f in _texture()]
+            dst = _write_clip(Path(tmp) / "b.mp4", blurred)
+            self.assertLess(cls.detail_ratio(src, dst)["ratio"], cls.DETAIL_MIN_RATIO)
+            self.assertGreater(cls.detail_ratio(src, src)["ratio"], 0.99)
+
+    def test_render_is_a_lossless_pipe_not_mp4v(self):
+        import clip_lockoff_stabilize as cls
+        text = Path(cls.__file__).read_text(encoding="utf-8")
+        self.assertNotIn('VideoWriter_fourcc(*"mp4v")', text)
+        with tempfile.TemporaryDirectory() as tmp:
+            src = _write_clip(Path(tmp) / "a.mp4", _texture())
+            dst = Path(tmp) / "out.mp4"
+            ident = [np.array([[1.0, 0, 0], [0, 1.0, 0]])]
+            cls.render_warped(src, dst, ident, (0, 0, W, H), (W, H), (W, H), FPS, 16)
+            self.assertGreater(cls.detail_ratio(src, dst)["ratio"], 0.9)
+
+
+# ============================================================================================ detection
+class ProcessingArtifactMeasureTest(unittest.TestCase):
+    def test_drift_flags_a_moving_caption_not_a_static_one_or_a_comma(self):
+        moving = [(33.75 + 0.25 * k, "你们自己掂量", (194 - 3 * k) / 720, (876 + 2 * k) / 1280, (549 - 3 * k) / 720,
+                   (939 + 3 * k) / 1280) for k in range(5)]
+        static = [(28.25 + 0.25 * k, "从今往后，一个人犯错" + ("，" if k % 2 else ""), 131 / 720, 996 / 1280,
+                   (555 + (30 if k % 2 else 0)) / 720, 1042 / 1280) for k in range(16)]
+        runs = pac.drift_runs(moving + static, width=720, height=1280)
+        self.assertEqual([r["text"] for r in runs], ["你们自己掂量"])
+        self.assertGreaterEqual(runs[0]["drift_px"], 0.01 * 720)
+
+    def test_oily_is_relative_to_the_untouched_units(self):
+        units = [{"unit_id": f"U{i}", "derived": False, "ratio": r} for i, r in enumerate([1.2, 1.27, 1.3, 1.18])]
+        units += [{"unit_id": "U5", "derived": True, "ratio": 0.99}, {"unit_id": "U6", "derived": True, "ratio": 1.2},
+                  {"unit_id": "U7", "derived": False, "ratio": 0.8}]
+        out = pac.classify_detail(units)
+        self.assertEqual(out["flagged"], ["U5"])   # an untouched unit is never OILY (H3's own look is SKIN_SHEEN)
+
+    def test_rows_map_drift_to_unit_and_processing(self):
+        detail = {"units": [{"unit_id": "E01-VU-005", "oily": True, "window": [32.9, 38.1], "relative": 0.78}],
+                  "derived_units": ["E01-VU-005"],
+                  "segments": [{"unit_id": "E01-VU-004", "output_start": 24.0, "output_end": 32.9},
+                               {"unit_id": "E01-VU-005", "output_start": 32.9, "output_end": 38.1}]}
+        rows = pac.rows(detail, [{"start": 33.75, "end": 35.0, "text": "你们自己掂量", "drift_px": 13.0},
+                                 {"start": 25.0, "end": 27.0, "text": "x", "drift_px": 9.0}])
+        self.assertEqual([(r["kind"], r.get("unit_id"), r["derived"]) for r in rows],
+                         [("OILY", "E01-VU-005", True), ("SUBTITLE_DRIFT", "E01-VU-005", True),
+                          ("SUBTITLE_DRIFT", "E01-VU-004", False)])
+
+    def test_picture_clips_mark_processed_sources(self):
+        project = {"timeline": {"videoTracks": [{"clips": [
+            {"id": "E01-E01-VU-005-VIDEO", "source": "/w/E01/video/_stabilized/E01-VU-005.mp4", "start": 1.0,
+             "in": 0.0, "duration": 2.0, "metadata": {"source_id": "E01-VU-005"}},
+            {"id": "E01-E01-VU-006-VIDEO", "source": "/w/E01/assembly/unit_audio_levelling/E01-VU-006.mov",
+             "start": 3.0, "in": 0.0, "duration": 2.0, "metadata": {"source_id": "E01-VU-006"}}]}]}}
+        self.assertEqual([(c["unit_id"], c["derived"]) for c in pac.picture_clips(project)],
+                         [("E01-VU-005", True), ("E01-VU-006", False)])
+
+    def test_checklist_carries_the_rows_and_the_item(self):
+        self.assertIn("QA-PROCESSING-ARTIFACT", qadc.ITEMS)
+        measurements = {"processing_detail": {"units": [{"unit_id": "U5", "oily": True, "window": [1, 2],
+                                                          "relative": 0.7}], "derived_units": ["U5"],
+                                               "segments": [{"unit_id": "U5", "output_start": 1, "output_end": 2}]},
+                        "av_evidence_pack": {"subtitle_drift_runs": [{"start": 1.2, "end": 1.8, "text": "a",
+                                                                      "drift_px": 12}]}}
+        record = qadc.build_record({"items": {}}, measurements, episode="E01")
+        self.assertEqual(len(record["processing_artifacts"]), 2)
+        self.assertEqual(record["items"]["QA-PROCESSING-ARTIFACT"]["status"], "MEASURED_FLAG_UNREVIEWED")
+
+
+# ============================================================================================ redo rule
+class RedoRuleTest(unittest.TestCase):
+    ROWS = [{"kind": "OILY", "unit_id": "E01-VU-005", "window": [32.9, 38.1], "derived": True, "relative": 0.78},
+            {"kind": "SUBTITLE_DRIFT", "unit_id": "E01-VU-005", "window": [33.75, 35.0], "derived": True,
+             "text": "你们自己掂量", "drift_px": 13.0},
+            {"kind": "SUBTITLE_DRIFT", "unit_id": "E01-VU-009", "window": [70.0, 72.0], "derived": False,
+             "text": "x", "drift_px": 9.0}]
+
+    def _mapped(self, checklist):
+        segs = [{"unit_id": "E01-VU-005", "output_start": 32.894, "output_end": 38.061},
+                {"unit_id": "E01-VU-009", "output_start": 67.8, "output_end": 81.5}]
+        return ffr.dedupe(ffr.map_findings(ffr.collect_findings({}, checklist), segs))
+
+    def test_measured_findings_trigger_the_round_on_a_passing_review(self):
+        mapped = self._mapped({"processing_artifacts": self.ROWS})
+        kinds = sorted((f["kind"], f["class"], f["unit_id"]) for f in mapped)
+        self.assertIn(("PROCESSING_ARTIFACT", ffr.FREE, "E01-VU-005"), kinds)
+        self.assertIn(("BURNED_TEXT", ffr.PAID, "E01-VU-009"), kinds)
+        self.assertTrue(ffr.triggered(False, mapped))
+        self.assertTrue(ffr.needs_round(False, mapped))
+        self.assertEqual(ffr.processing_units(mapped), ["E01-VU-005"])
+        self.assertEqual(ffr.free_settings(["PROCESSING_ARTIFACT"], {})["env"],
+                         {"NALU_S7_NO_MOTION_PROCESSING_UNITS": "ALL"})
+
+    def test_reviewer_wording_is_routed_by_processing(self):
+        mapped = [{"kind": ffr.classify("QA-PROCESSING-ARTIFACT", "字幕在漂"), "class": ffr.FREE,
+                   "unit_id": "U1", "text": "字幕在漂", "source": "QA_CHECKLIST_REVIEWER"},
+                  {"kind": ffr.classify(None, "她脸上油腻"), "class": ffr.PAID, "unit_id": "U2",
+                   "text": "她脸上油腻", "source": "QA_CHECKLIST_REVIEWER"}]
+        self.assertEqual(mapped[0]["kind"], "PROCESSING_ARTIFACT")
+        self.assertEqual(mapped[1]["kind"], "SKIN_SHEEN")
+        routed = ffr.route_processing(mapped, derived_units=["U2"])
+        self.assertEqual([(f["kind"], f["unit_id"]) for f in routed],
+                         [("BURNED_TEXT", "U1"), ("SKIN_SHEEN", "U2"), ("PROCESSING_ARTIFACT", "U2")])
+        self.assertEqual(ffr.classify(None, "subtitle drifts while shown"), "PROCESSING_ARTIFACT")
+
+
+# ============================================================================================ pipeline skips
+class MotionProcessingSkipTest(unittest.TestCase):
+    def test_burned_and_final_fix_units_are_skipped(self):
+        import nalu_pipeline as P
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = SimpleNamespace(p=SimpleNamespace(video_media=Path(tmp)))
+            with mock.patch.object(P, "s7_burned_picture_units", return_value={"E01-VU-005"}), \
+                    mock.patch.dict(os.environ, {P.NO_MOTION_PROCESSING_ENV: "E01-VU-002"}):
+                self.assertEqual(P.s7_motion_processing_skips(ctx, ["E01-VU-002", "E01-VU-005", "E01-VU-007"]),
+                                 {"E01-VU-002": "FINAL_FIX_PROCESSING_ARTIFACT",
+                                  "E01-VU-005": "BURNED_TEXT_IN_PICTURE"})
+            with mock.patch.object(P, "s7_burned_picture_units", return_value=set()), \
+                    mock.patch.dict(os.environ, {P.NO_MOTION_PROCESSING_ENV: "ALL"}):
+                self.assertEqual(set(P.s7_motion_processing_skips(ctx, ["A", "B"])), {"A", "B"})
+
+
+# ============================================================================================ action beat
+class HeadActionBeatTest(unittest.TestCase):
+    STRIKE = {"shot_id": "S01-07", "prompt_spec": {"action": {
+        "primary_action": "木杖落下，一声闷响。血溅到洗衣盆边沿。一圈下人齐齐把头低下去。"}}}
+
+    def test_decisive_action_detection(self):
+        self.assertTrue(pc.head_action_beat(self.STRIKE))
+        self.assertFalse(pc.head_action_beat({"prompt_spec": {"action": {"primary_action": "刘嬷嬷对秋雁说出「打」"}}}))
+        self.assertFalse(pc.head_action_beat({"prompt_spec": {"action": {"primary_action": "水珠砸在青砖上"}}}))
+        self.assertTrue(pc.head_action_beat({"frame_content": "The staff comes down with a dull thud."}))
+
+    def test_head_kept_and_jcut_skipped(self):
+        heard = [{"tok": ch, "start": 1.04 + 0.2 * i, "end": 1.24 + 0.2 * i} for i, ch in enumerate("眼都收回来")]
+        row: dict = {"unit_id": "U4"}
+        pc._speaking_row(row, list("眼都收回来"), True, True, heard, 10.0, True, keep_head=True)
+        self.assertEqual(row["after_in"], 0.0)
+        self.assertIn("KEEP_HEAD_ACTION_BEAT", row["reasons"])
+        row2: dict = {"unit_id": "U4"}
+        pc._speaking_row(row2, list("眼都收回来"), True, True, heard, 10.0, True)
+        self.assertIn("TRIM_HEAD_TO_LINE", row2["reasons"])
+        perf = {"units": [
+            {"unit_id": "U3", "kind": "SPEAKING", "status": "MATCHED", "after_in": 0.0, "after_out": 9.4,
+             "line_start_seconds": 1.0, "line_end_seconds": 9.12, "tail_guard": {"speech_end": 9.14}},
+            {"unit_id": "U4", "kind": "SPEAKING", "status": "MATCHED", "after_in": 0.0, "after_out": 10.1,
+             "line_start_seconds": 1.04, "line_end_seconds": 9.9, "head_action_beat": "木杖落下"}]}
+        with mock.patch.object(jc, "unit_speakers", return_value={"U3": {"first": "A", "last": "A"},
+                                                                  "U4": {"first": "B", "last": "B"}}):
+            report = jc.plan(perf, {}, {}, environ={})
+        self.assertEqual(report["rows"][0]["status"], "SKIPPED:HEAD_ACTION_BEAT")
+
+
+# ============================================================================================ basin
+class BlowHoldTest(unittest.TestCase):
+    def test_blow_sentence(self):
+        import h3_scene_chunk as hsc
+        self.assertTrue(hsc.BLOW_RE.search("The wooden staff comes down with a dull thud."))
+        self.assertTrue(hsc.BLOW_RE.search("Blood splashes onto the rim of the washbasin."))
+        self.assertFalse(hsc.BLOW_RE.search("She lowers her voice to a breath."))
+        self.assertIn("no bowl, basin, bucket or tub appears", hsc.BLOW_HOLD)
+        self.assertNotRegex(hsc.BLOW_HOLD, r"[一-鿿]")
+
+
+if __name__ == "__main__":
+    unittest.main()

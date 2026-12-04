@@ -867,6 +867,8 @@ class _ScanAcc:
 
     def __init__(self) -> None:
         self.burned_hits: list[tuple[float, str, float, float]] = []
+        #: every confident caption-band read (t, text, x0, y0, x1, y1 as frame fractions) for the drift check
+        self.text_reads: list[tuple[float, str, float, float, float, float]] = []
         self.stacked_hits: list[tuple[float, dict[str, Any]]] = []
         self.lone_hits: list[float] = []
         self.bands_by_t: list[tuple[float, dict[str, float]]] = []
@@ -877,6 +879,7 @@ class _ScanAcc:
 
     def merge(self, other: "_ScanAcc") -> None:
         self.burned_hits += other.burned_hits
+        self.text_reads += other.text_reads
         self.stacked_hits += other.stacked_hits
         self.lone_hits += other.lone_hits
         self.bands_by_t += other.bands_by_t
@@ -911,6 +914,9 @@ def _scan(source: Iterable[tuple[float, Any]], acc: _ScanAcc, *, ocr_fn: Any, fa
             caption_rows = []
             for box, text, score in boxes:
                 geom = box_geometry(box, scan_w, scan_h)
+                if score >= OCR_MIN_SCORE and TITLE_CARD_S <= t <= duration - END_CARD_S \
+                        and sum(glyph_counts(text)) >= 2:
+                    acc.text_reads.append((round(t, 3), str(text), *(round(g, 5) for g in geom)))
                 kind = (classify_box(t, text, score, geom, duration, caption_at) if geometry is None else
                         classify_box(t, text, score, geom, duration, caption_at, geometry=geometry))
                 if kind in ("BURNED", "BURNED_LOW_CONFIDENCE"):
@@ -1060,6 +1066,7 @@ def build(video: Path, *, shots: list[dict[str, Any]] | None = None, asr: Any = 
         errors.update(acc.errors)
         face_ran = face_fn is not None
     burned_hits, stacked_hits, lone_hits = acc.burned_hits, acc.stacked_hits, acc.lone_hits
+    text_reads = acc.text_reads
     bands_by_t, faces, frame_count = acc.bands_by_t, acc.faces, acc.frame_count
     if scale != 1:
         for f in faces:
@@ -1079,6 +1086,15 @@ def build(video: Path, *, shots: list[dict[str, Any]] | None = None, asr: Any = 
                                                f"{STACK_BAND_Y[0]}-{STACK_BAND_Y[1]}) >= {STACK_MIN_GAP} apart saying "
                                                "the same line (subtitle_text_match >= 0.6) in >= 2 reads",
                                      "runs": stacked_runs(stacked_hits)[:30]}
+        # owner 2026-12-04 (焚骨宴 E01 VU-005): a subtitle / burned line that moves while shown (a per-clip warp moved
+        # the caption H3 had burned in); ours are burned on the assembled cut and stay pixel-still
+        try:
+            import processing_artifact_check as _pac  # noqa: PLC0415 -- same directory
+            pack["subtitle_drift"] = {"method": f"RapidOCR {SCAN_FPS:g} fps caption-band reads of one line; both edges "
+                                                f"of its box move >= {_pac.DRIFT_MIN_FRAC:.1%} of the width",
+                                      "runs": _pac.drift_runs(text_reads, width=width, height=height)[:30]}
+        except Exception as exc:  # noqa: BLE001 -- advisory
+            errors["subtitle_drift"] = f"{type(exc).__name__}:{str(exc)[:120]}"
     # subtitle wrap: the ASS check (reused from the must-check list) + pixel lone rows
     try:
         import nalu_qa_defect_checklist as _qa  # noqa: PLC0415
@@ -1149,6 +1165,11 @@ def summary(pack: dict[str, Any]) -> dict[str, Any]:
     if st.get("runs"):
         out["stacked_subtitle_runs"] = [{"window": win(r), "texts": [str(x)[:24] for x in r.get("texts") or []],
                                          "similarity": r.get("similarity")} for r in st["runs"][:20]]
+    sd = pack.get("subtitle_drift") or {}
+    if sd.get("runs"):
+        out["subtitle_drift_runs"] = [{"start": r.get("start"), "end": r.get("end"), "window": win(r),
+                                       "text": str(r.get("text") or "")[:24], "drift_px": r.get("drift_px")}
+                                      for r in sd["runs"][:20]]
     dt = pack.get("dialogue_tail") or {}
     if "suspects" in dt:
         out["tail_cut_suspects"] = [{"cut": r["cut"], "gap_s": r["gap_s"], "level_db": r["level_at_cut_db"]}

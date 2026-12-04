@@ -537,6 +537,9 @@ note 写请求路径；编排代理安排审核者（SKILL.md §5），提交后
 重做确实做不成（提供方反复拒绝该单元、预算 HARD_STOP）时，把 `video/_superseded_*_final_fix/<单元>.mp4` 移回 `video/<单元>.mp4` 再跑 S7：本轮以原片结束（`CANDIDATE_UNCHANGED_AFTER_FIX`），照常放行，note 写原因。
 新候选片会再次停在 `FINAL_REVIEW_REQUIRED`（第二次终审），之后照下面继续。记录在 `workflow/nalu/<EP>/assembly/final_qa/final_fix_round.json`，
 `note` 写一句结果（如「终审修复一轮：重做 VU-007，二审 PASS」）。节奏、剧情、时长不足、声线撞、ASR 不符只记录不修。
+**画面「油腻」（蜡感、涂抹、过度平滑）或字幕/画面文字漂移（线主 2026-12-04）必须重做，不能按默认条款直接放行**：引擎测到
+（`processing_artifacts` / 必查项 QA-PROCESSING-ARTIFACT）就触发这一轮——我们自己做过稳定/推近补偿的单元免费重渲染、不再做该处理
+（`PROCESSING_ARTIFACT`），没处理过的单元按烧字付费重做一次。这不是扣发（不 hold），但这一轮没跑完之前不要记默认条款订单放行它。
 （第二次）终审判拒或终包门有 FAIL 时不停线（线主 2026-11-07）：S7 报 `FINAL_RELEASE_DEFAULT_ACCEPTANCE_ORDER_REQUIRED:<清单>`，
 你按 §5 默认条款记**一张**订单——`record_supervisor_order.py --gate-id FINAL-RELEASE-DEFAULT-ACCEPTANCE`，清单里每项一个
 `--detector final:<项>`，`--media final=<候选片>`，`--order` 写「默认条款自动接受：质量问题不阻塞连续生产（短剧工作流）」——再继续；

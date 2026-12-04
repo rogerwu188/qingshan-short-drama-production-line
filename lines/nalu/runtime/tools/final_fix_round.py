@@ -129,6 +129,19 @@ v8 (owner decision 2026-11-30, 0899 E20 held RELEASE_HELD:BURN_UNRESOLVED for VU
 * a held episode is re-decided under the current rules by ``nalu_pipeline.py release-reevaluate --episode <EP>
   [--apply]`` (free; lifts the hold only when no blocking class is left; the heartbeat then publishes it).
 
+v9 (owner rule 2026-12-04, 焚骨宴 E01 on device ...0301: the S7 lock-off warp turned the 「你们自己掂量」 shot 「油腻」 and
+moved the caption H3 had burned into it):
+
+* a visibly smeared ("油腻") unit or visibly drifting subtitles / on-screen text is REDONE in this round and never
+  released as is under the default terms (it is not a release hold).  Measured for free on the cut
+  (processing_artifact_check via the must-check list's ``processing_artifacts``; reviewer item
+  QA-PROCESSING-ARTIFACT): a unit our per-clip motion processing re-rendered (lock-off / smooth / wobble
+  stabilisation, push-in compensation) -> PROCESSING_ARTIFACT, a FREE re-render of that unit without the processing
+  (``NALU_S7_NO_MOTION_PROCESSING_UNITS``); drift on a unit nobody processed -> BURNED_TEXT (the model's caption moves
+  in its own take: the paid redo).  Both are P1 and TRIGGERS of the round (:func:`processing_artifact_findings`);
+  a reviewer's 「油腻」 on a processed unit adds the free re-render to the paid skin-sheen redo
+  (:func:`route_processing`).
+
 Pure functions (no I/O except :func:`write_record`); nalu_pipeline wires them into S7 / S6 / S8.
 """
 from __future__ import annotations
@@ -155,7 +168,7 @@ PAID = "PAID_S6_REDO"
 RECORD = "RECORD_ONLY"
 
 FREE_KINDS = ("STATIC_SHOT_SPLIT", "AUDIO_SMOOTHING", "BGM_FADES", "SUBTITLE_WRAP", "DIALOGUE_TAIL_GUARD",
-              "EDIT_FRAGMENT")
+              "EDIT_FRAGMENT", "PROCESSING_ARTIFACT")
 PAID_KINDS = ("BURNED_TEXT", "REFERENCE_SHEET_LEAK", "PLAN_MISMATCH", "EXTRA_SPEECH", "CAMERA_WOBBLE", "SILENT_MOUTH", "COSTUME_IDENTITY", "FACE_DRIFT", "SKIN_SHEEN", "HAND_ARTIFACT", "VOICE_GENDER_MISMATCH")
 #: owner order when the round's budget does not cover every paid redo
 PAID_PRIORITY = {kind: rank for rank, kind in enumerate(PAID_KINDS)}
@@ -174,6 +187,9 @@ ITEM_KIND = {
     "QA-SUBTITLE-WRAP": "SUBTITLE_WRAP",
     "QA-BGM-DISCONTINUOUS": "BGM_FADES",
     "QA-SKIN-SHEEN-DRIFT": "SKIN_SHEEN",
+    # owner 2026-12-04 (焚骨宴 E01 VU-005): a unit smeared / text moved by our per-clip processing -> re-rendered
+    # without it (free); drift on an unprocessed unit is re-routed to BURNED_TEXT (route_processing)
+    "QA-PROCESSING-ARTIFACT": "PROCESSING_ARTIFACT",
     # 2026-11-24 (KO E01 0:39, device ...1437): lips moving with no sound (S7 muted the voice of a unit with no line)
     "QA-SILENT-MOUTH": "SILENT_MOUTH",
     # 1205 E17 2026-11-29: unscripted words (the prompt's prose read aloud) or a planned sentence missing
@@ -223,6 +239,12 @@ KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
                      "burned subtitle", "on-screen text", "onscreen text", "stray text", "garbled text",
                      "stray caption", "second subtitle", "text overlay", "stray glyph", "烧进", "烧录", "烧入",
                      "画面里的字", "画面文字", "乱码", "多余字幕", "多出一行字", "模型字幕", "字幕重影")),
+    ("PROCESSING_ARTIFACT", ("subtitle drift", "subtitles drift", "caption drift", "captions drift",
+                             "subtitle moves", "subtitles move", "caption moves", "captions move", "subtitle wobble",
+                             "subtitle slides", "text drifts", "waxy", "smeared", "smeary", "over-smoothed",
+                             "oversmoothed", "plastic look", "字幕漂", "字幕飘", "字幕晃", "字幕抖", "字幕跳",
+                             "字幕在动", "字幕移动", "字幕位置变", "文字漂", "文字在动", "涂抹感", "蜡像", "塑料感",
+                             "过度平滑", "糊成一片")),
     ("CAMERA_WOBBLE", ("camera wobble", "camera shake", "camera shakes", "frame shakes", "frame wobbles",
                        "background moves with", "background shifts with", "background sways", "jello", "rolling shutter",
                        "whole frame moves", "镜头晃", "镜头抖", "画面晃", "画面抖", "背景跟着", "背景也跟着",
@@ -279,6 +301,9 @@ FREE_SETTINGS: dict[str, dict[str, str]] = {
     "DIALOGUE_TAIL_GUARD": {"NALU_S7_TAIL_GUARD_SECONDS": "0.55", "NALU_S7_POST_LINE_BEAT_SECONDS": "0.7"},
     # S7 edit invariants 2 + 3 (owner 2026-11-21, E21): longer minimum shot, higher median pacing floor
     "EDIT_FRAGMENT": {"NALU_S7_MIN_SHOT_SECONDS": "1.5", "NALU_S7_MEDIAN_SHOT_FLOOR_SECONDS": "2.5"},
+    # owner 2026-12-04: re-render without per-clip motion processing; the round narrows ALL to the finding units
+    # (nalu_pipeline.s7_final_fix_round)
+    "PROCESSING_ARTIFACT": {"NALU_S7_NO_MOTION_PROCESSING_UNITS": "ALL"},
 }
 
 STATIC_MIN_SPLIT_SECONDS = 4.0     # a cut shorter than this is not split
@@ -641,6 +666,7 @@ def collect_findings(report: dict[str, Any] | None, checklist: dict[str, Any] | 
     out.extend(s6_unresolved_findings(checklist.get("s6_wobble_unresolved")))
     out.extend(plan_parity_findings(checklist.get("plan_parity")))
     out.extend(extra_speech_findings(checklist.get("extra_speech")))
+    out.extend(processing_artifact_findings(checklist.get("processing_artifacts")))
     return out
 
 
@@ -649,6 +675,7 @@ EDIT_SOURCE = "S7_EDIT_MEASURE"
 STACKED_SOURCE = "S7_STACKED_SUBTITLE"
 PLAN_SOURCE = "GEMINI_PLAN_PARITY"
 SPEECH_SOURCE = "S7_ASR_SPEECH_PRECISION"
+PROCESSING_SOURCE = "S7_PROCESSING_MEASURE"
 #: a planned unit with no window in the release timeline: recorded (a redo cannot put it back into the cut)
 PLAN_NOT_IN_CUT = "PLAN_UNIT_NOT_IN_CUT"
 
@@ -674,6 +701,64 @@ def extra_speech_findings(rows: Any) -> list[dict[str, Any]]:
                        and _num(w[1]) is not None else {}),
                     "text": f"S7 measured (final-cut ASR vs the planned line): {what}"})
     return out
+
+
+def processing_artifact_findings(rows: Any) -> list[dict[str, Any]]:
+    """The must-check list's ``processing_artifacts`` (processing_artifact_check.rows; owner rule 2026-12-04: a
+    visibly 「油腻」 unit or drifting subtitles is REDONE, never released as is): OILY units and SUBTITLE_DRIFT on a
+    unit our per-clip processing re-rendered -> PROCESSING_ARTIFACT (free re-render of that unit without it); drift
+    on a unit nobody processed -> BURNED_TEXT (the model's own caption moves: the paid redo).  P1 and a trigger."""
+    out = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or row.get("kind") not in ("OILY", "SUBTITLE_DRIFT"):
+            continue
+        w = row.get("window")
+        window = ({"window": [round(float(w[0]), 3), round(float(w[1]), 3)]}
+                  if isinstance(w, (list, tuple)) and len(w) == 2 and _num(w[0]) is not None
+                  and _num(w[1]) is not None else {})
+        unit = {"unit_id": str(row["unit_id"])} if row.get("unit_id") else {}
+        if row["kind"] == "OILY":
+            text = (f"S7 measured: the unit lost fine detail against its raw video-model clip ({row.get('relative')} "
+                    f"of the untouched units) -- smeared / 油腻 by per-clip processing")
+        else:
+            text = (f"S7 measured: on-screen text 「{row.get('text') or ''}」 drifts {row.get('drift_px')} px while "
+                    "shown" + (" (per-clip processing moved the model's burned caption)" if row.get("derived")
+                               else " (model-burned caption moving in its own take)"))
+        kind = "PROCESSING_ARTIFACT" if row.get("derived") is not False else "BURNED_TEXT"
+        out.append({"source": PROCESSING_SOURCE, "item": "QA-PROCESSING-ARTIFACT" if kind == "PROCESSING_ARTIFACT"
+                    else "QA-BURNED-TEXT", "kind_hint": kind, "severity": "P1", "trigger": True,
+                    "processing_kind": row["kind"], **unit, **window, "text": text})
+    return out
+
+
+def route_processing(mapped: list[dict[str, Any]], derived_units: Iterable[str]) -> list[dict[str, Any]]:
+    """Owner rule 2026-12-04 on reviewer findings: a PROCESSING_ARTIFACT finding (QA-PROCESSING-ARTIFACT, drift /
+    waxy wording) on a unit our per-clip processing did NOT touch is the model's own take -> BURNED_TEXT (drift) or
+    SKIN_SHEEN (smeared), a paid redo; a SKIN_SHEEN / 油腻 finding on a unit it DID touch also gets the free re-render
+    without the processing (a PROCESSING_ARTIFACT copy, a trigger).  Returns the new list.  Pure."""
+    derived = {str(u) for u in derived_units or []}
+    out: list[dict[str, Any]] = []
+    for f in mapped:
+        uid = str(f.get("unit_id") or "")
+        if f.get("kind") == "PROCESSING_ARTIFACT" and uid and uid not in derived:
+            drift = f.get("processing_kind") == "SUBTITLE_DRIFT" or re.search(
+                r"字幕|文字|subtitle|caption|text", str(f.get("text") or ""), re.I)
+            kind = "BURNED_TEXT" if drift else "SKIN_SHEEN"
+            out.append({**f, "kind": kind, "class": fix_class(kind), "rerouted_from": "PROCESSING_ARTIFACT",
+                        "trigger": True})
+            continue
+        out.append(f)
+        if f.get("kind") == "SKIN_SHEEN" and uid in derived and not any(
+                g.get("kind") == "PROCESSING_ARTIFACT" and str(g.get("unit_id") or "") == uid for g in mapped):
+            out.append({**f, "kind": "PROCESSING_ARTIFACT", "class": FREE, "trigger": True,
+                        "rerouted_from": "SKIN_SHEEN", "source": PROCESSING_SOURCE,
+                        "text": "smeared / 油腻 on a unit our per-clip processing re-rendered: " + str(f.get("text") or "")})
+    return out
+
+
+def processing_units(mapped: list[dict[str, Any]]) -> list[str]:
+    """Units of the PROCESSING_ARTIFACT findings (the free re-render's NALU_S7_NO_MOTION_PROCESSING_UNITS)."""
+    return sorted({str(f["unit_id"]) for f in mapped if f.get("kind") == "PROCESSING_ARTIFACT" and f.get("unit_id")})
 
 
 def stacked_subtitle_findings(rows: Any) -> list[dict[str, Any]]:
@@ -848,7 +933,8 @@ def map_findings(findings: list[dict[str, Any]], segments: list[dict[str, Any]])
 CONFIRMED_SOURCES = ("QA_CHECKLIST_REVIEWER", "GEMINI_CONFIRMED")
 #: which copy of a duplicated finding is kept (confirmed must-check first, so the trigger rule is unchanged)
 SOURCE_RANK = {"QA_CHECKLIST_REVIEWER": 0, "GEMINI_CONFIRMED": 1, "REVIEW_HARD_FAIL": 2, "REVIEW_PROBLEM": 3,
-               S6_SOURCE: 4, STACKED_SOURCE: 5, EDIT_SOURCE: 6, PLAN_SOURCE: 7, SPEECH_SOURCE: 8}
+               S6_SOURCE: 4, STACKED_SOURCE: 5, EDIT_SOURCE: 6, PLAN_SOURCE: 7, SPEECH_SOURCE: 8,
+               PROCESSING_SOURCE: 9}
 DEDUPE_S = 1.0
 _SEVERITY_RANK = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 #: a confirmed finding without a severity (must-check DEFECT, hard fail) ranks as P1
@@ -986,8 +1072,10 @@ def triggered(rejected: bool, mapped: list[dict[str, Any]]) -> bool:
     return bool(rejected) or any(f.get("source") in CONFIRMED_SOURCES
                                  or (f.get("source") == EDIT_SOURCE and f.get("s7_cut"))
                                  or (f.get("source") in (S6_SOURCE, STACKED_SOURCE, EDIT_SOURCE, PLAN_SOURCE,
-                                                         SPEECH_SOURCE)
+                                                         SPEECH_SOURCE, PROCESSING_SOURCE)
                                      and f.get("trigger"))
+                                 # owner 2026-12-04: a smeared / drifting unit is always redone (any path)
+                                 or (f.get("kind") == "PROCESSING_ARTIFACT" and f.get("trigger"))
                                  for f in mapped)
 
 

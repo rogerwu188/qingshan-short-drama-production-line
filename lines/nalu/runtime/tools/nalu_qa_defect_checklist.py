@@ -17,6 +17,10 @@ The independent final reviewer is asked SPECIFICALLY, with timestamps, about six
   QA-CAMERA-WOBBLE        (2026-11-21, KO E05 on device …0080) on a locked-off shot the whole frame / the set moves
                           with a character's small movements (fake handheld, jelly warp)
   QA-LOCATION-CONSISTENCY (2026-11-30, 1205 E18) one place drawn as different places inside a scene (car / bus)
+  QA-PROCESSING-ARTIFACT  (2026-12-04, 焚骨宴 E01 VU-005 on device …0301) a shot that turned waxy / smeared (「油腻」)
+                          or on-screen text / subtitles that drift; measured for free (processing_artifact_check:
+                          detail of the cut vs the raw H3 clip, caption-band OCR box drift) and, owner rule, REDONE in
+                          the final-fix round -- never released as is under the default terms
   QA-STORY-CONTINUITY     (2026-11-30, 1205 E18) who is where / props / time / cause -> effect / knowledge breaks
 
 Where the engine can measure something for free, the reviewer gets the measurement (``measure``): OCR hits from the
@@ -147,6 +151,18 @@ ITEMS: dict[str, dict[str, Any]] = {
                     "it shows vs the scene's other shots.  measurements.storyboard_review lists what the pre-video "
                     "storyboard review (S5, on the keyframes) found and could not repair.",
         "s7_fixable": False, "fix_owner": "S1/S5", "craft_item": "C-06"},
+    # 2026-12-04 (焚骨宴 E01 VU-005, device …0301): the S7 lock-off warp smeared the 「你们自己掂量」 shot and moved
+    # the caption H3 had burned into it.  Owner rule: such a unit is REDONE (its one redo / a re-render without the
+    # processing) in the final-fix round, never released as is under the default terms
+    "QA-PROCESSING-ARTIFACT": {
+        "title_zh": "画面「油腻」（蜡感、涂抹、过度平滑）或字幕/画面文字在屏幕上漂移晃动",
+        "question": "Does any shot look waxy, smeared or over-smoothed (「油腻」: skin and cloth like plastic, fine "
+                    "texture gone) compared with the shots around it, or does any subtitle or on-screen text drift, "
+                    "slide, wobble or change size while it is shown (a subtitle must stay pixel-still)?  Give each "
+                    "timestamp.  measurements.processing_detail lists units whose fine detail fell against the raw "
+                    "video-model clip (relative < 0.85 = smeared by our processing); "
+                    "measurements.av_evidence_pack.subtitle_drift_runs lists caption-band lines whose box moved.",
+        "s7_fixable": True, "fix_owner": "S7/S6", "craft_item": "C-12"},
     "QA-STORY-CONTINUITY": {
         "title_zh": "故事不连贯：谁在哪、道具、时间、因果、谁知道什么前后对不上",
         "question": "Does the story stay continuous between consecutive shots and scenes: who is where (inside / "
@@ -598,7 +614,8 @@ def measure(*, shots: list[dict[str, Any]], asr: Any = None, scan_path: Any = No
             performance_cut_path: Any = None, unit_recut_path: Any = None,
             stabilize_summary_path: Any = None, silent_speech_path: Any = None,
             contract_path: Any = None, grouping_path: Any = None,
-            storyboard_review_path: Any = None) -> dict[str, Any]:
+            storyboard_review_path: Any = None, final_video_path: Any = None,
+            agentcut_project_path: Any = None, video_dir: Any = None) -> dict[str, Any]:
     """All free measurements, each best-effort ({} when its input is missing).  Never raises."""
     out: dict[str, Any] = {}
     steps = (
@@ -618,6 +635,8 @@ def measure(*, shots: list[dict[str, Any]], asr: Any = None, scan_path: Any = No
         ("silent_mouth", lambda: measure_silent_mouth(_read(silent_speech_path))),
         ("extra_speech", lambda: measure_extra_speech(asr, _read(contract_path), _read(grouping_path))),
         ("storyboard_review", lambda: measure_storyboard_review(_read(storyboard_review_path))),
+        ("processing_detail", lambda: measure_processing_detail(final_video_path, _read(agentcut_project_path),
+                                                                video_dir)),
     )
     for key, fn in steps:
         try:
@@ -636,7 +655,27 @@ MEASUREMENT_ITEM = {"burned_text": "QA-BURNED-TEXT", "masks": "QA-OVERSIZED-MASK
                     "s6_burn_unresolved": "QA-BURNED-TEXT", "skin_sheen": "QA-SKIN-SHEEN-DRIFT",
                     "identity_swap_risk": "QA-LOOKALIKE-CAST", "s7_edit": "QA-EDIT-FRAGMENT",
                     "camera_wobble": "QA-CAMERA-WOBBLE", "silent_mouth": "QA-SILENT-MOUTH",
-                    "extra_speech": "QA-EXTRA-SPEECH", "storyboard_review": "QA-LOCATION-CONSISTENCY"}
+                    "extra_speech": "QA-EXTRA-SPEECH", "storyboard_review": "QA-LOCATION-CONSISTENCY",
+                    "processing_detail": "QA-PROCESSING-ARTIFACT"}
+
+
+def measure_processing_detail(final_video: Any, project: Any, video_dir: Any) -> dict[str, Any]:
+    """Fine detail of the cut vs the raw H3 clip per unit (processing_artifact_check.measure_detail): a unit our
+    per-clip motion processing re-rendered that lost detail against the untouched units is OILY.  {} without inputs."""
+    if not final_video or not isinstance(project, dict) or not video_dir or not Path(str(final_video)).is_file():
+        return {}
+    import processing_artifact_check as _pac  # noqa: PLC0415 -- same directory
+    out = _pac.measure_detail(Path(str(final_video)), project, Path(str(video_dir)))
+    return out if out.get("status") == "MEASURED" else {}
+
+
+def processing_artifact_rows(measurements: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """OILY units + SUBTITLE_DRIFT runs (the A/V pack's caption-band OCR) joined per unit -- the final-fix round's
+    PROCESSING_ARTIFACT findings (owner rule 2026-12-04: redone, never released as is)."""
+    import processing_artifact_check as _pac  # noqa: PLC0415
+    m = measurements or {}
+    return _pac.rows(m.get("processing_detail") or {},
+                     ((m.get("av_evidence_pack") or {}).get("subtitle_drift_runs") or []))
 
 
 def reviewer_request(measurements: dict[str, Any]) -> dict[str, Any]:
@@ -776,6 +815,12 @@ def _measured_findings(measurements: dict[str, Any]) -> list[dict[str, Any]]:
         out.append({"item_id": row.get("item_id") or "QA-LOCATION-CONSISTENCY", "source": "S5_STORYBOARD_REVIEW",
                     "detail": f"{','.join(row.get('shots') or [])}: {','.join(row.get('classes') or [])} "
                               f"{row.get('seen') or ''}".strip()})
+    for row in processing_artifact_rows(measurements):
+        out.append({"item_id": "QA-PROCESSING-ARTIFACT", "window": row.get("window"), "source": "MEASURED",
+                    "unit_id": row.get("unit_id"),
+                    "detail": (f"{row.get('unit_id')}: detail {row.get('relative')} of the untouched units (smeared)"
+                               if row["kind"] == "OILY" else
+                               f"text 「{row.get('text')}」 moved {row.get('drift_px')} px while shown")})
     for row in (measurements.get("camera_wobble") or {}).get("measured") or []:
         out.append({"item_id": "QA-CAMERA-WOBBLE", "source": "S6_CAMERA_WOBBLE", "unit_id": row.get("unit_id"),
                     "detail": f"{row.get('unit_id')}: set moved {row.get('excursion_pct')} % of the width with the "
@@ -862,6 +907,8 @@ def routing(item_id: str, *, maskable: bool = True) -> str:
         return "KNOWLEDGE_BASE_AND_NEXT_EPISODE_IDENTITY_DESIGN"
     if item_id in ("QA-BURNED-TEXT", "QA-SKIN-SHEEN-DRIFT", "QA-CAMERA-WOBBLE", "QA-SILENT-MOUTH"):
         return "S6_UNIT_REDO_FINAL_FIX_ROUND"
+    if item_id == "QA-PROCESSING-ARTIFACT":
+        return "FINAL_FIX_ROUND_REDO_NEVER_RELEASED_AS_IS"
     if item_id == "QA-OVERSIZED-MASK":
         return "RECORDED"
     return "S7_FIXABLE_FINAL_FIX_ROUND" if ITEMS[item_id]["s7_fixable"] is True else "RECORDED"
@@ -902,6 +949,10 @@ def build_record(parsed: dict[str, Any], measurements: dict[str, Any], *, episod
             # BURNED_TEXT findings (and a trigger) of the final fix round
             **({"stacked_subtitles": ((measurements or {}).get("av_evidence_pack") or {}).get("stacked_subtitle_runs")}
                if ((measurements or {}).get("av_evidence_pack") or {}).get("stacked_subtitle_runs") else {}),
+            # a smeared (「油腻」) unit / drifting on-screen text (owner 2026-12-04): findings AND triggers of the final
+            # fix round -- the unit is re-rendered without our processing or redone, never released as is
+            **({"processing_artifacts": processing_artifact_rows(measurements)}
+               if processing_artifact_rows(measurements) else {}),
             # the post-S7 edit measurement: findings (and, at S7's own cuts, a trigger) of the final fix round
             **({"s7_edit_measure": (measurements or {}).get("s7_edit")}
                if ((measurements or {}).get("s7_edit") or {}).get("counts") else {}),

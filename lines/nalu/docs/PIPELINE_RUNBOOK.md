@@ -1199,6 +1199,20 @@ MiniMax-H3 sometimes burns the spoken line into the clip as a caption (centred, 
   `text_class` (Gemini burned-text suspects now carry PROP_TEXT / CAPTION / OVERLAY).  A caption-band hit, a line
   match, a reviewer's CAPTION, or an unclassified confirmed burn with unknown geometry still holds.  A held episode is
   re-decided with `nalu_pipeline.py release-reevaluate --episode <EP> [--apply]` (free; prints `RELEASE_REEVALUATE:`).
+* **「油腻」 / drifting subtitles are REDONE, never released as is (owner 2026-12-04, 焚骨宴 E01 VU-005 on …0301)**:
+  the S7 lock-off pass had warped the 「你们自己掂量」 shot (4.7-6.6 % zoom + moving translation, through an `mp4v`
+  intermediate): fine detail fell to ~0.72 of the raw H3 clip and the caption H3 burned into it slid 12 px.  Prevention
+  (`clip_lockoff_stabilize.py`): x264 gets raw frames over a pipe, a render whose magnification exceeds 1.04 passes the
+  clip through (`ZOOM_CAP_…`), a render under 0.85 of the source's Laplacian detail is discarded
+  (`REGRESSION_GUARD_…_DETAIL_…`), and units whose kept take carries model-burned text are never warped or
+  push-in-cropped (`BURNED_TEXT_IN_PICTURE`, `nalu_pipeline.s7_motion_processing_skips`).  Our subtitles are burned on
+  the assembled cut after every per-clip pass and stay pixel-static.  Detection (free): the must-check list's
+  `processing_detail` (cut vs raw clip per unit, relative to the untouched units; < 0.85 on a processed unit = OILY)
+  and the evidence pack's `subtitle_drift_runs` (caption-band OCR: both box edges move >= 1 % of the width), item
+  QA-PROCESSING-ARTIFACT.  Rule: such a finding is a TRIGGER of the final-fix round -- a processed unit is re-rendered
+  free without the processing (`PROCESSING_ARTIFACT`, `NALU_S7_NO_MOTION_PROCESSING_UNITS=<units>`), drift on an
+  unprocessed unit is a BURNED_TEXT paid redo.  It is not a release hold; neither the default-terms release nor the
+  patrol may waive it before that one redo / re-render has run.
 * **Whole-frame text pass (E24 review, 2026-11-23)**: the S6 detector also OCRs the whole frame (score >= 0.4, any
   orientation / position, area <= 25 %) and flags text that says the unit's line or is garbled (zh: a character
   outside GB2312 level 1; any language: a read < 0.6 of >= 2 characters) -- E24's 「不姒伴」「揞哓」 and the
