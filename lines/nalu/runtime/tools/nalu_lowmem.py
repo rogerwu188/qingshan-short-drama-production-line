@@ -112,6 +112,21 @@ def scan_max_short_edge() -> int | None:
     return 720 if enabled() else None
 
 
+def release_memory() -> None:
+    """Low-memory mode: collect garbage and hand glibc's freed heap back to the kernel (a long-lived process -- the
+    pipeline after its in-process whisper -- otherwise keeps the model's pages resident).  No-op elsewhere."""
+    if not enabled():
+        return
+    import gc  # noqa: PLC0415
+    gc.collect()
+    if sys.platform.startswith("linux"):
+        try:
+            import ctypes  # noqa: PLC0415
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def lock_path() -> Path:
     raw = os.environ.get("NALU_HEAVY_QA_LOCK")
     if raw:

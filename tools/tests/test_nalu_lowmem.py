@@ -124,6 +124,70 @@ class RenderThreadsTest(unittest.TestCase):
             self.assertIsNone(rpt.lowmem_ffmpeg_threads())
 
 
+class RenderSplitInputsTest(unittest.TestCase):
+    """Per-clip audio (crossfade / J-cut) on a low-memory box: each clip is a video-only and an audio-only input, so
+    the parallel audio mix never makes ffmpeg queue every clip's decoded picture (E01 cluster 2: 2.8 GB, OOM)."""
+
+    def _project(self, root: Path, *, real: bool = False) -> Path:
+        import json  # noqa: PLC0415
+        media = []
+        for i in range(2):
+            path = root / f"u{i}.mp4"
+            if real:
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=96x160:r=24:d=2",
+                                "-f", "lavfi", "-i", f"sine=frequency={440 + 220 * i}:d=2", "-shortest",
+                                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(path)], check=True)
+            else:
+                path.write_bytes(b"x")
+            media.append(path)
+        clips_v = [{"source": str(media[0]), "start": 0.0, "in": 0.0, "duration": 1.5},
+                   {"source": str(media[1]), "start": 1.5, "in": 0.0, "duration": 1.5}]
+        project = {"metadata": {"audio_cut_crossfade": {"seconds": 0.08, "curve": "qsin"}},
+                   "output": {"path": str(root / "out.mp4")},
+                   "timeline": {"videoTracks": [{"clips": clips_v}],
+                                "audioTracks": [{"clips": [{**c, "volume": 0.78} for c in clips_v]}]}}
+        path = root / "p.json"
+        path.write_text(json.dumps(project), encoding="utf-8")
+        return path
+
+    def test_split_only_in_lowmem(self):
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(rpt, "_audio_seconds", return_value=2.0):
+            with env(NALU_LOWMEM="0"):
+                big = rpt.build_ffmpeg_command(self._project(Path(td)))
+            with env(NALU_LOWMEM="1"):
+                small = rpt.build_ffmpeg_command(self._project(Path(td)))
+        self.assertNotIn("-an", big)
+        self.assertEqual(big.count("-i"), 2)
+        self.assertEqual(small.count("-i"), 4)
+        flags = [small[k - 3] for k, a in enumerate(small) if a == "-i"]   # -an/-vn, -threads, 2, -i
+        self.assertEqual(flags, ["-an", "-vn", "-an", "-vn"])
+        graph = small[small.index("-filter_complex") + 1]
+        self.assertIn("[0:v:0]", graph)
+        self.assertIn("[1:a:0]", graph)
+        self.assertIn("[2:v:0]", graph)
+        self.assertIn("[3:a:0]", graph)
+        self.assertNotIn("[0:a:0]", graph)
+
+    def test_split_render_runs(self):
+        if not shutil_which("ffmpeg"):
+            self.skipTest("no ffmpeg")
+        with tempfile.TemporaryDirectory() as td:
+            project = self._project(Path(td), real=True)
+            out = Path(td) / "render.mp4"
+            with env(NALU_LOWMEM="1"):
+                command = rpt.build_ffmpeg_command(project, out)
+                self.assertEqual(rpt.execute_render(command), 0)
+            probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type:format=duration",
+                                    "-of", "csv=p=0", str(out)], capture_output=True, text=True).stdout
+            self.assertIn("video", probe)
+            self.assertIn("audio", probe)
+
+
+def shutil_which(name: str) -> str | None:
+    import shutil  # noqa: PLC0415
+    return shutil.which(name)
+
+
 HOLDER = textwrap.dedent("""
     import os, sys, time
     sys.path.insert(0, sys.argv[1])
