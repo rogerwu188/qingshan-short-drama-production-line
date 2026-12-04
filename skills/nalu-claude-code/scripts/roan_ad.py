@@ -9,7 +9,10 @@ ROAN episode at delivery, after subtitles are burned (the ad carries no captions
   tagline as 「全剧完」 / "THE END" and the ad says 「全剧完，来直播间找我」 / "The end — find me live".
 
 Placements come from ``payload.ad.placements``; an episode gets ads only when ``payload.ad.segments_by_episode``
-has an entry for it ({room_code, room_id, sku: null | {name, image: {url, sha256, ext}}}).  The card follows
+has an entry for it ({room_code, room_id, sku: null | {name, image: {url, sha256, ext}}, sku_by_placement?}).
+SD-AD-5: ``sku_by_placement = {mid: sku|null, end: sku|null}`` gives each ad its own product (same sku shape); null
+= that ad shows no product card; a placement it does not list falls back to ``sku`` (``sku`` alone = both ads, the
+SD-AD-3 behaviour; ROAN defines it as the end product).  The card follows
 ROAN's approved template (ARVIA evidence/sd/SD-AD-3/ad-template.html, 540x960 design units): the host's own photo
 (the cast member with ``is_host``; never anyone else) over the top 3/4, 「● 直播中」 + 「本剧主角 <host_name>」, one
 big line in the lead's voice, the purple roan.life / room-number bar, the product card (only with a sku), the small
@@ -735,8 +738,22 @@ def ad_segment(job: dict[str, Any], ep: str) -> dict[str, Any] | None:
     except (TypeError, ValueError):
         mid_at = DEFAULT_MID_AT
     host = re.sub(r"[\x00-\x1f]+", " ", str(ad.get("host_name") or "")).strip()[:40]
-    return {"placements": sorted(set(placements)), "mid_at": min(max(mid_at, 0.1), 0.9), "host_name": host,
-            "room_code": str(seg["room_code"]), "sku": seg.get("sku") if isinstance(seg.get("sku"), dict) else None}
+    out = {"placements": sorted(set(placements)), "mid_at": min(max(mid_at, 0.1), 0.9), "host_name": host,
+           "room_code": str(seg["room_code"]), "sku": seg.get("sku") if isinstance(seg.get("sku"), dict) else None}
+    sbp = seg.get("sku_by_placement")
+    if isinstance(sbp, dict):  # SD-AD-5 (only when sent: an SD-AD-3 order keeps its spec hash)
+        out["sku_by_placement"] = {k: (sbp[k] if isinstance(sbp[k], dict) else None) if k in sbp else out["sku"]
+                                   for k in ("mid", "end")}
+    return out
+
+
+def placement_sku(seg: dict[str, Any], kind: str) -> dict[str, Any] | None:
+    """SD-AD-5: the product of this ad (``mid`` / ``end``): ``sku_by_placement[kind]`` when the order sends it
+    (null = no product card), else the episode's ``sku``."""
+    sbp = seg.get("sku_by_placement")
+    if isinstance(sbp, dict) and kind in sbp:
+        return sbp[kind] if isinstance(sbp[kind], dict) else None
+    return seg.get("sku") if isinstance(seg.get("sku"), dict) else None
 
 
 def host_photo(job: dict[str, Any]) -> Path | None:
@@ -851,9 +868,6 @@ def render(cp: Any, job: dict[str, Any], ep: str, cut: Path, *, opener: Any = No
         photo = host_photo(job)
         if photo is None:
             raise RuntimeError("AD_NO_HOST_PHOTO")
-        sku = seg.get("sku")
-        sku_path = sku_image(runtime, job, sku, rec["warnings"], opener) if sku else None
-        sku_name = re.sub(r"[\x00-\x1f]+", " ", str((sku or {}).get("name") or "")).strip()[:60]
         media = probe(cut)
         if not media["width"] or not media["height"] or media["duration"] < 10:
             raise RuntimeError("AD_CUT_UNREADABLE")
@@ -880,6 +894,9 @@ def render(cp: Any, job: dict[str, Any], ep: str, cut: Path, *, opener: Any = No
             mid_plan = at
         texts_by_kind = {}
         for kind in [k for k in ("mid", "end") if k in seg["placements"]]:
+            sku = placement_sku(seg, kind)  # SD-AD-5: each ad its own product
+            sku_path = sku_image(runtime, job, sku, rec["warnings"], opener) if sku else None
+            sku_name = re.sub(r"[\x00-\x1f]+", " ", str((sku or {}).get("name") or "")).strip()[:60]
             texts = copy_for(language, kind, n, last, title, seg["host_name"], seg["room_code"], sku_name)
             progress = (mid_plan / story_end) if kind == "mid" else 0.96
             card = render_card(texts, photo, sku_path, media["width"], media["height"], kind=kind,
@@ -903,6 +920,7 @@ def render(cp: Any, job: dict[str, Any], ep: str, cut: Path, *, opener: Any = No
             seg_file = work / f"{ep}_ad_{kind}.mp4"
             encode_segment(card, seg_file, media, audio)
             rec[kind] = {**(rec.get(kind) or {}), "segment": str(seg_file), "still": str(work / f"{ep}_ad_{kind}.png"),
+                         "sku": sku_name or None,
                          "audio": {k: (str(v) if isinstance(v, Path) else v) for k, v in audio.items()}}
             if kind == "end":
                 end_plan = seg_file
