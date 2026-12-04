@@ -267,6 +267,8 @@ def validate(payload: dict[str, Any]) -> dict[str, Any]:
         if not 50 <= cap <= 5000:
             raise JobError("BUDGET_CAP_OUT_OF_RANGE")
     video = validate_video(payload.get("video"))
+    import roan_voice  # noqa: PLC0415 -- same directory
+    voice, voice_url = roan_voice.validate(payload.get("voice"))  # VOICE-CONSENT-1 (the URL is never recorded)
     title = re.sub(r"[\x00-\x1f/\\]+", " ", str(payload.get("title") or "")).strip()[:80] or job_id
     return {"job_id": job_id, "brief_id": str(payload.get("brief_id") or "")[:128], "account": account,
             "language": lang, "title": title,
@@ -276,6 +278,7 @@ def validate(payload: dict[str, Any]) -> dict[str, Any]:
             "cast_mode": mode, "cast": members, "episodes": episodes, "seconds_per_episode": seconds,
             "released_through": released, "budget_cap_credits": cap,
             "room_link": str(payload.get("room_link") or "")[:500], "video": video,
+            **({"voice": voice, "_voice_url": voice_url} if voice else {}),
             **order_extras(payload)}
 
 
@@ -638,6 +641,8 @@ def start_job(cp: Any, payload: dict[str, Any], *, opener: Callable | None = Non
                       "parked": current.get("parked_series")}
     if current.get("status") == "ACTIVE":
         return False, {"error": "ANOTHER_JOB_ACTIVE", "active_job": current.get("job_id")}
+    voice_url = job.pop("_voice_url", None)
+    voice_cleanup(runtime, current, "replaced by a new ROAN job")  # never park a previous host sample
     staging = Path.home() / ".nalu_roan_staging" / job["job_id"]
     try:
         files = download_assets(job, staging, opener)
@@ -662,6 +667,10 @@ def start_job(cp: Any, payload: dict[str, Any], *, opener: Callable | None = Non
         return False, {**result, "error": f"RUNTIME_SETUP_FAILED:{str(exc)[:300]}"}
     job["cast_files"] = src.pop("cast_files")
     result["sources"] = src
+    if job.get("voice"):  # VOICE-CONSENT-1: download + check + cut the host clip into this job's runtime only
+        import roan_voice  # noqa: PLC0415
+        job["voice"] = roan_voice.prepare(runtime, job["job_id"], job["voice"], voice_url, opener)
+        result["voice"] = {k: job["voice"].get(k) for k in ("mode", "status", "fallback") if job["voice"].get(k)}
     job["display_title"] = display_title(job, read_script(files.get("script")))
     record = {"schema": SCHEMA, **{k: v for k, v in job.items() if k not in ("script", "cast")},
               "script_sha256": job["script"]["sha256"], "status": "ACTIVE", "started_at": now_iso(),
@@ -714,6 +723,26 @@ def release(cp: Any, payload: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
     return True, {"status": "OK", "released_through": job.get("released_through"), "received": job.get("received")}
 
 
+def voice_cleanup(runtime: Path, job: dict[str, Any], reason: str) -> dict[str, Any] | None:
+    """VOICE-CONSENT-1: delete this device's host voice sample + derived clips once the job ends; the deletion is
+    logged in the job record (``voice_cleanup``) and STATUS.md.  Never raises."""
+    try:
+        import roan_voice  # noqa: PLC0415
+        log = roan_voice.cleanup(runtime, reason, job)
+    except Exception as exc:  # noqa: BLE001
+        log = {"reason": reason, "at": now_iso(), "error": f"{type(exc).__name__}:{str(exc)[:120]}"}
+    if not log:
+        return None
+    if job and job.get("job_id") and load_job(runtime).get("job_id") == job.get("job_id"):
+        rec = load_job(runtime)
+        rec["voice_cleanup"] = log
+        write_json(job_path(runtime), rec)
+        job["voice_cleanup"] = log
+    note(runtime, f"ROAN 订单 {(job or {}).get('job_id') or '-'} 主播声音样本及截取片段已从本机删除（{reason}，"
+                  f"{log.get('deleted_files', 0)} 个文件）；HopsAPI 侧的引用 24 小时内过期")
+    return log
+
+
 def stop_job(cp: Any, payload: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
     """fleet ``roan_job_stop`` {job_id, reason}: stop the episode in flight, pause the line, mark STOPPED."""
     _, runtime = cp.roots()
@@ -726,6 +755,7 @@ def stop_job(cp: Any, payload: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
     (runtime / "series" / "PAUSED").write_text(f"ROAN job {job['job_id']} stopped\n", encoding="utf-8")
     job.update(status="STOPPED", stopped_at=now_iso(), stop_reason=str(payload.get("reason") or "")[:300])
     write_json(job_path(runtime), job)
+    voice_cleanup(runtime, job, "job stopped")
     note(runtime, f"ROAN 订单 {job['job_id']} 停止（{job['stop_reason'] or '服务端要求'}），本机暂停")
     return True, {"status": "STOPPED", "episode": ep, "stopped": len(stopped.get("stopped") or [])}
 
@@ -1128,6 +1158,10 @@ def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None
         ensure_display_title(runtime, job)
         deliveries = job.setdefault("deliveries", {})
         received = set(job.get("received") or [])
+        if (job.get("voice") or {}).get("mode") == "host" and not job.get("voice_cleanup") and \
+                {ep_id(n) for n in range(1, int(job["episodes"]) + 1)} <= received:
+            voice_cleanup(runtime, job, "job completed (every episode received)")
+            return None
         for sess in sorted((runtime / "claude_code").glob("*/session.json"), key=lambda p: ep_number(p.parent.name)):
             ep = sess.parent.name
             if not EP_RE.fullmatch(ep) or ep_number(ep) > int(job["episodes"]):
@@ -1156,6 +1190,14 @@ def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None
                     cut = out
                     ad_fields = {"ad_seconds": float(adr.get("ad_seconds") or 0), "ad": {
                         "placements": adr.get("placements"), "warnings": (adr.get("warnings") or [])[:6]}}
+                    voice = {k: {f: (adr.get(k) or {}).get("voice", {}).get(f) for f in ("status", "reason", "seconds")}
+                             for k in ("mid", "end") if (adr.get(k) or {}).get("voice")}
+                    if voice:  # SD-AD-4: per placement VOICE_OVER / STATIC_FALLBACK (+ ad_line_too_long)
+                        ad_fields["ad"]["voice"] = voice
+                        ad_fields["ad"]["credits"] = adr.get("ad_credits")
+                        if any(v.get("reason") == "ad_line_too_long" for v in voice.values()):
+                            ad_fields["ad"]["ad_line_too_long"] = sorted(
+                                k for k, v in voice.items() if v.get("reason") == "ad_line_too_long")
                 else:
                     ad_fields = {"ad_seconds": 0.0, "ad": {"error": str(adr.get("error") or "AD_RENDER_FAILED")[:200]}}
                     if not adr.get("cached") and prev.get("ad", {}).get("error") != ad_fields["ad"]["error"]:
@@ -1236,8 +1278,12 @@ def report(runtime: Path) -> dict[str, Any] | None:
     job = load_job(runtime)
     if not job:
         return None
-    return {k: job.get(k) for k in ("job_id", "brief_id", "account", "status", "episodes", "released_through",
-                                    "received", "deliveries", "started_at", "e01_start", "parked_series", "video")}
+    out = {k: job.get(k) for k in ("job_id", "brief_id", "account", "status", "episodes", "released_through",
+                                   "received", "deliveries", "started_at", "e01_start", "parked_series", "video")}
+    if isinstance(job.get("voice"), dict):  # VOICE-CONSENT-1: mode / state only (never the sample or its URL)
+        out["voice"] = {"mode": job["voice"].get("mode"), "status": job["voice"].get("status"),
+                        "cleaned_at": (job.get("voice_cleanup") or {}).get("at")}
+    return out
 
 
 if __name__ == "__main__":

@@ -4370,6 +4370,9 @@ def s4_generate_one(ctx: "Ctx", p: Any, task: dict[str, Any]) -> dict[str, Any]:
     applied in `todo` order by the caller after the pool drains.
     """
     entity = task["entity_id"]
+    host = roan_host_voice(entity, task.get("character_id"))
+    if host is not None:  # VOICE-CONSENT-1: the ROAN host's own clip, no synthesis, no credits
+        return s4_host_voice_one(ctx, p, task, host)
     wav = Path(task["post_generation_normalization"]["target_wav"])
     mp3 = Path(task["request"]["output_mp3"])
     voice_id = str(task["request"].get("voice_id") or "").strip()
@@ -4444,6 +4447,75 @@ def s4_generate_one(ctx: "Ctx", p: Any, task: dict[str, Any]) -> dict[str, Any]:
                 "blockers": [f"VOICE_UPLOAD_FAILED_NO_ASSET_ID:{entity}"]}
     return {"entity": entity, "status": PASS, "steps": steps, "task": task,
             "wav": wav, "receipt": receipt, "receipt_path": str(upload_out)}
+
+
+def _roan_voice_module() -> Any:
+    """skills/nalu-claude-code/scripts/roan_voice.py (ROAN job mode), or None."""
+    try:
+        d = str(ENGINE / "skills" / "nalu-claude-code" / "scripts")
+        if d not in sys.path:
+            sys.path.append(d)
+        import roan_voice  # noqa: PLC0415
+        return roan_voice
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def roan_host_voice(entity: Any, character_id: Any = None) -> dict[str, Any] | None:
+    """VOICE-CONSENT-1: {clip, gender, consent_id, job_id} when an active ROAN job carries the host's own voice and
+    this speaking entity is the host's character; None (the usual cast voice) otherwise.  Never raises."""
+    rv = _roan_voice_module()
+    if rv is None:
+        return None
+    try:
+        return rv.s4_override(RUNTIME, entity, character_id)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def s4_host_voice_one(ctx: "Ctx", p: Any, task: dict[str, Any], host: dict[str, Any]) -> dict[str, Any]:
+    """The host character's voice reference = the ROAN host's own 3-10 s clip (VOICE-CONSENT-1 option A).
+
+    Free: no speech synthesis.  The clip is copied (as the 48 kHz mono reference) into the job's private
+    ``series/roan_voice/`` folder only, uploaded to HopsAPI file storage (24 h retention, owner-approved) for the
+    https URL MiniMax-H3 needs, and registered so the S6 submitter re-reads the local bytes instead of the URL.
+    Never uploaded to Giggle asset storage.  The receipt keeps the usual envelope (asset_id / file_url)."""
+    entity = task["entity_id"]
+    rv = _roan_voice_module()
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", str(entity)).strip("._")[:48] or sha256_text(str(entity))[:16]
+    wav = rv.vdir(RUNTIME) / f"s4_{safe}.wav"
+    shutil.copyfile(host["clip"], wav)
+    os.chmod(wav, 0o600)
+    step = {"name": f"s4_host_voice_{entity}", "exit_code": 0, "paid": False,
+            "note": f"ROAN host voice clip (consent {host.get('consent_id')}), 0 credits"}
+    try:
+        if not os.environ.get("HOPSAPI_API_KEY"):
+            try:
+                import fleet_sync  # noqa: PLC0415
+                key = fleet_sync.hopsapi_key(ENGINE, RUNTIME)
+                if key:
+                    os.environ["HOPSAPI_API_KEY"] = key
+            except Exception:  # noqa: BLE001
+                pass
+        import hopsapi_video_client as _hv  # noqa: PLC0415
+        data = wav.read_bytes()
+        up = _hv.upload_bytes(data, file_name=f"host_voice_{sha256_text(str(entity))[:10]}.wav",
+                              upload_path="audios", mime="audio/wav")
+    except Exception as exc:  # noqa: BLE001
+        step.update(exit_code=1, error=f"{type(exc).__name__}:{str(exc)[:160]}")
+        return {"entity": entity, "status": BLOCKED, "steps": [step],
+                "blockers": [f"HOST_VOICE_UPLOAD_FAILED:{entity}"]}
+    rv.register_ref(RUNTIME, up["url"], wav)
+    receipt = {"code": 200, "msg": "success", "provider": "hopsapi_file_storage",
+               "data": {"asset_id": f"roan_host_voice:{up['sha256'][:16]}", "file_url": up["url"],
+                        "duration": media_seconds(wav), "expires_at": up.get("expires_at")}}
+    upload_out = p.voice_upload_dir / f"{entity}_giggle_asset.json"
+    write_json(upload_out, receipt)
+    host_task = {**task, "request": {**task["request"],
+                                     "voice_id": str(task["request"].get("voice_id") or "") or "ROAN_HOST_SAMPLE",
+                                     "voice_name": "ROAN host's own voice"}}
+    return {"entity": entity, "status": PASS, "steps": [step], "task": host_task, "wav": wav,
+            "receipt": upload_receipt_fields(receipt), "receipt_path": str(upload_out), "host_voice": host}
 
 
 # --------------------------------------------------------------------------- #
@@ -4680,6 +4752,27 @@ def provider_voice_catalog_rows(ctx: Ctx) -> list[dict[str, Any]]:
     return []
 
 
+def roan_host_gender_hint(contract: dict[str, Any]) -> dict[str, Any]:
+    """VOICE-CONSENT-1: an active ROAN job's host gender (voice.gender) becomes the host character's ``gender`` for
+    the casting check when the contract does not state one, so a synthetic voice of that gender is cast."""
+    rv = _roan_voice_module()
+    try:
+        cid, gender = rv.gender_hint(RUNTIME) if rv else (None, None)
+    except Exception:  # noqa: BLE001
+        cid, gender = None, None
+    if not cid or not gender:
+        return contract
+    import voice_gender as _vg
+    keys = {k.lower() for k in _vg.entity_keys(cid)}
+    ents = []
+    for e in contract.get("character_entities") or []:
+        if isinstance(e, dict) and str(e.get("character_id") or "").lower() in keys \
+                and not _vg.norm_gender(e.get("gender")):
+            e = {**e, "gender": gender}
+        ents.append(e)
+    return {**contract, "character_entities": ents}
+
+
 def s4_casting_gender_check(ctx: Ctx) -> dict[str, Any]:
     """Casting gender check + auto-recast, before S4 generates or reuses any voice (and so before S6).
 
@@ -4701,6 +4794,7 @@ def s4_casting_gender_check(ctx: Ctx) -> dict[str, Any]:
         if not voices:
             return {"status": "NO_VOICE_CATALOG"}
         contract = read_json(p.contract, {}) or {}
+        contract = roan_host_gender_hint(contract)
         registry_path = Path(str(p.scope["voice_registry"]))
         registry = read_json(registry_path, {}) or {}
         cast = read_json(Path(str(p.scope["voice_cast"])), {}) if p.scope.get("voice_cast") else {}
@@ -4868,7 +4962,8 @@ def stage_s4(ctx: Ctx) -> StageResult:
             res.status = outcome["status"]
             res.blockers.extend(outcome.get("blockers") or [])
             return res
-        write_voice_registry_row(ctx, entity, outcome["task"], outcome["wav"], outcome["receipt"])
+        write_voice_registry_row(ctx, entity, outcome["task"], outcome["wav"], outcome["receipt"],
+                                 host_voice=outcome.get("host_voice"))
         res.receipts.append(outcome["receipt_path"])
 
     if any_dry:
@@ -4961,7 +5056,7 @@ def _voice_gender_fields(task: dict[str, Any], wav: Path) -> dict[str, Any]:
 
 
 def write_voice_registry_row(ctx: Ctx, entity: str, task: dict[str, Any],
-                             wav: Path, receipt: dict[str, Any]) -> None:
+                             wav: Path, receipt: dict[str, Any], host_voice: dict[str, Any] | None = None) -> None:
     """Write one production-ready row into the nalu voice registry.
 
     Deliberately NOT routed through
@@ -5019,6 +5114,16 @@ def write_voice_registry_row(ctx: Ctx, entity: str, task: dict[str, Any],
             "source_receipt": (ctx.paid_order or {}).get("source_receipt"),
         },
     })
+    if host_voice:  # VOICE-CONSENT-1: the ROAN host's own clip (no synthesis, no credits; deleted at job end)
+        row.update({"voice_source": "ROAN_HOST_SAMPLE", "consent_id": host_voice.get("consent_id"),
+                    "roan_job_id": host_voice.get("job_id"), "credits_charged": 0,
+                    "capability_id": "ROAN-HOST-VOICE-CLIP",
+                    "remote_retention": "HopsAPI file storage, expires within 24 h; S6 re-uploads the local clip"})
+        if host_voice.get("gender") in ("male", "female"):
+            row.update(voice_gender=host_voice["gender"], voice_gender_basis="ROAN_HOST_DECLARED")
+    else:
+        for k in ("voice_source", "consent_id", "roan_job_id", "remote_retention"):
+            row.pop(k, None)
     registry["updated_at_utc"] = now()
     write_json(ctx.p.scope["voice_registry"], registry)
     ctx.say(f"   voice_registry row LOCKED_PRODUCTION_READY: {entity}")

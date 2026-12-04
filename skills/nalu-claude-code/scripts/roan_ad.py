@@ -28,6 +28,20 @@ Bold) and sha256-pinned; every string is glyph-checked (text_glyphs.choose): a m
 nothing can draw is dropped -- never tofu.
 
 Never raises into delivery: any failure returns status FAILED (the cut is delivered without ads, ad_seconds 0).
+
+SD-AD-4 (owner-approved 2026-12-04, ``ad.ad_version`` >= 2 and the placement has a ``lines[kind]``): the ad is the
+host speaking the line to camera, one MiniMax-H3 OmniVideo call per ad through HopsAPI (image ref = the is_host
+photo; audio ref = the ROAN host's own clip (VOICE-CONSENT-1, roan_voice.py), else the host character's drama
+voice reference, else none with a gender-matched voice asked in the prompt; the line in the prompt, native lip
+sync; 6-8 s chosen from the line length; 480p unless the order's video says 768p).  The speech is measured
+(faster-whisper word times, energy VAD fallback): speech ending after 8 s is never cut -- that ad falls back to
+the static SD-AD-3 card with warning ``ad_line_too_long``.  An H3 failure / 424 / timeout, burned text (RapidOCR)
+or an obviously wrong take (ASR recall < 0.5, no speech) gets one retry at most, then the static card with a
+warning.  The card overlay (广告 / timer, live badge + host name, roan.life + room bar, product card, foot) is
+composited around the video (the photo box of the SD-AD-3 layout shows the video, so the face stays visible);
+the line is subtitled word for word in the headline slot, timed to the measured speech; the episode BGM is ducked
+under the voice.  Every task's cost goes to ``<runtime>/series/ROAN_JOB_LEDGER.jsonl`` and the record
+(``voice_ads``, ``ad_credits``); ``ad_seconds`` is the real spliced length.
 """
 from __future__ import annotations
 
@@ -40,7 +54,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 HERE = Path(__file__).resolve().parent
 ENGINE = HERE.parents[2]
@@ -82,7 +96,7 @@ _PINNED: dict[str, bool] = {}
 
 # ------------------------------------------------------------------------------------------------ copy
 def copy_for(language: str, kind: str, episode: int, last: bool, title: str, host_name: str, room_code: str,
-             sku_name: str) -> dict[str, str]:
+             sku_name: str, seconds: float | None = None) -> dict[str, str]:
     """Every string of one card (zh copy for zh, the approved English copy for every other language)."""
     zh = str(language or "zh").lower().startswith("zh")
     if zh:
@@ -116,6 +130,8 @@ def copy_for(language: str, kind: str, episode: int, last: bool, title: str, hos
             tail = "The end" if last else "To be continued"
             out["episode"] = f"{title} · Episode {episode} · {tail}" if title else f"Episode {episode} · {tail}"
     out.update(url="roan.life", room=room_code, sku=sku_name or "")
+    if seconds:  # SD-AD-4: the timer shows the voice-over ad's real length
+        out["timer"] = re.sub(r"^5s", f"{int(round(seconds))}s", out["timer"])
     return out
 
 
@@ -720,6 +736,485 @@ def splice(cut: Path, out: Path, media: dict[str, Any], *, mid: tuple[float, Pat
         raise RuntimeError(f"AD_SPLICE_FAILED:{run.stderr[-300:]}")
 
 
+# ------------------------------------------------------------------------------------------------ SD-AD-4 voice-over
+VOICE_MIN_SECONDS, VOICE_MAX_SECONDS = 6, 8
+MAX_SPEECH_SECONDS = 8.0
+VOICE_BGM_DUCK = 0.14        # about -17 dB under the voice
+VOICE_ATTEMPTS = 2           # one retry at most
+POLL_SECONDS = 15
+POLL_LIMIT_SECONDS = 25 * 60
+MIN_RECALL = 0.5
+LEDGER = "ROAN_JOB_LEDGER.jsonl"
+_PUNCT = "，。！？、；：,.!?;:…—~～\"'“”‘’《》（）()"
+_BREAK = re.compile(r"(?<=[，。！？；,.!?;])")
+_CJK = re.compile(r"[㐀-鿿豈-﫿぀-ヿ가-힯]")
+
+
+def ad_line(seg: dict[str, Any], kind: str) -> str | None:
+    """SD-AD-4: the voice-over line of this placement (ad_version >= 2), else None (the static card)."""
+    if int(seg.get("ad_version") or 0) < 2:
+        return None
+    line = (seg.get("lines") or {}).get(kind)
+    return line if isinstance(line, str) and line.strip() else None
+
+
+def speech_estimate(line: str, language: str) -> float:
+    """Seconds a host needs for the line at a lively live-room pace (zh 4.2 chars/s, en 2.7 words/s + pauses)."""
+    pauses = sum(1 for ch in line if ch in "，。！？；,.!?;")
+    if str(language or "zh").lower().startswith("zh"):
+        units = len(_CJK.findall(line)) + len(re.findall(r"\d", line)) + 1.5 * len(re.findall(r"[A-Za-z]+", line))
+        return units / 4.2 + 0.25 * pauses
+    return len(re.findall(r"[\w']+", line)) / 2.7 + 0.2 * pauses
+
+
+def h3_duration(line: str, language: str) -> int:
+    """6-8 s from the line length (the prototype's 20-char line spoke in 4.98 s of a 6 s take)."""
+    return int(min(VOICE_MAX_SECONDS, max(VOICE_MIN_SECONDS, round(speech_estimate(line, language) + 0.8))))
+
+
+def voice_prompt(line: str, language: str, seconds: int, gender: str | None, audio_ref: bool) -> str:
+    zh = str(language or "zh").lower().startswith("zh")
+    who = {"female": "woman", "male": "man"}.get(gender or "", "person")
+    pron = {"female": "her", "male": "his"}.get(gender or "", "their")
+    voice = (f"using the voice timbre referenced from <Audio 1>, a {who}'s voice" if audio_ref
+             else f"in a natural, warm {who}'s voice")
+    tail = (" <Audio 1> is the voice-timbre reference only; the reference recording's own words are not spoken."
+            if audio_ref else "")
+    return (
+        f"[keyframe completion + reference generation{' + audio reference' if audio_ref else ''}] A {seconds}-second "
+        f"live-action medium close-up in one continuous take. The video starts on <Picture 1>; the {who} in "
+        f"<Picture 1> (S1) keeps exactly {pron} face, hair, makeup and outfit, in a clean, softly lit live-stream "
+        f"studio. S1 looks straight into the camera like a live-stream host inviting viewers, warm and lively, a "
+        f"small hand gesture, and says one line: <Subject 1> (S1), {voice}, says: "
+        f"<d>[{'Chinese' if zh else 'English'}] {line}</d> The lips move in sync with every syllable; S1 finishes the "
+        f"whole line, then smiles and holds still to the end.{tail} No music. No on-screen text, no subtitles, no "
+        f"captions, no logos, no watermark. The camera is locked off.")
+
+
+def _hv(engine: Path, runtime: Path):
+    """hopsapi_video_client with the line's key in the environment (never printed)."""
+    for d in (str(engine / "tools"), str(engine)):  # the client imports ``tools.h3_limits``
+        if d not in sys.path:
+            sys.path.append(d)
+    if not os.environ.get("HOPSAPI_API_KEY"):
+        import fleet_sync  # noqa: PLC0415
+        key = fleet_sync.hopsapi_key(engine, runtime)
+        if key:
+            os.environ["HOPSAPI_API_KEY"] = key
+    import hopsapi_video_client as hv  # noqa: PLC0415
+    return hv
+
+
+def _png_bytes(photo: Path) -> bytes:
+    import io  # noqa: PLC0415
+    from PIL import Image  # noqa: PLC0415
+    img = _open_image(photo).convert("RGB")
+    if max(img.size) > 2048:
+        img.thumbnail((2048, 2048), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def voice_reference(runtime: Path, job: dict[str, Any]) -> tuple[Path | None, str]:
+    """(audio ref, source): the host's own clip, else the host character's drama voice reference, else None."""
+    try:
+        import roan_voice  # noqa: PLC0415
+        clip = roan_voice.clip(runtime, job)
+        if clip is not None:
+            return clip, "ROAN_HOST_SAMPLE"
+        cid = roan_voice.host_character(runtime, job)
+        if cid:
+            keys = roan_voice._keys(cid)
+            reg = json.loads((Path(runtime) / "runtime" / "voice_registry.json").read_text(encoding="utf-8"))
+            for row in reg.get("major_roles") or []:
+                if not isinstance(row, dict) or row.get("status") != "LOCKED_PRODUCTION_READY":
+                    continue
+                if {str(row.get("character_id") or "").lower(), str(row.get("entity_id") or "").lower()} & keys:
+                    lp = Path(str(row.get("local_reference") or ""))
+                    if lp.is_file():
+                        return lp, "HOST_CHARACTER_DRAMA_VOICE"
+    except Exception:  # noqa: BLE001
+        pass
+    return None, "PROMPT_GENDER_ONLY"
+
+
+def ledger(runtime: Path, row: dict[str, Any]) -> None:
+    """The ROAN job ledger (append-only): every voice-over H3 task and its settled cost."""
+    try:
+        path = Path(runtime) / "series" / LEDGER
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def h3_submit(hv: Any, *, prompt: str, image: bytes, audio: Path | None, seconds: int, resolution: str,
+              aspect: str, tag: str) -> str:
+    """Upload the refs, ONE create POST; returns the task id (raises on failure)."""
+    up_i = hv.upload_bytes(image, file_name=f"{tag}_host.png", upload_path="roan_ad", mime="image/png")
+    audio_urls = []
+    if audio is not None:
+        data = Path(audio).read_bytes()
+        mime = hv.sniff_mime(data, str(audio))
+        audio_urls.append(hv.upload_bytes(data, file_name=f"{tag}_voice.{hv.EXT_BY_MIME.get(mime, 'wav')}",
+                                          upload_path="roan_ad", mime=mime)["url"])
+    req = hv.build_omni_request(prompt=prompt, image_urls=[up_i["url"]], audio_urls=audio_urls, duration=seconds,
+                                resolution=resolution, aspect_ratio=aspect)
+    old = os.environ.get("QINGSHAN_DURABLE_SUBMITTER_CONTEXT")
+    os.environ["QINGSHAN_DURABLE_SUBMITTER_CONTEXT"] = "1"  # this file is the ad's durable record (txn below)
+    try:
+        return str(hv.create_task(req)["task_id"])
+    finally:
+        if old is None:
+            os.environ.pop("QINGSHAN_DURABLE_SUBMITTER_CONTEXT", None)
+        else:
+            os.environ["QINGSHAN_DURABLE_SUBMITTER_CONTEXT"] = old
+
+
+def h3_poll(hv: Any, task_id: str, *, limit: float = POLL_LIMIT_SECONDS, sleep: Callable = None) -> dict[str, Any]:
+    import time  # noqa: PLC0415
+    sleep = sleep or time.sleep
+    t0 = time.time()
+    while True:
+        st = hv.query_task(task_id)
+        if st.get("remote_status") in ("completed", "failed", "cancelled"):
+            return st
+        if time.time() - t0 > limit:
+            return {**st, "remote_status": "timeout"}
+        sleep(POLL_SECONDS)
+
+
+def measure_speech(clip: Path, line: str, language: str) -> dict[str, Any]:
+    """{start, end, words[{w,s,e}], transcript, recall, method}: faster-whisper word times, energy VAD fallback."""
+    lang = "en" if not str(language or "zh").lower().startswith("zh") else "zh"
+    try:
+        import source_video_dialogue_gate as svdg  # noqa: PLC0415
+        from faster_whisper import WhisperModel  # type: ignore  # noqa: PLC0415
+        from portable_runtime import language_whisper_model_name  # noqa: PLC0415
+        model = WhisperModel(language_whisper_model_name(lang), device="cpu", compute_type="int8")
+        segs, _ = model.transcribe(str(clip), language=lang, vad_filter=True, beam_size=5, word_timestamps=True,
+                                   initial_prompt=svdg.transcription_prompt(line, lang))
+        words = [{"w": w.word, "s": round(float(w.start), 3), "e": round(float(w.end), 3)}
+                 for seg in segs for w in (seg.words or [])]
+        transcript = (" " if lang == "en" else "").join(w["w"].strip() for w in words)
+        if words:
+            return {"start": words[0]["s"], "end": words[-1]["e"], "words": words, "transcript": transcript,
+                    "recall": round(svdg.recall(line, transcript, lang), 3), "method": "ASR"}
+    except Exception:  # noqa: BLE001 -- the VAD below still measures the length
+        pass
+    import roan_voice  # noqa: PLC0415
+    rate = 16000
+    buf = roan_voice._pcm(clip, rate)
+    db, _peak = roan_voice.frame_levels(buf, rate)
+    flags, _floor = roan_voice.speech_flags(db)
+    idx = [i for i, f in enumerate(flags) if f]
+    if not idx:
+        return {"start": 0.0, "end": 0.0, "words": [], "transcript": "", "recall": None, "method": "VAD"}
+    return {"start": round(idx[0] * 0.02, 3), "end": round((idx[-1] + 1) * 0.02, 3), "words": [], "transcript": "",
+            "recall": None, "method": "VAD"}
+
+
+def burned_text(clip: Path, seconds: float) -> list[str]:
+    """RapidOCR on five frames: readable text the prompt forbade (the S6 detector's engine)."""
+    try:
+        import numpy as np  # noqa: PLC0415
+        import burned_text_removal as btr  # noqa: PLC0415
+        ocr = btr.make_ocr(2)
+        ffmpeg, _ = _ffmpeg()
+        meta = probe(clip)
+        w, h = meta["width"], meta["height"]
+        hits: list[str] = []
+        for f in (0.1, 0.3, 0.5, 0.7, 0.9):
+            raw = subprocess.run([ffmpeg, "-v", "error", "-ss", f"{seconds * f:.3f}", "-i", str(clip), "-frames:v",
+                                  "1", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], capture_output=True,
+                                 timeout=60).stdout
+            if len(raw) < w * h * 3:
+                continue
+            img = np.frombuffer(raw[: w * h * 3], dtype=np.uint8).reshape(h, w, 3)
+            for box, text, score in ocr(img) or []:
+                ys = [float(pt[1]) for pt in box]
+                chars = len(re.findall(r"[A-Za-z぀-ヿ㐀-鿿가-힯]", str(text or "")))
+                if float(score) >= 0.7 and chars >= 2 and (max(ys) - min(ys)) >= 0.02 * h:
+                    hits.append(f"{f:.1f}:{str(text)[:20]}")
+        return hits
+    except Exception:  # noqa: BLE001 -- no OCR on this host: not a reason to throw the take away
+        return []
+
+
+def check_take(clip: Path, line: str, language: str, seconds: int) -> dict[str, Any]:
+    """{ok, retry, reason, speech, media}: too long (no retry), burned text / wrong output (retry)."""
+    meta = probe(clip)
+    if not meta["width"] or not meta["audio"] or meta["duration"] < seconds - 0.8:
+        return {"ok": False, "retry": True, "reason": "AD_VOICE_BAD_MEDIA", "media": meta}
+    sp = measure_speech(clip, line, language)
+    out = {"speech": sp, "media": {k: meta[k] for k in ("width", "height", "duration")}}
+    if sp["end"] - sp["start"] < 1.0:
+        return {**out, "ok": False, "retry": True, "reason": "AD_VOICE_NO_SPEECH"}
+    if sp.get("recall") is not None and sp["recall"] < MIN_RECALL:
+        return {**out, "ok": False, "retry": True, "reason": f"AD_VOICE_WRONG_LINE:recall={sp['recall']}"}
+    if sp["end"] > MAX_SPEECH_SECONDS:
+        return {**out, "ok": False, "retry": False, "reason": "ad_line_too_long"}
+    hits = burned_text(clip, meta["duration"])
+    if hits:
+        return {**out, "ok": False, "retry": True, "reason": "AD_VOICE_BURNED_TEXT", "ocr": hits[:4]}
+    return {**out, "ok": True}
+
+
+def voice_ads(cp: Any, job: dict[str, Any], ep: str, seg: dict[str, Any], work: Path, key: str,
+              rec: dict[str, Any], *, hv: Any = None, sleep: Callable | None = None) -> dict[str, dict[str, Any]]:
+    """Generate (or resume) every voice-over take of this episode; {kind: {clip, speech, seconds} | {fallback}}.
+    Each placement's state is ``<work>/<EP>_ad_<kind>_h3.json`` (attempts with task ids: a bound task is polled,
+    never re-posted).  Never raises."""
+    import roan_job  # noqa: PLC0415
+    engine, runtime = cp.roots()
+    language = str(job.get("language") or "zh")
+    kinds = [k for k in ("mid", "end") if k in seg["placements"] and ad_line(seg, k)]
+    out: dict[str, dict[str, Any]] = {}
+    if not kinds:
+        return out
+    photo = host_photo(job)
+    audio, audio_src = voice_reference(runtime, job)
+    gender = (job.get("voice") or {}).get("gender")
+    video = job.get("video") or {}
+    resolution = video.get("resolution") if video.get("resolution") in ("480p", "768p") else "480p"
+    aspect = "16:9" if video.get("orientation") == "landscape" else "9:16"
+    states: dict[str, dict[str, Any]] = {}
+    try:
+        hv = hv or _hv(engine, runtime)
+        image = _png_bytes(photo)
+    except Exception as exc:  # noqa: BLE001
+        return {k: {"fallback": f"AD_VOICE_SETUP_FAILED:{type(exc).__name__}:{str(exc)[:80]}"} for k in kinds}
+
+    def save(kind: str) -> None:
+        roan_job.write_json(work / f"{ep}_ad_{kind}_h3.json", states[kind])
+
+    def submit(kind: str) -> None:
+        st = states[kind]
+        n = len(st["attempts"]) + 1
+        att = {"n": n, "status": "INTENT", "at": roan_job.now_iso()}
+        st["attempts"].append(att)
+        save(kind)
+        try:
+            att["task_id"] = h3_submit(hv, prompt=st["prompt"], image=image, audio=audio, seconds=st["seconds"],
+                                       resolution=resolution, aspect=aspect, tag=f"{job.get('job_id')}_{ep}_{kind}")
+            att["status"] = "SUBMITTED"
+        except (Exception, SystemExit) as exc:  # noqa: BLE001
+            att.update(status="SUBMIT_FAILED", error=f"{type(exc).__name__}:{str(exc)[:160]}")
+        save(kind)
+
+    for kind in kinds:
+        line = ad_line(seg, kind)
+        seconds = h3_duration(line, language)
+        st = roan_job.read_json(work / f"{ep}_ad_{kind}_h3.json")
+        if st.get("spec") != key or st.get("line") != line:
+            st = {"schema": "nalu.roan_ad_voice.v1", "spec": key, "episode": ep, "kind": kind, "line": line,
+                  "seconds": seconds, "resolution": resolution, "aspect": aspect, "audio_ref": audio_src,
+                  "prompt": voice_prompt(line, language, seconds, gender, audio is not None), "attempts": []}
+        states[kind] = st
+        last = st["attempts"][-1] if st["attempts"] else None
+        if last is None or (last["status"] in ("FAILED", "SUBMIT_FAILED", "REJECTED")
+                            and len(st["attempts"]) < VOICE_ATTEMPTS):
+            submit(kind)
+        if st["attempts"][-1]["status"] == "SUBMIT_FAILED" and len(st["attempts"]) < VOICE_ATTEMPTS:
+            submit(kind)  # the one retry
+    while True:
+        pending = False
+        for kind in kinds:
+            st = states[kind]
+            att = st["attempts"][-1]
+            if att["status"] != "SUBMITTED":
+                continue
+            try:
+                res = h3_poll(hv, att["task_id"], sleep=sleep)
+            except Exception as exc:  # noqa: BLE001
+                res = {"remote_status": "failed", "error": f"QUERY:{str(exc)[:120]}"}
+            att["cost"] = res.get("cost")
+            if res.get("remote_status") == "completed" and res.get("urls"):
+                clip = work / f"{ep}_ad_{kind}_h3_{att['n']}.mp4"
+                try:
+                    hv.download_video(res["urls"][0], clip)
+                    chk = check_take(clip, st["line"], language, st["seconds"])
+                except Exception as exc:  # noqa: BLE001
+                    chk = {"ok": False, "retry": True, "reason": f"AD_VOICE_DOWNLOAD_FAILED:{str(exc)[:80]}"}
+                att.update(clip=str(clip), check={k: v for k, v in chk.items() if k != "speech"},
+                           speech=chk.get("speech"), status="ACCEPTED" if chk["ok"] else
+                           ("REJECTED" if chk.get("retry") else "TOO_LONG"))
+            else:
+                att.update(status="FAILED", error=str(res.get("error") or res.get("remote_status"))[:200],
+                           provider_code=res.get("provider_code"))
+            ledger(runtime, {"job_id": job.get("job_id"), "episode": ep, "item": f"ad_{kind}_voice_h3",
+                             "task_id": att.get("task_id"), "credits": att.get("cost"), "status": att["status"],
+                             "seconds": st["seconds"], "resolution": resolution, "at": roan_job.now_iso()})
+            if att["status"] in ("FAILED", "REJECTED") and len(st["attempts"]) < VOICE_ATTEMPTS:
+                submit(kind)
+                pending = True
+            save(kind)
+        if not pending:
+            break
+    for kind in kinds:
+        st = states[kind]
+        att = st["attempts"][-1]
+        credits = round(sum(float(a.get("cost") or 0) for a in st["attempts"]), 2)
+        info = {"attempts": len(st["attempts"]), "credits": credits, "audio_ref": st["audio_ref"],
+                "seconds_requested": st["seconds"], "line": st["line"]}
+        if att["status"] == "ACCEPTED":
+            out[kind] = {**info, "clip": Path(att["clip"]), "speech": att.get("speech") or {}}
+        elif att["status"] == "TOO_LONG":
+            out[kind] = {**info, "fallback": "ad_line_too_long",
+                         "speech_end": (att.get("speech") or {}).get("end")}
+        else:
+            out[kind] = {**info, "fallback": f"AD_VOICE_FAILED:{att.get('check', {}).get('reason') or att.get('error') or att['status']}"[:200]}
+    return out
+
+
+def subtitle_cues(line: str, language: str, speech: dict[str, Any], total: float) -> list[dict[str, Any]]:
+    """The line word for word, split at punctuation into cues of <= 14 CJK chars / 7 words, each timed to the
+    measured speech: ASR words give the char-weight -> time map, else linear over [start, end]."""
+    zh = str(language or "zh").lower().startswith("zh")
+    limit = 14 if zh else 7
+    parts = [p.strip() for p in _BREAK.split(line) if p.strip()]
+    chunks: list[str] = []
+    for p in parts:
+        while True:
+            units = list(p) if zh else p.split()
+            if len([u for u in units if u.strip() and u not in _PUNCT]) <= limit:
+                chunks.append(p)
+                break
+            cut = units[:limit]
+            chunks.append(("".join(cut) if zh else " ".join(cut)).strip())
+            p = ("".join(units[limit:]) if zh else " ".join(units[limit:])).strip()
+            if not p:
+                break
+    merged: list[str] = []
+    for c in chunks:  # short fragments ride with their neighbour
+        if merged and len(re.sub(r"[\W_]", "", merged[-1] + c)) <= (limit if zh else limit * 6):
+            merged[-1] = merged[-1] + ("" if zh else " ") + c
+        else:
+            merged.append(c)
+
+    def weight(t: str) -> int:
+        return len(re.sub(r"[\W_]", "", t)) or 1
+
+    total_w = sum(weight(c) for c in merged)
+    s0, s1 = float(speech.get("start") or 0.0), float(speech.get("end") or 0.0)
+    if s1 <= s0:
+        s0, s1 = 0.3, max(0.8, total - 0.8)
+    words = [w for w in speech.get("words") or [] if w.get("e", 0) > w.get("s", 0)]
+    wsum = sum(weight(str(w["w"])) for w in words)
+
+    def at(frac: float) -> float:
+        if not words or not wsum:
+            return s0 + (s1 - s0) * frac
+        target, acc = frac * wsum, 0.0
+        for w in words:
+            wt = weight(str(w["w"]))
+            if acc + wt >= target:
+                return w["s"] + (w["e"] - w["s"]) * ((target - acc) / wt)
+            acc += wt
+        return words[-1]["e"]
+
+    cues, acc = [], 0
+    for i, c in enumerate(merged):
+        a = at(acc / total_w)
+        acc += weight(c)
+        b = at(acc / total_w) if i < len(merged) - 1 else min(total, s1 + 0.35)
+        text = c.rstrip("，。、,.;；：:") if zh else c.rstrip(",;:")
+        cues.append({"text": text, "start": round(max(0.0, a - 0.05), 3), "end": round(max(a + 0.4, b), 3)})
+    for x, y in zip(cues, cues[1:]):  # never overlapping
+        x["end"] = min(x["end"], y["start"])
+    return cues
+
+
+def subtitle_layer(text: str, width: int, height: int, language: str, warnings: list[str]):
+    """One cue as a full-frame RGBA layer: up to two lines in the card's headline slot (bold, white, shadowed)."""
+    landscape = width > height
+    cv = Canvas(width, height, landscape, language)
+    left, right, top = (440.0, 930.0, 140.0) if landscape else (30.0, 510.0, 448.0)
+    span = right - left
+    zh = str(language or "zh").lower().startswith("zh")
+    size = 34 if landscape else 40
+    lines = [text]
+    first = cv.prepare(text, "black", size, None, "subtitle")
+    if first and cv.text_width(first[0], first[1]) > span * cv.s:
+        units = list(text) if zh else text.split()
+        half = (len(units) + 1) // 2
+        lines = [("".join(units[:half]) if zh else " ".join(units[:half])),
+                 ("".join(units[half:]) if zh else " ".join(units[half:]))]
+    preps = [cv.prepare(t, "black", size, span, "subtitle", min_ratio=0.7, ellipsis=False) for t in lines]
+    preps = [p for p in preps if p]
+    if not preps:
+        warnings.append("AD_SUBTITLE_UNDRAWABLE")
+        return None
+    common = min(p[2] for p in preps)
+    preps = [cv.prepare(t, "black", common, span, "subtitle", min_ratio=1.0, ellipsis=False) for t in lines]
+    lh = common * 1.25
+    y = top + (2 - len(preps)) * lh / 2
+    for p in preps:
+        if p:
+            cv.put(p, cv.X(left), cv.baseline(y, lh, p[1]), (255, 255, 255, 255), shadow=(2, 10, 200))
+            y += lh
+    warnings.extend(cv.warnings)
+    return cv.layer
+
+
+def encode_voice_segment(card: dict[str, Any], clip: Path, cues: list[dict[str, Any]], out: Path,
+                         media: dict[str, Any], audio: dict[str, Any], seconds: float, language: str,
+                         warnings: list[str]) -> None:
+    """The voice-over ad in the episode's settings: the H3 take in the card's photo box (cover-cropped, face kept),
+    the card overlay and the timed subtitles over it; the take's voice with the episode BGM ducked under it."""
+    ffmpeg, _ = _ffmpeg()
+    w, h = media["width"], media["height"]
+    x0, y0, x1, y1 = card["box"]
+    bw, bh = (x1 - x0) // 2 * 2, (y1 - y0) // 2 * 2
+    pngs = []
+    ov = out.with_name(out.stem + "_overlay.png")
+    card["overlay"].save(ov)
+    pngs.append(ov)
+    shown = []
+    for i, c in enumerate(cues):
+        layer = subtitle_layer(c["text"], w, h, language, warnings)
+        if layer is None:
+            continue
+        pth = out.with_name(f"{out.stem}_sub{i}.png")
+        layer.save(pth)
+        pngs.append(pth)
+        shown.append(c)
+    inputs = ["-i", str(clip)]
+    for pth in pngs:
+        inputs += ["-loop", "1", "-t", f"{seconds:.3f}", "-i", str(pth)]
+    fps = media["fps_text"]
+    g = [f"color=c=0x0b0912:s={w}x{h}:r={fps}:d={seconds:.3f}[bg]",
+         f"[0:v]fps={fps},scale={bw}:{bh}:force_original_aspect_ratio=increase,"
+         f"crop={bw}:{bh}:(iw-{bw})/2:(ih-{bh})*0.2,setsar=1[vid]",
+         f"[bg][vid]overlay={x0}:{y0}:shortest=1[b0]", "[b0][1:v]overlay=0:0[b1]"]
+    last = "b1"
+    for i, c in enumerate(shown):
+        g.append(f"[{last}][{i + 2}:v]overlay=0:0:enable='between(t,{c['start']:.3f},{c['end']:.3f})'[s{i}]")
+        last = f"s{i}"
+    g.append(f"[{last}]format=yuv420p,setsar=1[v]")
+    sr = media["sample_rate"]
+    layout = "stereo" if media["channels"] >= 2 else "mono"
+    fade = f"afade=t=in:st=0:d=0.05,afade=t=out:st={max(0.0, seconds - 0.35):.2f}:d=0.35"
+    voice = f"[0:a]aresample={sr},aformat=sample_fmts=fltp:channel_layouts={layout},apad,atrim=0:{seconds:.3f}[vo]"
+    n = 1 + len(pngs)
+    if audio.get("source") == "bgm_stem":
+        inputs += ["-ss", f"{audio['start']:.3f}", "-t", f"{seconds:.3f}", "-i", str(audio["path"])]
+        g += [voice, f"[{n}:a]aresample={sr},aformat=sample_fmts=fltp:channel_layouts={layout},"
+                     f"volume={VOICE_BGM_DUCK},apad,atrim=0:{seconds:.3f}[bm]",
+              f"[vo][bm]amix=inputs=2:duration=first:normalize=0,{fade}[a]"]
+    else:
+        g += [voice.replace("[vo]", f",{fade}[a]")]
+    run = subprocess.run([ffmpeg, "-v", "error", "-y", *inputs, "-filter_complex", ";".join(g), "-map", "[v]",
+                          "-map", "[a]", "-t", f"{seconds:.3f}", "-c:v", "libx264", "-preset", "medium", "-crf",
+                          "18", "-pix_fmt", "yuv420p", "-r", fps, "-c:a", "aac", "-b:a", "192k", "-ar", str(sr),
+                          "-ac", str(media["channels"]), "-movflags", "+faststart", str(out)],
+                         capture_output=True, text=True, timeout=1200)
+    if run.returncode != 0 or not out.is_file():
+        raise RuntimeError(f"AD_VOICE_SEGMENT_ENCODE_FAILED:{run.stderr[-300:]}")
+
+
 # ------------------------------------------------------------------------------------------------ job glue
 def ad_segment(job: dict[str, Any], ep: str) -> dict[str, Any] | None:
     """This episode's ROAN ad entry ({placements, mid_at, host_name, room_code, sku}) or None (no ads)."""
@@ -740,6 +1235,14 @@ def ad_segment(job: dict[str, Any], ep: str) -> dict[str, Any] | None:
     host = re.sub(r"[\x00-\x1f]+", " ", str(ad.get("host_name") or "")).strip()[:40]
     out = {"placements": sorted(set(placements)), "mid_at": min(max(mid_at, 0.1), 0.9), "host_name": host,
            "room_code": str(seg["room_code"]), "sku": seg.get("sku") if isinstance(seg.get("sku"), dict) else None}
+    try:
+        version = int(ad.get("ad_version") or 0)
+    except (TypeError, ValueError):
+        version = 0
+    if version >= 2 and isinstance(seg.get("lines"), dict):  # SD-AD-4 (only when sent: older orders keep their hash)
+        lines = {k: re.sub(r"[\x00-\x1f]+", " ", seg["lines"][k]).strip()[:400]
+                 for k in ("mid", "end") if isinstance(seg["lines"].get(k), str) and seg["lines"][k].strip()}
+        out.update(ad_version=version, lines=lines)
     sbp = seg.get("sku_by_placement")
     if isinstance(sbp, dict):  # SD-AD-5 (only when sent: an SD-AD-3 order keeps its spec hash)
         out["sku_by_placement"] = {k: (sbp[k] if isinstance(sbp[k], dict) else None) if k in sbp else out["sku"]
@@ -838,7 +1341,8 @@ def cached(cp: Any, job: dict[str, Any], ep: str, cut: Path) -> dict[str, Any] |
         return None
 
 
-def render(cp: Any, job: dict[str, Any], ep: str, cut: Path, *, opener: Any = None) -> dict[str, Any]:
+def render(cp: Any, job: dict[str, Any], ep: str, cut: Path, *, opener: Any = None, h3: Any = None,
+           sleep: Callable | None = None) -> dict[str, Any]:
     """Render and splice this episode's ads; the record (also ``<assembly>/<EP>_roan_ad/<EP>_ROAN_AD.json``).
 
     status APPLIED (``out``, ``ad_seconds``, ``drama_seconds``), CACHED (the same as last time), SKIPPED (no ad for
@@ -893,11 +1397,31 @@ def render(cp: Any, job: dict[str, Any], ep: str, cut: Path, *, opener: Any = No
                           "cuts_considered": len(cuts)}
             mid_plan = at
         texts_by_kind = {}
+        voiced: dict[str, dict[str, Any]] = {}
+        if any(ad_line(seg, k) for k in seg["placements"]):  # SD-AD-4: the host speaks the line (H3)
+            try:
+                voiced = voice_ads(cp, job, ep, seg, work, key, rec, hv=h3, sleep=sleep)
+            except Exception as exc:  # noqa: BLE001 -- static cards instead
+                voiced = {k: {"fallback": f"AD_VOICE_FAILED:{type(exc).__name__}:{str(exc)[:80]}"}
+                          for k in seg["placements"] if ad_line(seg, k)}
+            rec["ad_credits"] = round(sum(float(v.get("credits") or 0) for v in voiced.values()), 2)
+        seg_seconds: dict[str, float] = {}
         for kind in [k for k in ("mid", "end") if k in seg["placements"]]:
             sku = placement_sku(seg, kind)  # SD-AD-5: each ad its own product
             sku_path = sku_image(runtime, job, sku, rec["warnings"], opener) if sku else None
             sku_name = re.sub(r"[\x00-\x1f]+", " ", str((sku or {}).get("name") or "")).strip()[:60]
-            texts = copy_for(language, kind, n, last, title, seg["host_name"], seg["room_code"], sku_name)
+            v = voiced.get(kind) or {}
+            seconds = None
+            if v.get("clip"):
+                took = probe(v["clip"])["duration"]
+                seconds = round(round(min(took, v["seconds_requested"] + 0.7) * media["fps"]) / media["fps"], 4)
+            elif v.get("fallback"):
+                rec["warnings"].append("ad_line_too_long" if v["fallback"] == "ad_line_too_long"
+                                       else f"AD_VOICE_FALLBACK:{kind}:{v['fallback']}"[:160])
+            texts = copy_for(language, kind, n, last, title, seg["host_name"], seg["room_code"], sku_name,
+                             seconds=seconds)
+            if seconds:  # the subtitles take the headline slot
+                texts.update(hl1="", hl2="")
             progress = (mid_plan / story_end) if kind == "mid" else 0.96
             card = render_card(texts, photo, sku_path, media["width"], media["height"], kind=kind,
                                language=language, progress=progress)
@@ -918,10 +1442,28 @@ def render(cp: Any, job: dict[str, Any], ep: str, cut: Path, *, opener: Any = No
             if audio["source"] == "silence":
                 rec["warnings"].append(f"AD_{kind.upper()}_NO_BGM:silence")
             seg_file = work / f"{ep}_ad_{kind}.mp4"
-            encode_segment(card, seg_file, media, audio)
+            voice_info: dict[str, Any] | None = None
+            if seconds:
+                cues = subtitle_cues(v["line"], language, v.get("speech") or {}, seconds)
+                encode_voice_segment(card, v["clip"], cues, seg_file, media, audio, seconds, language,
+                                     rec["warnings"])
+                voice_info = {"status": "VOICE_OVER", "line": v["line"], "seconds": seconds, "take": str(v["clip"]),
+                              "speech": {k: (v.get("speech") or {}).get(k) for k in ("start", "end", "recall",
+                                                                                     "method", "transcript")},
+                              "cues": cues, "credits": v.get("credits"), "attempts": v.get("attempts"),
+                              "audio_ref": v.get("audio_ref")}
+            else:
+                encode_segment(card, seg_file, media, audio)
+                if v:
+                    voice_info = {"status": "STATIC_FALLBACK", "reason": v.get("fallback"),
+                                  "credits": v.get("credits"), "attempts": v.get("attempts"),
+                                  "speech_end": v.get("speech_end")}
+            seg_seconds[kind] = probe(seg_file)["duration"] if seconds else AD_SECONDS
             rec[kind] = {**(rec.get(kind) or {}), "segment": str(seg_file), "still": str(work / f"{ep}_ad_{kind}.png"),
-                         "sku": sku_name or None,
+                         "sku": sku_name or None, "seconds": round(seg_seconds[kind], 3),
                          "audio": {k: (str(v) if isinstance(v, Path) else v) for k, v in audio.items()}}
+            if voice_info:
+                rec[kind]["voice"] = voice_info
             if kind == "end":
                 end_plan = seg_file
         rec["copy"] = texts_by_kind
@@ -931,9 +1473,9 @@ def render(cp: Any, job: dict[str, Any], ep: str, cut: Path, *, opener: Any = No
         splice(cut, out, media, mid=(mid_plan, work / f"{ep}_ad_mid.mp4") if mid_plan is not None else None,
                end=end_plan, card_png=card_png, card_start=story_end)
         got = probe(out)
-        ad_seconds = AD_SECONDS * len(seg["placements"])
+        ad_seconds = round(sum(seg_seconds.values()), 3)
         if abs(got["duration"] - (media["duration"] + ad_seconds)) > 0.35:
-            raise RuntimeError(f"AD_DURATION_MISMATCH:{media['duration']:.2f}+{ad_seconds:.0f}->{got['duration']:.2f}")
+            raise RuntimeError(f"AD_DURATION_MISMATCH:{media['duration']:.2f}+{ad_seconds:.2f}->{got['duration']:.2f}")
         rec.update(status="APPLIED", out=str(out), out_sha256=_sha(out), out_bytes=out.stat().st_size,
                    out_mtime=int(out.stat().st_mtime), seconds=round(got["duration"], 3),
                    ad_seconds=ad_seconds, at=roan_job.now_iso())

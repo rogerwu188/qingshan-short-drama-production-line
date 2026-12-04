@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2707,
+  "file_count": 2709,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -917,7 +917,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "0d56bbae1f1a32cf96eb4db708114bd1acc5b4d188221a9c4df30a557dd55ca4"
+      "sha256": "d56774e9fa7752365a75a8fb41dff4f7387afba667d367d855e0d1ed8092d27e"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1181,7 +1181,7 @@
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
-      "sha256": "cc33883279852894af1e003e64ee867174dffc4f907fdbec0ab9f7392d4f9626"
+      "sha256": "b12659043abc39647259da86c3c37694287420331effb11303dc1fdafbe06028"
     },
     {
       "path": "skills/nalu-claude-code/scripts/apply_runtime_fixups.py",
@@ -1273,11 +1273,15 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_ad.py",
-      "sha256": "8a3f8a671007b6e21ccf56dad055c2f378bcc5e2bd9845b0e72b85993e71afce"
+      "sha256": "4a7ac691726255abf13a50b438c85e78850a85d34dc188a364dc819c282608e8"
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_job.py",
-      "sha256": "73f852d5e16dcb943178e2d420e992bf6a1c10caa2b5759ac4fbe488955a5f0c"
+      "sha256": "e55277ce84507687d021c6c2a9ad32179b98d324211f09588dc651d39c037a36"
+    },
+    {
+      "path": "skills/nalu-claude-code/scripts/roan_voice.py",
+      "sha256": "1c63306f4bc10f6fc23131346b4863a3648aa76ed08865d3ffb27a95dae7f797"
     },
     {
       "path": "skills/nalu-claude-code/scripts/self_update.sh",
@@ -7201,7 +7205,7 @@
     },
     {
       "path": "tools/submit_giggle_video_manifest_v2.py",
-      "sha256": "77fc022c31aab64465e2a66580f39b4bc071eefceb201bc2b315b7082f9775ae"
+      "sha256": "33bdc0ae7151a82e2fb951032609a6537cdbef4911f09cab1d69a6ee789edb9b"
     },
     {
       "path": "tools/summarize_e40_u12_v63_status_chain.py",
@@ -9710,6 +9714,10 @@
     {
       "path": "tools/tests/test_roan_job.py",
       "sha256": "4ab67b75f347277df1131f62363739e51117399ebde6badadecd69655921f852"
+    },
+    {
+      "path": "tools/tests/test_roan_voice_ad.py",
+      "sha256": "50bc2a2a378f74bfcbb796dd3214e07ef1a32c76f63542de7a7e0dec1a0d94b9"
     },
     {
       "path": "tools/tests/test_role_line_secondary_action.py",

@@ -249,6 +249,8 @@ $P $S/publish_x2creel.py status                           # 本地记录 + X2C �
 每集出片后 tick 把成片上传并在 fleet 状态 `roan` 里报给 ROAN 服务；下一集要等服务 `roan_release` 放行（每天一集），做满订单集数就停。
 `roan_job_stop` 停止订单并暂停本机。这些都由系统 tick 做，代理不用处理；`series/ROAN_JOB.json` 不要手改。
 订单带 `ad`（SD-AD-3）时，交付前 `roan_ad.py` 自动在成片里插 5 秒片中广告（镜头切换处，不切台词）和片尾广告（3 秒字卡之后），只上报 drama_seconds 计费；合成失败照常交付无广告版。代理不要手动剪广告。
+`ad.ad_version` ≥ 2 且该位置有 `lines` 时（SD-AD-4），该段插播是主播对镜头念口播：系统用一次 MiniMax-H3 生成（6–8 秒，原生对口型，字幕逐字取 line），说话超过 8 秒或生成失败（最多重试一次）就回落到 5 秒静态卡并记警告（`ad_line_too_long` 等），从不卡交付；费用记入 `series/ROAN_JOB_LEDGER.jsonl`。
+订单带 `voice`（VOICE-CONSENT-1）时：`host` 模式由系统在开工时下载样本、截取 3–10 秒干净人声，S4 只给主播所演角色用这段声音作参考（0 积分，不合成），其他角色照常选角；`synthetic` 模式按订单性别给主播角色选音色。样本只用于本单，订单结束（停止 / 全部交付 / 新单替换）时系统从本机删除。代理不要复制、移动或另行使用 `series/roan_voice/` 里的任何文件，也不要把主播角色的 voice_catalog 行改成别的说话人。
 
 ## 8. 不做的事
 除 §6 的 X2C 发行与 §7.1 的 ROAN 交付外不上传、不发布到任何平台；不 git push；不把 key、Cookie 写进聊天、日志或仓库；不伪造线主原话；不删事务文件。
