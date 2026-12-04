@@ -2062,4 +2062,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import nalu_lowmem as _lowmem  # noqa: E402 -- low-memory boxes: one heavy QA process at a time
+    with _lowmem.heavy_qa_lock("post_generation_qa_runner", when=_lowmem.subcommand_in(("run", "technical"))):
+        raise SystemExit(main())

@@ -14,6 +14,7 @@ import math
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -346,7 +347,34 @@ def build_ffmpeg_command(project_path: Path, output_override: Path | None = None
         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", str(output.get("audioBitrate") or "192k"),
         "-ar", str(sample_rate), "-movflags", "+faststart", "-t", f"{cursor:.6f}", str(output_path),
     ])
-    return command
+    return cap_threads(command, lowmem_ffmpeg_threads())
+
+
+def lowmem_ffmpeg_threads() -> int | None:
+    """``-threads`` for this render on a low-memory box (nalu_lowmem; None elsewhere -- the command is unchanged)."""
+    try:
+        tools = str(Path(__file__).resolve().parents[1] / "lines/nalu/runtime/tools")
+        if tools not in sys.path:
+            sys.path.append(tools)
+        import nalu_lowmem  # noqa: PLC0415
+        return nalu_lowmem.ffmpeg_threads()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def cap_threads(command: list[str], threads: int | None) -> list[str]:
+    """Every decoder (``-threads`` before each ``-i``), the filter graph and the encoder at ``threads``.  Cluster 2
+    2026-12-04: the S7 concat of ~30 unit clips ran 268 threads / 1.6 GB RSS -- each input's frame-threaded
+    decoder holds its own frame pool."""
+    if not threads:
+        return command
+    t = str(int(threads))
+    out = [command[0]]
+    for arg in command[1:-1]:
+        if arg == "-i":
+            out += ["-threads", t]
+        out.append(arg)
+    return [*out[:1], "-filter_complex_threads", t, *out[1:], "-threads", t, command[-1]]
 
 
 def execute_render(command: list[str]) -> int:

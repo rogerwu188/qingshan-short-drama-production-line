@@ -456,6 +456,12 @@ def main(argv: list[str] | None = None) -> int:
             failures.append({"clip": str(clip), "error": f"{type(exc).__name__}:{exc}"})
             print(f"{clip.stem}: FAILED {type(exc).__name__}: {exc}", flush=True)
 
+    try:  # low-memory boxes (nalu_lowmem): a hand-run --workers N is capped too (each worker is 0.7-1.1 GB)
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import nalu_lowmem as _lowmem  # noqa: PLC0415
+        args.workers = _lowmem.cap_workers(args.workers)
+    except ImportError:
+        pass
     if args.workers > 1 and len(clips) > 1:
         from concurrent.futures import ProcessPoolExecutor
         with ProcessPoolExecutor(max_workers=args.workers) as pool:
@@ -487,4 +493,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import nalu_lowmem as _lowmem  # noqa: E402 -- low-memory boxes: one heavy QA process at a time
+    with _lowmem.heavy_qa_lock("clip_lockoff_stabilize"):
+        sys.exit(main())

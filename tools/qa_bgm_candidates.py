@@ -190,6 +190,13 @@ if __name__ == "__main__":
     import os
     import sys
 
+    try:  # low-memory boxes (nalu_lowmem): one heavy QA process at a time; never blocks a tool from running
+        import sys as _s
+        _s.path.append(str(Path(__file__).resolve().parents[1] / "lines/nalu/runtime/tools"))
+        import nalu_lowmem as _lowmem
+        _lowmem.hold_for_process("qa_bgm_candidates")
+    except Exception:  # noqa: BLE001
+        pass
     _rc = main()
     # faster-whisper (ctranslate2/av) and OpenCV ship duplicate libavdevice builds; when both are
     # loaded in one process the interpreter can abort during teardown (recursive_mutex lock
