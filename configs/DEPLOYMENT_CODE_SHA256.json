@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2714,
+  "file_count": 2716,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -197,7 +197,7 @@
     },
     {
       "path": "agent_factory/storyclaw_portable/WRITER_CONTRACT.md",
-      "sha256": "ca226e92c98934caf123bd8d4a5b42aa8a0105d4fcd23c39d90f1d46dbf460e8"
+      "sha256": "09ee0aad3dce3ef98321f780429a543601c2a11db5c6e564c6130eaf0bf43146"
     },
     {
       "path": "configs/ACTION_PROMPT_FAILURE_CODE_MAP_V1.json",
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "0dedc730a815579e2fa6d8213ebd90737cc55841040738f1c00ee3b62227bb47"
+      "sha256": "fbcfece925b054793e4dbedf2222eedb829a2d3dd144efdd659e29585cc09134"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -789,7 +789,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/director_pass.py",
-      "sha256": "93bde2d34432be7e88630e060d034a65d6278c34a5b9e1bdd0b2c7cd8051065e"
+      "sha256": "574255669f7e63c6f0a79cecc676d86c7888930234e115e8e013e8c7c3b8e4c2"
     },
     {
       "path": "lines/nalu/runtime/tools/extend_global_space_map.py",
@@ -957,7 +957,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/opus_screenplay_writer.py",
-      "sha256": "5f24e7a1134c49b0ccc38c165b6e8167b26301ab1e23cda2458c5e824ad1b5e0"
+      "sha256": "0fb44f88b81436b921833a49a909867763e0c0a8820ad25e0c1d007bcc21828d"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -973,7 +973,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/performance_timeline.py",
-      "sha256": "598bd1c1c7e00264f1eb887a3d0e69c0594cfca9d3476b15ab2231f3b972ba82"
+      "sha256": "afd1e02fe5d11400f7f11228a8530c1795cb3a3d32a717d1ccb93dbc7a0c5a71"
     },
     {
       "path": "lines/nalu/runtime/tools/pipeline_run_guard.py",
@@ -1061,7 +1061,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "81b7697ceb65586cb0742e0be0d30da75841c03bd6b0a90ff4aa5888f631ee47"
+      "sha256": "f140a5a9dc7e785e96200443eac200dced3a15e4a4090078caa1cc33b0a30082"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -1140,6 +1140,10 @@
       "sha256": "1b91194349ec65f36ae1ed50024fcf47625a9dcf491231c0838975f87427d519"
     },
     {
+      "path": "lines/nalu/runtime/tools/vocal_texture.py",
+      "sha256": "f2bf8c7894457377bf88ebabb42c898709ee8f3796cdd4269c496b8ad822b6dd"
+    },
+    {
       "path": "lines/nalu/runtime/tools/voice_gender.py",
       "sha256": "8b0cf74e8e7b5de82b85f4e444ceaea24f3aaa871af5ddaff416500bee6d053e"
     },
@@ -1181,7 +1185,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "82ac88bdce6a59b2c868da19db5c75650cf071fb04e0a59379fe57408ef615fd"
+      "sha256": "be571a3c5f7636ac10eb530bfc0e013aa22b23210b9d6cbde669edebebce9652"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -5501,7 +5505,7 @@
     },
     {
       "path": "tools/h3_director_prompt_v2.py",
-      "sha256": "0be8a865b842927579d374884bbfb5f8aafb797dad32abb8d6843803a345242d"
+      "sha256": "e5d4a2f65a85ff69b7cb6b3c671c7be9673f7a7c08c1148e3a88d29f3a5501bc"
     },
     {
       "path": "tools/h3_english_contract_io.py",
@@ -5541,7 +5545,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "d20c224155e2822c23266c9cffc46fe755378f12a0e2bd4b0f78fb3ed93571f5"
+      "sha256": "a42831fe568eff161f2e13cf38e5e91d0e7dea284493cac129d0f47253f84338"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -10378,6 +10382,10 @@
     {
       "path": "tools/tests/test_visual_review_policy.py",
       "sha256": "a4736c4eb70bd9262cbb09fd4085a9eef8ab55f3de435d54b49e094a9c90d14c"
+    },
+    {
+      "path": "tools/tests/test_vocal_texture.py",
+      "sha256": "7f584cab63e156b7c5fbab5d38c5561ad45510acaecd81ac7ad748ae45cba4d4"
     },
     {
       "path": "tools/tests/test_voice_cast_gate.py",
