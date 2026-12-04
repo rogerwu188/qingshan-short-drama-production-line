@@ -316,6 +316,12 @@ Every other series keeps the sections above unchanged.
   a syllable, the voice or a time (H3 burns quoted words in as text); the `delivery` rows are the voice only
   (volume, pace, pitch, breath, pauses) -- never which words are stressed (the compiler already drops them).  Lines without `@演` fall back to a generic
   lexicon timeline and S1 sends the script back once (`SCRIPT_CRAFT_REVISE:PERFORMANCE_UNAUTHORED`).
+  **Vocal texture tag (owner 2026-12-04, lab 特殊声音质感).** `声=` may open with one fixed tag, then 「：」 and the free
+  description: `声=哭腔：越说越碎，最后半句只剩气`.  哭腔 / 发抖 / 气声 work (气声 plays as a hushed urgent whisper);
+  含着食物 sparingly, never on a line the plot depends on; 嘟囔 is not supported (H3 cannot mumble -- it is played as a
+  soft, low, under-the-breath line with clear words).  The compiler turns the tag into one fixed English sentence of
+  the physical act plus its visible action (哭腔 -> tears, chin trembling), so do not write them again; a 哭腔 line gets
+  a single on the crying face.  Use 哭腔 only where the character really cries (the grief rule above still holds).
   Only what a camera can see reaches the video model (1205 E17, 11-29: it SPOKE "underneath…" / "choice becomes the
   gift" aloud): 要 / 压 steer the director and review only; write 漏 / 裂 / 做 / 收 as body behaviour (eyes, hands,
   breath, posture, a held object), because an abstract 裂 ("terms replaces family") is dropped before H3.  A line too

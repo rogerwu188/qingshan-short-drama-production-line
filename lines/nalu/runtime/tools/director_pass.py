@@ -283,6 +283,14 @@ def _hardest(shot: dict[str, Any]) -> bool:
     return bool(_spec(shot).get("hardest_line") or shot.get("hardest_line"))
 
 
+def texture_single(shot: dict[str, Any]) -> bool:
+    """A line whose writer tagged 声=哭腔 (vocal_texture.py, lab 2026-12-04): it plays on its own face -- a single, ahead
+    of the 9:16 coverage mix (a sob inside a two-person framing did not read in #432's lab)."""
+    perf = _action(shot).get("performance")
+    tex = perf.get("vocal_texture") if isinstance(perf, dict) else None
+    return speaking(shot) and isinstance(tex, dict) and bool(tex.get("single"))
+
+
 def _object_first(shot: dict[str, Any]) -> bool:
     return bool(_spec(shot).get("object_first") or shot.get("object_first"))
 
@@ -917,8 +925,10 @@ def _grammar_options(shot: dict[str, Any]) -> list[tuple[str, str]]:
         # the listener's authored reaction plays in frame: a front/back two-shot (stacked for 9:16), MEDIUM or MCU
         return [(MS, "TWO"), (MCU, "TWO")] if len(others) == 1 else []
     opts: list[tuple[str, str]] = []
+    # a 哭腔 line may drop a listener its text only names (its eyes on her skirt): the crying face plays alone
+    sob = texture_single(shot)
     removable = all(_clean((_cast_row(shot, c) or {}).get("face_visibility")).upper() in _REMOVABLE_LISTENER
-                    and not _named_in_text(shot, c) for c in others)
+                    and (sob or not _named_in_text(shot, c)) for c in others)
     if not others or removable:
         opts += [(MCU, "SINGLE"), (CU, "SINGLE")]
     if others or listener_id(shot):
@@ -998,9 +1008,17 @@ def _apply_scene_grammar(contract: dict[str, Any], shots: list[dict[str, Any]], 
     if not flexible:
         return set()
     hardest = _hardest_index(shots, idx)
-    first_line = next((i for i in idx if i in flexible), None)
+    sob = {i for i in flexible if texture_single(shots[i])}
+    first_line = next((i for i in idx if i in flexible and i not in sob), None)
     plan: dict[int, tuple[str, str, str]] = {}
     for i, opts in flexible.items():
+        if i in sob:
+            prefs = ((CU, "SINGLE"), (MCU, "SINGLE")) if i == hardest else ((MCU, "SINGLE"), (CU, "SINGLE"))
+            pick = next((o for o in prefs if o in opts), None)
+            if pick:
+                plan[i] = (*pick, "vocal texture 哭腔: the crying line plays on its own face (a single)")
+                continue
+            advisories.append(f"TEXTURE_SINGLE_UNAVAILABLE:{_clean(shots[i].get('shot_id'))}")
         if i == hardest:
             pick = next((o for o in ((CU, "SINGLE"), (MCU, "OTS"), (MCU, "TWO")) if o in opts), opts[0])
             plan[i] = (*pick, "hardest line of the scene: the tightest shot")
@@ -1032,8 +1050,8 @@ def _apply_scene_grammar(contract: dict[str, Any], shots: list[dict[str, Any]], 
     need = min(LANDSCAPE_GROUP_FLOOR if landscape else GRAMMAR_GROUP_FLOOR, len(idx)) if multi else 0
     # DP9 floor: the scene's first line gives the geography (OTS MEDIUM), then OTS MCUs spread over the scene
     order = ([first_line] if first_line is not None and first_line != hardest else []) + \
-        [i for i in flexible if i not in (first_line, hardest)][::2] + \
-        [i for i in flexible if i not in (first_line, hardest)][1::2]
+        [i for i in flexible if i not in (first_line, hardest) and i not in sob][::2] + \
+        [i for i in flexible if i not in (first_line, hardest) and i not in sob][1::2]
     for i in order:
         if groups() >= need:
             break
@@ -1049,7 +1067,7 @@ def _apply_scene_grammar(contract: dict[str, Any], shots: list[dict[str, Any]], 
         if len(set(window)) > 1:
             continue
         for j in (idx[pos], idx[pos - 1]):
-            if j not in flexible or j == hardest or j in cuts:
+            if j not in flexible or j == hardest or j in cuts or j in sob:
                 continue
             current = kind_of(j)
             neighbours = {kind_of(k) for k in (j - 1, j + 1) if k in idx}
@@ -1176,7 +1194,7 @@ def _apply_cu_mcu_ceiling(contract: dict[str, Any], shots: list[dict[str, Any]],
         return sum(1 for s in shots if _scale(s) in _CU_MCU) / total
 
     rank = {"OTS": 0, "TWO": 1, "SINGLE": 2}
-    pool = sorted((i for i in decided if _scale(shots[i]) == MCU),
+    pool = sorted((i for i in decided if _scale(shots[i]) == MCU and not texture_single(shots[i])),
                   key=lambda i: (rank.get(_frame_kind(shots[i]), 3), i))
     for i in pool:
         if ratio() <= ceiling + 1e-9:
@@ -1440,7 +1458,7 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
                 spec["director"] = {**(spec.get("director") if isinstance(spec.get("director"), dict) else {}),
                                     **decided}
         if not landscape:  # 16:9 already leans on two-person coverage (LANDSCAPE_GROUP_FLOOR)
-            keep = {j for j in cuts if j in idx} | set(target[:1])
+            keep = {j for j in cuts if j in idx} | set(target[:1]) | {i for i in idx if texture_single(shots[i])}
             hardest = _hardest_index(shots, idx)
             if hardest is not None:
                 keep.add(hardest)
