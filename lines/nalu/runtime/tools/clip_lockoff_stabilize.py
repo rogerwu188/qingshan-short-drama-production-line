@@ -38,6 +38,23 @@ Face guard: when --face-guard is on (default), faces are detected (InsightFace b
 else OpenCV Haar) on sampled source frames; if the lock-off crop would cut into any detected face box the
 clip falls back to SMOOTH and the provenance says FACE_GUARD_FALLBACK.
 
+Resample quality (2026-12-04, 焚骨宴 E01 VU-005 on device ...0301: the owner saw the 「你们自己掂量」 shot turn
+「油腻」 -- waxy, over-smoothed -- and the line's H3-burned caption drift on screen).  The LOCK_OFF render warped every
+frame by 4.7-6.6 % zoom plus 15-45 px of changing translation, wrote it through an OpenCV ``mp4v`` intermediate
+(MPEG-4 part 2, ~10 % detail loss on its own) and upscaled the 6 % crop back with a second Lanczos pass: fine
+detail (Laplacian variance) fell to 0.72 x the source, and the caption H3 had baked into the frame moved 12 px
+sideways and 9 px down inside one second.  Now:
+
+  * frames go to x264 as lossless raw video over a pipe (no mp4v generation in between);
+  * the effective magnification of a render (crop rescale x the correction's own scale, any frame) is capped at
+    ``MAX_ZOOM`` (1.04): a lock-off / smooth that needs more passes the clip through untouched (ZOOM_CAP_...);
+  * after the render the output's fine detail is compared with the source's (Laplacian variance on the same frames,
+    the source resized to the output raster): below ``DETAIL_MIN_RATIO`` (0.85) the render is discarded like any
+    other regression (REGRESSION_GUARD_DETAIL_...), and the measured ratio is in the provenance (``detail``);
+  * ``--skip-unit`` (the S7 caller passes the units whose kept take carries model-burned text) never warps a clip
+    with text baked into the picture: warping moves the text (BURNED_TEXT_IN_PICTURE).  Our own subtitles are burned
+    on the assembled episode after every per-clip pass, so they are pixel-static.
+
 Usage
   clip_lockoff_stabilize.py --clip <in.mp4> [--clip ...] --out-dir <dir> [--max-crop 0.20]
                             [--smooth-seconds 1.0] [--out-size 720x1280] [--force-mode LOCK_OFF|SMOOTH]
@@ -54,7 +71,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -67,6 +83,12 @@ import camera_motion_metrics as cmm  # noqa: E402
 
 SCHEMA = "nalu.clip_lockoff_stabilize.v1"
 FFMPEG = os.environ.get("NALU_FFMPEG", "ffmpeg")
+#: largest effective magnification a render may apply to any frame (crop rescale x correction scale); beyond it the
+#: resample is visible ("油腻", 焚骨宴 E01 VU-005: 1.047-1.066) and the clip passes through untouched
+MAX_ZOOM = 1.04
+#: output fine detail / source fine detail (Laplacian variance, same frames, same raster) below this = discarded
+DETAIL_MIN_RATIO = 0.85
+DETAIL_SAMPLES = 8
 
 
 def now() -> str:
@@ -205,6 +227,55 @@ def crop_cuts_face(region: tuple[int, int, int, int], faces: list[dict[str, Any]
     return False
 
 
+# --------------------------------------------------------------------------- resample quality
+def max_zoom(corrections: list[np.ndarray], region: tuple[int, int, int, int], width: int, height: int,
+             out_size: tuple[int, int]) -> float:
+    """Largest effective magnification over the frames: the crop's rescale to ``out_size`` (relative to a plain
+    full-frame rescale) times the correction's own scale (a zoom-in correction keeps the corners outside the frame,
+    so it needs no crop but still magnifies)."""
+    x0, y0, x1, y1 = region
+    crop_scale = max(width / max(1, x1 - x0), height / max(1, y1 - y0))
+    scale = max([math.hypot(float(m[0, 0]), float(m[1, 0])) for m in corrections] or [1.0])
+    return round(crop_scale * max(1.0, scale), 4)
+
+
+def _laplacian_var(frame: np.ndarray) -> float:
+    grey = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
+    return float(cv2.Laplacian(grey, cv2.CV_64F).var())
+
+
+def detail_ratio(src: Path, dst: Path, samples: int = DETAIL_SAMPLES) -> dict[str, Any]:
+    """Fine detail kept by a render: median over sampled frames of Laplacian variance (output) / (source resized
+    to the output raster, INTER_AREA).  1.0 = as sharp as the source; a warp + rescale chain that smears the
+    picture ("油腻") measures well below."""
+    ca, cb = cv2.VideoCapture(str(src)), cv2.VideoCapture(str(dst))
+    try:
+        n = int(min(ca.get(cv2.CAP_PROP_FRAME_COUNT) or 0, cb.get(cv2.CAP_PROP_FRAME_COUNT) or 0))
+        if n <= 0:
+            return {"status": "NOT_MEASURED"}
+        idxs = sorted({int(round(i * (n - 1) / max(1, samples - 1))) for i in range(samples)})
+        ratios = []
+        for idx in idxs:
+            ca.set(cv2.CAP_PROP_POS_FRAMES, idx)
+            cb.set(cv2.CAP_PROP_POS_FRAMES, idx)
+            ok_a, fa = ca.read()
+            ok_b, fb = cb.read()
+            if not (ok_a and ok_b):
+                continue
+            if fa.shape[:2] != fb.shape[:2]:
+                fa = cv2.resize(fa, (fb.shape[1], fb.shape[0]), interpolation=cv2.INTER_AREA)
+            base = _laplacian_var(fa)
+            if base > 1e-6:
+                ratios.append(_laplacian_var(fb) / base)
+    finally:
+        ca.release()
+        cb.release()
+    if not ratios:
+        return {"status": "NOT_MEASURED"}
+    return {"status": "MEASURED", "ratio": round(float(np.median(ratios)), 3), "samples": len(ratios),
+            "min_ratio": DETAIL_MIN_RATIO}
+
+
 # --------------------------------------------------------------------------- stabilise one clip
 def _wobble_detector():
     try:
@@ -236,7 +307,7 @@ def _set_still(row: dict[str, Any] | None) -> bool:
 def stabilize_clip(src: Path, out_dir: Path, *, max_crop: float = 0.20, smooth_seconds: float = 1.0,
                    out_size: tuple[int, int] = (720, 1280), crf: int = 16, force_mode: str | None = None,
                    face_guard: bool = True, work_width: int = 384, background_only: bool = True,
-                   wobble_repair: bool = False) -> dict[str, Any]:
+                   wobble_repair: bool = False, skip_reason: str | None = None) -> dict[str, Any]:
     """Background-only by default (2026-11-21, KO E05 on device ...0080: the whole-frame tracker locked onto the
     swaying actor, and LOCK_OFF pinned the actor and moved the whole set with him).  The camera path is measured on
     the SET (people masked out, camera_motion_metrics.background_mask); a clip whose set is already still -- or
@@ -248,7 +319,9 @@ def stabilize_clip(src: Path, out_dir: Path, *, max_crop: float = 0.20, smooth_s
     dst = out_dir / src.name
     prov_path = out_dir / f"{src.stem}.stabilize.json"
     params = {"max_crop": max_crop, "smooth_seconds": smooth_seconds, "out_size": list(out_size), "crf": crf,
-              "face_guard": face_guard, "background_only": background_only, "wobble_repair": wobble_repair}
+              "face_guard": face_guard, "background_only": background_only, "wobble_repair": wobble_repair,
+              "max_zoom": MAX_ZOOM, "detail_min_ratio": DETAIL_MIN_RATIO, "skip_reason": skip_reason,
+              "render": "rawvideo_pipe_x264"}
     if prov_path.is_file() and dst.is_file():
         # idempotent re-entry (S7 re-run after a repair): same source bytes, same parameters, output intact -> reuse
         try:
@@ -258,6 +331,9 @@ def stabilize_clip(src: Path, out_dir: Path, *, max_crop: float = 0.20, smooth_s
         if (prior.get("source_sha256") == sha256_file(src) and prior.get("params") == params
                 and prior.get("output_sha256") == sha256_file(dst)):
             return dict(prior, reused=True)
+    if skip_reason and force_mode is None:
+        # model-burned text baked into the picture (S7 caller): a warp would move it on screen -- never touched
+        return _passthrough_only(src, dst, prov_path, params, out_size, crf, [skip_reason])
     mask, mask_note = (cmm.background_mask(src, work_width=work_width) if background_only
                        else (None, {"status": "WHOLE_FRAME_REQUESTED"}))
     tf = cmm.frame_transforms(src, work_width=work_width, feature_mask=mask)
@@ -324,6 +400,14 @@ def stabilize_clip(src: Path, out_dir: Path, *, max_crop: float = 0.20, smooth_s
         corr, region = [], fit_aspect((0, 0, width, height), width, height, *out_size)
         crop = {"x_pct": 0.0, "y_pct": 0.0, "region": list(region)}
 
+    zoom = max_zoom(corr, region, width, height, out_size) if mode in ("LOCK_OFF", "SMOOTH") else 1.0
+    if mode in ("LOCK_OFF", "SMOOTH") and zoom > MAX_ZOOM and force_mode is None:
+        # 焚骨宴 E01 VU-005 (2026-12-04): a 4.7-6.6 % per-frame magnification read as a waxy, smeared shot
+        reasons.append(f"ZOOM_CAP_{zoom:.3f}_OVER_{MAX_ZOOM:g}")
+        mode = "NONE"
+        corr, region = [], fit_aspect((0, 0, width, height), width, height, *out_size)
+        crop = {"x_pct": 0.0, "y_pct": 0.0, "region": list(region)}
+
     def passthrough() -> None:
         """NONE: the source bytes when the raster already matches (no generation loss), else a rescale; audio copied."""
         if (width, height) == out_size:
@@ -337,26 +421,7 @@ def stabilize_clip(src: Path, out_dir: Path, *, max_crop: float = 0.20, smooth_s
     if mode == "NONE":
         passthrough()
     else:
-        with tempfile.TemporaryDirectory(prefix="lockoff_") as td:
-            raw = Path(td) / "video.mp4"
-            cap = cv2.VideoCapture(str(src))
-            writer = cv2.VideoWriter(str(raw), cv2.VideoWriter_fourcc(*"mp4v"), fps, out_size)
-            idx = 0
-            x0, y0, x1, y1 = region
-            while True:
-                ok, frame = cap.read()
-                if not ok:
-                    break
-                m = corr[min(idx, len(corr) - 1)]
-                warped = cv2.warpAffine(frame, m, (width, height), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT101)
-                cropped = warped[y0:y1, x0:x1]
-                writer.write(cv2.resize(cropped, out_size, interpolation=cv2.INTER_LANCZOS4))
-                idx += 1
-            cap.release(); writer.release()
-            cmd = [FFMPEG, "-y", "-loglevel", "error", "-i", str(raw), "-i", str(src), "-map", "0:v:0", "-map", "1:a:0?",
-                   "-c:v", "libx264", "-preset", "slow", "-crf", str(crf), "-pix_fmt", "yuv420p", "-r", f"{fps:g}",
-                   "-c:a", "copy", "-movflags", "+faststart", str(dst)]   # no -shortest: it dropped the last AAC packet (E12: 229→228)
-            subprocess.run(cmd, check=True)
+        render_warped(src, dst, corr, region, (width, height), out_size, fps, crf)
     after_mask = cmm.background_mask(dst, work_width=work_width)[0] if background_only else None
     after_tf = cmm.frame_transforms(dst, work_width=work_width, feature_mask=after_mask)
     after = cmm.summarise(dst, after_tf)
@@ -365,13 +430,16 @@ def stabilize_clip(src: Path, out_dir: Path, *, max_crop: float = 0.20, smooth_s
         set_before, set_after = background_excursion(src), background_excursion(dst)
     set_worse = bool(set_before and set_after and set_after.get("excursion_pct") is not None
                      and float(set_after["excursion_pct"]) > max(0.5, 1.2 * float(set_before.get("excursion_pct") or 0)))
+    detail = detail_ratio(src, dst) if mode != "NONE" else {"status": "PASSTHROUGH", "ratio": 1.0}
+    smeared = detail.get("ratio") is not None and float(detail["ratio"]) < DETAIL_MIN_RATIO
     if mode != "NONE" and force_mode is None and (
             float(after.get("reversals_per_s") or 0) > float(before.get("reversals_per_s") or 0)
-            or (after.get("unstable") and not before.get("unstable")) or set_worse):
+            or (after.get("unstable") and not before.get("unstable")) or set_worse or smeared):
         # regression guard: a "repair" that measures worse than the source is discarded, source passes through
         reasons.append(f"REGRESSION_GUARD_rev_{before.get('reversals_per_s')}_to_{after.get('reversals_per_s')}"
                        + (f"_set_{set_before.get('excursion_pct')}_to_{set_after.get('excursion_pct')}pct"
-                          if set_worse else ""))
+                          if set_worse else "")
+                       + (f"_DETAIL_{detail['ratio']}_UNDER_{DETAIL_MIN_RATIO:g}" if smeared else ""))
         mode = "NONE"
         passthrough()
         after = cmm.summarise(dst, cmm.frame_transforms(dst, work_width=work_width, feature_mask=after_mask))
@@ -382,11 +450,68 @@ def stabilize_clip(src: Path, out_dir: Path, *, max_crop: float = 0.20, smooth_s
         "params": params, "feature_region": tf.get("feature_region"), "background_mask": mask_note,
         **({"set_motion": {"before": set_before, "after": set_after}} if set_before is not None else {}),
         "lock_off_crop_needed": {"x_pct": round(100 * crop_x, 2), "y_pct": round(100 * crop_y, 2)},
-        "crop_applied": crop, "faces_sampled": len(faces),
+        "crop_applied": crop, "faces_sampled": len(faces), "max_zoom": zoom, "detail": detail,
         "audio": "copied bit-exact (-c:a copy)",
         "before": {k: before.get(k) for k in ("translation_px_per_s_median", "zoom_pct_per_s", "reversals_per_s", "camera_class", "locked_off", "unstable")},
         "after": {k: after.get(k) for k in ("translation_px_per_s_median", "zoom_pct_per_s", "reversals_per_s", "camera_class", "locked_off", "unstable")},
     }
+    prov_path.write_text(json.dumps(prov, ensure_ascii=False, indent=2), encoding="utf-8")
+    return prov
+
+
+def render_warped(src: Path, dst: Path, corr: list[np.ndarray], region: tuple[int, int, int, int],
+                  size: tuple[int, int], out_size: tuple[int, int], fps: float, crf: int) -> None:
+    """Warp + crop + rescale every frame and hand it to x264 as raw BGR over a pipe (no lossy intermediate; the
+    old OpenCV ``mp4v`` file cost ~10 % of the fine detail before x264 saw a frame); audio copied bit-exact."""
+    width, height = size
+    x0, y0, x1, y1 = region
+    cmd = [FFMPEG, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24",
+           "-s", f"{out_size[0]}x{out_size[1]}", "-r", f"{fps:g}", "-i", "-", "-i", str(src),
+           "-map", "0:v:0", "-map", "1:a:0?", "-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
+           "-pix_fmt", "yuv420p", "-r", f"{fps:g}", "-c:a", "copy", "-movflags", "+faststart",
+           str(dst)]   # no -shortest: it dropped the last AAC packet (E12: 229→228)
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    cap = cv2.VideoCapture(str(src))
+    try:
+        idx = 0
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            m = corr[min(idx, len(corr) - 1)]
+            warped = cv2.warpAffine(frame, m, (width, height), flags=cv2.INTER_LANCZOS4,
+                                    borderMode=cv2.BORDER_REFLECT101)
+            out = cv2.resize(warped[y0:y1, x0:x1], out_size, interpolation=cv2.INTER_LANCZOS4)
+            proc.stdin.write(np.ascontiguousarray(out).tobytes())
+            idx += 1
+    finally:
+        cap.release()
+        proc.stdin.close()
+        code = proc.wait()
+    if code != 0:
+        raise subprocess.CalledProcessError(code, cmd)
+
+
+def _passthrough_only(src: Path, dst: Path, prov_path: Path, params: dict[str, Any], out_size: tuple[int, int],
+                      crf: int, reasons: list[str]) -> dict[str, Any]:
+    """NONE without measuring the camera (a clip that must not be warped): source bytes, or a plain rescale."""
+    cap = cv2.VideoCapture(str(src))
+    width, height = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+    cap.release()
+    if (width, height) == tuple(out_size):
+        shutil.copyfile(src, dst)
+    else:
+        subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", str(src), "-vf",
+                        f"scale={out_size[0]}:{out_size[1]}:flags=lanczos", "-c:v", "libx264", "-preset", "slow",
+                        "-crf", str(crf), "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart",
+                        str(dst)], check=True)
+    empty = {k: None for k in ("translation_px_per_s_median", "zoom_pct_per_s", "reversals_per_s", "camera_class",
+                               "locked_off", "unstable")}
+    prov = {"schema": SCHEMA, "recorded_at": now(), "source": str(src), "source_sha256": sha256_file(src),
+            "output": str(dst), "output_sha256": sha256_file(dst), "mode": "NONE", "reasons": list(reasons),
+            "params": params, "crop_applied": {"x_pct": 0.0, "y_pct": 0.0, "region": [0, 0, width, height]},
+            "max_zoom": 1.0, "detail": {"status": "PASSTHROUGH", "ratio": 1.0},
+            "audio": "copied bit-exact (-c:a copy)", "before": dict(empty), "after": dict(empty)}
     prov_path.write_text(json.dumps(prov, ensure_ascii=False, indent=2), encoding="utf-8")
     return prov
 
@@ -426,6 +551,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="repair an S6 camera wobble: skip the locked-off shortcut (pass a small --max-crop)")
     ap.add_argument("--whole-frame", action="store_true",
                     help="track the whole frame (pre-2026-11-21; the tracker can lock onto the actor)")
+    ap.add_argument("--skip-unit", action="append", default=[],
+                    help="UNIT[:REASON] never warped (model-burned text in the picture); passed through untouched")
     ap.add_argument("--summary", type=Path, help="write a batch summary JSON here")
     ap.add_argument("--workers", type=int, default=1, help="stabilise clips in N processes (independent clips)")
     args = ap.parse_args(argv)
@@ -442,6 +569,10 @@ def main(argv: list[str] | None = None) -> int:
         clips += [args.clips_dir / f"{i}.mp4" for i in ids]
     if not clips:
         ap.error("no clips")
+    skips = {}
+    for item in args.skip_unit or []:
+        uid, _, why = str(item).partition(":")
+        skips[uid] = why or "BURNED_TEXT_IN_PICTURE"
     results, failures = [], []
     kw = dict(max_crop=args.max_crop, smooth_seconds=args.smooth_seconds, out_size=(w, h), crf=args.crf,
               force_mode=args.force_mode, face_guard=not args.no_face_guard,
@@ -465,7 +596,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.workers > 1 and len(clips) > 1:
         from concurrent.futures import ProcessPoolExecutor
         with ProcessPoolExecutor(max_workers=args.workers) as pool:
-            futures = [(clip, pool.submit(_stabilize_one, str(clip), str(args.out_dir), kw)) for clip in clips]
+            futures = [(clip, pool.submit(_stabilize_one, str(clip), str(args.out_dir),
+                                          {**kw, "skip_reason": skips.get(clip.stem)})) for clip in clips]
             for clip, fut in futures:
                 try:
                     _report(clip, fut.result(), None)
@@ -474,7 +606,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         for clip in clips:
             try:
-                _report(clip, stabilize_clip(clip, args.out_dir, **kw), None)
+                _report(clip, stabilize_clip(clip, args.out_dir, **kw, skip_reason=skips.get(clip.stem)), None)
             except Exception as exc:  # noqa: BLE001
                 _report(clip, None, exc)
     summary = {"schema": SCHEMA + ".batch", "recorded_at": now(), "out_dir": str(args.out_dir),

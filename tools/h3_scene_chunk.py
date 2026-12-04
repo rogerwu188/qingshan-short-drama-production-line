@@ -1023,6 +1023,13 @@ def _prop_names(specs: list[dict[str, Any]]) -> dict[str, str]:
     return names
 
 
+#: a blow / impact / blood in a shot's English action (render_unit adds BLOW_HOLD)
+BLOW_RE = re.compile(r"\b(?:blood|bleed\w*|strikes?|struck|swings?|swung|slaps?|kicks?|punch\w*|stabs?|whips?|"
+                     r"beat(?:s|en|ing)?|thud|comes? down)\b", re.IGNORECASE)
+BLOW_HOLD = ("every blow lands on a person or on the ground, and blood stays on the people and the ground; no new "
+             "object is brought in -- no bowl, basin, bucket or tub appears that the pictures do not show")
+
+
 def sid_of(spec: dict[str, Any]) -> str:
     return str((spec.get("role_semantic_disambiguation") or {}).get("dialogue_speaker_id")
                or (spec.get("action") or {}).get("subject_id") or "")
@@ -1304,6 +1311,11 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                          "time_cut": (block.get("time_cuts") or {}).get(shot_ids[i] if i < len(shot_ids) else "")
                          if shot_ids and i and shot_ids[i] in (block.get("time_cuts") or {}) else None,
                          "body": [b for b in body if b]})
+    # 焚骨宴 E01 VU-004 (owner 2026-12-04): "the wooden staff comes down ... blood splashes onto the rim of the
+    # washbasin" with no victim in the shot -> H3 put a white enamel basin in the middle of the yard and beat the staff
+    # into a basin of blood.  A blow lands on a person or the ground; nothing new is brought in to receive it
+    if any(BLOW_RE.search(" ".join(sh["body"])) for sh in cp.shots):
+        cp.holds.append(BLOW_HOLD)
     text = cp.render()
     receipt = coverage(text, lines, len(cp.shots), len(cp.audios))
     if receipt["status"] != "PASS":

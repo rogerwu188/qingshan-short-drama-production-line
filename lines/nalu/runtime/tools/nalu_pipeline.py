@@ -12483,6 +12483,56 @@ def _camera_workers(ctx: Ctx) -> int:
         max(1, min(8, (_os.cpu_count() or 2) - 1, max(int(getattr(ctx, "max_parallel", 1) or 1), 4))))
 
 
+#: final-fix PROCESSING_ARTIFACT (owner 2026-12-04): units the re-render leaves untouched by per-clip motion
+#: processing (comma-separated unit ids, or ALL)
+NO_MOTION_PROCESSING_ENV = "NALU_S7_NO_MOTION_PROCESSING_UNITS"
+
+
+def s7_burned_picture_units(ctx: Any) -> set[str]:
+    """Units whose kept take carries model-burned text in the picture: an S6 burn retry that stayed UNRESOLVED (any
+    band) or a final-fix redo whose burn stayed UNRESOLVED, bound to the clip on disk.  Never raises."""
+    out: set[str] = set()
+    try:
+        import h3_burn_retry as _br
+        state = read_json(_wave_state_path(ctx), {}) or {}
+        redo = (read_json(final_fix_redo_path(ctx), {}) or {}).get("units") or {}
+        rows = [(uid, rec, bool(rec.get(_br.UNRESOLVED_FLAG))) for uid, rec in (state.get(_br.STATE_KEY) or {}).items()
+                if isinstance(rec, dict)]
+        rows += [(uid, rec, rec.get("burn_status") == "UNRESOLVED") for uid, rec in redo.items() if isinstance(rec, dict)]
+        for uid, rec, burned in rows:
+            if not burned:
+                continue
+            clip = ctx.p.video_media / f"{uid}.mp4"
+            if rec.get("kept_take_sha256") and clip.is_file() and sha256_file(clip) != rec["kept_take_sha256"]:
+                continue  # redone since: the burn belongs to a superseded take
+            out.add(str(uid))
+    except Exception:  # noqa: BLE001 - advisory: nothing skipped
+        return out
+    return out
+
+
+def s7_motion_processing_skips(ctx: Any, units: Iterable[str]) -> dict[str, str]:
+    """unit -> reason for the units per-clip motion processing (lock-off / smooth / wobble stabilisation, push-in
+    compensation) must leave untouched (焚骨宴 E01 VU-005, owner 2026-12-04: a lock-off warp smeared the shot and moved
+    H3's burned caption on screen):
+
+    * BURNED_TEXT_IN_PICTURE -- the kept take carries model-burned text (:func:`s7_burned_picture_units`); any warp,
+      crop or zoom moves it.  Our own subtitles are burned on the assembled episode afterwards and stay static;
+    * FINAL_FIX_PROCESSING_ARTIFACT -- the final-fix round measured a smeared ("油腻") or drifting-text unit and
+      re-renders it without the processing (``NALU_S7_NO_MOTION_PROCESSING_UNITS``: unit ids, or ALL)."""
+    units = [str(u) for u in units]
+    out: dict[str, str] = {}
+    raw = str(os.environ.get(NO_MOTION_PROCESSING_ENV) or "").strip()
+    named = {u.strip() for u in raw.split(",") if u.strip()}
+    for uid in units:
+        if raw.upper() == "ALL" or uid in named:
+            out[uid] = "FINAL_FIX_PROCESSING_ARTIFACT"
+    for uid in s7_burned_picture_units(ctx):
+        if uid in units:
+            out.setdefault(uid, "BURNED_TEXT_IN_PICTURE")
+    return out
+
+
 def s7_camera_stabilize(ctx: Ctx, res: StageResult) -> Path | None:
     """Measure camera motion on every admitted unit clip and stabilise the dialogue units that are not locked off.
 
@@ -12531,6 +12581,9 @@ def s7_camera_stabilize(ctx: Ctx, res: StageResult) -> Path | None:
     if not targets and not wobble_targets:
         detail["status"] = "NOTHING_TO_STABILIZE"
         return None
+    skips = s7_motion_processing_skips(ctx, targets + wobble_targets)
+    if skips:
+        detail["motion_processing_skipped"] = skips
     probe = next((r for r in before["rows"] if r.get("width") and r.get("height")), {})
     out_size = f"{probe.get('width')}x{probe.get('height')}" if probe else None
     import h3_camera_wobble as _wobm  # noqa: PLC0415 - engine tools/
@@ -12546,6 +12599,8 @@ def s7_camera_stabilize(ctx: Ctx, res: StageResult) -> Path | None:
             stab_argv += ["--out-size", out_size]
         for uid in units:
             stab_argv += ["--only", uid]
+            if uid in skips:
+                stab_argv += ["--skip-unit", f"{uid}:{skips[uid]}"]
         if label == "clip_wobble_stabilize":
             stab_argv.append("--wobble")
         res.details["commands"][label] = q(stab_argv)
@@ -13904,7 +13959,20 @@ def final_fix_review_findings(ctx: Any, report_path: str, cand_sha: str,
     checklist = final_fix_s6_rows(ctx, checklist if isinstance(checklist, dict) else {})
     mapped = _ffr.dedupe(_ffr.map_findings(_ffr.collect_findings(report, checklist), segments))
     _final_fix_annotate(ctx, mapped, segments)
-    return mapped
+    # owner 2026-12-04: a smeared / drifting unit is re-rendered without our per-clip processing when we processed
+    # it, else redone (the model's own take)
+    return _ffr.route_processing(mapped, final_fix_derived_units(ctx))
+
+
+def final_fix_derived_units(ctx: Any) -> list[str]:
+    """Units whose picture in the current AgentCut project was re-rendered by per-clip motion processing
+    (processing_artifact_check.picture_clips: lock-off / smooth / wobble stabilisation, push-in compensation)."""
+    try:
+        import processing_artifact_check as _pac
+        return sorted({c["unit_id"] for c in _pac.picture_clips(read_json(ctx.p.agentcut_project, {}) or {})
+                       if c["derived"]})
+    except Exception:  # noqa: BLE001 - unknown: every unit counts as unprocessed (paid route)
+        return []
 
 
 def s7_final_fix_round(ctx: Any, res: Any, final_audience: dict[str, Any], review_rejected: bool) -> dict[str, Any]:
@@ -14033,6 +14101,9 @@ def s7_final_fix_round(ctx: Any, res: Any, final_audience: dict[str, Any], revie
     # free fixes: S7 settings + static-shot re-cut entries
     free_actions: list[dict[str, Any]] = []
     settings = _ffr.free_settings(free_kinds)
+    if settings["env"].get(NO_MOTION_PROCESSING_ENV) and _ffr.processing_units(mapped):
+        # only the smeared / drifting units lose their per-clip processing in the re-render
+        settings["env"][NO_MOTION_PROCESSING_ENV] = ",".join(_ffr.processing_units(mapped))
     if settings["env"] or settings["kept_operator_env"]:
         write_json(final_fix_settings_path(ctx), {"schema": _ffr.SETTINGS_SCHEMA, "episode": ctx.episode,
                                                   "kinds": free_kinds, **settings, "recorded_at": now()})
@@ -15054,6 +15125,12 @@ def s7_push_in_compensation(ctx: Ctx, res: StageResult, contract: dict[str, Any]
         return None
     try:
         clips = {mp4.stem: mp4 for mp4 in sorted(p.video_media.glob(f"{ctx.episode}-VU-*.mp4"))}
+        # a time-varying crop moves model-burned text and smears the picture like a lock-off warp (owner
+        # 2026-12-04): those units, and the final-fix PROCESSING_ARTIFACT units, keep their picture as generated
+        push_skips = s7_motion_processing_skips(ctx, list(clips))
+        if push_skips:
+            res.details["push_in_compensation_skipped"] = push_skips
+            clips = {uid: path for uid, path in clips.items() if uid not in push_skips}
         windows = _pic.cut_windows(
             list(clips), {uid: _probe_seconds(path) for uid, path in clips.items()},
             read_json(p.assembly / f"{ctx.episode}_DIALOGUE_TAIL_TRIM.json", {}) or {},

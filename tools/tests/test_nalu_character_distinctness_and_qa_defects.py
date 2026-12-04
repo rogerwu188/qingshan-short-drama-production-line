@@ -348,7 +348,7 @@ class FinalReviewChecklistTest(unittest.TestCase):
                                             "QA-LOOKALIKE-CAST", "QA-SUBTITLE-WRAP", "QA-BGM-DISCONTINUOUS",
                                             "QA-SKIN-SHEEN-DRIFT", "QA-EDIT-FRAGMENT", "QA-CAMERA-WOBBLE",
                                             "QA-SILENT-MOUTH", "QA-EXTRA-SPEECH", "QA-LOCATION-CONSISTENCY",
-                                            "QA-STORY-CONTINUITY"})
+                                            "QA-STORY-CONTINUITY", "QA-PROCESSING-ARTIFACT"})
         self.assertEqual(request["qa_defect_checklist_request"]["measurements"], measured)
         self.assertIn("qa_defect_checklist", request["answer_contract"])
         self.assertIn("qa_defect_checklist_request", request["reviewer_contract"]["instruction"])

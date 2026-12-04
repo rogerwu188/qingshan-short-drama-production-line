@@ -22,7 +22,9 @@ previous line has already ended: its sound end (the tail guard's energy-measured
 + the tail guard -- conservative) lies at least ``MIN_VOICE_GAP_SECONDS`` + the fade before the next voice enters,
 so two voices' words never overlap and the last syllable is never cut (DIALOGUE_TAIL_GUARD unchanged: the picture
 cut and the previous audio's end do not move).  Units carrying V.O. narration, re-cut units and units without a
-line onset are skipped; so is a J-cut that would leave the next unit shorter than ``MIN_KEEP_SECONDS``.
+line onset are skipped; so is a J-cut that would leave the next unit shorter than ``MIN_KEEP_SECONDS``, and one
+into a unit whose head carries a decisive action before its line (performance-cut ``head_action_beat``; 焚骨宴 E01
+VU-004, owner 2026-12-04: the "dead lead" the J-cut removed was the staff's impact -- HEAD_ACTION_BEAT).
 
 Pure functions; ``plan`` returns the report rows and ``apply_to_performance_cut`` folds the in-point shift into
 the performance-cut rows BEFORE they are merged into the head-trim report, so the build, captions, unit ASR,
@@ -151,6 +153,9 @@ def plan(perf: dict[str, Any], contract: dict[str, Any], grouping: dict[str, Any
             continue
         if row["from_speaker"] == row["to_speaker"]:
             skipped("SAME_SPEAKER")
+            continue
+        if nxt.get("head_action_beat"):
+            skipped("HEAD_ACTION_BEAT")   # the pre-line lead is the action, not dead air: never cut it
             continue
         cut_out, sound_end = _num(prev.get("after_out")), _sound_end(prev)
         next_in, line_start = _num(nxt.get("after_in")), _num(nxt.get("line_start_seconds"))

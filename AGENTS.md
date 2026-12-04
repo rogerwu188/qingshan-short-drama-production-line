@@ -279,5 +279,7 @@ lines/nalu/runtime/tools/run_unattended.sh E11 --max-turns 200 --max-budget-usd 
 S8 看片**不再**停线（线主 2026-11-20：「不要等我了，我自己看不过来」）：终审判拒 / 确认缺陷先由引擎做一轮自动修复
 （`final_fix_round.py`，免费 S7 重剪 + 每单元最多一次付费 S6 重做，本轮上限 `NALU_FINAL_FIX_BUDGET_CREDITS`=45），
 再终审一次，无论结论都继续；S8 由引擎按默认条款写批准记录（`approved_by: engine_default_terms`，附未解决问题）。
+例外（线主 2026-12-04）：画面「油腻」或字幕漂移是这一轮的**必做项**（`PROCESSING_ARTIFACT` 免费去处理重渲染 / 未处理单元付费重做一次），
+不能未经这一轮就按默认条款放行，巡检也不得裁定跳过；它不是扣发（不 hold 整条线）。
 要恢复旧的等待，在运行时 `qingshan.json` 设 `project.owner_review_required: true`。
 （音色一致性失败自 2026-10-22 起按 §4.9 重做后默认接受并记录，不再停线。）

@@ -23,6 +23,11 @@ is cut like a human editor would cut it -- only at its head and tail, never insi
 * silent unit with no speech (craft standard v1, owner 2026-11-17 option A; ``apply_peak_windows``): cut to the v1
   on-screen length (a reaction after a payoff 1.5-2.5 s, other silent shots 2-3 s) around the take's motion peak
   (PEAK_WINDOW), or its head when the take has no clear peak (HEAD_WINDOW); never below the episode runtime floor.
+* a speaking unit whose FIRST shot opens on a decisive physical action before its line (a strike, a swing, a blow
+  landing: :func:`head_action_beat` on the shot's authored action) keeps its head: no TRIM_HEAD_TO_LINE
+  (KEEP_HEAD_ACTION_BEAT) and the row carries ``head_action_beat`` so the dialogue J-cut leaves the in-point alone
+  (焚骨宴 E01 VU-004, owner 2026-12-04: the staff's impact sat in the 1.2 s before 秋雁's line; the J-cut moved the
+  in-point to the line and the beating cut from a raised staff straight to the aftermath);
 * every unit keeps at least MIN_KEEP_SECONDS; a cut that would go below keeps MIN_KEEP_SECONDS centred on the line
   (speaking) / the cleanest window (silent) and records a viewer-visible warning (MIN_LENGTH_HOLD; never blocks).
 
@@ -86,7 +91,8 @@ def min_keep_seconds() -> float:
 REASONS = ("TRIM_TAIL_UNSCRIPTED", "TRIM_HEAD_UNSCRIPTED", "DROP_REPEAT", "SILENT_SPEECH_WINDOW", "MIN_LENGTH_HOLD",
            "TRIM_HEAD_TO_LINE", "TRIM_TAIL_TO_LINE",  # these two: plain [first word - lead, last word + pad]
            "PEAK_WINDOW", "HEAD_WINDOW",  # silent units cut to the craft-standard length (apply_peak_windows)
-           "TRIM_H3_INTERNAL_CUT")  # a fragment of the video model's own internal cut removed (h3_internal_cut_trim)
+           "TRIM_H3_INTERNAL_CUT",  # a fragment of the video model's own internal cut removed (h3_internal_cut_trim)
+           "KEEP_HEAD_ACTION_BEAT")  # a decisive action before the first line stays (head_action_beat)
 
 try:  # traditional -> simplified (faster-whisper often answers zh in traditional characters)
     import opencc as _opencc  # type: ignore
@@ -322,6 +328,28 @@ def _unit_lines(contract: dict[str, Any], grouping: dict[str, Any]) -> tuple[dic
     return lines_by_shot, voice_only
 
 
+#: a decisive physical action in a shot's authored action text: a strike / swing / blow / impact (zh + en)
+DECISIVE_ACTION_RE = re.compile(
+    r"(?:杖|棍|棒|鞭|刀|剑|斧|拳|掌|巴掌|板子)[^，。；！？]{0,6}(?:落下|砸|劈|抽|打|扇|捅|刺|砍)|"
+    r"劈(?:下|向|开)|砍(?:下|向|在)|捅(?:进|向|了)|踹|扇(?:了|在|向)|一巴掌|一拳|一脚|一刀|一剑|一杖|一棍|一鞭|抡起|"
+    r"打(?:在[^，。；]{0,4}(?:身|背|头|脸|腿)|倒在地)|撞(?:向|倒|翻)|推倒|掐住|勒住|血溅|溅血|"
+    r"\b(?:strikes?|struck|swings?|swung|slaps?|kicks?|punch(?:es)?|stabs?|whips?|lash(?:es)?)\b|"
+    r"\b(?:staff|club|cane|rod|whip|sword|blade|fist)\b[^.;]{0,24}\b(?:comes? down|crash(?:es)?|lands?|hits?)\b",
+    re.IGNORECASE)
+
+
+def head_action_beat(shot: dict[str, Any] | None) -> str:
+    """The authored action text of a shot when it is a decisive physical action that is NOT the line itself (the
+    screenplay's action paragraph folded into the dialogue shot that follows it), else ''."""
+    shot = shot or {}
+    spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
+    action = spec.get("action") if isinstance(spec.get("action"), dict) else {}
+    text = str(action.get("primary_action") or shot.get("frame_content") or "")
+    if not text or "说出「" in text or re.search(r"\bsays\b|\bspeaks\b", text):
+        return ""
+    return text if DECISIVE_ACTION_RE.search(text) else ""
+
+
 def _add_reason(reasons: list[str], reason: str) -> None:
     if reason not in reasons:
         reasons.append(reason)
@@ -329,7 +357,8 @@ def _add_reason(reasons: list[str], reason: str) -> None:
 
 def _speaking_row(row: dict[str, Any], script: list[str], first_has_line: bool, last_has_line: bool,
                   heard: list[dict[str, Any]], original: float, cjk_mode: bool,
-                  frames: list[float] | None = None, beat: float = _guard.POST_LINE_BEAT_SECONDS) -> None:
+                  frames: list[float] | None = None, beat: float = _guard.POST_LINE_BEAT_SECONDS,
+                  keep_head: bool = False) -> None:
     hit = align(script, heard, cjk_mode)
     if hit is None or hit["first"] is None:
         row.update(status="NOT_MATCHED", coverage=(hit or {}).get("coverage", 0.0))
@@ -350,6 +379,8 @@ def _speaking_row(row: dict[str, Any], script: list[str], first_has_line: bool, 
         cut_in = min(first["start"], max(before[-1]["end"], first["start"] - HEAD_LEAD))
         _add_reason(reasons, "DROP_REPEAT" if _resembles_script([h["tok"] for h in before], script)
                     else "TRIM_HEAD_UNSCRIPTED")
+    elif first_has_line and keep_head:
+        reasons.append("KEEP_HEAD_ACTION_BEAT")   # the decisive action before the line is the shot (E01 VU-004)
     elif first_has_line:
         cut_in = max(0.0, first["start"] - HEAD_LEAD)
         if cut_in >= MIN_CUT_SECONDS:
@@ -424,6 +455,7 @@ def plan(contract: dict[str, Any], grouping: dict[str, Any], unit_asr: dict[str,
     rows: list[dict[str, Any]] = []
     speaking: dict[str, dict[str, Any]] = {}
     reaction_next = _reaction_follows(contract, grouping, lines_by_shot, voice_only)
+    shots_by_id = {str(s.get("shot_id")): s for s in contract.get("shots") or [] if isinstance(s, dict)}
     for unit in grouping.get("units") or []:
         uid = str(unit.get("unit_id"))
         shot_ids = [str(s) for s in unit.get("editorial_shot_ids") or []]
@@ -452,9 +484,13 @@ def plan(contract: dict[str, Any], grouping: dict[str, Any], unit_asr: dict[str,
             if not heard:
                 row["status"] = "NO_ASR_WORDS"
                 continue
+            head_action = head_action_beat(shots_by_id.get(shot_ids[0])) if shot_ids else ""
+            if head_action:
+                row["head_action_beat"] = head_action[:80]
             _speaking_row(row, script, bool(on_screen[shot_ids[0]]), bool(on_screen[shot_ids[-1]]), heard,
                           float(original), cjk_mode, frames=energy.get(uid),
-                          beat=_guard.post_line_beat(contract, reaction=uid in reaction_next))
+                          beat=_guard.post_line_beat(contract, reaction=uid in reaction_next),
+                          keep_head=bool(head_action))
             if row.get("status") == "MATCHED":
                 speaking[uid] = row
         else:

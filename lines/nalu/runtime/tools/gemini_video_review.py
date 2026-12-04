@@ -77,7 +77,8 @@ MAX_UPLOAD_BYTES = 14_500_000       # raw bytes: base64 inflates by 4/3 and the 
 HTTP_TIMEOUT_S = 600
 CLASSES = ("QA-BURNED-TEXT", "QA-DIALOGUE-TAIL-CUT", "QA-OVERSIZED-MASK", "QA-LOOKALIKE-CAST", "QA-SUBTITLE-WRAP",
            "QA-BGM-DISCONTINUOUS", "QA-SKIN-SHEEN-DRIFT", "QA-EDIT-FRAGMENT", "QA-CAMERA-WOBBLE",
-           "QA-SILENT-MOUTH", "QA-EXTRA-SPEECH", "QA-LOCATION-CONSISTENCY", "QA-STORY-CONTINUITY", "LETTERBOX",
+           "QA-SILENT-MOUTH", "QA-EXTRA-SPEECH", "QA-LOCATION-CONSISTENCY", "QA-STORY-CONTINUITY",
+           "QA-PROCESSING-ARTIFACT", "LETTERBOX",
            "LOOK-DRIFT", "OTHER")
 SEVERITIES = ("P0", "P1", "P2", "P3")
 
@@ -197,6 +198,8 @@ ITEM_TEXT = {
     "QA-CAMERA-WOBBLE": "镜头随人晃动：固定机位里人物做小动作时整个画面（墙、门框、家具、身后布景）跟着一起晃/移/颠，或画面果冻式扭曲；盯住背景里的直线看它相对画框动没动。平滑有动机的运镜不算。",
     "QA-LOCATION-CONSISTENCY": "地点不一致：同一场里同一个地点前后画成了不同的地方（一会轿车一会公交车/面包车、车内变车外、房间布局变了）。P1。",
     "QA-STORY-CONTINUITY": "故事不连贯：镜头/场之间谁在哪（车里还是车外、谁已经离开）、道具在谁手里、时间、因果、角色知道什么前后对不上。P1。",
+    # owner 2026-12-04 (焚骨宴 E01 VU-005): redone in the final-fix round, never released as is
+    "QA-PROCESSING-ARTIFACT": "画面油腻/字幕漂移：某个镜头比前后镜头明显蜡感、涂抹、过度平滑（皮肤和布料像塑料、细节糊掉），或字幕/画面里的字在显示期间漂移、滑动、晃动、变大变小（字幕必须纹丝不动）。P1。",
     "LETTERBOX": "画幅：竖屏 9:16 成片里混入横版镜头（上下黑边）或左右黑边。",
     "LOOK-DRIFT": "同一角色前后造型不一致（胡子、发型、服装、配饰在同一场里变了）。",
     "OTHER": "其它任何观众会注意到的问题（口型对不上、穿帮、重复台词、跳帧、节奏拖沓等）。",

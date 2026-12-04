@@ -179,7 +179,9 @@ def reviewer_prompt(episode: str, request: Path, answers: Path, process_id: str,
    是成片 ASR 对照计划台词量出的多出词/缺句，逐个听核实）、
    QA-LOCATION-CONSISTENCY 同一场里同一个地点画成了不同的地方（一会轿车一会公交车、车内变车外、房间结构变了）、
    QA-STORY-CONTINUITY 镜头/场之间谁在哪、道具、时间、因果、谁知道什么对不上（`measurements.storyboard_review` 是视频生成前
-   S5 分镜审核在关键帧上发现但没修好的问题，先看那些镜头）。画框外伸进来、看不到主人的手/手臂（和角色握手、拉手、递东西）是多出来的人，写进 problems（P1）。
+   S5 分镜审核在关键帧上发现但没修好的问题，先看那些镜头）、
+   QA-PROCESSING-ARTIFACT 某个镜头比前后明显「油腻」（蜡感、涂抹、过度平滑）或字幕/画面里的字在显示期间漂移晃动（`measurements.processing_detail`
+   是成片对照原始视频的细节比，`measurements.av_evidence_pack.subtitle_drift_runs` 是字幕框漂移；线主 2026-12-04：这类镜头必须重做）。画框外伸进来、看不到主人的手/手臂（和角色握手、拉手、递东西）是多出来的人，写进 problems（P1）。
    `measurements` 里是免费量出来的线索（OCR、尾音距切点、遮挡面积、身份牌相似度、字幕分行、配乐段、S6 皮肤油光/锐化漂移的单元、
    `s7_edit` 碎镜头/不说话的说话人镜头/尾音距切点不足 0.15 s/切在台词中间），逐个用眼睛/听感核实；
    确认的缺陷同时按严重度写进 problems。这一块只记录不拦片。

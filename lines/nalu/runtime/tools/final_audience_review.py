@@ -478,7 +478,7 @@ def prepare(*, episode: str, video: Path, metrics_path: Path, contact_sheet: Pat
 
     try:  # advisory: the must-check defect list + its free measurements; a failure only leaves the block out
         defect_request = (_qa_defects.reviewer_request(qa_defect_measurements(
-            episode, shots=shots, asr=_asr, subtitle_report_path=subtitle_report_path))
+            episode, shots=shots, asr=_asr, subtitle_report_path=subtitle_report_path, video=video))
             if str(os.environ.get("NALU_QA_DEFECT_CHECKLIST") or "").strip().lower() not in ("off", "0", "false")
             else {})
     except Exception:  # noqa: BLE001
@@ -950,7 +950,7 @@ def _record_craft_standard(request: dict[str, Any], request_sha: str, answers: d
 
 
 def qa_defect_measurements(episode: str, *, shots: list[dict[str, Any]], asr: Any,
-                           subtitle_report_path: Path | None = None) -> dict[str, Any]:
+                           subtitle_report_path: Path | None = None, video: Path | None = None) -> dict[str, Any]:
     """The free measurements behind the must-check list, read from S3 / S7 reports that already exist (read only:
     the S7 subtitle, mask, trim and BGM code is owned elsewhere)."""
     p = QaPaths(episode)
@@ -974,7 +974,10 @@ def qa_defect_measurements(episode: str, *, shots: list[dict[str, Any]], asr: An
         silent_speech_path=assembly / f"{episode}_SILENT_UNIT_STRAY_SPEECH.json",
         contract_path=getattr(p, "contract", None),
         grouping_path=Path(p.preprod) / f"{episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json",
-        storyboard_review_path=Path(p.preprod) / "storyboard_review" / f"{episode}_STORYBOARD_REVIEW.json")
+        storyboard_review_path=Path(p.preprod) / "storyboard_review" / f"{episode}_STORYBOARD_REVIEW.json",
+        # owner 2026-12-04: a unit smeared by our per-clip processing (detail of the cut vs the raw H3 clip)
+        final_video_path=video, agentcut_project_path=assembly / f"{episode}_agentcut_project.json",
+        video_dir=Path(p.video_media))
 
 
 def build_av_evidence_pack(episode: str, *, video: Path, video_sha: str, shots: list[dict[str, Any]], asr: Any,
