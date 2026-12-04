@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2704,
+  "file_count": 2705,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -10166,6 +10166,10 @@
     {
       "path": "tools/tests/test_subtitle_wrap_kinsoku.py",
       "sha256": "246f30c92d8eb9ebca5ad0cb8aaf4adb2a223e5a9fbe0a6c7d55af75b4444070"
+    },
+    {
+      "path": "tools/tests/test_successor_start_frame_after_predecessor_redo.py",
+      "sha256": "892be6f96b38d1eedf4a9a1b460b12eb45a29aff592fad1ededc0c8527c53bf2"
     },
     {
       "path": "tools/tests/test_supervisor_ahash_timeout_adjudicate.py",
