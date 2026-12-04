@@ -693,7 +693,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/av_evidence_pack.py",
-      "sha256": "83f7212f9c7171581bf050b535109fedba3fb913f5128f5733a66519d63e3ab0"
+      "sha256": "f2c8eeb360a407fe19e4e86728fb3d4667e01a1c2b8986e35703f00e49063695"
     },
     {
       "path": "lines/nalu/runtime/tools/batch_preauthorization.py",
@@ -721,7 +721,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_burnin_subtitles.py",
-      "sha256": "0ea3251ec63ee3e97a4975c26a963d540b147c2a6d1c41afb9093e79c1211160"
+      "sha256": "da13a31e9273a2f8492bae559b477a1a71f88faaf48f8d95cce8255bab08eaf7"
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
@@ -909,7 +909,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_opening_title.py",
-      "sha256": "01cc9fe43b753c39e6e060640cd6bc0228a1f62a4285bcb8f8cb72dd1c69297d"
+      "sha256": "a35dee2fd38a39c32184f3eb1dbe7355fb6df6272b455c9b3647ab8f5a7eac04"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_paths.py",
@@ -7741,7 +7741,7 @@
     },
     {
       "path": "tools/tests/test_burned_text_cover.py",
-      "sha256": "fd3f80ed5c8f299f9d344651cb12a45495c3d618d9a6494e9bbae429242ffb1a"
+      "sha256": "4a1cc6d9c5d2847d09640c720bde84d085b1e89951f10ebc4663e61bfc0c6290"
     },
     {
       "path": "tools/tests/test_burned_text_cover_follows_text.py",
@@ -8881,7 +8881,7 @@
     },
     {
       "path": "tools/tests/test_landscape_packaging.py",
-      "sha256": "53210d04750786734bc47bfaee19d391c6074bf9f588618637b3d43cc73e2a36"
+      "sha256": "c612d3e95b72bafbb64a51793c6c3de197aa1fd31b6b88ae91b195afe69ab299"
     },
     {
       "path": "tools/tests/test_landscape_review_delivery.py",
@@ -10182,6 +10182,10 @@
     {
       "path": "tools/tests/test_submit_keyframe_admission_gate.py",
       "sha256": "69d1fca763da8be92083c493d104ecd8d3a2f69b864bf093c9afd60a4f1bb15a"
+    },
+    {
+      "path": "tools/tests/test_subtitle_h3_band.py",
+      "sha256": "18cda89b9e7a0ba5f1f3449aa10961ca74fc97e311f93bfd9723269ea4faa3fb"
     },
     {
       "path": "tools/tests/test_subtitle_wrap_kinsoku.py",

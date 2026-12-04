@@ -1,7 +1,7 @@
 """Landscape 16:9 P2: captions, opening title and end card are laid out for 1280x720; portrait is unchanged.
 
-Owner 2026-12-02 (「做横屏支持，当然默认还是竖屏」).  Portrait keeps the historical layout byte for byte (ASS header,
-caption plate, 15-character rows); a 16:9 cut gets a 1280x720 PlayRes, 20-character rows, a 40 px CJK glyph and a
+Owner 2026-12-02 (「做横屏支持，当然默认还是竖屏」).  Portrait keeps its layout (caption plate, 15-character rows;
+its vertical place follows H3's caption line since 2026-12-04, SUBTITLE_H3_BAND_V1); a 16:9 cut gets a 1280x720 PlayRes, 20-character rows, a 40 px CJK glyph and a
 56 px bottom margin; the end card renders at 1280x720 (or is derived from the portrait brand card).
 """
 from __future__ import annotations
@@ -99,7 +99,12 @@ class CaptionLayoutTests(unittest.TestCase):
             ass, report = results["9:16"]
             self.assertIn("PlayResX: 720\nPlayResY: 1280", ass)
             self.assertIn(",ZH,", ass.replace("Style: ZH", ",ZH,"))
-            self.assertIn(",72,72,170,1\n", ass)
+            # SUBTITLE_H3_BAND_V1 (owner 2026-12-04): first row on H3's caption line, the second row below it
+            self.assertIn(",8,72,72,", ass)
+            row = report["rows"][0]
+            self.assertGreater(row["y0"], 0.64)
+            self.assertLess(row["y0"], 0.71)
+            self.assertLess(row["y1"], 1 - 170 / 1280)
 
 
 class OpeningTitleTests(unittest.TestCase):

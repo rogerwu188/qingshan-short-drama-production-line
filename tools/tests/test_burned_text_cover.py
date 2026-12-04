@@ -145,7 +145,7 @@ class CaptionPlateTests(unittest.TestCase):
                                source.index('last = f"[v{len(events)}]"')]
         self.assertNotIn('rgba', caption_block)
         self.assertIn('Image.new("RGBA", (W, LINE_H * len(rows) + 24), (0, 0, 0, 0))', caption_block)
-        self.assertIn('caption_y(H - MARGIN_BOTTOM - img.height', caption_block)
+        self.assertIn('caption_y(caption_default_y(layout, img.height, row_centre)', caption_block)
 
 
 class CaptionOutsideBandTests(unittest.TestCase):
