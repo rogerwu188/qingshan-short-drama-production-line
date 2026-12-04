@@ -8,7 +8,8 @@ the tick for long (short timeouts); a machine without network or without the ser
 * identity: the hardware SN (device_sn.py); the device token from first contact lives in
   $NALU_RUNTIME_ROOT/credentials/fleet_token (mode 600) and is never printed.
 * report: episode / stage / state / note, the newest CODE_BLOCKER report text when blocked, local credits,
-  X2C local counts, engine commit, STATUS.md tail, and the HopsAPI account balance (GET /v1/account/credits,
+  X2C local counts, engine commit, STATUS.md tail, stale_stages (completed stages that ran on older engine rules,
+  tools/stage_freshness.py), and the HopsAPI account balance (GET /v1/account/credits,
   free, at most every 10 min).  No keys, no media.
 * collective knowledge base (audit 2026-11-12): ``collective_tick`` fetches this device's collective-learning config
   from GET /v1/collective/provision (at most every 30 min) and starts a detached ``s3_sync.py device-sync`` (at most
@@ -378,6 +379,24 @@ def codex_relay_status(runtime: Path) -> dict | None:
     return {"up": True, **{k: h.get(k) for k in keys if k in h}}
 
 
+def stage_freshness(engine: Path, runtime: Path, ep: str) -> dict | None:
+    """Completed stages of ``ep`` that ran on older engine rules (engine tools/stage_freshness.py, owner 2026-12-04):
+    ``stale_stages`` (paid / review stages, never redone -- the maintainer decides; one STATUS.md line each) and
+    ``auto_refresh`` (free S2, re-run by nalu_pipeline before its next stage).  None when unavailable."""
+    if not ep:
+        return None
+    try:
+        tools = str(Path(engine) / "tools")
+        if tools not in sys.path:
+            sys.path.insert(0, tools)
+        import stage_freshness as sf  # noqa: PLC0415
+        report = sf.evaluate(engine, runtime, ep)
+        sf.note_stale(runtime, report)
+        return report
+    except Exception:  # noqa: BLE001 -- the report never fails on this
+        return None
+
+
 def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
     engine, runtime = cp.roots()
     ep = cp.current_episode() or ""
@@ -468,6 +487,10 @@ def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
     except Exception:  # noqa: BLE001
         status["heartbeat_kick"] = None
     status["codex_relay"] = codex_relay_status(runtime)
+    fresh = stage_freshness(engine, runtime, ep)  # [{stage, ran_on, changed_files_count, est_redo_credits}]
+    status["stale_stages"] = [{k: row.get(k) for k in ("stage", "ran_on", "changed_files_count", "est_redo_credits",
+                                                       "kind")} for row in (fresh or {}).get("stale_stages") or []]
+    status["stale_refresh_pending"] = [row.get("stage") for row in (fresh or {}).get("auto_refresh") or []]
     try:
         status["hopsapi_credits"] = hopsapi_credits(engine, runtime)
     except Exception:  # noqa: BLE001 -- the report never fails on the balance probe
@@ -640,6 +663,10 @@ def scripted_update(cp: Any, pin: str, restart_in_flight: bool = False, major: s
         st = cp.status(ep)
         state = str((st["codex"].get("nalu_status") or {}).get("state") or "")
         result["resume_check"] = {"episode": ep, "run": st.get("status"), "state": state}
+        fresh = stage_freshness(engine, cp.roots()[1], ep)  # what the move made stale (reported, never redone)
+        if fresh is not None:
+            result["stale_stages"] = fresh.get("stale_stages")
+            result["stale_refresh_pending"] = [row.get("stage") for row in fresh.get("auto_refresh") or []]
         if st.get("status") != "RUNNING" and state in RESUMABLE_STATES:
             out = cp.resume(ep, f"引擎已更新到 {after[:7]}（维护者经 fleet 修复），按新版合同从当前阶段继续。")
             result["resumed"] = out.get("status")

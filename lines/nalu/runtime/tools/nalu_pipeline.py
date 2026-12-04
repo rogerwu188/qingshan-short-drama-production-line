@@ -16692,6 +16692,48 @@ OPEN_DECISIONS = [
 # --------------------------------------------------------------------------- #
 # the runner
 # --------------------------------------------------------------------------- #
+def freshness_refresh_plan(ctx: Ctx, order: list[str], selected: list[str]) -> tuple[list[str], dict[str, Any]]:
+    """Stage freshness (owner 2026-12-04, tools/stage_freshness.py): the engine this run uses, and -- when the
+    episode's completed S2 ran on an engine whose compile / preproduction code changed since and no keyframe exists
+    yet -- the free pipeline S1 + S2 re-run first (forced), so the next stage never builds on stale engine rules.
+    Paid stages are never re-run here: stale ones only get a STATUS.md line (fleet status shows them).  Never
+    raises; no engine checkout / dry run / --force = nothing to plan."""
+    plan: dict[str, Any] = {"head": "", "force": ()}
+    try:
+        import stage_freshness as _sf  # noqa: PLC0415 -- ENGINE/tools
+        plan["head"] = _sf.engine_head(ENGINE)
+        if not plan["head"] or ctx.dry or ctx.force:
+            return selected, plan
+        report = _sf.evaluate(ENGINE, RUNTIME, ctx.episode, head=plan["head"])
+        _sf.note_stale(RUNTIME, report)
+        auto = [row for row in report.get("auto_refresh") or [] if row.get("stage") == "S2"]
+        if not auto or order.index(selected[-1]) < order.index("S2"):
+            return selected, plan
+        first = order.index(selected[0])
+        before = [sid for sid in _sf.REFRESH_PIPELINE_STAGES if sid not in selected and order.index(sid) < first]
+        plan.update(force=tuple(_sf.REFRESH_PIPELINE_STAGES), stale=auto[0])
+        ctx.say(f"-- stage freshness: S2 ran on engine {auto[0]['ran_on'][:7]}, {auto[0]['changed_files_count']} "
+                f"compile/preproduction file(s) changed since -> re-running "
+                f"{'+'.join(_sf.REFRESH_PIPELINE_STAGES)} (free) on {plan['head'][:7]} first")
+        return before + selected, plan
+    except Exception as exc:  # noqa: BLE001 -- freshness never stops a run
+        ctx.say(f"-- stage freshness check skipped: {type(exc).__name__}: {exc}")
+        return selected, plan
+
+
+def freshness_refresh_note(ctx: Ctx, plan: dict[str, Any], status: str) -> None:
+    """One STATUS.md line for an automatic S2 refresh (the fleet status tail shows it)."""
+    stale = plan.get("stale") or {}
+    try:
+        import stage_freshness as _sf  # noqa: PLC0415
+        key = f"{ctx.episode} S2 AUTO-REFRESH {str(stale.get('ran_on') or '?')[:7]}->{str(plan.get('head'))[:7]}"
+        _sf.status_note(RUNTIME, f"{key}: {status} ({stale.get('changed_files_count')} engine file(s) changed: "
+                                 f"{', '.join(str(f).rsplit('/', 1)[-1] for f in stale.get('changed_files') or [])})",
+                        key + f" {now()}")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def run_episode(ctx: Ctx) -> int:
     args = ctx.args
     order = STAGE_IDS
@@ -16752,6 +16794,8 @@ def run_episode(ctx: Ctx) -> int:
         ctx.state["tail_ad_opt_in"] = decision
         ctx.save_state()
 
+    selected, refresh = freshness_refresh_plan(ctx, order, selected)
+
     exit_code = 0
     looped_back = False
     position = 0
@@ -16760,7 +16804,7 @@ def run_episode(ctx: Ctx) -> int:
         position += 1
         row = ctx.stage_state(sid)
         fingerprint = FINGERPRINTS.get(sid, lambda _c: None)(ctx)
-        if (not ctx.force and row.get("status") in TERMINAL_OK
+        if (not ctx.force and sid not in refresh.get("force", ()) and row.get("status") in TERMINAL_OK
                 and (fingerprint is None or fingerprint == row.get("input_fingerprint"))
                 and not (sid == "S5" and (s5_keyframes_missing(ctx) or s5_q1_not_all_admitted(ctx)))
                 and not (sid == "S3" and row.get("reopen_required"))):
@@ -16792,6 +16836,8 @@ def run_episode(ctx: Ctx) -> int:
         row.update({
             "status": result.status,
             "finished_at": now(),
+            # the engine this run used: stage freshness (tools/stage_freshness.py, owner 2026-12-04)
+            "engine_sha": refresh.get("head") or row.get("engine_sha"),
             "input_fingerprint": fingerprint,
             "details": result.details,
             "receipts": result.receipts,
@@ -16825,6 +16871,8 @@ def run_episode(ctx: Ctx) -> int:
         ctx.say(f"   {sid} => {result.status}"
                 + (f"   blockers: {', '.join(result.blockers)}" if result.blockers else "")
                 + f"   [{ledger_event['wall_seconds']:g}s, cum {ledger_event['episode_cumulative_seconds']:g}s]")
+        if sid == "S2" and sid in refresh.get("force", ()):
+            freshness_refresh_note(ctx, refresh, result.status)
 
         # final fix round (owner 2026-11-20): units parked for a paid redo -> back to S6 once, when this paid run
         # includes S6 (paid_stage.sh <EP> S6 S8); otherwise S7 names that command and stops.
