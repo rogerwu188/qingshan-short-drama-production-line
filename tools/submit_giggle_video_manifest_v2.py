@@ -1826,16 +1826,33 @@ def _hopsapi_reference_uploads(task: dict[str, Any]) -> tuple[list[dict[str, Any
     urls = [*(task.get("exact_dialogue_audio_urls") or []), *(task.get("reference_audio_urls") or [])]
     passthrough = os.environ.get("HOPSAPI_AUDIO_TRANSPORT", "rehost").strip().lower() == "passthrough"
     for index, url in enumerate(urls, 1):
-        if passthrough:
+        host_local = _roan_host_reference(url)  # VOICE-CONSENT-1: the host clip's 24 h URL -> its local bytes
+        if passthrough and host_local is None:
             audios.append({"url": str(url), "source_url": str(url), "transport": "PASSTHROUGH_URL"})
             continue
-        local = resolve(url) if not str(url).startswith(("http://", "https://")) else None
+        local = host_local or (resolve(url) if not str(url).startswith(("http://", "https://")) else None)
         data = local.read_bytes() if local is not None else hopsapi._download_bytes(str(url))
         mime = hopsapi.sniff_mime(data, str(url))
         row = hopsapi.upload_bytes(data, file_name=f"{key}-audio{index}.{hopsapi.EXT_BY_MIME[mime]}",
                                    upload_path="audios", mime=mime)
         audios.append({**row, "source_url": str(url), "transport": "REHOSTED_UPLOAD"})
     return images, audios, notes
+
+
+def _roan_host_reference(url: Any) -> Path | None:
+    """The local clip behind a ROAN host-voice reference URL (skills/nalu-claude-code/scripts/roan_voice.py
+    REF_MAP, sha-checked): that URL lives 24 h in HopsAPI file storage, so every submit re-uploads the local
+    bytes.  None for every other reference (and whenever the ROAN module is unavailable)."""
+    if not os.environ.get("NALU_RUNTIME_ROOT"):
+        return None
+    try:
+        scripts = str(Path(__file__).resolve().parents[1] / "skills" / "nalu-claude-code" / "scripts")
+        if scripts not in sys.path:
+            sys.path.append(scripts)
+        import roan_voice  # noqa: PLC0415
+        return roan_voice.local_ref(url)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _submit_one_hopsapi(task: dict[str, Any], receipt_dir: Path, transaction_dir: Path,
