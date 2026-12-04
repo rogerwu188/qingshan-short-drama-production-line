@@ -121,8 +121,15 @@ class FramingTest(unittest.TestCase):
 class EditorialContinuityTest(unittest.TestCase):
     def test_build_editorial_passes_continuity(self):
         src = (ROOT / "lines" / "nalu" / "runtime" / "tools" / "build_nalu_preproduction.py").read_text("utf-8")
-        self.assertIn('**({"continuity": copy.deepcopy(spec["continuity"])} if isinstance(spec.get("continuity"), '
-                      'dict) else {})', src)
+        self.assertIn('**({"continuity": {k: copy.deepcopy(v) for k, v in spec["continuity"].items() if k != "present"}}',
+                      src)
+
+    def test_room_presence_stays_inert_on_editorial_specs(self):
+        import h3_scene_chunk as hsc
+        shots = [{"shot_id": "E01-S01-01", "prompt_spec": {
+            "cast": [{"character_id": "C-A", "character": "阿拾"}],
+            "continuity": {"people": {"C-A": {"where_en": "by the basin"}}}}}]
+        self.assertEqual(hsc.inject_room_presence(shots), [])
 
 
 if __name__ == "__main__":

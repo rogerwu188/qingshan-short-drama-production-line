@@ -1626,8 +1626,12 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
             # CONTINUITY_V1 ledger (screenplay_compile): who stands where, each staged prop's description + holder /
             # place, door state.  The H3 renderers read it off the unit's ordered_prompt_specs; dropping it here left
             # the SCENE_CHUNK prompt with no prop description (焚骨宴 E01 2026-12-04: the writer's 粗陶洗衣盆 at 阿拾's
-            # hand became a white enamel basin in the middle of the yard).  Passed through verbatim.
-            **({"continuity": copy.deepcopy(spec["continuity"])} if isinstance(spec.get("continuity"), dict) else {}),
+            # hand became a white enamel basin in the middle of the yard).  Passed through without ``present``: that
+            # key drives h3_scene_chunk.inject_room_presence, which adds cast rows the editorial actor_performance
+            # does not cover (validate_beat failed 4.0 and S2 fell back to LINE_UNIT on 焚骨宴 E02, 2026-12-04) and
+            # was never live in production; turning room presence on is its own change.
+            **({"continuity": {k: copy.deepcopy(v) for k, v in spec["continuity"].items() if k != "present"}}
+               if isinstance(spec.get("continuity"), dict) else {}),
         }
         if delivery is not None:
             prompt_spec["dialogue_delivery"] = delivery
