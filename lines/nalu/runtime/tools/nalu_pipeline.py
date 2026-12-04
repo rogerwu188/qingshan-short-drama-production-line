@@ -8810,11 +8810,79 @@ def record_start_frame_source(ctx: Ctx, unit_id: str, row: dict[str, Any]) -> No
 
 def bound_take_on_disk(ctx: Ctx, unit_id: str) -> dict[str, Any] | None:
     """The bound provider take that produced ``video/<unit>.mp4`` (the oldest live binding, which is the one the
-    poll harvests to the assembly path), or None when there is no clip or no bound transaction."""
-    if not (ctx.p.video_media / f"{unit_id}.mp4").is_file():
+    poll harvests to the assembly path), or None when there is no clip or no bound transaction.
+
+    Without a live binding the clip can still come from a bound transaction: a burn / wobble retry whose final
+    decision RESTORED an earlier take (the swap re-parks the files, so every binding looks older than the last
+    park), or any other restore.  Then the take is recovered from the durable transaction history
+    (``submitted_take_from_history``), never guessed (cluster-2 焚骨宴 E01 VU-007, 2026-12-04)."""
+    clip = ctx.p.video_media / f"{unit_id}.mp4"
+    if not clip.is_file():
         return None
     live = s6_live_bindings(ctx, unit_id)
-    return live[0] if live else None
+    if live:
+        return live[0]
+    return submitted_take_from_history(ctx, unit_id, clip)
+
+
+def _bound_transaction_rows(ctx: Ctx, unit_id: str) -> list[dict[str, Any]]:
+    """Every bound, not terminally failed transaction of ``unit_id`` in the durable store (top level and the
+    ``_stale_*`` archives), shaped like a live binding row, oldest first."""
+    store = video_store_dir(ctx.episode)
+    if not store.is_dir():
+        return []
+    try:
+        if str(ENGINE) not in sys.path:
+            sys.path.insert(0, str(ENGINE))
+        from tools.video_live_binding import bound_at, terminal_failed_task_ids  # engine, read-only
+        failed = terminal_failed_task_ids(ENGINE, ctx.episode)
+    except Exception:  # noqa: BLE001 - no helper: no history
+        return []
+    rows = []
+    for path in [*store.glob(f"{unit_id}__*.json"), *store.glob(f"_stale_*/{unit_id}__*.json")]:
+        row = read_json(path, {}) or {}
+        task_id = str(row.get("task_id") or "")
+        if row.get("state") != "SUBMITTED_TASK_ID_BOUND" or not task_id:
+            continue
+        if row.get("remote_terminal_state") or task_id in failed:
+            continue
+        rows.append({"task_key": unit_id, "task_id": task_id,
+                     "submission_fingerprint": str(row.get("submission_fingerprint") or ""),
+                     "transaction": str(path), "receipt": row.get("receipt"), "bound_at_epoch": bound_at(row),
+                     "bound_at": row.get("response_recorded_at") or row.get("intent_recorded_at"),
+                     "prompt_sha256": row.get("prompt_sha256"), "reference_sha256": row.get("reference_sha256"),
+                     "provider_remote_status": row.get("provider_remote_status")})
+    return sorted(rows, key=lambda r: (r["bound_at_epoch"] is None, r["bound_at_epoch"] or 0.0))
+
+
+def submitted_take_from_history(ctx: Ctx, unit_id: str, clip: Path) -> dict[str, Any] | None:
+    """The bound transaction that rendered the clip on disk, from the durable history (no live binding):
+
+    1. the S6 retry record (``s6_burn_retry``): the take whose sha is the clip's sha names its task id;
+    2. else the newest bound transaction bound no later than the clip landed (the clip's mtime survives the
+       park / restore renames).
+
+    ``recovered_from`` says which; None when the history does not say."""
+    rows = _bound_transaction_rows(ctx, unit_id)
+    if not rows:
+        return None
+    try:
+        clip_sha = sha256_file(clip)
+        state = read_json(_wave_state_path(ctx), {}) or {}
+        rec = (state.get("s6_burn_retry") or {}).get(unit_id) or {}
+        for take in rec.get("takes") or []:
+            if isinstance(take, dict) and take.get("sha256") == clip_sha:
+                task_id = str((take.get("request") or {}).get("task_id") or "")
+                hit = next((r for r in rows if task_id and r["task_id"] == task_id), None)
+                if hit:
+                    return {**hit, "recovered_from": "S6_RETRY_TAKE_RECORD", "clip_sha256": clip_sha}
+        landed = clip.stat().st_mtime
+    except (OSError, ValueError):
+        return None
+    before = [r for r in rows if r["bound_at_epoch"] is not None and r["bound_at_epoch"] <= landed + 1.0]
+    if not before:
+        return None
+    return {**before[-1], "recovered_from": "TRANSACTION_BOUND_BEFORE_CLIP_LANDED", "clip_sha256": clip_sha}
 
 
 def record_start_frames_as_submitted(ctx: Ctx) -> dict[str, dict[str, Any]]:
@@ -8827,22 +8895,37 @@ def record_start_frames_as_submitted(ctx: Ctx) -> dict[str, dict[str, Any]]:
     plan = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
     order = [str(u.get("unit_id") or "") for u in plan.get("units") or [] if u.get("unit_id")]
     tails = ctx.p.preprod / "real_final_frames"
+    path = _wave_state_path(ctx)
+    previous = (read_json(path, {}) or {}).get("start_frame_as_submitted") or {}
     rows: dict[str, dict[str, Any]] = {}
     for idx, uid in enumerate(order):
         prev = order[idx - 1] if idx > 0 else None
         tail = tails / f"{prev}.png" if prev else None
         if tail is None or not tail.is_file():
             continue
+        clip = ctx.p.video_media / f"{uid}.mp4"
+        if not clip.is_file():
+            continue  # parked for a redo: its next submission decides afresh
+        clip_sha = sha256_file(clip)
+        tail_sha = sha256_file(tail)
+        old = previous.get(uid) if isinstance(previous.get(uid), dict) else {}
+        if old.get("clip_sha256") == clip_sha and old.get("reference_sha256"):
+            # the same clip is still on disk: its submission cannot have changed.  A predecessor redo only
+            # changes the CURRENT tail, never the image this take opened on (焚骨宴 E01 VU-007, 2026-12-04)
+            refs = [str(v) for v in old.get("reference_sha256") or []]
+            rows[uid] = {**old, "predecessor_tail_submitted": tail_sha in refs, "previous_unit_id": prev,
+                         "tail_sha256": tail_sha}
+            continue
         take = bound_take_on_disk(ctx, uid)
         if take is None:
             continue
         refs = [str(v) for v in take.get("reference_sha256") or []]
-        tail_sha = sha256_file(tail)
         rows[uid] = {"predecessor_tail_submitted": tail_sha in refs, "previous_unit_id": prev,
                      "tail_sha256": tail_sha, "task_id": take.get("task_id"),
                      "transaction": _engine_rel(Path(str(take.get("transaction") or ""))),
-                     "prompt_sha256": take.get("prompt_sha256"), "reference_sha256": refs}
-    path = _wave_state_path(ctx)
+                     "prompt_sha256": take.get("prompt_sha256"), "reference_sha256": refs,
+                     "clip_sha256": clip_sha,
+                     **({"recovered_from": take["recovered_from"]} if take.get("recovered_from") else {})}
     state = read_json(path, {}) or {"schema": "nalu.s6_wave_state.v1", "waves": []}
     if (state.get("start_frame_as_submitted") or {}) != rows:
         state["start_frame_as_submitted"] = rows

@@ -1894,7 +1894,11 @@ def as_submitted_start_frame(out_dir: Path, episode: str, unit_id: str,
     refs = [str(v) for v in (row or {}).get("reference_sha256") or []] if isinstance(row, dict) else []
     if not refs:
         return None
-    for folder in search_dirs:
+    # the old tail of a redone predecessor is parked under real_final_frames/_superseded_*/ (searched after the
+    # live folders: same sha, same image)
+    parked = [sub for folder in search_dirs if folder and folder.is_dir() for sub in sorted(folder.iterdir())
+              if sub.is_dir() and sub.name.startswith(("_superseded", "_parked", "_archive", "_rejected"))]
+    for folder in [*search_dirs, *parked]:
         if not folder or not folder.is_dir():
             continue
         for candidate in sorted(folder.glob("*.png")):
