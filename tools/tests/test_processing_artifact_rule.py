@@ -204,14 +204,29 @@ class MotionProcessingSkipTest(unittest.TestCase):
 
 # ============================================================================================ action beat
 class HeadActionBeatTest(unittest.TestCase):
-    STRIKE = {"shot_id": "S01-07", "prompt_spec": {"action": {
-        "primary_action": "木杖落下，一声闷响。血溅到洗衣盆边沿。一圈下人齐齐把头低下去。"}}}
+    """Structural (owner 2026-12-04): an authored pre-line action that is not the speaker's own business, or a marked
+    interaction -- never a strike / blood word list."""
+    STRIKE = {"shot_id": "S01-07", "prompt_spec": {
+        "dialogue": "秋雁：眼都收回来，谁看了谁沾晦气。",
+        "role_semantic_disambiguation": {"dialogue_speaker": "秋雁"},
+        "action": {"primary_action": "木杖落下，一声闷响。血溅到洗衣盆边沿。一圈下人齐齐把头低下去。",
+                   "field_sources": {"primary_action": "screenplay"}}}}
 
-    def test_decisive_action_detection(self):
+    def test_structural_detection(self):
         self.assertTrue(pc.head_action_beat(self.STRIKE))
+        letter = {"prompt_spec": {"role_semantic_disambiguation": {"dialogue_speaker": "阿拾"},
+                                  "action": {"primary_action": "沈砚把信递到阿拾手里。",
+                                             "interaction": {"actor_id": "C-S", "target_id": "C-A",
+                                                             "own_shot": False}}}}
+        self.assertTrue(pc.head_action_beat(letter))
+        own = {"prompt_spec": {"role_semantic_disambiguation": {"dialogue_speaker": "阿拾"},
+                               "action": {"primary_action": "阿拾低头看着手背。",
+                                          "field_sources": {"primary_action": "screenplay"}}}}
+        self.assertFalse(pc.head_action_beat(own))
         self.assertFalse(pc.head_action_beat({"prompt_spec": {"action": {"primary_action": "刘嬷嬷对秋雁说出「打」"}}}))
-        self.assertFalse(pc.head_action_beat({"prompt_spec": {"action": {"primary_action": "水珠砸在青砖上"}}}))
-        self.assertTrue(pc.head_action_beat({"frame_content": "The staff comes down with a dull thud."}))
+        fallback = {"prompt_spec": {"action": {"primary_action": "水珠砸在青砖上",
+                                               "field_sources": {"primary_action": "fallback"}}}}
+        self.assertFalse(pc.head_action_beat(fallback))
 
     def test_head_kept_and_jcut_skipped(self):
         heard = [{"tok": ch, "start": 1.04 + 0.2 * i, "end": 1.24 + 0.2 * i} for i, ch in enumerate("眼都收回来")]
@@ -233,15 +248,22 @@ class HeadActionBeatTest(unittest.TestCase):
         self.assertEqual(report["rows"][0]["status"], "SKIPPED:HEAD_ACTION_BEAT")
 
 
-# ============================================================================================ basin
-class BlowHoldTest(unittest.TestCase):
-    def test_blow_sentence(self):
+# ============================================================================================ objects
+class NoNewObjectsTest(unittest.TestCase):
+    def test_general_rule_and_props_sentence(self):
         import h3_scene_chunk as hsc
-        self.assertTrue(hsc.BLOW_RE.search("The wooden staff comes down with a dull thud."))
-        self.assertTrue(hsc.BLOW_RE.search("Blood splashes onto the rim of the washbasin."))
-        self.assertFalse(hsc.BLOW_RE.search("She lowers her voice to a breath."))
-        self.assertIn("no bowl, basin, bucket or tub appears", hsc.BLOW_HOLD)
-        self.assertNotRegex(hsc.BLOW_HOLD, r"[一-鿿]")
+        self.assertFalse(hasattr(hsc, "BLOW_HOLD"))
+        self.assertNotRegex(hsc.NO_NEW_OBJECTS, r"[一-鿿]|basin|bowl|blood")
+        specs = [{"continuity": {"people": {"C-A": {"where_en": "Behind the basin under the corridor."}},
+                                 "props": [{"prop_id": "P1", "what_en": "a coarse earthen basin, chipped",
+                                            "start": {"holder": "C-A", "hand": "right"}},
+                                           {"prop_id": "P2", "what_en": "a sealed letter",
+                                            "start": {"place": "案上", "place_en": "On the desk."}}]}}]
+        text, starts = hsc.chunk_props(specs, {"C-A": "Ashi"}.get)
+        self.assertIn("the coarse earthen basin, chipped -- at Ashi's right hand, behind the basin under the corridor",
+                      text)
+        self.assertIn("the sealed letter -- on the desk", text)
+        self.assertEqual(starts["P1"], {"holder": "C-A", "hand": "right"})
 
 
 if __name__ == "__main__":

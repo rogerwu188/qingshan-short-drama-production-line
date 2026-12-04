@@ -23,8 +23,8 @@ is cut like a human editor would cut it -- only at its head and tail, never insi
 * silent unit with no speech (craft standard v1, owner 2026-11-17 option A; ``apply_peak_windows``): cut to the v1
   on-screen length (a reaction after a payoff 1.5-2.5 s, other silent shots 2-3 s) around the take's motion peak
   (PEAK_WINDOW), or its head when the take has no clear peak (HEAD_WINDOW); never below the episode runtime floor.
-* a speaking unit whose FIRST shot opens on a decisive physical action before its line (a strike, a swing, a blow
-  landing: :func:`head_action_beat` on the shot's authored action) keeps its head: no TRIM_HEAD_TO_LINE
+* a speaking unit whose FIRST shot opens on an authored action before its line that is not the speaker's own business
+  (an interaction, someone else's action: :func:`head_action_beat`, structural) keeps its head: no TRIM_HEAD_TO_LINE
   (KEEP_HEAD_ACTION_BEAT) and the row carries ``head_action_beat`` so the dialogue J-cut leaves the in-point alone
   (焚骨宴 E01 VU-004, owner 2026-12-04: the staff's impact sat in the 1.2 s before 秋雁's line; the J-cut moved the
   in-point to the line and the beating cut from a raised staff straight to the aftermath);
@@ -92,7 +92,7 @@ REASONS = ("TRIM_TAIL_UNSCRIPTED", "TRIM_HEAD_UNSCRIPTED", "DROP_REPEAT", "SILEN
            "TRIM_HEAD_TO_LINE", "TRIM_TAIL_TO_LINE",  # these two: plain [first word - lead, last word + pad]
            "PEAK_WINDOW", "HEAD_WINDOW",  # silent units cut to the craft-standard length (apply_peak_windows)
            "TRIM_H3_INTERNAL_CUT",  # a fragment of the video model's own internal cut removed (h3_internal_cut_trim)
-           "KEEP_HEAD_ACTION_BEAT")  # a decisive action before the first line stays (head_action_beat)
+           "KEEP_HEAD_ACTION_BEAT")  # an authored pre-line action that is content stays (head_action_beat)
 
 try:  # traditional -> simplified (faster-whisper often answers zh in traditional characters)
     import opencc as _opencc  # type: ignore
@@ -328,26 +328,35 @@ def _unit_lines(contract: dict[str, Any], grouping: dict[str, Any]) -> tuple[dic
     return lines_by_shot, voice_only
 
 
-#: a decisive physical action in a shot's authored action text: a strike / swing / blow / impact (zh + en)
-DECISIVE_ACTION_RE = re.compile(
-    r"(?:杖|棍|棒|鞭|刀|剑|斧|拳|掌|巴掌|板子)[^，。；！？]{0,6}(?:落下|砸|劈|抽|打|扇|捅|刺|砍)|"
-    r"劈(?:下|向|开)|砍(?:下|向|在)|捅(?:进|向|了)|踹|扇(?:了|在|向)|一巴掌|一拳|一脚|一刀|一剑|一杖|一棍|一鞭|抡起|"
-    r"打(?:在[^，。；]{0,4}(?:身|背|头|脸|腿)|倒在地)|撞(?:向|倒|翻)|推倒|掐住|勒住|血溅|溅血|"
-    r"\b(?:strikes?|struck|swings?|swung|slaps?|kicks?|punch(?:es)?|stabs?|whips?|lash(?:es)?)\b|"
-    r"\b(?:staff|club|cane|rod|whip|sword|blade|fist)\b[^.;]{0,24}\b(?:comes? down|crash(?:es)?|lands?|hits?)\b",
-    re.IGNORECASE)
-
-
 def head_action_beat(shot: dict[str, Any] | None) -> str:
-    """The authored action text of a shot when it is a decisive physical action that is NOT the line itself (the
-    screenplay's action paragraph folded into the dialogue shot that follows it), else ''."""
+    """The authored action text a speaking shot plays BEFORE its line when that action is content, not dead air, else
+    ''.  Decided by the shot's structure, never by what kind of action it is (owner 2026-12-04, 焚骨宴 E01 VU-004):
+
+    * the compiler marked an interaction (one character acting on another: ``action.interaction``) on the shot; or
+    * the shot's primary action is the writer's (``field_sources.primary_action == screenplay``) and is not the
+      speaker's own business -- the action names someone / something else and not the speaker (the screenplay's
+      action paragraph folded into the next line's shot: a staff coming down, a letter handed over, a door slammed).
+    A line's own business (「阿拾低头看着手背」 before 阿拾's line) or a compiler fallback (「X对Y说出「…」」) is not one."""
     shot = shot or {}
     spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
     action = spec.get("action") if isinstance(spec.get("action"), dict) else {}
     text = str(action.get("primary_action") or shot.get("frame_content") or "")
     if not text or "说出「" in text or re.search(r"\bsays\b|\bspeaks\b", text):
         return ""
-    return text if DECISIVE_ACTION_RE.search(text) else ""
+    if isinstance(action.get("interaction"), dict):
+        return text
+    sources = action.get("field_sources") if isinstance(action.get("field_sources"), dict) else {}
+    if sources.get("primary_action") != "screenplay" and action.get("source") != "screenplay":
+        return ""
+    role = spec.get("role_semantic_disambiguation") if isinstance(spec.get("role_semantic_disambiguation"), dict) \
+        else {}
+    speaker = str(role.get("dialogue_speaker") or "").strip()
+    if not speaker:
+        dialogue = str(spec.get("dialogue") or shot.get("dialogue") or "")
+        speaker = dialogue.partition("：")[0].strip() if "：" in dialogue else ""
+    if speaker and speaker in text:
+        return ""
+    return text
 
 
 def _add_reason(reasons: list[str], reason: str) -> None:
@@ -380,7 +389,7 @@ def _speaking_row(row: dict[str, Any], script: list[str], first_has_line: bool, 
         _add_reason(reasons, "DROP_REPEAT" if _resembles_script([h["tok"] for h in before], script)
                     else "TRIM_HEAD_UNSCRIPTED")
     elif first_has_line and keep_head:
-        reasons.append("KEEP_HEAD_ACTION_BEAT")   # the decisive action before the line is the shot (E01 VU-004)
+        reasons.append("KEEP_HEAD_ACTION_BEAT")   # the authored action before the line is content (E01 VU-004)
     elif first_has_line:
         cut_in = max(0.0, first["start"] - HEAD_LEAD)
         if cut_in >= MIN_CUT_SECONDS:

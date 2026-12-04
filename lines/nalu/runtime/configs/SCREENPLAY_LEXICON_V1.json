@@ -305,7 +305,8 @@
     "音乐": "MUSIC_PASSAGE",
     "静默": "SILENCE",
     "插入": "INSERT",
-    "交代": "REPORT", "反应": "REACTION"
+    "交代": "REPORT",
+    "反应": "REACTION"
   },
   "entrance_words_zh": [
     "走进",
@@ -320,5 +321,50 @@
     "退出",
     "飞来",
     "转身离去"
+  ],
+  "across_verbs_zh": [
+    "落下",
+    "砸",
+    "打",
+    "扇",
+    "踢",
+    "踹",
+    "撞",
+    "刺",
+    "捅",
+    "砍",
+    "劈",
+    "抽",
+    "扔",
+    "抛",
+    "丢",
+    "甩",
+    "泼",
+    "浇",
+    "洒",
+    "射",
+    "戳",
+    "喂",
+    "指向"
+  ],
+  "across_verbs_en": [
+    "strike",
+    "hit",
+    "slap",
+    "kick",
+    "shove",
+    "throw",
+    "toss",
+    "fling",
+    "pour",
+    "splash",
+    "stab",
+    "jab",
+    "feed",
+    "point at",
+    "swing",
+    "bring down",
+    "come down",
+    "comes down"
   ]
 }

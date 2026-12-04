@@ -549,6 +549,7 @@ class ChunkPrompt:
         self.audios: list[dict[str, Any]] = []     # {audio, cid}
         self.shots: list[dict[str, Any]] = []
         self.holds: list[str] = []
+        self.props = ""                            # "Props: the ... -- at X's right hand; ..." (chunk_props)
         self.sound = ""
         self.content = 0.0
         self.speaker_ids: dict[str, str] = {}
@@ -649,6 +650,8 @@ class ChunkPrompt:
         if plates:
             out.append("Every shot is in the same room as " + " and ".join(f"<Picture {p}>" for p in plates)
                        + "; the camera only looks in the directions these pictures show, never at any other wall.")
+        if self.props:
+            out.append(self.props.rstrip(".") + ".")
         if self.holds:
             out.append("In every shot " + "; ".join(h.rstrip(".") for h in self.holds)
                        + "; nothing appears or disappears except the scripted hand-overs described below.")
@@ -1023,11 +1026,49 @@ def _prop_names(specs: list[dict[str, Any]]) -> dict[str, str]:
     return names
 
 
-#: a blow / impact / blood in a shot's English action (render_unit adds BLOW_HOLD)
-BLOW_RE = re.compile(r"\b(?:blood|bleed\w*|strikes?|struck|swings?|swung|slaps?|kicks?|punch\w*|stabs?|whips?|"
-                     r"beat(?:s|en|ing)?|thud|comes? down)\b", re.IGNORECASE)
-BLOW_HOLD = ("every blow lands on a person or on the ground, and blood stays on the people and the ground; no new "
-             "object is brought in -- no bowl, basin, bucket or tub appears that the pictures do not show")
+#: every chunk (owner 2026-12-04, after 焚骨宴 E01 VU-004 where H3 invented a white enamel basin in the yard): the
+#: frame holds only the people, the listed props and the room's fixed set dressing
+NO_NEW_OBJECTS = ("no object appears beyond the props listed here and the room's fixed furnishings in the pictures; "
+                  "nothing is brought in to receive an action or its result")
+PROP_HAND_EN = {"left": "left hand", "right": "right hand", "both": "both hands"}
+
+
+def chunk_props(specs: list[dict[str, Any]], label_of: Any) -> tuple[str, dict[str, dict[str, str]]]:
+    """('Props: the hard wooden staff ..., in Zhao Liu's both hands; the coarse earthen washing basin ..., at Ashi's
+    right hand, behind the washbasin at the far edge under the corridor', {prop_id: start state}): every prop the
+    chunk's shots stage (CONTINUITY_V1 ``continuity.props``: description ``what_en`` + start holder / hand / place),
+    described once, where it is at the first frame.  The holder's own position (``continuity.people`` /
+    ``present`` ``where_en``) places a held or hand-side object in the room.  ``label_of(cid)`` -> English label."""
+    rows: dict[str, dict[str, Any]] = {}
+    where: dict[str, str] = {}
+    for spec in specs:
+        cont = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
+        for key in ("present", "people"):
+            for cid, row in (cont.get(key) or {}).items():
+                if isinstance(row, dict) and _en(row.get("where_en")):
+                    where.setdefault(str(cid), _en(row["where_en"]).rstrip("."))
+        for row in cont.get("props") or []:
+            if isinstance(row, dict) and row.get("prop_id"):
+                rows.setdefault(str(row["prop_id"]), row)
+    parts: list[str] = []
+    starts: dict[str, dict[str, str]] = {}
+    for pid, row in rows.items():
+        what = re.sub(r"^(?:a|an|the)\s+", "", _en(row.get("what_en")) or _en(row.get("name_en")), flags=re.I)
+        if not what:
+            continue
+        start = row.get("start") if isinstance(row.get("start"), dict) else {}
+        starts[pid] = {k: str(v) for k, v in start.items()}
+        holder = str(start.get("holder") or "")
+        label = label_of(holder) if holder else ""
+        if label:
+            pos = f"at {label}'s {PROP_HAND_EN.get(str(start.get('hand') or ''), 'hand')}"
+            if where.get(holder):
+                pos += f", {where[holder][:1].lower() + where[holder][1:]}"
+        else:
+            pos = _en(start.get("place_en")).rstrip(".")
+            pos = pos[:1].lower() + pos[1:] if pos else ""
+        parts.append(f"the {what[:1].lower() + what[1:].rstrip('.')}" + (f" -- {pos}" if pos else ""))
+    return ("Props: " + "; ".join(parts)) if parts else "", starts
 
 
 def sid_of(spec: dict[str, Any]) -> str:
@@ -1142,7 +1183,6 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
         cp.audios.append({"audio": int(match.group(1)) if match else len(cp.audios) + 1, "cid": cid,
                           "voice": voice_words(unit, cid)})
     prop_names = _prop_names(specs)
-    label_values = [labels[c] for c in subjects_order]
     beats_en = english.get("beats") or []
     lines: list[dict[str, Any]] = []
     first_state = ((specs[0].get("continuity") or {}).get("state") or {})
@@ -1153,7 +1193,9 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     if adapt:  # the real last frame of the previous chunk: its own people, plus the set / prop facts measured on it
         cp.start_note = "the last frame of the previous part of this scene, exactly as it is; " + "; ".join(adapt)
     else:
-        cp.start_note = "; ".join(x for x in (_en(t) for t in first_state.get("start_en") or []) if x) \
+        # the chunk's own people where they are; props are described once in the Props sentence, doors in the holds
+        cp.start_note = "; ".join(x for x in (_en(t) for t in first_state.get("start_en") or [])
+                                  if x and _person_fact(x, [labels[c] for c in subjects_order])) \
             or "the opening state of [Shot 1]"
     # global holds: doors, postures, single props
     last_state = ((specs[-1].get("continuity") or {}).get("state") or {})
@@ -1181,8 +1223,19 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     for cid in subjects_order:
         if len(postures.get(cid, set())) == 1:
             cp.holds.append(f"{labels[cid]} stays {next(iter(postures[cid]))}")
+    # the chunk's props, described once with where they are (CONTINUITY_V1 ledger), and the general object rule
+    def _label_of(cid: str) -> str:
+        if cid in labels:
+            return labels[cid]
+        try:
+            return _labels(unit, plan, [cid]).get(cid, "")
+        except Exception:  # noqa: BLE001
+            return ""
+    cp.props, prop_starts = chunk_props(specs, _label_of)
     if prop_names:
-        cp.holds.append("each prop is one single object (" + ", ".join(f"one {n}" for n in prop_names.values()) + ")")
+        cp.holds.append("each prop is one single object" + ("" if cp.props else " (" + ", ".join(
+            f"one {n}" for n in prop_names.values()) + ")"))
+    cp.holds.append(NO_NEW_OBJECTS)
     # shots
     previous_where: dict[str, str] = {}
     sound = [_en(x) for x in ((english.get("sounds") or {}).get("ambience") or []) if _en(x)]
@@ -1296,9 +1349,21 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                               "text": words})
             for listen in _listener_reactions(action.get("listener_reaction_en"), in_shot, labels):
                 body.append(_no_inner(listen))
-            props = [_en(t) for t in state.get("start_en") or [] if _en(t) and not _person_fact(_en(t), label_values)]
-            if props:
-                body.append("Visible props and set: " + "; ".join(p.rstrip(".") for p in props))
+            # a prop that has moved since the chunk's first frame (the chunk-level Props sentence says where it began)
+            moved = []
+            for pid, now in ((start.get("props") or {}) if isinstance(start.get("props"), dict) else {}).items():
+                first = prop_starts.get(str(pid))
+                now = {k: str(v) for k, v in (now or {}).items() if v}
+                if first is None or not now or {k: v for k, v in first.items() if k in ("holder", "hand", "place")} \
+                        == {k: v for k, v in now.items() if k in ("holder", "hand", "place")}:
+                    continue
+                name = prop_names.get(str(pid)) or "prop"
+                holder = _label_of(now.get("holder", "")) if now.get("holder") else ""
+                if holder:
+                    moved.append(f"the {name} is now in {holder}'s "
+                                 f"{PROP_HAND_EN.get(now.get('hand', ''), 'hand')}")
+            if moved:
+                body.append("; ".join(moved))
             changes = [re.sub(r"\s+by the end$", "", _en(t).rstrip(".")) for t in state.get("end_changes_en") or []
                        if _en(t)]
             if changes:
@@ -1311,11 +1376,6 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                          "time_cut": (block.get("time_cuts") or {}).get(shot_ids[i] if i < len(shot_ids) else "")
                          if shot_ids and i and shot_ids[i] in (block.get("time_cuts") or {}) else None,
                          "body": [b for b in body if b]})
-    # 焚骨宴 E01 VU-004 (owner 2026-12-04): "the wooden staff comes down ... blood splashes onto the rim of the
-    # washbasin" with no victim in the shot -> H3 put a white enamel basin in the middle of the yard and beat the staff
-    # into a basin of blood.  A blow lands on a person or the ground; nothing new is brought in to receive it
-    if any(BLOW_RE.search(" ".join(sh["body"])) for sh in cp.shots):
-        cp.holds.append(BLOW_HOLD)
     text = cp.render()
     receipt = coverage(text, lines, len(cp.shots), len(cp.audios))
     if receipt["status"] != "PASS":

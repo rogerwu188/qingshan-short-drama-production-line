@@ -1623,6 +1623,11 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
             # seq=12 / engine e19: an authored per-shot identity re-anchor request is passed through verbatim
             **({"identity_reanchor_required": True, "identity_reanchor_reason": spec.get("identity_reanchor_reason")}
                if spec.get("identity_reanchor_required") else {}),
+            # CONTINUITY_V1 ledger (screenplay_compile): who stands where, each staged prop's description + holder /
+            # place, door state.  The H3 renderers read it off the unit's ordered_prompt_specs; dropping it here left
+            # the SCENE_CHUNK prompt with no prop description (焚骨宴 E01 2026-12-04: the writer's 粗陶洗衣盆 at 阿拾's
+            # hand became a white enamel basin in the middle of the yard).  Passed through verbatim.
+            **({"continuity": copy.deepcopy(spec["continuity"])} if isinstance(spec.get("continuity"), dict) else {}),
         }
         if delivery is not None:
             prompt_spec["dialogue_delivery"] = delivery
