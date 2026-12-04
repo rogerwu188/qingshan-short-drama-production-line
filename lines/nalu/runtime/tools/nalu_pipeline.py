@@ -4501,8 +4501,11 @@ def voice_over_minimum_recall() -> float:
 
 def voice_over_asr(wav: Path, text: str, language: str) -> dict[str, Any]:
     """Free faster-whisper check of one V.O. wav (same model/settings/recall as source_video_dialogue_gate)."""
-    with _lowmem.heavy_qa_lock("nalu_pipeline:voice_over_asr"):
-        return _voice_over_asr(wav, text, language)
+    try:
+        with _lowmem.heavy_qa_lock("nalu_pipeline:voice_over_asr"):
+            return _voice_over_asr(wav, text, language)
+    finally:
+        _lowmem.release_memory()
 
 
 def _voice_over_asr(wav: Path, text: str, language: str) -> dict[str, Any]:
@@ -14279,8 +14282,11 @@ def transcribe_units(ctx: Ctx, media_dir: Path, episode: str, *,
     clips = sorted(media_dir.glob(f"{episode}-VU-*.mp4"))
     if not clips:
         return {}
-    with _lowmem.heavy_qa_lock("nalu_pipeline:s7_asr"):
-        return _transcribe_units(WhisperModel, clips, ctx, words=words)
+    try:
+        with _lowmem.heavy_qa_lock("nalu_pipeline:s7_asr"):
+            return _transcribe_units(WhisperModel, clips, ctx, words=words)
+    finally:
+        _lowmem.release_memory()   # the model is gone; give its pages back before the S7 render / QA run
 
 
 def _transcribe_units(WhisperModel: Any, clips: list[Path], ctx: Ctx, *,  # noqa: N803

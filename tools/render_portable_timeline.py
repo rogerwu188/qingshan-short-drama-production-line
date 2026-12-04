@@ -269,6 +269,11 @@ def build_ffmpeg_command(project_path: Path, output_override: Path | None = None
         _number(row.get("index"), "metadata.audio_jcut.cuts[].index", minimum=1)
         _number(row.get("preroll_seconds"), "metadata.audio_jcut.cuts[].preroll_seconds")
     per_clip_audio = crossfade_seconds > 0 or bool(jcuts)
+    # low-memory boxes (nalu_lowmem): per-clip audio is mixed in parallel (amix over every clip for J-cuts), which
+    # demuxes every input at once and queues each clip's decoded picture until the video concat reaches it --
+    # E01 on cluster 2 (2026-12-04): 2.0-2.8 GB in 20 s, OOM-killed.  Each file is opened twice instead: a
+    # video-only input the concat reads in turn and an audio-only input the mix reads in parallel.
+    split_av = per_clip_audio and lowmem_split_av()
     audio_rows: list[dict] = []
     aspect_cache: dict[str, float | None] = {}
     if output_path == project_path:
@@ -295,12 +300,12 @@ def build_ffmpeg_command(project_path: Path, output_override: Path | None = None
         ):
             raise ValueError("output must not overwrite source media")
         v_index = input_index
-        command.extend(["-i", str(video_path)])
+        command.extend([*(["-an"] if split_av else []), "-i", str(video_path)])
         input_index += 1
         a_index = v_index
-        if audio_path != video_path:
+        if audio_path != video_path or split_av:
             a_index = input_index
-            command.extend(["-i", str(audio_path)])
+            command.extend([*(["-vn"] if split_av else []), "-i", str(audio_path)])
             input_index += 1
         v_in = _number(video.get("in", 0), f"video[{index}].in")
         a_in = _number(audio.get("in", 0), f"audio[{index}].in")
@@ -360,6 +365,18 @@ def lowmem_ffmpeg_threads() -> int | None:
         return nalu_lowmem.ffmpeg_threads()
     except Exception:  # noqa: BLE001
         return None
+
+
+def lowmem_split_av() -> bool:
+    """Open each clip as separate video-only / audio-only inputs (low-memory boxes only)."""
+    try:
+        tools = str(Path(__file__).resolve().parents[1] / "lines/nalu/runtime/tools")
+        if tools not in sys.path:
+            sys.path.append(tools)
+        import nalu_lowmem  # noqa: PLC0415
+        return nalu_lowmem.enabled()
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def cap_threads(command: list[str], threads: int | None) -> list[str]:

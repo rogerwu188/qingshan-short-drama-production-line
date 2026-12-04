@@ -1458,3 +1458,7 @@ Cluster-2 boxes run the line in `nalu.slice` (MemoryMax=2800M, MemorySwapMax=512
   child of the holder runs through; after `NALU_HEAVY_QA_LOCK_MAX_WAIT_S` (default 7200, 0 = forever) a waiter runs
   anyway rather than fail.
 * Box env: `/etc/nalu-line.env` carries `NALU_LOWMEM=1` (jump `/root/nalu-deploy/box_setup.sh lowmem`).
+* Render with per-clip audio (crossfade / J-cut, follow-up 2026-12-04): each clip opens as a video-only (`-an`)
+  and an audio-only (`-vn`) input; the J-cut amix reads every clip's audio at once and otherwise made ffmpeg queue
+  every clip's decoded picture (E01 .2: 2.0–2.8 GB in 20 s, OOM).  Same E01 render: 1316 MB, 82 s.  The pipeline
+  also returns its in-process whisper heap (`malloc_trim`) before the S7 render.
