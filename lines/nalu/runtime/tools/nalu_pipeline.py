@@ -2421,6 +2421,15 @@ def s1_director_pass(ctx: Any, p: Any) -> tuple[dict[str, Any] | None, list[str]
         return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:200]}"}, []
 
 
+def s1_script_faithful() -> bool:
+    """A ROAN customer script on this runtime (series/ROAN_JOB.json): the source checks stay gates.  Never raises."""
+    try:
+        import adaptation_planner as _ap  # noqa: PLC0415 -- same directory
+        return _ap.fidelity_mode(RUNTIME) == _ap.SCRIPT_FAITHFUL
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def s1_script_pacing(ctx: Ctx, p: Any, *, others_ok: bool) -> tuple[dict[str, Any], list[str]]:
     """SHORT_DRAMA_PACING_V1 at S1: (episode-record row, blockers).  The policy is the default of every contract
     (an explicit ``pacing_policy: OFF`` opts out; a default-policy episode already past a paid stage is
@@ -2431,10 +2440,15 @@ def s1_script_pacing(ctx: Ctx, p: Any, *, others_ok: bool) -> tuple[dict[str, An
         import script_pacing_check as _pace  # noqa: PLC0415 -- same directory
         contract = read_json(p.contract, {}) or {}
         if ctx_craft_profile(ctx) == "BILI_V1":  # CHANGE_SPEC WP1: event cap, source details, reveal fidelity
+            # owner 2026-12-03 (effect over fidelity): source checks are advisories and a reveal may name the
+            # series' own canon -- except on a ROAN customer script (adaptation_planner.fidelity_mode)
+            import adaptation_planner as _ap  # noqa: PLC0415 -- same directory
             report = _pace.evaluate(contract, ctx_language(ctx), in_flight=s1_pacing_in_flight(p),
                                     source_texts=_pace.source_texts_for(contract, RUNTIME, craft_profile="BILI_V1"),
                                     craft_profile="BILI_V1", revision_round=_pace.prior_failing_rounds(
-                                        p.logs / "SCRIPT_PACING_ROUNDS.json", _pace.contract_sha(contract)))
+                                        p.logs / "SCRIPT_PACING_ROUNDS.json", _pace.contract_sha(contract)),
+                                    fidelity=_ap.fidelity_mode(RUNTIME),
+                                    canon_texts=_ap.canon_texts(RUNTIME, p.contract.parent))
         else:
             report = _pace.evaluate(contract, ctx_language(ctx), in_flight=s1_pacing_in_flight(p),
                                     source_texts=_pace.source_texts_for(contract, RUNTIME))
@@ -2579,7 +2593,10 @@ def stage_s1(ctx: Ctx) -> StageResult:
         [VENV, p.gate10, p.writer_manifest, "--warn-is-fail",
          "--out", p.logs / f"{ctx.run_id}_gate10.json"]
         # BILI_V1 (CHANGE_SPEC WP1): a scene with source_detail_ids is sourced; insertions never block
-        + (["--craft-profile", "BILI_V1", "--contract", p.contract] if ctx_craft_profile(ctx) == "BILI_V1" else []),
+        + (["--craft-profile", "BILI_V1", "--contract", p.contract] if ctx_craft_profile(ctx) == "BILI_V1" else [])
+        # owner 2026-12-03 (effect over fidelity): an invented scene is not a failure; a ROAN customer script keeps
+        # the scene-source declaration as a gate
+        + ([] if s1_script_faithful() else ["--advisory"]),
         name="s1_gate10_writer_scene_source_declaration")
     contract_gate = ctx.run(
         [VENV, "-c",

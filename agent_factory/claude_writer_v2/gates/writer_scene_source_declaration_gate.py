@@ -60,11 +60,17 @@ def detail_sourced_scene_ids(manifest: dict, contract: dict | None) -> set:
             if isinstance(r, dict) and r.get("scene_id") and [x for x in r.get("source_detail_ids") or [] if x]}
 
 
-def audit(path: str, craft_profile: str = "", contract_path: str = "") -> dict:
+def audit(path: str, craft_profile: str = "", contract_path: str = "", advisory: bool = False) -> dict:
     d = json.load(open(path, encoding="utf-8"))
     bili = str(craft_profile or "").strip().upper().replace("-", "_") == "BILI_V1"
     if bili:
         return audit_bili_v1(path, d, contract_path)
+    if advisory:
+        # owner 2026-12-03 (effect over fidelity): an invented scene is fine as long as the series' canon holds --
+        # report-only like BILI_V1 (a ROAN customer script runs without --advisory and keeps the gate)
+        rep = audit_bili_v1(path, d, contract_path)
+        rep["craft_profile"] = craft_profile or "LEGACY"
+        return rep
     scenes = [s["scene_id"] for s in d.get("structure", []) if isinstance(s, dict) and "scene_id" in s]
     ep = str(d.get("episode") or "")
     bd = d.get("beat_disposition")
@@ -144,9 +150,11 @@ def main() -> int:
                     help="把 WARN（beat_disposition 无场次落点）也判为失败")
     ap.add_argument("--craft-profile", default="", help="BILI_V1: source_detail_ids count as sourced; report-only")
     ap.add_argument("--contract", default="", help="BILI_V1: the generation contract (scene cards)")
+    ap.add_argument("--advisory", action="store_true",
+                    help="report-only for any profile (owner 2026-12-03: effect over fidelity; not on ROAN scripts)")
     a = ap.parse_args()
 
-    reports = [audit(p, a.craft_profile, a.contract) for p in a.manifests]
+    reports = [audit(p, a.craft_profile, a.contract, a.advisory) for p in a.manifests]
     bad = [r for r in reports if r["status"] == "FAIL" or (a.warn_is_fail and r["status"] == "WARN")]
 
     for r in reports:

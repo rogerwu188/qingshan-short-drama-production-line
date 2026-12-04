@@ -249,13 +249,15 @@ class StructureIntegrityTest(unittest.TestCase):
         self.assertEqual(ssg.check_episode_shot_ids(c)["failures"], [])
 
     def test_source_file_must_be_one_of_the_source_chapters(self):
-        self.assertEqual(ssg.check_source_binding(e24_like())["failures"],
+        # owner 2026-12-03: reported as a warning, never a failure (effect over fidelity)
+        self.assertEqual(ssg.check_source_binding(e24_like())["warnings"],
                          ["SOURCE_FILE_NOT_IN_SOURCE_CHAPTERS:ch0018.md:[21, 22]"])
+        self.assertEqual(ssg.check_source_binding(e24_like())["failures"], [])
         c = e24_like()
         c["source_binding"]["source_file"] = "/x/as_delivered/ch0021.md"
-        self.assertEqual(ssg.check_source_binding(c)["failures"], [])
+        self.assertEqual(ssg.check_source_binding(c)["warnings"], [])
         c["source_binding"]["source_file"] = "/x/E24_NARRATIVE_CANONICAL_v1.md"  # no chapter in the name
-        self.assertEqual(ssg.check_source_binding(c)["failures"], [])
+        self.assertEqual(ssg.check_source_binding(c)["warnings"], [])
 
     def test_schema_validation(self):
         schema = ssg.load_contract_schema()

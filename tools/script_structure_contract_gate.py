@@ -862,8 +862,10 @@ def check_source_binding(contract: dict[str, Any], craft_profile: Optional[str] 
             continue
         if number not in chapters:
             failures.append(f"SOURCE_FILE_NOT_IN_SOURCE_CHAPTERS:{Path(path).name}:{sorted(chapters)[:8]}")
-    return _result(failures, measurements={"declared": True, "source_chapters": sorted(chapters),
-                                           "files": [Path(f).name for f in files if f]})
+    # owner 2026-12-03 (effect over fidelity; series adaptation plan): the binding only picks the text the source
+    # advisories read -- a mismatch is reported, never a failure (the episode may draw on several plan chapters)
+    return _result(warnings=failures, measurements={"declared": True, "source_chapters": sorted(chapters),
+                                                    "files": [Path(f).name for f in files if f]})
 
 
 def _check_source_binding_bili_v1(contract: dict[str, Any]) -> dict[str, Any]:
@@ -888,7 +890,7 @@ def _check_source_binding_bili_v1(contract: dict[str, Any]) -> dict[str, Any]:
         number = _chapter_no(path)
         if number is not None and number not in plan_chapters:
             failures.append(f"SOURCE_FILE_NOT_IN_ADAPTATION_PLAN:{Path(path).name}:{sorted(plan_chapters)[:8]}")
-    return _result(failures, measurements={"declared": True, "authority": "adaptation_plan",
+    return _result(warnings=failures, measurements={"declared": True, "authority": "adaptation_plan",
                                            "source_chapters": sorted(plan_chapters),
                                            "files": [Path(f).name for f in files if f]})
 

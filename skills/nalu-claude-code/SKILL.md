@@ -128,6 +128,8 @@ $NALU_ENGINE_ROOT/.qingshan-venv/bin/python $NALU_ENGINE_ROOT/tools/intake_sourc
 `mkdir -p $NALU_RUNTIME_ROOT/briefs $NALU_ENGINE_ROOT/workflow/claude_writer_agent/scripts`），内容：
 - 原著：`$NALU_RUNTIME_ROOT/sources/<作品>/`（`SOURCE_INDEX.json`、`SOURCE_SELECTION.md`）和本集的起始章节（E02 起取
   `$NALU_ENGINE_ROOT/.qingshan-venv/bin/python $NALU_ENGINE_ROOT/lines/nalu/runtime/tools/script_pacing_check.py coverage` 的 `next_chapter`，没有记录时接上一集结束处）。
+  启用系列级改编大纲的剧（BILI_V1 + SCREENPLAY_V1 默认开；ROAN 客户剧本永远关；线主 2026-12-03）先跑 `lines/nalu/runtime/tools/adaptation_planner.py ensure --episode <EP>`，
+  退出码 0 时本集取材与起始章节按 `adaptation_planner.py entry --episode <EP>` 的大纲条目（原样贴进派单），不按 `next_chapter`（CLAUDE_CODE_PRODUCTION.md §2.0 第 5 条）。
 - **画幅（线主 2026-12-02）**：默认竖屏 9:16。`qingshan.json` `generation.aspect_ratio: "16:9"` 让一部新剧走横屏（仅 MiniMax-H3；成片 1280×720）。
   画幅**按剧锁定**：第一集 S2 写进每集的 `video_model.json`，之后改配置不会改已开工的剧，和本剧不一致的配置会 fail closed（`VIDEO_ASPECT_SERIES_LOCKED`），要换画幅就开新剧运行时。
 - **改编预算（线主 2026-11-22：剧情推进太慢）**：按剧情事件，不按章节——本集覆盖 ≥ max(4, ⌊时长/25⌋) 个剧情事件（115 秒约 4–6 个），
@@ -234,7 +236,7 @@ $P $S/publish_x2creel.py status                           # 本地记录 + X2C �
 一集 `FINAL_CUT_READY` 后，`tick` 自己接续下一集（线主 + 老板 2026-11-10），直到原著改编完或达到线主指定的集数：
 1. 集间升级：`fleet_sync.scripted_update`（self_update → 磁盘 pin 跑 `setup_host.sh`）。
 2. 新开一个 Codex 会话（`start --episode <EP+1>`），附加说明让它先读上一集 `briefs/<EP>_DISPATCH.md`、按同样条款写
-   `briefs/<EP+1>_DISPATCH.md`（集号与上限改成本集，起始章节取 `script_pacing_check.py coverage` 的 `next_chapter`，按 §4 写改编预算），再按 §4 写叙事正典与简报并生产；原著做完或到了指定
+   `briefs/<EP+1>_DISPATCH.md`（集号与上限改成本集，起始章节取 `script_pacing_check.py coverage` 的 `next_chapter`——启用改编大纲的剧改按 `adaptation_planner.py ensure/entry` 的大纲条目——按 §4 写改编预算），再按 §4 写叙事正典与简报并生产；原著做完或到了指定
    集数就写 `series/SERIES_DONE` 并以 `SERIES_DONE` 结束。
 3. 失败（例如上一集没有派单文件）每小时最多重试一次，并以 `AGENT` / `NEXT_EPISODE_<原因>` 交给代理一次：代理按上面第 2 步的
    条款手动写派单后 `codex_production.py start --episode <EP+1> --brief $NALU_RUNTIME_ROOT/briefs/<EP+1>_DISPATCH.md`。

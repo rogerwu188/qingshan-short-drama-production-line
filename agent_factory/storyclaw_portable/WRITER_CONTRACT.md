@@ -114,13 +114,20 @@ writer run; sealed older bytes remain unchanged.
 
 ## Source and manifest requirements
 
-- Every scene in `manifest.structure` must land a real source beat in
-  `beat_disposition`, or be listed in `★authorized_insertions` with its source
-  basis and new-information disclosure.
+- Every scene in `manifest.structure` lands a real source beat in
+  `beat_disposition`, or is listed in `★authorized_insertions` with its source
+  basis and new-information disclosure. Since the line owner's effect-over-fidelity
+  rule (2026-12-02/03) an undeclared invented scene is reported, not failed
+  (`--advisory`); a ROAN customer script (`series/ROAN_JOB.json`) keeps it a gate.
 - The manifest source binding identifies the private intake source/section used;
   it never copies source prose into public state.
-- Dialogue, key quotes, identities, props, locations, causal state changes, and
-  continuity must be traceable to the selected source or an explicit insertion.
+- Identities, props, locations, causal state changes and continuity must be
+  consistent with the series' own canon (series card, registered cast / props /
+  places, who knows what, the previous episode's end state, the episodes of the
+  series adaptation plan already made). Inventions — confrontations, face-slaps,
+  deals, reveals, evidence props — are fine (owner 2026-12-02/03: on-screen effect
+  beats faithfulness to the novel); a ROAN customer script stays faithful to the
+  script's story, cast and dialogue.
 - Character ids are stable within the private series. `canonical_name` and
   `aliases` in `character_entities` are the sole source of canonical-name rules.
 - `writer_selfcheck_seq29.enforced` must be true. S1 runs it against the private
@@ -154,15 +161,23 @@ an episode already past a paid stage that relies on the default is grandfathered
   truths. Declare it in `adaptation_plan`: `{"source_chapters": [N, ...], "plot_events": [{"event", "chapter",
   "shot_id"}], "cut": ["what was cut / merged / compressed"]}`; the manifest's `beat_disposition` still lists every
   source beat (`dropped` / `merged` are valid dispositions). S1 records the chapters in
-  `<runtime>/series/SOURCE_COVERAGE.json`; the next episode starts at its `next_chapter`.
+  `<runtime>/series/SOURCE_COVERAGE.json`; the next episode starts at its `next_chapter` -- unless the series runs
+  the **series adaptation planner** (`lines/nalu/runtime/tools/adaptation_planner.py`, owner 2026-12-03; default on
+  for BILI_V1 + SCREENPLAY_V1, never on a ROAN customer script): a rolling ~10-episode plan
+  (`series/ADAPTATION_PLAN.md`) gives each episode its core conflict, 1–2 reversals, timed payoffs, opening hook,
+  cliffhanger and the source chapters it draws on (merged, skipped, reordered, climaxes pulled forward, inventions);
+  the writer must hit the planned conflict, reversals and cliffhanger and flags a real deviation with
+  `plan_deviation:` in the OUTLINE yaml (the plan is rebuilt from the next episode).
   **Craft profile BILI_V1** (docs/knowledge/CRAFT_PROFILE.md, owner 2026-11-23) replaces the floor with a cap:
   1 main + ≤1 secondary plot event (`plot_events[].role: MAIN|SECONDARY`; more = `ADAPTATION_TOO_DENSE`); take as
   many chapters as those events need (often 1); an event-dense chapter may be split across 2 episodes. Rhythm
-  comes from turns inside the scenes, not from more events. Each `pacing.scene_plan` row lists ≥2
-  `source_detail_ids` (short quotes ≤30 chars of visible source details found in the chapter text); report-style
-  lines ≤20 % (`REPORT_LINES_OVER`); slogans need a source anchor (`SLOGAN_LINE`); a reveal names what the source
-  names (`REVEAL_NAME_NOT_IN_SOURCE`, integrity); up to 2 short source lines per scene may be spoken verbatim when
-  listed in `scene_plan[].source_lines`.
+  comes from turns inside the scenes, not from more events. Each `pacing.scene_plan` row lists the
+  `source_detail_ids` it borrows (short quotes ≤30 chars of visible source details; advisory since 2026-12-03:
+  `SOURCE_DETAIL_*_ADVISORY`, an invented scene may have none); report-style lines ≤20 % (`REPORT_LINES_OVER`);
+  slogan templates are advisory (`SLOGAN_LINE_ADVISORY`); a reveal names what the series' canon names -- the source
+  or the series card / registered cast / plan (`REVEAL_NAME_NOT_IN_SOURCE`, integrity); up to 2 short source lines
+  per scene may be spoken verbatim when listed in `scene_plan[].source_lines`. A ROAN customer script keeps the
+  source details (≥2 per scene, found in the script), the slogan anchor and the source-only reveal check as before.
 - **Beat structure.** Cold-open conflict in the first 3 s (`pacing.hook.at_seconds` <= 3). An escalation, reversal
   or reveal every ~20–30 s — humiliation then payback, a secret revealed, a power shift, a slap or confrontation, a
   romantic-tension spike, a threat confirmed — listed in `pacing.beat_sheet` (`[{"shot_id", "type":
@@ -225,7 +240,8 @@ an episode already past a paid stage that relies on the default is grandfathered
     person who is only mentioned); a listener is never the speaker (`CHARACTER_ENTITY_CONTRACT_FAIL`).
   - **Shot ids, source and schema:** every `*shot_id` is this episode's unless the row is marked `"carry_in": true`
     or names its `episode` (a recap, a prop acquired earlier); write this episode's transitions, never copy another
-    episode's rows; `source_binding.source_file` is one of `source_binding.source_chapters`; the contract validates
+    episode's rows; `source_binding.source_file` is one of `source_binding.source_chapters` (a warning since
+    2026-12-03); the contract validates
     against `agent_factory/claude_writer_v2/schemas/generation_contract.schema.json`
     (`SCRIPT_STRUCTURE_CONTRACT_FAIL:FOREIGN_EPISODE_SHOT_ID / SOURCE_FILE_NOT_IN_SOURCE_CHAPTERS / SCHEMA_INVALID`).
   - **Per-scene place, sound and axis — no series boilerplate.** Each scene gets its own `location_id`, its own

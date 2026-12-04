@@ -8,6 +8,11 @@ An episode is allocated by plot events (1 main + <= 1 secondary), not by chapter
 the scenes.  Source detail is kept, report-style lines are capped, slogans need a source anchor and a reveal must
 name what the source names.
 
+Fidelity (owner 2026-12-02/03, effect over fidelity): by default (``fidelity=CANON``) the source-anchored codes
+SOURCE_DETAIL_MISSING / SOURCE_DETAIL_NOT_IN_SOURCE / SLOGAN_LINE are advisories (``<CODE>_ADVISORY`` warnings) and a
+reveal may name what the series' own canon names; a ROAN customer script (``fidelity=SCRIPT_FAITHFUL``) keeps them
+as listed below.
+
 Taste codes (the bounded REVISE loop of script_pacing_check, admitted after MAX_REVISIONS):
 
   ADAPTATION_TOO_DENSE:<n>>2          more than 2 plot events, or more than 1 MAIN / 1 SECONDARY
@@ -356,7 +361,7 @@ def reveal_shots(contract: dict[str, Any]) -> set[str]:
 
 
 def reveal_failures(contract: dict[str, Any], lines: list[dict[str, Any]], source: str,
-                    language: str) -> tuple[list[str], list[dict[str, Any]]]:
+                    language: str, canon: str = "") -> tuple[list[str], list[dict[str, Any]]]:
     """(codes, checked rows).  A reveal line = tagged (``beat_role: REVEAL``, ``[揭示]``, a REVEAL beat) or, in zh,
     a spoken identity reveal 「你是……X」 whose X carries a character name or a title.  Every name the reveal speaks
     must occur, as spoken, in the adapted source text.  No source text = nothing checked."""
@@ -378,7 +383,9 @@ def reveal_failures(contract: dict[str, Any], lines: list[dict[str, Any]], sourc
             phrases += [n for n in names if n in ln["text"] and not any(n in p for p in phrases)]
         if not phrases:
             continue
-        missing = [p for p in phrases if norm(p) and norm(p) not in source]
+        # owner 2026-12-03 (effect over fidelity): a name the series' own canon already uses (series card, cast,
+        # plan, earlier outlines) is consistent too -- only a name neither the source nor the canon knows is wrong
+        missing = [p for p in phrases if norm(p) and norm(p) not in source and not (canon and norm(p) in canon)]
         checked.append({"shot_id": ln["shot_id"], "phrases": phrases, "missing": missing, "tagged": tagged})
         codes += [f"REVEAL_NAME_NOT_IN_SOURCE:{ln['shot_id']}:{p}" for p in missing]
     return list(dict.fromkeys(codes)), checked
@@ -450,13 +457,24 @@ def source_texts(contract: dict[str, Any], runtime_root: Path | None) -> list[st
 
 
 # --------------------------------------------------------------------------- the check
+FIDELITY_CANON, FIDELITY_SCRIPT = "CANON", "SCRIPT_FAITHFUL"
+
+
 def check(contract: dict[str, Any], language: str, scene_ids: list[str], source_texts_: list[str] | None, *,
-          revision_round: int = 0) -> dict[str, Any]:
+          revision_round: int = 0, fidelity: str = FIDELITY_CANON, canon_texts: list[str] | None = None
+          ) -> dict[str, Any]:
     """{failures (taste), warnings, integrity, metrics}.  ``revision_round``: failing scripts the writer already
-    revised (0 = first evaluation; slogans are advisory then).  Never raises."""
+    revised (0 = first evaluation; slogans are advisory then).
+
+    ``fidelity`` (owner 2026-12-02/03, effect over fidelity): ``CANON`` (default) -- source details and slogan
+    anchors are advisories (``*_ADVISORY`` warnings), a reveal may name what the source OR the series' own canon
+    (``canon_texts``: series card, cast, plan, outlines) names; ``SCRIPT_FAITHFUL`` (a ROAN customer script) keeps
+    the source checks as before.  Never raises."""
     try:
         contract = contract if isinstance(contract, dict) else {}
         source = joined_source(source_texts_)
+        faithful = str(fidelity or "").upper() == FIDELITY_SCRIPT
+        canon = "" if faithful else joined_source(canon_texts)
         failures: list[str] = []
         warnings: list[str] = []
         ev = event_allocation(contract)
@@ -467,8 +485,12 @@ def check(contract: dict[str, Any], language: str, scene_ids: list[str], source_
         if ev["role_missing"]:
             warnings.append(f"PLOT_EVENT_ROLE_MISSING:{ev['role_missing']}")
         details = source_details(contract, scene_ids, source)
-        failures += [f"SOURCE_DETAIL_MISSING:{sid}" for sid in details["missing"][:8]]
-        failures += [f"SOURCE_DETAIL_NOT_IN_SOURCE:{q}" for q in details["not_in_source"][:8]]
+        detail_codes = ([f"SOURCE_DETAIL_MISSING:{sid}" for sid in details["missing"][:8]]
+                        + [f"SOURCE_DETAIL_NOT_IN_SOURCE:{q}" for q in details["not_in_source"][:8]])
+        if faithful:
+            failures += detail_codes
+        else:
+            warnings += [c.replace(":", "_ADVISORY:", 1) for c in detail_codes]
         warnings += [f"SOURCE_DETAIL_TOO_LONG:{q}" for q in details["too_long"][:4]]
         if not source:
             warnings.append("SOURCE_TEXT_UNAVAILABLE")
@@ -478,14 +500,18 @@ def check(contract: dict[str, Any], language: str, scene_ids: list[str], source_
             failures.append(f"REPORT_LINES_OVER:{round(rep['share'] * 100)}%")
         slogans = slogan_lines(contract, lines, language)
         codes = [f"SLOGAN_LINE:{s['shot_id']}" for s in slogans[:8]]
-        (failures if revision_round >= 1 else warnings).extend(codes)
-        integrity, reveals = reveal_failures(contract, lines, source, language)
+        if faithful:
+            (failures if revision_round >= 1 else warnings).extend(codes)
+        else:  # the anchor is a source anchor: advisory under the effect-over-fidelity rule
+            warnings.extend(c.replace(":", "_ADVISORY:", 1) for c in codes)
+        integrity, reveals = reveal_failures(contract, lines, source, language, canon)
         doctor = script_doctor(contract, lines, language)
         warnings += doctor["warnings"]
         return {"schema": SCHEMA, "failures": failures, "warnings": warnings, "integrity": integrity[:8],
                 "metrics": {"events": ev, "source_details": details, "report_lines": rep, "script_doctor": doctor,
                             "slogans": slogans[:8], "reveals": reveals[:8], "revision_round": revision_round,
-                            "source_chars": len(source)}}
+                            "source_chars": len(source), "fidelity": FIDELITY_SCRIPT if faithful else FIDELITY_CANON,
+                            "canon_chars": len(canon)}}
     except Exception as exc:  # noqa: BLE001 -- a check must never break S1
         return {"schema": SCHEMA, "failures": [], "warnings": [f"BILI_CHECK_ERROR:{type(exc).__name__}"],
                 "integrity": [], "metrics": {}}
@@ -676,8 +702,8 @@ FIXES = {
                          "a question, a threat with a prop), or show it; tag a deliberate one (交代)",
     "SLOGAN_LINE": "no oath / threat templates the source does not carry: sharpen an attitude the source already "
                    "has (anchor it in the scene's source_detail_ids / source_lines) or cut the line",
-    "REVEAL_NAME_NOT_IN_SOURCE": "a reveal must say what the source says: use the name / title the source chapter "
-                                 "speaks at that reveal (integrity)",
+    "REVEAL_NAME_NOT_IN_SOURCE": "a reveal must name what the series' canon names: the name / title the source "
+                                 "chapter or the series card / registered cast already uses (integrity)",
     # script-doctor advisories (warnings, never blocking)
     "DOCTOR_FIRST_HIT_LATE": "open on the abnormal event: the first attack / reveal / turn inside the first ~8 s; "
                              "the opening beat runs abnormal event -> immediate goal -> deadly rule -> time-limited "

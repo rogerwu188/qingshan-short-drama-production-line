@@ -76,7 +76,10 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
 位置，不跑 `storyclaw_writer_workflow.py begin/finalize`（那是 StoryClaw 私有项目的封缄路径，见 WRITER_CONTRACT.md `--writer codex`）。
 1. 先读：`agent_factory/claude_writer_v2/templates/NARRATIVE_CANONICAL.template.md`、`agent_factory/storyclaw_portable/WRITER_CONTRACT.md`
    （来源与 manifest 规则）、H3 改编指南 `docs/knowledge/H3_SCRIPT_ADAPTATION_GUIDE.md`（有就读）——**先读 §0：改编成观众看得懂的视频，不是逐句搬原著**（检验：关掉原著只看镜头和台词，每场能说出发生了什么；线主 2026-11-02）、派单里的 `SOURCE_SELECTION.md`
-   和本集章节（`sources/<作品>/<SOURCE_INDEX.json 的 canonical_reading_script>/chNNNN.md`）。只按原文改编，原文缺的不凭记忆补写（指不编造原著没有的剧情事实；为了节奏的删减、合并、压缩、调序和衔接动作是改编，派单写了 `pacing_policy: SHORT_DRAMA_PACING_V1` 时必须做，见第 5 条）。
+   和本集章节（`sources/<作品>/<SOURCE_INDEX.json 的 canonical_reading_script>/chNNNN.md`）。**成片效果高于忠实原著**（线主 2026-12-02/03）：原著是素材不是剧本——删减、合并、压缩、调序、把后面的高潮提前、补写原著没有的对峙/打脸/交易/揭穿/道具都可以，
+只要和本系列自己的正典连续（SERIES_CARD、已登记的人物/道具/地点、关系与「谁知道什么」、上一集结尾、改编大纲里已拍完的集），一个都不能矛盾；不要凭记忆补写别处的原著情节冒充本集素材。
+派单里有「本集改编大纲」（系列级改编规划，见第 5 条）时照它写：必须打到大纲的核心冲突、反转和结尾钩子，场内怎么演由你发挥。
+**例外：ROAN 客户剧本**（运行时有 `series/ROAN_JOB.json`）故事、人物、台词以客户剧本为准，不发明剧情、不增删人物；你负责怎么拍（分场、动作、节奏），S1 的原著细节检查照旧是改稿要求。
    开工提示末尾若有「本集导演经验」一节（集体知识库，2026-11-16）：写派单、正典、四层和每个镜头的 prompt_spec 前先读完，
    打开其中的 S1 知识简报（`<EP>_KNOWLEDGE_BRIEFING_SHORT.md`，见 §0.1）；导演规则照写（与线主派单冲突时以派单为准），「参考写法」只学结构与分寸，不抄内容、不沿用角色A/B。
    开工提示里的「NALU 成片标准 v1」一节（线主 2026-11-17）是写作自查清单：写四层和 prompt_spec 时逐条对照，爽点镜/反应镜填 `prompt_spec.beat_role`；
@@ -107,15 +110,27 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
      从派单起始章往后需要几章就取几章（通常 2–5 章）；一章就能凑够的少见，凑不够就继续往后读。
      **craft_profile BILI_V1 的系列（docs/knowledge/CRAFT_PROFILE.md；线主 2026-11-23）改为**：一集 1 个主事件 + ≤1 个次事件；需要几章取几章（常常 1 章）；事件密集的章可拆成 2 集。
      节奏靠场内转折（策略变化、揭示、反转），不靠加事件；`plot_events` 每项标 `role: MAIN|SECONDARY`（超过 = `ADAPTATION_TOO_DENSE`）；
-     `pacing.scene_plan` 每场 `source_detail_ids` ≥2 条原著可见细节短引文（≤30 字，须在原文里找得到）；交代型台词 ≤20%（`REPORT_LINES_OVER`，
-     刻意的交代标 `(交代)`）；原著没有的口号/狠话要有本场原著锚点（`SLOGAN_LINE`）；揭示台词的名字/称号必须和原文一致
+     `pacing.scene_plan` 每场 `source_detail_ids` 写本场借用的原著可见细节短引文（≤30 字；线主 2026-12-03 起只作提示 `SOURCE_DETAIL_*_ADVISORY`，发明的场可以没有）；交代型台词 ≤20%（`REPORT_LINES_OVER`，
+     刻意的交代标 `(交代)`）；口号/狠话模板只提示（`SLOGAN_LINE_ADVISORY`），能删就删；揭示台词的名字/称号必须和正典一致——原著或本系列已用的名字（SERIES_CARD、已登记人物、改编大纲）
      （`REVEAL_NAME_NOT_IN_SOURCE`，完整性问题，回到你改稿）；每场可照用 ≤2 句原著短台词（zh ≤12 字），列进 `scene_plan[].source_lines`。
+     ROAN 客户剧本（`series/ROAN_JOB.json`）例外：`source_detail_ids` ≥2 条且须在剧本原文里找得到、口号要有剧本锚点、揭示名字与剧本一致，照旧是改稿要求。
      旧的「一集一章、每拍落地、key_quote 逐字」不再适用。
      **授权你改写原著**：删掉过场、寒暄、重复说明和次要人物，合并场次，压缩时间，为了钩子调整顺序，补写衔接动作；
      只保留关键剧情事实和人物真相（谁对谁做了什么、秘密是什么、关系怎么变）。删掉的写进 `adaptation_plan.cut`。
      合同顶层 `adaptation_plan`：`{"source_chapters": [本集用到的章节号], "plot_events": [{"event": "一句话", "chapter": N, "shot_id": "落点镜"}], "cut": ["删/并/压了什么"]}`；
-     manifest `beat_disposition` 照常逐拍申报（删的拍写 `dropped`、并的写 `merged`）。S1 把章节记进 `$NALU_RUNTIME_ROOT/series/SOURCE_COVERAGE.json`，下一集从 `next_chapter` 接着取
+     manifest `beat_disposition` 照常逐拍申报（删的拍写 `dropped`、并的写 `merged`；发明的场不算失败，只记提示）。S1 把章节记进 `$NALU_RUNTIME_ROOT/series/SOURCE_COVERAGE.json`
      （`$P $T/script_pacing_check.py coverage` 查看）。
+   - **系列级改编大纲（ADAPTATION_PLANNER，线主 2026-12-03；BILI_V1 的 Opus 剧本格式系列默认开，`qingshan.json` `project.adaptation_planner: false` 关；ROAN 客户剧本永远关）**：
+     不再「一集接着下一章往下改」（0899 E24 一整集只是谈铺面租约）。派单前先跑 `$P $T/adaptation_planner.py ensure --episode <EP>`：
+     没有大纲（新剧，或中途接入的线从下一集起）、大纲只剩 ≤2 集、或上一集标了偏离时，它用全书梗概（每章一段，gpt-6-luna，缓存在
+     `sources/<作品>/SYNOPSIS.json`）+ 系列正典 + 接下来约 3–8 万字的原著窗口，请 Opus 写接下来约 10 集的大纲
+     （`series/ADAPTATION_PLAN.md` / `.json`：每集核心冲突、1–2 个反转、带时间的爽点、3/10 秒开场钩子、结尾钩子与下一集怎样兑现、用作素材的原著章节；
+     可以合并、跳过、调序、提前高潮、发明对峙/交易/揭穿），积分记 `llm_planner`（每次规划 ≤40）。约 5–15 分钟，被超时打断就原样再跑（退出码 11），不会重复付费。
+     退出码 0：派单的起始章节与取材**按大纲**——把 `$P $T/adaptation_planner.py entry --episode <EP>` 的输出原样放进派单，
+     本集用的原著章节就是大纲条目的 `source.chapters`（不再是「只用第 N 章」）；Opus 写手不带 `--chapters` 时自动取这些章。
+     退出码 3（本运行时关闭）/ 10（规划失败）：照旧从 `coverage` 的 `next_chapter` 取材；退出码 4：原著已用完，按 §8 / SERIES_DONE 处理。
+     写手可以在集内调整，但必须打到大纲的冲突、反转和结尾钩子；确实要偏离（大纲与正典矛盾等）就在 OUTLINE 的 yaml 里写 `plan_deviation: …`
+     （或 `$P $T/adaptation_planner.py flag --episode <EP> --reason "…"`），下一集起自动重做大纲。`coverage` 里的 `plan` 一节显示大纲位置。
    - **节拍结构**：第一镜 0–3 秒就是冲突（羞辱、对峙、揭示、危险正在发生，`pacing.hook.at_seconds` ≤ 3）；之后每 20–30 秒一次升级/反转/揭示
      （爽点：受辱→回击、秘密曝光、权力翻转、打脸/当面对质、感情张力骤升、威胁升级），写进 `pacing.beat_sheet`：
      `[{"shot_id": "爽点镜", "type": "HUMILIATION_PAYBACK|IDENTITY_REVEAL|POWER_SHIFT|SECRET_REVEALED|THREAT_ESCALATION|CONFRONTATION|ROMANTIC_SPIKE|REVERSAL|DISCOVERY", "setup_shot_id": "铺垫镜"}]`，
@@ -142,7 +157,7 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
    - **S1 结构完整性（不是口味，不会自动放行；1101 E24 2026-11-23）**：S1 报 `SCRIPT_INTEGRITY_REVISE:round=n/4` 时同样是给你的免费改稿要求——
      按 `agent_factory/storyclaw_portable/WRITER_CONTRACT.md`「S1 structural integrity」一节改叙事正典和四层再重跑 S1：时长 ≥ 简报 target_seconds × 0.85
      （`SCRIPT_TOO_SHORT`）；动作碰到的人都在该镜 cast 里（或声明画外），互动镜 target ≠ 主体；所有 `CHAR-*` 都在 character_entities 里定义；
-     shot_id 只用本集的（跨集要标 `carry_in`），转场行自己写不抄旧集；source_file 属于 source_chapters；每场自己的地点/环境声/轴线/scene_plan，不写系列模板句；
+     shot_id 只用本集的（跨集要标 `carry_in`），转场行自己写不抄旧集；source_file 属于 source_chapters（2026-12-03 起只提示）；每场自己的地点/环境声/轴线/scene_plan，不写系列模板句；
      CU+MCU ≤ 80 %，两人以上的场至少两个双人/群像镜头（说话单元可用过肩后脑勺的听者，说话的仍只有一人）。同一份剧本重跑不算一轮；
      4 轮仍不完整则引擎记录 `SCRIPT_INTEGRITY_ADMITTED_AFTER_EXHAUSTION:<codes>`（S1 结果、CHECKPOINT、STATUS.md）后自动放行，不停线、不报 BLOCKED。
 避开已知坑：首帧要看得见的道具别设计成「从怀里掏出」；古装灯写「无罩敞口油盏」；每个说话角色男女/音色要能区分；不写全黑画面。
@@ -530,7 +545,8 @@ HopsAPI 图片任务成批以 `status 3 / code 424 "Provider error (request id: 
 4. 提示词变了 → 整批提示词重新审（prompt batch 回执），再按正常 S5 走（探针任务 → 整批）。旧的已绑定失败事务不动，新请求是新指纹，不会重复 POST。
 
 ## 8. 连续产剧：E02 及以后
-编排代理在上一集 `FINAL_CUT_READY` 后为下一集派单（起始章节、改编预算与沿用的简报条款），再新开一个你的会话。起始章节取 `script_pacing_check.py coverage` 的 `next_chapter`（没有记录时接上一集派单的结束章），取多少章由本集剧情事件预算决定（§2.0 第 5 条）。每集都是独立会话，按本合同从 §2.0 开始，另外：
+编排代理在上一集 `FINAL_CUT_READY` 后为下一集派单（起始章节、改编预算与沿用的简报条款），再新开一个你的会话。起始章节取 `script_pacing_check.py coverage` 的 `next_chapter`（没有记录时接上一集派单的结束章），取多少章由本集剧情事件预算决定（§2.0 第 5 条）；
+启用了系列级改编大纲的剧（§2.0 第 5 条 ADAPTATION_PLANNER）改为先跑 `adaptation_planner.py ensure`，本集取材按大纲条目，不按 `next_chapter`。每集都是独立会话，按本合同从 §2.0 开始，另外：
 - 叙事正典开头承接上一集结尾状态；读上一集的 `<EP-1>_GENERATION_CONTRACT_v1.json` 末镜 `completion_state`，本集首镜 `entry_state` 与之一致。
 - 角色沿用：已出现的角色用**同一个** `character_id` / 名字 / 服装文字（逐字复制上一集合同里的 `character_entities` 行与 `wardrobe_garments`），
   只给新角色起新 ID。复用角色的身份牌与配音在 `runtime/asset_library.json`、`runtime/voice_registry.json` 里是 LOCKED，S3/S4 会自动跳过，不要重做。
