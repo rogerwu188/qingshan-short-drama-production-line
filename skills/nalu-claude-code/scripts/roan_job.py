@@ -202,7 +202,8 @@ def order_extras(payload: dict[str, Any]) -> dict[str, Any]:
     if isinstance(payload.get("ad"), dict):
         try:
             ad = json.loads(json.dumps(payload["ad"]))
-            if len(json.dumps(ad)) <= 20000:
+            # measured as UTF-8 (an escaped CJK char is 6 bytes): 120 episodes x (2 products + SD-AD-4 lines) fit
+            if len(json.dumps(ad, ensure_ascii=False).encode()) <= 400000:
                 out["ad"] = ad
         except (TypeError, ValueError):
             pass

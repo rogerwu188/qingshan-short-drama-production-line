@@ -109,6 +109,33 @@ class PlanTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"NALU_ROAN_AD": "0"}):
             self.assertIsNone(ra.ad_segment(job, "E01"))
 
+    def test_sku_by_placement_gives_each_ad_its_own_product(self):
+        mid_sku, end_sku = {"name": "宠物梳"}, {"name": "加湿器"}
+        seg = {"room_code": "1092", "sku": end_sku, "sku_by_placement": {"mid": mid_sku, "end": end_sku}}
+        s = ra.ad_segment({"ad": ad(segments_by_episode={"E01": seg})}, "E01")
+        self.assertEqual((ra.placement_sku(s, "mid"), ra.placement_sku(s, "end")), (mid_sku, end_sku))
+        # null = that ad has no product card; a placement it does not list falls back to sku
+        seg = {"room_code": "1092", "sku": end_sku, "sku_by_placement": {"mid": None}}
+        s = ra.ad_segment({"ad": ad(segments_by_episode={"E01": seg})}, "E01")
+        self.assertEqual((ra.placement_sku(s, "mid"), ra.placement_sku(s, "end")), (None, end_sku))
+        seg = {"room_code": "1092", "sku": None, "sku_by_placement": {"mid": mid_sku, "end": None}}
+        s = ra.ad_segment({"ad": ad(segments_by_episode={"E01": seg})}, "E01")
+        self.assertEqual((ra.placement_sku(s, "mid"), ra.placement_sku(s, "end")), (mid_sku, None))
+        # the old sku alone: both ads (SD-AD-3), and the spec of an SD-AD-3 order is unchanged
+        seg = {"room_code": "1092", "sku": end_sku}
+        s = ra.ad_segment({"ad": ad(segments_by_episode={"E01": seg})}, "E01")
+        self.assertEqual((ra.placement_sku(s, "mid"), ra.placement_sku(s, "end")), (end_sku, end_sku))
+        self.assertNotIn("sku_by_placement", s)
+
+    def test_big_ad_payload_is_kept(self):
+        seg = {"room_code": "1092", "room_id": "room-" + "a" * 36,
+               "sku": {"name": "圆柄宠物梳" * 4, "image": {"url": "https://x.test/" + "a" * 200, "sha256": "a" * 64,
+                                                      "ext": "webp"}},
+               "lines": {"mid": "想" * 30, "end": "第 7 集之前，来直播间找我。" * 2}}
+        seg["sku_by_placement"] = {"mid": seg["sku"], "end": seg["sku"]}
+        big = ad(ad_version=3, segments_by_episode={f"E{n:02d}": seg for n in range(1, 121)})
+        self.assertEqual(rj.order_extras({"ad": big})["ad"], big)
+
     def test_host_photo_is_the_host_never_anyone_else(self):
         with tempfile.TemporaryDirectory() as d:
             a, b = _write(Path(d) / "a.jpg"), _write(Path(d) / "b.jpg")
@@ -201,6 +228,19 @@ class RenderTest(unittest.TestCase):
             again = ra.render(self.cp, self.job, "E01", self.cut)
             self.assertTrue(again.get("cached"))
             self.assertEqual(ra.cached(self.cp, self.job, "E01", self.cut)["out"], rec["out"])
+
+    def test_mid_and_end_ads_show_their_own_products(self):
+        img = _photo(Path(self._tmp.name) / "sku.png").read_bytes()
+        image = {"url": "https://x.test/s.png", "sha256": hashlib.sha256(img).hexdigest(), "ext": "png"}
+        self.job["ad"] = ad(segments_by_episode={"E01": {
+            "room_code": "1092", "sku": {"name": "End Lamp", "image": image},
+            "sku_by_placement": {"mid": {"name": "Mid Comb", "image": image}, "end": None}}})
+        with mock.patch.dict(os.environ, {"NALU_WORK_ROOT": str(self.work)}):
+            rec = ra.render(self.cp, self.job, "E01", self.cut, opener=lambda url, cap: img)
+        self.assertEqual(rec["status"], "APPLIED", rec.get("error"))
+        self.assertEqual((rec["mid"]["sku"], rec["end"]["sku"]), ("Mid Comb", None))
+        self.assertEqual(rec["copy"]["mid"]["texts"]["sku"], "Mid Comb")
+        self.assertEqual(rec["copy"]["end"]["texts"]["sku"], "")
 
     def test_no_host_photo_fails_without_raising(self):
         self.job["cast_files"] = [{"order": 1, "file": "/nope.png"}]
