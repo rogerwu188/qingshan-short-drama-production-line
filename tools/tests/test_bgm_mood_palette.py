@@ -250,7 +250,8 @@ class VariantRotationTests(unittest.TestCase):
         self.assertNotEqual(e1[0], e2[0])
         self.assertNotEqual(e2[0], e3[0])
         self.assertEqual(e1, e4)                                   # (4 - 1) % 3 == 0
-        self.assertEqual(e1[0], palette["families"]["ancient_cn"]["moods"]["tension"][0])
+        self.assertEqual(e1[0], bgm_default.apply_family_rules(palette["families"]["ancient_cn"]["moods"]["tension"][0],
+                                                              palette, "ancient_cn"))
         self.assertEqual(bgm_default.mood_brief(palette, "ancient_cn", "tension", 23)[1], 1)
 
     def test_cache_keys_are_per_variant(self) -> None:

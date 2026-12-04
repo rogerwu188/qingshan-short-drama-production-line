@@ -370,6 +370,7 @@ $P $T/record_paid_production_order.py --orders $NALU_RUNTIME_ROOT/runtime/SUPERV
    想自己定配乐节点就写 `{"mode":"SELECTIVE","cues":[...]}`；确实不要配乐才写 `"NONE"`。
    - 编剧自写 `audio_contract.bgm` 时（线主 2026-10-23，城市实验 E03 只配了第 3 场）：cue 在开场钩子之后进入一次、持续到全集结尾（整集铺底，淡入淡出），绝不只配某一场；拿不准就不写 bgm，让本线默认规则生效。
    - 仅 BILI_V1 且开了 `bgm_mood_cues` 的系列：不写 bgm，在 `pacing.scene_plan[]` 每场写 `mood`（只用 tender / comic_bounce / heartbreak / tension / triumph / mystery / oppressive / grief_anger / relief / scheming / romance_tension；可选 `music_stop: true`），默认变成每集 2–3 条情绪 cue；配器按系列风格家族（古风/都市/悬疑/仙侠/英文）自动统一，每个情绪 2–3 个变体按集号轮换；每个变体的来源按系列缓存，只付一次。
+   - 配器按系列风格家族（线主 2026-12-04，焚骨宴 E01 配成了西式弦乐+钢琴）：不论开没开 `bgm_mood_cues`，古代/宫斗/宅斗/侯府系列（ancient_cn）与仙侠系列的默认配乐都只用古筝、琵琶、二胡、箫、笛、古琴和中国打击乐，明确不用钢琴、不用西式管弦弦乐作主奏；悬疑只是古风里的一种情绪，不换成西式悬疑配器。编剧自写 cue 的 `brief` 也照此写配器（违背的会记进 `<EP>_BGM_INSTRUMENT_AUDIT.json`）。系列家族锁在 `<RUNTIME>/series/bgm/STYLE_FAMILY.json`（有系列 scope 时在 `sources/<scope>/bgm/`），可用 `qingshan.json` 的 `project.bgm_style_family` 覆盖。
 5. 直接进入 S3，不等任何确认。
 
 ## 4. S3→S7（每次 exit=4 = 有审核请求）
