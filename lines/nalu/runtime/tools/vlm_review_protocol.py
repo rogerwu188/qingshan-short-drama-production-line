@@ -212,7 +212,9 @@ QUESTIONNAIRES: dict[str, dict[str, dict[str, Any]]] = {
         "no_freeze_reset_or_replay_cue": {
             "enum": PF, "maps_to": ["ACTION-SHOT-DESIGN-AND-STATE-HANDOFF"],
             "question": "Is the frame a genuine single-beat start (no mid-action freeze, no "
-                        "reset to a previous state, no replay of an earlier beat)?"},
+                        "reset to a previous state, no replay of an earlier beat)?  An entry_state "
+                        "that is itself an action-match moment (动作进行中 / 承上一拍动作) is the "
+                        "start: showing exactly that moment PASSES."},
         "no_p0_defect_present": {
             "enum": PF, "maps_to": ["DEFECT-TIER-TOLERANCE"],
             "question": "Is the frame free of any P0 defect (wrong person, wrong place, "

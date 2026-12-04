@@ -843,6 +843,24 @@ def _entry_leaks(entry: str, completion: str, primary: str) -> bool:
     return any(p in entry for part in parts for p in {part, part.rstrip("。")} if p)
 
 
+def _owner_led(cast: Any, cid: str, text: str) -> str:
+    """``text`` opened by its owner's name -- unless it already opens with a character's name (its own, or
+    the one the writer's 听= note is really about: 「赵六」 + 「刘嬷嬷低头看了她一眼」)."""
+    text = _clean(text)
+    if any(text.startswith(label) for label, _ in cast.labels):
+        return text
+    return f"{cast.name(cid)}{text}"
+
+
+def _state_owner(cast: Any, text: str, default: str) -> str:
+    """The character a state sentence is about: the one it opens with, else ``default``."""
+    body = re.sub(r"^(?:收在动作中|动作进行中|承上一拍动作|承上一拍|开场)[：:]", "", _clean(text))
+    for label, cid in cast.labels:  # longest label first
+        if body.startswith(label):
+            return cid
+    return default
+
+
 def _sentence(text: str) -> str:
     text = _clean(text)
     return text if re.search(r"[。！？…!?.]$", text) else text + "。"
@@ -1778,15 +1796,24 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                          f"承上一拍：{prev_completion}")
                 sources["entry_state"] = "carried"
             if own_actions or (action_texts and not speaking):
-                completion = _sentence((own_actions or sh["actions"])[-1]["text"])
+                last_action = (own_actions or sh["actions"])[-1]
+                completion = _sentence(last_action["text"])
+                completion_owner = last_action.get("subject") or (speaker if own_actions else subject)
                 sources["completion_state"] = AUTHORED
             elif sh["reactions"]:
-                completion = _sentence(f"{cast.name(sh['reactions'][-1]['who_id'])}{sh['reactions'][-1]['text']}")
+                # a reaction text (an @演 听= note above all) usually already opens with its owner's name:
+                # prefixing it again wrote 「阿拾阿拾背对着门…」 (焚骨宴 E01 S04-01, 2026-12-04)
+                last_reaction = sh["reactions"][-1]
+                completion = _sentence(_owner_led(cast, last_reaction["who_id"], last_reaction["text"]))
+                completion_owner = last_reaction["who_id"]
                 sources["completion_state"] = AUTHORED
             else:
                 said = line if len(line) <= 16 else line[:15] + "…"
                 completion = f"{cast.name(speaker)}说完「{said}」，{listener_name or '对方'}还没有接话"
+                completion_owner = speaker
                 sources["completion_state"] = FALLBACK
+            # the completion sentence belongs to whoever it opens with, never to the shot's subject by default
+            completion_owner = _state_owner(cast, completion, completion_owner)
             if sources["entry_state"] == AUTHORED and _entry_leaks(entry, completion, primary):
                 # The scene's opening action is this shot's own action: quoting it as the frozen entry would
                 # leak the completion / primary action into the S5 keyframe (COMPLETION_STATE_LEAK).  The
@@ -1879,7 +1906,9 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             else:
                 target = SILENT_SECONDS
             dims = _dims(action_texts, speaking)
-            entity_states = {cid: (completion if cid == subject else f"{cast.name(cid)}在{piece}旁")
+            # each visible entity gets only a state that is its own: the completion goes to the entity it names
+            # (a listener's 听= reaction was attached to the speaker as 「CHAR-LIUMAMA=阿拾…」, 焚骨宴 E01 S04-01)
+            entity_states = {cid: (completion if cid == completion_owner else f"{cast.name(cid)}在{piece}旁")
                              for cid, _ in visible}
             presence = {cid: "VISIBLE_AND_IDENTITY_LOCKED" for cid, _ in visible}
             if offscreen_speaker:
