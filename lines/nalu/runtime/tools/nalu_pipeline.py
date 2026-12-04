@@ -17462,5 +17462,27 @@ def main(argv: list[str] | None = None) -> int:
     return int(args.func(args) or 0)
 
 
+def script_entry(argv: list[str]) -> int:
+    """The command-line entry.  ``run`` survives the caller (pipeline_run_guard: cluster 2 …0301 E01 2026-12-04, the
+    producer's turn end killed S7 mid subtitle burn) and never overlaps a live run of the same stages."""
+    if argv and argv[0] == "run" and os.geteuid() != 0:
+        import pipeline_run_guard as _guard
+        try:
+            ns = build_parser().parse_args(argv)
+        except SystemExit as exc:
+            return int(exc.code or 0)
+        span = (ns.from_stage, ns.until)
+        clash = _guard.overlapping([r for r in _guard.live_runs(RUNTIME, ns.episode)
+                                    if int(r.get("pid") or 0) != os.getpid()], _guard.stage_span(*span))
+        if clash is None and _guard.should_detach(argv):
+            return _guard.detach_and_relay(str(Path(__file__).resolve()), argv, ns.episode, runtime=RUNTIME)
+        if clash is None:
+            clash = _guard.register(RUNTIME, ns.episode, *span)
+        if clash is not None:
+            print("\n".join(_guard.refusal_lines(ns.episode, clash)), flush=True)
+            return _guard.EXIT_IN_FLIGHT
+    return main(argv)
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(script_entry(sys.argv[1:]))

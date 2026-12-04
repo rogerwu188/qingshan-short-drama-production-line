@@ -52,7 +52,7 @@ _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))
 import nalu_media_tools as _media
 import lang_profile as _lang
 
-import argparse, difflib, json, math, re, subprocess, sys
+import argparse, difflib, json, math, os, re, subprocess, sys
 from pathlib import Path
 
 # Prefer clearing a cut only when the measured speech leaves room for it.
@@ -950,7 +950,7 @@ def main() -> int:
            "-filter_complex", ";".join(chain) if chain else "null", "-map", last, "-map", "0:a",
            "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "copy",
            "-movflags", "+faststart", str(a.out_video)]
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    proc = run_to_temp_then_replace(cmd, Path(a.out_video))
     out = {"schema": "nalu.burnin_subtitles.v1", "episode": a.episode, "captions": len(events), "ass": str(a.out_ass),
            "video": str(a.out_video), "ffmpeg_exit": proc.returncode, "stderr": proc.stderr[-800:], "rows": report,
            "text_source": "generation contract dialogue_units (verbatim)", "timing_source": str(a.asr),
@@ -976,6 +976,29 @@ def main() -> int:
     print(json.dumps({k: out[k] for k in ("captions", "ffmpeg_exit", "video")}
                      | ({"unmapped_dialogue_lines": len(unmapped_lines)} if unmapped_lines else {}), ensure_ascii=False))
     return 0 if proc.returncode == 0 else 2
+
+def run_to_temp_then_replace(cmd: list[str], out_video: Path) -> subprocess.CompletedProcess:
+    """ffmpeg encodes ``cmd`` (last arg = ``out_video``) into a sibling temp file that replaces ``out_video`` only on
+    exit 0 with a non-empty result.  Cluster 2 …0301 E01 (2026-12-04): the burn was killed mid-encode and left a
+    moov-less ``*_subbed.mp4`` under the final name; now a killed or failed burn never writes the final name (a temp
+    left by a killed burn is swept by the next one) and a rerun starts cleanly from the rendered picture."""
+    out_video.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out_video.with_name(f".{out_video.stem}.partial-{os.getpid()}{out_video.suffix}")
+    for stale in out_video.parent.glob(f".{out_video.stem}.partial-*{out_video.suffix}"):
+        try:   # a temp left by a killed earlier burn (its process is gone: same name only with its pid)
+            stale.unlink()
+        except OSError:
+            pass
+    try:
+        proc = subprocess.run([*cmd[:-1], str(tmp)], capture_output=True, text=True)
+        if proc.returncode == 0 and tmp.is_file() and tmp.stat().st_size > 0:
+            os.replace(tmp, out_video)
+        elif proc.returncode == 0:   # "success" without a picture: never let an older file stand in for it
+            out_video.unlink(missing_ok=True)
+        return proc
+    finally:
+        tmp.unlink(missing_ok=True)
+
 
 if __name__ == "__main__":
     try:

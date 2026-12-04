@@ -9,6 +9,7 @@ it is separately installed.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -394,10 +395,65 @@ def cap_threads(command: list[str], threads: int | None) -> list[str]:
     return [*out[:1], "-filter_complex_threads", t, *out[1:], "-threads", t, command[-1]]
 
 
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def render_inputs_digest(command: list[str]) -> str:
+    """The exact encode: the ffmpeg argv (output excluded), the bytes of every ``-i`` input and this renderer."""
+    digest = hashlib.sha256(json.dumps(command[:-1], ensure_ascii=False).encode("utf-8"))
+    digest.update(_sha256(Path(__file__).resolve()).encode())
+    for flag, value in zip(command, command[1:]):
+        if flag == "-i":
+            path = Path(value)
+            digest.update(f"{value}={_sha256(path) if path.is_file() else 'MISSING'}".encode("utf-8"))
+    return digest.hexdigest()
+
+
+def receipt_path(output: Path) -> Path:
+    return output.with_name(output.name + ".render.json")
+
+
+def reusable_render(command: list[str]) -> bool:
+    """True when ``output`` is the finished encode of exactly these inputs (cluster 2 …0301 E01 2026-12-04: an S7 that
+    was killed after the picture render reruns from that render instead of encoding it again).  Byte-identical
+    inputs + argv + renderer give a byte-identical picture, so reusing it changes nothing downstream."""
+    if os.environ.get("NALU_RENDER_REUSE", "1") == "0":
+        return False
+    output = Path(command[-1])
+    try:
+        receipt = json.loads(receipt_path(output).read_text(encoding="utf-8"))
+        return (output.is_file() and receipt.get("inputs_digest") == render_inputs_digest(command)
+                and receipt.get("output_sha256") == _sha256(output))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def write_render_receipt(command: list[str]) -> None:
+    output = Path(command[-1])
+    try:
+        record = {"schema": "qingshan.portable_render_receipt.v1", "inputs_digest": render_inputs_digest(command),
+                  "output_sha256": _sha256(output)}
+        temporary = receipt_path(output).with_suffix(".tmp")
+        temporary.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        os.replace(temporary, receipt_path(output))
+    except OSError:
+        pass   # no receipt only means the next identical render runs again
+
+
 def execute_render(command: list[str]) -> int:
-    """Keep a previously approved final intact when encoding fails."""
+    """Keep a previously approved final intact when encoding fails; reuse a finished identical encode."""
     output = Path(command[-1])
     output.parent.mkdir(parents=True, exist_ok=True)
+    if reusable_render(command):
+        print(json.dumps({"status": "REUSED", "output": str(output),
+                          "reason": "identical inputs, argv and renderer; receipt " + str(receipt_path(output))}))
+        return 0
+    receipt_path(output).unlink(missing_ok=True)
     with tempfile.NamedTemporaryFile(dir=output.parent, prefix=output.stem + ".render-",
                                      suffix=output.suffix, delete=False) as handle:
         temporary = Path(handle.name)
@@ -407,6 +463,7 @@ def execute_render(command: list[str]) -> int:
             if not temporary.stat().st_size:
                 raise ValueError("encoder produced an empty output")
             os.replace(temporary, output)
+            write_render_receipt(command)
         return result.returncode
     finally:
         temporary.unlink(missing_ok=True)

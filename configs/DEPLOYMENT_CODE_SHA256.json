@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2705,
+  "file_count": 2707,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -721,7 +721,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_burnin_subtitles.py",
-      "sha256": "0f4ffb09174bc8de9c67ef2d29cedc20b75cb849eeec916215f09565a84db296"
+      "sha256": "0ea3251ec63ee3e97a4975c26a963d540b147c2a6d1c41afb9093e79c1211160"
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
@@ -917,7 +917,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "dff0a6e6409598758d430e234e44cbf2eae8eeb9c2cdfde0ccab7b211c071c3b"
+      "sha256": "0d56bbae1f1a32cf96eb4db708114bd1acc5b4d188221a9c4df30a557dd55ca4"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -965,7 +965,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/paid_run_status.py",
-      "sha256": "a4a20adfc7e9057c7dee1f97a0cf2d429a7e2d03aa7518a0feeadf1616d99b6e"
+      "sha256": "287dc172c26bbb71a092c4e60d918741094fea736cf73726aff9d843056c2fbc"
     },
     {
       "path": "lines/nalu/runtime/tools/paid_stage.sh",
@@ -974,6 +974,10 @@
     {
       "path": "lines/nalu/runtime/tools/performance_timeline.py",
       "sha256": "598bd1c1c7e00264f1eb887a3d0e69c0594cfca9d3476b15ab2231f3b972ba82"
+    },
+    {
+      "path": "lines/nalu/runtime/tools/pipeline_run_guard.py",
+      "sha256": "3604a5c4785f352c1b964dd5a1e35d907194c6e3587a252614cdd8f404a00cc5"
     },
     {
       "path": "lines/nalu/runtime/tools/post_generation_qa_runner.py",
@@ -1173,7 +1177,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "a7ce86370fbd9c4af4fa40e6f2a396a80e19a95ae59dcbf516addb13d47a8e2b"
+      "sha256": "8b5752717e330b336ca2802296eb3c19b13d0fd149ef6b1a964568df72bc666b"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -6525,7 +6529,7 @@
     },
     {
       "path": "tools/render_portable_timeline.py",
-      "sha256": "ad89e86d3771b3f04127ec9e11ff8a37ffcd8c55be12358e6c95dcf123cf614b"
+      "sha256": "ca7f1e37348a64fb986186b0f04d7ece7048bb1632a7999dfda033358049cdd8"
     },
     {
       "path": "tools/render_qa_e40_u05_v4_local_authority.py",
@@ -9370,6 +9374,10 @@
     {
       "path": "tools/tests/test_pipeline_reliability_audit.py",
       "sha256": "c0de2d62c239fa79d461c0ffd15a251db5aa3c467286cb7fce7c62c57ce51997"
+    },
+    {
+      "path": "tools/tests/test_pipeline_run_survives_turn.py",
+      "sha256": "d59a619fcb828aff87188659d803095b4fafce55d2a5304fe1f5f5e7eefaefa1"
     },
     {
       "path": "tools/tests/test_plain_props_policy.py",

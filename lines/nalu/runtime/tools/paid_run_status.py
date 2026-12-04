@@ -122,6 +122,19 @@ def lock_holder(runtime: Path, episode: str) -> dict[str, Any] | None:
     return {"pid": pid, "age_s": int(age)}
 
 
+def pipeline_runs(runtime: Path, episode: str) -> list[dict[str, Any]]:
+    """Live ``nalu_pipeline.py run`` processes of ``episode`` (pipeline_run_guard; cluster 2 …0301 E01 2026-12-04:
+    a free S7 run started outside paid_stage.sh is in flight just like a paid one)."""
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    try:
+        import pipeline_run_guard as guard  # noqa: PLC0415
+        return guard.live_runs(runtime, episode)
+    except Exception:  # noqa: BLE001 - advisory: no record means "not known to be in flight"
+        return []
+
+
 def blocker_code(blocker: Any) -> str:
     """``wave3:VIDEO_NOT_ALL_COMPLETED`` / ``VIDEO_NOT_ALL_COMPLETED:detail`` -> ``VIDEO_NOT_ALL_COMPLETED``."""
     text = re.sub(r"^(?:wave\d+:)+", "", str(blocker or "").strip())
@@ -238,6 +251,10 @@ def status_lines(runtime: Path, episode: str) -> list[str]:
     holder = lock_holder(runtime, episode)
     out.append(f"paid run: ACTIVE pid {holder['pid']} for {holder['age_s'] // 60} min" if holder
                else "paid run: none active")
+    runs = pipeline_runs(runtime, episode)
+    for run in runs[:2]:
+        out.append(_clip(f"pipeline run: ACTIVE pid {run.get('pid')} {run.get('from') or 'S1'}..{run.get('until') or 'S8'} "
+                         f"for {int(run.get('age_s') or 0) // 60} min (detached; survives your turn)"))
     rec = last_record(runtime, episode)
     if rec:
         out.append(_clip(f"last paid run: {rec.get('from')}..{rec.get('until')} rc={rec.get('exit_code')} "
@@ -264,7 +281,7 @@ def status_lines(runtime: Path, episode: str) -> list[str]:
     if newest:
         path, mtime = newest
         out.append(_clip(f"pipeline log {path.name} (written {int(time.time() - mtime)} s ago): {_last_line(path)}"))
-    if holder or (newest and time.time() - newest[1] < 120):
+    if holder or runs or (newest and time.time() - newest[1] < 120):
         out.append(f"{NEXT_WAIT} (work in flight; do not poll, the system tick follows it)")
     elif rec:
         out.append(next_line(rec))
@@ -275,7 +292,7 @@ def tick_decision(runtime: Path, episode: str, *, since: float | None, reruns_do
                   now: float | None = None) -> dict[str, Any]:
     """What the system tick does for an episode Codex left at WAITING_REMOTE.
 
-    IN_FLIGHT  a paid run holds the lock: nothing to do.
+    IN_FLIGHT  a paid run holds the lock, or a detached pipeline run is live: nothing to do.
     NO_RECORD  no paid run recorded since ``since`` (Codex's turn start): the old behaviour (resume Codex).
     BACKOFF    remote work pending, re-run not due yet.
     RERUN      remote work pending and due: re-run ``paid_stage.sh <EP> <from> <until>`` (``from``/``until``).
@@ -285,6 +302,10 @@ def tick_decision(runtime: Path, episode: str, *, since: float | None, reruns_do
     holder = lock_holder(runtime, episode)
     if holder:
         return {"action": "IN_FLIGHT", **holder}
+    runs = pipeline_runs(runtime, episode)
+    if runs:   # a detached free run (e.g. S7 assembly) is still working: nothing to do until it ends
+        return {"action": "IN_FLIGHT", "pid": runs[0].get("pid"), "age_s": int(runs[0].get("age_s") or 0),
+                "pipeline_run": f"{runs[0].get('from') or 'S1'}..{runs[0].get('until') or 'S8'}"}
     rec = last_record(runtime, episode)
     if not rec or (since is not None and float(rec.get("finished_at") or 0) < since):
         return {"action": "NO_RECORD"}
