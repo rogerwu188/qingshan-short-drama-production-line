@@ -352,6 +352,24 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def harvest_424_route(harvest_status: dict[str, Any]) -> dict[str, Any]:
+    """Classify a failed image harvest by its uncharged 424s.
+
+    OUTAGE: no task completed and every failed task is a 424 -> provider-side, rerun after the cooldown
+    (paid_run_status.REMOTE_WAIT, 0 credits).  REJECTED: other tasks completed in the batch -> the 424s are
+    those tasks' own rejections.  OTHER: no 424, or 424s mixed with other failures -> the producer judges."""
+    rows = [r for r in (harvest_status.get("results") or []) if isinstance(r, dict)]
+    rejected = [str(r.get("task_key")) for r in rows if r.get("failure_class") == "HOPSAPI_PROVIDER_ERROR_424"]
+    if not rejected:
+        return {"route": "OTHER", "rejected": []}
+    if any(r.get("remote_status") == "completed" for r in rows):
+        return {"route": "REJECTED", "rejected": rejected}
+    failed = [r for r in rows if r.get("remote_status") != "completed"]
+    if all(r.get("failure_class") == "HOPSAPI_PROVIDER_ERROR_424" for r in failed):
+        return {"route": "OUTAGE", "rejected": rejected}
+    return {"route": "OTHER", "rejected": rejected}
+
+
 def read_json(path: Path, default: Any = None) -> Any:
     try:
         return json.loads(Path(path).read_text(encoding="utf-8"))
@@ -4293,7 +4311,17 @@ def stage_s3(ctx: Ctx) -> StageResult:
             ctx, ctx.p.identity_submit, f"{ctx.run_id}_r{round_no}")
         if harvest["exit_code"] != 0:
             res.status = BLOCKED
-            res.blockers.append("IDENTITY_HARVEST_FAILED")
+            # fleet 0301 E02 (2026-12-04): every failed S3 harvest used to be IDENTITY_HARVEST_FAILED, so a
+            # zero-cost upstream 424 never reached the heartbeat's outage cooldown and the producer was woken to
+            # judge it instead.  Route it the way S5 does.
+            route = harvest_424_route(read_json(ctx.p.identity_harvest_status, {}) or {})
+            res.details["harvest_424_route"] = route
+            if route["route"] == "OUTAGE":
+                res.blockers.append("HOPSAPI_IMAGE_PROVIDER_OUTAGE")
+            else:
+                res.blockers.append("IDENTITY_HARVEST_FAILED")
+                if route["rejected"]:
+                    res.blockers.append("HOPSAPI_IMAGE_TASK_REJECTED:" + ",".join(route["rejected"]))
             return res
         # Cross-character distinctness (line owner 2026-11-19): measured on the base plates as soon as they land
         # (round 1 normally, before the views are generated from them); a too-similar later card is regenerated
