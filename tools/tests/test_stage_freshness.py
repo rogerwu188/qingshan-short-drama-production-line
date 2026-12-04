@@ -233,5 +233,81 @@ class FleetStatusTest(unittest.TestCase):
         self.assertEqual(status["stale_refresh_pending"], [])
 
 
+class ResourceOnlyAndSpendTest(unittest.TestCase):
+    """2026-12-04: the low-memory PR #421 flagged E01 S5 STALE "est redo 4646.0 cr" -- a false alarm twice over."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.f = Fixture(Path(self._tmp.name))
+        os.environ.pop("NALU_WORK_ROOT", None)
+        self.f.state({sid: {"status": "PASS", "engine_sha": self.f.a, "planned_credits": 0}
+                      for sid in ("S2", "S3", "S4")})
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def commit(self, changes: dict, message: str) -> str:
+        for rel, text in changes.items():
+            (self.f.engine / rel).write_text(text, encoding="utf-8")
+        git(self.f.engine, "commit", "-qam", message)
+        return git(self.f.engine, "rev-parse", "HEAD")
+
+    def stale(self) -> list:
+        return [r["stage"] for r in sf.evaluate(self.f.engine, self.f.runtime, "E01")["stale_stages"]]
+
+    def test_trailer_marks_a_commit_resource_only(self):
+        self.commit({"lines/nalu/runtime/tools/bootstrap_identity_cards.py": "v2 workers=1\n"},
+                    "Lower workers\n\nStage-Freshness: resource-only\nCo-Authored-By: x <x@y>")
+        self.assertEqual(self.stale(), [])
+
+    def test_pipeline_section_of_a_resource_only_commit_is_skipped_a_semantic_one_counts(self):
+        pipe = PIPE_V1.replace("def stage_s3(): return 3", "def stage_s3(): return 3  # lock")
+        self.commit({sf.PIPELINE: pipe}, "lock\n\nStage-Freshness: resource-only")
+        self.assertEqual(self.stale(), [])
+        self.commit({"lines/nalu/runtime/tools/build_voice_cast.py": "v2\n"}, "voice rule")
+        self.assertEqual(self.stale(), ["S4"])  # S3 still fresh: only the resource-only commit touched it
+        self.commit({sf.PIPELINE: pipe.replace("return 3  # lock", "return 33  # lock")}, "semantic S3")
+        self.assertEqual(self.stale(), ["S3", "S4"])
+
+    def test_a_file_also_changed_by_a_normal_commit_still_counts(self):
+        rel = "lines/nalu/runtime/tools/bootstrap_identity_cards.py"
+        self.commit({rel: "v2\n"}, "threads\n\nStage-Freshness: resource-only")
+        self.commit({rel: "v3\n"}, "new rule")
+        self.assertEqual(self.stale(), ["S3"])
+
+    def test_listed_commit_without_trailer_is_resource_only(self):
+        sha = self.commit({"lines/nalu/runtime/tools/bootstrap_identity_cards.py": "v2\n"}, "Low-memory mode")
+        self.assertEqual(self.stale(), ["S3"])
+        with mock.patch.dict(sf.RESOURCE_ONLY_COMMITS, {sha: "test"}):
+            self.assertEqual(self.stale(), [])
+
+    def test_421_and_424_are_listed(self):
+        self.assertTrue(any(v.startswith("#421") for v in sf.RESOURCE_ONLY_COMMITS.values()))
+        self.assertTrue(any(v.startswith("#424") for v in sf.RESOURCE_ONLY_COMMITS.values()))
+        self.assertTrue(all(len(k) == 40 for k in sf.RESOURCE_ONLY_COMMITS))
+
+    def test_estimate_is_actual_spend_not_summed_dry_plans(self):
+        e = self.f.engine
+        ledger = e / "workflow/nalu/E01/TIME_LEDGER.jsonl"
+        ledger.parent.mkdir(parents=True)
+        events = [{"stage": "S5", "status": "DRY_PLANNED", "credits": 330}] * 14 + [
+            {"stage": "S5", "status": "BLOCKED", "credits": 5}, {"stage": "S5", "status": "PASS", "credits": 0},
+            {"stage": "S4", "status": "PASS", "credits": 12}]
+        ledger.write_text("\n".join(json.dumps(ev) for ev in events))
+        self.assertEqual(sf.est_redo_credits(e, self.f.runtime, "E01", "S5", {}), 5.0)
+        self.assertEqual(sf.est_redo_credits(e, self.f.runtime, "E01", "S4", {}), 12.0)
+        store = e / "workflow/tasks/giggle_submit_transactions/E01"
+        (store / "_superseded_x").mkdir(parents=True)
+        for name, key, cost in (("a", "E01-S02-01-KEYFRAME-V1", 1.5), ("_superseded_x/b", "E01-S02-01-KEYFRAME-V1", 1.5),
+                                ("c", "CHAR-A__FRONT", 4.0)):
+            (store / f"{name}.json").write_text(json.dumps({"task_key": key, "provider_cost_credits": cost}))
+        self.assertEqual(sf.est_redo_credits(e, self.f.runtime, "E01", "S5", {}), 3.0)
+        self.assertEqual(sf.est_redo_credits(e, self.f.runtime, "E01", "S3", {}), 4.0)
+        vstore = e / "workflow/tasks/giggle_video_submit_transactions/E01"
+        vstore.mkdir(parents=True)
+        (vstore / "E01-VU-001__x.json").write_text(json.dumps({"task_key": "E01-VU-001", "provider_cost_credits": 21.7}))
+        self.assertEqual(sf.est_redo_credits(e, self.f.runtime, "E01", "S6", {}), 21.7)
+
+
 if __name__ == "__main__":
     unittest.main()
