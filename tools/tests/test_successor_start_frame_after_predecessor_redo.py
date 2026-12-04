@@ -20,6 +20,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "lines" / "nalu" / "runtime" / "tools"
@@ -48,6 +49,10 @@ class Case:
         self.old_tail.write_bytes(b"OLD tail of VU-001")
         fx.tail.write_bytes(b"NEW tail of VU-001 after its redo")
         self.old_sha = npl.sha256_file(self.old_tail)
+        # this module's nalu_pipeline may be another module object than the fixture's (full-suite import order):
+        # point ITS engine root at the temp dir too
+        self._engine = mock.patch.object(npl, "ENGINE", fx.tmp / "engine")
+        self._engine.start()
         self.store = npl.ENGINE / "workflow/tasks/giggle_video_submit_transactions/E03"
         self.store.mkdir(parents=True)
         refs = [self.old_sha, "identity", "prop"]
@@ -66,6 +71,9 @@ class Case:
         (park / "E03-VU-002.mp4").write_bytes(b"retry take")
         self.retry_take = park / "E03-VU-002.mp4"
 
+    def close(self):
+        self._engine.stop()
+
     def write_retry_record(self):
         state_path = self.fx.ctx.p.preprod_reports / "E03_S6_WAVE_STATE.json"
         state = json.loads(state_path.read_text()) if state_path.is_file() else {}
@@ -80,6 +88,7 @@ class SuccessorKeepsSubmittedStartFrame(unittest.TestCase):
     def test_no_live_binding_after_restore_but_history_names_the_take(self):
         with tempfile.TemporaryDirectory() as d, PipelineFixture(Path(d), STAMPED) as fx:
             case = Case(fx)
+            self.addCleanup(case.close)
             self.assertEqual(npl.s6_live_bindings(fx.ctx, "E03-VU-002"), [])  # the 焚骨宴 precondition
             take = npl.bound_take_on_disk(fx.ctx, "E03-VU-002")
             self.assertEqual(take["task_id"], "T-ORIG")
@@ -92,6 +101,7 @@ class SuccessorKeepsSubmittedStartFrame(unittest.TestCase):
         import build_nalu_preproduction as bnp
         with tempfile.TemporaryDirectory() as d, PipelineFixture(Path(d), STAMPED) as fx:
             case = Case(fx)
+            self.addCleanup(case.close)
             case.write_retry_record()
             rows = npl.record_start_frames_as_submitted(fx.ctx)
             row = rows["E03-VU-002"]
@@ -107,6 +117,7 @@ class SuccessorKeepsSubmittedStartFrame(unittest.TestCase):
     def test_a_later_predecessor_redo_never_rebinds_the_same_clip(self):
         with tempfile.TemporaryDirectory() as d, PipelineFixture(Path(d), STAMPED) as fx:
             case = Case(fx)
+            self.addCleanup(case.close)
             first = npl.record_start_frames_as_submitted(fx.ctx)["E03-VU-002"]
             # the history becomes unreadable (store moved) and the predecessor is redone once more
             for path in case.store.glob("*.json"):
@@ -121,6 +132,7 @@ class SuccessorKeepsSubmittedStartFrame(unittest.TestCase):
     def test_a_new_clip_decides_afresh(self):
         with tempfile.TemporaryDirectory() as d, PipelineFixture(Path(d), STAMPED) as fx:
             case = Case(fx)
+            self.addCleanup(case.close)
             npl.record_start_frames_as_submitted(fx.ctx)
             case.clip.unlink()  # the successor itself is parked for a redo
             self.assertNotIn("E03-VU-002", npl.record_start_frames_as_submitted(fx.ctx))
@@ -128,6 +140,7 @@ class SuccessorKeepsSubmittedStartFrame(unittest.TestCase):
     def test_terminally_failed_or_later_bindings_are_not_the_take(self):
         with tempfile.TemporaryDirectory() as d, PipelineFixture(Path(d), STAMPED) as fx:
             case = Case(fx)
+            self.addCleanup(case.close)
             orig = case.store / "E03-VU-002__orig.json"
             row = json.loads(orig.read_text())
             orig.write_text(json.dumps({**row, "remote_terminal_state": "failed"}))
