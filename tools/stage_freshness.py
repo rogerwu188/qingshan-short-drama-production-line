@@ -128,6 +128,20 @@ STAGE_DEPENDENCIES: dict[str, tuple[Any, ...]] = {
         "skills/nalu-claude-code/scripts/make_endcard.py",
     ),
 }
+# Resource-only changes (owner 2026-12-04, after #421 flagged E01 S4/S5 STALE "est redo 4646 cr"): changes that only
+# change HOW MUCH machine a stage uses -- concurrency, threads, worker counts, low-memory paths, locks -- never make a
+# completed stage stale.  Three ways to say so, all kept in this one table:
+#   * a commit message trailer ``Stage-Freshness: resource-only`` (preferred for new commits);
+#   * RESOURCE_ONLY_COMMITS: commits merged before the trailer existed (full sha -> why);
+#   * RESOURCE_ONLY_PATHS: files that are resource plumbing by construction (fnmatch patterns).
+# A file changed by BOTH a resource-only and a normal commit still counts (via the normal commit).
+RESOURCE_ONLY_TRAILER = re.compile(r"^Stage-Freshness:\s*resource-only\s*$", re.I | re.M)
+RESOURCE_ONLY_COMMITS: dict[str, str] = {
+    "cb841f5eb68bba2caa43fb8e17e773adc4b8013c": "#421 NALU_LOWMEM: workers, ffmpeg threads, QA process isolation + lock",
+    "bf6e7fa329ed9879c94026abff7de95fd1074411": "#424 low-memory render: split video/audio inputs, malloc_trim",
+}
+RESOURCE_ONLY_PATHS: tuple[str, ...] = (RT + "nalu_lowmem.py", "tools/nalu_memprof*.py")
+
 # nalu_pipeline.py section (its own ``# S<n> ...`` header) -> freshness stage.  The pipeline's S1 section (compile,
 # director pass, script checks; free) counts for S2 -- an S2 refresh re-runs it.  Code before the S1 header (Ctx,
 # budget, helpers) and after S8 (dispatch, CLI) is shared plumbing and is not attributed.
@@ -247,24 +261,56 @@ class Changes:
     def _show(self, sha: str, path: str) -> str:
         return _git(self.engine, "show", f"{sha}:{path}") or ""
 
+    def resource_only_commits(self, old: str, new: str) -> tuple[set[str], set[str]] | None:
+        """(resource-only, other) non-merge commits in ``old..new``; None when git cannot tell."""
+        out = _git(self.engine, "log", "--no-merges", "--format=%H%x1f%B%x1e", f"{old}..{new}", timeout=60)
+        if out is None:
+            return None
+        resource, other = set(), set()
+        for rec in out.split("\x1e"):
+            sha, _, body = rec.strip().partition("\x1f")
+            if not sha:
+                continue
+            (resource if sha in RESOURCE_ONLY_COMMITS or RESOURCE_ONLY_TRAILER.search(body) else other).add(sha)
+        return resource, other
+
+    def _path_commits(self, old: str, new: str, path: str) -> list[str]:
+        out = _git(self.engine, "log", "--no-merges", "--format=%H", f"{old}..{new}", "--", path, timeout=60) or ""
+        return [ln.strip() for ln in out.splitlines() if ln.strip()]
+
+    def _pipeline_hits(self, pairs: list[tuple[str, str]]) -> set[str]:
+        hit: set[str] = set()
+        for a, b in pairs:
+            diff = _git(self.engine, "diff", "-U0", a, b, "--", PIPELINE, timeout=60) or ""
+            old_lines, new_lines = _hunk_lines(diff)
+            for sha, nums in ((a, old_lines), (b, new_lines)):
+                sections = pipeline_sections(self._show(sha, PIPELINE))
+                for n in nums:
+                    sec = sections[n - 1] if 0 < n <= len(sections) else None
+                    if sec in PIPELINE_SECTIONS:
+                        hit.add(PIPELINE_SECTIONS[sec])
+        return hit
+
     def _compute(self, old: str, new: str) -> dict[str, list[str]] | None:
         names = _git(self.engine, "diff", "--name-only", old, new, timeout=60)
         if names is None:
             return None  # a commit the checkout does not have: unknown, never guessed
         changed = [n.strip() for n in names.splitlines() if n.strip()]
+        commits = self.resource_only_commits(old, new)
+        resource = commits[0] if commits else set()
         out: dict[str, list[str]] = {sid: [] for sid in STAGES}
         for path in changed:
+            if any(fnmatch.fnmatchcase(path, pat) for pat in RESOURCE_ONLY_PATHS):
+                continue
+            touching = self._path_commits(old, new, path) if resource else []
+            semantic = [c for c in touching if c not in resource]
+            if resource and touching and not semantic:
+                continue  # only resource-only commits changed it
             if path == PIPELINE:
-                diff = _git(self.engine, "diff", "-U0", old, new, "--", PIPELINE, timeout=60) or ""
-                old_lines, new_lines = _hunk_lines(diff)
-                hit: set[str] = set()
-                for sha, nums in ((old, old_lines), (new, new_lines)):
-                    sections = pipeline_sections(self._show(sha, PIPELINE))
-                    for n in nums:
-                        sec = sections[n - 1] if 0 < n <= len(sections) else None
-                        if sec in PIPELINE_SECTIONS:
-                            hit.add(PIPELINE_SECTIONS[sec])
-                for sid in hit:
+                # attribute per semantic commit when resource-only commits touched it too, else the whole range
+                pairs = ([(f"{c}^", c) for c in semantic] if resource and touching and len(semantic) < len(touching)
+                         else [(old, new)])
+                for sid in sorted(self._pipeline_hits(pairs)):
                     out[sid].append(f"{PIPELINE}#{sid}")
                 continue
             for sid, deps in STAGE_DEPENDENCIES.items():
@@ -298,9 +344,65 @@ def writer_time(engine: Path, runtime: Path, episode: str) -> float | None:
     return None
 
 
+#: ledger statuses of runs that planned but never spent (TIME_LEDGER ``credits`` is the run's PLANNED credits)
+_DRY_STATUSES = ("DRY_PLANNED", "DRY_RUN", "PLANNED")
+
+
+def _store_spend(engine: Path, episode: str, store: str, match) -> float | None:
+    """Provider-charged credits (``provider_cost_credits``) of the episode's transactions in one durable store,
+    parked / stale archives included (they were paid); None when no transaction records a charge."""
+    folder = Path(engine) / "workflow" / "tasks" / store / episode
+    total, seen = 0.0, False
+    for path in (folder.rglob("*.json") if folder.is_dir() else []):
+        row = _read_json(path)
+        if not isinstance(row, dict) or not match(str(row.get("task_key") or path.name.split("__")[0])):
+            continue
+        value = row.get("provider_cost_credits")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            total, seen = total + float(value), True
+    return total if seen else None
+
+
+def _ledger_spend(engine: Path, episode: str, sid: str) -> float:
+    """Credits of the stage's runs that actually submitted (TIME_LEDGER.jsonl, DRY_PLANNED runs excluded: they
+    re-plan the same work every attempt -- 焚骨宴 E01 S5 summed 14 dry plans of 330 into "4646 cr")."""
+    work = Path(os.environ.get("NALU_WORK_ROOT") or Path(engine) / "workflow" / "nalu")
+    total = 0.0
+    try:
+        lines = (work / episode / "TIME_LEDGER.jsonl").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return 0.0
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict) or event.get("stage") != sid:
+            continue
+        if str(event.get("status") or "").upper().startswith(_DRY_STATUSES):
+            continue
+        if isinstance(event.get("credits"), (int, float)):
+            total += float(event["credits"])
+    return total
+
+
+def _is_keyframe_key(key: str) -> bool:
+    return "KEYFRAME" in key.upper()
+
+
+#: paid stage -> (durable store, task-key filter) of its provider charges
+_STAGE_STORES = {
+    "S3": ("giggle_submit_transactions", lambda key: not _is_keyframe_key(key)),
+    "S5": ("giggle_submit_transactions", _is_keyframe_key),
+    "S6": ("giggle_video_submit_transactions", lambda key: True),
+}
+
+
 def est_redo_credits(engine: Path, runtime: Path, episode: str, sid: str, row: dict[str, Any]) -> float:
-    """What redoing the stage would roughly cost: S1 = the writer's LLM credits so far (budget ledger), S3-S6 =
-    the credits the stage's runs planned (TIME_LEDGER.jsonl), else the row's planned credits; S2/S7/S8 0."""
+    """What redoing the stage would roughly cost = what the stage actually spent: S1 = the writer's LLM credits
+    (budget ledger); S3/S5/S6 = the provider charges in the durable transaction stores; else (S4, or no charge
+    recorded) the credits of the stage's runs that submitted (TIME_LEDGER, dry plans excluded), else the row's
+    planned credits; S2/S7/S8 0."""
     if sid == "S1":
         ledger = _read_json(Path(runtime) / "runtime" / "budget" / "ledger.json") or {}
         rows = [r for r in ledger.get("entries") or [] if r.get("episode") == episode
@@ -308,19 +410,12 @@ def est_redo_credits(engine: Path, runtime: Path, episode: str, sid: str, row: d
         return round(float(rows[-1]["llm_writer_credits"]), 2) if rows else 0.0
     if sid not in PAID:
         return 0.0
-    work = Path(os.environ.get("NALU_WORK_ROOT") or Path(engine) / "workflow" / "nalu")
-    total = 0.0
-    try:
-        for line in (work / episode / "TIME_LEDGER.jsonl").read_text(encoding="utf-8").splitlines():
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            if event.get("stage") == sid and isinstance(event.get("credits"), (int, float)):
-                total += float(event["credits"])
-    except OSError:
-        pass
-    return round(total or float(row.get("planned_credits") or 0), 2)
+    if sid in _STAGE_STORES:
+        store, match = _STAGE_STORES[sid]
+        spent = _store_spend(engine, episode, store, match)
+        if spent is not None:
+            return round(spent, 2)
+    return round(_ledger_spend(engine, episode, sid) or float(row.get("planned_credits") or 0), 2)
 
 
 def keyframes_exist(engine: Path, episode: str) -> bool:

@@ -110,6 +110,8 @@ class StartFrameAsSubmittedRecord(unittest.TestCase):
             self.assertEqual(rows["E03-VU-002"]["predecessor_tail_submitted"], False)
             state = json.loads((fx.ctx.p.preprod_reports / "E03_S6_WAVE_STATE.json").read_text())
             self.assertEqual(state["start_frame_as_submitted"], rows)
+            # a different clip (a new take) decides afresh; the same clip keeps its row (2026-12-04)
+            (fx.ctx.p.video_media / "E03-VU-002.mp4").write_bytes(b"clip 2")
             with mock.patch.object(npl, "s6_live_bindings", return_value=self._take(["kf", tail_sha])):
                 rows = npl.record_start_frames_as_submitted(fx.ctx)
             self.assertEqual(rows["E03-VU-002"]["predecessor_tail_submitted"], True)
