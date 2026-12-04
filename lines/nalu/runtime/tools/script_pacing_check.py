@@ -1281,7 +1281,8 @@ def _bili_v1(contract: dict[str, Any], craft_profile: str | None = None) -> bool
 def evaluate(contract: dict[str, Any], language: str | None = None,
              environ: dict[str, str] | None = None, *, in_flight: bool = False,
              source_texts: list[str] | None = None, craft_profile: str | None = None,
-             revision_round: int = 0) -> dict[str, Any]:
+             revision_round: int = 0, fidelity: str = "CANON",
+             canon_texts: list[str] | None = None) -> dict[str, Any]:
     """{status PASS|FAIL, active, failures [codes], warnings, fixes, metrics}.  ``active`` = the policy applies
     (declared, or by default -- :func:`policy_active`) and the switch is on; an inactive report is ADVISORY whatever
     its numbers.  ``in_flight``: the episode is past a paid stage (a default-policy contract is then grandfathered).
@@ -1366,7 +1367,8 @@ def evaluate(contract: dict[str, Any], language: str | None = None,
         # BILI_V1 (WP1): 1 main + <= 1 secondary plot event, source details, report lines, slogans, reveal fidelity
         import bili_adaptation_check as _bili  # noqa: PLC0415 -- same directory
         bili_row = _bili.check(contract, m["language"], list(dict.fromkeys(r["scene_id"] for r in timeline(
-            contract, m["language"]))), source_texts, revision_round=revision_round)
+            contract, m["language"]))), source_texts, revision_round=revision_round, fidelity=fidelity,
+            canon_texts=canon_texts)
         failures += bili_row["failures"]
         warnings += bili_row["warnings"]
         m["bili_v1"] = bili_row["metrics"]
@@ -1603,8 +1605,18 @@ def coverage(runtime_root: Path) -> dict[str, Any]:
                       for c in row.get("source_chapters") or [] if _num(c) is not None})
     last = covered[-1] if covered else None
     gaps = [c for c in range(covered[0], last + 1) if c not in covered] if covered else []
-    return {"schema": COVERAGE_SCHEMA, "episodes": episodes, "chapters_covered": covered, "last_chapter": last,
-            "next_chapter": (last + 1) if last is not None else None, "skipped_chapters": gaps}
+    out = {"schema": COVERAGE_SCHEMA, "episodes": episodes, "chapters_covered": covered, "last_chapter": last,
+           "next_chapter": (last + 1) if last is not None else None, "skipped_chapters": gaps}
+    # the series adaptation plan (owner 2026-12-03): episodes follow the plan's position, not strict chapter order --
+    # with a plan, the dispatch takes the episode's plan entry (adaptation_planner.py entry), not next_chapter
+    try:
+        import adaptation_planner as _ap  # noqa: PLC0415 -- same directory
+        position = _ap.coverage_position(Path(runtime_root))
+        if position.get("active"):
+            out["plan"] = position
+    except Exception:  # noqa: BLE001 -- bookkeeping never fails a caller
+        pass
+    return out
 
 
 # --------------------------------------------------------------------------- CLI

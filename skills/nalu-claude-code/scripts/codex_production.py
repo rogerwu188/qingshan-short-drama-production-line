@@ -1021,15 +1021,50 @@ def opus_writer_running(episode: str) -> bool:
         return False
 
 
+def planner_on(episode: str | None) -> bool:
+    """The series adaptation planner runs for this episode (adaptation_planner.planner_enabled; never on a ROAN
+    customer script).  Never raises."""
+    mod = _load_engine_tool("adaptation_planner")
+    if mod is None or not episode:
+        return False
+    try:
+        return bool(mod.planner_enabled(roots()[1], episode)[0])
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def planner_section(episode: str) -> str:
+    """The start-prompt note for the series adaptation planner (owner 2026-12-03); '' when it is off."""
+    if not planner_on(episode):
+        return ""
+    return f"""## 系列级改编大纲（ADAPTATION_PLANNER，线主 2026-12-03；优先于「起始章节取 next_chapter」）
+本剧不再逐章改编：先跑 `$P lines/nalu/runtime/tools/adaptation_planner.py ensure --episode {episode}`（前台跑；约 5–15 分钟；
+被超时打断或退出码 11 就原样再跑——它接上同一个后台规划，绝不重复付费）。
+- 退出码 0：把 `$P lines/nalu/runtime/tools/adaptation_planner.py entry --episode {episode}` 的输出**原样**贴进派单
+  `briefs/{episode}_DISPATCH.md`（一节「本集改编大纲」）；本集的原著素材就是条目里的 `source.chapters`，不写「只用第 N 章」。
+- 退出码 3 / 10：照旧按 `script_pacing_check.py coverage` 的 `next_chapter` 派单；退出码 4：原著已用完，按 SERIES_DONE 处理。
+- 写剧本时必须打到大纲的核心冲突、反转和结尾钩子；真要偏离（大纲与正典矛盾）就跑
+  `$P lines/nalu/runtime/tools/adaptation_planner.py flag --episode {episode} --reason "<偏离了什么>"`，下一集起自动重做大纲。
+"""
+
+
 def writer_section(episode: str) -> str:
     """The start-prompt note that hands the four SCREENPLAY_V1 files to the Opus writer; '' for a Codex-written
     series (the prompt is then byte-identical to before)."""
     if writer_format_for(episode) != "SCREENPLAY_V1" or writer_model_for(episode) != OPUS_WRITER_MODEL:
         return ""
+    if planner_on(episode):
+        step1 = "1. 照常写派单 `briefs/{ep}_DISPATCH.md`（续集），含上面「系列级改编大纲」的本集条目。".format(ep=episode)
+        step2 = (f"2. 跑 `$P lines/nalu/runtime/tools/opus_screenplay_writer.py write --episode {episode}`（不带 --chapters："
+                 "写手自动取大纲条目的原著章节；免费给你，积分记在本集账本 llm_writer；")
+    else:
+        step1 = f"1. 照常写派单 `briefs/{episode}_DISPATCH.md`（续集），读本集章节，定起始章。"
+        step2 = (f"2. 跑 `$P lines/nalu/runtime/tools/opus_screenplay_writer.py write --episode {episode} --chapters <起始章>,<下一章>`"
+                 "（免费给你，积分记在本集账本 llm_writer；")
     return f"""## 编剧模型：{OPUS_WRITER_MODEL}（writer_model，线主 2026-12-02；优先于 §2.0/§2 里「你写四个文件」）
 本系列的四个编剧文件（SERIES_CARD.yaml、{episode}_OUTLINE.md、{episode}_SCREENPLAY.md、{episode}_CAST_PROPS.yaml）由 Opus 写手写，你负责其余一切。顺序：
-1. 照常写派单 `briefs/{episode}_DISPATCH.md`（续集），读本集章节，定起始章。
-2. 跑 `$P lines/nalu/runtime/tools/opus_screenplay_writer.py write --episode {episode} --chapters <起始章>,<下一章>`（免费给你，积分记在本集账本 llm_writer；
+{step1}
+{step2}
    约 5–15 分钟，前台跑；被超时打断就原样再跑一次——它接上同一个后台写手，绝不重复付费；仍在跑时退出码 11，再跑即可，不用 sleep/ps）。
 3. 退出码 0：四个文件已写好。**不要重写、不要润色剧情和台词**；按 `{episode}_CAST_PROPS.yaml` 的 cast/locations 写生产简报
    `briefs/{episode}_PRODUCTION_BRIEF.json`（characters/locations 与它一致），跑 §2.0 第 4 步，再跑 `screenplay_compile.py {episode}`、答完英文请求、跑 S1。
@@ -1053,8 +1088,10 @@ def build_prompt(episode: str, brief: str, guidance: str = "", craft: str | None
     craft = craft_standard_section(episode) if craft is None else craft
     single = deployment_section()
     writer = writer_section(episode)
+    planner = planner_section(episode)
     return (f"你是 NALU 短剧生产线的生产执行者。严格按照下面的生产合同执行集 {episode}。\n\n"
             + production_contract_text(episode) + "\n" + CODEX_ADAPTER
+            + (f"\n\n{planner}" if planner else "")
             + (f"\n\n{writer}" if writer else "")
             + (f"\n\n{single}" if single else "")
             + (f"\n\n## 本次线主/编排代理附加说明\n{brief}" if brief else "")
@@ -1183,7 +1220,11 @@ NEXT_EPISODE_BRIEF = """本集由引擎在上一集出片后自动接续（线�
 NEXT_EPISODE_BRIEF_BILI_V1 = NEXT_EPISODE_BRIEF.replace(
     "本集覆盖 ≥ max(4, ⌊时长/25⌋) 个剧情事件，需要几章取几章，通常 2–5 章；",
     "本集 1 个主事件 + ≤1 个次事件（adaptation_plan.plot_events 标 role: MAIN / SECONDARY），需要几章取几章（常常 1 章），"
-    "事件密集的章可拆成 2 集；节奏靠场内转折，不靠加事件；每场 ≥2 条原著细节（pacing.scene_plan[].source_detail_ids）；")
+    "事件密集的章可拆成 2 集；节奏靠场内转折，不靠加事件；每场写借用的原著细节（pacing.scene_plan[].source_detail_ids，"
+    "2026-12-03 起只作提示）；成片效果高于忠实原著，可补写对峙/打脸/交易/揭穿，只要不违背本系列正典；").replace(
+    "的 `next_chapter`（没有记录时从上一集派单的结束章接上）",
+    "的 `next_chapter`（没有记录时从上一集派单的结束章接上；启用了系列级改编大纲的剧（线主 2026-12-03）改按开工提示里"
+    "「系列级改编大纲」一节，起始章节与取材按大纲条目）")
 
 
 def next_episode_brief_template(runtime: Path, episode: str) -> str:

@@ -48,6 +48,8 @@ CODEX_PRICES: dict[str, dict[str, float]] = {
 DEFAULT_CODEX_MODEL = "gpt-6.1-sol"
 #: the screenplay writer on claude-opus-5-5 (opus_screenplay_writer.py) records its calls here as ``llm_writer``
 WRITER_CATEGORY = "llm_writer"
+#: the series adaptation planner (adaptation_planner.py: synopsis on gpt-6-luna + the plan on claude-opus-5-5)
+PLANNER_CATEGORY = "llm_planner"
 
 _context: dict[str, str] = {}
 
@@ -279,9 +281,11 @@ def episode_llm_spend(episode: str, root: Path | None = None, **kw: Any) -> dict
     c, total = float(codex.get("credits") or 0), float(review.get("credits") or 0)
     # the Opus screenplay writer's calls share the call-time file under their own category (owner 2026-12-02)
     w = float((review.get("by_category") or {}).get(WRITER_CATEGORY) or 0)
-    r = max(0.0, total - w)
+    pl = float((review.get("by_category") or {}).get(PLANNER_CATEGORY) or 0)
+    r = max(0.0, total - w - pl)
     return {"schema": SCHEMA, "episode": _episode(episode), "llm_codex_credits": round(c, 2),
-            "llm_review_credits": round(r, 2), "llm_writer_credits": round(w, 2), "llm_credits": round(c + r + w, 2),
+            "llm_review_credits": round(r, 2), "llm_writer_credits": round(w, 2),
+            "llm_planner_credits": round(pl, 2), "llm_credits": round(c + r + w + pl, 2),
             "codex_prices_per_1m": CODEX_PRICES, "codex": codex, "review": review}
 
 

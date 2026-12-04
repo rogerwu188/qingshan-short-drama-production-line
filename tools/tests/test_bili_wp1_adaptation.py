@@ -144,14 +144,20 @@ class SourceDetailTest(unittest.TestCase):
         c = bili_ok()
         c["pacing"]["scene_plan"][0]["source_detail_ids"] = ["翘着二郎腿"]
         c["pacing"]["scene_plan"][1]["source_detail_ids"] = ["翘着 二郎腿！", "她把茶杯摔碎"]
-        report = sp.evaluate(c, source_texts=[SOURCE])
+        # owner 2026-12-03 (effect over fidelity): advisories by default ...
+        canon = sp.evaluate(c, source_texts=[SOURCE])
+        self.assertNotIn("SOURCE_DETAIL_MISSING", codes(canon))
+        self.assertIn("SOURCE_DETAIL_MISSING_ADVISORY:E03-S01", canon["warnings"])
+        self.assertIn("SOURCE_DETAIL_NOT_IN_SOURCE_ADVISORY:她把茶杯摔碎", canon["warnings"])
+        # ... and the taste codes they were on a ROAN customer script (script-faithful)
+        report = sp.evaluate(c, source_texts=[SOURCE], fidelity="SCRIPT_FAITHFUL")
         self.assertIn("SOURCE_DETAIL_MISSING:E03-S01", report["failures"])
         self.assertIn("SOURCE_DETAIL_NOT_IN_SOURCE:她把茶杯摔碎", report["failures"])
         self.assertNotIn("SOURCE_DETAIL_NOT_IN_SOURCE:翘着 二郎腿！", report["failures"])  # punctuation-insensitive
         self.assertIn("SOURCE_DETAIL_MISSING", report["fixes"])
         self.assertTrue(report["source_action_beats"])                 # source candidates suggested in the fix
         # without a source text only the count is checked
-        r = sp.evaluate(c)
+        r = sp.evaluate(c, fidelity="SCRIPT_FAITHFUL")
         self.assertIn("SOURCE_TEXT_UNAVAILABLE", r["warnings"])
         self.assertNotIn("SOURCE_DETAIL_NOT_IN_SOURCE", codes(r))
         # a taste code: the bounded revision loop admits it after MAX_REVISIONS
@@ -190,14 +196,19 @@ class SloganTest(unittest.TestCase):
     def test_slogan_advisory_then_taste(self) -> None:
         c = bili_ok()
         c["shots"][1]["prompt_spec"]["dialogue"] = "林岚：今天不让任何人替我们低头。"
-        first = sp.evaluate(c, source_texts=[SOURCE])
+        # owner 2026-12-03: the source anchor is advisory by default, also in a revision round
+        canon = sp.evaluate(c, source_texts=[SOURCE], revision_round=1)
+        self.assertNotIn("SLOGAN_LINE", codes(canon))
+        self.assertIn(f"SLOGAN_LINE_ADVISORY:{c['shots'][1]['shot_id']}", canon["warnings"])
+        f = "SCRIPT_FAITHFUL"  # a ROAN customer script keeps the old behaviour
+        first = sp.evaluate(c, source_texts=[SOURCE], fidelity=f)
         self.assertIn(f"SLOGAN_LINE:{c['shots'][1]['shot_id']}", first["warnings"])
         self.assertNotIn("SLOGAN_LINE", codes(first))
-        later = sp.evaluate(c, source_texts=[SOURCE], revision_round=1)
+        later = sp.evaluate(c, source_texts=[SOURCE], revision_round=1, fidelity=f)
         self.assertIn("SLOGAN_LINE", codes(later))
         # anchored in the scene's source details -> not a slogan
         c["pacing"]["scene_plan"][0]["source_lines"] = ["谁也不许低头"]
-        self.assertNotIn("SLOGAN_LINE", codes(sp.evaluate(c, source_texts=[SOURCE], revision_round=1)))
+        self.assertNotIn("SLOGAN_LINE", codes(sp.evaluate(c, source_texts=[SOURCE], revision_round=1, fidelity=f)))
 
 
 class RevealFidelityTest(unittest.TestCase):
@@ -229,6 +240,12 @@ class RevealFidelityTest(unittest.TestCase):
         # not a reveal: a question, or "谁才是"
         for line in ("你是谁？", "让他们先看清谁才是妖皇。"):
             self.assertEqual(sp.evaluate(self.e25_like(line), source_texts=[SOURCE])["integrity_failures"], [], line)
+        # owner 2026-12-03: a name the series' own canon uses (series card / cast / plan) is consistent too ...
+        canon = ["- id: CHAR-SYY\n  name: 商余烬天神\n"]
+        self.assertEqual(sp.evaluate(c, source_texts=[SOURCE], canon_texts=canon)["integrity_failures"], [])
+        # ... but not on a ROAN customer script, where only the script counts
+        self.assertIn(f"REVEAL_NAME_NOT_IN_SOURCE:{sid}:商余烬天神", sp.evaluate(
+            c, source_texts=[SOURCE], canon_texts=canon, fidelity="SCRIPT_FAITHFUL")["integrity_failures"])
         # no source text: nothing to check against
         self.assertEqual(sp.evaluate(c)["integrity_failures"], [])
         # LEGACY never runs it
@@ -257,10 +274,12 @@ class SourceTextsTest(unittest.TestCase):
         e25 = {"adaptation_plan": {"source_chapters": [21, 22, 23, 24, 25]},
                "source_binding": {"source_chapters": ["26", "27"], "source_file": "/x/ch0026.md"}}
         out = ssg.check_source_binding(e25, "BILI_V1")
-        self.assertTrue(any(f.startswith("SOURCE_BINDING_CHAPTERS_NOT_IN_ADAPTATION_PLAN") for f in out["failures"]))
-        self.assertTrue(any(f.startswith("SOURCE_FILE_NOT_IN_ADAPTATION_PLAN:ch0026.md") for f in out["failures"]))
+        # owner 2026-12-03: reported as warnings, never failures (effect over fidelity)
+        self.assertEqual(out["failures"], [])
+        self.assertTrue(any(f.startswith("SOURCE_BINDING_CHAPTERS_NOT_IN_ADAPTATION_PLAN") for f in out["warnings"]))
+        self.assertTrue(any(f.startswith("SOURCE_FILE_NOT_IN_ADAPTATION_PLAN:ch0026.md") for f in out["warnings"]))
         e25["adaptation_plan"]["source_chapters"] = [26, 27]
-        self.assertEqual(ssg.check_source_binding(e25, "BILI_V1")["failures"], [])
+        self.assertEqual(ssg.check_source_binding(e25, "BILI_V1")["warnings"], [])
         self.assertEqual(ssg.check_source_binding(e25, "BILI_V1")["measurements"]["authority"], "adaptation_plan")
 
 

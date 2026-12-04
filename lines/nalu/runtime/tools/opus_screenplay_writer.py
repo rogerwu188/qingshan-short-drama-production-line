@@ -5,7 +5,9 @@ Owner decision after the 0899 E24 A/B (three blind judges ranked the Opus screen
 the screenplay + shot-writing layer moves from gpt-6.1-sol (Codex) to ``claude-opus-5-5``.  Codex still orchestrates
 the episode and runs everything else (dispatch, production brief, compile, English twins, S1-S8, reviews).  The
 on-screen effect matters most: there is deliberately NO faithfulness-to-the-novel check here; inventions are fine as
-long as they keep the series' own canon (series card, registered cast, the previous episode's ending).
+long as they keep the series' own canon (series card, registered cast, the previous episode's ending).  With a series
+adaptation plan (adaptation_planner.py, owner 2026-12-03) the episode's plan entry leads the material and its chapters
+are the ones supplied; a ROAN customer script (series/ROAN_JOB.json) gets the script-faithful addendum instead.
 
 One write and up to three revisions per episode (owner 2026-12-02: every S1 writer revise round stays in the Opus
 voice; Codex only on an error or the cap), all on one cached request prefix (system + user identical,
@@ -256,9 +258,11 @@ def mood_ids(engine: Path) -> list[str]:
 
 
 OPUS_ADDENDUM = """=============== 写手附加要求（Opus 写手，线主 2026-12-02；与上面冲突时以本节为准） ===============
-线主最看重**成片效果**：戏要好看、观众看得懂。你可以为了戏补写原著没有的衔接事件、道具、筹码和动作（这不是错误，不会被查「忠实度」），
-但必须和本系列自己的正典连续：SERIES_CARD、已登记的人物/道具/地点（ID、长相、关系、谁知道什么）、上一集结尾的状态，一个都不能矛盾。
-S1 仍会检查：每场 `source=` 的原著细节短引文（≤30 字）要在附上的原著章节里**逐字找得到**；揭示的名字/称号与原文一致；台词不要与原著连续 8 字以上相同。
+线主最看重**成片效果**（2026-12-02/03：效果高于忠实原著）：戏要好看、观众看得懂。原著是素材不是剧本：你可以合并、跳过、调序、
+把慢段落压成一个画面，也可以补写原著没有的对峙、打脸、交易、揭穿、道具和筹码（这不是错误，不查「忠实度」），
+但必须和本系列自己的正典连续：SERIES_CARD、已登记的人物/道具/地点（ID、长相、关系、谁知道什么）、上一集结尾的状态、改编大纲里已拍完的集，一个都不能矛盾。
+`source=` 写本场借用的原著细节（有就写，找不到原文对应也不会被退回）；揭示的名字/称号要和正典（原著或本系列已用的名字）一致；台词不要与原著连续 8 字以上相同（S1 台词门）。
+派单里有「本集改编大纲」时照它写：必须打到大纲的核心冲突、反转和结尾钩子，场内怎么演由你发挥。
 
 1. **动作单独成行**：人物的身体动作、触碰、递物（抓、按、塞、递、推、扶、掰开手指……）写成台词上方或下方**独立的动作行**
    （「阿禾把烟丝纸包塞进周小吏手里，指头在他手背上按了一下。」），台词括号里只写对谁说、怎么说（音量、快慢、停顿、重音），
@@ -296,6 +300,23 @@ S1 仍会检查：每场 `source=` 的原著细节短引文（≤30 字）要在
 8. 只输出文件内容，按派单末尾的分隔格式；不要解释，不要 Markdown 代码围栏。"""
 
 
+#: a ROAN customer script (series/ROAN_JOB.json; nalu-roan 2026-12-03): the story, cast and dialogue follow the
+#: customer's script (the ad / host setup depends on them) -- only how the scenes are shot is the writer's craft
+FAITHFUL_PARAGRAPH = """本剧是**客户提供的剧本**（ROAN 订单）：故事、人物和台词以客户剧本为准，不发明剧情、不增删人物、不改人物关系和结局；
+你负责的是怎么拍——分场、动作、反应、节奏、镜头语法（下面的手艺要求照做）。必须和本系列自己的正典连续：SERIES_CARD、已登记的人物/道具/地点、上一集结尾的状态。
+S1 会检查：每场 `source=` 的剧本细节短引文（≤30 字）要在附上的剧本原文里**逐字找得到**；揭示的名字/称号与剧本一致。
+"""
+
+
+def addendum(faithful: bool = False) -> str:
+    """The Opus addendum; ``faithful`` (a ROAN customer script) swaps the effect-over-fidelity paragraph."""
+    if not faithful:
+        return OPUS_ADDENDUM
+    head, _, rest = OPUS_ADDENDUM.partition("\n1. **动作单独成行**")
+    first = head.split("\n", 1)[0]
+    return first + "\n" + FAITHFUL_PARAGRAPH + "\n1. **动作单独成行**" + rest
+
+
 def episode_aspect(ep: str) -> str:
     """The episode's frame aspect ('9:16' default / '16:9'; tools/frame_aspect, never raises)."""
     try:
@@ -308,7 +329,7 @@ def episode_aspect(ep: str) -> str:
         return "9:16"
 
 
-def system_prompt(engine: Path, aspect: str = "9:16") -> str:
+def system_prompt(engine: Path, aspect: str = "9:16", *, faithful: bool = False) -> str:
     """Engine writer guidance, extracted from the engine's own files at call time (so it follows engine updates).
     ``aspect`` 16:9 (owner 2026-12-02): the landscape craft branch (docs/knowledge/LANDSCAPE_16x9_CRAFT_V1.md) is
     added and the series is named a landscape drama; a portrait prompt is unchanged."""
@@ -334,7 +355,7 @@ def system_prompt(engine: Path, aspect: str = "9:16") -> str:
         "=============== 样例：tools/tests/fixtures/screenplay_e25/（只学格式，不抄内容） ===============\n"
         + "\n".join(f"--- {n} ---\n{_read(fx / n).strip()}" for n in
                     ("SERIES_CARD.yaml", "E25_OUTLINE.md", "E25_SCREENPLAY.md", "E25_CAST_PROPS.yaml")),
-        OPUS_ADDENDUM.replace("{moods}", " / ".join(mood_ids(engine)) or "tension").replace("{{", "{").replace("}}", "}"),
+        addendum(faithful).replace("{moods}", " / ".join(mood_ids(engine)) or "tension").replace("{{", "{").replace("}}", "}"),
     ]
     if aspect == "16:9":
         parts[0] = parts[0].replace("一部竖屏真人短剧", "一部横屏（16:9）真人短剧")
@@ -355,8 +376,22 @@ def source_folder(runtime: Path, chapters: list[int]) -> tuple[Path | None, dict
     return None, {}
 
 
-def default_chapters(runtime: Path, dispatch: str) -> list[int]:
-    """next_chapter of SOURCE_COVERAGE (and the one after), else the first chapter number the dispatch names."""
+def _planner() -> Any:
+    try:
+        import adaptation_planner as _ap  # noqa: PLC0415 -- same directory
+        return _ap
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def default_chapters(runtime: Path, dispatch: str, ep: str | None = None) -> list[int]:
+    """The episode's chapters in the series adaptation plan (owner 2026-12-03) when there is one; else next_chapter
+    of SOURCE_COVERAGE (and the one after), else the first chapter number the dispatch names."""
+    ap = _planner()
+    if ap is not None and ep:
+        planned = ap.writer_chapters(Path(runtime), ep)
+        if planned:
+            return planned
     try:
         import script_pacing_check as spc  # noqa: PLC0415
         nxt = spc.coverage(Path(runtime)).get("next_chapter")
@@ -467,13 +502,21 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
     except Exception:  # noqa: BLE001
         ledger = ""
     guidance = _read(runtime / "claude_code" / ep / "knowledge_guidance.section.md")
+    ap = _planner()
+    plan_section = ap.writer_section(runtime, ep) if ap is not None else ""
     out: list[str] = [f"# 派单：{work or '本剧'} {ep}" + (f"（上一集 {prev}）" if prev else "（首集）"), ""]
     dens = density_targets(target)
     out += [f"- target_seconds: {target}（成片约 1 分 50 秒，不超过 1 分 55 秒）；一集 4–5 场；"
             f"剧本名义时长 ≤{dens['nominal_seconds_max']:g} 秒、合计 ≤{dens['shots_max']} 镜（硬上限）。",
             f"- dialogue_language: {lang}；craft_profile: BILI_V1；writer_format: SCREENPLAY_V1。",
             "- 角色和地点：已登记的人物、道具、地点逐字沿用原 ID 和设定，只追加新的。"]
-    if files:
+    if files and plan_section:
+        out.append("- 原著：" + (f"《{work}》" if work else "") + (f" 作者 {author}" if author else "")
+                   + "；本集按下面的「本集改编大纲」取材，大纲指定的原著章节原文附在后面（素材，不必逐段照搬）；"
+                   + "实际用到哪几章由你在 OUTLINE 的 `source_chapters` 里写明。")
+        out.append("- 原著文件路径（只是抄进 CAST_PROPS `source` 块的字符串，原文已附在下面）："
+                   + "；".join(f"第 {c} 章 {f}" for c, f in files))
+    elif files:
         # a statement, not a question to answer (0899 E26: "需要几章取几章" + "[本集用到的章节号]" -> a bare "[26]")
         out.append("- 原著：" + (f"《{work}》" if work else "") + (f" 作者 {author}" if author else "")
                    + "；本集从第 %d 章开始改编，原文附在下面" % files[0][0]
@@ -482,6 +525,8 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
         out.append("- 原著文件路径（只是抄进 CAST_PROPS `source` 块的字符串，原文已附在下面）："
                    + "；".join(f"第 {c} 章 {f}" for c, f in files))
     out.append("")
+    if plan_section:
+        out += [plan_section, ""]
     if dispatch:
         out += ["## 本集派单（线主条款，照办）", _cap(sanitise_for_writer(dispatch), 8000), ""]
     if brief_view:
@@ -501,8 +546,9 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
         out += ["## 系列账本（伏笔/回收/钩子）", _cap(sanitise_for_writer(ledger), 3000), ""]
     if guidance:
         out += ["## 本集导演经验（集体知识库）", _cap(sanitise_for_writer(guidance), 2000), ""]
+    per_chapter = 30000 if len(files) <= 2 else max(8000, 60000 // len(files))  # a plan entry may span chapters
     for c, f in files:
-        out += [f"## 原著第 {c} 章", _cap(_read(f), 30000), ""]
+        out += [f"## 原著第 {c} 章", _cap(_read(f), per_chapter), ""]
     names = [n.format(ep=ep) for n in FILES]
     out += ["---", "# 交付要求",
             "直接写出本集的四个编剧文件（引擎会用 screenplay_compile.py 编译、跑 S1；英文孪生由另一步完成，本次不用写）。",
@@ -516,7 +562,7 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
     out += [f"=== FILE: {n} ===\n（{n} 全文）" for n in names] + ["=== END ==="]
     info = {"chapters": [c for c, _ in files], "chapter_files": [str(f) for _, f in files], "work": work,
             "author": author, "dispatch_chars": len(dispatch), "prev": prev, "series_card": bool(card),
-            "prev_cast_props": bool(prev_cast)}
+            "prev_cast_props": bool(prev_cast), "adaptation_plan": bool(plan_section)}
     return "\n".join(out) + "\n", info
 
 
@@ -908,8 +954,10 @@ def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None 
     if writer_model(runtime, ep) != MODEL:
         return fallback(runtime, ep, state, "write", "WRITER_MODEL_CODEX")
     dispatch = _read(runtime / "briefs" / f"{ep}_DISPATCH.md") or _read(runtime / "claude_code" / ep / "start_brief.md")
-    chapters = chapters or default_chapters(runtime, dispatch)
-    system = system_prompt(engine) if episode_aspect(ep) != "16:9" else system_prompt(engine, aspect="16:9")
+    chapters = chapters or default_chapters(runtime, dispatch, ep)
+    ap = _planner()
+    faithful = bool(ap is not None and ap.fidelity_mode(runtime) == ap.SCRIPT_FAITHFUL)
+    system = system_prompt(engine, aspect="16:9" if episode_aspect(ep) == "16:9" else "9:16", faithful=faithful)
     user, info = user_prompt(engine, runtime, ep, chapters)
     if not info["chapters"]:
         return fallback(runtime, ep, state, "write", f"SOURCE_CHAPTERS_NOT_FOUND:{chapters}")
@@ -992,6 +1040,14 @@ def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None 
                 keep.write_bytes(target.read_bytes())
         target.write_text(body_text, encoding="utf-8")
         written.append(str(target))
+    if ap is not None:  # the writer flagged a deviation from the series plan: replan from the next episode
+        dev = ap.deviation_from_outline(files.get(names[1], ""))
+        if dev:
+            try:
+                ap.flag_deviation(runtime, ep, dev, source="opus_writer")
+                state["write"]["plan_deviation"] = dev[:200]
+            except OSError:
+                pass
     state["write"].update(status="OK", files=written, finished_at=_now())
     state.pop("fallback", None)
     save_state(runtime, ep, state)
