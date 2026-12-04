@@ -45,11 +45,12 @@ class LandscapeGrammarTest(unittest.TestCase):
         landscape, report = dp.direct(copy.deepcopy(contract), force=True, aspect="16:9")
         self.assertEqual(report["integrity_failures"], [])
         self.assertLessEqual(cu_mcu(landscape), dp.LANDSCAPE_CU_MCU_CEILING + 1e-9)
-        two = lambda c: sum(1 for _, k in kinds(c) if k in ("OTS", "TWO"))  # noqa: E731
-        # removable listeners: portrait defaults to MCU singles, landscape to OTS shot / reverse shot
+        ots = lambda c: sum(1 for _, k in kinds(c) if k == "OTS")  # noqa: E731
+        # removable listeners: portrait defaults to MCU singles (its runs broken by the coverage mix's two-shots,
+        # owner 2026-12-04), landscape to OTS shot / reverse shot
         flat_portrait, _ = dp.direct(scene_contract(8), force=True)
         flat_landscape, _ = dp.direct(scene_contract(8), force=True, aspect="16:9")
-        self.assertGreater(two(flat_landscape), two(flat_portrait))
+        self.assertGreater(ots(flat_landscape), ots(flat_portrait))
         reasons = [((s.get("prompt_spec") or {}).get("director") or {}).get("shot_grammar", {}).get("reason", "")
                    for s in landscape["shots"]]
         self.assertTrue(any("16:9" in r for r in reasons), reasons)

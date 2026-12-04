@@ -105,7 +105,12 @@ class OfficialFormatTest(unittest.TestCase):
             self.assertNotIn(phrase, text)
 
     def test_camera_lock_and_identity_binding_live_in_the_official_sections(self):
-        text, _, _ = self.render("S01-03")
+        # S01-05 keeps Dongyang over the shoulder; S01-03 became the director's speaking two-shot (owner 2026-12-04)
+        two, _, _ = self.render("S01-03")
+        self.assertIn("Dongyang is nearer the camera, seen in profile; Dongyang only listens: Dongyang's lips stay "
+                      "closed for the whole shot and Dongyang does not speak.", two)
+        self.assertNotIn("over-the-shoulder", two)
+        text, _, _ = self.render("S01-05")
         retention = text.split("retention_analysis:\n", 1)[1].split("\n\n", 1)[0]
         self.assertIn("<Picture 1> ([Shot 1] first frame): fully_preserved", retention)
         self.assertIn("the camera keeps this framing to the last frame", retention)

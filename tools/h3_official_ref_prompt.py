@@ -546,6 +546,10 @@ def compose(p: Parts) -> str:
             roster.append(_s(_ots(label)))
         else:
             roster.append(_s(f"{tag[cid]} is {label}, placed as in <Picture 1>"))
+            if cid in _profile_listeners(unit):
+                # director coverage mix (owner 2026-12-04): the listener of a vertical speaking two-shot
+                roster.append(_s(f"{label} is nearer the camera, seen in profile; {label} only listens: {label}'s lips "
+                                 f"stay closed for the whole shot and {label} does not speak"))
     scope = unit.get("provider_scope_projection") or {}
     counts = scope.get("visible_entity_instance_counts") or {}
     population = _psp().official_population_clause(
@@ -725,6 +729,20 @@ def _psp():
     except ModuleNotFoundError:  # pragma: no cover
         import provider_scope_projection as psp  # type: ignore
     return psp
+
+
+#: director_pass.TWO_SHOT_LISTENER
+PROFILE_LISTENER = "PROFILE_LISTENER"
+
+
+def _profile_listeners(unit: dict[str, Any]) -> set[str]:
+    """Cast ids declared PROFILE_LISTENER (the speaking two-shot's listener) in the unit's prompt specs."""
+    out: set[str] = set()
+    for spec in unit.get("ordered_prompt_specs") or []:
+        for row in (spec or {}).get("cast") or [] if isinstance(spec, dict) else []:
+            if isinstance(row, dict) and str(row.get("face_visibility") or "").upper() == PROFILE_LISTENER:
+                out.add(str(row.get("character_id") or ""))
+    return out
 
 
 def _ots_part() -> str:

@@ -526,6 +526,28 @@ class RenderedSpaceAndReactionTest(unittest.TestCase):
         self.assertIn("her right hand stops turning the prayer beads", text)
         self.assertNotIn("he nods twice", text)
 
+    def test_speaking_two_shot_names_the_one_speaker_and_the_closed_lips(self):
+        # owner 2026-12-04 (0899 E24 「正反打太单调」): the director's vertical speaking two-shot; lab clip b
+        contract = copy.deepcopy(compiled()["contract"])
+        shot = next(s for s in contract["shots"] if s["shot_id"] == "LAB-S03-02")
+        for row in shot["prompt_spec"]["cast"]:
+            if row["character_id"] == "CHAR-LEATHER":
+                row["face_visibility"] = hc.TWO_SHOT_LISTENER
+        text = self._render_first_chunk(contract)
+        part = next(p for p in text.split("[Shot ") if "认不认得，我自己看" in p)
+        speaker, listener = "Ashi", "The Earless Leatherworker"
+        self.assertIn(f"two-shot of {speaker} and {listener}, stacked in depth: {speaker} in the middle ground, "
+                      f"three-quarter toward the camera, face and mouth clearly visible; {listener} nearer the camera, "
+                      f"seen in profile, facing {speaker}", part)
+        self.assertNotIn("back and shoulder", part)
+        self.assertIn(f"Only {speaker} speaks.", part)
+        self.assertIn(f"{listener} only listens: {listener}'s lips stay closed for the whole shot", part)
+        self.assertLess(part.index(f"Only {speaker} speaks."), part.index("<d>"))
+        # an over-the-shoulder listener keeps the old words
+        plain = self._render_first_chunk(copy.deepcopy(compiled()["contract"]))
+        self.assertNotIn("two-shot of", plain)
+        self.assertNotIn("only listens", plain)
+
     def test_reaction_map_helper(self):
         labels = {"CHAR-A": "Alpha", "CHAR-B": "Beta"}
         got = hc._listener_reactions({"CHAR-B": "Beta looks away", "Alpha": "grips the cup", "CHAR-Z": "leaves"},
