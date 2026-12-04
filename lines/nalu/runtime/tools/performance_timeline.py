@@ -260,15 +260,35 @@ def parse_authored(body: str) -> dict[str, str]:
     """``要=… | 压=… | … | 声=…`` -> {want, hide, leak, crack, visible, end, listener, voice} (unknown keys
     ignored)."""
     out: dict[str, str] = {}
+    last = ""
     for part in re.split(r"\s*[|｜]\s*", str(body or "").strip()):
         key, sep, value = part.partition("=")
         if not sep:
             key, sep, value = part.partition("＝")
+        if not sep and last == "voice" and part.strip() and _texture_only(out.get("voice", "")):
+            # 「声=哭腔｜越说越碎」 (vocal texture tag, lab 2026-12-04): the free description after a bare tag stays its own
+            out["voice"] = f"{out['voice']}：{' '.join(part.split())}"
+            continue
         field = PERF_KEYS.get(key.strip()) or PERF_KEYS.get(key.strip().lower())
         value = " ".join(value.split())
         if sep and field and value:
             out[field] = "；".join(x for x in (out.get(field), value) if x)
+        last = field if sep and field else ""
     return out
+
+
+def _texture_only(voice: str) -> bool:
+    try:
+        import vocal_texture  # noqa: PLC0415 -- same directory
+    except ModuleNotFoundError:  # pragma: no cover - loaded by path from another directory
+        import sys  # noqa: PLC0415
+        sys.path.append(str(Path(__file__).resolve().parent))
+        try:
+            import vocal_texture  # noqa: PLC0415
+        except ModuleNotFoundError:
+            return False
+    tag, rest = vocal_texture.split_tag(voice)
+    return bool(tag) and not rest
 
 
 def strip_anchor(text: str) -> str:

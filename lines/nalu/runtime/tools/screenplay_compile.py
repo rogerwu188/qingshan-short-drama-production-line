@@ -57,6 +57,7 @@ if str(_HERE) not in sys.path:
 
 import performance_timeline as _ptl  # noqa: E402 -- same directory (E27 2026-11-25 micro-performance)
 import continuity_plan as _cont  # noqa: E402 -- same directory (CONTINUITY_V1, 0899 E20 2026-11-30)
+import vocal_texture as _vt  # noqa: E402 -- same directory (vocal texture tags, lab 2026-12-04)
 
 SCHEMA = "nalu.screenplay_compile.v1"
 BLOCK_SCHEMA = "nalu.screenplay_v1.block.v1"
@@ -1568,7 +1569,8 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     silent_applied: list[str] = []
     silent_counts: list[dict[str, Any]] = []
     rule_talk_hits: list[str] = []
-    perf_counts = {"authored": 0, "fallback": 0, "unauthored_shots": [], "spoken": 0, "voice_missing": []}
+    perf_counts = {"authored": 0, "fallback": 0, "unauthored_shots": [], "spoken": 0, "voice_missing": [],
+                   "vocal_texture": {}}
 
     # group every scene first: the runtime budget of the silent policy is episode-wide (opening scene first)
     def _resolve(label: str) -> str:
@@ -1827,13 +1829,16 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             sources["body_action"] = AUTHORED if body_action else FALLBACK
             if not body_action and speaking:
                 body_action = f"{cast.name(speaker)}说「{line[:10]}」时身体前倾半步、视线压住{listener_name or '对方'}"
-            voice_note = vocal_direction(cues, authored, emotion)
+            # a texture tag at the head of 声= (「哭腔：越说越碎」, lab 2026-12-04) maps to a fixed English sentence below;
+            # only the free description after it is translated
+            texture_tag, voice_rest = _vt.split_tag(authored.get("voice")) if authored.get("voice") else ("", "")
+            voice_note = vocal_direction(cues, {**authored, "voice": voice_rest} if texture_tag else authored, emotion)
             written = "，".join(x for x in (str(authored.get("voice") or "").strip("，,；; "), cues) if x)
             delivery = written or f"按「{emotion}」说出这一句"  # the data keeps the full note (stress words too)
             sources["delivery"] = AUTHORED if written else FALLBACK
             if speaking:
                 perf_counts["spoken"] += 1
-                if not voice_note:
+                if not voice_note and not texture_tag:
                     perf_counts["voice_missing"].append(shot_id)
             # English twins (Codex translates the request rows in the same run)
             own_text = "".join(_sentence(a["text"]) for a in own_actions)
@@ -1979,6 +1984,19 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                     hardest=bool(is_turn), curve=curve, lead_in=bool(sh["lead_in"]))
                 perf_counts["fallback"] += 1
                 perf_counts["unauthored_shots"].append(shot_id)
+            texture: dict[str, Any] = {}
+            if speaking and texture_tag:
+                gender = _clean((cast.rows.get(speaker) or {}).get("gender"))
+                before = delivery_en
+                if sources.get("delivery_en") == FALLBACK:  # a bare tag: the fixed sentence is the whole Delivery
+                    before = ""
+                    sources["delivery_en"] = "vocal_texture"
+                delivery_en = _vt.delivery_en(texture_tag, before, gender)
+                own_zh = [own_text, authored.get("visible"), authored.get("leak"), authored.get("end"), paren]
+                texture = _vt.record(texture_tag, gender=gender, delivery_before=before, delivery_after=delivery_en,
+                                     action=_vt.action_needed(texture_tag, *own_zh, business_en,
+                                                              *authored_en.values()))
+                perf_counts["vocal_texture"].setdefault(texture_tag, []).append(shot_id)
             if speaking:
                 action["performance"] = {"emotion": emotion, "emotion_basis": emotion_basis,
                                          "source": "writer" if authored else "lexicon_fallback",
@@ -1989,7 +2007,8 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                          **({"authored_en": authored_en} if authored_en else {}),
                                          **({"arc": arc} if arc and authored else {}),
                                          **({"arc_en": arc_en} if arc_en and authored else {}),
-                                         **({"timeline": timeline} if timeline else {})}
+                                         **({"timeline": timeline} if timeline else {}),
+                                         **({"vocal_texture": texture} if texture else {})}
             if reaction_zh:
                 action["listener_reaction"] = reaction_zh
                 reactors_here = list(dict.fromkeys(r["who_id"] for r in sh["reactions"]))
@@ -2476,7 +2495,10 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                 "silent_shots": sum(1 for s in shots_out if not s.get("dialogue"))},
               "opening": {k: v for k, v in opening.items() if k != "warnings"},
               "performance": {"authored": perf_counts["authored"], "lexicon_fallback": perf_counts["fallback"],
-                              "unauthored_shots": perf_counts["unauthored_shots"][:24]},
+                              "unauthored_shots": perf_counts["unauthored_shots"][:24],
+                              # vocal texture tags used (recorded only, never a gate; lab 2026-12-04)
+                              "vocal_texture": {tag: {"count": len(ids), "shots": ids[:24]}
+                                                for tag, ids in sorted(perf_counts["vocal_texture"].items())}},
               "craft_feedback": craft,
               "continuity": {"scenes": continuity_stats, "codes": continuity_codes},
               "craft_feedback_fix": {code.split(":")[1]: CRAFT_FIX[code.split(":")[1]] for code in craft},

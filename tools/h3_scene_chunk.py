@@ -1263,6 +1263,11 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                 act = f"{labels.get(sid_of(spec), '')}: {act}" if act and sid_of(spec) in labels else act
             if act:
                 body.append(_no_inner(act))
+            texture = perf.get("vocal_texture") if isinstance(perf.get("vocal_texture"), dict) else {}
+            if _en(texture.get("action_en")) and sid_of(spec) in labels and sid_of(spec) in in_shot:
+                # the vocal texture's visible action (哭腔 -> tears, chin trembling; lab 2026-12-04): H3 voices what
+                # it sees the face and body do
+                body.append(f"{labels[sid_of(spec)]}: {_en(texture['action_en']).rstrip('.')}")
             dialogue = str(spec.get("dialogue") or "").strip()
             sid = str((spec.get("role_semantic_disambiguation") or {}).get("dialogue_speaker_id") or "")
             if dialogue and sid in cp.speaker_ids:

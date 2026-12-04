@@ -1484,6 +1484,12 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
                 parts.append(business_line)
                 evidence[f"{prefix}.PERFORMANCE_BUSINESS"] = business_line
                 business_rendered = True
+            texture = (performance or {}).get("vocal_texture") if isinstance(performance, dict) else None
+            texture_act = str((texture or {}).get("action_en") or "").strip(" .") if isinstance(texture, dict) else ""
+            if stamped and beat_visible and texture_act and not CJK.search(texture_act):
+                # the vocal texture's visible action (哭腔 -> tears, chin trembling; lab 2026-12-04)
+                parts.append(_sentence(f"{speaker_label}: {texture_act}"))
+                evidence[f"{prefix}.VOCAL_TEXTURE_ACTION"] = texture_act
         if bili:
             parts = _bili_v1_parts(unit, plan, source, translated, spec, parts, evidence, prefix, label_by_id,
                                    speaker_label, kept_fact_ids, scrub, performance_blocks if lean else None)
