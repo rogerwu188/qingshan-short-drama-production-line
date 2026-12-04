@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2699,
+  "file_count": 2701,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -913,7 +913,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "43d2bf61017b74b39382a3521b5847c5320e705a598819bf9be23297a1c38594"
+      "sha256": "fa068df484812838aa89c82392a9299d8da80dd9fdf4bf434c9fd47b91547300"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1221,7 +1221,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/fleet_sync.py",
-      "sha256": "3f030bd60fedc011045cd14ca4eb9c00b6d369fe001011b8f700acd7db470c79"
+      "sha256": "bf1485442e12b5adf5892e2902459a27a1600fd40092cef2771411e55facfeca"
     },
     {
       "path": "skills/nalu-claude-code/scripts/heartbeat_kick.py",
@@ -7008,6 +7008,10 @@
       "sha256": "d2205e9f60b77c7abbaa4d8208f1539511b267b9ac1f51b6437d228e20f3ee76"
     },
     {
+      "path": "tools/stage_freshness.py",
+      "sha256": "ce722dda1f1ac31486bfd92310333e4843c1b20eb93c4fbd7aa1fd9ff4505101"
+    },
+    {
       "path": "tools/stage_time_ledger.py",
       "sha256": "8f37e575c306b776c223885afc5d49d52c83ce4f4f519552b3c04c4d8fe39b9c"
     },
@@ -9946,6 +9950,10 @@
     {
       "path": "tools/tests/test_speech_density_gate.py",
       "sha256": "f2fe907f5452052e8230b199ec8c1687dc4bebfb940b8fa1d07e450b429e7905"
+    },
+    {
+      "path": "tools/tests/test_stage_freshness.py",
+      "sha256": "a1846738be505463da9aa9f5fefbeabc7e8b3c3ffcc3a77214424d1d21a6dcdf"
     },
     {
       "path": "tools/tests/test_stage_time_ledger.py",
