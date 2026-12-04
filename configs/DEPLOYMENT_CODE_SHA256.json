@@ -1273,11 +1273,11 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_ad.py",
-      "sha256": "015bcffb5ba2b74ca59f25909c122b80582b7de0ccf624adcc6ac28a34866593"
+      "sha256": "8a3f8a671007b6e21ccf56dad055c2f378bcc5e2bd9845b0e72b85993e71afce"
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_job.py",
-      "sha256": "dc57dc6aaeac1048b209788b903766a090a1b6508a5c4f025796910427140455"
+      "sha256": "73f852d5e16dcb943178e2d420e992bf6a1c10caa2b5759ac4fbe488955a5f0c"
     },
     {
       "path": "skills/nalu-claude-code/scripts/self_update.sh",
@@ -9705,7 +9705,7 @@
     },
     {
       "path": "tools/tests/test_roan_ad.py",
-      "sha256": "476073070c7cec50958cba847f08ccfe6509de26fcf79191f5cc02d00ef5a4a4"
+      "sha256": "51821f98afe2cd2b96395252fafd9389e037c85030d0e5ea601d8a9ef2f27b53"
     },
     {
       "path": "tools/tests/test_roan_job.py",
