@@ -1215,6 +1215,26 @@ def visual_culture_block(contract: dict[str, Any], *, exterior: bool = False, sh
     ])
 
 
+#: CONTINUITY_V1 action-match heads: the entry IS a moment inside an ongoing action (continuity_plan)
+IN_PROGRESS_ENTRY_HEADS = ("动作进行中：", "承上一拍动作：", "动作进行中:", "承上一拍动作:")
+
+
+def entry_is_in_progress(entry_state: str) -> bool:
+    return str(entry_state or "").strip().startswith(IN_PROGRESS_ENTRY_HEADS)
+
+
+def hard_no_completion_line(entry_state: str) -> str:
+    """The still's no-later-state constraint, consistent with the bound entry (焚骨宴 E01 S5, 2026-12-04).
+
+    An action-match entry (「动作进行中：绣鞋已经在春杏后腰上碾着」) is itself a mid-action moment; the old
+    fixed sentence also forbade 「动作进行中的瞬间」 and so contradicted the entry it had just bound.
+    """
+    if entry_is_in_progress(entry_state):
+        return ("只画 entry_state 所写的这一个动作进行中的瞬间，动作停在这一刻；"
+                "不得画出本镜动作的结果态，也不得画出任何在 entry_state 之后才成立的状态。")
+    return "不得画出本镜动作的结果态、动作进行中的瞬间，或任何在 entry_state 之后才成立的状态。"
+
+
 def has_forbidden_word(text: str) -> str | None:
     for word in FORBIDDEN_EXTEND_WORDS:
         if word in text:
@@ -1222,10 +1242,67 @@ def has_forbidden_word(text: str) -> str | None:
     return None
 
 
+#: compiler heads a state sentence may carry before its owner's name
+_STATE_HEAD = re.compile(r"^(?:收在动作中|动作进行中|承上一拍动作|承上一拍|开场)[：:]")
+#: a visible, non-acting participant whose authored state belonged to someone else
+WRONG_OWNER_STANDBY = "保持已声明站位与出入画状态，闭口，不执行主动作，不接管其他实体动作"
+WRONG_OWNER_SPEAKER_STANDBY = "保持已声明站位与出入画状态，不执行主动作，不接管其他实体动作"
+
+
+def _name_labels(entity_names: dict[str, str]) -> list[tuple[str, str]]:
+    return sorted(((str(n), str(e)) for e, n in entity_names.items() if str(n or "").strip()),
+                  key=lambda x: -len(x[0]))
+
+
+def state_lead_entity(text: str, entity_names: dict[str, str]) -> str:
+    """The entity a state sentence opens with (after a compiler head such as 「收在动作中：」), else ""."""
+    body = _STATE_HEAD.sub("", str(text or "").strip())
+    for label, entity_id in _name_labels(entity_names):
+        if body.startswith(label):
+            return entity_id
+    return ""
+
+
+def collapse_doubled_name(text: str, entity_names: dict[str, str]) -> str:
+    """「阿拾阿拾背对着门」 -> 「阿拾背对着门」 (a name prefixed onto text that already opened with it)."""
+    text = str(text or "")
+    head = _STATE_HEAD.match(text)
+    prefix, body = (head.group(0), text[head.end():]) if head else ("", text)
+    for label, _ in _name_labels(entity_names):
+        while body.startswith(label + label):
+            body = body[len(label):]
+    return prefix + body
+
+
+def wrong_owner_replacement(role: dict[str, Any], entity_id: str, entry_state: str, visible: set[str]) -> str:
+    if entity_id not in visible:
+        return ""
+    if entity_id == str(role.get("primary_actor_id") or role.get("primary_actor_entity_id") or ""):
+        return entry_state
+    if entity_id == str(role.get("dialogue_speaker_id") or ""):
+        return WRONG_OWNER_SPEAKER_STANDBY
+    return WRONG_OWNER_STANDBY
+
+
+def keyframe_entity_names(spec: dict[str, Any], blocking: dict[str, Any] | None = None) -> dict[str, str]:
+    """Character id -> display name for the role ownership check (shot cast, blocking rows, role names)."""
+    names: dict[str, str] = {}
+    for row in [*(spec.get("cast") or []), *((blocking or {}).get("characters") or [])]:
+        if isinstance(row, dict) and row.get("character_id") and (row.get("character") or row.get("name")):
+            names.setdefault(str(row["character_id"]), str(row.get("character") or row.get("name")))
+    role = spec.get("role_semantic_disambiguation") or {}
+    for id_key, name_key in (("primary_actor_id", "primary_actor"), ("dialogue_speaker_id", "dialogue_speaker"),
+                             ("dialogue_listener_id", "dialogue_listener"), ("action_patient_id", "action_patient")):
+        if role.get(id_key) and role.get(name_key):
+            names.setdefault(str(role[id_key]), str(role[name_key]))
+    return names
+
+
 def normalize_keyframe_role_semantics(
     role_value: dict[str, Any], *, shot_id: str, entry_state: str,
     visible_contract_ids: list[str], completion_state: str = "",
     primary_action: str = "",
+    entity_names: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Normalize an authored role graph for an entry-frame image task.
 
@@ -1316,6 +1393,15 @@ def normalize_keyframe_role_semantics(
             or (primary_action and primary_action in explicit)
         ):
             explicit = entry_state if entity_id in visible else ""
+        # Ownership (焚骨宴 E01 S04-01, 2026-12-04): the screenplay compiler seeded the subject's state from
+        # a completion sentence about someone else -- 「CHAR-LIUMAMA=阿拾阿拾背对着门被她带得偏了半步」.
+        # A state that opens with another named entity is not this entity's; drop it, and collapse a
+        # doubled leading name.
+        if explicit and entity_names:
+            explicit = collapse_doubled_name(explicit, entity_names)
+            owner = state_lead_entity(explicit, entity_names)
+            if owner and owner != entity_id:
+                explicit = wrong_owner_replacement(role, entity_id, entry_state, visible)
         if explicit:
             states[entity_id] = explicit
         elif entity_id not in visible:
@@ -1386,6 +1472,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         visible_contract_ids=visible_contract_ids,
         completion_state=str(shot.get("completion_state") or "").strip(),
         primary_action=str((spec.get("action") or {}).get("primary_action") or "").strip(),
+        entity_names=keyframe_entity_names(spec, blocking),
     )
 
     reference_lines = reference_use_lines(bindings, role)
@@ -1642,8 +1729,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         ("blank9", "", True),
         ("hard_head", "【本帧硬约束】", True),
         ("hard_entry", f"画面只表现上面的 entry_state：{entry_state}", True),
-        ("hard_no_completion",
-         "不得画出本镜动作的结果态、动作进行中的瞬间，或任何在 entry_state 之后才成立的状态。", True),
+        ("hard_no_completion", hard_no_completion_line(entry_state), True),
         ("hard_cast", "未列入允许入画名单的人物、动物不得出现；不得增删、合并或复制人物。", True),
         ("hard_realism",
          _render_style.KEYFRAME_HARD_STYLE_ZH if anime else
@@ -1767,6 +1853,7 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
         visible_contract_ids=character_ids,
         completion_state=str(shot.get("completion_state") or "").strip(),
         primary_action=str((spec.get("action") or {}).get("primary_action") or "").strip(),
+        entity_names=keyframe_entity_names(spec),
     )
     # Provider reference exclusion (device …1324 E01 S5, 2026-11-06): a declared non-identity file the
     # provider deterministically refuses stays in reference_bindings as authority (transmitted: false)
