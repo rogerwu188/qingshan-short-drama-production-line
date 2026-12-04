@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2703,
+  "file_count": 2704,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -741,7 +741,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "2bbc74c52b3006aec88616b37444d649d5451979bee1612ebd94ede3ab8f657f"
+      "sha256": "89a28b8beee35f5d4cf14473eeaa176e6e9d9bd82dcf67bc5b0f419865c68599"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -1081,7 +1081,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/start_frame_evidence_writer.py",
-      "sha256": "be5edef70fc1266cfb4919e6e2e95191953c414bb4e18ef04ffbe45c2f8a2d78"
+      "sha256": "05acce47ac15ceae1e1ceb4ed8f646aeb2bef5a0a4fafb7eaf16714be6a3e454"
     },
     {
       "path": "lines/nalu/runtime/tools/static_design_gate.py",
@@ -5445,7 +5445,7 @@
     },
     {
       "path": "tools/grouped_anchor_semantic_contract.py",
-      "sha256": "7388c9a18f1b12dd7fe131869a9b0975103dde17b9dae792cb0d85f84763388a"
+      "sha256": "71644a199e3be642d48e0554dc1fd7e75d8f471660ee55b9cfbedfa3d0ce0332"
     },
     {
       "path": "tools/grouped_camera_contract.py",
@@ -9994,6 +9994,10 @@
     {
       "path": "tools/tests/test_start_frame_line_owner_acceptance.py",
       "sha256": "2a5dc86064a257b8bcbe04010714ec19e975389d5e94bc80afba66cbcae454fa"
+    },
+    {
+      "path": "tools/tests/test_start_frame_receipt_path_alias.py",
+      "sha256": "ee94aeddba4a9214ba049d4206a7bfaa3683f93b0eaee36daa54588661a66aa4"
     },
     {
       "path": "tools/tests/test_state_delta_semantics.py",

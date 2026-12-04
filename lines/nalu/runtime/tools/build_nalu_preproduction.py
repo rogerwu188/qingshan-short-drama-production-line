@@ -2142,6 +2142,9 @@ def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str
             "reference_path": reference_value or None,
             "reference_sha256": sha256_file(reference_path) if exists else None,
             "evidence_ref": expected_ref if receipt is not None else None,
+            **({"evidence_reference_path": receipt.get("reference_path")}
+               if receipt is not None and str(receipt.get("reference_path") or "") != (reference_value or "")
+               else {}),
             "expected_evidence_ref": expected_ref,
             "required_visible_characters": required_characters,
             "required_visible_props": required_props,
