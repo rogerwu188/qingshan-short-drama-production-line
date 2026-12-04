@@ -4743,7 +4743,7 @@ def provider_voice_catalog_rows(ctx: Ctx) -> list[dict[str, Any]]:
     names it; [] otherwise (the Japanese / Korean system voices come from voice_gender.SYSTEM_VOICE_GENDER)."""
     base = Path(str(ctx.p.scope["voice_catalog"])).parent
     paths = [Path(v) for v in [os.environ.get("NALU_PROVIDER_VOICE_CATALOG")] if v]
-    paths += [base / "voices_available.json", base / "voices.json"]
+    paths += [base / "voices_available.json", base / "voices.json", base / "voice_catalog_provider.json"]
     for path in paths:
         payload = read_json(path, {}) if path.is_file() else {}
         rows = payload.get("voices") if isinstance(payload, dict) else payload
@@ -4862,8 +4862,105 @@ def s4_casting_gender_check(ctx: Ctx) -> dict[str, Any]:
     return plan
 
 
+def provider_catalog_with_descriptions(ctx: Ctx) -> list[dict[str, Any]]:
+    """The provider voice list WITH the provider's timbre descriptions (voice persona casting reads them).  A list
+    without descriptions (written before 2026-12-04) is refreshed once by the free catalog GET and cached as
+    voices_available.json next to the voice catalog; any failure keeps the list as it is."""
+    rows = provider_voice_catalog_rows(ctx)
+    if rows and any(r.get("description") for r in rows):
+        return rows
+    try:
+        if str(ENGINE / "tools") not in sys.path:
+            sys.path.append(str(ENGINE / "tools"))
+        import storyclaw_audio_provider as _sap  # noqa: PLC0415
+        if not os.environ.get("GIGGLE_API_KEY"):
+            return rows
+        fresh = _sap.list_speech_voices()
+        voices = [r for r in fresh.get("voices") or [] if isinstance(r, dict)]
+        if voices and any(r.get("description") for r in voices):
+            write_json(Path(str(ctx.p.scope["voice_catalog"])).parent / "voices_available.json", fresh)
+            return voices
+    except Exception as exc:  # noqa: BLE001 - a free lookup; never blocks S4
+        ctx.say(f"   VOICE_PERSONA_CATALOG_REFRESH_SKIPPED {type(exc).__name__}")
+    return rows
+
+
+def s4_persona_casting_check(ctx: Ctx) -> dict[str, Any]:
+    """Voice persona casting (owner 2026-12-04, 焚骨宴 E01: the venomous matron was cast a brisk heroine's voice, the
+    frightened 12-year-old a bubbly one).  For each character whose series-bible ``voice_persona`` the cast voice
+    contradicts (or shares no trait with) while a clearly better unused voice of the same gender exists, the catalog
+    row is recast -- only when the character has no LOCKED voice, no speech transaction this episode and is not the
+    ROAN host, so it never costs a credit and never changes a voice the audience has heard.  Suggestions for every
+    persona character are written to voice/voice_persona_check.json.  Never blocks: errors are recorded."""
+    import voice_gender as _vg
+    import voice_persona as _vp
+    p = ctx.p
+    report_path = p.voice / "voice_persona_check.json"
+    try:
+        catalog_path = Path(str(p.scope["voice_catalog"]))
+        catalog = read_json(catalog_path, {}) or {}
+        voices = catalog.get("voices") if isinstance(catalog.get("voices"), dict) else {}
+        contract = read_json(p.contract, {}) or {}
+        entities = [e for e in contract.get("character_entities") or [] if isinstance(e, dict)]
+        if not voices or not any(_vp.entity_persona(e)[0] or _vp.entity_persona(e)[1] for e in entities):
+            plan = {"schema": _vp.SCHEMA, "status": "NO_PERSONA" if voices else "NO_VOICE_CATALOG"}
+            write_json(report_path, {**plan, "episode": ctx.episode, "checked_at": now()})
+            return plan
+        registry = read_json(Path(str(p.scope["voice_registry"])), {}) or {}
+        locked = {str(k) for r in voice_rows(registry) if r.get("status") == "LOCKED_PRODUCTION_READY"
+                  for k in (r.get("entity_id"), r.get("character_id")) if k}
+        speech_dir = AUDIO_TRANSACTION_ROOT / str(p.scope["scope_id"]) / ctx.episode / "speech"
+        generated = set()
+        if speech_dir.is_dir():
+            generated = {f.stem for f in speech_dir.glob("*.json")}
+        rv = _roan_voice_module()
+        hosts = set()
+        try:
+            host = rv.host_character(RUNTIME) if rv else None
+            hosts = {host} if host else set()
+        except Exception:  # noqa: BLE001
+            hosts = set()
+        plan = _vp.plan_persona_casting(entities, voices, provider_catalog=provider_catalog_with_descriptions(ctx),
+                                        language=ctx_language(ctx), locked_keys=locked, generated_keys=generated,
+                                        host_ids=hosts)
+        plan.update(episode=ctx.episode, checked_at=now())
+        applied = []
+        for rc in plan["recasts"]:
+            row = voices[rc["catalog_key"]]
+            row.update({"voice_id": rc["to_voice_id"], "voice_name": rc["to_voice_name"],
+                        "voice_gender": rc.get("to_gender") or row.get("voice_gender"),
+                        "casting_rationale": (f"[auto persona-recast {now()[:10]}: {rc['from_voice_id']} does not fit "
+                                              f"the voice persona] " + str(row.get("casting_rationale") or ""))[:600]})
+            row.setdefault("persona_recasts", []).append({**rc, "episode": ctx.episode, "at": now()})
+            applied.append(rc)
+            ctx.say(f"   VOICE_PERSONA_RECAST {rc['character_id']}: {rc['from_voice_id']} -> {rc['to_voice_id']} "
+                    f"({rc['to_voice_name']})")
+        for row in plan["rows"]:
+            if row["status"].startswith("CONTRADICTS_KEPT") or row["status"] == "NO_SHARED_TRAIT":
+                ctx.say(f"   VOICE_PERSONA_{row['status']} {row['character_id']}: {row.get('voice_name')} "
+                        f"(suggest {', '.join(s['voice_name'] for s in row.get('suggestions') or [])})")
+        if applied:
+            catalog["voices"] = voices
+            write_json(catalog_path, catalog)
+            if p.speech_payloads.is_file():  # payloads were compiled from the old voice ids: rebuild (free)
+                p.speech_payloads.rename(p.speech_payloads.with_name(
+                    p.speech_payloads.name + f".stale_persona_recast_{now().replace(':', '')}"))
+        plan["applied"] = applied
+        plan["status"] = "RECAST" if applied else "CHECKED"
+    except Exception as exc:  # noqa: BLE001 - the check never blocks S4
+        plan = {"schema": "nalu.voice_persona_check.v1", "status": "ERROR",
+                "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
+        ctx.say(f"   VOICE_PERSONA_CHECK_ERROR {plan['error']}")
+    try:
+        write_json(report_path, plan)
+    except Exception:  # noqa: BLE001
+        pass
+    return plan
+
+
 def stage_s4(ctx: Ctx) -> StageResult:
     p = ctx.p
+    persona_check = s4_persona_casting_check(ctx)
     gender_check = s4_casting_gender_check(ctx)
     catalog_path = Path(str(ctx.p.scope["voice_catalog"]))
     payloads_stale = (p.speech_payloads.is_file() and catalog_path.is_file()
@@ -4906,6 +5003,8 @@ def stage_s4(ctx: Ctx) -> StageResult:
     res = StageResult(PASS)
     res.details = {
         "voice_gender_check": {k: gender_check.get(k) for k in ("status", "counts", "applied", "error") if k in gender_check},
+        "voice_persona_check": {k: persona_check.get(k) for k in ("status", "counts", "applied", "error")
+                                if k in persona_check},
         "payloads": str(p.speech_payloads),
         "task_count": len(tasks),
         "already_locked": sorted(already),

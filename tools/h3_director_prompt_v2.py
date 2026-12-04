@@ -135,6 +135,35 @@ def speaker_voice_gender(unit: dict[str, Any], character_id: str) -> str | None:
                None)
     return module.character_gender(row)["gender"] if row else None
 
+def speaker_voice_persona(unit: dict[str, Any], character_id: str) -> str:
+    """The speaker's English voice persona (lines/nalu/runtime/tools/voice_persona.py; "" when none / the ROAN host)."""
+    _voice_gender_module()  # puts lines/nalu/runtime/tools on the path where needed
+    try:
+        import voice_persona as vp  # type: ignore
+    except ModuleNotFoundError:  # pragma: no cover
+        return ""
+    row = next((r for r in unit.get("character_entities") or []
+                if isinstance(r, dict) and str(r.get("character_id") or r.get("entity_id") or "") == str(character_id)),
+               None)
+    words = vp.prompt_words(row) if row else ""
+    if words and str(character_id) in vp.host_character_ids():
+        return ""
+    return words
+
+
+def speaker_attitude_delivery(unit: dict[str, Any], character_id: str, delivery: str) -> str:
+    """The line's Delivery led by the speaker's persona attitude ("venomous, a sneer in the voice"; owner 2026-12-04)."""
+    _voice_gender_module()
+    try:
+        import voice_persona as vp  # type: ignore
+    except ModuleNotFoundError:  # pragma: no cover
+        return delivery
+    row = next((r for r in unit.get("character_entities") or []
+                if isinstance(r, dict) and str(r.get("character_id") or r.get("entity_id") or "") == str(character_id)),
+               None)
+    return vp.with_attitude(delivery, row) if row else delivery
+
+
 SCHEMA = "qingshan.minimax_h3_director_prompt.v2"
 CJK = re.compile(r"[㐀-鿿]")
 #: Internal machine ids that must never reach the provider (spaces, entities, angles, axes, shots, units).
@@ -1089,6 +1118,10 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
         # voice it is in plain words, so a youthful or disguised look never pulls H3 to the other voice
         gender = speaker_voice_gender(unit, str(row.get("character_id") or "")) if stamped else None
         voice_kind = ("a woman's voice" if gender == "female" else "a man's voice" if gender == "male" else "")
+        # the character's voice persona (owner 2026-12-04, 焚骨宴 E01): the same words in every unit of the episode
+        persona = speaker_voice_persona(unit, str(row.get("character_id") or "")) if stamped else ""
+        if persona:
+            voice_kind = f"{voice_kind}, {persona}" if voice_kind else persona
         reference_lines.append(binding + (f", {voice_kind}" if voice_kind else "")
                                + ". It gives timbre only — never speak or echo its words.")
         evidence[f"VOICE_BINDING.{index}"] = binding
@@ -1423,6 +1456,7 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
             redo_notes.extend(n for n in redo if n not in redo_notes)
             if stamped:
                 delivery = delivery or delivery_clause(source, "EN")
+                delivery = speaker_attitude_delivery(unit, speaker_cid, delivery)
             elif direction:
                 body = re.sub(r"^Performance: ", "", direction).split(" Natural human speech")[0].rstrip(".")
                 delivery = f"Delivery: {body}. Natural breathing, clear rises and falls, never a flat read."

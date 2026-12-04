@@ -151,7 +151,8 @@ def extract(args: argparse.Namespace) -> int:
     card = contract.get("series_card") or {}
     series = {"premise": card.get("premise") or "", "engine": card.get("engine") or "",
               "characters": [{"id": r.get("character_id"), **{k: r[k] for k in ("name", "voice", "verbal_habit",
-                                                                                 "signature_business", "signature_prop")
+                                                                                 "voice_persona", "signature_business",
+                                                                                 "signature_prop")
                                                                if r.get(k)}} for r in card.get("characters") or []]}
     # English twins harvested from the contract (same zh -> same key when the snippet recompiles)
     rows: dict[str, str] = {}

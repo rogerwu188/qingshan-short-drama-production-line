@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2712,
+  "file_count": 2714,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "befaa86142f7f2d939cb487a251ad9085faf7dbddc3173f820ca9ea0a77fb570"
+      "sha256": "0dedc730a815579e2fa6d8213ebd90737cc55841040738f1c00ee3b62227bb47"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -685,7 +685,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/adaptation_planner.py",
-      "sha256": "4fa9278ccaff854d7fca11a8d2d66d57ab9785446c64acfcd032a73bddb4200f"
+      "sha256": "1778dad42e3ca95f225fe5d8ceb5962c703df0242c28b86f312f47c7ec1523cd"
     },
     {
       "path": "lines/nalu/runtime/tools/automation_profile.py",
@@ -917,7 +917,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "a4da6536f846b12fc6918a8bf9b49df146828b0489eea9e2e0f618114d250283"
+      "sha256": "9d0eae828e345140c062011c1d70a2e2f59f74eb47c84dc4da7734b5026feda9"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -957,7 +957,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/opus_screenplay_writer.py",
-      "sha256": "9984d40b38c35a96dd5a74ae6d95eb8576cf71e1bb70f740b5037c3b1736ca07"
+      "sha256": "5f24e7a1134c49b0ccc38c165b6e8167b26301ab1e23cda2458c5e824ad1b5e0"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -1061,7 +1061,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "4c7037c339fcf1c683249e38d9b7cb7362d12dd3635bdd4a1366ef0d45e06563"
+      "sha256": "81b7697ceb65586cb0742e0be0d30da75841c03bd6b0a90ff4aa5888f631ee47"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -1144,6 +1144,10 @@
       "sha256": "8b0cf74e8e7b5de82b85f4e444ceaea24f3aaa871af5ddaff416500bee6d053e"
     },
     {
+      "path": "lines/nalu/runtime/tools/voice_persona.py",
+      "sha256": "0a62cc1b354b482ea0671e1777e2d8fcb9f94b0d25f090284a2889c7289b61d8"
+    },
+    {
       "path": "lines/nalu/runtime/tools/with_line_env.sh",
       "sha256": "9b924ca5c527503431dd31b63f19cbf7ce36562aed8a324659af071087a02963"
     },
@@ -1177,7 +1181,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "31fdea57dea56898bd9334f06a8208b30d037e61cebf39c9e60e60c003284383"
+      "sha256": "82ac88bdce6a59b2c868da19db5c75650cf071fb04e0a59379fe57408ef615fd"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -5497,7 +5501,7 @@
     },
     {
       "path": "tools/h3_director_prompt_v2.py",
-      "sha256": "6186e568a05edadaac59b452e50ef5999d9c96bc7406b9273bb476890859ad0d"
+      "sha256": "0be8a865b842927579d374884bbfb5f8aafb797dad32abb8d6843803a345242d"
     },
     {
       "path": "tools/h3_english_contract_io.py",
@@ -5537,7 +5541,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "cf224459b64a5a5f03dc42a8506f6c38cd53a25a6852351ff01f578735c302b3"
+      "sha256": "d20c224155e2822c23266c9cffc46fe755378f12a0e2bd4b0f78fb3ed93571f5"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -5781,7 +5785,7 @@
     },
     {
       "path": "tools/lab/snippet_lab.py",
-      "sha256": "d124e78382b0375f5f59908e2f6081fe838a24e484d42681ec9666b438b207bc"
+      "sha256": "be12cdbce006c8fed8fb09de8376b063e6694a0bda43d0e3e5abcbd6aa98c558"
     },
     {
       "path": "tools/lang_profile.py",
@@ -7041,7 +7045,7 @@
     },
     {
       "path": "tools/storyclaw_audio_provider.py",
-      "sha256": "a3248448dbd41a60b0565111cce7afda4f030434a7062c62cf7f7a29aa865f43"
+      "sha256": "09fe933ed96c3800f0e587b8fe42d4d37ee45b70093804762b34bf85f2f6216c"
     },
     {
       "path": "tools/storyclaw_bridge_config.py",
@@ -10390,6 +10394,10 @@
     {
       "path": "tools/tests/test_voice_over_narration.py",
       "sha256": "e41ad1d37489d7d1e0a77f761630184fb370ece7967b02d37d6aa51d086f3f70"
+    },
+    {
+      "path": "tools/tests/test_voice_persona.py",
+      "sha256": "fc5987efa8137f8f5fa09e71e8adb773e821e62fca5287df504668df458070b6"
     },
     {
       "path": "tools/tests/test_voice_reference_calibration.py",

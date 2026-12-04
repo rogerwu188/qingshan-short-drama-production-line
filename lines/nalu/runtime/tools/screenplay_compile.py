@@ -2295,6 +2295,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         if cid not in first_shot and not row.get("always_declare"):
             continue
         entities.append(_character_entity(cid, row, series_card))
+    persona_en(entities, tr)
     shot_ids = [s["shot_id"] for s in shots_out]
     if not shots_out:
         errors.append("SCREENPLAY_NO_SHOTS")
@@ -2423,7 +2424,12 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                    "(\"speaks low and tight, the voice cracking at the end\"); never quote, "
                                    "paraphrase or name the spoken words, a word or a part of the line (a Delivery that "
                                    "names the stressed words makes H3 burn the line in as subtitles); say where by "
-                                   "time instead: \"at the end\", \"toward the end\", \"then\"")},
+                                   "time instead: \"at the end\", \"toward the end\", \"then\""),
+                      # owner 2026-12-04 (焚骨宴 E01): the character's voice persona, named in every H3 chunk
+                      "voice_persona": ("what this character's voice sounds like, as casting words for the actor's "
+                                        "voice: timbre, pitch, texture, age and typical attitude, comma-separated "
+                                        "(\"low, hoarse and rasping, slow and cold, a sneer under every word\"); no "
+                                        "name, no gender or age numbers (the prompt says them), no Chinese")},
                   "answer_schema": EN_SCHEMA, "rows": list(tr.requests.values())}
     fallback_fields = sum(1 for s in shots_out for v in s["prompt_spec"]["action"]["field_sources"].values()
                           if v == FALLBACK)
@@ -2558,10 +2564,37 @@ def _character_entity(cid: str, row: dict[str, Any], series_card: dict[str, Any]
         out["voice_style"] = _clean(card["voice"])
     if _clean(card.get("verbal_habit")):
         out["verbal_habit"] = _clean(card["verbal_habit"])
+    # the character's voice persona (owner 2026-12-04, 焚骨宴 E01: "the vicious matron should sound more venomous, the
+    # girl start tearful"): what the voice SOUNDS like -- timbre, age, texture, attitude.  The series card is the bible;
+    # the episode's CAST_PROPS row may refine it.  voice_persona.py casts from it and the H3 prompt names it.
+    for key in ("voice_persona", "voice_persona_en"):
+        value = row.get(key) if row.get(key) not in (None, "", [], {}) else card.get(key)
+        text = (_vp().persona_text_en(value) if key.endswith("_en") else _vp().persona_text(value)) if value else ""
+        if text:
+            out[key] = text
     mannerisms = [m for m in (row.get("mannerisms") or []) if _clean(m)]
     if mannerisms:
         out["mannerisms"] = mannerisms
     return out
+
+
+def _vp():
+    import voice_persona  # noqa: PLC0415 -- same directory
+    return voice_persona
+
+
+def persona_en(entities: list[dict[str, Any]], tr: "Translations") -> None:
+    """English twin of every speaking character's voice persona: the writer's own ``voice_persona_en``, else the
+    translator's row (field ``voice_persona``), else the trait words of :func:`voice_persona.fallback_en`."""
+    for e in entities:
+        zh = _clean(e.get("voice_persona"))
+        if not zh or _clean(e.get("voice_persona_en")):
+            continue
+        en = tr.get("voice_persona", zh, e["character_id"], _vp().fallback_en(zh))
+        if not en and tr.fallback:
+            en = _vp().fallback_en(zh)
+        if en:
+            e["voice_persona_en"] = en
 
 
 def _visual_culture(series_card: dict[str, Any], cast_props: dict[str, Any]) -> dict[str, Any]:
@@ -2595,8 +2628,9 @@ def _series_card_block(card: dict[str, Any]) -> dict[str, Any]:
     rows = []
     for c in card.get("characters") or []:
         if isinstance(c, dict):
-            row = {k: c[k] for k in ("name", "want", "fear", "voice", "verbal_habit", "signature_business",
-                                     "signature_prop", "palette", "cues", "main") if c.get(k) not in (None, "", [])}
+            row = {k: c[k] for k in ("name", "want", "fear", "voice", "verbal_habit", "voice_persona",
+                                     "signature_business", "signature_prop", "palette", "cues", "main")
+                   if c.get(k) not in (None, "", [])}
             row["character_id"] = _clean(c.get("character_id") or c.get("id"))
             rows.append(row)
     out = {"characters": rows} if rows else {}
@@ -2606,7 +2640,8 @@ def _series_card_block(card: dict[str, Any]) -> dict[str, Any]:
         except Exception:  # noqa: BLE001
             pass
         # the voice fields the script doctor reads (E27: one distinct voice per main character) survive normalising
-        voices = {r["character_id"]: {k: r[k] for k in ("voice", "verbal_habit") if r.get(k)} for r in rows}
+        voices = {r["character_id"]: {k: r[k] for k in ("voice", "verbal_habit", "voice_persona") if r.get(k)}
+                  for r in rows}
         for row in out.get("characters") or []:
             if isinstance(row, dict):
                 row.update(voices.get(_clean(row.get("character_id")), {}))

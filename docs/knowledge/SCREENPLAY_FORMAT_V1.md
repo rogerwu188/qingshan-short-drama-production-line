@@ -14,7 +14,7 @@ All under `workflow/claude_writer_agent/scripts/` (next to the contract).
 
 | File | Layer | Content |
 |---|---|---|
-| `SERIES_CARD.yaml` | L0 | premise, engine, `protagonist_ids`, `visual_culture_contract`, `characters[{id, name, want, fear, voice, verbal_habit, signature_business, signature_prop}]` (`voice` = diction + rhythm, `verbal_habit` = one habit only this character has; the script doctor reads both) |
+| `SERIES_CARD.yaml` | L0 | premise, engine, `protagonist_ids`, `visual_culture_contract`, `characters[{id, name, want, fear, voice, verbal_habit, voice_persona, voice_persona_en, signature_business, signature_prop}]` (`voice` = diction + rhythm, `verbal_habit` = one habit only this character has; the script doctor reads both; `voice_persona` (owner 2026-12-04) = what the voice SOUNDS like -- timbre, age, texture, typical attitude, one line -- with its English twin `voice_persona_en` (no name, gender or age numbers): S4 casts the voice from it (`voice_persona.py`) and every H3 chunk names it in the same words; a CAST_PROPS `cast[]` row may refine it per episode; the ROAN host keeps their own timbre) |
 | `<EP>_OUTLINE.md` | L1 | prose, plus one fenced `yaml` block: `title`, `source_chapters`, `plot_events[{event, chapter, role: MAIN\|SECONDARY}]`, `cut`, `hook`, `end_hook.open_question`, `carry_in`, `knowledge` |
 | `<EP>_SCREENPLAY.md` | L2 + L3 | scene cards and the prose screenplay; **the compile input** |
 | `<EP>_CAST_PROPS.yaml` | — | `cast`, `props`, `locations`, `source`, `ledger` |
