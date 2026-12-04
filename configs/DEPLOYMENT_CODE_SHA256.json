@@ -741,7 +741,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "fb4ebe6453148dd67a0f5d592f24d641d4e579246067a8cd3c1813e5998cf18b"
+      "sha256": "2bbc74c52b3006aec88616b37444d649d5451979bee1612ebd94ede3ab8f657f"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -5445,7 +5445,7 @@
     },
     {
       "path": "tools/grouped_anchor_semantic_contract.py",
-      "sha256": "ecdf37e4cec1f0b01a506404b3c592ae51bc990deae95fdeac6486f8bf2ede1b"
+      "sha256": "7388c9a18f1b12dd7fe131869a9b0975103dde17b9dae792cb0d85f84763388a"
     },
     {
       "path": "tools/grouped_camera_contract.py",
@@ -8509,7 +8509,7 @@
     },
     {
       "path": "tools/tests/test_grouped_anchor_semantic_contract.py",
-      "sha256": "049f50d1d284c85913c4394fe88e075ce4114f9818d8227363cca38d4f62b513"
+      "sha256": "e55f3f9b687161a81709a010535340a0abdcf4c1054b2195a4a7d67df13cd884"
     },
     {
       "path": "tools/tests/test_grouped_camera_contract.py",

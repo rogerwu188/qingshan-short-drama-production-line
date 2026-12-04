@@ -130,7 +130,11 @@ def validate_start_anchor_semantics(
     if payload.get("status") != contract.get("status"):
         raise ValueError(f"{label} evidence is not PASS")
     _accepted_gaps(contract, payload, label=label, unit_id=unit_id, reference_sha=first_reference.get("sha256"))
-    if payload.get("reference_path") != first_reference.get("path"):
+    # A receipt reviewed on a byte-identical copy (keyframes/ vs the tail copy in
+    # real_final_frames/) binds the same image: the exact-SHA check decides.
+    if (payload.get("reference_path") != first_reference.get("path")
+            and (not first_reference.get("sha256")
+                 or payload.get("reference_sha256") != first_reference.get("sha256"))):
         raise ValueError(f"{label} evidence reference path mismatch")
     if payload.get("reference_sha256") != first_reference.get("sha256"):
         raise ValueError(f"{label} evidence reference SHA mismatch")

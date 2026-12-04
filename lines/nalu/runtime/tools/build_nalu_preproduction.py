@@ -2113,7 +2113,12 @@ def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str
                             and isinstance(candidate.get("line_owner_acceptance"), dict))
                 if candidate.get("status") != "PASS" and not accepted:
                     pending.append("START_FRAME_OBSERVATION_EVIDENCE_RECEIPT_NOT_PASS")
-                elif str(candidate.get("reference_path") or "") != (reference_value or ""):
+                elif (str(candidate.get("reference_path") or "") != (reference_value or "")
+                      and not (actual_sha and receipt_sha == actual_sha)):
+                    # The review request may name the keyframe while the compiler
+                    # resolves the byte-identical tail copy in real_final_frames/;
+                    # the exact-SHA binding is the real guarantee, so a path
+                    # difference only blocks when the bytes differ too.
                     pending.append("START_FRAME_OBSERVATION_EVIDENCE_RECEIPT_PATH_MISMATCH")
                 elif not actual_sha or receipt_sha != actual_sha:
                     pending.append("START_FRAME_OBSERVATION_EVIDENCE_RECEIPT_SHA_STALE")
