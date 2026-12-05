@@ -653,6 +653,21 @@ CHUNK_ACCEPTING = ("ACCEPT_CORRECT", "ACCEPT_PARTIAL")
 LINE_CAPTIONS_OFF = "LINE_UNIT_DIALOGUE_BURNED_IN_PICTURE"
 
 
+#: owner review 2026-12-05 (焚骨宴 E03 「褥子」 -> 「补子」): the reason of a line whose rare character was burned wrong
+RARE_CHAR_MISBURN = "RARE_CHAR_MISBURN"
+
+
+def _rare_set(text: object, language: str) -> set[str]:
+    """The line's flagged low-frequency characters (rare_chars.py); empty for a non-Chinese line.  Never raises."""
+    if not str(language or "zh").lower().startswith("zh"):
+        return set()
+    try:
+        import rare_chars as _rc  # noqa: PLC0415 -- same directory
+        return _rc.line_rare_set(text)
+    except Exception:  # noqa: BLE001
+        return set()
+
+
 def scene_chunk_units(grouping: dict | None) -> set[str]:
     """Units of a SCENE_CHUNK grouping plan (tools/h3_scene_chunk.py); empty for a LINE_UNIT episode."""
     return {str(u.get("unit_id")) for u in (grouping or {}).get("units") or []
@@ -703,6 +718,16 @@ def suppress_already_burned(events: list, report: list, burned: dict[str, dict],
                 verdict = {**verdict, "verdict": _stm.REJECT_UNSTABLE, "reasons": ["UNIT_RECUT_TIMEBASE"]}
             if ocr.get("error"):
                 verdict["reasons"] = [*verdict.get("reasons", []), f"OCR_UNAVAILABLE {ocr['error']}"]
+            rare = _rare_set(x["text"], language)
+            misburn = _stm.rare_only_misburn(x["text"], verdict.get("segments") or [], rare) if rare else None
+            if misburn:
+                # owner review 2026-12-05: H3 drew a rare character of this line as a look-alike -- a wrong burn,
+                # whatever the other lines of the unit did; our cue stays (also in a SCENE_CHUNK, below)
+                verdict = {**verdict, "verdict": _stm.REJECT_WRONG,
+                           **({"pre_rare_verdict": verdict["verdict"]} if verdict["verdict"] != _stm.REJECT_WRONG
+                              else {}),
+                           "reasons": [*verdict.get("reasons", []),
+                                       f"{RARE_CHAR_MISBURN} " + ",".join(f"{a}->{b}" for a, b in misburn["swaps"])]}
             checks[(uid, x["shot_id"], x["text"])] = {
                 "unit_id": uid, "shot_id": x["shot_id"], "line": x["text"], **{k: verdict.get(k) for k in (
                     "verdict", "reasons", "segments", "burn_window", "spoken_window", "stable_cover", "mean_conf",
@@ -710,6 +735,8 @@ def suppress_already_burned(events: list, report: list, burned: dict[str, dict],
                     "fragment_cover", "fragments_window")
                     if verdict.get(k) is not None},
                 "ocr_source": ocr.get("source"), "ocr_model": ocr.get("model"),
+                **({"rare_chars": sorted(rare)} if rare else {}),
+                **({"rare_char_misburn": misburn} if misburn else {}),
                 "suppressed": verdict["verdict"] == _stm.ACCEPT_CORRECT}
     # SCENE_CHUNK (owner 2026-12-01, option A): a chunk whose kept take burned any of its lines with the correct text
     # (whole or a verbatim part) gets none of our cues -- the model's captions are the chunk's subtitles; a wrong /
@@ -727,14 +754,17 @@ def suppress_already_burned(events: list, report: list, burned: dict[str, dict],
                  and any(isinstance(x, dict) and x.get("line") == c.get("line") for x in c.get("partial_of") or [])}
     for key in line_keys:
         checks[key]["scene_chunk_captions_off"] = True
-    for (uid, _sid, _text), c in checks.items():
-        if uid in chunks_off:
+    # a line whose rare character H3 burned as a look-alike keeps our cue even when its chunk's captions are off
+    rare_kept = {key for key, c in checks.items() if c.get("rare_char_misburn")}
+    for key, c in checks.items():
+        if key[0] in chunks_off and key not in rare_kept:
             c["scene_chunk_captions_off"] = True
     keep_e, keep_r, gone = [], [], []
     for ev, row in zip(events, report):
         uid = str(row.get("unit_id") or "")
-        line_off = (uid, row.get("shot_id"), row.get("line_text") or row.get("text")) in line_keys
-        if (uid in chunks_off or line_off) and row.get("presence") != "VOICE_OVER":
+        key = (uid, row.get("shot_id"), row.get("line_text") or row.get("text"))
+        line_off = key in line_keys
+        if ((uid in chunks_off and key not in rare_kept) or line_off) and row.get("presence") != "VOICE_OVER":
             gone.append({"unit_id": row.get("unit_id"), "shot_id": row.get("shot_id"), "text": row.get("text"),
                          "start": row.get("start"), "end": row.get("end"), "verdict": "SCENE_CHUNK_CAPTIONS_OFF",
                          "line_verdict": (checks.get((uid, row.get("shot_id"), row.get("line_text")

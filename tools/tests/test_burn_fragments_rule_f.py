@@ -103,7 +103,11 @@ class ChunkDecisionTest(unittest.TestCase):
         verdicts = {c["shot_id"]: c["verdict"] for c in checks}
         self.assertEqual(verdicts, {"S1": stm.ACCEPT_PARTIAL, "S2": stm.ACCEPT_PARTIAL, "S3": stm.REJECT_WRONG,
                                     "S4": stm.ACCEPT_PARTIAL})
-        self.assertEqual(kept, [])  # owner: any correct burn in a SCENE_CHUNK -> none of our subtitles there
+        # owner: any correct burn in a SCENE_CHUNK -> none of our subtitles there; except (owner review 2026-12-05)
+        # the line whose rare character H3 drew as a look-alike (「赊」 -> 「险」): a wrong burn, our cue stays
+        self.assertEqual([r["shot_id"] for r in kept], ["S3"])
+        self.assertEqual(next(c for c in checks if c["shot_id"] == "S3")["rare_char_misburn"]["swaps"], [["赊", "险"]])
+        self.assertEqual({g["shot_id"] for g in gone}, {"S1", "S2", "S4"})
         self.assertTrue(all(g["reason"] == bbs.CHUNK_CAPTIONS_OFF for g in gone))
         row = next(c for c in checks if c["shot_id"] == "S2")
         self.assertEqual(row["fragments"], ["别让他们等", "缺几文也先拿走"])

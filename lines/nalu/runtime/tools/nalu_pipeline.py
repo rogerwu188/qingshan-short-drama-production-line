@@ -2389,6 +2389,16 @@ def s1_screenplay_compile(ctx: Any, p: Any) -> dict[str, Any]:
             files["report"].write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         row.update({k: report.get(k) for k in ("errors", "en_missing", "fallback_field_share", "shots", "seconds",
                                                "inputs", "craft_feedback", "craft_feedback_fix", "performance")})
+        rare = report.get("rare_chars") or {}
+        if rare.get("status") == "FLAGGED":
+            # owner review 2026-12-05 (焚骨宴 E03 「被褥」): advisory -- the writer gets it with the next revision request;
+            # a ROAN customer script keeps its dialogue, the characters are only noted in the job's STATUS.md
+            row["rare_chars"] = {k: rare.get(k) for k in ("flagged_lines", "rewrite_lines", "name_only_lines", "lines")}
+            row["rare_chars"]["chars"] = "".join(sorted(rare.get("chars") or {}))
+            if s1_script_faithful():
+                s1_integrity_fleet_note(ctx, "ROAN_RARE_CHARS（客户台词不改，仅记录）:" + "；".join(
+                    f"{r.get('shot_id')}「{''.join(c.get('char', '') for c in r.get('chars') or [])}」"
+                    for r in (rare.get("rows") or [])[:12]))
         if report.get("en_fallback_used"):
             row["en_fallback_used"] = report["en_fallback_used"]
             row["en_fallback_basis"] = fallback
