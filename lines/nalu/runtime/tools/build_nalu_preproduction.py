@@ -2067,9 +2067,22 @@ def _tail_start_frame(unit: dict[str, Any], tails_dir: Path | None) -> Path | No
     return None
 
 
+def wave_start_frame_overrides(wave_rows: list[dict[str, Any]]) -> dict[str, str]:
+    """unit -> start frame of the wave contract, for every wave unit whose start frame exists on disk."""
+    return {str(row["unit_id"]): str(row["reference_path"]) for row in wave_rows or []
+            if row.get("reference_path") and Path(str(row["reference_path"])).is_file()}
+
+
 def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str, Any],
                                 root: Path, grouping: dict[str, Any] | None = None,
-                                tails_dir: Path | None = None) -> list[dict[str, Any]]:
+                                tails_dir: Path | None = None,
+                                start_frame_overrides: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """``start_frame_overrides`` (unit -> image path): the start frame the rolling wave's own contract binds for
+    that unit, i.e. the image the compiled video task opens on.  The canonical (FULL-plan) contract is what the
+    review requests read; without the override an own-keyframe unit kept the predecessor's tail there while the
+    task opened on the unit's keyframe, so the action-role receipt could never match the task (fleet device
+    0301 E03 VU-002, 2026-12-05)."""
+    overrides = start_frame_overrides or {}
     by_shot = {str(row["shot_id"]): row for row in editorial["shots"]}
     grouping_first = {str(u.get("unit_id")): str((u.get("editorial_shot_ids") or [""])[0])
                       for u in (grouping or {}).get("units") or []}
@@ -2087,6 +2100,9 @@ def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str
             first_shot = by_shot[sorted(by_shot)[0]]
         spec = first_shot["prompt_spec"]
         reference_value = str((unit.get("reference_image_paths") or [""])[0])
+        override = overrides.get(str(unit.get("unit_id")))
+        if override and Path(override).is_file():
+            reference_value = override
         reference_path = Path(reference_value) if reference_value else None
         exists = bool(reference_path and reference_path.is_file())
         if not exists:
@@ -2587,7 +2603,7 @@ def main() -> int:
         plan = wave
         stage("4.2w_rolling_wave_grouping", "PASS", units=len(wave_units), path=portable(plan_path, root),
               ready_units=wave["wave"]["ready_units"], with_previous_final_frame=wave["wave"]["with_previous_final_frame"])
-    def build_anchor_outputs(plan_path_x: Path, suffix: str):
+    def build_anchor_outputs(plan_path_x: Path, suffix: str, start_frame_overrides: dict[str, str] | None = None):
         grouping_x = json.loads(plan_path_x.read_text(encoding="utf-8"))
         # CAMERA_GRAMMAR_V1 (2026-10-24): a unit whose tail start frame S6 rejected opens on its own keyframe and
         # the rejected tail is not bound as a reference (start_frame_source in the S6 wave state).
@@ -2626,7 +2642,8 @@ def main() -> int:
 
         start_frames = build_start_frame_contracts(
             anchor_plan, editorial, root, grouping_x,
-            Path(args.real_final_frames).expanduser().resolve() if args.real_final_frames else None)
+            Path(args.real_final_frames).expanduser().resolve() if args.real_final_frames else None,
+            start_frame_overrides)
         by_unit = {row["unit_id"]: row for row in start_frames}
         for unit in anchor_plan["units"]:
             unit["start_frame_semantic_contract"] = by_unit[unit["unit_id"]]
@@ -2647,8 +2664,10 @@ def main() -> int:
         # canonical (un-suffixed) anchor plan + start-frame contracts always describe the FULL
         # grouping — the wave scheduler, the review requests (Expectations) and every later
         # wave read them; the wave's own subset goes to the _WAVE files used for this compile.
-        _full_anchor = build_anchor_outputs(full_plan_path, "")
+        # the wave is built first: its contract binds the start frame each compiled task opens on, and the
+        # canonical contract takes that same image for the wave's units (wave_start_frame_overrides)
         anchor_plan, anchor_path, start_frames, start_frame_path = build_anchor_outputs(plan_path, "_WAVE")
+        _full_anchor = build_anchor_outputs(full_plan_path, "", wave_start_frame_overrides(start_frames))
     else:
         _full_anchor = None
         anchor_plan, anchor_path, start_frames, start_frame_path = build_anchor_outputs(plan_path, "")
