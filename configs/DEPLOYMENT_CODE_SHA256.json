@@ -1081,7 +1081,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/stamp_reviewed_keyframe_requests.py",
-      "sha256": "015cb55a0c4cffe6b0d4c2bf41a0ca049e675539cdd8c2e1e3bdb2b6e27872a2"
+      "sha256": "cf928336870f3da46de27b46582a04eeb6a09f42e82c336aad7e7f78ae269efd"
     },
     {
       "path": "lines/nalu/runtime/tools/stamp_reviewed_video_requests.py",
@@ -10033,7 +10033,7 @@
     },
     {
       "path": "tools/tests/test_stamp_reviewed_keyframe_requests.py",
-      "sha256": "4f7cf9939b98e8d9196e789b1f5a1198734c194f5bd8822a29ff199ba23c1bfa"
+      "sha256": "f2f0bd517834cd59acf709cbc1c508d24a7645fd23d372fe074d2bc1ff10c9f2"
     },
     {
       "path": "tools/tests/test_stamp_reviewed_video_requests.py",
