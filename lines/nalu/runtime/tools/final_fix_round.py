@@ -142,6 +142,25 @@ moved the caption H3 had burned into it):
   a reviewer's 「油腻」 on a processed unit adds the free re-render to the paid skin-sheen redo
   (:func:`route_processing`).
 
+v10 (owner rule 2026-12-04 applied to the model's own take, 焚骨宴 E03 on device ...0301, 2026-12-05: the second review
+still showed 「面部有明显的塑料感反光和过度锐化」 on seven units and 「字幕发生形变并出现乱码」 on two; the round had redone
+three units for PLAN_MISMATCH and skipped the sheen unit VU-008 for BUDGET_CAP with an episode headroom of 1125):
+
+* a plastic / waxy / oily / over-sharpened face or skin is the owner's 「油腻」 class whatever rendered it -- our
+  processing (the free re-render, v9) or H3 itself (the paid redo).  Every SKIN_SHEEN finding of a reviewer, a
+  confirmed Gemini finding or a score-report problem is an OWNER REDO (``owner_redo``, P1 at least, a trigger:
+  :func:`mark_owner_redo`); so is model-burned text the reviewers saw deform, garble, flicker or drift on screen
+  (it reads as a wrong burn: the burn redo path).  The free S6 skin-sheen measurement (``S6_SKIN_SHEEN`` flags of the
+  must-check list, start frame vs take: specular share / Laplacian / local contrast of the face region) joins as a
+  SKIN_SHEEN finding of its unit (:func:`sheen_measured_findings`): P2 on its own, an owner redo when a reviewer or
+  Gemini confirmed 「油腻」 anywhere in the same cut (the reviewers sample a few shots; the detector covers the units);
+* owner redos are planned FIRST, from their own reserve ``NALU_FINAL_FIX_OWNER_REDO_CREDITS`` (default 60) and then
+  the round's budget, inside the episode headroom (:func:`plan_paid`); an owner redo the money still does not cover
+  is recorded ``OWNER_REDO_UNFUNDED`` (``owner_redo_unfunded`` of the record, the series redo backlog) -- never
+  "accepted under default terms";
+* the SKIN_SHEEN redo sentence asks for natural skin texture with fine pores, no beauty smoothing or retouching and a
+  soft fine film grain (the matte-only wording came back plastic on E03 VU-003).
+
 Pure functions (no I/O except :func:`write_record`); nalu_pipeline wires them into S7 / S6 / S8.
 """
 from __future__ import annotations
@@ -160,6 +179,11 @@ TASK_FIELD = "h3_final_fix"
 
 BUDGET_ENV = "NALU_FINAL_FIX_BUDGET_CREDITS"
 DEFAULT_BUDGET = 45
+#: owner rule 2026-12-04 (v10): the reserve owner redos (「油腻」 faces, deformed / drifting burned text) are planned from
+#: before the round's budget -- the per-episode bound of the round is DEFAULT_BUDGET + DEFAULT_OWNER_BUDGET
+OWNER_BUDGET_ENV = "NALU_FINAL_FIX_OWNER_REDO_CREDITS"
+DEFAULT_OWNER_BUDGET = 60
+OWNER_REDO_UNFUNDED = "OWNER_REDO_UNFUNDED"
 ROUNDS_ENV = "NALU_FINAL_FIX_ROUNDS"
 DEFAULT_ROUNDS = 1
 
@@ -336,8 +360,10 @@ SENTENCES = {
     "CAMERA_WOBBLE": ("The camera never shakes, sways or warps: the background and the edges of the frame stay "
                       "solid and still unless the camera makes its one declared move, and no nod, gesture or step "
                       "of a person ever moves the frame."),
-    "SKIN_SHEEN": ("Every face keeps natural matte skin and dry hair from the first frame to the last: no oily, glossy "
-                   "or sweaty sheen, no wet-looking strands and no harsh over-sharpened skin texture."),
+    "SKIN_SHEEN": ("Every face keeps natural matte skin and dry hair from the first frame to the last: real skin "
+                   "texture with fine pores and a slightly uneven tone, no beauty smoothing or retouching, no oily, "
+                   "glossy, waxy or plastic sheen, no harsh over-sharpened detail, and a soft fine film grain over "
+                   "the whole picture."),
     "EXTRA_SPEECH": ("Only the dialogue is heard, every sentence of it complete and in order; every other sentence "
                      "here is silent stage direction that nobody reads aloud, and nothing else is said."),
     "SILENT_MOUTH": ("Only a person whose line is heard moves the lips, and only while that line is heard; everyone "
@@ -382,6 +408,15 @@ def budget_credits(env: dict[str, str] | None = None) -> int:
         return max(0, int(float(raw)))
     except ValueError:
         return DEFAULT_BUDGET
+
+
+def owner_redo_budget(env: dict[str, str] | None = None) -> int:
+    """``NALU_FINAL_FIX_OWNER_REDO_CREDITS`` (default 60; 0 = owner redos share the round's budget only)."""
+    raw = str((os.environ if env is None else env).get(OWNER_BUDGET_ENV, DEFAULT_OWNER_BUDGET)).strip()
+    try:
+        return max(0, int(float(raw)))
+    except ValueError:
+        return DEFAULT_OWNER_BUDGET
 
 
 def rounds(env: dict[str, str] | None = None) -> int:
@@ -444,6 +479,12 @@ _SHEEN_PATTERNS = tuple(re.compile(p, re.IGNORECASE) for p in (
     r"(?:oily|greasy|glossy|shiny|waxy|plastic|sweaty|wet)[- ](?:looking )?(?:skin|face|forehead|complexion|sheen)",
     r"skin (?:sheen|shine|looks (?:oily|greasy|wet|plastic|waxy))", r"(?:wet|damp)[- ](?:looking )?hair",
     r"油(?:光|亮|腻)", r"(?:皮肤|脸上|额头)(?:发亮|反光|油)", r"满脸(?:油|汗)", r"汗津津", r"(?:头发|发丝)(?:湿|潮)",
+    # v10 (焚骨宴 E03): plastic / waxy / over-sharpened faces are the owner's 「油腻」 class too
+    r"(?:plastic|waxy|wax-like|over-?sharpened|over-?smoothed)[- ](?:looking )?(?:skin|faces?|complexion|texture)",
+    r"(?:skin|faces?)\b.{0,24}\b(?:plastic|waxy|over-?sharpened)", r"beauty[- ]filter(?:ed)?",
+    r"(?:面部|脸部|脸上|脸|皮肤|肤质|肤色|肤纹|额头|额|鼻梁|鼻|颊)[^。；;，,]{0,12}(?:塑料|蜡质|蜡感|蜡亮|蜡像|过度锐化|过锐|"
+    r"油亮|亮油|发亮|亮斑|高光过|反光过强|磨皮)",
+    r"塑料(?:感|质感|脸|皮)", r"蜡(?:质|感|亮|像)(?:的)?(?:脸|皮|肤|质感)?", r"抹(?:了)?(?:亮)?油", r"磨皮(?:感|过度)?",
 ))
 #: lips moving with no sound (KO E01 0:39, 2026-11-24) -- whatever the item says (QA-LIPSYNC is record-only)
 _SILENT_MOUTH_PATTERNS = tuple(re.compile(p, re.IGNORECASE) for p in (
@@ -667,10 +708,12 @@ def collect_findings(report: dict[str, Any] | None, checklist: dict[str, Any] | 
     out.extend(plan_parity_findings(checklist.get("plan_parity")))
     out.extend(extra_speech_findings(checklist.get("extra_speech")))
     out.extend(processing_artifact_findings(checklist.get("processing_artifacts")))
+    out.extend(sheen_measured_findings(checklist))
     return out
 
 
 S6_SOURCE = "S6_UNRESOLVED"
+SHEEN_SOURCE = "S6_SHEEN_MEASURE"
 EDIT_SOURCE = "S7_EDIT_MEASURE"
 STACKED_SOURCE = "S7_STACKED_SUBTITLE"
 PLAN_SOURCE = "GEMINI_PLAN_PARITY"
@@ -729,6 +772,82 @@ def processing_artifact_findings(rows: Any) -> list[dict[str, Any]]:
                     else "QA-BURNED-TEXT", "kind_hint": kind, "severity": "P1", "trigger": True,
                     "processing_kind": row["kind"], **unit, **window, "text": text})
     return out
+
+
+def sheen_measured_findings(checklist: Any) -> list[dict[str, Any]]:
+    """The free S6 skin-sheen measurement of the kept takes (the must-check list's QA-SKIN-SHEEN-DRIFT
+    ``measured_flags`` with source S6_SKIN_SHEEN: SPECULAR_SHEEN / OVER_SHARPENED of the face region against the image
+    the unit opened on) as SKIN_SHEEN findings of their units (v10; 焚骨宴 E03: the detector flagged VU-003/004/008/
+    009/010/011, the first review confirmed only two of them, the second review all six).  P2 on its own --
+    :func:`mark_owner_redo` makes it an owner redo when a reviewer or Gemini confirmed 「油腻」 in the same cut."""
+    item = (((checklist or {}).get("items") or {}).get("QA-SKIN-SHEEN-DRIFT") or {}) if isinstance(checklist, dict) \
+        else {}
+    out, seen = [], set()
+    for flag in item.get("measured_flags") or []:
+        if not isinstance(flag, dict) or flag.get("source") != "S6_SKIN_SHEEN" or not flag.get("unit_id"):
+            continue
+        uid = str(flag["unit_id"])
+        if uid in seen:
+            continue
+        seen.add(uid)
+        out.append({"source": SHEEN_SOURCE, "item": "QA-SKIN-SHEEN-DRIFT", "kind_hint": "SKIN_SHEEN",
+                    "severity": "P2", "unit_id": uid, "unit_level": True,
+                    "text": f"S6 measured: {flag.get('detail') or uid} (face region vs the unit's start frame)"})
+    return out
+
+
+#: model-burned text a reviewer saw change shape while shown (owner 2026-12-04: drifting / deformed subtitles are
+#: redone): deformed, garbled, flickering, ghosted, drifting
+_DEFORMED_TEXT = re.compile(r"形变|变形|扭曲|乱码|错位|串位|重影|闪烁|闪出|抖动|漂移|飘|跳字|多出字|笔画|"
+                            r"garbl|deform|distort|warp|morph|flicker|jitter|drift|ghost", re.IGNORECASE)
+#: sources whose SKIN_SHEEN finding is a confirmed 「油腻」 (a person / Gemini looked at the picture)
+_SHEEN_CONFIRMING = ("QA_CHECKLIST_REVIEWER", "GEMINI_CONFIRMED", "REVIEW_PROBLEM", "REVIEW_HARD_FAIL",
+                     PROCESSING_SOURCE)
+
+
+def owner_redo_reason(f: dict[str, Any], *, sheen_confirmed: bool) -> str | None:
+    """Why the owner rule (2026-12-04) makes this finding a must-redo of its unit, or None.  Pure."""
+    kind, source = f.get("kind"), str(f.get("source") or "")
+    sources = set(f.get("sources") or [source])
+    if kind == "SKIN_SHEEN":
+        if sources & set(_SHEEN_CONFIRMING):
+            return "OILY_FACE"
+        if SHEEN_SOURCE in sources and sheen_confirmed:
+            return "OILY_FACE_MEASURED"
+        return None
+    if kind == "PROCESSING_ARTIFACT":
+        return "PROCESSING_ARTIFACT"
+    if kind == "BURNED_TEXT":
+        text = " ".join([str(f.get("text") or ""), *map(str, f.get("merged_text") or [])])
+        if f.get("processing_kind") == "SUBTITLE_DRIFT" or f.get("rerouted_from") == "PROCESSING_ARTIFACT":
+            return "DRIFTING_TEXT"
+        if sources & {"QA_CHECKLIST_REVIEWER", "GEMINI_CONFIRMED", "REVIEW_PROBLEM", STACKED_SOURCE} \
+                and (_DEFORMED_TEXT.search(text) or stacked_subtitle_text(text)):
+            return "DEFORMED_TEXT"
+    return None
+
+
+def mark_owner_redo(mapped: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """v10: owner-rule findings (「油腻」 faces whatever rendered them, deformed / drifting burned text) are flagged
+    ``owner_redo`` with their reason, raised to P1 and made a trigger of the round; a measured skin-sheen finding only
+    when a reviewer / Gemini confirmed 「油腻」 in the same cut.  Returns the new list.  Pure."""
+    confirmed = any(f.get("kind") == "SKIN_SHEEN" and set(f.get("sources") or [f.get("source")])
+                    & set(_SHEEN_CONFIRMING) for f in mapped)
+    out = []
+    for f in mapped:
+        reason = owner_redo_reason(f, sheen_confirmed=confirmed)
+        if not reason:
+            out.append(f)
+            continue
+        sev = severity_of(f.get("severity"))
+        out.append({**f, "owner_redo": reason, "trigger": True,
+                    "severity": sev if _SEVERITY_RANK[sev] <= _SEVERITY_RANK["P1"] else "P1"})
+    return out
+
+
+def owner_redo_units(mapped: list[dict[str, Any]]) -> list[str]:
+    return sorted({str(f["unit_id"]) for f in mapped if f.get("owner_redo") and f.get("unit_id")
+                   and f.get("class") == PAID})
 
 
 def route_processing(mapped: list[dict[str, Any]], derived_units: Iterable[str]) -> list[dict[str, Any]]:
@@ -934,7 +1053,7 @@ CONFIRMED_SOURCES = ("QA_CHECKLIST_REVIEWER", "GEMINI_CONFIRMED")
 #: which copy of a duplicated finding is kept (confirmed must-check first, so the trigger rule is unchanged)
 SOURCE_RANK = {"QA_CHECKLIST_REVIEWER": 0, "GEMINI_CONFIRMED": 1, "REVIEW_HARD_FAIL": 2, "REVIEW_PROBLEM": 3,
                S6_SOURCE: 4, STACKED_SOURCE: 5, EDIT_SOURCE: 6, PLAN_SOURCE: 7, SPEECH_SOURCE: 8,
-               PROCESSING_SOURCE: 9}
+               PROCESSING_SOURCE: 9, SHEEN_SOURCE: 10}
 DEDUPE_S = 1.0
 _SEVERITY_RANK = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 #: a confirmed finding without a severity (must-check DEFECT, hard fail) ranks as P1
@@ -976,6 +1095,9 @@ def same_finding(a: dict[str, Any], b: dict[str, Any], tol: float = DEDUPE_S) ->
     """Same kind, and the same time window (+-tol) -- or, both without a time, the same unit (or none)."""
     if a.get("kind") != b.get("kind"):
         return False
+    if a.get("unit_level") or b.get("unit_level"):
+        # a per-unit measurement (its window is the whole unit): the same unit only -- adjacent units' windows touch
+        return bool(a.get("unit_id")) and a.get("unit_id") == b.get("unit_id")
     if a.get("window") and b.get("window"):
         return _near(a["window"], b["window"], tol)
     if not a.get("window") and not b.get("window"):
@@ -1076,6 +1198,8 @@ def triggered(rejected: bool, mapped: list[dict[str, Any]]) -> bool:
                                      and f.get("trigger"))
                                  # owner 2026-12-04: a smeared / drifting unit is always redone (any path)
                                  or (f.get("kind") == "PROCESSING_ARTIFACT" and f.get("trigger"))
+                                 # v10: an owner redo (「油腻」 face, deformed / drifting burned text) on any path
+                                 or (f.get("owner_redo") and f.get("trigger"))
                                  for f in mapped)
 
 
@@ -1091,14 +1215,18 @@ def needs_round(rejected: bool, mapped: list[dict[str, Any]]) -> bool:
 # ------------------------------------------------------------------------------------------------ paid plan
 def plan_paid(mapped: list[dict[str, Any]], *, budget: int, headroom: int | None,
               unit_cost: Callable[[str], int], eligible: Callable[[str], str | None] | None = None,
-              unit_order: list[str] | None = None) -> dict[str, Any]:
+              unit_order: list[str] | None = None, owner_budget: int = 0) -> dict[str, Any]:
     """One redo per unit, ranked by severity first (P0 before anything else; the unit's most severe finding), then
     by the owner's kind order (burned text, reference sheet, costume / identity, face drift, ...), then by the
     defect's on-screen seconds (the unit's finding windows summed, capped at the unit), then the cut order (JA-01 E04
     2026-11-21: two P0 units lost the budget to P2 burned-text units).
 
     ``eligible(uid)`` returns a skip reason or None.  The allowance is min(budget, headroom); a unit that does not
-    fit is skipped (``BUDGET_CAP``) and cheaper ones after it may still fit.  Pure."""
+    fit is skipped (``BUDGET_CAP``) and cheaper ones after it may still fit.  Pure.
+
+    v10 (owner rule 2026-12-04): units with an ``owner_redo`` finding go first, paid from ``owner_budget`` and then
+    from ``budget`` (all inside the headroom); every other unit only from what is left of ``budget``.  An owner unit
+    that still does not fit is skipped ``OWNER_REDO_UNFUNDED``."""
     order = {uid: i for i, uid in enumerate(unit_order or [])}
     units: dict[str, dict[str, Any]] = {}
     unlocated = []
@@ -1113,6 +1241,10 @@ def plan_paid(mapped: list[dict[str, Any]], *, budget: int, headroom: int | None
                                      "severity": "P3", "defect_seconds": 0.0})
         if f["kind"] not in row["kinds"]:
             row["kinds"].append(f["kind"])
+        if f.get("owner_redo"):
+            reasons = row.setdefault("owner_redo", [])
+            if f["owner_redo"] not in reasons:
+                reasons.append(f["owner_redo"])
         sev = severity_of(f.get("severity"))
         if _SEVERITY_RANK[sev] < _SEVERITY_RANK[row["severity"]]:
             row["severity"] = sev
@@ -1122,11 +1254,13 @@ def plan_paid(mapped: list[dict[str, Any]], *, budget: int, headroom: int | None
         row["kind"] = row["kinds"][0]
         if row["on_screen_seconds"]:
             row["defect_seconds"] = min(float(row["defect_seconds"]), float(row["on_screen_seconds"]))
-    ranked = sorted(units.values(), key=lambda r: (_SEVERITY_RANK[r["severity"]], PAID_PRIORITY[r["kind"]],
-                                                   -float(r["defect_seconds"] or 0), order.get(r["unit_id"], 10 ** 6),
-                                                   r["unit_id"]))
-    allowance = int(budget) if headroom is None else min(int(budget), max(0, int(headroom)))
-    spent = 0
+    ranked = sorted(units.values(), key=lambda r: (0 if r.get("owner_redo") else 1, _SEVERITY_RANK[r["severity"]],
+                                                   PAID_PRIORITY[r["kind"]], -float(r["defect_seconds"] or 0),
+                                                   order.get(r["unit_id"], 10 ** 6), r["unit_id"]))
+    owner_budget = max(0, int(owner_budget or 0))
+    total = int(budget) + owner_budget
+    allowance = total if headroom is None else min(total, max(0, int(headroom)))
+    spent = owner_spent = 0
     selected, skipped = [], list(unlocated)
     for row in ranked:
         reason = eligible(row["unit_id"]) if eligible else None
@@ -1134,13 +1268,22 @@ def plan_paid(mapped: list[dict[str, Any]], *, budget: int, headroom: int | None
             skipped.append({**row, "reason": reason})
             continue
         cost = int(unit_cost(row["unit_id"]))
-        if spent + cost > allowance:
-            skipped.append({**row, "reason": "BUDGET_CAP", "cost": cost, "allowance_left": allowance - spent})
+        owner = bool(row.get("owner_redo"))
+        # an ordinary redo never eats the owner reserve: it fits in the round's budget beyond the owner overflow
+        regular_used = (spent - owner_spent) + max(0, owner_spent - owner_budget)
+        fits = (spent + cost <= allowance) and (owner or regular_used + cost <= int(budget))
+        if not fits:
+            left = allowance - spent if owner else min(allowance - spent, int(budget) - regular_used)
+            skipped.append({**row, "reason": OWNER_REDO_UNFUNDED if owner else "BUDGET_CAP", "cost": cost,
+                            "allowance_left": left})
             continue
         spent += cost
+        if owner:
+            owner_spent += cost
         selected.append({**row, "cost": cost})
     return {"selected": selected, "skipped": skipped, "planned_credits": spent, "allowance": allowance,
-            "budget_cap": int(budget), "headroom": headroom}
+            "budget_cap": int(budget), "owner_budget": owner_budget, "owner_planned_credits": owner_spent,
+            "headroom": headroom}
 
 
 # ---------------------------------------------------------------------------------------------- free fixes
@@ -1397,8 +1540,10 @@ def round_budget_left(record: dict[str, Any] | None, redo_state: dict[str, Any] 
                       budget: int | None = None) -> float:
     """NALU_FINAL_FIX_BUDGET_CREDITS minus the round's planned redo spend minus every burn retry already
     submitted (all units share the one cap)."""
-    cap = budget_credits() if budget is None else int(budget)
-    planned = float(((record or {}).get("paid") or {}).get("planned_credits") or 0)
+    paid = (record or {}).get("paid") or {}
+    # v10: the round's money is its budget plus the owner reserve it was planned with
+    cap = (budget_credits() + int(paid.get("owner_budget") or 0)) if budget is None else int(budget)
+    planned = float(paid.get("planned_credits") or 0)
     retries = sum(float(r.get("cost") or 0) for row in ((redo_state or {}).get("units") or {}).values()
                   if isinstance(row, dict) for r in row.get("burn_retries") or [])
     return round(cap - planned - retries, 3)
@@ -1547,6 +1692,13 @@ def summary(record: dict[str, Any] | None) -> dict[str, Any]:
     if rec:
         out["reconciliation"] = dict(rec.get("counts") or {})
         out["second_findings"] = rec.get("second_findings")
+    owner = sorted({str(r.get("unit_id")) for r in paid.get("selected") or [] if r.get("owner_redo")})
+    if owner:
+        out["owner_redone"] = owner
+    unfunded = sorted({str(r.get("unit_id")) for r in paid.get("skipped") or []
+                       if r.get("reason") == OWNER_REDO_UNFUNDED and r.get("unit_id")})
+    if unfunded:
+        out["owner_redo_unfunded"] = unfunded
     burn = paid.get("burn_checks") or {}
     if burn:
         out["burn_redo"] = {uid: row.get("status") for uid, row in burn.items()}
@@ -1582,6 +1734,8 @@ def _round_note(record: dict[str, Any] | None) -> str:
         parts.append("free " + ",".join(s["free_fixes"]))
     if s["units_redone"]:
         parts.append(f"redo {','.join(s['units_redone'])} ({s['planned_credits']} cr)")
+    if s.get("owner_redo_unfunded"):
+        parts.append("OWNER REDO UNFUNDED " + ",".join(s["owner_redo_unfunded"]))
     if s.get("burn_redo"):
         parts.append("burn " + ",".join(f"{u.rsplit('-', 1)[-1]}={v}" for u, v in s["burn_redo"].items()))
     if s.get("burn_escalation"):

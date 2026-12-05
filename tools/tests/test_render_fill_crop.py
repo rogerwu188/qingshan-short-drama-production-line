@@ -50,7 +50,11 @@ class FillCropTest(unittest.TestCase):
             h3_480 = self._clip(root, "h3_480.mp4", "480x854")
             card = self._clip(root, "card.mp4", "1280x720")
             graph = self._graph(root, [h3_768, h3_480, card]).split(";")
-            self.assertIn("force_original_aspect_ratio=increase,crop=720:1280", graph[0])
+            # 焚骨宴 E03 2026-12-05: a clip larger than the raster is downscaled with area averaging (no bicubic
+            # edge overshoot on H3's already-sharpened 768x1344 takes); a smaller clip keeps the default scaler
+            self.assertIn("force_original_aspect_ratio=increase:flags=area,crop=720:1280", graph[0])
+            video = [g for g in graph if "crop=720:1280" in g]
+            self.assertIn("force_original_aspect_ratio=increase,crop=720:1280", video[1])
             self.assertNotIn("pad=", graph[0])
             fills = [g for g in graph if "crop=720:1280" in g]
             pads = [g for g in graph if "pad=720:1280" in g]

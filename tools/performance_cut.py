@@ -92,7 +92,8 @@ REASONS = ("TRIM_TAIL_UNSCRIPTED", "TRIM_HEAD_UNSCRIPTED", "DROP_REPEAT", "SILEN
            "TRIM_HEAD_TO_LINE", "TRIM_TAIL_TO_LINE",  # these two: plain [first word - lead, last word + pad]
            "PEAK_WINDOW", "HEAD_WINDOW",  # silent units cut to the craft-standard length (apply_peak_windows)
            "TRIM_H3_INTERNAL_CUT",  # a fragment of the video model's own internal cut removed (h3_internal_cut_trim)
-           "KEEP_HEAD_ACTION_BEAT")  # an authored pre-line action that is content stays (head_action_beat)
+           "KEEP_HEAD_ACTION_BEAT",  # an authored pre-line action that is content stays (head_action_beat)
+           "KEEP_TAIL_ACTION_SHOT")  # the unit's planned last shot has no line: its action after the line stays
 
 try:  # traditional -> simplified (faster-whisper often answers zh in traditional characters)
     import opencc as _opencc  # type: ignore
@@ -410,6 +411,11 @@ def _speaking_row(row: dict[str, Any], script: list[str], first_has_line: bool, 
     if after or last_has_line:
         row["tail_guard"] = {k: tail[k] for k in ("word_end", "speech_end", "guard", "beat", "cut",
                                                   "capped_by_next_speech", "guard_applied")}
+    elif float(original) - tail["cut"] >= MIN_CUT_SECONDS:
+        # the planned last shot is silent action after the line (焚骨宴 E03 VU-005 2026-12-05: 「阿拾走到柜前摸了个空」):
+        # the take runs on past the line on purpose -- named, so the measured edit yields to this cut
+        # (measured_edit_constraints.yield_to_performance_cut) instead of trimming the beat away at word end + 0.4 s
+        reasons.append("KEEP_TAIL_ACTION_SHOT")
     cut_in, cut_out = max(0.0, cut_in), min(float(original), cut_out)
     row.update(status="MATCHED", coverage=hit["coverage"], line_start_seconds=round(first["start"], 3),
                line_end_seconds=round(last["end"], 3),

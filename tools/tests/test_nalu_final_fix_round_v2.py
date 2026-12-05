@@ -353,13 +353,29 @@ class BurnRedoLoopTest(unittest.TestCase):
                     "FINAL_FIX_BURN_UNRESOLVED unit=U1 retry=2/2 reason=RETRY_MAX_REACHED"):
             self.assertIn(tag, said)
 
-    def test_clean_redo_resolves_and_other_kinds_are_never_retried(self):
+    def test_clean_redo_resolves_and_a_burned_other_kind_redo_joins_the_burn_path(self):
         self.burned = {"U2-take1": 9}
         rows = self.land("U1", "U1-take1")
         self.assertEqual((rows[0]["action"], rows[0]["reason"]), ("KEEP", "CLEAN"))
         self.assertEqual(self.state()["U1"]["burn_status"], "RESOLVED")
-        self.assertEqual(self.land("U2", "U2-take1"), [])                # a face-drift redo is its one take
-        self.assertEqual(self.detect_kwargs, [{"min_consecutive": 1}])
+        # 焚骨宴 E03 2026-12-05: a face-drift / plan / sheen redo is measured too (normal S6 run length); when H3
+        # burned captions into it, it becomes a burned-text unit (retry sentence, residual band, hold rules)
+        rows = self.land("U2", "U2-take1")
+        self.assertEqual((rows[0]["action"], rows[0]["retry"]), ("RETRY", 1))
+        rec = self.state()["U2"]
+        self.assertEqual(rec["kinds"][0], "BURNED_TEXT")
+        self.assertTrue(rec["burn_found_on_redo"])
+        self.assertIn(ffr.BURN_RETRY_SENTENCES[1], rec["sentence"])
+        self.assertEqual(self.detect_kwargs, [{"min_consecutive": 1}, {}])
+        self.assertIn("FINAL_FIX_REDO_BURNED unit=U2 kinds=FACE_DRIFT", "\n".join(self.said))
+
+    def test_clean_other_kind_redo_is_recorded_as_kept(self):
+        rows = self.land("U2", "U2-take1")
+        self.assertEqual((rows[0]["action"], rows[0]["reason"]), ("KEEP", "CLEAN_NON_BURN_REDO"))
+        rec = self.state()["U2"]
+        self.assertEqual((rec["burn_status"], rec["kinds"]), ("RESOLVED", ["FACE_DRIFT"]))
+        self.assertEqual(rec["kept_take_sha256"], rows[0]["clip_sha256"])
+        self.assertEqual(self.land("U2", "U2-take1"), [], "the same take is measured once")
 
     def test_budget_shared_across_units_caps_the_retries(self):
         os.environ["NALU_FINAL_FIX_BUDGET_CREDITS"] = "30"  # 30 - 16 planned = 14 left: one 8-credit retry

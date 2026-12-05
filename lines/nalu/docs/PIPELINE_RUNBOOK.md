@@ -1213,6 +1213,19 @@ MiniMax-H3 sometimes burns the spoken line into the clip as a caption (centred, 
   free without the processing (`PROCESSING_ARTIFACT`, `NALU_S7_NO_MOTION_PROCESSING_UNITS=<units>`), drift on an
   unprocessed unit is a BURNED_TEXT paid redo.  It is not a release hold; neither the default-terms release nor the
   patrol may waive it before that one redo / re-render has run.
+* **Plastic faces H3 rendered itself, deformed burned text, planned silent shots (焚骨宴 E03 on …0301, 2026-12-05)**:
+  a reviewer / Gemini 「塑料感 / 蜡质 / 过度锐化 / 油亮」 face is the same 「油腻」 class (final_fix_round v10
+  ``owner_redo`` OILY_FACE; the S6 skin-sheen measurement of a unit counts once someone confirmed 「油腻」 in the cut),
+  and burned text the reviewers saw deform / garble / flicker is DEFORMED_TEXT -- both are planned before every other
+  redo from ``NALU_FINAL_FIX_OWNER_REDO_CREDITS`` (60) and then the round's 45; what still does not fit is
+  ``OWNER_REDO_UNFUNDED`` (record, status note, REDO_BACKLOG), never "accepted".  The SKIN_SHEEN redo sentence asks for
+  pores, no beauty smoothing and a fine film grain.  Every final-fix redo take is now OCR-measured for burned text
+  (``FINAL_FIX_REDO_BURNED``: the take joins the burn retry path, its residual band reaches S7's strict check) -- E03's
+  plan / sheen redos of VU-003 / VU-005 came back with H3 captions under ours.  The measured edit yields to the
+  performance cut when that cut kept a planned action (``KEEP_HEAD_ACTION_BEAT`` / ``KEEP_TAIL_ACTION_SHOT``): E03 lost
+  「走到柜前摸了个空」 (VU-005) and the burned-hand insert (VU-003, left as a 0.5 s fragment) to a word-end + 0.4 s trim
+  although the H3 takes had them.  S7 downscales takes larger than the raster with ``flags=area`` (no bicubic edge
+  overshoot on H3's 768x1344 480p takes).
 * **Whole-frame text pass (E24 review, 2026-11-23)**: the S6 detector also OCRs the whole frame (score >= 0.4, any
   orientation / position, area <= 25 %) and flags text that says the unit's line or is garbled (zh: a character
   outside GB2312 level 1; any language: a read < 0.6 of >= 2 characters) -- E24's 「不姒伴」「揞哓」 and the
