@@ -74,8 +74,8 @@ def _audio_seconds(path: Path) -> float:
 FILL_CROP_ASPECT_TOLERANCE = 0.05
 
 
-def _video_aspect(path: Path) -> float | None:
-    """width / height of the first video stream (display aspect, rotation ignored), or None if unknown."""
+def _video_size(path: Path) -> tuple[int, int] | None:
+    """(width, height) of the first video stream, or None if unknown."""
     ffprobe = os.environ.get("FFPROBE_BIN") or shutil.which("ffprobe") or "ffprobe"
     try:
         run = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
@@ -83,22 +83,46 @@ def _video_aspect(path: Path) -> float | None:
                              capture_output=True, text=True, timeout=30)
         stream = (json.loads(run.stdout or "{}").get("streams") or [{}])[0]
         width, height = int(stream.get("width") or 0), int(stream.get("height") or 0)
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except (OSError, ValueError, subprocess.SubprocessError, IndexError):
         return None
-    return width / height if width > 0 and height > 0 else None
+    return (width, height) if width > 0 and height > 0 else None
 
 
-def _fit_filter(path: Path, width: int, height: int, cache: dict[str, float | None]) -> str:
+def _video_aspect(path: Path) -> float | None:
+    """width / height of the first video stream (display aspect, rotation ignored), or None if unknown."""
+    size = _video_size(path)
+    return size[0] / size[1] if size else None
+
+
+#: a clip larger than the output raster is downscaled with area averaging, not swscale's default bicubic (焚骨宴 E03,
+#: 2026-12-05: H3's 480p takes arrive at 768x1344 already sharpened by the provider's upscale, and the reviewers
+#: called the faces 「过度锐化」; bicubic's negative lobe adds a little more edge overshoot on the way to 720x1280 --
+#: area averaging adds none).  Same-size and upscaled clips keep the default.
+DOWNSCALE_FLAGS = "area"
+
+
+def _scale_flags(path: Path, width: int, height: int, cache: dict) -> str:
+    key = f"{path}#size"
+    if key not in cache:
+        cache[key] = _video_size(path)
+    size = cache[key]
+    if size and (size[0] > width or size[1] > height):
+        return f":flags={DOWNSCALE_FLAGS}"
+    return ""
+
+
+def _fit_filter(path: Path, width: int, height: int, cache: dict) -> str:
     """Scale step for one clip: fill+centre-crop when its aspect is within FILL_CROP_ASPECT_TOLERANCE of the
     output, else fit+black pad (also when the aspect cannot be read)."""
     key = str(path)
     if key not in cache:
         cache[key] = _video_aspect(path)
     aspect, target = cache[key], width / height
+    flags = _scale_flags(path, width, height, cache)
     if aspect is not None and abs(aspect - target) / target <= FILL_CROP_ASPECT_TOLERANCE:
-        return (f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+        return (f"scale={width}:{height}:force_original_aspect_ratio=increase{flags},"
                 f"crop={width}:{height}:(iw-ow)/2:(ih-oh)/2")
-    return (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+    return (f"scale={width}:{height}:force_original_aspect_ratio=decrease{flags},"
             f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black")
 
 

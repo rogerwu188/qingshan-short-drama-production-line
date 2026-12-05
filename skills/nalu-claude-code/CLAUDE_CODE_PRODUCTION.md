@@ -540,6 +540,9 @@ note 写请求路径；编排代理安排审核者（SKILL.md §5），提交后
 **画面「油腻」（蜡感、涂抹、过度平滑）或字幕/画面文字漂移（线主 2026-12-04）必须重做，不能按默认条款直接放行**：引擎测到
 （`processing_artifacts` / 必查项 QA-PROCESSING-ARTIFACT）就触发这一轮——我们自己做过稳定/推近补偿的单元免费重渲染、不再做该处理
 （`PROCESSING_ARTIFACT`），没处理过的单元按烧字付费重做一次。这不是扣发（不 hold），但这一轮没跑完之前不要记默认条款订单放行它。
+H3 自己拍出的塑料感/蜡质/过度锐化的脸（评审或 Gemini 确认，或 S6 测到且同片已有人确认）同属「油腻」，付费重做一次（重做句要自然肤纹、
+不磨皮、细胶片颗粒）；评审说烧字形变/乱码/闪烁的按错烧走烧字重做。这类单元先排、另有 60 积分预留；排不下记 `OWNER_REDO_UNFUNDED`，
+不要自己记默认条款订单当作已处理（2026-12-05）。
 （第二次）终审判拒或终包门有 FAIL 时不停线（线主 2026-11-07）：S7 报 `FINAL_RELEASE_DEFAULT_ACCEPTANCE_ORDER_REQUIRED:<清单>`，
 你按 §5 默认条款记**一张**订单——`record_supervisor_order.py --gate-id FINAL-RELEASE-DEFAULT-ACCEPTANCE`，清单里每项一个
 `--detector final:<项>`，`--media final=<候选片>`，`--order` 写「默认条款自动接受：质量问题不阻塞连续生产（短剧工作流）」——再继续；

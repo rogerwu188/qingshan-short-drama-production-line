@@ -62,6 +62,22 @@ def resolve_source_interval(row, source, planned_duration):
     }
 
 
+def kept_planned_action(row):
+    """The performance cut kept authored action around a matched line on purpose: the pre-line action beat
+    (KEEP_HEAD_ACTION_BEAT) or the planned silent last shot (KEEP_TAIL_ACTION_SHOT; an older report: no tail guard,
+    the take kept to its end past the line)."""
+    reasons = set(row.get("reasons") or [])
+    if reasons & {"KEEP_HEAD_ACTION_BEAT", "KEEP_TAIL_ACTION_SHOT"}:
+        return True
+    try:
+        out, orig = float(row.get("after_out")), float(row.get("original_seconds"))
+        line_end = float(row.get("line_end_seconds"))
+    except (TypeError, ValueError):
+        return False
+    return (not row.get("tail_guard") and not row.get("removed_tail_text") and out >= orig - 0.05
+            and orig - line_end >= 1.0)
+
+
 def yield_to_performance_cut(payload, performance_cut):
     """Drop the constraint rows of units the performance cut decides: no on-screen scripted line, or a word-timed line.
 
@@ -81,6 +97,14 @@ def yield_to_performance_cut(payload, performance_cut):
     syllable -- and the AgentCut build only lets a tail trim SHORTEN the measured interval, so the guarded cut of the
     performance cut (word end + 0.4 s at a line end, the syllable's measured decay) never reached the picture.
 
+    A SPEAKING unit whose performance cut deliberately KEPT planned action around its line follows it too (焚骨宴 E03
+    on device ...0301, 2026-12-05): an authored action before the line (``KEEP_HEAD_ACTION_BEAT``) or a planned last
+    shot with no line -- silent action after it (``KEEP_TAIL_ACTION_SHOT``; a report written before that reason
+    existed: MATCHED with no tail guard and no tail trimmed).  The measured edit cut VU-005 at its last word + 0.4 s
+    (7.06 of 10.1 s) and VU-003 at 12.8 of 15.1 s, so the planned 「走到柜前摸了个空」 and the burned-hand insert
+    never reached the cut although the H3 takes had them (Q2 planned_actions_happen PASS) -- the final review then
+    called both units PLAN_MISMATCH and the round paid two redos for beats our own trim had removed.
+
     Returns (payload, dropped unit ids).  ``performance_cut`` is the <EP>_PERFORMANCE_CUT.json report.
     """
     reasons: dict[str, str] = {}
@@ -90,6 +114,8 @@ def yield_to_performance_cut(payload, performance_cut):
             reasons[uid] = "NO_ON_SCREEN_SCRIPTED_LINE"
         elif row.get("kind") == "SPEAKING" and row.get("status") == "MATCHED" and row.get("tail_guard"):
             reasons[uid] = "PERFORMANCE_CUT_WORD_TIMED_TAIL_GUARD"
+        elif row.get("kind") == "SPEAKING" and row.get("status") == "MATCHED" and kept_planned_action(row):
+            reasons[uid] = "PERFORMANCE_CUT_KEPT_PLANNED_ACTION"
     rows = list((payload or {}).get("units") or [])
     dropped = [row for row in rows if str(row.get("unit_id")) in reasons]
     if not dropped:

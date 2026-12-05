@@ -8474,8 +8474,10 @@ def s6_final_fix_burn_check(ctx: Ctx, uid: str, clip: Path, clip_sha: str) -> di
     """Burned-text detection + escalated retry of a final-fix redo take (owner 2026-11-20; E18 device 1101: three
     of four burned-text redos burned the same line again and the round never looked).
 
-    Only for units the round redid for BURNED_TEXT.  The same local OCR as S6 (h3_burn_retry.detect; one sample
-    with a hit is enough here -- the reviewer already confirmed the burn) runs on the landed redo take.  Still
+    Every redo take of the round is measured (焚骨宴 E03 2026-12-05: plan / sheen redos came back with H3's captions
+    burned in).  The same local OCR as S6 (h3_burn_retry.detect; for a BURNED_TEXT redo one sample with a hit is
+    enough -- the reviewer already confirmed the burn; any other redo uses S6's run length and, when burned, becomes a
+    BURNED_TEXT unit of the round from here on) runs on the landed redo take.  Still
     burned, with retries left (NALU_FINAL_FIX_BURN_RETRY_MAX, at most 2) and both the round's remaining budget
     (NALU_FINAL_FIX_BUDGET_CREDITS minus the planned redos minus earlier retries) and the episode headroom covering
     one more take: the take is parked to ``video/_superseded_<run>_final_fix_burn<n>/`` and the redo record gets
@@ -8488,12 +8490,36 @@ def s6_final_fix_burn_check(ctx: Ctx, uid: str, clip: Path, clip_sha: str) -> di
     path = final_fix_redo_path(ctx)
     state = read_json(path, {}) or {}
     rec = dict((state.get("units") or {}).get(uid) or {})
-    if "BURNED_TEXT" not in (rec.get("kinds") or [rec.get("kind")]):
-        return None  # a costume / face / sheen redo is that unit's one take of the round
     checks = dict(rec.get("burn_checks") or {})
     if clip_sha in checks or clip_sha == rec.get("parked_clip_sha256"):
         return None
-    det = _br.detect(clip, min_consecutive=1, lines=s6_unit_lines(ctx, uid), lang=ctx_language(ctx))
+    burn_redo = "BURNED_TEXT" in (rec.get("kinds") or [rec.get("kind")])
+    # every redo take is measured (焚骨宴 E03 2026-12-05: the PLAN_MISMATCH / SKIN_SHEEN redos of VU-003 and VU-005
+    # came back with H3's own captions burned in; nothing looked, S7 had no band for the new take and drew our
+    # subtitles over them -- 「字幕发生形变并出现乱码」).  A redo for another kind uses the S6 detector's normal run
+    # length (the reviewer confirmed no burn there); a burned take then joins the burn path like a burned-text redo
+    det = _br.detect(clip, lines=s6_unit_lines(ctx, uid), lang=ctx_language(ctx)) if not burn_redo else \
+        _br.detect(clip, min_consecutive=1, lines=s6_unit_lines(ctx, uid), lang=ctx_language(ctx))
+    if not burn_redo:
+        if det.get("status") != "BURNED":
+            _s6_burn_note_fail_open(ctx, uid, det)
+            checks[clip_sha] = {**{k: det.get(k) for k in ("status", "frames_sampled", "burned_frames", "elapsed_ms",
+                                                           "error") if det.get(k) is not None},
+                                "at": now(), "retry": 0, "hits": []}
+            rec.update(burn_checks=checks, burn_status="RESOLVED" if det.get("status") == "CLEAN"
+                       else "KEPT_DETECTOR_FAIL_OPEN", kept_take_sha256=clip_sha, kept_take_burned_frames=0,
+                       updated_at=now())
+            state = read_json(path, {}) or {}
+            state.setdefault("units", {})[uid] = rec
+            write_json(path, state)
+            return {"unit_id": uid, "clip_sha256": clip_sha, "final_fix": True, "detection": checks[clip_sha],
+                    "action": "KEEP", "reason": "CLEAN_NON_BURN_REDO"}
+        # the redo take burned text: it is a burned-text unit from here on (retry sentence, residual band, hold)
+        kinds = list(rec.get("kinds") or [rec.get("kind")])
+        rec["kinds"] = ["BURNED_TEXT", *[k for k in kinds if k and k != "BURNED_TEXT"]]
+        rec["burn_found_on_redo"] = True
+        ctx.say(f"FINAL_FIX_REDO_BURNED unit={uid} kinds={','.join(kinds)} frames={det.get('burned_frames')}/"
+                f"{det.get('frames_sampled')} -- joins the burn retry path")
     _s6_burn_note_fail_open(ctx, uid, det)
     retries = list(rec.get("burn_retries") or [])
     checks[clip_sha] = {**{k: det.get(k) for k in ("status", "frames_sampled", "burned_frames", "longest_run",
@@ -14246,8 +14272,9 @@ def final_fix_review_findings(ctx: Any, report_path: str, cand_sha: str,
     mapped = _ffr.dedupe(_ffr.map_findings(_ffr.collect_findings(report, checklist), segments))
     _final_fix_annotate(ctx, mapped, segments)
     # owner 2026-12-04: a smeared / drifting unit is re-rendered without our per-clip processing when we processed
-    # it, else redone (the model's own take)
-    return _ffr.route_processing(mapped, final_fix_derived_units(ctx))
+    # it, else redone (the model's own take); v10 (焚骨宴 E03): 「油腻」 faces H3 rendered itself and deformed burned
+    # text are owner redos too -- planned first, from their own reserve
+    return _ffr.mark_owner_redo(_ffr.route_processing(mapped, final_fix_derived_units(ctx)))
 
 
 def final_fix_derived_units(ctx: Any) -> list[str]:
@@ -14380,9 +14407,15 @@ def s7_final_fix_round(ctx: Any, res: Any, final_audience: dict[str, Any], revie
     paid = _ffr.plan_paid(mapped, budget=_ffr.budget_credits(), headroom=0 if headroom is None else headroom,
                           unit_cost=lambda uid: video_task_credits(model, seconds.get(uid, 6.0), 1,
                                                                    episode_video_resolution(ctx.episode)),
-                          eligible=eligible, unit_order=[str(s.get("unit_id")) for s in segments])
+                          eligible=eligible, unit_order=[str(s.get("unit_id")) for s in segments],
+                          owner_budget=_ffr.owner_redo_budget())
     if headroom is None:
         paid["headroom_note"] = "BUDGET_HEADROOM_UNKNOWN: no paid redo"
+    for row in paid.get("skipped") or []:
+        if row.get("reason") == _ffr.OWNER_REDO_UNFUNDED:
+            ctx.say(f"FINAL_FIX_OWNER_REDO_UNFUNDED unit={row.get('unit_id')} reasons={','.join(row.get('owner_redo') or [])}"
+                    f" cost={row.get('cost')} left={row.get('allowance_left')} (owner rule: recorded for the redo "
+                    "backlog, never accepted as is)")
 
     # free fixes: S7 settings + static-shot re-cut entries
     free_actions: list[dict[str, Any]] = []
@@ -14519,6 +14552,11 @@ def series_redo_backlog(ctx: Any, hold: str, record: dict[str, Any], cand_sha: s
                              "burn_units": sorted({str(b.get("unit_id")) for b in obj.get("unresolved_burns") or []
                                                    if b.get("blocking") and b.get("unit_id")}),
                              "plan_no_units": [u.get("unit_id") for u in obj.get("plan_no_units") or []]}
+        # v10: owner-rule redos (「油腻」, deformed burned text) the round could not fund are redo work too
+        unfunded = sorted({str(r.get("unit_id")) for r in (record.get("paid") or {}).get("skipped") or []
+                           if r.get("reason") == "OWNER_REDO_UNFUNDED" and r.get("unit_id")})
+        if unfunded:
+            rows[ctx.episode]["owner_redo_unfunded"] = unfunded
         write_json(path, {"schema": "nalu.series_redo_backlog.v1", **backlog, "updated_at": now()})
         status = series / "STATUS.md"
         line = f"{hold} {ctx.episode}: not sent to X2C, queued for a redo ({path.name}); next episode proceeds"
