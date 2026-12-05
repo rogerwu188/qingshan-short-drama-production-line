@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2720,
+  "file_count": 2721,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -889,7 +889,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_budget_ledger.py",
-      "sha256": "8c9417a4db9f6a0bf8894ca0f8de77e8c62f2829160f5d9063c12377d95620a4"
+      "sha256": "4c056b2299f02589fbb894d0b76e088b845cdaa21c130a060df391b7bf9c74db"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_craft_standard.py",
@@ -5637,7 +5637,7 @@
     },
     {
       "path": "tools/hopsapi_image_client.py",
-      "sha256": "49026ba262c3ce20995d5fd3996354ebd4b449f555e89818afcf63405d8f4741"
+      "sha256": "93c420de28e69bbe31aad782b59ae65fb4e37fb6261fdd3690afeff26e76ff91"
     },
     {
       "path": "tools/hopsapi_usage.py",
@@ -5645,7 +5645,7 @@
     },
     {
       "path": "tools/hopsapi_video_client.py",
-      "sha256": "b1d6f3e88fcea82f1cf66b612bd5b4fd3d8c837b9e975494d5901726551069c7"
+      "sha256": "382c30899f7414e169f70eb088fa48758928915a8bd5402620df6302b0fd455c"
     },
     {
       "path": "tools/hotfix_e16_expression_arcs.py",
@@ -8702,6 +8702,10 @@
     {
       "path": "tools/tests/test_hopsapi_image_canary_rotation.py",
       "sha256": "719fbc7df79ba7a326af4c423e00cea2c5e0f68876e0ce2a00bb35906a6089ae"
+    },
+    {
+      "path": "tools/tests/test_hopsapi_image_key.py",
+      "sha256": "7f066009cbd8babfbfe383ec8fad5063e4fec5734903a391447d3d4be84ca9a7"
     },
     {
       "path": "tools/tests/test_hopsapi_image_transport.py",

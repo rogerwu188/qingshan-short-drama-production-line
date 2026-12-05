@@ -43,6 +43,8 @@ logged or written to any artifact.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import contextvars
 import hashlib
 import json
 import math
@@ -64,6 +66,12 @@ PROVIDER_GIGGLE = "giggle"
 PROVIDERS = (PROVIDER_HOPSAPI, PROVIDER_GIGGLE)
 PROVIDER_ENV = "NALU_VIDEO_PROVIDER"
 API_KEY_ENV = "HOPSAPI_API_KEY"
+#: Optional second key used ONLY for gpt-image-2 calls (owner 2026-12-04, temporary: the production key's image
+#: channel returned 424 for hours while video / LLM worked).  Read from the environment, else from the engine
+#: ``.env`` (same file paid_stage.sh loads); never printed, logged or written.  Unset = one key for everything.
+IMAGE_API_KEY_ENV = "HOPSAPI_IMAGE_API_KEY"
+KEY_LABEL_PRIMARY = "primary"
+KEY_LABEL_SECONDARY = "secondary"
 GIGGLE_KEY_ENV = "GIGGLE_API_KEY"
 DEFAULT_BASE_URL = "https://hopsapi.com/v1"
 DEFAULT_CONSOLE_URL = "https://hopsapi.com"
@@ -306,8 +314,69 @@ def console_url() -> str:
     return (os.environ.get("HOPSAPI_CONSOLE_URL") or DEFAULT_CONSOLE_URL).rstrip("/")
 
 
+_IMAGE_KEY_SCOPE: contextvars.ContextVar[bool] = contextvars.ContextVar("hopsapi_image_key_scope", default=False)
+
+
+def _engine_dotenv_value(name: str) -> str:
+    """``name`` from the engine ``.env`` ($NALU_ENGINE_ROOT/.env, else the repo root this file sits in);
+    '' when absent.  Plain ``NAME=value`` / ``export NAME='value'`` lines only; nothing is executed."""
+    roots = [os.environ.get("NALU_ENGINE_ROOT") or "", str(Path(__file__).resolve().parents[1])]
+    for root in roots:
+        if not root:
+            continue
+        try:
+            lines = (Path(root).expanduser() / ".env").read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError):
+            continue
+        value = ""
+        for line in lines:
+            text = line.strip()
+            if text.startswith("export "):
+                text = text[len("export "):].strip()
+            if not text.startswith(f"{name}="):
+                continue
+            value = text[len(name) + 1:].strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+                value = value[1:-1]
+        if value.strip():
+            return value.strip()
+    return ""
+
+
+def image_api_key() -> str:
+    """The optional image-only key (env, else the engine .env); '' when not configured."""
+    return str(os.environ.get(IMAGE_API_KEY_ENV) or "").strip() or _engine_dotenv_value(IMAGE_API_KEY_ENV)
+
+
+@contextlib.contextmanager
+def image_key_scope():
+    """Every HopsAPI call made inside this block (create, query, upload) authenticates with
+    HOPSAPI_IMAGE_API_KEY when it is configured; otherwise nothing changes.  Context-local, so a
+    video call in another thread / context keeps HOPSAPI_API_KEY."""
+    token = _IMAGE_KEY_SCOPE.set(True)
+    try:
+        yield
+    finally:
+        _IMAGE_KEY_SCOPE.reset(token)
+
+
+def image_key_active() -> bool:
+    return bool(_IMAGE_KEY_SCOPE.get()) and bool(image_api_key())
+
+
+def key_label() -> str:
+    """'secondary' when the current call uses the image-only key, else 'primary' (non-secret)."""
+    return KEY_LABEL_SECONDARY if image_key_active() else KEY_LABEL_PRIMARY
+
+
+def _current_key() -> str:
+    if image_key_active():
+        return image_api_key()
+    return str(os.environ.get(API_KEY_ENV) or "").strip()
+
+
 def _api_key() -> str:
-    key = str(os.environ.get(API_KEY_ENV) or "").strip()
+    key = _current_key()
     if not key:
         raise SystemExit(f"{API_KEY_ENV} is not set")
     return key
@@ -316,8 +385,9 @@ def _api_key() -> str:
 def key_fingerprint() -> str | None:
     """A non-secret fingerprint of the current key (sha256 prefix), recorded on every create intent
     so a lost response can later be reconciled against ``scope=key`` usage with proof that the
-    POST used this key (tools/hopsapi_usage.py).  None when no key is set."""
-    key = str(os.environ.get(API_KEY_ENV) or "").strip()
+    POST used this key (tools/hopsapi_usage.py).  None when no key is set.  Inside image_key_scope()
+    with HOPSAPI_IMAGE_API_KEY configured, that key's fingerprint."""
+    key = _current_key()
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16] if key else None
 
 
