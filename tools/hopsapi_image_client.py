@@ -41,7 +41,10 @@ resized (Lanczos) to a 2048 px long side (aspect kept) and re-encoded PNG (JPEG 
 still > 20 MB).  Every reference's original and sent sha256 / size / dims are recorded on the
 transaction.  Other references are uploaded byte-for-byte.
 
-The API key is read from ``HOPSAPI_API_KEY`` only and never printed, logged or written anywhere.
+The API key is read from ``HOPSAPI_API_KEY`` and never printed, logged or written anywhere.  When the optional
+``HOPSAPI_IMAGE_API_KEY`` is set (env, else the engine ``.env``; owner 2026-12-04, temporary), every image call
+here (reference upload, create, query, health probe / canary, outage evidence) uses that key instead, and each
+image transaction records ``image_key: secondary``; video / LLM keep ``HOPSAPI_API_KEY``.
 """
 
 from __future__ import annotations
@@ -380,8 +383,9 @@ def prepare_request(*, prompt: str, reference_paths: list[Any], aspect_ratio: An
         data, mime, note = preprocess_reference(reader(value), str(value))
         note["index"] = index
         notes.append(note)
-        uploads.append(hops.upload_bytes(data, file_name=f"{key}-ref{index}.{hops.EXT_BY_MIME[mime]}",
-                                         upload_path="images", mime=mime))
+        with hops.image_key_scope():  # image refs live with the key that creates the image task
+            uploads.append(hops.upload_bytes(data, file_name=f"{key}-ref{index}.{hops.EXT_BY_MIME[mime]}",
+                                             upload_path="images", mime=mime))
     payload = build_image_request(prompt=prompt, image_urls=[row["url"] for row in uploads],
                                   resolution=size, quality=chosen_quality)
     return {"payload": payload, "uploads": uploads, "reference_notes": notes,
@@ -394,7 +398,9 @@ def intent_fields(prepared: dict[str, Any], *, estimated_credits: float | None =
     uploads = prepared["uploads"]
     return {
         "provider": PROVIDER_HOPSAPI, "provider_endpoint": "POST /router/task/create",
-        "hopsapi_key_fingerprint": hops.key_fingerprint(),
+        "hopsapi_key_fingerprint": image_key_fingerprint(),
+        # which HopsAPI account billed this image (owner 2026-12-04): "secondary" = HOPSAPI_IMAGE_API_KEY
+        "image_key": image_key_label(),
         "provider_task": payload["task"], "provider_model": MODEL,
         "provider_resolution": prepared["resolution"], "provider_quality": prepared["quality"],
         "estimated_credits": estimated_task_credits() if estimated_credits is None else estimated_credits,
@@ -438,13 +444,42 @@ def create_image_task(payload: dict[str, Any]) -> dict[str, Any]:
         raise SystemExit("paid HopsAPI image submission blocked: only Txt2Img / Img2Img gpt-image-2 is authorised")
     if payload["task"] == IMG2IMG and not (payload.get("input") or {}).get("images"):
         raise SystemExit("paid HopsAPI image submission blocked: Img2Img without references")
-    return hops.post_create(payload)
+    with hops.image_key_scope():
+        return hops.post_create(payload)
 
 
 # --------------------------------------------------------------------------- #
 # query / download / settlement
 # --------------------------------------------------------------------------- #
-query_task = hops.query_task
+def image_key_label() -> str:
+    """'secondary' when HOPSAPI_IMAGE_API_KEY serves image calls, else 'primary' (non-secret)."""
+    with hops.image_key_scope():
+        return hops.key_label()
+
+
+def image_key_fingerprint() -> str | None:
+    with hops.image_key_scope():
+        return hops.key_fingerprint()
+
+
+def query_task(task_id: str) -> dict[str, Any]:
+    """GET an image task (free) with the image key.  When HOPSAPI_IMAGE_API_KEY is configured and the
+    task is unknown to it (404: created under HOPSAPI_API_KEY before the switch), ask once more with
+    HOPSAPI_API_KEY, so a task bound before the switch is still harvested rather than written off."""
+    with hops.image_key_scope():
+        secondary = hops.image_key_active()
+        try:
+            return hops.query_task(task_id)
+        except hops.HopsapiHTTPError as exc:
+            if not secondary or exc.status != 404 or not str(os.environ.get(API_KEY_ENV) or "").strip():
+                raise
+            first = exc
+    try:
+        return hops.query_task(task_id)
+    except hops.HopsapiHTTPError as exc:
+        if exc.status == 404:
+            raise first from None
+        raise
 record_settlement = hops.record_settlement
 is_hopsapi_task_id = hops.is_hopsapi_task_id
 
@@ -723,6 +758,7 @@ def recent_provider_outage(store_root: Path, *, now: float | None = None,
         return None
     now = _time.time() if now is None else now
     settled: list[tuple[float, bool, float, str, str]] = []
+    same_key = _evidence_key_fingerprint()
     for path in Path(store_root).glob("*/*.json"):
         try:
             row = json.loads(path.read_text(encoding="utf-8"))
@@ -730,6 +766,8 @@ def recent_provider_outage(store_root: Path, *, now: float | None = None,
             continue
         if not isinstance(row, dict) or str(row.get("provider") or "").lower() != PROVIDER_HOPSAPI:
             continue
+        if same_key and row.get("hopsapi_key_fingerprint") != same_key:
+            continue  # another key's 424s say nothing about the image key's channel
         if row.get("provider_model") != MODEL:
             continue
         if row.get("reference_isolation_probe"):
@@ -786,14 +824,23 @@ HEALTH_PROBE_QUALITY = "low"
 HEALTH_PROBE_ESTIMATED_CREDITS = 0.2
 
 
+def _evidence_key_fingerprint() -> str | None:
+    """With HOPSAPI_IMAGE_API_KEY configured, the outage / health evidence is that key's tasks only (its
+    fingerprint); otherwise None = every HopsAPI image task counts (one key, unchanged behaviour)."""
+    with hops.image_key_scope():
+        return hops.key_fingerprint() if hops.image_key_active() else None
+
+
 def _store_rows(store_root: Path):
+    same_key = _evidence_key_fingerprint()
     for path in Path(store_root).glob("*/*.json"):
         try:
             row = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         if (isinstance(row, dict) and str(row.get("provider") or "").lower() == PROVIDER_HOPSAPI
-                and row.get("provider_model") == MODEL):
+                and row.get("provider_model") == MODEL
+                and (not same_key or row.get("hopsapi_key_fingerprint") == same_key)):
             yield path, row
 
 

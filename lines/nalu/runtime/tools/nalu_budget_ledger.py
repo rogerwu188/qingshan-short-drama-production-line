@@ -948,7 +948,8 @@ def scan_hopsapi_spend(episode: str, kinds: tuple[str, ...] = ("video", "image")
                 settled += Decimal(str(written))
                 by_kind[kind]["settled_credits"] += Decimal(str(written))
                 rows.append({"source": str(path), "kind": kind, "task_key": payload.get("task_key"), "task_id": None,
-                             "credits": written, "status": "WRITTEN_OFF_UNATTRIBUTABLE"})
+                             "credits": written, "status": "WRITTEN_OFF_UNATTRIBUTABLE",
+                             **({"image_key": payload["image_key"]} if payload.get("image_key") else {})})
             continue
         if str(payload.get("state") or "") != "SUBMITTED_TASK_ID_BOUND" or not payload.get("task_id"):
             continue
@@ -973,8 +974,16 @@ def scan_hopsapi_spend(episode: str, kinds: tuple[str, ...] = ("video", "image")
             by_kind[kind]["pending_exposure_credits"] += Decimal(str(cost))
             status = "BOUND_AWAITING_SETTLEMENT"
         rows.append({"source": str(path), "kind": kind, "task_key": payload.get("task_key"), "task_id": task_id,
-                     "credits": cost, "status": status})
+                     "credits": cost, "status": status,
+                     **({"image_key": payload["image_key"]} if payload.get("image_key") else {})})
+    # Owner 2026-12-04: image calls may bill a second HopsAPI account (HOPSAPI_IMAGE_API_KEY, recorded on the
+    # transaction as image_key).  Still the episode's spend; the split only makes the other account visible.
+    by_image_key: dict[str, Decimal] = {}
+    for row in rows:
+        if row.get("image_key") and isinstance(row.get("credits"), (int, float)):
+            by_image_key[row["image_key"]] = by_image_key.get(row["image_key"], Decimal("0")) + Decimal(str(row["credits"]))
     return {"settled_credits": number(settled), "pending_exposure_credits": number(exposure),
+            "by_image_key": {key: number(value) for key, value in sorted(by_image_key.items())},
             "unsettled_task_count": sum(1 for row in rows if row["status"] == "BOUND_AWAITING_SETTLEMENT"),
             "by_kind": {kind: {key: number(value) for key, value in totals.items()} for kind, totals in by_kind.items()},
             "rows": rows,
