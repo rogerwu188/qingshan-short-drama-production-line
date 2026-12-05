@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2732,
+  "file_count": 2734,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -513,7 +513,7 @@
     },
     {
       "path": "lines/nalu/docs/PIPELINE_RUNBOOK.md",
-      "sha256": "5e974f86360e3077e71a3147b04807a8d8564742381f5895df496434689fcfc9"
+      "sha256": "e116de9f06cb96c5cd96946ca2ec1677becefe559862e586aeba58ba3576b29f"
     },
     {
       "path": "lines/nalu/docs/PORT_PARITY_REPORT.md",
@@ -921,7 +921,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "2d91904dcdb81a79f389b3c6e426c23f474a9565d4a4a41ff4bc6e1e063ff0b3"
+      "sha256": "09ee052de04f36141fe35a7b59d8fddef7e88f2d938d94d3c19b7bdf5f230d9c"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -2073,7 +2073,7 @@
     },
     {
       "path": "tools/build_agentcut_from_admitted_storyboard_sources.py",
-      "sha256": "72efdf22126999fce148a90a926d3e727e113a25870998653755b0cecb8df58c"
+      "sha256": "8d2acc9a629bfd898c333bc298653ce820d530083361702732c96d4936a2d312"
     },
     {
       "path": "tools/build_and_validate_e40_u02_v3_package.py",
@@ -6928,6 +6928,10 @@
       "sha256": "746d453db3832daa0e3560687b183b00e7dca08cd2a3a59b42dabd951a6f35b0"
     },
     {
+      "path": "tools/s7_shot_guard.py",
+      "sha256": "23ce76025f28bcd61232946f31aa1748595760667e71959c5aa1ee702421d258"
+    },
+    {
       "path": "tools/scene_authority_lock.py",
       "sha256": "a2435f8206c48a89a27b1b37376506a38abe75d2aaece5d558be1bccf29cec53"
     },
@@ -9886,6 +9890,10 @@
     {
       "path": "tools/tests/test_s7_reuse_accepted_levelled_audio.py",
       "sha256": "d08383d64b9c3f75f92631b20c2899b28b27b2f2c79ee7a5c1e1ff8bb25111e0"
+    },
+    {
+      "path": "tools/tests/test_s7_shot_guard.py",
+      "sha256": "8655a8b82febb5ea2b0f6fa465bd8deecc706b4669359d3d1c208868c25d6b89"
     },
     {
       "path": "tools/tests/test_scene_authority_lock.py",
