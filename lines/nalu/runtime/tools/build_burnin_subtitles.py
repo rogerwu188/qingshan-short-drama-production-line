@@ -53,6 +53,7 @@ import sys as _sys, pathlib as _pathlib
 _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))
 import nalu_media_tools as _media
 import lang_profile as _lang
+import subtitle_tokens as _tokens
 
 import argparse, difflib, json, math, os, re, subprocess, sys
 from pathlib import Path
@@ -89,6 +90,35 @@ CAPTION_LAYOUTS = {
 
 def caption_layout(aspect: str | None) -> dict:
     return CAPTION_LAYOUTS["16:9" if str(aspect or "").strip().lower().replace("x", ":") == "16:9" else "9:16"]
+
+
+def scaled_layout(layout: dict, width: int | None, height: int | None) -> dict:
+    """``layout`` for a picture of ``width`` x ``height`` (2026-12-05: a 768p H3 episode is delivered at 768x1344 /
+    1344x768 instead of 720x1280 / 1280x720).  Vertical sizes (glyphs, row height, bottom margin) scale with the
+    height, horizontal ones (row width, side margin) with the width, so every caption sits at the same fraction of
+    the frame (``first_row_y`` 0.71 stays 0.71) and the glyph box keeps its share of the height (the A/V evidence
+    pack's caption band / glyph-height rules are fractions).  Row character counts are unchanged.  The layout itself
+    when the size matches or is unknown.  Pure."""
+    if not width or not height or (int(width), int(height)) == (int(layout["W"]), int(layout["H"])):
+        return layout
+    kv, kh = float(height) / layout["H"], float(width) / layout["W"]
+    out = dict(layout, W=int(width), H=int(height), scale=kv,
+               margin_bottom=int(round(layout["margin_bottom"] * kv)), line_h=int(round(layout["line_h"] * kv)),
+               max_width=int(round(layout["max_width"] * kh)), side_margin=int(round(layout["side_margin"] * kh)))
+    out["font"] = {k: int(round(v * kv)) for k, v in layout["font"].items()}
+    return out
+
+
+def probe_frame(path: Path) -> tuple[int, int] | None:
+    """(width, height) of the picture the captions are burned on; None when unreadable (the layout's own raster)."""
+    try:
+        run = subprocess.run([_media.require_ffprobe(), "-v", "error", "-select_streams", "v:0", "-show_entries",
+                              "stream=width,height", "-of", "csv=p=0:s=x", str(path)],
+                             capture_output=True, text=True, timeout=60, check=False)
+        width, height = (int(v) for v in run.stdout.strip().splitlines()[0].split("x")[:2])
+        return (width, height) if width > 0 and height > 0 else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 #: transparent caption plate: rows start this far below the plate top (the plate is ``line_h * rows + 24`` tall)
@@ -161,9 +191,10 @@ CLAUSE_PUNCT = set("，。！？；：、,.!?;:")
 
 
 def _break_ok(text: str, i: int) -> bool:
-    """A row break before ``text[i]`` keeps the kinsoku rules (``text`` without spaces counted)."""
+    """A row break before ``text[i]`` keeps the kinsoku rules (``text`` without spaces counted) and never falls inside
+    a protected token (subtitle_tokens: roan.life, www.x.com, 3.5, 第2.5集's 2.5, e.g., Mr.; 2026-12-05)."""
     return (0 < i < len(text) and text[i] not in NO_LINE_START and text[i - 1] not in NO_LINE_END
-            and text[i - 1:i + 1] not in ("……", "——"))
+            and text[i - 1:i + 1] not in ("……", "——") and not _tokens.inside_protected(text, i))
 
 
 def _visible_len(row: str) -> int:
@@ -240,6 +271,11 @@ def wrap(text: str, width: int = 15, language: str = "zh") -> str:
         best = min(width, len(text) - 2) if len(text) > 3 else len(text)
         if best >= len(text):
             return text
+        if _tokens.inside_protected(text, best):  # never inside roan.life / 3.5: the row runs to the token's end
+            start, end = next((a, b) for a, b in _tokens.protected_spans(text) if a < best < b)
+            best = end if end < len(text) - 1 else start  # a token closing the text moves to the next row whole
+            if best <= 0:
+                return text
     return text[:best] + "\\N" + wrap(text[best:], width, language)
 
 
@@ -259,7 +295,8 @@ def wrap_en(text: str, width: int = EN_WRAP_CHARS) -> str:
 
     def bad(i: int) -> int:
         a, b = " ".join(words[:i]), " ".join(words[i:])
-        return int(_visible_len(a) <= 1 or _visible_len(b) <= 1 or b[:1] in NO_LINE_START or a[-1:] in NO_LINE_END)
+        return int(_visible_len(a) <= 1 or _visible_len(b) <= 1 or b[:1] in NO_LINE_START or a[-1:] in NO_LINE_END
+                   or _tokens.is_abbreviation(words[i - 1]))  # never "Mr." / "e.g." at a row end (2026-12-05)
 
     best = min(range(1, len(words)),
                key=lambda i: (bad(i), max(len(" ".join(words[:i])), len(" ".join(words[i:]))),
@@ -288,9 +325,13 @@ def split_cues(text: str, fits, language: str = "zh") -> list[str]:
     text = " ".join(text.split()) if english else text.strip()
     if not text or fits(text):
         return [text] if text else []
-    tokens = text.split(" ") if english else list(text)
+    # zh / ja: characters, a protected token (roan.life, 3.5, e.g., Mr.) being one unit that is never split
+    tokens = text.split(" ") if english else _tokens.char_tokens(text)
     joiner = " " if english else ""
     T = len(tokens)
+    offsets = [0]
+    for tok in tokens:
+        offsets.append(offsets[-1] + len(tok) + (1 if english else 0))
     cache: dict[tuple[int, int], bool] = {}
 
     def ok(i: int, j: int) -> bool:
@@ -312,8 +353,11 @@ def split_cues(text: str, fits, language: str = "zh") -> list[str]:
         # bracket and is never one character -- heavily priced, not forbidden, so a split always exists
         if (i > 0 and chunk[:1] in NO_LINE_START) or (j < T and chunk[-1:] in NO_LINE_END) or _visible_len(chunk) <= 1:
             c += 100.0
+        if j < T and english and _tokens.is_abbreviation(tokens[j - 1]):
+            c += 100.0                              # "Mr." / "e.g." never ends a cue (2026-12-05)
+            return c + 0.5
         if language == "ja" and j < T:
-            c += 0.25 * ja_break_cost(text, j)     # a cue boundary is a phrase boundary too (tokens = characters)
+            c += 0.25 * ja_break_cost(text, offsets[j])  # a cue boundary is a phrase boundary too
         return c if j == T or tokens[j - 1][-1:] in CUE_BREAK_PUNCT else c + 0.5
 
     # best[k][j]: cheapest split of tokens[:j] into k cues
@@ -779,6 +823,13 @@ def main() -> int:
         _row = layout["wrap"][lang_key]
         _base = wrap_text
         wrap_text = (lambda text, _b=_base, _w=_row: _b(text, _w))
+    # the picture's own raster (2026-12-05): a 768x1344 / 1344x768 cut scales the layout proportionally; a 720x1280 /
+    # 1280x720 cut (480p and SD2 episodes) keeps it exactly
+    _frame = probe_frame(a.source)
+    layout = scaled_layout(layout, *(_frame or (None, None)))
+    caption_scale = float(layout.get("scale") or 1.0)
+    if caption_scale != 1.0:
+        font_size = int(round(font_size * caption_scale))
     max_width = layout["max_width"]
     font_file, font_source = (_media.resolve_latin_font() if english
                               else _media.resolve_language_font(a.language) if a.language in ("ja", "ko")
@@ -973,7 +1024,8 @@ def main() -> int:
             # Latin / word-wrapped Hangul rows run wider than 15-char CJK rows: shrink this caption to fit the frame
             widest = max(d.textlength(row, font=cap_font) for row in rows)
             if widest > max_width:
-                cap_font = ImageFont.truetype(cap_file, max(22, int(font_size * max_width / widest)))
+                cap_font = ImageFont.truetype(cap_file, max(int(round(22 * caption_scale)),
+                                                            int(font_size * max_width / widest)))
         for r, row in enumerate(rows):
             tw = d.textlength(row, font=cap_font)
             d.text(((W - tw) / 2, top + r * LINE_H), row, font=cap_font, fill=(255, 255, 255, 255),

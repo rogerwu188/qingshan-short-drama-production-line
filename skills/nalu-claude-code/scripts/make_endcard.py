@@ -136,19 +136,27 @@ def is_landscape(aspect):
     return str(aspect or "").strip().lower().replace("x", ":") == "16:9"
 
 
-def render_png(title, subtitle, language, font, png, aspect="9:16", report=None, tagline=None):
+def render_png(title, subtitle, language, font, png, aspect="9:16", report=None, tagline=None, size=None):
     """``report`` (a dict, optional) receives {"lines": [...], "warnings": [...]}: the font and text of every line.
-    ``tagline`` replaces the language's 未完待续 line (a ROAN job's last episode draws 全剧完 / THE END, SD-AD-3)."""
+    ``tagline`` replaces the language's 未完待续 line (a ROAN job's last episode draws 全剧完 / THE END, SD-AD-3).
+    ``size`` (w, h): draw the card at that raster instead of 720x1280 / 1280x720 (a 768p episode's 768x1344 /
+    1344x768 delivery raster, 2026-12-05): glyph sizes and row heights scale with the height, rows stay centred, so
+    every block sits at the same fraction of the frame."""
     landscape = is_landscape(aspect)
     report = {} if report is None else report
     report.update(lines=[], warnings=[])
-    width, height = (LANDSCAPE_W, LANDSCAPE_H) if landscape else (W, H)
+    base_w, base_h = (LANDSCAPE_W, LANDSCAPE_H) if landscape else (W, H)
+    width, height = (int(size[0]), int(size[1])) if size else (base_w, base_h)
+    k = height / float(base_h)
     im = Image.new("RGB", (width, height), BACKGROUND)
     d = ImageDraw.Draw(im)
     blocks = ((title, 96, 48, 520, (232, 196, 120)), (subtitle, 40, 28, 660, (200, 190, 170)),
               (tagline or TAGLINE[language], 40, 28, 740, (150, 140, 120)))
     if landscape:
         blocks = tuple((text, *geometry, col) for (text, _s, _m, _y, col), geometry in zip(blocks, LANDSCAPE_BLOCKS))
+    if k != 1.0:
+        blocks = tuple((text, int(round(sz * k)), int(round(mn * k)), int(round(yy * k)), col)
+                       for text, sz, mn, yy, col in blocks)
     shift = 0
     for (text, size, min_size, y, col), what in zip(blocks, ("title", "subtitle", "tagline")):
         if not text:
@@ -159,7 +167,8 @@ def render_png(title, subtitle, language, font, png, aspect="9:16", report=None,
         if pick["text"] is None:  # nothing can draw it: drop the line, never tofu
             continue
         text, line_font = pick["text"], (pick["font"] if pick["font"] else font)
-        f, size_used, lines = (fit_lines(d, text, line_font, size, min_size, language) if not landscape else
+        f, size_used, lines = (fit_lines(d, text, line_font, size, min_size, language)
+                               if not landscape and width == W else
                                fit_lines(d, text, line_font, size, min_size, language, max_width=int(width * 0.88)))
         y += shift
         line_h = int(size_used * 1.25)
@@ -170,12 +179,14 @@ def render_png(title, subtitle, language, font, png, aspect="9:16", report=None,
     return png
 
 
-def make(title, subtitle, language, font, png, out, ffmpeg="ffmpeg", aspect="9:16", report=None):
+def make(title, subtitle, language, font, png, out, ffmpeg="ffmpeg", aspect="9:16", report=None, size=None):
     """Render the card PNG and its 3 s mp4 (silent stereo track); returns out.  ``aspect`` 16:9 -> 1280x720.
+    ``size`` (w, h) draws it at another raster (:func:`render_png`).
     The glyph report (fonts per line, warnings) is written to ``<png>.json`` and into ``report`` when given."""
     report = {} if report is None else report
-    png = render_png(title, subtitle, language, font, png, report=report) if not is_landscape(aspect) else \
-        render_png(title, subtitle, language, font, png, aspect="16:9", report=report)
+    sized = {"size": tuple(size)} if size else {}
+    png = render_png(title, subtitle, language, font, png, report=report, **sized) if not is_landscape(aspect) else \
+        render_png(title, subtitle, language, font, png, aspect="16:9", report=report, **sized)
     report.update(title=title, subtitle=subtitle, language=language)
     Path(png).with_suffix(".json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
                                               encoding="utf-8")

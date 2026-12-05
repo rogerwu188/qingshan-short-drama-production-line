@@ -10734,6 +10734,24 @@ def ctx_aspect(ctx: Any) -> str:
     return _aspect.episode_aspect_ratio(getattr(ctx, "episode", None))
 
 
+def _media_size(path: Path) -> tuple[int, int] | None:
+    """(width, height) of a video's first stream (ffprobe), None when unreadable.  Never raises."""
+    try:
+        run = subprocess.run([_media.require_ffprobe(), "-v", "error", "-select_streams", "v:0", "-show_entries",
+                              "stream=width,height", "-of", "csv=p=0:s=x", str(path)],
+                             capture_output=True, text=True, timeout=60, check=False)
+        width, height = (int(v) for v in run.stdout.strip().splitlines()[0].split("x")[:2])
+        return (width, height) if width > 0 and height > 0 else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def ctx_delivery_size(ctx: Any) -> tuple[int, int]:
+    """The raster the episode is delivered at (tools/frame_aspect.episode_delivery_size, 2026-12-05): a 768p H3
+    episode keeps H3's native 768x1344 / 1344x768, everything else 720x1280 / 1280x720.  Never raises."""
+    return _aspect.episode_delivery_size(getattr(ctx, "episode", None), aspect=ctx_aspect(ctx))
+
+
 def video_task_credits(model: str, seconds: float, tasks: int, resolution: str | None = "768p") -> int:
     """Planning price: SD2 720p 20 credits/s; MiniMax-H3 768p 14 credits/s + 6 per task
     (materialize_paid_authorization.H3_CREDITS_PER_SECOND / H3_CREDITS_PER_TASK) on Giggle (no 480p price
@@ -12366,12 +12384,15 @@ def s7_episode_endcard(ctx: Ctx, res: StageResult) -> Path | None:
         font = _endcard.resolve_font(language)
         out.parent.mkdir(parents=True, exist_ok=True)
         glyphs: dict[str, Any] = {}  # SD-BUG-1: per-line font + glyph-coverage warnings (never blocks)
+        # a 768p episode's card is drawn at its 768x1344 / 1344x768 delivery raster (2026-12-05)
+        size = ctx_delivery_size(ctx)
+        sized = {"size": size} if size != _aspect.frame_size(ctx_aspect(ctx)) else {}
         if landscape:  # 1280x720 card for a 16:9 series (2026-12-02)
             _endcard.make(series, episode_line, language, font, out.with_suffix(".png"), out,
-                          ffmpeg=_media.require_ffmpeg(), aspect="16:9", report=glyphs)
+                          ffmpeg=_media.require_ffmpeg(), aspect="16:9", report=glyphs, **sized)
         else:
             _endcard.make(series, episode_line, language, font, out.with_suffix(".png"), out,
-                          ffmpeg=_media.require_ffmpeg(), report=glyphs)
+                          ffmpeg=_media.require_ffmpeg(), report=glyphs, **sized)
         if glyphs.get("warnings"):
             res.details.setdefault("warnings", []).extend(glyphs["warnings"])
     except (Exception, SystemExit) as exc:  # noqa: BLE001 -- fall back to the global card
@@ -15802,7 +15823,7 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
             "counts, even width/height, libx264|h264_videotoolbox + aac, no gaps beyond "
             "0.002s, and it hard-rejects effects/transitions/subtitleTracks/textTracks/"
             "overlays/volumeEnvelope and speed!=1.  Target "
-            + f"{_aspect.frame_size_str(ctx_aspect(ctx))} {ctx_aspect(ctx)}."),
+            + "{}x{} {}.".format(*ctx_delivery_size(ctx), ctx_aspect(ctx))),
         "loudness_contract": "native_audio_loudness_contract.py DEFAULT_RELEASE_RANGE_LUFS "
                              "= (-17.0, -15.0); level_native_release_audio.py refuses to "
                              "overwrite an existing --output/--qa, so bump --version.  It runs "
@@ -16050,8 +16071,11 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
         return res
     if endcard.is_file():
         with_endcard = p.assembly / f"{ctx.episode}_picture_native_subbed_endcard.mp4"
+        # a card of another raster (the global 720x1280 brand card on a 768x1344 episode, 2026-12-05) is brought to
+        # the picture's raster; same-raster cards get no extra filter (480p / 720p episodes unchanged)
+        card_fit = _aspect.fit_filter(_media_size(endcard), _media_size(subbed) or ctx_delivery_size(ctx))
         cc = subprocess.run([_media.require_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(subbed), "-i", str(endcard),
-                             "-filter_complex", "[0:v]fps=24,format=yuv420p[v0];[1:v]fps=24,format=yuv420p[v1];"
+                             "-filter_complex", f"[0:v]fps=24,format=yuv420p[v0];[1:v]{card_fit}fps=24,format=yuv420p[v1];"
                              "[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a0];"
                              "[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a1];"
                              "[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]", "-map", "[v]", "-map", "[a]",
@@ -16802,10 +16826,14 @@ def write_checkpoint(ctx: Ctx) -> Path:
     add(f"* state file `{p.state}`")
     add(f"* logs `{p.logs}`")
     if ctx_aspect(ctx) == _aspect.PORTRAIT:
-        add(f"* deliverable target `{p.final_mp4}`  (9:16, SD2 seedance-2.0-pro 720p → 720x1280)")
+        if ctx_delivery_size(ctx) == _aspect.frame_size(_aspect.PORTRAIT):
+            add(f"* deliverable target `{p.final_mp4}`  (9:16, SD2 seedance-2.0-pro 720p → 720x1280)")
+        else:  # a 768p H3 episode is delivered at H3's native raster (2026-12-05)
+            add(f"* deliverable target `{p.final_mp4}`  (9:16, MiniMax-H3 768p → "
+                + "{}x{})".format(*ctx_delivery_size(ctx)))
     else:  # the file keeps its historical _final_9x16 name (path contract); the picture is landscape
         add(f"* deliverable target `{p.final_mp4}`  ({ctx_aspect(ctx)} landscape, MiniMax-H3 → "
-            f"{_aspect.frame_size_str(ctx_aspect(ctx))}; file name kept as the path contract)")
+            + "{}x{}; file name kept as the path contract)".format(*ctx_delivery_size(ctx)))
     add("")
     # SUPERVISOR_ORDERS seq=29 规则 6: the episode's realised speech rate goes to the S8 screening note
     postgen = read_json(p.postgen_summary, {}) or {}

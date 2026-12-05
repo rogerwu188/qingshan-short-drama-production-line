@@ -57,8 +57,9 @@ def build(
     dialogue_jcut=None,
     aspect_ratio=None,
 ):
-    _output_size = _frame_aspect.frame_size(aspect_ratio if aspect_ratio
-                                            else _frame_aspect.episode_aspect_ratio(episode))
+    # the delivery raster (2026-12-05): a 768p H3 episode keeps H3's native 768x1344 (1344x768 landscape); 480p /
+    # SD2 / unknown keep 720x1280 (1280x720 landscape)
+    _output_size = _frame_aspect.episode_delivery_size(episode, aspect=aspect_ratio)
     if generation_contract is None:
         raise ValueError("generation_contract is required for automatic audio-profile binding")
     generation_contract_path = _abs(generation_contract)
@@ -493,7 +494,8 @@ def build(
         "output": {
             "path": str(output_path),
             # 720x1280; 1280x720 for a landscape episode (owner 2026-12-02; aspect fixed per series by the episode
-            # lock -- preproduction/<EP>/video_model.json -- unless the caller passes it)
+            # lock -- preproduction/<EP>/video_model.json -- unless the caller passes it); a 768p H3 episode keeps
+            # H3's native 768x1344 / 1344x768 (frame_aspect.delivery_size, 2026-12-05)
             "width": _output_size[0],
             "height": _output_size[1],
             "fps": 24,
