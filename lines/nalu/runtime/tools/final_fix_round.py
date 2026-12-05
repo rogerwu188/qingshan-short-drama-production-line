@@ -824,17 +824,54 @@ def owner_redo_reason(f: dict[str, Any], *, sheen_confirmed: bool) -> str | None
         if sources & {"QA_CHECKLIST_REVIEWER", "GEMINI_CONFIRMED", "REVIEW_PROBLEM", STACKED_SOURCE} \
                 and (_DEFORMED_TEXT.search(text) or stacked_subtitle_text(text)):
             return "DEFORMED_TEXT"
+        # owner 2026-12-05 (焚骨宴 E03): a burn S7 measured beyond tolerance (wrong / garbled / warping text) is the
+        # owner's burn redo -- planned first, from the owner reserve; still beyond after it: the release hold
+        if f.get("beyond_tolerance"):
+            return "WRONG_BURN"
     return None
 
 
-def mark_owner_redo(mapped: list[dict[str, Any]]) -> list[dict[str, Any]]:
+#: caption-like wording of a reviewer's burned-text finding (subtitle / caption / garbled / deformed)
+_CAPTION_WORDS = re.compile(r"字幕|台词字|caption|subtitle", re.IGNORECASE)
+CROSSFADE_OF_CORRECT_BURN = "CROSSFADE_OF_CORRECT_BURN"
+
+
+def accepted_burn_units(mapped: list[dict[str, Any]], extra: Iterable[str] = ()) -> set[str]:
+    """Units whose burned captions S7 measured within tolerance (strict verdicts all ACCEPT_* / NO_BURN, at least one
+    accepted; subtitle_text_match.BURN_TOLERANCE), from the S6 findings' ``strict_burn_verdicts`` plus ``extra``."""
+    out = {str(u) for u in extra or ()}
+    for f in mapped:
+        verdicts = [str(v).upper() for v in f.get("strict_burn_verdicts") or []]
+        if f.get("unit_id") and verdicts and not any(v.startswith("REJECT") for v in verdicts) \
+                and any(v.startswith("ACCEPT") for v in verdicts):
+            out.add(str(f["unit_id"]))
+    return out
+
+
+def mark_owner_redo(mapped: list[dict[str, Any]], accepted_burns: Iterable[str] = ()) -> list[dict[str, Any]]:
     """v10: owner-rule findings (「油腻」 faces whatever rendered them, deformed / drifting burned text) are flagged
     ``owner_redo`` with their reason, raised to P1 and made a trigger of the round; a measured skin-sheen finding only
-    when a reviewer / Gemini confirmed 「油腻」 in the same cut.  Returns the new list.  Pure."""
+    when a reviewer / Gemini confirmed 「油腻」 in the same cut.  Returns the new list.  Pure.
+
+    Owner 2026-12-05 (焚骨宴 E03): H3 burns its captions phrase by phrase with a brief cross-fade between phrases; a
+    reviewer's 「字幕形变 / 乱码」 on a unit whose burn S7 measured within tolerance (:func:`accepted_burn_units`: every
+    stable phrase is the line's text, steady, no warping glyphs) is that cross-fade -- recorded only
+    (``class`` RECORD_ONLY, ``crossfade_of_correct_burn``), never an owner redo, never a paid redo."""
     confirmed = any(f.get("kind") == "SKIN_SHEEN" and set(f.get("sources") or [f.get("source")])
                     & set(_SHEEN_CONFIRMING) for f in mapped)
+    accepted = accepted_burn_units(mapped, accepted_burns)
     out = []
     for f in mapped:
+        if f.get("kind") == "BURNED_TEXT" and str(f.get("unit_id") or "") in accepted \
+                and f.get("source") not in (S6_SOURCE,) and not f.get("processing_kind") \
+                and f.get("rerouted_from") != "PROCESSING_ARTIFACT":
+            text = " ".join([str(f.get("text") or ""), *map(str, f.get("merged_text") or [])])
+            if _DEFORMED_TEXT.search(text) or _CAPTION_WORDS.search(text) or stacked_subtitle_text(text):
+                out.append({**f, "class": RECORD, "severity": "P3", "trigger": False,
+                            CROSSFADE_OF_CORRECT_BURN.lower(): True,
+                            "note": "S7 measured this unit's burned captions within tolerance (phrase by phrase, "
+                                    "cross-fades between phrases): no redo, none of our subtitles there"})
+                continue
         reason = owner_redo_reason(f, sheen_confirmed=confirmed)
         if not reason:
             out.append(f)
@@ -971,13 +1008,18 @@ def s6_unresolved_findings(rows: Any) -> list[dict[str, Any]]:
         chunk_off = (bool(row.get("scene_chunk_captions_off"))
                      and any(v in ("ACCEPT_CORRECT", "ACCEPT_PARTIAL") for v in verdicts)
                      and not any(v.startswith("REJECT") for v in verdicts))
-        suppressed = suppressed or chunk_off
+        # owner 2026-12-05 (焚骨宴 E03): S7 draws none of our subtitles in a unit with any burn; a burn within
+        # tolerance (all lines accepted / not burned) is simply accepted (P2), one beyond it (a REJECT, or no strict
+        # verdict at all) is the owner's burn redo (``beyond_tolerance`` -> owner_redo WRONG_BURN, from the reserve)
+        within = (any(v in ("ACCEPT_CORRECT", "ACCEPT_PARTIAL") for v in verdicts)
+                  and not any(v.startswith("REJECT") for v in verdicts))
+        suppressed = suppressed or chunk_off or within
         stacks = in_band and not suppressed and not sheet
         out.append({"source": S6_SOURCE, "item": "QA-REFERENCE-SHEET-LEAK" if sheet else "QA-BURNED-TEXT",
                     "unit_id": str(row["unit_id"]),
                     "severity": "P0" if sheet else "P1" if stacks else "P2",
                     "kind_hint": "REFERENCE_SHEET_LEAK" if sheet else "BURNED_TEXT",
-                    **({"trigger": True} if stacks else {}),
+                    **({"trigger": True, "beyond_tolerance": True} if stacks else {}),
                     # #303's strict decisions travel with the finding: the release hold reads them (burn_accepted)
                     **({"strict_burn_verdicts": verdicts} if verdicts else {}),
                     **({"duplicate_suppressed": True} if suppressed else {}),
@@ -988,7 +1030,8 @@ def s6_unresolved_findings(rows: Any) -> list[dict[str, Any]]:
                              + (" (SCENE_CHUNK: the chunk's dialogue is burned correctly; our subtitles are off "
                                 "for the chunk)" if chunk_off else
                                 " (the burned line is the cue's line: our copy was suppressed in S7)"
-                                if suppressed else " (it stacks with our caption)" if stacks else ""))
+                                if suppressed else " (beyond tolerance: our subtitles are off there; burn redo)"
+                                if stacks else ""))
                     + f" after {int(row.get('retries') or 0)} retries ({row.get('reason') or 'unresolved'})"})
     return out
 
@@ -1125,6 +1168,10 @@ def dedupe(mapped: list[dict[str, Any]], tol: float = DEDUPE_S) -> list[dict[str
             match["severity"] = min(sev, key=lambda x: _SEVERITY_RANK.get(str(x).upper(), 9))
         if match.get("window") and f.get("window"):
             match["window"] = [min(match["window"][0], f["window"][0]), max(match["window"][1], f["window"][1])]
+        # the S7 burn measurement travels with the kept copy (owner 2026-12-05: within / beyond tolerance)
+        for key in ("strict_burn_verdicts", "beyond_tolerance"):
+            if f.get(key) and not match.get(key):
+                match[key] = f[key]
     return [f for _i, f in sorted(kept, key=lambda r: r[0])]
 
 

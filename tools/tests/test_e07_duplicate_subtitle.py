@@ -112,27 +112,31 @@ class BurnInSuppressionTest(unittest.TestCase):
         return [{"t": 0.5 + i / 4.0, "w": 720, "h": 1280,
                  "boxes": [{"text": text, "score": 0.97, "box": [160, 1094, 560, 1148]}]} for i in range(n)]
 
-    def test_exact_burned_line_is_suppressed_other_cues_kept(self):
+    # owner 2026-12-05 ("never show both"): any burn in the unit drops all its cues; VU-005 (no burn) keeps its cue
+    def test_exact_burned_line_drops_the_unit_other_units_kept(self):
         events, report = self.rows()
         ev, rep, gone, checks = self.bbs.suppress_already_burned(
             events, report, {"E07-VU-004": {"frames": self.frames("言わないでくださいまし")}}, "ja")
-        self.assertEqual([r["text"] for r in rep], ["でも、もう遅いのです。", LINE])        # VU-005 has no burn
-        self.assertEqual(len(ev), 2)
-        self.assertEqual((gone[0]["unit_id"], gone[0]["reason"], gone[0]["verdict"]),
-                         ("E07-VU-004", "LINE_ALREADY_BURNED_IN_PICTURE", "ACCEPT_CORRECT"))
+        self.assertEqual([r["text"] for r in rep], [LINE])        # VU-005 has no burn
+        self.assertEqual(len(ev), 1)
+        self.assertEqual([(g["unit_id"], g["verdict"], g["line_verdict"]) for g in gone],
+                         [("E07-VU-004", "SCENE_CHUNK_CAPTIONS_OFF", "ACCEPT_CORRECT"),
+                          ("E07-VU-004", "SCENE_CHUNK_CAPTIONS_OFF", "NO_BURN")])
         self.assertEqual(len(checks), 2)
 
-    def test_near_or_garbled_burn_keeps_the_cue(self):
+    def test_near_or_garbled_burn_drops_the_cue_and_stays_wrong(self):
         events, report = self.rows()
         for read in ("言わないでくだきいまし", "囗亅彡乂"):
-            _ev, rep, gone, _c = self.bbs.suppress_already_burned(
+            _ev, rep, gone, checks = self.bbs.suppress_already_burned(
                 events, report, {"E07-VU-004": {"frames": self.frames(read)}}, "ja")
-            self.assertEqual((len(rep), gone), (3, []), read)
+            self.assertEqual(([r["unit_id"] for r in rep], {g["verdict"] for g in gone}),
+                             (["E07-VU-005"], {self.bbs.BURN_CAPTIONS_OFF}), read)
+            self.assertTrue(any(c["verdict"].startswith("REJECT") for c in checks), read)
 
-    def test_texts_without_frames_never_suppress(self):
+    def test_texts_without_frames_never_overlay(self):
         events, report = self.rows()
         _ev, rep, gone, checks = self.bbs.suppress_already_burned(events, report, {"E07-VU-004": {}}, "ja")
-        self.assertEqual((len(rep), gone, checks[0]["verdict"]), (3, [], "REJECT_UNSTABLE"))
+        self.assertEqual((len(rep), len(gone), checks[0]["verdict"]), (1, 2, "REJECT_UNSTABLE"))
 
     def test_bands_file_texts(self):
         tmp = Path(tempfile.mkdtemp()) / "bands.json"
