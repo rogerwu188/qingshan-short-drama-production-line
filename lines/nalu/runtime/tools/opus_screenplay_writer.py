@@ -318,7 +318,10 @@ OPUS_ADDENDUM = """=============== 写手附加要求（Opus 写手，线主 202
      在他进门那一镜写「谁从哪里进来、走到哪里」。人在一镜里换了位置（走到榻边、立到窗边），就在那一镜的动作行或 `@接 姿=` 写清走到哪。
    - **接住上一集最后一个画面**：派单「上一集结尾」一节里最后一镜的画面和动作，就是本集第一镜的起点——同一个动作、同一件东西或同一个人
      接着往下演，5 秒内兑现上一集的钩子；不重演上一集，不做前情提要。
-8. 只输出文件内容，按派单末尾的分隔格式；不要解释，不要 Markdown 代码围栏。"""
+8. **台词用常用字**（线主 2026-12-05，焚骨宴 E03）：视频模型会把生僻字念错、烧成错字（「被褥里」念成「被入离」，画面里的字烧成「补子」「礼子」）。
+   说出口的台词只用常用字，古装味靠说法、称呼和语气，不靠生僻字（被褥→被子 / 铺盖，衾→被子）；人名、称号照正典写，不改。
+   S1 会列出台词里的生僻字，改稿时把那几句换成常用的同义说法，意思和人物口气不变。ROAN 客户剧本的台词一字不改。
+9. 只输出文件内容，按派单末尾的分隔格式；不要解释，不要 Markdown 代码围栏。"""
 
 
 #: a ROAN customer script (series/ROAN_JOB.json; nalu-roan 2026-12-03): the story, cast and dialogue follow the
@@ -1145,7 +1148,21 @@ def s1_feedback(engine: Path, runtime: Path, ep: str) -> str:
     reg = det.get("dialogue_register_gate") or {}
     if isinstance(reg, dict) and reg.get("status") not in (None, "PASS"):
         L.append("台词门：" + json.dumps(reg, ensure_ascii=False)[:600])
+    L += rare_chars_feedback(runtime, rep)
     return "\n".join(L + [""] + delivery_rules(ep)) + "\n"
+
+
+def rare_chars_feedback(runtime: Path, rep: dict[str, Any]) -> list[str]:
+    """The compile's rare-character note (owner review 2026-12-05, 焚骨宴 E03 「被褥」): rides along with a revision
+    request that is being sent anyway -- it never starts a round (no extra writer credits).  A ROAN customer script
+    keeps its dialogue: nothing is asked (S1 records the characters in the job's STATUS.md).  Never raises."""
+    try:
+        import rare_chars as _rc  # noqa: PLC0415 -- same directory
+        ap = _planner()
+        faithful = bool(ap is not None and ap.fidelity_mode(runtime) == ap.SCRIPT_FAITHFUL)
+        return _rc.writer_note((rep or {}).get("rare_chars") or {}, faithful=faithful)
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def delivery_rules(ep: str, *, full: bool = False) -> list[str]:

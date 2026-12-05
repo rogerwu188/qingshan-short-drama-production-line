@@ -331,6 +331,37 @@ def fragment_line_verdict(segments: list[dict[str, Any]], cue_text: Any, lines: 
             "reasons": [f"FRAGMENTS_OF_LINE {'|'.join(str(u['read']) for u, _ in mine)}"]}
 
 
+# ------------------------------------------------------------- rare characters: a substitution there is a wrong burn
+#: owner review 2026-12-05 (焚骨宴 E03): H3 draws a low-frequency character as a look-alike (「褥子」 -> 「补子」 / 「礼子」,
+#: 0899 E24 「赊」 -> 「险」).  A burned segment that spells a run of the cue line EXCEPT at the line's flagged rare
+#: characters (rare_chars.line_rare_set) is a wrong burn of that line: S7 keeps our subtitle for it, also inside a
+#: SCENE_CHUNK whose other lines burned correctly.  Only substitutions at rare positions -- any other difference is
+#: left to the strict check exactly as before.
+RARE_MISBURN_MIN_MATCH = 2
+
+
+def rare_only_misburn(cue_text: Any, segments: Iterable[Any], rare: Iterable[str]) -> dict[str, Any] | None:
+    """{segment, expected, swaps: [[ours, burned], ...]} of the first stable burned segment that equals a contiguous
+    run of the cue line except at >= 1 position holding one of the line's ``rare`` characters (same length,
+    >= RARE_MISBURN_MIN_MATCH other characters identical); None when there is none.  Strict normalisation (no
+    simplified / traditional folding).  Pure."""
+    rare_set = {strict_normalise(c) for c in rare or [] if strict_normalise(c)}
+    cue = strict_normalise(cue_text)
+    if not rare_set or not cue:
+        return None
+    for seg in segments or []:
+        read = strict_normalise(seg)
+        n = len(read)
+        if n < RARE_MISBURN_MIN_MATCH + 1 or n > len(cue):
+            continue
+        for j in range(len(cue) - n + 1):
+            window = cue[j:j + n]
+            diff = [k for k in range(n) if read[k] != window[k]]
+            if diff and n - len(diff) >= RARE_MISBURN_MIN_MATCH and all(window[k] in rare_set for k in diff):
+                return {"segment": str(seg), "expected": window, "swaps": [[window[k], read[k]] for k in diff]}
+    return None
+
+
 def strict_normalise(text: Any) -> str:
     """NFKC, lower case, letters / digits / CJK / kana / hangul only -- NO simplified / traditional folding and NO
     speaker-label stripping (a burned speaker label is not the line)."""

@@ -1189,6 +1189,15 @@ MiniMax-H3 sometimes burns the spoken line into the clip as a caption (centred, 
   REJECT_WRONG / REJECT_UNSTABLE / NO_BURN keep our cue (moved clear of the band) and the final fix round takes the
   unit as BURNED_TEXT P1 (a trigger on its own; rows are read from the wave state when the must-check list lacks
   them).  S6 keeps the per-frame band OCR (`ocr_frames`, text/conf/box) of burned takes as the fallback.
+* **Rare characters, owner review 2026-12-05 (焚骨宴 E03)**: H3 draws a low-frequency character as a look-alike
+  (「褥子」 -> 「补子」 / 「礼子」, 0899 E24 「赊」 -> 「险」) and mispronounces it (「被褥里」 -> 「被入离」).  A burned
+  segment that spells a run of the cue line except at the line's rare characters (`rare_chars.line_rare_set`: outside
+  level 1 of 《通用规范汉字表》 or outside the 3500 most frequent; `subtitle_text_match.rare_only_misburn`) makes the
+  line `REJECT_WRONG` (reason `RARE_CHAR_MISBURN`, row keys `rare_chars` / `rare_char_misburn`) and our cue stays,
+  also inside a SCENE_CHUNK whose other lines burned correctly (their cues stay off as before).  Upstream the
+  screenplay compile records `rare_chars` (warning `DIALOGUE_RARE_CHARS`) and the next Opus revision request asks for
+  common synonyms -- advisory, never a gate, never a writer round of its own; a ROAN customer script keeps its
+  dialogue and S1 only notes `ROAN_RARE_CHARS` in `series/STATUS.md`.
 * **Release hold, owner 2026-11-30 (0899 E20)**: rule A -- a burn that is a verbatim contiguous PART of the unit's
   own line (>= 4 CJK chars / >= 2 English words after T->S, punctuation / case folding, contraction expansion;
   `subtitle_text_match.partial_line_piece`), read steadily and confidently, is `ACCEPT_PARTIAL`: our full cue stays,

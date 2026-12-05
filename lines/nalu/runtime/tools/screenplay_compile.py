@@ -58,6 +58,7 @@ if str(_HERE) not in sys.path:
 import performance_timeline as _ptl  # noqa: E402 -- same directory (E27 2026-11-25 micro-performance)
 import continuity_plan as _cont  # noqa: E402 -- same directory (CONTINUITY_V1, 0899 E20 2026-11-30)
 import vocal_texture as _vt  # noqa: E402 -- same directory (vocal texture tags, lab 2026-12-04)
+import rare_chars as _rare  # noqa: E402 -- same directory (rare characters in dialogue, owner review 2026-12-05)
 
 SCHEMA = "nalu.screenplay_compile.v1"
 BLOCK_SCHEMA = "nalu.screenplay_v1.block.v1"
@@ -2688,6 +2689,11 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     if voiceless:
         warnings.append("SERIES_CARD_VOICE_MISSING:" + ",".join(voiceless))
         craft.append(f"{CRAFT_FEEDBACK_PREFIX}:SERIES_CARD_VOICE_MISSING:" + ",".join(voiceless))
+    # owner review 2026-12-05 (焚骨宴 E03 「被褥」): low-frequency characters in spoken lines -- recorded and sent to the
+    # writer with the next revision request (never a round of its own, never a gate); cast names are only noted
+    rare_report = _rare.scan_lines(dialogue_units, [label for label, _cid in cast.labels], language=language)
+    if _rare.warning(rare_report):
+        warnings.append(_rare.warning(rare_report))
     fallback_keys = {k for _, _, k in tr.fallback_log}
     unanswered = set(tr.requests) - fallback_keys
     report = {"schema": SCHEMA, "episode": episode, "status": "FAIL" if errors else
@@ -2713,6 +2719,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                               "vocal_texture": {tag: {"count": len(ids), "shots": ids[:24]}
                                                 for tag, ids in sorted(perf_counts["vocal_texture"].items())}},
               "craft_feedback": craft,
+              "rare_chars": rare_report,
               "continuity": {"scenes": continuity_stats, "codes": continuity_codes},
               "craft_feedback_fix": {code.split(":")[1]: CRAFT_FIX[code.split(":")[1]] for code in craft},
               "runtime_estimate": runtime}

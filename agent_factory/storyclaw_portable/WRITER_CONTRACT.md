@@ -147,6 +147,17 @@ reactions. Keep the source's key plot facts, character truths and best lines; un
 cutting, merging and compressing the rest is required, not optional. Principles and examples:
 `docs/knowledge/H3_SCRIPT_ADAPTATION_GUIDE.md` §0.
 
+**Spoken lines use common characters (owner review 2026-12-05, 焚骨宴 E03).** H3 mispronounces and mis-burns
+low-frequency characters: 「从她被褥里滚出来的」 was spoken as 「被入离」 and burned as 「补子」 / 「礼子」. Write dialogue with
+common characters and carry the period flavour through phrasing, forms of address and rhythm, not rare characters
+(被褥 → 被子 / 铺盖, 衾 → 被子). Names and titles follow the canon and are never changed. The screenplay compile lists
+the rare characters of every spoken line (`rare_chars` in `<EP>_SCREENPLAY_COMPILE.json`, warning
+`DIALOGUE_RARE_CHARS`; `lines/nalu/runtime/tools/rare_chars.py`: outside level 1 of 《通用规范汉字表》 or outside the
+3500 most frequent characters); the next
+revision request asks for a common synonym in those lines, same meaning and voice. Advisory only: it never blocks
+and never starts a revision of its own. A ROAN customer script keeps its dialogue word for word (S1 only notes the
+characters in `series/STATUS.md`).
+
 ## Adaptation compression and short-drama pacing (SHORT_DRAMA_PACING_V1, line owner 2026-11-22)
 
 "The plot moves too slowly; an episode is basically characters reciting lines." SHORT_DRAMA_PACING_V1 is the
