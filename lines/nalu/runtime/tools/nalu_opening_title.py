@@ -191,8 +191,9 @@ def render_overlay_png(series: str, episode_line: str, font_file: str, width: in
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
     max_width = width * MAX_WIDTH_RATIO
-    # glyphs scale with the short edge: 720 on both the 720x1280 portrait and the 1280x720 landscape cut
-    scale = min(width, height) / 720.0
+    # 768x1344 / 1344x768 (a 768p episode's delivery raster, 2026-12-05): scaled with the height, so the block keeps
+    # its share of the frame height exactly as on 720x1280 / 1280x720 (where this is 1.0, as before)
+    scale = height / (1280.0 if height >= width else 720.0)
     big, big_size, big_lines = (_fit(draw, series, font_file, int(84 * scale), int(44 * scale), max_width)
                                 if series else (None, 0, []))
     small, small_size, small_lines = (_fit(draw, episode_line, episode_font_file or font_file, int(38 * scale),

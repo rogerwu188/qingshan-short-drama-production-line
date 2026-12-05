@@ -1069,30 +1069,55 @@ def voice_ads(cp: Any, job: dict[str, Any], ep: str, seg: dict[str, Any], work: 
     return out
 
 
-def subtitle_cues(line: str, language: str, speech: dict[str, Any], total: float) -> list[dict[str, Any]]:
-    """The line word for word, split at punctuation into cues of <= 14 CJK chars / 7 words, each timed to the
-    measured speech: ASR words give the char-weight -> time map, else linear over [start, end]."""
+def _cue_units(text: str, zh: bool) -> list[tuple[int, int]]:
+    """(start, end) of the countable units of ``text``: zh -- characters, a protected token (roan.life, 1092, 3.5)
+    being one unit; else whitespace-separated words.  Spaces are never units."""
+    import subtitle_tokens as _tok  # noqa: PLC0415 (engine runtime tools, on sys.path)
+    if not zh:
+        return [(m.start(), m.end()) for m in re.finditer(r"\S+", text)]
+    out, pos = [], 0
+    for tok in _tok.char_tokens(text):
+        if not tok.isspace():
+            out.append((pos, pos + len(tok)))
+        pos += len(tok)
+    return out
+
+
+def subtitle_chunks(line: str, language: str) -> list[str]:
+    """The line cut into cue texts of <= 14 CJK units / 7 words, verbatim (2026-12-05, ROAN canary: "roan.life" was
+    burned as "roan. life").  Cuts only at clause marks (subtitle_tokens.clause_break_points: a Latin mark only before
+    whitespace, never inside roan.life / www.x.com / 3.5 / e.g. / Mr.), then between units; every cue is a slice of
+    the line, so the cues joined with the line's own spacing are the line."""
+    import subtitle_tokens as _tok  # noqa: PLC0415
     zh = str(language or "zh").lower().startswith("zh")
     limit = 14 if zh else 7
-    parts = [p.strip() for p in _BREAK.split(line) if p.strip()]
-    chunks: list[str] = []
-    for p in parts:
-        while True:
-            units = list(p) if zh else p.split()
-            if len([u for u in units if u.strip() and u not in _PUNCT]) <= limit:
-                chunks.append(p)
-                break
-            cut = units[:limit]
-            chunks.append(("".join(cut) if zh else " ".join(cut)).strip())
-            p = ("".join(units[limit:]) if zh else " ".join(units[limit:])).strip()
-            if not p:
-                break
-    merged: list[str] = []
-    for c in chunks:  # short fragments ride with their neighbour
-        if merged and len(re.sub(r"[\W_]", "", merged[-1] + c)) <= (limit if zh else limit * 6):
-            merged[-1] = merged[-1] + ("" if zh else " ") + c
+    text = str(line or "")
+    cuts = [0] + _tok.clause_break_points(text) + [len(text)]
+    spans: list[tuple[int, int]] = []
+    for a, b in zip(cuts, cuts[1:]):
+        units = [(a + s, a + e) for s, e in _cue_units(text[a:b], zh)
+                 if any(ch.isalnum() for ch in text[a + s:a + e])]
+        if not units:
+            if spans:  # punctuation-only remainder rides with the previous piece
+                spans[-1] = (spans[-1][0], b)
+            continue
+        for k in range(0, len(units), limit):
+            group = units[k:k + limit]
+            spans.append((group[0][0], group[-1][1] if k + limit < len(units) else b))
+    spans = [(s, e) for s, e in spans if text[s:e].strip()]
+    merged: list[tuple[int, int]] = []
+    for s, e in spans:  # short fragments ride with their neighbour
+        if merged and len(re.sub(r"[\W_]", "", text[merged[-1][0]:e])) <= (limit if zh else limit * 6):
+            merged[-1] = (merged[-1][0], e)
         else:
-            merged.append(c)
+            merged.append((s, e))
+    return [text[s:e].strip() for s, e in merged]
+
+
+def subtitle_cues(line: str, language: str, speech: dict[str, Any], total: float) -> list[dict[str, Any]]:
+    """The line word for word (:func:`subtitle_chunks`), each cue timed to the measured speech: ASR words give the
+    char-weight -> time map, else linear over [start, end]."""
+    merged = subtitle_chunks(line, language)
 
     def weight(t: str) -> int:
         return len(re.sub(r"[\W_]", "", t)) or 1
@@ -1120,8 +1145,7 @@ def subtitle_cues(line: str, language: str, speech: dict[str, Any], total: float
         a = at(acc / total_w)
         acc += weight(c)
         b = at(acc / total_w) if i < len(merged) - 1 else min(total, s1 + 0.35)
-        text = c.rstrip("，。、,.;；：:") if zh else c.rstrip(",;:")
-        cues.append({"text": text, "start": round(max(0.0, a - 0.05), 3), "end": round(max(a + 0.4, b), 3)})
+        cues.append({"text": c, "start": round(max(0.0, a - 0.05), 3), "end": round(max(a + 0.4, b), 3)})
     for x, y in zip(cues, cues[1:]):  # never overlapping
         x["end"] = min(x["end"], y["start"])
     return cues
@@ -1138,10 +1162,11 @@ def subtitle_layer(text: str, width: int, height: int, language: str, warnings: 
     lines = [text]
     first = cv.prepare(text, "black", size, None, "subtitle")
     if first and cv.text_width(first[0], first[1]) > span * cv.s:
-        units = list(text) if zh else text.split()
-        half = (len(units) + 1) // 2
-        lines = [("".join(units[:half]) if zh else " ".join(units[:half])),
-                 ("".join(units[half:]) if zh else " ".join(units[half:]))]
+        # two rows split between units (never inside roan.life / 1092 / 3.5), each row a verbatim slice (2026-12-05)
+        units = _cue_units(text, zh)
+        if len(units) >= 2:
+            cut = units[(len(units) + 1) // 2][0]
+            lines = [text[:cut].rstrip(), text[cut:].lstrip()]
     preps = [cv.prepare(t, "black", size, span, "subtitle", min_ratio=0.7, ellipsis=False) for t in lines]
     preps = [p for p in preps if p]
     if not preps:
@@ -1517,7 +1542,7 @@ def last_card(cp: Any, job: dict[str, Any], ep: str, work: Path, media: dict[str
         report: dict[str, Any] = {}
         make_endcard.render_png(title, subtitle, lang, make_endcard.resolve_font(lang), png,
                                 aspect="16:9" if media["width"] > media["height"] else "9:16", report=report,
-                                tagline=tagline)
+                                tagline=tagline, size=(media["width"], media["height"]))
         rec["last_card"] = {"png": str(png), "tagline": tagline, "lines": report.get("lines")}
         rec["warnings"] += report.get("warnings") or []
         return png

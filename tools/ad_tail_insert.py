@@ -58,6 +58,30 @@ def _probe_duration(ffprobe: str, path: Path) -> float:
     return float(result.stdout.strip())
 
 
+def _probe_size(ffprobe: str, path: Path) -> tuple[int, int] | None:
+    """(width, height) of the first video stream; None when unreadable."""
+    try:
+        result = _run([ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                       "-of", "csv=p=0:s=x", str(path)])
+        width, height = (int(v) for v in str(result.stdout or "").strip().splitlines()[0].split("x")[:2])
+    except Exception:  # noqa: BLE001
+        return None
+    return (width, height) if width > 0 and height > 0 else None
+
+
+def fit_to(src: tuple[int, int] | None, dst: tuple[int, int] | None) -> str:
+    """Filter (trailing comma) bringing the packaged ad to the episode's raster (a 720x1280 slot ad on a 768x1344
+    episode, 2026-12-05: scaled to cover + centre-cropped); '' when the rasters match or either is unknown."""
+    if not src or not dst or tuple(src) == tuple(dst):
+        return ""
+    width, height = dst
+    if abs((src[0] / src[1]) - (width / height)) / (width / height) <= 0.03:
+        return (f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+                f"crop={width}:{height}:(iw-ow)/2:(ih-oh)/2,setsar=1,")
+    return (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,")
+
+
 def append_ledger(ledger_path: Path, entry: dict[str, Any]) -> None:
     """Same seed-then-append + atomic_json shape as
     lines/nalu/runtime/tools/nalu_budget_ledger.py:118-122,676-706 — a SEPARATE
@@ -115,11 +139,12 @@ def insert(*, content: Path, endcard_seconds: float, packaged_ad: Path, packaged
                 "failures": [f"CONTENT_SHORTER_THAN_ENDCARD:{total_duration}<={endcard_seconds}"]}
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    ad_fit = fit_to(_probe_size(ffprobe, packaged_ad), _probe_size(ffprobe, content))
     filter_complex = (
         f"[0:v]trim=start=0:end={content_end:.6f},setpts=PTS-STARTPTS,fps=24,format=yuv420p[v0];"
         f"[0:a]atrim=start=0:end={content_end:.6f},asetpts=PTS-STARTPTS,"
         "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a0];"
-        "[1:v]fps=24,format=yuv420p[v1];"
+        f"[1:v]{ad_fit}fps=24,format=yuv420p[v1];"
         "[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a1];"
         f"[0:v]trim=start={content_end:.6f}:end={total_duration:.6f},setpts=PTS-STARTPTS,fps=24,format=yuv420p[v2];"
         f"[0:a]atrim=start={content_end:.6f}:end={total_duration:.6f},asetpts=PTS-STARTPTS,"

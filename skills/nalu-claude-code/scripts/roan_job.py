@@ -972,7 +972,8 @@ def repair_titles(cp: Any, job: dict[str, Any], ep: str, cut: Path, reason: str)
             png = work / "endcard.png"
             report: dict[str, Any] = {}
             make_endcard.render_png(title, episode_line, language, make_endcard.resolve_font(language), png,
-                                    aspect="16:9" if width > height else "9:16", report=report)
+                                    aspect="16:9" if width > height else "9:16", report=report,
+                                    size=(width, height))
             png.with_suffix(".json").write_text(json.dumps({**report, "title": title}, ensure_ascii=False, indent=2),
                                                 encoding="utf-8")
             rec["endcard"] = {"lines": report.get("lines"), "start": round(start, 3)}
