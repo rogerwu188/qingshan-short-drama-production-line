@@ -15,8 +15,8 @@ clips and before the video_q2 review is requested:
   (a declared character rendered with another character's face, line owner 2026-11-19),
   ``speaker_framing`` or ``push_in`` (locked camera, face width +50 %; line owner 2026-10-29, lab E08) FAIL —
   duplicates first, then speaker framing, then push-in, then the §5 viewer order (earlier units first);
-* a unit whose current clip the line owner already accepted (an active GATE_FAIL_ACCEPTANCE order bound to
-  that clip's sha) is not redone: the owner kept it, a redo would spend credits against the order (field
+* a unit whose current clip the line owner already accepted under a Q2 review kind (an active GATE_FAIL_ACCEPTANCE
+  order of a ``Q2_ACCEPTANCE_GATES`` gate bound to that clip's sha) is not redone: the owner kept it, a redo would spend credits against the order (field
   device …1324 E01, 2026-11-06: 6 of 8 auto-redos were units the owner had just accepted);
 * each unit at most once (``<EP>_S6_WAVE_STATE.json`` ``q2_auto_redo``, keyed by unit, with the failed clip
   sha); a unit already redone, or one the budget headroom cannot cover, goes to the review and the §5
@@ -68,6 +68,18 @@ STYLE_INDEPENDENT_FAILURES = TECHNICAL_FAILURES + VLM_FAILURES
 #: a wrong face is usually inherited from the start frame, so it gets its own keyframe too -- and so are an invented
 #: person, a reversed role, the wrong place or a modern object (all visible in the opening frame H3 continues)
 NEW_START_FRAME_FAILURES = ("speaker_framing", "face_count", "wrong_face", *VLM_FAILURES)
+#: Q2 failures about WHO is on screen (an extra / duplicated person, a declared character with another face).  In a
+#: hard continuation (the start frame is the previous unit's real tail) these are usually inherited from that tail,
+#: so the one paid redo may switch the unit to its own keyframe (nalu_pipeline.redo_switch_start_frames, 2026-12-05
+#: cluster-2 焚骨宴 E02 VU-002/003: re-shooting from the same wrong-cast tail is a byte-identical request).
+CAST_IDENTITY_FAILURES = ("face_count", "wrong_face", "invented_person")
+#: Review kinds whose line-owner acceptance of a clip covers the Q2 failures this module redoes: the video_q2
+#: admission overlay gate and the registered VIDEO_ASSEMBLY gates (video_q2_builder.Q2_ACCEPTANCE_GATE_ID /
+#: REQUIRED_GATES).  An acceptance of another review kind bound to the same clip -- e.g. a POST-GENERATION-QA-ADMISSION
+#: plot acceptance, which itself says "Q2 checks independently" -- never suppresses the mandatory first Q2 redo
+#: (2026-12-05, 焚骨宴 E02 seq66).
+Q2_ACCEPTANCE_GATES = ("VIDEO-Q2-ASSEMBLY-ADMISSION", "CHARACTER-IDENTITY-ADMISSION", "SCENE-AUTHORITY-LOCK",
+                       "ACTION-SHOT-DESIGN-AND-STATE-HANDOFF", "PERIOD-ANACHRONISM-LOCK", "DEFECT-TIER-TOLERANCE")
 OWN_KEYFRAME_CREDITS = 11  # Giggle price; nalu_pipeline costs it per image provider (image_batch_credits)
 STATE_KEY = "q2_auto_redo"
 #: failure -> the task/unit field value the redo's H3 prompt carries (``h3_redo_findings``); the renderer states
@@ -137,7 +149,8 @@ def plan(prepare_rows: dict[str, dict[str, Any]], attempted: dict[str, Any], *, 
 
     ``prepare_rows`` unit -> prepare.json row; ``attempted`` the wave-state ``q2_auto_redo`` map;
     ``headroom`` credits left under the episode cap (None = unknown -> nothing is redone);
-    ``owner_accepted`` unit -> order seq of a line-owner acceptance bound to the unit's current clip sha."""
+    ``owner_accepted`` unit -> order seq of a line-owner Q2-kind acceptance (``Q2_ACCEPTANCE_GATES``) bound to the
+    unit's current clip sha; the caller scopes it, an acceptance of another review kind never belongs here."""
     order = {uid: index for index, uid in enumerate(unit_order or sorted(prepare_rows))}
     candidates = []
     for uid, row in prepare_rows.items():
