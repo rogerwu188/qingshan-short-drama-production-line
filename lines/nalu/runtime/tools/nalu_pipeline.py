@@ -7927,6 +7927,10 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
         wobble = bool(wob and wob.get("status") == "WOBBLE")
         chunk = chunks.get(uid)
         unit_retry_max = min(retry_max, SCENE_CHUNK_REDO_MAX) if chunk else retry_max
+        if chunk and uid in (state.get("q2_auto_redo") or {}):
+            # SCENE_CHUNK: one paid redo per chunk in total, whichever check spent it -- this take IS the chunk's Q2
+            # redo (s6_q2_auto_redo already counts a burn retry the other way round), so no further paid retry
+            unit_retry_max = 0
         lineqa = s6_chunk_line_qa(ctx, uid, clip, chunk) if chunk and det.get("status") != "BURNED" and not wobble \
             else None
         line_redo = bool(lineqa and lineqa.get("redo"))
@@ -7998,11 +8002,11 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
         elif det.get("status") != "BURNED" and wobble:
             import h3_camera_wobble as _wobm  # noqa: PLC0415 - engine tools/, like h3_burn_retry
             wob_max = _wobm.max_retries()
-            if wob_max > 0 and len(attempts) < retry_max:
+            if wob_max > 0 and len(attempts) < unit_retry_max:
                 cost, headroom, accepted = retry_terms()
             else:
                 cost, headroom, accepted = 0, 0, False
-            decision = _wobm.plan(rec, wob, retry_max=wob_max, total_max=retry_max, headroom=headroom, cost=cost,
+            decision = _wobm.plan(rec, wob, retry_max=wob_max, total_max=unit_retry_max, headroom=headroom, cost=cost,
                                   owner_accepted=accepted)
         else:
             decision = _br.plan(rec, det, retry_max=retry_max, headroom=0, cost=0)
@@ -8990,10 +8994,14 @@ def line_owner_start_frame_decisions(ctx: Ctx) -> dict[str, dict[str, Any]]:
 def record_line_owner_start_frame_decision(ctx: Ctx, unit_id: str, *, authority: str, reason: str,
                                            park_derived: bool = True) -> dict[str, Any]:
     """Record that ``unit_id`` opens on its own keyframe by line-owner decision and park the derived tail
-    copy so the next S5 regenerates the keyframe from the (rewritten) shot text.  Free; never POSTs."""
-    info = continuity_derived_units(ctx).get(unit_id)
+    copy so the next S5 regenerates the keyframe from the (rewritten) shot text.  Free; never POSTs.
+
+    Any tail-sourced unit: continuity-derived, or a hard continuation (PREVIOUS_UNIT_REAL_FINAL_FRAME, e.g. a
+    SCENE_CHUNK chunk k > 1 -- the decision re-plans it as a NEW_EVENT_ANCHOR; 焚骨宴 E02 VU-002/003, 2026-12-05)."""
+    info = tail_sourced_units(ctx).get(unit_id)
     if not info:
-        raise SystemExit(f"{unit_id} is not a continuity-derived unit of {ctx.episode}; nothing to decide")
+        raise SystemExit(f"{unit_id} is not a tail-sourced (continuity-derived / hard-continuation) unit of "
+                         f"{ctx.episode}; nothing to decide")
     if (ctx.p.video_media / f"{unit_id}.mp4").is_file():
         raise SystemExit(f"{unit_id} has a clip on disk; park or reject it through the QA route first")
     if not str(authority or "").strip():
@@ -9299,7 +9307,24 @@ def materialise_derived_keyframes(ctx: Ctx) -> list[dict[str, Any]]:
         hard = bool(info.get("hard_continuation"))
         if dst.is_file():
             rows.append({"unit_id": uid, "status": "ALREADY_PRESENT", "path": str(dst)}); continue
-        owner = {} if hard else (decisions.get(uid) or {})
+        switched = (decisions.get(uid) or {}) if hard else {}
+        if (switched.get("start_frame_source") == START_FRAME_OWN
+                and str(switched.get("reason") or "").startswith(Q2_CAST_REDO_REASON_PREFIX)):
+            # a controlled Q2 redo switched this hard continuation to its own keyframe because the tail carried the
+            # cast failure (hard_continuation_cast_redo_switch): a declared-cast switch holds for every tail; an
+            # image-bound one only while the predecessor's tail is that same image -- a NEW tail (the predecessor
+            # was redone) is a new start frame and is chained as usual
+            if switched.get("evidence_scope") == CAST_SCOPE_DECLARED or (
+                    src is not None and src.is_file() and switched.get("tail_sha256") == sha256_file(src)):
+                rows.append({"unit_id": uid, "status": "OWN_KEYFRAME_REQUIRED", "start_frame_source": START_FRAME_OWN,
+                             "reason": switched.get("reason"), "path": str(dst)}); continue
+            if src is not None and src.is_file():
+                # the image-bound switch is retracted so the compile does not plan an own start the unit no longer has
+                record_start_frame_source(ctx, uid, {
+                    "start_frame_source": START_FRAME_TAIL, "reason": "Q2_CAST_SWITCH_RETRACTED_NEW_TAIL",
+                    "previous_unit_id": prev, "tail": str(src), "tail_sha256": sha256_file(src),
+                    "first_shot_id": info["first_shot_id"], "retracted": switched})
+        owner = decisions.get(uid) or {}
         if owner.get("decided_by") == LINE_OWNER_DECISION and owner.get("start_frame_source") == START_FRAME_OWN:
             rows.append({"unit_id": uid, "status": "OWN_KEYFRAME_REQUIRED", "start_frame_source": START_FRAME_OWN,
                          "reason": owner.get("reason"), "decided_by": LINE_OWNER_DECISION, "path": str(dst)}); continue
@@ -9389,7 +9414,10 @@ def redo_switch_start_frames(ctx: Ctx) -> list[dict[str, Any]]:
     """CAMERA_GRAMMAR_V1 §4/§5 controlled redo (line owner 2026-10-24): a unit whose clip was parked for a
     redo after an objective Q2 speaker-framing / face-count FAIL must not re-shoot from the same start frame.
     The start frame that made the failed clip (older than that Q2 measurement) is parked so the unit gets its
-    own keyframe again (S5 path, current framing rules); a tail-derived unit switches to OWN keyframe."""
+    own keyframe again (S5 path, current framing rules); a tail-derived unit switches to OWN keyframe.
+
+    A hard continuation (same take as its predecessor) is switched only for a cast / identity failure its
+    inherited tail carries (hard_continuation_cast_redo_switch, 2026-12-05)."""
     if not _camera_grammar_on(ctx):
         return []
     plan = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
@@ -9399,7 +9427,12 @@ def redo_switch_start_frames(ctx: Ctx) -> list[dict[str, Any]]:
     for unit in plan.get("units") or []:
         uid = str(unit.get("unit_id") or "")
         shots = unit.get("editorial_shot_ids") or []
-        if not uid or not shots or uid in hard or (ctx.p.video_media / f"{uid}.mp4").is_file():
+        if not uid or not shots or (ctx.p.video_media / f"{uid}.mp4").is_file():
+            continue
+        if uid in hard:
+            switched = hard_continuation_cast_redo_switch(ctx, uid, hard[uid])
+            if switched:
+                out.append({"unit_id": uid, **switched})
             continue
         prepare = ctx.p.q2_dir / uid / "prepare.json"
         q2 = read_json(prepare, {}) or {}
@@ -9430,6 +9463,104 @@ def redo_switch_start_frames(ctx: Ctx) -> list[dict[str, Any]]:
         record_redo_start_frame_switch(ctx, uid, row)
         out.append({"unit_id": uid, **row})
     return out
+
+
+#: start_frame_source reason of a hard continuation switched to its own keyframe by a Q2 cast/identity redo
+Q2_CAST_REDO_REASON_PREFIX = "Q2_REDO_CAST_"
+_Q1_IDENTITY_MARKERS = ("CHARACTER-IDENTITY", "REQUIRED_CHARACTER_NOT_OBSERVED", "CHAR-", "FACE_COUNT", "WRONG_FACE")
+#: evidence scope of a Q2 cast-redo switch: the plan itself puts another cast in the predecessor's last shot (any
+#: tail of it carries the failure) / only the measured tail image does (a new tail is a new start frame)
+CAST_SCOPE_DECLARED = "DECLARED_CAST"
+CAST_SCOPE_TAIL_IMAGE = "TAIL_IMAGE"
+
+
+def _start_frame_image_cast_evidence(ctx: Ctx, uid: str, keyframe: Path) -> list[dict[str, Any]]:
+    """Free evidence that the inherited start frame image ``keyframe`` (the predecessor's tail) carries a cast /
+    identity problem: the materialisation's declared-cast lead (sidecar ``identity_swap_risk``) or the Q1 review of
+    these exact bytes (identity failures, also when admitted by a default-acceptance order)."""
+    evidence: list[dict[str, Any]] = []
+    risk = (read_json(keyframe.with_suffix(".derived.json"), {}) or {}).get("identity_swap_risk") or {}
+    if risk.get("reasons"):
+        evidence.append({"source": "DERIVED_SIDECAR_IDENTITY_SWAP_RISK", "reasons": list(risk.get("reasons") or [])})
+    q1 = read_json(ctx.p.preprod_reports / "qa" / "q1" / uid / "admission_result.json", {}) or {}
+    if q1.get("asset_sha256") and q1.get("asset_sha256") == sha256_file(keyframe):
+        hits = sorted({str(f) for f in [*(q1.get("failures") or []), *(q1.get("engine_failures") or [])]
+                       if any(m in str(f) for m in _Q1_IDENTITY_MARKERS)})
+        if hits:
+            evidence.append({"source": "Q1_START_FRAME_IDENTITY_FAILURES", "failures": hits[:12]})
+    return evidence
+
+
+def hard_continuation_cast_redo_switch(ctx: Ctx, uid: str, info: dict[str, Any]) -> dict[str, Any] | None:
+    """A hard continuation (start frame = the previous unit's real tail) whose clip was parked for its one paid Q2
+    redo of a cast / identity failure (q2_auto_redo.CAST_IDENTITY_FAILURES: prepare measurement or the engine's VLM
+    redo record) re-shoots from its OWN keyframe when the inherited tail carries that failure.  Re-shooting from the
+    same wrong-cast tail repeated it and, with no prompt change, was refused as a byte-identical request
+    (cluster-2 焚骨宴 E02 VU-002/003, 2026-12-05: REDO_REQUEST_IDENTICAL_TO_PARKED_TAKE).
+
+    The tail carries it when
+    * the plan does: the free declared-cast check rejects the predecessor's tail for this unit (another cast in the
+      predecessor's last shot) -- every tail of the predecessor carries it, so the switch holds whichever tail
+      (``evidence_scope`` DECLARED_CAST; no need to wait for a predecessor that is being redone itself), or
+    * the measured image does: the start frame the failed take was made from (on disk, older than the failure)
+      has an identity-swap lead or Q1 identity failures -- bound to that tail's sha (TAIL_IMAGE): a NEW tail (the
+      predecessor was redone) is a new start frame and the unit simply chains onto it.
+    Nothing says so -> no switch (the redo keeps the tail; prompt findings only).  The decision is
+    ``start_frame_source`` OWN (materialise_derived_keyframes honours it; the S6 compile re-plans the chunk as a
+    NEW_EVENT_ANCHOR with its own keyframe).  No credits here; the keyframe is the usual S5 image.  The
+    one-redo-per-unit accounting is the redo's, untouched; a unit already switched is never switched again."""
+    import q2_auto_redo as _redo  # noqa: PLC0415
+    if str((start_frame_source_decisions(ctx).get(uid) or {}).get("reason") or "").startswith(Q2_CAST_REDO_REASON_PREFIX):
+        return None
+    prepare = ctx.p.q2_dir / uid / "prepare.json"
+    q2 = read_json(prepare, {}) or {}
+    record = ((read_json(_wave_state_path(ctx), {}) or {}).get(_redo.STATE_KEY) or {}).get(uid) or {}
+    failed = [k for k in _redo.CAST_IDENTITY_FAILURES
+              if (q2.get(k) or {}).get("status") == "FAIL" or k in (record.get("failures") or [])]
+    if not failed:
+        return None
+    keyframe: Path = info["keyframe_path"]
+    measured = [prepare.stat().st_mtime] if prepare.is_file() else []
+    if _iso_epoch(record.get("recorded_at")) is not None:
+        measured.append(float(_iso_epoch(record.get("recorded_at"))))
+    failed_frame = keyframe.is_file() and bool(measured) and keyframe.stat().st_mtime <= max(measured)
+    evidence: list[dict[str, Any]] = []
+    scope = None
+    cast = ctx_tail_cast_mismatch(ctx, uid, info.get("previous_unit_id")) if info.get("previous_unit_id") else {}
+    if cast.get("verdict") == "REJECT":
+        evidence.append({"source": "DECLARED_CAST_TAIL_CHECK", "reasons": list(cast.get("reasons") or [])})
+        scope = CAST_SCOPE_DECLARED
+    if failed_frame:
+        image = _start_frame_image_cast_evidence(ctx, uid, keyframe)
+        evidence += image
+        scope = scope or (CAST_SCOPE_TAIL_IMAGE if image else None)
+    if not scope:
+        return None
+    tail_sha = (str((read_json(keyframe.with_suffix(".derived.json"), {}) or {}).get("source_sha256") or "")
+                or sha256_file(keyframe)) if keyframe.is_file() else None
+    moved: list[str] = []
+    park = ctx.p.keyframes / f"_superseded_{ctx.run_id}_q2_redo_start_frame"
+    if keyframe.is_file():
+        park.mkdir(parents=True, exist_ok=True)
+        os.replace(keyframe, park / keyframe.name); moved.append(str(keyframe))
+        sidecar = keyframe.with_suffix(".derived.json")
+        if sidecar.is_file():
+            os.replace(sidecar, park / sidecar.name); moved.append(str(sidecar))
+        receipt = ENGINE / "reports/start_frame_evidence" / f"{uid}_start_frame_evidence.json"
+        if receipt.is_file():
+            os.replace(receipt, park / receipt.name); moved.append(str(receipt))
+    row = {"start_frame_source": START_FRAME_OWN,
+           "reason": Q2_CAST_REDO_REASON_PREFIX + "+".join(f.upper() for f in failed),
+           "hard_continuation": True, "previous_unit_id": info.get("previous_unit_id"),
+           "first_shot_id": info.get("first_shot_id"), "evidence_scope": scope, "tail_sha256": tail_sha,
+           "failed_clip_sha256": record.get("failed_clip_sha256") or q2.get("media_sha256"),
+           "failures": failed, "tail_carries_failure": evidence, "parked": moved,
+           "parked_to": str(park) if moved else None,
+           "next": "own keyframe through the S5 keyframe path (the chunk re-plans as a NEW_EVENT_ANCHOR); a successor "
+                   "chains onto this unit's new tail"}
+    record_start_frame_source(ctx, uid, row)
+    record_redo_start_frame_switch(ctx, uid, row)
+    return row
 
 
 def record_redo_start_frame_switch(ctx: Ctx, unit_id: str, row: dict[str, Any]) -> None:
@@ -10072,6 +10203,22 @@ def stage_s6(ctx: Ctx) -> StageResult:
                     + ", ".join(f"{r['unit_id']} ({r['reason']})" for r in redo_switched))
         derived_rows = materialise_derived_keyframes(ctx)
         own_needed = own_keyframes_needed(ctx)
+        # A hard continuation (SCENE_CHUNK chunk k > 1) now opening on its own keyframe is still planned as "opens on
+        # the previous tail" until the next compile, so its first shot is no planned anchor and S5 had no keyframe
+        # task to run (OWN_KEYFRAME_NOT_GENERATED).  Re-plan those units first (free): the compile turns them into a
+        # NEW_EVENT_ANCHOR with their own planned keyframe; D-46 then renders exactly that one image (焚骨宴 E02
+        # VU-002, 2026-12-05).
+        replan = sorted(set(own_needed) & set(hard_continuation_units(ctx)))
+        if replan and not ctx.dry:
+            ctx.say("-- S6: re-planning hard continuation(s) that now open on their own keyframe: " + ", ".join(replan))
+            replanned = s6_compile(ctx, ready_units=replan)
+            if replanned.status != PASS:
+                replanned.blockers = [f"S6.own_keyframe_replan:{b}" for b in replanned.blockers] or [
+                    "S6.own_keyframe_replan:COMPILE_NOT_PASS"]
+                replanned.details["own_keyframe_units"] = own_needed
+                replanned.details["redo_start_frame_switch"] = redo_switched
+                return replanned
+            own_needed = own_keyframes_needed(ctx)
         own_touched = bool(own_needed) and not ctx.dry
         own_bound: list[dict[str, Any]] = []
         if own_needed and not ctx.dry:
@@ -11657,10 +11804,16 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
 # --------------------------------------------------------------------------- #
 # S6.q2 — Q2 VIDEO_ASSEMBLY content admission (D-7)
 # --------------------------------------------------------------------------- #
-def _owner_accepted_clips(ctx: Ctx, rows: dict[str, dict[str, Any]]) -> dict[str, int]:
+def _owner_accepted_clips(ctx: Ctx, rows: dict[str, dict[str, Any]],
+                          gates: tuple[str, ...] | None = None) -> dict[str, int]:
     """unit -> seq of an active line-owner GATE_FAIL_ACCEPTANCE order for this episode bound (media_sha256_by_item
     or media_sha256) to the unit's CURRENT clip sha.  The owner kept that exact clip, so the engine's auto redo
-    must not spend credits replacing it (field device …1324 E01, 2026-11-06).  Any gate: the binding is the clip."""
+    must not spend credits replacing it (field device …1324 E01, 2026-11-06).
+
+    ``gates`` scopes the acceptance to one review kind (the order's ``gate_id``): an acceptance of one review kind
+    never suppresses the mandatory first redo for a different, visible failure kind (cluster-2 焚骨宴 E02, 2026-12-05:
+    a POST-GENERATION-QA-ADMISSION plot acceptance, seq66, skipped the Q2 cast redo of VU-002/003).  None = any gate
+    (the S6 landing burn / wobble retry)."""
     authority = getattr(ctx, "authority", None) or {}
     orders_path = authority.get("orders_path")
     issuer = authority.get("line_owner_id") or ""
@@ -11677,6 +11830,7 @@ def _owner_accepted_clips(ctx: Ctx, rows: dict[str, dict[str, Any]]) -> dict[str
             dec = row.get("decision") or {}
             if (str(row.get("issued_by") or "") != issuer or str(row.get("status") or "") != "active"
                     or dec.get("kind") != _rga.KIND or str(dec.get("episode") or "") != ctx.episode
+                    or (gates is not None and str(dec.get("gate_id") or "") not in gates)
                     or not _rga._receipt_valid(row, expected_issuer=issuer, engine_root=ENGINE)):
                 continue
             by_item = dec.get("media_sha256_by_item") if isinstance(dec.get("media_sha256_by_item"), dict) else {}
@@ -11745,7 +11899,8 @@ def s6_q2_auto_redo(ctx: Ctx, review: dict[str, Any] | None = None) -> dict[str,
         verdict = ctx.budget_check(0, label="s6_q2_auto_redo_headroom").get("budget_verdict") or {}
         headroom = verdict.get("headroom_credits")
     decision = _redo.plan(rows, attempted, headroom=None if headroom is None else int(headroom),
-                          unit_cost=unit_cost, unit_order=order, owner_accepted=_owner_accepted_clips(ctx, rows),
+                          unit_cost=unit_cost, unit_order=order,
+                          owner_accepted=_owner_accepted_clips(ctx, rows, gates=_redo.Q2_ACCEPTANCE_GATES),
                           technical_only=technical_only)
     if ctx.dry:
         decision["status"] = DRY
@@ -17703,7 +17858,8 @@ def build_parser() -> argparse.ArgumentParser:
                         from_stage=None, until=None)
 
     sfd = subs.add_parser("start-frame-decision",
-                          help="line owner: a continuity-derived unit opens on its own keyframe (parks the derived tail copy)")
+                          help="line owner: a tail-sourced unit (continuity-derived or hard continuation) opens on its own "
+                               "keyframe (parks the derived tail copy)")
     sfd.add_argument("--episode", required=True)
     sfd.add_argument("--unit", required=True)
     sfd.add_argument("--authority", required=True, help="who decided and when, verbatim")

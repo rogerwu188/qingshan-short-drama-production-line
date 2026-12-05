@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2721,
+  "file_count": 2722,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -917,7 +917,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "902a5e3de3fd308a31d2b033aa02f889a4c452a9471392e4f24d9d19e898fff9"
+      "sha256": "07871b3f2cbe71d6437c3b453f15a3d1ed4f353ffad6e581cb9142cdc6a44285"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1005,7 +1005,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/q2_auto_redo.py",
-      "sha256": "6e0dff92c7b2f6b4f0acc2eb1c812a5eada2a2943d8a976dcd7c1a42b79f0ce3"
+      "sha256": "1cf47b6167054a63f2a226c91e7e19d9619c5d6e8a8b718302b2f60f512fbb45"
     },
     {
       "path": "lines/nalu/runtime/tools/record_paid_production_order.py",
@@ -9594,6 +9594,10 @@
     {
       "path": "tools/tests/test_q2_auto_redo_owner_accepted.py",
       "sha256": "0d2d18d4f78cc5af0b7779d49f1838f63221c4f531a21f52e5d6b9a3d5ca0e4c"
+    },
+    {
+      "path": "tools/tests/test_q2_hard_continuation_cast_redo.py",
+      "sha256": "b804ea89c11b331b6b21a3710d00f6d576cd589aa7b374e0fe75346f90c6dbd5"
     },
     {
       "path": "tools/tests/test_q2_push_in_redo.py",
