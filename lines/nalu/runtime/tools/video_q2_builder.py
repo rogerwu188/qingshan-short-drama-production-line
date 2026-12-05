@@ -118,6 +118,8 @@ GATE_QUESTIONS = {
                   "creature_locomotion_matches_card",
                   # device 1101 E24 (2026-11-23): who does what to whom / who holds the prop; nobody invented
                   "action_roles_as_planned", "no_person_outside_declared_cast",
+                  # 焚骨宴 E01/E02 (2026-12-05): a planned action that never happened
+                  "planned_actions_happen",
                   # line owner 2026-11-24: an off-screen person's hand reaching in; an oily / wet-looking face
                   "no_offscreen_limb_reaching_in", "skin_finish_natural"),
     SCENE_GATE: ("space_anchors_match", "camera_axis_stable_and_declared",

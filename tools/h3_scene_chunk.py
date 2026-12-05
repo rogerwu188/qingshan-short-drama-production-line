@@ -516,6 +516,77 @@ def _no_inner(text: str) -> str:
     return " ".join(p for p in parts if p and not _INNER.search(p))
 
 
+#: the compiler's dialogue-only primary action ("刘嬷嬷对阿拾说出「…」"): the shot's visible business is then the
+#: writer's own @演 做 / 收 (authored), never the S2 English paraphrase of the filler ("Matron Liu speaks to Ashi.")
+_ZH_FILLER = re.compile(r"^[^，。；「」]{1,16}对[^，。；「」]{1,16}说出「")
+#: an English beat that only says who talks to whom (S2 paraphrase of the filler, 焚骨宴 E02 2026-12-05)
+_EN_SPEAKS_ONLY = re.compile(r"^(?:[A-Z][\w'-]*\s+){1,3}speaks?(?:\s+(?:to|toward|towards|at)\s+(?:the\s+)?"
+                             r"(?:[A-Z][\w'-]*)(?:\s+[A-Z][\w'-]*){0,2})?\.?$")
+#: a person changing place inside the shot (enters / walks to / steps back / stands by the window / leaves):
+#: 焚骨宴 E02 VU-006 / VU-010 / VU-012 -- the prompt kept stating the scene's opening position for the mover
+#: ("Madam Shen is at the center in front of the couch" + "the mistress enters from outside the door") and H3 kept
+#: the stated position, so the planned move never happened
+_MOVE_ZH = re.compile(r"走进|进门|进来|闯进|跨进|踏进|走到|走向|走过去|走过来|走出|走开|迈出|迈步|往前迈|挪到|挪向|挪过去|"
+                      r"退到|退开|退出|退至|往后退|后退|穿过|来到|回到|坐到|离开|出门|散了|"
+                      r"从[^，。；]{0,8}(?:走|进|出)")
+#: "立在窗边" is a move only when the place is not where the scene card already has the person ("立在门内正中")
+_AT_ZH = re.compile(r"(?:立在|站在|站到|坐在)(?!原地|原处|那里|这里|当地)([^，。；]{1,12})")
+
+
+def _zh_clauses(text: str) -> list[str]:
+    return [c for c in re.split(r"[，。；！？,;!?]", str(text or "")) if c.strip()]
+
+
+def shot_movers(spec: dict[str, Any], zh_names: dict[str, str]) -> list[str]:
+    """Character ids who change place in this shot -- from the writer's own Chinese (the shot's authored action,
+    the speaker's @演 做 / 收, the cut-on-action exit).  A clause names its mover; a clause without a name belongs
+    to the action's subject (authored action) or the speaker (@演).  Pure."""
+    action = spec.get("action") or {}
+    perf = action.get("performance") if isinstance(action.get("performance"), dict) else {}
+    authored = perf.get("authored") if isinstance(perf.get("authored"), dict) else {}
+    speaker = str((spec.get("role_semantic_disambiguation") or {}).get("dialogue_speaker_id") or "")
+    subject = str(action.get("subject_id") or speaker or "")
+    primary = str(action.get("primary_action") or "")
+    sources: list[tuple[str, str]] = []
+    if primary and not _ZH_FILLER.search(primary):
+        sources.append((primary, subject))
+    for key in ("visible", "end"):
+        if str(authored.get(key) or "").strip() not in ("", "-"):
+            sources.append((str(authored[key]), speaker or subject))
+    cont = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
+    if cont.get("exit"):
+        sources.append((str(cont["exit"]), subject))
+    homes = {str(cid): str((row or {}).get("where") or "") for key in ("people", "present")
+             for cid, row in (cont.get(key) or {}).items() if isinstance(row, dict)}
+    out: list[str] = []
+    for text, default in sources:
+        current = default
+        for clause in _zh_clauses(text):
+            named = [cid for cid, name in zh_names.items() if name and name in clause]
+            if named:  # the clause's first-named person is its subject
+                current = min(named, key=lambda c: clause.index(zh_names[c]))
+            at = _AT_ZH.search(clause)
+            moved = bool(_MOVE_ZH.search(clause)) or bool(
+                at and current and at.group(1).strip("，。 ") not in homes.get(current, "")
+                and homes.get(current, "") not in at.group(1))
+            if moved and current and current not in out:
+                out.append(current)
+    return out
+
+
+def _speaks_only(act: str) -> bool:
+    return bool(_EN_SPEAKS_ONLY.match(" ".join(str(act or "").split())))
+
+
+def _names_absent(text: str, zh_names: dict[str, str], present: Iterable[str]) -> bool:
+    """A Chinese stage text that names a person who is not on screen in this chunk (焚骨宴 E02 VU-001: 「秋雁把针线篓
+    往怀里又抱紧一层」 rendered as Ashi's reaction while Qiuyan was not in the chunk -- H3 handed Qiuyan's basket to the
+    nearest woman)."""
+    present = set(present)
+    body = str(text or "").split("：", 1)[-1]
+    return any(name and name in body for cid, name in zh_names.items() if cid not in present)
+
+
 def _listener_reactions(value: Any, in_shot: list[str], labels: dict[str, str]) -> list[str]:
     """0899 E25: listener_reaction_en is a text or a {character_id: reaction} map.  The map is written per listener
     in this shot (keyed by id or label); a listener not in the shot is dropped -- never a raw Python dict."""
@@ -550,6 +621,7 @@ class ChunkPrompt:
         self.shots: list[dict[str, Any]] = []
         self.holds: list[str] = []
         self.props = ""                            # "Props: the ... -- at X's right hand; ..." (chunk_props)
+        self.notes: list[str] = []                 # whole-clip sentences after the holds (engine redo findings)
         self.sound = ""
         self.content = 0.0
         self.speaker_ids: dict[str, str] = {}
@@ -655,12 +727,19 @@ class ChunkPrompt:
         if self.holds:
             out.append("In every shot " + "; ".join(h.rstrip(".") for h in self.holds)
                        + "; nothing appears or disappears except the scripted hand-overs described below.")
+        out.extend(n.rstrip(".") + "." for n in self.notes if n)
         return " ".join(out)
 
     def _shot(self, index: int, sh: dict[str, Any]) -> str:
         parts: list[str] = []
         room = f", the same room as <Picture {sh['plate']}>" if sh.get("plate") else ""
-        if index == 1 and sh.get("tail_start"):
+        if index == 1 and sh.get("tail_start") and sh.get("push"):
+            # the scene's one push-in (director pass) on a chunk that opens on the previous chunk's last frame: it
+            # was dropped here ("keeps its framing"), so a continuation chunk never moved (焚骨宴 E02 2026-12-05:
+            # 9 s of locked-off wide across a chunk boundary).  The push starts from the inherited framing.
+            parts.append(f"[Shot 1] The shot begins exactly on <Picture 1> from its camera position, then the camera "
+                         f"pushes in slowly and steadily toward a {sh['framing']}{room}.")
+        elif index == 1 and sh.get("tail_start"):
             parts.append(f"[Shot 1] The shot begins exactly on <Picture 1> and keeps its camera position and "
                          f"framing{room}.")
         elif index == 1:
@@ -1033,14 +1112,32 @@ NO_NEW_OBJECTS = ("no object appears beyond the props listed here and the room's
 PROP_HAND_EN = {"left": "left hand", "right": "right hand", "both": "both hands"}
 
 
-def chunk_props(specs: list[dict[str, Any]], label_of: Any) -> tuple[str, dict[str, dict[str, str]]]:
+def _place_holder(place: str, zh_names: dict[str, str] | None) -> str:
+    """'秋雁.怀中' -> the id of 秋雁 (a prop placed on a person), else ''."""
+    head = str(place or "").split(".", 1)[0].strip()
+    return next((cid for cid, name in (zh_names or {}).items() if name and head == name), "") if "." in str(
+        place or "") else ""
+
+
+def chunk_props(specs: list[dict[str, Any]], label_of: Any, *, on_screen: Iterable[str] | None = None,
+                zh_names: dict[str, str] | None = None, movers: Iterable[str] = ()
+                ) -> tuple[str, dict[str, dict[str, str]]]:
     """('Props: the hard wooden staff ..., in Zhao Liu's both hands; the coarse earthen washing basin ..., at Ashi's
     right hand, behind the washbasin at the far edge under the corridor', {prop_id: start state}): every prop the
     chunk's shots stage (CONTINUITY_V1 ``continuity.props``: description ``what_en`` + start holder / hand / place),
     described once, where it is at the first frame.  The holder's own position (``continuity.people`` /
-    ``present`` ``where_en``) places a held or hand-side object in the room.  ``label_of(cid)`` -> English label."""
+    ``present`` ``where_en``) places a held or hand-side object in the room.  ``label_of(cid)`` -> English label.
+
+    ``on_screen`` (焚骨宴 E02 VU-001 / VU-004, 2026-12-05): a prop whose holder is not on screen in this chunk is
+    not listed -- "the sewing basket -- in Qiuyan's arms" with no Qiuyan in the chunk made H3 put the basket in the
+    nearest woman's hands (a prop jump at the next cut).  A prop an on-screen person carries without the shot naming
+    it (``continuity.held``: the basin in Ashi's hand while she grinds petals) IS listed, so it is not swapped for
+    another object.  ``movers``: people who change place in the chunk -- their hand props are placed by the hand
+    only, never at the opening position they leave."""
     rows: dict[str, dict[str, Any]] = {}
     where: dict[str, str] = {}
+    present = set(on_screen) if on_screen is not None else None
+    moving = set(movers or ())
     for spec in specs:
         cont = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
         for key in ("present", "people"):
@@ -1050,6 +1147,11 @@ def chunk_props(specs: list[dict[str, Any]], label_of: Any) -> tuple[str, dict[s
         for row in cont.get("props") or []:
             if isinstance(row, dict) and row.get("prop_id"):
                 rows.setdefault(str(row["prop_id"]), row)
+        if present is not None:
+            for row in cont.get("held") or []:
+                holder = str(((row or {}).get("start") or {}).get("holder") or "") if isinstance(row, dict) else ""
+                if isinstance(row, dict) and row.get("prop_id") and holder in present:
+                    rows.setdefault(str(row["prop_id"]), row)
     parts: list[str] = []
     starts: dict[str, dict[str, str]] = {}
     for pid, row in rows.items():
@@ -1057,18 +1159,33 @@ def chunk_props(specs: list[dict[str, Any]], label_of: Any) -> tuple[str, dict[s
         if not what:
             continue
         start = row.get("start") if isinstance(row.get("start"), dict) else {}
+        holder = str(start.get("holder") or "") or _place_holder(str(start.get("place") or ""), zh_names)
+        if present is not None and holder and holder not in present:
+            continue  # with its holder, off screen
         starts[pid] = {k: str(v) for k, v in start.items()}
-        holder = str(start.get("holder") or "")
-        label = label_of(holder) if holder else ""
+        label = label_of(holder) if holder and start.get("holder") else ""
         if label:
             pos = f"at {label}'s {PROP_HAND_EN.get(str(start.get('hand') or ''), 'hand')}"
-            if where.get(holder):
+            if where.get(holder) and holder not in moving:
                 pos += f", {where[holder][:1].lower() + where[holder][1:]}"
         else:
             pos = _en(start.get("place_en")).rstrip(".")
             pos = pos[:1].lower() + pos[1:] if pos else ""
         parts.append(f"the {what[:1].lower() + what[1:].rstrip('.')}" + (f" -- {pos}" if pos else ""))
     return ("Props: " + "; ".join(parts)) if parts else "", starts
+
+
+def _redo_sentences(unit: dict[str, Any]) -> list[str]:
+    """The engine redo's measured problem in plain words (q2_auto_redo ``h3_redo_findings``), so a chunk redo is not
+    the same request again (h3_provider_english_contract.REDO_FINDING_SENTENCES)."""
+    try:
+        try:
+            from tools import h3_provider_english_contract as _ec  # noqa: PLC0415
+        except ImportError:  # pragma: no cover - flat sys.path deployments
+            import h3_provider_english_contract as _ec  # type: ignore  # noqa: PLC0415
+        return list(_ec.redo_finding_sentences(unit))
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def sid_of(spec: dict[str, Any]) -> str:
@@ -1132,6 +1249,20 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             order.append(sid)
     subjects_order = order + [c for c in people if c not in order]
     labels = _labels(unit, plan, subjects_order)
+    zh_names: dict[str, str] = {}
+    for spec in specs:
+        for row in spec.get("cast") or []:
+            if row.get("character_id") and str(row.get("character") or "").strip():
+                zh_names.setdefault(str(row["character_id"]), str(row["character"]).strip())
+    for row in unit.get("character_entities") or []:
+        if isinstance(row, dict) and row.get("character_id") and str(row.get("canonical_name") or "").strip():
+            zh_names.setdefault(str(row["character_id"]), str(row["canonical_name"]).strip())
+    # who changes place in which shot (first shot index per person): their opening position is not restated from
+    # that shot on, they hold no posture for the whole clip, and their hand props are placed by the hand only
+    first_move: dict[str, int] = {}
+    for i, spec in enumerate(specs):
+        for cid in shot_movers(spec, zh_names):
+            first_move.setdefault(cid, i)
     v2e = english.get("director_v2") if isinstance(english.get("director_v2"), dict) else {}
     wardrobe = (v2e.get("subjects") or {}) if isinstance(v2e.get("subjects"), dict) else {}
     anime = False
@@ -1205,7 +1336,9 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
         door = "door"
         for spec in specs:
             door = _en(((spec.get("continuity") or {}).get("set_en") or {}).get(key)) or door
-        door = re.sub(r"^(?:a|an|the)\s+", "", door, flags=re.I)
+        # set_en is sometimes a position phrase ("At the wooden door."): the object only
+        door = re.sub(r"^(?:at|by|beside|near)\s+", "", door.strip().rstrip("."), flags=re.I)
+        door = re.sub(r"^(?:a|an|the)\s+", "", door, flags=re.I) or "door"
         if end_set.get(key, value) == value:
             cp.holds.append(f"the {door} stays {value}")
         else:
@@ -1220,9 +1353,15 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             for cid, row in ((st.get(side) or {}).get("people") or {}).items():
                 if row.get("posture"):
                     postures.setdefault(cid, set()).add(row["posture"])
+    homes_zh = {str(cid): str((row or {}).get("where") or "") for spec in specs
+                for cid, row in (((spec.get("continuity") or {}).get("people") or {}).items()) if isinstance(row, dict)}
     for cid in subjects_order:
-        if len(postures.get(cid, set())) == 1:
-            cp.holds.append(f"{labels[cid]} stays {next(iter(postures[cid]))}")
+        if len(postures.get(cid, set())) == 1 and cid not in first_move:
+            posture = next(iter(postures[cid]))
+            if posture == "leaning" and "靠" in homes_zh.get(cid, "") and not re.search(
+                    r"靠(?:着|在|墙|柱|椅背|枕|引枕|门框|榻背|床头)|倚", homes_zh.get(cid, "")):
+                continue  # 靠门 / 最靠里 is a place (near the door, innermost), not a lean
+            cp.holds.append(f"{labels[cid]} stays {posture}")
     # the chunk's props, described once with where they are (CONTINUITY_V1 ledger), and the general object rule
     def _label_of(cid: str) -> str:
         if cid in labels:
@@ -1231,11 +1370,13 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             return _labels(unit, plan, [cid]).get(cid, "")
         except Exception:  # noqa: BLE001
             return ""
-    cp.props, prop_starts = chunk_props(specs, _label_of)
+    cp.props, prop_starts = chunk_props(specs, _label_of, on_screen=subjects_order, zh_names=zh_names,
+                                        movers=first_move)
     if prop_names:
         cp.holds.append("each prop is one single object" + ("" if cp.props else " (" + ", ".join(
             f"one {n}" for n in prop_names.values()) + ")"))
     cp.holds.append(NO_NEW_OBJECTS)
+    cp.notes.extend(_redo_sentences(unit))
     # shots
     previous_where: dict[str, str] = {}
     sound = [_en(x) for x in ((english.get("sounds") or {}).get("ambience") or []) if _en(x)]
@@ -1299,6 +1440,8 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             for cid in in_shot:
                 row = (start.get("people") or {}).get(cid) or {}
                 where = _en(((cont.get("people") or {}).get(cid) or {}).get("where_en"))
+                if cid in first_move and i >= first_move[cid]:
+                    where = ""  # moving in this shot or already moved: the action says where, not the scene card
                 if where and previous_where.get(cid) != where:
                     body.append(f"{labels[cid]} is {where.rstrip('.')}")
                     previous_where[cid] = where
@@ -1317,11 +1460,27 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                 body.append(_no_inner(lead))
             beat = beats_en[i] if i < len(beats_en) and isinstance(beats_en[i], dict) else {}
             act = _en(perf.get("business_en")) or _en(action.get("action_en")) or _en(beat.get("primary_action"))
-            if not act or _FILLER.search(act):  # the compiler's "X says the line to Y": the writer's visible business
+            filler_zh = bool(_ZH_FILLER.search(str(action.get("primary_action") or "")))
+            if not act or _FILLER.search(act) or (filler_zh and _speaks_only(act)):
+                # the compiler's "X says the line to Y" (or S2's paraphrase "X speaks to Y."): the writer's visible
+                # business -- 焚骨宴 E02 VU-006 lost 「从人缝里穿过去…人在榻前三步站定」 to "Ashi speaks to Matron Liu."
                 authored = perf.get("authored_en") if isinstance(perf.get("authored_en"), dict) else {}
-                act = "; ".join(_en(authored.get(k)) for k in ("visible", "end") if _en(authored.get(k)))
-                act = f"{labels.get(sid_of(spec), '')}: {act}" if act and sid_of(spec) in labels else act
-            if act:
+                business = "; ".join(_en(authored.get(k)).rstrip(".") for k in ("visible", "end")
+                                     if _en(authored.get(k)))
+                if business:
+                    act = f"{labels.get(sid_of(spec), '')}: {business}" if sid_of(spec) in labels else business
+            planned = bool(act) and not filler_zh and not _FILLER.search(act) and bool(
+                str(action.get("primary_action") or "").strip())
+            if act and planned:
+                # the shot's planned action is its main visible event: stated first, right after the framing, and
+                # before the line (焚骨宴 E01 VU-012 / E02 VU-006 / VU-010: the beat sat after positions, gazes and
+                # inside the line's window, and H3 played the line and skipped the beat)
+                head = "Before anyone speaks, " if str(spec.get("dialogue") or "").strip() else ""
+                text = _no_inner(act)
+                if head and re.match(r"^(?:The|A|An|She|He|They|Her|His|Their|It|Everyone|Nobody)\b", text):
+                    text = text[:1].lower() + text[1:]
+                body.insert(0, head + text)
+            elif act:
                 body.append(_no_inner(act))
             texture = perf.get("vocal_texture") if isinstance(perf.get("vocal_texture"), dict) else {}
             if _en(texture.get("action_en")) and sid_of(spec) in labels and sid_of(spec) in in_shot:
@@ -1347,7 +1506,13 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                     body.append(two_shot_listener_sentence(labels[profile[0]]))
                 lines.append({"shot_id": shot_ids[i] if i < len(shot_ids) else "", "speaker_id": sid,
                               "text": words})
-            for listen in _listener_reactions(action.get("listener_reaction_en"), in_shot, labels):
+            listen_zh = action.get("listener_reaction")
+            listen_zh = " ".join(str(v) for v in listen_zh.values()) if isinstance(listen_zh, dict) else str(
+                listen_zh or "")
+            authored_zh = perf.get("authored") if isinstance(perf.get("authored"), dict) else {}
+            listen_zh = (listen_zh + " " + str(authored_zh.get("listener") or "")).strip()
+            for listen in ([] if _names_absent(listen_zh, zh_names, in_shot + room_people) else
+                           _listener_reactions(action.get("listener_reaction_en"), in_shot, labels)):
                 body.append(_no_inner(listen))
             # a prop that has moved since the chunk's first frame (the chunk-level Props sentence says where it began)
             moved = []

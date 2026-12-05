@@ -2418,12 +2418,30 @@ def s1_director_pass(ctx: Any, p: Any) -> tuple[dict[str, Any] | None, list[str]
     if ctx_craft_profile(ctx) != "BILI_V1":
         return None, []
     try:
-        if s1_pacing_in_flight(p):
-            return {"status": "SKIPPED_PAID_STAGE_RAN"}, []
         import director_pass as _dp  # noqa: PLC0415 -- same directory
         contract = read_json(p.contract, None)
         if not isinstance(contract, dict):
             return {"status": "NO_CONTRACT"}, []
+        if s1_pacing_in_flight(p):
+            # 焚骨宴 E02 (2026-12-05): an S1 re-run after a paid stage (engine pin move) recompiles the screenplay and
+            # writes an UNDIRECTED contract; the skip below then left S5 / S6 on it -- no OTS / two-shot coverage, no
+            # push-in, no lead-in seconds for the whole episode.  An episode the pass already directed (its
+            # .pre_director backup exists) whose contract no longer carries any director mark is directed again:
+            # the pass is deterministic, so this restores what the episode was planned with.  A contract that
+            # still carries the marks is left alone (the pass is not idempotent on its own output).
+            # Only while no shot-dependent paid stage (S5 keyframes onward) ran: S4's references do not depend on
+            # the shots, a keyframe / clip already made on the undirected plan is never re-planned under it.
+            backup = p.contract.with_name(p.contract.stem + ".pre_director.json")
+            directed = bool(contract.get("director_pass")) or any(
+                isinstance((s.get("prompt_spec") or {}).get("director"), dict)
+                for s in contract.get("shots") or [] if isinstance(s, dict))
+            stages = (read_json(Path(p.state), {}) or {}).get("stages") or {} if getattr(p, "state", None) else {}
+            shot_paid = any(str((stages.get(name) or {}).get("status") or "").upper() not in (
+                "", NOT_RUN, ROUTE_MISSING, "NOT_STARTED", "PENDING") and not str(
+                (stages.get(name) or {}).get("status") or "").upper().startswith("DRY")
+                for name in ("S5", "S6", "S7", "S8"))
+            if not backup.exists() or directed or shot_paid:
+                return {"status": "SKIPPED_PAID_STAGE_RAN"}, []
         directed, report = _dp.direct(contract, force=True)
         write_json(p.logs / f"{ctx.run_id}_director_pass.json", report)
         if report.get("integrity_failures"):

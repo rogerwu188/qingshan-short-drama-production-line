@@ -101,6 +101,11 @@ REDO_FINDING_SENTENCES = {
     # line owner 2026-11-24 (JA E11 1:03): a disembodied hand reached in from off screen to shake hands
     "invented_person": ("Only the declared people appear: no hand, arm or body of anyone else enters the frame from "
                         "outside it, and nobody shakes, grips or touches a hand that comes from off screen."),
+    # 焚骨宴 E01/E02 (2026-12-05): the previous take played the lines and skipped a planned action (the offered
+    # basin, the entrance, the blow) -- the redo states that every shot's own action is the point of the shot
+    "beat_missing": ("The previous take skipped planned actions: in this take every shot's written action visibly "
+                     "happens in full, from its start to its end, inside that shot's own time, before or around the "
+                     "line, never replaced by people just standing and talking."),
 }
 
 
