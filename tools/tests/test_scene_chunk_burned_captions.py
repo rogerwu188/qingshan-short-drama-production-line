@@ -48,17 +48,20 @@ class ChunkCaptionsOffTest(unittest.TestCase):
             self.assertEqual({c["shot_id"]: c["verdict"] for c in checks}["S1"], verdict)
             self.assertTrue(all(c.get("scene_chunk_captions_off") for c in checks if c["unit_id"] == "U4"))
 
-    def test_wrong_burn_keeps_ours_and_line_units_drop_only_the_accepted_line(self):
+    def test_wrong_burn_drops_ours_too_and_line_units_drop_the_burned_unit(self):
+        # owner 2026-12-05 ("never show both"): a wrong burn no longer keeps our cue on top of it -- the chunk's cues
+        # are off (BURN_CAPTIONS_OFF) and the verdict stays REJECT_WRONG (burn redo, then the hold)
         events, report, ocr = rows("你觉得我会看上你妈")
         _e, rep, gone, checks = bbs.suppress_already_burned(events, report, ocr, "zh", chunk_units={"U4"})
-        self.assertEqual((len(rep), gone), (3, []))
+        self.assertEqual(([r["shot_id"] for r in rep], {g["reason"] for g in gone}),
+                         (["S3"], {bbs.BURN_BEYOND_TOLERANCE}))
         self.assertEqual(checks[0]["verdict"], stm.REJECT_WRONG)
-        # LINE_UNIT (owner 2026-12-02): only the line whose correct part is burned loses our cue; the unit's other
-        # line (no burn) and the other unit keep theirs
+        # LINE_UNIT: the burned unit loses all its cues; the other unit keeps its own
         events, report, ocr = rows(PART)
         _e, rep, gone, _c = bbs.suppress_already_burned(events, report, ocr, "zh")  # LINE_UNIT: no chunk units
-        self.assertEqual([r["shot_id"] for r in rep], ["S2", "S3"])
-        self.assertEqual([(g["shot_id"], g["reason"]) for g in gone], [("S1", bbs.LINE_CAPTIONS_OFF)])
+        self.assertEqual([r["shot_id"] for r in rep], ["S3"])
+        self.assertEqual([(g["shot_id"], g["reason"]) for g in gone],
+                         [("S1", bbs.LINE_CAPTIONS_OFF), ("S2", bbs.LINE_CAPTIONS_OFF)])
 
     def test_chunk_units_from_the_grouping_plan(self):
         plan = {"units": [{"unit_id": "A", "h3_unit_model": "SCENE_CHUNK"}, {"unit_id": "B"}]}

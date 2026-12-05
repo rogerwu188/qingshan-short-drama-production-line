@@ -1194,10 +1194,41 @@ MiniMax-H3 sometimes burns the spoken line into the clip as a caption (centred, 
   segment that spells a run of the cue line except at the line's rare characters (`rare_chars.line_rare_set`: outside
   level 1 of 《通用规范汉字表》 or outside the 3500 most frequent; `subtitle_text_match.rare_only_misburn`) makes the
   line `REJECT_WRONG` (reason `RARE_CHAR_MISBURN`, row keys `rare_chars` / `rare_char_misburn`) and our cue stays,
-  also inside a SCENE_CHUNK whose other lines burned correctly (their cues stay off as before).  Upstream the
+  also inside a SCENE_CHUNK whose other lines burned correctly (their cues stay off as before).  **Superseded on the
+  S7 side the same day (see "Never both captions" below): a rare-character look-alike within BURN_TOLERANCE is an
+  accepted burn, none of our cues is drawn; `RARE_CHAR_MISBURN` stays only as an annotation.**  Upstream the
   screenplay compile records `rare_chars` (warning `DIALOGUE_RARE_CHARS`) and the next Opus revision request asks for
   common synonyms -- advisory, never a gate, never a writer round of its own; a ROAN customer script keeps its
   dialogue and S1 only notes `ROAN_RARE_CHARS` in `series/STATUS.md`.
+* **Never both captions; burn tolerance (owner 2026-12-05, 焚骨宴 E03 14-25 s on …0301)**: H3 burned VU-003's lines
+  correctly, phrase by phrase in sync with the speech (「药温而不烫」 → 「你端这么烫」 → … 「按府规」 → 「记下」), with
+  short cross-fades between phrases; S7 had no band for that final-fix redo take and drew our subtitle at the same
+  0.71 row, and the reviewer called the overlap 「字幕形变/乱码」.  Rules now:
+  * **S7 draws none of our subtitles in a unit / chunk whose kept take carries ANY burned text in our band** (or whose
+    band OCR cannot be read although S6 measured a burn): within tolerance the model's captions are the subtitles
+    (`SCENE_CHUNK_CAPTIONS_OFF`), beyond it our cues are off too (`BURN_CAPTIONS_OFF`, reason
+    `H3_BURN_BEYOND_TOLERANCE`).  Our caption no longer moves above / below a burned band (`--avoid-bands` only
+    feeds the OCR); it is drawn, at `first_row_y` 0.71, only in units with no H3 burn.  Report key
+    `burned_units_captions_off`.
+  * **Tolerance** (`subtitle_text_match.BURN_TOLERANCE`, one table): reads are grouped into phrases on screen; a
+    phrase that holds >= 0.25 s (>= 2 samples) is stable; shorter reads touching a stable phrase are the cross-fade
+    (`crossfade_frames`, never "wrong", not counted against steadiness).  A stable phrase is correct when it is a
+    piece of one of the unit's lines (any length, any order: rule P `PHRASES_OF_LINES`, no spoken window needed) or
+    within max(1, chars // 8) wrong / missing / extra characters of one (phrases < 4 characters exact; the line's
+    dash read as 一 is free) AND every error looks like a look-alike glyph: the recogniser is unsure there (mean conf
+    < 0.95), the character drops in and out between frames, or it is a flagged rare character of the line
+    (`rare_chars`, #446).  A steady, confident different common character (「销」 for 「捎」) is a different word:
+    REJECT_WRONG.  A stable phrase whose glyph height (> 20 %) or position (> 2 % of H) drifts while shown is deformed
+    (`DEFORMED_GLYPHS`): never accepted.  A tolerated line reads `ACCEPT_PARTIAL` with `tolerated` rows.
+  * **S6 and every final-fix take**: a burn confined to our band that is within tolerance
+    (`subtitle_text_match.unit_burn_verdict` on a 12 fps re-read) is kept as it is -- no paid retry, no escalation, no
+    conversion to BURNED_TEXT (`S6_BURN_TOLERANCE`, `FINAL_FIX_REDO_BURN_ACCEPTED`, reason `BURN_WITHIN_TOLERANCE`);
+    its band reaches S7, which drops our cues.
+  * **Beyond tolerance**: the S6 finding is P1, a trigger and `owner_redo` WRONG_BURN (planned first, from the owner
+    reserve); still beyond after the redo: `RELEASE_HELD:BURN_UNRESOLVED` as before.  Never ours on top.
+  * **Reviewers**: a reviewer's 「字幕形变 / 乱码」 on a unit S7 measured within tolerance is recorded only
+    (`crossfade_of_correct_burn`, class RECORD_ONLY): no owner / paid redo.  The Gemini prompts say phrase-by-phrase
+    captions with brief cross-fades are correct burns when the settled text matches.
 * **Release hold, owner 2026-11-30 (0899 E20)**: rule A -- a burn that is a verbatim contiguous PART of the unit's
   own line (>= 4 CJK chars / >= 2 English words after T->S, punctuation / case folding, contraction expansion;
   `subtitle_text_match.partial_line_piece`), read steadily and confidently, is `ACCEPT_PARTIAL`: our full cue stays,

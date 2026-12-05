@@ -105,20 +105,28 @@ class S7Test(unittest.TestCase):
         frames = clip([reads[0]] * 10, start=0.4) + clip([reads[1]] * 10, start=3.75)
         return {"U9": {"source": "S7_REOCR", "model": olm.DEFAULT_MODEL_ID, "sample_fps": 4.0, "frames": frames}}
 
-    def test_chunk_keeps_our_cue_for_the_rare_misburn_line(self):
+    def test_rare_lookalike_within_tolerance_is_accepted_and_ours_is_off(self):
+        # owner 2026-12-05 (焚骨宴 E03, overrides #446's S7 rule that kept our cue on a RARE_CHAR_MISBURN line): 「礼子」
+        # for the flagged rare 「褥子」 is a one-character look-alike within BURN_TOLERANCE -- an accepted burn, no
+        # redo, none of our subtitles drawn (never both captions on screen); the swap stays annotated
         events, report = _rows(RARE_LINE, OTHER_LINE)
         ocr = self.ocr("可东西在她礼子里总不能没个交代", "柜子的钥匙在你手上你先说清")
         _e, rep, gone, checks = bbs.suppress_already_burned(events, report, ocr, "zh", chunk_units={"U9"})
         by = {c["shot_id"]: c for c in checks}
-        self.assertEqual(by["S1"]["verdict"], stm.REJECT_WRONG)
+        self.assertEqual(by["S1"]["verdict"], stm.ACCEPT_PARTIAL)
         self.assertEqual(by["S1"]["rare_char_misburn"]["swaps"], [["褥", "礼"]])
         self.assertEqual(by["S1"]["rare_chars"], ["褥"])
         self.assertTrue(any(r.startswith(bbs.RARE_CHAR_MISBURN) for r in by["S1"]["reasons"]))
-        self.assertNotIn("scene_chunk_captions_off", by["S1"])
+        self.assertTrue(by["S1"]["scene_chunk_captions_off"])
         self.assertIn(by["S2"]["verdict"], stm.ACCEPT_VERDICTS)
-        # the correctly burned line's cue is off (option A as before); ours stays for the misburned rare line
-        self.assertEqual([r["shot_id"] for r in rep], ["S1"])
-        self.assertEqual([g["shot_id"] for g in gone], ["S2"])
+        self.assertEqual((rep, [g["shot_id"] for g in gone]), ([], ["S1", "S2"]))
+
+    def test_two_wrong_characters_are_beyond_tolerance_and_still_never_overlaid(self):
+        events, report = _rows(RARE_LINE, OTHER_LINE)
+        ocr = self.ocr("可东西在地礼子里总不能没个交代", "柜子的钥匙在你手上你先说清")
+        _e, rep, gone, checks = bbs.suppress_already_burned(events, report, ocr, "zh", chunk_units={"U9"})
+        self.assertEqual({c["shot_id"]: c["verdict"] for c in checks}["S1"], stm.REJECT_WRONG)
+        self.assertEqual((rep, {g["verdict"] for g in gone}), ([], {bbs.BURN_CAPTIONS_OFF}))
 
     def test_without_a_rare_character_option_a_is_unchanged(self):
         line = "可东西在她箱子里，总不能没个交代！"

@@ -8013,7 +8013,13 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
             return cost_, None if headroom_ is None else int(headroom_), accepted_
 
         decision: dict[str, Any]
-        if det.get("status") == "BURNED" and unit_retry_max > 0 and len(attempts) < unit_retry_max:
+        tolerance = s6_burn_within_tolerance(ctx, uid, clip, det) if det.get("status") == "BURNED" else None
+        if tolerance:
+            # owner 2026-12-05: a correct burn (within tolerance) is accepted as it is -- no paid retry; the kept take
+            # and its band go to S7, which draws none of our subtitles in this unit
+            check["burn_tolerance"] = tolerance
+            decision = {"action": "KEEP_BEST", "reason": BURN_WITHIN_TOLERANCE, "retry": len(attempts)}
+        elif det.get("status") == "BURNED" and unit_retry_max > 0 and len(attempts) < unit_retry_max:
             cost, headroom, accepted = retry_terms()
             decision = _br.plan(rec, det, retry_max=unit_retry_max, headroom=headroom, cost=cost,
                                 owner_accepted=accepted)
@@ -8077,7 +8083,8 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
             ctx.say(f"S6_BURN_RESOLVED unit={uid} retry={len(attempts)}/{retry_max} frames={frames}"
                     + ("" if det.get("status") == "CLEAN" else f" (detector {det.get('status')})"))
         else:
-            best = _br.best_take(takes) or takes[-1]
+            # a take accepted within tolerance is kept as it is (an earlier take with fewer burned frames may be wrong)
+            best = takes[-1] if decision.get("reason") == BURN_WITHIN_TOLERANCE else (_br.best_take(takes) or takes[-1])
             if best.get("sha256") != clip_sha and best.get("path") and Path(best["path"]).is_file():
                 park = ctx.p.video_media / f"_superseded_{ctx.run_id}_burn_retry_final"
                 park.mkdir(parents=True, exist_ok=True)
@@ -8480,6 +8487,46 @@ def _s6_burn_note_fail_open(ctx: Ctx, uid: str, det: dict[str, Any]) -> None:
             "(burned text is NOT being measured on this device)")
 
 
+BURN_WITHIN_TOLERANCE = "BURN_WITHIN_TOLERANCE"
+
+
+def s6_burn_within_tolerance(ctx: Any, uid: str, clip: Path, det: dict[str, Any]) -> dict[str, Any] | None:
+    """Owner 2026-12-05 (焚骨宴 E03): a burned take whose H3 captions are correct -- phrase by phrase with cross-fades,
+    a one-character look-alike / rare character within subtitle_text_match.BURN_TOLERANCE -- is simply accepted: no
+    paid retry, no escalation; S7 draws none of our subtitles there.  Only for a burn confined to our subtitle band
+    (no whole-frame / set text, no reference-sheet leak).  The band is re-read at 12 fps (free, a few seconds) and
+    judged without a spoken window (subtitle_text_match.unit_burn_verdict).  Returns {verdict, ...} when within
+    tolerance, else None (the old burn path).  Never raises."""
+    try:
+        import final_fix_round as _ffr  # noqa: PLC0415
+        import h3_burn_retry as _br  # noqa: PLC0415
+        import subtitle_text_match as _stm  # noqa: PLC0415
+        if det.get("status") != "BURNED" or det.get(_br.SHEET_LEAK_FLAG):
+            return None
+        hits = det.get("hits") or []
+        if any(h.get("pass") == "WHOLE_FRAME" for h in hits if isinstance(h, dict)) or \
+                not _ffr.confined_band(hits, _br.SUBTITLE_BAND):
+            return None
+        lines = s6_unit_lines(ctx, uid)
+        if not lines:
+            return None
+        lang = ctx_language(ctx)
+        ocr = _br.ocr_band_frames(Path(clip), lang)
+        if ocr.get("error") or not ocr.get("frames"):
+            return None
+        verdict = _stm.unit_burn_verdict(ocr["frames"], lines, lang, ocr.get("sample_fps"))
+        row = {"verdict": verdict.get("verdict"), "lines": verdict.get("lines"), "ocr_model": ocr.get("model"),
+               "sample_fps": ocr.get("sample_fps")}
+        ctx.say(f"S6_BURN_TOLERANCE unit={uid} verdict={row['verdict']}")
+        return row if verdict.get("verdict") == _stm.UNIT_BURN_OK else None
+    except Exception as exc:  # noqa: BLE001 - the old burn path
+        try:
+            ctx.say(f"S6_BURN_TOLERANCE unit={uid} error={type(exc).__name__}: {str(exc)[:120]}")
+        except Exception:  # noqa: BLE001
+            pass
+        return None
+
+
 def s6_final_fix_burn_check(ctx: Ctx, uid: str, clip: Path, clip_sha: str) -> dict[str, Any] | None:
     """Burned-text detection + escalated retry of a final-fix redo take (owner 2026-11-20; E18 device 1101: three
     of four burned-text redos burned the same line again and the round never looked).
@@ -8510,7 +8557,8 @@ def s6_final_fix_burn_check(ctx: Ctx, uid: str, clip: Path, clip_sha: str) -> di
     # length (the reviewer confirmed no burn there); a burned take then joins the burn path like a burned-text redo
     det = _br.detect(clip, lines=s6_unit_lines(ctx, uid), lang=ctx_language(ctx)) if not burn_redo else \
         _br.detect(clip, min_consecutive=1, lines=s6_unit_lines(ctx, uid), lang=ctx_language(ctx))
-    if not burn_redo:
+    tolerance = s6_burn_within_tolerance(ctx, uid, clip, det) if det.get("status") == "BURNED" else None
+    if not burn_redo and not tolerance:
         if det.get("status") != "BURNED":
             _s6_burn_note_fail_open(ctx, uid, det)
             checks[clip_sha] = {**{k: det.get(k) for k in ("status", "frames_sampled", "burned_frames", "elapsed_ms",
@@ -8556,6 +8604,13 @@ def s6_final_fix_burn_check(ctx: Ctx, uid: str, clip: Path, clip_sha: str) -> di
             ctx.say(f"   final fix burn retry: budget headroom unavailable ({type(exc).__name__})")
     decision = _ffr.plan_burn_retry(rec, det, retry_max=retry_max, budget_left=budget_left, headroom=headroom,
                                     cost=cost)
+    if tolerance:
+        # owner 2026-12-05 (焚骨宴 E03 VU-003/005: the plan / sheen redo takes burned the lines phrase by phrase,
+        # correctly): accepted as it is -- no burn retry, no escalation, never a BURNED_TEXT unit for this
+        checks[clip_sha]["burn_tolerance"] = tolerance
+        decision = {"action": "KEEP_BEST", "reason": BURN_WITHIN_TOLERANCE, "retry": len(retries)}
+        ctx.say(f"FINAL_FIX_REDO_BURN_ACCEPTED unit={uid} frames={det.get('burned_frames')}/"
+                f"{det.get('frames_sampled')} (within tolerance: kept, no retry)")
     frames = f"{det.get('burned_frames')}/{det.get('frames_sampled')}"
     esc_prior = dict(rec.get("burn_escalation") or {})
     if esc_prior.get("status") == "PENDING" and retries and retries[-1].get("escalation"):
@@ -8564,7 +8619,8 @@ def s6_final_fix_burn_check(ctx: Ctx, uid: str, clip: Path, clip_sha: str) -> di
                                   "BURNED" if det.get("status") == "BURNED" else str(det.get("status")),
                                   "take_sha256": clip_sha, "burned_frames": det.get("burned_frames"),
                                   "landed_at": now()}
-    elif decision["action"] == "KEEP_BEST" and det.get("status") == "BURNED" and not esc_prior:
+    elif decision["action"] == "KEEP_BEST" and det.get("status") == "BURNED" and not esc_prior \
+            and decision.get("reason") != BURN_WITHIN_TOLERANCE:
         # v7 burn escalation (2026-11-27, 1101 E29 VU-013): one more take with a clean re-rendered first frame
         esc = s6_final_fix_burn_escalation(ctx, uid, rec, state)
         if esc.get("action") == "ESCALATE":
@@ -8612,7 +8668,7 @@ def s6_final_fix_burn_check(ctx: Ctx, uid: str, clip: Path, clip_sha: str) -> di
         ctx.say(f"FINAL_FIX_BURN_RESOLVED unit={uid} retry={len(retries)}/{retry_max} frames={frames}"
                 + ("" if det.get("status") == "CLEAN" else f" (detector {det.get('status')})"))
     else:
-        best = _br.best_take(takes) or takes[-1]
+        best = takes[-1] if decision.get("reason") == BURN_WITHIN_TOLERANCE else (_br.best_take(takes) or takes[-1])
         if best.get("sha256") != clip_sha and best.get("path") and Path(best["path"]).is_file():
             park = ctx.p.video_media / f"_superseded_{ctx.run_id}_final_fix_burn_final"
             park.mkdir(parents=True, exist_ok=True)
@@ -14284,7 +14340,24 @@ def final_fix_review_findings(ctx: Any, report_path: str, cand_sha: str,
     # owner 2026-12-04: a smeared / drifting unit is re-rendered without our per-clip processing when we processed
     # it, else redone (the model's own take); v10 (焚骨宴 E03): 「油腻」 faces H3 rendered itself and deformed burned
     # text are owner redos too -- planned first, from their own reserve
-    return _ffr.mark_owner_redo(_ffr.route_processing(mapped, final_fix_derived_units(ctx)))
+    return _ffr.mark_owner_redo(_ffr.route_processing(mapped, final_fix_derived_units(ctx)),
+                                accepted_burns=s7_accepted_burn_units(ctx))
+
+
+def s7_accepted_burn_units(ctx: Any) -> list[str]:
+    """Units whose burned captions S7 measured within tolerance (``<EP>_BURNIN_SUBTITLES.json`` burned_line_checks:
+    every line ACCEPT_* / NO_BURN, at least one accepted) -- a reviewer's 「字幕形变 / 乱码」 there is the cross-fade
+    between H3's phrases (owner 2026-12-05), never an owner / paid redo.  [] on any error."""
+    try:
+        burnin = read_json(ctx.p.assembly / f"{ctx.episode}_BURNIN_SUBTITLES.json", {}) or {}
+        verdicts: dict[str, list[str]] = {}
+        for r in burnin.get("burned_line_checks") or []:
+            if isinstance(r, dict) and r.get("unit_id"):
+                verdicts.setdefault(str(r["unit_id"]), []).append(str(r.get("verdict") or "").upper())
+        return sorted(u for u, vs in verdicts.items() if any(v.startswith("ACCEPT") for v in vs)
+                      and all(v.startswith("ACCEPT") or v == "NO_BURN" for v in vs))
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def final_fix_derived_units(ctx: Any) -> list[str]:

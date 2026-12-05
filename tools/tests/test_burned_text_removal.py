@@ -565,7 +565,8 @@ class CleanedUnitCaptionAndReleaseTest(unittest.TestCase):
             body = src[src.index("def main("):]
             self.assertIn("burned_band_ocr(a.avoid_bands,", body)
             self.assertIn("exclude=cleaned", body)
-            self.assertIn("if u not in cleaned", body)                           # no avoid band either
+            # owner 2026-12-05: no avoid band for any unit any more (our caption never moves over / under a burn)
+            self.assertNotIn("caption_y_above(", body.split("avoid: list")[1].split("for i, (s_t")[0])
 
     def test_release_hold_does_not_count_a_cleaned_unit(self):
         import final_fix_round as ffr  # noqa: PLC0415

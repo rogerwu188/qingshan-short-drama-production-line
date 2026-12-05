@@ -137,7 +137,8 @@ class StrictCheckTest(unittest.TestCase):
         keep_e, keep_r, gone, rows = bbs.suppress_already_burned(events, report, ocr, "zh")
         # owner 2026-12-02 (0899 E23): a correct partial burn of the line drops our cue too (was: kept)
         self.assertEqual((len(keep_e), [g["reason"] for g in gone]), (0, [bbs.LINE_CAPTIONS_OFF]))
-        self.assertEqual((rows[0]["verdict"], rows[0]["suppressed"]), (stm.ACCEPT_PARTIAL, False))
+        # owner 2026-12-05: every cue of a burned unit is off (``suppressed``), the verdict says why
+        self.assertEqual((rows[0]["verdict"], rows[0]["suppressed"]), (stm.ACCEPT_PARTIAL, True))
         self.assertEqual(rows[0]["partial_of"][0]["piece"], "佛珠还在我手里")
         ocr[U14]["frames"] = burned(LINE14)
         keep_e, _r, gone, rows = bbs.suppress_already_burned(events, report, ocr, "zh")

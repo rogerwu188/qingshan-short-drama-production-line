@@ -136,12 +136,62 @@ STRICT_RULE = {
     "texture_score": 0.70,         # a 1-2 character box below this score is texture, not text
 }
 
+# ------------------------------------------------------------- burn tolerance (owner 2026-12-05, 焚骨宴 E03)
+#: H3 burns its captions phrase by phrase in sync with the speech (「药温而不烫」 → 「你端这么烫」 → ...) with a short
+#: cross-fade between two phrases, and now and then draws one character of a phrase as a malformed look-alike glyph
+#: (E03 VU-008/009: 褥 read as 补 / 礼 / 福 / nothing from frame to frame).  The owner's rules:
+#:
+#: * a phrase counts when it holds steadily (>= STRICT_RULE min_stable_seconds and >= 2 samples, read as one phrase
+#:   even when single frames misread a glyph); a read shorter than ``crossfade_max_seconds`` that touches a stable
+#:   phrase (within ``crossfade_gap_seconds``) is the cross-fade between two phrases -- never "wrong text", never
+#:   counted against the steadiness of the burn;
+#: * a stable phrase is CORRECT when it spells a contiguous piece of one of the unit's / chunk's lines, or is within
+#:   the error budget of one: at most max(1, chars // ``chars_per_error``) wrong, missing or extra characters (a
+#:   piece shorter than ``min_chars_for_error`` must be exact), the line's dashes read as 一 are free
+#:   (PUNCT_LOOKALIKES), and EVERY error must look like a malformed glyph rather than a different word: the
+#:   recogniser is unsure on the erroneous frames (mean box confidence < ``lookalike_max_conf``) or the character
+#:   drops in and out between frames (two or more different erroneous reads, one of them missing the character).
+#:   A flagged rare character of the line (rare_chars.py, PR #446: 褥 / 赊 / 嬷 ...) that the burn does not show is
+#:   look-alike evidence too -- H3 draws those characters as look-alikes.  A steady, confident different COMMON
+#:   character -- 「销」 for 「捎」, 「是」 for 「事」 -- is a different word: WRONG;
+#: * a stable phrase whose glyph height or position drifts more than ``warp_size`` / ``warp_position`` (p95 - p5)
+#:   while shown is deformed text (the owner's 「字幕形变」 redo rule) -- never accepted;
+#: * the tolerance applies to CJK dialogue (``languages``); English / other lines stay exact.
+#:
+#: E01-E03 calibration (offline, device OCR at 12 fps): E03 VU-003 / VU-005 (final-fix redo takes, phrase by phrase)
+#: and VU-002 (dash read as 一一) correct; VU-008 / VU-009 (褥: 补 0.90 / 礼 0.91 / missing) within tolerance; the E23
+#: 「销」 for 「捎」 (steady, confident) and E24 「将来出了是」 stay WRONG.
+BURN_TOLERANCE = {
+    "crossfade_max_seconds": 0.5,
+    "crossfade_gap_seconds": 0.35,
+    "group_similarity": 0.6,       # consecutive reads at least this alike (SequenceMatcher) are one phrase on screen
+    "chars_per_error": 8,
+    "min_chars_for_error": 4,
+    "lookalike_max_conf": 0.95,
+    "min_ok_share": 0.8,           # share of a tolerated phrase's frames inside the budget (the rest: cross-fade)
+    "warp_size": 0.20,
+    "warp_position": 0.02,
+    "languages": ("zh", "ja", "ko"),
+}
+
+
+def error_budget(chars: int) -> int:
+    """Wrong + missing + extra characters a burned phrase of ``chars`` characters may carry (BURN_TOLERANCE)."""
+    tol = BURN_TOLERANCE
+    if chars < int(tol["min_chars_for_error"]):
+        return 0
+    return max(1, chars // int(tol["chars_per_error"]))
+
+
 #: Japanese punctuation the recogniser reads as a look-alike glyph (lab 2026-11-23: 「素敵ですわ、セイン様」 read as
 #: 「素敵ですわーセイン様」 by japan_PP-OCRv4_rec_mobile).  A look-alike is accepted ONLY at a position where the cue
 #: itself has punctuation, at most once per position -- a real character can never be swapped through it.
 PUNCT_LOOKALIKES = {
     "ja": {"、": "ー一丶ヽ", "，": "ー一丶ヽ", "。": "o0〇口", "…": "ー一", "‥": "ー一", "・": "ー一",
            "～": "ー一", "〜": "ー一", "―": "ー一", "—": "ー一"},
+    # 焚骨宴 E03 VU-002 (2026-12-05): H3 burned 「笨手笨脚——公子偏留你」 and RapidOCR read the dash as 「一一」 / 「—一」 --
+    # a dash of the line read as 一, never a real character swapped
+    "zh": {"—": "一", "―": "一", "－": "一", "-": "一", "～": "一", "〜": "一", "…": "一"},
 }
 
 
@@ -369,6 +419,12 @@ def strict_normalise(text: Any) -> str:
     return "".join(ch for ch in raw if ch.isalnum())
 
 
+class _Gap(str):
+    """The look-alike glyphs allowed at one punctuation position of a cue (a str), and how many punctuation marks
+    sit there (``marks``: 「——」 is two, each may be read as one 一)."""
+    marks = 1
+
+
 def _cue_chars(text: Any, lang: str) -> tuple[str, dict[int, str]]:
     """(normalised cue, {position: look-alike glyphs allowed before that character}) for ``lang``."""
     table = PUNCT_LOOKALIKES.get(str(lang or "").lower()[:2]) or {}
@@ -381,20 +437,27 @@ def _cue_chars(text: Any, lang: str) -> tuple[str, dict[int, str]]:
         allowed = table.get(ch) or table.get(unicodedata.normalize("NFKC", ch))
         if allowed:
             pos = len("".join(chars))
-            gaps[pos] = gaps.get(pos, "") + allowed
+            prev = gaps.get(pos)
+            gap = _Gap((prev or "") + allowed)
+            gap.marks = (getattr(prev, "marks", 0) if prev is not None else 0) + 1
+            gaps[pos] = gap
     return "".join(chars), gaps
 
 
+def _gap_uses(gaps: dict[int, str], pos: int) -> int:
+    return int(getattr(gaps.get(pos), "marks", 1)) if pos in gaps else 0
+
+
 def _spells(read: str, cue: str, gaps: dict[int, str]) -> bool:
-    """``read`` is exactly ``cue``, allowing one punctuation look-alike at each punctuation position of the cue."""
+    """``read`` is exactly ``cue``, allowing one punctuation look-alike per punctuation mark of the cue."""
     i = j = 0
-    used: set[int] = set()
+    used: dict[int, int] = {}
     while i < len(read):
         if j < len(cue) and read[i] == cue[j]:
             i += 1
             j += 1
-        elif j in gaps and j not in used and read[i] in gaps[j]:
-            used.add(j)
+        elif j in gaps and used.get(j, 0) < _gap_uses(gaps, j) and read[i] in gaps[j]:
+            used[j] = used.get(j, 0) + 1
             i += 1
         else:
             return False
@@ -408,13 +471,13 @@ def _canonical(read: str, lines: list[tuple[str, dict[int, str]]]) -> str:
     best = ""
     for cue, gaps in lines:
         for j in range(len(cue)):
-            i, k, used = 0, j, set()
+            i, k, used = 0, j, {}
             while i < len(read):
                 if k < len(cue) and read[i] == cue[k]:
                     i += 1
                     k += 1
-                elif k in gaps and k not in used and k > j and read[i] in gaps[k]:
-                    used.add(k)
+                elif k in gaps and used.get(k, 0) < _gap_uses(gaps, k) and k > j and read[i] in gaps[k]:
+                    used[k] = used.get(k, 0) + 1
                     i += 1
                 else:
                     break
@@ -492,6 +555,204 @@ def _partition(segments: list[str], lines: list[tuple[str, dict[int, str]]]) -> 
     return go(0, 0)
 
 
+def _align(read: str, cue: str, gaps: dict[int, str], *, free_ends: bool = True) -> tuple[int, int, int]:
+    """(edit cost, start, end) of the best alignment of the whole ``read`` to ``cue[start:end]`` (any piece of the cue
+    when ``free_ends``, else the whole cue).  A read character at a punctuation position of the cue that is one of its
+    look-alikes (the line's dash read as 一) costs nothing.  Pure."""
+    n, m = len(read), len(cue)
+    inf = 10 ** 6
+    # D[i][j]: cost of read[:i] aligned ending at cue position j; S[i][j]: the start of that alignment
+    D = [[inf] * (m + 1) for _ in range(n + 1)]
+    S = [[0] * (m + 1) for _ in range(n + 1)]
+    for j in range(m + 1):
+        D[0][j] = 0 if free_ends else j
+        S[0][j] = j if free_ends else 0
+    for i in range(1, n + 1):
+        ch = read[i - 1]
+        for j in range(m + 1):
+            best, start = inf, 0
+            ins = 0 if (j in gaps and ch in gaps[j]) else 1
+            if D[i - 1][j] + ins < best:
+                best, start = D[i - 1][j] + ins, S[i - 1][j]
+            if j > 0:
+                sub = D[i - 1][j - 1] + (0 if ch == cue[j - 1] else 1)
+                if sub < best:
+                    best, start = sub, S[i - 1][j - 1]
+                dele = D[i][j - 1] + 1
+                if dele < best:
+                    best, start = dele, S[i][j - 1]
+            D[i][j], S[i][j] = best, start
+    if free_ends:
+        # equal cost: the longer piece (a substituted glyph reads as one wrong character, not as one extra)
+        cost, _neg, end = min((D[n][j], -(j - S[n][j]), j) for j in range(m + 1))
+    else:
+        cost, end = D[n][m], m
+    return cost, S[n][end], end
+
+
+def _piece_gaps(gaps: dict[int, str], start: int) -> dict[int, str]:
+    return {k - start: v for k, v in gaps.items() if k >= start}
+
+
+def _line_rare_chars(lines: Iterable[Any], lang: str) -> set[str]:
+    """The flagged low-frequency characters of the unit's lines (rare_chars.line_rare_set, PR #446); Chinese only,
+    empty when the module / its frequency list is unavailable.  Never raises."""
+    if not str(lang or "zh").lower().startswith("zh"):
+        return set()
+    try:
+        import rare_chars as _rc  # noqa: PLC0415 -- same directory
+        out: set[str] = set()
+        for x in lines or []:
+            out |= {strict_normalise(c) for c in _rc.line_rare_set(x) if strict_normalise(c)}
+        return out
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def phrase_pass(text_rows: list[dict[str, Any]], lines: list[tuple[str, dict[int, str]]], sample_fps: float,
+                lang: str = "zh", rare: set[str] | None = None) -> dict[str, Any]:
+    """BURN_TOLERANCE over the text-bearing OCR rows of one take ({t, read, boxes}, time order): groups the rows into
+    phrases on screen, re-reads every stable phrase that is a piece of one of ``lines`` exactly or within the error
+    budget as that exact piece (``read`` rewritten, ``tolerated`` rows recorded), and returns the cross-fade rows
+    (short reads touching a stable phrase, and the few misread frames inside a stable phrase) to drop from the
+    steadiness count.  {rows, crossfade, tolerated, wrong}.  Pure; ``text_rows`` are not mutated."""
+    tol, rule = BURN_TOLERANCE, STRICT_RULE
+    step = 1.0 / float(sample_fps or 12.0)
+    min_frames = max(2, int(round(rule["min_stable_seconds"] * float(sample_fps or 12.0))))
+    rows = [dict(r) for r in text_rows]
+    groups: list[list[dict[str, Any]]] = []
+    for r in rows:
+        last = groups[-1][-1] if groups else None
+        if last is not None and r["t"] - last["t"] <= max(2.5 * step, 0.3) and (
+                r["read"] == last["read"] or difflib.SequenceMatcher(None, r["read"], last["read"]).ratio()
+                >= tol["group_similarity"]):
+            groups[-1].append(r)
+        else:
+            groups.append([r])
+    tolerant = str(lang or "").lower()[:2] in tol["languages"]
+    crossfade: list[dict[str, Any]] = []
+    tolerated: list[dict[str, Any]] = []
+    wrong: list[str] = []
+    stable_spans: list[tuple[float, float]] = []
+    for g in groups:
+        if len(g) < min_frames:
+            continue
+        reads = [r["read"] for r in g]
+        mode = max(set(reads), key=lambda x: (reads.count(x), len(x)))
+        best = None  # (cost, line index, start, end)
+        for k, (cue, gaps) in enumerate(lines):
+            if not cue or not mode:
+                continue
+            cost, a, b = _align(mode, cue, gaps)
+            if b > a and (best is None or (cost, -(b - a)) < (best[0], -(best[3] - best[2]))):
+                best = (cost, k, a, b)
+        if best is None:
+            continue
+        cost, k, a, b = best
+        cue, gaps = lines[k]
+        piece, pgaps = cue[a:b], _piece_gaps(gaps, a)
+        budget = error_budget(len(piece)) if tolerant else 0
+        if cost and cost > budget:
+            wrong.append(mode)
+            continue
+        per = [(r, _align(r["read"], piece, pgaps, free_ends=False)[0]) for r in g]
+        ok = [r for r, c in per if c <= max(budget, 0)]
+        if len(ok) < max(min_frames, tol["min_ok_share"] * len(g)):
+            wrong.append(mode)
+            continue
+        if cost:
+            err = [r for r, c in per if 0 < c <= budget]
+            if err:
+                scores = [float(bx["score"]) for r in err for bx in r.get("boxes") or []]
+                unsure = bool(scores) and sum(scores) / len(scores) < tol["lookalike_max_conf"]
+                err_reads = {r["read"] for r in err}
+                flicker = len(err_reads) >= 2 and any(len(x) < len(piece) for x in err_reads)
+                # a flagged rare character of the line that the burn does not show (PR #446 rare_chars: H3 draws
+                # 褥 / 赊 / 嬷 as a look-alike) -- the substitution is a look-alike glyph, not a different word
+                rare_swap = any(ch in (rare or ()) and ch not in mode for ch in piece)
+                if not (unsure or flicker or rare_swap):
+                    wrong.append(mode)  # a steady, confident different character: a different word
+                    continue
+                tolerated.append({"read": mode, "piece": piece, "line_index": k, "errors": int(cost),
+                                  "budget": budget, "frames": len(g),
+                                  "evidence": "LOW_CONFIDENCE" if unsure else "GLYPH_FLICKER" if flicker
+                                  else "RARE_CHARACTER"})
+        for r, c in per:
+            if c <= budget:
+                r["read"] = piece
+            else:
+                r["crossfade"] = True  # a misread / morph frame inside the phrase
+                crossfade.append(r)
+        stable_spans.append((g[0]["t"], g[-1]["t"] + step))
+    gap = tol["crossfade_gap_seconds"]
+    for g in groups:
+        if len(g) >= min_frames or (g[-1]["t"] + step - g[0]["t"]) > tol["crossfade_max_seconds"]:
+            continue
+        if any(g[0]["t"] < b + gap and g[-1]["t"] + step > a - gap for a, b in stable_spans):
+            for r in g:
+                r["crossfade"] = True
+                crossfade.append(r)
+    return {"rows": [r for r in rows if not r.get("crossfade")], "crossfade": crossfade, "tolerated": tolerated,
+            "wrong": wrong}
+
+
+def segment_warp(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Stable phrases whose glyphs warp or drift while shown (BURN_TOLERANCE warp_size / warp_position, p95 - p5 of
+    the box height over its median / of the box centre as a fraction of the frame height): [{segment, size,
+    position}].  Pure."""
+    out = []
+    for u in segments or []:
+        frames = [r for r in u.get("frames") or [] if r.get("boxes")]
+        if len(frames) < 3:
+            continue
+        hs = [sum(float(b["h"]) for b in r["boxes"]) / len(r["boxes"]) for r in frames]
+        ys = [sum(float(b["yc"]) for b in r["boxes"]) / len(r["boxes"]) for r in frames]
+        med = _percentile(hs, 50)
+        hj = (_percentile(hs, 95) - _percentile(hs, 5)) / med if med > 0 else 0.0
+        yj = _percentile(ys, 95) - _percentile(ys, 5)
+        if hj > BURN_TOLERANCE["warp_size"] or yj > BURN_TOLERANCE["warp_position"]:
+            out.append({"segment": u.get("read"), "size": round(hj, 4), "position": round(yj, 4)})
+    return out
+
+
+def phrase_pieces_verdict(segments: list[dict[str, Any]], lines: Iterable[Any], text_rows: list[dict[str, Any]]
+                          ) -> dict[str, Any] | None:
+    """Rule P (owner 2026-12-05, 焚骨宴 E03: "if every stable segment is a verbatim fragment of the unit's or chunk's
+    lines, it's a correct burn"): every stable segment (after :func:`phrase_pass`) spells a contiguous piece of one of
+    ``lines`` (any length, any order), together >= PARTIAL_MIN_CHARS CJK characters / PARTIAL_MIN_WORDS words (or a
+    whole line), read steadily (>= min_stable_cover of the text frames) and confidently (mean >= min_mean_conf, no box
+    < min_box_conf) -> {partial_of, stable_cover, reasons}; None otherwise.  Needs no spoken window.  Pure."""
+    rule = STRICT_RULE
+    toks = [loose_tokens(x) for x in lines or [] if loose_tokens(x)]
+    if not segments or not toks:
+        return None
+    pieces, covered = [], set()
+    for u in segments:
+        piece = "".join(loose_tokens(u.get("read")))
+        if not piece:
+            return None
+        hit = next(((k, span) for k, t in enumerate(toks) if (span := _token_span(t, piece)) is not None), None)
+        if hit is None:
+            return None
+        k, (i, j) = hit
+        covered.update((k, x) for x in range(i, j + 1))
+        chars, words = _piece_size(toks[k][i:j + 1])
+        pieces.append({"segment": str(u.get("read")), "line_index": k, "piece": "".join(toks[k][i:j + 1]),
+                       "whole": i == 0 and j == len(toks[k]) - 1, "chars": chars, "words": words})
+    chars, words = _piece_size([toks[k][x] for k, x in covered])
+    if not any(p["whole"] for p in pieces) and chars < PARTIAL_MIN_CHARS and words < PARTIAL_MIN_WORDS:
+        return None
+    reads = {u.get("read") for u in segments}
+    ok_rows = [r for r in text_rows or [] if r.get("read") in reads]
+    cover = len(ok_rows) / float(len(text_rows)) if text_rows else 0.0
+    scores = [float(b["score"]) for u in segments for r in u.get("frames") or [] for b in r.get("boxes") or []]
+    mean = sum(scores) / len(scores) if scores else 0.0
+    if cover < rule["min_stable_cover"] or mean < rule["min_mean_conf"] or (scores and min(scores) < rule["min_box_conf"]):
+        return None
+    return {"partial_of": pieces, "stable_cover": round(cover, 3),
+            "reasons": [f"PHRASES_OF_LINES {'|'.join(p['segment'] for p in pieces)}"]}
+
+
 def strict_burned_line_check(frames_ocr: Any, cue_text: Any, lang: str = "zh", *,
                              spoken_window: tuple[float, float] | list[float] | None = None,
                              unit_lines: list[Any] | None = None, sample_fps: float | None = None) -> dict[str, Any]:
@@ -545,6 +806,15 @@ def strict_burned_line_check(frames_ocr: Any, cue_text: Any, lang: str = "zh", *
         out["text_frames"] = len(text_rows)
         if not text_rows:
             return {**out, "verdict": NO_BURN}
+        # owner 2026-12-05 (BURN_TOLERANCE): phrases on screen, cross-fades between them, look-alike glyphs
+        phrased = phrase_pass(text_rows, parsed, float(sample_fps), lang, rare=_line_rare_chars(lines, lang))
+        text_rows = phrased["rows"]
+        if phrased["crossfade"]:
+            out["crossfade_frames"] = len(phrased["crossfade"])
+        if phrased["tolerated"]:
+            out["tolerated"] = [{**t, "line": str(lines[t["line_index"]])} for t in phrased["tolerated"]]
+        if not text_rows:
+            return {**out, "verdict": NO_BURN}
         # runs of identical reads over the text-bearing frames (an empty sample in between does not break a run)
         runs: list[dict[str, Any]] = []
         for r in text_rows:
@@ -596,14 +866,28 @@ def strict_burned_line_check(frames_ocr: Any, cue_text: Any, lang: str = "zh", *
             return {**strict, "verdict": ACCEPT_PARTIAL, "strict_verdict": strict.get("verdict"),
                     "partial_of": hit["pieces"], "stable_cover": round(cover, 3)}
 
+        warped = segment_warp(seq)
+        if warped:
+            out["warped"] = warped
+
         def partial(strict: dict[str, Any]) -> dict[str, Any]:
-            """Rule A, then (owner 2026-12-03, 0899 E24) the cue line's own burned fragments in its spoken window."""
+            """Rule A, then (owner 2026-12-03, 0899 E24) the cue line's own burned fragments in its spoken window, then
+            (owner 2026-12-05) rule P: every stable phrase is a piece of the unit's lines.  A phrase whose glyphs warp
+            or drift (:func:`segment_warp`) is deformed text: never accepted."""
+            if warped:
+                return {**strict, "reasons": [*(strict.get("reasons") or []),
+                                              *(f"DEFORMED_GLYPHS {w['segment']!r} size={w['size']} "
+                                                f"position={w['position']}" for w in warped)]}
             got = rule_a(strict)
             if got.get("verdict") in ACCEPT_VERDICTS:
                 return got
             frag = fragment_line_verdict(seq, cue_text, lines, spoken_window, text_rows, float(sample_fps))
             if frag is None:
-                return got
+                phr = phrase_pieces_verdict(seq, lines, text_rows)
+                if phr is None:
+                    return got
+                return {**got, **phr, "verdict": ACCEPT_PARTIAL, "strict_verdict": strict.get("verdict"),
+                        "reasons": [*(got.get("reasons") or []), *phr["reasons"]]}
             return {**got, **frag, "verdict": ACCEPT_PARTIAL, "strict_verdict": strict.get("verdict"),
                     "reasons": [*(got.get("reasons") or []), *frag["reasons"]]}
 
@@ -660,6 +944,45 @@ def strict_burned_line_check(frames_ocr: Any, cue_text: Any, lang: str = "zh", *
             return partial({**out, "verdict": REJECT_WRONG, "reasons": wrong + reasons})
         if reasons:
             return partial({**out, "verdict": REJECT_UNSTABLE, "reasons": reasons})
+        if warped:
+            return partial({**out, "verdict": REJECT_UNSTABLE, "reasons": []})
+        mine_tol = [t for t in out.get("tolerated") or [] if _cue_chars(t.get("line"), lang)[0] == cue]
+        if mine_tol:
+            # the line is on screen within tolerance, not verbatim: accepted as a cosmetic defect (ACCEPT_PARTIAL)
+            return {**out, "verdict": ACCEPT_PARTIAL, "strict_verdict": ACCEPT_CORRECT,
+                    "reasons": [f"WITHIN_TOLERANCE {t['read']}~{t['piece']} ({t['evidence']})" for t in mine_tol]}
         return {**out, "verdict": ACCEPT_CORRECT}
     except Exception as exc:  # noqa: BLE001 - a check that cannot decide never suppresses
         return {**out, "verdict": REJECT_UNSTABLE, "reasons": [f"CHECK_ERROR {type(exc).__name__}: {str(exc)[:160]}"]}
+
+
+# ------------------------------------------------------------- unit level (S6 / final-fix take, no spoken window)
+UNIT_BURN_OK = "BURN_WITHIN_TOLERANCE"
+UNIT_BURN_WRONG = "BURN_BEYOND_TOLERANCE"
+UNIT_BURN_NONE = "NO_BURN"
+
+
+def unit_burn_verdict(frames_ocr: Any, lines: list[Any], lang: str = "zh",
+                      sample_fps: float | None = None) -> dict[str, Any]:
+    """Is the text H3 burned into a take's subtitle band, as a whole, a correct burn of the unit's ``lines`` (owner
+    2026-12-05: phrase by phrase, cross-fades, BURN_TOLERANCE)?  {verdict: BURN_WITHIN_TOLERANCE |
+    BURN_BEYOND_TOLERANCE | NO_BURN, lines: [per-line strict verdict], tolerated?}.  Every line of the unit is checked
+    without a spoken window (rule A / rule P decide); within tolerance only when no line is rejected and at least one
+    is accepted.  Pure, never raises (an error is BEYOND: the caller keeps its old path)."""
+    try:
+        lines = [x for x in lines or [] if strict_normalise(x)]
+        if not lines:
+            return {"verdict": UNIT_BURN_WRONG, "reasons": ["NO_UNIT_LINES"]}
+        rows = [strict_burned_line_check(frames_ocr, x, lang, spoken_window=None, unit_lines=lines,
+                                         sample_fps=sample_fps) for x in lines]
+        verdicts = [str(r.get("verdict")) for r in rows]
+        out = {"lines": [{"line": str(x), **{k: r.get(k) for k in ("verdict", "segments", "reasons", "tolerated",
+                                                                  "crossfade_frames", "warped") if r.get(k)}}
+                         for x, r in zip(lines, rows)]}
+        if all(v == NO_BURN for v in verdicts):
+            return {**out, "verdict": UNIT_BURN_NONE}
+        if any(v in ACCEPT_VERDICTS for v in verdicts) and all(v in ACCEPT_VERDICTS or v == NO_BURN for v in verdicts):
+            return {**out, "verdict": UNIT_BURN_OK}
+        return {**out, "verdict": UNIT_BURN_WRONG}
+    except Exception as exc:  # noqa: BLE001
+        return {"verdict": UNIT_BURN_WRONG, "reasons": [f"CHECK_ERROR {type(exc).__name__}: {str(exc)[:160]}"]}

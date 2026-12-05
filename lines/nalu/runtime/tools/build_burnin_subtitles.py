@@ -651,6 +651,10 @@ CHUNK_ACCEPTING = ("ACCEPT_CORRECT", "ACCEPT_PARTIAL")
 #: dropped cues share the verdict SCENE_CHUNK_CAPTIONS_OFF and the report key ``scene_chunk_captions_off`` (the
 #: final-fix round / release / reviewers read those for "the model's captions are this unit's subtitles")
 LINE_CAPTIONS_OFF = "LINE_UNIT_DIALOGUE_BURNED_IN_PICTURE"
+#: owner 2026-12-05 ("never show both"): a unit / chunk whose burned text is beyond tolerance gets none of our cues
+#: either; the unit stays a BURNED_TEXT finding (final-fix burn redo, then the release hold)
+BURN_CAPTIONS_OFF = "BURN_CAPTIONS_OFF"
+BURN_BEYOND_TOLERANCE = "H3_BURN_BEYOND_TOLERANCE"
 
 
 #: owner review 2026-12-05 (焚骨宴 E03 「褥子」 -> 「补子」): the reason of a line whose rare character was burned wrong
@@ -684,7 +688,13 @@ def suppress_already_burned(events: list, report: list, burned: dict[str, dict],
     and, since owner 2026-12-02 (correct burned subtitles -> none of ours), drops the line's cues too unless a line of
     the same unit was rejected (a SCENE_CHUNK unit: any accepted line drops every cue of the chunk);
     REJECT_WRONG / REJECT_UNSTABLE / NO_BURN keep them (--avoid-bands moves them clear of the burned band) and the
-    unit stays a BURNED_TEXT P1 of the final fix round.  ``events`` and ``report`` are index-aligned.  Pure."""
+    unit stays a BURNED_TEXT P1 of the final fix round.  ``events`` and ``report`` are index-aligned.  Pure.
+
+    Owner 2026-12-05 (焚骨宴 E03, supersedes the per-line rules above): our subtitle and H3's burned caption are never
+    on screen together -- ANY burned text in a unit / chunk (or an unreadable band OCR of a unit S6 measured burned)
+    drops every cue of that unit; within tolerance it is SCENE_CHUNK_CAPTIONS_OFF (accepted), beyond it
+    BURN_CAPTIONS_OFF (the unit's verdicts keep their REJECT: final-fix burn redo, then the release hold).  A unit
+    whose band OCR reads no text at all keeps its cues at the normal place."""
     if not burned:
         return events, report, [], []
     import subtitle_text_match as _stm
@@ -719,64 +729,64 @@ def suppress_already_burned(events: list, report: list, burned: dict[str, dict],
             if ocr.get("error"):
                 verdict["reasons"] = [*verdict.get("reasons", []), f"OCR_UNAVAILABLE {ocr['error']}"]
             rare = _rare_set(x["text"], language)
-            misburn = _stm.rare_only_misburn(x["text"], verdict.get("segments") or [], rare) if rare else None
+            # #446 recorded a rare-character look-alike (「褥」 -> 「补」) as REJECT_WRONG and KEPT our cue on top of the
+            # burn.  Owner 2026-12-05 (焚骨宴 E03): never both captions on screen; a one-character look-alike / rare-
+            # character substitution within BURN_TOLERANCE is an accepted burn (the strict check above counts a rare
+            # character of the line as look-alike evidence).  The swap is only annotated here.
+            misburn = _stm.rare_only_misburn(x["text"], verdict.get("distinct_reads") or verdict.get("segments")
+                                             or [], rare) if rare else None
             if misburn:
-                # owner review 2026-12-05: H3 drew a rare character of this line as a look-alike -- a wrong burn,
-                # whatever the other lines of the unit did; our cue stays (also in a SCENE_CHUNK, below)
-                verdict = {**verdict, "verdict": _stm.REJECT_WRONG,
-                           **({"pre_rare_verdict": verdict["verdict"]} if verdict["verdict"] != _stm.REJECT_WRONG
-                              else {}),
-                           "reasons": [*verdict.get("reasons", []),
-                                       f"{RARE_CHAR_MISBURN} " + ",".join(f"{a}->{b}" for a, b in misburn["swaps"])]}
+                verdict = {**verdict, "reasons": [*verdict.get("reasons", []), f"{RARE_CHAR_MISBURN} " + ",".join(
+                    f"{a}->{b}" for a, b in misburn["swaps"])]}
             checks[(uid, x["shot_id"], x["text"])] = {
                 "unit_id": uid, "shot_id": x["shot_id"], "line": x["text"], **{k: verdict.get(k) for k in (
                     "verdict", "reasons", "segments", "burn_window", "spoken_window", "stable_cover", "mean_conf",
-                    "min_conf", "jitter", "text_frames", "strict_verdict", "partial_of", "fragments",
+                    "min_conf", "jitter", "text_frames", "strict_verdict", "partial_of", "fragments", "tolerated",
+                    "crossfade_frames", "warped",
                     "fragment_cover", "fragments_window")
                     if verdict.get(k) is not None},
                 "ocr_source": ocr.get("source"), "ocr_model": ocr.get("model"),
                 **({"rare_chars": sorted(rare)} if rare else {}),
                 **({"rare_char_misburn": misburn} if misburn else {}),
                 "suppressed": verdict["verdict"] == _stm.ACCEPT_CORRECT}
-    # SCENE_CHUNK (owner 2026-12-01, option A): a chunk whose kept take burned any of its lines with the correct text
-    # (whole or a verbatim part) gets none of our cues -- the model's captions are the chunk's subtitles; a wrong /
-    # garbled burn keeps its REJECT verdict and the existing hold rules
-    chunks_off = {uid for (uid, _sid, _text), c in checks.items()
-                  if uid in (chunk_units or set()) and c.get("verdict") in CHUNK_ACCEPTING}
-    # LINE_UNIT (owner 2026-12-02, 0899 E23: "correct burned subtitles -> don't add ours"): in a per-line unit a line
-    # whose burn is a verbatim PART of that same line (ACCEPT_PARTIAL with partial_of naming it; ACCEPT_CORRECT
-    # already drops the line) loses our cue too,
-    # unless any line of the unit burned wrong / garbled / unsteady text (REJECT_*: every cue stays, old rules)
-    rejected = {uid for (uid, _sid, _text), c in checks.items() if str(c.get("verdict") or "").startswith("REJECT")}
-    line_keys = {key for key, c in checks.items()
-                 if key[0] not in (chunk_units or set()) and key[0] not in rejected
-                 and c.get("verdict") == "ACCEPT_PARTIAL"
-                 and any(isinstance(x, dict) and x.get("line") == c.get("line") for x in c.get("partial_of") or [])}
-    for key in line_keys:
-        checks[key]["scene_chunk_captions_off"] = True
-    # a line whose rare character H3 burned as a look-alike keeps our cue even when its chunk's captions are off
-    rare_kept = {key for key, c in checks.items() if c.get("rare_char_misburn")}
-    for key, c in checks.items():
-        if key[0] in chunks_off and key not in rare_kept:
+    # owner 2026-12-05 (焚骨宴 E03, "never show both"): H3's burned caption and our subtitle sit at the same place
+    # (first_row_y 0.71) and are never on screen together.  A unit / chunk whose kept take carries ANY burned text in
+    # our band (or whose band OCR could not be read: S6 measured a burn there) gets none of our cues.  Within
+    # tolerance (every line accepted or not burned, at least one accepted: subtitle_text_match BURN_TOLERANCE) the
+    # model's captions ARE the subtitles (SCENE_CHUNK_CAPTIONS_OFF, as option A of 2026-12-01 / 12-02); beyond it
+    # our cues are dropped too (BURN_CAPTIONS_OFF) and the unit stays a BURNED_TEXT finding: the final-fix burn redo,
+    # then the release hold.  Our subtitle is drawn only where H3 burned nothing.
+    by_unit: dict[str, list[dict]] = {}
+    for (uid, _sid, _text), c in checks.items():
+        by_unit.setdefault(uid, []).append(c)
+    burned_units, accepted_units = set(), set()
+    for uid, rows_ in by_unit.items():
+        verdicts = [str(c.get("verdict") or "") for c in rows_]
+        unreadable = bool((burned.get(uid) or {}).get("error")) or not (burned.get(uid) or {}).get("frames")
+        if unreadable or any(v != _stm.NO_BURN for v in verdicts):
+            burned_units.add(uid)
+            if any(v in _stm.ACCEPT_VERDICTS for v in verdicts) and \
+                    all(v in _stm.ACCEPT_VERDICTS or v == _stm.NO_BURN for v in verdicts):
+                accepted_units.add(uid)
+    for (uid, _sid, _text), c in checks.items():
+        if uid in accepted_units:
             c["scene_chunk_captions_off"] = True
+        elif uid in burned_units:
+            c["captions_off_beyond_tolerance"] = True
+        c["suppressed"] = uid in burned_units
     keep_e, keep_r, gone = [], [], []
     for ev, row in zip(events, report):
         uid = str(row.get("unit_id") or "")
-        key = (uid, row.get("shot_id"), row.get("line_text") or row.get("text"))
-        line_off = key in line_keys
-        if ((uid in chunks_off and key not in rare_kept) or line_off) and row.get("presence") != "VOICE_OVER":
+        if uid in burned_units and row.get("presence") != "VOICE_OVER":
+            check = checks.get((uid, row.get("shot_id"), row.get("line_text") or row.get("text"))) or {}
+            ok = uid in accepted_units
             gone.append({"unit_id": row.get("unit_id"), "shot_id": row.get("shot_id"), "text": row.get("text"),
-                         "start": row.get("start"), "end": row.get("end"), "verdict": "SCENE_CHUNK_CAPTIONS_OFF",
-                         "line_verdict": (checks.get((uid, row.get("shot_id"), row.get("line_text")
-                                                      or row.get("text"))) or {}).get("verdict"),
-                         "reason": LINE_CAPTIONS_OFF if line_off else CHUNK_CAPTIONS_OFF,
-                         **({"unit_model": "LINE_UNIT"} if line_off else {})})
-            continue
-        check = checks.get((uid, row.get("shot_id"), row.get("line_text") or row.get("text")))
-        if check and check["suppressed"]:
-            gone.append({"unit_id": row.get("unit_id"), "shot_id": row.get("shot_id"), "text": row.get("text"),
-                         "start": row.get("start"), "end": row.get("end"), "verdict": check["verdict"],
-                         "burned_segments": check.get("segments"), "reason": "LINE_ALREADY_BURNED_IN_PICTURE"})
+                         "start": row.get("start"), "end": row.get("end"),
+                         "verdict": "SCENE_CHUNK_CAPTIONS_OFF" if ok else BURN_CAPTIONS_OFF,
+                         "line_verdict": check.get("verdict"), "burned_segments": check.get("segments"),
+                         "reason": (CHUNK_CAPTIONS_OFF if uid in (chunk_units or set()) else LINE_CAPTIONS_OFF)
+                         if ok else BURN_BEYOND_TOLERANCE,
+                         **({"unit_model": "LINE_UNIT"} if uid not in (chunk_units or set()) else {})})
             continue
         keep_e.append(ev)
         keep_r.append(row)
@@ -1036,11 +1046,9 @@ def main() -> int:
             chain.append(f"{src}split=2[base{j}][cut{j}];[cut{j}]crop={bw}:{bh}:{bx}:{by},"
                          f"gblur=sigma={blur_sigma(bh, cover_cfg)}:steps=2[blur{j}];[base{j}][blur{j}]overlay=x={bx}:y={by}:"
                          f"enable='between(t,{b_s:.3f},{b_e:.3f})'[b{j + 1}]")
+    # owner 2026-12-05: our caption never moves above / below a burned band any more -- a unit with H3 text in the
+    # band has no cue of ours (suppress_already_burned), every other caption keeps first_row_y
     avoid: list[tuple[float, float, tuple[int, int, int, int]]] = []
-    if a.avoid_bands and a.avoid_bands.is_file():
-        avoid = avoid_rects({u: v for u, v in ((json.loads(a.avoid_bands.read_text(encoding="utf-8")) or {})
-                                                .get("units") or {}).items() if u not in cleaned},
-                            clips, W, H)
     first_src = f"[b{len(chain)}]" if chain else "[0:v]"
     for i, (s_t, e_t, ln) in enumerate(events):
         rows = wrap_text(ln["text"]).split("\\N")
@@ -1094,6 +1102,7 @@ def main() -> int:
            **({"scene_chunk_captions_off": sorted({str(r.get("unit_id")) for r in suppressed
                                                    if r.get("reason") in (CHUNK_CAPTIONS_OFF, LINE_CAPTIONS_OFF)})}
               if any(r.get("reason") in (CHUNK_CAPTIONS_OFF, LINE_CAPTIONS_OFF) for r in suppressed) else {}),
+           **({"burned_units_captions_off": sorted({str(r.get("unit_id")) for r in suppressed})} if suppressed else {}),
            **({"text_removed_units": sorted(cleaned)} if cleaned else {}),
            **({"avoid_bands": str(a.avoid_bands), "avoid_rects": [{"start": s0, "end": e0, "y": r[1], "h": r[3]}
                                                                  for s0, e0, r in avoid]} if avoid else {}),

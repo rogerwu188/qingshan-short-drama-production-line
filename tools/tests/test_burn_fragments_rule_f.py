@@ -73,11 +73,18 @@ class RuleFTest(unittest.TestCase):
         v = check(burn([(9.1, 9.8, "写"), (11.3, 12.5, "将来出了是"), (12.55, 13.7, "别说我知情")]), L3)
         self.assertEqual(v["verdict"], stm.REJECT_WRONG, v)
 
-    def test_out_of_order_pieces_or_no_window_do_not_count(self):
+    def test_out_of_order_pieces_or_no_window_count_under_rule_p(self):
+        # owner 2026-12-05 (焚骨宴 E03, rule P): every stable segment a verbatim piece of the unit's lines is a correct
+        # burn, whatever the order and with no spoken window (S6 / final-fix takes have none)
         v = check(burn([(9.4, 10.6, "别说我知情"), (11.0, 11.8, "写")]), L3)
-        self.assertNotIn(v["verdict"], stm.ACCEPT_VERDICTS, v)
+        self.assertEqual(v["verdict"], stm.ACCEPT_PARTIAL, v)
+        self.assertTrue(any(r.startswith("PHRASES_OF_LINES") for r in v["reasons"]), v)
         frames = burn(VU002)
         v = stm.strict_burned_line_check(frames, L3, "zh", spoken_window=None, unit_lines=LINES, sample_fps=FPS)
+        self.assertEqual(v["verdict"], stm.ACCEPT_PARTIAL, v)
+        # one piece of no line keeps it wrong
+        v = stm.strict_burned_line_check(burn([*VU002[:-1], (12.55, 13.7, "别说他知情")]), L3, "zh",
+                                         spoken_window=None, unit_lines=LINES, sample_fps=FPS)
         self.assertNotIn(v["verdict"], stm.ACCEPT_VERDICTS, v)
 
     def test_traditional_glyphs_fold(self):
@@ -91,7 +98,7 @@ class ChunkDecisionTest(unittest.TestCase):
                    "source_start": w[0], "source_end": w[1]} for i, (t, w) in enumerate(lines, 1)]
         return [dict(r) for r in report], report
 
-    def test_e24_vu005_correct_fragments_drop_the_chunk_and_the_garbled_line_stays_wrong(self):
+    def test_e24_vu005_fragments_and_a_rare_lookalike_drop_the_chunk(self):
         lines = [("衙门的人，咱们接不接？", (0.6, 2.5)), ("别让他们等，缺几文也先拿走。", (3.4, 6.1)),
                  ("周小吏欠了三个月酒钱，咱们还让他赊？", (7.8, 11.0)), ("记着。别落纸。", (12.6, 14.9))]
         frames = burn([(0.45, 1.5, "衙门的人"), (1.7, 2.6, "咱们接不接"), (3.45, 4.45, "别让他们等"),
@@ -101,16 +108,18 @@ class ChunkDecisionTest(unittest.TestCase):
         ocr = {"E24-VU-005": {"source": "S7_REOCR", "sample_fps": FPS, "frames": frames}}
         _e, kept, gone, checks = bbs.suppress_already_burned(events, report, ocr, "zh", chunk_units={"E24-VU-005"})
         verdicts = {c["shot_id"]: c["verdict"] for c in checks}
-        self.assertEqual(verdicts, {"S1": stm.ACCEPT_PARTIAL, "S2": stm.ACCEPT_PARTIAL, "S3": stm.REJECT_WRONG,
-                                    "S4": stm.ACCEPT_PARTIAL})
-        # owner: any correct burn in a SCENE_CHUNK -> none of our subtitles there; except (owner review 2026-12-05)
-        # the line whose rare character H3 drew as a look-alike (「赊」 -> 「险」): a wrong burn, our cue stays
-        self.assertEqual([r["shot_id"] for r in kept], ["S3"])
-        self.assertEqual(next(c for c in checks if c["shot_id"] == "S3")["rare_char_misburn"]["swaps"], [["赊", "险"]])
-        self.assertEqual({g["shot_id"] for g in gone}, {"S1", "S2", "S4"})
+        # the look-alike is read as its line, so the unit's segments now spell its lines: exact lines are CORRECT,
+        # the look-alike line is accepted as a cosmetic defect
+        self.assertEqual(verdicts, {"S1": stm.ACCEPT_CORRECT, "S2": stm.ACCEPT_CORRECT, "S3": stm.ACCEPT_PARTIAL,
+                                    "S4": stm.ACCEPT_CORRECT})
+        # owner 2026-12-05 (焚骨宴 E03, overrides #446's RARE_CHAR_MISBURN keep-ours rule): 「险」 for the flagged rare
+        # 「赊」 is a one-character look-alike within tolerance -- an accepted burn; the chunk's captions are H3's, none
+        # of ours is drawn; the swap stays annotated
+        self.assertEqual(kept, [])
+        s3 = next(c for c in checks if c["shot_id"] == "S3")
+        self.assertEqual(s3["rare_char_misburn"]["swaps"], [["赊", "险"]])
+        self.assertEqual([(t["piece"], t["evidence"]) for t in s3["tolerated"]], [("咱们还让他赊", "RARE_CHARACTER")])
         self.assertTrue(all(g["reason"] == bbs.CHUNK_CAPTIONS_OFF for g in gone))
-        row = next(c for c in checks if c["shot_id"] == "S2")
-        self.assertEqual(row["fragments"], ["别让他们等", "缺几文也先拿走"])
 
     def test_line_unit_drops_the_fragmented_line(self):
         events, report = self._rows([(L3, WINDOWS[L3])], uid="U9")

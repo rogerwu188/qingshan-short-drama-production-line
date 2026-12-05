@@ -79,9 +79,18 @@ class LabFixtureTest(unittest.TestCase):
         r1 = check("R1", "陆王爷，还有事吗？", window=(0.0, 6.0))   # a real H3 line burned in two segments
         self.assertEqual(r1["verdict"], stm.ACCEPT_CORRECT, r1)
 
-    def test_t3_wrong_character_rejected(self):
+    def test_t3_lookalike_glyph_is_within_tolerance(self):
+        # owner 2026-12-05 (BURN_TOLERANCE): 「嬷媽」 for 「嬷嬷」 is one look-alike glyph the recogniser is unsure of
+        # (0.94 on every frame of that phrase, 0.99-1.0 on the clean ones) -- within the error budget of a 10-character
+        # phrase: accepted (no redo, none of our subtitles), recorded as tolerated; the strict verdict stays REJECT
         v = check("T3", T3, window=(0.0, 7.0))
-        self.assertEqual(v["verdict"], stm.REJECT_WRONG)
+        self.assertEqual(v["verdict"], stm.ACCEPT_PARTIAL, v)
+        self.assertEqual([(t["piece"], t["read"], t["errors"]) for t in v["tolerated"]],
+                         [("没有教习嬷嬷教过你吗", "没有教习嬷媽教过你吗", 1)])
+        # the same picture read confidently (a real, different character) is a different word: still wrong
+        steady = [{**f, "boxes": [{**b, "score": 0.99} for b in f["boxes"]]} for f in rows("T3")]
+        v = stm.strict_burned_line_check(steady, T3, "zh", spoken_window=(0.0, 7.0))
+        self.assertEqual(v["verdict"], stm.REJECT_WRONG, v)
         self.assertTrue(v["reasons"][0].startswith("TEXT_MISMATCH"))
 
     def test_missing_wrong_and_traditional_characters_rejected(self):
@@ -198,41 +207,55 @@ class BurnInWiringTest(unittest.TestCase):
                "frames": clip([burned_line] * 10)}
         return events, report, {"U4": ocr}
 
-    def test_accept_correct_suppresses_only_that_line(self):
+    # owner 2026-12-05 (焚骨宴 E03, "never show both"): any burned text in a unit drops every cue of that unit -- within
+    # tolerance as the model's captions (SCENE_CHUNK_CAPTIONS_OFF), beyond it as BURN_CAPTIONS_OFF (the REJECT verdict
+    # stays: final-fix burn redo, then the release hold); other units keep their cues at the normal place
+    def test_accept_correct_drops_the_whole_unit(self):
         events, report, burned = self.rows()
         ev, rep, gone, checks = self.bbs.suppress_already_burned(events, report, burned, "zh")
-        self.assertEqual([r["shot_id"] for r in rep], ["S2", "S3"])
-        self.assertEqual(len(ev), 2)
-        self.assertEqual((gone[0]["shot_id"], gone[0]["verdict"]), ("S1", stm.ACCEPT_CORRECT))
+        self.assertEqual([r["shot_id"] for r in rep], ["S3"])
+        self.assertEqual(len(ev), 1)
+        self.assertEqual([(g["shot_id"], g["verdict"], g["line_verdict"]) for g in gone],
+                         [("S1", "SCENE_CHUNK_CAPTIONS_OFF", stm.ACCEPT_CORRECT),
+                          ("S2", "SCENE_CHUNK_CAPTIONS_OFF", stm.NO_BURN)])
         by_shot = {c["shot_id"]: c for c in checks}
         self.assertEqual(by_shot["S2"]["verdict"], stm.NO_BURN)
-        self.assertFalse(by_shot["S2"]["suppressed"])
+        self.assertTrue(by_shot["S2"]["suppressed"])
 
-    def test_wrong_line_keeps_our_cue(self):
+    def test_wrong_line_drops_our_cue_but_stays_wrong(self):
         for burned, verdict in (("你觉得我会看上你妈", stm.REJECT_WRONG), ("你覺得我會看上你", stm.ACCEPT_PARTIAL),
                                 ("你觉得我看上你吗", stm.REJECT_WRONG)):
             events, report, ocr = self.rows(burned)
             ev, rep, gone, checks = self.bbs.suppress_already_burned(events, report, ocr, "zh")
-            if verdict == stm.ACCEPT_PARTIAL:  # owner 2026-12-02: a correct partial burn drops that line's cue
-                self.assertEqual((len(rep), [g["shot_id"] for g in gone]), (2, [report[0]["shot_id"]]), burned)
-            else:
-                self.assertEqual((len(rep), gone), (3, []), burned)
+            self.assertEqual(([r["shot_id"] for r in rep], [g["shot_id"] for g in gone]), (["S3"], ["S1", "S2"]))
+            self.assertEqual(gone[0]["verdict"], "SCENE_CHUNK_CAPTIONS_OFF" if verdict == stm.ACCEPT_PARTIAL
+                             else self.bbs.BURN_CAPTIONS_OFF, burned)
             self.assertEqual(checks[0]["verdict"], verdict)
 
-    def test_old_bands_without_frames_and_ocr_errors_keep_our_cue(self):
+    def test_old_bands_without_frames_and_ocr_errors_drop_our_cue(self):
+        # S6 measured a burn in the band; S7 cannot read it: our cue is still never drawn over it
         events, report, _ = self.rows()
         _e, rep, gone, checks = self.bbs.suppress_already_burned(events, report, {"U4": {}}, "zh")
-        self.assertEqual((len(rep), gone, checks[0]["verdict"]), (3, [], stm.REJECT_UNSTABLE))
+        self.assertEqual(([r["shot_id"] for r in rep], checks[0]["verdict"]), (["S3"], stm.REJECT_UNSTABLE))
+        self.assertEqual({g["verdict"] for g in gone}, {self.bbs.BURN_CAPTIONS_OFF})
         bad = {"U4": {"source": "S7_REOCR", "error": "OcrModelUnavailable: missing"}}
         _e, rep, gone, checks = self.bbs.suppress_already_burned(events, report, bad, "ja")
-        self.assertEqual((len(rep), gone), (3, []))
+        self.assertEqual([r["shot_id"] for r in rep], ["S3"])
         self.assertIn("OCR_UNAVAILABLE", " ".join(checks[0]["reasons"]))
 
-    def test_recut_unit_never_suppressed(self):
+    def test_recut_unit_is_never_overlaid_either(self):
         events, report, burned = self.rows()
         report[0]["unit_recut"] = True
         _e, rep, gone, checks = self.bbs.suppress_already_burned(events, report, burned, "zh")
-        self.assertEqual((len(rep), gone, checks[0]["reasons"]), (3, [], ["UNIT_RECUT_TIMEBASE"]))
+        self.assertEqual(([r["shot_id"] for r in rep], checks[0]["reasons"]), (["S3"], ["UNIT_RECUT_TIMEBASE"]))
+        self.assertEqual({g["verdict"] for g in gone}, {self.bbs.BURN_CAPTIONS_OFF})
+
+    def test_unit_whose_band_reads_nothing_keeps_its_cues(self):
+        events, report, _ = self.rows()
+        quiet = {"U4": {"source": "S7_REOCR", "model": olm.DEFAULT_MODEL_ID, "sample_fps": 4.0,
+                        "frames": clip([None] * 10)}}
+        _e, rep, gone, _c = self.bbs.suppress_already_burned(events, report, quiet, "zh")
+        self.assertEqual((len(rep), gone), (3, []))
 
     def test_split_line_is_suppressed_as_a_whole(self):
         events = [(1.0, 2.0, {"text": "言わないで"}), (2.0, 3.0, {"text": "くださいまし！"})]

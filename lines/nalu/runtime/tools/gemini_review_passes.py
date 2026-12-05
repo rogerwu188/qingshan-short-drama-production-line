@@ -221,6 +221,11 @@ CLASS_TEXT: dict[str, tuple[str, str]] = {
                             "底部出现上下两行相同或几乎相同的字幕（同一句台词叠了两遍）也是这一类：那是模型烧进画面的台词压在我方字幕下面，"
                             "不是 QA-SUBTITLE-WRAP。"
                             "每一段文字（每个短语）出现到消失单独列一条，不要把多段合成一个长时间窗。"
+                            # owner 2026-12-05 (焚骨宴 E03): H3's phrase-by-phrase captions with brief cross-fades
+                            "注意：模型常按说话节奏逐短语烧字幕（一句台词分成几段依次出现），两段之间有零点几秒的淡入淡出，"
+                            "前后两段的字会短暂叠在一起。只要每段停稳时的文字和台词一致（个别生僻字画成形近字也算），"
+                            "这是正确的模型字幕，不要把切换瞬间的叠字报成乱码或字幕形变；只有停稳的字本身错了、"
+                            "或停稳时字形在扭曲/漂移/抖动，才报。"
                             # owner 2026-11-30 (0899 E20 VU-024, rule B): writing on a prop is not burned text
                             "场景里道具表面上的字（书页/封面、牌匾、招牌、信、卷轴、物品标签：贴在物体上、随物体移动、带透视，"
                             "不是对着屏幕的字幕）哪怕是乱码也不算这一类，不要报。"),
@@ -927,7 +932,8 @@ def build_pass_prompt(pid: str, *, duration: float, context: dict[str, Any] | No
                           for w in context.get("model_captioned_windows") or []
                           if not window or (w["end"] > window[0] and w["start"] < window[1]))
                + "。这些窗里不要报缺字幕，也不要把其中的正确台词字幕报成 QA-BURNED-TEXT 或字幕排版问题；"
-               "文字错误、乱码或画面中间的非台词文字照常报。")
+               "模型逐短语出字幕、两段之间零点几秒的淡入淡出叠字是正常切换，不是乱码，也不是字幕形变；"
+               "停稳后的文字错误、停稳时字形扭曲漂移、或画面中间的非台词文字照常报。")
               if context.get("model_captioned_windows") else "") +
              ("本剧是 2D 动画风格，画风本身不算问题，只查崩坏、走形、跳变。" if anime else ""),
              "", "清单（class 只能用这些）："]
@@ -1000,7 +1006,8 @@ def build_pass_prompt(pid: str, *, duration: float, context: dict[str, Any] | No
                   _json({k: _clip_suspects(v, window) for k, v in own.items()})]
         if own.get("burned_text"):
             lines += ["burned_text：本地 OCR 读到的字。到那个时间窗看：除了我方字幕和片头片尾卡，画面里真有字（含乱码、第二行字幕）就是"
-                      "CONFIRMED，同时报 QA-BURNED-TEXT。每个 burned_text 还要写 text_class：PROP_TEXT = 字在场景里的"
+                      "CONFIRMED，同时报 QA-BURNED-TEXT（逐短语出现、停稳时与台词一致的模型字幕也是 CONFIRMED，但 note 里写明"
+                      "「逐短语、文字正确」，短语切换时零点几秒的叠字不算乱码）。每个 burned_text 还要写 text_class：PROP_TEXT = 字在场景里的"
                       "道具表面上（书页/封面、牌匾、招牌、信、卷轴、物品标签；随物体移动、带透视，不是对着屏幕的字幕），"
                       "这种哪怕是乱码也判 DISMISSED；CAPTION = 对着屏幕的字幕式文字（含第二行字幕、乱码字幕、画面中间横排大字）；"
                       "OVERLAY = 其它叠在画面上的字。拿不准就写 CAPTION。"]
