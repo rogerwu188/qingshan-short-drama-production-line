@@ -15488,6 +15488,74 @@ def s7_internal_cut_trim(ctx: Ctx, res: StageResult, perf: dict[str, Any], asr: 
         return {"status": f"SKIPPED_ERROR:{type(exc).__name__}", "report": str(report_path)}
 
 
+def s7_shot_guard_evidence(ctx: Any, res: Any) -> Path | None:
+    """S7 shot guard evidence (tools/s7_shot_guard.py; 焚骨宴 E03 on device ...0301 2026-12-05: a 0.5 s fragment at
+    ~25 s, the bowl cut away before it reached the table).  One decode per unit clip: scene cuts + frame-difference
+    motion, with the untrimmed word ASR, the SCENE_CHUNK planned cuts and the performance cut's kept action beats.  The
+    AgentCut build (--shot-guard) then extends or drops sub-minimum shots and moves mid-motion cuts, whatever trimmed
+    the clip.  Needs the word ASR of the performance cut (CAMERA_GRAMMAR_V1); NALU_S7_SHOT_GUARD=off disables it.
+    Free; never raises, never blocks."""
+    import s7_shot_guard as _sg
+    path = ctx.p.assembly / f"{ctx.episode}_SHOT_GUARD_EVIDENCE.json"
+    if not _sg.enabled():
+        res.details["shot_guard"] = {"status": "DISABLED"}
+        return None
+    asr_path = ctx.p.assembly / f"{ctx.episode}_unit_asr_untrimmed.json"
+    if not asr_path.is_file():
+        res.details["shot_guard"] = {"status": "NOT_APPLICABLE:NO_WORD_ASR"}
+        return None
+    try:
+        clips = {mp4.stem: mp4 for mp4 in sorted(ctx.p.video_media.glob(f"{ctx.episode}-VU-*.mp4"))}
+        planned: dict[str, list[float]] = {}
+        try:
+            try:
+                from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+            except ModuleNotFoundError:  # pragma: no cover - flat engine tools/ on sys.path
+                import h3_scene_chunk as _hc  # type: ignore  # noqa: PLC0415
+            planned = {uid: _hc.planned_cut_times(block) for uid, block in scene_chunk_blocks(ctx).items()}
+        except Exception:  # noqa: BLE001 -- no chunk plan: no shot counts as planned by the chunk
+            planned = {}
+        evidence = _sg.build_evidence(
+            ctx.episode, clips, read_json(asr_path, {}) or {},
+            read_json(ctx.p.assembly / f"{ctx.episode}_PERFORMANCE_CUT.json", {}) or {},
+            planned_cuts=planned, ffmpeg=_media.require_ffmpeg(), ffprobe=_media.require_ffprobe(),
+            threads=_lowmem.ffmpeg_threads())
+        write_json(path, evidence)
+        res.receipts.append(str(path))
+        res.details["shot_guard"] = {"status": "EVIDENCE", "evidence": str(path),
+                                     "measured_units": len(evidence["units"]), "errors": evidence["errors"]}
+        return path
+    except Exception as exc:  # noqa: BLE001 -- an edit polish, never a blocker
+        res.details["shot_guard"] = {"status": f"SKIPPED_ERROR:{type(exc).__name__}:{str(exc)[:160]}"}
+        return None
+
+
+def s7_shot_guard_record(ctx: Any, res: Any) -> dict[str, Any] | None:
+    """After the build: the shot guard's report (project metadata.shot_guard) to <EP>_SHOT_GUARD.json and the
+    metric (fragments fixed, cuts moved, what was left) to the S7 details and the operator log."""
+    project = read_json(ctx.p.agentcut_project, {}) or {}
+    report = (project.get("metadata") or {}).get("shot_guard")
+    if not isinstance(report, dict):
+        return None
+    path = ctx.p.assembly / f"{ctx.episode}_SHOT_GUARD.json"
+    write_json(path, {"episode": ctx.episode, **report})
+    res.receipts.append(str(path))
+    metrics = report.get("metrics") or {}
+    res.details["shot_guard"] = {**(res.details.get("shot_guard") or {}), "status": "APPLIED", "report": str(path),
+                                 "metrics": metrics,
+                                 "units": [{"unit_id": r.get("unit_id"), "before": r.get("before"),
+                                            "after": r.get("after"),
+                                            "actions": [x.get("kind") for x in r.get("actions") or []],
+                                            "left": [x.get("kind") for x in r.get("left") or []]}
+                                           for r in report.get("units") or []]}
+    if any(metrics.get(k) for k in ("fragments_fixed", "cuts_moved", "fragments_left", "mid_motion_cuts_left")):
+        ctx.say(f"   S7 shot guard: fragments fixed {metrics.get('fragments_fixed', 0)}, cuts moved "
+                f"{metrics.get('cuts_moved', 0)}, left {metrics.get('fragments_left', 0)} fragment(s) / "
+                f"{metrics.get('mid_motion_cuts_left', 0)} mid-motion cut(s); +{metrics.get('added_seconds', 0)} s "
+                f"-{metrics.get('removed_seconds', 0)} s")
+    return metrics
+
+
 def s7_measured_edit_yield_to_performance_cut(ctx: Ctx, res: StageResult, constraints_file: Path | None) -> list[str]:
     """Units without an on-screen scripted line follow the performance cut, not the measured edit.
 
@@ -16101,6 +16169,10 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
     if text_removal is not None:
         build_argv += ["--text-removal", text_removal]
         res.details["commands"]["build_agentcut"] = q(build_argv)
+    # 3g. shot guard (焚骨宴 E03 2026-12-05): no sub-minimum fragment, no cut mid-motion, whatever trimmed the clip
+    shot_guard = s7_shot_guard_evidence(ctx, res) if trimmed_asr is not None else None
+    if shot_guard is not None:
+        build_argv += ["--shot-guard", shot_guard]
     import camera_grammar_policy as _cgp_xf
     if _cgp_xf.active(read_json(p.contract, {}) or {}, episode=ctx.episode):
         import s7_audio_smoothing as _smooth_xf
@@ -16116,6 +16188,10 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
         res.details["missing_input"] = str(p.agentcut_project)
         return res
     res.receipts.append(str(p.agentcut_admission))
+    try:
+        s7_shot_guard_record(ctx, res)
+    except Exception as exc:  # noqa: BLE001 - the record only
+        res.details.setdefault("warnings", []).append(f"SHOT_GUARD_RECORD_FAILED:{type(exc).__name__}")
 
     # ------------------------------------------------------------- 5. render
     steps.append(ctx.run(render_dry_argv, name="s7_render_dry_run"))

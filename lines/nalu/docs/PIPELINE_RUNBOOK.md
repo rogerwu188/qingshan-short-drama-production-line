@@ -1266,6 +1266,28 @@ MiniMax-H3 sometimes burns the spoken line into the clip as a caption (centred, 
   「走到柜前摸了个空」 (VU-005) and the burned-hand insert (VU-003, left as a 0.5 s fragment) to a word-end + 0.4 s trim
   although the H3 takes had them.  S7 downscales takes larger than the raster with ``flags=area`` (no bicubic edge
   overshoot on H3's 768x1344 480p takes).
+* **Shot guard: no fragment, no cut mid-motion (焚骨宴 E03 on …0301, 2026-12-05; `tools/s7_shot_guard.py`)**: the
+  owner saw a ~0.5 s shot at ~25 s -- the bowl cut away before it reached the table.  Whatever trimmed a clip
+  (measured edit, performance cut, J-cut, head / tail trims, editorial keep), the AgentCut build now runs one last
+  pass over its clip list (`--shot-guard <EP>_SHOT_GUARD_EVIDENCE.json`, written by `s7_shot_guard_evidence`: one
+  decode per unit clip -- scdet cuts + 64x112 frame-difference motion -- plus the untrimmed word ASR, the SCENE_CHUNK
+  planned cuts and the performance cut's kept action beats; the rows bind the clip by path + sha):
+  - a trimmed in/out point that leaves a visible shot under `NALU_S7_MIN_SHOT_SECONDS` (1.2 s) is EXTENDED to the
+    minimum with the clip's own frames, or DROPPED (cut moves to the scene cut) when the fragment carries no dialogue
+    and no planned beat (planned chunk shot, KEEP_HEAD_ACTION_BEAT / KEEP_TAIL_ACTION_SHOT); a unit clip shorter than
+    the minimum runs on over silent frames;
+  - a trimmed out-point whose last 0.5 s moves hard (>= max(3, 2.5 x the clip's median) grey levels) moves later to
+    the first frame where the trailing 0.25 s is calm (<= max(2, 1.5 x median)), within the shot, 2 s
+    (`NALU_S7_MOTION_SETTLE_MAX_SECONDS`) and the episode budget; if it does not settle, the cut moves back to just
+    before the motion started;
+  - an extension never takes in a heard word, an earlier cut lands only where `s7_edit_invariants.cut_violation`
+    allows, J-cut in-points and the L-cut speaker's out-point are left alone, natural clip ends and re-cut units are
+    not touched; net added runtime <= `NALU_S7_SHOT_GUARD_MAX_ADD_SECONDS` (6 s).
+  Picture and sound move together (one source time); captions / V.O. / burst mute map through the project in-points
+  as before.  Report `assembly/<EP>_SHOT_GUARD.json` + project `metadata.shot_guard` (`fragments_fixed`,
+  `cuts_moved`, `fragments_left`, `mid_motion_cuts_left`, added / removed seconds).  Not a gate.
+  `NALU_S7_SHOT_GUARD=off` disables it.  On E03's device cut it turns VU-003 12.8 s into 14.08 s (bowl on the table)
+  and VU-005 7.06 s into 8.2 s.
 * **Whole-frame text pass (E24 review, 2026-11-23)**: the S6 detector also OCRs the whole frame (score >= 0.4, any
   orientation / position, area <= 25 %) and flags text that says the unit's line or is garbled (zh: a character
   outside GB2312 level 1; any language: a read < 0.6 of >= 2 characters) -- E24's 「不姒伴」「揞哓」 and the

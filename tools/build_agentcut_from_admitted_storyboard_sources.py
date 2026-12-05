@@ -56,6 +56,7 @@ def build(
     text_removal=None,
     dialogue_jcut=None,
     aspect_ratio=None,
+    shot_guard=None,
 ):
     # the delivery raster (2026-12-05): a 768p H3 episode keeps H3's native 768x1344 (1344x768 landscape); 480p /
     # SD2 / unknown keep 720x1280 (1280x720 landscape)
@@ -210,9 +211,11 @@ def build(
     video_clips = []
     audio_clips = []
     admissions = []
+    original_sources = {}
     cursor = 0.0
     for source_id, task in sorted(admitted.items()):
         source = _abs(task["output_path"])
+        original_sources[source_id] = source
         duration = float(task.get("duration") or 4.0)
         metadata = task.get("metadata") or {}
         dialogue_lines = metadata.get("selected_dialogue") or []
@@ -453,6 +456,31 @@ def build(
         })
         cursor += duration
 
+    # S7 shot guard (tools/s7_shot_guard.py, 焚骨宴 E03 2026-12-05: a 0.5 s fragment, the bowl cut away mid-motion):
+    # whatever trimmed a clip, a sub-minimum shot is extended or dropped and a cut placed mid-motion moves to where
+    # the motion settles.  Evidence rows bind the clip's original source (path + sha); the L-cut owns its speaker's
+    # out-point.  Never raises a gate: anything it cannot fix is recorded and the cut stays as built.
+    shot_guard_report = None
+    if shot_guard:
+        try:
+            from tools import s7_shot_guard as _guard
+        except ModuleNotFoundError:
+            import s7_shot_guard as _guard  # type: ignore
+        guard_evidence = json.loads(_abs(shot_guard).read_text(encoding="utf-8"))
+        guard_bound = {uid for uid, row in (guard_evidence.get("units") or {}).items()
+                       if uid in original_sources
+                       and str(Path(str(row.get("source"))).resolve()) == str(original_sources[uid].resolve())
+                       and row.get("sha256") == sha256(original_sources[uid])}
+        guard_skip_out = set()
+        if dialogue_sound_bridge:
+            guard_skip_out = {str(row.get("from_unit_id")) for row in json.loads(
+                _abs(dialogue_sound_bridge).read_text(encoding="utf-8")).get("rows") or []
+                if row.get("status") == "REQUESTED"}
+        shot_guard_report = _guard.apply(video_clips, audio_clips, guard_evidence, bound_units=guard_bound,
+                                         skip_out_units=guard_skip_out)
+        shot_guard_report["evidence"] = str(_abs(shot_guard))
+        cursor = sum(float(clip["duration"]) for clip in video_clips)
+
     # CAMERA_GRAMMAR_V1 dialogue sound bridge / L-cut (S7 report, tools/dialogue_sound_bridge.py): the
     # speaker clip ends early, its audio is mixed back over the reaction picture after the render.
     bridges = None
@@ -530,6 +558,8 @@ def build(
         # S7 J-cut: render_portable_timeline plays each listed clip's audio pre-roll under the previous clip's tail
         project["metadata"]["audio_jcut"] = {"policy": "S7_DIALOGUE_JCUT", "report": str(jcut_report_path),
                                              "cuts": jcuts, "reverted_units": jcut_reverted}
+    if shot_guard_report is not None:
+        project["metadata"]["shot_guard"] = shot_guard_report
     if bridges is not None:
         project["metadata"]["dialogue_sound_bridge"] = {"report": str(_abs(dialogue_sound_bridge)),
                                                         "bridges": bridges}
@@ -587,6 +617,7 @@ def main():
     parser.add_argument("--dialogue-jcut", help="Optional S7 J-cut report (tools/dialogue_jcut.py): register each APPLIED J-cut's audio pre-roll (metadata.audio_jcut) when the head-trim in-point matches; otherwise restore the in-point")
     parser.add_argument("--aspect-ratio", choices=("9:16", "16:9"), default=None,
                         help="Output frame aspect (default: the episode's recorded aspect, 9:16 when none)")
+    parser.add_argument("--shot-guard", help="Optional S7 shot-guard evidence (tools/s7_shot_guard.py, 焚骨宴 E03 2026-12-05): extend or drop sub-minimum shot fragments and move cuts placed mid-motion to where the motion settles; dialogue never moves")
     parser.add_argument("--text-removal", help="Optional S7 burned-text removal report (tools/burned_text_removal.py, line owner 2026-11-23): use each APPLIED cleaned copy of the unit's picture (same frames and audio) when its source path + sha match the picture this builder chose")
     args = parser.parse_args()
     print(json.dumps(build(
@@ -611,6 +642,7 @@ def main():
         text_removal=args.text_removal,
         aspect_ratio=args.aspect_ratio,
         dialogue_jcut=args.dialogue_jcut,
+        shot_guard=args.shot_guard,
     ), ensure_ascii=False))
 
 
