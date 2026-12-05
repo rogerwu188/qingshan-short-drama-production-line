@@ -71,6 +71,21 @@ def finalization_receipt(receipt_dir: Path, task: dict, batch: dict) -> Path | N
     return path if ok else None
 
 
+def batch_gate_needs_finalization(task: dict) -> bool:
+    """True when the submitter's whole-batch prompt gate (episode_prompt_batch_gate, the exact check it runs) refuses
+    this task for want of a reviewed finalization receipt -- the final prompt is not the batch-reviewed text.  Any
+    other gate outcome is not this tool's business (the submitter reports it as before)."""
+    try:
+        from tools.episode_prompt_batch_gate import require_generation_batch  # noqa: PLC0415
+        probe = {k: v for k, v in task.items() if k != "prompt_batch_finalization"}
+        require_generation_batch(probe, ENGINE, artifact_kind="keyframe_prompt")
+    except ValueError as exc:
+        return "FINAL_PROMPT_NOT_BOUND_TO_BATCH" in str(exc)
+    except Exception:  # noqa: BLE001 - a gate that cannot run here decides nothing here
+        return False
+    return False
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--episode", required=True)
@@ -100,6 +115,22 @@ def main(argv=None) -> int:
     for task in manifest.get("tasks") or []:
         key, shot = task.get("task_key"), task.get("shot_id")
         if not prd.binding_required(task):
+            # No request-review binding before E14, but the submitter's whole-batch prompt gate still requires a
+            # prompt that is not the batch-reviewed text to carry a reviewed finalization receipt.  An S6 own
+            # keyframe written after registration (a hard continuation switched to its own start, 焚骨宴 E02
+            # 2026-12-05) failed the paid submit with FINAL_PROMPT_NOT_BOUND_TO_BATCH because the receipt was never
+            # attached here and S5 never asked for the incremental review.  Attach it / report it unreviewed.
+            prompt_path = resolve(task["prompt_file"])
+            on_disk = prompt_path.is_file() and sha(prompt_path) == task.get("prompt_sha256")
+            if on_disk and batch_gate_needs_finalization(task):
+                receipt = finalization_receipt(receipt_dir, task, batch)
+                if receipt is None:
+                    task.pop("prompt_batch_finalization", None)
+                    out["left_unstamped"].append({"task_key": key, "shot_id": shot,
+                                                  "reason": "PROMPT_NOT_THE_REVIEWED_ONE"})
+                    continue
+                task["prompt_batch_finalization"] = {"path": portable(receipt), "sha256": sha(receipt)}
+                out["finalization_attached"].append(key)
             out["left_unstamped"].append({"task_key": key, "reason": "BINDING_NOT_REQUIRED"})
             continue
         prompt_path = resolve(task["prompt_file"])
