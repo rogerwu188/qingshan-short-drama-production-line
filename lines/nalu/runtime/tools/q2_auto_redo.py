@@ -41,6 +41,8 @@ from typing import Any, Callable
 #: mirrors vlm_review_protocol.VLM_OBJECTIVE_FAILURES.
 VLM_QUESTION_FAILURES = {
     "action_roles_as_planned": "role_reversed",
+    # 焚骨宴 E01/E02 (2026-12-05): a written action (the offered basin, the entrance, the blow) never happened
+    "planned_actions_happen": "beat_missing",
     "no_person_outside_declared_cast": "invented_person",
     # line owner 2026-11-24 (JA E11, device ...1485): a disembodied off-screen hand shaking a character's hand
     "no_offscreen_limb_reaching_in": "invented_person",
@@ -54,7 +56,11 @@ VLM_FAILURES = tuple(dict.fromkeys(VLM_QUESTION_FAILURES.values()))
 #: face (2026-11-19, video_q2_builder.wrong_face_verdict) > the VLM plan failures (2026-11-23) > speaker framing >
 #: push-in
 FAILURE_PRIORITY = ("letterbox", "face_count", "wrong_face", "invented_person", "role_reversed", "wrong_location",
-                    "anachronism", "silent_speech", "extra_speech", "skin_sheen", "speaker_framing", "push_in")
+                    "anachronism", "silent_speech", "extra_speech", "skin_sheen", "speaker_framing", "push_in",
+                    "beat_missing")
+#: a unit whose only failure is a skipped planned action is redone at most up to this many credits per episode
+#: (owner cost rule 2026-12-05: cost-neutral or <= 10 credits an episode); other failures keep their own rule
+BEAT_REDO_EPISODE_CREDITS = 10
 #: technical failures measured on the decoded clip itself: redo-eligible in every render style and also when
 #: CAMERA_GRAMMAR_V1 is off (the InsightFace failures are not).  ``silent_speech`` (line owner 2026-11-24, KO E01
 #: 0:39 on device ...1437: a man talked with no sound): a voice the VAD hears in a unit with no scripted line --
@@ -67,7 +73,9 @@ STYLE_INDEPENDENT_FAILURES = TECHNICAL_FAILURES + VLM_FAILURES
 #: failures whose redo parks the start frame and generates the unit's own keyframe (nalu_pipeline.redo_switch_start_frames);
 #: a wrong face is usually inherited from the start frame, so it gets its own keyframe too -- and so are an invented
 #: person, a reversed role, the wrong place or a modern object (all visible in the opening frame H3 continues)
-NEW_START_FRAME_FAILURES = ("speaker_framing", "face_count", "wrong_face", *VLM_FAILURES)
+NEW_START_FRAME_FAILURES = ("speaker_framing", "face_count", "wrong_face",
+                            *(f for f in VLM_FAILURES if f != "beat_missing"))
+#: a skipped planned action is not in the opening frame: its redo keeps the start frame (video only, no keyframe)
 #: Q2 failures about WHO is on screen (an extra / duplicated person, a declared character with another face).  In a
 #: hard continuation (the start frame is the previous unit's real tail) these are usually inherited from that tail,
 #: so the one paid redo may switch the unit to its own keyframe (nalu_pipeline.redo_switch_start_frames, 2026-12-05
@@ -87,7 +95,7 @@ STATE_KEY = "q2_auto_redo"
 REDO_FINDINGS_FIELD = "h3_redo_findings"
 PROMPT_NOTES = {"push_in": "push_in", "silent_speech": "silent_speech", "extra_speech": "extra_speech",
                 "skin_sheen": "skin_sheen",
-                "invented_person": "invented_person"}
+                "invented_person": "invented_person", "beat_missing": "beat_missing"}
 
 
 def needs_own_keyframe(failures: list[str]) -> bool:
@@ -142,9 +150,16 @@ def objective_failures(prepare_row: dict[str, Any], *, technical_only: bool = Fa
     return [key for key in keys if ((prepare_row or {}).get(key) or {}).get("status") == "FAIL"]
 
 
+def beat_credits_spent(attempted: dict[str, Any] | None) -> int:
+    """Credits already spent this episode on redos whose only failure was a skipped planned action."""
+    return sum(int((row or {}).get("cost") or 0) for row in (attempted or {}).values()
+               if isinstance(row, dict) and list(row.get("failures") or []) == ["beat_missing"])
+
+
 def plan(prepare_rows: dict[str, dict[str, Any]], attempted: dict[str, Any], *, headroom: int | None,
          unit_cost: Callable[[str], int], unit_order: list[str] | None = None,
-         owner_accepted: dict[str, Any] | None = None, technical_only: bool = False) -> dict[str, Any]:
+         owner_accepted: dict[str, Any] | None = None, technical_only: bool = False,
+         beat_credit_cap: int | None = BEAT_REDO_EPISODE_CREDITS) -> dict[str, Any]:
     """Which units the engine redoes now.  Pure: no I/O.
 
     ``prepare_rows`` unit -> prepare.json row; ``attempted`` the wave-state ``q2_auto_redo`` map;
@@ -162,6 +177,7 @@ def plan(prepare_rows: dict[str, dict[str, Any]], attempted: dict[str, Any], *, 
     skipped: list[dict[str, Any]] = []
     spent = 0
     budget_stop = False
+    beat_left = None if beat_credit_cap is None else int(beat_credit_cap) - beat_credits_spent(attempted)
     for _, _, uid, failed in candidates:
         if uid in (attempted or {}):
             skipped.append({"unit_id": uid, "failures": failed, "reason": "ALREADY_REDONE_ONCE"})
@@ -171,6 +187,10 @@ def plan(prepare_rows: dict[str, dict[str, Any]], attempted: dict[str, Any], *, 
                             "order_seq": (owner_accepted or {})[uid]})
             continue
         cost = int(unit_cost(uid))
+        if failed == ["beat_missing"] and beat_left is not None and cost > beat_left:
+            skipped.append({"unit_id": uid, "failures": failed, "reason": "BEAT_REDO_EPISODE_CAP", "cost": cost,
+                            "cap_left": beat_left})
+            continue
         if headroom is None:
             skipped.append({"unit_id": uid, "failures": failed, "reason": "BUDGET_HEADROOM_UNKNOWN", "cost": cost})
             continue
@@ -179,6 +199,8 @@ def plan(prepare_rows: dict[str, dict[str, Any]], attempted: dict[str, Any], *, 
             skipped.append({"unit_id": uid, "failures": failed, "reason": "BUDGET_HEADROOM_SHORT", "cost": cost})
             continue
         spent += cost
+        if failed == ["beat_missing"] and beat_left is not None:
+            beat_left -= cost
         selected.append({"unit_id": uid, "failures": failed, "cost": cost,
                          "failed_clip_sha256": (prepare_rows.get(uid) or {}).get("media_sha256")})
     return {"selected": selected, "skipped": skipped, "planned_credits": spent, "headroom": headroom}

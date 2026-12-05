@@ -1419,6 +1419,14 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
         if len(marked) > 1:
             advisories.append(f"PUSH_IN_EXTRA_MARK:{scene_id}:{len(marked)}")
         target = marked[:1] or [i for i in idx if beat_role(shots[i]) == "TURN" and speaking(shots[i])][:1]
+        push_target = target
+        if not push_target:
+            # 焚骨宴 E02 (2026-12-05): no hardest-line mark and no TURN line in any of the four scenes -> no push at
+            # all, a fully locked-off episode ("对白时静止长镜头不切").  The scene's one push then goes to the same
+            # line the coverage mix keeps as the hardest (REVEAL / PAYOFF / ATTACK), else the scene's longest line.
+            hardest = _hardest_index(shots, idx)
+            longest = sorted((i for i in idx if speaking(shots[i])), key=lambda i: -len(dialogue_text(shots[i])))
+            push_target = [hardest] if hardest is not None else longest[:1]
         already = any(is_push_in(_camera_plan(shots[i])) for i in idx)
         if not already:
             # a push-in the writer / screenplay compiler already authored on a line is the scene's one push: mark it
@@ -1467,8 +1475,8 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
             if hardest is not None:
                 keep.add(hardest)
             _apply_coverage_mix(out, shots, idx, people, applied, advisories, keep=keep)
-        if target and not moved and not already:
-            _apply_push(shots[target[0]], applied)
+        if push_target and not moved and not already:
+            _apply_push(shots[push_target[0]], applied)
         elif len(idx) >= 3 and not marked and not moved and not already:
             advisories.append(f"PUSH_IN_UNMARKED:{scene_id}")
     evidence = _apply_evidence_inserts(shots, applied)

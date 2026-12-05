@@ -113,10 +113,18 @@ def parse_prop_states(text: str) -> list[dict[str, str]]:
     return rows
 
 
+#: 靠 as a place word, not a lean: 靠门 / 靠窗 / 最靠里 / 靠近 = near the door, by the window, innermost (焚骨宴 E02
+#: 2026-12-05: 「众人身后靠门」 became "Ashi stays leaning" for a chunk in which she walks to the bed)
+NEAR_NOT_LEAN = re.compile(r"靠(?!着|在|墙|柱|椅背|枕|引枕|门框|榻背|床头)")
+
+
 def posture_of(text: str) -> str:
     text = str(text or "")
     for word, posture in POSTURE_WORDS:
-        if word in text[:6]:
+        head = text[:6]
+        if word == "靠" and not NEAR_NOT_LEAN.sub("", head).count("靠"):
+            continue
+        if word in head:
             return posture
     return ""
 

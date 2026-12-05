@@ -433,6 +433,19 @@ QUESTIONNAIRES: dict[str, dict[str, dict[str, Any]]] = {
                         "prop) or the named prop is a different object; write who does what to whom and who holds "
                         "which prop in the observation.  NOT_APPLICABLE when no shot declares an action on "
                         "someone or a named prop."},
+        # 焚骨宴 E01 / E02 (2026-12-05): the final review's top finding was a planned action that never happened
+        # (the offered basin, the entrance, the blow); the handoff question above is about end states, so a clip
+        # that played the lines and skipped the action passed.  A FAIL is redone once (q2_auto_redo "beat_missing",
+        # same start frame, a per-episode credit cap).
+        "planned_actions_happen": {
+            "enum": PFN, "maps_to": ["ACTION-SHOT-DESIGN-AND-STATE-HANDOFF"],
+            "question": "Does every written action in expectations.action_roles (an action text that is more than "
+                        "'X 对 Y 说出「…」', i.e. more than a spoken line) visibly happen in the clip -- an object "
+                        "offered or handed over, someone entering or walking to a place, a blow, a blow-out, a "
+                        "push?  Judge only whether the action itself happens on screen, not how precisely it ends or "
+                        "its exact timing.  FAIL when a written action does not happen at all (the people only stand "
+                        "and talk where the action should be); name the shot_id and the missing action in the "
+                        "observation.  NOT_APPLICABLE when every action_roles row is a spoken line."},
         "no_person_outside_declared_cast": {
             "enum": PF, "maps_to": ["ACTION-SHOT-DESIGN-AND-STATE-HANDOFF"],
             "question": "Are there people not in the declared cast?  FAIL when any person, face, hand or body "
@@ -487,6 +500,7 @@ QUESTIONNAIRES: dict[str, dict[str, dict[str, Any]]] = {
 #: anachronistic object -- not a matter of taste.
 VLM_OBJECTIVE_FAILURES = {
     "action_roles_as_planned": "role_reversed",
+    "planned_actions_happen": "beat_missing",
     "no_person_outside_declared_cast": "invented_person",
     "no_offscreen_limb_reaching_in": "invented_person",
     "location_matches_scene": "wrong_location",
