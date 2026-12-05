@@ -9161,9 +9161,19 @@ def record_start_frames_as_submitted(ctx: Ctx) -> dict[str, dict[str, Any]]:
     for idx, uid in enumerate(order):
         prev = order[idx - 1] if idx > 0 else None
         tail = tails / f"{prev}.png" if prev else None
+        clip = ctx.p.video_media / f"{uid}.mp4"
+        if tail is not None and not tail.is_file() and clip.is_file():
+            # the predecessor is being redone (its clip and tail parked) while this unit's clip stays on disk: the
+            # image this take opened on cannot have changed, so its row is kept as it was.  Dropping it here made
+            # the compiles of that window bind the predecessor's NEXT tail as this unit's start frame, and the
+            # action-role review was requested against that tail while the video task kept its own keyframe
+            # (cluster-2 焚骨宴 E03 VU-002, 2026-12-05: Q1_ACTION_ROLE_VERIFICATION_MISSING after an ARE PASS)
+            old = previous.get(uid) if isinstance(previous.get(uid), dict) else {}
+            if old.get("reference_sha256") and old.get("clip_sha256") == sha256_file(clip):
+                rows[uid] = dict(old)
+            continue
         if tail is None or not tail.is_file():
             continue
-        clip = ctx.p.video_media / f"{uid}.mp4"
         if not clip.is_file():
             continue  # parked for a redo: its next submission decides afresh
         clip_sha = sha256_file(clip)
@@ -9993,6 +10003,11 @@ def s6_compile(ctx: Ctx, *, ready_units=None) -> StageResult:
     rebuild immediately followed by the 6.1 rebuild of the same wave, or a re-entry of an unchanged wave.
     The compile's own report is still what every later gate reads; a miss (any input or output changed, any
     non-PASS compile, NALU_S6_COMPILE_CACHE=0) runs the compile exactly as before."""
+    # every S6 compile binds the start frames the bound takes actually opened on: the ARE start-frame rebuild and the
+    # own-keyframe re-plan ran before 6.1 refreshed ``start_frame_as_submitted``, so their contracts could name a
+    # different start frame than the 6.1 compile, and a review was asked about media no task would use
+    # (cluster-2 焚骨宴 E03 VU-002, 2026-12-05)
+    record_start_frames_as_submitted(ctx)
     argv = s2_argv(ctx, with_keyframes=True, ready_units=ready_units)
     logs = getattr(ctx.p, "logs", None)
     cache_path = Path(logs) / S6_COMPILE_CACHE_NAME if logs else None
@@ -10638,6 +10653,21 @@ def are_units_without_start_frame_media(ctx: Ctx, units: list[str]) -> list[str]
     return sorted(set(out))
 
 
+def are_start_frame_shas(ctx: Ctx, units: list[str]) -> dict[str, str]:
+    """unit -> sha256 of the start frame its start-frame semantic contract binds now (the image the compiled video
+    task opens on: build_nalu_preproduction takes the contract and the task's first reference from the same anchor
+    plan); units without an image on disk are left out."""
+    anchors = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_ANCHOR_PLAN_V1.json", {}) or {}
+    contracts = {str(row.get("unit_id")): (row.get("start_frame_semantic_contract") or {})
+                 for row in anchors.get("units") or []}
+    out: dict[str, str] = {}
+    for uid in units:
+        ref = (contracts.get(uid) or {}).get("reference_path")
+        if ref and Path(str(ref)).is_file():
+            out[uid] = sha256_file(Path(str(ref)))
+    return out
+
+
 def s6_action_role_evidence(ctx: Ctx, res: StageResult, units: list[str] | None) -> dict[str, Any]:
     """S6.are — exact-output action-role verification of every start frame in scope.
 
@@ -10689,9 +10719,14 @@ def s6_action_role_evidence(ctx: Ctx, res: StageResult, units: list[str] | None)
         detail["reason"] = ("the start-frame contract binds no existing image for these units yet; "
                             "no review is requested for media that does not exist")
         return detail
-    review_path, review = latest_submitted_review(ctx, "action_role")
-    covered = {row.get("item_id") for row in (review.get("items") or [])} if review_path else set()
-    if review_path is not None and set(needing) <= covered:
+    # Only an answer about the start frame the task opens on NOW may write a receipt: the newest review of the kind
+    # can be about other bytes (an own-keyframe switch or a tail rejection changed the selected start frame), and
+    # writing from it replaced a current receipt with one bound to a different image (焚骨宴 E03 VU-002).
+    shas = are_start_frame_shas(ctx, needing)
+    review_path, _covered, missing = merge_review_answers(ctx, "action_role", needing, expected_sha=shas)
+    detail["answers_for_current_start_frame"] = {"covered": sorted(set(needing) - set(missing)),
+                                                 "missing": missing}
+    if review_path is not None and not missing:
         write_step = qa_run(ctx, [ACTION_ROLE_EVIDENCE, "write", "--episode", ctx.episode,
                                   "--review", review_path], name="s6_are_write_receipts")
         res.steps.append(write_step)
@@ -10707,6 +10742,8 @@ def s6_action_role_evidence(ctx: Ctx, res: StageResult, units: list[str] | None)
             detail["status"] = PASS
             return detail
         needing = still
+    else:
+        needing = missing or needing
     detail.update(request_review(ctx, res, "action_role", sub_stage="S6.are", items=needing,
                                  note="exact-output action-role verification of the start frame "
                                       "(initiator / target / prop ownership) required by the "
@@ -11447,6 +11484,33 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
     rebuilt = s6_compile(ctx, ready_units=ready_units)
     res.steps.extend(rebuilt.steps)
     res.receipts = list(rebuilt.receipts)
+    # 6.1b the 6.0 verdict holds only for the start frames the contract bound THEN.  When this compile selected a
+    # different start frame for a unit in scope (own-keyframe switch, tail rejection, as-submitted image), its
+    # receipt is bound to other bytes: build_nalu_preproduction embeds no receipt and the preflight fails
+    # Q1_ACTION_ROLE_VERIFICATION_MISSING.  Re-check against the rebuilt contract and ask about the selected image
+    # instead of reporting PASS for evidence about another one (焚骨宴 E03 VU-002, 2026-12-05).
+    if rebuilt.status == PASS and are.get("status") == PASS:
+        recheck = qa_run(ctx, [ACTION_ROLE_EVIDENCE, "verify", "--episode", ctx.episode,
+                               *(["--units", json.dumps(sorted(ready_units))] if ready_units else [])],
+                         name="s6_are_verify_after_rebuild")
+        res.steps.append(recheck)
+        recheck_report = qa_json(recheck)
+        stale = sorted(set((recheck_report.get("missing") or []) + (recheck_report.get("failing") or [])))
+        if stale:
+            ctx.say("-- S6.are: the rebuild selected a different start frame for " + ",".join(stale)
+                    + "; action-role evidence re-checked against it")
+            are = s6_action_role_evidence(ctx, res, stale)
+            are["start_frame_changed_by_rebuild"] = stale
+            res.details["action_role_evidence"] = are
+            if are.get("status") != PASS:
+                if not res.status or res.status == PASS:
+                    res.status = are.get("status") or BLOCKED
+                    res.blockers.extend(are.get("blockers") or [])
+                return res
+            # receipts rewritten from an answer about the selected image: compile again so the task embeds them
+            rebuilt = s6_compile(ctx, ready_units=ready_units)
+            res.steps.extend(rebuilt.steps)
+            res.receipts = list(rebuilt.receipts)
     report = read_json(p.preprod_report, {}) or {}
     inner = {row.get("stage"): row.get("status") for row in (report.get("stages") or [])}
     res.details.update({

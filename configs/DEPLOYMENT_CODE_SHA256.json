@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2725,
+  "file_count": 2727,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -917,7 +917,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "7694bb5b3ce1e7b92c2ec970c530481e56b5d0788fc06aee1797328b83289b3a"
+      "sha256": "b040913f3dfe9edd708b7bdf9ef527fb7d209b466599362d6b6f8e3a93b94069"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -7808,6 +7808,10 @@
       "sha256": "fe643ecb0aaae5814b9add16477fe94b43aabc26fc0fc22a9445e9df2cbc25c4"
     },
     {
+      "path": "tools/tests/test_canonical_start_frame_follows_wave.py",
+      "sha256": "93dc32c9b3021c508af68f31de976e3e48db69f252d84670a1255485ae306575"
+    },
+    {
       "path": "tools/tests/test_canonical_writer_dispatcher.py",
       "sha256": "1d1bd0116f708a92dea53159c57aa04bb642c7c5fee841cea7ce12077bbb86e7"
     },
@@ -10050,6 +10054,10 @@
     {
       "path": "tools/tests/test_stamp_reviewed_video_requests.py",
       "sha256": "36cc79001d7457e84ed7e2c1dff45cc574e7b660265a4eec4761316ca44c106c"
+    },
+    {
+      "path": "tools/tests/test_start_frame_bound_review_media.py",
+      "sha256": "71d629a3cd369164cc182c21c2e49f5065416a34b930fad0926cbf9f3751e4f9"
     },
     {
       "path": "tools/tests/test_start_frame_contract_tail_media.py",
