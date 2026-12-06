@@ -739,9 +739,18 @@ class ChunkPrompt:
             # 9 s of locked-off wide across a chunk boundary).  The push starts from the inherited framing.
             parts.append(f"[Shot 1] The shot begins exactly on <Picture 1> from its camera position, then the camera "
                          f"pushes in slowly and steadily toward a {sh['framing']}{room}.")
+        elif index == 1 and sh.get("tail_start") and sh.get("pov"):
+            # a continuation chunk whose first shot is an author's point-of-view insert: it opens on the inherited
+            # tail frame, then goes in to the insert.  "keeps its camera position and framing" dropped the insert
+            # entirely (焚骨宴 E05 VU-010 2026-12-06: the token on the desk edge under the marquis's fingertips
+            # never reached H3 -- the shot only held the previous medium composition and the ambience).
+            parts.append(f"[Shot 1] The shot begins exactly on <Picture 1> from its camera position, then the camera "
+                         f"moves straight in to a {sh['framing']}{room}.")
         elif index == 1 and sh.get("tail_start"):
-            parts.append(f"[Shot 1] The shot begins exactly on <Picture 1> and keeps its camera position and "
-                         f"framing{room}.")
+            # opens on the previous chunk's tail frame from the same camera position, but the shot is still named
+            # (its scale and who is in it), as every other first shot is; the body carries its action and lines
+            parts.append(f"[Shot 1] The shot begins exactly on <Picture 1> from its camera position, a static "
+                         f"{sh['framing']}{room}.")
         elif index == 1:
             parts.append(f"[Shot 1] The shot begins exactly on <Picture 1>, {_move(sh)} {sh['framing']}{room}.")
         elif sh.get("time_cut") is not None:
@@ -1537,7 +1546,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             cam.get("motion_family") or "").upper() in ("PUSH_IN", "SLOW_PUSH")
         cp.shots.append({"start": float(starts[i]), "framing": framing, "plate": plate,
                          "people": in_shot + room_people,
-                         "push": push and not pov, "tail_start": i == 0 and bool(block.get("opens_on_previous_tail")),
+                         "push": push and not pov, "pov": pov, "tail_start": i == 0 and bool(block.get("opens_on_previous_tail")),
                          "time_cut": (block.get("time_cuts") or {}).get(shot_ids[i] if i < len(shot_ids) else "")
                          if shot_ids and i and shot_ids[i] in (block.get("time_cuts") or {}) else None,
                          "body": [b for b in body if b]})
