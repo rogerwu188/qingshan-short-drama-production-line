@@ -939,6 +939,10 @@ def _owner_led(cast: Any, cid: str, text: str) -> str:
     return f"{cast.name(cid)}{text}"
 
 
+#: a point-of-view insert that shows the seer's own reflection (「铜镜里是她自己的新脸」): the seer is in that frame
+_SEER_REFLECTED = re.compile(r"(?:镜|倒影|映|水面).*(?:自己|她的脸|他的脸)|(?:自己|她|他)的?(?:脸|面容|样子).*(?:镜|倒影|映)")
+
+
 def _state_owner(cast: Any, text: str, default: str) -> str:
     """The character a state sentence is about: the one it opens with, else ``default``."""
     body = re.sub(r"^(?:收在动作中|动作进行中|承上一拍动作|承上一拍|开场)[：:]", "", _clean(text))
@@ -1939,6 +1943,16 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             for cid in participants:
                 if cid not in [v[0] for v in visible]:
                     visible.append((cid, "THREE_QUARTER_BUST"))
+            pov = sh.get("key_moment") if isinstance(sh.get("key_moment"), dict) else {}
+            pov = pov if pov.get("role") == "POV_INSERT" and not speaking else {}
+            if pov and subject == pov.get("seer") and visible == [] and _SEER_REFLECTED.search(_clean(pov.get("seen"))):
+                pov = {}  # the seer's own face in a mirror / water: the reflection is the seer (kept in frame)
+            if pov and subject and subject not in [v[0] for v in visible]:
+                # a point-of-view insert frames what the seer sees, never the seer: the frame's actor is whoever
+                # the seen description shows acting (侯爷右手指尖仍压在牌上 -> the marquis), else nobody -- the
+                # object is the subject (焚骨宴 E05 S03-13 2026-12-06: the observer 阿拾 became the actor of a frame
+                # showing only the marquis's fingertips, and the keyframe builder refused the absent actor)
+                subject = visible[0][0] if visible else ""
             if not visible and subject:
                 visible.append((subject, "FRONT_FACE_VISIBLE"))
             authored = dict(sh.get("perf") or {}) if speaking and not offscreen_speaker else {}
@@ -2137,6 +2151,14 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 role["primary_actor"] = cast.name(subject) if subject != speaker else (
                     cast.name(visible[0][0]) if visible else "")
                 role["primary_actor_id"] = subject if subject != speaker else (visible[0][0] if visible else "")
+            if pov and not subject:
+                # an object-only insert: the prop it shows is the frame's subject, no character acts in it
+                pov_prop = (prop_by_name(_clean(pov.get("prop"))) if _clean(pov.get("prop")) else "") or (
+                    shot_props[0]["prop_id"] if shot_props else "")
+                role.update({"primary_actor": _clean((prop_rows.get(pov_prop) or {}).get("name")) if pov_prop
+                             else "环境本身（无人物空镜）",
+                             "primary_actor_kind": "PROP" if pov_prop else "ENVIRONMENT",
+                             **({"primary_actor_entity_id": pov_prop} if pov_prop else {})})
             actor = role["primary_actor_id"]
             touch_partner = ""
             if _contact(" ".join(action_texts)):
