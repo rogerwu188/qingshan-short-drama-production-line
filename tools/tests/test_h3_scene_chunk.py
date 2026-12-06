@@ -564,3 +564,53 @@ class RenderedSpaceAndReactionTest(unittest.TestCase):
         text = self._render_first_chunk(contract)
         self.assertNotIn("everyone at the table", text)
         self.assertRegex(text, r"of [^.\n]+, [^.\n]+ and [^.\n]+")
+
+
+class ContinuationFirstShotTest(unittest.TestCase):
+    """焚骨宴 E05 VU-010 (2026-12-06): a continuation chunk opens on the previous chunk's tail frame, and its first
+    shot -- an author's POV_INSERT of the token on the desk edge -- rendered as "keeps its camera position and
+    framing" with only "Nobody speaks": the insert never reached H3.  A chunk's first shot always carries its own
+    content, whether or not it chains from a tail frame."""
+
+    def _cp(self):
+        return hc.ChunkPrompt(duration=12, look="look", setting="room", time_light="day", language="zh")
+
+    def test_tail_start_pov_insert_goes_in_to_the_insert(self):
+        sh = {"start": 0.0, "framing": "close point-of-view insert of half of an ebony token on the desk edge, the "
+              "marquis's right fingertips pressing on it", "plate": 4, "people": [], "push": False, "pov": True,
+              "tail_start": True, "time_cut": None, "body": ["Nobody speaks; only the room is heard"]}
+        text = self._cp()._shot(1, sh)
+        self.assertTrue(text.startswith("[Shot 1] The shot begins exactly on <Picture 1>"))
+        self.assertIn("ebony token on the desk edge", text)
+        self.assertIn("fingertips pressing on it", text)
+        self.assertIn("moves straight in to a close point-of-view insert", text)
+        self.assertNotIn("keeps its camera position and framing", text)
+
+    def test_tail_start_ordinary_shot_is_still_named(self):
+        sh = {"start": 0.0, "framing": "medium shot of Ashi", "plate": 1, "people": ["CHAR-A"], "push": False,
+              "pov": False, "tail_start": True, "time_cut": None, "body": ["Ashi sets the jar down"]}
+        text = self._cp()._shot(1, sh)
+        self.assertIn("from its camera position, a static medium shot of Ashi, the same room as <Picture 1>.", text)
+        self.assertIn("Ashi sets the jar down.", text)
+
+    def test_tail_start_push_and_fresh_chunk_unchanged(self):
+        push = {"start": 0.0, "framing": "close-up of Ashi", "plate": None, "push": True, "pov": False,
+                "tail_start": True, "time_cut": None, "body": []}
+        self.assertIn("pushes in slowly and steadily toward a close-up of Ashi", self._cp()._shot(1, push))
+        fresh = dict(push, push=False, tail_start=False)
+        self.assertEqual(self._cp()._shot(1, fresh),
+                         "[Shot 1] The shot begins exactly on <Picture 1>, a static close-up of Ashi.")
+
+    def test_rendered_continuation_chunks_name_their_first_shot(self):
+        out = compiled()
+        eng = out["eng"]
+        cfg = sl.arm_config(FIXTURE, FIXTURE / "none")
+        rows = hc.plan_chunks(out["contract"]["shots"])
+        tails = [r for r in rows if r["opens_on_previous_tail"]]
+        self.assertTrue(tails)
+        for row in tails:
+            unit, plan, _ = sl.lab_chunk_unit(out["contract"], row, cfg, eng["english_schema"])
+            text, _ = eng["renderer"].render_h3_prompt(unit, plan)
+            first = re.search(r"^\[Shot 1\][^\n]*", text, re.M).group(0)
+            self.assertNotIn("keeps its camera position and framing", first)
+            self.assertRegex(first, r"(?:a static|toward a|in to a) \S")
