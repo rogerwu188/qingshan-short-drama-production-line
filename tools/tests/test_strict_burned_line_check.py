@@ -461,13 +461,18 @@ class DetectorTest(unittest.TestCase):
         res = br.detect(Path("c.mp4"), frames=_frames(n), ocr=_band_ocr([False] * n), suspect_ocr=_whole(garbled))
         self.assertEqual(res["status"], "BURNED")
         self.assertEqual({h["kind"] for h in res["hits"]}, {"GARBLED"})
-        placard = [[(quad(260, 400, 458, 1000), "樸花美娇", 0.81)]] * n              # vertical, mid-frame, 198 px
+        placard = [[(quad(260, 800, 458, 1100), "樸花美娇", 0.81)]] * n              # vertical, in the band, 198 px
         res = br.detect(Path("c.mp4"), frames=_frames(n), ocr=_band_ocr([False] * n), suspect_ocr=_whole(placard))
         self.assertEqual((res["status"], res["hits"][0].get("vertical")), ("BURNED", True))
-        line = [[(quad(40, 300, 300, 340), "看上你吗", 0.93)]] * n                     # off-centre copy of the line
+        line = [[(quad(40, 900, 300, 940), "看上你吗", 0.93)]] * n                     # off-centre copy of the line
         res = br.detect(Path("c.mp4"), frames=_frames(n), ocr=_band_ocr([False] * n), suspect_ocr=_whole(line),
                         lines=[ZH])
         self.assertEqual(res["hits"][0]["kind"], "LINE_MATCH")
+        # owner 2026-11-30 / 2026-12-06 (焚骨宴 E05 VU-004): the same placard ABOVE the band is a sign -- a note only
+        sign = [[(quad(260, 60, 458, 300), "樸花美娇", 0.81)]] * n
+        res = br.detect(Path("c.mp4"), frames=_frames(n), ocr=_band_ocr([False] * n), suspect_ocr=_whole(sign))
+        self.assertEqual((res["status"], res["hits"]), ("CLEAN", []))
+        self.assertEqual(res["outside_band_text"][0]["text"], "樸花美娇")
 
     def test_whole_frame_pass_keeps_false_positives_out(self):
         n = 4

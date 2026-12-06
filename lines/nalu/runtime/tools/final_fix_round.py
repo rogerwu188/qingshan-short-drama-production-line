@@ -805,6 +805,22 @@ _SHEEN_CONFIRMING = ("QA_CHECKLIST_REVIEWER", "GEMINI_CONFIRMED", "REVIEW_PROBLE
                      PROCESSING_SOURCE)
 
 
+#: owner 2026-11-30 / 2026-12-06 (焚骨宴 E05 VU-004): text outside our subtitle band (signs, plaques, set dressing,
+#: props -- even garbled) is not a burn: never a paid redo, an owner redo or a release hold, only a recorded note
+OUTSIDE_BAND_TEXT = "OUTSIDE_SUBTITLE_BAND"
+
+
+def not_a_caption_burn(f: dict[str, Any]) -> bool:
+    """A burned-text finding / suspect that is a prop's or the set's writing: measured outside our subtitle band,
+    or classified PROP_TEXT by its reviewer (``text_class`` / wording).  Pure."""
+    if not isinstance(f, dict):
+        return False
+    sus = f.get("suspect") if isinstance(f.get("suspect"), dict) else {}
+    if f.get("outside_subtitle_band") or sus.get("outside_subtitle_band"):
+        return True
+    return reviewer_text_class(f) == PROP_TEXT
+
+
 def owner_redo_reason(f: dict[str, Any], *, sheen_confirmed: bool) -> str | None:
     """Why the owner rule (2026-12-04) makes this finding a must-redo of its unit, or None.  Pure."""
     kind, source = f.get("kind"), str(f.get("source") or "")
@@ -862,6 +878,11 @@ def mark_owner_redo(mapped: list[dict[str, Any]], accepted_burns: Iterable[str] 
     accepted = accepted_burn_units(mapped, accepted_burns)
     out = []
     for f in mapped:
+        if f.get("kind") == "BURNED_TEXT" and not f.get("processing_kind") and not_a_caption_burn(f):
+            out.append({**f, "class": RECORD, "severity": "P3", "trigger": False, "owner_redo": None,
+                        OUTSIDE_BAND_TEXT.lower(): True,
+                        "note": "text on a prop / sign / the set, outside our subtitle band: recorded only, no redo"})
+            continue
         if f.get("kind") == "BURNED_TEXT" and str(f.get("unit_id") or "") in accepted \
                 and f.get("source") not in (S6_SOURCE,) and not f.get("processing_kind") \
                 and f.get("rerouted_from") != "PROCESSING_ARTIFACT":
@@ -1015,7 +1036,8 @@ def s6_unresolved_findings(rows: Any) -> list[dict[str, Any]]:
                   and not any(v.startswith("REJECT") for v in verdicts))
         suppressed = suppressed or chunk_off or within
         stacks = in_band and not suppressed and not sheet
-        out.append({"source": S6_SOURCE, "item": "QA-REFERENCE-SHEET-LEAK" if sheet else "QA-BURNED-TEXT",
+        outside = not in_band and not sheet and not row.get("residual_text_band_unknown")
+        out.append({**({"outside_subtitle_band": True} if outside else {}), "source": S6_SOURCE, "item": "QA-REFERENCE-SHEET-LEAK" if sheet else "QA-BURNED-TEXT",
                     "unit_id": str(row["unit_id"]),
                     "severity": "P0" if sheet else "P1" if stacks else "P2",
                     "kind_hint": "REFERENCE_SHEET_LEAK" if sheet else "BURNED_TEXT",
@@ -2022,6 +2044,9 @@ def hits_text_class(hits: list[dict[str, Any]] | None, *, declared_prop: bool = 
     rows = [h for h in hits or [] if isinstance(h, dict)]
     if not rows:
         return ""
+    ys = [_num(h.get("y_centre")) for h in rows]
+    if all(y is not None and not (0.55 <= y <= 0.95) for y in ys):
+        return OUTSIDE_BAND_TEXT  # owner 2026-11-30 / 2026-12-06: outside our subtitle band = not a caption burn
     for h in rows:
         if h.get("pass") != "WHOLE_FRAME" or str(h.get("kind") or "").upper() == "LINE_MATCH":
             return CAPTION_TEXT
@@ -2041,6 +2066,8 @@ def prop_text_decision(det_class: str, reviewer_classes: Iterable[str]) -> bool:
     unless a reviewer explicitly called it a caption / overlay; unknown geometry follows the reviewer's PROP_TEXT
     (only when no reviewer called it otherwise)."""
     classes = [c for c in reviewer_classes if c]
+    if det_class == OUTSIDE_BAND_TEXT:
+        return True
     if det_class == CAPTION_TEXT:
         return False
     if any(c in (CAPTION_TEXT, OVERLAY_TEXT) for c in classes):
@@ -2174,6 +2201,9 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
             how = burn_acceptance({"strict_burn_verdicts": unit_verdicts})
         if not how and r.get("kind") == "BURNED_TEXT" and uid in partial_units:
             how = BURN_ACCEPTED_PARTIAL
+        if not how and r.get("kind") == "BURNED_TEXT" and (not_a_caption_burn(r) or not_a_caption_burn(src)):
+            how = OUTSIDE_BAND_TEXT if (r.get("outside_subtitle_band") or (src or {}).get("outside_subtitle_band")) \
+                else PROP_TEXT
         if not how and r.get("kind") == "BURNED_TEXT" and prop_of(uid, r, src):
             how = PROP_TEXT
         removed = uid in set(map(str, text_removed or ()))
@@ -2200,6 +2230,8 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
             # SCENE_CHUNK option A: the chunk's own correct dialogue captions (our subtitles are off there)
             if not how and uid in set(map(str, captions_off or ())) and parts_partial(sus.get("text"), uid):
                 how = CHUNK_CAPTIONS_OFF
+            if not how and sus.get("outside_subtitle_band"):
+                how = OUTSIDE_BAND_TEXT
             if not how and prop_of(uid, row, sus):
                 how = PROP_TEXT
             burns.append({"kind": "BURNED_TEXT", "window": w, "text": sus.get("text"), "where": sus.get("where"),
@@ -2234,10 +2266,13 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
                  "note": ("H3 burned a verbatim part of the unit's line next to our full subtitle (kept)"
                           if b["accepted"] == BURN_ACCEPTED_PARTIAL else
                           "writing on a prop in the scene, not a caption" if b["accepted"] == PROP_TEXT else
+                          "text on a sign / prop / the set outside our subtitle band (recorded only, owner 2026-11-30)"
+                          if b["accepted"] == OUTSIDE_BAND_TEXT else
                           "H3 burned the unit's dialogue as captions (correct text); our subtitles are off for the "
                           "whole unit / chunk" if b["accepted"] == CHUNK_CAPTIONS_OFF else
                           "the burned line is exactly our line (our duplicate dropped)")}
-                for b in burns if b.get("accepted") in (BURN_ACCEPTED_PARTIAL, PROP_TEXT, CHUNK_CAPTIONS_OFF)]
+                for b in burns if b.get("accepted") in (BURN_ACCEPTED_PARTIAL, PROP_TEXT, CHUNK_CAPTIONS_OFF,
+                                                        OUTSIDE_BAND_TEXT)]
     return {"runtime": runtime, "unresolved_burns": burns, "stray_voices": stray, "plan_no_units": no_units,
             "accepted_cosmetic": accepted,
             "silent_mouths": mouths, "plan_not_in_cut": missing,
