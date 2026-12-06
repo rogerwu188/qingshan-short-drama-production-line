@@ -500,3 +500,95 @@ def test_codex_start_prompt_and_revise_message_route_the_writer(env, monkeypatch
                                                                           "writer_model": "codex"}}))
     assert cp.writer_section(EP) == ""
     assert "opus_screenplay_writer" not in cp.revise_message(cp.INTEGRITY_REVISE_MESSAGE, EP)
+
+
+# ------------------------------------------------------------------ E05 2026-12-06 cost review: revisions voided
+_USAGE = {"input_tokens": 20000, "cache_read_input_tokens": 49000, "output_tokens": 1500}
+
+
+def test_the_revision_cap_is_sized_to_the_script_plus_thinking():
+    small = w.revise_max_tokens("短" * 100)
+    assert small == w.DEFAULTS["revise_max_tokens"]                     # the floor
+    script = "剧" * 20000                                                # ~23k tokens of current files
+    cap = w.revise_max_tokens(script)
+    need = (w.estimate_tokens(script) + w.DEFAULTS["revise_thinking_tokens"]) * 1.25
+    assert cap >= need and cap % 1000 == 0 and cap > 32000
+    assert w.revise_max_tokens("剧" * 200000) == w.DEFAULTS["max_tokens_ceiling"]
+
+
+def test_a_cut_off_revision_with_file_text_is_continued_not_discarded(env):
+    _write(env, Recorder(_response(_files_text())))
+    _pipeline_state(env["runtime"])
+    patch = _scene_patch("白桃把战神令拍在扶手上。")
+    cut = len(patch) // 2
+    post = Recorder(_response(patch[:cut], stop="max_tokens", usage=_USAGE),
+                    _response(patch[cut:], usage=_USAGE))
+    out = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
+    assert out["status"] == "OK" and out["screenplay_delivery"] == "SCENES_PATCH", out
+    assert len(post.bodies) == 2
+    second = post.bodies[1]["messages"]
+    assert second[0]["content"][0]["text"] == post.bodies[0]["messages"][0]["content"][0]["text"]  # cached prefix
+    assert second[3]["role"] == "assistant" and second[3]["content"] == patch[:cut].rstrip()
+    assert "继续" in second[4]["content"]
+    assert out["max_tokens_recovery"] == [{"mode": "CONTINUE", "chars_before": cut,
+                                           "max_tokens": post.bodies[0]["max_tokens"], "recovered": True}]
+    assert "白桃把战神令拍在扶手上" in (env["scripts"] / f"{EP}_SCREENPLAY.md").read_text(encoding="utf-8")
+
+
+def test_a_revision_cut_off_in_thinking_is_asked_again_with_a_larger_cap(env):
+    _write(env, Recorder(_response(_files_text())))
+    _pipeline_state(env["runtime"])
+    patch = _scene_patch("白桃把战神令拍在扶手上。")
+    post = Recorder(_response("", stop="max_tokens", usage=_USAGE), _response(patch, usage=_USAGE))
+    out = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
+    assert out["status"] == "OK", out
+    assert post.bodies[1]["max_tokens"] == min(2 * post.bodies[0]["max_tokens"], w.DEFAULTS["max_tokens_ceiling"])
+    assert "思考里只做简短规划" in post.bodies[1]["messages"][2]["content"]
+    assert out["max_tokens_recovery"][0]["mode"] == "RETRY_LARGER_CAP"
+
+
+def test_a_second_cut_off_falls_back(env):
+    _write(env, Recorder(_response(_files_text())))
+    _pipeline_state(env["runtime"])
+    post = Recorder(_response("", stop="max_tokens", usage=_USAGE), _response("", stop="max_tokens", usage=_USAGE))
+    out = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
+    assert out["exit"] == w.EXIT_FALLBACK and out["reason"] == "STOP_REASON:max_tokens" and len(post.bodies) == 2
+
+
+def test_feedback_demands_reads_the_s1_findings(env):
+    _pipeline_state(env["runtime"])
+    fb = w.s1_feedback(ROOT, env["runtime"], EP)
+    demands = w.feedback_demands(fb)
+    assert "SCRIPT_TOO_LONG:146.5s>143.0s" in demands
+    assert any(d.startswith("TURN_GAP_TOO_LONG") for d in demands)
+    assert not any("SCENES_PATCH" in d for d in demands)
+    assert w.feedback_demands("交付：只输出改动\n- 其余三个文件：没改就不输出") == []
+
+
+def test_an_unchanged_screenplay_is_reasked_once_naming_what_must_change(env):
+    _write(env, Recorder(_response(_files_text())))
+    _pipeline_state(env["runtime"])
+    outline_only = f"=== FILE: {EP}_OUTLINE.md ===\n" + (FX / "E25_OUTLINE.md").read_text(encoding="utf-8") + \
+        "=== END ===\n"
+    patch = _scene_patch("白桃把战神令拍在扶手上。")
+    post = Recorder(_response(outline_only, usage=_USAGE), _response(patch, usage=_USAGE))
+    out = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
+    assert out["status"] == "OK" and out["screenplay_delivery"] == "SCENES_PATCH", out
+    reask = post.bodies[1]["messages"]
+    assert reask[3]["role"] == "assistant" and reask[4]["role"] == "user"
+    assert "SCRIPT_TOO_LONG" in reask[4]["content"] and "你必须修改剧本" in reask[4]["content"]
+    assert out["unchanged_reask"]["result"] == "CHANGED"
+    state = w.load_state(env["runtime"], EP)
+    assert w.revisions_used(state) == 1
+
+
+def test_a_still_unchanged_screenplay_does_not_use_up_a_revision(env):
+    _write(env, Recorder(_response(_files_text())))
+    _pipeline_state(env["runtime"])
+    outline_only = f"=== FILE: {EP}_OUTLINE.md ===\n" + (FX / "E25_OUTLINE.md").read_text(encoding="utf-8") + \
+        "=== END ===\n"
+    post = Recorder(_response(outline_only, usage=_USAGE), _response(outline_only, usage=_USAGE))
+    out = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
+    assert out["status"] == "OK" and out["screenplay_delivery"] == "UNCHANGED"
+    assert out["unchanged_reask"]["result"] == "STILL_UNCHANGED" and out["counts_as_round"] is False
+    assert w.revisions_used(w.load_state(env["runtime"], EP)) == 0

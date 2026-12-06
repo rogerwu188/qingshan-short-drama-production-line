@@ -134,6 +134,7 @@ STRICT_RULE = {
     "min_stable_seconds": 0.25,    # a segment holds >= this long (and >= 2 samples)
     "min_glyph_width_frac": 0.05,  # a box lower than 5 % of the frame width is set dressing, not a caption
     "texture_score": 0.70,         # a 1-2 character box below this score is texture, not text
+    "max_centre_offset_x": 0.25,   # a lone 1-2 character box farther than this off-centre is set dressing (K143)
 }
 
 # ------------------------------------------------------------- burn tolerance (owner 2026-12-05, 焚骨宴 E03)
@@ -521,7 +522,17 @@ def _frame_boxes(frame: dict[str, Any]) -> list[dict[str, float | str]]:
             continue
         if score < STRICT_RULE["texture_score"] and len(norm) <= 2:
             continue
-        out.append({"text": text, "norm": norm, "score": score, "h": gh, "yc": yc, "xc": xc})
+        out.append({"text": text, "norm": norm, "score": score, "h": gh, "yc": yc, "xc": xc,
+                    "geometry": isinstance(box, (list, tuple)) and len(box) == 4})
+    # a lone 1-2 character box far off the frame's centre line is set dressing (a lantern / scroll glyph), not a
+    # caption: H3 burns its captions centred (K143).  焚骨宴 E05 VU-011: 「康」/「唐」 at x 0.89 in the band made a
+    # correct phrase-by-phrase burn REJECT_WRONG and cost a 14.65 cr H3 retry.  A box with a neighbour on its row
+    # (a caption split into two boxes) is kept.
+    def set_dressing(b: dict[str, Any]) -> bool:
+        return bool(b["geometry"]) and len(str(b["norm"])) <= 2 and \
+            abs(float(b["xc"]) - 0.5) > STRICT_RULE["max_centre_offset_x"] and \
+            not any(o is not b and abs(float(o["yc"]) - float(b["yc"])) <= 0.02 for o in out)
+    out = [{k: v for k, v in b.items() if k != "geometry"} for b in out if not set_dressing(b)]
     out.sort(key=lambda x: (round(float(x["yc"]), 2), float(x["xc"])))
     return out
 

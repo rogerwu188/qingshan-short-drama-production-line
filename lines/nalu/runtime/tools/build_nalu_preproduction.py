@@ -1956,6 +1956,29 @@ def q2_redo_prompt_findings(out_dir: Path, episode: str, contract: dict[str, Any
     return out
 
 
+def q2_redo_prompt_revisions(out_dir: Path, episode: str) -> dict[str, dict]:
+    """unit -> ``h3_redo_revision`` {findings, sentences} of units the engine redid after a Q2 / post-gen failure
+    (owner 2026-12-06: a quality redo changes the prompt -- tools/redo_prompt_revision.py).  Every render style; read
+    from the S6 wave state ``q2_auto_redo`` record, which is never removed, so a recompile keeps the submitted
+    prompt."""
+    path = out_dir / "reports" / f"{episode}_S6_WAVE_STATE.json"
+    try:
+        state = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except (OSError, ValueError):
+        return {}
+    try:
+        from tools import redo_prompt_revision as _rev
+    except ModuleNotFoundError:  # pragma: no cover
+        import redo_prompt_revision as _rev  # type: ignore
+    uids = set(state.get("q2_auto_redo") or {}) | set(state.get("s6_burn_retry") or {})
+    out = {}
+    for uid in uids:
+        rev = _rev.s6_unit_revision(state, str(uid))
+        if rev:
+            out[str(uid)] = rev
+    return out
+
+
 def s6_burn_retry_indices(out_dir: Path, episode: str) -> dict[str, int]:
     """unit -> ``h3_burn_retry`` index of units the engine retried after S6 detected model-burned text (line owner
     2026-11-19; tools/h3_burn_retry.py).  Read from the S6 wave state ``s6_burn_retry`` record, which is never
@@ -3742,6 +3765,7 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
     action_role_dir = (action_role_evidence_dir if action_role_evidence_dir is not None
                        else root / "reports" / "action_role_evidence")
     redo_findings = q2_redo_prompt_findings(out_dir, episode, contract)
+    redo_revisions = q2_redo_prompt_revisions(out_dir, episode)
     burn_retries = s6_burn_retry_indices(out_dir, episode)
     sheet_retries = s6_sheet_retry_units(out_dir, episode)
     wobble_retries = s6_wobble_retry_units(out_dir, episode)
@@ -4093,6 +4117,8 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             task["h3_camera_lock"] = cu["h3_camera_lock"]
         if redo_findings.get(uid):  # CAMERA_GRAMMAR_V1 engine redo: the prompt states the measured problem
             task["h3_redo_findings"] = list(redo_findings[uid])
+        if redo_revisions.get(uid):  # owner 2026-12-06: a quality redo's prompt carries the review's corrections
+            task["h3_redo_revision"] = redo_revisions[uid]
         if burn_retries.get(uid):  # S6 burned-text retry n (h3_burn_retry): retry sentence + perturbed @Image1
             task["h3_burn_retry"] = int(burn_retries[uid])
             if uid in sheet_retries:  # ... after a reference-sheet leak: sheet sentence + front-view crop of sheets

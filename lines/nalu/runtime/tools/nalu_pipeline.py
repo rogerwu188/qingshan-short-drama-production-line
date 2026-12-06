@@ -59,6 +59,7 @@ import lang_profile as _lang  # zh/en/ja/ko dialogue-language profile (2026-11-1
 
 import argparse
 import copy
+import difflib
 import hashlib
 import json
 import os
@@ -4058,6 +4059,113 @@ def s3_character_distinctness(ctx: Ctx, res: StageResult, plan_rows: list[dict[s
         return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
 
 
+def _identity_order_texts(episode: str) -> list[str] | None:
+    """The active CHARACTER-IDENTITY-ADMISSION acceptance orders (serialised) of the line owner; None when the orders
+    cannot be read (the engine then does not touch any card)."""
+    try:
+        import identity_qa_lock as _iql  # noqa: PLC0415
+        orders, issuer = _iql._identity_acceptance_orders()
+    except Exception:  # noqa: BLE001
+        return None
+    if not issuer:
+        return None
+    return [json.dumps(row, ensure_ascii=False).upper() for row in orders or []
+            if "CHARACTER-IDENTITY-ADMISSION" in json.dumps(row, ensure_ascii=False).upper().replace("_", "-")]
+
+
+def _identity_subject_accepted(order_texts: list[str], subject_id: str, plates_dir: Path, episode: str) -> bool:
+    """An acceptance order names the subject or binds one of its plates (by sha) -- its plates are kept."""
+    if not order_texts:
+        return False
+    shas = []
+    if Path(plates_dir).is_dir():
+        for item in Path(plates_dir).iterdir():
+            if item.is_file() and item.name.startswith(f"{episode}_{subject_id}"):
+                shas.append(sha256_file(item).upper())
+    return any(subject_id.upper() in t or any(sha in t for sha in shas) for t in order_texts)
+
+
+def s3_identity_redo_revisions(ctx: Any, locked: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Before the S3 rounds (owner 2026-12-06, 焚骨宴 E05: identity rounds R2-R4 ~65 cr of near-identical rerolls,
+    then default accepted): every character card the latest identity review REJECTED -- not LOCKED, not named by
+    a line-owner acceptance order, at most redo_prompt_revision.IDENTITY_REDO_MAX rounds -- gets a revised prompt
+    from that review's findings (failed questions + defects in the reviewer's words + the attribute's correction
+    rule), written as the S3 redo policy (``identity_redo_revisions.json`` next to the prompt dir; bootstrap derives
+    ``<EP>-<CID>__REDO_Rn.txt`` and all views from it) and the subject's plates are parked so the durable store
+    cannot hand the old face back.  A finding about cross-view identity / appearance also sends the operator's
+    source photo with the view rows (reference selection).  A revision identical to the current prompt is
+    REDO_NO_PROMPT_CHANGE: nothing parked, the card goes the existing acceptance path.  Every round is recorded
+    (old -> new diff, finding per change) in ``<identity>/<EP>_IDENTITY_REDO_PROMPTS.json``.  Never raises."""
+    import redo_prompt_revision as _rev  # noqa: PLC0415
+    import character_distinctness as _cd  # noqa: PLC0415
+    out: dict[str, Any] = {"rows": {}}
+    try:
+        review_path, review = latest_submitted_review(ctx, "identity")
+        rejected = [i for i in (review or {}).get("items") or [] if isinstance(i, dict)
+                    and str(i.get("verdict") or "").upper() == "REJECT" and str(i.get("item_id") or "").startswith("CHAR-")]
+        if not rejected or review_path is None:
+            return out
+        accepted = _identity_order_texts(ctx.episode)
+        if accepted is None:
+            out["skipped"] = "LINE_OWNER_ORDERS_UNREADABLE"
+            return out
+        review_sha = sha256_file(review_path)
+        policy_path = _rev.identity_policy_path(ctx.p.prompt_dir)
+        policy = read_json(policy_path, {}) or {"schema": _rev.SCHEMA + ".identity", "subjects": {}}
+        plan_rows = {str(r.get("id")): r for r in (read_json(ctx.p.identity_plan, {}) or {}).get("new_asset_groups")
+                     or [] if isinstance(r, dict)}
+        record = ctx.p.identity / f"{ctx.episode}_IDENTITY_REDO_PROMPTS.json"
+        changed = False
+        for item in rejected:
+            sid = str(item["item_id"])
+            prev = (policy.get("subjects") or {}).get(sid) or {}
+            if sid in (locked or {}) or prev.get("review_sha256") == review_sha or \
+                    _identity_subject_accepted(accepted, sid, ctx.p.identity_harvest_dir, ctx.episode):
+                continue
+            if int(prev.get("round") or 0) >= _rev.IDENTITY_REDO_MAX:
+                _rev.write_record(record, sid, {"status": "REDO_CAP_REACHED", "round": prev.get("round"),
+                                                "review_sha256": review_sha, "at": now()})
+                out["rows"][sid] = "REDO_CAP_REACHED"
+                continue
+            corrections = _rev.review_corrections(item, _rev.IDENTITY_RULES_ZH)
+            base = plan_rows.get(sid) or {}
+            old_path = Path(str(base.get("prompt_file") or ""))
+            old_text = old_path.read_text(encoding="utf-8") if base.get("prompt_file") and old_path.is_file() else ""
+            # the revision replaces the previous round's block: revise the card's own prompt without it
+            res = _rev.revise(old_text, corrections, head=_rev.HEAD_ZH)
+            failed = set(item.get("failed_answers") or [])
+            dual = bool(failed & {"identity_consistent_across_views", "appearance_matches_script"})
+            row = _rev.record_row(res, review_sha256=review_sha, review_file=str(review_path),
+                                  round=int(prev.get("round") or 0) + (1 if res["status"] == _rev.CHANGED else 0),
+                                  reference_change=("OPERATOR_SOURCE_WITH_VIEW_ROWS" if dual else None))
+            if res["status"] != _rev.CHANGED:
+                _rev.write_record(record, sid, row)
+                out["rows"][sid] = _rev.NO_CHANGE
+                ctx.say(f"   S3 identity redo {sid}: {_rev.NO_CHANGE} (the findings change nothing in the prompt)")
+                continue
+            n = int(prev.get("round") or 0) + 1
+            policy.setdefault("subjects", {})[sid] = {
+                "status": _rev.CHANGED, "round": n, "suffix": f"__REDO_R{n}", "corrections": corrections,
+                "review_sha256": review_sha, "dual_reference": dual, "at": now()}
+            parked = _cd.park_subject_plates(ctx.p.identity_harvest_dir, ctx.episode, sid)
+            _rev.write_record(record, sid, {**row, "parked_plates": parked})
+            out["rows"][sid] = _rev.CHANGED
+            changed = True
+            ctx.say(f"   S3 identity redo {sid}: round {n}, {len(res['changes'])} prompt change(s) from the review "
+                    f"({', '.join(sorted({c['finding'] for c in corrections}))[:160]}); {len(parked)} plate(s) parked")
+        if changed:
+            policy["updated_at"] = now()
+            write_json(policy_path, policy)
+        out["record"] = str(record)
+    except Exception as exc:  # noqa: BLE001 - the S3 round goes on as before
+        out["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
+        try:
+            ctx.say(f"   S3 identity redo revisions: {out['error']}")
+        except Exception:  # noqa: BLE001
+            pass
+    return out
+
+
 def stage_s3(ctx: Ctx) -> StageResult:
     """Identity cards, in ROUNDS.
 
@@ -4103,6 +4211,11 @@ def stage_s3(ctx: Ctx) -> StageResult:
     }
     res.receipts = [str(p.identity_report), str(p.identity_match),
                     str(p.identity_library_gate), str(p.identity_plan)]
+    # owner 2026-12-06: an identity card the review REJECTED is redone from a prompt revised by the findings
+    if not ctx.dry and ctx.want_paid:
+        redo = s3_identity_redo_revisions(ctx, already)
+        if redo.get("rows"):
+            res.details["identity_redo_revisions"] = redo
     total_planned = 0
     complete = False
     report: dict[str, Any] = {}
@@ -5743,6 +5856,90 @@ def s3_admission(ctx: Ctx, res: StageResult, *, harvested_dir: Path) -> dict[str
 # --------------------------------------------------------------------------- #
 # S5 — keyframes (paid) + Q1 admission + start-frame receipts
 # --------------------------------------------------------------------------- #
+def _q1_admitted(row: dict[str, Any]) -> bool:
+    return (row.get("status") in ("PASS", "ADMITTED", "ADMITTED_BY_LINE_OWNER_ORDER")
+            or row.get("downstream_status") == "ADMITTED_FOR_VIDEO_SUBMIT")
+
+
+def s5_keyframe_redo_revisions(ctx: Any, q1_index: Path) -> dict[str, Any]:
+    """Before the S5 keyframe build (owner 2026-12-06, 焚骨宴 E05: keyframe R2 + its Codex round ~71 cr, still 4/4
+    REJECT, then default accepted): every Q1-rejected keyframe gets its findings -- the review item's failed
+    questions and defects (the reviewer's words) and the registered gates that did not pass -- as corrections in
+    ``<preprod>/keyframe_redo_revisions.json``; build_keyframe_manifest appends them to that shot's prompt as one
+    marked correction block (tools/redo_prompt_revision.py) and removes contradicting phrasing.  Returns
+    {shot: {old_prompt_sha256, old_prompt_text, image_sha256, task_key}} of the rejected shots, for the record /
+    no-change check after the build.  Never raises."""
+    import redo_prompt_revision as _rev  # noqa: PLC0415 - engine tools/
+    out: dict[str, Any] = {}
+    try:
+        index = read_json(q1_index, {}) or {}
+        rejected = [r for r in index.get("results") or [] if r.get("item_id") and not _q1_admitted(r)]
+        if not rejected:
+            return out
+        review = read_json(Path(str(index.get("review_file") or "")), {}) if index.get("review_file") else {}
+        items = {str(i.get("item_id")): i for i in (review or {}).get("items") or [] if isinstance(i, dict)}
+        path = ctx.p.preprod / "keyframe_redo_revisions.json"
+        data = read_json(path, {}) or {"schema": _rev.SCHEMA + ".keyframes", "shots": {}}
+        tasks = {str(t.get("shot_id") or ""): t for t in (read_json(ctx.p.keyframe_manifest, {}) or {}).get("tasks")
+                 or []}
+        for row in rejected:
+            shot = str(row["item_id"])
+            item = items.get(shot) or items.get(str(row.get("unit_id") or "")) or {}
+            corrections = _rev.keyframe_corrections(row, item)
+            task = tasks.get(shot) or {}
+            prompt_file = Path(str(task.get("prompt_file") or ""))
+            old_text = prompt_file.read_text(encoding="utf-8") if task.get("prompt_file") and prompt_file.is_file() \
+                else ""
+            prev = (data.get("shots") or {}).get(shot) or {}
+            if prev.get("image_sha256") != row.get("asset_sha256"):  # a new rejected image: a new round
+                data.setdefault("shots", {})[shot] = {
+                    "round": int(prev.get("round") or 0) + 1, "image_sha256": row.get("asset_sha256"),
+                    "review_file": index.get("review_file"), "corrections": corrections, "at": now()}
+            out[shot] = {"task_key": task.get("task_key"), "old_prompt_text": old_text,
+                         "old_prompt_sha256": sha256_text(old_text) if old_text else None,
+                         "image_sha256": row.get("asset_sha256"),
+                         "image_on_disk": bool(row.get("asset_path")) and Path(str(row.get("asset_path"))).is_file(),
+                         "corrections": data["shots"].get(shot, {}).get("corrections") or []}
+        write_json(path, data)
+    except Exception as exc:  # noqa: BLE001 - the redo goes on as before
+        ctx.say(f"   S5 keyframe redo revisions: {type(exc).__name__}: {str(exc)[:160]}")
+    return out
+
+
+def s5_keyframe_redo_record(ctx: Any, plan: dict[str, Any], tasks: list[dict[str, Any]]) -> dict[str, Any]:
+    """After the build: the redo record of every rejected keyframe (old -> new prompt diff, which finding each
+    change addresses) in ``reports/<EP>_KEYFRAME_REDO_PROMPTS.json``; ``no_change`` = task keys whose prompt is
+    byte-identical to the rejected one while the rejected image is still on disk (REDO_NO_PROMPT_CHANGE: not
+    resubmitted).  Never raises."""
+    import redo_prompt_revision as _rev  # noqa: PLC0415
+    out: dict[str, Any] = {"rows": {}, "no_change": []}
+    try:
+        by_shot = {str(t.get("shot_id") or ""): t for t in tasks}
+        record = ctx.p.preprod_reports / f"{ctx.episode}_KEYFRAME_REDO_PROMPTS.json"
+        for shot, info in (plan or {}).items():
+            task = by_shot.get(shot) or {}
+            path = Path(str(task.get("prompt_file") or ""))
+            new_text = path.read_text(encoding="utf-8") if task.get("prompt_file") and path.is_file() else ""
+            old_text = info.get("old_prompt_text") or ""
+            res = {"status": _rev.NO_CHANGE if new_text == old_text else _rev.CHANGED,
+                   "old_sha256": info.get("old_prompt_sha256"), "new_sha256": sha256_text(new_text),
+                   "changes": [{"finding": c.get("finding"), "added": c.get("sentence")}
+                               for c in info.get("corrections") or [] if c.get("sentence") not in old_text],
+                   "diff": [ln for ln in difflib.unified_diff(old_text.splitlines(), new_text.splitlines(),
+                                                             lineterm="", n=0)
+                            if ln.startswith(("+", "-")) and not ln.startswith(("+++", "---"))][:120]}
+            row = _rev.record_row(res, shot_id=shot, task_key=task.get("task_key"),
+                                  rejected_image_sha256=info.get("image_sha256"), run_id=ctx.run_id)
+            _rev.write_record(record, shot, row)
+            out["rows"][shot] = {"status": res["status"], "changes": len(res["changes"])}
+            if res["status"] == _rev.NO_CHANGE and info.get("image_on_disk") and task.get("task_key"):
+                out["no_change"].append(str(task["task_key"]))
+        out["record"] = str(record)
+    except Exception as exc:  # noqa: BLE001
+        out["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
+    return out
+
+
 def keyframe_needs_post(ctx: Ctx, index: dict[str, Any]) -> tuple[list[str], list[str]]:
     """Which keyframe tasks a paid S5 must POST, and which are already done.
 
@@ -5940,6 +6137,8 @@ def stage_s5(ctx: Ctx) -> StageResult:
     exclusions = provider_reference_exclusions_path(ctx)
     if exclusions.is_file():
         build_argv += ["--provider-reference-exclusions", exclusions]
+    # owner 2026-12-06: a Q1-rejected keyframe is redone from a prompt revised by its findings, never rerolled
+    redo_plan = s5_keyframe_redo_revisions(ctx, q1_index)
     build = ctx.run(build_argv, name="s5_build_keyframe_manifest")
     manifest = read_json(p.keyframe_manifest, {}) or {}
     tasks = manifest.get("tasks") or []
@@ -6001,6 +6200,15 @@ def stage_s5(ctx: Ctx) -> StageResult:
     # S6 excludes tasks whose clip is on disk; S5 had no such rule, so every prompt byte that moved
     # in a free rebuild turned all 50 tasks into "new" ones.  See keyframe_needs_post().
     needs_post, keyframes_done = s5_keyframes_to_post(ctx, q1_index)
+    redo_record = s5_keyframe_redo_record(ctx, redo_plan, tasks)
+    if redo_record.get("no_change"):
+        # the revised prompt is byte-identical to the rejected one: not resubmitted (REDO_NO_PROMPT_CHANGE); the
+        # rejected image stays and goes the existing Q1 acceptance path
+        needs_post = [k for k in needs_post if k not in redo_record["no_change"]]
+        ctx.say(f"   S5 keyframe redo: {len(redo_record['no_change'])} rejected keyframe(s) have no prompt change "
+                f"from their findings -> REDO_NO_PROMPT_CHANGE, not resubmitted: {redo_record['no_change']}")
+    if redo_record.get("rows"):
+        res.details["keyframe_redo_revisions"] = redo_record
     if keyframes_done and needs_post:
         ctx.say(f"   D-46: {len(keyframes_done)} keyframe task(s) already admitted at the current "
                 f"image sha and are excluded from the authorised copy; "
@@ -8080,6 +8288,10 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
                              # the retry after a camera wobble carries the locked-off sentence
                              **({_br.WOBBLE_FLAG: True, "wobble": _wob_summary(wob)}
                                 if wobble and det.get("status") != "BURNED" else {}),
+                             # a SCENE_CHUNK line-QA redo carries its findings: the redo prompt corrects them
+                             # (owner 2026-12-06; redo_prompt_revision.line_qa_corrections)
+                             **({"line_qa_findings": list(lineqa.get("findings") or [])}
+                                if line_redo and det.get("status") != "BURNED" else {}),
                              "run_id": ctx.run_id, "recorded_at": now(), "recorded_by": TOOL_ID})
             rec.update(status="RETRY_PENDING", attempts=attempts)
             row["parked_clip"] = str(park / clip.name)
@@ -8496,6 +8708,22 @@ def _s6_burn_note_fail_open(ctx: Ctx, uid: str, det: dict[str, Any]) -> None:
 BURN_WITHIN_TOLERANCE = "BURN_WITHIN_TOLERANCE"
 
 
+def s6_burn_hits_without_noise(hits: list[Any], sample_fps: float) -> list[dict[str, Any]]:
+    """The burn hits minus whole-frame LOW_SCORE reads seen in a single sample only (no other whole-frame hit within
+    1.5 samples): a one-off low-confidence read anywhere in the frame is texture and does not make a correct caption
+    burn "not confined to our band" (焚骨宴 E05 VU-002 2026-12-06: one 「限心」 read, score 0.51, sent a correct
+    phrase-by-phrase burn to a 13.02 cr H3 retry).  Pure."""
+    rows = [h for h in hits or [] if isinstance(h, dict)]
+    wf = [float(h.get("t") or 0.0) for h in rows if h.get("pass") == "WHOLE_FRAME"]
+    gap = 1.5 / float(sample_fps or 4.0)
+
+    def isolated(h: dict[str, Any]) -> bool:
+        t = float(h.get("t") or 0.0)
+        return sum(1 for x in wf if abs(x - t) <= gap) <= 1
+    return [h for h in rows if not (h.get("pass") == "WHOLE_FRAME" and h.get("kind") == "LOW_SCORE"
+                                    and isolated(h))]
+
+
 def s6_burn_within_tolerance(ctx: Any, uid: str, clip: Path, det: dict[str, Any]) -> dict[str, Any] | None:
     """Owner 2026-12-05 (焚骨宴 E03): a burned take whose H3 captions are correct -- phrase by phrase with cross-fades,
     a one-character look-alike / rare character within subtitle_text_match.BURN_TOLERANCE -- is simply accepted: no
@@ -8509,7 +8737,7 @@ def s6_burn_within_tolerance(ctx: Any, uid: str, clip: Path, det: dict[str, Any]
         import subtitle_text_match as _stm  # noqa: PLC0415
         if det.get("status") != "BURNED" or det.get(_br.SHEET_LEAK_FLAG):
             return None
-        hits = det.get("hits") or []
+        hits = s6_burn_hits_without_noise(det.get("hits") or [], _br.SAMPLE_FPS)
         if any(h.get("pass") == "WHOLE_FRAME" for h in hits if isinstance(h, dict)) or \
                 not _ffr.confined_band(hits, _br.SUBTITLE_BAND):
             return None
@@ -8933,6 +9161,24 @@ def s6_burn_retry_note_posted(ctx: Ctx, posted: list[str]) -> list[str]:
     return noted + fix_noted
 
 
+def _s6_revision_of(ctx: Any, uid: str) -> dict[str, Any] | None:
+    try:
+        import redo_prompt_revision as _rev  # noqa: PLC0415
+        return _rev.s6_unit_revision(read_json(_wave_state_path(ctx), {}) or {}, uid)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _planned_plus_revision_sha(row: dict[str, Any], revision: dict[str, Any]) -> str | None:
+    try:
+        import h3_provider_prompt_renderer as _rend  # noqa: PLC0415
+        planned = Path(str(row["planned_path"]))
+        planned = planned if planned.is_absolute() else ENGINE / planned
+        return sha256_text(_rend.apply_redo_revision(planned.read_text(encoding="utf-8"), revision)[0])
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def s6_burn_retry_finalization_receipts(ctx: Ctx, unbound: list[str], fin_report: dict[str, Any],
                                         fin_digest: Path) -> dict[str, Any]:
     """Engine receipts for burn-retry prompts whose ONLY change from an already-approved prompt is the engine's
@@ -8965,8 +9211,11 @@ def s6_burn_retry_finalization_receipts(ctx: Ctx, unbound: list[str], fin_report
             continue
         base_sha = sha256_text(base)
         reviewer = read_json(fin_dir / f"{uid}.json", {}) or {}
+        revision = _s6_revision_of(ctx, uid)
         if base_sha == row.get("planned_sha256"):
             authority = "PLANNED_PROMPT"
+        elif revision and row.get("planned_path") and _planned_plus_revision_sha(row, revision) == base_sha:
+            authority = "PLANNED_PROMPT_PLUS_REDO_REVISION"  # owner 2026-12-06: a line-QA redo's corrections
         elif reviewer.get("status") == "PASS" and reviewer.get("final_prompt_sha256") == base_sha:
             authority = "REVIEWER_RECEIPT"
         else:
@@ -8990,6 +9239,59 @@ def s6_burn_retry_finalization_receipts(ctx: Ctx, unbound: list[str], fin_report
         task["prompt_batch_finalization"] = {"path": ref_path, "sha256": sha256_file(receipt_path)}
         task["prompt_sha256"] = row["final_sha256"]
         done[uid] = {"receipt": str(receipt_path), "burn_retry": index, "base_authority": authority}
+    if done:
+        write_json(ctx.p.video_transaction, tx)
+    return done
+
+
+def s6_q2_redo_finalization_receipts(ctx: Ctx, unbound: list[str], fin_report: dict[str, Any],
+                                     fin_digest: Path) -> dict[str, Any]:
+    """Engine receipts for quality-redo prompts whose ONLY change from the batch-planned prompt is the engine's
+    review-derived revision (owner 2026-12-06; h3_provider_prompt_renderer.apply_redo_revision re-applied to the
+    planned prompt must give the final prompt byte for byte).  Anything else still goes to the reviewer."""
+    try:
+        import h3_provider_prompt_renderer as _rend  # noqa: PLC0415 - engine tools/
+    except Exception:  # noqa: BLE001
+        return {}
+    import redo_prompt_revision as _rev  # noqa: PLC0415
+    state = read_json(_wave_state_path(ctx), {}) or {}
+    revisions = {str(u): r for u in set(state.get("q2_auto_redo") or {}) | set(state.get("s6_burn_retry") or {})
+                 if (r := _rev.s6_unit_revision(state, str(u)))}
+    rows = {str(r.get("unit_id")): r for r in fin_report.get("rows") or []}
+    fin_dir = ctx.p.preprod / "prompt_batch_finalization"
+    done: dict[str, Any] = {}
+    tx = read_json(ctx.p.video_transaction, {}) or {}
+    for uid in unbound:
+        row = rows.get(uid) or {}
+        if uid not in revisions or row.get("status") != "CHANGED" or not row.get("planned_path"):
+            continue
+        task = next((t for t in tx.get("tasks") or [] if t.get("unit_id") == uid), None)
+        planned = Path(str(row["planned_path"]))
+        planned = planned if planned.is_absolute() else ENGINE / planned
+        if task is None or not planned.is_file():
+            continue
+        expected, _note = _rend.apply_redo_revision(planned.read_text(encoding="utf-8"), revisions[uid])
+        if sha256_text(expected) != row.get("final_sha256"):
+            continue
+        fin_dir.mkdir(parents=True, exist_ok=True)
+        receipt_path = fin_dir / f"{uid}.redo_revision.json"
+        receipt = {"status": "PASS", "execution_id": f"{ctx.episode}-PROMPT-BATCH-V1", "unit_id": uid,
+                   "artifact_kind": "video_prompt", "planned_prompt_sha256": row["planned_sha256"],
+                   "final_prompt_sha256": row["final_sha256"], "scope": "INCREMENTAL_EXACT_MATERIALIZATION_QA",
+                   "reviewer": "nalu_pipeline:S6_REDO_REVISION", "review_method": "ENGINE_EXACT_REVISION_DELTA",
+                   "reviewed_at": now(), "changed_line_count": int(row.get("changed_line_count") or 0),
+                   "redo_findings": revisions[uid]["findings"], "base_authority": "PLANNED_PROMPT",
+                   "reviewer_observation": ("the final prompt is the planned prompt revised by exactly the engine's "
+                                            "review-derived corrections (owner 2026-12-06)"),
+                   "digest_sha256": sha256_file(fin_digest)}
+        write_json(receipt_path, receipt)
+        try:
+            ref_path = str(receipt_path.resolve().relative_to(ENGINE.resolve()))
+        except ValueError:
+            ref_path = str(receipt_path.resolve())
+        task["prompt_batch_finalization"] = {"path": ref_path, "sha256": sha256_file(receipt_path)}
+        task["prompt_sha256"] = row["final_sha256"]
+        done[uid] = {"receipt": str(receipt_path), "findings": revisions[uid]["findings"]}
     if done:
         write_json(ctx.p.video_transaction, tx)
     return done
@@ -11698,6 +12000,13 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
             res.details["prompt_finalization"]["changed_without_receipt"] = unbound
             res.details["prompt_finalization"]["burn_retry_engine_receipts"] = burn_receipts
     if unbound:
+        # quality redo (owner 2026-12-06): approved prompt + exactly the engine's review-derived revision
+        rev_receipts = s6_q2_redo_finalization_receipts(ctx, unbound, fin_report, fin_digest)
+        if rev_receipts:
+            unbound = [uid for uid in unbound if uid not in rev_receipts]
+            res.details["prompt_finalization"]["changed_without_receipt"] = unbound
+            res.details["prompt_finalization"]["redo_revision_engine_receipts"] = rev_receipts
+    if unbound:
         # final fix round redo (owner 2026-11-20): approved prompt + exactly the round's redo sentence
         fix_receipts = s6_final_fix_finalization_receipts(ctx, unbound, fin_report, fin_digest)
         if fix_receipts:
@@ -12050,6 +12359,46 @@ def _owner_accepted_clips(ctx: Ctx, rows: dict[str, dict[str, Any]],
     return out
 
 
+def _rev_no_change() -> str:
+    import redo_prompt_revision as _rev  # noqa: PLC0415 - engine tools/
+    return _rev.NO_CHANGE
+
+
+def s6_unit_prompt_text(ctx: Any, uid: str) -> str:
+    """The provider prompt the unit's current take was rendered from (its video transaction task), '' if unknown."""
+    try:
+        task = next((t for t in (read_json(ctx.p.video_transaction, {}) or {}).get("tasks") or []
+                     if str(t.get("unit_id") or t.get("task_key")) == str(uid)), None) or {}
+        path = Path(str(task.get("prompt_file") or ""))
+        path = path if path.is_absolute() else ENGINE / path
+        return path.read_text(encoding="utf-8") if task.get("prompt_file") and path.is_file() else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def s6_q2_redo_revision(ctx: Any, uid: str, failures: list[str], row: dict[str, Any]) -> dict[str, Any]:
+    """The revised redo prompt of an S6 Q2 / post-gen quality redo (owner 2026-12-06, tools/redo_prompt_revision.py):
+    one English correction per failure (what failed: the reviewer's observation / the measurement stays in the
+    record), the contradicting phrasing removed, diffed against the current take's prompt.  The corrections ride
+    on the unit (``h3_redo_revision``) and every renderer applies them (h3_provider_prompt_renderer
+    ._with_redo_revision).  {status CHANGED | REDO_NO_PROMPT_CHANGE, corrections, changes, diff, shas}."""
+    import redo_prompt_revision as _rev  # noqa: PLC0415 - engine tools/
+    evidence = {}
+    for f in failures:
+        v = row.get(f)
+        evidence[f] = (v.get("observation") or v.get("detail") or v.get("reason") or json.dumps(v, ensure_ascii=False)
+                       [:300]) if isinstance(v, dict) else v
+    corrections = _rev.q2_corrections(failures, evidence)
+    current = s6_unit_prompt_text(ctx, uid)
+    if not current:  # unknown current prompt: the corrections are a change whenever there are any
+        return {"status": _rev.CHANGED if corrections else _rev.NO_CHANGE, "corrections": corrections,
+                "changes": [{"finding": c["finding"], "added": c["sentence"]} for c in corrections],
+                "diff": [], "old_prompt_sha256": None, "at": now()}
+    res = _rev.revise(current, corrections, head=_rev.HEAD_EN)
+    return {**_rev.record_row(res), "corrections": [c for c in corrections if c["sentence"] not in current]
+            or corrections}
+
+
 def s6_q2_auto_redo(ctx: Ctx, review: dict[str, Any] | None = None) -> dict[str, Any]:
     """CAMERA_GRAMMAR_V1: the engine's own one controlled redo after an objective Q2 FAIL (q2_auto_redo.py;
     CLAUDE_CODE_PRODUCTION §5).  Runs after ``prepare`` and before the video_q2 review: units it selects get
@@ -12118,17 +12467,34 @@ def s6_q2_auto_redo(ctx: Ctx, review: dict[str, Any] | None = None) -> dict[str,
         decision["note"] = "dry run: would redo the failing units when the paid run has headroom"
         return decision
     park = ctx.p.video_media / f"_superseded_{ctx.run_id}_q2_auto_redo"
+    selected, recorded = [], False
     for row in decision["selected"]:
         clip = ctx.p.video_media / f"{row['unit_id']}.mp4"
         if not clip.is_file():
+            continue
+        # owner 2026-12-06 (焚骨宴 E05): the redo's prompt is revised from the review's findings first; a revision
+        # identical to the current prompt (and no new start frame) is not submitted -- review + §5 default accept
+        failures = list(row.get("failures") or [])
+        revision = s6_q2_redo_revision(ctx, row["unit_id"], failures, rows.get(row["unit_id"]) or {})
+        if revision["status"] == _rev_no_change() and not _redo.needs_own_keyframe(failures):
+            state.setdefault(_redo.STATE_KEY, {})[row["unit_id"]] = {
+                **row, "status": _rev_no_change(), "prompt_revision": revision, "run_id": ctx.run_id,
+                "recorded_at": now(), "recorded_by": TOOL_ID, "next": "video_q2 review + §5 default accept"}
+            recorded = True
+            decision["skipped"].append({"unit_id": row["unit_id"], "reason": _rev_no_change()})
+            ctx.say(f"   S6.q2 auto-redo {row['unit_id']}: {_rev_no_change()} (failures {','.join(failures)})")
             continue
         park.mkdir(parents=True, exist_ok=True)
         os.replace(clip, park / clip.name)
         state.setdefault(_redo.STATE_KEY, {})[row["unit_id"]] = {
             **row, "parked_clip": str(park / clip.name), "run_id": ctx.run_id, "headroom_at_decision": headroom,
-            "recorded_at": now(), "recorded_by": TOOL_ID,
+            "prompt_revision": revision, "recorded_at": now(), "recorded_by": TOOL_ID,
             "next": "S6 wave loop: redo_switch_start_frames -> own keyframe (S5, Q1) -> single-unit wave -> Q2"}
-    if decision["selected"]:
+        selected.append(row)
+        ctx.say(f"   S6.q2 auto-redo {row['unit_id']}: prompt {revision['status']} "
+                f"({len(revision.get('changes') or [])} change(s) from {','.join(failures)})")
+    decision["selected"] = selected
+    if selected or recorded:
         write_json(state_path, state)
     decision["status"] = "PARKED_FOR_REDO" if decision["selected"] else "NONE_SELECTED"
     for row in decision["skipped"]:

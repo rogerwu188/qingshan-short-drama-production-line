@@ -77,6 +77,7 @@ from tools.visual_culture_contract import ACTIVE_FROM_EPISODE as QINGSHAN_ACTIVE
 from tools.visual_culture_contract import authored_world_prompt_block, is_authored_world  # noqa: E402
 import render_style as _render_style  # noqa: E402  (runtime tools dir: per-series live_action | anime)
 import character_distinctness as _distinct  # noqa: E402  (cross-character face distinctness, 2026-11-19)
+from tools import redo_prompt_revision as _redo_rev  # noqa: E402  (a quality redo changes the prompt, 2026-12-06)
 
 #: 2026-10-16 (miniPC 《画皮》 E01 CODE_BLOCKER): every identity plate got the qingshan Northern-Song
 #: wuxia block, so a late-Ming/Qing story was asked for Song dress and lamellar armour.  The qingshan
@@ -880,6 +881,16 @@ def build_plan(
                 base_text = _distinct.strip_period_traits(base_text)
             base_text = base_text.rstrip() + "\n\n" + str(regen["block"]).strip() + "\n"
             base_prompt = ensure_prompt_file(prompt_dir / f"{episode}-{subject_id}{regen_suffix}.txt", base_text)
+        # owner 2026-12-06 (焚骨宴 E05 S3 R2-R4): a card the identity review REJECTED is redone from its prompt
+        # revised by the review's findings (nalu_pipeline.s3_identity_redo_revisions writes the policy): the
+        # derived prompt has its own file name (__REDO_Rn), so the fingerprint changes and every view follows it
+        redo = _redo_rev.identity_redo_for(prompt_dir, subject_id)
+        redo_dual = False
+        if redo:
+            regen_suffix += str(redo.get("suffix") or "__REDO_R1")
+            base_text = _redo_rev.revise(base_text, redo.get("corrections") or [], head=_redo_rev.HEAD_ZH)["text"]
+            base_prompt = ensure_prompt_file(prompt_dir / f"{episode}-{subject_id}{regen_suffix}.txt", base_text)
+            redo_dual = bool(redo.get("dual_reference"))
         views = list(subject.get("card_deliverables") or [BASE_VIEW])
         if BASE_VIEW not in views:
             views.insert(0, BASE_VIEW)
@@ -888,7 +899,7 @@ def build_plan(
         if sources:
             source_paths = [Path(row["file"]) for row in sources][:9]
             prompt = ensure_prompt_file(
-                prompt_dir / f"{episode}-{subject_id}__{BASE_VIEW}_FROM_SOURCE{source_suffix}.txt",
+                prompt_dir / f"{episode}-{subject_id}__{BASE_VIEW}_FROM_SOURCE{source_suffix}{regen_suffix}.txt",
                 view_prompt_text(base_text, BASE_VIEW, reference_clause=source_clauses(sources, preserve_original=preserve)[0]))
             rows.append({
                 "id": subject_id,
@@ -934,7 +945,7 @@ def build_plan(
             # fingerprint), so it comes from an explicit per-episode policy file, not from
             # what happens to be on disk: <prompt_dir>/../view_reference_policy.json
             # {"dual_reference_subjects": ["CHAR-QINMING"]}.
-            dual = bool(sources) and subject_id in dual_reference_subjects(prompt_dir)
+            dual = bool(sources) and (subject_id in dual_reference_subjects(prompt_dir) or redo_dual)
             prompt = ensure_prompt_file(
                 prompt_dir / f"{episode}-{subject_id}__{view}{source_suffix}{regen_suffix}.txt",
                 view_prompt_text(base_text, view, reference_clause=(
