@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2738,
+  "file_count": 2739,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -697,7 +697,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/av_evidence_pack.py",
-      "sha256": "b604f2629c131831102e9dc5266f47510e1a760ca6b3a8ce0a5f5f96fb5c5aa7"
+      "sha256": "eed5c544eca8d3c55994eea9075272fa24f503a469e1b204511f0c2eff8789c3"
     },
     {
       "path": "lines/nalu/runtime/tools/batch_preauthorization.py",
@@ -821,7 +821,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/final_fix_round.py",
-      "sha256": "3292b2e2120a65ad3c2efec5ef77407167ff09223a1bdda003466358fa6884b9"
+      "sha256": "4550a6551de2b0c12eaff9bb727c63238593dfdabe818a0f3971c6f8c7e8ff41"
     },
     {
       "path": "lines/nalu/runtime/tools/final_qa_evidence_bundle.py",
@@ -833,7 +833,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/gemini_review_passes.py",
-      "sha256": "05a5b3aa09e57476836c719870d8b7a87fedf2026f4c9687823dfd4fbefc5ddf"
+      "sha256": "ce9854f2c5eef9a044c1f0b8ab3e0a41d5d4543d92e2b332db13a65c11a0c2ef"
     },
     {
       "path": "lines/nalu/runtime/tools/gemini_video_review.py",
@@ -5501,7 +5501,7 @@
     },
     {
       "path": "tools/h3_burn_retry.py",
-      "sha256": "9da78054900d5887d91c36cd94cc73c37876c3952e8fab970d9997f2088e33da"
+      "sha256": "2be9d9fcf1d687bf4a7e86b1859398d787db49128331e72a6bb0d1cd922cff33"
     },
     {
       "path": "tools/h3_camera_wobble.py",
@@ -9416,6 +9416,10 @@
       "sha256": "52ab6f7c8ebd8e6290a08a4ca5bf177cdd78b39d51b8e251993953efde46363a"
     },
     {
+      "path": "tools/tests/test_outside_band_text_not_a_burn.py",
+      "sha256": "845425c247869d2c294e0a49d401a68c4dde652738f1120f702e98b8aee0bd06"
+    },
+    {
       "path": "tools/tests/test_own_keyframe_bind_after_tail_reject.py",
       "sha256": "343cfc8ec81c4888c130ac71115c20cf4a84de2860ff792e6ba4cc0f81b700a5"
     },
@@ -10209,7 +10213,7 @@
     },
     {
       "path": "tools/tests/test_strict_burned_line_check.py",
-      "sha256": "3c8919622e5081b1b786c32c5b9ae8a4be68eef66e0e85eb9b2e69d88b779452"
+      "sha256": "85e12b0e8f295cdbae3058fd1d92a707b343a3a50ff00f3e4128f5fbcf00fa41"
     },
     {
       "path": "tools/tests/test_studio_asset_library.py",

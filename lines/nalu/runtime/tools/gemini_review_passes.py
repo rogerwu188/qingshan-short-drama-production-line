@@ -763,6 +763,10 @@ def _window(value: Any) -> tuple[float, float] | None:
     return None
 
 
+#: our subtitle band (fractions of the frame height; h3_burn_retry.SUBTITLE_BAND)
+SUBTITLE_BAND = (0.55, 0.95)
+
+
 def ocr_text_suspects(pack_summary: dict[str, Any] | None, start_id: int, limit: int = 20) -> list[dict[str, Any]]:
     """The evidence pack's OCR text runs as pass-A suspects (``kind`` burned_text): model-burned text anywhere in
     the frame (``burned_text_runs``) and two stacked lines in our subtitle band (``stacked_subtitle_runs``).
@@ -778,7 +782,11 @@ def ocr_text_suspects(pack_summary: dict[str, Any] | None, start_id: int, limit:
     for r in pack_summary.get("burned_text_runs") or []:
         w = _window(r.get("window"))
         if w and len(out) < limit:
+            y = _num(r.get("y"))
+            outside = y is not None and not (SUBTITLE_BAND[0] <= y <= SUBTITLE_BAND[1])
             out.append({"kind": "burned_text", "window": [round(w[0], 2), round(w[1], 2)], "where": "画面",
+                        # owner 2026-11-30 / 2026-12-06: text outside our subtitle band is a prop / sign -- a note
+                        **({"outside_subtitle_band": True, "y": y} if outside else {}),
                         "text": str(r.get("text") or "")[:16],
                         "why": "本地 OCR：画面里有不是我方字幕的字" + ("（乱码）" if r.get("garbled") else "")})
     for i, row in enumerate(out[:limit]):

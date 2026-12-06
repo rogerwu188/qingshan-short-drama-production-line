@@ -104,6 +104,11 @@ SUBTITLE_BAND = (0.55, 0.95)
 SHEET_LEAK_FLAG = "reference_sheet_leak"
 
 
+def in_subtitle_band(y_centre: float | None, band: tuple[float, float] = SUBTITLE_BAND) -> bool:
+    """A text box centred at ``y_centre`` (fraction of the frame height) sits in our subtitle band."""
+    return y_centre is not None and band[0] <= float(y_centre) <= band[1]
+
+
 def max_retries(env: dict[str, str] | None = None) -> int:
     raw = str((env if env is not None else os.environ).get(ENV_MAX, DEFAULT_MAX)).strip()
     try:
@@ -543,6 +548,7 @@ def detect(video: Path, *, fps: float = SAMPLE_FPS, ocr: Any = None, frames: Fra
         hits: list[dict[str, Any]] = []
         ocr_frames: list[dict[str, Any]] = []
         suspects = 0
+        outside_notes: list[dict[str, Any]] = []
         for t, image in reader(Path(video), fps):
             raw_seen.clear()
             boxes = _ttc.find_text_boxes(image, engine)
@@ -554,8 +560,18 @@ def detect(video: Path, *, fps: float = SAMPLE_FPS, ocr: Any = None, frames: Fra
                     extra = _ttc.find_suspect_text_boxes(image, suspect_ocr, lines=lines, lang=lang, skip=boxes)
                 except Exception as exc:  # noqa: BLE001 - the band pass still counts
                     out.setdefault("suspect_error", f"{type(exc).__name__}: {str(exc)[:160]}")
-            flags.append(bool(boxes or extra))
             h = float(image.shape[0])
+            # owner 2026-11-30 / 2026-12-06 (焚骨宴 E05 VU-004): only caption-like text in our subtitle band is a
+            # burn; whole-frame text outside it (signs, plaques, set dressing, props -- even garbled) is a note, never
+            # a paid retry, an owner redo or a release hold
+            outside = [b for b in extra if not in_subtitle_band((b["y0"] + b["y1"]) / 2.0 / h)]
+            extra = [b for b in extra if b not in outside]
+            for b in outside:
+                if len(outside_notes) < 12:
+                    outside_notes.append({"t": t, "text": b["text"], "score": b["score"], "kind": b["kind"],
+                                          "y_centre": round((b["y0"] + b["y1"]) / 2.0 / h, 3),
+                                          **({"vertical": True} if b["vertical"] else {})})
+            flags.append(bool(boxes or extra))
             for b in boxes:
                 hits.append({"t": t, "text": b["text"], "score": b["score"],
                              "glyph_px_at_720": b["glyph_px_at_720"],
@@ -570,7 +586,8 @@ def detect(video: Path, *, fps: float = SAMPLE_FPS, ocr: Any = None, frames: Fra
         out.update(status="BURNED" if run >= min_consecutive else "CLEAN", frames_sampled=len(flags),
                    burned_frames=sum(flags), longest_run=run, hits=hits[:40], ocr_frames=ocr_frames,
                    ocr_model=model,
-                   **({"suspect_hits": suspects} if suspects else {}))
+                   **({"suspect_hits": suspects} if suspects else {}),
+                   **({"outside_band_text": outside_notes} if outside_notes else {}))
     except Exception as exc:  # noqa: BLE001 - fail-open: never block the line on the detector
         out.update(status="FAIL_OPEN", error=f"{type(exc).__name__}: {exc}"[:300], burned_frames=0)
     out["elapsed_ms"] = round((time.perf_counter() - started) * 1000.0, 1)

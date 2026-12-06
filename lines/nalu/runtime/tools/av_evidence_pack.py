@@ -1160,7 +1160,9 @@ def summary(pack: dict[str, Any]) -> dict[str, Any]:
     bt = pack.get("burned_text") or {}
     if "runs" in bt:
         out["burned_text_runs"] = [{"window": win(r), "text": (r.get("texts") or [""])[0].lstrip(LOWCONF_MARK)[:12],
-                                    **({"garbled": True} if r.get("garbled") else {})} for r in bt["runs"][:40]]
+                                    **({"garbled": True} if r.get("garbled") else {}),
+                                    **({"y": round(float(r["y"]), 3)} if isinstance(r.get("y"), (int, float)) else {})}
+                                   for r in bt["runs"][:40]]
     st = pack.get("stacked_subtitles") or {}
     if st.get("runs"):
         out["stacked_subtitle_runs"] = [{"window": win(r), "texts": [str(x)[:24] for x in r.get("texts") or []],
