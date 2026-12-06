@@ -1470,6 +1470,29 @@ def reference_use_lines(bindings: list[dict[str, Any]], role: dict[str, Any]) ->
     return reference_lines
 
 
+#: <preproduction-dir>/keyframe_redo_revisions.json: shot -> the Q1 findings a keyframe redo corrects (written by
+#: nalu_pipeline.s5_keyframe_redo_revisions; owner 2026-12-06, tools/redo_prompt_revision.py)
+REDO_REVISIONS_NAME = "keyframe_redo_revisions.json"
+
+
+def load_redo_revisions(preproduction_dir: Path) -> dict[str, Any]:
+    try:
+        data = json.loads((Path(preproduction_dir) / REDO_REVISIONS_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {str(k): v for k, v in (data.get("shots") or {}).items() if isinstance(v, dict)}
+
+
+def apply_redo_revision(prompt: str, revision: dict[str, Any] | None) -> str:
+    """The keyframe prompt revised by its Q1 findings (a marked correction block, contradicting phrasing removed);
+    unchanged without corrections.  Deterministic: every rebuild gives the same bytes."""
+    corrections = [c for c in (revision or {}).get("corrections") or [] if isinstance(c, dict) and c.get("sentence")]
+    if not corrections:
+        return prompt
+    from tools import redo_prompt_revision as _rev  # noqa: PLC0415
+    return _rev.revise(prompt, corrections, head=_rev.HEAD_ZH)["text"]
+
+
 def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
                  character_ids: list[str], decision: dict[str, Any],
                  dropped: list[dict[str, str]]) -> str:
@@ -1893,6 +1916,7 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
     bindings, reference_exclusions = _pre.apply_exclusions(
         bindings, getattr(inputs, "provider_reference_exclusions", None), task_key=task_key)
     prompt = build_prompt(inputs, shot_id, bindings, character_ids, decision, dropped)
+    prompt = apply_redo_revision(prompt, (getattr(inputs, "redo_revisions", None) or {}).get(shot_id))
     anime = _render_style.is_anime(getattr(inputs, "render_style", None))
     identity_sequence, identity_transport, prompt = compile_labeled_flat_identity_transport(
         task_key, _pre.transmitted_bindings(bindings), prompt,
@@ -2635,6 +2659,7 @@ def main(argv: list[str] | None = None) -> int:
     except _pre.ExclusionError as exc:
         raise SystemExit(str(exc)) from None
 
+    inputs.redo_revisions = load_redo_revisions(inputs.dir)
     decisions = decide_keyframes(inputs)
     # D-68 (Roger seq=36, 2026-09-18): a unit whose opening anchor is CONTINUITY_DERIVED_KEYFRAME starts
     # from the PREVIOUS unit's real final frame (materialised by the wave scheduler, reviewed by Q1 then),

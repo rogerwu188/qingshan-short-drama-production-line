@@ -1719,12 +1719,61 @@ def _with_burn_retry(unit: dict[str, Any], plan: dict[str, Any], text: str,
         "prompt_budget": measure_prompt(varied, source_id=uid, model_family="MINIMAX_H3")})
 
 
+def apply_redo_revision(text: str, revision: dict[str, Any] | None) -> tuple[str, dict[str, Any] | None]:
+    """``text`` revised by a quality redo's corrections (``h3_redo_revision`` {findings, sentences}; owner
+    2026-12-06, tools/redo_prompt_revision.py): the contradicting phrasing removed and the corrections appended as
+    the marked block.  Deterministic (the S6 finalization receipt re-applies it to the approved prompt).  Returns
+    (text, note) -- note None when there is no revision."""
+    if not isinstance(revision, dict) or not revision.get("sentences"):
+        return text, None
+    try:
+        from tools import redo_prompt_revision as _rev
+    except ModuleNotFoundError:  # pragma: no cover
+        import redo_prompt_revision as _rev  # type: ignore
+    corrections = [{"finding": str(f or ""), "sentence": str(s)}
+                   for f, s in zip(list(revision.get("findings") or []) + [""] * 99, revision["sentences"]) if s]
+    res = _rev.revise(text, corrections, head=_rev.HEAD_EN)
+    return res["text"], {"status": res["status"], "changes": res["changes"]}
+
+
+def _with_redo_revision(unit: dict[str, Any], plan: dict[str, Any], text: str,
+                        receipt: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """The quality-redo corrections (``h3_redo_revision``), after any burn-retry sentence and before a final-fix
+    sentence; boundary checks re-run -- a revision that would break them (or the rune limit) falls back to the
+    corrections appended without removals, else is skipped and recorded.  Absent: unchanged."""
+    revision = unit.get("h3_redo_revision")
+    varied, note = apply_redo_revision(text, revision)
+    if note is None:
+        return text, receipt
+    uid = str(plan["unit_id"])
+
+    def fails(candidate: str) -> list[str]:
+        out = [*validate_provider_prompt_boundary(candidate, source_id=uid, model_family="MINIMAX_H3")["failures"],
+               *validate_h3_provider_text_boundary(candidate, source_id=uid)["failures"]]
+        return out + (["PROVIDER_RUNE_LIMIT"] if len(candidate) > _PROVIDER_RUNE_LIMIT else [])
+    failures = fails(varied)
+    if failures:
+        try:
+            from tools import redo_prompt_revision as _rev
+        except ModuleNotFoundError:  # pragma: no cover
+            import redo_prompt_revision as _rev  # type: ignore
+        appended = text.rstrip("\n") + "\n\n" + _rev.HEAD_EN + "\n" + "\n".join(
+            s for s in revision["sentences"] if s and s not in text) + "\n"
+        if not fails(appended):
+            varied, note, failures = appended, {**note, "mode": "APPEND_ONLY"}, []
+    if failures:
+        return text, {**receipt, "h3_redo_revision": {"status": "SKIPPED", "failures": failures[:6]}}
+    return varied, {**receipt, "h3_redo_revision": note,
+                    "prompt_budget": measure_prompt(varied, source_id=uid, model_family="MINIMAX_H3")}
+
+
 def _with_final_fix(unit: dict[str, Any], plan: dict[str, Any], text: str,
                     receipt: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """Final fix round redo (lines/nalu/runtime/tools/final_fix_round.py, owner 2026-11-20): a unit carrying
     ``h3_final_fix`` = {kind, sentence} gets that sentence (burned text / costume colours pinned from the identity
     card / face lock) as its last line, after any burn-retry sentence; boundary checks re-run, a sentence that would
     break them or the rune limit is skipped and recorded.  Absent: unchanged."""
+    text, receipt = _with_redo_revision(unit, plan, text, receipt)
     fix = unit.get("h3_final_fix")
     sentence = str(fix.get("sentence") or "") if isinstance(fix, dict) else ""
     if not sentence:

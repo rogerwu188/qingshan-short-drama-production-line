@@ -633,6 +633,9 @@ def provider_prompt_unit(task: dict[str, Any]) -> dict[str, Any]:
     # CAMERA_GRAMMAR_V1 engine redo after an objective Q2 FAIL (q2_auto_redo): the measured problem, e.g. ["push_in"]
     if task.get("h3_redo_findings") or machine.get("h3_redo_findings"):
         prompt_unit["h3_redo_findings"] = list(task.get("h3_redo_findings") or machine.get("h3_redo_findings"))
+    # a quality redo's corrections from the review (redo_prompt_revision.py, owner 2026-12-06): every render style
+    if task.get("h3_redo_revision") or machine.get("h3_redo_revision"):
+        prompt_unit["h3_redo_revision"] = dict(task.get("h3_redo_revision") or machine.get("h3_redo_revision"))
     # S6 burned-text retry n (h3_burn_retry.py, owner 2026-11-19): absent on every other task
     if task.get("h3_burn_retry") or machine.get("h3_burn_retry"):
         prompt_unit["h3_burn_retry"] = int(task.get("h3_burn_retry") or machine.get("h3_burn_retry"))

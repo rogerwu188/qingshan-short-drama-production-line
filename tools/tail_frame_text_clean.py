@@ -127,6 +127,10 @@ SUSPECT_MAX_AREA = 0.25
 SUSPECT_LINE_MATCH = 0.6
 #: a single rare glyph counts only when it is placard-sized (fraction of the frame height)
 SUSPECT_SINGLE_GLYPH_MIN_H = 0.06
+#: a LOW_SCORE read smaller than this (glyph px at 720) is texture: half the band pass's caption floor
+LOW_SCORE_MIN_GLYPH_PX_AT_720 = 20.0
+#: CJK ideographs, kana, hangul (a read without any of them is Latin / digits)
+NON_LATIN_CHAR = re.compile(r"[぀-ヿ㐀-䶿一-鿿가-힯ᄀ-ᇿ]")
 CJK_CHAR = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 
 
@@ -163,6 +167,10 @@ def suspect_kind(text: str, score: float, *, lines: list[str] | None = None, lan
         if rare and (len(chars) >= 2 or height_frac >= SUSPECT_SINGLE_GLYPH_MIN_H):
             return "GARBLED"
     if float(score) < SUSPECT_LOW_SCORE and len(chars) >= 2:
+        if str(lang or "zh")[:2] in ("zh", "ja", "ko") and not NON_LATIN_CHAR.search(str(text)):
+            # a low-confidence Latin read in a Chinese / Japanese / Korean episode is texture, never a burned line of
+            # it (K040 「NOISE」; 焚骨宴 E05 VU-010 「Ta」「ra」 cost an 11.94 cr H3 retry)
+            return None
         return "LOW_SCORE"
     return None
 
@@ -190,6 +198,8 @@ def find_suspect_text_boxes(image: Any, ocr: OcrFn, *, lines: list[str] | None =
         kind = suspect_kind(str(text), float(score), lines=lines, lang=lang, height_frac=glyph / float(h))
         if not kind:
             continue
+        if kind == "LOW_SCORE" and glyph * glyph_scale(w, h) < LOW_SCORE_MIN_GLYPH_PX_AT_720:
+            continue  # a tiny low-confidence read is texture (焚骨宴 E05 VU-002 「限心」 13 px, score 0.51)
         out.append({"text": str(text), "score": round(float(score), 4), "kind": kind,
                     "x0": int(bx0), "y0": int(by0), "x1": int(round(bx1)), "y1": int(round(by1)),
                     "vertical": bh > bw * 1.5, "glyph_px_at_720": round(glyph * glyph_scale(w, h), 1)})

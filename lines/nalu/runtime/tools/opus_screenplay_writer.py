@@ -78,7 +78,9 @@ PRICES: dict[str, float] = {"input": 100.0, "cache_write_5m": 125.0, "cache_writ
 DEFAULTS: dict[str, Any] = {
     "effort": "low",               # Opus 5.5: thinking cannot be disabled; low keeps it near 8-12k tokens
     "write_max_tokens": 40000,     # hard ceiling incl. thinking: ~18-20k of files + thinking
-    "revise_max_tokens": 32000,    # a scene patch (or a full rewrite: 23.8k in the 2026-12-02 live run) + thinking
+    "revise_max_tokens": 32000,    # the FLOOR of a revision's cap (revise_max_tokens(): sized to the script + thinking)
+    "revise_thinking_tokens": 16000,  # thinking allowance of a revision (E05 2026-12-06: ~30k thinking -> max_tokens)
+    "max_tokens_ceiling": 64000,   # no call asks for more output than this
     "cache_ttl": "1h",             # S1 runs between the two calls; the 5 min TTL expired in the A/B
     "credit_cap": 90.0,            # per episode, all calls together (write ~27 + three revisions ~12-20 each)
     "max_revisions": 3,            # Opus revisions per episode (every S1 writer revise round); then Codex
@@ -914,8 +916,9 @@ def _alive(pid: Any) -> bool:
 
 def revisions_used(state: dict[str, Any]) -> int:
     """Opus revisions this episode already delivered (earlier rounds + the current one when it is OK)."""
-    done = sum(1 for r in state.get("revisions") or [] if isinstance(r, dict) and r.get("status") == "OK")
-    return done + (1 if (state.get("revise") or {}).get("status") == "OK" else 0)
+    def counts(r: Any) -> bool:  # an OK round whose screenplay stayed unchanged against S1's demands is not counted
+        return isinstance(r, dict) and r.get("status") == "OK" and r.get("counts_as_round", True) is not False
+    return sum(1 for r in state.get("revisions") or [] if counts(r)) + (1 if counts(state.get("revise")) else 0)
 
 
 def next_revision_round(state: dict[str, Any], *, force: bool = False) -> str | None:
@@ -1170,7 +1173,8 @@ def delivery_rules(ep: str, *, full: bool = False) -> list[str]:
     changed, spliced into the current screenplay by the engine -- the output tokens are most of a revision's price.
     ``full``: the whole screenplay (the retry when a scene patch does not splice cleanly)."""
     names = [n.format(ep=ep) for n in FILES]
-    keep = "动作和触碰写成独立的动作行；保留所有标记（@card/@see/@站位/@接/@关键/@演/@arc/@过场/（画面））。"
+    keep = ("动作和触碰写成独立的动作行；保留所有标记（@card/@see/@站位/@接/@关键/@演/@arc/@过场/（画面））。"
+            "思考里只做简短规划，不要在思考里起草剧本，改动直接写在回复正文里。")
     if full:
         return ["交付：输出需要改动的文件，格式同前（=== FILE: 名字 === … === END ===）。",
                 f"{names[2]} 这次必须输出**完整剧本**（所有场，不写 SCENES_PATCH）；其余文件要改就输出完整文件，没改的不输出。",
@@ -1192,6 +1196,57 @@ def current_files_text(engine: Path, ep: str) -> str:
     if not all(texts[n].strip() for n in names[1:]):
         return ""
     return "\n".join(f"=== FILE: {n} ===\n{texts[n].rstrip()}" for n in names if texts[n].strip()) + "\n=== END ===\n"
+
+
+#: the continuation turn after a revision cut off at max_tokens (E05 2026-12-06)
+REVISE_CONTINUE = ("你上一条回复在输出上限处被截断了。紧接着截断处继续输出剩下的内容：不要重复已经写出的文字，不要重新开头，"
+                   "不要解释；写完后最后一行写 `=== END ===`。")
+#: the reminder of the larger-cap retry when the cut-off answer had no file text yet (the budget went to thinking)
+REVISE_THINK_SHORT = ("（上一次回复在思考阶段就用完了输出上限，正文一个字都没写出。思考里只做简短规划，不要在思考里起草剧本；"
+                      "改动直接写在回复正文里。）")
+
+
+def revise_max_tokens(prev_text: str) -> int:
+    """The output cap of a revision: the whole current script (a patch is at most that, a full rewrite exactly that)
+    plus the thinking allowance, with a 25 % margin, rounded up to 1000; never below ``revise_max_tokens`` (the
+    floor), never above ``max_tokens_ceiling``.  E05 2026-12-06: the fixed 32000 cap was hit twice (thinking ate it).
+    Only the tokens actually produced are billed; the cap only moves the budget's worst case."""
+    need = (estimate_tokens(prev_text) + int(setting("revise_thinking_tokens", int))) * 1.25
+    cap = int(-(-need // 1000) * 1000)
+    return max(int(setting("revise_max_tokens", int)), min(cap, int(setting("max_tokens_ceiling", int))))
+
+
+def feedback_demands(feedback: str) -> list[str]:
+    """The concrete changes a revision request asks of the screenplay: the S1 blockers, the pacing / integrity
+    failures, compile errors and the over-limit size line of ``s1_feedback`` ([] = nothing demanded)."""
+    out: list[str] = []
+    section = ""
+    for raw in (feedback or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith(("S1 阻塞项", "节奏 / 完整性检查")):
+            section = line
+            continue
+        if line.startswith("交付"):
+            break
+        if line.startswith(("编译错误：", "时长：", "台词门：")):
+            out.append(line)
+        elif line.startswith("现在：") and "**" in line:
+            out.append(line.replace("**", ""))
+        elif section and line.startswith("- "):
+            out.append(line[2:])
+        elif not line.startswith("- "):
+            section = ""
+    return out
+
+
+def unchanged_reask(demands: list[str], ep: str) -> str:
+    """The re-ask after a revision that left the screenplay unchanged although S1 demanded changes."""
+    rows = "\n".join(f"- {x[:300]}" for x in demands[:12])
+    return (f"你上一条回复没有改 {ep}_SCREENPLAY.md（剧本原样未动），但下面这些 S1 问题还没解决；镜数、时长、节拍、"
+            "台词、场面类的问题只能在剧本里改：\n" + rows + "\n\n你必须修改剧本来解决上面每一条（用 SCENES_PATCH 只交改动的场）。"
+            + "\n".join([""] + delivery_rules(ep)) + "\n" + REVISE_THINK_SHORT + "\n")
 
 
 def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = None,
@@ -1223,7 +1278,7 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
         return fallback(runtime, ep, state, "revise", "HOPSAPI_API_KEY_MISSING")
     feedback = s1_feedback(engine, runtime, ep)
     ttl, effort = str(req.get("ttl") or setting("cache_ttl")), str(setting("effort"))
-    max_tokens = int(setting("revise_max_tokens", int))
+    max_tokens = revise_max_tokens(prev_text)
     cap = float(setting("credit_cap", float))
     worst = worst_case_credits(estimate_tokens(prev_text + feedback), estimate_tokens(req["system"] + req["user"]),
                                max_tokens, ttl)
@@ -1236,30 +1291,66 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
     t0 = time.time()
     total = {"credits": 0.0, "usage": {}}
 
-    def ask(text_feedback: str, suffix: str) -> tuple[dict[str, Any] | None, str]:
-        """One revision call on the cached prefix; (data, text), or (None, reason) when it could not be made."""
-        messages = [cached_user(req["user"], ttl), {"role": "assistant", "content": prev_text},
-                    {"role": "user", "content": text_feedback}]
-        body = request_body(req["system"], messages, max_tokens=max_tokens, effort=effort, ttl=ttl)
-        try:
-            data = call(body, key, post=post, sleep=sleep)
-        except WriterCallError as exc:
-            return None, f"HTTP:{exc}"
-        usage = data.get("usage") or {}
-        cost = credits(usage, ttl)
-        record_spend(ep, runtime, usage, cost, "opus_screenplay_writer.revise")
-        total["credits"] = round(total["credits"] + cost, 4)
-        for k, v in usage.items():
-            if isinstance(v, (int, float)):
-                total["usage"][k] = total["usage"].get(k, 0) + v
-        text = response_text(data)
-        (d / f"revise{tag}{suffix}_response.txt").write_text(text, encoding="utf-8")
-        state["revise"].update(credits=total["credits"], usage=dict(total["usage"]),
-                               stop_reason=data.get("stop_reason"), elapsed_s=round(time.time() - t0, 1),
-                               effort=effort, max_tokens=max_tokens)
-        if data.get("stop_reason") != "end_turn":
-            return None, f"STOP_REASON:{data.get('stop_reason')}"
-        return data, text
+    def ask(text_feedback: str, suffix: str, *, history: list[dict[str, Any]] | None = None
+            ) -> tuple[dict[str, Any] | None, str]:
+        """One revision call on the cached prefix; (data, text), or (None, reason) when it could not be made.
+
+        E05 2026-12-06 (焚骨宴): two revisions stopped at ``max_tokens`` and were thrown away (8.17 cr), then Codex
+        rewrote the script (22.35 cr).  A ``max_tokens`` stop is no longer discarded: an answer that already carries
+        file text is CONTINUED in a follow-up turn on the same cached prefix (Opus 5.5 always thinks, so the answer
+        cannot be prefilled; the cut-off text is the assistant turn, "continue exactly where you stopped" the next
+        user turn, and the two texts are joined); an answer with no file text yet (the budget went to thinking) is
+        asked once more with a doubled cap (<= max_tokens_ceiling) and the short-thinking reminder.  Only a second
+        cut-off falls back."""
+        nonlocal max_tokens
+        base = [cached_user(req["user"], ttl), {"role": "assistant", "content": prev_text},
+                {"role": "user", "content": text_feedback}, *(history or [])]
+        messages, joined, extra = list(base), "", None
+        for attempt in (1, 2):
+            spent_now = float(state.get("credits_total") or 0) + total["credits"]
+            if attempt == 2 and spent_now + worst_case_credits(estimate_tokens(joined) + 200,
+                                                               estimate_tokens(req["system"] + req["user"]),
+                                                               max_tokens, ttl) > cap:
+                return None, f"STOP_REASON:max_tokens;WRITER_BUDGET:{spent_now}>{cap}"
+            body = request_body(req["system"], messages, max_tokens=max_tokens, effort=effort, ttl=ttl)
+            try:
+                data = call(body, key, post=post, sleep=sleep)
+            except WriterCallError as exc:
+                return None, f"HTTP:{exc}"
+            usage = data.get("usage") or {}
+            cost = credits(usage, ttl)
+            record_spend(ep, runtime, usage, cost, "opus_screenplay_writer.revise")
+            total["credits"] = round(total["credits"] + cost, 4)
+            for k, v in usage.items():
+                if isinstance(v, (int, float)):
+                    total["usage"][k] = total["usage"].get(k, 0) + v
+            text = joined + response_text(data)
+            (d / f"revise{tag}{suffix}_response.txt").write_text(text, encoding="utf-8")
+            state["revise"].update(credits=total["credits"], usage=dict(total["usage"]),
+                                   stop_reason=data.get("stop_reason"), elapsed_s=round(time.time() - t0, 1),
+                                   effort=effort, max_tokens=max_tokens)
+            if data.get("stop_reason") == "end_turn":
+                if extra:
+                    state["revise"].setdefault("max_tokens_recovery", []).append({**extra, "recovered": True})
+                return data, text
+            if data.get("stop_reason") != "max_tokens" or attempt == 2:
+                if extra:
+                    state["revise"].setdefault("max_tokens_recovery", []).append({**extra, "recovered": False})
+                return None, f"STOP_REASON:{data.get('stop_reason')}"
+            if _FILE_HEAD.search(text):
+                # the answer was being written: continue it (same cap, same cached prefix)
+                joined = text
+                extra = {"mode": "CONTINUE", "chars_before": len(text), "max_tokens": max_tokens}
+                messages = [*base, {"role": "assistant", "content": text.rstrip() or "（空）"},
+                            {"role": "user", "content": REVISE_CONTINUE}]
+            else:
+                # nothing written yet (the budget went to thinking): ask once more with a larger cap
+                old_cap = max_tokens
+                max_tokens = min(max(max_tokens * 2, max_tokens + 8000), int(setting("max_tokens_ceiling", int)))
+                extra = {"mode": "RETRY_LARGER_CAP", "max_tokens_before": old_cap, "max_tokens": max_tokens}
+                messages = [*base[:-1], {"role": "user", "content": text_feedback + "\n" + REVISE_THINK_SHORT}]
+            status_note(runtime, f"{ep} 写手 {MODEL} 改稿在 max_tokens 截断（{extra['mode']}），同一缓存前缀上续写一次")
+        return None, "STOP_REASON:max_tokens"  # pragma: no cover - the loop always returns
 
     data, text = ask(feedback, "")
     if data is None:
@@ -1269,8 +1360,32 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
     if errors:
         return fallback(runtime, ep, state, "revise", "MALFORMED:" + ";".join(errors[:6]))
     current = {n: _read(scripts / n) for n in names}
-    after = {n: (files.get(n) if (files.get(n) or "").strip() else current[n]) for n in names}
     sp_text = files.get(names[2])
+    demands = feedback_demands(feedback)
+    if not (sp_text or "").strip() and demands:
+        # E05 2026-12-06: a revision returned the outline + cast file only, the screenplay UNCHANGED, while S1 asked
+        # for script changes -- the round (13.23 cr) was used up for nothing.  Asked once more, in the same
+        # conversation, naming what must change; a second UNCHANGED answer is not an Opus round (Codex revises)
+        state["revise"]["unchanged_reask"] = {"demands": demands[:12]}
+        reask = unchanged_reask(demands, ep)
+        (d / f"revise{tag}_reask_feedback.txt").write_text(reask, encoding="utf-8")
+        data2, text2 = ask(feedback, "_reask", history=[{"role": "assistant", "content": text.rstrip() or "（空）"},
+                                                         {"role": "user", "content": reask}])
+        if data2 is None:
+            return fallback(runtime, ep, state, "revise", text2)
+        files2 = split_files(text2)
+        errors = validate(files2, ep, partial=True)
+        if errors:
+            return fallback(runtime, ep, state, "revise", "MALFORMED_AFTER_UNCHANGED_REASK:" + ";".join(errors[:6]))
+        files = {**files, **{k: v for k, v in files2.items() if (v or "").strip()}}
+        sp_text = files.get(names[2])
+        data = data2
+        # still unchanged: the other files are written, but the round does not count against max_revisions (the
+        # next S1 round asks Opus again; S1's own round cap bounds it)
+        state["revise"]["unchanged_reask"]["result"] = "CHANGED" if (sp_text or "").strip() else "STILL_UNCHANGED"
+        if not (sp_text or "").strip():
+            state["revise"]["counts_as_round"] = False
+    after = {n: (files.get(n) if (files.get(n) or "").strip() else current[n]) for n in names}
     delivery = "UNCHANGED"
     if (sp_text or "").strip():
         delivery = "FULL"
