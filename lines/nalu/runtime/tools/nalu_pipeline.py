@@ -5959,6 +5959,12 @@ def stage_s5(ctx: Ctx) -> StageResult:
         res.blockers.append("KEYFRAME_MANIFEST_NOT_BUILT")
         res.details["hint"] = ("build_keyframe_manifest.py needs a LOCKED asset library; "
                               "S3 must reach PASS first (see open decisions D-1..D-3).")
+        # the builder's own error line (a contract ValueError is not an asset-library problem); a previous build's
+        # manifest / report may still be on disk and must not be read as this build's outcome
+        err = [x for x in str(build.get("stderr_tail") or "").splitlines() if x.strip()]
+        res.details["builder_exit_code"] = build["exit_code"]
+        res.details["builder_error"] = err[-1].strip() if err else ""
+        res.details["builder_log"] = build.get("log")
         return res
 
     # 1b) entry-state discipline gate (free, pre-generation)
@@ -9844,20 +9850,33 @@ def bind_harvested_own_keyframes(ctx: Ctx, unit_ids: list[str]) -> list[dict[str
     return rows
 
 
-def own_keyframe_diagnosis(ctx: Ctx, unit_ids: list[str]) -> dict[str, Any]:
-    """Why each unit's own keyframe is still missing after the S5 keyframe path (free, read-only)."""
+def own_keyframe_diagnosis(ctx: Ctx, unit_ids: list[str], s5: StageResult | None = None) -> dict[str, Any]:
+    """Why each unit's own keyframe is still missing after the S5 keyframe path (free, read-only).
+
+    ``s5``: the S5 result of this attempt.  When its manifest builder failed, the manifest / report on disk are
+    an earlier build's: their decision rows are not read as this attempt's decision (焚骨宴 E05 2026-12-06: a builder
+    ValueError was reported next to a stale REUSE_NO_NEW_KEYFRAME row, which read as "no new keyframe needed")."""
     first = _unit_first_shots(ctx)
+    build = next((st for st in (s5.steps if s5 is not None else []) or []
+                  if isinstance(st, dict) and st.get("name") == "s5_build_keyframe_manifest"), None)
+    failed = build is not None and build.get("exit_code") != 0
     km, kr = getattr(ctx.p, "keyframe_manifest", None), getattr(ctx.p, "keyframe_manifest_report", None)
-    manifest = (read_json(km, {}) or {}) if km else {}
+    manifest = (read_json(km, {}) or {}) if km and not failed else {}
     tasks = {str(t.get("shot_id") or ""): str(t.get("task_key") or "") for t in manifest.get("tasks") or []}
     table = {str(r.get("shot_id") or ""): r for r in
-             ((read_json(kr, {}) or {}) if kr else {}).get("decision_table") or []}
+             ((read_json(kr, {}) or {}) if kr and not failed else {}).get("decision_table") or []}
     out: dict[str, Any] = {}
+    if failed:
+        out["_builder_failed"] = {"exit_code": build.get("exit_code"), "log": build.get("log"),
+                                  "stderr_tail": build.get("stderr_tail"),
+                                  "note": "build_keyframe_manifest failed: the manifest / report on disk are stale "
+                                          "and were not read; fix the builder error first"}
     for uid in unit_ids:
         shot = first.get(uid, "")
         row = table.get(shot) or {}
         out[uid] = {"first_shot_id": shot, "manifest_task_key": tasks.get(shot) or None,
-                    "keyframe_decision": row.get("decision"), "decision_basis": row.get("decision_basis"),
+                    "keyframe_decision": row.get("decision") if not failed else "BUILDER_FAILED",
+                    "decision_basis": row.get("decision_basis"),
                     "reuse_source": row.get("reuse_source"),
                     "harvested_plates": [str(p) for p, _ in _harvested_own_keyframe_plates(ctx, shot)]}
     return out
@@ -10368,7 +10387,7 @@ def stage_s6(ctx: Ctx) -> StageResult:
                 r5.details["own_keyframe_bound"] = own_bound
                 r5.details["redo_start_frame_switch"] = redo_switched
                 if still_missing:
-                    r5.details["own_keyframe_diagnosis"] = own_keyframe_diagnosis(ctx, still_missing)
+                    r5.details["own_keyframe_diagnosis"] = own_keyframe_diagnosis(ctx, still_missing, r5)
                 return r5
             own_needed = own_keyframes_needed(ctx)
         # own keyframes whose Q1 admission names other bytes (units renumbered after the S5 review): same route

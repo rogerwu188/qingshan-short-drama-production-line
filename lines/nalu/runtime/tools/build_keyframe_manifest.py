@@ -1298,6 +1298,34 @@ def keyframe_entity_names(spec: dict[str, Any], blocking: dict[str, Any] | None 
     return names
 
 
+def pov_insert_role(role: dict[str, Any], key_moment: Any, visible_contract_ids: list[str],
+                    props: list[Any] | None = None, entity_names: dict[str, str] | None = None) -> dict[str, Any]:
+    """A point-of-view insert frames what the seer sees, never the seer.  A contract compiled before the compiler
+    knew this names the seer as the insert's actor while only the seen hand's owner (or nobody) is visible
+    (焚骨宴 E05 S03-13 2026-12-06: 阿拾 sees 侯爷's fingertips on the token -> ENTRY_STATE_BINDS_TO_ABSENT_ACTOR).
+    Rebind the actor to the visible character, else to the shown prop; the seer is never pulled into frame."""
+    key = key_moment if isinstance(key_moment, dict) else {}
+    seer = str(key.get("seer") or "").strip()
+    actor_id = str((role or {}).get("primary_actor_id") or "").strip()
+    kind = str((role or {}).get("primary_actor_kind") or "CHARACTER").upper()
+    visible = [str(x) for x in visible_contract_ids if str(x)]
+    if key.get("role") != "POV_INSERT" or not seer or actor_id != seer or kind != "CHARACTER" or seer in visible:
+        return role
+    role = deepcopy(role)
+    role["pov_actor_rebound_from_seer"] = seer
+    if visible:
+        role["primary_actor_id"] = visible[0]
+        role["primary_actor"] = (entity_names or {}).get(visible[0]) or visible[0]
+        return role
+    prop = next((p for p in props or [] if isinstance(p, dict) and (p.get("prop_id") or p.get("entity_id"))), {})
+    pid = str(prop.get("prop_id") or prop.get("entity_id") or "")
+    role.update({"primary_actor_id": "", "primary_actor_kind": "PROP" if pid else "ENVIRONMENT",
+                 "primary_actor": str(prop.get("prop") or pid) if pid else "环境本身（无人物空镜）"})
+    if pid:
+        role["primary_actor_entity_id"] = pid
+    return role
+
+
 def normalize_keyframe_role_semantics(
     role_value: dict[str, Any], *, shot_id: str, entry_state: str,
     visible_contract_ids: list[str], completion_state: str = "",
@@ -1466,7 +1494,9 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         if str(row.get("character_id") or "")
     ]
     role = normalize_keyframe_role_semantics(
-        spec.get("role_semantic_disambiguation") or {},
+        pov_insert_role(spec.get("role_semantic_disambiguation") or {},
+                        (spec.get("continuity") or {}).get("key_moment") if isinstance(spec.get("continuity"), dict)
+                        else None, visible_contract_ids, spec.get("props"), keyframe_entity_names(spec, blocking)),
         shot_id=shot_id,
         entry_state=entry_state,
         visible_contract_ids=visible_contract_ids,
@@ -1847,7 +1877,9 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
         bindings, inputs.asset_library, entry_state, limit=REFERENCE_TOTAL_MAX
     )
     role = normalize_keyframe_role_semantics(
-        spec.get("role_semantic_disambiguation") or {},
+        pov_insert_role(spec.get("role_semantic_disambiguation") or {},
+                        (spec.get("continuity") or {}).get("key_moment") if isinstance(spec.get("continuity"), dict)
+                        else None, character_ids, spec.get("props"), keyframe_entity_names(spec)),
         shot_id=shot_id,
         entry_state=entry_state,
         visible_contract_ids=character_ids,
