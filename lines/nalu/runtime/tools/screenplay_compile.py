@@ -1941,6 +1941,12 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                     visible.append((cid, "THREE_QUARTER_BUST"))
             if not visible and subject:
                 visible.append((subject, "FRONT_FACE_VISIBLE"))
+            if (sh.get("key_moment") or {}).get("role") == "POV_INSERT" and visible and \
+                    subject not in [v[0] for v in visible]:
+                # the thing seen names someone else on screen (焚骨宴 E05 S03-13: 侯爷's fingertips still on the
+                # token): the seer stays off screen, the frame's action belongs to the visible character --
+                # keeping the seer as actor made the keyframe builder refuse ENTRY_STATE_BINDS_TO_ABSENT_ACTOR
+                subject = next((c for c, f in visible if f != "BACK_AND_SHOULDERS_ONLY"), visible[0][0])
             authored = dict(sh.get("perf") or {}) if speaking and not offscreen_speaker else {}
             if authored.get("listener") and not sh["reactions"] and addressee and \
                     addressee in [v[0] for v in visible]:

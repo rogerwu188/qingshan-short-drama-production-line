@@ -374,3 +374,26 @@ class DirectorAddedCastEntryStateTests(unittest.TestCase):
         self.assertEqual(role["entity_states"]["CHAR-L"], dp.ADDED_CAST_ENTRY_STATE)
         self.assertEqual(role["entity_entry_states"]["CHAR-L"], dp.ADDED_CAST_ENTRY_STATE)
         self.assertEqual(role["entity_states"]["CHAR-A"], "x")
+
+
+class PovInsertNamesOtherCharacterTests(unittest.TestCase):
+    """焚骨宴 E05 S03-13 (2026-12-06): the seen thing names another character; the seer is not the actor."""
+
+    def test_actor_is_the_visible_character(self):
+        import build_keyframe_manifest as bkm
+        script = SCRIPT.replace("@关键 看见=铜镜里是她自己的新脸", "@关键 看见=老叟的右手指尖仍压在铜镜上")
+        out = compile_(script)
+        insert = next(s for s in out["contract"]["shots"]
+                      if cont(s).get("key_moment", {}).get("role") == "POV_INSERT")
+        spec = insert["prompt_spec"]
+        role = spec["role_semantic_disambiguation"]
+        visible = [k for k, v in role["entity_presence"].items() if v == "VISIBLE_AND_IDENTITY_LOCKED"]
+        self.assertEqual(visible, ["CHAR-L"])
+        self.assertEqual(role["primary_actor_id"], "CHAR-L")
+        self.assertEqual(cont(insert)["key_moment"]["seer"], "CHAR-A")
+        bkm.normalize_keyframe_role_semantics(role, shot_id=insert["shot_id"], entry_state="承上一拍动作：x",
+                                              visible_contract_ids=visible)
+
+    def test_plain_insert_keeps_seer(self):
+        insert = compile_()["contract"]["shots"][2]
+        self.assertEqual(insert["prompt_spec"]["role_semantic_disambiguation"]["primary_actor_id"], "CHAR-A")
