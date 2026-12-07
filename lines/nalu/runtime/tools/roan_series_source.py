@@ -287,7 +287,7 @@ BIBLE_SYSTEM = """你是 NALU 竖屏真人短剧的总编剧（showrunner）。�
 9. **每集最后一拍引导观众进直播间**（live_cta）：结尾钩子落下后，主角（主播本人演）一句有剧情动机的话或一个动作把观众引向直播间——现代题材可以直接在戏里提「今晚直播」「来直播间」；古装等非现代题材用不破坏世界观的说法（如「想知道后来？来找我」），配合看向镜头的一眼。不念房号、不念网址（片尾卡会显示）。一句话，≤20 字。
 {product_rules}
 研报模式工具箱（每集标出用了哪些）：IDENTITY_GAP 身份信息差 / CONDITIONAL_DEAL 有条件的交易 / FORCED_ALLIANCE 被迫结盟 / MOCKERY_REVERSAL 嘲讽→反转 / EVIDENCE_REVEAL 物证揭穿 / POWER_ESCALATION 权力差升级。
-节拍类型（payoff_beats.type 只用这些）：HUMILIATION_PAYBACK / IDENTITY_REVEAL / POWER_SHIFT / SECRET_REVEALED / THREAT_ESCALATION / CONFRONTATION / ROMANTIC_SPIKE / REVERSAL / DISCOVERY。
+节拍类型（payoff_beats.type 只用这些）：HUMILIATION_PAYBACK / IDENTITY_REVEAL / POWER_SHIFT / SECRET_REVEALED / THREAT_ESCALATION / CONFRONTATION / ROMANTIC_SPIKE / REVERSAL / DISCOVERY（模式名如 EVIDENCE_REVEAL、MOCKERY_REVERSAL 只写进 patterns，不当节拍类型）。
 
 输出：只输出一个 JSON 对象（不要代码围栏、不要解释），字段要短而具体（每个字符串一两句），结构如下：
 {{
@@ -550,12 +550,13 @@ def install(engine: Path, runtime: Path, job: dict[str, Any], bible: dict[str, A
     for c in bible.get("cast") or []:  # adults only (#454): an under-18 age is aged up in the canon itself
         if isinstance(c, dict) and age_safety.classify(c.get("age")) == age_safety.AGED_UP:
             c["age"] = age_safety.aged_up_text(c.get("age"))
+    for i, e in enumerate(eps, 1):  # chapter N = episode N (before normalise: no NO_SOURCE_CHAPTERS advisories)
+        e["episode"] = ep_id(i)
+        e["source"] = {"chapters": [i], "events_used": [], "compressed_chapters": []}
     plan_data, notes = ap.normalise_plan({**bible, "episodes": eps}, "E01", n)
     syn: dict[str, Any] = {}
     total = 0
     for i, e in enumerate(plan_data["episodes"], 1):
-        e["episode"] = ep_id(i)
-        e["source"] = {"chapters": [i], "events_used": [], "compressed_chapters": []}
         text = chapter_text(e, product_for(job, ep_id(i)))
         (folder / f"ch{i:04d}.md").write_text(text, encoding="utf-8")
         total += len(text)
