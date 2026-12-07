@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2751,
+  "file_count": 2753,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -877,7 +877,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/llm_spend.py",
-      "sha256": "0c0087f31d2df04949fb3d8d36e6b802b5f2697574f1c0e4ed9a08d53114cbcc"
+      "sha256": "a37a057e1366d6b731c21de5151142b08b66da2a8b731d2f4aa751863db14ed1"
     },
     {
       "path": "lines/nalu/runtime/tools/llm_translate.py",
@@ -1213,7 +1213,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "1bdc12bd0b1fcfb9eff8baa0de75655ea90b53b05a745d686aa57de9c9a41b88"
+      "sha256": "b93acc52e8e3ba3a5bd14ee35d09cb195e1403480165060a01328bc6659b4f96"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -1228,6 +1228,10 @@
       "sha256": "9b1a9339bb7617477cd304876bd4ba7a56b0fb2c1ff044eb0086a6f575d07164"
     },
     {
+      "path": "skills/nalu-claude-code/scripts/cap.sh",
+      "sha256": "7a851db4cb90214c2e09317b93ca00395d064d3a33f69f114c79f2941555fdbf"
+    },
+    {
       "path": "skills/nalu-claude-code/scripts/claude_production.py",
       "sha256": "6ae6cd13cc1a3b80595860160fc82ee0e4e0494a5a14882d73075ce1bdc7d935"
     },
@@ -1237,7 +1241,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "853e53dd9ea2a7ddb1a382d7772196e840f0fac95d838fa101a5e7ed6d648348"
+      "sha256": "33b0268f52eeb33913deb9c6c8d705c85c8e5b39b1e36dd6213c803a473bf81c"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -9128,12 +9132,16 @@
       "sha256": "21ec68213c7e5c4c86a97f7e5310dfbadd35edba53fc1472e8666514a1d27364"
     },
     {
+      "path": "tools/tests/test_nalu_codex_context_slim.py",
+      "sha256": "4f7dda91dff17eed471188211e3423ebf25a568fc76cba4ca38251b6fc224ce0"
+    },
+    {
       "path": "tools/tests/test_nalu_codex_cost_cut.py",
       "sha256": "bae95c483f6e5bd2c721f58dfcdde3fdd24690bc530d66cba4aab02dfea2a4c1"
     },
     {
       "path": "tools/tests/test_nalu_codex_executor.py",
-      "sha256": "a5c8980648ab0616d8ccea3df0ea0332c958a38f495d600fe3e1c73c61d0b82d"
+      "sha256": "021195bf376801fbc35ab3d20b9a64d47843d11179e3a9dce02b29bb204a21b0"
     },
     {
       "path": "tools/tests/test_nalu_craft_standard.py",
