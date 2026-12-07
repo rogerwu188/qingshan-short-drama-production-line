@@ -400,6 +400,15 @@ Every other series keeps the sections above unchanged.
   he names the danger to make her back off).  Every speaker with >= 2 lines needs `voice` + `verbal_habit` on
   `SERIES_CARD.yaml`; when S1 returns `SCRIPT_CRAFT_REVISE:SERIES_CARD_VOICE_MISSING:<names>`, add them for those
   characters once (free; change nothing else on the card) and write their lines in that voice.
+- **Scene card cost / result shot (2026-12-07).** Every `@card` also carries `cost=` (what the character risks or
+  pays in this scene) and `result_shot=` (the image that lands the outcome: who holds what, who stands, who kneels);
+  the scene's last shot ends on that image.
+- **English lines (`dialogue_language: en`, 2026-12-07; the intern's breakdown of 6 ReelShort EP01s).** First
+  conflict by 10-15 s; story beats every 10-30 s -- a gap over 30 s comes back once as `SCRIPT_CRAFT_REVISE:DEAD_GAP`
+  (cut the repeated Q&A, re-stated information and waiting); power shown through props and decision moments (the
+  bill, the ring, the helmet, the offer, the refusal, the punishment); suspense on who knows first and who will
+  believe; listener / reaction shots about 30-45 %; one stressed word per line in `@演` (`重=never`), carried into
+  the H3 Delivery.
 - **Research-report craft (owner 2026-12-03; the intern's breakdown of 8 benchmark short dramas).** Writing rules
   only -- no extra shot, no extra credit, nothing blocks; the engine records the numbers.
   - *Opening checkpoints:* a concrete on-screen event (an action, an object, an entrance -- not an explanation) by

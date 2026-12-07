@@ -376,6 +376,12 @@ def bible_prompts(job: dict[str, Any]) -> tuple[str, str]:
                 f"- 基调：{tpl.get('tone', '')}", "- 常见节拍：" + "；".join(tpl.get("typical_beats") or [])]
         if tpl.get("product_role"):
             out.append(f"- 商品在剧情里的作用：{tpl['product_role']}")
+    if lang.startswith("en"):  # 2026-12-07: the intern's English short-drama report (light reference only)
+        try:
+            import adaptation_planner as _ap  # noqa: PLC0415 -- same directory
+            out += ["", _ap.EN_MARKET_NOTE]
+        except Exception:  # noqa: BLE001
+            pass
     if plan.get("custom_text"):
         out += ["", "## 客户自己的想法（必须体现，作为本剧的核心设定）", str(plan["custom_text"])]
     out += ["", "## 选角"] + _cast_brief(job)
