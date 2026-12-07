@@ -2246,6 +2246,48 @@ def _line_owner_q2_acceptance(episode: str, unit_id: str, asset_sha: str,
     return record
 
 
+ENGINE_DEFERRAL_STATUS = "ADMITTED_ENGINE_OWNER_DEFERRAL"
+
+
+def owner_deferral_path(episode: str) -> Path:
+    """``<q2>/<EP>_S6_OWNER_DEFERRAL.json``, written by nalu_pipeline.s6_q2_owner_deferral before ``build``."""
+    return QaPaths(episode).q2_dir / f"{episode}_S6_OWNER_DEFERRAL.json"
+
+
+def _engine_owner_deferral(episode: str, unit_id: str, asset_sha: str, result: dict[str, Any],
+                           result_path: Path, deferral: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Admit a Q2-rejected clip whose owner-class items S6 cannot fix (焚骨宴 E06, 2026-12-07): an 「油腻」 face whose one
+    S6 redo is spent, a burn beyond tolerance after its retry, a correct burn (#447).  Only the exact take the engine
+    record names (``clip_sha256``), only from the engine's own S6 deferral record (nalu_pipeline.plan_s6_owner_deferral).
+
+    The owner items are DEFERRED, not accepted: the S7 final-fix round redoes them first from the owner reserve, an
+    unfunded / failed fix is recorded OWNER_REDO_UNFUNDED / BURN_UNRESOLVED.  The gate's own result stays on disk
+    (``.engine.json``) and in ``engine_*`` fields, exactly like a line-owner order overlay."""
+    row = ((deferral or {}).get("units") or {}).get(unit_id) if isinstance(deferral, dict) else None
+    failures = list(result.get("failures") or [])
+    if not isinstance(row, dict) or not failures or str(row.get("clip_sha256") or "") != asset_sha \
+            or str((deferral or {}).get("episode") or episode) != episode:
+        return None
+    record = {"schema": "nalu.video_q2_engine_owner_deferral.v1", "episode": episode, "unit_id": unit_id,
+              "media_sha256": asset_sha, "deferral_record": str(owner_deferral_path(episode)),
+              "approved_by": (deferral or {}).get("approved_by") or "engine_owner_rule_deferral",
+              "owner_items": row.get("items") or [],
+              "other_failures_default_terms": row.get("other_failures_default_terms") or [],
+              "s6_redo": row.get("s6_redo"), "engine_failures": failures, "self_issued": True,
+              "note": "owner items deferred to the S7 final-fix round (never accepted); other failures under the "
+                      "§5 default terms", "recorded_at": now(), "recorded_by": TOOL_ID}
+    engine_copy = result_path.with_suffix(".engine.json")
+    if result_path.is_file():
+        write_json(engine_copy, result)
+    write_json(result_path, {**result, "engine_status": result.get("status"),
+                             "engine_downstream_status": result.get("downstream_status"),
+                             "engine_failures": failures, "engine_result_copy": str(engine_copy),
+                             "status": ENGINE_DEFERRAL_STATUS,
+                             "downstream_status": TERMINAL_DOWNSTREAM, "failures": [],
+                             "engine_owner_deferral": record})
+    return record
+
+
 def carry_forward_rows(episode: str, rows: list[dict[str, Any]], exp: "Expectations",
                        p: "QaPaths") -> tuple[list[dict[str, Any]], list[str]]:
     """Rows of the previous index for planned units this review did not cover, media sha unchanged."""
@@ -2281,6 +2323,7 @@ def materialise(episode: str, submitted: dict[str, Any],
         read_json(path, {}) or {} for path in
         sorted(p.postgen_dir.glob("*/*_POST_GENERATION_QA.json"))] if row.get("unit_id")}
 
+    owner_deferral = read_json(owner_deferral_path(episode), {}) or {}
     anime = (_render_style.is_anime(submitted.get("render_style"))
              or _render_style.resolve_runtime(episode, contract=getattr(exp, "contract", None)) == _render_style.ANIME)
     rows: list[dict[str, Any]] = []
@@ -2523,10 +2566,15 @@ def materialise(episode: str, submitted: dict[str, Any],
             # a missing D-6 record).  Never report an admission we do not have.
             downstream = "FAIL_NOT_ADMITTED"
         acceptance = None
+        deferral = None
         if downstream != TERMINAL_DOWNSTREAM and not blockers:
             acceptance = _line_owner_q2_acceptance(episode, unit_id, asset_sha, result, result_path)
             if acceptance:
                 downstream = TERMINAL_DOWNSTREAM
+            else:
+                deferral = _engine_owner_deferral(episode, unit_id, asset_sha, result, result_path, owner_deferral)
+                if deferral:
+                    downstream = TERMINAL_DOWNSTREAM
         rows.append({
             "unit_id": unit_id,
             "asset_path": str(asset),
@@ -2540,6 +2588,7 @@ def materialise(episode: str, submitted: dict[str, Any],
             "failures": (result.get("failures") or []) + blockers,
             "orchestration_blockers": blockers,
             "line_owner_acceptance": acceptance,
+            **({"engine_owner_deferral": deferral} if deferral else {}),
             "gate_exit_code": completed.returncode,
             "gate_argv": argv,
             "gate_stdout": (completed.stdout or "").strip()[-1000:],
@@ -2644,6 +2693,7 @@ def materialise(episode: str, submitted: dict[str, Any],
         # an item-restricted review (one or a few units) must not shrink the episode-wide index:
         # rows for the units it did not cover are kept from the previous index while their media
         # sha still matches; a changed or missing take is dropped and so blocks assembly.
+        "engine_owner_deferred_unit_ids": [row["unit_id"] for row in rows if row.get("engine_owner_deferral")],
         "carried_forward_unit_ids": [row["unit_id"] for row in carried],
         "dropped_stale_unit_ids": dropped,
         "unindexed_unit_ids": unindexed,

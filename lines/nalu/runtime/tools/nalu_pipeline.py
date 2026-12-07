@@ -8430,7 +8430,11 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
                        **{_br.UNRESOLVED_FLAG: burned_left})
             rec.setdefault("checks", {})[best["sha256"]] = {**(rec["checks"].get(best["sha256"]) or {}),
                                                             "kept_as_best": True}
-            ctx.say(f"S6_BURN_UNRESOLVED unit={uid} retry={len(attempts)}/{retry_max} reason={decision['reason']} "
+            # 焚骨宴 E06 (2026-12-07): a correct burn is ACCEPTED, a kept take the detector measured CLEAN is RESOLVED
+            # -- never "UNRESOLVED" (the agent read that as an open owner item and stopped the line at S6)
+            rec = s6_burn_record_normalised(rec)
+            ctx.say(f"S6_BURN_{'UNRESOLVED' if rec.get('status') == 'UNRESOLVED' else rec.get('status')} unit={uid} "
+                    f"retry={len(attempts)}/{retry_max} reason={decision['reason']} "
                     f"kept_take={str(best['sha256'])[:12]} burned_frames={best.get('burned_frames')}"
                     + (" reference_sheet_leak=1" if best.get(_br.SHEET_LEAK_FLAG) else "")
                     + (f" subtitle_band_text={band['y0']}-{band['y1']} (S7 moves our caption above it; final fix "
@@ -8805,6 +8809,67 @@ def _s6_burn_note_fail_open(ctx: Ctx, uid: str, det: dict[str, Any]) -> None:
 
 
 BURN_WITHIN_TOLERANCE = "BURN_WITHIN_TOLERANCE"
+#: S6 burn record status of a correct burn (owner 2026-12-05, #447 tolerance): accepted as it is, never retried
+S6_BURN_ACCEPTED = "ACCEPTED_WITHIN_TOLERANCE"
+
+
+def s6_burn_record_normalised(rec: Any) -> Any:
+    """An S6 burn record (``s6_burn_retry`` row) with its status saying what the kept take IS (焚骨宴 E06, 2026-12-07:
+    five units read "UNRESOLVED", the agent treated them as open owner items and the line stopped at S6):
+
+    * a burn within tolerance (``unresolved_reason`` BURN_WITHIN_TOLERANCE: every stable phrase is the line's text,
+      #447) -> ``ACCEPTED_WITHIN_TOLERANCE`` with ``burn_within_tolerance``; ``burned_text_unresolved`` and the band
+      stay, because S7 reads them to draw none of our subtitles in that unit (owner 2026-12-05: never both);
+    * a kept take the S6 detector itself measured CLEAN (a single garbled whole-frame read is not a burn; the retry
+      that followed came back worse and the clean first take was kept) and that carries no sheet leak or wobble ->
+      ``RESOLVED`` with ``burned_text_unresolved`` false and no residual band (S7 keeps our subtitles there).
+
+    Anything else (a real burn left after the retries, a sheet leak, a wobble) is returned unchanged.  Pure."""
+    import h3_burn_retry as _br  # noqa: PLC0415
+    if not isinstance(rec, dict) or rec.get("status") != "UNRESOLVED":
+        return rec
+    if rec.get("unresolved_reason") == BURN_WITHIN_TOLERANCE:
+        return {**rec, "status": S6_BURN_ACCEPTED, "burn_within_tolerance": True}
+    out = dict(rec)
+    kept = str(rec.get("kept_take_sha256") or "")
+    check = ((rec.get("checks") or {}).get(kept) or {}) if kept else {}
+    take = next((t for t in rec.get("takes") or [] if isinstance(t, dict) and t.get("sha256") == kept), {}) or {}
+    clean = str(check.get("status") or take.get("status") or "") == "CLEAN"
+    if kept and clean and not rec.get("kept_take_sheet_leak") and not rec.get("camera_wobble_unresolved") \
+            and not check.get(_br.SHEET_LEAK_FLAG):
+        out.update(status="RESOLVED", resolved_take_sha256=kept, kept_clean_reason=rec.get("unresolved_reason"),
+                   residual_text_band=None, **{_br.UNRESOLVED_FLAG: False})
+        out.pop("unresolved_reason", None)
+        return out
+    return rec
+
+
+def s6_burn_records_normalise(ctx: Any) -> list[str]:
+    """Rewrite the episode's S6 burn records with :func:`s6_burn_record_normalised` (records written by an engine
+    before 2026-12-07).  Returns the units changed.  Never raises."""
+    try:
+        import h3_burn_retry as _br  # noqa: PLC0415
+        path = _wave_state_path(ctx)
+        state = read_json(path, {}) or {}
+        rows = state.get(_br.STATE_KEY) or {}
+        changed = []
+        for uid, rec in list(rows.items()):
+            new = s6_burn_record_normalised(rec)
+            if new is not rec and new != rec:
+                rows[uid] = {**new, "normalised_at": now(), "normalised_by": TOOL_ID}
+                changed.append(str(uid))
+        if changed:
+            state[_br.STATE_KEY] = rows
+            write_json(path, state)
+            ctx.say(f"   S6 burn records normalised: {','.join(changed)} (correct burn = ACCEPTED_WITHIN_TOLERANCE, "
+                    "clean kept take = RESOLVED)")
+        return changed
+    except Exception as exc:  # noqa: BLE001 - advisory
+        try:
+            ctx.say(f"   S6 burn record normalise skipped ({type(exc).__name__})")
+        except Exception:  # noqa: BLE001
+            pass
+        return []
 
 
 def s6_burn_hits_without_noise(hits: list[Any], sample_fps: float) -> list[dict[str, Any]]:
@@ -12636,12 +12701,177 @@ def s6_q2_record_oily_owed(ctx: Any, decision: dict[str, Any], review_path: Any)
             write_json(path, state)
         units = sorted(u for u in owed if u in {str(r.get("unit_id")) for r in rows})
         for uid in units:
-            ctx.say(f"   S6.q2 {uid}: 油腻 redo owed to the S7 final fix round (S6 redo spent); admit for assembly "
-                    "with a Q2-scoped acceptance, the redo itself is never accepted")
+            ctx.say(f"   S6.q2 {uid}: 油腻 redo owed to the S7 final fix round (S6 redo spent); the engine admits the "
+                    "clip for assembly (S6 owner deferral), the redo itself is never accepted")
         return units
     except Exception as exc:  # noqa: BLE001 - recording only
         ctx.say(f"   S6.q2 oily-owed record failed ({type(exc).__name__})")
         return []
+
+
+#: S6 -> S7 hand-off of owner-class items S6 could not fix (焚骨宴 E06, 2026-12-07)
+S6_OWNER_DEFERRAL_SCHEMA = "nalu.s6_owner_deferral.v1"
+OWNER_DEFERRAL_APPROVER = "engine_owner_rule_deferral"
+DEFER_OILY = "OILY_FACE"            # owner 2026-12-04: must be fixed, never default-accepted
+DEFER_WRONG_BURN = "WRONG_BURN"     # owner 2026-12-05: beyond tolerance after its S6 retry -> owner burn redo / hold
+DEFER_SHEET = "REFERENCE_SHEET_LEAK"
+DEFER_CORRECT_BURN = "CORRECT_BURN"  # #447: within tolerance -- accepted as it is, never retried
+DEFER_REVIEWED_BURN = "REVIEWED_BURN_TO_S7"  # reviewer saw captions the S6 detector did not keep: S7 / final review
+#: video_q2 answers whose FAIL is the burn itself (the reviewer's "captions present"), not a separate defect
+BURN_QUESTIONS = ("no_burned_in_text_or_subtitle",)
+#: §5: these Q2 failures get one controlled redo before any acceptance -- never deferred while that redo is unspent
+REDO_FIRST_QUESTIONS = ("cast_exactly_as_declared", "each_visible_character_identity_recognisable",
+                        "wardrobe_matches_bible", "no_extra_scene_or_replayed_beat",
+                        "creature_locomotion_matches_card", "visible_group_count_matches_declared")
+
+
+def plan_s6_owner_deferral(review: dict[str, Any] | None, burn_records: dict[str, Any] | None,
+                           current_sha: dict[str, str], *, redo_skips: dict[str, str] | None = None,
+                           redo_spent: Iterable[str] = (),
+                           oily_owed: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Which units the engine admits to assembly with their owner-class items deferred to S7.  Pure.
+
+    Owner rules (2026-12-04 / 12-05 / #447 / #453): an 「油腻」 face and a burn beyond tolerance must get a fix and are
+    never default-accepted; a correct burn is never retried; when S6's one redo per unit is spent (or the budget does
+    not cover it) the fix is the S7 final-fix round (owner reserve), and an unfunded / failed fix is recorded
+    (OWNER_REDO_UNFUNDED / BURN_UNRESOLVED) -- the line never stalls on it.
+
+    * ``review`` -- the submitted video_q2 review; an item counts only while its reviewed clip is the unit's current
+      clip (``current_sha``).  ``skin_finish_natural`` FAIL -> OILY_FACE.
+    * ``burn_records`` -- the S6 wave state ``s6_burn_retry``, bound to the current clip by ``kept_take_sha256``:
+      ACCEPTED_WITHIN_TOLERANCE -> CORRECT_BURN; UNRESOLVED with burned text left -> WRONG_BURN (or
+      REFERENCE_SHEET_LEAK).  A reviewer's burned-caption FAIL with no such record -> REVIEWED_BURN_TO_S7.
+    * ``oily_owed`` -- the wave state ``q2_oily_owed`` (#459, s6_q2_record_oily_owed): an owed 油腻 redo bound to the
+      current clip is an OILY_FACE item too (the final-fix round reads the same record and plans it first).
+    * a unit with a §5 redo-first failure (cast / identity / wardrobe / extra scene ...) whose redo is not spent
+      (``redo_spent``) is NOT deferred: it keeps the §5 controlled redo.
+    Returns {units: {uid: {clip_sha256, items, other_failures, s6_redo}}, held_for_redo: {uid: [...]}}."""
+    import q2_auto_redo as _redo  # noqa: PLC0415
+    skips = dict(redo_skips or {})
+    spent = {str(u) for u in redo_spent or ()}
+    units: dict[str, dict[str, Any]] = {}
+    held: dict[str, list[str]] = {}
+    burn_bound: dict[str, dict[str, Any]] = {}
+    for uid, rec in (burn_records or {}).items():
+        uid = str(uid)
+        if not isinstance(rec, dict) or not current_sha.get(uid) or rec.get("kept_take_sha256") != current_sha[uid]:
+            continue
+        status = str(rec.get("status") or "")
+        if status == S6_BURN_ACCEPTED or rec.get("burn_within_tolerance"):
+            burn_bound[uid] = {"class": DEFER_CORRECT_BURN, "s6_status": status,
+                               "texts": list((rec.get("residual_text_band") or {}).get("texts") or [])[:6],
+                               "rule": "#447 correct burn: accepted, never retried; S7 draws none of our subtitles"}
+        elif status == "UNRESOLVED" and (rec.get("burned_text_unresolved") or rec.get("kept_take_sheet_leak")):
+            sheet = bool(rec.get("kept_take_sheet_leak"))
+            burn_bound[uid] = {"class": DEFER_SHEET if sheet else DEFER_WRONG_BURN, "s6_status": status,
+                               "reason": rec.get("unresolved_reason"), "retries": len(rec.get("attempts") or []),
+                               "texts": list((rec.get("residual_text_band") or {}).get("texts") or [])[:6],
+                               "next": "S7 strict burned-line check; beyond tolerance -> final-fix owner burn redo "
+                                       "(owner reserve); still beyond -> RELEASE_HELD:BURN_UNRESOLVED"}
+    reviewed: dict[str, dict[str, Any]] = {}
+    for item in (review or {}).get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        request_item = item.get("request_item") or {}
+        uid = str(request_item.get("unit_id") or item.get("item_id") or "")
+        current = current_sha.get(uid)
+        if not uid or not current:
+            continue
+        shas = {str(m.get("sha256") or "") for m in request_item.get("media") or []
+                if isinstance(m, dict) and str(m.get("role") or "") == "UNIT_VIDEO"}
+        if shas and current not in shas:
+            continue
+        reviewed[uid] = item
+    owed = {str(u): r for u, r in (oily_owed or {}).items()
+            if isinstance(r, dict) and current_sha.get(str(u)) and r.get("clip_sha256") == current_sha[str(u)]}
+    for uid in sorted(set(reviewed) | set(burn_bound) | set(owed)):
+        item = reviewed.get(uid) or {}
+        answers = item.get("answers") or {}
+        failing = sorted(q for q, a in answers.items() if str(a or "").upper() == "FAIL")
+        items: list[dict[str, Any]] = []
+        if "skin_sheen" in _redo.vlm_objective_failures(answers):
+            defects = [d for d in item.get("defects") or [] if isinstance(d, dict)
+                       and ("skin_finish_natural" in (d.get("question_ids") or []) or "OILY" in str(d.get("code")))]
+            items.append({"class": DEFER_OILY, "question": "skin_finish_natural",
+                          "s6_redo": skips.get(uid) or ("ALREADY_REDONE_ONCE" if uid in spent else "NOT_REDONE_IN_S6"),
+                          "observation": str((defects[0].get("description") if defects else None)
+                                             or item.get("observation") or "")[:300],
+                          "next": "S7 final-fix round: owner redo first (owner reserve); unfunded -> "
+                                  "OWNER_REDO_UNFUNDED (redo backlog); never default-accepted"})
+        elif uid in owed:
+            items.append({"class": DEFER_OILY, "question": "skin_finish_natural",
+                          "s6_redo": str(owed[uid].get("reason") or "ALREADY_REDONE_ONCE"), "observation": "",
+                          "source": Q2_OILY_OWED_KEY,
+                          "next": "S7 final-fix round: owner redo first (owner reserve); unfunded -> "
+                                  "OWNER_REDO_UNFUNDED (redo backlog); never default-accepted"})
+        if uid in burn_bound:
+            items.append(burn_bound[uid])
+        elif any(q in failing for q in BURN_QUESTIONS):
+            items.append({"class": DEFER_REVIEWED_BURN, "question": BURN_QUESTIONS[0],
+                          "next": "S7 / final review decide it (#447 tolerance, #453 outside-band text is not a burn)"})
+        if not items:
+            continue
+        handled = {"skin_finish_natural", *BURN_QUESTIONS}
+        if any(i["class"] == DEFER_OILY for i in items):
+            handled.add("no_p0_or_p1_defect")  # the P1 is the 「油腻」 finding itself
+        other = [q for q in failing if q not in handled]
+        redo_first = [q for q in other if q in REDO_FIRST_QUESTIONS]
+        if redo_first and uid not in spent:
+            held[uid] = redo_first  # §5: the controlled redo comes first; nothing is deferred for this unit yet
+            continue
+        units[uid] = {"unit_id": uid, "clip_sha256": current_sha[uid], "items": items,
+                      "other_failures_default_terms": other,
+                      "s6_redo": "SPENT" if uid in spent else "UNSPENT"}
+    return {"units": units, "held_for_redo": held}
+
+
+def s6_owner_deferral_path(ctx: Any) -> Path:
+    return ctx.p.q2_dir / f"{ctx.episode}_S6_OWNER_DEFERRAL.json"
+
+
+def s6_q2_owner_deferral(ctx: Ctx, review: dict[str, Any] | None,
+                         vlm_redo: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Write ``<q2>/<EP>_S6_OWNER_DEFERRAL.json`` (:func:`plan_s6_owner_deferral`) for video_q2_builder build, which
+    admits exactly those clips (sha-bound) when their Q2 gate fails: the owner items are recorded, not accepted, and
+    the S7 final-fix round reads the file (``final_fix_s6_rows``).  Never raises; {} on error."""
+    try:
+        import h3_burn_retry as _br  # noqa: PLC0415
+        import q2_auto_redo as _redo  # noqa: PLC0415
+        grouping = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
+        order = [str(u.get("unit_id") or "") for u in grouping.get("units") or [] if u.get("unit_id")]
+        if not order:
+            order = sorted({str((i.get("request_item") or {}).get("unit_id") or i.get("item_id") or "")
+                            for i in (review or {}).get("items") or [] if isinstance(i, dict)} - {""})
+        current = {uid: sha256_file(ctx.p.video_media / f"{uid}.mp4") for uid in order
+                   if (ctx.p.video_media / f"{uid}.mp4").is_file()}
+        state = read_json(_wave_state_path(ctx), {}) or {}
+        spent = {str(u) for u in (state.get(_redo.STATE_KEY) or {})}
+        spent |= {str(u) for u, r in (state.get(_br.STATE_KEY) or {}).items()
+                  if isinstance(r, dict) and r.get("attempts")}
+        spent |= {uid for uid in order if any(ctx.p.video_media.glob(f"_superseded_*/{uid}.mp4"))}
+        skips = {str(r.get("unit_id")): str(r.get("reason")) for r in (vlm_redo or {}).get("skipped") or []
+                 if isinstance(r, dict) and r.get("unit_id")}
+        plan = plan_s6_owner_deferral(review, state.get(_br.STATE_KEY) or {}, current, redo_skips=skips,
+                                      redo_spent=spent, oily_owed=state.get(Q2_OILY_OWED_KEY) or {})
+        path = s6_owner_deferral_path(ctx)
+        payload = {"schema": S6_OWNER_DEFERRAL_SCHEMA, "episode": ctx.episode, "recorded_at": now(),
+                   "recorded_by": TOOL_ID, "approved_by": OWNER_DEFERRAL_APPROVER, "self_issued": True,
+                   "terms": "owner rules 2026-12-04/12-05 (#447, #453): 油腻 / wrong burns are fixed in the S7 final-fix "
+                            "round (owner reserve) or recorded OWNER_REDO_UNFUNDED / BURN_UNRESOLVED; correct burns are "
+                            "accepted; the clip's other Q2 failures under CLAUDE_CODE_PRODUCTION §5 default terms",
+                   "note": "engine record, not a line-owner order: owner items are DEFERRED, never accepted",
+                   **plan}
+        if plan["units"] or path.is_file():
+            write_json(path, payload)
+        for uid, row in plan["units"].items():
+            ctx.say(f"S6_OWNER_DEFERRED unit={uid} items={','.join(i['class'] for i in row['items'])} "
+                    f"s6_redo={row['s6_redo']} -> admitted for assembly, owner items to the S7 final-fix round")
+        for uid, qs in plan["held_for_redo"].items():
+            ctx.say(f"S6_OWNER_DEFERRAL_HELD unit={uid} redo-first failures={','.join(qs)} (§5 controlled redo first)")
+        return {"path": str(path), "units": sorted(plan["units"]), "held_for_redo": plan["held_for_redo"]}
+    except Exception as exc:  # noqa: BLE001 - the old path (agent orders) stays available
+        ctx.say(f"   S6 owner deferral skipped ({type(exc).__name__}: {str(exc)[:160]})")
+        return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
 
 
 def s6_q2(ctx: Ctx, res: StageResult) -> dict[str, Any]:
@@ -12748,6 +12978,11 @@ def s6_q2(ctx: Ctx, res: StageResult) -> dict[str, Any]:
         detail["q2_auto_redo_parked"] = units
         return detail
 
+    # 焚骨宴 E06 (2026-12-07): owner-class items S6 cannot fix inside its one redo (an 「油腻」 face whose redo is spent,
+    # a burn beyond tolerance after its retry) and correct burns (#447) never stop S6: the engine records them and
+    # admits the clip for assembly; the S7 final-fix round takes the owner items first (owner reserve)
+    s6_burn_records_normalise(ctx)
+    detail["owner_deferral"] = s6_q2_owner_deferral(ctx, review, vlm_redo)
     build_step = qa_run(ctx, [VIDEO_Q2, "build", "--episode", ctx.episode,
                               "--review", review_path], name="s6_q2_build_admission")
     res.steps.append(build_step)

@@ -552,6 +552,7 @@ H3 自己拍出的塑料感/蜡质/过度锐化的脸（评审或 Gemini 确认�
 不磨皮、细胶片颗粒）；评审说烧字形变/乱码/闪烁的按错烧走烧字重做（S7 测得烧字在容差内的单元除外：那是 H3 逐短语烧字的淡入淡出，只记录）。
 烧字与我方字幕永不同屏（线主 2026-12-05）：有 H3 烧字的单元/整场块不加我方字幕；容差内（停稳的每段是台词原文，或每段最多 max(1, 字数//8) 个形近字/生僻字错漏）直接接受、不重做；超出容差走烧字重做，仍超出按 BURN_UNRESOLVED 暂扣。这类单元先排、另有 60 积分预留；排不下记 `OWNER_REDO_UNFUNDED`，
 不要自己记默认条款订单当作已处理（2026-12-05）。
+**S6 不因这类单元停线（2026-12-07 焚骨宴 E06）**：S6 Q2 评审判「油腻」但该单元的一次 S6 重做已用掉（`ALREADY_REDONE_ONCE`）或预算不够、S6 烧字重试后仍超出容差、以及容差内的正确烧字，由引擎写 `reports/qa/q2/<EP>_S6_OWNER_DEFERRAL.json`（`S6_OWNER_DEFERRED` 日志行），该单元按当前 sha 直接放行进 S7（Q2 记 `ADMITTED_ENGINE_OWNER_DEFERRAL`）：油腻进 S7 终审修复轮、最先用 60 积分预留重做，钱不够记 `OWNER_REDO_UNFUNDED`；错烧走 S7 严格比对，仍超出按 BURN_UNRESOLVED 暂扣。这些单元你**不要记订单、不要写 CODE_BLOCKER**；同一单元其它普通 Q2 失败已一并按 §5 由引擎记录。烧字记录 `ACCEPTED_WITHIN_TOLERANCE` = 正确烧字已接受；`RESOLVED` = 保留的那一条是干净的；只有 `UNRESOLVED` 才是真的错烧。其余没被引擎放行的单元照旧按 §5 记默认订单。
 （第二次）终审判拒或终包门有 FAIL 时不停线（线主 2026-11-07）：S7 报 `FINAL_RELEASE_DEFAULT_ACCEPTANCE_ORDER_REQUIRED:<清单>`，
 你按 §5 默认条款记**一张**订单——`record_supervisor_order.py --gate-id FINAL-RELEASE-DEFAULT-ACCEPTANCE`，清单里每项一个
 `--detector final:<项>`，`--media final=<候选片>`，`--order` 写「默认条款自动接受：质量问题不阻塞连续生产（短剧工作流）」——再继续；
