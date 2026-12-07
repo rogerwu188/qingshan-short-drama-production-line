@@ -2056,7 +2056,7 @@ def script_length_check(ctx: Ctx) -> dict[str, Any]:
 #: S1 blockers that are writer-fixable defects of the script itself (integrity, never taste): they return the
 #: script to the writer, free, inside the bounded integrity loop below
 S1_INTEGRITY_PREFIXES = ("SCRIPT_TOO_SHORT", "SCRIPT_TOO_LONG", "SCRIPT_INTEGRITY_FAIL", "DIRECTION_POLICY_INTEGRITY_FAIL",
-                         "RUNTIME_ESTIMATE_SHORT", "SCRIPT_CRAFT_REVISE",
+                         "RUNTIME_ESTIMATE_SHORT", "SCRIPT_CRAFT_REVISE", "MINOR_SAFETY_REVISE",
                          "CHARACTER_ENTITY_CONTRACT_FAIL", "SCRIPT_STRUCTURE_CONTRACT_FAIL",
                          "CONTINUITY_STATE_CONTRACT_FAIL", "STATIC_DESIGN_GATE_FAIL",
                          "WRITER_CAPABILITY_STEP_OWED:SCRIPT_REVIEW_NOT_INDEPENDENT")
@@ -2142,6 +2142,72 @@ def s1_craft_feedback(p: Any, layer_shas: dict[str, Any], compile_row: dict[str,
     fixes = (compile_row or {}).get("craft_feedback_fix") or {}
     return [f"{code} (fix: {fixes.get(code.split(':')[1], '')})" if fixes.get(code.split(":")[1]) else code
             for code in codes]
+
+
+#: distinct failing scripts the minor-safety finding is sent back for (then recorded only: no new BLOCK gate)
+MINOR_SAFETY_MAX_SCRIPTS = 2
+MINOR_SAFETY_FIX = ("所有人物成年；孩子（<=14 岁）只能以孩子身份出场：把这一句里孩子和恋爱/性/通房/婚配/身体相关的内容拿掉，"
+                    "改成非性的冲突（权力、钱、诬告、差事、把柄），或者交给成年人物；在 OUTLINE 写 plan_deviation")
+
+
+def s1_cast_age_floor(ctx: Any, p: Any, *, in_flight: bool = False) -> dict[str, Any]:
+    """Owner content rule (焚骨宴 E06 2026-12-06): every character is an adult on screen.  Before S1 compiles and
+    hashes the layers, the episode's CAST_PROPS ``age:`` of a teen (under 18, over 14) becomes 18-19 and the minor-coded
+    words of that row's look / voice persona are rewritten; the series card gets the same row fix (and an ``age:``).
+    Children stay children.  An episode past a paid stage is never touched.  Never raises."""
+    if in_flight:
+        return {"status": "SKIPPED_PAID_STAGE_RAN"}
+    try:
+        import age_safety as _age  # noqa: PLC0415 -- same directory
+        scripts = Path(p.contract).parent
+        changes = _age.enforce_files(scripts / f"{ctx.episode}_CAST_PROPS.yaml", scripts / "SERIES_CARD.yaml")
+        if changes:
+            s1_integrity_fleet_note(ctx, "CAST_AGED_UP（人物一律成年）:" + "；".join(
+                f"{c.get('name')} {c.get('from') or '?'}→{c.get('to') or '(描述)'}" for c in changes[:6]))
+        return {"status": "CHANGED" if changes else PASS, "changes": changes[:12]}
+    except Exception as exc:  # noqa: BLE001 -- never breaks S1
+        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:200]}"}
+
+
+def s1_minor_safety(ctx: Any, p: Any, layer_shas: dict[str, Any], *, in_flight: bool = False
+                    ) -> tuple[dict[str, Any], list[str]]:
+    """The minor-safety check (owner content rules): a screenplay line / marker field that pairs a child (or a
+    minor-age phrase) with a romance / sexual / concubine / marriage keyword.  Advisory plus a writer rewrite: the
+    flags go back through the bounded integrity loop for at most ``MINOR_SAFETY_MAX_SCRIPTS`` distinct scripts, then
+    they are only recorded (STATUS.md) -- no new BLOCK gate.  A ROAN customer script is only recorded.  Never raises."""
+    try:
+        import age_safety as _age  # noqa: PLC0415 -- same directory
+        scripts = Path(p.contract).parent
+        text = ""
+        for name in (f"{ctx.episode}_SCREENPLAY.md", Path(p.narrative).name if getattr(p, "narrative", None) else ""):
+            if name and (scripts / name).is_file():
+                text = (scripts / name).read_text(encoding="utf-8")
+                break
+        if not text and getattr(p, "narrative", None) and Path(p.narrative).is_file():
+            text = Path(p.narrative).read_text(encoding="utf-8")
+        cast = _age.series_cast(scripts, int(re.sub(r"\D", "", ctx.episode) or 0), include_current=True)
+        flags = _age.screenplay_flags(text, cast)
+        row: dict[str, Any] = {"status": "FLAGGED" if flags else PASS, "flags": flags[:12],
+                               "children": [r.get("name") for r in _age.minors(cast)]}
+        if not flags:
+            return row, []
+        if in_flight or s1_script_faithful():
+            row["routed_to_writer"] = False
+            s1_integrity_fleet_note(ctx, "MINOR_SAFETY_RECORDED:" + "；".join(flags[:4]))
+            return row, []
+        sha = hashlib.sha256(json.dumps(layer_shas or {}, sort_keys=True).encode("utf-8")).hexdigest()
+        state = read_json(Path(getattr(p, "logs")) / S1_INTEGRITY_LEDGER, {}) or {}
+        earlier = {r.get("layers_sha256") for r in state.get("rounds") or [] if isinstance(r, dict)
+                   and r.get("layers_sha256") != sha
+                   and any(str(c).startswith("MINOR_SAFETY_REVISE") for c in r.get("codes") or [])}
+        if len(earlier) >= MINOR_SAFETY_MAX_SCRIPTS:
+            row["routed_to_writer"] = False
+            s1_integrity_fleet_note(ctx, "MINOR_SAFETY_RECORDED_AFTER_REVISIONS:" + "；".join(flags[:4]))
+            return row, []
+        row["routed_to_writer"] = True
+        return row, [f"MINOR_SAFETY_REVISE:{f} (fix: {MINOR_SAFETY_FIX})" for f in flags[:6]]
+    except Exception as exc:  # noqa: BLE001 -- a check must never break S1
+        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:200]}"}, []
 
 
 def s1_integrity_blockers(decision: dict[str, Any], blockers: list[str]) -> list[str]:
@@ -2540,6 +2606,7 @@ def s1_script_pacing(ctx: Ctx, p: Any, *, others_ok: bool) -> tuple[dict[str, An
 def stage_s1(ctx: Ctx) -> StageResult:
     p = ctx.p
     _record_line_upgrade(ctx, "line_upgrade_preflight", "preflight")  # advisory read side
+    cast_age_floor = s1_cast_age_floor(ctx, p, in_flight=s1_pacing_in_flight(p))  # before compile + hashes
     screenplay_compile = s1_screenplay_compile(ctx, p)  # SCREENPLAY_V1 only (WP2); NOT_APPLICABLE under LEGACY
     missing = [str(path) for path in p.layers().values() if not path.is_file()]
     if missing:
@@ -2590,6 +2657,9 @@ def stage_s1(ctx: Ctx) -> StageResult:
     craft_feedback = [] if in_flight or ctx_craft_profile(ctx) != "BILI_V1" else \
         s1_craft_feedback(p, layer_shas, screenplay_compile)
     integrity_blockers += craft_feedback
+    # owner content rules (焚骨宴 E06 2026-12-06): a child paired with a romance / sexual beat -> a writer rewrite
+    minor_safety, minor_blockers = s1_minor_safety(ctx, p, layer_shas, in_flight=in_flight)
+    integrity_blockers += minor_blockers
 
     # Writer-capability record (line owner 2026-11-01): under WRITER_CAPABILITY_V1 an
     # episode must show an arc ledger, its own adaptation disposition, an answered
@@ -2800,6 +2870,8 @@ def stage_s1(ctx: Ctx) -> StageResult:
         res.details["director_pass"] = director_pass
     res.details["script_length"] = length
     res.details["direction_policy_gate"] = direction_policy
+    res.details["cast_age_floor"] = cast_age_floor
+    res.details["minor_safety"] = minor_safety
     res.details["script_review_independence"] = script_review_independence_row(writer_capability, p.contract)
     if pacing_blockers:
         res.blockers = list(getattr(res, "blockers", []) or []) + pacing_blockers

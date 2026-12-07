@@ -134,6 +134,11 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
      退出码 3（本运行时关闭）/ 10（规划失败）：照旧从 `coverage` 的 `next_chapter` 取材；退出码 4：原著已用完，按 §8 / SERIES_DONE 处理。
      写手可以在集内调整，但必须打到大纲的冲突、反转和结尾钩子；确实要偏离（大纲与正典矛盾等）就在 OUTLINE 的 yaml 里写 `plan_deviation: …`
      （或 `$P $T/adaptation_planner.py flag --episode <EP> --reason "…"`），下一集起自动重做大纲。`coverage` 里的 `plan` 一节显示大纲位置。
+   - **人物一律成年（线主常设内容规则，2026-12-06 焚骨宴 E06「抬通房」）**：所有人物在屏幕上 18 岁以上；CAST_PROPS / SERIES_CARD 每个人物写数字 `age:`。
+     原著里未成年的人物（含主角）改为 18 岁以上（如 18-19），长相和 `voice_persona` 不写「少女、稚气、girl、teen」；S1 编译前引擎会把未满 18、超过 14 岁的 `age:` 改成 18-19 并改掉这些词
+     （`age_safety.py`，已过付费阶段的集不动）。纯粹以孩子身份出场的孩子（≤14 岁）可以保持未成年，但**绝不**进恋爱、性、通房/侍妾、婚配交易、勾引或与身体相关的剧情线；
+     恋爱、亲密、通房这类戏只给成年人物，并守内容尺度（可以亲吻、亲密；不露点、不写性行为；能在 X / YouTube / TikTok 发）。大纲或原著把这类情节落在孩子身上时，改成非性的冲突
+     （权力、钱、诬告、差事、把柄），并写 `plan_deviation`。S1 把「孩子 + 这类词在同一句」标成 `MINOR_SAFETY_REVISE`，走免费改稿轮（最多两版剧本，之后只记录，不新增阻塞门）。
    - **节拍结构**：第一镜 0–3 秒就是冲突（羞辱、对峙、揭示、危险正在发生，`pacing.hook.at_seconds` ≤ 3）；之后每 20–30 秒一次升级/反转/揭示
      （爽点：受辱→回击、秘密曝光、权力翻转、打脸/当面对质、感情张力骤升、威胁升级），写进 `pacing.beat_sheet`：
      `[{"shot_id": "爽点镜", "type": "HUMILIATION_PAYBACK|IDENTITY_REVEAL|POWER_SHIFT|SECRET_REVEALED|THREAT_ESCALATION|CONFRONTATION|ROMANTIC_SPIKE|REVERSAL|DISCOVERY", "setup_shot_id": "铺垫镜"}]`，

@@ -60,6 +60,9 @@ from typing import Any, Callable
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
+import age_safety  # noqa: E402 -- same directory: adults-only casting + the minor-safety check (owner rules)
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
 
 SCHEMA = "nalu.adaptation_plan.v1"
 SYNOPSIS_SCHEMA = "nalu.source_synopsis.v1"
@@ -570,6 +573,9 @@ def series_bible(engine: Path, runtime: Path, ep: str, plan: dict[str, Any] | No
     card = _read(scripts / "SERIES_CARD.yaml")
     if card:
         out += ["## SERIES_CARD（本系列设定卡）", _cap(card, 5000), ""]
+    ages = age_safety.ages_section(age_safety.series_cast(scripts, n))
+    if ages:
+        out += [ages]
     casts = _latest(scripts, "E*_CAST_PROPS.yaml", n)
     if casts:
         text = _read(casts[-1][1])
@@ -644,6 +650,7 @@ PLANNER_SYSTEM = """你是 NALU 竖屏真人短剧的总编剧（showrunner）�
 7. 人物数量克制：每集 2–4 个说话角色；不新增没必要的配角；人物名、身份、关系沿用正典。
 8. 不写镜头、机位、台词全文；写的是每集的戏剧骨架，供编剧发挥。
 9. **人物的声音要有特点**（线主 2026-12-04：「狠毒的嬷嬷声音要再狠毒一些，小女孩一开始带着哭腔」）：每集的 voice_notes 给本集每个说话人物一句声音画像（音色、年龄感、质感、惯常态度）和最该听出来的那一下；已有人物沿用正典里的画像。
+10. {age_rule}系列正典里的「人物屏幕年龄」是引擎定下的，照它写；本轮大纲里出场的每个人物在 cast_ages 里写屏幕年龄（数字）。**大纲不许给孩子写**恋爱、亲密、通房/侍妾、婚配、勾引、身体交易这类节拍（ROMANTIC_SPIKE 只给成年人物）。
 
 研报模式工具箱（对标头部短剧，按需使用，每集标出用了哪些）：
 - IDENTITY_GAP 身份信息差：隐藏身份、被错认、观众知道而对手不知道；
@@ -681,6 +688,7 @@ PLANNER_SYSTEM = """你是 NALU 竖屏真人短剧的总编剧（showrunner）�
    "voice_notes": [{{"who": "本集说话的人物", "persona": "这个人的声音听起来什么样：音色、年龄感、质感、惯常态度（如：低哑粗粝的中年妇人嗓，说话慢，字字带冷笑）", "moment": "本集最该听出这一点的那一下（如：小丫鬟一开口就带哭腔）"}}]
   }}
  ],
+ "cast_ages": [{{"who": "本轮出场的人物", "on_screen_age": "屏幕年龄，数字（如 18-19）", "source_age": "原著年龄（不知道就空字符串）"}}],
  "assumptions": ["这版大纲成立的前提（编剧若改动了这些就要重做大纲）"],
  "consumed_chapters": [这 {n} 集用掉或跳过的所有原著章号]
 }}
@@ -688,7 +696,7 @@ PLANNER_SYSTEM = """你是 NALU 竖屏真人短剧的总编剧（showrunner）�
 
 
 def planner_system(n: int, first: str) -> str:
-    return PLANNER_SYSTEM.format(n=n, first=first)
+    return PLANNER_SYSTEM.format(n=n, first=first, age_rule=age_safety.RULE_ZH)
 
 
 def planner_user(engine: Path, runtime: Path, ep: str, plan: dict[str, Any], window: dict[str, Any],
@@ -759,7 +767,49 @@ def normalise_plan(data: dict[str, Any], first: str, n: int) -> tuple[dict[str, 
         if not entry_chapters(e):
             notes.append(f"NO_SOURCE_CHAPTERS:{ep}")
     data["episodes"] = eps
+    notes += safety_check(data)
     return data, notes
+
+
+def declared_cast(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """The plan's own ``cast_ages`` as cast rows, teens aged up (owner rule: every character is an adult)."""
+    out = []
+    for row in (data or {}).get("cast_ages") or []:
+        if not isinstance(row, dict) or not str(row.get("who") or "").strip():
+            continue
+        age = str(row.get("on_screen_age") or row.get("source_age") or "").strip()
+        status = age_safety.classify(age)
+        if status == age_safety.AGED_UP:
+            row["on_screen_age"] = age_safety.aged_up_text(age)
+        who = str(row["who"]).strip()
+        out.append({"id": who, "name": who, "names": [who], "age": age, "status": status,
+                    "on_screen": age_safety.aged_up_text(age)})
+    return out
+
+
+def safety_check(data: dict[str, Any], cast: list[dict[str, Any]] | None = None) -> list[str]:
+    """Owner content rules (焚骨宴 E06 2026-12-06, 「抬通房」 on a 15-17 heroine): every entry that pairs a child (or a
+    minor-age phrase) with a romance / sexual / concubine / marriage beat gets ``safety_flags`` -- the writer is told
+    to rework that beat into a non-sexual conflict and flag the deviation (the next episode replans).  Advisory, never
+    blocking.  Returns the advisories."""
+    notes: list[str] = []
+    try:
+        if cast is None:
+            engine, _ = roots()
+            cast = age_safety.series_cast(scripts_dir(engine), 10 ** 6)
+        rows = list(cast or []) + declared_cast(data)
+        for e in data.get("episodes") or []:
+            if not isinstance(e, dict):
+                continue
+            flags = age_safety.plan_entry_flags(e, rows)
+            if flags:
+                e["safety_flags"] = flags[:6]
+                notes.append(f"MINOR_SAFETY:{_episode(e.get('episode'))}:{'；'.join(flags[:3])}")
+            else:
+                e.pop("safety_flags", None)
+    except Exception:  # noqa: BLE001 -- a check never breaks planning
+        return notes
+    return notes
 
 
 # ------------------------------------------------------------------------------------------------ rendering
@@ -790,6 +840,9 @@ def entry_markdown(e: dict[str, Any]) -> str:
         L.append("- 发明：" + "；".join(str(x) for x in e["inventions"]))
     if e.get("canon_changes"):
         L.append("- 正典变化：" + "；".join(str(x) for x in e["canon_changes"]))
+    if e.get("safety_flags"):
+        L.append("- ⚠ 内容规则：本条把孩子和恋爱/性/通房/婚配类节拍放在一起（" + "；".join(str(f) for f in e["safety_flags"])
+                 + "）。写剧本时把这一拍改成非性的冲突（权力、钱、诬告、差事、把柄），并在 OUTLINE 写 `plan_deviation:`。")
     voices = [v for v in e.get("voice_notes") or [] if isinstance(v, dict) and v.get("who")]
     if voices:  # owner 2026-12-04: each speaker's voice persona -> SERIES_CARD voice_persona, the line's 声=
         L.append("- 人物声音：" + "；".join(f"{v.get('who')}：{v.get('persona', '')}"
@@ -852,6 +905,16 @@ def needs_rebuild(runtime: Path, ep: str, plan: dict[str, Any] | None = None) ->
     work_dir, _, _ = source_work(runtime)
     if work_dir is not None and plan.get("work") and plan.get("work") != work_dir.name:
         return "WORK_CHANGED"
+    if plan.get("age_safety") != age_safety.VERSION:
+        # a plan built before the adults-only rule: replan when a beat still to shoot pairs a child with romance
+        try:
+            engine, _ = roots()
+            cast = age_safety.series_cast(scripts_dir(engine), ep_num(ep))
+            for k, e in sorted(entries.items(), key=lambda kv: ep_num(kv[0])):
+                if ep_num(k) >= ep_num(ep) and age_safety.plan_entry_flags(e, cast + declared_cast(plan)):
+                    return f"MINOR_SAFETY:{k}"
+        except Exception:  # noqa: BLE001
+            pass
     left = sum(1 for e in entries if ep_num(e) >= ep_num(ep))
     if left <= int(setting("replan_when_left", int)):
         return f"PLAN_RUNNING_OUT:{left}"
@@ -965,11 +1028,11 @@ def build_plan(ep: str, *, engine: Path | None = None, runtime: Path | None = No
     keep = [e for k, e in plan_entries(old).items() if ep_num(k) < ep_num(ep)]
     plan = {"schema": SCHEMA, "work": (work_dir_name(runtime)), "author": str(meta.get("author") or ""),
             "built_at": _now(), "built_ts": time.time(), "built_for_episode": ep, "reason": reason, "model": model_used,
-            "credits": round(credits_total, 2),
+            "credits": round(credits_total, 2), "age_safety": age_safety.VERSION,
             "window": {"start": window["start"], "end": window["end"], "chars": window["chars"],
                        "chapters": [c for c, _, _ in window["chapters"]]},
             **{k: data.get(k) for k in ("arc", "pulled_forward", "skipped", "foreshadowing", "assumptions",
-                                        "consumed_chapters") if data.get(k) is not None},
+                                        "consumed_chapters", "cast_ages") if data.get(k) is not None},
             "advisories": notes,
             "episodes": sorted(keep, key=lambda e: ep_num(_episode(e.get("episode")))) + data["episodes"]}
     if old:
@@ -1027,6 +1090,12 @@ def writer_section(runtime: Path, ep: str) -> str:
          "（可能跨章、可能来自后面的高潮、也可能是发明的对峙/交易/揭穿）。场内怎么演由你发挥，但**必须打到大纲的核心冲突、"
          "反转和结尾钩子**；原著的慢段落压成一笔带过。真的必须偏离大纲（比如大纲和正典矛盾）时，在 OUTLINE 的 yaml 里写一行 "
          "`plan_deviation: 偏离了什么、为什么`，引擎会从下一集起重做大纲。", "", entry_markdown(e)]
+    try:
+        engine, _ = roots()
+        ages = age_safety.ages_section(age_safety.series_cast(scripts_dir(engine), ep_num(ep)))
+    except Exception:  # noqa: BLE001
+        ages = ""
+    L += ["", age_safety.RULE_ZH] + ([ages.rstrip()] if ages else [])
     if nxt:
         L += ["", f"（下一集 {nxt.get('episode')} 计划：{nxt.get('core_conflict', '')}——本集结尾要能接到它。）"]
     if plan.get("arc"):
