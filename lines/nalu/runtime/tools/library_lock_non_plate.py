@@ -176,18 +176,41 @@ class Ctx:
         self.contract_sha = sha256_file(self.contract_path)
         self.voice_registry = load_json(self.voice_registry_path)
         self.speech_payloads = load_json(self.speech_payloads_path)
-        self.identity_review = self._latest_identity_review()
+        self.identity_reviews = self._identity_reviews()
+        self.identity_review = self.identity_reviews[0] if self.identity_reviews else None
         self.machine_gates = load_json(self.machine_gates_path) if self.machine_gates_path.is_file() else {}
 
-    def _latest_identity_review(self) -> dict[str, Any] | None:
-        candidates = sorted(self.reviews_dir.glob("*-identity-*_submitted.json"))
-        for path in reversed(candidates):
+    def _identity_reviews(self) -> list[dict[str, Any]]:
+        """Every submitted identity review of this episode, newest first.  A later review may cover only
+        the subjects that were re-generated (E06 焚骨宴 2026-12-07: the 013621 review held 3 of 6 subjects),
+        so evidence is resolved per subject across all of them, never from the latest file alone."""
+        out: list[dict[str, Any]] = []
+        for path in sorted(self.reviews_dir.glob("*-identity-*_submitted.json"), reverse=True):
             data = load_json(path)
             if data.get("kind") == "identity":
                 data["_path"] = str(path)
                 data["_sha256"] = sha256_file(path)
-                return data
-        return None
+                out.append(data)
+        return out
+
+    def _latest_identity_review(self) -> dict[str, Any] | None:
+        return self.identity_reviews[0] if self.identity_reviews else None
+
+    def review_item_with_source(self, asset_id: str, plate_sha256: str | None = None
+                                ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """Newest submitted review item for ``asset_id``; one that reviewed ``plate_sha256`` wins."""
+        found: list[tuple[dict[str, Any], dict[str, Any]]] = []
+        for review in self.identity_reviews:
+            for item in review.get("items") or []:
+                if item.get("item_id") == asset_id:
+                    found.append((item, review))
+                    break
+        if plate_sha256:
+            for item, review in found:
+                media = ((item.get("request_item") or {}).get("media") or [])
+                if any(isinstance(m, dict) and m.get("sha256") == plate_sha256 for m in media):
+                    return item, review
+        return found[0] if found else (None, None)
 
     def requirement(self, category: str, asset_id: str) -> dict[str, Any] | None:
         for row in self.requirements.get("assets", {}).get(category, []):
@@ -196,12 +219,7 @@ class Ctx:
         return None
 
     def review_item(self, asset_id: str) -> dict[str, Any] | None:
-        if not self.identity_review:
-            return None
-        for item in self.identity_review.get("items") or []:
-            if item.get("item_id") == asset_id:
-                return item
-        return None
+        return self.review_item_with_source(asset_id)[0]
 
 
 def base_plate_artifact(ctx: Ctx, character_id: str) -> dict[str, Any] | None:
@@ -213,6 +231,17 @@ def base_plate_artifact(ctx: Ctx, character_id: str) -> dict[str, Any] | None:
             path = Path(artifact["path"])
             if path.is_file() and sha256_file(path) == artifact.get("sha256"):
                 return artifact
+    return None
+
+
+def owner_plate_acceptance(ctx: Ctx, owner: str, plate: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The line-owner acceptance identity_qa_lock recorded on the owner's LOCKED plate, if bound to it."""
+    if not plate:
+        return None
+    row = (ctx.library.get("assets", {}).get("characters") or {}).get(owner) or {}
+    acc = (row.get("qa") or {}).get("line_owner_acceptance")
+    if isinstance(acc, dict) and acc.get("media_sha256") and acc.get("media_sha256") == plate.get("sha256"):
+        return acc
     return None
 
 
@@ -239,8 +268,11 @@ def lock_wardrobe(ctx: Ctx, row: dict[str, Any]) -> dict[str, Any]:
     spec = row["specification"]
     owner = spec.get("owner_character_id")
     plate = base_plate_artifact(ctx, owner)
-    item = ctx.review_item(owner)
+    resolve = getattr(ctx, "review_item_with_source", None)
+    item, item_review = (resolve(owner, (plate or {}).get("sha256")) if resolve
+                         else (ctx.review_item(owner), None))
     answers = (item or {}).get("answers") or {}
+    review_ref = item_review or ctx.identity_review or {}
     reuse_note = None
     if item is None and plate:
         owner_row = ctx.library.get('assets', {}).get('characters', {}).get(owner, {})
@@ -280,10 +312,20 @@ def lock_wardrobe(ctx: Ctx, row: dict[str, Any]) -> dict[str, Any]:
     checks = [
         {"id": "owner_plate_locked_and_sha_matches", "status": "PASS" if plate else "FAIL", "owner": owner},
         {"id": "identity_review_wardrobe_matches_bible", "status": answers.get("wardrobe_matches_bible", "MISSING"),
-         "review": (ctx.identity_review or {}).get("_path")},
+         "review": review_ref.get("_path")},
         {"id": "identity_review_no_forbidden_influence_visible",
          "status": answers.get("no_forbidden_influence_visible", "MISSING")},
     ]
+    acceptance = owner_plate_acceptance(ctx, owner, plate)
+    if acceptance and item is not None:
+        # The owner's plate was admitted on a plate-bound line-owner acceptance of the honest REJECT
+        # (identity_qa_lock).  The same accepted defects must not fail the wardrobe lock on that very
+        # plate; the reviewer's answer is kept verbatim next to the acceptance.
+        for check in checks[1:]:
+            if check["status"] not in {"PASS", "PASS_WITH_P2"}:
+                check.update({"review_answer": check["status"], "status": "PASS",
+                              "basis": "LINE_OWNER_ACCEPTANCE_OF_OWNER_PLATE",
+                              "line_owner_acceptance_seq": acceptance.get("order_seq")})
     lock = {"owner_character_id": owner,
             "appearance_lock": {"description": spec.get("description"),
                                 "period_constraints": spec.get("period_constraints"),
@@ -292,9 +334,11 @@ def lock_wardrobe(ctx: Ctx, row: dict[str, Any]) -> dict[str, Any]:
                                 "locked_on_plate_sha256": (plate or {}).get("sha256")}}
     artifacts = [{"role": "WARDROBE_STATE_ON_IDENTITY_PLATE", "media_type": plate["media_type"],
                   "path": plate["path"], "sha256": plate["sha256"], "aspect_ratio": "9:16"}] if plate else []
-    provenance = [{"kind": "IDENTITY_REVIEW_SUBMITTED", "path": (ctx.identity_review or {}).get("_path"),
-                   "sha256": (ctx.identity_review or {}).get("_sha256"),
-                   "reviewer": (ctx.identity_review or {}).get("reviewer")}]
+    provenance = [{"kind": "IDENTITY_REVIEW_SUBMITTED", "path": review_ref.get("_path"),
+                   "sha256": review_ref.get("_sha256"),
+                   "reviewer": review_ref.get("reviewer")}]
+    if acceptance and item is not None:
+        provenance.append({"kind": "LINE_OWNER_ACCEPTANCE_OF_OWNER_PLATE", "record": acceptance})
     if reuse_note:
         provenance.append(reuse_note)
     return finish(row, lock=lock, artifacts=artifacts, provenance=provenance, rights_basis=ctx.rights_basis,
@@ -414,7 +458,7 @@ def lock_voice(ctx: Ctx, row: dict[str, Any]) -> dict[str, Any]:
          "status": "PASS" if receipt_match or legacy_native_match else "FAIL"},
         {"id": "ffprobe_48k_mono_pcm_s16le", "status": "PASS" if probe.get("sample_rate") == 48000 and probe.get("channels") == 1 and probe.get("codec_name") == "pcm_s16le" else "FAIL", "measured": probe},
         {"id": "ffprobe_duration_positive", "status": "PASS" if (probe.get("duration_seconds") or 0) > 0.5 else "FAIL"},
-        {"id": "language_zh_cn", "status": "PASS" if spec.get("language") == "zh-CN" else "FAIL"},
+        {"id": "language_zh_cn", "status": "PASS" if normalize_locale(spec.get("language")) == "zh-CN" else "FAIL"},
     ]
     lock = {"owner_character_id": owner, "language": spec.get("language"), "accent_id": spec.get("accent_id"),
             "provider_voice_id": voice_id, "provider_voice_name": ((task or {}).get("request") or {}).get("voice_name"),
@@ -435,9 +479,19 @@ def lock_voice(ctx: Ctx, row: dict[str, Any]) -> dict[str, Any]:
                   checks=checks, note="voice reference generated by AgentCut, normalised by ffmpeg, uploaded to Giggle")
 
 
+ZH_CN_ALIASES = {"zh-cn", "zh_cn", "zh", "zh-hans", "zh-hans-cn", "cmn", "cmn-cn", "cmn-hans-cn"}
+
+
+def normalize_locale(value: Any) -> Any:
+    """The overlay language ``zh`` (and its aliases) is the zh-CN locale (E06 焚骨宴 2026-12-07)."""
+    if isinstance(value, str) and value.strip().lower() in ZH_CN_ALIASES:
+        return "zh-CN"
+    return value
+
+
 def accent_locale(spec: dict[str, Any]) -> str | None:
     """Accept either declared field, but never silently resolve a conflict."""
-    values = {spec[key] for key in ('locale', 'language') if spec.get(key)}
+    values = {normalize_locale(spec[key]) for key in ('locale', 'language') if spec.get(key)}
     return next(iter(values)) if len(values) == 1 else None
 
 
@@ -563,7 +617,7 @@ def lock_declared_audio(ctx: Ctx, category: str, row: dict[str, Any]) -> dict[st
         checks.append({"id": "locale_zh_cn", "status": "PASS" if locale == "zh-CN" else "FAIL",
                        "declared_locale": spec.get("locale"), "declared_language": spec.get("language")})
         checks.append({"id": "all_voice_rows_language_zh_cn",
-                       "status": "PASS" if all(v["specification"].get("language") == "zh-CN" for v in ctx.requirements["assets"].get("voices", [])) else "FAIL"})
+                       "status": "PASS" if all(normalize_locale(v["specification"].get("language")) == "zh-CN" for v in ctx.requirements["assets"].get("voices", [])) else "FAIL"})
     artifacts = [{"role": "DECLARED_AUDIO_SPEC_IN_GENERATION_CONTRACT", "media_type": "application/json",
                   "path": str(ctx.contract_path), "sha256": ctx.contract_sha}]
     provenance = [{"kind": "GENERATION_CONTRACT_AUDIO_CONTRACT", "path": str(ctx.contract_path), "sha256": ctx.contract_sha}]
