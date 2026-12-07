@@ -221,8 +221,11 @@ PERF_KEYS = {"要": "want", "想要": "want", "want": "want", "目的": "want",
              "听": "listener", "听者": "listener", "listener": "listener",
              # owner 2026-12-03 (0899 E24 "flat voices"): the line's explicit vocal direction -- pitch / volume /
              # pace / breath / where the emotion shifts (「声音压低，尾音发颤」); it reaches H3 only as Delivery
-             "声": "voice", "声音": "voice", "嗓": "voice", "voice": "voice"}
-PERF_FIELDS = ("want", "hide", "leak", "crack", "visible", "end", "listener", "voice")
+             "声": "voice", "声音": "voice", "嗓": "voice", "voice": "voice",
+             # 2026-12-07 (intern's English short-drama report: every English line is pre-read and marked with its
+             # stressed word before lip-sync): the ONE word of the line the voice lands on (「重=never」)
+             "重": "stress", "重音": "stress", "stress": "stress"}
+PERF_FIELDS = ("want", "hide", "leak", "crack", "visible", "end", "listener", "voice", "stress")
 #: the Chinese directing note may anchor the crack on a word (「到"救他"时……」); the English twin never does (#352)
 _ANCHOR = re.compile(r"(?:说到|到|在|念到|讲到)?\s*[「『“\"'‘](?P<word>[^」』”\"'’]{1,12})[」』”\"'’]\s*(?:时|的时候|那里|这里|处|上|前|后)?\s*[，,：:]?\s*")
 #: stress / pacing notes in the parenthetical: 「先救他三个字落重」「等不起突然加重」「在一部分前停顿」「天君压到耳语」
@@ -308,10 +311,30 @@ def _in_line(candidate: str, line: str) -> str:
     return ""
 
 
-def stress_word(line: str, paren: str = "", crack: str = "") -> tuple[str, int, str]:
-    """(word, index in line, source) from the WRITER's stress note: the crack's quoted anchor first, then the
-    parenthetical's stress / pacing note (落重 / 加重 / 压低 / 停顿 …).  ('', 0, '') when the writer gave none."""
+def marked_stress(word: str, line: str) -> tuple[str, int]:
+    """The writer's ``重=`` word as it appears in ``line`` and its index: a whole-word, case-insensitive match for a
+    Latin word (「重=never」 on "I will never sign it." -> ("never", 7)), a substring for CJK; ('', 0) when the word
+    is not in the line (the mark is then ignored)."""
+    word = " ".join(str(word or "").split()).strip(" \"'‘’“”「」『』.,!?;:")
     line = line or ""
+    if not word:
+        return "", 0
+    if re.search(r"[A-Za-z]", word):
+        m = re.search(r"(?<![A-Za-z'’])" + re.escape(word) + r"(?![A-Za-z'’])", line, re.IGNORECASE)
+        return (m.group(0), m.start()) if m else ("", 0)
+    at = line.find(word)
+    return (word, at) if at >= 0 else ("", 0)
+
+
+def stress_word(line: str, paren: str = "", crack: str = "", stress: str = "") -> tuple[str, int, str]:
+    """(word, index in line, source) from the WRITER's stress note: the ``重=`` mark first (``stress``), then the
+    crack's quoted anchor, then the parenthetical's stress / pacing note (落重 / 加重 / 压低 / 停顿 …).  ('', 0, '')
+    when the writer gave none."""
+    line = line or ""
+    if stress:
+        word, at = marked_stress(stress, line)
+        if word:
+            return word, at, "mark"
     for source, text in (("crack", crack), ("paren", paren)):
         pattern = _ANCHOR if source == "crack" else _STRESS_NOTE
         for m in pattern.finditer(str(text or "")):
@@ -330,7 +353,7 @@ def build_authored(*, who: str, authored: dict[str, str], authored_en: dict[str,
     English beats come from the writer's twins only (no lexicon text); the curve still chains exit -> entry."""
     curve = curve if curve is not None else EmotionCurve()
     arc, arc_en = arc or {}, arc_en or {}
-    word, index, source = stress_word(line, paren, authored.get("crack", ""))
+    word, index, source = stress_word(line, paren, authored.get("crack", ""), authored.get("stress", ""))
     at = _spoken_fraction(line, index) if word else 0.5
     start = 0.3 if lead_in else 0.0
     t_change = round(min(0.6, max(start + 0.15, start + (1.0 - start) * at)), 2)

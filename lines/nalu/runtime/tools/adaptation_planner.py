@@ -718,6 +718,24 @@ PLANNER_SYSTEM = """你是 NALU 竖屏真人短剧的总编剧（showrunner）�
 要求：episodes 恰好 {n} 条，集号从 {first} 连续往下；每集 payoff_beats 3–5 个、at_s 在 0–110 之间、相邻间隔 ≤30 秒；source.chapters 只写真实存在的章号（素材窗口里的章，或梗概里后面的章——提前用高潮时）；按素材窗口的顺序往前推进：节奏由戏决定，不必用完窗口（本轮最后一集之后没用到的章留给下一轮大纲），但本轮推进范围内被跳过的章必须写进某集的 compressed_chapters；一章平淡就压成一笔，一章高潮密集可以拆给两集。"""
 
 
+#: English series (2026-12-07, the intern's ReelShort EP01 breakdown + top-50 genre tally): a light note for the planner
+EN_MARKET_NOTE = """## 英文剧市场参考（英文系列；只作参考，题材以本剧为准）
+- 头部 50 部英文短剧题材：阶层/豪门恋爱、都市/禁忌恋、家庭三类合计 58%；其余是校园、动作/犯罪、狼人、黑帮、体育。
+- 首集第一个冲突在 10–15 秒内；一集 5–8 个节拍，相邻间隔 10–30 秒；最拖的空档都是重复的一问一答或干等，大纲里不要安排。
+- 权力差用道具和「谁说了算」来写（账单、戒指、头盔、offer、拒绝、惩罚）；悬念建在「谁先知道」「谁会相信」上。"""
+
+
+def series_language(runtime: Path) -> str:
+    """The series' spoken language: qingshan.json project.language, else the latest brief's dialogue_language."""
+    proj = _read_json(Path(runtime) / "qingshan.json").get("project")
+    lang = str((proj or {}).get("language") or "").strip() if isinstance(proj, dict) else ""
+    if not lang:
+        briefs = sorted((Path(runtime) / "briefs").glob("E*_PRODUCTION_BRIEF.json")) \
+            if (Path(runtime) / "briefs").is_dir() else []
+        lang = str(_read_json(briefs[-1]).get("dialogue_language") or "").strip() if briefs else ""
+    return lang.lower() or "zh"
+
+
 def planner_system(n: int, first: str) -> str:
     return PLANNER_SYSTEM.format(n=n, first=first, age_rule=age_safety.RULE_ZH)
 
@@ -734,6 +752,8 @@ def planner_user(engine: Path, runtime: Path, ep: str, plan: dict[str, Any], win
         bible = ""
     if bible:
         out += [bible, ""]
+    if series_language(runtime).startswith("en"):
+        out += [EN_MARKET_NOTE, ""]
     out += ["## 一、系列正典（不能矛盾）", series_bible(engine, runtime, ep, plan), ""]
     out += ["## 二、全书梗概（每章一段；只用来知道故事往哪走、哪些高潮可以提前、哪里可以埋伏笔）",
             synopsis_text(runtime, focus_from=int(window.get("start") or 1)), ""]

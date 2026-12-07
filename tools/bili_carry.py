@@ -349,6 +349,10 @@ def visual_sentences(spec: Any, subjects: list[tuple[str, str]], *, speaking: bo
     detail = not_inner(_not_spoken(_no_appearance(english(visual.get("detail_en"), 420))))
     if detail:
         rows.append(("DETAIL", f"Visible detail: {detail}."))
+    # scene card result_shot (2026-12-07): the scene's last shot ends on the image that lands the outcome
+    result = not_inner(_not_spoken(_no_appearance(english(visual.get("result_en"), 300))))
+    if result:
+        rows.append(("RESULT", f"The shot ends on this image: {_lower_first(result)}."))
     if speaking and action.get("folded_silent"):
         rows.append(("FOLDED", FOLDED_WHILE_SPEAKING))
     business = visual.get("business_en")

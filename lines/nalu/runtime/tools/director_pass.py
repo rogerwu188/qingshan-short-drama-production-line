@@ -38,6 +38,13 @@ next to such a beat is an *evidence insert* (``director.evidence_insert``: CLOSE
 silent-unit and insert-cap advisories); ``metrics.research_craft`` records each beat's reaction mode, the reaction-shot
 share (15-35 %) and the estimated no-dialogue share of the cut (15-30 %), with advisories outside those ranges.
 
+English lines (2026-12-07, the intern's ReelShort EP01 breakdown; ``dialogue_language`` en only): reaction-share target
+30-45 % (``REACTION_SHARE_RANGE_EN``; a speaking two-shot whose listener's authored reaction plays on a face counts),
+a reply opening on its listener's lead-in reaction is a reaction cut after ANY line, and the 9:16 coverage mix plays
+up to one line in four with an authored listener reaction as a two-shot.  All languages: the scene card's
+``result_shot`` (``prompt_spec.scene_result`` on the scene's last shot) is marked ``director.result_shot`` and that
+shot's framing is kept.
+
 WP6 hooks (``craft_ledger.director_hints``, optional import): an object-first entrance that tilts / pushes / pans to
 the face is that scene's one move; a ``mirror_of`` scene's first shot reuses the mirrored scene's camera setup; more
 dedicated inserts than WP6's cap get the zero-cost insert-alternative advisory.
@@ -95,6 +102,13 @@ SHORT_ROLES = frozenset({REACTION_ROLE, "INSERT"})
 INFO_CHANGE_ROLES = frozenset({"REVEAL", "ATTACK", "PAYOFF", "TURN"})
 #: reaction shots in the benchmark: 11-38 % of the shots; outside 15-35 % is an advisory
 REACTION_SHARE_RANGE = (0.15, 0.35)
+#: English lines (intern's ReelShort EP01 breakdown, 2026-12-07: listener / reaction shots are 35-43 % of the
+#: runtime in the English samples): target 30-45 % when ``dialogue_language`` is en.  On en contracts the share also
+#: counts a speaking shot whose listener's authored reaction plays on a visible face (a two-shot), any reply that
+#: opens on its listener's authored lead-in reaction is a reaction cut (not only after an information-change beat),
+#: and the 9:16 coverage mix turns more lines with an in-frame listener reaction into two-shots.  Framing and records
+#: only: no gate, no added shot, no added credit.
+REACTION_SHARE_RANGE_EN = (0.30, 0.45)
 #: a writer's prop / hand close-up (``#插入``) next to an information-change beat (物证特写: ring, coin, document,
 #: token) is framed CLOSE_UP and exempt from the silent-unit / insert-cap advisories, up to this many per episode
 EVIDENCE_INSERT_MAX = 2
@@ -109,6 +123,8 @@ NO_DIALOGUE_SHARE_RANGE = (0.15, 0.30)
 # 对话镜头多样化); the prompt names the one speaker and the listener's closed lips.  Recorded as coverage_variety;
 # no gate, no added shot, no added credit.
 COVERAGE_ONE_FACE_RUN_MAX = 3
+#: English lines: one extra listener two-shot per this many lines of a scene (only lines with an authored reaction)
+EN_LISTENER_TWO_SHOT_PER_LINES = 4
 COVERAGE_DIALOGUE_SCENE_LINES = 4
 #: the speaking two-shot's listener: face in profile toward the speaker, lips closed (h3_scene_chunk renders it)
 TWO_SHOT_LISTENER = "PROFILE_LISTENER"
@@ -486,6 +502,22 @@ def music_passages(contract: dict[str, Any]) -> dict[str, Any]:
     return {"runs": runs, "codes": codes}
 
 
+def english(contract: Any) -> bool:
+    """True when the contract's spoken lines are English (``dialogue_language`` en / en-US ...)."""
+    lang = _clean((contract or {}).get("dialogue_language") if isinstance(contract, dict) else "").lower()
+    return lang == "en" or lang.startswith("en-") or lang.startswith("en_")
+
+
+def reaction_share_range(contract: Any) -> tuple[float, float]:
+    """The reaction-shot share target: 30-45 % on English lines, else 15-35 %."""
+    return REACTION_SHARE_RANGE_EN if english(contract) else REACTION_SHARE_RANGE
+
+
+def _listener_face_reaction(shot: dict[str, Any]) -> bool:
+    """A speaking shot whose listener's authored reaction plays on a visible face (two-shot / group), not a sliver."""
+    return speaking(shot) and bool(listener_reaction(shot)) and render_kind(shot) in ("TWO", "GROUP")
+
+
 def info_beat_reactions(contract: dict[str, Any], evidence: Any = ()) -> dict[str, Any]:
     """Research report (2026-12-03): at every information-change beat the person it lands on reacts, ideally after
     the speaker's whole line (cut to the listener).  Per beat: ``CUT_TO_LISTENER`` (the reactor's next shot opens on
@@ -496,11 +528,14 @@ def info_beat_reactions(contract: dict[str, Any], evidence: Any = ()) -> dict[st
     shots = [s for s in (contract or {}).get("shots") or [] if isinstance(s, dict)]
     beats: dict[str, dict[str, str]] = {}
     reaction_shots: set[int] = set()
+    en = english(contract)
     for i, shot in enumerate(shots):
         if beat_role(shot) == REACTION_ROLE and not speaking(shot):
             reaction_shots.add(i)
         if speaking(shot) and lead_in_reaction(shot):
             reaction_shots.add(i)
+        if en and _listener_face_reaction(shot):
+            reaction_shots.add(i)  # English: a listener shot (the reaction reads on a face during the line)
     for i, shot in enumerate(shots):
         if beat_role(shot) not in INFO_CHANGE_ROLES:
             continue
@@ -525,7 +560,7 @@ def info_beat_reactions(contract: dict[str, Any], evidence: Any = ()) -> dict[st
         beats[sid] = {"mode": mode, "reactor": reactor, "role": beat_role(shot)}
     share = round(len(reaction_shots) / len(shots), 3) if shots else 0.0
     return {"beats": beats, "reaction_shots": len(reaction_shots), "shots": len(shots), "share": share,
-            "share_target": list(REACTION_SHARE_RANGE),
+            "share_target": list(reaction_share_range(contract)),
             "cut_to_listener": sum(1 for b in beats.values() if b["mode"] == "CUT_TO_LISTENER"),
             "without_reaction": [sid for sid, b in beats.items() if b["mode"] == "NONE"]}
 
@@ -771,13 +806,14 @@ def _apply_cuts(shots: list[dict[str, Any]], applied: list[str], advisories: lis
 
 
 # --------------------------------------------------------------------------- research report craft (2026-12-03)
-def reaction_cut_targets(shots: list[dict[str, Any]]) -> dict[int, tuple[str, str]]:
+def reaction_cut_targets(shots: list[dict[str, Any]], *, any_line: bool = False) -> dict[int, tuple[str, str]]:
     """{index: (beat shot id, reactor)} -- the reactor's reply that opens on an authored lead-in reaction right after
     an information-change beat (directly, or after the beat's evidence / point-of-view insert): the cut lands on the
-    listener's face after the speaker's whole line, so the grammar frames it on that face."""
+    listener's face after the speaker's whole line, so the grammar frames it on that face.  ``any_line`` (English
+    lines, 2026-12-07): after any spoken line, not only an information-change beat."""
     out: dict[int, tuple[str, str]] = {}
     for i, shot in enumerate(shots):
-        if beat_role(shot) not in INFO_CHANGE_ROLES:
+        if beat_role(shot) not in INFO_CHANGE_ROLES and not (any_line and speaking(shot)):
             continue
         scene, reactor = _clean(shot.get("scene_id")), listener_id(shot)
         for j in (i + 1, i + 2):
@@ -1133,7 +1169,7 @@ def _set_two_shot(contract: dict[str, Any], shot: dict[str, Any], lid: str, reas
 
 
 def _apply_coverage_mix(contract: dict[str, Any], shots: list[dict[str, Any]], idx: list[int], people: set[str],
-                        applied: list[str], advisories: list[str], *, keep: set[int]) -> None:
+                        applied: list[str], advisories: list[str], *, keep: set[int], en: bool = False) -> None:
     """9:16: no more than COVERAGE_ONE_FACE_RUN_MAX one-face shots (single / over-the-shoulder) in a row, and a
     dialogue scene of >= COVERAGE_DIALOGUE_SCENE_LINES lines gets at least one two-face framing.  A run is broken at
     its middle by a speaking two-shot; a line whose listener reacts in frame (the reaction then reads on a face) or
@@ -1184,6 +1220,16 @@ def _apply_coverage_mix(contract: dict[str, Any], shots: list[dict[str, Any]], i
                           "coverage mix: a dialogue scene gets at least one two-shot", applied)
         else:
             advisories.append(f"COVERAGE_NO_TWO_SHOT:{_clean(shots[idx[0]].get('scene_id'))}")
+    if en:
+        # English lines (2026-12-07, ReelShort EP01: listener / reaction shots 35-43 % of the runtime): a line whose
+        # listener has an authored reaction is played as a two-shot, so the reaction reads on a face during the line
+        # (no added shot); at most one per EN_LISTENER_TWO_SHOT_PER_LINES lines of the scene
+        extra = max(1, lines // EN_LISTENER_TWO_SHOT_PER_LINES)
+        cands = [i for i in idx if eligible(i) and score(i) >= 2 and render_kind(shots[i]) in ONE_FACE_KINDS]
+        for i in cands[:extra]:
+            _set_two_shot(contract, shots[i], _two_shot_listener(shots[i], people),
+                          "English listener shot: the listener's authored reaction plays on a face during the line",
+                          applied)
 
 
 def _apply_cu_mcu_ceiling(contract: dict[str, Any], shots: list[dict[str, Any]], decided: set[int],
@@ -1354,6 +1400,25 @@ def _apply_short_units(shots: list[dict[str, Any]], applied: list[str]) -> None:
             applied.append(f"SHORT_UNIT:{_clean(shot.get('shot_id'))}:{old:g}->{new:g}")
 
 
+def _apply_result_shots(shots: list[dict[str, Any]], applied: list[str]) -> set[int]:
+    """Scene card ``result_shot`` (2026-12-07): the screenplay compiler puts the image that lands the scene's outcome
+    on the scene's last shot (``prompt_spec.scene_result``); the director keeps that shot's framing (the coverage mix
+    never turns it into a two-shot) and ends the shot on that image.  Returns the shot indices."""
+    out: set[int] = set()
+    for i, shot in enumerate(shots):
+        result = _spec(shot).get("scene_result")
+        if not isinstance(result, dict) or not (_clean(result.get("en")) or _clean(result.get("zh"))):
+            continue
+        out.add(i)
+        director = shot.setdefault("prompt_spec", {}).setdefault("director", {})
+        mark = {"image": _clean(result.get("en")) or _clean(result.get("zh")),
+                "rule": "scene card result_shot: the scene ends on the image that lands its outcome"}
+        if director.get("result_shot") != mark:
+            director["result_shot"] = mark
+            applied.append(f"RESULT_SHOT:{_clean(shot.get('shot_id'))}")
+    return out
+
+
 def contract_aspect(contract: dict[str, Any], aspect: Any = None) -> str:
     """'9:16' or '16:9': an explicit ``aspect``, else the episode's (tools/frame_aspect: its lock, else the aspect the
     series / qingshan.json will lock it at), else portrait.  Never raises."""
@@ -1397,7 +1462,9 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
                 hinted_move.add(_clean(target.get("scene_id")) or "SCENE")
     mirrors = (hints or {}).get("mirror_setups") or {}
     grammar_decided: set[int] = set()
-    cuts = reaction_cut_targets(shots)
+    en = english(out)
+    cuts = reaction_cut_targets(shots, any_line=en)
+    results = _apply_result_shots(shots, applied)
     for j, (after, reactor) in cuts.items():
         director = shots[j].setdefault("prompt_spec", {}).setdefault("director", {})
         mark = {"after": after, "reactor": reactor,
@@ -1470,11 +1537,12 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
                 spec["director"] = {**(spec.get("director") if isinstance(spec.get("director"), dict) else {}),
                                     **decided}
         if not landscape:  # 16:9 already leans on two-person coverage (LANDSCAPE_GROUP_FLOOR)
-            keep = {j for j in cuts if j in idx} | set(target[:1]) | {i for i in idx if texture_single(shots[i])}
+            keep = {j for j in cuts if j in idx} | set(target[:1]) | {i for i in idx if texture_single(shots[i])} \
+                | {i for i in idx if i in results}
             hardest = _hardest_index(shots, idx)
             if hardest is not None:
                 keep.add(hardest)
-            _apply_coverage_mix(out, shots, idx, people, applied, advisories, keep=keep)
+            _apply_coverage_mix(out, shots, idx, people, applied, advisories, keep=keep, en=en)
         if push_target and not moved and not already:
             _apply_push(shots[push_target[0]], applied)
         elif len(idx) >= 3 and not marked and not moved and not already:
@@ -1498,10 +1566,11 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
     info = info_beat_reactions(out, evidence)
     silence = no_dialogue_share(out)
     advisories += [f"INFO_BEAT_NO_REACTION:{sid}" for sid in info["without_reaction"]]
-    if shots and info["share"] < REACTION_SHARE_RANGE[0]:
-        advisories.append(f"REACTION_SHARE_LOW:{info['share']:.2f}<{REACTION_SHARE_RANGE[0]:.2f}")
-    elif info["share"] > REACTION_SHARE_RANGE[1]:
-        advisories.append(f"REACTION_SHARE_HIGH:{info['share']:.2f}>{REACTION_SHARE_RANGE[1]:.2f}")
+    low, high = reaction_share_range(out)
+    if shots and info["share"] < low:
+        advisories.append(f"REACTION_SHARE_LOW:{info['share']:.2f}<{low:.2f}")
+    elif info["share"] > high:
+        advisories.append(f"REACTION_SHARE_HIGH:{info['share']:.2f}>{high:.2f}")
     if silence.get("share") is not None:
         if silence["share"] < NO_DIALOGUE_SHARE_RANGE[0]:
             advisories.append(f"NO_DIALOGUE_SHARE_LOW:{silence['share']:.2f}<{NO_DIALOGUE_SHARE_RANGE[0]:.2f}")
@@ -1520,7 +1589,8 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
     metrics["coverage_variety"] = coverage_variety(out)
     metrics["research_craft"] = {"info_beats": info, "no_dialogue": silence,
                                  "evidence_inserts": sorted(evidence),
-                                 "reaction_cuts": sorted(_clean(shots[j].get("shot_id")) for j in cuts)}
+                                 "reaction_cuts": sorted(_clean(shots[j].get("shot_id")) for j in cuts),
+                                 "result_shots": sorted(_clean(shots[i].get("shot_id")) for i in results)}
     after = content_fingerprint(out)
     integrity = [] if before == after else ["DIRECTOR_CHANGED_CONTENT"]
     report = {"schema": SCHEMA, "version": VERSION, "profile": PROFILE,

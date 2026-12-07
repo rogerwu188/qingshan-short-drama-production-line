@@ -91,6 +91,18 @@ OPENING_WINDOW_SECONDS = 10.0
 OPENING_CHECKPOINTS = (3.0, 10.0, 30.0)
 OPENING_CONFLICT_ROLES = frozenset({"ATTACK", "REVEAL", "TURN", "PAYOFF", "PUNCHLINE"})
 OPENING_CONFLICT_MAX_SECONDS = 10.0
+#: English lines (intern's ReelShort EP01 breakdown, 2026-12-07): the first conflict lands at 10-15 s
+OPENING_CONFLICT_MAX_SECONDS_EN = 15.0
+#: English lines: 5-8 story beats per EP01, mean gaps 9-32 s; the longest dead gaps (17-72 s) are repeated Q&A or
+#: waiting.  A gap between consecutive story beats longer than this is flagged and sent to the writer once
+#: (SCRIPT_CRAFT_REVISE:DEAD_GAP through the existing one-revision loop; advisory, never a gate)
+DEAD_GAP_MAX_SECONDS_EN = 30.0
+#: the tags that count as a story beat for the dead-gap clock (a conflict / reveal / turn / payoff / joke / hook)
+STORY_BEAT_ROLES = frozenset({"ATTACK", "REVEAL", "TURN", "PAYOFF", "PUNCHLINE", "HOOK", "ENDING"})
+#: 重= on an English line also reaches the H3 Delivery ("landing the stress on \"never\"").  Lab A/B 2026-11-26
+#: (zh lines): a Delivery naming the stressed words went with burned subtitles more often; the S6 burn check is the
+#: safety net.  Set False to keep the mark in the data only.
+STRESS_IN_DELIVERY_EN = True
 #: an unanswered visual English twin (advisory text): the prompt simply omits it, the compile never stalls on it
 VISUAL_EN_NONE = "(none)"
 
@@ -1096,6 +1108,11 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: 
                     tail = {k: v for k, v in perf.items() if k not in ("leak", "visible")}
                     if not (tail.get("crack") or tail.get("end")) and perf.get("visible"):
                         tail["visible"] = perf["visible"]
+                    if perf.get("stress"):  # 重= goes with the half that says the word
+                        in_head = bool(_ptl.marked_stress(perf["stress"], target["split_head"].get("line") or "")[0])
+                        (target["split_head"]["perf"] if in_head else tail)["stress"] = perf["stress"]
+                        if in_head:
+                            tail.pop("stress", None)
                     target["perf"] = tail
             continue
         if kind in ("flow", "key"):
@@ -1487,6 +1504,59 @@ RUNTIME_SHORT_FIX = ("the cut will run short of the brief after S7's trims (sile
                      "inserts or new plot events")
 
 
+def _english(language: Any) -> bool:
+    lang = _clean(language).lower()
+    return lang == "en" or lang.startswith("en-") or lang.startswith("en_")
+
+
+def stress_delivery_en(delivery_en: str, word: str) -> str:
+    """The English Delivery with the stressed word: 'low and tight, landing the stress on "never"'.  Put first when
+    the Delivery is long (the H3 renderer cuts it at ~240 characters)."""
+    clause = f'landing the stress on "{word}"'
+    body = _clean(delivery_en).rstrip(" .;,")
+    if not body:
+        return clause
+    if clause.lower() in body.lower():
+        return body
+    if len(body) + len(clause) + 2 > 220:
+        return f"{clause}, {body[:1].lower()}{body[1:]}"
+    return f"{body}, {clause}"
+
+
+def _shot_seconds_fn(language: str) -> Any:
+    try:
+        try:
+            from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover - flat sys.path deployments
+            import h3_scene_chunk as _hc  # type: ignore  # noqa: PLC0415
+        return lambda shot: float(_hc.natural_shot_seconds(shot, language))
+    except Exception:  # noqa: BLE001
+        return lambda shot: float(shot.get("target_seconds") or 0)
+
+
+def beat_gaps(shots: list[dict[str, Any]], language: str = "zh") -> dict[str, Any]:
+    """English short-drama report (2026-12-07): the story beats (tagged conflict / reveal / turn / payoff / joke /
+    hook / ending shots) on the cut clock (natural in-cut times) and the gaps between them -- from the cut's start to
+    the first beat, between beats, and from the last beat to the end.  ``longest``: {seconds, from, to}."""
+    seconds_of = _shot_seconds_fn(language)
+    clock, beats, rows = 0.0, [], []
+    for shot in shots:
+        role = _clean((shot.get("prompt_spec") or {}).get("beat_role")).upper()
+        if role in STORY_BEAT_ROLES:
+            beats.append({"at": round(clock, 1), "shot_id": shot.get("shot_id"), "role": role})
+        try:
+            clock += seconds_of(shot)
+        except Exception:  # noqa: BLE001
+            clock += float(shot.get("target_seconds") or 0)
+    marks = [{"at": 0.0, "shot_id": "START"}] + beats + [{"at": round(clock, 1), "shot_id": "END"}]
+    for a, b in zip(marks, marks[1:]):
+        rows.append({"from": a["shot_id"], "to": b["shot_id"], "seconds": round(b["at"] - a["at"], 1)})
+    longest = max(rows, key=lambda r: r["seconds"]) if rows else None
+    gaps = [r["seconds"] for r in rows[1:-1]]
+    return {"beats": beats, "gaps": rows, "longest": longest, "estimated_seconds": round(clock, 1),
+            "mean_gap": round(sum(gaps) / len(gaps), 1) if gaps else None}
+
+
 def opening_timeline(shots: list[dict[str, Any]], language: str = "zh") -> dict[str, Any]:
     """Research report 2026-12-03: what is on screen at 3 / 10 / 30 s of the cut (the shots' natural in-cut times,
     tools/h3_scene_chunk; nominal target_seconds when that module is missing) and when the first tagged conflict /
@@ -1543,7 +1613,8 @@ def opening_check(shots: list[dict[str, Any]], scenes: list[dict[str, Any]], lan
         warnings.append(f"OPENING_SILENT_HEAVY:{silent}")
     timeline = opening_timeline(shots, language)
     first_at = (timeline["first_conflict"] or {}).get("at")
-    if shots and (first_at is None or first_at > OPENING_CONFLICT_MAX_SECONDS):
+    limit = OPENING_CONFLICT_MAX_SECONDS_EN if _english(language) else OPENING_CONFLICT_MAX_SECONDS
+    if shots and (first_at is None or first_at > limit):
         warnings.append("OPENING_CONFLICT_LATE:" + ("none" if first_at is None else f"{first_at:g}s"))
     return {"warnings": warnings, "window_shots": [s.get("shot_id") for s in window], "cast_seen": sorted(seen),
             "cast_unseen": unseen, "stakes_visible": stakes, "silent_shots": silent, **timeline}
@@ -1677,6 +1748,11 @@ CRAFT_FIX = {
                    "物=道具换手后的位置; the scene's key visual moment as @关键 看见=… | 谁=… | 反应=…; every later "
                    "scene opens with @过场 (the time / place passage); show every entrance in an action line; in each "
                    "exchange let the listener react in frame at least once ([X 反应：…] or 听=)"),
+    "DEAD_GAP": ("English short-drama pacing (ReelShort EP01 breakdown): story beats (#攻击 #揭示 #转折 #爽点 #笑点 "
+                 "#钩子) come every 9-30 s; the span named here runs longer with no beat.  Cut the repeated question "
+                 "and answer, the re-stated information and the waiting in it; land a new beat inside it (a decision, "
+                 "a prop that changes hands, someone who learns or refuses to believe something).  Do not pad, do not "
+                 "add shots"),
     "RULE_TALK": ("action lines describe acting, intent and visible business only; the engine handles first frames, "
                   "framing and what is in or out of the picture -- delete phrases like 首帧 / 画面外 / 不让…进入 / 镜头"),
 }
@@ -1744,7 +1820,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     objects_unregistered: list[dict[str, Any]] = []
     rule_talk_hits: list[str] = []
     perf_counts = {"authored": 0, "fallback": 0, "unauthored_shots": [], "spoken": 0, "voice_missing": [],
-                   "vocal_texture": {}}
+                   "vocal_texture": {}, "en_lines": 0, "stress_missing": []}
 
     # group every scene first: the runtime budget of the silent policy is episode-wide (opening scene first)
     def _resolve(label: str) -> str:
@@ -1879,7 +1955,9 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         narrative.append("")
         directing.append(f"## {sid} {loc_name} · {time_of_day} · {light}")
         directing.append(f"场景卡：目标={card.get('goal') or '—'}｜阻力={card.get('obstacle') or '—'}｜"
-                         f"转折={card.get('turn') or '—'}｜类型={scene_type or '—'}")
+                         f"转折={card.get('turn') or '—'}｜类型={scene_type or '—'}"
+                         + (f"｜代价={card['cost']}" if _clean(card.get("cost")) else "")
+                         + (f"｜结果镜={card['result_shot']}" if _clean(card.get("result_shot")) else ""))
         for cid, row in arc_by_id.items():
             directing.append(f"情绪线：{cast.name(cid)} {row.get('entry') or '—'} → {row.get('exit') or '—'}")
         directing.append("")
@@ -2229,6 +2307,21 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                      action=_vt.action_needed(texture_tag, *own_zh, business_en,
                                                               *authored_en.values()))
                 perf_counts["vocal_texture"].setdefault(texture_tag, []).append(shot_id)
+            stress: dict[str, Any] = {}
+            if speaking and _clean(authored.get("stress")):
+                # 重= (2026-12-07): the one word the line lands on; on an English line it also reaches the Delivery
+                word, _at = _ptl.marked_stress(authored["stress"], line)
+                if word:
+                    stress = {"word": word, "source": "writer_mark"}
+                    if _english(language) and STRESS_IN_DELIVERY_EN:
+                        delivery_en = stress_delivery_en(delivery_en, word)
+                        stress["in_delivery_en"] = True
+                else:
+                    warnings.append(f"STRESS_WORD_NOT_IN_LINE:{shot_id}")
+            if speaking and _english(language) and not offscreen_speaker:
+                perf_counts["en_lines"] += 1
+                if not stress:
+                    perf_counts["stress_missing"].append(shot_id)
             if speaking:
                 action["performance"] = {"emotion": emotion, "emotion_basis": emotion_basis,
                                          "source": "writer" if authored else "lexicon_fallback",
@@ -2240,7 +2333,8 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                          **({"arc": arc} if arc and authored else {}),
                                          **({"arc_en": arc_en} if arc_en and authored else {}),
                                          **({"timeline": timeline} if timeline else {}),
-                                         **({"vocal_texture": texture} if texture else {})}
+                                         **({"vocal_texture": texture} if texture else {}),
+                                         **({"stress": stress} if stress else {})}
             if reaction_zh:
                 action["listener_reaction"] = reaction_zh
                 reactors_here = list(dict.fromkeys(r["who_id"] for r in sh["reactions"]))
@@ -2446,6 +2540,22 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                    "visibility_mode": "VISIBLE"},
         })
         ambient_by_scene[sid] = {"ambience": ambience}
+        # scene card cost / result_shot (2026-12-07, intern's English short-drama report: every scene card carries
+        # goal / obstacle / cost / result shot): the result image goes on the scene's last shot so the shot -- and the
+        # scene -- ends on it (director_pass keeps that shot's framing); never a gate
+        result_zh = _clean(card.get("result_shot"))
+        result_en = ""
+        scene_last = next((s for s in reversed(shots_out) if s["scene_id"] == sid), None)
+        if result_zh and scene_last is not None:
+            result_en = tr.get("key", result_zh, scene_last["shot_id"], VISUAL_EN_NONE)
+            result_en = "" if result_en == VISUAL_EN_NONE else result_en
+            last_spec = scene_last.setdefault("prompt_spec", {})
+            last_spec["scene_result"] = {"zh": result_zh, **({"en": result_en} if result_en else {}),
+                                         "source": "scene_card.result_shot"}
+            last_visual = last_spec.setdefault("visual", {})
+            last_visual["result"] = result_zh
+            if result_en:
+                last_visual["result_en"] = result_en
         plan_row = {"scene_id": sid,
                     "objective": card.get("goal") or "",
                     "objective_owner": cast.resolve(card.get("goal_owner") or "") or card.get("goal_owner") or "",
@@ -2461,6 +2571,9 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                     "time_of_day": time_of_day, "light": light, "weather": weather, "set_pieces": set_pieces,
                     **({"turn_shot_id": turn_shots[sid][0], "turn_owner": turn_shots[sid][1]}
                        if sid in turn_shots else {}),
+                    **({"cost": card["cost"]} if _clean(card.get("cost")) else {}),
+                    **({"result_shot": result_zh} if result_zh else {}),
+                    **({"result_shot_en": result_en} if result_en else {}),
                     **({"mood": card["mood"]} if card.get("mood") else {}),
                     **({"music_stop": _music_stop(card["music_stop"], episode)} if card.get("music_stop") else {}),
                     "goals": [{"who": cast.resolve(g["who"]) or g["who"], "goal": g["goal"]}
@@ -2713,6 +2826,15 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         craft.append(f"{CRAFT_FEEDBACK_PREFIX}:SERIES_CARD_VOICE_MISSING:" + ",".join(voiceless))
     # owner review 2026-12-05 (焚骨宴 E03 「被褥」): low-frequency characters in spoken lines -- recorded and sent to the
     # writer with the next revision request (never a round of its own, never a gate); cast names are only noted
+    # English lines (2026-12-07, intern's report): the longest dead gap between story beats, sent once; the share
+    # of English lines carrying a 重= stressed word (recorded)
+    gaps = beat_gaps(shots_out, language) if _english(language) else None
+    if gaps and gaps["longest"] and gaps["longest"]["seconds"] > DEAD_GAP_MAX_SECONDS_EN:
+        span = f"{gaps['longest']['from']}..{gaps['longest']['to']}:{gaps['longest']['seconds']:g}s"
+        warnings.append(f"BEAT_GAP_LONG:{span}")
+        craft.append(f"{CRAFT_FEEDBACK_PREFIX}:DEAD_GAP:{span}")
+    if _english(language) and perf_counts["stress_missing"]:
+        warnings.append(f"STRESS_WORD_MISSING:{len(perf_counts['stress_missing'])}/{perf_counts['en_lines']}")
     rare_report = _rare.scan_lines(dialogue_units, [label for label, _cid in cast.labels], language=language)
     if _rare.warning(rare_report):
         warnings.append(_rare.warning(rare_report))
@@ -2735,6 +2857,10 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
               # objects a shot's action text needs that no prop / set piece / place names (rule a, advisory)
               "objects_unregistered": objects_unregistered,
               "opening": {k: v for k, v in opening.items() if k != "warnings"},
+              **({"beat_gaps": gaps} if gaps else {}),
+              **({"stress": {"lines": perf_counts["en_lines"], "marked": perf_counts["en_lines"]
+                                       - len(perf_counts["stress_missing"]),
+                             "unmarked_shots": perf_counts["stress_missing"][:24]}} if _english(language) else {}),
               "performance": {"authored": perf_counts["authored"], "lexicon_fallback": perf_counts["fallback"],
                               "unauthored_shots": perf_counts["unauthored_shots"][:24],
                               # vocal texture tags used (recorded only, never a gate; lab 2026-12-04)
