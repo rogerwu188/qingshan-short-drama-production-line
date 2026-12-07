@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2748,
+  "file_count": 2749,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -829,7 +829,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/final_fix_round.py",
-      "sha256": "4550a6551de2b0c12eaff9bb727c63238593dfdabe818a0f3971c6f8c7e8ff41"
+      "sha256": "33904265bb9f39103007957635d5f07f3e82e1897d03593d828e8dff0095c08b"
     },
     {
       "path": "lines/nalu/runtime/tools/final_qa_evidence_bundle.py",
@@ -929,7 +929,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "38863e3ddcc7e131b9ae1de1fe1ecc4154fc73e201c7ba74945976e42dc93b49"
+      "sha256": "d69d695948bf2ec00ccf707bbd3f79e358f43109575aaa5cb525d2707bf88622"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -9902,6 +9902,10 @@
     {
       "path": "tools/tests/test_s6_final_pass_as_submitted.py",
       "sha256": "d0ead11b0e678719b085f1e58f3994e1eebde0b789eafb1d93058adde0aa7dc5"
+    },
+    {
+      "path": "tools/tests/test_s6_q2_oily_owed_final_fix.py",
+      "sha256": "38f3622ae3aa5dd7384a91b852fbff00d80993321704dd8d9f5e26e66bbb23d9"
     },
     {
       "path": "tools/tests/test_s6_redo_identical_to_parked_take.py",
