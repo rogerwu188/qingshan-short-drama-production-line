@@ -3915,6 +3915,8 @@ def s3_locked_card_redesignable(ctx: Ctx, cid: str, library: dict[str, Any]) -> 
         asset = (((library.get("assets") or {}).get("characters") or {}).get(cid))
         if not isinstance(asset, dict) or asset.get("status") != "LOCKED" or asset.get("distinctness_regeneration"):
             return False
+        if cid in s3_series_distinctness_regenerations(ctx):  # re-designed in an earlier episode already
+            return False
         if _operator_sourced(asset):
             return False
         sources = Path(str((ctx.p.scope or {}).get("character_sources") or ""))
@@ -3973,6 +3975,28 @@ def s3_unlock_locked_card(ctx: Ctx, action: dict[str, Any]) -> dict[str, Any]:
         return {"status": "UNLOCKED", "library": str(lib_path), "prompt": str(target), "prompt_source": str(source)}
     except Exception as exc:  # noqa: BLE001 - advisory
         return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+
+
+def s3_series_distinctness_regenerations(ctx: Ctx) -> dict[str, dict[str, Any]]:
+    """{character id: regeneration row} of every card the distinctness pass re-designed in an EARLIER episode of this
+    series (each episode's ``<preproduction>/<EP>/identity_distinctness.json``).  {} on any error."""
+    import character_distinctness as _cd
+    out: dict[str, dict[str, Any]] = {}
+    try:
+        current = episode_index(ctx.episode)
+        for path in sorted(ctx.p.rt_pre.parent.glob(f"E*/{_cd.POLICY_NAME}")):
+            try:
+                if episode_index(path.parent.name) >= current:
+                    continue
+            except SystemExit:
+                continue
+            policy = read_json(path, {}) or {}
+            for cid, row in (policy.get("regenerations") or {}).items():
+                if isinstance(row, dict):
+                    out.setdefault(str(cid), {**row, "episode": path.parent.name})
+    except Exception:  # noqa: BLE001
+        return {}
+    return out
 
 
 def s3_premodern_period(ctx: Ctx) -> bool:
@@ -4056,6 +4080,17 @@ def s3_character_distinctness(ctx: Ctx, res: StageResult, plan_rows: list[dict[s
                 order.append(cid)
             if cid not in {str(r["id"]) for r in base_rows} and s3_locked_card_redesignable(ctx, cid, locked):
                 locked_regenerable.add(cid)
+        # 焚骨宴 E05 / E06 (2026-12-07): the pass re-designed 10 cards in E05 and 5 in E06 -- 7 and 3 of them for
+        # characters with no shot in the episode.  A card is only ever re-drawn for a character this episode shows;
+        # an absent character's locked card is still measured (a new face must not look like it) but never redrawn.
+        from nalu_qa_common import characters_in_episode_shots  # noqa: PLC0415
+        contract_path = getattr(p, "contract", None)
+        present = characters_in_episode_shots(read_json(contract_path, {}) if contract_path else None)
+        absent_kept: list[str] = []
+        if present is not None:
+            absent_kept = sorted((regenerable | locked_regenerable) - present)
+            regenerable &= present
+            locked_regenerable &= present
         if len(plates) < 2:
             return {"status": "NOT_ENOUGH_CHARACTERS", "characters": sorted(plates)}
         s6_started = s3_s6_started(ctx)
@@ -4075,11 +4110,17 @@ def s3_character_distinctness(ctx: Ctx, res: StageResult, plan_rows: list[dict[s
             except Exception as exc:  # noqa: BLE001 -- a card without one face is identity QA's business
                 unmeasured[cid] = f"{type(exc).__name__}:{str(exc)[:80]}"
         policy = _cd.load_policy(p.prompt_dir)
+        # a card re-designed in an EARLIER episode of the series is never re-designed again: the once-per-card rule
+        # used to live only in this episode's policy file, so every episode started over (E05 and E06 both re-drew
+        # 主母 / 春桃 / 春杏 / 晚翠 / 秋雁)
+        earlier = s3_series_distinctness_regenerations(ctx)
+        eval_policy = dict(policy)
+        eval_policy["regenerations"] = {**earlier, **(policy.get("regenerations") or {})}
         # PERIOD_TRAIT_LOCK (device 1101 E24): a pre-modern series regenerates a card whose prompt gave it glasses once
         period = s3_premodern_period(ctx)
         period_recards = s3_period_recards(ctx, [c for c in plates if c in regenerable or c in locked_regenerable]) \
             if period else {}
-        report = _cd.evaluate(embeddings, order=[c for c in order if c in plates], cast=cast, policy=policy,
+        report = _cd.evaluate(embeddings, order=[c for c in order if c in plates], cast=cast, policy=eval_policy,
                               regenerable=regenerable, cosine=cosine, unmeasured=unmeasured,
                               locked_regenerable=locked_regenerable, screen_time=s3_screen_time(ctx),
                               period=period, period_recards=period_recards)
@@ -4087,6 +4128,8 @@ def s3_character_distinctness(ctx: Ctx, res: StageResult, plan_rows: list[dict[s
             report["period_recards"] = period_recards
         report["plates"] = {cid: str(path) for cid, path in plates.items()}
         report["locked_regenerable"] = sorted(locked_regenerable)
+        report["absent_never_regenerated"] = absent_kept
+        report["regenerated_in_earlier_episodes"] = sorted(earlier)
         if s6_started:
             report["locked_regeneration_deferred"] = "S6_STARTED: a card shown in this episode's video is kept"
         if report["regenerate"] and not getattr(ctx, "paid_enabled", False):
@@ -4118,8 +4161,10 @@ def s3_character_distinctness(ctx: Ctx, res: StageResult, plan_rows: list[dict[s
                 f"{r['subject_id']} (vs {','.join(r['against'])}, cosine {r['cosine_before']:.2f})"
                 for r in report["regenerate"]) + " once with a face-differentiation / period prompt")
         history = (read_json(out_path, {}) or {}).get("history") or []
-        report["history"] = (history + [{k: report.get(k) for k in ("evaluated_at", "status", "too_similar",
-                                                                   "regenerate", "advisories")}])[-8:]
+        entry = {k: report.get(k) for k in ("evaluated_at", "status", "too_similar", "regenerate", "advisories")}
+        # the last 8 rounds, plus every round that regenerated a card (the [-8:] cap used to drop exactly those)
+        history = history + [entry]
+        report["history"] = [h for h in history[:-8] if (h or {}).get("regenerate")] + history[-8:]
         write_json(out_path, report)
         report["report_path"] = str(out_path)
         res.receipts.append(str(out_path))
@@ -8336,9 +8381,19 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
             cost, headroom, accepted = retry_terms()
             decision = _br.plan(rec, det, retry_max=unit_retry_max, headroom=headroom, cost=cost,
                                 owner_accepted=accepted)
+        elif line_redo and (mapping := s6_voice_mapping_check(ctx, uid, chunk, lineqa.get("findings") or [])) \
+                and mapping.get("status") == "MAPPING_DEFECT":
+            # 焚骨宴 E06 (2026-12-07): a wrong voice whose cause is the speaker -> reference mapping is reproduced by
+            # every re-roll of the same request -- no paid redo; the take is kept and the defect recorded (the
+            # mapping is fixed and this one unit re-rendered by the final fix round / next compile)
+            check["voice_mapping"] = mapping
+            rec["voice_mapping_defect"] = {"clip_sha256": clip_sha, "at": now(), **mapping}
+            decision = {"action": "KEEP", "reason": "SCENE_CHUNK_VOICE_MAPPING_DEFECT:"
+                        + ",".join(mapping.get("defects") or [])}
         elif line_redo:
-            # SCENE_CHUNK per-line QA (a missing / extra-speech line, a line in the other speaker's voice): one redo
-            # of the whole chunk when the budget covers it, else the take is kept and the findings stay on record
+            # SCENE_CHUNK per-line QA (a missing / extra-speech line, a line confidently in the other speaker's
+            # voice with a verified mapping): one redo of the whole chunk when the budget covers it, else the take is
+            # kept and the findings stay on record
             cost, headroom, accepted = retry_terms() if len(attempts) < unit_retry_max else (0, 0, False)
             if len(attempts) < unit_retry_max and not accepted and (headroom is None or headroom >= cost):
                 decision = {"action": "RETRY", "retry": len(attempts) + 1, "cost": cost,
@@ -8469,6 +8524,22 @@ def s6_chunk_line_qa(ctx: Any, uid: str, clip: Path, block: dict[str, Any]) -> d
         return _scq.line_qa(clip, block, language=ctx_language(ctx), anchors=anchors, faces=faces or None)
     except Exception as exc:  # noqa: BLE001
         return {"status": "NOT_MEASURED", "redo": False, "findings": [], "reason": f"{type(exc).__name__}"}
+
+
+def s6_voice_mapping_check(ctx: Any, uid: str, block: dict[str, Any] | None, findings: list[str]) -> dict[str, Any]:
+    """The free speaker -> voice reference mapping check (scene_chunk_qa.voice_mapping_check) of a chunk whose line QA
+    found a LINE_WRONG_VOICE; {"status": "NOT_APPLICABLE"} when no finding is a wrong voice.  Never raises."""
+    if not any(str(f).startswith("LINE_WRONG_VOICE:") for f in findings or []):
+        return {"status": "NOT_APPLICABLE", "defects": []}
+    try:
+        import scene_chunk_qa as _scq  # noqa: PLC0415
+        task = next((t for t in (read_json(ctx.p.video_transaction, {}) or {}).get("tasks") or []
+                     if str(t.get("unit_id") or t.get("task_key")) == uid), {}) or {}
+        cast_path = Path(str((getattr(ctx.p, "scope", None) or {}).get("voice_cast") or ""))
+        cast = read_json(cast_path, {}) or {} if cast_path.is_file() else {}
+        return _scq.voice_mapping_check(task, list((block or {}).get("lines") or []), cast, findings)
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "NOT_MEASURED", "defects": [], "reason": f"{type(exc).__name__}"}
 
 
 def _s6_burn_attempt_awaiting_take(rec: dict[str, Any] | None) -> dict[str, Any] | None:

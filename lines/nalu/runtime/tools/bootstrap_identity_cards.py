@@ -697,6 +697,51 @@ def verified_requirement_reuse(requirements: dict[str, Any]) -> set[str]:
     return reused
 
 
+def absent_character_subjects(subjects: list[dict[str, Any]], contract: dict[str, Any]) -> set[str]:
+    """Character subjects with no shot in this episode's generation contract (nalu_qa_common.characters_in_episode_shots);
+    empty when the contract has no readable shots (fail closed: every character is planned)."""
+    try:
+        from nalu_qa_common import characters_in_episode_shots  # noqa: PLC0415
+        present = characters_in_episode_shots(contract)
+    except Exception:  # noqa: BLE001
+        present = None
+    if present is None:
+        return set()
+    return {str(s['subject_id']) for s in subjects if s.get('kind') == 'CHARACTER' and s['subject_id'] not in present}
+
+
+def card_generation_reasons(planned: list[dict[str, Any]], requirements: dict[str, Any],
+                            prompt_dir: Path, episode: str = "") -> dict[str, str]:
+    """Why each planned CHARACTER gets new cards this episode (recorded in the plan): NEW_CHARACTER,
+    RECURRING_NOT_LOCKED_IN_SERIES (first used earlier, no PASS lock in the series library), LOCKED_ARTIFACTS_NOT_VERIFIED
+    (a lock whose bytes are gone) or DISTINCTNESS_REGENERATION."""
+    rows = {str(r.get('asset_id')): r for r in (requirements.get('assets') or {}).get('characters') or []
+            if isinstance(r, dict)}
+    out: dict[str, str] = {}
+    for subject in planned:
+        sid = str(subject['subject_id'])
+        if subject.get('kind') != 'CHARACTER':
+            continue
+        ref = (rows.get(sid) or {}).get('reuse') or {}
+        regen = None
+        try:
+            regen = _distinct.regeneration_for(prompt_dir, sid)
+        except Exception:  # noqa: BLE001
+            regen = None
+        if regen:
+            out[sid] = 'DISTINCTNESS_REGENERATION'
+        elif ref.get('status') == 'REUSED_FROM_PRIOR_LIBRARY':
+            out[sid] = 'LOCKED_ARTIFACTS_NOT_VERIFIED'
+        else:
+            first = (rows.get(sid) or {}).get('first_use_episode')
+            try:
+                recurring = int(first) < int(str(episode).lstrip('Ee'))
+            except (TypeError, ValueError):
+                recurring = False
+            out[sid] = 'RECURRING_NOT_LOCKED_IN_SERIES' if recurring else 'NEW_CHARACTER'
+    return out
+
+
 def source_clauses(sources: list[dict[str, Any]], *, preserve_original: bool = False) -> tuple[str, str]:
     """(base clause, dual-view clause).  A `*SOURCE_V2*` file (Roger 2026-09-13, seq=7) is used
     face-as-is with hair/headdress idiom from the photo; the E01 face-crop route de-ages."""
@@ -1170,9 +1215,14 @@ def main() -> int:
 
     gate_report_path = Path(args.gate_report_out)
     reused_subjects = verified_requirement_reuse(requirements)
+    # 焚骨宴 E05 / E06 (2026-12-07): a character with no shot in this episode gets no S3 work at all -- no card, no
+    # views, no reference sheet (E06 drew 晚翠 / 秋雁 / 春桃, none of them on screen; E05 drew seven absent cast)
+    absent_subjects = absent_character_subjects(subjects, contract)
+    planned = [subject for subject in subjects
+               if subject['subject_id'] not in reused_subjects and subject['subject_id'] not in absent_subjects]
     style = _render_style.resolve_runtime(episode, contract=contract)
     plan, unbuildable, deferred = build_plan(
-        [subject for subject in subjects if subject['subject_id'] not in reused_subjects],
+        planned,
         by_subject,
         episode=episode,
         prompt_dir=prompt_dir,
@@ -1189,8 +1239,8 @@ def main() -> int:
     sheet_rows, sheet_deferred, sheet_skipped = _sheet.plan_rows(
         contract, load_json(series_library_path) if series_library_path and series_library_path.is_file() else library,
         episode=episode, prompt_dir=prompt_dir, plates_dir=Path(args.plates_dir) if args.plates_dir else None,
-        new_subject_ids={s["subject_id"] for s in subjects if s["subject_id"] not in reused_subjects},
-        render_style=style)
+        new_subject_ids={s["subject_id"] for s in planned},
+        render_style=style, skip_subject_ids=absent_subjects)
     if sheet_rows or sheet_deferred or sheet_skipped:
         culture, block = culture_lock_for(episode, contract, render_style=style)
         for row in sheet_rows:
@@ -1204,6 +1254,8 @@ def main() -> int:
                                           "deferred": [r["id"] for r in sheet_deferred], "skipped": sheet_skipped}
     atomic_json(gate_report_path, build_gate_report(episode, plan["new_asset_groups"], args.aspect_ratio))
     plan['verified_reused_subjects'] = sorted(reused_subjects)
+    plan['absent_skipped_subjects'] = sorted(absent_subjects)
+    plan['card_generation_reasons'] = card_generation_reasons(planned, requirements, prompt_dir, episode)
     atomic_json(plan_out, plan)
 
     match_report = {

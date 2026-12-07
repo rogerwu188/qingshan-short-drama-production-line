@@ -888,6 +888,36 @@ def nearest_speaker(f0: float | None, anchors: dict[str, float]) -> str | None:
     return min(anchors, key=lambda cid: abs(math.log(f0) - math.log(max(1.0, float(anchors[cid])))))
 
 
+#: two speakers' reference F0 must be at least this far apart (ratio) before a line's median F0 can say which of
+#: them voiced it.  焚骨宴 E06 (2026-12-07): Ashi's reference is 257 Hz and Matron Liu's 236 Hz (8 % apart); Ashi's
+#: persona ("low, husky, more breath than sound") made H3 perform her lines at 207-240 Hz, so every Ashi line came
+#: out "in Matron Liu's voice" -- in chunks where Matron Liu was not even present -- and 4 paid re-rolls (51 cr)
+#: could not change it.  resemblyzer on the same lines: Ashi's own ref won every time.  Performed F0 spreads
+#: -30 % / +15 % around the reference, so same-gender speakers are not separable by F0 at all.
+VOICE_F0_SEPARABLE_RATIO = 1.25
+#: and the line must sit clearly nearer the other speaker: distance to the other anchor <= this share of the
+#: distance to its own (log scale).  Zhumu performed at 185 Hz against her 268 Hz ref is nearer the 147 Hz male
+#: anchor, but only 0.63 of the way -- a soft delivery, not the marquis's voice.
+VOICE_F0_CONFIDENT_SHARE = 0.5
+
+
+def voice_owner_verdict(f0: float | None, own: str | None, anchors: dict[str, float]) -> tuple[str | None, str]:
+    """(nearest anchor, verdict) for one line: ``WRONG`` only when the nearest anchor is another speaker of THIS
+    chunk whose reference F0 is separable from the line owner's (>= VOICE_F0_SEPARABLE_RATIO apart) and the line
+    is clearly nearer it (VOICE_F0_CONFIDENT_SHARE); ``AMBIGUOUS`` when another speaker is nearest but F0 cannot
+    tell them apart (advisory only, never a paid redo); ``OK``; ``NOT_MEASURED``."""
+    owner = nearest_speaker(f0, anchors)
+    if not owner or not own or own not in anchors:
+        return owner, "NOT_MEASURED"
+    if owner == own:
+        return owner, "OK"
+    log_f0 = math.log(float(f0))
+    a_own, a_other = math.log(max(1.0, float(anchors[own]))), math.log(max(1.0, float(anchors[owner])))
+    separable = abs(a_own - a_other) >= math.log(VOICE_F0_SEPARABLE_RATIO)
+    clear = abs(log_f0 - a_other) <= VOICE_F0_CONFIDENT_SHARE * abs(log_f0 - a_own)
+    return owner, "WRONG" if separable and clear else "AMBIGUOUS"
+
+
 #: per-line thresholds (lab v3/v4: homophone-only WER 0-12.5 %, 0 extra words, F0 within its own speaker)
 LINE_RECALL_MIN = 0.6
 LINE_PRECISION_MIN = 0.6
@@ -897,11 +927,16 @@ def chunk_line_qa(lines: list[dict[str, Any]], words: list[dict[str, Any]], *, f
                   | None = None, anchors: dict[str, float] | None = None, language: str = "zh",
                   measured_cuts: list[float] | None = None, planned_cuts: list[float] | None = None,
                   cut_tolerance: float = 0.8) -> dict[str, Any]:
-    """Per-LINE ASR precision / recall (split by ASR timings), per-line voice owner (F0 vs anchors), cut count vs
-    plan (advisory: scdet misses same-room cuts).  ``redo`` is True on a missing / extra-speech line or a line voiced
+    """Per-LINE ASR precision / recall (split by ASR timings), per-line voice owner (F0 vs the anchors of the chunk's
+    own speakers, :func:`voice_owner_verdict`; an F0 that cannot separate the speakers is advisory), cut count vs plan
+    (advisory: scdet misses same-room cuts).  ``redo`` is True on a missing / extra-speech line or a line voiced
     by the wrong speaker; one redo per chunk is the caller's budget."""
     heard = split_asr_by_lines(words, lines)
-    rows, findings = [], []
+    rows, findings, advisory = [], [], []
+    # a line can only come out in the voice of a speaker whose reference is attached to THIS chunk: the anchors are
+    # the chunk's own speakers, never the whole cast (焚骨宴 E06: "Matron Liu's voice" in chunks without her)
+    chunk_speakers = {str(r.get("speaker_id")) for r in lines if r.get("speaker_id")}
+    chunk_anchors = {cid: a for cid, a in (anchors or {}).items() if cid in chunk_speakers}
     for i, row in enumerate(lines):
         pr = line_precision_recall(row["text"], heard[i], language)
         out = {"shot_id": row.get("shot_id"), "speaker_id": row.get("speaker_id"), "expected": row["text"],
@@ -911,12 +946,13 @@ def chunk_line_qa(lines: list[dict[str, Any]], words: list[dict[str, Any]], *, f
         if heard[i] and pr["precision"] < LINE_PRECISION_MIN:
             findings.append(f"LINE_EXTRA_SPEECH:{row.get('shot_id')}")
         f0 = (f0_by_line or [None] * len(lines))[i] if f0_by_line and i < len(f0_by_line) else None
-        owner = nearest_speaker(f0, anchors or {})
-        out.update(f0=f0, voice_owner=owner)
-        if owner and row.get("speaker_id") and owner != row.get("speaker_id"):
+        owner, verdict = voice_owner_verdict(f0, row.get("speaker_id"), chunk_anchors)
+        out.update(f0=f0, voice_owner=owner, voice_verdict=verdict)
+        if verdict == "WRONG":
             findings.append(f"LINE_WRONG_VOICE:{row.get('shot_id')}:{owner}")
+        elif verdict == "AMBIGUOUS":
+            advisory.append(f"VOICE_F0_AMBIGUOUS:{row.get('shot_id')}:{owner}")
         rows.append(out)
-    advisory = []
     if planned_cuts is not None and measured_cuts is not None:
         extra = [c for c in measured_cuts if not any(abs(c - p) <= cut_tolerance for p in planned_cuts)]
         if extra:

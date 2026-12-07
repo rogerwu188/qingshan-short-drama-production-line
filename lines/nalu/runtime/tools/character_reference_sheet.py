@@ -152,8 +152,8 @@ def _harvested(plates_dir: Path | None, episode: str, row_id: str) -> Path | Non
 
 def plan_rows(contract: dict[str, Any], library: dict[str, Any], *, episode: str, prompt_dir: Path,
               plates_dir: Path | None, new_subject_ids: set[str],
-              render_style: str | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]],
-                                                       list[dict[str, Any]]]:
+              render_style: str | None = None, skip_subject_ids: set[str] | None = None
+              ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """(plan rows, deferred rows, skipped rows) for the sheets this episode still needs.
 
     References: the character's own harvested base + headshot plates of this episode (a new character), else
@@ -171,6 +171,11 @@ def plan_rows(contract: dict[str, Any], library: dict[str, Any], *, episode: str
     for entity in contract.get("character_entities") or []:
         cid = str(entity.get("character_id") or "")
         if not cid or str((entity.get("identity_source") or {}).get("mode") or "") == VOICE_ONLY_NO_PLATE:
+            continue
+        if cid in (skip_subject_ids or set()):
+            # no shot in this episode: its sheet waits for an episode that shows it (焚骨宴 E06 晚翠 / 秋雁)
+            skipped.append({"id": sheet_id(cid, None), "subject_id": cid, "view": SHEET_VIEW,
+                            "reason": "ABSENT_FROM_EPISODE"})
             continue
         library_row = _library_row(library, cid)
         variants = entity.get("state_variants") if isinstance(entity.get("state_variants"), dict) else {}

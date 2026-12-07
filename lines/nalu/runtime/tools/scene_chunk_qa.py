@@ -102,6 +102,60 @@ def voice_anchors(voice_cast: dict[str, Any]) -> dict[str, float]:
     return out
 
 
+def voice_mapping_check(task: dict[str, Any], lines: list[dict[str, Any]], voice_cast: dict[str, Any] | None = None,
+                        findings: list[str] | None = None) -> dict[str, Any]:
+    """Free check of a chunk's speaker -> voice reference mapping, run BEFORE a LINE_WRONG_VOICE finding may spend a
+    paid H3 redo (焚骨宴 E06 2026-12-07: four re-rolls, 51 cr, of chunks whose "wrong voice" no re-roll could change).
+
+    ``task`` is the unit's video task (``speaker_voice_contract`` + ``reference_audio_urls``).  A defect is: a chunk
+    speaker with no voice binding / reference, two speakers on the same reference, a binding whose reference is not
+    sent or sits in another ``<Audio N>`` slot, a binding whose reference differs from the cast table's, or a finding
+    that names a voice not attached to this chunk.  A re-roll of the same request reproduces every one of these, so
+    a defect never buys a redo: the mapping is fixed and the unit re-rendered, or the take is kept and recorded.
+    {status OK|MAPPING_DEFECT|NOT_MEASURED, defects[]}."""
+    contract = (task or {}).get("speaker_voice_contract") or {}
+    bindings = [b for b in contract.get("bindings") or [] if isinstance(b, dict)]
+    if not bindings:
+        return {"status": "NOT_MEASURED", "defects": [], "reason": "NO_SPEAKER_VOICE_CONTRACT"}
+    sent = [str(u) for u in (task or {}).get("reference_audio_urls") or []]
+    cast = ((voice_cast or {}).get("characters") or {})
+    by_cid = {str(b.get("character_id")): b for b in bindings}
+    defects: list[str] = []
+    speakers = []
+    for row in lines or []:
+        cid = str(row.get("speaker_id") or "")
+        if cid and cid not in speakers:
+            speakers.append(cid)
+    for cid in speakers:
+        b = by_cid.get(cid)
+        if not b or not (b.get("voice_reference_url") or b.get("voice_reference")):
+            defects.append(f"SPEAKER_WITHOUT_VOICE_REFERENCE:{cid}")
+    seen: dict[str, str] = {}
+    for b in bindings:
+        cid = str(b.get("character_id"))
+        key = str(b.get("voice_reference_sha256") or b.get("voice_reference_url") or "")
+        if key and key in seen and seen[key] != cid:
+            defects.append(f"SHARED_VOICE_REFERENCE:{seen[key]}+{cid}")
+        seen.setdefault(key, cid)
+        url = str(b.get("voice_reference_url") or "")
+        if sent and url:
+            if url not in sent:
+                defects.append(f"VOICE_REFERENCE_NOT_SENT:{cid}")
+            else:
+                slot = "".join(ch for ch in str(b.get("audio_slot") or "") if ch.isdigit())
+                if slot and int(slot) != sent.index(url) + 1:
+                    defects.append(f"AUDIO_SLOT_MISMATCH:{cid}:slot{slot}!=audio{sent.index(url) + 1}")
+        want = str((cast.get(cid) or {}).get("reference_sha256") or "")
+        have = str(b.get("voice_reference_sha256") or "")
+        if want and have and want != have:
+            defects.append(f"VOICE_REFERENCE_NOT_CAST:{cid}")
+    for finding in findings or []:
+        parts = str(finding).split(":")
+        if parts[0] == "LINE_WRONG_VOICE" and len(parts) >= 3 and parts[2] not in by_cid:
+            defects.append(f"WRONG_VOICE_OWNER_NOT_IN_CHUNK:{parts[1]}:{parts[2]}")
+    return {"status": "MAPPING_DEFECT" if defects else "OK", "defects": defects}
+
+
 def _words(asr: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for seg in asr or []:

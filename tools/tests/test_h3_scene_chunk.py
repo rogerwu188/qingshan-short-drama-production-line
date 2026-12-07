@@ -364,6 +364,35 @@ class LineQaTest(unittest.TestCase):
         extra = hc.chunk_line_qa(self.LINES[:1], [{"word": "药敷妥了还有很多别的废话呢", "start": 0.4, "end": 2.0}])
         self.assertIn("LINE_EXTRA_SPEECH:A", extra["findings"])
 
+    def test_e06_same_gender_pitch_drift_is_advisory_never_a_redo(self):
+        # 焚骨宴 E06 VU-007: Ashi (ref 257 Hz) performed low and husky at 227 Hz; Matron Liu (236 Hz) is not in the
+        # chunk.  The whole-cast nearest anchor called it Matron Liu's voice and bought a paid re-roll.
+        lines = [{"shot_id": "S02-01", "speaker_id": "CHAR-SHENYAN", "text": "疼不疼", "start": 0.0, "end": 3.5},
+                 {"shot_id": "S02-02", "speaker_id": "CHAR-ASHI", "text": "没打", "start": 3.5, "end": 7.5}]
+        words = [{"word": "疼不疼", "start": 0.5, "end": 2.0}, {"word": "没打", "start": 4.0, "end": 5.0}]
+        cast = {"CHAR-ASHI": 256.74, "CHAR-LIUMAMA": 236.08, "CHAR-SHENYAN": 124.63, "CHAR-HOUYE": 146.56}
+        report = hc.chunk_line_qa(lines, words, f0_by_line=[115.1, 227.3], anchors=cast)
+        self.assertEqual(report["findings"], [], report)
+        self.assertFalse(report["redo"])
+        # two same-gender speakers in one chunk (VU-003 Ashi + Matron Liu): F0 cannot separate them -> advisory
+        lines3 = [dict(lines[1], shot_id="S01-07", speaker_id="CHAR-LIUMAMA", start=0.0, end=3.5),
+                  dict(lines[1], shot_id="S01-08")]
+        report = hc.chunk_line_qa(lines3, [{"word": "没打", "start": 0.5, "end": 1.0},
+                                           {"word": "没打", "start": 4.0, "end": 5.0}],
+                                  f0_by_line=[233.7, 223.5], anchors=cast)
+        self.assertFalse(report["redo"], report)
+        self.assertIn("VOICE_F0_AMBIGUOUS:S01-08:CHAR-LIUMAMA", report["advisory"])
+        self.assertEqual(report["lines"][1]["voice_verdict"], "AMBIGUOUS")
+
+    def test_soft_delivery_toward_a_male_anchor_is_not_a_wrong_voice(self):
+        # VU-010-like: the matron (268 Hz ref) at 185 Hz is nearer the marquis (147 Hz), but not clearly
+        self.assertEqual(hc.voice_owner_verdict(185.0, "CHAR-ZHUMU", {"CHAR-ZHUMU": 268.0, "CHAR-HOUYE": 146.6}),
+                         ("CHAR-HOUYE", "AMBIGUOUS"))
+        # a woman's line at 304 Hz where the marquis should speak is a real wrong voice
+        self.assertEqual(hc.voice_owner_verdict(304.6, "CHAR-HOUYE", {"CHAR-HOUYE": 146.6, "CHAR-LIU": 317.8}),
+                         ("CHAR-LIU", "WRONG"))
+        self.assertEqual(hc.voice_owner_verdict(None, "CHAR-HOUYE", {"CHAR-HOUYE": 146.6})[1], "NOT_MEASURED")
+
     def test_cut_count_is_advisory(self):
         report = hc.chunk_line_qa(self.LINES[:1], [{"word": "药敷妥了", "start": 0.2, "end": 1.0}],
                                   measured_cuts=[2.9, 5.1], planned_cuts=[3.0])
@@ -375,6 +404,40 @@ class LineQaTest(unittest.TestCase):
         blocks = {"U1": {"chain_id": "S03"}, "U2": {"chain_id": "S03"}, "U3": {"chain_id": "S05"}}
         self.assertEqual([hc.boundary_kind(["U1", "U2", "U3"], blocks, i) for i in range(3)],
                          ["CHUNK_CHAIN", "CHAIN_END", "CHAIN_END"])
+
+
+class VoiceMappingCheckTest(unittest.TestCase):
+    URLS = ["https://x/liumama.wav", "https://x/ashi.wav"]
+    LINES = [{"shot_id": "S01-07", "speaker_id": "CHAR-LIUMAMA"}, {"shot_id": "S01-08", "speaker_id": "CHAR-ASHI"}]
+
+    def _task(self, **over):
+        bindings = [{"character_id": "CHAR-LIUMAMA", "voice_reference_url": self.URLS[0],
+                     "voice_reference_sha256": "aa", "audio_slot": "@音频1"},
+                    {"character_id": "CHAR-ASHI", "voice_reference_url": self.URLS[1],
+                     "voice_reference_sha256": "bb", "audio_slot": "@音频2"}]
+        task = {"speaker_voice_contract": {"bindings": bindings}, "reference_audio_urls": list(self.URLS)}
+        task.update(over)
+        return task
+
+    def test_correct_mapping_passes(self):
+        import scene_chunk_qa as scq
+        cast = {"characters": {"CHAR-LIUMAMA": {"reference_sha256": "aa"}, "CHAR-ASHI": {"reference_sha256": "bb"}}}
+        out = scq.voice_mapping_check(self._task(), self.LINES, cast, ["LINE_WRONG_VOICE:S01-08:CHAR-LIUMAMA"])
+        self.assertEqual(out, {"status": "OK", "defects": []})
+
+    def test_mapping_defects_are_named(self):
+        import scene_chunk_qa as scq
+        task = self._task(reference_audio_urls=list(reversed(self.URLS)))
+        task["speaker_voice_contract"]["bindings"][1]["voice_reference_sha256"] = "aa"
+        cast = {"characters": {"CHAR-ASHI": {"reference_sha256": "bb"}}}
+        out = scq.voice_mapping_check(task, self.LINES + [{"shot_id": "S01-09", "speaker_id": "CHAR-LIU"}], cast,
+                                      ["LINE_WRONG_VOICE:S02-02:CHAR-WANCUI"])
+        self.assertEqual(out["status"], "MAPPING_DEFECT")
+        for d in ("SPEAKER_WITHOUT_VOICE_REFERENCE:CHAR-LIU", "SHARED_VOICE_REFERENCE:CHAR-LIUMAMA+CHAR-ASHI",
+                  "AUDIO_SLOT_MISMATCH:CHAR-LIUMAMA:slot1!=audio2", "VOICE_REFERENCE_NOT_CAST:CHAR-ASHI",
+                  "WRONG_VOICE_OWNER_NOT_IN_CHUNK:S02-02:CHAR-WANCUI"):
+            self.assertIn(d, out["defects"])
+        self.assertEqual(scq.voice_mapping_check({}, self.LINES)["status"], "NOT_MEASURED")
 
 
 class TailCheckTest(unittest.TestCase):
