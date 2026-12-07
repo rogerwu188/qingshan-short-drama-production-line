@@ -323,7 +323,14 @@ OPUS_ADDENDUM = """=============== 写手附加要求（Opus 写手，线主 202
 8. **台词用常用字**（线主 2026-12-05，焚骨宴 E03）：视频模型会把生僻字念错、烧成错字（「被褥里」念成「被入离」，画面里的字烧成「补子」「礼子」）。
    说出口的台词只用常用字，古装味靠说法、称呼和语气，不靠生僻字（被褥→被子 / 铺盖，衾→被子）；人名、称号照正典写，不改。
    S1 会列出台词里的生僻字，改稿时把那几句换成常用的同义说法，意思和人物口气不变。ROAN 客户剧本的台词一字不改。
-9. 只输出文件内容，按派单末尾的分隔格式；不要解释，不要 Markdown 代码围栏。"""
+9. **人物一律成年**（线主常设内容规则，2026-12-06 焚骨宴 E06）：所有人物在屏幕上都是 18 岁以上的成年人。CAST_PROPS 每个人物写
+   数字 `age:`，SERIES_CARD 每个人物也写 `age:`；原著里未成年的人物（含主角）改成 18 岁以上（如 18-19），长相、`voice_persona`
+   不写「少女、稚气、girl、teen」这类说法（派单有「人物屏幕年龄」就照它写，它覆盖已登记的 age；引擎在 S1 也会把未满 18 的
+   少年人物改成 18-19）。只有纯粹以孩子身份出场的孩子（≤14 岁）可以保持未成年，但孩子**绝不**进入恋爱、性、通房/侍妾、婚配交易、
+   勾引或任何与身体相关的剧情线。恋爱、亲密、通房这类戏只给成年人物，并守内容尺度：可以亲吻、亲密，不露点、不写性行为，
+   能在 X / YouTube / TikTok 发。大纲或原著把这类情节落在孩子身上时，改写成非性的冲突（权力、钱、诬告、差事、把柄），
+   并在 OUTLINE 写 `plan_deviation:`。S1 会标出把孩子和这类词放在同一句的地方，改稿时照改。
+10. 只输出文件内容，按派单末尾的分隔格式；不要解释，不要 Markdown 代码围栏。"""
 
 
 #: a ROAN customer script (series/ROAN_JOB.json; nalu-roan 2026-12-03): the story, cast and dialogue follow the
@@ -535,7 +542,7 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
     out += [f"- target_seconds: {target}（成片约 1 分 50 秒，不超过 1 分 55 秒）；一集 4–5 场；"
             f"剧本名义时长 ≤{dens['nominal_seconds_max']:g} 秒、合计 ≤{dens['shots_max']} 镜（硬上限）。",
             f"- dialogue_language: {lang}；craft_profile: BILI_V1；writer_format: SCREENPLAY_V1。",
-            "- 角色和地点：已登记的人物、道具、地点逐字沿用原 ID 和设定，只追加新的。"]
+            "- 角色和地点：已登记的人物、道具、地点逐字沿用原 ID 和设定，只追加新的（年龄例外：按「人物屏幕年龄」，所有人物成年）。"]
     if files and plan_section:
         out.append("- 原著：" + (f"《{work}》" if work else "") + (f" 作者 {author}" if author else "")
                    + "；本集按下面的「本集改编大纲」取材，大纲指定的原著章节原文附在后面（素材，不必逐段照搬）；"
@@ -553,6 +560,14 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
     out.append("")
     if plan_section:
         out += [plan_section, ""]
+    else:
+        try:
+            import age_safety as _age  # noqa: PLC0415 -- same directory
+            ages = _age.ages_section(_age.series_cast(scripts, int(re.sub(r"\D", "", ep) or 0)))
+        except Exception:  # noqa: BLE001
+            ages = ""
+        if ages:
+            out += [ages, ""]
     if dispatch:
         out += ["## 本集派单（线主条款，照办）", _cap(sanitise_for_writer(dispatch), 8000), ""]
     if brief_view:

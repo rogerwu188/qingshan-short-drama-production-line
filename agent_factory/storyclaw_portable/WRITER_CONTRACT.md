@@ -179,6 +179,14 @@ an episode already past a paid stage that relies on the default is grandfathered
   cliffhanger and the source chapters it draws on (merged, skipped, reordered, climaxes pulled forward, inventions);
   the writer must hit the planned conflict, reversals and cliffhanger and flags a real deviation with
   `plan_deviation:` in the OUTLINE yaml (the plan is rebuilt from the next episode).
+  **Adults only** (owner standing content rule, 2026-12-06): every character is 18+ on screen; each cast row
+  records a numeric `age:`. A character the source makes a minor (the lead included) is aged up to 18+ (e.g. 18-19)
+  and its look / voice persona carry no minor-coded words; S1 (`age_safety.py`) ages a teen row up before it
+  compiles. A child (<=14) may stay a child, but never in a romantic, sexual, concubine, marriage-bargain,
+  seduction or body-related plotline; romance and intimacy are for adults only and stay within the owner's scale
+  (kissing / intimacy yes, no nudity, no sex acts, postable on X / YouTube / TikTok). A source plot that hinges on
+  it becomes a non-sexual conflict (power, money, accusation) plus a `plan_deviation:`. S1 flags a child paired with
+  such a keyword as `MINOR_SAFETY_REVISE` (a free writer rewrite, at most two scripts, then recorded only).
   **Craft profile BILI_V1** (docs/knowledge/CRAFT_PROFILE.md, owner 2026-11-23) replaces the floor with a cap:
   1 main + ≤1 secondary plot event (`plot_events[].role: MAIN|SECONDARY`; more = `ADAPTATION_TOO_DENSE`); take as
   many chapters as those events need (often 1); an event-dense chapter may be split across 2 episodes. Rhythm

@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2739,
+  "file_count": 2741,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -197,7 +197,7 @@
     },
     {
       "path": "agent_factory/storyclaw_portable/WRITER_CONTRACT.md",
-      "sha256": "af8045e17318e6eb19708de71980a73bb4279e8d2f34887b0f22c0b098eeaa12"
+      "sha256": "9bb9e39acfdc66d14d96bfb6b0f2082041c2d71a0d57c6530a4bc1a55ab945db"
     },
     {
       "path": "configs/ACTION_PROMPT_FAILURE_CODE_MAP_V1.json",
@@ -689,7 +689,11 @@
     },
     {
       "path": "lines/nalu/runtime/tools/adaptation_planner.py",
-      "sha256": "1778dad42e3ca95f225fe5d8ceb5962c703df0242c28b86f312f47c7ec1523cd"
+      "sha256": "f0d8fbec42715da4c345a9ca182b7f34c68db5f551367b4a55074874ecb2f72f"
+    },
+    {
+      "path": "lines/nalu/runtime/tools/age_safety.py",
+      "sha256": "9247167215a6fa429540c90de7556bf9853f1be9aafe2806289f66b1689542bf"
     },
     {
       "path": "lines/nalu/runtime/tools/automation_profile.py",
@@ -921,7 +925,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "cfb81a8bc793c968a9d3c9a66092c7add01b59e04a72fef4a0f7c104d85b98a0"
+      "sha256": "b7c54684d8035d166efa0e549f06292f6591b7764737d0a1377ac9744d0b4222"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -961,7 +965,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/opus_screenplay_writer.py",
-      "sha256": "c4f921bd005d0fa715d6746919fbd04d680ce1c900bfbf0b9f85eb32e3a332ec"
+      "sha256": "4ba616b795a65b3ca74011f197164a8dab8d16c5f707d357dcc3af178ad8dc2a"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -1201,7 +1205,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "c7a02aab5e19271e9907f63f6a1daf63f1cc4a07f879cb91d893577a0a13dcad"
+      "sha256": "a42a90aa9d5d2dd816d2bcffd75132f338d2592ac0fa5a51effccfda29d4fafa"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -7466,6 +7470,10 @@
     {
       "path": "tools/tests/test_adjudicate_video_review_ocr_tail_gap.py",
       "sha256": "14e6c4db7b46c2c66f0753be093242b600982a6e8dda50c0ae9741facbd3cfcd"
+    },
+    {
+      "path": "tools/tests/test_age_safety.py",
+      "sha256": "46a40b866c11cef5a5b9ece0941624bf9750b43ea21f0d664afe50ed119c61f3"
     },
     {
       "path": "tools/tests/test_agent_task_journal.py",
