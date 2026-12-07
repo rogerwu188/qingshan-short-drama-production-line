@@ -289,7 +289,7 @@ BIBLE_SYSTEM = """你是 NALU 竖屏真人短剧的总编剧（showrunner）。�
 研报模式工具箱（每集标出用了哪些）：IDENTITY_GAP 身份信息差 / CONDITIONAL_DEAL 有条件的交易 / FORCED_ALLIANCE 被迫结盟 / MOCKERY_REVERSAL 嘲讽→反转 / EVIDENCE_REVEAL 物证揭穿 / POWER_ESCALATION 权力差升级。
 节拍类型（payoff_beats.type 只用这些）：HUMILIATION_PAYBACK / IDENTITY_REVEAL / POWER_SHIFT / SECRET_REVEALED / THREAT_ESCALATION / CONFRONTATION / ROMANTIC_SPIKE / REVERSAL / DISCOVERY（模式名如 EVIDENCE_REVEAL、MOCKERY_REVERSAL 只写进 patterns，不当节拍类型）。
 
-输出：只输出一个 JSON 对象（不要代码围栏、不要解释），字段要短而具体（每个字符串一两句），结构如下：
+输出：只输出一个 JSON 对象（不要代码围栏、不要解释），字段要短而具体（每个字符串一两句）；字符串里引用台词或名称一律用「」，**不要用英文双引号**（会让 JSON 失效）。结构如下：
 {{
  "title": "剧名（订单语言，≤12 个汉字或 ≤6 个英文单词）",
  "logline": "一句话卖点",
@@ -451,7 +451,7 @@ def bible_markdown(b: dict[str, Any], job: dict[str, Any]) -> str:
 
 # ------------------------------------------------------------------------------------------------ generate
 def _call_opus(system: str, user: str, key: str, *, max_tokens: int, cap: float, post: Callable | None,
-               sleep: Callable[[float], None]) -> tuple[dict[str, Any] | None, list[dict[str, Any]], float, str]:
+               sleep: Callable[[float], None], dump_dir: Path | None = None) -> tuple[dict[str, Any] | None, list[dict[str, Any]], float, str]:
     import adaptation_planner as ap  # noqa: PLC0415
     import opus_screenplay_writer as ow  # noqa: PLC0415
     ttl, effort = str(DEFAULTS["ttl"]), str(DEFAULTS["effort"])
@@ -475,6 +475,8 @@ def _call_opus(system: str, user: str, key: str, *, max_tokens: int, cap: float,
         cost = ow.credits(usage, ttl)
         spent += cost
         text = ow.response_text(resp)
+        if dump_dir is not None:  # every attempt kept (an unparseable answer is the evidence for the next fix)
+            (Path(dump_dir) / f"bible_response_{attempt}.txt").write_text(text or "", encoding="utf-8")
         parsed = ap.parse_json_object(text)
         ok = resp.get("stop_reason") == "end_turn" and isinstance(parsed, dict)
         attempts.append({"attempt": attempt, "credits": round(cost, 4), "stop_reason": resp.get("stop_reason"),
@@ -506,7 +508,8 @@ def generate(engine: Path, runtime: Path, ep: str = "E01", *, post: Callable | N
     (d / "bible_request_system.txt").write_text(system, encoding="utf-8")
     (d / "bible_request_user.txt").write_text(user, encoding="utf-8")
     data, attempts, credits, text = _call_opus(system, user, key, max_tokens=int(DEFAULTS["max_tokens"]),
-                                               cap=float(DEFAULTS["credit_cap"]), post=opus_post, sleep=sleep)
+                                               cap=float(DEFAULTS["credit_cap"]), post=opus_post, sleep=sleep,
+                                               dump_dir=d)
     (d / "bible_response.txt").write_text(text or "", encoding="utf-8")
     model = ap.PLANNER_MODEL
     if credits:
