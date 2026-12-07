@@ -55,7 +55,7 @@ class WriterGuidanceTest(unittest.TestCase):
     def test_opus_addendum_and_system_prompt_both_aspects(self):
         for needle in self.RULES_ZH + ("15–35%", "15–30%", "#插入", "@关键", "爽点仍然每 20–30 秒一个"):
             self.assertIn(needle, w.OPUS_ADDENDUM)
-        self.assertTrue(w.OPUS_ADDENDUM.rstrip().splitlines()[-1].startswith("9. 只输出文件内容"))
+        self.assertTrue(w.OPUS_ADDENDUM.rstrip().splitlines()[-1].startswith("10. 只输出文件内容"))
         for aspect in ("9:16", "16:9"):
             prompt = w.system_prompt(ROOT, aspect)
             for needle in ("研报手艺（线主 2026-12-03", "Research-report craft (owner 2026-12-03",

@@ -9793,7 +9793,7 @@
     },
     {
       "path": "tools/tests/test_research_report_craft.py",
-      "sha256": "3bbfd9b4b8427cccce50bd0955bb640b0a750aa3d875a6c0e3d1e0a43a42dd23"
+      "sha256": "bde6903d9cde251652c476a56f83107a3735e21c28696efbc776e5aaa372ee21"
     },
     {
       "path": "tools/tests/test_retry_cap_gate.py",
