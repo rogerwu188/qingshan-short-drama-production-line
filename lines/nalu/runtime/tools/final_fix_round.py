@@ -161,6 +161,17 @@ three units for PLAN_MISMATCH and skipped the sheen unit VU-008 for BUDGET_CAP w
 * the SKIN_SHEEN redo sentence asks for natural skin texture with fine pores, no beauty smoothing or retouching and a
   soft fine film grain (the matte-only wording came back plastic on E03 VU-003).
 
+v11 (owner 2026-12-07, 焚骨宴 E06 on device ...0301: the second Gemini review re-watched the whole 121 s cut with four
+Pro passes, 60 credits, after a round that redid 6 of 10 units):
+
+* the second review is FOCUSED (:func:`second_review_scope`, ``NALU_GEMINI_SECOND_REVIEW=full`` restores the old
+  one): pass A watches one montage of the redone / re-rendered units (B joins for an identity / costume redo, D for a
+  PLAN_MISMATCH redo), C re-listens to the whole episode when the round re-mixed, E re-watches the ending.  The first
+  review is unchanged; oily / deformed-burn owner redos are redone units, so they are re-checked.  A whole-cut free
+  fix (re-edit, caption re-wrap) or a montage near the whole cut keeps the full second review;
+* :func:`reconcile` with that scope: a first finding the focused review did not re-watch (unchanged unit) PERSISTS
+  (``carried`` NOT_RE_REVIEWED_UNCHANGED) instead of being "resolved" by absence.
+
 Pure functions (no I/O except :func:`write_record`); nalu_pipeline wires them into S7 / S6 / S8.
 """
 from __future__ import annotations
@@ -1240,11 +1251,17 @@ def _same_defect(first: dict[str, Any], second: dict[str, Any]) -> bool:
         and not second.get("unit_id")
 
 
-def reconcile(first: list[dict[str, Any]], second: list[dict[str, Any]] | None) -> dict[str, Any]:
+def reconcile(first: list[dict[str, Any]], second: list[dict[str, Any]] | None,
+              scope: dict[str, Any] | None = None) -> dict[str, Any]:
     """Each (deduped) first-review finding marked RESOLVED / PERSISTS / UNVERIFIED against the (deduped) second
     review, plus the second review's NEW findings.  ``second`` None = no second review of a new cut: everything is
     UNVERIFIED.  A first finding with neither a time nor a unit cannot be matched and stays UNVERIFIED unless a
-    second finding of its kind has no time either.  "unresolved" = PERSISTS + NEW (distinct)."""
+    second finding of its kind has no time either.  "unresolved" = PERSISTS + NEW (distinct).
+
+    ``scope`` (owner 2026-12-07): the FOCUSED second Gemini review (:func:`second_review_scope`, recorded as
+    ``second_review_focus`` of gemini_review.json) re-watched only the redone units, the ending and the sound.  A first
+    finding it did not re-watch (:func:`scope_covers`) and nobody re-reported is the same, unchanged picture: it
+    PERSISTS (``carried`` NOT_RE_REVIEWED_UNCHANGED), never RESOLVED by absence."""
     rows: list[dict[str, Any]] = []
     used: set[int] = set()
     keep = ("kind", "class", "unit_id", "window", "source", "sources", "severity", "text", "voice_check",
@@ -1266,6 +1283,8 @@ def reconcile(first: list[dict[str, Any]], second: list[dict[str, Any]] | None) 
             rows.append({**view(f), "status": PERSISTS, "second": view(second[match])})
         elif not f.get("window") and not f.get("unit_id"):
             rows.append({**view(f), "status": UNVERIFIED, "reason": "NO_TIME_OR_UNIT_TO_MATCH"})
+        elif scope and not scope_covers(scope, f):
+            rows.append({**view(f), "status": PERSISTS, "carried": NOT_RE_REVIEWED})
         else:
             rows.append({**view(f), "status": RESOLVED})
     new = [{**view(g), "status": NEW} for i, g in enumerate(second or []) if i not in used]
@@ -1274,6 +1293,120 @@ def reconcile(first: list[dict[str, Any]], second: list[dict[str, Any]] | None) 
     unresolved_rows = [r for r in rows if r["status"] == PERSISTS] + new
     return {"first_findings": len(first or []), "second_findings": None if second is None else len(second),
             "counts": counts, "unresolved_count": len(unresolved_rows), "rows": rows, "new": new}
+
+
+# --------------------------------------------------------------------------------------- focused second review
+# Owner 2026-12-07 (焚骨宴 E06 on device ...0301: the second Gemini review re-watched the whole 121 s episode with four
+# Pro passes, 60 credits, after a round that redid 6 of 10 units): after the free fix round the second review covers
+# only the redone / re-rendered units (one montage of their windows), the episode ending (pass E) and -- where the
+# round changed the sound or re-rendered a unit -- the full-episode sound pass (C, Flash).  The first review is
+# unchanged.  Owner redo rules still hold: an oily / deformed-burn unit is redone, so it is in the montage.
+NOT_RE_REVIEWED = "NOT_RE_REVIEWED_UNCHANGED"
+SECOND_REVIEW_ENV = "NALU_GEMINI_SECOND_REVIEW"   # "full" = the old whole-episode second review
+#: free fixes that change the whole cut's picture / edit: the second review stays a full one
+GLOBAL_FREE_KINDS = ("EDIT_FRAGMENT", "SUBTITLE_WRAP")
+#: free fixes that change only the sound (the full-episode sound pass re-checks them)
+SOUND_FREE_KINDS = ("AUDIO_SMOOTHING", "BGM_FADES", "DIALOGUE_TAIL_GUARD")
+#: finding kinds the sound pass (C) re-checks over the whole episode
+SOUND_KINDS = frozenset({"AUDIO_SMOOTHING", "BGM_FADES", "DIALOGUE_TAIL_GUARD", "SFX", "VOICE", "VOICE_GENDER_MISMATCH",
+                         "ASR_MISMATCH", "EXTRA_SPEECH"})
+#: kinds of the identity / continuity pass (B): B joins the montage when a redone unit had one
+IDENTITY_KINDS = frozenset({"FACE_DRIFT", "COSTUME_IDENTITY", "REFERENCE_SHEET_LEAK", "LOOKALIKE", "CONTINUITY"})
+#: kinds only the director pass (D) judges: D joins the montage for a PLAN_MISMATCH redo; else they are not re-watched
+DIRECTOR_KINDS = frozenset({"PLAN_MISMATCH", "PACING", "SHOT_GRAMMAR", "STORY", "HOOK", "EMOTION",
+                            "SUBTITLE_READABILITY", "ACTING_MONOTONY"})
+#: kinds the tail pass (E: gemini_review_passes.TAIL_CLASSES through ITEM_KIND) re-checks in the last seconds
+TAIL_KINDS = frozenset({"EDIT_FRAGMENT", "VOICE", "CAMERA_WOBBLE", "FACE_DRIFT", "AI_ARTIFACT", "BURNED_TEXT",
+                        "DIALOGUE_TAIL_GUARD", "HOOK", "STORY", "ACTING_MONOTONY", "PLAN_MISMATCH", "SILENT_MOUTH"})
+FOCUS_PAD_S = 0.5
+FOCUS_JOIN_GAP_S = 1.0
+#: a montage this close to the whole episode saves nothing: review the whole episode as before
+FOCUS_MAX_SHARE = 0.85
+TAIL_SECONDS = 28.0
+
+
+def second_review_mode(environ: dict[str, str] | None = None) -> str:
+    raw = str((os.environ if environ is None else environ).get(SECOND_REVIEW_ENV) or "focused").strip().lower()
+    return "full" if raw in ("full", "off", "0", "false", "whole") else "focused"
+
+
+def second_review_units(record: dict[str, Any]) -> list[str]:
+    """The units the round re-rendered / re-cut: paid redos, free re-renders without processing, static splits."""
+    units = [str(r.get("unit_id")) for r in (record.get("paid") or {}).get("selected") or [] if r.get("unit_id")]
+    units += processing_units(record.get("findings") or [])
+    units += [str(a.get("unit_id")) for a in record.get("free_actions") or []
+              if a.get("kind") == "STATIC_SHOT_SPLIT" and a.get("status") == "PLANNED" and a.get("unit_id")]
+    return list(dict.fromkeys(units))
+
+
+def second_review_scope(record: dict[str, Any] | None, segments: list[dict[str, Any]] | None, duration: float, *,
+                        tail_seconds: float = TAIL_SECONDS,
+                        environ: dict[str, str] | None = None) -> dict[str, Any] | None:
+    """What the second Gemini review of the fix round's NEW cut watches, or None = the whole episode (as before):
+
+    * ``windows`` -- the redone units' windows in the new cut (``segments``: its release timeline), padded by
+      FOCUS_PAD_S and joined across gaps under FOCUS_JOIN_GAP_S, reviewed as ONE montage by pass A (picture / oily
+      faces / burned text), plus B when a unit was redone for identity / costume and D for a PLAN_MISMATCH redo;
+    * ``full`` -- C (sound, Flash) over the whole episode when the round re-mixed (a sound fix or any re-rendered unit);
+    * ``tail`` -- E (the last ``tail_seconds``, the ending) always.
+
+    None (whole-episode review) when the mode is ``full``, the round applied a whole-cut free fix
+    (GLOBAL_FREE_KINDS), a redone unit is not in the new cut, or the montage would cover FOCUS_MAX_SHARE of it."""
+    record = record if isinstance(record, dict) else {}
+    if second_review_mode(environ) == "full" or not duration or duration <= 0:
+        return None
+    free = {str(a.get("kind")) for a in record.get("free_actions") or []
+            if a.get("status") in ("PLANNED", "APPLIED_ON_S7_RERUN")}
+    if free & set(GLOBAL_FREE_KINDS):
+        return None
+    units = second_review_units(record)
+    by_unit: dict[str, list[tuple[float, float]]] = {}   # a split unit has several segments
+    for seg in segments or []:
+        if seg.get("unit_id") and _num(seg.get("output_start")) is not None and _num(seg.get("output_end")) is not None:
+            by_unit.setdefault(str(seg["unit_id"]), []).append((float(seg["output_start"]), float(seg["output_end"])))
+    if any(u not in by_unit for u in units):
+        return None
+    spans = sorted((max(0.0, a - FOCUS_PAD_S), min(float(duration), b + FOCUS_PAD_S)) for u in units
+                   for a, b in by_unit[u])
+    windows: list[list[float]] = []
+    for a, b in spans:
+        if windows and a - windows[-1][1] < FOCUS_JOIN_GAP_S:
+            windows[-1][1] = max(windows[-1][1], b)
+        else:
+            windows.append([a, b])
+    windows = [[round(a, 2), round(b, 2)] for a, b in windows]
+    covered = sum(b - a for a, b in windows)
+    if covered >= FOCUS_MAX_SHARE * float(duration):
+        return None
+    # what the units were REDONE for (a record-only finding on a redone unit does not bring its pass back)
+    kinds = {str(k) for r in (record.get("paid") or {}).get("selected") or []
+             for k in (r.get("kinds") or [r.get("kind")]) if k}
+    montage = (["A"] + (["B"] if kinds & IDENTITY_KINDS else []) + (["D"] if "PLAN_MISMATCH" in kinds else [])
+               if units else [])
+    full = ["C"] if units or free & set(SOUND_FREE_KINDS) else []
+    tail_start = max(0.0, float(duration) - float(tail_seconds))
+    tail_units = sorted(u for u, spans_ in by_unit.items() if any(b > tail_start for _a, b in spans_))
+    excluded = sorted((IDENTITY_KINDS if "B" not in montage else set())
+                      | (DIRECTOR_KINDS if "D" not in montage else set()))
+    return {"mode": "FOCUSED", "units": units, "windows": windows, "montage_seconds": round(covered, 2),
+            "duration": round(float(duration), 2), "passes": {"montage": montage, "full": full, "tail": ["E"]},
+            "tail_window": [round(tail_start, 2), round(float(duration), 2)], "tail_units": tail_units,
+            "unit_kinds_not_rewatched": excluded, "sound_full": bool(full)}
+
+
+def scope_covers(scope: dict[str, Any], finding: dict[str, Any]) -> bool:
+    """The focused second review re-watched this (first-review) finding: its unit is in the montage (and its kind's
+    pass ran there), its kind is a sound kind and the sound pass ran over the whole episode, or it sits in a tail
+    unit and the tail pass checks its kind.  No unit = not decidable here: treated as re-watched (old behaviour)."""
+    kind, uid = str(finding.get("kind") or ""), finding.get("unit_id")
+    if not uid:
+        return True
+    if str(uid) in {str(u) for u in scope.get("units") or []} and kind not in set(scope.get("unit_kinds_not_rewatched")
+                                                                               or []):
+        return True
+    if scope.get("sound_full") and kind in SOUND_KINDS:
+        return True
+    return str(uid) in {str(u) for u in scope.get("tail_units") or []} and kind in TAIL_KINDS
 
 
 def triggered(rejected: bool, mapped: list[dict[str, Any]]) -> bool:

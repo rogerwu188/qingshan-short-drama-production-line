@@ -15141,6 +15141,20 @@ def final_fix_derived_units(ctx: Any) -> list[str]:
         return []
 
 
+def final_fix_second_review_scope(ctx: Any, cand_sha: str) -> dict[str, Any] | None:
+    """The ``second_review_focus`` of the Gemini record bound to this cut (gemini_video_review.second_review_focus),
+    None when the second review watched the whole episode (or there is no record).  Never raises."""
+    try:
+        import final_audience_review as _far  # noqa: PLC0415 -- same directory
+        gemini = read_json(_far.gemini_review_path(ctx.episode), {}) or {}
+        if gemini.get("final_video_sha256") not in (None, cand_sha) or gemini.get("status") != "OK":
+            return None
+        focus = gemini.get("second_review_focus")
+        return focus if isinstance(focus, dict) and focus.get("mode") == "FOCUSED" else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def s7_final_fix_round(ctx: Any, res: Any, final_audience: dict[str, Any], review_rejected: bool) -> dict[str, Any]:
     """The S7 hook after the independent final review (PASS or REJECT_RECUT).  Returns {action, record} where action
     is PROCEED (continue to final QA / release exactly as before), S7_RERUN (free fixes applied: re-run S7 now) or
@@ -15172,7 +15186,13 @@ def s7_final_fix_round(ctx: Any, res: Any, final_audience: dict[str, Any], revie
             rec.setdefault("paid", {})["burn_checks"] = burn
         # dedupe again: a record started by an engine without the dedupe (an episode in flight) still reconciles 1:1
         rec["findings"] = _ffr.dedupe(rec.get("findings") or [])
-        rec["reconciliation"] = _ffr.reconcile(rec["findings"], second)
+        # owner 2026-12-07: a FOCUSED second Gemini review did not re-watch unchanged units -- their first findings
+        # persist (never "resolved" by absence)
+        scope = final_fix_second_review_scope(ctx, cand_sha) if second is not None else None
+        if scope:
+            rec["second_review"]["focus"] = {k: scope.get(k) for k in ("units", "windows", "montage_seconds", "passes",
+                                                                       "passes_skipped", "tail_window")}
+        rec["reconciliation"] = _ffr.reconcile(rec["findings"], second, scope=scope)
         rec["unresolved"] = _ffr.unresolved(rec)
         _ffr.write_record(path, rec)
         counts = rec["reconciliation"]["counts"]
