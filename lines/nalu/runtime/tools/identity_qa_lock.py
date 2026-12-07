@@ -663,9 +663,19 @@ def materialise(episode: str, submitted: dict[str, Any],
             qa_block["review_verdict"] = item["verdict"]
 
         applied: list[str] = []
+        absent = (category == "characters" and present is not None and asset_id not in present)
         for path, library in libraries.items():
             asset = ((library.get("assets") or {}).get(category) or {}).get(asset_id)
             if asset is None:
+                continue
+            if qa_status != "PASS" and absent and asset.get("status") == "LOCKED" \
+                    and (asset.get("qa") or {}).get("status") == "PASS":
+                # 焚骨宴 E05 -> E06 (2026-12-07): a review REJECT of an off-screen character demoted its LOCKED series
+                # card to QA_FAILED_NOT_LOCKED, and the next episode paid to redraw it.  An episode that does not show
+                # the character never unlocks the card the series has shown.
+                asset.setdefault("provenance", []).append({
+                    "event": "IDENTITY_QA_ABSENT_CHARACTER_KEPT_LOCKED", "at": now(), "by": TOOL_ID,
+                    "episode": episode, "review_file": str(src_path), "qa_status": qa_status})
                 continue
             asset["qa"] = qa_block
             if qa_status == "PASS":
@@ -702,7 +712,6 @@ def materialise(episode: str, submitted: dict[str, Any],
             asset["updated_at"] = now()
             applied.append(str(path))
 
-        absent = (category == "characters" and present is not None and asset_id not in present)
         non_blocking = (qa_status != "PASS" and absent and plate_present and measure_pass
                         and all(str(b).startswith("VLM_REVIEW_") for b in blockers))
         rows.append({
