@@ -56,3 +56,42 @@ def active(runtime_root: str | os.PathLike[str] | None = None) -> bool:
         return bool(((cfg.get("generation") or {}) if isinstance(cfg, dict) else {}).get("plain_props"))
     except (OSError, ValueError, AttributeError):
         return False
+
+
+# SELL-DRAMA-2 (ROAN 2026-12-06): a scriptless "product" order puts the seller's own products into the story as
+# registered props (PROP-ROAN-P<k>) whose reference card is the product photo.  That product is the one exception:
+# it looks like its photo, packaging included.  Every other prop stays plain.
+FEATURED_ZH = "例外：本剧的带货商品（道具 PROP-ROAN-*）按它的商品参考图原样呈现，包装照参考图，不另加别的字。"
+FEATURED_NEVER_EN = ("printed words, letters, numbers, brand logos or emblems on any prop, bag, garment or sign "
+                     "(every surface stays plain and unmarked; only the featured product keeps the exact packaging of "
+                     "its reference image)")
+FEATURED_OFFICIAL_EN = "The featured product looks exactly like its reference image."
+
+
+def featured_products(runtime_root: str | os.PathLike[str] | None = None) -> list[str]:
+    """Names of the products an ACTIVE ROAN job puts into the story (``ROAN_JOB.json`` ``products``).  Never raises."""
+    root = _runtime(runtime_root)
+    if root is None:
+        return []
+    try:
+        job = json.loads((root / "series" / "ROAN_JOB.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(job, dict) or job.get("status") != "ACTIVE":
+        return []
+    return [str(p.get("name")) for p in job.get("products") or [] if isinstance(p, dict) and p.get("name")]
+
+
+def keyframe_zh(runtime_root: str | os.PathLike[str] | None = None) -> str:
+    """The keyframe clause for this runtime ('' when plain props are off)."""
+    if not active(runtime_root):
+        return ""
+    return KEYFRAME_ZH + (FEATURED_ZH if featured_products(runtime_root) else "")
+
+
+def never_en(runtime_root: str | os.PathLike[str] | None = None) -> str:
+    return FEATURED_NEVER_EN if featured_products(runtime_root) else NEVER_EN
+
+
+def official_en(runtime_root: str | os.PathLike[str] | None = None) -> str:
+    return OFFICIAL_EN + (" " + FEATURED_OFFICIAL_EN if featured_products(runtime_root) else "")

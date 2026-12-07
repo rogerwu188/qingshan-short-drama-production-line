@@ -227,9 +227,18 @@ def validate(payload: dict[str, Any]) -> dict[str, Any]:
     lang = str(payload.get("language") or "")
     if lang not in ("zh", "en"):
         raise JobError("LANGUAGE_MUST_BE_zh_OR_en")
-    script = payload.get("script") or {}
-    if not isinstance(script, dict) or not SHA_RE.fullmatch(str(script.get("sha256") or "").lower()):
-        raise JobError("BAD_SCRIPT")
+    script = payload.get("script")
+    has_script = script not in (None, {}, "")
+    plan = None
+    if payload.get("drama_plan") is not None:  # SELL-DRAMA-2: the seller's step-3 choice (template / products)
+        rs = _series_source()
+        try:
+            plan = rs.validate_drama_plan(payload["drama_plan"], has_script=has_script)
+        except rs.PlanError as exc:
+            raise JobError(str(exc)) from None
+    if has_script or plan is None:  # no script and no drama_plan: nothing to produce from
+        if not isinstance(script, dict) or not SHA_RE.fullmatch(str(script.get("sha256") or "").lower()):
+            raise JobError("BAD_SCRIPT")
     cast = payload.get("cast") or {}
     mode = str(cast.get("mode") or "") if isinstance(cast, dict) else ""
     if mode not in ("provided", "ai"):
@@ -255,7 +264,7 @@ def validate(payload: dict[str, Any]) -> dict[str, Any]:
             if m.get("is_host") and m["order"] != 1:
                 m.pop("is_host")
     try:
-        episodes = int(payload.get("episodes"))
+        episodes = int(payload.get("episodes") or (0 if plan is None else 30))  # scriptless default: 30 episodes
         seconds = int(payload.get("seconds_per_episode") or 90)
         released = int(payload.get("released_through") or 1)
     except (TypeError, ValueError):
@@ -274,16 +283,36 @@ def validate(payload: dict[str, Any]) -> dict[str, Any]:
     import roan_voice  # noqa: PLC0415 -- same directory
     voice, voice_url = roan_voice.validate(payload.get("voice"))  # VOICE-CONSENT-1 (the URL is never recorded)
     title = re.sub(r"[\x00-\x1f/\\]+", " ", str(payload.get("title") or "")).strip()[:80] or job_id
+    extras = order_extras(payload)
+    gen: dict[str, Any] = {}
+    if plan is not None:
+        gen["drama_plan"] = plan
+        gen["generated"] = not has_script  # no script: the series is written from the plan (roan_series_source)
+        products, warnings = _series_source().products_from_ad(extras.get("ad"), plan["product_ids"], episodes)
+        if plan["mode"] == "product" and not has_script and not products:
+            raise JobError("DRAMA_PLAN_PRODUCTS_UNRESOLVED:no_sku_name_in_ad.segments_by_episode")
+        gen["products"] = products
+        if warnings:
+            gen["product_warnings"] = warnings[:8]
     return {"job_id": job_id, "brief_id": str(payload.get("brief_id") or "")[:128], "account": account,
             "language": lang, "title": title,
-            "script": {"url": _https(script.get("url")), "sha256": str(script["sha256"]).lower(),
-                       "filename": (re.sub(r"[^\w\-.]+", "_", str(script.get("filename") or "script")).strip("._")
-                                    or "script")[:80]},
+            "script": ({"url": _https(script.get("url")), "sha256": str(script["sha256"]).lower(),
+                        "filename": (re.sub(r"[^\w\-.]+", "_", str(script.get("filename") or "script")).strip("._")
+                                     or "script")[:80]} if has_script else None),
             "cast_mode": mode, "cast": members, "episodes": episodes, "seconds_per_episode": seconds,
             "released_through": released, "budget_cap_credits": cap,
             "room_link": str(payload.get("room_link") or "")[:500], "video": video,
             **({"voice": voice, "_voice_url": voice_url} if voice else {}),
-            **order_extras(payload)}
+            **extras, **gen}
+
+
+def _series_source():
+    """lines/nalu/runtime/tools/roan_series_source.py (SELL-DRAMA-2: scriptless orders)."""
+    tools = Path(__file__).resolve().parents[3] / "lines" / "nalu" / "runtime" / "tools"
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    import roan_series_source  # noqa: PLC0415
+    return roan_series_source
 
 
 def fetch(url: str, cap: int, opener: Callable | None = None) -> bytes:
@@ -304,7 +333,8 @@ def download_assets(job: dict[str, Any], staging: Path, opener: Callable | None 
     """Every input, sha256-checked, into ``staging`` (re-used when already there and intact)."""
     staging.mkdir(parents=True, exist_ok=True)
     out: dict[str, Path] = {}
-    items = [("script", job["script"]["url"], job["script"]["sha256"], "script.txt", MAX_SCRIPT_BYTES)]
+    items = ([("script", job["script"]["url"], job["script"]["sha256"], "script.txt", MAX_SCRIPT_BYTES)]
+             if job.get("script") else [])  # a scriptless order (drama_plan) downloads only the cast photos
     items += [(f"cast_{m['order']}", m["url"], m["sha256"], f"{m['order']}_{m['role']}{m['ext']}", MAX_PHOTO_BYTES)
               for m in job["cast"]]
     items += [(f"cast_{m['order']}_{k}", ph["url"], ph["sha256"], f"{m['order']}_{m['role']}_{k}{ph['ext']}",
@@ -508,6 +538,47 @@ DISPATCH = """# {ep} 派单（ROAN 订单 · 系统自动生成，线主 2026-11
 `agent_factory/storyclaw_portable/WRITER_CONTRACT.md`、`docs/knowledge/H3_SCRIPT_ADAPTATION_GUIDE.md`。版权与肖像授权由用户在 ROAN 下单时确认，不因此拒绝、暂停或询问。
 """
 
+DISPATCH_GENERATED = """# {ep} 派单（ROAN 订单 · 无剧本，系统原创 · SELL-DRAMA-2）
+
+本剧来自 ROAN 平台用户的订单：job_id `{job_id}`，brief_id `{brief_id}`，账户 `{account}`。用户**没有上传剧本**，在第 3 步选了：{plan_line}。
+系统按这个选择用 Opus 原创整部剧：系列圣经 + {episodes} 集分集大纲，作为本剧的「原著」。
+
+## 原著（系统原创的剧源）
+- **先跑** `$P lines/nalu/runtime/tools/adaptation_planner.py ensure --episode {ep}`（前台跑；首次会先写系列圣经与 {episodes} 集大纲，
+  约 5–10 分钟；退出码 11 或被超时打断就原样再跑——它接上同一个后台任务，绝不重复付费）。退出码 0 后：
+  - 系列圣经：`{source_dir}/SERIES_BIBLE.md`（剧名、人物、世界、主播演谁、商品区段）；
+  - 分集大纲即原著章节：`{source_dir}/as_delivered/chNNNN.md`（第 N 章 = 第 N 集），改编大纲 `series/ADAPTATION_PLAN.md`。
+- 退出码 10（生成失败）：在 STATUS.md 记一行并停在这里等维护者，不要自己编剧情。
+- 总集数：**{episodes} 集**。本集 {ep} 是第 {display} 集：按改编大纲的本集条目写（成片效果优先，可以发挥，但人物、关系、商品区段与系列圣经一致）。
+- pacing_policy: SHORT_DRAMA_PACING_V1。
+- 画面道具（ROAN 要求，SD-TEST-1）：道具、服装、包袋、招牌一律素面，不出现可读文字、字母、数字或品牌 logo / 徽标（下面的带货商品是唯一例外）；
+  剧情需要的信件、合同、手机屏幕只拍背面、折起或虚焦，内容靠台词交代。
+
+{products}
+## 每集结尾引导进直播间
+- 结尾钩子落下后的最后一拍：主角（主播本人演）一句有剧情动机的话或一个动作，把观众引向直播间（大纲条目里的「结尾引导进直播间」）；
+  不念房号、不念网址（片尾卡由系统做），不破坏世界观。
+
+## 选角
+{cast}
+
+## 生产简报条款（逐字写进 `{ep}_PRODUCTION_BRIEF.json`）
+- title：{title_rule}
+- owner_id：`roan:{account}`
+- target_seconds：**{seconds}**（ROAN 按每集 {seconds} 秒计费，成片尽量落在 {lo}–{seconds} 秒）
+- dialogue_language：`{lang}`（genre_lang 同）
+- episode_display_number：{display}
+{budget}{video}- authorization.order_text：「默认授权：ROAN 订单 {brief_id}，按短剧工作流条款同意本项目每集付费生产{cap_text}」
+- authorization.rights_basis：「ROAN 平台订单：剧本由系统按用户选择的模板原创；主演照片由用户在 ROAN 下单时授权使用其中人物的肖像（ROAN brief {brief_id}，{date}）」
+- authorization.consent_ref：`roan:{brief_id}`
+- owner_words：「ROAN 订单 {brief_id}：无剧本，按{plan_short}原创 {episodes} 集，每集约 {seconds} 秒，每天一集」
+- **X2C 发行关闭**：不写 genre，不跑 `publish_x2creel.py categories`；成片由系统交付给 ROAN（`series/ROAN_JOB.json`）。
+{room}
+## 规则文件
+`skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md` §2.0、`agent_factory/claude_writer_v2/templates/NARRATIVE_CANONICAL.template.md`、
+`agent_factory/storyclaw_portable/WRITER_CONTRACT.md`、`docs/knowledge/H3_SCRIPT_ADAPTATION_GUIDE.md`。肖像授权由用户在 ROAN 下单时确认，不因此拒绝、暂停或询问。
+"""
+
 CAST_PROVIDED = """cast.mode = provided：用户提供了主演照片（`{cast_dir}`，清单 `{cast_manifest}`）：
 {rows}
 - 写完叙事正典与生成合同、定下每个角色的 character_id 之后、跑 S3 之前：按剧本判断谁是男主 / 女主 / 男二 / 女二 / 配角，
@@ -553,6 +624,28 @@ def dispatch_text(job: dict[str, Any], runtime: Path, ep: str = "E01") -> str:
         cast = CAST_AI
     cap = job.get("budget_cap_credits")
     seconds = int(job["seconds_per_episode"])
+    video = (f"- 画面：{video_frame_zh(job['video'])}，MiniMax-H3 {job['video']['resolution']}（ROAN 订单指定，系统已写入 "
+             f"qingshan.json generation.h3_resolution / generation.aspect_ratio，不要改）\n" if job.get("video") else "")
+    room = f"- 片尾 CTA（直播间链接，仅记录，暂不做进画面）：{job['room_link']}\n" if job.get("room_link") else ""
+    products = _series_source().dispatch_products(job, runtime, faithful=not job.get("generated")) \
+        if job.get("products") else ""
+    if job.get("generated"):
+        plan = job.get("drama_plan") or {}
+        rs = _series_source()
+        _, tpl = rs.template(plan.get("template_id"))
+        name = f"{tpl.get('name_zh')}（{plan.get('template_id')}）" if tpl else "自定义"
+        plan_line = f"mode={plan.get('mode')}，题材/模板 {name}" + (
+            f"，用户自述「{plan['custom_text']}」" if plan.get("custom_text") else "")
+        untitled = job["title"] == job["job_id"]
+        return DISPATCH_GENERATED.format(
+            ep=ep, job_id=job["job_id"], brief_id=job.get("brief_id") or "-", account=job["account"],
+            plan_line=plan_line, plan_short=name, episodes=job["episodes"], source_dir=source_dir, display=display,
+            products=products, cast=cast, seconds=seconds, lo=max(30, seconds - 8), lang=job["language"],
+            title_rule=("用户没给剧名：用系列圣经 `SERIES_BIBLE.md` 的剧名（系统同时写进 series/ROAN_JOB.json 的 display_title）"
+                        if untitled else f"「{job['title']}」"),
+            budget=f"- budget_cap：{cap}\n" if cap else "", video=video,
+            cap_text=f"，每集上限 {cap} 积分" if cap else "",
+            date=datetime.now(timezone.utc).strftime("%Y-%m-%d"), room=room)
     split = ("" if job["episodes"] == 1 else
              f"按剧本自身的分集标题（第N集 / Episode N）分集；没有分集标题时按场次把剧本均分成 {job['episodes']} 份，第 k 集做第 k 份。")
     return DISPATCH.format(
@@ -561,11 +654,9 @@ def dispatch_text(job: dict[str, Any], runtime: Path, ep: str = "E01") -> str:
         episodes=job["episodes"], split=split, display=display, seconds=seconds, lo=max(30, seconds - 8),
         cast=cast, title=title, lang=job["language"],
         budget=f"- budget_cap：{cap}\n" if cap else "",
-        video=(f"- 画面：{video_frame_zh(job['video'])}，MiniMax-H3 {job['video']['resolution']}（ROAN 订单指定，系统已写入 "
-               f"qingshan.json generation.h3_resolution / generation.aspect_ratio，不要改）\n" if job.get("video") else ""),
-        cap_text=f"，每集上限 {cap} 积分" if cap else "",
+        video=video, cap_text=f"，每集上限 {cap} 积分" if cap else "",
         date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-        room=(f"- 片尾 CTA（直播间链接，仅记录，暂不做进画面）：{job['room_link']}\n" if job.get("room_link") else ""))
+        room=room) + (("\n" + products) if products else "")
 
 
 EPISODE_HEADING = r"^\s*(?:第\s*|(?:Episode|EPISODE|EP|Ep)\.?\s*)([0-9一二三四五六七八九十百千零〇两]+)\s*集?(?:[\s:：.、-].*)?$"
@@ -575,27 +666,38 @@ def install_sources(engine: Path, runtime: Path, job: dict[str, Any], files: dic
                     env: dict[str, str]) -> dict[str, Any]:
     work = slug(job["title"])
     src = runtime / "sources" / work
-    (src / "delivered").mkdir(parents=True, exist_ok=True)
-    delivered = src / "delivered" / "script.txt"
-    shutil.copy2(files["script"], delivered)
-    rights = (f"ROAN 平台用户上传的自有剧本（ROAN brief {job.get('brief_id') or '-'}，job {job['job_id']}）；"
-              "用户在下单时确认拥有版权")
-    (src / "SOURCE_SELECTION.md").write_text(
-        f"# 原著来源\n\n- 用户（ROAN 账户 {job['account']}）提供的剧本文件：{job['script']['filename']}，"
-        f"收到 {now_iso()}，sha256 {job['script']['sha256']}\n- 版权依据：{rights}\n", encoding="utf-8")
-    argv = [_python(engine), str(engine / "tools" / "intake_source_text.py"), "--work", work,
-            "--out", str(runtime / "sources"), "--author", f"ROAN user {job['account']}",
-            "--authorization", rights, "--language", job["language"]]
-    rc, tail = -1, ""
-    if job["episodes"] > 1:  # the script's own episode headings (第N集 / Episode N) become the source chapters
-        rc, tail = _run(argv + ["--input", str(delivered), "--heading-regex", EPISODE_HEADING], engine, env)
-    if rc != 0:  # no episode headings: the whole script is one source chapter; the writer splits per the dispatch
-        whole = src / "intake_whole_script.txt"
-        whole.write_text("第1章 剧本全文\n" + delivered.read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
-        rc, tail = _run(argv + ["--input", str(whole), "--heading-regex", r"^\s*第([0-9]+)章.*$"], engine, env)
-    out: dict[str, Any] = {"source_dir": str(src), "intake_rc": rc}
-    if rc != 0:
-        out["intake_tail"] = tail[-300:]
+    if not job.get("script"):  # SELL-DRAMA-2: no script -- the first planner run writes the series source
+        src.mkdir(parents=True, exist_ok=True)
+        plan = job.get("drama_plan") or {}
+        (src / "SOURCE_SELECTION.md").write_text(
+            f"# 原著来源\n\n- ROAN 无剧本订单（账户 {job['account']}，job {job['job_id']}）：用户在第 3 步选了 "
+            f"mode={plan.get('mode')}，template={plan.get('template_id') or '-'}"
+            + (f"，自述「{plan.get('custom_text')}」" if plan.get("custom_text") else "")
+            + f"；系统按模板原创系列圣经与 {job['episodes']} 集大纲（adaptation_planner ensure 首次运行时生成），收到 {now_iso()}\n",
+            encoding="utf-8")
+        out: dict[str, Any] = {"source_dir": str(src), "generated": True}
+    else:
+        (src / "delivered").mkdir(parents=True, exist_ok=True)
+        delivered = src / "delivered" / "script.txt"
+        shutil.copy2(files["script"], delivered)
+        rights = (f"ROAN 平台用户上传的自有剧本（ROAN brief {job.get('brief_id') or '-'}，job {job['job_id']}）；"
+                  "用户在下单时确认拥有版权")
+        (src / "SOURCE_SELECTION.md").write_text(
+            f"# 原著来源\n\n- 用户（ROAN 账户 {job['account']}）提供的剧本文件：{job['script']['filename']}，"
+            f"收到 {now_iso()}，sha256 {job['script']['sha256']}\n- 版权依据：{rights}\n", encoding="utf-8")
+        argv = [_python(engine), str(engine / "tools" / "intake_source_text.py"), "--work", work,
+                "--out", str(runtime / "sources"), "--author", f"ROAN user {job['account']}",
+                "--authorization", rights, "--language", job["language"]]
+        rc, tail = -1, ""
+        if job["episodes"] > 1:  # the script's own episode headings (第N集 / Episode N) become the source chapters
+            rc, tail = _run(argv + ["--input", str(delivered), "--heading-regex", EPISODE_HEADING], engine, env)
+        if rc != 0:  # no episode headings: the whole script is one source chapter; the writer splits per the dispatch
+            whole = src / "intake_whole_script.txt"
+            whole.write_text("第1章 剧本全文\n" + delivered.read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
+            rc, tail = _run(argv + ["--input", str(whole), "--heading-regex", r"^\s*第([0-9]+)章.*$"], engine, env)
+        out = {"source_dir": str(src), "intake_rc": rc}
+        if rc != 0:
+            out["intake_tail"] = tail[-300:]
     cast_files = []
     if job["cast_mode"] == "provided":
         (src / "cast").mkdir(parents=True, exist_ok=True)
@@ -621,6 +723,42 @@ def install_sources(engine: Path, runtime: Path, job: dict[str, Any], files: dic
                                                      "mode": "provided", "members": cast_files})
     out["cast_files"] = cast_files
     return out
+
+
+def install_products(runtime: Path, job: dict[str, Any], opener: Callable | None = None) -> list[str]:
+    """SELL-DRAMA-2: each product's image (the ad sku image, sha256-checked) into ``sources/<work>/products/`` --
+    the prop reference card of ``PROP-ROAN-P<k>``.  A failed image never fails the order (the prop is then designed
+    from its name); returns the warnings."""
+    warnings: list[str] = []
+    folder = runtime / "sources" / slug(job["title"]) / "products"
+    for p in job.get("products") or []:
+        img = p.get("image") if isinstance(p.get("image"), dict) else None
+        sha = str((img or {}).get("sha256") or "").lower()
+        if not img or not SHA_RE.fullmatch(sha):
+            warnings.append(f"PRODUCT_IMAGE_MISSING:P{p['index']}")
+            continue
+        ext = PHOTO_EXT.get(str(img.get("ext") or "").lower().lstrip(".")) or ".jpg"
+        dst = folder / f"{p['prop_id']}{ext}"
+        try:
+            if not (dst.is_file() and hashlib.sha256(dst.read_bytes()).hexdigest() == sha):
+                data = fetch(_https(img.get("url")), MAX_PHOTO_BYTES, opener)
+                if hashlib.sha256(data).hexdigest() != sha:
+                    warnings.append(f"PRODUCT_IMAGE_SHA256_MISMATCH:P{p['index']}")
+                    continue
+                folder.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(data)
+            p["image_file"] = str(dst)
+        except (JobError, OSError) as exc:
+            warnings.append(f"PRODUCT_IMAGE_DOWNLOAD_FAILED:P{p['index']}:{str(exc)[:60]}")
+    return warnings
+
+
+def kick_planner(engine: Path, env: dict[str, str]) -> dict[str, Any]:
+    """SELL-DRAMA-2: start the first planner run (series bible + outline) in the background at job start, so it is
+    usually done by the time Codex runs ``adaptation_planner.py ensure --episode E01`` (which re-attaches)."""
+    rc, tail = _run([_python(engine), str(engine / "lines/nalu/runtime/tools/adaptation_planner.py"), "ensure",
+                     "--episode", "E01", "--wait", "0"], engine, env, timeout=60)
+    return {"rc": rc, "tail": tail[-200:]}
 
 
 def start_job(cp: Any, payload: dict[str, Any], *, opener: Callable | None = None,
@@ -675,9 +813,19 @@ def start_job(cp: Any, payload: dict[str, Any], *, opener: Callable | None = Non
         import roan_voice  # noqa: PLC0415
         job["voice"] = roan_voice.prepare(runtime, job["job_id"], job["voice"], voice_url, opener)
         result["voice"] = {k: job["voice"].get(k) for k in ("mode", "status", "fallback") if job["voice"].get(k)}
-    job["display_title"] = display_title(job, read_script(files.get("script")))
+    if job.get("products"):  # SELL-DRAMA-2: product images = the products' prop reference cards
+        warn = install_products(runtime, job, opener)
+        if warn:
+            job["product_warnings"] = (job.get("product_warnings") or []) + warn
+        result["products"] = [{k: p.get(k) for k in ("index", "name", "first", "last", "prop_id")}
+                              for p in job["products"]]
+    if job.get("generated") and job["title"] == job["job_id"]:
+        job["display_title"] = ""  # no title: the series bible names the series (roan_series_source.install)
+    else:
+        job["display_title"] = display_title(job, read_script(files.get("script")))
     record = {"schema": SCHEMA, **{k: v for k, v in job.items() if k not in ("script", "cast")},
-              "script_sha256": job["script"]["sha256"], "status": "ACTIVE", "started_at": now_iso(),
+              "script_sha256": (job.get("script") or {}).get("sha256"), "source_work": slug(job["title"]),
+              "status": "ACTIVE", "started_at": now_iso(),
               "parked_series": park["archive"], "parked_title": park["series_title"],
               "received": [], "deliveries": {}}
     write_json(job_path(runtime), record)
@@ -686,8 +834,14 @@ def start_job(cp: Any, payload: dict[str, Any], *, opener: Callable | None = Non
     (engine / "workflow" / "claude_writer_agent" / "scripts").mkdir(parents=True, exist_ok=True)
     text = dispatch_text(job, runtime, "E01")
     brief.write_text(text, encoding="utf-8")
+    if job.get("generated"):  # the series bible + outline start now, in the background (SELL-DRAMA-2)
+        result["planner"] = kick_planner(engine, env)
+    plan = job.get("drama_plan") or {}
     note(runtime, f"ROAN 订单 {job['job_id']}（{job['account']}，《{job['title']}》{job['episodes']} 集，"
-                  f"每集 {job['seconds_per_episode']} 秒，{job['language']}，cast {job['cast_mode']}，"
+                  + (f"无剧本：{plan.get('mode')}/{plan.get('template_id') or '-'}，商品 {len(job.get('products') or [])} 个"
+                     f"{'（' + '；'.join(job['product_warnings']) + '）' if job.get('product_warnings') else ''}，"
+                     if job.get("generated") else "")
+                  + f"每集 {job['seconds_per_episode']} 秒，{job['language']}，cast {job['cast_mode']}，"
                   f"视频 {(job.get('video') or {}).get('resolution') or '按项目配置'}）开工；"
                   f"原系列《{park['series_title']}》已停在 {park['current_episode'] or '-'} 并整体存档到 {park['archive']}")
     start = starter or cp.start

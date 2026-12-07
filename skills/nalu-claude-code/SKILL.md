@@ -249,6 +249,10 @@ $P $S/publish_x2creel.py status                           # 本地记录 + X2C �
 主演照片放进 `sources/<剧名>/cast/` → 写 `series/ROAN_JOB.json` 和 `briefs/E01_DISPATCH.md` → 启动 E01。订单进行中：**不发行 X2C**；
 每集出片后 tick 把成片上传并在 fleet 状态 `roan` 里报给 ROAN 服务；下一集要等服务 `roan_release` 放行（每天一集），做满订单集数就停。
 `roan_job_stop` 停止订单并暂停本机。这些都由系统 tick 做，代理不用处理；`series/ROAN_JOB.json` 不要手改。
+**无剧本订单（SELL-DRAMA-2，2026-12-06）**：订单不带 `script`、带 `drama_plan`（hot 热门题材 / product 带货模板 / custom 自述）时，
+没有原著：E01 派单的第一步 `adaptation_planner.py ensure --episode E01` 会先用 Opus 写系列圣经 + 全部分集大纲（`sources/<剧名>/SERIES_BIBLE.md`，
+第 N 章 = 第 N 集），之后照常按大纲逐集写。带货单的商品按集数区段写进剧情（道具 `PROP-ROAN-P<k>`，商品图复制到 `runtime/character_sources/<道具id>.<扩展名>`
+当参考卡，CAST_PROPS 写 `video_reference_card: true`），每集最后一拍引导进直播间。带剧本的订单仍然忠实于客户剧本。
 订单带 `ad`（SD-AD-3）时，交付前 `roan_ad.py` 自动在成片里插 5 秒片中广告（镜头切换处，不切台词）和片尾广告（3 秒字卡之后），只上报 drama_seconds 计费；合成失败照常交付无广告版。代理不要手动剪广告。片尾广告（SD-END-CTA-1）带按钮「进直播间 领 $3 购物额度」/「Watch live, claim $3」、房间号、`roan.life/<房间号>` 和二维码（`https://roan.life/<房间号>?src=drama&quote_id=<quote_id>&ep=<NN>&placement=end`，订单无 quote_id 时不带该参数）。
 `ad.ad_version` ≥ 2 且该位置有 `lines` 时（SD-AD-4），该段插播是主播对镜头念口播：系统用一次 MiniMax-H3 生成（6–8 秒，原生对口型，字幕逐字取 line），说话超过 8 秒或生成失败（最多重试一次）就回落到 5 秒静态卡并记警告（`ad_line_too_long` 等），从不卡交付；费用记入 `series/ROAN_JOB_LEDGER.jsonl`。
 订单带 `voice`（VOICE-CONSENT-1）时：`host` 模式由系统在开工时下载样本、截取 3–10 秒干净人声，S4 只给主播所演角色用这段声音作参考（0 积分，不合成），其他角色照常选角；`synthetic` 模式按订单性别给主播角色选音色。样本只用于本单，订单结束（停止 / 全部交付 / 新单替换）时系统从本机删除。代理不要复制、移动或另行使用 `series/roan_voice/` 里的任何文件，也不要把主播角色的 voice_catalog 行改成别的说话人。

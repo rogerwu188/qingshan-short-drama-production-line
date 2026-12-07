@@ -123,7 +123,7 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
      合同顶层 `adaptation_plan`：`{"source_chapters": [本集用到的章节号], "plot_events": [{"event": "一句话", "chapter": N, "shot_id": "落点镜"}], "cut": ["删/并/压了什么"]}`；
      manifest `beat_disposition` 照常逐拍申报（删的拍写 `dropped`、并的写 `merged`；发明的场不算失败，只记提示）。S1 把章节记进 `$NALU_RUNTIME_ROOT/series/SOURCE_COVERAGE.json`
      （`$P $T/script_pacing_check.py coverage` 查看）。
-   - **系列级改编大纲（ADAPTATION_PLANNER，线主 2026-12-03；BILI_V1 的 Opus 剧本格式系列默认开，`qingshan.json` `project.adaptation_planner: false` 关；ROAN 客户剧本永远关）**：
+   - **系列级改编大纲（ADAPTATION_PLANNER，线主 2026-12-03；BILI_V1 的 Opus 剧本格式系列默认开，`qingshan.json` `project.adaptation_planner: false` 关；ROAN 客户剧本永远关；ROAN 无剧本订单（drama_plan）永远开，首次 ensure 先写系列圣经与全部分集大纲）**：
      不再「一集接着下一章往下改」（0899 E24 一整集只是谈铺面租约）。派单前先跑 `$P $T/adaptation_planner.py ensure --episode <EP>`：
      没有大纲（新剧，或中途接入的线从下一集起）、大纲只剩 ≤2 集、或上一集标了偏离时，它用全书梗概（每章一段，gpt-6-luna，缓存在
      `sources/<作品>/SYNOPSIS.json`）+ 系列正典 + 接下来约 3–8 万字的原著窗口，请 Opus 写接下来约 10 集的大纲

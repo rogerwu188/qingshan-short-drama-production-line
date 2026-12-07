@@ -525,7 +525,7 @@ def compose(p: Parts) -> str:
     if style_bits:
         style += " " + " ".join(_s(b) for b in style_bits)
     if _plain_props().active():  # SD-TEST-1 (ROAN 2026-12-03): plain props, said positively in the style opening
-        style += " " + _plain_props().OFFICIAL_EN
+        style += " " + _plain_props().official_en()
     body: list[str] = []
     entry_first = str(p.records[0]["entry"] or "")
     if _OPENING_ENTRY.match(entry_first):

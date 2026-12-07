@@ -2770,7 +2770,10 @@ def _prop_ref(row: dict[str, Any], cast: Cast) -> dict[str, Any]:
     owner = cast.resolve(_clean(row.get("owner"))) or _clean(row.get("owner"))
     return {"prop": _clean(row.get("name")), "prop_id": _clean(row.get("id")), "entity_id": _clean(row.get("id")),
             **({"owner_id": owner, "owner_name": cast.name(owner)} if owner else {}),
-            **({"hand": _clean(row.get("hand"))} if _clean(row.get("hand")) else {})}
+            **({"hand": _clean(row.get("hand"))} if _clean(row.get("hand")) else {}),
+            # SELL-DRAMA-2: a CAST_PROPS prop flagged video_reference_card (a ROAN order's product, whose image is
+            # its reference card) joins the H3 references of every unit that shows it (append_h3_prop_plates)
+            **({"video_reference_card": True} if row.get("video_reference_card") is True else {})}
 
 
 def _card_row(series_card: dict[str, Any], cid: str, name: str = "") -> dict[str, Any]:
