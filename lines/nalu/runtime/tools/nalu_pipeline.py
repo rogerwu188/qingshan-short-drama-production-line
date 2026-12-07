@@ -1283,6 +1283,9 @@ class Ctx:
         env["NALU_SERIES_SCOPE_ID"] = str(self.p.scope["scope_id"])
         env["NALU_POLICY_PROFILE"] = "CURRENT_PORTABLE"
         env["QINGSHAN_VOICE_REGISTRY"] = str(self.p.scope["voice_registry"])
+        if self.p.scope.get("voice_cast"):  # the persona / reference rewrites every prompt compile reads (S4)
+            env["NALU_VOICE_PERSONA_REFERENCE"] = str(Path(str(self.p.scope["voice_cast"])).with_name(
+                "voice_persona_reference.json"))
         env["QINGSHAN_ENTITY_REGISTRY"] = str(self.p.scope["entity_registry"])
         env["QINGSHAN_AGENTCUT_VOICE_POLICY"] = str(self.p.scope["agentcut_voice_policy"])
         # Collective learning (opt-in): only an episode whose S1 preflight locked a knowledge
@@ -5382,9 +5385,61 @@ def stage_s4(ctx: Ctx) -> StageResult:
         res.status = BLOCKED
         res.blockers.append("VOICE_CAST_FAIL:" + str(voice_cast_step.get("stdout_tail") or "")[-300:])
     if res.status == PASS:
+        # owner 2026-12-07: the persona's acoustic words must agree with the locked reference (free, never blocks)
+        ref_check = s4_persona_reference_check(ctx)
+        res.details["voice_persona_reference"] = {k: ref_check.get(k) for k in ("status", "counts", "file", "error")
+                                                  if k in ref_check}
         # V.O. narration lines are spoken with the narrator's now-LOCKED voice reference
         s4_voice_over(ctx, res)
     return res
+
+
+def persona_reference_path(ctx: Any) -> Path:
+    """Series-level ``voice_persona_reference.json`` beside the voice cast table (voice_persona.REFERENCE_FILE)."""
+    import voice_persona as _vp
+    return Path(str(ctx.p.scope["voice_cast"])).with_name(_vp.REFERENCE_FILE)
+
+
+def s4_persona_reference_check(ctx: Ctx) -> dict[str, Any]:
+    """Persona vs locked voice reference (owner 2026-12-07, 焚骨宴 E04-E07 / PR #463: 阿拾's persona asked H3 for a low,
+    husky, breathy voice on a soft 257 Hz reference; 主母 / 春杏 / 刘嬷嬷 the same way -- the timbre drifted line to
+    line).  After the voice cast is measured, every persona character's acoustic words (pitch, timbre, texture) are
+    compared with its reference's measured F0 and catalog description; contradicting words are rewritten to the
+    reference's own timbre in the series file ``voice_persona_reference.json`` (attitude / emotion words kept), which
+    every later prompt compile reads (voice_persona.entity_persona).  Locked voices are never recast here.  Free;
+    never blocks; the episode copy is voice/voice_persona_reference_check.json."""
+    import voice_persona as _vp
+    p = ctx.p
+    out: dict[str, Any] = {"schema": _vp.REFERENCE_SCHEMA, "episode": ctx.episode}
+    try:
+        contract = read_json(p.contract, {}) or {}
+        cast = read_json(Path(str(p.scope["voice_cast"])), {}) or {}
+        catalog = read_json(Path(str(p.scope["voice_catalog"])), {}) or {}
+        voices = catalog.get("voices") if isinstance(catalog.get("voices"), dict) else {}
+        rv = _roan_voice_module()
+        try:
+            host = rv.host_character(RUNTIME) if rv else None
+        except Exception:  # noqa: BLE001
+            host = None
+        plan = _vp.plan_reference_agreement(contract.get("character_entities") or [], cast, voices,
+                                            host_ids={host} if host else set(),
+                                            provider_catalog=provider_voice_catalog_rows(ctx))
+        path = persona_reference_path(ctx)
+        merged = _vp.merge_reference_file(read_json(path, {}) or {}, plan, episode=ctx.episode, at=now())
+        write_json(path, merged)
+        out.update(plan, status="REWRITTEN" if plan["counts"].get("REWRITTEN") else "AGREES", file=str(path))
+        for row in plan["rows"]:
+            if row.get("status") == "REWRITTEN":
+                ctx.say(f"   VOICE_PERSONA_REFERENCE_REWRITE {row['character_id']} ({','.join(row['conflicts'])}): "
+                        f"{row.get('en') or row.get('zh')}")
+    except Exception as exc:  # noqa: BLE001 - never blocks S4
+        out.update(status="ERROR", error=f"{type(exc).__name__}: {str(exc)[:300]}")
+        ctx.say(f"   VOICE_PERSONA_REFERENCE_ERROR {out['error']}")
+    try:
+        write_json(p.voice / "voice_persona_reference_check.json", {**out, "checked_at": now()})
+    except Exception:  # noqa: BLE001
+        pass
+    return out
 
 
 def archive_credit_statement(ctx: "Ctx", submit_report: Path, tag: str) -> str | None:

@@ -154,13 +154,19 @@ def fallback_en(zh: str) -> str:
     return ", ".join(words for tag, words in _EN_FALLBACK_ORDER if tag in tags)
 
 
-def entity_persona(entity: dict[str, Any] | None) -> tuple[str, str]:
-    """(zh persona, English persona) of a contract character entity ('' when absent)."""
+def entity_persona(entity: dict[str, Any] | None, *, raw: bool = False) -> tuple[str, str]:
+    """(zh persona, English persona) of a contract character entity ('' when absent).  Unless ``raw``, a persona whose
+    acoustic words contradict the character's locked voice reference comes back with those words rewritten to the
+    reference's measured timbre (:func:`reference_rewrite`, written at S4 by :func:`plan_reference_agreement`)."""
     e = entity or {}
     zh = persona_text(e.get("voice_persona"))
     en = persona_text_en(e.get("voice_persona_en"))
     if zh and not en and not re.search(r"[㐀-鿿]", zh):
         en = zh  # an English series writes the persona in English
+    if not raw and (zh or en) and e.get("character_id"):
+        hit = reference_rewrite(str(e["character_id"]), zh, en)
+        if hit:
+            return hit
     return zh, en
 
 
@@ -326,7 +332,7 @@ def plan_persona_casting(character_entities: Iterable[dict[str, Any]], catalog_v
         if not isinstance(entity, dict) or not entity.get("character_id"):
             continue
         cid = str(entity["character_id"])
-        zh, en = entity_persona(entity)
+        zh, en = entity_persona(entity, raw=True)
         if not (zh or en):
             continue
         keys = _vg.entity_keys(cid)
@@ -373,6 +379,322 @@ def plan_persona_casting(character_entities: Iterable[dict[str, Any]], catalog_v
     return {"schema": SCHEMA, "language": language, "counts": counts, "rows": rows, "recasts": recasts}
 
 
+# ------------------------------------------------------------------------------------------- persona vs locked reference
+# Owner 2026-12-07 (cluster-2 焚骨宴 E04-E07, PR #463 findings): 阿拾's persona asked H3 for "low, husky, more breath than
+# sound" while her locked reference is a soft, fairly high 257 Hz voice; 主母 "soft, light" on an imperious reference,
+# 春杏 "small, weak" on a bright one, 刘嬷嬷 "thick, chesty, heavy in the throat" on a crisp 236 Hz heroine voice.  Every
+# chunk pulled H3 two ways (reference vs words) and the timbre drifted from line to line.  Rule: the persona's ACOUSTIC
+# words (pitch, timbre, texture) must agree with the character's locked reference; when they contradict, those words
+# are rewritten to describe the reference (measured F0 + the reference voice's catalog description).  Attitude and
+# emotion words stay; the per-line Delivery and vocal-texture tags (#433) still apply line by line.  A character is
+# never recast here: its reference is locked (or was generated this episode), and the audience keeps its voice.
+REFERENCE_SCHEMA = "nalu.voice_persona_reference.v1"
+REFERENCE_FILE = "voice_persona_reference.json"
+REFERENCE_ENV = "NALU_VOICE_PERSONA_REFERENCE"
+
+#: persona acoustic claim -> (zh pattern, English pattern).  Matched per clause of the persona.
+ACOUSTIC_CLAIMS: dict[str, tuple[str, str]] = {
+    "low": (r"低|沉|厚|浑|中低", r"\blow\b|\blower\b|\bdeep\b|\bchesty\b|\bthick\b|\bbass\b|\bbaritone\b"),
+    "high": (r"尖|高亢|拔高|偏高|高音", r"shrill|high-pitched|piercing|squeak|\bhigh\b"),
+    "rough": (r"沙|哑|粗|烟嗓|颗粒|喉音|鼻音|破锣|嘶",
+              r"husk|hoarse|rasp|gravel|rough|croak|smoky|nasal|throat|grating"),
+    "breathy": (r"气多声少|气声|气音|气若游丝|有气无力|气息感|^虚$",
+                r"breathy|more breath than|mostly breath|whisper|airy|breath-starved|breathless"),
+    "soft": (r"柔|软|细弱|虚弱|^轻$|轻柔|轻声|声轻|薄", r"\bsoft\b|\blight\b|\bsmall\b|\bfaint\b|\bweak\b|\bthin\b|\bfeeble\b"),
+}
+#: gender -> (low ceiling Hz, high floor Hz, very-high floor Hz) of a reference's measured median F0
+PITCH_BANDS = {"female": (215.0, 245.0, 300.0), "male": (135.0, 160.0, 195.0)}
+_PITCH_WORDS = {"low": ("low-pitched", "偏低"), "mid": ("mid-pitched", "中音"),
+                "high": ("fairly high-pitched", "偏高"), "very_high": ("high and light", "高而轻")}
+#: reference catalog trait -> (English, zh) timbre words, in this order
+_REF_TEXTURE = (("hoarse", "husky", "沙哑"), ("breathy", "breathy", "带气声"), ("gentle", "soft and warm", "柔和温暖"),
+                ("fragile", "soft and restrained", "柔软克制"), ("bright", "bright and clear", "明亮清脆"),
+                ("brisk", "firm and crisp", "干脆有力"), ("commanding", "steady, with weight", "沉稳有分量"),
+                ("cold", "cool-toned", "偏冷"))
+
+
+def _clauses(text: str, zh: bool) -> list[str]:
+    parts = re.split(r"[，,；;。、]" if zh else r"[,;]", text or "")
+    return [p.strip(" .") for p in parts if p.strip(" .")]
+
+
+def _claims_in(text: str, zh: bool) -> set[str]:
+    return {k for k, (zp, ep) in ACOUSTIC_CLAIMS.items() if re.search(zp if zh else ep, text, 0 if zh else re.I)}
+
+
+def acoustic_claims(zh: str, en: str) -> set[str]:
+    """The persona's acoustic claims (low / high / rough / breathy / soft) from its zh and English words."""
+    return _claims_in(zh or "", True) | _claims_in(en or "", False)
+
+
+def pitch_class(f0_hz: Any, gender: Any) -> str:
+    """low / mid / high / very_high of a reference's median F0 for its gender ('' when unknown)."""
+    try:
+        f0 = float(f0_hz)
+    except (TypeError, ValueError):
+        return ""
+    bands = PITCH_BANDS.get(str(gender or "").lower())
+    if not bands or f0 <= 0:
+        return ""
+    low, high, very = bands
+    return "low" if f0 <= low else "very_high" if f0 >= very else "high" if f0 >= high else "mid"
+
+
+def reference_profile(f0_hz: Any, gender: Any, voice_row: dict[str, Any] | None) -> dict[str, Any]:
+    """What the locked reference sounds like: its pitch class (measured F0) and its catalog timbre traits."""
+    return {"f0_hz": f0_hz, "gender": gender, "pitch_class": pitch_class(f0_hz, gender),
+            "traits": sorted(traits(voice_text(voice_row or {}))),
+            "voice_name": _clean((voice_row or {}).get("voice_name") or (voice_row or {}).get("name"))}
+
+
+def reference_conflicts(claims: set[str], profile: dict[str, Any]) -> list[str]:
+    """Persona acoustic claims the reference contradicts (pure).  Pitch from the measured F0 (a catalog that itself
+    calls the voice low / shrill agrees too); texture from the reference voice's catalog description."""
+    pc = profile.get("pitch_class") or ""
+    rt = set(profile.get("traits") or [])
+    out = []
+    if "low" in claims and pc in ("mid", "high", "very_high") and "low" not in rt:
+        out.append(f"LOW_VS_{pc.upper()}_REFERENCE")
+    if "high" in claims and pc == "low" and "shrill" not in rt:
+        out.append("HIGH_VS_LOW_REFERENCE")
+    if "rough" in claims and "hoarse" not in rt:
+        out.append("ROUGH_VS_CLEAN_REFERENCE")
+    if "breathy" in claims and "breathy" not in rt:
+        out.append("BREATHY_VS_FULL_REFERENCE")
+    if "soft" in claims and rt & {"commanding", "brisk", "bright"} and not rt & {"fragile", "breathy"}:
+        out.append("SOFT_VS_" + "_".join(sorted(t.upper() for t in rt & {"commanding", "brisk", "bright"}))
+                   + "_REFERENCE")
+    return out
+
+
+_VOICE_NOUN_EN = re.compile(r"\s*\b(?:(?:young|middle-aged|old|elderly|aged)\s+)?(?:woman|man|girl|boy|matron|lady)'s "
+                            r"voice$|\s*\bvoice$", re.I)
+_VOICE_NOUN_ZH = re.compile(r"的?(?:年轻|中年|老年|老)?(?:女子|妇人|少妇|女|男|小女孩|少女|少年)?(?:嗓|声)$")
+
+
+def _strip_voice_noun(clause: str, zh: bool) -> str:
+    """"unhurried middle-aged woman's voice" -> "unhurried" (the H3 definition already names gender and age)."""
+    return (_VOICE_NOUN_ZH if zh else _VOICE_NOUN_EN).sub("", clause).strip(" ,，")
+
+
+def _keep(text: str, zh: bool) -> list[str]:
+    """The clauses of a persona that make no acoustic claim (attitude, pace, emotion); a clause mixing both keeps its
+    non-acoustic ``and`` / 而 parts."""
+    kept = []
+    for clause in _clauses(text, zh):
+        if not _claims_in(clause, zh):
+            if _strip_voice_noun(clause, zh):
+                kept.append(_strip_voice_noun(clause, zh))
+            continue
+        parts = re.split(r"而|又" if zh else r"\s+and\s+", clause)
+        kept.extend(p.strip() for p in parts if p.strip() and not _claims_in(p, zh) and len(parts) > 1
+                    and not re.search(r"(?:嗓|声)$" if zh else r"voice$", p.strip()))
+    return kept
+
+
+def reference_words(profile: dict[str, Any], conflicts: list[str]) -> tuple[str, str]:
+    """(English, zh) words for the reference's own timbre: pitch class + catalog texture (+ "clean-toned, not husky"
+    / "full-voiced, not breathy" when the persona asked for the opposite)."""
+    pc = profile.get("pitch_class") or ""
+    rt = set(profile.get("traits") or [])
+    en, zh = [], []
+    if pc:
+        en.append(_PITCH_WORDS[pc][0])
+        zh.append(_PITCH_WORDS[pc][1])
+    for tag, e, z in _REF_TEXTURE:
+        if tag == "gentle" and "fragile" in rt:
+            continue  # "soft and restrained" already says it
+        if tag in rt and len(en) < 3:
+            en.append(e)
+            zh.append(z)
+    if "ROUGH_VS_CLEAN_REFERENCE" in conflicts:
+        en.append("a clean, clear tone")
+        zh.append("声音干净")
+    if "BREATHY_VS_FULL_REFERENCE" in conflicts:
+        en.append("full-voiced")
+        zh.append("声音实")
+    return ", ".join(en), "，".join(zh)
+
+
+def reconcile_persona(entity: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
+    """One character: AGREES, or REWRITTEN with the persona's acoustic clauses replaced by the reference's timbre
+    words (attitude / emotion / pace clauses kept verbatim).  Pure."""
+    zh, en = entity_persona(entity, raw=True)
+    claims = acoustic_claims(zh, en)
+    conflicts = reference_conflicts(claims, profile)
+    row: dict[str, Any] = {"character_id": entity.get("character_id"), "name": entity.get("canonical_name"),
+                           "persona_claims": sorted(claims), "reference": profile, "conflicts": conflicts,
+                           "source_zh": zh, "source_en": en}
+    if not profile.get("pitch_class") and not profile.get("traits"):
+        row["status"] = "REFERENCE_NOT_MEASURED"
+        return row
+    if not conflicts:
+        row["status"] = "AGREES"
+        return row
+    ref_en, ref_zh = reference_words(profile, conflicts)
+    kept_en = _keep(en, False) if en else []
+    kept_zh = _keep(zh, True) if zh else []
+    row.update(status="REWRITTEN", zh="，".join([ref_zh, *kept_zh]).strip("，") if zh else "",
+               en=", ".join([ref_en, *kept_en]).strip(", ") if en else "",
+               dropped_en=[c for c in _clauses(en, False) if c not in kept_en],
+               dropped_zh=[c for c in _clauses(zh, True) if c not in kept_zh])
+    return row
+
+
+def plan_reference_agreement(character_entities: Iterable[dict[str, Any]], voice_cast: dict[str, Any],
+                             catalog_voices: dict[str, dict[str, Any]], *, host_ids: Iterable[str] = (),
+                             provider_catalog: Iterable[dict[str, Any]] = ()) -> dict[str, Any]:
+    """Every persona character with a measured reference in ``voice_cast`` (runtime/voice_cast.json): does the
+    persona's acoustic description agree with the reference?  REWRITTEN rows carry the persona to use (``zh`` /
+    ``en``).  The ROAN host is skipped (the host's own voice is the timbre).  Pure."""
+    import voice_gender as _vg  # noqa: PLC0415 -- same directory
+    cast = (voice_cast or {}).get("characters") or {}
+    hosts = {str(k).lower() for h in host_ids for k in _vg.entity_keys(str(h))}
+    by_id = {str(r.get("voice_id")): r for r in provider_catalog or [] if isinstance(r, dict) and r.get("voice_id")}
+    rows = []
+    for entity in character_entities or []:
+        if not isinstance(entity, dict) or not entity.get("character_id"):
+            continue
+        cid = str(entity["character_id"])
+        zh, en = entity_persona(entity, raw=True)
+        keys = _vg.entity_keys(cid)
+        crow = next((cast[k] for k in [cid, *keys] if isinstance(cast.get(k), dict)), None)
+        if not (zh or en) or not crow:
+            continue
+        if {k.lower() for k in keys} & hosts:
+            rows.append({"character_id": cid, "status": "ROAN_HOST_SKIPPED"})
+            continue
+        voice_id = str(crow.get("voice_id") or "")
+        cat = next((catalog_voices[k] for k in keys if isinstance((catalog_voices or {}).get(k), dict)
+                    and str(catalog_voices[k].get("voice_id") or "") == voice_id), None) or {}
+        # the provider's own description of the voice (as the casting check reads it), the cast row's words over it
+        cat = {**(by_id.get(voice_id) or {}), **{k: cat.get(k) for k in ("voice_name", "style", "description")
+                                                if cat.get(k)}}
+        gender = _vg.norm_gender(crow.get("voice_gender") or crow.get("gender")) or ""
+        profile = reference_profile(crow.get("reference_f0_hz"), gender, cat)
+        row = reconcile_persona(entity, profile)
+        row.update(reference_sha256=crow.get("reference_sha256"), voice_id=crow.get("voice_id"),
+                   episode_first_locked=crow.get("episode_first_locked"))
+        rows.append(row)
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    return {"schema": REFERENCE_SCHEMA, "counts": counts, "rows": rows}
+
+
+def merge_reference_file(existing: dict[str, Any] | None, plan: dict[str, Any], *, episode: str, at: str
+                         ) -> dict[str, Any]:
+    """The series-level file: one row per character (the latest check wins), with the episode that wrote it and the
+    rows it replaced (``history``, last 5)."""
+    out = dict(existing or {})
+    out["schema"] = REFERENCE_SCHEMA
+    chars = dict(out.get("characters") or {})
+    for row in plan.get("rows") or []:
+        cid = str(row.get("character_id") or "")
+        if not cid or row.get("status") == "ROAN_HOST_SKIPPED":
+            continue
+        prev = chars.get(cid)
+        new = {**row, "episode": episode, "checked_at": at}
+        if prev and prev.get("status") == "REWRITTEN" and (prev.get("en"), prev.get("zh")) != (new.get("en"),
+                                                                                                new.get("zh")):
+            new["history"] = ([*(prev.get("history") or []),
+                               {k: prev.get(k) for k in ("episode", "status", "zh", "en", "reference_sha256")}])[-5:]
+        elif prev and prev.get("history"):
+            new["history"] = prev["history"]
+        chars[cid] = new
+    out["characters"] = chars
+    out["updated_at"] = at
+    return out
+
+
+_REF_CACHE: dict[str, tuple[float, float, dict[str, Any]]] = {}
+
+
+def reference_file_path(runtime: Path | str | None = None) -> Path | None:
+    env = os.environ.get(REFERENCE_ENV)
+    if env:
+        return Path(env)
+    root = Path(runtime) if runtime else None
+    if root is None and os.environ.get("NALU_RUNTIME_ROOT"):
+        root = Path(os.environ["NALU_RUNTIME_ROOT"])
+    if root is None:
+        try:
+            import nalu_paths  # noqa: PLC0415
+            root = Path(nalu_paths.RUNTIME_ROOT)
+        except Exception:  # noqa: BLE001
+            return None
+    return root / "runtime" / REFERENCE_FILE
+
+
+def reference_rewrite(character_id: str, zh: str, en: str) -> tuple[str, str] | None:
+    """(zh, en) persona to use for ``character_id`` when the S4 check REWROTE exactly this source persona; else None
+    (no file, another persona text, or the persona agrees).  Re-read when the file changes (mtime)."""
+    path = reference_file_path()
+    if path is None:
+        return None
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return None
+    key = str(path)
+    hit = _REF_CACHE.get(key)
+    if not hit or hit[0] != mtime:
+        try:
+            import json  # noqa: PLC0415
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001 -- never blocks a prompt
+            data = {}
+        _REF_CACHE[key] = (mtime, 0.0, data if isinstance(data, dict) else {})
+        hit = _REF_CACHE[key]
+    row = ((hit[2].get("characters") or {}).get(str(character_id))) or {}
+    if row.get("status") != "REWRITTEN" or row.get("source_zh", "") != (zh or "") \
+            or row.get("source_en", "") != (en or ""):
+        return None
+    return (row.get("zh") or zh), (row.get("en") or en)
+
+
+def _cli(argv: list[str] | None = None) -> int:
+    """``voice_persona.py reference-check --contract C --voice-cast V --catalog K [--out O] [--episode E]``: the S4
+    persona / reference agreement check by hand (free; e.g. for an episode whose S4 ran before this check)."""
+    import argparse  # noqa: PLC0415
+    import json  # noqa: PLC0415
+    from datetime import datetime, timezone  # noqa: PLC0415
+    ap = argparse.ArgumentParser(prog="voice_persona.py")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    rc = sub.add_parser("reference-check")
+    rc.add_argument("--contract", required=True)
+    rc.add_argument("--voice-cast", required=True)
+    rc.add_argument("--catalog", required=True)
+    rc.add_argument("--out", default=None, help="series file (default: beside the voice cast)")
+    rc.add_argument("--provider-catalog", default=None,
+                    help="provider voice list with descriptions (default: voices_available.json beside --catalog)")
+    rc.add_argument("--episode", default="")
+    rc.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args(argv)
+    contract = json.loads(Path(args.contract).read_text(encoding="utf-8"))
+    cast = json.loads(Path(args.voice_cast).read_text(encoding="utf-8"))
+    catalog = json.loads(Path(args.catalog).read_text(encoding="utf-8"))
+    voices = catalog.get("voices") if isinstance(catalog.get("voices"), dict) else {}
+    prov_path = Path(args.provider_catalog) if args.provider_catalog else Path(args.catalog).with_name(
+        "voices_available.json")
+    provider = json.loads(prov_path.read_text(encoding="utf-8")) if prov_path.is_file() else {}
+    provider = provider.get("voices") if isinstance(provider, dict) else provider
+    plan = plan_reference_agreement(contract.get("character_entities") or [], cast, voices,
+                                    host_ids=host_character_ids(),
+                                    provider_catalog=[r for r in provider or [] if isinstance(r, dict)])
+    out = Path(args.out) if args.out else Path(args.voice_cast).with_name(REFERENCE_FILE)
+    at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if not args.dry_run:
+        existing = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {}
+        out.write_text(json.dumps(merge_reference_file(existing, plan, episode=args.episode, at=at),
+                                  ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({"out": str(out), "dry_run": args.dry_run, "counts": plan["counts"],
+                      "rewritten": [{k: r.get(k) for k in ("character_id", "conflicts", "en", "zh")}
+                                    for r in plan["rows"] if r.get("status") == "REWRITTEN"]},
+                     ensure_ascii=False, indent=1))
+    return 0
+
+
 # ------------------------------------------------------------------------------------------- ROAN host
 _HOST_CACHE: dict[str, tuple[float, frozenset[str]]] = {}
 
@@ -413,3 +735,7 @@ def _host_character_ids(runtime: Path | str | None = None) -> set[str]:
         return {cid} if cid else set()
     except Exception:  # noqa: BLE001 -- never blocks a prompt
         return set()
+
+
+if __name__ == "__main__":
+    sys.exit(_cli())
