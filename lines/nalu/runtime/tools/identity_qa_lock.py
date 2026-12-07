@@ -71,7 +71,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nalu_qa_common import (  # noqa: E402
     GATE_REGISTRY, REVIEWER_ID, REVIEW_METHOD, Expectations, QaPaths,
-    engine_module, find_scoped_operator_source, gate_parameters, now,
+    characters_in_episode_shots, engine_module, find_scoped_operator_source, gate_parameters, now,
     read_json, sha256_file, write_json,
 )
 
@@ -442,6 +442,69 @@ def line_owner_identity_acceptance(orders: list[dict[str, Any]], *, episode: str
     return None
 
 
+def _reviewed_plate_shas(item: dict[str, Any]) -> list[tuple[Path, str]] | None:
+    """(path, recorded sha) of every IDENTITY_PLATE a review item looked at; None when any of them is no longer
+    byte-identical on disk (a review is only evidence for the exact bytes it saw)."""
+    out: list[tuple[Path, str]] = []
+    for media in (item.get("request_item") or {}).get("media") or []:
+        if media.get("role") != "IDENTITY_PLATE":
+            continue
+        path, sha = Path(str(media.get("path") or "")), str(media.get("sha256") or "")
+        if not media.get("path") or not sha or sha256_file(path) != sha:
+            return None
+        out.append((path, sha))
+    return out or None
+
+
+def carried_review_items(episode: str, submitted: dict[str, Any], submitted_path: Path,
+                         episode_library: dict[str, Any]) -> list[tuple[dict[str, Any], dict[str, Any], Path]]:
+    """Partial review history (焚骨宴 E06, box .11, 2026-12-07): a redo round's review names only the redone
+    subjects, so subjects an EARLIER review of this episode passed (春桃 / 春杏 / 主母) were never re-locked once a
+    requirement rebuild had reset their rows to NEEDS_REVALIDATION, and S3 stopped on missing evidence.
+
+    For every subject the latest review does not name, the NEWEST earlier submitted identity review of this episode
+    that names it is the authority -- only while every plate it looked at is still byte-identical on disk and the
+    episode row is not LOCKED (and, when the row already lists artifacts, they are among the reviewed plates).  An
+    older review never outranks a newer one; the verdict and answers are used exactly as recorded."""
+    named = {str(item.get("item_id")) for item in submitted.get("items") or [] if isinstance(item, dict)}
+    seen: set[str] = set(named)
+    out: list[tuple[dict[str, Any], dict[str, Any], Path]] = []
+    assets = (episode_library or {}).get("assets") or {}
+    try:
+        latest = submitted_path.resolve()
+    except OSError:
+        latest = submitted_path
+    for path in sorted(submitted_path.parent.glob(f"{episode}-identity-*_submitted.json"), reverse=True):
+        try:
+            if path.resolve() == latest:
+                continue
+        except OSError:
+            continue
+        review = read_json(path, {}) or {}
+        if review.get("kind") != "identity" or (review.get("validation") or {}).get("status") != "PASS":
+            continue
+        for item in review.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            sid = str(item.get("item_id") or "")
+            if not sid or sid in seen:
+                continue
+            seen.add(sid)  # the newest review naming the subject decides, usable or not
+            category = (item.get("request_item") or {}).get("category") or "characters"
+            row = (assets.get(category) or {}).get(sid)
+            if not isinstance(row, dict) or row.get("status") == "LOCKED":
+                continue
+            reviewed = _reviewed_plate_shas(item)
+            if reviewed is None:
+                continue
+            row_shas = {str(a.get("sha256")) for a in row.get("artifacts") or [] if isinstance(a, dict)
+                        and a.get("sha256")}
+            if row_shas and not row_shas <= {sha for _p, sha in reviewed}:
+                continue
+            out.append((item, review, path))
+    return out
+
+
 def materialise(episode: str, submitted: dict[str, Any],
                 submitted_path: Path, *, rights_basis: str | None = None) -> dict[str, Any]:
     """Write qa.status + status LOCKED into both library copies, then the registry."""
@@ -493,7 +556,21 @@ def materialise(episode: str, submitted: dict[str, Any],
     # a card regenerated in this episode (distinctness re-design) is locked from its new review, never "unchanged"
     reused_locked -= _distinct.regenerated_this_episode(
         episode, plan=read_json(p.identity / "character_asset_plan.json", {}) or {}, libraries=list(libraries.values()))
-    for item in submitted.get("items") or []:
+    entries: list[tuple[dict[str, Any], dict[str, Any], Path]] = [
+        (item, submitted, submitted_path) for item in submitted.get("items") or []]
+    try:
+        entries += carried_review_items(episode, submitted, submitted_path,
+                                        libraries.get(p.identity_library) or {})
+    except Exception:  # noqa: BLE001 -- history is extra evidence; the latest review still locks
+        pass
+    # a character with no shot in this episode never blocks S3 on review findings (it stays unlocked, honestly)
+    contract = getattr(exp, "contract", None)
+    if not contract and getattr(p, "contract", None):
+        contract = read_json(p.contract, {})
+    present = characters_in_episode_shots(contract)
+    for item, src, src_path in entries:
+        src_sha = review_sha if src_path == submitted_path else sha256_file(src_path)
+        questionnaire = src.get("questionnaire") or {}
         asset_id = item["item_id"]
         request_item = item.get("request_item") or {}
         category = request_item.get("category") or "characters"
@@ -553,7 +630,7 @@ def materialise(episode: str, submitted: dict[str, Any],
                 acceptance_orders, acceptance_issuer = _identity_acceptance_orders()
             acceptance = line_owner_identity_acceptance(
                 acceptance_orders, episode=episode, asset_id=asset_id, verdict=str(item["verdict"]),
-                plates=plates, issuer=acceptance_issuer, review_path=submitted_path)
+                plates=plates, issuer=acceptance_issuer, review_path=src_path)
         qa_status = "PASS" if ((review_pass or acceptance) and measure_pass and plate_present) else "FAIL"
 
         blockers: list[str] = []
@@ -570,9 +647,9 @@ def materialise(episode: str, submitted: dict[str, Any],
             "reviewer": REVIEWER_ID,
             "reviewer_type": "AI_VISUAL",
             "review_method": REVIEW_METHOD,
-            "review_file": str(submitted_path),
-            "review_file_sha256": review_sha,
-            "reviewed_at": submitted.get("reviewed_at"),
+            "review_file": str(src_path),
+            "review_file_sha256": src_sha,
+            "reviewed_at": src.get("reviewed_at"),
             "recorded_at": now(),
             "recorded_by": TOOL_ID,
             "observation": item.get("observation"),
@@ -607,11 +684,12 @@ def materialise(episode: str, submitted: dict[str, Any],
                 "by": TOOL_ID,
                 "reviewer": REVIEWER_ID,
                 "review_method": REVIEW_METHOD,
-                "review_file": str(submitted_path),
-                "review_file_sha256": review_sha,
-                "reviewed_at": submitted.get("reviewed_at"),
-                "request_file": submitted.get("request_path"),
-                "request_file_sha256": submitted.get("request_sha256"),
+                "review_file": str(src_path),
+                "review_file_sha256": src_sha,
+                "reviewed_at": src.get("reviewed_at"),
+                "request_file": src.get("request_path"),
+                "request_file_sha256": src.get("request_sha256"),
+                **({"carried_from_earlier_review": True} if src_path != submitted_path else {}),
                 "qa_status": qa_status,
                 "resulting_status": asset["status"],
                 "objective_method": measurement.get("method"),
@@ -624,7 +702,12 @@ def materialise(episode: str, submitted: dict[str, Any],
             asset["updated_at"] = now()
             applied.append(str(path))
 
+        absent = (category == "characters" and present is not None and asset_id not in present)
+        non_blocking = (qa_status != "PASS" and absent and plate_present and measure_pass
+                        and all(str(b).startswith("VLM_REVIEW_") for b in blockers))
         rows.append({
+            **({"carried_from_review": str(src_path)} if src_path != submitted_path else {}),
+            **({"absent_from_episode": True, "blocking": False} if non_blocking else {}),
             "asset_id": asset_id, "category": category, "qa_status": qa_status,
             "status": "LOCKED" if qa_status == "PASS" else "QA_FAILED_NOT_LOCKED",
             "verdict": item["verdict"], "plate_count": len(plates),
@@ -633,7 +716,7 @@ def materialise(episode: str, submitted: dict[str, Any],
             **({"line_owner_acceptance_seq": acceptance.get("order_seq")} if acceptance else {}),
             "studio_asset_library": _studio_link(
                 p.series_id, category, asset_id, libraries, plates, deliverables, qa_status,
-                review_sha, submitted_path, submitted, episode),
+                src_sha, src_path, src, episode),
         })
 
     for path, library in libraries.items():
@@ -657,8 +740,11 @@ def materialise(episode: str, submitted: dict[str, Any],
         "review_file_sha256": review_sha,
         "libraries": [str(path) for path in targets],
         "rights_basis": rights_basis,
-        "status": ("PASS" if rows and all(row["qa_status"] == "PASS" for row in rows)
+        "status": ("PASS" if rows and all(row["qa_status"] == "PASS" or row.get("blocking") is False
+                                          for row in rows)
                    else "FAIL" if rows else "NO_ITEMS"),
+        "absent_not_locked": sorted(row["asset_id"] for row in rows if row.get("blocking") is False),
+        "carried_from_earlier_reviews": sorted(row["asset_id"] for row in rows if row.get("carried_from_review")),
         "locked_count": len(locked),
         "failed_count": len(rows) - len(locked),
         "subjects": rows,
@@ -924,6 +1010,8 @@ def main() -> int:
                       "failed": record.get("failed_count"),
                       "registry": (record.get("character_registry") or {}).get("status"),
                       "remaining": record.get("remaining_gate_blockers"),
+                      "absent_not_locked": record.get("absent_not_locked") or [],
+                      "carried": record.get("carried_from_earlier_reviews") or [],
                       "out": record.get("_written_to")}, ensure_ascii=False))
     return 0 if record["status"] == "PASS" else 2
 

@@ -4188,8 +4188,15 @@ def s3_identity_redo_revisions(ctx: Any, locked: dict[str, Any] | None = None) -
                      or [] if isinstance(r, dict)}
         record = ctx.p.identity / f"{ctx.episode}_IDENTITY_REDO_PROMPTS.json"
         changed = False
+        from nalu_qa_common import characters_in_episode_shots  # noqa: PLC0415
+        contract_path = getattr(ctx.p, "contract", None)
+        on_screen = characters_in_episode_shots(read_json(contract_path, {}) if contract_path else None)
         for item in rejected:
             sid = str(item["item_id"])
+            if on_screen is not None and sid not in on_screen:
+                # no shot in this episode: a paid redo buys nothing (焚骨宴 E06 秋雁 / 晚翠, 2026-12-07)
+                out["rows"][sid] = "SKIPPED_ABSENT_FROM_EPISODE"
+                continue
             prev = (policy.get("subjects") or {}).get(sid) or {}
             if sid in (locked or {}) or prev.get("review_sha256") == review_sha or \
                     _identity_subject_accepted(accepted, sid, ctx.p.identity_harvest_dir, ctx.episode):
@@ -5799,13 +5806,27 @@ def s3_qa(ctx: Ctx, res: StageResult, *, harvested_dir: Path) -> dict[str, Any]:
             detail["status"] = BLOCKED
             detail.setdefault("blockers", []).append(
                 f"SPEECH_PAYLOAD_PREP_FAILED:exit={prep.get('exit_code')}:{prep.get('log')}")
+    non_plate_report = p.identity / f"{ctx.episode}_NON_PLATE_LOCK.json"
+    non_plate_started = time.time()
     non_plate_step = qa_run(ctx, [RT_TOOLS / "library_lock_non_plate.py", "lock",
                                   "--episode", ctx.episode,
                                   "--rights-basis", ctx.rights_basis,
-                                  "--report", p.identity / f"{ctx.episode}_NON_PLATE_LOCK.json"],
+                                  "--report", non_plate_report],
                             name="s3_qa_non_plate_library_lock")
     res.steps.append(non_plate_step)
     detail["non_plate_lock"] = qa_json(non_plate_step)
+    # 焚骨宴 E06 (box .11, 2026-12-07): a structured FAIL with many failure rows overflowed the 4 KB stdout tail,
+    # qa_json returned {} and the normal pre-S4 FAIL was labelled CRASHED.  The tool's report file written by
+    # this very run is the same summary.
+    if not detail["non_plate_lock"] and non_plate_step.get("exit_code") in (0, 2):
+        try:
+            if non_plate_report.is_file() and non_plate_report.stat().st_mtime >= non_plate_started - 1:
+                written = read_json(non_plate_report, {}) or {}
+                detail["non_plate_lock"] = {k: written.get(k) for k in
+                                            ("status", "locked_count", "failed_count", "failures")
+                                            if k in written}
+        except OSError:
+            pass
     # FAIL (exit 2) is the normal pre-S4 outcome — voice rows lock after S4.  A crash is not:
     # E10 (2026-09-29) the payload prep had failed silently (duplicate voice_id in the catalog),
     # the lock died on the missing payload file, no reused character was merged into the
@@ -5840,6 +5861,12 @@ def s3_qa(ctx: Ctx, res: StageResult, *, harvested_dir: Path) -> dict[str, Any]:
     plan_for_gate = read_json(p.identity_plan, {}) or {}
     plan_ids = {str(row.get("id")) for row in (plan_for_gate.get("new_asset_groups") or [])
                 if isinstance(row, dict) and row.get("id")}
+    # a character with no shot in this episode whose card the review rejected stays unlocked and does not gate S3
+    # (identity_qa_lock reports it as absent_not_locked; a character that IS in a shot still fails closed)
+    absent_ids = {str(a) for a in ((detail.get("lock") or {}).get("absent_not_locked") or [])}
+    if absent_ids:
+        plan_ids -= absent_ids
+        detail["absent_characters_not_gated"] = sorted(absent_ids)
     scoped = dict(full_req)
     scoped["assets"] = {}
     for category, rows in (full_req.get("assets") or {}).items():
