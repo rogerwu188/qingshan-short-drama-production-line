@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2741,
+  "file_count": 2743,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -849,7 +849,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/identity_qa_lock.py",
-      "sha256": "c13b9eb7b8b201628ee8e7ab54eef43a60af0c0b003f0e7b54829bafa5255aa5"
+      "sha256": "7aa924777b435be6992e02f41e68aa03fad33ab6fda3098c33565e15be45f8c7"
     },
     {
       "path": "lines/nalu/runtime/tools/ingest_yewujiang_source.py",
@@ -869,7 +869,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/library_lock_non_plate.py",
-      "sha256": "afd32a4404ca7517222d33661b1749e3e081c43c26ee66332737b09357bc0e49"
+      "sha256": "ad18eeae5bbd47c2be6715d7d658aedb24053e05ecfd4d12be62d6f0db89bfd5"
     },
     {
       "path": "lines/nalu/runtime/tools/llm_spend.py",
@@ -925,7 +925,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "b7c54684d8035d166efa0e549f06292f6591b7764737d0a1377ac9744d0b4222"
+      "sha256": "38863e3ddcc7e131b9ae1de1fe1ecc4154fc73e201c7ba74945976e42dc93b49"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -937,7 +937,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_common.py",
-      "sha256": "14609203dbed178b246af87b514a991b779b7051a428fb66e59fa273931354b0"
+      "sha256": "0508bd9314908a57b297d9eec7ee88009e572dbef6767ba961a50ca8f334ebab"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_defect_checklist.py",
@@ -9392,6 +9392,10 @@
       "sha256": "9db6c5d19e2948441cdad3e8953719f1c43f056c1d45c390d935a572260d0a6d"
     },
     {
+      "path": "tools/tests/test_non_plate_partial_review_acceptance.py",
+      "sha256": "de1e47a20544283ca1c745d46a853c22bde528fb7653849df8ebe91e9b2e1bfe"
+    },
+    {
       "path": "tools/tests/test_noncontact_sound.py",
       "sha256": "3ed87eb8880d5e36245ea121aab0d59316ca046e8d803254171d90615bab6cf6"
     },
@@ -9850,6 +9854,10 @@
     {
       "path": "tools/tests/test_s3_harvest_424_routing.py",
       "sha256": "3403a8346f3b4e6873eed847d22f3bf9d377506428b2b5dbcc8a4d86a34eea50"
+    },
+    {
+      "path": "tools/tests/test_s3_partial_review_history_and_absent.py",
+      "sha256": "e3a4e89426b4861df69547a14309be494dfdfa46d7099957448e089da813f2f3"
     },
     {
       "path": "tools/tests/test_s3_relay_client.py",

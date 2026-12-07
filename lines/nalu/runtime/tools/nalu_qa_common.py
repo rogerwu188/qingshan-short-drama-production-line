@@ -188,6 +188,40 @@ def canonical_sha256(value: Any) -> str:
                                   separators=(",", ":")))
 
 
+def characters_in_episode_shots(contract: Any) -> set[str] | None:
+    """Character ids that appear in at least one shot of a generation contract (cast, any field naming the id,
+    or a dialogue line prefixed with the character's name).  None when the contract has no readable shots: the
+    caller then treats every character as present (fail closed).  焚骨宴 E06 (box .11, 2026-12-07): 秋雁 / 晚翠
+    had identity cards and character entities but no shot, and their honest review REJECT stopped S3."""
+    if not isinstance(contract, dict):
+        return None
+    shots = contract.get("shots")
+    if not isinstance(shots, list) or not shots:
+        return None
+    entities = [e for e in contract.get("character_entities") or [] if isinstance(e, dict)
+                and e.get("character_id")]
+    ids = {str(e["character_id"]) for e in entities}
+    strings: set[str] = set()
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+        elif isinstance(node, str):
+            strings.add(node.strip())
+
+    walk(shots)
+    present = {cid for cid in ids if cid in strings}
+    for entity in entities:
+        name = str(entity.get("canonical_name") or entity.get("name") or "").strip()
+        if name and any(s.startswith((f"{name}：", f"{name}:")) for s in strings):
+            present.add(str(entity["character_id"]))
+    return present
+
+
 def read_json(path: Path | str, default: Any = None) -> Any:
     path = Path(path)
     if not path.is_file():

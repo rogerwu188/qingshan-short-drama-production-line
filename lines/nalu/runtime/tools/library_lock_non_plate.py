@@ -179,6 +179,8 @@ class Ctx:
         self.identity_reviews = self._identity_reviews()
         self.identity_review = self.identity_reviews[0] if self.identity_reviews else None
         self.machine_gates = load_json(self.machine_gates_path) if self.machine_gates_path.is_file() else {}
+        from nalu_qa_common import characters_in_episode_shots
+        self.present_characters = characters_in_episode_shots(self.contract)
 
     def _identity_reviews(self) -> list[dict[str, Any]]:
         """Every submitted identity review of this episode, newest first.  A later review may cover only
@@ -717,6 +719,11 @@ def run_lock(ctx: Ctx, report_path: Path, force: bool) -> dict[str, Any]:
                     # S4; before that the row is expected to be open and S3 never gates on it.
                     failure["expected_before_s4"] = True
                     failure["note"] = "VOICE_REFERENCE_PENDING_S4: normal before S4 (voices are generated at S4); not an S3 blocker"
+                owner = (new_row.get("specification") or {}).get("owner_character_id")
+                present = getattr(ctx, "present_characters", None)
+                if category == "wardrobe" and present is not None and owner and owner not in present:
+                    failure["absent_from_episode"] = True
+                    failure["note"] = "OWNER_NOT_IN_ANY_SHOT: the owner has no shot in this episode; not an S3 blocker"
                 failures.append(failure)
     ctx.library["updated_at"] = utc_now()
     write_json(ctx.library_path, ctx.library)
@@ -744,6 +751,19 @@ def run_lock(ctx: Ctx, report_path: Path, force: bool) -> dict[str, Any]:
     return report
 
 
+def compact_summary(report: dict[str, Any], report_path: Any) -> dict[str, Any]:
+    """One short stdout line: the pipeline reads a 4 KB stdout tail (焚骨宴 E06, box .11, 2026-12-07: the full
+    failure list of a normal pre-S4 FAIL overflowed it and S3 reported NON_PLATE_LIBRARY_LOCK_CRASHED).  The
+    full failures stay in the report file."""
+    summary = {k: report[k] for k in ("status", "locked_count", "failed_count")}
+    summary["failures"] = [{"category": f.get("category"), "asset_id": f.get("asset_id"),
+                            **({"expected_before_s4": True} if f.get("expected_before_s4") else {}),
+                            **({"absent_from_episode": True} if f.get("absent_from_episode") else {})}
+                           for f in report.get("failures") or []]
+    summary["report"] = str(report_path)
+    return summary
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -759,7 +779,7 @@ def main() -> int:
     except _media.MediaToolBlocked as exc:
         print(str(exc), file=sys.stderr)
         return 3
-    print(json.dumps({k: report[k] for k in ("status", "locked_count", "failed_count", "failures")}, ensure_ascii=False))
+    print(json.dumps(compact_summary(report, args.report), ensure_ascii=False, separators=(",", ":")))
     return 0 if report["status"] == "PASS" else 2
 
 
