@@ -12601,6 +12601,49 @@ def s6_q2_auto_redo(ctx: Ctx, review: dict[str, Any] | None = None) -> dict[str,
     return decision
 
 
+Q2_OILY_OWED_KEY = "q2_oily_owed"
+
+
+def s6_q2_record_oily_owed(ctx: Any, decision: dict[str, Any], review_path: Any) -> list[str]:
+    """Owner rule 2026-12-04 vs one redo per unit (焚骨宴 E06 VU-010 on device ...0301, 2026-12-07): a unit the Q2
+    reviewer judged 「油腻」 (skin_sheen) whose one S6 redo was already spent cannot be redone in S6 and must not be
+    accepted as is.  Record it in the wave state (``q2_oily_owed``, bound to the reviewed clip sha); the S7 final fix
+    round reads it (:func:`final_fix_s6_rows`) as a confirmed SKIN_SHEEN owner redo from its owner reserve.  S6 admits
+    the clip for assembly only (a Q2-scoped acceptance), the redo stays owed.  Returns the owed units; never raises."""
+    try:
+        rows = [r for r in (decision or {}).get("skipped") or []
+                if isinstance(r, dict) and "skin_sheen" in (r.get("failures") or [])
+                and r.get("reason") not in (None, _rev_no_change())]
+        if not rows or getattr(ctx, "dry", False):
+            return []
+        path = _wave_state_path(ctx)
+        state = read_json(path, {}) or {"schema": "nalu.s6_wave_state.v1", "waves": []}
+        owed = state.setdefault(Q2_OILY_OWED_KEY, {})
+        changed = False
+        for r in rows:
+            uid = str(r.get("unit_id") or "")
+            sha = sha256_file(ctx.p.video_media / f"{uid}.mp4") if uid else ""
+            if not sha:
+                continue
+            if (owed.get(uid) or {}).get("clip_sha256") != sha:
+                owed[uid] = {"unit_id": uid, "clip_sha256": sha, "reason": r.get("reason"),
+                             "failures": list(r.get("failures") or []), "review": str(review_path or ""),
+                             "recorded_at": now(), "recorded_by": TOOL_ID,
+                             "next": "S6 Q2-scoped acceptance for assembly only; S7 final fix round owner redo "
+                                     "(OILY_FACE) from the owner reserve, OWNER_REDO_UNFUNDED if not covered"}
+                changed = True
+        if changed:
+            write_json(path, state)
+        units = sorted(u for u in owed if u in {str(r.get("unit_id")) for r in rows})
+        for uid in units:
+            ctx.say(f"   S6.q2 {uid}: 油腻 redo owed to the S7 final fix round (S6 redo spent); admit for assembly "
+                    "with a Q2-scoped acceptance, the redo itself is never accepted")
+        return units
+    except Exception as exc:  # noqa: BLE001 - recording only
+        ctx.say(f"   S6.q2 oily-owed record failed ({type(exc).__name__})")
+        return []
+
+
 def s6_q2(ctx: Ctx, res: StageResult) -> dict[str, Any]:
     """D-7 — the ONLY route to downstream_status ADMITTED_FOR_ASSEMBLY.
 
@@ -12694,6 +12737,9 @@ def s6_q2(ctx: Ctx, res: StageResult) -> dict[str, Any]:
     # the same one engine redo per unit, within the episode headroom, before the admission is built
     vlm_redo = s6_q2_auto_redo(ctx, review=review)
     detail["vlm_auto_redo"] = vlm_redo
+    owed = s6_q2_record_oily_owed(ctx, vlm_redo, review_path)
+    if owed:
+        detail["oily_redo_owed_to_final_fix"] = owed
     if vlm_redo.get("status") == "PARKED_FOR_REDO":
         units = [row["unit_id"] for row in vlm_redo.get("selected") or []]
         ctx.say("-- S6.q2: engine redo (VLM plan failure, once per unit): " + ", ".join(units))
@@ -14801,6 +14847,11 @@ def final_fix_s6_rows(ctx: Any, checklist: dict[str, Any]) -> dict[str, Any]:
                 row["scene_chunk_captions_off"] = True
         if rows or out.get("s6_burn_unresolved"):
             out["s6_burn_unresolved"] = rows
+        # 焚骨宴 E06 VU-010 (2026-12-07): Q2 「油腻」 units whose S6 redo was spent -- owed to this round
+        owed = [dict(r) for r in ((state.get(Q2_OILY_OWED_KEY) or {}).values()) if isinstance(r, dict)
+                and r.get("unit_id") and sha256_file(ctx.p.video_media / f"{r['unit_id']}.mp4") == r.get("clip_sha256")]
+        if owed:
+            out["s6_q2_oily_owed"] = owed
     except Exception as exc:  # noqa: BLE001 - the list as it was
         out.setdefault("s6_rows_error", f"{type(exc).__name__}: {str(exc)[:160]}")
     return out

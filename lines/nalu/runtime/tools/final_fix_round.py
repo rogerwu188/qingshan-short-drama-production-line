@@ -709,6 +709,7 @@ def collect_findings(report: dict[str, Any] | None, checklist: dict[str, Any] | 
     out.extend(extra_speech_findings(checklist.get("extra_speech")))
     out.extend(processing_artifact_findings(checklist.get("processing_artifacts")))
     out.extend(sheen_measured_findings(checklist))
+    out.extend(q2_oily_owed_findings(checklist.get("s6_q2_oily_owed")))
     return out
 
 
@@ -719,6 +720,9 @@ STACKED_SOURCE = "S7_STACKED_SUBTITLE"
 PLAN_SOURCE = "GEMINI_PLAN_PARITY"
 SPEECH_SOURCE = "S7_ASR_SPEECH_PRECISION"
 PROCESSING_SOURCE = "S7_PROCESSING_MEASURE"
+#: an S6 Q2 reviewer saw 「油腻」 (skin_finish_natural FAIL) on a unit whose one S6 redo was already spent (焚骨宴 E06
+#: VU-010 on device ...0301, 2026-12-07): the redo is owed to the final fix round (owner reserve), never accepted
+Q2_OILY_SOURCE = "S6_Q2_OILY_OWED"
 #: a planned unit with no window in the release timeline: recorded (a redo cannot put it back into the cut)
 PLAN_NOT_IN_CUT = "PLAN_UNIT_NOT_IN_CUT"
 
@@ -796,13 +800,31 @@ def sheen_measured_findings(checklist: Any) -> list[dict[str, Any]]:
     return out
 
 
+def q2_oily_owed_findings(rows: Any) -> list[dict[str, Any]]:
+    """Units the S6 Q2 reviewer judged 「油腻」 (``skin_finish_natural`` FAIL) whose one S6 redo was already spent on
+    another failure (the must-check list's ``s6_q2_oily_owed``, from the S6 wave state, only while the reviewed take is
+    still the unit's clip).  S6 admits them for assembly; the owner rule (2026-12-04) owes the redo to this round:
+    SKIN_SHEEN P1, a trigger, an owner redo (OILY_FACE) planned from the owner reserve -- ``OWNER_REDO_UNFUNDED`` when
+    the money does not cover it, never accepted (焚骨宴 E06 VU-010 on device ...0301, 2026-12-07).  Pure."""
+    out, seen = [], set()
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or not row.get("unit_id") or str(row["unit_id"]) in seen:
+            continue
+        seen.add(str(row["unit_id"]))
+        out.append({"source": Q2_OILY_SOURCE, "item": "QA-SKIN-SHEEN-DRIFT", "kind_hint": "SKIN_SHEEN",
+                    "severity": "P1", "trigger": True, "unit_id": str(row["unit_id"]), "unit_level": True,
+                    "text": "S6 Q2 reviewer: oily / waxy face (skin_finish_natural FAIL); the unit's one S6 redo was "
+                            f"spent ({row.get('reason') or 'ALREADY_REDONE_ONCE'}) -- the 油腻 redo is owed here"})
+    return out
+
+
 #: model-burned text a reviewer saw change shape while shown (owner 2026-12-04: drifting / deformed subtitles are
 #: redone): deformed, garbled, flickering, ghosted, drifting
 _DEFORMED_TEXT = re.compile(r"形变|变形|扭曲|乱码|错位|串位|重影|闪烁|闪出|抖动|漂移|飘|跳字|多出字|笔画|"
                             r"garbl|deform|distort|warp|morph|flicker|jitter|drift|ghost", re.IGNORECASE)
 #: sources whose SKIN_SHEEN finding is a confirmed 「油腻」 (a person / Gemini looked at the picture)
 _SHEEN_CONFIRMING = ("QA_CHECKLIST_REVIEWER", "GEMINI_CONFIRMED", "REVIEW_PROBLEM", "REVIEW_HARD_FAIL",
-                     PROCESSING_SOURCE)
+                     PROCESSING_SOURCE, Q2_OILY_SOURCE)
 
 
 #: owner 2026-11-30 / 2026-12-06 (焚骨宴 E05 VU-004): text outside our subtitle band (signs, plaques, set dressing,
