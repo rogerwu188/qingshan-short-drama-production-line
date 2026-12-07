@@ -558,6 +558,13 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
         out.append("- 原著文件路径（只是抄进 CAST_PROPS `source` 块的字符串，原文已附在下面）："
                    + "；".join(f"第 {c} 章 {f}" for c, f in files))
     out.append("")
+    try:  # a ROAN order: the series bible + this episode's product + the live-room beat (SELL-DRAMA-2)
+        import roan_series_source as _rs  # noqa: PLC0415 -- same directory
+        roan_section = _rs.writer_section(runtime, ep)
+    except Exception:  # noqa: BLE001
+        roan_section = ""
+    if roan_section:
+        out += [roan_section.rstrip(), ""]
     if plan_section:
         out += [plan_section, ""]
     else:

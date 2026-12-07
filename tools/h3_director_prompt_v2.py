@@ -1644,7 +1644,7 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
     if stamped and all_locked and not lean:  # KO E05 2026-11-21: the set never moves with the actor
         negatives.append(FRAME_WOBBLE_NEVER)
     if _plain_props.active():  # SD-TEST-1 (ROAN 2026-12-03): no writing / brand marks on props and costumes
-        negatives.append(_plain_props.NEVER_EN)
+        negatives.append(_plain_props.never_en())
     negatives.append("music")
     if stamped and v1.anime_finish_applies(unit, plan, anime=anime, has_people=bool(subjects)):
         negatives.append(ANIME_FINISH_NEVER)  # anime skin / hair finish (line owner 2026-11-20, JA-01 E01)

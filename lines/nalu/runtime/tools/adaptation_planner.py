@@ -36,7 +36,9 @@ Commands (``$P lines/nalu/runtime/tools/adaptation_planner.py <cmd> --episode EP
 Switch: ``qingshan.json`` ``project.adaptation_planner`` true / false (env ``NALU_ADAPTATION_PLANNER`` on/off wins);
 default on for a BILI_V1 + SCREENPLAY_V1 series with source chapters on disk, off otherwise.  **A runtime with a ROAN
 job record (``series/ROAN_JOB.json``) is always off and stays script-faithful** (nalu-roan 2026-12-03: the customer's
-script, cast and dialogue carry the ad / host setup) -- no config or env turns it on there.
+script, cast and dialogue carry the ad / host setup) -- no config or env turns it on there.  A scriptless ROAN order
+(``drama_plan``, no customer script; SELL-DRAMA-2 2026-12-06) is the exception: the planner is on, its first run
+writes the series bible + every episode's outline as the source (``roan_series_source.py``), CANON fidelity.
 
 The HopsAPI key is read like the Opus writer's (env, engine .env, the line's provider file); never printed.
 """
@@ -196,10 +198,29 @@ def roan_job_present(runtime: Path | str | None) -> bool:
         return False
 
 
+def roan_generated(runtime: Path | str | None) -> bool:
+    """A scriptless ROAN order (SELL-DRAMA-2, 2026-12-06): the job record carries a ``drama_plan`` and no customer
+    script, so the series is written by roan_series_source.py and planned like any original series.  Never raises."""
+    if runtime is None or not roan_job_present(runtime):
+        return False
+    try:
+        import roan_series_source as _rs  # noqa: PLC0415 -- same directory
+        return _rs.generated(runtime)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def roan_script_faithful(runtime: Path | str | None) -> bool:
+    """A ROAN job WITH a customer script (#454 guard): the script is the story.  The gate is the script's presence:
+    a scriptless ROAN order (``drama_plan``) is generated instead (SELL-DRAMA-2)."""
+    return roan_job_present(runtime) and not roan_generated(runtime)
+
+
 def fidelity_mode(runtime: Path | str | None) -> str:
-    """SCRIPT_FAITHFUL on a ROAN runtime (the customer's script is the story), else CANON (owner 2026-12-02/03:
-    inventions are fine, only the series' own canon must hold).  Never raises."""
-    return SCRIPT_FAITHFUL if roan_job_present(runtime) else CANON
+    """SCRIPT_FAITHFUL on a ROAN runtime with a customer script (the customer's script is the story), else CANON
+    (owner 2026-12-02/03: inventions are fine, only the series' own canon must hold; a scriptless ROAN order is an
+    original series).  Never raises."""
+    return SCRIPT_FAITHFUL if roan_script_faithful(runtime) else CANON
 
 
 def _on_off(value: Any) -> bool | None:
@@ -229,6 +250,8 @@ def planner_enabled(runtime: Path, ep: str | None = None) -> tuple[bool, str]:
     """(on, reason).  ROAN job record -> always off.  Then env NALU_ADAPTATION_PLANNER > qingshan.json
     project.adaptation_planner > on for BILI_V1 + SCREENPLAY_V1.  No chapter files on disk -> off."""
     runtime = Path(runtime)
+    if roan_generated(runtime):  # SELL-DRAMA-2: the first ensure writes the series source (roan_series_source)
+        return True, "ON_ROAN_GENERATED_SERIES"
     if roan_job_present(runtime):
         return False, "ROAN_JOB_SCRIPT_FAITHFUL"
     explicit = _on_off(os.environ.get("NALU_ADAPTATION_PLANNER"))
@@ -704,6 +727,13 @@ def planner_user(engine: Path, runtime: Path, ep: str, plan: dict[str, Any], win
     _, _, meta = source_work(runtime)
     work = str(meta.get("work") or meta.get("title") or "")
     out = [f"# 改编规划材料：《{work}》 从 {ep} 起的 {n} 集" if work else f"# 改编规划材料：从 {ep} 起的 {n} 集", ""]
+    try:
+        import roan_series_source as _rs  # noqa: PLC0415 -- a scriptless ROAN series: its bible (SELL-DRAMA-2)
+        bible = _rs.planner_section(runtime)
+    except Exception:  # noqa: BLE001
+        bible = ""
+    if bible:
+        out += [bible, ""]
     out += ["## 一、系列正典（不能矛盾）", series_bible(engine, runtime, ep, plan), ""]
     out += ["## 二、全书梗概（每章一段；只用来知道故事往哪走、哪些高潮可以提前、哪里可以埋伏笔）",
             synopsis_text(runtime, focus_from=int(window.get("start") or 1)), ""]
@@ -916,6 +946,9 @@ def needs_rebuild(runtime: Path, ep: str, plan: dict[str, Any] | None = None) ->
         except Exception:  # noqa: BLE001
             pass
     left = sum(1 for e in entries if ep_num(e) >= ep_num(ep))
+    if plan.get("series_complete") and entries and max(ep_num(e) for e in entries) >= int(
+            plan.get("series_episodes") or 0):
+        return ""  # a generated ROAN series: every episode up to the finale is planned (SELL-DRAMA-2)
     if left <= int(setting("replan_when_left", int)):
         return f"PLAN_RUNNING_OUT:{left}"
     return ""
@@ -933,6 +966,11 @@ def build_plan(ep: str, *, engine: Path | None = None, runtime: Path | None = No
     key = api_key(engine, runtime)
     if not key:
         return {"status": "FAILED", "reason": "HOPSAPI_API_KEY_MISSING", "exit": EXIT_FAILED}
+    if roan_generated(runtime) and source_work(runtime)[1] is None:
+        # SELL-DRAMA-2: a scriptless ROAN order -- the series bible + every episode's outline become the source and
+        # the whole plan in one Opus call (roan_series_source.generate); later replans run the normal path below
+        import roan_series_source as _rs  # noqa: PLC0415
+        return _rs.generate(engine, runtime, ep, post=post, opus_post=opus_post, sleep=sleep)
     old = load_plan(runtime)
     probe = source_window(runtime, ep, old, max_chars=1)
     syn = build_synopsis(runtime, ep, engine=engine, key=key, post=post, sleep=sleep,
@@ -1127,7 +1165,7 @@ def canon_texts(runtime: Path | None, scripts: Path | None) -> list[str]:
     outlines, the series plan and the whole-novel synopsis.  [] on a ROAN runtime (script-faithful).  Never raises."""
     out: list[str] = []
     try:
-        if runtime is not None and roan_job_present(runtime):
+        if runtime is not None and roan_script_faithful(runtime):
             return []
         if scripts is not None and Path(scripts).is_dir():
             for pattern in ("SERIES_CARD.yaml", "E*_CAST_PROPS.yaml", "E*_OUTLINE.md"):

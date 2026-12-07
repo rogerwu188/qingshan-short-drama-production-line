@@ -1207,7 +1207,7 @@ def visual_culture_block(contract: dict[str, Any], *, exterior: bool = False, sh
         # sci-fi, modern) must not be told 禁欧洲 (holmes lab E01 2026-10-23)
         + ("" if str(contract.get("era_lock") or "").upper() == "AUTHORED_WORLD" else "禁欧洲、板甲、黑金。")
         # SD-TEST-1 (ROAN 2026-12-03): plain props -- no writing / brand marks on props and costumes (ROAN jobs)
-        + (_plain_props.KEYFRAME_ZH if _plain_props.active(_np.RUNTIME_ROOT) else ""),
+        + _plain_props.keyframe_zh(_np.RUNTIME_ROOT),
         # live-action skin finish (line owner 2026-11-24, KO E01 oily face); anime keeps its own texture line
         *([] if _render_style.is_anime(contract) else [_render_style.LIVE_SKIN_FINISH_ZH]),
         *([_render_style.live_skin_positive(shot_scale, "zh")] if people and not _render_style.is_anime(contract)
