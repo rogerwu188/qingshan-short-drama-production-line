@@ -16,7 +16,7 @@ SD-AD-3 behaviour; ROAN defines it as the end product).  The card follows
 ROAN's approved template (ARVIA evidence/sd/SD-AD-3/ad-template.html, 540x960 design units): the host's own photo
 (the cast member with ``is_host``; never anyone else) over the top 3/4, 「● 直播中」 + 「本剧主角 <host_name>」, one
 big line in the lead's voice, the purple roan.life / room-number bar, the product card (only with a sku), the small
-「打开 roan.life，输入房间号 <room_code>」 line.  No buttons, no "click".  A landscape (16:9) job gets the same blocks
+「打开 roan.life，输入房间号 <room_code>」 line (mid ad; the end ad: SD-END-CTA-1 below).  No "click".  A landscape (16:9) job gets the same blocks
 side by side.  The photo zooms in slowly (sub-pixel, 1.00 -> 1.035); everything else is still.
 
 Audio: no voice; the episode's BGM (``<EP>_bgm_stem_timeline.wav``, nearest window with music) ducked under the ad,
@@ -28,6 +28,15 @@ Bold) and sha256-pinned; every string is glyph-checked (text_glyphs.choose): a m
 nothing can draw is dropped -- never tofu.
 
 Never raises into delivery: any failure returns status FAILED (the cut is delivered without ads, ad_seconds 0).
+
+SD-END-CTA-1 (Stone-approved 2026-12-07): the END ad's lower block is the call to action -- the button
+「进直播间 领 $3 购物额度」 / "Watch live, claim $3" (never 了解更多 / Learn more), the room number + ``roan.life/<room>``
+panel and a QR code (qr_code.py, pure Python, error correction M, 4-module quiet zone, >= 22 % of the frame width)
+of ``https://roan.life/<room>?src=drama&quote_id=<payload.quote_id>&ep=<NN>&placement=end`` (percent-encoded; no
+quote_id -> that parameter is left out).  It sits below the headline / subtitle slot (portrait) or right of the host
+column (landscape), so the host's face stays clear, in the static card and the voice-over ad alike.  The rendered
+card is decoded back (OpenCV) into the record's ``cta``.  The voice-over take key leaves the CTA out, so the new
+card never re-buys an H3 take.
 
 SD-AD-4 (owner-approved 2026-12-04, ``ad.ad_version`` >= 2 and the placement has a ``lines[kind]``): the ad is the
 host speaking the line to camera, one MiniMax-H3 OmniVideo call per ad through HopsAPI (image ref = the is_host
@@ -79,6 +88,13 @@ ACCENT = (196, 181, 253)        # #C4B5FD
 LIVE = (239, 59, 90)            # #EF3B5A
 PAGE = (11, 9, 18)              # #0b0912 (template page)
 
+# SD-END-CTA-1 (Stone-approved 2026-12-07, ROAN's copy): the end ad's call to action + a QR code of the room link
+CTA_ZH = "进直播间 领 $3 购物额度"
+CTA_EN = "Watch live, claim $3"
+CTA_VERSION = 1
+CTA_HOST = "https://roan.life/"
+QUOTE_RE = re.compile(r"[A-Za-z0-9_.:-]{4,80}")
+
 FONT_DIR = ENGINE / "assets" / "fonts" / "ad"
 #: weight -> (file, sha256 pin)
 FONTS = {
@@ -114,6 +130,7 @@ def copy_for(language: str, kind: str, episode: int, last: bool, title: str, hos
         if kind == "end":
             out["episode"] = f"《{title}》第 {episode} 集 · {'全剧完' if last else '未完待续'}" if title else \
                 f"第 {episode} 集 · {'全剧完' if last else '未完待续'}"
+            out.update(cta=CTA_ZH, scan="扫码进直播间")
     else:
         out = {"tag": "Ad", "timer": "5s · Back to the story" if kind == "mid" else "5s",
                "live": "● LIVE", "who": f"Starring {host_name}".strip() if host_name else "Starring in this drama",
@@ -129,7 +146,10 @@ def copy_for(language: str, kind: str, episode: int, last: bool, title: str, hos
         if kind == "end":
             tail = "The end" if last else "To be continued"
             out["episode"] = f"{title} · Episode {episode} · {tail}" if title else f"Episode {episode} · {tail}"
+            out.update(cta=CTA_EN, scan="Scan to watch live")
     out.update(url="roan.life", room=room_code, sku=sku_name or "")
+    if kind == "end":  # SD-END-CTA-1: the room's own address under the room number
+        out["link"] = f"roan.life/{room_code}"
     if seconds:  # SD-AD-4: the timer shows the voice-over ad's real length
         out["timer"] = re.sub(r"^5s", f"{int(round(seconds))}s", out["timer"])
     return out
@@ -321,7 +341,7 @@ def _open_image(path: Path):
 
 
 def render_card(texts: dict[str, str], photo: Path, sku_image: Path | None, width: int, height: int, *, kind: str,
-                language: str, progress: float) -> dict[str, Any]:
+                language: str, progress: float, qr_url: str | None = None) -> dict[str, Any]:
     """The card as two layers: ``base`` (page + the host photo box, RGB), ``box`` (the photo rectangle on the frame)
     and ``overlay`` (shade + every text / panel, RGBA); ``still`` is them composited.  Never draws tofu."""
     from PIL import Image  # noqa: PLC0415
@@ -395,69 +415,49 @@ def render_card(texts: dict[str, str], photo: Path, sku_image: Path | None, widt
         cv.put(l1, cv.X(left), cv.baseline(g["hl_y"], line_h, l1[1]), (255, 255, 255, 255), shadow=(2, 14, 140))
     if l2:
         cv.put(l2, cv.X(left), cv.baseline(g["hl_y"] + line_h, line_h, l2[1]), (*ACCENT, 255), shadow=(2, 14, 140))
-    # the purple roan.life / room bar
-    big = g["code_big"]
-    code_h = 18 + 17 * 1.5 + 2 + big + 18
-    y0 = g["code_y"]
-    bar = Image.new("RGBA", (cv.X(right) - cv.X(left), cv.Y(y0 + code_h) - cv.Y(y0)))
-    grad = _gradient(bar.width, bar.height, [(0.0, (*PRIMARY, .35)), (1.0, (*PRIMARY, .12))], vertical=False)
-    from PIL import ImageDraw  # noqa: PLC0415
-    mask = Image.new("L", bar.size, 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, bar.width - 1, bar.height - 1), radius=cv.P(20), fill=255)
-    bar.paste(grad, (0, 0), mask)
-    full = cv.blank()
-    full.paste(bar, (cv.X(left), cv.Y(y0)), bar)
-    cv.comp(full)
-    cv.rrect((cv.X(left), cv.Y(y0), cv.X(right), cv.Y(y0 + code_h)), cv.P(20), None, outline=(*ACCENT, 115), width=1)
-    half = (span - 44) / 2
-    ul = cv.prepare(texts["url_label"], "regular", 17, half, "url_label")
-    rl = cv.prepare(texts["room_label"], "regular", 17, half, "room_label")
-    url = cv.prepare(texts["url"], "grotesk", big, span * 0.62, "url", min_ratio=0.7, tracking=-1)
-    room_w = span - 44 - (cv.text_width(url[0], url[1], -1) / cv.s if url else 0) - 16
-    room = cv.prepare(texts["room"], "grotesk", big, room_w, "room", min_ratio=0.45, tracking=2)
-    small_top = y0 + 18
-    big_top = small_top + 17 * 1.5 + 2
-    if ul:
-        cv.put(ul, cv.X(left + 22), cv.baseline(small_top, 17 * 1.5, ul[1]), (214, 204, 255, 255))
-    if rl:
-        cv.put(rl, cv.X(right - 22), cv.baseline(small_top, 17 * 1.5, rl[1]), (214, 204, 255, 255), anchor="rs")
-    if url:
-        cv.put(url, cv.X(left + 22), cv.baseline(big_top, big, url[1]), (255, 255, 255, 255), tracking=-1)
-    if room:
-        cv.put(room, cv.X(right - 22), cv.baseline(big_top + (big - room[2]), room[2], room[1]),
-               (255, 255, 255, 255), anchor="rs", tracking=2)
-    # the product card (only with a sku)
-    if texts.get("sku"):
-        py = g["prod_y"]
-        cv.rrect((cv.X(left), cv.Y(py), cv.X(right), cv.Y(py + 108)), cv.P(16), (255, 255, 255, 255))
-        ix = left + 12
-        text_x = ix
-        if sku_image is not None:
-            cv.rrect((cv.X(ix), cv.Y(py + 12), cv.X(ix + 84), cv.Y(py + 96)), cv.P(10), (246, 242, 248, 255))
-            try:
-                im = _open_image(sku_image)
-                side = cv.P(84 * 0.9)
-                im.thumbnail((side, side), Image.LANCZOS)
-                layer = cv.blank()
-                layer.paste(im, (cv.X(ix + 42) - im.width // 2, cv.Y(py + 54) - im.height // 2), im)
-                cv.comp(layer)
-            except Exception as exc:  # noqa: BLE001 -- the card keeps its name line
-                cv.warnings.append(f"AD_SKU_IMAGE_UNREADABLE:{type(exc).__name__}")
-            text_x = ix + 84 + 16
-        tw = right - 12 - text_x
-        pt = cv.prepare(texts["sku"], "bold", 24, tw, "sku_name", min_ratio=0.75)
-        pp = cv.prepare(texts["sku_sub"], "regular", 17, tw, "sku_sub", min_ratio=0.8)
-        block = 24 * 1.5 + 4 + 17 * 1.5
-        top = py + (108 - block) / 2
-        if pt:
-            cv.put(pt, cv.X(text_x), cv.baseline(top, 24 * 1.5, pt[1]), (27, 21, 48, 255))
-        if pp:
-            cv.put(pp, cv.X(text_x), cv.baseline(top + 24 * 1.5 + 4, 17 * 1.5, pp[1]), (107, 98, 144, 255))
-    # the small line at the bottom
-    foot = cv.prepare(texts["foot"], "regular", 18, span if landscape else 500, "foot")
-    if foot:
-        cx = cv.X((left + right) / 2 if landscape else 270)
-        cv.put(foot, cx, cv.baseline(g["foot_y"], 27, foot[1]), (169, 159, 208, 255), anchor="ms")
+    qr_info: dict[str, Any] | None = None
+    if kind == "end" and texts.get("cta"):  # SD-END-CTA-1: QR + room + link + the $3 button
+        qr_info = end_cta_block(cv, texts, sku_image, qr_url, landscape)
+    else:
+        # the purple roan.life / room bar
+        big = g["code_big"]
+        code_h = 18 + 17 * 1.5 + 2 + big + 18
+        y0 = g["code_y"]
+        bar = Image.new("RGBA", (cv.X(right) - cv.X(left), cv.Y(y0 + code_h) - cv.Y(y0)))
+        grad = _gradient(bar.width, bar.height, [(0.0, (*PRIMARY, .35)), (1.0, (*PRIMARY, .12))], vertical=False)
+        from PIL import ImageDraw  # noqa: PLC0415
+        mask = Image.new("L", bar.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, bar.width - 1, bar.height - 1), radius=cv.P(20), fill=255)
+        bar.paste(grad, (0, 0), mask)
+        full = cv.blank()
+        full.paste(bar, (cv.X(left), cv.Y(y0)), bar)
+        cv.comp(full)
+        cv.rrect((cv.X(left), cv.Y(y0), cv.X(right), cv.Y(y0 + code_h)), cv.P(20), None, outline=(*ACCENT, 115), width=1)
+        half = (span - 44) / 2
+        ul = cv.prepare(texts["url_label"], "regular", 17, half, "url_label")
+        rl = cv.prepare(texts["room_label"], "regular", 17, half, "room_label")
+        url = cv.prepare(texts["url"], "grotesk", big, span * 0.62, "url", min_ratio=0.7, tracking=-1)
+        room_w = span - 44 - (cv.text_width(url[0], url[1], -1) / cv.s if url else 0) - 16
+        room = cv.prepare(texts["room"], "grotesk", big, room_w, "room", min_ratio=0.45, tracking=2)
+        small_top = y0 + 18
+        big_top = small_top + 17 * 1.5 + 2
+        if ul:
+            cv.put(ul, cv.X(left + 22), cv.baseline(small_top, 17 * 1.5, ul[1]), (214, 204, 255, 255))
+        if rl:
+            cv.put(rl, cv.X(right - 22), cv.baseline(small_top, 17 * 1.5, rl[1]), (214, 204, 255, 255), anchor="rs")
+        if url:
+            cv.put(url, cv.X(left + 22), cv.baseline(big_top, big, url[1]), (255, 255, 255, 255), tracking=-1)
+        if room:
+            cv.put(room, cv.X(right - 22), cv.baseline(big_top + (big - room[2]), room[2], room[1]),
+                   (255, 255, 255, 255), anchor="rs", tracking=2)
+        # the product card (only with a sku)
+        if texts.get("sku"):
+            product_card(cv, texts, sku_image, left, right, g["prod_y"], 108)
+        # the small line at the bottom
+        foot = cv.prepare(texts["foot"], "regular", 18, span if landscape else 500, "foot")
+        if foot:
+            cx = cv.X((left + right) / 2 if landscape else 270)
+            cv.put(foot, cx, cv.baseline(g["foot_y"], 27, foot[1]), (169, 159, 208, 255), anchor="ms")
     # the progress bar: story so far (dim) + this ad (bright)
     bh = max(2, cv.P(7))
     from PIL import ImageDraw as _D  # noqa: PLC0415
@@ -470,7 +470,136 @@ def render_card(texts: dict[str, str], photo: Path, sku_image: Path | None, widt
     cv.comp(bl)
     still = Image.alpha_composite(base.convert("RGBA"), cv.layer).convert("RGB")
     return {"base": base, "box": box, "overlay": cv.layer, "still": still, "warnings": cv.warnings,
-            "lines": cv.drawn}
+            "lines": cv.drawn, "qr": qr_info}
+
+
+def product_card(cv: "Canvas", texts: dict[str, str], sku_image: Path | None, left: float, right: float, py: float,
+                 ph: float) -> None:
+    """The white product card (image + name + the small line), ``ph`` design units tall at ``py``."""
+    from PIL import Image  # noqa: PLC0415
+    cv.rrect((cv.X(left), cv.Y(py), cv.X(right), cv.Y(py + ph)), cv.P(16), (255, 255, 255, 255))
+    ix = left + 12
+    text_x = ix
+    side_u = ph - 24
+    if sku_image is not None:
+        cv.rrect((cv.X(ix), cv.Y(py + 12), cv.X(ix + side_u), cv.Y(py + 12 + side_u)), cv.P(10), (246, 242, 248, 255))
+        try:
+            im = _open_image(sku_image)
+            side = cv.P(side_u * 0.9)
+            im.thumbnail((side, side), Image.LANCZOS)
+            layer = cv.blank()
+            layer.paste(im, (cv.X(ix + side_u / 2) - im.width // 2, cv.Y(py + ph / 2) - im.height // 2), im)
+            cv.comp(layer)
+        except Exception as exc:  # noqa: BLE001 -- the card keeps its name line
+            cv.warnings.append(f"AD_SKU_IMAGE_UNREADABLE:{type(exc).__name__}")
+        text_x = ix + side_u + 16
+    tw = right - 12 - text_x
+    pt = cv.prepare(texts["sku"], "bold", 24, tw, "sku_name", min_ratio=0.75)
+    pp = cv.prepare(texts["sku_sub"], "regular", 17, tw, "sku_sub", min_ratio=0.8)
+    block = 24 * 1.5 + 4 + 17 * 1.5
+    top = py + (ph - block) / 2
+    if pt:
+        cv.put(pt, cv.X(text_x), cv.baseline(top, 24 * 1.5, pt[1]), (27, 21, 48, 255))
+    if pp:
+        cv.put(pp, cv.X(text_x), cv.baseline(top + 24 * 1.5 + 4, 17 * 1.5, pp[1]), (107, 98, 144, 255))
+
+
+def cta_url(room_code: str, quote_id: str | None, episode: int) -> str:
+    """SD-END-CTA-1 landing link: ``https://roan.life/<room>?src=drama&quote_id=<q>&ep=<NN>&placement=end``
+    (keys as AD-STATS-1); no quote_id -> the parameter is left out.  Every value is percent-encoded."""
+    from urllib.parse import quote, urlencode  # noqa: PLC0415
+    params = [("src", "drama")]
+    q = str(quote_id or "").strip()
+    if q:
+        params.append(("quote_id", q))
+    params += [("ep", f"{int(episode):02d}"), ("placement", "end")]
+    return CTA_HOST + quote(str(room_code), safe="") + "?" + urlencode(params, quote_via=quote, safe="")
+
+
+#: QR tile side in design units: >= 22 % of the frame width with the quiet zone (phone filming another screen)
+QR_UNITS = {"portrait": 168, "landscape": 216}
+
+
+def end_cta_block(cv: "Canvas", texts: dict[str, str], sku_image: Path | None, qr_url: str | None,
+                  landscape: bool) -> dict[str, Any] | None:
+    """SD-END-CTA-1, the end ad's lower block (below the headline / subtitle slot, so the host's face stays clear):
+    the QR tile (error correction M, 4-module quiet zone, whole-pixel modules), the room number + roan.life/<room>
+    panel beside it, the 「进直播间 领 $3 购物额度」 / "Watch live, claim $3" button, the product card when there is
+    a sku.  No qr_url -> the panel takes the full width and there is no code.  Returns the QR's frame box."""
+    from PIL import Image, ImageDraw  # noqa: PLC0415
+    import qr_code  # noqa: PLC0415 -- same directory, pure Python
+    if landscape:
+        left, right, top = 440.0, 930.0, 244.0
+        qside = QR_UNITS["landscape"]
+        btn_y, btn_h, btn_size = 470.0, 56.0, 26
+        prod = (top + 144, qside - 144) if texts.get("sku") else None   # under the room panel, beside the code
+    else:
+        left, right, top = 30.0, 510.0, 584.0
+        qside = QR_UNITS["portrait"]
+        btn_y, btn_h, btn_size = top + qside + 16, 64.0, 28
+        prod = (btn_y + btn_h + 12, 96.0) if texts.get("sku") else None
+    info: dict[str, Any] | None = None
+    col_l = left
+    if qr_url:
+        x0, y0 = cv.X(right - qside), cv.Y(top)
+        side = cv.X(right) - x0
+        try:
+            code = qr_code.image(qr_url, side, "M", quiet=4)
+            mods = len(qr_code.matrix(qr_url, "M"))
+            tile = cv.blank()
+            mask = Image.new("L", (side, side), 0)
+            ImageDraw.Draw(mask).rounded_rectangle((0, 0, side - 1, side - 1), radius=cv.P(10), fill=255)
+            tile.paste(Image.merge("RGBA", (code, code, code, Image.new("L", code.size, 255))), (x0, y0), mask)
+            cv.comp(tile)
+            info = {"url": qr_url, "box": [x0, y0, x0 + side, y0 + side], "modules": mods,
+                    "module_px": side // (mods + 8), "width_ratio": round(side / cv.W, 3), "ecl": "M"}
+            right_info = right - qside - 16
+        except Exception as exc:  # noqa: BLE001 -- the card keeps room + link
+            cv.warnings.append(f"AD_QR_FAILED:{type(exc).__name__}:{str(exc)[:60]}")
+            right_info = right
+    else:
+        right_info = right
+    # the room panel: 房间号 / Room, the big number, roan.life/<room>, the scan hint
+    panel_h = (prod[0] - 10 - top) if (landscape and prod) else qside
+    bar = Image.new("RGBA", (cv.X(right_info) - cv.X(col_l), cv.Y(top + panel_h) - cv.Y(top)))
+    grad = _gradient(bar.width, bar.height, [(0.0, (*PRIMARY, .40)), (1.0, (*PRIMARY, .14))], vertical=False)
+    pm = Image.new("L", bar.size, 0)
+    ImageDraw.Draw(pm).rounded_rectangle((0, 0, bar.width - 1, bar.height - 1), radius=cv.P(18), fill=255)
+    bar.paste(grad, (0, 0), pm)
+    full = cv.blank()
+    full.paste(bar, (cv.X(col_l), cv.Y(top)), bar)
+    cv.comp(full)
+    cv.rrect((cv.X(col_l), cv.Y(top), cv.X(right_info), cv.Y(top + panel_h)), cv.P(18), None,
+             outline=(*ACCENT, 115), width=1)
+    inner = right_info - col_l - 36
+    big = 50 if landscape else 58
+    y = top + (12 if landscape else 18)
+    rl = cv.prepare(texts["room_label"], "regular", 17, inner, "room_label")
+    if rl:
+        cv.put(rl, cv.X(col_l + 18), cv.baseline(y, 17 * 1.5, rl[1]), (214, 204, 255, 255))
+    y += 17 * 1.5 + 2
+    room = cv.prepare(texts["room"], "grotesk", big, inner, "room", min_ratio=0.45, tracking=2)
+    if room:
+        cv.put(room, cv.X(col_l + 18), cv.baseline(y + (big - room[2]), room[2], room[1]), (255, 255, 255, 255),
+               tracking=2)
+    y += big + 6
+    link = cv.prepare(texts.get("link") or "", "grotesk", 24, inner, "link", min_ratio=0.6)
+    if link:
+        cv.put(link, cv.X(col_l + 18), cv.baseline(y, 30, link[1]), (*ACCENT, 255))
+    y += 30 + 4
+    if qr_url and info and not (landscape and prod) and y + 24 <= top + panel_h:
+        hint = cv.prepare(texts.get("scan") or "", "regular", 16, inner, "scan")
+        if hint:
+            cv.put(hint, cv.X(col_l + 18), cv.baseline(y, 24, hint[1]), (190, 180, 230, 255))
+    if prod:
+        product_card(cv, texts, sku_image, col_l if landscape else left, right_info if landscape else right,
+                     prod[0], prod[1])
+    # the button: one line, bold, white on the live red
+    cta = cv.prepare(texts["cta"], "black", btn_size, right - left - 48, "cta", min_ratio=0.7)
+    cv.rrect((cv.X(left), cv.Y(btn_y), cv.X(right), cv.Y(btn_y + btn_h)), cv.P(btn_h / 2), (*LIVE, 255))
+    if cta:
+        cv.put(cta, cv.X((left + right) / 2), cv.baseline(btn_y, btn_h, cta[1]), (255, 255, 255, 255), anchor="ms")
+    return info
 
 
 def frames(card: dict[str, Any], count: int):
@@ -1329,13 +1458,51 @@ def spec_hash(seg: dict[str, Any], extra: dict[str, Any]) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
+def quote_id(job: dict[str, Any]) -> str | None:
+    """The order's quote_id (payload.quote_id, SD-END-CTA-1) when well-formed, else None (the link omits it)."""
+    q = str(job.get("quote_id") or "").strip()
+    return q if QUOTE_RE.fullmatch(q) else None
+
+
 def _spec(job: dict[str, Any], ep: str, seg: dict[str, Any]) -> tuple[str, int, bool, str, str]:
     import roan_job  # noqa: PLC0415
     n = roan_job.ep_number(ep)
     last = n >= int(job.get("episodes") or 0)
     title = str(job.get("display_title") or job.get("title") or "")
     language = str(job.get("language") or "zh")
-    return spec_hash(seg, {"title": title, "last": last, "language": language, "n": n}), n, last, title, language
+    extra = {"title": title, "last": last, "language": language, "n": n}
+    if "end" in seg.get("placements", []):  # SD-END-CTA-1: a new card for the end ad (the H3 takes are kept)
+        extra["cta"] = {"v": CTA_VERSION, "url": cta_url(seg["room_code"], quote_id(job), n)}
+    return spec_hash(seg, extra), n, last, title, language
+
+
+def voice_key(job: dict[str, Any], ep: str, seg: dict[str, Any]) -> str:
+    """The SD-AD-4 take key: the ad spec without the end card's CTA, so a card change never re-buys a take."""
+    import roan_job  # noqa: PLC0415
+    n = roan_job.ep_number(ep)
+    return spec_hash(seg, {"title": str(job.get("display_title") or job.get("title") or ""),
+                           "last": n >= int(job.get("episodes") or 0), "language": str(job.get("language") or "zh"),
+                           "n": n})
+
+
+def qr_check(still: Any, box: list[int] | None) -> str | None:
+    """The text OpenCV decodes from the QR on a rendered frame (the classic detector, then the ArUco-based one; None:
+    nothing decoded / no OpenCV on this host)."""
+    try:
+        import cv2  # noqa: PLC0415
+        import numpy as np  # noqa: PLC0415
+        img = np.array(still.convert("RGB"))[:, :, ::-1]
+        if box:
+            m = max(8, (box[2] - box[0]) // 8)
+            img = img[max(0, box[1] - m):box[3] + m, max(0, box[0] - m):box[2] + m]
+        img = np.ascontiguousarray(img)
+        for make in (cv2.QRCodeDetector, getattr(cv2, "QRCodeDetectorAruco", None)):
+            text = make().detectAndDecode(img)[0] if make else ""
+            if text:
+                return text
+        return None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _reuse(prev: dict[str, Any], source_sha: str, key: str) -> dict[str, Any] | None:
@@ -1425,7 +1592,7 @@ def render(cp: Any, job: dict[str, Any], ep: str, cut: Path, *, opener: Any = No
         voiced: dict[str, dict[str, Any]] = {}
         if any(ad_line(seg, k) for k in seg["placements"]):  # SD-AD-4: the host speaks the line (H3)
             try:
-                voiced = voice_ads(cp, job, ep, seg, work, key, rec, hv=h3, sleep=sleep)
+                voiced = voice_ads(cp, job, ep, seg, work, voice_key(job, ep, seg), rec, hv=h3, sleep=sleep)
             except Exception as exc:  # noqa: BLE001 -- static cards instead
                 voiced = {k: {"fallback": f"AD_VOICE_FAILED:{type(exc).__name__}:{str(exc)[:80]}"}
                           for k in seg["placements"] if ad_line(seg, k)}
@@ -1448,9 +1615,19 @@ def render(cp: Any, job: dict[str, Any], ep: str, cut: Path, *, opener: Any = No
             if seconds:  # the subtitles take the headline slot
                 texts.update(hl1="", hl2="")
             progress = (mid_plan / story_end) if kind == "mid" else 0.96
+            qr_url = cta_url(seg["room_code"], quote_id(job), n) if kind == "end" else None
             card = render_card(texts, photo, sku_path, media["width"], media["height"], kind=kind,
-                               language=language, progress=progress)
+                               language=language, progress=progress, qr_url=qr_url)
             card["still"].save(work / f"{ep}_ad_{kind}.png")
+            if kind == "end":  # SD-END-CTA-1: the code must read back as the link
+                qr = card.get("qr") or {}
+                decoded = qr_check(card["still"], qr.get("box")) if qr else None
+                rec["cta"] = {"text": texts.get("cta"), "link": texts.get("link"), "url": qr_url,
+                              "quote_id": quote_id(job), "qr": qr or None, "decoded": decoded}
+                if not qr:
+                    rec["warnings"].append("AD_CTA_NO_QR")
+                elif decoded is not None and decoded != qr_url:
+                    rec["warnings"].append("AD_CTA_QR_MISMATCH")
             rec["warnings"] += card["warnings"]
             texts_by_kind[kind] = {"texts": texts, "lines": card["lines"]}
             near = mid_plan if kind == "mid" else story_end

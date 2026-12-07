@@ -191,12 +191,16 @@ def cast_extras(m: dict[str, Any]) -> dict[str, Any]:
 
 
 def order_extras(payload: dict[str, Any]) -> dict[str, Any]:
-    """Recorded, optional order fields: theme, purpose (e.g. host_ip), ai_casting_for_rest, ad (SD-AD-2/3: the ad
-    segments roan_ad.py splices into each delivered episode that ``ad.segments_by_episode`` lists)."""
+    """Recorded, optional order fields: theme, purpose (e.g. host_ip), quote_id (SD-END-CTA-1), ai_casting_for_rest,
+    ad (SD-AD-2/3: the ad segments roan_ad.py splices into each delivered episode that ``ad.segments_by_episode``
+    lists)."""
     out: dict[str, Any] = {}
     for key in ("theme", "purpose"):
         if _short(payload.get(key), 80):
             out[key] = _short(payload.get(key), 80)
+    quote = str(payload.get("quote_id") or "").strip()
+    if re.fullmatch(r"[A-Za-z0-9_.:-]{4,80}", quote):  # SD-END-CTA-1: the end ad's QR link carries it
+        out["quote_id"] = quote
     if isinstance(payload.get("ai_casting_for_rest"), bool):
         out["ai_casting_for_rest"] = payload["ai_casting_for_rest"]
     if isinstance(payload.get("ad"), dict):
