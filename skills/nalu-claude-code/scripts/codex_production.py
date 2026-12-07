@@ -125,6 +125,13 @@ CODEX_ADAPTER = """
 - 记订单时 `--recorded-by codex`（不要写 claude-code）。
 - **密钥硬规则**：绝不读取或打印 `.env`/`.env.*`、`credentials/` 下文件、`*.key`/`*.pem`、`~/.codex`、`~/.claude`、`~/.ssh`；不跑 `env`/`printenv`/`set`/`export -p`/`echo $..._API_KEY`，不把 key 写进日志、报告或 NALU_STATUS。要确认 key 在不在只用 `./lines/nalu/runtime/tools/paid_stage.sh --check <EP>`（只报有/无）。付费只走 `paid_stage.sh`（它自己读 `.env`）。
 - 必须在 `$NALU_ENGINE_ROOT` 下执行。
+- 仓库根的 `AGENTS.md` 不加载给你（那是部署/编排代理的文档，有些已过时，和本合同冲突时一律以本合同为准）；不要去读它。
+  其中与你有关的规则只有这几条，已写在这里：身份/关键帧审核里侧脸、背影低分**不能单独**触发付费重做（人物参考与验收细则
+  `docs/knowledge/IDENTITY_REFERENCE_POSE_AND_ACCEPTANCE.md`，需要时 `rg` 取段）；线主已明确接受的图保留原 sha 与原测量记录；
+  提供方上游超时且账单有扣费却没有 task_id（`CHARGE_STATE_UNRESOLVED_BATCH`）时绝不手动重发，只用 `paid_stage.sh` 重跑（事务存储会对账），仍解不开就写代码阻塞报告、按 §6 报 BLOCKED。
+- **工具输出有上限**：单次命令输出超过约 {cap} token 会被截掉中间（看到 `tokens truncated` 字样就是被截了）。
+  可能很长的命令（读日志、`jq` 大对象、`ls` 目录、读代码/提示词）用 `$S/cap.sh <命令…>` 包一下：它只回显开头和结尾，
+  完整输出存到磁盘并给出路径，之后用 `rg -n` / `sed -n 'A,Bp'` 按需取。不要为了「看全」把同一份大输出再打一遍。
 - 本轮最后一条消息的最后一行必须是合同 §6 的 `NALU_STATUS: {...}`（单行 JSON）。
 """
 
@@ -330,7 +337,7 @@ def launch_reviewer(episode: str) -> dict[str, Any]:
                                      gemini=Path(gemini["path"]) if gemini.get("status") == "OK" else None),
                      encoding="utf-8")
     argv = [exe, "exec", "--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check",
-            "-m", REVIEWER_MODEL, "-o", str(last), *cache_relay_args(), "-"]
+            "-m", REVIEWER_MODEL, "-o", str(last), *cache_relay_args(), "-c", "project_doc_max_bytes=0", "-"]
     with open(log, "w", encoding="utf-8") as out, open(pfile, encoding="utf-8") as stdin:
         proc = subprocess.Popen(with_follow_up_tick(argv), cwd=engine, stdout=out, stderr=subprocess.DEVNULL,
                                 stdin=stdin, env=env, start_new_session=True)
@@ -495,7 +502,7 @@ def launch_script_reviewer(episode: str) -> dict[str, Any]:
     pfile, log, last = d / f"review_{ts}.prompt.md", d / f"review_{ts}.jsonl", d / f"review_{ts}.last.txt"
     pfile.write_text(prompt, encoding="utf-8")
     argv = [exe, "exec", "--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check",
-            "-m", REVIEWER_MODEL, "-o", str(last), *cache_relay_args(), "-"]
+            "-m", REVIEWER_MODEL, "-o", str(last), *cache_relay_args(), "-c", "project_doc_max_bytes=0", "-"]
     with open(log, "w", encoding="utf-8") as out, open(pfile, encoding="utf-8") as stdin:
         proc = subprocess.Popen(with_follow_up_tick(argv), cwd=engine, stdout=out, stderr=subprocess.DEVNULL,
                                 stdin=stdin, env=env, start_new_session=True)
@@ -741,6 +748,7 @@ def runner(episode: str, log: str, last: str, argv_json: str) -> int:
     argv = json.loads(argv_json)
     env = codex_env() or dict(os.environ)
     engine, _ = roots()
+    began = time.time()
     with open(log, "a", encoding="utf-8") as out:
         rc = subprocess.call(argv, cwd=engine, stdout=out, stderr=subprocess.DEVNULL, env=env,
                              stdin=subprocess.DEVNULL)
@@ -776,8 +784,90 @@ def runner(episode: str, log: str, last: str, argv_json: str) -> int:
         s["codex_thread_id"] = thread_id
         s["session_id"] = thread_id
         write_json(d / "session.json", s)
+    record_wakeup(episode, log, thread_id, began)
     spawn_follow_up_tick()   # the turn ended: the tick decides now instead of at the next 3-min cron
     return rc
+
+
+# ------------------------------------------------------------------------- per-wake-up context accounting
+# Owner 2026-12-07: make the context slimming measurable.  After every producer turn the runner appends one row to
+# claude_code/<EP>/wakeups.jsonl from Codex's own rollout (per model request: input / cached / output tokens), and
+# every stop the heartbeat answers without waking Codex goes to heartbeat_handled.jsonl; llm_spend.py sums both.
+WAKEUPS = "wakeups.jsonl"
+HEARTBEAT_HANDLED = "heartbeat_handled.jsonl"
+
+
+def _rollout_files(thread_id: str) -> list[Path]:
+    if not thread_id or not re.fullmatch(r"[A-Za-z0-9_-]+", thread_id):
+        return []
+    try:
+        return sorted((codex_home() / "sessions").rglob(f"rollout-*{thread_id}.jsonl"), key=lambda p: p.stat().st_mtime)
+    except OSError:
+        return []
+
+
+def turn_requests(thread_id: str, since: float) -> list[dict[str, int]]:
+    """``last_token_usage`` of every model request the thread made at or after ``since`` (epoch seconds)."""
+    rows: list[dict[str, int]] = []
+    for path in _rollout_files(thread_id):
+        prev = None
+        try:
+            with path.open(encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    if '"token_count"' not in line:
+                        continue
+                    try:
+                        ev = json.loads(line)
+                    except ValueError:
+                        continue
+                    info = (ev.get("payload") or {}).get("info") if isinstance(ev.get("payload"), dict) else None
+                    if not isinstance(info, dict) or not isinstance(info.get("last_token_usage"), dict):
+                        continue
+                    total = json.dumps(info.get("total_token_usage"), sort_keys=True)
+                    if total == prev:   # Codex repeats a token_count without a new request (rate-limit refresh)
+                        continue
+                    prev = total
+                    ts = _epoch(ev.get("timestamp"))
+                    if ts is not None and ts < since - 1:
+                        continue
+                    last = info["last_token_usage"]
+                    rows.append({k: int(last.get(k) or 0) for k in ("input_tokens", "cached_input_tokens",
+                                                                     "output_tokens")})
+        except OSError:
+            continue
+    return rows
+
+
+def record_wakeup(episode: str, log: str, thread_id: str | None, began: float) -> dict[str, Any] | None:
+    """One row per producer turn: requests, per-request context (avg / max / first), tokens and credits.  Never
+    raises (accounting must not break the runner)."""
+    try:
+        reqs = turn_requests(str(thread_id or ""), began)
+        ctx = [r["input_tokens"] for r in reqs]
+        tokens = {k: sum(r[k] for r in reqs) for k in ("input_tokens", "cached_input_tokens", "output_tokens")}
+        spend = _load_engine_tool("llm_spend")
+        credits = float(spend.codex_credits(tokens)) if spend is not None else None
+        session = read_json(run_dir(episode) / "session.json")
+        row = {"at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "log": Path(log).name,
+               "thread": thread_id, "fresh_thread": not session.get("resumed_from"), "requests": len(reqs),
+               "context_avg": round(sum(ctx) / len(ctx)) if ctx else 0, "context_max": max(ctx) if ctx else 0,
+               "context_first": ctx[0] if ctx else 0, "tokens": tokens, "credits": credits,
+               "seconds": round(time.time() - began)}
+        with (run_dir(episode) / WAKEUPS).open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        return row
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def log_heartbeat_handled(episode: str, kind: str, **detail: Any) -> None:
+    """A stop the heartbeat answered itself instead of waking Codex (counted by llm_spend.py).  Never raises."""
+    try:
+        row = {"at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "kind": kind, **detail}
+        with (run_dir(episode) / HEARTBEAT_HANDLED).open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def launch(episode: str, prompt: str, resume_id: str | None, *, keep_counters: bool = False) -> dict[str, Any]:
@@ -797,7 +887,7 @@ def launch(episode: str, prompt: str, resume_id: str | None, *, keep_counters: b
     pfile = d / f"run_{ts}.prompt.md"
     pfile.write_text(prompt, encoding="utf-8")
     common = ["--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "-o", str(last),
-              *cache_relay_args()]
+              *cache_relay_args(), *context_config_args()]
     argv = [exe, "exec", "resume", *common, resume_id, "-"] if resume_id else [exe, "exec", *common, "-"]
     # the contract is long: feed the prompt on stdin from a file instead of argv
     argv = ["/bin/sh", "-c", 'exec "$0" "$@" < "$NALU_CODEX_PROMPT_FILE"', *argv]
@@ -824,6 +914,11 @@ def launch(episode: str, prompt: str, resume_id: str | None, *, keep_counters: b
                 session["engine_sha"] = head
         session.pop("codex_thread_id", None)
         session["session_id"] = None
+        # what this thread's opening prompt was built on: a resume after an engine / contract change opens a new
+        # thread instead (a resumed thread replays its first prompt, so new rules would never reach it)
+        session["thread_engine_sha"] = engine_head()
+        session["thread_contract_sha"] = contract_fingerprint()
+        session["thread_started_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         if not keep_counters:  # a fresh hand-off thread continues the same episode: its resume caps still count
             session["no_status_resumes"] = 0
     write_json(d / "session.json", session)
@@ -1093,13 +1188,20 @@ def deployment_section() -> str:
         return ""
 
 
-def build_prompt(episode: str, brief: str, guidance: str = "", craft: str | None = None) -> str:
+def build_prompt(episode: str, brief: str, guidance: str = "", craft: str | None = None, *,
+                 slim: bool = False) -> str:
+    """The thread's opening prompt.  ``slim`` (a hand-off thread after S2 PASS, owner 2026-12-07 context study):
+    the screenplay-writing sections (§2.0/§2, the Opus writer and adaptation-planner notes) are left out -- the
+    script is final by then and they were ~16K tokens re-sent on every model step."""
     craft = craft_standard_section(episode) if craft is None else craft
     single = deployment_section()
-    writer = writer_section(episode)
-    planner = planner_section(episode)
+    writer = "" if slim else writer_section(episode)
+    planner = "" if slim else planner_section(episode)
+    contract = production_contract_text(episode)
+    if slim:
+        contract = slim_contract_text(contract)
     return (f"你是 NALU 短剧生产线的生产执行者。严格按照下面的生产合同执行集 {episode}。\n\n"
-            + production_contract_text(episode) + "\n" + CODEX_ADAPTER
+            + contract + "\n" + codex_adapter() + "\n" + work_note_section(episode)
             + (f"\n\n{planner}" if planner else "")
             + (f"\n\n{writer}" if writer else "")
             + (f"\n\n{single}" if single else "")
@@ -1305,6 +1407,10 @@ def resume(episode: str, message: str) -> dict[str, Any]:
     if not fresh["fresh"] and RESUME_REJECTED_RE.search(last_err):
         fresh = {"fresh": True, "reason": "RESUME_REJECTED_BY_PROVIDER", "error": last_err[:200],
                  "last_input_tokens": None, "threshold": None}
+    if not fresh["fresh"]:
+        changed = thread_change_decision(session)
+        if changed:
+            fresh = {**fresh, "fresh": True, **changed}
     if fresh["fresh"]:
         return resume_in_fresh_thread(episode, message, sid, fresh)
     return launch(episode, message + "\n（提醒：本轮最后一行仍须是 NALU_STATUS 单行 JSON。）", sid)
@@ -1712,6 +1818,7 @@ def review_reject_step(ep: str, session: dict[str, Any], st: dict[str, Any]) -> 
     kinds = ",".join(sorted({str(r.get("kind")) for r in rejects}))
     what = (("默认接受订单 " + "；".join(recorded) + " 由引擎代记，") if recorded else "") + f"REJECT 种类 {kinds}"
     note(f"{ep} 审核子线程 REJECT 按 §5 由心跳处理（不唤醒 Codex）：{what}，重跑 {rerun[0]}..{rerun[1]}")
+    log_heartbeat_handled(ep, "REVIEW_DEFAULT", what=what, rerun=rerun)
     return {"action": "RERUN_STARTED", "from": rerun[0], "until": rerun[1], "kind": "REVIEW_DEFAULT", "what": what}
 
 
@@ -1750,6 +1857,7 @@ def mechanical_step(ep: str, session: dict[str, Any], wait: dict[str, Any]) -> d
     session["remote_wait"] = rw
     write_json(run_dir(ep) / "session.json", session)
     note(f"{ep} {stage} 机械停点由心跳处理（不唤醒 Codex）：{what}，重跑 {frm}..{until}")
+    log_heartbeat_handled(ep, f"MECHANICAL:{plan['kind']}", stage=stage, rerun=[frm, until])
     return {"action": "MECHANICAL_RERUN", "kind": plan["kind"], "what": what, "from": frm, "until": until}
 
 
@@ -1785,8 +1893,100 @@ def review_subthread_step(ep: str, session: dict[str, Any]) -> dict[str, Any] | 
             session["remote_wait"] = rw
             write_json(run_dir(ep) / "session.json", session)
             note(f"{ep} 审核子线程全部 PASS，心跳直接重跑 {rerun[0]}..{rerun[1]}（不唤醒 Codex）")
+            log_heartbeat_handled(ep, "REVIEW_SUBTHREAD_ALL_PASS", rerun=rerun)
             return {"action": "RERUN_STARTED", "from": rerun[0], "until": rerun[1]}
     return {"action": "RESUME", "message": rs.summary_message(st)}
+
+
+# ------------------------------------------------------------- D0: review hand-offs by the heartbeat (2026-12-07)
+# Codex context study: 20 of E06's 62 producer wake-ups (22.9 cr, ~1 cr each at 200K+ context) only did
+# `paid_stage.sh --status` -> `review_subthread.py start --request <the stop's vlm requests> --rerun <same range>` ->
+# WAITING_REMOTE.  No judgement: the heartbeat now starts the reviewer sub-thread itself (the same tool, the same
+# requests, the same re-run range) and review_subthread_step follows it as before -- all PASS re-runs the stage, a
+# REJECT wakes Codex with the results.  The same for a stop on the independent final review (launch_reviewer).
+# Never: a prompt-finalization diff review, a request with missing media, a request already submitted, a request
+# set the heartbeat already handed off once in this producer turn, any blocker that is not a review request.
+VLM_REVIEW_KINDS = ("identity", "keyframe", "start_frame", "action_role", "post_gen_plot", "video_q2")
+REVIEW_STOP_RE = re.compile(r"^S[1-8](?:\.[a-z0-9_]+)?:REVIEW_REQUIRED:")
+FINAL_REVIEW_BLOCKER = "FINAL_AUDIENCE_REVIEW_REQUIRED"
+FINAL_REVIEW_RESUME_MESSAGE = (
+    "独立终审已由引擎启动的审核者提交（runtime/reviews/<EP>/final_audience_answers.json，"
+    "你没有写、也不要改）。按合同继续 S7：通过就放行；第一次判拒或有确认缺陷时引擎自动做一轮修复"
+    "（final_fix_round，按 S7 输出继续，S6 重做用 paid_stage.sh <EP> S6 S8）；第二次终审后仍判拒才按 §7 "
+    "记 FINAL-RELEASE-DEFAULT-ACCEPTANCE 订单后放行。S8 由引擎按默认条款自动批准，不问线主。")
+
+
+def open_review_requests(episode: str, stage: str) -> list[Path] | None:
+    """The stage's unanswered vlm review requests when the stage stopped ONLY on them, else None."""
+    row = _stage_row(episode, stage)
+    blockers = [str(b) for b in row.get("blockers") or []]
+    if row.get("status") != "REVIEW_REQUIRED" or not blockers:
+        return None
+    if not all(REVIEW_STOP_RE.match(b) and "prompt_finalization" not in b for b in blockers):
+        return None
+    found: dict[str, Path] = {}
+    for step in row.get("steps") or []:
+        if not isinstance(step, dict) or not str(step.get("name") or "").endswith("_review_request"):
+            continue
+        for line in str(step.get("stdout_tail") or "").splitlines():
+            try:
+                payload = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(payload, dict) or payload.get("status") != "REVIEW_REQUIRED" or not payload.get("request"):
+                continue
+            if payload.get("kind") not in VLM_REVIEW_KINDS or int(payload.get("media_missing") or 0):
+                return None
+            req = Path(str(payload["request"]))
+            if not req.is_file() or not req.name.endswith("_request.json"):
+                return None
+            sha = hashlib.sha256(req.read_bytes()).hexdigest()
+            if payload.get("request_sha256") and payload["request_sha256"] != sha:
+                return None   # rewritten since the stop: the producer looks
+            sub = read_json(req.with_name(req.name.replace("_request.json", "_submitted.json")))
+            if sub.get("request_sha256") == sha:
+                continue      # already answered: the stop is about something else
+            found[str(req)] = req
+    return list(found.values()) or None
+
+
+def review_handoff_step(ep: str, session: dict[str, Any], wait: dict[str, Any]) -> dict[str, Any] | None:
+    """Hand this stop's vlm review requests to the reviewer sub-thread (or follow the final reviewer) instead of
+    waking the producer; None = wake the producer as before."""
+    rec = wait.get("record") or {}
+    stage, frm, until = str(rec.get("stage") or ""), str(rec.get("from") or ""), str(rec.get("until") or "")
+    if not all(re.fullmatch(r"S[1-8]", x) for x in (stage, frm, until)):
+        return None
+    if stage == "S7" and [str(b) for b in _stage_row(ep, "S7").get("blockers") or []] == [FINAL_REVIEW_BLOCKER]:
+        step = final_review_step(ep)
+        if step.get("status") in ("STARTED", "RUNNING"):
+            if step["status"] == "STARTED":
+                log_heartbeat_handled(ep, "FINAL_REVIEW_LAUNCH", attempt=step.get("attempt"))
+            return {"action": f"FINAL_REVIEW_{step['status']}"}
+        if step.get("status") == "RESUME_PRODUCER":
+            return {"action": "RESUME", "message": FINAL_REVIEW_RESUME_MESSAGE}
+        return None
+    requests = open_review_requests(ep, stage)
+    if not requests:
+        return None
+    sig = hashlib.sha256(json.dumps([session.get("log"), "handoff", sorted(hashlib.sha256(r.read_bytes()).hexdigest()
+                                                                          for r in requests)]).encode()).hexdigest()[:16]
+    done = list(session.get("mechanical_done") or [])
+    if sig in done:
+        return None   # the same requests came back after a hand-off: the producer looks
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    import review_subthread as rs  # noqa: PLC0415
+    out = rs.start(ep, requests, [frm, until])
+    if out.get("status") != "STARTED":
+        return None
+    session = read_json(run_dir(ep) / "session.json")
+    session["mechanical_done"] = (list(session.get("mechanical_done") or []) + [sig])[-50:]
+    write_json(run_dir(ep) / "session.json", session)
+    kinds = sorted({r.name.split("-")[1] if r.name.count("-") >= 2 else r.name for r in requests})
+    note(f"{ep} {stage} 审核停点由心跳直接交审核子线程（不唤醒 Codex）：{len(requests)} 份请求，重跑 {frm}..{until}")
+    log_heartbeat_handled(ep, "REVIEW_HANDOFF", stage=stage, requests=len(requests), kinds=kinds, rerun=[frm, until])
+    return {"action": "REVIEW_HANDOFF", "requests": len(requests), "from": frm, "until": until, "pid": out.get("pid")}
 
 
 def wake_message(ep: str, wait: dict[str, Any]) -> str:
@@ -1810,9 +2010,135 @@ def wake_message(ep: str, wait: dict[str, Any]) -> str:
 # engine state.  Nothing durable lives in the thread: paid tasks are bound in the transaction store, orders and
 # receipts on disk, and the pipeline skips PASS stages -- so a fresh thread repeats no paid work.
 FRESH_THREAD_ENV = "NALU_CODEX_FRESH_THREAD_TOKENS"
-DEFAULT_FRESH_THREAD_TOKENS = 300_000
+#: 300K -> 150K (owner 2026-12-07, Codex context study option c: E06 main thread 176 cr at ~205K average context;
+#: every request re-sends the whole context at ~1.59 cr per 1M tokens under HopsAPI's 92 % cache cap)
+DEFAULT_FRESH_THREAD_TOKENS = 150_000
 ROLLOUT_TAIL_BYTES = 8 * 1024 * 1024
 HANDOFF_BRIEF_MAX = 6000
+
+
+# ------------------------------------------------------------------ context slimming (owner 2026-12-07, option c)
+#: Codex auto-loads the repository AGENTS.md (the deployment / orchestrator notes, cut at 32 KB ~ 8-9K tokens) into
+#: every request; the production contract carries everything the producer needs (CODEX_ADAPTER names the few
+#: AGENTS.md rules that concern it), so the producer thread is started without it.
+#: Tool outputs are capped before they enter the thread's history (Codex ``tool_output_token_limit``): one 9K-token
+#: `sed -n` early in a thread was re-sent ~300 times (4.3 cr).  ``$S/cap.sh`` keeps a long output on disk instead.
+TOOL_OUTPUT_TOKENS_ENV = "NALU_CODEX_TOOL_OUTPUT_TOKENS"
+DEFAULT_TOOL_OUTPUT_TOKENS = 3000
+WORK_NOTE = "WORK_NOTE.md"
+WORK_NOTE_HANDOFF_MAX = 3000          # bytes of the note's tail a hand-off thread gets
+WORK_NOTE_KEEP_MAX = 8000             # the engine trims the note to its newest entries beyond this
+SLIM_AFTER_STAGES = ("PASS", "SKIPPED_ALREADY_PASS")
+SLIM_BEGIN, SLIM_END = "\n## 2.0 ", "\n## 3. "
+
+
+def tool_output_tokens() -> int:
+    try:
+        return max(0, int(os.environ.get(TOOL_OUTPUT_TOKENS_ENV) or DEFAULT_TOOL_OUTPUT_TOKENS))
+    except ValueError:
+        return DEFAULT_TOOL_OUTPUT_TOKENS
+
+
+def context_config_args() -> list[str]:
+    """``codex exec`` config for the producer thread: no AGENTS.md auto-load, capped tool outputs in history."""
+    args = ["-c", "project_doc_max_bytes=0"]
+    cap = tool_output_tokens()
+    if cap:
+        args += ["-c", f"tool_output_token_limit={cap}"]
+    return args
+
+
+def codex_adapter() -> str:
+    return CODEX_ADAPTER.replace("{cap}", str(tool_output_tokens() or "无上限"))
+
+
+def engine_head() -> str:
+    try:
+        head = subprocess.run(["git", "-C", str(roots()[0]), "rev-parse", "HEAD"], capture_output=True, text=True,
+                              timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        head = ""
+    return head if re.fullmatch(r"[0-9a-f]{40}", head) else ""
+
+
+def contract_fingerprint() -> str:
+    """sha256 of what every opening prompt carries verbatim: the contract file and the Codex adapter."""
+    try:
+        text = contract_path().read_text(encoding="utf-8")
+    except OSError:
+        text = ""
+    return hashlib.sha256((text + "\0" + CODEX_ADAPTER).encode("utf-8")).hexdigest()
+
+
+def thread_change_decision(session: dict[str, Any]) -> dict[str, Any] | None:
+    """A resumed thread replays its opening prompt from the episode start (E06b resumed for 11 h without the §7 rule
+    added at 07:31Z): after an engine pin move or a contract change the next resume opens a fresh thread.  A thread
+    started before this was recorded counts as changed once a real engine HEAD is known."""
+    head = engine_head()
+    if head and session.get("thread_engine_sha") != head:
+        return {"reason": "ENGINE_CHANGED", "from_engine": session.get("thread_engine_sha") or None, "to_engine": head}
+    recorded = session.get("thread_contract_sha")
+    if recorded and recorded != contract_fingerprint():
+        return {"reason": "CONTRACT_CHANGED"}
+    return None
+
+
+def slim_contract_text(text: str) -> str:
+    """The contract without §2.0/§2 (screenplay writing), with a pointer to the full text on disk."""
+    i = text.find(SLIM_BEGIN)
+    j = text.find(SLIM_END, i + 1) if i >= 0 else -1
+    if i < 0 or j < 0:
+        return text
+    pointer = (f"\n## 2.0 / 2. 编剧与四层剧本（本线程省略）\nS2 已 PASS，剧本已定稿，所以本线程的合同里省掉了 §2.0/§2 的写作章节"
+               f"（约 60 KB）。受控重做要改镜头文字、或合同其它地方引用 §2.0/§2 的某一条时，用 "
+               f"`rg -n '<关键词>' {contract_path()}` 找行号再 `sed -n 'A,Bp'` 只取那一段；不要整份重读合同。\n")
+    return text[:i] + pointer + text[j:]
+
+
+def slim_prompt_due(episode: str) -> bool:
+    """A hand-off thread may leave the writing sections out once S1 and S2 passed."""
+    stages = pipeline_status(episode)
+    return all(str((stages.get(s) or {}).get("status") or "") in SLIM_AFTER_STAGES for s in ("S1", "S2"))
+
+
+def work_note_path(episode: str) -> Path:
+    return run_dir(episode) / WORK_NOTE
+
+
+def work_note_section(episode: str) -> str:
+    return (f"\n## 工作笔记（跨轮、跨线程的排查记忆，线主 2026-12-07）\n"
+            f"线程会换（上下文到阈值、引擎或合同更新后都会开新线程，只带一份交接摘要），线程里的记忆会丢。"
+            f"所以**每轮结束前**（输出 NALU_STATUS 之前），把本轮排查或改稿中下一轮还用得上的要点追加到 "
+            f"`{work_note_path(episode)}`：一条以 `- <UTC 时间> <阶段>：` 开头，写已查明的原因（文件与行号）、排除了的假设、"
+            f"改到一半的文件和下一步。只写结论，不贴日志或大段输出；本轮只是例行转手就不写。文件超过 3 KB 时删掉最旧的条目。"
+            f"新线程的交接摘要会带上它的结尾。\n")
+
+
+def work_note_tail(episode: str) -> str:
+    """The newest part of the work note for a hand-off (whole lines), trimming the file itself when it grew past
+    WORK_NOTE_KEEP_MAX."""
+    path = work_note_path(episode)
+    text = _read_text(path).strip()
+    if not text:
+        return ""
+    if len(text.encode("utf-8")) > WORK_NOTE_KEEP_MAX:
+        text = _tail_lines(text, WORK_NOTE_KEEP_MAX // 2)
+        try:
+            path.write_text(text + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    return _tail_lines(text, WORK_NOTE_HANDOFF_MAX)
+
+
+def _tail_lines(text: str, max_bytes: int) -> str:
+    out: list[str] = []
+    size = 0
+    for line in reversed(text.splitlines()):
+        size += len(line.encode("utf-8")) + 1
+        if size > max_bytes and out:
+            break
+        out.append(line)
+    return "\n".join(reversed(out))
 
 
 def fresh_thread_threshold() -> int:
@@ -1892,9 +2218,14 @@ def build_handoff(episode: str, message: str, old_thread: str, decision: dict[st
     d = run_dir(episode)
     session = read_json(d / "session.json")
     info = parse_log(Path(session.get("log") or ""))
+    why = {"ENGINE_CHANGED": f"引擎已更新（{str(decision.get('from_engine') or '未记录')[:12]} → "
+                             f"{str(decision.get('to_engine') or '')[:12]}），新规则只在新线程里生效",
+           "CONTRACT_CHANGED": "生产合同已更新，新规则只在新线程里生效",
+           "RESUME_REJECTED_BY_PROVIDER": "提供方拒绝续接上一线程"}.get(
+        str(decision.get("reason") or ""),
+        f"最后一步的输入已有 {decision.get('last_input_tokens')} tokens（阈值 {decision.get('threshold')}），为省费用")
     out = [f"## 新线程接手（引擎自动生成）",
-           f"上一线程 `{old_thread}` 最后一步的输入已有 {decision.get('last_input_tokens')} tokens（阈值 "
-           f"{decision.get('threshold')}），为省费用换成新线程。你是在**继续**生产 {episode}，不是从头开始：已 PASS 的阶段"
+           f"上一线程 `{old_thread}`：{why}，换成新线程。你是在**继续**生产 {episode}，不是从头开始：已 PASS 的阶段"
            "流水线会跳过，已绑定的付费任务只收割不重提，订单与回执都在磁盘上。上面的合同就是全文——不要再去读合同文件、"
            "SKILL.md、`configs/ENGINEERING_KNOWLEDGE_V1.json` 或 `knowledge/failure_memory.jsonl` 全文；要查哪条用 `rg` 按行取。",
            "", "### 本次恢复的原因", message.strip()]
@@ -1926,6 +2257,9 @@ def build_handoff(episode: str, message: str, old_thread: str, decision: dict[st
             dec = o.get("decision") or {}
             out.append(f"- seq={o.get('seq')} {o.get('type') or dec.get('kind')} gate={dec.get('gate_id')} "
                        f"detectors={len(dec.get('detectors') or [])} status={o.get('status')}")
+    note_tail = work_note_tail(episode)
+    if note_tail:
+        out += ["", f"### 工作笔记（{work_note_path(episode)} 结尾，上一线程留下的排查要点）", note_tail]
     reports = engine / "workflow" / "nalu" / episode / "preproduction" / "reports"
     blockers = sorted(reports.glob("*CODE_BLOCKER*.md"), key=lambda p: p.stat().st_mtime) if reports.is_dir() else []
     if blockers:
@@ -1951,17 +2285,22 @@ def resume_in_fresh_thread(episode: str, message: str, old_thread: str, decision
     d = run_dir(episode)
     handoff = build_handoff(episode, message, old_thread, decision)
     section = _read_text(d / "knowledge_guidance.section.md").strip()
-    prompt = build_prompt(episode, "", handoff + (f"\n\n{section}" if section else ""))
+    slim = slim_prompt_due(episode)
+    prompt = build_prompt(episode, "", handoff + (f"\n\n{section}" if section else ""), slim=slim)
     out = launch(episode, prompt, None, keep_counters=True)
     if out.get("status") == "STARTED":
         session = read_json(d / "session.json")
+        reason = str(decision.get("reason") or "CONTEXT_THRESHOLD")
         session.setdefault("fresh_threads", []).append(
-            {"from_thread": old_thread, "last_input_tokens": decision.get("last_input_tokens"),
-             "threshold": decision.get("threshold"), "log": out.get("log"),
-             "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+            {"from_thread": old_thread, "reason": reason, "last_input_tokens": decision.get("last_input_tokens"),
+             "threshold": decision.get("threshold"), "slim_prompt": slim, "prompt_chars": len(prompt),
+             "log": out.get("log"), "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
         write_json(d / "session.json", session)
-        out["fresh_thread"] = {"from_thread": old_thread, "last_input_tokens": decision.get("last_input_tokens"),
-                               "handoff_chars": len(handoff)}
+        note(f"{episode} Codex 换新线程（{reason}；上一线程 {decision.get('last_input_tokens')} tokens；"
+             f"{'瘦身合同' if slim else '完整合同'}，提示 {len(prompt)} 字）")
+        out["fresh_thread"] = {"from_thread": old_thread, "reason": reason,
+                               "last_input_tokens": decision.get("last_input_tokens"),
+                               "handoff_chars": len(handoff), "slim_prompt": slim}
     return out
 
 
@@ -2593,7 +2932,16 @@ def tick(system: bool = False) -> dict[str, Any]:
                     did.append(f"mechanical:{mech['kind']}:{mech['from']}..{mech['until']}")
                     res["reason"] = "REMOTE_WAIT_MECHANICAL_RERUN"
                     return res
-            out = resume(ep, "继续" if wait["action"] == "NO_RECORD" else wake_message(ep, wait))
+                hand = review_handoff_step(ep, read_json(d / "session.json"), wait)
+                if hand is not None and hand["action"] != "RESUME":
+                    res["review_handoff"] = hand
+                    did.append(f"review_handoff:{hand['action']}")
+                    res["reason"] = f"REMOTE_WAIT_{hand['action']}"
+                    return res
+                if hand is not None:   # the final reviewer submitted: the producer continues S7
+                    wait = {**wait, "message": hand["message"]}
+            out = resume(ep, wait.get("message") or ("继续" if wait["action"] == "NO_RECORD"
+                                                     else wake_message(ep, wait)))
             did.append(f"resume_waiting_remote:{wait['action']}:{out.get('status')}")
             if out.get("status") == "STARTED":
                 return res
@@ -2619,10 +2967,7 @@ def tick(system: bool = False) -> dict[str, Any]:
             did.append(f"final_reviewer:{step['status']}")
             return res
         if step["status"] == "RESUME_PRODUCER":
-            out = resume(ep, "独立终审已由引擎启动的审核者提交（runtime/reviews/<EP>/final_audience_answers.json，"
-                             "你没有写、也不要改）。按合同继续 S7：通过就放行；第一次判拒或有确认缺陷时引擎自动做一轮修复"
-                             "（final_fix_round，按 S7 输出继续，S6 重做用 paid_stage.sh <EP> S6 S8）；第二次终审后仍判拒才按 §7 "
-                             "记 FINAL-RELEASE-DEFAULT-ACCEPTANCE 订单后放行。S8 由引擎按默认条款自动批准，不问线主。")
+            out = resume(ep, FINAL_REVIEW_RESUME_MESSAGE)
             did.append(f"resume_after_final_review:{out.get('status')}")
             return res
         reason = f"FINAL_REVIEW_REQUIRED:{step['status']}"  # reviewer exhausted / blocked: the agent takes over

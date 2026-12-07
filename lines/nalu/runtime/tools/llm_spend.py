@@ -13,6 +13,10 @@ charge.  This module measures the two LLM legs; the ledger adds them as their ow
   four resumes of one E02 thread), so a thread counts once at the largest total seen -- in its logs, or in Codex's own
   rollout file (``$CODEX_HOME/sessions/**/rollout-*-<thread>.jsonl``, last ``total_token_usage``), which also covers
   a run killed before its ``turn.completed``.  Priced with ``CODEX_PRICES`` (uncached input / cached input / output).
+* ``codex_context`` (owner 2026-12-07, context slimming): per producer wake-up -- requests, per-request context
+  (input tokens of each model request: average / max), tokens and credits -- from ``claude_code/<EP>/wakeups.jsonl``
+  (one row per turn, written by codex_production's runner from Codex's rollout), the stops the heartbeat answered
+  without waking Codex (``heartbeat_handled.jsonl``) and the thread switches (``session.json`` ``fresh_threads``).
 * ``llm_writer``: the Opus screenplay writer's Messages calls (``opus_screenplay_writer.py``, owner 2026-12-02),
   appended at call time to the same spend file with ``category: llm_writer`` and the call's usage x its price table.
 * ``llm_review``: every Gemini ``generateContent`` call that went through ``gemini_video_review.http_post`` (the final
@@ -268,6 +272,56 @@ def codex_spend(episode: str, root: Path | None = None, *, home: Path | None = N
     return out
 
 
+def _jsonl(path: Path) -> list[dict[str, Any]]:
+    rows = []
+    try:
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict):
+                rows.append(row)
+    except OSError:
+        pass
+    return rows
+
+
+def codex_context(episode: str, root: Path | None = None) -> dict[str, Any]:
+    """The producer thread's context profile: wake-ups, requests, per-request context, credits per wake-up,
+    heartbeat-handled stops and thread switches.  Never raises."""
+    root = root or runtime_root()
+    ep = _episode(episode)
+    out: dict[str, Any] = {"wakeups": 0, "requests": 0, "context_avg": 0, "context_max": 0, "credits": 0.0,
+                           "credits_per_wakeup": 0.0, "tokens_per_wakeup": 0, "heartbeat_handled": 0,
+                           "heartbeat_handled_by_kind": {}, "fresh_threads": []}
+    if root is None or not ep:
+        return out
+    base = Path(root) / "claude_code" / ep
+    rows = _jsonl(base / "wakeups.jsonl")
+    reqs = sum(int(r.get("requests") or 0) for r in rows)
+    ctx_sum = sum(int(r.get("context_avg") or 0) * int(r.get("requests") or 0) for r in rows)
+    credits = sum(float(r.get("credits") or 0) for r in rows)
+    tokens = sum(int((r.get("tokens") or {}).get("input_tokens") or 0)
+                 + int((r.get("tokens") or {}).get("output_tokens") or 0) for r in rows)
+    out.update(wakeups=len(rows), requests=reqs, context_avg=round(ctx_sum / reqs) if reqs else 0,
+               context_max=max((int(r.get("context_max") or 0) for r in rows), default=0), credits=round(credits, 2),
+               credits_per_wakeup=round(credits / len(rows), 3) if rows else 0.0,
+               tokens_per_wakeup=round(tokens / len(rows)) if rows else 0)
+    handled = _jsonl(base / "heartbeat_handled.jsonl")
+    out["heartbeat_handled"] = len(handled)
+    for h in handled:
+        k = str(h.get("kind") or "?")
+        out["heartbeat_handled_by_kind"][k] = out["heartbeat_handled_by_kind"].get(k, 0) + 1
+    try:
+        session = json.loads((base / "session.json").read_text(encoding="utf-8"))
+        out["fresh_threads"] = [{k: f.get(k) for k in ("at", "reason", "last_input_tokens", "slim_prompt")}
+                                for f in session.get("fresh_threads") or [] if isinstance(f, dict)]
+    except (OSError, ValueError, AttributeError):
+        pass
+    return out
+
+
 def episode_llm_spend(episode: str, root: Path | None = None, **kw: Any) -> dict[str, Any]:
     """{llm_codex_credits, llm_review_credits, llm_credits, codex, review}; never raises."""
     try:
@@ -283,10 +337,14 @@ def episode_llm_spend(episode: str, root: Path | None = None, **kw: Any) -> dict
     w = float((review.get("by_category") or {}).get(WRITER_CATEGORY) or 0)
     pl = float((review.get("by_category") or {}).get(PLANNER_CATEGORY) or 0)
     r = max(0.0, total - w - pl)
+    try:
+        context = codex_context(episode, root)
+    except Exception as exc:  # noqa: BLE001
+        context = {"error": f"{type(exc).__name__}: {str(exc)[:160]}"}
     return {"schema": SCHEMA, "episode": _episode(episode), "llm_codex_credits": round(c, 2),
             "llm_review_credits": round(r, 2), "llm_writer_credits": round(w, 2),
             "llm_planner_credits": round(pl, 2), "llm_credits": round(c + r + w + pl, 2),
-            "codex_prices_per_1m": CODEX_PRICES, "codex": codex, "review": review}
+            "codex_prices_per_1m": CODEX_PRICES, "codex": codex, "codex_context": context, "review": review}
 
 
 if __name__ == "__main__":
