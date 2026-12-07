@@ -201,7 +201,14 @@ def gemini_step(gemini: Path | None) -> str:
     """Reviewer step 3b: verify the video-native passes (gemini_video_review.py) finding by finding."""
     if gemini is None:
         return ""
-    return f"""3b. **视频原生初审（Gemini，只是线索，不是结论）**：`{gemini}`（`status` 不是 OK 就跳过这一步）。逐条核对 `findings`（G1…）
+    focus = (read_json(gemini) or {}).get("second_review_focus") or {}
+    # owner 2026-12-07: the fix round's second Gemini review re-watches only the redone units, the ending and the sound
+    focus_note = (f"""   **这是修片后的二审（聚焦复查）**：Gemini 这次只看了返工重做的单元 {', '.join(map(str, focus.get('units') or [])) or '-'}
+   （成片时间窗 {focus.get('windows')}）、片尾 {focus.get('tail_window')}{'和全片声音' if focus.get('sound_full') else ''}。其余单元的画面和一审
+   完全相同、没有重看：那里一审确认过的问题引擎自动记为仍存在（PERSISTS），不用为它们重复抽帧；`suspect_checks` 里
+   `carried: FIRST_REVIEW` 的是沿用一审的结论。返工单元要像一审一样细看（油光/塑料脸、烧字形变是线主必返工项）。
+""" if focus else "")
+    return focus_note + f"""3b. **视频原生初审（Gemini，只是线索，不是结论）**：`{gemini}`（`status` 不是 OK 就跳过这一步）。逐条核对 `findings`（G1…）
    和 `suspect_checks`（S1…，本地测量的尾音/配乐/黑边/皮肤油光可疑点及 Gemini 的判断）：到对应时间点用 ffmpeg 抽帧（必要时
    0.25 s 一帧，皮肤/手/脸放大到原分辨率）看画面、量音频，自己判断。确认的：写进 problems（带严重度）和 `qa_defect_checklist`
    对应 QA-* 条目的 DEFECT findings（不属于必查清单的类别只写 problems）。不成立的：说明理由。

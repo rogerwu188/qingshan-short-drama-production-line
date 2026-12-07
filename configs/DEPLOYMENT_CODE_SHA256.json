@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2750,
+  "file_count": 2751,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -829,7 +829,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/final_fix_round.py",
-      "sha256": "33904265bb9f39103007957635d5f07f3e82e1897d03593d828e8dff0095c08b"
+      "sha256": "12e0c0d5790e7e291862fdcaf25d5f8adfe8644c81ae017a38ecebf3e0d53b26"
     },
     {
       "path": "lines/nalu/runtime/tools/final_qa_evidence_bundle.py",
@@ -841,11 +841,11 @@
     },
     {
       "path": "lines/nalu/runtime/tools/gemini_review_passes.py",
-      "sha256": "ce9854f2c5eef9a044c1f0b8ab3e0a41d5d4543d92e2b332db13a65c11a0c2ef"
+      "sha256": "56f3c4142ba64b9665b5d1512c5f2bc9590ec9101da0e64a32d2ae070394142c"
     },
     {
       "path": "lines/nalu/runtime/tools/gemini_video_review.py",
-      "sha256": "8787d0f99fbdd057251199cef62f086a9c539a1965cc7713f4b10d0d1f38c466"
+      "sha256": "6b9e8fbf22c96c3789852e8067c8a5929da7a187dba717e9396644279863abae"
     },
     {
       "path": "lines/nalu/runtime/tools/generate_period_look.py",
@@ -929,7 +929,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "35092aae27559e2a0405b0a5ebe5c5602b0c8237d02eb4ab586f0fd4e78e6e3e"
+      "sha256": "e51eaa6224b9372add4dd1da2ac7746af3a495baf3358c2a311c1fd5c0221b90"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1237,7 +1237,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "c0e4031f9d08709df352adac84d5d394b9ebcd3bebb14401d8989aa6e8383bc2"
+      "sha256": "853e53dd9ea2a7ddb1a382d7772196e840f0fac95d838fa101a5e7ed6d648348"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -10026,6 +10026,10 @@
     {
       "path": "tools/tests/test_sealed_script_source_provenance.py",
       "sha256": "b4588c115caef06d12ac2b6e0f76118bc3ae1575239980ef02260a9c87c3c727"
+    },
+    {
+      "path": "tools/tests/test_second_review_focus.py",
+      "sha256": "882912b697ec3ecd06cca65dd10e03679fbe588ea5eaab2701b0000e9e95b109"
     },
     {
       "path": "tools/tests/test_seedance2_multi_keyframe_long_take.py",

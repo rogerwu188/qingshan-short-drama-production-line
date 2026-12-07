@@ -454,11 +454,15 @@ def run(*, request_path: Path, out: Path, model: str | None = None, fps: float |
         max_credits: float | None = None, post: Callable[..., tuple[int, bytes]] = http_post,
         transcoder: Callable[..., Path] | None = None, environ: dict[str, str] | None = None,
         mode: str | None = None, context: dict[str, Any] | None = None,
-        passes: tuple[str, ...] | None = None) -> dict[str, Any]:
+        passes: tuple[str, ...] | None = None, focus: Any = "auto",
+        concat: Callable[..., Path] | None = None) -> dict[str, Any]:
     """Write ``out`` and return the record.  Never raises; status OK | SKIPPED | ERROR.
 
     ``mode`` multipass (default, ``NALU_GEMINI_REVIEW_MODE``) or single.  ``context`` (multipass): identity cards,
-    scenes and storyboard -- by default read from the episode's own files (gemini_review_passes.episode_context)."""
+    scenes and storyboard -- by default read from the episode's own files (gemini_review_passes.episode_context).
+    ``focus`` (multipass): "auto" = the fix round's second review is FOCUSED when the episode's final_fix_round.json
+    says so (:func:`second_review_focus`, owner 2026-12-07); None = whole episode; or a ready
+    (scope, first_record) pair."""
     env = os.environ if environ is None else environ
     mode = review_mode(env, mode)
     pass_models: dict[str, str] | None = None
@@ -510,10 +514,13 @@ def run(*, request_path: Path, out: Path, model: str | None = None, fps: float |
         duration = float((request.get("objective_summary") or {}).get("duration_seconds") or 0) or media_duration(video)
         measurements = ((request.get("qa_defect_checklist_request") or {}).get("measurements") or {})
         if mode == "multipass":
+            if focus == "auto":
+                focus = second_review_focus(request, out, env, duration)
             return _run_multipass(record, finish, request=request, video=video, duration=duration,
                                   model=pass_models or model,
                                   cap=cap, key=key, env=env, post=post, transcoder=transcoder,
-                                  measurements=measurements, context=context, passes=passes)
+                                  measurements=measurements, context=context, passes=passes,
+                                  focus=focus if isinstance(focus, tuple) else None, concat=concat)
         aspect = _episode_aspect(str(request.get("episode") or ""))
         default_transcoder = transcoder is None or transcoder is transcode
         if transcoder is None and _landscape(aspect):
@@ -562,8 +569,10 @@ def _run_multipass(record: dict[str, Any], finish: Callable[..., dict[str, Any]]
                    video: Path, duration: float, model: str | dict[str, str], cap: float, key: str, env: Any,
                    post: Callable[..., tuple[int, bytes]], transcoder: Callable[..., Path] | None,
                    measurements: dict[str, Any], context: dict[str, Any] | None,
-                   passes: tuple[str, ...] | None) -> dict[str, Any]:
-    """The four specialist passes (gemini_review_passes.py), merged into the single-pass record shape."""
+                   passes: tuple[str, ...] | None, focus: tuple[dict[str, Any], dict[str, Any]] | None = None,
+                   concat: Callable[..., Path] | None = None) -> dict[str, Any]:
+    """The four specialist passes (gemini_review_passes.py), merged into the single-pass record shape.  ``focus``
+    (scope, first review record): the fix round's focused second review (final_fix_round.second_review_scope)."""
     import gemini_review_passes as _mp  # noqa: PLC0415 -- same directory
     pack = _pack_summary(request)
     _, suspects = build_prompt(duration=duration, pack_summary=pack, measurements=measurements)
@@ -602,14 +611,33 @@ def _run_multipass(record: dict[str, Any], finish: Callable[..., dict[str, Any]]
         pacing = {**(pacing if isinstance(pacing, dict) else {}), "script_plan": {
             k: script_plan.get(k) for k in ("status", "failures", "metrics", "ending_unresolved", "turns")
             if script_plan.get(k) is not None}}
+    scope, first = focus if focus else (None, None)
+    wanted = tuple(passes or _mp.PASS_IDS)
+    run_ids = wanted
+    if scope:
+        chosen = {p for group in (scope.get("passes") or {}).values() for p in group or []}
+        run_ids = tuple(p for p in wanted if p in chosen)
     result = _mp.run_passes(
         video=video, duration=duration, model=model, prices=PRICES, cap=cap, key=key,
         base_url=env.get("HOPSAPI_BASE_URL") or DEFAULT_BASE_URL, post=post, context=context, leads=_leads(pack),
         suspects=suspects, anime=request.get("render_style") == "anime", craft=_mp.craft_items(engine),
         measured_pacing=pacing if isinstance(pacing, dict) else None, transcoder=transcoder,
-        passes=tuple(passes or _mp.PASS_IDS), response_text=response_text, actual_credits=actual_credits,
-        redact=_redact)
+        passes=run_ids, response_text=response_text, actual_credits=actual_credits,
+        redact=_redact, focus=scope, concat=concat)
     merged = result["merged"]
+    if scope:
+        # owner 2026-12-07: unchanged units keep the first review's plan parity and suspect decisions
+        merged["plan_parity"] = _mp.carried_plan_parity((first or {}).get("plan_parity"), result.get("unit_parity"),
+                                                        (context or {}).get("plan_units") or [])
+        merged["suspect_checks"] = _mp.carry_suspect_checks(merged.get("suspect_checks") or [], first,
+                                                            (context or {}).get("plan_units") or [])
+        skipped = [p for p in wanted if p not in run_ids]
+        for p in skipped:
+            result["passes"][p] = {"status": "SKIPPED", "reason": "SECOND_REVIEW_FOCUSED"}
+        record["second_review_focus"] = {**scope, "passes_run": list(run_ids), "passes_skipped": skipped,
+                                         "montage_seconds": result.get("montage_seconds"),
+                                         "first_review_record": bool(first),
+                                         "first_review_sha256": (first or {}).get("final_video_sha256")}
     record.update({"duration_s": round(duration, 2), "max_credits": cap, "multipass_schema": _mp.SCHEMA_PASSES,
                    "estimated_credits": result["plan"]["estimated_credits"], "budget_plan": result["plan"]["passes"],
                    "passes": result["passes"], "latency_s": result["wall_s"], "usage": result["usage"],
@@ -625,12 +653,61 @@ def _run_multipass(record: dict[str, Any], finish: Callable[..., dict[str, Any]]
     return finish("OK", **merged)
 
 
+FIRST_RECORD_NAME = "gemini_review.first.json"
+
+
+def second_review_focus(request: dict[str, Any], out: Path, env: Any, duration: float
+                        ) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """(scope, first review record) when this request is the fix round's SECOND review of a new cut and the round's
+    changes are local (final_fix_round.second_review_scope), else None (whole episode, as before).  The first
+    review's record (still at ``out``) is kept aside as gemini_review.first.json before ``out`` is overwritten.
+    Never raises."""
+    try:
+        import final_fix_round as _ffr  # noqa: PLC0415 -- same directory
+        if _ffr.second_review_mode(dict(env)) == "full":
+            return None
+        episode = str(request.get("episode") or "")
+        import nalu_qa_common as _qa  # noqa: PLC0415
+        assembly = Path(_qa.QaPaths(episode).assembly)
+        fix = json.loads((assembly / "final_qa" / _ffr.RECORD_NAME).read_text(encoding="utf-8"))
+        first_sha = (fix.get("first_review") or {}).get("final_video_sha256")
+        if fix.get("status") not in ("S7_RERUN", "S6_REDO_PENDING") or not first_sha \
+                or first_sha == (request.get("media") or {}).get("sha256"):
+            return None
+        timeline = json.loads((assembly / f"{episode}_release_timeline.json").read_text(encoding="utf-8"))
+        scope = _ffr.second_review_scope(fix, timeline.get("segments") or [], duration, environ=dict(env))
+        if not scope:
+            return None
+        first_path = out.with_name(FIRST_RECORD_NAME)
+        try:
+            prior = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {}
+        except ValueError:
+            prior = {}
+        if prior.get("final_video_sha256") == first_sha and prior.get("status") == "OK":
+            shutil.copy2(str(out), str(first_path))
+        try:
+            first = json.loads(first_path.read_text(encoding="utf-8")) if first_path.is_file() else {}
+        except ValueError:
+            first = {}
+        if first.get("final_video_sha256") != first_sha:
+            first = {}
+        return scope, first
+    except BaseException:  # noqa: BLE001 -- SystemExit from scope resolution included: whole-episode review
+        return None
+
+
 def summary_lines(record: dict[str, Any]) -> list[str]:
     """Short human lines (the reviewer prompt / logs); no key, no dialogue beyond the model's own notes."""
     if record.get("status") != "OK":
         return [f"Gemini 视频终审未运行或失败：{record.get('status')} {record.get('reason') or ''}".strip()]
     out = [f"Gemini 视频终审（{record.get('model')}，{record.get('cost_credits')} credits）："
            f"{len(record.get('findings') or [])} 条发现，{len(record.get('suspect_checks') or [])} 个本地可疑点复核"]
+    focus = record.get("second_review_focus") or {}
+    if focus:
+        out.append(f"- 修片后二审只复查返工单元 {', '.join(str(u) for u in focus.get('units') or []) or '-'}"
+                   f"（{focus.get('montage_seconds')} 秒拼接片段）+ 片尾"
+                   + ("+ 全片声音" if focus.get("sound_full") else "")
+                   + "；其余单元画面未变，沿用一审结论")
     parity = record.get("plan_parity") or {}
     if parity:
         out.append(f"- {parity.get('note')}" + (f"；NO: {', '.join(str(u) for u in parity.get('no_units') or [])}"

@@ -896,13 +896,130 @@ ANSWER_SHAPE = ('{"findings":[{"class":"<清单里的类别>","start":0.0,"end":
                 '"scope_hint":"global|language"}],')
 
 
+# ============================================================================================== montage (2nd review)
+# Owner 2026-12-07 (焚骨宴 E06): after the fix round the second review re-watches only the redone units.  Their windows
+# are cut out of the new cut and joined into ONE montage per pass (one call, one answer + thinking: a chunk per unit
+# would pay the Pro answer several times).  Everything sent is moved onto the montage clock; every time that comes
+# back is moved back onto the episode clock.
+def montage_pieces(windows: Any) -> list[dict[str, float]]:
+    """[{start, end, at}] -- episode windows in order, ``at`` = where each starts on the montage clock."""
+    out, at = [], 0.0
+    for w in sorted((float(a), float(b)) for a, b in windows or [] if b is not None and float(b) > float(a)):
+        out.append({"start": round(w[0], 2), "end": round(w[1], 2), "at": round(at, 2)})
+        at += w[1] - w[0]
+    return out
+
+
+def montage_length(pieces: list[dict[str, float]]) -> float:
+    return round(sum(p["end"] - p["start"] for p in pieces), 2)
+
+
+def to_montage(t: float, pieces: list[dict[str, float]]) -> float | None:
+    """Episode time -> montage time (None outside every piece)."""
+    for p in pieces:
+        if p["start"] <= t <= p["end"]:
+            return round(p["at"] + t - p["start"], 2)
+    return None
+
+
+def from_montage(t: float, pieces: list[dict[str, float]]) -> float:
+    """Montage time -> episode time (the piece it falls in; past the end = the last piece's end)."""
+    for p in pieces:
+        if t <= p["at"] + (p["end"] - p["start"]) + 1e-6:
+            return round(p["start"] + max(0.0, t - p["at"]), 2)
+    return pieces[-1]["end"] if pieces else round(t, 2)
+
+
+def montage_interval(a: float, b: float, pieces: list[dict[str, float]]) -> tuple[float, float] | None:
+    """An episode interval on the montage clock (clipped to the pieces it overlaps), None when it misses them all."""
+    hit = [p for p in pieces if p["start"] <= b and a <= p["end"]]
+    if not hit:
+        return None
+    ma = to_montage(max(a, hit[0]["start"]), pieces)
+    mb = to_montage(min(b, hit[-1]["end"]), pieces)
+    return (ma, mb) if ma is not None and mb is not None else None
+
+
+def montage_rows(rows: Any, pieces: list[dict[str, float]]) -> list[dict[str, Any]]:
+    """Rows with start / end, window or at moved onto the montage clock; rows outside the montage (or without a
+    time) are left out."""
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        if not isinstance(r, dict):
+            continue
+        if _num(r.get("start")) is not None:
+            span = montage_interval(float(r["start"]), float(_num(r.get("end")) if _num(r.get("end")) is not None
+                                                             else r["start"]), pieces)
+            if span:
+                out.append({**r, "start": span[0], "end": span[1]})
+        elif _window(r.get("window")):
+            w = _window(r.get("window"))
+            span = montage_interval(w[0], w[1], pieces)
+            if span:
+                out.append({**r, "window": [span[0], span[1]]})
+        elif _num(r.get("at")) is not None:
+            at = to_montage(float(r["at"]), pieces)
+            if at is not None:
+                out.append({**r, "at": at})
+    return out
+
+
+def montage_context(context: dict[str, Any], pieces: list[dict[str, float]]) -> dict[str, Any]:
+    out = dict(context or {})
+    for key in ("cuts", "scenes", "shots", "model_captioned_windows"):
+        if key in out:
+            out[key] = montage_rows(out[key], pieces)
+    if "plan_units" in out:
+        out["plan_units"] = montage_rows([u for u in out["plan_units"] or [] if u.get("start") is not None], pieces)
+    return out
+
+
+def montage_leads(leads: dict[str, Any], pieces: list[dict[str, float]]) -> dict[str, Any]:
+    return {k: (montage_rows(v, pieces) if k in ("burned_text_ocr", "subtitle_wrap") else v)
+            for k, v in (leads or {}).items()}
+
+
+def montage_suspects(suspects: dict[str, list[dict[str, Any]]], pieces: list[dict[str, float]]
+                     ) -> dict[str, list[dict[str, Any]]]:
+    return {k: montage_rows(v, pieces) for k, v in (suspects or {}).items()}
+
+
+def unmontage_parsed(parsed: dict[str, Any], pieces: list[dict[str, float]]) -> dict[str, Any]:
+    """A parsed montage answer with every time back on the episode clock."""
+    def span(a: Any, b: Any) -> tuple[float, float]:
+        ea = from_montage(float(a or 0.0), pieces)
+        eb = from_montage(float(b if b is not None else a or 0.0), pieces)
+        return ea, max(ea, eb)
+    for f in parsed.get("findings") or []:
+        f["start"], f["end"] = span(f.get("start"), f.get("end"))
+    for log in ("shot_log", "line_log"):
+        for r in parsed.get(log) or []:
+            r["start"], r["end"] = span(r.get("start"), r.get("end"))
+    for r in parsed.get("cast_compare") or []:
+        for k in ("a_at", "b_at"):
+            r[k] = [from_montage(float(t), pieces) for t in r.get(k) or []]
+    return parsed
+
+
+def montage_text(pieces: list[dict[str, float]], units: dict[str, str] | None = None) -> str:
+    rows = [{"段": i + 1, "片段内": [p["at"], round(p["at"] + p["end"] - p["start"], 2)],
+             "全集": [p["start"], p["end"]], **({"单元": units[str(i)]} if units and units.get(str(i)) else {})}
+            for i, p in enumerate(pieces)]
+    return ("这是本集修片后的二审：只把返工重做/重渲染的单元剪出来拼成一条复审片段（共 "
+            f"{len(pieces)} 段，约 {montage_length(pieces):.0f} 秒），时间从片段开头算起。段与段之间的硬切是复审拼接，"
+            "不是本集的剪辑，不要把拼接处报成剪辑/连贯/节奏问题。各段对应：" + _json(rows) + "。")
+
+
 def build_pass_prompt(pid: str, *, duration: float, context: dict[str, Any] | None = None,
                       leads: dict[str, Any] | None = None, suspects: dict[str, list[dict[str, Any]]] | None = None,
                       anime: bool = False, window: tuple[float, float] | None = None,
-                      craft: list[dict[str, str]] | None = None, measured_pacing: dict[str, Any] | None = None) -> str:
-    """The focused prompt of one pass (``window``: a chunk of the episode, times on the chunk's own clock)."""
+                      craft: list[dict[str, str]] | None = None, measured_pacing: dict[str, Any] | None = None,
+                      montage: list[dict[str, float]] | None = None) -> str:
+    """The focused prompt of one pass (``window``: a chunk of the episode, times on the chunk's own clock;
+    ``montage``: the second review's montage pieces -- context / leads / suspects already on its clock)."""
     context, leads, suspects = context or {}, leads or {}, suspects or {}
-    span = (f"这是全集 {window[0]:.0f}-{window[1]:.0f} 秒的片段（约 {window[1] - window[0]:.0f} 秒），时间从片段开头算起。"
+    span = (montage_text(montage) if montage else
+            f"这是全集 {window[0]:.0f}-{window[1]:.0f} 秒的片段（约 {window[1] - window[0]:.0f} 秒），时间从片段开头算起。"
             if window else f"全集约 {duration:.0f} 秒。")
     role = {
         "A": "画面与 AI 生成瑕疵专审：只看画面（不需要声音），逐镜头、逐秒盯细节，特别是脸、眼、牙、手、皮肤质感，"
@@ -1124,7 +1241,7 @@ def estimate_pass(model: str, prices: dict[str, tuple[float, float]], *, pid: st
 
 def plan_budget(model: str | dict[str, str] | None, prices: dict[str, tuple[float, float]], *, duration: float,
                 cap: float, prompt_chars: dict[str, int], images: dict[str, int] | None = None,
-                passes: tuple[str, ...] = PASS_IDS) -> dict[str, Any]:
+                passes: tuple[str, ...] = PASS_IDS, durations: dict[str, float] | None = None) -> dict[str, Any]:
     """{pass: {model, fps, res, estimate} | {skipped: reason}} and the total.  Degrade D, C, B, A (one pass_ladder
     step at a time, lowest priority first) until the estimate fits ``cap``; then skip D, C, B.  A is never skipped
     while it alone fits."""
@@ -1136,7 +1253,7 @@ def plan_budget(model: str | dict[str, str] | None, prices: dict[str, tuple[floa
 
     def est(p: str) -> float:
         use, fps, res = ladders[p][step[p]]
-        return estimate_pass(use, prices, pid=p, duration=duration, fps=fps, res=res,
+        return estimate_pass(use, prices, pid=p, duration=(durations or {}).get(p, duration), fps=fps, res=res,
                              prompt_chars=prompt_chars.get(p, 2000), images=images.get(p, 0))
 
     skipped: dict[str, str] = {}
@@ -1243,6 +1360,113 @@ def prepare_media(video: Path, pid: str, workdir: Path, *, duration: float,
         if not part.is_file():
             tc(video, part, scale=meta["scale"], audio=meta["audio"], start=i * length, length=length)
         out.append({"path": part, "window": (round(i * length, 2), round(min(duration, (i + 1) * length), 2))})
+    return out
+
+
+def concat_parts(parts: list[Path], out: Path) -> Path:
+    """Join same-codec parts losslessly (ffmpeg concat demuxer)."""
+    listing = out.with_suffix(".txt")
+    listing.write_text("".join(f"file '{p.resolve()}'\n" for p in parts), encoding="utf-8")
+    run = subprocess.run([ffmpeg(), "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy",
+                          "-movflags", "+faststart", str(out)], capture_output=True, text=True, timeout=600)
+    if run.returncode != 0 or not out.is_file():
+        raise RuntimeError(f"concat failed: {(run.stderr or '')[-300:]}")
+    return out
+
+
+def prepare_montage_media(video: Path, pid: str, workdir: Path, *, pieces: list[dict[str, float]],
+                          transcoder: Transcoder | None = None, concat: Callable[[list[Path], Path], Path] | None = None,
+                          aspect: Any = "9:16") -> list[dict[str, Any]]:
+    """[{path, window: None, montage: True}] -- the pass's pieces cut at its scale and joined into one file."""
+    meta = {**PASSES[pid], "scale": pass_scale(pid, aspect)}
+    tc = transcoder or transcode_pass
+    tag = f"{meta['scale'][0]}x{meta['scale'][1]}_{'av' if meta['audio'] else 'v'}"
+    parts = []
+    for i, piece in enumerate(pieces):
+        part = workdir / f"{tag}_montage{i}.mp4"
+        if not part.is_file():
+            tc(video, part, scale=meta["scale"], audio=meta["audio"], start=piece["start"],
+               length=piece["end"] - piece["start"])
+        parts.append(part)
+    joined = workdir / f"{tag}_montage.mp4"
+    if not joined.is_file():
+        (concat or concat_parts)(parts, joined)
+    return [{"path": joined, "window": None, "montage": True}]
+
+
+def carried_plan_parity(first: dict[str, Any] | None, new_rows: list[dict[str, Any]] | None,
+                        units: list[dict[str, Any]] | None) -> dict[str, Any]:
+    """The focused second review's plan parity: the first review's per-unit verdicts (unchanged units, same picture)
+    with the montage's pass-D rows in place of the redone units' rows, over the NEW cut's planned units."""
+    rows: dict[str, dict[str, Any]] = {}
+    for u in (first or {}).get("units") or []:
+        if isinstance(u, dict) and u.get("unit") and u.get("delivered") in PARITY_DECISIONS:
+            rows[str(u["unit"])] = {"unit": str(u["unit"]), "delivered": u["delivered"],
+                                    "reasons": list(u.get("reasons") or []),
+                                    **{k: u[k] for k in ("seen", "why", "pacing", "severity") if u.get(k)},
+                                    "carried": "FIRST_REVIEW"}
+    for r in new_rows or []:
+        if r.get("delivered") is not None:
+            rows[str(r["unit"])] = r
+    answered = bool(rows) and ((first or {}).get("status") == "OK" or bool(new_rows))
+    out = plan_parity_record(list(rows.values()), units, answered=answered)
+    carried = sorted(u for u, r in rows.items() if r.get("carried"))
+    if carried:
+        out["carried_from_first_review"] = carried
+    return out
+
+
+def _unit_clock(units: list[dict[str, Any]] | None) -> dict[str, tuple[float, float]]:
+    return {str(u.get("unit_id") or u.get("unit")): (float(u["start"]), float(u["end"])) for u in units or []
+            if isinstance(u, dict) and _num(u.get("start")) is not None and _num(u.get("end")) is not None}
+
+
+def _to_first_clock(t: float, now: dict[str, tuple[float, float]], before: dict[str, tuple[float, float]]) -> float:
+    """A time of the new cut on the first cut's clock (same unit, same offset into it); unchanged when unknown."""
+    for uid, (a, b) in now.items():
+        if a <= t < b and uid in before:
+            return before[uid][0] + (t - a)
+    return t
+
+
+def carry_suspect_checks(checks: list[dict[str, Any]], first: dict[str, Any] | None,
+                         now_units: list[dict[str, Any]] | None, tol: float = 1.0) -> list[dict[str, Any]]:
+    """Suspects of the new cut no focused pass answered (outside the montage, the sound pass and the tail): the first
+    review's decision on the same suspect (same kind, same unit offset within ``tol``) is carried over (``carried``
+    FIRST_REVIEW); without one the row stays NOT_ANSWERED with reason OUTSIDE_SECOND_REVIEW_FOCUS."""
+    first = first or {}
+    now = _unit_clock(now_units)
+    before = {str(u.get("unit_id") or u.get("unit")): (float(u["start"]), float(u["end"]))
+              for u in (first.get("plan_parity") or {}).get("units") or []
+              if isinstance(u, dict) and _num(u.get("start")) is not None and _num(u.get("end")) is not None}
+    old = [c for c in first.get("suspect_checks") or [] if isinstance(c, dict)
+           and c.get("decision") in ("CONFIRMED", "DISMISSED", "UNSURE")]
+
+    def span(sus: dict[str, Any]) -> tuple[float, float] | None:
+        w = _window(sus.get("window"))
+        if w:
+            return w
+        return (float(sus["at"]), float(sus["at"])) if _num(sus.get("at")) is not None else None
+
+    out = []
+    for c in checks or []:
+        if c.get("decision") != "NOT_ANSWERED":
+            out.append(c)
+            continue
+        sus = c.get("suspect") or {}
+        w = span(sus)
+        match = None
+        if w:
+            a, b = _to_first_clock(w[0], now, before), _to_first_clock(w[1], now, before)
+            match = next((o for o in old if (o.get("suspect") or {}).get("kind") == sus.get("kind")
+                          and span(o.get("suspect") or {}) is not None
+                          and span(o["suspect"])[0] - tol <= b and a <= span(o["suspect"])[1] + tol), None)
+        if match:
+            out.append({**c, "decision": match["decision"], "reason": str(match.get("reason") or "")[:300],
+                        **({"text_class": match["text_class"]} if match.get("text_class") else {}),
+                        "pass": match.get("pass"), "carried": "FIRST_REVIEW"})
+        else:
+            out.append({**c, "reason": "OUTSIDE_SECOND_REVIEW_FOCUS"})
     return out
 
 
@@ -1561,11 +1785,17 @@ def run_passes(*, video: Path, duration: float, model: str | dict[str, str] | No
                response_text: Callable[[dict[str, Any]], str] | None = None,
                actual_credits: Callable[[str, dict[str, Any]], float] | None = None,
                sleep: Callable[[float], None] | None = None, deadline_s: float = DEADLINE_S,
-               clock: Callable[[], float] = time.monotonic) -> dict[str, Any]:
+               clock: Callable[[], float] = time.monotonic, focus: dict[str, Any] | None = None,
+               concat: Callable[[list[Path], Path], Path] | None = None) -> dict[str, Any]:
     """Plan, prepare, call (parallel) and merge.  Never raises for a single pass: each pass records its own
     status (OK | SKIPPED | ERROR) and reason.  ``model``: one model for every pass or {pass: model}
-    (resolve_pass_models)."""
+    (resolve_pass_models).  ``focus`` (the fix round's second review, final_fix_round.second_review_scope): the
+    passes of ``focus["passes"]["montage"]`` watch one montage of ``focus["windows"]``; plan parity is then left to
+    the caller (``unit_parity`` of the result)."""
     sleep = sleep or (lambda seconds: time.sleep(seconds))
+    pieces = montage_pieces((focus or {}).get("windows")) if focus else []
+    montage_ids = {p for p in ((focus or {}).get("passes") or {}).get("montage") or [] if p in passes} if pieces else set()
+    mlen = montage_length(pieces)
     models = _models(model, passes)
     t_end = clock() + deadline_s
     per_pass_suspects = split_suspects(suspects)
@@ -1583,12 +1813,18 @@ def run_passes(*, video: Path, duration: float, model: str | dict[str, str] | No
                 card["_sent"] = True
             except Exception:  # noqa: BLE001 -- a card that cannot be prepared is left out
                 continue
-        prompts = {p: build_pass_prompt(p, duration=duration, context=ctx, leads=leads,
-                                        suspects=per_pass_suspects[p], anime=anime, craft=craft,
-                                        measured_pacing=measured_pacing) for p in passes}
+        prompts = {p: (build_pass_prompt(p, duration=mlen, context=montage_context(ctx, pieces),
+                                         leads=montage_leads(leads, pieces),
+                                         suspects=montage_suspects(per_pass_suspects[p], pieces), anime=anime,
+                                         craft=craft, measured_pacing=None, montage=pieces)
+                       if p in montage_ids else
+                       build_pass_prompt(p, duration=duration, context=ctx, leads=leads,
+                                         suspects=per_pass_suspects[p], anime=anime, craft=craft,
+                                         measured_pacing=measured_pacing)) for p in passes}
         plan = plan_budget(models, prices, duration=duration, cap=cap,
                            prompt_chars={p: len(t) for p, t in prompts.items()},
-                           images={"B": len(card_bytes)}, passes=passes)
+                           images={"B": len(card_bytes)}, passes=passes,
+                           durations={p: mlen for p in montage_ids})
         results: dict[str, dict[str, Any]] = {}
         jobs: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
         for p in passes:
@@ -1597,14 +1833,19 @@ def run_passes(*, video: Path, duration: float, model: str | dict[str, str] | No
                 results[p] = {"status": "SKIPPED", "reason": cfg["skipped"]}
                 continue
             try:
-                media = (prepare_media(video, p, work, duration=duration, transcoder=transcoder)
-                         if not _is_landscape(ctx.get("aspect_ratio")) else
-                         prepare_media(video, p, work, duration=duration, transcoder=transcoder,
-                                       aspect=ctx.get("aspect_ratio")))
+                if p in montage_ids:
+                    media = prepare_montage_media(video, p, work, pieces=pieces, transcoder=transcoder, concat=concat,
+                                                  aspect=ctx.get("aspect_ratio") or "9:16")
+                else:
+                    media = (prepare_media(video, p, work, duration=duration, transcoder=transcoder)
+                             if not _is_landscape(ctx.get("aspect_ratio")) else
+                             prepare_media(video, p, work, duration=duration, transcoder=transcoder,
+                                           aspect=ctx.get("aspect_ratio")))
             except Exception as exc:  # noqa: BLE001
                 results[p] = {"status": "ERROR", "reason": f"MEDIA:{type(exc).__name__}:{str(exc)[:160]}"}
                 continue
             results[p] = {"status": "PENDING", "model": cfg["model"], "fps": cfg["fps"], "media_resolution": cfg["res"],
+                          **({"montage_seconds": mlen} if p in montage_ids else {}),
                           **({"model_planned": cfg["model_planned"]} if cfg.get("model_planned") else {}),
                           "estimated_credits": cfg["estimate"], "chunks": len(media),
                           "upload_bytes": sum(m["path"].stat().st_size for m in media)}
@@ -1675,6 +1916,7 @@ def run_passes(*, video: Path, duration: float, model: str | dict[str, str] | No
                     answers.setdefault(p, []).append((m, res))
         wall = round(time.time() - started, 1)
     known = {row["id"]: row for rows_ in suspects.values() for row in rows_}
+    unit_parity: list[dict[str, Any]] | None = None
     for p, rows in answers.items():
         rec = results[p]
         usage_sum: dict[str, int] = {}
@@ -1705,8 +1947,12 @@ def run_passes(*, video: Path, duration: float, model: str | dict[str, str] | No
             text = response_text(res.get("payload") or {}) if response_text else ""
             window = m["window"]
             try:
-                parsed = parse_pass(text, pid=p, duration=duration, offset=window[0] if window else 0.0,
-                                    window_len=(window[1] - window[0]) if window else None, known_suspects=known)
+                if m.get("montage"):
+                    parsed = unmontage_parsed(parse_pass(text, pid=p, duration=mlen, window_len=mlen,
+                                                         known_suspects=known), pieces)
+                else:
+                    parsed = parse_pass(text, pid=p, duration=duration, offset=window[0] if window else 0.0,
+                                        window_len=(window[1] - window[0]) if window else None, known_suspects=known)
             except (ValueError, TypeError) as exc:
                 errors.append(f"UNPARSABLE_ANSWER:{type(exc).__name__}")
                 rec.setdefault("raw_text", text[:1500])
@@ -1735,12 +1981,14 @@ def run_passes(*, video: Path, duration: float, model: str | dict[str, str] | No
         if parity is not None:
             rec["unit_parity"] = fold_unit_parity(parity)
             found += promote_unit_parity(rec["unit_parity"], ctx.get("plan_units") or [], found)
+            if focus:
+                unit_parity = rec["unit_parity"]
         rec.update({"status": "OK", "findings": found, "suspect_checks": checks, "parse_notes": notes,
                     "verdict": "REJECT_RECUT" if "REJECT_RECUT" in verdicts else
                     ("PASS" if "PASS" in verdicts else None),
                     **({"partial_errors": errors} if errors else {}),
                     **({"craft_summary": craft_summary} if craft_summary else {})})
-    merged = merge(results, suspects, ctx.get("plan_units") or None)
+    merged = merge(results, suspects, None if focus else (ctx.get("plan_units") or None))
     summary = {p: {k: v for k, v in (results.get(p) or {}).items() if k not in ("findings", "suspect_checks",
                                                                                    "craft_summary", "unit_parity")}
                | {"findings": len((results.get(p) or {}).get("findings") or [])} for p in passes}
@@ -1749,4 +1997,5 @@ def run_passes(*, video: Path, duration: float, model: str | dict[str, str] | No
             "usage": {k: sum(int(((results.get(p) or {}).get("usage") or {}).get(k) or 0) for p in passes)
                       for k in ("promptTokenCount", "candidatesTokenCount", "thoughtsTokenCount", "totalTokenCount")},
             "ok_passes": [p for p in passes if (results.get(p) or {}).get("status") == "OK"],
-            "cards_sent": sum(1 for c in cards if c.get("_sent"))}
+            "cards_sent": sum(1 for c in cards if c.get("_sent")),
+            **({"unit_parity": unit_parity, "montage_seconds": mlen} if focus else {})}
