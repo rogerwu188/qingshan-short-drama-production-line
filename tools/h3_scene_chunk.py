@@ -775,6 +775,34 @@ def _move(sh: dict[str, Any]) -> str:
 TWO_SHOT_LISTENER = "PROFILE_LISTENER"
 
 
+#: above this many runes the cross-gender lock sentences are left out (provider limit 10 000)
+LOCK_RUNE_BUDGET = 9_800
+
+
+def chunk_speaker_genders(unit: dict[str, Any], speaker_ids: Iterable[str]) -> dict[str, str]:
+    """speaker -> "female" / "male" of the chunk's speakers ('' unknown)."""
+    out: dict[str, str] = {}
+    for cid in dict.fromkeys(c for c in speaker_ids if c):
+        try:
+            out[cid] = str(_v2().speaker_voice_gender(unit, cid) or "")
+        except Exception:  # noqa: BLE001
+            out[cid] = ""
+    return out
+
+
+def cross_gender_lock_sentence(label: str, cid: str, audio: int, genders: dict[str, str]) -> str:
+    """A chunk whose speakers are men AND women: each line names its own voice's gender and audio (no trailing
+    period); "" otherwise.  焚骨宴 E06 VU-004 (2026-12-07): the Marquis's 「住手。」 -- a man walking in from the gate,
+    a two-character line between two women's lines -- came out in Lady Liu's 305 Hz voice in both takes, although
+    <Audio 2> was his own male reference and every mapping was right; nothing in the line's sentence said whose
+    gender of voice it was."""
+    mine = genders.get(cid) or ""
+    others = {g for c, g in genders.items() if c != cid and g}
+    if mine not in ("female", "male") or not others - {mine}:
+        return ""
+    return f"{label}'s line is in a {'man' if mine == 'male' else 'woman'}'s voice, from <Audio {audio}>"
+
+
 def two_shot_listener_sentence(label: str) -> str:
     """The listener of a speaking two-shot (no trailing period)."""
     return (f"{label} only listens: {label}'s lips stay closed for the whole shot and {label}'s jaw does not move; "
@@ -1426,6 +1454,8 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     previous_where: dict[str, str] = {}
     sound = [_en(x) for x in ((english.get("sounds") or {}).get("ambience") or []) if _en(x)]
     cp.sound = "; ".join(dict.fromkeys(sound))
+    genders = chunk_speaker_genders(unit, [sid_of(sp) for sp in specs if str(sp.get("dialogue") or "").strip()])
+    locks: list[str] = []
     for i, spec in enumerate(specs):
         cont = spec.get("continuity") or {}
         state = cont.get("state") or {}
@@ -1545,6 +1575,10 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                     body.append(delivery)
                 if two_shot:
                     body.append(f"Only {labels[sid]} speaks")
+                lock = cross_gender_lock_sentence(labels[sid], sid, audio, genders)
+                if lock:
+                    body.append(lock)
+                    locks.append(lock)
                 body.append(f"<Subject {cp.subject_no(sid)}> ({cp.speaker_ids[sid]}), in the voice referenced from "
                             f"<Audio {audio}>, says, <d>[{tag}] {words}</d>")
                 if two_shot:
@@ -1587,6 +1621,9 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                          if shot_ids and i and shot_ids[i] in (block.get("time_cuts") or {}) else None,
                          "body": [b for b in body if b]})
     text = cp.render()
+    if len(text) > LOCK_RUNE_BUDGET and locks:  # the provider limit is 10 000 runes: the lock sentences go first
+        for lock in locks:
+            text = text.replace(f" {lock}.", "")
     receipt = coverage(text, lines, len(cp.shots), len(cp.audios))
     if receipt["status"] != "PASS":
         raise ValueError(f"{uid}:" + ";".join(receipt["failures"]))

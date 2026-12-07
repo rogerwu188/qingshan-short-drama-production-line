@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2755,
+  "file_count": 2756,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -929,7 +929,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "6501b55009ace6dd1fc99bc0d231d1a1b457eea3a9a591ae7e5e01a8cc75727e"
+      "sha256": "f8ad7a3981f951393dc3f2be1771143bbda01e200606bd42eac6342483f2d3ce"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1177,7 +1177,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/voice_persona.py",
-      "sha256": "0a62cc1b354b482ea0671e1777e2d8fcb9f94b0d25f090284a2889c7289b61d8"
+      "sha256": "4960741db8c65faa631efd45310e7d2fc1aa52259ad7a07810a116095e9c3fd4"
     },
     {
       "path": "lines/nalu/runtime/tools/with_line_env.sh",
@@ -5581,7 +5581,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "7a659dbd882fb3840fb8ab1ac1a4b2e76f7cfe3db37ae8cacc0841bb72085fe8"
+      "sha256": "f7b4373e75fce753e961d1892637eed94d4b33d9306f115b8c3195052c3cc60d"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -10562,6 +10562,10 @@
     {
       "path": "tools/tests/test_voice_persona.py",
       "sha256": "fc5987efa8137f8f5fa09e71e8adb773e821e62fca5287df504668df458070b6"
+    },
+    {
+      "path": "tools/tests/test_voice_persona_reference.py",
+      "sha256": "28d6c7657721328607f821fee96b350d2e2d23439fa15ba21c55e0aa6f6af69d"
     },
     {
       "path": "tools/tests/test_voice_reference_calibration.py",
