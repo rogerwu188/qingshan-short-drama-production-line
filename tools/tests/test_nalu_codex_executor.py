@@ -571,11 +571,11 @@ class CodexExecutorTests(unittest.TestCase):
     def test_small_thread_is_resumed_in_place(self):
         self.write_provider()
         self.run_episode('等\nNALU_STATUS: {"episode":"E12","state":"WAITING_REMOTE"}', "E12")
-        self._rollout("th-1", 250_000)
+        self._rollout("th-1", 140_000)                                    # default threshold 150K (2026-12-07)
         out = self.cp.resume("E12", "继续")
         self.reap(out["pid"])
         self.assertEqual(out["resumed_from"], "th-1")
-        os.environ["NALU_CODEX_FRESH_THREAD_TOKENS"] = "200000"         # configurable threshold
+        os.environ["NALU_CODEX_FRESH_THREAD_TOKENS"] = "100000"         # configurable threshold
         out = self.cp.resume("E12", "继续")
         self.reap(out["pid"])
         self.assertIsNone(out["resumed_from"])

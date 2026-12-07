@@ -57,6 +57,10 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
     引擎照 §5 记 `ACTION-ROLE-EVIDENCE` 订单（回执 blockers 逐项，`KEYFRAME_MISSING`/`KEYFRAME_CHANGED_SINCE_REVIEW`/`CONTRACT_INITIATOR_OR_TARGET_UNDECLARED` 除外）并重跑 S6，
     之后的派生帧停点按上一句处理。然后它重跑同一范围。同一停点第二次出现、或有一项不能照抄（引擎标了不可接受、图已变、自有关键帧、Q2 / post_gen_plot / 身份），才恢复你。
     你自己跑到这些停点时照常按本合同做。
+  - 心跳跟进时，停点**只剩** vlm 审核请求（`<阶段>:REVIEW_REQUIRED:<kind>`，S3 身份、Q1、start_frame、action_role、post_gen_plot、视频 Q2）
+    就由心跳自己跑上面那条 `review_subthread.py start`（同样的请求、同样的重跑范围），终审停点（`FINAL_AUDIENCE_REVIEW_REQUIRED`）由心跳启动独立终审审核者——
+    这类纯转手不再唤醒你（线主 2026-12-07）。你被叫醒时看到的是审核结果，按 §4/§5 处理即可。
+    `prompt_finalization` 差异审读、缺媒体的请求、同一批请求第二次出现，仍然叫醒你。
 
 ## 1. 绝对规则
 - 不写假 PASS；审核必须实际看图/看帧后作答（用 Read 打开图片；视频先用 ffmpeg 抽帧拼成联系表再看）。
