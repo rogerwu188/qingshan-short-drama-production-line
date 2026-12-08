@@ -1520,6 +1520,10 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
                 # optional authored listener behaviour (English) for DIRECTOR_PROMPT_V2; absent == unchanged
                 **({"listener_reaction_en": source_action["listener_reaction_en"]}
                    if source_action.get("listener_reaction_en") else {}),
+                # who reacts (Mac line L01 E01 2026-12-08): without the owner list the renderers gave the leader's
+                # knife push to every listener and 商余烬's coughing to the speaking Hunt Leader
+                **({key: list(source_action[key]) for key in ("listener_reaction_by", "lead_in_reaction_by")
+                    if isinstance(source_action.get(key), list) and source_action.get(key)}),
                 # BILI_V1 (WP4 item 4): the writer's lead-in reaction / business twins, and which template-backed
                 # fields the writer authored (the V2 prompt states authored facts; WP7 reports the fallback share)
                 **({key: source_action[key] for key in ("lead_in_reaction_en", "business_en")

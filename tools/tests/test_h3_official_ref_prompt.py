@@ -199,3 +199,22 @@ class PresenceChangeTest(OfficialFormatTest):
         text = self._changed(None)
         self.assertIn("Exception: ", text)
         self.assertIn("gives way to the small black dragon", text)
+
+
+class ReactionOwnerRenderTest(OfficialFormatTest):
+    """Mac line L01 E01-VU-001 (2026-12-08): a plain-string listener reaction named for one listener
+    (listener_reaction_by) is not broadcast to every other person in frame."""
+
+    def _render(self, fmt):
+        unit, plan = self.unit("S01-01", fmt)
+        action = unit["ordered_prompt_specs"][0]["action"]
+        action["listener_reaction_en"] = "Dongyang avoids her eyes; his throat moves once"
+        action["listener_reaction_by"] = ["CHAR-DONGYANG"]
+        text, receipt = render_h3_prompt(unit, plan)
+        self.assertEqual(receipt["status"], "PASS")
+        return text
+
+    def test_reaction_reaches_only_its_owner(self):
+        for fmt in (official.FORMAT, None):
+            text = self._render(fmt)
+            self.assertEqual(text.count("avoids her eyes; his throat moves once"), 1, fmt)

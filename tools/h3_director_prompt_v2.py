@@ -1556,6 +1556,8 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
         actor_id = str(role.get("primary_actor_id") or (spec.get("action") or {}).get("subject_id") or "")
         speaker_id = str(role.get("dialogue_speaker_id") or "") if raw else ""
         reactions = (spec.get("action") or {}).get("listener_reaction_en")
+        reaction_by = (spec.get("action") or {}).get("listener_reaction_by")
+        reaction_by = {str(x) for x in reaction_by} if isinstance(reaction_by, list) and reaction_by else None
         listener_business = (spec.get("action") or {}).get("listener_business_en")
         listener_business = listener_business if isinstance(listener_business, dict) else {}
         index = number - 1
@@ -1566,6 +1568,8 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
             if index not in s["present"] or index in s["partial"]:
                 continue
             authored = (reactions.get(cid) or reactions.get(s["label"])) if isinstance(reactions, dict) else reactions
+            if reaction_by is not None and cid not in reaction_by:
+                authored = ""  # the reaction belongs to whoever the contract names (Mac line L01: the leader's knife)
             authored = scrub(authored) if _en(authored) else ""
             if authored:
                 action_lines.append(_sentence(authored if authored.lower().startswith(s["label"].lower())
