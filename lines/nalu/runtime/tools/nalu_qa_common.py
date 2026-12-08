@@ -887,6 +887,23 @@ class Expectations:
                             if actor_name and str(row.get("name") or "") == actor_name:
                                 initiator_id = str(row.get("entity_id") or ""); break
             target_id = str(action.get("patient_id") or roles.get("action_patient_id") or "")
+            if not target_id:
+                # ACTION_ROLE_TARGET_V1 (Mac line L01 E01 VU-022, 2026-12-08): 「瘦面魔修右手攥住酒肆魔修左袖」 has no
+                # patient_id, so the receiver became the room (TARGET_ENTITY_DECLARATION_MISMATCH); the other person
+                # of the shot's interaction, else the in-frame character the contact point / action names, receives it
+                inter = action.get("interaction") if isinstance(action.get("interaction"), dict) else {}
+                target_id = next((str(c) for c in inter.get("participants") or []
+                                  if str(c) and str(c) != initiator_id), "")
+                if not target_id:
+                    names = sorted(((str(row.get("character") or ""), str(row.get("character_id") or
+                                     name_to_id.get(str(row.get("character")), "")))
+                                    for row in spec.get("cast") or []), key=lambda x: -len(x[0]))
+                    for text in (str(action.get("contact_point") or ""), str(action.get("primary_action") or "")):
+                        hit = next((cid for name, cid in names if name and cid and cid != initiator_id and name in text),
+                                   "")
+                        if hit:
+                            target_id = hit
+                            break
             # the contract names a fixed surface / place as the receiver when no character
             # receives the action ("X 与 火炕 的接触/反应落点"); the receiver is then the
             # mapped start space itself

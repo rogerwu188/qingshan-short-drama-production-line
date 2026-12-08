@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "63bdb69de47587b35aff83d7332923eecde332453c38878a178bbf9b9bbd6f2c"
+      "sha256": "88152286f74182a4d9ebf89a9a2c69fa921077463b653653424eaab209133ff5"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -941,7 +941,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_common.py",
-      "sha256": "0508bd9314908a57b297d9eec7ee88009e572dbef6767ba961a50ca8f334ebab"
+      "sha256": "9becc4c48d7317963d7f7599ab4d6fffb87037200efed0918a94d53577df66c2"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_defect_checklist.py",
@@ -1169,7 +1169,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/vlm_review_protocol.py",
-      "sha256": "d516234a60f65fc98d8cb961ec54830bba5618e6db56afb53a3b8c74e45c1c02"
+      "sha256": "7391316d6ca40d8a8ac523ff3f0e001d8929ea5a1805c6bd1a55df0cc47cb43e"
     },
     {
       "path": "lines/nalu/runtime/tools/vocal_texture.py",
@@ -7553,7 +7553,7 @@
     },
     {
       "path": "tools/tests/test_are_hard_continuation_media.py",
-      "sha256": "9657905fc14dc391ad2f3e8860e414fa915f96e1999bc757f585eb2d65eb214b"
+      "sha256": "05f05e7b1cb07c439635071d3d40d65d5a38ac7a4a786446d65bd4acb924d083"
     },
     {
       "path": "tools/tests/test_assembly_audio_continuity.py",
@@ -9861,7 +9861,7 @@
     },
     {
       "path": "tools/tests/test_review_reference_media.py",
-      "sha256": "8303c62848fb7054d6558eb0d0adf272f2a7313bda9fd7e5307adcb780b04b2b"
+      "sha256": "f47d44a967e6f224851db0fce2c529d092d5fcac4ac9ff9e0d1618d0c8865117"
     },
     {
       "path": "tools/tests/test_reviewed_face_regions.py",

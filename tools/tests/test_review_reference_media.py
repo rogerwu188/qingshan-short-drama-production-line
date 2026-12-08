@@ -348,6 +348,25 @@ class BuildRequestCarriesReferencesTest(unittest.TestCase):
         self.assertEqual(item["reference_media"]["status"], "PRESENT")
         self.assertEqual([r["role"] for r in item["reference_media"]["references"]], ["IDENTITY"])
 
+    def test_action_role_before_the_unit_video_row_reads_the_keyframe_manifest(self):
+        """Mac line L01 E01 VU-022 (2026-12-08): the wave-scoped video manifest had no row for the unit."""
+        import hashlib
+        manifest = {"tasks": [{
+            "task_key": "E99-S01-01-KEYFRAME-V1", "shot_id": "E99-S01-01", "video_unit_id": "E99-VU-001",
+            "reference_image_sequence": [
+                {"role": "character", "entity_id": "CHAR-A", "view": "FRONT_NEUTRAL_HEADSHOT",
+                 "path": str(self.plate), "sha256": hashlib.sha256(b"plate").hexdigest()}]}]}
+        manifest_path = self.tmp / "manifest.json"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        exp = self._expectations()
+        exp.action_role_items = lambda **_k: [{"item_id": "E99-VU-001", "unit_id": "E99-VU-001",
+                                               "shot_id": "E99-S01-01", "media_path": str(self.keyframe),
+                                               "expectations": {}}]
+        with mock.patch.object(self.vrp, "Expectations", lambda episode: exp), \
+                mock.patch.object(self.vrp, "QaPaths", lambda episode: self._paths(keyframe_manifest=manifest_path)):
+            request = self.vrp.build_request("action_role", "E99", out=self.tmp / "ar.json")
+        self.assertEqual(request["items"][0]["reference_media"]["status"], "PRESENT")
+
 
 if __name__ == "__main__":
     unittest.main()
