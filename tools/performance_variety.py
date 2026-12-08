@@ -463,6 +463,10 @@ def business_sentence(label: str, business: Any, others: list[str] | None = None
     text = _english(business)
     if not text or not label:
         return ""
+    if re.match(rf"{re.escape(label)}'s\b", text, flags=re.IGNORECASE):
+        # the speaker's own body part opens the clause ("Ling Yao's left hand clamps ..."): keep it as the subject --
+        # never "While speaking, Ling Yao ling Yao's left hand ..." (Mac line L01 E01 VU-005/010/014/022)
+        return f"While speaking, {label}{text[len(label):]}."
     text = re.sub(rf"^{re.escape(label)}\s+", "", text, flags=re.IGNORECASE)
     for other in sorted((o for o in others or [] if o and o.lower() != label.lower()), key=len, reverse=True):
         if re.match(rf"{re.escape(other)}(?:'s)?\b", text, flags=re.IGNORECASE):

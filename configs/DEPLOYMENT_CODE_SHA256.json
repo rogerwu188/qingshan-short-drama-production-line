@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2770,
+  "file_count": 2771,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "8baa536cc55f90836420d94fdf6b930e332f7f4c935e41bc62478267cfde9403"
+      "sha256": "4e721949f0bc0e5e0ae91e0d7843c8daa48fc7491ade5937b52af62f4b890b87"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -753,7 +753,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "39e1d6b910ce0fc9329855ad268c34494fe17c3d5c4e06fcf819d0c98ad8b479"
+      "sha256": "173d901c9a731ee4df63fae747a8cceb45f692f5d2f0946e3300cb8024df8277"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -6097,7 +6097,7 @@
     },
     {
       "path": "tools/performance_variety.py",
-      "sha256": "92670623686a17945cfd44010834f617e8b6fb446175428b18ea0e53b3c57c82"
+      "sha256": "51b2d524c96cc1b7c9e182410d8038674fa96076da7ce8387276a234057fef00"
     },
     {
       "path": "tools/pipeline_environment_baseline.py",
@@ -10194,6 +10194,10 @@
     {
       "path": "tools/tests/test_staged_scope_neighbour_context.py",
       "sha256": "1f0585c4e9d4cd019441cf19e60bce9b170da5f3d5851d928e1dbbfbe9a52e0f"
+    },
+    {
+      "path": "tools/tests/test_staging_spacing.py",
+      "sha256": "88aba06f4d94cbe9deece16dc1238c2be0a2b8ed68c34eed0cf5a8966812a700"
     },
     {
       "path": "tools/tests/test_stale_authoring_sentinel_prompt.py",
