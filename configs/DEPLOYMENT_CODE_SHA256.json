@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2778,
+  "file_count": 2779,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "ca36dc6e9882910fd239314bdfc638c0b54266686f6404a407a90072897ec8e2"
+      "sha256": "29f5106dc6ab7b7133d743f75bdfeb7479ee83875d14f62b876f2809bd608656"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -941,7 +941,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "dd6e85d5a73b89a0e28ed7f9f3ee66ea356a3b10124ae250a0bd4dc6cc62e297"
+      "sha256": "d21b2719c8626e45937ae362f51a83c4ef4565c10fc32e5d85df3fd11a91d177"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -7662,6 +7662,10 @@
     {
       "path": "tools/tests/test_bgm_cue_shaping.py",
       "sha256": "13a142906c216179c458ae46d2689292817454a94d5aaf8e55b280a38a5e2bc5"
+    },
+    {
+      "path": "tools/tests/test_bgm_default_failed_twice.py",
+      "sha256": "bfd6a263e4e3e03bf9195ea3cd1c49eda7ce63037e12a490311355753945db3e"
     },
     {
       "path": "tools/tests/test_bgm_fit_cues_to_cut.py",

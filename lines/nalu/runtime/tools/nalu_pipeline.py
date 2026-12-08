@@ -8028,6 +8028,39 @@ def bgm_series_dir(ctx: Ctx) -> Path | None:
     return RUNTIME / "sources" / scope_id / "bgm"
 
 
+def bgm_dropped_record(ctx: Ctx) -> Path:
+    return bgm_work_dir(ctx) / f"{ctx.episode}_BGM_DEFAULT_DROPPED.json"
+
+
+def bgm_default_failed_twice(ctx: Ctx, default_info: dict[str, Any], pending: dict[str, Any]) -> Path | None:
+    """BGM_PROVIDER_TWICE_FAILED_V1 (Mac line L01 E01, 2026-12-08): the line-default music cue (BGM default ON,
+    not authored) failed at the provider on its first task and on its one retry (``<key>.failed_1.json`` + a
+    TERMINAL_FAILED bound task): nalu_selective_bgm keeps the key blocked, so S6 stopped
+    SELECTIVE_BGM_GENERATION_FAILED on every re-entry.  The default is optional: the episode continues without it
+    (S7 uses the authored no-BGM contract, ambient bed) and the decision is recorded.  An authored BGM keeps
+    blocking.  Returns the record path when the default is dropped."""
+    record = bgm_dropped_record(ctx)
+    if record.is_file():
+        return record
+    if default_info.get("source") != "LINE_DEFAULT":
+        return None
+    blocked = pending.get("blocked") or []
+    if not blocked:
+        return None
+    for row in blocked:
+        tx = Path(str(row.get("transaction") or ""))
+        failures = [str(f) for f in row.get("failures") or []]
+        parked = tx.with_name(tx.name[: -len(".json")] + ".failed_1.json") if tx.name.endswith(".json") else tx
+        state = (read_json(tx, {}) or {}).get("state") if tx.is_file() else None
+        if not (parked.is_file() and state == "TERMINAL_FAILED"
+                and any("TERMINAL_FAILED" in f for f in failures)):
+            return None
+    write_json(record, {"schema": "nalu.bgm_default_dropped.v1", "episode": ctx.episode, "at": now(),
+                        "reason": "PROVIDER_FAILED_TWICE", "blocked": blocked,
+                        "effect": "S7 uses the authored no-BGM contract; the audio bed is ambient only"})
+    return record
+
+
 def s7_bgm_contract(ctx: Ctx) -> dict[str, Any]:
     """S7 uses the default-BGM contract only when S6 generated its sources (S7 never generates
     music).  An episode whose S6 ran before the default existed keeps its authored no-BGM contract."""
@@ -8038,6 +8071,9 @@ def s7_bgm_contract(ctx: Ctx) -> dict[str, Any]:
                 "reason": f"{type(exc).__name__}:{exc}"}
     if info.get("source") != "LINE_DEFAULT":
         return info
+    if bgm_dropped_record(ctx).is_file():
+        return {**info, "source": "LINE_DEFAULT_SKIPPED", "contract": str(ctx.p.contract),
+                "reason": "BGM_DEFAULT_DROPPED_PROVIDER_FAILED_TWICE"}
     source_plan = read_json(bgm_work_dir(ctx) / f"{ctx.episode}_BGM_SOURCE_PLAN.json", {}) or {}
     if source_plan.get("contract_sha256") != sha256_file(Path(info["contract"])):
         return {**info, "source": "LINE_DEFAULT_SKIPPED", "contract": str(ctx.p.contract),
@@ -8087,6 +8123,12 @@ def s6_selective_bgm_sources(ctx: Ctx, res: StageResult) -> dict[str, Any]:
     pending_step = ctx.run([VENV, SELECTIVE_BGM, "pending", *common], name="s6_bgm_pending")
     res.steps.append(pending_step)
     pending = qa_json(pending_step) if pending_step["exit_code"] == 0 else {}
+    dropped = bgm_default_failed_twice(ctx, default_info, qa_json(pending_step) or {})
+    if dropped:
+        ctx.say("-- S6.bgm: the default music cue failed at the provider twice; the episode goes on without "
+                "default BGM (ambient bed) -- recorded, never a stop")
+        return {"status": PASS, "bgm": "DEFAULT_DROPPED_PROVIDER_FAILED_TWICE", "provider_posts": 0,
+                "record": str(dropped), "bgm_default": default_info}
     if pending_step["exit_code"] != 0 or pending.get("status") != PASS:
         return {"status": BLOCKED, "blocker": "SELECTIVE_BGM_PENDING_CHECK_FAILED",
                 "provider_posts": 0, "pending_step": pending_step}
