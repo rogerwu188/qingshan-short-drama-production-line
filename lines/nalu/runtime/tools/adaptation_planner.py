@@ -366,21 +366,69 @@ def chat(model: str, system: str, user: str, key: str, *, max_tokens: int = 1600
     return str(text or ""), row
 
 
+def repair_inner_quotes(text: str) -> str:
+    """The JSON with every ASCII double quote INSIDE a string value escaped (焚骨宴 E07 2026-12-07: Opus wrote
+    ``"从"通房"到"首告脱籍"的整段翻身"`` -- 26.35 cr of a valid plan discarded as NOT_JSON, the fallback re-planned).
+    A quote inside a string closes it only when the next non-space character is ``, : } ]`` or the end; any other
+    quote there is literal text; outside strings a closer that does not match its opener (Opus wrote ``""}`` and then
+    ``]`` to end an array) is dropped when the right closer follows, else replaced by it.  Pure."""
+    out: list[str] = []
+    in_str = escaped = False
+    stack: list[str] = []
+    n = len(text)
+    for i, ch in enumerate(text):
+        if not in_str:
+            if ch in "{[":
+                stack.append("}" if ch == "{" else "]")
+            elif ch in "}]" and stack:
+                want = stack[-1]
+                if ch != want:
+                    j = i + 1
+                    while j < n and text[j] in " \t\r\n":
+                        j += 1
+                    if j < n and text[j] == want:  # a stray closer before the right one (``"...""}`` then ``]``)
+                        continue
+                    ch = want                      # the wrong closer for the open structure
+                stack.pop()
+            out.append(ch)
+            if ch == '"':
+                in_str = True
+            continue
+        if escaped:
+            escaped = False
+            out.append(ch)
+        elif ch == "\\":
+            escaped = True
+            out.append(ch)
+        elif ch == '"':
+            j = i + 1
+            while j < n and text[j] in " \t\r\n":
+                j += 1
+            if j >= n or text[j] in ",:}]":
+                in_str = False
+                out.append(ch)
+            else:
+                out.append('\\"')
+        elif ch == "\n":
+            out.append("\\n")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 def parse_json_object(text: str) -> dict[str, Any] | None:
     text = (text or "").strip()
     text = re.sub(r"^```[a-zA-Z]*\s*\n?", "", text)
     text = re.sub(r"\n?```\s*$", "", text).strip()
-    try:
-        out = json.loads(text)
-    except ValueError:
-        start, end = text.find("{"), text.rfind("}")
-        if start < 0 or end <= start:
-            return None
+    start, end = text.find("{"), text.rfind("}")
+    candidates = [text] + ([text[start:end + 1]] if 0 <= start < end else [])
+    for cand in candidates + [repair_inner_quotes(c) for c in candidates[-1:]]:
         try:
-            out = json.loads(text[start:end + 1])
+            out = json.loads(cand)
         except ValueError:
-            return None
-    return out if isinstance(out, dict) else None
+            continue
+        return out if isinstance(out, dict) else None
+    return None
 
 
 # ------------------------------------------------------------------------------------------------ A. synopsis
