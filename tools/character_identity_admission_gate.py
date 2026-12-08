@@ -49,6 +49,26 @@ class InsightFaceBackend:
             raise RuntimeError(f"FACE_COUNT_ZERO:{path}")
         return [[float(value) for value in face.normed_embedding] for face in faces]
 
+    def detect(self, path: Path) -> list[dict[str, Any]]:
+        """Every detected face with its evidence: embedding, detector score, box and share of the frame.
+        Callers that must pick the subject among several detections (a worn / hanging mask, a mirror) use this
+        instead of ``embed``; the detector itself is unchanged."""
+        image = self._cv2.imread(str(path))
+        if image is None:
+            raise RuntimeError(f"IMAGE_DECODE_FAILED:{path}")
+        faces = self._app.get(image)
+        if not faces:
+            raise RuntimeError(f"FACE_COUNT_ZERO:{path}")
+        height, width = image.shape[:2]
+        out: list[dict[str, Any]] = []
+        for face in faces:
+            x1, y1, x2, y2 = (float(v) for v in face.bbox)
+            out.append({"embedding": [float(value) for value in face.normed_embedding],
+                        "det_score": round(float(face.det_score), 4),
+                        "bbox": [round(x1), round(y1), round(x2), round(y2)],
+                        "area": round(max(0.0, x2 - x1) * max(0.0, y2 - y1) / float(width * height or 1), 5)})
+        return out
+
     def embed(self, path: Path) -> list[float]:
         embeddings = self.embed_all(path)
         if len(embeddings) != 1:

@@ -476,6 +476,7 @@ $P $T/record_supervisor_order.py --owner-id <owner_id，缺省 owner> --seq <下
   S6 `S6.q1_derived:NOT_ADMITTED` 时照抄 S6 结果 `q1_orders_needed` 里的门禁、detector 与 `--media`（shot 或 unit 作键都认，sha 必须是当前图）。
   派生起始帧的 START-FRAME-SEMANTIC-EVIDENCE 回执**由引擎在 Q1 放行之后**按当前图的 sha 自动生成（需要时会发 start_frame 审核请求）；
   它不是 Q1 放行的前提，不要手写、不要等它，也不要因为缺它停线。
+- S3 身份牌（`CHARACTER-IDENTITY-ADMISSION`，`--detector <CHAR-ID>:<CHAR-ID>`，`--media <CHAR-ID>=<该角色任一张当前身份牌>`）：同一张订单既接受审核 REJECT，也接受只剩「人脸数不为一」（`FACE_COUNT_NOT_ONE`）的测量失败；余弦低于阈值的测量失败不在此列。身份牌上第二个人脸检测框若是面具、镜中倒影、挂件等（审核者对 `single_subject_no_clone_no_extra_person` 答 PASS），引擎只记录不判失败；审核者没答 PASS 的第二张脸按真缺陷走 §4 受控重做（提示词按审核结论修正），重做后仍失败再记本订单（Mac 测试线 L02，2026-12-08）。
 - 声线一致性（S6 `voice:VOICE_OUT_OF_BAND`、成片 `voice_distinctness` 的 VOICE_OUT_OF_BAND / VOICE_COLLISION）：受控重做一次仍失败就默认接受，不停线问人；
   `--context` 必须写说话人、时间段、实测 F0 与登记范围（引擎 AGENTS.md §4.9，线主 2026-10-22）。
 - 起始帧语义证据（start_frame 审核 FAIL，例如上一单元尾帧里缺人、背身、缺道具）：

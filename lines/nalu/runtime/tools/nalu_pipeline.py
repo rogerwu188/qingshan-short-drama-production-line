@@ -3546,6 +3546,37 @@ def gsm_scene_location_drift(contract: dict[str, Any], gsm: dict[str, Any], epis
     return sorted(set(drift))
 
 
+AUTHORING_SENTINEL = "AUTHORING_REQUIRED_"
+
+
+def episode_inputs_not_reusable(p: Any) -> list[str]:
+    """Why this episode's asset requirements must be rebuilt instead of reused ([] = reusable):
+    an AUTHORING_REQUIRED_* sentinel in the requirements or in a card prompt built from them
+    (``SENTINEL_IN_REQUIREMENTS`` / ``SENTINEL_IN_PROMPTS``), or an overlay written after them
+    (``OVERLAY_NEWER_THAN_REQUIREMENTS``)."""
+    why: list[str] = []
+    try:
+        if AUTHORING_SENTINEL in p.asset_requirements.read_text(encoding="utf-8"):
+            why.append("SENTINEL_IN_REQUIREMENTS")
+    except OSError:
+        return why
+    try:
+        # only the builder's own prompts (<EP>-CHAR-X.txt): derived view / redo prompts are write-if-absent and
+        # bound to transactions already paid for -- they are never rewritten, so they cannot be the trigger
+        if p.prompt_dir.is_dir() and any(AUTHORING_SENTINEL in f.read_text(encoding="utf-8", errors="ignore")
+                                         for f in p.prompt_dir.glob("*.txt") if "__" not in f.stem):
+            why.append("SENTINEL_IN_PROMPTS")
+    except OSError:
+        pass
+    try:
+        overlay = p.overlay
+        if overlay is not None and Path(overlay).stat().st_mtime > p.asset_requirements.stat().st_mtime:
+            why.append("OVERLAY_NEWER_THAN_REQUIREMENTS")
+    except OSError:
+        pass
+    return why
+
+
 def ensure_episode_inputs(ctx: Ctx) -> dict[str, Any]:
     """D-10 — make sure this episode has its own GSM, asset requirements and prompts.
 
@@ -3609,6 +3640,20 @@ def ensure_episode_inputs(ctx: Ctx) -> dict[str, Any]:
             detail["actions"].append("SET_ASIDE_STALE_EPISODE_INPUTS")
             detail["stale_inputs_moved_to"] = moved
             have_gsm = have_ar = False
+    if have_ar:
+        # L03 E01 (2026-12-08): the builder exited 3 (AUTHORING_REQUIRED) but, as designed, left the requirements
+        # on disk with their AUTHORING_REQUIRED_* sentinels; the producer then authored the overlay, and the next
+        # run REUSED those files -- S2 PASS, and the sentinel prompts went to the paid S3 cards.  Reuse only a
+        # complete build that is newer than its overlay; anything else is set aside and rebuilt.
+        why = episode_inputs_not_reusable(p)
+        if why:
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            dst = p.asset_requirements.with_name(f"{p.asset_requirements.name}.unfinished-{stamp}")
+            p.asset_requirements.rename(dst)
+            detail["warnings"].append("ASSET_REQUIREMENTS_NOT_REUSABLE:" + ",".join(why))
+            detail["actions"].append("SET_ASIDE_UNFINISHED_ASSET_REQUIREMENTS")
+            detail["unfinished_requirements_moved_to"] = str(dst)
+            have_ar = False
     if have_gsm and have_ar:
         detail["status"] = PASS
         detail["action"] = "REUSED_EXISTING"
@@ -4205,6 +4250,43 @@ def _identity_subject_accepted(order_texts: list[str], subject_id: str, plates_d
     return any(subject_id.upper() in t or any(sha in t for sha in shas) for t in order_texts)
 
 
+def s3_face_count_findings(ctx: Any, review_path: Path | None) -> dict[str, list[str]]:
+    """{subject: [FACE_COUNT_NOT_ONE failures]} of the identity lock written from THIS review (L02 苏长今, 2026-12-08).
+
+    The lock records a plate with a second detected face that the reviewer did NOT clear as "one person" (a real
+    extra person or a cloned face).  That is a card defect like a REJECT finding: it gets the controlled S3 redo
+    with a revised prompt, even when the reviewer's verdict was PASS -- before, only REJECT items were redone and a
+    measured second face had no path at all."""
+    if review_path is None:
+        return {}
+    record = read_json(ctx.p.identity / f"{ctx.episode}_IDENTITY_QA_LOCK.json", {}) or {}
+    if str(record.get("review_file") or "") != str(review_path):
+        return {}
+    out: dict[str, list[str]] = {}
+    for row in record.get("subjects") or []:
+        if not isinstance(row, dict) or row.get("qa_status") == "PASS":
+            continue
+        hits = [str(b) for b in row.get("blockers") or [] if ":FACE_COUNT_NOT_ONE:" in str(b)]
+        if hits:
+            out[str(row.get("asset_id"))] = hits
+    return out
+
+
+def s3_with_face_count_finding(item: dict[str, Any], failures: list[str] | None) -> dict[str, Any]:
+    """The review item plus the measured face-count defect as a single-subject finding (for the prompt revision)."""
+    if not failures:
+        return item
+    plates = sorted({f.split(":")[1] for f in failures if f.count(":") >= 2})
+    counts = sorted({f.rsplit(":", 1)[-1] for f in failures})
+    out = dict(item)
+    out["failed_answers"] = list(dict.fromkeys([*(item.get("failed_answers") or []),
+                                                "single_subject_no_clone_no_extra_person"]))
+    out["defects"] = [*(item.get("defects") or []), {
+        "code": "FACE_COUNT_NOT_ONE", "severity": "P1", "question": "single_subject_no_clone_no_extra_person",
+        "description": f"测量在 {', '.join(plates)[:120]} 检出 {'/'.join(counts)} 张人脸（第二个人或重复的脸）"}]
+    return out
+
+
 def s3_identity_redo_revisions(ctx: Any, locked: dict[str, Any] | None = None) -> dict[str, Any]:
     """Before the S3 rounds (owner 2026-12-06, 焚骨宴 E05: identity rounds R2-R4 ~65 cr of near-identical rerolls,
     then default accepted): every character card the latest identity review REJECTED -- not LOCKED, not named by
@@ -4221,8 +4303,11 @@ def s3_identity_redo_revisions(ctx: Any, locked: dict[str, Any] | None = None) -
     out: dict[str, Any] = {"rows": {}}
     try:
         review_path, review = latest_submitted_review(ctx, "identity")
-        rejected = [i for i in (review or {}).get("items") or [] if isinstance(i, dict)
-                    and str(i.get("verdict") or "").upper() == "REJECT" and str(i.get("item_id") or "").startswith("CHAR-")]
+        face_count = s3_face_count_findings(ctx, review_path)
+        rejected = [s3_with_face_count_finding(i, face_count.get(str(i.get("item_id"))))
+                    for i in (review or {}).get("items") or [] if isinstance(i, dict)
+                    and (str(i.get("verdict") or "").upper() == "REJECT" or str(i.get("item_id")) in face_count)
+                    and str(i.get("item_id") or "").startswith("CHAR-")]
         if not rejected or review_path is None:
             return out
         accepted = _identity_order_texts(ctx.episode)

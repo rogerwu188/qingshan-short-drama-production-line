@@ -127,6 +127,9 @@ python3 lines/nalu/runtime/tools/bootstrap_runtime_root.py --runtime-root "$RUNT
 | API/中继断流（代理自身） | 会话 | 心跳定时任务每 17 min 检查并从中断处续跑；长输出分段写 |
 | 重做后 `WHOLE_BATCH_PROMPT_QA_REQUIRED:QA_INPUT_MISMATCH` | 提示词批次 sha 漂移 | 关键帧提示词每次 `build_keyframe_manifest` 都重写；改镜后**第一次付费跑**前后字节会变一次 → 用当前文件重做 digest/receipts/register，再跑；不重发已绑定行（提交前失败不扣费） |
 | Q1 身份 `FACE_COUNT_NOT_ONE` | 裁切含第二张脸（动物/旁人） | Q1 构建器逐级收窄裁切边距（0.7→0.2）直到恰好一张脸；阈值不变 |
+| S3 身份牌 `FACE_COUNT_NOT_ONE`（如腰间鬼面被检成第二张脸） | 检测框不等于人 | 审核者对同一字节答「只有一人」→ 取最大的脸测量，第二框只记录（`face_count_adjudication`）；否则是真缺陷 → S3 受控重做（提示词加「只有这一个人」）；重做到上限仍失败，`CHARACTER-IDENTITY-ADMISSION` 默认接受订单可覆盖只剩人脸数失败的测量（L02，2026-12-08） |
+| 审核子线程 HTTP 413 Payload Too Large | 审核线程打开的原图（1152×2048 PNG，36 张 117 MB）随每步重发 | `review_subthread.py` 先把请求里的图做成长边 ≤1024 的 JPEG 预览（q85）给审核者看，超预算的请求按条目分批（引擎合并后正式提交），413 时缩到 768/512 并减半分批重试（L03，2026-12-08） |
+| S2 `REUSED_EXISTING` 但需求文件仍含 `AUTHORING_REQUIRED_*` | 构建器 exit 3 时照设计把带占位符的文件留在盘上，下一轮直接复用 | 复用前检查：需求文件或构建器写的基础提示词含占位符、或 overlay 比需求文件新 → 改名 `.unfinished-<时间>` 并重建（L03，2026-12-08） |
 | 重做后旧图仍在 `keyframes/` | 物化 `ALREADY_PRESENT` | 停放旧 png + 旧收割副本（含 `_raw` json），再跑 S5 |
 | 付费子进程报 `GIGGLE_API_KEY not set` | 钱锁剥掉了密钥（子进程没带付费标志） | 子进程以 paid 标志启动；无 POST、无事务文件，不需对账（K032） |
 | HTTP 403 `error code: 1010`（任务创建前） | Cloudflare 拒绝裸 urllib User-Agent → `NOT_CHARGED_PRE_TASK_HTTP_403` | 发浏览器 User-Agent；用免费 GET 任务查询测鉴权，绝不用 POST 探测；账单窗口为空即为证据（K030/K032） |

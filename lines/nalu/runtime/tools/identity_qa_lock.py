@@ -121,8 +121,45 @@ def source_likeness_failures(source_scores: list[dict[str, Any]], pass_threshold
     return out
 
 
+#: the reviewer's structured answer that a plate shows exactly one person (vlm_review_protocol identity questionnaire)
+SINGLE_SUBJECT_QUESTION = "single_subject_no_clone_no_extra_person"
+FACE_COUNT_MARK = ":FACE_COUNT_NOT_ONE:"
+
+
+def is_face_count_failure(failure: Any) -> bool:
+    """A measurement failure that is only "this plate holds more than one detected face"."""
+    return str(failure).startswith("PLATE_EMBEDDING_FAILED:") and FACE_COUNT_MARK in str(failure)
+
+
+def reviewer_saw_single_subject(item: dict[str, Any] | None) -> bool:
+    """The review item answered the single-subject question PASS on exactly the plate bytes on disk.
+
+    L02 苏长今 (2026-12-08): InsightFace found a second "face" on the three-quarter bust -- the silver oni mask
+    hanging at her waist (det 0.67, cosine 0.05 to her face) -- and the lock failed FACE_COUNT_NOT_ONE although the
+    reviewer, who opened that plate, answered "one person, no extra person, no cloned face" and described the mask.
+    A detector box is not a person; the reviewer's answer on the same bytes is the evidence that tells them apart."""
+    item = item or {}
+    if str((item.get("answers") or {}).get(SINGLE_SUBJECT_QUESTION) or "").upper() != "PASS":
+        return False
+    return _reviewed_plate_shas(item) is not None
+
+
+def _plate_faces(backend: Any, plate: Path) -> list[dict[str, Any]]:
+    detect = getattr(backend, "detect", None)
+    if callable(detect):
+        return list(detect(plate))
+    return [{"embedding": emb, "det_score": None, "bbox": None, "area": None} for emb in backend.embed_all(plate)]
+
+
+def _subject_face(faces: list[dict[str, Any]]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The plate's subject = the largest detected face (a card is framed on its one person); the rest secondary."""
+    order = sorted(range(len(faces)), key=lambda i: (-(faces[i].get("area") or 0.0),
+                                                      -(faces[i].get("det_score") or 0.0), i))
+    return faces[order[0]], [faces[i] for i in order[1:]]
+
+
 def measure_plate_identity(asset_id: str, plates: list[Path],
-                           source: Path | None) -> dict[str, Any]:
+                           source: Path | None, *, reviewer_single_subject: bool = False) -> dict[str, Any]:
     """Real INSIGHTFACE_COSINE_V1 measurement across the plates.
 
     Two independent facts are measured and both are reported honestly:
@@ -164,9 +201,33 @@ def measure_plate_identity(asset_id: str, plates: list[Path],
     embeddings: dict[str, list[float]] = {}
     for plate in plates:
         try:
-            embeddings[str(plate)] = backend.embed(plate)
+            faces = _plate_faces(backend, plate)
         except Exception as exc:  # noqa: BLE001
             result["failures"].append(f"PLATE_EMBEDDING_FAILED:{plate.name}:{exc}")
+            continue
+        subject, secondary = _subject_face(faces)
+        embeddings[str(plate)] = subject["embedding"]
+        if not secondary:
+            continue
+        # More than one detection.  The largest face is the card's subject and is still measured (cross-view and
+        # source likeness below), so a wrong pick fails those numbers.  The extra boxes are a person only if the
+        # reviewer who opened these bytes did not answer "exactly one person": a mask, mirror or ornament the
+        # reviewer saw as such never blocks; a real second person / cloned face stays FACE_COUNT_NOT_ONE (redo).
+        row = {"plate": str(plate), "face_count": len(faces),
+               "subject_face": {k: subject.get(k) for k in ("det_score", "bbox", "area")},
+               "secondary_faces": [{**{k: face.get(k) for k in ("det_score", "bbox", "area")},
+                                    "cosine_vs_subject": round(float(gate._cosine(face["embedding"],  # noqa: SLF001
+                                                                                  subject["embedding"])), 6)}
+                                   for face in secondary]}
+        if reviewer_single_subject:
+            row["decision"] = "SECONDARY_DETECTION_NOT_A_PERSON"
+            row["basis"] = (f"reviewer answered {SINGLE_SUBJECT_QUESTION}=PASS on these exact plate bytes; "
+                            "the subject face (largest) is measured")
+        else:
+            row["decision"] = "FACE_COUNT_NOT_ONE"
+            result["failures"].append(
+                f"PLATE_EMBEDDING_FAILED:{plate.name}{FACE_COUNT_MARK}{plate}:{len(faces)}")
+        result.setdefault("face_count_adjudication", []).append(row)
     if not embeddings:
         return result
 
@@ -398,7 +459,8 @@ def _identity_acceptance_orders() -> tuple[list[dict[str, Any]], str]:
 
 def line_owner_identity_acceptance(orders: list[dict[str, Any]], *, episode: str, asset_id: str,
                                    verdict: str, plates: list[Path], issuer: str,
-                                   review_path: Path) -> dict[str, Any] | None:
+                                   review_path: Path,
+                                   measurement_failures: list[str] | None = None) -> dict[str, Any] | None:
     """Admit a VLM-rejected identity subject on an explicit, plate-bound line-owner order (device 1205 E17,
     2026-11-28: default acceptance seq 335 for an honest P2 hair-length FAIL was never read by this lock).
 
@@ -436,8 +498,10 @@ def line_owner_identity_acceptance(orders: list[dict[str, Any]], *, episode: str
             record = _rga.acceptance_record(order, episode=episode, gate_id=GATE_ID, failing=dets,
                                             media_sha256=sha, media_item_id=key,
                                             gate_result_path=str(review_path))
+            accepted = ([f"VLM_REVIEW_{verdict}"] if verdict not in {"PASS", "PASS_WITH_P2"} else [])
+            accepted += list(measurement_failures or [])
             record.update({"asset_id": asset_id, "review_verdict_kept": verdict,
-                           "accepted_blockers": [f"VLM_REVIEW_{verdict}"], "bound_plate": str(plate)})
+                           "accepted_blockers": accepted, "bound_plate": str(plate)})
             return record
     return None
 
@@ -601,7 +665,8 @@ def materialise(episode: str, submitted: dict[str, Any],
                         "failures": []}
                        if category != "characters"
                        else anime_identity_measurement(item) if anime
-                       else measure_plate_identity(asset_id, plates, source))
+                       else measure_plate_identity(asset_id, plates, source,
+                                                   reviewer_single_subject=reviewer_saw_single_subject(item)))
 
         # A scoped, evidence-bearing advisory may explain a source-view mismatch
         # (for example a dark profile source versus neutral frontal identity
@@ -624,13 +689,26 @@ def materialise(episode: str, submitted: dict[str, Any],
         review_pass = item["verdict"] in {"PASS", "PASS_WITH_P2"}
         measure_pass = str(measurement.get("decision")) in {"PASS", "NOT_APPLICABLE", "PASS_WITH_SOURCE_LIKENESS_ADVISORY"}
         plate_present = bool(plates)
+        # L02 苏长今 (2026-12-08): a face-count failure is a measurement the line owner's default acceptance can
+        # cover, like the reviewer verdict and the other gates' detectors -- otherwise a card past its redo cap
+        # whose second "face" is a real defect deadlocks S3 (the order exists, the lock never reads it).  Only
+        # face-count failures: a cross-view / source-likeness number below threshold is never accepted here.
+        face_count_failures = [f for f in measurement.get("failures") or [] if is_face_count_failure(f)]
+        face_count_only = (not measure_pass and bool(face_count_failures)
+                           and len(face_count_failures) == len(measurement.get("failures") or []))
         acceptance = None
-        if not review_pass and measure_pass and plate_present:
+        if (not review_pass or face_count_only) and (measure_pass or face_count_only) and plate_present:
             if acceptance_orders is None:
                 acceptance_orders, acceptance_issuer = _identity_acceptance_orders()
             acceptance = line_owner_identity_acceptance(
                 acceptance_orders, episode=episode, asset_id=asset_id, verdict=str(item["verdict"]),
-                plates=plates, issuer=acceptance_issuer, review_path=src_path)
+                plates=plates, issuer=acceptance_issuer, review_path=src_path,
+                measurement_failures=face_count_failures if face_count_only else None)
+            if acceptance and face_count_only:
+                measurement["face_count_original_failures"] = face_count_failures
+                measurement["failures"] = []
+                measurement["decision"] = "PASS_WITH_FACE_COUNT_ACCEPTED"
+                measure_pass = True
         qa_status = "PASS" if ((review_pass or acceptance) and measure_pass and plate_present) else "FAIL"
 
         blockers: list[str] = []
