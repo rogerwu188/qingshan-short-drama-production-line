@@ -388,11 +388,29 @@ def run_thread(episode: str, sid: str, units: list[dict[str, Any]], previews: di
                                     env=env, timeout=TIMEOUT_S).returncode
             except subprocess.TimeoutExpired:
                 rc = "TIMEOUT"
+    return {"log": str(log), "exit_code": rc, "too_large": log_has_too_large_error(log)}
+
+
+def log_has_too_large_error(log: Path) -> bool:
+    """An HTTP 413 in the thread's own error events -- never in command output (the reviewer may cat a doc that
+    mentions 413, L03 2026-12-08)."""
     try:
-        too_large = bool(TOO_LARGE_RE.search(log.read_text(encoding="utf-8", errors="ignore")))
+        lines = log.read_text(encoding="utf-8", errors="ignore").splitlines()
     except OSError:
-        too_large = False
-    return {"log": str(log), "exit_code": rc, "too_large": too_large}
+        return False
+    for line in lines:
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(ev, dict):
+            continue
+        item = ev.get("item") if isinstance(ev.get("item"), dict) else {}
+        if ev.get("type") in ("error", "turn.failed") or item.get("type") == "error":
+            if TOO_LARGE_RE.search(json.dumps(ev, ensure_ascii=False)):
+                return True
+    return False
+
 
 
 def run(episode: str, sid: str) -> int:
