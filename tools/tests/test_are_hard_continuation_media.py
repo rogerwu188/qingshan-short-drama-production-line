@@ -72,6 +72,29 @@ class ActionRoleItemsMediaTest(unittest.TestCase):
         self.assertEqual(exp.action_role_items_skipped_media_missing, ["E04-VU-012"])
 
 
+class ActionRoleTargetTest(unittest.TestCase):
+    """Mac line L01 E01 VU-022 (2026-12-08): 「瘦面魔修的右手攥着酒肆魔修的左袖」 with no patient_id made the room the
+    receiver (TARGET_ENTITY_DECLARATION_MISMATCH)."""
+
+    def test_the_named_character_receives_the_action(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            img = Path(tmp) / "k.png"
+            img.write_bytes(b"x")
+            exp = qc.Expectations.__new__(qc.Expectations)
+            exp.contract = {"cast": [{"id": "CHAR-A", "name": "瘦面魔修"}, {"id": "CHAR-B", "name": "酒肆魔修"}]}
+            exp.shots = {"E01-S03-02": {"scene_id": "S03", "prompt_spec": {
+                "action": {"subject_id": "CHAR-A", "contact_point": "瘦面魔修的右手攥着酒肆魔修的左袖"},
+                "cast": [{"character": "瘦面魔修", "character_id": "CHAR-A"},
+                         {"character": "酒肆魔修", "character_id": "CHAR-B"}]}}}
+            exp.units = {}
+            exp.wardrobe_by_id = {}
+            exp.start_frame_units = {"E01-VU-022": {"reference_path": str(img),
+                                                    "derived_from": {"shot_id": "E01-S03-02"}}}
+            row = exp.action_role_items()[0]
+        self.assertEqual(row["expectations"]["target_entity_id"], "CHAR-B")
+        self.assertEqual(row["expectations"]["target_kind"], "CHARACTER")
+
+
 class PipelineUnboundMediaTest(unittest.TestCase):
     def test_units_without_bound_media_are_listed(self):
         import nalu_pipeline as np_

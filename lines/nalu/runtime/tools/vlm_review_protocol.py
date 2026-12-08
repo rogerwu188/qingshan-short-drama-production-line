@@ -1084,9 +1084,9 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
             else:
                 declared = manifest_references_for(
                     video_refs, row.get("unit_id"), row.get("item_id"), row.get("shot_id"))
-                if declared is None and kind == "start_frame":
-                    # S5 asks about start frames before any video manifest exists (S6 builds it): the start frame
-                    # IS the keyframe, so its keyframe task's references are the evidence (Mac line L01 E01
+                if declared is None and kind in ("start_frame", "action_role"):
+                    # S5 asks about start frames (and S6 about action roles) before the unit's video manifest row
+                    # exists (wave-scoped): the start frame IS the keyframe, so its keyframe task's references are the evidence (Mac line L01 E01
                     # 2026-12-08: 12/12 start-frame items went out NOT_DECLARED and the reviewer rejected all for
                     # missing identity / space references)
                     declared = manifest_references_for(
