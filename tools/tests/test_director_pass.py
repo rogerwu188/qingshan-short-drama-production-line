@@ -259,6 +259,18 @@ class ReactionsAndMusicTest(unittest.TestCase):
         self.assertEqual(cov["covered"]["E05-S02-01"], "C_DEDICATED")
         self.assertEqual(cov["misplaced_dedicated"], [])                      # after a TURN
 
+    def test_two_person_fight_beat_is_its_own_reaction(self):
+        """Mac line L02 E02 2026-12-08: duel beats framing both fighters were asked for reaction shots."""
+        beat = {"action_beat": {"index": 1, "of": 1, "source": "writer"}}
+        c = contract()
+        c["shots"][2:4] = [shot("E05-S01-03", "S01", cast=(A, B), role="ATTACK", action="A slashes at B",
+                                extra_action=beat),
+                           shot("E05-S01-04", "S01", cast=(A,), role="ATTACK", action="A swings again",
+                                extra_action=beat)]
+        cov = dp.reaction_coverage(c)
+        self.assertEqual(cov["covered"]["E05-S01-03"], "D_EXCHANGE")
+        self.assertIn("E05-S01-04", cov["uncovered"])                          # one fighter in frame: not covered
+
     def test_music_passage_cap(self):
         self.assertEqual(dp.music_passages(contract())["codes"], [])
         c = contract()

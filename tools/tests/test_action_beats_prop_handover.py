@@ -189,6 +189,24 @@ class FightBeats(unittest.TestCase):
         self.assertEqual(crowd["actions"][-1]["text"], "她转身离开。")
         self.assertNotIn("interaction", crowd)
 
+    def test_cli_compile_reads_the_runtime_brief(self) -> None:
+        """Mac line L02 E02 2026-12-08: the CLI compiled a fight episode without its brief."""
+        import json, os, tempfile  # noqa: E401,PLC0415
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "briefs").mkdir()
+            (Path(tmp) / "briefs" / "E02_PRODUCTION_BRIEF.json").write_text(json.dumps(BRIEF), encoding="utf-8")
+            old = os.environ.get("NALU_RUNTIME_ROOT")
+            os.environ["NALU_RUNTIME_ROOT"] = tmp
+            try:
+                self.assertEqual(spc.default_brief("E02"), BRIEF)
+                self.assertIsNone(spc.default_brief("E03"))
+            finally:
+                if old is None:
+                    os.environ.pop("NALU_RUNTIME_ROOT", None)
+                else:
+                    os.environ["NALU_RUNTIME_ROOT"] = old
+            self.assertEqual(spc.default_brief("E09", Path(tmp) / "briefs" / "E02_PRODUCTION_BRIEF.json"), BRIEF)
+
     def test_split_beat_keeps_no_dangling_clause_mark(self) -> None:
         out = compile_(FIXTURE.read_text(encoding="utf-8"))
         texts = [s["prompt_spec"]["action"].get("primary_action") or "" for s in out["contract"]["shots"]

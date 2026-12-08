@@ -3548,17 +3548,37 @@ def default_scripts_dir() -> Path:
     return _HERE.parents[3] / "workflow" / "claude_writer_agent" / "scripts"
 
 
+def default_brief(episode: str, path: Path | None = None) -> dict[str, Any] | None:
+    """The episode's production brief, as S1's compile reads it: ``path``, else
+    ``$NALU_RUNTIME_ROOT/briefs/<ep>_PRODUCTION_BRIEF.json``; None when there is none.  Mac line L02 E02 2026-12-08:
+    the CLI compiled without the brief, so a fight brief's split budget, density switch and runtime fix were lost
+    and the newer contract kept S1 from recompiling."""
+    import os  # noqa: PLC0415
+    if path is None:
+        root = os.environ.get("NALU_RUNTIME_ROOT")
+        if not root:
+            return None
+        path = Path(root) / "briefs" / f"{episode}_PRODUCTION_BRIEF.json"
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("episode")
     ap.add_argument("--scripts-dir", type=Path, default=None)
+    ap.add_argument("--brief", type=Path, default=None,
+                    help="production brief JSON (default: $NALU_RUNTIME_ROOT/briefs/<ep>_PRODUCTION_BRIEF.json)")
     ap.add_argument("--check", action="store_true", help="compile in memory and print the report only")
     ap.add_argument("--en-fallback", action="store_true",
                     help="fill unanswered English twins with compiler English (marked fallback)")
     args = ap.parse_args(argv)
     episode = args.episode.strip().upper()
     scripts = args.scripts_dir or default_scripts_dir()
-    out = compile_files(scripts, episode, en_fallback=args.en_fallback)
+    out = compile_files(scripts, episode, brief=default_brief(episode, args.brief), en_fallback=args.en_fallback)
     report = out["report"]
     if not args.check and out.get("contract") is not None:
         report["written"] = write_outputs(scripts, episode, out)
