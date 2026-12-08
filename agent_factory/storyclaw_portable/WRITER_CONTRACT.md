@@ -453,7 +453,7 @@ blocking check; direct the episode the way people watch films:
   distance of a stand-off, the creature appearing). At most three consecutive shots at the same `shot_scale`.
 - Do not cut on every line of a dialogue scene, and do not put two people in frame while one of them speaks
   (line owner 2026-10-23; four lab runs: H3 turns/pushes the camera to the speaker, drops the listener, and ghosts
-  or duplicates a person who is both in the opening frame and a face reference). One H3 unit carries one speaker.
+  or duplicates a person who is both in the opening frame and a face reference). One H3 unit carries one speaker (LINE_UNIT; under SCENE_CHUNK this holds per `[Shot N]` of a 10-15 s chunk with <= 3 speakers -- the engine's `H3_UNIT_MODEL.json` lock decides, 2026-12-08).
   The one-speaker rule governs SPEAKING units only. (1) Speaking shots show the speaker as the only front face and
   the only one speaking: a single, or (line owner 2026-11-23) an over-the-shoulder whose non-speaking listener is a
   back-of-head / shoulder figure — list that listener in `cast` with `face_visibility: "BACK_AND_SHOULDERS_ONLY"`
