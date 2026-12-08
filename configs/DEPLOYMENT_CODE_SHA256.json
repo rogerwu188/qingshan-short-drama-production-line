@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "c3f6b78f264ca7e6414575ecad9f47b0ae07e2301f1ec700ef595463acf3109f"
+      "sha256": "05548afdebf94d1023d9b619ac4ef7e23b292413cf01dcd6bbdbb29f6449add5"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -789,7 +789,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "1283f28ee94f1d29b4db56faeba1baa4f555485692ddcc34b04248a806670976"
+      "sha256": "34ad4b515d388460a3d52e71c07fb7e2622e008c0544c353d81407d4fc5c0c13"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -9557,7 +9557,7 @@
     },
     {
       "path": "tools/tests/test_presence_v1.py",
-      "sha256": "00eda423b55684a3fd90cd73ef1d3df2851f38c6e00abe8702e9145023101fd5"
+      "sha256": "d8c9e2f36b602671d35b770a74dd923f46c081d760551dc1a5bd948ea29f6f62"
     },
     {
       "path": "tools/tests/test_previs_and_timing_map.py",
