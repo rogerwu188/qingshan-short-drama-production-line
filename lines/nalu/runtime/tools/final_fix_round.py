@@ -1304,7 +1304,13 @@ def reconcile(first: list[dict[str, Any]], second: list[dict[str, Any]] | None,
 NOT_RE_REVIEWED = "NOT_RE_REVIEWED_UNCHANGED"
 SECOND_REVIEW_ENV = "NALU_GEMINI_SECOND_REVIEW"   # "full" = the old whole-episode second review
 #: free fixes that change the whole cut's picture / edit: the second review stays a full one
-GLOBAL_FREE_KINDS = ("EDIT_FRAGMENT", "SUBTITLE_WRAP")
+GLOBAL_FREE_KINDS = ("SUBTITLE_WRAP",)
+#: free whole-cut RE-EDITS (2026-12-08, 焚骨宴 E07 on device ...0301: the round's EDIT_FRAGMENT re-edit sent the second
+#: review back to the whole 117 s episode -- five Pro passes, 54.5 credits -- though only 8 units were re-rendered and
+#: their montage was 72 % of the cut).  A re-edit moves cut points and shot lengths; no picture changes.  What it fixes
+#: (fragments, a silent speaker on screen, a line cut at a cut) is re-measured objectively on the new cut by S7's edit
+#: measurement, and the full-episode sound pass C hears every cut: it keeps the review FOCUSED and brings C.
+RECUT_FREE_KINDS = ("EDIT_FRAGMENT",)
 #: free fixes that change only the sound (the full-episode sound pass re-checks them)
 SOUND_FREE_KINDS = ("AUDIO_SMOOTHING", "BGM_FADES", "DIALOGUE_TAIL_GUARD")
 #: finding kinds the sound pass (C) re-checks over the whole episode
@@ -1351,7 +1357,8 @@ def second_review_scope(record: dict[str, Any] | None, segments: list[dict[str, 
     * ``tail`` -- E (the last ``tail_seconds``, the ending) always.
 
     None (whole-episode review) when the mode is ``full``, the round applied a whole-cut free fix
-    (GLOBAL_FREE_KINDS), a redone unit is not in the new cut, or the montage would cover FOCUS_MAX_SHARE of it."""
+    (GLOBAL_FREE_KINDS), a redone unit is not in the new cut, or the montage would cover FOCUS_MAX_SHARE of it.  A
+    free re-edit (RECUT_FREE_KINDS) stays focused and adds the full sound pass C (``recut_kinds``)."""
     record = record if isinstance(record, dict) else {}
     if second_review_mode(environ) == "full" or not duration or duration <= 0:
         return None
@@ -1383,7 +1390,7 @@ def second_review_scope(record: dict[str, Any] | None, segments: list[dict[str, 
              for k in (r.get("kinds") or [r.get("kind")]) if k}
     montage = (["A"] + (["B"] if kinds & IDENTITY_KINDS else []) + (["D"] if "PLAN_MISMATCH" in kinds else [])
                if units else [])
-    full = ["C"] if units or free & set(SOUND_FREE_KINDS) else []
+    full = ["C"] if units or free & (set(SOUND_FREE_KINDS) | set(RECUT_FREE_KINDS)) else []
     tail_start = max(0.0, float(duration) - float(tail_seconds))
     tail_units = sorted(u for u, spans_ in by_unit.items() if any(b > tail_start for _a, b in spans_))
     excluded = sorted((IDENTITY_KINDS if "B" not in montage else set())
@@ -1391,7 +1398,8 @@ def second_review_scope(record: dict[str, Any] | None, segments: list[dict[str, 
     return {"mode": "FOCUSED", "units": units, "windows": windows, "montage_seconds": round(covered, 2),
             "duration": round(float(duration), 2), "passes": {"montage": montage, "full": full, "tail": ["E"]},
             "tail_window": [round(tail_start, 2), round(float(duration), 2)], "tail_units": tail_units,
-            "unit_kinds_not_rewatched": excluded, "sound_full": bool(full)}
+            "unit_kinds_not_rewatched": excluded, "sound_full": bool(full),
+            "recut_kinds": sorted(free & set(RECUT_FREE_KINDS))}
 
 
 def scope_covers(scope: dict[str, Any], finding: dict[str, Any]) -> bool:
@@ -1401,6 +1409,8 @@ def scope_covers(scope: dict[str, Any], finding: dict[str, Any]) -> bool:
     kind, uid = str(finding.get("kind") or ""), finding.get("unit_id")
     if not uid:
         return True
+    if kind in set(scope.get("recut_kinds") or []):
+        return True  # the whole cut was re-edited for it: S7's edit measurement and pass C re-checked every cut
     if str(uid) in {str(u) for u in scope.get("units") or []} and kind not in set(scope.get("unit_kinds_not_rewatched")
                                                                                or []):
         return True
