@@ -1250,11 +1250,12 @@ def resolve_pronouns(text: str, people: list[str], cast: Cast) -> str:
 
 
 def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: list[dict[str, Any]], cast: Cast,
-                       prop_owners: dict[str, str] | None = None) -> dict[str, Any]:
+                       prop_owners: dict[str, str] | None = None,
+                       budget: float = _ab.EXTRA_SECONDS_MAX) -> dict[str, Any]:
     """Mac line L02 E01 (owner 2026-12-08 「动作戏时长太少」): a silent fight paragraph (掷弓、抽剑、踢刀、扇剑相撞、
     攥腕、甩开) compiled to ONE 2.5 s shot.  Each silent fight paragraph is cut into its beats
     (:func:`action_beats.split_beats`), one silent shot per beat with ``action_beat`` {index, of, seconds, source};
-    the engine-made split adds at most :data:`action_beats.EXTRA_SECONDS_MAX` s per episode (densest fight first).
+    the engine-made split adds at most ``budget`` s per episode (densest fight first; :func:`action_beats.split_budget`).
     A silent fight shot the writer already wrote as one beat gets ``action_beat`` (source ``writer``) so it plays
     its moves.  The first beat keeps the shot's lead-in / props / visuals, the last its flow / key / reactions.
     In place; returns {split: [{scene, line_no, beats}], skipped_budget: [...], writer_beats}."""
@@ -1274,9 +1275,9 @@ def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: 
                 sh["action_beat"] = {"index": 1, "of": 1, "seconds": _ab.beat_seconds(text), "source": "writer",
                                      "line_no": sh.get("line_no")}
                 writer_beats += 1
-    granted = _ab.plan_splits(candidates)
+    granted = _ab.plan_splits(candidates, budget)
     report = {"split": [], "skipped_budget": [], "writer_beats": writer_beats,
-              "extra_seconds_max": _ab.EXTRA_SECONDS_MAX}
+              "extra_seconds_max": budget}
     for cand in candidates:
         if cand["key"] not in granted:
             report["skipped_budget"].append({"scene": cand["key"][0], "line_no": cand["line_no"],
@@ -1987,7 +1988,8 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                             or RUNTIME_DEFAULT_TARGET_SECONDS)
     except (TypeError, ValueError):
         fold_target = RUNTIME_DEFAULT_TARGET_SECONDS
-    beat_split = split_action_beats(grouped, parsed.get("scenes") or [], cast, prop_owners)
+    beat_split = split_action_beats(grouped, parsed.get("scenes") or [], cast, prop_owners,
+                                    _ab.split_budget(brief, fold_target))
     prop_carry: dict[str, Any] = {}  # PROP_HANDOVER_V1: held props + drawn weapons across scenes
     budget = fold_budget(grouped, language, fold_target)
     for scene_index, scene in enumerate(parsed.get("scenes") or []):
