@@ -8564,6 +8564,11 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
             else:
                 decision = {"action": "KEEP", "reason": "SCENE_CHUNK_LINE_QA_REDO_SPENT_OR_NO_HEADROOM:"
                             + ",".join(lineqa.get("findings") or [])}
+                if any(str(f).startswith("LINE_WRONG_VOICE:") for f in lineqa.get("findings") or []):
+                    # WRONG_VOICE_REDO_V1 (owner 2026-12-08): the one revised redo is spent and the voice is still
+                    # wrong -- accepted as it is and queued for a later redo, never another paid re-roll
+                    decision["voice_backlog"] = str(series_voice_redo_backlog(ctx, uid, lineqa.get("findings") or [],
+                                                                              clip_sha))
         elif det.get("status") != "BURNED" and wobble:
             import h3_camera_wobble as _wobm  # noqa: PLC0415 - engine tools/, like h3_burn_retry
             wob_max = _wobm.max_retries()
@@ -15639,6 +15644,29 @@ def s7_review_plan_parity(ctx: Any, res: Any, final_audience: dict[str, Any]) ->
 
 
 REDO_BACKLOG_NAME = "REDO_BACKLOG.json"
+
+
+def series_voice_redo_backlog(ctx: Any, uid: str, findings: list[str], clip_sha: str) -> Path:
+    """WRONG_VOICE_REDO_V1 (owner 2026-12-08): a chunk still heard in the wrong voice after its one revised S6 redo is
+    kept and queued as a unit redo candidate -- ``<runtime>/series/REDO_BACKLOG.json`` ``voice_units[EP][unit]`` --
+    instead of spending more re-rolls (焚骨宴 E07: 55 cr, 0 of 5 fixed).  Best effort; never raises."""
+    series = RUNTIME / "series"
+    path = series / REDO_BACKLOG_NAME
+    try:
+        series.mkdir(parents=True, exist_ok=True)
+        backlog = read_json(path, {}) or {}
+        rows = backlog.setdefault("voice_units", {}).setdefault(ctx.episode, {})
+        rows[uid] = {"status": "REDO_CANDIDATE", "reason": "LINE_WRONG_VOICE_AFTER_REVISED_REDO",
+                     "findings": [f for f in findings if str(f).startswith("LINE_WRONG_VOICE:")],
+                     "kept_take_sha256": clip_sha, "queued_at": now()}
+        write_json(path, {"schema": "nalu.series_redo_backlog.v1", **backlog, "updated_at": now()})
+        ctx.say(f"S6_WRONG_VOICE_TO_BACKLOG unit={uid} (kept; {path.name})")
+    except Exception as exc:  # noqa: BLE001
+        try:
+            ctx.say(f"   voice redo backlog not written ({type(exc).__name__})")
+        except Exception:  # noqa: BLE001
+            pass
+    return path
 
 
 def series_redo_backlog(ctx: Any, hold: str, record: dict[str, Any], cand_sha: str) -> Path:

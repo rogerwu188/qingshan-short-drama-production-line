@@ -803,6 +803,15 @@ def cross_gender_lock_sentence(label: str, cid: str, audio: int, genders: dict[s
     return f"{label}'s line is in a {'man' if mine == 'male' else 'woman'}'s voice, from <Audio {audio}>"
 
 
+def wrong_voice_lock_sentence(label: str, audio: int, voice: str, heard_label: str = "") -> str:
+    """The redo sentence of a line the S6 line QA heard in another speaker's voice (WRONG_VOICE_REDO_V1, owner
+    2026-12-08; 焚骨宴 E07: five identical-prompt re-rolls, 55 cr, 0 fixed): the line's own voice, its gender / age /
+    persona words (voice_words) and its <Audio N>, whatever the chunk's genders (no trailing period)."""
+    words = f" -- {voice}" if voice else ""
+    not_other = f", never in {heard_label}'s voice" if heard_label and heard_label != label else ""
+    return f"{label}'s line is spoken in {label}'s own voice{words}, from <Audio {audio}>{not_other}"
+
+
 def two_shot_listener_sentence(label: str) -> str:
     """The listener of a speaking two-shot (no trailing period)."""
     return (f"{label} only listens: {label}'s lips stay closed for the whole shot and {label}'s jaw does not move; "
@@ -1322,6 +1331,10 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             order.append(sid)
     subjects_order = order + [c for c in people if c not in order]
     labels = _labels(unit, plan, subjects_order)
+    # WRONG_VOICE_REDO_V1 (owner 2026-12-08): the S6 redo of a chunk whose line QA heard a line in another speaker's
+    # voice binds exactly those lines to their own voice (redo_prompt_revision.wrong_voice_lines)
+    wrong_voice = {str(r.get("shot_id")): str(r.get("heard") or "")
+                   for r in ((unit.get("h3_redo_revision") or {}).get("voice_lines") or []) if isinstance(r, dict)}
     zh_names: dict[str, str] = {}
     for spec in specs:
         for row in spec.get("cast") or []:
@@ -1576,6 +1589,11 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                 if two_shot:
                     body.append(f"Only {labels[sid]} speaks")
                 lock = cross_gender_lock_sentence(labels[sid], sid, audio, genders)
+                shot_now = shot_ids[i] if i < len(shot_ids) else ""
+                if shot_now in wrong_voice:  # WRONG_VOICE_REDO_V1: this line came out in another speaker's voice
+                    heard = wrong_voice[shot_now]
+                    lock = wrong_voice_lock_sentence(labels[sid], audio, voice_words(unit, sid),
+                                                     labels.get(heard, "") if heard != sid else "")
                 if lock:
                     body.append(lock)
                     locks.append(lock)

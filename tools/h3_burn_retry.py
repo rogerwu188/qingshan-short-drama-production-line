@@ -104,6 +104,74 @@ SUBTITLE_BAND = (0.55, 0.95)
 SHEET_LEAK_FLAG = "reference_sheet_leak"
 
 
+#: CAPTION_LIKE_BURN_V1 (owner 2026-12-08, 焚骨宴 E07: ledger / paper text on the table cost five S6 retries, 43.4 cr,
+#: and no take was ever captioned): a burn is H3's caption -- a centred, horizontal, caption-sized row of light glyphs
+#: (white fill, dark outline) that stays on screen.  Text that is off-centre, vertical, tiny or huge, or DARK ink on a
+#: light surface (paper, ledgers, scrolls) is a prop / sign: a note, never a retry, a final-fix redo or a release hold.
+#: STRONG: score >= CAPTION_STRONG_SCORE (or the text says the unit's line, LINE_MATCH) -- a run of MIN_CONSECUTIVE.
+#: WEAK: a garbled / shaky read (>= CAPTION_WEAK_SCORE) of a light row -- H3's invented glyphs read low (E24
+#: 「不姒伴」 0.52) -- a run of CAPTION_WEAK_MIN_RUN samples.
+CAPTION_STRONG_SCORE = 0.7
+CAPTION_WEAK_SCORE = 0.4
+CAPTION_MAX_X_OFFSET = 0.12
+CAPTION_GLYPH_PX_AT_720 = (24.0, 120.0)
+CAPTION_WEAK_MIN_RUN = 3
+CAPTION_STRONG, CAPTION_WEAK = "STRONG", "WEAK"
+
+
+def text_polarity(image: Any, box: tuple[float, float, float, float]) -> str | None:
+    """LIGHT when the box's text pixels (the Otsu minority class) are brighter than its background -- H3's white
+    captions; DARK for ink on paper / a ledger; None when it cannot tell (flat or tiny crop, no OpenCV).  Never
+    raises."""
+    try:
+        import cv2  # noqa: PLC0415
+        h, w = image.shape[:2]
+        x0, y0, x1, y1 = (int(round(v)) for v in box)
+        x0, y0, x1, y1 = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
+        crop = image[y0:y1, x0:x1]
+        if crop.size < 150:
+            return None
+        g = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) if crop.ndim == 3 else crop
+        if float(g.std()) < 8.0:
+            return None
+        t, _ = cv2.threshold(g, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        light = int((g > t).sum())
+        return "LIGHT" if light < g.size - light else "DARK"
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def caption_strength(b: dict[str, Any], image: Any) -> str | None:
+    """STRONG / WEAK when one detected box (find_text_boxes / find_suspect_text_boxes, full-frame px) reads as H3's
+    caption, None for a prop's / sign's writing (CAPTION_LIKE_BURN_V1).  Sets ``b["polarity"]``.  Pure but for the
+    pixel read."""
+    if str(b.get("kind") or "").upper() == "LINE_MATCH":
+        return CAPTION_STRONG          # it says the unit's dialogue: a caption wherever it sits
+    if b.get("vertical"):
+        return None
+    try:
+        h, w = image.shape[:2]
+        x0, y0, x1, y1 = float(b["x0"]), float(b["y0"]), float(b["x1"]), float(b["y1"])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    bw, bh = x1 - x0, y1 - y0
+    if bw <= 0 or bh <= 0 or bw < 1.5 * bh:
+        return None
+    if abs((x0 + x1) / 2.0 / w - 0.5) > CAPTION_MAX_X_OFFSET:
+        return None
+    glyph = bh * (720.0 / w if h >= w else 1280.0 / h)
+    if not CAPTION_GLYPH_PX_AT_720[0] <= glyph <= CAPTION_GLYPH_PX_AT_720[1]:
+        return None
+    pol = text_polarity(image, (x0, y0, x1, y1))
+    b["polarity"] = pol
+    if pol == "DARK":
+        return None
+    score = float(b.get("score") or 0.0)
+    if score >= CAPTION_STRONG_SCORE:
+        return CAPTION_STRONG
+    return CAPTION_WEAK if score >= CAPTION_WEAK_SCORE else None
+
+
 def in_subtitle_band(y_centre: float | None, band: tuple[float, float] = SUBTITLE_BAND) -> bool:
     """A text box centred at ``y_centre`` (fraction of the frame height) sits in our subtitle band."""
     return y_centre is not None and band[0] <= float(y_centre) <= band[1]
@@ -545,10 +613,12 @@ def detect(video: Path, *, fps: float = SAMPLE_FPS, ocr: Any = None, frames: Fra
             raw_seen.append(result)
             return result
         flags: list[bool] = []
+        strong: list[bool] = []
         hits: list[dict[str, Any]] = []
         ocr_frames: list[dict[str, Any]] = []
         suspects = 0
         outside_notes: list[dict[str, Any]] = []
+        prop_notes: list[dict[str, Any]] = []
         for t, image in reader(Path(video), fps):
             raw_seen.clear()
             boxes = _ttc.find_text_boxes(image, engine)
@@ -571,22 +641,43 @@ def detect(video: Path, *, fps: float = SAMPLE_FPS, ocr: Any = None, frames: Fra
                     outside_notes.append({"t": t, "text": b["text"], "score": b["score"], "kind": b["kind"],
                                           "y_centre": round((b["y0"] + b["y1"]) / 2.0 / h, 3),
                                           **({"vertical": True} if b["vertical"] else {})})
-            flags.append(bool(boxes or extra))
+            # CAPTION_LIKE_BURN_V1 (owner 2026-12-08): only a caption-like row is a burn; props / paper are notes
+            level = None
+            for b in [*boxes, *extra]:
+                b["caption"] = caption_strength(b, image)
+                if b["caption"] == CAPTION_STRONG or (b["caption"] == CAPTION_WEAK and level is None):
+                    level = b["caption"]
+                elif b["caption"] is None and len(prop_notes) < 12:
+                    prop_notes.append({"t": t, "text": b["text"], "score": b["score"],
+                                       "y_centre": round((b["y0"] + b["y1"]) / 2.0 / h, 3),
+                                       "x_centre": round((b["x0"] + b["x1"]) / 2.0 / float(image.shape[1]), 3),
+                                       **({"polarity": b["polarity"]} if b.get("polarity") else {}),
+                                       **({"vertical": True} if b.get("vertical") else {})})
+            flags.append(level is not None)
+            strong.append(level == CAPTION_STRONG)
             for b in boxes:
+                if b["caption"] is None:
+                    continue
                 hits.append({"t": t, "text": b["text"], "score": b["score"],
                              "glyph_px_at_720": b["glyph_px_at_720"],
-                             "y_centre": round((b["y0"] + b["y1"]) / 2.0 / h, 3)})
+                             "y_centre": round((b["y0"] + b["y1"]) / 2.0 / h, 3), "caption": b["caption"]})
             for b in extra:
+                if b["caption"] is None:
+                    continue
                 suspects += 1
                 hits.append({"t": t, "text": b["text"], "score": b["score"], "glyph_px_at_720": b["glyph_px_at_720"],
                              "y_centre": round((b["y0"] + b["y1"]) / 2.0 / h, 3),
                              "x_centre": round((b["x0"] + b["x1"]) / 2.0 / float(image.shape[1]), 3),
-                             "pass": "WHOLE_FRAME", "kind": b["kind"], **({"vertical": True} if b["vertical"] else {})})
+                             "pass": "WHOLE_FRAME", "kind": b["kind"], "caption": b["caption"],
+                             **({"vertical": True} if b["vertical"] else {})})
         run = longest_run(flags)
-        out.update(status="BURNED" if run >= min_consecutive else "CLEAN", frames_sampled=len(flags),
-                   burned_frames=sum(flags), longest_run=run, hits=hits[:40], ocr_frames=ocr_frames,
-                   ocr_model=model,
+        strong_run = longest_run(strong)
+        burned = strong_run >= min_consecutive or run >= max(min_consecutive, CAPTION_WEAK_MIN_RUN)
+        out.update(status="BURNED" if burned else "CLEAN", frames_sampled=len(flags),
+                   burned_frames=sum(flags), longest_run=run, strong_run=strong_run, hits=hits[:40],
+                   ocr_frames=ocr_frames, ocr_model=model, caption_rule="CAPTION_LIKE_BURN_V1",
                    **({"suspect_hits": suspects} if suspects else {}),
+                   **({"prop_text": prop_notes} if prop_notes else {}),
                    **({"outside_band_text": outside_notes} if outside_notes else {}))
     except Exception as exc:  # noqa: BLE001 - fail-open: never block the line on the detector
         out.update(status="FAIL_OPEN", error=f"{type(exc).__name__}: {exc}"[:300], burned_frames=0)

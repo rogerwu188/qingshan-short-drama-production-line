@@ -829,7 +829,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/final_fix_round.py",
-      "sha256": "f08c1519d87a50eb6194c7e5d17bf7415963d3c16eb2be35171cd70d732d467f"
+      "sha256": "9df16ee346756ea07371a908428578cbaf6bf6f3efb28699220c661e45ad5a48"
     },
     {
       "path": "lines/nalu/runtime/tools/final_qa_evidence_bundle.py",
@@ -929,7 +929,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "4a89a292838f3966117e82f8d124fdeb1bd8fa1a15b1deb5f292883abd158a0d"
+      "sha256": "f472c533d5931fa12f29ac19d76b6bae7d7a7639d14060ed2d5eea301a1492bb"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -5525,7 +5525,7 @@
     },
     {
       "path": "tools/h3_burn_retry.py",
-      "sha256": "2be9d9fcf1d687bf4a7e86b1859398d787db49128331e72a6bb0d1cd922cff33"
+      "sha256": "c86431288558fa275312c4c7e7bc23afa1f3b089c189ca1b624df45e1c2abbf7"
     },
     {
       "path": "tools/h3_camera_wobble.py",
@@ -5585,7 +5585,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "f7b4373e75fce753e961d1892637eed94d4b33d9306f115b8c3195052c3cc60d"
+      "sha256": "2bc44388dc13675a47759b517418068045b3c69775202a74b4a42b484d1acdb1"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -6425,7 +6425,7 @@
     },
     {
       "path": "tools/redo_prompt_revision.py",
-      "sha256": "348cdd87e6d2f423d9d170f6d2b2f22953b284cd028fe5e90e3cd1aabb5233a7"
+      "sha256": "60731c097d5b78be7019ecc7b35af606de71d761c4927a70a38069ce197358af"
     },
     {
       "path": "tools/redub_e03_recut17_cn_20260626.py",
@@ -10301,7 +10301,7 @@
     },
     {
       "path": "tools/tests/test_strict_burned_line_check.py",
-      "sha256": "85e12b0e8f295cdbae3058fd1d92a707b343a3a50ff00f3e4128f5fbcf00fa41"
+      "sha256": "ee5fbe8e6642e69a0b1005158042209110ced4e9f0c036cad784b942e58e41e5"
     },
     {
       "path": "tools/tests/test_studio_asset_library.py",

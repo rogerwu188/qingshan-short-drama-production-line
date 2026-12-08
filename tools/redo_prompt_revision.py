@@ -192,6 +192,7 @@ def s6_unit_revision(state: dict[str, Any] | None, unit_id: str) -> dict[str, An
     recorded revision, else the latest line-QA redo attempt's findings.  None when the unit has no revision."""
     state = state or {}
     rev = ((state.get("q2_auto_redo") or {}).get(unit_id) or {}).get("prompt_revision") or {}
+    findings: list[str] | None = None
     if rev.get("status") == CHANGED and rev.get("corrections"):
         corr = rev["corrections"]
     else:
@@ -200,7 +201,24 @@ def s6_unit_revision(state: dict[str, Any] | None, unit_id: str) -> dict[str, An
         corr = line_qa_corrections(findings or [])
     if not corr:
         return None
-    return {"findings": [c.get("finding") for c in corr], "sentences": [c.get("sentence") for c in corr]}
+    out = {"findings": [c.get("finding") for c in corr], "sentences": [c.get("sentence") for c in corr]}
+    voice = wrong_voice_lines(findings)
+    if voice:  # the chunk renderer binds each of these lines to its own voice (WRONG_VOICE_REDO_V1)
+        out["voice_lines"] = voice
+    return out
+
+
+def wrong_voice_lines(findings: Iterable[str] | None) -> list[dict[str, str]]:
+    """[{shot_id, heard}] of the ``LINE_WRONG_VOICE:<shot>:<heard speaker>`` findings (WRONG_VOICE_REDO_V1, owner
+    2026-12-08: 焚骨宴 E07 spent 55 cr on five wrong-voice re-rolls and fixed none -- a redo names each such line's
+    own voice, gender, <Audio N> and persona instead of re-rolling the same prompt)."""
+    out: list[dict[str, str]] = []
+    for f in findings or []:
+        parts = str(f).split(":")
+        if parts[0] == "LINE_WRONG_VOICE" and len(parts) >= 2 and parts[1] and \
+                not any(r["shot_id"] == parts[1] for r in out):
+            out.append({"shot_id": parts[1], "heard": parts[2] if len(parts) >= 3 else ""})
+    return out
 
 
 def keyframe_corrections(row: dict[str, Any] | None, item: dict[str, Any] | None) -> list[dict[str, str]]:

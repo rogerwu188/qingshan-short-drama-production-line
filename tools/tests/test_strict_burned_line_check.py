@@ -463,7 +463,8 @@ class DetectorTest(unittest.TestCase):
         self.assertEqual({h["kind"] for h in res["hits"]}, {"GARBLED"})
         placard = [[(quad(260, 800, 458, 1100), "樸花美娇", 0.81)]] * n              # vertical, in the band, 198 px
         res = br.detect(Path("c.mp4"), frames=_frames(n), ocr=_band_ocr([False] * n), suspect_ocr=_whole(placard))
-        self.assertEqual((res["status"], res["hits"][0].get("vertical")), ("BURNED", True))
+        # owner 2026-12-08 (CAPTION_LIKE_BURN_V1): a placard / sign is never a burn, even in the band -- a note only
+        self.assertEqual((res["status"], res["hits"], res["prop_text"][0].get("vertical")), ("CLEAN", [], True))
         line = [[(quad(40, 900, 300, 940), "看上你吗", 0.93)]] * n                     # off-centre copy of the line
         res = br.detect(Path("c.mp4"), frames=_frames(n), ocr=_band_ocr([False] * n), suspect_ocr=_whole(line),
                         lines=[ZH])
