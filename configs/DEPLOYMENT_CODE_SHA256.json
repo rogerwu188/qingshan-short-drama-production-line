@@ -789,7 +789,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "4ad6cc5fdf5c5c29ff6a8fd51581ffc2f89df253ee8c16d01a5af810be5421ef"
+      "sha256": "723e49150df2588843cc235c563735f1b37d00b103287bab7738d3190117ab30"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -5569,7 +5569,7 @@
     },
     {
       "path": "tools/h3_official_ref_prompt.py",
-      "sha256": "d36141afb8e705389edf7d2e9929c1e61ca9ec9304c207be92b83fb339d91dcc"
+      "sha256": "074ad9f5fb71e247b104066d550fbfd6a53ad80da077afacd15240b526ebf742"
     },
     {
       "path": "tools/h3_provider_english_contract.py",
@@ -9557,7 +9557,7 @@
     },
     {
       "path": "tools/tests/test_presence_v1.py",
-      "sha256": "d4df686f7b7d11147cf761c7cfeac210ff819b69351a0c1ba4ea546339487712"
+      "sha256": "61f0094ee3c41dbf8207d9c8312f0f76a919c52956471894c4fbb103faa80338"
     },
     {
       "path": "tools/tests/test_previs_and_timing_map.py",
