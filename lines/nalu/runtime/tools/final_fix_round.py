@@ -2183,6 +2183,8 @@ CAPTION_WORDS = re.compile(r"台词|第二行|两行|压在|叠在|字幕下|字
 #: a whole-frame hit smaller than a caption glyph (the band pass's own floor, 40 px at 720 w) or off the centre line
 CAPTION_MIN_GLYPH_PX = 40.0
 CAPTION_MAX_X_OFFSET = 0.12
+#: CAPTION_LIKE_BURN_V1 (h3_burn_retry.CAPTION_STRONG_SCORE): a band-pass read below this is not a caption by itself
+CAPTION_STRONG_SCORE = 0.7
 
 
 def reviewer_text_class(row: dict[str, Any] | None) -> str:
@@ -2212,8 +2214,16 @@ def hits_text_class(hits: list[dict[str, Any]] | None, *, declared_prop: bool = 
     ys = [_num(h.get("y_centre")) for h in rows]
     if all(y is not None and not (0.55 <= y <= 0.95) for y in ys):
         return OUTSIDE_BAND_TEXT  # owner 2026-11-30 / 2026-12-06: outside our subtitle band = not a caption burn
+    # CAPTION_LIKE_BURN_V1 (owner 2026-12-08): the detector tags each hit it kept as a caption (STRONG / WEAK);
+    # older records: a band-pass hit is a caption only when read confidently (焚骨宴 E07 ledger text read 0.6 in the
+    # band and held as CAPTION) -- a shaky band read is left to the reviewer
+    if any("caption" in h for h in rows):
+        if any(h.get("caption") in ("STRONG", "WEAK") for h in rows):
+            return CAPTION_TEXT
+        return PROP_TEXT
     for h in rows:
-        if h.get("pass") != "WHOLE_FRAME" or str(h.get("kind") or "").upper() == "LINE_MATCH":
+        if str(h.get("kind") or "").upper() == "LINE_MATCH" or \
+                (h.get("pass") != "WHOLE_FRAME" and float(_num(h.get("score")) or 1.0) >= CAPTION_STRONG_SCORE):
             return CAPTION_TEXT
 
     def off_axis(h: dict[str, Any]) -> bool:
