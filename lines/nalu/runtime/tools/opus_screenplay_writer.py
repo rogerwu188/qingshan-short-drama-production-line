@@ -297,6 +297,12 @@ OPUS_ADDENDUM = """=============== 写手附加要求（Opus 写手，线主 202
    （「low, hoarse and rasping, slow, a cold sneer under every word」，不写名字、性别和年龄数字）。它和 `voice`（用词、句长）不同：
    这是声音本身，选角和视频模型都按它来。已有人物缺这两个键就在本集补上（原有内容逐字保留，只追加）；派单的改编大纲给了「人物声音」就照它写。
 5. `mood=` 只用 BGM 调色板里的 id：{moods}。
+5b. **SERIES_CARD 的 `visual_culture_contract` 写全**（2026-12-08，Mac 测试线 L02/L03 新剧卡只写了世界和美术，S2 缺字段崩溃）：
+   新卡一次写齐这些键（已有卡缺哪个就在本集补上，原有内容逐字保留）：`profile_id`、`decision_owner: WRITER_DIRECTOR`、`decision_basis`、
+   `source_ref: SERIES_CARD.yaml`、`story_world`、`era_lock`（`EAST_ASIAN_PERIOD` 东方古代/仙侠 | `CONTEMPORARY` 现代 | `AUTHORED_WORLD` 其他自设世界）、
+   `production_design`、`armor_tradition`（没有盔甲就写「无盔甲」）、`image_texture`、
+   `palette_system: {{base: 底色, accent: 点色, skin: 肤色}}`、`lighting_language`（日/夜/室内的光从哪里来）、
+   `forbidden_influences`（列表，≥6 条本剧绝不能出现的时代/文化/画风漂移）。缺的键引擎会按题材补默认值（编译警告 `VISUAL_CULTURE_DEFAULTS_FILLED`），但默认值不如你写的贴本剧。
 6. `<EP>_CAST_PROPS.yaml` 的 `source:` 块写派单给的原著文件路径（`work` / `author` / `source_file` / `files: [{{chapter, path}}]`）；
    人物、道具、地点已登记的逐字沿用原 ID 与设定，只追加新的（新人物写具体面部结构与服装）。
 7. **研报手艺**（线主 2026-12-03，对标 8 部头部短剧的拆片结论；都是写法，不加镜头、不加钱，引擎只记录、不拦）：

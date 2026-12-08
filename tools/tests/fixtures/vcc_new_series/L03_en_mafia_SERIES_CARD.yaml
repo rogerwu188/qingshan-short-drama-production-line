@@ -1,0 +1,149 @@
+series_id: NALU-MAFIAQUEEN
+premise: 巴塞罗那长大的黑手党继承人格拉齐亚娜·尼罗，用一张谈判桌把整条街的家族从恶魔骑士帮手里抢回来，代价是她爱的男人倒在血泊里
+engine: 把"漂亮女继承人"当"退役杀手"来演：每一次被人小看，都是她提前算好的一步
+protagonist_ids: [CHAR-GRAZIANA]
+visual_culture_contract:
+  profile_id: MAFIA-NOIR-MODERN
+  decision_owner: WRITER_DIRECTOR
+  decision_basis: 竖屏 9:16 现代黑帮写实，夜店霓虹与冷白会议室灯光，人物造型统一
+  source_ref: SERIES_CARD.yaml
+  story_world: 当代纽约地下世界，夜店包间与会议室
+  era_lock: CONTEMPORARY
+  production_design: 现代夜店、皮沙发、玻璃桌、威士忌、手枪与飞刀，无古装与奇幻物件
+  image_texture: 写实摄影，霓虹与烟雾，皮革与玻璃反光，血迹真实
+characters:
+  - id: CHAR-GRAZIANA
+    name: Graziana Nero
+    short_names: [Graziana, Gracie]
+    age: 25
+    want: 让所有家族当场拒掉恶魔骑士帮的保护费，自己的兄弟一个都不用死
+    fear: 她算漏了一步，代价由她的人来付
+    voice: 陈述句下命令，句子短，从不用问句求人；越到动手越轻
+    verbal_habit: 把结论先说完，再补一句短的余地（"…或者你坐下"）
+    voice_persona: 二十五六岁的低中音女声，干净、不拖尾音，语速偏慢，越到动手越轻
+    voice_persona_en: a low mezzo, clean and clipped, unhurried, quieter the closer she gets to violence
+    signature_business: 说话时右手拇指顶开腰带上的刀扣
+    signature_prop: 红宝石扣的飞刀腰带
+  - id: CHAR-ALESSANDRO
+    name: Alessandro Bruciere
+    short_names: [Alessandro, Sandro]
+    age: 27
+    want: 今晚把她完整地带回家
+    fear: 她冲在最前面，而他只能站在墙边
+    voice: 话快，爱开玩笑，句尾总带笑意
+    verbal_habit: 紧张时先笑一声再说话
+    voice_persona: 二十八九岁的清亮中音，平时话快、爱开玩笑，喘一口气就能带出笑意
+    voice_persona_en: a clear light tenor, quick and joking, a smile riding on every breath
+    signature_business: 把她的手拉到自己腰后，挡在她与门口之间
+    signature_prop: 俱乐部的黄铜门钥匙
+  - id: CHAR-GUNNAR
+    name: Gunnar
+    age: 41
+    want: 今晚签下整条街的保护费，签不下就吞掉
+    fear: 被人看出他手上的牌已经打空
+    voice: 粗砺、音量当武器，笑起来像在清喉咙
+    verbal_habit: 每次威胁前先把对方的名字念一遍
+    voice_persona: 四五十岁粗砺的烟酒嗓，胸腔共鸣重，笑起来像在清喉咙
+    voice_persona_en: a rough whiskey-and-smoke baritone, heavy in the chest, a laugh like clearing phlegm
+    signature_business: 一边说话一边看表
+    signature_prop: 皮手套
+  - id: CHAR-DIEGO
+    name: Diego Herrera
+    age: 34
+    want: 让所有人以为他站在赢的那一边
+    fear: 桑托斯知道他私下签了什么
+    voice: 尾音上扬，黏腻，爱吞字
+    verbal_habit: 开口先给人一个称呼（doll、amigo）
+    voice_persona: 三十多岁的油滑中音，尾音上扬带调情的黏腻感，一紧张就变成干笑
+    voice_persona_en: a slippery mid-range voice, flirty upward tails, cracking into a dry laugh when nervous
+    signature_business: 舔一下嘴唇再说话
+    signature_prop: 金链
+  - id: CHAR-SANTOS
+    name: Javier Santos
+    age: 44
+    want: 弄清谁在拿他的货做交易
+    fear: 被人当成可以绕过去的合伙人
+    voice: 圆润有礼，慢半拍，客气话里每个字都在称重量
+    verbal_habit: 用敬语开场，用一句极轻的话收尾
+    voice_persona: 四十岁上下的男中音，圆润、有礼、慢半拍，客气话里每个字都像在称重量
+    voice_persona_en: a round polite baritone, half a beat slow, every courteous word weighed
+    signature_business: 坐下前先把椅子往后拉一寸
+    signature_prop: 银质打火机
+  - id: CHAR-ALONZO
+    name: Alonzo Gianni
+    age: 52
+    want: 保住女儿的店，保住自己的脸
+    fear: 站错边，两头都保不住
+    voice: 沙哑，句子短，说完就闭嘴
+    verbal_habit: 一句话说完就抿一下嘴
+    voice_persona: 五十多岁沙哑干燥的男中音，说话短促，气不够时句子就断在那里
+    voice_persona_en: a dry sandpaper baritone, short bursts of speech that stop when the breath runs out
+    signature_business: 说话时把手按在桌沿
+    signature_prop: 女儿店里的钥匙串
+  - id: CHAR-LUCA
+    name: Luca Bianco
+    age: 30
+    want: 一分钱保护费都不付，还活着走出这间屋
+    fear: 自己资历不够，压不住场面
+    voice: 理工式的平铺直叙，爱把数字说清
+    verbal_habit: 说话先报一个数量
+    voice_persona: 三十岁上下的干燥男中音，语速平均，不带情绪起伏
+    voice_persona_en: a dry even-keeled baritone, flat pacing, no lift at the ends
+    signature_business: 说话时用指节敲一下桌面
+    signature_prop: 家族戒指
+  - id: CHAR-LOKI
+    name: Loki
+    age: 38
+    want: 让冈纳今晚就开枪，别再谈
+    fear: 自己会成为被留下的那个
+    voice: 气声，短句，像在喉咙里说话
+    verbal_habit: 只回答不提问
+    voice_persona: 三十多岁的沙嗓气声，句子短，像喉咙里挤出来的
+    voice_persona_en: a gravelly hushed rasp, short phrases pushed out of the throat
+    signature_business: 紧张时扯一下右耳
+    signature_prop: 别在腰后的手枪
+  - id: CHAR-CRUSHER
+    name: Crusher
+    age: 36
+    want: 把枪递到冈纳手上
+    fear: 慢一步，门就从里面锁上
+    voice: 几乎不说话
+    verbal_habit: 只用下巴指方向
+    voice_persona: 低沉厚重的胸腔共鸣，说话少，气息粗
+    voice_persona_en: a deep chest-heavy rumble, few words, loud breathing
+    signature_business: 进门用肩膀撞开门板
+    signature_prop: 帆布袋里的短管步枪
+  - id: CHAR-RAUL
+    name: Raul
+    age: 33
+    want: 把走廊上的枪手在音乐停之前清干净
+    fear: 里面开枪时他还在门外
+    voice: 压在喉咙里的短命令
+    verbal_habit: 指令后面加一个数字（"两个"、"六个"）
+    voice_persona: 三十多岁的低哑男声，压着说话，气息稳
+    voice_persona_en: a low hoarse voice kept under the breath, steady and flat
+    signature_business: 动手前先把手表转到手腕内侧
+    signature_prop: 手表
+  - id: CHAR-PABLO
+    name: Pablo Alejo
+    age: 26
+    want: 站在她右后方，枪口抬到她想要的高度
+    fear: 自己笑得太早
+    voice: 轻快，爱调侃，关键处突然变冷
+    verbal_habit: 用玩笑开头，用一句冷话收尾
+    voice_persona: 二十多岁清亮的男高音，轻快，紧张时会掉到很冷的低音
+    voice_persona_en: a bright light tenor, quick and teasing, dropping cold and low when it matters
+    signature_business: 笑的时候用拇指搓下巴
+    signature_prop: 纹身店的钥匙
+  - id: CHAR-COUSIN
+    name: Diego's Cousin
+    short_names: [Cousin]
+    age: 29
+    want: 让格拉齐亚娜当众记起那一夜
+    fear: 她根本不记得他
+    voice: 干笑，尾音发抖
+    verbal_habit: 说完话自己先笑一声
+    voice_persona: 二十多岁偏高的男声，干笑夹在句子里，底气不足
+    voice_persona_en: a thin high male voice, a nervous dry laugh wedged into every sentence
+    signature_business: 把玩手里的东西
+    signature_prop: 那只旧耳环

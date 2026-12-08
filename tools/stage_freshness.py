@@ -73,6 +73,7 @@ STAGE_DEPENDENCIES: dict[str, tuple[Any, ...]] = {
         RT + "screenplay_compile.py", RT + "director_pass.py", RT + "build_nalu_preproduction.py",
         RT + "build_episode_asset_requirements.py", RT + "extend_global_space_map.py", RT + "nalu_prompt_rules.py",
         RT + "scene_location_lock.py", RT + "continuity_plan.py", RT + "craft_profile.py", RT + "render_style.py",
+        RT + "visual_culture_defaults.py",
         "tools/h3_scene_chunk.py", "tools/camera_grammar_policy.py",
     ),
     "S3": (  # identity plates / sheets / cards (paid images)
