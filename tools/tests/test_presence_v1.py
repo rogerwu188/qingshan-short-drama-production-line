@@ -89,6 +89,23 @@ class L01DragonTransformation(unittest.TestCase):
         action = self.shots["E01-S02-04"]["prompt_spec"]["action"]
         self.assertNotEqual(action.get("target_entity_id"), SY)  # grabbing the dragon is not touching the man
 
+    def test_creature_lies_where_it_fell_and_nobody_gone_holds_anything(self) -> None:
+        # E01_CODE_BLOCKER_20261208_PRESENCE_PROP_HOLDER: the keyframe said 「小黑蛟龙在商余烬手里」
+        for sid in ("E01-S02-03", "E01-S02-04", "E01-S02-05", "E01-S02-06"):
+            state = self.shots[sid]["prompt_spec"]["continuity"]["state"]
+            for when in ("start", "end"):
+                for pid, row in state[when]["props"].items():
+                    self.assertNotEqual(row.get("holder"), SY, (sid, when, pid))
+            self.assertFalse([t for t in state["start_zh"] if "商余烬手" in t], sid)
+            self.assertFalse([e for e in state["start"]["empty_places"] if e.startswith("商余烬") or e == "地面"]
+                             if sid != "E01-S02-03" else [], sid)
+        self.assertEqual(self.shots["E01-S02-04"]["prompt_spec"]["continuity"]["state"]["start"]["props"][DRAGON],
+                         {"place": "地面"})
+
+    def test_pose_replaces_the_stale_pose_clause(self) -> None:
+        # 原地站着，抱臂 + 姿=凌瑶=弯腰 (S02-04) -> 原地站着，弯腰 from S02-05
+        self.assertEqual(self.shots["E01-S02-05"]["prompt_spec"]["continuity"]["people"][LY]["where"], "原地站着，弯腰")
+
     def test_report_and_directing_note(self) -> None:
         rows = self.out["report"]["presence_changes"]
         self.assertEqual([(r["shot_id"], r["character_id"], r["state"]) for r in rows],

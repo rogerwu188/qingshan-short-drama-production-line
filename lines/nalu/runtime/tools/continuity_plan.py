@@ -90,6 +90,10 @@ PRESENCE_STATES = (
 )
 #: a bare posture word (站 / 坐着 / 起身): it changes the posture, the @站位 position stays
 BARE_POSTURE = re.compile(r"[站坐立跪躺蹲倚靠走跑][着立下起]?|起身|站起|坐下|跪下|躺下")
+#: the ground is never "empty" in the ledger (a creature moving from 地面 to 碎石地 left nothing behind)
+GROUND = re.compile(r"地面|地上|地下|碎石地|泥地|草地")
+#: a CAST_PROPS ``hand`` that is a place, not a hand (the creature lying on the ground, a box on the table)
+PLACE_HAND = re.compile(r"地面|地上|桌上|案上|床上|架上|墙上|台上|水中|空中|[^手袖腰怀]{1,4}上")
 #: states in which the character's human form is not in the scene (dropped from cast, presence, listeners)
 PRESENCE_GONE = {"transformed", "exit"}
 #: states in which the character is in the scene but never a listener / addressee (a body, someone being carried)
@@ -423,6 +427,9 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         for cid in gone & on_stage:
             on_stage.discard(cid)
             warnings.append(f"PRESENCE_ENDED:{sid}:{cid}:{timeline[index][cid]['state']}")
+        for pid, state in props.items():  # nobody holds what a gone person held (its place is unknown until 物=)
+            if state.get("holder") in gone:
+                props[pid] = {"holder": "", "hand": "", "place": ""}
         # ---- entrances: someone on screen who was not on stage needs an entrance shown in this shot
         entrance: list[str] = []
         for cid in visible:
@@ -442,11 +449,19 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                 changes[cid] = ((people.get(cid) or {}).get("posture", ""), declared_posture(value))
             # the scene-start where is replaced only when it is now false: a body / someone carried, or a
             # described posture that contradicts it (坐在案左 -> 起身走到门边); 单膝跪 / 站定 keep the position
-            old_posture = posture_of((people.get(cid) or {}).get("where", ""))
+            old_where = (people.get(cid) or {}).get("where", "")
+            old_posture = posture_of(old_where)
             if presence_of(value) in PRESENCE_INERT or (
                     not BARE_POSTURE.fullmatch(value) and declared_posture(value) and old_posture
                     and declared_posture(value) != old_posture):
                 moved[cid] = value
+            elif not BARE_POSTURE.fullmatch(value) and value not in old_where and "→" not in value \
+                    and len([c for c in re.split(r"[，,；;]", old_where) if c.strip()]) >= 2:
+                # a new pose at the same place: keep the position clause, replace the stale pose clause
+                # (原地站着，抱臂 + 姿=弯腰 -> 原地站着，弯腰); a one-clause where or a 坐→站 transition keeps it
+                head = re.split(r"[，,；;]", old_where)[0].strip()
+                if head != value and value not in head:
+                    moved[cid] = f"{head}，{value}"
         subject = (spec.get("action") or {}).get("subject_id") or speaker
         for pattern, posture in POSTURE_CHANGE:
             if subject and subject not in changes and pattern.search(texts):
@@ -472,10 +487,19 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                 owner = ctx.resolve(_clean(row.get("owner"))) or _clean(row.get("owner"))
                 if line and any(n in line for n in ctx.prop_names(pid)):
                     warnings.append(f"PROP_NAMED_NOT_STAGED:{sid}:{_clean(row.get('name'))}")
-                props[pid] = {"holder": owner if owner in on_stage else "",
-                              "hand": HAND_ZH.get(_clean(row.get("hand")), ""),
-                              "place": "" if owner in on_stage else (set_zh.get("案上") or "")}
+                hand_raw = _clean(row.get("hand"))
+                if str(row.get("kind") or "").upper() == "CREATURE" or PLACE_HAND.fullmatch(hand_raw):
+                    # PRESENCE_V1 (L01 化蛟): a creature's owner is who it IS (his dragon form), not who holds it;
+                    # a "hand" that is a place (地面 / 桌上) is where it lies
+                    props[pid] = {"holder": "", "hand": "",
+                                  "place": hand_raw if PLACE_HAND.fullmatch(hand_raw) else ""}
+                else:
+                    props[pid] = {"holder": owner if owner in on_stage else "",
+                                  "hand": HAND_ZH.get(hand_raw, ""),
+                                  "place": "" if owner in on_stage else (set_zh.get("案上") or "")}
         start_props = {pid: dict(state) for pid, state in props.items()}
+        gone_names = [ctx.name(c) for c in gone if ctx.name(c)]
+        live_places = {p for p in scene_places if not GROUND.fullmatch(p) and not any(p.startswith(n) for n in gone_names)}
         # ---- STATE_LEDGER: the set (doors / windows) and every person's gaze target at START and END
         start_set = dict(set_state)
         for part in GAZE_SPLIT.split(flow.get("set", "")):
@@ -506,7 +530,7 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         entering_where = next((f"在{v}处" for k, v in set_zh.items() if "门" in k), "")
         start_state = _snapshot({cid: (start_people.get(cid) or ({"where": entering_where, "posture": "standing"}
                                                                  if cid in entrance else {})) for cid in visible},
-                                start_props, start_set, gaze, scene_places)
+                                start_props, start_set, gaze, live_places)
         _with_set_desc(start_state, set_zh)
         for row in parse_prop_states(flow.get("props", "")):
             pid = ctx.prop_id(row["name"])
@@ -580,7 +604,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         end_people = {cid: {**(start_people.get(cid) or {}), **({"posture": changes[cid][1]} if cid in changes else {})}
                       for cid in visible}
         scene_places |= {state["place"] for state in props.values() if state.get("place")}
-        end_state = _with_set_desc(_snapshot(end_people, props, set_state, gaze, scene_places), set_zh)
+        live_places = {p for p in scene_places if not GROUND.fullmatch(p) and not any(p.startswith(n) for n in gone_names)}
+        end_state = _with_set_desc(_snapshot(end_people, props, set_state, gaze, live_places), set_zh)
         block["state"] = {"start": start_state, "end": end_state,
                           "start_en": state_brief_en(start_state, ctx, sid, pov=key_now.get("role") == "POV_INSERT"),
                           "start_zh": state_brief_zh(start_state, ctx),
