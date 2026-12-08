@@ -326,6 +326,28 @@ class BuildRequestCarriesReferencesTest(unittest.TestCase):
                                         "exists": True, "sha256": None, "media_type": "IMAGE"}]})
         self.assertNotIn("reference_media", request)
 
+    def test_start_frame_before_s6_reads_the_keyframe_manifest(self):
+        """Mac line L01 E01 (2026-12-08): S5 start-frame reviews run before S6 writes the grouped video manifest;
+        all 12 items went out NOT_DECLARED and were rejected for missing identity / space references."""
+        import hashlib
+        manifest = {"tasks": [{
+            "task_key": "E99-S01-01-KEYFRAME-V1", "shot_id": "E99-S01-01", "video_unit_id": "E99-VU-001",
+            "reference_image_sequence": [
+                {"role": "character", "entity_id": "CHAR-A", "view": "FRONT_NEUTRAL_HEADSHOT",
+                 "path": str(self.plate), "sha256": hashlib.sha256(b"plate").hexdigest()}]}]}
+        manifest_path = self.tmp / "manifest.json"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        exp = self._expectations()
+        exp.start_frame_items = lambda **_k: [{"item_id": "E99-VU-001", "unit_id": "E99-VU-001",
+                                               "shot_id": "E99-S01-01", "media_path": str(self.keyframe),
+                                               "expectations": {}}]
+        with mock.patch.object(self.vrp, "Expectations", lambda episode: exp), \
+                mock.patch.object(self.vrp, "QaPaths", lambda episode: self._paths(keyframe_manifest=manifest_path)):
+            request = self.vrp.build_request("start_frame", "E99", out=self.tmp / "sf.json")
+        item = request["items"][0]
+        self.assertEqual(item["reference_media"]["status"], "PRESENT")
+        self.assertEqual([r["role"] for r in item["reference_media"]["references"]], ["IDENTITY"])
+
 
 if __name__ == "__main__":
     unittest.main()
