@@ -592,3 +592,32 @@ def test_a_still_unchanged_screenplay_does_not_use_up_a_revision(env):
     assert out["status"] == "OK" and out["screenplay_delivery"] == "UNCHANGED"
     assert out["unchanged_reask"]["result"] == "STILL_UNCHANGED" and out["counts_as_round"] is False
     assert w.revisions_used(w.load_state(env["runtime"], EP)) == 0
+
+
+def test_a_short_dispatch_sizes_the_writer_before_the_episode_brief_exists(env):
+    """Mac line L02 2026-12-08: a 45 s duel piece was sized at the previous episode's 110 s because the episode's own
+    production brief is written only after the writer runs; the dispatch's target_seconds now wins over it."""
+    runtime = env["runtime"]
+    (runtime / "briefs" / f"{EP}_DISPATCH.md").write_text("派单：E25 剑战特辑。\n- target_seconds: 45\n", encoding="utf-8")
+    assert w.episode_target_seconds(runtime, EP) == 45.0
+    user, _ = w.user_prompt(ROOT, runtime, EP, [226, 227])
+    assert "target_seconds: 45（成片约 45 秒，不超过 50 秒）" in user
+    assert "1 分 50 秒" not in user and "合计 ≤11 镜" in user and "按本集换算" in user
+    assert w._brief_target(runtime, EP) == 45.0
+    # the episode's own brief still wins; without either, the previous brief; nothing at all -> 110
+    (runtime / "briefs" / f"{EP}_PRODUCTION_BRIEF.json").write_text(json.dumps({"target_seconds": 60}), encoding="utf-8")
+    assert w.episode_target_seconds(runtime, EP) == 60.0
+    (runtime / "briefs" / f"{EP}_PRODUCTION_BRIEF.json").unlink()
+    (runtime / "briefs" / f"{EP}_DISPATCH.md").write_text("派单：目标 45 秒。\n", encoding="utf-8")
+    assert w.episode_target_seconds(runtime, EP) == 110.0  # E24 brief
+    roan = "- target_seconds：**60**（ROAN 按每集 60 秒计费）\n"
+    (runtime / "briefs" / f"{EP}_DISPATCH.md").write_text(roan, encoding="utf-8")
+    assert w.episode_target_seconds(runtime, EP) == 60.0
+
+
+def test_the_110_second_dispatch_line_is_unchanged_and_fight_beats_count_half():
+    assert w.length_clause(110) == ("- target_seconds: 110（成片约 1 分 50 秒，不超过 1 分 55 秒）；一集 4–5 场；"
+                                    "剧本名义时长 ≤125 秒、合计 ≤28 镜（硬上限）。")
+    rep = {"shots": 14, "seconds": 48, "runtime_estimate": {"target_seconds": 45}, "action_share": {"beats": 8}}
+    lines = w.density_feedback(rep, 45)
+    assert "现在：10 镜" in lines[-1] and "超" not in lines[-1]
