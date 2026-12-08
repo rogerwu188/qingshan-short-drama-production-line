@@ -1565,6 +1565,7 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
         reactions = (spec.get("action") or {}).get("listener_reaction_en")
         reaction_by = (spec.get("action") or {}).get("listener_reaction_by")
         reaction_by = {str(x) for x in reaction_by} if isinstance(reaction_by, list) and reaction_by else None
+        co_actors = {str(x) for x in (spec.get("action") or {}).get("co_actor_ids") or []} if not speaker_id else set()
         listener_business = (spec.get("action") or {}).get("listener_business_en")
         listener_business = listener_business if isinstance(listener_business, dict) else {}
         index = number - 1
@@ -1585,6 +1586,8 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
                 # PERFORMANCE_VARIETY_V1: reactive business instead of a frozen pose
                 action_lines.append(_pv.listener_sentence(s["label"], listener_business.get(cid)))
                 business_rendered = True
+            elif cid in co_actors:
+                continue  # COACTION_GAZE_V1: a joint doer of the silent action is in the action itself (L01 VU-032)
             elif s.get("kind") == "BEING":
                 continue  # a creature's state is its own description and the action (the unconscious dragon, Mac L01)
             elif speaker_label and _back_turned(spec, cid):

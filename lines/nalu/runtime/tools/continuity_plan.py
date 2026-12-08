@@ -548,10 +548,15 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             elif DOOR_CLOSE.search(texts):
                 set_state[key] = "closed"
         key_now = dict(sh.get("key_moment") or {})
+        joint = [] if speaker else co_actors(next((_clean(a.get("text")) for a in sh.get("actions") or []
+                                                   if _clean(a.get("text"))), ""), visible, ctx)
+        if joint:
+            spec.setdefault("action", {})["co_actor_ids"] = joint
         listener = ((spec.get("role_semantic_disambiguation") or {}).get("dialogue_listener_id") or "")
         gaze = gaze_targets(visible, speaker=speaker, listener=listener, key_moment=key_now, override=flow.get("gaze", ""),
                             ctx=ctx, subject=(spec.get("action") or {}).get("subject_id") or "",
-                            wheres={cid: (start_people.get(cid) or {}).get("where", "") for cid in visible})
+                            wheres={cid: (start_people.get(cid) or {}).get("where", "") for cid in visible},
+                            joint=joint)
         # a prop the entry action is already handling starts in that person's hand (lab E20 2026-11-30: 阿拾 tucking
         # the scroll away started with the scroll on the table AND in her hand)
         entry_text = _clean(flow.get("in"))
@@ -792,9 +797,39 @@ def split_set(raw: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
 #: a position that turns the person's back on the room / the speaker (凌瑶=坐在靠柱的角落，面朝窗外，背对大厅)
 BACK_TURNED = re.compile(r"背对|背朝|背向|背着身")
 
+#: separators inside a joint subject group (君离尘、墨寒渊、云锦恒并列掠过… / Jun Lichen, Mo Hanyuan and Yun Jinheng …)
+CO_SEP = re.compile(r"\s*(?:、|，|,|和|与|跟|同|及|以及|\band\b|&)\s*")
+_LEAD_NOISE = re.compile(r"^\s*(?:[（(][^）)]*[）)]\s*)+")
+
+
+def co_actors(text: str, visible: list[str], ctx: Ctx) -> list[str]:
+    """COACTION_GAZE_V1 (Mac line L01 E01-VU-032): the people in frame who are the JOINT subject of a silent action --
+    the names that open its first sentence, joined by 、/和/与/and (「君离尘、墨寒渊、云锦恒并列掠过紫色天空」).  They
+    do the action together, so none of them is a spectator of another; [] unless at least two are named."""
+    first = re.split(r"[。！？!?；;\n]|\.\s", _LEAD_NOISE.sub("", str(text or "")), maxsplit=1)[0].strip()
+    names = sorted(((n, cid) for cid in visible for n in {ctx.name(cid), ctx.en_name(cid)} if n),
+                   key=lambda x: -len(x[0]))
+    found: list[str] = []
+    for piece in CO_SEP.split(first):
+        piece = piece.strip()
+        cid = ctx.resolve(piece) if piece else ""
+        if cid not in visible:
+            cid = next((c for n, c in names if piece.startswith(n)), "")
+            if not cid:
+                break
+            if cid not in found:
+                found.append(cid)
+            if piece != ctx.name(cid) and piece != ctx.en_name(cid):
+                break  # the verb follows the last name of the group
+            continue
+        if cid not in found:
+            found.append(cid)
+    return found if len(found) >= 2 else []
+
 
 def gaze_targets(visible: list[str], *, speaker: str, listener: str, key_moment: dict[str, Any], override: str,
-                 ctx: Ctx, subject: str = "", wheres: dict[str, str] | None = None) -> dict[str, dict[str, str]]:
+                 ctx: Ctx, subject: str = "", wheres: dict[str, str] | None = None,
+                 joint: list[str] | None = None) -> dict[str, dict[str, str]]:
     """{cid: {kind: person|prop, id}}: where each person in frame looks -- never the lens unless the writer says so
     (``看=阿拾:镜头``).  Default: the speaker at the listener, everyone else at the speaker, a point-of-view seer at
     the thing seen; ``@接 看=阿拾:铜镜;陈七:阿拾`` overrides."""
@@ -803,6 +838,10 @@ def gaze_targets(visible: list[str], *, speaker: str, listener: str, key_moment:
         others = [c for c in visible if c != cid]
         if cid != speaker and BACK_TURNED.search((wheres or {}).get(cid, "")):
             # an eavesdropper with her back to the room does not look at the speaker (Mac line L01 E01-VU-021)
+            continue
+        if not speaker and cid in (joint or []):
+            # people doing a silent action together look where the action goes, not at each other (Mac line L01
+            # E01-VU-032: three flying side by side were turned to look at one another)
             continue
         if key_moment.get("role") == "POV_INSERT" and cid == key_moment.get("seer"):
             pid = ctx.prop_id(key_moment.get("prop") or "")

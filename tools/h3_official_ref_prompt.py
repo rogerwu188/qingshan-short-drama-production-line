@@ -345,8 +345,12 @@ def continuity_sentences(record: dict[str, Any], labels: dict[str, str], refs: l
             out.pop("positions", None)
             out.pop("props", None)
             out["start_state"] = _s("At the first frame: " + "; ".join(facts))
+            aimed = any((row or {}).get("gaze") for row in ((ledger.get("start") or {}).get("people") or {}).values()
+                        if isinstance(row, dict)) or not isinstance((ledger.get("start") or {}).get("people"), dict)
             out["gaze"] = ("From the very first frame each person looks at the person or object named above and keeps "
-                           "the head turned toward them; nobody looks into the camera at any moment.")
+                           "the head turned toward them; nobody looks into the camera at any moment." if aimed else
+                           # COACTION_GAZE_V1: nobody has a person to look at (three flying side by side, Mac L01)
+                           "Nobody looks into the camera at any moment.")
         changes = [_cont_en(x) for x in ledger.get("end_changes_en") or []]
         changes = [c for c in changes if c]
         holds = [_cont_en(x) for x in ledger.get("holds_en") or []]
