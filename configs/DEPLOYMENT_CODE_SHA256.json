@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "4e721949f0bc0e5e0ae91e0d7843c8daa48fc7491ade5937b52af62f4b890b87"
+      "sha256": "9e8cd70da423eb364bf7745079fe56eb89d1821fdd9b1a6ba5e247631883df55"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -745,7 +745,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "8a21c40ce59c64f4ba90674f4856732478fcccd0356e4e554b88c88fd9525cbd"
+      "sha256": "62f8d64c282e30c06260a9a1eb143a39125b4f00efc7cffbee8824be187c0541"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -789,7 +789,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "5be6b38469d6b980d6903635a9de4cd7667cf6c0253c81dc4830cc51087bf834"
+      "sha256": "e6a1baa4b005cad697d872a3f611d988bc453231564db80da06c9f5e70e77a44"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -5549,7 +5549,7 @@
     },
     {
       "path": "tools/h3_director_prompt_v2.py",
-      "sha256": "03e313bf910b16638e06d1eb342f8b9fc802435b8a4499d1ce1625532ba63542"
+      "sha256": "81a1f255255bb1ae2439fb11e576b83485e129bf495c027661b26e4ae9a44dc5"
     },
     {
       "path": "tools/h3_english_contract_io.py",
@@ -9577,7 +9577,7 @@
     },
     {
       "path": "tools/tests/test_presence_v1.py",
-      "sha256": "1985d35242f44feddcdfcf1c437df00dcdf571713ea2af6b676fc430eb9625be"
+      "sha256": "4dc86a3016fa423164aa01a6970cdb640f8bf2abdb52f44b1947760d2af18521"
     },
     {
       "path": "tools/tests/test_previs_and_timing_map.py",

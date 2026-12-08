@@ -147,14 +147,41 @@ NEAR_NOT_LEAN = re.compile(r"靠(?!着|在|墙|柱|椅背|枕|引枕|门框|榻�
 
 
 def posture_of(text: str) -> str:
+    """The posture word that comes FIRST in the head of ``text`` (半跪转半立 is kneeling, not standing: the list order
+    used to win, Mac line L01 E01 VU-007)."""
     text = str(text or "")
+    head = text[:6]
+    best, at = "", len(head) + 1
     for word, posture in POSTURE_WORDS:
-        head = text[:6]
+        if word in ("倚", "靠"):
+            continue  # a lean qualifies the body posture (靠墙坐地 is seated); it is the posture only on its own
+        i = head.find(word)
+        if 0 <= i < at:
+            best, at = posture, i
+    if best:
+        return best
+    for word, posture in POSTURE_WORDS:
         if word == "靠" and not NEAR_NOT_LEAN.sub("", head).count("靠"):
             continue
-        if word in head:
+        if word in ("倚", "靠") and word in head:
             return posture
     return ""
+
+
+#: 「半跪转半立」 / 「坐转站」: a posture-to-posture transition written with 转 (not 转身 / 转向)
+_TURN_TRANSITION = re.compile(r"(?<=[坐站立跪躺蹲])转(?=半?[坐站立跪躺蹲起])")
+
+
+def transition_parts(value: str) -> tuple[str, str] | None:
+    """(first, last) of a ``姿=`` transition: A→B, or A转B between two posture words; None otherwise."""
+    value = str(value or "")
+    if "→" in value:
+        parts = value.split("→")
+        return parts[0].strip(), parts[-1].strip()
+    m = _TURN_TRANSITION.search(value)
+    if m:
+        return value[:m.start()].strip(), value[m.end():].strip()
+    return None
 
 
 #: a where clause that says what a hand holds (手机在左手 / 左手拿杯 / 枪在右手朝下): the prop ledger (物=) owns it
@@ -171,16 +198,20 @@ def where_without_held(where: str) -> str:
 
 
 def where_in_posture(where: str, posture: str, value: str) -> str:
-    """The where restated in a new posture: the posture word that opens it is replaced (站在桌尾 + 蹲 -> 蹲在桌尾);
-    without one, the writer's value is the new where."""
+    """The where restated in a new posture: the posture word that opens it (with its 单膝 / 双膝 / 半 modifier) is
+    replaced by the writer's short posture value, else that posture's own word (站在桌尾 + 蹲 -> 蹲在桌尾; 单膝跪在
+    碎石圈中央 + 半立 -> 半立在碎石圈中央); without one, the writer's value is the new where."""
     where = str(where or "")
     old = posture_of(where)
-    zh_old, zh_new = POSTURE_ZH.get(old, ""), POSTURE_ZH.get(posture, "")
+    zh_old = POSTURE_ZH.get(old, "")
     head = re.split(r"[，,；;]", where)[0].strip()
-    if zh_old and zh_new and zh_old in head[:6]:
-        return head.replace(zh_old, zh_new, 1)
+    value = str(value or "").strip()
+    word = value if value and len(value) <= 3 and posture_of(value) == posture else POSTURE_ZH.get(posture, "")
+    if zh_old and word:
+        m = re.search(r"(?:单膝|双膝|半)?" + zh_old, head[:8])
+        if m:
+            return head[:m.start()] + word + head[m.end():]
     return value
-
 
 def declared_posture(value: str) -> str:
     """The posture a ``姿=`` value states: a posture word (站 / 坐着), else a posture-change verb (起身走到门边)."""
@@ -514,10 +545,11 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         for cid, value in posture_pairs(flow.get("posture", ""), ctx.resolve):
             old_where = (people.get(cid) or {}).get("where", "")
             old_posture = (people.get(cid) or {}).get("posture", "") or posture_of(old_where)
-            if "→" in value:
+            parts = transition_parts(value)
+            if parts:
                 # POSTURE_START_V1 (Mac line L03 E01 S03-19 「姿=Graziana=站→蹲」): a transition starts in the first
                 # posture and ends in the last -- it was read as standing -> standing and her where never changed
-                first, last = value.split("→")[0].strip(), value.split("→")[-1].strip()
+                first, last = parts
                 before, after = declared_posture(first) or old_posture, declared_posture(last)
                 if before and old_posture and before != old_posture and cid in start_people:
                     # the shot opens in the transition's first posture (蹲→站 opens crouching)
