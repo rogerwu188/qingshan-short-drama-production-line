@@ -9164,6 +9164,18 @@ def s6_burn_within_tolerance(ctx: Any, uid: str, clip: Path, det: dict[str, Any]
         return None
 
 
+def final_fix_take_restorable(take: dict[str, Any] | None, clip: Path) -> bool:
+    """An earlier take can replace the live clip only from its own parked file: a path that exists and is not the live
+    clip's path (a take whose recorded path is the clip path is stale -- those bytes are the current take)."""
+    path = Path(str((take or {}).get("path") or ""))
+    if not (take or {}).get("path") or not path.is_file():
+        return False
+    try:
+        return path.resolve() != Path(clip).resolve()
+    except OSError:
+        return False
+
+
 def s6_final_fix_burn_check(ctx: Ctx, uid: str, clip: Path, clip_sha: str) -> dict[str, Any] | None:
     """Burned-text detection + escalated retry of a final-fix redo take (owner 2026-11-20; E18 device 1101: three
     of four burned-text redos burned the same line again and the round never looked).
@@ -9306,6 +9318,13 @@ def s6_final_fix_burn_check(ctx: Ctx, uid: str, clip: Path, clip_sha: str) -> di
                 + ("" if det.get("status") == "CLEAN" else f" (detector {det.get('status')})"))
     else:
         best = takes[-1] if decision.get("reason") == BURN_WITHIN_TOLERANCE else (_br.best_take(takes) or takes[-1])
+        if best.get("sha256") != clip_sha and not final_fix_take_restorable(best, clip):
+            # 焚骨宴 E06 2026-12-08: an earlier take's recorded path was the live clip path (the take was later moved
+            # aside by a maintainer unit redo); restoring "it" parked the live clip and then crashed S6 moving a
+            # missing file onto itself.  Without a restorable copy the current take stays.
+            ctx.say(f"FINAL_FIX_BURN_BEST_TAKE_NOT_ON_DISK unit={uid} best={str(best.get('sha256'))[:12]} "
+                    f"path={best.get('path')} -- the current take stays")
+            best = takes[-1]
         if best.get("sha256") != clip_sha and best.get("path") and Path(best["path"]).is_file():
             park = ctx.p.video_media / f"_superseded_{ctx.run_id}_final_fix_burn_final"
             park.mkdir(parents=True, exist_ok=True)

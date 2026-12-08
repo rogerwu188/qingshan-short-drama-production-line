@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2766,
+  "file_count": 2767,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -929,7 +929,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "f472c533d5931fa12f29ac19d76b6bae7d7a7639d14060ed2d5eea301a1492bb"
+      "sha256": "d06197c16e7b9d5f694461e2d0b7c945494a6088493833639706cb81962edb67"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -8486,6 +8486,10 @@
     {
       "path": "tools/tests/test_final_fix_owner_oily_and_redo_burn.py",
       "sha256": "355bb25a013870cc460f14216a3dd42d78b3bbf2c5d1024795c56b3a6db7e38d"
+    },
+    {
+      "path": "tools/tests/test_final_fix_take_restore.py",
+      "sha256": "701f6ce6090c5d28caf78f07fadb08e507220ebd663000a0c84cb396d24755b8"
     },
     {
       "path": "tools/tests/test_final_package_blocker_gate.py",
