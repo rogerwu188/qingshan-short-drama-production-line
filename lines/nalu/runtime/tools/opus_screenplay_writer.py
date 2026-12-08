@@ -1261,8 +1261,13 @@ def action_share_feedback(rep: dict[str, Any]) -> list[str]:
     rides along with a revision request that is being sent anyway -- it never starts a round.  Never raises."""
     try:
         share = (rep or {}).get("action_share") or {}
+        out = []
         if share.get("warning"):
-            return [f"- {share['warning']}（fix: {str(share.get('fix') or '')[:400]}）"]
+            out.append(f"- {share['warning']}（fix: {str(share.get('fix') or '')[:400]}）")
+        unsplit = share.get("unsplit") or {}
+        if unsplit.get("warning"):  # fight lines the engine could not split (Mac line L02 E02)
+            out.append(f"- {unsplit['warning']}（fix: {str(unsplit.get('fix') or '')[:400]}）")
+        return out
     except Exception:  # noqa: BLE001
         pass
     return []

@@ -2032,7 +2032,7 @@ def script_length_check(ctx: Ctx) -> dict[str, Any]:
         # 1205 E17 2026-11-29 (held RUNTIME_SHORT 92.6 s / 110 s, no brief target): the writer revision uses the
         # target the release check holds against -- the brief's, else the engine default -- never only a declared one
         if estimate["warning"]:
-            out["advisory"] = f"{estimate['warning']}: {_spc.RUNTIME_SHORT_FIX}"
+            out["advisory"] = f"{estimate['warning']}: {_spc.runtime_short_fix(brief)}"
     except Exception:  # noqa: BLE001 -- an estimate never breaks S1
         pass
     if authored < floor and declared is not None and not s1_pacing_in_flight(ctx.p) \
@@ -2897,7 +2897,12 @@ def stage_s1(ctx: Ctx) -> StageResult:
         structure_gate["log"], continuity_gate["log"],
     ]
     if not structure_ok:
-        res.blockers.append("SCRIPT_STRUCTURE_CONTRACT_FAIL:" + str(structure_gate.get("stdout_tail") or "")[-300:])
+        # the gate's failure codes, not the tail of its JSON dump (Mac line L02 E02 2026-12-08: the writer was sent
+        # 「ked": 130, "foreign_shot_ids": 0 ...」 and never saw HOOK_SHOT_NOT_SHOCK / DIALOGUE_STARVATION_*)
+        codes = (read_json(p.logs / f"{ctx.run_id}_script_structure_contract_gate.json", {}) or {}).get("failures")
+        res.blockers.append("SCRIPT_STRUCTURE_CONTRACT_FAIL:" + (",".join(str(c) for c in codes)[:300]
+                                                                 if isinstance(codes, list) and codes else
+                                                                 str(structure_gate.get("stdout_tail") or "")[-300:]))
     if not continuity_ok:
         res.blockers.append("CONTINUITY_STATE_CONTRACT_FAIL:" + str(continuity_gate.get("stdout_tail") or "")[-300:])
     if not gate10_ok:

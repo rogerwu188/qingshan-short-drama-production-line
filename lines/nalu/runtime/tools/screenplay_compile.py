@@ -1249,12 +1249,87 @@ def resolve_pronouns(text: str, people: list[str], cast: Cast) -> str:
     return text
 
 
+#: the structure gate's hook window and the state changes it reads as a shock (script_structure_contract_gate)
+HOOK_WINDOW_SECONDS = 5.0
+HOOK_SHOCK_DIMENSIONS = frozenset({"MOMENTUM", "CONTACT"})
+
+
+def opening_hook(shots: list[dict[str, Any]]) -> tuple[float, str, str]:
+    """(at_seconds, shot_id, type) of the episode's opening hook: the first shot's line (question / dialogue), or the
+    first shot as a shock.  A silent first shot with no blow or momentum is no shock: when a line lands inside the
+    first 5 s the hook is that line (Mac line L02 E02 2026-12-08: a silent landing, then 「摘了面具」 at 4 s, was
+    declared a shock and failed HOOK_SHOT_NOT_SHOCK)."""
+    if not shots:
+        return 0, "", "shock"
+
+    def line_of(shot: dict[str, Any]) -> str:
+        return _clean((shot.get("prompt_spec") or {}).get("dialogue"))
+
+    def kind(line: str) -> str:
+        return "question" if re.search(r"[？?]", line) else "dialogue"
+
+    first = shots[0]
+    if line_of(first):
+        return 0, first.get("shot_id") or "", kind(line_of(first))
+    dims = {str(d).upper() for d in first.get("state_delta_dimensions") or []}
+    if not dims & HOOK_SHOCK_DIMENSIONS:
+        start = 0.0
+        for shot in shots:
+            if start > HOOK_WINDOW_SECONDS:
+                break
+            if line_of(shot):
+                return round(start, 2), shot.get("shot_id") or "", kind(line_of(shot))
+            try:
+                start += float(shot.get("target_seconds") or 0)
+            except (TypeError, ValueError):
+                break
+    return 0, first.get("shot_id") or "", "shock"
+
+
+#: both fighters of a two-person exchange (「两人在阶上角力」, 「两人同时出手」)
+BOTH_FIGHTERS = re.compile(r"两人|二人|双方|彼此")
+
+
+def scene_people(scene: dict[str, Any], cast: Cast) -> list[str]:
+    """The character ids the scene's ``@站位`` row places in it, in row order."""
+    out: list[str] = []
+    for label in ((scene.get("blocking") or {}).get("people") or {}):
+        cid = cast.resolve(label) or (cast.mentions(label) or [None])[0]
+        if cid and cid not in out:
+            out.append(cid)
+    return out
+
+
+def frame_fighters(sh: dict[str, Any], present: list[str], cast: Cast) -> None:
+    """A silent fight line names its fighters by pronoun (「她一脚蹬在他胸口」) or as 「两人」: 他 / 她 -> the scene's
+    one man / one woman by name, and 「两人」 in a two-person scene frames both (Mac line L02 E02 2026-12-08: five
+    of eleven duel shots framed one fighter -- 「她扇柄往下一压」 cast only 陆惊野).  In place; never raises."""
+    try:
+        act = sh["actions"][-1]
+        text = _clean(act.get("text"))
+        resolved = resolve_pronouns(text, present, cast)
+        if resolved != text:
+            act["text"] = resolved
+            hit = cast.prefix(resolved)
+            if hit and (not act.get("subject") or re.match(r"[他她]", text)):
+                act["subject"] = hit[0]  # 「她单手撑住阶沿…」 is her move, whoever the line above was about
+        if len(present) == 2 and not act.get("participants") and \
+                (BOTH_FIGHTERS.search(resolved) or set(cast.mentions(resolved)) == set(present)):
+            first = (cast.mentions(resolved) or [act.get("subject") or present[0]])[0]
+            pair = [first, next(c for c in present if c != first)] if first in present else list(present)
+            act["participants"] = pair
+            sh.setdefault("interaction", pair)
+    except Exception:  # noqa: BLE001 -- framing help never breaks the compile
+        pass
+
+
 def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: list[dict[str, Any]], cast: Cast,
-                       prop_owners: dict[str, str] | None = None) -> dict[str, Any]:
+                       prop_owners: dict[str, str] | None = None,
+                       budget: float = _ab.EXTRA_SECONDS_MAX) -> dict[str, Any]:
     """Mac line L02 E01 (owner 2026-12-08 「动作戏时长太少」): a silent fight paragraph (掷弓、抽剑、踢刀、扇剑相撞、
     攥腕、甩开) compiled to ONE 2.5 s shot.  Each silent fight paragraph is cut into its beats
     (:func:`action_beats.split_beats`), one silent shot per beat with ``action_beat`` {index, of, seconds, source};
-    the engine-made split adds at most :data:`action_beats.EXTRA_SECONDS_MAX` s per episode (densest fight first).
+    the engine-made split adds at most ``budget`` s per episode (densest fight first; :func:`action_beats.split_budget`).
     A silent fight shot the writer already wrote as one beat gets ``action_beat`` (source ``writer``) so it plays
     its moves.  The first beat keeps the shot's lead-in / props / visuals, the last its flow / key / reactions.
     In place; returns {split: [{scene, line_no, beats}], skipped_budget: [...], writer_beats}."""
@@ -1263,10 +1338,14 @@ def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: 
     candidates: list[dict[str, Any]] = []
     writer_beats = 0
     for num, shots in grouped:
+        present = scene_people(by_num.get(num) or {}, cast)
         for sh in shots:
             if sh.get("kind") != "silent" or sh.get("action_beat") or not sh.get("actions"):
                 continue
             text = _clean(sh["actions"][-1].get("text"))
+            if _ab.is_combat(text) or BOTH_FIGHTERS.search(text) or re.search(r"[他她](?![们人])", text):
+                frame_fighters(sh, present, cast)
+                text = _clean(sh["actions"][-1].get("text"))
             beats = _ab.split_beats(text, names)
             if len(beats) >= 2:
                 candidates.append({"key": (num, id(sh)), "beats": beats, "line_no": sh.get("line_no")})
@@ -1274,9 +1353,9 @@ def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: 
                 sh["action_beat"] = {"index": 1, "of": 1, "seconds": _ab.beat_seconds(text), "source": "writer",
                                      "line_no": sh.get("line_no")}
                 writer_beats += 1
-    granted = _ab.plan_splits(candidates)
+    granted = _ab.plan_splits(candidates, budget)
     report = {"split": [], "skipped_budget": [], "writer_beats": writer_beats,
-              "extra_seconds_max": _ab.EXTRA_SECONDS_MAX}
+              "extra_seconds_max": budget}
     for cand in candidates:
         if cand["key"] not in granted:
             report["skipped_budget"].append({"scene": cand["key"][0], "line_no": cand["line_no"],
@@ -1296,8 +1375,14 @@ def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: 
                 participants = interaction_participants(beat, by_num.get(num) or {}, cast, prop_owners, []) \
                     or (fighters[:2] if len(fighters) >= 2 and not cast.mentions(beat) else [])
                 hit = cast.prefix(beat)
+                if not participants and len(fighters) == 2 and _ab.is_combat(beat):
+                    # a blow of a two-fighter exchange frames both (「陆惊野自阶上劈下」 framed only the striker)
+                    lead = hit[0] if hit and hit[0] in fighters else fighters[0]
+                    participants = [lead, next(c for c in fighters if c != lead)]
                 subject = hit[0] if hit else (cast.mentions(beat) or [src.get("subject") or ""])[0]
-                act = {**src, "text": beat, "subject": participants[0] if participants and not hit else subject}
+                # a beat cut at 「；」/「，」 keeps no dangling clause mark (it read 「横扫她腰间；。」 in the prompt)
+                act = {**src, "text": beat.rstrip("，,、；; "),
+                       "subject": participants[0] if participants and not hit else subject}
                 if participants:
                     act["participants"] = participants
                 else:
@@ -1605,6 +1690,21 @@ RUNTIME_SHORT_FIX = ("the cut will run short of the brief after S7's trims (sile
                      "deepen the scenes you have -- more back-and-forth exchanges, a resisted demand, one more turn "
                      "per scene, the source's own business and reactions inside the lines; never pad with silent "
                      "inserts or new plot events")
+#: the same on a fight brief (Mac line L02 E02 2026-12-08: the generic fix made the writer of a 45 s duel piece add
+#: three dialogue lines and fold its fight beats into fewer, longer lines)
+RUNTIME_SHORT_FIX_ACTION = ("the cut will run short of the brief after S7's trims: this is a fight episode -- add "
+                            "fight time, not talk: split every compound fight line into one exchange per silent line "
+                            "(attack / parry / counter / reposition / result, each 2-3 s, who, which prop, where it "
+                            "lands, how the other body or weapon is moved) and add a dodge or reposition beat; do not "
+                            "add dialogue lines or new plot events")
+
+
+def runtime_short_fix(brief: dict[str, Any] | None) -> str:
+    """The writer's fix for RUNTIME_ESTIMATE_SHORT: fight beats on a fight brief, deeper scenes otherwise."""
+    try:
+        return RUNTIME_SHORT_FIX_ACTION if _ab.action_heavy(brief) else RUNTIME_SHORT_FIX
+    except Exception:  # noqa: BLE001
+        return RUNTIME_SHORT_FIX
 
 
 def _english(language: Any) -> bool:
@@ -1972,7 +2072,8 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                             or RUNTIME_DEFAULT_TARGET_SECONDS)
     except (TypeError, ValueError):
         fold_target = RUNTIME_DEFAULT_TARGET_SECONDS
-    beat_split = split_action_beats(grouped, parsed.get("scenes") or [], cast, prop_owners)
+    beat_split = split_action_beats(grouped, parsed.get("scenes") or [], cast, prop_owners,
+                                    _ab.split_budget(brief, fold_target))
     prop_carry: dict[str, Any] = {}  # PROP_HANDOVER_V1: held props + drawn weapons across scenes
     budget = fold_budget(grouped, language, fold_target)
     for scene_index, scene in enumerate(parsed.get("scenes") or []):
@@ -2870,18 +2971,19 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     end_hook = outline.get("end_hook") if isinstance(outline.get("end_hook"), dict) else {}
     ending_shot = next((s["shot_id"] for s in reversed(shots_out)
                         if (s["prompt_spec"].get("beat_role") == "ENDING")), shot_ids[-1] if shot_ids else "")
-    first = shots_out[0] if shots_out else {}
-    first_line = _clean((first.get("prompt_spec") or {}).get("dialogue"))
-    hook_type = "question" if re.search(r"[？?]", first_line) else ("dialogue" if first_line else "shock")
+    hook_at, hook_shot, hook_type = opening_hook(shots_out)
     pacing = {
-        "hook": {"at_seconds": 0, "shot_id": shot_ids[0] if shot_ids else "", "type": hook_type,
-                 **({"line_or_shot_id": shot_ids[0]} if shot_ids else {}),
+        "hook": {"at_seconds": hook_at, "shot_id": hook_shot, "type": hook_type,
+                 **({"line_or_shot_id": hook_shot} if hook_shot else {}),
                  **({"note": _clean(hook.get("text"))} if hook.get("text") else {}),
                  **({"authored_type": _clean(hook.get("type"))} if hook.get("type") else {})},
         "beat_sheet": beat_sheet,
         "cliffhanger": {"shot_id": ending_shot, "open_question": _clean(end_hook.get("open_question")
                                                                        or outline.get("end_hook_question"))},
         "scene_plan": scene_plan,
+        # a fight brief is mostly silent fight beats: the dialogue-density check is advisory there (Mac line L02
+        # E02 2026-12-08: a 45 s duel piece, owner asks >= 70 % action and <= 3 lines, failed 35 % speech coverage)
+        **({"dialogue_density": {"verdict": "WARN"}} if _ab.action_heavy(brief) else {}),
     }
     source = cast_props.get("source") if isinstance(cast_props.get("source"), dict) else {}
     chapters = [c for c in (outline.get("source_chapters") or source.get("chapters") or [])]
@@ -3005,7 +3107,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                    target=brief.get("target_seconds") or outline.get("target_seconds"))
     if runtime["warning"]:
         warnings.append(runtime["warning"])
-        runtime["fix"] = RUNTIME_SHORT_FIX
+        runtime["fix"] = runtime_short_fix(brief)
     # one-time writer feedback (E28 review; S1 sends it back once, then records it -- never a hard stop)
     craft: list[str] = []
     on_screen_lines = perf_counts["authored"] + perf_counts["fallback"]
@@ -3036,6 +3138,12 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     if action_rep["warning"]:
         warnings.append(action_rep["warning"])
         action_rep["fix"] = _ab.ACTION_SHARE_FIX
+    # Mac line L02 E02 2026-12-08: fight lines the engine could not split (its extra-seconds budget was spent) play
+    # several moves in one 2-3 s shot; on a fight brief the writer is asked, with the next revision, to split them
+    unsplit = _ab.unsplit_note(beat_split, action_rep.get("heavy"))
+    if unsplit:
+        warnings.append(unsplit["warning"])
+        action_rep["unsplit"] = unsplit
     gaps = beat_gaps(shots_out, language) if _english(language) else None
     if gaps and gaps["longest"] and gaps["longest"]["seconds"] > DEAD_GAP_MAX_SECONDS_EN:
         span = f"{gaps['longest']['from']}..{gaps['longest']['to']}:{gaps['longest']['seconds']:g}s"

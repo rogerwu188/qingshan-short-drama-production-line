@@ -301,6 +301,18 @@ class AntagonistPropEntityLexiconTests(unittest.TestCase):
         contract["shots"][2]["prompt_spec"]["action"]["primary_action"] = contract["shots"][2]["blocking"]
         self.assertIn("ANTAGONIST_GROUPS_UNDECLARED", gate.check_antagonist_motive(contract)["failures"])
 
+    def test_half_drawn_sword_is_no_ambush(self):
+        """Mac line L02 E02 2026-12-08: 「剑抽出半截」 in a duel is a measure word, not 截 (an ambush)."""
+        contract = positive_contract()
+        del contract["antagonist_groups"]
+        contract["character_entities"][1].pop("role")
+        contract["shots"][2]["blocking"] = "他右手已经把剑抽出半截，肩沉下去"
+        contract["shots"][2]["prompt_spec"]["action"]["primary_action"] = contract["shots"][2]["blocking"]
+        self.assertEqual(gate.check_antagonist_motive(contract)["failures"], [])
+        contract["shots"][2]["blocking"] = "乙带人在路口截住他"
+        contract["shots"][2]["prompt_spec"]["action"]["primary_action"] = contract["shots"][2]["blocking"]
+        self.assertIn("ANTAGONIST_GROUPS_UNDECLARED", gate.check_antagonist_motive(contract)["failures"])
+
     def test_motive_after_action_and_missing(self):
         contract = positive_contract()
         contract["antagonist_groups"][0]["motive_setup"]["ref"] = "E99-S02-03"

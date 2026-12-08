@@ -256,6 +256,8 @@ _PROPER_RUN_RE = re.compile(r"\b[A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)*")
 _RUN_STOPWORDS = frozenset({"THE", "A", "AN", "HE", "SHE", "HIS", "HER", "THEY", "THEIR", "IT", "ITS", "WHILE",
                             "THEN", "AS", "WHEN", "WITH", "AND", "BUT", "ONE", "TWO", "BOTH"})
 _NONE_MODES = {"", "NONE", "SOLO", "SELF"}
+#: contract blocks that carry series-wide memory, not references of this episode
+_SERIES_MEMORY_KEYS = frozenset({"series_card"})
 _TARGET_FIELDS = ("target_entity_id", "target_id", "patient_id", "patient_entity_id", "receiver_entity_id")
 
 
@@ -451,7 +453,11 @@ def integrity_failures(payload: dict[str, Any], by_id: dict[str, dict[str, Any]]
         if speaker and listener and speaker == listener:
             failures.append(f"{usid}_AUDIO_LISTENER_IS_SPEAKER:{speaker}")
     import json as _json  # noqa: PLC0415
-    referenced = set(_CHAR_ID_RE.findall(_json.dumps(payload, ensure_ascii=False)))
+    # the series card is the series' memory of every main character, not this episode's cast: a series character
+    # who sits this episode out is no undefined reference (Mac line L02 E02 2026-12-08: a two-person duel episode
+    # was returned to the writer for CHAR-SURAN / CHAR-LUOMING, who only appear in the series card)
+    scanned = {k: v for k, v in payload.items() if k not in _SERIES_MEMORY_KEYS}
+    referenced = set(_CHAR_ID_RE.findall(_json.dumps(scanned, ensure_ascii=False)))
     for cid in sorted(referenced - known):
         failures.append(f"CHARACTER_ID_REFERENCED_BUT_UNDEFINED:{cid}")
     return failures

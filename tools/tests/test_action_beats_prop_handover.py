@@ -102,7 +102,9 @@ class FightBeats(unittest.TestCase):
     def test_engine_split_is_cost_bounded(self) -> None:
         split = self.out["report"]["action_share"]["beat_split"]
         extra = sum(sum(row["seconds"]) - ab.SINGLE_SILENT_SECONDS for row in split["split"])
-        self.assertLessEqual(extra, ab.EXTRA_SECONDS_MAX)
+        self.assertLessEqual(extra, split["extra_seconds_max"])
+        self.assertEqual(split["extra_seconds_max"], ab.split_budget(BRIEF))  # fight brief, 110 s: 18 s
+        self.assertLessEqual(extra, ab.EXTRA_SECONDS_ACTION_MAX)
 
     def test_beats_are_never_merged_back(self) -> None:
         a = {"kind": "silent", "actions": [{"text": "陆惊野抽剑直刺。"}], "tags": ["攻击"], "reactions": [],
@@ -121,6 +123,84 @@ class FightBeats(unittest.TestCase):
         self.assertFalse(any("ACTION" in c for c in self.out["report"]["craft_feedback"]))  # never a round
         calm = compile_(FIXTURE.read_text(encoding="utf-8"), brief={"style": "都市情感", "target_seconds": 110})
         self.assertEqual(calm["report"]["action_share"]["warning"], "")
+
+    def test_unsplit_fight_lines_are_named_for_the_writer(self) -> None:
+        """Mac line L02 E02 2026-12-08: eight compound fight lines, the 9.5 s budget split two; the other lines
+        (3 and 5 moves) played in one 2.5 s shot each -- the next revision now names them (free, never a round)."""
+        line = "（无声）陆惊野翻腕抽剑横扫苏长今腰间，苏长今扇柄往下一压，随即后仰下腰；陆惊野挺剑再刺，苏长今翻上石阶。 #攻击\n"
+        script = FIXTURE.read_text(encoding="utf-8").rstrip("\n") + "\n" + line * 4
+        out = compile_(script, brief={**BRIEF, "target_seconds": 30})  # a short fight brief: the 9.5 s budget
+        share = out["report"]["action_share"]
+        self.assertTrue(share["beat_split"]["skipped_budget"])
+        self.assertTrue(share["unsplit"]["warning"].startswith("ACTION_BEATS_UNSPLIT:"))
+        self.assertIn(share["unsplit"]["warning"], out["report"]["warnings"])
+        self.assertFalse(any("ACTION" in c for c in out["report"]["craft_feedback"]))  # never a round
+        import opus_screenplay_writer as w  # noqa: PLC0415
+        notes = w.action_share_feedback(out["report"])
+        self.assertTrue(any("ACTION_BEATS_UNSPLIT" in n and "每行一拍" in n for n in notes))
+        calm = compile_(script, brief={"style": "都市情感", "target_seconds": 110})
+        self.assertNotIn("unsplit", calm["report"]["action_share"])
+
+    def test_split_budget_scales_on_a_fight_brief(self) -> None:
+        """Mac line L02 E02 2026-12-08: the 9.5 s budget is sized for a dialogue episode with one fight."""
+        self.assertEqual(ab.split_budget({"style": "都市情感", "target_seconds": 110}), ab.EXTRA_SECONDS_MAX)
+        self.assertEqual(ab.split_budget({"style": "古装武打", "target_seconds": 45}), 13.5)
+        self.assertEqual(ab.split_budget({"style": "古装武打", "target_seconds": 110}), ab.EXTRA_SECONDS_ACTION_MAX)
+        self.assertEqual(ab.split_budget({"style": "古装武打", "target_seconds": 20}), ab.EXTRA_SECONDS_MAX)
+        self.assertEqual(ab.split_budget(None), ab.EXTRA_SECONDS_MAX)
+        self.assertEqual(ab.split_budget({"style": "古装武打", "target_seconds": "x"}), ab.EXTRA_SECONDS_MAX)
+
+    def test_fight_brief_dialogue_density_is_advisory(self) -> None:
+        """Mac line L02 E02 2026-12-08: a duel piece (>= 70 % fight, <= 3 lines) failed 35 % speech coverage."""
+        out = compile_(FIXTURE.read_text(encoding="utf-8"))
+        self.assertEqual(out["contract"]["pacing"]["dialogue_density"], {"verdict": "WARN"})
+        calm = compile_(FIXTURE.read_text(encoding="utf-8"), brief={"style": "都市情感", "target_seconds": 110})
+        self.assertNotIn("dialogue_density", calm["contract"]["pacing"])
+
+    def test_opening_hook_is_the_first_line_after_a_quiet_silent_shot(self) -> None:
+        """Mac line L02 E02 2026-12-08: a silent landing (POSTURE) then 「摘了面具」 at 4 s was declared a shock."""
+        def shot(sid, sec, dims, line=""):
+            return {"shot_id": sid, "target_seconds": sec, "state_delta_dimensions": dims,
+                    "prompt_spec": {"dialogue": line}}
+        quiet = [shot("A", 4.0, ["POSTURE"]), shot("B", 4.0, ["POSTURE"], "陆惊野：摘了面具。")]
+        self.assertEqual(spc.opening_hook(quiet), (4.0, "B", "dialogue"))
+        self.assertEqual(spc.opening_hook([shot("A", 3.0, ["CONTACT"])] + quiet[1:]), (0, "A", "shock"))
+        late = [shot("A", 6.0, ["POSTURE"]), shot("B", 4.0, [], "谁？")]
+        self.assertEqual(spc.opening_hook(late), (0, "A", "shock"))
+        self.assertEqual(spc.opening_hook([shot("A", 4.0, [], "你是谁？")]), (0, "A", "question"))
+        self.assertEqual(spc.opening_hook([]), (0, "", "shock"))
+
+    def test_pronoun_fight_lines_frame_both_fighters(self) -> None:
+        """Mac line L02 E02 2026-12-08: 「她扇柄往下一压…」 / 「她一脚蹬在他胸口…」 / 「两人同时出手」 were cast with one
+        fighter -- H3 drew a duel with one person in it."""
+        cast = spc.Cast(CAST_PROPS["cast"])
+        sh = {"kind": "silent", "actions": [{"text": "她一脚蹬在他胸口，两人分开，他剑尖追进柱子半寸。", "subject": LU}]}
+        spc.frame_fighters(sh, [SU, LU], cast)
+        act = sh["actions"][-1]
+        self.assertTrue(act["text"].startswith("苏长今一脚蹬在陆惊野胸口"))
+        self.assertEqual(act["subject"], SU)
+        self.assertEqual(act["participants"], [SU, LU])
+        self.assertEqual(sh["interaction"], [SU, LU])
+        both = {"kind": "silent", "actions": [{"text": "两人同时出手，各自退开三步。", "subject": ""}]}
+        spc.frame_fighters(both, [SU, LU], cast)
+        self.assertEqual(set(both["interaction"]), {SU, LU})
+        crowd = {"kind": "silent", "actions": [{"text": "她转身离开。", "subject": ""}]}
+        spc.frame_fighters(crowd, [SU, SURAN, LU], cast)  # two women: ambiguous, left as written
+        self.assertEqual(crowd["actions"][-1]["text"], "她转身离开。")
+        self.assertNotIn("interaction", crowd)
+
+    def test_split_beat_keeps_no_dangling_clause_mark(self) -> None:
+        out = compile_(FIXTURE.read_text(encoding="utf-8"))
+        texts = [s["prompt_spec"]["action"].get("primary_action") or "" for s in out["contract"]["shots"]
+                 if (s["prompt_spec"].get("action") or {}).get("action_beat", {}).get("source") == "engine_split"]
+        self.assertTrue(texts)
+        self.assertFalse([t for t in texts if t.endswith(("；。", "，。"))])
+
+    def test_a_short_fight_episode_is_told_to_add_fight_beats_not_talk(self) -> None:
+        self.assertIs(spc.runtime_short_fix(BRIEF), spc.RUNTIME_SHORT_FIX_ACTION)
+        self.assertIn("do not add dialogue", spc.runtime_short_fix(BRIEF))
+        self.assertIs(spc.runtime_short_fix({"style": "都市情感"}), spc.RUNTIME_SHORT_FIX)
+        self.assertIs(spc.runtime_short_fix(None), spc.RUNTIME_SHORT_FIX)
 
     def test_fight_beat_prompt_states_the_motion(self) -> None:
         self.assertTrue(hc._fight_beat({"action_beat": {"index": 1}}))

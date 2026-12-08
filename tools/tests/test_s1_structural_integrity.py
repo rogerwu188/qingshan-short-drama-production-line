@@ -195,6 +195,15 @@ class CharacterEntityIntegrityTest(unittest.TestCase):
         self.assertIn("CHARACTER_ID_REFERENCED_BUT_UNDEFINED:CHAR-AYE", f)
         self.assertIn("CHARACTER_ID_REFERENCED_BUT_UNDEFINED:CHAR-MUYUNER", f)
 
+    def test_series_card_character_absent_from_the_episode_is_not_undefined(self):
+        """Mac line L02 E02 2026-12-08: a two-person duel episode; the series card still lists the two other main
+        characters -- that is series memory, not a reference of this episode."""
+        contract = valid_contract()
+        contract["series_card"] = {"characters": [{"character_id": "CHAR-SURAN", "name": "苏然"}]}
+        self.assertEqual(self.failures(contract), [])
+        contract["shots"][0]["note"] = "CHAR-SURAN"
+        self.assertIn("CHARACTER_ID_REFERENCED_BUT_UNDEFINED:CHAR-SURAN", self.failures(contract))
+
     def test_declared_offscreen_character_is_defined(self):
         c = e24_like()
         c["offscreen_character_entities"] = [{"character_id": "CHAR-AYE"}, {"character_id": "CHAR-MUYUNER"}]

@@ -46,6 +46,10 @@ BEAT_MIN_SECONDS = 2.0
 BEAT_MAX_SECONDS = 3.0
 #: the engine-made split adds at most this many seconds of H3 to an episode (1.56 cr/s at 768p ~= 15 cr, 480p ~= 10 cr)
 EXTRA_SECONDS_MAX = 9.5
+#: on a fight brief the split budget scales with the episode: :data:`EXTRA_SECONDS_ACTION_SHARE` of its target,
+#: never below :data:`EXTRA_SECONDS_MAX`, never above :data:`EXTRA_SECONDS_ACTION_MAX` (~28 cr at 768p)
+EXTRA_SECONDS_ACTION_SHARE = 0.3
+EXTRA_SECONDS_ACTION_MAX = 18.0
 #: the single silent shot the split replaces (h3_scene_chunk.SILENT_SHOT_SECONDS)
 SINGLE_SILENT_SECONDS = 2.5
 #: a fight brief: the core action run of the episode (seconds of beats the viewer sees as fighting)
@@ -120,6 +124,33 @@ def plan_splits(candidates: list[dict[str, Any]], budget: float = EXTRA_SECONDS_
             granted[candidates[i]["key"]] = beats
             spent += extra
     return granted
+
+
+def split_budget(brief: dict[str, Any] | None, target_seconds: Any = None) -> float:
+    """The extra seconds the engine-made split may add to an episode: :data:`EXTRA_SECONDS_MAX` (sized for a
+    dialogue episode with one fight); on a fight brief 0.3 x target within [9.5, 18] s (Mac line L02 E02 2026-12-08:
+    a 45 s duel piece is mostly fight lines, the 9.5 s budget split two of eight)."""
+    try:
+        if not action_heavy(brief):
+            return EXTRA_SECONDS_MAX
+        target = float(target_seconds or (brief or {}).get("target_seconds") or 0)
+        return max(EXTRA_SECONDS_MAX, min(EXTRA_SECONDS_ACTION_MAX, round(EXTRA_SECONDS_ACTION_SHARE * target, 1)))
+    except (TypeError, ValueError):
+        return EXTRA_SECONDS_MAX
+
+
+UNSPLIT_FIX = ("这些 `（无声）` 行一行写了好几拍（出招、格挡、反击挤在一行），引擎拆拍的额度已用完，它们只能拍成一个 2–3 秒的镜头，"
+               "大部分动作拍不出来。把每行拆成每行一拍（一个来回），每拍点名谁、用哪件道具、打到哪里；删掉同等时长的对白或合并重复的拍，"
+               "总时长不变（免费建议，不是门禁）。")
+
+
+def unsplit_note(beat_split: dict[str, Any] | None, heavy: Any) -> dict[str, str]:
+    """{warning, fix} naming the fight lines left unsplit for budget (``ACTION_BEATS_UNSPLIT``), {} otherwise."""
+    rows = (beat_split or {}).get("skipped_budget") or [] if heavy else []
+    if not rows:
+        return {}
+    where = ",".join(f"{r.get('scene')}:L{r.get('line_no')}({r.get('beats')}拍)" for r in rows)
+    return {"warning": f"ACTION_BEATS_UNSPLIT:{where}", "fix": UNSPLIT_FIX}
 
 
 def action_heavy(brief: dict[str, Any] | None) -> bool:
