@@ -489,6 +489,11 @@ def compose(p: Parts) -> str:
 
     # --- retention_analysis -----------------------------------------------------------------------------
     total = len(p.subjects)
+    try:
+        from tools import h3_director_prompt_v2 as _v2
+    except ModuleNotFoundError:  # pragma: no cover - flat import layout
+        import h3_director_prompt_v2 as _v2  # type: ignore
+    changes = _v2.presence_change_rows(unit)
     retention = [f"<Picture 1> ([Shot 1] first frame): fully_preserved - the video opens exactly on this frame with "
                  f"the same shot size, framing, camera position and {'the person' if total == 1 else 'everyone'}'s "
                  "place; the camera keeps this framing to the last frame."]
@@ -499,6 +504,10 @@ def compose(p: Parts) -> str:
             retention.append(f"{tag[cid]} (appears in [Shot 1]): partially_preserved - only {label}'s "
                              + ("hair, build and wardrobe from behind" if hidden == "BEHIND" else "build and wardrobe")
                              + f" are kept; {label}'s face is not shown.")
+        elif cid in changes:  # PRESENCE_V1: leaves / changes form during the clip (Mac line L01 化蛟)
+            retention.append(f"{tag[cid]} (appears in [Shot 1]): partially_preserved - {label}'s face, hair, build and "
+                             f"wardrobe stay identical until the change; {label} is the same person already in "
+                             f"<Picture 1>. " + _v2.presence_change_sentence(label, changes[cid]))
         else:
             retention.append(f"{tag[cid]} (appears in [Shot 1]): fully_preserved - {label}'s face, hair, build and "
                              f"wardrobe stay identical from the first frame to the last; {label} is the same person "

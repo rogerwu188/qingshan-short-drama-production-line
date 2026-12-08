@@ -602,6 +602,16 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                                  if _where_now(people, cid, changing) else {})}
                         for cid in sorted((on_stage | set(visible)) - gone)},
         }
+        if changing:  # PRESENCE_V1: the renderers state the change instead of "same face to the last frame"
+            block["presence_change"] = {}
+            for cid, value in posture_pairs(flow.get("posture", ""), ctx.resolve):
+                if cid not in changing:
+                    continue
+                creature = next((pid for pid in emerging if (ctx.resolve(_clean(ctx.prop_rows[pid].get("owner")))
+                                                             or _clean(ctx.prop_rows[pid].get("owner"))) == cid), "")
+                block["presence_change"][cid] = {"state": presence_of(value), "value": value,
+                                                 **({"becomes": creature, "becomes_en": _prop_name_en(ctx, creature)}
+                                                    if creature else {})}
         if index == 0:
             block["master"] = len([c for c in people if c in present_ids]) >= 2 and \
                 key_moment.get("role") != "POV_INSERT"

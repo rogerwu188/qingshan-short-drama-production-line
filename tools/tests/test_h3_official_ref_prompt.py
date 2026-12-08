@@ -171,3 +171,31 @@ class OfficialFormatTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PresenceChangeTest(OfficialFormatTest):
+    """PRESENCE_V1 (Mac line L01 E01 S02-03, 2026-12-08): a person who changes form (商余烬 -> small black dragon)
+    during the clip is not told to keep face, hair and outfit to the last frame -- the identity lock states the
+    exception, in the official retention_analysis and in the director V2 references."""
+
+    def _changed(self, fmt):
+        unit, plan = self.unit("S01-03", fmt)
+        spec = unit["ordered_prompt_specs"][0]
+        cid = next(r["character_id"] for r in spec["cast"])
+        spec.setdefault("continuity", {})["presence_change"] = {
+            cid: {"state": "transformed", "value": "倒地（原形）", "becomes_en": "small black dragon"}}
+        text, receipt = render_h3_prompt(unit, plan)
+        self.assertEqual(receipt["status"], "PASS")
+        return text
+
+    def test_official_retention_states_the_change(self):
+        text = self._changed(official.FORMAT)
+        retention = text.split("retention_analysis:\n", 1)[1].split("\n\n", 1)[0]
+        self.assertIn("partially_preserved", retention)
+        self.assertIn("gives way to the small black dragon", retention)
+        self.assertIn("does not come back", retention)
+
+    def test_director_v2_identity_lock_has_the_exception(self):
+        text = self._changed(None)
+        self.assertIn("Exception: ", text)
+        self.assertIn("gives way to the small black dragon", text)
