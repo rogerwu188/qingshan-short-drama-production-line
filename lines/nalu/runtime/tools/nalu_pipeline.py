@@ -5306,7 +5306,9 @@ def s4_persona_casting_check(ctx: Ctx) -> dict[str, Any]:
         voices = catalog.get("voices") if isinstance(catalog.get("voices"), dict) else {}
         contract = read_json(p.contract, {}) or {}
         entities = [e for e in contract.get("character_entities") or [] if isinstance(e, dict)]
-        if not voices or not any(_vp.entity_persona(e)[0] or _vp.entity_persona(e)[1] for e in entities):
+        any_persona = any(_vp.entity_persona(e, raw=True)[0] or _vp.entity_persona(e, raw=True)[1]
+                          for e in entities)
+        if not voices or (not any_persona and len(entities) < 2):  # (2+ characters: the distinct check still runs)
             plan = {"schema": _vp.SCHEMA, "status": "NO_PERSONA" if voices else "NO_VOICE_CATALOG"}
             write_json(report_path, {**plan, "episode": ctx.episode, "checked_at": now()})
             return plan
@@ -5326,7 +5328,8 @@ def s4_persona_casting_check(ctx: Ctx) -> dict[str, Any]:
             hosts = set()
         plan = _vp.plan_persona_casting(entities, voices, provider_catalog=provider_catalog_with_descriptions(ctx),
                                         language=ctx_language(ctx), locked_keys=locked, generated_keys=generated,
-                                        host_ids=hosts)
+                                        host_ids=hosts) if any_persona else \
+            {"schema": _vp.SCHEMA, "counts": {}, "rows": [], "recasts": []}
         plan.update(episode=ctx.episode, checked_at=now())
         applied = []
         for rc in plan["recasts"]:
@@ -5343,6 +5346,11 @@ def s4_persona_casting_check(ctx: Ctx) -> dict[str, Any]:
             if row["status"].startswith("CONTRADICTS_KEPT") or row["status"] == "NO_SHARED_TRAIT":
                 ctx.say(f"   VOICE_PERSONA_{row['status']} {row['character_id']}: {row.get('voice_name')} "
                         f"(suggest {', '.join(s['voice_name'] for s in row.get('suggestions') or [])})")
+        # owner 2026-12-07: a NEW character's voice must sound clearly apart from every same-gender scene partner
+        # (焚骨宴 E06/E07: H3 blended 柳姨娘 / 阿拾 / 主母).  Free, advisory; locked voices are never recast.
+        distinct = s4_distinct_casting(ctx, entities, voices, locked=locked, generated=generated, hosts=hosts)
+        plan["distinct"] = {k: distinct.get(k) for k in ("status", "counts", "recasts", "error") if k in distinct}
+        applied.extend(distinct.get("applied") or [])
         if applied:
             catalog["voices"] = voices
             write_json(catalog_path, catalog)
@@ -5350,7 +5358,7 @@ def s4_persona_casting_check(ctx: Ctx) -> dict[str, Any]:
                 p.speech_payloads.rename(p.speech_payloads.with_name(
                     p.speech_payloads.name + f".stale_persona_recast_{now().replace(':', '')}"))
         plan["applied"] = applied
-        plan["status"] = "RECAST" if applied else "CHECKED"
+        plan["status"] = "RECAST" if applied else ("CHECKED" if any_persona else "NO_PERSONA")
     except Exception as exc:  # noqa: BLE001 - the check never blocks S4
         plan = {"schema": "nalu.voice_persona_check.v1", "status": "ERROR",
                 "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
@@ -5360,6 +5368,68 @@ def s4_persona_casting_check(ctx: Ctx) -> dict[str, Any]:
     except Exception:  # noqa: BLE001
         pass
     return plan
+
+
+def s4_distinct_casting(ctx: Ctx, entities: list[dict[str, Any]], voices: dict[str, Any], *, locked: set[str],
+                        generated: set[str], hosts: set[str]) -> dict[str, Any]:
+    """Distinct same-gender voices for NEW characters (voice_persona.plan_distinct_casting): a new character whose
+    cast voice is too close to a same-gender scene partner's (reference embedding cosine, median F0, age band,
+    texture) moves to the best-fitting distinct unused voice, and its persona gains the words for what sets it apart
+    (series file ``voice_persona_reference.json`` -> ``distinct``).  Edits ``voices`` in place (the caller writes the
+    catalog).  Distances, and locked pairs that are too close (advisory only), go to voice/voice_distinct_check.json.
+    Free; never blocks; never touches a locked voice."""
+    import voice_gender as _vg
+    import voice_persona as _vp
+    p = ctx.p
+    out: dict[str, Any] = {"schema": _vp.DISTINCT_SCHEMA, "episode": ctx.episode}
+    try:
+        cast = read_json(Path(str(p.scope["voice_cast"])), {}) if p.scope.get("voice_cast") else {}
+        plan = _vp.plan_distinct_casting(entities, voices, provider_catalog=provider_catalog_with_descriptions(ctx),
+                                         language=ctx_language(ctx), locked_keys=locked, generated_keys=generated,
+                                         host_ids=hosts, voice_cast=cast or {},
+                                         partners=_vp.scene_partners(read_json(p.contract, {}) or {}), acoustics=_vp.load_acoustics(Path(str(p.scope["voice_cast"])).parent
+                                                                               if p.scope.get("voice_cast") else None))
+        out.update(plan)
+        applied = []
+        for rc in plan["recasts"]:
+            row = voices[rc["catalog_key"]]
+            row.update({"voice_id": rc["to_voice_id"], "voice_name": rc["to_voice_name"],
+                        "voice_gender": rc.get("to_gender") or row.get("voice_gender"),
+                        "casting_rationale": (f"[auto distinct-recast {now()[:10]}: {rc['from_voice_id']} too close to "
+                                              f"a same-gender scene partner] " + str(row.get("casting_rationale") or ""))[:600]})
+            row.setdefault("distinct_recasts", []).append(
+                {k: rc.get(k) for k in ("from_voice_id", "to_voice_id", "to_voice_name", "score", "from_score",
+                                        "nudge")} | {"episode": ctx.episode, "at": now()})
+            applied.append(rc)
+            ctx.say(f"   VOICE_DISTINCT_RECAST {rc['character_id']}: {rc['from_voice_id']} -> {rc['to_voice_id']} "
+                    f"({rc['to_voice_name']}; {rc.get('nudge', {}).get('en') or '-'})")
+        for row in plan["rows"]:
+            if row["status"] == "TOO_CLOSE_KEPT":
+                ctx.say(f"   VOICE_DISTINCT_TOO_CLOSE_KEPT {row['character_id']} ~ {','.join(row['too_close_to'])}")
+        for pair in plan["locked_pairs_too_close"]:
+            ctx.say(f"   VOICE_DISTINCT_ADVISORY locked {pair['pair'][0]} ~ {pair['pair'][1]} "
+                    f"({','.join(pair['reasons'])})")
+        current = {}
+        for e in entities:
+            cid = str(e.get("character_id") or "")
+            key = next((k for k in _vg.entity_keys(cid) if isinstance(voices.get(k), dict)), None) if cid else None
+            if key:
+                current[cid] = str(voices[key].get("voice_id") or "")
+        path = persona_reference_path(ctx)
+        existing = read_json(path, {}) or {}
+        merged = _vp.merge_distinct_nudges(existing, plan, current, episode=ctx.episode, at=now())
+        if merged.get("distinct") != existing.get("distinct"):
+            write_json(path, merged)
+        out.update(applied=applied, status="RECAST" if applied else
+                   ("TOO_CLOSE_KEPT" if plan["counts"].get("TOO_CLOSE_KEPT") else "CHECKED"))
+    except Exception as exc:  # noqa: BLE001 - advisory; never blocks S4
+        out.update(status="ERROR", error=f"{type(exc).__name__}: {str(exc)[:300]}", applied=[])
+        ctx.say(f"   VOICE_DISTINCT_ERROR {out['error']}")
+    try:
+        write_json(p.voice / "voice_distinct_check.json", {**out, "checked_at": now()})
+    except Exception:  # noqa: BLE001
+        pass
+    return out
 
 
 def stage_s4(ctx: Ctx) -> StageResult:
