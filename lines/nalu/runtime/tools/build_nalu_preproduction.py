@@ -1886,9 +1886,14 @@ def tail_rejected_start_frame_units(out_dir: Path, episode: str, contract: dict[
     measured_allowed = _cg.active(contract, episode=episode)
     path = out_dir / "reports" / f"{episode}_S6_WAVE_STATE.json"
     try:
-        rows = json.loads(path.read_text(encoding="utf-8")).get("start_frame_source") or {} if path.is_file() else {}
+        state = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     except (OSError, ValueError):
         return set()
+    # a Q2 redo's own-keyframe switch (redo_start_frame_switch) is the same decision as start_frame_source; the
+    # pipeline already reads both (bind_harvested_own_keyframes), the compiler read only the first, so a hard
+    # continuation switched by a redo kept being bound to the predecessor's tail (Mac line L02 E01 VU-010,
+    # 2026-12-08: the reviewed own keyframe vs a tail-bound start-frame contract)
+    rows = {**(state.get("redo_start_frame_switch") or {}), **(state.get("start_frame_source") or {})}
     return {str(uid) for uid, row in rows.items()
             if isinstance(row, dict) and row.get("start_frame_source") == "OWN_KEYFRAME_TAIL_REJECTED"
             and (measured_allowed or row.get("decided_by") == "LINE_OWNER")}
