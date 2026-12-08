@@ -10537,10 +10537,14 @@ def own_keyframes_needed(ctx: Ctx) -> list[str]:
             continue
         if (ctx.p.keyframes / f"{shots[0]}-keyframe-v1.png").is_file():
             continue
+        own = (decisions.get(uid) or {}).get("start_frame_source") == START_FRAME_OWN
         if uid in derived:
-            if (decisions.get(uid) or {}).get("start_frame_source") == START_FRAME_OWN:
+            if own:
                 need.append(uid)
-        elif (prompts / f"{shots[0]}-KEYFRAME-V1.txt").is_file():
+        elif own or (prompts / f"{shots[0]}-KEYFRAME-V1.txt").is_file():
+            # a hard continuation S6 re-planned onto its own keyframe is no longer tail-sourced, and its prompt is only
+            # written by the S5 manifest build that this list triggers (Mac line L02 E01 VU-005/009, 2026-12-08:
+            # missing prompt -> empty list -> S5 skipped -> ARE_START_FRAME_MEDIA_NOT_BOUND)
             need.append(uid)
     return sorted(set(need) | set(redo_keyframes_unadmitted(ctx)))
 

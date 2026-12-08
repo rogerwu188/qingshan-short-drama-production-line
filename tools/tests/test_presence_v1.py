@@ -283,3 +283,64 @@ class BackTurnedListener(unittest.TestCase):
         spec = {"continuity": {"people": {"C": {"where": "坐在靠柱的角落，背对大厅"}, "B": {"where": "坐在桌旁"}}}}
         self.assertTrue(v2._back_turned(spec, "C"))
         self.assertFalse(v2._back_turned(spec, "B"))
+
+
+class CoActionGaze(unittest.TestCase):
+    """COACTION_GAZE_V1 (Mac line L01 E01-VU-032, 2026-12-08): 「君离尘、墨寒渊、云锦恒并列掠过紫色天空」 -- three people
+    flying side by side; the ledger turned each to look at another and the H3 prompt added "stays silent, watching"."""
+
+    CP = {**CAST_PROPS, "cast": CAST_PROPS["cast"] + [{"id": "CHAR-C", "name": "陈七", "english_name": "Chen Qi",
+                                                       "gender": "男"}]}
+    SCRIPT = """
+## S01 魔界乱石荒原 · 暮 · 紫天
+@站位 凌瑶=紫天左方，飞行 | 商余烬=紫天中间，飞行 | 陈七=紫天右方，飞行
+（无声）凌瑶、商余烬、陈七并列掠过紫色天空，衣摆被风向后扯直，三人直扑远处的黑云。
+@接 入=三人的衣摆正在迎风后扬 | 出=三人的背影飞入黑云
+"""
+    PUSH = """
+## S01 魔界乱石荒原 · 夜 · 油灯
+@站位 凌瑶=站在商余烬身旁 | 商余烬=坐在石上
+（无声）凌瑶压住商余烬的左肩，把他按回石上。
+@接 入=凌瑶走到他身旁 | 出=商余烬坐回石上
+"""
+
+    def test_joint_doers_get_no_mutual_gaze(self):
+        shot = next(iter(shots_of(compile_(self.SCRIPT, self.CP)).values()))
+        action = shot["prompt_spec"]["action"]
+        self.assertEqual(action.get("co_actor_ids"), [LY, SY, "CHAR-C"])
+        people = shot["prompt_spec"]["continuity"]["state"]["start"]["people"]
+        self.assertFalse([cid for cid, row in people.items() if row.get("gaze")])
+        self.assertFalse([s for s in shot["prompt_spec"]["continuity"]["state"]["start_en"] if "eyes on" in s])
+
+    def test_single_doer_keeps_the_default(self):
+        shot = next(iter(shots_of(compile_(self.PUSH)).values()))
+        self.assertNotIn("co_actor_ids", shot["prompt_spec"]["action"])
+        people = shot["prompt_spec"]["continuity"]["state"]["start"]["people"]
+        self.assertEqual((people[SY].get("gaze") or {}).get("id"), LY)
+
+    def test_co_actors_parser(self):
+        names = {"A": ("君离尘", "Jun Lichen"), "B": ("墨寒渊", "Mo Hanyuan"), "C": ("云锦恒", "Yun Jinheng")}
+        rev = {n: c for c, pair in names.items() for n in pair}
+        ctx = cp.Ctx(resolve=lambda x: rev.get(x, ""), name=lambda c: names[c][0], en_name=lambda c: names[c][1],
+                     translate=lambda *a: "", prop_rows={})
+        vis = ["A", "B", "C"]
+        self.assertEqual(cp.co_actors("（无声）君离尘、墨寒渊、云锦恒并列掠过紫色天空。", vis, ctx), ["A", "B", "C"])
+        self.assertEqual(cp.co_actors("君离尘和墨寒渊一起推开石门，云锦恒看着。", vis, ctx), ["A", "B"])
+        self.assertEqual(cp.co_actors("Jun Lichen, Mo Hanyuan and Yun Jinheng streak across the sky.", vis, ctx),
+                         ["A", "B", "C"])
+        self.assertEqual(cp.co_actors("君离尘按住墨寒渊的肩。", vis, ctx), [])
+        self.assertEqual(cp.co_actors("紫天里，君离尘和墨寒渊飞过。", vis, ctx), [])
+
+    def test_renderer_skips_watching_for_co_actors(self):
+        import h3_director_prompt_v2 as v2
+        src = Path(v2.__file__).read_text(encoding="utf-8")
+        self.assertIn('elif cid in co_actors:', src)
+
+    def test_official_gaze_sentence_without_targets(self):
+        out = shots_of(compile_(self.SCRIPT, self.CP))
+        shot = next(iter(out.values()))
+        import h3_official_ref_prompt as off
+        src = Path(off.__file__).read_text(encoding="utf-8")
+        self.assertIn("COACTION_GAZE_V1", src)
+        people = shot["prompt_spec"]["continuity"]["state"]["start"]["people"]
+        self.assertTrue(people and not any(r.get("gaze") for r in people.values()))

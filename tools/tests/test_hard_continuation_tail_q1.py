@@ -82,6 +82,24 @@ class HardContinuationTailQ1Test(unittest.TestCase):
             self.assertFalse(kf.is_file())
             self.assertEqual(npl.own_keyframes_needed(ctx), [])
 
+    def test_replanned_own_keyframe_without_prompt_is_still_needed(self):
+        # Mac line L02 E01 VU-005/009 (2026-12-08): S6 re-planned the rejected-tail hard continuation onto its own
+        # keyframe (NEW_EVENT_GENERATED_KEYFRAME); the prompt is only written by the S5 build, so an empty list
+        # skipped S5 and the unit stopped on ARE_START_FRAME_MEDIA_NOT_BOUND
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(npl, "ENGINE", Path(d) / "engine"):
+            ctx, kf = _fixture(Path(d))
+            anchor = ctx.p.preprod / "E04_VIDEO_UNIT_ANCHOR_PLAN_V1.json"
+            plan = json.loads(anchor.read_text())
+            plan["units"][1]["opening_anchor_contract"] = {"source": "NEW_EVENT_GENERATED_KEYFRAME"}
+            anchor.write_text(json.dumps(plan))
+            (ctx.p.preprod_reports / "E04_S6_WAVE_STATE.json").write_text(json.dumps(
+                {"start_frame_source": {"E04-VU-012": {"start_frame_source": npl.START_FRAME_OWN}}}))
+            self.assertNotIn("E04-VU-012", npl.tail_sourced_units(ctx))
+            self.assertFalse((ctx.p.preprod / "prompts" / "keyframes" / "E04-S03-04-KEYFRAME-V1.txt").exists())
+            self.assertIn("E04-VU-012", npl.own_keyframes_needed(ctx))
+            kf.write_bytes(b"own keyframe")
+            self.assertNotIn("E04-VU-012", npl.own_keyframes_needed(ctx))
+
 
 if __name__ == "__main__":
     unittest.main()
