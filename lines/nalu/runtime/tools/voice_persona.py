@@ -18,6 +18,10 @@ twin (written by the writer, else the screenplay translator, else :func:`fallbac
   bright heroine voice) is recast to the best-fitting unused voice of the same gender -- only while the character has
   no locked voice and no reference was generated for it yet, so it never costs a credit and never changes a voice the
   audience has already heard;
+* **distinct same-gender voices** (:func:`plan_distinct_casting`, owner 2026-12-07, run free right after the persona
+  check): a NEW character's voice must sound clearly apart from every same-gender scene partner (age band, median
+  F0 >= 4 semitones, texture; resemblyzer cosine of measured references < 0.75) -- H3 blends near voices in a
+  multi-speaker chunk.  Locked voices never move; locked pairs that are too close are only reported;
 * **the H3 prompt** (h3_scene_chunk / h3_director_prompt_v2): every chunk names the voice in the same words, gender +
   age + persona ("a 45-to-52-year-old woman's voice, low, hoarse and rasping, slow and venomous, a sneer under every
   word") -- the drift fix of #405 keeps holding because the words are identical in every chunk;
@@ -44,7 +48,7 @@ TRAITS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
                ("hoarse", "rasp", "gravel", "husky", "rough", "croak", "smoky")),
     "low": (("低沉", "低哑", "中低频", "浑厚", "醇厚", "深沉", "沉嗓", "低音", "厚重"),
             ("low", "deep", "bass", "heavy")),
-    "shrill": (("尖厉", "尖细", "尖利", "尖声", "尖嗓", "高亢", "偏高", "尖刻"),
+    "shrill": (("尖厉", "尖细", "尖利", "尖声", "尖嗓", "尖亮", "拔高", "高亢", "偏高", "尖刻"),
                ("shrill", "piercing", "high-pitched", "sharp-voiced", "screech")),
     "cold": (("冷", "阴冷", "冷厉", "冷硬", "冷峻", "冷艳", "冰冷", "清冷", "冷淡", "冷漠", "冷笑", "冷意"),
              ("cold", "icy", "chill", "frosty")),
@@ -166,7 +170,8 @@ def entity_persona(entity: dict[str, Any] | None, *, raw: bool = False) -> tuple
     if not raw and (zh or en) and e.get("character_id"):
         hit = reference_rewrite(str(e["character_id"]), zh, en)
         if hit:
-            return hit
+            zh, en = hit
+        return _with_nudge(str(e["character_id"]), zh, en)
     return zh, en
 
 
@@ -653,6 +658,465 @@ def reference_rewrite(character_id: str, zh: str, en: str) -> tuple[str, str] | 
     return (row.get("zh") or zh), (row.get("en") or en)
 
 
+# ------------------------------------------------------------------------------------------- distinct same-gender voices
+# Owner 2026-12-07 (「我同意」; cluster-2 焚骨宴, G023175726600301 E06/E07): in multi-speaker scene chunks H3 blends women of
+# similar voice -- 柳姨娘's lines came out nearer 阿拾, 阿拾's nearer 主母 -- and persona-text fixes (#464) left the
+# speaker similarity where it was (~0.6-0.7).  The fix is upstream, at casting: a NEW character's voice must sound
+# clearly apart from every same-gender voice it can share a scene with.  Measured on the locked references
+# (resemblyzer cosine / median F0, voice_acoustics_measured.json):
+#   柳姨娘 ~ 阿拾  cos 0.759, 318 vs 257 Hz = 3.70 st  (confused)
+#   阿拾 ~ 主母    cos 0.684, 257 vs 268 Hz = 0.74 st  (confused)
+# so: cos >= 0.75 is too close (the 0.684 pair is explained by pitch -- a 0.68 cut would flag nearly every same-gender
+# pair of this cast); a pitch apart needs >= 4 st (3.7 st was still confused); two measured voices within 1.5 st are
+# the same pitch whatever their descriptors say.  A pair must differ clearly on at least two of age band / pitch /
+# texture.  Advisory and free: no gate, no paid sampling; locked voices are never recast.
+DISTINCT_SCHEMA = "nalu.voice_distinct_check.v1"
+#: resemblyzer cosine of two references at or above which two same-gender voices are "too close"
+DISTINCT_COS_MAX = 0.75
+#: median-F0 distance (semitones) that counts as a clearly different pitch
+DISTINCT_PITCH_ST = 4.0
+#: two MEASURED voices this close in median F0 are the same pitch (too close whatever else differs)
+SAME_PITCH_ST = 1.5
+#: a distinct alternative may fit the persona this much worse than the best fit (score_voice points)
+DISTINCT_SCORE_SLACK = 3
+ACOUSTICS_FILE = "voice_acoustics_measured.json"
+RUNTIME_ACOUSTICS_FILE = "voice_acoustics.json"
+
+#: texture label -> (zh words, English words, (English nudge, zh nudge)) read from a voice's name / style / description
+TEXTURES: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, str]]] = {
+    "husky": (("沙哑", "嘶哑", "烟嗓", "粗粝", "粗哑", "低哑", "颗粒", "破锣", "沧桑", "喉音"),
+              ("husky", "hoarse", "rasp", "gravel", "smoky", "croak", "vocal fry", "weathered"), ("husky", "沙哑")),
+    "bright": (("明亮", "清脆", "清亮", "清澈", "清透", "透彻", "通透", "元气", "甜美", "笑意", "灵动"),
+               ("bright", "sparkl", "chirpy", "bubbly", "sweet", "smile-tone", "smile-tinged"),
+               ("bright and clear", "明亮清脆")),
+    "breathy": (("气声", "气音", "气息感", "带气", "虚弱", "气若游丝", "空灵", "气韵"),
+                ("breathy", "airy", "whisper", "feeble", "ethereal"), ("breathy", "带气声")),
+    "nasal": (("鼻音", "鼻腔"), ("nasal", "twang"), ("nasal", "鼻音重")),
+    "warm": (("温暖", "温柔", "柔和", "醇厚", "圆润", "温润", "慈爱", "慈祥", "磁性", "柔软", "轻柔", "温和", "厚实"),
+             ("warm", "mellow", "velvet", "gentle", "soothing", "silky", "smooth", "soft"),
+             ("warm and mellow", "温暖圆润")),
+    "hard": (("冷硬", "冷厉", "干练", "利落", "坚定", "威严", "严厉", "冷峻", "冷感", "清冷", "霸气", "铿锵", "压迫"),
+             ("hard-edged", "stern", "clipped", "steely", "authoritative", "commanding", "imposing", "firm"),
+             ("firm, hard-edged", "冷硬干脆")),
+}
+#: a voice description's pitch words -> low / mid / high (zh, English)
+_PITCH_DESC = {"low": (r"低沉|中低频|低频|浑厚|低音|深沉|厚重|偏低|低哑|低缓|低稳",
+                       r"\blow\b|\bdeep\b|\bbass\b|baritone|contralto|mid-low|\blows\b"),
+               "mid": (r"中音|中频|中性", r"mezzo|mid-range|\bmid\b"),
+               "high": (r"偏高|尖|高亢|声线略高|高音|稚嫩|童声|中高频|高频|头腔",
+                        r"high-pitched|shrill|treble|squeak|piping|soprano|tenor|upper-mid")}
+#: a clause that denies a quality ("没有任何刺耳、沙哑或鼻音", "minimal breath noise") says nothing about it
+_DENIAL_ZH = re.compile(r"(?:没有|不属于|并非|毫无|不带|无任何)[^，。；,.;]*")
+_DENIAL_EN = re.compile(r"\b(?:no|not|without|minimal|never)\b[^,.;]*", re.I)
+#: persona trait -> voice textures that contradict it (a shrill concubine is not cast on a warm, mellow voice)
+TEXTURE_AGAINST: dict[str, set[str]] = {"shrill": {"warm"}, "low": {"bright"}, "gentle": {"hard", "husky"},
+                                        "vicious": {"warm"}, "cold": {"warm"}, "fragile": {"hard"},
+                                        "bright": {"husky"}, "child": {"husky"}, "breathy": {"hard"},
+                                        "commanding": {"breathy"}, "hoarse": {"bright"}}
+_PITCH_ORDER = ("low", "mid", "high", "very_high")
+_PITCH_NUDGE = {"lower": ("lower-pitched", "音调偏低"), "higher": ("higher-pitched", "音调偏高")}
+
+
+def _affirmed_text(row: dict[str, Any] | None) -> str:
+    return _DENIAL_EN.sub(" ", _DENIAL_ZH.sub("，", voice_text(row or {})))
+
+
+def voice_textures(row: dict[str, Any] | None) -> set[str]:
+    """Texture labels (husky / bright / breathy / nasal / warm / hard) of a catalog voice from its own words."""
+    text = _affirmed_text(row)
+    low = text.lower()
+    out = set()
+    for tag, (zh_words, en_words, _n) in TEXTURES.items():
+        if any(w in text for w in zh_words) or any(re.search(r"\b" + re.escape(w), low) for w in en_words):
+            out.add(tag)
+    return out
+
+
+def described_pitch(row: dict[str, Any] | None) -> str:
+    """low / mid / high from the catalog's own words ('' when it says none, or both low and high)."""
+    text = _affirmed_text(row)
+    hits = {k for k, (zp, ep) in _PITCH_DESC.items() if re.search(zp, text) or re.search(ep, text, re.I)}
+    if len(hits) > 1:
+        hits.discard("mid")  # "mid-low register", "中高频": the extreme word decides
+    return next(iter(hits)) if len(hits) == 1 else ""
+
+
+def _semitones(a: Any, b: Any) -> float | None:
+    import math  # noqa: PLC0415
+    try:
+        fa, fb = float(a), float(b)
+    except (TypeError, ValueError):
+        return None
+    if fa <= 0 or fb <= 0:
+        return None
+    return 12 * math.log2(fa / fb)
+
+
+def cosine(a: Any, b: Any) -> float | None:
+    """Cosine of two speaker embeddings (plain lists); None when either is missing or the sizes differ."""
+    if not a or not b or len(a) != len(b):
+        return None
+    dot = sum(float(x) * float(y) for x, y in zip(a, b))
+    na = sum(float(x) ** 2 for x in a) ** 0.5
+    nb = sum(float(y) ** 2 for y in b) ** 0.5
+    return dot / (na * nb) if na and nb else None
+
+
+def load_acoustics(runtime_dir: Path | str | None = None) -> dict[str, dict[str, Any]]:
+    """voice_id -> {f0_hz, embedding} measured on earlier references: the shipped table, then the runtime's own
+    ``voice_acoustics.json`` (same schema; ``runtime_dir`` = the folder of voice_cast.json) over it.  Missing or
+    unreadable files are skipped (never blocks)."""
+    import json  # noqa: PLC0415
+    out: dict[str, dict[str, Any]] = {}
+    paths = [HERE / ACOUSTICS_FILE]
+    if runtime_dir is None:
+        ref = reference_file_path()
+        runtime_dir = ref.parent if ref is not None else None
+    if runtime_dir is not None:
+        paths.append(Path(runtime_dir) / RUNTIME_ACOUSTICS_FILE)
+    for path in paths:
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        for vid, row in ((data or {}).get("voices") or {}).items():
+            if isinstance(row, dict):
+                out[str(vid)] = {**out.get(str(vid), {}), **row}
+    return out
+
+
+def voice_profile(voice_id: str, row: dict[str, Any] | None, *, gender: Any = None, f0_hz: Any = None,
+                  acoustics: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+    """What a voice sounds like for the distance check: age band, pitch (measured F0 when known, else the catalog's
+    words), textures, embedding (measured references only).  Pure."""
+    row = row or {}
+    meas = (acoustics or {}).get(str(voice_id)) or {}
+    g = str(gender or row.get("gender") or row.get("voice_gender") or meas.get("gender") or "").lower()
+    f0 = f0_hz if f0_hz not in (None, "", 0) else meas.get("f0_hz")
+    try:
+        f0 = round(float(f0), 1) if f0 else None
+    except (TypeError, ValueError):
+        f0 = None
+    pc = pitch_class(f0, g) if f0 else ""
+    if not pc:
+        d = described_pitch(row)
+        pc = d or ""
+    return {"voice_id": str(voice_id), "voice_name": _clean(row.get("voice_name") or row.get("name")
+                                                              or meas.get("voice_name")),
+            "gender": g, "age_band": _age_class(row.get("age")), "f0_hz": f0, "f0_basis": "MEASURED" if f0 else
+            ("CATALOG_WORDS" if pc else ""), "pitch_class": pc, "textures": sorted(voice_textures(row)),
+            "embedding": meas.get("embedding") or None}
+
+
+def voice_distance(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+    """How far apart two same-gender voice profiles are (pure).  Axes that count as clearly different: age band,
+    pitch (>= DISTINCT_PITCH_ST measured, else two pitch classes apart), texture (both known, Jaccard overlap < 0.5).
+    ``distinct``: at least two axes and not too close.  ``too_close``: embedding cosine >= DISTINCT_COS_MAX, or
+    measured F0 within SAME_PITCH_ST, or no axis at all, or both pitches measured, under DISTINCT_PITCH_ST apart and
+    only one other axis (a pitch we KNOW is near leaves a single difference).  Unknown pitch is not held against a
+    voice: an unmeasured catalog voice needs two clear axes to be ``distinct`` but one keeps it from ``too_close``."""
+    axes = []
+    if a.get("age_band") and b.get("age_band") and a["age_band"] != b["age_band"]:
+        axes.append("age")
+    st = _semitones(a.get("f0_hz"), b.get("f0_hz"))
+    if st is not None:
+        if abs(st) >= DISTINCT_PITCH_ST:
+            axes.append("pitch")
+    elif a.get("pitch_class") in _PITCH_ORDER and b.get("pitch_class") in _PITCH_ORDER and abs(
+            _PITCH_ORDER.index(a["pitch_class"]) - _PITCH_ORDER.index(b["pitch_class"])) >= 2:
+        axes.append("pitch")
+    ta, tb = set(a.get("textures") or []), set(b.get("textures") or [])
+    if ta and tb and len(ta & tb) / len(ta | tb) < 0.5:  # mostly different textures (Jaccard < 0.5)
+        axes.append("texture")
+    cos = cosine(a.get("embedding"), b.get("embedding"))
+    reasons = []
+    if cos is not None and cos >= DISTINCT_COS_MAX:
+        reasons.append(f"EMBEDDING_COS_{cos:.3f}")
+    if st is not None and abs(st) < SAME_PITCH_ST:
+        reasons.append(f"SAME_PITCH_{abs(st):.2f}ST")
+    if not axes:
+        reasons.append("DIFFERS_ON_0_OF_3")
+    elif len(axes) < 2 and st is not None and "pitch" not in axes:
+        reasons.append(f"NEAR_PITCH_{abs(st):.2f}ST_AND_ONLY_{axes[0].upper()}")
+    return {"cosine": round(cos, 3) if cos is not None else None,
+            "semitones": round(abs(st), 2) if st is not None else None,
+            "f0_hz": [a.get("f0_hz"), b.get("f0_hz")], "age_band": [a.get("age_band"), b.get("age_band")],
+            "pitch_class": [a.get("pitch_class"), b.get("pitch_class")],
+            "textures": [sorted(ta), sorted(tb)], "distinct_axes": axes, "too_close": bool(reasons),
+            "distinct": not reasons and len(axes) >= 2, "reasons": reasons}
+
+
+def distinct_nudge(chosen: dict[str, Any], neighbour: dict[str, Any] | None) -> dict[str, str]:
+    """Persona words for what sets ``chosen`` apart from its nearest same-gender neighbour: its own textures the
+    neighbour lacks, and lower / higher when the pitch differs.  {} when nothing sets it apart in words."""
+    en, zh = [], []
+    nb = neighbour or {}
+    for tag in sorted(set(chosen.get("textures") or []) - set(nb.get("textures") or [])):
+        en.append(TEXTURES[tag][2][0])
+        zh.append(TEXTURES[tag][2][1])
+    st = _semitones(chosen.get("f0_hz"), nb.get("f0_hz"))
+    if st is None and chosen.get("pitch_class") in _PITCH_ORDER and nb.get("pitch_class") in _PITCH_ORDER:
+        diff = _PITCH_ORDER.index(chosen["pitch_class"]) - _PITCH_ORDER.index(nb["pitch_class"])
+        st = DISTINCT_PITCH_ST * diff if abs(diff) >= 2 else None
+    if st is not None and abs(st) >= DISTINCT_PITCH_ST:
+        e, z = _PITCH_NUDGE["lower" if st < 0 else "higher"]
+        en.insert(0, e)
+        zh.insert(0, z)
+    if not en:
+        return {}
+    return {"en": ", ".join(en[:2]), "zh": "，".join(zh[:2])}
+
+
+def _voice_age_ok(age: Any, band: str, current_band: str) -> bool:
+    """May a voice of age ``band`` play a character of apparent age ``age``?  Without a numeric age only the current
+    voice's band is safe (a distinct recast never moves a character into another age band by guesswork)."""
+    nums = [int(n) for n in re.findall(r"\d{1,3}", str(age or ""))][:2]
+    if not nums:
+        return not band or band == current_band
+    a = sum(nums) / len(nums)
+    allowed = ({"child", "youth"} if a < 11 else {"youth"} if a < 18 else {"youth", "adult"} if a < 35
+               else {"adult"} if a < 55 else {"adult", "senior"})
+    return not band or band in allowed
+
+
+def _cast_gender(cat: dict[str, Any], provider_row: dict[str, Any], entity: dict[str, Any]) -> str:
+    import voice_gender as _vg  # noqa: PLC0415 -- same directory
+    return (_vg.norm_gender(cat.get("voice_gender") or cat.get("gender")) or _vg.norm_gender(provider_row.get("gender"))
+            or _vg.character_gender(entity).get("gender") or "")
+
+
+def scene_partners(contract: dict[str, Any] | None) -> dict[str, set[str]] | None:
+    """character id -> the characters it shares a scene with in this contract (a character named in any shot of a
+    scene is in that scene); the protagonists share a scene with everyone (they meet everybody sooner or later).
+    None when the shots name no character (then everyone in the episode is a scene partner).  Pure."""
+    import json  # noqa: PLC0415
+    ids = [str(e.get("character_id")) for e in (contract or {}).get("character_entities") or []
+           if isinstance(e, dict) and e.get("character_id")]
+    if not ids:
+        return None
+    pattern = re.compile("|".join(re.escape(c) for c in sorted(ids, key=len, reverse=True)))
+    scenes: dict[str, set[str]] = {}
+    for shot in (contract or {}).get("shots") or []:
+        if isinstance(shot, dict):
+            scenes.setdefault(str(shot.get("scene_id") or shot.get("shot_id") or ""), set()).update(
+                pattern.findall(json.dumps(shot, ensure_ascii=False)))
+    if not any(scenes.values()):
+        return None
+    out: dict[str, set[str]] = {c: set() for c in ids}
+    for members in scenes.values():
+        for c in members:
+            out.setdefault(c, set()).update(members - {c})
+    for hero in (contract or {}).get("protagonist_ids") or []:
+        hero = str(hero)
+        for c in ids:
+            if c != hero:
+                out.setdefault(c, set()).add(hero)
+                out.setdefault(hero, set()).add(c)
+    return out
+
+
+def plan_distinct_casting(character_entities: Iterable[dict[str, Any]], catalog_voices: dict[str, dict[str, Any]], *,
+                          provider_catalog: Iterable[dict[str, Any]], language: str = "zh",
+                          locked_keys: Iterable[str] = (), generated_keys: Iterable[str] = (),
+                          host_ids: Iterable[str] = (), voice_cast: dict[str, Any] | None = None,
+                          acoustics: dict[str, dict[str, Any]] | None = None,
+                          partners: dict[str, set[str]] | None = None) -> dict[str, Any]:
+    """Distinct same-gender voices for NEW characters (pure, free).
+
+    Scene partners come from ``partners`` (:func:`scene_partners`); without it every character of the episode
+    with a catalog voice is a scene partner of every other.  Fixed voices (LOCKED,
+    reference generated this episode, the ROAN host) are measured first; then each new character in contract order:
+    its cast voice is compared with every same-gender partner voice already placed (:func:`voice_distance`).  When
+    it is too close to one, the unused catalog voices of its gender / language that fit the persona at most
+    DISTINCT_SCORE_SLACK worse (contradicting nothing -- traits or TEXTURE_AGAINST --, matching at least one persona
+    trait and every one the cast voice matched, right age band, not too close to any LOCKED partner) are
+    ranked by (partners too close, partners not clearly distinct) and the best one that improves on the cast voice
+    replaces it -- ``RECAST`` when it is clearly distinct from all of them, else ``RECAST_LESS_CLOSE`` -- with persona
+    words for the trait that sets it apart (``nudges``).  No improvement -> the voice is kept
+    (``TOO_CLOSE_KEPT``).  Locked pairs that are too close are only listed (``locked_pairs_too_close``)."""
+    import voice_gender as _vg  # noqa: PLC0415 -- same directory
+
+    def _partners(a: str, b: str) -> bool:
+        return partners is None or b in (partners.get(a) or ()) or a in (partners.get(b) or ())
+
+    provider = [r for r in provider_catalog or [] if isinstance(r, dict)]
+    by_id = {str(r.get("voice_id")): r for r in provider if r.get("voice_id")}
+    locked = {str(k).lower() for k in locked_keys}
+    generated = {str(k).lower() for k in generated_keys}
+    hosts = {str(k).lower() for h in host_ids for k in _vg.entity_keys(str(h))}
+    cast_chars = (voice_cast or {}).get("characters") or {}
+    f0_by_voice = {str(r.get("voice_id")): r.get("reference_f0_hz") for r in cast_chars.values()
+                   if isinstance(r, dict) and r.get("voice_id") and r.get("reference_f0_hz")}
+    used = {str((row or {}).get("voice_id") or "") for row in (catalog_voices or {}).values() if isinstance(row, dict)}
+    people = []
+    for entity in character_entities or []:
+        if not isinstance(entity, dict) or not entity.get("character_id"):
+            continue
+        cid = str(entity["character_id"])
+        keys = _vg.entity_keys(cid)
+        key = next((k for k in keys if isinstance((catalog_voices or {}).get(k), dict)
+                    and catalog_voices[k].get("voice_id")), None)
+        if not key:
+            continue
+        cat = catalog_voices[key]
+        vid = str(cat.get("voice_id"))
+        # the provider's row describes THIS voice id; a catalog row can carry stale words of an earlier voice
+        prow = {**{k: cat.get(k) for k in ("voice_name", "style", "description", "age") if cat.get(k)},
+                **(by_id.get(vid) or {})}
+        lk = {k.lower() for k in keys}
+        fixed = ("ROAN_HOST" if lk & hosts else "LOCKED" if lk & locked else
+                 "REFERENCE_ALREADY_GENERATED" if lk & generated else "")
+        crow = next((cast_chars[k] for k in [cid, *keys] if isinstance(cast_chars.get(k), dict)
+                     and str(cast_chars[k].get("voice_id") or "") == vid), None) or {}
+        gender = _cast_gender(cat, prow, entity)
+        prof = voice_profile(vid, prow, gender=gender, f0_hz=crow.get("reference_f0_hz") or f0_by_voice.get(vid),
+                             acoustics=acoustics)
+        people.append({"entity": entity, "cid": cid, "key": key, "fixed": fixed, "gender": gender, "profile": prof})
+    placed: list[dict[str, Any]] = [p for p in people if p["fixed"]]
+    rows, recasts, nudges, advisory = [], [], {}, []
+    for i, a in enumerate(placed):
+        for b in placed[i + 1:]:
+            if a["gender"] and a["gender"] == b["gender"] and a["profile"]["voice_id"] != b["profile"]["voice_id"] \
+                    and _partners(a["cid"], b["cid"]):
+                d = voice_distance(a["profile"], b["profile"])
+                if d["too_close"]:
+                    advisory.append({"pair": [a["cid"], b["cid"]], **d})
+
+    def _neighbours(prof: dict[str, Any], gender: str, me: str) -> list[dict[str, Any]]:
+        out = []
+        for other in placed:
+            if other["cid"] == me or not gender or other["gender"] != gender or not _partners(me, other["cid"]):
+                continue
+            out.append({"character_id": other["cid"], "voice_id": other["profile"]["voice_id"],
+                        "voice_name": other["profile"]["voice_name"], "locked": bool(other["fixed"]),
+                        **voice_distance(prof, other["profile"])})
+        return out
+
+    for person in people:
+        if person["fixed"]:
+            continue
+        entity, prof, gender = person["entity"], person["profile"], person["gender"]
+        near = _neighbours(prof, gender, person["cid"])
+        close = [n for n in near if n["too_close"]]
+        row: dict[str, Any] = {"character_id": person["cid"], "catalog_key": person["key"],
+                               "name": entity.get("canonical_name"), "gender": gender,
+                               "voice_id": prof["voice_id"], "voice_name": prof["voice_name"],
+                               "profile": {k: v for k, v in prof.items() if k != "embedding"}, "distances": near}
+        if not close:
+            row["status"] = "DISTINCT"
+            row["similar_to"] = [n["character_id"] for n in near if not n["distinct"]]
+        else:
+            zh, en = entity_persona(entity, raw=True)
+            tags = traits(zh, en)
+            age = entity.get("apparent_age_range")
+            cur_row = {**(by_id.get(prof["voice_id"]) or {}), "voice_id": prof["voice_id"]}
+            cur_score = score_voice(tags, cur_row, age=age, persona_hint=f"{zh} {en}")
+            cur_fit, cur_shared = cur_score["score"], cur_score["shared"]
+            ranked = rank_voices(tags, provider, gender=gender, language=language, age=age,
+                                 used=used - {prof["voice_id"]}, limit=1000, persona_hint=f"{zh} {en}")
+            floor = max([cur_fit] + [r["score"] for r in ranked[:1]]) - DISTINCT_SCORE_SLACK
+
+            def _rank(near_: list[dict[str, Any]]) -> tuple[int, int]:
+                return (sum(1 for n in near_ if n["too_close"]), sum(1 for n in near_ if not n["distinct"]))
+
+            current_rank = _rank(near)
+            against_tex = {x for t in tags for x in TEXTURE_AGAINST.get(t, ())}
+            pick, options = None, []
+            for cand in ranked:
+                if cand["voice_id"] == prof["voice_id"] or cand["against"] or cand.get("announcer") \
+                        or cand.get("dialect"):
+                    continue
+                cprof = voice_profile(cand["voice_id"], by_id.get(cand["voice_id"]), gender=gender,
+                                      f0_hz=f0_by_voice.get(cand["voice_id"]), acoustics=acoustics)
+                if not _voice_age_ok(age, cprof["age_band"], prof["age_band"]) or set(cprof["textures"]) & against_tex:
+                    continue
+                cnear = _neighbours(cprof, gender, person["cid"])
+                r = _rank(cnear)
+                why_not = [w for w, bad in (
+                    ("PERSONA_FIT_BELOW_FLOOR", cand["score"] < floor),
+                    # a persona with traits needs a voice that matches one, and every one the cast voice matched
+                    ("NO_SHARED_PERSONA_TRAIT", bool(tags) and not cand["shared"]),
+                    ("LOSES_PERSONA_TRAIT", not set(cur_shared) <= set(cand["shared"])),
+                    # never trade a new voice for one too close to a LOCKED partner (they will not move)
+                    ("TOO_CLOSE_TO_LOCKED", any(n["too_close"] and n["locked"] for n in cnear)),
+                    ("NOT_CLOSER_THAN_NOW", not r < current_rank)) if bad]
+                options.append({"voice_id": cand["voice_id"], "voice_name": cand["voice_name"],
+                                "score": cand["score"], "shared": cand["shared"], "too_close": r[0],
+                                "not_distinct": r[1], "eligible": not why_not, "why_not": why_not})
+                if not why_not and (pick is None or r < pick[3]):
+                    pick = (cand, cprof, cnear, r)  # ranked is best persona fit first: ties keep the better fit
+            options.sort(key=lambda o: (not o["eligible"], o["too_close"], o["not_distinct"], -o["score"]))
+            row["options"] = options[:5]
+            status = "RECAST" if pick and pick[3] == (0, 0) else "RECAST_LESS_CLOSE"
+            if not pick:
+                row["status"] = "TOO_CLOSE_KEPT"
+                row["too_close_to"] = [n["character_id"] for n in close]
+            else:
+                cand, cprof, cnear, _r = pick
+                nearest = max(cnear, key=lambda n: (n["cosine"] or 0, -(n["semitones"] or 99), -len(n["distinct_axes"])),
+                              default=None)
+                nb = next((o["profile"] for o in placed if nearest and o["cid"] == nearest["character_id"]), None)
+                nudge = distinct_nudge(cprof, nb)
+                row.update(status=status, too_close_to=[n["character_id"] for n in close],
+                           recast={"from_voice_id": prof["voice_id"], "to_voice_id": cand["voice_id"],
+                                   "to_voice_name": cand["voice_name"], "to_gender": cand.get("gender") or gender,
+                                   "to_style": cand.get("style"), "score": cand["score"], "from_score": cur_fit,
+                                   "to_profile": {k: v for k, v in cprof.items() if k != "embedding"},
+                                   "to_distances": cnear, "nudge": nudge})
+                used.add(cand["voice_id"])
+                recasts.append(row["recast"] | {"character_id": person["cid"], "catalog_key": person["key"]})
+                if nudge:
+                    nudges[person["cid"]] = {**nudge, "voice_id": cand["voice_id"],
+                                             "apart_from": [n["character_id"] for n in close]}
+                person["profile"] = cprof
+        placed.append(person)
+        rows.append(row)
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    return {"schema": DISTINCT_SCHEMA, "language": language, "counts": counts, "rows": rows, "recasts": recasts,
+            "nudges": nudges, "locked_pairs_too_close": advisory,
+            "thresholds": {"cos_max": DISTINCT_COS_MAX, "pitch_st": DISTINCT_PITCH_ST, "same_pitch_st": SAME_PITCH_ST,
+                           "score_slack": DISTINCT_SCORE_SLACK}}
+
+
+def merge_distinct_nudges(existing: dict[str, Any] | None, plan: dict[str, Any], current_voice_ids: dict[str, str],
+                          *, episode: str, at: str) -> dict[str, Any]:
+    """The series reference file with its ``distinct`` section updated: this plan's nudges added, and any nudge whose
+    character no longer has the voice it was written for dropped (``current_voice_ids``: cid -> voice_id)."""
+    out = dict(existing or {})
+    out.setdefault("schema", REFERENCE_SCHEMA)
+    dist = {cid: row for cid, row in dict(out.get("distinct") or {}).items()
+            if cid not in current_voice_ids or current_voice_ids[cid] == row.get("voice_id")}
+    for cid, row in (plan.get("nudges") or {}).items():
+        dist[cid] = {**row, "episode": episode, "at": at}
+    out["distinct"] = dist
+    return out
+
+
+def _with_nudge(character_id: str, zh: str, en: str) -> tuple[str, str]:
+    """The persona plus the distinct-casting words for ``character_id`` (those it does not already say)."""
+    path = reference_file_path()
+    if path is None:
+        return zh, en
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return zh, en
+    key = str(path)
+    hit = _REF_CACHE.get(key)
+    if not hit or hit[0] != mtime:
+        reference_rewrite(character_id, zh, en)  # (re)loads the cache
+        hit = _REF_CACHE.get(key)
+    row = ((hit[2] if hit else {}).get("distinct") or {}).get(str(character_id)) or {}
+    nz, ne = str(row.get("zh") or ""), str(row.get("en") or "")
+    if zh and nz and not all(w in zh for w in nz.split("，")):
+        zh = f"{zh}，{'，'.join(w for w in nz.split('，') if w not in zh)}"
+    if en and ne and not all(w.lower() in en.lower() for w in ne.split(", ")):
+        en = f"{en}, {', '.join(w for w in ne.split(', ') if w.lower() not in en.lower())}"
+    return zh, en
+
+
 def _cli(argv: list[str] | None = None) -> int:
     """``voice_persona.py reference-check --contract C --voice-cast V --catalog K [--out O] [--episode E]``: the S4
     persona / reference agreement check by hand (free; e.g. for an episode whose S4 ran before this check)."""
@@ -670,7 +1134,16 @@ def _cli(argv: list[str] | None = None) -> int:
                     help="provider voice list with descriptions (default: voices_available.json beside --catalog)")
     rc.add_argument("--episode", default="")
     rc.add_argument("--dry-run", action="store_true")
+    dc = sub.add_parser("distinct-check", help="same-gender voice distances for the new characters (read-only)")
+    dc.add_argument("--contract", required=True)
+    dc.add_argument("--catalog", required=True)
+    dc.add_argument("--voice-cast", default=None, help="default: voice_cast.json beside --catalog")
+    dc.add_argument("--registry", default=None, help="voice registry (LOCKED rows); default: beside --catalog")
+    dc.add_argument("--provider-catalog", default=None)
+    dc.add_argument("--language", default="zh")
     args = ap.parse_args(argv)
+    if args.cmd == "distinct-check":
+        return _distinct_cli(args)
     contract = json.loads(Path(args.contract).read_text(encoding="utf-8"))
     cast = json.loads(Path(args.voice_cast).read_text(encoding="utf-8"))
     catalog = json.loads(Path(args.catalog).read_text(encoding="utf-8"))
@@ -691,6 +1164,44 @@ def _cli(argv: list[str] | None = None) -> int:
     print(json.dumps({"out": str(out), "dry_run": args.dry_run, "counts": plan["counts"],
                       "rewritten": [{k: r.get(k) for k in ("character_id", "conflicts", "en", "zh")}
                                     for r in plan["rows"] if r.get("status") == "REWRITTEN"]},
+                     ensure_ascii=False, indent=1))
+    return 0
+
+
+def _distinct_cli(args: Any) -> int:
+    """Print the distinct-casting plan for the contract's characters (nothing is written): the casting agent reads it
+    before filling a NEW character's voice_catalog row."""
+    import json  # noqa: PLC0415
+
+    def _load(path: Path) -> Any:
+        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    catalog_path = Path(args.catalog)
+    contract = _load(Path(args.contract))
+    voices = (_load(catalog_path) or {}).get("voices") or {}
+    cast = _load(Path(args.voice_cast) if args.voice_cast else catalog_path.with_name("voice_cast.json"))
+    registry = _load(Path(args.registry) if args.registry else catalog_path.with_name("voice_registry.json"))
+    rows = (registry or {}).get("major_roles") if isinstance(registry, dict) else registry
+    rows = [dict(r, entity_id=r.get("entity_id", k)) for k, r in rows.items() if isinstance(r, dict)] \
+        if isinstance(rows, dict) else rows or []
+    locked = {str(k) for r in rows if isinstance(r, dict) and r.get("status") == "LOCKED_PRODUCTION_READY"
+              for k in (r.get("entity_id"), r.get("character_id")) if k}
+    prov_path = Path(args.provider_catalog) if args.provider_catalog else catalog_path.with_name("voices_available.json")
+    provider = _load(prov_path)
+    provider = provider.get("voices") if isinstance(provider, dict) else provider
+    plan = plan_distinct_casting(contract.get("character_entities") or [], voices,
+                                 provider_catalog=[r for r in provider or [] if isinstance(r, dict)],
+                                 language=args.language, locked_keys=locked, host_ids=host_character_ids(),
+                                 voice_cast=cast, acoustics=load_acoustics(catalog_path.parent),
+                                 partners=scene_partners(contract))
+    brief = [{"character_id": r["character_id"], "voice_name": r.get("voice_name"), "status": r["status"],
+              "too_close": [{k: n.get(k) for k in ("character_id", "voice_name", "cosine", "semitones",
+                                                     "distinct_axes", "reasons")}
+                            for n in r.get("distances") or [] if n.get("too_close")],
+              "recast_to": (r.get("recast") or {}).get("to_voice_name"), "options": r.get("options")}
+             for r in plan["rows"]]
+    print(json.dumps({"thresholds": plan["thresholds"], "new_characters": brief,
+                      "locked_pairs_too_close": [{k: a.get(k) for k in ("pair", "cosine", "semitones", "reasons")}
+                                                 for a in plan["locked_pairs_too_close"]]},
                      ensure_ascii=False, indent=1))
     return 0
 

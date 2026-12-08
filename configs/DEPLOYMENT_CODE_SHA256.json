@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2768,
+  "file_count": 2770,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -929,7 +929,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "5ac9ba85615d7350dac037ca05210d115ae305d577187dbe51f6f50b158666c3"
+      "sha256": "ea70dc75e746c8817cf66622882753a2c3fa05b56582a7494a15ec0548ae3bae"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1176,12 +1176,16 @@
       "sha256": "f2bf8c7894457377bf88ebabb42c898709ee8f3796cdd4269c496b8ad822b6dd"
     },
     {
+      "path": "lines/nalu/runtime/tools/voice_acoustics_measured.json",
+      "sha256": "bf6641eb7dfa7cc8ff74e77ced12c4e308a3e873c76c365d31693a3f7004fa24"
+    },
+    {
       "path": "lines/nalu/runtime/tools/voice_gender.py",
       "sha256": "8b0cf74e8e7b5de82b85f4e444ceaea24f3aaa871af5ddaff416500bee6d053e"
     },
     {
       "path": "lines/nalu/runtime/tools/voice_persona.py",
-      "sha256": "4960741db8c65faa631efd45310e7d2fc1aa52259ad7a07810a116095e9c3fd4"
+      "sha256": "501a28d088dab1f3b4cbf93a9faa78cf037684167e324c98066e0e1f21e31ce4"
     },
     {
       "path": "lines/nalu/runtime/tools/with_line_env.sh",
@@ -1217,7 +1221,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "681b77e8261d048beece4608e6e173e2106c8d6ba8c63b2c491cbc023bb6942c"
+      "sha256": "94f2dfe5bf749c9000d99cd9eb35576600ae22c9d177d6205f46b556016a0ab5"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -10594,6 +10598,10 @@
     {
       "path": "tools/tests/test_voice_cast_timbre_lab.py",
       "sha256": "18bff154c98af1753d9921e8b02de89e21aadc0915a0c7d9dce95cbddbfdf137"
+    },
+    {
+      "path": "tools/tests/test_voice_distinct_casting.py",
+      "sha256": "ac9b78084ff9d907edbb7df5cb580e767090aef0fb7604a464c32bd9b7ba1ca2"
     },
     {
       "path": "tools/tests/test_voice_duration_skips_superseded.py",
