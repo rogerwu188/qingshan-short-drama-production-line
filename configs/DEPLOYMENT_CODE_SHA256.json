@@ -5545,7 +5545,7 @@
     },
     {
       "path": "tools/h3_director_prompt_v2.py",
-      "sha256": "160d59a67882e7cff0a64336a4104c70475513cbeea19f2bb1552a0df2ffe858"
+      "sha256": "563cf929831e3253fec80df165d4a120035d8671dd70f6fb230ac7821a26138f"
     },
     {
       "path": "tools/h3_english_contract_io.py",
@@ -5577,7 +5577,7 @@
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "82cc3a4a5646c5ddc8008126dc43ce90c28bc1698bd8875623cd0b77884d2cdc"
+      "sha256": "68b990244e7668b89cc4e5391e331e9c91cf476cb99c748b0e9103a9dc436b98"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",
@@ -6093,7 +6093,7 @@
     },
     {
       "path": "tools/performance_variety.py",
-      "sha256": "02dcbb4fde6479a79276130d37395e7188c4ba2f3503edfafa319f3e7fcc71dd"
+      "sha256": "05925992870a2afebd4b4b6bcd669b7cca151fa2ff8bc4dd342a4d135c110f9d"
     },
     {
       "path": "tools/pipeline_environment_baseline.py",
@@ -7657,7 +7657,7 @@
     },
     {
       "path": "tools/tests/test_bili_v1_carry.py",
-      "sha256": "5f6f0db2cd9e6f837c80f0995adcc0ad34038332b3ff93c7295e92addc1386fc"
+      "sha256": "be03c79f35be4053226ea084c016b64131fa6234838c91a8dc8dbc588b25ed40"
     },
     {
       "path": "tools/tests/test_bili_v1_english.py",

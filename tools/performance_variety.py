@@ -51,6 +51,10 @@ POINT_FAMILY = "point"
 FACE, HANDS, BODY = "face", "hands", "body"
 #: appended to a face / body business when the framing shows the hands (they are not part of the gesture)
 HANDS_STILL = "the hands staying relaxed and still"
+#: business whose own words already move the hands (Mac line L01 E01-VU-011: "grips his chin ..., her thumb smears the
+#: blood" got ", the hands staying relaxed and still")
+HANDS_BUSY = re.compile(r"\b(?:hands?|fingers?|thumbs?|palms?|fists?|grip(?:s|ping)?|grabs?|holds?|holding|clutch\w*|"
+                        r"pinch\w*|squeez\w*|smear\w*|strok\w*|wip\w*|tap(?:s|ping)?)\b", re.I)
 #: family -> (phrase, framing need, intents).  Phrases are body-only: they never invent a prop or a garment detail.
 VOCAB: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "glance_away": ("glances away for a beat, then looks back", FACE, ("doubt", "sad", "fear", "shy", "neutral")),
@@ -391,7 +395,7 @@ def assign_episode(shots: list[dict[str, Any]], entities: dict[str, dict[str, An
                 family = f"mannerism:{speaker}:{family.split(':', 1)[1]}"
         tracker.use(family, scene)
         if family in VOCAB and VOCAB[family][1] != HANDS and _scale_allows(HANDS, scale) \
-                and HANDS_STILL not in authored:
+                and HANDS_STILL not in authored and not HANDS_BUSY.search(authored):
             # JA E10 (owner 2026-11-23): a face / body business leaves the hands unspecified and H3 fills them with
             # its stock "both hands open at the sides"; say where they are (a positive instruction, not a Never item)
             authored = f"{authored}, {HANDS_STILL}"
@@ -451,12 +455,18 @@ def placeholder_beat_texts(texts: Iterable[Any], names: Iterable[Any] = (), *, m
     return list(dict.fromkeys(out))
 
 
-def business_sentence(label: str, business: Any) -> str:
-    """"While speaking, <label> <business>." ('' without English business)."""
+def business_sentence(label: str, business: Any, others: list[str] | None = None) -> str:
+    """"While speaking, <label> <business>." ('' without English business).  Business that already names another
+    person as its actor ("Ling Yao's right hand grips Shang Yujin's chin ...", ``others`` = the other labels in the
+    unit) keeps that actor: "While <label> speaks, Ling Yao's right hand grips ..." (Mac line L01 E01-VU-011
+    2026-12-08: "While speaking, Shang Yujin ling Yao's right hand grips ...")."""
     text = _english(business)
     if not text or not label:
         return ""
     text = re.sub(rf"^{re.escape(label)}\s+", "", text, flags=re.IGNORECASE)
+    for other in sorted((o for o in others or [] if o and o.lower() != label.lower()), key=len, reverse=True):
+        if re.match(rf"{re.escape(other)}(?:'s)?\b", text, flags=re.IGNORECASE):
+            return f"While {label} speaks, {other}{text[len(other):]}."
     return f"While speaking, {label} {text[0].lower() + text[1:]}."
 
 
