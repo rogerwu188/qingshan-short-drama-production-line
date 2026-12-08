@@ -351,7 +351,8 @@ def continuity_sentences(record: dict[str, Any], labels: dict[str, str], refs: l
                            "the head turned toward them; nobody looks into the camera at any moment." if aimed else
                            # COACTION_GAZE_V1: nobody has a person to look at (three flying side by side, Mac L01)
                            "Nobody looks into the camera at any moment.")
-        changes = [_cont_en(x) for x in ledger.get("end_changes_en") or []]
+        # PROP_HANDOVER_V1 (Mac line L02): a hand-over / draw / throw-down is an action of the shot, then its result
+        changes = [_cont_en(x) for x in (ledger.get("handovers_en") or []) + (ledger.get("end_changes_en") or [])]
         changes = [c for c in changes if c]
         holds = [_cont_en(x) for x in ledger.get("holds_en") or []]
         holds = [h for h in holds if h]

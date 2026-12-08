@@ -59,6 +59,7 @@ import performance_timeline as _ptl  # noqa: E402 -- same directory (E27 2026-11
 import continuity_plan as _cont  # noqa: E402 -- same directory (CONTINUITY_V1, 0899 E20 2026-11-30)
 import vocal_texture as _vt  # noqa: E402 -- same directory (vocal texture tags, lab 2026-12-04)
 import rare_chars as _rare  # noqa: E402 -- same directory (rare characters in dialogue, owner review 2026-12-05)
+import action_beats as _ab  # noqa: E402 -- same directory (ACTION_BEATS_V1, Mac line L02 owner review 2026-12-08)
 
 SCHEMA = "nalu.screenplay_compile.v1"
 BLOCK_SCHEMA = "nalu.screenplay_v1.block.v1"
@@ -1231,6 +1232,97 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: 
     return shots
 
 
+# =========================================================================== fight beats (ACTION_BEATS_V1)
+_GENDER_FEMALE = re.compile(r"^(?:女|female|f|woman)$", re.I)
+_GENDER_MALE = re.compile(r"^(?:男|male|m|man)$", re.I)
+
+
+def resolve_pronouns(text: str, people: list[str], cast: Cast) -> str:
+    """他 / 她 in a beat cut out of a paragraph -> the paragraph's one man / one woman by name (「他一把攥住她持扇的手腕」
+    -> 「陆惊野一把攥住苏长今持扇的手腕」), so the beat's shot frames them and the prompt names them; ambiguous -> as is."""
+    men = [c for c in people if _GENDER_MALE.match(_clean((cast.rows.get(c) or {}).get("gender")))]
+    women = [c for c in people if _GENDER_FEMALE.match(_clean((cast.rows.get(c) or {}).get("gender")))]
+    if len(men) == 1:
+        text = re.sub(r"他(?![们人])", cast.name(men[0]), text)
+    if len(women) == 1:
+        text = re.sub(r"她(?![们人])", cast.name(women[0]), text)
+    return text
+
+
+def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: list[dict[str, Any]], cast: Cast,
+                       prop_owners: dict[str, str] | None = None) -> dict[str, Any]:
+    """Mac line L02 E01 (owner 2026-12-08 「动作戏时长太少」): a silent fight paragraph (掷弓、抽剑、踢刀、扇剑相撞、
+    攥腕、甩开) compiled to ONE 2.5 s shot.  Each silent fight paragraph is cut into its beats
+    (:func:`action_beats.split_beats`), one silent shot per beat with ``action_beat`` {index, of, seconds, source};
+    the engine-made split adds at most :data:`action_beats.EXTRA_SECONDS_MAX` s per episode (densest fight first).
+    A silent fight shot the writer already wrote as one beat gets ``action_beat`` (source ``writer``) so it plays
+    its moves.  The first beat keeps the shot's lead-in / props / visuals, the last its flow / key / reactions.
+    In place; returns {split: [{scene, line_no, beats}], skipped_budget: [...], writer_beats}."""
+    names = [label for label, _cid in cast.labels]
+    by_num = {scene["num"]: scene for scene in scenes}
+    candidates: list[dict[str, Any]] = []
+    writer_beats = 0
+    for num, shots in grouped:
+        for sh in shots:
+            if sh.get("kind") != "silent" or sh.get("action_beat") or not sh.get("actions"):
+                continue
+            text = _clean(sh["actions"][-1].get("text"))
+            beats = _ab.split_beats(text, names)
+            if len(beats) >= 2:
+                candidates.append({"key": (num, id(sh)), "beats": beats, "line_no": sh.get("line_no")})
+            elif _ab.is_combat(text):
+                sh["action_beat"] = {"index": 1, "of": 1, "seconds": _ab.beat_seconds(text), "source": "writer",
+                                     "line_no": sh.get("line_no")}
+                writer_beats += 1
+    granted = _ab.plan_splits(candidates)
+    report = {"split": [], "skipped_budget": [], "writer_beats": writer_beats,
+              "extra_seconds_max": _ab.EXTRA_SECONDS_MAX}
+    for cand in candidates:
+        if cand["key"] not in granted:
+            report["skipped_budget"].append({"scene": cand["key"][0], "line_no": cand["line_no"],
+                                             "beats": len(cand["beats"])})
+    for gi, (num, shots) in enumerate(grouped):
+        out: list[dict[str, Any]] = []
+        for sh in shots:
+            beats = granted.get((num, id(sh)))
+            if not beats:
+                out.append(sh)
+                continue
+            src = sh["actions"][-1]
+            n = len(beats)
+            fighters = cast.mentions(_clean(src.get("text")))
+            for i, beat in enumerate(beats):
+                beat = resolve_pronouns(beat, fighters, cast)
+                participants = interaction_participants(beat, by_num.get(num) or {}, cast, prop_owners, []) \
+                    or (fighters[:2] if len(fighters) >= 2 and not cast.mentions(beat) else [])
+                hit = cast.prefix(beat)
+                subject = hit[0] if hit else (cast.mentions(beat) or [src.get("subject") or ""])[0]
+                act = {**src, "text": beat, "subject": participants[0] if participants and not hit else subject}
+                if participants:
+                    act["participants"] = participants
+                else:
+                    act.pop("participants", None)
+                new = {"kind": "silent", "actions": (sh["actions"][:-1] if i == 0 else []) + [act],
+                       "reactions": list(sh.get("reactions") or []) if i == n - 1 else [],
+                       "lead_in": list(sh.get("lead_in") or []) if i == 0 else [],
+                       "props": list(sh.get("props") or []) if i == 0 else [],
+                       "visual": list(sh.get("visual") or []) if i == 0 else [],
+                       "tags": list(sh.get("tags") or []), "line_no": sh.get("line_no"),
+                       "action_beat": {"index": i + 1, "of": n, "seconds": _ab.beat_seconds(beat),
+                                       "source": "engine_split", "line_no": sh.get("line_no")}}
+                if participants:
+                    new["interaction"] = participants
+                if i == n - 1:
+                    for key in ("flow", "key", "merged", "folded"):
+                        if sh.get(key):
+                            new[key] = sh[key]
+                out.append(new)
+            report["split"].append({"scene": num, "line_no": sh.get("line_no"), "beats": beats,
+                                    "seconds": [_ab.beat_seconds(b) for b in beats]})
+        grouped[gi] = (num, out)
+    return report
+
+
 # =========================================================================== silent units policy (E27)
 def _tag_heads(shot: dict[str, Any]) -> set[str]:
     return {str(t).partition(":")[0] for t in shot.get("tags") or []}
@@ -1350,6 +1442,9 @@ def apply_silent_policy(shots: list[dict[str, Any]], scene_num: str,
     while i < len(shots):
         a, b = shots[i - 1], shots[i]
         if a["kind"] == "silent" and b["kind"] == "silent" and not ("音乐" in _tag_heads(a) and "音乐" in _tag_heads(b)):
+            if a.get("action_beat") and b.get("action_beat"):  # ACTION_BEATS_V1: exchanged fight beats stay apart
+                i += 1
+                continue
             if _fits(a, b) and not (silent_exempt(a) or silent_exempt(b) or a.get("interaction") or b.get("interaction")) \
                     and budget_ok(b):
                 removed.append({"line_no": b.get("line_no"), "rank": _procedure_rank(b), "scene": scene_num})
@@ -1364,7 +1459,8 @@ def apply_silent_policy(shots: list[dict[str, Any]], scene_num: str,
                 continue
             warnings.append(f"SILENT_RUN:{scene_num}:L{b.get('line_no')}")
         i += 1
-    counted = [sh for sh in shots if sh["kind"] == "silent" and not silent_exempt(sh)]
+    counted = [sh for sh in shots if sh["kind"] == "silent" and not silent_exempt(sh)
+               and (sh.get("action_beat") or {}).get("index", 1) == 1]  # a fight's beats count once
     if len(counted) > SILENT_PER_SCENE_MAX:
         warnings.append(f"SILENT_UNITS_OVER:{scene_num}:{len(counted)}")
     return {"applied": applied, "warnings": warnings, "before": before, "removed": removed,
@@ -1876,6 +1972,8 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                             or RUNTIME_DEFAULT_TARGET_SECONDS)
     except (TypeError, ValueError):
         fold_target = RUNTIME_DEFAULT_TARGET_SECONDS
+    beat_split = split_action_beats(grouped, parsed.get("scenes") or [], cast, prop_owners)
+    prop_carry: dict[str, Any] = {}  # PROP_HANDOVER_V1: held props + drawn weapons across scenes
     budget = fold_budget(grouped, language, fold_target)
     for scene_index, scene in enumerate(parsed.get("scenes") or []):
         sid = _scene_id(episode, scene["num"])
@@ -2298,6 +2396,8 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 target = max(_sec_half(seconds), 4.0)
             else:
                 target = INTERACTION_SHOT_SECONDS if sh.get("interaction") else SILENT_SECONDS
+                if sh.get("action_beat"):  # ACTION_BEATS_V1: a fight beat plays its moves (>= the 3 s action shot)
+                    target = max(INTERACTION_SHOT_SECONDS, float(sh["action_beat"].get("seconds") or 0))
             dims = _dims(action_texts, speaking)
             # each visible entity gets only a state that is its own: the completion goes to the entity it names
             # (a listener's 听= reaction was attached to the speaker as 「CHAR-LIUMAMA=阿拾…」, 焚骨宴 E01 S04-01)
@@ -2355,6 +2455,8 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 "source": AUTHORED if sources.get("primary_action") == AUTHORED else FALLBACK,
                 "field_sources": sources,
             }
+            if sh.get("action_beat"):
+                action["action_beat"] = dict(sh["action_beat"])
             if participants:
                 # the shot frames the interaction's actor + target (director_pass keeps both in the frame)
                 action["interaction"] = {"actor_id": participants[0],
@@ -2596,7 +2698,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         # CONTINUITY_V1: blocking state, cut-on-action entry / exit, props, entrances, master, bridge
         cont = _cont.apply_scene(scene, continuity_pairs, _cont.Ctx(
             resolve=_resolve, name=cast.name, en_name=lambda cid: _en_name(cast, cid),
-            translate=lambda field, zh, where: tr.get(field, zh, where, ""), prop_rows=prop_rows),
+            translate=lambda field, zh, where: tr.get(field, zh, where, ""), prop_rows=prop_rows, carry=prop_carry),
             scene_index=scene_index)
         continuity_warnings.extend(cont["warnings"])
         continuity_codes.extend(c for c in cont["codes"] if c not in continuity_codes)
@@ -2927,6 +3029,13 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     # writer with the next revision request (never a round of its own, never a gate); cast names are only noted
     # English lines (2026-12-07, intern's report): the longest dead gap between story beats, sent once; the share
     # of English lines carrying a 重= stressed word (recorded)
+    # ACTION_BEATS_V1 (Mac line L02 owner review 2026-12-08): the seconds of fighting; on a fight brief a core run
+    # under 25 s is recorded and rides along with the next writer revision (free, never a round, never a gate)
+    action_rep = _ab.action_share(shots_out, _shot_seconds_fn(language), _ab.action_heavy(brief))
+    action_rep["beat_split"] = beat_split
+    if action_rep["warning"]:
+        warnings.append(action_rep["warning"])
+        action_rep["fix"] = _ab.ACTION_SHARE_FIX
     gaps = beat_gaps(shots_out, language) if _english(language) else None
     if gaps and gaps["longest"] and gaps["longest"]["seconds"] > DEAD_GAP_MAX_SECONDS_EN:
         span = f"{gaps['longest']['from']}..{gaps['longest']['to']}:{gaps['longest']['seconds']:g}s"
@@ -2967,6 +3076,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                                 for tag, ids in sorted(perf_counts["vocal_texture"].items())}},
               "craft_feedback": craft,
               "rare_chars": rare_report,
+              "action_share": action_rep,
               "continuity": {"scenes": continuity_stats, "codes": continuity_codes},
               "craft_feedback_fix": {code.split(":")[1]: CRAFT_FIX[code.split(":")[1]] for code in craft},
               "runtime_estimate": runtime}

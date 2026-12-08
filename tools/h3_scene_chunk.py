@@ -299,7 +299,14 @@ def natural_shot_seconds(shot: dict[str, Any], language: str = "zh") -> float:
     if key.get("role") == "POV_INSERT" or spec.get("beat_role") == "INSERT":
         return POV_INSERT_SECONDS
     dialogue = shot_dialogue(shot)
-    seconds = estimated_speech_seconds(dialogue, language) + LINE_PAD_SECONDS if dialogue else SILENT_SHOT_SECONDS
+    beat = action.get("action_beat") if isinstance(action.get("action_beat"), dict) else {}
+    silent = SILENT_SHOT_SECONDS
+    if beat and not dialogue:  # ACTION_BEATS_V1 (Mac line L02): a fight beat plays its moves, not a 2.5 s pose
+        try:
+            silent = max(MIN_SHOT_SECONDS, float(beat.get("seconds") or SILENT_SHOT_SECONDS))
+        except (TypeError, ValueError):
+            silent = SILENT_SHOT_SECONDS
+    seconds = estimated_speech_seconds(dialogue, language) + LINE_PAD_SECONDS if dialogue else silent
     if dialogue and (action.get("lead_in_reaction") or key.get("role") == "REACTION"):
         seconds += LEAD_IN_REACTION_SECONDS
     if cont.get("entrance"):
@@ -1089,6 +1096,29 @@ def delivery_sentence(perf: Any) -> str:
 _AGE = re.compile(r"(\d{1,2})\s*[-–—~～至到]\s*(\d{1,2})")
 
 
+def _fight_beat(action: dict[str, Any]) -> bool:
+    """ACTION_BEATS_V1: a silent shot that is a fight beat (the compiler marked it, or its action is a fight move)."""
+    if isinstance(action.get("action_beat"), dict):
+        return True
+    module = _runtime_module("action_beats")
+    return bool(module is not None and module.is_combat(str(action.get("primary_action") or "")))
+
+
+def _runtime_module(name: str):
+    """A lines/nalu/runtime/tools module by name, or None where it is not shipped."""
+    import importlib  # noqa: PLC0415
+    try:
+        return importlib.import_module(name)
+    except ModuleNotFoundError:
+        runtime_tools = Path(__file__).resolve().parents[1] / "lines/nalu/runtime/tools"
+        if runtime_tools.is_dir() and str(runtime_tools) not in sys.path:
+            sys.path.append(str(runtime_tools))
+        try:
+            return importlib.import_module(name)
+        except ModuleNotFoundError:  # pragma: no cover
+            return None
+
+
 def _persona_module():
     """lines/nalu/runtime/tools/voice_persona.py, or None where it is not shipped."""
     try:
@@ -1173,18 +1203,90 @@ def _target(gaze: Any, labels: dict[str, str], prop_names: dict[str, str]) -> st
     return ""
 
 
+def short_prop_name(what: str) -> str:
+    """The noun phrase a description starts with ("narrow, straight sword with ..." -> "narrow, straight sword with
+    ...", never the lone adjective "narrow": Mac line L02 read "the narrow is now in Su Ran's left hand")."""
+    what = re.sub(r"^(?:a|an|the)\s+", "", _en(what), flags=re.I)
+    chunks = [c.strip() for c in re.split(r"[,;]|\.(?:\s|$)", what) if c.strip()]
+    if not chunks:
+        return ""
+    name = chunks[0]
+    if len(name.split()) == 1 and len(chunks) > 1:
+        name = f"{name}, {chunks[1]}"
+    return name
+
+
 def _prop_names(specs: list[dict[str, Any]]) -> dict[str, str]:
     names: dict[str, str] = {}
     for spec in specs:
-        for row in ((spec.get("continuity") or {}).get("props") or []):
-            what = _en(row.get("what_en"))
+        cont = spec.get("continuity") or {}
+        for row in (cont.get("props") or []) + (cont.get("held") or []):
+            what = _en(row.get("name_en")) or short_prop_name(row.get("what_en"))
             if row.get("prop_id") and what:
-                names.setdefault(str(row["prop_id"]), re.sub(r"^(?:a|an|the)\s+", "", what, flags=re.I).split(",")[0])
+                names.setdefault(str(row["prop_id"]), re.sub(r"^(?:a|an|the)\s+", "", what, flags=re.I))
         for row in spec.get("props") or []:
-            what = _en(row.get("english_name") or row.get("description_en"))
+            what = short_prop_name(row.get("english_name") or row.get("description_en"))
             if row.get("prop_id") and what:
-                names.setdefault(str(row["prop_id"]), what.split(",")[0])
+                names.setdefault(str(row["prop_id"]), what)
     return names
+
+
+#: PROP_HANDOVER_V1 (Mac line L02 E01, owner review 2026-12-08): a hand-held object written into the wardrobe ("a
+#: black-lacquered longbow in his left hand") came back in every chunk after the bow was thrown down -- what a hand
+#: holds belongs to the prop ledger, never to the costume
+WARDROBE_HELD = re.compile(r"(?i)\b(?:in|holding|holds|carrying|carries|gripping|grips|clutching)\b[^;,]*\bhands?\b|"
+                           r"\b(?:left|right) hand\b")
+#: a prop worn on the body (the ledger place "<name>.脸"): it stays there in every shot unless a shot moves it
+WORN_PLACE = re.compile(r"^(?P<who>[^.]+)\.(?P<part>脸|面|脸上|头|头上|发|发间|颈|脖子|腰|腰间|背|背上|身上)$")
+WORN_PART_EN = {"脸": "face", "面": "face", "脸上": "face", "头": "head", "头上": "head", "发": "hair", "发间": "hair",
+                "颈": "neck", "脖子": "neck", "腰": "waist", "腰间": "waist", "背": "back", "背上": "back",
+                "身上": "body"}
+#: a silent fight beat (ACTION_BEATS_V1): the path of the move and its contact, never a held pose
+FIGHT_MOTION_SENTENCE = ("This is a fight beat in continuous motion, never a held pose: the move starts in the first "
+                         "instant, travels its whole path, its contact lands around the middle of the shot, and the "
+                         "body or weapon it meets is driven back or knocked aside before the cut")
+
+
+def wardrobe_without_held(text: str) -> str:
+    """The costume words without any clause about what a hand holds (the prop ledger states that)."""
+    parts = [p for p in re.split(r"\s*;\s*", _en(text)) if p.strip()]
+    out = []
+    for part in parts:
+        clauses = [c for c in re.split(r"\s*,\s*", part) if c.strip() and not WARDROBE_HELD.search(c)]
+        if clauses:
+            out.append(", ".join(clauses))
+    return "; ".join(out)
+
+
+def _noun_only(name: str) -> str:
+    """'paper packet containing fine white powder ...' -> 'paper packet' (the hands sentence names, never describes)."""
+    return re.split(r"\s+(?:with|containing|that|which|whose|made of|its|wound|on|in|from|kept)\b", name, maxsplit=1)[0]
+
+
+def hands_sentence(starts: dict[str, dict[str, str]], people: list[str], label_of: Any,
+                   names: dict[str, str]) -> str:
+    """'At the first frame Luo Ming holds the sword in the right hand, the left hand empty; Su Changjin's hands are
+    empty': who holds what in which hand, and whose hands are empty (PROP_HANDOVER_V1)."""
+    parts = []
+    for cid in people:
+        held = [(str(st.get("hand") or ""), _noun_only(names.get(pid) or "prop")) for pid, st in starts.items()
+                if str(st.get("holder") or "") == cid]
+        label = label_of(cid)
+        if not label:
+            continue
+        if not held:
+            parts.append(f"{label}'s hands are empty")
+            continue
+        both = [n for h, n in held if h == "both"]
+        if both:
+            parts.append(f"{label} holds the {both[0]} in both hands")
+            continue
+        rows = [f"the {n} in the {h} hand" if h in ("left", "right") else f"the {n}" for h, n in held]
+        used = {h for h, _ in held}
+        free = [h for h in ("right", "left") if h not in used]
+        tail = f", the {free[0]} hand empty" if len(held) == 1 and free else ""
+        parts.append(f"{label} holds " + " and ".join(rows) + tail)
+    return ("At the first frame " + "; ".join(parts) + "; nobody holds anything else") if parts else ""
 
 
 #: every chunk (owner 2026-12-04, after 焚骨宴 E01 VU-004 where H3 invented a white enamel basin in the yard): the
@@ -1448,7 +1550,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     for cid in subjects_order:
         row = wardrobe.get(cid) or wardrobe.get(labels[cid]) or {}
         cp.subjects.append({"cid": cid, "label": labels[cid], "picture": face_picture[cid],
-                            "wardrobe": _en(row.get("wardrobe") if isinstance(row, dict) else "")})
+                            "wardrobe": wardrobe_without_held(row.get("wardrobe") if isinstance(row, dict) else "")})
     cp.plates = plates
     for cid in order:
         cp.speaker(cid)
@@ -1502,6 +1604,18 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             return ""
     cp.props, prop_starts = chunk_props(specs, _label_of, on_screen=subjects_order, zh_names=zh_names,
                                         movers=first_move)
+    # PROP_HANDOVER_V1: who holds what in which hand at the first frame, whose hands are empty; a worn prop (the
+    # mask on her face) stays worn unless a shot of this chunk moves it
+    hands = hands_sentence(prop_starts, subjects_order, _label_of, prop_names)
+    if hands and cp.props:
+        cp.props = cp.props.rstrip(".") + ". " + hands
+    for pid, st in prop_starts.items():
+        m = WORN_PLACE.match(str(st.get("place") or ""))
+        holder = _place_holder(str(st.get("place") or ""), zh_names) if m else ""
+        moved_later = any(str(((((sp.get("continuity") or {}).get("state") or {}).get("end") or {}).get("props") or {})
+                              .get(pid, {}).get("place") or "") != str(st.get("place") or "") for sp in specs)
+        if m and holder and not moved_later and prop_names.get(pid) and _label_of(holder):
+            cp.holds.append(f"the {prop_names[pid]} stays on {_label_of(holder)}'s {WORN_PART_EN[m.group('part')]}")
     if prop_names:
         cp.holds.append("each prop is one single object" + ("" if cp.props else " (" + ", ".join(
             f"one {n}" for n in prop_names.values()) + ")"))
@@ -1612,6 +1726,8 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                 if head and re.match(r"^(?:The|A|An|She|He|They|Her|His|Their|It|Everyone|Nobody)\b", text):
                     text = text[:1].lower() + text[1:]
                 body.insert(0, head + text)
+                if not str(spec.get("dialogue") or "").strip() and _fight_beat(action):
+                    body.insert(1, FIGHT_MOTION_SENTENCE)
             elif act:
                 body.append(_no_inner(act))
             body.extend(authored_business_rows(perf, act, labels.get(sid_of(spec), "")
@@ -1672,6 +1788,8 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                                  f"{PROP_HAND_EN.get(now.get('hand', ''), 'hand')}")
             if moved:
                 body.append("; ".join(moved))
+            for sentence in state.get("handovers_en") or []:  # PROP_HANDOVER_V1: the hand-over is an action
+                body.append(_en(sentence).rstrip("."))
             changes = [re.sub(r"\s+by the end$", "", _en(t).rstrip(".")) for t in state.get("end_changes_en") or []
                        if _en(t)]
             if changes:

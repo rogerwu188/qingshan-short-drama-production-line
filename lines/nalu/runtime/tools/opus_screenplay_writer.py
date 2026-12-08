@@ -269,6 +269,15 @@ OPUS_ADDENDUM = """=============== 写手附加要求（Opus 写手，线主 202
 1. **动作单独成行**：人物的身体动作、触碰、递物（抓、按、塞、递、推、扶、掰开手指……）写成台词上方或下方**独立的动作行**
    （「阿禾把烟丝纸包塞进周小吏手里，指头在他手背上按了一下。」），台词括号里只写对谁说、怎么说（音量、快慢、停顿、重音），
    最多带一个说话时持续的小动作。每 3 句台词至少 1 行动作行；每个两人以上的场至少一行点名双方的触碰或递物。
+1b. **打斗写成交替的拍**（线主 2026-12-08，Mac 测试线 L02 武打线「动作戏时长太少，道具连贯错误很多」：七个动作挤在一段 `（无声）` 里，成片只拍出 2.5 秒）：
+   - 一段打斗写成 **4–6 个 `（无声）` 拍，每拍单独一行**，按「出招 → 对方应招 → 反击 → 结果」交替。每拍点名谁、用哪件道具、打向哪里，
+     以及对方的身体或兵器怎么被带动（「陆惊野抽剑直刺苏长今咽喉。」「苏长今合扇格开剑脊，借力侧身滑到他左侧。」）。
+     不用「他」「她」开头，每拍只写一个来回，行尾标 `#攻击` 或 `#爽点:CONFRONTATION`。最后一拍下面写 `@接`。
+   - 派单或 brief 的风格/题材是武打、动作、打斗类时，本集**核心打斗段至少 25–35 秒**（约 8–12 拍）。总时长不变，用删掉的对白换：
+     重复的威胁、解释、互相报名号都可以删。打斗拍不计入下面「`（无声）` 镜 ≤4 个」的上限，镜数和名义时长的上限照旧。
+   - **道具交接写明**：谁的道具到了别人手里，动作行要写清怎么到的（递、夺、接住、捡起、从腰间抽出），`物=` 跟着写新位置。
+     每个人用自己的兵器：苏然抬的是她自己的匕首，就写「匕首」，不要写成别人的「剑」；要用别人的东西，先写夺过来。
+     兵器扔到地上写 `物=长弓@地上`。一只手只拿一件东西。说话的人手里拿着什么，场头 `@站位 物=` 里要列出来。
 2. **密度按 110 秒成片写**：1 个主事件（≤1 个次事件），4–5 场、约 22–28 镜；少几个节拍、把每场挖深（同一冲突层层加码、
    一个看得见的转折），不要把原著的每个情节点都塞进来；台词短（一句 ≤2 个短句，多数 ≤15 字）。硬上限：全集台词 ≤24 句、
    `（无声）` 镜 ≤4 个、合计 **≤28 镜**（镜数 = 台词句数 + `（无声）` 镜数），名义时长 **≤125 秒**（导演还会给部分台词镜加 1.5 秒反应，宁短勿长）。
@@ -1200,7 +1209,20 @@ def s1_feedback(engine: Path, runtime: Path, ep: str) -> str:
     if isinstance(reg, dict) and reg.get("status") not in (None, "PASS"):
         L.append("台词门：" + json.dumps(reg, ensure_ascii=False)[:600])
     L += rare_chars_feedback(runtime, rep)
+    L += action_share_feedback(rep)
     return "\n".join(L + [""] + delivery_rules(ep)) + "\n"
+
+
+def action_share_feedback(rep: dict[str, Any]) -> list[str]:
+    """ACTION_BEATS_V1 (Mac line L02, owner 2026-12-08): on a fight brief whose core fight runs under 25 s, the note
+    rides along with a revision request that is being sent anyway -- it never starts a round.  Never raises."""
+    try:
+        share = (rep or {}).get("action_share") or {}
+        if share.get("warning"):
+            return [f"- {share['warning']}（fix: {str(share.get('fix') or '')[:400]}）"]
+    except Exception:  # noqa: BLE001
+        pass
+    return []
 
 
 def rare_chars_feedback(runtime: Path, rep: dict[str, Any]) -> list[str]:
