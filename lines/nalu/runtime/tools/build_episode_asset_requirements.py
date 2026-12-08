@@ -87,6 +87,7 @@ import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (e
 import render_style as _render_style  # per-series live_action | anime
 import character_distinctness as _distinct  # face-structure contrast between characters (2026-11-19)
 import visual_culture_defaults as _vcd  # fill a writer card's missing S2 fields (2026-12-08)
+import likeness_guard as _likeness  # LIKENESS_GUARD_V1: a famous-role name is not an actor's face (2026-12-08)
 import argparse
 import hashlib
 import json
@@ -1047,6 +1048,15 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
             spec["appearance_ch1"] = card_appearance
         if not str(row["asset_id"]).startswith("GROUP-"):
             cast_rows.append(_distinct.cast_row(spec, row["asset_id"]))
+    # LIKENESS_GUARD_V1 (Mac line L03 E01, owner 2026-12-08): a name that is a famous role / a celebrity pulls the
+    # image model to that actor's face.  A NEW card gets the original-character paragraph; a reused (locked) face is
+    # only listed in the free advisory -- the owner decides on recasting, never automatic.
+    likeness = _likeness.advisory(
+        [{"subject_id": row["asset_id"], "name": (row.get("specification") or {}).get("canonical_name"),
+          "aliases": (row.get("specification") or {}).get("aliases") or [],
+          "appearance": (row.get("specification") or {}).get("appearance_ch1")} for row in characters
+         if not str(row["asset_id"]).startswith("GROUP-")], locked=reused_ids)
+    likeness_risk = {r["character_id"]: r["risks"] for r in likeness["rows"]}
     for row in characters:
         cid = row["asset_id"]
         if cid in reused_ids:
@@ -1061,6 +1071,10 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
         contrast = ("" if cid.startswith("GROUP-") else
                     _distinct.contrast_block(_distinct.cast_row(card_row["specification"], cid), cast_rows,
                                              period=premodern))
+        guard = _likeness.guard_block(card_row["specification"].get("canonical_name") or cid, cid,
+                                      likeness_risk.get(cid) or [], card_row["specification"].get("appearance_ch1"))
+        if guard:
+            contrast = (contrast + "\n" + guard) if contrast else guard
         body, action = character_prompt(card_row, card_wardrobe or wardrobe_desc_by_char[cid], style, contrast)
         name = prompt_filename(episode, cid)
         prompts[name] = body
@@ -1122,7 +1136,11 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
         },
         "prompts": prompt_rows,
         "authoring_gaps": missing,
+        "likeness": likeness,
     }
+    if likeness["locked_at_risk"]:
+        print("LIKENESS_ADVISORY (free, owner decides on recasting): locked identities whose name is a famous role / "
+              "public figure: " + ", ".join(likeness["locked_at_risk"]), file=sys.stderr)
     return requirements, prompts, report
 
 

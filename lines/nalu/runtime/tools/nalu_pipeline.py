@@ -6765,6 +6765,7 @@ def stage_s5(ctx: Ctx) -> StageResult:
                     # parameter rejections (device …1324 E01), rewrite their prompts -- no cooldown
                     res.blockers.append("HOPSAPI_IMAGE_TASK_REJECTED:" + ",".join(rejected))
                     res.details["provider_rejected_tasks"] = rejected
+                    res.details["action_refusals"] = s5_record_action_refusals(ctx, rejected)
                 else:
                     # uncharged upstream 424s: provider-side, rerun the same stage after the cooldown
                     res.blockers.append("HOPSAPI_IMAGE_PROVIDER_OUTAGE")
@@ -6797,11 +6798,32 @@ def stage_s5(ctx: Ctx) -> StageResult:
             res.blockers.append("HOPSAPI_IMAGE_TASK_REJECTED:" + ",".join(str(row.get("task_key")) for row in rejected))
             res.details["provider_rejected_tasks"] = rejected
             res.details["canary_rotation"] = submit_report.get("canary_rotation")
+            res.details["action_refusals"] = s5_record_action_refusals(
+                ctx, [str(row.get("task_key")) for row in rejected if isinstance(row, dict)])
         harvest_bound_after_failed_submit(ctx, res, submit, submit_report, harvest_argv, submit_started)
         return res
 
     # 4) S5.q1 — keyframe Q1 admission (D-4)
     return s5_finish_q1(ctx, res)
+
+
+def s5_record_action_refusals(ctx: Any, task_keys: list[str]) -> list[str]:
+    """ACTION_KINDS_V1 (Mac line L03, owner 2026-12-08): a keyframe the image provider refused (uncharged 424 while
+    other tasks passed) is logged in ``<preprod>/action_refusals.json``; the next build plays that one beat as the
+    frame before impact (action_kinds.SOFT_ZH) instead of the hit and its wound.  Returns the shot ids.  Never
+    raises."""
+    try:
+        import action_kinds as _ak  # noqa: PLC0415
+        tasks = (read_json(ctx.p.keyframe_manifest, {}) or {}).get("tasks") or []
+        by_key = {str(t.get("task_key") or ""): str(t.get("shot_id") or "") for t in tasks if isinstance(t, dict)}
+        shots = sorted({by_key.get(str(k)) or "" for k in task_keys} - {""})
+        if shots:
+            _ak.record_refusals(ctx.p.preprod, shots=shots, source="HOPSAPI_IMAGE_TASK_REJECTED", at=now())
+            ctx.say(f"   S5 action refusals logged (softened on the next build): {', '.join(shots)}")
+        return shots
+    except Exception as exc:  # noqa: BLE001
+        ctx.say(f"   S5 action refusals: {type(exc).__name__}: {str(exc)[:160]}")
+        return []
 
 
 def bound_rows_of_failed_submit(submit_report: dict[str, Any]) -> list[str]:
