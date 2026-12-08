@@ -413,7 +413,33 @@ def _generation_transaction_state(p: Paths, generation: dict[str, Any],
         return ("COMPLETED", []) if ok else ("BLOCKED", failures)
     if tx.get("state") in {"TASK_ID_BOUND_QUERY_PENDING", "TASK_ID_BOUND_COMPLETED_DOWNLOAD_PENDING"}:
         return "RESUME_WITHOUT_POST", []
+    if retire_failed_task(tx_path, tx):
+        return "NEW_SUBMISSION", []
     return "BLOCKED", [f"TRANSACTION_STATE_{tx.get('state') or 'MISSING'}_REQUIRES_RECONCILIATION"]
+
+
+#: a bound music task the provider reported failed is parked here once; the key then gets one new attempt
+FAILED_TASK_SUFFIX = ".failed_1.json"
+
+
+def retire_failed_task(tx_path: Path, tx: dict[str, Any]) -> bool:
+    """A music task bound to a task id that the provider reported failed (``TERMINAL_FAILED``,
+    ``last_remote_status`` failed) is terminal: park it as ``<key>.failed_1.json`` (the budget ledger keeps
+    its per-task price reserved until S7's statement) and open one new attempt for the key.  A second failure of
+    the same key stays blocked.  Mac line L02 E02 2026-12-08: one failed music task blocked S6 and every paid
+    re-entry (BGM_UNRESOLVED_TRANSACTIONS / TRANSACTION_STATE_TERMINAL_FAILED_REQUIRES_RECONCILIATION)."""
+    if tx.get("state") != "TERMINAL_FAILED" or not str(tx.get("task_id") or "").strip():
+        return False
+    if str(tx.get("last_remote_status") or "").lower() not in {"failed", "fail", "error", "cancelled", "canceled"}:
+        return False
+    parked = tx_path.with_name(tx_path.name[: -len(".json")] + FAILED_TASK_SUFFIX)
+    if parked.exists():
+        return False  # this key already failed once
+    write_json(parked, {**tx, "retired": {"at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                                          "basis": "provider reported the bound task failed",
+                                          "new_attempts_allowed": 1}})
+    tx_path.unlink()
+    return True
 
 
 def _pending_generations(

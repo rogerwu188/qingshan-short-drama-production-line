@@ -171,6 +171,9 @@ BGM_PROVISIONAL_STATES = {
     "TASK_ID_BOUND_QUERY_PENDING",
     "TASK_ID_BOUND_COMPLETED_DOWNLOAD_PENDING",
 }
+#: a music task the provider reported failed: with a bound task id it is terminal (per-task price reserved),
+#: without one it stays unresolved (a POST may have happened with no task to look up)
+BGM_TERMINAL_FAILED_STATES = {"TERMINAL_FAILED", "PROVIDER_FAILED"}
 BGM_UNRESOLVED_STATES = {
     "INTENT_RECORDED",
     "RESPONSE_LOST",
@@ -796,12 +799,18 @@ def scan_non_video_spend(
                              "credits": number(BGM_PROVISIONAL_CREDITS_PER_TASK),
                              "statement_status": "WRITTEN_OFF_UNBOUND_UNIT_PRICE", "isolation": None})
             continue
-        if state in BGM_PROVISIONAL_STATES:
+        if state in BGM_PROVISIONAL_STATES or (bgm_task and state in BGM_TERMINAL_FAILED_STATES):
+            # a bound task the provider reported failed is terminal, not unknown (Mac line L02 E02 2026-12-08:
+            # one failed music task locked every paid stage with BGM_UNRESOLVED_TRANSACTIONS): its per-task price
+            # stays reserved -- a failed task is normally refunded -- until S7's statement replaces it, as the
+            # S4 TTS leg does
             bgm_provisional_total += BGM_PROVISIONAL_CREDITS_PER_TASK
             bgm_provisional_rows.append({
                 "source": str(path), "task_id": payload.get("task_id"),
                 "state": state, "reserved_credits": number(BGM_PROVISIONAL_CREDITS_PER_TASK),
-                "status": "PROVISIONAL_TASK_BOUND_AWAITING_S7_RECONCILIATION",
+                "status": ("PROVISIONAL_TERMINAL_FAILED_AWAITING_S7_RECONCILIATION"
+                           if state in BGM_TERMINAL_FAILED_STATES else
+                           "PROVISIONAL_TASK_BOUND_AWAITING_S7_RECONCILIATION"),
             })
             continue
         if state in BGM_UNRESOLVED_STATES:
