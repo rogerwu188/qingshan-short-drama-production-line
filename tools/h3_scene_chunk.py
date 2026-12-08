@@ -1283,6 +1283,38 @@ def _person_fact(text: str, labels: Iterable[str]) -> bool:
 _FILLER = re.compile(r"\bsays the line to\b|\bspeaks the line\b|\bsays (?:her|his|their) line\b", re.I)
 
 
+def posture_holds(specs: list[dict[str, Any]], subjects_order: list[str], first_move: Iterable[str],
+                  labels: dict[str, str]) -> list[str]:
+    """"<label> stays <posture>" for each on-screen person whose posture is one value across the chunk, who does
+    not move in it and whose posture no shot declares changing."""
+    out: list[str] = []
+    first_move = set(first_move)
+    postures: dict[str, set[str]] = {}
+    changed: set[str] = set()
+    for spec in specs:
+        # a posture change the contract declares in any shot of the chunk (姿=Diego=站→跪地) is never a whole-chunk
+        # hold, even when the start state carries no posture for him (Mac line L03 E01 VU-003: "Diego stays
+        # kneeling" in every shot while a knee strike drops him to his knees)
+        for cid, change in (((spec.get("continuity") or {}).get("posture_changes") or {}).items()):
+            if isinstance(change, dict) and change.get("from") != change.get("to"):
+                changed.add(str(cid))
+        st = (spec.get("continuity") or {}).get("state") or {}
+        for side in ("start", "end"):
+            for cid, row in ((st.get(side) or {}).get("people") or {}).items():
+                if row.get("posture"):
+                    postures.setdefault(cid, set()).add(row["posture"])
+    homes_zh = {str(cid): str((row or {}).get("where") or "") for spec in specs
+                for cid, row in (((spec.get("continuity") or {}).get("people") or {}).items()) if isinstance(row, dict)}
+    for cid in subjects_order:
+        if len(postures.get(cid, set())) == 1 and cid not in first_move and cid not in changed:
+            posture = next(iter(postures[cid]))
+            if posture == "leaning" and "靠" in homes_zh.get(cid, "") and not re.search(
+                    r"靠(?:着|在|墙|柱|椅背|枕|引枕|门框|榻背|床头)|倚", homes_zh.get(cid, "")):
+                continue  # 靠门 / 最靠里 is a place (near the door, innermost), not a lean
+            out.append(f"{labels[cid]} stays {posture}")
+    return out
+
+
 def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, Any],
                 crossmodal_rows: list[dict[str, Any]]) -> tuple[str, dict[str, Any]]:
     """The SCENE_CHUNK prompt of one compiled chunk unit (official reference format, several shots, one voice per
@@ -1432,22 +1464,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                                                                    .get("end") or {}).get("set") or {}).get(key)
                            != value), len(specs))
             cp.holds.append(f"the {door} is {value} until Shot {opened}, then {end_set.get(key)} to the end")
-    postures: dict[str, set[str]] = {}
-    for spec in specs:
-        st = (spec.get("continuity") or {}).get("state") or {}
-        for side in ("start", "end"):
-            for cid, row in ((st.get(side) or {}).get("people") or {}).items():
-                if row.get("posture"):
-                    postures.setdefault(cid, set()).add(row["posture"])
-    homes_zh = {str(cid): str((row or {}).get("where") or "") for spec in specs
-                for cid, row in (((spec.get("continuity") or {}).get("people") or {}).items()) if isinstance(row, dict)}
-    for cid in subjects_order:
-        if len(postures.get(cid, set())) == 1 and cid not in first_move:
-            posture = next(iter(postures[cid]))
-            if posture == "leaning" and "靠" in homes_zh.get(cid, "") and not re.search(
-                    r"靠(?:着|在|墙|柱|椅背|枕|引枕|门框|榻背|床头)|倚", homes_zh.get(cid, "")):
-                continue  # 靠门 / 最靠里 is a place (near the door, innermost), not a lean
-            cp.holds.append(f"{labels[cid]} stays {posture}")
+    cp.holds.extend(posture_holds(specs, subjects_order, first_move, labels))
     # the chunk's props, described once with where they are (CONTINUITY_V1 ledger), and the general object rule
     def _label_of(cid: str) -> str:
         if cid in labels:

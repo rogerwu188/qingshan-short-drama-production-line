@@ -184,3 +184,17 @@ class DirectorPushTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeclaredPostureChangeIsNoHold(unittest.TestCase):
+    """Mac line L03 E01 VU-003 (2026-12-08): 姿=Diego=站→跪地 with no start posture for him rendered "Diego stays
+    kneeling" for the whole chunk while a knee strike drops him to his knees."""
+
+    def test_changer_gets_no_hold(self):
+        specs = [{"continuity": {"people": {"D": {"where": "贴在她右肩后半步"}, "G": {"where": "站在桌边"}},
+                                 "posture_changes": {"D": {"from": "standing", "to": "kneeling"}},
+                                 "state": {"start": {"people": {"D": {"posture": ""}, "G": {"posture": "standing"}}},
+                                           "end": {"people": {"D": {"posture": "kneeling"},
+                                                              "G": {"posture": "standing"}}}}}}]
+        holds = hc.posture_holds(specs, ["D", "G"], set(), {"D": "Diego", "G": "Graziana"})
+        self.assertEqual(holds, ["Graziana stays standing"])
