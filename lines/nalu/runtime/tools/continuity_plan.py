@@ -74,6 +74,28 @@ DOOR_CLOSE = re.compile(r"关上[^，。；]{0,4}门|关门|带上门|门[^，�
 HANDLING = re.compile(r"塞|握着|握住|拿着|拿起|举着|举起|攥|捧着|翻过|收进|夹着|抱着|揣|按着")
 GAZE_SPLIT = re.compile(r"\s*[;；,，]\s*")
 PROP_KEYS = {"物", "道具", "props"}
+#: PRESENCE_V1 (Mac test line L01 E01 S02, 2026-12-08: 商余烬 collapsed into a small black dragon -- `姿=商余烬=倒地
+#: （原形）` -- and the next three shots still framed the man, backfilled him as 凌瑶's over-the-shoulder listener and
+#: kept him "walking away"; the keyframe drew the man AND the dragon).  A `姿=` value can end a character's presence
+#: in the scene: from the NEXT shot on his human form is gone (exit / transformed) or present but inert (dead /
+#: carried: in frame only when an action names him, never a listener).  The change shot itself still shows it.
+#: Order matters: 恢复人形 is a return, 恢复原形 / 不再是人形 a transformation.
+PRESENCE_BACK_FORM = re.compile(r"(?:恢复|化回|变回)(?:成)?人形")
+PRESENCE_STATES = (
+    ("transformed", re.compile(r"原形|兽形|本体|不再是人形|化形|化为|化成|化作|变成|变身|化身")),
+    ("exit", re.compile(r"离场|退场|下场|出画|离开|走远|走出画|不在场|消失")),
+    ("dead", re.compile(r"^死$|死了|已死|死去|身亡|断气|咽气|毙命|尸体")),
+    ("carried", re.compile(r"被[^，。；;]{0,4}(?:抱|背|扛|拎|提|抬|拖|收|揣)")),
+    ("present", re.compile(r"入场|回来|回到|返回|重新出现|在场")),
+)
+#: a bare posture word (站 / 坐着 / 起身): it changes the posture, the @站位 position stays
+BARE_POSTURE = re.compile(r"[站坐立跪躺蹲倚靠走跑][着立下起]?|起身|站起|坐下|跪下|躺下")
+#: states in which the character's human form is not in the scene (dropped from cast, presence, listeners)
+PRESENCE_GONE = {"transformed", "exit"}
+#: states in which the character is in the scene but never a listener / addressee (a body, someone being carried)
+PRESENCE_INERT = {"dead", "carried"}
+#: an addressee / listener that is not a person: speaking to oneself, to nobody
+SELF_ADDRESS = re.compile(r"自己|自语|自言自语|独白|无人|没人|空气")
 
 
 # =========================================================================== parsing
@@ -129,6 +151,14 @@ def posture_of(text: str) -> str:
     return ""
 
 
+def declared_posture(value: str) -> str:
+    """The posture a ``姿=`` value states: a posture word (站 / 坐着), else a posture-change verb (起身走到门边)."""
+    found = posture_of(value)
+    if found:
+        return found
+    return next((posture for pattern, posture in POSTURE_CHANGE if pattern.search(str(value or ""))), "")
+
+
 def parse_blocking(body: str) -> dict[str, Any]:
     """``@站位`` body -> {people: {label: text}, props: [...], set: {key: text}}."""
     out: dict[str, Any] = {"people": {}, "props": [], "set": {}}
@@ -157,6 +187,63 @@ def parse_flow(body: str) -> dict[str, str]:
         if field:
             out[field] = "；".join(x for x in (out.get(field), value) if x)
     return out
+
+
+def presence_of(value: str) -> str:
+    """The presence state a ``姿=`` value declares (``transformed`` / ``exit`` / ``dead`` / ``carried`` /
+    ``present``), else '' (an ordinary posture: 站 / 坐 / 弯腰)."""
+    value = _clean(value)
+    if not value:
+        return ""
+    if PRESENCE_BACK_FORM.search(value):
+        return "present"
+    for state, pattern in PRESENCE_STATES:
+        if pattern.search(value):
+            return state
+    return ""
+
+
+def posture_pairs(text: str, resolve: Callable[[str], str]) -> list[tuple[str, str]]:
+    """``姿=凌瑶=侧身;商余烬=倒地（原形）`` (the flow's posture field) -> [(character id, value)]."""
+    out: list[tuple[str, str]] = []
+    for part in re.split(r"\s*[;；,，]\s*", str(text or "")):
+        who, sep, value = part.partition("=")
+        if not sep:
+            who, sep, value = part.partition("：")
+        cid = resolve(who.strip()) if sep else ""
+        if cid and _clean(value):
+            out.append((cid, _clean(value)))
+    return out
+
+
+def presence_timeline(shots: list[dict[str, Any]], resolve: Callable[[str], str],
+                      offscreen: Callable[[str], bool] | None = None) -> list[dict[str, dict[str, str]]]:
+    """PRESENCE_V1: for each shot, ``{character id: {state, value, since}}`` of everyone whose presence changed
+    BEFORE that shot (a change written on shot i applies from shot i + 1; ``present`` clears it).  An on-screen
+    line by a character who had exited brings him back (he walked in again)."""
+    states: dict[str, dict[str, str]] = {}
+    out: list[dict[str, dict[str, str]]] = []
+    for index, sh in enumerate(shots):
+        speaker = sh.get("speaker") or ""
+        if sh.get("kind") == "dialogue" and (states.get(speaker) or {}).get("state") == "exit" \
+                and not (offscreen and offscreen(sh.get("paren") or "")):
+            states.pop(speaker, None)
+        out.append({cid: dict(row) for cid, row in states.items()})
+        for cid, value in posture_pairs((sh.get("flow") or {}).get("posture", ""), resolve):
+            state = presence_of(value)
+            if state == "present":
+                states.pop(cid, None)
+            elif state:
+                states[cid] = {"state": state, "value": value, "since": str(index)}
+    return out
+
+
+def gone_ids(states: dict[str, dict[str, str]]) -> set[str]:
+    return {cid for cid, row in (states or {}).items() if row.get("state") in PRESENCE_GONE}
+
+
+def inert_ids(states: dict[str, dict[str, str]]) -> set[str]:
+    return {cid for cid, row in (states or {}).items() if row.get("state") in PRESENCE_INERT}
 
 
 def parse_key(body: str) -> dict[str, str]:
@@ -316,6 +403,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
     if scene_index > 0 and not bridge:
         warnings.append(f"SCENE_BRIDGE_MISSING:{num}")
     on_stage = set(people)
+    # PRESENCE_V1: who has left / changed form before each shot (the compiler already keeps them out of the cast)
+    timeline = presence_timeline([sh for sh, _ in pairs], ctx.resolve)
     prev_exit = ""
     prev_exit_en = ""
     prev_shot = ""
@@ -330,6 +419,10 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                                                                                        flow.get("out", "")])
         line = _clean(sh.get("line"))
         speaker = sh.get("speaker") or ""
+        gone = gone_ids(timeline[index])
+        for cid in gone & on_stage:
+            on_stage.discard(cid)
+            warnings.append(f"PRESENCE_ENDED:{sid}:{cid}:{timeline[index][cid]['state']}")
         # ---- entrances: someone on screen who was not on stage needs an entrance shown in this shot
         entrance: list[str] = []
         for cid in visible:
@@ -343,13 +436,17 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         start_people = {cid: dict(people.get(cid) or {}) for cid in visible}
         # ---- posture: explicit 姿=阿拾=站, else a posture verb in this shot's own action / exit
         changes: dict[str, tuple[str, str]] = {}
-        for part in re.split(r"\s*[;；,，]\s*", flow.get("posture", "")):
-            who, sep, value = part.partition("=")
-            if not sep:
-                who, sep, value = part.partition("：")
-            cid = ctx.resolve(who.strip()) if sep else ""
-            if cid and posture_of(value):
-                changes[cid] = ((people.get(cid) or {}).get("posture", ""), posture_of(value))
+        moved: dict[str, str] = {}  # PRESENCE_V1: the writer's new state replaces the scene-start where next shot
+        for cid, value in posture_pairs(flow.get("posture", ""), ctx.resolve):
+            if declared_posture(value):
+                changes[cid] = ((people.get(cid) or {}).get("posture", ""), declared_posture(value))
+            # the scene-start where is replaced only when it is now false: a body / someone carried, or a
+            # described posture that contradicts it (坐在案左 -> 起身走到门边); 单膝跪 / 站定 keep the position
+            old_posture = posture_of((people.get(cid) or {}).get("where", ""))
+            if presence_of(value) in PRESENCE_INERT or (
+                    not BARE_POSTURE.fullmatch(value) and declared_posture(value) and old_posture
+                    and declared_posture(value) != old_posture):
+                moved[cid] = value
         subject = (spec.get("action") or {}).get("subject_id") or speaker
         for pattern, posture in POSTURE_CHANGE:
             if subject and subject not in changes and pattern.search(texts):
@@ -464,7 +561,7 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                               "posture": (people.get(cid) or {}).get("posture", ""),
                               **({"where_en": _english(ctx, "blocking", (people.get(cid) or {}).get("where", ""), sid)}
                                  if (people.get(cid) or {}).get("where") else {})}
-                        for cid in sorted(on_stage | set(visible))},
+                        for cid in sorted((on_stage | set(visible)) - gone)},
         }
         if index == 0:
             block["master"] = len([c for c in people if c in present_ids]) >= 2 and \
@@ -521,7 +618,10 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         refs = spec.get("props") or []
         for ref in refs:
             state = start_props.get(ref.get("prop_id")) or props.get(ref.get("prop_id"))
-            if state and state.get("holder"):
+            if state and state.get("holder") in gone:  # its holder has left / changed form: nobody holds it
+                ref.pop("owner_id", None)
+                ref.pop("owner_name", None)
+            elif state and state.get("holder"):
                 ref.update(owner_id=state["holder"], owner_name=ctx.name(state["holder"]),
                            **({"hand": state["hand"]} if state.get("hand") else {}))
             elif state and state.get("place"):
@@ -542,6 +642,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         spec["props"] = refs
         for cid in entrance:  # the newcomer is on stage from here on (standing unless an action changes it)
             people.setdefault(cid, {"where": "", "posture": "standing"})
+        for cid, value in moved.items():  # the handoff: the next shot starts from the declared state, not @站位
+            people.setdefault(cid, {"where": "", "posture": ""})["where"] = value
         prev_exit, prev_exit_en, prev_shot = exit_zh, exit_en, sid
         if speaker:
             prev_speaker = speaker
@@ -551,8 +653,13 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
     for sh, shot in pairs:
         if sh["kind"] != "dialogue":
             continue
-        pair = {sh.get("speaker"), (shot.get("prompt_spec") or {}).get("role_semantic_disambiguation", {})
-                .get("dialogue_listener_id")}
+        listener_id = (shot.get("prompt_spec") or {}).get("role_semantic_disambiguation", {}).get("dialogue_listener_id")
+        if not listener_id:  # PRESENCE_V1: a line to oneself / a creature / an object is no exchange
+            if run:
+                runs.append(run)
+                run = []
+            continue
+        pair = {sh.get("speaker"), listener_id}
         if run and pair != run[-1]["pair"]:
             runs.append(run)
             run = []

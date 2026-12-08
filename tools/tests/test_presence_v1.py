@@ -1,0 +1,178 @@
+"""PRESENCE_V1 (Mac test line L01 E01 S02, 2026-12-08): a character's presence / form changes mid-scene.
+
+商余烬 collapses and becomes a small black dragon (`姿=商余烬=倒地（原形）`); 凌瑶 lifts the dragon and tucks it into her
+sleeve.  The compiler kept the human 商余烬 in the next three shots' cast, backfilled him as 凌瑶's over-the-shoulder
+listener and kept his scene-start `where=背对凌瑶，往荒原外走`; the keyframe drew the man and the dragon.  From the
+shot after the change a gone character (exit / transformed) is out of the cast, the room presence, the listener
+backfill and the interaction target; an inert one (dead / carried) is never a listener; a line to a creature, an
+object or oneself gets no human listener.
+"""
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+for p in (ROOT / "lines" / "nalu" / "runtime" / "tools", ROOT / "tools", ROOT):
+    sys.path.insert(0, str(p))
+
+import continuity_plan as cp  # noqa: E402
+import screenplay_compile as spc  # noqa: E402
+
+FIXTURE = Path(__file__).parent / "fixtures" / "screenplay_presence_l01" / "E01_S02_SCREENPLAY.md"
+
+# the L01 cast / props rows the S02 excerpt needs (E01_CAST_PROPS.yaml, trimmed)
+CAST_PROPS = {
+    "episode": "E01", "dialogue_language": "zh",
+    "cast": [{"id": "CHAR-LINGYAO", "name": "凌瑶", "english_name": "Ling Yao", "gender": "女"},
+             {"id": "CHAR-SHANGYUJIN", "name": "商余烬", "english_name": "Shang Yujin", "gender": "男"}],
+    "props": [{"id": "PROP-DUANYU", "name": "断裂旧玉", "owner": "CHAR-SHANGYUJIN", "hand": "腰带",
+               "description": "半枚断裂的旧玉", "description_en": "half of a broken old jade"},
+              {"id": "PROP-BLACK-JIAOLONG", "name": "小黑蛟龙",
+               "aliases": ["小蛟龙", "蛟龙", "黑蛟龙", "黑色的小蛟龙", "黑色小蛟龙"],
+               "owner": "CHAR-SHANGYUJIN", "hand": "地面", "kind": "CREATURE",
+               "description": "商余烬的黑色蛟龙原形，负伤昏迷",
+               "description_en": "Shang Yujin in his small black dragon form, wounded and unconscious"}],
+    "locations": [{"id": "LOC-MOJIE-WASTELAND", "name": "魔界乱石荒原", "description": "碎石荒原",
+                   "description_en": "a stony wasteland"}],
+}
+LY, SY, DRAGON = "CHAR-LINGYAO", "CHAR-SHANGYUJIN", "PROP-BLACK-JIAOLONG"
+
+
+def compile_(script: str, cast_props: dict | None = None) -> dict:
+    return spc.compile_screenplay(spc.parse(script), cast_props or CAST_PROPS, {}, {}, episode="E01",
+                                  translations=None, en_fallback=True)
+
+
+def shots_of(out: dict) -> dict[str, dict]:
+    return {s["shot_id"]: s for s in out["contract"]["shots"]}
+
+
+def cast_ids(shot: dict) -> list[str]:
+    return [r["character_id"] for r in shot["prompt_spec"].get("cast") or []]
+
+
+def listener(shot: dict) -> str:
+    return (shot["prompt_spec"].get("role_semantic_disambiguation") or {}).get("dialogue_listener_id") or ""
+
+
+class L01DragonTransformation(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.out = compile_(FIXTURE.read_text(encoding="utf-8"))
+        cls.shots = shots_of(cls.out)
+
+    def test_change_shot_still_shows_him(self) -> None:
+        self.assertIn(SY, cast_ids(self.shots["E01-S02-03"]))  # the collapse itself is on screen
+
+    def test_human_form_gone_after_the_change(self) -> None:
+        for sid in ("E01-S02-04", "E01-S02-05", "E01-S02-06"):
+            shot = self.shots[sid]
+            self.assertEqual(cast_ids(shot), [LY], sid)
+            cont = shot["prompt_spec"]["continuity"]
+            self.assertNotIn(SY, cont["people"], sid)
+            self.assertNotIn(SY, cont["present"], sid)  # SCENE_CHUNK room presence: no face reference for him
+            self.assertNotIn("往荒原外走", str(cont), sid)
+
+    def test_no_backfilled_listener_for_lines_to_the_dragon(self) -> None:
+        for sid in ("E01-S02-05", "E01-S02-06"):
+            self.assertEqual(listener(self.shots[sid]), "", sid)
+            faces = [r["face_visibility"] for r in self.shots[sid]["prompt_spec"]["cast"]]
+            self.assertNotIn("BACK_AND_SHOULDERS_ONLY", faces, sid)
+
+    def test_dragon_is_a_creature_prop_nobody_human_holds(self) -> None:
+        for sid in ("E01-S02-04", "E01-S02-05"):
+            refs = {p["prop_id"]: p for p in self.shots[sid]["prompt_spec"]["props"]}
+            self.assertIn(DRAGON, refs, sid)
+            self.assertNotEqual(refs[DRAGON].get("owner_id"), SY, sid)
+        action = self.shots["E01-S02-04"]["prompt_spec"]["action"]
+        self.assertNotEqual(action.get("target_entity_id"), SY)  # grabbing the dragon is not touching the man
+
+    def test_report_and_directing_note(self) -> None:
+        rows = self.out["report"]["presence_changes"]
+        self.assertEqual([(r["shot_id"], r["character_id"], r["state"]) for r in rows],
+                         [("E01-S02-04", SY, "transformed")])
+        self.assertIn("在场变化：商余烬 自 E01-S02-04 起不再以人形在场", self.out["directing_md"])
+
+    def test_monologue_lines_are_no_exchange(self) -> None:
+        self.assertFalse([w for w in self.out["report"]["warnings"] if w.startswith("EXCHANGE_NO_LISTENER")])
+
+    def test_before_the_change_the_exchange_is_unchanged(self) -> None:
+        self.assertEqual(listener(self.shots["E01-S02-01"]), LY)
+        self.assertEqual(listener(self.shots["E01-S02-02"]), SY)
+
+
+SCENE = """
+## S01 魔界乱石荒原 · 暮 · 青灰
+@站位 凌瑶=坐在石上 | 商余烬=站在她对面 | 物=断裂旧玉@商余烬.腰带
+商余烬（对凌瑶）：我走了。
+@接 入=商余烬转身 | 出=商余烬走出画面 | 姿=商余烬={state}
+凌瑶（冷）：走得倒快。
+@接 入=凌瑶看着空地 | 出=凌瑶收回目光
+"""
+
+
+class PresenceStates(unittest.TestCase):
+    def test_presence_of(self) -> None:
+        for value, state in (("倒地（原形）", "transformed"), ("不再是人形", "transformed"), ("化为黑雾", "transformed"),
+                             ("恢复人形", "present"), ("离场", "exit"), ("出画", "exit"), ("断气", "dead"),
+                             ("被凌瑶抱走", "carried"), ("回来", "present"), ("站", ""), ("弯腰站立", ""),
+                             ("单膝跪", "")):
+            self.assertEqual(cp.presence_of(value), state, value)
+
+    def test_exit_drops_backfill(self) -> None:
+        out = compile_(SCENE.format(state="离场"))
+        shot = shots_of(out)["E01-S01-02"]
+        self.assertEqual(cast_ids(shot), [LY])
+        self.assertEqual(listener(shot), "")
+
+    def test_without_presence_change_backfill_is_kept(self) -> None:
+        out = compile_(SCENE.format(state="站"))
+        shot = shots_of(out)["E01-S01-02"]
+        self.assertEqual(listener(shot), SY)
+        self.assertIn(SY, cast_ids(shot))
+
+    def test_dead_is_never_a_listener(self) -> None:
+        out = compile_(SCENE.format(state="断气"))
+        shot = shots_of(out)["E01-S01-02"]
+        self.assertEqual(listener(shot), "")
+        self.assertNotIn(SY, cast_ids(shot))
+
+    def test_on_screen_line_brings_an_exited_character_back(self) -> None:
+        script = SCENE.format(state="离场") + "商余烬（对凌瑶）：我又回来了。\n@接 入=商余烬走回来 | 出=商余烬站定\n"
+        shot = shots_of(compile_(script))["E01-S01-03"]
+        self.assertIn(SY, cast_ids(shot))
+
+    def test_talking_to_oneself_gets_no_listener(self) -> None:
+        script = SCENE.format(state="站").replace("凌瑶（冷）", "凌瑶（自言自语）")
+        shot = shots_of(compile_(script))["E01-S01-02"]
+        self.assertEqual(listener(shot), "")
+
+    def test_listener_note_without_parentheses_keeps_backfill(self) -> None:
+        # a normal 听= note that only names a prop (满桌人把刀推开) is a reaction, not "nobody listens"
+        script = SCENE.format(state="站").replace(
+            "凌瑶（冷）：走得倒快。", "凌瑶（冷）：走得倒快。\n@演 要=赶人 | 听=他腰间的断裂旧玉晃了一下")
+        shot = shots_of(compile_(script))["E01-S01-02"]
+        self.assertEqual(listener(shot), SY)
+
+
+class WhereHandoff(unittest.TestCase):
+    SCRIPT = """
+## S01 暗室 · 夜 · 油灯
+@站位 凌瑶=坐在案左矮凳上 | 商余烬=单膝跪在门边 | 物=断裂旧玉@商余烬.腰带
+凌瑶（对商余烬）：起来。
+@接 入=凌瑶抬手 | 出=凌瑶起身走到门边 | 姿=凌瑶=起身走到门边;商余烬=单膝跪
+商余烬（对凌瑶）：不起。
+@接 入=商余烬低头 | 出=商余烬按住腰带
+"""
+
+    def test_contradicted_where_is_replaced_and_bare_posture_keeps_position(self) -> None:
+        people = shots_of(compile_(self.SCRIPT))["E01-S01-02"]["prompt_spec"]["continuity"]["people"]
+        self.assertEqual(people[LY]["where"], "起身走到门边")
+        self.assertEqual(people[LY]["posture"], "standing")
+        self.assertEqual(people[SY]["where"], "单膝跪在门边")
+
+
+if __name__ == "__main__":
+    unittest.main()
