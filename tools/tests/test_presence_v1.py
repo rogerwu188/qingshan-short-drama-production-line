@@ -215,3 +215,29 @@ class WhereHandoff(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InteractionStaysWithItsSpeaker(unittest.TestCase):
+    """Mac line L01 E01 S03 (2026-12-08): 瘦面魔修 tugs the sleeve right after his own line; the interaction moved
+    onto the other man's next line and became that speaker's business."""
+
+    SCRIPT = """
+## S01 魔界乱石荒原 · 夜 · 油灯
+@站位 凌瑶=坐着 | 商余烬=坐在她对面
+凌瑶（对商余烬）：东西在谁手上？
+凌瑶把商余烬的左袖朝桌沿拽了一下。
+@接 入=凌瑶伸手 | 出=凌瑶拽住袖子
+商余烬（对凌瑶）：有命再问。
+@接 入=商余烬抽手 | 出=商余烬坐直
+"""
+
+    def test_action_stays_on_the_actor_s_own_line(self):
+        shots = shots_of(compile_(self.SCRIPT))
+        self.assertIn("拽", shots["E01-S01-01"]["prompt_spec"]["action"]["primary_action"])
+        self.assertEqual(shots["E01-S01-01"]["prompt_spec"]["action"]["subject_id"], LY)
+        self.assertNotIn("拽", shots["E01-S01-02"]["prompt_spec"]["action"]["primary_action"])
+
+    def test_translation_request_carries_the_names(self):
+        out = spc.compile_screenplay(spc.parse(self.SCRIPT), CAST_PROPS, {}, {}, episode="E01", translations=None,
+                                     en_fallback=False)
+        self.assertEqual(out["en_request"]["names"], {"凌瑶": "Ling Yao", "商余烬": "Shang Yujin"})

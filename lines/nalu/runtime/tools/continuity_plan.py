@@ -338,16 +338,39 @@ class Ctx:
         self.prop_rows = prop_rows
 
     def prop_id(self, name: str) -> str:
+        """An exact name / alias first, else the prop whose name overlaps the longest (Mac line L01 E01 S03:
+        「黑陶酒碗」 resolved to 凌瑶's 「酒碗」 because the substring test came first)."""
         name = _clean(name)
+        if not name:
+            return ""
+        best, best_len = "", 0
         for pid, row in self.prop_rows.items():
             names = [_clean(row.get("name"))] + [_clean(a) for a in row.get("aliases") or []]
-            if name and any(n and (n == name or n in name or name in n) for n in names):
+            if name in names:
                 return pid
-        return ""
+            for n in names:
+                if n and (n in name or name in n) and len(n) > best_len:
+                    best, best_len = pid, len(n)
+        return best
 
     def prop_names(self, pid: str) -> list[str]:
         row = self.prop_rows.get(pid) or {}
         return [n for n in [_clean(row.get("name"))] + [_clean(a) for a in row.get("aliases") or []] if n]
+
+
+def props_named_in(text: str, prop_rows: dict[str, dict[str, Any]]) -> list[str]:
+    """Prop ids named in ``text``, longest name first with its span masked, so 「黑陶酒碗」 never also names 「酒碗」."""
+    labels = sorted(((n, pid) for pid, row in prop_rows.items()
+                     for n in [_clean(row.get("name"))] + [_clean(a) for a in row.get("aliases") or []] if n),
+                    key=lambda x: -len(x[0]))
+    text = str(text or "")
+    found: list[str] = []
+    for label, pid in labels:
+        if label in text:
+            text = text.replace(label, "\0" * len(label))
+            if pid not in found:
+                found.append(pid)
+    return [pid for pid in prop_rows if pid in found]
 
 
 def _place_state(ctx: Ctx, row: dict[str, str], where: str) -> dict[str, str]:
@@ -487,9 +510,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         named: list[str] = []
         blob = " ".join([line, texts] + [_clean(r.get("text")) for r in (sh.get("reactions") or [])
                                          + (sh.get("lead_in") or [])])
-        for pid in ctx.prop_rows:
-            if any(n in blob for n in ctx.prop_names(pid)):
-                named.append(pid)
+        for pid in props_named_in(blob, ctx.prop_rows):
+            named.append(pid)
         for row in parse_prop_states(flow.get("props", "")):
             pid = ctx.prop_id(row["name"])
             if pid and pid not in named:
