@@ -295,7 +295,8 @@ def visible_performance_rows(action: Any, who: str, listener: str = "") -> list[
         text = visible_only(str(rows.get(key) or "").replace("{listener}", other).replace("{who}", who))
         if not text or CJK.search(text) or any(_same_words(text, t) for _, t in out):
             continue
-        out.append((key, text[:1].lower() + text[1:] if not text[:2].isupper() else text))
+        keep = text[:2].isupper() or any(n and text.startswith(n) for n in (who, listener))  # never "ling Yao"
+        out.append((key, text if keep else text[:1].lower() + text[1:]))
     return out
 
 

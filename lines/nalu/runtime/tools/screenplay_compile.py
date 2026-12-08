@@ -2026,6 +2026,13 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 warnings.append(f"OBJECT_UNREGISTERED:{shot_id}:{noun}")
             speaking = sh["kind"] == "dialogue"
             speaker = sh.get("speaker") or ""
+            for a in sh["actions"] if sh["kind"] != "dialogue" else []:
+                # a silent action shot since their last line ends that line's carried exit pose (Mac line L01 VU-019:
+                # the silent dragon pickup); a speaker's own lead-in business in a dialogue shot keeps the carry
+                if not a.get("inline"):
+                    for cid in [a.get("subject")] + list(a.get("participants") or []):
+                        if cid:
+                            curve.acted(cid)
             paren = sh.get("paren") or ""
             # a transformed speaker (the dragon still talks) is a voice, not his human face
             offscreen_speaker = speaking and (_offscreen(paren) or speaker in absent)
