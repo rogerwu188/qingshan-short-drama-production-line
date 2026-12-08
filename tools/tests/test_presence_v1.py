@@ -102,6 +102,17 @@ class L01DragonTransformation(unittest.TestCase):
         self.assertEqual(self.shots["E01-S02-04"]["prompt_spec"]["continuity"]["state"]["start"]["props"][DRAGON],
                          {"place": "地面"})
 
+    def test_change_shot_starts_from_its_own_entry(self) -> None:
+        # E01_CODE_BLOCKER (S02-03): the entry is 玄衣还在往下塌, the start state said 往荒原外走 + dragon on the ground
+        cont = self.shots["E01-S02-03"]["prompt_spec"]["continuity"]
+        start = cont["state"]["start"]
+        self.assertEqual(start["people"][SY]["where"], "")
+        self.assertNotIn(DRAGON, start["props"])  # the dragon appears during the shot
+        self.assertEqual(cont["state"]["end"]["props"][DRAGON], {"place": "地面"})
+        self.assertNotIn(SY, cont["state"]["end"]["people"])  # at the end he is the dragon, not a walking man
+        self.assertEqual(cont["present"][SY]["where"], "")
+        self.assertFalse([t for t in cont["state"]["start_zh"] if "往荒原外走" in t or "蛟龙" in t])
+
     def test_pose_replaces_the_stale_pose_clause(self) -> None:
         # 原地站着，抱臂 + 姿=凌瑶=弯腰 (S02-04) -> 原地站着，弯腰 from S02-05
         self.assertEqual(self.shots["E01-S02-05"]["prompt_spec"]["continuity"]["people"][LY]["where"], "原地站着，弯腰")
