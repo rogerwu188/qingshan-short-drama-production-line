@@ -248,6 +248,34 @@ CLEAN_PICTURE_V2 = "Nothing is ever written anywhere in the picture: no subtitle
 #: "Nobody else appears" tail), a compact Never list.  The #352 clean-picture clauses all stay.
 LEAN_IDENTITY_V2 = ("Every face reference is the same person already in @Image1, never a second copy; each person "
                     "keeps their own face, hair and outfit to the last frame and never turns into another character.")
+
+
+def presence_change_rows(unit: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """PRESENCE_V1 (Mac line L01 E01 S02-03, 2026-12-08): the people who leave or change form during this unit
+    (``prompt_spec.continuity.presence_change``, written by continuity_plan on the change shot)."""
+    out: dict[str, dict[str, Any]] = {}
+    for spec in unit.get("ordered_prompt_specs") or [unit.get("prompt_spec") or {}]:
+        for cid, row in ((spec or {}).get("continuity") or {}).get("presence_change", {}).items():
+            if isinstance(row, dict):
+                out[str(cid)] = row
+    return out
+
+
+def presence_change_sentence(label: str, row: dict[str, Any]) -> str:
+    """The exception to "keeps their face, hair and outfit to the last frame" for someone who changes form or leaves
+    during the clip (a transformation needs the human form to go)."""
+    state = str(row.get("state") or "")
+    if state == "transformed":
+        becomes = str(row.get("becomes_en") or "").strip() or "another form"
+        return (f"Exception: {label} changes form during this clip exactly as the action describes -- the human body "
+                f"gives way to the {becomes}. {label}'s face, hair and outfit are kept only until that change; after "
+                f"it only the {becomes} is there, to the last frame, and {label}'s human form does not come back.")
+    if state == "exit":
+        return (f"Exception: {label} leaves the frame during this clip as the action describes and is not in the last "
+                "frame.")
+    return ""
+
+
 LEAN_CAMERA_STILL_V2 = ("Camera and set stay perfectly still on a tripod, the people the same size as in @Image1; "
                         "only the people move.")
 
@@ -1112,6 +1140,11 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
     if stamped and people and any("'s face and body." in line or "'s face only" in line or "character sheet of one" in line
                                   for line in reference_lines):
         reference_lines.append(LEAN_IDENTITY_V2 if lean else IDENTITY_LOCK_V2)
+    changes = presence_change_rows(unit)
+    for s in subjects:  # PRESENCE_V1: the identity lock's exception for whoever leaves / changes form in this clip
+        sentence = presence_change_sentence(s["label"], changes.get(s["entity_id"]) or {})
+        if sentence:
+            reference_lines.append(sentence)
     for index, row in enumerate(crossmodal_rows, 1):
         binding = f"{row['audio_slot']} is {row['provider_entity_label']}'s voice"
         # casting gender (2026-11-20, JA-01 E02 / 摄政王 E18: a woman on screen spoke with a man's voice): say whose
@@ -1168,7 +1201,9 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
         core = director_v2_population_core(total)
         multi = any(int(counts.get(s["entity_id"]) or 1) > 1 for s in subjects)
         once = "each as listed" if multi else ("exactly once" if total == 1 else "each exactly once")
-        if whole:
+        if whole and any(s["entity_id"] in presence_change_rows(unit) for s in subjects):
+            presence = "visible from the first frame; changes of form or exits as noted below"
+        elif whole:
             presence = ("visible from the first frame to the last" if total == 1 else
                         f"{'both' if total == 2 else 'all'} visible from the first frame to the last")
         elif ots_labels:
