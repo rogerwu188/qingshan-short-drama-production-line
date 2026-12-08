@@ -4378,6 +4378,17 @@ def s3_identity_redo_revisions(ctx: Any, locked: dict[str, Any] | None = None) -
     return out
 
 
+def s3_requirements_newer_than_s2(p: Any) -> str:
+    """'' when S2's editorial manifest is at least as new as the asset requirements, else the reason."""
+    try:
+        ar, ed = Path(p.asset_requirements), Path(p.editorial)
+        if ar.is_file() and ed.is_file() and ar.stat().st_mtime > ed.stat().st_mtime + 1:
+            return f"ASSET_REQUIREMENTS_NEWER_THAN_S2_MANIFEST:{ed.name}"
+    except (OSError, AttributeError, TypeError):
+        pass
+    return ""
+
+
 def stage_s3(ctx: Ctx) -> StageResult:
     """Identity cards, in ROUNDS.
 
@@ -4406,6 +4417,18 @@ def stage_s3(ctx: Ctx) -> StageResult:
         res.details["hint"] = inputs.get("required_action") or inputs.get("note")
         return res
 
+    # L03 E01 (2026-12-08): S3 rebuilt the unfinished requirements, but S2's editorial manifest (wardrobe bible ->
+    # the identity review's wardrobe expectations) was still the one compiled from the placeholders.  Requirements
+    # newer than that manifest = recompile S2 (free) before any card or review is built on it.
+    s2_refresh = s3_requirements_newer_than_s2(p)
+    if s2_refresh:
+        ctx.say(f"   S3: {s2_refresh} -> re-running the free S2 compile first")
+        s2 = stage_s2(ctx)
+        if s2.status != PASS:
+            res = StageResult(s2.status, episode_inputs=inputs, s2_refresh=s2_refresh)
+            res.steps = list(s2.steps or [])
+            res.blockers = ["S3_S2_REFRESH_FAILED", *list(s2.blockers or [])]
+            return res
     library = load_cross_episode_library(ctx.p.scope)
     already = locked_subjects(library)
     image_credits = int(((ctx.cost_plan.get("price_basis") or {}).get("image_credits_per_task")) or 11)

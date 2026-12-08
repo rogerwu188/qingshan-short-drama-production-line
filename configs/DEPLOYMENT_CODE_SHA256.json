@@ -929,7 +929,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "ff915accf7ae75a55c74b6e5bbe3c675383d4173e1188d55a7d91b7da142d9b4"
+      "sha256": "4a89a292838f3966117e82f8d124fdeb1bd8fa1a15b1deb5f292883abd158a0d"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1317,7 +1317,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/review_subthread.py",
-      "sha256": "340105a87fa97b5ceef38ac9836e7669c818a4cab6eafd41464cc04c58ffcb74"
+      "sha256": "36bf04f24e377e67cd6f0ea262eb72b3268401d6b86d9f5e1f7697646e79935b"
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_ad.py",
@@ -9893,7 +9893,7 @@
     },
     {
       "path": "tools/tests/test_s3_face_count_and_review_transport.py",
-      "sha256": "6d4fb16d44a598a8d89006069f0d75707fd0959995041a7ae2c890af8a287840"
+      "sha256": "29b6a7979f20b92c8ef514222d3b0e70a7f55d7b302fb8cca44530c4e570a343"
     },
     {
       "path": "tools/tests/test_s3_harvest_424_routing.py",

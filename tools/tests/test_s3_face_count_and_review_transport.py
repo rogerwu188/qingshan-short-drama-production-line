@@ -176,6 +176,20 @@ class AssetRequirementsReuseTests(unittest.TestCase):
                              ["SENTINEL_IN_REQUIREMENTS", "SENTINEL_IN_PROMPTS", "OVERLAY_NEWER_THAN_REQUIREMENTS"])
 
 
+class S2RefreshBeforeS3Tests(unittest.TestCase):
+    def test_requirements_newer_than_the_s2_manifest_need_a_recompile(self):
+        np_ = importlib.import_module("nalu_pipeline")
+        with tempfile.TemporaryDirectory() as d:
+            ar, ed = Path(d) / "asset_requirements.json", Path(d) / "E01_EDITORIAL_SEEDANCE_MANIFEST_V1.json"
+            ar.write_text("{}")
+            ed.write_text("{}")
+            p = SimpleNamespace(asset_requirements=ar, editorial=ed)
+            self.assertEqual(np_.s3_requirements_newer_than_s2(p), "")
+            past = time.time() - 600
+            os.utime(ed, (past, past))
+            self.assertTrue(np_.s3_requirements_newer_than_s2(p).startswith("ASSET_REQUIREMENTS_NEWER_THAN_S2"))
+
+
 class ReviewTransportTests(unittest.TestCase):
     def setUp(self):
         self.rs = importlib.import_module("review_subthread")
@@ -255,6 +269,16 @@ class ReviewTransportTests(unittest.TestCase):
         self.assertEqual([i["item_id"] for i in merged["items"]], ["CHAR-0", "CHAR-1"])
         self.assertEqual(merged["request_sha256"], hashlib.sha256(req.read_bytes()).hexdigest())
         self.assertIn("submit", run.call_args[0][0])
+
+    def test_413_counts_only_in_error_events(self):
+        log = self.base / "t.jsonl"
+        doc = {"type": "item.completed", "item": {"type": "command_execution",
+                                                   "aggregated_output": "| HTTP 413 Payload Too Large | docs |"}}
+        log.write_text(json.dumps(doc) + "\n")
+        self.assertFalse(self.rs.log_has_too_large_error(log))
+        err = {"type": "error", "message": "unexpected status 413 Payload Too Large: <!DOCTYPE html>"}
+        log.write_text(json.dumps(doc) + "\n" + json.dumps(err) + "\n")
+        self.assertTrue(self.rs.log_has_too_large_error(log))
 
     def test_hopsapi_413_page_is_recognised(self):
         self.assertTrue(self.rs.TOO_LARGE_RE.search('"message": "413 Payload Too Large: <!DOCTYPE html>"'))
