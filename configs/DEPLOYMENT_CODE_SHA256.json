@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2773,
+  "file_count": 2774,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -933,7 +933,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "c333937cae892e73b120b5407b63c289a7d85b7383cd604b3232f84536fe15d3"
+      "sha256": "66eaa61d4f51d88deaad41791d186d2a2a1c793b1515d242e513d66428bc1925"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -9998,6 +9998,10 @@
     {
       "path": "tools/tests/test_s7_av_e24_fixes.py",
       "sha256": "3ac25058c9275b15e42ce746fcd0b2f201f001b48b8411506a8afab0e473e315"
+    },
+    {
+      "path": "tools/tests/test_s7_bed_music_mode.py",
+      "sha256": "dec1f33dba427cce75f2f1532df5a9ffa04a83a41e8cc0de5dcf3da86b9d5c4f"
     },
     {
       "path": "tools/tests/test_s7_e27_jcut_music_level.py",
