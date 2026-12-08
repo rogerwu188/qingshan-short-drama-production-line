@@ -1,0 +1,58 @@
+series_id: NALU-SHEZHENGWANG
+premise: 女扮男装的病秧子摄政王苏长今，夜夜蒙面出手，一步步把自己送进战神陆惊野的网里
+engine: 把"体弱多病的摄政王"当"当夜最能打的蒙面人"来演：白天咳血退让，入夜摘刀封门
+protagonist_ids: [CHAR-SUCHANGJIN, CHAR-LUJINGYE]
+visual_culture_contract:
+  profile_id: SHESHENGWANG-WUXIA
+  decision_owner: WRITER_DIRECTOR
+  decision_basis: 竖屏 9:16 古代武侠，写实电影摄影，兵刃与布料质感统一
+  source_ref: SERIES_CARD.yaml
+  story_world: 东亚古代大庆王朝边城凉州
+  era_lock: EAST_ASIAN_PERIOD
+  production_design: 古代驿馆、将军府、别苑与街市，无现代物件
+  image_texture: 写实摄影，自然皮肤，夜戏靠灯笼与月色，刀剑有真实重量
+characters:
+  - id: CHAR-SUCHANGJIN
+    name: 苏长今
+    age: 18
+    want: 查清北冥刺客是谁的人，同时一刻也不把自己的脸交出去
+    fear: 面具在陆惊野面前落下来，大庆摄政王四个字和北冥血脉一起被人看清
+    voice: 句子短，话里带刺，越危险越慢条斯理；蒙面时刻意压成略哑的中性声线
+    verbal_habit: 先应下一句"好"，再把条件全推回去
+    voice_persona: 底色清亮冷润的年轻女声，蒙面时压低成略哑的中性声线，慢，尾音带一点讥诮的笑
+    voice_persona_en: a clear, cool young voice, pitched down to a hoarse near-neutral register behind the mask, slow, a thread of mockery in the tail of every sentence
+    signature_business: 动手前抬手在脑后按一下面具系结
+    signature_prop: 玉骨扇
+  - id: CHAR-LUJINGYE
+    name: 陆惊野
+    age: 21
+    want: 看清这张鬼面底下是谁，然后把人握在手里
+    fear: 又一次让别人从他手里溜走，而自己连名字都不知道
+    voice: 落字短，句子不解释，只下判断；声音越轻的时候越危险
+    verbal_habit: 把"无妨"两个字放在最不讲理的那句前面
+    voice_persona: 低沉冷硬的成年男声，气息稳，音量不高，字与字之间留的空比话多
+    voice_persona_en: a low, cold, hard adult male voice, steady breath, low volume, more silence between the words than words
+    signature_business: 说话时用箭尖或剑尖慢慢指向他要的东西
+    signature_prop: 黑漆长弓
+  - id: CHAR-SURAN
+    name: 苏然
+    age: 20
+    want: 把王爷带出去，一个都不留在驿馆里
+    fear: 自己护主护晚了，让王爷为她动手现身
+    voice: 明快利落，压低声音也不含糊；护主时急，得手后带一点俏利的锋芒
+    verbal_habit: 先答"是"，再把担心咽回去
+    voice_persona: 明快利落的年轻女声，压低时仍清楚，急起来气息短，稳下来字字带锋芒
+    voice_persona_en: a bright, brisk young female voice, still clear when hushed, short of breath when urgent, edged and pleased when she has the upper hand
+    signature_business: 动手前用拇指顶一下刀鞘
+    signature_prop: 痒痒粉纸包
+  - id: CHAR-LUOMING
+    name: 洛鸣
+    age: 24
+    want: 守住驿馆这口瓮，别让王爷亲手出手
+    fear: 在王爷面前办砸差事，被人当软脚虾
+    voice: 嗓音结实偏直，军旅口吻，干脆，不多说一个字
+    verbal_habit: 一句"属下明白"，什么也不问
+    voice_persona: 结实的年轻成年男声，直，硬，句尾干脆收住，不卖弄威风
+    voice_persona_en: a solid young adult male voice, blunt and hard, sentences snapped shut at the end, no swagger in it
+    signature_business: 回话时把剑往身侧一立
+    signature_prop: 佩剑

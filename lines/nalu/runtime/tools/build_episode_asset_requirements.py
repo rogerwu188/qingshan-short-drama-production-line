@@ -86,6 +86,7 @@ _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))  # nalu_p
 import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (env or auto-detect)
 import render_style as _render_style  # per-series live_action | anime
 import character_distinctness as _distinct  # face-structure contrast between characters (2026-11-19)
+import visual_culture_defaults as _vcd  # fill a writer card's missing S2 fields (2026-12-08)
 import argparse
 import hashlib
 import json
@@ -477,7 +478,13 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
 
     contract = load_json(contract_path)
     manifest = load_json(manifest_path)
-    vcc = contract["visual_culture_contract"]
+    # 2026-12-08 (Mac lines L02 / L03): a contract compiled before visual_culture_defaults (or hand-made) may lack
+    # palette_system / lighting_language / forbidden_influences / armor_tradition -- fill the blanks, never KeyError.
+    vcc, vcc_filled = _vcd.normalise(contract.get("visual_culture_contract"),
+                                     dialogue_language=contract.get("dialogue_language"))
+    if vcc_filled:
+        print("VISUAL_CULTURE_DEFAULTS_FILLED:" + ",".join(vcc_filled), file=sys.stderr)
+    contract["visual_culture_contract"] = vcc
     render_style = _render_style.resolve_runtime(episode, contract=contract)
     frame_aspect = _render_style.episode_aspect(episode)  # characters / props stay 9:16 references
     overlay = load_json(Path(args.overlay).resolve()) if args.overlay else {}
@@ -929,7 +936,15 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
                         "sentinel": AUTHORING + "SFX_TABLE"})
 
     # ---------------------------------------------------- reference_materials
-    binding = manifest["source_binding"]
+    binding = dict(manifest["source_binding"])
+    # 2026-12-08 (Mac line L03): a writer CAST_PROPS ``source:`` block without ``source_sha256`` (and possibly no
+    # author) -- the reference row hashes the chapter file itself instead of KeyError-ing
+    source_path = Path(str(binding.get("source_file") or ""))
+    if not binding.get("source_sha256"):
+        binding["source_sha256"] = sha256_file(source_path) if source_path.is_file() else ""
+    for key in ("work", "author"):
+        binding.setdefault(key, "")
+    binding.setdefault("primary_source_chapter", str((binding.get("source_chapters") or ["1"])[0]))
     source_kind = validate_execution_source(binding)
     slug = project_slug()
     chapter_stem = Path(binding["source_file"]).stem

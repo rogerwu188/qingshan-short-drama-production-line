@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2757,
+  "file_count": 2759,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -737,7 +737,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
-      "sha256": "c397e513ac8a06d6530591317d37e95c716a8cd7183fce48fa2aa67e87d56e5f"
+      "sha256": "e3914771522ec470cdf15ac70d4d8cd7a507fe3d98075cde5efea4056f0974d4"
     },
     {
       "path": "lines/nalu/runtime/tools/build_final_cut_speaker_map.py",
@@ -969,7 +969,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/opus_screenplay_writer.py",
-      "sha256": "f86751f358b29b9d9c17418cc3b80fd49385716003477b148909f50ed0d56699"
+      "sha256": "40ac33effc74bb9d424ebf7b1034338262cc2a86bac75732ad58cac0faca6563"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -1057,7 +1057,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/roan_series_source.py",
-      "sha256": "9ba98183ae057a0116e5008f3ffd79f9aef8ebaddf6c9e0e96543ee147d24eca"
+      "sha256": "e0b4e66b0c4d1c1c353604f6c4342e61dc5756f7668cdf8204ab623ea5c18ab2"
     },
     {
       "path": "lines/nalu/runtime/tools/roger_gate_acceptance.py",
@@ -1085,7 +1085,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "3fc473b1a846fbbe1ddbc95af13b5dde447fcd49f79abe27393c5037ce988fac"
+      "sha256": "0b5577b1af9f5b7e182f0918a3981cb391950670fc4182b597e300b2aa03f16c"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -1158,6 +1158,10 @@
     {
       "path": "lines/nalu/runtime/tools/video_q2_builder.py",
       "sha256": "b1cd054c6031d07e5b5d1d487ddd46049fd4658df43f54f0986895fe32714a7e"
+    },
+    {
+      "path": "lines/nalu/runtime/tools/visual_culture_defaults.py",
+      "sha256": "40caefd0c1d5df294a4d4a76c6eeb58b62f55d3866d74153ba12c0f51d047ec3"
     },
     {
       "path": "lines/nalu/runtime/tools/visual_review_policy.py",
@@ -7073,7 +7077,7 @@
     },
     {
       "path": "tools/stage_freshness.py",
-      "sha256": "86fd6ba725206839796a40b8dd8fd14112cf2ff5b4b9a65714f6feaf04bc281f"
+      "sha256": "b2c0a0a8724abcc7044c06e2abe310119e461713cf681975346511eecff37f66"
     },
     {
       "path": "tools/stage_time_ledger.py",
@@ -10534,6 +10538,10 @@
     {
       "path": "tools/tests/test_visual_culture_contract.py",
       "sha256": "a2f383c9f08c2486e323c4f04a5f1809da06eeaa86d8713278ee7ba56945581a"
+    },
+    {
+      "path": "tools/tests/test_visual_culture_defaults.py",
+      "sha256": "e0f9dd7c3f970710746de4e9de001ca16f2018fa6a1f94f9e23d92bccedda442"
     },
     {
       "path": "tools/tests/test_visual_qa_policy_wiring.py",

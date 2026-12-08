@@ -296,6 +296,7 @@ BIBLE_SYSTEM = """你是 NALU 竖屏真人短剧的总编剧（showrunner）。�
  "premise": "故事前提（3–4 句）：主角是谁、处境、想要什么、最大的对手和赌注",
  "world": "时代、城市/地点、主要反复使用的场景（3–5 个）",
  "tone": "基调",
+ "look": {{"era_lock": "CONTEMPORARY|EAST_ASIAN_PERIOD|AUTHORED_WORLD", "palette": "底色；点色；肤色（一句）", "lighting": "日景/夜景/室内的光从哪里来（一句）", "texture": "画面质感（一句）", "avoid": ["本剧绝不能出现的时代/文化/画风漂移（4–6 条）"]}},
  "arc": "全剧走向（4–6 句）：开局、第一阶段高潮、中段翻转、终局",
  "cast": [{{"name": "人物名", "role": "protagonist|love_interest|antagonist|ally|family|other", "plays": "male_lead|female_lead|male_second|female_second|supporting|", "age": "屏幕年龄数字（如 26）", "sex": "male|female", "identity": "身份与秘密", "want": "想要什么", "relation": "与主角的关系", "look": "外形一句", "voice": "声音画像一句"}}],
  "host_character": "主播本人演的人物名（主角）",
@@ -437,7 +438,14 @@ def chapter_text(e: dict[str, Any], product: dict[str, Any] | None) -> str:
 def bible_markdown(b: dict[str, Any], job: dict[str, Any]) -> str:
     L = [f"# 系列圣经《{b.get('title', '')}》（ROAN 无剧本订单，系统原创）", "",
          f"- 一句话：{b.get('logline', '')}", f"- 前提：{b.get('premise', '')}", f"- 世界：{b.get('world', '')}",
-         f"- 基调：{b.get('tone', '')}", f"- 全剧走向：{b.get('arc', '')}", "", "## 人物（全部成年）"]
+         f"- 基调：{b.get('tone', '')}", f"- 全剧走向：{b.get('arc', '')}"]
+    look = b.get("look") if isinstance(b.get("look"), dict) else {}
+    if look:  # the writer turns it into SERIES_CARD visual_culture_contract (palette / lighting / forbidden)
+        avoid = "；".join(str(a) for a in look.get("avoid") or [] if str(a).strip())
+        L.append(f"- 视觉（写进 SERIES_CARD visual_culture_contract）：era_lock {look.get('era_lock', '')}；"
+                 f"色彩 {look.get('palette', '')}；光线 {look.get('lighting', '')}；质感 {look.get('texture', '')}"
+                 + (f"；禁止 {avoid}" if avoid else ""))
+    L += ["", "## 人物（全部成年）"]
     for c in b.get("cast") or []:
         if isinstance(c, dict):
             L.append(f"- {c.get('name')}（{c.get('role', '')}{'，' + str(c.get('plays')) if c.get('plays') else ''}，"
@@ -573,7 +581,7 @@ def install(engine: Path, runtime: Path, job: dict[str, Any], bible: dict[str, A
         summary = f"{e.get('core_conflict', '')}；{e.get('main_event', '')}；结尾：{cl.get('open_question', '')}"
         syn[str(i)] = {"title": str(e.get("title") or "")[:40], "summary": summary[:400], "sha": ap._sha(text),
                        "chars": len(text)}
-    bible_view = {k: bible.get(k) for k in ("title", "logline", "premise", "world", "tone", "arc", "cast",
+    bible_view = {k: bible.get(k) for k in ("title", "logline", "premise", "world", "tone", "look", "arc", "cast",
                                             "host_character", "products", "foreshadowing", "cast_ages")}
     _write_json(work / BIBLE_JSON, {"schema": SCHEMA, "job_id": job.get("job_id"), "built_at": _now(),
                                     "model": model, "credits": round(credits, 2),

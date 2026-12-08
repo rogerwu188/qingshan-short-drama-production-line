@@ -2702,7 +2702,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         "dialogue_language": language,
         "pacing_policy": "SHORT_DRAMA_PACING_V1",
         "writer_selfcheck_seq29": {"enforced": True},
-        "visual_culture_contract": _visual_culture(series_card, cast_props),
+        "visual_culture_contract": _visual_culture(series_card, cast_props, language, warnings),
         "character_entities": entities,
         "protagonist_ids": [cid for cid in (series_card.get("protagonist_ids") or cast_props.get("protagonist_ids")
                                             or []) if cid in cast.rows] or ([entities[0]["character_id"]]
@@ -2990,19 +2990,39 @@ def persona_en(entities: list[dict[str, Any]], tr: "Translations") -> None:
             e["voice_persona_en"] = en
 
 
-def _visual_culture(series_card: dict[str, Any], cast_props: dict[str, Any]) -> dict[str, Any]:
+def _visual_culture(series_card: dict[str, Any], cast_props: dict[str, Any], language: str = "",
+                    warnings: list[str] | None = None) -> dict[str, Any]:
     given = cast_props.get("visual_culture_contract") or series_card.get("visual_culture_contract")
     if isinstance(given, dict) and given:
-        return {"schema": "qingshan.visual_culture_contract.v1", "status": "LOCKED", **given}
-    return {"schema": "qingshan.visual_culture_contract.v1", "status": "LOCKED",
-            "profile_id": _clean(series_card.get("profile_id")) or "SCREENPLAY_V1",
-            "decision_owner": "WRITER_DIRECTOR",
-            "decision_basis": _clean(series_card.get("premise")) or "series card",
-            "source_ref": "SERIES_CARD.yaml"}
+        out = {"schema": "qingshan.visual_culture_contract.v1", "status": "LOCKED", **given}
+    else:
+        out = {"schema": "qingshan.visual_culture_contract.v1", "status": "LOCKED",
+               "profile_id": _clean(series_card.get("profile_id")) or "SCREENPLAY_V1",
+               "decision_owner": "WRITER_DIRECTOR",
+               "decision_basis": _clean(series_card.get("premise")) or "series card",
+               "source_ref": "SERIES_CARD.yaml"}
+    # 2026-12-08 (Mac lines L02 / L03 S2 KeyError 'palette_system'): S2 reads palette_system / lighting_language /
+    # forbidden_influences / armor_tradition verbatim; a new series' card often names only the world.  Fill the blanks
+    # from the world's defaults (recorded on the contract as engine_defaults), never a gate.
+    try:
+        import visual_culture_defaults as _vcd  # noqa: PLC0415 -- same directory
+        extra = " ".join(_clean(series_card.get(k)) for k in ("premise", "engine", "genre", "setting", "era"))
+        out, filled = _vcd.normalise(out, dialogue_language=language, extra_text=extra)
+        if filled and warnings is not None:
+            warnings.append("VISUAL_CULTURE_DEFAULTS_FILLED:" + ",".join(filled))
+    except Exception:  # noqa: BLE001 -- the builder normalises again at S2
+        pass
+    return out
 
 
 def _source_binding(source: dict[str, Any], chapters: list[Any]) -> dict[str, Any]:
     out: dict[str, Any] = {k: source[k] for k in ("work", "author", "source_file", "source_sha256") if source.get(k)}
+    # 2026-12-08 (Mac line L03): the writer's source block names the file but not its hash; S2 hashes it
+    if out.get("source_file") and not out.get("source_sha256"):
+        try:
+            out["source_sha256"] = hashlib.sha256(Path(str(out["source_file"])).read_bytes()).hexdigest()
+        except OSError:
+            pass
     if chapters:
         out["primary_source_chapter"] = str(chapters[0])
         out["source_chapters"] = [str(c) for c in chapters]
