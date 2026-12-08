@@ -2100,9 +2100,19 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             if not visible and subject:
                 visible.append((subject, "FRONT_FACE_VISIBLE"))
             authored = dict(sh.get("perf") or {}) if speaking and not offscreen_speaker else {}
-            if authored.get("listener") and not sh["reactions"] and addressee and \
+            # the @演 listener note is a visible reaction: of the character it names when it names one who is in the
+            # scene (Mac line L03 E01-S03-01: 「Alonzo 的手指在桌沿上收紧」 was bound to the addressee Luca and Alonzo
+            # was not in frame -> H3_ACTION_NAMES_PERSON_NOT_IN_FRAME), else of the in-frame addressee (E28 review)
+            note_named = [c for c in cast.mentions(authored.get("listener") or "")
+                          if c != speaker and c not in absent and c not in inert]
+            reactor = note_named[0] if note_named and note_named[0] in present_now else ""
+            if authored.get("listener") and not sh["reactions"] and reactor:
+                if reactor not in [v[0] for v in visible]:
+                    visible.append((reactor, "THREE_QUARTER_BUST"))
+                sh["reactions"] = [{"kind": "reaction", "who_id": reactor, "text": authored["listener"],
+                                    "tags": [], "line_no": sh.get("line_no"), "from_perf": True}]
+            elif authored.get("listener") and not sh["reactions"] and not note_named and addressee and \
                     addressee in [v[0] for v in visible]:
-                # the @演 listener note is the in-frame listener's visible reaction (E28 review)
                 sh["reactions"] = [{"kind": "reaction", "who_id": addressee, "text": authored["listener"],
                                     "tags": [], "line_no": sh.get("line_no"), "from_perf": True}]
             cast_rows = []

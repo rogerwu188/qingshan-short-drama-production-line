@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2767,
+  "file_count": 2768,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "054544b5f9b4f7fc33a52e18ed64aab23c82e361d41a8ecdce9a1ab672b61a69"
+      "sha256": "28f283f5410fe57202f936ddd43b2653de79a3368af660f34f67fce5b816dac4"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -789,7 +789,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "8f63b390d5b0322e2643b88f73787cef43e2575b6ecad5be73b03686cc724013"
+      "sha256": "666a0f204506688c3c607b7a766315fcb6893db325803cd4e8ab3134c59320ea"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -801,7 +801,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/director_pass.py",
-      "sha256": "d2922acf98ccb91fe1adaf88779510bb9d68142b33ba570b22cf3af3a910ec59"
+      "sha256": "67a9a90055de9a06850a3e3c13ee59de1f09be59a463779469233c758a4bffe6"
     },
     {
       "path": "lines/nalu/runtime/tools/extend_global_space_map.py",
@@ -929,7 +929,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "d06197c16e7b9d5f694461e2d0b7c945494a6088493833639706cb81962edb67"
+      "sha256": "5ac9ba85615d7350dac037ca05210d115ae305d577187dbe51f6f50b158666c3"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1085,7 +1085,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "d673c192fa726fb7ad29802b3a49d847de2173bfbe0096fb2a90d327089e447c"
+      "sha256": "5b6ad578571b8757165c5df1a85bcfa6c6b23b252a0488181ec06947c2bed4e3"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -5545,7 +5545,7 @@
     },
     {
       "path": "tools/h3_director_prompt_v2.py",
-      "sha256": "563cf929831e3253fec80df165d4a120035d8671dd70f6fb230ac7821a26138f"
+      "sha256": "3ba41f637cf4b48171ff2230a116d36b63d440cae37f0c37767dbe4c10caf8cd"
     },
     {
       "path": "tools/h3_english_contract_io.py",
@@ -8181,7 +8181,7 @@
     },
     {
       "path": "tools/tests/test_director_pass.py",
-      "sha256": "43b9675871c808f2232b6989409f6894772c4b9da379fc75c6f448c5bc4df341"
+      "sha256": "14dae5dfa2379f40d04bd0843e9d4ad5715906de1ac53763c68a9a1aed4d251b"
     },
     {
       "path": "tools/tests/test_distinctness_regenerated_card_not_reused.py",
@@ -9573,7 +9573,7 @@
     },
     {
       "path": "tools/tests/test_presence_v1.py",
-      "sha256": "9de704d773c7417545982642a8d05ecb7e81aaac6c0ed42c9894055813125bf5"
+      "sha256": "736bde93e5e49e16957a4af16f57d9fdc723c94ba9bde45cf7b6e67f3c06bb3f"
     },
     {
       "path": "tools/tests/test_previs_and_timing_map.py",
@@ -9970,6 +9970,10 @@
     {
       "path": "tools/tests/test_s6_voice_mapping_retry.py",
       "sha256": "1d49c9f462b3257b99fd9e4b57bfe116259ed32205871676a6ddc565d86432db"
+    },
+    {
+      "path": "tools/tests/test_s6_wave_state_sync.py",
+      "sha256": "9ade67c65bc5991256ab00a16fe143e851c4f7f98eee9b3d66b0eddc319b24f3"
     },
     {
       "path": "tools/tests/test_s7_asr_parallel.py",

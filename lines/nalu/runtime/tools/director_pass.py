@@ -755,6 +755,12 @@ def ledger_hints(contract: dict[str, Any]) -> dict[str, Any] | None:
 def _apply_mirror(shot: dict[str, Any], hint: dict[str, Any], applied: list[str]) -> bool:
     plan = _camera_plan(shot)
     fields = {k: hint[k] for k in MIRROR_FIELDS if hint.get(k) not in (None, "")}
+    # the mirrored scene's framing text names ITS people and room (Mac line L03 E01-S03-01: the conference room's
+    # first shot got "Diego, Cousin, Luca on The Vault banquette"); the camera grammar mirrors, the words only when
+    # they are set in this shot's own location
+    location = _clean((_spec(shot).get("space") or {}).get("location_name"))
+    if "start_framing" in fields and not (location and location in _clean(fields["start_framing"])):
+        fields.pop("start_framing")
     if not plan or not _locked(plan) or not fields or all(plan.get(k) == v for k, v in fields.items()):
         return False
     original = {k: plan.get(k) for k in fields}

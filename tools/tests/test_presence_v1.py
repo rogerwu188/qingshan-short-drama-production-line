@@ -241,3 +241,45 @@ class InteractionStaysWithItsSpeaker(unittest.TestCase):
         out = spc.compile_screenplay(spc.parse(self.SCRIPT), CAST_PROPS, {}, {}, episode="E01", translations=None,
                                      en_fallback=False)
         self.assertEqual(out["en_request"]["names"], {"凌瑶": "Ling Yao", "商余烬": "Shang Yujin"})
+
+
+class ListenerNoteNamesItsReactor(unittest.TestCase):
+    """Mac line L03 E01-S03-01 (2026-12-08): 「@演 听=Alonzo 的手指在桌沿上收紧」 was bound to the addressee and Alonzo was
+    not in frame (H3_ACTION_NAMES_PERSON_NOT_IN_FRAME)."""
+
+    CP = {**CAST_PROPS, "cast": CAST_PROPS["cast"] + [{"id": "CHAR-C", "name": "陈七", "english_name": "Chen Qi",
+                                                       "gender": "男"}]}
+    SCRIPT = """
+## S01 魔界乱石荒原 · 夜 · 油灯
+@站位 凌瑶=坐着 | 商余烬=坐在她对面 | 陈七=站在门边
+陈七（对凌瑶）：我来了。
+@接 入=陈七进门 | 出=陈七站定
+凌瑶（对商余烬）：东西在谁手上？
+@演 要=逼问 | 听=陈七的手指在桌沿上收紧了一寸 | 声=低
+@接 入=凌瑶抬眼 | 出=凌瑶盯着他
+"""
+
+    def test_reaction_goes_to_the_named_character_who_joins_the_frame(self):
+        shot = shots_of(compile_(self.SCRIPT, self.CP))["E01-S01-02"]
+        action = shot["prompt_spec"]["action"]
+        self.assertEqual(action.get("listener_reaction_by"), ["CHAR-C"])
+        self.assertIn("CHAR-C", cast_ids(shot))
+
+
+class BackTurnedListener(unittest.TestCase):
+    """Mac line L01 E01-VU-021 (2026-12-08): 凌瑶 sits with her back to the hall, eavesdropping; the ledger and the
+    prompt told her to hold the speaker's gaze."""
+
+    def test_gaze_targets_skip_the_back_turned(self):
+        ctx = cp.Ctx(resolve=lambda x: "", name=lambda x: x, en_name=lambda x: x, translate=lambda *a: "",
+                     prop_rows={})
+        gaze = cp.gaze_targets(["A", "B", "C"], speaker="A", listener="B", key_moment={}, override="", ctx=ctx,
+                               wheres={"C": "坐在靠柱的角落，面朝窗外，背对大厅"})
+        self.assertEqual(gaze["B"], {"kind": "person", "id": "A"})
+        self.assertNotIn("C", gaze)
+
+    def test_renderer_back_turned_line(self):
+        import h3_director_prompt_v2 as v2
+        spec = {"continuity": {"people": {"C": {"where": "坐在靠柱的角落，背对大厅"}, "B": {"where": "坐在桌旁"}}}}
+        self.assertTrue(v2._back_turned(spec, "C"))
+        self.assertFalse(v2._back_turned(spec, "B"))
