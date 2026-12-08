@@ -113,6 +113,17 @@ class L01DragonTransformation(unittest.TestCase):
         self.assertEqual(cont["present"][SY]["where"], "")
         self.assertFalse([t for t in cont["state"]["start_zh"] if "往荒原外走" in t or "蛟龙" in t])
 
+    def test_creature_is_named_without_the_person(self) -> None:
+        start_en = self.shots["E01-S02-04"]["prompt_spec"]["continuity"]["state"]["start_en"]
+        self.assertTrue([t for t in start_en if t.startswith("the small black dragon is")], start_en)
+        self.assertFalse([t for t in start_en if "Shang Yujin" in t])
+        rows = {p["prop_id"]: p for p in self.shots["E01-S02-04"]["prompt_spec"]["continuity"]["props"]}
+        self.assertTrue(rows[DRAGON]["what_en"].startswith("small black dragon, wounded"))
+
+    def test_open_air_has_no_door(self) -> None:  # @站位 门=-（露天荒原）
+        self.assertEqual(cp.split_set({"门": "-（露天荒原）", "窗": "无"}), ({}, {}))
+        self.assertEqual(cp.split_set({"门": "石阶顶上的木门·关"}), ({"门": "石阶顶上的木门"}, {"门": "closed"}))
+
     def test_pose_replaces_the_stale_pose_clause(self) -> None:
         # 原地站着，抱臂 + 姿=凌瑶=弯腰 (S02-04) -> 原地站着，弯腰 from S02-05
         self.assertEqual(self.shots["E01-S02-05"]["prompt_spec"]["continuity"]["people"][LY]["where"], "原地站着，弯腰")

@@ -90,6 +90,8 @@ PRESENCE_STATES = (
 )
 #: a bare posture word (站 / 坐着 / 起身): it changes the posture, the @站位 position stays
 BARE_POSTURE = re.compile(r"[站坐立跪躺蹲倚靠走跑][着立下起]?|起身|站起|坐下|跪下|躺下")
+#: a set value that says there is no such item (门=-（露天荒原） / 门=无)
+NO_SET_ITEM = re.compile(r"^(?:[-—–－]|无|没有|none\b)", re.I)
 #: the ground is never "empty" in the ledger (a creature moving from 地面 to 碎石地 left nothing behind)
 GROUND = re.compile(r"地面|地上|地下|碎石地|泥地|草地")
 #: a CAST_PROPS ``hand`` that is a place, not a hand (the creature lying on the ground, a box on the table)
@@ -740,6 +742,8 @@ def split_set(raw: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
     closed (the default state; the location plate is drawn that way)."""
     desc, state = {}, {}
     for key, value in raw.items():
+        if NO_SET_ITEM.match(str(value or "").strip()):
+            continue  # 门=-（露天荒原） / 门=无: there is no door here (Mac line L01: "the in the open wasteland is closed")
         parts = [p.strip() for p in re.split(r"\s*[·•]\s*", str(value or "")) if p.strip()]
         word = next((SET_STATES[p] for p in parts if p in SET_STATES), "")
         if not word:  # 「院门在院子北头，两扇敞着」: the state is the description's last clause, not a ·-separated part
@@ -805,6 +809,9 @@ def _prop_name_en(ctx: Ctx, pid: str) -> str:
     desc_en = _clean(row.get("description_en")) or (
         _english(ctx, "prop", _clean(row.get("description") or row.get("name")), pid) if row else "")
     name = _clean(row.get("name_en")) or desc_en.split(",")[0]
+    name = _creature_en(ctx, row, name)
+    if str(row.get("kind") or "").upper() == "CREATURE":
+        name = re.sub(r"\s+form$", "", name, flags=re.I)
     return re.sub(r"^(?:a|an|the)\s+", "", name, flags=re.I) or "prop"
 
 
@@ -932,10 +939,26 @@ def plate_brief(scene_set: dict[str, str], set_state: dict[str, str], prop_names
             + ("; ".join(doors) + "." if doors else "doors in their closed default state."))
 
 
+def _creature_en(ctx: Ctx, row: dict[str, Any], text: str) -> str:
+    """A CREATURE that is someone's other form is described as the creature, never with the person's name (Mac line
+    L01: "the Shang Yujin in his small black dragon form" invites the man into the frame)."""
+    if str(row.get("kind") or "").upper() != "CREATURE" or not text:
+        return text
+    owner = ctx.resolve(_clean(row.get("owner"))) or _clean(row.get("owner"))
+    owner_en = _clean(ctx.en_name(owner)) if owner else ""
+    if not owner_en or owner_en == owner:
+        return text
+    out = re.sub(rf"^(?:the\s+)?{re.escape(owner_en)}(?:'s)?\s+(?:in\s+(?:his|her|its|their)\s+)?", "", text, flags=re.I)
+    if out == text:
+        return text
+    out = re.sub(r"^([^,]*?)\s+form(?=,|$)", r"\1", out, flags=re.I)
+    return out[:1].lower() + out[1:]
+
+
 def _prop_row(ctx: Ctx, pid: str, start: dict[str, str], end: dict[str, str], where: str) -> dict[str, Any]:
     row = ctx.prop_rows.get(pid) or {}
-    desc_en = _clean(row.get("description_en")) or (
-        _english(ctx, "prop", _clean(row.get("description") or row.get("name")), pid))
+    desc_en = _creature_en(ctx, row, _clean(row.get("description_en")) or (
+        _english(ctx, "prop", _clean(row.get("description") or row.get("name")), pid)))
     out = {"prop_id": pid, "name": _clean(row.get("name")), **({"what_en": desc_en} if desc_en else {}),
            "start": {k: v for k, v in start.items() if v}, "end": {k: v for k, v in end.items() if v}}
     for key, state in (("start", start), ("end", end)):

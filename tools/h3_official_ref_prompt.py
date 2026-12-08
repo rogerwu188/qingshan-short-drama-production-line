@@ -657,7 +657,16 @@ def compose(p: Parts) -> str:
         out.extend(trailing)
         text = " ".join(o for o in out if o)
         if multi:
+            first = next((o for o in out if o), "")
             text = f"From {record['start']:g} to {record['end']:g} seconds, " + text[:1].lower() + text[1:]
+            # the evidence registered for the beat's first sentence follows the lowered text (Mac line L01 E01-VU-004
+            # 2026-12-08: "At the start, …" / "Continuing straight from …" became "…seconds, at the start, …" and the
+            # coverage receipt failed BEAT.n.ENTRY / FORCE_ORIGIN / TRANSITION.INCOMING)
+            if first and first[:1] != first[:1].lower():
+                lowered = (first[:1].lower() + first[1:]).rstrip(".")
+                for key, value in list(ev.items()):
+                    if value == first.rstrip("."):
+                        ev[key] = lowered
         body.append(text)
     # an outgoing transition equal to the last beat's exit is covered by that exit sentence (V2 adds no handoff);
     # the official order rewrote it as "By the end, ...", so the evidence follows the rewritten text (1205 E17)
