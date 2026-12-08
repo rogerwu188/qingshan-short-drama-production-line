@@ -95,6 +95,33 @@ class ActionRoleTargetTest(unittest.TestCase):
         self.assertEqual(row["expectations"]["target_kind"], "CHARACTER")
 
 
+class ActionRolePropInitiatorTest(unittest.TestCase):
+    """Mac line L03 E01 VU-007 (2026-12-08): the phone-photo insert declares primary_actor_entity_id PROP-PHONE with
+    an empty subject_id; the request went out with no initiator (CONTRACT_INITIATOR_OR_TARGET_UNDECLARED)."""
+
+    def _row(self, roles):
+        with tempfile.TemporaryDirectory() as tmp:
+            img = Path(tmp) / "k.png"
+            img.write_bytes(b"x")
+            exp = qc.Expectations.__new__(qc.Expectations)
+            exp.contract = {"props": {"reference_cards": [{"entity_id": "PROP-PHONE", "name": "phone"}]}}
+            exp.shots = {"E01-S03-06": {"scene_id": "S03", "prompt_spec": {
+                "action": {"subject_id": ""}, "role_semantic_disambiguation": roles, "cast": [], "props": []}}}
+            exp.units = {}
+            exp.wardrobe_by_id = {}
+            exp.start_frame_units = {"E01-VU-007": {"reference_path": str(img),
+                                                    "derived_from": {"shot_id": "E01-S03-06"}}}
+            return exp.action_role_items()[0]["expectations"]
+
+    def test_declared_entity_id(self):
+        row = self._row({"primary_actor_kind": "PROP", "primary_actor": "phone", "primary_actor_entity_id": "PROP-PHONE"})
+        self.assertEqual((row["initiator_entity_id"], row["initiator_kind"]), ("PROP-PHONE", "PROP"))
+
+    def test_reference_card_by_name(self):
+        row = self._row({"primary_actor_kind": "PROP", "primary_actor": "phone"})
+        self.assertEqual(row["initiator_entity_id"], "PROP-PHONE")
+
+
 class PipelineUnboundMediaTest(unittest.TestCase):
     def test_units_without_bound_media_are_listed(self):
         import nalu_pipeline as np_

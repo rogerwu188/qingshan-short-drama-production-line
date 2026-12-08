@@ -858,6 +858,11 @@ class Expectations:
             roles = spec.get("role_semantic_disambiguation") or {}
             scene_id = str(shot.get("scene_id") or contract.get("scene_id") or "")
             initiator_id = str(action.get("subject_id") or roles.get("primary_actor_id") or "")
+            if not initiator_id and roles.get("primary_actor_entity_id"):
+                # an object-only insert declares its prop actor here (Mac line L03 E01 VU-007: the phone-photo POV
+                # insert, primary_actor_entity_id PROP-PHONE, went out with an empty initiator ->
+                # CONTRACT_INITIATOR_OR_TARGET_UNDECLARED)
+                initiator_id = str(roles["primary_actor_entity_id"])
             initiator_kind = str(roles.get("primary_actor_kind") or ("CHARACTER" if initiator_id else "ENVIRONMENT"))
             if not initiator_id:
                 if initiator_kind == "ENVIRONMENT":
@@ -886,6 +891,14 @@ class Expectations:
                         for row in self.contract.get("non_character_entities") or []:
                             if actor_name and str(row.get("name") or "") == actor_name:
                                 initiator_id = str(row.get("entity_id") or ""); break
+                    if not initiator_id:
+                        cards = (self.contract.get("props") or {}).get("reference_cards") \
+                            if isinstance(self.contract.get("props"), dict) else None
+                        for row in cards or []:
+                            names = [str(row.get("name") or "")] + [str(a) for a in row.get("aliases") or []]
+                            if actor_name and actor_name in names:
+                                initiator_id = str(row.get("prop_id") or row.get("id") or row.get("entity_id") or "")
+                                break
             target_id = str(action.get("patient_id") or roles.get("action_patient_id") or "")
             if not target_id:
                 # ACTION_ROLE_TARGET_V1 (Mac line L01 E01 VU-022, 2026-12-08): 「瘦面魔修右手攥住酒肆魔修左袖」 has no
