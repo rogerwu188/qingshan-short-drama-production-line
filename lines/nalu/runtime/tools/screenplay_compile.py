@@ -1249,6 +1249,43 @@ def resolve_pronouns(text: str, people: list[str], cast: Cast) -> str:
     return text
 
 
+#: the structure gate's hook window and the state changes it reads as a shock (script_structure_contract_gate)
+HOOK_WINDOW_SECONDS = 5.0
+HOOK_SHOCK_DIMENSIONS = frozenset({"MOMENTUM", "CONTACT"})
+
+
+def opening_hook(shots: list[dict[str, Any]]) -> tuple[float, str, str]:
+    """(at_seconds, shot_id, type) of the episode's opening hook: the first shot's line (question / dialogue), or the
+    first shot as a shock.  A silent first shot with no blow or momentum is no shock: when a line lands inside the
+    first 5 s the hook is that line (Mac line L02 E02 2026-12-08: a silent landing, then 「摘了面具」 at 4 s, was
+    declared a shock and failed HOOK_SHOT_NOT_SHOCK)."""
+    if not shots:
+        return 0, "", "shock"
+
+    def line_of(shot: dict[str, Any]) -> str:
+        return _clean((shot.get("prompt_spec") or {}).get("dialogue"))
+
+    def kind(line: str) -> str:
+        return "question" if re.search(r"[？?]", line) else "dialogue"
+
+    first = shots[0]
+    if line_of(first):
+        return 0, first.get("shot_id") or "", kind(line_of(first))
+    dims = {str(d).upper() for d in first.get("state_delta_dimensions") or []}
+    if not dims & HOOK_SHOCK_DIMENSIONS:
+        start = 0.0
+        for shot in shots:
+            if start > HOOK_WINDOW_SECONDS:
+                break
+            if line_of(shot):
+                return round(start, 2), shot.get("shot_id") or "", kind(line_of(shot))
+            try:
+                start += float(shot.get("target_seconds") or 0)
+            except (TypeError, ValueError):
+                break
+    return 0, first.get("shot_id") or "", "shock"
+
+
 def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: list[dict[str, Any]], cast: Cast,
                        prop_owners: dict[str, str] | None = None,
                        budget: float = _ab.EXTRA_SECONDS_MAX) -> dict[str, Any]:
@@ -1298,7 +1335,9 @@ def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: 
                     or (fighters[:2] if len(fighters) >= 2 and not cast.mentions(beat) else [])
                 hit = cast.prefix(beat)
                 subject = hit[0] if hit else (cast.mentions(beat) or [src.get("subject") or ""])[0]
-                act = {**src, "text": beat, "subject": participants[0] if participants and not hit else subject}
+                # a beat cut at 「；」/「，」 keeps no dangling clause mark (it read 「横扫她腰间；。」 in the prompt)
+                act = {**src, "text": beat.rstrip("，,、；; "),
+                       "subject": participants[0] if participants and not hit else subject}
                 if participants:
                     act["participants"] = participants
                 else:
@@ -2887,18 +2926,19 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     end_hook = outline.get("end_hook") if isinstance(outline.get("end_hook"), dict) else {}
     ending_shot = next((s["shot_id"] for s in reversed(shots_out)
                         if (s["prompt_spec"].get("beat_role") == "ENDING")), shot_ids[-1] if shot_ids else "")
-    first = shots_out[0] if shots_out else {}
-    first_line = _clean((first.get("prompt_spec") or {}).get("dialogue"))
-    hook_type = "question" if re.search(r"[？?]", first_line) else ("dialogue" if first_line else "shock")
+    hook_at, hook_shot, hook_type = opening_hook(shots_out)
     pacing = {
-        "hook": {"at_seconds": 0, "shot_id": shot_ids[0] if shot_ids else "", "type": hook_type,
-                 **({"line_or_shot_id": shot_ids[0]} if shot_ids else {}),
+        "hook": {"at_seconds": hook_at, "shot_id": hook_shot, "type": hook_type,
+                 **({"line_or_shot_id": hook_shot} if hook_shot else {}),
                  **({"note": _clean(hook.get("text"))} if hook.get("text") else {}),
                  **({"authored_type": _clean(hook.get("type"))} if hook.get("type") else {})},
         "beat_sheet": beat_sheet,
         "cliffhanger": {"shot_id": ending_shot, "open_question": _clean(end_hook.get("open_question")
                                                                        or outline.get("end_hook_question"))},
         "scene_plan": scene_plan,
+        # a fight brief is mostly silent fight beats: the dialogue-density check is advisory there (Mac line L02
+        # E02 2026-12-08: a 45 s duel piece, owner asks >= 70 % action and <= 3 lines, failed 35 % speech coverage)
+        **({"dialogue_density": {"verdict": "WARN"}} if _ab.action_heavy(brief) else {}),
     }
     source = cast_props.get("source") if isinstance(cast_props.get("source"), dict) else {}
     chapters = [c for c in (outline.get("source_chapters") or source.get("chapters") or [])]

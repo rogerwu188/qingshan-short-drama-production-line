@@ -2897,7 +2897,12 @@ def stage_s1(ctx: Ctx) -> StageResult:
         structure_gate["log"], continuity_gate["log"],
     ]
     if not structure_ok:
-        res.blockers.append("SCRIPT_STRUCTURE_CONTRACT_FAIL:" + str(structure_gate.get("stdout_tail") or "")[-300:])
+        # the gate's failure codes, not the tail of its JSON dump (Mac line L02 E02 2026-12-08: the writer was sent
+        # 「ked": 130, "foreign_shot_ids": 0 ...」 and never saw HOOK_SHOT_NOT_SHOCK / DIALOGUE_STARVATION_*)
+        codes = (read_json(p.logs / f"{ctx.run_id}_script_structure_contract_gate.json", {}) or {}).get("failures")
+        res.blockers.append("SCRIPT_STRUCTURE_CONTRACT_FAIL:" + (",".join(str(c) for c in codes)[:300]
+                                                                 if isinstance(codes, list) and codes else
+                                                                 str(structure_gate.get("stdout_tail") or "")[-300:]))
     if not continuity_ok:
         res.blockers.append("CONTINUITY_STATE_CONTRACT_FAIL:" + str(continuity_gate.get("stdout_tail") or "")[-300:])
     if not gate10_ok:

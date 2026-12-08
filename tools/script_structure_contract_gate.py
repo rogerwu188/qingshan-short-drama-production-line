@@ -44,6 +44,9 @@ OUTCOME_EVIDENCE_GRACE_SECONDS = 10.0
 
 MOTIVE_KINDS = ("line", "shot", "recap")
 ANTAGONIST_TRIGGER_WORDS = ("伏击", "埋伏", "截")
+#: 「截」 as a measure word (「剑抽出半截」, 「断成两截」) or in 截然 / 截止 is no ambush (Mac line L02 E02 2026-12-08: a duel
+#: was asked for antagonist groups because a sword was drawn 「半截」)
+ANTAGONIST_TRIGGER_RE = re.compile(r"伏击|埋伏|(?<![半一两几三数])截(?![然止图])")
 
 PROP_RECAP_LEAD_SECONDS = 10.0
 
@@ -476,7 +479,7 @@ def check_antagonist_motive(
         if isinstance(c, dict)
     )
     trigger_shots = [
-        row["shot_id"] for row in timeline if any(w in row["prose"] for w in ANTAGONIST_TRIGGER_WORDS)
+        row["shot_id"] for row in timeline if ANTAGONIST_TRIGGER_RE.search(row["prose"])
     ]
     measurements = {"antagonist_role_declared": declared_roles, "trigger_shots": trigger_shots}
     if not isinstance(groups, list) or not groups:

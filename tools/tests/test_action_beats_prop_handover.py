@@ -150,6 +150,33 @@ class FightBeats(unittest.TestCase):
         self.assertEqual(ab.split_budget(None), ab.EXTRA_SECONDS_MAX)
         self.assertEqual(ab.split_budget({"style": "古装武打", "target_seconds": "x"}), ab.EXTRA_SECONDS_MAX)
 
+    def test_fight_brief_dialogue_density_is_advisory(self) -> None:
+        """Mac line L02 E02 2026-12-08: a duel piece (>= 70 % fight, <= 3 lines) failed 35 % speech coverage."""
+        out = compile_(FIXTURE.read_text(encoding="utf-8"))
+        self.assertEqual(out["contract"]["pacing"]["dialogue_density"], {"verdict": "WARN"})
+        calm = compile_(FIXTURE.read_text(encoding="utf-8"), brief={"style": "都市情感", "target_seconds": 110})
+        self.assertNotIn("dialogue_density", calm["contract"]["pacing"])
+
+    def test_opening_hook_is_the_first_line_after_a_quiet_silent_shot(self) -> None:
+        """Mac line L02 E02 2026-12-08: a silent landing (POSTURE) then 「摘了面具」 at 4 s was declared a shock."""
+        def shot(sid, sec, dims, line=""):
+            return {"shot_id": sid, "target_seconds": sec, "state_delta_dimensions": dims,
+                    "prompt_spec": {"dialogue": line}}
+        quiet = [shot("A", 4.0, ["POSTURE"]), shot("B", 4.0, ["POSTURE"], "陆惊野：摘了面具。")]
+        self.assertEqual(spc.opening_hook(quiet), (4.0, "B", "dialogue"))
+        self.assertEqual(spc.opening_hook([shot("A", 3.0, ["CONTACT"])] + quiet[1:]), (0, "A", "shock"))
+        late = [shot("A", 6.0, ["POSTURE"]), shot("B", 4.0, [], "谁？")]
+        self.assertEqual(spc.opening_hook(late), (0, "A", "shock"))
+        self.assertEqual(spc.opening_hook([shot("A", 4.0, [], "你是谁？")]), (0, "A", "question"))
+        self.assertEqual(spc.opening_hook([]), (0, "", "shock"))
+
+    def test_split_beat_keeps_no_dangling_clause_mark(self) -> None:
+        out = compile_(FIXTURE.read_text(encoding="utf-8"))
+        texts = [s["prompt_spec"]["action"].get("primary_action") or "" for s in out["contract"]["shots"]
+                 if (s["prompt_spec"].get("action") or {}).get("action_beat", {}).get("source") == "engine_split"]
+        self.assertTrue(texts)
+        self.assertFalse([t for t in texts if t.endswith(("；。", "，。"))])
+
     def test_a_short_fight_episode_is_told_to_add_fight_beats_not_talk(self) -> None:
         self.assertIs(spc.runtime_short_fix(BRIEF), spc.RUNTIME_SHORT_FIX_ACTION)
         self.assertIn("do not add dialogue", spc.runtime_short_fix(BRIEF))
