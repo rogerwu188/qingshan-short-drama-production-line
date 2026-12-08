@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2771,
+  "file_count": 2773,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -684,6 +684,10 @@
       "sha256": "46f239cd8bca439b707f2b34d403c52ecdbbeac974fd010b1f0fc867e6d0e070"
     },
     {
+      "path": "lines/nalu/runtime/tools/action_beats.py",
+      "sha256": "3ab94bf91665929fa35c7898a6776f1e13e11ce98ba9fe3a6d988aec017a702b"
+    },
+    {
       "path": "lines/nalu/runtime/tools/action_role_evidence_writer.py",
       "sha256": "b16caa99b65716e29119253ad94db7200241e67328d1f182030a4115576e78fd"
     },
@@ -969,7 +973,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/opus_screenplay_writer.py",
-      "sha256": "054935e78512b77b10205e5ce5d23feb34447eaf1ea96673cefa3d613bbc517f"
+      "sha256": "845261316d7f87ca89c156f1d9b353592c14a0499947e0ba11f177a2de935a47"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -7448,6 +7452,10 @@
       "sha256": "832b0565ca3b49b0fdd22d450dea6fedd91bae2b6ad1ce3edc02bf078f7032fc"
     },
     {
+      "path": "tools/tests/test_action_beats_prop_handover.py",
+      "sha256": "f375c30c10d71b5d48f4d7edd62d17d164dc9a129100a16b741087f862b671f3"
+    },
+    {
       "path": "tools/tests/test_action_causal_chain_compiler.py",
       "sha256": "b8418185fc59dad76eb773a02f449ba5cfcc98d08703a1f20b682cb1b110e5b8"
     },
@@ -9461,7 +9469,7 @@
     },
     {
       "path": "tools/tests/test_opus_screenplay_writer.py",
-      "sha256": "64794b8a927d4e57ce44c8b574735c25774adb4b9d63691475f703ff46d40cab"
+      "sha256": "9fd864d22d65ae55af3619ac3d823b93324f336f67b5b61627b7449a8050a5e6"
     },
     {
       "path": "tools/tests/test_original_identity_asset_types.py",

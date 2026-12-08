@@ -107,6 +107,52 @@ def density_targets(target_seconds: Any) -> dict[str, Any]:
             "shots_max": int(round(SHOTS_MAX_AT_110 * scale))}
 
 
+#: ``target_seconds: 45`` / ``target_seconds：**60**`` in an episode's dispatch (ROAN orders, owner-commissioned short pieces)
+DISPATCH_TARGET_RE = re.compile(r"target_seconds[`*\s:：=]*(\d+(?:\.\d+)?)")
+
+
+def episode_target_seconds(runtime: Path, ep: str) -> float:
+    """The cut length the writer sizes this episode for: this episode's production brief, else the ``target_seconds``
+    its dispatch declares, else the previous episode's brief, else 110 s.  The episode's own brief is normally
+    written only after the writer has run, so a short dispatch (ROAN 60 s order, a 45 s duel piece -- Mac line L02
+    2026-12-08) used to be written at the previous episode's 110 s."""
+    briefs = Path(runtime) / "briefs"
+    prev = prev_episode(ep)
+    candidates: list[Any] = [_read_json(briefs / f"{ep}_PRODUCTION_BRIEF.json").get("target_seconds")]
+    dispatch = _read(briefs / f"{ep}_DISPATCH.md") or _read(Path(runtime) / "claude_code" / ep / "start_brief.md")
+    m = DISPATCH_TARGET_RE.search(dispatch or "")
+    candidates.append(m.group(1) if m else None)
+    if prev:
+        candidates.append(_read_json(briefs / f"{prev}_PRODUCTION_BRIEF.json").get("target_seconds"))
+    for value in candidates:
+        try:
+            target = float(value)
+        except (TypeError, ValueError):
+            continue
+        if 10 <= target <= 600:
+            return target
+    return 110.0
+
+
+def length_clause(target: Any) -> str:
+    """The dispatch's length line: cut length, scene count and the hard size, scaled from the 110 s episode."""
+    dens = density_targets(target)
+    t = dens["target_seconds"]
+    scale = t / 110.0
+    lo = max(1, int(4 * scale))
+    hi = max(lo + 1, -(-5 * scale // 1))
+    cut = f"{int(t) // 60} 分 {int(t) % 60} 秒" if t >= 60 else f"{t:g} 秒"
+    cap = t + 5
+    cap_txt = f"{int(cap) // 60} 分 {int(cap) % 60} 秒" if cap >= 60 else f"{cap:g} 秒"
+    line = (f"- target_seconds: {t:g}（成片约 {cut}，不超过 {cap_txt}）；一集 {lo}–{int(hi)} 场；"
+            f"剧本名义时长 ≤{dens['nominal_seconds_max']:g} 秒、合计 ≤{dens['shots_max']} 镜（硬上限）。")
+    if abs(t - 110.0) > 1e-9:
+        line += (f"\n- 本集时长不是 110 秒：写手附加要求第 2 条「按 110 秒成片写」的数字一律按本集换算（{lo}–{int(hi)} 场、"
+                 f"合计 ≤{dens['shots_max']} 镜（打斗拍按半镜计）、名义 ≤{dens['nominal_seconds_max']:g} 秒，"
+                 "台词句数同比例减少）；其余要求不变。")
+    return line
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
@@ -274,7 +320,7 @@ OPUS_ADDENDUM = """=============== 写手附加要求（Opus 写手，线主 202
      以及对方的身体或兵器怎么被带动（「陆惊野抽剑直刺苏长今咽喉。」「苏长今合扇格开剑脊，借力侧身滑到他左侧。」）。
      不用「他」「她」开头，每拍只写一个来回，行尾标 `#攻击` 或 `#爽点:CONFRONTATION`。最后一拍下面写 `@接`。
    - 派单或 brief 的风格/题材是武打、动作、打斗类时，本集**核心打斗段至少 25–35 秒**（约 8–12 拍）。总时长不变，用删掉的对白换：
-     重复的威胁、解释、互相报名号都可以删。打斗拍不计入下面「`（无声）` 镜 ≤4 个」的上限，镜数和名义时长的上限照旧。
+     重复的威胁、解释、互相报名号都可以删。打斗拍不计入下面「`（无声）` 镜 ≤4 个」的上限；镜数上限里每个打斗拍按半镜计（一拍只有 2–3 秒），名义时长上限照旧。
    - **道具交接写明**：谁的道具到了别人手里，动作行要写清怎么到的（递、夺、接住、捡起、从腰间抽出），`物=` 跟着写新位置。
      每个人用自己的兵器：苏然抬的是她自己的匕首，就写「匕首」，不要写成别人的「剑」；要用别人的东西，先写夺过来。
      兵器扔到地上写 `物=长弓@地上`。一只手只拿一件东西。说话的人手里拿着什么，场头 `@站位 物=` 里要列出来。
@@ -552,7 +598,7 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
     folder, meta = source_folder(runtime, chapters)
     files = [(c, folder / f"ch{c:04d}.md") for c in chapters] if folder else []
     files = [(c, f) for c, f in files if f.is_file()]
-    target = brief.get("target_seconds") or 110
+    target = episode_target_seconds(runtime, ep)
     lang = brief.get("dialogue_language") or "zh"
     work = str(meta.get("work") or meta.get("title") or (Path(meta["_work_dir"]).name if meta.get("_work_dir") else ""))
     author = str(meta.get("author") or "")
@@ -573,9 +619,7 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
     ap = _planner()
     plan_section = ap.writer_section(runtime, ep) if ap is not None else ""
     out: list[str] = [f"# 派单：{work or '本剧'} {ep}" + (f"（上一集 {prev}）" if prev else "（首集）"), ""]
-    dens = density_targets(target)
-    out += [f"- target_seconds: {target}（成片约 1 分 50 秒，不超过 1 分 55 秒）；一集 4–5 场；"
-            f"剧本名义时长 ≤{dens['nominal_seconds_max']:g} 秒、合计 ≤{dens['shots_max']} 镜（硬上限）。",
+    out += [length_clause(target),
             f"- dialogue_language: {lang}；craft_profile: BILI_V1；writer_format: SCREENPLAY_V1。",
             "- 角色和地点：已登记的人物、道具、地点逐字沿用原 ID 和设定，只追加新的（年龄例外：按「人物屏幕年龄」，所有人物成年）。"]
     if files and plan_section:
@@ -1140,11 +1184,7 @@ def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None 
 
 
 def _brief_target(runtime: Path, ep: str) -> Any:
-    briefs = Path(runtime) / "briefs"
-    prev = prev_episode(ep)
-    brief = _read_json(briefs / f"{ep}_PRODUCTION_BRIEF.json") or (_read_json(briefs / f"{prev}_PRODUCTION_BRIEF.json")
-                                                                    if prev else {})
-    return brief.get("target_seconds") or 110
+    return episode_target_seconds(runtime, ep)
 
 
 def density_feedback(rep: dict[str, Any], target_seconds: Any) -> list[str]:
@@ -1155,7 +1195,10 @@ def density_feedback(rep: dict[str, Any], target_seconds: Any) -> list[str]:
     try:
         shots = int((rep or {}).get("shots") or 0)
         seconds = float((rep or {}).get("seconds") or 0)
-    except (TypeError, ValueError):
+        # a fight beat is a 2-3 s shot: it counts as half a shot against the cap (ACTION_BEATS_V1)
+        beats = int(((rep or {}).get("action_share") or {}).get("beats") or 0)
+        shots = max(0, shots - beats // 2)
+    except (TypeError, ValueError, AttributeError):
         shots, seconds = 0, 0.0
     if shots or seconds:
         over = []
