@@ -344,3 +344,39 @@ class CoActionGaze(unittest.TestCase):
         self.assertIn("COACTION_GAZE_V1", src)
         people = shot["prompt_spec"]["continuity"]["state"]["start"]["people"]
         self.assertTrue(people and not any(r.get("gaze") for r in people.values()))
+
+
+class PostureAtShotStart(unittest.TestCase):
+    """POSTURE_START_V1 (Mac line L03 E01 S03-19/20, 2026-12-08): 「姿=Graziana=站→蹲」 was read standing -> standing,
+    「姿=Gunnar=靠墙坐地」 with no sit-down in the shot was a change DURING it (the prompt said standing at the head of
+    the table and sitting on the floor at once), and 「站在桌尾，手机在左手」 kept the phone in her hand all scene."""
+
+    SCRIPT = """
+## S01 魔界乱石荒原 · 夜 · 油灯
+@站位 凌瑶=站在桌尾，断玉在左手 | 商余烬=站在桌首 | 物=断裂旧玉@凌瑶.左手
+凌瑶（对商余烬）：你输了。
+@接 入=凌瑶看着他 | 出=凌瑶走向他 | 物=断裂旧玉@地上 | 姿=凌瑶=站→蹲
+凌瑶（对商余烬）：认吧。
+@接 入=她的刀已经贴着他的腿 | 出=刀还停在那里 | 姿=商余烬=靠墙坐地;凌瑶=蹲
+商余烬（对凌瑶）：我起来。
+@接 入=他撑着墙 | 出=他站起来 | 姿=商余烬=坐→站
+"""
+
+    def test_transition_and_held_state(self):
+        shots = shots_of(compile_(self.SCRIPT))
+        first, second, third = (shots[k]["prompt_spec"]["continuity"] for k in sorted(shots))
+        self.assertEqual(first["people"][LY]["where"], "站在桌尾")
+        self.assertEqual(first["posture_changes"][LY], {"from": "standing", "to": "crouching"})
+        self.assertEqual((second["people"][SY]["where"], second["people"][SY]["posture"]), ("靠墙坐地", "seated"))
+        self.assertEqual((second["people"][LY]["where"], second["people"][LY]["posture"]), ("蹲在桌尾", "crouching"))
+        self.assertNotIn(SY, second.get("posture_changes") or {})
+        self.assertNotIn(LY, second.get("posture_changes") or {})
+        self.assertEqual(third["posture_changes"][SY], {"from": "seated", "to": "standing"})
+
+    def test_helpers(self):
+        self.assertEqual(cp.where_without_held("站在桌尾，手机在左手"), "站在桌尾")
+        self.assertEqual(cp.where_without_held("站在矮桌边，左手拿杯"), "站在矮桌边")
+        self.assertEqual(cp.where_without_held("坐在迭戈对面，两手压桌沿"), "坐在迭戈对面，两手压桌沿")
+        self.assertEqual(cp.where_without_held("手机在左手"), "手机在左手")
+        self.assertEqual(cp.where_in_posture("站在桌尾", "crouching", "蹲"), "蹲在桌尾")
+        self.assertEqual(cp.where_in_posture("冈纳右肩后", "crouching", "蹲"), "蹲")
