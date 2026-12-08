@@ -157,12 +157,42 @@ def posture_of(text: str) -> str:
     return ""
 
 
+#: a where clause that says what a hand holds (手机在左手 / 左手拿杯 / 枪在右手朝下): the prop ledger (物=) owns it
+HELD_CLAUSE = re.compile(r"在[左右双两]?手|[左右双两]手(?:里|中)?(?:拿|握|攥|端|提|拎|捏|抓)")
+POSTURE_ZH = {"seated": "坐", "standing": "站", "kneeling": "跪", "lying": "躺", "crouching": "蹲"}
+
+
+def where_without_held(where: str) -> str:
+    """POSTURE_START_V1 (Mac line L03 E01 S03): 「站在桌尾，手机在左手」 kept the phone in her hand for the whole scene
+    after the ledger had put it on the floor -- what a hand holds is the prop ledger's, never the where's."""
+    parts = [c.strip() for c in re.split(r"[，,；;]", str(where or "")) if c.strip()]
+    kept = [c for c in parts if not HELD_CLAUSE.search(c)]
+    return "，".join(kept) if kept and len(kept) < len(parts) else str(where or "")
+
+
+def where_in_posture(where: str, posture: str, value: str) -> str:
+    """The where restated in a new posture: the posture word that opens it is replaced (站在桌尾 + 蹲 -> 蹲在桌尾);
+    without one, the writer's value is the new where."""
+    where = str(where or "")
+    old = posture_of(where)
+    zh_old, zh_new = POSTURE_ZH.get(old, ""), POSTURE_ZH.get(posture, "")
+    head = re.split(r"[，,；;]", where)[0].strip()
+    if zh_old and zh_new and zh_old in head[:6]:
+        return head.replace(zh_old, zh_new, 1)
+    return value
+
+
 def declared_posture(value: str) -> str:
     """The posture a ``姿=`` value states: a posture word (站 / 坐着), else a posture-change verb (起身走到门边)."""
     found = posture_of(value)
     if found:
         return found
     return next((posture for pattern, posture in POSTURE_CHANGE if pattern.search(str(value or ""))), "")
+
+
+def posture_verb(value: str) -> bool:
+    """A 姿= value that itself narrates the change (起身走到门边 / 坐下 / 倒在地上)."""
+    return any(pattern.search(str(value or "")) for pattern, _p in POSTURE_CHANGE)
 
 
 def parse_blocking(body: str) -> dict[str, Any]:
@@ -415,7 +445,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         if not cid:
             warnings.append(f"BLOCKING_WHO_UNKNOWN:{num}:{label}")
             continue
-        people[cid] = {"where": text, "posture": posture_of(text)}
+        people[cid] = {"where": where_without_held(text) if blocking_raw.get("props") else text,
+                       "posture": posture_of(text)}
     if len(present_ids) >= 2 and not people:
         warnings.append(f"BLOCKING_MISSING:{num}")
     props: dict[str, dict[str, str]] = {}
@@ -481,13 +512,41 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         changes: dict[str, tuple[str, str]] = {}
         moved: dict[str, str] = {}  # PRESENCE_V1: the writer's new state replaces the scene-start where next shot
         for cid, value in posture_pairs(flow.get("posture", ""), ctx.resolve):
-            if declared_posture(value):
-                changes[cid] = ((people.get(cid) or {}).get("posture", ""), declared_posture(value))
+            old_where = (people.get(cid) or {}).get("where", "")
+            old_posture = (people.get(cid) or {}).get("posture", "") or posture_of(old_where)
+            if "→" in value:
+                # POSTURE_START_V1 (Mac line L03 E01 S03-19 「姿=Graziana=站→蹲」): a transition starts in the first
+                # posture and ends in the last -- it was read as standing -> standing and her where never changed
+                first, last = value.split("→")[0].strip(), value.split("→")[-1].strip()
+                before, after = declared_posture(first) or old_posture, declared_posture(last)
+                if before and old_posture and before != old_posture and cid in start_people:
+                    # the shot opens in the transition's first posture (蹲→站 opens crouching)
+                    start_people[cid].update(where=where_in_posture(old_where, before, first), posture=before)
+                if after and after != before:
+                    changes[cid] = (before, after)
+                    if old_posture and after != old_posture and presence_of(value) not in PRESENCE_GONE:
+                        moved[cid] = where_in_posture(old_where, after, last)
+                continue
+            declared = declared_posture(value)
+            if (declared and old_posture and declared != old_posture and cid in start_people
+                    and presence_of(value) not in PRESENCE_GONE and not posture_verb(value)
+                    and not any(pattern.search(texts) for pattern, p in POSTURE_CHANGE if p == declared)):
+                # POSTURE_START_V1 (Mac line L03 E01 S03-19/20): 「姿=Gunnar=靠墙坐地」 / 「姿=Alessandro=躺地」 with no
+                # sit-down / fall in this shot is the state the shot OPENS on (the change happened at the cut), not a
+                # change during it -- the prompt said "standing at the head of the table" and "sitting" at once
+                new_where = value if not BARE_POSTURE.fullmatch(value) else where_in_posture(old_where, declared, value)
+                start_people[cid].update(where=new_where, posture=declared)
+                people.setdefault(cid, {"where": "", "posture": ""}).update(where=new_where, posture=declared)
+                continue
+            if declared and declared != (people.get(cid) or {}).get("posture", ""):
+                changes[cid] = ((people.get(cid) or {}).get("posture", ""), declared)
             # the scene-start where is replaced only when it is now false: a body / someone carried, or a
             # described posture that contradicts it (坐在案左 -> 起身走到门边); 单膝跪 / 站定 keep the position
-            old_where = (people.get(cid) or {}).get("where", "")
             old_posture = posture_of(old_where)
-            if presence_of(value) in PRESENCE_INERT or (
+            if declared and old_posture and declared != old_posture and BARE_POSTURE.fullmatch(value) \
+                    and presence_of(value) not in PRESENCE_GONE:
+                moved[cid] = where_in_posture(old_where, declared, value)  # 站在桌尾 + 姿=蹲 -> 蹲在桌尾
+            elif presence_of(value) in PRESENCE_INERT or (
                     not BARE_POSTURE.fullmatch(value) and declared_posture(value) and old_posture
                     and declared_posture(value) != old_posture):
                 moved[cid] = value
