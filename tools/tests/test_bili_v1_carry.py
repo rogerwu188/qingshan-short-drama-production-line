@@ -255,6 +255,7 @@ class EditorialCarry(unittest.TestCase):
         vo = self.vo
         row = vo.shot("E01-S01-01", 3.0, "Elias：Not yet.", cast=[vo.ELIAS], speaker_id=vo.ELIAS)
         row["prompt_spec"]["action"].update(
+            lead_in_reaction_by=[vo.ELIAS], listener_reaction_en="nobody moves", listener_reaction_by=[vo.ELIAS],
             lead_in_reaction_en="Elias exhales once", business_en="presses the token onto the desk",
             microexpression_design="眼神一冷", performance={"delivery_en": "low and clipped"})
         row["prompt_spec"]["props"] = [{"prop_id": "PROP-TOKEN", "holder_id": vo.ELIAS, "hand": "right"}]
@@ -283,6 +284,9 @@ class EditorialCarry(unittest.TestCase):
         spec = self.build(bili=True)
         action = spec["action"]
         self.assertEqual(action["lead_in_reaction_en"], "Elias exhales once")
+        # who reacts reaches the renderers (Mac line L01 E01 2026-12-08)
+        self.assertEqual(action["lead_in_reaction_by"], [self.vo.ELIAS])
+        self.assertEqual(action["listener_reaction_by"], [self.vo.ELIAS])
         self.assertEqual(action["business_en"], "presses the token onto the desk")
         self.assertEqual(action["performance"], {"delivery_en": "low and clipped"})
         self.assertEqual(action["field_sources"]["microexpression_design"], "authored")
@@ -291,3 +295,27 @@ class EditorialCarry(unittest.TestCase):
         prop = spec["props"][0]
         self.assertEqual((prop["holder_id"], prop["hand"], prop["description_en"]),
                          (self.vo.ELIAS, "right", "a black iron token"))
+
+
+class ReactionOwnerTest(unittest.TestCase):
+    """Mac line L01 E01 (2026-12-08): the contract names who reacts (*_reaction_by); the renderers honour it."""
+
+    def test_lead_in_goes_to_the_named_reactor_not_the_speaker(self):
+        from tools.bili_carry import lead_in_sentences
+        out = lead_in_sentences({"lead_in_reaction_en": "Shang Yujin: He coughs blood onto the loose stones.",
+                                 "lead_in_reaction_by": ["CHAR-SHANGYUJIN"]},
+                                [("CHAR-ZHUISHA-TOUMU", "Hunt Leader"), ("CHAR-SHANGYUJIN", "Shang Yujin")])
+        self.assertEqual(out, ["For the first 1.5 seconds, before speaking, Shang Yujin coughs blood onto the loose "
+                               "stones."])
+
+    def test_lead_in_without_owner_list_keeps_the_speaker(self):
+        from tools.bili_carry import lead_in_sentences
+        self.assertEqual(lead_in_sentences({"lead_in_reaction_en": "exhales once"}, [("A", "Alpha"), ("B", "Beta")]),
+                         ["For the first 1.5 seconds, before speaking, Alpha exhales once."])
+
+    def test_listener_reaction_only_for_the_named_listener(self):
+        from tools.bili_carry import listener_reaction_sentences
+        out = listener_reaction_sentences({"listener_reaction_en": "The leader snorts and pushes the knife forward",
+                                           "listener_reaction_by": ["CHAR-ZHUISHA-TOUMU"]},
+                                          [("CHAR-ZHUISHA-TOUMU", "Hunt Leader"), ("CHAR-LINGYAO", "Ling Yao")])
+        self.assertEqual(out, ["Hunt Leader: The leader snorts and pushes the knife forward."])

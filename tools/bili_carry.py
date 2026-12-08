@@ -61,7 +61,7 @@ def _lower_first(text: str) -> str:
 
 
 def _strip_label(text: str, label: str) -> str:
-    return re.sub(rf"^{re.escape(label)}(?:'s)?\s+", "", text, flags=re.IGNORECASE) if label else text
+    return re.sub(rf"^{re.escape(label)}(?:'s|\s*:)?\s+", "", text, flags=re.IGNORECASE) if label else text
 
 
 def _per_subject(value: Any, subjects: list[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -89,20 +89,36 @@ def lead_in_sentences(action: Any, subjects: list[tuple[str, str]]) -> list[str]
     value = action.get("lead_in_reaction_en") if isinstance(action, dict) else None
     if not value:
         return []
-    rows = _per_subject(value, subjects if isinstance(value, dict) else subjects[:1])
+    # the contract names who reacts (lead_in_reaction_by, Mac line L01 E01-S01-03: 商余烬's coughing blood was
+    # credited to the speaking Hunt Leader as "Hunt Leader shang Yujin: He coughs blood ...")
+    owners = _owners(action, "lead_in_reaction_by", subjects)
+    rows = _per_subject(value, owners if owners is not None else
+                        (subjects if isinstance(value, dict) else subjects[:1]))
     out = []
     for label, text in rows:
         if text.lower().startswith("for the first"):
             out.append(text[:1].upper() + text[1:] + ".")
             continue
-        out.append(LEAD_IN_TEMPLATE.format(seconds=LEAD_IN_SECONDS, label=label,
-                                           reaction=_lower_first(_strip_label(text, label))))
+        reaction = re.sub(r"^(?:he|she|they)\s+", "", _strip_label(text, label), flags=re.IGNORECASE)
+        out.append(LEAD_IN_TEMPLATE.format(seconds=LEAD_IN_SECONDS, label=label, reaction=_lower_first(reaction)))
     return out
 
 
 # --------------------------------------------------------------------------- listener reaction (V1 renderer)
+def _owners(action: Any, key: str, subjects: list[tuple[str, str]]) -> list[tuple[str, str]] | None:
+    """The subjects the contract's ``*_by`` list names (in that order), or None when the action carries no list."""
+    by = action.get(key) if isinstance(action, dict) else None
+    if not isinstance(by, list) or not by:
+        return None
+    ids = [str(x) for x in by]
+    return sorted([s for s in subjects if s[0] in ids], key=lambda s: ids.index(s[0]))
+
+
 def listener_reaction_sentences(action: Any, listeners: list[tuple[str, str]]) -> list[str]:
     """The authored listener reaction for the visible listeners: "<Label>: <reaction>." (V2's own wording)."""
+    owners = _owners(action, "listener_reaction_by", listeners)
+    if owners is not None:  # only whoever the contract names reacts (Mac line L01 E01-S01-01: the leader's knife)
+        listeners = owners
     value = action.get("listener_reaction_en") if isinstance(action, dict) else None
     if not value or not listeners:
         return []

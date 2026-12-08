@@ -753,7 +753,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "73a4133a4a4204b14954f1c12c2eb96cd03f38deb3284f768d29e757ccd44eb0"
+      "sha256": "8c60950b46b882e9460a0b8777d4e9b82f28b25a210613c262466cba211ff339"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -2073,7 +2073,7 @@
     },
     {
       "path": "tools/bili_carry.py",
-      "sha256": "53f9f311365715e22de02cd9b488571a91089905eb369a19a396ffe7acb315d6"
+      "sha256": "4badeb6320ef8d05aa6aaf93e9bb0d80ff6f38b2e1a28504cdcdb7cbf4e8b8a8"
     },
     {
       "path": "tools/bind_e17_published_mix_audio.py",
@@ -5545,7 +5545,7 @@
     },
     {
       "path": "tools/h3_director_prompt_v2.py",
-      "sha256": "f174aa14bdac96917aa92f75b7006874c31d88285dc8a59e418e0ecea5f49eb5"
+      "sha256": "160d59a67882e7cff0a64336a4104c70475513cbeea19f2bb1552a0df2ffe858"
     },
     {
       "path": "tools/h3_english_contract_io.py",
@@ -7657,7 +7657,7 @@
     },
     {
       "path": "tools/tests/test_bili_v1_carry.py",
-      "sha256": "4386e13ff2393044db2c90916233b0ac9a237443e815a6e6397b51b77fed2617"
+      "sha256": "5f6f0db2cd9e6f837c80f0995adcc0ad34038332b3ff93c7295e92addc1386fc"
     },
     {
       "path": "tools/tests/test_bili_v1_english.py",
@@ -8709,7 +8709,7 @@
     },
     {
       "path": "tools/tests/test_h3_official_ref_prompt.py",
-      "sha256": "77da61030ecd0adae12d71fdd8ec91da41fb0c79180e6dc32a05548d50e02480"
+      "sha256": "f553ef4f9def21e4720ecb159e3eff893527aac810b0cf8ba4c88df7ef4eed39"
     },
     {
       "path": "tools/tests/test_h3_ots_listener.py",
