@@ -88,6 +88,24 @@ class DefaultReleaseAcceptanceTest(unittest.TestCase):
             out = npl.s7_default_release_acceptance(ctx, qa, True)
         self.assertEqual(out, {"status": npl.BLOCKED, "blockers": ["FINAL_EVIDENCE_MISSING:FINAL-CUT-EVENT-LEDGER"]})
 
+    def test_no_bgm_episode_releases_the_missing_stem_on_the_order(self):
+        """Mac line L02 E02 2026-12-08: an explicit BGM opt-out has no S6 music task, so no bgm_stem can exist."""
+        def run(profile: str) -> dict:
+            with tempfile.TemporaryDirectory() as d:
+                ctx, _sha = self.ctx(Path(d))
+                project = Path(d) / "E01_agentcut_project.json"
+                project.write_text(json.dumps({"metadata": {"audio_profile_binding": {
+                    "resolved_audio_profile_id": profile}}}), encoding="utf-8")
+                ctx.p.agentcut_project = project
+                qa = self.summary(Path(d), {"BGM-SOURCE-PRIORITY-AUTHENTICITY": [
+                    "required_evidence_missing:bgm_stem:missing:/x/E01_bgm_stem.wav"]})
+                with mock.patch.object(npl._rga, "_orders", return_value=[]):
+                    return npl.s7_default_release_acceptance(ctx, qa, False)
+        out = run("NATIVE_MULTIMODAL_NO_EXTERNAL_BGM")
+        self.assertEqual(out["failing"], ["final:BGM-SOURCE-PRIORITY-AUTHENTICITY"])
+        self.assertEqual(run("NATIVE_MULTIMODAL_SELECTIVE_BGM"),
+                         {"status": npl.BLOCKED, "blockers": ["FINAL_EVIDENCE_MISSING:BGM-SOURCE-PRIORITY-AUTHENTICITY"]})
+
     def test_no_gate_rows_is_an_evidence_problem(self):
         with tempfile.TemporaryDirectory() as d:
             ctx, _sha = self.ctx(Path(d))
