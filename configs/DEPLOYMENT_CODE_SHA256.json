@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "9e8cd70da423eb364bf7745079fe56eb89d1821fdd9b1a6ba5e247631883df55"
+      "sha256": "cdc33876db243f83158b0d5674d0eda08034cb0d34165f155c7eb46c5b442893"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -5589,7 +5589,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "2bc44388dc13675a47759b517418068045b3c69775202a74b4a42b484d1acdb1"
+      "sha256": "357c4aca5d239d96cfbb6ab07f8d9b9bf73e696e07dd7fc2f362363af6be56d6"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -9517,7 +9517,7 @@
     },
     {
       "path": "tools/tests/test_planned_beat_rendering.py",
-      "sha256": "0c1d52e742b16139478700824e64f62a956558c08815a4d0a192922975b386ef"
+      "sha256": "95da63671a00b77438df07173abf22f8eb9c1fbadbec098b05673f88ef96e06d"
     },
     {
       "path": "tools/tests/test_planner_json_repair.py",
