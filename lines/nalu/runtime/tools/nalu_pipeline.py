@@ -14951,6 +14951,22 @@ LINE_UNPRODUCED_EVIDENCE = frozenset({"final_package_manifest", "ci_report", "re
                                       "audio_provenance_manifest", "watch_report"})
 
 
+def episode_unproduced_evidence(ctx: Any) -> frozenset[str]:
+    """:data:`LINE_UNPRODUCED_EVIDENCE`, plus ``bgm_stem`` when the episode's S7 audio profile carries no external
+    BGM (an explicit ``audio_contract.bgm`` NONE opt-out resolves to NATIVE_MULTIMODAL_NO_EXTERNAL_BGM): no S6 music
+    task, so no stem can exist for BGM-SOURCE-PRIORITY-AUTHENTICITY.  Mac line L02 E02 2026-12-08: the music
+    provider failed three times, the episode opted out and S7 stopped at FINAL_EVIDENCE_MISSING for that gate.
+    The gate row stays FAIL and goes to the default-acceptance order like any final-package FAIL."""
+    try:
+        binding = ((read_json(ctx.p.agentcut_project, {}) or {}).get("metadata") or {}).get("audio_profile_binding")
+        profile = str((binding or {}).get("resolved_audio_profile_id") or "")
+    except Exception:  # noqa: BLE001
+        profile = ""
+    if profile == "NATIVE_MULTIMODAL_NO_EXTERNAL_BGM":
+        return LINE_UNPRODUCED_EVIDENCE | {"bgm_stem"}
+    return LINE_UNPRODUCED_EVIDENCE
+
+
 def _evidence_missing_keys(failures: list[Any]) -> list[str] | None:
     """The evidence keys a gate row reports as missing, or None when any failure is something else."""
     keys = []
@@ -15085,7 +15101,7 @@ def s7_default_release_acceptance(ctx: Ctx, final_qa: dict[str, Any], review_rej
             continue
         missing = _evidence_missing_keys((full_rows.get(gid) or {}).get("failures") or [row.get("first_failure")])
         if missing is not None:
-            unproduced = [k for k in missing if k.split(":", 1)[0] in LINE_UNPRODUCED_EVIDENCE]
+            unproduced = [k for k in missing if k.split(":", 1)[0] in episode_unproduced_evidence(ctx)]
             if len(unproduced) != len(missing):  # real proof of this cut is missing: never released on an order
                 evidence_gaps.append(gid)
                 continue
