@@ -1286,6 +1286,43 @@ def opening_hook(shots: list[dict[str, Any]]) -> tuple[float, str, str]:
     return 0, first.get("shot_id") or "", "shock"
 
 
+#: both fighters of a two-person exchange (「两人在阶上角力」, 「两人同时出手」)
+BOTH_FIGHTERS = re.compile(r"两人|二人|双方|彼此")
+
+
+def scene_people(scene: dict[str, Any], cast: Cast) -> list[str]:
+    """The character ids the scene's ``@站位`` row places in it, in row order."""
+    out: list[str] = []
+    for label in ((scene.get("blocking") or {}).get("people") or {}):
+        cid = cast.resolve(label) or (cast.mentions(label) or [None])[0]
+        if cid and cid not in out:
+            out.append(cid)
+    return out
+
+
+def frame_fighters(sh: dict[str, Any], present: list[str], cast: Cast) -> None:
+    """A silent fight line names its fighters by pronoun (「她一脚蹬在他胸口」) or as 「两人」: 他 / 她 -> the scene's
+    one man / one woman by name, and 「两人」 in a two-person scene frames both (Mac line L02 E02 2026-12-08: five
+    of eleven duel shots framed one fighter -- 「她扇柄往下一压」 cast only 陆惊野).  In place; never raises."""
+    try:
+        act = sh["actions"][-1]
+        text = _clean(act.get("text"))
+        resolved = resolve_pronouns(text, present, cast)
+        if resolved != text:
+            act["text"] = resolved
+            hit = cast.prefix(resolved)
+            if hit and (not act.get("subject") or re.match(r"[他她]", text)):
+                act["subject"] = hit[0]  # 「她单手撑住阶沿…」 is her move, whoever the line above was about
+        if len(present) == 2 and not act.get("participants") and \
+                (BOTH_FIGHTERS.search(resolved) or set(cast.mentions(resolved)) == set(present)):
+            first = (cast.mentions(resolved) or [act.get("subject") or present[0]])[0]
+            pair = [first, next(c for c in present if c != first)] if first in present else list(present)
+            act["participants"] = pair
+            sh.setdefault("interaction", pair)
+    except Exception:  # noqa: BLE001 -- framing help never breaks the compile
+        pass
+
+
 def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: list[dict[str, Any]], cast: Cast,
                        prop_owners: dict[str, str] | None = None,
                        budget: float = _ab.EXTRA_SECONDS_MAX) -> dict[str, Any]:
@@ -1301,10 +1338,14 @@ def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: 
     candidates: list[dict[str, Any]] = []
     writer_beats = 0
     for num, shots in grouped:
+        present = scene_people(by_num.get(num) or {}, cast)
         for sh in shots:
             if sh.get("kind") != "silent" or sh.get("action_beat") or not sh.get("actions"):
                 continue
             text = _clean(sh["actions"][-1].get("text"))
+            if _ab.is_combat(text) or BOTH_FIGHTERS.search(text) or re.search(r"[他她](?![们人])", text):
+                frame_fighters(sh, present, cast)
+                text = _clean(sh["actions"][-1].get("text"))
             beats = _ab.split_beats(text, names)
             if len(beats) >= 2:
                 candidates.append({"key": (num, id(sh)), "beats": beats, "line_no": sh.get("line_no")})
@@ -1334,6 +1375,10 @@ def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: 
                 participants = interaction_participants(beat, by_num.get(num) or {}, cast, prop_owners, []) \
                     or (fighters[:2] if len(fighters) >= 2 and not cast.mentions(beat) else [])
                 hit = cast.prefix(beat)
+                if not participants and len(fighters) == 2 and _ab.is_combat(beat):
+                    # a blow of a two-fighter exchange frames both (「陆惊野自阶上劈下」 framed only the striker)
+                    lead = hit[0] if hit and hit[0] in fighters else fighters[0]
+                    participants = [lead, next(c for c in fighters if c != lead)]
                 subject = hit[0] if hit else (cast.mentions(beat) or [src.get("subject") or ""])[0]
                 # a beat cut at 「；」/「，」 keeps no dangling clause mark (it read 「横扫她腰间；。」 in the prompt)
                 act = {**src, "text": beat.rstrip("，,、；; "),

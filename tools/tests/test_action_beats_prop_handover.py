@@ -170,6 +170,25 @@ class FightBeats(unittest.TestCase):
         self.assertEqual(spc.opening_hook([shot("A", 4.0, [], "你是谁？")]), (0, "A", "question"))
         self.assertEqual(spc.opening_hook([]), (0, "", "shock"))
 
+    def test_pronoun_fight_lines_frame_both_fighters(self) -> None:
+        """Mac line L02 E02 2026-12-08: 「她扇柄往下一压…」 / 「她一脚蹬在他胸口…」 / 「两人同时出手」 were cast with one
+        fighter -- H3 drew a duel with one person in it."""
+        cast = spc.Cast(CAST_PROPS["cast"])
+        sh = {"kind": "silent", "actions": [{"text": "她一脚蹬在他胸口，两人分开，他剑尖追进柱子半寸。", "subject": LU}]}
+        spc.frame_fighters(sh, [SU, LU], cast)
+        act = sh["actions"][-1]
+        self.assertTrue(act["text"].startswith("苏长今一脚蹬在陆惊野胸口"))
+        self.assertEqual(act["subject"], SU)
+        self.assertEqual(act["participants"], [SU, LU])
+        self.assertEqual(sh["interaction"], [SU, LU])
+        both = {"kind": "silent", "actions": [{"text": "两人同时出手，各自退开三步。", "subject": ""}]}
+        spc.frame_fighters(both, [SU, LU], cast)
+        self.assertEqual(set(both["interaction"]), {SU, LU})
+        crowd = {"kind": "silent", "actions": [{"text": "她转身离开。", "subject": ""}]}
+        spc.frame_fighters(crowd, [SU, SURAN, LU], cast)  # two women: ambiguous, left as written
+        self.assertEqual(crowd["actions"][-1]["text"], "她转身离开。")
+        self.assertNotIn("interaction", crowd)
+
     def test_split_beat_keeps_no_dangling_clause_mark(self) -> None:
         out = compile_(FIXTURE.read_text(encoding="utf-8"))
         texts = [s["prompt_spec"]["action"].get("primary_action") or "" for s in out["contract"]["shots"]
