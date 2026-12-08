@@ -941,6 +941,21 @@ def owner_redo_units(mapped: list[dict[str, Any]]) -> list[str]:
                    and f.get("class") == PAID})
 
 
+_TEXT_WORD = re.compile(r"字幕|文字|subtitle|caption|\btext\b", re.I)
+_NEGATED = re.compile(r"未见|未出现|未发现|未发生|没有|没见|并无|无明显|不存在|并非|未漂移|未被|"
+                      r"\b(?:no|not|none|never|without|nor)\b|n't", re.I)
+
+
+def names_text_positively(text: str) -> bool:
+    """A clause of the finding that names on-screen text without negating it (Mac line L02 E01 VU-004, 2026-12-08:
+    「全片字幕未见显示期间漂移」 -- "no subtitle drift" -- rerouted a waxy-face finding to BURNED_TEXT and held the release
+    as BURN_UNRESOLVED although nothing was burned)."""
+    for clause in re.split(r"[。；;，,！？!?\n]|\.\s", str(text or "")):
+        if _TEXT_WORD.search(clause) and not _NEGATED.search(clause):
+            return True
+    return False
+
+
 def route_processing(mapped: list[dict[str, Any]], derived_units: Iterable[str]) -> list[dict[str, Any]]:
     """Owner rule 2026-12-04 on reviewer findings: a PROCESSING_ARTIFACT finding (QA-PROCESSING-ARTIFACT, drift /
     waxy wording) on a unit our per-clip processing did NOT touch is the model's own take -> BURNED_TEXT (drift) or
@@ -951,8 +966,7 @@ def route_processing(mapped: list[dict[str, Any]], derived_units: Iterable[str])
     for f in mapped:
         uid = str(f.get("unit_id") or "")
         if f.get("kind") == "PROCESSING_ARTIFACT" and uid and uid not in derived:
-            drift = f.get("processing_kind") == "SUBTITLE_DRIFT" or re.search(
-                r"字幕|文字|subtitle|caption|text", str(f.get("text") or ""), re.I)
+            drift = f.get("processing_kind") == "SUBTITLE_DRIFT" or names_text_positively(str(f.get("text") or ""))
             kind = "BURNED_TEXT" if drift else "SKIN_SHEEN"
             out.append({**f, "kind": kind, "class": fix_class(kind), "rerouted_from": "PROCESSING_ARTIFACT",
                         "trigger": True})

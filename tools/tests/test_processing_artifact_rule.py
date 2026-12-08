@@ -268,3 +268,22 @@ class NoNewObjectsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NegatedTextMention(unittest.TestCase):
+    """Mac line L02 E01 VU-004 (2026-12-08): a waxy-face finding saying 「全片字幕未见显示期间漂移」 (no subtitle drift)
+    was rerouted to BURNED_TEXT and held the release."""
+
+    def test_negated_mentions_do_not_count(self):
+        import final_fix_round as ffr
+        self.assertFalse(ffr.names_text_positively("面部蜡质感明显；全片字幕未见显示期间漂移"))
+        self.assertFalse(ffr.names_text_positively("waxy skin; no subtitle drift seen"))
+        self.assertTrue(ffr.names_text_positively("字幕在显示期间漂移"))
+        self.assertTrue(ffr.names_text_positively("the caption drifts left during the line"))
+        self.assertTrue(ffr.names_text_positively("不稳定的字幕漂移"))
+
+    def test_route(self):
+        import final_fix_round as ffr
+        out = ffr.route_processing([{"kind": "PROCESSING_ARTIFACT", "unit_id": "E01-VU-004",
+                                     "text": "蜡质脸，全片字幕未见显示期间漂移"}], [])
+        self.assertEqual(out[0]["kind"], "SKIN_SHEEN")
