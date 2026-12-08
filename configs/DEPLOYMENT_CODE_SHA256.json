@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2764,
+  "file_count": 2766,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -789,7 +789,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "d3ebb09c99492f408fd9fcbf72fed7f3db360b476db3c2f99c8f72cc275848a7"
+      "sha256": "8f63b390d5b0322e2643b88f73787cef43e2575b6ecad5be73b03686cc724013"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -881,7 +881,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/llm_translate.py",
-      "sha256": "3e4e4167e0dcfd07528521f3662e38123ab6d0f78bb59a39f969a03959b96252"
+      "sha256": "b0eaddbfd6ab0556eb8ac1492d031fe9d7a93a1d10dc55e27943f51746b8dec4"
     },
     {
       "path": "lines/nalu/runtime/tools/location_specificity.py",
@@ -1085,7 +1085,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "b4d9e795192fd9e5df2f2ee7da3b9c6594e31a46127057967a4019d894416874"
+      "sha256": "d673c192fa726fb7ad29802b3a49d847de2173bfbe0096fb2a90d327089e447c"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -6093,7 +6093,7 @@
     },
     {
       "path": "tools/performance_variety.py",
-      "sha256": "05925992870a2afebd4b4b6bcd669b7cca151fa2ff8bc4dd342a4d135c110f9d"
+      "sha256": "92670623686a17945cfd44010834f617e8b6fb446175428b18ea0e53b3c57c82"
     },
     {
       "path": "tools/pipeline_environment_baseline.py",
@@ -7657,7 +7657,7 @@
     },
     {
       "path": "tools/tests/test_bili_v1_carry.py",
-      "sha256": "be03c79f35be4053226ea084c016b64131fa6234838c91a8dc8dbc588b25ed40"
+      "sha256": "1002e366a7e400827efa24c408766f3d42de18c3f7bd4513823bd8848984a218"
     },
     {
       "path": "tools/tests/test_bili_v1_english.py",
@@ -7862,6 +7862,10 @@
     {
       "path": "tools/tests/test_canonical_writer_dispatcher.py",
       "sha256": "1d1bd0116f708a92dea53159c57aa04bb642c7c5fee841cea7ce12077bbb86e7"
+    },
+    {
+      "path": "tools/tests/test_caption_like_burn.py",
+      "sha256": "2575d2cdf9948c43d53435614368fcaefad39cb51a5ceece0c4357e39e5be523"
     },
     {
       "path": "tools/tests/test_caption_per_cue.py",
@@ -9565,7 +9569,7 @@
     },
     {
       "path": "tools/tests/test_presence_v1.py",
-      "sha256": "61f0094ee3c41dbf8207d9c8312f0f76a919c52956471894c4fbb103faa80338"
+      "sha256": "9de704d773c7417545982642a8d05ecb7e81aaac6c0ed42c9894055813125bf5"
     },
     {
       "path": "tools/tests/test_previs_and_timing_map.py",
@@ -10670,6 +10674,10 @@
     {
       "path": "tools/tests/test_writer_voice_direction.py",
       "sha256": "a92475460d3377b98d2f5f322704fef5dfe2d411e24f8b9fd8a1af917951d22d"
+    },
+    {
+      "path": "tools/tests/test_wrong_voice_redo.py",
+      "sha256": "558c4070e59682a6b1db77f79d8beacc1057c639ee2366614d6809f1e3890a90"
     },
     {
       "path": "tools/tests/test_wuxia_combat_profile_selector.py",

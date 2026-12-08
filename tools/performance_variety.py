@@ -467,6 +467,10 @@ def business_sentence(label: str, business: Any, others: list[str] | None = None
     for other in sorted((o for o in others or [] if o and o.lower() != label.lower()), key=len, reverse=True):
         if re.match(rf"{re.escape(other)}(?:'s)?\b", text, flags=re.IGNORECASE):
             return f"While {label} speaks, {other}{text[len(other):]}."
+    if re.match(r"(?:The|A|An)\s", text):
+        # a clause that opens with its own subject ("The thin-faced demon cultivator tugs ..."): never glue the label
+        # onto it ("Tavern Cultivator the thin-faced ...", Mac line L01 E01-VU-028)
+        return f"While speaking, {label} acts: {text}."
     return f"While speaking, {label} {text[0].lower() + text[1:]}."
 
 

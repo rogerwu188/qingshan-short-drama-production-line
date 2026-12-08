@@ -141,6 +141,8 @@ def screenplay_prompt(request: dict[str, Any], rows: list[dict[str, Any]]) -> st
     return "\n".join([
         "Task: " + str(request.get("instruction") or ""),
         "Per-field rules: " + json.dumps(by_field, ensure_ascii=False) if by_field else "",
+        ("Character names: write each name exactly as this English name, never a description of the person: "
+         + json.dumps(request.get("names"), ensure_ascii=False)) if request.get("names") else "",
         "Translate every row's zh into ONE English sentence or clause following its field's rule. No Chinese "
         "characters in the answers.",
         'Answer exactly: {"rows": {"<key>": "<english>", ...}} with every key below.',

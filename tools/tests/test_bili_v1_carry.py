@@ -342,3 +342,22 @@ class HandsBusyTest(unittest.TestCase):
         from tools import performance_variety as pv
         self.assertTrue(pv.HANDS_BUSY.search("grips his chin and raises it, her thumb smears the blood"))
         self.assertFalse(pv.HANDS_BUSY.search("presses her lips together and looks away"))
+
+
+class ActorAndPropMatchTest(unittest.TestCase):
+    """Mac line L01 E01 S03 (2026-12-08)."""
+
+    def test_descriptor_clause_is_not_glued_to_the_label(self):
+        from tools.performance_variety import business_sentence
+        self.assertEqual(business_sentence("Tavern Cultivator", "The thin-faced demon cultivator tugs his sleeve"),
+                         "While speaking, Tavern Cultivator acts: The thin-faced demon cultivator tugs his sleeve.")
+
+    def test_longest_prop_name_wins(self):
+        import continuity_plan as cp
+        rows = {"PROP-JIUWAN": {"name": "酒碗"}, "PROP-BLACK-BOWL": {"name": "黑陶酒碗"}}
+        ctx = cp.Ctx(resolve=lambda x: "", name=lambda x: x, en_name=lambda x: x, translate=lambda *a: "",
+                     prop_rows=rows)
+        self.assertEqual(ctx.prop_id("黑陶酒碗"), "PROP-BLACK-BOWL")
+        self.assertEqual(ctx.prop_id("酒碗"), "PROP-JIUWAN")
+        self.assertEqual(cp.props_named_in("瘦面魔修右掌压着黑陶酒碗", rows), ["PROP-BLACK-BOWL"])
+        self.assertEqual(cp.props_named_in("酒碗和黑陶酒碗", rows), ["PROP-JIUWAN", "PROP-BLACK-BOWL"])

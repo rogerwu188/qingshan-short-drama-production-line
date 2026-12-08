@@ -1174,6 +1174,13 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: 
             nxt = next_dialogue(index)
             if participants:
                 need = set(participants)
+                if prev is not None and not pending and prev["kind"] == "dialogue" \
+                        and prev.get("speaker") == participants[0] and need <= frames(prev, cast):
+                    # the speaker of the line just above does it (Mac line L01 E01 S03: 瘦面魔修 tugs the sleeve right
+                    # after his own line; it went onto 酒肆魔修's next line and became that speaker's business)
+                    prev["actions"].append(it)
+                    prev["tags"] = list(dict.fromkeys(prev["tags"] + (it.get("tags") or [])))
+                    continue
                 if nxt is not None and need <= frames({**nxt, "actions": pending + [it]}, cast):
                     pending.append(it)  # the next line frames both: the action leads into it
                     continue
@@ -2111,10 +2118,9 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 if pid and pid not in [p["prop_id"] for p in shot_props]:
                     shot_props.append(_prop_ref(prop_rows[pid], cast))
             blob = " ".join(action_texts + [r["text"] for r in sh["reactions"] + sh["lead_in"]])
-            for pid, row in prop_rows.items():
-                names = [_clean(row.get("name"))] + [_clean(a) for a in row.get("aliases") or []]
-                if any(n and n in blob for n in names) and pid not in [p["prop_id"] for p in shot_props]:
-                    shot_props.append(_prop_ref(row, cast))
+            for pid in _cont.props_named_in(blob, prop_rows):  # longest name wins: 黑陶酒碗 is not 酒碗
+                if pid not in [p["prop_id"] for p in shot_props]:
+                    shot_props.append(_prop_ref(prop_rows[pid], cast))
             if no_listener:
                 # PRESENCE_V1: the creature / object a line is said to is in the shot when the listener note or the
                 # speaker's own business names it (凌瑶 lifts the dragon by the tail and scolds it)
@@ -2866,6 +2872,10 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                         "voice: timbre, pitch, texture, age and typical attitude, comma-separated "
                                         "(\"low, hoarse and rasping, slow and cold, a sneer under every word\"); no "
                                         "name, no gender or age numbers (the prompt says them), no Chinese")},
+                  # character names as the H3 prompt labels them (Mac line L01 E01-VU-028: 瘦面魔修 translated as
+                  # "the thin-faced demon cultivator" while the prompt calls him Shoumian Moxiu)
+                  "names": {cast.name(cid): _en_name(cast, cid) for cid in cast.rows
+                            if _en_name(cast, cid) and _en_name(cast, cid) != cast.name(cid)},
                   "answer_schema": EN_SCHEMA, "rows": list(tr.requests.values())}
     fallback_fields = sum(1 for s in shots_out for v in s["prompt_spec"]["action"]["field_sources"].values()
                           if v == FALLBACK)
