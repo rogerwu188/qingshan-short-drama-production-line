@@ -1283,6 +1283,33 @@ def _person_fact(text: str, labels: Iterable[str]) -> bool:
 _FILLER = re.compile(r"\bsays the line to\b|\bspeaks the line\b|\bsays (?:her|his|their) line\b", re.I)
 
 
+def _content_bigrams(text: str) -> set[tuple[str, str]]:
+    words = [w for w in re.findall(r"[a-z]{3,}", str(text or "").lower())
+             if w not in {"the", "and", "with", "while", "then", "her", "his", "their", "from", "into", "she", "him"}]
+    return set(zip(words, words[1:]))
+
+
+def authored_business_rows(perf: dict[str, Any], act: str, label: str) -> list[str]:
+    """CHUNK_AUTHORED_BUSINESS_V1 (Mac line L03 E01 S03-18..21, 2026-12-08): the writer's @演 做 (visible) and 收 (end)
+    for the speaker, rendered next to the shot's chosen action -- they were consulted only when that action was a
+    filler, so a real lead action (raises the gun) dropped the trigger pull, the knife cut and the closing eyes.
+    A row already said by the chosen action (most of its words in it) is not repeated."""
+    authored = perf.get("authored_en") if isinstance(perf.get("authored_en"), dict) else {}
+    if not label or not authored:
+        return []
+    said = _content_bigrams(act)
+    out: list[str] = []
+    for key in ("visible", "end"):
+        text = _no_inner(_en(authored.get(key))).strip().rstrip(".")
+        pairs = _content_bigrams(text)
+        if not text or (pairs and len(pairs & said) >= 0.6 * len(pairs)) or (not pairs and text.lower() in act.lower()):
+            continue
+        lead = f"While {label} speaks" if key == "visible" else f"By the end of {label}'s line"
+        keep = text.lower().startswith(label.lower()) or text[:2].isupper()
+        out.append(f"{lead}, {text if keep else text[:1].lower() + text[1:]}.")
+    return out
+
+
 def posture_holds(specs: list[dict[str, Any]], subjects_order: list[str], first_move: Iterable[str],
                   labels: dict[str, str]) -> list[str]:
     """"<label> stays <posture>" for each on-screen person whose posture is one value across the chunk, who does
@@ -1587,6 +1614,8 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                 body.insert(0, head + text)
             elif act:
                 body.append(_no_inner(act))
+            body.extend(authored_business_rows(perf, act, labels.get(sid_of(spec), "")
+                                               if sid_of(spec) in labels and sid_of(spec) in in_shot else ""))
             texture = perf.get("vocal_texture") if isinstance(perf.get("vocal_texture"), dict) else {}
             if _en(texture.get("action_en")) and sid_of(spec) in labels and sid_of(spec) in in_shot:
                 # the vocal texture's visible action (哭腔 -> tears, chin trembling; lab 2026-12-04): H3 voices what

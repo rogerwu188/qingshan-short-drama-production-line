@@ -198,3 +198,19 @@ class DeclaredPostureChangeIsNoHold(unittest.TestCase):
                                                               "G": {"posture": "standing"}}}}}}]
         holds = hc.posture_holds(specs, ["D", "G"], set(), {"D": "Diego", "G": "Graziana"})
         self.assertEqual(holds, ["Graziana stays standing"])
+
+
+class AuthoredBusinessBesideRealAction(unittest.TestCase):
+    """Mac line L03 E01 S03-18..21 (2026-12-08): a real lead action (raises the gun) made the chunk drop the writer's
+    @演 做 / 收 (the trigger pull, the knife cut, the closing eyes)."""
+
+    def test_rows_added_once(self):
+        perf = {"authored_en": {"visible": "He lowers the gun barrel, aims, and pulls the trigger.",
+                                "end": "His eyes close, and his hand drops."}}
+        rows = hc.authored_business_rows(perf, "Loki moves his gun from the table to Alessandro.", "Loki")
+        self.assertEqual(rows, ["While Loki speaks, he lowers the gun barrel, aims, and pulls the trigger.",
+                                "By the end of Loki's line, his eyes close, and his hand drops."])
+        # the filler branch already used them as the act: nothing repeated
+        act = "Loki: He lowers the gun barrel, aims, and pulls the trigger; His eyes close, and his hand drops"
+        self.assertEqual(hc.authored_business_rows(perf, act, "Loki"), [])
+        self.assertEqual(hc.authored_business_rows(perf, "x", ""), [])
