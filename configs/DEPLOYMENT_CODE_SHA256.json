@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2775,
+  "file_count": 2778,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -688,6 +688,10 @@
       "sha256": "63ad7a7086899105e869272a855289a6a0d99f7f58f210b4ee42739ab6d838bb"
     },
     {
+      "path": "lines/nalu/runtime/tools/action_kinds.py",
+      "sha256": "54db67c239db3d62110236e546c3f2f1e1aecc17f3f64ecb3ab32ba0926a74fe"
+    },
+    {
       "path": "lines/nalu/runtime/tools/action_role_evidence_writer.py",
       "sha256": "b16caa99b65716e29119253ad94db7200241e67328d1f182030a4115576e78fd"
     },
@@ -741,7 +745,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
-      "sha256": "e3914771522ec470cdf15ac70d4d8cd7a507fe3d98075cde5efea4056f0974d4"
+      "sha256": "8dae543f62e3c5caf8f6b4c010294414117e857b673ca074a479262c6efe3e24"
     },
     {
       "path": "lines/nalu/runtime/tools/build_final_cut_speaker_map.py",
@@ -749,7 +753,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "62f8d64c282e30c06260a9a1eb143a39125b4f00efc7cffbee8824be187c0541"
+      "sha256": "34315ec6e6570713b70c439cfcc496a59ea55a1649f984cffe04dfc2b10793b6"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -880,6 +884,10 @@
       "sha256": "ad18eeae5bbd47c2be6715d7d658aedb24053e05ecfd4d12be62d6f0db89bfd5"
     },
     {
+      "path": "lines/nalu/runtime/tools/likeness_guard.py",
+      "sha256": "3b8577bd6fe47fe4eefa384384bd5881f4f1ba8c5aa1d5c7f971a7ed46c517eb"
+    },
+    {
       "path": "lines/nalu/runtime/tools/llm_spend.py",
       "sha256": "a37a057e1366d6b731c21de5151142b08b66da2a8b731d2f4aa751863db14ed1"
     },
@@ -933,7 +941,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "ba27711d7a288231cec998b2b47f53519242ab54790f913cc8f96f305acb0209"
+      "sha256": "dd6e85d5a73b89a0e28ed7f9f3ee66ea356a3b10124ae250a0bd4dc6cc62e297"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -5593,7 +5601,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "550f1e44e89dafdb79a5ecfe88ae96a4a8ff0d26d03b07d91fe7bc84f8adf6ff"
+      "sha256": "396419bcd7cb8b5cb2c944a73e497e101b917dbae15925e83bf6b0f71e1c0823"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -7458,6 +7466,10 @@
     {
       "path": "tools/tests/test_action_causal_chain_compiler.py",
       "sha256": "b8418185fc59dad76eb773a02f449ba5cfcc98d08703a1f20b682cb1b110e5b8"
+    },
+    {
+      "path": "tools/tests/test_action_kinds_likeness.py",
+      "sha256": "31bb001d0436644e23d45011a85a856a9df83a74e7f05a030f5732ba4a9c5939"
     },
     {
       "path": "tools/tests/test_action_role_evidence_scope.py",

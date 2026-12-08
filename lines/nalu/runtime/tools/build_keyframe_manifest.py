@@ -40,6 +40,8 @@ from tools.image_model_policy import ACTIVE_IMAGE_MODEL  # noqa: E402  (Roger 20
 from tools import plain_props_policy as _plain_props  # noqa: E402  SD-TEST-1 plain props (ROAN jobs)
 import studio_asset_resolve as _studio  # noqa: E402  studio asset library: recorded sha256 -> local original
 import render_style as _render_style  # noqa: E402  per-series live_action | anime
+import action_kinds as _action_kinds  # noqa: E402  ACTION_KINDS_V1 (Mac line L03 E01, owner 2026-12-08)
+import likeness_guard as _likeness  # noqa: E402  LIKENESS_GUARD_V1 (Mac line L03 E01, owner 2026-12-08)
 import argparse
 import hashlib
 import json
@@ -1514,6 +1516,47 @@ def apply_redo_revision(prompt: str, revision: dict[str, Any] | None) -> str:
     return _rev.revise(prompt, corrections, head=_rev.HEAD_ZH)["text"]
 
 
+def keyframe_action_kind_line(inputs: Any, shot_id: str, spec: dict[str, Any], entry_state: str) -> str:
+    """ACTION_KINDS_V1 (Mac line L03 E01, owner 2026-12-08: the gun / thrown-knife moments played as static
+    tableaux): the entry pose of the beat's kind, the injury per the series content_intensity, and the pre-impact
+    form for a beat the image provider refused (``<preprod>/action_refusals.json``).  '' for no action.  Never raises."""
+    try:
+        action = spec.get("action") if isinstance(spec.get("action"), dict) else {}
+        listener = action.get("listener_reaction")
+        listener = " ".join(str(v) for v in listener.values()) if isinstance(listener, dict) else str(listener or "")
+        texts = (str(action.get("primary_action") or ""), entry_state, listener)
+        fight = isinstance(action.get("action_beat"), dict) and not str(spec.get("dialogue") or "").strip()
+        # a fall / a wound is the shot's RESULT unless the entry itself is already that moment
+        kinds = [k for k in _action_kinds.classify(*texts, fight=fight)
+                 if k != "fall" or _action_kinds.PATTERNS["fall"].search(entry_state)]
+        if not kinds:
+            return ""
+        refused = _action_kinds.load_refusals(getattr(inputs, "dir", "") or "").get("shots") or {}
+        return _action_kinds.keyframe_line(kinds, in_progress=entry_is_in_progress(entry_state),
+                                           hit=_action_kinds.has_hit(entry_state),
+                                           level=_action_kinds.intensity(getattr(inputs, "contract", None)),
+                                           soft=shot_id in refused)
+    except Exception:  # noqa: BLE001 - motion words never break a keyframe build
+        return ""
+
+
+def keyframe_likeness_lines(bindings: list[dict[str, Any]]) -> list[str]:
+    """LIKENESS_GUARD_V1: a character in frame whose name is a famous role / a public figure is an original
+    character whose face comes only from its identity reference.  Never raises."""
+    out: list[str] = []
+    for row in bindings or []:
+        try:
+            if row.get("role") != "character":
+                continue
+            name = str(row.get("entity_name") or "").strip()
+            if name and _likeness.check(name):
+                out.append(f"【原创人物】{name}（{row.get('entity_id')}）是本剧原创人物，脸只按其身份参考图，"
+                           "不像任何真实演员、同名角色的扮演者或公众人物。")
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
 def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
                  character_ids: list[str], decision: dict[str, Any],
                  dropped: list[dict[str, str]]) -> str:
@@ -1692,6 +1735,8 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
 
     place = inputs.place_maps.get(str(sp_task.get("global_space_map_id"))) or {}
     unit = str(((place.get("coordinate_system") or {}).get("unit")) or "meter")
+    action_kind_line = keyframe_action_kind_line(inputs, shot_id, spec, entry_state)
+    likeness_lines = keyframe_likeness_lines(bindings)
 
     # CAMERA_GRAMMAR_V1 (line owner 2026-10-24, lab Holmes E03-S01-01): the fixed-element requirement is
     # scale-aware.  "All five room fixed elements must appear" on a MEDIUM_CLOSE_UP made the image model
@@ -1789,6 +1834,10 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         *([("continuity_start", "起始状态（逐项照画，人物侧身朝向所看的人或物、不看镜头）：" + "；".join(start_zh), True)]
           if start_zh else []),
         *([("see_environment", f"环境细节：{see['environment']}", False)] if see.get("environment") else []),
+        # ACTION_KINDS_V1: an action beat's entry pose of its kind (gun / thrown / blade / hand / energy / fall);
+        # optional -- a line that would leak the action or its result is dropped by the checks below
+        *([("action_kind", action_kind_line, False)] if action_kind_line else []),
+        *[(f"likeness_{index}", line, False) for index, line in enumerate(likeness_lines)],
         ("blank7", "", True),
         ("reference_head", "【参考图用途（逐张，不得越权）】", True),
         *[(f"reference_{index}", line, True) for index, line in enumerate(reference_lines)],

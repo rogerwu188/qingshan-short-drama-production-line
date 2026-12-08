@@ -668,8 +668,9 @@ class ChunkPrompt:
             dress = s.get("wardrobe") or ""
             dress = dress[:1].lower() + dress[1:] if dress[:2] != dress[:2].upper() else dress
             wardrobe = f", wearing {dress.rstrip('.')}" if dress else ""
-            defs.append(f"<Subject {i}> is {s['label']}, whose face, hair and build come from <Picture {s['picture']}>"
-                        f"{wardrobe}.")
+            original = f", {s['original']}," if s.get("original") else ","  # LIKENESS_GUARD_V1
+            defs.append(f"<Subject {i}> is {s['label']}{original} whose face, hair and build come from "
+                        f"<Picture {s['picture']}>{wardrobe}.")
         if self.plates:
             plate_txt = " and ".join(f"<Picture {p['picture']}> ({p['note']})" for p in self.plates)
             noun = "plate" if len(self.plates) == 1 else "plates"
@@ -1102,6 +1103,57 @@ def _fight_beat(action: dict[str, Any]) -> bool:
         return True
     module = _runtime_module("action_beats")
     return bool(module is not None and module.is_combat(str(action.get("primary_action") or "")))
+
+
+def _action_kinds():
+    return _runtime_module("action_kinds")
+
+
+def _lower_first_en(text: str) -> str:
+    return text[:1].lower() + text[1:] if text[:2] != text[:2].upper() else text
+
+
+def _content_intensity(unit: dict[str, Any]) -> str:
+    """ACTION_KINDS_V1: 'full' | 'platform' (env > unit > runtime qingshan.json project.content_intensity)."""
+    module = _action_kinds()
+    if module is None:
+        return "platform"
+    try:
+        return module.intensity(unit)
+    except Exception:  # noqa: BLE001
+        return "platform"
+
+
+def _action_kind_rows(spec: dict[str, Any], action: dict[str, Any], perf: dict[str, Any], act: str, listen_zh: str,
+                      changes: list[str], said: set[str], level: str, soften: bool) -> list[str]:
+    """The ACTION_KINDS_V1 sentences of one shot ([] when it is no action beat).  Classified on the writer's own
+    words (zh action + reaction + visible business), the English only when there are none.  Never raises."""
+    module = _action_kinds()
+    if module is None:
+        return []
+    try:
+        authored = perf.get("authored") if isinstance(perf.get("authored"), dict) else {}
+        zh = " ".join(str(x) for x in (action.get("primary_action"), listen_zh, authored.get("visible"),
+                                       authored.get("end")) if x)
+        en = " ".join([act or "", _en(action.get("listener_reaction_en")) if isinstance(
+            action.get("listener_reaction_en"), str) else "", " ".join(changes)])
+        texts = (zh,) if _CJK.search(zh or "") else (en,)
+        kinds = module.classify(*texts, fight=_fight_beat(action) and not str(spec.get("dialogue") or "").strip())
+        if not kinds:
+            return []
+        return module.shot_sentences(kinds, hit=module.has_hit(*texts), level=level, soft=soften, said=said)
+    except Exception:  # noqa: BLE001 -- motion words never break a render
+        return []
+
+
+def _likeness_risk(label: str, zh_name: str = "") -> str:
+    """LIKENESS_GUARD_V1: the subject clause for a character whose name is a famous role / a public figure."""
+    module = _runtime_module("likeness_guard")
+    try:
+        return module.video_note() if module is not None and module.check(label, [zh_name] if zh_name else []) \
+            else ""
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _runtime_module(name: str):
@@ -1550,7 +1602,8 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     for cid in subjects_order:
         row = wardrobe.get(cid) or wardrobe.get(labels[cid]) or {}
         cp.subjects.append({"cid": cid, "label": labels[cid], "picture": face_picture[cid],
-                            "wardrobe": wardrobe_without_held(row.get("wardrobe") if isinstance(row, dict) else "")})
+                            "wardrobe": wardrobe_without_held(row.get("wardrobe") if isinstance(row, dict) else ""),
+                            "original": _likeness_risk(labels[cid], zh_names.get(cid, ""))})
     cp.plates = plates
     for cid in order:
         cp.speaker(cid)
@@ -1627,6 +1680,11 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     cp.sound = "; ".join(dict.fromkeys(sound))
     genders = chunk_speaker_genders(unit, [sid_of(sp) for sp in specs if str(sp.get("dialogue") or "").strip()])
     locks: list[str] = []
+    kinds_said: set[str] = set()
+    kind_rows: list[str] = []
+    intensity_level = _content_intensity(unit)
+    redo = unit.get("h3_redo_revision") if isinstance(unit.get("h3_redo_revision"), dict) else {}
+    soften = bool(unit.get("action_soften") or redo.get("action_soften"))
     for i, spec in enumerate(specs):
         cont = spec.get("continuity") or {}
         state = cont.get("state") or {}
@@ -1794,6 +1852,19 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                        if _en(t)]
             if changes:
                 body.append("By the end of the shot " + "; ".join(c.rstrip(".") for c in changes))
+            # ACTION_KINDS_V1 (Mac line L03 E01, owner 2026-12-08): the beat's kind of motion (gun, thrown weapon,
+            # blade, hand-to-hand, energy, fall) and its injury per the series content_intensity; each kind once
+            # per chunk; dropped first when the prompt runs over the rune budget
+            for sentence in _action_kind_rows(spec, action, perf, act, listen_zh, changes, kinds_said,
+                                              intensity_level, soften):
+                body.append(sentence)
+                kind_rows.append(sentence)
+            result = spec.get("scene_result") if isinstance(spec.get("scene_result"), dict) else {}
+            result_en = _en(result.get("en"))
+            if result_en and _CJK.search(result_en) is None and _action_kinds() is not None and \
+                    _action_kinds().is_aftermath(f"{result.get('zh') or ''} {result_en}"):
+                # the scene card's result_shot is the action's aftermath: the scene's last shot ends on it
+                body.append(f"The shot ends on this image: {_lower_first_en(result_en.rstrip('.'))}")
         push = str(cam.get("motion_direction") or "").upper() == "PUSH_IN" or str(
             cam.get("motion_family") or "").upper() in ("PUSH_IN", "SLOW_PUSH")
         cp.shots.append({"start": float(starts[i]), "framing": framing, "plate": plate,
@@ -1803,6 +1874,11 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                          if shot_ids and i and shot_ids[i] in (block.get("time_cuts") or {}) else None,
                          "body": [b for b in body if b]})
     text = cp.render()
+    if len(text) > LOCK_RUNE_BUDGET and kind_rows:  # ACTION_KINDS_V1 detail goes before anything authored
+        for row in reversed(kind_rows):
+            if len(text) <= LOCK_RUNE_BUDGET:
+                break
+            text = text.replace(f" {_sentence(row)}", "", 1)
     if len(text) > LOCK_RUNE_BUDGET and locks:  # the provider limit is 10 000 runes: the lock sentences go first
         for lock in locks:
             text = text.replace(f" {lock}.", "")

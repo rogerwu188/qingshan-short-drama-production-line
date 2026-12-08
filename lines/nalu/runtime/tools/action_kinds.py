@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""ACTION_KINDS_V1: an action beat carries the motion words of its KIND (Mac test line L03 E01, owner review
+2026-12-08: 「动作戏完全没有动作的感觉——像对话戏，没有动作、看不到冲击和伤，人倒下去像木板一样直挺挺」).
+
+ACTION_BEATS_V1 (action_beats.py) gives a fight its own beats and seconds; it says nothing about what a gunshot, a
+thrown knife or a fall LOOKS like, so H3 drew the result in place (the shooter calmly aiming, the man already
+down) and tipped bodies over like planks.  This layer is a small vocabulary, appended to the beat's H3 shot text
+and its keyframe prompt, picked by the beat's kind:
+
+* :func:`classify` -- the kinds of one beat from its action / reaction text (zh + en): ``firearm``, ``thrown``,
+  ``blade``, ``hand`` (hand-to-hand / grapple), ``energy`` (spell, qi, shockwave) and ``fall`` (knockdown, a body
+  driven back).  A thrown knife is ``thrown``, not ``blade``; a gun only counts when it is drawn, aimed or fired.
+* :data:`VOCAB_EN` -- one short sentence per kind for the H3 shot (the shared shot structure is untouched).
+* :data:`POSE_ZH` -- the keyframe's entry pose of the same kind (a still: the wind-up, never the result).
+* :func:`intensity` / :func:`injury_sentence` -- visible injury per the series ``content_intensity``: ``full``
+  (local test lines) shows the wound where the hit lands; ``platform`` (default) keeps it implied.
+* :func:`is_aftermath` -- a scene card ``result_shot`` that is the action's aftermath (blood, a blade in a body,
+  someone down) is carried into the scene's last shot.
+* :func:`soft_sentence` -- a beat the provider refused (uncharged 424 on its task) is redone as the frame just
+  before impact, the force carried by motion; never a gate, never an extra paid call of its own.
+
+Free text only: no gate, no new paid call; a few dozen words per action shot.  Pure, stdlib only.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+from typing import Any, Iterable
+
+POLICY_ID = "ACTION_KINDS_V1"
+KINDS = ("firearm", "thrown", "blade", "hand", "energy", "fall")
+IMPACT_KINDS = frozenset({"firearm", "thrown", "blade", "hand", "energy"})
+
+_I = re.IGNORECASE
+PATTERNS: dict[str, re.Pattern[str]] = {
+    # a gun in use -- drawn, aimed, fired -- not a gun tucked behind a waist
+    "firearm": re.compile(
+        r"开枪|开火|扣[下动]?扳机|扳机扣|枪响|枪声|射击|中弹|拔枪|抽[出]?枪|举枪|抬枪|"
+        r"枪口[^，。；]{0,6}(?:对|指|抬|压|挪|转|顶|找)|(?:抽|拔)出[^，。；]{0,4}枪|"
+        r"\b(?:fires?|firing|fired|shoots?|shooting|opens? fire|gunfire|gunshots?|pulls? the trigger|"
+        r"squeezes? the trigger|muzzle|recoil|(?:draws?|raises?|levels?|aims?|points?) (?:a |the |his |her |their )?"
+        r"(?:gun|pistol|revolver|rifle|handgun|shotgun)s?|(?:gun|pistol|handgun)s? (?:up|raised|levelled|leveled))\b",
+        _I),
+    "thrown": re.compile(
+        r"掷|投出|甩出|扔向|扔出|抛向|飞刀[^，。；]{0,6}(?:出|甩|飞|插|钉)|刀[^，。；]{0,4}(?:飞出|脱手)|手腕一抖|"
+        r"\b(?:throws?|threw|thrown|hurls?|hurled|flings?|flung|tosses? (?:the|a) (?:knife|blade|dagger)|"
+        r"flicks? (?:her|his|their) wrist|sends? the (?:knife|blade|dagger))\b", _I),
+    "blade": re.compile(
+        r"(?:刀|剑|匕首|刃|斧)[^，。；]{0,8}(?:砍|劈|刺|划|挑|斩|捅|割|抹|拉|削|架|格|撞|穿|钉|插)|"
+        r"(?:砍|劈|刺|划|挑|斩|捅|割|削)[^，。；]{0,4}(?:向|进|中|开|断|在|过)|拔剑|抽剑|拔刀|抽刀|出刀|出剑|刀光|剑光|"
+        r"\b(?:slash(?:es|ed)?|stabs?|stabbed|slices?|sliced|cuts? (?:into|across)|thrusts?|parr(?:y|ies|ied)|"
+        r"(?:blade|sword|knife|dagger|machete) (?:edge |point )?(?:draws?|drags?|cuts?|bites?|sinks?|meets?))\b", _I),
+    "hand": re.compile(
+        r"出拳|一拳|拳头[^，。；]{0,4}(?:砸|打|挥)|掌[击劈]|一掌[^，。；]{0,4}(?:拍|劈|打|推)|踢|踹|肘[击撞]|膝[撞顶]|头槌|锁喉|"
+        r"掐住[^，。；]{0,3}(?:脖|喉)|按回|按倒|摁倒|反拧|推倒|撞向|扑向|过肩|擒住|绊倒|"
+        r"\b(?:punch(?:es|ed)?|kicks?|kicked|elbows? (?:him|her)|knees? (?:him|her)|headbutts?|grapples?|wrestles?|"
+        r"tackles?|chokes?|twists? (?:his|her) arm|forces? (?:him|her) (?:back|down))\b", _I),
+    "energy": re.compile(
+        r"气浪|灵力|真气|内力|掌风|剑气|刀气|法术|咒印|符咒|符箓|雷光|雷电|天雷|火球|光柱|光刃|魔气|妖气|结界|冲击波|"
+        r"灵光|罡风|法印|法阵|"
+        r"\b(?:energy (?:blast|wave|bolt|beam)|spell|magic|shockwave|shock wave|lightning|fireball|qi|aura|"
+        r"beam of light|blast of)\b", _I),
+    "fall": re.compile(
+        r"倒[下地在向进]|往后倒|向后倒|摔[倒在下进]|跌[倒坐进落]|栽[倒下进]|瘫[倒软在坐]|折在|撞在墙|撞上墙|往后撞|"
+        r"向后撞|软下去|滑坐|跪倒|扑倒在|倒飞|被掀[飞翻]|后背撞|撞翻|"
+        r"\b(?:(?:falls?|fell|falling) (?:back\w*|down|to the|against|over|onto|into|between)|collapses?|collapsed|"
+        r"crumples?|crumpled|folds? over|folded over|topples?|slumps?|slumped|staggers?|staggered|"
+        r"knocked (?:down|back|off|over)|hits? the (?:floor|wall|ground)|struck the wall|slams? into the wall|"
+        r"drops? to (?:the floor|the ground|his knees|her knees|their knees)|goes down|went down|thrown back)\b", _I),
+}
+
+#: a grip / shove / pin: hand-to-hand only inside a fight beat (「手指扣住她的手腕」 is a dying man's grip)
+GRIP = re.compile(r"扣住|攥住|揪住|摁住|按住[^，。；]{0,4}(?:胳膊|肩|头|脖)|扭住|一把[^，。；]{0,3}按|"
+                  r"\b(?:grabs?|grabbed|grips?|gripped|pins?|pinned|shoves?|shoved|slams? (?:him|her)|wrenches?)\b", _I)
+
+#: a hit that lands on a body (where injury may show)
+HIT = re.compile(r"中弹|中刀|中枪|血|伤口|(?:插|刺|捅|钉|扎|射)[进入中穿][^，。；]{0,4}(?:喉|胸|腹|肋|肩|腿|背|身|脖|颈|心口)|"
+                 r"打在[^，。；]{0,4}(?:脸|胸|腹|肋|肩|头|下巴)|往后撞|撞在墙|"
+                 r"\b(?:lodges?|lodged|wound(?:ed|s)?|blood|bleeds?|bleeding|"
+                 r"(?:hits?|strikes?|struck|pierces?|pierced|into) (?:him|her|them|his|her|their) "
+                 r"(?:\w+ )?(?:throat|chest|side|leg|thigh|shoulder|ribs|neck|face|jaw|stomach|gut|back))\b", _I)
+
+#: H3 shot sentences (English), one per kind; the shared shot structure is untouched
+VOCAB_EN: dict[str, str] = {
+    "firearm": ("Gun action, in real motion: the draw and aim are quick, the muzzle flashes on each shot, the recoil "
+                "kicks up through the wrist and arm, the person hit jerks and staggers the instant it lands, and "
+                "anyone else in the line of fire ducks or moves toward cover"),
+    "thrown": ("Thrown weapon, in real motion: the release snaps from the wrist, the object travels a visible path "
+               "across the frame, it arrives on its target, and the target's body reacts to the arrival"),
+    "blade": ("Blade work, in real motion: the feet step and pivot to close or open the distance, the blade travels "
+              "to a clear contact point, and the distance between the fighters changes with every move"),
+    "hand": ("Close combat, in real motion: a visible wind-up, the weight shifts onto the front foot, the blow or "
+             "grip makes contact, and the receiver's head or body recoils from it"),
+    "energy": ("Energy strike, in real motion: it bursts from a clear origin point (a palm, a blade or the body), "
+               "travels a visible path of coloured light, and on impact throws up dust and debris and lights the "
+               "surroundings"),
+    "fall": ("The fall follows the force: the body is driven in the direction of the hit, staggers a step, the "
+             "knees give, the weight drops, and the body hits the wall, table or floor and crumples or slides against "
+             "it -- never a stiff, straight-legged topple like a plank"),
+}
+
+#: keyframe entry pose (Chinese, a still: the wind-up / the instant of force, never the result)
+POSE_ZH: dict[str, str] = {
+    "firearm": "持枪手臂真实发力、肘部微屈准备承接后坐、肩背前压、视线沿枪管，不是平静摆拍的举枪",
+    "thrown": "出手臂甩腕蓄力的一瞬，目标在画面里可见",
+    "blade": "双脚步法分开、重心压低、刀刃指向接触点，两人之间的距离清楚",
+    "hand": "重心已移向前脚、出手一侧蓄力，对手身体带着防备或受力的张力",
+    "energy": "能量从明确的起点（掌心、刀剑或身体）亮起，周围的尘土与衣摆被它推动",
+    "fall": "身体已被力量带向受力方向、重心失衡、手或背撞上桌椅墙面，不是笔直僵硬的倒姿",
+}
+POSE_HEAD_ZH = "动作姿态（动作类型词汇，只画起势，不画结果）："
+
+INJURY_EN = {
+    "full": ("Where the hit lands the injury is visible: a real wound and real blood on the clothing, the skin and the "
+             "surfaces it touches"),
+    "platform": ("The injury stays implied and platform-safe: the hit reads through the body's reaction and at most "
+                 "a small dark stain on the clothing -- no open wound, no gore, no spray of blood"),
+}
+INJURY_ZH = {"full": "受击处可见真实的伤口与血迹", "platform": "受伤只靠身体反应暗示，不画伤口与血"}
+
+SOFT_EN = ("Play this beat up to the instant before impact: the force is carried by the motion and the body's "
+           "reaction, the contact itself hidden by the body or the angle; no wound or blood is shown")
+SOFT_ZH = "只画受力前一瞬的起势，接触点被身体或角度挡住，不画伤口与血"
+
+#: a result image that is an action's aftermath (blood, a blade in a body, someone down)
+AFTERMATH = re.compile(r"血|伤|刀[^，。；]{0,4}(?:立|插|钉)|尸|倒在|躺在|弹壳|枪口|"
+                       r"\b(?:blood|bleed\w*|wound\w*|body|bodies|corpse|lies? (?:on|in)|lying|shell casings?|"
+                       r"(?:knife|blade) (?:stands?|stuck|buried|planted)|slumped|dead)\b", _I)
+
+INTENSITIES = ("full", "platform")
+ENV = "NALU_CONTENT_INTENSITY"
+
+
+def _clean(value: Any) -> str:
+    return " ".join(str(value if value is not None else "").split())
+
+
+def classify(*texts: Any, fight: bool = False) -> list[str]:
+    """The kinds of one beat, in :data:`KINDS` order (a thrown blade is ``thrown`` only).  ``fight``: the shot is a
+    fight beat (ACTION_BEATS_V1), where a grip or shove is hand-to-hand too."""
+    blob = " ".join(_clean(t) for t in texts if t)
+    if not blob:
+        return []
+    kinds = [k for k in KINDS if PATTERNS[k].search(blob) or (k == "hand" and fight and GRIP.search(blob))]
+    if "thrown" in kinds and "blade" in kinds:
+        kinds.remove("blade")
+    return kinds
+
+
+def has_hit(*texts: Any) -> bool:
+    return bool(HIT.search(" ".join(_clean(t) for t in texts if t)))
+
+
+def is_aftermath(text: Any) -> bool:
+    return bool(AFTERMATH.search(_clean(text)))
+
+
+def normalise_intensity(value: Any) -> str | None:
+    """'full' | 'platform' from a string or a series.json ``content_intensity`` dict ({violence: 'full — ...'})."""
+    if isinstance(value, dict):
+        value = value.get("violence") or value.get("level") or value.get("intensity")
+    text = _clean(value).lower()
+    if not text:
+        return None
+    head = re.split(r"[\s—–\-:：,，;；(（]", text, maxsplit=1)[0]
+    if head in INTENSITIES:
+        return head
+    if head in ("local", "uncut", "max", "maximum"):
+        return "full"
+    return "platform"
+
+
+def intensity(*sources: Any, environ: dict[str, str] | None = None, runtime_root: Any = None) -> str:
+    """env > each source (a dict with ``content_intensity`` at top level or under ``project``) > the runtime
+    ``qingshan.json`` project > ``platform``.  Never raises."""
+    env = (environ if environ is not None else os.environ).get(ENV)
+    picked = normalise_intensity(env)
+    if picked:
+        return picked
+    cands: list[Any] = list(sources)
+    try:
+        root = runtime_root or (environ if environ is not None else os.environ).get("NALU_RUNTIME_ROOT")
+        if root:
+            cfg = Path(str(root)) / "qingshan.json"
+            if cfg.is_file():
+                cands.append(json.loads(cfg.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        pass
+    for src in cands:
+        if not isinstance(src, dict):
+            continue
+        for holder in (src, src.get("project") if isinstance(src.get("project"), dict) else {}):
+            picked = normalise_intensity(holder.get("content_intensity"))
+            if picked:
+                return picked
+    return "platform"
+
+
+def injury_sentence(level: str, language: str = "en") -> str:
+    table = INJURY_EN if language == "en" else INJURY_ZH
+    return table.get(level) or table["platform"]
+
+
+def shot_sentences(kinds: Iterable[str], *, hit: bool, level: str, soft: bool = False,
+                   said: set[str] | None = None) -> list[str]:
+    """The H3 sentences of one action shot: each kind once per chunk (``said`` carries the kinds already stated),
+    then the injury sentence (once per chunk, only where a hit lands on a body).  A refused beat (``soft``) gets
+    the pre-impact sentence instead of the injury one and no fall detail."""
+    said = said if said is not None else set()
+    out: list[str] = []
+    for kind in kinds:
+        if kind in said or kind not in VOCAB_EN or (soft and kind == "fall"):
+            continue
+        out.append(VOCAB_EN[kind])
+        said.add(kind)
+    impact = any(k in IMPACT_KINDS for k in kinds)
+    if soft and impact and "_soft" not in said:
+        out.append(SOFT_EN)
+        said.add("_soft")
+    elif not soft and impact and hit and "_injury" not in said:
+        out.append(injury_sentence(level))
+        said.add("_injury")
+    return out
+
+
+def keyframe_line(kinds: Iterable[str], *, in_progress: bool, hit: bool, level: str, soft: bool = False) -> str:
+    """The keyframe's one optional line: the entry pose of each kind (a fall only when the entry is itself a moment
+    of the action); '' when nothing applies."""
+    kinds = [k for k in kinds if k in POSE_ZH and (k != "fall" or in_progress)]
+    if not kinds:
+        return ""
+    parts = [POSE_ZH[k] for k in kinds[:2]]
+    if soft:
+        parts.append(SOFT_ZH)
+    elif in_progress and hit and any(k in IMPACT_KINDS for k in kinds):
+        parts.append(INJURY_ZH.get(level) or INJURY_ZH["platform"])
+    return POSE_HEAD_ZH + "；".join(parts) + "。"
+
+
+# --------------------------------------------------------------------------- provider refusals (soften one beat)
+REFUSALS_NAME = "action_refusals.json"
+REFUSALS_SCHEMA = "nalu.action_refusals.v1"
+
+
+def load_refusals(preproduction_dir: Any) -> dict[str, Any]:
+    """{shots: {shot_id: row}, units: {unit_id: row}} of beats a provider refused (``<preprod>/action_refusals.json``)."""
+    try:
+        data = json.loads((Path(str(preproduction_dir)) / REFUSALS_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return {"shots": {}, "units": {}}
+    return {"shots": dict(data.get("shots") or {}), "units": dict(data.get("units") or {})}
+
+
+def record_refusals(preproduction_dir: Any, *, shots: Iterable[str] = (), units: Iterable[str] = (),
+                    source: str = "", at: str = "") -> dict[str, Any]:
+    """Log refused beats (append-only by id; a repeat bumps ``count``) so the next build softens exactly those.
+    Never raises; returns the file's content."""
+    path = Path(str(preproduction_dir)) / REFUSALS_NAME
+    data = {"schema": REFUSALS_SCHEMA, **load_refusals(preproduction_dir)}
+    try:
+        for key, ids in (("shots", shots), ("units", units)):
+            for rid in ids:
+                rid = _clean(rid)
+                if not rid:
+                    continue
+                row = dict(data[key].get(rid) or {})
+                row["count"] = int(row.get("count") or 0) + 1
+                row.update({"source": source or row.get("source") or "", "last_at": at or row.get("last_at") or ""})
+                data[key][rid] = row
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        pass
+    return data
