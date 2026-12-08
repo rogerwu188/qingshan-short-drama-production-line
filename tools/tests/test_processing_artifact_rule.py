@@ -182,7 +182,9 @@ class RedoRuleTest(unittest.TestCase):
         self.assertEqual(mapped[1]["kind"], "SKIN_SHEEN")
         routed = ffr.route_processing(mapped, derived_units=["U2"])
         self.assertEqual([(f["kind"], f["unit_id"]) for f in routed],
-                         [("BURNED_TEXT", "U1"), ("SKIN_SHEEN", "U2"), ("PROCESSING_ARTIFACT", "U2")])
+                         # MEASURED_BURN_ONLY_V1: reviewer wording alone is a note; the measured SUBTITLE_DRIFT
+                         # (processing_kind) is the burn (MeasuredBurnOnly)
+                         [("TEXT_NOTE", "U1"), ("SKIN_SHEEN", "U2"), ("PROCESSING_ARTIFACT", "U2")])
         self.assertEqual(ffr.classify(None, "subtitle drifts while shown"), "PROCESSING_ARTIFACT")
 
 
@@ -287,3 +289,26 @@ class NegatedTextMention(unittest.TestCase):
         out = ffr.route_processing([{"kind": "PROCESSING_ARTIFACT", "unit_id": "E01-VU-004",
                                      "text": "蜡质脸，全片字幕未见显示期间漂移"}], [])
         self.assertEqual(out[0]["kind"], "SKIN_SHEEN")
+
+
+class MeasuredBurnOnly(unittest.TestCase):
+    """Mac lines L02 / L03 E01 (2026-12-08): reviewer text about subtitles / a prop title held both releases as
+    BURN_UNRESOLVED; our own static caption read as a 9 px drift."""
+
+    def test_reviewer_text_without_measurement_is_a_note(self):
+        import final_fix_round as ffr
+        for text in ("字幕基线基本稳定，不认作我方字幕框漂移", "the document title text wobbles with the push-in"):
+            out = ffr.route_processing([{"kind": "PROCESSING_ARTIFACT", "unit_id": "E01-VU-006", "text": text}], [])
+            self.assertEqual((out[0]["kind"], out[0]["trigger"]), ("TEXT_NOTE", False))
+        out = ffr.route_processing([{"kind": "PROCESSING_ARTIFACT", "unit_id": "E01-VU-006",
+                                     "processing_kind": "SUBTITLE_DRIFT", "text": "caption drift 13 px"}], [])
+        self.assertEqual((out[0]["kind"], out[0]["trigger"]), ("BURNED_TEXT", True))
+
+    def test_a_widening_box_is_not_a_drift(self):
+        import processing_artifact_check as pac
+        # the OCR box widens / narrows around a static centre: both edges move, the centre does not
+        reads = [(i * 0.25, "We cannot stay here", 0.30 - d, 0.70, 0.70 + d, 0.74)
+                 for i, d in enumerate([0.0, 0.007, 0.0, 0.007, 0.0, 0.007])]
+        self.assertEqual(pac.drift_runs(reads), [])
+        moved = [(i * 0.25, "We cannot stay here", 0.30 + i * 0.006, 0.70, 0.70 + i * 0.006, 0.74) for i in range(6)]
+        self.assertTrue(pac.drift_runs(moved))

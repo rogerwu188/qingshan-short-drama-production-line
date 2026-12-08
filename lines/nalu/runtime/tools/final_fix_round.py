@@ -966,8 +966,16 @@ def route_processing(mapped: list[dict[str, Any]], derived_units: Iterable[str])
     for f in mapped:
         uid = str(f.get("unit_id") or "")
         if f.get("kind") == "PROCESSING_ARTIFACT" and uid and uid not in derived:
-            drift = f.get("processing_kind") == "SUBTITLE_DRIFT" or names_text_positively(str(f.get("text") or ""))
-            kind = "BURNED_TEXT" if drift else "SKIN_SHEEN"
+            if f.get("processing_kind") != "SUBTITLE_DRIFT" and names_text_positively(str(f.get("text") or "")):
+                # MEASURED_BURN_ONLY_V1 (Mac lines L02 / L03 E01, 2026-12-08): a reviewer sentence about text with no
+                # measured drift is a note, never a burn -- the wording 「字幕基线基本稳定」「不认作我方字幕框漂移」
+                # (no drift) and a prop document's title were rerouted to BURNED_TEXT and held both releases as
+                # BURN_UNRESOLVED; only the caption-band measurement (SUBTITLE_DRIFT) or the S6 caption-like burn
+                # detector makes a burn
+                out.append({**f, "kind": "TEXT_NOTE", "class": RECORD, "rerouted_from": "PROCESSING_ARTIFACT",
+                            "trigger": False, "note": "text mentioned by the reviewer, no measured drift / burn"})
+                continue
+            kind = "BURNED_TEXT" if f.get("processing_kind") == "SUBTITLE_DRIFT" else "SKIN_SHEEN"
             out.append({**f, "kind": kind, "class": fix_class(kind), "rerouted_from": "PROCESSING_ARTIFACT",
                         "trigger": True})
             continue

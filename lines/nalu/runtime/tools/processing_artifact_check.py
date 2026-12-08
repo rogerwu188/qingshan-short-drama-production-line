@@ -201,8 +201,11 @@ def drift_runs(reads: Iterable[tuple[float, str, float, float, float, float]], *
             continue
         # a move is both edges moving: min over the two edges of each axis (a punctuation mark read in one frame and
         # not the next moves one edge only)
-        dx_px = min(_spread([r[3] for r in rows_]), _spread([r[5] for r in rows_])) * width
-        dy_px = min(_spread([r[4] for r in rows_]), _spread([r[6] for r in rows_])) * height
+        # ... and its centre moving too: an OCR box that only widens / narrows around a static caption moves both
+        # edges in opposite directions with the centre still (Mac line L03 E01 cue 10: our own static caption read
+        # as a 9 px drift and held the release)
+        dx_px = min(_spread([r[3] for r in rows_]), _spread([r[5] for r in rows_]), _spread([r[1] for r in rows_])) * width
+        dy_px = min(_spread([r[4] for r in rows_]), _spread([r[6] for r in rows_]), _spread([r[2] for r in rows_])) * height
         spread = max(dx_px, dy_px)
         if spread < min_frac * width:
             continue

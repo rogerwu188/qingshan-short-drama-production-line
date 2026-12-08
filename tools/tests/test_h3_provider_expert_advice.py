@@ -517,7 +517,7 @@ class Q2AutoRedoTest(unittest.TestCase):
         source = Path(npl.__file__).read_text()
         hook = source.index("auto_redo = s6_q2_auto_redo(ctx)")
         self.assertLess(source.index('prep_step = qa_run(ctx, [VIDEO_Q2, "prepare"'), hook)
-        self.assertLess(hook, source.index('review_path, review = latest_submitted_review(ctx, "video_q2")'))
+        self.assertLess(hook, source.index('review_path, review, unreviewed = unit_review(ctx, "video_q2")'))
         self.assertIn("return stage_s6(ctx)", source)
 
 
