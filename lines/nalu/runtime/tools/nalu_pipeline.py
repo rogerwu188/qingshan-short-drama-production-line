@@ -14760,8 +14760,20 @@ def s7_candidate_source_bindings(ctx: Any) -> dict[str, Any]:
         out["FINAL_FIX_S7_SETTINGS.json"] = sha256_file(settings)
     out["unit_clips"] = {mp4.name: sha256_file(mp4)
                          for mp4 in sorted(Path(str(p.video_media)).glob(f"{ctx.episode}-VU-*.mp4"))}
-    out["music_mode"] = str(os.environ.get("NALU_S7_BED_MUSIC_MODE") or "wall_to_wall")
+    out["music_mode"] = s7_bed_music_mode(p.assembly, ctx.episode)
     return out
+
+
+def s7_bed_music_mode(assembly: Path, episode: str) -> str:
+    """The S7 audio bed's music mode: ``NALU_S7_BED_MUSIC_MODE``, else ``wall_to_wall`` -- built from the paid
+    cues, so an episode without a BGM plan / selection (an explicit NONE opt-out, no cue generated) gets the
+    ambient bed only (``cues_only``).  Mac line L02 E02 2026-12-08: the music provider failed three times, the
+    episode opted out of BGM and S7 stopped at FINAL_CUT_AUDIO_BED_FAILED (wall_to_wall needs --bgm-plan)."""
+    mode = str(os.environ.get("NALU_S7_BED_MUSIC_MODE") or "wall_to_wall")
+    if mode == "wall_to_wall" and not all((Path(str(assembly)) / f"{episode}_{name}").is_file()
+                                          for name in ("BGM_PLAN.json", "BGM_SELECTION.json")):
+        return "cues_only"
+    return mode
 
 
 def _order_bound_candidate_seq(ctx: Any, candidate_sha: str) -> int | None:
@@ -14847,7 +14859,7 @@ def s7_post_level_audio_chain(ctx: Ctx, res: StageResult, steps: list[dict[str, 
     bed_out = p.assembly / f"{ctx.episode}_final_candidate_9x16_bed.mp4"
     bed_report = p.assembly / f"{ctx.episode}_AUDIO_BED.json"
     bed_windows = p.assembly / f"{ctx.episode}_FINAL_CUT_ASR_WINDOWS_unitclipped.json"
-    music_mode = str(os.environ.get("NALU_S7_BED_MUSIC_MODE") or "wall_to_wall")
+    music_mode = s7_bed_music_mode(p.assembly, ctx.episode)
     if bed_tool.is_file():
         if _chain_stage_reusable(bed_report, bed_out, stage_in_sha) \
                 and (read_json(bed_report, {}) or {}).get("music_mode", music_mode) == music_mode:
