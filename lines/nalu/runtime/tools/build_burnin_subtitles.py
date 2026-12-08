@@ -678,6 +678,182 @@ def scene_chunk_units(grouping: dict | None) -> set[str]:
             if isinstance(u, dict) and u.get("h3_unit_model") == "SCENE_CHUNK"}
 
 
+#: CAPTION_PER_CUE_V1 (owner 2026-12-08, 焚骨宴 E07: 8 of 25 spoken lines had no caption at all).  The 12-05 rule
+#: dropped every cue of a unit with ANY text in the band -- ledger / placard text on the table read as "burned" (score
+#: 0.6, off-centre, one frame) and switched off our captions of lines H3 never captioned.  Now our cue is dropped only
+#: where an H3 caption is actually VISIBLE during that cue: caption-like boxes (centred horizontal row, confident
+#: read, caption-sized glyphs) in at least CAPTION_VISIBLE_MIN_COVER of the band-OCR frames of the cue's own span.
+#: The unit's burn verdicts (final-fix burn redo, release hold) are unchanged.  Invariant: every spoken line has
+#: exactly one visible caption -- H3's or ours.
+CAPTION_PER_CUE = "CAPTION_PER_CUE_V1"
+CAPTION_MIN_SCORE = 0.7
+CAPTION_MAX_CENTRE_OFFSET = 0.12
+CAPTION_MIN_GLYPH_AT_720 = 24.0
+CAPTION_MAX_GLYPH_AT_720 = 120.0
+CAPTION_BAND = (0.55, 0.95)
+CAPTION_VISIBLE_MIN_COVER = 0.3
+CAPTION_VISIBLE_MIN_FRAMES = 2
+#: the S7 final-frame check: samples per second of a suppressed cue's span on the assembled picture, at most
+#: FINAL_CHECK_MAX_SAMPLES per cue (free: local RapidOCR on a band crop)
+FINAL_CHECK_FPS = 4.0
+FINAL_CHECK_MAX_SAMPLES = 12
+CAPTION_RESTORED = "NO_VISIBLE_H3_CAPTION_IN_FINAL_FRAMES"
+_CAPTION_CHAR = re.compile(r"[A-Za-z぀-ヿ㐀-䶿一-鿿가-힯]")
+
+
+def caption_like_box(box: dict, width: float, height: float) -> bool:
+    """One OCR box (``{text, score, box: [x0, y0, x1, y1]}`` in full-frame pixels) that reads as a caption row: a
+    confident read of >= 2 letters / characters, horizontal, centred, caption-sized and inside the caption band.
+    Table / ledger / placard text (small, skewed, off-centre or a shaky read) is not.  The prototype rows
+    ``{t, s, xc, yc}`` (fractions, no box) are judged on score, length, centring and band only.  Pure, never raises."""
+    try:
+        if not isinstance(box.get("box"), (list, tuple)) and box.get("xc") is not None:
+            return float(box.get("score", box.get("s", 0.0)) or 0.0) >= CAPTION_MIN_SCORE and \
+                len(_CAPTION_CHAR.findall(str(box.get("text", box.get("t", "")) or ""))) >= 2 and \
+                abs(float(box["xc"]) - 0.5) <= CAPTION_MAX_CENTRE_OFFSET and \
+                CAPTION_BAND[0] <= float(box.get("yc") or 0.0) <= CAPTION_BAND[1]
+        x0, y0, x1, y1 = (float(v) for v in box.get("box") or [])
+        w, h = float(width), float(height)
+        bw, bh = x1 - x0, y1 - y0
+        if w <= 0 or h <= 0 or bw <= 0 or bh <= 0:
+            return False
+        if float(box.get("score") or 0.0) < CAPTION_MIN_SCORE:
+            return False
+        if len(_CAPTION_CHAR.findall(str(box.get("text") or ""))) < 2 or bw < 1.5 * bh:
+            return False
+        if abs((x0 + x1) / 2.0 / w - 0.5) > CAPTION_MAX_CENTRE_OFFSET:
+            return False
+        glyph = bh * (720.0 / w if h >= w else 1280.0 / h)
+        if not CAPTION_MIN_GLYPH_AT_720 <= glyph <= CAPTION_MAX_GLYPH_AT_720:
+            return False
+        return CAPTION_BAND[0] <= (y0 + y1) / 2.0 / h <= CAPTION_BAND[1]
+    except (TypeError, ValueError):
+        return False
+
+
+def caption_cover(frames: list | None, window: tuple[float, float] | None) -> dict:
+    """{frames, caption_frames, cover, texts} of the band-OCR ``frames`` (rows {t, w, h, boxes}) inside ``window``
+    (seconds on the frames' clock; None = every frame): the share of sampled frames showing a caption-like row."""
+    rows = [f for f in frames or [] if isinstance(f, dict)]
+    if window is not None:
+        lo, hi = window
+        rows = [f for f in rows if lo <= float(f.get("t") or 0.0) <= hi]
+    hits, texts = 0, []
+    for f in rows:
+        caps = [b for b in f.get("boxes") or [] if isinstance(b, dict)
+                and caption_like_box(b, f.get("w") or 0, f.get("h") or 0)]
+        if caps:
+            hits += 1
+            for b in caps:
+                if b.get("text") not in texts and len(texts) < 6:
+                    texts.append(b.get("text"))
+    return {"frames": len(rows), "caption_frames": hits, "cover": round(hits / len(rows), 3) if rows else 0.0,
+            "texts": texts}
+
+
+def caption_visible(cov: dict) -> bool:
+    return cov.get("caption_frames", 0) >= CAPTION_VISIBLE_MIN_FRAMES and \
+        float(cov.get("cover") or 0.0) >= CAPTION_VISIBLE_MIN_COVER
+
+
+def cue_clip_window(row: dict) -> tuple[float, float] | None:
+    """The cue's own span on the kept take's clock (the band OCR's clock): its timeline start / end mapped through
+    the clip's start and in-point; the line's spoken window when the row has no clip start; None without either."""
+    try:
+        if row.get("clip_start") is not None and row.get("start") is not None and row.get("end") is not None:
+            off = float(row.get("source_in") or 0.0) - float(row["clip_start"])
+            return float(row["start"]) + off, float(row["end"]) + off
+        if row.get("source_start") is not None and row.get("source_end") is not None:
+            return float(row["source_start"]), float(row["source_end"])
+    except (TypeError, ValueError):
+        pass
+    return None
+
+
+def sample_band_frames(video: Path, times: list[float], language: str = "zh", ocr=None) -> list[dict] | None:
+    """Band-OCR rows {t, w, h, boxes} of the assembled ``video`` at ``times`` (timeline seconds): the crop
+    CAPTION_BAND of each frame read with the dialogue language's recogniser (``ocr`` injectable).  None when the
+    frames or the recogniser are unavailable -- never raises."""
+    try:
+        import cv2  # noqa: PLC0415
+        if ocr is None:
+            sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
+            import ocr_lang_models as _olm  # noqa: PLC0415
+            engine, _model = _olm.engine(language)
+
+            def ocr(img):
+                return engine(img)[0] or []
+        cap = cv2.VideoCapture(str(video))
+        if not cap.isOpened():
+            return None
+        out = []
+        try:
+            for t in times:
+                cap.set(cv2.CAP_PROP_POS_MSEC, max(0.0, float(t)) * 1000.0)
+                ok, image = cap.read()
+                if not ok or image is None:
+                    continue
+                h, w = image.shape[:2]
+                y_off = int(round(h * CAPTION_BAND[0]))
+                boxes = []
+                for box, text, score in ocr(image[y_off:int(round(h * CAPTION_BAND[1]))]) or []:
+                    xs = [float(p[0]) for p in box]
+                    ys = [float(p[1]) + y_off for p in box]
+                    boxes.append({"text": str(text), "score": round(float(score), 4),
+                                  "box": [min(xs), min(ys), max(xs), max(ys)]})
+                out.append({"t": round(float(t), 3), "w": int(w), "h": int(h), "boxes": boxes})
+        finally:
+            cap.release()
+        return out
+    except Exception:  # noqa: BLE001 -- no verdict: the first decision stands
+        return None
+
+
+def cue_sample_times(start: float, end: float) -> list[float]:
+    lo, hi = float(start) + 0.08, float(end) - 0.08
+    if hi <= lo:
+        return [round((float(start) + float(end)) / 2.0, 3)]
+    n = max(3, min(FINAL_CHECK_MAX_SAMPLES, int(math.ceil((hi - lo) * FINAL_CHECK_FPS))))
+    return [round(lo + (hi - lo) * k / (n - 1), 3) for k in range(n)]
+
+
+def restore_uncaptioned_cues(events: list, report: list, gone: list[dict], source: Path | None,
+                             language: str = "zh", sampler=None) -> tuple[list, list, list[dict], list[dict]]:
+    """S7 final-frame check (CAPTION_PER_CUE_V1, free, never a gate): every cue dropped as "H3 burned it" is checked
+    on the assembled picture it will be drawn on -- band OCR at ~4 fps across the cue's span.  When no caption-like
+    row is visible there, the viewer would see no caption at all: our cue is drawn after all (``caption_restored``).
+    ``gone`` rows carry their dropped event in ``_event`` / ``_row``.  Returns (events, report, still gone, checks).
+    No frames / no recogniser: nothing changes.  Never raises."""
+    sampler = sampler or (lambda times: sample_band_frames(source, times, language) if source else None)
+    still, checks = [], []
+    for g in gone:
+        ev, row = g.get("_event"), g.get("_row")
+        if ev is None or row is None:
+            still.append(g)
+            continue
+        try:
+            frames = sampler(cue_sample_times(ev[0], ev[1]))
+        except Exception:  # noqa: BLE001
+            frames = None
+        if not frames:
+            still.append(g)
+            continue
+        cov = caption_cover(frames, None)
+        check = {"unit_id": g.get("unit_id"), "shot_id": g.get("shot_id"), "text": g.get("text"),
+                 "start": g.get("start"), "end": g.get("end"), **{k: cov[k] for k in ("frames", "caption_frames",
+                                                                                      "cover", "texts")}}
+        if caption_visible(cov):
+            check["result"] = "H3_CAPTION_VISIBLE"
+            still.append({**g, "final_frame_cover": cov["cover"]})
+        else:
+            check["result"] = CAPTION_RESTORED
+            events.append(ev)
+            report.append({**row, "caption_restored": CAPTION_RESTORED, "final_frame_cover": cov["cover"],
+                           "suppressed_verdict": g.get("verdict")})
+        checks.append(check)
+    return events, report, still, checks
+
+
 def suppress_already_burned(events: list, report: list, burned: dict[str, dict], language: str = "zh",
                             chunk_units: set[str] | None = None) -> tuple[list, list, list[dict], list[dict]]:
     """(events, report rows, suppressed rows, checks): a line of a unit whose kept take still shows burned text in our
@@ -694,7 +870,14 @@ def suppress_already_burned(events: list, report: list, burned: dict[str, dict],
     on screen together -- ANY burned text in a unit / chunk (or an unreadable band OCR of a unit S6 measured burned)
     drops every cue of that unit; within tolerance it is SCENE_CHUNK_CAPTIONS_OFF (accepted), beyond it
     BURN_CAPTIONS_OFF (the unit's verdicts keep their REJECT: final-fix burn redo, then the release hold).  A unit
-    whose band OCR reads no text at all keeps its cues at the normal place."""
+    whose band OCR reads no text at all keeps its cues at the normal place.
+
+    Owner 2026-12-08 (焚骨宴 E07, CAPTION_PER_CUE_V1, supersedes the unit-wide drop): within such a unit a cue is
+    dropped only when H3's caption is VISIBLE during the cue's own span (caption_cover >= CAPTION_VISIBLE_MIN_COVER of
+    the band-OCR frames, caption-like rows only: ledger / placard text is not a caption); every other cue is drawn.
+    Without per-frame OCR or a cue window the unit-wide rule above applies (the S7 final-frame check,
+    restore_uncaptioned_cues, then restores any dropped cue with no caption on the assembled picture).  Dropped rows
+    carry ``_event`` / ``_row`` for that check (stripped from the report)."""
     if not burned:
         return events, report, [], []
     import subtitle_text_match as _stm
@@ -780,7 +963,26 @@ def suppress_already_burned(events: list, report: list, burned: dict[str, dict],
         if uid in burned_units and row.get("presence") != "VOICE_OVER":
             check = checks.get((uid, row.get("shot_id"), row.get("line_text") or row.get("text"))) or {}
             ok = uid in accepted_units
+            # CAPTION_PER_CUE_V1 (owner 2026-12-08): drop our cue only where H3's caption is visible during THIS cue
+            ocr = burned.get(uid) or {}
+            window = cue_clip_window(row)
+            cov = None
+            if ocr.get("frames") and not ocr.get("error") and window is not None:
+                cov = caption_cover(ocr["frames"], window)
+                # no sampled frame in the cue's span is no evidence: the unit rule drops it and the S7 final-frame
+                # check decides on the assembled picture
+                if cov["frames"] >= CAPTION_VISIBLE_MIN_FRAMES and not caption_visible(cov):
+                    keep_e.append(ev)
+                    keep_r.append({**row, "caption_rule": CAPTION_PER_CUE, "h3_caption_cover": cov["cover"],
+                                   "unit_burn": "ACCEPTED" if ok else BURN_BEYOND_TOLERANCE})
+                    if check:
+                        check.setdefault("cues_kept", 0)
+                        check["cues_kept"] += 1
+                    continue
             gone.append({"unit_id": row.get("unit_id"), "shot_id": row.get("shot_id"), "text": row.get("text"),
+                         "_event": ev, "_row": row,
+                         **({"caption_rule": CAPTION_PER_CUE, "h3_caption_cover": cov["cover"],
+                             "h3_caption_texts": cov["texts"]} if cov is not None else {}),
                          "start": row.get("start"), "end": row.get("end"),
                          "verdict": "SCENE_CHUNK_CAPTIONS_OFF" if ok else BURN_CAPTIONS_OFF,
                          "line_verdict": check.get("verdict"), "burned_segments": check.get("segments"),
@@ -790,6 +992,9 @@ def suppress_already_burned(events: list, report: list, burned: dict[str, dict],
             continue
         keep_e.append(ev)
         keep_r.append(row)
+    dropped = {(str(g.get("unit_id") or ""), g.get("shot_id")) for g in gone}
+    for (uid, sid, _text), c in checks.items():
+        c["suppressed"] = (uid, sid) in dropped
     return keep_e, keep_r, gone, list(checks.values())
 
 
@@ -939,7 +1144,7 @@ def main() -> int:
                 events.append((s, e, ln))
                 report.append({"unit_id": uid, "shot_id": ln["shot_id"], "speaker": ln["speaker"], "text": ln["text"],
                                "start": round(s, 3), "end": round(e, 3),
-                               "source_start": ls, "source_end": le, "source_in": source_in,
+                               "source_start": ls, "source_end": le, "source_in": source_in, "clip_start": cstart,
                                "timing_basis": timing_basis, "timing_verification": "NOT_VERIFIED",
                                **({"unit_recut": True, "line_text_contract": ln.get("line_text_contract")}
                                   if uid in recut_subs else {})})
@@ -955,7 +1160,7 @@ def main() -> int:
                 report.append({"unit_id": uid, "shot_id": ln["shot_id"], "speaker": ln["speaker"], "text": cue,
                                "line_text": ln["text"], "cue": k + 1, "cues": len(cues),
                                "start": round(cs, 3), "end": round(ce, 3),
-                               "source_start": ls, "source_end": le, "source_in": source_in,
+                               "source_start": ls, "source_end": le, "source_in": source_in, "clip_start": cstart,
                                "timing_basis": timing_basis, "cue_timing": "ASR_SEGMENT_KNOTS_CHAR_WEIGHTED",
                                "timing_verification": "NOT_VERIFIED"})
     for index, placed in sorted(voice_over.items()):
@@ -976,6 +1181,18 @@ def main() -> int:
                                                                                                       exclude=cleaned),
                                                                      a.language,
                                                                      chunk_units=scene_chunk_units(grouping))
+    # CAPTION_PER_CUE_V1 (owner 2026-12-08): the free final-frame check -- a cue dropped for an H3 caption that the
+    # assembled picture does not show is drawn after all (every spoken line has exactly one visible caption)
+    final_frame_checks: list[dict] = []
+    if suppressed and os.environ.get("NALU_S7_CAPTION_FINAL_CHECK", "1").strip().lower() not in ("0", "off", "false"):
+        events, report, suppressed, final_frame_checks = restore_uncaptioned_cues(events, report, suppressed,
+                                                                                 a.source, a.language)
+    suppressed = [{k: v for k, v in g.items() if not k.startswith("_")} for g in suppressed]
+    restored_keys = {(str(r.get("unit_id")), r.get("shot_id")) for r in report if r.get("caption_restored")}
+    for c in line_checks:
+        if (str(c.get("unit_id")), c.get("shot_id")) in restored_keys:
+            c["suppressed"] = False
+            c["caption_restored"] = CAPTION_RESTORED
     # no overlaps: clamp each caption's end to the next start
     events.sort(key=lambda x: x[0])
     report.sort(key=lambda row: row["start"])
@@ -1098,6 +1315,8 @@ def main() -> int:
            "unmapped_dialogue_lines": unmapped_lines,
            **({"glyph_warnings": glyph_warnings} if glyph_warnings else {}),
            **({"suppressed_duplicate_cues": suppressed} if suppressed else {}),
+           **({"caption_final_frame_checks": final_frame_checks, "caption_rule": CAPTION_PER_CUE}
+              if final_frame_checks else {}),
            **({"burned_line_checks": line_checks} if line_checks else {}),
            **({"scene_chunk_captions_off": sorted({str(r.get("unit_id")) for r in suppressed
                                                    if r.get("reason") in (CHUNK_CAPTIONS_OFF, LINE_CAPTIONS_OFF)})}

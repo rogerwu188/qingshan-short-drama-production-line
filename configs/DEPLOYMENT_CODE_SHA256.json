@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2761,
+  "file_count": 2764,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -693,7 +693,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/adaptation_planner.py",
-      "sha256": "ba5475533f3e623bf41e8fca4956278944e2e42ea11073e2225d63e05f3a897b"
+      "sha256": "69c65a502cda3bd500c1397124355ea7a886ca27c5f85d3d2734528984994f09"
     },
     {
       "path": "lines/nalu/runtime/tools/age_safety.py",
@@ -733,7 +733,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_burnin_subtitles.py",
-      "sha256": "15d646fceaeb1e9dc89f6ce37ecb7d6fee265555d9d77a49a93747642aa1646b"
+      "sha256": "b845892302299d7c89dc4bda94d5b3358b8bb43f73752e536728fbda8357efc0"
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
@@ -977,7 +977,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/paid_run_status.py",
-      "sha256": "287dc172c26bbb71a092c4e60d918741094fea736cf73726aff9d843056c2fbc"
+      "sha256": "5a9602c5e9c176d9c00a84f09e1d769252da8c3f922f9fca81eee11ef26a6a0c"
     },
     {
       "path": "lines/nalu/runtime/tools/paid_stage.sh",
@@ -7864,6 +7864,10 @@
       "sha256": "1d1bd0116f708a92dea53159c57aa04bb642c7c5fee841cea7ce12077bbb86e7"
     },
     {
+      "path": "tools/tests/test_caption_per_cue.py",
+      "sha256": "8bc9c93404db5d3d317054ae96ab6976a4ff684d40a27186666f349237642cdb"
+    },
+    {
       "path": "tools/tests/test_cc_state_semantics_fix.py",
       "sha256": "8a9e18715f99ce85e397d17415597cb7e99fdcccbf000dc6b4faaec447cff769"
     },
@@ -9504,6 +9508,10 @@
       "sha256": "0c1d52e742b16139478700824e64f62a956558c08815a4d0a192922975b386ef"
     },
     {
+      "path": "tools/tests/test_planner_json_repair.py",
+      "sha256": "9fbe0b63b170bce4f22511e55dfa7f4862c4d2ca151e027e93017f0bd8b9e77f"
+    },
+    {
       "path": "tools/tests/test_platform_release_preflight.py",
       "sha256": "69aad6ffdc508e87d8fe1855950a53c6ccdc2d4764a24795261aea6604490cf2"
     },
@@ -10418,6 +10426,10 @@
     {
       "path": "tools/tests/test_throughput_baseline_gate.py",
       "sha256": "96c8bedf0a2c49df840fa814c0538ebfbd3db8936a8dad34825e6cacc892960b"
+    },
+    {
+      "path": "tools/tests/test_tick_log_active_backoff.py",
+      "sha256": "f590cb0f09e0a2354ff12b1eb8771d2bcc580a77ea2f2cf46906576ae9ae586b"
     },
     {
       "path": "tools/tests/test_transition_smoothness_gate.py",

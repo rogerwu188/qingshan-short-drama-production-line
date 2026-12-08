@@ -60,6 +60,8 @@ REMOTE_WAIT: dict[str, dict[str, int]] = {
 }
 WAIT, ACT = "WAIT", "ACT"
 NEXT_WAIT = "NEXT: END_TURN_WAIT_FOR_TICK"
+#: a pipeline log written this recently means work is still landing: ``status`` says wait, and the tick waits too
+LOG_ACTIVE_S = 120
 NEXT_ACT = "NEXT: ACT"
 SUMMARY_BLOCKERS = 6
 LINE_MAX = 220
@@ -281,7 +283,7 @@ def status_lines(runtime: Path, episode: str) -> list[str]:
     if newest:
         path, mtime = newest
         out.append(_clip(f"pipeline log {path.name} (written {int(time.time() - mtime)} s ago): {_last_line(path)}"))
-    if holder or runs or (newest and time.time() - newest[1] < 120):
+    if holder or runs or (newest and time.time() - newest[1] < LOG_ACTIVE_S):
         out.append(f"{NEXT_WAIT} (work in flight; do not poll, the system tick follows it)")
     elif rec:
         out.append(next_line(rec))
@@ -294,7 +296,8 @@ def tick_decision(runtime: Path, episode: str, *, since: float | None, reruns_do
 
     IN_FLIGHT  a paid run holds the lock, or a detached pipeline run is live: nothing to do.
     NO_RECORD  no paid run recorded since ``since`` (Codex's turn start): the old behaviour (resume Codex).
-    BACKOFF    remote work pending, re-run not due yet.
+    BACKOFF    remote work pending, re-run not due yet; or no record yet but a pipeline log was written within
+               LOG_ACTIVE_S (``status`` told Codex to wait for the tick -- waking it now only loops).
     RERUN      remote work pending and due: re-run ``paid_stage.sh <EP> <from> <until>`` (``from``/``until``).
     RESUME     actionable (``reason``), or the unattended re-run cap is reached: wake Codex.
     """
@@ -308,6 +311,13 @@ def tick_decision(runtime: Path, episode: str, *, since: float | None, reruns_do
                 "pipeline_run": f"{runs[0].get('from') or 'S1'}..{runs[0].get('until') or 'S8'}"}
     rec = last_record(runtime, episode)
     if not rec or (since is not None and float(rec.get("finished_at") or 0) < since):
+        # 焚骨宴 E07 (2026-12-07): ``status`` tells Codex END_TURN_WAIT_FOR_TICK while a pipeline log is fresh; the tick
+        # resumed it with "继续" at once, and it ended its turn again -- 5 wake-ups 20 s apart, twice.  The tick now
+        # waits out the same window (BACKOFF) before it wakes Codex.
+        newest = _newest_pipeline_log(runtime, episode)
+        if newest and now - newest[1] < LOG_ACTIVE_S:
+            return {"action": "BACKOFF", "due_in_s": int(LOG_ACTIVE_S - (now - newest[1])) + 1,
+                    "reason": "PIPELINE_LOG_ACTIVE"}
         return {"action": "NO_RECORD"}
     if rec.get("verdict") != WAIT:
         return {"action": "RESUME", "reason": rec.get("reason"), "record": rec}
