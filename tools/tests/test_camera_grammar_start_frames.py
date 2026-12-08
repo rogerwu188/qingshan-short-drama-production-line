@@ -426,3 +426,16 @@ class TailRejectedAnchorPlanTests(unittest.TestCase):
                 "E03-VU-003": {"start_frame_source": "TAIL_FRAME"}}}))
             self.assertEqual(bnp.tail_rejected_start_frame_units(Path(tmp), "E03", STAMPED), {"E03-VU-002"})
             self.assertEqual(bnp.tail_rejected_start_frame_units(Path(tmp), "E03", LEGACY), set())
+
+    def test_preproduction_reads_a_redo_switch_too(self):
+        # Mac line L02 E01 VU-010 (2026-12-08): a Q2 redo recorded only redo_start_frame_switch; the compiler kept
+        # binding the predecessor's tail to the start-frame contract
+        import build_nalu_preproduction as bnp
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "reports").mkdir()
+            (Path(tmp) / "reports" / "E03_S6_WAVE_STATE.json").write_text(json.dumps({
+                "start_frame_source": {"E03-VU-002": {"start_frame_source": "OWN_KEYFRAME_TAIL_REJECTED"}},
+                "redo_start_frame_switch": {"E03-VU-010": {"start_frame_source": "OWN_KEYFRAME_TAIL_REJECTED",
+                                                           "reason": "Q2_REDO_SPEAKER_FRAMING"}}}))
+            self.assertEqual(bnp.tail_rejected_start_frame_units(Path(tmp), "E03", STAMPED),
+                             {"E03-VU-002", "E03-VU-010"})
