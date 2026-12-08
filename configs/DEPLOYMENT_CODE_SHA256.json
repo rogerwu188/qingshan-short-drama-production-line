@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2759,
+  "file_count": 2760,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -853,7 +853,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/identity_qa_lock.py",
-      "sha256": "c4d497f2ca4a0481396efd5c299a3f04abfa5a5287a93836fa46f48fb58d1df5"
+      "sha256": "0b7bc59f5311bbccb624a25b15c93d2765a1094de8c9281f97f471877770afb5"
     },
     {
       "path": "lines/nalu/runtime/tools/ingest_yewujiang_source.py",
@@ -929,7 +929,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "f8ad7a3981f951393dc3f2be1771143bbda01e200606bd42eac6342483f2d3ce"
+      "sha256": "ff915accf7ae75a55c74b6e5bbe3c675383d4173e1188d55a7d91b7da142d9b4"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1217,7 +1217,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "691daa283a55ba6fbde27483c0f8d625f1bbe5195109600db8def7d3274d4c62"
+      "sha256": "cb46f31746e5613ca141aabb2f362c98581734f20a51bae012c8f28469be8002"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -1317,7 +1317,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/review_subthread.py",
-      "sha256": "4a021c9e1c4c6f469e3a0388d98d665f3c057aff35c8665b49c430e1f0c5eb0d"
+      "sha256": "340105a87fa97b5ceef38ac9836e7669c818a4cab6eafd41464cc04c58ffcb74"
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_ad.py",
@@ -4137,7 +4137,7 @@
     },
     {
       "path": "tools/character_identity_admission_gate.py",
-      "sha256": "b9c39227858d87ffcb57b7124edca75fcaa1d5c8502158c6c2756bb72976e725"
+      "sha256": "c8bdf089e68a7825256f6593229d1072385e87981951d49c3e6e6561636d5c91"
     },
     {
       "path": "tools/check_e36_roger_disposition_delta.py",
@@ -9890,6 +9890,10 @@
     {
       "path": "tools/tests/test_s3_episode_archive.py",
       "sha256": "466240c61a08b80ca8d4bda04eedc9ec2f2618cb0ed501583ff6c6b8a9e377d1"
+    },
+    {
+      "path": "tools/tests/test_s3_face_count_and_review_transport.py",
+      "sha256": "6d4fb16d44a598a8d89006069f0d75707fd0959995041a7ae2c890af8a287840"
     },
     {
       "path": "tools/tests/test_s3_harvest_424_routing.py",

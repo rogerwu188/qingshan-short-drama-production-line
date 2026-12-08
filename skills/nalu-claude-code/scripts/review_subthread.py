@@ -78,7 +78,12 @@ def contract_section(text: str, start: str, stop: str) -> str:
     return text[i:j if j > 0 else None].strip()
 
 
-def reviewer_prompt(episode: str, requests: list[Path], process_id: str) -> str:
+def reviewer_prompt(episode: str, requests: list[Path], process_id: str,
+                    previews: dict[str, str] | None = None, batches: dict[str, dict[str, Any]] | None = None,
+                    max_edge: int = 1024) -> str:
+    """``requests``: the files this thread answers.  ``batches``: {sub-request: {full, answers, out}} for a request
+    split into item batches -- validated with ``submit --no-materialise`` here, merged and submitted by the runner.
+    ``previews``: {original image: JPEG preview} -- the reviewer opens the previews (HTTP 413, L03 2026-12-08)."""
     try:
         contract = cp.contract_path().read_text(encoding="utf-8")
     except OSError:
@@ -88,20 +93,35 @@ def reviewer_prompt(episode: str, requests: list[Path], process_id: str) -> str:
     engine, _ = cp.roots()
     p = engine / ".qingshan-venv" / "bin" / "python"
     t = engine / "lines" / "nalu" / "runtime" / "tools"
-    rows = "\n".join(f"- 请求 `{r}`\n  模板：`{p} {t}/vlm_review_protocol.py example-answers --request {r} --out {answers_path(r)}`\n"
-                     f"  提交：`{p} {t}/vlm_review_protocol.py submit --request {r} --answers {answers_path(r)}`"
-                     for r in requests)
+    batches = batches or {}
+
+    def _row(r: Path) -> str:
+        b = batches.get(str(r))
+        if not b:
+            return (f"- 请求 `{r}`\n  模板：`{p} {t}/vlm_review_protocol.py example-answers --request {r} --out {answers_path(r)}`\n"
+                    f"  提交：`{p} {t}/vlm_review_protocol.py submit --request {r} --answers {answers_path(r)}`")
+        return (f"- 分批请求 `{r}`（`{Path(b['full']).name}` 的一部分条目，只答这些条目）\n"
+                f"  模板：`{p} {t}/vlm_review_protocol.py example-answers --request {r} --out {b['answers']}`\n"
+                f"  校验：`{p} {t}/vlm_review_protocol.py submit --request {r} --answers {b['answers']} --no-materialise --out {b['out']}`"
+                f"（这是分批校验，不是最终提交；合并和正式提交由引擎做）")
+    rows = "\n".join(_row(r) for r in requests)
+    media = ""
+    if previews:
+        table = "\n".join(f"  - `{orig}` → `{prev}`" for orig, prev in previews.items())
+        media = (f"\n看图规则（图片太大会让模型请求 HTTP 413 失败）：每张图片都打开下表右边的 JPEG 预览（长边 ≤ {max_edge}），"
+                 "不要打开左边的原图；答案里的 media_reviewed 仍写请求里的原路径（预览与原图是同一张图，引擎按原图 sha 绑定）。"
+                 f"视频抽帧拼的联系表也要存成 JPEG、长边 ≤ {max_edge}、每张不超过 12 帧。\n{table}\n")
     return f"""你是 NALU 短剧产线 {episode} 的审核者（独立线程，只做审核，不做生产）。下面每份审核请求都要答完并提交。
 命令在 `{engine}` 下执行；下文规则里的 `$P` = `{p}`，`$T` = `{t}`，`$NALU_RUNTIME_ROOT` = `{cp.roots()[1]}`。
 
 {rows}
-
+{media}
 做法（每份请求）：
 1. 跑模板命令得到答案模板；读请求里的 questionnaire、items、expectations 与 references。
-2. **实际打开每个媒体**再作答：图片直接打开看；视频先用 ffmpeg 抽帧拼联系表再看。参考图（身份、服装、场景、道具）也要打开对照。
+2. **实际打开每个媒体**再作答：图片打开它的 JPEG 预览看（见上表；没有预览的才开原图）；视频先用 ffmpeg 抽帧拼联系表（JPEG）再看。参考图（身份、服装、场景、道具）也要打开对照。
 3. 逐题作答：只用枚举值；每题 observation 写你真实看到的（≥ 20 字）；判 FAIL 必须带 defect；看不清不能当 PASS（UNCERTAIN）。
    `reviewer` 填 `claude-code-nalu-vlm`，`reviewed_at` 填当前 UTC 时间；审核者进程 id `{process_id}` 只用于记录。
-4. 跑提交命令。退出码 2 = 答案格式不合格：按输出修正后再提交（最多 3 次）；0 = 全部通过；5 = 有 REJECT（如实即可，不要为了通过改答案）。
+4. 跑提交（或分批校验）命令。退出码 2 = 答案格式不合格：按输出修正后再提交（最多 3 次）；0 = 全部通过；5 = 有 REJECT（如实即可，不要为了通过改答案）。
 
 规则：
 - 只允许写各请求的 `*_answers.json` 和你在 `$TMPDIR` 下的临时文件；不跑 paid_stage.sh / nalu_pipeline.py，不改剧本、合同、订单、引擎或任何其它文件，不读任何密钥文件。
@@ -173,18 +193,189 @@ def results(state: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-def run(episode: str, sid: str) -> int:
-    st = cp.read_json(state_path(episode))
-    if st.get("id") != sid:
-        return 2
-    env = cp.codex_env()
-    exe = cp.codex_exe(env)
+#: review media sizes, tried in order: an HTTP 413 (payload too large) retries the failed part one level smaller and in
+#: half-size batches (L03 E01 2026-12-08: 12 characters x 3 plates = 36 PNGs, 117 MB, refused twice)
+PREVIEW_LEVELS: tuple[tuple[int, int], ...] = ((1024, 85), (768, 75), (512, 70))
+#: preview bytes one reviewer thread may open (the thread re-sends every opened image on each later model step)
+BATCH_IMAGE_BYTES = 8_000_000
+MAX_ITEMS_PER_BATCH = 12
+#: a video is reviewed through the reviewer's own contact sheets: counted at this size
+EST_VIDEO_BYTES = 400_000
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
+TOO_LARGE_RE = re.compile(r"payload too large|request entity too large|request too large|(?:http|status|code)[\s:=\"]*413\b", re.I)
+
+
+def image_paths(node: Any) -> list[str]:
+    """Every existing image file named anywhere in a request (items, media, references), in order, unique."""
+    out: list[str] = []
+
+    def walk(v: Any) -> None:
+        if isinstance(v, dict):
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+        elif isinstance(v, str) and v.lower().endswith(IMAGE_SUFFIXES) and v not in out:
+            try:
+                if Path(v).is_file():
+                    out.append(v)
+            except OSError:
+                pass
+    walk(node)
+    return out
+
+
+def make_preview(src: Path, dst: Path, max_edge: int, quality: int) -> bool:
+    """A JPEG copy of ``src`` with its long edge <= max_edge (never enlarged).  Pillow, else ffmpeg."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        from PIL import Image  # noqa: PLC0415
+        with Image.open(src) as im:
+            im = im.convert("RGB")
+            im.thumbnail((max_edge, max_edge), Image.LANCZOS)
+            im.save(dst, "JPEG", quality=quality, optimize=True)
+        return dst.is_file()
+    except Exception:  # noqa: BLE001 - fall back to ffmpeg
+        pass
+    qv = max(2, min(31, round((100 - quality) / 5)))
+    try:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf",
+                        f"scale='min(iw,{max_edge})':'min(ih,{max_edge})':force_original_aspect_ratio=decrease",
+                        "-q:v", str(qv), str(dst)], check=True, timeout=120,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:  # noqa: BLE001
+        return False
+    return dst.is_file()
+
+
+def preview_map(paths: list[str], out_dir: Path, level: int) -> dict[str, str]:
+    edge, quality = PREVIEW_LEVELS[level]
+    out: dict[str, str] = {}
+    for src in paths:
+        h = hashlib.sha256(src.encode("utf-8")).hexdigest()[:10]
+        dst = out_dir / f"L{edge}" / f"{Path(src).stem[:60]}_{h}.jpg"
+        if dst.is_file() or make_preview(Path(src), dst, edge, quality):
+            out[src] = str(dst)
+    return out
+
+
+def _item_bytes(item: dict[str, Any], previews: dict[str, str]) -> int:
+    total = 0
+    for src in image_paths(item):
+        try:
+            total += Path(previews.get(src) or src).stat().st_size
+        except OSError:
+            pass
+    for media in item.get("media") or []:
+        if isinstance(media, dict) and (str(media.get("media_type") or "").upper() == "VIDEO"
+                                        or str(media.get("path") or "").lower().endswith((".mp4", ".mov"))):
+            total += EST_VIDEO_BYTES
+    return total
+
+
+def split_items(items: list[dict[str, Any]], previews: dict[str, str], budget: int,
+                max_items: int = MAX_ITEMS_PER_BATCH) -> list[list[str]]:
+    """Item ids in request order, greedily packed into batches of <= budget preview bytes and <= max_items."""
+    batches: list[list[str]] = []
+    cur: list[str] = []
+    size = 0
+    for item in items:
+        b = _item_bytes(item, previews)
+        if cur and (size + b > budget or len(cur) >= max_items):
+            batches.append(cur)
+            cur, size = [], 0
+        cur.append(str(item["item_id"]))
+        size += b
+    if cur:
+        batches.append(cur)
+    return batches
+
+
+def write_sub_request(full: Path, item_ids: list[str], out_dir: Path, tag: str) -> Path:
+    req = cp.read_json(full)
+    keep = set(item_ids)
+    req["items"] = [i for i in req.get("items") or [] if str(i.get("item_id")) in keep]
+    if "item_count" in req:
+        req["item_count"] = len(req["items"])
+    req["batch_of"] = {"request": str(full), "request_sha256": _sha(full), "item_ids": item_ids}
+    out = out_dir / f"{full.name.replace('_request.json', '')}.{tag}_request.json"
+    cp.write_json(out, req)
+    return out
+
+
+def merge_and_submit(full: Path, parts: list[dict[str, Any]]) -> dict[str, Any]:
+    """Merge the validated batch answers of one request into its answers file and submit it (engine-side)."""
+    req = cp.read_json(full)
+    rows: dict[str, Any] = {}
+    head: dict[str, Any] = {}
+    stamps = []
+    for part in parts:
+        a = cp.read_json(Path(part["answers"]))
+        head = head or {k: v for k, v in a.items() if k != "items"}
+        stamps.append(str(a.get("reviewed_at") or ""))
+        for row in a.get("items") or []:
+            rows[str(row.get("item_id"))] = row
+    order = [str(i.get("item_id")) for i in req.get("items") or []]
+    missing = [i for i in order if i not in rows]
+    if missing:
+        return {"status": "MERGE_INCOMPLETE", "missing": missing[:12]}
+    merged = {**head, "request_path": str(full), "request_sha256": _sha(full),
+              "reviewed_at": max(stamps) if stamps else head.get("reviewed_at"),
+              "items": [rows[i] for i in order],
+              "merged_from_batches": [str(part["request"]) for part in parts]}
+    cp.write_json(answers_path(full), merged)
+    engine, _ = cp.roots()
+    py = engine / ".qingshan-venv" / "bin" / "python"
+    tool = engine / "lines" / "nalu" / "runtime" / "tools" / "vlm_review_protocol.py"
+    r = subprocess.run([str(py if py.is_file() else sys.executable), str(tool), "submit", "--request", str(full),
+                        "--answers", str(answers_path(full))], cwd=str(engine), capture_output=True, text=True,
+                       timeout=1800)
+    return {"status": "SUBMITTED" if r.returncode in (0, 5) else "SUBMIT_FAILED", "exit_code": r.returncode,
+            "tail": (r.stdout or r.stderr)[-400:]}
+
+
+def _unit_done(unit: dict[str, Any]) -> bool:
+    if unit.get("batch"):
+        sub = cp.read_json(Path(unit["out"]))
+        return ((sub.get("validation") or {}).get("status") == "PASS"
+                and sub.get("request_sha256") == _sha(Path(unit["request"])))
+    sub = cp.read_json(submitted_path(Path(unit["request"])))
+    return bool(sub) and sub.get("request_sha256") == _sha(Path(unit["request"]))
+
+
+def plan_units(full: Path, item_ids: list[str] | None, work: Path, level: int, budget: int,
+               counter: list[int]) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """Units (one request file each) for ``full`` (or only ``item_ids`` of it) at preview ``level``."""
+    req = cp.read_json(full)
+    items = [i for i in req.get("items") or [] if item_ids is None or str(i.get("item_id")) in set(item_ids)]
+    previews = preview_map(image_paths(req if item_ids is None else {"items": items, "refs": {
+        k: v for k, v in req.items() if k != "items"}}), work, level)
+    groups = split_items(items, previews, budget)
+    if item_ids is None and len(groups) <= 1:
+        return [{"request": str(full), "full": str(full), "batch": False, "level": level,
+                 "item_ids": [str(i.get("item_id")) for i in items]}], previews
+    units = []
+    for ids in groups:
+        counter[0] += 1
+        sub = write_sub_request(full, ids, work, f"b{counter[0]:02d}")
+        units.append({"request": str(sub), "full": str(full), "batch": True, "level": level, "item_ids": ids,
+                      "answers": str(sub).replace("_request.json", "_answers.json"),
+                      "out": str(sub).replace("_request.json", "_submitted.json")})
+    return units, previews
+
+
+def run_thread(episode: str, sid: str, units: list[dict[str, Any]], previews: dict[str, str], tag: str,
+               env: dict[str, str] | None, exe: str | None) -> dict[str, Any]:
     d = state_dir(episode)
-    stamp = sid.split("-", 1)[-1]
+    stamp = sid.split("-", 1)[-1] + (f"_{tag}" if tag else "")
     pfile, log, last = d / f"review_{stamp}.prompt.md", d / f"review_{stamp}.jsonl", d / f"review_{stamp}.last.txt"
-    pfile.write_text(reviewer_prompt(episode, [Path(r) for r in st["requests"]], f"codex-review-subthread-{sid}"),
+    level = max(int(u.get("level") or 0) for u in units)
+    batches = {u["request"]: u for u in units if u.get("batch")}
+    pfile.write_text(reviewer_prompt(episode, [Path(u["request"]) for u in units], f"codex-review-subthread-{sid}",
+                                     previews=previews, batches=batches, max_edge=PREVIEW_LEVELS[level][0]),
                      encoding="utf-8")
-    rc = None
+    rc: Any = None
     if exe and env is not None:
         argv = [exe, "exec", "--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check",
                 "-m", MODEL, "-o", str(last), *cp.cache_relay_args(),
@@ -197,10 +388,75 @@ def run(episode: str, sid: str) -> int:
                                     env=env, timeout=TIMEOUT_S).returncode
             except subprocess.TimeoutExpired:
                 rc = "TIMEOUT"
+    try:
+        too_large = bool(TOO_LARGE_RE.search(log.read_text(encoding="utf-8", errors="ignore")))
+    except OSError:
+        too_large = False
+    return {"log": str(log), "exit_code": rc, "too_large": too_large}
+
+
+def run(episode: str, sid: str) -> int:
+    st = cp.read_json(state_path(episode))
+    if st.get("id") != sid:
+        return 2
+    env = cp.codex_env()
+    exe = cp.codex_exe(env)
+    work = state_dir(episode) / f"media_{sid.split('-', 1)[-1]}"
+    counter = [0]
+    # 1. plan: every request at the first preview level; a request whose previews exceed one thread's budget is split
+    #    into item batches (validated by the reviewer, merged + submitted here)
+    queue: list[tuple[list[dict[str, Any]], dict[str, str]]] = []
+    whole: list[dict[str, Any]] = []
+    whole_previews: dict[str, str] = {}
+    for r in st["requests"]:
+        units, previews = plan_units(Path(r), None, work, 0, BATCH_IMAGE_BYTES, counter)
+        if len(units) == 1 and not units[0]["batch"]:
+            whole += units
+            whole_previews.update(previews)
+        else:
+            for u in units:
+                queue.append(([u], {k: v for k, v in previews.items() if k in set(image_paths(cp.read_json(
+                    Path(u["request"]))))}))
+    if whole:  # requests that fit go together in one thread, as before
+        queue.insert(0, (whole, whole_previews))
+    threads: list[dict[str, Any]] = []
+    parts: dict[str, list[dict[str, Any]]] = {}
+    n = 0
+    while queue and n < 24:
+        units, previews = queue.pop(0)
+        n += 1
+        tag = "" if n == 1 and not queue and not threads else f"t{n:02d}"
+        res = run_thread(episode, sid, units, previews, tag, env, exe)
+        threads.append({**res, "units": [u["request"] for u in units], "level": units[0].get("level")})
+        for u in units:
+            if _unit_done(u):
+                if u.get("batch"):
+                    parts.setdefault(u["full"], []).append(u)
+                continue
+            level = int(u.get("level") or 0)
+            if res["too_large"] and level + 1 < len(PREVIEW_LEVELS):
+                # HTTP 413: the same items again, smaller previews and half-size batches
+                more, prev = plan_units(Path(u["full"]), u["item_ids"], work, level + 1,
+                                        BATCH_IMAGE_BYTES // (2 ** (level + 1)), counter)
+                for m in more:  # item_ids given -> always batch units (validated here, merged below)
+                    queue.append(([m], {k: v for k, v in prev.items()
+                                        if k in set(image_paths(cp.read_json(Path(m["request"]))))}))
+                cp.note(f"{episode} 审核子线程 HTTP 413：{Path(u['request']).name} 缩小到长边 "
+                        f"{PREVIEW_LEVELS[level + 1][0]} 并分批重试")
+    merged: dict[str, Any] = {}
+    for full, done in parts.items():
+        want = [str(i.get("item_id")) for i in cp.read_json(Path(full)).get("items") or []]
+        have = {i for u in done for i in u["item_ids"]}
+        if set(want) <= have:
+            merged[full] = merge_and_submit(Path(full), done)
+        else:
+            merged[full] = {"status": "BATCHES_INCOMPLETE", "missing": sorted(set(want) - have)[:12]}
     st = cp.read_json(state_path(episode))
     res = results(st)
-    st.update(status="DONE", exit_code=rc, finished_at=datetime.now(timezone.utc).isoformat(), results=res,
-              all_pass=bool(res) and all(r["status"] == "PASS" for r in res), log=str(log))
+    last = threads[-1] if threads else {}
+    st.update(status="DONE", exit_code=last.get("exit_code"), finished_at=datetime.now(timezone.utc).isoformat(),
+              results=res, all_pass=bool(res) and all(r["status"] == "PASS" for r in res), log=last.get("log"),
+              threads=threads, **({"batch_merge": merged} if merged else {}))
     cp.write_json(state_path(episode), st)
     cp.note(f"{episode} 审核子线程结束：" + "，".join(f"{Path(r['request']).name.replace('_request.json', '')} "
                                                      f"{r['status']}" for r in res))
