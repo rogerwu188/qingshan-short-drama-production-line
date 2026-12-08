@@ -222,6 +222,19 @@ class PushInTest(unittest.TestCase):
         with mock.patch.object(dp, "ledger_hints", lambda _c: hints):
             self.assertEqual(dp.direct(contract())[1]["metrics"]["push_ins_per_scene"], {"S01": 1, "S02": 1})
 
+    def test_mirror_from_another_room_keeps_this_shots_framing(self):
+        # Mac line L03 E01-S03-01 (2026-12-08): the conference room's first shot got the Vault banquette's people
+        shot = {"shot_id": "E01-S03-01", "prompt_spec": {
+            "space": {"location_name": "Conference room"},
+            "camera_plan": {"motion_family": "LOCKED", "shot_scale": "MEDIUM", "start_framing": "Gunnar at the long table",
+                            "end_framing": "Gunnar at the long table"}}}
+        applied = []
+        dp._apply_mirror(shot, {"mirror_of": "S01", "shot_scale": "CLOSE_UP",
+                                "start_framing": "Diego and Luca on The Vault banquette"}, applied)
+        plan = shot["prompt_spec"]["camera_plan"]
+        self.assertEqual(plan["start_framing"], "Gunnar at the long table")
+        self.assertEqual(plan["shot_scale"], "CLOSE_UP")
+
     def test_static_design_gate_reads_the_push_as_authored_with_motive(self):
         import static_design_gate as g
         out, _ = dp.direct(contract())

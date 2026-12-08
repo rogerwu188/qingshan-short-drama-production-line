@@ -9540,12 +9540,15 @@ def s6_final_fix_finalization_receipts(ctx: Ctx, unbound: list[str], fin_report:
     return done
 
 def _s6_sync_burn_state(wave_state: dict[str, Any], path: Path) -> None:
-    """stage_s6 holds the wave state in memory and rewrites the whole file: carry the burn-retry records
-    (written to disk by s6_burn_check_landed / s6_burn_retry_note_posted) into that copy so they survive."""
-    import h3_burn_retry as _br
-    fresh = (read_json(path, {}) or {}).get(_br.STATE_KEY)
-    if fresh is not None:
-        wave_state[_br.STATE_KEY] = fresh
+    """stage_s6 holds the wave state in memory and rewrites the whole file: carry every record other writers keep
+    in it (burn retries, start_frame_source decisions, redo start-frame switches, revisions ... -- everything but
+    the loop's own ``waves``) from disk into that copy so they survive.  Mac line L02 E01 (2026-12-08): the
+    OWN_KEYFRAME_TAIL_REJECTED decisions recorded during the loop were overwritten by the loop's stale copy, so
+    the re-planned hard continuations VU-005 / VU-009 went back to the previous tail with no Q1 admission."""
+    disk = read_json(path, {}) or {}
+    for key, value in disk.items():
+        if key not in ("waves", "schema"):
+            wave_state[key] = value
 
 
 def s6_burn_retry_note_posted(ctx: Ctx, posted: list[str]) -> list[str]:
@@ -11043,6 +11046,7 @@ def stage_s6(ctx: Ctx) -> StageResult:
     wave_state = read_json(wave_state_path, {}) or {"schema": "nalu.s6_wave_state.v1", "waves": []}
     released = release_unposted_waves(ctx, wave_state)
     if released:
+        _s6_sync_burn_state(wave_state, wave_state_path)
         write_json(wave_state_path, wave_state)
         ctx.say(f"-- S6: released {len(released)} wave(s) that never POSTed: "
                 + "; ".join(f"wave {r['wave']} ({r['reason']})" for r in released))
@@ -11336,6 +11340,7 @@ def stage_s6(ctx: Ctx) -> StageResult:
                           "submit_report": str(ctx.p.video_submit.with_name(f"{stem}_wave{wave_no}.json")),
                           "status_report": str(ctx.p.video_remote_status.with_name(
                               f"{ctx.p.video_remote_status.stem}_wave{wave_no}.json"))})
+            _s6_sync_burn_state(wave_state, wave_state_path)
             write_json(wave_state_path, wave_state)
             ctx.say(f"-- S6 rolling wave {wave_no}: {len(new_ready)} ready unit(s) {sorted(ready_now)}; "
                     f"{len(done)}/{len(deps)} videos on disk"
@@ -11404,6 +11409,7 @@ def stage_s6(ctx: Ctx) -> StageResult:
                         r.blockers.append(f"REAL_FINAL_FRAME_EXTRACTION_FAILED:{','.join(x['unit_id'] for x in bad)}")
                 if r.status == PASS:
                     w["completed_at"] = now()
+                    _s6_sync_burn_state(wave_state, wave_state_path)
                     write_json(wave_state_path, wave_state)
                 results.append((wave_no, r))
                 if ctx.dry and live_poll is None:

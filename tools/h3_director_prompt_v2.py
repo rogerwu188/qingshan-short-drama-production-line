@@ -250,6 +250,13 @@ LEAN_IDENTITY_V2 = ("Every face reference is the same person already in @Image1,
                     "keeps their own face, hair and outfit to the last frame and never turns into another character.")
 
 
+def _back_turned(spec: dict[str, Any], cid: str) -> bool:
+    """The ledger puts ``cid`` with their back to the room (``@站位 凌瑶=…背对大厅``, Mac line L01 E01-VU-021: the
+    eavesdropper was told to hold the speaker's gaze)."""
+    row = (((spec or {}).get("continuity") or {}).get("people") or {}).get(cid) or {}
+    return bool(re.search(r"背对|背朝|背向|背着身", str(row.get("where") or "")))
+
+
 def presence_change_rows(unit: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """PRESENCE_V1 (Mac line L01 E01 S02-03, 2026-12-08): the people who leave or change form during this unit
     (``prompt_spec.continuity.presence_change``, written by continuity_plan on the change shot)."""
@@ -1578,6 +1585,11 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
                 # PERFORMANCE_VARIETY_V1: reactive business instead of a frozen pose
                 action_lines.append(_pv.listener_sentence(s["label"], listener_business.get(cid)))
                 business_rendered = True
+            elif s.get("kind") == "BEING":
+                continue  # a creature's state is its own description and the action (the unconscious dragon, Mac L01)
+            elif speaker_label and _back_turned(spec, cid):
+                action_lines.append(f"{s['label']} keeps their back turned and listens without looking at "
+                                    f"{speaker_label}.")
             elif speaker_label:
                 action_lines.append(f"{s['label']} listens without speaking, holding {speaker_label}'s gaze.")
             elif actor_id and label_by_id.get(actor_id):

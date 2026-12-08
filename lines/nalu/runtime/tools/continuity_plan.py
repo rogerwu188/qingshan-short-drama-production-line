@@ -550,7 +550,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         key_now = dict(sh.get("key_moment") or {})
         listener = ((spec.get("role_semantic_disambiguation") or {}).get("dialogue_listener_id") or "")
         gaze = gaze_targets(visible, speaker=speaker, listener=listener, key_moment=key_now, override=flow.get("gaze", ""),
-                            ctx=ctx, subject=(spec.get("action") or {}).get("subject_id") or "")
+                            ctx=ctx, subject=(spec.get("action") or {}).get("subject_id") or "",
+                            wheres={cid: (start_people.get(cid) or {}).get("where", "") for cid in visible})
         # a prop the entry action is already handling starts in that person's hand (lab E20 2026-11-30: 阿拾 tucking
         # the scroll away started with the scroll on the table AND in her hand)
         entry_text = _clean(flow.get("in"))
@@ -788,14 +789,21 @@ def split_set(raw: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
     return desc, state
 
 
+#: a position that turns the person's back on the room / the speaker (凌瑶=坐在靠柱的角落，面朝窗外，背对大厅)
+BACK_TURNED = re.compile(r"背对|背朝|背向|背着身")
+
+
 def gaze_targets(visible: list[str], *, speaker: str, listener: str, key_moment: dict[str, Any], override: str,
-                 ctx: Ctx, subject: str = "") -> dict[str, dict[str, str]]:
+                 ctx: Ctx, subject: str = "", wheres: dict[str, str] | None = None) -> dict[str, dict[str, str]]:
     """{cid: {kind: person|prop, id}}: where each person in frame looks -- never the lens unless the writer says so
     (``看=阿拾:镜头``).  Default: the speaker at the listener, everyone else at the speaker, a point-of-view seer at
     the thing seen; ``@接 看=阿拾:铜镜;陈七:阿拾`` overrides."""
     out: dict[str, dict[str, str]] = {}
     for cid in visible:
         others = [c for c in visible if c != cid]
+        if cid != speaker and BACK_TURNED.search((wheres or {}).get(cid, "")):
+            # an eavesdropper with her back to the room does not look at the speaker (Mac line L01 E01-VU-021)
+            continue
         if key_moment.get("role") == "POV_INSERT" and cid == key_moment.get("seer"):
             pid = ctx.prop_id(key_moment.get("prop") or "")
             out[cid] = {"kind": "prop", "id": pid} if pid else {"kind": "thing", "id": ""}
