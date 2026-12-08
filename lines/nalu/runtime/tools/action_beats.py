@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""ACTION_BEATS_V1: a fight is played as exchanged beats, not one silent paragraph (Mac test line L02 E01, owner
+review 2026-12-08: 「动作戏时长太少，道具连贯错误很多」).
+
+L02 is a sword-fight brief (「测试重点：刀剑战斗戏」).  The 116 s cut had about 12 s of physical action: the core duel
+(S02 line 83: 掷弓、抽剑、踢刀、扇剑相撞、攥腕、甩开 -- seven moves in one ``（无声）`` paragraph) compiled to ONE
+silent shot of 2.5 s (``h3_scene_chunk.SILENT_SHOT_SECONDS``), and H3 drew one swing and a spark.  Dialogue took the
+rest of the runtime.  The rules here:
+
+* :func:`split_beats` -- a silent paragraph that is a fight (moves of two sides, :data:`COMBAT`) is cut into its
+  beats: every sentence (。；) is one, and inside a sentence a clause that starts with a new subject (a cast name,
+  他 / 她 / 两人 ...) starts the next.  At most :data:`MAX_BEATS`; a beat shorter than :data:`MIN_BEAT_CHARS` joins
+  the one before it.
+* :func:`beat_seconds` -- a beat plays its moves: 1.0 s + 0.5 s per clause, between :data:`BEAT_MIN_SECONDS` and
+  :data:`BEAT_MAX_SECONDS` (one silent shot used to get 2.5 s whatever it held).
+* :func:`plan_splits` -- the engine-made split is bounded: the extra seconds it adds to an episode stay within
+  :data:`EXTRA_SECONDS_MAX` (about 14 credits at the 768p rate), the densest fight first.  Beats the writer wrote
+  as separate lines are the writer's runtime, not the engine's.
+* :func:`action_heavy` / :func:`action_share` -- a brief whose style / genre is a fight genre wants a core action
+  run of :data:`ACTION_CORE_SECONDS_MIN` s or more; below that S1 records ``ACTION_SHARE_LOW`` and the note rides
+  along with the next writer revision (free, never a round of its own, never a gate).
+
+Pure, stdlib only.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any, Callable, Iterable
+
+POLICY_ID = "ACTION_BEATS_V1"
+#: a move of one side on the other (zh + en); a paragraph with two beats that carry one is a fight
+COMBAT = re.compile(
+    r"砍|劈|刺[向入穿中进]|挑[开穿下飞起断落]|撞[出开偏上在飞得]|格[开挡住]|架[住开]|踢|踹|攥住|扣住|甩开|挣开|挣脱|"
+    r"射[向出中穿]|离弦|掷|斩|扫[向过]|挡[住开下]|拔剑|抽剑|拔刀|抽刀|出刀|出剑|出掌|出拳|交手|缠斗|"
+    r"击[中飞落退]|打[在中偏飞落]|钉进|削[断开落]|绊|扑[向上]|闪[开身避过]|侧身|翻身|欺身|擦出|火星|"
+    r"刀光|剑光|剑锋|刀锋|剑梢|剑尖[^，。；]{0,4}(?:挑|刺|划|抵|压)|"
+    r"(?i:\b(?:strikes?|slash(?:es)?|stabs?|punch(?:es)?|kicks?|blocks?|parr(?:y|ies)|dodges?|swings?|thrusts?|"
+    r"lunges?|clash(?:es)?|shoves?|tackles?|disarms?|deflects?|fires?|shoots?|hurls?)\b)")
+#: a clause that opens with a new subject starts a new beat (the cast names come from the caller)
+SUBJECT_PRONOUN = re.compile(r"^(?:他|她|两人|二人|对方|众人|那人|此人|(?i:he|she|they)\b)")
+SENTENCE_END = re.compile(r"(?<=[。；;！!？?])|(?<=[.!?;])\s+")
+CLAUSE_END = re.compile(r"(?<=[，,、——])")
+MAX_BEATS = 6
+MIN_BEAT_CHARS = 6
+BEAT_MIN_SECONDS = 2.0
+BEAT_MAX_SECONDS = 3.0
+#: the engine-made split adds at most this many seconds of H3 to an episode (1.56 cr/s at 768p ~= 15 cr, 480p ~= 10 cr)
+EXTRA_SECONDS_MAX = 9.5
+#: the single silent shot the split replaces (h3_scene_chunk.SILENT_SHOT_SECONDS)
+SINGLE_SILENT_SECONDS = 2.5
+#: a fight brief: the core action run of the episode (seconds of beats the viewer sees as fighting)
+ACTION_CORE_SECONDS_MIN = 25.0
+ACTION_HEAVY = re.compile(r"武打|动作|打斗|武侠|格斗|战斗|对决|刀剑|剑斗|拳脚|功夫|厮杀|搏斗|"
+                          r"(?i:\b(?:action|fight(?:ing|s)?|martial|combat|kung ?fu|swordplay|duel)\b)")
+
+
+def _clean(value: Any) -> str:
+    return " ".join(str(value if value is not None else "").split())
+
+
+def is_combat(text: str) -> bool:
+    return bool(COMBAT.search(_clean(text)))
+
+
+def clause_count(text: str) -> int:
+    return len([c for c in re.split(r"[，,、；;。！!？?]|——", _clean(text)) if c.strip()]) or 1
+
+
+def beat_seconds(text: str) -> float:
+    """1.0 s + 0.5 s per clause, clamped to [BEAT_MIN_SECONDS, BEAT_MAX_SECONDS], rounded to 0.5 s."""
+    raw = 1.0 + 0.5 * clause_count(text)
+    return max(BEAT_MIN_SECONDS, min(BEAT_MAX_SECONDS, round(raw * 2) / 2))
+
+
+def _starts_with_subject(clause: str, names: Iterable[str]) -> bool:
+    clause = clause.lstrip("，,、 ")
+    return bool(SUBJECT_PRONOUN.match(clause)) or any(n and clause.startswith(n) for n in names)
+
+
+def split_beats(text: str, names: Iterable[str] = ()) -> list[str]:
+    """The beats of an action paragraph (see the module doc); [text] when it is one beat or no fight."""
+    text = _clean(text)
+    names = sorted({n for n in names if n}, key=len, reverse=True)
+    beats: list[str] = []
+    for sentence in [s for s in SENTENCE_END.split(text) if s and s.strip()]:
+        current = ""
+        for clause in [c for c in CLAUSE_END.split(sentence) if c]:
+            if current.strip() and _starts_with_subject(clause, names):
+                beats.append(current.strip())
+                current = clause
+            else:
+                current += clause
+        if current.strip():
+            beats.append(current.strip())
+    merged: list[str] = []
+    for beat in beats:
+        if merged and len(re.sub(r"[，,。；;！!？?、\s]", "", beat)) < MIN_BEAT_CHARS:
+            merged[-1] += beat
+        else:
+            merged.append(beat)
+    while len(merged) > MAX_BEATS:  # the overflow joins the shortest neighbour pair
+        i = min(range(len(merged) - 1), key=lambda k: len(merged[k]) + len(merged[k + 1]))
+        merged[i:i + 2] = [merged[i] + merged[i + 1]]
+    if len(merged) < 2 or sum(1 for b in merged if is_combat(b)) < 2:
+        return [text]
+    return merged
+
+
+def plan_splits(candidates: list[dict[str, Any]], budget: float = EXTRA_SECONDS_MAX) -> dict[Any, list[str]]:
+    """``candidates``: [{key, beats}] (beats from :func:`split_beats`, >= 2).  The ones granted within ``budget``
+    extra seconds over the single silent shot, the densest fight first (most combat beats, then script order)."""
+    order = sorted(range(len(candidates)),
+                   key=lambda i: (-sum(1 for b in candidates[i]["beats"] if is_combat(b)), i))
+    granted: dict[Any, list[str]] = {}
+    spent = 0.0
+    for i in order:
+        beats = candidates[i]["beats"]
+        extra = sum(beat_seconds(b) for b in beats) - SINGLE_SILENT_SECONDS
+        if spent + extra <= budget + 1e-9:
+            granted[candidates[i]["key"]] = beats
+            spent += extra
+    return granted
+
+
+def action_heavy(brief: dict[str, Any] | None) -> bool:
+    """The brief asks for a fight episode (style / genre / title words)."""
+    brief = brief if isinstance(brief, dict) else {}
+    blob = " ".join(_clean(brief.get(k)) for k in ("style", "genre", "genre_lang", "focus", "test_focus"))
+    return bool(ACTION_HEAVY.search(blob))
+
+
+def action_share(shots: list[dict[str, Any]], seconds_of: Callable[[dict[str, Any]], float],
+                 heavy: bool) -> dict[str, Any]:
+    """{action_seconds, total_seconds, share, beats, core_run_seconds, heavy, warning}: the seconds of silent
+    fight / interaction shots (a reaction close-up, an insert and the music passage are not action) and the
+    longest run of them inside one scene.  ``warning`` ``ACTION_SHARE_LOW:<core>s<25s`` on a fight brief."""
+    total = action = 0.0
+    beats = 0
+    core = run = 0.0
+    last_scene = None
+    for shot in shots or []:
+        spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
+        try:
+            sec = float(seconds_of(shot))
+        except Exception:  # noqa: BLE001
+            sec = 0.0
+        total += sec
+        act = spec.get("action") if isinstance(spec.get("action"), dict) else {}
+        line = _clean(spec.get("dialogue") or shot.get("dialogue")).split("：", 1)[-1].strip()
+        role = _clean(spec.get("beat_role")).upper()
+        scene = shot.get("scene_id")
+        fight = (not line and role not in ("REACTION", "INSERT", "MUSIC_PASSAGE")
+                 and (bool(act.get("action_beat")) or is_combat(act.get("primary_action"))))
+        if scene != last_scene:
+            run = 0.0
+            last_scene = scene
+        if fight:
+            action += sec
+            beats += 1
+            run += sec
+            core = max(core, run)
+        elif line:
+            run = 0.0
+    warning = (f"ACTION_SHARE_LOW:{core:g}s<{ACTION_CORE_SECONDS_MIN:g}s(action {action:g}s/{total:g}s)"
+               if heavy and core < ACTION_CORE_SECONDS_MIN else "")
+    return {"policy": POLICY_ID, "action_seconds": round(action, 1), "total_seconds": round(total, 1),
+            "share": round(action / total, 3) if total else 0.0, "beats": beats, "core_run_seconds": round(core, 1),
+            "heavy": heavy, "warning": warning}
+
+
+ACTION_SHARE_FIX = ("动作戏太短（ACTION_BEATS_V1，免费建议，不是门禁）：这是打斗题材，本集核心打斗段至少 25–35 秒。把核心打斗写成"
+                    " 4–6 个交替的 `（无声）` 拍，每拍单独一行：出招 → 对方应招 → 反击 → 结果，写清谁、用哪件道具、打到哪里、"
+                    "对方身体怎么动；每拍行尾标 `#攻击` 或 `#爽点:CONFRONTATION`。总时长不变：删掉同等时长的对白（重复的威胁、"
+                    "解释），不要加镜头总数。")

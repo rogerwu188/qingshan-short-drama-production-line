@@ -104,6 +104,39 @@ PRESENCE_INERT = {"dead", "carried"}
 SELF_ADDRESS = re.compile(r"自己|自语|自言自语|独白|无人|没人|空气")
 
 
+#: PROP_HANDOVER_V1 (Mac line L02 E01, owner review 2026-12-08 「道具连贯错误很多」): a ``物=`` that puts a prop in a
+#: new person's hand with no hand-over in the action text made it teleport -- 洛鸣's 佩剑 ended in 苏然's left hand
+#: (she raised "a sword" while he still held his), then in 陆惊野's right hand (he drew his own).  The walk now infers
+#: the source: an explicit take / give in the text is a hand-over the prompt shows; the new holder's own prop of the
+#: same kind is what the writer meant; a draw (抽剑 / 拔刀) is the drawer's own weapon; anything else is shown as a
+#: hand-over and sent to the writer once (``PROP_HANDOVER_UNEXPLAINED``, the existing CONTINUITY revision).  A held
+#: prop the action throws down lies on the ground; two props never share one hand.
+TRANSFER = re.compile(r"递|交给|交到|交还|塞给|塞进[^，。；]{0,4}手|扔给|抛给|丢给|夺|抢过|抢下|接过|接住|拿过|拿走|"
+                      r"捡起|拾起|抄起|抽走|缴|落在[^，。；]{0,4}手里|落到[^，。；]{0,4}手里|落进[^，。；]{0,4}手|"
+                      r"(?i:\b(?:hands? (?:over|him|her)|pass(?:es)?|gives?|takes?|grabs?|snatch(?:es)?|catch(?:es)?|"
+                      r"picks? up)\b)")
+DRAW = re.compile(r"(?:抽|拔|亮出|掣)出?(?:腰间的?|身后的?|鞘中的?|背上的?)?(?P<head>匕首|短刀|剑|刀|枪|鞭)")
+DROP_VERBS = "掷|扔|丢|抛|摔|弃|甩"
+#: the noun a prop is called by in action text (长弓 -> 弓, 玉骨扇 -> 扇, 佩剑 -> 剑)
+HEAD_NOUNS = ("匕首", "令牌", "短刀", "剑", "刀", "弓", "箭", "扇", "枪", "鞭", "杖", "棍", "盾", "镜", "印", "信",
+              "杯", "碗", "包", "伞", "笛", "绳")
+HEAD_EN = {"匕首": "dagger", "短刀": "short blade", "剑": "sword", "刀": "saber", "枪": "spear", "鞭": "whip"}
+BLADE = re.compile(r"剑|刀|匕|刃")
+#: hands a holder has (a "both" prop takes the two)
+HANDS = ("right", "left")
+
+
+def head_noun(name: str) -> str:
+    name = _clean(name)
+    return next((h for h in HEAD_NOUNS if h in name), name)
+
+
+def prop_kind(row: dict[str, Any]) -> str:
+    """'blade' for any sword / saber / dagger (one is what the writer means by another), else the head noun."""
+    name = _clean(row.get("name"))
+    return "blade" if BLADE.search(name) else head_noun(name)
+
+
 # =========================================================================== parsing
 def _clean(value: Any) -> str:
     return " ".join(str(value if value is not None else "").split())
@@ -386,17 +419,149 @@ def ensure_key_moment(shots: list[dict[str, Any]], scene: dict[str, Any], resolv
     return shots
 
 
+# =========================================================================== PROP_HANDOVER_V1
+def _owner_of(ctx: "Ctx", pid: str) -> str:
+    owner = _clean(ctx.row(pid).get("owner"))
+    return ctx.resolve(owner) or owner
+
+
+def _sentences(text: str) -> list[str]:
+    return [x for x in re.split(r"(?<=[。；;！!？?])", _clean(text)) if x.strip()]
+
+
+def _actor_before(sentence: str, end: int, ctx: "Ctx", candidates: list[str]) -> str:
+    """The candidate whose name comes last before ``end`` in ``sentence`` (the subject of that verb)."""
+    best, at = "", -1
+    for cid in candidates:
+        name = ctx.name(cid)
+        pos = sentence.rfind(name, 0, end) if name else -1
+        if pos > at:
+            best, at = cid, pos
+    return best
+
+
+def drawn_prop(ctx: "Ctx", holder: str, head: str) -> str:
+    """The id of ``holder``'s own drawn weapon (registered row of his of that kind, else a derived one)."""
+    for pid, row in ctx.prop_rows.items():
+        if _owner_of(ctx, pid) == holder and prop_kind(row) == prop_kind({"name": head}):
+            return pid
+    pid = f"{holder}~DRAWN-{HEAD_EN.get(head, 'weapon').upper().replace(' ', '-')}"
+    if pid not in ctx.derived:
+        noun = HEAD_EN.get(head, "weapon")
+        ctx.derived[pid] = {"id": pid, "name": f"{ctx.name(holder)}的{head}", "owner": holder, "hand": "",
+                            "description": f"{ctx.name(holder)}自己的{head}",
+                            "name_en": f"{noun} that belongs to {ctx.en_name(holder)}",
+                            "description_en": f"{noun} that belongs to {ctx.en_name(holder)}, kept in the scabbard at "
+                                              f"{ctx.en_name(holder)}'s waist until drawn",
+                            "declared_in": "continuity_inferred"}
+    return pid
+
+
+def _free_hand(props: dict[str, dict[str, str]], holder: str, skip: str = "") -> str:
+    used = set()
+    for pid, state in props.items():
+        if pid != skip and state.get("holder") == holder:
+            used |= set(HANDS) if state.get("hand") == "both" else {state.get("hand") or ""}
+    return next((h for h in HANDS if h not in used), "")
+
+
+def infer_action_moves(ctx: "Ctx", props: dict[str, dict[str, str]], text: str, visible: list[str],
+                       sid: str, warnings: list[str]) -> list[dict[str, str]]:
+    """What the shot's own action does to held props: a throw-down puts it on the ground, a draw puts the drawer's
+    own weapon in his free hand.  In place on ``props``; returns the moves (for the prompt)."""
+    moves: list[dict[str, str]] = []
+    for sentence in _sentences(text):
+        for pid, state in list(props.items()):
+            holder = state.get("holder") or ""
+            if not holder:
+                continue
+            head = re.escape(head_noun(_clean(ctx.row(pid).get("name"))))
+            if re.search(rf"(?:把|将){head}[^，。；]{{0,8}}(?:{DROP_VERBS})|(?:{DROP_VERBS})(?:下|掉|开)?了?{head}",
+                         sentence) and ctx.name(holder) in sentence:
+                props[pid] = {"holder": "", "hand": "", "place": "地上"}
+                moves.append({"prop": pid, "kind": "dropped", "from": holder})
+                warnings.append(f"PROP_DROPPED_INFERRED:{sid}:{_clean(ctx.row(pid).get('name'))}")
+        for m in DRAW.finditer(sentence):
+            who = _actor_before(sentence, m.start(), ctx, visible)
+            if not who:
+                continue
+            head = m.group("head")
+            if any(state.get("holder") == who and prop_kind(ctx.row(pid)) == prop_kind({"name": head})
+                   for pid, state in props.items()):
+                continue  # already holds one of those
+            pid = drawn_prop(ctx, who, head)
+            props[pid] = {"holder": who, "hand": "right", "place": ""}  # the sword hand; what it held moves over
+            fix_hands(ctx, props, {pid}, sid, warnings)
+            moves.append({"prop": pid, "kind": "drawn", "to": who})
+            warnings.append(f"PROP_DRAWN_OWN:{sid}:{ctx.name(who)}:{head}")
+    return moves
+
+
+def resolve_prop_move(ctx: "Ctx", pid: str, new: dict[str, str], props: dict[str, dict[str, str]], text: str,
+                      sid: str, on_stage: set[str], warnings: list[str], codes: list[str]
+                      ) -> tuple[str, dict[str, str] | None]:
+    """A ``物=`` row moving ``pid`` to ``new``: (the prop id it really is, the hand-over to show or None)."""
+    old = props.get(pid) or {}
+    giver, taker = old.get("holder") or "", new.get("holder") or ""
+    if not (giver and taker and giver != taker and giver in on_stage):
+        return pid, None
+    name = _clean(ctx.row(pid).get("name"))
+    if TRANSFER.search(_clean(text)):
+        return pid, {"prop": pid, "kind": "explicit", "from": giver, "to": taker}
+    kind = prop_kind(ctx.row(pid))
+    own = next((p for p in list(ctx.prop_rows) + list(ctx.derived)
+                if p != pid and _owner_of(ctx, p) == taker and prop_kind(ctx.row(p)) == kind), "")
+    if own:
+        warnings.append(f"PROP_OWN_INFERRED:{sid}:{name}->{_clean(ctx.row(own).get('name'))}")
+        return own, {"prop": own, "kind": "own", "instead_of": pid, "from": giver, "to": taker}
+    warnings.append(f"PROP_HANDOVER_UNEXPLAINED:{sid}:{name}:{ctx.name(giver)}>{ctx.name(taker)}")
+    if "PROP_HANDOVER_UNEXPLAINED" not in codes:
+        codes.append("PROP_HANDOVER_UNEXPLAINED")
+    return pid, {"prop": pid, "kind": "inferred", "from": giver, "to": taker}
+
+
+def fix_hands(ctx: "Ctx", props: dict[str, dict[str, str]], keep: set[str], sid: str,
+              warnings: list[str]) -> None:
+    """Two props in one hand: the one not just declared (``keep``) moves to the holder's free hand; no free hand ->
+    a warning (the prompt still lists both)."""
+    by_hand: dict[tuple[str, str], list[str]] = {}
+    for pid, state in props.items():
+        if state.get("holder") and state.get("hand") in HANDS:
+            by_hand.setdefault((state["holder"], state["hand"]), []).append(pid)
+    for (holder, hand), pids in by_hand.items():
+        if len(pids) < 2:
+            continue
+        movers = [p for p in pids if p not in keep] or pids[1:]
+        for pid in movers[: len(pids) - 1]:
+            free = _free_hand(props, holder, skip=pid)
+            if free and free != hand:
+                props[pid] = {**props[pid], "hand": free}
+                warnings.append(f"PROP_HAND_MOVED:{sid}:{_clean(ctx.row(pid).get('name'))}:{hand}->{free}")
+            else:
+                warnings.append(f"PROP_HANDS_FULL:{sid}:{ctx.name(holder)}")
+
+
 # =========================================================================== the per-scene walk (after the loop)
 class Ctx:
     """What the walk needs from the compiler: name resolution, English twins, prop rows."""
 
     def __init__(self, *, resolve: Callable[[str], str], name: Callable[[str], str], en_name: Callable[[str], str],
-                 translate: Callable[[str, str, str], str], prop_rows: dict[str, dict[str, Any]]) -> None:
+                 translate: Callable[[str, str, str], str], prop_rows: dict[str, dict[str, Any]],
+                 carry: dict[str, Any] | None = None) -> None:
         self.resolve = resolve
         self.name = name
         self.en_name = en_name
         self.translate = translate  # (field, zh, where) -> English ('' when unanswered)
         self.prop_rows = prop_rows
+        #: PROP_HANDOVER_V1: a weapon someone draws that no prop row registers (陆惊野抽剑 with only 洛鸣's 佩剑
+        #: declared) -- described in the prompts, never a reference card (no paid image)
+        # ``carry`` (one dict for the whole episode, PROP_HANDOVER_V1): {"props": what each person holds at the end of
+        # the previous scene, "derived": drawn weapons}; a scene's @站位 that does not place a held prop inherits it
+        self.carry = carry if carry is not None else {}
+        self.derived: dict[str, dict[str, Any]] = self.carry.setdefault("derived", {})
+
+    def row(self, pid: str) -> dict[str, Any]:
+        return self.prop_rows.get(pid) or self.derived.get(pid) or {}
 
     def prop_id(self, name: str) -> str:
         """An exact name / alias first, else the prop whose name overlaps the longest (Mac line L01 E01 S03:
@@ -487,6 +652,22 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             warnings.append(f"BLOCKING_PROP_UNDECLARED:{num}:{row['name']}")
             continue
         props[pid] = _place_state(ctx, row, num)
+    # PROP_HANDOVER_V1: what a person still held at the end of the previous scene stays in that hand when this
+    # scene's @站位 does not place it (L02 S03: 陆惊野 「剑在右手」 lost his sword -- only the fan was in 物=)
+    said: dict[str, str] = {}  # what the scene's own words say each person has (raw @站位 where + @see business)
+    for label, text in (blocking_raw.get("people") or {}).items():
+        said[ctx.resolve(label) or label] = _clean(text)
+    for label, text in ((scene.get("see") or {}).get("business") or {}).items():
+        cid = ctx.resolve(label) or label
+        said[cid] = (said.get(cid, "") + " " + _clean(text)).strip()
+    for pid, state in (ctx.carry.get("props") or {}).items():
+        holder = state.get("holder") or ""
+        if holder and holder in people and pid not in props and head_noun(_clean(ctx.row(pid).get("name"))) in \
+                said.get(holder, "") and not any(
+                st.get("holder") == holder and st.get("hand") in (state.get("hand"), "both")
+                for st in props.values()):
+            props[pid] = dict(state)
+            warnings.append(f"PROP_CARRIED:{num}:{_clean(ctx.row(pid).get('name'))}")
     set_zh, set_state = split_set(dict(blocking_raw.get("set") or {}))
     # places a prop has already been in this scene: once a prop leaves one, it is stated EMPTY (the scroll taken off
     # the shelf -- never "the shelf still holds a scroll"); a place a prop has yet to reach is not called empty
@@ -609,7 +790,7 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                 named.append(pid)
         for pid in named:
             if pid not in props:
-                row = ctx.prop_rows.get(pid) or {}
+                row = ctx.row(pid)
                 owner = ctx.resolve(_clean(row.get("owner"))) or _clean(row.get("owner"))
                 if line and any(n in line for n in ctx.prop_names(pid)):
                     warnings.append(f"PROP_NAMED_NOT_STAGED:{sid}:{_clean(row.get('name'))}")
@@ -623,6 +804,7 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                     props[pid] = {"holder": owner if owner in on_stage else "",
                                   "hand": HAND_ZH.get(hand_raw, ""),
                                   "place": "" if owner in on_stage else (set_zh.get("案上") or "")}
+        fix_hands(ctx, props, set(), sid, warnings)
         start_props = {pid: dict(state) for pid, state in props.items()}
         gone_names = [ctx.name(c) for c in gone if ctx.name(c)]
         live_places = {p for p in scene_places if not GROUND.fullmatch(p) and not any(p.startswith(n) for n in gone_names)}
@@ -666,12 +848,30 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         _with_set_desc(start_state, set_zh)
         for pid in emerging:
             start_state["props"].pop(pid, None)
+        # PROP_HANDOVER_V1: what the shot's own action does to held props, then the writer's 物= with its source
+        action_text = " ".join(_clean(a.get("text")) for a in sh.get("actions") or [])
+        handovers = infer_action_moves(ctx, props, action_text, visible, sid, warnings)
+        declared: set[str] = set()
         for row in parse_prop_states(flow.get("props", "")):
             pid = ctx.prop_id(row["name"])
             if pid:
-                props[pid] = _place_state(ctx, row, num)
+                new_state = _place_state(ctx, row, num)
+                pid, handover = resolve_prop_move(ctx, pid, new_state, props, " ".join([action_text, line]), sid,
+                                                  on_stage | set(visible), warnings, codes)
+                props[pid] = new_state
+                declared.add(pid)
+                if pid not in named:
+                    named.append(pid)
+                if handover:
+                    handovers.append(handover)
             else:
                 warnings.append(f"FLOW_PROP_UNDECLARED:{sid}:{row['name']}")
+        for move in handovers:
+            if move["prop"] not in named and move["kind"] != "dropped":
+                named.append(move["prop"])
+            if move["kind"] == "drawn" and move["prop"] not in start_props:
+                start_props[move["prop"]] = {"holder": "", "hand": "", "place": f"{ctx.name(move['to'])}.腰间"}
+        fix_hands(ctx, props, declared, sid, warnings)
         # ---- cut-on-action: entry = the action in progress (else the previous exit), exit = an action in progress
         entry_zh = _clean(flow.get("in"))
         exit_zh = _clean(flow.get("out"))
@@ -703,8 +903,9 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                                 if state.get("where") else {})}
                        for cid, state in start_people.items() if state},
             "posture_changes": {cid: {"from": a, "to": b} for cid, (a, b) in changes.items()},
+            **({"handovers": handovers} if handovers else {}),
             "props": [_prop_row(ctx, pid, start_props.get(pid) or props[pid], props[pid], sid) for pid in named
-                      if pid in props],
+                      if pid in props and (start_props.get(pid) or props[pid])],
             "held": [_prop_row(ctx, pid, state, props[pid], sid) for pid, state in start_props.items()
                      if state.get("holder") in visible and pid not in named],
             **({"entry": entry_zh} if entry_zh else {}), **({"entry_en": entry_en} if entry_en else {}),
@@ -754,7 +955,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                           "start_en": state_brief_en(start_state, ctx, sid, pov=key_now.get("role") == "POV_INSERT"),
                           "start_zh": state_brief_zh(start_state, ctx),
                           "end_changes_en": state_changes_en(start_state, end_state, ctx, sid),
-                          "holds_en": state_holds_en(start_state, end_state, ctx, sid)}
+                          "holds_en": state_holds_en(start_state, end_state, ctx, sid),
+                          **({"handovers_en": handovers_en(handovers, end_state, ctx)} if handovers else {})}
         spec["continuity"] = block
         # the action-in-progress states reach the keyframe (entry) and every exit check (completion)
         if entry_zh:
@@ -799,8 +1001,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                 ref["place"] = state["place"]
         known = {r.get("prop_id") for r in refs}
         for pid in named:
-            if pid not in known:
-                row = ctx.prop_rows.get(pid) or {}
+            if pid not in known and pid in ctx.prop_rows:  # a derived (drawn) weapon has no reference card
+                row = ctx.row(pid)
                 state = start_props.get(pid) or props.get(pid) or {}
                 refs.append({"prop": _clean(row.get("name")), "prop_id": pid, "entity_id": pid,
                              **({"owner_id": state["holder"], "owner_name": ctx.name(state["holder"])}
@@ -843,6 +1045,7 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         if not reacted:
             warnings.append(f"EXCHANGE_NO_LISTENER_REACTION:{rows[0]['shot']['shot_id']}")
             codes.append("EXCHANGE_NO_LISTENER_REACTION")
+    ctx.carry["props"] = {pid: dict(state) for pid, state in props.items() if state.get("holder")}
     lines = sum(1 for sh, _ in pairs if sh["kind"] == "dialogue")
     if stats["flow_missing"] and stats["flow_missing"] > len(pairs) * FLOW_MISSING_SHARE:
         codes.append("FLOW_MISSING")
@@ -973,12 +1176,19 @@ def _with_set_desc(state: dict[str, Any], desc: dict[str, str]) -> dict[str, Any
 
 
 def _prop_name_en(ctx: Ctx, pid: str) -> str:
-    row = ctx.prop_rows.get(pid) or {}
+    row = ctx.row(pid)
     # the writer's description translated like the ledger row's what_en (_prop_row): CAST_PROPS rows rarely carry
     # description_en, and every start-frame fact read "Zhao Liu's both hands holds the prop" (焚骨宴 E01 2026-12-04)
     desc_en = _clean(row.get("description_en")) or (
         _english(ctx, "prop", _clean(row.get("description") or row.get("name")), pid) if row else "")
-    name = _clean(row.get("name_en")) or desc_en.split(",")[0]
+    chunks = [c.strip() for c in re.split(r"[,;]|\.(?:\s|$)", re.sub(r"^(?:a|an|the)\s+", "", desc_en, flags=re.I))
+              if c.strip()]
+    name = _clean(row.get("name_en")) or (chunks[0] if chunks else "")
+    if not _clean(row.get("name_en")) and len(name.split()) == 1 and len(chunks) > 1 and not re.search(
+            r"(?i)\b(?:sword|blade|saber|sabre|dagger|knife|bow|arrow|fan|mask|staff|spear|whip|cup|bowl|letter)\b$",
+            name):
+        # "narrow, straight sword ..." named the prop "narrow" ("the narrow ends in Su Ran's left hand", Mac line L02)
+        name = f"{name}, {chunks[1]}"
     name = _creature_en(ctx, row, name)
     if str(row.get("kind") or "").upper() == "CREATURE":
         name = re.sub(r"\s+form$", "", name, flags=re.I)
@@ -997,7 +1207,7 @@ def _target_zh(ctx: Ctx, target: dict[str, str]) -> str:
     if target.get("kind") == "person":
         return ctx.name(target["id"])
     if target.get("kind") == "prop" and target.get("id"):
-        return _clean((ctx.prop_rows.get(target["id"]) or {}).get("name"))
+        return _clean(ctx.row(target["id"]).get("name"))
     return ""
 
 
@@ -1056,7 +1266,7 @@ def state_brief_zh(state: dict[str, Any], ctx: Ctx) -> list[str]:
             else "不看镜头")
         out.append(f"{ctx.name(cid)}{row.get('where') or ''}，{look}")
     for pid, row in (state.get("props") or {}).items():
-        name = _clean((ctx.prop_rows.get(pid) or {}).get("name"))
+        name = _clean(ctx.row(pid).get("name"))
         hand = {"left": "左手", "right": "右手", "both": "双手"}.get(row.get("hand") or "", "手")
         if row.get("holder"):
             out.append(f"{name}在{ctx.name(row['holder'])}{hand}里")
@@ -1082,7 +1292,45 @@ def state_changes_en(start: dict[str, Any], end: dict[str, Any], ctx: Ctx, where
             if row.get("holder"):
                 out.append(f"the {name} ends in {ctx.en_name(row['holder'])}'s {_hand(row.get('hand'))}")
             elif row.get("place"):
-                out.append(f"the {name} ends {_english(ctx, 'place', row['place'], where).rstrip('.')}")
+                place = _english(ctx, "place", row["place"], where).rstrip(".") or (
+                    "on the ground" if GROUND.fullmatch(row["place"]) else "")
+                if place:
+                    out.append(f"the {name} ends {place[:1].lower() + place[1:]}")
+    return out
+
+
+def short_name_en(ctx: Ctx, pid: str) -> str:
+    """The prop's noun ("narrow, straight sword", "paper packet", a drawn weapon's "sword"), never its description."""
+    row = ctx.row(pid)
+    if row.get("declared_in") == "continuity_inferred":
+        return re.split(r"\s+that belongs", _clean(row.get("name_en")))[0] or "weapon"
+    return re.split(r"\s+(?:with|containing|that|which|whose|made of|its|wound|kept)\b", _prop_name_en(ctx, pid),
+                    maxsplit=1)[0]
+
+
+def handovers_en(moves: list[dict[str, str]], end: dict[str, Any], ctx: Ctx) -> list[str]:
+    """PROP_HANDOVER_V1: the hand-overs a shot performs, as visible actions (who gives, who takes, which hand, whose
+    hand is empty afterwards); a throw-down and a draw are stated the same way."""
+    out = []
+    for move in moves or []:
+        name = short_name_en(ctx, move["prop"])
+        row = (end.get("props") or {}).get(move["prop"]) or {}
+        hand = _hand(row.get("hand"))
+        if move["kind"] in ("explicit", "inferred"):
+            giver, taker = ctx.en_name(move["from"]), ctx.en_name(move["to"])
+            out.append(f"{taker} takes the {name} out of {giver}'s hand into {taker}'s {hand}; from then on "
+                       f"{giver} no longer holds it")
+        elif move["kind"] == "own":
+            giver, taker = ctx.en_name(move["from"]), ctx.en_name(move["to"])
+            other = short_name_en(ctx, move["instead_of"])
+            out.append(f"what {taker} wields here is {taker}'s own {name} in the {hand}, never {giver}'s {other}; "
+                       f"{giver} keeps holding the {other}")
+        elif move["kind"] == "drawn":
+            who = ctx.en_name(move["to"])
+            out.append(f"{who} draws {who}'s own {name} from the scabbard at the waist into the {hand}")
+        elif move["kind"] == "dropped":
+            out.append(f"{ctx.en_name(move['from'])} throws the {name} down; it lies on the ground from then on and "
+                       f"{ctx.en_name(move['from'])} never holds it again")
     return out
 
 
@@ -1126,10 +1374,11 @@ def _creature_en(ctx: Ctx, row: dict[str, Any], text: str) -> str:
 
 
 def _prop_row(ctx: Ctx, pid: str, start: dict[str, str], end: dict[str, str], where: str) -> dict[str, Any]:
-    row = ctx.prop_rows.get(pid) or {}
+    row = ctx.row(pid)
     desc_en = _creature_en(ctx, row, _clean(row.get("description_en")) or (
         _english(ctx, "prop", _clean(row.get("description") or row.get("name")), pid)))
     out = {"prop_id": pid, "name": _clean(row.get("name")), **({"what_en": desc_en} if desc_en else {}),
+           **({"name_en": _prop_name_en(ctx, pid)} if desc_en or _clean(row.get("name_en")) else {}),
            "start": {k: v for k, v in start.items() if v}, "end": {k: v for k, v in end.items() if v}}
     for key, state in (("start", start), ("end", end)):
         if state.get("place"):
