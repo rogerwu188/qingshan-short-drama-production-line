@@ -380,3 +380,34 @@ class PostureAtShotStart(unittest.TestCase):
         self.assertEqual(cp.where_without_held("手机在左手"), "手机在左手")
         self.assertEqual(cp.where_in_posture("站在桌尾", "crouching", "蹲"), "蹲在桌尾")
         self.assertEqual(cp.where_in_posture("冈纳右肩后", "crouching", "蹲"), "蹲")
+
+
+class ActionEndsCarriedPose(unittest.TestCase):
+    """Mac line L01 E01 VU-019 (2026-12-08): 凌瑶's line ended 「手垂在身侧」, a silent shot then had her pick up the dragon,
+    and her next line still opened on 「接上一句的状态：手垂在身侧」 (the prompt said she lets her hand hang while the
+    first frame had the dragon in her right hand)."""
+
+    SCRIPT = """
+## S01 魔界乱石荒原 · 夜 · 油灯
+@站位 凌瑶=站在石边 | 商余烬=坐在石上
+@arc 凌瑶=冷眼看戏→出手
+凌瑶（对商余烬）：你走吧。
+@演 要=打发他 | 压=好奇 | 漏=指尖一动 | 裂=声音一沉 | 做=手垂下 | 收=手垂在身侧，等一个转身 | 听=商余烬不动 | 声=冷
+（无声）凌瑶弯腰拾起断裂旧玉，握在右手。
+@接 入=她弯下腰 | 出=断玉在她右手 | 物=断裂旧玉@凌瑶.右手
+凌瑶（对商余烬）：这是你的？
+@演 要=逼问 | 压=好奇 | 漏=握紧 | 裂=声音一紧 | 做=举起断玉 | 收=断玉举在他眼前 | 听=商余烬抬眼 | 声=低
+"""
+
+    def test_no_stale_carry_after_an_action(self):
+        shots = shots_of(compile_(self.SCRIPT))
+        last = shots[sorted(shots)[-1]]["prompt_spec"]["action"]["performance"]["timeline"]
+        self.assertNotIn("手垂在身侧", last["beats"][0]["zh"])
+        self.assertEqual(last["curve"], "after_action")
+
+    def test_visible_rows_keep_the_name_capitalised(self):
+        from bili_carry import visible_performance_rows
+        action = {"performance": {"authored_en": {"leak": "Ling Yao lifts it", "visible": "She shrugs"}}}
+        rows = dict(visible_performance_rows(action, "Ling Yao"))
+        self.assertEqual(rows["leak"], "Ling Yao lifts it")
+        self.assertEqual(rows["visible"], "she shrugs")

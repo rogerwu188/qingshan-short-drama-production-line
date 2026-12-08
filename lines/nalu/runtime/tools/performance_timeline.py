@@ -132,7 +132,7 @@ class EmotionCurve:
         row = emotion_row(emotion)
         base = {"zh": row.get("entry_zh") or "", "en": row.get("entry_en") or ""}
         prev = self.last.get(who)
-        if not prev:
+        if not prev or not prev.get("exit_zh"):
             return base, "scene_start"
         carried = {"zh": f"接上一句的状态：{prev['exit_zh']}", "en": f"carried over from the previous shot: {prev['exit_en']}"}
         a, b = prev.get("stage"), stage_of(emotion)
@@ -144,6 +144,13 @@ class EmotionCurve:
             carried["en"] += f"; the old {prev.get('emotion_en') or 'state'} still on the face but starting to give way"
             return carried, "softened_jump"
         return carried, "carried"
+
+    def acted(self, who: str) -> None:
+        """``who`` did a physical action after their last line (Mac line L01 E01 VU-019: 凌瑶 picked up the dragon in a
+        silent shot, and her next line still opened on 「手垂在身侧，等一个转身」): that exit pose no longer stands.  The
+        emotion stays for the curve; the physical carry is dropped."""
+        if who in self.last:
+            self.last[who] = {**self.last[who], "exit_zh": "", "exit_en": ""}
 
     def close(self, who: str, emotion: str, emotion_en: str, exit_state: dict[str, str]) -> None:
         self.last[who] = {"emotion": emotion, "emotion_en": emotion_en, "stage": stage_of(emotion),
@@ -359,9 +366,14 @@ def build_authored(*, who: str, authored: dict[str, str], authored_en: dict[str,
     t_change = round(min(0.6, max(start + 0.15, start + (1.0 - start) * at)), 2)
     t_exit = round(min(0.85, max(t_change + 0.2, 0.75)), 2)
     prev = curve.last.get(who)
-    if prev:
+    if prev and prev.get("exit_zh"):
         entry = {"zh": f"接上一句的状态：{prev['exit_zh']}", "en": prev.get("exit_en") or ""}
         note = "carried"
+    elif prev:
+        # an action since the last line replaced that exit pose: the shot's own 入 is the entry, never the old pose
+        # and never the scene-opening arc state (Mac line L01 VU-019)
+        entry = {"zh": "", "en": ""}
+        note = "after_action"
     elif arc.get("entry"):
         entry = {"zh": arc["entry"], "en": arc_en.get("entry", "")}
         note = "arc_entry"
