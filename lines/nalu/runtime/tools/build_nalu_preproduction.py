@@ -230,14 +230,32 @@ def rect(x0: float, y0: float, x1: float, y1: float) -> list[list[float]]:
             [round(x1, 3), round(y1, 3)], [round(x0, 3), round(y1, 3)]]
 
 
-def slot_point(polygon: list[list[float]], index: int, total: int) -> list[float]:
+#: STAGING_SPACING_V1 (Mac line L01 E01 S01-01 / S03-02, 2026-12-08): people in one shot stand at most this far apart
+#: (metres) unless placed by the map; an even spread over a 48 m wasteland zone put the hunt leader 16 m from the man
+#: whose throat his blade touches, and a sleeve-grabbing drinker 16 m from his table mate
+PERSON_SPACING_M = 1.2
+_METRE_UNITS = {"meter", "metre", "meters", "metres", "m", "米"}
+
+
+def slot_point(polygon: list[list[float]], index: int, total: int, max_step: float | None = None) -> list[float]:
+    """The ``index``-th of ``total`` evenly spaced slots along the zone's long axis, centred; ``max_step`` caps the
+    gap between neighbours (people at staging distance, not spread across the whole zone)."""
     x0, y0, x1, y1 = bbox(polygon)
     total = max(1, total)
-    if (x1 - x0) >= (y1 - y0):
-        step = (x1 - x0) / (total + 1)
-        return [round(x0 + step * (index + 1), 2), round((y0 + y1) / 2, 2)]
-    step = (y1 - y0) / (total + 1)
-    return [round((x0 + x1) / 2, 2), round(y0 + step * (index + 1), 2)]
+    horizontal = (x1 - x0) >= (y1 - y0)
+    lo, hi = (x0, x1) if horizontal else (y0, y1)
+    step = (hi - lo) / (total + 1)
+    if max_step and step > max_step:
+        step = max_step
+    at = (lo + hi) / 2 + step * (index - (total - 1) / 2)
+    return [round(at, 2), round((y0 + y1) / 2, 2)] if horizontal else [round((x0 + x1) / 2, 2), round(at, 2)]
+
+
+def person_spacing(index: "SpaceIndex", room_id: str) -> float | None:
+    """PERSON_SPACING_M when the room's map is in metres (the unit the keyframe prompt states), else no cap."""
+    place = index.places.get(index.room_place.get(room_id, "")) or {}
+    unit = str(((place.get("coordinate_system") or {}).get("unit")) or "meter").strip().lower()
+    return PERSON_SPACING_M if unit in _METRE_UNITS else None
 
 
 def offscreen_voice_anchor(block: dict[str, Any] | None, task: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -493,7 +511,8 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
             "character_id": str(row["character_id"]),
             "character": str(row.get("character") or ""),
             "zone_id": primary_zone,
-            "position": slot_point(index.zones[primary_zone]["polygon"], order, len(cast)),
+            "position": slot_point(index.zones[primary_zone]["polygon"], order, len(cast),
+                                   max_step=person_spacing(index, room_id)),
             "facing": facing,
             "derived_from": "GENERATION_CONTRACT_CAST_AND_SHOT_BLOCKING_TEXT",
         } for order, row in enumerate(cast)]
