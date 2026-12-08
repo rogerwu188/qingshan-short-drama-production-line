@@ -122,6 +122,20 @@ def plan_splits(candidates: list[dict[str, Any]], budget: float = EXTRA_SECONDS_
     return granted
 
 
+UNSPLIT_FIX = ("这些 `（无声）` 行一行写了好几拍（出招、格挡、反击挤在一行），引擎拆拍的额度已用完，它们只能拍成一个 2–3 秒的镜头，"
+               "大部分动作拍不出来。把每行拆成每行一拍（一个来回），每拍点名谁、用哪件道具、打到哪里；删掉同等时长的对白或合并重复的拍，"
+               "总时长不变（免费建议，不是门禁）。")
+
+
+def unsplit_note(beat_split: dict[str, Any] | None, heavy: Any) -> dict[str, str]:
+    """{warning, fix} naming the fight lines left unsplit for budget (``ACTION_BEATS_UNSPLIT``), {} otherwise."""
+    rows = (beat_split or {}).get("skipped_budget") or [] if heavy else []
+    if not rows:
+        return {}
+    where = ",".join(f"{r.get('scene')}:L{r.get('line_no')}({r.get('beats')}拍)" for r in rows)
+    return {"warning": f"ACTION_BEATS_UNSPLIT:{where}", "fix": UNSPLIT_FIX}
+
+
 def action_heavy(brief: dict[str, Any] | None) -> bool:
     """The brief asks for a fight episode (style / genre / title words)."""
     brief = brief if isinstance(brief, dict) else {}

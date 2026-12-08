@@ -2032,7 +2032,7 @@ def script_length_check(ctx: Ctx) -> dict[str, Any]:
         # 1205 E17 2026-11-29 (held RUNTIME_SHORT 92.6 s / 110 s, no brief target): the writer revision uses the
         # target the release check holds against -- the brief's, else the engine default -- never only a declared one
         if estimate["warning"]:
-            out["advisory"] = f"{estimate['warning']}: {_spc.RUNTIME_SHORT_FIX}"
+            out["advisory"] = f"{estimate['warning']}: {_spc.runtime_short_fix(brief)}"
     except Exception:  # noqa: BLE001 -- an estimate never breaks S1
         pass
     if authored < floor and declared is not None and not s1_pacing_in_flight(ctx.p) \

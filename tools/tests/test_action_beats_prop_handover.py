@@ -122,6 +122,29 @@ class FightBeats(unittest.TestCase):
         calm = compile_(FIXTURE.read_text(encoding="utf-8"), brief={"style": "都市情感", "target_seconds": 110})
         self.assertEqual(calm["report"]["action_share"]["warning"], "")
 
+    def test_unsplit_fight_lines_are_named_for_the_writer(self) -> None:
+        """Mac line L02 E02 2026-12-08: eight compound fight lines, the 9.5 s budget split two; the other lines
+        (3 and 5 moves) played in one 2.5 s shot each -- the next revision now names them (free, never a round)."""
+        line = "（无声）陆惊野翻腕抽剑横扫苏长今腰间，苏长今扇柄往下一压，随即后仰下腰；陆惊野挺剑再刺，苏长今翻上石阶。 #攻击\n"
+        script = FIXTURE.read_text(encoding="utf-8").rstrip("\n") + "\n" + line * 4
+        out = compile_(script)
+        share = out["report"]["action_share"]
+        self.assertTrue(share["beat_split"]["skipped_budget"])
+        self.assertTrue(share["unsplit"]["warning"].startswith("ACTION_BEATS_UNSPLIT:"))
+        self.assertIn(share["unsplit"]["warning"], out["report"]["warnings"])
+        self.assertFalse(any("ACTION" in c for c in out["report"]["craft_feedback"]))  # never a round
+        import opus_screenplay_writer as w  # noqa: PLC0415
+        notes = w.action_share_feedback(out["report"])
+        self.assertTrue(any("ACTION_BEATS_UNSPLIT" in n and "每行一拍" in n for n in notes))
+        calm = compile_(script, brief={"style": "都市情感", "target_seconds": 110})
+        self.assertNotIn("unsplit", calm["report"]["action_share"])
+
+    def test_a_short_fight_episode_is_told_to_add_fight_beats_not_talk(self) -> None:
+        self.assertIs(spc.runtime_short_fix(BRIEF), spc.RUNTIME_SHORT_FIX_ACTION)
+        self.assertIn("do not add dialogue", spc.runtime_short_fix(BRIEF))
+        self.assertIs(spc.runtime_short_fix({"style": "都市情感"}), spc.RUNTIME_SHORT_FIX)
+        self.assertIs(spc.runtime_short_fix(None), spc.RUNTIME_SHORT_FIX)
+
     def test_fight_beat_prompt_states_the_motion(self) -> None:
         self.assertTrue(hc._fight_beat({"action_beat": {"index": 1}}))
         self.assertTrue(hc._fight_beat({"primary_action": "陆惊野抽剑直刺苏长今咽喉"}))

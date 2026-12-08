@@ -1605,6 +1605,21 @@ RUNTIME_SHORT_FIX = ("the cut will run short of the brief after S7's trims (sile
                      "deepen the scenes you have -- more back-and-forth exchanges, a resisted demand, one more turn "
                      "per scene, the source's own business and reactions inside the lines; never pad with silent "
                      "inserts or new plot events")
+#: the same on a fight brief (Mac line L02 E02 2026-12-08: the generic fix made the writer of a 45 s duel piece add
+#: three dialogue lines and fold its fight beats into fewer, longer lines)
+RUNTIME_SHORT_FIX_ACTION = ("the cut will run short of the brief after S7's trims: this is a fight episode -- add "
+                            "fight time, not talk: split every compound fight line into one exchange per silent line "
+                            "(attack / parry / counter / reposition / result, each 2-3 s, who, which prop, where it "
+                            "lands, how the other body or weapon is moved) and add a dodge or reposition beat; do not "
+                            "add dialogue lines or new plot events")
+
+
+def runtime_short_fix(brief: dict[str, Any] | None) -> str:
+    """The writer's fix for RUNTIME_ESTIMATE_SHORT: fight beats on a fight brief, deeper scenes otherwise."""
+    try:
+        return RUNTIME_SHORT_FIX_ACTION if _ab.action_heavy(brief) else RUNTIME_SHORT_FIX
+    except Exception:  # noqa: BLE001
+        return RUNTIME_SHORT_FIX
 
 
 def _english(language: Any) -> bool:
@@ -3005,7 +3020,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                    target=brief.get("target_seconds") or outline.get("target_seconds"))
     if runtime["warning"]:
         warnings.append(runtime["warning"])
-        runtime["fix"] = RUNTIME_SHORT_FIX
+        runtime["fix"] = runtime_short_fix(brief)
     # one-time writer feedback (E28 review; S1 sends it back once, then records it -- never a hard stop)
     craft: list[str] = []
     on_screen_lines = perf_counts["authored"] + perf_counts["fallback"]
@@ -3036,6 +3051,12 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     if action_rep["warning"]:
         warnings.append(action_rep["warning"])
         action_rep["fix"] = _ab.ACTION_SHARE_FIX
+    # Mac line L02 E02 2026-12-08: fight lines the engine could not split (its extra-seconds budget was spent) play
+    # several moves in one 2-3 s shot; on a fight brief the writer is asked, with the next revision, to split them
+    unsplit = _ab.unsplit_note(beat_split, action_rep.get("heavy"))
+    if unsplit:
+        warnings.append(unsplit["warning"])
+        action_rep["unsplit"] = unsplit
     gaps = beat_gaps(shots_out, language) if _english(language) else None
     if gaps and gaps["longest"] and gaps["longest"]["seconds"] > DEAD_GAP_MAX_SECONDS_EN:
         span = f"{gaps['longest']['from']}..{gaps['longest']['to']}:{gaps['longest']['seconds']:g}s"
