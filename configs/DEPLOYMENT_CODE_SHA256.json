@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "156c7060cee4a26361a96436e17b6a9b77db43bb04d68422d71daa66a8252cac"
+      "sha256": "63bdb69de47587b35aff83d7332923eecde332453c38878a178bbf9b9bbd6f2c"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -1169,7 +1169,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/vlm_review_protocol.py",
-      "sha256": "2b497094867c8eeac89c8e50508539878cd9b838194bd43274794ec74b39b2ac"
+      "sha256": "d516234a60f65fc98d8cb961ec54830bba5618e6db56afb53a3b8c74e45c1c02"
     },
     {
       "path": "lines/nalu/runtime/tools/vocal_texture.py",
@@ -9861,7 +9861,7 @@
     },
     {
       "path": "tools/tests/test_review_reference_media.py",
-      "sha256": "3d36c469a6578fbbd81bef4cc03d1d32be6470756454b7c0951c1e066f69a3ce"
+      "sha256": "8303c62848fb7054d6558eb0d0adf272f2a7313bda9fd7e5307adcb780b04b2b"
     },
     {
       "path": "tools/tests/test_reviewed_face_regions.py",
