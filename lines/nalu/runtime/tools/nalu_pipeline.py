@@ -5832,6 +5832,28 @@ def latest_submitted_review(ctx: Ctx, kind: str) -> tuple[Path | None, dict[str,
     return None, {}
 
 
+def unit_review(ctx: Ctx, kind: str) -> tuple[Path | None, dict[str, Any], list[str]]:
+    """INCREMENTAL_UNIT_REVIEW_V1 (Mac line L01 E01, 2026-12-08): the per-unit video reviews (video_q2 / post_gen_plot)
+    of a whole episode, answered per unit by the newest valid review whose media still matches.  A redo of ONE unit
+    used to invalidate the whole review file, so every S6 pass re-reviewed all 33 units (6 full post_gen_plot /
+    video_q2 rounds, 32 of 33 clips byte-identical between two of them; ~420 cr of Codex on L01 / L03).  Returns
+    (review path, payload, units still to review): a complete single review is used as is, else the per-unit answers
+    are merged; only the uncovered units go into the next request."""
+    path, payload = latest_submitted_review(ctx, kind)
+    try:
+        units = sorted(_unit_first_shots(ctx))
+    except (AttributeError, OSError):
+        units = []  # no grouping plan to compare against: the newest whole review decides, as before
+    if path is not None and (not units or set(units) <= {str(i.get("item_id")) for i in payload.get("items") or []}):
+        return path, payload, []
+    if not units:
+        return None, {}, []
+    merged, _covered, missing = merge_review_answers(ctx, kind, units)
+    if merged is not None:
+        return merged, read_json(merged, {}) or {}, []
+    return None, {}, missing
+
+
 def merge_keyframe_answers(ctx: Ctx, shots: list[str]) -> tuple[Path | None, list[str], list[str]]:
     return merge_review_answers(ctx, "keyframe", shots)
 
@@ -13299,11 +13321,14 @@ def s6_q2(ctx: Ctx, res: StageResult) -> dict[str, Any]:
         detail["q2_auto_redo_parked"] = units
         return detail
 
-    review_path, review = latest_submitted_review(ctx, "video_q2")
+    review_path, review, unreviewed = unit_review(ctx, "video_q2")
     if review_path is None:
-        detail.update(request_review(ctx, res, "video_q2", sub_stage="S6.q2",
+        partial = unreviewed or None
+        detail.update(request_review(ctx, res, "video_q2", sub_stage="S6.q2", items=partial,
                                      note="Q2 content admission: the reviewer looks at the "
-                                          "original-resolution clip and its extracted frames"))
+                                          "original-resolution clip and its extracted frames"
+                                          + (f" (only the {len(partial)} unit(s) without a current answer)"
+                                             if partial else "")))
         return detail
 
     # device 1101 E24: the review's plan answers (role / cast / location / period) are objective failures too --
@@ -13395,10 +13420,13 @@ def s6_qa(ctx: Ctx, res: StageResult) -> dict[str, Any]:
                         name="s6_qa_contact_sheets")
     res.steps.append(sheet_step)
 
-    review_path, review = latest_submitted_review(ctx, "post_gen_plot")
+    review_path, review, unreviewed = unit_review(ctx, "post_gen_plot")
     if review_path is None:
-        detail.update(request_review(ctx, res, "post_gen_plot", sub_stage="S6.qa",
-                                     note="the 5 basic-plot checks the scope gate allows"))
+        partial = unreviewed or None
+        detail.update(request_review(ctx, res, "post_gen_plot", sub_stage="S6.qa", items=partial,
+                                     note="the 5 basic-plot checks the scope gate allows"
+                                          + (f" (only the {len(partial)} unit(s) without a current answer)"
+                                             if partial else "")))
         return detail
 
     run_argv = [POST_GEN_QA, "run", "--episode", ctx.episode, "--review", review_path,

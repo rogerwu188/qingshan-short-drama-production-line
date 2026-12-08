@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2773,
+  "file_count": 2774,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "b29b9df9186d4e6d9844147003c09161bc3ccc0e8fbb45ac479fde08f5881c5c"
+      "sha256": "8b4661ddffc6023b69d6499101694c2904b4d35d49460e8d8b570c8810bdcf71"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -933,7 +933,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "c333937cae892e73b120b5407b63c289a7d85b7383cd604b3232f84536fe15d3"
+      "sha256": "59cd0f90e42fb4202f9a1a3f4d6f30cb67d0da140595a586bb3818ae8c20763a"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -8749,7 +8749,7 @@
     },
     {
       "path": "tools/tests/test_h3_provider_expert_advice.py",
-      "sha256": "a8bff5155f72ea421966b7b517e6aa4f7ee410baad99110340db167074707c24"
+      "sha256": "2bb2938806ae88b3ead6524b56154824a260b21ee4576d1879b394c06f556c7b"
     },
     {
       "path": "tools/tests/test_h3_quoted_cjk_inside_dialogue.py",
@@ -8866,6 +8866,10 @@
     {
       "path": "tools/tests/test_image_submission_entrypoint_contract_coverage.py",
       "sha256": "a90b4482bd304baa58881815c4a4541224d5eb9e2d550f35935358d77be44c74"
+    },
+    {
+      "path": "tools/tests/test_incremental_unit_review.py",
+      "sha256": "c6e4da43005c7e1e7e1b2ed3a389380ae8aed05359f9340285b05023ac3fd96a"
     },
     {
       "path": "tools/tests/test_ingest_prompt_qa_memory.py",
