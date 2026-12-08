@@ -170,6 +170,9 @@ CJK = re.compile(r"[㐀-鿿]")
 INTERNAL_ID = re.compile(
     r"\b(?:GLOBAL-SPACE|GSM|LOC|SUBSPACE|SUB|SET|CHAR|PROP|ANGLE|AXIS|ZONE|WARD|WARDROBE|PF|BND|SLOT)-[A-Z0-9][A-Z0-9_-]*"
     r"|\bE\d{2,}-(?:VU-\d+|S\d+(?:-\d+)?)\b")
+#: the English twin of build_nalu_preproduction.scope_shot_sound's 「仅分镜<id>适用：」
+_SOUND_SCOPE = re.compile(r"^\s*(?:Storyboard|Shot|Only for shot|For shot)\s+(E\d+-S\d+-\d+)(?:\s+only)?\s*:\s*",
+                          re.IGNORECASE)
 _SHOT_SCOPE_PREFIX = re.compile(r"^\s*Only for shot [A-Za-z0-9_-]+:\s*", re.IGNORECASE)
 _NO_BGM = re.compile(r"[;,.\s]*\bNO_BGM\b[.;]?", re.IGNORECASE)
 _MACHINE_PREFIXES = (
@@ -1266,13 +1269,30 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
     action_echoes = [scrub(b.get("primary_action") or "") for b in english_beats]
     translated_sounds = contract.get("sounds") or {}
     sound_rows: list[str] = []
+    # SOUND_SHOT_SCOPE_V1 (Mac line L01 E01 VU-004, 2026-12-08): a per-shot foley / impact row ("Storyboard E01-S01-04
+    # only: ... no contact sounds") lost its shot id in scrub, so a two-beat unit asked for the wrist-grab contact
+    # sound and forbade all contact sound at once.  The row keeps its scope as the beat it belongs to.
+    shot_beat: dict[str, int] = {}
+    _eds = [str(x) for x in unit.get("editorial_shot_ids") or []]
+    for _number, _beat in enumerate(beats, 1):
+        try:
+            _pos = int(_beat.get("source_index")) - 1
+        except (TypeError, ValueError):
+            continue
+        if 0 <= _pos < len(_eds):
+            shot_beat.setdefault(_eds[_pos], _number)
     for key in ("ambience", "foley", "action_sound"):
         source_rows = (plan.get("sounds") or {}).get(key) or []
         provider_rows = translated_sounds.get(key) or []
         if len(provider_rows) != len(source_rows):
             raise ValueError(f"H3_ENGLISH_CONTRACT_SOUND_COUNT:{uid}:{key}:{len(provider_rows)}!={len(source_rows)}")
         for index, value in enumerate(provider_rows, 1):
+            row_scope = _SOUND_SCOPE.match(str(value or ""))
+            if row_scope:
+                value = str(value)[row_scope.end():]
             value = scrub(sound_row_v2(value) if stamped else value)
+            if row_scope and len(beats) > 1 and shot_beat.get(row_scope.group(1)) and value:
+                value = f"During [Shot {shot_beat[row_scope.group(1)]}] only: {value[:1].lower() + value[1:]}"
             for echo in action_echoes:  # "... sounds from this action: <the action restated>" -> "... from this action"
                 if echo and len(echo) > 12:
                     value = re.sub(r"\s*:\s*" + re.escape(echo) + r"\.?\s*", ". ", value).strip()

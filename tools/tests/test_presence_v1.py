@@ -411,3 +411,29 @@ class ActionEndsCarriedPose(unittest.TestCase):
         rows = dict(visible_performance_rows(action, "Ling Yao"))
         self.assertEqual(rows["leak"], "Ling Yao lifts it")
         self.assertEqual(rows["visible"], "she shrugs")
+
+
+class CompoundPostureAndAirborne(unittest.TestCase):
+    """Mac line L01 E01 (2026-12-08): 「姿=商余烬=半跪转半立」 was read as standing (立 came first in the word list) and
+    flying people got the keyframe hard constraint 「人物脚底落地」."""
+
+    def test_first_posture_word_wins_and_zhuan_is_a_transition(self):
+        self.assertEqual(cp.posture_of("半跪转半立"), "kneeling")
+        self.assertEqual(cp.transition_parts("半跪转半立"), ("半跪", "半立"))
+        self.assertEqual(cp.transition_parts("坐→站"), ("坐", "站"))
+        self.assertIsNone(cp.transition_parts("转身走到门边"))
+        self.assertIsNone(cp.transition_parts("站着转向门口"))
+
+    def test_airborne_frames_drop_feet_on_ground(self):
+        import build_keyframe_manifest as bkm
+        line = "真实透视、人物脚底落地、可信人体解剖与真实材质；单帧静止画面，无运动模糊特效。"
+        spec = {"continuity": {"people": {"A": {"where": "紫天左方，飞行"}}}}
+        self.assertNotIn("脚底落地", bkm.grounding_line(line, bkm.airborne_text({}, spec, "三人衣摆迎风后扬")))
+        ground = {"continuity": {"people": {"A": {"where": "站在桌尾"}}}}
+        self.assertEqual(bkm.grounding_line(line, bkm.airborne_text({}, ground, "她放下碗")), line)
+
+    def test_sound_scope_regex(self):
+        import h3_director_prompt_v2 as v2
+        m = v2._SOUND_SCOPE.match("Storyboard E01-S01-05 only: close contact sounds")
+        self.assertEqual(m.group(1), "E01-S01-05")
+        self.assertIsNone(v2._SOUND_SCOPE.match("Wind across the wasteland"))

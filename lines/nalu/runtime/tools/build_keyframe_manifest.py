@@ -1223,6 +1223,27 @@ def entry_is_in_progress(entry_state: str) -> bool:
     return str(entry_state or "").strip().startswith(IN_PROGRESS_ENTRY_HEADS)
 
 
+#: AIRBORNE_GROUNDING_V1 (Mac line L01 E01 S04-01 / S05-01, 2026-12-08): people flying across the purple sky got the
+#: hard constraint "人物脚底落地" -- two opposite physical requirements on one first frame
+AIRBORNE = re.compile(r"飞行|飞在|飞过|掠过[^，。；]{0,6}(?:天|空)|御剑|御空|凌空|腾空|悬空|半空|空中|浮在|跃起|跃在|坠落|"
+                      r"\b(?:fly|flies|flying|airborne|mid-air|midair|hover(?:s|ing)?|levitat\w*)\b", re.I)
+
+
+def airborne_text(shot: dict, spec: dict, entry_state: str) -> str:
+    """The text that says where the people are at the first frame: the entry state and every person's where."""
+    people = ((spec.get("continuity") or {}).get("people") or {}) if isinstance(spec, dict) else {}
+    wheres = " ".join(str((row or {}).get("where") or "") + " " + str((row or {}).get("where_en") or "")
+                      for row in people.values() if isinstance(row, dict))
+    return " ".join([str(entry_state or ""), wheres])
+
+
+def grounding_line(line: str, text: str) -> str:
+    """The realism line, with "feet on the ground" replaced for a frame whose people fly / hang in the air."""
+    if not AIRBORNE.search(str(text or "")):
+        return line
+    return line.replace("人物脚底落地", "飞行或悬空的人物身体离地、姿态符合飞行方向（不画脚下地面接触）")
+
+
 def hard_no_completion_line(entry_state: str) -> str:
     """The still's no-later-state constraint, consistent with the bound entry (焚骨宴 E01 S5, 2026-12-04).
 
@@ -1784,9 +1805,10 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         ("hard_entry", f"画面只表现上面的 entry_state：{entry_state}", True),
         ("hard_no_completion", hard_no_completion_line(entry_state), True),
         ("hard_cast", "未列入允许入画名单的人物、动物不得出现；不得增删、合并或复制人物。", True),
-        ("hard_realism",
-         _render_style.KEYFRAME_HARD_STYLE_ZH if anime else
-         "真实透视、人物脚底落地、可信人体解剖与真实材质；单帧静止画面，无运动模糊特效。", True),
+        ("hard_realism", grounding_line(
+            _render_style.KEYFRAME_HARD_STYLE_ZH if anime else
+            "真实透视、人物脚底落地、可信人体解剖与真实材质；单帧静止画面，无运动模糊特效。",
+            airborne_text(shot, spec, entry_state)), True),
         ("blank10", "", True),
         ("negative_head", "【严格禁止】", True),
         ("negatives", join(forbidden + negatives, "；"), True),
