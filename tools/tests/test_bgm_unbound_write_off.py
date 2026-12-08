@@ -82,6 +82,26 @@ class UnboundBgmWriteOffTests(unittest.TestCase):
         self.assertEqual([row["status"] for row in rows], ["ALREADY_WRITTEN_OFF_ONCE"])
         self.assertTrue(again.is_file())
 
+    def test_bound_provider_failed_music_is_reserved_and_retried_once(self) -> None:
+        """Mac line L02 E02 2026-12-08: a bound music task the provider reported failed locked S6."""
+        path = self._tx(name="806b6f63927f52e2.json", state="TERMINAL_FAILED", task_id="t-failed",
+                        last_remote_status="failed", provider_error="provider task failed")
+        spend = B.scan_non_video_spend("E15", bgm_transactions_dir=self.dir)
+        self.assertEqual(spend["bgm_unresolved_transactions"], [])
+
+        class Paths:
+            tx = self.dir
+        gen = {"source_key": "806b6f63927f52e2", "prompt_sha256": "a" * 64}
+        self.assertEqual(BGM._generation_transaction_state(Paths, gen), ("NEW_SUBMISSION", []))
+        self.assertFalse(path.exists())
+        self.assertTrue((self.dir / "806b6f63927f52e2.failed_1.json").is_file())
+        self._tx(name="806b6f63927f52e2.json", state="TERMINAL_FAILED", task_id="t-failed-2",
+                 last_remote_status="failed")
+        state, failures = BGM._generation_transaction_state(Paths, gen)
+        self.assertEqual(state, "BLOCKED")                                        # second failure stays blocked
+        unbound = self._tx(name="ffff.json", state="TERMINAL_FAILED")             # no task id: still unresolved
+        self.assertFalse(BGM.retire_failed_task(unbound, json.loads(unbound.read_text())))
+
     def test_bound_and_completed_music_is_not_touched(self) -> None:
         bound = self._tx("bound.json", state="TASK_ID_BOUND_QUERY_PENDING", task_id="t-1")
         done = self._tx("done.json", state="TERMINAL_COMPLETED", task_id="t-2")

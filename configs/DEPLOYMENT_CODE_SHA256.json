@@ -905,7 +905,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_budget_ledger.py",
-      "sha256": "4c056b2299f02589fbb894d0b76e088b845cdaa21c130a060df391b7bf9c74db"
+      "sha256": "62e7de55313b6e7633800826c1d33714069d7f631af96265d01493d3ed1d0ed7"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_craft_standard.py",
@@ -953,7 +953,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_selective_bgm.py",
-      "sha256": "047fc3e711610ff9f55a71c5dce7b8b5c1c6619cf2c703c8f809a43e7e385150"
+      "sha256": "388062e5ed421e3d82f17db98476433a8ccf570d812467c9794d7cf2d986646b"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_series_scope.py",
@@ -7665,7 +7665,7 @@
     },
     {
       "path": "tools/tests/test_bgm_unbound_write_off.py",
-      "sha256": "1992c36de90d3ffa5b22c3fc08165a56954b9ef8cfb80c68863ba7bd1ab0314f"
+      "sha256": "73412f7c46fe3d8638aa175348e1e18849b4492ff71985b03b1074369298026f"
     },
     {
       "path": "tools/tests/test_bili_v1_carry.py",
