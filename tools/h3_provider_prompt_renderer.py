@@ -2069,7 +2069,9 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
                            if len(crossmodal_rows) == 1 else None),
             ladder_first=(beat_number - 1 == first_ladder),
         )
-        business_line = _pv.business_sentence(business_label, business) if business else ""
+        business_line = _pv.business_sentence(
+            business_label, business, [str(r.get("provider_entity_label") or "") for r in crossmodal_rows]
+            + [str(v) for v in (unit.get("provider_entity_labels") or {}).values()]) if business else ""
         if bili:  # BILI_V1 (WP4): the speaker's authored lead-in reaction first, the listeners' reaction after
             line = _bili_v1_beat_lines(unit, plan, source, spec_action, dialogue_binding, line, evidence, beat_number)
         if business_line:

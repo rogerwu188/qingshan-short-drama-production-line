@@ -319,3 +319,26 @@ class ReactionOwnerTest(unittest.TestCase):
                                            "listener_reaction_by": ["CHAR-ZHUISHA-TOUMU"]},
                                           [("CHAR-ZHUISHA-TOUMU", "Hunt Leader"), ("CHAR-LINGYAO", "Ling Yao")])
         self.assertEqual(out, ["Hunt Leader: The leader snorts and pushes the knife forward."])
+
+
+class BusinessOwnerTest(unittest.TestCase):
+    """Mac line L01 E01-VU-011 (2026-12-08): business that names another actor keeps that actor."""
+
+    def test_other_actor_is_kept(self):
+        from tools.performance_variety import business_sentence
+        out = business_sentence("Shang Yujin", "Ling Yao's right hand grips Shang Yujin's chin and raises it",
+                                ["Ling Yao", "Shang Yujin"])
+        self.assertEqual(out, "While Shang Yujin speaks, Ling Yao's right hand grips Shang Yujin's chin and raises it.")
+
+    def test_own_business_unchanged(self):
+        from tools.performance_variety import business_sentence
+        self.assertEqual(business_sentence("Alpha", "Presses the token onto the desk", ["Beta"]),
+                         "While speaking, Alpha presses the token onto the desk.")
+        self.assertEqual(business_sentence("Alpha", "Alpha presses the token"), "While speaking, Alpha presses the token.")
+
+
+class HandsBusyTest(unittest.TestCase):
+    def test_hand_business_never_gets_hands_still(self):
+        from tools import performance_variety as pv
+        self.assertTrue(pv.HANDS_BUSY.search("grips his chin and raises it, her thumb smears the blood"))
+        self.assertFalse(pv.HANDS_BUSY.search("presses her lips together and looks away"))

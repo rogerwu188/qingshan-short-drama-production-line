@@ -1512,7 +1512,7 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
                 parts.append(_sentence(f"{_join_names(on_screen)} only listen{'s' if len(on_screen) == 1 else ''} "
                                        f"with lips closed; the voice comes from outside the frame"))
             business = (spec.get("action") or {}).get("performance_business_en") if beat_visible else ""
-            business_line = _pv.business_sentence(speaker_label, business)
+            business_line = _pv.business_sentence(speaker_label, business, list(label_by_id.values()))
             if business_line and placeholder_replaced:
                 business_rendered = True  # the action sentence above already is this business
             elif business_line:
