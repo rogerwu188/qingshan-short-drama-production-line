@@ -426,6 +426,14 @@ def _reactor_acts(shot: dict[str, Any], reactor: str) -> bool:
     return bool(name) and name != reactor and name in _clean(action.get("primary_action"))
 
 
+def _exchange_beat(shot: dict[str, Any], reactor: str) -> bool:
+    """A silent fight beat (``action.action_beat``, ACTION_BEATS_V1) that frames two people, the reactor among them."""
+    if speaking(shot) or not isinstance(_action(shot).get("action_beat"), dict):
+        return False
+    cast = visible_cast(shot)
+    return len(cast) >= 2 and (not reactor or reactor in cast)
+
+
 def reaction_coverage(contract: dict[str, Any]) -> dict[str, Any]:
     """The owner's cheap reaction rule, measured.  ``uncovered``: trigger shots with no reaction (a/b/c);
     ``dedicated``: silent ``beat_role: REACTION`` shots; ``misplaced``: dedicated ones not after a
@@ -457,6 +465,10 @@ def reaction_coverage(contract: dict[str, Any]) -> dict[str, Any]:
         nxt = shots[i + 1] if i + 1 < len(shots) else None
         if listener_reaction(shot) and len(visible_cast(shot)) >= 2:
             covered[sid] = "A_IN_FRAME"
+        elif _exchange_beat(shot, reactor):
+            # a fight beat framing both fighters: the blow lands on a body in frame, the next beat is the answer
+            # (Mac line L02 E02 2026-12-08: six duel beats were asked for reaction shots between the blows)
+            covered[sid] = "D_EXCHANGE"
         elif reactor and any(s is not None and _reactor_acts(s, reactor) for s in (shot, nxt)):
             covered[sid] = "A_IN_FRAME"    # the screenplay's own action line for the reactor (e.g. 他低低笑了一声)
         elif nxt is not None and listener_reaction(nxt) and len(visible_cast(nxt)) >= 2 and not speaking(nxt):
