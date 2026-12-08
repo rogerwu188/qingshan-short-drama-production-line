@@ -441,6 +441,17 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                 warnings.append(f"ENTRANCE_UNSHOWN:{sid}:{cid}")
             on_stage.add(cid)
         start_people = {cid: dict(people.get(cid) or {}) for cid in visible}
+        # PRESENCE_V1 change shot (L01 S02-03: the entry is 玄衣还在往下塌): whoever leaves / changes form IN this shot
+        # starts from the shot's own entry action, not the scene-start where (往荒原外走), and the creature he becomes
+        # is not there yet at the first frame
+        changing = {cid for cid, value in posture_pairs(flow.get("posture", ""), ctx.resolve)
+                    if presence_of(value) in PRESENCE_GONE}
+        for cid in changing & set(start_people):
+            if start_people[cid]:
+                start_people[cid]["where"] = ""
+        emerging = {pid for pid, row in ctx.prop_rows.items()
+                    if str(row.get("kind") or "").upper() == "CREATURE"
+                    and (ctx.resolve(_clean(row.get("owner"))) or _clean(row.get("owner"))) in changing}
         # ---- posture: explicit 姿=阿拾=站, else a posture verb in this shot's own action / exit
         changes: dict[str, tuple[str, str]] = {}
         moved: dict[str, str] = {}  # PRESENCE_V1: the writer's new state replaces the scene-start where next shot
@@ -532,6 +543,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                                                                  if cid in entrance else {})) for cid in visible},
                                 start_props, start_set, gaze, live_places)
         _with_set_desc(start_state, set_zh)
+        for pid in emerging:
+            start_state["props"].pop(pid, None)
         for row in parse_prop_states(flow.get("props", "")):
             pid = ctx.prop_id(row["name"])
             if pid:
@@ -581,10 +594,10 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             **({"key_moment": key_moment} if key_moment else {}),
             # everyone the ledger has in the room during this shot (on screen or not): a whole-scene chunk names
             # them all and gives them a face reference (SCENE_CHUNK, tools/h3_scene_chunk.inject_room_presence)
-            "present": {cid: {"where": (people.get(cid) or {}).get("where", ""),
+            "present": {cid: {"where": _where_now(people, cid, changing),
                               "posture": (people.get(cid) or {}).get("posture", ""),
-                              **({"where_en": _english(ctx, "blocking", (people.get(cid) or {}).get("where", ""), sid)}
-                                 if (people.get(cid) or {}).get("where") else {})}
+                              **({"where_en": _english(ctx, "blocking", _where_now(people, cid, changing), sid)}
+                                 if _where_now(people, cid, changing) else {})}
                         for cid in sorted((on_stage | set(visible)) - gone)},
         }
         if index == 0:
@@ -602,7 +615,7 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                 block["bridge"] = bridge
                 block["bridge_en"] = _english(ctx, "bridge", bridge, sid)
         end_people = {cid: {**(start_people.get(cid) or {}), **({"posture": changes[cid][1]} if cid in changes else {})}
-                      for cid in visible}
+                      for cid in visible if cid not in changing}  # by the end he has left / is the creature
         scene_places |= {state["place"] for state in props.values() if state.get("place")}
         live_places = {p for p in scene_places if not GROUND.fullmatch(p) and not any(p.startswith(n) for n in gone_names)}
         end_state = _with_set_desc(_snapshot(end_people, props, set_state, gaze, live_places), set_zh)
@@ -715,6 +728,11 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         codes.append("SCENE_BRIDGE_MISSING")
     stats["lines"] = lines
     return {"warnings": warnings, "codes": list(dict.fromkeys(codes)), "stats": stats}
+
+
+def _where_now(people: dict[str, dict[str, str]], cid: str, changing: set[str]) -> str:
+    """The ledger where of ``cid`` for this shot ('' while he leaves / changes form in it)."""
+    return "" if cid in changing else (people.get(cid) or {}).get("where", "")
 
 
 def split_set(raw: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
@@ -863,7 +881,10 @@ def state_brief_zh(state: dict[str, Any], ctx: Ctx) -> list[str]:
     for pid, row in (state.get("props") or {}).items():
         name = _clean((ctx.prop_rows.get(pid) or {}).get("name"))
         hand = {"left": "左手", "right": "右手", "both": "双手"}.get(row.get("hand") or "", "手")
-        out.append(f"{name}在{ctx.name(row['holder'])}{hand}里" if row.get("holder") else f"{name}在{row.get('place')}")
+        if row.get("holder"):
+            out.append(f"{name}在{ctx.name(row['holder'])}{hand}里")
+        elif row.get("place"):
+            out.append(f"{name}在{row['place']}")
     out += [f"{(state.get('set_desc') or {}).get(k) or k}{SET_STATES_ZH.get(v, v)}" for k, v in
             (state.get("set") or {}).items()]
     out += [f"{p}空着，什么都没有" for p in state.get("empty_places") or []]
