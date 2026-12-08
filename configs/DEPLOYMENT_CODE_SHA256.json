@@ -829,7 +829,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/final_fix_round.py",
-      "sha256": "12e0c0d5790e7e291862fdcaf25d5f8adfe8644c81ae017a38ecebf3e0d53b26"
+      "sha256": "f08c1519d87a50eb6194c7e5d17bf7415963d3c16eb2be35171cd70d732d467f"
     },
     {
       "path": "lines/nalu/runtime/tools/final_qa_evidence_bundle.py",
@@ -10057,7 +10057,7 @@
     },
     {
       "path": "tools/tests/test_second_review_focus.py",
-      "sha256": "882912b697ec3ecd06cca65dd10e03679fbe588ea5eaab2701b0000e9e95b109"
+      "sha256": "c67117dd55eb974a87a954ee3a65aa055d5bbb80240b5baccc41afcbe445690d"
     },
     {
       "path": "tools/tests/test_seedance2_multi_keyframe_long_take.py",

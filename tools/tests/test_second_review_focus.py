@@ -69,7 +69,7 @@ class ScopeTest(unittest.TestCase):
 
     def test_whole_cut_fixes_full_mode_and_near_whole_montages_keep_the_full_review(self):
         rec = _e06_record()
-        rec["free_actions"].append({"kind": "EDIT_FRAGMENT", "status": "APPLIED_ON_S7_RERUN"})
+        rec["free_actions"].append({"kind": "SUBTITLE_WRAP", "status": "APPLIED_ON_S7_RERUN"})
         self.assertIsNone(ffr.second_review_scope(rec, E06_SEGMENTS, 121.34, environ={}))
         self.assertIsNone(ffr.second_review_scope(_e06_record(), E06_SEGMENTS, 121.34,
                                                   environ={ffr.SECOND_REVIEW_ENV: "full"}))
@@ -77,6 +77,34 @@ class ScopeTest(unittest.TestCase):
         self.assertIsNone(ffr.second_review_scope(many, E06_SEGMENTS, 121.34, environ={}))
         missing = _e06_record(paid={"selected": [{"unit_id": "E06-VU-099"}]})
         self.assertIsNone(ffr.second_review_scope(missing, E06_SEGMENTS, 121.34, environ={}))
+
+    def test_a_free_re_edit_keeps_the_review_focused_with_the_sound_pass(self):
+        # 焚骨宴 E07 (device ...0301, 2026-12-08): 8 of 13 units redone + EDIT_FRAGMENT re-edit -> the whole 117 s
+        # episode was re-reviewed (54.5 credits); the montage was 84.7 s (72 %)
+        segs = [{"unit_id": f"E07-VU-{i:03d}", "output_start": a, "output_end": b} for i, (a, b) in enumerate(
+            [(0.0, 3.0), (3.0, 10.292), (10.292, 18.292), (18.292, 29.422), (29.422, 38.737), (38.737, 44.737),
+             (44.737, 56.16), (56.16, 68.36), (68.36, 80.22), (80.22, 91.762), (91.762, 100.352),
+             (100.352, 108.352), (108.352, 117.349)], start=1)]
+        redone = ("007", "005", "011", "013", "002", "008", "009", "010")
+        rec = {"status": "S7_RERUN", "first_review": {"final_video_sha256": "first"},
+               "paid": {"selected": [{"unit_id": f"E07-VU-{n}", "kinds": ["SKIN_SHEEN"]} for n in redone]},
+               "free_actions": [{"kind": k, "status": "APPLIED_ON_S7_RERUN"}
+                                for k in ("BGM_FADES", "DIALOGUE_TAIL_GUARD", "EDIT_FRAGMENT")]}
+        scope = ffr.second_review_scope(rec, segs, 117.349, environ={})
+        self.assertEqual(scope["mode"], "FOCUSED")
+        self.assertEqual(scope["montage_seconds"], 84.72)
+        self.assertEqual(scope["passes"], {"montage": ["A"], "full": ["C"], "tail": ["E"]})
+        self.assertEqual(scope["recut_kinds"], ["EDIT_FRAGMENT"])
+        # a re-edit alone (nothing re-rendered) still runs the sound and tail passes only
+        only = {**rec, "paid": {"selected": []}, "free_actions": [{"kind": "EDIT_FRAGMENT", "status": "PLANNED"}]}
+        self.assertEqual(ffr.second_review_scope(only, segs, 117.349, environ={})["passes"],
+                         {"montage": [], "full": ["C"], "tail": ["E"]})
+        # a first-review fragment on an unchanged unit was re-edited away: covered, not carried as PERSISTS
+        first = [{"kind": "EDIT_FRAGMENT", "unit_id": "E07-VU-004", "window": [20.0, 20.8]},
+                 {"kind": "BURNED_TEXT", "unit_id": "E07-VU-004", "window": [22.0, 23.0]}]
+        rows = ffr.reconcile(first, [], scope=scope)["rows"]
+        self.assertEqual([(r["kind"], r["status"]) for r in rows],
+                         [("EDIT_FRAGMENT", ffr.RESOLVED), ("BURNED_TEXT", ffr.PERSISTS)])
 
     def test_free_reprocessing_and_static_splits_count_as_redone_units(self):
         rec = _e06_record(paid={"selected": []}, free_actions=[
