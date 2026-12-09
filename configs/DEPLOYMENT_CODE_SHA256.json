@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2804,
+  "file_count": 2805,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1097,7 +1097,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/scene_location_still.py",
-      "sha256": "5265c9266980d2bb7320be8c49046725e8a99afe439abeece8cf7681157bb78e"
+      "sha256": "52eae3591130ae8f04d36b0ecd745c0056db8ca7bedec83b1c846af22075d00c"
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_checks.py",
@@ -7614,6 +7614,10 @@
     {
       "path": "tools/tests/test_audio_profile_binding.py",
       "sha256": "118192bc47ee8e4c1291d402efd4bf7984152bacebb3cda383627347def66078"
+    },
+    {
+      "path": "tools/tests/test_audio_response_lost_statement.py",
+      "sha256": "501f7bc2348555ed9b26e0a853d19c4340b00be185b156004c3e527c184d71fa"
     },
     {
       "path": "tools/tests/test_audio_source_binding_gate.py",

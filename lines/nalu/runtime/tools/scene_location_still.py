@@ -165,7 +165,9 @@ def plan(editorial: dict[str, Any], keyframe_dir: Path, *, episode: str, runtime
         if not row["candidates"]:
             continue
         people, _, shot_id, frame, spec = sorted(row["candidates"], key=lambda c: (c[0], c[1]))[0]
+        pieces = required_set_pieces(location, episode=episode, runtime_root=runtime_root)
         out.append({"location_id": location, "scene_ids": row["scene_ids"], "source_shot_id": shot_id,
+                    **({"set_pieces": pieces} if pieces else {}),
                     "source_keyframe": str(frame), "source_keyframe_sha256": sha256_file(frame),
                     "people_in_source": people, "location_words": _location_words(spec),
                     **({"plate_en": _plate_en(editorial, row["scene_ids"])} if _plate_en(editorial, row["scene_ids"])
@@ -175,6 +177,110 @@ def plan(editorial: dict[str, Any], keyframe_dir: Path, *, episode: str, runtime
 
 #: a still made from text before any keyframe of its location exists (owner 2026-12-09, Mac line L03 E02)
 SOURCE_TEXT = "TEXT_BEFORE_KEYFRAMES"
+#: STILL_SET_PIECES_V1 (Mac line L02 E04, 2026-12-09): the series-reused still of the Yiguan west wall (made in E03
+#: from a keyframe that showed only lantern-lit steps) had no red pillar and no wall gap; E04's script kicks Lu Jingye
+#: into "the redwood pillar", so every pull-back wide invented a new wall around a pillar (6 backdrops in one scene).
+#: The still must show every fixed set piece the episode's script uses for the place (the writer's set_pieces,
+#: asset_requirements key_fixed_elements); a reused still that lacks one is refreshed ONCE per episode (Img2Img from
+#: the old still: the same room with the missing pieces added).  A failed refresh keeps the old still (never a block).
+SOURCE_FEATURE_REFRESH = "SET_PIECE_REFRESH"
+MAX_SET_PIECES = 8
+
+
+def required_set_pieces(location_id: str, *, episode: str, runtime_root: Path | str) -> list[str]:
+    """The fixed set pieces this episode's script uses at ``location_id`` (asset_requirements key_fixed_elements of
+    the place's establishing reference), in the writer's order, at most MAX_SET_PIECES; [] when unknown."""
+    data = read_json(Path(runtime_root) / "preproduction" / episode / "asset_requirements.json", {}) or {}
+    found: list[str] = []
+
+    def specs(node: Any, depth: int = 0):
+        if depth > 4:
+            return
+        if isinstance(node, dict):
+            if isinstance(node.get("specification"), dict):
+                yield node["specification"]
+            for value in node.values():
+                if isinstance(value, (dict, list)):
+                    yield from specs(value, depth + 1)
+        elif isinstance(node, list):
+            for value in node:
+                yield from specs(value, depth + 1)
+
+    for spec in specs(data):
+        if str(spec.get("location_id") or "") != str(location_id):
+            continue
+        for item in spec.get("key_fixed_elements") or []:
+            text = str(item or "").strip()
+            if text and text not in found:
+                found.append(text)
+    return found[:MAX_SET_PIECES]
+
+
+def set_pieces_clause(pieces: list[str]) -> str:
+    return ("" if not pieces else " The plate must clearly show every one of these fixed set pieces of the place, each "
+            "fully visible in the frame: " + "; ".join(pieces) + ".")
+
+
+def _still_set_pieces(location_id: str, *, episode: str, runtime_root: Path | str) -> list[str] | None:
+    """The set pieces the READY still in use was made to show (None: made before STILL_SET_PIECES_V1, unknown)."""
+    for row in _series_rows(location_id, episode=episode, runtime_root=runtime_root):
+        if _ready_path(row) is not None:
+            pieces = row.get("set_pieces")
+            return [str(x) for x in pieces] if isinstance(pieces, list) else None
+    return None
+
+
+def refresh_rows(editorial: dict[str, Any], keyframe_dir: Path, *, episode: str, runtime_root: Path | str,
+                 library: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """STILL_SET_PIECES_V1: places whose READY (usually series-reused) still lacks a set piece this episode's script
+    uses -- one Img2Img refresh per place per episode, only before any keyframe of the place exists (a refresh after
+    keyframes would change the room under them).  A LOCKED library plate is never refreshed here."""
+    by_location: dict[str, dict[str, Any]] = {}
+    for shot in editorial.get("shots") or []:
+        if not isinstance(shot, dict):
+            continue
+        spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
+        location = str(((spec.get("space") or {}) if isinstance(spec.get("space"), dict) else {}).get("location") or "")
+        if not location or location.upper() in {"UNKNOWN_LOCATION", "UNSPECIFIED"}:
+            continue
+        row = by_location.setdefault(location, {"scene_ids": [], "spec": spec, "has_keyframe": False,
+                                                "first_shot_id": str(shot.get("shot_id") or "")})
+        scene = str(shot.get("scene_id") or "")
+        if scene and scene not in row["scene_ids"]:
+            row["scene_ids"].append(scene)
+        if _sll._latest_keyframe(Path(keyframe_dir), str(shot.get("shot_id") or "")) is not None:
+            row["has_keyframe"] = True
+    own = (read_json(registry_path(runtime_root, episode), {}) or {}).get("locations") or {}
+    out = []
+    for location, row in by_location.items():
+        if row["has_keyframe"] or _locked_plate(library or {}, location):
+            continue
+        if str((own.get(location) or {}).get("source") or "") == SOURCE_FEATURE_REFRESH:
+            continue  # once per place per episode, whatever its outcome
+        still = registered_still(location, episode=episode, runtime_root=runtime_root)
+        needed = required_set_pieces(location, episode=episode, runtime_root=runtime_root)
+        if still is None or not needed:
+            continue
+        have = _still_set_pieces(location, episode=episode, runtime_root=runtime_root)
+        missing = [p for p in needed if p not in (have or [])]
+        if not missing:
+            continue
+        out.append({"location_id": location, "scene_ids": row["scene_ids"], "source": SOURCE_FEATURE_REFRESH,
+                    "source_shot_id": row["first_shot_id"], "source_keyframe": str(still),
+                    "source_keyframe_sha256": sha256_file(still), "location_words": _location_words(row["spec"]),
+                    "set_pieces": needed, "missing_set_pieces": missing})
+    return out
+
+
+def refresh_prompt(row: dict[str, Any]) -> str:
+    place = f" The place is the {row['location_words']}." if row.get("location_words") else ""
+    return ("Edit this image: keep exactly the same place -- the same architecture, walls, floor, materials, light, "
+            "time of day and camera position -- and add the fixed set pieces it is missing so that they stand in this "
+            "same place, clearly visible: " + "; ".join(row.get("missing_set_pieces") or []) + "." + place
+            + set_pieces_clause(row.get("set_pieces") or [])
+            + " Change nothing else. No people, no figures, no hands or body parts, no reflections of people, no text, "
+            "letters, captions or logos. Keep the period of the place exactly as shown; add no modern object. Keep "
+            "the image's own visual style and light.")
 
 
 def plan_first(editorial: dict[str, Any], keyframe_dir: Path, *, episode: str, runtime_root: Path | str,
@@ -208,7 +314,9 @@ def plan_first(editorial: dict[str, Any], keyframe_dir: Path, *, episode: str, r
                 registered_still(location, episode=episode, runtime_root=runtime_root):
             continue
         spec = row["specs"][0]
+        pieces = required_set_pieces(location, episode=episode, runtime_root=runtime_root)
         out.append({"location_id": location, "scene_ids": row["scene_ids"], "source": SOURCE_TEXT,
+                    **({"set_pieces": pieces} if pieces else {}),
                     "source_shot_id": row["first_shot_id"], "source_keyframe": "", "source_keyframe_sha256": "",
                     "location_words": _location_words(spec), "place_zh": _place_zh(row["specs"]),
                     **({"plate_en": _plate_en(editorial, row["scene_ids"])} if _plate_en(editorial, row["scene_ids"])
@@ -246,6 +354,7 @@ def first_still_prompt(row: dict[str, Any], *, anime: bool = False) -> str:
             "its light sources and time of day -- from a normal standing camera height." 
             + (f" Scene facts: {row['place_zh']}." if row.get("place_zh") else "")
             + (f" {row['plate_en']}" if row.get("plate_en") else "")
+            + set_pieces_clause(row.get("set_pieces") or [])  # STILL_SET_PIECES_V1
             + " " + style
             + " No people, no figures, no hands or body parts, no reflections of people, no text, letters, captions,"
             " signs with words or logos; not a map, floor plan, diagram or drawing with lines or labels.")
@@ -278,6 +387,7 @@ def still_prompt(row: dict[str, Any]) -> str:
     return ("Edit this image: show exactly the same place -- the same architecture, furniture, set dressing, materials, "
             "light, time of day and camera position -- with every person removed, as an empty location plate." + place
             + (f" {row['plate_en']}" if row.get("plate_en") else "")
+            + set_pieces_clause(row.get("set_pieces") or [])  # STILL_SET_PIECES_V1
             + " No people, no figures, no hands or body parts, no reflections of people, no text, letters, captions or "
             "logos. Keep the period of the place exactly as shown; add no modern object. Keep the image's own visual "
             "style and light.")
@@ -363,6 +473,8 @@ def generate_one(row: dict[str, Any], registry: dict[str, Any], *, client: Any, 
     entry.update({k: row[k] for k in ("scene_ids", "source_shot_id", "source_keyframe", "source_keyframe_sha256")})
     if row.get("source"):
         entry["source"] = row["source"]
+    if isinstance(row.get("set_pieces"), list):  # STILL_SET_PIECES_V1: what this still was made to show
+        entry["set_pieces"] = list(row["set_pieces"])
     out_path = Path(out_path) if out_path is not None else out_dir / f"{episode}_{safe_key(location)}_LOCATION_STILL.png"
     attempts = entry["attempts"]
     if attempts:
@@ -631,6 +743,9 @@ def main(argv: list[str] | None = None) -> int:
     first = args.command in ("plan-first", "generate-first")
     rows = (plan_first if first else plan)(editorial, Path(args.keyframe_dir), episode=args.episode,
                                            runtime_root=args.runtime_root, library=library)
+    if first:  # STILL_SET_PIECES_V1: a reused still missing a set piece of this episode is refreshed once, first
+        rows += refresh_rows(editorial, Path(args.keyframe_dir), episode=args.episode,
+                             runtime_root=args.runtime_root, library=library)
     rows = [r for r in rows if r["location_id"] not in pending][:max(0, args.max)] + \
         [r for r in rows if r["location_id"] in pending]
     if args.command in ("plan", "plan-first"):
@@ -649,7 +764,8 @@ def main(argv: list[str] | None = None) -> int:
         if first else False
     results = [generate_one(row, registry, client=client, engine_root=engine, out_dir=out_dir, episode=args.episode,
                             wait_seconds=args.wait_seconds, save=lambda: atomic_json(reg_path, registry),
-                            prompt=first_still_prompt(row, anime=anime) if row.get("source") == SOURCE_TEXT else None)
+                            prompt=(first_still_prompt(row, anime=anime) if row.get("source") == SOURCE_TEXT else
+                                    refresh_prompt(row) if row.get("source") == SOURCE_FEATURE_REFRESH else None))
                for row in rows]
     registry["updated_at"] = utc_now()
     atomic_json(reg_path, registry)
