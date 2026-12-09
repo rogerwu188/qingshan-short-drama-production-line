@@ -3069,6 +3069,16 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             return {}
         return {"kind": kind or "CREATURE", **({"creature_card": card} if isinstance(card, dict) else {})}
 
+    def _first_shot_of(owner: str) -> str:
+        """A prop no shot's text names (a mask worn the whole episode, Mac line L02 E04) is acquired in its owner's
+        first shot, else the episode's first shot -- an empty shot id failed S1 with SCHEMA_INVALID."""
+        for s_ in shots_out:
+            people = [str(m.get("character_id") or "") for m in ((s_.get("prompt_spec") or {}).get("cast") or [])
+                      if isinstance(m, dict)]
+            if owner and owner in people:
+                return str(s_.get("shot_id") or "")
+        return str(shots_out[0].get("shot_id") or "") if shots_out else ""
+
     reference_cards = []
     for pid, row in prop_rows.items():
         owner = cast.resolve(_clean(row.get("owner"))) or _clean(row.get("owner"))
@@ -3082,7 +3092,8 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                 "hand": _clean(row.get("hand")), "description": _clean(row.get("description")),
                                 **({"description_en": desc_en} if desc_en else {}),
                                 **_being_fields(pid, row),
-                                "acquired": {"episode": episode, "shot_id": (prop_uses.get(pid) or [""])[0]},
+                                "acquired": {"episode": episode,
+                                             "shot_id": (prop_uses.get(pid) or [_first_shot_of(owner)])[0]},
                                 "used_in_shot_ids": prop_uses.get(pid) or [],
                                 "payoff_shot_ids": (prop_uses.get(pid) or [])[-1:]})
     def _being_note(row: dict[str, Any], fallback: str) -> str:

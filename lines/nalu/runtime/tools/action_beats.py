@@ -36,6 +36,7 @@ COMBAT = re.compile(
     r"刀光|剑光|剑锋|刀锋|剑梢|剑尖[^，。；]{0,4}(?:挑|刺|划|抵|压)|"
     # SPELL_BLADE_KINDS_V1 (2026-12-09): spell / formation / beast moves are fight moves too (L01 xianxia monster fight)
     r"结印|掐诀|施法|念咒|布阵|阵纹|六芒星|光阵|剑气|掌风|气浪|声波|音波|震飞|震退|震开|弹飞|掀飞|扫飞|龙卷|旋风|符文|光圈|阵法|锁住|甩尾|摆尾|"
+    r"敲在|敲中|缠住|缠上|绞[^，。；]{0,3}脱手|绞飞|跃上|跃起|腾空|翻身而起|"
     r"尾巴[^，。；]{0,4}(?:扫|甩|抽|卷|拍)|爪[^，。；]{0,3}(?:拍|扫|撕)|利爪|扑咬|咆哮|光柱|光刃|雷光|火球|喷火|困住|"
     r"(?i:\b(?:casts?|conjures?|sonic|tornado|tail (?:sweeps?|lashes?))\b)|"
     r"(?i:\b(?:strikes?|slash(?:es)?|stabs?|punch(?:es)?|kicks?|blocks?|parr(?:y|ies)|dodges?|swings?|thrusts?|"
