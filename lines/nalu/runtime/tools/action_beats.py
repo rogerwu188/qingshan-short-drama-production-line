@@ -34,6 +34,10 @@ COMBAT = re.compile(
     r"射[向出中穿]|离弦|掷|斩|扫[向过]|挡[住开下]|拔剑|抽剑|拔刀|抽刀|出刀|出剑|出掌|出拳|交手|缠斗|"
     r"击[中飞落退]|打[在中偏飞落]|钉进|削[断开落]|绊|扑[向上]|闪[开身避过]|侧身|翻身|欺身|擦出|火星|"
     r"刀光|剑光|剑锋|刀锋|剑梢|剑尖[^，。；]{0,4}(?:挑|刺|划|抵|压)|"
+    # SPELL_BLADE_KINDS_V1 (2026-12-09): spell / formation / beast moves are fight moves too (L01 xianxia monster fight)
+    r"结印|掐诀|施法|念咒|布阵|阵纹|六芒星|光阵|剑气|掌风|气浪|声波|音波|震飞|震退|震开|弹飞|掀飞|扫飞|龙卷|旋风|符文|光圈|阵法|锁住|甩尾|摆尾|"
+    r"尾巴[^，。；]{0,4}(?:扫|甩|抽|卷|拍)|爪[^，。；]{0,3}(?:拍|扫|撕)|利爪|扑咬|咆哮|光柱|光刃|雷光|火球|喷火|困住|"
+    r"(?i:\b(?:casts?|conjures?|sonic|tornado|tail (?:sweeps?|lashes?))\b)|"
     r"(?i:\b(?:strikes?|slash(?:es)?|stabs?|punch(?:es)?|kicks?|blocks?|parr(?:y|ies)|dodges?|swings?|thrusts?|"
     r"lunges?|clash(?:es)?|shoves?|tackles?|disarms?|deflects?|fires?|shoots?|hurls?)\b)")
 #: a clause that opens with a new subject starts a new beat (the cast names come from the caller)
@@ -54,8 +58,13 @@ EXTRA_SECONDS_ACTION_MAX = 18.0
 SINGLE_SILENT_SECONDS = 2.5
 #: a fight brief: the core action run of the episode (seconds of beats the viewer sees as fighting)
 ACTION_CORE_SECONDS_MIN = 25.0
-ACTION_HEAVY = re.compile(r"武打|动作|打斗|武侠|格斗|战斗|对决|刀剑|剑斗|拳脚|功夫|厮杀|搏斗|"
-                          r"(?i:\b(?:action|fight(?:ing|s)?|martial|combat|kung ?fu|swordplay|duel)\b)")
+ACTION_HEAVY = re.compile(r"武打|动作|打斗|武侠|格斗|战斗|对决|刀剑|剑斗|拳脚|功夫|厮杀|搏斗|斗法|法术|仙术|魔法|"
+                          r"(?i:\b(?:action|fight(?:ing|s)?|martial|combat|kung ?fu|swordplay|duel|spell ?combat|"
+                          r"magic battle)\b)")
+#: one body changing form (化成小蛟龙): a transformation paragraph is played in its stages (light outlines the body ->
+#: the shape changes -> the new form settles), each stage a beat, even with nobody else in it (SPELL_BLADE_KINDS_V1)
+TRANSFORM = re.compile(r"化成|化作|化为|化身|化形|变身|幻化|现出原形|显出原形|变回人形|恢复人形|"
+                       r"(?i:\b(?:transforms?|turns? into|shifts? into|morphs?)\b)")
 
 
 def _clean(value: Any) -> str:
@@ -105,7 +114,9 @@ def split_beats(text: str, names: Iterable[str] = ()) -> list[str]:
     while len(merged) > MAX_BEATS:  # the overflow joins the shortest neighbour pair
         i = min(range(len(merged) - 1), key=lambda k: len(merged[k]) + len(merged[k + 1]))
         merged[i:i + 2] = [merged[i] + merged[i + 1]]
-    if len(merged) < 2 or sum(1 for b in merged if is_combat(b)) < 2:
+    if len(merged) < 2:
+        return [text]
+    if sum(1 for b in merged if is_combat(b)) < 2 and not TRANSFORM.search(text):
         return [text]
     return merged
 

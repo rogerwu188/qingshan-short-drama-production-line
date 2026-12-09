@@ -393,7 +393,8 @@ def _mapping(lines: list[list[Any]], i: int, indent: int) -> tuple[dict[str, Any
     return out, i
 
 
-_FENCE = re.compile(r"^```[ \t]*(?:yaml|yml)\b[^\n]*\n(.*?)^```", re.MULTILINE | re.DOTALL | re.IGNORECASE)
+#: FENCE_REPAIR_V1: a last block whose fence is never closed runs to the end of the file (it was dropped silently)
+_FENCE = re.compile(r"^```[ \t]*(?:yaml|yml)\b[^\n]*\n(.*?)(?:^```|\Z)", re.MULTILINE | re.DOTALL | re.IGNORECASE)
 FIELD_KEYS = ("ledger", "knowledge", "series_card")
 
 

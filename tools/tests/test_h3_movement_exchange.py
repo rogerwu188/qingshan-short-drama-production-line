@@ -155,7 +155,7 @@ class Prompt(unittest.TestCase):
             self.assertTrue(parts[1].startswith("One continuous 4-second shot starting on <Picture 1>."))
             self.assertIn("Medium-wide two-shot, ", parts[1])  # ACTION_COVERAGE_V1: both fighters in one frame
             self.assertTrue(parts[-2].startswith("Setting: "))
-            self.assertEqual(parts[-1], hc.EXCHANGE_SOUND)
+            self.assertTrue(parts[-1].startswith("Sound: ") and parts[-1].endswith("no slow motion."))
             self.assertIn("impact sound effects synced to each contact", parts[-1])
             self.assertIn("no music", parts[-1])
             chars = parts[2:-2]
