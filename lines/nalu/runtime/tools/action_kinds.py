@@ -198,7 +198,10 @@ def _clean(value: Any) -> str:
 
 
 #: SPELL_BLADE_KINDS_V1 (L02 E03 S01-12): 「银丝从扇骨里甩出缠住剑身」 -- a lash that wraps its target is blade work
-_WRAPS = re.compile(r"缠住|缠上|缠着|绕住|\b(?:wraps?|wrapped|coils? around|entangles?)\b", _I)
+#: L02 E04 S01-10 (2026-12-09): 「银丝……一圈圈锁住陆惊野的剑身」 has the same wrap in other words -- it stayed "thrown", the
+#: prompt said "the thrown object flies a visible path and strikes its target" and H3 drew a thread flicking past
+_WRAPS = re.compile(r"缠住|缠上|缠着|缠绕|绕住|绕在|绕了?[一两三几数]圈|一圈圈|锁住|"
+                    r"\b(?:wraps?|wrapped|wrapping|coils? (?:around|round)|coiled|entangles?|binds?)\b", _I)
 
 
 #: a hand-held object knocked / flung away (subject = the object): 扇被震飞, 剑被击飞, 刀脱手飞出 ...

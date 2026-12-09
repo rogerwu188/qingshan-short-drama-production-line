@@ -36,7 +36,7 @@ This module (pure, stdlib) turns them into data the director pass, the keyframe 
 from __future__ import annotations
 
 import re
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 SCHEMA = "nalu.continuity.v1"
 CRAFT_CODE = "CONTINUITY"
@@ -49,8 +49,11 @@ POSTURE_CHANGE = (
     (re.compile(r"跪下|跪倒|跪在"), "kneeling"),
     (re.compile(r"躺下|倒下|倒在"), "lying"),
 )
+#: 伏 / 趴 (伏在豁口上) are lying prone (Mac line L02 E04 S01-13, 2026-12-09: she stayed "kneeling" while 伏在豁口上 and
+#: the prompt said "kneeling, Lying prone over the gap"); 起伏 / 埋伏 / 潜伏 are not a posture (:data:`NOT_PRONE`)
 POSTURE_WORDS = (("坐", "seated"), ("站", "standing"), ("立", "standing"), ("跪", "kneeling"), ("躺", "lying"),
-                 ("蹲", "crouching"), ("倚", "leaning"), ("靠", "leaning"))
+                 ("伏", "lying"), ("趴", "lying"), ("蹲", "crouching"), ("倚", "leaning"), ("靠", "leaning"))
+NOT_PRONE = re.compile(r"[起埋潜]伏")
 POSTURE_EN = {"seated": "seated", "standing": "standing", "kneeling": "kneeling", "lying": "lying down",
               "crouching": "crouching", "leaning": "leaning"}
 POSTURE_STAY_EN = {"seated": "stays seated", "standing": "stays standing", "kneeling": "stays kneeling",
@@ -189,7 +192,7 @@ def posture_of(text: str) -> str:
     """The posture word that comes FIRST in the head of ``text`` (半跪转半立 is kneeling, not standing: the list order
     used to win, Mac line L01 E01 VU-007)."""
     text = str(text or "")
-    head = text[:6]
+    head = NOT_PRONE.sub("\0\0", text[:6])
     best, at = "", len(head) + 1
     for word, posture in POSTURE_WORDS:
         if word in ("倚", "靠"):
@@ -276,6 +279,51 @@ def declared_posture(value: str) -> str:
 def posture_verb(value: str) -> bool:
     """A 姿= value that itself narrates the change (起身走到门边 / 坐下 / 倒在地上)."""
     return any(pattern.search(str(value or "")) for pattern, _p in POSTURE_CHANGE)
+
+
+#: REACTION_POSE_V1 (Mac line L02 E04 S01-12/13, 2026-12-09): a listener reaction 「[陆惊野 反应：剑尖垂下压住石阶上的
+#: 玉骨扇，抬头盯住豁口上的她]」 never reached the ledger -- he stayed 「跃步下劈」 from three shots earlier into the
+#: next unit and S5 semantic review blocked.  A reaction clause that moves the body (posture / place / what a hand
+#: does with a prop) is that person's new carried pose, like an action line; a look, a feeling or a fidget is not.
+REACTION_BODY = re.compile(r"后退|退[开到至回]|踉跄|转过身|侧过身|弯下腰|直起身|单膝跪|跪[地倒下在]|蹲[下在]|坐[下在到回倒]|"
+                           r"躺[下在]|倒[下在地]|站起|起身|(?:压|按|抵|踩|踏|捂|扶|撑|护|抓|攥|握|搂|抱|拽|揪|夹|顶)[住着紧]|"
+                           r"举起|垂下|收[剑刀扇枪]")
+#: a clause that looks (眼睛没离开门口 / 目光追住鬼面) or negates (没坐) states no new pose; nor does one where an object or a
+#: body part leaves / moves off something (Mac line L02 E01: 「箭尖终于离开墙根」 became 陆惊野's pose)
+REACTION_NOT_BODY = re.compile(r"眼|目光|视线|盯|看|望|瞪|瞥|没|不|未|别|"
+                               r"离开|离了|移开|挪开|抬离|移离|脱离|撤离|抽离|拿开|松离")
+
+
+def reaction_pose(text: str, names: Iterable[str] = ()) -> str:
+    """REACTION_POSE_V1: the clauses of a reaction that move the body (``剑尖垂下压住石阶上的玉骨扇``), joined, the
+    reactor's own name taken off; '' when it only looks / feels / fidgets (``眼睛追住她的扇骨``, ``右腕一麻``,
+    ``把扇子在手心里转了半圈``) or is a sound note in brackets."""
+    text = re.sub(r"[（(][^）)]*[）)]", "", str(text or ""))
+    kept: list[str] = []
+    heads = sorted({w for n in names if n for w in (n, n.split(" ")[0])}, key=len, reverse=True) + ["他", "她"]
+    for clause in re.split(r"[，,；;。]", text):
+        clause = clause.strip()
+        for name in heads:
+            if clause.startswith(name):
+                clause = clause[len(name):].lstrip(" 的")
+                break
+        if clause and not REACTION_NOT_BODY.search(clause) and (REACTION_BODY.search(clause) or relocates(clause)):
+            kept.append(clause)
+    return "，".join(kept)
+
+
+def reaction_where(old_where: str, value: str, posture: str) -> str:
+    """REACTION_POSE_V1: the where after a reaction pose -- a new place replaces it; otherwise the position clause
+    stays and the stale pose after it is replaced (画面右侧，跃步下劈 + 剑尖垂下压住扇 -> 画面右侧，剑尖垂下压住扇);
+    a one-clause where that is itself a place (单膝跪在碎石圈中央) keeps it; a bare old pose (跃步下劈) is replaced."""
+    clauses = [c.strip() for c in re.split(r"[，,；;]", str(old_where or "")) if c.strip()]
+    if relocates(value) or not clauses:
+        return value
+    if posture and posture_of(clauses[0]) and posture_of(clauses[0]) != posture:
+        clauses[0] = where_in_posture(clauses[0], posture, value) or clauses[0]  # 站在桌尾 + 单膝跪下 -> 跪在桌尾
+    if len(clauses) >= 2 or "在" in clauses[0] or "画面" in clauses[0]:
+        return f"{clauses[0]}，{value}"
+    return value
 
 
 def parse_blocking(body: str) -> dict[str, Any]:
@@ -867,6 +915,18 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                 head = re.split(r"[，,；;]", old_where)[0].strip()
                 if head != value and value not in head:
                     moved[cid] = f"{head}，{value}"
+        # REACTION_POSE_V1 (Mac line L02 E04 S01-12, 2026-12-09): a listener reaction that moves the body hands its
+        # new pose to the next shot like an action line; the writer's own 姿= for that person wins
+        posed = {cid for cid, _v in posture_pairs(flow.get("posture", ""), ctx.resolve)}
+        for r in list(sh.get("reactions") or []) + list(sh.get("lead_in") or []):
+            cid = r.get("who_id") or ""
+            value = reaction_pose(_clean(r.get("text")), (ctx.name(cid), ctx.en_name(cid)) if cid else ())
+            if not cid or not value or cid in posed or cid in changing or cid in gone or cid not in people:
+                continue
+            declared = next((p for pattern, p in POSTURE_CHANGE if pattern.search(value)), "")
+            if declared and declared != people[cid].get("posture", "") and cid not in changes:
+                changes[cid] = (people[cid].get("posture", ""), declared)
+            moved[cid] = reaction_where(moved.get(cid) or people[cid].get("where", ""), value, declared)
         subject = (spec.get("action") or {}).get("subject_id") or speaker
         for pattern, posture in POSTURE_CHANGE:
             if subject and subject not in changes and pattern.search(texts):

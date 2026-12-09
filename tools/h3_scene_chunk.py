@@ -838,10 +838,10 @@ EXCHANGE_SECONDS = 4
 #: exchange is already moving on its first frame (the cut lands inside the motion) and nobody looks at the camera
 EXCHANGE_IN_MOTION = ("Already in motion on the very first frame: no settling, no held pose, no pause before the move; "
                       "nobody looks at the camera.")
-#: ROOM_FROM_STILL_V1: the room sentence names the still as the room and Picture 1 as placement only (+40)
-ROOM_FROM_STILL_EXTRA = 40 + 90  # + the no-return sentence (NO_RETURN_TO_START_V1)
-#: the A/B cap (1200) plus the in-motion sentence, so it never costs the location or motion words
-EXCHANGE_PROMPT_MAX = 1200 + len(EXCHANGE_IN_MOTION) + 1 + ROOM_FROM_STILL_EXTRA
+#: the A/B cap (1200) plus the in-motion sentence, so it never costs the location or motion words.  #552 grew it by
+#: 130 for ROOM_FROM_STILL_V1 / NO_RETURN_TO_START_V1 and the room's tone words ("night, clear weather, palette of
+#: black and cold blue-gray stone") came back into the prompts, pushing H3 toward moonlight -- reverted (2026-12-09)
+EXCHANGE_PROMPT_MAX = 1200 + len(EXCHANGE_IN_MOTION) + 1
 #: ACTION_COVERAGE_V1 (2026-12-09): the coverage camera paragraph (two-shot, motivated move, screen direction,
 #: establishing / hand-off) is longer than the old one-line camera; the cap grows by exactly that difference (at most
 #: this much), so every other part -- above all the written motion -- is kept or cut exactly as before
@@ -1573,6 +1573,25 @@ def gaze_sentence(label: str, target: str) -> str:
     if target:
         return f"{label}'s eyes stay on {target}, never on the lens"
     return f"{label} never looks at the lens"
+
+
+def speech_eyeline(target: str) -> str:
+    """SPEECH_EYELINE_V1 (Mac line L03 E03 VU-011, 2026-12-09): the episode's last line was delivered straight into
+    the camera although the shot said "eyes stay on Crusher, never on the lens" a few sentences earlier -- H3 obeys
+    the gaze words that sit IN the line's own sentence.  The on-screen speaker's clause (no trailing comma):
+    "addressing <target> with eyes on <target>, never into the lens"; "" for a deliberate look into the lens
+    (gaze kind ``lens``).  It rides inside the speech sentence, so no rune-budget trim can drop it without the line."""
+    if target == "LENS":
+        return ""
+    if target and not target.startswith("the "):
+        return f"addressing {target} with eyes on {target}, never into the lens"
+    return "never looking into the lens"
+
+
+def short_speech_eyeline(clause: str) -> str:
+    """The compact clause used first when a chunk runs over the rune budget (before any motion row is dropped)."""
+    m = re.match(r"addressing (.+) with eyes on \1, never into the lens$", clause)
+    return f"eyes on {m.group(1)}, not the lens" if m else clause
 
 
 def coverage(text: str, lines: list[dict[str, Any]], shots: int, audios: int) -> dict[str, Any]:
@@ -2469,6 +2488,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     locks: list[str] = []
     kinds_said: set[str] = set()
     kind_rows: list[str] = []
+    eyelines: list[str] = []
     intensity_level = _content_intensity(unit)
     redo = unit.get("h3_redo_revision") if isinstance(unit.get("h3_redo_revision"), dict) else {}
     soften = bool(unit.get("action_soften") or redo.get("action_soften"))
@@ -2604,8 +2624,18 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                 if lock:
                     body.append(lock)
                     locks.append(lock)
-                body.append(f"<Subject {cp.subject_no(sid)}> ({cp.speaker_ids[sid]}), in the voice referenced from "
-                            f"<Audio {audio}>, says, <d>[{tag}] {words}</d>")
+                eyeline = ""
+                if sid in in_shot:  # SPEECH_EYELINE_V1: an on-screen speaker talks to someone, never to the lens
+                    gaze = _target(((start.get("people") or {}).get(sid) or {}).get("gaze"), labels, prop_names)
+                    rsd = spec.get("role_semantic_disambiguation") or {}
+                    listener = labels.get(str(rsd.get("dialogue_listener_id") or ""), "")
+                    eyeline = speech_eyeline("LENS" if gaze == "LENS" else
+                                             (gaze if gaze in labels.values() and gaze != labels[sid] else listener))
+                    if eyeline:
+                        eyelines.append(eyeline)
+                body.append(f"<Subject {cp.subject_no(sid)}> ({cp.speaker_ids[sid]}), "
+                            + (f"{eyeline}, " if eyeline else "")
+                            + f"in the voice referenced from <Audio {audio}>, says, <d>[{tag}] {words}</d>")
                 if two_shot:
                     body.append(two_shot_listener_sentence(labels[profile[0]]))
                 lines.append({"shot_id": shot_ids[i] if i < len(shot_ids) else "", "speaker_id": sid,
@@ -2661,6 +2691,9 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                          if shot_ids and i and shot_ids[i] in (block.get("time_cuts") or {}) else None,
                          "body": [b for b in body if b]})
     text = cp.render()
+    if len(text) > LOCK_RUNE_BUDGET and eyelines:  # SPEECH_EYELINE_V1 compacts before any motion row goes
+        for clause in dict.fromkeys(eyelines):
+            text = text.replace(f", {clause}, in the voice", f", {short_speech_eyeline(clause)}, in the voice")
     if len(text) > LOCK_RUNE_BUDGET and kind_rows:  # ACTION_KINDS_V1 detail goes before anything authored
         for row in reversed(kind_rows):
             if len(text) <= LOCK_RUNE_BUDGET:
@@ -2921,14 +2954,15 @@ def coverage_camera(cov: dict[str, Any], label_of: Callable[[str], str], *, seco
     out = [f"One continuous {seconds}-second shot starting on <Picture 1>."]
     cut = cov.get(CUT_ON_ACTION_FIELD) if isinstance(cov.get(CUT_ON_ACTION_FIELD), dict) else {}
     if cut and b:
-        angle = str(cut.get("angle") or CUT_ANGLES[0]).format(a=a, b=b)
-        out = [f"Cut on action: <Picture 1> is the move already under way, seen by the previous camera; at once the "
-               f"picture cuts to a second camera {angle}, where the same motion carries straight on mid-movement, "
-               f"no reset and no pause; from the cut on it is one continuous {seconds}-second shot."]
-    if cut or cov.get("tail_people"):
-        # NO_RETURN_TO_START_V1 (Mac line L02 E04): units that open on the previous tail (a sword-at-throat bind)
-        # played their own move, then drifted back to Picture 1's tableau -- the fight looped to the same pose 4x
-        out.append("It ends on this move's own result and never drifts back to the pose of <Picture 1>.")
+        # NO_CUT_OPENING_V1 (reference-order A/B on real H3, Mac line L02 E04 VU-005..007, 2026-12-09): the old
+        # "Cut on action: ... at once the picture cuts to a second camera" sentence made H3 play a montage of the
+        # pictures -- ~0.7 s of the empty room still, the move against the identity sheets' grey studio backdrop
+        # (the "other room"), then a frozen copy of <Picture 1> to the end (the snap-back) -- whatever the picture
+        # order (b/c/d all did it).  Stating that the shot's first frame IS <Picture 1> and there is no cut kept every
+        # unit in the right room from frame 0 with the move on screen.  The successor still opens on the
+        # predecessor's motion frame (S6 motion tail), so the edit stays a cut on action.
+        out = [f"One continuous {seconds}-second shot starting on <Picture 1> as its very first frame: the motion "
+               f"already under way in <Picture 1> carries straight on from that frame, no cut and no other shot."]
     handoff = [label_of(c) for c in cov.get("handoff") or [] if c]
     shown = _names(handoff[:3] + (["the others"] if len(handoff) > 3 else []))
     if handoff:
@@ -2981,6 +3015,35 @@ def look_short(text: str, limit: int = 60) -> str:
             break
         out = nxt
     return out[:1].lower() + out[1:] if out[:2] != out[:2].upper() else out
+
+
+#: WRITTEN_RESULT_V1: the written result of an exchange is at most this long (a clause boundary); the sentence that
+#: carries it is at most RESULT_SENTENCE_MAX
+RESULT_MAX_CHARS = 200
+RESULT_SENTENCE_MAX = RESULT_MAX_CHARS + len("By the last frame: .")
+
+
+def result_sentence(result: str) -> str:
+    return _sentence(f"By the last frame: {result}") if result else ""
+
+
+def written_result(specs: list[dict[str, Any]]) -> str:
+    """WRITTEN_RESULT_V1: the English exit (the writer's 出=) of an exchange's last beat -- what the move leaves in
+    frame -- '' without one or when it only holds a pose."""
+    for spec in reversed(specs or []):
+        cont = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
+        text = _en(cont.get("exit_en")).rstrip(" .")
+        if text:
+            if re.match(r"^(?:The|A|An|His|Her|Their|Its|Both|Each|They|He|She)\b", text):
+                text = text[:1].lower() + text[1:]
+            return "" if _HELD_EXIT.search(text) else _clip_clause(text, RESULT_MAX_CHARS)
+        if cont.get("exit"):
+            return ""  # the last beat's exit has no English: nothing is guessed
+    return ""
+
+
+#: an exit that only holds still (continuity_plan.HELD_POSE in English) is no result
+_HELD_EXIT = re.compile(r"^(?:\w+\s+){0,4}(?:freezes|holds still|stays still|stops|stands still)$", re.I)
 
 
 def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -3069,6 +3132,11 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
         consequence.append(kind_consequence(impact[0], blob))
     if not consequence:
         consequence.append("each contact visibly shakes the body it meets")
+    # WRITTEN_RESULT_V1 (Mac lines L02 E04 VU-005/006/009/011 and L03 E03 VU-009, 2026-12-09): the writer's 出= (the
+    # sleeve hanging open, his back against the pillar, the thread wound three times round the blade, her lying on the
+    # wall top) never reached the exchange prompt -- H3 played the first contact, cut to a wide and fell back to
+    # <Picture 1>'s pose, and S7 kept that.  The last beat's written exit is the state the 4 s lands on.
+    result = written_result(specs)
     injury = ""
     if module is not None:
         try:
@@ -3178,7 +3246,9 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
 
     # (4) location
     setting = _setting_line(_en(v2e.get("setting")) or _en(((specs[0].get("space") or {}).get("location_en"))))
-    light = _light_line(english.get("space_weather_fact") or "")
+    # the room picture carries the light; the weather / palette words ("night, clear, cold blue-gray") only pulled H3
+    # toward a moonlit backdrop the still does not have (Mac line L02 E04 #552 lab, 2026-12-09)
+    light = "" if location_picture else _light_line(english.get("space_weather_fact") or "")
     # ROOM_FROM_STILL_V1 (Mac line L02 E04, 2026-12-09): every unit got the people-free still as its room picture, but
     # the text said "the same place and light as <Picture 1>" first -- Picture 1 is the previous unit's tail, so once
     # one unit drifted (VU-006/007: lantern-lit steps -> a bright moonlit tiled wall) every later unit inherited the
@@ -3195,6 +3265,8 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
     def compose(motion_text: str, cons: list[str], inj: str, notes: list[str], tight: bool = False,
                 tighter: bool = False, short_cam: bool = False) -> str:
         head = _sentence(motion_text.rstrip(".") + (", and " + ", and ".join(cons) if cons else ""))
+        if result:
+            head += " " + result_sentence(result)
         place = setting if not tight else setting.split(":", 1)[0] if ":" in setting else _clip_clause(setting, 90)
         location = f"Setting: {place}" + (f", {light}" if light and not tight else "") + (short_tail if tighter
                                                                                            else tail)
@@ -3209,6 +3281,8 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
     look_extra = sum(len(appearance.get(c, "")) + 2 for c in people if appearance.get(c)) if cov else 0
     limit = EXCHANGE_PROMPT_MAX + min(COVERAGE_CAMERA_MAX_EXTRA,
                                       max(0, len(camera) - len(legacy_camera)) + look_extra)
+    # WRITTEN_RESULT_V1: the cap grows by exactly the result sentence, so every other part is kept or cut as before
+    limit += len(result_sentence(result)) + 1 if result else 0
     # over 1200 characters: the injury words go first, then the extra consequences, then the costume / setting detail,
     # then the motion's later clauses (the move and its contact stay), then the redo notes
     text = compose(motion, consequence, injury, redo)
@@ -3236,6 +3310,10 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
         redo = kept
     if len(text) > limit and camera_short != camera:  # ACTION_COVERAGE_V1: the resolution / breath words go first
         text = compose(motion, [], "", redo, tight=True, tighter=True, short_cam=True)
+    if len(text) > limit and result:  # WRITTEN_RESULT_V1: the result sentence goes before any motion word does
+        limit -= len(result_sentence(result)) + 1
+        result = ""
+        text = compose(motion, [], "", redo, tight=True, tighter=True, short_cam=camera_short != camera)
     clipped = motion
     if len(text) > limit:  # the motion keeps its first clauses (the move and its contact)
         room = limit - (len(text) - len(motion)) - 1

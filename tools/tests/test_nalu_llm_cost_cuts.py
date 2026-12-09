@@ -290,6 +290,76 @@ class TickCostCutTests(unittest.TestCase):
         session = self.cp.read_json(self.cp.run_dir("E08") / "session.json")
         self.assertIsNone(self.cp.mechanical_step("E08", session, wait))
 
+    def test_s7_camera_and_audience_gate_orders_are_recorded_by_the_engine(self):
+        # S7_GATE_ORDERS_NEEDED (Mac lines L02 E04 / L03 E03, 2026-12-09): §5 default-terms S7 gates, exact order
+        import hashlib  # noqa: PLC0415
+        cand = self.runtime / "E08_final_candidate_9x16.mp4"
+        cand.write_bytes(b"cut")
+        sha = hashlib.sha256(b"cut").hexdigest()
+        needed = [{"gate_id": "FINAL-CUT-CAMERA-MOTION", "detectors": ["CAMERA_LOCKED_OFF_SHARE_BELOW_55PCT:0.5"],
+                   "media": [f"camera_motion={cand}"], "media_sha256": sha, "acceptable": True},
+                  {"gate_id": "FINAL-CUT-AUDIENCE-DETECTORS", "detectors": ["dialogue_coverage", "loudness"],
+                   "media": [f"loudness={cand}", f"dialogue_coverage={cand}"], "media_sha256": sha,
+                   "acceptable": True}]
+        s7 = {"status": "BLOCKED", "blockers": ["FINAL_CUT_CAMERA_MOTION_FAIL:CAMERA_LOCKED_OFF_SHARE_BELOW_55PCT:0.5",
+                                                "FINAL_CUT_AUDIENCE_DETECTORS_FAIL:{\"loudness\": \"FAIL\"}"],
+              "details": {"s7_gate_orders_needed": needed}}
+        self.waiting(stages={"S6": {"status": "PASS"}, "S7": s7})
+        orders = []
+        self._patch("record_default_order", lambda *a: orders.append(a) or {"status": "RECORDED", "seq": 9})
+        t = self.cp.tick(system=True)
+        self.assertEqual(t["reason"], "REMOTE_WAIT_MECHANICAL_RERUN", t)
+        self.assertEqual((self.resumed, self.reruns), ([], [("E08", "S7", "S7")]))
+        self.assertEqual([(o[1], o[2], o[3]) for o in orders],
+                         [(n["gate_id"], n["detectors"], n["media"]) for n in needed])
+
+    def test_s7_stop_of_a_direct_pipeline_run_is_answered_too(self):
+        # the producer starts S7 with nalu_pipeline.py run (no paid-run record): NO_RECORD used to wake Codex with
+        # "继续" for every S7 order (L03 E03: 5 S7 orders, all by Codex)
+        import hashlib  # noqa: PLC0415
+        cand = self.runtime / "E08_final_candidate_9x16.mp4"
+        cand.write_bytes(b"cut")
+        need = {"gate_id": "FINAL-CUT-CAMERA-MOTION", "detectors": ["CAMERA_UNSTABLE_UNITS:1"],
+                "media": [f"camera_motion={cand}", f"CAMERA_UNSTABLE_UNITS={cand}"],
+                "media_sha256": hashlib.sha256(b"cut").hexdigest(), "acceptable": True}
+        later = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 5))
+        s7 = {"status": "BLOCKED", "finished_at": later, "blockers": ["FINAL_CUT_CAMERA_MOTION_FAIL:CAMERA_UNSTABLE_UNITS:1"],
+              "details": {"s7_gate_orders_needed": [need]}}
+        self.waiting(stages={"S6": {"status": "PASS"}, "S7": s7}, record=False)
+        orders = []
+        self._patch("record_default_order", lambda *a: orders.append(a) or {"status": "RECORDED", "seq": 4})
+        t = self.cp.tick(system=True)
+        self.assertEqual(t["reason"], "REMOTE_WAIT_MECHANICAL_RERUN", t)
+        self.assertEqual((self.resumed, self.reruns), ([], [("E08", "S7", "S8")]))
+        self.assertEqual(orders[0][1:4], ("FINAL-CUT-CAMERA-MOTION", need["detectors"], need["media"]))
+        # an S7 row older than this producer turn is not ours to answer: the producer is woken as before
+        self.reruns.clear()
+        session = self.cp.read_json(self.cp.run_dir("E08") / "session.json")
+        old = dict(s7, finished_at="2020-01-01T00:00:00Z", blockers=["FINAL_CUT_CAMERA_MOTION_FAIL:other"])
+        (self.runtime / "runtime/pipeline_state/E08.json").write_text(json.dumps({"stages": {"S7": old}}))
+        self.assertIsNone(self.cp.direct_run_mechanical_step("E08", session))
+
+    def test_s7_final_release_order_and_its_refusals(self):
+        import hashlib  # noqa: PLC0415
+        cand = self.runtime / "E08_final_candidate_9x16.mp4"
+        cand.write_bytes(b"cut")
+        need = {"gate_id": "FINAL-RELEASE-DEFAULT-ACCEPTANCE", "media": [f"final={cand}"], "acceptable": True,
+                "detectors": ["final:FINAL_AUDIENCE_REVIEW_REJECTED"], "media_sha256": hashlib.sha256(b"cut").hexdigest()}
+        stop = ["FINAL_RELEASE_DEFAULT_ACCEPTANCE_ORDER_REQUIRED:final:FINAL_AUDIENCE_REVIEW_REJECTED"]
+        plan = self.cp.s7_gate_default_plan(stop, {"final_release_acceptance": {"order_needed": need}})
+        self.assertEqual(plan["orders"][0]["gate_id"], "FINAL-RELEASE-DEFAULT-ACCEPTANCE")
+        # never: an evidence gap, a candidate whose bytes moved, a missing entry, or another blocker in the stop
+        self.assertIsNone(self.cp.s7_gate_default_plan(stop, {"final_release_acceptance": {
+            "order_needed": {**need, "acceptable": False}}}))
+        self.assertIsNone(self.cp.s7_gate_default_plan(stop, {"final_release_acceptance": {
+            "order_needed": {**need, "media_sha256": "0" * 64}}}))
+        self.assertIsNone(self.cp.s7_gate_default_plan(["FINAL_CUT_CAMERA_MOTION_FAIL:X"], {}))
+        cam = {**need, "gate_id": "FINAL-CUT-CAMERA-MOTION", "media": [f"camera_motion={cand}"]}
+        self.assertIsNone(self.cp.s7_gate_default_plan(["FINAL_CUT_CAMERA_MOTION_FAIL:X", "FINAL_CANDIDATE_MISSING"],
+                                                       {"s7_gate_orders_needed": [cam]}))
+        self.assertIsNotNone(self.cp.s7_gate_default_plan(["FINAL_CUT_CAMERA_MOTION_FAIL:X"],
+                                                          {"s7_gate_orders_needed": [cam]}))
+
     def test_postgen_only_after_the_one_redo_and_never_for_other_blockers(self):
         clip = self.runtime / "VU-3.mp4"
         clip.write_bytes(b"x")
@@ -471,7 +541,10 @@ class TickCostCutTests(unittest.TestCase):
             (["S6.are:REVIEW_REQUIRED:action_role"],
              [{"kind": "action_role", "blockers": ["CONTRACT_INITIATOR_OR_TARGET_UNDECLARED"]}]),   # script gap
             (["S6.q1_own:REVIEW_REQUIRED:keyframe"], [{"kind": "keyframe"}]),                     # own keyframe
-            (["S6.q1_derived:REVIEW_REQUIRED:keyframe"], [{"kind": "video_q2"}]),                 # Q2: redo first
+            # an own keyframe's Q1 in the same stop as a Q2 verdict: the redo is the producer's call
+            (["S6.q2:REVIEW_REQUIRED:video_q2", "S6.q1_own:REVIEW_REQUIRED:keyframe"],
+             [{"kind": "video_q2"}, {"kind": "keyframe"}]),
+            (["S6.q2:REVIEW_REQUIRED:video_q2"], [{"kind": "identity"}]),                         # not a verdict re-run
         ]
         for n, (stop, rejects) in enumerate(cases):
             self._s6_review_stop(stop)
@@ -495,6 +568,25 @@ class TickCostCutTests(unittest.TestCase):
         t = self.cp.tick(system=True)
         self.assertEqual(t["reason"], "REMOTE_WAIT_RERUN_STARTED", t)
         self.assertEqual((self.resumed, self.reruns), ([], [("E08", "S6", "S6")]))
+
+    def test_q2_and_postgen_rejects_rerun_s6_and_the_next_wake_carries_the_verdict(self):
+        # REVIEW_VERDICT_RERUN (Mac lines L03 E03 / L02 E04, 2026-12-09): Codex was woken only to re-run S6 so the
+        # engine reads the verdict; the tick re-runs, and if that re-run still needs the producer the wake-up says why
+        for n, (stop, kind) in enumerate(((["S6.q2:REVIEW_REQUIRED:video_q2"], "video_q2"),
+                                          (["S6.qa:REVIEW_REQUIRED:post_gen_plot"], "post_gen_plot"))):
+            self.resumed.clear()
+            self.reruns.clear()
+            self.waiting(stage="S6", record=False)
+            self._s6_review_stop(stop)
+            self._patch("record_default_order", lambda *a: self.fail("no order may be recorded"))
+            self._subthread(status="DONE", all_pass=False, rerun=["S6", "S8"], id=f"E08-v{n}", results=[
+                {"request": f"/r/E08-{kind}-1_request.json", "kind": kind, "status": "REJECT",
+                 "rejects": [{"item": "E08-VU-004", "defects": ["STATE_HANDOFF_INCOMPLETE"]}]}])
+            t = self.cp.tick(system=True)
+            self.assertEqual(t["reason"], "REMOTE_WAIT_RERUN_STARTED", (kind, t))
+            self.assertEqual((self.resumed, self.reruns), ([], [("E08", "S6", "S8")]))
+            msg = self.cp.wake_message("E08", {"reason": "S6_BLOCKED", "reruns": 1, "record": {}})
+            self.assertIn("E08-VU-004（STATE_HANDOFF_INCOMPLETE）", msg)
 
     def test_screenplay_twins_translated_before_the_writer_is_resumed(self):
         self.start('缺英文\nNALU_STATUS: {"episode":"E08","state":"BLOCKED","stage":"S1"}')

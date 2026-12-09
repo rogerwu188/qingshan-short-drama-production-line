@@ -1626,6 +1626,10 @@ def mechanical_plan(episode: str, stage: str) -> dict[str, Any] | None:
     if all(h3):
         requests = sorted({m.group(1) for m in h3 if m})
         return {"kind": "H3_ENGLISH_CONTRACTS", "requests": requests, "blockers": blockers}
+    if stage == "S7":
+        gate_plan = s7_gate_default_plan(blockers, details)
+        if gate_plan is not None:
+            return gate_plan
     if stage == "S7" and set(blockers) == {"RELEASE_AUDIO_LEVELLING_FAILED"}:
         look = details.get("release_audio_loudness_acceptance_lookup") or {}
         failing = [str(f) for f in look.get("failing") or [] if str(f)]
@@ -1662,7 +1666,8 @@ def mechanical_plan(episode: str, stage: str) -> dict[str, Any] | None:
 # bullets of §5 name no redo step, and the engine names the exact detectors, so the tick records the same order.
 # Never: an integrity blocker (KEYFRAME_MISSING / KEYFRAME_CHANGED_SINCE_REVIEW), a script gap
 # (CONTRACT_INITIATOR_OR_TARGET_UNDECLARED), a gate the engine marks not acceptable, an own keyframe's Q1 (S5 /
-# S6.q1_own: a redo is the producer's call), video Q2, post_gen_plot, identity -- those still wake Codex.
+# S6.q1_own: a redo is the producer's call), identity -- those still wake Codex.  A video Q2 / post_gen_plot REJECT
+# is only re-run by the tick so the engine reads the verdict (REVIEW_VERDICT_RERUN below); its decision still wakes Codex.
 START_FRAME_GATE_ID = "START-FRAME-SEMANTIC-EVIDENCE"
 ACTION_ROLE_GATE_ID = "ACTION-ROLE-EVIDENCE"
 START_FRAME_NEVER = ("KEYFRAME_MISSING", "KEYFRAME_CHANGED_SINCE_REVIEW")
@@ -1670,8 +1675,13 @@ ACTION_ROLE_NEVER = START_FRAME_NEVER + ("CONTRACT_INITIATOR_OR_TARGET_UNDECLARE
 SFE_STOP_RE = re.compile(r"^S6\.sfe_derived:START_FRAME_EVIDENCE_NOT_PASS:")   # not sfe_own: a redo is possible
 Q1_DERIVED_STOP_RE = re.compile(r"^S6\.q1_derived:NOT_ADMITTED:")
 #: the S6 review stops the tick may answer for the producer once the reviewer sub-thread has judged them
-AUTO_REVIEW_STOP_RE = re.compile(r"^S6\.(?:are|q1_derived|sfe_derived):REVIEW_REQUIRED:")
-AUTO_REVIEW_KINDS = ("action_role", "keyframe", "start_frame")
+#: REVIEW_VERDICT_RERUN (Mac lines L03 E03 / L02 E04, 2026-12-09): a post_gen_plot / video_q2 REJECT woke Codex 8 times
+#: in L03 E03 (~6.5 cr) only to re-run S6 so the engine reads the verdict -- the engine itself applies the §5 terms on
+#: that re-run (q2_auto_redo within its cap, ENGINE_DEFAULT_ACCEPTANCE of content-only post-gen failures, or a stop
+#: naming postgen_orders_needed / the units still owing a decision).  The tick re-runs; whatever that re-run stops on
+#: still wakes the producer (a redo-or-accept choice is never made here).
+AUTO_REVIEW_STOP_RE = re.compile(r"^S6\.(?:are|q1_derived|sfe_derived|qa|q2):REVIEW_REQUIRED:")
+AUTO_REVIEW_KINDS = ("action_role", "keyframe", "start_frame", "post_gen_plot", "video_q2")
 
 
 def blocker_detectors(unit_id: str, blockers: list[str]) -> list[str]:
@@ -1739,6 +1749,52 @@ def review_default_plan(blockers: list[str], details: dict[str, Any]) -> dict[st
     return None
 
 
+# S7_GATE_ORDERS_NEEDED (Mac lines L02 E04 / L03 E03, 2026-12-09): the S7 camera-motion gate, the final-cut audience
+# detectors and the final-release default acceptance are §5 default-terms orders with no redo and no judgement (the
+# fix round already ran before the release order is asked for), yet each woke Codex: L02 E04 ~8 cr over six turns,
+# two of them re-recording an order with the wrong detector names / media key.  The engine now names the exact order
+# (``details.s7_gate_orders_needed`` / ``details.final_release_acceptance.order_needed``); the tick records it bound
+# to the candidate's current sha and re-runs S7.  Never: a metrics / evidence gap (``acceptable`` false), a candidate
+# whose bytes moved since the stop, or any other blocker in the same stop.
+S7_GATE_STOPS = {"FINAL_CUT_CAMERA_MOTION_FAIL:": "FINAL-CUT-CAMERA-MOTION",
+                 "FINAL_CUT_AUDIENCE_DETECTORS_FAIL:": "FINAL-CUT-AUDIENCE-DETECTORS"}
+FINAL_RELEASE_STOP = "FINAL_RELEASE_DEFAULT_ACCEPTANCE_ORDER_REQUIRED:"
+
+
+def _order_needed_ok(n: Any) -> bool:
+    return (isinstance(n, dict) and n.get("acceptable") is True and bool(n.get("gate_id"))
+            and bool(n.get("detectors")) and bool(n.get("media")) and bool(n.get("media_sha256"))
+            and all(_media_ok(str(m), n["media_sha256"]) for m in n["media"]))
+
+
+def s7_gate_default_plan(blockers: list[str], details: dict[str, Any]) -> dict[str, Any] | None:
+    """The S7 stop is only on §5 default-terms gates the engine named an exact order for: the orders, else None."""
+    if not blockers:
+        return None
+    if len(blockers) == 1 and blockers[0].startswith(FINAL_RELEASE_STOP):
+        release = details.get("final_release_acceptance") if isinstance(details.get("final_release_acceptance"),
+                                                                            dict) else {}
+        needed = [release.get("order_needed")]
+        what = "S7 二次终审后成片仍有 FAIL（" + ", ".join(str(d) for d in (needed[0] or {}).get("detectors") or [])[:400]
+        what += "）；终审修复轮已用过，按 §5 / §7 默认接受放行（引擎代记）"
+    else:
+        gates = []
+        for b in blockers:
+            gate = next((g for prefix, g in S7_GATE_STOPS.items() if b.startswith(prefix)), None)
+            if gate is None:
+                return None
+            gates.append(gate)
+        by_gate = {str(n.get("gate_id")): n for n in details.get("s7_gate_orders_needed") or [] if isinstance(n, dict)}
+        needed = [by_gate.get(g) for g in gates]
+        what = "S7 成片门禁 FAIL（" + "; ".join(f"{g}: {', '.join(str(d) for d in (n or {}).get('detectors') or [])}"
+                                            for g, n in zip(gates, needed))[:500] + "）；无法靠重做解决，按 §5 默认接受（引擎代记）"
+    if not needed or not all(_order_needed_ok(n) for n in needed):
+        return None
+    return {"kind": "S7_GATE_DEFAULTS", "blockers": blockers, "orders": [
+        {"gate_id": str(n["gate_id"]), "detectors": [str(d) for d in n["detectors"]],
+         "media": [str(m) for m in n["media"]], "context": what} for n in needed]}
+
+
 def action_role_default_order(result: dict[str, Any]) -> dict[str, Any] | None:
     """A judged action_role REJECT: the §5 ACTION-ROLE-EVIDENCE order for its failing receipts (from the submission's
     own materialisation), or None when one of them may not be accepted (the producer decides)."""
@@ -1770,6 +1826,22 @@ def action_role_default_order(result: dict[str, Any]) -> dict[str, Any] | None:
             "context": "S6 动作归属证据 FAIL（" + "; ".join(
                 f"{r.get('unit_id')}: {', '.join(str(b) for b in r.get('blockers') or [])}" for r in rows)[:500]
                        + "）；审核子线程如实判 REJECT，按 §5 默认接受（引擎代记）"}
+
+
+VERDICT_RERUN_KINDS = ("post_gen_plot", "video_q2")
+
+
+def review_verdict_text(st: dict[str, Any]) -> str:
+    """The reviewer sub-thread's verdict lines (review_subthread.summary_message without its closing instruction)."""
+    lines = ["审核子线程已答完（答案已提交）；心跳已重跑该阶段让引擎读取结论，下面是审核结论："]
+    for r in st.get("results") or []:
+        if not isinstance(r, dict):
+            continue
+        rejects = [x for x in r.get("rejects") or [] if isinstance(x, dict)]
+        lines.append(f"- {Path(str(r.get('request') or '')).name}：{r.get('status')}"
+                     + ("；REJECT：" + "；".join(f"{x.get('item')}（{', '.join(str(d) for d in x.get('defects') or [])}）"
+                                                for x in rejects) if rejects else ""))
+    return "\n".join(lines)[:2000]
 
 
 def review_reject_step(ep: str, session: dict[str, Any], st: dict[str, Any]) -> dict[str, Any] | None:
@@ -1814,6 +1886,9 @@ def review_reject_step(ep: str, session: dict[str, Any], st: dict[str, Any]) -> 
     rw = session.get("remote_wait") if isinstance(session.get("remote_wait"), dict) else {}
     rw.update(key=session.get("log"), reruns=int(rw.get("reruns") or 0) + 1, last_rerun_at=time.time())
     session["remote_wait"] = rw
+    if any(r.get("kind") in VERDICT_RERUN_KINDS for r in rejects):
+        # REVIEW_VERDICT_RERUN: if the re-run still needs the producer, its wake-up carries what the reviewer found
+        session["review_verdict_note"] = {"key": session.get("log"), "text": review_verdict_text(st)}
     write_json(run_dir(ep) / "session.json", session)
     kinds = ",".join(sorted({str(r.get("kind")) for r in rejects}))
     what = (("默认接受订单 " + "；".join(recorded) + " 由引擎代记，") if recorded else "") + f"REJECT 种类 {kinds}"
@@ -1859,6 +1934,22 @@ def mechanical_step(ep: str, session: dict[str, Any], wait: dict[str, Any]) -> d
     note(f"{ep} {stage} 机械停点由心跳处理（不唤醒 Codex）：{what}，重跑 {frm}..{until}")
     log_heartbeat_handled(ep, f"MECHANICAL:{plan['kind']}", stage=stage, rerun=[frm, until])
     return {"action": "MECHANICAL_RERUN", "kind": plan["kind"], "what": what, "from": frm, "until": until}
+
+
+def direct_run_mechanical_step(ep: str, session: dict[str, Any]) -> dict[str, Any] | None:
+    """S7_GATE_ORDERS_NEEDED (Mac lines L02 E04 / L03 E03, 2026-12-09): the producer starts S7 with
+    ``nalu_pipeline.py run --from S7 --until S8`` (contract §4), which leaves no paid-run record, so an S7 stop
+    always came back as NO_RECORD and woke Codex with "继续" -- the S7 mechanical answers (loudness, camera, audience,
+    final release) were never reached (L03 E03: 0 of 5 S7 orders recorded by the tick).  When no run is in flight
+    (tick_decision checked) and S7 stopped BLOCKED during this producer turn, the same mechanical step runs with the
+    range S7..S8.  None = wake the producer as before."""
+    row = _stage_row(ep, "S7")
+    since, finished = _epoch(session.get("started_at")), _epoch(row.get("finished_at"))
+    if row.get("status") != "BLOCKED" or since is None or finished is None or finished < since:
+        return None
+    if _stage_row(ep, "S8").get("status") in ("PASS", "SKIPPED_ALREADY_PASS"):
+        return None
+    return mechanical_step(ep, session, {"action": "RESUME", "record": {"stage": "S7", "from": "S7", "until": "S8"}})
 
 
 # ------------------------------------------------------------------------------- review sub-thread (item 3)
@@ -1999,6 +2090,10 @@ def wake_message(ep: str, wait: dict[str, Any]) -> str:
                      f"完整日志 {rec.get('log')}（只用 `tail -n 40` 或 `rg` 取需要的行，不要整份读）。")
     if wait.get("output_tail"):
         lines.append("心跳重跑的输出末尾：\n" + "\n".join(wait["output_tail"]))
+    session = read_json(run_dir(ep) / "session.json")
+    verdict = session.get("review_verdict_note") if isinstance(session.get("review_verdict_note"), dict) else {}
+    if verdict.get("text") and verdict.get("key") == session.get("log"):   # REVIEW_VERDICT_RERUN, this turn only
+        lines.append(str(verdict["text"]))
     lines.append(f"先跑一次 `./lines/nalu/runtime/tools/paid_stage.sh --status {ep}`（不要 ps/pgrep/sleep），然后按合同继续。")
     return "\n".join(lines)
 
@@ -2940,6 +3035,14 @@ def tick(system: bool = False) -> dict[str, Any]:
                     return res
                 if hand is not None:   # the final reviewer submitted: the producer continues S7
                     wait = {**wait, "message": hand["message"]}
+            elif wait["action"] == "NO_RECORD":
+                # an S7 stop of a run the producer started directly (no paid-run record): its §5 answer, if fixed
+                mech = direct_run_mechanical_step(ep, read_json(d / "session.json"))
+                if mech is not None:
+                    res["mechanical"] = mech
+                    did.append(f"mechanical:{mech['kind']}:{mech['from']}..{mech['until']}")
+                    res["reason"] = "REMOTE_WAIT_MECHANICAL_RERUN"
+                    return res
             out = resume(ep, wait.get("message") or ("继续" if wait["action"] == "NO_RECORD"
                                                      else wake_message(ep, wait)))
             did.append(f"resume_waiting_remote:{wait['action']}:{out.get('status')}")

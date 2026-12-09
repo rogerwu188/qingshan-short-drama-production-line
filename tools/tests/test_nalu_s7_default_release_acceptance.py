@@ -46,6 +46,16 @@ class DefaultReleaseAcceptanceTest(unittest.TestCase):
         self.assertEqual(out["failing"], EXPECTED)
         self.assertTrue(out["blockers"][0].startswith("FINAL_RELEASE_DEFAULT_ACCEPTANCE_ORDER_REQUIRED:"))
 
+    def test_no_order_names_the_exact_order_for_the_heartbeat(self):
+        # S7_GATE_ORDERS_NEEDED (2026-12-09): codex_production records exactly this order (no Codex wake-up)
+        with tempfile.TemporaryDirectory() as d:
+            ctx, sha = self.ctx(Path(d))
+            with mock.patch.object(npl._rga, "_orders", return_value=[]):
+                out = npl.s7_default_release_acceptance(ctx, QA, True)
+        self.assertEqual(out["order_needed"], {"gate_id": "FINAL-RELEASE-DEFAULT-ACCEPTANCE", "detectors": EXPECTED,
+                                               "media": [f"final={ctx.p.final_candidate}"], "media_sha256": sha,
+                                               "acceptable": True})
+
     def test_bound_order_releases_and_keeps_fail(self):
         with tempfile.TemporaryDirectory() as d:
             ctx, sha = self.ctx(Path(d))
@@ -115,3 +125,64 @@ class DefaultReleaseAcceptanceTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CameraGateOrderNeededTest(unittest.TestCase):
+    """S7_GATE_ORDERS_NEEDED (Mac lines L02 E04 / L03 E03, 2026-12-09): a camera-motion FAIL without an order names the
+    exact §5 order (detectors = the gate's own failures, media camera_motion=<candidate>, bound sha); a metrics gap is
+    an evidence problem and is marked not acceptable."""
+
+    def run_gate(self, summary: dict, exit_code: int = 0) -> dict:
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            cand = tmp / "E01_final_candidate_9x16.mp4"
+            cand.write_bytes(b"cut")
+            project = tmp / "project.json"
+            project.write_text(json.dumps({"timeline": {"videoTracks": [{"clips": [
+                {"source": str(tmp / "VU-001.mp4"), "metadata": {"source_id": "E01-VU-001"}}]}]}}))
+
+            def run(argv, name=None, **_kw):
+                out = Path(str(argv[argv.index("--out") + 1]))
+                out.write_text(json.dumps({"summary": summary}))
+                return {"name": name, "exit_code": exit_code}
+
+            ctx = SimpleNamespace(episode="E01", run=run, max_parallel=1,
+                                  p=SimpleNamespace(agentcut_project=project, assembly=tmp, preprod=tmp,
+                                                    contract=tmp / "contract.json", final_candidate=cand),
+                                  authority={"orders_path": str(tmp / "orders.json"), "line_owner_id": "owner"})
+            res = SimpleNamespace(details={"commands": {}}, receipts=[])
+            with mock.patch.object(npl._rga, "_orders", return_value=[]):
+                step = npl.s7_camera_motion_gate(ctx, res)
+            return {"step": step, "cand": str(cand), "sha": hashlib.sha256(b"cut").hexdigest()}
+
+    def test_fail_names_the_order(self):
+        out = self.run_gate({"locked_off_share": 0.5, "targets": {"locked_off_share_min": 0.55},
+                             "unstable_reversal_ge_1_per_s": 0})
+        need = out["step"]["order_needed"]
+        self.assertEqual(need, {"gate_id": "FINAL-CUT-CAMERA-MOTION",
+                                "detectors": ["CAMERA_LOCKED_OFF_SHARE_BELOW_55PCT:0.5"],
+                                "media": [f"camera_motion={out['cand']}",
+                                          f"CAMERA_LOCKED_OFF_SHARE_BELOW_55PCT={out['cand']}"],
+                                "media_sha256": out["sha"],
+                                "acceptable": True})
+
+    def test_metrics_gap_is_not_acceptable(self):
+        out = self.run_gate({}, exit_code=1)
+        self.assertFalse(out["step"]["order_needed"]["acceptable"])
+
+
+class AudienceOrderNeededTest(unittest.TestCase):
+    def test_measured_detector_fails_name_the_order(self):
+        gate = {"failures": ["loudness:FAIL:WINDOW_LUFS", "dialogue_coverage:FAIL"],
+                "detectors": {"loudness": "FAIL", "dialogue_coverage": "FAIL", "hook": "PASS"}}
+        failing = npl._rga.failing_detectors(gate)
+        need = npl.s7_audience_order_needed(gate, failing, Path("/c.mp4"), "ab" * 32)
+        self.assertEqual(need["detectors"], ["dialogue_coverage", "loudness"])
+        self.assertEqual(need["media"], ["loudness=/c.mp4", "dialogue_coverage=/c.mp4"])
+        self.assertTrue(need["acceptable"])
+
+    def test_evidence_problems_are_not_acceptable(self):
+        for gate in ({"failures": ["AUDIENCE_DETECTOR_REPORT_STALE_MEDIA_SHA"], "detectors": {}},
+                     {"failures": ["loudness:FAIL", "hook:MISSING"], "detectors": {"loudness": "FAIL"}}):
+            need = npl.s7_audience_order_needed(gate, npl._rga.failing_detectors(gate), Path("/c.mp4"), "ab" * 32)
+            self.assertFalse(need["acceptable"], gate)

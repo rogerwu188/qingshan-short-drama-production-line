@@ -189,7 +189,9 @@ class ExchangePrompt(unittest.TestCase):
         # the whole written motion stays: the coverage words grow the cap by their own length only
         self.assertIn("Crusher goes limp on the tabletop and stops moving", text)
         self.assertEqual(extra["movement_exchange"]["coverage"]["pair"], [RAUL, CRU])
-        self.assertLessEqual(len(text), hc.EXCHANGE_PROMPT_MAX + hc.COVERAGE_CAMERA_MAX_EXTRA)
+        # + the written result sentence (WRITTEN_RESULT_V1, the cap grows by exactly that)
+        self.assertLessEqual(len(text), hc.EXCHANGE_PROMPT_MAX + hc.COVERAGE_CAMERA_MAX_EXTRA
+                             + hc.RESULT_SENTENCE_MAX + 1)
         self.assertIn("the walls, furniture and light of <Picture 4> without its people", text)
 
     def test_a_row_planned_before_the_coverage_pass_keeps_the_old_camera(self):
@@ -198,7 +200,8 @@ class ExchangePrompt(unittest.TestCase):
             text, _ = hc.render_exchange(unit, {"unit_id": "E02-VU-005"}, english)
         self.assertIn("handheld camera at medium close-up that follows their weight", text)
         self.assertNotIn("two-shot", text)
-        self.assertLessEqual(len(text), hc.EXCHANGE_PROMPT_MAX)
+        # + the written result sentence (WRITTEN_RESULT_V1, the cap grows by exactly that)
+        self.assertLessEqual(len(text), hc.EXCHANGE_PROMPT_MAX + hc.RESULT_SENTENCE_MAX + 1)
 
 
 class DialogueChunkIdentity(unittest.TestCase):

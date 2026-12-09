@@ -51,6 +51,32 @@ def rel(path: Path) -> str:
 
 
 MONOLOGUE_REUSE_MODE = "MONOLOGUE_SAME_SETUP_KEYFRAME_REUSE"
+PLANNED_SNAPSHOT_DIR = "keyframe_prompt_batch_planned"   # = episode_prompt_batch_gate.PLANNED_SNAPSHOT_DIR
+
+
+def snapshot_planned_keyframe_prompts(manifest_path: Path, rows: list) -> int:
+    """INCREMENTAL_KEYFRAME_FINALIZATION (Mac line L03 E03, 2026-12-09): keep the registered keyframe prompt bytes
+    as ``<batch dir>/keyframe_prompt_batch_planned/<sha256>.txt``.  The prompt file itself is re-materialised in place
+    later (Q1 redo revision, own keyframe); the incremental review then diffs against this copy instead of forcing a
+    whole-batch re-review.  Content-addressed, write-once; never raises.  Returns the number written."""
+    written = 0
+    for row in rows:
+        ref = row.get("keyframe_prompt") or {}
+        digest = str(ref.get("sha256") or "")
+        src = Path(str(ref.get("path") or ""))
+        src = src if src.is_absolute() else ENGINE / src
+        dst = manifest_path.parent / PLANNED_SNAPSHOT_DIR / f"{digest}.txt"
+        try:
+            if not digest or dst.is_file() or not src.is_file() or sha(src) != digest:
+                continue
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            tmp = dst.with_suffix(".part")
+            tmp.write_bytes(src.read_bytes())
+            tmp.replace(dst)
+            written += 1
+        except OSError:
+            continue
+    return written
 
 
 def monologue_reuse_sources(keyframe_manifest_path: Path) -> dict:
@@ -222,6 +248,7 @@ def main() -> int:
                 "planned_prompts_index_sha256": sha(pre / f"{ep}_GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.planned_prompts.json"),
                 "rows": rows}
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    snapshot_planned_keyframe_prompts(manifest_path, rows)
 
     # A registration is per-episode runtime state, so it is written under the runtime root, which
     # tools/episode_prompt_batch_gate.py also reads first.  Writing it into the engine clone left a

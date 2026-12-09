@@ -149,11 +149,13 @@ class Prompt(unittest.TestCase):
         for row in [r for r in rows() if r.get(hc.EXCHANGE_FIELD)]:
             text, receipt = self.render(short(row["shot_ids"]))
             # ACTION_COVERAGE_V1: the cap grows by the coverage camera words only
-            self.assertLessEqual(len(text), hc.EXCHANGE_PROMPT_MAX + hc.COVERAGE_CAMERA_MAX_EXTRA, row["shot_ids"])
+            self.assertLessEqual(len(text), hc.EXCHANGE_PROMPT_MAX + hc.COVERAGE_CAMERA_MAX_EXTRA
+                                 + hc.RESULT_SENTENCE_MAX + 1, row["shot_ids"])  # + the written result (WRITTEN_RESULT_V1)
             self.assertEqual(receipt["scene_chunk_coverage"]["status"], "PASS")
             parts = text.split("\n")
             self.assertTrue(parts[1].startswith(("One continuous 4-second shot starting on <Picture 1>.",
-                                                 "Cut on action: <Picture 1> is the move already under way")))
+                                                 "One continuous 4-second shot starting on <Picture 1> as its very "
+                                                 "first frame")))
             self.assertIn("Medium-wide two-shot, ", parts[1])  # ACTION_COVERAGE_V1: both fighters in one frame
             self.assertTrue(parts[-2].startswith("Setting: "))
             self.assertTrue(parts[-1].startswith("Sound: ") and parts[-1].endswith("no slow motion."))
@@ -320,3 +322,51 @@ class L03FaceCapAndMoves(unittest.TestCase):
         self.assertEqual(len(re.findall(r"\(face from <Picture \d+>\)", text)), 3)
         self.assertIn("stay in the background", text)
         self.assertLessEqual(max(int(n) for n in re.findall(r"<Picture (\d+)>", text)), hc.MAX_PICTURES)
+
+
+class WrittenResult(unittest.TestCase):
+    """WRITTEN_RESULT_V1 (Mac lines L02 E04 VU-005/006/009/011, L03 E03 VU-009, 2026-12-09): the writer's 出= of an
+    exchange is the state the 4 s lands on; H3 used to play the first contact and fall back to <Picture 1>'s pose."""
+
+    def render(self, key, mutate=None):
+        row = next(r for r in rows() if short(r["shot_ids"]) == key)
+        unit, english = exchange_unit(row)
+        if mutate:
+            mutate(unit)
+        return hc.render_unit(unit, {"unit_id": "E02-VU-X"}, english, [])[0]
+
+    def test_the_last_beats_exit_ends_the_motion_line(self):
+        first = self.render(["13"]).split("\n")[0]
+        self.assertIn(". By the last frame: Su Changjin is retreating to the base of the wall", first)
+        # the LAST beat's exit, an article lower-cased after the colon; a beat without English guesses nothing
+        specs = [{"continuity": {"exit_en": "The fan lies on the step."}},
+                 {"continuity": {"exit_en": "His back hits the pillar and dust falls."}}]
+        self.assertEqual(hc.written_result(specs), "his back hits the pillar and dust falls")
+        self.assertEqual(hc.result_sentence(hc.written_result(specs[:1])), "By the last frame: the fan lies on the step.")
+        self.assertEqual(hc.written_result([{"continuity": {"exit": "他后背撞在红木柱上"}}]), "")
+
+    def test_no_written_exit_no_sentence(self):
+        self.assertNotIn("By the last frame", self.render(["08", "09"]))  # the bind exchange has no 出=
+
+        def held(unit):
+            unit["ordered_prompt_specs"][-1].setdefault("continuity", {})["exit_en"] = "Su Changjin freezes"
+        self.assertNotIn("By the last frame", self.render(["13"], held))
+
+    def test_the_result_goes_before_any_motion_word(self):
+        def tight(unit):
+            spec = unit["ordered_prompt_specs"][-1]
+            spec["action"]["performance"] = {"business_en": "Su Changjin " + ", ".join(
+                f"steps through guard number {i} and turns her fan edge" for i in range(40))}
+        text = self.render(["13"], tight)
+        self.assertNotIn("By the last frame", text)  # dropped before the motion is clipped
+        self.assertIn("guard number 0", text)
+
+    def test_wrapping_thread_is_not_a_throw(self):
+        kinds = cont_kinds("苏长今扇柄一旋，银丝从扇骨里甩出，一圈圈锁住陆惊野的剑身。")
+        self.assertNotIn("thrown", kinds)
+        self.assertIn("thrown", cont_kinds("她甩出飞刀，钉进门框。"))
+
+
+def cont_kinds(text: str) -> list:
+    import action_kinds  # noqa: PLC0415
+    return action_kinds.classify(text, fight=True)

@@ -60,8 +60,12 @@ class Prompt(unittest.TestCase):
             plain, _ = hc.render_unit(plain_unit, {"unit_id": "E02-VU-X"}, plain_english, [])
         lines = text.split("\n")
         self.assertEqual(lines[0], plain.split("\n")[0])  # the written motion first, byte for byte
-        self.assertTrue(lines[1].startswith("Cut on action: <Picture 1> is the move already under way"))
-        self.assertIn("second camera low and close beside Su Changjin", lines[1])
+        # NO_CUT_OPENING_V1 (real-H3 A/B, Mac line L02 E04 2026-12-09): a "cuts to a second camera" sentence made H3
+        # play a montage (room still -> grey sheet backdrop -> frozen Picture 1); the shot now opens ON <Picture 1>
+        self.assertTrue(lines[1].startswith("One continuous 4-second shot starting on <Picture 1> as its very first "
+                                            "frame: the motion already under way in <Picture 1> carries straight on"))
+        self.assertIn("no cut and no other shot", lines[1])
+        self.assertNotRegex(text, r"(?i)\bcuts? to\b|second camera")
         self.assertIn("Screen direction for the whole fight", lines[1])  # the 180-degree line stays
         self.assertNotRegex(text, r"(?i)\bthen\b")
         self.assertLessEqual(len(text), hc.EXCHANGE_PROMPT_MAX + hc.COVERAGE_CAMERA_MAX_EXTRA)
@@ -79,7 +83,7 @@ class Prompt(unittest.TestCase):
         self.assertTrue(vpc.is_exchange_text(text))
         self.assertTrue(all(h in text for h in pbq.EXCHANGE_REQUIRED))
         seconds = int(round(float(unit.get("duration_seconds") or 4)))
-        self.assertIn(f"one continuous {seconds}-second shot", text)
+        self.assertIn(f"One continuous {seconds}-second shot", text)
         import re  # noqa: PLC0415
         self.assertTrue(re.search(r"\(face from <Picture \d+>[;)]", "Crusher (face from <Picture 2>; broad jaw, bald head) in"))
 
