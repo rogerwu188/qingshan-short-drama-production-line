@@ -210,6 +210,16 @@ def compile_receipt(source_id: str) -> dict[str, Any] | None:
     return COMPILE_RECEIPTS.get(str(source_id))
 
 
+#: MOVEMENT_EXCHANGE_V1 prompt parts (the same three prompt_batch_qa.EXCHANGE_REQUIRED checks)
+EXCHANGE_SECTION_MARKERS = ("starting on <Picture 1>", "\nSetting: ", "\nSound: ")
+
+
+def is_exchange_text(text: str) -> bool:
+    """A MOVEMENT_EXCHANGE_V1 prompt: its second line opens the one continuous shot on <Picture 1>."""
+    lines = str(text or "").split("\n")
+    return len(lines) > 1 and lines[1].startswith("One continuous ") and "starting on <Picture 1>" in lines[1]
+
+
 def validate_model_prompt_for_model(
     text: str,
     *,
@@ -223,6 +233,9 @@ def validate_model_prompt_for_model(
         ("【任务】", "【锚点】", "【时间轴】", "【摄影】", "【声音】", "【限制】")
         if family == "seedance2"
         # DIRECTOR_PROMPT_V2 (opt-in, tools/h3_director_prompt_v2.py): the same promise in its own sections
+        # MOVEMENT_EXCHANGE_V1 (tools/h3_scene_chunk.render_exchange): the <=1200-character single-exchange prompt
+        # in its fixed order (Mac line L02 E03: S6 refused it against the director-V2 section headings)
+        else EXCHANGE_SECTION_MARKERS if is_exchange_text(text)
         # OFFICIAL_REF_V1 (tools/h3_official_ref_prompt.py): a V2 unit in MiniMax's six official sections
         else OFFICIAL_REF_SECTION_MARKERS if is_official_ref_text(text)
         else DIRECTOR_V2_SECTION_MARKERS if (is_director_prompt_v2(unit) if unit is not None
