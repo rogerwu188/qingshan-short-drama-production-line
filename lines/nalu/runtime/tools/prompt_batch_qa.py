@@ -622,7 +622,8 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
             # a carded creature takes one of the 3 named slots (CREATURE_PLATE_V1 face_cap): Mac line L01 E02 VU-002,
             # three disciples + the beast, 2 faces + the creature picture failed "3 cast, 2 faces"
             creature_slots = len(re.findall(r"^[^\n(]+\(from <Picture \d+>\): one single creature", vp_text, flags=re.M))
-            expected = min(cast_n, _CHUNK_MAX_PEOPLE - creature_slots) if chunked else cast_n
+            # CREATURE_FACE_SLOT_V1: start + 3 faces + the creature fit the 5 pictures -- the card no longer costs a face
+            expected = min(cast_n, _CHUNK_MAX_PEOPLE, _CHUNK_MAX_PICTURES - 1 - creature_slots) if chunked else cast_n
             faced = len(re.findall(identity_lines, vp_text, flags=re.M))
             pictures = {int(n) for n in re.findall(r"<Picture (\d+)>", vp_text)}
             over = chunked and (faced > _CHUNK_MAX_PEOPLE or max(pictures or {0}) > _CHUNK_MAX_PICTURES)

@@ -1025,7 +1025,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/prompt_batch_qa.py",
-      "sha256": "ff7edfb515e968efaa568db4731f86bfeadfc6a0dbe6c38b983b69d4025eed59"
+      "sha256": "9f086d444064f248cc7b000b62bf5558fa77b44bb2f8cd632d624c5cbd347468"
     },
     {
       "path": "lines/nalu/runtime/tools/prompt_batch_register.py",
@@ -5609,7 +5609,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "5e1aba46f1919930644e3a46d2934806a06a2cb7565126fb425cecfe4586046d"
+      "sha256": "aa214cb31fed8374b67e7a45929fe1504977b054a0f4475a59344421dced36c6"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -8141,7 +8141,7 @@
     },
     {
       "path": "tools/tests/test_creature_plate_slot.py",
-      "sha256": "2b8944ae523c73cb5de7087e9ac38723ee6782d47790dd06e71474f15bc5b198"
+      "sha256": "18f6df6eea963aebaaa5af354b6c8ac7986c2b8b0614305a927048d62856c953"
     },
     {
       "path": "tools/tests/test_credit_window_isolation.py",
@@ -9169,7 +9169,7 @@
     },
     {
       "path": "tools/tests/test_long_take_fight.py",
-      "sha256": "cbc73a6b833fc02873b3b17bda7d73dedbfdf978a8c9b00a46c77004db74b9c3"
+      "sha256": "e13a7c865532786f3733c176ae8fa177b8be4b9ff0250c7db3bf9de7322dd96c"
     },
     {
       "path": "tools/tests/test_long_take_score_gate.py",

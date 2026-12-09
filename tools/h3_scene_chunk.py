@@ -1269,9 +1269,18 @@ def chunk_creatures(shots: list[dict[str, Any]]) -> list[str]:
     return order[:MAX_CREATURES_PER_CHUNK]
 
 
+def face_cap_with_creatures(creatures: int) -> int:
+    """FACE_CAP_V1 with CREATURE_PLATE_V1: 3 faces, fewer only when start + faces + creatures would pass MAX_PICTURES.
+    CREATURE_FACE_SLOT_V1 (Mac line L01 E02, 2026-12-09): the card used to cost a face (3 -> 2), so the third
+    disciple 云锦恒 -- named, locked in the keyframe, hit by the roar -- lost his identity picture and his line;
+    start + 3 faces + the beast is exactly 5 pictures.  A present person's face goes before the location plate (the
+    room plate is the one dropped, as for any full SCENE_CHUNK call)."""
+    return max(1, min(MAX_PEOPLE_PER_CHUNK, MAX_PICTURES - 1 - creatures))
+
+
 def chunk_face_cap(shots: list[dict[str, Any]]) -> int:
-    """FACE_CAP_V1 with CREATURE_PLATE_V1: 3 faces, one fewer when a carded creature takes a picture slot."""
-    return max(1, MAX_PEOPLE_PER_CHUNK - len(chunk_creatures(shots)))
+    """FACE_CAP_V1 with CREATURE_PLATE_V1 (see :func:`face_cap_with_creatures`)."""
+    return face_cap_with_creatures(len(chunk_creatures(shots)))
 
 
 def creature_rows(shots_or_specs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -2552,7 +2561,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     # FACE_CAP_V1 (Mac line L03 E02 VU-001, 2026-12-08: six people in one shot got six faces = 7 pictures): beyond
     # the 3-face cap the people without a face picture are the room's background, never named subjects
     background = [c for c in subjects_order if c not in face_picture and c not in order] \
-        if len(subjects_order) > max(1, MAX_PEOPLE_PER_CHUNK - len(creature_picture)) else []
+        if len(subjects_order) > face_cap_with_creatures(len(creature_picture)) else []
     subjects_order = [c for c in subjects_order if c not in background]
     missing_faces = [c for c in subjects_order if c not in face_picture]
     if missing_faces:
@@ -3443,7 +3452,7 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
     for row in unit.get("character_entities") or []:
         if isinstance(row, dict) and row.get("character_id") and str(row.get("canonical_name") or "").strip():
             zh_names.setdefault(str(row["character_id"]), str(row["canonical_name"]).strip())
-    face_cap = max(1, MAX_PEOPLE_PER_CHUNK - len(creature_picture))  # a creature takes one slot (CREATURE_PLATE_V1)
+    face_cap = face_cap_with_creatures(len(creature_picture))  # a creature takes one slot (CREATURE_PLATE_V1)
     background = [c for c in people if c not in face_picture] if len(people) > face_cap else []
     people = [c for c in people if c not in background]  # FACE_CAP_V1
     missing = [c for c in people if c not in face_picture]
