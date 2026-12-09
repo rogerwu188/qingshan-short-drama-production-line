@@ -3027,6 +3027,27 @@ def exchange_worn_masks(specs: list[dict[str, Any]], zh_names: dict[str, str]) -
     return out
 
 
+def worn_mask_comes_off(specs: list[dict[str, Any]], pid: str) -> bool:
+    """MASK_COMES_OFF_V1: the face-worn prop leaves the face inside the unit -- a later shot's start or any shot's end
+    state puts it anywhere but on a face (cut loose, knocked to the ground, taken in a hand).  Its line then never says
+    "worn ... the whole time" against the written beat (Mac line L02 E06 VU-005: the mask ties cut, the mask hits the
+    bluestone)."""
+    for spec in specs:
+        state = (spec.get("continuity") or {}).get("state") or {}
+        for side in ("start", "end"):
+            props = (state.get(side) or {}).get("props") if isinstance(state.get(side), dict) else None
+            st = props.get(pid) if isinstance(props, dict) else None
+            if not isinstance(st, dict):
+                continue
+            if st.get("holder"):
+                return True
+            place = str(st.get("place") or "")
+            m = WORN_PLACE.match(place)
+            if place and not (m and WORN_PART_EN.get(m.group("part")) == "face"):
+                return True
+    return False
+
+
 def _worn_name_from_start(first: dict[str, Any], label: str) -> str:
     """'the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face' -> the mask's name."""
     for line in first.get("start_en") or []:
@@ -3358,7 +3379,8 @@ def weapon_rule(weapons: list[tuple[str, str]], spell: bool) -> str:
             "" if spell else "; every blow is a bare hand, arm or foot")
     else:
         total = sum(_WORD_COUNT.get(words.split(" ", 1)[0], 1) for words, _ in weapons)
-        counted = _names([f"{words} ({owner}'s)" for words, owner in weapons])
+        counted = _names([f"{words} ({owner}'s)" if owner else f"{words} (in nobody's hand at the start)"
+                          for words, owner in weapons])
         rule = (f"STRICT {_COUNT_WORDS.get(total, str(total))}-WEAPON RULE: only {counted} exist in the whole take")
     tail = "sparks, dust, light and motion blur are never extra weapons"
     if spell:
@@ -3546,8 +3568,12 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
         parts = [f"{labels[cid]} (face from <Picture {face_picture[cid]}>" + (f"; {look}" if look else "") + ")"
                  + (f" in {costume}" if costume else "")]
         if worn_name:
-            parts.append(f"the {worn_name} worn over the face the whole time"
-                         + ("" if variants.get(cid) else ", no second mask anywhere"))
+            if worn_mask_comes_off(specs, masks[cid]):
+                parts.append(f"the {worn_name} worn over the face at the start, until it comes off in the action"
+                             + ("" if variants.get(cid) else ", no second mask anywhere"))
+            else:
+                parts.append(f"the {worn_name} worn over the face the whole time"
+                             + ("" if variants.get(cid) else ", no second mask anywhere"))
         for pid, st in start_props.items():
             st = st if isinstance(st, dict) else {}
             if str(st.get("holder") or "") != cid:
@@ -3726,37 +3752,61 @@ def _plural(name: str, n: int) -> str:
 def _long_take_weapons(specs: list[dict[str, Any]], prop_names: dict[str, str], zh_names: dict[str, str],
                        label_of: Callable[[str], str], owners: set[str] | None = None
                        ) -> tuple[dict[str, list[str]], list[tuple[str, str]]]:
-    """({character_id: WEAPON LOCK clauses}, [(weapon words, owner label)]) from the props' places on the first frame
-    of every shot of the unit: what each hand holds (the first holder owns it) and every weapon carried on a body
-    (a sword at the waist, knives at the belt) -- a weapon drawn or thrown later in the take is the same one."""
-    held: dict[str, dict[str, str]] = {}
+    """({character_id: WEAPON LOCK clauses}, [(weapon words, owner label)]) from the props' places over every shot of
+    the unit (start then end state): what each hand holds (the first holder owns it) and every weapon carried on a
+    body (a sword at the waist, knives at the belt) -- a weapon drawn or thrown later in the take is the same one.
+
+    LONG_TAKE_LOOSE_WEAPONS_V1 (Mac line L02 E06 VU-002): a weapon lying loose at the take's first frame (on the
+    ground, in the air) that moves in the take is counted too -- as the hand's weapon once someone picks it up
+    mid-take ("empty-handed at first"), else as a loose one (kicked up, flung into a pillar) -- and while such a
+    weapon is in play nobody's free hand is locked "empty" (the opponent catches the kicked-up saber with his left
+    palm).  A dropped weapon that stays where it lies changes nothing."""
+    held: dict[str, dict[str, Any]] = {}
     carried: dict[str, dict[str, str]] = {}
-    for spec in specs:
-        start = (((spec.get("continuity") or {}).get("state") or {}).get("start") or {})
-        for pid, st in ((start.get("props") or {}) if isinstance(start.get("props"), dict) else {}).items():
-            st = st if isinstance(st, dict) else {}
-            pid = str(pid)
-            if pid in held or pid in carried:
-                continue
-            holder = str(st.get("holder") or "")
-            place = str(st.get("place") or "")
-            if owners is not None and holder and holder not in owners:
-                continue  # a weapon of someone outside the take (the faces of this call) is not counted
-            if holder.startswith("CHAR-"):
-                held[pid] = {"owner": holder, "hand": PROP_HAND_EN.get(str(st.get("hand") or ""), "hand")}
-                continue
-            owner = _owner_of_place(place, zh_names)
-            if owners is not None and owner and owner not in owners:
-                owner = ""
-            part = _carried_part(place) if owner else ""
-            if owner and part != "face":
-                carried[pid] = {"owner": owner, "part": part}
+    loose: dict[str, str] = {}
+    seen: set[str] = set()
+    for at, spec in enumerate(specs):
+        state = ((spec.get("continuity") or {}).get("state") or {})
+        for side in ("start", "end"):
+            snap = state.get(side) if isinstance(state.get(side), dict) else {}
+            props = snap.get("props") if isinstance(snap.get("props"), dict) else {}
+            for pid, st in props.items():
+                st = st if isinstance(st, dict) else {}
+                pid = str(pid)
+                if pid in held or pid in carried:
+                    continue
+                holder = str(st.get("holder") or "")
+                place = str(st.get("place") or "")
+                if owners is not None and holder and holder not in owners:
+                    seen.add(pid)
+                    continue  # a weapon of someone outside the take (the faces of this call) is not counted
+                if holder.startswith("CHAR-"):
+                    held[pid] = {"owner": holder, "hand": PROP_HAND_EN.get(str(st.get("hand") or ""), "hand"),
+                                 "late": pid in seen}
+                    loose.pop(pid, None)
+                    seen.add(pid)
+                    continue
+                if pid in seen:
+                    continue  # seen loose before: stays loose unless a hand takes it
+                seen.add(pid)
+                owner = _owner_of_place(place, zh_names)
+                if owners is not None and owner and owner not in owners:
+                    continue  # on the body of someone outside the take
+                part = _carried_part(place) if owner else ""
+                if owner and part != "face":
+                    carried[pid] = {"owner": owner, "part": part}
+                elif not owner and place and "." not in place and at == 0 and side == "start":
+                    loose[pid] = place  # on the ground / in the air / stuck in the set
     locks: dict[str, list[str]] = {}
     counts: dict[tuple[str, str], int] = {}
     hands: dict[str, set[str]] = {}
     for pid, row in held.items():
         name = _prop_word(pid, prop_names) or "prop"
-        locks.setdefault(row["owner"], []).append(f"strictly ONE {name} in the {row['hand']}")
+        if row["late"]:
+            locks.setdefault(row["owner"], []).append(f"empty-handed at first, then strictly ONE {name} in the "
+                                                      f"{row['hand']} once picked up")
+        else:
+            locks.setdefault(row["owner"], []).append(f"strictly ONE {name} in the {row['hand']}")
         hands.setdefault(row["owner"], set()).add(row["hand"])
         if WEAPON_WORDS.search(name):
             counts[(name, row["owner"])] = counts.get((name, row["owner"]), 0) + 1
@@ -3770,14 +3820,25 @@ def _long_take_weapons(specs: list[dict[str, Any]], prop_names: dict[str, str], 
     for (name, owner, part), n in carried_by.items():
         locks.setdefault(owner, []).append(f"{_COUNT_WORDS.get(n, str(n))} {_plural(name, n)} at the {part}, the "
                                            + ("same ones" if n > 1 else "same one") + " once drawn")
+    moved = {pid for pid, place in loose.items()  # a loose weapon that stays put (a dropped blade) plays no part
+             if any(isinstance(((((sp.get("continuity") or {}).get("state") or {}).get(side) or {}).get("props") or {})
+                               .get(pid), dict)
+                    and str(((((sp.get("continuity") or {}).get("state") or {}).get(side) or {}).get("props") or {})
+                            [pid].get("place") or "") != place
+                    for sp in specs for side in ("start", "end"))}
+    loose_weapons = [n for n in (_prop_word(pid, prop_names) for pid in loose if pid in moved)
+                     if n and WEAPON_WORDS.search(n)]
+    for name in loose_weapons:
+        counts[(name, "")] = counts.get((name, ""), 0) + 1
+    free_grab = bool(loose_weapons) or any(row["late"] for row in held.values())
     for owner, used in hands.items():
-        if "both hands" in used:
+        if "both hands" in used or free_grab:
             continue
         if used == {"right hand"}:
             locks[owner].append("left hand empty")
         elif used == {"left hand"}:
             locks[owner].append("right hand empty")
-    weapons = [(f"{_COUNT_WORDS.get(n, str(n))} {_plural(name, n)}", label_of(owner))
+    weapons = [(f"{_COUNT_WORDS.get(n, str(n))} {_plural(name, n)}", label_of(owner) if owner else "")
                for (name, owner), n in counts.items()]
     return locks, weapons
 

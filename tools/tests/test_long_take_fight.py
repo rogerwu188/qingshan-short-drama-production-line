@@ -78,7 +78,9 @@ def segment_lines(text: str) -> list[str]:
 
 
 CASES = (("L02_E04", "L02_E04_UNIT.json", "04"), ("L03_E03", "L03_E03_UNIT.json", "01"),
-         ("L01_E02", "L01_E02_UNIT.json", "01"), ("L01_E02", "L01_E02_UNIT_SPELL.json", "13"))
+         ("L01_E02", "L01_E02_UNIT.json", "01"), ("L01_E02", "L01_E02_UNIT_SPELL.json", "13"),
+         ("L02_E06", "L02_E06_UNIT.json", "03"), ("L02_E06", "L02_E06_UNIT.json", "06"),
+         ("L02_E06", "L02_E06_UNIT.json", "10"))
 
 
 class Planning(unittest.TestCase):
@@ -305,3 +307,30 @@ class LongTakeUnitSeconds(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LooseWeaponsAndFallingMask(unittest.TestCase):
+    """LONG_TAKE_LOOSE_WEAPONS_V1 + MASK_COMES_OFF_V1 on the real L02 E06 plan (Mac line, 2026-12-09): VU-002 kicks
+    up two sabers lying on the ground (the opponent catches the first with his left palm, she takes the second);
+    VU-005 cuts the mask ties and the mask strikes the bluestone.  The compiled prompt locked her to a saber from the
+    first frame, both free hands "empty", two weapons in all, and the mask "worn the whole time"."""
+
+    def test_a_weapon_picked_up_mid_take_and_one_left_loose(self):
+        text, _ = render("L02_E06", "L02_E06_UNIT.json", "03")
+        self.assertIn("WEAPON LOCK: empty-handed at first, then strictly ONE single saber of the same type as the "
+                      "government soldiers’ sabers in the right hand once picked up.", text)
+        self.assertIn("WEAPON LOCK: strictly ONE narrow-bladed straight sword in the right hand.", text)
+        self.assertNotIn("hand empty", text)
+        self.assertIn("STRICT THREE-WEAPON RULE", text)
+        self.assertIn("(in nobody's hand at the start)", text)
+        self.assertIn("worn over the face the whole time", text)  # her mask stays on in this take
+
+    def test_a_mask_that_falls_in_the_take_is_not_worn_the_whole_time(self):
+        text, _ = render("L02_E06", "L02_E06_UNIT.json", "10")
+        self.assertIn("ghost mask worn over the face at the start, until it comes off in the action", text)
+        self.assertNotIn("the whole time,", text.split("\n")[3] + text.split("\n")[2])
+        self.assertIn("the ghost mask slides down and strikes the bluestone", text)
+
+    def test_nothing_loose_keeps_the_empty_hand(self):
+        text, _ = render("L02_E04", "L02_E04_UNIT.json", "04")
+        self.assertIn("left hand empty", text)

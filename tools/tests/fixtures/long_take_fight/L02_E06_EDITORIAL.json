@@ -1,0 +1,5450 @@
+{
+ "source": "L02_wuda workflow/nalu/E06/preproduction/E06_EDITORIAL_SEEDANCE_MANIFEST_V1.json (scene E06-S01 only)",
+ "shots": [
+  {
+   "shot_id": "E06-S01-01",
+   "scene_id": "E06-S01",
+   "duration_seconds": 3.0,
+   "start_seconds": 0.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM_WIDE",
+   "axis": "西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后",
+   "blocking": "陆惊野把长剑剑尖慢慢抬起来，指向苏长今脸上的鬼面，剑尖停在面具边沿半寸。",
+   "entry_state": "动作进行中：剑尖正从右向左移过来",
+   "completion_state": "收在动作中：剑尖停在她面具边沿半寸，剑身仍在轻颤",
+   "angle_id": "ANGLE-YIGUAN-WEST-WALL-01",
+   "axis_id": "AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E06-S01-01",
+   "room_id": "ROOM-YIGUAN-WEST-WALL",
+   "zone_id": "ZONE-YIGUAN-WEST-WALL-1",
+   "global_space_map_id": "GSM-NALU-YIGUAN-WEST-WALL",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E06-S01-01"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→假退→反被挑落面具推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E06_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SCREEN_RIGHT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SCREEN_LEFT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "THREE_QUARTER_BUST",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM_WIDE／缓慢推近约10%（动机：本场最难的一句）；机位 ANGLE-YIGUAN-WEST-WALL-01，轴线 AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH，子空间 SUBSPACE-E06-S01-01",
+    "action": {
+     "t0_seconds": 0.0,
+     "t1_seconds": 4.0,
+     "start_state": "动作进行中：剑尖正从右向左移过来",
+     "primary_action": "陆惊野把长剑剑尖慢慢抬起来，指向苏长今脸上的鬼面，剑尖停在面具边沿半寸。",
+     "completion_state": "收在动作中：剑尖停在她面具边沿半寸，剑身仍在轻颤",
+     "contact_point": "",
+     "interaction_mode": "NONE",
+     "motion_direction": "沿已声明轴线「西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后」（AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH）单一方向由「动作进行中：剑尖正从右向左移过来」到「收在动作中：剑尖停在她面具边沿半寸，剑身仍在轻颤」，不反向复位",
+     "physical_causality": "由陆惊野的这一句/这一动作引出",
+     "freeze_or_speed_ramp_forbidden": true,
+     "performance": {
+      "emotion": "惊",
+      "emotion_basis": "parenthetical",
+      "source": "writer",
+      "body_action": "陆惊野把长剑剑尖慢慢抬起来，指向苏长今脸上的鬼面，剑尖停在面具边沿半寸。",
+      "delivery": "低，慢，句与句之间空半拍，最后三个字压低到几乎只剩气，剑尖指着她脸上的鬼面，低声",
+      "delivery_en": "The voice is low and slow, with a half-beat pause between sentences; the last three words drop until almost only breath remains, delivered in a low voice as the sword tip points at the ghost mask on her face.",
+      "business_en": "Lu Jingye slowly raises the tip of his long sword and points it at the ghost mask on Su Changjin's face, stopping half an inch from the edge of the mask.",
+      "authored": {
+       "want": "逼她自己动手，把这张脸交出来",
+       "hide": "不肯承认他等这张脸等了半宿",
+       "leak": "握剑的指节在剑柄上收紧了一下",
+       "visible": "剑尖停在她面具边沿半寸，手腕不再动",
+       "end": "剑不收，人往前压半步",
+       "listener": "苏长今眼皮没动，左手已经抬向脑后",
+       "voice": "低，慢，句与句之间空半拍，最后三个字压低到几乎只剩气"
+      },
+      "authored_en": {
+       "want": "She presses her to do it herself and hand over the face.",
+       "hide": "He refuses to admit he has been waiting half the night for this face.",
+       "leak": "His sword-gripping knuckles tighten once around the hilt.",
+       "visible": "The sword tip stops half an inch from the edge of her mask, and his wrist no longer moves.",
+       "end": "He keeps the sword raised and presses forward half a step."
+      },
+      "arc": {
+       "entry": "冷着脸要那张脸",
+       "exit": "交手时眼里生出一分惜才→末了把惜才收成一把挑结的剑"
+      },
+      "arc_en": {
+       "entry": "Cold-faced, demanding that face.",
+       "exit": "During the fight, a trace of appreciation for her talent enters his eyes, then he turns it into a sword aimed at her knot."
+      },
+      "timeline": {
+       "schema": "nalu.performance_timeline.v1",
+       "source": "writer",
+       "emotion": "惊",
+       "stage": 2,
+       "curve": "arc_entry",
+       "trigger_word": "",
+       "trigger_source": "none",
+       "disfluency": null,
+       "beats": [
+        {
+         "from": 0.0,
+         "to": 0.5,
+         "kind": "ENTRY",
+         "zh": "冷着脸要那张脸",
+         "en": "Cold-faced, demanding that face."
+        },
+        {
+         "from": 0.5,
+         "to": 0.75,
+         "kind": "CHANGE",
+         "trigger_word": "",
+         "trigger_at": 0.5,
+         "zh": "握剑的指节在剑柄上收紧了一下",
+         "en": "His sword-gripping knuckles tighten once around the hilt."
+        },
+        {
+         "from": 0.75,
+         "to": 1.0,
+         "kind": "EXIT",
+         "zh": "收尾定格：剑不收，人往前压半步",
+         "en": "He keeps the sword raised and presses forward half a step."
+        }
+       ]
+      }
+     },
+     "listener_reaction_en": "Su Changjin's eyelids do not move as her left hand is already lifting toward the back of her head.",
+     "listener_reaction_by": [
+      "CHAR-SUCHANGJIN"
+     ],
+     "business_en": "Lu Jingye slowly raises the tip of his long sword and points it at the ghost mask on Su Changjin's face, stopping half an inch from the edge of the mask.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：剑尖停在她面具边沿半寸，剑身仍在轻颤」",
+     "physical_action_design": "「陆惊野把长剑剑尖慢慢抬起来，指向苏长今脸上的鬼面，剑尖停在面具边沿半寸。」一次完成并停在「收在动作中：剑尖停在她面具边沿半寸，剑身仍在轻颤」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-LUJINGYE",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-LUJINGYE",
+     "target_entity_id": "CHAR-LUJINGYE",
+     "state_delta_dimensions": [
+      "POSTURE"
+     ],
+     "state_delta_evidence": {
+      "POSTURE": {
+       "entry": "动作进行中：剑尖正从右向左移过来",
+       "exit": "收在动作中：剑尖停在她面具边沿半寸，剑身仍在轻颤"
+      }
+     },
+     "performance_business_en": "Lu Jingye slowly raises the tip of his long sword and points it at the ghost mask on Su Changjin's face, stopping half an inch from the edge of the mask",
+     "performance_business_family": "point"
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「陆惊野把长剑剑尖慢慢抬起来，指向苏长今脸上的鬼面，剑尖停在面具边沿半寸。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 3,
+     "expression_arc": "动作进行中：剑尖正从右向左移过来→收在动作中：剑尖停在她面具边沿半寸，剑身仍在轻颤",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「陆惊野把长剑剑尖慢慢抬起来，指向苏长今脸上的鬼面，剑尖停在面具边沿半寸。」只发生一次可见反应，随后保持「收在动作中：剑尖停在她面具边沿半寸，剑身仍在轻颤」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "陆惊野": {
+       "expression_arc": "动作进行中：剑尖正从右向左移过来→收在动作中：剑尖停在她面具边沿半寸，剑身仍在轻颤",
+       "continuous_micro_action": "呼吸连续；陆惊野的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「陆惊野把长剑剑尖慢慢抬起来，指向苏长今脸上的鬼面，剑尖停在面具边沿半寸。」发生一次可见反应，随后保持「陆惊野把长剑剑尖慢慢抬起来，指向苏长今脸上的鬼面，剑尖停在面具边沿半寸。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「陆惊野把长剑剑尖慢慢抬起来，指向苏长今脸上的鬼面，剑尖停在面具边沿半寸。」，不复位不重演",
+       "state_authority": "陆惊野把长剑剑尖慢慢抬起来，指向苏长今脸上的鬼面，剑尖停在面具边沿半寸。"
+      },
+      "苏长今": {
+       "expression_arc": "动作进行中：剑尖正从右向左移过来→收在动作中：剑尖停在她面具边沿半寸，剑身仍在轻颤",
+       "continuous_micro_action": "呼吸连续；苏长今的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「陆惊野把长剑剑尖慢慢抬起来，指向苏长今脸上的鬼面，剑尖停在面具边沿半寸。」发生一次可见反应，随后保持「苏长今在西墙豁口旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「苏长今在西墙豁口旁」，不复位不重演",
+       "state_authority": "苏长今在西墙豁口旁"
+      }
+     }
+    },
+    "dialogue": "陆惊野：摘下来。本王好认人。",
+    "dialogue_delivery": {
+     "pace": "自然克制，按原文停连，不均匀播报",
+     "pause_map": "只在原文逗号、问号、感叹号处短停；句末留半拍给对方反应",
+     "emphasis_words": [
+      "本王好认人"
+     ],
+     "volume_arc": "贴近现场音量起句，重音轻抬，句末收回，不喊叫",
+     "breath_pattern": "开口前一次短吸气，长句在原文停连处补气，不切断词组",
+     "delivery_transition": "由「动作进行中：剑尖正从右向左移过来」的心理起点讲到「收在动作中：剑尖停在她面具边沿半寸，剑身仍在轻颤」的明确落点",
+     "line_count": 1,
+     "character_limit_per_line": 30,
+     "spoken_lengths": [
+      8
+     ],
+     "chinese_characters_per_second": 4.0
+    },
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-YIGUAN-WEST-WALL｜固定参照物（ZONE-YIGUAN-WEST-WALL-1 内已声明的固定物）",
+      "中景：陆惊野、苏长今执行「陆惊野把长剑剑尖慢慢抬起来，指向苏长今脸上的鬼面，剑尖停在面具边沿半寸。」",
+      "背景：LOC-YIGUAN-WEST-WALL 的 LOC-YIGUAN-WEST-WALL｜南侧进路 纵深"
+     ],
+     "scale_anchor": "以 LOC-YIGUAN-WEST-WALL｜固定参照物 与人物肩宽保持真实比例；place map GSM-NALU-YIGUAN-WEST-WALL 的坐标单位为米",
+     "key_light": "三更；夜戏主光只有月色与檐下灯笼、倒地火把，光从画面左上方斜切；室内靠窗与廊门漏进的光；不用无来源的面光，火星与兵刃反光是唯一的高光点",
+     "atmosphere": "晴；写实摄影，自然皮肤，夜戏靠灯笼与月色，刀剑有真实重量",
+     "environmental_motion": [
+      "天候：晴（只做连续微动，不做特效）",
+      "光源微动：三更",
+      "与现场声一致的可见微动：{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}"
+     ],
+     "material_detail": [
+      "古代驿馆",
+      "将军府",
+      "别苑与街市",
+      "无现代物件"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：剑尖正从右向左移过来」；严禁出现 completion_state「收在动作中：剑尖停在她面具边沿半寸，剑身仍在轻颤」",
+     "video_motion_contract": "从「动作进行中：剑尖正从右向左移过来」经「陆惊野把长剑剑尖慢慢抬起来，指向苏长今脸上的鬼面，剑尖停在面具边沿半寸。」到「收在动作中：剑尖停在她面具边沿半寸，剑身仍在轻颤」一次完成并保持结果态",
+     "palette": {
+      "dominant": "玄黑与青石冷灰",
+      "contrast": "偏冷月光下的自然肤色，夜戏压低饱和",
+      "accent": "灯笼与火把的暖橘、鬼面银黑獠牙的冷白反光"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}",
+     "foley": "仅分镜E06-S01-01适用：仅保留已声明动作实际产生的衣料及道具拟音，不添加人物之间的触碰、撞击或未发生的脚步声",
+     "action_sound": "仅分镜E06-S01-01适用：本拍人物之间未发生接触，不添加人物接触音效；已声明的笔纸等道具接触拟音保留；NO_BGM"
+    },
+    "audio_contract": "SAME_VIDEO_TASK_NATIVE_AUDIO",
+    "negative_prompts": [
+     "现代物件（枪械、塑料、玻璃幕墙、电线、汽车）",
+     "日式武士甲、和服、刀镡、鸟居等日本元素",
+     "欧洲中世纪板甲、骑士头盔、长剑护手十字式造型",
+     "韩式宫廷服、韩剧古装发饰",
+     "仙侠特效光波、法术护盾、漂浮剑阵",
+     "动漫夸张变形与Q版表情",
+     "现代滤镜、赛博霓虹、蒸汽朋克",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM_WIDE",
+     "scale_source": "continuity_master",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "DOLLY",
+     "motion_direction": "PUSH_IN",
+     "lens_intent": "单人固定：逼她自己把面具摘下来",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "陆惊野、苏长今在驿馆西墙突围口西墙豁口旁，三更；陆惊野视线略偏离镜头，朝苏长今一侧",
+     "end_framing": "陆惊野、苏长今在驿馆西墙突围口西墙豁口旁，三更；陆惊野视线略偏离镜头，朝苏长今一侧 The slow push-in ends about 10 % closer.",
+     "motivation": "动机：本场最难的一句 -- slow push-in, about 10 % closer over the shot",
+     "bili_slow_push_in": true,
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "陆惊野",
+     "primary_actor_id": "CHAR-LUJINGYE",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "陆惊野",
+     "dialogue_speaker_id": "CHAR-LUJINGYE",
+     "dialogue_listener": "苏长今",
+     "dialogue_listener_id": "CHAR-SUCHANGJIN",
+     "lip_owner_id": "CHAR-LUJINGYE",
+     "entity_states": {
+      "CHAR-LUJINGYE": "陆惊野把长剑剑尖慢慢抬起来，指向苏长今脸上的鬼面，剑尖停在面具边沿半寸。",
+      "CHAR-SUCHANGJIN": "苏长今在西墙豁口旁"
+     },
+     "entity_presence": {
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E06-S01-01-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E06-S01",
+     "people": {
+      "CHAR-LUJINGYE": {
+       "where": "画面右侧，红木柱前四步",
+       "posture": "",
+       "where_en": "At frame right, four steps in front of the redwood pillar."
+      },
+      "CHAR-SUCHANGJIN": {
+       "where": "画面左侧，西墙豁口前五步，侧身对他",
+       "posture": "",
+       "where_en": "At frame left, five steps in front of the west-wall breach, turned sideways toward him."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-GUIMIAN",
+       "name": "鬼面",
+       "what_en": "A silver-black, fanged ghost mask that reveals only the eyes; a single thin knot at the back holds down the black hair tie; in the final beat of this episode, the sword tip severs the knot and the mask falls onto the bluestone.",
+       "name_en": "silver-black, fanged ghost mask that reveals only the eyes",
+       "start": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin’s face."
+       },
+       "end": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin’s face."
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow-bladed straight sword with a jet-black scabbard, a single shallow groove along the blade's spine, and black cloth wrapped around the hilt; it is already unsheathed at the start of this episode, and only this sword is used throughout the scene.",
+       "name_en": "narrow-bladed straight sword with a jet-black scabbard",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "剑尖正从右向左移过来",
+     "entry_en": "The sword tip is moving from right to left.",
+     "exit": "剑尖停在她面具边沿半寸，剑身仍在轻颤",
+     "exit_en": "The sword tip is held half an inch from the edge of her mask, the blade still trembling slightly.",
+     "answers": "开出唯一条件",
+     "master": true,
+     "master_people": [
+      "CHAR-SUCHANGJIN",
+      "CHAR-LUJINGYE"
+     ],
+     "set": {
+      "门": "西墙豁口在画面左侧·通墙外"
+     },
+     "set_en": {
+      "门": "The breach in the west wall is at frame left, leading outside the wall."
+     },
+     "plate_en": "Empty location plate: no people and none of the movable props (narrow-bladed straight sword with a jet-black scabbard, silver-black, fanged ghost mask that reveals only the eyes, single saber dropped by the government soldiers, single saber of the same type as the government soldiers’ sabers) -- shelves and tables bare except fixed furniture; the The breach in the west wall is at frame left, leading outside the wall. is closed.",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，红木柱前四步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，西墙豁口前五步，侧身对他",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "地上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "place": "地上"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，红木柱前四步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，西墙豁口前五步，侧身对他",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "地上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "place": "地上"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "start_en": [
+       "Lu Jingye is At frame right, four steps in front of the redwood pillar, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin is At frame left, five steps in front of the west-wall breach, turned sideways toward him, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye's right hand holds the narrow-bladed straight sword with a jet-black scabbard",
+       "the silver-black, fanged ghost mask that reveals only the eyes is On Su Changjin’s face",
+       "the single saber dropped by the government soldiers is On the ground",
+       "the single saber of the same type as the government soldiers’ sabers is On the ground",
+       "the breach in the west wall is at frame left, leading outside the wall is closed -- shut, nobody in it"
+      ],
+      "start_zh": [
+       "陆惊野画面右侧，红木柱前四步，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "苏长今画面左侧，西墙豁口前五步，侧身对他，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "长剑在陆惊野右手里",
+       "鬼面在苏长今.脸",
+       "府兵刀一在地上",
+       "府兵刀二在地上",
+       "西墙豁口在画面左侧·通墙外关着"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the breach in the west wall is at frame left, leading outside the wall stays closed for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E06-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子",
+      "authored_description": "玄色武袍，窄腰束带，黑护腕，黑靴；左手黑漆长弓",
+      "authored_wardrobe_asset_id": "WARD-LUJINGYE-E06",
+      "silhouette": null,
+      "outer_layer": "玄色武袍，窄腰束带，黑护腕，黑靴",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-LUJINGYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子"
+     },
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面",
+      "authored_description": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "authored_wardrobe_asset_id": "WARD-SUCHANGJIN-E06",
+      "silhouette": null,
+      "outer_layer": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-SUCHANGJIN-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-LUJINGYE",
+    "CHAR-SUCHANGJIN"
+   ]
+  },
+  {
+   "shot_id": "E06-S01-02",
+   "scene_id": "E06-S01",
+   "duration_seconds": 2.0,
+   "start_seconds": 4.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM",
+   "axis": "西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后",
+   "blocking": "苏长今抬手在脑后按一下面具系结，指尖在结上停了一停，才把手放下。",
+   "entry_state": "动作进行中：她指尖正从系结上离开",
+   "completion_state": "收在动作中：手落回身侧，肩还松着",
+   "angle_id": "ANGLE-YIGUAN-WEST-WALL-02",
+   "axis_id": "AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E06-S01-02",
+   "room_id": "ROOM-YIGUAN-WEST-WALL",
+   "zone_id": "ZONE-YIGUAN-WEST-WALL-2",
+   "global_space_map_id": "GSM-NALU-YIGUAN-WEST-WALL",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E06-S01-02"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→假退→反被挑落面具推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E06_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SCREEN_LEFT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SCREEN_RIGHT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM／MEDIUM，固定机位，过肩陆惊野；机位 ANGLE-YIGUAN-WEST-WALL-02，轴线 AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH，子空间 SUBSPACE-E06-S01-02",
+    "action": {
+     "t0_seconds": 4.0,
+     "t1_seconds": 8.0,
+     "start_state": "动作进行中：她指尖正从系结上离开",
+     "primary_action": "苏长今抬手在脑后按一下面具系结，指尖在结上停了一停，才把手放下。",
+     "completion_state": "收在动作中：手落回身侧，肩还松着",
+     "contact_point": "",
+     "interaction_mode": "NONE",
+     "motion_direction": "沿已声明轴线「西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后」（AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH）单一方向由「动作进行中：她指尖正从系结上离开」到「收在动作中：手落回身侧，肩还松着」，不反向复位",
+     "physical_causality": "由苏长今的这一句/这一动作引出",
+     "freeze_or_speed_ramp_forbidden": true,
+     "performance": {
+      "emotion": "惊",
+      "emotion_basis": "parenthetical",
+      "source": "writer",
+      "body_action": "苏长今抬手在脑后按一下面具系结，指尖在结上停了一停，才把手放下。",
+      "delivery": "哑里带笑，头两个字慢，后两个字轻快上挑，手从脑后放下，声音哑而懒",
+      "delivery_en": "Her voice is hoarse with a laugh; the first two words are slow, the last two light and rising.",
+      "business_en": "Su Changjin raises her hand and presses the knot of the mask ties at the back of her head; her fingertips pause on the knot before she lowers her hand.",
+      "authored": {
+       "want": "把他的条件原样堵回去，逼他先动手",
+       "hide": "已经看出他气息不匀，故意不提",
+       "leak": "按下系结的指尖在结上多停了一下",
+       "visible": "下巴微微一抬，垂着的右手松了松指节",
+       "end": "手落回身侧，人没退半步",
+       "listener": "陆惊野剑尖往回收了一寸",
+       "voice": "哑里带笑，头两个字慢，后两个字轻快上挑"
+      },
+      "authored_en": {
+       "want": "She throws his condition back at him unchanged and forces him to make the first move.",
+       "hide": "She has already noticed his uneven breathing but deliberately does not mention it.",
+       "leak": "The fingertip pressing the knot lingers on it for an extra moment.",
+       "visible": "She lifts her chin slightly and loosens the fingers of her hanging right hand.",
+       "end": "Her hand falls back to her side, and she does not retreat even half a step."
+      },
+      "arc": {
+       "entry": "懒得多说",
+       "exit": "越打越松→认输时已经在算墙外的路，最后一拍被夺了退路"
+      },
+      "arc_en": {
+       "entry": "Unwilling to say more.",
+       "exit": "As the fight goes on, he grows more relaxed; when he yields, he is already calculating a route beyond the wall, but in the final beat his way out is taken from him."
+      },
+      "timeline": {
+       "schema": "nalu.performance_timeline.v1",
+       "source": "writer",
+       "emotion": "惊",
+       "stage": 2,
+       "curve": "arc_entry",
+       "trigger_word": "",
+       "trigger_source": "none",
+       "disfluency": null,
+       "beats": [
+        {
+         "from": 0.0,
+         "to": 0.5,
+         "kind": "ENTRY",
+         "zh": "懒得多说",
+         "en": "Unwilling to say more."
+        },
+        {
+         "from": 0.5,
+         "to": 0.75,
+         "kind": "CHANGE",
+         "trigger_word": "",
+         "trigger_at": 0.5,
+         "zh": "按下系结的指尖在结上多停了一下",
+         "en": "The fingertip pressing the knot lingers on it for an extra moment."
+        },
+        {
+         "from": 0.75,
+         "to": 1.0,
+         "kind": "EXIT",
+         "zh": "收尾定格：手落回身侧，人没退半步",
+         "en": "Her hand falls back to her side, and she does not retreat even half a step."
+        }
+       ]
+      }
+     },
+     "listener_reaction_en": "Lu Jingye draws the sword tip back an inch.",
+     "listener_reaction_by": [
+      "CHAR-LUJINGYE"
+     ],
+     "business_en": "Su Changjin raises her hand and presses the knot of the mask ties at the back of her head; her fingertips pause on the knot before she lowers her hand.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：手落回身侧，肩还松着」",
+     "physical_action_design": "「苏长今抬手在脑后按一下面具系结，指尖在结上停了一停，才把手放下。」一次完成并停在「收在动作中：手落回身侧，肩还松着」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-SUCHANGJIN",
+     "target_entity_id": "CHAR-SUCHANGJIN",
+     "state_delta_dimensions": [
+      "CONTACT",
+      "POSSESSION",
+      "POSTURE"
+     ],
+     "state_delta_evidence": {
+      "CONTACT": {
+       "entry": "动作进行中：她指尖正从系结上离开",
+       "exit": "收在动作中：手落回身侧，肩还松着"
+      },
+      "POSSESSION": {
+       "entry": "动作进行中：她指尖正从系结上离开",
+       "exit": "收在动作中：手落回身侧，肩还松着"
+      },
+      "POSTURE": {
+       "entry": "动作进行中：她指尖正从系结上离开",
+       "exit": "收在动作中：手落回身侧，肩还松着"
+      }
+     },
+     "performance_business_en": "Su Changjin raises her hand and presses the knot of the mask ties at the back of her head; her fingertips pause on the knot before she lowers her hand",
+     "performance_business_family": "finger_rub"
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「苏长今抬手在脑后按一下面具系结，指尖在结上停了一停，才把手放下。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 4,
+     "expression_arc": "动作进行中：她指尖正从系结上离开→收在动作中：手落回身侧，肩还松着",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「苏长今抬手在脑后按一下面具系结，指尖在结上停了一停，才把手放下。」只发生一次可见反应，随后保持「收在动作中：手落回身侧，肩还松着」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "苏长今": {
+       "expression_arc": "动作进行中：她指尖正从系结上离开→收在动作中：手落回身侧，肩还松着",
+       "continuous_micro_action": "呼吸连续；苏长今的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「苏长今抬手在脑后按一下面具系结，指尖在结上停了一停，才把手放下。」发生一次可见反应，随后保持「苏长今抬手在脑后按一下面具系结，指尖在结上停了一停，才把手放下。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「苏长今抬手在脑后按一下面具系结，指尖在结上停了一停，才把手放下。」，不复位不重演",
+       "state_authority": "苏长今抬手在脑后按一下面具系结，指尖在结上停了一停，才把手放下。"
+      },
+      "陆惊野": {
+       "expression_arc": "动作进行中：她指尖正从系结上离开→收在动作中：手落回身侧，肩还松着",
+       "continuous_micro_action": "呼吸连续；陆惊野的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「苏长今抬手在脑后按一下面具系结，指尖在结上停了一停，才把手放下。」发生一次可见反应，随后保持「陆惊野在墙根红木柱旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「陆惊野在墙根红木柱旁」，不复位不重演",
+       "state_authority": "陆惊野在墙根红木柱旁"
+      }
+     }
+    },
+    "dialogue": "苏长今：那便试试。",
+    "dialogue_delivery": {
+     "pace": "自然克制，按原文停连，不均匀播报",
+     "pause_map": "只在原文逗号、问号、感叹号处短停；句末留半拍给对方反应",
+     "emphasis_words": [
+      "那便试试"
+     ],
+     "volume_arc": "贴近现场音量起句，重音轻抬，句末收回，不喊叫",
+     "breath_pattern": "开口前一次短吸气，长句在原文停连处补气，不切断词组",
+     "delivery_transition": "由「动作进行中：她指尖正从系结上离开」的心理起点讲到「收在动作中：手落回身侧，肩还松着」的明确落点",
+     "line_count": 1,
+     "character_limit_per_line": 30,
+     "spoken_lengths": [
+      4
+     ],
+     "chinese_characters_per_second": 4.0
+    },
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-YIGUAN-WEST-WALL｜中心（ZONE-YIGUAN-WEST-WALL-2 内已声明的固定物）",
+      "中景：苏长今、陆惊野执行「苏长今抬手在脑后按一下面具系结，指尖在结上停了一停，才把手放下。」",
+      "背景：LOC-YIGUAN-WEST-WALL 的 LOC-YIGUAN-WEST-WALL｜中心 纵深"
+     ],
+     "scale_anchor": "以 LOC-YIGUAN-WEST-WALL｜中心 与人物肩宽保持真实比例；place map GSM-NALU-YIGUAN-WEST-WALL 的坐标单位为米",
+     "key_light": "三更；夜戏主光只有月色与檐下灯笼、倒地火把，光从画面左上方斜切；室内靠窗与廊门漏进的光；不用无来源的面光，火星与兵刃反光是唯一的高光点",
+     "atmosphere": "晴；写实摄影，自然皮肤，夜戏靠灯笼与月色，刀剑有真实重量",
+     "environmental_motion": [
+      "天候：晴（只做连续微动，不做特效）",
+      "光源微动：三更",
+      "与现场声一致的可见微动：{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}"
+     ],
+     "material_detail": [
+      "古代驿馆",
+      "将军府",
+      "别苑与街市",
+      "无现代物件"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：她指尖正从系结上离开」；严禁出现 completion_state「收在动作中：手落回身侧，肩还松着」",
+     "video_motion_contract": "从「动作进行中：她指尖正从系结上离开」经「苏长今抬手在脑后按一下面具系结，指尖在结上停了一停，才把手放下。」到「收在动作中：手落回身侧，肩还松着」一次完成并保持结果态",
+     "palette": {
+      "dominant": "玄黑与青石冷灰",
+      "contrast": "偏冷月光下的自然肤色，夜戏压低饱和",
+      "accent": "灯笼与火把的暖橘、鬼面银黑獠牙的冷白反光"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}",
+     "foley": "仅分镜E06-S01-02适用：仅保留已声明动作实际产生的衣料及道具拟音，不添加人物之间的触碰、撞击或未发生的脚步声",
+     "action_sound": "仅分镜E06-S01-02适用：本拍人物之间未发生接触，不添加人物接触音效；已声明的笔纸等道具接触拟音保留；NO_BGM"
+    },
+    "audio_contract": "SAME_VIDEO_TASK_NATIVE_AUDIO",
+    "negative_prompts": [
+     "现代物件（枪械、塑料、玻璃幕墙、电线、汽车）",
+     "日式武士甲、和服、刀镡、鸟居等日本元素",
+     "欧洲中世纪板甲、骑士头盔、长剑护手十字式造型",
+     "韩式宫廷服、韩剧古装发饰",
+     "仙侠特效光波、法术护盾、漂浮剑阵",
+     "动漫夸张变形与Q版表情",
+     "现代滤镜、赛博霓虹、蒸汽朋克",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "过肩固定：逼她自己把面具摘下来",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "苏长今在驿馆西墙突围口墙根红木柱旁，陆惊野的后脑与肩在前景虚化，三更；苏长今视线略偏离镜头，朝陆惊野一侧",
+     "end_framing": "苏长今在驿馆西墙突围口墙根红木柱旁，陆惊野的后脑与肩在前景虚化，三更；苏长今视线略偏离镜头，朝陆惊野一侧",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "苏长今",
+     "dialogue_speaker_id": "CHAR-SUCHANGJIN",
+     "dialogue_listener": "陆惊野",
+     "dialogue_listener_id": "CHAR-LUJINGYE",
+     "lip_owner_id": "CHAR-SUCHANGJIN",
+     "entity_states": {
+      "CHAR-SUCHANGJIN": "苏长今抬手在脑后按一下面具系结，指尖在结上停了一停，才把手放下。",
+      "CHAR-LUJINGYE": "陆惊野在墙根红木柱旁"
+     },
+     "entity_presence": {
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E06-S01-02-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E06-S01",
+     "people": {
+      "CHAR-SUCHANGJIN": {
+       "where": "画面左侧，西墙豁口前五步，侧身对他",
+       "posture": "",
+       "where_en": "At frame left, five steps in front of the west-wall breach, turned sideways toward him."
+      },
+      "CHAR-LUJINGYE": {
+       "where": "画面右侧，往前半步",
+       "posture": "",
+       "where_en": "At frame right, leaning forward half a step."
+      }
+     },
+     "posture_changes": {
+      "CHAR-SUCHANGJIN": {
+       "from": "",
+       "to": "standing"
+      }
+     },
+     "props": [
+      {
+       "prop_id": "PROP-GUIMIAN",
+       "name": "鬼面",
+       "what_en": "A silver-black, fanged ghost mask that reveals only the eyes; a single thin knot at the back holds down the black hair tie; in the final beat of this episode, the sword tip severs the knot and the mask falls onto the bluestone.",
+       "name_en": "silver-black, fanged ghost mask that reveals only the eyes",
+       "start": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin’s face."
+       },
+       "end": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin’s face."
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow-bladed straight sword with a jet-black scabbard, a single shallow groove along the blade's spine, and black cloth wrapped around the hilt; it is already unsheathed at the start of this episode, and only this sword is used throughout the scene.",
+       "name_en": "narrow-bladed straight sword with a jet-black scabbard",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "她指尖正从系结上离开",
+     "entry_en": "Her fingertip is lifting away from the knot.",
+     "exit": "手落回身侧，肩还松着",
+     "exit_en": "Her hand falls back to her side, her shoulders still loose.",
+     "answers": "应战",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，西墙豁口前五步，侧身对他",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "地上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "place": "地上"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，西墙豁口前五步，侧身对他",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "地上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "place": "地上"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "start_en": [
+       "Su Changjin is At frame left, five steps in front of the west-wall breach, turned sideways toward him, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye is At frame right, leaning forward half a step, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Lu Jingye's right hand holds the narrow-bladed straight sword with a jet-black scabbard",
+       "the silver-black, fanged ghost mask that reveals only the eyes is On Su Changjin’s face",
+       "the single saber dropped by the government soldiers is On the ground",
+       "the single saber of the same type as the government soldiers’ sabers is On the ground",
+       "the breach in the west wall is at frame left, leading outside the wall is closed -- shut, nobody in it"
+      ],
+      "start_zh": [
+       "苏长今画面左侧，西墙豁口前五步，侧身对他，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "陆惊野画面右侧，往前半步，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "长剑在陆惊野右手里",
+       "鬼面在苏长今.脸",
+       "府兵刀一在地上",
+       "府兵刀二在地上",
+       "西墙豁口在画面左侧·通墙外关着"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the breach in the west wall is at frame left, leading outside the wall stays closed for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E06-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面",
+      "authored_description": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "authored_wardrobe_asset_id": "WARD-SUCHANGJIN-E06",
+      "silhouette": null,
+      "outer_layer": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-SUCHANGJIN-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子",
+      "authored_description": "玄色武袍，窄腰束带，黑护腕，黑靴；左手黑漆长弓",
+      "authored_wardrobe_asset_id": "WARD-LUJINGYE-E06",
+      "silhouette": null,
+      "outer_layer": "玄色武袍，窄腰束带，黑护腕，黑靴",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-LUJINGYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-SUCHANGJIN",
+    "CHAR-LUJINGYE"
+   ]
+  },
+  {
+   "shot_id": "E06-S01-03",
+   "scene_id": "E06-S01",
+   "duration_seconds": 2.5,
+   "start_seconds": 8.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM",
+   "axis": "西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后",
+   "blocking": "苏长今右脚勾住地上一把府兵刀的刀柄往上一挑，刀身横飞向陆惊野面门。陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。",
+   "entry_state": "动作进行中：她右脚正从碎石里勾起",
+   "completion_state": "收在动作中：刀在空中翻着飞向他的脸，碎石灰跟着扬起",
+   "angle_id": "ANGLE-YIGUAN-WEST-WALL-03",
+   "axis_id": "AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E06-S01-03",
+   "room_id": "ROOM-YIGUAN-WEST-WALL",
+   "zone_id": "ZONE-YIGUAN-WEST-WALL-3",
+   "global_space_map_id": "GSM-NALU-YIGUAN-WEST-WALL",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E06-S01-03"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→假退→反被挑落面具推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E06_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SCREEN_LEFT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SCREEN_RIGHT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-YIGUAN-WEST-WALL-03，轴线 AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH，子空间 SUBSPACE-E06-S01-03",
+    "action": {
+     "t0_seconds": 8.0,
+     "t1_seconds": 12.0,
+     "start_state": "动作进行中：她右脚正从碎石里勾起",
+     "primary_action": "苏长今右脚勾住地上一把府兵刀的刀柄往上一挑，刀身横飞向陆惊野面门。陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。",
+     "completion_state": "收在动作中：刀在空中翻着飞向他的脸，碎石灰跟着扬起",
+     "contact_point": "陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。",
+     "interaction_mode": "CONTACT",
+     "motion_direction": "沿已声明轴线「西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后」（AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH）单一方向由「动作进行中：她右脚正从碎石里勾起」到「收在动作中：刀在空中翻着飞向他的脸，碎石灰跟着扬起」，不反向复位",
+     "physical_causality": "苏长今的动作直接作用于陆惊野，对方随之反应",
+     "freeze_or_speed_ramp_forbidden": true,
+     "listener_reaction_en": "Su Changjin's right shoulder shifts half a step to the side first when the saber does not come back toward her, and her eyes follow the pillar briefly.",
+     "listener_reaction_by": [
+      "CHAR-SUCHANGJIN"
+     ],
+     "business_en": "Su Changjin hooks her right foot around the hilt of a military saber on the ground and flicks it upward, sending the blade flying horizontally toward Lu Jingye's face; Lu Jingye catches the hilt of the first military saber with his left palm in midair and, following its momentum, backhands the saber into the redwood pillar beside him, sending wood chips falling.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "authored"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：刀在空中翻着飞向他的脸，碎石灰跟着扬起」",
+     "physical_action_design": "「苏长今右脚勾住地上一把府兵刀的刀柄往上一挑，刀身横飞向陆惊野面门。陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。」一次完成并停在「收在动作中：刀在空中翻着飞向他的脸，碎石灰跟着扬起」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-SUCHANGJIN",
+     "target_entity_id": "CHAR-LUJINGYE",
+     "state_delta_dimensions": [
+      "CONTACT",
+      "POSITION"
+     ],
+     "state_delta_evidence": {
+      "CONTACT": {
+       "entry": "动作进行中：她右脚正从碎石里勾起",
+       "exit": "收在动作中：刀在空中翻着飞向他的脸，碎石灰跟着扬起"
+      },
+      "POSITION": {
+       "entry": "动作进行中：她右脚正从碎石里勾起",
+       "exit": "收在动作中：刀在空中翻着飞向他的脸，碎石灰跟着扬起"
+      }
+     }
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「苏长今右脚勾住地上一把府兵刀的刀柄往上一挑，刀身横飞向陆惊野面门。陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 2,
+     "expression_arc": "动作进行中：她右脚正从碎石里勾起→收在动作中：刀在空中翻着飞向他的脸，碎石灰跟着扬起",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「苏长今右脚勾住地上一把府兵刀的刀柄往上一挑，刀身横飞向陆惊野面门。陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。」只发生一次可见反应，随后保持「收在动作中：刀在空中翻着飞向他的脸，碎石灰跟着扬起」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "苏长今": {
+       "expression_arc": "动作进行中：她右脚正从碎石里勾起→收在动作中：刀在空中翻着飞向他的脸，碎石灰跟着扬起",
+       "continuous_micro_action": "呼吸连续；苏长今的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「苏长今右脚勾住地上一把府兵刀的刀柄往上一挑，刀身横飞向陆惊野面门。陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。」发生一次可见反应，随后保持「苏长今在庭院石阶旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「苏长今在庭院石阶旁」，不复位不重演",
+       "state_authority": "苏长今在庭院石阶旁"
+      },
+      "陆惊野": {
+       "expression_arc": "动作进行中：她右脚正从碎石里勾起→收在动作中：刀在空中翻着飞向他的脸，碎石灰跟着扬起",
+       "continuous_micro_action": "呼吸连续；陆惊野的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「苏长今右脚勾住地上一把府兵刀的刀柄往上一挑，刀身横飞向陆惊野面门。陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。」发生一次可见反应，随后保持「陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。」，不复位不重演",
+       "state_authority": "陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。"
+      }
+     }
+    },
+    "dialogue": "",
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-YIGUAN-WEST-WALL｜北侧纵深（ZONE-YIGUAN-WEST-WALL-3 内已声明的固定物）",
+      "中景：苏长今、陆惊野执行「苏长今右脚勾住地上一把府兵刀的刀柄往上一挑，刀身横飞向陆惊野面门。陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。」",
+      "背景：LOC-YIGUAN-WEST-WALL 的 LOC-YIGUAN-WEST-WALL｜北侧纵深 纵深"
+     ],
+     "scale_anchor": "以 LOC-YIGUAN-WEST-WALL｜北侧纵深 与人物肩宽保持真实比例；place map GSM-NALU-YIGUAN-WEST-WALL 的坐标单位为米",
+     "key_light": "三更；夜戏主光只有月色与檐下灯笼、倒地火把，光从画面左上方斜切；室内靠窗与廊门漏进的光；不用无来源的面光，火星与兵刃反光是唯一的高光点",
+     "atmosphere": "晴；写实摄影，自然皮肤，夜戏靠灯笼与月色，刀剑有真实重量",
+     "environmental_motion": [
+      "天候：晴（只做连续微动，不做特效）",
+      "光源微动：三更",
+      "与现场声一致的可见微动：{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}"
+     ],
+     "material_detail": [
+      "古代驿馆",
+      "将军府",
+      "别苑与街市",
+      "无现代物件"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：她右脚正从碎石里勾起」；严禁出现 completion_state「收在动作中：刀在空中翻着飞向他的脸，碎石灰跟着扬起」",
+     "video_motion_contract": "从「动作进行中：她右脚正从碎石里勾起」经「苏长今右脚勾住地上一把府兵刀的刀柄往上一挑，刀身横飞向陆惊野面门。陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。」到「收在动作中：刀在空中翻着飞向他的脸，碎石灰跟着扬起」一次完成并保持结果态",
+     "palette": {
+      "dominant": "玄黑与青石冷灰",
+      "contrast": "偏冷月光下的自然肤色，夜戏压低饱和",
+      "accent": "灯笼与火把的暖橘、鬼面银黑獠牙的冷白反光"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}",
+     "foley": "仅分镜E06-S01-03适用：近景真实接触声，来自「苏长今右脚勾住地上一把府兵刀的刀柄往上一挑，刀身横飞向陆惊野面门。陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。」中的衣料、脚步与固定物",
+     "action_sound": "仅分镜E06-S01-03适用：只强化「苏长今右脚勾住地上一把府兵刀的刀柄往上一挑，刀身横飞向陆惊野面门。陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。」一次因果接触声；NO_BGM"
+    },
+    "audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+    "negative_prompts": [
+     "现代物件（枪械、塑料、玻璃幕墙、电线、汽车）",
+     "日式武士甲、和服、刀镡、鸟居等日本元素",
+     "欧洲中世纪板甲、骑士头盔、长剑护手十字式造型",
+     "韩式宫廷服、韩剧古装发饰",
+     "仙侠特效光波、法术护盾、漂浮剑阵",
+     "动漫夸张变形与Q版表情",
+     "现代滤镜、赛博霓虹、蒸汽朋克",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：逼她自己把面具摘下来",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "苏长今、陆惊野在驿馆西墙突围口庭院石阶旁，三更",
+     "end_framing": "苏长今、陆惊野在驿馆西墙突围口庭院石阶旁，三更",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-SUCHANGJIN": "苏长今在庭院石阶旁",
+      "CHAR-LUJINGYE": "陆惊野左掌半空接住府兵刀一的刀柄，顺着来势反手把刀甩进身旁红木柱，木屑飞落。"
+     },
+     "entity_presence": {
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E06-S01-03-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E06-S01",
+     "people": {
+      "CHAR-SUCHANGJIN": {
+       "where": "画面左侧，站定",
+       "posture": "standing",
+       "where_en": "At frame left, standing still."
+      },
+      "CHAR-LUJINGYE": {
+       "where": "画面右侧，往前半步",
+       "posture": "",
+       "where_en": "At frame right, leaning forward half a step."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-FUBINGDAO-A",
+       "name": "府兵刀一",
+       "what_en": "A single saber dropped by the government soldiers, with several nicks in its edge and old cloth wrapped around the hilt.",
+       "name_en": "single saber dropped by the government soldiers",
+       "start": {
+        "place": "地上",
+        "place_en": "On the ground."
+       },
+       "end": {
+        "place": "空中",
+        "place_en": "in the air"
+       }
+      },
+      {
+       "prop_id": "PROP-FUBINGDAO-B",
+       "name": "府兵刀二",
+       "what_en": "A single saber of the same type as the government soldiers’ sabers, with a brighter edge and old cloth wrapped around the hilt.",
+       "name_en": "single saber of the same type as the government soldiers’ sabers",
+       "start": {
+        "place": "地上",
+        "place_en": "On the ground."
+       },
+       "end": {
+        "place": "地上",
+        "place_en": "On the ground."
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow-bladed straight sword with a jet-black scabbard, a single shallow groove along the blade's spine, and black cloth wrapped around the hilt; it is already unsheathed at the start of this episode, and only this sword is used throughout the scene.",
+       "name_en": "narrow-bladed straight sword with a jet-black scabbard",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "她右脚正从碎石里勾起",
+     "entry_en": "Her right foot is hooking up from the rubble.",
+     "exit": "刀在空中翻着飞向他的脸，碎石灰跟着扬起",
+     "exit_en": "The saber is spinning through the air toward his face, with rubble dust rising behind it.",
+     "answers": "接她那句应战",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，站定",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "地上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "place": "地上"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，站定",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "空中"
+        },
+        "PROP-FUBINGDAO-B": {
+         "place": "地上"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "start_en": [
+       "Su Changjin is At frame left, standing still, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye is At frame right, leaning forward half a step, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Lu Jingye's right hand holds the narrow-bladed straight sword with a jet-black scabbard",
+       "the silver-black, fanged ghost mask that reveals only the eyes is On Su Changjin’s face",
+       "the single saber dropped by the government soldiers is On the ground",
+       "the single saber of the same type as the government soldiers’ sabers is On the ground",
+       "the breach in the west wall is at frame left, leading outside the wall is closed -- shut, nobody in it"
+      ],
+      "start_zh": [
+       "苏长今画面左侧，站定，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "陆惊野画面右侧，往前半步，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "长剑在陆惊野右手里",
+       "鬼面在苏长今.脸",
+       "府兵刀一在地上",
+       "府兵刀二在地上",
+       "西墙豁口在画面左侧·通墙外关着"
+      ],
+      "end_changes_en": [
+       "the single saber dropped by the government soldiers ends in the air"
+      ],
+      "holds_en": [
+       "the breach in the west wall is at frame left, leading outside the wall stays closed for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E06-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面",
+      "authored_description": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "authored_wardrobe_asset_id": "WARD-SUCHANGJIN-E06",
+      "silhouette": null,
+      "outer_layer": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-SUCHANGJIN-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子",
+      "authored_description": "玄色武袍，窄腰束带，黑护腕，黑靴；左手黑漆长弓",
+      "authored_wardrobe_asset_id": "WARD-LUJINGYE-E06",
+      "silhouette": null,
+      "outer_layer": "玄色武袍，窄腰束带，黑护腕，黑靴",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-LUJINGYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-SUCHANGJIN",
+    "CHAR-LUJINGYE"
+   ]
+  },
+  {
+   "shot_id": "E06-S01-04",
+   "scene_id": "E06-S01",
+   "duration_seconds": 2.0,
+   "start_seconds": 12.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM",
+   "axis": "西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后",
+   "blocking": "苏长今左脚尖探进碎石，把另一把刀挑起来抄进右手。",
+   "entry_state": "动作进行中：苏长今左脚尖正探进刀身底下",
+   "completion_state": "收在动作中：刀已握在苏长今右手，刀尖向下继续转动",
+   "angle_id": "ANGLE-YIGUAN-WEST-WALL-04",
+   "axis_id": "AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E06-S01-04",
+   "room_id": "ROOM-YIGUAN-WEST-WALL",
+   "zone_id": "ZONE-YIGUAN-WEST-WALL-1",
+   "global_space_map_id": "GSM-NALU-YIGUAN-WEST-WALL",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E06-S01-04"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→假退→反被挑落面具推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E06_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SCREEN_LEFT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-YIGUAN-WEST-WALL-04，轴线 AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH，子空间 SUBSPACE-E06-S01-04",
+    "action": {
+     "t0_seconds": 12.0,
+     "t1_seconds": 15.0,
+     "start_state": "动作进行中：苏长今左脚尖正探进刀身底下",
+     "primary_action": "苏长今左脚尖探进碎石，把另一把刀挑起来抄进右手。",
+     "completion_state": "收在动作中：刀已握在苏长今右手，刀尖向下继续转动",
+     "contact_point": "",
+     "interaction_mode": "NONE",
+     "motion_direction": "沿已声明轴线「西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后」（AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH）单一方向由「动作进行中：苏长今左脚尖正探进刀身底下」到「收在动作中：刀已握在苏长今右手，刀尖向下继续转动」，不反向复位",
+     "physical_causality": "由苏长今的这一句/这一动作引出",
+     "freeze_or_speed_ramp_forbidden": true,
+     "action_beat": {
+      "index": 1,
+      "of": 1,
+      "seconds": 2.0,
+      "source": "writer",
+      "line_no": 22
+     },
+     "business_en": "Su Changjin probes beneath the loose stones with the tip of her left foot, flips up the other sword, and catches it in her right hand.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：刀已握在苏长今右手，刀尖向下继续转动」",
+     "physical_action_design": "「苏长今左脚尖探进碎石，把另一把刀挑起来抄进右手。」一次完成并停在「收在动作中：刀已握在苏长今右手，刀尖向下继续转动」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-SUCHANGJIN",
+     "target_entity_id": "CHAR-SUCHANGJIN",
+     "state_delta_dimensions": [
+      "POSITION"
+     ],
+     "state_delta_evidence": {
+      "POSITION": {
+       "entry": "动作进行中：苏长今左脚尖正探进刀身底下",
+       "exit": "收在动作中：刀已握在苏长今右手，刀尖向下继续转动"
+      }
+     }
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「苏长今左脚尖探进碎石，把另一把刀挑起来抄进右手。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 2,
+     "expression_arc": "动作进行中：苏长今左脚尖正探进刀身底下→收在动作中：刀已握在苏长今右手，刀尖向下继续转动",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「苏长今左脚尖探进碎石，把另一把刀挑起来抄进右手。」只发生一次可见反应，随后保持「收在动作中：刀已握在苏长今右手，刀尖向下继续转动」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "苏长今": {
+       "expression_arc": "动作进行中：苏长今左脚尖正探进刀身底下→收在动作中：刀已握在苏长今右手，刀尖向下继续转动",
+       "continuous_micro_action": "呼吸连续；苏长今的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「苏长今左脚尖探进碎石，把另一把刀挑起来抄进右手。」发生一次可见反应，随后保持「苏长今左脚尖探进碎石，把另一把刀挑起来抄进右手。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「苏长今左脚尖探进碎石，把另一把刀挑起来抄进右手。」，不复位不重演",
+       "state_authority": "苏长今左脚尖探进碎石，把另一把刀挑起来抄进右手。"
+      }
+     }
+    },
+    "dialogue": "",
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-YIGUAN-WEST-WALL｜固定参照物（ZONE-YIGUAN-WEST-WALL-1 内已声明的固定物）",
+      "中景：苏长今执行「苏长今左脚尖探进碎石，把另一把刀挑起来抄进右手。」",
+      "背景：LOC-YIGUAN-WEST-WALL 的 LOC-YIGUAN-WEST-WALL｜南侧进路 纵深"
+     ],
+     "scale_anchor": "以 LOC-YIGUAN-WEST-WALL｜固定参照物 与人物肩宽保持真实比例；place map GSM-NALU-YIGUAN-WEST-WALL 的坐标单位为米",
+     "key_light": "三更；夜戏主光只有月色与檐下灯笼、倒地火把，光从画面左上方斜切；室内靠窗与廊门漏进的光；不用无来源的面光，火星与兵刃反光是唯一的高光点",
+     "atmosphere": "晴；写实摄影，自然皮肤，夜戏靠灯笼与月色，刀剑有真实重量",
+     "environmental_motion": [
+      "天候：晴（只做连续微动，不做特效）",
+      "光源微动：三更",
+      "与现场声一致的可见微动：{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}"
+     ],
+     "material_detail": [
+      "古代驿馆",
+      "将军府",
+      "别苑与街市",
+      "无现代物件"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：苏长今左脚尖正探进刀身底下」；严禁出现 completion_state「收在动作中：刀已握在苏长今右手，刀尖向下继续转动」",
+     "video_motion_contract": "从「动作进行中：苏长今左脚尖正探进刀身底下」经「苏长今左脚尖探进碎石，把另一把刀挑起来抄进右手。」到「收在动作中：刀已握在苏长今右手，刀尖向下继续转动」一次完成并保持结果态",
+     "palette": {
+      "dominant": "玄黑与青石冷灰",
+      "contrast": "偏冷月光下的自然肤色，夜戏压低饱和",
+      "accent": "灯笼与火把的暖橘、鬼面银黑獠牙的冷白反光"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}",
+     "foley": "仅分镜E06-S01-04适用：仅保留已声明动作实际产生的衣料及道具拟音，不添加人物之间的触碰、撞击或未发生的脚步声",
+     "action_sound": "仅分镜E06-S01-04适用：本拍人物之间未发生接触，不添加人物接触音效；已声明的笔纸等道具接触拟音保留；NO_BGM"
+    },
+    "audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+    "negative_prompts": [
+     "现代物件（枪械、塑料、玻璃幕墙、电线、汽车）",
+     "日式武士甲、和服、刀镡、鸟居等日本元素",
+     "欧洲中世纪板甲、骑士头盔、长剑护手十字式造型",
+     "韩式宫廷服、韩剧古装发饰",
+     "仙侠特效光波、法术护盾、漂浮剑阵",
+     "动漫夸张变形与Q版表情",
+     "现代滤镜、赛博霓虹、蒸汽朋克",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：逼她自己把面具摘下来",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "苏长今在驿馆西墙突围口倒地火把旁，三更",
+     "end_framing": "苏长今在驿馆西墙突围口倒地火把旁，三更",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-SUCHANGJIN": "苏长今左脚尖探进碎石，把另一把刀挑起来抄进右手。"
+     },
+     "entity_presence": {
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E06-S01-04-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E06-S01",
+     "people": {
+      "CHAR-SUCHANGJIN": {
+       "where": "画面左侧，单脚支撑",
+       "posture": "standing",
+       "where_en": "on the left side of the frame, supported on one foot"
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-FUBINGDAO-A",
+       "name": "府兵刀一",
+       "what_en": "A single saber dropped by the government soldiers, with several nicks in its edge and old cloth wrapped around the hilt.",
+       "name_en": "single saber dropped by the government soldiers",
+       "start": {
+        "place": "空中",
+        "place_en": "in the air"
+       },
+       "end": {
+        "place": "红木柱上",
+        "place_en": "on the redwood pillar"
+       }
+      },
+      {
+       "prop_id": "PROP-FUBINGDAO-B",
+       "name": "府兵刀二",
+       "what_en": "A single saber of the same type as the government soldiers’ sabers, with a brighter edge and old cloth wrapped around the hilt.",
+       "name_en": "single saber of the same type as the government soldiers’ sabers",
+       "start": {
+        "place": "地上",
+        "place_en": "On the ground."
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "苏长今左脚尖正探进刀身底下",
+     "entry_en": "Su Changjin's left toe is probing under the blade.",
+     "exit": "刀已握在苏长今右手，刀尖向下继续转动",
+     "exit_en": "The saber is already gripped in Su Changjin's right hand, its tip pointing downward as it continues rotating.",
+     "answers": "趁他腾出左手",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，单脚支撑",
+         "posture": "standing"
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "空中"
+        },
+        "PROP-FUBINGDAO-B": {
+         "place": "地上"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，单脚支撑",
+         "posture": "standing"
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "红木柱上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [
+        "空中"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "start_en": [
+       "Su Changjin is standing, on the left side of the frame, supported on one foot, eyes away from the camera",
+       "Lu Jingye's right hand holds the narrow-bladed straight sword with a jet-black scabbard",
+       "the silver-black, fanged ghost mask that reveals only the eyes is On Su Changjin’s face",
+       "the single saber dropped by the government soldiers is in the air",
+       "the single saber of the same type as the government soldiers’ sabers is On the ground",
+       "the breach in the west wall is at frame left, leading outside the wall is closed -- shut, nobody in it"
+      ],
+      "start_zh": [
+       "苏长今画面左侧，单脚支撑，不看镜头",
+       "长剑在陆惊野右手里",
+       "鬼面在苏长今.脸",
+       "府兵刀一在空中",
+       "府兵刀二在地上",
+       "西墙豁口在画面左侧·通墙外关着"
+      ],
+      "end_changes_en": [
+       "the single saber dropped by the government soldiers ends on the redwood pillar",
+       "the single saber of the same type as the government soldiers’ sabers ends in Su Changjin's right hand"
+      ],
+      "holds_en": [
+       "the breach in the west wall is at frame left, leading outside the wall stays closed for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E06-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面",
+      "authored_description": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "authored_wardrobe_asset_id": "WARD-SUCHANGJIN-E06",
+      "silhouette": null,
+      "outer_layer": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-SUCHANGJIN-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-SUCHANGJIN"
+   ]
+  },
+  {
+   "shot_id": "E06-S01-05",
+   "scene_id": "E06-S01",
+   "duration_seconds": 2.0,
+   "start_seconds": 15.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM",
+   "axis": "西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后",
+   "blocking": "苏长今右手府兵刀二斜劈在陆惊野竖起的长剑上，交刃处迸出火星。",
+   "entry_state": "动作进行中：苏长今右臂正向下劈刀",
+   "completion_state": "收在动作中：刀刃沿剑身继续下滑，火星落向两人靴边",
+   "angle_id": "ANGLE-YIGUAN-WEST-WALL-05",
+   "axis_id": "AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E06-S01-05",
+   "room_id": "ROOM-YIGUAN-WEST-WALL",
+   "zone_id": "ZONE-YIGUAN-WEST-WALL-2",
+   "global_space_map_id": "GSM-NALU-YIGUAN-WEST-WALL",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E06-S01-05"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→假退→反被挑落面具推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E06_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SCREEN_LEFT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SCREEN_RIGHT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-YIGUAN-WEST-WALL-05，轴线 AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH，子空间 SUBSPACE-E06-S01-05",
+    "action": {
+     "t0_seconds": 15.0,
+     "t1_seconds": 18.0,
+     "start_state": "动作进行中：苏长今右臂正向下劈刀",
+     "primary_action": "苏长今右手府兵刀二斜劈在陆惊野竖起的长剑上，交刃处迸出火星。",
+     "completion_state": "收在动作中：刀刃沿剑身继续下滑，火星落向两人靴边",
+     "contact_point": "苏长今与ZONE-YIGUAN-WEST-WALL-2的接触/反应落点：POSTURE：动作进行中：苏长今右臂正向下劈刀→收在动作中：刀刃沿剑身继续下滑，火星落向两人靴边",
+     "interaction_mode": "CONTACT",
+     "motion_direction": "沿已声明轴线「西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后」（AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH）单一方向由「动作进行中：苏长今右臂正向下劈刀」到「收在动作中：刀刃沿剑身继续下滑，火星落向两人靴边」，不反向复位",
+     "physical_causality": "苏长今的动作直接作用于陆惊野，对方随之反应",
+     "freeze_or_speed_ramp_forbidden": true,
+     "action_beat": {
+      "index": 1,
+      "of": 1,
+      "seconds": 2.0,
+      "source": "writer",
+      "line_no": 24
+     },
+     "business_en": "Su Changjin chops diagonally with Prefectural Soldier Sword Two in her right hand onto Lu Jingye's upright long sword, and sparks burst from where the blades meet.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：刀刃沿剑身继续下滑，火星落向两人靴边」",
+     "physical_action_design": "「苏长今右手府兵刀二斜劈在陆惊野竖起的长剑上，交刃处迸出火星。」一次完成并停在「收在动作中：刀刃沿剑身继续下滑，火星落向两人靴边」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-SUCHANGJIN",
+     "target_entity_id": "CHAR-LUJINGYE",
+     "state_delta_dimensions": [
+      "POSTURE"
+     ],
+     "state_delta_evidence": {
+      "POSTURE": {
+       "entry": "动作进行中：苏长今右臂正向下劈刀",
+       "exit": "收在动作中：刀刃沿剑身继续下滑，火星落向两人靴边"
+      }
+     }
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「苏长今右手府兵刀二斜劈在陆惊野竖起的长剑上，交刃处迸出火星。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 2,
+     "expression_arc": "动作进行中：苏长今右臂正向下劈刀→收在动作中：刀刃沿剑身继续下滑，火星落向两人靴边",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「苏长今右手府兵刀二斜劈在陆惊野竖起的长剑上，交刃处迸出火星。」只发生一次可见反应，随后保持「收在动作中：刀刃沿剑身继续下滑，火星落向两人靴边」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "苏长今": {
+       "expression_arc": "动作进行中：苏长今右臂正向下劈刀→收在动作中：刀刃沿剑身继续下滑，火星落向两人靴边",
+       "continuous_micro_action": "呼吸连续；苏长今的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「苏长今右手府兵刀二斜劈在陆惊野竖起的长剑上，交刃处迸出火星。」发生一次可见反应，随后保持「苏长今右手府兵刀二斜劈在陆惊野竖起的长剑上，交刃处迸出火星。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「苏长今右手府兵刀二斜劈在陆惊野竖起的长剑上，交刃处迸出火星。」，不复位不重演",
+       "state_authority": "苏长今右手府兵刀二斜劈在陆惊野竖起的长剑上，交刃处迸出火星。"
+      },
+      "陆惊野": {
+       "expression_arc": "动作进行中：苏长今右臂正向下劈刀→收在动作中：刀刃沿剑身继续下滑，火星落向两人靴边",
+       "continuous_micro_action": "呼吸连续；陆惊野的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「苏长今右手府兵刀二斜劈在陆惊野竖起的长剑上，交刃处迸出火星。」发生一次可见反应，随后保持「陆惊野在西墙豁口旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「陆惊野在西墙豁口旁」，不复位不重演",
+       "state_authority": "陆惊野在西墙豁口旁"
+      }
+     }
+    },
+    "dialogue": "",
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-YIGUAN-WEST-WALL｜中心（ZONE-YIGUAN-WEST-WALL-2 内已声明的固定物）",
+      "中景：苏长今、陆惊野执行「苏长今右手府兵刀二斜劈在陆惊野竖起的长剑上，交刃处迸出火星。」",
+      "背景：LOC-YIGUAN-WEST-WALL 的 LOC-YIGUAN-WEST-WALL｜中心 纵深"
+     ],
+     "scale_anchor": "以 LOC-YIGUAN-WEST-WALL｜中心 与人物肩宽保持真实比例；place map GSM-NALU-YIGUAN-WEST-WALL 的坐标单位为米",
+     "key_light": "三更；夜戏主光只有月色与檐下灯笼、倒地火把，光从画面左上方斜切；室内靠窗与廊门漏进的光；不用无来源的面光，火星与兵刃反光是唯一的高光点",
+     "atmosphere": "晴；写实摄影，自然皮肤，夜戏靠灯笼与月色，刀剑有真实重量",
+     "environmental_motion": [
+      "天候：晴（只做连续微动，不做特效）",
+      "光源微动：三更",
+      "与现场声一致的可见微动：{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}"
+     ],
+     "material_detail": [
+      "古代驿馆",
+      "将军府",
+      "别苑与街市",
+      "无现代物件"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：苏长今右臂正向下劈刀」；严禁出现 completion_state「收在动作中：刀刃沿剑身继续下滑，火星落向两人靴边」",
+     "video_motion_contract": "从「动作进行中：苏长今右臂正向下劈刀」经「苏长今右手府兵刀二斜劈在陆惊野竖起的长剑上，交刃处迸出火星。」到「收在动作中：刀刃沿剑身继续下滑，火星落向两人靴边」一次完成并保持结果态",
+     "palette": {
+      "dominant": "玄黑与青石冷灰",
+      "contrast": "偏冷月光下的自然肤色，夜戏压低饱和",
+      "accent": "灯笼与火把的暖橘、鬼面银黑獠牙的冷白反光"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}",
+     "foley": "仅分镜E06-S01-05适用：近景真实接触声，来自「苏长今右手府兵刀二斜劈在陆惊野竖起的长剑上，交刃处迸出火星。」中的衣料、脚步与固定物",
+     "action_sound": "仅分镜E06-S01-05适用：只强化「苏长今右手府兵刀二斜劈在陆惊野竖起的长剑上，交刃处迸出火星。」一次因果接触声；NO_BGM"
+    },
+    "audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+    "negative_prompts": [
+     "现代物件（枪械、塑料、玻璃幕墙、电线、汽车）",
+     "日式武士甲、和服、刀镡、鸟居等日本元素",
+     "欧洲中世纪板甲、骑士头盔、长剑护手十字式造型",
+     "韩式宫廷服、韩剧古装发饰",
+     "仙侠特效光波、法术护盾、漂浮剑阵",
+     "动漫夸张变形与Q版表情",
+     "现代滤镜、赛博霓虹、蒸汽朋克",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：逼她自己把面具摘下来",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "苏长今、陆惊野在驿馆西墙突围口西墙豁口旁，三更",
+     "end_framing": "苏长今、陆惊野在驿馆西墙突围口西墙豁口旁，三更",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-SUCHANGJIN": "苏长今右手府兵刀二斜劈在陆惊野竖起的长剑上，交刃处迸出火星。",
+      "CHAR-LUJINGYE": "陆惊野在西墙豁口旁"
+     },
+     "entity_presence": {
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E06-S01-05-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E06-S01",
+     "people": {
+      "CHAR-SUCHANGJIN": {
+       "where": "画面左侧，重心落回双脚",
+       "posture": "standing",
+       "where_en": "on the left side of the frame, weight settling back onto both feet"
+      },
+      "CHAR-LUJINGYE": {
+       "where": "画面右侧，往前半步",
+       "posture": "",
+       "where_en": "At frame right, leaning forward half a step."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow-bladed straight sword with a jet-black scabbard, a single shallow groove along the blade's spine, and black cloth wrapped around the hilt; it is already unsheathed at the start of this episode, and only this sword is used throughout the scene.",
+       "name_en": "narrow-bladed straight sword with a jet-black scabbard",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-FUBINGDAO-B",
+       "name": "府兵刀二",
+       "what_en": "A single saber of the same type as the government soldiers’ sabers, with a brighter edge and old cloth wrapped around the hilt.",
+       "name_en": "single saber of the same type as the government soldiers’ sabers",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "苏长今右臂正向下劈刀",
+     "entry_en": "Su Changjin's right arm is chopping downward with the sword.",
+     "exit": "刀刃沿剑身继续下滑，火星落向两人靴边",
+     "exit_en": "The blade continues sliding down along the sword, and sparks fall toward the two people's boots.",
+     "answers": "刀入手就抢攻",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，重心落回双脚",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "红木柱上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [
+        "空中"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，重心落回双脚",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "红木柱上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [
+        "空中"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "start_en": [
+       "Su Changjin is standing, on the left side of the frame, weight settling back onto both feet, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye is At frame right, leaning forward half a step, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Lu Jingye's right hand holds the narrow-bladed straight sword with a jet-black scabbard",
+       "the silver-black, fanged ghost mask that reveals only the eyes is On Su Changjin’s face",
+       "the single saber dropped by the government soldiers is on the redwood pillar",
+       "Su Changjin's right hand holds the single saber of the same type as the government soldiers’ sabers",
+       "the breach in the west wall is at frame left, leading outside the wall is closed -- shut, nobody in it",
+       "nothing at all is in the air (it is empty)"
+      ],
+      "start_zh": [
+       "苏长今画面左侧，重心落回双脚，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "陆惊野画面右侧，往前半步，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "长剑在陆惊野右手里",
+       "鬼面在苏长今.脸",
+       "府兵刀一在红木柱上",
+       "府兵刀二在苏长今右手里",
+       "西墙豁口在画面左侧·通墙外关着",
+       "空中空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the breach in the west wall is at frame left, leading outside the wall stays closed for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E06-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面",
+      "authored_description": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "authored_wardrobe_asset_id": "WARD-SUCHANGJIN-E06",
+      "silhouette": null,
+      "outer_layer": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-SUCHANGJIN-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子",
+      "authored_description": "玄色武袍，窄腰束带，黑护腕，黑靴；左手黑漆长弓",
+      "authored_wardrobe_asset_id": "WARD-LUJINGYE-E06",
+      "silhouette": null,
+      "outer_layer": "玄色武袍，窄腰束带，黑护腕，黑靴",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-LUJINGYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-SUCHANGJIN",
+    "CHAR-LUJINGYE"
+   ]
+  },
+  {
+   "shot_id": "E06-S01-06",
+   "scene_id": "E06-S01",
+   "duration_seconds": 2.5,
+   "start_seconds": 18.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM",
+   "axis": "西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后",
+   "blocking": "陆惊野沉腕以长剑压住府兵刀二的刀背，把苏长今持刀的右手压到腰侧，刀剑磨出火星。",
+   "entry_state": "动作进行中：陆惊野右腕正向下沉",
+   "completion_state": "收在动作中：剑身压着刀背继续下移，苏长今右肘向后收",
+   "angle_id": "ANGLE-YIGUAN-WEST-WALL-06",
+   "axis_id": "AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E06-S01-06",
+   "room_id": "ROOM-YIGUAN-WEST-WALL",
+   "zone_id": "ZONE-YIGUAN-WEST-WALL-3",
+   "global_space_map_id": "GSM-NALU-YIGUAN-WEST-WALL",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E06-S01-06"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→假退→反被挑落面具推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E06_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SCREEN_RIGHT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SCREEN_LEFT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-YIGUAN-WEST-WALL-06，轴线 AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH，子空间 SUBSPACE-E06-S01-06",
+    "action": {
+     "t0_seconds": 18.0,
+     "t1_seconds": 21.0,
+     "start_state": "动作进行中：陆惊野右腕正向下沉",
+     "primary_action": "陆惊野沉腕以长剑压住府兵刀二的刀背，把苏长今持刀的右手压到腰侧，刀剑磨出火星。",
+     "completion_state": "收在动作中：剑身压着刀背继续下移，苏长今右肘向后收",
+     "contact_point": "陆惊野与ZONE-YIGUAN-WEST-WALL-3的接触/反应落点：POSTURE：动作进行中：陆惊野右腕正向下沉→收在动作中：剑身压着刀背继续下移，苏长今右肘向后收",
+     "interaction_mode": "CONTACT",
+     "motion_direction": "沿已声明轴线「西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后」（AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH）单一方向由「动作进行中：陆惊野右腕正向下沉」到「收在动作中：剑身压着刀背继续下移，苏长今右肘向后收」，不反向复位",
+     "physical_causality": "陆惊野的动作直接作用于苏长今，对方随之反应",
+     "freeze_or_speed_ramp_forbidden": true,
+     "listener_reaction_en": "Su Changjin draws her right elbow backward, tightens her lower jaw, and braces her left foot against the broken stones.",
+     "action_beat": {
+      "index": 1,
+      "of": 1,
+      "seconds": 2.5,
+      "source": "writer",
+      "line_no": 26
+     },
+     "listener_reaction_by": [
+      "CHAR-SUCHANGJIN"
+     ],
+     "business_en": "Lu Jingye lowers his wrist and presses the back of Prefectural Soldier Sword Two down with his long sword, forcing Su Changjin's right hand holding the sword down beside her waist as sparks grind from the blades.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：剑身压着刀背继续下移，苏长今右肘向后收」",
+     "physical_action_design": "「陆惊野沉腕以长剑压住府兵刀二的刀背，把苏长今持刀的右手压到腰侧，刀剑磨出火星。」一次完成并停在「收在动作中：剑身压着刀背继续下移，苏长今右肘向后收」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-LUJINGYE",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-LUJINGYE",
+     "target_entity_id": "CHAR-SUCHANGJIN",
+     "state_delta_dimensions": [
+      "POSTURE"
+     ],
+     "state_delta_evidence": {
+      "POSTURE": {
+       "entry": "动作进行中：陆惊野右腕正向下沉",
+       "exit": "收在动作中：剑身压着刀背继续下移，苏长今右肘向后收"
+      }
+     }
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「陆惊野沉腕以长剑压住府兵刀二的刀背，把苏长今持刀的右手压到腰侧，刀剑磨出火星。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 2,
+     "expression_arc": "动作进行中：陆惊野右腕正向下沉→收在动作中：剑身压着刀背继续下移，苏长今右肘向后收",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「陆惊野沉腕以长剑压住府兵刀二的刀背，把苏长今持刀的右手压到腰侧，刀剑磨出火星。」只发生一次可见反应，随后保持「收在动作中：剑身压着刀背继续下移，苏长今右肘向后收」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "陆惊野": {
+       "expression_arc": "动作进行中：陆惊野右腕正向下沉→收在动作中：剑身压着刀背继续下移，苏长今右肘向后收",
+       "continuous_micro_action": "呼吸连续；陆惊野的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「陆惊野沉腕以长剑压住府兵刀二的刀背，把苏长今持刀的右手压到腰侧，刀剑磨出火星。」发生一次可见反应，随后保持「陆惊野沉腕以长剑压住府兵刀二的刀背，把苏长今持刀的右手压到腰侧，刀剑磨出火星。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「陆惊野沉腕以长剑压住府兵刀二的刀背，把苏长今持刀的右手压到腰侧，刀剑磨出火星。」，不复位不重演",
+       "state_authority": "陆惊野沉腕以长剑压住府兵刀二的刀背，把苏长今持刀的右手压到腰侧，刀剑磨出火星。"
+      },
+      "苏长今": {
+       "expression_arc": "动作进行中：陆惊野右腕正向下沉→收在动作中：剑身压着刀背继续下移，苏长今右肘向后收",
+       "continuous_micro_action": "呼吸连续；苏长今的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「陆惊野沉腕以长剑压住府兵刀二的刀背，把苏长今持刀的右手压到腰侧，刀剑磨出火星。」发生一次可见反应，随后保持「苏长今在墙根红木柱旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「苏长今在墙根红木柱旁」，不复位不重演",
+       "state_authority": "苏长今在墙根红木柱旁"
+      }
+     }
+    },
+    "dialogue": "",
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-YIGUAN-WEST-WALL｜北侧纵深（ZONE-YIGUAN-WEST-WALL-3 内已声明的固定物）",
+      "中景：陆惊野、苏长今执行「陆惊野沉腕以长剑压住府兵刀二的刀背，把苏长今持刀的右手压到腰侧，刀剑磨出火星。」",
+      "背景：LOC-YIGUAN-WEST-WALL 的 LOC-YIGUAN-WEST-WALL｜北侧纵深 纵深"
+     ],
+     "scale_anchor": "以 LOC-YIGUAN-WEST-WALL｜北侧纵深 与人物肩宽保持真实比例；place map GSM-NALU-YIGUAN-WEST-WALL 的坐标单位为米",
+     "key_light": "三更；夜戏主光只有月色与檐下灯笼、倒地火把，光从画面左上方斜切；室内靠窗与廊门漏进的光；不用无来源的面光，火星与兵刃反光是唯一的高光点",
+     "atmosphere": "晴；写实摄影，自然皮肤，夜戏靠灯笼与月色，刀剑有真实重量",
+     "environmental_motion": [
+      "天候：晴（只做连续微动，不做特效）",
+      "光源微动：三更",
+      "与现场声一致的可见微动：{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}"
+     ],
+     "material_detail": [
+      "古代驿馆",
+      "将军府",
+      "别苑与街市",
+      "无现代物件"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：陆惊野右腕正向下沉」；严禁出现 completion_state「收在动作中：剑身压着刀背继续下移，苏长今右肘向后收」",
+     "video_motion_contract": "从「动作进行中：陆惊野右腕正向下沉」经「陆惊野沉腕以长剑压住府兵刀二的刀背，把苏长今持刀的右手压到腰侧，刀剑磨出火星。」到「收在动作中：剑身压着刀背继续下移，苏长今右肘向后收」一次完成并保持结果态",
+     "palette": {
+      "dominant": "玄黑与青石冷灰",
+      "contrast": "偏冷月光下的自然肤色，夜戏压低饱和",
+      "accent": "灯笼与火把的暖橘、鬼面银黑獠牙的冷白反光"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}",
+     "foley": "仅分镜E06-S01-06适用：近景真实接触声，来自「陆惊野沉腕以长剑压住府兵刀二的刀背，把苏长今持刀的右手压到腰侧，刀剑磨出火星。」中的衣料、脚步与固定物",
+     "action_sound": "仅分镜E06-S01-06适用：只强化「陆惊野沉腕以长剑压住府兵刀二的刀背，把苏长今持刀的右手压到腰侧，刀剑磨出火星。」一次因果接触声；NO_BGM"
+    },
+    "audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+    "negative_prompts": [
+     "现代物件（枪械、塑料、玻璃幕墙、电线、汽车）",
+     "日式武士甲、和服、刀镡、鸟居等日本元素",
+     "欧洲中世纪板甲、骑士头盔、长剑护手十字式造型",
+     "韩式宫廷服、韩剧古装发饰",
+     "仙侠特效光波、法术护盾、漂浮剑阵",
+     "动漫夸张变形与Q版表情",
+     "现代滤镜、赛博霓虹、蒸汽朋克",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：逼她自己把面具摘下来",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "陆惊野、苏长今在驿馆西墙突围口墙根红木柱旁，三更",
+     "end_framing": "陆惊野、苏长今在驿馆西墙突围口墙根红木柱旁，三更",
+     "motivation": "固定看清陆惊野这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "陆惊野",
+     "primary_actor_id": "CHAR-LUJINGYE",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-LUJINGYE": "陆惊野沉腕以长剑压住府兵刀二的刀背，把苏长今持刀的右手压到腰侧，刀剑磨出火星。",
+      "CHAR-SUCHANGJIN": "苏长今在墙根红木柱旁"
+     },
+     "entity_presence": {
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E06-S01-06-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E06-S01",
+     "people": {
+      "CHAR-LUJINGYE": {
+       "where": "画面右侧，竖剑抵挡",
+       "posture": "",
+       "where_en": "On the right side of the frame, holding a sword upright to block."
+      },
+      "CHAR-SUCHANGJIN": {
+       "where": "画面左侧，弓步压刀",
+       "posture": "standing",
+       "where_en": "on the left side of the frame, in a bow stance pressing down with the knife"
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow-bladed straight sword with a jet-black scabbard, a single shallow groove along the blade's spine, and black cloth wrapped around the hilt; it is already unsheathed at the start of this episode, and only this sword is used throughout the scene.",
+       "name_en": "narrow-bladed straight sword with a jet-black scabbard",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-FUBINGDAO-B",
+       "name": "府兵刀二",
+       "what_en": "A single saber of the same type as the government soldiers’ sabers, with a brighter edge and old cloth wrapped around the hilt.",
+       "name_en": "single saber of the same type as the government soldiers’ sabers",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "陆惊野右腕正向下沉",
+     "entry_en": "Lu Jingye's right wrist is lowering.",
+     "exit": "剑身压着刀背继续下移，苏长今右肘向后收",
+     "exit_en": "The sword continues moving downward while pressing on the back of the blade, and Su Changjin draws her right elbow backward.",
+     "answers": "接住劈刀就反压",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，竖剑抵挡",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，弓步压刀",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "红木柱上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [
+        "空中"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，竖剑抵挡",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，弓步压刀",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "红木柱上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [
+        "空中"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "start_en": [
+       "Lu Jingye is On the right side of the frame, holding a sword upright to block, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin is standing, on the left side of the frame, in a bow stance pressing down with the knife, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye's right hand holds the narrow-bladed straight sword with a jet-black scabbard",
+       "the silver-black, fanged ghost mask that reveals only the eyes is On Su Changjin’s face",
+       "the single saber dropped by the government soldiers is on the redwood pillar",
+       "Su Changjin's right hand holds the single saber of the same type as the government soldiers’ sabers",
+       "the breach in the west wall is at frame left, leading outside the wall is closed -- shut, nobody in it",
+       "nothing at all is in the air (it is empty)"
+      ],
+      "start_zh": [
+       "陆惊野画面右侧，竖剑抵挡，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "苏长今画面左侧，弓步压刀，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "长剑在陆惊野右手里",
+       "鬼面在苏长今.脸",
+       "府兵刀一在红木柱上",
+       "府兵刀二在苏长今右手里",
+       "西墙豁口在画面左侧·通墙外关着",
+       "空中空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the breach in the west wall is at frame left, leading outside the wall stays closed for the whole clip"
+      ]
+     },
+     "start_frame_source": "PREVIOUS_TAIL",
+     "start_frame_tail_of": "E06-S01-05"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E06-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子",
+      "authored_description": "玄色武袍，窄腰束带，黑护腕，黑靴；左手黑漆长弓",
+      "authored_wardrobe_asset_id": "WARD-LUJINGYE-E06",
+      "silhouette": null,
+      "outer_layer": "玄色武袍，窄腰束带，黑护腕，黑靴",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-LUJINGYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子"
+     },
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面",
+      "authored_description": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "authored_wardrobe_asset_id": "WARD-SUCHANGJIN-E06",
+      "silhouette": null,
+      "outer_layer": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-SUCHANGJIN-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-LUJINGYE",
+    "CHAR-SUCHANGJIN"
+   ]
+  },
+  {
+   "shot_id": "E06-S01-07",
+   "scene_id": "E06-S01",
+   "duration_seconds": 2.5,
+   "start_seconds": 21.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM",
+   "axis": "西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后",
+   "blocking": "苏长今横扫府兵刀二撞上陆惊野长剑的剑脊，火星飞起，陆惊野被撞退两步。",
+   "entry_state": "动作进行中：苏长今右腕正向外翻",
+   "completion_state": "收在动作中：刀剑相抵向右推移，陆惊野靴跟碾碎石后撤",
+   "angle_id": "ANGLE-YIGUAN-WEST-WALL-07",
+   "axis_id": "AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E06-S01-07",
+   "room_id": "ROOM-YIGUAN-WEST-WALL",
+   "zone_id": "ZONE-YIGUAN-WEST-WALL-1",
+   "global_space_map_id": "GSM-NALU-YIGUAN-WEST-WALL",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E06-S01-07"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→假退→反被挑落面具推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E06_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SCREEN_LEFT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SCREEN_RIGHT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-YIGUAN-WEST-WALL-07，轴线 AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH，子空间 SUBSPACE-E06-S01-07",
+    "action": {
+     "t0_seconds": 21.0,
+     "t1_seconds": 24.0,
+     "start_state": "动作进行中：苏长今右腕正向外翻",
+     "primary_action": "苏长今横扫府兵刀二撞上陆惊野长剑的剑脊，火星飞起，陆惊野被撞退两步。",
+     "completion_state": "收在动作中：刀剑相抵向右推移，陆惊野靴跟碾碎石后撤",
+     "contact_point": "苏长今与LOC-YIGUAN-WEST-WALL｜固定参照物的接触/反应落点：POSITION：动作进行中：苏长今右腕正向外翻→收在动作中：刀剑相抵向右推移，陆惊野靴跟碾碎石后撤",
+     "interaction_mode": "CONTACT",
+     "motion_direction": "沿已声明轴线「西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后」（AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH）单一方向由「动作进行中：苏长今右腕正向外翻」到「收在动作中：刀剑相抵向右推移，陆惊野靴跟碾碎石后撤」，不反向复位",
+     "physical_causality": "苏长今的动作直接作用于陆惊野，对方随之反应",
+     "freeze_or_speed_ramp_forbidden": true,
+     "action_beat": {
+      "index": 1,
+      "of": 1,
+      "seconds": 2.5,
+      "source": "writer",
+      "line_no": 29
+     },
+     "business_en": "Su Changjin sweeps Prefectural Soldier Sword Two horizontally into the spine of Lu Jingye's long sword; sparks fly, and Lu Jingye is knocked back two steps.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：刀剑相抵向右推移，陆惊野靴跟碾碎石后撤」",
+     "physical_action_design": "「苏长今横扫府兵刀二撞上陆惊野长剑的剑脊，火星飞起，陆惊野被撞退两步。」一次完成并停在「收在动作中：刀剑相抵向右推移，陆惊野靴跟碾碎石后撤」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-SUCHANGJIN",
+     "target_entity_id": "CHAR-LUJINGYE",
+     "state_delta_dimensions": [
+      "POSITION"
+     ],
+     "state_delta_evidence": {
+      "POSITION": {
+       "entry": "动作进行中：苏长今右腕正向外翻",
+       "exit": "收在动作中：刀剑相抵向右推移，陆惊野靴跟碾碎石后撤"
+      }
+     }
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「苏长今横扫府兵刀二撞上陆惊野长剑的剑脊，火星飞起，陆惊野被撞退两步。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 2,
+     "expression_arc": "动作进行中：苏长今右腕正向外翻→收在动作中：刀剑相抵向右推移，陆惊野靴跟碾碎石后撤",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「苏长今横扫府兵刀二撞上陆惊野长剑的剑脊，火星飞起，陆惊野被撞退两步。」只发生一次可见反应，随后保持「收在动作中：刀剑相抵向右推移，陆惊野靴跟碾碎石后撤」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "苏长今": {
+       "expression_arc": "动作进行中：苏长今右腕正向外翻→收在动作中：刀剑相抵向右推移，陆惊野靴跟碾碎石后撤",
+       "continuous_micro_action": "呼吸连续；苏长今的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「苏长今横扫府兵刀二撞上陆惊野长剑的剑脊，火星飞起，陆惊野被撞退两步。」发生一次可见反应，随后保持「苏长今横扫府兵刀二撞上陆惊野长剑的剑脊，火星飞起，陆惊野被撞退两步。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「苏长今横扫府兵刀二撞上陆惊野长剑的剑脊，火星飞起，陆惊野被撞退两步。」，不复位不重演",
+       "state_authority": "苏长今横扫府兵刀二撞上陆惊野长剑的剑脊，火星飞起，陆惊野被撞退两步。"
+      },
+      "陆惊野": {
+       "expression_arc": "动作进行中：苏长今右腕正向外翻→收在动作中：刀剑相抵向右推移，陆惊野靴跟碾碎石后撤",
+       "continuous_micro_action": "呼吸连续；陆惊野的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「苏长今横扫府兵刀二撞上陆惊野长剑的剑脊，火星飞起，陆惊野被撞退两步。」发生一次可见反应，随后保持「陆惊野在庭院石阶旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「陆惊野在庭院石阶旁」，不复位不重演",
+       "state_authority": "陆惊野在庭院石阶旁"
+      }
+     }
+    },
+    "dialogue": "",
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-YIGUAN-WEST-WALL｜固定参照物（ZONE-YIGUAN-WEST-WALL-1 内已声明的固定物）",
+      "中景：苏长今、陆惊野执行「苏长今横扫府兵刀二撞上陆惊野长剑的剑脊，火星飞起，陆惊野被撞退两步。」",
+      "背景：LOC-YIGUAN-WEST-WALL 的 LOC-YIGUAN-WEST-WALL｜南侧进路 纵深"
+     ],
+     "scale_anchor": "以 LOC-YIGUAN-WEST-WALL｜固定参照物 与人物肩宽保持真实比例；place map GSM-NALU-YIGUAN-WEST-WALL 的坐标单位为米",
+     "key_light": "三更；夜戏主光只有月色与檐下灯笼、倒地火把，光从画面左上方斜切；室内靠窗与廊门漏进的光；不用无来源的面光，火星与兵刃反光是唯一的高光点",
+     "atmosphere": "晴；写实摄影，自然皮肤，夜戏靠灯笼与月色，刀剑有真实重量",
+     "environmental_motion": [
+      "天候：晴（只做连续微动，不做特效）",
+      "光源微动：三更",
+      "与现场声一致的可见微动：{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}"
+     ],
+     "material_detail": [
+      "古代驿馆",
+      "将军府",
+      "别苑与街市",
+      "无现代物件"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：苏长今右腕正向外翻」；严禁出现 completion_state「收在动作中：刀剑相抵向右推移，陆惊野靴跟碾碎石后撤」",
+     "video_motion_contract": "从「动作进行中：苏长今右腕正向外翻」经「苏长今横扫府兵刀二撞上陆惊野长剑的剑脊，火星飞起，陆惊野被撞退两步。」到「收在动作中：刀剑相抵向右推移，陆惊野靴跟碾碎石后撤」一次完成并保持结果态",
+     "palette": {
+      "dominant": "玄黑与青石冷灰",
+      "contrast": "偏冷月光下的自然肤色，夜戏压低饱和",
+      "accent": "灯笼与火把的暖橘、鬼面银黑獠牙的冷白反光"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}",
+     "foley": "仅分镜E06-S01-07适用：近景真实接触声，来自「苏长今横扫府兵刀二撞上陆惊野长剑的剑脊，火星飞起，陆惊野被撞退两步。」中的衣料、脚步与固定物",
+     "action_sound": "仅分镜E06-S01-07适用：只强化「苏长今横扫府兵刀二撞上陆惊野长剑的剑脊，火星飞起，陆惊野被撞退两步。」一次因果接触声；NO_BGM"
+    },
+    "audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+    "negative_prompts": [
+     "现代物件（枪械、塑料、玻璃幕墙、电线、汽车）",
+     "日式武士甲、和服、刀镡、鸟居等日本元素",
+     "欧洲中世纪板甲、骑士头盔、长剑护手十字式造型",
+     "韩式宫廷服、韩剧古装发饰",
+     "仙侠特效光波、法术护盾、漂浮剑阵",
+     "动漫夸张变形与Q版表情",
+     "现代滤镜、赛博霓虹、蒸汽朋克",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：逼她自己把面具摘下来",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "苏长今、陆惊野在驿馆西墙突围口庭院石阶旁，三更",
+     "end_framing": "苏长今、陆惊野在驿馆西墙突围口庭院石阶旁，三更",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-SUCHANGJIN": "苏长今横扫府兵刀二撞上陆惊野长剑的剑脊，火星飞起，陆惊野被撞退两步。",
+      "CHAR-LUJINGYE": "陆惊野在庭院石阶旁"
+     },
+     "entity_presence": {
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E06-S01-07-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E06-S01",
+     "people": {
+      "CHAR-SUCHANGJIN": {
+       "where": "画面左侧，屈肘卸力",
+       "posture": "standing",
+       "where_en": "On the left side of the frame, bending the elbow to absorb the force."
+      },
+      "CHAR-LUJINGYE": {
+       "where": "画面右侧，俯身压剑",
+       "posture": "",
+       "where_en": "On the right side of the frame, leaning forward and pressing down on the sword."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow-bladed straight sword with a jet-black scabbard, a single shallow groove along the blade's spine, and black cloth wrapped around the hilt; it is already unsheathed at the start of this episode, and only this sword is used throughout the scene.",
+       "name_en": "narrow-bladed straight sword with a jet-black scabbard",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-FUBINGDAO-B",
+       "name": "府兵刀二",
+       "what_en": "A single saber of the same type as the government soldiers’ sabers, with a brighter edge and old cloth wrapped around the hilt.",
+       "name_en": "single saber of the same type as the government soldiers’ sabers",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "苏长今右腕正向外翻",
+     "entry_en": "Su Changjin's right wrist is turning outward.",
+     "exit": "刀剑相抵向右推移，陆惊野靴跟碾碎石后撤",
+     "exit_en": "The crossed sword and blade are pushing to the right as Lu Jingye's boot heel grinds the stones and retreats.",
+     "answers": "压低的刀从下方扫回",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，屈肘卸力",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，俯身压剑",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "红木柱上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [
+        "空中"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，屈肘卸力",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，俯身压剑",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "红木柱上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [
+        "空中"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "start_en": [
+       "Su Changjin is standing, On the left side of the frame, bending the elbow to absorb the force, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye is On the right side of the frame, leaning forward and pressing down on the sword, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Lu Jingye's right hand holds the narrow-bladed straight sword with a jet-black scabbard",
+       "the silver-black, fanged ghost mask that reveals only the eyes is On Su Changjin’s face",
+       "the single saber dropped by the government soldiers is on the redwood pillar",
+       "Su Changjin's right hand holds the single saber of the same type as the government soldiers’ sabers",
+       "the breach in the west wall is at frame left, leading outside the wall is closed -- shut, nobody in it",
+       "nothing at all is in the air (it is empty)"
+      ],
+      "start_zh": [
+       "苏长今画面左侧，屈肘卸力，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "陆惊野画面右侧，俯身压剑，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "长剑在陆惊野右手里",
+       "鬼面在苏长今.脸",
+       "府兵刀一在红木柱上",
+       "府兵刀二在苏长今右手里",
+       "西墙豁口在画面左侧·通墙外关着",
+       "空中空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the breach in the west wall is at frame left, leading outside the wall stays closed for the whole clip"
+      ]
+     },
+     "start_frame_source": "PREVIOUS_TAIL",
+     "start_frame_tail_of": "E06-S01-06"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E06-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面",
+      "authored_description": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "authored_wardrobe_asset_id": "WARD-SUCHANGJIN-E06",
+      "silhouette": null,
+      "outer_layer": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-SUCHANGJIN-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子",
+      "authored_description": "玄色武袍，窄腰束带，黑护腕，黑靴；左手黑漆长弓",
+      "authored_wardrobe_asset_id": "WARD-LUJINGYE-E06",
+      "silhouette": null,
+      "outer_layer": "玄色武袍，窄腰束带，黑护腕，黑靴",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-LUJINGYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-SUCHANGJIN",
+    "CHAR-LUJINGYE"
+   ]
+  },
+  {
+   "shot_id": "E06-S01-08",
+   "scene_id": "E06-S01",
+   "duration_seconds": 2.5,
+   "start_seconds": 24.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM",
+   "axis": "西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后",
+   "blocking": "陆惊野上步用长剑剑柄撞退苏长今的右肩一步。",
+   "entry_state": "动作进行中：陆惊野右肘正向前顶",
+   "completion_state": "收在动作中：剑柄从肩上滑开，苏长今右肩侧转着后退",
+   "angle_id": "ANGLE-YIGUAN-WEST-WALL-08",
+   "axis_id": "AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E06-S01-08",
+   "room_id": "ROOM-YIGUAN-WEST-WALL",
+   "zone_id": "ZONE-YIGUAN-WEST-WALL-2",
+   "global_space_map_id": "GSM-NALU-YIGUAN-WEST-WALL",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E06-S01-08"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→假退→反被挑落面具推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E06_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SCREEN_RIGHT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SCREEN_LEFT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-YIGUAN-WEST-WALL-08，轴线 AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH，子空间 SUBSPACE-E06-S01-08",
+    "action": {
+     "t0_seconds": 24.0,
+     "t1_seconds": 27.0,
+     "start_state": "动作进行中：陆惊野右肘正向前顶",
+     "primary_action": "陆惊野上步用长剑剑柄撞退苏长今的右肩一步。",
+     "completion_state": "收在动作中：剑柄从肩上滑开，苏长今右肩侧转着后退",
+     "contact_point": "陆惊野与ZONE-YIGUAN-WEST-WALL-2的接触/反应落点：POSITION：动作进行中：陆惊野右肘正向前顶→收在动作中：剑柄从肩上滑开，苏长今右肩侧转着后退",
+     "interaction_mode": "CONTACT",
+     "motion_direction": "沿已声明轴线「西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后」（AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH）单一方向由「动作进行中：陆惊野右肘正向前顶」到「收在动作中：剑柄从肩上滑开，苏长今右肩侧转着后退」，不反向复位",
+     "physical_causality": "陆惊野的动作直接作用于苏长今，对方随之反应",
+     "freeze_or_speed_ramp_forbidden": true,
+     "business_en": "Lu Jingye steps forward and uses the hilt of his long sword to knock Su Changjin's right shoulder back one step.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：剑柄从肩上滑开，苏长今右肩侧转着后退」",
+     "physical_action_design": "「陆惊野上步用长剑剑柄撞退苏长今的右肩一步。」一次完成并停在「收在动作中：剑柄从肩上滑开，苏长今右肩侧转着后退」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-LUJINGYE",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-LUJINGYE",
+     "target_entity_id": "CHAR-SUCHANGJIN",
+     "state_delta_dimensions": [
+      "POSITION"
+     ],
+     "state_delta_evidence": {
+      "POSITION": {
+       "entry": "动作进行中：陆惊野右肘正向前顶",
+       "exit": "收在动作中：剑柄从肩上滑开，苏长今右肩侧转着后退"
+      }
+     }
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「陆惊野上步用长剑剑柄撞退苏长今的右肩一步。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 2,
+     "expression_arc": "动作进行中：陆惊野右肘正向前顶→收在动作中：剑柄从肩上滑开，苏长今右肩侧转着后退",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「陆惊野上步用长剑剑柄撞退苏长今的右肩一步。」只发生一次可见反应，随后保持「收在动作中：剑柄从肩上滑开，苏长今右肩侧转着后退」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "陆惊野": {
+       "expression_arc": "动作进行中：陆惊野右肘正向前顶→收在动作中：剑柄从肩上滑开，苏长今右肩侧转着后退",
+       "continuous_micro_action": "呼吸连续；陆惊野的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「陆惊野上步用长剑剑柄撞退苏长今的右肩一步。」发生一次可见反应，随后保持「陆惊野上步用长剑剑柄撞退苏长今的右肩一步。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「陆惊野上步用长剑剑柄撞退苏长今的右肩一步。」，不复位不重演",
+       "state_authority": "陆惊野上步用长剑剑柄撞退苏长今的右肩一步。"
+      },
+      "苏长今": {
+       "expression_arc": "动作进行中：陆惊野右肘正向前顶→收在动作中：剑柄从肩上滑开，苏长今右肩侧转着后退",
+       "continuous_micro_action": "呼吸连续；苏长今的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「陆惊野上步用长剑剑柄撞退苏长今的右肩一步。」发生一次可见反应，随后保持「苏长今在倒地火把旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「苏长今在倒地火把旁」，不复位不重演",
+       "state_authority": "苏长今在倒地火把旁"
+      }
+     }
+    },
+    "dialogue": "",
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-YIGUAN-WEST-WALL｜中心（ZONE-YIGUAN-WEST-WALL-2 内已声明的固定物）",
+      "中景：陆惊野、苏长今执行「陆惊野上步用长剑剑柄撞退苏长今的右肩一步。」",
+      "背景：LOC-YIGUAN-WEST-WALL 的 LOC-YIGUAN-WEST-WALL｜中心 纵深"
+     ],
+     "scale_anchor": "以 LOC-YIGUAN-WEST-WALL｜中心 与人物肩宽保持真实比例；place map GSM-NALU-YIGUAN-WEST-WALL 的坐标单位为米",
+     "key_light": "三更；夜戏主光只有月色与檐下灯笼、倒地火把，光从画面左上方斜切；室内靠窗与廊门漏进的光；不用无来源的面光，火星与兵刃反光是唯一的高光点",
+     "atmosphere": "晴；写实摄影，自然皮肤，夜戏靠灯笼与月色，刀剑有真实重量",
+     "environmental_motion": [
+      "天候：晴（只做连续微动，不做特效）",
+      "光源微动：三更",
+      "与现场声一致的可见微动：{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}"
+     ],
+     "material_detail": [
+      "古代驿馆",
+      "将军府",
+      "别苑与街市",
+      "无现代物件"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：陆惊野右肘正向前顶」；严禁出现 completion_state「收在动作中：剑柄从肩上滑开，苏长今右肩侧转着后退」",
+     "video_motion_contract": "从「动作进行中：陆惊野右肘正向前顶」经「陆惊野上步用长剑剑柄撞退苏长今的右肩一步。」到「收在动作中：剑柄从肩上滑开，苏长今右肩侧转着后退」一次完成并保持结果态",
+     "palette": {
+      "dominant": "玄黑与青石冷灰",
+      "contrast": "偏冷月光下的自然肤色，夜戏压低饱和",
+      "accent": "灯笼与火把的暖橘、鬼面银黑獠牙的冷白反光"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}",
+     "foley": "仅分镜E06-S01-08适用：近景真实接触声，来自「陆惊野上步用长剑剑柄撞退苏长今的右肩一步。」中的衣料、脚步与固定物",
+     "action_sound": "仅分镜E06-S01-08适用：只强化「陆惊野上步用长剑剑柄撞退苏长今的右肩一步。」一次因果接触声；NO_BGM"
+    },
+    "audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+    "negative_prompts": [
+     "现代物件（枪械、塑料、玻璃幕墙、电线、汽车）",
+     "日式武士甲、和服、刀镡、鸟居等日本元素",
+     "欧洲中世纪板甲、骑士头盔、长剑护手十字式造型",
+     "韩式宫廷服、韩剧古装发饰",
+     "仙侠特效光波、法术护盾、漂浮剑阵",
+     "动漫夸张变形与Q版表情",
+     "现代滤镜、赛博霓虹、蒸汽朋克",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：逼她自己把面具摘下来",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "陆惊野、苏长今在驿馆西墙突围口倒地火把旁，三更",
+     "end_framing": "陆惊野、苏长今在驿馆西墙突围口倒地火把旁，三更",
+     "motivation": "固定看清陆惊野这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "陆惊野",
+     "primary_actor_id": "CHAR-LUJINGYE",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-LUJINGYE": "陆惊野上步用长剑剑柄撞退苏长今的右肩一步。",
+      "CHAR-SUCHANGJIN": "苏长今在倒地火把旁"
+     },
+     "entity_presence": {
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E06-S01-08-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E06-S01",
+     "people": {
+      "CHAR-LUJINGYE": {
+       "where": "画面右侧，连退两步",
+       "posture": "",
+       "where_en": "On the right side of the frame, retreating two steps."
+      },
+      "CHAR-SUCHANGJIN": {
+       "where": "画面左侧，侧身横扫",
+       "posture": "standing",
+       "where_en": "On the left side of the frame, turning sideways and sweeping horizontally."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow-bladed straight sword with a jet-black scabbard, a single shallow groove along the blade's spine, and black cloth wrapped around the hilt; it is already unsheathed at the start of this episode, and only this sword is used throughout the scene.",
+       "name_en": "narrow-bladed straight sword with a jet-black scabbard",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-FUBINGDAO-B",
+       "name": "府兵刀二",
+       "what_en": "A single saber of the same type as the government soldiers’ sabers, with a brighter edge and old cloth wrapped around the hilt.",
+       "name_en": "single saber of the same type as the government soldiers’ sabers",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "陆惊野右肘正向前顶",
+     "entry_en": "Lu Jingye's right elbow is thrusting forward.",
+     "exit": "剑柄从肩上滑开，苏长今右肩侧转着后退",
+     "exit_en": "The sword hilt slides off the shoulder as Su Changjin turns her right shoulder sideways and retreats.",
+     "answers": "被逼退后贴身反击",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，连退两步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，侧身横扫",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "红木柱上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [
+        "空中"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，连退两步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，侧身横扫",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "红木柱上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [
+        "空中"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "start_en": [
+       "Lu Jingye is On the right side of the frame, retreating two steps, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin is standing, On the left side of the frame, turning sideways and sweeping horizontally, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye's right hand holds the narrow-bladed straight sword with a jet-black scabbard",
+       "the silver-black, fanged ghost mask that reveals only the eyes is On Su Changjin’s face",
+       "the single saber dropped by the government soldiers is on the redwood pillar",
+       "Su Changjin's right hand holds the single saber of the same type as the government soldiers’ sabers",
+       "the breach in the west wall is at frame left, leading outside the wall is closed -- shut, nobody in it",
+       "nothing at all is in the air (it is empty)"
+      ],
+      "start_zh": [
+       "陆惊野画面右侧，连退两步，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "苏长今画面左侧，侧身横扫，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "长剑在陆惊野右手里",
+       "鬼面在苏长今.脸",
+       "府兵刀一在红木柱上",
+       "府兵刀二在苏长今右手里",
+       "西墙豁口在画面左侧·通墙外关着",
+       "空中空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the breach in the west wall is at frame left, leading outside the wall stays closed for the whole clip"
+      ]
+     },
+     "start_frame_source": "PREVIOUS_TAIL",
+     "start_frame_tail_of": "E06-S01-07"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E06-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子",
+      "authored_description": "玄色武袍，窄腰束带，黑护腕，黑靴；左手黑漆长弓",
+      "authored_wardrobe_asset_id": "WARD-LUJINGYE-E06",
+      "silhouette": null,
+      "outer_layer": "玄色武袍，窄腰束带，黑护腕，黑靴",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-LUJINGYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子"
+     },
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面",
+      "authored_description": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "authored_wardrobe_asset_id": "WARD-SUCHANGJIN-E06",
+      "silhouette": null,
+      "outer_layer": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-SUCHANGJIN-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-LUJINGYE",
+    "CHAR-SUCHANGJIN"
+   ]
+  },
+  {
+   "shot_id": "E06-S01-09",
+   "scene_id": "E06-S01",
+   "duration_seconds": 2.5,
+   "start_seconds": 27.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM_CLOSE_UP",
+   "axis": "西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后",
+   "blocking": "苏长今横刀一推，两人刀剑错开，各自后撤，一触即离。",
+   "entry_state": "动作进行中：她刀尖正在往下垂",
+   "completion_state": "收在动作中：人已侧过半个身子，刀还提着",
+   "angle_id": "ANGLE-YIGUAN-WEST-WALL-09",
+   "axis_id": "AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E06-S01-09",
+   "room_id": "ROOM-YIGUAN-WEST-WALL",
+   "zone_id": "ZONE-YIGUAN-WEST-WALL-3",
+   "global_space_map_id": "GSM-NALU-YIGUAN-WEST-WALL",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E06-S01-09"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→假退→反被挑落面具推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E06_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SCREEN_LEFT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SCREEN_RIGHT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM_CLOSE_UP／MEDIUM_CLOSE_UP，固定机位，过肩陆惊野；机位 ANGLE-YIGUAN-WEST-WALL-09，轴线 AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH，子空间 SUBSPACE-E06-S01-09",
+    "action": {
+     "t0_seconds": 27.0,
+     "t1_seconds": 31.0,
+     "start_state": "动作进行中：她刀尖正在往下垂",
+     "primary_action": "苏长今横刀一推，两人刀剑错开，各自后撤，一触即离。",
+     "completion_state": "收在动作中：人已侧过半个身子，刀还提着",
+     "contact_point": "",
+     "interaction_mode": "NONE",
+     "motion_direction": "沿已声明轴线「西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后」（AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH）单一方向由「动作进行中：她刀尖正在往下垂」到「收在动作中：人已侧过半个身子，刀还提着」，不反向复位",
+     "physical_causality": "由苏长今的这一句/这一动作引出",
+     "freeze_or_speed_ramp_forbidden": true,
+     "performance": {
+      "emotion": "惊",
+      "emotion_basis": "parenthetical",
+      "source": "writer",
+      "body_action": "苏长今横刀一推，两人刀剑错开，各自后撤，一触即离。",
+      "delivery": "哑，轻，头两个字段落清楚，最后两个字松松地滑过去，像随口打发，刀垂在身侧，笑着，隔着三步",
+      "delivery_en": "Speaks hoarsely and softly, delivering the first two phrases clearly before the voice loosens and trails casually through the last two words.",
+      "business_en": "Su Changjin pushes across with her saber; their saber and sword slide apart, and they each retreat, separating after a single touch.",
+      "authored": {
+       "want": "让他信她真要走，好放她到墙边",
+       "hide": "右肩被剑柄撞得发麻，一个字都不提",
+       "leak": "说话时左肩不自觉地沉了一下",
+       "visible": "刀尖往地上一垂，人先侧过半个身子",
+       "end": "脸已经朝向西墙豁口",
+       "listener": "陆惊野剑尖垂着没抬，眼睛盯着她脑后",
+       "voice": "哑，轻，头两个字段落清楚，最后两个字松松地滑过去，像随口打发"
+      },
+      "authored_en": {
+       "want": "She makes him believe she is really leaving so she can reach the wall.",
+       "hide": "She hides the numbness in her right shoulder after the sword hilt strikes it.",
+       "leak": "As she speaks, her left shoulder sinks involuntarily.",
+       "visible": "She lowers the saber tip toward the ground and turns half sideways first.",
+       "end": "Her face is already turned toward the breach in the west wall."
+      },
+      "arc": {
+       "entry": "懒得多说",
+       "exit": "越打越松→认输时已经在算墙外的路，最后一拍被夺了退路"
+      },
+      "arc_en": {
+       "entry": "Unwilling to say more.",
+       "exit": "As the fight goes on, he grows more relaxed; when he yields, he is already calculating a route beyond the wall, but in the final beat his way out is taken from him."
+      },
+      "timeline": {
+       "schema": "nalu.performance_timeline.v1",
+       "source": "writer",
+       "emotion": "惊",
+       "stage": 2,
+       "curve": "after_action",
+       "trigger_word": "",
+       "trigger_source": "none",
+       "disfluency": null,
+       "beats": [
+        {
+         "from": 0.0,
+         "to": 0.5,
+         "kind": "ENTRY",
+         "zh": "",
+         "en": ""
+        },
+        {
+         "from": 0.5,
+         "to": 0.75,
+         "kind": "CHANGE",
+         "trigger_word": "",
+         "trigger_at": 0.5,
+         "zh": "说话时左肩不自觉地沉了一下",
+         "en": "As she speaks, her left shoulder sinks involuntarily."
+        },
+        {
+         "from": 0.75,
+         "to": 1.0,
+         "kind": "EXIT",
+         "zh": "收尾定格：脸已经朝向西墙豁口",
+         "en": "Her face is already turned toward the breach in the west wall."
+        }
+       ]
+      }
+     },
+     "listener_reaction_en": "Lu Jingye keeps his sword tip lowered, his eyes fixed on the back of her head.",
+     "listener_reaction_by": [
+      "CHAR-LUJINGYE"
+     ],
+     "business_en": "Su Changjin pushes across with her saber; their saber and sword slide apart, and they each retreat, separating after a single touch.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：人已侧过半个身子，刀还提着」",
+     "physical_action_design": "「苏长今横刀一推，两人刀剑错开，各自后撤，一触即离。」一次完成并停在「收在动作中：人已侧过半个身子，刀还提着」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-SUCHANGJIN",
+     "target_entity_id": "CHAR-SUCHANGJIN",
+     "state_delta_dimensions": [
+      "CONTACT",
+      "POSTURE"
+     ],
+     "state_delta_evidence": {
+      "CONTACT": {
+       "entry": "动作进行中：她刀尖正在往下垂",
+       "exit": "收在动作中：人已侧过半个身子，刀还提着"
+      },
+      "POSTURE": {
+       "entry": "动作进行中：她刀尖正在往下垂",
+       "exit": "收在动作中：人已侧过半个身子，刀还提着"
+      }
+     },
+     "performance_business_en": "Su Changjin pushes across with her saber; their saber and sword slide apart, and they each retreat, separating after a single touch",
+     "performance_business_family": null
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「苏长今横刀一推，两人刀剑错开，各自后撤，一触即离。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 3,
+     "expression_arc": "动作进行中：她刀尖正在往下垂→收在动作中：人已侧过半个身子，刀还提着",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「苏长今横刀一推，两人刀剑错开，各自后撤，一触即离。」只发生一次可见反应，随后保持「收在动作中：人已侧过半个身子，刀还提着」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "苏长今": {
+       "expression_arc": "动作进行中：她刀尖正在往下垂→收在动作中：人已侧过半个身子，刀还提着",
+       "continuous_micro_action": "呼吸连续；苏长今的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「苏长今横刀一推，两人刀剑错开，各自后撤，一触即离。」发生一次可见反应，随后保持「苏长今横刀一推，两人刀剑错开，各自后撤，一触即离。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「苏长今横刀一推，两人刀剑错开，各自后撤，一触即离。」，不复位不重演",
+       "state_authority": "苏长今横刀一推，两人刀剑错开，各自后撤，一触即离。"
+      },
+      "陆惊野": {
+       "expression_arc": "动作进行中：她刀尖正在往下垂→收在动作中：人已侧过半个身子，刀还提着",
+       "continuous_micro_action": "呼吸连续；陆惊野的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「苏长今横刀一推，两人刀剑错开，各自后撤，一触即离。」发生一次可见反应，随后保持「陆惊野在西墙豁口旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「陆惊野在西墙豁口旁」，不复位不重演",
+       "state_authority": "陆惊野在西墙豁口旁"
+      }
+     }
+    },
+    "dialogue": "苏长今：好身手。我认栽。",
+    "dialogue_delivery": {
+     "pace": "自然克制，按原文停连，不均匀播报",
+     "pause_map": "只在原文逗号、问号、感叹号处短停；句末留半拍给对方反应",
+     "emphasis_words": [
+      "好身手"
+     ],
+     "volume_arc": "贴近现场音量起句，重音轻抬，句末收回，不喊叫",
+     "breath_pattern": "开口前一次短吸气，长句在原文停连处补气，不切断词组",
+     "delivery_transition": "由「动作进行中：她刀尖正在往下垂」的心理起点讲到「收在动作中：人已侧过半个身子，刀还提着」的明确落点",
+     "line_count": 1,
+     "character_limit_per_line": 30,
+     "spoken_lengths": [
+      6
+     ],
+     "chinese_characters_per_second": 4.0
+    },
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-YIGUAN-WEST-WALL｜北侧纵深（ZONE-YIGUAN-WEST-WALL-3 内已声明的固定物）",
+      "中景：苏长今、陆惊野执行「苏长今横刀一推，两人刀剑错开，各自后撤，一触即离。」",
+      "背景：LOC-YIGUAN-WEST-WALL 的 LOC-YIGUAN-WEST-WALL｜北侧纵深 纵深"
+     ],
+     "scale_anchor": "以 LOC-YIGUAN-WEST-WALL｜北侧纵深 与人物肩宽保持真实比例；place map GSM-NALU-YIGUAN-WEST-WALL 的坐标单位为米",
+     "key_light": "三更；夜戏主光只有月色与檐下灯笼、倒地火把，光从画面左上方斜切；室内靠窗与廊门漏进的光；不用无来源的面光，火星与兵刃反光是唯一的高光点",
+     "atmosphere": "晴；写实摄影，自然皮肤，夜戏靠灯笼与月色，刀剑有真实重量",
+     "environmental_motion": [
+      "天候：晴（只做连续微动，不做特效）",
+      "光源微动：三更",
+      "与现场声一致的可见微动：{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}"
+     ],
+     "material_detail": [
+      "古代驿馆",
+      "将军府",
+      "别苑与街市",
+      "无现代物件"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：她刀尖正在往下垂」；严禁出现 completion_state「收在动作中：人已侧过半个身子，刀还提着」",
+     "video_motion_contract": "从「动作进行中：她刀尖正在往下垂」经「苏长今横刀一推，两人刀剑错开，各自后撤，一触即离。」到「收在动作中：人已侧过半个身子，刀还提着」一次完成并保持结果态",
+     "palette": {
+      "dominant": "玄黑与青石冷灰",
+      "contrast": "偏冷月光下的自然肤色，夜戏压低饱和",
+      "accent": "灯笼与火把的暖橘、鬼面银黑獠牙的冷白反光"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}",
+     "foley": "仅分镜E06-S01-09适用：仅保留已声明动作实际产生的衣料及道具拟音，不添加人物之间的触碰、撞击或未发生的脚步声",
+     "action_sound": "仅分镜E06-S01-09适用：本拍人物之间未发生接触，不添加人物接触音效；已声明的笔纸等道具接触拟音保留；NO_BGM"
+    },
+    "audio_contract": "SAME_VIDEO_TASK_NATIVE_AUDIO",
+    "negative_prompts": [
+     "现代物件（枪械、塑料、玻璃幕墙、电线、汽车）",
+     "日式武士甲、和服、刀镡、鸟居等日本元素",
+     "欧洲中世纪板甲、骑士头盔、长剑护手十字式造型",
+     "韩式宫廷服、韩剧古装发饰",
+     "仙侠特效光波、法术护盾、漂浮剑阵",
+     "动漫夸张变形与Q版表情",
+     "现代滤镜、赛博霓虹、蒸汽朋克",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM_CLOSE_UP",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "过肩固定：逼她自己把面具摘下来",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "苏长今在驿馆西墙突围口西墙豁口旁，陆惊野的后脑与肩在前景虚化，三更；苏长今视线略偏离镜头，朝陆惊野一侧",
+     "end_framing": "苏长今在驿馆西墙突围口西墙豁口旁，陆惊野的后脑与肩在前景虚化，三更；苏长今视线略偏离镜头，朝陆惊野一侧",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "苏长今",
+     "dialogue_speaker_id": "CHAR-SUCHANGJIN",
+     "dialogue_listener": "陆惊野",
+     "dialogue_listener_id": "CHAR-LUJINGYE",
+     "lip_owner_id": "CHAR-SUCHANGJIN",
+     "entity_states": {
+      "CHAR-SUCHANGJIN": "苏长今横刀一推，两人刀剑错开，各自后撤，一触即离。",
+      "CHAR-LUJINGYE": "陆惊野在西墙豁口旁"
+     },
+     "entity_presence": {
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E06-S01-09-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E06-S01",
+     "people": {
+      "CHAR-SUCHANGJIN": {
+       "where": "画面左侧，侧肩退一步",
+       "posture": "standing",
+       "where_en": "On the left side of the frame, turning the shoulder sideways and retreating one step."
+      },
+      "CHAR-LUJINGYE": {
+       "where": "画面右侧，前弓步",
+       "posture": "",
+       "where_en": "On the right side of the frame, in a forward lunge."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow-bladed straight sword with a jet-black scabbard, a single shallow groove along the blade's spine, and black cloth wrapped around the hilt; it is already unsheathed at the start of this episode, and only this sword is used throughout the scene.",
+       "name_en": "narrow-bladed straight sword with a jet-black scabbard",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-FUBINGDAO-B",
+       "name": "府兵刀二",
+       "what_en": "A single saber of the same type as the government soldiers’ sabers, with a brighter edge and old cloth wrapped around the hilt.",
+       "name_en": "single saber of the same type as the government soldiers’ sabers",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "她刀尖正在往下垂",
+     "entry_en": "the tip of her knife is drooping downward",
+     "exit": "人已侧过半个身子，刀还提着",
+     "exit_en": "the person has turned half sideways, the knife still raised",
+     "answers": "假认输，把这一场收掉",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，侧肩退一步",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，前弓步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "红木柱上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [
+        "空中"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "画面左侧，侧肩退一步",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，前弓步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "红木柱上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [
+        "空中"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "start_en": [
+       "Su Changjin is standing, On the left side of the frame, turning the shoulder sideways and retreating one step, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye is On the right side of the frame, in a forward lunge, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Lu Jingye's right hand holds the narrow-bladed straight sword with a jet-black scabbard",
+       "the silver-black, fanged ghost mask that reveals only the eyes is On Su Changjin’s face",
+       "the single saber dropped by the government soldiers is on the redwood pillar",
+       "Su Changjin's right hand holds the single saber of the same type as the government soldiers’ sabers",
+       "the breach in the west wall is at frame left, leading outside the wall is closed -- shut, nobody in it",
+       "nothing at all is in the air (it is empty)"
+      ],
+      "start_zh": [
+       "苏长今画面左侧，侧肩退一步，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "陆惊野画面右侧，前弓步，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "长剑在陆惊野右手里",
+       "鬼面在苏长今.脸",
+       "府兵刀一在红木柱上",
+       "府兵刀二在苏长今右手里",
+       "西墙豁口在画面左侧·通墙外关着",
+       "空中空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the breach in the west wall is at frame left, leading outside the wall stays closed for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E06-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面",
+      "authored_description": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "authored_wardrobe_asset_id": "WARD-SUCHANGJIN-E06",
+      "silhouette": null,
+      "outer_layer": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-SUCHANGJIN-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子",
+      "authored_description": "玄色武袍，窄腰束带，黑护腕，黑靴；左手黑漆长弓",
+      "authored_wardrobe_asset_id": "WARD-LUJINGYE-E06",
+      "silhouette": null,
+      "outer_layer": "玄色武袍，窄腰束带，黑护腕，黑靴",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-LUJINGYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-SUCHANGJIN",
+    "CHAR-LUJINGYE"
+   ]
+  },
+  {
+   "shot_id": "E06-S01-10",
+   "scene_id": "E06-S01",
+   "duration_seconds": 2.5,
+   "start_seconds": 31.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM",
+   "axis": "西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后",
+   "blocking": "陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。",
+   "entry_state": "动作进行中：陆惊野长剑正向前递出，苏长今右腕正向脑后转刀",
+   "completion_state": "收在动作中：剑尖贴着刀背继续滑向面具系结",
+   "angle_id": "ANGLE-YIGUAN-WEST-WALL-10",
+   "axis_id": "AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E06-S01-10",
+   "room_id": "ROOM-YIGUAN-WEST-WALL",
+   "zone_id": "ZONE-YIGUAN-WEST-WALL-1",
+   "global_space_map_id": "GSM-NALU-YIGUAN-WEST-WALL",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E06-S01-10"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→假退→反被挑落面具推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E06_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SCREEN_RIGHT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-YIGUAN-WEST-WALL-10，轴线 AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH，子空间 SUBSPACE-E06-S01-10",
+    "action": {
+     "t0_seconds": 31.0,
+     "t1_seconds": 34.0,
+     "start_state": "动作进行中：陆惊野长剑正向前递出，苏长今右腕正向脑后转刀",
+     "primary_action": "陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。",
+     "completion_state": "收在动作中：剑尖贴着刀背继续滑向面具系结",
+     "contact_point": "陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。",
+     "interaction_mode": "CONTACT",
+     "motion_direction": "沿已声明轴线「西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后」（AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH）单一方向由「动作进行中：陆惊野长剑正向前递出，苏长今右腕正向脑后转刀」到「收在动作中：剑尖贴着刀背继续滑向面具系结」，不反向复位",
+     "physical_causality": "陆惊野的动作直接作用于苏长今，对方随之反应",
+     "freeze_or_speed_ramp_forbidden": true,
+     "action_beat": {
+      "index": 1,
+      "of": 1,
+      "seconds": 2.5,
+      "source": "writer",
+      "line_no": 37
+     },
+     "business_en": "Lu Jingye passes the sword from behind Su Changjin, and the sword tip scrapes across the blade Su Changjin has raised horizontally while turning around, with sparks running along the blade's back.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "authored"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：剑尖贴着刀背继续滑向面具系结」",
+     "physical_action_design": "「陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。」一次完成并停在「收在动作中：剑尖贴着刀背继续滑向面具系结」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-LUJINGYE",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-LUJINGYE",
+     "target_entity_id": "CHAR-SUCHANGJIN",
+     "state_delta_dimensions": [
+      "CONTACT",
+      "POSSESSION"
+     ],
+     "state_delta_evidence": {
+      "CONTACT": {
+       "entry": "动作进行中：陆惊野长剑正向前递出，苏长今右腕正向脑后转刀",
+       "exit": "收在动作中：剑尖贴着刀背继续滑向面具系结"
+      },
+      "POSSESSION": {
+       "entry": "动作进行中：陆惊野长剑正向前递出，苏长今右腕正向脑后转刀",
+       "exit": "收在动作中：剑尖贴着刀背继续滑向面具系结"
+      }
+     }
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 2,
+     "expression_arc": "动作进行中：陆惊野长剑正向前递出，苏长今右腕正向脑后转刀→收在动作中：剑尖贴着刀背继续滑向面具系结",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。」只发生一次可见反应，随后保持「收在动作中：剑尖贴着刀背继续滑向面具系结」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "陆惊野": {
+       "expression_arc": "动作进行中：陆惊野长剑正向前递出，苏长今右腕正向脑后转刀→收在动作中：剑尖贴着刀背继续滑向面具系结",
+       "continuous_micro_action": "呼吸连续；陆惊野的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。」发生一次可见反应，随后保持「陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。」，不复位不重演",
+       "state_authority": "陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。"
+      },
+      "苏长今": {
+       "expression_arc": "动作进行中：陆惊野长剑正向前递出，苏长今右腕正向脑后转刀→收在动作中：剑尖贴着刀背继续滑向面具系结",
+       "continuous_micro_action": "呼吸连续；苏长今的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。」发生一次可见反应，随后保持「苏长今在墙根红木柱旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「苏长今在墙根红木柱旁」，不复位不重演",
+       "state_authority": "苏长今在墙根红木柱旁"
+      }
+     }
+    },
+    "dialogue": "",
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-YIGUAN-WEST-WALL｜固定参照物（ZONE-YIGUAN-WEST-WALL-1 内已声明的固定物）",
+      "中景：陆惊野、苏长今执行「陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。」",
+      "背景：LOC-YIGUAN-WEST-WALL 的 LOC-YIGUAN-WEST-WALL｜南侧进路 纵深"
+     ],
+     "scale_anchor": "以 LOC-YIGUAN-WEST-WALL｜固定参照物 与人物肩宽保持真实比例；place map GSM-NALU-YIGUAN-WEST-WALL 的坐标单位为米",
+     "key_light": "三更；夜戏主光只有月色与檐下灯笼、倒地火把，光从画面左上方斜切；室内靠窗与廊门漏进的光；不用无来源的面光，火星与兵刃反光是唯一的高光点",
+     "atmosphere": "晴；写实摄影，自然皮肤，夜戏靠灯笼与月色，刀剑有真实重量",
+     "environmental_motion": [
+      "天候：晴（只做连续微动，不做特效）",
+      "光源微动：三更",
+      "与现场声一致的可见微动：{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}"
+     ],
+     "material_detail": [
+      "古代驿馆",
+      "将军府",
+      "别苑与街市",
+      "无现代物件"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：陆惊野长剑正向前递出，苏长今右腕正向脑后转刀」；严禁出现 completion_state「收在动作中：剑尖贴着刀背继续滑向面具系结」",
+     "video_motion_contract": "从「动作进行中：陆惊野长剑正向前递出，苏长今右腕正向脑后转刀」经「陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。」到「收在动作中：剑尖贴着刀背继续滑向面具系结」一次完成并保持结果态",
+     "palette": {
+      "dominant": "玄黑与青石冷灰",
+      "contrast": "偏冷月光下的自然肤色，夜戏压低饱和",
+      "accent": "灯笼与火把的暖橘、鬼面银黑獠牙的冷白反光"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}",
+     "foley": "仅分镜E06-S01-10适用：近景真实接触声，来自「陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。」中的衣料、脚步与固定物",
+     "action_sound": "仅分镜E06-S01-10适用：只强化「陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。」一次因果接触声；NO_BGM"
+    },
+    "audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+    "negative_prompts": [
+     "现代物件（枪械、塑料、玻璃幕墙、电线、汽车）",
+     "日式武士甲、和服、刀镡、鸟居等日本元素",
+     "欧洲中世纪板甲、骑士头盔、长剑护手十字式造型",
+     "韩式宫廷服、韩剧古装发饰",
+     "仙侠特效光波、法术护盾、漂浮剑阵",
+     "动漫夸张变形与Q版表情",
+     "现代滤镜、赛博霓虹、蒸汽朋克",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：逼她自己把面具摘下来",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "陆惊野、苏长今在驿馆西墙突围口墙根红木柱旁，三更",
+     "end_framing": "陆惊野、苏长今在驿馆西墙突围口墙根红木柱旁，三更",
+     "motivation": "固定看清陆惊野这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "陆惊野",
+     "primary_actor_id": "CHAR-LUJINGYE",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-LUJINGYE": "陆惊野从苏长今背后递剑，剑尖擦过苏长今回身横起的刀身，火星沿刀背划过。",
+      "CHAR-SUCHANGJIN": "苏长今在墙根红木柱旁"
+     },
+     "entity_presence": {
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E06-S01-10-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E06-S01",
+     "people": {
+      "CHAR-LUJINGYE": {
+       "where": "画面右侧，前弓步",
+       "posture": "",
+       "where_en": "On the right side of the frame, in a forward lunge."
+      },
+      "CHAR-SUCHANGJIN": {
+       "where": "回身半跪",
+       "posture": "kneeling",
+       "where_en": "turned back, half-kneeling"
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-GUIMIAN",
+       "name": "鬼面",
+       "what_en": "A silver-black, fanged ghost mask that reveals only the eyes; a single thin knot at the back holds down the black hair tie; in the final beat of this episode, the sword tip severs the knot and the mask falls onto the bluestone.",
+       "name_en": "silver-black, fanged ghost mask that reveals only the eyes",
+       "start": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin’s face."
+       },
+       "end": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin’s face."
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow-bladed straight sword with a jet-black scabbard, a single shallow groove along the blade's spine, and black cloth wrapped around the hilt; it is already unsheathed at the start of this episode, and only this sword is used throughout the scene.",
+       "name_en": "narrow-bladed straight sword with a jet-black scabbard",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-FUBINGDAO-A",
+       "name": "府兵刀一",
+       "what_en": "A single saber dropped by the government soldiers, with several nicks in its edge and old cloth wrapped around the hilt.",
+       "name_en": "single saber dropped by the government soldiers",
+       "start": {
+        "place": "红木柱上",
+        "place_en": "on the redwood pillar"
+       },
+       "end": {
+        "place": "红木柱上",
+        "place_en": "on the redwood pillar"
+       }
+      },
+      {
+       "prop_id": "PROP-FUBINGDAO-B",
+       "name": "府兵刀二",
+       "what_en": "A single saber of the same type as the government soldiers’ sabers, with a brighter edge and old cloth wrapped around the hilt.",
+       "name_en": "single saber of the same type as the government soldiers’ sabers",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "陆惊野长剑正向前递出，苏长今右腕正向脑后转刀",
+     "entry_en": "Lu Jingye's long sword is being thrust forward while Su Changjin's right wrist is turning the saber toward the back of her head.",
+     "exit": "剑尖贴着刀背继续滑向面具系结",
+     "exit_en": "The sword tip continues sliding along the back of the saber toward the fastening of the mask.",
+     "answers": "趁苏长今转身追上",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，前弓步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "回身半跪",
+         "posture": "kneeling",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "红木柱上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [
+        "空中"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，前弓步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "回身半跪",
+         "posture": "kneeling",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "红木柱上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [
+        "空中"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "start_en": [
+       "Lu Jingye is On the right side of the frame, in a forward lunge, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin is turned back, half-kneeling, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye's right hand holds the narrow-bladed straight sword with a jet-black scabbard",
+       "the silver-black, fanged ghost mask that reveals only the eyes is On Su Changjin’s face",
+       "the single saber dropped by the government soldiers is on the redwood pillar",
+       "Su Changjin's right hand holds the single saber of the same type as the government soldiers’ sabers",
+       "the breach in the west wall is at frame left, leading outside the wall is closed -- shut, nobody in it",
+       "nothing at all is in the air (it is empty)"
+      ],
+      "start_zh": [
+       "陆惊野画面右侧，前弓步，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "苏长今回身半跪，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "长剑在陆惊野右手里",
+       "鬼面在苏长今.脸",
+       "府兵刀一在红木柱上",
+       "府兵刀二在苏长今右手里",
+       "西墙豁口在画面左侧·通墙外关着",
+       "空中空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the breach in the west wall is at frame left, leading outside the wall stays closed for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E06-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子",
+      "authored_description": "玄色武袍，窄腰束带，黑护腕，黑靴；左手黑漆长弓",
+      "authored_wardrobe_asset_id": "WARD-LUJINGYE-E06",
+      "silhouette": null,
+      "outer_layer": "玄色武袍，窄腰束带，黑护腕，黑靴",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-LUJINGYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子"
+     },
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面",
+      "authored_description": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "authored_wardrobe_asset_id": "WARD-SUCHANGJIN-E06",
+      "silhouette": null,
+      "outer_layer": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-SUCHANGJIN-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-LUJINGYE",
+    "CHAR-SUCHANGJIN"
+   ]
+  },
+  {
+   "shot_id": "E06-S01-11",
+   "scene_id": "E06-S01",
+   "duration_seconds": 3.0,
+   "start_seconds": 34.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM",
+   "axis": "西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后",
+   "blocking": "剑尖越过刀身往上一挑，挑断面具系结和束发带，几缕断发落下，长发散到肩前，鬼面滑下砸在青石上。",
+   "entry_state": "动作进行中：剑尖正从刀身上方越过去",
+   "completion_state": "收在动作中：鬼面在地上弹了一下侧翻，长发盖住苏长今半张侧脸，陆惊野剑尖仍在上挑",
+   "angle_id": "ANGLE-YIGUAN-WEST-WALL-11",
+   "axis_id": "AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E06-S01-11",
+   "room_id": "ROOM-YIGUAN-WEST-WALL",
+   "zone_id": "ZONE-YIGUAN-WEST-WALL-2",
+   "global_space_map_id": "GSM-NALU-YIGUAN-WEST-WALL",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E06-S01-11"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→假退→反被挑落面具推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E06_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SCREEN_RIGHT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-YIGUAN-WEST-WALL-11，轴线 AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH，子空间 SUBSPACE-E06-S01-11",
+    "action": {
+     "t0_seconds": 34.0,
+     "t1_seconds": 37.0,
+     "start_state": "动作进行中：剑尖正从刀身上方越过去",
+     "primary_action": "剑尖越过刀身往上一挑，挑断面具系结和束发带，几缕断发落下，长发散到肩前，鬼面滑下砸在青石上。",
+     "completion_state": "收在动作中：鬼面在地上弹了一下侧翻，长发盖住苏长今半张侧脸，陆惊野剑尖仍在上挑",
+     "contact_point": "苏长今与ZONE-YIGUAN-WEST-WALL-2的接触/反应落点：POSTURE：动作进行中：剑尖正从刀身上方越过去→收在动作中：鬼面在地上弹了一下侧翻，长发盖住苏长今半张侧脸，陆惊野剑尖仍在上挑",
+     "interaction_mode": "CONTACT",
+     "motion_direction": "沿已声明轴线「西墙豁口在画面左侧，红木柱在画面右侧，庭院石阶在两人中间靠后」（AXIS-YIGUAN-WEST-WALL-SOUTH-NORTH）单一方向由「动作进行中：剑尖正从刀身上方越过去」到「收在动作中：鬼面在地上弹了一下侧翻，长发盖住苏长今半张侧脸，陆惊野剑尖仍在上挑」，不反向复位",
+     "physical_causality": "苏长今的动作直接作用于陆惊野，对方随之反应",
+     "freeze_or_speed_ramp_forbidden": true,
+     "action_beat": {
+      "index": 1,
+      "of": 1,
+      "seconds": 3.0,
+      "source": "writer",
+      "line_no": 39
+     },
+     "business_en": "The sword tip passes over the blade and flicks upward, cutting the mask ties and hair ribbon; several severed strands fall, the long hair spills over the shoulders to the front, and the ghost mask slides down and strikes the bluestone.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：鬼面在地上弹了一下侧翻，长发盖住苏长今半张侧脸，陆惊野剑尖仍在上挑」",
+     "physical_action_design": "「剑尖越过刀身往上一挑，挑断面具系结和束发带，几缕断发落下，长发散到肩前，鬼面滑下砸在青石上。」一次完成并停在「收在动作中：鬼面在地上弹了一下侧翻，长发盖住苏长今半张侧脸，陆惊野剑尖仍在上挑」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-SUCHANGJIN",
+     "target_entity_id": "CHAR-LUJINGYE",
+     "state_delta_dimensions": [
+      "POSTURE"
+     ],
+     "state_delta_evidence": {
+      "POSTURE": {
+       "entry": "动作进行中：剑尖正从刀身上方越过去",
+       "exit": "收在动作中：鬼面在地上弹了一下侧翻，长发盖住苏长今半张侧脸，陆惊野剑尖仍在上挑"
+      }
+     }
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「剑尖越过刀身往上一挑，挑断面具系结和束发带，几缕断发落下，长发散到肩前，鬼面滑下砸在青石上。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 2,
+     "expression_arc": "动作进行中：剑尖正从刀身上方越过去→收在动作中：鬼面在地上弹了一下侧翻，长发盖住苏长今半张侧脸，陆惊野剑尖仍在上挑",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「剑尖越过刀身往上一挑，挑断面具系结和束发带，几缕断发落下，长发散到肩前，鬼面滑下砸在青石上。」只发生一次可见反应，随后保持「收在动作中：鬼面在地上弹了一下侧翻，长发盖住苏长今半张侧脸，陆惊野剑尖仍在上挑」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "苏长今": {
+       "expression_arc": "动作进行中：剑尖正从刀身上方越过去→收在动作中：鬼面在地上弹了一下侧翻，长发盖住苏长今半张侧脸，陆惊野剑尖仍在上挑",
+       "continuous_micro_action": "呼吸连续；苏长今的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「剑尖越过刀身往上一挑，挑断面具系结和束发带，几缕断发落下，长发散到肩前，鬼面滑下砸在青石上。」发生一次可见反应，随后保持「剑尖越过刀身往上一挑，挑断面具系结和束发带，几缕断发落下，长发散到肩前，鬼面滑下砸在青石上。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「剑尖越过刀身往上一挑，挑断面具系结和束发带，几缕断发落下，长发散到肩前，鬼面滑下砸在青石上。」，不复位不重演",
+       "state_authority": "剑尖越过刀身往上一挑，挑断面具系结和束发带，几缕断发落下，长发散到肩前，鬼面滑下砸在青石上。"
+      },
+      "陆惊野": {
+       "expression_arc": "动作进行中：剑尖正从刀身上方越过去→收在动作中：鬼面在地上弹了一下侧翻，长发盖住苏长今半张侧脸，陆惊野剑尖仍在上挑",
+       "continuous_micro_action": "呼吸连续；陆惊野的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「剑尖越过刀身往上一挑，挑断面具系结和束发带，几缕断发落下，长发散到肩前，鬼面滑下砸在青石上。」发生一次可见反应，随后保持「陆惊野在庭院石阶旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「陆惊野在庭院石阶旁」，不复位不重演",
+       "state_authority": "陆惊野在庭院石阶旁"
+      }
+     }
+    },
+    "dialogue": "",
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-YIGUAN-WEST-WALL｜中心（ZONE-YIGUAN-WEST-WALL-2 内已声明的固定物）",
+      "中景：苏长今、陆惊野执行「剑尖越过刀身往上一挑，挑断面具系结和束发带，几缕断发落下，长发散到肩前，鬼面滑下砸在青石上。」",
+      "背景：LOC-YIGUAN-WEST-WALL 的 LOC-YIGUAN-WEST-WALL｜中心 纵深"
+     ],
+     "scale_anchor": "以 LOC-YIGUAN-WEST-WALL｜中心 与人物肩宽保持真实比例；place map GSM-NALU-YIGUAN-WEST-WALL 的坐标单位为米",
+     "key_light": "三更；夜戏主光只有月色与檐下灯笼、倒地火把，光从画面左上方斜切；室内靠窗与廊门漏进的光；不用无来源的面光，火星与兵刃反光是唯一的高光点",
+     "atmosphere": "晴；写实摄影，自然皮肤，夜戏靠灯笼与月色，刀剑有真实重量",
+     "environmental_motion": [
+      "天候：晴（只做连续微动，不做特效）",
+      "光源微动：三更",
+      "与现场声一致的可见微动：{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}"
+     ],
+     "material_detail": [
+      "古代驿馆",
+      "将军府",
+      "别苑与街市",
+      "无现代物件"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：剑尖正从刀身上方越过去」；严禁出现 completion_state「收在动作中：鬼面在地上弹了一下侧翻，长发盖住苏长今半张侧脸，陆惊野剑尖仍在上挑」",
+     "video_motion_contract": "从「动作进行中：剑尖正从刀身上方越过去」经「剑尖越过刀身往上一挑，挑断面具系结和束发带，几缕断发落下，长发散到肩前，鬼面滑下砸在青石上。」到「收在动作中：鬼面在地上弹了一下侧翻，长发盖住苏长今半张侧脸，陆惊野剑尖仍在上挑」一次完成并保持结果态",
+     "palette": {
+      "dominant": "玄黑与青石冷灰",
+      "contrast": "偏冷月光下的自然肤色，夜戏压低饱和",
+      "accent": "灯笼与火把的暖橘、鬼面银黑獠牙的冷白反光"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '火把熄灭的嘶声，兵刃撞在墙砖上的脆响，碎石被靴底碾动的细响'}",
+     "foley": "仅分镜E06-S01-11适用：近景真实接触声，来自「剑尖越过刀身往上一挑，挑断面具系结和束发带，几缕断发落下，长发散到肩前，鬼面滑下砸在青石上。」中的衣料、脚步与固定物",
+     "action_sound": "仅分镜E06-S01-11适用：只强化「剑尖越过刀身往上一挑，挑断面具系结和束发带，几缕断发落下，长发散到肩前，鬼面滑下砸在青石上。」一次因果接触声；NO_BGM"
+    },
+    "audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+    "negative_prompts": [
+     "现代物件（枪械、塑料、玻璃幕墙、电线、汽车）",
+     "日式武士甲、和服、刀镡、鸟居等日本元素",
+     "欧洲中世纪板甲、骑士头盔、长剑护手十字式造型",
+     "韩式宫廷服、韩剧古装发饰",
+     "仙侠特效光波、法术护盾、漂浮剑阵",
+     "动漫夸张变形与Q版表情",
+     "现代滤镜、赛博霓虹、蒸汽朋克",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：逼她自己把面具摘下来",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "苏长今、陆惊野在驿馆西墙突围口庭院石阶旁，三更",
+     "end_framing": "苏长今、陆惊野在驿馆西墙突围口庭院石阶旁，三更",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-SUCHANGJIN": "剑尖越过刀身往上一挑，挑断面具系结和束发带，几缕断发落下，长发散到肩前，鬼面滑下砸在青石上。",
+      "CHAR-LUJINGYE": "陆惊野在庭院石阶旁"
+     },
+     "entity_presence": {
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E06-S01-11-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E06-S01",
+     "people": {
+      "CHAR-SUCHANGJIN": {
+       "where": "回身半跪",
+       "posture": "kneeling",
+       "where_en": "turned back, half-kneeling"
+      },
+      "CHAR-LUJINGYE": {
+       "where": "画面右侧，上步递剑",
+       "posture": "",
+       "where_en": "On the right side of the frame, Lu Jingye is stepping forward and extending a sword."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-GUIMIAN",
+       "name": "鬼面",
+       "what_en": "A silver-black, fanged ghost mask that reveals only the eyes; a single thin knot at the back holds down the black hair tie; in the final beat of this episode, the sword tip severs the knot and the mask falls onto the bluestone.",
+       "name_en": "silver-black, fanged ghost mask that reveals only the eyes",
+       "start": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin’s face."
+       },
+       "end": {
+        "place": "地上",
+        "place_en": "On the ground."
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow-bladed straight sword with a jet-black scabbard, a single shallow groove along the blade's spine, and black cloth wrapped around the hilt; it is already unsheathed at the start of this episode, and only this sword is used throughout the scene.",
+       "name_en": "narrow-bladed straight sword with a jet-black scabbard",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-FUBINGDAO-A",
+       "name": "府兵刀一",
+       "what_en": "A single saber dropped by the government soldiers, with several nicks in its edge and old cloth wrapped around the hilt.",
+       "name_en": "single saber dropped by the government soldiers",
+       "start": {
+        "place": "红木柱上",
+        "place_en": "on the redwood pillar"
+       },
+       "end": {
+        "place": "红木柱上",
+        "place_en": "on the redwood pillar"
+       }
+      },
+      {
+       "prop_id": "PROP-FUBINGDAO-B",
+       "name": "府兵刀二",
+       "what_en": "A single saber of the same type as the government soldiers’ sabers, with a brighter edge and old cloth wrapped around the hilt.",
+       "name_en": "single saber of the same type as the government soldiers’ sabers",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "剑尖正从刀身上方越过去",
+     "entry_en": "The sword tip is passing over the top of the blade.",
+     "exit": "鬼面在地上弹了一下侧翻，长发盖住苏长今半张侧脸，陆惊野剑尖仍在上挑",
+     "exit_en": "The ghost mask bounces once and rolls onto its side on the ground, its long hair covering half of Su Changjin's profile, while Lu Jingye's sword tip continues lifting upward.",
+     "answers": "那一挑不是为了伤苏长今",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "回身半跪",
+         "posture": "kneeling",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，上步递剑",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "红木柱上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [
+        "空中"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "回身半跪",
+         "posture": "kneeling",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "画面右侧，上步递剑",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "地上"
+        },
+        "PROP-FUBINGDAO-A": {
+         "place": "红木柱上"
+        },
+        "PROP-FUBINGDAO-B": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [
+        "空中",
+        "苏长今.脸"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面左侧·通墙外"
+       }
+      },
+      "start_en": [
+       "Su Changjin is turned back, half-kneeling, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye is On the right side of the frame, Lu Jingye is stepping forward and extending a sword, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Lu Jingye's right hand holds the narrow-bladed straight sword with a jet-black scabbard",
+       "the silver-black, fanged ghost mask that reveals only the eyes is On Su Changjin’s face",
+       "the single saber dropped by the government soldiers is on the redwood pillar",
+       "Su Changjin's right hand holds the single saber of the same type as the government soldiers’ sabers",
+       "the breach in the west wall is at frame left, leading outside the wall is closed -- shut, nobody in it",
+       "nothing at all is in the air (it is empty)"
+      ],
+      "start_zh": [
+       "苏长今回身半跪，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "陆惊野画面右侧，上步递剑，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "长剑在陆惊野右手里",
+       "鬼面在苏长今.脸",
+       "府兵刀一在红木柱上",
+       "府兵刀二在苏长今右手里",
+       "西墙豁口在画面左侧·通墙外关着",
+       "空中空着，什么都没有"
+      ],
+      "end_changes_en": [
+       "the silver-black, fanged ghost mask that reveals only the eyes ends on the ground"
+      ],
+      "holds_en": [
+       "the breach in the west wall is at frame left, leading outside the wall stays closed for the whole clip"
+      ]
+     },
+     "start_frame_source": "PREVIOUS_TAIL",
+     "start_frame_tail_of": "E06-S01-10"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E06-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面",
+      "authored_description": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "authored_wardrobe_asset_id": "WARD-SUCHANGJIN-E06",
+      "silhouette": null,
+      "outer_layer": "玄黑夜行衣，束袖束裤，黑靴；脸上银黑色獠牙鬼面，脑后一根细系结压住束发带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-SUCHANGJIN-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、清瘦下颌、长眉入鬓、眼尾微挑、唇薄，身形清瘦挺直；女扮男装，素面"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子",
+      "authored_description": "玄色武袍，窄腰束带，黑护腕，黑靴；左手黑漆长弓",
+      "authored_wardrobe_asset_id": "WARD-LUJINGYE-E06",
+      "silhouette": null,
+      "outer_layer": "玄色武袍，窄腰束带，黑护腕，黑靴",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E06-CHAR-LUJINGYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "长脸、高鼻、眉骨压得低、眼狭长、薄唇，肩背宽，站姿像钉子"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-SUCHANGJIN",
+    "CHAR-LUJINGYE"
+   ]
+  }
+ ]
+}
