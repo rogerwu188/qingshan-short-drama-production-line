@@ -1917,8 +1917,9 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     look = ("anime-style " + orient if anime else "live-action cinematic " + orient) + \
            ("period drama" if period else "drama") + \
            (" with natural matte skin and a muted palette" if not anime else " with clean line art and soft colour")
-    setting = _en(v2e.get("setting")) or _en(((specs[0].get("space") or {}).get("location_en"))) or "the location"
-    time_light = _en(english.get("space_weather_fact")) or "Natural light"
+    setting = scrub_machine_ids(_en(v2e.get("setting")) or _en(((specs[0].get("space") or {}).get("location_en")))) \
+        or "the location"
+    time_light = scrub_machine_ids(_en(english.get("space_weather_fact"))) or "Natural light"
     cp = ChunkPrompt(duration=int(unit.get("duration_seconds") or block.get("request_seconds") or
                                   request_seconds(sum(block.get("seconds") or [0]))),
                      look=look, setting=setting, time_light=time_light, language=language, anime=anime,
@@ -2261,7 +2262,24 @@ _MOVABLE_EN = re.compile(r"\b(?:torch(?:es)?|candles?|bottles?|cups?|bowls?|bask
                          r"scattered|stamped out|lying)\b", re.I)
 #: a registry id or a "｜" layout tag never reaches the provider (Mac line L02 E03: "Setting: Yiguan west wall, in the
 #: foreground is LOC-YIGUAN-WEST-WALL｜center" -- the S6 final-prompt contract refused it as a machine-contract dump)
-_MACHINE_ID_EN = re.compile(r"\b(?:LOC|CHAR|PROP|SET|SUBSPACE|GSM|E\d{2,3})-[A-Z0-9-]+|｜")
+_MACHINE_ID_EN = re.compile(r"\b(?:LOC|CHAR|PROP|SET|SUBSPACE|SUB|ZONE|PF|GSM|GLOBAL-SPACE|E\d{2,3})-[A-Z0-9-]+|｜")
+
+
+def scrub_machine_ids(text: str) -> str:
+    """``text`` without the clauses that carry a registry id (LOC- / ZONE- / SUBSPACE- ... or a "｜" tag): the
+    provider boundary refuses them (Mac line L02 E03 VU-011: "in the foreground is the fixed reference object at
+    LOC-YIGUAN-WEST-WALL, inside ZONE-..." and "Within the same SUBSPACE-E03-S01-15" in the room subject)."""
+    text = str(text or "")
+    if not _MACHINE_ID_EN.search(text):
+        return text
+    out: list[str] = []
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        pieces = re.split(r"(\s*[;,]\s*)", sentence)
+        kept = [p for i, p in enumerate(pieces) if i % 2 == 0 and p.strip() and not _MACHINE_ID_EN.search(p)]
+        if kept:
+            joined = "; ".join(k.strip().rstrip(".") for k in kept)
+            out.append(joined + ("." if sentence.rstrip().endswith(".") else ""))
+    return " ".join(out).strip()
 _THEN = re.compile(r",?\s+(?:and\s+)?then\s+|\s*;\s*then\s+", re.I)
 
 
