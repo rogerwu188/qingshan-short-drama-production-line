@@ -1097,7 +1097,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/scene_location_still.py",
-      "sha256": "52eae3591130ae8f04d36b0ecd745c0056db8ca7bedec83b1c846af22075d00c"
+      "sha256": "1e0361bb368a87a3afabec05e185181ce46aaf486f0932d686676583be742b3e"
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_checks.py",
@@ -9153,7 +9153,7 @@
     },
     {
       "path": "tools/tests/test_location_still_set_pieces.py",
-      "sha256": "e94494ee7c2ec48a83d4ccfe036d0642d4150ae948a21c8ee160605a19eaed2e"
+      "sha256": "b984071c599bd325ddc671a2ecab8aff36439cb487e96bd91c5086fd593df75e"
     },
     {
       "path": "tools/tests/test_locked_dialogue_camera_policy.py",

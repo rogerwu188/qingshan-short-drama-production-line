@@ -56,6 +56,15 @@ class SetPieces(unittest.TestCase):
         self.assertEqual(sls.required_set_pieces(LOC, episode="E04", runtime_root=self.root), PIECES)
         self.assertEqual(sls.required_set_pieces("LOC-NONE", episode="E04", runtime_root=self.root), [])
 
+    def test_placeholder_elements_are_no_set_pieces(self):
+        # extend_global_space_map's stand-in for a place without authored pieces (Mac line L03 E04 2026-12-09)
+        req = self.root / "preproduction" / "E05" / "asset_requirements.json"
+        req.parent.mkdir(parents=True)
+        req.write_text(json.dumps({"assets": {"scenes": [{"specification": {
+            "location_id": "LOC-CLUB-CORRIDOR", "key_fixed_elements": ["LOC-CLUB-CORRIDOR｜固定参照物", "服务门"]}}]}},
+            ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(sls.required_set_pieces("LOC-CLUB-CORRIDOR", episode="E05", runtime_root=self.root), ["服务门"])
+
     def test_first_still_prompt_names_every_piece(self):
         rows = sls.plan_first(editorial(), self.kf, episode="E04", runtime_root=self.root)
         self.assertEqual(rows[0]["set_pieces"], PIECES)
