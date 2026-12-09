@@ -5609,7 +5609,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "9bfc8f76b0337586c74dfa2b5f9db421510f298a50737bb1e34b273531459088"
+      "sha256": "a5bfa561ca6929b5508ee441464aad2c4cc157d39a2b938001f322565d49f37d"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -9165,7 +9165,7 @@
     },
     {
       "path": "tools/tests/test_long_take_fight.py",
-      "sha256": "ee7cfee4de035801686fc3494b5aca6ca82dbf7e9508d7244a36b8c0429f5eea"
+      "sha256": "85c30360b68e7f61362887f5338918b66934412fb29c21da8ae6f4ce105271a8"
     },
     {
       "path": "tools/tests/test_long_take_score_gate.py",
