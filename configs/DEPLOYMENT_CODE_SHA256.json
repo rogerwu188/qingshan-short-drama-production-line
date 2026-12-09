@@ -1025,7 +1025,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/prompt_batch_qa.py",
-      "sha256": "8e0ca0f97afdd05996748868152227571268fb651fdea93c3ad2fad587c727b0"
+      "sha256": "ff7edfb515e968efaa568db4731f86bfeadfc6a0dbe6c38b983b69d4025eed59"
     },
     {
       "path": "lines/nalu/runtime/tools/prompt_batch_register.py",
@@ -5609,7 +5609,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "9bfc8f76b0337586c74dfa2b5f9db421510f298a50737bb1e34b273531459088"
+      "sha256": "17dde7a19b1f0e649921daa43049833f71025582dfcf24c6b5626f34785cac6c"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",

@@ -711,8 +711,13 @@ def scene_screen_sides(pairs: list[list[str]]) -> dict[str, str]:
             acts[pair[0]] = acts.get(pair[0], 0) + 1
     if not count:
         return {}
-    first = sorted(count, key=lambda c: (-count[c], -acts.get(c, 0),
-                                         next(i for i, p in enumerate(pairs) if c in p)))[0]
+    # CREATURE_SIDE_V1 (Mac line L01 E02, 2026-12-09): the gate monster is in every exchange, so it became the
+    # screen-left anchor and every prompt said "the beast's side left, Jun Lichen's right" against the keyframes'
+    # axis (people left, the beast right).  A person anchors the line; a creature / prop is the opposite side.
+    people = [c for c in count if str(c).startswith("CHAR-")]
+    pool = people or list(count)
+    first = sorted(pool, key=lambda c: (-count[c], -acts.get(c, 0),
+                                        next(i for i, p in enumerate(pairs) if c in p)))[0]
     against: dict[str, int] = {}
     for pair in pairs:
         if first in pair:
@@ -2065,6 +2070,13 @@ def _action_kind_rows(spec: dict[str, Any], action: dict[str, Any], perf: dict[s
         en = " ".join([act or "", _en(action.get("listener_reaction_en")) if isinstance(
             action.get("listener_reaction_en"), str) else "", " ".join(changes)])
         texts = (zh,) if _CJK.search(zh or "") else (en,)
+        if str(spec.get("dialogue") or "").strip():
+            # SPOKEN_LINE_NO_KIND_V1 (Mac line L01 E02 VU-009, 2026-12-09): 「不想死就滚！」 got a generic "Energy strike"
+            # because its business looks at "the trembling pillar of light" -- on a spoken line only the line's own
+            # written action (quotes dropped) can start a kind; the listener's reaction still tells a hit
+            own = re.sub(r"「[^」]*」|“[^”]*”", "", str(action.get("primary_action") or ""))
+            if not module.classify(own if _CJK.search(own) else (act or ""), fight=False):
+                return []
         kinds = module.classify(*texts, fight=_fight_beat(action) and not str(spec.get("dialogue") or "").strip())
         if not kinds:
             return []
@@ -3836,9 +3848,13 @@ def _render_long_take(*, uid: str, unit: dict[str, Any], plan: dict[str, Any], b
             rendered.append({"kind": kind_label, "t0": t0, "t1": t1})
             continue
         if kind_label == SEGMENT_CLOSE:
-            line = (f"{stamp_}{both or a} carry the last move through, still breathing hard and shifting their weight; "
-                    f"the camera {words['push']} to a close two-shot of {both or a}, dust still drifting in the "
-                    "light. Handoff: the take ends on the two of them, still moving.")
+            # LONG_TAKE_CLOSE_RESULT_V1 (Mac line L01 E02 VU-001, 2026-12-09): the close used to force "a close two-shot
+            # of Bai Tao and the beast" right after Bai Tao was hurled out of the fight -- it undid the written
+            # result.  The close stays on where the last move left everyone; nobody comes back into frame for it.
+            line = (f"{stamp_}The last move carries through to its result, breathing hard and weight still shifting; "
+                    f"the camera {words['push']} on where that move left them, dust still drifting in the light; "
+                    "whoever the move threw or drove out of frame stays out of it. Handoff: the take ends on that "
+                    "result, still moving.")
             seg_lines.append(line)
             rendered.append({"kind": kind_label, "t0": t0, "t1": t1})
             continue
