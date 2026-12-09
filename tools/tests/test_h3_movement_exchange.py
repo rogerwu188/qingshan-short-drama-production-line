@@ -152,7 +152,8 @@ class Prompt(unittest.TestCase):
             self.assertLessEqual(len(text), hc.EXCHANGE_PROMPT_MAX + hc.COVERAGE_CAMERA_MAX_EXTRA, row["shot_ids"])
             self.assertEqual(receipt["scene_chunk_coverage"]["status"], "PASS")
             parts = text.split("\n")
-            self.assertTrue(parts[1].startswith("One continuous 4-second shot starting on <Picture 1>."))
+            self.assertTrue(parts[1].startswith(("One continuous 4-second shot starting on <Picture 1>.",
+                                                 "Cut on action: <Picture 1> is the move already under way")))
             self.assertIn("Medium-wide two-shot, ", parts[1])  # ACTION_COVERAGE_V1: both fighters in one frame
             self.assertTrue(parts[-2].startswith("Setting: "))
             self.assertTrue(parts[-1].startswith("Sound: ") and parts[-1].endswith("no slow motion."))

@@ -652,6 +652,17 @@ def scene_screen_sides(pairs: list[list[str]]) -> dict[str, str]:
     return {first: SIDE_LEFT, second: SIDE_RIGHT}
 
 
+#: CUT_ON_ACTION_V1 (owner 2026-12-09, "two cameras on the same fight"): a continuing exchange opens on the previous
+#: unit's motion (a frame before its freeze, never the frozen last frame or a posed stance) and cuts at once to a
+#: second camera, so the cut sits inside the motion.  The S7 side (trim of the previous unit to that frame, the head
+#: up to the in-clip cut) reads ``real_final_frames/<unit>.motion_tail.json``.
+CUT_ON_ACTION_POLICY = "CUT_ON_ACTION_V1"
+CUT_ON_ACTION_FIELD = "cut_on_action"
+#: the second camera of consecutive continuing exchanges, in turn ({a} actor, {b} receiver); all on the same side of
+#: the 180-degree line (the screen direction sentence stays)
+CUT_ANGLES = ("low and close beside {b}", "over {a}'s shoulder toward {b}", "square from the side of the gap between them")
+
+
 def plan_action_coverage(rows: list[dict[str, Any]], shots: list[dict[str, Any]]) -> None:
     """Stamp ``coverage`` on every movement-exchange row of a fight chain (in place): the exchange pair, the scene's
     screen sides, the ladder step (ESTABLISH the room on the scene's first exchange, REESTABLISH after
@@ -670,6 +681,7 @@ def plan_action_coverage(rows: list[dict[str, Any]], shots: list[dict[str, Any]]
         sides = scene_screen_sides([p for p in pairs if p])
         since_wide = 0.0
         fast_run = 0
+        cut_run = 0
         previous: dict[str, Any] | None = None
         previous_pair: list[str] = []
         for row in chain_rows:
@@ -708,6 +720,17 @@ def plan_action_coverage(rows: list[dict[str, Any]], shots: list[dict[str, Any]]
                 "handoff": [c for c in tail_people if c not in pair],
                 "breath_after": breath,
             }
+            # CUT_ON_ACTION_V1: an exchange that carries the previous exchange's fight on (same people, real tail) is
+            # the same fight seen by a second camera -- it opens mid-move on the previous unit's motion frame
+            # (S6 motion tail) and cuts at once to another angle on the same side of the line
+            if previous is not None and previous.get(EXCHANGE_FIELD) and row.get("opens_on_previous_tail") \
+                    and set(pair) & set(previous_pair):
+                row[COVERAGE_FIELD][CUT_ON_ACTION_FIELD] = {
+                    "policy": CUT_ON_ACTION_POLICY, "angle": CUT_ANGLES[cut_run % len(CUT_ANGLES)],
+                    "previous_shot_id": str((previous.get("shot_ids") or [""])[-1])}
+                cut_run += 1
+            else:
+                cut_run = 0
             since_wide += float(row.get("content_seconds") or 0.0)
             previous = row
             previous_pair = pair
@@ -2783,6 +2806,12 @@ def coverage_camera(cov: dict[str, Any], label_of: Callable[[str], str], *, seco
     ladder = str(cov.get("ladder") or LADDER_EXCHANGE)
     sides = cov.get("sides") if isinstance(cov.get("sides"), dict) else {}
     out = [f"One continuous {seconds}-second shot starting on <Picture 1>."]
+    cut = cov.get(CUT_ON_ACTION_FIELD) if isinstance(cov.get(CUT_ON_ACTION_FIELD), dict) else {}
+    if cut and b:
+        angle = str(cut.get("angle") or CUT_ANGLES[0]).format(a=a, b=b)
+        out = [f"Cut on action: <Picture 1> is the move already under way, seen by the previous camera; at once the "
+               f"picture cuts to a second camera {angle}, where the same motion carries straight on mid-movement, "
+               f"no reset and no pause; from the cut on it is one continuous shot."]
     handoff = [label_of(c) for c in cov.get("handoff") or [] if c]
     shown = _names(handoff[:3] + (["the others"] if len(handoff) > 3 else []))
     if handoff:

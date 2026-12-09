@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2793,
+  "file_count": 2794,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -941,7 +941,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "6a90350b86f124f68027d27f120f48033c8313aac840a7e9b67c2a225f7f611d"
+      "sha256": "5b8a2b1b4b47749671db3b7ecb4f6f73de21cf9cef54efe6fc39cc46d55730d0"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -5605,7 +5605,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "3cf160d8ae4a35b81dd7b3f166192b8ffd2baca26545822c70d3c21e024adc88"
+      "sha256": "783faa61ca6b731d82064a5ebae151538919dd3631ae87301b48f8b173dd3878"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -8148,6 +8148,10 @@
       "sha256": "17db31fc80263bad14aef0eb50e87a17d80ff468910216b6083d5b2a5999710c"
     },
     {
+      "path": "tools/tests/test_cut_on_action.py",
+      "sha256": "8111ea87478f1848c4587d25ac16d1f4b46a890c5fe37a77c291c2bf5fb3bfd9"
+    },
+    {
       "path": "tools/tests/test_dashboard_line_heartbeat_watchdog.py",
       "sha256": "aa30931f851794d27eb01625e553bf6df6899b9022e70477ad6fe06c7aeebb45"
     },
@@ -8749,7 +8753,7 @@
     },
     {
       "path": "tools/tests/test_h3_movement_exchange.py",
-      "sha256": "f452af44f1988f619a13646207f3c087317c173e7a5a52a4bd296b766f4fe900"
+      "sha256": "f304d82a909334355c30f17c6f9dd7323e7f932e7627a3807567149d19d0ac87"
     },
     {
       "path": "tools/tests/test_h3_native_audio_whitelist_gate.py",

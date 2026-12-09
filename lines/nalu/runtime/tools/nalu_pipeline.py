@@ -8708,7 +8708,11 @@ def extract_real_final_frame(ctx: Ctx, unit_id: str) -> dict[str, Any]:
         park_dir.mkdir(parents=True, exist_ok=True)
         os.replace(dst, park_dir / dst.name)
         marker.unlink(missing_ok=True)
-    for off in ("-0.10", "-0.20", "-0.50"):
+    offsets = ("-0.10", "-0.20", "-0.50")
+    motion = cut_on_action_motion_tail(ctx, unit_id, src)
+    if motion.get("sseof"):
+        offsets = (str(motion["sseof"]),) + offsets
+    for off in offsets:
         partial = dst.with_name(f"{dst.stem}.{ctx.run_id}.part.png")
         partial.unlink(missing_ok=True)
         proc = subprocess.run([_media.require_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-sseof", off,
@@ -8719,7 +8723,16 @@ def extract_real_final_frame(ctx: Ctx, unit_id: str) -> dict[str, Any]:
             os.replace(partial, dst)
             dst.with_suffix(".source.sha256").write_text(source_sha + "\n", encoding="utf-8")
             sheen = s6_skin_sheen_check(ctx, unit_id, src, source_sha)
+            sidecar = dst.with_suffix(".motion_tail.json")
+            if motion.get("sseof") and off == motion["sseof"]:
+                write_json(sidecar, {**motion, "unit_id": unit_id, "source_sha256": source_sha,
+                                     "tail_sha256": sha256_file(dst)})
+            else:
+                sidecar.unlink(missing_ok=True)
             return {"unit_id": unit_id, "status": "EXTRACTED", "path": str(dst), "sha256": sha256_file(dst),
+                    **({"motion_tail": {k: motion.get(k) for k in ("successor_unit_id", "cut_at_seconds",
+                                                                    "frozen_seconds")}}
+                       if motion.get("sseof") and off == motion["sseof"] else {}),
                     "source": str(src), "source_sha256": source_sha, "sseof": off,
                     "tail_text_cleaned": bool(clean.get("tail_text_cleaned")),
                     "tail_text_clean": clean,
@@ -8728,6 +8741,90 @@ def extract_real_final_frame(ctx: Ctx, unit_id: str) -> dict[str, Any]:
                     "skin_sheen": sheen}
         partial.unlink(missing_ok=True)
     return {"unit_id": unit_id, "status": "EXTRACT_FAILED", "source": str(src)}
+
+
+#: CUT_ON_ACTION_V1 (owner 2026-12-09, "two cameras on the same fight"): the start frame of a continuing exchange is
+#: the previous unit's motion a moment before H3 froze (it holds the bind after the first contact), never the frozen
+#: last frame -- so the next unit opens mid-move and its prompt cuts at once to a second camera
+MOTION_TAIL_WINDOW_SECONDS = 2.5
+MOTION_TAIL_FPS = 25
+MOTION_TAIL_MIN_FREEZE_SECONDS = 0.25
+MOTION_TAIL_LEAD_FRAMES = 2
+
+
+def cut_on_action_successor(ctx: Any, unit_id: str) -> str | None:
+    """The unit after ``unit_id`` when it is a CUT_ON_ACTION_V1 exchange (h3_scene_chunk.plan_action_coverage)."""
+    try:
+        plan = read_json(ctx.p.grouping_plan, {}) or {}
+        order = [str(u.get("unit_id") or "") for u in plan.get("units") or []]
+        if unit_id not in order or order.index(unit_id) + 1 >= len(order):
+            return None
+        nxt = order[order.index(unit_id) + 1]
+        cov = (scene_chunk_blocks(ctx).get(nxt) or {}).get("coverage") or {}
+        return nxt if isinstance(cov.get("cut_on_action"), dict) and cov["cut_on_action"] else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def motion_freeze_point(frames: list[bytes], fps: int = MOTION_TAIL_FPS) -> dict[str, Any] | None:
+    """Last moving frame of a clip's end window (grey frames, equal size) when the clip then FREEZES for at least
+    MOTION_TAIL_MIN_FREEZE_SECONDS: {index, back_seconds (from the window end), frozen_seconds}; None when the clip
+    moves to its last frame (its real last frame is already mid-move) or never moves (nothing to cut on)."""
+    if len(frames) < 4:
+        return None
+    size = len(frames[0]) or 1
+    diffs = [0.0] + [sum(abs(a - b) for a, b in zip(frames[i], frames[i - 1])) / size for i in range(1, len(frames))]
+    peak = max(diffs)
+    if peak < 2.0:
+        return None
+    threshold = max(1.5, 0.3 * peak)
+    last = max(i for i, d in enumerate(diffs) if d >= threshold)
+    frozen = (len(frames) - 1 - last) / fps
+    if frozen < MOTION_TAIL_MIN_FREEZE_SECONDS:
+        return None
+    pick = max(0, last - MOTION_TAIL_LEAD_FRAMES)
+    return {"index": pick, "back_seconds": round((len(frames) - pick) / fps, 2), "frozen_seconds": round(frozen, 2)}
+
+
+def media_duration_seconds(path: Path) -> float | None:
+    """Container duration (ffprobe), None when unreadable.  Never raises."""
+    try:
+        probe = subprocess.run([_media.require_ffprobe(), "-v", "error", "-show_entries", "format=duration",
+                                "-of", "default=nw=1:nk=1", str(path)], check=False, capture_output=True, text=True,
+                               timeout=60)
+        return float(probe.stdout.strip()) if probe.returncode == 0 and probe.stdout.strip() else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def cut_on_action_motion_tail(ctx: Any, unit_id: str, src: Path) -> dict[str, Any]:
+    """{sseof, successor_unit_id, cut_at_seconds, frozen_seconds, ...} when the next unit is a cut-on-action exchange
+    and this clip freezes at its end; {} otherwise (the usual last-frame grab).  Never raises."""
+    try:
+        successor = cut_on_action_successor(ctx, unit_id)
+        if not successor:
+            return {}
+        width, height = 72, 128
+        proc = subprocess.run([_media.require_ffmpeg(), "-hide_banner", "-loglevel", "error", "-sseof",
+                               f"-{MOTION_TAIL_WINDOW_SECONDS}", "-i", str(src), "-vf",
+                               f"fps={MOTION_TAIL_FPS},scale={width}:{height},format=gray", "-f", "rawvideo",
+                               "-pix_fmt", "gray", "-"], check=False, capture_output=True, timeout=120)
+        raw = proc.stdout or b""
+        size = width * height
+        frames = [raw[i:i + size] for i in range(0, len(raw) - size + 1, size)]
+        point = motion_freeze_point(frames)
+        if proc.returncode != 0 or point is None:
+            return {}
+        duration = media_duration_seconds(src)
+        back = min(point["back_seconds"], MOTION_TAIL_WINDOW_SECONDS)
+        return {"schema": "nalu.cut_on_action_motion_tail.v1", "policy": "CUT_ON_ACTION_V1",
+                "successor_unit_id": successor, "sseof": f"-{back:.2f}", "back_seconds": back,
+                "frozen_seconds": point["frozen_seconds"],
+                "cut_at_seconds": round(duration - back, 2) if duration else None,
+                "note": "the successor opens on this frame; S7 cuts this unit here (the frozen bind after it is "
+                        "dead air) and the successor at its in-clip camera cut"}
+    except Exception:  # noqa: BLE001 - the usual last frame stays the tail
+        return {}
 
 
 def _tail_is_current(ctx: Ctx, unit_id: str, clip_sha: str | None) -> bool:
