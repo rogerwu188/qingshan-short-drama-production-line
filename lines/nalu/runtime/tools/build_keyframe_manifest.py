@@ -1550,6 +1550,18 @@ MOMENT_BEFORE_ZH = ("动作前一刻（交手镜头的起始帧）：画出手�
 EXCHANGE_ENTRY_ZH = "开场：本镜动作开始前的一瞬，人物、道具、门窗都在下面「起始状态」所写的位置"
 
 
+def keyframe_entry_state(inputs: Any, shot: dict[str, Any], spec: dict[str, Any]) -> str:
+    """The entry_state this keyframe represents: the shot's own, except that a movement exchange's own keyframe is the
+    moment BEFORE the move, so a writer's mid-action cut-in there becomes EXCHANGE_ENTRY_ZH (Mac line L03 E02 VU-007:
+    「动作进行中：她刚站直，手臂还在往上顶」 against the start state 「Graziana 蹲在桌尾」, gun still in the calf holster --
+    the start state leads).  The prompt, prompt_contract.source_action and source_shot_contract all use this value
+    (the S5 submitter checks source_action against the prompt)."""
+    entry_state = str(shot.get("entry_state") or "").strip()
+    if entry_is_in_progress(entry_state) and keyframe_moment_before_line(inputs, shot, spec):
+        return EXCHANGE_ENTRY_ZH
+    return entry_state
+
+
 def keyframe_moment_before_line(inputs: Any, shot: dict[str, Any], spec: dict[str, Any]) -> str:
     """The "moment before the move" line for the first shot of a movement exchange ('' otherwise).  Never raises."""
     try:
@@ -1596,14 +1608,9 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
     # places are EMPTY), the door, where each person stands and whom they look at (never the lens)
     ledger = ((spec.get("continuity") or {}).get("state") or {}) if isinstance(spec.get("continuity"), dict) else {}
     start_zh = [str(x) for x in ledger.get("start_zh") or [] if str(x).strip()]
-    entry_state = str(shot.get("entry_state") or "").strip()
+    entry_state = keyframe_entry_state(inputs, shot, spec)
     if not entry_state:
         raise ValueError(f"{shot_id}: entry_state is empty; keyframes have no fallback source")
-    if entry_is_in_progress(entry_state) and keyframe_moment_before_line(inputs, shot, spec):
-        # MOVEMENT_EXCHANGE_V1 (Mac line L03 E02 VU-007): the exchange's own keyframe is the moment BEFORE the move;
-        # the writer's mid-action cut-in (「动作进行中：她刚站直，手臂还在往上顶」) contradicted the shot's start state
-        # (「Graziana 蹲在桌尾」, gun still in the calf holster) on the same frame -- the start state leads
-        entry_state = EXCHANGE_ENTRY_ZH
     visible_contract_ids = [
         str(row.get("character_id") or "")
         for row in (blocking.get("characters") or [])
@@ -1995,7 +2002,7 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", task_key):
         raise ValueError(f"{shot_id}: task_key is not a portable identifier")
     bindings, character_ids, prop_ids = build_bindings(inputs, shot_id, gate_ref)
-    entry_state = str(shot.get("entry_state") or "").strip()
+    entry_state = keyframe_entry_state(inputs, shot, spec)  # the prompt, source_action and source contract agree
     # K059 identity chain fix: supplement pose references BEFORE building the prompt,
     # so the reference-use section lists them.
     from tools.identity_pose_reference import supplement_pose_references
