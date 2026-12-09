@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2809,
+  "file_count": 2810,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -8132,6 +8132,10 @@
       "sha256": "c2cd212e864d806408396d5f92f3b717a4114f278e702832eeea626f8a0acdff"
     },
     {
+      "path": "tools/tests/test_creature_editorial_binding.py",
+      "sha256": "604127efb01e8bee4f322412c029d6c1028a0375070f228fcbf9c1f6c3412940"
+    },
+    {
       "path": "tools/tests/test_creature_group_cast_binding.py",
       "sha256": "ecefc2120118b8258bc713cce0bcbbf7c391754c4c25ef346ee5173db8ab48c2"
     },
@@ -8777,7 +8781,7 @@
     },
     {
       "path": "tools/tests/test_h3_movement_exchange.py",
-      "sha256": "9f0200be69f416d3c583e0c6cd1bd174ea374d6aa9e2fef892b5fa3eb3743336"
+      "sha256": "a58c956dc2985760a528a8bd1b4f6f3c5fe03b43a37472731bb6c53bdac0af5a"
     },
     {
       "path": "tools/tests/test_h3_native_audio_whitelist_gate.py",
