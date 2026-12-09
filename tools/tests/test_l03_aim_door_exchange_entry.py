@@ -60,5 +60,24 @@ class ExchangeEntryTest(unittest.TestCase):
         self.assertFalse(bkm.entry_is_in_progress(bkm.EXCHANGE_ENTRY_ZH))
 
 
+class ExchangeEntryOneValueTest(unittest.TestCase):
+    """The S5 submitter checks prompt_contract.source_action against the prompt: the builder's entry_state must be
+    one value everywhere (Mac line L03 E02 S5: "E02-S01-01-KEYFRAME-V1 prompt omits exact source action")."""
+
+    def test_helper_swaps_only_a_mid_action_exchange_entry(self):
+        from unittest import mock
+        shot = {"entry_state": "动作进行中：他的肩膀压在门板上往里顶"}
+        with mock.patch.object(bkm, "keyframe_moment_before_line", lambda *_a: bkm.MOMENT_BEFORE_ZH):
+            self.assertEqual(bkm.keyframe_entry_state(None, shot, {}), bkm.EXCHANGE_ENTRY_ZH)
+            self.assertEqual(bkm.keyframe_entry_state(None, {"entry_state": "开场：两人对站"}, {}), "开场：两人对站")
+        with mock.patch.object(bkm, "keyframe_moment_before_line", lambda *_a: ""):
+            self.assertEqual(bkm.keyframe_entry_state(None, shot, {}), shot["entry_state"])
+
+    def test_both_build_sites_use_the_helper(self):
+        src = Path(bkm.__file__).read_text(encoding="utf-8")
+        self.assertEqual(src.count("entry_state = keyframe_entry_state(inputs, shot, spec)"), 2)
+        self.assertNotIn('entry_state = str(shot.get("entry_state") or "").strip()\n    if not entry_state', src)
+
+
 if __name__ == "__main__":
     unittest.main()
