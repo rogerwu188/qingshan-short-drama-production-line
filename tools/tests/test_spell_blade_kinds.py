@@ -220,3 +220,16 @@ class WornPropAndVerbs(unittest.TestCase):
     def test_combat_verbs(self) -> None:
         for text in ("扇骨敲在他腕上", "银丝缠住剑身", "剑被绞得脱手", "她跃上墙头"):
             self.assertTrue(ab.is_combat(text), text)
+
+
+class ObjectKnockIsNoShockwave(unittest.TestCase):
+    """Mac line L02 E04 VU-010: 「玉骨扇被震飞出苏长今的右手」 (a disarm) was classified shockwave + fall, and the prompt
+    added "a ring of wind ... throwing them away" -- a shockwave needs a spell / roar / blast / beast source."""
+
+    def test_kinds(self) -> None:
+        c = lambda t: ak.classify(t, fight=True)  # noqa: E731
+        self.assertEqual(c("陆惊野沉腕一绞，银丝崩断，玉骨扇被震飞出苏长今的右手，落在两人身后的石阶上。"), ["blade"])
+        self.assertEqual(c(ROAR), ["shockwave", "fall"])
+        self.assertEqual(c("他被震飞"), ["fall"])
+        self.assertNotIn("shockwave", c("她一掌拍出，他被震退三步"))
+        self.assertIn("shockwave", c("魔物一声咆哮，三人被震飞"))
