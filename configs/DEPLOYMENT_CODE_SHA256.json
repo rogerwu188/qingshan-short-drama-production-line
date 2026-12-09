@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2789,
+  "file_count": 2792,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -821,7 +821,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/final_cut_audio_bed.py",
-      "sha256": "2af19c7ee0de2fcffde155ff6f7dd3bc6add7042d2958b27dc7fb12277e33f7b"
+      "sha256": "33e287bc92ef46467df46dea1feccf2f1065622aa3e11541645e7760e83c0181"
     },
     {
       "path": "lines/nalu/runtime/tools/final_cut_shot_plan_parity.py",
@@ -941,7 +941,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "1bb12eb8a0c8c43d55e6b000b67f765a281c76df326cdd7e8e51d256997e2a2c"
+      "sha256": "48ab85d4a842aa448a6b8e9251a6e49599d6c1c68858e20081b25bbbc4662370"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -961,7 +961,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_selective_bgm.py",
-      "sha256": "388062e5ed421e3d82f17db98476433a8ccf570d812467c9794d7cf2d986646b"
+      "sha256": "44d400d5134613f4a15368daf4691ef54549ef2e408cda51f8eaa8d1ae27c74b"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_series_scope.py",
@@ -1078,6 +1078,10 @@
     {
       "path": "lines/nalu/runtime/tools/run_unattended.sh",
       "sha256": "1a7d6470396e99d2f266ebb50494152423eddef3bbfb932480cf4e76564322a6"
+    },
+    {
+      "path": "lines/nalu/runtime/tools/s7_music_bed.py",
+      "sha256": "2f64e44dd23edc9f65c7a76d6fddb9e609e66007f52032458fd45bfba9d0de22"
     },
     {
       "path": "lines/nalu/runtime/tools/scene_chunk_qa.py",
@@ -6097,7 +6101,7 @@
     },
     {
       "path": "tools/performance_cut.py",
-      "sha256": "aa3eb43f23649bf4a1d700233bc2bf444dd57ebfed8a73093b9adecd8e73e349"
+      "sha256": "65230795355536772bef93c9afed5a8cba6f5ef4830ee7009afa25b60f3464ce"
     },
     {
       "path": "tools/performance_tempo_gate.py",
@@ -6965,7 +6969,11 @@
     },
     {
       "path": "tools/s7_audio_smoothing.py",
-      "sha256": "22d6102f1e49bcaaa0d7712e41ead9ba890513ddd12c8a569be76a25fa25d170"
+      "sha256": "b1f8abb9c3f74575bca88010ed2aaf699da1523e1f8e2906f3f2e5fddf6ef0e5"
+    },
+    {
+      "path": "tools/s7_dead_frame_trim.py",
+      "sha256": "d61a6f678bcebd0537385ac70fc7497f83e9e5f6531b44146004bcdf49cbffa5"
     },
     {
       "path": "tools/s7_edit_invariants.py",
@@ -9453,7 +9461,7 @@
     },
     {
       "path": "tools/tests/test_nalu_selective_bgm_s6.py",
-      "sha256": "0fed5cc25b734f4b828285f74fecd3b966ea1096185b1349cd2e556b1bcdb5cc"
+      "sha256": "eaed7b3efc59585799f216606f8f2dd24b26933481900458626a325d5f0b538b"
     },
     {
       "path": "tools/tests/test_nalu_self_acknowledging_orders.py",
@@ -10057,7 +10065,11 @@
     },
     {
       "path": "tools/tests/test_s7_bed_music_mode.py",
-      "sha256": "dec1f33dba427cce75f2f1532df5a9ffa04a83a41e8cc0de5dcf3da86b9d5c4f"
+      "sha256": "e8238ff6fde564237276ecf4d45d2300b6ee20919e7e1fa41f901affc29b6c17"
+    },
+    {
+      "path": "tools/tests/test_s7_continuous_sound.py",
+      "sha256": "366c30acae12fe4d5d3f3e1359a0fc9df1858b826de989ca03397aa0b956df8a"
     },
     {
       "path": "tools/tests/test_s7_e27_jcut_music_level.py",

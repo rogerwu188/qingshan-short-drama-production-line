@@ -78,6 +78,33 @@ MIN_CROSSFADE_S = 0.04
 #: FADE_THROUGH_HALF_S and the incoming one fades in over its first FADE_THROUGH_HALF_S (equal-power curves)
 FADE_THROUGH_HALF_S = 0.03
 CROSSFADE_CURVE = "qsin"  # acrossfade c1=c2=qsin: equal power
+#: owner 2026-12-09 (Mac action clips: "sound stops dead at every cut"): a cut between two units that carry no line
+#: (unit audio role not DIALOGUE on both sides) overlaps the action sound across the cut -- the outgoing impact rings
+#: on under the incoming shot and the incoming sound starts early (J/L), up to this long when the handles allow.  A
+#: cut next to a dialogue unit keeps CUT_CROSSFADE_S (a line's last syllable is never faded).
+ACTION_CROSSFADE_S = 0.2
+ACTION_CROSSFADE_ENV = "NALU_S7_ACTION_CUT_CROSSFADE_SECONDS"
+
+
+def action_crossfade_seconds() -> float:
+    import os  # noqa: PLC0415
+    raw = str(os.environ.get(ACTION_CROSSFADE_ENV) or "").strip()
+    try:
+        return round(min(0.3, max(0.0, float(raw))), 3) if raw else ACTION_CROSSFADE_S
+    except ValueError:
+        return ACTION_CROSSFADE_S
+
+
+def clip_audio_role(clip: dict[str, Any]) -> str:
+    """The unit's audio role as the S7 unit levelling recorded it on the clip (DIALOGUE / AMBIENCE / ...), '' unknown."""
+    meta = clip.get("metadata") if isinstance(clip.get("metadata"), dict) else {}
+    levelling = meta.get("unit_audio_levelling") if isinstance(meta.get("unit_audio_levelling"), dict) else {}
+    return str(levelling.get("role") or meta.get("audio_role") or "").strip().upper()
+
+
+def action_cut(out_clip: dict[str, Any], in_clip: dict[str, Any]) -> bool:
+    roles = (clip_audio_role(out_clip), clip_audio_role(in_clip))
+    return all(role and role != "DIALOGUE" for role in roles)
 
 
 # ============================================================================================================
@@ -365,7 +392,10 @@ def crossfade_plan(clips: list[dict[str, Any]], source_seconds: list[float], sec
             continue
         tail_room = max(0.0, float(source_seconds[i]) - float(out_clip.get("in") or 0.0) - float(out_clip["duration"]))
         head_room = max(0.0, float(in_clip.get("in") or 0.0))
-        cap = min(float(seconds), float(out_clip["duration"]) / 2.0, float(in_clip["duration"]) / 2.0)
+        want = float(seconds)
+        if want > 0 and action_cut(out_clip, in_clip):
+            want = max(want, action_crossfade_seconds())
+        cap = min(want, float(out_clip["duration"]) / 2.0, float(in_clip["duration"]) / 2.0)
         head = min(cap / 2.0, head_room)
         tail = min(cap - head, tail_room)
         head = min(cap - tail, head_room)
