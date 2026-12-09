@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2803,
+  "file_count": 2804,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -5609,7 +5609,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "c68d75f19b945b1ae46dc30f4e0c0c211c6eccc0969385d189633cf5adaaa1bc"
+      "sha256": "4f049c87ab037510a780382a6825161f660de9dd66bda4962d99a6944c78ce05"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -7472,6 +7472,10 @@
       "sha256": "832b0565ca3b49b0fdd22d450dea6fedd91bae2b6ad1ce3edc02bf078f7032fc"
     },
     {
+      "path": "tools/tests/test_accepted_keyframe_no_redo_revision.py",
+      "sha256": "85c6c5ac7c89da760a7424c96dceb50886114a09fc44518eba2f44d64d09076a"
+    },
+    {
       "path": "tools/tests/test_action_beats_prop_handover.py",
       "sha256": "18c377c5ac4bb6b6ecd19aebd34e5a3806e1ea6d50c7a9ebcd47e5c45f0a8278"
     },
@@ -8765,7 +8769,7 @@
     },
     {
       "path": "tools/tests/test_h3_movement_exchange.py",
-      "sha256": "f304d82a909334355c30f17c6f9dd7323e7f932e7627a3807567149d19d0ac87"
+      "sha256": "2160cd0a5ee15dd9600bd5f44a9ecfbb2f520eeeec3f091834fd27b68ac9bf50"
     },
     {
       "path": "tools/tests/test_h3_native_audio_whitelist_gate.py",

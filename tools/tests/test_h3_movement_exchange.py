@@ -168,7 +168,9 @@ class Prompt(unittest.TestCase):
             self.assertNotRegex("\n".join(parts[1:]), r"(?i)\btorch")
             self.assertNotRegex(text, r"(?i)\bthen\b")
             self.assertNotRegex(text, r"[㐀-鿿]")
-            self.assertIn("the empty set of <Picture 4>", parts[-2])
+            self.assertIn("walls and light as in the empty set of <Picture 4>; <Picture 1> only places the people", parts[-2])
+            # ROOM_FROM_STILL_V1 (L02 E04): the previous tail never defines the room once a room picture exists
+            self.assertNotIn("same place and light as <Picture 1>", parts[-2])
 
     def test_the_strike_exchange_reads_like_the_ab_b1_prompt(self):
         text, receipt = self.render(["08", "09"])
