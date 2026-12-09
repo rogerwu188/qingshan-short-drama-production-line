@@ -30,6 +30,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 import uuid
@@ -187,6 +188,9 @@ SOURCE_FEATURE_REFRESH = "SET_PIECE_REFRESH"
 MAX_SET_PIECES = 8
 
 
+_PLACEHOLDER_PIECE = re.compile(r"固定参照物|[｜|]|\b(?:LOC|CHAR|PROP)-[A-Z0-9-]+")
+
+
 def required_set_pieces(location_id: str, *, episode: str, runtime_root: Path | str) -> list[str]:
     """The fixed set pieces this episode's script uses at ``location_id`` (asset_requirements key_fixed_elements of
     the place's establishing reference), in the writer's order, at most MAX_SET_PIECES; [] when unknown."""
@@ -211,6 +215,10 @@ def required_set_pieces(location_id: str, *, episode: str, runtime_root: Path | 
             continue
         for item in spec.get("key_fixed_elements") or []:
             text = str(item or "").strip()
+            # extend_global_space_map's stand-in 「<label>｜固定参照物」 (a place with no authored set pieces, Mac line
+            # L03 E04 2026-12-09) and bare entity ids are no set piece: they triggered a useless refresh
+            if _PLACEHOLDER_PIECE.search(text):
+                continue
             if text and text not in found:
                 found.append(text)
     return found[:MAX_SET_PIECES]
