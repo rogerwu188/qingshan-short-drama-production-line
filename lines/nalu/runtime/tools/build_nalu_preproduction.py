@@ -518,8 +518,14 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
             "derived_from": "GENERATION_CONTRACT_CAST_AND_SHOT_BLOCKING_TEXT",
         } for order, row in enumerate(cast)]
         prop_rows: list[dict[str, Any]] = []
+        # CREATURE_BINDING_V1 (Mac line L01 E02, 2026-12-09): the writer calls 禁地守门魔物 「魔物」 in every line, so the
+        # full-name match bound the creature to no shot -- no creature card in any H3 unit and the exchange camera made
+        # a disciple the roar's origin.  A prop the contract shot declares, or one named by an alias, is bound too.
+        declared_props = {str((row or {}).get("prop_id") or (row or {}).get("entity_id") or "")
+                          for row in ((shot.get("prompt_spec") or {}).get("props") or []) if isinstance(row, dict)}
         for prop in props:
-            if str(prop.get("name") or "") not in text:
+            labels = [str(prop.get("name") or "")] + [str(a) for a in prop.get("aliases") or [] if len(str(a)) >= 2]
+            if not any(label and label in text for label in labels) and str(prop.get("entity_id")) not in declared_props:
                 continue
             element = next((row for row in index.elements(room_id)
                             if str(row.get("zone_id")) in selected
@@ -1607,6 +1613,12 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
                    if source_action.get("state_delta_semantics") else {}),
                 "subject_id": str(source_action.get("subject_id") or ""),
                 "patient_id": str(source_action.get("patient_id") or ""),
+                # CREATURE_BINDING_V1: who starts the move and who takes it (a creature's roar, an array laid around
+                # the creature) -- the exchange camera's origin and receiver; dropped here before
+                **({"initiator_entity_id": str(source_action["initiator_entity_id"])}
+                   if source_action.get("initiator_entity_id") else {}),
+                **({"target_entity_id": str(source_action["target_entity_id"])}
+                   if source_action.get("target_entity_id") else {}),
                 "state_delta_dimensions": dims,
                 "state_delta_evidence": evidence,
             },
