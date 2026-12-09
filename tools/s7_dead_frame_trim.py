@@ -48,6 +48,7 @@ ENABLE_ENV = "NALU_S7_DEAD_TRIM"
 FLOOR_ENV = "NALU_S7_DEAD_TRIM_RUNTIME_FLOOR_RATIO"
 TRIM_DEAD_HEAD = "TRIM_DEAD_HEAD"
 TRIM_DEAD_TAIL = "TRIM_DEAD_TAIL"
+MOTION_TAIL_CUT = "MOTION_TAIL_CUT"   # the S6 cut-on-action point (real_final_frames/<unit>.motion_tail.json)
 
 SCALE_W, SCALE_H = 64, 112
 SMOOTH_SECONDS = 0.25
@@ -140,6 +141,54 @@ def _probe_fps(path: Path, *, ffmpeg: str = "ffmpeg") -> float | None:
         return None
 
 
+# ------------------------------------------------------------------------------------------------ cut on action (S6)
+MOTION_TAIL_SUFFIX = ".motion_tail.json"
+
+
+def read_motion_tails(real_final_frames: Path | None, unit_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
+    """S6 cut-on-action records ``real_final_frames/<unit>.motion_tail.json`` {cut_at_seconds, frozen_seconds,
+    successor_unit_id}: the unit's successor continues its motion from the frame at ``cut_at_seconds`` (taken before
+    the freeze).  unit -> {cut_at_seconds, successor_unit_id, frozen_seconds}; a missing / garbled file is skipped."""
+    import json  # noqa: PLC0415
+    out: dict[str, dict[str, Any]] = {}
+    if real_final_frames is None:
+        return out
+    for uid in unit_ids:
+        path = Path(real_final_frames) / f"{uid}{MOTION_TAIL_SUFFIX}"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+            cut = float(data["cut_at_seconds"]) if isinstance(data, dict) else None
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+        if cut is None or not math.isfinite(cut) or cut <= 0:
+            continue
+        frozen = data.get("frozen_seconds")
+        out[str(uid)] = {"cut_at_seconds": round(cut, 3),
+                         "successor_unit_id": str(data.get("successor_unit_id") or "") or None,
+                         "frozen_seconds": float(frozen) if isinstance(frozen, (int, float)) else None}
+    return out
+
+
+def plan_motion_tail(window: tuple[float, float], original: float, cut_at: float, *,
+                     speech: Iterable[tuple[float, float]] = (), min_unit: float | None = None) -> dict[str, Any]:
+    """Out-point = the S6 cut-on-action point (the successor's start frame), never into speech, never below the
+    minimum unit length, never past the clip.  Pure."""
+    a, b = float(window[0]), float(window[1])
+    floor_len = max(float(min_unit if min_unit is not None else 0.0), MIN_UNIT_SECONDS, _inv.min_shot_seconds())
+    out = min(float(cut_at), float(original))
+    spans = sorted((float(s), float(e)) for s, e in speech or [] if float(e) > float(s))
+    guarded = []
+    if spans and out < spans[-1][1] + SPEECH_TAIL_GUARD:
+        out = min(float(original), spans[-1][1] + SPEECH_TAIL_GUARD)
+        guarded.append("SPEECH")
+    if out - a < floor_len:
+        out = min(float(original), a + floor_len)
+        guarded.append("MIN_UNIT")
+    return {"status": "MOTION_TAIL", "before": [round(a, 3), round(b, 3)], "after": [round(a, 3), round(out, 3)],
+            "cut_at_seconds": round(float(cut_at), 3), "exact": not guarded, "guards": guarded,
+            "head": 0.0, "tail": round(b - out, 3)}
+
+
 # ------------------------------------------------------------------------------------------------ pure planning
 def smooth(values: list[float], k: int) -> list[float]:
     if k <= 1 or len(values) <= 2:
@@ -215,7 +264,7 @@ def _speech_spans(segments: list[dict[str, Any]] | None) -> list[tuple[float, fl
 
 def apply(report: dict[str, Any], grouping: dict[str, Any], motion: dict[str, dict[str, Any] | None],
           unit_asr: dict[str, Any] | None = None, *, runtime_floor_seconds: float | None = None,
-          is_enabled: bool = True) -> dict[str, Any]:
+          is_enabled: bool = True, motion_tails: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     """Trim dead heads / tails of the performance-cut ``report`` rows in place; returns the summary (also kept under
     ``report["dead_frame_trim"]``).  ``motion``: unit -> {"fps", "values"} (:func:`motion_curve`)."""
     summary: dict[str, Any] = {"schema": SCHEMA, "enabled": bool(is_enabled), "rule": {
@@ -232,8 +281,22 @@ def apply(report: dict[str, Any], grouping: dict[str, Any], motion: dict[str, di
     blocks = {str(u.get("unit_id")): u.get("scene_chunk") for u in units if isinstance(u.get("scene_chunk"), dict)}
     rows = [r for r in report.get("units") or [] if r.get("original_seconds")]
     plans: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    tails = dict(motion_tails or {})
+    successors = {str(t.get("successor_unit_id")) for t in tails.values() if t.get("successor_unit_id")}
+    fixed = []   # S6 cut-on-action out-points: exact, not scaled by the runtime floor
     for row in rows:
         uid = str(row.get("unit_id"))
+        if uid in tails and not row.get("vo_seconds"):
+            a = float(row.get("after_in") or 0.0)
+            b = float(row.get("after_out") if row.get("after_out") is not None else row["original_seconds"])
+            decided = plan_motion_tail((a, b), float(row["original_seconds"]), tails[uid]["cut_at_seconds"],
+                                       speech=[] if row.get("kind") == "SILENT"
+                                       else _speech_spans((unit_asr or {}).get(uid)))
+            decided["successor_unit_id"] = tails[uid].get("successor_unit_id")
+            if abs(decided["after"][1] - b) > 1e-3:
+                fixed.append((row, decided))
+            summary["units"].append({"unit_id": uid, **decided})
+            continue
         curve = (motion or {}).get(uid)
         if row.get("vo_seconds") or not curve or not curve.get("values"):
             continue
@@ -247,7 +310,9 @@ def apply(report: dict[str, Any], grouping: dict[str, Any], motion: dict[str, di
             tail_floor = max(tail_floor, float(row["line_end_seconds"]))
         decided = plan_unit(curve["values"], float(curve.get("fps") or 24.0), (a, b),
                             speech=[] if row.get("kind") == "SILENT" else _speech_spans((unit_asr or {}).get(uid)),
-                            keep_head="KEEP_HEAD_ACTION_BEAT" in reasons or bool(row.get("head_action_beat")),
+                            # a cut-on-action successor opens inside the predecessor's motion: its head is content
+                            keep_head="KEEP_HEAD_ACTION_BEAT" in reasons or bool(row.get("head_action_beat"))
+                            or uid in successors,
                             keep_tail="KEEP_TAIL_ACTION_SHOT" in reasons or uid == last_unit,
                             tail_floor=tail_floor)
         if decided["head"] or decided["tail"]:
@@ -260,10 +325,20 @@ def apply(report: dict[str, Any], grouping: dict[str, Any], motion: dict[str, di
         scale = min(1.0, max(0.0, total - float(runtime_floor_seconds)) / planned)
     summary.update(before_total_seconds=round(total, 3), planned_removal_seconds=round(planned, 3),
                    scale=round(scale, 4))
-    if not plans or scale <= 0:
+    applied = []
+    for row, decided in fixed:
+        before = (float(row.get("after_in") or 0.0), float(row["after_out"]))
+        row["after_out"] = decided["after"][1]
+        row["reasons"] = list(row.get("reasons") or []) + [MOTION_TAIL_CUT]
+        row["dead_frame_trim"] = {"head": 0.0, "tail": round(before[1] - row["after_out"], 3), "before": list(before),
+                                  "motion_tail": True}
+        if row.get("line_end_seconds") is not None:
+            row["line_end_seconds"] = min(float(row["line_end_seconds"]), row["after_out"])
+    if (not plans or scale <= 0) and not fixed:
         summary["status"] = "NOTHING_TO_TRIM" if not plans else "RUNTIME_FLOOR"
         return summary
-    applied = []
+    if scale <= 0:
+        plans = []
     for row, decided in plans:
         head, tail = decided["head"] * scale, decided["tail"] * scale
         head = head if head >= MIN_TRIM_SECONDS else 0.0
@@ -304,7 +379,9 @@ def apply(report: dict[str, Any], grouping: dict[str, Any], motion: dict[str, di
     if report.get("before_total_seconds") is not None:
         report["removed_seconds"] = round(float(report["before_total_seconds"]) - after_total, 3)
     report["changed_units"] = sum(1 for r in report.get("units") or [] if r.get("changed"))
-    summary.update(status="APPLIED" if applied else "NOTHING_TO_TRIM", after_total_seconds=after_total,
+    summary.update(status="APPLIED" if applied or fixed else "NOTHING_TO_TRIM", after_total_seconds=after_total,
+                   motion_tail_cuts=[{"unit_id": str(r.get("unit_id")), "out": r["after_out"],
+                                      "exact": d["exact"], "successor": d.get("successor_unit_id")} for r, d in fixed],
                    removed_seconds=round(total - after_total, 3),
                    trimmed=[{"unit_id": str(r.get("unit_id")), **{k: r["dead_frame_trim"][k] for k in ("head", "tail")}}
                             for r in applied],

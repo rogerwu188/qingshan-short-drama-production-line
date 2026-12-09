@@ -16913,7 +16913,11 @@ def s7_dead_frame_trim(ctx: Ctx, perf: dict[str, Any], contract: dict[str, Any],
         brief = read_json(RUNTIME / "briefs" / f"{ctx.episode}_PRODUCTION_BRIEF.json", {}) or {}
         target = float(brief.get("target_seconds") or SCRIPT_DEFAULT_TARGET_SECONDS)
         floor = round(target * _dead.runtime_floor_ratio(), 3)
-        return _dead.apply(perf, grouping, motion, asr, runtime_floor_seconds=floor, is_enabled=on)
+        # S6 cut on action: a unit whose successor continues its motion is cut exactly where the successor starts
+        tails = _dead.read_motion_tails(ctx.p.preprod / "real_final_frames",
+                                        [str(r.get("unit_id")) for r in perf.get("units") or []]) if on else {}
+        return _dead.apply(perf, grouping, motion, asr, runtime_floor_seconds=floor, is_enabled=on,
+                           motion_tails=tails)
     except Exception as exc:  # noqa: BLE001 -- a pacing polish, never a blocker
         return {"status": f"SKIPPED_ERROR:{type(exc).__name__}:{str(exc)[:160]}"}
 
@@ -16993,7 +16997,8 @@ def s7_dialogue_tail_trim(ctx: Ctx, res: StageResult, contract: dict[str, Any]
         "peak_trim": {k: peak.get(k) for k in ("status", "candidates", "peak_units", "head_units", "scale",
                                                "removed_seconds", "before_total_seconds", "after_total_seconds")},
         "scene_chunk_windows": chunk_windows,
-        "dead_frame_trim": {k: dead_trim.get(k) for k in ("status", "trimmed", "scale", "removed_seconds",
+        "dead_frame_trim": {k: dead_trim.get(k) for k in ("status", "trimmed", "motion_tail_cuts", "scale",
+                                                          "removed_seconds",
                                                           "before_total_seconds", "after_total_seconds")},
         "internal_cut_trim": {k: internal.get(k) for k in ("status", "report", "trimmed_units", "left_fragments",
                                                             "removed_seconds")}}

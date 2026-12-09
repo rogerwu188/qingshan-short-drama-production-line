@@ -129,6 +129,17 @@ class PadAndDuckTests(unittest.TestCase):
         regions = bed.plan_pad_regions(cues, content_end=90.0, total_s=93.0)
         self.assertEqual([(r["start"], r["end"]) for r in regions], [(70.0, 93.0)])
 
+    def test_dry_beat_keeps_a_low_pad_underneath(self):
+        # owner 2026-12-09: music is never gone in the next shot -- the dry beat keeps the pad at DRY_BEAT_PAD_DB
+        cues = [{"cue_id": "C1", "source_key": "k1", "timeline_start": 0.0, "duration": 20.0, "hard_stop": True},
+                {"cue_id": "C2", "source_key": "k2", "timeline_start": 40.0, "duration": 30.0}]
+        regions = bed.plan_pad_regions(cues, content_end=90.0, total_s=93.0, dry_level_db=bed.DRY_BEAT_PAD_DB)
+        self.assertEqual([(r["start"], r["end"], r.get("gain_db")) for r in regions],
+                         [(20.0, 40.0, bed.DRY_BEAT_PAD_DB), (70.0, 93.0, None)])
+        src = np.ones((48000 * 30, 2), dtype=np.float32)
+        pad = bed.render_pad(regions, {"k1": src, "k2": src}, 48000 * 93, 90.0)
+        self.assertAlmostEqual(float(pad[48000 * 30, 0]), bed.db_to_lin(bed.DRY_BEAT_PAD_DB), places=4)
+
     def test_pad_levels_follow_the_craft_profile(self):
         # LEGACY = #304 (pad -30 dBFS, duck <= 10 dB); BILI_V1 (WP5-B): +4.7 dB with the cue bed, duck <= 14 dB
         self.assertEqual(bed.pad_levels(None), (-30.0, 10.0))
