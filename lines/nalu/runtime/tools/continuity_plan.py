@@ -1090,6 +1090,23 @@ def _where_now(people: dict[str, dict[str, str]], cid: str, changing: set[str]) 
     return "" if cid in changing else (people.get(cid) or {}).get("where", "")
 
 
+def _clause_state(text: str) -> tuple[str, str]:
+    """(state, text without it) for a description whose clause ends on a state word (two or more characters), the
+    last such clause first; ('', text) when none does."""
+    pieces = re.split(r"([，,；;。])", str(text or ""))
+    keys = sorted((k for k in SET_STATES if len(k) >= 2), key=len, reverse=True)
+    for i in range(len(pieces) - 1, -1, -2 if len(pieces) % 2 else -1):
+        clause = pieces[i].rstrip()
+        k = next((k for k in keys if clause.endswith(k)), "")
+        if not k:
+            continue
+        pieces[i] = clause[:-len(k)].rstrip()
+        joined = "".join(pieces)
+        joined = re.sub(r"([，,；;。])\s*(?=[，,；;。]|$)", "", joined)  # an emptied clause leaves no stray comma
+        return SET_STATES[k], re.sub(r"^[，,；;。]\s*", "", joined).strip()
+    return "", text
+
+
 def split_set(raw: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
     """{key: '石阶顶上的木门·关'} -> ({key: '石阶顶上的木门'}, {key: 'closed'}); a door / window without a state word is
     closed (the default state; the location plate is drawn that way)."""
@@ -1099,11 +1116,12 @@ def split_set(raw: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
             continue  # 门=-（露天荒原） / 门=无: there is no door here (Mac line L01: "the in the open wasteland is closed")
         parts = [p.strip() for p in re.split(r"\s*[·•]\s*", str(value or "")) if p.strip()]
         word = next((SET_STATES[p] for p in parts if p in SET_STATES), "")
-        if not word:  # 「院门在院子北头，两扇敞着」: the state is the description's last clause, not a ·-separated part
-            tail = re.split(r"[，,；;。]", parts[-1] if parts else "")[-1].strip()
-            word = next((v for k, v in sorted(SET_STATES.items(), key=lambda kv: -len(kv[0]))
-                         if len(k) >= 2 and tail.endswith(k)), "")
-        desc[key] = "·".join(p for p in parts if p not in SET_STATES)
+        if not word and parts:
+            # 「院门在院子北头，两扇敞着」 / 「会议室的门关着，门板朝里」: the state word ends a clause of the description, not a
+            # ·-separated part -- it is taken out of the description, or a later state is glued onto it (Mac line L03
+            # E02: "会议室的门关着，门板朝里开着" after the door was rammed open)
+            word, parts[-1] = _clause_state(parts[-1])
+        desc[key] = "·".join(p for p in parts if p and p not in SET_STATES)
         if word or "门" in key or "窗" in key or "door" in key.lower():
             state[key] = word or "closed"
     return desc, state

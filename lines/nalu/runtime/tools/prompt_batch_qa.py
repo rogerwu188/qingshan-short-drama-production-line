@@ -87,6 +87,8 @@ H3_OFFICIAL_SECTION = {"任务": "summary", "时间轴": "detailed_description",
 #: a face the official subject list names: every <Subject N> except the room (FACE_CAP_V1 counted "<Subject 4> is the
 #: room: ..." as a fourth face -- Mac line L03 E02 VU-006, 3 people + the room FAILED vp_h3_cast_count)
 OFFICIAL_FACE_LINE = r"^<Subject \d+> is (?!the room\b)"
+#: build_keyframe_manifest.EXCHANGE_ENTRY_ZH (kept as a literal: this module does not import the builder)
+EXCHANGE_ENTRY_ZH = "开场：本镜动作开始前的一瞬，人物、道具、门窗都在下面「起始状态」所写的位置"
 #: MOVEMENT_EXCHANGE_V1 prompt parts (tools/h3_scene_chunk.render_exchange) and the SCENE_CHUNK caps
 EXCHANGE_REQUIRED = ("starting on <Picture 1>", "\nSetting: ", "\nSound: ")
 _CHUNK_MAX_PEOPLE = 3
@@ -458,7 +460,11 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
                 return
             checks.append({"id": cid, "status": "PASS" if ok else "FAIL", "detail": detail})
         # keyframe prompt checks
-        chk("kf_entry_state_verbatim", shot["entry_state"] in kf_text, shot["entry_state"])
+        # MOVEMENT_EXCHANGE_V1: an exchange's own keyframe replaces a mid-action cut-in with its moment-before entry
+        # (build_keyframe_manifest.EXCHANGE_ENTRY_ZH, Mac line L03 E02 VU-007)
+        chk("kf_entry_state_verbatim", shot["entry_state"] in kf_text or (
+            EXCHANGE_ENTRY_ZH in kf_text and str(shot["entry_state"]).startswith(("动作进行中", "承上一拍动作"))),
+            shot["entry_state"])
         # Keep the authored display alias used by the rendered prompt; the
         # wardrobe bible above resolves 白鲤/白鲤郡主 explicitly.
         cast_names = keyframe_contract_cast(shot["prompt_spec"])
