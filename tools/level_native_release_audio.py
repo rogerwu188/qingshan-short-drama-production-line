@@ -86,7 +86,45 @@ def unit_role(unit: dict) -> str:
     )
     if any(token in acoustic_text for token in ("哨响", "爆裂", "撞击", "破碎", "兵刃", "刀剑")):
         return "ACTION"
+    if fight_unit(unit):
+        return "ACTION"
     return "AMBIENCE"
+
+
+def fight_unit(unit: dict) -> bool:
+    """FIGHT_UNIT_LOUDNESS_ROLE_V1 (Mac lines L03 E02/E03 + L02 E04 S7, 2026-12-09): a silent gunfight / brawl /
+    sword-fight unit is levelled as ACTION, not AMBIENCE.  The token rule above only knew a few blade / crash words
+    and every fight unit was AMBIENCE (staged at -22, ceiling -16 LUFS) inside a -14 LUFS program made of nothing
+    but fighting: RELEASE_AUDIO_LEVELLING_FAILED on nearly every action episode.  A unit is a fight unit when one of
+    its shots is an ACTION_BEATS_V1 fight beat (``action.action_beat``) or its text names an ACTION_KINDS_V1 impact
+    kind (firearm, thrown, blade, hand-to-hand, beast, spell).  A bare fall / stumble is not enough.  Never raises:
+    without the classifier the token rule stands."""
+    texts = [str(unit.get("narrative_beat") or "")]
+    for row in unit.get("ordered_prompt_specs") or []:
+        action = row.get("action") if isinstance(row, dict) else None
+        if isinstance(action, dict):
+            if isinstance(action.get("action_beat"), dict):
+                return True
+            texts += [str(action.get(key) or "") for key in ("primary_action", "business_en")]
+        elif action:
+            texts.append(str(action))
+    try:
+        kinds = _action_kinds()
+        return bool(set(kinds.classify(*texts)) & set(kinds.IMPACT_KINDS))
+    except Exception:  # noqa: BLE001 - no classifier: the token rule stands
+        return False
+
+
+def _action_kinds():
+    try:
+        import action_kinds  # noqa: PLC0415
+    except ImportError:
+        import sys  # noqa: PLC0415
+        runtime_tools = Path(__file__).resolve().parents[1] / "lines/nalu/runtime/tools"
+        if str(runtime_tools) not in sys.path:
+            sys.path.append(str(runtime_tools))
+        import action_kinds  # noqa: PLC0415
+    return action_kinds
 
 
 def voice_over_windows(placement_path: Path | None) -> list[tuple[float, float]]:

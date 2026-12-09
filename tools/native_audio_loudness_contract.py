@@ -21,13 +21,21 @@ ROLE_TARGETS_LUFS = {
     # separately to -14 LUFS (seq=19); targeting it here would make dialogue too loud
     # after that final, program-wide gain stage.
     "DIALOGUE": -18.0,
-    "ACTION": -20.0,
+    # FIGHT_UNIT_LOUDNESS_ROLE_V1 (Mac lines L03 E03 + L02 E04 S7, 2026-12-09): a fight is foreground sound, staged
+    # level with the dialogue (was -20).  In an action episode the fight units ARE the program, so the -14 program
+    # gain is set by them; staged 2-4 dB under the lines they pushed that gain to +6..+7 dB and lifted the dialogue
+    # units above their -13 ceiling.  Staged at -18 the program gain is ~+5 and lines land -14..-15 (E03 replay).
+    "ACTION": -18.0,
     "AMBIENCE": -22.0,
     "MUSIC": -23.0,
 }
 ROLE_ACCEPTANCE_RANGES_LUFS = {
     "DIALOGUE": (-20.0, -13.0),
-    "ACTION": (-23.0, -14.0),
+    # FIGHT_UNIT_LOUDNESS_ROLE_V1 (2026-12-09): impact-heavy units (gunshots, blows: high peak-to-loudness) sit AT
+    # program level in a fight episode, scattered +-2 LU by their hits: E03 replay -12.3..-16.9 in a -14 release.
+    # Ceiling -11 (was -14, i.e. no fight unit could ever reach the program it makes up); floor -23 still catches a
+    # fight with no sound; the adjacent-unit jump and release LUFS / LRA / true-peak checks are unchanged.
+    "ACTION": (-23.0, -11.0),
     "AMBIENCE": (-27.0, -16.0),
     "MUSIC": (-28.0, -17.0),
 }
