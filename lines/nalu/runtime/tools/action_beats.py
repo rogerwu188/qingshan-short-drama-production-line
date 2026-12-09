@@ -212,6 +212,61 @@ def action_share(shots: list[dict[str, Any]], seconds_of: Callable[[dict[str, An
             "heavy": heavy, "warning": warning}
 
 
+# =========================================================================== LITERAL_FIGHT_PROSE_V1
+#: owner 2026-12-09 (Mac line L02, 30 s benchmark from ch36): the novel's fight prose is literary -- 「化作了肉眼难辨的残影」
+#: 「神仙斗法」「惺惺相惜」「剑气之锋」「墨发如瀑」.  A shot that carries such words (or a fight beat that names no concrete
+#: move or contact) gives the video model nothing to film; the result is weak.  Free advisory, never a gate or a round.
+FIGURATIVE_FIGHT = re.compile(
+    r"残影|虚影|幻影|肉眼难辨|看不清|难以看清|神仙斗法|惺惺相惜|势均力敌|不相上下|难分高下|难分胜负|难解难分|旗鼓相当|"
+    r"你来我往|刀光剑影|剑气之锋|剑气纵横|铿锵之声不绝|不绝于耳|如瀑|如雨|如电|如风|宛如|犹如|仿佛|好似|恍若|"
+    r"像是月色|似是|一般无二|打作一团|战作一团|斗在一起|缠斗在一起|几十招|数十招|上百招|过了[几数十百]+招|"
+    r"(?i:\b(?:afterimages?|a blur of|evenly matched|like lightning|as if|trade blows for|dozens of moves)\b)")
+#: a concrete contact / result (beyond COMBAT's move verbs): what touches what, where it lands
+CONTACT = re.compile(r"打在|砸在|撞在|撞上|落在|钉在|插进|刺进|抵住|抵在|压住|压在|擦过|擦着|划开|割开|割断|挑断|挑穿|"
+                     r"碰上|碰到|磕在|弹开|震开|接住|握住|抓住|夺过|踢中|踢飞|踹中|拍在|贴着|卡住|绞住|缠住|"
+                     r"(?i:\b(?:hits?|lands? on|catches|grabs?|knocks?|smashes|slams?|cuts? (?:open|through)|snaps?)\b)")
+FIGHT_PROSE_FIX = ("打斗写成了文学描写或概括（LITERAL_FIGHT_PROSE_V1，免费建议，不是门禁）：残影、如瀑、势均力敌、剑气之锋、"
+                   "斗了几十招这类比喻和总结视频拍不出来。改成看得见的招式：每拍写谁、往哪里移动、用哪件兵器、碰到对方哪里、"
+                   "看得见的结果（火星、断发、面具落地、人被撞退几步）；比喻和总结一律删掉。可以在正典内自由发明具体招式"
+                   "（效果高于忠实原著），台词改成短、有力的一两句。")
+
+
+def abstract_fight_lines(shots: list[dict[str, Any]], heavy: bool = True) -> list[dict[str, str]]:
+    """LITERAL_FIGHT_PROSE_V1: [{shot_id, why}] -- an action line with literary / summary fight prose
+    (``FIGURATIVE:<word>``), or (on a fight brief) a silent fight beat with no concrete move or contact
+    (``NO_CONTACT``).  Pure; never raises."""
+    out: list[dict[str, str]] = []
+    for shot in shots or []:
+        try:
+            spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
+            act = spec.get("action") if isinstance(spec.get("action"), dict) else {}
+            text = " ".join(_clean(act.get(k)) for k in ("primary_action", "completion_state"))
+            if not text:
+                continue
+            m = FIGURATIVE_FIGHT.search(text)
+            if m:
+                out.append({"shot_id": str(shot.get("shot_id") or ""), "why": f"FIGURATIVE:{m.group(0)}"})
+                continue
+            line = _clean(spec.get("dialogue") or shot.get("dialogue")).split("：", 1)[-1].strip()
+            role = _clean(spec.get("beat_role")).upper()
+            beat = bool(act.get("action_beat")) or role in ("ATTACK", "CONFRONTATION")
+            if heavy and beat and not line and not (COMBAT.search(text) or CONTACT.search(text)):
+                out.append({"shot_id": str(shot.get("shot_id") or ""), "why": "NO_CONTACT"})
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
+def abstract_note(shots: list[dict[str, Any]], heavy: bool) -> dict[str, Any]:
+    """{warning, fix, shots} (``FIGHT_PROSE_ABSTRACT:<shot>(<why>),...``), {} when every fight line is concrete."""
+    rows = abstract_fight_lines(shots, heavy)
+    if not rows:
+        return {}
+    where = ",".join(f"{r['shot_id'].rsplit('-', 2)[-2] + '-' + r['shot_id'].rsplit('-', 1)[-1] if r['shot_id'].count('-') >= 2 else r['shot_id']}({r['why']})"
+                     for r in rows[:12])
+    return {"warning": f"FIGHT_PROSE_ABSTRACT:{where}", "fix": FIGHT_PROSE_FIX, "shots": rows}
+
+
 ACTION_SHARE_FIX = ("动作戏太短（ACTION_BEATS_V1，免费建议，不是门禁）：这是打斗题材，本集核心打斗段至少 25–35 秒。把核心打斗写成"
                     " 4–6 个交替的 `（无声）` 拍，每拍单独一行：出招 → 对方应招 → 反击 → 结果，写清谁、用哪件道具、打到哪里、"
                     "对方身体怎么动；一拍只写一个动作、一次接触（视频一个 4 秒交手单元只演第一下接触，第二个动作另起一行）；"

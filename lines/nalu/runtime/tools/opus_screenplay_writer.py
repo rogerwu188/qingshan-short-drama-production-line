@@ -337,6 +337,10 @@ OPUS_ADDENDUM = """=============== 写手附加要求（Opus 写手，线主 202
      也不要一拍写两个不同的人各做一件事（「A 撞门，B 接枪，C 起身」= 三拍）。
    - 派单或 brief 的风格/题材是武打、动作、打斗类时，本集**核心打斗段至少 25–35 秒**（约 8–12 拍）。总时长不变，用删掉的对白换：
      重复的威胁、解释、互相报名号都可以删。打斗拍不计入下面「`（无声）` 镜 ≤4 个」的上限；镜数上限里每个打斗拍按半镜计（一拍只有 2–3 秒），名义时长上限照旧。
+   - **原著的文学化打斗要改写成看得见的招式**（线主 2026-12-09，LITERAL_FIGHT_PROSE_V1：「化作了肉眼难辨的残影」「神仙斗法」
+     「惺惺相惜」「剑气之锋」照原文拍，效果很弱）：残影、比喻（如瀑、如电、像月色）、「势均力敌」「斗了几十招」这类总结、抽象的
+     「剑气」，一律换成具体编排——谁、往哪里移动、用哪件兵器、碰到对方哪里、看得见的结果（火星、断发、面具落地、被撞退三步）。
+     镜头和动作行里**不写比喻、不写总结**；可以在正典内自由发明具体招式（效果高于忠实原著），台词改成短、有力的一两句。
    - **道具交接写明**：谁的道具到了别人手里，动作行要写清怎么到的（递、夺、接住、捡起、从腰间抽出），`物=` 跟着写新位置。
      每个人用自己的兵器：苏然抬的是她自己的匕首，就写「匕首」，不要写成别人的「剑」；要用别人的东西，先写夺过来。
      兵器扔到地上写 `物=长弓@地上`。一只手只拿一件东西。说话的人手里拿着什么，场头 `@站位 物=` 里要列出来。
@@ -1287,6 +1291,9 @@ def action_share_feedback(rep: dict[str, Any]) -> list[str]:
         unsplit = share.get("unsplit") or {}
         if unsplit.get("warning"):  # fight lines the engine could not split (Mac line L02 E02)
             out.append(f"- {unsplit['warning']}（fix: {str(unsplit.get('fix') or '')[:400]}）")
+        abstract = share.get("abstract") or {}
+        if abstract.get("warning"):  # LITERAL_FIGHT_PROSE_V1: literary fight prose / no concrete contact
+            out.append(f"- {abstract['warning']}（fix: {str(abstract.get('fix') or '')[:400]}）")
         return out
     except Exception:  # noqa: BLE001
         pass

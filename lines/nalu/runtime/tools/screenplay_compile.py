@@ -3318,6 +3318,12 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         action_rep["fix"] = _ab.ACTION_SHARE_FIX
     # Mac line L02 E02 2026-12-08: fight lines the engine could not split (its extra-seconds budget was spent) play
     # several moves in one 2-3 s shot; on a fight brief the writer is asked, with the next revision, to split them
+    # LITERAL_FIGHT_PROSE_V1 (owner 2026-12-09): literary fight prose / a fight beat with no concrete contact --
+    # recorded and sent with the next revision (free, never a round, never a gate)
+    abstract = _ab.abstract_note(shots_out, bool(action_rep.get("heavy")))
+    if abstract:
+        warnings.append(abstract["warning"])
+        action_rep["abstract"] = abstract
     unsplit = _ab.unsplit_note(beat_split, action_rep.get("heavy"))
     if unsplit:
         warnings.append(unsplit["warning"])
