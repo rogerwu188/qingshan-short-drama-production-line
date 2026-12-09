@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2780,
+  "file_count": 2781,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -5601,7 +5601,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "196571e373b460e2c53c61800ea1788d87b915b4044a799e5c83d051409e3afd"
+      "sha256": "b8799929671faadd06f99b35df52d08495d1446950bd3ae0c35e54b718427dec"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -8446,6 +8446,10 @@
     {
       "path": "tools/tests/test_episode_wall_time.py",
       "sha256": "17ac45debee032f02e0f41c46242431cb2ba90c0fddc3fcb2d8e18e6b3b3df62"
+    },
+    {
+      "path": "tools/tests/test_exchange_room_and_setting_clip.py",
+      "sha256": "9df9b6b99127ee7b7006cebbac928d533e52026cab7c6ac8ca3ee3df4bcc50d5"
     },
     {
       "path": "tools/tests/test_excluded_prop_semantic_evidence.py",
