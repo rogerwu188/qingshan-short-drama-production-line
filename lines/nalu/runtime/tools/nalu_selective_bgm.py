@@ -361,6 +361,24 @@ def _transaction_candidates(tx: dict[str, Any]) -> list[dict[str, Any]]:
     return [row for row in rows if isinstance(row, dict)]
 
 
+def retry_prompt(prompt: str) -> str:
+    """BGM_RETRY_STYLE_VARIANT_V1 (owner 2026-12-09: on a provider failure retry with a different style prompt): the
+    one new attempt of a key whose first task the provider failed sends a shorter, plainer variant of the same brief --
+    its first clause (the style and mood), capped, as a plain instrumental cue -- instead of the identical long prompt
+    that just failed.  Same key, same price, still one attempt."""
+    head = re.split(r"[:;。；：]", str(prompt or ""), maxsplit=1)[0].strip().rstrip(",， ")
+    head = head[:160].rsplit(" ", 1)[0] if len(head) > 160 else head
+    return f"{head or 'cinematic instrumental underscore'}, instrumental music only, steady and continuous, no vocals"
+
+
+def prompt_shas(generation: dict[str, Any]) -> set[str]:
+    """The prompt sha256 a transaction of this generation may carry: its prompt, or its retry style variant."""
+    shas = {str(generation.get("prompt_sha256") or "")}
+    if generation.get("prompt"):
+        shas.add(sha256_text(retry_prompt(str(generation["prompt"]))))
+    return shas
+
+
 def _completed_transaction(tx_path: Path, generation: dict[str, Any]) -> tuple[bool, list[str]]:
     tx = read_json(tx_path, {})
     failures: list[str] = []
@@ -369,7 +387,7 @@ def _completed_transaction(tx_path: Path, generation: dict[str, Any]) -> tuple[b
     if tx.get("state") != "TERMINAL_COMPLETED":
         failures.append(f"STATE_{tx.get('state') or 'MISSING'}")
     request = tx.get("request") if isinstance(tx.get("request"), dict) else {}
-    if request.get("prompt_sha256") != generation.get("prompt_sha256"):
+    if request.get("prompt_sha256") not in prompt_shas(generation):
         failures.append("PROMPT_SHA256_MISMATCH")
     if request.get("instrumental") is not True:
         failures.append("INSTRUMENTAL_BINDING_MISSING")
@@ -406,7 +424,7 @@ def _generation_transaction_state(p: Paths, generation: dict[str, Any],
     if not isinstance(tx, dict) or tx.get("schema") != "qingshan.storyclaw_audio_transaction.v1":
         return "BLOCKED", ["TRANSACTION_SCHEMA_INVALID"]
     request = tx.get("request") if isinstance(tx.get("request"), dict) else {}
-    if request.get("prompt_sha256") != generation.get("prompt_sha256"):
+    if request.get("prompt_sha256") not in prompt_shas(generation):
         return "BLOCKED", ["TRANSACTION_PROMPT_SHA256_MISMATCH"]
     if tx.get("state") == "TERMINAL_COMPLETED":
         ok, failures = _completed_transaction(tx_path, generation)
@@ -752,7 +770,11 @@ def cmd_generate(a: argparse.Namespace) -> int:
         key = gen["source_key"]
         out_dir = p.work / key
         tx_path = p.tx / f"{key}.json"
-        argv = [str(VENV), str(AUDIO_PROVIDER), "bgm-generate", gen["prompt"],
+        # the one new attempt after a provider failure sends the style variant (BGM_RETRY_STYLE_VARIANT_V1)
+        retry_variant = (gen.get("transaction_route") == "NEW_SUBMISSION"
+                         and tx_path.with_name(f"{key}{FAILED_TASK_SUFFIX}").is_file())
+        prompt = retry_prompt(gen["prompt"]) if retry_variant else gen["prompt"]
+        argv = [str(VENV), str(AUDIO_PROVIDER), "bgm-generate", prompt,
                 "--output-dir", str(out_dir.resolve()), "--transaction", str(tx_path.resolve()),
                 "--poll-interval", "20", "--timeout", "1500"]
         if a.paid:
@@ -772,6 +794,7 @@ def cmd_generate(a: argparse.Namespace) -> int:
             "task_id": (payload or {}).get("taskId"),
             "candidates": len((payload or {}).get("files") or []),
             "transaction": str(tx_path.resolve()),
+            **({"retry_style_variant": prompt} if retry_variant else {}),
             "error": (payload or {}).get("error") or ((run.stderr or "")[-500:] if run.returncode else None),
         })
         if a.paid and (run.returncode != 0 or (payload or {}).get("status") != "completed"):

@@ -93,7 +93,8 @@ REASONS = ("TRIM_TAIL_UNSCRIPTED", "TRIM_HEAD_UNSCRIPTED", "DROP_REPEAT", "SILEN
            "PEAK_WINDOW", "HEAD_WINDOW",  # silent units cut to the craft-standard length (apply_peak_windows)
            "TRIM_H3_INTERNAL_CUT",  # a fragment of the video model's own internal cut removed (h3_internal_cut_trim)
            "KEEP_HEAD_ACTION_BEAT",  # an authored pre-line action that is content stays (head_action_beat)
-           "KEEP_TAIL_ACTION_SHOT")  # the unit's planned last shot has no line: its action after the line stays
+           "KEEP_TAIL_ACTION_SHOT",  # the unit's planned last shot has no line: its action after the line stays
+           "TRIM_DEAD_HEAD", "TRIM_DEAD_TAIL")  # static head / frozen tail cut on the action (s7_dead_frame_trim)
 
 try:  # traditional -> simplified (faster-whisper often answers zh in traditional characters)
     import opencc as _opencc  # type: ignore
