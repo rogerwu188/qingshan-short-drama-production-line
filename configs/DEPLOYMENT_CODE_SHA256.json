@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2804,
+  "file_count": 2806,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -5609,7 +5609,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "4f049c87ab037510a780382a6825161f660de9dd66bda4962d99a6944c78ce05"
+      "sha256": "14deb03d76a58278f1ee82b95e4aabd7cce8c736cc0756531d4949c8fdc514bb"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -5861,7 +5861,7 @@
     },
     {
       "path": "tools/level_native_release_audio.py",
-      "sha256": "06e8dae29a9f485d9094ce74a9b4b7f77a15e74542538db1832739c50e2c2821"
+      "sha256": "a3d2ec7be86d2db5435039f8a657f10593a24babc0dab37f44c904037997d94a"
     },
     {
       "path": "tools/lighting_participant_scope.py",
@@ -5965,7 +5965,7 @@
     },
     {
       "path": "tools/native_audio_loudness_contract.py",
-      "sha256": "4b31df89f06040a22edb7d18d65469d0838a1d0a2470e42a15d6f00e9953ca9e"
+      "sha256": "ecdb10f31cfd77130c4315a268e086aef850a63cafe283b8056e64239d64b4db"
     },
     {
       "path": "tools/ocr_lang_models.py",
@@ -8524,6 +8524,10 @@
       "sha256": "24a1b806bef76f84ec5617968fcf02e7395a5a2f09c72a391ac3abf55499d68f"
     },
     {
+      "path": "tools/tests/test_fight_unit_loudness_role.py",
+      "sha256": "e07b348af293c5dcbcec2934ab6729559bf34714045dcb469e41057313920018"
+    },
+    {
       "path": "tools/tests/test_final_audio_provenance_gate.py",
       "sha256": "72f76338441fec7947808dc2a72fffceeeee03c2efacdca50572a4b357d985b9"
     },
@@ -10302,6 +10306,10 @@
     {
       "path": "tools/tests/test_speech_density_gate.py",
       "sha256": "f2fe907f5452052e8230b199ec8c1687dc4bebfb940b8fa1d07e450b429e7905"
+    },
+    {
+      "path": "tools/tests/test_speech_eyeline.py",
+      "sha256": "58c1e8c588fbd5d667b88199a9d350537e134ad222ebf46c7c0bd9a1d562e781"
     },
     {
       "path": "tools/tests/test_spell_blade_kinds.py",

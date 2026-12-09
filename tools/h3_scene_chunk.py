@@ -1575,6 +1575,25 @@ def gaze_sentence(label: str, target: str) -> str:
     return f"{label} never looks at the lens"
 
 
+def speech_eyeline(target: str) -> str:
+    """SPEECH_EYELINE_V1 (Mac line L03 E03 VU-011, 2026-12-09): the episode's last line was delivered straight into
+    the camera although the shot said "eyes stay on Crusher, never on the lens" a few sentences earlier -- H3 obeys
+    the gaze words that sit IN the line's own sentence.  The on-screen speaker's clause (no trailing comma):
+    "addressing <target> with eyes on <target>, never into the lens"; "" for a deliberate look into the lens
+    (gaze kind ``lens``).  It rides inside the speech sentence, so no rune-budget trim can drop it without the line."""
+    if target == "LENS":
+        return ""
+    if target and not target.startswith("the "):
+        return f"addressing {target} with eyes on {target}, never into the lens"
+    return "never looking into the lens"
+
+
+def short_speech_eyeline(clause: str) -> str:
+    """The compact clause used first when a chunk runs over the rune budget (before any motion row is dropped)."""
+    m = re.match(r"addressing (.+) with eyes on \1, never into the lens$", clause)
+    return f"eyes on {m.group(1)}, not the lens" if m else clause
+
+
 def coverage(text: str, lines: list[dict[str, Any]], shots: int, audios: int) -> dict[str, Any]:
     """The chunk's own coverage receipt: every line verbatim inside one ``<d>``, every shot marker, every voice."""
     failures: list[str] = []
@@ -2469,6 +2488,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     locks: list[str] = []
     kinds_said: set[str] = set()
     kind_rows: list[str] = []
+    eyelines: list[str] = []
     intensity_level = _content_intensity(unit)
     redo = unit.get("h3_redo_revision") if isinstance(unit.get("h3_redo_revision"), dict) else {}
     soften = bool(unit.get("action_soften") or redo.get("action_soften"))
@@ -2604,8 +2624,18 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                 if lock:
                     body.append(lock)
                     locks.append(lock)
-                body.append(f"<Subject {cp.subject_no(sid)}> ({cp.speaker_ids[sid]}), in the voice referenced from "
-                            f"<Audio {audio}>, says, <d>[{tag}] {words}</d>")
+                eyeline = ""
+                if sid in in_shot:  # SPEECH_EYELINE_V1: an on-screen speaker talks to someone, never to the lens
+                    gaze = _target(((start.get("people") or {}).get(sid) or {}).get("gaze"), labels, prop_names)
+                    rsd = spec.get("role_semantic_disambiguation") or {}
+                    listener = labels.get(str(rsd.get("dialogue_listener_id") or ""), "")
+                    eyeline = speech_eyeline("LENS" if gaze == "LENS" else
+                                             (gaze if gaze in labels.values() and gaze != labels[sid] else listener))
+                    if eyeline:
+                        eyelines.append(eyeline)
+                body.append(f"<Subject {cp.subject_no(sid)}> ({cp.speaker_ids[sid]}), "
+                            + (f"{eyeline}, " if eyeline else "")
+                            + f"in the voice referenced from <Audio {audio}>, says, <d>[{tag}] {words}</d>")
                 if two_shot:
                     body.append(two_shot_listener_sentence(labels[profile[0]]))
                 lines.append({"shot_id": shot_ids[i] if i < len(shot_ids) else "", "speaker_id": sid,
@@ -2661,6 +2691,9 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                          if shot_ids and i and shot_ids[i] in (block.get("time_cuts") or {}) else None,
                          "body": [b for b in body if b]})
     text = cp.render()
+    if len(text) > LOCK_RUNE_BUDGET and eyelines:  # SPEECH_EYELINE_V1 compacts before any motion row goes
+        for clause in dict.fromkeys(eyelines):
+            text = text.replace(f", {clause}, in the voice", f", {short_speech_eyeline(clause)}, in the voice")
     if len(text) > LOCK_RUNE_BUDGET and kind_rows:  # ACTION_KINDS_V1 detail goes before anything authored
         for row in reversed(kind_rows):
             if len(text) <= LOCK_RUNE_BUDGET:
