@@ -512,6 +512,14 @@ def build_scene_chunks(manifest: dict[str, Any], source_sha: str) -> tuple[dict[
     shots = manifest["shots"]
     by_id = {str(shot["shot_id"]): shot for shot in shots}
     rows = _hc.plan_chunks(shots, language=str(manifest.get("dialogue_language") or "zh"))
+    # LONG_TAKE_SECONDS_V1 (Mac line L01 E02, 2026-12-09): a long-take unit's shots play the take's own segment times
+    # (1 s open + 3 s per beat + 2 s close), not their natural editorial seconds -- VU-001 was planned 9.5 -> 10 s
+    # while its timecoded segments ran to 12 s and the compiler stopped (LONG_TAKE_SEGMENTS_END:12!=10)
+    long_take_field = getattr(_hc, "LONG_TAKE_FIELD", "long_take")
+    for row in rows:
+        if isinstance(row.get(long_take_field), dict) and len(row.get("seconds") or []) == len(row["shot_ids"]):
+            for sid, sec in zip(row["shot_ids"], row["seconds"]):
+                by_id[str(sid)]["duration_seconds"] = float(sec)
     episode = str(manifest.get("episode") or "")
     production = {
         "episode": episode,

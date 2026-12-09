@@ -4093,7 +4093,7 @@
     },
     {
       "path": "tools/build_video_unit_grouping_spec.py",
-      "sha256": "f1e993ae68e6a42ba7bc9d49f3751cb7b06c606c8c0267b7a6db1c6663a93460"
+      "sha256": "0b6041f0de751380787b1d48369665abf9c94489172540eb920aa3c08ef3a4b0"
     },
     {
       "path": "tools/build_writer_agent_image_batch.py",
@@ -9165,7 +9165,7 @@
     },
     {
       "path": "tools/tests/test_long_take_fight.py",
-      "sha256": "4bdbd6d982010192f10664bb8d9874ed77f4479a1e240a4c0df527a79d0ca6a6"
+      "sha256": "ee7cfee4de035801686fc3494b5aca6ca82dbf7e9508d7244a36b8c0429f5eea"
     },
     {
       "path": "tools/tests/test_long_take_score_gate.py",
