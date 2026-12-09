@@ -1539,7 +1539,13 @@ def normalize_keyframe_role_semantics(
             (completion_state and explicit == completion_state)
             or (primary_action and primary_action in explicit)
         ):
-            explicit = entry_state if entity_id in visible else ""
+            # the shot's entry_state belongs to its primary actor; a listener / bystander whose seeded state was the
+            # completion (a 听= reaction) gets the standby pose, never the actor's entry -- Mac line L01 E02 S01-15
+            # bound 「承上一拍动作：魔物前腿已经跪进裂开的地面…」 to the listener 君离尘
+            leak_actor = str(role.get("primary_actor_id") or role.get("primary_actor_entity_id") or "")
+            explicit = (wrong_owner_replacement(role, entity_id, entry_state, visible)
+                        if leak_actor and entity_id != leak_actor and entity_id in visible else
+                        entry_state if entity_id in visible else "")
         # Ownership (焚骨宴 E01 S04-01, 2026-12-04): the screenplay compiler seeded the subject's state from
         # a completion sentence about someone else -- 「CHAR-LIUMAMA=阿拾阿拾背对着门被她带得偏了半步」.
         # A state that opens with another named entity is not this entity's; drop it, and collapse a
