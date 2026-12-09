@@ -1025,7 +1025,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/prompt_batch_qa.py",
-      "sha256": "a9ac1de1ad994f612b610d2689e9e916e4e8beb49fe515207a59a9ad868a2957"
+      "sha256": "91d29c35cefd2d68c1b73ab42fea06c84c6a85ec1fe2f779343fa00b3ef53fdb"
     },
     {
       "path": "lines/nalu/runtime/tools/prompt_batch_register.py",
@@ -5609,7 +5609,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "e78cf1072d53f70bf1478d7e652cc9b8893a42d40bb42ab3c49eaabd8afb85bf"
+      "sha256": "3efaf7778c9013be2dcbc175ae742b71b977e86585ee86afbab9d9b14f20ff10"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -8157,7 +8157,7 @@
     },
     {
       "path": "tools/tests/test_cut_on_action.py",
-      "sha256": "8111ea87478f1848c4587d25ac16d1f4b46a890c5fe37a77c291c2bf5fb3bfd9"
+      "sha256": "d88bc056204d12302d103309870c5b168c9d395947ba2d9766e4a4c5bd6d0e80"
     },
     {
       "path": "tools/tests/test_dashboard_line_heartbeat_watchdog.py",
@@ -11097,7 +11097,7 @@
     },
     {
       "path": "tools/video_prompt_compiler.py",
-      "sha256": "665d2bb399378473009a0bab890957e81869735a653db3b5f1e8f2918f006178"
+      "sha256": "b6663de7328c075167344a0fd4e2cf543c5b3af979bf1bce2831810c2cb41acb"
     },
     {
       "path": "tools/video_sequence_rhythm_gate.py",

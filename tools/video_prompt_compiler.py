@@ -211,13 +211,17 @@ def compile_receipt(source_id: str) -> dict[str, Any] | None:
 
 
 #: MOVEMENT_EXCHANGE_V1 prompt parts (the same three prompt_batch_qa.EXCHANGE_REQUIRED checks)
-EXCHANGE_SECTION_MARKERS = ("starting on <Picture 1>", "\nSetting: ", "\nSound: ")
+EXCHANGE_SECTION_MARKERS = ("<Picture 1>", "\nSetting: ", "\nSound: ")
+#: the opening of a cut-on-action exchange (prompt_batch_qa.CUT_ON_ACTION_OPENING)
+CUT_ON_ACTION_OPENING = "Cut on action: <Picture 1> "
 
 
 def is_exchange_text(text: str) -> bool:
     """A MOVEMENT_EXCHANGE_V1 prompt: its second line opens the one continuous shot on <Picture 1>."""
     lines = str(text or "").split("\n")
-    return len(lines) > 1 and lines[1].startswith("One continuous ") and "starting on <Picture 1>" in lines[1]
+    return len(lines) > 1 and (lines[1].startswith("One continuous ") and "starting on <Picture 1>" in lines[1]
+                               # CUT_ON_ACTION_V1 (#536): a continuing exchange opens on the cut instead
+                               or lines[1].startswith(CUT_ON_ACTION_OPENING))
 
 
 def validate_model_prompt_for_model(
