@@ -1393,6 +1393,10 @@ def collapse_doubled_name(text: str, entity_names: dict[str, str]) -> str:
     return prefix + body
 
 
+#: CREATURE_ACTOR_VISIBLE: the state of a non-character actor whose shot opens on another entity's carried move
+CREATURE_ACTOR_STANDBY = "在画内，处于本镜动作的起势（按下方动作姿态画），不重复上一拍别人的动作"
+
+
 def wrong_owner_replacement(role: dict[str, Any], entity_id: str, entry_state: str, visible: set[str]) -> str:
     if entity_id not in visible:
         return ""
@@ -1488,6 +1492,15 @@ def normalize_keyframe_role_semantics(
     # doorway.  Refuse it here instead of letting the model resolve the contradiction.
     actor_kind = str(role.get("primary_actor_kind") or "CHARACTER").upper()
     actor_id = str(role.get("primary_actor_id") or "").strip()
+    # CREATURE_ACTOR_VISIBLE (Mac line L01 E02 S01-08, 2026-12-09): the gate monster is the shot's actor
+    # (CREATURE_ROLE_V1: primary_actor_kind PROP, primary_actor_entity_id = its card id) but the compiler marks
+    # presence for people only, so the keyframe locked it 「本首帧不入画」 while the action-kind line asked for "the
+    # beast's whole body coiled".  A non-character actor the contract does not mark absent is in the frame.
+    actor_entity = str(role.get("primary_actor_entity_id") or "").strip()
+    if actor_entity.startswith("PROP-") and actor_kind in {"PROP", "CREATURE", "ANIMAL"} and \
+            str(presence.get(actor_entity) or "VISIBLE_AND_IDENTITY_LOCKED") == "VISIBLE_AND_IDENTITY_LOCKED":
+        visible.add(actor_entity)
+        presence[actor_entity] = "VISIBLE_AND_IDENTITY_LOCKED"
     if entry_state and actor_kind == "CHARACTER" and actor_id and actor_id not in visible:
         raise ValueError(f"{shot_id}: ENTRY_STATE_BINDS_TO_ABSENT_ACTOR:{actor_id}")
     participant_keys = []
@@ -1559,6 +1572,10 @@ def normalize_keyframe_role_semantics(
             states[entity_id] = explicit
         elif entity_id not in visible:
             states[entity_id] = "本首帧不入画；不赋予画内人物的姿态或动作"
+        elif actor_entity and entity_id == actor_entity and len(visible) > 1:
+            # CREATURE_ACTOR_VISIBLE: a carried previous move (「承上一拍动作：扇面停在半空…」) is someone else's; the
+            # creature itself is in frame at the start of its own move (the action-kind line draws the wind-up)
+            states[entity_id] = (CREATURE_ACTOR_STANDBY if entry_state.startswith("承上一拍") else entry_state)
         elif len(visible) == 1:
             states[entity_id] = entry_state
         else:

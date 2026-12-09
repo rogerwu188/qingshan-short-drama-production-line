@@ -753,7 +753,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "c0c97bb0ac9cbe8d615d83df32a1150e58e2042eaa267fb76e83e5df49d413cc"
+      "sha256": "fb052add370bfdfb1810b4c128e9ab6916601d74b2b9213e5c979ad222cd951b"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -9037,7 +9037,7 @@
     },
     {
       "path": "tools/tests/test_keyframe_visible_creature.py",
-      "sha256": "25f0e9f2f9d76c78d8ea936469dc3911d13e333d89f6af47546cdb2960ac5ea1"
+      "sha256": "3577a2fd760179c4fd82d3c85be43230df30a8c00efae958a9984d3ae697f1ce"
     },
     {
       "path": "tools/tests/test_keyframe_wardrobe_reference_policy.py",
