@@ -438,6 +438,9 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
             for s in chain:
                 order += [c for c in shot_people(s) if c not in order]
         parts, exchanges = exchange_parts(chain, secs, fights) if fights else (plan_chain(chain, secs), set())
+        long_meta: dict[int, dict[str, Any]] = {}
+        if exchanges and long_take_active():  # LONG_TAKE_FIGHT_V1
+            parts, exchanges, long_meta = merge_long_takes(chain, parts, exchanges)
         chain_id = shot_scene(chain[0]) or str(chain[0].get("shot_id"))
         previous_angles: list[str] = []
         previous_group: list[dict[str, Any]] = []
@@ -446,6 +449,13 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
         for k, idx in enumerate(parts, 1):
             group = [chain[i] for i in idx]
             group_secs = [secs[i] for i in idx]
+            long_take = long_meta.get(k - 1)
+            segments: list[dict[str, Any]] = []
+            if long_take:
+                beats = long_take["beats"]
+                segments = long_take_segments([[str(chain[i]["shot_id"]) for i in b] for b in beats],
+                                              close=bool(long_take["close"]))
+                group_secs = long_take_shot_seconds(beats, segments)
             content = round(sum(group_secs), 3)
             time_cuts = {}
             for i in idx:
@@ -502,6 +512,13 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
                 prop_state = states[idx[-1]] if idx and idx[-1] < len(states) else {}
                 if prop_state:
                     row["prop_states"] = dict(prop_state)
+                if long_take:
+                    # the folding props' state on the first frame (the end state can differ inside a long take)
+                    before = states[idx[0] - 1] if idx and 0 < idx[0] <= len(states) else {}
+                    row[LONG_TAKE_FIELD] = {
+                        "policy": LONG_TAKE_POLICY, "beats": len(long_take["beats"]), "segments": segments,
+                        "close": any(s["kind"] == SEGMENT_CLOSE for s in segments),
+                        **({"prop_states_start": dict(before)} if before else {})}
             rows.append(row)
     if fights:
         plan_action_coverage(rows, shots)
@@ -1008,6 +1025,151 @@ def exchange_parts(chain: list[dict[str, Any]], secs: list[float], fights: set[s
         i += 1
     flush()
     return parts, exchanges
+
+
+# =========================================================================== LONG_TAKE_FIGHT_V1
+#: Mac lab A/B 2026-12-09 (L02 E04 VU-005..008, ``NALU短剧工作文件/评审与测试/Mac多线测试_成片/H3长镜头时间码AB/结论.md``):
+#: one 15 s H3 take with contiguous ``[Xs-Ys]`` segments (B15) held ONE room the whole time, played 4/4 scripted beats,
+#: kept both fighters side-on in frame and read best -- against the 4 s exchange chain (A: a freeze every 4 s, a seam
+#: per exchange) and the intern's six-part 8 s with hard cuts to 100 mm / 18 mm (C: the hard cut re-built the room).
+#: Same price per second.  Consecutive exchanges that continue one fight (the next would open on the previous tail)
+#: become one long unit of 2-4 exchange beats; the 4 s exchange stays for a lone exchange and behind the switch.
+LONG_TAKE_POLICY = "LONG_TAKE_FIGHT_V1"
+LONG_TAKE_FIELD = "long_take"
+#: ``off`` keeps every exchange its own 4 s call (MOVEMENT_EXCHANGE_V1 as before)
+LONG_TAKE_ENV = "NALU_H3_LONG_TAKE_FIGHT"
+#: seconds budget: an opening that is already moving (B15 lost 3 s to a bind at 0 s), ~3 s per exchange beat (B15:
+#: every 3 s segment played its move), a 2 s push-in close on the run's last unit; H3's maximum is 15 s
+LONG_TAKE_OPEN_SECONDS = 1
+LONG_TAKE_BEAT_SECONDS = 3
+LONG_TAKE_CLOSE_SECONDS = 2
+LONG_TAKE_MAX_BEATS = 4
+LONG_TAKE_MIN_BEATS = 2
+SEGMENT_OPEN, SEGMENT_BEAT, SEGMENT_CLOSE = "OPEN", "BEAT", "CLOSE"
+#: the take index of a long unit (number of its clips parked for a redo, stamped by the S5 task build): take k >= 1
+#: changes the camera words and the segment timing, never an identical resubmission
+LONG_TAKE_TAKE_FIELD = "h3_take_index"
+
+
+def long_take_active(environ: dict[str, str] | None = None) -> bool:
+    value = str((environ if environ is not None else os.environ).get(LONG_TAKE_ENV) or "").strip().lower()
+    return value not in {"off", "0", "false", "no", "legacy"}
+
+
+def long_take_sizes(beats: int) -> list[int]:
+    """How a run of ``beats`` continuing exchanges falls into long units of <= 4 (as even as possible): 2 -> [2],
+    4 -> [4], 5 -> [3, 2], 6 -> [3, 3], 7 -> [4, 3], 9 -> [3, 3, 3].  A lone exchange stays a 4 s exchange ([1])."""
+    if beats <= 1:
+        return [max(0, beats)]
+    units = math.ceil(beats / LONG_TAKE_MAX_BEATS)
+    return [beats // units + (1 if k < beats % units else 0) for k in range(units)]
+
+
+def long_take_seconds(beats: int, *, close: bool) -> int:
+    """The request seconds of a long unit of ``beats`` exchange beats (<= 15)."""
+    total = LONG_TAKE_OPEN_SECONDS + LONG_TAKE_BEAT_SECONDS * beats
+    if close and total + LONG_TAKE_CLOSE_SECONDS <= PROVIDER_MAX_SECONDS:
+        total += LONG_TAKE_CLOSE_SECONDS
+    return min(PROVIDER_MAX_SECONDS, total)
+
+
+def long_take_segments(groups: list[list[str]], *, close: bool) -> list[dict[str, Any]]:
+    """Contiguous ``[t0, t1)`` segments of one long unit (integer seconds from 0): OPEN, one BEAT per exchange (its
+    shot ids), CLOSE when ``close`` fits the 15 s.  The OPEN segment is the first beat's wind-up, already moving."""
+    segments = [{"kind": SEGMENT_OPEN, "t0": 0, "t1": LONG_TAKE_OPEN_SECONDS, "shot_ids": list(groups[0])}]
+    at = LONG_TAKE_OPEN_SECONDS
+    for group in groups:
+        segments.append({"kind": SEGMENT_BEAT, "t0": at, "t1": at + LONG_TAKE_BEAT_SECONDS, "shot_ids": list(group)})
+        at += LONG_TAKE_BEAT_SECONDS
+    if close and at + LONG_TAKE_CLOSE_SECONDS <= PROVIDER_MAX_SECONDS:
+        segments.append({"kind": SEGMENT_CLOSE, "t0": at, "t1": at + LONG_TAKE_CLOSE_SECONDS,
+                         "shot_ids": list(groups[-1])})
+    return segments
+
+
+def long_take_shot_seconds(groups: list[list[int]], segments: list[dict[str, Any]]) -> list[float]:
+    """Seconds per shot of a long unit (shot order): each beat's 3 s shared by its shots, the opening added to the
+    first shot and the close to the last -- they sum to the request seconds."""
+    out: list[float] = []
+    for group in groups:
+        tenths = LONG_TAKE_BEAT_SECONDS * 10
+        out += [(tenths // len(group) + (1 if k < tenths % len(group) else 0)) / 10 for k in range(len(group))]
+    out[0] += sum(s["t1"] - s["t0"] for s in segments if s["kind"] == SEGMENT_OPEN)
+    out[-1] += sum(s["t1"] - s["t0"] for s in segments if s["kind"] == SEGMENT_CLOSE)
+    return [round(v, 1) for v in out]
+
+
+def merge_long_takes(chain: list[dict[str, Any]], parts: list[list[int]], exchanges: set[int]
+                     ) -> tuple[list[list[int]], set[int], dict[int, dict[str, Any]]]:
+    """LONG_TAKE_FIGHT_V1: (parts, exchange part indexes, {part index: {beats, close}}) with every run of
+    consecutive exchanges that CONTINUE one fight merged into long units of 2-4 beats (:func:`long_take_sizes`).  An
+    exchange continues the previous one when it would open on that exchange's real tail (no START_FRAME_CAST_V1
+    refusal: same people, no crowd); a long unit never shows more people than one chunk may name (FACE_CAP_V1 with
+    the creature slot).  A run of one stays a 4 s exchange."""
+    runs: list[list[int]] = []
+    for k, idx in enumerate(parts):
+        if k not in exchanges:
+            runs.append([k])
+            continue
+        if runs and runs[-1][-1] in exchanges and runs[-1][-1] == k - 1:
+            previous = [chain[i] for i in parts[k - 1]]
+            group = [chain[i] for i in idx]
+            if not tail_start_refusal(previous, True, group, True):
+                runs[-1].append(k)
+                continue
+        runs.append([k])
+    out_parts: list[list[int]] = []
+    out_exchanges: set[int] = set()
+    long_beats: dict[int, dict[str, Any]] = {}
+    def people_of(members: list[int]) -> tuple[set[str], list[dict[str, Any]]]:
+        shots = [chain[i] for k in members for i in parts[k]]
+        people: set[str] = set()
+        for shot in shots:
+            people |= set(shot_people(shot))
+        return people, shots
+
+    # an exchange that alone shows more people than one call may name stays a 4 s exchange and splits the run
+    split: list[list[int]] = []
+    for run in runs:
+        if run[0] not in exchanges:
+            split.append(run)
+            continue
+        current: list[int] = []
+        for k in run:
+            people, shots = people_of([k])
+            if len(people) > chunk_face_cap(shots):
+                if current:
+                    split.append(current)
+                split.append([k])
+                current = []
+            else:
+                current.append(k)
+        if current:
+            split.append(current)
+    runs = split
+    for run in runs:
+        if run[0] not in exchanges or len(run) < LONG_TAKE_MIN_BEATS:
+            for k in run:
+                if k in exchanges:
+                    out_exchanges.add(len(out_parts))
+                out_parts.append(parts[k])
+            continue
+        at = 0
+        sizes = long_take_sizes(len(run))
+        for n, size in enumerate(sizes):
+            members = run[at:at + size]
+            at += size
+            people, shots = people_of(members)
+            if len(members) < LONG_TAKE_MIN_BEATS or len(people) > chunk_face_cap(shots):
+                for k in members:  # too many faces for one call: the exchanges stay 4 s calls
+                    out_exchanges.add(len(out_parts))
+                    out_parts.append(parts[k])
+                continue
+            out_exchanges.add(len(out_parts))
+            # the close (push-in on both) ends the run's last unit; an earlier unit hands its motion to the next
+            long_beats[len(out_parts)] = {"beats": [list(parts[k]) for k in members], "close": n == len(sizes) - 1}
+            out_parts.append([i for k in members for i in parts[k]])
+    return out_parts, out_exchanges, long_beats
 
 
 #: the identity-sheet state of a character whose face is masked in a movement exchange (character_reference_sheet)
@@ -3046,6 +3208,164 @@ def written_result(specs: list[dict[str, Any]]) -> str:
 _HELD_EXIT = re.compile(r"^(?:\w+\s+){0,4}(?:freezes|holds still|stays still|stops|stands still)$", re.I)
 
 
+# --------------------------------------------------------------------------- LONG_TAKE_FIGHT_V1 prompt pieces
+#: the intern benchmark's opening (lab C started moving at 0.25 s; B / B15 without it ground a bind for 3 s)
+LONG_TAKE_OPENER = ("The first frame begins a {n}-second continuous performance, with no preliminary recap, title card "
+                    "or neutral waiting pose. Use <Picture 1> ONCE at 00:00.000 ONLY.")
+LONG_TAKE_MOTION = "Realistic motion blur, no slow or floating movement; real-time speed."
+#: editing words never reach a long take (lab C: "hard cut to 18mm" made H3 build another room; B: H3's own cut moved
+#: the fight to a red colonnade).  The verb "cuts open the sleeve" is a move, not an edit.
+LONG_TAKE_CUT_WORDS = re.compile(r"\b(?:hard[- ]cuts?|jump[- ]cuts?|smash[- ]cuts?|match[- ]cuts?|cut[- ]?aways?|"
+                                 r"cuts? (?:back |straight |away )?to\b|cutting (?:back )?to\b|cut on (?:the )?action|"
+                                 r"no cuts?\b|without (?:a )?cuts?\b|second camera|another camera|other camera|"
+                                 r"new shot|another shot|other shot|reverse shot|shot ?/ ?reverse|"
+                                 r"1[0-9] ?mm|[2-9]\d ?mm|\d{3} ?mm|extreme[- ]wide)", re.I)
+LONG_TAKE_SEGMENT = re.compile(r"^\[(\d+)s-(\d+)s\] ", re.M)
+#: a small result a medium-wide cannot show (lab A / e: the sleeve cut was unreadable): the same camera pushes in
+SMALL_RESULT = re.compile(r"袖|衣角|衣襟|发丝|发带|发髻|纽扣|划破|割破|割开|划开|擦破|擦过|点穴|穴道|血痕|血线|血珠|伤口|指尖|"
+                          r"\b(?:sleeves?|hem|collar|strand|hairpin|button|nick(?:s|ed)?|graze[sd]?|scratch(?:es|ed)?|"
+                          r"pressure point|cuts? open|slices? open|tears? open|thin (?:red )?line|wound)\b", re.I)
+_SMALL_THING = ((re.compile(r"袖|\bsleeves?\b", re.I), "the torn sleeve"),
+                (re.compile(r"发|\bhair|\bstrand", re.I), "the cut strand of hair"),
+                (re.compile(r"点穴|穴道|pressure point", re.I), "the struck point"),
+                (re.compile(r"血|伤口|\bwound|\bnick|\bgraze|\bscratch|thin (?:red )?line", re.I), "the fresh wound"))
+#: the sound each kind adds to its segment (the steel ring, the gunshot crack, the roar ...)
+SOUND_HINT = {"blade": "a sharp ring of steel", "firearm": "a hard gunshot crack", "firearm_aim": "the click of the "
+              "hammer", "hand": "the heavy thud of the blow", "thrown": "a whoosh and a hard thud",
+              "energy": "a charging hum and a crackling burst", "shockwave": "a deep rushing boom",
+              "array": "a rising crystalline hum", "barrier": "a sharp ringing crack", "beast": "a roar and a heavy thud",
+              "transform": "a low resonant hum", "fall": "a heavy thud"}
+SPELL_KINDS = frozenset({"energy", "shockwave", "array", "barrier"})
+#: the camera words of a reroll (a re-sent identical request renders a byte-identical clip): take k uses row k % 3
+LONG_TAKE_CAMERA_WORDS = (
+    {"dolly": "dollies", "ease": "eases in", "push": "pushes in", "follow": "follows"},
+    {"dolly": "tracks alongside", "ease": "drifts in", "push": "moves in close", "follow": "rides with"},
+    {"dolly": "glides with", "ease": "creeps in", "push": "closes in", "follow": "travels with"},
+)
+WEAPON_WORDS = re.compile(r"sword|blade|knife|dagger|saber|sabre|axe|spear|glaive|halberd|machete|katana|jian|dao|"
+                          r"gun|pistol|rifle|revolver|shotgun|firearm|fan|staff|whip|bow|crossbow|club|bat|cudgel|"
+                          r"hammer|stick|rod|pole|chain|flail|knuckle|shield|cleaver|sickle|scythe|"
+                          r"刀|剑|匕|斧|枪|矛|扇|棍|鞭|弓|锤|棒|戟|镰", re.I)
+_COUNT_WORDS = {0: "NO", 1: "ONE", 2: "TWO", 3: "THREE", 4: "FOUR", 5: "FIVE", 6: "SIX"}
+_WORD_COUNT = {v: k for k, v in _COUNT_WORDS.items()}
+
+
+def long_take_timing(segments: list[dict[str, Any]], take: int = 0) -> list[tuple[int, int]]:
+    """The ``(t0, t1)`` of every segment; a reroll (take k >= 1) moves one second from one beat to the next, so the
+    request is never identical to a parked take (lab A/B: identical input -> byte-identical clip).  Contiguous, the
+    total unchanged, no beat under 2 s."""
+    lengths = [int(s["t1"]) - int(s["t0"]) for s in segments]
+    beats = [i for i, s in enumerate(segments) if s.get("kind") == SEGMENT_BEAT]
+    if take > 0 and len(beats) >= 2:
+        give, get = beats[(take - 1) % len(beats)], beats[take % len(beats)]
+        if give != get and lengths[give] > 2:
+            lengths[give] -= 1
+            lengths[get] += 1
+    out, at = [], int(segments[0]["t0"]) if segments else 0
+    for length in lengths:
+        out.append((at, at + length))
+        at += length
+    return out
+
+
+def long_take_text_failures(text: str, seconds: int | float | None = None) -> list[str]:
+    """QA of a long-take prompt: the ``[Xs-Ys]`` segments start at 0, run on without gap or overlap and end at the
+    request seconds; no editing word (cut / second camera / a lens length / extreme wide)."""
+    failures: list[str] = []
+    spans = [(int(a), int(b)) for a, b in LONG_TAKE_SEGMENT.findall(str(text or ""))]
+    if not spans:
+        return ["LONG_TAKE_SEGMENTS_MISSING"]
+    at = 0
+    for a, b in spans:
+        if a != at:
+            failures.append(f"LONG_TAKE_SEGMENT_GAP:{at}->{a}" if a > at else f"LONG_TAKE_SEGMENT_OVERLAP:{a}<{at}")
+        if b <= a:
+            failures.append(f"LONG_TAKE_SEGMENT_EMPTY:{a}-{b}")
+        at = b
+    if seconds is not None and at != int(round(float(seconds))):
+        failures.append(f"LONG_TAKE_SEGMENTS_END:{at}!={int(round(float(seconds)))}")
+    for m in LONG_TAKE_CUT_WORDS.finditer(str(text or "")):
+        failures.append(f"LONG_TAKE_CUT_WORD:{m.group(0)}")
+    return failures
+
+
+def is_long_take_text(text: str) -> bool:
+    return str(text or "").startswith("The first frame begins a ") and bool(LONG_TAKE_SEGMENT.search(str(text)))
+
+
+def _no_cut_words(text: str) -> str:
+    """The writer's words with an editing phrase neutralised (a move keeps its verb)."""
+    return re.sub(r"\s{2,}", " ", LONG_TAKE_CUT_WORDS.sub(lambda m: "" if re.match(r"(?i)no |without", m.group(0))
+                                                          else "the camera moves", text)).strip()
+
+
+def long_take_camera(kind: str, a: str, b: str, *, fires: bool, armed: bool, small: str, hit: bool,
+                     words: dict[str, str]) -> str:
+    """The one camera move of a segment -- a dolly / follow along the attack's path, a push-in on a small result,
+    never an edit."""
+    to = f" to {b}" if b else ""
+    if kind == "blade" and armed:
+        move = f"the camera {words['dolly']} the blade's path from {a}{to}"
+    elif kind == "firearm" and armed:
+        move = (f"the camera {words['follow']} the line of fire from {a}{to}" if fires
+                else f"the camera {words['follow']} the aim from {a}{to}")
+    elif kind == "thrown":
+        move = f"the camera {words['follow']} the thrown object from {a}'s hand{to}"
+    elif kind in SPELL_KINDS:
+        move = f"the camera {words['follow']} the spell from its source at {a}'s hands along its path{to}"
+    elif kind == "beast":
+        move = (f"the camera {words['follow']} the creature's whole arc from {a}{to}, keeping its whole body and "
+                f"{b or 'its target'} in the frame" if b else
+                f"the camera {words['follow']} the creature's whole arc, keeping its whole body in the frame")
+    else:
+        move = f"the camera {words['follow']} the move from {a}" + (f" into {b}" if b else "")
+    if small:
+        move += f", then the same camera {words['push']} on {small} without stopping"
+    elif hit:
+        move += ", with a jolt of shake on the impact"
+    return move
+
+
+#: SPELL source -> path -> impact of one segment, per spell kind (the same visible path the 4 s exchange's consequence
+#: names, written as three steps so H3 plays all three inside the segment)
+SPELL_PATH = {
+    "energy": "Source, path and impact all play inside these seconds: the light gathers at {a}'s hands, crosses the "
+              "gap as one visible stream and bursts on {b}.",
+    "array": "Source, path and impact all play inside these seconds: glowing lines start at {a}'s hand, race across "
+             "the ground to {b} and close into the formation around it.",
+    "shockwave": "Source, path and impact all play inside these seconds: the blast bursts out of {a}, rolls outward "
+                 "across the ground as a visible ring and slams into {b}.",
+    "barrier": "Source, path and impact all play inside these seconds: the barrier flares up in front of {a}, the blow "
+               "travels into it and the light ripples where it hits.",
+}
+
+
+def spell_path_sentence(kind: str, a: str, b: str) -> str:
+    return SPELL_PATH.get(kind, SPELL_PATH["energy"]).format(a=a, b=b)
+
+
+def _small_thing(text: str) -> str:
+    if not SMALL_RESULT.search(text):
+        return ""
+    return next((name for rx, name in _SMALL_THING if rx.search(text)), "the mark it leaves")
+
+
+def weapon_rule(weapons: list[tuple[str, str]], spell: bool) -> str:
+    """STRICT N-WEAPON RULE over the unit's weapons [("ONE sword" / "TWO knives", owner label)] (lab C's rule,
+    generalised to N)."""
+    if not weapons:
+        rule = "STRICT NO-WEAPON RULE: nobody holds a weapon in the whole take" + (
+            "" if spell else "; every blow is a bare hand, arm or foot")
+    else:
+        total = sum(_WORD_COUNT.get(words.split(" ", 1)[0], 1) for words, _ in weapons)
+        counted = _names([f"{words} ({owner}'s)" for words, owner in weapons])
+        rule = (f"STRICT {_COUNT_WORDS.get(total, str(total))}-WEAPON RULE: only {counted} exist in the whole take")
+    tail = "sparks, dust, light and motion blur are never extra weapons"
+    if spell:
+        tail = "the spell's light is energy, never a solid weapon; " + tail
+    return f"{rule}; {tail}."
+
+
 def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """MOVEMENT_EXCHANGE_V1: the ~4 s single-exchange prompt (<= 1200 chars), five parts in a fixed order --
     (1) the motion and its physical consequence, (2) the camera (one continuous handheld medium close-up starting on
@@ -3262,6 +3582,21 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
         tail = short_tail = ", the same place and light as <Picture 1>."
     redo = [s for s in (_redo_sentences(unit) or []) if s]
 
+    long_take = block.get(LONG_TAKE_FIELD) if isinstance(block.get(LONG_TAKE_FIELD), dict) else {}
+    if long_take.get("segments"):
+        # LONG_TAKE_FIGHT_V1: the character lines show the props as they are on the FIRST frame (a fan opened in
+        # segment 3 is "closed" here, its opening is written in segment 3)
+        states = dict(long_take.get("prop_states_start") or {})  # read by _character_line
+        return _render_long_take(
+            uid=uid, unit=unit, plan=plan, block=block, specs=specs, english=english, labels=labels,
+            character_lines=character_lines(90), setting=setting, location_tail=tail, light=light, redo=redo,
+            cov=cov, label_of=(lambda cid: (cov_labels.get(cid) if cov else None) or labels.get(cid)
+                               or (creature_label(creatures[cid]) if cid in creatures else cid)),
+            zh_names=zh_names, prop_names=prop_names, creatures=creatures, module=module,
+            receipt_base={"pictures": len(refs), "plates": ["MASTER"] if location_picture else [],
+                          "masked": sorted(masks), "mask_variant": sorted(c for c in masks if variants.get(c)),
+                          "start": block.get("exchange_start")})
+
     def compose(motion_text: str, cons: list[str], inj: str, notes: list[str], tight: bool = False,
                 tighter: bool = False, short_cam: bool = False) -> str:
         head = _sentence(motion_text.rstrip(".") + (", and " + ", and ".join(cons) if cons else ""))
@@ -3334,3 +3669,283 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
                       **({"coverage": {"policy": COVERAGE_POLICY, "ladder": cov.get("ladder"),
                                        "pair": cov.get("pair"), "sides": cov.get("sides"),
                                        "handoff": cov.get("handoff")}} if cov else {})}}
+
+
+def _segment_specs(specs: list[dict[str, Any]], shot_ids: list[str], wanted: list[str]) -> list[dict[str, Any]]:
+    by_id = dict(zip(shot_ids, specs))
+    return [by_id[s] for s in wanted if s in by_id]
+
+
+#: a body place of a carried weapon beyond WORN_PART_EN (the knives at the belt, the gun at the calf: Mac line L03 E03)
+_CARRIED_PART_EN = (("腰带", "belt"), ("腰", "waist"), ("小腿", "calf"), ("腿", "leg"), ("靴", "boot"), ("背", "back"),
+                    ("肩", "shoulder"), ("怀", "chest"), ("袖", "sleeve"), ("腕", "wrist"), ("手", "hand"))
+
+
+def _carried_part(place: str) -> str:
+    m = WORN_PLACE.match(place)
+    if m:
+        return WORN_PART_EN.get(m.group("part"), "body")
+    part = place.split(".", 1)[1] if "." in place else ""
+    return next((en for zh, en in _CARRIED_PART_EN if zh in part), "body")
+
+
+def _owner_of_place(place: str, zh_names: dict[str, str]) -> str:
+    owner = _place_holder(place, zh_names)
+    if owner or "." not in place:
+        return owner
+    head = place.split(".", 1)[0].strip()
+    return next((cid for cid, name in zh_names.items() if name and head and name.split()[0] == head.split()[0]), "")
+
+
+def _pid_core(pid: str) -> str:
+    """PROP-KNIFE-1 / PROP-KNIFE-2 -> KNIFE (numbered copies of one kind of prop)."""
+    return re.sub(r"-\d+$", "", re.sub(r"^(?:PROP|OBJ)-", "", str(pid)))
+
+
+def _prop_word(pid: str, prop_names: dict[str, str]) -> str:
+    """The prop's short English name without an ordinal ("first slender throwing knife" -> "slender throwing knife");
+    a numbered copy without a name of its own takes its sibling's (PROP-KNIFE-2 <- PROP-KNIFE-1)."""
+    name = _stateless(_noun_only(prop_names.get(pid) or ""))
+    if not name:
+        core = _pid_core(pid)
+        name = next((_stateless(_noun_only(n)) for other, n in sorted(prop_names.items())
+                     if other != pid and _pid_core(other) == core and n), "")
+        if not name and core and not re.search(r"\d", core):
+            name = core.split("-")[-1].lower()  # PROP-KNIFE -> knife
+    return re.sub(r"\b(?:first|second|third|fourth|other|another)\s+", "", name, flags=re.I).strip()
+
+
+def _plural(name: str, n: int) -> str:
+    if n <= 1:
+        return name
+    if name.endswith("knife"):
+        return name[:-5] + "knives"
+    return name if name.endswith("s") else name + "s"
+
+
+def _long_take_weapons(specs: list[dict[str, Any]], prop_names: dict[str, str], zh_names: dict[str, str],
+                       label_of: Callable[[str], str], owners: set[str] | None = None
+                       ) -> tuple[dict[str, list[str]], list[tuple[str, str]]]:
+    """({character_id: WEAPON LOCK clauses}, [(weapon words, owner label)]) from the props' places on the first frame
+    of every shot of the unit: what each hand holds (the first holder owns it) and every weapon carried on a body
+    (a sword at the waist, knives at the belt) -- a weapon drawn or thrown later in the take is the same one."""
+    held: dict[str, dict[str, str]] = {}
+    carried: dict[str, dict[str, str]] = {}
+    for spec in specs:
+        start = (((spec.get("continuity") or {}).get("state") or {}).get("start") or {})
+        for pid, st in ((start.get("props") or {}) if isinstance(start.get("props"), dict) else {}).items():
+            st = st if isinstance(st, dict) else {}
+            pid = str(pid)
+            if pid in held or pid in carried:
+                continue
+            holder = str(st.get("holder") or "")
+            place = str(st.get("place") or "")
+            if owners is not None and holder and holder not in owners:
+                continue  # a weapon of someone outside the take (the faces of this call) is not counted
+            if holder.startswith("CHAR-"):
+                held[pid] = {"owner": holder, "hand": PROP_HAND_EN.get(str(st.get("hand") or ""), "hand")}
+                continue
+            owner = _owner_of_place(place, zh_names)
+            if owners is not None and owner and owner not in owners:
+                owner = ""
+            part = _carried_part(place) if owner else ""
+            if owner and part != "face":
+                carried[pid] = {"owner": owner, "part": part}
+    locks: dict[str, list[str]] = {}
+    counts: dict[tuple[str, str], int] = {}
+    hands: dict[str, set[str]] = {}
+    for pid, row in held.items():
+        name = _prop_word(pid, prop_names) or "prop"
+        locks.setdefault(row["owner"], []).append(f"strictly ONE {name} in the {row['hand']}")
+        hands.setdefault(row["owner"], set()).add(row["hand"])
+        if WEAPON_WORDS.search(name):
+            counts[(name, row["owner"])] = counts.get((name, row["owner"]), 0) + 1
+    carried_by: dict[tuple[str, str, str], int] = {}
+    for pid, row in carried.items():
+        name = _prop_word(pid, prop_names)
+        if name and WEAPON_WORDS.search(name):
+            key = (name, row["owner"], row["part"])
+            carried_by[key] = carried_by.get(key, 0) + 1
+            counts[(name, row["owner"])] = counts.get((name, row["owner"]), 0) + 1
+    for (name, owner, part), n in carried_by.items():
+        locks.setdefault(owner, []).append(f"{_COUNT_WORDS.get(n, str(n))} {_plural(name, n)} at the {part}, the "
+                                           + ("same ones" if n > 1 else "same one") + " once drawn")
+    for owner, used in hands.items():
+        if "both hands" in used:
+            continue
+        if used == {"right hand"}:
+            locks[owner].append("left hand empty")
+        elif used == {"left hand"}:
+            locks[owner].append("right hand empty")
+    weapons = [(f"{_COUNT_WORDS.get(n, str(n))} {_plural(name, n)}", label_of(owner))
+               for (name, owner), n in counts.items()]
+    return locks, weapons
+
+
+def _render_long_take(*, uid: str, unit: dict[str, Any], plan: dict[str, Any], block: dict[str, Any],
+                      specs: list[dict[str, Any]], english: dict[str, Any], labels: dict[str, str],
+                      character_lines: list[str], setting: str, location_tail: str, light: str, redo: list[str],
+                      cov: dict[str, Any], label_of: Callable[[str], str], zh_names: dict[str, str],
+                      prop_names: dict[str, str], creatures: dict[str, Any], module: Any,
+                      receipt_base: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """LONG_TAKE_FIGHT_V1 prompt (lab B15 + the intern benchmark's opening and weapon lock): the opening sentence and
+    "Use <Picture 1> ONCE", one continuous take from one camera (medium-wide, side-on, both fighters in frame, never
+    small), one line per character with its WEAPON LOCK, the STRICT N-WEAPON RULE, the room, then contiguous
+    ``[Xs-Ys]`` segments -- one move, one camera move (dolly / follow / push-in), the consequence, a sound and the
+    Handoff each -- and the motion / sound tail.  No editing word anywhere."""
+    lt = block[LONG_TAKE_FIELD]
+    seconds = int(unit.get("duration_seconds") or block.get("request_seconds") or 0)
+    shot_ids = [str(s) for s in block.get("shot_ids") or []]
+    take = 0
+    try:
+        take = max(0, int(unit.get(LONG_TAKE_TAKE_FIELD) or 0))
+    except (TypeError, ValueError):
+        take = 0
+    words = LONG_TAKE_CAMERA_WORDS[take % len(LONG_TAKE_CAMERA_WORDS)]
+    segments = [dict(s) for s in lt["segments"]]
+    timing = long_take_timing(segments, take)
+    beats_en = english.get("beats") or []
+    pair = [c for c in (cov.get("pair") or []) if c] if cov else []
+    if not pair:
+        pair = exchange_pair([{"prompt_spec": s, "shot_id": sid} for sid, s in zip(shot_ids, specs)])
+    a_id = pair[0] if pair else ""
+    b_id = pair[1] if len(pair) > 1 else ""
+    a, b = (label_of(a_id) if a_id else "the fighters"), (label_of(b_id) if b_id else "")
+    both = _names([a, b])
+    sides = (cov.get("sides") if isinstance(cov.get("sides"), dict) else {}) if cov else {}
+    left = next((c for c, s in sides.items() if s == SIDE_LEFT), "")
+    right = next((c for c, s in sides.items() if s == SIDE_RIGHT), "")
+    all_kinds: list[str] = []
+    seg_lines: list[str] = []
+    rendered: list[dict[str, Any]] = []
+    first_props = {}
+    for spec in specs:
+        start = (((spec.get("continuity") or {}).get("state") or {}).get("start") or {})
+        for pid, st in ((start.get("props") or {}) if isinstance(start.get("props"), dict) else {}).items():
+            first_props.setdefault(str(pid), st if isinstance(st, dict) else {})
+    beast = bool(set(pair) & set(creatures))  # a creature in the fight: its whole body fits the frame
+    for seg, (t0, t1) in zip(segments, timing):
+        kind_label = seg.get("kind")
+        seg_specs = _segment_specs(specs, shot_ids, [str(s) for s in seg.get("shot_ids") or []])
+        stamp_ = f"[{t0}s-{t1}s] "
+        if kind_label == SEGMENT_OPEN:
+            line = (f"{stamp_}From <Picture 1> {both or a} are already in motion, {a} pressing straight into the "
+                    f"first attack" + (f" on {b}" if b else "") + f"; the camera {words['ease']} from the side. "
+                    "Handoff: the first attack is already under way.")
+            seg_lines.append(line)
+            rendered.append({"kind": kind_label, "t0": t0, "t1": t1})
+            continue
+        if kind_label == SEGMENT_CLOSE:
+            line = (f"{stamp_}{both or a} carry the last move through, still breathing hard and shifting their weight; "
+                    f"the camera {words['push']} to a close two-shot of {both or a}, dust still drifting in the "
+                    "light. Handoff: the take ends on the two of them, still moving.")
+            seg_lines.append(line)
+            rendered.append({"kind": kind_label, "t0": t0, "t1": t1})
+            continue
+        # BEAT: the writer's move(s) of this exchange as one motion
+        moves: list[str] = []
+        zh_text: list[str] = []
+        for spec in seg_specs:
+            action = spec.get("action") or {}
+            perf = action.get("performance") or {}
+            pos = specs.index(spec)
+            beat = beats_en[pos] if pos < len(beats_en) and isinstance(beats_en[pos], dict) else {}
+            act = _en(perf.get("business_en")) or _en(action.get("action_en")) or _en(action.get("business_en")) or \
+                _en(beat.get("primary_action"))
+            if act and not _FILLER.search(act):
+                moves.append(_no_inner(_no_then(act)).rstrip("."))
+            zh_text.append(" ".join(str(action.get(k) or "") for k in ("primary_action", "completion_state")))
+        for i, move in enumerate(moves[1:], 1):
+            if re.match(r"^(?:The|A|An|His|Her|Their|Its|Both|Each|They|He|She)\b", move):
+                moves[i] = move[:1].lower() + move[1:]
+        motion = _no_cut_words("; ".join(m for m in moves if m) or f"{a} and {b} trade one fast exchange")
+        zh = " ".join(zh_text)
+        blob = f"{zh} {motion}"
+        kinds: list[str] = []
+        if module is not None:
+            try:
+                kinds = list(module.classify(zh if _CJK.search(zh) else motion, fight=True))
+            except Exception:  # noqa: BLE001
+                kinds = []
+        all_kinds += [k for k in kinds if k not in all_kinds]
+        impact = [k for k in kinds if module is not None and k in module.IMPACT_KINDS]
+        fires = bool(FIRING.search(blob))
+        kind = ("firearm" if fires and "firearm" in impact else "thrown" if "thrown" in impact else
+                impact[0] if impact else kinds[0] if kinds else "hand")
+        seg_pair = exchange_pair([{"prompt_spec": s, "shot_id": ""} for s in seg_specs]) or pair
+        if kind == "beast" and len(seg_pair) > 1 and seg_pair[0] not in creatures and seg_pair[1] in creatures:
+            seg_pair = [seg_pair[1], seg_pair[0]]  # the creature's arc starts at the creature
+        sa = label_of(seg_pair[0]) if seg_pair else a
+        sb = label_of(seg_pair[1]) if len(seg_pair) > 1 else (b if sa != b else a)
+        owned = [prop_names.get(pid, pid) for pid, st in first_props.items()
+                 if str(st.get("holder") or "") == (seg_pair[0] if seg_pair else a_id)]
+        armed = _owns(owned, GUN_WORDS if kind == "firearm" else BLADE_WORDS if kind == "blade" else None)
+        hit = False
+        if module is not None:
+            try:
+                hit = bool(module.has_hit(zh or motion))
+            except Exception:  # noqa: BLE001
+                hit = False
+        beast = beast or kind == "beast"
+        small = _small_thing(blob)
+        camera = long_take_camera(kind, sa, sb, fires=fires, armed=armed, small=small, hit=hit, words=words)
+        consequence = [w for rx, w in DEBRIS_EN if rx.search(blob) and not re.search(w.split()[0].rstrip("s"),
+                                                                                     motion, re.I)][:1]
+        if not consequence and kind in CONSEQUENCE_EN:
+            consequence = [kind_consequence(kind, blob)]
+        spell = ""
+        if kind in SPELL_KINDS:  # source -> path -> impact inside the one segment
+            spell = " " + spell_path_sentence(kind, sa, sb or "its target")
+        sound = SOUND_HINT.get("firearm_aim" if kind == "firearm" and not fires else kind, "a heavy thud")
+        result = written_result(seg_specs)
+        handoff = result or "both keep moving straight into the next exchange"
+        line = (f"{stamp_}{_sentence(motion)}{spell} {_sentence(camera)} "
+                + (_sentence(f"{consequence[0]}, with {sound}") if consequence else _sentence(f"With {sound}"))
+                + f" Handoff: {handoff.rstrip('.')}.")
+        seg_lines.append(_no_cut_words(line) if LONG_TAKE_CUT_WORDS.search(line) else line)
+        rendered.append({"kind": kind_label, "t0": t0, "t1": t1, "shot_ids": seg.get("shot_ids"), "move_kind": kind,
+                         "push_in": bool(small), **({"spell": True} if spell else {})})
+    # (2) one take, one camera: medium-wide, side-on, both in frame, never small (lab C's 18 mm wide shrank them)
+    if beast:  # the creature many times human size: its whole body and its opponent, still never tiny figures
+        who = f"medium-wide side-on framing wide enough for the creature's whole body, {both} both in frame"
+    else:
+        who = "medium-wide side-on framing, " + (f"{both} both in frame from head to knees" if b
+                                                  else f"{a} from head to knees")
+    framing = (f"One continuous {seconds}-second take starting on <Picture 1> as its very first frame, filmed by one "
+               f"single camera that stays with the fight the whole time: {who}, close to the camera, never small in "
+               "frame; nobody looks at the camera.")
+    present = set(pair)
+    for spec in specs:
+        present |= {str(r.get("character_id") or "") for r in spec.get("cast") or [] if isinstance(r, dict)}
+    if left and right and left in present and right in present:
+        framing += f" {label_of(left)} stays on the left of frame, {label_of(right)} on the right."
+    locks, weapons = _long_take_weapons(specs, prop_names, zh_names, label_of,
+                                        owners=set(labels) | set(creatures))
+    lines_out: list[str] = []
+    for line in character_lines:
+        owner = next((cid for cid, lab in labels.items() if line.startswith(f"{lab} (face from")), "")
+        if owner:
+            lock = locks.get(owner) or ["bare hands, no weapon"]
+            line = f"{line.rstrip('.')}. WEAPON LOCK: {'; '.join(lock)}."
+        lines_out.append(line)
+    spell_any = bool(set(all_kinds) & SPELL_KINDS)
+    place = f"Setting: {setting}" + (f", {light}" if light else "") + location_tail
+    body = ([LONG_TAKE_OPENER.format(n=seconds), framing] + lines_out + [weapon_rule(weapons, spell_any), place]
+            + seg_lines + [_sentence(n) for n in redo] + [LONG_TAKE_MOTION, exchange_sound(all_kinds)])
+    # a registry id never reaches the provider (scrubbed line by line: the segments keep their own lines)
+    text = "\n".join(scrub_machine_ids(b_) if _MACHINE_ID_EN.search(b_) else b_ for b_ in body if b_)
+    failures = long_take_text_failures(text, seconds)
+    receipt = coverage(text, [], 1, 0)
+    if failures:
+        receipt = {**receipt, "status": "FAIL", "failures": list(receipt.get("failures") or []) + failures}
+    if receipt["status"] != "PASS":
+        raise ValueError(f"{uid}:" + ";".join(receipt["failures"]))
+    return text, {"scene_chunk_coverage": receipt, "pictures": receipt_base.get("pictures"), "speakers": {},
+                  "plates": receipt_base.get("plates") or [], "movement_exchange": {
+                      "policy": EXCHANGE_POLICY, "chars": len(text), "kinds": all_kinds,
+                      "start": receipt_base.get("start"), "masked": receipt_base.get("masked") or [],
+                      "mask_variant": receipt_base.get("mask_variant") or [],
+                      **({"coverage": {"policy": COVERAGE_POLICY, "ladder": cov.get("ladder"), "pair": cov.get("pair"),
+                                       "sides": cov.get("sides"), "handoff": cov.get("handoff")}} if cov else {})},
+                  LONG_TAKE_FIELD: {"policy": LONG_TAKE_POLICY, "take": take, "seconds": seconds,
+                                    "segments": rendered, "weapons": [w for w, _ in weapons]}}

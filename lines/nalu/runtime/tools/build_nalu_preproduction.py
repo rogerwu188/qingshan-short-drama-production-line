@@ -2099,6 +2099,37 @@ def s6_wobble_retry_units(out_dir: Path, episode: str) -> set[str]:
     return out
 
 
+#: tools/video_live_binding.PARKED_DIR_PREFIXES (kept literal: the builder reads the clip folders only)
+PARKED_CLIP_DIR_PREFIXES = ("_superseded", "_rejected", "_parked", "_archive")
+
+
+def long_take_take_indices(out_dir: Path, unit_ids: list[str]) -> dict[str, int]:
+    """LONG_TAKE_FIGHT_V1 rerolls (Mac lab A/B 2026-12-09: an identical H3 request returns a byte-identical clip):
+    unit -> how many different clips of it were parked for a redo (``video*/_superseded*|_rejected*|_parked*|
+    _archive*/<unit>.mp4``, distinct content).  The take index changes the long take's camera words and segment
+    timing (h3_scene_chunk.long_take_timing), so a redo never resubmits the parked request.  A crash re-entry parks
+    nothing, so it keeps the same index and the same prompt."""
+    work = Path(out_dir).parent
+    wanted = set(unit_ids)
+    seen: dict[str, set[str]] = {}
+    for name in ("video", "video_ab"):
+        root = work / name
+        if not root.is_dir():
+            continue
+        for sub in root.iterdir():
+            if not (sub.is_dir() and sub.name.startswith(PARKED_CLIP_DIR_PREFIXES)):
+                continue
+            for clip in sub.glob("*.mp4"):
+                if clip.stem not in wanted:
+                    continue
+                try:
+                    digest = hashlib.sha256(clip.read_bytes()).hexdigest()
+                except OSError:
+                    continue
+                seen.setdefault(clip.stem, set()).add(digest)
+    return {uid: len(shas) for uid, shas in seen.items() if shas}
+
+
 def final_fix_redo_fields(out_dir: Path, episode: str) -> dict[str, dict[str, Any]]:
     """unit -> ``h3_final_fix`` {round, kind, kinds, sentence} of units the final fix round (owner 2026-11-20,
     final_fix_round.py) parked for one paid redo.  Read from ``reports/<EP>_FINAL_FIX_REDO.json``, which is never
@@ -4340,6 +4371,11 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             task["h3_unit_model"] = "SCENE_CHUNK"
             task["scene_chunk"] = scene_chunk_with_start_notes(out_dir, episode, uid, cu["scene_chunk"],
                                                                task.get("reference_images") or [])
+            if isinstance((task["scene_chunk"] or {}).get("long_take"), dict):
+                # LONG_TAKE_FIGHT_V1: a redo of a long take changes its input (camera words / segment timing)
+                take = long_take_take_indices(out_dir, [uid]).get(uid, 0)
+                if take:
+                    task["h3_take_index"] = take
         if cu.get("h3_constraint_language"):  # opt-in "zh" provider-expert constraint sentences; absent == en
             task["h3_constraint_language"] = cu["h3_constraint_language"]
         if cu.get("h3_camera_lock"):  # declared camera lock (strict|standard); absent == renderer default

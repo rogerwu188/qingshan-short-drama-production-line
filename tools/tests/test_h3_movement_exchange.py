@@ -33,6 +33,21 @@ import continuity_plan as cont  # noqa: E402
 import scene_location_lock as sll  # noqa: E402
 import scene_location_still as sls  # noqa: E402
 
+_LONG_TAKE_SAVED: list = []
+
+
+def setUpModule():  # noqa: N802 -- LONG_TAKE_FIGHT_V1 merges continuing exchanges; these pin the 4 s mode (its switch)
+    _LONG_TAKE_SAVED.append(os.environ.get(hc.LONG_TAKE_ENV))
+    os.environ[hc.LONG_TAKE_ENV] = "off"
+
+
+def tearDownModule():  # noqa: N802
+    saved = _LONG_TAKE_SAVED.pop() if _LONG_TAKE_SAVED else None
+    if saved is None:
+        os.environ.pop(hc.LONG_TAKE_ENV, None)
+    else:
+        os.environ[hc.LONG_TAKE_ENV] = saved
+
 FIX = Path(__file__).resolve().parent / "fixtures" / "h3_movement_l02_e02"
 SU, LU = "CHAR-SUCHANGJIN", "CHAR-LUJINGYE"
 

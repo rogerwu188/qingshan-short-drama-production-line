@@ -639,6 +639,9 @@ def provider_prompt_unit(task: dict[str, Any]) -> dict[str, Any]:
     # S6 burned-text retry n (h3_burn_retry.py, owner 2026-11-19): absent on every other task
     if task.get("h3_burn_retry") or machine.get("h3_burn_retry"):
         prompt_unit["h3_burn_retry"] = int(task.get("h3_burn_retry") or machine.get("h3_burn_retry"))
+    # LONG_TAKE_FIGHT_V1 reroll take k (tools/h3_scene_chunk.long_take_timing): absent on every other task
+    if task.get("h3_take_index") or machine.get("h3_take_index"):
+        prompt_unit["h3_take_index"] = int(task.get("h3_take_index") or machine.get("h3_take_index"))
     # S6 retry after a reference-sheet leak (h3_reference_sheet_guard, 2026-11-21): the sheet retry sentence
     if task.get("h3_reference_sheet_crop") or machine.get("h3_reference_sheet_crop"):
         prompt_unit["h3_reference_sheet_crop"] = True

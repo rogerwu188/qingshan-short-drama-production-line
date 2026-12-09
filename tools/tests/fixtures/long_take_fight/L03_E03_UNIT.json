@@ -1,0 +1,876 @@
+{
+"unit_id": "E03-VU-001",
+"ordered_prompt_specs": [
+{
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CORRIDOR",
+"subspace": "SUBSPACE-E03-S01-01"
+},
+"scene_state": {
+"time": "night",
+"weather": "indoor",
+"lighting": "尽头一盏红灯，湿水泥地反光",
+"palette": "冷白与黑漆",
+"ambient_life": {
+"grade": "C",
+"motion_trend": "水沿着墙根走，灯泡轻轻晃",
+"first_frame_state": "服务门被砖头支着，开着一条缝",
+"reaction_progression": "有人进门时门缝的光被身体切断"
+},
+"weather_provenance": {
+"source_type": "SCREENPLAY",
+"source_ref": "E03_CAST_PROPS.yaml:LOC-CLUB-CORRIDOR",
+"visibility_mode": "VISIBLE"
+}
+},
+"cast": [
+{
+"character": "Crusher",
+"character_id": "CHAR-CRUSHER",
+"screen_slot": "SCREEN_RIGHT",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"props": [],
+"camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-CLUB-CORRIDOR-01，轴线 AXIS-CLUB-CORRIDOR-SOUTH-NORTH，子空间 SUBSPACE-E03-S01-01",
+"action": {
+"t0_seconds": 0.0,
+"t1_seconds": 3.0,
+"start_state": "Service corridor里，Crusher已在场",
+"primary_action": "Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。",
+"completion_state": "Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。",
+"contact_point": "",
+"interaction_mode": "NONE",
+"motion_direction": "沿已声明轴线「服务门在最里端，走廊从门口一直延伸到镜头一侧」（AXIS-CLUB-CORRIDOR-SOUTH-NORTH）单一方向由「Service corridor里，Crusher已在场」到「Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。」，不反向复位",
+"physical_causality": "由Crusher的这一句/这一动作引出",
+"freeze_or_speed_ramp_forbidden": true,
+"action_beat": {
+"index": 1,
+"of": 4,
+"seconds": 2.0,
+"source": "engine_split",
+"line_no": 18
+},
+"business_en": "Crusher's left hand pulls the service door toward his chest, and the brick scrapes against the edge of the door with a sound.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "fallback"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。」",
+"physical_action_design": "「Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。」一次完成并停在「Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-CRUSHER",
+"patient_id": "",
+"state_delta_dimensions": [
+"CONTACT"
+],
+"state_delta_evidence": {
+"CONTACT": {
+"entry": "Service corridor里，Crusher已在场",
+"exit": "Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。",
+"entry_code": "CONTACT_b5a70712f7f0",
+"exit_code": "CONTACT_b50c4ebe9014"
+}
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 2,
+"expression_arc": "Service corridor里，Crusher已在场→Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。」只发生一次可见反应，随后保持「Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Crusher": {
+"expression_arc": "Service corridor里，Crusher已在场→Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。",
+"continuous_micro_action": "呼吸连续；Crusher的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。」发生一次可见反应，随后保持「Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。」，不复位不重演",
+"state_authority": "Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。"
+}
+}
+},
+"dialogue": "",
+"visual_design": {
+"depth_layers": [
+"前景：LOC-CLUB-CORRIDOR｜固定参照物（ZONE-CLUB-CORRIDOR-1 内已声明的固定物）",
+"中景：Crusher执行「Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。」",
+"背景：LOC-CLUB-CORRIDOR 的 LOC-CLUB-CORRIDOR｜南侧进路 纵深"
+],
+"scale_anchor": "以 LOC-CLUB-CORRIDOR｜固定参照物 与人物肩宽保持真实比例；place map GSM-NALU-CLUB-CORRIDOR 的坐标单位为米",
+"key_light": "尽头一盏红灯，湿水泥地反光；会议室的冷白顶灯垂直打在黑色漆面长桌上、反出一片白光；走廊与舞池的红光从门缝斜切进来；枪口火光只亮一瞬，把脸和桌面照白",
+"atmosphere": "indoor；写实摄影，霓虹与烟雾，皮革与玻璃反光，血迹真实",
+"environmental_motion": [
+"天候：indoor（只做连续微动，不做特效）",
+"光源微动：尽头一盏红灯，湿水泥地反光",
+"与现场声一致的可见微动：{'ambience': '舞池的低音，远处排水管的滴水'}"
+],
+"material_detail": [
+"现代夜店",
+"皮沙发",
+"玻璃桌",
+"威士忌"
+],
+"still_prompt_contract": "首帧只表现 entry_state「Service corridor里，Crusher已在场」；严禁出现 completion_state「Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。」",
+"video_motion_contract": "从「Service corridor里，Crusher已在场」经「Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。」到「Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。」一次完成并保持结果态",
+"palette": {
+"dominant": "冷白与黑漆",
+"contrast": "偏冷写实肤色",
+"accent": "血红与红宝石红"
+}
+},
+"sound_design": {
+"ambience": "{'ambience': '舞池的低音，远处排水管的滴水'}",
+"foley": "仅分镜E03-S01-01适用：仅保留已声明动作实际产生的衣料及道具拟音，不添加人物之间的触碰、撞击或未发生的脚步声",
+"action_sound": "仅分镜E03-S01-01适用：本拍人物之间未发生接触，不添加人物接触音效；已声明的笔纸等道具接触拟音保留；NO_BGM"
+},
+"audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+"negative_prompts": [
+"古装、仙侠、奇幻法术与特效光",
+"日本武士、和风纹样与刀装",
+"未来科幻、赛博霓虹与机甲",
+"卡通、动漫质感与非写实渲染",
+"欧洲宫廷礼服与皇冠",
+"中医、符咒、佛道装饰",
+"现代警察制服与执法标识",
+"冻结帧、速度斜坡或慢动作",
+"首帧出现 completion_state",
+"外置配乐、旁白或字幕",
+"跨镜头动作循环或复位重演"
+],
+"referent_resolution_contract": null,
+"camera_plan": {
+"shot_scale": "MEDIUM",
+"scale_source": "screenplay_compile",
+"camera_height": "EYE_LEVEL",
+"camera_side": "AXIS_A",
+"motion_family": "LOCKED",
+"motion_direction": "NONE",
+"lens_intent": "单人固定：在他拉开门之前把人留在走廊里，门今晚一次都别开",
+"axis_relation": "SAME_SIDE",
+"start_framing": "Crusher在Service corridor叠高的酒箱旁，尽头一盏红灯，湿水泥地反光",
+"end_framing": "Crusher在Service corridor叠高的酒箱旁，尽头一盏红灯，湿水泥地反光",
+"motivation": "固定看清Crusher这一拍",
+"camera_grammar": "CAMERA_GRAMMAR_V1"
+},
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Crusher",
+"primary_actor_id": "CHAR-CRUSHER",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "",
+"dialogue_speaker_id": "",
+"dialogue_listener": "",
+"dialogue_listener_id": "",
+"lip_owner_id": "",
+"entity_states": {
+"CHAR-CRUSHER": "Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声。"
+},
+"entity_presence": {
+"CHAR-CRUSHER": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"keyframe_source": "entry_state",
+"expected_keyframe_filename": "E03-S01-01-keyframe-v1.png",
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E03-S01",
+"people": {
+"CHAR-CRUSHER": {
+"where": "画面右，站在走廊最里端背对服务门，左手搭在门把上，右肩微低",
+"posture": "standing",
+"where_en": "On the right side of the frame, standing at the far end of the hallway with their back to the service door, their left hand resting on the door handle and their right shoulder slightly lowered"
+}
+},
+"posture_changes": {},
+"props": [],
+"held": [
+{
+"prop_id": "PROP-CRUSHER-GUN",
+"name": "crusher_gun",
+"what_en": "A black semiautomatic pistol with black tape wrapped around the grip.",
+"name_en": "black semiautomatic pistol with black tape wrapped around the grip",
+"start": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"end": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+}
+}
+],
+"master": true,
+"master_people": [
+"CHAR-GRAZIANA",
+"CHAR-CRUSHER"
+],
+"set": {
+"门": "服务门被砖头顶着，门缝外透进夜里的冷光"
+},
+"set_en": {
+"门": "At the service door propped open by a brick, with cold night light shining in through the gap."
+},
+"plate_en": "Empty location plate: no people and none of the movable props (first slender throwing knife, second slender throwing knife, compact black pistol, black semiautomatic pistol with black tape wrapped around the grip, Wooden liquor crates stacked to chest height, Half a red brick) -- shelves and tables bare except fixed furniture; the At the service door propped open by a brick, with cold night light shining in through the gap. is half open.",
+"state": {
+"start": {
+"people": {
+"CHAR-CRUSHER": {
+"where": "画面右，站在走廊最里端背对服务门，左手搭在门把上，右肩微低",
+"posture": "standing"
+}
+},
+"props": {
+"PROP-KNIFE-1": {
+"place": "Graziana.腰带"
+},
+"PROP-KNIFE-2": {
+"place": "Graziana.腰带"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-CRATES": {
+"place": "过道左墙"
+},
+"PROP-BRICK": {
+"place": "服务门边"
+}
+},
+"set": {
+"门": "half open"
+},
+"empty_places": [],
+"set_desc": {
+"门": "服务门被砖头顶着，门缝外透进夜里的冷光"
+}
+},
+"end": {
+"people": {
+"CHAR-CRUSHER": {
+"where": "画面右，站在走廊最里端背对服务门，左手搭在门把上，右肩微低",
+"posture": "standing"
+}
+},
+"props": {
+"PROP-KNIFE-1": {
+"place": "Graziana.腰带"
+},
+"PROP-KNIFE-2": {
+"place": "Graziana.腰带"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-CRATES": {
+"place": "过道左墙"
+},
+"PROP-BRICK": {
+"place": "服务门边"
+}
+},
+"set": {
+"门": "half open"
+},
+"empty_places": [],
+"set_desc": {
+"门": "服务门被砖头顶着，门缝外透进夜里的冷光"
+}
+},
+"start_en": [
+"Crusher is On the right side of the frame, standing at the far end of the hallway with their back to the service door, their left hand resting on the door handle and their right shoulder slightly lowered, eyes away from the camera",
+"the first slender throwing knife is At Graziana’s belt",
+"the second slender throwing knife is At Graziana’s belt",
+"the compact black pistol is At Graziana’s left calf",
+"Crusher's right hand holds the black semiautomatic pistol with black tape wrapped around the grip",
+"the Wooden liquor crates stacked to chest height is On the left wall of the passage",
+"the Half a red brick is Beside the service door",
+"the At the service door propped open by a brick, with cold night light shining in through the gap is half open"
+],
+"start_zh": [
+"Crusher画面右，站在走廊最里端背对服务门，左手搭在门把上，右肩微低，不看镜头",
+"knife_1在Graziana.腰带",
+"knife_2在Graziana.腰带",
+"graz_gun在Graziana.左小腿",
+"crusher_gun在Crusher右手里",
+"crates在过道左墙",
+"brick在服务门边",
+"服务门被砖头顶着，门缝外透进夜里的冷光半开"
+],
+"end_changes_en": [],
+"holds_en": [
+"the At the service door propped open by a brick, with cold night light shining in through the gap stays half open for the whole clip"
+]
+}
+}
+},
+{
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CORRIDOR",
+"subspace": "SUBSPACE-E03-S01-02"
+},
+"scene_state": {
+"time": "night",
+"weather": "indoor",
+"lighting": "尽头一盏红灯，湿水泥地反光",
+"palette": "冷白与黑漆",
+"ambient_life": {
+"grade": "C",
+"motion_trend": "水沿着墙根走，灯泡轻轻晃",
+"first_frame_state": "服务门被砖头支着，开着一条缝",
+"reaction_progression": "有人进门时门缝的光被身体切断"
+},
+"weather_provenance": {
+"source_type": "SCREENPLAY",
+"source_ref": "E03_CAST_PROPS.yaml:LOC-CLUB-CORRIDOR",
+"visibility_mode": "VISIBLE"
+}
+},
+"cast": [
+{
+"character": "Graziana Nero",
+"character_id": "CHAR-GRAZIANA",
+"screen_slot": "SCREEN_LEFT",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Crusher",
+"character_id": "CHAR-CRUSHER",
+"screen_slot": "SCREEN_RIGHT",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"props": [],
+"camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-CLUB-CORRIDOR-02，轴线 AXIS-CLUB-CORRIDOR-SOUTH-NORTH，子空间 SUBSPACE-E03-S01-02",
+"action": {
+"t0_seconds": 3.0,
+"t1_seconds": 6.0,
+"start_state": "Graziana Nero、Crusher在Service corridor；承上一拍：Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声",
+"primary_action": "Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。",
+"completion_state": "Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。",
+"contact_point": "Graziana Nero与ZONE-CLUB-CORRIDOR-2的接触/反应落点：POSITION：Graziana Nero、Crusher在Service corridor；承上一拍：Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声→Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。",
+"interaction_mode": "CONTACT",
+"motion_direction": "沿已声明轴线「服务门在最里端，走廊从门口一直延伸到镜头一侧」（AXIS-CLUB-CORRIDOR-SOUTH-NORTH）单一方向由「Graziana Nero、Crusher在Service corridor；承上一拍：Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声」到「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」，不反向复位",
+"physical_causality": "Graziana Nero的动作直接作用于Crusher，对方随之反应",
+"freeze_or_speed_ramp_forbidden": true,
+"action_beat": {
+"index": 2,
+"of": 4,
+"seconds": 2.0,
+"source": "engine_split",
+"line_no": 18
+},
+"business_en": "Graziana's right hand throws the flying knife out, and the knife sticks into the doorframe beside Crusher's hand.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "fallback"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」",
+"physical_action_design": "「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」一次完成并停在「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-GRAZIANA",
+"patient_id": "",
+"state_delta_dimensions": [
+"POSITION"
+],
+"state_delta_evidence": {
+"POSITION": {
+"entry": "Graziana Nero、Crusher在Service corridor；承上一拍：Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声",
+"exit": "Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。",
+"entry_code": "POSITION_27937634069c",
+"exit_code": "POSITION_03c82414878f"
+}
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 2,
+"expression_arc": "Graziana Nero、Crusher在Service corridor；承上一拍：Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声→Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」只发生一次可见反应，随后保持「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Graziana Nero": {
+"expression_arc": "Graziana Nero、Crusher在Service corridor；承上一拍：Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声→Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。",
+"continuous_micro_action": "呼吸连续；Graziana Nero的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」发生一次可见反应，随后保持「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」，不复位不重演",
+"state_authority": "Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。"
+},
+"Crusher": {
+"expression_arc": "Graziana Nero、Crusher在Service corridor；承上一拍：Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声→Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。",
+"continuous_micro_action": "呼吸连续；Crusher的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」发生一次可见反应，随后保持「Crusher在拖把桶旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Crusher在拖把桶旁」，不复位不重演",
+"state_authority": "Crusher在拖把桶旁"
+}
+}
+},
+"dialogue": "",
+"visual_design": {
+"depth_layers": [
+"前景：LOC-CLUB-CORRIDOR｜中心（ZONE-CLUB-CORRIDOR-2 内已声明的固定物）",
+"中景：Graziana Nero、Crusher执行「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」",
+"背景：LOC-CLUB-CORRIDOR 的 LOC-CLUB-CORRIDOR｜中心 纵深"
+],
+"scale_anchor": "以 LOC-CLUB-CORRIDOR｜中心 与人物肩宽保持真实比例；place map GSM-NALU-CLUB-CORRIDOR 的坐标单位为米",
+"key_light": "尽头一盏红灯，湿水泥地反光；会议室的冷白顶灯垂直打在黑色漆面长桌上、反出一片白光；走廊与舞池的红光从门缝斜切进来；枪口火光只亮一瞬，把脸和桌面照白",
+"atmosphere": "indoor；写实摄影，霓虹与烟雾，皮革与玻璃反光，血迹真实",
+"environmental_motion": [
+"天候：indoor（只做连续微动，不做特效）",
+"光源微动：尽头一盏红灯，湿水泥地反光",
+"与现场声一致的可见微动：{'ambience': '舞池的低音，远处排水管的滴水'}"
+],
+"material_detail": [
+"现代夜店",
+"皮沙发",
+"玻璃桌",
+"威士忌"
+],
+"still_prompt_contract": "首帧只表现 entry_state「Graziana Nero、Crusher在Service corridor；承上一拍：Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声」；严禁出现 completion_state「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」",
+"video_motion_contract": "从「Graziana Nero、Crusher在Service corridor；承上一拍：Crusher 的左手把服务门往怀里拉，砖头在门边蹭了一声」经「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」到「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」一次完成并保持结果态",
+"palette": {
+"dominant": "冷白与黑漆",
+"contrast": "偏冷写实肤色",
+"accent": "血红与红宝石红"
+}
+},
+"sound_design": {
+"ambience": "{'ambience': '舞池的低音，远处排水管的滴水'}",
+"foley": "仅分镜E03-S01-02适用：近景真实接触声，来自「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」中的衣料、脚步与固定物",
+"action_sound": "仅分镜E03-S01-02适用：只强化「Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。」一次因果接触声；NO_BGM"
+},
+"audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+"negative_prompts": [
+"古装、仙侠、奇幻法术与特效光",
+"日本武士、和风纹样与刀装",
+"未来科幻、赛博霓虹与机甲",
+"卡通、动漫质感与非写实渲染",
+"欧洲宫廷礼服与皇冠",
+"中医、符咒、佛道装饰",
+"现代警察制服与执法标识",
+"冻结帧、速度斜坡或慢动作",
+"首帧出现 completion_state",
+"外置配乐、旁白或字幕",
+"跨镜头动作循环或复位重演"
+],
+"referent_resolution_contract": null,
+"camera_plan": {
+"shot_scale": "MEDIUM",
+"scale_source": "screenplay_compile",
+"camera_height": "EYE_LEVEL",
+"camera_side": "AXIS_A",
+"motion_family": "LOCKED",
+"motion_direction": "NONE",
+"lens_intent": "单人固定：在他拉开门之前把人留在走廊里，门今晚一次都别开",
+"axis_relation": "SAME_SIDE",
+"start_framing": "Graziana Nero、Crusher在Service corridor拖把桶旁，尽头一盏红灯，湿水泥地反光",
+"end_framing": "Graziana Nero、Crusher在Service corridor拖把桶旁，尽头一盏红灯，湿水泥地反光",
+"motivation": "固定看清Graziana Nero这一拍",
+"camera_grammar": "CAMERA_GRAMMAR_V1"
+},
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Graziana Nero",
+"primary_actor_id": "CHAR-GRAZIANA",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "",
+"dialogue_speaker_id": "",
+"dialogue_listener": "",
+"dialogue_listener_id": "",
+"lip_owner_id": "",
+"entity_states": {
+"CHAR-GRAZIANA": "Graziana 的右手把飞刀甩出去，刀钉进Crusher手边的门框。",
+"CHAR-CRUSHER": "Crusher在拖把桶旁"
+},
+"entity_presence": {
+"CHAR-GRAZIANA": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-CRUSHER": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"keyframe_source": "entry_state",
+"expected_keyframe_filename": "E03-S01-02-keyframe-v1.png",
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E03-S01",
+"people": {
+"CHAR-GRAZIANA": {
+"where": "画面左，站在走廊近端靠俱乐部一侧，右脚在前，右手拇指压在腰带刀扣上",
+"posture": "standing",
+"where_en": "On the left side of the frame, standing at the near end of the hallway on the club side, their right foot forward and their right thumb pressing on the knife buckle at their belt"
+},
+"CHAR-CRUSHER": {
+"where": "画面右，站在走廊最里端背对服务门，左手搭在门把上，右肩微低",
+"posture": "standing",
+"where_en": "On the right side of the frame, standing at the far end of the hallway with their back to the service door, their left hand resting on the door handle and their right shoulder slightly lowered"
+}
+},
+"posture_changes": {},
+"props": [],
+"held": [
+{
+"prop_id": "PROP-CRUSHER-GUN",
+"name": "crusher_gun",
+"what_en": "A black semiautomatic pistol with black tape wrapped around the grip.",
+"name_en": "black semiautomatic pistol with black tape wrapped around the grip",
+"start": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"end": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+}
+}
+],
+"state": {
+"start": {
+"people": {
+"CHAR-GRAZIANA": {
+"where": "画面左，站在走廊近端靠俱乐部一侧，右脚在前，右手拇指压在腰带刀扣上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-CRUSHER": {
+"where": "画面右，站在走廊最里端背对服务门，左手搭在门把上，右肩微低",
+"posture": "standing"
+}
+},
+"props": {
+"PROP-KNIFE-1": {
+"place": "Graziana.腰带"
+},
+"PROP-KNIFE-2": {
+"place": "Graziana.腰带"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-CRATES": {
+"place": "过道左墙"
+},
+"PROP-BRICK": {
+"place": "服务门边"
+}
+},
+"set": {
+"门": "half open"
+},
+"empty_places": [],
+"set_desc": {
+"门": "服务门被砖头顶着，门缝外透进夜里的冷光"
+}
+},
+"end": {
+"people": {
+"CHAR-GRAZIANA": {
+"where": "画面左，站在走廊近端靠俱乐部一侧，右脚在前，右手拇指压在腰带刀扣上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-CRUSHER": {
+"where": "画面右，站在走廊最里端背对服务门，左手搭在门把上，右肩微低",
+"posture": "standing"
+}
+},
+"props": {
+"PROP-KNIFE-1": {
+"place": "Graziana.腰带"
+},
+"PROP-KNIFE-2": {
+"place": "Graziana.腰带"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-CRATES": {
+"place": "过道左墙"
+},
+"PROP-BRICK": {
+"place": "服务门边"
+}
+},
+"set": {
+"门": "half open"
+},
+"empty_places": [],
+"set_desc": {
+"门": "服务门被砖头顶着，门缝外透进夜里的冷光"
+}
+},
+"start_en": [
+"Graziana Nero is On the left side of the frame, standing at the near end of the hallway on the club side, their right foot forward and their right thumb pressing on the knife buckle at their belt, head and shoulders turned three-quarter toward Crusher, eyes on Crusher, not looking at the camera",
+"Crusher is On the right side of the frame, standing at the far end of the hallway with their back to the service door, their left hand resting on the door handle and their right shoulder slightly lowered, eyes away from the camera",
+"the first slender throwing knife is At Graziana’s belt",
+"the second slender throwing knife is At Graziana’s belt",
+"the compact black pistol is At Graziana’s left calf",
+"Crusher's right hand holds the black semiautomatic pistol with black tape wrapped around the grip",
+"the Wooden liquor crates stacked to chest height is On the left wall of the passage",
+"the Half a red brick is Beside the service door",
+"the At the service door propped open by a brick, with cold night light shining in through the gap is half open"
+],
+"start_zh": [
+"Graziana Nero画面左，站在走廊近端靠俱乐部一侧，右脚在前，右手拇指压在腰带刀扣上，侧身朝向Crusher，视线落在Crusher，不看镜头",
+"Crusher画面右，站在走廊最里端背对服务门，左手搭在门把上，右肩微低，不看镜头",
+"knife_1在Graziana.腰带",
+"knife_2在Graziana.腰带",
+"graz_gun在Graziana.左小腿",
+"crusher_gun在Crusher右手里",
+"crates在过道左墙",
+"brick在服务门边",
+"服务门被砖头顶着，门缝外透进夜里的冷光半开"
+],
+"end_changes_en": [],
+"holds_en": [
+"the At the service door propped open by a brick, with cold night light shining in through the gap stays half open for the whole clip"
+]
+}
+}
+}
+],
+"reference_images": [
+{
+"path": "/Users/stone/nalu_mac_lines/L03_en_mafia/engine/workflow/nalu/E03/preproduction/keyframes/E03-S01-01-keyframe-v1.png",
+"sha256": "887201b6a4796dcd2496f007e8da77c3a55a6e1eff0f3b617c47dfba81aa6263",
+"role": "ADMITTED_NEW_EVENT_ENTRY_STATE"
+},
+{
+"path": "/Users/stone/nalu_mac_lines/L03_en_mafia/engine/workflow/nalu/E01/identity/plates/E01_CHAR-CRUSHER__FRONT_NEUTRAL_HEADSHOT_tsk_mxe4sj67_1490bd60f14e8914fa724622.png",
+"sha256": "30b5fffd5271fe1767a3b757c098c3c953dcc8b8066b7caf9d882ed9fe90781c",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"entity_id": "CHAR-CRUSHER",
+"provider_entity_label": "Crusher"
+},
+{
+"path": "/Users/stone/nalu_mac_lines/L03_en_mafia/engine/workflow/nalu/E01/identity/plates/E01_CHAR-GRAZIANA__FRONT_NEUTRAL_HEADSHOT_tsk_mxe4seve_6fe41e62f33984557f627ace.png",
+"sha256": "fc029ee12b07890a4ff505e68bc755adeb8d9debe1dd19c74d463f3609430dba",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"entity_id": "CHAR-GRAZIANA",
+"provider_entity_label": "Graziana Nero"
+},
+{
+"path": "/Users/stone/nalu_mac_lines/L03_en_mafia/runtime/preproduction/E03/scene_location_stills/E03_LOC-CLUB-CORRIDOR_LOCATION_STILL.png",
+"sha256": "49d613af9a002f4ea2173a3c54b73afc1ce4f4f6bb0ff2111e5cfe4cf8fa932f",
+"role": "SCENE_LOCATION_REFERENCE"
+}
+],
+"provider_scope_projection": {
+"schema": "qingshan.provider_scope_projection.v1",
+"status": "LOCKED",
+"scene_domain": "REALITY_NORTHERN_SONG",
+"visible_character_ids": [
+"CHAR-CRUSHER",
+"CHAR-GRAZIANA"
+],
+"visible_entity_instance_counts": {
+"CHAR-CRUSHER": 1,
+"CHAR-GRAZIANA": 1
+},
+"exclusive_visible_living_entity_set": true,
+"visible_living_entity_instance_total": 2,
+"background_population_count": 0,
+"unbound_visible_living_entity_count": 0,
+"anonymous_role_descriptors": [],
+"reference_role_semantics": "IDENTITY_OWNER_FROM_ROLE_V2",
+"visible_prop_ids": [],
+"location_ids": [
+"LOC-CLUB-CORRIDOR"
+],
+"environment_terms": [],
+"sound_terms": [],
+"reference_identity_bindings": [
+{
+"reference_index": 2,
+"entity_id": "CHAR-CRUSHER",
+"provider_entity_label": "Crusher",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"binding_role": "IDENTITY",
+"exclusive_identity_owner": true,
+"may_define_identity": true
+},
+{
+"reference_index": 3,
+"entity_id": "CHAR-GRAZIANA",
+"provider_entity_label": "Graziana Nero",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"binding_role": "IDENTITY",
+"exclusive_identity_owner": true,
+"may_define_identity": true
+}
+],
+"absent_episode_entities": [],
+"episode_prop_catalog": [],
+"provider_reads_episode_global_contract_directly": false
+},
+"character_entities": [
+{
+"character_id": "CHAR-GRAZIANA",
+"canonical_name": "Graziana Nero",
+"aliases": [],
+"voice_entity_id": "Graziana Nero",
+"identity_reference_entity_id": "CHAR-GRAZIANA",
+"appearance_ch1": "长脸、高颧骨、深色杏眼、上挑眼线、正红唇，深棕长发扎高马尾带前额卷",
+"apparent_age_range": "25",
+"gender": "女",
+"wardrobe_garments": {
+"outer_layer": "红色皮质紧身胸衣上衣带蕾丝边、黑色高腰阔腿长裤、四寸黑色细跟尖头高跟鞋、红宝石扣飞刀腰带、左小腿枪套"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Graziana Nero",
+"signature_business": "说话时右手拇指顶开腰带上的刀扣",
+"signature_prop": "红宝石扣的飞刀腰带",
+"want": "让所有家族当场拒掉恶魔骑士帮的保护费，自己的兄弟一个都不用死",
+"fear": "她算漏了一步，代价由她的人来付",
+"voice_style": "陈述句下命令，句子短，从不用问句求人；越到动手越轻",
+"verbal_habit": "把结论先说完，再补一句短的余地（\"…或者你坐下\"）",
+"voice_persona": "二十五六岁的低中音女声，干净、不拖尾音，语速偏慢，越到动手越轻",
+"voice_persona_en": "a low mezzo, clean and clipped, unhurried, quieter the closer she gets to violence"
+},
+{
+"character_id": "CHAR-CRUSHER",
+"canonical_name": "Crusher",
+"aliases": [],
+"voice_entity_id": "Crusher",
+"identity_reference_entity_id": "CHAR-CRUSHER",
+"appearance_ch1": "方脸、下颌宽、鼻梁塌过、光头、脖子和手背有纹身，体格厚重",
+"apparent_age_range": "36",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "黑色皮背心、帆布斜挎袋、指节缠布"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Crusher",
+"signature_business": "进门用肩膀撞开门板",
+"signature_prop": "帆布袋里的短管步枪",
+"want": "把枪递到冈纳手上",
+"fear": "慢一步，门就从里面锁上",
+"voice_style": "几乎不说话",
+"verbal_habit": "只用下巴指方向",
+"voice_persona": "低沉厚重的胸腔共鸣，说话少，气息粗",
+"voice_persona_en": "a deep chest-heavy rumble, few words, loud breathing"
+}
+],
+"h3_provider_english_contract": {
+"identity_prop_fact": "Characters=Crusher, Graziana Nero; use the task reference materials to lock the named characters, clothing, scene, and prop ownership.",
+"space_weather_fact": "Within the same SUBSPACE-E03-S01-01 / SUBSPACE-E03-S01-02; time=night; weather=indoor; overall color palette=cool white and black lacquer.",
+"beats": [
+{
+"entry_state": "Crusher is already in the service corridor.",
+"primary_action": "Crusher's left hand pulls the service door toward his body, and the brick scrapes once beside the door.",
+"exit_state": "Crusher's left hand pulls the service door toward his body, and the brick scrapes once beside the door.",
+"force_feedback": "Triggered by this action from Crusher.",
+"primary_feedback": "Triggered by this action from Crusher.",
+"force_origin": "Crusher is already in the service corridor.",
+"microexpression_cue": "His gaze changes once before his head moves; his breathing and jaw respond at the causal point, then hold as Crusher's left hand pulls the service door toward his body and the brick scrapes once beside the door.",
+"body_sync_cue": "The gaze leads, the jaw and shoulders and neck follow, and the hand movement or weight shift finishes last and holds.",
+"internal_transition_after": "Previous beat end state: Crusher's left hand pulls the service door toward his body and the brick scrapes once beside the door. Next beat start state: Graziana Nero and Crusher are in the service corridor, continuing from the previous beat as Crusher's left hand pulls the service door toward his body and the brick scrapes once beside the door. The action continues without resetting.",
+"secondary_feedback": []
+},
+{
+"entry_state": "Graziana Nero and Crusher are in the service corridor; continuing from the previous beat, Crusher's left hand pulls the service door toward his body and the brick scrapes once beside the door.",
+"primary_action": "Graziana Nero's right hand throws the throwing knife, and the knife embeds in the doorframe beside Crusher's hand.",
+"exit_state": "Graziana Nero's right hand throws the throwing knife, and the knife embeds in the doorframe beside Crusher's hand.",
+"contact_point": "Contact/reaction point between Graziana Nero and ZONE-CLUB-CORRIDOR-2: POSITION: Graziana Nero and Crusher are in the service corridor; continuing from the previous beat, Crusher's left hand pulls the service door toward his body and the brick scrapes once beside the door -> Graziana Nero's right hand throws the throwing knife, and the knife embeds in the doorframe beside Crusher's hand.",
+"force_feedback": "Graziana Nero's action directly affects Crusher, who reacts accordingly.",
+"primary_feedback": "Graziana Nero's action directly affects Crusher, who reacts accordingly.",
+"force_origin": "Graziana Nero and Crusher are in the service corridor; continuing from the previous beat, Crusher's left hand pulls the service door toward his body and the brick scrapes once beside the door.",
+"microexpression_cue": "Her gaze changes once before her head moves; her breathing and jaw respond at the causal point, then hold as Graziana Nero's right hand throws the throwing knife and the knife embeds in the doorframe beside Crusher's hand.",
+"body_sync_cue": "The gaze leads, the jaw and shoulders and neck follow, and the hand movement or weight shift finishes last and holds.",
+"secondary_feedback": []
+}
+],
+"sounds": {
+"ambience": [
+"Dance-floor bass and distant dripping from a drainpipe."
+],
+"foley": [
+"For storyboard E03-S01-01 only: retain only clothing and prop foley actually produced by the declared actions; do not add contact, impact, or footsteps between characters that do not occur.",
+"For storyboard E03-S01-02 only: close-range realistic contact sound from the clothing, footsteps, and fixed objects involved when Graziana Nero's right hand throws the throwing knife and the knife embeds in the doorframe beside Crusher's hand."
+],
+"action_sound": [
+"For storyboard E03-S01-01 only: no contact occurs between characters in this beat, so add no character-contact sound effects; retain declared prop-contact foley such as pen and paper where applicable; NO_BGM.",
+"For storyboard E03-S01-02 only: emphasize only the single causal contact sound when Graziana Nero's right hand throws the throwing knife and the knife embeds in the doorframe beside Crusher's hand; NO_BGM."
+]
+},
+"environment_motion": [
+"Weather: indoor; use only continuous subtle motion, with no special effects.",
+"Subtle light motion: one red light at the far end, with reflections on the wet concrete floor.",
+"Visible subtle motion consistent with the location sound: dance-floor bass and distant dripping from a drainpipe."
+],
+"transition": {
+"outgoing": "Graziana Nero's right hand throws the throwing knife, and the knife embeds in the doorframe beside Crusher's hand."
+},
+"director_v2": {
+"subjects": {
+"CHAR-CRUSHER": {
+"appearance": "Square face, broad jaw, previously flattened nose bridge, bald head, tattoos on his neck and the backs of his hands, heavy build.",
+"wardrobe": "Black leather vest, canvas crossbody bag, cloth wrapped around the knuckles."
+},
+"CHAR-GRAZIANA": {
+"appearance": "Long face, high cheekbones, dark almond-shaped eyes, upturned eyeliner, bright red lips, long dark-brown hair in a high ponytail with a curled forelock.",
+"wardrobe": "Red leather fitted corset top with lace trim, black high-waisted wide-leg trousers, four-inch black pointed-toe stiletto heels, throwing-knife belt with ruby clasps, left-calf gun holster."
+}
+},
+"setting": "Club corridor; foreground: the fixed reference objects declared in ZONE-CLUB-CORRIDOR-1, with depth extending along the south approach of the club corridor in the background. One red light stands at the far end and the wet concrete floor reflects it; cool-white ceiling lights from the meeting room fall vertically onto a long black lacquered table, red corridor and dance-floor light cuts diagonally through the door gap, and a muzzle flash illuminates faces and the tabletop for only an instant."
+},
+"camera_plan": {
+"start_framing": "Crusher stands beside the stacked liquor crates in the service corridor; one red light is at the far end and the wet concrete floor reflects it.",
+"end_framing": "Crusher stands beside the stacked liquor crates in the service corridor; one red light is at the far end and the wet concrete floor reflects it."
+},
+"schema": "qingshan.h3_provider_english_contract.v1_source_sha_bound",
+"source_execution_semantics_sha256": "e9b2b40fe9f009e43fbfc3843be3fc591cf3d806c0074926560c522908a6dbba"
+},
+"duration_seconds": 4,
+"dialogue_language": "en",
+"scene_id": "E03-S01",
+"editorial_shot_ids": [
+"E03-S01-01",
+"E03-S01-02"
+],
+"source": "L03_en_mafia E03_GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.json unit E03-VU-001 (4 s exchange)"
+}

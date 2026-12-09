@@ -1,0 +1,860 @@
+{
+"unit_id": "E02-VU-001",
+"ordered_prompt_specs": [
+{
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-JINDI-GATE",
+"subspace": "SUBSPACE-E02-S01-01"
+},
+"scene_state": {
+"time": "暮",
+"weather": "黑云压顶，云里滚雷",
+"lighting": "冷紫天光从黑云里压下",
+"palette": "铁黑、灰褐乱石、低饱和紫色天空",
+"ambient_life": {
+"grade": "B",
+"motion_trend": "禁地封印门前：冷紫天光从黑云里压下下的细微流动",
+"first_frame_state": "首帧禁地封印门前已在冷紫天光从黑云里压下之中",
+"reaction_progression": "法术战斗→反转推进时禁地封印门前的光影随人物走动变化"
+},
+"weather_provenance": {
+"source_type": "SCREENPLAY",
+"source_ref": "E02_CAST_PROPS.yaml:LOC-JINDI-GATE",
+"visibility_mode": "VISIBLE"
+}
+},
+"cast": [
+{
+"character": "白桃帝姬",
+"character_id": "CHAR-BAITAODIJI",
+"screen_slot": "SLOT_1",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"props": [],
+"camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-JINDI-GATE-01，轴线 AXIS-JINDI-GATE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-01",
+"action": {
+"t0_seconds": 0.0,
+"t1_seconds": 3.0,
+"start_state": "禁地封印门前里，白桃帝姬已在场",
+"primary_action": "白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。",
+"completion_state": "白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。",
+"contact_point": "白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星",
+"interaction_mode": "CONTACT",
+"motion_direction": "沿已声明轴线「视角始终从广场南侧看向北面门楼；魔物在门楼前、画面右半，面朝画面左；人从广场左侧（西）进攻，退与逃都往画面左」（AXIS-JINDI-GATE-SOUTH-NORTH）单一方向由「禁地封印门前里，白桃帝姬已在场」到「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」，不反向复位",
+"physical_causality": "白桃帝姬的动作直接作用于禁地守门魔物，对方随之反应",
+"freeze_or_speed_ramp_forbidden": true,
+"action_beat": {
+"index": 1,
+"of": 3,
+"seconds": 3.0,
+"source": "engine_split",
+"line_no": 13
+},
+"business_en": "Bai Tao grips her sword with both hands and dives through the air from the left side of the square, driving its tip into a gap in the scales on the monster's right foreleg; the blade snaps in two, its front half spins into the black stone ground at the center of the square, and sparks burst from the break.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "authored"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」",
+"physical_action_design": "「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」一次完成并停在「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-BAITAODIJI",
+"patient_id": "",
+"state_delta_dimensions": [
+"CONTACT",
+"POSITION"
+],
+"state_delta_evidence": {
+"CONTACT": {
+"entry": "禁地封印门前里，白桃帝姬已在场",
+"exit": "白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。",
+"entry_code": "CONTACT_f8f64172cd57",
+"exit_code": "CONTACT_9120c8985983"
+},
+"POSITION": {
+"entry": "禁地封印门前里，白桃帝姬已在场",
+"exit": "白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。",
+"entry_code": "POSITION_f8f64172cd57",
+"exit_code": "POSITION_9120c8985983"
+}
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 2,
+"expression_arc": "禁地封印门前里，白桃帝姬已在场→白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」只发生一次可见反应，随后保持「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"白桃帝姬": {
+"expression_arc": "禁地封印门前里，白桃帝姬已在场→白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。",
+"continuous_micro_action": "呼吸连续；白桃帝姬的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」发生一次可见反应，随后保持「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」，不复位不重演",
+"state_authority": "白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。"
+}
+}
+},
+"dialogue": "",
+"visual_design": {
+"depth_layers": [
+"前景：LOC-JINDI-GATE｜固定参照物（ZONE-JINDI-GATE-1 内已声明的固定物）",
+"中景：白桃帝姬执行「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」",
+"背景：LOC-JINDI-GATE 的 LOC-JINDI-GATE｜南侧进路 纵深"
+],
+"scale_anchor": "以 LOC-JINDI-GATE｜固定参照物 与人物肩宽保持真实比例；place map GSM-NALU-JINDI-GATE 的坐标单位为米",
+"key_light": "冷紫天光从黑云里压下；荒原以阴云下冷侧光和血色夕照塑形，酒肆以无罩敞口油盏暖光对冷紫窗光，禁地远处黑云压低",
+"atmosphere": "黑云压顶，云里滚雷；写实摄影，血与尘土的颗粒感，衣料与铁器纹理清楚",
+"environmental_motion": [
+"天候：黑云压顶，云里滚雷（只做连续微动，不做特效）",
+"光源微动：冷紫天光从黑云里压下",
+"与现场声一致的可见微动：{'ambience': '低沉的雷声，风卷碎石，魔物的鼻息与低吼'}"
+],
+"material_detail": [
+"古代东方仙侠与魔界荒野",
+"无现代物件",
+"天界用白金",
+"魔界用暗红与铁黑"
+],
+"still_prompt_contract": "首帧只表现 entry_state「禁地封印门前里，白桃帝姬已在场」；严禁出现 completion_state「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」",
+"video_motion_contract": "从「禁地封印门前里，白桃帝姬已在场」经「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」到「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」一次完成并保持结果态",
+"palette": {
+"dominant": "铁黑、灰褐乱石、低饱和紫色天空",
+"contrast": "自然肤色，受冷紫环境光与暖油灯照明影响，保留真实纹理",
+"accent": "凌瑶正红衣料、暗金压边、白桃的白金色"
+}
+},
+"sound_design": {
+"ambience": "{'ambience': '低沉的雷声，风卷碎石，魔物的鼻息与低吼'}",
+"foley": "仅分镜E02-S01-01适用：近景真实接触声，来自「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」中的衣料、脚步与固定物",
+"action_sound": "仅分镜E02-S01-01适用：只强化「白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。」一次因果接触声；NO_BGM"
+},
+"audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+"negative_prompts": [
+"现代建筑、现代交通工具、电器与枪械",
+"玻璃罩煤油灯、西式宫殿与西式盔甲",
+"塑料皮肤、蜡质磨皮与过度锐化",
+"冻结帧、速度斜坡或慢动作",
+"首帧出现 completion_state",
+"外置配乐、旁白或字幕",
+"跨镜头动作循环或复位重演"
+],
+"referent_resolution_contract": null,
+"camera_plan": {
+"shot_scale": "MEDIUM",
+"scale_source": "screenplay_compile",
+"camera_height": "EYE_LEVEL",
+"camera_side": "AXIS_A",
+"motion_family": "LOCKED",
+"motion_direction": "NONE",
+"lens_intent": "单人固定：一剑斩了守门魔物，把禁地头功抢到手",
+"axis_relation": "SAME_SIDE",
+"start_framing": "白桃帝姬在禁地封印门前半塌的黑石封印门楼旁，冷紫天光从黑云里压下",
+"end_framing": "白桃帝姬在禁地封印门前半塌的黑石封印门楼旁，冷紫天光从黑云里压下",
+"motivation": "固定看清白桃帝姬这一拍",
+"camera_grammar": "CAMERA_GRAMMAR_V1"
+},
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "白桃帝姬",
+"primary_actor_id": "CHAR-BAITAODIJI",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "",
+"dialogue_speaker_id": "",
+"dialogue_listener": "",
+"dialogue_listener_id": "",
+"lip_owner_id": "",
+"entity_states": {
+"CHAR-BAITAODIJI": "白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星。"
+},
+"entity_presence": {
+"CHAR-BAITAODIJI": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"keyframe_source": "entry_state",
+"expected_keyframe_filename": "E02-S01-01-keyframe-v1.png",
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-BAITAODIJI": {
+"where": "广场左侧半空，扑向魔物",
+"posture": "",
+"where_en": "In midair on the left side of the square, lunging toward the monster."
+}
+},
+"posture_changes": {},
+"props": [
+{
+"prop_id": "PROP-BAITAO-SWORD",
+"name": "白桃佩剑",
+"what_en": "a celestial longsword with a white-gold hilt and a long bright silver blade",
+"name_en": "celestial longsword with a white-gold hilt and a long bright silver blade",
+"start": {},
+"end": {}
+},
+{
+"prop_id": "PROP-JINDI-SHOUMENSHOU",
+"name": "禁地守门魔物",
+"what_en": "a four-legged beast about three storeys tall, built like an armoured black rhinoceros fused with a lion, its whole body plated with obsidian-hard black scales and dark red molten light leaking through the seams, two black horns curving backwards, a pair of lantern-sized amber slit-pupil eyes, a wide mouth full of fangs, a row of bone spikes along its spine, one thick long scaled tail ending in a bone hammer, four legs as thick as stone pillars and claws like black iron.",
+"name_en": "four-legged beast about three storeys tall",
+"start": {},
+"end": {}
+}
+],
+"held": [],
+"master": true,
+"master_people": [
+"CHAR-BAITAODIJI",
+"CHAR-JUNLILCHEN",
+"CHAR-MOHANYUAN",
+"CHAR-YUNJINHENG"
+],
+"set": {
+"门": "半塌的黑石门楼"
+},
+"set_en": {
+"门": "At the half-collapsed black stone gatehouse."
+},
+"plate_en": "Empty location plate: no people and none of the movable props (celestial longsword with a white-gold hilt and a long bright silver blade, celestial disciple's longsword in a plain white scabbard, dark brown leather whip with a thin iron chain braided into its tip, folding fan with ebony ribs and a green bamboo painting on its paper, broken front half of a bright silver blade, four-legged beast about three storeys tall) -- shelves and tables bare except fixed furniture; the At the half-collapsed black stone gatehouse. is closed.",
+"state": {
+"start": {
+"people": {
+"CHAR-BAITAODIJI": {
+"where": "广场左侧半空，扑向魔物",
+"posture": ""
+}
+},
+"props": {
+"PROP-BAITAO-SWORD": {},
+"PROP-JUNLILCHEN-SWORD": {
+"holder": "CHAR-JUNLILCHEN",
+"hand": "right"
+},
+"PROP-MOHANYUAN-WHIP": {
+"holder": "CHAR-MOHANYUAN",
+"hand": "right"
+},
+"PROP-YUNJINHENG-FAN": {
+"holder": "CHAR-YUNJINHENG",
+"hand": "right"
+},
+"PROP-BAITAO-BLADE": {
+"place": "未断"
+},
+"PROP-JINDI-SHOUMENSHOU": {}
+},
+"set": {
+"门": "closed"
+},
+"empty_places": [],
+"set_desc": {
+"门": "半塌的黑石门楼"
+}
+},
+"end": {
+"people": {
+"CHAR-BAITAODIJI": {
+"where": "广场左侧半空，扑向魔物",
+"posture": ""
+}
+},
+"props": {
+"PROP-BAITAO-SWORD": {},
+"PROP-JUNLILCHEN-SWORD": {
+"holder": "CHAR-JUNLILCHEN",
+"hand": "right"
+},
+"PROP-MOHANYUAN-WHIP": {
+"holder": "CHAR-MOHANYUAN",
+"hand": "right"
+},
+"PROP-YUNJINHENG-FAN": {
+"holder": "CHAR-YUNJINHENG",
+"hand": "right"
+},
+"PROP-BAITAO-BLADE": {
+"place": "未断"
+},
+"PROP-JINDI-SHOUMENSHOU": {}
+},
+"set": {
+"门": "closed"
+},
+"empty_places": [],
+"set_desc": {
+"门": "半塌的黑石门楼"
+}
+},
+"start_en": [
+"Bai Tao is In midair on the left side of the square, lunging toward the monster, eyes away from the camera",
+"Jun Lichen's right hand holds the celestial disciple's longsword in a plain white scabbard",
+"Mo Hanyuan's right hand holds the dark brown leather whip with a thin iron chain braided into its tip",
+"Yun Jinheng's right hand holds the folding fan with ebony ribs and a green bamboo painting on its paper",
+"the broken front half of a bright silver blade is Still unbroken",
+"the At the half-collapsed black stone gatehouse is closed -- shut, nobody in it"
+],
+"start_zh": [
+"白桃帝姬广场左侧半空，扑向魔物，不看镜头",
+"长剑在君离尘右手里",
+"长鞭在墨寒渊右手里",
+"折扇在云锦恒右手里",
+"白桃断刃在未断",
+"半塌的黑石门楼关着"
+],
+"end_changes_en": [],
+"holds_en": [
+"the At the half-collapsed black stone gatehouse stays closed for the whole clip"
+]
+}
+}
+},
+{
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-JINDI-GATE",
+"subspace": "SUBSPACE-E02-S01-02"
+},
+"scene_state": {
+"time": "暮",
+"weather": "黑云压顶，云里滚雷",
+"lighting": "冷紫天光从黑云里压下",
+"palette": "铁黑、灰褐乱石、低饱和紫色天空",
+"ambient_life": {
+"grade": "B",
+"motion_trend": "禁地封印门前：冷紫天光从黑云里压下下的细微流动",
+"first_frame_state": "首帧禁地封印门前已在冷紫天光从黑云里压下之中",
+"reaction_progression": "法术战斗→反转推进时禁地封印门前的光影随人物走动变化"
+},
+"weather_provenance": {
+"source_type": "SCREENPLAY",
+"source_ref": "E02_CAST_PROPS.yaml:LOC-JINDI-GATE",
+"visibility_mode": "VISIBLE"
+}
+},
+"cast": [
+{
+"character": "白桃帝姬",
+"character_id": "CHAR-BAITAODIJI",
+"screen_slot": "SLOT_1",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"props": [],
+"camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-JINDI-GATE-02，轴线 AXIS-JINDI-GATE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-02",
+"action": {
+"t0_seconds": 3.0,
+"t1_seconds": 6.0,
+"start_state": "白桃帝姬在禁地封印门前；承上一拍：白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星",
+"primary_action": "鳞甲上只裂开一道细缝。",
+"completion_state": "鳞甲上只裂开一道细缝。",
+"contact_point": "",
+"interaction_mode": "NONE",
+"motion_direction": "沿已声明轴线「视角始终从广场南侧看向北面门楼；魔物在门楼前、画面右半，面朝画面左；人从广场左侧（西）进攻，退与逃都往画面左」（AXIS-JINDI-GATE-SOUTH-NORTH）单一方向由「白桃帝姬在禁地封印门前；承上一拍：白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星」到「鳞甲上只裂开一道细缝。」，不反向复位",
+"physical_causality": "由白桃帝姬的这一句/这一动作引出",
+"freeze_or_speed_ramp_forbidden": true,
+"action_beat": {
+"index": 2,
+"of": 3,
+"seconds": 2.0,
+"source": "engine_split",
+"line_no": 13
+},
+"business_en": "Only a thin crack opens in the scales.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "fallback"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「鳞甲上只裂开一道细缝。」",
+"physical_action_design": "「鳞甲上只裂开一道细缝。」一次完成并停在「鳞甲上只裂开一道细缝。」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-BAITAODIJI",
+"patient_id": "",
+"state_delta_dimensions": [
+"POSTURE"
+],
+"state_delta_evidence": {
+"POSTURE": {
+"entry": "白桃帝姬在禁地封印门前；承上一拍：白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星",
+"exit": "鳞甲上只裂开一道细缝。",
+"entry_code": "POSTURE_c3b1f7bc5ee9",
+"exit_code": "POSTURE_e7b20220a338"
+}
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「鳞甲上只裂开一道细缝。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 2,
+"expression_arc": "白桃帝姬在禁地封印门前；承上一拍：白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星→鳞甲上只裂开一道细缝。",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「鳞甲上只裂开一道细缝。」只发生一次可见反应，随后保持「鳞甲上只裂开一道细缝。」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"白桃帝姬": {
+"expression_arc": "白桃帝姬在禁地封印门前；承上一拍：白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星→鳞甲上只裂开一道细缝。",
+"continuous_micro_action": "呼吸连续；白桃帝姬的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「鳞甲上只裂开一道细缝。」发生一次可见反应，随后保持「鳞甲上只裂开一道细缝。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「鳞甲上只裂开一道细缝。」，不复位不重演",
+"state_authority": "鳞甲上只裂开一道细缝。"
+}
+}
+},
+"dialogue": "",
+"visual_design": {
+"depth_layers": [
+"前景：LOC-JINDI-GATE｜中心（ZONE-JINDI-GATE-2 内已声明的固定物）",
+"中景：白桃帝姬执行「鳞甲上只裂开一道细缝。」",
+"背景：LOC-JINDI-GATE 的 LOC-JINDI-GATE｜中心 纵深"
+],
+"scale_anchor": "以 LOC-JINDI-GATE｜中心 与人物肩宽保持真实比例；place map GSM-NALU-JINDI-GATE 的坐标单位为米",
+"key_light": "冷紫天光从黑云里压下；荒原以阴云下冷侧光和血色夕照塑形，酒肆以无罩敞口油盏暖光对冷紫窗光，禁地远处黑云压低",
+"atmosphere": "黑云压顶，云里滚雷；写实摄影，血与尘土的颗粒感，衣料与铁器纹理清楚",
+"environmental_motion": [
+"天候：黑云压顶，云里滚雷（只做连续微动，不做特效）",
+"光源微动：冷紫天光从黑云里压下",
+"与现场声一致的可见微动：{'ambience': '低沉的雷声，风卷碎石，魔物的鼻息与低吼'}"
+],
+"material_detail": [
+"古代东方仙侠与魔界荒野",
+"无现代物件",
+"天界用白金",
+"魔界用暗红与铁黑"
+],
+"still_prompt_contract": "首帧只表现 entry_state「白桃帝姬在禁地封印门前；承上一拍：白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星」；严禁出现 completion_state「鳞甲上只裂开一道细缝。」",
+"video_motion_contract": "从「白桃帝姬在禁地封印门前；承上一拍：白桃帝姬双手握着白桃佩剑从广场左侧凌空扑下，剑尖压进魔物右前腿的鳞甲缝——剑身当场断成两截，前半截旋转着插进广场中央的黑石地面，断口迸出一串火星」经「鳞甲上只裂开一道细缝。」到「鳞甲上只裂开一道细缝。」一次完成并保持结果态",
+"palette": {
+"dominant": "铁黑、灰褐乱石、低饱和紫色天空",
+"contrast": "自然肤色，受冷紫环境光与暖油灯照明影响，保留真实纹理",
+"accent": "凌瑶正红衣料、暗金压边、白桃的白金色"
+}
+},
+"sound_design": {
+"ambience": "{'ambience': '低沉的雷声，风卷碎石，魔物的鼻息与低吼'}",
+"foley": "仅分镜E02-S01-02适用：仅保留已声明动作实际产生的衣料及道具拟音，不添加人物之间的触碰、撞击或未发生的脚步声",
+"action_sound": "仅分镜E02-S01-02适用：本拍人物之间未发生接触，不添加人物接触音效；已声明的笔纸等道具接触拟音保留；NO_BGM"
+},
+"audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+"negative_prompts": [
+"现代建筑、现代交通工具、电器与枪械",
+"玻璃罩煤油灯、西式宫殿与西式盔甲",
+"塑料皮肤、蜡质磨皮与过度锐化",
+"冻结帧、速度斜坡或慢动作",
+"首帧出现 completion_state",
+"外置配乐、旁白或字幕",
+"跨镜头动作循环或复位重演"
+],
+"referent_resolution_contract": null,
+"camera_plan": {
+"shot_scale": "MEDIUM",
+"scale_source": "screenplay_compile",
+"camera_height": "EYE_LEVEL",
+"camera_side": "AXIS_A",
+"motion_family": "LOCKED",
+"motion_direction": "NONE",
+"lens_intent": "单人固定：一剑斩了守门魔物，把禁地头功抢到手",
+"axis_relation": "SAME_SIDE",
+"start_framing": "白桃帝姬在禁地封印门前左侧断石碑旁，冷紫天光从黑云里压下",
+"end_framing": "白桃帝姬在禁地封印门前左侧断石碑旁，冷紫天光从黑云里压下",
+"motivation": "固定看清白桃帝姬这一拍",
+"camera_grammar": "CAMERA_GRAMMAR_V1"
+},
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "白桃帝姬",
+"primary_actor_id": "CHAR-BAITAODIJI",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "",
+"dialogue_speaker_id": "",
+"dialogue_listener": "",
+"dialogue_listener_id": "",
+"lip_owner_id": "",
+"entity_states": {
+"CHAR-BAITAODIJI": "鳞甲上只裂开一道细缝。"
+},
+"entity_presence": {
+"CHAR-BAITAODIJI": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"keyframe_source": "entry_state",
+"expected_keyframe_filename": "E02-S01-02-keyframe-v1.png",
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-BAITAODIJI": {
+"where": "广场左侧半空，扑向魔物",
+"posture": "",
+"where_en": "In midair on the left side of the square, lunging toward the monster."
+}
+},
+"posture_changes": {},
+"props": [],
+"held": [],
+"state": {
+"start": {
+"people": {
+"CHAR-BAITAODIJI": {
+"where": "广场左侧半空，扑向魔物",
+"posture": ""
+}
+},
+"props": {
+"PROP-BAITAO-SWORD": {},
+"PROP-JUNLILCHEN-SWORD": {
+"holder": "CHAR-JUNLILCHEN",
+"hand": "right"
+},
+"PROP-MOHANYUAN-WHIP": {
+"holder": "CHAR-MOHANYUAN",
+"hand": "right"
+},
+"PROP-YUNJINHENG-FAN": {
+"holder": "CHAR-YUNJINHENG",
+"hand": "right"
+},
+"PROP-BAITAO-BLADE": {
+"place": "未断"
+},
+"PROP-JINDI-SHOUMENSHOU": {}
+},
+"set": {
+"门": "closed"
+},
+"empty_places": [],
+"set_desc": {
+"门": "半塌的黑石门楼"
+}
+},
+"end": {
+"people": {
+"CHAR-BAITAODIJI": {
+"where": "广场左侧半空，扑向魔物",
+"posture": ""
+}
+},
+"props": {
+"PROP-BAITAO-SWORD": {},
+"PROP-JUNLILCHEN-SWORD": {
+"holder": "CHAR-JUNLILCHEN",
+"hand": "right"
+},
+"PROP-MOHANYUAN-WHIP": {
+"holder": "CHAR-MOHANYUAN",
+"hand": "right"
+},
+"PROP-YUNJINHENG-FAN": {
+"holder": "CHAR-YUNJINHENG",
+"hand": "right"
+},
+"PROP-BAITAO-BLADE": {
+"place": "未断"
+},
+"PROP-JINDI-SHOUMENSHOU": {}
+},
+"set": {
+"门": "closed"
+},
+"empty_places": [],
+"set_desc": {
+"门": "半塌的黑石门楼"
+}
+},
+"start_en": [
+"Bai Tao is In midair on the left side of the square, lunging toward the monster, eyes away from the camera",
+"Jun Lichen's right hand holds the celestial disciple's longsword in a plain white scabbard",
+"Mo Hanyuan's right hand holds the dark brown leather whip with a thin iron chain braided into its tip",
+"Yun Jinheng's right hand holds the folding fan with ebony ribs and a green bamboo painting on its paper",
+"the broken front half of a bright silver blade is Still unbroken",
+"the At the half-collapsed black stone gatehouse is closed -- shut, nobody in it"
+],
+"start_zh": [
+"白桃帝姬广场左侧半空，扑向魔物，不看镜头",
+"长剑在君离尘右手里",
+"长鞭在墨寒渊右手里",
+"折扇在云锦恒右手里",
+"白桃断刃在未断",
+"半塌的黑石门楼关着"
+],
+"end_changes_en": [],
+"holds_en": [
+"the At the half-collapsed black stone gatehouse stays closed for the whole clip"
+]
+}
+}
+}
+],
+"reference_images": [
+{
+"path": "/Users/stone/nalu_mac_lines/L01_xuanhuan/engine/workflow/nalu/E02/preproduction/keyframes/E02-S01-01-keyframe-v1.png",
+"sha256": null,
+"role": "ADMITTED_NEW_EVENT_ENTRY_STATE",
+"planning_placeholder": "NOT_ADMITTED_PLANNED_PROMPT_COMPILATION"
+},
+{
+"path": "/Users/stone/nalu_mac_lines/L01_xuanhuan/engine/workflow/nalu/E01/identity/plates/E01_CHAR-BAITAODIJI__MULTIVIEW_REFERENCE_SHEET_tsk_mxe3cwi2_401a6301757f27354ad943e1.png",
+"sha256": "c7ac8792f191116b6ebceae244157ea7f83ca88a0d21992970874f1f06774bad",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"entity_id": "CHAR-BAITAODIJI",
+"provider_entity_label": "Bai Tao"
+}
+],
+"provider_scope_projection": {
+"schema": "qingshan.provider_scope_projection.v1",
+"status": "LOCKED",
+"scene_domain": "REALITY_NORTHERN_SONG",
+"visible_character_ids": [
+"CHAR-BAITAODIJI"
+],
+"visible_entity_instance_counts": {
+"CHAR-BAITAODIJI": 1
+},
+"exclusive_visible_living_entity_set": true,
+"visible_living_entity_instance_total": 1,
+"background_population_count": 0,
+"unbound_visible_living_entity_count": 0,
+"anonymous_role_descriptors": [],
+"reference_role_semantics": "IDENTITY_OWNER_FROM_ROLE_V2",
+"visible_prop_ids": [],
+"location_ids": [
+"LOC-JINDI-GATE"
+],
+"environment_terms": [],
+"sound_terms": [],
+"reference_identity_bindings": [
+{
+"reference_index": 2,
+"entity_id": "CHAR-BAITAODIJI",
+"provider_entity_label": "Bai Tao",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"binding_role": "IDENTITY",
+"exclusive_identity_owner": true,
+"may_define_identity": true
+}
+],
+"absent_episode_entities": [],
+"episode_prop_catalog": [],
+"provider_reads_episode_global_contract_directly": false
+},
+"character_entities": [
+{
+"character_id": "CHAR-LINGYAO",
+"canonical_name": "凌瑶",
+"aliases": [],
+"voice_entity_id": "凌瑶",
+"identity_reference_entity_id": "CHAR-LINGYAO",
+"appearance_ch1": "鹅蛋脸、下颌线利落、细长的眼尾微挑、唇形薄而清，肤白；红衣，半张脸用红纱遮住，只露一双眼",
+"apparent_age_range": "25",
+"gender": "女",
+"wardrobe_garments": {
+"outer_layer": "正红交领长衣，暗金压边，腰束黑带，袖口宽大内藏秘境"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Ling Yao",
+"signature_business": "说话前先歪一下头，面纱下的下颌线不动",
+"signature_prop": "红衣与面纱",
+"want": "抢在白桃帝姬和青玄之前拿到魔神弓弩，先攥住自己的命",
+"fear": "再一次把后背交给会背叛她的人",
+"voice_style": "句子短，语速快，尾音利落；用轻描淡写的口气说最不容置疑的话",
+"verbal_habit": "先给一句漫不经心的反问，再一句话把事定死",
+"voice_persona": "清亮偏冷的女声，二十岁上下的年轻感，语速快、尾音利落，惯常用轻描淡写的语气说最不容置疑的话，带一点看透剧情的懒散",
+"voice_persona_en": "a clear, cool young woman's voice, light and quick, each sentence ending sharp; she says the most absolute things in the most offhand tone, with a lazy knowingness underneath"
+},
+{
+"character_id": "CHAR-BAITAODIJI",
+"canonical_name": "白桃帝姬",
+"aliases": [],
+"voice_entity_id": "白桃帝姬",
+"identity_reference_entity_id": "CHAR-BAITAODIJI",
+"appearance_ch1": "鹅蛋脸、细长凤眼、挑眉、薄唇，高挑，金冠束高马尾",
+"apparent_age_range": "22",
+"gender": "女",
+"wardrobe_garments": {
+"outer_layer": "白金色天界战袍，腰间挂战神令"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Bai Tao",
+"signature_business": "抬手把长剑横在身前",
+"signature_prop": "长剑",
+"want": "抢下禁地头功，把凌瑶比下去",
+"fear": "在三个新徒弟面前露怯",
+"voice_style": "自负，句子漂亮，喜欢替别人做决定",
+"verbal_habit": "先把话说满，再补一句\"我会保护你们\"",
+"voice_persona": "娇亮而做作的年轻女声，音高偏上，自信得发飘，遇险时立刻破音",
+"voice_persona_en": "a bright, affected young woman's voice pitched high, confidence floating above the words, cracking at the first sign of real danger"
+},
+{
+"character_id": "CHAR-JUNLILCHEN",
+"canonical_name": "君离尘",
+"aliases": [],
+"voice_entity_id": "君离尘",
+"identity_reference_entity_id": "CHAR-JUNLILCHEN",
+"appearance_ch1": "清瘦长脸、眉形平直、眼尾细、唇线薄，长发半束",
+"apparent_age_range": "25",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "素白弟子长袍，外罩浅青比甲，腰佩长剑"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Jun Lichen",
+"signature_business": "手指搭在剑柄上又松开",
+"signature_prop": "佩剑",
+"want": "跟着新师父拿一份天界的功劳",
+"fear": "旧师父还活着",
+"voice_style": "谨慎，话里留半句",
+"verbal_habit": "开口先叫一声\"帝姬\"",
+"voice_persona": "清爽偏冷的年轻男声，语气恭谨，句尾习惯性收轻",
+"voice_persona_en": "a clean, cool young male voice, deferential in tone, each sentence fading lighter at the tail"
+},
+{
+"character_id": "CHAR-MOHANYUAN",
+"canonical_name": "墨寒渊",
+"aliases": [],
+"voice_entity_id": "墨寒渊",
+"identity_reference_entity_id": "CHAR-MOHANYUAN",
+"appearance_ch1": "浓眉、眼窝深、颧骨硬，下颌线条方，颈侧有一道浅疤",
+"apparent_age_range": "24",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "深灰短打战衣，护腕缠皮绳，腰缠长鞭"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Mo Hanyuan",
+"signature_business": "长鞭在手里绕两圈",
+"signature_prop": "长鞭",
+"want": "出人头地，不再活在别人的名字底下",
+"fear": "被人当废物",
+"voice_style": "冲，句子短促",
+"verbal_habit": "话说一半就上劲，把后半句咬碎",
+"voice_persona": "低而冲的年轻男声，气息重，语速快，句尾往上顶",
+"voice_persona_en": "a low, hot-headed young male voice, heavy breath, fast, each sentence pushed upward at the end"
+},
+{
+"character_id": "CHAR-YUNJINHENG",
+"canonical_name": "云锦恒",
+"aliases": [],
+"voice_entity_id": "云锦恒",
+"identity_reference_entity_id": "CHAR-YUNJINHENG",
+"appearance_ch1": "圆润脸、眉眼弯、肤色白，笑纹明显，发髻松",
+"apparent_age_range": "23",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "藕色长衫外罩墨绿披风，手里一把折扇"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Yun Jinheng",
+"signature_business": "折扇一合一开",
+"signature_prop": "折扇",
+"want": "在乱局里站到不输的那一边",
+"fear": "站错队",
+"voice_style": "圆滑，句子绕，先捧后劝",
+"verbal_habit": "先笑一声再开口",
+"voice_persona": "温和圆滑的年轻男声，中音，笑意先到声音后到，尾音拖得软",
+"voice_persona_en": "a smooth, warm young male voice in the middle register, a smile arriving before the words, soft dragged tails"
+}
+],
+"h3_provider_english_contract": {
+"identity_prop_fact": "Character: Baitao Diji; use the task reference materials to lock the named character, clothing, setting, and prop ownership.",
+"space_weather_fact": "The same scene at the Jindi gate; dusk; heavy black clouds with thunder rolling within them; overall colors of iron black, gray-brown rubble, and a low-saturation purple sky.",
+"beats": [
+{
+"entry_state": "Baitao Diji is already present before the forbidden-ground seal gate.",
+"primary_action": "Baitao Diji dives through the air from the left side of the plaza, gripping the Baitao sword with both hands. The sword tip presses into a gap in the scales on the monster's right foreleg. The blade immediately breaks into two pieces; the front half spins and sticks into the black stone ground at the center of the plaza, and a string of sparks bursts from the break.",
+"exit_state": "The front half of the broken sword spins into the black stone ground at the plaza center, while sparks burst from the break.",
+"contact_point": "The sword tip presses into a gap in the scales on the monster's right foreleg; the blade breaks, and its front half spins into the plaza's black stone ground.",
+"force_feedback": "Baitao Diji's sword strike acts directly on the gate-guarding monster, which reacts to it.",
+"primary_feedback": "Baitao Diji's sword strike acts directly on the gate-guarding monster, which reacts to it.",
+"force_origin": "Baitao Diji is present before the forbidden-ground seal gate.",
+"microexpression_cue": "Her gaze shifts once before her head; her breathing and jaw respond at the point of impact, then she maintains the dive and sword strike as the blade breaks.",
+"body_sync_cue": "Her gaze leads; her jaw and neck-shoulders follow; her hands and center of gravity complete the movement and hold.",
+"internal_transition_after": "The broken sword's front half spins into the black stone ground and sparks burst from the break; the next beat continues at the gate without resetting the action.",
+"secondary_feedback": []
+},
+{
+"entry_state": "Baitao Diji remains at the forbidden-ground seal gate after the sword has broken.",
+"primary_action": "Only a thin crack opens in the scales.",
+"exit_state": "A thin crack remains in the scales.",
+"force_feedback": "The thin crack is the visible result of Baitao Diji's preceding sword strike.",
+"primary_feedback": "The thin crack is the visible result of Baitao Diji's preceding sword strike.",
+"force_origin": "Baitao Diji's preceding sword strike at the forbidden-ground seal gate.",
+"microexpression_cue": "Her gaze shifts once before her head; her breathing and jaw respond at the causal point, then hold as only a thin crack remains in the scales.",
+"body_sync_cue": "Her gaze leads; her jaw and neck-shoulders follow; her hands or center of gravity complete the movement and hold.",
+"secondary_feedback": []
+}
+],
+"sounds": {
+"ambience": [
+"Low rumbling thunder, wind driving loose stones, and the monster's breathing and low growl."
+],
+"foley": [
+"For shot E02-S01-01 only: close, realistic contact sounds from clothing, footsteps, and fixed objects caused by Baitao Diji diving and striking with the sword.",
+"For shot E02-S01-02 only: retain only clothing and prop sounds actually caused by the declared action; add no person-to-person contact, impacts, or footsteps that do not occur."
+],
+"action_sound": [
+"For shot E02-S01-01 only: emphasize the single causal contact sound of the sword striking the monster's scaled foreleg and breaking; no background music.",
+"For shot E02-S01-02 only: no person-to-person contact sound; retain declared prop-contact sounds only; no background music."
+]
+},
+"environment_motion": [
+"Weather: heavy black clouds with thunder rolling within them, shown only as continuous subtle movement, without effects.",
+"Subtle light movement: cold purple sky light presses down from the black clouds.",
+"Visible subtle movement consistent with the location sound: low rumbling thunder, wind driving loose stones, and the monster's breathing and low growl."
+],
+"transition": {
+"outgoing": "A thin crack remains in the scales."
+},
+"director_v2": {
+"subjects": {
+"CHAR-BAITAODIJI": {
+"appearance": "Oval face, long narrow phoenix eyes, arched brows, thin lips, tall build, and a high ponytail bound by a gold crown.",
+"wardrobe": "White-and-gold celestial battle robe with a God of War token hanging at the waist."
+}
+},
+"setting": "The Jindi gate, with the gatehouse and fixed structures in the foreground and the southern approach receding behind them. Heavy black clouds hang overhead.",
+"props": {
+"sword": {
+"description": "A bright silver sword with a straight metal blade and a hilt held in both hands."
+}
+}
+},
+"camera_plan": {
+"start_framing": "Baitao Diji beside the partly collapsed black-stone seal gatehouse before the forbidden-ground seal gate, under cold purple light from the black clouds.",
+"end_framing": "Baitao Diji beside the partly collapsed black-stone seal gatehouse before the forbidden-ground seal gate, under cold purple light from the black clouds."
+},
+"schema": "qingshan.h3_provider_english_contract.v1_source_sha_bound",
+"source_execution_semantics_sha256": "16729a74b305120d6a01ab3d443610ab67cfe0aa42e71fdc61a865ed2bd8948d"
+},
+"duration_seconds": 4,
+"scene_id": "E02-S01",
+"editorial_shot_ids": [
+"E02-S01-01",
+"E02-S01-02"
+],
+"source": "L01_xuanhuan E02_GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.json unit E02-VU-001 (4 s exchange)"
+}

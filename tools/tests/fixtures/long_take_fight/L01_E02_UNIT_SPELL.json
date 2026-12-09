@@ -1,0 +1,547 @@
+{
+"unit_id": "E02-VU-010",
+"ordered_prompt_specs": [
+{
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-JINDI-GATE",
+"subspace": "SUBSPACE-E02-S01-13"
+},
+"scene_state": {
+"time": "暮",
+"weather": "黑云压顶，云里滚雷",
+"lighting": "冷紫天光从黑云里压下",
+"palette": "铁黑、灰褐乱石、低饱和紫色天空",
+"ambient_life": {
+"grade": "B",
+"motion_trend": "禁地封印门前：冷紫天光从黑云里压下下的细微流动",
+"first_frame_state": "首帧禁地封印门前已在冷紫天光从黑云里压下之中",
+"reaction_progression": "法术战斗→反转推进时禁地封印门前的光影随人物走动变化"
+},
+"weather_provenance": {
+"source_type": "SCREENPLAY",
+"source_ref": "E02_CAST_PROPS.yaml:LOC-JINDI-GATE",
+"visibility_mode": "VISIBLE"
+}
+},
+"cast": [
+{
+"character": "凌瑶",
+"character_id": "CHAR-LINGYAO",
+"screen_slot": "SLOT_1",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"props": [],
+"camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-JINDI-GATE-13，轴线 AXIS-JINDI-GATE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-13",
+"action": {
+"t0_seconds": 36.0,
+"t1_seconds": 40.0,
+"start_state": "动作进行中：最后一条线还在往接口上凑",
+"primary_action": "六条红线在魔物脚下首尾相接，合成一个六芒星；整片阵纹同时亮起，红光把魔物的四条腿照得发亮。",
+"completion_state": "收在动作中：六芒星整片亮起，红光漫到魔物的鳞甲缝里",
+"contact_point": "六条红线在魔物脚下首尾相接，合成一个六芒星；整片阵纹同时亮起，红光把魔物的四条腿照得发亮。",
+"interaction_mode": "CONTACT",
+"motion_direction": "沿已声明轴线「视角始终从广场南侧看向北面门楼；魔物在门楼前、画面右半，面朝画面左；人从广场左侧（西）进攻，退与逃都往画面左」（AXIS-JINDI-GATE-SOUTH-NORTH）单一方向由「动作进行中：最后一条线还在往接口上凑」到「收在动作中：六芒星整片亮起，红光漫到魔物的鳞甲缝里」，不反向复位",
+"physical_causality": "凌瑶的动作直接作用于禁地守门魔物，对方随之反应",
+"freeze_or_speed_ramp_forbidden": true,
+"business_en": "Six red lines join end to end beneath the monster's feet to form a six-pointed star, and the entire formation lights up simultaneously, its red glow illuminating all four of the monster's legs.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "authored"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：六芒星整片亮起，红光漫到魔物的鳞甲缝里」",
+"physical_action_design": "「六条红线在魔物脚下首尾相接，合成一个六芒星；整片阵纹同时亮起，红光把魔物的四条腿照得发亮。」一次完成并停在「收在动作中：六芒星整片亮起，红光漫到魔物的鳞甲缝里」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-LINGYAO",
+"patient_id": "",
+"state_delta_dimensions": [
+"CONTACT"
+],
+"state_delta_evidence": {
+"CONTACT": {
+"entry": "动作进行中：最后一条线还在往接口上凑",
+"exit": "收在动作中：六芒星整片亮起，红光漫到魔物的鳞甲缝里",
+"entry_code": "CONTACT_b2a691efe07e",
+"exit_code": "CONTACT_679db5afaf96"
+}
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「六条红线在魔物脚下首尾相接，合成一个六芒星；整片阵纹同时亮起，红光把魔物的四条腿照得发亮。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 2,
+"expression_arc": "动作进行中：最后一条线还在往接口上凑→收在动作中：六芒星整片亮起，红光漫到魔物的鳞甲缝里",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「六条红线在魔物脚下首尾相接，合成一个六芒星；整片阵纹同时亮起，红光把魔物的四条腿照得发亮。」只发生一次可见反应，随后保持「收在动作中：六芒星整片亮起，红光漫到魔物的鳞甲缝里」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"凌瑶": {
+"expression_arc": "动作进行中：最后一条线还在往接口上凑→收在动作中：六芒星整片亮起，红光漫到魔物的鳞甲缝里",
+"continuous_micro_action": "呼吸连续；凌瑶的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「六条红线在魔物脚下首尾相接，合成一个六芒星；整片阵纹同时亮起，红光把魔物的四条腿照得发亮。」发生一次可见反应，随后保持「凌瑶在右侧断石碑旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「凌瑶在右侧断石碑旁」，不复位不重演",
+"state_authority": "凌瑶在右侧断石碑旁"
+}
+}
+},
+"dialogue": "",
+"visual_design": {
+"depth_layers": [
+"前景：LOC-JINDI-GATE｜固定参照物（ZONE-JINDI-GATE-1 内已声明的固定物）",
+"中景：凌瑶执行「六条红线在魔物脚下首尾相接，合成一个六芒星；整片阵纹同时亮起，红光把魔物的四条腿照得发亮。」",
+"背景：LOC-JINDI-GATE 的 LOC-JINDI-GATE｜南侧进路 纵深"
+],
+"scale_anchor": "以 LOC-JINDI-GATE｜固定参照物 与人物肩宽保持真实比例；place map GSM-NALU-JINDI-GATE 的坐标单位为米",
+"key_light": "冷紫天光从黑云里压下；荒原以阴云下冷侧光和血色夕照塑形，酒肆以无罩敞口油盏暖光对冷紫窗光，禁地远处黑云压低",
+"atmosphere": "黑云压顶，云里滚雷；写实摄影，血与尘土的颗粒感，衣料与铁器纹理清楚",
+"environmental_motion": [
+"天候：黑云压顶，云里滚雷（只做连续微动，不做特效）",
+"光源微动：冷紫天光从黑云里压下",
+"与现场声一致的可见微动：{'ambience': '低沉的雷声，风卷碎石，魔物的鼻息与低吼'}"
+],
+"material_detail": [
+"古代东方仙侠与魔界荒野",
+"无现代物件",
+"天界用白金",
+"魔界用暗红与铁黑"
+],
+"still_prompt_contract": "首帧只表现 entry_state「动作进行中：最后一条线还在往接口上凑」；严禁出现 completion_state「收在动作中：六芒星整片亮起，红光漫到魔物的鳞甲缝里」",
+"video_motion_contract": "从「动作进行中：最后一条线还在往接口上凑」经「六条红线在魔物脚下首尾相接，合成一个六芒星；整片阵纹同时亮起，红光把魔物的四条腿照得发亮。」到「收在动作中：六芒星整片亮起，红光漫到魔物的鳞甲缝里」一次完成并保持结果态",
+"palette": {
+"dominant": "铁黑、灰褐乱石、低饱和紫色天空",
+"contrast": "自然肤色，受冷紫环境光与暖油灯照明影响，保留真实纹理",
+"accent": "凌瑶正红衣料、暗金压边、白桃的白金色"
+}
+},
+"sound_design": {
+"ambience": "{'ambience': '低沉的雷声，风卷碎石，魔物的鼻息与低吼'}",
+"foley": "仅分镜E02-S01-13适用：近景真实接触声，来自「六条红线在魔物脚下首尾相接，合成一个六芒星；整片阵纹同时亮起，红光把魔物的四条腿照得发亮。」中的衣料、脚步与固定物",
+"action_sound": "仅分镜E02-S01-13适用：只强化「六条红线在魔物脚下首尾相接，合成一个六芒星；整片阵纹同时亮起，红光把魔物的四条腿照得发亮。」一次因果接触声；NO_BGM"
+},
+"audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+"negative_prompts": [
+"现代建筑、现代交通工具、电器与枪械",
+"玻璃罩煤油灯、西式宫殿与西式盔甲",
+"塑料皮肤、蜡质磨皮与过度锐化",
+"冻结帧、速度斜坡或慢动作",
+"首帧出现 completion_state",
+"外置配乐、旁白或字幕",
+"跨镜头动作循环或复位重演"
+],
+"referent_resolution_contract": null,
+"camera_plan": {
+"shot_scale": "MEDIUM",
+"scale_source": "screenplay_compile",
+"camera_height": "EYE_LEVEL",
+"camera_side": "AXIS_A",
+"motion_family": "LOCKED",
+"motion_direction": "NONE",
+"lens_intent": "单人固定：一剑斩了守门魔物，把禁地头功抢到手",
+"axis_relation": "SAME_SIDE",
+"start_framing": "凌瑶在禁地封印门前右侧断石碑旁，冷紫天光从黑云里压下",
+"end_framing": "凌瑶在禁地封印门前右侧断石碑旁，冷紫天光从黑云里压下",
+"motivation": "固定看清凌瑶这一拍",
+"camera_grammar": "CAMERA_GRAMMAR_V1"
+},
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "凌瑶",
+"primary_actor_id": "CHAR-LINGYAO",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "",
+"dialogue_speaker_id": "",
+"dialogue_listener": "",
+"dialogue_listener_id": "",
+"lip_owner_id": "",
+"entity_states": {
+"CHAR-LINGYAO": "凌瑶在右侧断石碑旁"
+},
+"entity_presence": {
+"CHAR-LINGYAO": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"keyframe_source": "entry_state",
+"expected_keyframe_filename": "E02-S01-13-keyframe-v1.png",
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-LINGYAO": {
+"where": "",
+"posture": "standing"
+}
+},
+"posture_changes": {},
+"props": [
+{
+"prop_id": "PROP-JINDI-SHOUMENSHOU",
+"name": "禁地守门魔物",
+"what_en": "a four-legged beast about three storeys tall, built like an armoured black rhinoceros fused with a lion, its whole body plated with obsidian-hard black scales and dark red molten light leaking through the seams, two black horns curving backwards, a pair of lantern-sized amber slit-pupil eyes, a wide mouth full of fangs, a row of bone spikes along its spine, one thick long scaled tail ending in a bone hammer, four legs as thick as stone pillars and claws like black iron.",
+"name_en": "four-legged beast about three storeys tall",
+"start": {},
+"end": {}
+}
+],
+"held": [],
+"entry": "最后一条线还在往接口上凑",
+"entry_en": "The last line is still moving toward the joint.",
+"exit": "六芒星整片亮起，红光漫到魔物的鳞甲缝里",
+"exit_en": "The entire six-pointed star lights up, and red light spreads into the gaps between the demon's scales.",
+"answers": "红线爬到了位置",
+"state": {
+"start": {
+"people": {
+"CHAR-LINGYAO": {
+"where": "",
+"posture": "standing"
+}
+},
+"props": {
+"PROP-BAITAO-SWORD": {
+"holder": "CHAR-BAITAODIJI",
+"hand": "right"
+},
+"PROP-JUNLILCHEN-SWORD": {
+"holder": "CHAR-JUNLILCHEN",
+"hand": "right"
+},
+"PROP-MOHANYUAN-WHIP": {
+"holder": "CHAR-MOHANYUAN",
+"hand": "right"
+},
+"PROP-YUNJINHENG-FAN": {
+"holder": "CHAR-YUNJINHENG",
+"hand": "right"
+},
+"PROP-BAITAO-BLADE": {
+"place": "广场中央地面"
+},
+"PROP-JINDI-SHOUMENSHOU": {}
+},
+"set": {
+"门": "closed"
+},
+"empty_places": [
+"云锦恒.右手（展开）",
+"未断"
+],
+"set_desc": {
+"门": "半塌的黑石门楼"
+}
+},
+"end": {
+"people": {
+"CHAR-LINGYAO": {
+"where": "",
+"posture": "standing"
+}
+},
+"props": {
+"PROP-BAITAO-SWORD": {
+"holder": "CHAR-BAITAODIJI",
+"hand": "right"
+},
+"PROP-JUNLILCHEN-SWORD": {
+"holder": "CHAR-JUNLILCHEN",
+"hand": "right"
+},
+"PROP-MOHANYUAN-WHIP": {
+"holder": "CHAR-MOHANYUAN",
+"hand": "right"
+},
+"PROP-YUNJINHENG-FAN": {
+"holder": "CHAR-YUNJINHENG",
+"hand": "right"
+},
+"PROP-BAITAO-BLADE": {
+"place": "广场中央地面"
+},
+"PROP-JINDI-SHOUMENSHOU": {}
+},
+"set": {
+"门": "closed"
+},
+"empty_places": [
+"云锦恒.右手（展开）",
+"未断"
+],
+"set_desc": {
+"门": "半塌的黑石门楼"
+}
+},
+"start_en": [
+"Ling Yao is standing, eyes away from the camera",
+"Bai Tao's right hand holds the celestial longsword with a white-gold hilt and a long bright silver blade",
+"Jun Lichen's right hand holds the celestial disciple's longsword in a plain white scabbard",
+"Mo Hanyuan's right hand holds the dark brown leather whip with a thin iron chain braided into its tip",
+"Yun Jinheng's right hand holds the folding fan with ebony ribs and a green bamboo painting on its paper",
+"the broken front half of a bright silver blade is On the ground at the center of the square",
+"the At the half-collapsed black stone gatehouse is closed -- shut, nobody in it",
+"nothing at all is In Yun Jinheng's right hand, open (it is empty)",
+"nothing at all is Still unbroken (it is empty)"
+],
+"start_zh": [
+"凌瑶，不看镜头",
+"白桃佩剑在白桃帝姬右手里",
+"长剑在君离尘右手里",
+"长鞭在墨寒渊右手里",
+"折扇在云锦恒右手里",
+"白桃断刃在广场中央地面",
+"半塌的黑石门楼关着",
+"云锦恒.右手（展开）空着，什么都没有",
+"未断空着，什么都没有"
+],
+"end_changes_en": [],
+"holds_en": [
+"the At the half-collapsed black stone gatehouse stays closed for the whole clip"
+]
+}
+}
+}
+],
+"reference_images": [
+{
+"path": "",
+"sha256": null,
+"role": "PREVIOUS_UNIT_REAL_FINAL_FRAME",
+"planning_placeholder": "NOT_ADMITTED_PLANNED_PROMPT_COMPILATION"
+},
+{
+"path": "/Users/stone/nalu_mac_lines/L01_xuanhuan/engine/workflow/nalu/E01/identity/plates/E01_CHAR-LINGYAO__MULTIVIEW_REFERENCE_SHEET_tsk_mxe30lj8_5428c0bfc111ad4044bd8420.png",
+"sha256": "d937ecf72425a667d022f787e1f9e78c16fa27c92f4e26565cd0bd89f555575e",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"entity_id": "CHAR-LINGYAO",
+"provider_entity_label": "Ling Yao"
+}
+],
+"provider_scope_projection": {
+"schema": "qingshan.provider_scope_projection.v1",
+"status": "LOCKED",
+"scene_domain": "REALITY_NORTHERN_SONG",
+"visible_character_ids": [
+"CHAR-LINGYAO"
+],
+"visible_entity_instance_counts": {
+"CHAR-LINGYAO": 1
+},
+"exclusive_visible_living_entity_set": true,
+"visible_living_entity_instance_total": 1,
+"background_population_count": 0,
+"unbound_visible_living_entity_count": 0,
+"anonymous_role_descriptors": [],
+"reference_role_semantics": "IDENTITY_OWNER_FROM_ROLE_V2",
+"visible_prop_ids": [],
+"location_ids": [
+"LOC-JINDI-GATE"
+],
+"environment_terms": [],
+"sound_terms": [],
+"reference_identity_bindings": [
+{
+"reference_index": 2,
+"entity_id": "CHAR-LINGYAO",
+"provider_entity_label": "Ling Yao",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"binding_role": "IDENTITY",
+"exclusive_identity_owner": true,
+"may_define_identity": true
+}
+],
+"absent_episode_entities": [],
+"episode_prop_catalog": [],
+"provider_reads_episode_global_contract_directly": false
+},
+"character_entities": [
+{
+"character_id": "CHAR-LINGYAO",
+"canonical_name": "凌瑶",
+"aliases": [],
+"voice_entity_id": "凌瑶",
+"identity_reference_entity_id": "CHAR-LINGYAO",
+"appearance_ch1": "鹅蛋脸、下颌线利落、细长的眼尾微挑、唇形薄而清，肤白；红衣，半张脸用红纱遮住，只露一双眼",
+"apparent_age_range": "25",
+"gender": "女",
+"wardrobe_garments": {
+"outer_layer": "正红交领长衣，暗金压边，腰束黑带，袖口宽大内藏秘境"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Ling Yao",
+"signature_business": "说话前先歪一下头，面纱下的下颌线不动",
+"signature_prop": "红衣与面纱",
+"want": "抢在白桃帝姬和青玄之前拿到魔神弓弩，先攥住自己的命",
+"fear": "再一次把后背交给会背叛她的人",
+"voice_style": "句子短，语速快，尾音利落；用轻描淡写的口气说最不容置疑的话",
+"verbal_habit": "先给一句漫不经心的反问，再一句话把事定死",
+"voice_persona": "清亮偏冷的女声，二十岁上下的年轻感，语速快、尾音利落，惯常用轻描淡写的语气说最不容置疑的话，带一点看透剧情的懒散",
+"voice_persona_en": "a clear, cool young woman's voice, light and quick, each sentence ending sharp; she says the most absolute things in the most offhand tone, with a lazy knowingness underneath"
+},
+{
+"character_id": "CHAR-BAITAODIJI",
+"canonical_name": "白桃帝姬",
+"aliases": [],
+"voice_entity_id": "白桃帝姬",
+"identity_reference_entity_id": "CHAR-BAITAODIJI",
+"appearance_ch1": "鹅蛋脸、细长凤眼、挑眉、薄唇，高挑，金冠束高马尾",
+"apparent_age_range": "22",
+"gender": "女",
+"wardrobe_garments": {
+"outer_layer": "白金色天界战袍，腰间挂战神令"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Bai Tao",
+"signature_business": "抬手把长剑横在身前",
+"signature_prop": "长剑",
+"want": "抢下禁地头功，把凌瑶比下去",
+"fear": "在三个新徒弟面前露怯",
+"voice_style": "自负，句子漂亮，喜欢替别人做决定",
+"verbal_habit": "先把话说满，再补一句\"我会保护你们\"",
+"voice_persona": "娇亮而做作的年轻女声，音高偏上，自信得发飘，遇险时立刻破音",
+"voice_persona_en": "a bright, affected young woman's voice pitched high, confidence floating above the words, cracking at the first sign of real danger"
+},
+{
+"character_id": "CHAR-JUNLILCHEN",
+"canonical_name": "君离尘",
+"aliases": [],
+"voice_entity_id": "君离尘",
+"identity_reference_entity_id": "CHAR-JUNLILCHEN",
+"appearance_ch1": "清瘦长脸、眉形平直、眼尾细、唇线薄，长发半束",
+"apparent_age_range": "25",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "素白弟子长袍，外罩浅青比甲，腰佩长剑"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Jun Lichen",
+"signature_business": "手指搭在剑柄上又松开",
+"signature_prop": "佩剑",
+"want": "跟着新师父拿一份天界的功劳",
+"fear": "旧师父还活着",
+"voice_style": "谨慎，话里留半句",
+"verbal_habit": "开口先叫一声\"帝姬\"",
+"voice_persona": "清爽偏冷的年轻男声，语气恭谨，句尾习惯性收轻",
+"voice_persona_en": "a clean, cool young male voice, deferential in tone, each sentence fading lighter at the tail"
+},
+{
+"character_id": "CHAR-MOHANYUAN",
+"canonical_name": "墨寒渊",
+"aliases": [],
+"voice_entity_id": "墨寒渊",
+"identity_reference_entity_id": "CHAR-MOHANYUAN",
+"appearance_ch1": "浓眉、眼窝深、颧骨硬，下颌线条方，颈侧有一道浅疤",
+"apparent_age_range": "24",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "深灰短打战衣，护腕缠皮绳，腰缠长鞭"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Mo Hanyuan",
+"signature_business": "长鞭在手里绕两圈",
+"signature_prop": "长鞭",
+"want": "出人头地，不再活在别人的名字底下",
+"fear": "被人当废物",
+"voice_style": "冲，句子短促",
+"verbal_habit": "话说一半就上劲，把后半句咬碎",
+"voice_persona": "低而冲的年轻男声，气息重，语速快，句尾往上顶",
+"voice_persona_en": "a low, hot-headed young male voice, heavy breath, fast, each sentence pushed upward at the end"
+},
+{
+"character_id": "CHAR-YUNJINHENG",
+"canonical_name": "云锦恒",
+"aliases": [],
+"voice_entity_id": "云锦恒",
+"identity_reference_entity_id": "CHAR-YUNJINHENG",
+"appearance_ch1": "圆润脸、眉眼弯、肤色白，笑纹明显，发髻松",
+"apparent_age_range": "23",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "藕色长衫外罩墨绿披风，手里一把折扇"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Yun Jinheng",
+"signature_business": "折扇一合一开",
+"signature_prop": "折扇",
+"want": "在乱局里站到不输的那一边",
+"fear": "站错队",
+"voice_style": "圆滑，句子绕，先捧后劝",
+"verbal_habit": "先笑一声再开口",
+"voice_persona": "温和圆滑的年轻男声，中音，笑意先到声音后到，尾音拖得软",
+"voice_persona_en": "a smooth, warm young male voice in the middle register, a smile arriving before the words, soft dragged tails"
+}
+],
+"h3_provider_english_contract": {
+"identity_prop_fact": "Character: Ling Yao. Use the supplied task reference materials to lock the named character, clothing, setting, and ownership of props.",
+"space_weather_fact": "The square before the sealed gate of the forbidden grounds, within SUBSPACE-E02-S01-13. Time: dusk. Weather: black clouds hang overhead, with thunder rolling within them. Overall palette: iron black, gray-brown rubble, and a low-saturation purple sky.",
+"beats": [
+{
+"entry_state": "The action is underway: the final line is still approaching its joining point.",
+"primary_action": "Six red lines join end to end beneath the monster's feet, forming a six-pointed star. The entire formation lights up at once, and its red light illuminates all four of the monster's legs.",
+"exit_state": "End during the action: the entire six-pointed star is lit, and red light spreads into the gaps between the monster's armored scales.",
+"contact_point": "The six red lines connect end to end on the ground beneath the monster's feet. The completed six-pointed formation lights up simultaneously, casting red light over its four legs and into the gaps between its armored scales.",
+"force_feedback": "Ling Yao's action directly affects the gate-guarding monster as the formation closes beneath its feet and its red light illuminates its legs.",
+"primary_feedback": "The gate-guarding monster is caught over the completed formation, with red light shining on all four legs and spreading between its armored scales.",
+"force_origin": "The final red line is still moving toward its joining point beneath the monster.",
+"microexpression_cue": "Ling Yao's eyes shift before her head; her breathing and jaw respond as the final line joins, and she holds while the entire six-pointed star lights up and red light spreads between the monster's scales.",
+"body_sync_cue": "Ling Yao's gaze leads, her jaw, shoulders, and neck follow, and her hand or weight completes its movement as the red lines close into the star; she maintains the position while the formation shines.",
+"secondary_feedback": []
+}
+],
+"sounds": {
+"ambience": [
+"Low rolling thunder, wind sweeping up broken stones, and the monster's snorting breaths and low growls."
+],
+"foley": [
+"For shot E02-S01-13 only: close-up physical contact sounds from clothing, footfalls, and fixed objects actually involved as six red lines join end to end beneath the monster's feet into a six-pointed star and the whole formation lights up, illuminating its four legs."
+],
+"action_sound": [
+"For shot E02-S01-13 only: emphasize just one causal contact sound from the six red lines joining beneath the monster's feet into a six-pointed star, followed by the formation lighting up and illuminating its four legs. NO_BGM."
+]
+},
+"environment_motion": [
+"Weather: black clouds hang overhead and thunder rolls within them; use only continuous subtle movement, not special effects.",
+"Subtle light-source movement: cold purple skylight presses down through the black clouds.",
+"Visible subtle movement consistent with the location sound: wind sweeps up broken stones, and the monster breathes and growls beneath low rolling thunder."
+],
+"transition": {
+"incoming": "The action is underway: the final line is still approaching its joining point.",
+"outgoing": "End during the action: the entire six-pointed star is lit, and red light spreads into the gaps between the monster's armored scales."
+},
+"director_v2": {
+"subjects": {
+"CHAR-LINGYAO": {
+"appearance": "An oval face, a sharply defined jawline, elongated eyes with slightly raised outer corners, thin, clearly defined lips, and fair skin.",
+"wardrobe": "A vivid red cross-collared long robe with dark gold edging, a black belt at the waist, and wide sleeve openings concealing a secret realm; red gauze covers half her face, leaving only her eyes exposed."
+}
+},
+"setting": "Jindi gate: the foreground contains the declared fixed reference objects of LOC-JINDI-GATE within ZONE-JINDI-GATE-1, and the background extends along the southern approach to the same location under cold purple skylight pressing down through black clouds. The six realms coexist, with the main action set in the demon realm of purple skies, demonic energy, and forbidden-ground seals; the wider visual scheme shapes the wasteland with cold side light beneath overcast skies and blood-red sunset light, contrasts uncovered open oil-lamp warmth with cold purple window light in the tavern, and keeps distant black clouds low over the forbidden grounds."
+},
+"camera_plan": {
+"start_framing": "Ling Yao is beside the broken stone stele on the right before the sealed gate of the forbidden grounds, with cold purple skylight pressing down through black clouds.",
+"end_framing": "Ling Yao is beside the broken stone stele on the right before the sealed gate of the forbidden grounds, with cold purple skylight pressing down through black clouds."
+},
+"schema": "qingshan.h3_provider_english_contract.v1_source_sha_bound",
+"source_execution_semantics_sha256": "693756cd1bdc4ed081c9565cfbdbdeee996aea463815de228643099f51c6993c"
+},
+"duration_seconds": 4,
+"scene_id": "E02-S01",
+"editorial_shot_ids": [
+"E02-S01-13"
+],
+"source": "L01_xuanhuan E02_GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.json unit E02-VU-010 (4 s exchange)"
+}
