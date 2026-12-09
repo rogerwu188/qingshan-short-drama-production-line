@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2811,
+  "file_count": 2812,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -453,7 +453,7 @@
     },
     {
       "path": "docs/knowledge/H3_SCRIPT_ADAPTATION_GUIDE.md",
-      "sha256": "a5df4c1dd6f57775a0f6b150ed771d30776085743a88603f5b5ec9cf59f33bc3"
+      "sha256": "6a8026035324d4be321fda07c2d8caec7fefadeadcb804703304a6f08b048b16"
     },
     {
       "path": "docs/knowledge/IDENTITY_REFERENCE_POSE_AND_ACCEPTANCE.md",
@@ -685,7 +685,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/action_beats.py",
-      "sha256": "a2925fab553f835a4f9b0bc41469606778dd8a41464eaffe5d76e3ebe9247506"
+      "sha256": "9797a8c88b7778711eda54e10d9c194e8e9d61cba2ad6b024a8297f0d313dee5"
     },
     {
       "path": "lines/nalu/runtime/tools/action_kinds.py",
@@ -701,7 +701,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/adaptation_planner.py",
-      "sha256": "69c65a502cda3bd500c1397124355ea7a886ca27c5f85d3d2734528984994f09"
+      "sha256": "f46a488a2416f0d82574fb68a4ac2df795512aa3da992fd42307e80f5da19e08"
     },
     {
       "path": "lines/nalu/runtime/tools/age_safety.py",
@@ -985,7 +985,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/opus_screenplay_writer.py",
-      "sha256": "1e0d3734d774776df66b8d7a3bb2837a89d1463bb3ef135b74ed464add5553e2"
+      "sha256": "8aa563016255508e553fc7724f68c04944992c1906429b86fe405295cdd36dfb"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -1105,7 +1105,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "566998a926e32f4f02e6ef2586cc2fd9bdfaefab49eb36f97ec4a3ea30854144"
+      "sha256": "94163aee54e5b91f7f95789a763f106a3bc408ee24a7db9b09843d24c703b761"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -9138,6 +9138,10 @@
     {
       "path": "tools/tests/test_line_upgrade_gate.py",
       "sha256": "2a0b4bdbf75fdfedec691c96ca1c55eef2096970441c15c3f5e9a43f1a7d7817"
+    },
+    {
+      "path": "tools/tests/test_literal_fight_prose.py",
+      "sha256": "9036ccc3b11aad519f577d48a44da9bb1d637d3a928499634fa614b59b6d13b3"
     },
     {
       "path": "tools/tests/test_live_skin_prompt_hygiene.py",
