@@ -67,22 +67,46 @@ class CoveragePlan(unittest.TestCase):
         got = [r for r in rows() if r.get(hc.EXCHANGE_FIELD)]
         cov = [r[hc.COVERAGE_FIELD] for r in got]
         self.assertEqual([c["ladder"] for c in cov],
-                         ["ESTABLISH", "EXCHANGE", "REESTABLISH", "REESTABLISH", "REESTABLISH", "RESOLUTION"])
+                         ["ESTABLISH", "EXCHANGE", "REESTABLISH", "REESTABLISH", "EXCHANGE", "REESTABLISH",
+                          "RESOLUTION"])
         # who does what to whom: the receiver is the person the action text names, not a listener in the room
+        # (2026-12-09: the 5-beat line 03-07 is three exchanges of <= 2 beats: 03-04, 05-06, 07)
         self.assertEqual([c["pair"] for c in cov],
-                         [[CRU, GUN], [GRAZ, GUN], [SANTOS, DIEGO], [ALE, GRAZ], [RAUL, CRU], [GRAZ, GUN]])
+                         [[CRU, GUN], [GRAZ, GUN], [SANTOS, DIEGO], [ALE, GRAZ], [ALE, GRAZ], [RAUL, CRU],
+                          [GRAZ, GUN]])
         # one 180-degree line for the whole fight, Graziana's side left (she initiates), Gunnar's right
         self.assertTrue(all(c["sides"] == {GRAZ: "left", GUN: "right"} for c in cov))
-        # a unit opening on a previous tail that shows other people names them (the hand-off the camera connects)
-        self.assertEqual(cov[2]["handoff"], [GRAZ, GUN])
-        self.assertEqual(cov[3]["handoff"], [CRU])
-        self.assertEqual(cov[4]["handoff"], [ALE, GRAZ])
-        self.assertEqual(cov[0]["handoff"], [])
+        # START_FRAME_CAST_V1: a unit whose previous tail shows other people than the ones it needs gets its own
+        # keyframe (VU-003: Gunnar's face on Crusher); the same pair continues on the real tail (no hand-off)
+        self.assertEqual([r.get("own_keyframe_reason") for r in got],
+                         [None, hc.TAIL_CAST_CHANGE, hc.TAIL_CAST_CHANGE, hc.TAIL_CAST_CHANGE, None,
+                          hc.TAIL_CAST_CHANGE, "AFTER_NON_EXCHANGE"])
+        self.assertTrue(got[4]["opens_on_previous_tail"])
+        self.assertEqual(cov[4]["handoff"], [])
+        self.assertTrue(all(c["handoff"] == [] for c in cov))
+
+    def test_tail_with_other_people_or_a_crowd_gets_its_own_keyframe(self):
+        def shot(sid, cast, actor="", text=""):
+            return {"shot_id": sid, "scene_id": "S1", "prompt_spec": {
+                "cast": [{"character_id": c, "character": c[5:]} for c in cast],
+                "action": {"subject_id": actor or cast[0], "primary_action": text}}}
+        crowd = shot("S1-01", ["CHAR-A", "CHAR-B", "CHAR-C", "CHAR-D", "CHAR-E"])
+        pair = shot("S1-02", ["CHAR-A", "CHAR-B"], text="A strikes B")
+        other = shot("S1-03", ["CHAR-C", "CHAR-D"], text="C strikes D")
+        same = shot("S1-04", ["CHAR-A", "CHAR-B"], text="B strikes A")
+        self.assertEqual(hc.tail_start_refusal([crowd], False, [pair], True), hc.TAIL_CROWDED)
+        self.assertEqual(hc.tail_start_refusal([pair], True, [other], True), hc.TAIL_CAST_CHANGE)
+        self.assertEqual(hc.tail_start_refusal([pair], True, [same], True), "")
+        # the tail's people are all in the next unit (one joins): no swap, it opens on the tail
+        joins = shot("S1-05", ["CHAR-A", "CHAR-B", "CHAR-C"], actor="CHAR-C", text="C strikes A")
+        self.assertEqual(hc.tail_start_refusal([pair], True, [joins], True), "")
 
     def test_dialogue_chunk_of_the_fight_knows_who_its_start_frame_shows(self):
         row = row_for(["E02-S01-09"])
-        self.assertTrue(row["opens_on_previous_tail"])
-        self.assertEqual(row["tail_people"], [RAUL, CRU])
+        # VU-006: Raul + Crusher in the tail, Gunnar's line -> its own keyframe (Raul became "Gunnar")
+        self.assertFalse(row["opens_on_previous_tail"])
+        self.assertEqual(row["own_keyframe_reason"], hc.TAIL_CAST_CHANGE)
+        self.assertNotIn("tail_people", row)
         self.assertNotIn(hc.COVERAGE_FIELD, row)
 
     def test_sword_duel_gets_the_same_grammar(self):
@@ -139,7 +163,11 @@ class CoverageCamera(unittest.TestCase):
 class ExchangePrompt(unittest.TestCase):
     def unit(self, with_coverage: bool = True) -> tuple[dict, dict]:
         unit = copy.deepcopy(units()["E02-VU-005"])
-        row = row_for(["E02-S01-08"])
+        row = copy.deepcopy(row_for(["E02-S01-08"]))
+        # a row planned before START_FRAME_CAST_V1 (opens on the tail that shows Alessandro and Graziana)
+        row.update(opens_on_previous_tail=True)
+        row.pop("own_keyframe", None)
+        row[hc.COVERAGE_FIELD]["handoff"] = [ALE, GRAZ]
         if not with_coverage:
             row = {k: v for k, v in row.items() if k != hc.COVERAGE_FIELD}
         unit["scene_chunk"] = row
@@ -176,7 +204,10 @@ class ExchangePrompt(unittest.TestCase):
 class DialogueChunkIdentity(unittest.TestCase):
     def test_vu006_start_note_names_the_people_its_tail_really_shows(self):
         unit = copy.deepcopy(units()["E02-VU-006"])
-        unit["scene_chunk"] = row_for(["E02-S01-09"])
+        row = copy.deepcopy(row_for(["E02-S01-09"]))
+        row.update(opens_on_previous_tail=True, tail_people=[RAUL, CRU])  # planned before START_FRAME_CAST_V1
+        row.pop("own_keyframe", None)
+        unit["scene_chunk"] = row
         unit["reference_images"] = unit["reference_images"] + [{"path": "E02-S01-01-keyframe-v1.png",
                                                                 "role": hc.LOCATION_ROLE}]
         rows_x = [{"character_id": GUN, "audio_slot": "Audio1"}]

@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2792,
+  "file_count": 2793,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "a9ec2af3ea5cb5989efb4686cf3ee062b75eadfcb3aca61c233c05d5c195c619"
+      "sha256": "b55220d6ed5d0f7aed3a1113747752d6380aac67742ecc318e1bbe4628ea527f"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -685,7 +685,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/action_beats.py",
-      "sha256": "92bd97602312058c62dd7d2ca2c33202d07468eacc833f3e2dabf518721c41bd"
+      "sha256": "ad61642ad71abd28edb762d5958b9763834f81e379b80b0167c8d9f81eed50b3"
     },
     {
       "path": "lines/nalu/runtime/tools/action_kinds.py",
@@ -753,7 +753,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "a933c8cc8ea66828dab8637c6ac7268e0f61af63af0187a8d362986456ce4a9c"
+      "sha256": "e991e31550e1d2d957a4d05de1f3583a655130cdd8e6b8a5696aad236443f534"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -941,7 +941,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "48ab85d4a842aa448a6b8e9251a6e49599d6c1c68858e20081b25bbbc4662370"
+      "sha256": "6a90350b86f124f68027d27f120f48033c8313aac840a7e9b67c2a225f7f611d"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -981,7 +981,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/opus_screenplay_writer.py",
-      "sha256": "d7cb62c730e00db3bdb19be32467cd07afb0daf3ba051b2bdacf56993cac0de1"
+      "sha256": "1e0d3734d774776df66b8d7a3bb2837a89d1463bb3ef135b74ed464add5553e2"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -1093,7 +1093,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/scene_location_still.py",
-      "sha256": "8e1dbef4f229b21fed97ad33739fd717eab183059bd72836f72ed8b0b92c3e2e"
+      "sha256": "5265c9266980d2bb7320be8c49046725e8a99afe439abeece8cf7681157bb78e"
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_checks.py",
@@ -5605,7 +5605,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "dc26eff2c93f9aa93e64d5c0e1b568fc42b3599957319715240a2e36ef4118c2"
+      "sha256": "3cf160d8ae4a35b81dd7b3f166192b8ffd2baca26545822c70d3c21e024adc88"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -5721,7 +5721,7 @@
     },
     {
       "path": "tools/image_model_adapter.py",
-      "sha256": "283938227c5e510a334a35dce5dd4c3c797417fd89a497851f348dcff10d536f"
+      "sha256": "a317d77631a524935212abaf210d1490c9b36a6e6229747c2037189ce8d0363a"
     },
     {
       "path": "tools/image_model_policy.py",
@@ -7477,7 +7477,7 @@
     },
     {
       "path": "tools/tests/test_action_coverage.py",
-      "sha256": "5a2044432cff5d907af7f1c1bf564e2d33d215466b211539bc4a6e122ba0ad69"
+      "sha256": "d3079cd5e0013b72f6e20bf340d232e72b5fd9dc5aefce538e2f2832122033b7"
     },
     {
       "path": "tools/tests/test_action_kinds_likeness.py",
@@ -8749,7 +8749,7 @@
     },
     {
       "path": "tools/tests/test_h3_movement_exchange.py",
-      "sha256": "e4071e05317cfda37e04737e653a43729b7bf42cd1079537c750215ba2318d7b"
+      "sha256": "f452af44f1988f619a13646207f3c087317c173e7a5a52a4bd296b766f4fe900"
     },
     {
       "path": "tools/tests/test_h3_native_audio_whitelist_gate.py",
@@ -9102,6 +9102,10 @@
     {
       "path": "tools/tests/test_llm_spend_accounting.py",
       "sha256": "cd187e500c8ddd2d864245e03a7d72186d7524014e6e05032aee1529aca65f1a"
+    },
+    {
+      "path": "tools/tests/test_location_still_first.py",
+      "sha256": "dc23b0af9f9e0f2ebd5c08797e924c96436a3f9bc98269cbad043bc191173708"
     },
     {
       "path": "tools/tests/test_locked_dialogue_camera_policy.py",
@@ -10121,7 +10125,7 @@
     },
     {
       "path": "tools/tests/test_script_length_check.py",
-      "sha256": "287174c9451a8eb596f9453bb8b261700806e0b3a7e06cbcd21df4f49233af27"
+      "sha256": "076dc1bf4eb6d90b669740379fe3c6a11a897f37cf8cf958260f31de0973657f"
     },
     {
       "path": "tools/tests/test_script_readiness_gate.py",

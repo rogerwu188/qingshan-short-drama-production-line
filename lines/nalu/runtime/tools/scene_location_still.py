@@ -173,6 +173,84 @@ def plan(editorial: dict[str, Any], keyframe_dir: Path, *, episode: str, runtime
     return out
 
 
+#: a still made from text before any keyframe of its location exists (owner 2026-12-09, Mac line L03 E02)
+SOURCE_TEXT = "TEXT_BEFORE_KEYFRAMES"
+
+
+def plan_first(editorial: dict[str, Any], keyframe_dir: Path, *, episode: str, runtime_root: Path | str,
+               library: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """LOCATION_STILL_FIRST (owner 2026-12-09, Mac line L03 E02): the locations whose still must exist BEFORE the
+    keyframe batch -- no LOCKED plate, no READY still in the series, and no keyframe on disk for any of its shots yet
+    (one that has a keyframe goes the image-to-image :func:`plan` path).  On a first S5 run the keyframes of one batch
+    cannot see each other, so each re-invented the room (red-black club room, grey office, bar, EXIT room); a
+    text-made people-free still of the place, made first, is the scene slot of every keyframe and every H3 unit.
+    The row carries the scene's own words (place, light, palette, the scene's first-frame state, its fixed set
+    pieces); ``source_keyframe`` is empty (Txt2Img).  Pure apart from reading files."""
+    by_location: dict[str, dict[str, Any]] = {}
+    for shot in editorial.get("shots") or []:
+        if not isinstance(shot, dict):
+            continue
+        spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
+        location = str(((spec.get("space") or {}) if isinstance(spec.get("space"), dict) else {}).get("location") or "")
+        if not location or location.upper() in {"UNKNOWN_LOCATION", "UNSPECIFIED"}:
+            continue
+        row = by_location.setdefault(location, {"location_id": location, "scene_ids": [], "specs": [],
+                                                "has_keyframe": False, "first_shot_id": str(shot.get("shot_id") or "")})
+        scene = str(shot.get("scene_id") or "")
+        if scene and scene not in row["scene_ids"]:
+            row["scene_ids"].append(scene)
+        row["specs"].append(spec)
+        if _sll._latest_keyframe(Path(keyframe_dir), str(shot.get("shot_id") or "")) is not None:
+            row["has_keyframe"] = True
+    out = []
+    for location, row in by_location.items():
+        if row["has_keyframe"] or _locked_plate(library or {}, location) or \
+                registered_still(location, episode=episode, runtime_root=runtime_root):
+            continue
+        spec = row["specs"][0]
+        out.append({"location_id": location, "scene_ids": row["scene_ids"], "source": SOURCE_TEXT,
+                    "source_shot_id": row["first_shot_id"], "source_keyframe": "", "source_keyframe_sha256": "",
+                    "location_words": _location_words(spec), "place_zh": _place_zh(row["specs"]),
+                    **({"plate_en": _plate_en(editorial, row["scene_ids"])} if _plate_en(editorial, row["scene_ids"])
+                       else {})})
+    return out
+
+
+def _place_zh(specs: list[dict[str, Any]]) -> str:
+    """The scene's own words for its place (no person, no action): light, palette, time / weather, the first-frame
+    state of the room and its atmosphere -- what a keyframe of the scene would say about the room."""
+    spec = specs[0] if specs else {}
+    state = spec.get("scene_state") if isinstance(spec.get("scene_state"), dict) else {}
+    design = spec.get("visual_design") if isinstance(spec.get("visual_design"), dict) else {}
+    life = state.get("ambient_life") if isinstance(state.get("ambient_life"), dict) else {}
+    parts = []
+    for label, value in (("时间", state.get("time")), ("天气", state.get("weather")), ("光线", state.get("lighting")),
+                         ("主色", state.get("palette")), ("房间起始状态", life.get("first_frame_state")),
+                         ("空气与质感", design.get("atmosphere"))):
+        text = str(value or "").strip()
+        if text and text.lower() not in {"none", "null", "unspecified"}:
+            parts.append(f"{label}：{text}")
+    detail = design.get("material_detail")
+    if isinstance(detail, list) and detail:
+        parts.append("材质细节：" + "、".join(str(x) for x in detail[:6] if str(x).strip()))
+    return "；".join(parts)
+
+
+def first_still_prompt(row: dict[str, Any], *, anime: bool = False) -> str:
+    """The Txt2Img prompt of a still made before any keyframe: the place in the series' look, eye-level, empty."""
+    place = row.get("location_words") or row.get("location_id") or "the place"
+    style = (_render_style.LOCATION_OUTPUT_ZH if anime else
+             "Photographic live-action film still, real materials and real light, natural colour grade.")
+    return ("An empty location plate for a vertical short drama: one wide eye-level view of the " + str(place)
+            + " showing the whole room -- its walls, floor, doors and windows, fixed furniture and set dressing, "
+            "its light sources and time of day -- from a normal standing camera height." 
+            + (f" Scene facts: {row['place_zh']}." if row.get("place_zh") else "")
+            + (f" {row['plate_en']}" if row.get("plate_en") else "")
+            + " " + style
+            + " No people, no figures, no hands or body parts, no reflections of people, no text, letters, captions,"
+            " signs with words or logos; not a map, floor plan, diagram or drawing with lines or labels.")
+
+
 def _location_words(spec: dict[str, Any]) -> str:
     try:
         engine = Path(os.environ.get("QINGSHAN_ENGINE_ROOT") or Path(__file__).resolve().parents[4])
@@ -274,12 +352,17 @@ def generate_one(row: dict[str, Any], registry: dict[str, Any], *, client: Any, 
     ``aspect_ratio`` (2026-12-02): the frame requested and landed; default the episode's recorded aspect (9:16 unless
     the series is landscape)."""
     aspect = _render_style.frame_aspect(aspect_ratio or _render_style.episode_aspect(episode))
-    refs = [Path(str(r)) for r in reference_paths] if reference_paths else [Path(row["source_keyframe"])]
-    ref_shas = ([row["source_keyframe_sha256"]] if not reference_paths
-                else [sha256_file(r) for r in refs])
+    if not reference_paths and not row.get("source_keyframe"):
+        refs, ref_shas = [], []  # LOCATION_STILL_FIRST: Txt2Img, made before any keyframe of the place
+    else:
+        refs = [Path(str(r)) for r in reference_paths] if reference_paths else [Path(row["source_keyframe"])]
+        ref_shas = ([row["source_keyframe_sha256"]] if not reference_paths
+                    else [sha256_file(r) for r in refs])
     location = row["location_id"]
     entry = registry.setdefault("locations", {}).setdefault(location, {"attempts": []})
     entry.update({k: row[k] for k in ("scene_ids", "source_shot_id", "source_keyframe", "source_keyframe_sha256")})
+    if row.get("source"):
+        entry["source"] = row["source"]
     out_path = Path(out_path) if out_path is not None else out_dir / f"{episode}_{safe_key(location)}_LOCATION_STILL.png"
     attempts = entry["attempts"]
     if attempts:
@@ -507,7 +590,8 @@ def generate_angles(rows: list[dict[str, Any]], registry: dict[str, Any], *, cli
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("command", choices=("plan", "generate", "angles-plan", "angles"))
+    parser.add_argument("command", choices=("plan", "generate", "angles-plan", "angles", "plan-first",
+                                            "generate-first"))
     parser.add_argument("--episode", required=True)
     parser.add_argument("--editorial", required=True)
     parser.add_argument("--keyframe-dir", required=True)
@@ -544,11 +628,12 @@ def main(argv: list[str] | None = None) -> int:
         return 3 if any(r.get("status") == "RESPONSE_LOST" for r in results) else 0
     pending = [loc for loc, row in (registry.get("locations") or {}).items()
                if isinstance(row, dict) and row.get("status") in {"SUBMITTING", "SUBMITTED"}]
-    rows = plan(editorial, Path(args.keyframe_dir), episode=args.episode, runtime_root=args.runtime_root,
-                library=library)
+    first = args.command in ("plan-first", "generate-first")
+    rows = (plan_first if first else plan)(editorial, Path(args.keyframe_dir), episode=args.episode,
+                                           runtime_root=args.runtime_root, library=library)
     rows = [r for r in rows if r["location_id"] not in pending][:max(0, args.max)] + \
         [r for r in rows if r["location_id"] in pending]
-    if args.command == "plan":
+    if args.command in ("plan", "plan-first"):
         print(json.dumps({"schema": SCHEMA, "status": "PLANNED", "episode": args.episode, "rows": rows,
                           "images": len(rows)}, ensure_ascii=False))  # one line: Ctx.qa_json reads the tail
         return 0
@@ -560,8 +645,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     out_dir = stills_dir(args.runtime_root, args.episode)
     out_dir.mkdir(parents=True, exist_ok=True)
+    anime = _render_style.is_anime(_render_style.resolve_runtime(args.episode, runtime_root=args.runtime_root)) \
+        if first else False
     results = [generate_one(row, registry, client=client, engine_root=engine, out_dir=out_dir, episode=args.episode,
-                            wait_seconds=args.wait_seconds, save=lambda: atomic_json(reg_path, registry))
+                            wait_seconds=args.wait_seconds, save=lambda: atomic_json(reg_path, registry),
+                            prompt=first_still_prompt(row, anime=anime) if row.get("source") == SOURCE_TEXT else None)
                for row in rows]
     registry["updated_at"] = utc_now()
     atomic_json(reg_path, registry)
