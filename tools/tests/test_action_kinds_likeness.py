@@ -230,6 +230,13 @@ class SplitBeatAntecedentTest(unittest.TestCase):
         self.assertEqual(spc.lead_pronoun_antecedent("她一手撑住桌沿。", "CHAR-A", cast), "她一手撑住桌沿。")
         self.assertEqual(spc.lead_pronoun_antecedent("他们冲进来。", "CHAR-A", cast), "他们冲进来。")
         self.assertEqual(spc.lead_pronoun_antecedent("他整个人倒下。", "", cast), "他整个人倒下。")
+        cast2 = spc.Cast([{"id": "CHAR-S", "name": "Santos", "gender": "男"}, {"id": "CHAR-D", "name": "Diego", "gender": "男"},
+                          {"id": "CHAR-C", "name": "Crusher", "gender": "男"}, {"id": "CHAR-R", "name": "Raul", "gender": "男"}])
+        self.assertEqual(spc.lead_pronoun_antecedent("Santos 起身扣住他的左臂把他抡回来摔进椅子", "CHAR-D", cast2),
+                         "Santos 起身扣住Diego的左臂把Diego抡回来摔进椅子")
+        self.assertEqual(spc.lead_pronoun_antecedent("Raul 扣住 Crusher 的后颈把他往前推", "CHAR-D", cast2),
+                         "Raul 扣住 Crusher 的后颈把他往前推")  # 他 is Crusher, named in the beat
+        self.assertEqual(spc.lead_pronoun_antecedent("Santos 看着他", "CHAR-D", cast2), "Santos 看着他")  # no contact verb
 
 
 if __name__ == "__main__":

@@ -1253,12 +1253,26 @@ def lead_pronoun_antecedent(beat: str, prev_subject: str, cast: Cast) -> str:
     """A split beat that opens on 他 / 她 the paragraph left ambiguous is the previous beat's actor when the gender
     fits (Mac line L03 E02 2026-12-08: 「Alessandro 扑上来把她横推到长桌边，枪响，子弹打进他右侧肋下，他整个人被带得撞上墙」
     -- the beat 「他整个人被带得撞上墙」 fell back to the paragraph's first name, Diego).  Unchanged otherwise."""
-    m = re.match(r"^([他她])(?![们人])", beat or "")
-    if not m or not prev_subject:
+    if not prev_subject or not cast.name(prev_subject):
         return beat
     gender = _clean((cast.rows.get(prev_subject) or {}).get("gender"))
-    fits = _GENDER_MALE.match(gender) if m.group(1) == "他" else _GENDER_FEMALE.match(gender)
-    return cast.name(prev_subject) + beat[1:] if fits and cast.name(prev_subject) else beat
+    pronoun = "他" if _GENDER_MALE.match(gender) else "她" if _GENDER_FEMALE.match(gender) else ""
+    if not pronoun:
+        return beat
+    if re.match(rf"^{pronoun}(?![们人])", beat or ""):
+        return cast.name(prev_subject) + beat[1:]
+    # the object of a contact move by ANOTHER named actor is never that actor (「Santos 起身扣住他的左臂把他抡回来」 after
+    # 「Diego 从椅子上弹起来往门口冲」: 他 = Diego) -> the previous beat's actor
+    hit = cast.prefix(beat)
+    same_gender = [c for c in cast.mentions(beat) if c != (hit or [""])[0] and _clean(
+        (cast.rows.get(c) or {}).get("gender")) == gender]
+    if hit and hit[0] != prev_subject and not same_gender:  # 「扣住 Crusher 的后颈把他」: 他 is the one named
+        beat = _OBJECT_PRONOUN[pronoun].sub(cast.name(prev_subject), beat)
+    return beat
+
+
+_OBJECT_VERB = r"(?<=[住把推踢踹抡摔拖扳撞砸刺砍拍拽拧捅揪扣抓攥勒掐压])"
+_OBJECT_PRONOUN = {p: re.compile(_OBJECT_VERB + p + r"(?![们人])") for p in ("他", "她")}
 
 
 #: the structure gate's hook window and the state changes it reads as a shock (script_structure_contract_gate)
