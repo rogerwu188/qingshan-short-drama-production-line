@@ -1,0 +1,108 @@
+{
+ "source": "Mac line L02 E02 E02_GROUPED_SEEDANCE_MANIFEST_V1.json unit E02-VU-002 (production SCENE_CHUNK unit: the 11 s five-shot unit the A/B replaced)",
+ "unit": {
+  "unit_id": "E02-VU-002",
+  "episode": "E02",
+  "model": "MiniMax-H3",
+  "dialogue_language": "zh",
+  "craft_profile": "BILI_V1",
+  "h3_unit_model": "SCENE_CHUNK",
+  "character_entities": [
+   {
+    "character_id": "CHAR-SUCHANGJIN",
+    "canonical_name": "苏长今",
+    "english_name": "Su Changjin",
+    "gender": "女",
+    "apparent_age_range": "18"
+   },
+   {
+    "character_id": "CHAR-LUJINGYE",
+    "canonical_name": "陆惊野",
+    "english_name": "Lu Jingye",
+    "gender": "男",
+    "apparent_age_range": "21"
+   }
+  ],
+  "reference_images": [
+   {
+    "role": "PREVIOUS_UNIT_REAL_FINAL_FRAME",
+    "path": "E02-VU-001.png"
+   },
+   {
+    "role": "CHARACTER_IDENTITY_REFERENCE",
+    "entity_id": "CHAR-SUCHANGJIN",
+    "provider_entity_label": "Su Changjin",
+    "path": "E01_CHAR-SUCHANGJIN__MULTIVIEW_REFERENCE_SHEET_tsk_mxe35026_48324bd1468852a0a11ce9f9.png"
+   },
+   {
+    "role": "CHARACTER_IDENTITY_REFERENCE",
+    "entity_id": "CHAR-LUJINGYE",
+    "provider_entity_label": "Lu Jingye",
+    "path": "E01_CHAR-LUJINGYE__MULTIVIEW_REFERENCE_SHEET_tsk_mxe35036_36a84101757d84d97d43c7b9.png"
+   },
+   {
+    "role": "SCENE_LOCATION_REFERENCE",
+    "path": "GSM-NALU-YIGUAN-WEST-WALL_V1.png"
+   }
+  ],
+  "provider_scope_projection": {
+   "reference_identity_bindings": [
+    {
+     "reference_index": 2,
+     "entity_id": "CHAR-SUCHANGJIN",
+     "provider_entity_label": "Su Changjin",
+     "role": "CHARACTER_IDENTITY_REFERENCE",
+     "binding_role": "IDENTITY",
+     "exclusive_identity_owner": true,
+     "may_define_identity": true
+    },
+    {
+     "reference_index": 3,
+     "entity_id": "CHAR-LUJINGYE",
+     "provider_entity_label": "Lu Jingye",
+     "role": "CHARACTER_IDENTITY_REFERENCE",
+     "binding_role": "IDENTITY",
+     "exclusive_identity_owner": true,
+     "may_define_identity": true
+    }
+   ]
+  },
+  "h3_provider_english_contract": {
+   "identity_prop_fact": "Su Changjin and Lu Jingye; use the supplied references to fix their identities, clothing, setting, and ownership of props.",
+   "space_weather_fact": "The same Yiguan west-wall breach throughout these five shots; clear night, in black and cool bluestone gray.",
+   "sounds": {
+    "ambience": [
+     "A torch hisses as it goes out; weapons strike wall bricks with sharp clicks; footsteps sound beyond the wall."
+    ],
+    "foley": [
+     "Shot E02-S01-06 only: close, real clothing and fan-on-sword contact sounds as the handle drives the blade down and Su Changjin bends back.",
+     "Shot E02-S01-07 only: close, real hand-on-stone, clothing, step, fan, and sword sounds as both climb the steps.",
+     "Shot E02-S01-08 only: close clothing and sword movement sounds from Lu Jingye's downward chop.",
+     "Shot E02-S01-09 only: close, real fan-opening and fan-on-blade contact sounds.",
+     "Shot E02-S01-10 only: close, real clothing, sword-on-fan pressure, and sparks falling along the fan ribs."
+    ],
+    "action_sound": [
+     "Shot E02-S01-06 only: emphasize once the fan handle pressing the sword spine; NONE_WHOLE_EPISODE.",
+     "Shot E02-S01-07 only: emphasize once Su Changjin's hand contacting the step edge; NONE_WHOLE_EPISODE.",
+     "Shot E02-S01-08 only: emphasize the sound actually made by the downward sword movement; NONE_WHOLE_EPISODE.",
+     "Shot E02-S01-09 only: emphasize once the opened fan meeting the blade; NONE_WHOLE_EPISODE.",
+     "Shot E02-S01-10 only: emphasize once the blade bearing against the fan while sparks fall; NONE_WHOLE_EPISODE."
+    ]
+   },
+   "director_v2": {
+    "subjects": {
+     "CHAR-SUCHANGJIN": {
+      "appearance": "Long narrow face, lean jaw, long brows reaching her temples, slightly upturned outer eye corners, thin lips, and a slim, straight build; a woman disguised as a man.",
+      "wardrobe": "Black night-travel clothes with close-fitting sleeves and trouser legs, black boots, and a silver-and-black fanged ghost mask; a thin knot behind her head secures her hairband."
+     },
+     "CHAR-LUJINGYE": {
+      "appearance": "Long face, high nose, low brow ridge, narrow eyes, thin lips, and broad shoulders; he stands rigidly upright.",
+      "wardrobe": "Black martial robe, narrow waist belt, black wrist guards, and black boots."
+     }
+    },
+    "setting": "Yiguan west wall: the courtyard stone steps rise beside the breach, with the wall's northern depth behind them. At the third watch, moonlight, an eaves lantern, and a fallen torch light the clear night from upper frame left; sparks and weapon reflections are the only bright highlights."
+   },
+   "schema": "qingshan.h3_provider_english_contract.v1_source_sha_bound"
+  }
+ }
+}

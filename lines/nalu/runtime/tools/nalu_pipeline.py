@@ -295,11 +295,12 @@ def image_provider_info() -> dict[str, str]:
     return _image_client().resolve_image_provider(config_path=CONFIG_PATH)
 
 
-def image_batch_credits(ctx: "Ctx", images: int) -> int:
-    """Planned credits for ``images`` image tasks: HopsAPI gpt-image-2 at the configurable per-image
-    rate, batch rounded up (default 1.2); Giggle at the cost plan's image_credits_per_task (11)."""
+def image_batch_credits(ctx: "Ctx", images: int, references: list[int] | None = None) -> int:
+    """Planned credits for ``images`` image tasks: HopsAPI gpt-image-2 priced by each task's reference count
+    (IMAGE_PRICE_BY_REFERENCES_V1: 0.85 + 0.85 per reference; one reference when unknown; a flat configured rate
+    wins), batch rounded up; Giggle at the cost plan's image_credits_per_task (11)."""
     if image_provider_info()["provider"] == "hopsapi":
-        return _image_client().estimated_batch_credits(images, config_path=CONFIG_PATH)
+        return _image_client().estimated_batch_credits(images, config_path=CONFIG_PATH, references=references)
     cost_plan = getattr(ctx, "cost_plan", None) or {}
     per = int(((cost_plan.get("price_basis") or {}).get("image_credits_per_task")) or 11)
     return max(0, int(images or 0)) * per
@@ -6422,6 +6423,12 @@ def s5_keyframes_to_post(ctx: Ctx, q1_index: Path) -> tuple[list[str], list[str]
     return keyframe_needs_post(ctx, index)
 
 
+def s5_reference_counts(tasks: list[dict[str, Any]], keys: list[str]) -> list[int]:
+    """The reference-image count of each keyframe task about to be POSTed (the image price follows it)."""
+    by_key = {str(t.get("task_key") or ""): t for t in tasks or [] if isinstance(t, dict)}
+    return [len((by_key.get(str(k)) or {}).get("reference_images") or []) or 1 for k in keys or []]
+
+
 def s5_unlocked_identity_assets(tasks: list[dict[str, Any]], needs_post: list[str]) -> list[str]:
     """Identity / prop assets a keyframe that still needs a POST binds, but the asset library has not locked.
 
@@ -6665,10 +6672,10 @@ def stage_s5(ctx: Ctx) -> StageResult:
     if res.details["image_provider"]["provider"] == "hopsapi":
         # HopsAPI gpt-image-2 (owner 2026-10-30): exactly the images this run will POST, at the
         # configurable per-image planning rate, rounded up.  The cost plan's figure is Giggle-priced.
-        planned = image_batch_credits(ctx, len(needs_post))
+        planned = image_batch_credits(ctx, len(needs_post), s5_reference_counts(tasks, needs_post))
     elif keyframes_done and needs_post:
         # a partial redo plans only the images it will POST, not the whole-episode default estimate
-        planned = min(planned, image_batch_credits(ctx, len(needs_post)))
+        planned = min(planned, image_batch_credits(ctx, len(needs_post), s5_reference_counts(tasks, needs_post)))
     if not needs_post:
         # Nothing to generate.  Do not materialise authority, do not POST, do not harvest — go
         # straight to the Q1 admission tail, which is what decides whether S5 is done.

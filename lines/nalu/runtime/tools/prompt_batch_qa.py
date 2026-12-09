@@ -85,6 +85,18 @@ H3_OFFICIAL_REQUIRED = ("subject_definitions:\n", "summary:\n", "retention_analy
 H3_OFFICIAL_SECTION = {"任务": "summary", "时间轴": "detailed_description", "摄影": "detailed_description",
                        "声音": "overall_soundscape", "锚点": "subject_definitions", "限制": "retention_analysis"}
 OFFICIAL_IDENTITY_LINE = r"^<Subject \d+> is "
+#: MOVEMENT_EXCHANGE_V1 prompt parts (tools/h3_scene_chunk.render_exchange) and the SCENE_CHUNK caps
+EXCHANGE_REQUIRED = ("starting on <Picture 1>", "\nSetting: ", "\nSound: ")
+_CHUNK_MAX_PEOPLE = 3
+_CHUNK_MAX_PICTURES = 5
+
+
+def is_movement_exchange(unit: dict, text: str) -> bool:
+    """A MOVEMENT_EXCHANGE_V1 unit / prompt (second line opens the one continuous shot on <Picture 1>)."""
+    if ((unit or {}).get("scene_chunk") or {}).get("movement_exchange"):
+        return True
+    lines = str(text or "").split("\n")
+    return len(lines) > 1 and lines[1].startswith("One continuous ") and "starting on <Picture 1>" in lines[1]
 
 
 def is_h3_official(text: str) -> bool:
@@ -524,7 +536,10 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
         # names are checked through that contract, not by substring.
         vp_is_v2 = is_h3_director_v2(vp_text)
         vp_is_official = is_h3_official(vp_text)
-        vp_is_h3 = vp_is_v2 or vp_text.startswith("subject_definitions:") or "summary: [reference generation" in vp_text
+        # MOVEMENT_EXCHANGE_V1: the ~4 s single-exchange prompt (five lines, no sections)
+        vp_is_exchange = is_movement_exchange(unit, vp_text)
+        vp_is_h3 = vp_is_v2 or vp_is_exchange or vp_text.startswith("subject_definitions:") or \
+            "summary: [reference generation" in vp_text
         for sid in unit_shots:
             s = shots[sid]
             if not vp_is_h3:
@@ -556,18 +571,29 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
                 outside = outside.replace(_phrase, "")
             cjk = re.findall(r"[\u3400-\u9fff\u3041-\u3096\u30a1-\u30fa\uac00-\ud7a3]", outside)
             chk("vp_h3_no_cjk_outside_dialogue", not cjk, "".join(cjk[:10]))
-            chk("vp_h3_identity_references", ("<Picture 1>" if vp_is_official else "@Image1") in vp_text, "")
-            identity_lines = (OFFICIAL_IDENTITY_LINE if vp_is_official else V2_IDENTITY_LINE if vp_is_v2
+            chk("vp_h3_identity_references", ("<Picture 1>" if (vp_is_official or vp_is_exchange) else "@Image1")
+                in vp_text, "")
+            identity_lines = (r"\(face from <Picture \d+>\)" if vp_is_exchange else OFFICIAL_IDENTITY_LINE
+                              if vp_is_official else V2_IDENTITY_LINE if vp_is_v2
                               else r"^@Image\d+: exclusive identity of ")
-            chk("vp_h3_cast_count", len(re.findall(identity_lines, vp_text, flags=re.M)) >= len(
-                [n for n in vp_cast if n]) or "SUBJECT_1" in vp_text, f"{len(vp_cast)} cast")
+            # FACE_CAP_V1 (Mac line L03 E02 VU-001: six people, seven pictures, PASS): a SCENE_CHUNK call names at
+            # most 3 faces (the rest are background) and sends at most 5 pictures -- the count is checked both ways
+            chunked = bool(unit.get("scene_chunk")) or vp_is_exchange
+            cast_n = len([n for n in vp_cast if n])
+            expected = min(cast_n, _CHUNK_MAX_PEOPLE) if chunked else cast_n
+            faced = len(re.findall(identity_lines, vp_text, flags=re.M))
+            pictures = {int(n) for n in re.findall(r"<Picture (\d+)>", vp_text)}
+            over = chunked and (faced > _CHUNK_MAX_PEOPLE or max(pictures or {0}) > _CHUNK_MAX_PICTURES)
+            chk("vp_h3_cast_count", not over and (faced >= expected or "SUBJECT_1" in vp_text),
+                f"{cast_n} cast, {faced} faces, {max(pictures or {0})} pictures")
         else:
             for name in vp_cast:
                 chk(f"vp_cast_named:{name}", name in vp_text, "")
         chk("vp_duration_declared", str(int(round(unit["duration_seconds"]))) in vp_text or f"{unit['duration_seconds']}" in vp_text, str(unit["duration_seconds"]))
         h3_sections = ("subject_definitions:", "summary:", "detailed_description:", "camera:",
                        "overall_soundscape:", "negative_constraints:")
-        chk("vp_required_sections", all(h in vp_text for h in (H3_OFFICIAL_REQUIRED if vp_is_official else H3_V2_REQUIRED if vp_is_v2 else h3_sections if vp_is_h3 else (
+        chk("vp_required_sections", all(h in vp_text for h in (EXCHANGE_REQUIRED if vp_is_exchange else
+                                                                H3_OFFICIAL_REQUIRED if vp_is_official else H3_V2_REQUIRED if vp_is_v2 else h3_sections if vp_is_h3 else (
             "【任务】", "【锚点】", "【时间轴】", "【摄影】", "【声音】", "【限制】"))), "")
         chk("vp_rune_limit", len(vp_text) <= 10000, str(len(vp_text)))
         # LOCKED_DIALOGUE_CAMERA_V1 (Roger 2026-10-30, E12 item 2 + K138): camera and silent-beat lints, only

@@ -111,7 +111,9 @@ def _locked_plate(library: dict[str, Any], location_id: str) -> bool:
          and location_id in {str(r.get(k) or "") for k in ("location_id", "contract_asset_id", "entity_id")}), {})
     if not isinstance(row, dict) or row.get("status") != "LOCKED" or (row.get("qa") or {}).get("status") != "PASS":
         return False
-    return any(isinstance(a, dict) and Path(str(a.get("path") or "")).is_file() for a in row.get("artifacts") or [])
+    # a row locked on the top-down topology diagram (library_lock_non_plate) is no plate: the location still is made
+    return any(isinstance(a, dict) and Path(str(a.get("path") or "")).is_file() and not _sll.is_topology_diagram(a)
+               for a in row.get("artifacts") or [])
 
 
 def plan(editorial: dict[str, Any], keyframe_dir: Path, *, episode: str, runtime_root: Path | str,

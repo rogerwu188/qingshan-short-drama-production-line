@@ -1,0 +1,161 @@
+# E02 cast / props / locations (light YAML, SCREENPLAY_V1)
+episode: E02
+title: Showdown
+project_id: NALU-MAFIAQUEEN
+dialogue_language: en
+character_reference_sheet: "NONE"
+protagonist_ids: [CHAR-GRAZIANA]
+cast:
+  - id: CHAR-GRAZIANA
+    name: Graziana Nero
+    short_names: [Graziana, Gracie]
+    english_name: Graziana Nero
+    gender: 女
+    age: 25
+    appearance: 长脸、高颧骨、深色杏眼、上挑眼线、正红唇，深棕长发扎高马尾带前额卷
+    wardrobe: 红色皮质紧身胸衣上衣带蕾丝边、黑色高腰阔腿长裤、四寸黑色细跟尖头高跟鞋、红宝石扣飞刀腰带、左小腿枪套
+    voice: Graziana Nero
+  - id: CHAR-ALESSANDRO
+    name: Alessandro Bruciere
+    short_names: [Alessandro, Sandro]
+    english_name: Alessandro Bruciere
+    gender: 男
+    age: 27
+    appearance: 方下颌、深眼窝、浓眉、鼻梁有旧伤、短黑发向后梳，肩背宽
+    wardrobe: 黑色西装外套不系扣、深灰衬衫上两颗扣子开着、黄铜门钥匙挂在腰上
+    voice: Alessandro Bruciere
+  - id: CHAR-GUNNAR
+    name: Gunnar
+    english_name: Gunnar
+    gender: 男
+    age: 41
+    appearance: 宽方脸、剃青的头皮、灰白短须、眉骨上一道旧疤、脖子粗
+    wardrobe: 黑色皮背心、深灰长袖、右手皮手套、手腕上钢表
+    voice: Gunnar
+  - id: CHAR-CRUSHER
+    name: Crusher
+    english_name: Crusher
+    gender: 男
+    age: 36
+    appearance: 方脸、下颌宽、鼻梁塌过、光头、脖子和手背有纹身，体格厚重
+    wardrobe: 黑色皮背心、帆布斜挎袋、指节缠布
+    voice: Crusher
+  - id: CHAR-RAUL
+    name: Raul
+    english_name: Raul
+    gender: 男
+    age: 33
+    appearance: 长方脸、浓黑眉、下颌线硬、深色短发贴头皮，肩宽
+    wardrobe: 黑色战术夹克、深灰长裤、钢表戴在左手
+    voice: Raul
+  - id: CHAR-DIEGO
+    name: Diego Herrera
+    short_names: [Diego]
+    english_name: Diego Herrera
+    gender: 男
+    age: 34
+    appearance: 窄长脸、深色卷发贴额、薄唇、下颌有一小撮胡，瘦高
+    wardrobe: 深酒红丝质衬衫、金链、黑色西装裤、深红丝质领带
+    voice: Diego Herrera
+  - id: CHAR-SANTOS
+    name: Javier Santos
+    short_names: [Santos]
+    english_name: Javier Santos
+    gender: 男
+    age: 44
+    appearance: 国字脸、深肤色、浓眉、鬓角花白、短须修得很齐，身形敦实
+    wardrobe: 深藏青西装三件套、白衬衫、银质打火机
+    voice: Javier Santos
+props:
+  - id: PROP-KNIFE
+    name: knife
+    aliases: [throwing knife, blade]
+    owner: CHAR-GRAZIANA
+    hand: 腰带
+    description: 细长飞刀，刀柄镶红宝石扣，刀身窄
+  - id: PROP-GRAZ-GUN
+    name: graz_gun
+    aliases: [pistol]
+    owner: CHAR-GRAZIANA
+    hand: 左小腿
+    description: 紧凑型黑色手枪
+  - id: PROP-CRUSHER-GUN
+    name: crusher_gun
+    aliases: [pistol]
+    owner: CHAR-CRUSHER
+    hand: 右手
+    description: 黑色半自动手枪，握把缠着黑胶带
+  - id: PROP-HANDOFF-GUN
+    name: handoff_gun
+    aliases: [pistol]
+    owner: CHAR-GUNNAR
+    hand: 右手
+    description: 黑色半自动手枪，枪身有磨损
+locations:
+  - id: LOC-CLUB-CONFERENCE
+    name: Conference room
+    time: night
+    weather: indoor
+    light: 顶上冷白灯，黑色漆面长桌反光，没有窗
+    set_pieces: [黑色漆面长桌, 两排黑皮椅, 靠墙的酒柜, 墙上的挂钟]
+    ambience: 隔音墙里的低嗡声，酒瓶放上桌的轻响
+    axis: 长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾
+    description: soundproofed conference room inside Club O'Connell's, interior, one long black lacquer table, cold white overheads, no windows
+    description_en: soundproofed conference room inside Club O'Connell's, interior, one long black lacquer table, cold white overheads, no windows
+    ambient_life:
+      grade: B
+      motion_trend: 冷白灯下没有风，烟在桌面上一动不动
+      first_frame_state: 长桌中央已经摆好一份协议和一只酒瓶
+      reaction_progression: 门开时冷白光被走廊红光照进来一道
+ledger:
+  - id: L-KNIFE-SETUP
+    kind: SETUP
+    thread: 红宝石扣的飞刀
+    prop: knife
+    scene_id: E02-S01
+    anchor: out of her belt
+  - id: L-KNIFE-PAY
+    kind: PAYOFF
+    thread: 红宝石扣的飞刀
+    prop: knife
+    scene_id: E02-S01
+    anchor: back of his gun hand
+    pays_off: L-KNIFE-SETUP
+  - id: L-HANDOFF-SETUP
+    kind: SETUP
+    thread: 克鲁瑟甩过来的那把枪
+    prop: handoff_gun
+    scene_id: E02-S01
+    anchor: tossed across the table
+  - id: L-HANDOFF-PAY
+    kind: PAYOFF
+    thread: 克鲁瑟甩过来的那把枪
+    prop: handoff_gun
+    scene_id: E02-S01
+    anchor: under the liquor cabinet
+    pays_off: L-HANDOFF-SETUP
+  - id: L-KNIFE-BELT
+    kind: CALLBACK
+    thread: 飞刀腰带
+    prop: knife
+    scene_id: E02-S01
+    anchor: out of her belt
+    from_episode: E01
+  - id: L-SANDRO-CALLBACK
+    kind: CALLBACK
+    thread: 亚历山德罗的血
+    scene_id: E02-S01
+    anchor: cuore mio
+    from_episode: E01
+  - id: L-SANDRO-HOOK
+    kind: HOOK
+    thread: 亚历山德罗还能不能醒过来
+    scene_id: E02-S01
+    anchor: his eyes close
+source:
+  work: "The Mafia Queen Emerges"
+  author: "Marie Pratt"
+  source_file: /Users/stone/nalu_mac_lines/L03_en_mafia/runtime/sources/The Mafia Queen Emerges/as_delivered/ch0002.md
+  chapters: [2]
+  files:
+    - {chapter: 2, path: /Users/stone/nalu_mac_lines/L03_en_mafia/runtime/sources/The Mafia Queen Emerges/as_delivered/ch0002.md}

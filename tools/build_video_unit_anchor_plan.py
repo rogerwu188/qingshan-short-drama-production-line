@@ -117,7 +117,9 @@ def scene_chunk_boundary(boundary: dict[str, Any], previous_unit: dict[str, Any]
     chunk k > 1 is a HARD_CONTINUATION of chunk k-1 (opens pixel-exactly on its real last frame)."""
     out = deepcopy(boundary)
     # chunk 1, or a later chunk whose predecessor tail S6 rejected (IMPOSSIBLE_FRAME): its own ledger keyframe
-    first = (int(chunk.get("chunk_index") or 1) == 1 or previous_unit is None
+    # MOVEMENT_EXCHANGE_V1: an exchange after a dialogue / standing chunk opens on its own "moment before the move"
+    # keyframe (chunk.own_keyframe, h3_scene_chunk.plan_chunks)
+    first = (int(chunk.get("chunk_index") or 1) == 1 or bool(chunk.get("own_keyframe")) or previous_unit is None
              or unit.get("start_frame_source") == TAIL_REJECTED_START_FRAME_SOURCE)
     same_chain = previous_unit is not None and (previous_unit.get("scene_chunk") or {}).get("chain_id") == chunk.get(
         "chain_id")

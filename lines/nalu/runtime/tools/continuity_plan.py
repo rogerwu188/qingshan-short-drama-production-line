@@ -249,6 +249,19 @@ def where_in_posture(where: str, posture: str, value: str) -> str:
             return head[:m.start()] + word + head[m.end():]
     return value
 
+#: WHERE_FOLLOWS_MOVE_V1 (Mac line L03 E02, 2026-12-08: Crusher stayed "outside the door, stepping across the
+#: threshold" after he had come in; Alessandro stayed "seated behind her chair" after he slid down the wall): a 姿=
+#: value that itself puts the person somewhere new replaces the old position -- it is never glued onto it
+RELOCATES = re.compile(r"走进|进门|进来|闯进|跨进|踏进|走到|走向|走出|退到|退开|退至|来到|回到|坐到|离开|出门|"
+                       r"冲向|冲到|冲出|扑向|扑到|扑上|翻上|翻过|跃上|跳上|滚到|撞进|撞墙|撞上|撞在|贴着?墙|靠墙|墙根|"
+                       r"滑坐|滑到|滑倒|倒在|倒地|摔在|摔到|跌坐|跌到|压在|趴在|伏在|到地|上到|下到")
+
+
+def relocates(value: str) -> bool:
+    """The 姿= value names a new place (跨进门坎 / 撞墙滑坐 / 压在长桌面上), not only a posture."""
+    return bool(RELOCATES.search(str(value or "")))
+
+
 def declared_posture(value: str) -> str:
     """The posture a ``姿=`` value states: a posture word (站 / 坐着), else a posture-change verb (起身走到门边)."""
     found = posture_of(value)
@@ -741,7 +754,9 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                 if after and after != before:
                     changes[cid] = (before, after)
                     if old_posture and after != old_posture and presence_of(value) not in PRESENCE_GONE:
-                        moved[cid] = where_in_posture(old_where, after, last)
+                        moved[cid] = last if relocates(last) else where_in_posture(old_where, after, last)
+                elif relocates(last) and presence_of(value) not in PRESENCE_GONE:
+                    moved[cid] = last
                 continue
             declared = declared_posture(value)
             if (declared and old_posture and declared != old_posture and cid in start_people
@@ -766,6 +781,9 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                     not BARE_POSTURE.fullmatch(value) and declared_posture(value) and old_posture
                     and declared_posture(value) != old_posture):
                 moved[cid] = value
+            elif not BARE_POSTURE.fullmatch(value) and relocates(value) and value not in old_where \
+                    and presence_of(value) not in PRESENCE_GONE:
+                moved[cid] = value  # WHERE_FOLLOWS_MOVE_V1: the new place replaces the old one
             elif not BARE_POSTURE.fullmatch(value) and value not in old_where and "→" not in value \
                     and len([c for c in re.split(r"[，,；;]", old_where) if c.strip()]) >= 2:
                 # a new pose at the same place: keep the position clause, replace the stale pose clause
@@ -1463,7 +1481,7 @@ def ledger_own_start_units(units: list[dict[str, Any]], contract: dict[str, Any]
         ids = [str(x) for x in unit.get("editorial_shot_ids") or unit.get("shot_ids") or []]
         chunk = unit.get("scene_chunk") if str(unit.get("h3_unit_model") or "") == "SCENE_CHUNK" else None
         if chunk:  # SCENE_CHUNK: only a chain's first chunk opens on its own ledger keyframe
-            if int(chunk.get("chunk_index") or 1) == 1:
+            if int(chunk.get("chunk_index") or 1) == 1 or chunk.get("own_keyframe"):  # MOVEMENT_EXCHANGE_V1
                 out.add(str(unit.get("unit_id")))
             continue
         if ids and source.get(ids[0]) == "LEDGER_KEYFRAME":

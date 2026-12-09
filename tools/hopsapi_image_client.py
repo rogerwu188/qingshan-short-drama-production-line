@@ -86,9 +86,16 @@ MAX_IMAGES = 16
 QUALITIES = ("low", "medium", "high", "auto")
 DEFAULT_QUALITY = "high"
 OUTPUT_FORMAT = "png"
-#: planning price per image (high quality, with references): probe 0.97, rounded up with headroom.
-#: Override: env HOPSAPI_IMAGE_CREDITS_PER_IMAGE or qingshan.json generation.hopsapi_image_credits_per_image.
-DEFAULT_CREDITS_PER_IMAGE = Decimal("1.2")
+#: planning price per image when the reference count is unknown (one reference: an identity card / a still edit).
+#: Override (flat, every image): env HOPSAPI_IMAGE_CREDITS_PER_IMAGE or qingshan.json
+#: generation.hopsapi_image_credits_per_image.
+#: IMAGE_PRICE_BY_REFERENCES_V1 (H3 A/B 2026-12-08: keyframes settled 2.54-5.06 cr against the flat 1.2 plan; L02 E02's
+#: S5 keyframe with 9 references settled 8.5 / 8.66): gpt-image-2 high 1152x2048 bills the reference images as input.
+#: 316 settled fleet + Mac-line tasks (medians): 0 refs 0.85, 1 ref 1.63, 2 refs 2.05, 6 refs 5.96, 8 refs 7.76,
+#: 9 refs 8.56 -> BASE + PER_REFERENCE x references.
+IMAGE_BASE_CREDITS = Decimal("0.85")
+IMAGE_CREDITS_PER_REFERENCE = Decimal("0.85")
+DEFAULT_CREDITS_PER_IMAGE = IMAGE_BASE_CREDITS + IMAGE_CREDITS_PER_REFERENCE  # 1.7 (one reference)
 
 # provider size limits (gpt-image-2): edges multiple of 16, max edge 3840, long:short <= 3:1,
 # total pixels 655,360 .. 8,294,400 (= 3840x2160)
@@ -166,24 +173,43 @@ def image_quality(config_path: str | Path | None = None, environ: dict[str, str]
     return DEFAULT_QUALITY
 
 
-def credits_per_image(config_path: str | Path | None = None, environ: dict[str, str] | None = None) -> Decimal:
-    return hops._decimal_setting("HOPSAPI_IMAGE_CREDITS_PER_IMAGE", "hopsapi_image_credits_per_image",
-                                 DEFAULT_CREDITS_PER_IMAGE, config_path, environ)
+def _flat_override(config_path: str | Path | None, environ: dict[str, str] | None) -> Decimal | None:
+    env = os.environ if environ is None else environ
+    if str(env.get("HOPSAPI_IMAGE_CREDITS_PER_IMAGE") or "").strip() or \
+            str(hops._generation_config(config_path, env).get("hopsapi_image_credits_per_image") or "").strip():
+        return hops._decimal_setting("HOPSAPI_IMAGE_CREDITS_PER_IMAGE", "hopsapi_image_credits_per_image",
+                                     DEFAULT_CREDITS_PER_IMAGE, config_path, environ)
+    return None
+
+
+def credits_per_image(config_path: str | Path | None = None, environ: dict[str, str] | None = None,
+                      references: int | None = None) -> Decimal:
+    """Planning price of one image: the configured flat rate when one is set, else BASE + PER_REFERENCE x the
+    image's reference count (one reference when unknown)."""
+    flat = _flat_override(config_path, environ)
+    if flat is not None:
+        return flat
+    refs = 1 if references is None else max(0, int(references))
+    return IMAGE_BASE_CREDITS + IMAGE_CREDITS_PER_REFERENCE * refs
 
 
 def estimated_task_credits(*, config_path: str | Path | None = None,
-                           environ: dict[str, str] | None = None) -> float:
-    """Planning exposure of ONE image task (the configured rate, unrounded; the ledger sums these)."""
-    return float(credits_per_image(config_path, environ))
+                           environ: dict[str, str] | None = None, references: int | None = None) -> float:
+    """Planning exposure of ONE image task (unrounded; the ledger sums these)."""
+    return float(credits_per_image(config_path, environ, references))
 
 
 def estimated_batch_credits(images: int, *, config_path: str | Path | None = None,
-                            environ: dict[str, str] | None = None) -> int:
-    """Planning price for ``images`` image tasks: images x rate, rounded up (E09: 45 x 1.2 = 54)."""
+                            environ: dict[str, str] | None = None,
+                            references: list[int] | None = None) -> int:
+    """Planning price for ``images`` image tasks, rounded up.  ``references``: each task's reference count (the
+    S5 keyframes carry 6-9); a task without a count is priced at one reference."""
     count = max(0, int(images or 0))
     if not count:
         return 0
-    total = Decimal(count) * credits_per_image(config_path, environ)
+    refs = list(references or [])[:count]
+    total = sum((credits_per_image(config_path, environ, r) for r in refs), Decimal(0))
+    total += Decimal(count - len(refs)) * credits_per_image(config_path, environ)
     return int(total.to_integral_value(rounding=ROUND_CEILING))
 
 
@@ -403,7 +429,8 @@ def intent_fields(prepared: dict[str, Any], *, estimated_credits: float | None =
         "image_key": image_key_label(),
         "provider_task": payload["task"], "provider_model": MODEL,
         "provider_resolution": prepared["resolution"], "provider_quality": prepared["quality"],
-        "estimated_credits": estimated_task_credits() if estimated_credits is None else estimated_credits,
+        "estimated_credits": (estimated_task_credits(references=len(uploads)) if estimated_credits is None
+                              else estimated_credits),
         "sent_reference_sha256": [row["sha256"] for row in uploads],
         "sent_reference_mime_types": [row["mime_type"] for row in uploads],
         "uploaded_reference_urls": [row["url"] for row in uploads],

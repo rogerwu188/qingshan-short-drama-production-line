@@ -11,7 +11,9 @@ CAST_PROPS rows.  Before the fix:
 from __future__ import annotations
 
 import sys
+import os
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -91,7 +93,11 @@ class FightBeats(unittest.TestCase):
         duel = [s for s in beat_shots(self.out) if s["prompt_spec"]["action"]["action_beat"].get("line_no") == 48]
         self.assertEqual([s["prompt_spec"]["action"]["action_beat"]["index"] for s in duel], [1, 2, 3, 4])
         seconds = [hc.natural_shot_seconds(s, "zh") for s in duel]
-        self.assertEqual(seconds, [2.0, 3.0, 2.0, 2.5])  # 9.5 s of fighting, was one 2.5 s shot
+        # MOVEMENT_EXCHANGE_V1 (H3 A/B 2026-12-08): the four beats are two exchanges of 4 s each (8 s of fighting,
+        # was one 2.5 s shot); without the exchange mode each beat keeps its own ACTION_BEATS_V1 time
+        self.assertEqual(seconds, [2.0, 2.0, 2.0, 2.0])
+        with mock.patch.dict(os.environ, {hc.EXCHANGE_ENV: "off"}):
+            self.assertEqual([hc.natural_shot_seconds(s, "zh") for s in duel], [2.0, 3.0, 2.0, 2.5])
         # 他 / 她 are resolved, so every beat frames both fighters
         self.assertIn("陆惊野一把攥住苏长今持扇的手腕", duel[3]["prompt_spec"]["action"]["primary_action"])
         for shot in duel[1:]:
