@@ -6345,13 +6345,31 @@ def s5_keyframe_redo_revisions(ctx: Any, q1_index: Path) -> dict[str, Any]:
     out: dict[str, Any] = {}
     try:
         index = read_json(q1_index, {}) or {}
+        # ACCEPTED_KEYFRAME_NO_REVISION (Mac line L03 E03 S6, 2026-12-09): a still the line owner's default-terms
+        # order accepted is never re-rendered, so its prompt must keep the reviewed bytes.  The acceptance overlay
+        # used to run only later (s5_keyframes_to_post), so the accepted S01-03 got a correction block, its prompt
+        # sha moved and every later keyframe submit of the episode failed the whole-batch gate
+        # (MISSING_OR_STALE_ARTIFACT) until a full re-batch round.
+        if any(r.get("item_id") and not _q1_admitted(r) for r in index.get("results") or []):
+            try:
+                apply_line_owner_q1_acceptance(ctx, index, q1_index)
+            except Exception as exc:  # noqa: BLE001 - the overlay runs again before the submit
+                ctx.say(f"   S5 keyframe redo revisions: acceptance overlay {type(exc).__name__}: {str(exc)[:120]}")
+        path = ctx.p.preprod / "keyframe_redo_revisions.json"
+        data = read_json(path, {}) or {"schema": _rev.SCHEMA + ".keyframes", "shots": {}}
+        admitted_now = {str(r.get("item_id")): r.get("asset_sha256") for r in index.get("results") or []
+                        if r.get("item_id") and _q1_admitted(r)}
+        dropped = [shot for shot, rec in (data.get("shots") or {}).items()
+                   if shot in admitted_now and rec.get("image_sha256") == admitted_now[shot]]
+        for shot in dropped:  # the revision was for this very image, which is now admitted: no redo will come
+            data["shots"].pop(shot, None)
+        if dropped:
+            write_json(path, data)
         rejected = [r for r in index.get("results") or [] if r.get("item_id") and not _q1_admitted(r)]
         if not rejected:
             return out
         review = read_json(Path(str(index.get("review_file") or "")), {}) if index.get("review_file") else {}
         items = {str(i.get("item_id")): i for i in (review or {}).get("items") or [] if isinstance(i, dict)}
-        path = ctx.p.preprod / "keyframe_redo_revisions.json"
-        data = read_json(path, {}) or {"schema": _rev.SCHEMA + ".keyframes", "shots": {}}
         tasks = {str(t.get("shot_id") or ""): t for t in (read_json(ctx.p.keyframe_manifest, {}) or {}).get("tasks")
                  or []}
         for row in rejected:
