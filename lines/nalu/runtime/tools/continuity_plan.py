@@ -1345,13 +1345,20 @@ def gaze_targets(visible: list[str], *, speaker: str, listener: str, key_moment:
     return out
 
 
+#: EMPTY_PLACE_HAND_V1 (Mac line L01 E02 S01-12, 2026-12-09): 「云锦恒.右手（展开）」 is a person's hand, tracked by the
+#: prop's holder / hand -- listed as an empty place it said "云锦恒.右手（展开） is empty" next to "the fan is in 云锦恒's
+#: right hand".  A hand is never an empty set place (whose hands are empty is said by the hands sentence).
+_HAND_PLACE = re.compile(r"[.．](?:左手|右手|双手|两手|手)")
+
+
 def _snapshot(people: dict[str, dict[str, str]], props: dict[str, dict[str, str]], set_state: dict[str, str],
               gaze: dict[str, dict[str, str]], places: set[str]) -> dict[str, Any]:
     used = {state.get("place") for state in props.values() if state.get("place")}
     return {"people": {cid: {"where": state.get("where", ""), "posture": state.get("posture", ""),
                              **({"gaze": gaze[cid]} if cid in gaze else {})} for cid, state in people.items()},
             "props": {pid: {k: v for k, v in state.items() if v} for pid, state in props.items()},
-            "set": dict(set_state), "empty_places": sorted(p for p in places if p and p not in used)}
+            "set": dict(set_state), "empty_places": sorted(p for p in places if p and p not in used
+                                                           and not _HAND_PLACE.search(p))}
 
 
 def _with_set_desc(state: dict[str, Any], desc: dict[str, str]) -> dict[str, Any]:

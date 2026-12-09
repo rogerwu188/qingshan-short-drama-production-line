@@ -106,5 +106,16 @@ class SpellTemplatesNeverAddResults(unittest.TestCase):
         self.assertIn("written_spell = bool(impact) and impact[0] in SPELL_KINDS and len(motion) >= 40", source)
 
 
+class HandIsNoEmptyPlace(unittest.TestCase):
+    """CODE_BLOCKER_..._PROP_EMPTY_PLACE_ALIAS: 「云锦恒.右手（展开）」 was listed as an empty place next to "the fan is in
+    云锦恒's right hand" (EMPTY_PLACE_HAND_V1)."""
+
+    def test_a_hand_place_is_never_listed_empty(self):
+        import continuity_plan as cp  # noqa: PLC0415
+        snap = cp._snapshot({}, {"PROP-FAN": {"holder": "CHAR-YUN", "hand": "right"}}, {}, {},
+                            {"云锦恒.右手（展开）", "广场中央地面", "墨寒渊.左手"})
+        self.assertEqual(snap["empty_places"], ["广场中央地面"])
+
+
 if __name__ == "__main__":
     unittest.main()
