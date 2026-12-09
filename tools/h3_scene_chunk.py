@@ -2905,8 +2905,9 @@ CONSEQUENCE_EN = {
     # SPELL_BLADE_KINDS_V1 (2026-12-09): each spell kind has its own path and its own target result
     "shockwave": ("a ring of wind, dust and light spreads out from its origin and lifts everyone it reaches off their "
                   "feet, throwing them away from it"),
-    "array": ("glowing lines draw the formation across the ground around the target stroke by stroke, it closes and "
-              "its light rises and clamps the target in place, straining and pinned"),
+    # SPELL_TEMPLATE_FOLLOWS_TEXT_V1 (Mac line L01 E02, 2026-12-09): a formation is written in stages (lines spread,
+    # the figure closes, pillars rise); the generic "closes ... clamps the target in place" ran the later stages early
+    "array": "the glowing lines spread across the ground exactly as far as the move takes them, no further",
     "barrier": "the blow hits the glowing barrier, the light ripples and flares at the contact and holds",
     "beast": ("the creature's whole mass swings through a wide arc and whatever it strikes is thrown clear by the "
               "weight of it"),
@@ -3127,14 +3128,14 @@ def coverage_move(kind: str, a: str, b: str, *, fires: bool, armed: bool) -> str
     if kind == "blade" and armed:
         return f"moderate handheld that follows the blade's path from {a}{to}"
     if kind == "energy":
-        return f"the camera rides the strike from {a}'s hands across the gap{to} and onto where it lands"
+        return f"the camera rides the strike from where it starts at {a} across the gap{to} and onto where it lands"
     # SPELL_BLADE_KINDS_V1: each spell / beast kind is followed along its own path
     if kind == "shockwave":
         return (f"the camera holds {a} at the origin and is rocked as the blast ring sweeps outward{to}, "
                 "keeping both the origin and the thrown bodies in frame")
     if kind == "array":
-        return (f"the camera rises with the glowing lines as they draw from {a} across the ground{to} "
-                "and settles on the closed formation and its trapped target")
+        return (f"the camera rises with the glowing lines as they spread from {a} across the ground{to} "
+                "and settles where they stop")
     if kind == "barrier":
         return f"the camera holds on the barrier as the blow strikes it, {a} braced behind the light"
     if kind == "beast":
@@ -3354,7 +3355,9 @@ def long_take_camera(kind: str, a: str, b: str, *, fires: bool, armed: bool, sma
     elif kind == "thrown":
         move = f"the camera {words['follow']} the thrown object from {a}'s hand{to}"
     elif kind in SPELL_KINDS:
-        move = f"the camera {words['follow']} the spell from its source at {a}'s hands along its path{to}"
+        # SPELL_TEMPLATE_FOLLOWS_TEXT_V1: the source is where the writer puts it (the beast's mouth, a palm, a sword
+        # tip) -- never "the actor's hands" by default
+        move = f"the camera {words['follow']} the spell from where it starts at {a} along its path{to}"
     elif kind == "beast":
         move = (f"the camera {words['follow']} the creature's whole arc from {a}{to}, keeping its whole body and "
                 f"{b or 'its target'} in the frame" if b else
@@ -3371,10 +3374,11 @@ def long_take_camera(kind: str, a: str, b: str, *, fires: bool, armed: bool, sma
 #: SPELL source -> path -> impact of one segment, per spell kind (the same visible path the 4 s exchange's consequence
 #: names, written as three steps so H3 plays all three inside the segment)
 SPELL_PATH = {
-    "energy": "Source, path and impact all play inside these seconds: the light gathers at {a}'s hands, crosses the "
-              "gap as one visible stream and bursts on {b}.",
-    "array": "Source, path and impact all play inside these seconds: glowing lines start at {a}'s hand, race across "
-             "the ground to {b} and close into the formation around it.",
+    "energy": "Source, path and impact all play inside these seconds: the light gathers where {a}'s move starts, "
+              "crosses the gap as one visible stream and bursts on {b}.",
+    # SPELL_TEMPLATE_FOLLOWS_TEXT_V1: only this segment's written stage of the formation, never the next one
+    "array": "Source and path play inside these seconds: the glowing lines start where {a}'s move starts and spread "
+             "across the ground only as far as this moment's written stage; no later stage of the formation plays.",
     "shockwave": "Source, path and impact all play inside these seconds: the blast bursts out of {a}, rolls outward "
                  "across the ground as a visible ring and slams into {b}.",
     "barrier": "Source, path and impact all play inside these seconds: the barrier flares up in front of {a}, the blow "

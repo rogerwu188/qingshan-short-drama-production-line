@@ -158,7 +158,7 @@ class CoverageCamera(unittest.TestCase):
         self.assertIn("whip-pan from Ann along the line of fire to Bo", move("firearm", "Ann", "Bo", fires=True,
                                                                              armed=True))
         self.assertIn("blade's path from Ann to Bo", move("blade", "Ann", "Bo", fires=False, armed=True))
-        self.assertIn("rides the strike from Ann's hands across the gap to Bo", move("energy", "Ann", "Bo",
+        self.assertIn("rides the strike from where it starts at Ann across the gap to Bo", move("energy", "Ann", "Bo",
                                                                                    fires=False, armed=False))
         # an unarmed actor in a gun / blade exchange (the shot comes from off screen; a kick in a sword fight)
         self.assertIn("follows the move from Ann into Bo", move("firearm", "Ann", "Bo", fires=True, armed=False))
