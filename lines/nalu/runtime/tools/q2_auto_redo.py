@@ -61,6 +61,25 @@ FAILURE_PRIORITY = ("letterbox", "face_count", "wrong_face", "invented_person", 
 #: a unit whose only failure is a skipped planned action is redone at most up to this many credits per episode
 #: (owner cost rule 2026-12-05: cost-neutral or <= 10 credits an episode); other failures keep their own rule
 BEAT_REDO_EPISODE_CREDITS = 10
+#: REDO_SHARE_CAP_V1 (Mac line L02 E03, 2026-12-09: 8 of 11 units of a 40 s sword clip were auto-redone): at most this
+#: share of an episode's units (rounded up, at least 1) is auto-redone, the worst failures first (FAILURE_PRIORITY);
+#: the rest go to the review and the default accept as before.  ``NALU_Q2_AUTO_REDO_SHARE`` overrides (1 = no cap).
+REDO_UNIT_SHARE = 0.35
+#: never fewer than this many redos an episode (a short episode keeps its few worst units)
+REDO_UNIT_FLOOR = 3
+
+
+def redo_unit_cap(units: int, share: float | None = None) -> int | None:
+    """Most units an episode may auto-redo: ceil(share x units), >= REDO_UNIT_FLOOR; None = no cap (share >= 1)."""
+    import math
+    import os
+    try:
+        share = float(os.environ.get("NALU_Q2_AUTO_REDO_SHARE") or (REDO_UNIT_SHARE if share is None else share))
+    except ValueError:
+        share = REDO_UNIT_SHARE
+    if share >= 1:
+        return None
+    return max(REDO_UNIT_FLOOR, math.ceil(max(0.0, share) * max(0, int(units))))
 #: technical failures measured on the decoded clip itself: redo-eligible in every render style and also when
 #: CAMERA_GRAMMAR_V1 is off (the InsightFace failures are not).  ``silent_speech`` (line owner 2026-11-24, KO E01
 #: 0:39 on device ...1437: a man talked with no sound): a voice the VAD hears in a unit with no scripted line --
@@ -178,9 +197,14 @@ def plan(prepare_rows: dict[str, dict[str, Any]], attempted: dict[str, Any], *, 
     spent = 0
     budget_stop = False
     beat_left = None if beat_credit_cap is None else int(beat_credit_cap) - beat_credits_spent(attempted)
+    unit_cap = redo_unit_cap(len(unit_order or prepare_rows))
+    redo_left = None if unit_cap is None else unit_cap - len(attempted or {})
     for _, _, uid, failed in candidates:
         if uid in (attempted or {}):
             skipped.append({"unit_id": uid, "failures": failed, "reason": "ALREADY_REDONE_ONCE"})
+            continue
+        if redo_left is not None and redo_left <= 0 and uid not in (owner_accepted or {}):
+            skipped.append({"unit_id": uid, "failures": failed, "reason": "REDO_UNIT_SHARE_CAP", "cap": unit_cap})
             continue
         if uid in (owner_accepted or {}):
             skipped.append({"unit_id": uid, "failures": failed, "reason": "LINE_OWNER_ACCEPTED_THIS_CLIP",
@@ -199,6 +223,8 @@ def plan(prepare_rows: dict[str, dict[str, Any]], attempted: dict[str, Any], *, 
             skipped.append({"unit_id": uid, "failures": failed, "reason": "BUDGET_HEADROOM_SHORT", "cost": cost})
             continue
         spent += cost
+        if redo_left is not None:
+            redo_left -= 1
         if failed == ["beat_missing"] and beat_left is not None:
             beat_left -= cost
         selected.append({"unit_id": uid, "failures": failed, "cost": cost,

@@ -350,7 +350,11 @@ def locked_off_share_min(contract: dict[str, Any] | None) -> float:
 
 
 def summary_counts(rows: list[dict[str, Any]], locked_min: float = LOCKED_OFF_SHARE_MIN) -> dict[str, Any]:
-    ok = [r for r in rows if "error" not in r]
+    # MOVEMENT_EXCHANGE_V1 / ACTION_COVERAGE_V1 (Mac night run 2026-12-09): a fight exchange is a handheld follow by
+    # design -- it is reported, never counted against the locked-off dialogue camera target (the gate failed and was
+    # default-accepted on every action clip)
+    exchanges = [r for r in rows if "error" not in r and r.get("movement_exchange")]
+    ok = [r for r in rows if "error" not in r and not r.get("movement_exchange")]
     classes: dict[str, int] = {}
     for r in ok:
         classes[r["camera_class"]] = classes.get(r["camera_class"], 0) + 1
@@ -360,7 +364,9 @@ def summary_counts(rows: list[dict[str, Any]], locked_min: float = LOCKED_OFF_SH
             "locked_off_share": round(locked / len(ok), 4) if ok else None,
             "unstable_reversal_ge_1_per_s": unstable, "classes": classes,
             "targets": {"locked_off_share_min": locked_min, "unstable_max": 0},
-            "status": "PASS" if ok and locked / len(ok) >= locked_min and unstable == 0 else "FAIL"}
+            "movement_exchange_units_exempt": len(exchanges),
+            "status": ("PASS" if (not ok and exchanges) or (ok and locked / len(ok) >= locked_min and unstable == 0)
+                       else "FAIL")}
 
 
 def markdown_table(rows: list[dict[str, Any]], summary: dict[str, Any]) -> str:
@@ -421,6 +427,7 @@ def main(argv: list[str] | None = None) -> int:
     shots_of: dict[str, list[str]] = {}
     dialogue_of: dict[str, bool] = {}
     dialogue_shots: set[str] = set()
+    exchange_units: set[str] = set()
     locked_min = LOCKED_OFF_SHARE_MIN
     if args.contract:
         contract = json.loads(args.contract.read_text(encoding="utf-8"))
@@ -435,6 +442,9 @@ def main(argv: list[str] | None = None) -> int:
             shots_of[uid] = [str(s) for s in unit.get("editorial_shot_ids") or []]
             dialogue_of[uid] = (any(s in dialogue_shots for s in shots_of[uid]) if dialogue_shots
                                 else unit_has_dialogue(unit))
+            if (unit.get("scene_chunk") or {}).get("movement_exchange") if isinstance(unit.get("scene_chunk"), dict) \
+                    else False:
+                exchange_units.add(uid)
 
     kw = dict(work_width=args.work_width, min_inliers=args.min_inliers, smooth_frames=args.smooth_frames,
               prominence_pct=args.prominence_pct, prominence_zoom_pct=args.prominence_zoom_pct,
@@ -476,6 +486,8 @@ def main(argv: list[str] | None = None) -> int:
         if uid in shots_of:
             row["editorial_shot_ids"] = shots_of[uid]
             row["dialogue_unit"] = dialogue_of.get(uid)
+        if uid in exchange_units:
+            row["movement_exchange"] = True
         rows.append(row)
         print(f"{uid}: {row.get('camera_class')} trans={row.get('translation_px_per_s_median')} zoom%/s={row.get('zoom_pct_per_s')} rev/s={row.get('reversals_per_s')}", flush=True)
 
