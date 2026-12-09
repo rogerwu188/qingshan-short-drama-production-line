@@ -535,7 +535,11 @@ _EN_SPEAKS_ONLY = re.compile(r"^(?:[A-Z][\w'-]*\s+){1,3}speaks?(?:\s+(?:to|towar
 #: the stated position, so the planned move never happened
 _MOVE_ZH = re.compile(r"走进|进门|进来|闯进|跨进|踏进|走到|走向|走过去|走过来|走出|走开|迈出|迈步|往前迈|挪到|挪向|挪过去|"
                       r"退到|退开|退出|退至|往后退|后退|穿过|来到|回到|坐到|离开|出门|散了|"
-                      r"从[^，。；]{0,8}(?:走|进|出)")
+                      r"从[^，。；]{0,8}(?:走|进|出)|"
+                      # an action beat's rise / rush / dive (Mac line L03 E02 2026-12-08: 「Diego 从椅子上弹起来往门口冲」
+                      # got "Diego stays seated" for the whole chunk)
+                      r"起身|站起|弹起|跳起|跃起|蹿起|冲向|冲到|冲出|冲过|往[^，。；]{0,6}冲|扑向|扑到|扑上|扑过|"
+                      r"翻过|滚到|滚向|撞进|撞向")
 #: "立在窗边" is a move only when the place is not where the scene card already has the person ("立在门内正中")
 _AT_ZH = re.compile(r"(?:立在|站在|站到|坐在)(?!原地|原处|那里|这里|当地)([^，。；]{1,12})")
 

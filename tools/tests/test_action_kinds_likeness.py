@@ -198,5 +198,24 @@ class ReferenceSheetOptOutTest(unittest.TestCase):
                          self._compile({"character_reference_sheet": "maybe"}, {})["contract"])
 
 
+class ChunkHoldsFollowActionTest(unittest.TestCase):
+    """Mac line L03 E02 S5 (2026-12-08): "the door stays closed" while Crusher shoulders it open, and "Diego stays
+    seated" while he springs up and rushes the door -- whole-chunk holds contradicting the authored beats."""
+
+    def test_forced_door_is_an_opening(self) -> None:
+        import continuity_plan as cpl  # noqa: PLC0415
+        for text in ("Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来", "他一脚踹开房门", "门被撞开了", "他推开门"):
+            self.assertTrue(cpl.DOOR_OPEN.search(text), text)
+        self.assertFalse(cpl.DOOR_OPEN.search("他站在门口不动"))
+
+    def test_rise_and_rush_is_a_move(self) -> None:
+        spec = {"action": {"primary_action": "Diego 从椅子上弹起来往门口冲。", "subject_id": "CHAR-DIEGO"}}
+        self.assertEqual(hc.shot_movers(spec, {"CHAR-DIEGO": "Diego"}), ["CHAR-DIEGO"])
+        holds = hc.posture_holds(
+            [{"continuity": {"state": {"start": {"people": {"CHAR-DIEGO": {"posture": "seated"}}}}}, **spec}],
+            ["CHAR-DIEGO"], ["CHAR-DIEGO"], {"CHAR-DIEGO": "Diego Herrera"})
+        self.assertEqual(holds, [])
+
+
 if __name__ == "__main__":
     unittest.main()

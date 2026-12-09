@@ -68,7 +68,10 @@ SET_KEYS = {"门", "出口", "入口", "案", "案上", "桌", "桌上", "窗", 
 SET_STATES = {"开": "open", "开着": "open", "敞开": "open", "关": "closed", "关着": "closed", "掩着": "closed",
               "半开": "half open", "虚掩": "half open", "敞着": "open", "大开": "open", "大敞": "open", "洞开": "open"}
 SET_STATES_ZH = {"open": "开着", "closed": "关着", "half open": "半开"}
-DOOR_OPEN = re.compile(r"推开[^，。；]{0,4}门|推门|开门|门被[^，。；]{0,3}推开|门开了|拉开[^，。；]{0,4}门|门[^，。；]{0,3}打开")
+#: a door forced open in an action beat (Mac line L03 E02 2026-12-08: 「Crusher 用左肩撞开会议室的门」 kept the door
+#: "closed" for the whole chunk while the shot opened it)
+DOOR_OPEN = re.compile(r"(?:推|撞|踹|踢|拉|顶|撬|砸)开[^，。；]{0,6}门|推门|开门|破门|踹门|撞门|"
+                       r"门被[^，。；]{0,4}(?:推|撞|踹|踢|拉|顶)开|门开了|门[^，。；]{0,3}打开")
 DOOR_CLOSE = re.compile(r"关上[^，。；]{0,4}门|关门|带上门|门[^，。；]{0,3}关上|掩上门")
 #: an entry action that has the prop in the person's hands at the first frame (塞 / 握 / 举 …), not one reaching for it
 HANDLING = re.compile(r"塞|握着|握住|拿着|拿起|举着|举起|攥|捧着|翻过|收进|夹着|抱着|揣|按着")

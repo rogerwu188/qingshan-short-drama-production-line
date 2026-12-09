@@ -797,7 +797,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "2fa976e632309f79019f646d5bb93d206a5910879531d53a404d802489cf7bb5"
+      "sha256": "e7c10d144685d5d3591df7d807717d43570c23d4a7df62bf6477448901372735"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -5601,7 +5601,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "396419bcd7cb8b5cb2c944a73e497e101b917dbae15925e83bf6b0f71e1c0823"
+      "sha256": "ddc66030682d119272819b332241ad1217d7d838ce8d76cf43f2da96d17eb244"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -7469,7 +7469,7 @@
     },
     {
       "path": "tools/tests/test_action_kinds_likeness.py",
-      "sha256": "2b3537e2ae380dfde9519d2dfd8874a91384135db8c6d2fd29e21b64488352c6"
+      "sha256": "8cea8a522ece5df21483f4ff298a3aacb65dcfe39072c21f5a368d431742cad2"
     },
     {
       "path": "tools/tests/test_action_role_evidence_scope.py",
