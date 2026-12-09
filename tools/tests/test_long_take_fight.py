@@ -200,10 +200,11 @@ class Prompt(unittest.TestCase):
         # the screen side of someone outside this take (Ling Yao) is never written
         self.assertNotIn("Ling Yao", text)
         spell, receipt = render("L01_E02", "L01_E02_UNIT_SPELL.json", "13")
-        beats = [s for s in segment_lines(spell) if "Source and path play" in s]
+        # SPELL_WRITTEN_PATH_V1 (Mac line L01 E02 VU-007): a written formation stage plays its own words, the camera
+        # follows the written path -- no generic source -> path sentence re-drawing the lines in the pillar stage
+        beats = [s for s in segment_lines(spell) if "the light along the path written above" in s]
         self.assertEqual(len(beats), 2)
-        # SPELL_TEMPLATE_FOLLOWS_TEXT_V1: the formation's written stage only, the source where the move starts
-        self.assertIn("glowing lines start where Ling Yao's move starts", beats[0])
+        self.assertNotIn("Source and path play", spell)
         self.assertNotRegex(spell, r"trapped target|clamps the target|close into the formation")
         self.assertTrue(all(s.get("spell") for s in receipt[hc.LONG_TAKE_FIELD]["segments"] if s["kind"] == "BEAT"))
         self.assertIn("STRICT NO-WEAPON RULE: nobody holds a weapon in the whole take; the spell's light is energy", spell)
