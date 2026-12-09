@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2804,
+  "file_count": 2805,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -797,7 +797,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "60bdca9a6cb39dec862d413102927cbe7c2bb2e2a15cc12d06aa12d7d4ac0e47"
+      "sha256": "f5c71321806aad08f93d67212558934447ad1b8305fc0049a340d588c277a0f1"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -7616,6 +7616,10 @@
       "sha256": "118192bc47ee8e4c1291d402efd4bf7984152bacebb3cda383627347def66078"
     },
     {
+      "path": "tools/tests/test_audio_response_lost_statement.py",
+      "sha256": "501f7bc2348555ed9b26e0a853d19c4340b00be185b156004c3e527c184d71fa"
+    },
+    {
       "path": "tools/tests/test_audio_source_binding_gate.py",
       "sha256": "fb248d54cb922c4f9076ef0e0134928f204c2db1369ed39f279c961ec417c5ed"
     },
@@ -8105,7 +8109,7 @@
     },
     {
       "path": "tools/tests/test_continuity_plan.py",
-      "sha256": "694539e2225f816c8874df71765ca4fc49c938fd84f0f23ec86426246ebaea52"
+      "sha256": "25c4edbf77b1a158b67a14f6bdf7b17f028e3c5c761bcf358c8edd1b749f8694"
     },
     {
       "path": "tools/tests/test_continuity_state_contract_gate.py",

@@ -403,6 +403,15 @@ class ReactionPoseTests(unittest.TestCase):
         self.assertEqual(cp.reaction_pose("剑被磕偏，右腕一麻，眼睛追住她的扇骨"), "")
         self.assertEqual(cp.reaction_pose("把扇子在手心里转了半圈"), "")  # a fidget is no new pose
         self.assertEqual(cp.reaction_pose("踉跄后退两步，单膝跪下"), "踉跄后退两步，单膝跪下")
+        # an object / body part moving off something is not the person's pose (Mac line L02 E01)
+        for text in ("箭尖终于离开墙根，转到她身上", "剑尖移开她的咽喉", "脚尖抬离石阶"):
+            self.assertEqual(cp.reaction_pose(text), "", text)
+
+    def test_prone_is_a_posture(self):
+        self.assertEqual(cp.posture_of("伏在豁口上"), "lying")
+        self.assertEqual(cp.posture_of("趴在墙头"), "lying")
+        self.assertEqual(cp.posture_of("胸口起伏"), "")
+        self.assertEqual(cp.posture_of("埋伏在门后"), "")
 
     def test_reaction_replaces_the_stale_action_pose_next_shot(self):
         self.assertEqual(self.where(DUEL, "E99-S01-02"), "画面右侧，跃步下劈")

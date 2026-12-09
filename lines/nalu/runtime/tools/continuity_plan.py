@@ -49,8 +49,11 @@ POSTURE_CHANGE = (
     (re.compile(r"跪下|跪倒|跪在"), "kneeling"),
     (re.compile(r"躺下|倒下|倒在"), "lying"),
 )
+#: 伏 / 趴 (伏在豁口上) are lying prone (Mac line L02 E04 S01-13, 2026-12-09: she stayed "kneeling" while 伏在豁口上 and
+#: the prompt said "kneeling, Lying prone over the gap"); 起伏 / 埋伏 / 潜伏 are not a posture (:data:`NOT_PRONE`)
 POSTURE_WORDS = (("坐", "seated"), ("站", "standing"), ("立", "standing"), ("跪", "kneeling"), ("躺", "lying"),
-                 ("蹲", "crouching"), ("倚", "leaning"), ("靠", "leaning"))
+                 ("伏", "lying"), ("趴", "lying"), ("蹲", "crouching"), ("倚", "leaning"), ("靠", "leaning"))
+NOT_PRONE = re.compile(r"[起埋潜]伏")
 POSTURE_EN = {"seated": "seated", "standing": "standing", "kneeling": "kneeling", "lying": "lying down",
               "crouching": "crouching", "leaning": "leaning"}
 POSTURE_STAY_EN = {"seated": "stays seated", "standing": "stays standing", "kneeling": "stays kneeling",
@@ -189,7 +192,7 @@ def posture_of(text: str) -> str:
     """The posture word that comes FIRST in the head of ``text`` (半跪转半立 is kneeling, not standing: the list order
     used to win, Mac line L01 E01 VU-007)."""
     text = str(text or "")
-    head = text[:6]
+    head = NOT_PRONE.sub("\0\0", text[:6])
     best, at = "", len(head) + 1
     for word, posture in POSTURE_WORDS:
         if word in ("倚", "靠"):
@@ -285,8 +288,10 @@ def posture_verb(value: str) -> bool:
 REACTION_BODY = re.compile(r"后退|退[开到至回]|踉跄|转过身|侧过身|弯下腰|直起身|单膝跪|跪[地倒下在]|蹲[下在]|坐[下在到回倒]|"
                            r"躺[下在]|倒[下在地]|站起|起身|(?:压|按|抵|踩|踏|捂|扶|撑|护|抓|攥|握|搂|抱|拽|揪|夹|顶)[住着紧]|"
                            r"举起|垂下|收[剑刀扇枪]")
-#: a clause that looks (眼睛没离开门口 / 目光追住鬼面) or negates (没坐) states no new pose
-REACTION_NOT_BODY = re.compile(r"眼|目光|视线|盯|看|望|瞪|瞥|没|不|未|别")
+#: a clause that looks (眼睛没离开门口 / 目光追住鬼面) or negates (没坐) states no new pose; nor does one where an object or a
+#: body part leaves / moves off something (Mac line L02 E01: 「箭尖终于离开墙根」 became 陆惊野's pose)
+REACTION_NOT_BODY = re.compile(r"眼|目光|视线|盯|看|望|瞪|瞥|没|不|未|别|"
+                               r"离开|离了|移开|挪开|抬离|移离|脱离|撤离|抽离|拿开|松离")
 
 
 def reaction_pose(text: str, names: Iterable[str] = ()) -> str:
@@ -302,9 +307,7 @@ def reaction_pose(text: str, names: Iterable[str] = ()) -> str:
             if clause.startswith(name):
                 clause = clause[len(name):].lstrip(" 的")
                 break
-        # (箭尖离开墙根 moves the arrow, not the archer)
-        if clause and not REACTION_NOT_BODY.search(clause) and (
-                REACTION_BODY.search(clause) or (relocates(clause) and "离开" not in clause)):
+        if clause and not REACTION_NOT_BODY.search(clause) and (REACTION_BODY.search(clause) or relocates(clause)):
             kept.append(clause)
     return "，".join(kept)
 
