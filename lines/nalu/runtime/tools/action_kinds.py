@@ -166,7 +166,9 @@ POSE_ZH: dict[str, str] = {
     "hand": "重心已移向前脚、出手一侧蓄力，对手身体带着防备或受力的张力",
     "energy": "能量从明确的起点（掌心、刀剑或身体）亮起，周围的尘土与衣摆被它推动",
     "beast": "巨兽整个身躯蓄力、尾巴或爪子扬起到最高点，目标在它攻击的弧线上清楚可见",
-    "array": "施法者手势亮起第一道阵纹，光纹正沿地面向目标四周延伸，目标还在阵中挣动",
+    # SPELL_TEMPLATE_FOLLOWS_TEXT_V1 (Mac line L01 E02 S01-05/12): a keyframe is the wind-up -- nobody is in the
+    # formation yet (「目标还在阵中挣动」 put a trapped target into a defensive array and a still-open one)
+    "array": "施法者手势亮起第一道阵纹，光纹正从起点沿地面延伸出去",
     "barrier": "护身光罩或脚下光圈已经亮起，攻击正撞上光罩的一瞬，持有者被推得重心后移",
     "shockwave": "冲击从起点（张开的巨口、跺地的脚、旋转的尾巴）刚刚炸开，第一圈尘土与光环正向外扩散",
     "transform": "身体轮廓已开始发光、形体刚开始变化的一瞬，原来的衣着与身形仍可辨认",

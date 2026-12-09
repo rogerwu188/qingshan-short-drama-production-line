@@ -92,5 +92,19 @@ class LongTakeWeaponAndObjectBeat(unittest.TestCase):
         self.assertEqual([w for w, _ in weapons], ["ONE longsword"])
 
 
+class SpellTemplatesNeverAddResults(unittest.TestCase):
+    """CODE_BLOCKER_..._KEYFRAME_ARRAY_AND_ENERGY_RESULT: the array keyframe pose put a trapped target into a
+    defensive / still-open formation; the 4 s exchange added "throws its target back" to a written head-snap."""
+
+    def test_array_pose_has_no_trapped_target(self):
+        import action_kinds as ak  # noqa: PLC0415
+        self.assertNotIn("挣动", ak.POSE_ZH["array"])
+        self.assertNotIn("目标", ak.POSE_ZH["array"])
+
+    def test_written_spell_exchange_keeps_its_own_result(self):
+        source = (ROOT / "tools" / "h3_scene_chunk.py").read_text(encoding="utf-8")
+        self.assertIn("written_spell = bool(impact) and impact[0] in SPELL_KINDS and len(motion) >= 40", source)
+
+
 if __name__ == "__main__":
     unittest.main()
