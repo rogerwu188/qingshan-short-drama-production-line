@@ -93,14 +93,36 @@ def safe_key(location_id: str) -> str:
     return "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in str(location_id)).strip("-") or "LOC"
 
 
-def registered_still(location_id: str, *, episode: str, runtime_root: Path | str) -> Path | None:
-    """The READY still of ``location_id`` whose bytes still match the registry sha; None otherwise."""
-    row = ((read_json(registry_path(runtime_root, episode), {}) or {}).get("locations") or {}).get(str(location_id))
+def _ready_path(row: Any) -> Path | None:
     if not isinstance(row, dict) or row.get("status") != READY:
         return None
     path = Path(str(row.get("path") or ""))
     if path.is_file() and row.get("sha256") and sha256_file(path) == row["sha256"]:
         return path
+    return None
+
+
+def _series_rows(location_id: str, *, episode: str, runtime_root: Path | str) -> list[dict[str, Any]]:
+    """This episode's registry row of ``location_id`` first, then the other episodes' of the series (newest first)."""
+    base = Path(runtime_root) / "preproduction"
+    episodes = [episode] + sorted((p.name for p in base.iterdir() if p.is_dir() and p.name != episode),
+                                  reverse=True) if base.is_dir() else [episode]
+    out = []
+    for ep in episodes:
+        row = ((read_json(registry_path(runtime_root, ep), {}) or {}).get("locations") or {}).get(str(location_id))
+        if isinstance(row, dict):
+            out.append(row)
+    return out
+
+
+def registered_still(location_id: str, *, episode: str, runtime_root: Path | str) -> Path | None:
+    """The READY still of ``location_id`` whose bytes still match the registry sha; None otherwise.  ACTION_COVERAGE_V1
+    (2026-12-09): one still per location per SERIES -- another episode's READY still of the same location is reused,
+    so a recurring room is made once and every episode shows the same room."""
+    for row in _series_rows(location_id, episode=episode, runtime_root=runtime_root):
+        path = _ready_path(row)
+        if path is not None:
+            return path
     return None
 
 
@@ -397,7 +419,8 @@ def angle_list(environ: dict[str, str] | None = None) -> list[str]:
 
 def angle_plates(location_id: str, *, episode: str, runtime_root: Path | str) -> dict[str, Path]:
     """{angle: path} of READY (consistency-checked) angle plates whose bytes match the registry."""
-    row = ((read_json(registry_path(runtime_root, episode), {}) or {}).get("locations") or {}).get(str(location_id))
+    rows = _series_rows(location_id, episode=episode, runtime_root=runtime_root)
+    row = next((r for r in rows if (r.get("angles") or {})), rows[0] if rows else None)
     out: dict[str, Path] = {}
     for angle, plate in ((row or {}).get("angles") or {}).items() if isinstance(row, dict) else []:
         if not isinstance(plate, dict) or plate.get("status") != READY:

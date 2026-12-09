@@ -1,0 +1,1607 @@
+{
+"E02-VU-005": {
+"unit_id": "E02-VU-005",
+"scene_chunk": {
+"schema": "nalu.scene_chunk.v1",
+"h3_unit_model": "SCENE_CHUNK",
+"lines": [],
+"opens_on_previous_tail": true,
+"chain_id": "E02-S01",
+"chunk_index": 5,
+"chunk_count": 8,
+"shot_ids": [
+"E02-S01-08"
+],
+"seconds": [
+3.0
+],
+"starts": [
+0.0
+],
+"content_seconds": 3.0,
+"request_seconds": 4,
+"scene_ids": [
+"E02-S01"
+],
+"location_id": "LOC-CLUB-CONFERENCE",
+"angles": [
+"MASTER"
+],
+"blocking_order": [
+"CHAR-GUNNAR",
+"CHAR-GRAZIANA",
+"CHAR-ALESSANDRO",
+"CHAR-SANTOS",
+"CHAR-DIEGO",
+"CHAR-RAUL",
+"CHAR-CRUSHER"
+],
+"movement_exchange": true,
+"exchange_policy": "MOVEMENT_EXCHANGE_V1",
+"exchange_start": "PREVIOUS_EXCHANGE_TAIL"
+},
+"ordered_prompt_specs": [
+{
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CONFERENCE",
+"subspace": "SUBSPACE-E02-S01-08"
+},
+"scene_state": {
+"time": "night",
+"weather": "indoor",
+"lighting": "cold white overhead, no windows",
+"palette": "冷白与黑漆",
+"ambient_life": {
+"grade": "B",
+"motion_trend": "冷白灯下没有风，烟在桌面上一动不动",
+"first_frame_state": "长桌中央已经摆好一份协议和一只酒瓶",
+"reaction_progression": "门开时冷白光被走廊红光照进来一道"
+},
+"weather_provenance": {
+"source_type": "SCREENPLAY",
+"source_ref": "E02_CAST_PROPS.yaml:LOC-CLUB-CONFERENCE",
+"visibility_mode": "VISIBLE"
+}
+},
+"cast": [
+{
+"character": "Raul",
+"character_id": "CHAR-RAUL",
+"screen_slot": "SLOT_1",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Crusher",
+"character_id": "CHAR-CRUSHER",
+"screen_slot": "SCREEN_RIGHT",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"props": [],
+"camera": "MEDIUM_CLOSE_UP／MEDIUM_CLOSE_UP，固定机位；机位 ANGLE-CLUB-CONFERENCE-08，轴线 AXIS-CLUB-CONFERENCE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-08",
+"action": {
+"t0_seconds": 21.0,
+"t1_seconds": 24.0,
+"start_state": "动作进行中：他的两只手已经合在 Crusher 的后颈上",
+"primary_action": "Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。",
+"completion_state": "收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开",
+"contact_point": "Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。",
+"interaction_mode": "CONTACT",
+"motion_direction": "沿已声明轴线「长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾」（AXIS-CLUB-CONFERENCE-SOUTH-NORTH）单一方向由「动作进行中：他的两只手已经合在 Crusher 的后颈上」到「收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开」，不反向复位",
+"physical_causality": "Raul的动作直接作用于Crusher，对方随之反应",
+"freeze_or_speed_ramp_forbidden": true,
+"action_beat": {
+"index": 1,
+"of": 1,
+"seconds": 3.0,
+"source": "writer",
+"line_no": 26
+},
+"business_en": "Raul lunges forward from beside the liquor cabinet, clamps both hands around the back of Crusher's neck and pushes his whole body forward, both men slam onto the long tabletop, and a liquor bottle rolls off the table and shatters under the cold white light; Crusher drives his right elbow backward into Raul's ribs, Raul grips the back of Crusher's head and slams it down against the table edge, the lacquered surface jolts, and Crusher goes limp on the tabletop and stops moving.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "authored"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开」",
+"physical_action_design": "「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」一次完成并停在「收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-RAUL",
+"patient_id": "",
+"state_delta_dimensions": [
+"CONTACT"
+],
+"state_delta_evidence": {
+"CONTACT": {
+"entry": "动作进行中：他的两只手已经合在 Crusher 的后颈上",
+"exit": "收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开",
+"entry_code": "CONTACT_91dc19b7bb8f",
+"exit_code": "CONTACT_597b6b67a8f4"
+}
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 2,
+"expression_arc": "动作进行中：他的两只手已经合在 Crusher 的后颈上→收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」只发生一次可见反应，随后保持「收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Raul": {
+"expression_arc": "动作进行中：他的两只手已经合在 Crusher 的后颈上→收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开",
+"continuous_micro_action": "呼吸连续；Raul的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」发生一次可见反应，随后保持「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」，不复位不重演",
+"state_authority": "Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。"
+},
+"Crusher": {
+"expression_arc": "动作进行中：他的两只手已经合在 Crusher 的后颈上→收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开",
+"continuous_micro_action": "呼吸连续；Crusher的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」发生一次可见反应，随后保持「Crusher在墙上的挂钟旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Crusher在墙上的挂钟旁」，不复位不重演",
+"state_authority": "Crusher在墙上的挂钟旁"
+}
+}
+},
+"dialogue": "",
+"visual_design": {
+"depth_layers": [
+"前景：LOC-CLUB-CONFERENCE｜中心（ZONE-CLUB-CONFERENCE-2 内已声明的固定物）",
+"中景：Raul、Crusher执行「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」",
+"背景：LOC-CLUB-CONFERENCE 的 LOC-CLUB-CONFERENCE｜中心 纵深"
+],
+"scale_anchor": "以 LOC-CLUB-CONFERENCE｜中心 与人物肩宽保持真实比例；place map GSM-NALU-CLUB-CONFERENCE 的坐标单位为米",
+"key_light": "cold white overhead, no windows；会议室的冷白顶灯垂直打在黑色漆面长桌上、反出一片白光；走廊与舞池的红光从门缝斜切进来；枪口火光只亮一瞬，把脸和桌面照白",
+"atmosphere": "indoor；写实摄影，霓虹与烟雾，皮革与玻璃反光，血迹真实",
+"environmental_motion": [
+"天候：indoor（只做连续微动，不做特效）",
+"光源微动：cold white overhead, no windows",
+"与现场声一致的可见微动：{'ambience': '隔音墙里的低嗡声，酒瓶放上桌的轻响'}"
+],
+"material_detail": [
+"现代夜店",
+"皮沙发",
+"玻璃桌",
+"威士忌"
+],
+"still_prompt_contract": "首帧只表现 entry_state「动作进行中：他的两只手已经合在 Crusher 的后颈上」；严禁出现 completion_state「收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开」",
+"video_motion_contract": "从「动作进行中：他的两只手已经合在 Crusher 的后颈上」经「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」到「收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开」一次完成并保持结果态",
+"palette": {
+"dominant": "冷白与黑漆",
+"contrast": "偏冷写实肤色",
+"accent": "血红与红宝石红"
+}
+},
+"sound_design": {
+"ambience": "{'ambience': '隔音墙里的低嗡声，酒瓶放上桌的轻响'}",
+"foley": "仅分镜E02-S01-08适用：近景真实接触声，来自「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」中的衣料、脚步与固定物",
+"action_sound": "仅分镜E02-S01-08适用：只强化「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」一次因果接触声；NONE"
+},
+"audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+"negative_prompts": [
+"古装、仙侠、奇幻法术与特效光",
+"日本武士、和风纹样与刀装",
+"未来科幻、赛博霓虹与机甲",
+"卡通、动漫质感与非写实渲染",
+"欧洲宫廷礼服与皇冠",
+"中医、符咒、佛道装饰",
+"现代警察制服与执法标识",
+"冻结帧、速度斜坡或慢动作",
+"首帧出现 completion_state",
+"外置配乐、旁白或字幕",
+"跨镜头动作循环或复位重演"
+],
+"referent_resolution_contract": null,
+"camera_plan": {
+"shot_scale": "MEDIUM_CLOSE_UP",
+"scale_source": "screenplay_compile",
+"camera_height": "EYE_LEVEL",
+"camera_side": "AXIS_A",
+"motion_family": "LOCKED",
+"motion_direction": "NONE",
+"lens_intent": "单人固定：把这一屋子拿枪的人留在桌边，一个都别走到门外",
+"axis_relation": "SAME_SIDE",
+"start_framing": "Raul、Crusher在Conference room墙上的挂钟旁，cold white overhead, no windows",
+"end_framing": "Raul、Crusher在Conference room墙上的挂钟旁，cold white overhead, no windows",
+"motivation": "固定看清Raul这一拍",
+"camera_grammar": "CAMERA_GRAMMAR_V1"
+},
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Raul",
+"primary_actor_id": "CHAR-RAUL",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "",
+"dialogue_speaker_id": "",
+"dialogue_listener": "",
+"dialogue_listener_id": "",
+"lip_owner_id": "",
+"entity_states": {
+"CHAR-RAUL": "Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。",
+"CHAR-CRUSHER": "Crusher在墙上的挂钟旁"
+},
+"entity_presence": {
+"CHAR-RAUL": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-CRUSHER": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"keyframe_source": "entry_state",
+"expected_keyframe_filename": "E02-S01-08-keyframe-v1.png",
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-RAUL": {
+"where": "站在门内侧酒柜边上",
+"posture": "standing",
+"where_en": "Standing beside the liquor cabinet inside the door."
+},
+"CHAR-CRUSHER": {
+"where": "跨进门坎",
+"posture": "",
+"where_en": "Stepping over the threshold."
+}
+},
+"posture_changes": {},
+"props": [
+{
+"prop_id": "PROP-CRUSHER-GUN",
+"name": "crusher_gun",
+"what_en": "A black semiautomatic handgun with black tape wrapped around its grip.",
+"name_en": "black semiautomatic handgun with black tape wrapped around its grip",
+"start": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"end": {
+"place": "长桌面",
+"place_en": "On the long tabletop."
+}
+}
+],
+"held": [],
+"entry": "他的两只手已经合在 Crusher 的后颈上",
+"entry_en": "He has closed both hands around the back of Crusher's neck.",
+"exit": "两个人压在漆面上，Crusher 的手指从桌沿上滑开",
+"exit_en": "Both men are pressed against the lacquered surface, and Crusher's fingers are sliding off the table edge.",
+"answers": "接住开完的那一枪",
+"state": {
+"start": {
+"people": {
+"CHAR-RAUL": {
+"where": "站在门内侧酒柜边上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-CRUSHER": {
+"where": "跨进门坎",
+"posture": "",
+"gaze": {
+"kind": "person",
+"id": "CHAR-RAUL"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"end": {
+"people": {
+"CHAR-RAUL": {
+"where": "站在门内侧酒柜边上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-CRUSHER": {
+"where": "跨进门坎",
+"posture": "",
+"gaze": {
+"kind": "person",
+"id": "CHAR-RAUL"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"place": "长桌面"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"start_en": [
+"Raul is Standing beside the liquor cabinet inside the door, head and shoulders turned three-quarter toward Crusher, eyes on Crusher, not looking at the camera",
+"Crusher is Stepping over the threshold, head and shoulders turned three-quarter toward Raul, eyes on Raul, not looking at the camera",
+"the slender throwing knife has a ruby clasp set into its handle and a narrow blade is On the back of Gunnar's right hand",
+"the compact black handgun is On Graziana's left calf",
+"Crusher's right hand holds the black semiautomatic handgun with black tape wrapped around its grip",
+"the black semiautomatic handgun with wear on its body is In the middle of the long table",
+"the at the meeting room door, with the door panel facing inward is open",
+"nothing at all is On Graziana's belt (it is empty)"
+],
+"start_zh": [
+"Raul站在门内侧酒柜边上，侧身朝向Crusher，视线落在Crusher，不看镜头",
+"Crusher跨进门坎，侧身朝向Raul，视线落在Raul，不看镜头",
+"knife在Gunnar.右手背",
+"graz_gun在Graziana.左小腿",
+"crusher_gun在Crusher右手里",
+"handoff_gun在长桌中央",
+"会议室的门，门板朝里开着",
+"Graziana.腰带空着，什么都没有"
+],
+"end_changes_en": [
+"the black semiautomatic handgun with black tape wrapped around its grip ends on the long tabletop"
+],
+"holds_en": [
+"the at the meeting room door, with the door panel facing inward stays open for the whole clip"
+]
+},
+"start_frame_source": "LEDGER_KEYFRAME"
+}
+}
+],
+"reference_images": [
+{
+"path": "E02-VU-004.png",
+"sha256": "306fa5467ebf1a0bbbe2dc985c3a2ec1a59f292d33bb166b9ae188874d2fef2b",
+"role": "PREVIOUS_UNIT_REAL_FINAL_FRAME"
+},
+{
+"path": "E01_CHAR-RAUL__FRONT_NEUTRAL_HEADSHOT_tsk_mxe4sjfi_6516a3b607da5e152965d9ce.png",
+"sha256": "3dc60108c0eb52f8dad06f43bc92c4060971211c47117bbd5753e0cc59d523c1",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"entity_id": "CHAR-RAUL",
+"provider_entity_label": "Raul"
+},
+{
+"path": "E01_CHAR-CRUSHER__FRONT_NEUTRAL_HEADSHOT_tsk_mxe4sj67_1490bd60f14e8914fa724622.png",
+"sha256": "30b5fffd5271fe1767a3b757c098c3c953dcc8b8066b7caf9d882ed9fe90781c",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"entity_id": "CHAR-CRUSHER",
+"provider_entity_label": "Crusher"
+}
+],
+"provider_scope_projection": {
+"schema": "qingshan.provider_scope_projection.v1",
+"status": "LOCKED",
+"scene_domain": "REALITY_NORTHERN_SONG",
+"visible_character_ids": [
+"CHAR-CRUSHER",
+"CHAR-RAUL"
+],
+"visible_entity_instance_counts": {
+"CHAR-CRUSHER": 1,
+"CHAR-RAUL": 1
+},
+"exclusive_visible_living_entity_set": true,
+"visible_living_entity_instance_total": 2,
+"background_population_count": 0,
+"unbound_visible_living_entity_count": 0,
+"anonymous_role_descriptors": [],
+"reference_role_semantics": "IDENTITY_OWNER_FROM_ROLE_V2",
+"visible_prop_ids": [],
+"location_ids": [
+"LOC-CLUB-CONFERENCE"
+],
+"environment_terms": [],
+"sound_terms": [],
+"reference_identity_bindings": [
+{
+"reference_index": 2,
+"entity_id": "CHAR-RAUL",
+"provider_entity_label": "Raul",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"binding_role": "IDENTITY",
+"exclusive_identity_owner": true,
+"may_define_identity": true
+},
+{
+"reference_index": 3,
+"entity_id": "CHAR-CRUSHER",
+"provider_entity_label": "Crusher",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"binding_role": "IDENTITY",
+"exclusive_identity_owner": true,
+"may_define_identity": true
+}
+],
+"absent_episode_entities": [
+{
+"entity_id": "CHAR-DIEGO",
+"forbidden_positive_terms": [
+"Diego Herrera"
+]
+},
+{
+"entity_id": "CHAR-SANTOS",
+"forbidden_positive_terms": [
+"Javier Santos"
+]
+}
+],
+"episode_prop_catalog": [],
+"provider_reads_episode_global_contract_directly": false
+},
+"character_entities": [
+{
+"character_id": "CHAR-GRAZIANA",
+"canonical_name": "Graziana Nero",
+"aliases": [],
+"voice_entity_id": "Graziana Nero",
+"identity_reference_entity_id": "CHAR-GRAZIANA",
+"appearance_ch1": "长脸、高颧骨、深色杏眼、上挑眼线、正红唇，深棕长发扎高马尾带前额卷",
+"apparent_age_range": "25",
+"gender": "女",
+"wardrobe_garments": {
+"outer_layer": "红色皮质紧身胸衣上衣带蕾丝边、黑色高腰阔腿长裤、四寸黑色细跟尖头高跟鞋、红宝石扣飞刀腰带、左小腿枪套"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Graziana Nero",
+"signature_business": "说话时右手拇指顶开腰带上的刀扣",
+"signature_prop": "红宝石扣的飞刀腰带",
+"want": "让所有家族当场拒掉恶魔骑士帮的保护费，自己的兄弟一个都不用死",
+"fear": "她算漏了一步，代价由她的人来付",
+"voice_style": "陈述句下命令，句子短，从不用问句求人；越到动手越轻",
+"verbal_habit": "把结论先说完，再补一句短的余地（\"…或者你坐下\"）",
+"voice_persona": "二十五六岁的低中音女声，干净、不拖尾音，语速偏慢，越到动手越轻",
+"voice_persona_en": "a low mezzo, clean and clipped, unhurried, quieter the closer she gets to violence"
+},
+{
+"character_id": "CHAR-ALESSANDRO",
+"canonical_name": "Alessandro Bruciere",
+"aliases": [],
+"voice_entity_id": "Alessandro Bruciere",
+"identity_reference_entity_id": "CHAR-ALESSANDRO",
+"appearance_ch1": "方下颌、深眼窝、浓眉、鼻梁有旧伤、短黑发向后梳，肩背宽",
+"apparent_age_range": "27",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "黑色西装外套不系扣、深灰衬衫上两颗扣子开着、黄铜门钥匙挂在腰上"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Alessandro Bruciere",
+"signature_business": "把她的手拉到自己腰后，挡在她与门口之间",
+"signature_prop": "俱乐部的黄铜门钥匙",
+"want": "今晚把她完整地带回家",
+"fear": "她冲在最前面，而他只能站在墙边",
+"voice_style": "话快，爱开玩笑，句尾总带笑意",
+"verbal_habit": "紧张时先笑一声再说话",
+"voice_persona": "二十八九岁的清亮中音，平时话快、爱开玩笑，喘一口气就能带出笑意",
+"voice_persona_en": "a clear light tenor, quick and joking, a smile riding on every breath"
+},
+{
+"character_id": "CHAR-GUNNAR",
+"canonical_name": "Gunnar",
+"aliases": [],
+"voice_entity_id": "Gunnar",
+"identity_reference_entity_id": "CHAR-GUNNAR",
+"appearance_ch1": "宽方脸、剃青的头皮、灰白短须、眉骨上一道旧疤、脖子粗",
+"apparent_age_range": "41",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "黑色皮背心、深灰长袖、右手皮手套、手腕上钢表"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Gunnar",
+"signature_business": "一边说话一边看表",
+"signature_prop": "皮手套",
+"want": "今晚签下整条街的保护费，签不下就吞掉",
+"fear": "被人看出他手上的牌已经打空",
+"voice_style": "粗砺、音量当武器，笑起来像在清喉咙",
+"verbal_habit": "每次威胁前先把对方的名字念一遍",
+"voice_persona": "四五十岁粗砺的烟酒嗓，胸腔共鸣重，笑起来像在清喉咙",
+"voice_persona_en": "a rough whiskey-and-smoke baritone, heavy in the chest, a laugh like clearing phlegm"
+},
+{
+"character_id": "CHAR-CRUSHER",
+"canonical_name": "Crusher",
+"aliases": [],
+"voice_entity_id": "Crusher",
+"identity_reference_entity_id": "CHAR-CRUSHER",
+"appearance_ch1": "方脸、下颌宽、鼻梁塌过、光头、脖子和手背有纹身，体格厚重",
+"apparent_age_range": "36",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "黑色皮背心、帆布斜挎袋、指节缠布"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Crusher",
+"signature_business": "进门用肩膀撞开门板",
+"signature_prop": "帆布袋里的短管步枪",
+"want": "把枪递到冈纳手上",
+"fear": "慢一步，门就从里面锁上",
+"voice_style": "几乎不说话",
+"verbal_habit": "只用下巴指方向",
+"voice_persona": "低沉厚重的胸腔共鸣，说话少，气息粗",
+"voice_persona_en": "a deep chest-heavy rumble, few words, loud breathing"
+},
+{
+"character_id": "CHAR-RAUL",
+"canonical_name": "Raul",
+"aliases": [],
+"voice_entity_id": "Raul",
+"identity_reference_entity_id": "CHAR-RAUL",
+"appearance_ch1": "长方脸、浓黑眉、下颌线硬、深色短发贴头皮，肩宽",
+"apparent_age_range": "33",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "黑色战术夹克、深灰长裤、钢表戴在左手"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Raul",
+"signature_business": "动手前先把手表转到手腕内侧",
+"signature_prop": "手表",
+"want": "把走廊上的枪手在音乐停之前清干净",
+"fear": "里面开枪时他还在门外",
+"voice_style": "压在喉咙里的短命令",
+"verbal_habit": "指令后面加一个数字（\"两个\"、\"六个\"）",
+"voice_persona": "三十多岁的低哑男声，压着说话，气息稳",
+"voice_persona_en": "a low hoarse voice kept under the breath, steady and flat"
+},
+{
+"character_id": "CHAR-DIEGO",
+"canonical_name": "Diego Herrera",
+"aliases": [],
+"voice_entity_id": "Diego Herrera",
+"identity_reference_entity_id": "CHAR-DIEGO",
+"appearance_ch1": "窄长脸、深色卷发贴额、薄唇、下颌有一小撮胡，瘦高",
+"apparent_age_range": "34",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "深酒红丝质衬衫、金链、黑色西装裤、深红丝质领带"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Diego Herrera",
+"signature_business": "舔一下嘴唇再说话",
+"signature_prop": "金链",
+"want": "让所有人以为他站在赢的那一边",
+"fear": "桑托斯知道他私下签了什么",
+"voice_style": "尾音上扬，黏腻，爱吞字",
+"verbal_habit": "开口先给人一个称呼（doll、amigo）",
+"voice_persona": "三十多岁的油滑中音，尾音上扬带调情的黏腻感，一紧张就变成干笑",
+"voice_persona_en": "a slippery mid-range voice, flirty upward tails, cracking into a dry laugh when nervous"
+},
+{
+"character_id": "CHAR-SANTOS",
+"canonical_name": "Javier Santos",
+"aliases": [],
+"voice_entity_id": "Javier Santos",
+"identity_reference_entity_id": "CHAR-SANTOS",
+"appearance_ch1": "国字脸、深肤色、浓眉、鬓角花白、短须修得很齐，身形敦实",
+"apparent_age_range": "44",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "深藏青西装三件套、白衬衫、银质打火机"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Javier Santos",
+"signature_business": "坐下前先把椅子往后拉一寸",
+"signature_prop": "银质打火机",
+"want": "弄清谁在拿他的货做交易",
+"fear": "被人当成可以绕过去的合伙人",
+"voice_style": "圆润有礼，慢半拍，客气话里每个字都在称重量",
+"verbal_habit": "用敬语开场，用一句极轻的话收尾",
+"voice_persona": "四十岁上下的男中音，圆润、有礼、慢半拍，客气话里每个字都像在称重量",
+"voice_persona_en": "a round polite baritone, half a beat slow, every courteous word weighed"
+}
+],
+"h3_provider_english_contract": {
+"identity_prop_fact": "People: Raul and Crusher. Use the supplied references to fix their identities and clothing, the setting, and prop ownership.",
+"space_weather_fact": "The club conference room; night, indoors, with cold white light and black lacquer.",
+"beats": [
+{
+"entry_state": "Raul's two hands have already closed around the back of Crusher's neck.",
+"primary_action": "Raul lunges from beside the liquor cabinet, grips the back of Crusher's neck with both hands, and pushes his whole body forward. Both men crash onto the long tabletop. A wine bottle rolls off the table and shatters beneath the cold white light. Crusher drives his right elbow backward into Raul's ribs. Raul grabs the back of Crusher's head and slams it down against the table edge. The lacquered surface jolts; Crusher goes limp on the tabletop and stops moving.",
+"exit_state": "Both men are pressed against the lacquered surface; Crusher's fingers slide off the table edge.",
+"contact_point": "Raul's two hands grip Crusher's neck; both men hit the tabletop. The bottle hits the floor and shatters. Crusher's right elbow strikes Raul's ribs; Raul grips the back of Crusher's head and slams it against the table edge.",
+"force_feedback": "Raul's push drives Crusher onto the table; Crusher's right elbow hits Raul's ribs, and Raul's final blow leaves Crusher limp and motionless.",
+"primary_feedback": "The lacquered surface jolts, Crusher stops moving, and his fingers slide off the edge.",
+"force_origin": "Raul lunges from the liquor cabinet with both hands clasped around the back of Crusher's neck.",
+"microexpression_cue": "Raul's eyes shift before he drives Crusher forward; his jaw and breath react to Crusher's right elbow striking his ribs.",
+"body_sync_cue": "Raul looks toward the table, drives his shoulders forward with both hands on Crusher's neck, then grips Crusher's head and brings it down against the edge.",
+"secondary_feedback": []
+}
+],
+"sounds": {
+"ambience": [
+"A low hum inside the soundproof walls and a light sound of a wine bottle being set on the table."
+],
+"foley": [
+"Shot E02-S01-08 only: close clothing and foot-contact sounds, both bodies hitting the tabletop, the bottle rolling and shattering, and contact with the table edge."
+],
+"action_sound": [
+"Shot E02-S01-08 only: emphasize the stated impacts of Crusher's right elbow against Raul's ribs and Crusher's head against the table edge; no additional action sound."
+]
+},
+"environment_motion": [
+"Indoor conditions: only continuous subtle movement, with no effects.",
+"Cold white overhead light; no windows.",
+"Only visible subtle movement consistent with the low wall hum and the light sound of a wine bottle being set on the table."
+],
+"transition": {
+"incoming": "Raul's two hands have already closed around the back of Crusher's neck.",
+"outgoing": "Both men are pressed against the lacquered surface; Crusher's fingers slide off the table edge."
+},
+"director_v2": {
+"subjects": {
+"CHAR-RAUL": {
+"appearance": "Rectangular face, thick black eyebrows, sharply defined jaw, short dark hair close to the scalp, broad shoulders.",
+"wardrobe": "Black tactical jacket, dark gray trousers, steel watch on his left wrist."
+},
+"CHAR-CRUSHER": {
+"appearance": "Square face, broad jaw, flattened nose bridge, bald head, tattoos on neck and backs of hands, heavy build.",
+"wardrobe": "Black leather vest, canvas crossbody bag, cloth wrapped around his knuckles."
+}
+},
+"setting": "The club conference room has a black lacquered long table and a liquor cabinet, with a wall clock near this view of its center. Cold white ceiling lights reflect off the table; red light cuts through the door gap from the corridor and dance floor, and a brief muzzle flash lights faces and tabletop."
+},
+"camera_plan": {
+"start_framing": "Raul and Crusher near the wall clock in the conference room; cold white overhead light, no windows.",
+"end_framing": "Raul and Crusher near the wall clock in the conference room; cold white overhead light, no windows."
+},
+"schema": "qingshan.h3_provider_english_contract.v1_source_sha_bound",
+"source_execution_semantics_sha256": "956c35d10d272f6adec520447712dd2d8844e3b53c3d8e136c729001431a61e7"
+},
+"duration_seconds": 4,
+"dialogue_language": "en",
+"editorial_shot_ids": [
+"E02-S01-08"
+],
+"scene_id": "E02-S01"
+},
+"E02-VU-006": {
+"unit_id": "E02-VU-006",
+"scene_chunk": {
+"schema": "nalu.scene_chunk.v1",
+"h3_unit_model": "SCENE_CHUNK",
+"lines": [
+{
+"shot_id": "E02-S01-09",
+"speaker_id": "CHAR-GUNNAR",
+"text": "You die in this room, princess.",
+"start": 0.0,
+"end": 3.5
+}
+],
+"opens_on_previous_tail": true,
+"chain_id": "E02-S01",
+"chunk_index": 6,
+"chunk_count": 8,
+"shot_ids": [
+"E02-S01-09"
+],
+"seconds": [
+3.5
+],
+"starts": [
+0.0
+],
+"content_seconds": 3.5,
+"request_seconds": 4,
+"scene_ids": [
+"E02-S01"
+],
+"location_id": "LOC-CLUB-CONFERENCE",
+"angles": [
+"MASTER"
+],
+"blocking_order": [
+"CHAR-GUNNAR",
+"CHAR-GRAZIANA",
+"CHAR-ALESSANDRO",
+"CHAR-SANTOS",
+"CHAR-DIEGO",
+"CHAR-RAUL",
+"CHAR-CRUSHER"
+]
+},
+"ordered_prompt_specs": [
+{
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CONFERENCE",
+"subspace": "SUBSPACE-E02-S01-09"
+},
+"scene_state": {
+"time": "night",
+"weather": "indoor",
+"lighting": "cold white overhead, no windows",
+"palette": "冷白与黑漆",
+"ambient_life": {
+"grade": "B",
+"motion_trend": "冷白灯下没有风，烟在桌面上一动不动",
+"first_frame_state": "长桌中央已经摆好一份协议和一只酒瓶",
+"reaction_progression": "门开时冷白光被走廊红光照进来一道"
+},
+"weather_provenance": {
+"source_type": "SCREENPLAY",
+"source_ref": "E02_CAST_PROPS.yaml:LOC-CLUB-CONFERENCE",
+"visibility_mode": "VISIBLE"
+}
+},
+"cast": [
+{
+"character": "Gunnar",
+"character_id": "CHAR-GUNNAR",
+"screen_slot": "SCREEN_LEFT",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Crusher",
+"character_id": "CHAR-CRUSHER",
+"screen_slot": "SLOT_2",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "BACK_AND_SHOULDERS_ONLY",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Graziana Nero",
+"character_id": "CHAR-GRAZIANA",
+"screen_slot": "SLOT_3",
+"depth_plane": "REACTION_PLANE",
+"face_visibility": "THREE_QUARTER_BUST",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"props": [],
+"camera": "MEDIUM／缓慢推近约10%（动机：本场最难的一句）；机位 ANGLE-CLUB-CONFERENCE-09，轴线 AXIS-CLUB-CONFERENCE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-09",
+"action": {
+"t0_seconds": 24.0,
+"t1_seconds": 28.0,
+"start_state": "动作进行中：他左手刚把枪捞回手里，手臂正在抬",
+"primary_action": "Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。",
+"completion_state": "收在动作中：枪口停在桌沿上方，他的手腕还在抖",
+"contact_point": "",
+"interaction_mode": "NONE",
+"motion_direction": "沿已声明轴线「长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾」（AXIS-CLUB-CONFERENCE-SOUTH-NORTH）单一方向由「动作进行中：他左手刚把枪捞回手里，手臂正在抬」到「收在动作中：枪口停在桌沿上方，他的手腕还在抖」，不反向复位",
+"physical_causality": "由Gunnar的这一句/这一动作引出",
+"freeze_or_speed_ramp_forbidden": true,
+"performance": {
+"emotion": "冷",
+"emotion_basis": "default",
+"source": "writer",
+"body_action": "Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。",
+"delivery": "胸腔全推出来压着嗓子，慢，句尾往下一沉，at the table edge，to Graziana",
+"delivery_en": "Speaks slowly with full force from the chest through a constricted throat, the pitch dropping heavily at the end, landing the stress on \"room\"",
+"business_en": "Gunnar scoops the gun that has slid to the center of the table back into his left hand and raises the muzzle from the table edge to aim at the far end, while blood drips from the edge of his right glove onto the lacquered surface.",
+"authored": {
+"want": "让她相信这间屋子只剩他一个还有枪",
+"hide": "他右手已经握不住东西，只能靠左手",
+"leak": "说到最后一个词他的呼吸在喉咙里断了一下",
+"crack": "说到那个称呼时他脸上那点笑自己先散了",
+"visible": "左手把枪往前送，右手垂着，血从手套边缘滴下来",
+"end": "枪口停在桌沿上方不动",
+"listener": "Graziana 把垂着的手抬到腰后，眼睛没离开他的枪口",
+"voice": "胸腔全推出来压着嗓子，慢，句尾往下一沉",
+"stress": "room"
+},
+"authored_en": {
+"want": "He tries to make her believe he is the only person left in the room with a gun.",
+"hide": "He cannot grip anything with his right hand and relies on his left.",
+"leak": "His breath catches briefly in his throat.",
+"crack": "His slight smile fades from his face.",
+"visible": "He pushes the pistol forward with his left hand while his right hand hangs down and blood drips from the edge of its glove.",
+"end": "The gun's muzzle holds still above the table edge."
+},
+"arc": {
+"entry": "把枪当话说",
+"exit": "手被打穿→胸口开洞→滑在墙上"
+},
+"arc_en": {
+"entry": "He holds up the gun as his answer.",
+"exit": "His hand is pierced, then he is shot in the chest and slides down the wall."
+},
+"timeline": {
+"schema": "nalu.performance_timeline.v1",
+"source": "writer",
+"emotion": "冷",
+"stage": 0,
+"curve": "arc_entry",
+"trigger_word": "room",
+"trigger_source": "mark",
+"disfluency": null,
+"beats": [
+{
+"from": 0.0,
+"to": 0.5,
+"kind": "ENTRY",
+"zh": "把枪当话说",
+"en": "He holds up the gun as his answer."
+},
+{
+"from": 0.5,
+"to": 0.75,
+"kind": "CHANGE",
+"trigger_word": "room",
+"trigger_at": 0.5,
+"zh": "到「room」时：说到最后一个词他的呼吸在喉咙里断了一下；说到那个称呼时他脸上那点笑自己先散了",
+"en": "His breath catches briefly in his throat.; then His slight smile fades from his face."
+},
+{
+"from": 0.75,
+"to": 1.0,
+"kind": "EXIT",
+"zh": "收尾定格：枪口停在桌沿上方不动",
+"en": "The gun's muzzle holds still above the table edge."
+}
+]
+},
+"stress": {
+"word": "room",
+"source": "writer_mark",
+"in_delivery_en": true
+}
+},
+"listener_reaction_en": "Graziana Nero raises her hanging hand behind her waist without taking her eyes off his pistol muzzle.",
+"listener_reaction_by": [
+"CHAR-GRAZIANA"
+],
+"business_en": "Gunnar scoops the gun that has slid to the center of the table back into his left hand and raises the muzzle from the table edge to aim at the far end, while blood drips from the edge of his right glove onto the lacquered surface.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "fallback"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：枪口停在桌沿上方，他的手腕还在抖」",
+"physical_action_design": "「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」一次完成并停在「收在动作中：枪口停在桌沿上方，他的手腕还在抖」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-GUNNAR",
+"patient_id": "",
+"state_delta_dimensions": [
+"POSTURE"
+],
+"state_delta_evidence": {
+"POSTURE": {
+"entry": "动作进行中：他左手刚把枪捞回手里，手臂正在抬",
+"exit": "收在动作中：枪口停在桌沿上方，他的手腕还在抖",
+"entry_code": "POSTURE_cb3dce71a515",
+"exit_code": "POSTURE_0c2693473a8d"
+}
+},
+"performance_business_en": "Gunnar scoops the gun that has slid to the center of the table back into his left hand and raises the muzzle from the table edge to aim at the far end, while bl",
+"performance_business_family": null
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 3,
+"expression_arc": "动作进行中：他左手刚把枪捞回手里，手臂正在抬→收在动作中：枪口停在桌沿上方，他的手腕还在抖",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」只发生一次可见反应，随后保持「收在动作中：枪口停在桌沿上方，他的手腕还在抖」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Gunnar": {
+"expression_arc": "动作进行中：他左手刚把枪捞回手里，手臂正在抬→收在动作中：枪口停在桌沿上方，他的手腕还在抖",
+"continuous_micro_action": "呼吸连续；Gunnar的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」发生一次可见反应，随后保持「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」，不复位不重演",
+"state_authority": "Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。"
+},
+"Crusher": {
+"expression_arc": "动作进行中：他左手刚把枪捞回手里，手臂正在抬→收在动作中：枪口停在桌沿上方，他的手腕还在抖",
+"continuous_micro_action": "呼吸连续；Crusher的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」发生一次可见反应，随后保持「Crusher在黑色漆面长桌旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Crusher在黑色漆面长桌旁」，不复位不重演",
+"state_authority": "Crusher在黑色漆面长桌旁"
+},
+"Graziana Nero": {
+"expression_arc": "动作进行中：他左手刚把枪捞回手里，手臂正在抬→收在动作中：枪口停在桌沿上方，他的手腕还在抖",
+"continuous_micro_action": "呼吸连续；Graziana Nero的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」发生一次可见反应，随后保持「Graziana Nero在黑色漆面长桌旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Graziana Nero在黑色漆面长桌旁」，不复位不重演",
+"state_authority": "Graziana Nero在黑色漆面长桌旁"
+}
+}
+},
+"dialogue": "Gunnar：You die in this room, princess.",
+"dialogue_delivery": {
+"pace": "自然克制，按原文停连，不均匀播报",
+"pause_map": "只在原文逗号、问号、感叹号处短停；句末留半拍给对方反应",
+"emphasis_words": [
+"You die in this room, princess."
+],
+"volume_arc": "贴近现场音量起句，重音轻抬，句末收回，不喊叫",
+"breath_pattern": "开口前一次短吸气，长句在原文停连处补气，不切断词组",
+"delivery_transition": "由「动作进行中：他左手刚把枪捞回手里，手臂正在抬」的心理起点讲到「收在动作中：枪口停在桌沿上方，他的手腕还在抖」的明确落点",
+"line_count": 1,
+"character_limit_per_line": 20,
+"spoken_lengths": [
+6
+],
+"chinese_characters_per_second": 4.0
+},
+"visual_design": {
+"depth_layers": [
+"前景：LOC-CLUB-CONFERENCE｜北侧纵深（ZONE-CLUB-CONFERENCE-3 内已声明的固定物）",
+"中景：Gunnar、Crusher、Graziana Nero执行「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」",
+"背景：LOC-CLUB-CONFERENCE 的 LOC-CLUB-CONFERENCE｜北侧纵深 纵深"
+],
+"scale_anchor": "以 LOC-CLUB-CONFERENCE｜北侧纵深 与人物肩宽保持真实比例；place map GSM-NALU-CLUB-CONFERENCE 的坐标单位为米",
+"key_light": "cold white overhead, no windows；会议室的冷白顶灯垂直打在黑色漆面长桌上、反出一片白光；走廊与舞池的红光从门缝斜切进来；枪口火光只亮一瞬，把脸和桌面照白",
+"atmosphere": "indoor；写实摄影，霓虹与烟雾，皮革与玻璃反光，血迹真实",
+"environmental_motion": [
+"天候：indoor（只做连续微动，不做特效）",
+"光源微动：cold white overhead, no windows",
+"与现场声一致的可见微动：{'ambience': '隔音墙里的低嗡声，酒瓶放上桌的轻响'}"
+],
+"material_detail": [
+"现代夜店",
+"皮沙发",
+"玻璃桌",
+"威士忌"
+],
+"still_prompt_contract": "首帧只表现 entry_state「动作进行中：他左手刚把枪捞回手里，手臂正在抬」；严禁出现 completion_state「收在动作中：枪口停在桌沿上方，他的手腕还在抖」",
+"video_motion_contract": "从「动作进行中：他左手刚把枪捞回手里，手臂正在抬」经「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」到「收在动作中：枪口停在桌沿上方，他的手腕还在抖」一次完成并保持结果态",
+"palette": {
+"dominant": "冷白与黑漆",
+"contrast": "偏冷写实肤色",
+"accent": "血红与红宝石红"
+}
+},
+"sound_design": {
+"ambience": "{'ambience': '隔音墙里的低嗡声，酒瓶放上桌的轻响'}",
+"foley": "仅分镜E02-S01-09适用：仅保留已声明动作实际产生的衣料及道具拟音，不添加人物之间的触碰、撞击或未发生的脚步声",
+"action_sound": "仅分镜E02-S01-09适用：本拍人物之间未发生接触，不添加人物接触音效；已声明的笔纸等道具接触拟音保留；NONE"
+},
+"audio_contract": "SAME_VIDEO_TASK_NATIVE_AUDIO",
+"negative_prompts": [
+"古装、仙侠、奇幻法术与特效光",
+"日本武士、和风纹样与刀装",
+"未来科幻、赛博霓虹与机甲",
+"卡通、动漫质感与非写实渲染",
+"欧洲宫廷礼服与皇冠",
+"中医、符咒、佛道装饰",
+"现代警察制服与执法标识",
+"冻结帧、速度斜坡或慢动作",
+"首帧出现 completion_state",
+"外置配乐、旁白或字幕",
+"跨镜头动作循环或复位重演"
+],
+"referent_resolution_contract": null,
+"camera_plan": {
+"shot_scale": "MEDIUM",
+"scale_source": "screenplay_compile",
+"camera_height": "EYE_LEVEL",
+"camera_side": "AXIS_A",
+"motion_family": "DOLLY",
+"motion_direction": "PUSH_IN",
+"lens_intent": "过肩固定：把这一屋子拿枪的人留在桌边，一个都别走到门外",
+"axis_relation": "SAME_SIDE",
+"start_framing": "Gunnar、Graziana Nero在Conference room黑色漆面长桌旁，Crusher的后脑与肩在前景虚化，cold white overhead, no windows；Gunnar视线略偏离镜头，朝Crusher一侧",
+"end_framing": "Gunnar、Graziana Nero在Conference room黑色漆面长桌旁，Crusher的后脑与肩在前景虚化，cold white overhead, no windows；Gunnar视线略偏离镜头，朝Crusher一侧 The slow push-in ends about 10 % closer.",
+"motivation": "动机：本场最难的一句 -- slow push-in, about 10 % closer over the shot",
+"bili_slow_push_in": true,
+"camera_grammar": "CAMERA_GRAMMAR_V1"
+},
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Gunnar",
+"primary_actor_id": "CHAR-GUNNAR",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "Gunnar",
+"dialogue_speaker_id": "CHAR-GUNNAR",
+"dialogue_listener": "Crusher",
+"dialogue_listener_id": "CHAR-CRUSHER",
+"lip_owner_id": "CHAR-GUNNAR",
+"entity_states": {
+"CHAR-GUNNAR": "Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。",
+"CHAR-CRUSHER": "Crusher在黑色漆面长桌旁",
+"CHAR-GRAZIANA": "Graziana Nero在黑色漆面长桌旁"
+},
+"entity_presence": {
+"CHAR-GUNNAR": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-CRUSHER": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-GRAZIANA": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+"listener_state_authority": "V4_ADAPTER_EXPLICIT_OFFSCREEN_LISTENER_STATE"
+},
+"keyframe_source": "entry_state",
+"expected_keyframe_filename": "E02-S01-09-keyframe-v1.png",
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-GUNNAR": {
+"where": "站在桌首，转身站定",
+"posture": "standing",
+"where_en": "Standing at the head of the table, turned around and standing still."
+},
+"CHAR-CRUSHER": {
+"where": "压在长桌面上",
+"posture": "",
+"where_en": "Lying face down on the long tabletop."
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，被推到长桌边",
+"posture": "standing",
+"where_en": "Standing at the foot of the table, pushed against the edge of the long table."
+}
+},
+"posture_changes": {},
+"props": [
+{
+"prop_id": "PROP-HANDOFF-GUN",
+"name": "handoff_gun",
+"what_en": "A black semiautomatic handgun with wear on its body.",
+"name_en": "black semiautomatic handgun with wear on its body",
+"start": {
+"place": "长桌中央",
+"place_en": "In the middle of the long table."
+},
+"end": {
+"holder": "CHAR-GUNNAR",
+"hand": "left"
+}
+}
+],
+"held": [],
+"entry": "他左手刚把枪捞回手里，手臂正在抬",
+"entry_en": "He has just scooped the gun back into his left hand, and his arm is rising.",
+"exit": "枪口停在桌沿上方，他的手腕还在抖",
+"exit_en": "The muzzle is staying just above the table edge, and his wrist is still trembling.",
+"answers": "他把枪口从桌面转向桌子另一头",
+"state": {
+"start": {
+"people": {
+"CHAR-GUNNAR": {
+"where": "站在桌首，转身站定",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-CRUSHER": {
+"where": "压在长桌面上",
+"posture": "",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GUNNAR"
+}
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，被推到长桌边",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GUNNAR"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"place": "长桌面"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"end": {
+"people": {
+"CHAR-GUNNAR": {
+"where": "站在桌首，转身站定",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-CRUSHER": {
+"where": "压在长桌面上",
+"posture": "",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GUNNAR"
+}
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，被推到长桌边",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GUNNAR"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"place": "长桌面"
+},
+"PROP-HANDOFF-GUN": {
+"holder": "CHAR-GUNNAR",
+"hand": "left"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带",
+"长桌中央"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"start_en": [
+"Gunnar is Standing at the head of the table, turned around and standing still, head and shoulders turned three-quarter toward Crusher, eyes on Crusher, not looking at the camera",
+"Crusher is Lying face down on the long tabletop, head and shoulders turned three-quarter toward Gunnar, eyes on Gunnar, not looking at the camera",
+"Graziana Nero is Standing at the foot of the table, pushed against the edge of the long table, head and shoulders turned three-quarter toward Gunnar, eyes on Gunnar, not looking at the camera",
+"the slender throwing knife has a ruby clasp set into its handle and a narrow blade is On the back of Gunnar's right hand",
+"the compact black handgun is On Graziana's left calf",
+"the black semiautomatic handgun with black tape wrapped around its grip is On the long tabletop",
+"the black semiautomatic handgun with wear on its body is In the middle of the long table",
+"the at the meeting room door, with the door panel facing inward is open",
+"nothing at all is On Graziana's belt (it is empty)"
+],
+"start_zh": [
+"Gunnar站在桌首，转身站定，侧身朝向Crusher，视线落在Crusher，不看镜头",
+"Crusher压在长桌面上，侧身朝向Gunnar，视线落在Gunnar，不看镜头",
+"Graziana Nero站在桌尾，被推到长桌边，侧身朝向Gunnar，视线落在Gunnar，不看镜头",
+"knife在Gunnar.右手背",
+"graz_gun在Graziana.左小腿",
+"crusher_gun在长桌面",
+"handoff_gun在长桌中央",
+"会议室的门，门板朝里开着",
+"Graziana.腰带空着，什么都没有"
+],
+"end_changes_en": [
+"the black semiautomatic handgun with wear on its body ends in Gunnar's left hand"
+],
+"holds_en": [
+"the at the meeting room door, with the door panel facing inward stays open for the whole clip"
+]
+},
+"start_frame_source": "LEDGER_KEYFRAME"
+}
+}
+],
+"reference_images": [
+{
+"path": "E02-VU-005.png",
+"sha256": "b064d946030caa27f95fab404204e26f922d3edcb503dd68b9bf7a68199ba97b",
+"role": "PREVIOUS_UNIT_REAL_FINAL_FRAME"
+},
+{
+"path": "E01_CHAR-GUNNAR__FRONT_NEUTRAL_HEADSHOT_tsk_mxe4seqr_9df460c73db3a1adc67d3bd3.png",
+"sha256": "2f207b44e723b1a31d17e95cf4ba3d444161d1ad0d5068d2e0f33f802b349f8e",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"entity_id": "CHAR-GUNNAR",
+"provider_entity_label": "Gunnar"
+},
+{
+"path": "E01_CHAR-CRUSHER__FRONT_NEUTRAL_HEADSHOT_tsk_mxe4sj67_1490bd60f14e8914fa724622.png",
+"sha256": "30b5fffd5271fe1767a3b757c098c3c953dcc8b8066b7caf9d882ed9fe90781c",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"entity_id": "CHAR-CRUSHER",
+"provider_entity_label": "Crusher"
+},
+{
+"path": "E01_CHAR-GRAZIANA__FRONT_NEUTRAL_HEADSHOT_tsk_mxe4seve_6fe41e62f33984557f627ace.png",
+"sha256": "fc029ee12b07890a4ff505e68bc755adeb8d9debe1dd19c74d463f3609430dba",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"entity_id": "CHAR-GRAZIANA",
+"provider_entity_label": "Graziana Nero"
+}
+],
+"provider_scope_projection": {
+"schema": "qingshan.provider_scope_projection.v1",
+"status": "LOCKED",
+"scene_domain": "REALITY_NORTHERN_SONG",
+"visible_character_ids": [
+"CHAR-CRUSHER",
+"CHAR-GRAZIANA",
+"CHAR-GUNNAR"
+],
+"visible_entity_instance_counts": {
+"CHAR-CRUSHER": 1,
+"CHAR-GRAZIANA": 1,
+"CHAR-GUNNAR": 1
+},
+"exclusive_visible_living_entity_set": true,
+"visible_living_entity_instance_total": 3,
+"background_population_count": 0,
+"unbound_visible_living_entity_count": 0,
+"anonymous_role_descriptors": [],
+"reference_role_semantics": "IDENTITY_OWNER_FROM_ROLE_V2",
+"visible_prop_ids": [],
+"location_ids": [
+"LOC-CLUB-CONFERENCE"
+],
+"environment_terms": [],
+"sound_terms": [],
+"reference_identity_bindings": [
+{
+"reference_index": 2,
+"entity_id": "CHAR-GUNNAR",
+"provider_entity_label": "Gunnar",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"binding_role": "IDENTITY",
+"exclusive_identity_owner": true,
+"may_define_identity": true
+},
+{
+"reference_index": 3,
+"entity_id": "CHAR-CRUSHER",
+"provider_entity_label": "Crusher",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"binding_role": "IDENTITY",
+"exclusive_identity_owner": true,
+"may_define_identity": true
+},
+{
+"reference_index": 4,
+"entity_id": "CHAR-GRAZIANA",
+"provider_entity_label": "Graziana Nero",
+"role": "CHARACTER_IDENTITY_REFERENCE",
+"binding_role": "IDENTITY",
+"exclusive_identity_owner": true,
+"may_define_identity": true
+}
+],
+"absent_episode_entities": [
+{
+"entity_id": "CHAR-ALESSANDRO",
+"forbidden_positive_terms": [
+"Alessandro Bruciere"
+]
+},
+{
+"entity_id": "CHAR-DIEGO",
+"forbidden_positive_terms": [
+"Diego Herrera"
+]
+},
+{
+"entity_id": "CHAR-SANTOS",
+"forbidden_positive_terms": [
+"Javier Santos"
+]
+}
+],
+"episode_prop_catalog": [],
+"provider_reads_episode_global_contract_directly": false
+},
+"character_entities": [
+{
+"character_id": "CHAR-GRAZIANA",
+"canonical_name": "Graziana Nero",
+"aliases": [],
+"voice_entity_id": "Graziana Nero",
+"identity_reference_entity_id": "CHAR-GRAZIANA",
+"appearance_ch1": "长脸、高颧骨、深色杏眼、上挑眼线、正红唇，深棕长发扎高马尾带前额卷",
+"apparent_age_range": "25",
+"gender": "女",
+"wardrobe_garments": {
+"outer_layer": "红色皮质紧身胸衣上衣带蕾丝边、黑色高腰阔腿长裤、四寸黑色细跟尖头高跟鞋、红宝石扣飞刀腰带、左小腿枪套"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Graziana Nero",
+"signature_business": "说话时右手拇指顶开腰带上的刀扣",
+"signature_prop": "红宝石扣的飞刀腰带",
+"want": "让所有家族当场拒掉恶魔骑士帮的保护费，自己的兄弟一个都不用死",
+"fear": "她算漏了一步，代价由她的人来付",
+"voice_style": "陈述句下命令，句子短，从不用问句求人；越到动手越轻",
+"verbal_habit": "把结论先说完，再补一句短的余地（\"…或者你坐下\"）",
+"voice_persona": "二十五六岁的低中音女声，干净、不拖尾音，语速偏慢，越到动手越轻",
+"voice_persona_en": "a low mezzo, clean and clipped, unhurried, quieter the closer she gets to violence"
+},
+{
+"character_id": "CHAR-ALESSANDRO",
+"canonical_name": "Alessandro Bruciere",
+"aliases": [],
+"voice_entity_id": "Alessandro Bruciere",
+"identity_reference_entity_id": "CHAR-ALESSANDRO",
+"appearance_ch1": "方下颌、深眼窝、浓眉、鼻梁有旧伤、短黑发向后梳，肩背宽",
+"apparent_age_range": "27",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "黑色西装外套不系扣、深灰衬衫上两颗扣子开着、黄铜门钥匙挂在腰上"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Alessandro Bruciere",
+"signature_business": "把她的手拉到自己腰后，挡在她与门口之间",
+"signature_prop": "俱乐部的黄铜门钥匙",
+"want": "今晚把她完整地带回家",
+"fear": "她冲在最前面，而他只能站在墙边",
+"voice_style": "话快，爱开玩笑，句尾总带笑意",
+"verbal_habit": "紧张时先笑一声再说话",
+"voice_persona": "二十八九岁的清亮中音，平时话快、爱开玩笑，喘一口气就能带出笑意",
+"voice_persona_en": "a clear light tenor, quick and joking, a smile riding on every breath"
+},
+{
+"character_id": "CHAR-GUNNAR",
+"canonical_name": "Gunnar",
+"aliases": [],
+"voice_entity_id": "Gunnar",
+"identity_reference_entity_id": "CHAR-GUNNAR",
+"appearance_ch1": "宽方脸、剃青的头皮、灰白短须、眉骨上一道旧疤、脖子粗",
+"apparent_age_range": "41",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "黑色皮背心、深灰长袖、右手皮手套、手腕上钢表"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Gunnar",
+"signature_business": "一边说话一边看表",
+"signature_prop": "皮手套",
+"want": "今晚签下整条街的保护费，签不下就吞掉",
+"fear": "被人看出他手上的牌已经打空",
+"voice_style": "粗砺、音量当武器，笑起来像在清喉咙",
+"verbal_habit": "每次威胁前先把对方的名字念一遍",
+"voice_persona": "四五十岁粗砺的烟酒嗓，胸腔共鸣重，笑起来像在清喉咙",
+"voice_persona_en": "a rough whiskey-and-smoke baritone, heavy in the chest, a laugh like clearing phlegm"
+},
+{
+"character_id": "CHAR-CRUSHER",
+"canonical_name": "Crusher",
+"aliases": [],
+"voice_entity_id": "Crusher",
+"identity_reference_entity_id": "CHAR-CRUSHER",
+"appearance_ch1": "方脸、下颌宽、鼻梁塌过、光头、脖子和手背有纹身，体格厚重",
+"apparent_age_range": "36",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "黑色皮背心、帆布斜挎袋、指节缠布"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Crusher",
+"signature_business": "进门用肩膀撞开门板",
+"signature_prop": "帆布袋里的短管步枪",
+"want": "把枪递到冈纳手上",
+"fear": "慢一步，门就从里面锁上",
+"voice_style": "几乎不说话",
+"verbal_habit": "只用下巴指方向",
+"voice_persona": "低沉厚重的胸腔共鸣，说话少，气息粗",
+"voice_persona_en": "a deep chest-heavy rumble, few words, loud breathing"
+},
+{
+"character_id": "CHAR-RAUL",
+"canonical_name": "Raul",
+"aliases": [],
+"voice_entity_id": "Raul",
+"identity_reference_entity_id": "CHAR-RAUL",
+"appearance_ch1": "长方脸、浓黑眉、下颌线硬、深色短发贴头皮，肩宽",
+"apparent_age_range": "33",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "黑色战术夹克、深灰长裤、钢表戴在左手"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Raul",
+"signature_business": "动手前先把手表转到手腕内侧",
+"signature_prop": "手表",
+"want": "把走廊上的枪手在音乐停之前清干净",
+"fear": "里面开枪时他还在门外",
+"voice_style": "压在喉咙里的短命令",
+"verbal_habit": "指令后面加一个数字（\"两个\"、\"六个\"）",
+"voice_persona": "三十多岁的低哑男声，压着说话，气息稳",
+"voice_persona_en": "a low hoarse voice kept under the breath, steady and flat"
+},
+{
+"character_id": "CHAR-DIEGO",
+"canonical_name": "Diego Herrera",
+"aliases": [],
+"voice_entity_id": "Diego Herrera",
+"identity_reference_entity_id": "CHAR-DIEGO",
+"appearance_ch1": "窄长脸、深色卷发贴额、薄唇、下颌有一小撮胡，瘦高",
+"apparent_age_range": "34",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "深酒红丝质衬衫、金链、黑色西装裤、深红丝质领带"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Diego Herrera",
+"signature_business": "舔一下嘴唇再说话",
+"signature_prop": "金链",
+"want": "让所有人以为他站在赢的那一边",
+"fear": "桑托斯知道他私下签了什么",
+"voice_style": "尾音上扬，黏腻，爱吞字",
+"verbal_habit": "开口先给人一个称呼（doll、amigo）",
+"voice_persona": "三十多岁的油滑中音，尾音上扬带调情的黏腻感，一紧张就变成干笑",
+"voice_persona_en": "a slippery mid-range voice, flirty upward tails, cracking into a dry laugh when nervous"
+},
+{
+"character_id": "CHAR-SANTOS",
+"canonical_name": "Javier Santos",
+"aliases": [],
+"voice_entity_id": "Javier Santos",
+"identity_reference_entity_id": "CHAR-SANTOS",
+"appearance_ch1": "国字脸、深肤色、浓眉、鬓角花白、短须修得很齐，身形敦实",
+"apparent_age_range": "44",
+"gender": "男",
+"wardrobe_garments": {
+"outer_layer": "深藏青西装三件套、白衬衫、银质打火机"
+},
+"identity_source": {
+"mode": "TEXT_DESIGN"
+},
+"english_name": "Javier Santos",
+"signature_business": "坐下前先把椅子往后拉一寸",
+"signature_prop": "银质打火机",
+"want": "弄清谁在拿他的货做交易",
+"fear": "被人当成可以绕过去的合伙人",
+"voice_style": "圆润有礼，慢半拍，客气话里每个字都在称重量",
+"verbal_habit": "用敬语开场，用一句极轻的话收尾",
+"voice_persona": "四十岁上下的男中音，圆润、有礼、慢半拍，客气话里每个字都像在称重量",
+"voice_persona_en": "a round polite baritone, half a beat slow, every courteous word weighed"
+}
+],
+"h3_provider_english_contract": {
+"identity_prop_fact": "People: Gunnar, Crusher, and Graziana Nero. Use the supplied references to fix their identities and clothing, the setting, and prop ownership.",
+"space_weather_fact": "The club conference room; night, indoors, with cold white light and black lacquer.",
+"beats": [
+{
+"entry_state": "Gunnar has just scooped the gun back into his left hand; his arm is rising.",
+"primary_action": "Gunnar scoops the gun that slid to the center of the table into his left hand. He lifts its muzzle above the table edge and aims it toward the far end. Blood drips one drop at a time from the edge of his right glove onto the lacquered surface.",
+"exit_state": "The muzzle stays above the table edge, aimed toward the far end; Gunnar's left wrist is still shaking as blood drips from his right glove.",
+"force_feedback": "Gunnar's left hand lifts the recovered gun while blood falls from his injured right hand onto the table.",
+"primary_feedback": "The muzzle holds above the table edge and Gunnar's left wrist continues to shake.",
+"force_origin": "Gunnar pulls the gun from the center of the table into his left hand and raises his arm.",
+"microexpression_cue": "Gunnar's eyes shift toward the far end of the table before his head follows; his jaw and breath react as his left arm raises the gun.",
+"body_sync_cue": "Gunnar's gaze moves down the table, his head and shoulders follow, then his left hand raises the gun while his right hand continues dripping blood.",
+"secondary_feedback": []
+}
+],
+"sounds": {
+"ambience": [
+"A low hum inside the soundproof walls and a light sound of a wine bottle being set on the table."
+],
+"foley": [
+"Shot E02-S01-09 only: clothing and gun-on-table contact actually produced as Gunnar scoops up the gun; no person-to-person contact, impacts, or unshown footsteps."
+],
+"action_sound": [
+"Shot E02-S01-09 only: no contact between people; retain only the stated gun and tabletop contact, with no additional action sound."
+]
+},
+"environment_motion": [
+"Indoor conditions: only continuous subtle movement, with no effects.",
+"Cold white overhead light; no windows.",
+"Only visible subtle movement consistent with the low wall hum and the light sound of a wine bottle being set on the table."
+],
+"transition": {
+"incoming": "Gunnar has just scooped the gun into his left hand and is raising his arm.",
+"outgoing": "The muzzle stays above the table edge; Gunnar's left wrist still shakes."
+},
+"director_v2": {
+"subjects": {
+"CHAR-GUNNAR": {
+"appearance": "Broad square face, closely shaved scalp, short gray-white beard, old scar above the brow, thick neck.",
+"wardrobe": "Black leather vest, dark gray long sleeves, leather glove on his right hand, steel wristwatch."
+},
+"CHAR-CRUSHER": {
+"appearance": "Square face, broad jaw, flattened nose bridge, bald head, tattoos on neck and backs of hands, heavy build.",
+"wardrobe": "Black leather vest, canvas crossbody bag, cloth wrapped around his knuckles."
+},
+"CHAR-GRAZIANA": {
+"appearance": "Long face, high cheekbones, dark almond-shaped eyes, winged eyeliner, bright red lips, long dark-brown hair in a high ponytail with a forehead curl.",
+"wardrobe": "Red leather lace-trimmed corset top, black high-waisted wide-leg trousers, four-inch black pointed stiletto heels, throwing-knife belt with a ruby clasp, holster on her left calf."
+}
+},
+"setting": "The club conference room has a black lacquered long table, with depth toward its north side. Cold white ceiling lights reflect off the table; red light cuts through the door gap from the corridor and dance floor, and a brief muzzle flash lights faces and tabletop."
+},
+"camera_plan": {
+"start_framing": "Gunnar and Graziana Nero beside the black lacquered long table in the conference room; Crusher's back of head and shoulder are blurred in the foreground. Cold white overhead light, no windows. Gunnar looks slightly off-camera toward Crusher's side.",
+"end_framing": "Gunnar and Graziana Nero beside the black lacquered long table in the conference room; Crusher's back of head and shoulder remain blurred in the foreground. Cold white overhead light, no windows. Gunnar looks slightly off-camera toward Crusher's side. The slow push-in ends about 10% closer."
+},
+"schema": "qingshan.h3_provider_english_contract.v1_source_sha_bound",
+"source_execution_semantics_sha256": "87873c3342be3286ae40d3af660d846105cc5669d1e68e8025040dae0eaabe02"
+},
+"duration_seconds": 4,
+"dialogue_language": "en",
+"editorial_shot_ids": [
+"E02-S01-09"
+],
+"scene_id": "E02-S01"
+}
+}

@@ -3527,6 +3527,8 @@ def append_h3_scene_location_references(anchor_plan: dict[str, Any], plan: dict[
     shot_ids_by_unit = {str(u.get("unit_id")): list(u.get("editorial_shot_ids") or []) for u in plan.get("units") or []}
     chunk_by_unit = {str(u.get("unit_id")): u["scene_chunk"] for u in plan.get("units") or []
                      if u.get("h3_unit_model") == "SCENE_CHUNK" and isinstance(u.get("scene_chunk"), dict)}
+    # ACTION_COVERAGE_V1: a chain with a movement exchange is a fight scene -- all its units share the scene's room
+    fight_chains = {str(c.get("chain_id") or "") for c in chunk_by_unit.values() if c.get("movement_exchange")}
     attached: list[dict[str, Any]] = []
     for unit in anchor_plan.get("units") or []:
         uid = str(unit.get("unit_id"))
@@ -3538,7 +3540,8 @@ def append_h3_scene_location_references(anchor_plan: dict[str, Any], plan: dict[
             continue  # SCENE_CHUNK: a present person's face goes before the location plate (<= 5 pictures)
         ref = _sll.location_reference_for_unit(
             unit, shot_ids_by_unit.get(uid, []), editorial,
-            scene_plate=lambda location: _locked_scene_plate(location, episode=episode))
+            scene_plate=lambda location: _locked_scene_plate(location, episode=episode),
+            room_first=str((chunk_by_unit.get(uid) or {}).get("chain_id") or "") in fight_chains)
         if not ref:
             continue
         decision = unit.setdefault("anchor_count_decision", {})

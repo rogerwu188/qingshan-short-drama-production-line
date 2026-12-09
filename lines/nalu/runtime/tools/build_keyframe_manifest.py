@@ -918,6 +918,62 @@ def entity_binding(
     }
 
 
+def _topology_artifact(path: Any) -> bool:
+    try:
+        import scene_location_lock as _sll  # noqa: PLC0415
+        return _sll.is_topology_diagram(str(path or ""))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+#: kinds of a scene binding that is a real picture of the room (ACTION_COVERAGE_V1 location lock)
+ROOM_STILL_KIND = "SCENE_LOCATION_STILL"
+ROOM_KEYFRAME_KIND = "SCENE_FIRST_KEYFRAME_AS_ROOM"
+
+
+def room_reference_binding(inputs: Any, shot: dict[str, Any], location_id: str) -> dict[str, Any] | None:
+    """ACTION_COVERAGE_V1 location lock (owner 2026-12-09, Mac line L03 E02): a keyframe whose scene slot would be the
+    top-down topology diagram (the series library row locked on it, or no plate at all) is drawn on a real picture of
+    the room instead -- the series' people-free location still, else the scene's first generated keyframe -- so the
+    keyframes of one scene stop inventing one room each (red-black club room, grey office, bar, EXIT room).
+
+    Only for a shot whose own keyframe is not on disk yet: an existing keyframe keeps the binding (and the prompt
+    bytes) it was made with.  None when there is no such picture (the caller keeps today's binding)."""
+    try:
+        shot_id = str(shot.get("shot_id") or "")
+        keyframe_dir = Path(getattr(inputs, "dir", ".")) / "keyframes"
+        if not shot_id or any(keyframe_dir.glob(f"{shot_id}-keyframe-v*.png")):
+            return None
+        import scene_location_lock as _sll  # noqa: PLC0415
+        import scene_location_still as _sls  # noqa: PLC0415
+        path: Path | None = _sls.registered_still(location_id, episode=inputs.episode, runtime_root=_np.RUNTIME_ROOT)
+        kind, source_shot = ROOM_STILL_KIND, ""
+        if path is None:
+            scene_id = str(shot.get("scene_id") or "")
+            for other in (getattr(inputs, "seedance", {}) or {}).get("shots") or []:
+                sid = str(other.get("shot_id") or "")
+                spec = other.get("prompt_spec") or {}
+                if sid == shot_id or str(other.get("scene_id") or "") != scene_id or \
+                        str((spec.get("space") or {}).get("location") or "") != location_id:
+                    continue
+                frame = _sll._latest_keyframe(keyframe_dir, sid)
+                if frame is not None and not _sll.is_derived_tail(frame):
+                    path, kind, source_shot = frame, ROOM_KEYFRAME_KIND, sid
+                    break
+        if path is None:
+            return None
+        return {
+            "role": "scene", "entity_id": location_id, "library_asset_id": location_id, "entity_name": location_id,
+            "path": str(path), "sha256": sha256_file(Path(path)), "qa_status": "PASS", "kind": kind,
+            "view": "ROOM", "asset_origin": "EPISODE_NEW_ASSET", "binding_status": "BOUND_EXACT_SHA",
+            **({"source_shot_id": source_shot} if source_shot else {}),
+            "transport_note": ("同一房间的实拍参考：只取墙面、家具、门窗与灯光；图中人物不定义任何人的脸，也不决定本帧站位。"
+                               if kind == ROOM_KEYFRAME_KIND else "同一房间的无人空景：墙面、家具、门窗与灯光以此为准。"),
+        }
+    except Exception:  # noqa: BLE001 -- never blocks the manifest: today's binding stays
+        return None
+
+
 def scene_binding(inputs: Inputs, shot: dict[str, Any], subspace_row: dict[str, Any]) -> dict[str, Any]:
     """The single provider-facing scene reference.
 
@@ -932,6 +988,11 @@ def scene_binding(inputs: Inputs, shot: dict[str, Any], subspace_row: dict[str, 
     bound = entity_binding(
         inputs, "scene", "scenes", location_id, location_id, "SCENE_ESTABLISHING_PLATE",
     )
+    if bound["binding_status"] == "BOUND_EXACT_SHA" and not _topology_artifact(bound.get("path")):
+        return bound
+    room = room_reference_binding(inputs, shot, location_id)
+    if room is not None:
+        return room
     if bound["binding_status"] == "BOUND_EXACT_SHA":
         return bound
     row = deepcopy(subspace_row)
@@ -1483,6 +1544,10 @@ def reference_use_lines(bindings: list[dict[str, Any]], role: dict[str, Any]) ->
             "character_wardrobe": "全身像：仅锁定该人物的服装形制、体型比例与配饰；脸不以此图为准",
             "prop": "仅锁定该道具的形制、材质与尺度",
         }[binding_role]
+        if binding_role == "scene" and row.get("kind") == ROOM_KEYFRAME_KIND:
+            purpose = "唯一场景参考位：同一房间，只取墙面、家具、门窗与灯光；图中人物不定义任何人的脸，也不决定本帧站位"
+        elif binding_role == "scene" and row.get("kind") == ROOM_STILL_KIND:
+            purpose = "唯一场景参考位：同一房间的无人空景，墙面、家具、门窗与灯光以此为准"
         if binding_role == "prop" and str((role.get("entity_presence") or {}).get(row["entity_id"]) or "") == "VISIBLE_AND_IDENTITY_LOCKED":
             purpose = "生物：锁定该生物的形貌、体型、毛色与特征（本帧可见）"
         # Binding bookkeeping stays out of the provider text so the prompt SHA is

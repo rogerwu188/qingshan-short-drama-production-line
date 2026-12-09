@@ -107,10 +107,10 @@ def tail_rejected(unit: dict[str, Any]) -> bool:
 
 def location_reference_for_unit(unit: dict[str, Any], unit_shot_ids: list[str], editorial: dict[str, Any], *,
                                 scene_plate: Callable[[str], Path | None] | None = None,
-                                keyframe_dir: Path | None = None) -> dict[str, Any] | None:
+                                keyframe_dir: Path | None = None, room_first: bool = False) -> dict[str, Any] | None:
     """The scene location reference of one unit (any unit, tail-rejected or not), or None.
 
-    {path, source: LOCKED_SCENE_PLATE | SCENE_KEYFRAME, location_id, scene_id, source_shot_id?}.  ``scene_plate``
+    {path, source: LOCKED_SCENE_PLATE | SCENE_KEYFRAME | SCENE_FIRST_KEYFRAME, location_id, scene_id, source_shot_id?}.  ``scene_plate``
     resolves a location id to its LOCKED plate (None = no plate); ``keyframe_dir`` (default: the directory of the
     unit's opening reference) holds ``<shot>-keyframe-vN.png``.  A keyframe is used only when everyone it shows is
     on screen in this unit (an empty establishing view qualifies)."""
@@ -133,17 +133,49 @@ def location_reference_for_unit(unit: dict[str, Any], unit_shot_ids: list[str], 
     cast: set[str] = set()
     for shot in own:
         cast |= _visible_ids(shot.get("prompt_spec") or {})
+    same_place: list[tuple[str, Path, dict[str, Any]]] = []
     for shot in shots:
         sid = _clean(shot.get("shot_id"))
-        if _clean(shot.get("scene_id")) != scene_id or sid in unit_shot_ids:
+        if _clean(shot.get("scene_id")) != scene_id:
             continue
         spec = shot.get("prompt_spec") or {}
         if _clean((spec.get("space") or {}).get("location")) != location:
             continue  # a cross-cut shot of the scene shows another place
-        if not _visible_ids(spec) <= cast:
-            continue  # never hand H3 another character's face (#286 in-shot identity swap)
         frame = _latest_keyframe(folder, sid)
         if frame is not None and str(frame) not in existing and not is_topology_diagram(frame):
+            same_place.append((sid, frame, spec))
+    if room_first:
+        # ACTION_COVERAGE_V1 location lock (owner 2026-12-09, Mac line L03 E02): in a fight scene every unit takes the
+        # scene's FIRST generated keyframe as its room until the people-free still exists -- not a later keyframe that
+        # may itself have drifted (S01-10 had invented an EXIT room).  The unit opening on that very frame needs none.
+        first = next(((sid, frame, spec) for sid, frame, spec in same_place if not is_derived_tail(frame)), None)
+        first_any = next((sid for sid in (_clean(s.get("shot_id")) for s in shots
+                                          if _clean(s.get("scene_id")) == scene_id)
+                          if _latest_keyframe(folder, sid) is not None
+                          and not is_derived_tail(_latest_keyframe(folder, sid))), None)
+        if first is None or first[0] != first_any:
+            return None  # the scene's first keyframe is this unit's own start frame
+        sid, frame, spec = first
+        return {"path": str(frame), "source": SCENE_FIRST_KEYFRAME, "location_id": location, "scene_id": scene_id,
+                "source_shot_id": sid, "people_shown": sorted(_visible_ids(spec))}
+    # 1) a keyframe of the scene that shows nobody outside this unit's cast (#286: never another character's face);
+    #    a generated keyframe before a previous unit's real tail (a tail may already have drifted to another room)
+    for generated_only in (True, False):
+        for sid, frame, spec in same_place:
+            if sid in unit_shot_ids or not _visible_ids(spec) <= cast:
+                continue
+            if generated_only and is_derived_tail(frame):
+                continue
             return {"path": str(frame), "source": "SCENE_KEYFRAME", "location_id": location, "scene_id": scene_id,
                     "source_shot_id": sid}
     return None
+
+
+#: a location reference that is the scene's first generated keyframe (people in it; the room until a still exists)
+SCENE_FIRST_KEYFRAME = "SCENE_FIRST_KEYFRAME"
+
+
+def is_derived_tail(frame: Path | str) -> bool:
+    """A keyframe file that is a copy of a previous unit's real tail (``<shot>-keyframe-vN.derived.json`` beside it)."""
+    path = Path(str(frame))
+    return path.with_suffix(".derived.json").is_file()
