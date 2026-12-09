@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2788,
+  "file_count": 2789,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -689,7 +689,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/action_kinds.py",
-      "sha256": "5d5970bf1f3633a3aaaa9579381a337582992ddf66a3d1ba5f34a4e1551dbb11"
+      "sha256": "071c3ac5a8a204ed75c3c38e5ad76048409cd52fac6fb79b0aa1aa9c753abdcb"
     },
     {
       "path": "lines/nalu/runtime/tools/action_role_evidence_writer.py",
@@ -8108,6 +8108,10 @@
       "sha256": "c2cd212e864d806408396d5f92f3b717a4114f278e702832eeea626f8a0acdff"
     },
     {
+      "path": "tools/tests/test_creature_plate_slot.py",
+      "sha256": "2b8944ae523c73cb5de7087e9ac38723ee6782d47790dd06e71474f15bc5b198"
+    },
+    {
       "path": "tools/tests/test_credit_window_isolation.py",
       "sha256": "b78076454de05bf9ef4251a820d753f27d7698319e3b16a10a4dac4573384df7"
     },
@@ -10249,7 +10253,7 @@
     },
     {
       "path": "tools/tests/test_spell_blade_kinds.py",
-      "sha256": "a94bdb8d951327575d24a7504ced098ec62a9a9c55e09129ea91518a04bc1f39"
+      "sha256": "3345b30568dad478719676a7b0095cf42cb66f7e71e38698545f24b8ba11c292"
     },
     {
       "path": "tools/tests/test_stage_freshness.py",

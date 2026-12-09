@@ -59,11 +59,13 @@ PATTERNS: dict[str, re.Pattern[str]] = {
     "blade": re.compile(
         r"(?:刀|剑|匕首|刃|斧)[^，。；]{0,8}(?:砍|劈|刺|划|挑|斩|捅|割|抹|拉|削|架|格|撞|穿|钉|插)|"
         r"(?:砍|劈|刺|划|挑|斩|捅|割|削)[^，。；]{0,4}(?:向|进|中|开|断|在|过)|拔剑|"
-        r"(?:剑|刀)尖[^，。；]{0,6}(?:压|刺|点|捅|扎|戳)进|(?:剑|刀)身[^，。；]{0,6}断|长鞭|鞭梢|鞭子?[^，。；]{0,6}(?:抽|缠|卷|甩)|抽剑|拔刀|抽刀|出刀|出剑|刀光|剑光|"
+        r"(?:剑|刀)尖[^，。；]{0,6}(?:压|刺|点|捅|扎|戳)进|(?:劈|砍|斩|刺|捅)(?:下|出|来|去)|"
+        r"(?:剑|刀)(?:刃|脊|锋|身)[^，。；]{0,6}(?:撞|擦|贴|压|格|架|砍|劈|划|抵)|"
+        r"(?:扇|杖|棍|枪杆)[^，。；]{0,6}(?:抵上|抵住|顶住|架住|格开|格住|挡住|压住|撞上)|(?:扇骨|扇柄|扇面)[^，。；]{0,6}(?:架|格|压|挡|撞|抵)|(?:剑|刀)身[^，。；]{0,6}断|长鞭|鞭梢|鞭子?[^，。；]{0,6}(?:抽|缠|卷|甩)|抽剑|拔刀|抽刀|出刀|出剑|刀光|剑光|"
         r"\b(?:slash(?:es|ed)?|stabs?|stabbed|slices?|sliced|cuts? (?:into|across)|thrusts?|parr(?:y|ies|ied)|"
         r"(?:blade|sword|knife|dagger|machete) (?:edge |point )?(?:draws?|drags?|cuts?|bites?|sinks?|meets?))\b", _I),
     "hand": re.compile(
-        r"出拳|一拳|拳头[^，。；]{0,4}(?:砸|打|挥)|掌[击劈]|一掌[^，。；]{0,4}(?:拍|劈|打|推)|踢|踹|肘[击撞]|膝[撞顶]|头槌|锁喉|"
+        r"出拳|一拳|拳头[^，。；]{0,4}(?:砸|打|挥)|掌[击劈]|一掌[^，。；]{0,4}(?:拍|劈|打|推)|踢|踹|蹬在|一脚[^，。；]{0,3}(?:蹬|扫)|扫腿|肘[击撞]|膝[撞顶]|头槌|锁喉|"
         r"掐住[^，。；]{0,3}(?:脖|喉)|按回|按倒|摁倒|反拧|推倒|撞向|扑向|过肩|擒住|绊倒|"
         r"\b(?:punch(?:es|ed)?|kicks?|kicked|elbows? (?:him|her)|knees? (?:him|her)|headbutts?|grapples?|wrestles?|"
         r"tackles?|chokes?|twists? (?:his|her) arm|forces? (?:him|her) (?:back|down))\b", _I),
@@ -195,6 +197,10 @@ def _clean(value: Any) -> str:
     return " ".join(str(value if value is not None else "").split())
 
 
+#: SPELL_BLADE_KINDS_V1 (L02 E03 S01-12): 「银丝从扇骨里甩出缠住剑身」 -- a lash that wraps its target is blade work
+_WRAPS = re.compile(r"缠住|缠上|缠着|绕住|\b(?:wraps?|wrapped|coils? around|entangles?)\b", _I)
+
+
 def classify(*texts: Any, fight: bool = False) -> list[str]:
     """The kinds of one beat, in :data:`KINDS` order (a thrown blade is ``thrown`` only).  ``fight``: the shot is a
     fight beat (ACTION_BEATS_V1), where a grip or shove is hand-to-hand too."""
@@ -202,6 +208,9 @@ def classify(*texts: Any, fight: bool = False) -> list[str]:
     if not blob:
         return []
     kinds = [k for k in KINDS if PATTERNS[k].search(blob) or (k == "hand" and fight and GRIP.search(blob))]
+    if "thrown" in kinds and _WRAPS.search(blob):  # a whip / silk line that wraps its target is not a throw
+        kinds = [("blade" if k == "thrown" else k) for k in kinds if k != "blade" or "thrown" not in kinds]
+        kinds = list(dict.fromkeys(kinds))
     if "thrown" in kinds and "blade" in kinds:
         kinds.remove("blade")
     return kinds

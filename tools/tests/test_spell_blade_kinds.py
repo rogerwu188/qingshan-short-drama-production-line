@@ -185,3 +185,16 @@ class SpellCamera(unittest.TestCase):
         self.assertIn("blast ring sweeps outward", self.cam("shockwave"))
         self.assertIn("creature's full arc", self.cam("beast"))
         self.assertIn("blade's path", self.cam("blade"))
+
+
+class L02BladeContact(unittest.TestCase):
+    """Real L02 E02 / E03 duel shots (fan vs sword) that had no kind or the wrong one before."""
+
+    def test_kinds(self) -> None:
+        c = lambda t: ak.classify(t, fight=True)  # noqa: E731
+        self.assertEqual(c("右手合拢的玉骨扇抵上陆惊野按在剑柄上的右腕；陆惊野腕骨一沉顶住扇骨"), ["blade"])
+        self.assertEqual(c("陆惊野自阶上劈下。"), ["blade"])
+        self.assertEqual(c("苏长今展开扇面架住剑刃。"), ["blade"])
+        self.assertEqual(c("苏长今一脚蹬在陆惊野胸口，两人分开，苏长今后背撞上墙根红木柱"), ["hand", "fall"])
+        self.assertEqual(c("苏长今扇柄一旋，银丝从扇骨里甩出缠住剑身往外扯"), ["blade"])  # a wrapping lash, not a throw
+        self.assertEqual(c("她甩出飞刀"), ["thrown"])
