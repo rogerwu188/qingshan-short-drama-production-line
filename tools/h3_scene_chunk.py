@@ -838,10 +838,10 @@ EXCHANGE_SECONDS = 4
 #: exchange is already moving on its first frame (the cut lands inside the motion) and nobody looks at the camera
 EXCHANGE_IN_MOTION = ("Already in motion on the very first frame: no settling, no held pose, no pause before the move; "
                       "nobody looks at the camera.")
-#: ROOM_FROM_STILL_V1: the room sentence names the still as the room and Picture 1 as placement only (+40)
-ROOM_FROM_STILL_EXTRA = 40 + 90  # + the no-return sentence (NO_RETURN_TO_START_V1)
-#: the A/B cap (1200) plus the in-motion sentence, so it never costs the location or motion words
-EXCHANGE_PROMPT_MAX = 1200 + len(EXCHANGE_IN_MOTION) + 1 + ROOM_FROM_STILL_EXTRA
+#: the A/B cap (1200) plus the in-motion sentence, so it never costs the location or motion words.  #552 grew it by
+#: 130 for ROOM_FROM_STILL_V1 / NO_RETURN_TO_START_V1 and the room's tone words ("night, clear weather, palette of
+#: black and cold blue-gray stone") came back into the prompts, pushing H3 toward moonlight -- reverted (2026-12-09)
+EXCHANGE_PROMPT_MAX = 1200 + len(EXCHANGE_IN_MOTION) + 1
 #: ACTION_COVERAGE_V1 (2026-12-09): the coverage camera paragraph (two-shot, motivated move, screen direction,
 #: establishing / hand-off) is longer than the old one-line camera; the cap grows by exactly that difference (at most
 #: this much), so every other part -- above all the written motion -- is kept or cut exactly as before
@@ -2921,14 +2921,15 @@ def coverage_camera(cov: dict[str, Any], label_of: Callable[[str], str], *, seco
     out = [f"One continuous {seconds}-second shot starting on <Picture 1>."]
     cut = cov.get(CUT_ON_ACTION_FIELD) if isinstance(cov.get(CUT_ON_ACTION_FIELD), dict) else {}
     if cut and b:
-        angle = str(cut.get("angle") or CUT_ANGLES[0]).format(a=a, b=b)
-        out = [f"Cut on action: <Picture 1> is the move already under way, seen by the previous camera; at once the "
-               f"picture cuts to a second camera {angle}, where the same motion carries straight on mid-movement, "
-               f"no reset and no pause; from the cut on it is one continuous {seconds}-second shot."]
-    if cut or cov.get("tail_people"):
-        # NO_RETURN_TO_START_V1 (Mac line L02 E04): units that open on the previous tail (a sword-at-throat bind)
-        # played their own move, then drifted back to Picture 1's tableau -- the fight looped to the same pose 4x
-        out.append("It ends on this move's own result and never drifts back to the pose of <Picture 1>.")
+        # NO_CUT_OPENING_V1 (reference-order A/B on real H3, Mac line L02 E04 VU-005..007, 2026-12-09): the old
+        # "Cut on action: ... at once the picture cuts to a second camera" sentence made H3 play a montage of the
+        # pictures -- ~0.7 s of the empty room still, the move against the identity sheets' grey studio backdrop
+        # (the "other room"), then a frozen copy of <Picture 1> to the end (the snap-back) -- whatever the picture
+        # order (b/c/d all did it).  Stating that the shot's first frame IS <Picture 1> and there is no cut kept every
+        # unit in the right room from frame 0 with the move on screen.  The successor still opens on the
+        # predecessor's motion frame (S6 motion tail), so the edit stays a cut on action.
+        out = [f"One continuous {seconds}-second shot starting on <Picture 1> as its very first frame: the motion "
+               f"already under way in <Picture 1> carries straight on from that frame, no cut and no other shot."]
     handoff = [label_of(c) for c in cov.get("handoff") or [] if c]
     shown = _names(handoff[:3] + (["the others"] if len(handoff) > 3 else []))
     if handoff:
@@ -3178,7 +3179,9 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
 
     # (4) location
     setting = _setting_line(_en(v2e.get("setting")) or _en(((specs[0].get("space") or {}).get("location_en"))))
-    light = _light_line(english.get("space_weather_fact") or "")
+    # the room picture carries the light; the weather / palette words ("night, clear, cold blue-gray") only pulled H3
+    # toward a moonlit backdrop the still does not have (Mac line L02 E04 #552 lab, 2026-12-09)
+    light = "" if location_picture else _light_line(english.get("space_weather_fact") or "")
     # ROOM_FROM_STILL_V1 (Mac line L02 E04, 2026-12-09): every unit got the people-free still as its room picture, but
     # the text said "the same place and light as <Picture 1>" first -- Picture 1 is the previous unit's tail, so once
     # one unit drifted (VU-006/007: lantern-lit steps -> a bright moonlit tiled wall) every later unit inherited the
