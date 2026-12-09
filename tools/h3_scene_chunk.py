@@ -4020,13 +4020,19 @@ def _render_long_take(*, uid: str, unit: dict[str, Any], plan: dict[str, Any], b
             continue
         beast = beast or kind == "beast"
         small = _small_thing(blob)
-        camera = long_take_camera(kind, sa, sb, fires=fires, armed=armed, small=small, hit=hit, words=words)
+        written_spell = kind in SPELL_KINDS and len(motion) >= 40 and bool(moves)  # SPELL_WRITTEN_PATH_V1
+        camera = (f"the camera {words['follow']} the light along the path written above, keeping "
+                  f"{_names([sa, sb]) if sb else sa} in frame" if written_spell else
+                  long_take_camera(kind, sa, sb, fires=fires, armed=armed, small=small, hit=hit, words=words))
         consequence = [w for rx, w in DEBRIS_EN if rx.search(blob) and not re.search(w.split()[0].rstrip("s"),
                                                                                      motion, re.I)][:1]
-        if not consequence and kind in CONSEQUENCE_EN:
+        # SPELL_WRITTEN_PATH_V1 (Mac line L01 E02 VU-007, 2026-12-09): a spell beat the writer spelled out (the star
+        # closing, six pillars rising) plays its own words -- the generic source -> path sentence and consequence
+        # re-drew the ground lines from Ling Yao in the pillar stage.  The template stays only for a bare spell beat.
+        if not consequence and kind in CONSEQUENCE_EN and not written_spell:
             consequence = [kind_consequence(kind, blob)]
         spell = ""
-        if kind in SPELL_KINDS:  # source -> path -> impact inside the one segment
+        if kind in SPELL_KINDS and not written_spell:  # source -> path -> impact inside the one segment
             spell = " " + spell_path_sentence(kind, sa, sb or "its target")
         sound = SOUND_HINT.get("firearm_aim" if kind == "firearm" and not fires else kind, "a heavy thud")
         result = written_result(seg_specs)
@@ -4036,7 +4042,7 @@ def _render_long_take(*, uid: str, unit: dict[str, Any], plan: dict[str, Any], b
                 + f" Handoff: {handoff.rstrip('.')}.")
         seg_lines.append(_no_cut_words(line) if LONG_TAKE_CUT_WORDS.search(line) else line)
         rendered.append({"kind": kind_label, "t0": t0, "t1": t1, "shot_ids": seg.get("shot_ids"), "move_kind": kind,
-                         "push_in": bool(small), **({"spell": True} if spell else {})})
+                         "push_in": bool(small), **({"spell": True} if spell or written_spell else {})})
     # (2) one take, one camera: medium-wide, side-on, both in frame, never small (lab C's 18 mm wide shrank them)
     if beast:  # the creature many times human size: its whole body and its opponent, still never tiny figures
         who = f"medium-wide side-on framing wide enough for the creature's whole body, {both} both in frame"
