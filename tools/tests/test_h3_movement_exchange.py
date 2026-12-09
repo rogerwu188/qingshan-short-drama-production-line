@@ -75,16 +75,16 @@ class Planning(unittest.TestCase):
     def test_every_exchange_is_its_own_four_second_call_and_dialogue_is_unchanged(self):
         got = rows()
         self.assertEqual([short(r["shot_ids"]) for r in got],
-                         [["01"], ["02", "03"], ["04"], ["05", "06"], ["07"], ["08", "09", "10"], ["11"], ["12"],
-                          ["13"], ["14"], ["15"]])
+                         [["01"], ["02", "03"], ["04"], ["05", "06"], ["07"], ["08", "09"], ["10"], ["11"],
+                          ["12"], ["13"], ["14"], ["15"]])
         exchanges = [r for r in got if r.get(hc.EXCHANGE_FIELD)]
-        self.assertEqual(len(exchanges), 9)
+        self.assertEqual(len(exchanges), 10)  # 2026-12-09: <= 2 engine-split beats (one contact) per exchange
         self.assertEqual({r["request_seconds"] for r in exchanges}, {hc.EXCHANGE_SECONDS})
         for r in exchanges:
             self.assertLessEqual(r["content_seconds"], hc.EXCHANGE_SECONDS)
             self.assertEqual(hc.planned_cut_times(r), [])  # one continuous shot
-        # the strike / block / bind beats of one written line share the 4 s
-        strike = next(r for r in got if short(r["shot_ids"]) == ["08", "09", "10"])
+        # the strike / block beats of one written line share the 4 s; the bind is an exchange of its own
+        strike = next(r for r in got if short(r["shot_ids"]) == ["08", "09"])
         self.assertAlmostEqual(sum(strike["seconds"]), 4.0)
         self.assertGreaterEqual(min(strike["seconds"]), hc.EXCHANGE_MIN_BEAT_SECONDS)
         # the dialogue lines are planned exactly as before (no exchange fields, their own lines)
@@ -100,7 +100,7 @@ class Planning(unittest.TestCase):
         self.assertTrue(got[("04",)]["own_keyframe"])
         self.assertFalse(got[("04",)]["opens_on_previous_tail"])
         # an exchange after an exchange opens on its real tail (no new image)
-        for key in [("05", "06"), ("07",), ("08", "09", "10"), ("11",), ("12",), ("13",), ("14",)]:
+        for key in [("05", "06"), ("07",), ("08", "09"), ("10",), ("11",), ("12",), ("13",), ("14",)]:
             self.assertEqual(got[key]["exchange_start"], "PREVIOUS_EXCHANGE_TAIL", key)
             self.assertTrue(got[key]["opens_on_previous_tail"])
         self.assertEqual(sum(hc.opens_on_own_keyframe(r) for r in got.values()), 2)
@@ -118,7 +118,7 @@ class Planning(unittest.TestCase):
         got = {tuple(short(r["shot_ids"])): r for r in rows()}
         fan = "PROP-YUGUSHAN"
         self.assertEqual(got[("04",)]["prop_states"][fan], "closed")  # 合扇横在剑脊上
-        self.assertEqual(got[("08", "09", "10")]["prop_states"][fan], "open")  # 展开扇面架住剑刃
+        self.assertEqual(got[("08", "09")]["prop_states"][fan], "open")  # 展开扇面架住剑刃
         self.assertEqual(got[("11",)]["prop_states"][fan], "open")  # carried
         self.assertEqual(got[("14",)]["prop_states"][fan], "closed")  # 收扇翻上西墙豁口
 
@@ -170,10 +170,11 @@ class Prompt(unittest.TestCase):
             self.assertIn("the empty set of <Picture 4>", parts[-2])
 
     def test_the_strike_exchange_reads_like_the_ab_b1_prompt(self):
-        text, receipt = self.render(["08", "09", "10"])
+        text, receipt = self.render(["08", "09"])
         first = text.split("\n")[0]
         self.assertTrue(first.startswith("Lu Jingye chops downward from the step; Su Changjin opens the fan"))
-        self.assertIn("sparks", first)
+        # 2026-12-09 one contact per exchange: the bind (sparks rolling down the fan ribs) is the next exchange
+        self.assertIn("sparks", self.render(["10"])[0].split("\n")[0])
         su = next(line for line in text.split("\n") if line.startswith("Su Changjin (face from <Picture 2>"))
         self.assertIn("ghost mask worn over the face the whole time", su)
         self.assertIn("no second mask", su)  # the default sheet still carries the mask at the waist
@@ -190,7 +191,7 @@ class Prompt(unittest.TestCase):
         self.assertIn("narrow straight sword at the waist", text)
 
     def test_masked_sheet_drops_the_second_mask_words(self):
-        text, receipt = self.render(["08", "09", "10"], masked_sheet=True)
+        text, receipt = self.render(["08", "09"], masked_sheet=True)
         self.assertNotIn("no second mask", text)
         self.assertEqual(receipt["movement_exchange"]["mask_variant"], [SU])
 
@@ -256,10 +257,11 @@ class Cost(unittest.TestCase):
         new = round(h3 + keyframes + still, 1)
         old_actual = 53.18 + 17.16  # E02 ledger: H3 + keyframes (incl. one redo of each)
         old_plan = 36 * h3_rate + images.estimated_task_credits(environ={}, references=9)
-        self.assertEqual(sum(r["request_seconds"] for r in got), 45)
-        self.assertLess(abs(new - 67.5), 1.0)
-        self.assertLess(new, old_actual)
-        self.assertLess(new - old_plan, 21)
+        # 2026-12-09: the bind of 08-10 is an exchange of its own (+4 s; one contact per 4 s unit)
+        self.assertEqual(sum(r["request_seconds"] for r in got), 49)
+        self.assertLess(abs(new - 71.9), 1.0)
+        self.assertLess(new - old_actual, 2)  # owner 2026-12-09: a little cost for readability (one contact / unit)
+        self.assertLess(new - old_plan, 26)
 
 
 if __name__ == "__main__":
