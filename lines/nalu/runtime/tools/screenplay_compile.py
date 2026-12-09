@@ -1243,11 +1243,79 @@ def resolve_pronouns(text: str, people: list[str], cast: Cast) -> str:
     -> 「陆惊野一把攥住苏长今持扇的手腕」), so the beat's shot frames them and the prompt names them; ambiguous -> as is."""
     men = [c for c in people if _GENDER_MALE.match(_clean((cast.rows.get(c) or {}).get("gender")))]
     women = [c for c in people if _GENDER_FEMALE.match(_clean((cast.rows.get(c) or {}).get("gender")))]
+    # where the scene's one man / woman is NOT the clause subject the sentence points at, the sentence wins
+    text = resolve_pronouns_by_antecedent(text, cast, {"他": men[0] if len(men) == 1 else "",
+                                                       "她": women[0] if len(women) == 1 else ""})
     if len(men) == 1:
         text = re.sub(r"他(?![们人])", cast.name(men[0]), text)
     if len(women) == 1:
         text = re.sub(r"她(?![们人])", cast.name(women[0]), text)
     return text
+
+
+#: the end of a sentence: a pronoun never reaches back across it for its antecedent
+_SENTENCE_STOP = re.compile(r"[。！？!?；;]")
+
+
+def resolve_pronouns_by_antecedent(text: str, cast: Cast, scene_pick: dict[str, str] | None = None) -> str:
+    """他 / 她 -> the subject of the NEAREST earlier clause of the same sentence whose gender fits (Mac line L01 E02
+    2026-12-09: 「凌瑶右掌按进黑石地面，红色阵纹线从她掌下…」 became 「从白桃帝姬掌下」 because the scene's @站位 held
+    one woman, 白桃帝姬, and 凌瑶 only lands in that shot).  A clause subject is the name a clause opens with; a name
+    in the pronoun's own clause is never its antecedent (「商余烬走进殿门，龙夜澈、冥帝一左一右跟在他身后」: 他 =
+    商余烬).  A pronoun with no such subject is left for the caller's scene-level rule; with ``scene_pick``
+    ({pronoun: the id the scene rule would bind}) only a pronoun the scene rule would bind to SOMEONE ELSE is
+    rewritten here (an ambiguous or agreeing one keeps its text and the scene rule).  Never raises."""
+    text = str(text or "")
+    if not re.search(r"[他她](?![们人])", text):
+        return text
+    try:
+        out: list[str] = []
+        last = 0
+        for m in re.finditer(r"[他她](?![们人])", text):
+            want = _GENDER_MALE if m.group() == "他" else _GENDER_FEMALE
+            stop = max((s.end() for s in _SENTENCE_STOP.finditer(text, 0, m.start())), default=0)
+            clauses = re.split(r"[，,]", text[stop:m.start()])
+            own = set(cast.mentions(clauses[-1]))
+            pick = ""
+            for clause in reversed(clauses[:-1]):
+                hit = cast.prefix(clause.lstrip(" “”「」"))
+                if hit and hit[0] not in own and want.match(_clean((cast.rows.get(hit[0]) or {}).get("gender"))):
+                    pick = hit[0]
+                    break
+            if pick and scene_pick is not None and scene_pick.get(m.group()) in ("", pick):
+                pick = ""
+            if pick:
+                out.append(text[last:m.start()] + cast.name(pick))
+                last = m.end()
+        return "".join(out) + text[last:] if out else text
+    except Exception:  # noqa: BLE001 -- naming help never breaks the compile
+        return text
+
+
+#: a group the line names by count or as a crowd (「三人被掀飞」「三个徒弟」「众人」): the present people it means
+GROUP_NOUN = re.compile(r"(?:(?P<n>[两二三四五六七八九十]|\d+)(?:个|名|位)?(?:人(?![份形])|徒弟|弟子|师兄弟|兄弟|男人|女人|"
+                        r"护卫|侍卫|魔修|追兵|少年|姑娘))|众人|他们|她们|大家|所有人|一行人")
+_GROUP_NUMBERS = {"两": 2, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+
+
+def group_members(text: str, candidates: list[str], recency: dict[str, int]) -> list[str]:
+    """The people a group noun in ``text`` means: the candidates (present, already entered, not gone) -- with a
+    count, the ``n`` most recently seen of them (Mac line L01 E02 2026-12-09: 「三人被掀飞」 after 白桃 fled framed
+    白桃 alone; it means the three disciples the last shots showed), in candidate order.  [] without a group noun."""
+    m = GROUP_NOUN.search(_clean(text))
+    if not m or not candidates:
+        return []
+    raw = m.group("n") or ""
+    n = int(raw) if raw.isdigit() else _GROUP_NUMBERS.get(raw, 0)
+    if n and len(candidates) > n:
+        ranked = sorted(candidates, key=lambda c: -recency.get(c, -1))[:n]
+        return [c for c in candidates if c in ranked]
+    return list(candidates)
+
+
+#: an action that takes its subject out of the place (「抱着右肩往广场左侧外跑」「独自逃走」): presence ends after it
+EXIT_ACTION = re.compile(r"逃走|逃离|逃跑|逃命|溜走|遁走|跑远|扬长而去|落荒而逃|"
+                         r"往[^，。；]{0,10}外(?:跑|逃|飞|走)|(?:跑|逃|飞|走)出(?:了)?(?:画|广场|院|门|殿|城)")
 
 
 def lead_pronoun_antecedent(beat: str, prev_subject: str, cast: Cast) -> str:
@@ -1410,7 +1478,7 @@ def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: 
                     participants = [lead, next(c for c in fighters if c != lead)]
                 subject = hit[0] if hit else (cast.mentions(beat) or [src.get("subject") or ""])[0]
                 # a beat cut at 「；」/「，」 keeps no dangling clause mark (it read 「横扫她腰间；。」 in the prompt)
-                act = {**src, "text": beat.rstrip("，,、；; "),
+                act = {**src, "text": beat.rstrip("，,、；; "), "paragraph": _clean(src.get("text")),
                        "subject": participants[0] if participants and not hit else subject}
                 prev_subject = act["subject"]
                 if participants:
@@ -2207,8 +2275,14 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                     present.append(cid)
         # PRESENCE_V1 (Mac L01 E01 S02, 2026-12-08): a `姿=` exit / transformation / death ends a character's human
         # presence from the next shot on -- never framed, never a backfilled listener, never an interaction target
+        def _action_exits(a: dict[str, Any]) -> bool:
+            # the exit verb is the subject's own: nobody else is named before it (「凌瑶看着他往门外跑」 is not hers)
+            text = _clean(a.get("text"))
+            m = EXIT_ACTION.search(text)
+            return bool(m) and not [c for c in cast.mentions(text[:m.start()]) if c != a.get("subject")]
+
         presence_by_shot = _cont.presence_timeline(shots, lambda label: cast.resolve(label) or
-                                           (cast.prefix(label) or ("", ""))[0], _offscreen)
+                                           (cast.prefix(label) or ("", ""))[0], _offscreen, _action_exits)
         presence_notes: list[str] = []
         for p_index, p_now in enumerate(presence_by_shot):
             for cid, row in p_now.items():
@@ -2220,6 +2294,16 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         block_lines: list[dict[str, Any]] = []
         prev_completion = ""
         prev_speaker = ""
+        # who a creature / group / subjectless line means (Mac line L01 E02 2026-12-09): the scene's staged people
+        # and whoever a shot already showed -- never someone who has not entered yet or has left
+        staged = scene_people(scene, cast)
+        recency: dict[str, int] = {}
+        prev_actor = ""
+        creature_labels = sorted(((lab, pid) for pid, row in prop_rows.items()
+                                  if _clean(row.get("kind")).upper() in {"CREATURE", "ANIMAL"}
+                                  or isinstance(row.get("creature_card"), dict)
+                                  for lab in [_clean(row.get("name"))] + [_clean(a) for a in row.get("aliases") or []]
+                                  if lab), key=lambda x: -len(x[0]))
         curve = _ptl.EmotionCurve()  # per character per scene: each line's exit state is that character's next entry
         scene_shot_ids: list[str] = []
         continuity_pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
@@ -2277,8 +2361,27 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             if subject in absent:
                 subject = next((a.get("subject") for a in sh["actions"] if a.get("subject")
                                 and a.get("subject") not in absent), "")
+            action_blob = " ".join(_clean(a.get("text")) for a in sh["actions"])
+            entered = [c for c in present_now if c not in inert and
+                       (c in staged or c in recency or c in cast.mentions(action_blob))]
+            group = group_members(action_blob, entered, recency) if not speaking else []
+            if not group and not speaking and not cast.mentions(action_blob):
+                # an engine-split beat that names nobody (「魔物仰头长啸，原地旋身甩尾」 of 「…三人被逼得连退」): the
+                # group its written line names is in that frame too
+                group = group_members(" ".join(_clean(a.get("paragraph")) for a in sh["actions"]), entered, recency)
+            # a line whose first named being is a registered creature (「魔物仰头长啸…三人被逼得连退」): the creature
+            # acts, the people it names / the group it hits are the frame's people
+            creature_actor = next((pid for lab, pid in creature_labels if action_blob.startswith(lab)), "") \
+                if action_blob and not speaking and not cast.prefix(action_blob) else ""
+            if creature_actor and subject and action_blob.find(cast.name(subject)) < 0 and \
+                    subject not in cast.mentions(action_blob):
+                subject = ""
             if not subject:
-                subject = present_now[0] if present_now else ""
+                # the group the line names, else the previous shot's actor while still here, else the first
+                # entered person (never the first @站位 row by default: a fled 白桃帝姬 framed four later shots)
+                subject = group[0] if group else (
+                    prev_actor if prev_actor and prev_actor in entered else (
+                        entered[0] if entered else (present_now[0] if present_now else "")))
             addressee = _addressee(paren, cast) if speaking else ""
             # PRESENCE_V1: a line to a creature, an object, oneself or someone gone / inert has no human listener
             no_listener = speaking and (addressee in absent | inert
@@ -2302,6 +2405,9 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 for cid in cast.mentions(a["text"]):
                     if cid not in named and cid not in absent:
                         named.append(cid)
+            for cid in group:  # 「三人被掀飞」: the three are in frame
+                if cid not in named:
+                    named.append(cid)
             reactors = [r["who_id"] for r in sh["reactions"] + sh["lead_in"] if r["who_id"] not in absent]
             # an interaction's actor + target are in frame (owner 2026-12-04, 焚骨宴 E01): its own shot leads with
             # them; a line that took it already frames them (speaker / addressee / named)
@@ -2442,6 +2548,9 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             if _clean(entry) == _clean(completion):
                 completion = completion + "（本拍结束）"
             prev_completion = completion.rstrip("。")
+            for cid, _face in visible:
+                recency[cid] = index
+            prev_actor = subject if subject and not speaking else prev_actor
             body_action = "".join(_sentence(a["text"]) for a in own_actions) or (cues and f"{cast.name(speaker)}{cues}")
             sources["body_action"] = AUTHORED if body_action else FALLBACK
             if not body_action and speaking:
@@ -2566,20 +2675,37 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             actor = role["primary_actor_id"]
             touch_partner = ""
             if _contact(" ".join(action_texts)):
-                others_named = [c for c in named if c != actor]
+                # a group the line names only by count (「落在三个徒弟与魔物之间」) is where it happens, not who is hit
+                others_named = [c for c in named if c != actor and c not in group]
                 touch_partner = others_named[0] if others_named else ""
             if sh.get("interaction") and len(sh["interaction"]) > 1 and actor == sh["interaction"][0]:
                 touch_partner = sh["interaction"][1]  # the action lands on the target the shot frames
+            # CREATURE_ROLE_V1 (Mac line L01 E02 2026-12-09): a registered creature is a real counterpart -- the actor
+            # of its own move (tail sweep, roar; the role's PROP actor, like an object insert) or the target of a
+            # move on it (the sword on its leg, the array under its feet); every shot used to target its own actor
+            creature_name = lambda pid: _clean((prop_rows.get(pid) or {}).get("name")) or pid  # noqa: E731
+            initiator = actor
+            if creature_actor and not speaking:
+                receiver = next((c for c in named + group if c and c in [v[0] for v in visible]), "")
+                role.update({"primary_actor": creature_name(creature_actor), "primary_actor_id": "",
+                             "primary_actor_kind": "PROP", "primary_actor_entity_id": creature_actor})
+                actor, initiator, touch_partner = "", creature_actor, receiver
+            elif not speaking and not touch_partner and actor:
+                touch_partner = next((pid for lab, pid in creature_labels if lab in action_blob), "")
+
+            def _label(eid: str) -> str:
+                return creature_name(eid) if eid in prop_rows else cast.name(eid)
+
             action: dict[str, Any] = {
                 "subject_id": actor,
-                "initiator_entity_id": actor,
-                "target_entity_id": touch_partner or actor,
+                "initiator_entity_id": initiator,
+                "target_entity_id": touch_partner or initiator,
                 "interaction_mode": "CONTACT" if touch_partner else "NONE",
                 "action_kind": "NON_COMBAT",
                 "primary_action": primary,
                 "start_state": entry,
                 "completion_state": completion,
-                "physical_causality": (f"{cast.name(actor)}的动作直接作用于{cast.name(touch_partner)}，对方随之反应"
+                "physical_causality": (f"{_label(initiator)}的动作直接作用于{_label(touch_partner)}，对方随之反应"
                                        if touch_partner else f"由{cast.name(actor) if actor else '在场者'}的这一句/这一动作引出"),
                 "state_delta_dimensions": dims,
                 "state_delta_evidence": {d: {"entry": entry, "exit": completion} for d in dims},

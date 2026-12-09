@@ -342,6 +342,10 @@ def detail_checks(contract: dict[str, Any]) -> tuple[list[str], list[str], dict[
     prop_names.discard("")
     used: set[str] = set()
     undeclared: set[str] = set()
+    creature_names = {n for row in contract.get("non_character_entities") or [] if isinstance(row, dict)
+                      and (_clean(row.get("kind")).upper() in {"CREATURE", "ANIMAL"}
+                           or isinstance(row.get("creature_card"), dict))
+                      for n in [_clean(row.get("name"))] + [_clean(a) for a in row.get("aliases") or []] if n}
     for scene in _scenes(contract):
         sid = _clean(scene.get("scene_id"))
         lines = [ln for ln in scene.get("lines") or [] if isinstance(ln, dict)]
@@ -356,7 +360,11 @@ def detail_checks(contract: dict[str, Any]) -> tuple[list[str], list[str], dict[
         n_touch = 0
         for ln in actions:
             people = set(ln.get("named") or []) | ({ln.get("subject")} if ln.get("subject") else set())
-            if _contact_verb(ln.get("text") or "") and len(people) >= 2:
+            text = ln.get("text") or ""
+            # a person and a registered creature in contact is a touch too (Mac line L01 E02: a sword on the gate
+            # monster's leg, its tail on 白桃 -- a fight against a beast had "no touch")
+            beast = bool(people) and any(name in text for name in creature_names)
+            if _contact_verb(text) and (len(people) >= 2 or beast):
                 n_touch += 1
         for ln in paren_acts:  # 「甲（把纸包塞进他手里，对乙）：…」: the speaker touches the person spoken to
             who = {x for x in (ln.get("speaker"), ln.get("listener")) if x}

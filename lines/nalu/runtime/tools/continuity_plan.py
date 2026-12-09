@@ -333,10 +333,13 @@ def posture_pairs(text: str, resolve: Callable[[str], str]) -> list[tuple[str, s
 
 
 def presence_timeline(shots: list[dict[str, Any]], resolve: Callable[[str], str],
-                      offscreen: Callable[[str], bool] | None = None) -> list[dict[str, dict[str, str]]]:
+                      offscreen: Callable[[str], bool] | None = None,
+                      exit_action: Callable[[dict[str, Any]], bool] | None = None) -> list[dict[str, dict[str, str]]]:
     """PRESENCE_V1: for each shot, ``{character id: {state, value, since}}`` of everyone whose presence changed
     BEFORE that shot (a change written on shot i applies from shot i + 1; ``present`` clears it).  An on-screen
-    line by a character who had exited brings him back (he walked in again)."""
+    line by a character who had exited brings him back (he walked in again).  ``exit_action`` (action row -> bool): an
+    action line whose subject runs off (「抱着右肩往广场左侧外跑」, Mac line L01 E02 2026-12-09 -- 白桃 fled and was
+    still framed in four later shots) is an exit too; a later action of his own brings him back."""
     states: dict[str, dict[str, str]] = {}
     out: list[dict[str, dict[str, str]]] = []
     for index, sh in enumerate(shots):
@@ -344,14 +347,30 @@ def presence_timeline(shots: list[dict[str, Any]], resolve: Callable[[str], str]
         if sh.get("kind") == "dialogue" and (states.get(speaker) or {}).get("state") == "exit" \
                 and not (offscreen and offscreen(sh.get("paren") or "")):
             states.pop(speaker, None)
+        actions = [a for a in sh.get("actions") or [] if isinstance(a, dict) and a.get("subject")]
+        if exit_action is not None:
+            for a in actions:  # his own new move (not another exit) is a return
+                if (states.get(a["subject"]) or {}).get("value") == ACTION_EXIT_VALUE and \
+                        not exit_action(a):
+                    states.pop(a["subject"], None)
         out.append({cid: dict(row) for cid, row in states.items()})
+        posed = set()
         for cid, value in posture_pairs((sh.get("flow") or {}).get("posture", ""), resolve):
+            posed.add(cid)
             state = presence_of(value)
             if state == "present":
                 states.pop(cid, None)
             elif state:
                 states[cid] = {"state": state, "value": value, "since": str(index)}
+        if exit_action is not None:
+            for a in actions:
+                if a["subject"] not in posed and a["subject"] not in states and exit_action(a):
+                    states[a["subject"]] = {"state": "exit", "value": ACTION_EXIT_VALUE, "since": str(index)}
     return out
+
+
+#: the ``value`` of an exit read from an action line (not from a ``姿=`` field)
+ACTION_EXIT_VALUE = "离场（动作）"
 
 
 def gone_ids(states: dict[str, dict[str, str]]) -> set[str]:
