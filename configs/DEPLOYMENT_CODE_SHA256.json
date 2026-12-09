@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2812,
+  "file_count": 2813,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1025,7 +1025,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/prompt_batch_qa.py",
-      "sha256": "8e0ca0f97afdd05996748868152227571268fb651fdea93c3ad2fad587c727b0"
+      "sha256": "ff7edfb515e968efaa568db4731f86bfeadfc6a0dbe6c38b983b69d4025eed59"
     },
     {
       "path": "lines/nalu/runtime/tools/prompt_batch_register.py",
@@ -5609,7 +5609,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "a5bfa561ca6929b5508ee441464aad2c4cc157d39a2b938001f322565d49f37d"
+      "sha256": "98e0bc5da2d52b7b4d590caf8cdc2684058ede326a345d1a90c351ebbc8cb836"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -9078,6 +9078,10 @@
     {
       "path": "tools/tests/test_ko_ja_dialogue_duration_rules.py",
       "sha256": "21a2009347d0bbac050c6078aca946bea86cb5acece12bfd16b4e2485c9cf770"
+    },
+    {
+      "path": "tools/tests/test_l01_creature_chunk_fixes.py",
+      "sha256": "8ce04a449b64b837d33ebc1130019a8a99bfb18fab397bfa3da1a9ac5fa88516"
     },
     {
       "path": "tools/tests/test_l02_e03_exchange_s6.py",
