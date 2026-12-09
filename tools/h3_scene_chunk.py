@@ -2989,12 +2989,23 @@ def _no_then(text: str) -> str:
     return re.sub(r"\s+", " ", _THEN.sub("; ", text)).strip()
 
 
+_COMPASS_EN = re.compile(r"(?i)\b(?:north|south|east|west)(?:ern|ward|wards|-?side)?\b")
+#: with a compass word, a clause about where things lie relative to the view (not a place's name like "west wall")
+_DEPTH_EN = re.compile(r"(?i)\b(?:reced\w*|background|foreground|depth|distance|behind|beyond|far|approach|toward|"
+                       r"facing|looks?|view)\b")
+
+
 def _setting_line(setting: str) -> str:
     """The location in one line: the first sentence of the setting, its clauses that name a movable thing dropped."""
     first = re.split(r"(?<=[.!?])\s+", _en(setting).strip())[0].rstrip(".") if _en(setting) else ""
     head, sep, rest = first.partition(":")
     pieces = [p for p in re.split(r",\s*|;\s*|\s+with\s+", rest if sep else first) if p.strip()]
-    kept = [p.strip() for p in pieces if not _MOVABLE_EN.search(p) and not _MACHINE_ID_EN.search(p)]
+    # SETTING_NO_COMPASS_V1 (Mac line L01 E02 VU-004, 2026-12-09): "the southern approach receding into the
+    # background" is the map's axis, not this shot's view -- the keyframe faced north, so the setting line put the
+    # southern road behind the fight against the camera.  A compass-direction clause never enters the setting line;
+    # where things stand on screen comes from Picture 1 / the room picture.
+    kept = [p.strip() for p in pieces if not _MOVABLE_EN.search(p) and not _MACHINE_ID_EN.search(p)
+            and not (_COMPASS_EN.search(p) and _DEPTH_EN.search(p))]
     body = ", ".join(kept)
     return (f"{head.strip()}: {body}" if sep and body else head.strip() if sep else body) or "the location"
 

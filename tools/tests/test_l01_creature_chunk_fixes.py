@@ -117,5 +117,17 @@ class HandIsNoEmptyPlace(unittest.TestCase):
         self.assertEqual(snap["empty_places"], ["广场中央地面"])
 
 
+class SettingNoCompass(unittest.TestCase):
+    """CODE_BLOCKER_..._FINAL_SETTING_AXIS: "the southern approach receding into the background" against a north-facing
+    keyframe (SETTING_NO_COMPASS_V1); a compass word inside a place name stays."""
+
+    def test_directional_depth_clause_is_dropped_place_names_stay(self):
+        self.assertEqual(hc._setting_line("The forbidden-ground seal gate square has the broken stele in the foreground, "
+                                          "with the southern approach receding into the background."),
+                         "The forbidden-ground seal gate square has the broken stele in the foreground")
+        self.assertEqual(hc._setting_line("At the Yiguan west wall, a fixed object stands in the north-side depth"),
+                         "At the Yiguan west wall")
+
+
 if __name__ == "__main__":
     unittest.main()
