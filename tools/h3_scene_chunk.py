@@ -2229,9 +2229,24 @@ CONSEQUENCE_EN = {
     "hand": "the blow lands and the receiver's head and body recoil from it",
     "thrown": "the thrown object flies a visible path and strikes its target",
     "firearm": "the muzzle flashes, the recoil kicks the arm, and the person hit jerks back",
+    "firearm_aim": "the muzzle snaps onto its target and holds steady",
     "energy": "the strike bursts from its origin and throws up dust and debris where it lands",
     "fall": "the body is driven with the force, staggers and drops",
 }
+#: a gun that is FIRED in the exchange (not only drawn, aimed or thrown): only then the muzzle-flash consequence
+#: (Mac line L03 E02 VU-001: a gun flung to Gunnar and his aim down the table got "the muzzle flashes ... the person
+#: hit jerks back" -- a shot nobody fires)
+FIRING = re.compile(r"开枪|开火|扣[下动]?扳机|扳机扣|枪响|枪声|射击|中弹|连开|开了?[一两三几]枪|子弹|"
+                    r"\b(?:fires?|firing|fired|shoots?|shooting|shot|opens? fire|gunfire|gunshots?|pulls? the trigger|"
+                    r"squeezes? the trigger|bullets?)\b", re.I)
+def kind_consequence(kind: str, text: str) -> str:
+    """The exchange's one physical consequence for its first impact kind; a firearm that is only drawn, aimed or
+    thrown (no firing word in ``text``) holds its aim instead of flashing."""
+    if kind == "firearm" and not FIRING.search(str(text or "")):
+        return CONSEQUENCE_EN["firearm_aim"]
+    return CONSEQUENCE_EN.get(kind, "")
+
+
 #: visible debris the writer named -> its English consequence
 DEBRIS_EN = ((re.compile(r"火星|火花|\bsparks?\b", re.I), "sparks burst off the contact"),
              (re.compile(r"木屑|碎木|\bsplinters?\b|wood chips", re.I), "wood chips burst out"),
@@ -2388,7 +2403,7 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
     impact = [k for k in kinds if module is not None and k in module.IMPACT_KINDS]
     if impact and impact[0] in CONSEQUENCE_EN and not consequence and \
             not re.search(r"\b(?:sparks?|chips|splinters|dust)\b", motion, re.I):
-        consequence.append(CONSEQUENCE_EN[impact[0]])
+        consequence.append(kind_consequence(impact[0], blob))
     if not consequence:
         consequence.append("each contact visibly shakes the body it meets")
     injury = ""

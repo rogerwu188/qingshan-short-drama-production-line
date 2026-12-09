@@ -2,6 +2,7 @@
 
 - vp_h3_cast_count counted "<Subject 4> is the room: ..." as a fourth face (3 people + the room FAILED).
 - The tight exchange setting line was cut mid-word ("with a liquor cabinet besi", "in the foreground a").
+- A gun only thrown / aimed got the muzzle-flash consequence of a shot.
 """
 
 from __future__ import annotations
@@ -50,6 +51,22 @@ class SettingClipTest(unittest.TestCase):
 
     def test_short_text_unchanged(self):
         self.assertEqual(hc._clip_clause("Club conference room", 90), "Club conference room")
+
+
+class FiredGunOnlyFlashesTest(unittest.TestCase):
+    """L03 E02 VU-001: a gun flung across the room and aimed down the table is not a shot."""
+
+    def test_aim_and_throw_hold_the_aim(self):
+        zh = "Crusher 左手把一把手枪甩向桌首，Gunnar 单手接住，抬臂把枪口顺着长桌面压向桌尾"
+        self.assertEqual(hc.kind_consequence("firearm", zh), hc.CONSEQUENCE_EN["firearm_aim"])
+        self.assertNotIn("flash", hc.kind_consequence("firearm", "He levels the pistol at her chest"))
+
+    def test_a_shot_flashes(self):
+        for text in ("Graziana 从桌沿后站起来连开两枪", "枪响，子弹打进他右侧肋下", "she fires twice"):
+            self.assertIn("muzzle flashes", hc.kind_consequence("firearm", text))
+
+    def test_other_kinds_unchanged(self):
+        self.assertEqual(hc.kind_consequence("blade", ""), hc.CONSEQUENCE_EN["blade"])
 
 
 if __name__ == "__main__":
