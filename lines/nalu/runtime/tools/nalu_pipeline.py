@@ -1991,6 +1991,41 @@ def s1_unit_model(ctx: Any, contract: dict[str, Any]) -> str:
         return "LINE_UNIT"
 
 
+def exchange_shared_seconds(shots: list[dict[str, Any]], unit_model: str) -> float | None:
+    """The script's seconds as SCENE_CHUNK renders them when MOVEMENT_EXCHANGE_V1 is on: the engine-split beats of
+    one written fight line share that exchange's single 4 s H3 call (h3_scene_chunk.exchange_beat_seconds), so they
+    count their share, not each beat's written target_seconds.  None for any other unit model, with the exchange
+    switched off, or on any error (the caller then keeps the plain sum).
+
+    Mac line L02 E03 (2026-12-08, the E02 duel re-run on PR #511): 15 shots written at 49.0 s render as about 42 s
+    (three split lines of 2-3 beats each share 4 s), and the S1 cut estimate is 33.5 s.  SCRIPT_TOO_LONG read 49.0 s
+    against 1.3 x target while RUNTIME_ESTIMATE_SHORT read 33.5 s against 0.95 x target, so no target passed both
+    and the writer would have been sent to rewrite an unchanged script.  Only the over-long check uses this; the
+    too-short floor keeps the written sum."""
+    if str(unit_model or "").upper() != "SCENE_CHUNK":
+        return None
+    try:
+        try:
+            from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover
+            import h3_scene_chunk as _hc  # type: ignore  # noqa: PLC0415
+        if not _hc.exchange_active():
+            return None
+        total = 0.0
+        for shot in shots:
+            if not isinstance(shot, dict):
+                continue
+            written = float(shot.get("target_seconds") or 0)
+            action = (_hc._spec(shot).get("action") or {}) if isinstance(_hc._spec(shot), dict) else {}
+            beat = action.get("action_beat") if isinstance(action, dict) else None
+            shared = (_hc.exchange_beat_seconds(beat) if isinstance(beat, dict) and beat
+                      and not _hc.shot_dialogue(shot) else None)
+            total += written if shared is None else min(written, shared)
+        return round(total, 1)
+    except Exception:  # noqa: BLE001 -- the plain written sum
+        return None
+
+
 def script_length_check(ctx: Ctx) -> dict[str, Any]:
     """Stop an over-long or a degenerate short script at S1, while a rewrite is still free.
 
@@ -2016,9 +2051,12 @@ def script_length_check(ctx: Ctx) -> dict[str, Any]:
     target = declared or SCRIPT_DEFAULT_TARGET_SECONDS
     limit = round(target * SCRIPT_LENGTH_RATIO, 1)
     floor = round(target * SCRIPT_SHORT_RATIO, 1)
+    rendered = exchange_shared_seconds(contract.get("shots") or [], s1_unit_model(ctx, contract))
     out = {"authored_seconds": authored, "target_seconds": target, "limit_seconds": limit,
            "floor_seconds": floor, "target_declared": declared is not None,
            "shots": len(contract.get("shots") or [])}
+    if rendered is not None and rendered != authored:
+        out["exchange_shared_seconds"] = rendered
     # E27 2026-11-25: the nominal sum over-states the cut (S7 trims every unit; folded silent steps add no time).
     # Advisory only: the expected cut runtime and, below 0.95 x target, what the writer adds (never silent inserts).
     try:
@@ -2050,10 +2088,11 @@ def script_length_check(ctx: Ctx) -> dict[str, Any]:
                                      "short of its brief -- adapt more plot events (take the next source "
                                      "beats, add the interactions / reactions the scenes are missing) until the "
                                      "shots' target_seconds reach the floor (free)"}
-    if authored <= limit:
+    long_seconds = authored if rendered is None else rendered
+    if long_seconds <= limit:
         return {**out, "status": PASS}
     return {**out, "status": BLOCKED,
-            "blocker": f"SCRIPT_TOO_LONG:{authored}s>{limit}s (target {target}s): rewrite the script layers shorter "
+            "blocker": f"SCRIPT_TOO_LONG:{long_seconds}s>{limit}s (target {target}s): rewrite the script layers shorter "
                        "before any paid stage -- merge or cut shots, keep the plot (free)"}
 
 
