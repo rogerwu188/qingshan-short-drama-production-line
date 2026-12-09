@@ -3494,10 +3494,14 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
         except Exception:  # noqa: BLE001
             kinds = []
     impact = [k for k in kinds if module is not None and k in module.IMPACT_KINDS]
-    if impact and impact[0] in CONSEQUENCE_EN and not consequence and \
+    # SPELL_WRITTEN_PATH_V1 for the 4 s exchange (Mac line L01 E02 VU-004, 2026-12-09): a spell the writer spelled out
+    # ("the wind blade clips a horn ... its head snaps aside") keeps its own result -- the generic energy consequence
+    # "throws its target back ... where it lands" turned a head-snap into the whole beast hurled
+    written_spell = bool(impact) and impact[0] in SPELL_KINDS and len(motion) >= 40
+    if impact and impact[0] in CONSEQUENCE_EN and not consequence and not written_spell and \
             not re.search(r"\b(?:sparks?|chips|splinters|dust)\b", motion, re.I):
         consequence.append(kind_consequence(impact[0], blob))
-    if not consequence:
+    if not consequence and not written_spell:
         consequence.append("each contact visibly shakes the body it meets")
     # WRITTEN_RESULT_V1 (Mac lines L02 E04 VU-005/006/009/011 and L03 E03 VU-009, 2026-12-09): the writer's 出= (the
     # sleeve hanging open, his back against the pillar, the thread wound three times round the blade, her lying on the

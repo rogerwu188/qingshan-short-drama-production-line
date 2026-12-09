@@ -689,7 +689,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/action_kinds.py",
-      "sha256": "825b2bd092cbc75f079d6c8930b0d78f9a0195bede74cf3589dd7505de56df22"
+      "sha256": "5a2c48a5110d3f7c20068869f8c05c633b2b440572896f29f972f6988fe8a194"
     },
     {
       "path": "lines/nalu/runtime/tools/action_role_evidence_writer.py",
@@ -5609,7 +5609,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "a8e1317dab4e4ac6736e0f670ca3bf91fe1ceb83d7383b2919deb10f57e28e15"
+      "sha256": "05bd5956ac0791dcf090517fd8eaade0609cec599886545c3216a2dbb9bb8049"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -9081,7 +9081,7 @@
     },
     {
       "path": "tools/tests/test_l01_creature_chunk_fixes.py",
-      "sha256": "50275c143929a4aacb0cf65cf2d75300a8aff3114b601fa65058f2d30ec86516"
+      "sha256": "10e58c59788c828fb33ba924922d06a87893cfd65d2af3c39708d09376bc2f0f"
     },
     {
       "path": "tools/tests/test_l02_e03_exchange_s6.py",
