@@ -312,3 +312,16 @@ class MeasuredBurnOnly(unittest.TestCase):
         self.assertEqual(pac.drift_runs(reads), [])
         moved = [(i * 0.25, "We cannot stay here", 0.30 + i * 0.006, 0.70, 0.70 + i * 0.006, 0.74) for i in range(6)]
         self.assertTrue(pac.drift_runs(moved))
+
+
+class NegatedDeformedText(unittest.TestCase):
+    """Mac line L01 E01 (2026-12-08): the engine's own opening title, which the reviewer said is NOT garbled text,
+    became a paid owner burn redo and held the release."""
+
+    def test_negated_garble_is_not_an_owner_redo(self):
+        import final_fix_round as ffr
+        f = {"kind": "BURNED_TEXT", "source": "QA_CHECKLIST_REVIEWER", "unit_id": "E01-VU-001",
+             "text": "0 秒处是片头标题叠字，非OCR所说乱码；不等于画面乱码"}
+        self.assertIsNone(ffr.owner_redo_reason(f, sheen_confirmed=False))
+        g = {**f, "text": "VU-005 的台词字幕出现乱码和笔画扭曲"}
+        self.assertEqual(ffr.owner_redo_reason(g, sheen_confirmed=False), "DEFORMED_TEXT")

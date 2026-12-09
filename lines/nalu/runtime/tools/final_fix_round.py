@@ -871,7 +871,7 @@ def owner_redo_reason(f: dict[str, Any], *, sheen_confirmed: bool) -> str | None
         if f.get("processing_kind") == "SUBTITLE_DRIFT" or f.get("rerouted_from") == "PROCESSING_ARTIFACT":
             return "DRIFTING_TEXT"
         if sources & {"QA_CHECKLIST_REVIEWER", "GEMINI_CONFIRMED", "REVIEW_PROBLEM", STACKED_SOURCE} \
-                and (_DEFORMED_TEXT.search(text) or stacked_subtitle_text(text)):
+                and (deformed_positively(text) or stacked_subtitle_text(text)):
             return "DEFORMED_TEXT"
         # owner 2026-12-05 (焚骨宴 E03): a burn S7 measured beyond tolerance (wrong / garbled / warping text) is the
         # owner's burn redo -- planned first, from the owner reserve; still beyond after it: the release hold
@@ -942,8 +942,24 @@ def owner_redo_units(mapped: list[dict[str, Any]]) -> list[str]:
 
 
 _TEXT_WORD = re.compile(r"字幕|文字|subtitle|caption|\btext\b", re.I)
-_NEGATED = re.compile(r"未见|未出现|未发现|未发生|没有|没见|并无|无明显|不存在|并非|未漂移|未被|"
+_NEGATED = re.compile(r"未见|未出现|未发现|未发生|没有|没见|并无|无明显|不存在|并非|未漂移|未被|不等于|不是|不属于|"
+                      r"不认作|不当作|不算|非(?:OCR|画面|模型|烧)|基本稳定|"
                       r"\b(?:no|not|none|never|without|nor)\b|n't", re.I)
+
+
+def deformed_positively(text: str) -> bool:
+    """A clause that says burned text is deformed / garbled / drifting without negating it (Mac line L01 E01,
+    2026-12-08: the reviewer wrote the opening title 「非OCR所说乱码」 / 「不等于画面乱码」 -- the bare 乱码 match made it
+    a paid owner burn redo, unfunded -> RELEASE_HELD:BURN_UNRESOLVED on the engine's own title)."""
+    for clause in re.split(r"[。；;，,！？!?\n]|\.\s", str(text or "")):
+        if _DEFORMED_TEXT.search(clause) and not _NEGATED.search(clause):
+            return True
+    return False
+
+
+#: smeared / waxy wording of a processing-artifact finding (the SKIN_SHEEN reroute)
+_SMEAR_WORDS = re.compile(r"油腻|油亮|蜡|塑料|磨皮|涂抹|糊|模糊|过度平滑|waxy|plastic|sheen|oily|smear|over-?smooth|blur",
+                          re.IGNORECASE)
 
 
 def names_text_positively(text: str) -> bool:
@@ -966,7 +982,9 @@ def route_processing(mapped: list[dict[str, Any]], derived_units: Iterable[str])
     for f in mapped:
         uid = str(f.get("unit_id") or "")
         if f.get("kind") == "PROCESSING_ARTIFACT" and uid and uid not in derived:
-            if f.get("processing_kind") != "SUBTITLE_DRIFT" and names_text_positively(str(f.get("text") or "")):
+            ftext = str(f.get("text") or "")
+            if f.get("processing_kind") != "SUBTITLE_DRIFT" and (
+                    names_text_positively(ftext) or (_TEXT_WORD.search(ftext) and not _SMEAR_WORDS.search(ftext))):
                 # MEASURED_BURN_ONLY_V1 (Mac lines L02 / L03 E01, 2026-12-08): a reviewer sentence about text with no
                 # measured drift is a note, never a burn -- the wording 「字幕基线基本稳定」「不认作我方字幕框漂移」
                 # (no drift) and a prop document's title were rerouted to BURNED_TEXT and held both releases as
