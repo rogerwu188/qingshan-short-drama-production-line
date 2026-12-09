@@ -109,7 +109,9 @@ def compile_labeled_flat_identity_transport(
             authority_lines.append(
                 f"{label} 的作用仅为 {role or 'non_identity'} / {entity_id or 'UNSCOPED'}，不得定义或改变任何人物脸。"
             )
-        digest_seed.extend([label, entity_id, str(row.get("sha256") or "")])
+        # a binding may name a stable token identity instead of its file sha (LOCATION_STILL_FIRST 2026-12-09: the
+        # scene slot whose people-free still is made inside the paid run keeps the reviewed prompt bytes)
+        digest_seed.extend([label, entity_id, str(row.get("authority_token_sha256") or row.get("sha256") or "")])
         sequence.append(row)
     token = "IDENTITY-AUTHORITY-" + hashlib.sha256("|".join(digest_seed).encode("utf-8")).hexdigest()[:16]
     block = "\n".join([

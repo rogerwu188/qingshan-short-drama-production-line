@@ -440,6 +440,8 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
         parts, exchanges = exchange_parts(chain, secs, fights) if fights else (plan_chain(chain, secs), set())
         chain_id = shot_scene(chain[0]) or str(chain[0].get("shot_id"))
         previous_angles: list[str] = []
+        previous_group: list[dict[str, Any]] = []
+        previous_exchange = False
         states = exchange_prop_states(chain) if exchanges else []
         for k, idx in enumerate(parts, 1):
             group = [chain[i] for i in idx]
@@ -467,6 +469,13 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
             # recovery is the next move's ready pose); after a dialogue / standing chunk it opens on its own
             # "moment before the move" keyframe (A/B 2026-12-08: a standing tail cost the clip its first seconds)
             own_keyframe = exchange and k > 1 and (k - 2) not in exchanges
+            own_reason = "AFTER_NON_EXCHANGE" if own_keyframe else ""
+            if k > 1 and not own_keyframe and exchanges and previous_group:
+                # START_FRAME_CAST_V1 (owner 2026-12-09): a fight unit never opens on a tail that shows other people
+                # than the ones it needs (H3 turned the person in the frame into the new character) or on a crowd
+                own_reason = tail_start_refusal(previous_group, previous_exchange, group, exchange)
+                own_keyframe = bool(own_reason)
+            previous_group, previous_exchange = group, exchange
             if k > 1 and previous_angles and not own_keyframe:  # opens on the previous chunk's last frame
                 angles[0] = previous_angles[-1]
             previous_angles = angles
@@ -482,13 +491,14 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
                 "blocking_order": order,
                 **({"time_cuts": time_cuts} if time_cuts else {}),
             }
+            if own_keyframe:
+                row["own_keyframe"] = True
+                row["own_keyframe_reason"] = own_reason
             if exchange:
                 row[EXCHANGE_FIELD] = True
                 row["exchange_policy"] = EXCHANGE_POLICY
                 row["exchange_start"] = ("OWN_KEYFRAME" if k == 1 else
                                          "MOMENT_BEFORE_KEYFRAME" if own_keyframe else "PREVIOUS_EXCHANGE_TAIL")
-                if own_keyframe:
-                    row["own_keyframe"] = True
                 prop_state = states[idx[-1]] if idx and idx[-1] < len(states) else {}
                 if prop_state:
                     row["prop_states"] = dict(prop_state)
@@ -496,6 +506,49 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
     if fights:
         plan_action_coverage(rows, shots)
     return rows
+
+
+# =========================================================================== START_FRAME_CAST_V1
+#: Owner 2026-12-09 (Mac line L03 E02, "trade a little cost for readability"): VU-003 opened on VU-002's tail (Graziana,
+#: Gunnar) for Santos -> Diego and H3 gave Crusher Gunnar's face; VU-006 opened on Raul + Crusher for Gunnar's line and
+#: Raul became "Gunnar"; S01-01 opened on six people.  H3 trusts the picture over the face plates: when the frame it
+#: starts on shows other people than the ones the unit needs, it turns the person in the frame into the new character.
+#: Such a unit of a fight scene gets its own "moment before the move" keyframe (~6-11 credits) instead of the tail.
+#: The people a frame of a fight unit SHOWS: an exchange frames its pair (ACTION_COVERAGE_V1 two-shot); a crowd is more
+#: than the pair and one more.
+CROWDED_FRAME_PEOPLE = 3
+TAIL_CAST_CHANGE = "TAIL_SHOWS_OTHER_CAST"
+TAIL_CROWDED = "CROWDED_TAIL"
+
+
+def framed_people(group: list[dict[str, Any]], exchange: bool, *, at_end: bool) -> list[str]:
+    """The people a fight unit's frame shows at its end (``at_end``) or its start: an exchange its pair, any other unit
+    the people of its last / first shot."""
+    if exchange:
+        pair = exchange_pair(group)
+        if pair:
+            return pair
+    shot = group[-1] if at_end else group[0]
+    return shot_people(shot) if group else []
+
+
+def tail_start_refusal(previous: list[dict[str, Any]], previous_exchange: bool, group: list[dict[str, Any]],
+                       exchange: bool) -> str:
+    """'' when a fight-scene unit may open on the previous unit's real tail; else why it gets its own keyframe:
+    TAIL_SHOWS_OTHER_CAST -- someone the unit needs at its start is not in the tail while the tail shows someone the
+    unit does not use (the swap H3 makes); CROWDED_TAIL -- an exchange would open on more than CROWDED_FRAME_PEOPLE."""
+    if not previous or not group:
+        return ""
+    tail = framed_people(previous, previous_exchange, at_end=True)
+    needed = framed_people(group, exchange, at_end=False)
+    unit_people: set[str] = set()
+    for shot in group:
+        unit_people |= set(shot_people(shot))
+    if tail and needed and set(needed) - set(tail) and set(tail) - unit_people:
+        return TAIL_CAST_CHANGE
+    if exchange and len(tail) > CROWDED_FRAME_PEOPLE:
+        return TAIL_CROWDED
+    return ""
 
 
 # =========================================================================== ACTION_COVERAGE_V1
@@ -732,12 +785,14 @@ _DANGLING_WORDS = {"a", "an", "the", "with", "and", "of", "in", "on", "at", "to"
                    "their", "his", "her", "from", "into", "for", "or"}
 
 
-#: at most this many engine-split beats make one exchange (strike / block / bind); a longer line is several
-EXCHANGE_MAX_BEATS = 3
+#: at most this many engine-split beats make one exchange (the move and the answer it meets: ONE contact); a longer
+#: line is several.  Owner 2026-12-09 (Mac line L03 E02 VU-003 packed rise / throw / aim in one 4 s unit and H3 played
+#: only the first contact): 3 -> 2, so a third beat (the counter, the second contact) is an exchange of its own.
+EXCHANGE_MAX_BEATS = 2
 
 
 def _exchange_sizes(of: int) -> list[int]:
-    """How the ``of`` beats of one written line fall into exchanges of <= 3 (4 -> 2+2, 5 -> 3+2, 6 -> 3+3)."""
+    """How the ``of`` beats of one written line fall into exchanges of <= 2 (3 -> 2+1, 4 -> 2+2, 5 -> 2+2+1)."""
     parts = max(1, math.ceil(of / EXCHANGE_MAX_BEATS))
     return [of // parts + (1 if k < of % parts else 0) for k in range(parts)]
 

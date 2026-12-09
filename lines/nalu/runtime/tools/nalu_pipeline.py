@@ -6566,6 +6566,10 @@ def stage_s5(ctx: Ctx) -> StageResult:
         res.details["scene_location_stills"] = s5_scene_location_stills(ctx, res)
         return res
 
+    # 0) LOCATION_STILL_FIRST (owner 2026-12-09, Mac line L03 E02): the people-free still of every place that has no
+    # plate and no keyframe yet is made BEFORE the keyframe batch, so every keyframe of the batch draws the same room
+    stills_first = s5_location_stills_first(ctx)
+
     # 1) build the keyframe image manifest (free; runs the submitter's precheck)
     build_argv = [
         VENV, RT_TOOLS / "build_keyframe_manifest.py",
@@ -6602,7 +6606,9 @@ def stage_s5(ctx: Ctx) -> StageResult:
         "asset_library_used": str(library),
         "keyframe_dir": str(p.keyframes),
         "naming_contract": "{shot_id}-keyframe-v1.png (flat dir; build_video_unit_anchor_plan globs it)",
+        "scene_location_stills_first": {k: v for k, v in stills_first.items() if k != "steps"},
     }
+    res.steps[:0] = stills_first.get("steps") or []
     if build["exit_code"] != 0 or not tasks:
         res.status = BLOCKED
         res.blockers.append("KEYFRAME_MANIFEST_NOT_BUILT")
@@ -7060,6 +7066,59 @@ def s5_scene_location_stills(ctx: Ctx, res: StageResult, sid: str = "S5") -> dic
                 "angle_plates": s5_scene_angle_plates(ctx, res, tool, common, sid) if status == PASS else None}
     except Exception as exc:  # noqa: BLE001 - never blocks S5
         return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+
+
+#: env read by build_keyframe_manifest: "1" = a place without a plate gets its still before its keyframes, so a
+#: keyframe prompt names its scene slot as that room whether the still is already on disk (paid run) or not yet
+#: (the unpaid run that prepares the reviewed prompt batch) -- the reviewed bytes stay the submitted bytes
+LOCATION_STILL_FIRST_ENV = "NALU_LOCATION_STILL_FIRST"
+
+
+def s5_location_stills_first(ctx: Ctx) -> dict[str, Any]:
+    """LOCATION_STILL_FIRST (owner 2026-12-09, Mac line L03 E02 "trade a little cost for readability"): on a first S5
+    run the keyframes of one batch cannot see each other or a still made from them, so each re-invented the room.
+    Every scene place with no LOCKED plate, no READY still in the series and no keyframe on disk gets a Txt2Img
+    people-free still from the scene's own words HERE, before the keyframe manifest is built
+    (scene_location_still.py ``generate-first``); build_keyframe_manifest then binds it as the scene slot of every
+    new keyframe, and the H3 compile puts it on every unit.  ~1.7 credits per place, once per series.  An unpaid run
+    only plans (the paid run makes it); never blocks S5 -- a failed still leaves today's path (the still made from
+    the first keyframe after the batch)."""
+    out: dict[str, Any] = {"status": "NOT_RUN", "steps": []}
+    try:
+        p = ctx.p
+        editorial = read_json(p.editorial, {}) or {}
+        if "scene_location_lock" not in editorial:
+            os.environ[LOCATION_STILL_FIRST_ENV] = "0"
+            return {**out, "status": "NOT_APPLICABLE", "reason": "EPISODE_BUILT_BEFORE_SCENE_LOCATION_LOCK"}
+        if image_provider_info()["provider"] != "hopsapi":
+            _load_fleet_hopsapi_key()
+        if image_provider_info()["provider"] != "hopsapi":
+            os.environ[LOCATION_STILL_FIRST_ENV] = "0"
+            return {**out, "status": "SKIPPED_PROVIDER_NOT_HOPSAPI"}
+        os.environ[LOCATION_STILL_FIRST_ENV] = "1"
+        tool = RT_TOOLS / "scene_location_still.py"
+        common = ["--episode", ctx.episode, "--editorial", p.editorial, "--keyframe-dir", p.keyframes,
+                  "--runtime-root", RUNTIME, "--engine-root", ENGINE,
+                  "--asset-library", (getattr(p, "scope", None) or {}).get("asset_library") or ""]
+        plan_step = ctx.run([VENV, tool, "plan-first", *common], name="s5_scene_location_still_plan_first")
+        out["steps"].append(plan_step)
+        rows = (qa_json(plan_step) or {}).get("rows") or []
+        if not rows:
+            return {**out, "status": "NONE_NEEDED"}
+        locations = [r["location_id"] for r in rows]
+        if not getattr(ctx, "paid_enabled", True):
+            return {**out, "status": "DEFERRED_UNPAID_RUN", "locations": locations,
+                    "note": "made by the paid S5 run before its keyframe batch"}
+        planned = image_batch_credits(ctx, len(rows), [0] * len(rows))
+        status, step = ctx.paid_step([VENV, tool, "generate-first", *common], name="s5_scene_location_stills_first",
+                                     sid="S5", planned_credits=planned, dry_argv=[VENV, tool, "plan-first", *common],
+                                     note="one Txt2Img people-free still per new scene place, before the keyframes")
+        out["steps"].append(step)
+        result = qa_json(step) if status == PASS else None
+        ctx.say(f"   S5 location stills first: {status} {','.join(locations)}")
+        return {**out, "status": status, "planned_credits": planned, "locations": locations, "result": result}
+    except Exception as exc:  # noqa: BLE001 - never blocks S5
+        return {**out, "status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
 
 
 def _load_fleet_hopsapi_key() -> None:

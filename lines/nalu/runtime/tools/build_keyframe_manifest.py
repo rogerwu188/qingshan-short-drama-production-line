@@ -967,11 +967,45 @@ def room_reference_binding(inputs: Any, shot: dict[str, Any], location_id: str) 
             "path": str(path), "sha256": sha256_file(Path(path)), "qa_status": "PASS", "kind": kind,
             "view": "ROOM", "asset_origin": "EPISODE_NEW_ASSET", "binding_status": "BOUND_EXACT_SHA",
             **({"source_shot_id": source_shot} if source_shot else {}),
+            **({"authority_token_sha256": room_still_token(location_id)} if kind == ROOM_STILL_KIND else {}),
             "transport_note": ("同一房间的实拍参考：只取墙面、家具、门窗与灯光；图中人物不定义任何人的脸，也不决定本帧站位。"
                                if kind == ROOM_KEYFRAME_KIND else "同一房间的无人空景：墙面、家具、门窗与灯光以此为准。"),
         }
     except Exception:  # noqa: BLE001 -- never blocks the manifest: today's binding stays
         return None
+
+
+def room_still_pending(inputs: Any, shot: dict[str, Any]) -> bool:
+    """LOCATION_STILL_FIRST (owner 2026-12-09): True when S5 makes this place's people-free still before the keyframe
+    batch (nalu_pipeline.s5_location_stills_first sets NALU_LOCATION_STILL_FIRST=1) and this shot has no keyframe on
+    disk yet (an existing keyframe keeps the binding and the prompt bytes it was made with)."""
+    if os.environ.get("NALU_LOCATION_STILL_FIRST", "").strip() != "1":
+        return False
+    shot_id = str(shot.get("shot_id") or "")
+    keyframe_dir = Path(getattr(inputs, "dir", ".")) / "keyframes"
+    return bool(shot_id) and not any(keyframe_dir.glob(f"{shot_id}-keyframe-v*.png"))
+
+
+def room_still_token(location_id: str) -> str:
+    """The identity-token stand-in of a scene slot that is (or in the paid run will be) the people-free still: the
+    prompt's IDENTITY-AUTHORITY token stays the same whether the unpaid run that prepares the reviewed prompt batch
+    bound the topology plate (still not made yet) or the paid run binds the still (image_model_adapter)."""
+    return "ROOM_STILL:" + str(location_id)
+
+
+def mark_room_still_pending(inputs: Any, shot: dict[str, Any], row: dict[str, Any], location_id: str) -> dict[str, Any]:
+    """LOCATION_STILL_FIRST: a topology scene slot whose people-free still S5 makes before this keyframe batch is
+    worded (and tokened) as that room already, so the reviewed (unpaid) prompt bytes are the submitted (paid) ones."""
+    if room_still_pending(inputs, shot):
+        row["room_still_pending"] = True
+        row["authority_token_sha256"] = room_still_token(location_id)
+    return row
+
+
+def scene_is_room_picture(bindings: list[dict[str, Any]]) -> bool:
+    """The scene slot is (or, in this paid run, will be) a real picture of the room, not the topology diagram."""
+    return any(row.get("role") == "scene" and (row.get("kind") in (ROOM_STILL_KIND, ROOM_KEYFRAME_KIND)
+                                               or row.get("room_still_pending")) for row in bindings or [])
 
 
 def scene_binding(inputs: Inputs, shot: dict[str, Any], subspace_row: dict[str, Any]) -> dict[str, Any]:
@@ -994,8 +1028,9 @@ def scene_binding(inputs: Inputs, shot: dict[str, Any], subspace_row: dict[str, 
     if room is not None:
         return room
     if bound["binding_status"] == "BOUND_EXACT_SHA":
-        return bound
+        return mark_room_still_pending(inputs, shot, bound, location_id)
     row = deepcopy(subspace_row)
+    mark_room_still_pending(inputs, shot, row, location_id)
     row.update({
         "role": "scene",
         "entity_id": location_id,
@@ -1546,7 +1581,7 @@ def reference_use_lines(bindings: list[dict[str, Any]], role: dict[str, Any]) ->
         }[binding_role]
         if binding_role == "scene" and row.get("kind") == ROOM_KEYFRAME_KIND:
             purpose = "唯一场景参考位：同一房间，只取墙面、家具、门窗与灯光；图中人物不定义任何人的脸，也不决定本帧站位"
-        elif binding_role == "scene" and row.get("kind") == ROOM_STILL_KIND:
+        elif binding_role == "scene" and (row.get("kind") == ROOM_STILL_KIND or row.get("room_still_pending")):
             purpose = "唯一场景参考位：同一房间的无人空景，墙面、家具、门窗与灯光以此为准"
         if binding_role == "prop" and str((role.get("entity_presence") or {}).get(row["entity_id"]) or "") == "VISIBLE_AND_IDENTITY_LOCKED":
             purpose = "生物：锁定该生物的形貌、体型、毛色与特征（本帧可见）"
@@ -1638,6 +1673,43 @@ def keyframe_moment_before_line(inputs: Any, shot: dict[str, Any], spec: dict[st
         fights = _hc.fight_scene_ids(shots) if shots else set()
         return MOMENT_BEFORE_ZH if _hc.is_movement_shot(row, fights) else ""
     except Exception:  # noqa: BLE001
+        return ""
+
+
+#: EXCHANGE_START_FRAMING (owner 2026-12-09, Mac line L03 E02 S01-01: the start frame of the first exchange showed six
+#: people side by side; H3 cannot tell who acts on whom and picks any face to animate).  A movement keyframe with more
+#: than this many people frames the exchange pair (+ at most one more) and puts the rest in the background.
+EXCHANGE_FRAME_PEOPLE_MAX = 3
+
+
+def keyframe_exchange_framing_line(inputs: Any, shot: dict[str, Any], spec: dict[str, Any],
+                                   blocking_characters: list[dict[str, Any]]) -> str:
+    """The composition line of a crowded movement keyframe ('' otherwise): the exchange pair is the subject of a
+    medium-wide two-shot with the space between them, at most one more named person beside them, everyone else small
+    in the background / at the frame edge.  Nobody leaves the cast (identity plates, Q1 expectations unchanged).
+    Never raises."""
+    try:
+        if not keyframe_moment_before_line(inputs, shot, spec):
+            return ""
+        people = [(str(r.get("character_id") or ""), str(r.get("character") or r.get("character_id") or ""))
+                  for r in blocking_characters or [] if str(r.get("character_id") or "")]
+        if len(people) <= EXCHANGE_FRAME_PEOPLE_MAX:
+            return ""
+        from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+        row = {**shot, "prompt_spec": spec}
+        pair = [c for c in _hc.exchange_pair([row]) if c in dict(people)][:2]
+        if not pair:
+            return ""
+        names = dict(people)
+        text = str((spec.get("action") or {}).get("primary_action") or "") + str(shot.get("entry_state") or "")
+        extra = next((cid for cid, name in people if cid not in pair and name and name in text), "")
+        front = pair + ([extra] if extra else [])
+        rest = [names[c] for c, _ in people if c not in front]
+        pair_words = "与".join(names[c] for c in pair)
+        return (f"构图（交手起始帧）：{pair_words}是画面主体——中全景，两人同框、之间留出出手的空间"
+                + (f"，{names[extra]}在两人旁边" if extra else "")
+                + f"；其余在场的人（{'、'.join(rest)}）在后景或画面边缘，体量小、不在两人之间、不挡住两人。")
+    except Exception:  # noqa: BLE001 -- composition words never break a keyframe build
         return ""
 
 
@@ -1841,6 +1913,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
     if moment_line:
         action_kind_line = (action_kind_line + moment_line) if action_kind_line else moment_line
     likeness_lines = keyframe_likeness_lines(bindings)
+    exchange_framing = keyframe_exchange_framing_line(inputs, shot, spec, blocking.get("characters") or [])
 
     # CAMERA_GRAMMAR_V1 (line owner 2026-10-24, lab Holmes E03-S01-01): the fixed-element requirement is
     # scale-aware.  "All five room fixed elements must appear" on a MEDIUM_CLOSE_UP made the image model
@@ -1903,6 +1976,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
                      else "无单独站位的道具（人物手中或身边的物件以入画状态描述为准）")), True),
         ("role_semantics", role_semantic_prompt_block(role), True),
         ("cast_clause", cast_clause, True),
+        *([("exchange_framing", exchange_framing, False)] if exchange_framing else []),
         *[(f"ots_listener_{index}", line, True) for index, line in enumerate(ots_listener_lines(spec))],
         *([("eyeline", eyeline, True)] if eyeline else []),
         ("scale",
@@ -1946,8 +2020,9 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         ("reference_head", "【参考图用途（逐张，不得越权）】", True),
         *[(f"reference_{index}", line, True) for index, line in enumerate(reference_lines)],
         ("reference_note",
-         "承担空间与 scene 位的都是本地渲染的俯视拓扑图，只作空间几何依据；"
-         "不得把图中的线条、标注、网格、图例或任何文字画进正片。", True),
+         ("承担空间位的是本地渲染的俯视拓扑图，只作空间几何依据；scene 位是同一房间的画面，墙面、家具、门窗与灯光照它画；"
+          if scene_is_room_picture(bindings) else "承担空间与 scene 位的都是本地渲染的俯视拓扑图，只作空间几何依据；")
+         + "不得把图中的线条、标注、网格、图例或任何文字画进正片。", True),
         ("blank8", "", True),
         ("visual_culture", visual_culture_block(
             inputs.visual_culture, exterior=_is_exterior(inputs, shot),
