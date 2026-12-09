@@ -427,11 +427,24 @@ def _reactor_acts(shot: dict[str, Any], reactor: str) -> bool:
 
 
 def _exchange_beat(shot: dict[str, Any], reactor: str) -> bool:
-    """A silent fight beat (``action.action_beat``, ACTION_BEATS_V1) that frames two people, the reactor among them."""
-    if speaking(shot) or not isinstance(_action(shot).get("action_beat"), dict):
+    """A silent fight beat (``action.action_beat``, ACTION_BEATS_V1) that frames two people, the reactor among them --
+    or a silent contact whose receiver is in the frame: a person of the cast, or a registered creature among the
+    shot's props (CREATURE_ROLE_V1, Mac line L01 E02 2026-12-09: the sword on the gate monster's leg, the tail on
+    白桃, the roar on the three disciples were each asked for a reaction shot after the blow)."""
+    if speaking(shot):
         return False
+    action = _action(shot)
     cast = visible_cast(shot)
-    return len(cast) >= 2 and (not reactor or reactor in cast)
+    if isinstance(action.get("action_beat"), dict) and len(cast) >= 2 and (not reactor or reactor in cast):
+        return True
+    target = _clean(action.get("target_entity_id"))
+    initiator = _clean(action.get("initiator_entity_id") or action.get("subject_id"))
+    if _clean(action.get("interaction_mode")).upper() != "CONTACT" or not target or target == initiator:
+        return False
+    creatures = {_clean(p.get("prop_id") or p.get("entity_id")) for p in _spec(shot).get("props") or []
+                 if isinstance(p, dict) and (_clean(p.get("kind")).upper() in {"CREATURE", "ANIMAL"}
+                                             or _clean(p.get("prop_id") or p.get("entity_id")) == target)}
+    return target in cast or (target.startswith("PROP-") and target in creatures)
 
 
 def reaction_coverage(contract: dict[str, Any]) -> dict[str, Any]:
