@@ -123,7 +123,10 @@ def _library_row(library: dict[str, Any], character_id: str) -> dict[str, Any]:
 def registered_sheet(row: dict[str, Any], state: str | None = None) -> Path | None:
     """The registered sheet of a library row for ``state`` (sha verified), else None."""
     entry = (row.get("reference_sheets") or {}).get(state_key(state)) if isinstance(row, dict) else None
-    if not isinstance(entry, dict) or entry.get("status") not in {"PASS", "NOT_MEASURED"}:
+    ok = {"PASS", "NOT_MEASURED"}
+    if state_key(state) == state_key(_scene_chunk_module().MASK_WORN_STATE):
+        ok = ok | {"FAIL_FACE_MISMATCH"}  # recorded before the masked face was exempt from the cosine (see register)
+    if not isinstance(entry, dict) or entry.get("status") not in ok:
         return None
     path = Path(str(entry.get("path") or ""))
     if not path.is_file() or sha256_file(path) != entry.get("sha256"):
@@ -278,16 +281,23 @@ def register(library_path: Path, plates_dir: Path, episode: str,
             continue
         sha = sha256_file(path)
         current = (row.get("reference_sheets") or {}).get(key) or {}
-        if current.get("sha256") == sha:
+        # MOVEMENT_EXCHANGE_V1 MASK_WORN sheet (Mac line L02 E03): the mask covers the face, so a face cosine against
+        # the bare headshot is meaningless (0.07 -> FAIL_FACE_MISMATCH -> the sheet was never used and every exchange
+        # unit kept the waist-mask sheet).  It is NOT_MEASURED like an anime sheet; an earlier FAIL is re-recorded.
+        face_covered = key == state_key(_scene_chunk_module().MASK_WORN_STATE)
+        if current.get("sha256") == sha and not (face_covered and current.get("status") == "FAIL_FACE_MISMATCH"):
             continue
         head = _locked_view(row, "FRONT_NEUTRAL_HEADSHOT") or _harvested(plates_dir, episode, f"{cid}__FRONT_NEUTRAL_HEADSHOT")
-        cosine = measure(path, head) if (measure and head is not None and not anime) else None
+        cosine = measure(path, head) if (measure and head is not None and not anime and not face_covered) else None
         status = "NOT_MEASURED" if cosine is None else ("PASS" if cosine >= MIN_FACE_COSINE else "FAIL_FACE_MISMATCH")
         measurement = {"method": "INSIGHTFACE_MAX_FACE_COSINE_VS_LOCKED_HEADSHOT", "cosine": cosine,
                        "threshold": MIN_FACE_COSINE, "headshot": str(head) if head else None}
         if anime:
             measurement.update({"decision": "NOT_APPLICABLE", "render_style": _render_style.ANIME,
                                 "reason": _render_style.INSIGHTFACE_NOT_APPLICABLE_REASON})
+        elif face_covered:
+            measurement.update({"decision": "NOT_APPLICABLE",
+                                "reason": "FACE_COVERED_BY_MASK: the worn mask hides the face the cosine compares"})
         entry = {"path": str(path), "sha256": sha, "episode": episode, "view": SHEET_VIEW, "state": key,
                  "status": status, "identity_measurement": measurement,
                  "role": "H3_FACE_AND_BODY_REFERENCE_NOT_IDENTITY_AUTHORITY"}

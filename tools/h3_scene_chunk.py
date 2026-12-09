@@ -2259,6 +2259,9 @@ EXCHANGE_SOUND = ("Sound: impact sound effects synced to each contact, footsteps
 _MOVABLE_EN = re.compile(r"\b(?:torch(?:es)?|candles?|bottles?|cups?|bowls?|baskets?|boxes|box|bags?|swords?|blades?|"
                          r"knives|knife|spears?|bows?|arrows?|fans?|masks?|books?|scrolls?|weapons?|fallen|dropped|"
                          r"scattered|stamped out|lying)\b", re.I)
+#: a registry id or a "｜" layout tag never reaches the provider (Mac line L02 E03: "Setting: Yiguan west wall, in the
+#: foreground is LOC-YIGUAN-WEST-WALL｜center" -- the S6 final-prompt contract refused it as a machine-contract dump)
+_MACHINE_ID_EN = re.compile(r"\b(?:LOC|CHAR|PROP|SET|SUBSPACE|GSM|E\d{2,3})-[A-Z0-9-]+|｜")
 _THEN = re.compile(r",?\s+(?:and\s+)?then\s+|\s*;\s*then\s+", re.I)
 
 
@@ -2272,7 +2275,7 @@ def _setting_line(setting: str) -> str:
     first = re.split(r"(?<=[.!?])\s+", _en(setting).strip())[0].rstrip(".") if _en(setting) else ""
     head, sep, rest = first.partition(":")
     pieces = [p for p in re.split(r",\s*|;\s*|\s+with\s+", rest if sep else first) if p.strip()]
-    kept = [p.strip() for p in pieces if not _MOVABLE_EN.search(p)]
+    kept = [p.strip() for p in pieces if not _MOVABLE_EN.search(p) and not _MACHINE_ID_EN.search(p)]
     body = ", ".join(kept)
     return (f"{head.strip()}: {body}" if sep and body else head.strip() if sep else body) or "the location"
 
@@ -2301,6 +2304,10 @@ def _wardrobe_short(text: str, worn_names: Iterable[str], limit: int = 90) -> st
         out = nxt
     if not out and clauses:  # the first clause alone is too long: its leading words
         out = clauses[0][:limit].rsplit(" ", 1)[0] if len(clauses[0]) > limit else clauses[0]
+        if len(clauses[0]) > limit:
+            # a cut prepositional tail ("black night-travel clothing with tied", Mac line L02 E03) goes whole
+            head = re.split(r"\s+(?:with|and|of|in|on|at|to)\s+", out)[0]
+            out = head if len(head.split()) >= 2 else out
         out = re.sub(r"\s+(?:with|and|of|in|on|to|the|a|an)$", "", out)
     return re.sub(r"^(?:a|an)\s+", "", out.rstrip("."), flags=re.I)
 
