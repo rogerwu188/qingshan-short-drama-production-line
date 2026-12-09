@@ -705,11 +705,34 @@ def split_dialogue(dialogue: str, limit: int, length: Any,
     return "\n".join(output), splits
 
 
-def screen_slot(name: str, shot: dict[str, Any], order: int) -> str:
+#: 左/右 followed by one of these is a body part or a hand (「Crusher 的左手把服务门往怀里拉」), never a screen side
+#: (Mac line L03 E03 Q1: Crusher's left hand made him SCREEN_LEFT against the writer's 画面右)
+_BODY_SIDE = "手脚肩臂腿腕肘膝拳掌眼耳脸颊胸腰胯侧小大"
+#: the writer's explicit side in a person's start ``where`` (「@站位 Crusher=画面右，…」)
+_AUTHORED_WHERE_SIDE = re.compile(r"画面(左|右)|画(左|右)侧|\b(?:screen|frame)[- ](left|right)\b", re.I)
+
+
+def authored_where_slot(character_id: str, spec: dict[str, Any] | None) -> str:
+    """SCREEN_LEFT / SCREEN_RIGHT from the shot's continuity ``people[<id>].where`` when the writer named the side."""
+    people = ((spec or {}).get("continuity") or {}).get("people") if isinstance((spec or {}).get("continuity"), dict) else None
+    row = (people or {}).get(character_id) if isinstance(people, dict) else None
+    where = str((row or {}).get("where") or "") if isinstance(row, dict) else str(row or "")
+    m = _AUTHORED_WHERE_SIDE.search(where)
+    if not m:
+        return ""
+    word = (m.group(1) or m.group(2) or m.group(3) or "").lower()
+    return "SCREEN_LEFT" if word in ("左", "left") else "SCREEN_RIGHT"
+
+
+def screen_slot(name: str, shot: dict[str, Any], order: int, character_id: str = "",
+                spec: dict[str, Any] | None = None) -> str:
+    authored = authored_where_slot(character_id, spec) if character_id else ""
+    if authored:
+        return authored
     text = f"{shot.get('axis') or ''} {shot.get('blocking') or ''}"
     for pattern, slot in (
-        (rf"{re.escape(name)}[^，。；]{{0,4}}(?:在|自|向)?左", "SCREEN_LEFT"),
-        (rf"{re.escape(name)}[^，。；]{{0,4}}(?:在|自|向)?右", "SCREEN_RIGHT"),
+        (rf"{re.escape(name)}[^，。；]{{0,4}}(?:在|自|向)?左(?![{_BODY_SIDE}])", "SCREEN_LEFT"),
+        (rf"{re.escape(name)}[^，。；]{{0,4}}(?:在|自|向)?右(?![{_BODY_SIDE}])", "SCREEN_RIGHT"),
     ):
         if re.search(pattern, text):
             return slot
@@ -1331,7 +1354,8 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
             cast.append({
                 "character": name,
                 "character_id": str(member.get("character_id") or ""),
-                "screen_slot": str(member.get("screen_slot") or screen_slot(name, shot, order)),  # authored slot wins
+                "screen_slot": str(member.get("screen_slot") or screen_slot(
+                    name, shot, order, str(member.get("character_id") or ""), spec)),  # authored slot wins
                 "depth_plane": "PRIMARY_ACTION_PLANE" if order < 2 else "REACTION_PLANE",
                 "face_visibility": ("ENTERS_IN_SHOT_NOT_IN_FIRST_FRAME" if member.get("first_frame_visible", True) is False
                                     else str(member.get("face_visibility") or "VISIBLE_PER_FRAME_CONTENT")),
