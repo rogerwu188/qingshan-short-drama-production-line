@@ -3765,6 +3765,10 @@ def _plural(name: str, n: int) -> str:
 _NOT_YET_PLACE = re.compile(r"^\s*(?:未|尚未|还没|没有|无|不在场|-|—)")
 
 
+#: a weapon part doing the striking (剑尖一挑 / 刀锋劈下 / 枪尖刺入): a beat with one is never a mere object look
+_WIELDED_STRIKE_ZH = re.compile(r"(?:剑|刀|刃|锋|尖|枪|鞭|扇)[^。；;]{0,8}(?:挑|劈|刺|砍|斩|削|割|扫|戳|抽)")
+
+
 def _long_take_weapons(specs: list[dict[str, Any]], prop_names: dict[str, str], zh_names: dict[str, str],
                        label_of: Callable[[str], str], owners: set[str] | None = None
                        ) -> tuple[dict[str, list[str]], list[tuple[str, str]]]:
@@ -3990,7 +3994,10 @@ def _render_long_take(*, uid: str, unit: dict[str, Any], plan: dict[str, Any], b
         aliases += [str(r.get("prop") or "")[-k:] for r in creatures.values() if isinstance(r, dict)
                     for k in (2, 3, 4) if len(str(r.get("prop") or "")) > k]
         own_zh = " ".join(str((sp.get("action") or {}).get("primary_action") or "") for sp in seg_specs)
-        if _CJK.search(own_zh) and not any(n and n in own_zh for n in names + aliases):
+        # ... unless a wielded weapon strikes in it (Mac line L02 E06 VU-005 「剑尖越过刀身往上一挑，挑断面具系结…」:
+        # the sword cutting the mask ties is the climax strike, its wielder only implied)
+        if (_CJK.search(own_zh) and not any(n and n in own_zh for n in names + aliases)
+                and not _WIELDED_STRIKE_ZH.search(own_zh)):
             result = written_result(seg_specs)
             line = (f"{stamp_}{_sentence(motion)} The camera {words['push']} on it for a short close look; nobody "
                     f"strikes in this moment. Handoff: {(result or 'the fight goes straight on').rstrip('.')}.")

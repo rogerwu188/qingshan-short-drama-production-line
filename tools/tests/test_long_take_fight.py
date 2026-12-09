@@ -334,3 +334,13 @@ class LooseWeaponsAndFallingMask(unittest.TestCase):
     def test_nothing_loose_keeps_the_empty_hand(self):
         text, _ = render("L02_E04", "L02_E04_UNIT.json", "04")
         self.assertIn("left hand empty", text)
+
+
+class WieldedStrikeIsNoObjectBeat(unittest.TestCase):
+    def test_the_sword_cutting_the_mask_ties_stays_a_strike(self):
+        """L02 E06 VU-005: 「剑尖越过刀身往上一挑，挑断面具系结…」 names nobody but the sword strikes (#564 rendered it as
+        "a short close look; nobody strikes in this moment")."""
+        text, receipt = render("L02_E06", "L02_E06_UNIT.json", "10")
+        mask = next(s for s in segment_lines(text) if "cutting the mask ties" in s)
+        self.assertNotIn("nobody strikes", mask)
+        self.assertNotIn("object", [s.get("move_kind") for s in receipt[hc.LONG_TAKE_FIELD]["segments"]])
