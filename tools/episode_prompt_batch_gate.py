@@ -99,7 +99,10 @@ def require_generation_batch(task, root, *, artifact_kind='video_prompt'):
         raise ValueError('WHOLE_BATCH_PROMPT_QA_REQUIRED:EXECUTION_NOT_REGISTERED')
     uid=task.get('unit_id') or task.get('shot_id')
     uid=(config.get('unit_aliases') or {}).get(uid,uid)
-    result=evaluate(root,{**config,'required':True},execution_id=execution,unit_id=uid)
+    # A keyframe task's own (re-materialised) keyframe prompt is judged by the finalization-receipt check below,
+    # not as batch staleness -- otherwise FINAL_PROMPT_NOT_BOUND_TO_BATCH could never be reached for it.
+    own_shot=str(task.get('shot_id') or '') if artifact_kind=='keyframe_prompt' else ''
+    result=evaluate(root,{**config,'required':True},execution_id=execution,unit_id=uid,own_keyframe_shot=own_shot)
     if result['status']!='PASS':
         raise ValueError('WHOLE_BATCH_PROMPT_QA_REQUIRED:'+','.join(result['failures']))
     report=json.loads((root/config['manifest_ref']).read_text())
@@ -183,7 +186,42 @@ def _reuse_failures(root, row, execution_id):
             failures.append(f'REUSE_CONTEXT_INPUT_STALE:{uid}')
     return failures
 
-def evaluate(root, config, *, execution_id, unit_id):
+#: INCREMENTAL_KEYFRAME_FINALIZATION (Mac line L03 E03, 2026-12-09): a registered keyframe prompt file is
+#: re-materialised IN PLACE (Q1 redo revision, an own keyframe, the scene still binding), so one changed still
+#: used to stale EVERY row of the batch (MISSING_OR_STALE_ARTIFACT x11) and blocked every image and video submit
+#: until a whole prepare + 11-unit re-review Codex round (L03 E03: 4 such rounds, ~25 credits).  The batch keeps
+#: the reviewed planned bytes in ``<batch dir>/keyframe_prompt_batch_planned/<sha256>.txt`` (prompt_batch_register)
+#: and a changed keyframe prompt stays valid for the batch only when an INCREMENTAL_EXACT_MATERIALIZATION_QA receipt
+#: (attach_keyframe_prompt_batch_finalization.py, a reviewer read the planned->final diff) binds exactly the
+#: registered planned sha to the bytes now on disk.  An unreviewed change is still refused.
+PLANNED_SNAPSHOT_DIR='keyframe_prompt_batch_planned'
+FINALIZATION_RECEIPT_DIR='keyframe_prompt_batch_finalization'
+
+def planned_snapshot_path(batch_manifest_path, sha256):
+    return Path(batch_manifest_path).parent/PLANNED_SNAPSHOT_DIR/f'{sha256}.txt'
+
+def reviewed_keyframe_change(root, config, *, execution_id, ref, current_sha):
+    """The finalization receipt that reviewed this registered keyframe prompt's change to ``current_sha``, or None."""
+    try:
+        receipt_dir=_trusted_path(root, str(Path(config['manifest_ref']).parent/FINALIZATION_RECEIPT_DIR))
+    except (KeyError,TypeError):
+        return None
+    if receipt_dir is None or not receipt_dir.is_dir() or not ref.get('sha256') or not current_sha:
+        return None
+    for path in sorted(receipt_dir.glob('*.json')):
+        try:
+            qa=json.loads(path.read_text())
+        except (OSError,ValueError):
+            continue
+        if (isinstance(qa,dict) and qa.get('status')=='PASS' and qa.get('execution_id')==execution_id
+                and qa.get('artifact_kind')=='keyframe_prompt'
+                and qa.get('scope')=='INCREMENTAL_EXACT_MATERIALIZATION_QA'
+                and qa.get('planned_prompt_sha256')==ref['sha256'] and qa.get('final_prompt_sha256')==current_sha
+                and (not ref.get('shot_id') or qa.get('shot_id')==ref.get('shot_id'))):
+            return path
+    return None
+
+def evaluate(root, config, *, execution_id, unit_id, own_keyframe_shot=''):
     if not config or not config.get('required'):
         return {'status':'NOT_REQUIRED','failures':[]}
     failures=[]
@@ -212,8 +250,18 @@ def evaluate(root, config, *, execution_id, unit_id):
                 path=_trusted_path(root, ref.get('path',''))
                 if path is None:
                     failures.append(f'ARTIFACT_OUTSIDE_PROJECT:{uid}:{name}');continue
-                if not path.is_file() or not ref.get('sha256') or digest(path)!=ref['sha256']:
+                if not path.is_file() or not ref.get('sha256'):
                     failures.append(f'MISSING_OR_STALE_ARTIFACT:{uid}:{name}');continue
+                if digest(path)!=ref['sha256']:
+                    # INCREMENTAL_KEYFRAME_FINALIZATION: a keyframe prompt changed in place is still this batch's
+                    # reviewed text when the change itself was reviewed (receipt), or when it is the keyframe task
+                    # being submitted (require_generation_batch then demands that receipt for its exact bytes)
+                    changed_ok=(name=='keyframe_prompt' and (
+                        (own_keyframe_shot and ref.get('shot_id')==own_keyframe_shot)
+                        or reviewed_keyframe_change(root,config,execution_id=execution_id,ref=ref,
+                                                    current_sha=digest(path)) is not None))
+                    if not changed_ok:
+                        failures.append(f'MISSING_OR_STALE_ARTIFACT:{uid}:{name}');continue
                 found[name]=path
             if len(found)!=len(ARTIFACTS):continue
             qa=json.loads(found['prompt_qa'].read_text())

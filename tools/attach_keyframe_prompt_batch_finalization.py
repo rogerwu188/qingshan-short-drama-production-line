@@ -31,7 +31,7 @@ from typing import Any
 ENGINE = Path(__file__).resolve().parents[1]
 if str(ENGINE) not in sys.path:
     sys.path.insert(0, str(ENGINE))
-from tools.episode_prompt_batch_gate import resolve_policy_path, runtime_root  # noqa: E402
+from tools.episode_prompt_batch_gate import planned_snapshot_path, resolve_policy_path, runtime_root  # noqa: E402
 
 
 def sha(path: Path) -> str:
@@ -100,6 +100,10 @@ def main(argv: list[str] | None = None) -> int:
         planned_path = root / planned["path"]
         final_path = Path(str(task["prompt_file"]))
         final_path = (final_path if final_path.is_absolute() else root / final_path).resolve()
+        if not planned_path.is_file() or sha(planned_path) != planned["sha256"]:
+            # INCREMENTAL_KEYFRAME_FINALIZATION (Mac line L03 E03, 2026-12-09): the prompt file was re-materialised
+            # in place; the reviewed planned bytes are the batch's content-addressed snapshot (prompt_batch_register)
+            planned_path = planned_snapshot_path(batch_path, planned["sha256"])
         if not planned_path.is_file() or sha(planned_path) != planned["sha256"]:
             raise SystemExit(f"{task_key}: registered planned prompt is missing or stale")
         if not final_path.is_file() or sha(final_path) != task["prompt_sha256"]:

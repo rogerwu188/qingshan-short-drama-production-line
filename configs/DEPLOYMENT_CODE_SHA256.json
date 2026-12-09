@@ -945,7 +945,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "5dd44aa948b417c61b0a85bc32d93fe42e9e3fe5cc0fd61ca77d36f101593134"
+      "sha256": "a1dd5094e221cc3ae8f9c6457be122765b9d2c44b465dbd6fe0987d9f3b2e12f"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1029,7 +1029,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/prompt_batch_register.py",
-      "sha256": "060e17c8c77feb500ca16e6ebdeb4d0facf6f5060e57267e408cbd1fe0a65e84"
+      "sha256": "654c6a7583508a2229df80d08cf5af77219beea0f6bfb2867f9b436074d62374"
     },
     {
       "path": "lines/nalu/runtime/tools/q2_auto_redo.py",
@@ -1269,7 +1269,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "33b0268f52eeb33913deb9c6c8d705c85c8e5b39b1e36dd6213c803a473bf81c"
+      "sha256": "8ba115f21d39d647fc61198cc98be71d8ff09642f6a6b7cf42a30e71f617a829"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -1661,7 +1661,7 @@
     },
     {
       "path": "tools/attach_keyframe_prompt_batch_finalization.py",
-      "sha256": "bd5be3aa9ded7ee0ab86acfe89db8920f3f78ff680bd70a427b9b928645741df"
+      "sha256": "24045c64903d7f6a8bc533d59aef4cfc794b625b49479a77893b6ca7d815d867"
     },
     {
       "path": "tools/audience_score_gate.py",
@@ -4925,7 +4925,7 @@
     },
     {
       "path": "tools/episode_prompt_batch_gate.py",
-      "sha256": "84ea3c0df636106559c0a309e85a9d692d00359ce279984b01f7adc30c4ce28e"
+      "sha256": "032329168b41276f92b2a65820356a9a92dcc731f414c223e7c568f0fa8f4e9f"
     },
     {
       "path": "tools/episode_stage_gate_runner.py",
@@ -9133,7 +9133,7 @@
     },
     {
       "path": "tools/tests/test_location_still_first.py",
-      "sha256": "dc23b0af9f9e0f2ebd5c08797e924c96436a3f9bc98269cbad043bc191173708"
+      "sha256": "2b8ed8d2b1b92914ae92147feb04402e09731229f41bd5f8bd7376976b351ab9"
     },
     {
       "path": "tools/tests/test_locked_dialogue_camera_policy.py",
@@ -9349,7 +9349,7 @@
     },
     {
       "path": "tools/tests/test_nalu_llm_cost_cuts.py",
-      "sha256": "bf254474fc0fe058deb5c077dc58ccb0085f4e4c88f774d74d0ef43107b3bf5c"
+      "sha256": "b2e97d04746117b1332d7db906f56f771e3025fdc9dda1e53e2d266ffb808460"
     },
     {
       "path": "tools/tests/test_nalu_lowmem.py",
@@ -9473,7 +9473,7 @@
     },
     {
       "path": "tools/tests/test_nalu_s7_default_release_acceptance.py",
-      "sha256": "65bb77fe8ef6312f60e8e0725142cff99f04b8c6ecaa9d28bc03baa88d5a0310"
+      "sha256": "cdb820758f45c5d01c8122669b59b47b34882ab8b9ce7f2ce29ddedd940a606f"
     },
     {
       "path": "tools/tests/test_nalu_s7_loudness_acceptance_honored.py",
