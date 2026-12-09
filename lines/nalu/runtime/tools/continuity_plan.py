@@ -68,6 +68,9 @@ SET_KEYS = {"门", "出口", "入口", "案", "案上", "桌", "桌上", "窗", 
 SET_STATES = {"开": "open", "开着": "open", "敞开": "open", "关": "closed", "关着": "closed", "掩着": "closed",
               "半开": "half open", "虚掩": "half open", "敞着": "open", "大开": "open", "大敞": "open", "洞开": "open"}
 SET_STATES_ZH = {"open": "开着", "closed": "关着", "half open": "半开"}
+#: a door held ajar, said inside the description instead of ending a clause (Mac line L03 E03 2026-12-09:
+#: 「服务门被砖头顶着，开着一条缝，门缝外透进夜里的冷光」 fell back to "closed" and every keyframe read "...冷光关着")
+AJAR_CLAUSE = re.compile(r"(?:开|留|露|敞)\s*(?:着|了)?\s*一?\s*(?:条|道|丝)\s*(?:窄|细)?缝|半开|半掩|虚掩")
 #: a door forced open in an action beat (Mac line L03 E02 2026-12-08: 「Crusher 用左肩撞开会议室的门」 kept the door
 #: "closed" for the whole chunk while the shot opened it)
 DOOR_OPEN = re.compile(r"(?:推|撞|踹|踢|拉|顶|撬|砸)开[^，。；]{0,6}门|推门|开门|破门|踹门|撞门|"
@@ -1146,6 +1149,13 @@ def _clause_state(text: str) -> tuple[str, str]:
         joined = "".join(pieces)
         joined = re.sub(r"([，,；;。])\s*(?=[，,；;。]|$)", "", joined)  # an emptied clause leaves no stray comma
         return SET_STATES[k], re.sub(r"^[，,；;。]\s*", "", joined).strip()
+    for i in range(len(pieces) - 1, -1, -1):
+        # a clause that says the door is held ajar anywhere in it (「开着一条缝」, 「门虚掩着」): that clause is the state
+        if pieces[i] in "，,；;。" or not AJAR_CLAUSE.search(pieces[i]):
+            continue
+        pieces[i] = ""
+        joined = re.sub(r"([，,；;。])\s*(?=[，,；;。]|$)", "", "".join(pieces))
+        return "half open", re.sub(r"^[，,；;。]\s*", "", joined).strip()
     return "", text
 
 

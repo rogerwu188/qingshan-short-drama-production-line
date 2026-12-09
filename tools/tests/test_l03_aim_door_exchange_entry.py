@@ -51,6 +51,11 @@ class DoorClauseStateTest(unittest.TestCase):
     def test_dot_form_and_no_door_unchanged(self):
         self.assertEqual(cp.split_set({"门": "石阶顶上的木门·关"}), ({"门": "石阶顶上的木门"}, {"门": "closed"}))
         self.assertEqual(cp.split_set({"门": "木门"}), ({"门": "木门"}, {"门": "closed"}))
+        # a door held ajar inside the description (L03 E03): half open, never "closed" glued onto the open description
+        self.assertEqual(cp.split_set({"门": "服务门被砖头顶着，开着一条缝，门缝外透进夜里的冷光"}),
+                         ({"门": "服务门被砖头顶着，门缝外透进夜里的冷光"}, {"门": "half open"}))
+        self.assertEqual(cp.split_set({"门": "后门留了道缝"}), ({"门": ""}, {"门": "half open"}))
+        self.assertEqual(cp.split_set({"门": "侧门虚掩，门外有风"}), ({"门": "侧门，门外有风"}, {"门": "half open"}))
         self.assertEqual(cp.split_set({"门": "-（露天荒原）"}), ({}, {}))
 
 
