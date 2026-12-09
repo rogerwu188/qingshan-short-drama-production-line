@@ -155,6 +155,32 @@ def _episode_aspect(episode: str) -> str:
         return "9:16"
 
 
+#: SHORT_CLIP_REVIEW_V1 (Mac night run 2026-12-09: the final review cost ~35 cr on a ~40 s action clip): a clip of at
+#: most SHORT_CLIP_SECONDS gets a budget of SHORT_CLIP_CREDITS_PER_S x its length (>= SHORT_CLIP_MIN_CREDITS; the pass
+#: ladder steps fps / resolution down to fit) and no tail pass E (pass A already watches the whole short clip).  An
+#: explicit NALU_GEMINI_REVIEW_BUDGET / --max-credits / --passes keeps what it says.
+SHORT_CLIP_POLICY = "SHORT_CLIP_REVIEW_V1"
+SHORT_CLIP_SECONDS = 60.0
+SHORT_CLIP_CREDITS_PER_S = 0.4
+SHORT_CLIP_MIN_CREDITS = 12.0
+
+
+def short_clip_review(duration: float, cap: float, passes: Any, env: Any, *, explicit_cap: Any = None
+                      ) -> tuple[float, Any]:
+    """(cap, passes) for the multipass review of a clip of ``duration`` seconds (see SHORT_CLIP_REVIEW_V1)."""
+    try:
+        if not duration or float(duration) > SHORT_CLIP_SECONDS:
+            return cap, passes
+        if explicit_cap is None and not any(str(env.get(name) or "").strip()
+                                            for name in ("NALU_GEMINI_REVIEW_BUDGET", "NALU_GEMINI_REVIEW_MAX_CREDITS")):
+            cap = min(float(cap), max(SHORT_CLIP_MIN_CREDITS, round(SHORT_CLIP_CREDITS_PER_S * float(duration), 1)))
+        if passes is None:
+            passes = ("A", "B", "C", "D")
+    except (TypeError, ValueError):
+        pass
+    return cap, passes
+
+
 def media_duration(video: Path) -> float:
     ffprobe = os.environ.get("FFPROBE_BIN") or shutil.which("ffprobe") or "ffprobe"
     run = subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "json", str(video)],
@@ -516,6 +542,12 @@ def run(*, request_path: Path, out: Path, model: str | None = None, fps: float |
         if mode == "multipass":
             if focus == "auto":
                 focus = second_review_focus(request, out, env, duration)
+            short_cap, short_passes = short_clip_review(duration, cap, passes, env, explicit_cap=max_credits)
+            if short_cap != cap or short_passes != passes:
+                record["short_clip_review"] = {"policy": SHORT_CLIP_POLICY, "duration_s": round(duration, 2),
+                                               "cap_before": cap, "cap": short_cap,
+                                               "passes": list(short_passes or [])}
+                cap, passes = short_cap, short_passes
             return _run_multipass(record, finish, request=request, video=video, duration=duration,
                                   model=pass_models or model,
                                   cap=cap, key=key, env=env, post=post, transcoder=transcoder,

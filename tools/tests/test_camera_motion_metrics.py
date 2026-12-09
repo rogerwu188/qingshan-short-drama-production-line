@@ -98,3 +98,18 @@ class InternalCutMaskTests(unittest.TestCase):
         self.assertEqual(masked["deltas"][23]["dx"], 0.0)
         self.assertTrue(masked["deltas"][23]["masked_cut"])
         self.assertIs(cmm.mask_internal_cuts(tf, None), tf)
+
+
+class MovementExchangeExempt(unittest.TestCase):
+    """Mac night run 2026-12-09: handheld fight exchanges are not counted against the locked-off dialogue target."""
+
+    def test_exchange_rows_exempt(self) -> None:
+        import camera_motion_metrics as cmm  # noqa: PLC0415
+        row = lambda locked, ex=False: {"camera_class": "LOCKED_OFF" if locked else "MOVING",  # noqa: E731
+                                        "locked_off": locked, "unstable": False, **({"movement_exchange": True} if ex else {})}
+        rows = [row(True), row(True), row(True)] + [row(False, ex=True)] * 8
+        s = cmm.summary_counts(rows, 0.7)
+        self.assertEqual(s["status"], "PASS")
+        self.assertEqual(s["movement_exchange_units_exempt"], 8)
+        self.assertEqual(cmm.summary_counts([row(False, ex=True)] * 3, 0.7)["status"], "PASS")
+        self.assertEqual(cmm.summary_counts([row(False), row(True)], 0.7)["status"], "FAIL")

@@ -773,7 +773,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/camera_motion_metrics.py",
-      "sha256": "71626dbdd87786566a58f620f2557d9554c9333c15e2dde6de5f8cf1e3e26fc7"
+      "sha256": "954f08fc1be765cf14c3d67a788017a8520b77d8e4fd2cdad71e1c78f558ef7b"
     },
     {
       "path": "lines/nalu/runtime/tools/camera_move_lint.py",
@@ -853,7 +853,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/gemini_video_review.py",
-      "sha256": "6b9e8fbf22c96c3789852e8067c8a5929da7a187dba717e9396644279863abae"
+      "sha256": "8a63a77b8fc9498488b2f76dc76042e97839f50b599c6c466ce2c31844b680ac"
     },
     {
       "path": "lines/nalu/runtime/tools/generate_period_look.py",
@@ -1029,7 +1029,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/q2_auto_redo.py",
-      "sha256": "2848e04620f8e08e31d17e42c4045978b2045cf730e21ab4d7ace63bdcd02e31"
+      "sha256": "ef2344fb8ab4139def7c8ce04f364342883a33ede26161a77c49911b0b946ea4"
     },
     {
       "path": "lines/nalu/runtime/tools/rare_chars.py",
@@ -7885,7 +7885,7 @@
     },
     {
       "path": "tools/tests/test_camera_motion_metrics.py",
-      "sha256": "35aaa9bdb7de6f61e3ee61dce4f9dc595c100c04a2b1e2b8b7ccf565b4ecda8c"
+      "sha256": "59ded58ac90130d61eb01d0717c76ed6772cbd6a16be5077136ae537a9c25be1"
     },
     {
       "path": "tools/tests/test_camera_wobble_lookalike_review_detail.py",
