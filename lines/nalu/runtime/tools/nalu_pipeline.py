@@ -1795,6 +1795,34 @@ def tail(text: str | None, limit: int = 4000) -> str:
     return text if len(text) <= limit else "…" + text[-limit:]
 
 
+def step_stdout_json(step: dict[str, Any]) -> dict[str, Any]:
+    """The JSON a tool printed, from a ``ctx.run`` step.  A step keeps only ``stdout_tail`` (cut to 4000 chars), so
+    the full stdout is read back from the step log.  The stamp readers used ``step.get("stdout")``, which no step
+    ever has: the S5 own-keyframe incremental review never fired and the paid submit failed closed instead
+    (FINAL_PROMPT_NOT_BOUND_TO_BATCH, Mac line L03 E03 S6 2026-12-09)."""
+    out = ""
+    try:
+        text = Path(str(step.get("log") or "")).read_text(encoding="utf-8")
+        if "--- stdout ---\n" in text:
+            out = text.split("--- stdout ---\n", 1)[1].rsplit("\n--- stderr ---", 1)[0]
+    except (OSError, ValueError):
+        out = ""
+    for candidate in (out, str(step.get("stdout") or ""), str(step.get("stdout_tail") or "")):
+        candidate = candidate.strip()
+        if not candidate:
+            continue
+        try:
+            value = json.loads(candidate)
+        except ValueError:
+            try:  # a tool that logs lines before its JSON: the last line
+                value = json.loads(candidate.splitlines()[-1])
+            except (ValueError, IndexError):
+                continue
+        if isinstance(value, dict):
+            return value
+    return {}
+
+
 #: env var names whose VALUES are secrets (provider keys, tokens).  A child that echoes one (a debug
 #: print, a traceback showing a request header) must not land it in a step log, a receipt or the
 #: stage state that Codex / the orchestrator read back.
@@ -6647,7 +6675,7 @@ def stage_s5(ctx: Ctx) -> StageResult:
                              name="s5_stamp_reviewed_keyframe_requests")
         res.steps.append(stamp_step)
         try:
-            stamp_out = json.loads(stamp_step.get("stdout") or "{}") or {}
+            stamp_out = step_stdout_json(stamp_step)
         except ValueError:
             stamp_out = {}
 
@@ -12943,10 +12971,11 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
                      "--finalization-digest", fin_digest, "--wave-state", _wave_state_path(ctx)],
                     name="s6_stamp_reviewed_video_requests")
     res.steps.append(stamp)
-    stamped = json.loads(stamp.get("stdout") or "{}") if stamp.get("stdout") else {}
+    stamped = step_stdout_json(stamp)
     res.details["reviewed_request_binding"] = {
         "status": stamped.get("status"),
-        "stamped": len(stamped.get("stamped") or []),
+        "stamped": (stamped.get("stamped") if isinstance(stamped.get("stamped"), int)
+                    else len(stamped.get("stamped") or [])),  # the tool prints a count
         "left_unstamped": stamped.get("left_unstamped") or [],
     }
     if stamp["exit_code"] != 0:

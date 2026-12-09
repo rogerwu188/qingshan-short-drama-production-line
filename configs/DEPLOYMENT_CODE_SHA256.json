@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2800,
+  "file_count": 2801,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -945,7 +945,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "0d825c84b135629d4ebaa815d8ea7cbe1cbcd63ce6f0f72735088fc15a67fec1"
+      "sha256": "699276634a592fe8fbebd237f108b6ecdda43560c3296762ba24379340a98d6e"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -9006,6 +9006,10 @@
     {
       "path": "tools/tests/test_keyframe_role_primary_action_leak.py",
       "sha256": "0af2d574e77208a0f057dc4cd457e1c5778b4e823cd9d7fbff2431cc758b2b13"
+    },
+    {
+      "path": "tools/tests/test_keyframe_screen_slot_authored.py",
+      "sha256": "886ee2cfaeaad8c39f49f0b8ded708c863c015710b022b22b7d44d8661c594f9"
     },
     {
       "path": "tools/tests/test_keyframe_space_scene_override.py",
