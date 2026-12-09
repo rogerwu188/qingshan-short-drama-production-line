@@ -46,5 +46,54 @@ class ScriptLengthCheckTest(unittest.TestCase):
             self.assertEqual(self.check([4.0] * 60, 110)["status"], "NOT_APPLICABLE")
 
 
+def _beat(of: int, index: int, source: str = "engine_split") -> dict:
+    return {"target_seconds": 3.0, "prompt_spec": {"action": {"action_beat": {"of": of, "index": index,
+                                                                              "source": source}}}}
+
+
+class ExchangeSharedLengthTest(unittest.TestCase):
+    """MOVEMENT_EXCHANGE_V1 (Mac line L02 E03): split beats of one fight line share one 4 s call."""
+
+    def check_chunk(self, shots: list[dict], target: float, model: str = "SCENE_CHUNK"):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            contract = d / "contract.json"
+            contract.write_text(json.dumps({"shots": shots}), encoding="utf-8")
+            (d / "briefs").mkdir()
+            (d / "briefs" / "E03_PRODUCTION_BRIEF.json").write_text(json.dumps({"target_seconds": target}))
+            ctx = SimpleNamespace(episode="E03", p=SimpleNamespace(contract=contract))
+            with mock.patch.object(npl, "RUNTIME", d), mock.patch.object(npl, "_camera_grammar_on", lambda _c: True), \
+                    mock.patch.object(npl, "s1_unit_model", lambda _c, _k: model):
+                return npl.script_length_check(ctx)
+
+    def l02_like(self) -> list[dict]:
+        # 6 plain shots (dialogue / writer beats) of 4 s + three split lines: 2 + 3 + 3 beats written at 3 s each
+        plain = [{"target_seconds": 4.0} for _ in range(6)]
+        split = [_beat(2, i) for i in (1, 2)] + [_beat(3, i) for i in (1, 2, 3)] + [_beat(3, i) for i in (1, 2, 3)]
+        return plain + split  # written 48.0 s, rendered 24 + 3 x 4 = 36.0 s
+
+    def test_split_beats_count_their_shared_exchange(self):
+        out = self.check_chunk(self.l02_like(), 35)  # limit 45.5
+        self.assertEqual(out["authored_seconds"], 48.0)
+        self.assertEqual(out["exchange_shared_seconds"], 36.0)
+        self.assertEqual(out["status"], npl.PASS)
+
+    def test_line_unit_and_switched_off_keep_written_sum(self):
+        self.assertEqual(self.check_chunk(self.l02_like(), 35, model="LINE_UNIT")["status"], npl.BLOCKED)
+        with mock.patch.dict("os.environ", {"NALU_H3_MOVEMENT_EXCHANGE": "off"}):
+            out = self.check_chunk(self.l02_like(), 35)
+        self.assertEqual(out["status"], npl.BLOCKED)
+        self.assertTrue(out["blocker"].startswith("SCRIPT_TOO_LONG:48.0s>45.5s"))
+
+    def test_still_too_long_reports_rendered_seconds(self):
+        out = self.check_chunk(self.l02_like() * 2, 35)  # rendered 72 s
+        self.assertEqual(out["status"], npl.BLOCKED)
+        self.assertTrue(out["blocker"].startswith("SCRIPT_TOO_LONG:72.0s>45.5s"))
+
+    def test_writer_beats_keep_their_time(self):
+        out = self.check_chunk([_beat(1, 1, "writer") for _ in range(16)], 35)  # 48 s, no split
+        self.assertEqual(out["status"], npl.BLOCKED)
+
+
 if __name__ == "__main__":
     unittest.main()
