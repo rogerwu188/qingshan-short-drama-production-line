@@ -42,7 +42,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 SCHEMA = "nalu.scene_chunk.v1"
 FIELD = "h3_unit_model"
@@ -493,7 +493,170 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
                 if prop_state:
                     row["prop_states"] = dict(prop_state)
             rows.append(row)
+    if fights:
+        plan_action_coverage(rows, shots)
     return rows
+
+
+# =========================================================================== ACTION_COVERAGE_V1
+#: Owner 2026-12-09 (Mac line L03 E02 gunfight clip): "real action now, but the camera is stiff and a viewer cannot
+#: follow who does what to whom".  Every exchange was a tight single on one actor, thrower and target never shared a
+#: frame, nothing established the room and the camera held one framing.  Fight-coverage practice (geography-first
+#: coverage -- The Raid / John Wick / Hong Kong 分段拍摄 -- not fast tight cutting; wide -> medium -> close opening
+#: ladder; one exchange = wind-up -> contact -> reaction in one two-shot; re-establish the space every 10-15 s and
+#: after a repositioning; hold the 180-degree line; stop-hit-stop rhythm; camera moves that follow the attack from
+#: origin to target; push-in on the decisive impact) mapped onto the 4 s single-exchange H3 units.  Kind-agnostic:
+#: the same grammar for firearm, blade / sword, hand-to-hand, thrown and energy / spell exchanges; only the
+#: motivated move follows the kind.  Pure planning words in the prompt: no image, no credit, no gate.
+COVERAGE_POLICY = "ACTION_COVERAGE_V1"
+COVERAGE_FIELD = "coverage"
+#: re-establish the room when this many seconds of exchanges ran since the last wide (10-15 s practice)
+REESTABLISH_SECONDS = 12.0
+#: stop-hit-stop: after this many consecutive fast exchanges the next one ends on a breath
+FAST_RUN_MAX = 3
+LADDER_ESTABLISH = "ESTABLISH"
+LADDER_REESTABLISH = "REESTABLISH"
+LADDER_EXCHANGE = "EXCHANGE"
+LADDER_RESOLUTION = "RESOLUTION"
+SIDE_LEFT, SIDE_RIGHT = "left", "right"
+
+
+def exchange_pair(shots: list[dict[str, Any]]) -> list[str]:
+    """[actor, receiver] of an exchange (receiver may be missing): the subject of its first beat that acts on a named
+    person and that person; else the first beat's subject with its first listener / other person on screen."""
+    if not shots:
+        return []
+    people: list[str] = []
+    for shot in shots:
+        people += [c for c in shot_people(shot) if c not in people]
+    fallback: list[str] = []
+    for shot in shots:  # the first beat that acts ON someone (Mac line L03 E02 VU-003: Diego's run, then Santos' throw)
+        action = _shot_action(shot)
+        actor = str(action.get("subject_id") or action.get("initiator_entity_id") or "") or (
+            shot_people(shot)[0] if shot_people(shot) else "")
+        if not actor:
+            continue
+        receiver = _named_receiver(shot, actor)
+        if receiver:
+            return [actor, receiver]
+        if not fallback:
+            listener = next((str(c) for c in action.get("listener_reaction_by") or [] if str(c) != actor
+                             and str(c) in people), "")
+            other = listener or next((c for c in people if c != actor), "")
+            fallback = [actor] + ([other] if other else [])
+    return fallback
+
+
+def _named_receiver(shot: dict[str, Any], actor: str) -> str:
+    """The person an action is done to: the declared target / patient, else the first other on-screen person the
+    writer's action text names (L03 E02 VU-001: "Crusher ... flings a handgun ..., Gunnar ... catches it")."""
+    action = _shot_action(shot)
+    for key in ("target_entity_id", "patient_id"):
+        value = str(action.get(key) or "")
+        if value.startswith("CHAR-") and value != actor:
+            return value
+    text = " ".join(str(action.get(k) or "") for k in ("primary_action", "business_en", "action_en"))
+    best: tuple[int, str] = (10 ** 9, "")
+    for row in _spec(shot).get("cast") or []:
+        cid = str((row or {}).get("character_id") or "")
+        if not cid or cid == actor:
+            continue
+        names = {str(row.get("character") or "").strip()}
+        names |= {n.split()[0] for n in names if " " in n}
+        for name in (n for n in names if len(n) >= 2):
+            at = text.find(name)
+            if 0 <= at < best[0]:
+                best = (at, cid)
+    return best[1]
+
+
+def scene_screen_sides(pairs: list[list[str]]) -> dict[str, str]:
+    """The 180-degree line of one fight scene: {character_id: left | right} for its two principals.  The person who
+    takes part in most exchanges is the screen-left anchor; their most frequent opponent is screen-right.  Derived
+    once per scene from the staging of its exchanges and carried by every unit (a deliberate crossing is the writer's
+    to stage, never the camera's).  Ties go to the one who initiates more exchanges (the protagonist side)."""
+    count: dict[str, int] = {}
+    acts: dict[str, int] = {}
+    for pair in pairs:
+        for cid in pair:
+            count[cid] = count.get(cid, 0) + 1
+        if pair:
+            acts[pair[0]] = acts.get(pair[0], 0) + 1
+    if not count:
+        return {}
+    first = sorted(count, key=lambda c: (-count[c], -acts.get(c, 0),
+                                         next(i for i, p in enumerate(pairs) if c in p)))[0]
+    against: dict[str, int] = {}
+    for pair in pairs:
+        if first in pair:
+            for cid in pair:
+                if cid != first:
+                    against[cid] = against.get(cid, 0) + 1
+    if not against:
+        return {first: SIDE_LEFT}
+    second = sorted(against, key=lambda c: (-against[c], -count.get(c, 0)))[0]
+    return {first: SIDE_LEFT, second: SIDE_RIGHT}
+
+
+def plan_action_coverage(rows: list[dict[str, Any]], shots: list[dict[str, Any]]) -> None:
+    """Stamp ``coverage`` on every movement-exchange row of a fight chain (in place): the exchange pair, the scene's
+    screen sides, the ladder step (ESTABLISH the room on the scene's first exchange, REESTABLISH after
+    REESTABLISH_SECONDS of exchanges or when the cast moves to a new pair, RESOLUTION on its last exchange), the
+    people of the frame it opens on when that is the previous unit's tail (the hand-off the camera must connect), and
+    the stop-hit-stop breath after FAST_RUN_MAX fast exchanges."""
+    by_id = {str(s.get("shot_id")): s for s in shots if isinstance(s, dict)}
+    chains_rows: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        chains_rows.setdefault(str(row.get("chain_id")), []).append(row)
+    for chain_rows in chains_rows.values():
+        exchanges = [r for r in chain_rows if r.get(EXCHANGE_FIELD)]
+        if not exchanges:
+            continue
+        pairs = [exchange_pair([by_id[s] for s in r["shot_ids"] if s in by_id]) for r in exchanges]
+        sides = scene_screen_sides([p for p in pairs if p])
+        since_wide = 0.0
+        fast_run = 0
+        previous: dict[str, Any] | None = None
+        previous_pair: list[str] = []
+        for row in chain_rows:
+            if not row.get(EXCHANGE_FIELD):
+                if previous is not None and row.get("opens_on_previous_tail"):
+                    last = by_id.get(str((previous.get("shot_ids") or [""])[-1])) or {}
+                    row["tail_people"] = shot_people(last)
+                since_wide += float(row.get("content_seconds") or 0.0)
+                fast_run = 0
+                previous = row
+                continue
+            pair = pairs[exchanges.index(row)]
+            tail_people: list[str] = []
+            if previous is not None and row.get("opens_on_previous_tail"):
+                last = by_id.get(str((previous.get("shot_ids") or [""])[-1])) or {}
+                tail_people = shot_people(last)
+            new_pair = bool(previous_pair) and not (set(pair) & set(previous_pair))
+            if row is exchanges[0]:
+                ladder = LADDER_ESTABLISH
+            elif row is exchanges[-1] and len(exchanges) > 1:
+                ladder = LADDER_RESOLUTION
+            elif since_wide >= REESTABLISH_SECONDS or (new_pair and not (set(tail_people) & set(pair))):
+                ladder = LADDER_REESTABLISH
+            else:
+                ladder = LADDER_EXCHANGE
+            if ladder in (LADDER_ESTABLISH, LADDER_REESTABLISH):
+                since_wide = 0.0
+            fast_run += 1
+            breath = fast_run >= FAST_RUN_MAX and ladder != LADDER_RESOLUTION
+            if breath:
+                fast_run = 0
+            row[COVERAGE_FIELD] = {
+                "policy": COVERAGE_POLICY, "ladder": ladder, "pair": pair,
+                "sides": {c: s for c, s in sides.items()},
+                "tail_people": tail_people,
+                "handoff": [c for c in tail_people if c not in pair],
+                "breath_after": breath,
+            }
+            since_wide += float(row.get("content_seconds") or 0.0)
+            previous = row
+            previous_pair = pair
 
 
 # =========================================================================== MOVEMENT_EXCHANGE_V1
@@ -509,6 +672,10 @@ EXCHANGE_ENV = "NALU_H3_MOVEMENT_EXCHANGE"
 #: consequence to ~3 s, ~1 s cutting handle; 5 s would only buy more freeze
 EXCHANGE_SECONDS = 4
 EXCHANGE_PROMPT_MAX = 1200
+#: ACTION_COVERAGE_V1 (2026-12-09): the coverage camera paragraph (two-shot, motivated move, screen direction,
+#: establishing / hand-off) is longer than the old one-line camera; the cap grows by exactly that difference (at most
+#: this much), so every other part -- above all the written motion -- is kept or cut exactly as before
+COVERAGE_CAMERA_MAX_EXTRA = 600
 #: an engine-split beat inside one exchange never plays shorter than the S7 minimum shot (s7_edit_invariants)
 EXCHANGE_MIN_BEAT_SECONDS = 1.2
 #: writer beat tags of a silent movement shot in a fight scene (#攻击 / #爽点:CONFRONTATION ...)
@@ -996,7 +1163,8 @@ class ChunkPrompt:
         if self.plates:
             plate_txt = " and ".join(f"<Picture {p['picture']}> ({p['note']})" for p in self.plates)
             noun = "plate" if len(self.plates) == 1 else "plates"
-            defs.append(f"<Subject {room}> is the room: {self.setting.rstrip('.')}, defined by the empty location "
+            empty = "empty " if all(p.get("empty", True) for p in self.plates) else ""
+            defs.append(f"<Subject {room}> is the room: {self.setting.rstrip('.')}, defined by the {empty}location "
                         f"{noun} {plate_txt}. {self.time_light.rstrip('.')}.")
         else:
             defs.append(f"<Subject {room}> is the room: {self.setting.rstrip('.')}. {self.time_light.rstrip('.')}.")
@@ -1356,6 +1524,9 @@ def boundary_kind(unit_ids: list[str], blocks: dict[str, dict[str, Any]], index:
 
 
 # =========================================================================== production renderer (unit -> prompt)
+#: ACTION_COVERAGE_V1 location lock: a same-scene keyframe used as the room (people in it) -- never "empty"
+PEOPLE_PLATE_NOTE = ("the same room: its walls, furniture and light; the people in it only show where everyone "
+                     "stands, faces come from the face pictures")
 _PLATE_NOTE = {"MASTER": "the empty room from the master camera position",
                "SIDE": "the same empty room seen across toward the side wall",
                "REVERSE": "the same empty room seen toward the opposite side",
@@ -1855,8 +2026,10 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             named = re.search(r"_ANGLE_([A-Z]+)\.", str(ref.get("path") or ""))
             angle = str(ref.get("angle") or (named.group(1) if named and role == PLATE_ROLE else "MASTER")).upper()
             if not any(p["angle"] == angle for p in plates):
-                plates.append({"angle": angle, "picture": index,
-                               "note": _en(ref.get("note_en")) or _PLATE_NOTE.get(angle, _PLATE_NOTE["MASTER"])})
+                empty = role == PLATE_ROLE or location_reference_is_empty(ref)
+                plates.append({"angle": angle, "picture": index, "empty": empty,
+                               "note": _en(ref.get("note_en")) or (_PLATE_NOTE.get(angle, _PLATE_NOTE["MASTER"]) if empty
+                                                                   else PEOPLE_PLATE_NOTE)})
     # people / speakers
     people: list[str] = []
     for spec in specs:
@@ -1962,6 +2135,18 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
         cp.start_note = "; ".join(x for x in (_en(t) for t in first_state.get("start_en") or [])
                                   if x and _person_fact(x, [labels[c] for c in subjects_order])) \
             or "the opening state of [Shot 1]"
+    # ACTION_COVERAGE_V1 identity (Mac line L03 E02 VU-006): a chunk of a fight scene that opens on the previous
+    # unit's real tail showing OTHER people was told "<Picture 1> ... Gunnar is standing at the head of the table"
+    # while the frame showed Raul -- H3 kept the man in the frame and called him Gunnar.  The note now says who the
+    # frame really shows and that they keep their own faces.
+    tail_people = [c for c in block.get("tail_people") or [] if c]
+    strangers = [c for c in tail_people if c not in subjects_order]
+    if block.get("opens_on_previous_tail") and strangers:
+        names = _labels(unit, plan, strangers)
+        shown = _names([names.get(c, c) for c in strangers][:3])
+        cp.start_note = (f"the previous moment's last frame, which shows {shown}, who keep their own faces and turn "
+                         "into nobody else; the shot moves from them to the people named for [Shot 1], who come from "
+                         "their own face pictures -- " + cp.start_note)
     # global holds: doors, postures, single props
     last_state = ((specs[-1].get("continuity") or {}).get("state") or {})
     start_set = (first_state.get("start") or {}).get("set") or {}
@@ -2370,6 +2555,106 @@ def location_reference_is_empty(ref: dict[str, Any] | str) -> bool:
             or "scene_location_still" in str(path.parent).lower())
 
 
+def _names(labels: list[str]) -> str:
+    labels = [x for x in labels if x]
+    return ", ".join(labels[:-1]) + f" and {labels[-1]}" if len(labels) > 1 else (labels[0] if labels else "")
+
+
+GUN_WORDS = re.compile(r"gun|pistol|rifle|revolver|firearm|枪", re.I)
+BLADE_WORDS = re.compile(r"sword|blade|knife|dagger|saber|sabre|axe|spear|glaive|halberd|machete|katana|刀|剑|匕|斧|枪|矛",
+                         re.I)
+
+
+THROW_WORDS = re.compile(r"\b(?:flings?|flung|throws?|threw|thrown|toss(?:es|ed)?|hurls?|hurled|lobs?)\b|甩|扔|抛|掷",
+                         re.I)
+
+
+def _owns(names: list[str], words: Any) -> bool:
+    """The actor carries a prop of this kind (``words`` None: any kind needs no weapon -- hand, thrown, energy)."""
+    return True if words is None else any(words.search(n) for n in names)
+
+
+def coverage_move(kind: str, a: str, b: str, *, fires: bool, armed: bool) -> str:
+    """ACTION_COVERAGE_V1: the camera move the exchange's first impact kind motivates -- it travels the attack's path
+    from the actor to the receiver (kind-agnostic grammar; the kind only picks what the camera rides)."""
+    to = f" to {b}" if b else ""
+    if kind == "thrown":
+        return f"the camera pans with the thrown object from {a}'s hand{to} and arrives with it on the hit"
+    if kind == "firearm" and armed:
+        if fires:
+            return f"a fast whip-pan from {a} along the line of fire{to} as the shot lands"
+        return f"the camera tracks from {a} along the aim{to}"
+    if kind == "blade" and armed:
+        return f"moderate handheld that follows the blade's path from {a}{to}"
+    if kind == "energy":
+        return f"the camera rides the strike from {a}'s hands across the gap{to} and onto where it lands"
+    return f"moderate handheld that follows the move from {a}" + (f" into {b}" if b else "")
+
+
+def coverage_camera(cov: dict[str, Any], label_of: Callable[[str], str], *, seconds: int, kind: str, fires: bool,
+                    armed: bool, hit: bool, short: bool = False) -> str:
+    """ACTION_COVERAGE_V1 camera paragraph of one exchange: the opening (establish / re-establish / hand-off from the
+    previous tail), a medium-wide two-shot that keeps actor AND receiver in frame, the motivated move, the push-in on
+    impact, the scene's screen direction, and the resolution wide / stop-hit-stop breath.  ``short`` drops the
+    resolution wide and the breath (the prompt-length fallback); the opening, hand-off and two-shot always stay."""
+    pair = [c for c in cov.get("pair") or [] if c]
+    a = label_of(pair[0]) if pair else "the fighters"
+    b = label_of(pair[1]) if len(pair) > 1 else ""
+    both = _names([a, b])
+    ladder = str(cov.get("ladder") or LADDER_EXCHANGE)
+    sides = cov.get("sides") if isinstance(cov.get("sides"), dict) else {}
+    out = [f"One continuous {seconds}-second shot starting on <Picture 1>."]
+    handoff = [label_of(c) for c in cov.get("handoff") or [] if c]
+    shown = _names(handoff[:3] + (["the others"] if len(handoff) > 3 else []))
+    if handoff:
+        out.append(f"<Picture 1> is the previous moment, showing {shown}, who keep their own faces and turn into "
+                   "nobody named below.")
+    if ladder == LADDER_ESTABLISH:
+        out.append(f"The opening view stays wide enough to show where everyone stands and closes in on {both}.")
+    elif ladder == LADDER_REESTABLISH:
+        out.append(f"The camera pulls back to a quick wide of where everyone now stands and moves in to {both}.")
+    elif handoff:
+        out.append(f"The camera moves across the room to {both}.")
+    framing = (f"Medium-wide two-shot, {a} and {b} both in frame with the space between them" if b
+               else f"Medium-wide shot of {a} with the room around")
+    move = coverage_move(kind, a, b, fires=fires, armed=armed)
+    out.append(f"{framing}; {move}" + ("; a quick push-in on the impact." if hit else "."))
+    left = next((c for c, s in sides.items() if s == SIDE_LEFT), "")
+    right = next((c for c, s in sides.items() if s == SIDE_RIGHT), "")
+    if left and right:
+        out.append(f"Screen direction for the whole fight: {label_of(left)}'s side left of frame, "
+                   f"{label_of(right)}'s side right.")
+    if not short:
+        if ladder == LADDER_RESOLUTION and b and hit:
+            out.append(f"Decisive blow: a heavier wind-up, and the camera eases back to a wide of {a} over {b}.")
+        elif ladder == LADDER_RESOLUTION:
+            out.append("At the end the camera eases back to a wide that shows where both end up.")
+        elif cov.get("breath_after"):
+            out.append("After the contact both hold one breath, reassessing.")
+    return " ".join(out)
+
+
+def look_short(text: str, limit: int = 60) -> str:
+    """The distinguishing physical words of a person (hair, beard, build, skin, tattoos, scars) from the director's
+    appearance line, <= limit: two men in the same black vest are told apart by "bald, neck tattoos, heavy build"
+    against "gray stubble, brow scar" (Mac line L03 E02 VU-003 / VU-006 face swaps)."""
+    keys = re.compile(r"\b(?:hair|bald|shaved|beard|stubble|mustache|moustache|curls?|ponytail|bun|braid|build|"
+                      r"tattoo\w*|scar\w*|skin|gray|grey|blond\w*|tall|stocky|lean|heavy|broad)\b", re.I)
+    clauses = [re.sub(r"^(?:and|with|plus)\s+", "", c.strip().rstrip("."), flags=re.I)
+               for c in re.split(r"\s*[,;.]\s*", _en(text)) if c.strip()]
+    out = ""
+    for clause in clauses:
+        if not keys.search(clause):
+            continue
+        nxt = f"{out}, {clause}" if out else clause
+        if len(nxt) > limit:
+            if not out:  # one long clause ("long dark brown hair in a high ponytail with ..."): its leading words
+                out = re.sub(r"\s+(?:with|and|of|in|on|at|to|the|a|an)$", "", clause[:limit].rsplit(" ", 1)[0])
+            break
+        out = nxt
+    return out[:1].lower() + out[1:] if out[:2] != out[:2].upper() else out
+
+
 def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """MOVEMENT_EXCHANGE_V1: the ~4 s single-exchange prompt (<= 1200 chars), five parts in a fixed order --
     (1) the motion and its physical consequence, (2) the camera (one continuous handheld medium close-up starting on
@@ -2455,9 +2740,49 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
                 injury = module.injury_sentence(_content_intensity(unit))
         except Exception:  # noqa: BLE001
             injury = ""
-    # (2) camera
+    # (2) camera -- ACTION_COVERAGE_V1 (owner 2026-12-09, L03 E02): a two-shot of actor AND receiver, the move that
+    # carries the attack from one to the other, the scene's screen direction, the establishing / re-establishing wide
+    # and the hand-off from a previous tail that shows other people.  A row planned before the coverage pass keeps
+    # the old single camera sentence.
+    cov = block.get(COVERAGE_FIELD) if isinstance(block.get(COVERAGE_FIELD), dict) else {}
     camera = (f"One continuous {seconds}-second shot starting on <Picture 1>, handheld camera at medium close-up that "
               "follows their weight and jolts on each impact.")
+    legacy_camera = camera_short = camera
+    if cov:
+        cov_ids = list(dict.fromkeys([c for c in (cov.get("pair") or []) + (cov.get("handoff") or [])
+                                      + list((cov.get("sides") or {}).keys()) if c]))
+        cov_labels = {**_labels(unit, plan, cov_ids), **labels}
+        label_of = lambda cid: cov_labels.get(cid) or cid  # noqa: E731
+        pair0 = (cov.get("pair") or [""])[0]
+        first_props = ((((specs[0].get("continuity") or {}).get("state") or {}).get("start") or {}).get("props")
+                       if specs else {}) or {}
+        owner_names = {n for n in (zh_names.get(pair0, ""), labels.get(pair0, ""), cov_labels.get(pair0, "")) if n}
+        owner_names |= {n.split()[0] for n in owner_names if " " in n}
+        names_of_props = _prop_names(specs)
+        owned = [str(names_of_props.get(str(pid)) or pid) for pid, st in
+                 (first_props.items() if isinstance(first_props, dict) else [])
+                 if isinstance(st, dict) and (str(st.get("holder") or "") == pair0
+                                              or str(st.get("place") or "").split(".", 1)[0].strip() in owner_names)]
+        fires = bool(FIRING.search(blob))
+        hit = False
+        if module is not None:
+            try:
+                hit = bool(module.has_hit(" ".join(zh_text) or motion))
+            except Exception:  # noqa: BLE001
+                hit = False
+        # the kind the camera rides: a shot that is fired, else a thrown object, else the first impact kind
+        kind = ("firearm" if fires and "firearm" in impact and _owns(owned, GUN_WORDS) else
+                "thrown" if "thrown" in impact else impact[0] if impact else (kinds[0] if kinds else "hand"))
+        if kind == "firearm" and not fires and THROW_WORDS.search(blob):
+            kind = "thrown"  # a gun flung to an ally (L03 E02 VU-001) travels like any thrown object
+        armed = _owns(owned, GUN_WORDS if kind == "firearm" else BLADE_WORDS if kind == "blade" else None)
+        camera = coverage_camera(cov, label_of, seconds=seconds, kind=kind, fires=fires, armed=armed, hit=hit)
+        camera_short = coverage_camera(cov, label_of, seconds=seconds, kind=kind, fires=fires, armed=armed, hit=hit,
+                                       short=True)
+    appearance = {cid: look_short((wardrobe_row.get("appearance") if isinstance(wardrobe_row, dict) else ""))
+                  for cid, wardrobe_row in (((english.get("director_v2") or {}).get("subjects") or {})
+                                            if isinstance((english.get("director_v2") or {}).get("subjects"), dict)
+                                            else {}).items()}
     # (3) one line per character: costume, worn mask, held props with their state
     v2e = english.get("director_v2") if isinstance(english.get("director_v2"), dict) else {}
     wardrobe = (v2e.get("subjects") or {}) if isinstance(v2e.get("subjects"), dict) else {}
@@ -2482,7 +2807,11 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
         costume = _wardrobe_short(row.get("wardrobe") if isinstance(row, dict) else "", [worn_name] if worn_name else [],
                                   limit)
         costume = costume[:1].lower() + costume[1:] if costume[:2] != costume[:2].upper() else costume
-        parts = [f"{labels[cid]} (face from <Picture {face_picture[cid]}>)" + (f" in {costume}" if costume else "")]
+        # ACTION_COVERAGE_V1 identity: hair / build words beside the face picture tell two people in the same black
+        # vest apart (Mac line L03 E02: Gunnar's face on Crusher in VU-003)
+        look = (appearance.get(cid, "") if limit >= 90 else look_short(appearance.get(cid, ""), 40)) if cov else ""
+        parts = [f"{labels[cid]} (face from <Picture {face_picture[cid]}>" + (f"; {look}" if look else "") + ")"
+                 + (f" in {costume}" if costume else "")]
         if worn_name:
             parts.append(f"the {worn_name} worn over the face the whole time"
                          + ("" if variants.get(cid) else ", no second mask anywhere"))
@@ -2515,51 +2844,57 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
         f", the room of <Picture {location_picture}>" if location_picture else "") + "."
 
     def compose(motion_text: str, cons: list[str], inj: str, notes: list[str], tight: bool = False,
-                tighter: bool = False) -> str:
+                tighter: bool = False, short_cam: bool = False) -> str:
         head = _sentence(motion_text.rstrip(".") + (", and " + ", and ".join(cons) if cons else ""))
         place = setting if not tight else setting.split(":", 1)[0] if ":" in setting else _clip_clause(setting, 90)
         location = f"Setting: {place}" + (f", {light}" if light and not tight else "") + (short_tail if tighter
                                                                                            else tail)
         extras = [_sentence(background_sentence(_labels(unit, plan, background).values()))] \
             if background and not tighter else []
-        body = [head] + ([_sentence(inj)] if inj else []) + [camera] + character_lines(45 if tight else 90) + \
+        body = [head] + ([_sentence(inj)] if inj else []) + [camera_short if short_cam else camera] + \
+            character_lines(45 if tight else 90) + \
             extras + [location] + [_sentence(n) for n in notes] + [EXCHANGE_SOUND]
         return "\n".join(b for b in body if b)
 
+    look_extra = sum(len(appearance.get(c, "")) + 2 for c in people if appearance.get(c)) if cov else 0
+    limit = EXCHANGE_PROMPT_MAX + min(COVERAGE_CAMERA_MAX_EXTRA,
+                                      max(0, len(camera) - len(legacy_camera)) + look_extra)
     # over 1200 characters: the injury words go first, then the extra consequences, then the costume / setting detail,
     # then the motion's later clauses (the move and its contact stay), then the redo notes
     text = compose(motion, consequence, injury, redo)
-    if len(text) > EXCHANGE_PROMPT_MAX:
+    if len(text) > limit:
         text = compose(motion, consequence, "", redo)
-    if len(text) > EXCHANGE_PROMPT_MAX:
+    if len(text) > limit:
         text = compose(motion, consequence[:1], "", redo)
-    if len(text) > EXCHANGE_PROMPT_MAX:
+    if len(text) > limit:
         text = compose(motion, consequence[:1], "", redo, tight=True)
     # Mac line L03 E02 VU-001: the written motion is the unit's story event (Crusher's gun throw) -- the location
     # reference wording, the background sentence and the generic consequence go before any motion clause does
-    if len(text) > EXCHANGE_PROMPT_MAX:
+    if len(text) > limit:
         text = compose(motion, consequence[:1], "", redo, tight=True, tighter=True)
-    if len(text) > EXCHANGE_PROMPT_MAX:
+    if len(text) > limit:
         text = compose(motion, [], "", redo, tight=True, tighter=True)
     # Mac line L02 E03 Q2 redo (VU-004 / VU-008): the redo's correction notes pushed the prompt over 1200 and the
     # motion was cut ("Lu Jingye turns his wrist, pulls back his sword." lost the backbend the redo was for;
     # "... to wrap around the.").  The written motion stays whole; the redo notes are kept in order while they fit.
-    if len(text) > EXCHANGE_PROMPT_MAX and redo:
+    if len(text) > limit and redo:
         kept: list[str] = []
         for note_ in redo:
-            if len(compose(motion, [], "", kept + [note_], tight=True, tighter=True)) <= EXCHANGE_PROMPT_MAX:
+            if len(compose(motion, [], "", kept + [note_], tight=True, tighter=True)) <= limit:
                 kept.append(note_)
         text = compose(motion, [], "", kept, tight=True, tighter=True)
         redo = kept
+    if len(text) > limit and camera_short != camera:  # ACTION_COVERAGE_V1: the resolution / breath words go first
+        text = compose(motion, [], "", redo, tight=True, tighter=True, short_cam=True)
     clipped = motion
-    if len(text) > EXCHANGE_PROMPT_MAX:  # the motion keeps its first clauses (the move and its contact)
-        room = EXCHANGE_PROMPT_MAX - (len(text) - len(motion)) - 1
+    if len(text) > limit:  # the motion keeps its first clauses (the move and its contact)
+        room = limit - (len(text) - len(motion)) - 1
         clipped = _clip_clause(motion, max(80, room)).rstrip(" ,;")
-        text = compose(clipped, [], "", redo, tight=True, tighter=True)
-    if len(text) > EXCHANGE_PROMPT_MAX:
-        text = compose(clipped, [], "", [], tight=True, tighter=True)
+        text = compose(clipped, [], "", redo, tight=True, tighter=True, short_cam=True)
+    if len(text) > limit:
+        text = compose(clipped, [], "", [], tight=True, tighter=True, short_cam=True)
     receipt = coverage(text, [], 1, 0)
-    if len(text) > EXCHANGE_PROMPT_MAX:
+    if len(text) > limit:
         receipt = {**receipt, "status": "FAIL", "failures": receipt["failures"] + [f"EXCHANGE_PROMPT_OVER:{len(text)}"]}
     if receipt["status"] != "PASS":
         raise ValueError(f"{uid}:" + ";".join(receipt["failures"]))
@@ -2567,4 +2902,7 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
                   "plates": ["MASTER"] if location_picture else [], "movement_exchange": {
                       "policy": EXCHANGE_POLICY, "chars": len(text), "kinds": kinds,
                       "start": block.get("exchange_start"), "masked": sorted(masks),
-                      "mask_variant": sorted(c for c in masks if variants.get(c))}}
+                      "mask_variant": sorted(c for c in masks if variants.get(c)),
+                      **({"coverage": {"policy": COVERAGE_POLICY, "ladder": cov.get("ladder"),
+                                       "pair": cov.get("pair"), "sides": cov.get("sides"),
+                                       "handoff": cov.get("handoff")}} if cov else {})}}

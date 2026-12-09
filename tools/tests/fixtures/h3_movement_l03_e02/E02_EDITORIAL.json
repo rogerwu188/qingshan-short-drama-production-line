@@ -1,0 +1,3766 @@
+{
+"episode": "E02",
+"dialogue_language": "en",
+"scene_location_lock": {
+"schema": "nalu.scene_location_lock.v1",
+"policy": "SCENE_LOCATION_LOCK_V1",
+"scenes": {
+"E02-S01": "LOC-CLUB-CONFERENCE"
+},
+"violations": []
+},
+"shots": [
+{
+"shot_id": "E02-S01-01",
+"scene_id": "E02-S01",
+"axis": "长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾",
+"entry_state": "动作进行中：他的肩膀压在门板上往里顶",
+"duration_seconds": 3.0,
+"prompt_spec": {
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CONFERENCE",
+"subspace": "SUBSPACE-E02-S01-01"
+},
+"cast": [
+{
+"character": "Crusher",
+"character_id": "CHAR-CRUSHER",
+"screen_slot": "SCREEN_LEFT",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Gunnar",
+"character_id": "CHAR-GUNNAR",
+"screen_slot": "SLOT_2",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Graziana Nero",
+"character_id": "CHAR-GRAZIANA",
+"screen_slot": "SLOT_3",
+"depth_plane": "REACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Alessandro Bruciere",
+"character_id": "CHAR-ALESSANDRO",
+"screen_slot": "SLOT_4",
+"depth_plane": "REACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Raul",
+"character_id": "CHAR-RAUL",
+"screen_slot": "SLOT_5",
+"depth_plane": "REACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Diego Herrera",
+"character_id": "CHAR-DIEGO",
+"screen_slot": "SLOT_6",
+"depth_plane": "REACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"action": {
+"t0_seconds": 0.0,
+"t1_seconds": 3.0,
+"start_state": "动作进行中：他的肩膀压在门板上往里顶",
+"primary_action": "Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来；他跨进门坎，左手把一把手枪甩向桌首，Gunnar 转身用戴皮手套的右手单手接住，抬臂把枪口顺着长桌面压向桌尾；Graziana 的右手拇指顶开腰带上的刀扣，Alessandro 从Graziana Nero椅背后抬出半步、右臂横在Graziana Nero与门口之间，Raul 在酒柜边把钢表转到手腕内侧。",
+"completion_state": "收在动作中：门板在墙上弹回来，枪已经到冈纳手上，枪口还在往桌尾压",
+"contact_point": "Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来；他跨进门坎，左手把一把手枪甩向桌首，Gunnar 转身用戴皮手套的右手单手接住，抬臂把枪口顺着长桌面压向桌尾；Graziana 的右手拇指顶开腰带上的刀扣，Alessandro 从Graziana Nero椅背后抬出半步、右臂横在Graziana Nero与门口之间，Raul 在酒柜边把钢表转到手腕内侧。",
+"interaction_mode": "CONTACT",
+"motion_direction": "沿已声明轴线「长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾」（AXIS-CLUB-CONFERENCE-SOUTH-NORTH）单一方向由「动作进行中：他的肩膀压在门板上往里顶」到「收在动作中：门板在墙上弹回来，枪已经到冈纳手上，枪口还在往桌尾压」，不反向复位",
+"physical_causality": "Crusher的动作直接作用于Gunnar，对方随之反应",
+"freeze_or_speed_ramp_forbidden": true,
+"listener_reaction_en": {
+"CHAR-DIEGO": "Diego Herrera grips the edge of the chair with one hand and sinks half an inch into the chair, his knees pressing against the edge of the table."
+},
+"action_beat": {
+"index": 1,
+"of": 1,
+"seconds": 3.0,
+"source": "writer",
+"line_no": 14
+},
+"listener_reaction_by": [
+"CHAR-DIEGO"
+],
+"business_en": "Crusher rams the meeting room door open with his left shoulder, the door panel slams against the wall and rebounds, and he steps over the threshold and flings a handgun toward the head of the table with his left hand; Gunnar turns and catches it one-handed with his leather-gloved right hand, raises his arm and lowers the muzzle along the long tabletop toward the far end; Graziana pushes open the knife clasp on her belt with her right thumb, Alessandro steps half a step out from behind Graziana Nero's chair and holds his right arm across the space between Graziana Nero and the doorway, and Raul turns his steel watch to the inside of his wrist beside the liquor cabinet.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "authored"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：门板在墙上弹回来，枪已经到冈纳手上，枪口还在往桌尾压」",
+"physical_action_design": "「Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来；他跨进门坎，左手把一把手枪甩向桌首，Gunnar 转身用戴皮手套的右手单手接住，抬臂把枪口顺着长桌面压向桌尾；Graziana 的右手拇指顶开腰带上的刀扣，Alessandro 从Graziana Nero椅背后抬出半步、右臂横在Graziana Nero与门口之间，Raul 在酒柜边把钢表转到手腕内侧。」一次完成并停在「收在动作中：门板在墙上弹回来，枪已经到冈纳手上，枪口还在往桌尾压」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-CRUSHER",
+"patient_id": "",
+"state_delta_dimensions": [
+"CONTACT",
+"POSITION"
+],
+"state_delta_evidence": {
+"CONTACT": {
+"entry": "动作进行中：他的肩膀压在门板上往里顶",
+"exit": "收在动作中：门板在墙上弹回来，枪已经到冈纳手上，枪口还在往桌尾压"
+},
+"POSITION": {
+"entry": "动作进行中：他的肩膀压在门板上往里顶",
+"exit": "收在动作中：门板在墙上弹回来，枪已经到冈纳手上，枪口还在往桌尾压"
+}
+}
+},
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-CRUSHER": {
+"where": "在门外，左肩已经贴上走廊那一侧的门板",
+"posture": "",
+"where_en": "Outside the door, with his left shoulder already pressed against the door panel on the corridor side."
+},
+"CHAR-GUNNAR": {
+"where": "站在桌首，右手皮手套，背对门",
+"posture": "standing",
+"where_en": "Standing at the head of the table with his back to the door and a leather glove on his right hand."
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，右手垂在腰侧刀扣上",
+"posture": "standing",
+"where_en": "Standing at the foot of the table, with her right hand hanging beside her waist on the knife catch."
+},
+"CHAR-ALESSANDRO": {
+"where": "站在她椅背后半步，右臂横在她与门之间",
+"posture": "standing",
+"where_en": "Standing half a step behind her chair back, with his right arm held across the space between her and the door."
+},
+"CHAR-RAUL": {
+"where": "站在门内侧酒柜边上",
+"posture": "standing",
+"where_en": "Standing beside the liquor cabinet inside the door."
+},
+"CHAR-DIEGO": {
+"where": "坐在近门一侧，两脚朝门口",
+"posture": "seated",
+"where_en": "Seated on the side nearest the door, with both feet pointed toward it."
+}
+},
+"posture_changes": {},
+"handovers": [
+{
+"prop": "PROP-HANDOFF-GUN",
+"kind": "explicit",
+"from": "CHAR-CRUSHER",
+"to": "CHAR-GUNNAR"
+}
+],
+"props": [
+{
+"prop_id": "PROP-HANDOFF-GUN",
+"name": "handoff_gun",
+"what_en": "A black semiautomatic handgun with wear on its body.",
+"name_en": "black semiautomatic handgun with wear on its body",
+"start": {
+"holder": "CHAR-CRUSHER",
+"hand": "left"
+},
+"end": {
+"holder": "CHAR-GUNNAR",
+"hand": "right"
+}
+}
+],
+"held": [
+{
+"prop_id": "PROP-CRUSHER-GUN",
+"name": "crusher_gun",
+"what_en": "A black semiautomatic handgun with black tape wrapped around its grip.",
+"name_en": "black semiautomatic handgun with black tape wrapped around its grip",
+"start": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"end": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+}
+}
+],
+"entry": "他的肩膀压在门板上往里顶",
+"entry_en": "His shoulder is pressing against the door panel and pushing it inward.",
+"exit": "门板在墙上弹回来，枪已经到冈纳手上，枪口还在往桌尾压",
+"exit_en": "The door panel is rebounding from the wall, the gun is already in Gunnar's hand, and he is still lowering the muzzle toward the far end of the table.",
+"answers": "开场第一拍，门先被撞开",
+"master": true,
+"master_people": [
+"CHAR-GUNNAR",
+"CHAR-GRAZIANA",
+"CHAR-ALESSANDRO",
+"CHAR-SANTOS",
+"CHAR-DIEGO",
+"CHAR-RAUL",
+"CHAR-CRUSHER"
+],
+"set": {
+"门": "会议室的门，门板朝里"
+},
+"set_en": {
+"门": "at the meeting room door, with the door panel facing inward"
+},
+"plate_en": "Empty location plate: no people and none of the movable props (slender throwing knife has a ruby clasp set into its handle and a narrow blade, compact black handgun, black semiautomatic handgun with black tape wrapped around its grip, black semiautomatic handgun with wear on its body) -- shelves and tables bare except fixed furniture; the at the meeting room door, with the door panel facing inward is closed.",
+"state": {
+"start": {
+"people": {
+"CHAR-CRUSHER": {
+"where": "在门外，左肩已经贴上走廊那一侧的门板",
+"posture": "",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GUNNAR"
+}
+},
+"CHAR-GUNNAR": {
+"where": "站在桌首，右手皮手套，背对门",
+"posture": "standing"
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，右手垂在腰侧刀扣上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-ALESSANDRO": {
+"where": "站在她椅背后半步，右臂横在她与门之间",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-RAUL": {
+"where": "站在门内侧酒柜边上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-DIEGO": {
+"where": "坐在近门一侧，两脚朝门口",
+"posture": "seated",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Graziana.腰带"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "left"
+}
+},
+"set": {
+"门": "closed"
+},
+"empty_places": [],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"end": {
+"people": {
+"CHAR-CRUSHER": {
+"where": "在门外，左肩已经贴上走廊那一侧的门板",
+"posture": "",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GUNNAR"
+}
+},
+"CHAR-GUNNAR": {
+"where": "站在桌首，右手皮手套，背对门",
+"posture": "standing"
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，右手垂在腰侧刀扣上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-ALESSANDRO": {
+"where": "站在她椅背后半步，右臂横在她与门之间",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-RAUL": {
+"where": "站在门内侧酒柜边上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-DIEGO": {
+"where": "坐在近门一侧，两脚朝门口",
+"posture": "seated",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Graziana.腰带"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"holder": "CHAR-GUNNAR",
+"hand": "right"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"start_en": [
+"Crusher is Outside the door, with his left shoulder already pressed against the door panel on the corridor side, head and shoulders turned three-quarter toward Gunnar, eyes on Gunnar, not looking at the camera",
+"Gunnar is Standing at the head of the table with his back to the door and a leather glove on his right hand, eyes away from the camera",
+"Graziana Nero is Standing at the foot of the table, with her right hand hanging beside her waist on the knife catch, head and shoulders turned three-quarter toward Crusher, eyes on Crusher, not looking at the camera",
+"Alessandro Bruciere is Standing half a step behind her chair back, with his right arm held across the space between her and the door, head and shoulders turned three-quarter toward Crusher, eyes on Crusher, not looking at the camera",
+"Raul is Standing beside the liquor cabinet inside the door, head and shoulders turned three-quarter toward Crusher, eyes on Crusher, not looking at the camera",
+"Diego Herrera is Seated on the side nearest the door, with both feet pointed toward it, head and shoulders turned three-quarter toward Crusher, eyes on Crusher, not looking at the camera",
+"the slender throwing knife has a ruby clasp set into its handle and a narrow blade is On Graziana's belt",
+"the compact black handgun is On Graziana's left calf",
+"Crusher's right hand holds the black semiautomatic handgun with black tape wrapped around its grip",
+"Crusher's left hand holds the black semiautomatic handgun with wear on its body",
+"the at the meeting room door, with the door panel facing inward is closed -- shut, nobody in it"
+],
+"start_zh": [
+"Crusher在门外，左肩已经贴上走廊那一侧的门板，侧身朝向Gunnar，视线落在Gunnar，不看镜头",
+"Gunnar站在桌首，右手皮手套，背对门，不看镜头",
+"Graziana Nero站在桌尾，右手垂在腰侧刀扣上，侧身朝向Crusher，视线落在Crusher，不看镜头",
+"Alessandro Bruciere站在她椅背后半步，右臂横在她与门之间，侧身朝向Crusher，视线落在Crusher，不看镜头",
+"Raul站在门内侧酒柜边上，侧身朝向Crusher，视线落在Crusher，不看镜头",
+"Diego Herrera坐在近门一侧，两脚朝门口，侧身朝向Crusher，视线落在Crusher，不看镜头",
+"knife在Graziana.腰带",
+"graz_gun在Graziana.左小腿",
+"crusher_gun在Crusher右手里",
+"handoff_gun在Crusher左手里",
+"会议室的门，门板朝里关着"
+],
+"end_changes_en": [
+"the at the meeting room door, with the door panel facing inward is open by the end",
+"the black semiautomatic handgun with wear on its body ends in Gunnar's right hand"
+],
+"holds_en": [],
+"handovers_en": [
+"Gunnar takes the black semiautomatic handgun out of Crusher's hand into Gunnar's right hand; from then on Crusher no longer holds it"
+]
+},
+"start_frame_source": "LEDGER_KEYFRAME"
+},
+"dialogue": "",
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Crusher",
+"primary_actor_id": "CHAR-CRUSHER",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "",
+"dialogue_speaker_id": "",
+"dialogue_listener": "",
+"dialogue_listener_id": "",
+"lip_owner_id": "",
+"entity_states": {
+"CHAR-CRUSHER": "Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来；他跨进门坎，左手把一把手枪甩向桌首，Gunnar 转身用戴皮手套的右手单手接住，抬臂把枪口顺着长桌面压向桌尾；Graziana 的右手拇指顶开腰带上的刀扣，Alessandro 从Graziana Nero椅背后抬出半步、右臂横在Graziana Nero与门口之间，Raul 在酒柜边把钢表转到手腕内侧。",
+"CHAR-GUNNAR": "Gunnar在黑色漆面长桌旁",
+"CHAR-GRAZIANA": "Graziana Nero在黑色漆面长桌旁",
+"CHAR-ALESSANDRO": "Alessandro Bruciere在黑色漆面长桌旁",
+"CHAR-RAUL": "Raul在黑色漆面长桌旁",
+"CHAR-DIEGO": "Diego Herrera在黑色漆面长桌旁"
+},
+"entity_presence": {
+"CHAR-CRUSHER": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-GUNNAR": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-GRAZIANA": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-ALESSANDRO": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-RAUL": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-DIEGO": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来；他跨进门坎，左手把一把手枪甩向桌首，Gunnar 转身用戴皮手套的右手单手接住，抬臂把枪口顺着长桌面压向桌尾；Graziana 的右手拇指顶开腰带上的刀扣，Alessandro 从Graziana Nero椅背后抬出半步、右臂横在Graziana Nero与门口之间，Raul 在酒柜边把钢表转到手腕内侧。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 2,
+"expression_arc": "动作进行中：他的肩膀压在门板上往里顶→收在动作中：门板在墙上弹回来，枪已经到冈纳手上，枪口还在往桌尾压",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来；他跨进门坎，左手把一把手枪甩向桌首，Gunnar 转身用戴皮手套的右手单手接住，抬臂把枪口顺着长桌面压向桌尾；Graziana 的右手拇指顶开腰带上的刀扣，Alessandro 从Graziana Nero椅背后抬出半步、右臂横在Graziana Nero与门口之间，Raul 在酒柜边把钢表转到手腕内侧。」只发生一次可见反应，随后保持「收在动作中：门板在墙上弹回来，枪已经到冈纳手上，枪口还在往桌尾压」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Crusher": {
+"expression_arc": "动作进行中：他的肩膀压在门板上往里顶→收在动作中：门板在墙上弹回来，枪已经到冈纳手上，枪口还在往桌尾压",
+"continuous_micro_action": "呼吸连续；Crusher的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来；他跨进门坎，左手把一把手枪甩向桌首，Gunnar 转身用戴皮手套的右手单手接住，抬臂把枪口顺着长桌面压向桌尾；Graziana 的右手拇指顶开腰带上的刀扣，Alessandro 从Graziana Nero椅背后抬出半步、右臂横在Graziana Nero与门口之间，Raul 在酒柜边把钢表转到手腕内侧。」发生一次可见反应，随后保持「Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来；他跨进门坎，左手把一把手枪甩向桌首，Gunnar 转身用戴皮手套的右手单手接住，抬臂把枪口顺着长桌面压向桌尾；Graziana 的右手拇指顶开腰带上的刀扣，Alessandro 从Graziana Nero椅背后抬出半步、右臂横在Graziana Nero与门口之间，Raul 在酒柜边把钢表转到手腕内侧。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来；他跨进门坎，左手把一把手枪甩向桌首，Gunnar 转身用戴皮手套的右手单手接住，抬臂把枪口顺着长桌面压向桌尾；Graziana 的右手拇指顶开腰带上的刀扣，Alessandro 从Graziana Nero椅背后抬出半步、右臂横在Graziana Nero与门口之间，Raul 在酒柜边把钢表转到手腕内侧。」，不复位不重演",
+"state_authority": "Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来；他跨进门坎，左手把一把手枪甩向桌首，Gunnar 转身用戴皮手套的右手单手接住，抬臂把枪口顺着长桌面压向桌尾；Graziana 的右手拇指顶开腰带上的刀扣，Alessandro 从Graziana Nero椅背后抬出半步、右臂横在Graziana Nero与门口之间，Raul 在酒柜边把钢表转到手腕内侧。"
+},
+"Gunnar": {
+"expression_arc": "动作进行中：他的肩膀压在门板上往里顶→收在动作中：门板在墙上弹回来，枪已经到冈纳手上，枪口还在往桌尾压",
+"continuous_micro_action": "呼吸连续；Gunnar的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来；他跨进门坎，左手把一把手枪甩向桌首，Gunnar 转身用戴皮手套的右手单手接住，抬臂把枪口顺着长桌面压向桌尾；Graziana 的右手拇指顶开腰带上的刀扣，Alessandro 从Graziana Nero椅背后抬出半步、右臂横在Graziana Nero与门口之间，Raul 在酒柜边把钢表转到手腕内侧。」发生一次可见反应，随后保持「Gunnar在黑色漆面长桌旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Gunnar在黑色漆面长桌旁」，不复位不重演",
+"state_authority": "Gunnar在黑色漆面长桌旁"
+},
+"Graziana Nero": {
+"expression_arc": "动作进行中：他的肩膀压在门板上往里顶→收在动作中：门板在墙上弹回来，枪已经到冈纳手上，枪口还在往桌尾压",
+"continuous_micro_action": "呼吸连续；Graziana Nero的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来；他跨进门坎，左手把一把手枪甩向桌首，Gunnar 转身用戴皮手套的右手单手接住，抬臂把枪口顺着长桌面压向桌尾；Graziana 的右手拇指顶开腰带上的刀扣，Alessandro 从Graziana Nero椅背后抬出半步、右臂横在Graziana Nero与门口之间，Raul 在酒柜边把钢表转到手腕内侧。」发生一次可见反应，随后保持「Graziana Nero在黑色漆面长桌旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Graziana Nero在黑色漆面长桌旁」，不复位不重演",
+"state_authority": "Graziana Nero在黑色漆面长桌旁"
+},
+"Alessandro Bruciere": {
+"expression_arc": "动作进行中：他的肩膀压在门板上往里顶→收在动作中：门板在墙上弹回来，枪已经到冈纳手上，枪口还在往桌尾压",
+"continuous_micro_action": "呼吸连续；Alessandro Bruciere的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来；他跨进门坎，左手把一把手枪甩向桌首，Gunnar 转身用戴皮手套的右手单手接住，抬臂把枪口顺着长桌面压向桌尾；Graziana 的右手拇指顶开腰带上的刀扣，Alessandro 从Graziana Nero椅背后抬出半步、右臂横在Graziana Nero与门口之间，Raul 在酒柜边把钢表转到手腕内侧。」发生一次可见反应，随后保持「Alessandro Bruciere在黑色漆面长桌旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Alessandro Bruciere在黑色漆面长桌旁」，不复位不重演",
+"state_authority": "Alessandro Bruciere在黑色漆面长桌旁"
+},
+"Raul": {
+"expression_arc": "动作进行中：他的肩膀压在门板上往里顶→收在动作中：门板在墙上弹回来，枪已经到冈纳手上，枪口还在往桌尾压",
+"continuous_micro_action": "呼吸连续；Raul的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来；他跨进门坎，左手把一把手枪甩向桌首，Gunnar 转身用戴皮手套的右手单手接住，抬臂把枪口顺着长桌面压向桌尾；Graziana 的右手拇指顶开腰带上的刀扣，Alessandro 从Graziana Nero椅背后抬出半步、右臂横在Graziana Nero与门口之间，Raul 在酒柜边把钢表转到手腕内侧。」发生一次可见反应，随后保持「Raul在黑色漆面长桌旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Raul在黑色漆面长桌旁」，不复位不重演",
+"state_authority": "Raul在黑色漆面长桌旁"
+},
+"Diego Herrera": {
+"expression_arc": "动作进行中：他的肩膀压在门板上往里顶→收在动作中：门板在墙上弹回来，枪已经到冈纳手上，枪口还在往桌尾压",
+"continuous_micro_action": "呼吸连续；Diego Herrera的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Crusher 用左肩撞开会议室的门，门板拍到墙上又弹回来；他跨进门坎，左手把一把手枪甩向桌首，Gunnar 转身用戴皮手套的右手单手接住，抬臂把枪口顺着长桌面压向桌尾；Graziana 的右手拇指顶开腰带上的刀扣，Alessandro 从Graziana Nero椅背后抬出半步、右臂横在Graziana Nero与门口之间，Raul 在酒柜边把钢表转到手腕内侧。」发生一次可见反应，随后保持「Diego Herrera在黑色漆面长桌旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Diego Herrera在黑色漆面长桌旁」，不复位不重演",
+"state_authority": "Diego Herrera在黑色漆面长桌旁"
+}
+}
+},
+"camera": "MEDIUM_WIDE／MEDIUM_WIDE，固定机位；机位 ANGLE-CLUB-CONFERENCE-01，轴线 AXIS-CLUB-CONFERENCE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-01"
+}
+},
+{
+"shot_id": "E02-S01-02",
+"scene_id": "E02-S01",
+"axis": "长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾",
+"entry_state": "动作进行中：刀已经离手，她的手腕还停在掷出的方向",
+"duration_seconds": 3.0,
+"prompt_spec": {
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CONFERENCE",
+"subspace": "SUBSPACE-E02-S01-02"
+},
+"cast": [
+{
+"character": "Graziana Nero",
+"character_id": "CHAR-GRAZIANA",
+"screen_slot": "SLOT_1",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Gunnar",
+"character_id": "CHAR-GUNNAR",
+"screen_slot": "SCREEN_RIGHT",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"action": {
+"t0_seconds": 3.0,
+"t1_seconds": 6.0,
+"start_state": "动作进行中：刀已经离手，她的手腕还停在掷出的方向",
+"primary_action": "Graziana 右手从腰带后抽出飞刀，手腕一甩把刀掷出去，刀尖扎进 Gunnar 握枪的右手背，他的手指被钉得张开，枪脱手砸在漆面上滑到长桌中央，酒瓶被震得晃了一圈。",
+"completion_state": "收在动作中：刀柄立在他右手背上，枪还在往长桌中央滑",
+"contact_point": "Graziana 右手从腰带后抽出飞刀，手腕一甩把刀掷出去，刀尖扎进 Gunnar 握枪的右手背，他的手指被钉得张开，枪脱手砸在漆面上滑到长桌中央，酒瓶被震得晃了一圈。",
+"interaction_mode": "CONTACT",
+"motion_direction": "沿已声明轴线「长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾」（AXIS-CLUB-CONFERENCE-SOUTH-NORTH）单一方向由「动作进行中：刀已经离手，她的手腕还停在掷出的方向」到「收在动作中：刀柄立在他右手背上，枪还在往长桌中央滑」，不反向复位",
+"physical_causality": "Graziana Nero的动作直接作用于Gunnar，对方随之反应",
+"freeze_or_speed_ramp_forbidden": true,
+"listener_reaction_en": "Gunnar clenches his teeth and forces a muffled breath from his throat as blood drips from the edge of his glove onto the lacquered surface.",
+"action_beat": {
+"index": 1,
+"of": 1,
+"seconds": 3.0,
+"source": "writer",
+"line_no": 18
+},
+"listener_reaction_by": [
+"CHAR-GUNNAR"
+],
+"business_en": "Graziana draws a throwing knife from behind her belt with her right hand and flicks her wrist to throw it, the knife tip pierces the back of Gunnar's gun-holding right hand and pins his fingers open, and the gun falls from his hand, strikes the lacquered surface and slides to the center of the long table, making the liquor bottle wobble in a circle.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "authored"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：刀柄立在他右手背上，枪还在往长桌中央滑」",
+"physical_action_design": "「Graziana 右手从腰带后抽出飞刀，手腕一甩把刀掷出去，刀尖扎进 Gunnar 握枪的右手背，他的手指被钉得张开，枪脱手砸在漆面上滑到长桌中央，酒瓶被震得晃了一圈。」一次完成并停在「收在动作中：刀柄立在他右手背上，枪还在往长桌中央滑」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-GRAZIANA",
+"patient_id": "",
+"state_delta_dimensions": [
+"CONTACT",
+"POSITION"
+],
+"state_delta_evidence": {
+"CONTACT": {
+"entry": "动作进行中：刀已经离手，她的手腕还停在掷出的方向",
+"exit": "收在动作中：刀柄立在他右手背上，枪还在往长桌中央滑"
+},
+"POSITION": {
+"entry": "动作进行中：刀已经离手，她的手腕还停在掷出的方向",
+"exit": "收在动作中：刀柄立在他右手背上，枪还在往长桌中央滑"
+}
+}
+},
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，右手垂在腰侧刀扣上",
+"posture": "standing",
+"where_en": "Standing at the foot of the table, with her right hand hanging beside her waist on the knife catch."
+},
+"CHAR-GUNNAR": {
+"where": "站在桌首，转身站定",
+"posture": "standing",
+"where_en": "Standing at the head of the table, turned around and standing still."
+}
+},
+"posture_changes": {},
+"props": [
+{
+"prop_id": "PROP-KNIFE",
+"name": "knife",
+"what_en": "A slender throwing knife has a ruby clasp set into its handle and a narrow blade.",
+"name_en": "slender throwing knife has a ruby clasp set into its handle and a narrow blade",
+"start": {
+"place": "Graziana.腰带",
+"place_en": "On Graziana's belt."
+},
+"end": {
+"place": "Gunnar.右手背",
+"place_en": "On the back of Gunnar's right hand."
+}
+},
+{
+"prop_id": "PROP-HANDOFF-GUN",
+"name": "handoff_gun",
+"what_en": "A black semiautomatic handgun with wear on its body.",
+"name_en": "black semiautomatic handgun with wear on its body",
+"start": {
+"holder": "CHAR-GUNNAR",
+"hand": "right"
+},
+"end": {
+"place": "长桌中央",
+"place_en": "In the middle of the long table."
+}
+}
+],
+"held": [],
+"entry": "刀已经离手，她的手腕还停在掷出的方向",
+"entry_en": "The knife has left her hand, and her wrist is still held in the direction of the throw.",
+"exit": "刀柄立在他右手背上，枪还在往长桌中央滑",
+"exit_en": "The knife handle is standing upright from the back of his right hand, and the gun is still sliding toward the center of the long table.",
+"answers": "接住压过来的那道枪口",
+"state": {
+"start": {
+"people": {
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，右手垂在腰侧刀扣上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GUNNAR"
+}
+},
+"CHAR-GUNNAR": {
+"where": "站在桌首，转身站定",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GRAZIANA"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Graziana.腰带"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"holder": "CHAR-GUNNAR",
+"hand": "right"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"end": {
+"people": {
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，右手垂在腰侧刀扣上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GUNNAR"
+}
+},
+"CHAR-GUNNAR": {
+"where": "站在桌首，转身站定",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GRAZIANA"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"start_en": [
+"Graziana Nero is Standing at the foot of the table, with her right hand hanging beside her waist on the knife catch, head and shoulders turned three-quarter toward Gunnar, eyes on Gunnar, not looking at the camera",
+"Gunnar is Standing at the head of the table, turned around and standing still, head and shoulders turned three-quarter toward Graziana Nero, eyes on Graziana Nero, not looking at the camera",
+"the slender throwing knife has a ruby clasp set into its handle and a narrow blade is On Graziana's belt",
+"the compact black handgun is On Graziana's left calf",
+"Crusher's right hand holds the black semiautomatic handgun with black tape wrapped around its grip",
+"Gunnar's right hand holds the black semiautomatic handgun with wear on its body",
+"the at the meeting room door, with the door panel facing inward is open"
+],
+"start_zh": [
+"Graziana Nero站在桌尾，右手垂在腰侧刀扣上，侧身朝向Gunnar，视线落在Gunnar，不看镜头",
+"Gunnar站在桌首，转身站定，侧身朝向Graziana Nero，视线落在Graziana Nero，不看镜头",
+"knife在Graziana.腰带",
+"graz_gun在Graziana.左小腿",
+"crusher_gun在Crusher右手里",
+"handoff_gun在Gunnar右手里",
+"会议室的门，门板朝里开着"
+],
+"end_changes_en": [
+"the slender throwing knife has a ruby clasp set into its handle and a narrow blade ends on the back of Gunnar's right hand",
+"the black semiautomatic handgun with wear on its body ends in the middle of the long table"
+],
+"holds_en": [
+"the at the meeting room door, with the door panel facing inward stays open for the whole clip"
+]
+},
+"start_frame_source": "LEDGER_KEYFRAME"
+},
+"dialogue": "",
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Graziana Nero",
+"primary_actor_id": "CHAR-GRAZIANA",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "",
+"dialogue_speaker_id": "",
+"dialogue_listener": "",
+"dialogue_listener_id": "",
+"lip_owner_id": "",
+"entity_states": {
+"CHAR-GRAZIANA": "Graziana 右手从腰带后抽出飞刀，手腕一甩把刀掷出去，刀尖扎进 Gunnar 握枪的右手背，他的手指被钉得张开，枪脱手砸在漆面上滑到长桌中央，酒瓶被震得晃了一圈。",
+"CHAR-GUNNAR": "Gunnar在两排黑皮椅旁"
+},
+"entity_presence": {
+"CHAR-GRAZIANA": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-GUNNAR": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Graziana 右手从腰带后抽出飞刀，手腕一甩把刀掷出去，刀尖扎进 Gunnar 握枪的右手背，他的手指被钉得张开，枪脱手砸在漆面上滑到长桌中央，酒瓶被震得晃了一圈。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 2,
+"expression_arc": "动作进行中：刀已经离手，她的手腕还停在掷出的方向→收在动作中：刀柄立在他右手背上，枪还在往长桌中央滑",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Graziana 右手从腰带后抽出飞刀，手腕一甩把刀掷出去，刀尖扎进 Gunnar 握枪的右手背，他的手指被钉得张开，枪脱手砸在漆面上滑到长桌中央，酒瓶被震得晃了一圈。」只发生一次可见反应，随后保持「收在动作中：刀柄立在他右手背上，枪还在往长桌中央滑」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Graziana Nero": {
+"expression_arc": "动作进行中：刀已经离手，她的手腕还停在掷出的方向→收在动作中：刀柄立在他右手背上，枪还在往长桌中央滑",
+"continuous_micro_action": "呼吸连续；Graziana Nero的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Graziana 右手从腰带后抽出飞刀，手腕一甩把刀掷出去，刀尖扎进 Gunnar 握枪的右手背，他的手指被钉得张开，枪脱手砸在漆面上滑到长桌中央，酒瓶被震得晃了一圈。」发生一次可见反应，随后保持「Graziana 右手从腰带后抽出飞刀，手腕一甩把刀掷出去，刀尖扎进 Gunnar 握枪的右手背，他的手指被钉得张开，枪脱手砸在漆面上滑到长桌中央，酒瓶被震得晃了一圈。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Graziana 右手从腰带后抽出飞刀，手腕一甩把刀掷出去，刀尖扎进 Gunnar 握枪的右手背，他的手指被钉得张开，枪脱手砸在漆面上滑到长桌中央，酒瓶被震得晃了一圈。」，不复位不重演",
+"state_authority": "Graziana 右手从腰带后抽出飞刀，手腕一甩把刀掷出去，刀尖扎进 Gunnar 握枪的右手背，他的手指被钉得张开，枪脱手砸在漆面上滑到长桌中央，酒瓶被震得晃了一圈。"
+},
+"Gunnar": {
+"expression_arc": "动作进行中：刀已经离手，她的手腕还停在掷出的方向→收在动作中：刀柄立在他右手背上，枪还在往长桌中央滑",
+"continuous_micro_action": "呼吸连续；Gunnar的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Graziana 右手从腰带后抽出飞刀，手腕一甩把刀掷出去，刀尖扎进 Gunnar 握枪的右手背，他的手指被钉得张开，枪脱手砸在漆面上滑到长桌中央，酒瓶被震得晃了一圈。」发生一次可见反应，随后保持「Gunnar在两排黑皮椅旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Gunnar在两排黑皮椅旁」，不复位不重演",
+"state_authority": "Gunnar在两排黑皮椅旁"
+}
+}
+},
+"camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-CLUB-CONFERENCE-02，轴线 AXIS-CLUB-CONFERENCE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-02"
+}
+},
+{
+"shot_id": "E02-S01-03",
+"scene_id": "E02-S01",
+"axis": "长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾",
+"entry_state": "承上一拍动作：刀柄立在他右手背上，枪还在往长桌中央滑",
+"duration_seconds": 1.4,
+"prompt_spec": {
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CONFERENCE",
+"subspace": "SUBSPACE-E02-S01-03"
+},
+"cast": [
+{
+"character": "Diego Herrera",
+"character_id": "CHAR-DIEGO",
+"screen_slot": "SLOT_1",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"action": {
+"t0_seconds": 6.0,
+"t1_seconds": 9.0,
+"start_state": "承上一拍动作：刀柄立在他右手背上，枪还在往长桌中央滑",
+"primary_action": "Diego 从椅子上弹起来往门口冲。",
+"completion_state": "Diego 从椅子上弹起来往门口冲。",
+"contact_point": "",
+"interaction_mode": "NONE",
+"motion_direction": "沿已声明轴线「长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾」（AXIS-CLUB-CONFERENCE-SOUTH-NORTH）单一方向由「承上一拍动作：刀柄立在他右手背上，枪还在往长桌中央滑」到「Diego 从椅子上弹起来往门口冲。」，不反向复位",
+"physical_causality": "由Diego Herrera的这一句/这一动作引出",
+"freeze_or_speed_ramp_forbidden": true,
+"action_beat": {
+"index": 1,
+"of": 5,
+"seconds": 2.0,
+"source": "engine_split",
+"line_no": 22
+},
+"business_en": "Diego springs out of his chair and rushes toward the doorway.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "fallback"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「Diego 从椅子上弹起来往门口冲。」",
+"physical_action_design": "「Diego 从椅子上弹起来往门口冲。」一次完成并停在「Diego 从椅子上弹起来往门口冲。」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-DIEGO",
+"patient_id": "",
+"state_delta_dimensions": [
+"POSTURE"
+],
+"state_delta_evidence": {
+"POSTURE": {
+"entry": "承上一拍动作：刀柄立在他右手背上，枪还在往长桌中央滑",
+"exit": "Diego 从椅子上弹起来往门口冲。"
+}
+}
+},
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-DIEGO": {
+"where": "坐在近门一侧，两脚朝门口",
+"posture": "seated",
+"where_en": "Seated on the side nearest the door, with both feet pointed toward it."
+}
+},
+"posture_changes": {},
+"props": [],
+"held": [],
+"entry": "刀柄立在他右手背上，枪还在往长桌中央滑",
+"entry_en": "The knife handle is standing upright from the back of his right hand, and the gun is still sliding toward the center of the long table.",
+"entry_carried_from": "E02-S01-02",
+"state": {
+"start": {
+"people": {
+"CHAR-DIEGO": {
+"where": "坐在近门一侧，两脚朝门口",
+"posture": "seated"
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"end": {
+"people": {
+"CHAR-DIEGO": {
+"where": "坐在近门一侧，两脚朝门口",
+"posture": "seated"
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"start_en": [
+"Diego Herrera is Seated on the side nearest the door, with both feet pointed toward it, eyes away from the camera",
+"the slender throwing knife has a ruby clasp set into its handle and a narrow blade is On the back of Gunnar's right hand",
+"the compact black handgun is On Graziana's left calf",
+"Crusher's right hand holds the black semiautomatic handgun with black tape wrapped around its grip",
+"the black semiautomatic handgun with wear on its body is In the middle of the long table",
+"the at the meeting room door, with the door panel facing inward is open",
+"nothing at all is On Graziana's belt (it is empty)"
+],
+"start_zh": [
+"Diego Herrera坐在近门一侧，两脚朝门口，不看镜头",
+"knife在Gunnar.右手背",
+"graz_gun在Graziana.左小腿",
+"crusher_gun在Crusher右手里",
+"handoff_gun在长桌中央",
+"会议室的门，门板朝里开着",
+"Graziana.腰带空着，什么都没有"
+],
+"end_changes_en": [],
+"holds_en": [
+"the at the meeting room door, with the door panel facing inward stays open for the whole clip"
+]
+},
+"start_frame_source": "LEDGER_KEYFRAME"
+},
+"dialogue": "",
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Diego Herrera",
+"primary_actor_id": "CHAR-DIEGO",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "",
+"dialogue_speaker_id": "",
+"dialogue_listener": "",
+"dialogue_listener_id": "",
+"lip_owner_id": "",
+"entity_states": {
+"CHAR-DIEGO": "Diego 从椅子上弹起来往门口冲。"
+},
+"entity_presence": {
+"CHAR-DIEGO": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Diego 从椅子上弹起来往门口冲。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 2,
+"expression_arc": "承上一拍动作：刀柄立在他右手背上，枪还在往长桌中央滑→Diego 从椅子上弹起来往门口冲。",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Diego 从椅子上弹起来往门口冲。」只发生一次可见反应，随后保持「Diego 从椅子上弹起来往门口冲。」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Diego Herrera": {
+"expression_arc": "承上一拍动作：刀柄立在他右手背上，枪还在往长桌中央滑→Diego 从椅子上弹起来往门口冲。",
+"continuous_micro_action": "呼吸连续；Diego Herrera的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Diego 从椅子上弹起来往门口冲。」发生一次可见反应，随后保持「Diego 从椅子上弹起来往门口冲。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Diego 从椅子上弹起来往门口冲。」，不复位不重演",
+"state_authority": "Diego 从椅子上弹起来往门口冲。"
+}
+}
+},
+"camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-CLUB-CONFERENCE-03，轴线 AXIS-CLUB-CONFERENCE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-03"
+}
+},
+{
+"shot_id": "E02-S01-04",
+"scene_id": "E02-S01",
+"axis": "长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾",
+"entry_state": "Javier Santos、Diego Herrera在Conference room；承上一拍：Diego 从椅子上弹起来往门口冲",
+"duration_seconds": 1.3,
+"prompt_spec": {
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CONFERENCE",
+"subspace": "SUBSPACE-E02-S01-04"
+},
+"cast": [
+{
+"character": "Javier Santos",
+"character_id": "CHAR-SANTOS",
+"screen_slot": "SLOT_1",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Diego Herrera",
+"character_id": "CHAR-DIEGO",
+"screen_slot": "SCREEN_LEFT",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"action": {
+"t0_seconds": 9.0,
+"t1_seconds": 12.0,
+"start_state": "Javier Santos、Diego Herrera在Conference room；承上一拍：Diego 从椅子上弹起来往门口冲",
+"primary_action": "Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。",
+"completion_state": "Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。",
+"contact_point": "",
+"interaction_mode": "NONE",
+"motion_direction": "沿已声明轴线「长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾」（AXIS-CLUB-CONFERENCE-SOUTH-NORTH）单一方向由「Javier Santos、Diego Herrera在Conference room；承上一拍：Diego 从椅子上弹起来往门口冲」到「Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。」，不反向复位",
+"physical_causality": "由Javier Santos的这一句/这一动作引出",
+"freeze_or_speed_ramp_forbidden": true,
+"action_beat": {
+"index": 2,
+"of": 5,
+"seconds": 2.0,
+"source": "engine_split",
+"line_no": 22
+},
+"business_en": "Santos gets up, grabs Diego Herrera’s left arm, swings Diego Herrera back, and throws him into the chair, whose back hits the wall.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "fallback"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。」",
+"physical_action_design": "「Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。」一次完成并停在「Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-SANTOS",
+"patient_id": "",
+"state_delta_dimensions": [
+"POSITION"
+],
+"state_delta_evidence": {
+"POSITION": {
+"entry": "Javier Santos、Diego Herrera在Conference room；承上一拍：Diego 从椅子上弹起来往门口冲",
+"exit": "Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。"
+}
+}
+},
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-SANTOS": {
+"where": "坐在迭戈左手边的椅子上，手掌压在长桌",
+"posture": "seated",
+"where_en": "Seated in the chair to Diego's left, with a palm pressed against the long table."
+},
+"CHAR-DIEGO": {
+"where": "坐在近门一侧，两脚朝门口",
+"posture": "seated",
+"where_en": "Seated on the side nearest the door, with both feet pointed toward it."
+}
+},
+"posture_changes": {
+"CHAR-SANTOS": {
+"from": "seated",
+"to": "standing"
+}
+},
+"props": [],
+"held": [],
+"state": {
+"start": {
+"people": {
+"CHAR-SANTOS": {
+"where": "坐在迭戈左手边的椅子上，手掌压在长桌",
+"posture": "seated",
+"gaze": {
+"kind": "person",
+"id": "CHAR-DIEGO"
+}
+},
+"CHAR-DIEGO": {
+"where": "坐在近门一侧，两脚朝门口",
+"posture": "seated",
+"gaze": {
+"kind": "person",
+"id": "CHAR-SANTOS"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"end": {
+"people": {
+"CHAR-SANTOS": {
+"where": "坐在迭戈左手边的椅子上，手掌压在长桌",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-DIEGO"
+}
+},
+"CHAR-DIEGO": {
+"where": "坐在近门一侧，两脚朝门口",
+"posture": "seated",
+"gaze": {
+"kind": "person",
+"id": "CHAR-SANTOS"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"start_en": [
+"Javier Santos is Seated in the chair to Diego's left, with a palm pressed against the long table, head and shoulders turned three-quarter toward Diego Herrera, eyes on Diego Herrera, not looking at the camera",
+"Diego Herrera is Seated on the side nearest the door, with both feet pointed toward it, head and shoulders turned three-quarter toward Javier Santos, eyes on Javier Santos, not looking at the camera",
+"the slender throwing knife has a ruby clasp set into its handle and a narrow blade is On the back of Gunnar's right hand",
+"the compact black handgun is On Graziana's left calf",
+"Crusher's right hand holds the black semiautomatic handgun with black tape wrapped around its grip",
+"the black semiautomatic handgun with wear on its body is In the middle of the long table",
+"the at the meeting room door, with the door panel facing inward is open",
+"nothing at all is On Graziana's belt (it is empty)"
+],
+"start_zh": [
+"Javier Santos坐在迭戈左手边的椅子上，手掌压在长桌，侧身朝向Diego Herrera，视线落在Diego Herrera，不看镜头",
+"Diego Herrera坐在近门一侧，两脚朝门口，侧身朝向Javier Santos，视线落在Javier Santos，不看镜头",
+"knife在Gunnar.右手背",
+"graz_gun在Graziana.左小腿",
+"crusher_gun在Crusher右手里",
+"handoff_gun在长桌中央",
+"会议室的门，门板朝里开着",
+"Graziana.腰带空着，什么都没有"
+],
+"end_changes_en": [],
+"holds_en": [
+"the at the meeting room door, with the door panel facing inward stays open for the whole clip"
+]
+},
+"start_frame_source": "LEDGER_KEYFRAME"
+},
+"dialogue": "",
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Javier Santos",
+"primary_actor_id": "CHAR-SANTOS",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "",
+"dialogue_speaker_id": "",
+"dialogue_listener": "",
+"dialogue_listener_id": "",
+"lip_owner_id": "",
+"entity_states": {
+"CHAR-SANTOS": "Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。",
+"CHAR-DIEGO": "Diego Herrera在墙上的挂钟旁"
+},
+"entity_presence": {
+"CHAR-SANTOS": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-DIEGO": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 2,
+"expression_arc": "Javier Santos、Diego Herrera在Conference room；承上一拍：Diego 从椅子上弹起来往门口冲→Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。」只发生一次可见反应，随后保持「Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Javier Santos": {
+"expression_arc": "Javier Santos、Diego Herrera在Conference room；承上一拍：Diego 从椅子上弹起来往门口冲→Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。",
+"continuous_micro_action": "呼吸连续；Javier Santos的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。」发生一次可见反应，随后保持「Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。」，不复位不重演",
+"state_authority": "Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。"
+},
+"Diego Herrera": {
+"expression_arc": "Javier Santos、Diego Herrera在Conference room；承上一拍：Diego 从椅子上弹起来往门口冲→Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。",
+"continuous_micro_action": "呼吸连续；Diego Herrera的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙。」发生一次可见反应，随后保持「Diego Herrera在墙上的挂钟旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Diego Herrera在墙上的挂钟旁」，不复位不重演",
+"state_authority": "Diego Herrera在墙上的挂钟旁"
+}
+}
+},
+"camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-CLUB-CONFERENCE-04，轴线 AXIS-CLUB-CONFERENCE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-04"
+}
+},
+{
+"shot_id": "E02-S01-05",
+"scene_id": "E02-S01",
+"axis": "长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾",
+"entry_state": "Crusher在Conference room；承上一拍：Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙",
+"duration_seconds": 1.3,
+"prompt_spec": {
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CONFERENCE",
+"subspace": "SUBSPACE-E02-S01-05"
+},
+"cast": [
+{
+"character": "Crusher",
+"character_id": "CHAR-CRUSHER",
+"screen_slot": "SLOT_1",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"action": {
+"t0_seconds": 12.0,
+"t1_seconds": 15.0,
+"start_state": "Crusher在Conference room；承上一拍：Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙",
+"primary_action": "Crusher 抬枪对准桌尾。",
+"completion_state": "Crusher 抬枪对准桌尾。",
+"contact_point": "",
+"interaction_mode": "NONE",
+"motion_direction": "沿已声明轴线「长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾」（AXIS-CLUB-CONFERENCE-SOUTH-NORTH）单一方向由「Crusher在Conference room；承上一拍：Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙」到「Crusher 抬枪对准桌尾。」，不反向复位",
+"physical_causality": "由Crusher的这一句/这一动作引出",
+"freeze_or_speed_ramp_forbidden": true,
+"action_beat": {
+"index": 3,
+"of": 5,
+"seconds": 2.0,
+"source": "engine_split",
+"line_no": 22
+},
+"business_en": "Crusher raises his pistol and aims it at the foot of the table.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "fallback"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「Crusher 抬枪对准桌尾。」",
+"physical_action_design": "「Crusher 抬枪对准桌尾。」一次完成并停在「Crusher 抬枪对准桌尾。」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-CRUSHER",
+"patient_id": "",
+"state_delta_dimensions": [
+"POSTURE"
+],
+"state_delta_evidence": {
+"POSTURE": {
+"entry": "Crusher在Conference room；承上一拍：Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙",
+"exit": "Crusher 抬枪对准桌尾。"
+}
+}
+},
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-CRUSHER": {
+"where": "跨进门坎",
+"posture": "",
+"where_en": "Stepping over the threshold."
+}
+},
+"posture_changes": {},
+"props": [],
+"held": [
+{
+"prop_id": "PROP-CRUSHER-GUN",
+"name": "crusher_gun",
+"what_en": "A black semiautomatic handgun with black tape wrapped around its grip.",
+"name_en": "black semiautomatic handgun with black tape wrapped around its grip",
+"start": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"end": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+}
+}
+],
+"state": {
+"start": {
+"people": {
+"CHAR-CRUSHER": {
+"where": "跨进门坎",
+"posture": ""
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"end": {
+"people": {
+"CHAR-CRUSHER": {
+"where": "跨进门坎",
+"posture": ""
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"start_en": [
+"Crusher is Stepping over the threshold, eyes away from the camera",
+"the slender throwing knife has a ruby clasp set into its handle and a narrow blade is On the back of Gunnar's right hand",
+"the compact black handgun is On Graziana's left calf",
+"Crusher's right hand holds the black semiautomatic handgun with black tape wrapped around its grip",
+"the black semiautomatic handgun with wear on its body is In the middle of the long table",
+"the at the meeting room door, with the door panel facing inward is open",
+"nothing at all is On Graziana's belt (it is empty)"
+],
+"start_zh": [
+"Crusher跨进门坎，不看镜头",
+"knife在Gunnar.右手背",
+"graz_gun在Graziana.左小腿",
+"crusher_gun在Crusher右手里",
+"handoff_gun在长桌中央",
+"会议室的门，门板朝里开着",
+"Graziana.腰带空着，什么都没有"
+],
+"end_changes_en": [],
+"holds_en": [
+"the at the meeting room door, with the door panel facing inward stays open for the whole clip"
+]
+},
+"start_frame_source": "LEDGER_KEYFRAME"
+},
+"dialogue": "",
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Crusher",
+"primary_actor_id": "CHAR-CRUSHER",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "",
+"dialogue_speaker_id": "",
+"dialogue_listener": "",
+"dialogue_listener_id": "",
+"lip_owner_id": "",
+"entity_states": {
+"CHAR-CRUSHER": "Crusher 抬枪对准桌尾。"
+},
+"entity_presence": {
+"CHAR-CRUSHER": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Crusher 抬枪对准桌尾。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 2,
+"expression_arc": "Crusher在Conference room；承上一拍：Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙→Crusher 抬枪对准桌尾。",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Crusher 抬枪对准桌尾。」只发生一次可见反应，随后保持「Crusher 抬枪对准桌尾。」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Crusher": {
+"expression_arc": "Crusher在Conference room；承上一拍：Santos 起身扣住Diego Herrera的左臂把Diego Herrera抡回来摔进椅子，椅背撞上墙→Crusher 抬枪对准桌尾。",
+"continuous_micro_action": "呼吸连续；Crusher的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Crusher 抬枪对准桌尾。」发生一次可见反应，随后保持「Crusher 抬枪对准桌尾。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Crusher 抬枪对准桌尾。」，不复位不重演",
+"state_authority": "Crusher 抬枪对准桌尾。"
+}
+}
+},
+"camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-CLUB-CONFERENCE-05，轴线 AXIS-CLUB-CONFERENCE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-05"
+}
+},
+{
+"shot_id": "E02-S01-06",
+"scene_id": "E02-S01",
+"axis": "长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾",
+"entry_state": "Alessandro Bruciere、Graziana Nero在Conference room；承上一拍：Crusher 抬枪对准桌尾",
+"duration_seconds": 2.0,
+"prompt_spec": {
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CONFERENCE",
+"subspace": "SUBSPACE-E02-S01-06"
+},
+"cast": [
+{
+"character": "Alessandro Bruciere",
+"character_id": "CHAR-ALESSANDRO",
+"screen_slot": "SLOT_1",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Graziana Nero",
+"character_id": "CHAR-GRAZIANA",
+"screen_slot": "SLOT_2",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"action": {
+"t0_seconds": 15.0,
+"t1_seconds": 18.0,
+"start_state": "Alessandro Bruciere、Graziana Nero在Conference room；承上一拍：Crusher 抬枪对准桌尾",
+"primary_action": "Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。",
+"completion_state": "Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。",
+"contact_point": "Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下",
+"interaction_mode": "CONTACT",
+"motion_direction": "沿已声明轴线「长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾」（AXIS-CLUB-CONFERENCE-SOUTH-NORTH）单一方向由「Alessandro Bruciere、Graziana Nero在Conference room；承上一拍：Crusher 抬枪对准桌尾」到「Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。」，不反向复位",
+"physical_causality": "Alessandro Bruciere的动作直接作用于Graziana Nero，对方随之反应",
+"freeze_or_speed_ramp_forbidden": true,
+"action_beat": {
+"index": 4,
+"of": 5,
+"seconds": 2.5,
+"source": "engine_split",
+"line_no": 22
+},
+"business_en": "Alessandro lunges forward from behind Graziana Nero's chair and shoves Graziana Nero sideways to the edge of the long table, a gunshot rings out, and the bullet strikes him below his ribs on his right side.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "authored"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。」",
+"physical_action_design": "「Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。」一次完成并停在「Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-ALESSANDRO",
+"patient_id": "",
+"state_delta_dimensions": [
+"CONTACT",
+"POSITION"
+],
+"state_delta_evidence": {
+"CONTACT": {
+"entry": "Alessandro Bruciere、Graziana Nero在Conference room；承上一拍：Crusher 抬枪对准桌尾",
+"exit": "Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。"
+},
+"POSITION": {
+"entry": "Alessandro Bruciere、Graziana Nero在Conference room；承上一拍：Crusher 抬枪对准桌尾",
+"exit": "Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。"
+}
+}
+},
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-ALESSANDRO": {
+"where": "站在她椅背后半步，右臂横在她与门之间",
+"posture": "standing",
+"where_en": "Standing half a step behind her chair back, with his right arm held across the space between her and the door."
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，右手垂在腰侧刀扣上",
+"posture": "standing",
+"where_en": "Standing at the foot of the table, with her right hand hanging beside her waist on the knife catch."
+}
+},
+"posture_changes": {},
+"props": [],
+"held": [],
+"state": {
+"start": {
+"people": {
+"CHAR-ALESSANDRO": {
+"where": "站在她椅背后半步，右臂横在她与门之间",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GRAZIANA"
+}
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，右手垂在腰侧刀扣上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-ALESSANDRO"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"end": {
+"people": {
+"CHAR-ALESSANDRO": {
+"where": "站在她椅背后半步，右臂横在她与门之间",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GRAZIANA"
+}
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，右手垂在腰侧刀扣上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-ALESSANDRO"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"start_en": [
+"Alessandro Bruciere is Standing half a step behind her chair back, with his right arm held across the space between her and the door, head and shoulders turned three-quarter toward Graziana Nero, eyes on Graziana Nero, not looking at the camera",
+"Graziana Nero is Standing at the foot of the table, with her right hand hanging beside her waist on the knife catch, head and shoulders turned three-quarter toward Alessandro Bruciere, eyes on Alessandro Bruciere, not looking at the camera",
+"the slender throwing knife has a ruby clasp set into its handle and a narrow blade is On the back of Gunnar's right hand",
+"the compact black handgun is On Graziana's left calf",
+"Crusher's right hand holds the black semiautomatic handgun with black tape wrapped around its grip",
+"the black semiautomatic handgun with wear on its body is In the middle of the long table",
+"the at the meeting room door, with the door panel facing inward is open",
+"nothing at all is On Graziana's belt (it is empty)"
+],
+"start_zh": [
+"Alessandro Bruciere站在她椅背后半步，右臂横在她与门之间，侧身朝向Graziana Nero，视线落在Graziana Nero，不看镜头",
+"Graziana Nero站在桌尾，右手垂在腰侧刀扣上，侧身朝向Alessandro Bruciere，视线落在Alessandro Bruciere，不看镜头",
+"knife在Gunnar.右手背",
+"graz_gun在Graziana.左小腿",
+"crusher_gun在Crusher右手里",
+"handoff_gun在长桌中央",
+"会议室的门，门板朝里开着",
+"Graziana.腰带空着，什么都没有"
+],
+"end_changes_en": [],
+"holds_en": [
+"the at the meeting room door, with the door panel facing inward stays open for the whole clip"
+]
+},
+"start_frame_source": "LEDGER_KEYFRAME"
+},
+"dialogue": "",
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Alessandro Bruciere",
+"primary_actor_id": "CHAR-ALESSANDRO",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "",
+"dialogue_speaker_id": "",
+"dialogue_listener": "",
+"dialogue_listener_id": "",
+"lip_owner_id": "",
+"entity_states": {
+"CHAR-ALESSANDRO": "Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。",
+"CHAR-GRAZIANA": "Graziana Nero在两排黑皮椅旁"
+},
+"entity_presence": {
+"CHAR-ALESSANDRO": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-GRAZIANA": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 2,
+"expression_arc": "Alessandro Bruciere、Graziana Nero在Conference room；承上一拍：Crusher 抬枪对准桌尾→Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。」只发生一次可见反应，随后保持「Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Alessandro Bruciere": {
+"expression_arc": "Alessandro Bruciere、Graziana Nero在Conference room；承上一拍：Crusher 抬枪对准桌尾→Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。",
+"continuous_micro_action": "呼吸连续；Alessandro Bruciere的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。」发生一次可见反应，随后保持「Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。」，不复位不重演",
+"state_authority": "Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。"
+},
+"Graziana Nero": {
+"expression_arc": "Alessandro Bruciere、Graziana Nero在Conference room；承上一拍：Crusher 抬枪对准桌尾→Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。",
+"continuous_micro_action": "呼吸连续；Graziana Nero的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Alessandro 从Graziana Nero椅后扑上来把Graziana Nero横推到长桌边，枪响，子弹打进他右侧肋下。」发生一次可见反应，随后保持「Graziana Nero在两排黑皮椅旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Graziana Nero在两排黑皮椅旁」，不复位不重演",
+"state_authority": "Graziana Nero在两排黑皮椅旁"
+}
+}
+},
+"camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-CLUB-CONFERENCE-06，轴线 AXIS-CLUB-CONFERENCE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-06"
+}
+},
+{
+"shot_id": "E02-S01-07",
+"scene_id": "E02-S01",
+"axis": "长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾",
+"entry_state": "动作进行中：Diego 的上身已经离开椅子，Alessandro 的手还撑在她肩上",
+"duration_seconds": 2.0,
+"prompt_spec": {
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CONFERENCE",
+"subspace": "SUBSPACE-E02-S01-07"
+},
+"cast": [
+{
+"character": "Alessandro Bruciere",
+"character_id": "CHAR-ALESSANDRO",
+"screen_slot": "SLOT_1",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Graziana Nero",
+"character_id": "CHAR-GRAZIANA",
+"screen_slot": "SLOT_2",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"action": {
+"t0_seconds": 18.0,
+"t1_seconds": 21.0,
+"start_state": "动作进行中：Diego 的上身已经离开椅子，Alessandro 的手还撑在她肩上",
+"primary_action": "Alessandro Bruciere整个人被带得撞上墙，脊背贴着墙面滑坐到地。",
+"completion_state": "收在动作中：Diego 折在椅子里后脑抵着墙，Alessandro 坐在墙根，一只手按在肋下",
+"contact_point": "",
+"interaction_mode": "NONE",
+"motion_direction": "沿已声明轴线「长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾」（AXIS-CLUB-CONFERENCE-SOUTH-NORTH）单一方向由「动作进行中：Diego 的上身已经离开椅子，Alessandro 的手还撑在她肩上」到「收在动作中：Diego 折在椅子里后脑抵着墙，Alessandro 坐在墙根，一只手按在肋下」，不反向复位",
+"physical_causality": "由Alessandro Bruciere的这一句/这一动作引出",
+"freeze_or_speed_ramp_forbidden": true,
+"listener_reaction_en": "Graziana Nero braces one hand on the edge of the table, her fingernails scrape audibly across the lacquered surface, and her head has already turned toward the base of the wall.",
+"action_beat": {
+"index": 5,
+"of": 5,
+"seconds": 2.0,
+"source": "engine_split",
+"line_no": 22
+},
+"listener_reaction_by": [
+"CHAR-GRAZIANA"
+],
+"business_en": "Alessandro Bruciere's whole body is carried into the wall, and he slides down with his back against it until he sits on the floor.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "fallback"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：Diego 折在椅子里后脑抵着墙，Alessandro 坐在墙根，一只手按在肋下」",
+"physical_action_design": "「Alessandro Bruciere整个人被带得撞上墙，脊背贴着墙面滑坐到地。」一次完成并停在「收在动作中：Diego 折在椅子里后脑抵着墙，Alessandro 坐在墙根，一只手按在肋下」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-ALESSANDRO",
+"patient_id": "",
+"state_delta_dimensions": [
+"POSTURE"
+],
+"state_delta_evidence": {
+"POSTURE": {
+"entry": "动作进行中：Diego 的上身已经离开椅子，Alessandro 的手还撑在她肩上",
+"exit": "收在动作中：Diego 折在椅子里后脑抵着墙，Alessandro 坐在墙根，一只手按在肋下"
+}
+}
+},
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-ALESSANDRO": {
+"where": "站在她椅背后半步，右臂横在她与门之间",
+"posture": "standing",
+"where_en": "Standing half a step behind her chair back, with his right arm held across the space between her and the door."
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，右手垂在腰侧刀扣上",
+"posture": "standing",
+"where_en": "Standing at the foot of the table, with her right hand hanging beside her waist on the knife catch."
+}
+},
+"posture_changes": {
+"CHAR-ALESSANDRO": {
+"from": "standing",
+"to": "seated"
+}
+},
+"props": [
+{
+"prop_id": "PROP-CRUSHER-GUN",
+"name": "crusher_gun",
+"what_en": "A black semiautomatic handgun with black tape wrapped around its grip.",
+"name_en": "black semiautomatic handgun with black tape wrapped around its grip",
+"start": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"end": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+}
+}
+],
+"held": [],
+"entry": "Diego 的上身已经离开椅子，Alessandro 的手还撑在她肩上",
+"entry_en": "Diego’s upper body has already left the chair, and Alessandro’s hand is still braced on her shoulder.",
+"exit": "Diego 折在椅子里后脑抵着墙，Alessandro 坐在墙根，一只手按在肋下",
+"exit_en": "Diego is folded into the chair with the back of his head against the wall, and Alessandro is seated at the base of the wall with one hand pressed below his ribs.",
+"answers": "有人趁乱要跑，紧接着就是那一枪",
+"state": {
+"start": {
+"people": {
+"CHAR-ALESSANDRO": {
+"where": "站在她椅背后半步，右臂横在她与门之间",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GRAZIANA"
+}
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，右手垂在腰侧刀扣上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-ALESSANDRO"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"end": {
+"people": {
+"CHAR-ALESSANDRO": {
+"where": "站在她椅背后半步，右臂横在她与门之间",
+"posture": "seated",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GRAZIANA"
+}
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，右手垂在腰侧刀扣上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-ALESSANDRO"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"start_en": [
+"Alessandro Bruciere is Standing half a step behind her chair back, with his right arm held across the space between her and the door, head and shoulders turned three-quarter toward Graziana Nero, eyes on Graziana Nero, not looking at the camera",
+"Graziana Nero is Standing at the foot of the table, with her right hand hanging beside her waist on the knife catch, head and shoulders turned three-quarter toward Alessandro Bruciere, eyes on Alessandro Bruciere, not looking at the camera",
+"the slender throwing knife has a ruby clasp set into its handle and a narrow blade is On the back of Gunnar's right hand",
+"the compact black handgun is On Graziana's left calf",
+"Crusher's right hand holds the black semiautomatic handgun with black tape wrapped around its grip",
+"the black semiautomatic handgun with wear on its body is In the middle of the long table",
+"the at the meeting room door, with the door panel facing inward is open",
+"nothing at all is On Graziana's belt (it is empty)"
+],
+"start_zh": [
+"Alessandro Bruciere站在她椅背后半步，右臂横在她与门之间，侧身朝向Graziana Nero，视线落在Graziana Nero，不看镜头",
+"Graziana Nero站在桌尾，右手垂在腰侧刀扣上，侧身朝向Alessandro Bruciere，视线落在Alessandro Bruciere，不看镜头",
+"knife在Gunnar.右手背",
+"graz_gun在Graziana.左小腿",
+"crusher_gun在Crusher右手里",
+"handoff_gun在长桌中央",
+"会议室的门，门板朝里开着",
+"Graziana.腰带空着，什么都没有"
+],
+"end_changes_en": [],
+"holds_en": [
+"the at the meeting room door, with the door panel facing inward stays open for the whole clip"
+]
+},
+"start_frame_source": "LEDGER_KEYFRAME"
+},
+"dialogue": "",
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Alessandro Bruciere",
+"primary_actor_id": "CHAR-ALESSANDRO",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "",
+"dialogue_speaker_id": "",
+"dialogue_listener": "",
+"dialogue_listener_id": "",
+"lip_owner_id": "",
+"entity_states": {
+"CHAR-ALESSANDRO": "Alessandro Bruciere整个人被带得撞上墙，脊背贴着墙面滑坐到地。",
+"CHAR-GRAZIANA": "Graziana Nero在靠墙的酒柜旁"
+},
+"entity_presence": {
+"CHAR-ALESSANDRO": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-GRAZIANA": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Alessandro Bruciere整个人被带得撞上墙，脊背贴着墙面滑坐到地。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 2,
+"expression_arc": "动作进行中：Diego 的上身已经离开椅子，Alessandro 的手还撑在她肩上→收在动作中：Diego 折在椅子里后脑抵着墙，Alessandro 坐在墙根，一只手按在肋下",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Alessandro Bruciere整个人被带得撞上墙，脊背贴着墙面滑坐到地。」只发生一次可见反应，随后保持「收在动作中：Diego 折在椅子里后脑抵着墙，Alessandro 坐在墙根，一只手按在肋下」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Alessandro Bruciere": {
+"expression_arc": "动作进行中：Diego 的上身已经离开椅子，Alessandro 的手还撑在她肩上→收在动作中：Diego 折在椅子里后脑抵着墙，Alessandro 坐在墙根，一只手按在肋下",
+"continuous_micro_action": "呼吸连续；Alessandro Bruciere的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Alessandro Bruciere整个人被带得撞上墙，脊背贴着墙面滑坐到地。」发生一次可见反应，随后保持「Alessandro Bruciere整个人被带得撞上墙，脊背贴着墙面滑坐到地。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Alessandro Bruciere整个人被带得撞上墙，脊背贴着墙面滑坐到地。」，不复位不重演",
+"state_authority": "Alessandro Bruciere整个人被带得撞上墙，脊背贴着墙面滑坐到地。"
+},
+"Graziana Nero": {
+"expression_arc": "动作进行中：Diego 的上身已经离开椅子，Alessandro 的手还撑在她肩上→收在动作中：Diego 折在椅子里后脑抵着墙，Alessandro 坐在墙根，一只手按在肋下",
+"continuous_micro_action": "呼吸连续；Graziana Nero的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Alessandro Bruciere整个人被带得撞上墙，脊背贴着墙面滑坐到地。」发生一次可见反应，随后保持「Graziana Nero在靠墙的酒柜旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Graziana Nero在靠墙的酒柜旁」，不复位不重演",
+"state_authority": "Graziana Nero在靠墙的酒柜旁"
+}
+}
+},
+"camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-CLUB-CONFERENCE-07，轴线 AXIS-CLUB-CONFERENCE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-07"
+}
+},
+{
+"shot_id": "E02-S01-08",
+"scene_id": "E02-S01",
+"axis": "长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾",
+"entry_state": "动作进行中：他的两只手已经合在 Crusher 的后颈上",
+"duration_seconds": 3.0,
+"prompt_spec": {
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CONFERENCE",
+"subspace": "SUBSPACE-E02-S01-08"
+},
+"cast": [
+{
+"character": "Raul",
+"character_id": "CHAR-RAUL",
+"screen_slot": "SLOT_1",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Crusher",
+"character_id": "CHAR-CRUSHER",
+"screen_slot": "SCREEN_RIGHT",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"action": {
+"t0_seconds": 21.0,
+"t1_seconds": 24.0,
+"start_state": "动作进行中：他的两只手已经合在 Crusher 的后颈上",
+"primary_action": "Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。",
+"completion_state": "收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开",
+"contact_point": "Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。",
+"interaction_mode": "CONTACT",
+"motion_direction": "沿已声明轴线「长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾」（AXIS-CLUB-CONFERENCE-SOUTH-NORTH）单一方向由「动作进行中：他的两只手已经合在 Crusher 的后颈上」到「收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开」，不反向复位",
+"physical_causality": "Raul的动作直接作用于Crusher，对方随之反应",
+"freeze_or_speed_ramp_forbidden": true,
+"action_beat": {
+"index": 1,
+"of": 1,
+"seconds": 3.0,
+"source": "writer",
+"line_no": 26
+},
+"business_en": "Raul lunges forward from beside the liquor cabinet, clamps both hands around the back of Crusher's neck and pushes his whole body forward, both men slam onto the long tabletop, and a liquor bottle rolls off the table and shatters under the cold white light; Crusher drives his right elbow backward into Raul's ribs, Raul grips the back of Crusher's head and slams it down against the table edge, the lacquered surface jolts, and Crusher goes limp on the tabletop and stops moving.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "authored"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开」",
+"physical_action_design": "「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」一次完成并停在「收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-RAUL",
+"patient_id": "",
+"state_delta_dimensions": [
+"CONTACT"
+],
+"state_delta_evidence": {
+"CONTACT": {
+"entry": "动作进行中：他的两只手已经合在 Crusher 的后颈上",
+"exit": "收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开"
+}
+}
+},
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-RAUL": {
+"where": "站在门内侧酒柜边上",
+"posture": "standing",
+"where_en": "Standing beside the liquor cabinet inside the door."
+},
+"CHAR-CRUSHER": {
+"where": "跨进门坎",
+"posture": "",
+"where_en": "Stepping over the threshold."
+}
+},
+"posture_changes": {},
+"props": [
+{
+"prop_id": "PROP-CRUSHER-GUN",
+"name": "crusher_gun",
+"what_en": "A black semiautomatic handgun with black tape wrapped around its grip.",
+"name_en": "black semiautomatic handgun with black tape wrapped around its grip",
+"start": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"end": {
+"place": "长桌面",
+"place_en": "On the long tabletop."
+}
+}
+],
+"held": [],
+"entry": "他的两只手已经合在 Crusher 的后颈上",
+"entry_en": "He has closed both hands around the back of Crusher's neck.",
+"exit": "两个人压在漆面上，Crusher 的手指从桌沿上滑开",
+"exit_en": "Both men are pressed against the lacquered surface, and Crusher's fingers are sliding off the table edge.",
+"answers": "接住开完的那一枪",
+"state": {
+"start": {
+"people": {
+"CHAR-RAUL": {
+"where": "站在门内侧酒柜边上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-CRUSHER": {
+"where": "跨进门坎",
+"posture": "",
+"gaze": {
+"kind": "person",
+"id": "CHAR-RAUL"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"holder": "CHAR-CRUSHER",
+"hand": "right"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"end": {
+"people": {
+"CHAR-RAUL": {
+"where": "站在门内侧酒柜边上",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-CRUSHER": {
+"where": "跨进门坎",
+"posture": "",
+"gaze": {
+"kind": "person",
+"id": "CHAR-RAUL"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"place": "长桌面"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"start_en": [
+"Raul is Standing beside the liquor cabinet inside the door, head and shoulders turned three-quarter toward Crusher, eyes on Crusher, not looking at the camera",
+"Crusher is Stepping over the threshold, head and shoulders turned three-quarter toward Raul, eyes on Raul, not looking at the camera",
+"the slender throwing knife has a ruby clasp set into its handle and a narrow blade is On the back of Gunnar's right hand",
+"the compact black handgun is On Graziana's left calf",
+"Crusher's right hand holds the black semiautomatic handgun with black tape wrapped around its grip",
+"the black semiautomatic handgun with wear on its body is In the middle of the long table",
+"the at the meeting room door, with the door panel facing inward is open",
+"nothing at all is On Graziana's belt (it is empty)"
+],
+"start_zh": [
+"Raul站在门内侧酒柜边上，侧身朝向Crusher，视线落在Crusher，不看镜头",
+"Crusher跨进门坎，侧身朝向Raul，视线落在Raul，不看镜头",
+"knife在Gunnar.右手背",
+"graz_gun在Graziana.左小腿",
+"crusher_gun在Crusher右手里",
+"handoff_gun在长桌中央",
+"会议室的门，门板朝里开着",
+"Graziana.腰带空着，什么都没有"
+],
+"end_changes_en": [
+"the black semiautomatic handgun with black tape wrapped around its grip ends on the long tabletop"
+],
+"holds_en": [
+"the at the meeting room door, with the door panel facing inward stays open for the whole clip"
+]
+},
+"start_frame_source": "LEDGER_KEYFRAME"
+},
+"dialogue": "",
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Raul",
+"primary_actor_id": "CHAR-RAUL",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "",
+"dialogue_speaker_id": "",
+"dialogue_listener": "",
+"dialogue_listener_id": "",
+"lip_owner_id": "",
+"entity_states": {
+"CHAR-RAUL": "Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。",
+"CHAR-CRUSHER": "Crusher在墙上的挂钟旁"
+},
+"entity_presence": {
+"CHAR-RAUL": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-CRUSHER": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 2,
+"expression_arc": "动作进行中：他的两只手已经合在 Crusher 的后颈上→收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」只发生一次可见反应，随后保持「收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Raul": {
+"expression_arc": "动作进行中：他的两只手已经合在 Crusher 的后颈上→收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开",
+"continuous_micro_action": "呼吸连续；Raul的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」发生一次可见反应，随后保持「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」，不复位不重演",
+"state_authority": "Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。"
+},
+"Crusher": {
+"expression_arc": "动作进行中：他的两只手已经合在 Crusher 的后颈上→收在动作中：两个人压在漆面上，Crusher 的手指从桌沿上滑开",
+"continuous_micro_action": "呼吸连续；Crusher的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Raul 从酒柜边扑上来，双手扣住 Crusher 的后颈把他整个人往前推，两个人一起砸在长桌面上，酒瓶滚下桌在冷白灯下摔碎；Crusher 右肘往后猛撞他的肋骨，Raul 抓住他的后脑往桌沿砸下去，漆面震了一下，Crusher 软在桌面上不动了。」发生一次可见反应，随后保持「Crusher在墙上的挂钟旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Crusher在墙上的挂钟旁」，不复位不重演",
+"state_authority": "Crusher在墙上的挂钟旁"
+}
+}
+},
+"camera": "MEDIUM_CLOSE_UP／MEDIUM_CLOSE_UP，固定机位；机位 ANGLE-CLUB-CONFERENCE-08，轴线 AXIS-CLUB-CONFERENCE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-08"
+}
+},
+{
+"shot_id": "E02-S01-09",
+"scene_id": "E02-S01",
+"axis": "长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾",
+"entry_state": "动作进行中：他左手刚把枪捞回手里，手臂正在抬",
+"duration_seconds": 3.5,
+"prompt_spec": {
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CONFERENCE",
+"subspace": "SUBSPACE-E02-S01-09"
+},
+"cast": [
+{
+"character": "Gunnar",
+"character_id": "CHAR-GUNNAR",
+"screen_slot": "SCREEN_LEFT",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Crusher",
+"character_id": "CHAR-CRUSHER",
+"screen_slot": "SLOT_2",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "BACK_AND_SHOULDERS_ONLY",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Graziana Nero",
+"character_id": "CHAR-GRAZIANA",
+"screen_slot": "SLOT_3",
+"depth_plane": "REACTION_PLANE",
+"face_visibility": "THREE_QUARTER_BUST",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"action": {
+"t0_seconds": 24.0,
+"t1_seconds": 28.0,
+"start_state": "动作进行中：他左手刚把枪捞回手里，手臂正在抬",
+"primary_action": "Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。",
+"completion_state": "收在动作中：枪口停在桌沿上方，他的手腕还在抖",
+"contact_point": "",
+"interaction_mode": "NONE",
+"motion_direction": "沿已声明轴线「长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾」（AXIS-CLUB-CONFERENCE-SOUTH-NORTH）单一方向由「动作进行中：他左手刚把枪捞回手里，手臂正在抬」到「收在动作中：枪口停在桌沿上方，他的手腕还在抖」，不反向复位",
+"physical_causality": "由Gunnar的这一句/这一动作引出",
+"freeze_or_speed_ramp_forbidden": true,
+"performance": {
+"emotion": "冷",
+"emotion_basis": "default",
+"source": "writer",
+"body_action": "Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。",
+"delivery": "胸腔全推出来压着嗓子，慢，句尾往下一沉，at the table edge，to Graziana",
+"delivery_en": "Speaks slowly with full force from the chest through a constricted throat, the pitch dropping heavily at the end, landing the stress on \"room\"",
+"business_en": "Gunnar scoops the gun that has slid to the center of the table back into his left hand and raises the muzzle from the table edge to aim at the far end, while blood drips from the edge of his right glove onto the lacquered surface.",
+"authored": {
+"want": "让她相信这间屋子只剩他一个还有枪",
+"hide": "他右手已经握不住东西，只能靠左手",
+"leak": "说到最后一个词他的呼吸在喉咙里断了一下",
+"crack": "说到那个称呼时他脸上那点笑自己先散了",
+"visible": "左手把枪往前送，右手垂着，血从手套边缘滴下来",
+"end": "枪口停在桌沿上方不动",
+"listener": "Graziana 把垂着的手抬到腰后，眼睛没离开他的枪口",
+"voice": "胸腔全推出来压着嗓子，慢，句尾往下一沉",
+"stress": "room"
+},
+"authored_en": {
+"want": "He tries to make her believe he is the only person left in the room with a gun.",
+"hide": "He cannot grip anything with his right hand and relies on his left.",
+"leak": "His breath catches briefly in his throat.",
+"crack": "His slight smile fades from his face.",
+"visible": "He pushes the pistol forward with his left hand while his right hand hangs down and blood drips from the edge of its glove.",
+"end": "The gun's muzzle holds still above the table edge."
+},
+"arc": {
+"entry": "把枪当话说",
+"exit": "手被打穿→胸口开洞→滑在墙上"
+},
+"arc_en": {
+"entry": "He holds up the gun as his answer.",
+"exit": "His hand is pierced, then he is shot in the chest and slides down the wall."
+},
+"timeline": {
+"schema": "nalu.performance_timeline.v1",
+"source": "writer",
+"emotion": "冷",
+"stage": 0,
+"curve": "arc_entry",
+"trigger_word": "room",
+"trigger_source": "mark",
+"disfluency": null,
+"beats": [
+{
+"from": 0.0,
+"to": 0.5,
+"kind": "ENTRY",
+"zh": "把枪当话说",
+"en": "He holds up the gun as his answer."
+},
+{
+"from": 0.5,
+"to": 0.75,
+"kind": "CHANGE",
+"trigger_word": "room",
+"trigger_at": 0.5,
+"zh": "到「room」时：说到最后一个词他的呼吸在喉咙里断了一下；说到那个称呼时他脸上那点笑自己先散了",
+"en": "His breath catches briefly in his throat.; then His slight smile fades from his face."
+},
+{
+"from": 0.75,
+"to": 1.0,
+"kind": "EXIT",
+"zh": "收尾定格：枪口停在桌沿上方不动",
+"en": "The gun's muzzle holds still above the table edge."
+}
+]
+},
+"stress": {
+"word": "room",
+"source": "writer_mark",
+"in_delivery_en": true
+}
+},
+"listener_reaction_en": "Graziana Nero raises her hanging hand behind her waist without taking her eyes off his pistol muzzle.",
+"listener_reaction_by": [
+"CHAR-GRAZIANA"
+],
+"business_en": "Gunnar scoops the gun that has slid to the center of the table back into his left hand and raises the muzzle from the table edge to aim at the far end, while blood drips from the edge of his right glove onto the lacquered surface.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "fallback"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：枪口停在桌沿上方，他的手腕还在抖」",
+"physical_action_design": "「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」一次完成并停在「收在动作中：枪口停在桌沿上方，他的手腕还在抖」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-GUNNAR",
+"patient_id": "",
+"state_delta_dimensions": [
+"POSTURE"
+],
+"state_delta_evidence": {
+"POSTURE": {
+"entry": "动作进行中：他左手刚把枪捞回手里，手臂正在抬",
+"exit": "收在动作中：枪口停在桌沿上方，他的手腕还在抖"
+}
+},
+"performance_business_en": "Gunnar scoops the gun that has slid to the center of the table back into his left hand and raises the muzzle from the table edge to aim at the far end, while bl",
+"performance_business_family": null
+},
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-GUNNAR": {
+"where": "站在桌首，转身站定",
+"posture": "standing",
+"where_en": "Standing at the head of the table, turned around and standing still."
+},
+"CHAR-CRUSHER": {
+"where": "压在长桌面上",
+"posture": "",
+"where_en": "Lying face down on the long tabletop."
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，被推到长桌边",
+"posture": "standing",
+"where_en": "Standing at the foot of the table, pushed against the edge of the long table."
+}
+},
+"posture_changes": {},
+"props": [
+{
+"prop_id": "PROP-HANDOFF-GUN",
+"name": "handoff_gun",
+"what_en": "A black semiautomatic handgun with wear on its body.",
+"name_en": "black semiautomatic handgun with wear on its body",
+"start": {
+"place": "长桌中央",
+"place_en": "In the middle of the long table."
+},
+"end": {
+"holder": "CHAR-GUNNAR",
+"hand": "left"
+}
+}
+],
+"held": [],
+"entry": "他左手刚把枪捞回手里，手臂正在抬",
+"entry_en": "He has just scooped the gun back into his left hand, and his arm is rising.",
+"exit": "枪口停在桌沿上方，他的手腕还在抖",
+"exit_en": "The muzzle is staying just above the table edge, and his wrist is still trembling.",
+"answers": "他把枪口从桌面转向桌子另一头",
+"state": {
+"start": {
+"people": {
+"CHAR-GUNNAR": {
+"where": "站在桌首，转身站定",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-CRUSHER": {
+"where": "压在长桌面上",
+"posture": "",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GUNNAR"
+}
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，被推到长桌边",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GUNNAR"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"place": "长桌面"
+},
+"PROP-HANDOFF-GUN": {
+"place": "长桌中央"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"end": {
+"people": {
+"CHAR-GUNNAR": {
+"where": "站在桌首，转身站定",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-CRUSHER"
+}
+},
+"CHAR-CRUSHER": {
+"where": "压在长桌面上",
+"posture": "",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GUNNAR"
+}
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，被推到长桌边",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GUNNAR"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"place": "长桌面"
+},
+"PROP-HANDOFF-GUN": {
+"holder": "CHAR-GUNNAR",
+"hand": "left"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带",
+"长桌中央"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"start_en": [
+"Gunnar is Standing at the head of the table, turned around and standing still, head and shoulders turned three-quarter toward Crusher, eyes on Crusher, not looking at the camera",
+"Crusher is Lying face down on the long tabletop, head and shoulders turned three-quarter toward Gunnar, eyes on Gunnar, not looking at the camera",
+"Graziana Nero is Standing at the foot of the table, pushed against the edge of the long table, head and shoulders turned three-quarter toward Gunnar, eyes on Gunnar, not looking at the camera",
+"the slender throwing knife has a ruby clasp set into its handle and a narrow blade is On the back of Gunnar's right hand",
+"the compact black handgun is On Graziana's left calf",
+"the black semiautomatic handgun with black tape wrapped around its grip is On the long tabletop",
+"the black semiautomatic handgun with wear on its body is In the middle of the long table",
+"the at the meeting room door, with the door panel facing inward is open",
+"nothing at all is On Graziana's belt (it is empty)"
+],
+"start_zh": [
+"Gunnar站在桌首，转身站定，侧身朝向Crusher，视线落在Crusher，不看镜头",
+"Crusher压在长桌面上，侧身朝向Gunnar，视线落在Gunnar，不看镜头",
+"Graziana Nero站在桌尾，被推到长桌边，侧身朝向Gunnar，视线落在Gunnar，不看镜头",
+"knife在Gunnar.右手背",
+"graz_gun在Graziana.左小腿",
+"crusher_gun在长桌面",
+"handoff_gun在长桌中央",
+"会议室的门，门板朝里开着",
+"Graziana.腰带空着，什么都没有"
+],
+"end_changes_en": [
+"the black semiautomatic handgun with wear on its body ends in Gunnar's left hand"
+],
+"holds_en": [
+"the at the meeting room door, with the door panel facing inward stays open for the whole clip"
+]
+},
+"start_frame_source": "LEDGER_KEYFRAME"
+},
+"dialogue": "Gunnar：You die in this room, princess.",
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Gunnar",
+"primary_actor_id": "CHAR-GUNNAR",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "Gunnar",
+"dialogue_speaker_id": "CHAR-GUNNAR",
+"dialogue_listener": "Crusher",
+"dialogue_listener_id": "CHAR-CRUSHER",
+"lip_owner_id": "CHAR-GUNNAR",
+"entity_states": {
+"CHAR-GUNNAR": "Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。",
+"CHAR-CRUSHER": "Crusher在黑色漆面长桌旁",
+"CHAR-GRAZIANA": "Graziana Nero在黑色漆面长桌旁"
+},
+"entity_presence": {
+"CHAR-GUNNAR": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-CRUSHER": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-GRAZIANA": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 3,
+"expression_arc": "动作进行中：他左手刚把枪捞回手里，手臂正在抬→收在动作中：枪口停在桌沿上方，他的手腕还在抖",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」只发生一次可见反应，随后保持「收在动作中：枪口停在桌沿上方，他的手腕还在抖」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Gunnar": {
+"expression_arc": "动作进行中：他左手刚把枪捞回手里，手臂正在抬→收在动作中：枪口停在桌沿上方，他的手腕还在抖",
+"continuous_micro_action": "呼吸连续；Gunnar的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」发生一次可见反应，随后保持「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」，不复位不重演",
+"state_authority": "Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。"
+},
+"Crusher": {
+"expression_arc": "动作进行中：他左手刚把枪捞回手里，手臂正在抬→收在动作中：枪口停在桌沿上方，他的手腕还在抖",
+"continuous_micro_action": "呼吸连续；Crusher的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」发生一次可见反应，随后保持「Crusher在黑色漆面长桌旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Crusher在黑色漆面长桌旁」，不复位不重演",
+"state_authority": "Crusher在黑色漆面长桌旁"
+},
+"Graziana Nero": {
+"expression_arc": "动作进行中：他左手刚把枪捞回手里，手臂正在抬→收在动作中：枪口停在桌沿上方，他的手腕还在抖",
+"continuous_micro_action": "呼吸连续；Graziana Nero的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Gunnar 用左手把滑到桌中央的枪捞回手里，枪口从桌沿抬起来对准桌尾，血从右手套边缘一滴一滴落在漆面上。」发生一次可见反应，随后保持「Graziana Nero在黑色漆面长桌旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Graziana Nero在黑色漆面长桌旁」，不复位不重演",
+"state_authority": "Graziana Nero在黑色漆面长桌旁"
+}
+}
+},
+"camera": "MEDIUM／缓慢推近约10%（动机：本场最难的一句）；机位 ANGLE-CLUB-CONFERENCE-09，轴线 AXIS-CLUB-CONFERENCE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-09"
+}
+},
+{
+"shot_id": "E02-S01-10",
+"scene_id": "E02-S01",
+"axis": "长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾",
+"entry_state": "动作进行中：她刚站直，手臂还在往上顶",
+"duration_seconds": 3.0,
+"prompt_spec": {
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CONFERENCE",
+"subspace": "SUBSPACE-E02-S01-10"
+},
+"cast": [
+{
+"character": "Graziana Nero",
+"character_id": "CHAR-GRAZIANA",
+"screen_slot": "SLOT_1",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Gunnar",
+"character_id": "CHAR-GUNNAR",
+"screen_slot": "SLOT_2",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"action": {
+"t0_seconds": 28.0,
+"t1_seconds": 31.0,
+"start_state": "动作进行中：她刚站直，手臂还在往上顶",
+"primary_action": "Graziana 矮身钻到长桌下面，右手从左小腿枪套抽出手枪，从桌沿后站起来连开两枪，枪口火光把漆面照白，后坐把Graziana Nero的手腕往上顶、第二枪枪口抬高半寸；Gunnar 胸口中弹，被子弹带得往后踉跄两步撞上墙，顺墙滑坐在地，手里的枪掉在地板上。",
+"completion_state": "收在动作中：枪口垂下来，人已经侧过半身，桌沿上还留着火光后的白",
+"contact_point": "",
+"interaction_mode": "NONE",
+"motion_direction": "沿已声明轴线「长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾」（AXIS-CLUB-CONFERENCE-SOUTH-NORTH）单一方向由「动作进行中：她刚站直，手臂还在往上顶」到「收在动作中：枪口垂下来，人已经侧过半身，桌沿上还留着火光后的白」，不反向复位",
+"physical_causality": "由Graziana Nero的这一句/这一动作引出",
+"freeze_or_speed_ramp_forbidden": true,
+"listener_reaction_en": "Gunnar's chin drops to his chest, one hand remains pressed against his chest, and blood seeps out between his fingers.",
+"action_beat": {
+"index": 1,
+"of": 1,
+"seconds": 3.0,
+"source": "writer",
+"line_no": 34
+},
+"listener_reaction_by": [
+"CHAR-GUNNAR"
+],
+"business_en": "Graziana ducks beneath the long table, draws a handgun from the holster on her left calf with her right hand, rises behind the table edge and fires twice in succession, the muzzle flashes light the lacquered surface white, and the recoil drives Graziana Nero's wrist upward, raising the muzzle half an inch for the second shot; Gunnar is hit in the chest, the bullets drive him stumbling two steps backward into the wall, and he slides down the wall into a seated position on the floor as the gun in his hand falls onto the floor.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "fallback"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：枪口垂下来，人已经侧过半身，桌沿上还留着火光后的白」",
+"physical_action_design": "「Graziana 矮身钻到长桌下面，右手从左小腿枪套抽出手枪，从桌沿后站起来连开两枪，枪口火光把漆面照白，后坐把Graziana Nero的手腕往上顶、第二枪枪口抬高半寸；Gunnar 胸口中弹，被子弹带得往后踉跄两步撞上墙，顺墙滑坐在地，手里的枪掉在地板上。」一次完成并停在「收在动作中：枪口垂下来，人已经侧过半身，桌沿上还留着火光后的白」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-GRAZIANA",
+"patient_id": "",
+"state_delta_dimensions": [
+"POSITION"
+],
+"state_delta_evidence": {
+"POSITION": {
+"entry": "动作进行中：她刚站直，手臂还在往上顶",
+"exit": "收在动作中：枪口垂下来，人已经侧过半身，桌沿上还留着火光后的白"
+}
+}
+},
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-GRAZIANA": {
+"where": "蹲在桌尾",
+"posture": "crouching",
+"where_en": "Crouching at the far end of the table."
+},
+"CHAR-GUNNAR": {
+"where": "站在桌首，站直",
+"posture": "standing",
+"where_en": "Standing upright at the head of the table."
+}
+},
+"posture_changes": {
+"CHAR-GRAZIANA": {
+"from": "crouching",
+"to": "standing"
+},
+"CHAR-GUNNAR": {
+"from": "standing",
+"to": "seated"
+}
+},
+"props": [
+{
+"prop_id": "PROP-GRAZ-GUN",
+"name": "graz_gun",
+"what_en": "A compact black handgun.",
+"name_en": "compact black handgun",
+"start": {
+"place": "Graziana.左小腿",
+"place_en": "On Graziana's left calf."
+},
+"end": {
+"holder": "CHAR-GRAZIANA",
+"hand": "right"
+}
+},
+{
+"prop_id": "PROP-HANDOFF-GUN",
+"name": "handoff_gun",
+"what_en": "A black semiautomatic handgun with wear on its body.",
+"name_en": "black semiautomatic handgun with wear on its body",
+"start": {
+"holder": "CHAR-GUNNAR",
+"hand": "left"
+},
+"end": {
+"place": "地板",
+"place_en": "On the floor."
+}
+}
+],
+"held": [],
+"entry": "她刚站直，手臂还在往上顶",
+"entry_en": "She has just straightened up, and her arm is still being driven upward.",
+"exit": "枪口垂下来，人已经侧过半身，桌沿上还留着火光后的白",
+"exit_en": "The muzzle is lowering, she has already turned halfway to the side, and the white left by the muzzle flash is still lingering on the table edge.",
+"answers": "她的枪替他答了一半",
+"state": {
+"start": {
+"people": {
+"CHAR-GRAZIANA": {
+"where": "蹲在桌尾",
+"posture": "crouching",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GUNNAR"
+}
+},
+"CHAR-GUNNAR": {
+"where": "站在桌首，站直",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GRAZIANA"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"place": "Graziana.左小腿"
+},
+"PROP-CRUSHER-GUN": {
+"place": "长桌面"
+},
+"PROP-HANDOFF-GUN": {
+"holder": "CHAR-GUNNAR",
+"hand": "left"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.腰带",
+"长桌中央"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"end": {
+"people": {
+"CHAR-GRAZIANA": {
+"where": "蹲在桌尾",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GUNNAR"
+}
+},
+"CHAR-GUNNAR": {
+"where": "站在桌首，站直",
+"posture": "seated",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GRAZIANA"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"holder": "CHAR-GRAZIANA",
+"hand": "right"
+},
+"PROP-CRUSHER-GUN": {
+"place": "长桌面"
+},
+"PROP-HANDOFF-GUN": {
+"place": "地板"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.左小腿",
+"Graziana.腰带",
+"长桌中央"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"start_en": [
+"Graziana Nero is Crouching at the far end of the table, head and shoulders turned three-quarter toward Gunnar, eyes on Gunnar, not looking at the camera",
+"Gunnar is Standing upright at the head of the table, head and shoulders turned three-quarter toward Graziana Nero, eyes on Graziana Nero, not looking at the camera",
+"the slender throwing knife has a ruby clasp set into its handle and a narrow blade is On the back of Gunnar's right hand",
+"the compact black handgun is On Graziana's left calf",
+"the black semiautomatic handgun with black tape wrapped around its grip is On the long tabletop",
+"Gunnar's left hand holds the black semiautomatic handgun with wear on its body",
+"the at the meeting room door, with the door panel facing inward is open",
+"nothing at all is On Graziana's belt (it is empty)",
+"nothing at all is In the middle of the long table (it is empty)"
+],
+"start_zh": [
+"Graziana Nero蹲在桌尾，侧身朝向Gunnar，视线落在Gunnar，不看镜头",
+"Gunnar站在桌首，站直，侧身朝向Graziana Nero，视线落在Graziana Nero，不看镜头",
+"knife在Gunnar.右手背",
+"graz_gun在Graziana.左小腿",
+"crusher_gun在长桌面",
+"handoff_gun在Gunnar左手里",
+"会议室的门，门板朝里开着",
+"Graziana.腰带空着，什么都没有",
+"长桌中央空着，什么都没有"
+],
+"end_changes_en": [
+"the compact black handgun ends in Graziana Nero's right hand",
+"the black semiautomatic handgun with wear on its body ends on the floor"
+],
+"holds_en": [
+"the at the meeting room door, with the door panel facing inward stays open for the whole clip"
+]
+},
+"start_frame_source": "LEDGER_KEYFRAME"
+},
+"dialogue": "",
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Graziana Nero",
+"primary_actor_id": "CHAR-GRAZIANA",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "",
+"dialogue_speaker_id": "",
+"dialogue_listener": "",
+"dialogue_listener_id": "",
+"lip_owner_id": "",
+"entity_states": {
+"CHAR-GRAZIANA": "Graziana 矮身钻到长桌下面，右手从左小腿枪套抽出手枪，从桌沿后站起来连开两枪，枪口火光把漆面照白，后坐把Graziana Nero的手腕往上顶、第二枪枪口抬高半寸；Gunnar 胸口中弹，被子弹带得往后踉跄两步撞上墙，顺墙滑坐在地，手里的枪掉在地板上。",
+"CHAR-GUNNAR": "Gunnar在两排黑皮椅旁"
+},
+"entity_presence": {
+"CHAR-GRAZIANA": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-GUNNAR": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Graziana 矮身钻到长桌下面，右手从左小腿枪套抽出手枪，从桌沿后站起来连开两枪，枪口火光把漆面照白，后坐把Graziana Nero的手腕往上顶、第二枪枪口抬高半寸；Gunnar 胸口中弹，被子弹带得往后踉跄两步撞上墙，顺墙滑坐在地，手里的枪掉在地板上。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 2,
+"expression_arc": "动作进行中：她刚站直，手臂还在往上顶→收在动作中：枪口垂下来，人已经侧过半身，桌沿上还留着火光后的白",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Graziana 矮身钻到长桌下面，右手从左小腿枪套抽出手枪，从桌沿后站起来连开两枪，枪口火光把漆面照白，后坐把Graziana Nero的手腕往上顶、第二枪枪口抬高半寸；Gunnar 胸口中弹，被子弹带得往后踉跄两步撞上墙，顺墙滑坐在地，手里的枪掉在地板上。」只发生一次可见反应，随后保持「收在动作中：枪口垂下来，人已经侧过半身，桌沿上还留着火光后的白」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Graziana Nero": {
+"expression_arc": "动作进行中：她刚站直，手臂还在往上顶→收在动作中：枪口垂下来，人已经侧过半身，桌沿上还留着火光后的白",
+"continuous_micro_action": "呼吸连续；Graziana Nero的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Graziana 矮身钻到长桌下面，右手从左小腿枪套抽出手枪，从桌沿后站起来连开两枪，枪口火光把漆面照白，后坐把Graziana Nero的手腕往上顶、第二枪枪口抬高半寸；Gunnar 胸口中弹，被子弹带得往后踉跄两步撞上墙，顺墙滑坐在地，手里的枪掉在地板上。」发生一次可见反应，随后保持「Graziana 矮身钻到长桌下面，右手从左小腿枪套抽出手枪，从桌沿后站起来连开两枪，枪口火光把漆面照白，后坐把Graziana Nero的手腕往上顶、第二枪枪口抬高半寸；Gunnar 胸口中弹，被子弹带得往后踉跄两步撞上墙，顺墙滑坐在地，手里的枪掉在地板上。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Graziana 矮身钻到长桌下面，右手从左小腿枪套抽出手枪，从桌沿后站起来连开两枪，枪口火光把漆面照白，后坐把Graziana Nero的手腕往上顶、第二枪枪口抬高半寸；Gunnar 胸口中弹，被子弹带得往后踉跄两步撞上墙，顺墙滑坐在地，手里的枪掉在地板上。」，不复位不重演",
+"state_authority": "Graziana 矮身钻到长桌下面，右手从左小腿枪套抽出手枪，从桌沿后站起来连开两枪，枪口火光把漆面照白，后坐把Graziana Nero的手腕往上顶、第二枪枪口抬高半寸；Gunnar 胸口中弹，被子弹带得往后踉跄两步撞上墙，顺墙滑坐在地，手里的枪掉在地板上。"
+},
+"Gunnar": {
+"expression_arc": "动作进行中：她刚站直，手臂还在往上顶→收在动作中：枪口垂下来，人已经侧过半身，桌沿上还留着火光后的白",
+"continuous_micro_action": "呼吸连续；Gunnar的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Graziana 矮身钻到长桌下面，右手从左小腿枪套抽出手枪，从桌沿后站起来连开两枪，枪口火光把漆面照白，后坐把Graziana Nero的手腕往上顶、第二枪枪口抬高半寸；Gunnar 胸口中弹，被子弹带得往后踉跄两步撞上墙，顺墙滑坐在地，手里的枪掉在地板上。」发生一次可见反应，随后保持「Gunnar在两排黑皮椅旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Gunnar在两排黑皮椅旁」，不复位不重演",
+"state_authority": "Gunnar在两排黑皮椅旁"
+}
+}
+},
+"camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-CLUB-CONFERENCE-10，轴线 AXIS-CLUB-CONFERENCE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-10"
+}
+},
+{
+"shot_id": "E02-S01-11",
+"scene_id": "E02-S01",
+"axis": "长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾",
+"entry_state": "动作进行中：她的鞋尖还压在枪身上往里送",
+"duration_seconds": 3.5,
+"prompt_spec": {
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CONFERENCE",
+"subspace": "SUBSPACE-E02-S01-11"
+},
+"cast": [
+{
+"character": "Graziana Nero",
+"character_id": "CHAR-GRAZIANA",
+"screen_slot": "SLOT_1",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Alessandro Bruciere",
+"character_id": "CHAR-ALESSANDRO",
+"screen_slot": "SLOT_2",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "THREE_QUARTER_BUST",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"action": {
+"t0_seconds": 31.0,
+"t1_seconds": 35.0,
+"start_state": "动作进行中：她的鞋尖还压在枪身上往里送",
+"primary_action": "Graziana 用鞋尖把地板上的手枪踢到酒柜底下，转身两步走向墙根。Graziana 把右手的手枪交到左手，枪口朝下，两步扑跪到墙根，右掌按在 Alessandro 肋下的伤口上，血从她指缝里渗出来、顺着手腕往下走。",
+"completion_state": "收在动作中：枪已经滑进酒柜底下，她转身走出半步",
+"contact_point": "Graziana 把右手的手枪交到左手，枪口朝下，两步扑跪到墙根，右掌按在 Alessandro 肋下的伤口上，血从她指缝里渗出来、顺着手腕往下走。",
+"interaction_mode": "CONTACT",
+"motion_direction": "沿已声明轴线「长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾」（AXIS-CLUB-CONFERENCE-SOUTH-NORTH）单一方向由「动作进行中：她的鞋尖还压在枪身上往里送」到「收在动作中：枪已经滑进酒柜底下，她转身走出半步」，不反向复位",
+"physical_causality": "Graziana Nero的动作直接作用于Alessandro Bruciere，对方随之反应",
+"freeze_or_speed_ramp_forbidden": true,
+"performance": {
+"emotion": "冷",
+"emotion_basis": "default",
+"source": "writer",
+"body_action": "Graziana 用鞋尖把地板上的手枪踢到酒柜底下，转身两步走向墙根。Graziana 把右手的手枪交到左手，枪口朝下，两步扑跪到墙根，右掌按在 Alessandro 肋下的伤口上，血从她指缝里渗出来、顺着手腕往下走。",
+"delivery": "轻，平，慢，字与字之间留得很开，over the smoking barrel，to Gunnar",
+"delivery_en": "Speaks softly, evenly and slowly, leaving wide pauses between words, landing the stress on \"house\"",
+"business_en": "Graziana kicks the pistol on the floor under the liquor cabinet with the toe of her shoe, turns and takes two steps toward the base of the wall, transfers the pistol from her right hand to her left with its muzzle pointing down, lunges forward two steps and drops to her knees at the base of the wall, and presses her right palm against the wound below Alessandro's ribs as blood seeps between her fingers and runs down her wrist.",
+"authored": {
+"want": "让他听清这句是结论，不是吵架",
+"hide": "她眼睛已经不在他身上了",
+"leak": "开口前她先吐了一口气，气是抖的",
+"crack": "说到最后两个词声音反而更轻",
+"visible": "枪口垂下来时她手腕转了一下，人侧过半身",
+"end": "她的目光越过他，落到墙根那个坐着的人身上",
+"listener": "（墙根只有喉咙里的血声）",
+"voice": "轻，平，慢，字与字之间留得很开",
+"stress": "house"
+},
+"authored_en": {
+"want": "She fixes him with a steady gaze, expecting him to accept her decision.",
+"hide": "Her eyes are no longer on him.",
+"leak": "She exhales shakily before opening her mouth.",
+"crack": "Her lips move with less force.",
+"visible": "As the muzzle drops, she turns her wrist and angles her body halfway to the side.",
+"end": "Her gaze passes over him and settles on the person seated at the base of the wall."
+},
+"arc": {
+"entry": "垂着手等",
+"exit": "动手→什么都不剩"
+},
+"arc_en": {
+"entry": "She waits with her hand hanging down.",
+"exit": "She acts, then stands with nothing left."
+},
+"timeline": {
+"schema": "nalu.performance_timeline.v1",
+"source": "writer",
+"emotion": "冷",
+"stage": 0,
+"curve": "arc_entry",
+"trigger_word": "house",
+"trigger_source": "mark",
+"disfluency": null,
+"beats": [
+{
+"from": 0.0,
+"to": 0.6,
+"kind": "ENTRY",
+"zh": "垂着手等",
+"en": "She waits with her hand hanging down."
+},
+{
+"from": 0.6,
+"to": 0.8,
+"kind": "CHANGE",
+"trigger_word": "house",
+"trigger_at": 0.6,
+"zh": "到「house」时：开口前她先吐了一口气，气是抖的；说到最后两个词声音反而更轻",
+"en": "She exhales shakily before opening her mouth.; then Her lips move with less force."
+},
+{
+"from": 0.8,
+"to": 1.0,
+"kind": "EXIT",
+"zh": "收尾定格：她的目光越过他，落到墙根那个坐着的人身上",
+"en": "Her gaze passes over him and settles on the person seated at the base of the wall."
+}
+]
+},
+"stress": {
+"word": "house",
+"source": "writer_mark",
+"in_delivery_en": true
+}
+},
+"listener_reaction_en": "At the base of the wall, Alessandro Bruciere makes only the sound of blood in his throat.",
+"listener_reaction_by": [
+"CHAR-ALESSANDRO"
+],
+"business_en": "Graziana kicks the pistol on the floor under the liquor cabinet with the toe of her shoe, turns and takes two steps toward the base of the wall, transfers the pistol from her right hand to her left with its muzzle pointing down, lunges forward two steps and drops to her knees at the base of the wall, and presses her right palm against the wound below Alessandro's ribs as blood seeps between her fingers and runs down her wrist.",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "authored"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：枪已经滑进酒柜底下，她转身走出半步」",
+"physical_action_design": "「Graziana 用鞋尖把地板上的手枪踢到酒柜底下，转身两步走向墙根。Graziana 把右手的手枪交到左手，枪口朝下，两步扑跪到墙根，右掌按在 Alessandro 肋下的伤口上，血从她指缝里渗出来、顺着手腕往下走。」一次完成并停在「收在动作中：枪已经滑进酒柜底下，她转身走出半步」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-GRAZIANA",
+"patient_id": "",
+"state_delta_dimensions": [
+"CONTACT",
+"POSITION",
+"POSTURE"
+],
+"state_delta_evidence": {
+"CONTACT": {
+"entry": "动作进行中：她的鞋尖还压在枪身上往里送",
+"exit": "收在动作中：枪已经滑进酒柜底下，她转身走出半步"
+},
+"POSITION": {
+"entry": "动作进行中：她的鞋尖还压在枪身上往里送",
+"exit": "收在动作中：枪已经滑进酒柜底下，她转身走出半步"
+},
+"POSTURE": {
+"entry": "动作进行中：她的鞋尖还压在枪身上往里送",
+"exit": "收在动作中：枪已经滑进酒柜底下，她转身走出半步"
+}
+},
+"performance_business_en": "Graziana kicks the pistol on the floor under the liquor cabinet with the toe of her shoe, turns and takes two steps toward the base of the wall, transfers the p",
+"performance_business_family": null
+},
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，被推到长桌边",
+"posture": "standing",
+"where_en": "Standing at the foot of the table, pushed against the edge of the long table."
+},
+"CHAR-ALESSANDRO": {
+"where": "撞墙滑坐",
+"posture": "seated",
+"where_en": "Slumped against the wall, sliding down into a seated position."
+}
+},
+"posture_changes": {},
+"props": [
+{
+"prop_id": "PROP-HANDOFF-GUN",
+"name": "handoff_gun",
+"what_en": "A black semiautomatic handgun with wear on its body.",
+"name_en": "black semiautomatic handgun with wear on its body",
+"start": {
+"place": "地板",
+"place_en": "On the floor."
+},
+"end": {
+"place": "酒柜底下",
+"place_en": "Beneath the liquor cabinet."
+}
+},
+{
+"prop_id": "PROP-GRAZ-GUN",
+"name": "graz_gun",
+"what_en": "A compact black handgun.",
+"name_en": "compact black handgun",
+"start": {
+"holder": "CHAR-GRAZIANA",
+"hand": "right"
+},
+"end": {
+"holder": "CHAR-GRAZIANA",
+"hand": "right"
+}
+}
+],
+"held": [],
+"entry": "她的鞋尖还压在枪身上往里送",
+"entry_en": "She is still pressing the toe of her shoe against the gun and pushing it farther inward.",
+"exit": "枪已经滑进酒柜底下，她转身走出半步",
+"exit_en": "The gun has already slid beneath the liquor cabinet, and she is turning and taking half a step away.",
+"answers": "回他那句\"你死在这间屋里\"",
+"state": {
+"start": {
+"people": {
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，被推到长桌边",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-ALESSANDRO"
+}
+},
+"CHAR-ALESSANDRO": {
+"where": "撞墙滑坐",
+"posture": "seated",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GRAZIANA"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"holder": "CHAR-GRAZIANA",
+"hand": "right"
+},
+"PROP-CRUSHER-GUN": {
+"place": "长桌面"
+},
+"PROP-HANDOFF-GUN": {
+"place": "地板"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.左小腿",
+"Graziana.腰带",
+"长桌中央"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"end": {
+"people": {
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，被推到长桌边",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-ALESSANDRO"
+}
+},
+"CHAR-ALESSANDRO": {
+"where": "撞墙滑坐",
+"posture": "seated",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GRAZIANA"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"holder": "CHAR-GRAZIANA",
+"hand": "right"
+},
+"PROP-CRUSHER-GUN": {
+"place": "长桌面"
+},
+"PROP-HANDOFF-GUN": {
+"place": "酒柜底下"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.左小腿",
+"Graziana.腰带",
+"地板",
+"长桌中央"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"start_en": [
+"Graziana Nero is Standing at the foot of the table, pushed against the edge of the long table, head and shoulders turned three-quarter toward Alessandro Bruciere, eyes on Alessandro Bruciere, not looking at the camera",
+"Alessandro Bruciere is Slumped against the wall, sliding down into a seated position, head and shoulders turned three-quarter toward Graziana Nero, eyes on Graziana Nero, not looking at the camera",
+"the slender throwing knife has a ruby clasp set into its handle and a narrow blade is On the back of Gunnar's right hand",
+"Graziana Nero's right hand holds the compact black handgun",
+"the black semiautomatic handgun with black tape wrapped around its grip is On the long tabletop",
+"the black semiautomatic handgun with wear on its body is On the floor",
+"the at the meeting room door, with the door panel facing inward is open",
+"nothing at all is On Graziana's left calf (it is empty)",
+"nothing at all is On Graziana's belt (it is empty)",
+"nothing at all is In the middle of the long table (it is empty)"
+],
+"start_zh": [
+"Graziana Nero站在桌尾，被推到长桌边，侧身朝向Alessandro Bruciere，视线落在Alessandro Bruciere，不看镜头",
+"Alessandro Bruciere撞墙滑坐，侧身朝向Graziana Nero，视线落在Graziana Nero，不看镜头",
+"knife在Gunnar.右手背",
+"graz_gun在Graziana Nero右手里",
+"crusher_gun在长桌面",
+"handoff_gun在地板",
+"会议室的门，门板朝里开着",
+"Graziana.左小腿空着，什么都没有",
+"Graziana.腰带空着，什么都没有",
+"长桌中央空着，什么都没有"
+],
+"end_changes_en": [
+"the black semiautomatic handgun with wear on its body ends beneath the liquor cabinet"
+],
+"holds_en": [
+"the at the meeting room door, with the door panel facing inward stays open for the whole clip"
+]
+},
+"start_frame_source": "LEDGER_KEYFRAME"
+},
+"dialogue": "Graziana Nero：Not tonight. Not in my house.",
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Graziana Nero",
+"primary_actor_id": "CHAR-GRAZIANA",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "Graziana Nero",
+"dialogue_speaker_id": "CHAR-GRAZIANA",
+"dialogue_listener": "Alessandro Bruciere",
+"dialogue_listener_id": "CHAR-ALESSANDRO",
+"lip_owner_id": "CHAR-GRAZIANA",
+"entity_states": {
+"CHAR-GRAZIANA": "Graziana 把右手的手枪交到左手，枪口朝下，两步扑跪到墙根，右掌按在 Alessandro 肋下的伤口上，血从她指缝里渗出来、顺着手腕往下走。",
+"CHAR-ALESSANDRO": "Alessandro Bruciere在靠墙的酒柜旁"
+},
+"entity_presence": {
+"CHAR-GRAZIANA": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-ALESSANDRO": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Graziana 用鞋尖把地板上的手枪踢到酒柜底下，转身两步走向墙根。Graziana 把右手的手枪交到左手，枪口朝下，两步扑跪到墙根，右掌按在 Alessandro 肋下的伤口上，血从她指缝里渗出来、顺着手腕往下走。」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 4,
+"expression_arc": "动作进行中：她的鞋尖还压在枪身上往里送→收在动作中：枪已经滑进酒柜底下，她转身走出半步",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Graziana 用鞋尖把地板上的手枪踢到酒柜底下，转身两步走向墙根。Graziana 把右手的手枪交到左手，枪口朝下，两步扑跪到墙根，右掌按在 Alessandro 肋下的伤口上，血从她指缝里渗出来、顺着手腕往下走。」只发生一次可见反应，随后保持「收在动作中：枪已经滑进酒柜底下，她转身走出半步」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Graziana Nero": {
+"expression_arc": "动作进行中：她的鞋尖还压在枪身上往里送→收在动作中：枪已经滑进酒柜底下，她转身走出半步",
+"continuous_micro_action": "呼吸连续；Graziana Nero的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Graziana 用鞋尖把地板上的手枪踢到酒柜底下，转身两步走向墙根。Graziana 把右手的手枪交到左手，枪口朝下，两步扑跪到墙根，右掌按在 Alessandro 肋下的伤口上，血从她指缝里渗出来、顺着手腕往下走。」发生一次可见反应，随后保持「Graziana 把右手的手枪交到左手，枪口朝下，两步扑跪到墙根，右掌按在 Alessandro 肋下的伤口上，血从她指缝里渗出来、顺着手腕往下走。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Graziana 把右手的手枪交到左手，枪口朝下，两步扑跪到墙根，右掌按在 Alessandro 肋下的伤口上，血从她指缝里渗出来、顺着手腕往下走。」，不复位不重演",
+"state_authority": "Graziana 把右手的手枪交到左手，枪口朝下，两步扑跪到墙根，右掌按在 Alessandro 肋下的伤口上，血从她指缝里渗出来、顺着手腕往下走。"
+},
+"Alessandro Bruciere": {
+"expression_arc": "动作进行中：她的鞋尖还压在枪身上往里送→收在动作中：枪已经滑进酒柜底下，她转身走出半步",
+"continuous_micro_action": "呼吸连续；Alessandro Bruciere的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Graziana 用鞋尖把地板上的手枪踢到酒柜底下，转身两步走向墙根。Graziana 把右手的手枪交到左手，枪口朝下，两步扑跪到墙根，右掌按在 Alessandro 肋下的伤口上，血从她指缝里渗出来、顺着手腕往下走。」发生一次可见反应，随后保持「Alessandro Bruciere在靠墙的酒柜旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Alessandro Bruciere在靠墙的酒柜旁」，不复位不重演",
+"state_authority": "Alessandro Bruciere在靠墙的酒柜旁"
+}
+}
+},
+"camera": "MEDIUM／MEDIUM，固定机位；机位 ANGLE-CLUB-CONFERENCE-11，轴线 AXIS-CLUB-CONFERENCE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-11"
+}
+},
+{
+"shot_id": "E02-S01-12",
+"scene_id": "E02-S01",
+"axis": "长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾",
+"entry_state": "动作进行中：她的膝盖正在往下落，左手持枪朝下，右手已经伸出去",
+"duration_seconds": 2.5,
+"prompt_spec": {
+"space": {
+"global": "EGSM-NALU-YEWUJIANG-BASE",
+"location": "LOC-CLUB-CONFERENCE",
+"subspace": "SUBSPACE-E02-S01-12"
+},
+"cast": [
+{
+"character": "Alessandro Bruciere",
+"character_id": "CHAR-ALESSANDRO",
+"screen_slot": "SLOT_1",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "FRONT_FACE_VISIBLE",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+},
+{
+"character": "Graziana Nero",
+"character_id": "CHAR-GRAZIANA",
+"screen_slot": "SLOT_2",
+"depth_plane": "PRIMARY_ACTION_PLANE",
+"face_visibility": "BACK_AND_SHOULDERS_ONLY",
+"identity_card_required": true,
+"entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+],
+"action": {
+"t0_seconds": 35.0,
+"t1_seconds": 39.0,
+"start_state": "动作进行中：她的膝盖正在往下落，左手持枪朝下，右手已经伸出去",
+"primary_action": "Alessandro Bruciere对Graziana Nero说出「Ti amo, cuore mio.」",
+"completion_state": "收在动作中：她的右掌压着他肋下，血仍从指缝渗出；Alessandro 的胸口又微弱起伏一次，眼睛半睁",
+"contact_point": "",
+"interaction_mode": "NONE",
+"motion_direction": "沿已声明轴线「长桌从门口一直到桌尾，冈纳在桌首，格拉齐亚娜在桌尾」（AXIS-CLUB-CONFERENCE-SOUTH-NORTH）单一方向由「动作进行中：她的膝盖正在往下落，左手持枪朝下，右手已经伸出去」到「收在动作中：她的右掌压着他肋下，血仍从指缝渗出；Alessandro 的胸口又微弱起伏一次，眼睛半睁」，不反向复位",
+"physical_causality": "由Alessandro Bruciere的这一句/这一动作引出",
+"freeze_or_speed_ramp_forbidden": true,
+"performance": {
+"emotion": "冷",
+"emotion_basis": "default",
+"source": "writer",
+"body_action": "Alessandro Brucierebarely audible，to Graziana",
+"delivery": "气声：轻得几乎听不见，每个词之间隔着一口气，barely audible，to Graziana",
+"delivery_en": "a hushed, breathy whisper, quick and urgent, barely voiced; speaks so softly as to be barely audible, taking a breath between every word, landing the stress on \"cuore\"",
+"authored": {
+"want": "让她听见，也让观众知道他还在",
+"hide": "他喘不上气，只能把话挤出来",
+"leak": "说之前他先笑了一下，笑到一半变成咳",
+"crack": "说到中间那个词气断了半拍",
+"visible": "他的眼皮往下坠，手指在她手背上抬了一下",
+"end": "眼睛合了一半，嘴角那点笑还在",
+"listener": "她按着伤口的手往下压得更重，肩膀僵住",
+"voice": "气声：轻得几乎听不见，每个词之间隔着一口气",
+"stress": "cuore"
+},
+"authored_en": {
+"want": "He tries to keep her attention on him and show that he is still conscious.",
+"hide": "He struggles to draw breath and forces air through his mouth.",
+"leak": "He starts to smile, then coughs before the smile is complete.",
+"crack": "His breath stops for half a beat.",
+"visible": "His eyelids droop, and his fingers lift briefly against the back of her hand.",
+"end": "His eyes are half closed, and a slight smile remains at the corner of his mouth."
+},
+"arc": {
+"entry": "站在她椅子后面",
+"exit": "扑出去→躺在墙根下"
+},
+"arc_en": {
+"entry": "He stands behind her chair.",
+"exit": "He lunges forward, then lies at the base of the wall."
+},
+"timeline": {
+"schema": "nalu.performance_timeline.v1",
+"source": "writer",
+"emotion": "冷",
+"stage": 0,
+"curve": "arc_entry",
+"trigger_word": "cuore",
+"trigger_source": "mark",
+"disfluency": null,
+"beats": [
+{
+"from": 0.0,
+"to": 0.38,
+"kind": "ENTRY",
+"zh": "站在她椅子后面",
+"en": "He stands behind her chair."
+},
+{
+"from": 0.38,
+"to": 0.75,
+"kind": "CHANGE",
+"trigger_word": "cuore",
+"trigger_at": 0.38,
+"zh": "到「cuore」时：说之前他先笑了一下，笑到一半变成咳；说到中间那个词气断了半拍",
+"en": "He starts to smile, then coughs before the smile is complete.; then His breath stops for half a beat."
+},
+{
+"from": 0.75,
+"to": 1.0,
+"kind": "EXIT",
+"zh": "收尾定格：眼睛合了一半，嘴角那点笑还在",
+"en": "His eyes are half closed, and a slight smile remains at the corner of his mouth."
+}
+]
+},
+"vocal_texture": {
+"tag": "气声",
+"level": "OK",
+"delivery_en": "a hushed, breathy whisper, quick and urgent, barely voiced",
+"action_en": "leaning in close to whisper, eyes darting aside to check that no one is listening"
+},
+"stress": {
+"word": "cuore",
+"source": "writer_mark",
+"in_delivery_en": true
+}
+},
+"listener_reaction_en": "Graziana Nero presses her hand harder against the wound and stiffens her shoulders.",
+"listener_reaction_by": [
+"CHAR-GRAZIANA"
+],
+"business_en": "Alessandro Bruciere says the line to Graziana Nero",
+"field_sources": {
+"motion_direction": "fallback",
+"physical_causality": "authored",
+"microexpression_design": "fallback",
+"physical_action_design": "fallback",
+"contact_point": "fallback"
+},
+"microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：她的右掌压着他肋下，血仍从指缝渗出；Alessandro 的胸口又微弱起伏一次，眼睛半睁」",
+"physical_action_design": "「Alessandro Bruciere对Graziana Nero说出「Ti amo, cuore mio.」」一次完成并停在「收在动作中：她的右掌压着他肋下，血仍从指缝渗出；Alessandro 的胸口又微弱起伏一次，眼睛半睁」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+"action_kind": "NON_COMBAT",
+"subject_id": "CHAR-ALESSANDRO",
+"patient_id": "",
+"state_delta_dimensions": [
+"POSTURE"
+],
+"state_delta_evidence": {
+"POSTURE": {
+"entry": "动作进行中：她的膝盖正在往下落，左手持枪朝下，右手已经伸出去",
+"exit": "收在动作中：她的右掌压着他肋下，血仍从指缝渗出；Alessandro 的胸口又微弱起伏一次，眼睛半睁"
+}
+},
+"performance_business_en": "Alessandro Bruciere says the line to Graziana Nero",
+"performance_business_family": null
+},
+"continuity": {
+"schema": "nalu.continuity.v1",
+"scene_id": "E02-S01",
+"people": {
+"CHAR-ALESSANDRO": {
+"where": "撞墙滑坐",
+"posture": "seated",
+"where_en": "Slumped against the wall, sliding down into a seated position."
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，被推到长桌边",
+"posture": "standing",
+"where_en": "Standing at the foot of the table, pushed against the edge of the long table."
+}
+},
+"posture_changes": {
+"CHAR-GRAZIANA": {
+"from": "standing",
+"to": "kneeling"
+}
+},
+"props": [
+{
+"prop_id": "PROP-GRAZ-GUN",
+"name": "graz_gun",
+"what_en": "A compact black handgun.",
+"name_en": "compact black handgun",
+"start": {
+"holder": "CHAR-GRAZIANA",
+"hand": "right"
+},
+"end": {
+"holder": "CHAR-GRAZIANA",
+"hand": "left"
+}
+}
+],
+"held": [],
+"entry": "她的膝盖正在往下落，左手持枪朝下，右手已经伸出去",
+"entry_en": "Her knees are dropping, her left hand is holding the pistol pointed down, and her right hand is already reaching out.",
+"exit": "她的右掌压着他肋下，血仍从指缝渗出；Alessandro 的胸口又微弱起伏一次，眼睛半睁",
+"exit_en": "Her right palm is pressing below Alessandro's ribs, blood is still seeping between her fingers, and Alessandro's chest rises and falls faintly once more while his eyes remain half-open.",
+"answers": "她按住的这个伤口",
+"state": {
+"start": {
+"people": {
+"CHAR-ALESSANDRO": {
+"where": "撞墙滑坐",
+"posture": "seated",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GRAZIANA"
+}
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，被推到长桌边",
+"posture": "standing",
+"gaze": {
+"kind": "person",
+"id": "CHAR-ALESSANDRO"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"holder": "CHAR-GRAZIANA",
+"hand": "right"
+},
+"PROP-CRUSHER-GUN": {
+"place": "长桌面"
+},
+"PROP-HANDOFF-GUN": {
+"place": "酒柜底下"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.左小腿",
+"Graziana.腰带",
+"地板",
+"长桌中央"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"end": {
+"people": {
+"CHAR-ALESSANDRO": {
+"where": "撞墙滑坐",
+"posture": "seated",
+"gaze": {
+"kind": "person",
+"id": "CHAR-GRAZIANA"
+}
+},
+"CHAR-GRAZIANA": {
+"where": "站在桌尾，被推到长桌边",
+"posture": "kneeling",
+"gaze": {
+"kind": "person",
+"id": "CHAR-ALESSANDRO"
+}
+}
+},
+"props": {
+"PROP-KNIFE": {
+"place": "Gunnar.右手背"
+},
+"PROP-GRAZ-GUN": {
+"holder": "CHAR-GRAZIANA",
+"hand": "left"
+},
+"PROP-CRUSHER-GUN": {
+"place": "长桌面"
+},
+"PROP-HANDOFF-GUN": {
+"place": "酒柜底下"
+}
+},
+"set": {
+"门": "open"
+},
+"empty_places": [
+"Graziana.左小腿",
+"Graziana.腰带",
+"地板",
+"长桌中央"
+],
+"set_desc": {
+"门": "会议室的门，门板朝里"
+}
+},
+"start_en": [
+"Alessandro Bruciere is Slumped against the wall, sliding down into a seated position, head and shoulders turned three-quarter toward Graziana Nero, eyes on Graziana Nero, not looking at the camera",
+"Graziana Nero is Standing at the foot of the table, pushed against the edge of the long table, head and shoulders turned three-quarter toward Alessandro Bruciere, eyes on Alessandro Bruciere, not looking at the camera",
+"the slender throwing knife has a ruby clasp set into its handle and a narrow blade is On the back of Gunnar's right hand",
+"Graziana Nero's right hand holds the compact black handgun",
+"the black semiautomatic handgun with black tape wrapped around its grip is On the long tabletop",
+"the black semiautomatic handgun with wear on its body is Beneath the liquor cabinet",
+"the at the meeting room door, with the door panel facing inward is open",
+"nothing at all is On Graziana's left calf (it is empty)",
+"nothing at all is On Graziana's belt (it is empty)",
+"nothing at all is On the floor (it is empty)",
+"nothing at all is In the middle of the long table (it is empty)"
+],
+"start_zh": [
+"Alessandro Bruciere撞墙滑坐，侧身朝向Graziana Nero，视线落在Graziana Nero，不看镜头",
+"Graziana Nero站在桌尾，被推到长桌边，侧身朝向Alessandro Bruciere，视线落在Alessandro Bruciere，不看镜头",
+"knife在Gunnar.右手背",
+"graz_gun在Graziana Nero右手里",
+"crusher_gun在长桌面",
+"handoff_gun在酒柜底下",
+"会议室的门，门板朝里开着",
+"Graziana.左小腿空着，什么都没有",
+"Graziana.腰带空着，什么都没有",
+"地板空着，什么都没有",
+"长桌中央空着，什么都没有"
+],
+"end_changes_en": [
+"the compact black handgun ends in Graziana Nero's left hand"
+],
+"holds_en": [
+"the at the meeting room door, with the door panel facing inward stays open for the whole clip"
+]
+},
+"start_frame_source": "LEDGER_KEYFRAME"
+},
+"dialogue": "Alessandro Bruciere：Ti amo, cuore mio.",
+"role_semantic_disambiguation": {
+"status": "PASS",
+"primary_actor": "Alessandro Bruciere",
+"primary_actor_id": "CHAR-ALESSANDRO",
+"primary_actor_kind": "CHARACTER",
+"dialogue_speaker": "Alessandro Bruciere",
+"dialogue_speaker_id": "CHAR-ALESSANDRO",
+"dialogue_listener": "Graziana Nero",
+"dialogue_listener_id": "CHAR-GRAZIANA",
+"lip_owner_id": "CHAR-ALESSANDRO",
+"entity_states": {
+"CHAR-ALESSANDRO": "Alessandro Bruciere在墙上的挂钟旁",
+"CHAR-GRAZIANA": "Graziana Nero她按着伤口的手往下压得更重，肩膀僵住。"
+},
+"entity_presence": {
+"CHAR-ALESSANDRO": "VISIBLE_AND_IDENTITY_LOCKED",
+"CHAR-GRAZIANA": "VISIBLE_AND_IDENTITY_LOCKED"
+}
+},
+"performance": {
+"psychological_state": "只处理当前一拍「Alessandro Bruciere对Graziana Nero说出「Ti amo, cuore mio.」」，不预演后续情节",
+"emotion": "克制而有明确因果落点",
+"emotion_intensity": 3,
+"expression_arc": "动作进行中：她的膝盖正在往下落，左手持枪朝下，右手已经伸出去→收在动作中：她的右掌压着他肋下，血仍从指缝渗出；Alessandro 的胸口又微弱起伏一次，眼睛半睁",
+"continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+"event_reaction": "对「Alessandro Bruciere对Graziana Nero说出「Ti amo, cuore mio.」」只发生一次可见反应，随后保持「收在动作中：她的右掌压着他肋下，血仍从指缝渗出；Alessandro 的胸口又微弱起伏一次，眼睛半睁」",
+"body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+"actor_performance": {
+"Alessandro Bruciere": {
+"expression_arc": "动作进行中：她的膝盖正在往下落，左手持枪朝下，右手已经伸出去→收在动作中：她的右掌压着他肋下，血仍从指缝渗出；Alessandro 的胸口又微弱起伏一次，眼睛半睁",
+"continuous_micro_action": "呼吸连续；Alessandro Bruciere的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Alessandro Bruciere对Graziana Nero说出「Ti amo, cuore mio.」」发生一次可见反应，随后保持「Alessandro Bruciere在墙上的挂钟旁」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Alessandro Bruciere在墙上的挂钟旁」，不复位不重演",
+"state_authority": "Alessandro Bruciere在墙上的挂钟旁"
+},
+"Graziana Nero": {
+"expression_arc": "动作进行中：她的膝盖正在往下落，左手持枪朝下，右手已经伸出去→收在动作中：她的右掌压着他肋下，血仍从指缝渗出；Alessandro 的胸口又微弱起伏一次，眼睛半睁",
+"continuous_micro_action": "呼吸连续；Graziana Nero的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+"event_reaction": "只对「Alessandro Bruciere对Graziana Nero说出「Ti amo, cuore mio.」」发生一次可见反应，随后保持「Graziana Nero她按着伤口的手往下压得更重，肩膀僵住。」",
+"body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「Graziana Nero她按着伤口的手往下压得更重，肩膀僵住。」，不复位不重演",
+"state_authority": "Graziana Nero她按着伤口的手往下压得更重，肩膀僵住。"
+}
+}
+},
+"camera": "MEDIUM_CLOSE_UP／MEDIUM_CLOSE_UP，固定机位，过肩Graziana Nero；机位 ANGLE-CLUB-CONFERENCE-12，轴线 AXIS-CLUB-CONFERENCE-SOUTH-NORTH，子空间 SUBSPACE-E02-S01-12"
+}
+}
+]
+}

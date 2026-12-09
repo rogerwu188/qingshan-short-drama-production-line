@@ -148,10 +148,12 @@ class Prompt(unittest.TestCase):
         self.assertRegex(production, r"(?i)torch")  # the header prop that opened every A clip on torches
         for row in [r for r in rows() if r.get(hc.EXCHANGE_FIELD)]:
             text, receipt = self.render(short(row["shot_ids"]))
-            self.assertLessEqual(len(text), hc.EXCHANGE_PROMPT_MAX, row["shot_ids"])
+            # ACTION_COVERAGE_V1: the cap grows by the coverage camera words only
+            self.assertLessEqual(len(text), hc.EXCHANGE_PROMPT_MAX + hc.COVERAGE_CAMERA_MAX_EXTRA, row["shot_ids"])
             self.assertEqual(receipt["scene_chunk_coverage"]["status"], "PASS")
             parts = text.split("\n")
-            self.assertTrue(parts[1].startswith("One continuous 4-second shot starting on <Picture 1>, handheld"))
+            self.assertTrue(parts[1].startswith("One continuous 4-second shot starting on <Picture 1>."))
+            self.assertIn("Medium-wide two-shot, ", parts[1])  # ACTION_COVERAGE_V1: both fighters in one frame
             self.assertTrue(parts[-2].startswith("Setting: "))
             self.assertEqual(parts[-1], hc.EXCHANGE_SOUND)
             self.assertIn("impact sound effects synced to each contact", parts[-1])
@@ -172,15 +174,15 @@ class Prompt(unittest.TestCase):
         first = text.split("\n")[0]
         self.assertTrue(first.startswith("Lu Jingye chops downward from the step; Su Changjin opens the fan"))
         self.assertIn("sparks", first)
-        su = next(line for line in text.split("\n") if line.startswith("Su Changjin (face from <Picture 2>)"))
+        su = next(line for line in text.split("\n") if line.startswith("Su Changjin (face from <Picture 2>"))
         self.assertIn("ghost mask worn over the face the whole time", su)
         self.assertIn("no second mask", su)  # the default sheet still carries the mask at the waist
         self.assertIn("folding fan, fully open, in the right hand", su)
-        lu = next(line for line in text.split("\n") if line.startswith("Lu Jingye (face from <Picture 3>)"))
+        lu = next(line for line in text.split("\n") if line.startswith("Lu Jingye (face from <Picture 3>"))
         self.assertIn("narrow straight sword in the right hand", lu)
         self.assertEqual(receipt["movement_exchange"]["masked"], [SU])
         b1 = (FIX / "AB_B1_strike.txt").read_text(encoding="utf-8")
-        self.assertLess(abs(len(text) - len(b1)), 300)
+        self.assertLess(abs(len(text) - len(b1)), 300 + hc.COVERAGE_CAMERA_MAX_EXTRA)  # + the coverage camera words
 
     def test_parry_keeps_the_fan_closed_and_the_sword_at_the_waist_before_the_draw(self):
         text, _ = self.render(["04"])

@@ -6952,6 +6952,10 @@ def s5_finish_q1(ctx: Ctx, res: StageResult) -> StageResult:
     Split out of stage_s5 so the D-46 no-POST path reaches it without passing through the paid
     submit and its harvest.  First the monologue keyframe reuse copies (CAMERA_GRAMMAR_V1, free).
     """
+    # ACTION_COVERAGE_V1 location lock (owner 2026-12-09, Mac line L03 E02): the people-free location still is made
+    # as soon as the scene's keyframes exist -- before the storyboard review and Q1, whose REVIEW_REQUIRED / FAIL
+    # returns used to skip it (the tail call below then finds nothing left to do)
+    res.details["scene_location_stills_early"] = s5_scene_location_stills(ctx, res)
     # PRE_VIDEO_STORYBOARD_REVIEW_V1 (1205 E18): one VLM read of the keyframes + cheap image repairs, before Q1
     res.details["storyboard_review"] = s5_storyboard_review(ctx, res)
     reused = materialise_monologue_reuse_keyframes(ctx)
@@ -7016,7 +7020,7 @@ def s5_storyboard_review(ctx: Ctx, res: StageResult) -> dict[str, Any]:
         return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
 
 
-def s5_scene_location_stills(ctx: Ctx, res: StageResult) -> dict[str, Any]:
+def s5_scene_location_stills(ctx: Ctx, res: StageResult, sid: str = "S5") -> dict[str, Any]:
     """One image-to-image "this place, every person removed" still per scene location that has no LOCKED plate
     (scene_location_still.py), so every H3 unit carries its scene's place as a background-only reference
     (scene_location_lock.location_reference_for_unit).  ~1.2 credits per location (HopsAPI gpt-image-2 planning
@@ -7035,18 +7039,52 @@ def s5_scene_location_stills(ctx: Ctx, res: StageResult) -> dict[str, Any]:
         res.steps.append(plan_step)
         planned_rows = (qa_json(plan_step) or {}).get("rows") or []
         if not planned_rows:
-            return {"status": "NONE_NEEDED", "angle_plates": s5_scene_angle_plates(ctx, res, tool, common)}
+            return {"status": "NONE_NEEDED", "angle_plates": s5_scene_angle_plates(ctx, res, tool, common, sid)}
+        if image_provider_info()["provider"] != "hopsapi":
+            # Mac line L03 E02 (2026-12-09): an unpaid S5 rerun resolved the provider without the key in its
+            # environment ("giggle") and recorded SKIPPED -- the still was never made and every unit invented its
+            # own room.  The fleet key the image path uses elsewhere is loaded first; an unpaid run only defers.
+            _load_fleet_hopsapi_key()
         if image_provider_info()["provider"] != "hopsapi":
             return {"status": "SKIPPED_PROVIDER_NOT_HOPSAPI", "locations": [r["location_id"] for r in planned_rows]}
+        if not getattr(ctx, "paid_enabled", True):
+            return {"status": "DEFERRED_UNPAID_RUN", "locations": [r["location_id"] for r in planned_rows],
+                    "note": "made by the next paid S5 / S6 run (s6_ensure_scene_location_stills)"}
         planned = image_batch_credits(ctx, len(planned_rows))
-        status, step = ctx.paid_step([VENV, tool, "generate", *common], name="s5_scene_location_stills", sid="S5",
+        status, step = ctx.paid_step([VENV, tool, "generate", *common], name="s5_scene_location_stills", sid=sid,
                                      planned_credits=planned, dry_argv=[VENV, tool, "plan", *common],
                                      note="one image-to-image location still per scene place (no people)")
         res.steps.append(step)
         return {"status": status, "planned_credits": planned,
                 "locations": [r["location_id"] for r in planned_rows], "result": qa_json(step) if status == PASS else None,
-                "angle_plates": s5_scene_angle_plates(ctx, res, tool, common) if status == PASS else None}
+                "angle_plates": s5_scene_angle_plates(ctx, res, tool, common, sid) if status == PASS else None}
     except Exception as exc:  # noqa: BLE001 - never blocks S5
+        return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+
+
+def _load_fleet_hopsapi_key() -> None:
+    """HOPSAPI_API_KEY from the fleet key store when the environment has none (as the S4 host-voice upload does)."""
+    if os.environ.get("HOPSAPI_API_KEY"):
+        return
+    try:
+        import fleet_sync  # noqa: PLC0415
+        key = fleet_sync.hopsapi_key(ENGINE, RUNTIME)
+        if key:
+            os.environ["HOPSAPI_API_KEY"] = key
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def s6_ensure_scene_location_stills(ctx: Ctx) -> dict[str, Any]:
+    """ACTION_COVERAGE_V1 location lock: a scene place still without its people-free still when S6 starts (S5 passed
+    on an unpaid rerun, or Q1 returned before the still) gets it here, before the first wave compiles -- every wave's
+    compile then puts the still on its units (build_nalu_preproduction._locked_scene_plate).  Free when nothing is
+    missing (one plan call); ~1.7 credits per missing location; never blocks S6."""
+    try:
+        holder = StageResult(PASS)
+        out = s5_scene_location_stills(ctx, holder, sid="S6")
+        return {**out, "steps": [str(st.get("name")) for st in holder.steps if isinstance(st, dict)]}
+    except Exception as exc:  # noqa: BLE001
         return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
 
 
@@ -7059,7 +7097,7 @@ def episode_h3_unit_model(ctx: Any) -> str:
         return "LINE_UNIT"
 
 
-def s5_scene_angle_plates(ctx: Ctx, res: StageResult, tool: Path, common: list[Any]) -> dict[str, Any]:
+def s5_scene_angle_plates(ctx: Ctx, res: StageResult, tool: Path, common: list[Any], sid: str = "S5") -> dict[str, Any]:
     """SCENE_CHUNK episodes: 2 consistency-checked angle plates per location (scene_location_still.py ``angles``;
     ~0.3 credit an image + ~0.15 a check), so a chunk's shots name "the same room as <Picture n>" for each
     direction they look.  Never blocks S5: a missing plate leaves the chunk on the master plate."""
@@ -7071,7 +7109,7 @@ def s5_scene_angle_plates(ctx: Ctx, res: StageResult, tool: Path, common: list[A
     if not rows:
         return {"status": "NONE_NEEDED"}
     planned = image_batch_credits(ctx, len(rows)) + 1
-    status, step = ctx.paid_step([VENV, tool, "angles", *common], name="s5_scene_angle_plates", sid="S5",
+    status, step = ctx.paid_step([VENV, tool, "angles", *common], name="s5_scene_angle_plates", sid=sid,
                                  planned_credits=planned, dry_argv=[VENV, tool, "angles-plan", *common],
                                  note="SCENE_CHUNK angle plates: edits of the empty master + a same-room check")
     res.steps.append(step)
@@ -11298,6 +11336,9 @@ def stage_s6(ctx: Ctx) -> StageResult:
     # E01-VU-006 as a list head with a new fingerprint and the durable store let a second
     # paid POST through (2026-09-13 02:52Z, task 5f73dc87, ~200 credits wasted).  A wave
     # keeps exactly its recorded unit list until every one of its videos is on disk.
+    stills = s6_ensure_scene_location_stills(ctx)
+    if stills.get("status") not in (None, "NONE_NEEDED", "NOT_APPLICABLE"):
+        ctx.say(f"-- S6: scene location stills {stills.get('status')} {','.join(stills.get('locations') or [])}")
     wave_state_path = p.preprod_reports / f"{ctx.episode}_S6_WAVE_STATE.json"
     wave_state = read_json(wave_state_path, {}) or {"schema": "nalu.s6_wave_state.v1", "waves": []}
     released = release_unposted_waves(ctx, wave_state)
