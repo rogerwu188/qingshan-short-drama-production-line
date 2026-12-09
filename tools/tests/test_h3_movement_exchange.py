@@ -298,7 +298,13 @@ class L03FaceCapAndMoves(unittest.TestCase):
         for sid in ("E02-S01-05", "E02-S01-08"):
             self.assertNotIn("门外", self.where(sid, "CHAR-CRUSHER"), sid)
         self.assertNotIn("门外", self.where("E02-S01-09", "CHAR-CRUSHER"))
-        self.assertIn("长桌", self.where("E02-S01-09", "CHAR-CRUSHER"))
+        # S01-09 is Gunnar's line "You die in this room, princess." -- its 听= note has Graziana react, so she is the
+        # listener; Crusher (the old "first present person" fallback) is no longer framed (Mac line L01 E02 fix)
+        nine = next(s for s in self.shots if s["shot_id"] == "E02-S01-09")
+        self.assertEqual((nine["prompt_spec"].get("role_semantic_disambiguation") or {}).get("dialogue_listener_id"),
+                         "CHAR-GRAZIANA")
+        if self.where("E02-S01-09", "CHAR-CRUSHER"):
+            self.assertIn("长桌", self.where("E02-S01-09", "CHAR-CRUSHER"))
         self.assertIn("椅背后", self.where("E02-S01-07", "CHAR-ALESSANDRO"))  # the slide happens in this shot
         for sid in ("E02-S01-11", "E02-S01-12"):
             self.assertNotIn("椅背后", self.where(sid, "CHAR-ALESSANDRO"), sid)

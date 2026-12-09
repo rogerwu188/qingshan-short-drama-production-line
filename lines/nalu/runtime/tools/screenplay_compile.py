@@ -1928,7 +1928,8 @@ def _offscreen(paren: str) -> bool:
 
 
 def _addressee(paren: str, cast: Cast) -> str:
-    m = re.search(r"对([^，,、；;）)]+)", paren or "")
+    # 「背对三个徒弟」 is where the speaker's back is, not who the line is said to (Mac line L01 E02 2026-12-09)
+    m = re.search(r"(?<![背])对([^，,、；;）)]+)", paren or "")
     if m:
         return cast.resolve(m.group(1)) or (cast.prefix(m.group(1)) or ("", ""))[0]
     return ""
@@ -2396,7 +2397,11 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                             not in unfit] + \
                     [c for a in sh["actions"] for c in cast.mentions(a["text"]) if c not in unfit]
                 others = [c for c in present_now if c not in unfit]
-                addressee = (partners[0] if partners else
+                # the people the writer's 听= note has react hear the line (Mac line L01 E02: 「听=君离尘怔了一下…」 --
+                # the fallback "first present person" made the fled 白桃帝姬 the listener)
+                perf = sh.get("perf") if isinstance(sh.get("perf"), dict) else {}
+                hearers = [c for c in cast.mentions(_clean(perf.get("listener"))) if c not in unfit]
+                addressee = (partners[0] if partners else hearers[0] if hearers else
                              prev_speaker if prev_speaker and prev_speaker not in unfit else (others[0] if others else ""))
             # who is visible: the speaker (unless OS), whoever the actions put on screen, the reaction owners, and
             # the addressee as an over-the-shoulder listener (11-23 rule: dialogue with the listener in frame)

@@ -92,7 +92,8 @@ PROP_KEYS = {"物", "道具", "props"}
 PRESENCE_BACK_FORM = re.compile(r"(?:恢复|化回|变回)(?:成)?人形")
 PRESENCE_STATES = (
     ("transformed", re.compile(r"原形|兽形|本体|不再是人形|化形|化为|化成|化作|变成|变身|化身")),
-    ("exit", re.compile(r"离场|退场|下场|出画|离开|走远|走出画|不在场|消失")),
+    # 「已在画面左外」 / 「在画外」 (Mac line L01 E02 2026-12-09: the fled 白桃帝姬 was still the addressee of the last line)
+    ("exit", re.compile(r"离场|退场|下场|出画|离开|走远|走出画|不在场|消失|画外|画面[左右上下]?外|镜头外")),
     ("dead", re.compile(r"^死$|死了|已死|死去|身亡|断气|咽气|毙命|尸体")),
     ("carried", re.compile(r"被[^，。；;]{0,4}(?:抱|背|扛|拎|提|抬|拖|收|揣)")),
     ("present", re.compile(r"入场|回来|回到|返回|重新出现|在场")),
