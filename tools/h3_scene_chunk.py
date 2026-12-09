@@ -508,7 +508,12 @@ EXCHANGE_ENV = "NALU_H3_MOVEMENT_EXCHANGE"
 #: held bind after the first contact (the 6 s clips were half freeze), so 4 s = wind-up 0-0.5 s, contact ~1.2 s,
 #: consequence to ~3 s, ~1 s cutting handle; 5 s would only buy more freeze
 EXCHANGE_SECONDS = 4
-EXCHANGE_PROMPT_MAX = 1200
+#: owner 2026-12-09 (Mac clips): units opened on a posed stance or a look into the lens, H3's pre-motion settle -- an
+#: exchange is already moving on its first frame (the cut lands inside the motion) and nobody looks at the camera
+EXCHANGE_IN_MOTION = ("Already in motion on the very first frame: no settling, no held pose, no pause before the move; "
+                      "nobody looks at the camera.")
+#: the A/B cap (1200) plus the in-motion sentence, so it never costs the location or motion words
+EXCHANGE_PROMPT_MAX = 1200 + len(EXCHANGE_IN_MOTION) + 1
 #: an engine-split beat inside one exchange never plays shorter than the S7 minimum shot (s7_edit_invariants)
 EXCHANGE_MIN_BEAT_SECONDS = 1.2
 #: writer beat tags of a silent movement shot in a fight scene (#攻击 / #爽点:CONFRONTATION ...)
@@ -2233,7 +2238,18 @@ CONSEQUENCE_EN = {
     "thrown": "the thrown object flies a visible path and strikes its target",
     "firearm": "the muzzle flashes, the recoil kicks the arm, and the person hit jerks back",
     "firearm_aim": "the muzzle snaps onto its target and holds steady",
-    "energy": "the strike bursts from its origin and throws up dust and debris where it lands",
+    "energy": ("the strike gathers light at its origin, crosses the gap as one visible stream and throws its target "
+               "back in a burst of dust and debris where it lands"),
+    # SPELL_BLADE_KINDS_V1 (2026-12-09): each spell kind has its own path and its own target result
+    "shockwave": ("a ring of wind, dust and light spreads out from its origin and lifts everyone it reaches off their "
+                  "feet, throwing them away from it"),
+    "array": ("glowing lines draw the formation across the ground around the target stroke by stroke, it closes and "
+              "its light rises and clamps the target in place, straining and pinned"),
+    "barrier": "the blow hits the glowing barrier, the light ripples and flares at the contact and holds",
+    "beast": ("the creature's whole mass swings through a wide arc and whatever it strikes is thrown clear by the "
+              "weight of it"),
+    "transform": ("light outlines the body and the body visibly changes shape in stages into its new form, in the same "
+                  "place, without a cut"),
     "fall": "the body is driven with the force, staggers and drops",
 }
 #: a gun that is FIRED in the exchange (not only drawn, aimed or thrown): only then the muzzle-flash consequence
@@ -2256,6 +2272,28 @@ DEBRIS_EN = ((re.compile(r"火星|火花|\bsparks?\b", re.I), "sparks burst off 
              (re.compile(r"碎石|石屑|尘土|灰尘|\bdust\b", re.I), "dust and grit kick up"))
 EXCHANGE_SOUND = ("Sound: impact sound effects synced to each contact, footsteps and hard breathing; no music, no speech. "
                   "Real-time speed, no slow motion.")
+#: SPELL_BLADE_KINDS_V1: the sound clause follows the exchange's kinds (a roar, a wind, an energy hum, a steel ring),
+#: the "no music, no speech, real time" tail unchanged
+EXCHANGE_SOUND_BY_KIND = (
+    ("beast", "the creature's roar and the heavy thud of its body"),
+    ("shockwave", "a deep rushing boom and roaring wind"),
+    ("array", "a rising crystalline hum as the formation lights and a low thrum when it locks"),
+    ("barrier", "a sharp ringing crack where the blow meets the barrier"),
+    ("energy", "a charging energy hum and a crackling burst on impact"),
+    ("transform", "a low resonant hum while the body changes"),
+    ("blade", "the ring and scrape of steel on each contact"),
+)
+
+
+def exchange_sound(kinds: Iterable[str] = ()) -> str:
+    """The exchange's sound clause: :data:`EXCHANGE_SOUND`, with the first two kind-specific sounds in front of the
+    footsteps (a firearm / hand-to-hand exchange keeps the plain clause)."""
+    kinds = set(kinds or ())
+    extra = [words for kind, words in EXCHANGE_SOUND_BY_KIND if kind in kinds][:2]
+    if not extra:
+        return EXCHANGE_SOUND
+    return ("Sound: " + ", ".join(extra) + ", impact sound effects synced to each contact, footsteps and hard "
+            "breathing; no music, no speech. Real-time speed, no slow motion.")
 #: portable things that must not ride along in the setting line (a "fallen torch" there made H3 open on torches)
 _MOVABLE_EN = re.compile(r"\b(?:torch(?:es)?|candles?|bottles?|cups?|bowls?|baskets?|boxes|box|bags?|swords?|blades?|"
                          r"knives|knife|spears?|bows?|arrows?|fans?|masks?|books?|scrolls?|weapons?|fallen|dropped|"
@@ -2522,8 +2560,9 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
                                                                                            else tail)
         extras = [_sentence(background_sentence(_labels(unit, plan, background).values()))] \
             if background and not tighter else []
-        body = [head] + ([_sentence(inj)] if inj else []) + [camera] + character_lines(45 if tight else 90) + \
-            extras + [location] + [_sentence(n) for n in notes] + [EXCHANGE_SOUND]
+        body = [head] + ([_sentence(inj)] if inj else []) + [camera + " " + EXCHANGE_IN_MOTION] + \
+            character_lines(45 if tight else 90) + \
+            extras + [location] + [_sentence(n) for n in notes] + [exchange_sound(kinds)]
         return "\n".join(b for b in body if b)
 
     # over 1200 characters: the injury words go first, then the extra consequences, then the costume / setting detail,

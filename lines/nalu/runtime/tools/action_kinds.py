@@ -30,8 +30,15 @@ from pathlib import Path
 from typing import Any, Iterable
 
 POLICY_ID = "ACTION_KINDS_V1"
-KINDS = ("firearm", "thrown", "blade", "hand", "energy", "fall")
-IMPACT_KINDS = frozenset({"firearm", "thrown", "blade", "hand", "energy"})
+KINDS = ("firearm", "thrown", "blade", "hand", "beast", "array", "barrier", "shockwave", "energy", "transform", "fall")
+IMPACT_KINDS = frozenset({"firearm", "thrown", "blade", "hand", "beast", "array", "barrier", "shockwave", "energy"})
+#: the spell kinds: each has its own path (a bolt travels, a shockwave radiates, a formation draws itself around the
+#: target, a barrier takes the hit) and its own target result
+SPELL_KINDS = frozenset({"array", "barrier", "shockwave", "energy"})
+#: SPELL_BLADE_KINDS_V1 (Mac night run 2026-12-09, owner: 「看看是否能应用到枪战之外的另外两类画面」): the xianxia
+#: line (L01) needs a spell's origin -> path -> impact, a formation that draws itself and clamps its target, a beast's
+#: whole-body attack and a transformation played in stages -- not one generic "energy" sentence
+SPELL_POLICY_ID = "SPELL_BLADE_KINDS_V1"
 
 _I = re.IGNORECASE
 PATTERNS: dict[str, re.Pattern[str]] = {
@@ -58,13 +65,40 @@ PATTERNS: dict[str, re.Pattern[str]] = {
         r"\b(?:punch(?:es|ed)?|kicks?|kicked|elbows? (?:him|her)|knees? (?:him|her)|headbutts?|grapples?|wrestles?|"
         r"tackles?|chokes?|twists? (?:his|her) arm|forces? (?:him|her) (?:back|down))\b", _I),
     "energy": re.compile(
-        r"气浪|灵力|真气|内力|掌风|剑气|刀气|法术|咒印|符咒|符箓|雷光|雷电|天雷|火球|光柱|光刃|魔气|妖气|结界|冲击波|"
-        r"灵光|罡风|法印|法阵|"
-        r"\b(?:energy (?:blast|wave|bolt|beam)|spell|magic|shockwave|shock wave|lightning|fireball|qi|aura|"
-        r"beam of light|blast of)\b", _I),
+        r"灵力|真气|内力|掌风|剑气|刀气|法术|咒印|符咒|符箓|雷光|雷电|天雷|火球|光柱|光刃|魔气|妖气|"
+        r"灵光|罡风|法印|法阵|剑芒|剑罡|光束|光弧|光箭|光团|光球|火焰[^，。；]{0,4}(?:喷|冲|卷|扑)|喷火|吐火|雷霆|妖力|"
+        r"震碎|掌心[^，。；]{0,6}(?:亮|聚|凝|射|推)|施法|念咒|咒语|掐诀|结印|捏诀|祭出|"
+        r"\b(?:energy (?:blast|wave|bolt|beam)|spell|magic|lightning|fireball|qi|aura|"
+        r"beam of light|blast of|casts?|conjures?|sword qi)\b", _I),
+    # a formation drawn in light around a target (阵法, 六芒星): it draws itself stroke by stroke and clamps
+    "array": re.compile(
+        r"阵法|法阵|布阵|结阵|阵纹|阵眼|阵图|阵盘|光阵|大阵|困阵|六芒星|五芒星|八卦阵|符阵|符文[^，。；]{0,4}(?:亮|圈|环)|"
+        r"棋盘阵|困兽|"
+        r"\b(?:array|formation|hexagram|pentagram|glyph circle|magic circle|sigils?|runes? (?:circle|ring))\b", _I),
+    # a shield / dome / defence circle that TAKES a hit (蓝色防御阵, 结界)
+    "barrier": re.compile(
+        r"结界|光罩|护罩|护盾|屏障|防御阵|护体|光圈[^，。；]{0,6}(?:挡|护|托|亮)|脚下[^，。；]{0,14}(?:光圈|光环)|"
+        r"\b(?:shield|barrier|ward(?:s|ing)?|force ?field|protective (?:circle|dome))\b", _I),
+    # a blast that radiates from its origin in every direction (声波, 气浪, 咆哮, 龙卷风)
+    "shockwave": re.compile(
+        r"声波|音波|气浪|冲击波|啸声[^，。；]{0,6}(?:震|冲|撞)|咆哮[^，。；]{0,6}(?:震|冲|掀|撞)|长啸|龙卷|旋风|飓风|"
+        r"狂风[^，。；]{0,4}(?:卷|掀)|震飞|震退|震开|威压|灵压|"
+        r"\b(?:shockwave|shock wave|sonic (?:blast|wave|boom)|tornado|whirlwind|blast wave|roars? (?:out|blasts?))\b",
+        _I),
+    # a beast's whole-body attack: tail, claws, jaws, charge (the gate monster of L01 E02)
+    "beast": re.compile(
+        r"甩尾|摆尾|尾巴[^，。；]{0,4}(?:扫|甩|抽|卷|拍)|巨尾|利爪|爪子?[^，。；]{0,4}(?:拍|抓|撕|挥|按)|扑咬|咬住|獠牙|"
+        r"巨兽[^，。；]{0,6}(?:扑|撞|冲|踏|甩|扫)|魔物[^，。；]{0,6}(?:扑|撞|冲|踏|甩|扫|咬)|猛兽[^，。；]{0,4}(?:扑|撞)|"
+        r"\b(?:tail (?:sweeps?|lashes?|whips?|swipes?)|claws? (?:rakes?|swipes?|slams?)|jaws? (?:snap|clamp)|"
+        r"(?:beast|monster|creature) (?:lunges?|charges?|rams?|swipes?|lashes?|stomps?))\b", _I),
+    # one body changing into another form (化成小蛟龙), played in stages, never a cut
+    "transform": re.compile(
+        r"化成|化作|化为|化身|化形|变身|幻化|现出原形|显出原形|变回人形|恢复人形|化回|身形[^，。；]{0,4}(?:缩|涨|拉长|扭曲)|"
+        r"\b(?:transforms?|transformed|transforming|turns? into|shifts? into|morphs?|shapeshifts?)\b", _I),
     "fall": re.compile(
         r"倒[下地在向进]|往后倒|向后倒|摔[倒在下进]|跌[倒坐进落]|栽[倒下进]|瘫[倒软在坐]|折在|撞在墙|撞上墙|往后撞|"
         r"向后撞|软下去|滑坐|跪倒|扑倒在|倒飞|被掀[飞翻]|后背撞|撞翻|"
+        r"被[^，。；]{0,3}(?:震|扫|撞|打|轰|掀|甩|抽)飞|飞了出去|弹飞|倒飞出去|(?:身子|身体|整个人|后背|三人|两人)[^，。；]{0,6}(?:砸|摔)在|"
         r"\b(?:(?:falls?|fell|falling) (?:back\w*|down|to the|against|over|onto|into|between)|collapses?|collapsed|"
         r"crumples?|crumpled|folds? over|folded over|topples?|slumps?|slumped|staggers?|staggered|"
         r"knocked (?:down|back|off|over)|hits? the (?:floor|wall|ground)|struck the wall|slams? into the wall|"
@@ -93,9 +127,25 @@ VOCAB_EN: dict[str, str] = {
               "to a clear contact point, and the distance between the fighters changes with every move"),
     "hand": ("Close combat, in real motion: a visible wind-up, the weight shifts onto the front foot, the blow or "
              "grip makes contact, and the receiver's head or body recoils from it"),
-    "energy": ("Energy strike, in real motion: it bursts from a clear origin point (a palm, a blade or the body), "
-               "travels a visible path of coloured light, and on impact throws up dust and debris and lights the "
+    "energy": ("Energy strike, in real motion, in three readable steps: it gathers and lights at a clear origin (the "
+               "caster's palm, blade or body), travels a visible path of one colour across the space toward its "
+               "target, and on impact throws the target and the dust and debris around it and lights the "
                "surroundings"),
+    "beast": ("Beast attack, in real motion: the creature's whole mass moves -- it gathers, then its tail, claws or "
+              "head sweep a wide arc through the space, and whatever it strikes is thrown clear by the weight of it"),
+    "array": ("Formation, in real motion: the caster's gesture lights the first line, glowing strokes draw the pattern "
+              "across the ground around the target one after another, the pattern closes and its light rises as a "
+              "cage that clamps the target in place; the glow lights faces and ground from below"),
+    "barrier": ("Barrier, in real motion: the glowing shield or circle is already up around its holder, the blow "
+                "strikes it, the light ripples and flares at the point of contact and the holder is pushed back a "
+                "step behind it"),
+    "shockwave": ("Shockwave, in real motion: it bursts out of a clear origin (the roaring mouth, the stamping foot, "
+                  "the spinning tail) and spreads in a visible ring of wind, dust and light, and everyone it reaches is "
+                  "lifted off their feet and thrown away from the origin"),
+    "transform": ("Transformation, in real motion and in stages, in one continuous take: light first outlines the "
+                  "body, then the body visibly changes shape -- shrinking, stretching or growing -- the clothes or "
+                  "skin giving way to the new form, and the new form settles in the same place on the ground; never a "
+                  "cut, never a swap"),
     "fall": ("The fall follows the force: the body is driven in the direction of the hit, staggers a step, the "
              "knees give, the weight drops, and the body hits the wall, table or floor and crumples or slides against "
              "it -- never a stiff, straight-legged topple like a plank"),
@@ -108,6 +158,11 @@ POSE_ZH: dict[str, str] = {
     "blade": "双脚步法分开、重心压低、刀刃指向接触点，两人之间的距离清楚",
     "hand": "重心已移向前脚、出手一侧蓄力，对手身体带着防备或受力的张力",
     "energy": "能量从明确的起点（掌心、刀剑或身体）亮起，周围的尘土与衣摆被它推动",
+    "beast": "巨兽整个身躯蓄力、尾巴或爪子扬起到最高点，目标在它攻击的弧线上清楚可见",
+    "array": "施法者手势亮起第一道阵纹，光纹正沿地面向目标四周延伸，目标还在阵中挣动",
+    "barrier": "护身光罩或脚下光圈已经亮起，攻击正撞上光罩的一瞬，持有者被推得重心后移",
+    "shockwave": "冲击从起点（张开的巨口、跺地的脚、旋转的尾巴）刚刚炸开，第一圈尘土与光环正向外扩散",
+    "transform": "身体轮廓已开始发光、形体刚开始变化的一瞬，原来的衣着与身形仍可辨认",
     "fall": "身体已被力量带向受力方向、重心失衡、手或背撞上桌椅墙面，不是笔直僵硬的倒姿",
 }
 POSE_HEAD_ZH = "动作姿态（动作类型词汇，只画起势，不画结果）："

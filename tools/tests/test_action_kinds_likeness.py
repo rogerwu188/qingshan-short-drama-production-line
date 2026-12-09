@@ -49,7 +49,7 @@ class ClassifyTest(unittest.TestCase):
         self.assertFalse(ak.has_hit(KNIFE_PAPER))  # the knife goes into the table, not a body
 
     def test_l01_energy_beat(self) -> None:
-        self.assertEqual(ak.classify(QI_WAVE), ["energy"])
+        self.assertEqual(ak.classify(QI_WAVE), ["shockwave"])  # SPELL_BLADE_KINDS_V1: a ground burst radiates
 
     def test_no_kind_without_the_move(self) -> None:
         self.assertEqual(ak.classify(GUN_IDLE), [])  # a gun held while reading a phone is no gun action
