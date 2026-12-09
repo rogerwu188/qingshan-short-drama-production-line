@@ -139,6 +139,118 @@ WRITTEN_OFF_SUFFIX = ".written_off_1.json"
 UNBOUND_GRACE_SECONDS = 600
 
 
+#: Line-owner ruling B (2026-12-09, Mac line L01 E02 junlilchen): a RESPONSE_LOST request (the POST answered
+#: without a task id) whose time window has NO audio charge row in Giggle's credit statement was not charged --
+#: it is reconciled as not charged (archived beside the live path, nothing counted, the line may post again).
+#: Settled only on positive evidence: the statement must be fetched and must cover the whole window; a fetch error,
+#: a statement that does not reach back past the window, or ANY possible audio charge row in it leaves the
+#: transaction to ruling A / the fail-closed ledger.
+NOT_CHARGED_RULE_ID = "GIGGLE_RESPONSE_LOST_NO_STATEMENT_CHARGE_V1"
+NOT_CHARGED_STATE = "RECONCILED_NOT_CHARGED"
+NOT_CHARGED_SUFFIX = ".not_charged_{n}.json"
+#: the window opens a minute before the intent (clock skew) and closes this long after the lost response
+NOT_CHARGED_WINDOW_BEFORE_SECONDS = 60
+NOT_CHARGED_WINDOW_AFTER_SECONDS = UNBOUND_GRACE_SECONDS
+NOT_CHARGED_STATEMENT_PAGES = 20
+#: statement rows that are certainly not an audio charge (every other Pay row in the window blocks the rule)
+_NON_AUDIO_EVENT = re.compile(r"video|image|picture|img", re.I)
+
+
+def fetch_statement_rows(start: datetime, *, pages: int = NOT_CHARGED_STATEMENT_PAGES,
+                         page_size: int = 100) -> dict[str, Any]:
+    """Giggle credit-statement rows (all event types, newest first) back to before ``start``.
+
+    {"rows": [...], "complete": bool, "pages": n}; ``complete`` is True only when a row older than ``start`` was
+    reached (the whole window is covered).  Raises AudioProviderError when the statement cannot be read."""
+    rows: list[dict[str, Any]] = []
+    for page in range(1, pages + 1):
+        try:
+            response = _get("/api/v1/payment/credit-statements",
+                            {"page": page, "page_size": page_size, "project_id": ""})
+        except (Exception, SystemExit) as exc:  # noqa: BLE001 - any read failure means "no evidence"
+            raise AudioProviderError(f"credit statement unavailable: {type(exc).__name__}") from exc
+        if not isinstance(response, dict) or response.get("code") != 200:
+            raise AudioProviderError("credit statement request failed")
+        batch = (response.get("data") or {}).get("list")
+        if not isinstance(batch, list):
+            raise AudioProviderError("credit statement data.list is not a list")
+        rows.extend(row for row in batch if isinstance(row, dict))
+        stamps = [_statement_utc(row.get("created_at")) for row in batch if isinstance(row, dict)]
+        if any(stamp is not None and stamp < start for stamp in stamps):
+            return {"rows": rows, "complete": True, "pages": page}
+        if len(batch) < page_size:
+            # the statement ends here: it covers the window only if the account has no older history at all
+            return {"rows": rows, "complete": True, "pages": page, "end_of_statement": True}
+    return {"rows": rows, "complete": False, "pages": pages}
+
+
+def _statement_utc(value: Any) -> datetime | None:
+    try:
+        return datetime.strptime(str(value), "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def statement_not_charged_evidence(record: dict[str, Any], fetch: Callable[..., dict[str, Any]],
+                                   *, now: datetime) -> dict[str, Any] | None:
+    """Ruling B evidence for one RESPONSE_LOST record, or None when it cannot be proven not charged."""
+    if record.get("state") != "RESPONSE_LOST" or str(record.get("task_id") or "").strip():
+        return None
+    intent = _parse_utc(record.get("intent_recorded_at"))
+    lost = _parse_utc(record.get("response_lost_at")) or intent
+    if intent is None or lost is None:
+        return None
+    start = datetime.fromtimestamp(intent.timestamp() - NOT_CHARGED_WINDOW_BEFORE_SECONDS, timezone.utc)
+    end = datetime.fromtimestamp(lost.timestamp() + NOT_CHARGED_WINDOW_AFTER_SECONDS, timezone.utc)
+    if now < end:
+        return None
+    try:
+        statement = fetch(start)
+    except AudioProviderError:
+        return None
+    if not statement.get("complete"):
+        return None
+    in_window = []
+    for row in statement.get("rows") or []:
+        stamp = _statement_utc(row.get("created_at"))
+        if stamp is None:
+            return None  # an unreadable row could be the charge
+        if start <= stamp <= end:
+            in_window.append(row)
+    blocking = [row for row in in_window if str(row.get("event_type") or "") != "Refund"
+                and not _NON_AUDIO_EVENT.search(str(row.get("event_description") or ""))]
+    if blocking:
+        return None
+    fmt = lambda moment: moment.isoformat().replace("+00:00", "Z")  # noqa: E731
+    return {"rule_id": NOT_CHARGED_RULE_ID,
+            "ruling": "line-owner ruling B 2026-12-09: RESPONSE_LOST with no charge row in the provider statement "
+                      "for its window is not charged",
+            "statement_endpoint": "/api/v1/payment/credit-statements",
+            "statement_window_utc": {"start": fmt(start), "end": fmt(end)},
+            "statement_queried_at": fmt(now),
+            "statement_pages_read": statement.get("pages"),
+            "statement_rows_read": len(statement.get("rows") or []),
+            "rows_in_window": len(in_window),
+            "audio_charge_rows_in_window": 0,
+            "rows_in_window_ignored": [{k: row.get(k) for k in ("created_at", "event_type", "event_description",
+                                                                 "credit")} for row in in_window][:20]}
+
+
+def _not_charged_archive(path: Path, record: dict[str, Any]) -> Path | None:
+    """The first free ``<stem>.not_charged_<n>.json`` (or the one already holding this transaction)."""
+    stem = path.name[: -len(".json")]
+    for n in range(1, 100):
+        candidate = path.with_name(stem + NOT_CHARGED_SUFFIX.format(n=n))
+        if not candidate.exists():
+            return candidate
+        try:
+            if _read_transaction(candidate).get("transaction_id") == record.get("transaction_id"):
+                return candidate
+        except AudioProviderError:
+            continue
+    return None
+
+
 def _parse_utc(value: Any) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
@@ -149,7 +261,8 @@ def _parse_utc(value: Any) -> datetime | None:
 
 def settle_unbound_speech(paths: list[Path], *, now: datetime | None = None,
                           grace_seconds: int | None = None,
-                          capability: str = SPEECH_CAPABILITY) -> list[dict[str, Any]]:
+                          capability: str = SPEECH_CAPABILITY,
+                          statement: Callable[..., dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """Write off speech transactions that recorded an intent but never bound a task id.
 
     ``capability=BGM_CAPABILITY`` applies the same rule to selective-BGM music requests (same
@@ -159,7 +272,13 @@ def settle_unbound_speech(paths: list[Path], *, now: datetime | None = None,
 
     One row per unbound transaction found: WRITTEN_OFF_RETRY_OPEN (archived, live path released),
     PENDING_GRACE (too recent; ``eligible_at``), IN_FLIGHT (its process still holds the lock) or
-    ALREADY_WRITTEN_OFF_ONCE (second loss of the same line: stays blocked).  Never calls the provider."""
+    ALREADY_WRITTEN_OFF_ONCE (second loss of the same line: stays blocked).
+
+    With ``statement`` (a ``fetch_statement_rows``-like reader) a RESPONSE_LOST request past its window is first
+    checked against Giggle's credit statement (ruling B, ``NOT_CHARGED_RULE_ID``): no charge row in its window ->
+    RECONCILED_NOT_CHARGED (archived with the evidence, nothing counted, live path released).  Without it, or when
+    the statement is unavailable / incomplete / shows a possible charge, the rule above applies unchanged.  The
+    statement read is a GET; nothing is ever POSTed here."""
     moment = now or datetime.now(timezone.utc)
     grace = UNBOUND_GRACE_SECONDS if grace_seconds is None else int(grace_seconds)
     rows: list[dict[str, Any]] = []
@@ -200,6 +319,23 @@ def settle_unbound_speech(paths: list[Path], *, now: datetime | None = None,
                 row["eligible_at"] = None
                 continue
             ready_at = datetime.fromtimestamp(max(s.timestamp() for s in stamps) + grace, timezone.utc)
+            evidence = statement_not_charged_evidence(record, statement, now=moment) \
+                if statement is not None and moment >= ready_at else None
+            if evidence is not None:
+                target = _not_charged_archive(path, record)
+                if target is not None:
+                    if not target.exists():
+                        _atomic_json(target, {**record, "state": NOT_CHARGED_STATE,
+                                              "reconciled_not_charged": {
+                                                  "at": _utc_now(), "previous_state": record.get("state"),
+                                                  "charged_credits": 0, **evidence}})
+                    path.unlink()
+                    row.update(status=NOT_CHARGED_STATE, archived_as=str(target), rule_id=NOT_CHARGED_RULE_ID,
+                               statement_window_utc=evidence["statement_window_utc"],
+                               rows_in_window=evidence["rows_in_window"])
+                    continue
+            if statement is not None and moment >= ready_at and record.get("state") == "RESPONSE_LOST":
+                row["statement_check"] = "NO_PROOF_OF_NO_CHARGE"
             if moment < ready_at:
                 row["status"] = "PENDING_GRACE"
                 row["eligible_at"] = ready_at.isoformat().replace("+00:00", "Z")
@@ -994,6 +1130,14 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def statement_reader() -> Callable[..., dict[str, Any]] | None:
+    """The live credit-statement reader when a Giggle key is present (ruling B); None otherwise (``NALU_AUDIO_
+    STATEMENT_RECONCILE=0`` opts out)."""
+    if str(os.environ.get("NALU_AUDIO_STATEMENT_RECONCILE", "1")).strip().lower() in ("0", "false", "no", "off"):
+        return None
+    return fetch_statement_rows if str(os.environ.get("GIGGLE_API_KEY") or "").strip() else None
+
+
 def settle_unbound_speech_for_episode(episode: str, transactions_root: str | Path) -> dict[str, Any]:
     """``settle_unbound_speech`` over every transaction of one episode under ``transactions_root``.
 
@@ -1002,7 +1146,7 @@ def settle_unbound_speech_for_episode(episode: str, transactions_root: str | Pat
     root = Path(transactions_root).expanduser()
     paths = [path for path in root.rglob("*.json")
              if episode in path.relative_to(root).parts] if root.is_dir() else []
-    rows = settle_unbound_speech(paths) if paths else []
+    rows = settle_unbound_speech(paths, statement=statement_reader()) if paths else []
     return {"ok": True, "episode": episode, "rows": rows}
 
 
@@ -1011,7 +1155,7 @@ def settle_unbound_bgm_for_episode(episode: str, transactions_root: str | Path) 
     root = Path(transactions_root).expanduser()
     paths = [path for path in root.rglob("*.json")
              if episode in path.relative_to(root).parts] if root.is_dir() else []
-    rows = settle_unbound_speech(paths, capability=BGM_CAPABILITY) if paths else []
+    rows = settle_unbound_speech(paths, capability=BGM_CAPABILITY, statement=statement_reader()) if paths else []
     return {"ok": True, "episode": episode, "rows": rows}
 
 

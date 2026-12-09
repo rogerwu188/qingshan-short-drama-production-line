@@ -1451,7 +1451,8 @@ class Ctx:
         if str(ENGINE / "tools") not in sys.path:
             sys.path.insert(0, str(ENGINE / "tools"))
         import storyclaw_audio_provider  # noqa: PLC0415 - engine tool, no provider call here
-        rows = storyclaw_audio_provider.settle_unbound_speech(paths)
+        rows = storyclaw_audio_provider.settle_unbound_speech(
+            paths, statement=storyclaw_audio_provider.statement_reader())  # ruling B first (no charge row)
         if not rows:
             return None
         out = self.p.logs / f"{self.run_id}_audio_unbound_settle_{label}.json"
@@ -1477,7 +1478,8 @@ class Ctx:
             sys.path.insert(0, str(ENGINE / "tools"))
         import storyclaw_audio_provider  # noqa: PLC0415 - engine tool, no provider call here
         rows = storyclaw_audio_provider.settle_unbound_speech(
-            paths, capability=storyclaw_audio_provider.BGM_CAPABILITY)
+            paths, capability=storyclaw_audio_provider.BGM_CAPABILITY,
+            statement=storyclaw_audio_provider.statement_reader())
         if not rows:
             return None
         out = self.p.logs / f"{self.run_id}_bgm_unbound_settle_{label}.json"
