@@ -1249,6 +1249,18 @@ def resolve_pronouns(text: str, people: list[str], cast: Cast) -> str:
     return text
 
 
+def lead_pronoun_antecedent(beat: str, prev_subject: str, cast: Cast) -> str:
+    """A split beat that opens on 他 / 她 the paragraph left ambiguous is the previous beat's actor when the gender
+    fits (Mac line L03 E02 2026-12-08: 「Alessandro 扑上来把她横推到长桌边，枪响，子弹打进他右侧肋下，他整个人被带得撞上墙」
+    -- the beat 「他整个人被带得撞上墙」 fell back to the paragraph's first name, Diego).  Unchanged otherwise."""
+    m = re.match(r"^([他她])(?![们人])", beat or "")
+    if not m or not prev_subject:
+        return beat
+    gender = _clean((cast.rows.get(prev_subject) or {}).get("gender"))
+    fits = _GENDER_MALE.match(gender) if m.group(1) == "他" else _GENDER_FEMALE.match(gender)
+    return cast.name(prev_subject) + beat[1:] if fits and cast.name(prev_subject) else beat
+
+
 #: the structure gate's hook window and the state changes it reads as a shock (script_structure_contract_gate)
 HOOK_WINDOW_SECONDS = 5.0
 HOOK_SHOCK_DIMENSIONS = frozenset({"MOMENTUM", "CONTACT"})
@@ -1370,8 +1382,10 @@ def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: 
             src = sh["actions"][-1]
             n = len(beats)
             fighters = cast.mentions(_clean(src.get("text")))
+            prev_subject = ""
             for i, beat in enumerate(beats):
                 beat = resolve_pronouns(beat, fighters, cast)
+                beat = lead_pronoun_antecedent(beat, prev_subject, cast)
                 participants = interaction_participants(beat, by_num.get(num) or {}, cast, prop_owners, []) \
                     or (fighters[:2] if len(fighters) >= 2 and not cast.mentions(beat) else [])
                 hit = cast.prefix(beat)
@@ -1383,6 +1397,7 @@ def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: 
                 # a beat cut at 「；」/「，」 keeps no dangling clause mark (it read 「横扫她腰间；。」 in the prompt)
                 act = {**src, "text": beat.rstrip("，,、；; "),
                        "subject": participants[0] if participants and not hit else subject}
+                prev_subject = act["subject"]
                 if participants:
                     act["participants"] = participants
                 else:
