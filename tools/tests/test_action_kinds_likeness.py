@@ -175,5 +175,28 @@ class LikenessTest(unittest.TestCase):
         self.assertIn("owner decides", adv["advice"])
 
 
+class ReferenceSheetOptOutTest(unittest.TestCase):
+    """Mac line L03 E02 (2026-12-08): a reuse-only episode (owner: no new character images) still planned multi-view
+    sheets for two locked faces; CAST_PROPS / the brief switch them off through the existing contract field."""
+
+    def _compile(self, cast_extra: dict, brief: dict) -> dict:
+        import character_reference_sheet as crs  # noqa: PLC0415
+        from tools.tests import test_action_beats_prop_handover as l02  # noqa: PLC0415
+        import screenplay_compile as spc  # noqa: PLC0415
+        out = spc.compile_screenplay(spc.parse(l02.FIXTURE.read_text(encoding="utf-8")),
+                                     {**l02.CAST_PROPS, **cast_extra}, {}, {}, episode="E01", translations=None,
+                                     brief={**l02.BRIEF, **brief}, en_fallback=True)
+        return {"contract": out["contract"], "active": crs.active(out["contract"], episode="E99")}
+
+    def test_cast_props_and_brief_switch_sheets_off(self) -> None:
+        self.assertEqual(self._compile({"character_reference_sheet": "NONE"}, {})["contract"]
+                         ["character_reference_sheet"], "NONE")
+        self.assertFalse(self._compile({"character_reference_sheet": "none"}, {})["active"])
+        self.assertFalse(self._compile({}, {"character_reference_sheet": "OFF"})["active"])
+        self.assertNotIn("character_reference_sheet", self._compile({}, {})["contract"])
+        self.assertNotIn("character_reference_sheet",
+                         self._compile({"character_reference_sheet": "maybe"}, {})["contract"])
+
+
 if __name__ == "__main__":
     unittest.main()

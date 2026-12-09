@@ -2986,6 +2986,9 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         **({"dialogue_density": {"verdict": "WARN"}} if _ab.action_heavy(brief) else {}),
     }
     source = cast_props.get("source") if isinstance(cast_props.get("source"), dict) else {}
+    sheet_switch = _clean(cast_props.get("character_reference_sheet")
+                          or (brief.get("character_reference_sheet") if isinstance(brief, dict) else "")).upper()
+    sheet_switch = sheet_switch if sheet_switch in ("NONE", "OFF", "DISABLED") else ""
     chapters = [c for c in (outline.get("source_chapters") or source.get("chapters") or [])]
     plot_events = [e for e in outline.get("plot_events") or [] if isinstance(e, dict)]
     contract: dict[str, Any] = {
@@ -3032,6 +3035,9 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                      "owner": c["owner_id"],
                                      "hand": c["hand"], "used_in": c["used_in_shot_ids"]} for c in reference_cards]},
         "pacing_scene_plan": scene_plan,
+        # a reuse-only episode (Mac line L03 E02 2026-12-08: owner forbade new character images, S3 still planned
+        # multi-view sheets for two locked faces): CAST_PROPS / the brief may switch the supplementary sheets off
+        **({"character_reference_sheet": sheet_switch} if sheet_switch else {}),
     }
     contract = _apply_wp6(contract, cast_props, outline, series_card, language)
     manifest = {
