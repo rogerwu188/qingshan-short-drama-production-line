@@ -70,12 +70,14 @@ class ExchangeSharedLengthTest(unittest.TestCase):
         # 6 plain shots (dialogue / writer beats) of 4 s + three split lines: 2 + 3 + 3 beats written at 3 s each
         plain = [{"target_seconds": 4.0} for _ in range(6)]
         split = [_beat(2, i) for i in (1, 2)] + [_beat(3, i) for i in (1, 2, 3)] + [_beat(3, i) for i in (1, 2, 3)]
-        return plain + split  # written 48.0 s, rendered 24 + 3 x 4 = 36.0 s
+        # written 48.0 s, rendered 24 + 4 + 2 x (4 + 3) = 42.0 s (2026-12-09: <= 2 beats, one contact, per 4 s
+        # exchange; the third beat of a line is an exchange of its own and keeps its written 3 s)
+        return plain + split
 
     def test_split_beats_count_their_shared_exchange(self):
         out = self.check_chunk(self.l02_like(), 35)  # limit 45.5
         self.assertEqual(out["authored_seconds"], 48.0)
-        self.assertEqual(out["exchange_shared_seconds"], 36.0)
+        self.assertEqual(out["exchange_shared_seconds"], 42.0)
         self.assertEqual(out["status"], npl.PASS)
 
     def test_line_unit_and_switched_off_keep_written_sum(self):
@@ -86,9 +88,9 @@ class ExchangeSharedLengthTest(unittest.TestCase):
         self.assertTrue(out["blocker"].startswith("SCRIPT_TOO_LONG:48.0s>45.5s"))
 
     def test_still_too_long_reports_rendered_seconds(self):
-        out = self.check_chunk(self.l02_like() * 2, 35)  # rendered 72 s
+        out = self.check_chunk(self.l02_like() * 2, 35)  # rendered 84 s
         self.assertEqual(out["status"], npl.BLOCKED)
-        self.assertTrue(out["blocker"].startswith("SCRIPT_TOO_LONG:72.0s>45.5s"))
+        self.assertTrue(out["blocker"].startswith("SCRIPT_TOO_LONG:84.0s>45.5s"))
 
     def test_writer_beats_keep_their_time(self):
         out = self.check_chunk([_beat(1, 1, "writer") for _ in range(16)], 35)  # 48 s, no split

@@ -10125,7 +10125,7 @@
     },
     {
       "path": "tools/tests/test_script_length_check.py",
-      "sha256": "287174c9451a8eb596f9453bb8b261700806e0b3a7e06cbcd21df4f49233af27"
+      "sha256": "076dc1bf4eb6d90b669740379fe3c6a11a897f37cf8cf958260f31de0973657f"
     },
     {
       "path": "tools/tests/test_script_readiness_gate.py",
