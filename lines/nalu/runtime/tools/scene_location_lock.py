@@ -13,7 +13,8 @@ for that is ``script_pacing_check.CONVERSATION_SPLIT_ACROSS_LOCATIONS``).  This 
 * :func:`location_reference_for_unit` -- EVERY video unit (H3_LOCATION_FIRST, device 1101 E24 2026-11-23: a teahouse
   unit jumped to the series' paddy field inside one clip; until then only a unit whose predecessor tail was rejected,
   #286) keeps the scene's place through one "background / location only" reference: the scene's LOCKED location
-  plate (stage 3(a), no people) or the engine's S5 location still (scene_location_still.py), else the earliest
+  plate (stage 3(a), no people; never the top-down topology diagram, :func:`is_topology_diagram`) or the engine's
+  S5 location still (scene_location_still.py), else the earliest
   keyframe of the same scene that shows nobody outside this unit's cast (never another character's face: that is
   what made H3 morph one speaker into the other in #286).
 """
@@ -34,6 +35,27 @@ STATE_KEYS = ("time", "weather", "lighting")
 
 def _clean(value: Any) -> str:
     return str(value or "").strip()
+
+
+#: artifact roles / file names of the TOP-DOWN TOPOLOGY diagrams (render_global_space_map_assets): a labelled floor
+#: plan, never a picture of the place.  library_lock_non_plate locks a scene row on this diagram when no establishing
+#: plate exists, and it reached H3 as the "location reference" of every unit (Mac line L02 E02, H3 A/B 2026-12-08:
+#: Picture 4 = GSM-NALU-YIGUAN-WEST-WALL_V1.png; the clips cut to an invented red-gate set).
+TOPOLOGY_ROLES = frozenset({"PLACE_TOP_DOWN_COMPLETE_SPACE_MAP", "EPISODE_GLOBAL_SPACE_MAP", "GLOBAL_SPACE_MAP",
+                            "SUBSPACE_LAYOUT", "SHOT_SUBSPACE_LAYOUT", "episode_global_space_map", "global_space_map",
+                            "subspace_layout"})
+_TOPOLOGY_NAME = re.compile(r"^(?:E?GSM-|SUBSPACE-)|_EPISODE_GLOBAL_SPACE_MAP|GLOBAL_SPACE_MAP_V\d", re.I)
+
+
+def is_topology_diagram(artifact: Any) -> bool:
+    """A space-map diagram (by artifact role, or by its GSM- / EGSM- / SUBSPACE- file name or space_map_assets
+    folder) -- never a location reference for a picture model."""
+    if isinstance(artifact, dict):
+        if str(artifact.get("role") or "") in TOPOLOGY_ROLES:
+            return True
+        artifact = artifact.get("path") or ""
+    path = Path(str(artifact or ""))
+    return bool(_TOPOLOGY_NAME.search(path.name)) or "space_map_assets" in path.parts
 
 
 def scene_location_receipt(shots: list[dict[str, Any]], overrides: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -102,7 +124,7 @@ def location_reference_for_unit(unit: dict[str, Any], unit_shot_ids: list[str], 
     existing = {str(p) for p in unit.get("reference_image_paths") or []}
     if scene_plate is not None and location:
         plate = scene_plate(location)
-        if plate is not None and str(plate) not in existing:
+        if plate is not None and str(plate) not in existing and not is_topology_diagram(plate):
             return {"path": str(plate), "source": "LOCKED_SCENE_PLATE", "location_id": location, "scene_id": scene_id}
     paths = [p for p in unit.get("reference_image_paths") or [] if p]
     folder = Path(keyframe_dir) if keyframe_dir is not None else (Path(str(paths[0])).parent if paths else None)
@@ -121,7 +143,7 @@ def location_reference_for_unit(unit: dict[str, Any], unit_shot_ids: list[str], 
         if not _visible_ids(spec) <= cast:
             continue  # never hand H3 another character's face (#286 in-shot identity swap)
         frame = _latest_keyframe(folder, sid)
-        if frame is not None and str(frame) not in existing:
+        if frame is not None and str(frame) not in existing and not is_topology_diagram(frame):
             return {"path": str(frame), "source": "SCENE_KEYFRAME", "location_id": location, "scene_id": scene_id,
                     "source_shot_id": sid}
     return None

@@ -460,13 +460,15 @@ def price(tasks: list[dict[str, Any]], *, video: bool, image_credits: int,
         }
     image_client = _hopsapi_image_client()
     if image_client.image_provider(config_path=RUNTIME_ROOT / "qingshan.json") == "hopsapi":
-        # HopsAPI gpt-image-2 (owner 2026-10-30): per-image planning rate (default 1.2), batch rounded
+        # HopsAPI gpt-image-2 (owner 2026-10-30): per-image planning rate (by reference count), batch rounded
         # up; the actual charge is each task's settled ``cost``.
         return {
             "basis": "HOPSAPI_IMAGE_TASKS_ROUNDED_UP", "task_count": len(tasks), "image_provider": "hopsapi",
             "credits_per_task": str(image_client.credits_per_image(config_path=RUNTIME_ROOT / "qingshan.json")),
+            # IMAGE_PRICE_BY_REFERENCES_V1: each task priced by its own reference count
             "planned_credits": image_client.estimated_batch_credits(
-                len(tasks), config_path=RUNTIME_ROOT / "qingshan.json"),
+                len(tasks), config_path=RUNTIME_ROOT / "qingshan.json",
+                references=[len(t.get("reference_images") or []) or 1 for t in tasks if isinstance(t, dict)]),
         }
     return {
         "basis": "IMAGE_TASKS", "task_count": len(tasks),

@@ -121,11 +121,18 @@ class ProviderSwitchAndPlanningTests(unittest.TestCase):
             images.image_provider(environ={"NALU_IMAGE_PROVIDER": "openai"})
 
     def test_planning_rate_rounds_the_batch_up_and_is_configurable(self):
-        self.assertEqual(images.estimated_batch_credits(45, environ={}), 54)  # E09: 17 assets + 28 keyframes
+        # IMAGE_PRICE_BY_REFERENCES_V1 (2026-12-08): 0.85 + 0.85 per reference, one reference when unknown
+        self.assertEqual(images.estimated_batch_credits(45, environ={}), 77)  # 45 x 1.7 = 76.5 -> 77
         self.assertEqual(images.estimated_batch_credits(1, environ={}), 2)
         self.assertEqual(images.estimated_batch_credits(0, environ={}), 0)
-        self.assertEqual(images.estimated_task_credits(environ={}), 1.2)
+        self.assertEqual(images.estimated_task_credits(environ={}), 1.7)
+        # the L02 E02 S5 keyframe (9 references) settled 8.5 / 8.66; the A/B keyframes (3 references) 2.54
+        self.assertAlmostEqual(images.estimated_task_credits(environ={}, references=9), 8.5)
+        self.assertAlmostEqual(images.estimated_task_credits(environ={}, references=3), 3.4)
+        self.assertEqual(images.estimated_batch_credits(2, environ={}, references=[9, 9]), 17)
         self.assertEqual(images.estimated_batch_credits(10, environ={"HOPSAPI_IMAGE_CREDITS_PER_IMAGE": "0.5"}), 5)
+        self.assertEqual(images.estimated_batch_credits(
+            2, environ={"HOPSAPI_IMAGE_CREDITS_PER_IMAGE": "0.5"}, references=[9, 9]), 1)  # a flat rate wins
 
     def test_quality_defaults_high_and_is_configurable(self):
         self.assertEqual(images.image_quality(environ={}), "high")
@@ -290,7 +297,8 @@ class CharacterPlanSubmitterTests(EnvCase):
         self.assertEqual(tx["state"], "SUBMITTED_TASK_ID_BOUND")
         self.assertEqual(tx["provider"], "hopsapi")
         self.assertEqual(tx["task_id"], result["task_id"])
-        self.assertEqual(tx["estimated_credits"], 1.2)
+        self.assertEqual(tx["estimated_credits"], float(images.estimated_task_credits(
+            references=len(tx["sent_reference_sha256"]))))  # priced by its references (2026-12-08)
         self.assertEqual(tx["provider_request_input"]["quality"], "high")
         self.assertEqual(tx["reference_preprocessing"][0]["original_size"], [36, 64])
         self.assertEqual(tx["reference_preprocessing"][0]["sent_sha256"], tx["reference_image_sha256s"][0])

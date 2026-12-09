@@ -30,6 +30,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
+
 _ENGINE_ROOT = Path(__file__).resolve().parents[4]
 for _entry in (str(_ENGINE_ROOT), str(_ENGINE_ROOT / "tools")):
     if _entry not in sys.path:
@@ -150,6 +151,24 @@ def _harvested(plates_dir: Path | None, episode: str, row_id: str) -> Path | Non
     return matches[-1] if matches else None
 
 
+def _scene_chunk_module():
+    try:
+        from tools import h3_scene_chunk as module  # noqa: PLC0415
+    except ModuleNotFoundError:  # pragma: no cover - flat tools/ on sys.path
+        import h3_scene_chunk as module  # type: ignore  # noqa: PLC0415
+    return module
+
+
+def implied_mask_variants(contract: dict[str, Any] | None) -> dict[str, dict[str, str]]:
+    """MOVEMENT_EXCHANGE_V1 (H3 A/B 2026-12-08): characters who fight with a mask over the face need an identity sheet
+    that SHOWS the mask worn (state ``MASK_WORN``); the default sheet carries the mask at the waist and H3 drew a
+    second one.  One extra sheet per masked character per series (skipped once registered).  Never raises."""
+    try:
+        return _scene_chunk_module().masked_movement_characters(list((contract or {}).get("shots") or []))
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def plan_rows(contract: dict[str, Any], library: dict[str, Any], *, episode: str, prompt_dir: Path,
               plates_dir: Path | None, new_subject_ids: set[str],
               render_style: str | None = None, skip_subject_ids: set[str] | None = None
@@ -168,6 +187,7 @@ def plan_rows(contract: dict[str, Any], library: dict[str, Any], *, episode: str
     rows: list[dict[str, Any]] = []
     deferred: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
+    masked = implied_mask_variants(contract)
     for entity in contract.get("character_entities") or []:
         cid = str(entity.get("character_id") or "")
         if not cid or str((entity.get("identity_source") or {}).get("mode") or "") == VOICE_ONLY_NO_PLATE:
@@ -178,7 +198,10 @@ def plan_rows(contract: dict[str, Any], library: dict[str, Any], *, episode: str
                             "reason": "ABSENT_FROM_EPISODE"})
             continue
         library_row = _library_row(library, cid)
-        variants = entity.get("state_variants") if isinstance(entity.get("state_variants"), dict) else {}
+        variants = dict(entity.get("state_variants")) if isinstance(entity.get("state_variants"), dict) else {}
+        if cid in masked:  # MOVEMENT_EXCHANGE_V1: the masked variant, generated once per series (registered after)
+            variants.setdefault(_scene_chunk_module().MASK_WORN_STATE,
+                                _scene_chunk_module().mask_state_description(masked[cid]))
         for state, description in [(None, "")] + [(str(k), str(v)) for k, v in variants.items()]:
             row_id = sheet_id(cid, state)
             if registered_sheet(library_row, state) is not None:

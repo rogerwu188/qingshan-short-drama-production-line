@@ -33,7 +33,7 @@
   开关 `image_provider`：`NALU_IMAGE_PROVIDER` > `generation.image_provider` > 有 `HOPSAPI_API_KEY` 时 hopsapi、否则 giggle（gpt-image-2-pro 回滚路径保留）。
   **参考图预处理**：长边 > 4096 px、长宽比 > 3:1 或文件 > 20 MB 的参考图在上传前 Lanczos 缩到长边 2048（保持比例）、重编码 PNG（仍 > 20 MB 则 JPEG），盘上文件不动，事务记原图/发送图 sha 与尺寸（E09 全景空间图 16000×2200 原样上传会稳定触发 424）。参考图 ≤16 张，多出的按优先级丢最后的并记录。
   配音、配乐仍走 Giggle（`GIGGLE_API_KEY` 照旧必需）。
-  **S3/S5/S6 需要 `HOPSAPI_API_KEY`**（`paid_stage.sh` 按阶段检查）；HopsAPI 的每任务 `cost` 与 Giggle 积分同单位，收割时写入事务并计入本集预算账本的 HopsAPI 段（视频+图片），Giggle 账单只再对 Giggle 的任务对账。图片计划价 1.2 积分/张（整批向上取整，`HOPSAPI_IMAGE_CREDITS_PER_IMAGE` 可调）。
+  **S3/S5/S6 需要 `HOPSAPI_API_KEY`**（`paid_stage.sh` 按阶段检查）；HopsAPI 的每任务 `cost` 与 Giggle 积分同单位，收割时写入事务并计入本集预算账本的 HopsAPI 段（视频+图片），Giggle 账单只再对 Giggle 的任务对账。图片计划价按参考图张数：0.85 + 0.85×参考图数（一张参考 1.7，S5 关键帧 6–9 张参考约 6–8.5；2026-12-08 按 316 条实结账修正，原 1.2 平价严重低估），整批向上取整，`HOPSAPI_IMAGE_CREDITS_PER_IMAGE` 设了就按平价。
 - `QINGSHAN_VOICE_REGISTRY=$RUNTIME_ROOT/runtime/voice_registry.json`（引擎分组编译读它；漏设 → `SPEAKER_CANONICAL_VOICE_NOT_REGISTERED`）。
 - `QINGSHAN_UNIT_PREFERRED_SECONDS=4,6`、`QINGSHAN_UNIT_MIN_SECONDS=4`、`QINGSHAN_UNIT_MAX_SECONDS=8`（补丁 e16；每场镜长必须能切成 4–8 s 单元）。
 - 系统依赖：ffmpeg/ffprobe；Python 3.12 venv `pip install -e '.[media,asr,cloud]'` **之外**还要装 `insightface onnxruntime rapidocr-onnxruntime faster-whisper opencc`（身份余弦、OCR、ASR、繁简转换）。

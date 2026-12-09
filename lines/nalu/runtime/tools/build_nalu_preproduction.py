@@ -3318,6 +3318,10 @@ def append_h3_identity_plates(anchor_plan: dict[str, Any], plan: dict[str, Any],
     # face is shown once (E14 巡山者甲 in S10-02) keeps the plate everywhere.
     never_face = faceless_character_ids(editorial)
     missing: list[str] = []
+    _hc_mod = _scene_chunk_module()
+    chunk_by_unit = {str(u.get("unit_id")): u.get("scene_chunk") for u in plan.get("units") or []
+                     if isinstance(u.get("scene_chunk"), dict)}
+    variants_missing: list[dict[str, Any]] = []
     for unit in anchor_plan.get("units") or []:
         speakers: list[str] = []
         visible: list[str] = []
@@ -3334,8 +3338,29 @@ def append_h3_identity_plates(anchor_plan: dict[str, Any], plan: dict[str, Any],
                     visible.append(cid)
         order = [cid for cid in speakers + [cid for cid in visible if cid not in speakers]
                  if cid not in voice_over_ids and cid not in never_face]
+        if str(unit.get("unit_id")) in chunk_by_unit:  # FACE_CAP_V1: <= 3 faces per SCENE_CHUNK call
+            priority = _hc_mod.chunk_face_people(
+                [shots[sid] for sid in shot_ids_by_unit.get(str(unit.get("unit_id")), []) if sid in shots], cap=99)
+            ranked = [c for c in priority if c in order] + [c for c in order if c not in priority]
+            capped = ranked[:_hc_mod.MAX_PEOPLE_PER_CHUNK]
+            if len(order) > len(capped):
+                unit["h3_background_people"] = [c for c in order if c not in capped]
+            order = [c for c in ranked if c in capped]
         states = unit_reference_states([(shots.get(sid) or {}).get("prompt_spec") or {}
                                         for sid in shot_ids_by_unit.get(str(unit.get("unit_id")), [])])
+        # MOVEMENT_EXCHANGE_V1: a masked fighter's exchange unit takes the MASK_WORN sheet when the series has one; a
+        # missing one is listed (the S3 sheet plan makes it once per series), the default sheet stays meanwhile
+        if (chunk_by_unit.get(str(unit.get("unit_id"))) or {}).get("movement_exchange"):
+            unit_masked = _hc_mod.masked_movement_characters(
+                [shots[sid] for sid in shot_ids_by_unit.get(str(unit.get("unit_id")), []) if sid in shots])
+            for cid in unit_masked:
+                if cid in states:
+                    continue
+                if _has_mask_sheet(cid, episode=episode):
+                    states[cid] = _hc_mod.MASK_WORN_STATE
+                else:
+                    variants_missing.append({"character_id": cid, "state": _hc_mod.MASK_WORN_STATE,
+                                             "unit_id": str(unit.get("unit_id")), **unit_masked[cid]})
         paths = list(unit.get("reference_image_paths") or [])
         decision = unit.setdefault("anchor_count_decision", {})
         roles = list(decision.get("anchor_roles") or [])
@@ -3357,7 +3382,24 @@ def append_h3_identity_plates(anchor_plan: dict[str, Any], plan: dict[str, Any],
         decision["anchor_roles"] = roles
         decision["planned_reference_image_count"] = len(paths)
         unit["reference_entity_bindings"] = entities
+    if variants_missing:
+        seen = {(r.get("character_id"), r.get("state")) for r in anchor_plan.get("h3_identity_variants_required") or []}
+        anchor_plan["h3_identity_variants_required"] = list(anchor_plan.get("h3_identity_variants_required") or []) + [
+            r for r in variants_missing if (r["character_id"], r["state"]) not in seen
+            and not seen.add((r["character_id"], r["state"]))]
     return sorted(set(missing))
+
+
+def _has_mask_sheet(character_id: str, *, episode: str) -> bool:
+    """The series library holds a registered MASK_WORN identity sheet for this character."""
+    try:
+        import character_reference_sheet as _sheet  # noqa: PLC0415
+        _locked_identity_plate(character_id, episode=episode)  # loads + validates the scoped library
+        library = _ASSET_LIBRARY_CACHE.get(str(_scoped_asset_library_path(episode).resolve())) or {}
+        row = (((library.get("assets") or {}).get("characters") or {}).get(character_id)) or {}
+        return _sheet.registered_sheet(row, _scene_chunk_module().MASK_WORN_STATE) is not None
+    except Exception:  # noqa: BLE001 - no sheet: the default reference stays
+        return False
 
 
 #: H3 reference role of a prop card: provider_scope_projection classifies it PROP (geometry, material and
@@ -3439,8 +3481,8 @@ def _locked_scene_plate(location_id: str, *, episode: str) -> Path | None:
     if isinstance(row, dict) and str(row.get("status") or "") == "LOCKED" \
             and str((row.get("qa") or {}).get("status") or "") == "PASS":
         for artifact in row.get("artifacts") or []:
-            if not isinstance(artifact, dict):
-                continue
+            if not isinstance(artifact, dict) or _sll.is_topology_diagram(artifact):
+                continue  # a scene row locked on its top-down topology diagram has no plate (H3 A/B 2026-12-08)
             path = Path(str(artifact.get("path") or ""))
             declared = str(artifact.get("sha256") or "")
             if path.is_file() and declared and sha256_file(path) == declared:
@@ -3511,7 +3553,7 @@ def _chunk_face_count(chunk: dict[str, Any], editorial: dict[str, Any]) -> int:
     faces: list[str] = []
     for sid in chunk.get("shot_ids") or []:
         faces += [c for c in _hc.shot_people(shots.get(sid) or {}) if c not in faces]
-    return len(faces)
+    return min(len(faces), _hc.MAX_PEOPLE_PER_CHUNK)  # FACE_CAP_V1: the rest are background, no face picture
 
 
 def _attach_chunk_angle_plates(unit: dict[str, Any], chunk: dict[str, Any], editorial: dict[str, Any],

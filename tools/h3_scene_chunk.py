@@ -301,6 +301,9 @@ def natural_shot_seconds(shot: dict[str, Any], language: str = "zh") -> float:
     dialogue = shot_dialogue(shot)
     beat = action.get("action_beat") if isinstance(action.get("action_beat"), dict) else {}
     silent = SILENT_SHOT_SECONDS
+    shared = exchange_beat_seconds(beat) if beat and not dialogue and exchange_active() else None
+    if shared is not None:  # MOVEMENT_EXCHANGE_V1: the beats of one engine-split exchange share its 4 s call
+        return shared
     if beat and not dialogue:  # ACTION_BEATS_V1 (Mac line L02): a fight beat plays its moves, not a 2.5 s pose
         try:
             silent = max(MIN_SHOT_SECONDS, float(beat.get("seconds") or SILENT_SHOT_SECONDS))
@@ -420,8 +423,13 @@ def angle_for(shot: dict[str, Any], order: list[str]) -> str:
 
 def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[dict[str, Any]]:
     """Editorial shots (episode order) -> chunk rows ``{shot_ids, seconds, starts, content_seconds,
-    request_seconds, chain_id, chunk_index, chunk_count, scene_ids, location_id, angles, time_cuts}``."""
+    request_seconds, chain_id, chunk_index, chunk_count, scene_ids, location_id, angles, time_cuts}``.
+
+    MOVEMENT_EXCHANGE_V1: a fight's movement exchanges (:func:`exchange_parts`) are chunks of their own -- one
+    continuous ~4 s call each, ``movement_exchange`` true, the start-frame rule in ``exchange_start`` -- and only the
+    runs between them are cut into 10-15 s chunks as before."""
     rows: list[dict[str, Any]] = []
+    fights = fight_scene_ids(shots) if exchange_active() else set()
     for chain in chains(shots):
         secs = [natural_shot_seconds(s, language) for s in chain]
         first_cont = _cont(chain[0])
@@ -429,9 +437,10 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
         if not order:
             for s in chain:
                 order += [c for c in shot_people(s) if c not in order]
-        parts = plan_chain(chain, secs)
+        parts, exchanges = exchange_parts(chain, secs, fights) if fights else (plan_chain(chain, secs), set())
         chain_id = shot_scene(chain[0]) or str(chain[0].get("shot_id"))
         previous_angles: list[str] = []
+        states = exchange_prop_states(chain) if exchanges else []
         for k, idx in enumerate(parts, 1):
             group = [chain[i] for i in idx]
             group_secs = [secs[i] for i in idx]
@@ -453,11 +462,16 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
                               "text": spoken_text(shot_dialogue(shot)), "start": round(at + min(lead, dur - 1.0), 3),
                               "end": round(at + dur, 3)})
             angles = [angle_for(s, order) for s in group]
-            if k > 1 and previous_angles:  # opens on the previous chunk's last frame: its framing, its wall
+            exchange = k - 1 in exchanges
+            # MOVEMENT_EXCHANGE_V1: an exchange right after another exchange opens on its real tail (the bind / the
+            # recovery is the next move's ready pose); after a dialogue / standing chunk it opens on its own
+            # "moment before the move" keyframe (A/B 2026-12-08: a standing tail cost the clip its first seconds)
+            own_keyframe = exchange and k > 1 and (k - 2) not in exchanges
+            if k > 1 and previous_angles and not own_keyframe:  # opens on the previous chunk's last frame
                 angles[0] = previous_angles[-1]
             previous_angles = angles
-            rows.append({
-                "schema": SCHEMA, FIELD: SCENE_CHUNK, "lines": lines, "opens_on_previous_tail": k > 1,
+            row = {
+                "schema": SCHEMA, FIELD: SCENE_CHUNK, "lines": lines, "opens_on_previous_tail": k > 1 and not own_keyframe,
                 "chain_id": chain_id, "chunk_index": k, "chunk_count": len(parts),
                 "shot_ids": [str(s["shot_id"]) for s in group],
                 "seconds": group_secs, "starts": starts,
@@ -467,8 +481,292 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
                 "angles": angles,
                 "blocking_order": order,
                 **({"time_cuts": time_cuts} if time_cuts else {}),
-            })
+            }
+            if exchange:
+                row[EXCHANGE_FIELD] = True
+                row["exchange_policy"] = EXCHANGE_POLICY
+                row["exchange_start"] = ("OWN_KEYFRAME" if k == 1 else
+                                         "MOMENT_BEFORE_KEYFRAME" if own_keyframe else "PREVIOUS_EXCHANGE_TAIL")
+                if own_keyframe:
+                    row["own_keyframe"] = True
+                prop_state = states[idx[-1]] if idx and idx[-1] < len(states) else {}
+                if prop_state:
+                    row["prop_states"] = dict(prop_state)
+            rows.append(row)
     return rows
+
+
+# =========================================================================== MOVEMENT_EXCHANGE_V1
+#: Mac lab A/B 2026-12-08 (L02 E02 sword duel, ``NALU短剧工作文件/评审与测试/Mac多线测试_成片/H3动作提示词AB``):
+#: a short, motion-first, single-exchange prompt on a "moment before the move" start frame rendered 3/3 beats
+#: (the long preservation-heavy multi-shot unit 1/3), prop / mask errors ~0.5/3 (3/3), motion share 40-60 % (30-35 %).
+EXCHANGE_POLICY = "MOVEMENT_EXCHANGE_V1"
+EXCHANGE_FIELD = "movement_exchange"
+#: ``off`` keeps every fight shot inside the 10-15 s chunks (the pre-A/B behaviour)
+EXCHANGE_ENV = "NALU_H3_MOVEMENT_EXCHANGE"
+#: one exchange = one H3 call of 4 s: in the A/B every clip's motion sat in its first 2.5-3 s and H3 froze into a
+#: held bind after the first contact (the 6 s clips were half freeze), so 4 s = wind-up 0-0.5 s, contact ~1.2 s,
+#: consequence to ~3 s, ~1 s cutting handle; 5 s would only buy more freeze
+EXCHANGE_SECONDS = 4
+EXCHANGE_PROMPT_MAX = 1200
+#: an engine-split beat inside one exchange never plays shorter than the S7 minimum shot (s7_edit_invariants)
+EXCHANGE_MIN_BEAT_SECONDS = 1.2
+#: writer beat tags of a silent movement shot in a fight scene (#攻击 / #爽点:CONFRONTATION ...)
+MOVE_ROLES = frozenset({"ATTACK", "PAYOFF", "CONFRONTATION", "CLIMAX", "ACTION", "CHASE"})
+
+
+def exchange_active(environ: dict[str, str] | None = None) -> bool:
+    value = str((environ if environ is not None else os.environ).get(EXCHANGE_ENV) or "").strip().lower()
+    return value not in {"off", "0", "false", "no", "legacy"}
+
+
+def exchange_beat_seconds(beat: dict[str, Any]) -> float | None:
+    """Seconds of one beat of an ENGINE-split exchange (ACTION_BEATS_V1 ``source: engine_split``, ``of`` > 1): the
+    exchange's 4 s shared out evenly (0.1 s grid, earlier beats get the remainder, never below 1.2 s).  None for a
+    writer-authored beat (it is a whole exchange of its own) or a beat without a split."""
+    try:
+        of, index = int(beat.get("of") or 1), int(beat.get("index") or 1)
+    except (TypeError, ValueError):
+        return None
+    if of < 2 or str(beat.get("source") or "") != "engine_split" or not 1 <= index <= of:
+        return None
+    group, position = _exchange_slot(of, index)
+    if group < 2:
+        return None  # a lone beat of a long line keeps its own time (it is an exchange of its own)
+    tenths = int(EXCHANGE_SECONDS * 10)
+    base = max(int(EXCHANGE_MIN_BEAT_SECONDS * 10), tenths // group)
+    extra = max(0, tenths - base * group)
+    return round((base + (1 if position <= extra else 0)) / 10, 1)
+
+
+#: at most this many engine-split beats make one exchange (strike / block / bind); a longer line is several
+EXCHANGE_MAX_BEATS = 3
+
+
+def _exchange_sizes(of: int) -> list[int]:
+    """How the ``of`` beats of one written line fall into exchanges of <= 3 (4 -> 2+2, 5 -> 3+2, 6 -> 3+3)."""
+    parts = max(1, math.ceil(of / EXCHANGE_MAX_BEATS))
+    return [of // parts + (1 if k < of % parts else 0) for k in range(parts)]
+
+
+def _exchange_slot(of: int, index: int) -> tuple[int, int]:
+    """(size of the exchange holding beat ``index`` of ``of``, its 1-based position inside it)."""
+    at = 0
+    for size in _exchange_sizes(of):
+        if index <= at + size:
+            return size, index - at
+        at += size
+    return 1, 1
+
+
+def _shot_action(shot: dict[str, Any]) -> dict[str, Any]:
+    action = _spec(shot).get("action")
+    return action if isinstance(action, dict) else {}
+
+
+def _non_action_shot(shot: dict[str, Any]) -> bool:
+    spec = _spec(shot)
+    role = str(spec.get("beat_role") or "").upper()
+    return bool(shot_dialogue(shot)) or role in {"REACTION", "INSERT", "MUSIC_PASSAGE", "LINE"} or \
+        (_cont(shot).get("key_moment") or {}).get("role") == "POV_INSERT"
+
+
+def is_fight_shot(shot: dict[str, Any]) -> bool:
+    """A silent shot that is a fight move: an ACTION_BEATS_V1 beat, or a move the ACTION_KINDS_V1 layer classifies
+    (blade, thrown, hand-to-hand, firearm, energy) from the writer's own words."""
+    if _non_action_shot(shot):
+        return False
+    action = _shot_action(shot)
+    if _fight_beat(action):
+        return True
+    module = _action_kinds()
+    if module is None:
+        return False
+    try:
+        return bool(set(module.classify(str(action.get("primary_action") or ""))) & set(module.IMPACT_KINDS))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def fight_scene_ids(shots: list[dict[str, Any]]) -> set[str]:
+    return {shot_scene(s) for s in shots if is_fight_shot(s)}
+
+
+def is_movement_shot(shot: dict[str, Any], fights: set[str] | None = None) -> bool:
+    """A movement beat: a fight move (:func:`is_fight_shot`), or -- inside a fight scene -- a silent action shot (an
+    untagged one, or one the writer tagged attack / payoff: the vault onto the steps, the leap onto the wall)."""
+    if is_fight_shot(shot):
+        return True
+    if _non_action_shot(shot) or shot_scene(shot) not in (fights or set()):
+        return False
+    role = str(_spec(shot).get("beat_role") or "").upper()  # the editorial copy may not carry the writer's tag
+    return (not role or role in MOVE_ROLES) and bool(str(_shot_action(shot).get("primary_action") or "").strip())
+
+
+def _same_exchange(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Two consecutive beats the engine split from ONE written line (strike / block / bind) are one exchange."""
+    ba = _shot_action(a).get("action_beat") if isinstance(_shot_action(a).get("action_beat"), dict) else {}
+    bb = _shot_action(b).get("action_beat") if isinstance(_shot_action(b).get("action_beat"), dict) else {}
+    if not (ba and bb) or not (str(ba.get("source")) == str(bb.get("source")) == "engine_split") or \
+            ba.get("line_no") != bb.get("line_no") or shot_scene(a) != shot_scene(b) or \
+            int(bb.get("index") or 0) != int(ba.get("index") or 0) + 1:
+        return False
+    try:
+        of = int(ba.get("of") or 1)
+        _, position = _exchange_slot(of, int(bb.get("index") or 0))
+    except (TypeError, ValueError):
+        return False
+    return position > 1  # the next beat opens a new exchange when the line holds more than three
+
+
+def exchange_parts(chain: list[dict[str, Any]], secs: list[float], fights: set[str]
+                   ) -> tuple[list[list[int]], set[int]]:
+    """(parts, exchange part indexes): every movement exchange of the chain is a part of its own (one shot, or the
+    engine-split beats of one written line); the runs between them are partitioned by :func:`plan_chain`."""
+    parts: list[list[int]] = []
+    exchanges: set[int] = set()
+    run: list[int] = []
+
+    def flush() -> None:
+        if run:
+            sub = plan_chain([chain[i] for i in run], [secs[i] for i in run])
+            parts.extend([[run[j] for j in p] for p in sub])
+            run.clear()
+
+    i = 0
+    while i < len(chain):
+        if not is_movement_shot(chain[i], fights):
+            run.append(i)
+            i += 1
+            continue
+        flush()
+        group = [i]
+        while i + 1 < len(chain) and _same_exchange(chain[i], chain[i + 1]):
+            i += 1
+            group.append(i)
+        exchanges.add(len(parts))
+        parts.append(group)
+        i += 1
+    flush()
+    return parts, exchanges
+
+
+#: the identity-sheet state of a character whose face is masked in a movement exchange (character_reference_sheet)
+MASK_WORN_STATE = "MASK_WORN"
+
+
+def masked_movement_characters(shots: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
+    """{character_id: {prop_id, name, name_en}} of everyone who wears a prop over the FACE (the ledger place
+    "<name>.脸") in a movement exchange of these shots -- their H3 identity reference for those units should show the
+    mask worn (A/B 2026-12-08: the sheet's mask hanging at the waist was drawn as a second mask)."""
+    if not exchange_active():
+        return {}
+    fights = fight_scene_ids(shots)
+    out: dict[str, dict[str, str]] = {}
+    for shot in shots:
+        if not is_movement_shot(shot, fights):
+            continue
+        names = {str(r.get("character") or "").strip(): str(r.get("character_id") or "")
+                 for r in _spec(shot).get("cast") or [] if isinstance(r, dict)}
+        rows = {str(r.get("prop_id") or ""): r for r in _held_rows(shot)}
+        start = ((_cont(shot).get("state") or {}).get("start") or {})
+        for pid, st in ((start.get("props") or {}) if isinstance(start.get("props"), dict) else {}).items():
+            m = WORN_PLACE.match(str((st or {}).get("place") or ""))
+            if not m or WORN_PART_EN.get(m.group("part")) != "face":
+                continue
+            cid = names.get(m.group("who").strip(), "")
+            if cid and cid not in out:
+                row = rows.get(str(pid)) or {}
+                out[cid] = {"prop_id": str(pid), "name": str(row.get("name") or ""),
+                            "name_en": _en(row.get("name_en")) or _en(row.get("what_en"))}
+    return out
+
+
+def mask_state_description(prop: dict[str, str]) -> str:
+    """The S3 sheet-state words (Chinese, like the sheet prompt) of the masked identity variant."""
+    name = prop.get("name") or "面具"
+    return (f"脸上一直戴着{name}，面具完整遮住面部，只露出眼睛；全身只有这一个面具，腰间、手里和身上任何地方都不再另挂"
+            f"或另拿第二个面具")
+
+
+def chunk_face_people(shots: list[dict[str, Any]], cap: int = MAX_PEOPLE_PER_CHUNK) -> list[str]:
+    """FACE_CAP_V1: the people of a chunk who get a face picture -- speakers, then the action's subject and target,
+    then the rest in cast order -- at most ``cap`` (start + 3 faces + the location plate = 5 pictures).  A single shot
+    the chunker cannot split may show more people; the rest are its background (no face, never a named subject)."""
+    order: list[str] = []
+    people: list[str] = []
+    for shot in shots:
+        people += [c for c in shot_people(shot) if c not in people]
+    for shot in shots:
+        if shot_dialogue(shot) and shot_speaker(shot) in people and shot_speaker(shot) not in order:
+            order.append(shot_speaker(shot))
+    for shot in shots:
+        action = _shot_action(shot)
+        for key in ("subject_id", "initiator_entity_id", "patient_id", "target_entity_id"):
+            cid = str(action.get(key) or "")
+            if cid in people and cid not in order:
+                order.append(cid)
+    order += [c for c in people if c not in order]
+    return order[:cap]
+
+
+def background_sentence(labels: Iterable[str]) -> str:
+    names = [n for n in labels if n]
+    if not names:
+        return ""
+    who = ", ".join(names[:-1]) + f" and {names[-1]}" if len(names) > 1 else names[0]
+    return (f"{who} stay in the background, small and soft-focus behind the people named above, faces turned away "
+            "from the camera, never in the foreground")
+
+
+def opens_on_own_keyframe(chunk: dict[str, Any] | None) -> bool:
+    """A chunk that opens on its own keyframe: a chain's first chunk, or an exchange after a non-exchange chunk."""
+    chunk = chunk if isinstance(chunk, dict) else {}
+    return int(chunk.get("chunk_index") or 1) == 1 or bool(chunk.get("own_keyframe"))
+
+
+#: a folding / lidded prop's state from the writer's words (the fan is open in the block, closed for the parry)
+PROP_OPEN = re.compile(r"展开|打开|张开|撑开|抖开|开扇|(?:扇面|伞面)[^，。；]{0,3}(?:展|张|开)|"
+                       r"\b(?:opens?|opened|snaps? open|flicks? open|unfurls?|spreads? (?:open|wide))\b", re.I)
+PROP_CLOSE = re.compile(r"合扇|合拢|合上|合起|收扇|收拢|折起|收伞|"
+                        r"\b(?:closes?|closed|snaps? shut|folds? (?:shut|closed|up))\b", re.I)
+_FOLDING = re.compile(r"\b(?:fan|umbrella|parasol|book|box|chest|case|scroll|lid|lantern)\b", re.I)
+
+
+def _held_rows(shot: dict[str, Any]) -> list[dict[str, Any]]:
+    cont = _cont(shot)
+    return [r for r in (cont.get("held") or []) + (cont.get("props") or []) if isinstance(r, dict)]
+
+
+def exchange_prop_states(chain: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """The open / closed state of each folding prop (fan, umbrella, box ...) after every shot of the chain, carried
+    from shot to shot: a clause that names the prop (its last character, 玉骨扇 -> 扇) and an open / close verb sets
+    it; the English name's own adjective ("closed folding fan") is the state until the text changes it."""
+    names: dict[str, tuple[str, str]] = {}
+    for shot in chain:
+        for row in _held_rows(shot):
+            pid, zh = str(row.get("prop_id") or ""), str(row.get("name") or "").strip()
+            en = _en(row.get("name_en")) or _en(row.get("what_en"))
+            if pid and zh and _FOLDING.search(en) and pid not in names:
+                names[pid] = (zh[-1], en)
+    state: dict[str, str] = {}
+    for pid, (_, en) in names.items():
+        state[pid] = "open" if re.match(r"^(?:an?\s+|the\s+)?open", en, re.I) else \
+            "closed" if re.match(r"^(?:an?\s+|the\s+)?(?:closed|folded)", en, re.I) else ""
+    out: list[dict[str, str]] = []
+    for shot in chain:
+        action = _shot_action(shot)
+        text = " ".join(str(action.get(k) or "") for k in ("primary_action", "completion_state"))
+        for clause in re.split(r"[，,；;。.!！？?]", text):
+            for pid, (key, _) in names.items():
+                if key and key in clause:
+                    opened, closed = PROP_OPEN.search(clause), PROP_CLOSE.search(clause)
+                    if opened and (not closed or opened.start() > closed.start()):
+                        state[pid] = "open"
+                    elif closed:
+                        state[pid] = "closed"
+        out.append({k: v for k, v in state.items() if v})
+    return out
 
 
 def chunk_summary(rows: list[dict[str, Any]]) -> list[str]:
@@ -1014,6 +1312,8 @@ def chunk_line_qa(lines: list[dict[str, Any]], words: list[dict[str, Any]], *, f
 def planned_cut_times(unit_or_block: dict[str, Any]) -> list[float]:
     """Internal cut times the prompt planned (the [Shot N] At times, N >= 2)."""
     block = chunk_block(unit_or_block) or unit_or_block
+    if block.get(EXCHANGE_FIELD):  # MOVEMENT_EXCHANGE_V1: one continuous shot, no internal cut
+        return []
     return [float(t) for t in (block.get("starts") or [])[1:]]
 
 
@@ -1509,6 +1809,8 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     specs = [s for s in unit.get("ordered_prompt_specs") or [] if isinstance(s, dict)]
     if not block or not specs:
         raise ValueError(f"{uid}:H3_SCENE_CHUNK_BLOCK_MISSING")
+    if block.get(EXCHANGE_FIELD) and exchange_active():
+        return render_exchange(unit, plan, english)
     starts = list(block.get("starts") or [])
     angles = list(block.get("angles") or [])
     shot_ids = list(block.get("shot_ids") or [])
@@ -1600,6 +1902,11 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                      look=look, setting=setting, time_light=time_light, language=language, anime=anime,
                      framing=framing)
     cp.content = round(float(block.get("content_seconds") or 0.0), 1)
+    # FACE_CAP_V1 (Mac line L03 E02 VU-001, 2026-12-08: six people in one shot got six faces = 7 pictures): beyond
+    # the 3-face cap the people without a face picture are the room's background, never named subjects
+    background = [c for c in subjects_order if c not in face_picture and c not in order] \
+        if len(subjects_order) > MAX_PEOPLE_PER_CHUNK else []
+    subjects_order = [c for c in subjects_order if c not in background]
     missing_faces = [c for c in subjects_order if c not in face_picture]
     if missing_faces:
         raise ValueError(f"{uid}:H3_SCENE_CHUNK_FACE_PICTURE_MISSING:{','.join(missing_faces)}")
@@ -1676,6 +1983,8 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     if prop_names:
         cp.holds.append("each prop is one single object" + ("" if cp.props else " (" + ", ".join(
             f"one {n}" for n in prop_names.values()) + ")"))
+    if background:
+        cp.holds.append(background_sentence(_labels(unit, plan, background).values()))
     cp.holds.append(NO_NEW_OBJECTS)
     cp.notes.extend(_redo_sentences(unit))
     # shots
@@ -1891,3 +2200,272 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
         raise ValueError(f"{uid}:" + ";".join(receipt["failures"]))
     return text, {"scene_chunk_coverage": receipt, "pictures": len(refs), "speakers": dict(cp.speaker_ids),
                   "plates": [p["angle"] for p in plates]}
+
+
+# =========================================================================== MOVEMENT_EXCHANGE_V1 renderer
+#: the one physical consequence of each kind (the A/B B prompts: sparks off the contact, a step back, wood chips)
+CONSEQUENCE_EN = {
+    "blade": "the blade lands hard on its contact point and the impact jolts through both bodies",
+    "hand": "the blow lands and the receiver's head and body recoil from it",
+    "thrown": "the thrown object flies a visible path and strikes its target",
+    "firearm": "the muzzle flashes, the recoil kicks the arm, and the person hit jerks back",
+    "energy": "the strike bursts from its origin and throws up dust and debris where it lands",
+    "fall": "the body is driven with the force, staggers and drops",
+}
+#: visible debris the writer named -> its English consequence
+DEBRIS_EN = ((re.compile(r"火星|火花|\bsparks?\b", re.I), "sparks burst off the contact"),
+             (re.compile(r"木屑|碎木|\bsplinters?\b|wood chips", re.I), "wood chips burst out"),
+             (re.compile(r"碎石|石屑|尘土|灰尘|\bdust\b", re.I), "dust and grit kick up"))
+EXCHANGE_SOUND = ("Sound: impact sound effects synced to each contact, footsteps and hard breathing; no music, no speech. "
+                  "Real-time speed, no slow motion.")
+#: portable things that must not ride along in the setting line (a "fallen torch" there made H3 open on torches)
+_MOVABLE_EN = re.compile(r"\b(?:torch(?:es)?|candles?|bottles?|cups?|bowls?|baskets?|boxes|box|bags?|swords?|blades?|"
+                         r"knives|knife|spears?|bows?|arrows?|fans?|masks?|books?|scrolls?|weapons?|fallen|dropped|"
+                         r"scattered|stamped out|lying)\b", re.I)
+_THEN = re.compile(r",?\s+(?:and\s+)?then\s+|\s*;\s*then\s+", re.I)
+
+
+def _no_then(text: str) -> str:
+    """One exchange, no chained ``then`` actions: the sequence word goes, the clauses stay one motion."""
+    return re.sub(r"\s+", " ", _THEN.sub("; ", text)).strip()
+
+
+def _setting_line(setting: str) -> str:
+    """The location in one line: the first sentence of the setting, its clauses that name a movable thing dropped."""
+    first = re.split(r"(?<=[.!?])\s+", _en(setting).strip())[0].rstrip(".") if _en(setting) else ""
+    head, sep, rest = first.partition(":")
+    pieces = [p for p in re.split(r",\s*|;\s*|\s+with\s+", rest if sep else first) if p.strip()]
+    kept = [p.strip() for p in pieces if not _MOVABLE_EN.search(p)]
+    body = ", ".join(kept)
+    return (f"{head.strip()}: {body}" if sep and body else head.strip() if sep else body) or "the location"
+
+
+def _light_line(fact: str) -> str:
+    """'The same X throughout these five shots; clear night, in ... gray.' -> 'clear night, in ... gray'."""
+    text = _en(fact).rstrip(".")
+    if ";" in text:
+        text = text.split(";", 1)[1].strip()
+    if re.search(r"\bthroughout\b|\bthese \w+ shots\b", text, re.I):
+        return ""
+    return "" if _MOVABLE_EN.search(text) else text
+
+
+def _wardrobe_short(text: str, worn_names: Iterable[str], limit: int = 90) -> str:
+    """Costume words without held things, without the worn prop (its own clause says how it is worn), <= limit."""
+    words = wardrobe_without_held(text)
+    clauses = [c.strip() for c in re.split(r"\s*[,;]\s*|\s+and\s+(?=a |an |the )", words) if c.strip()]
+    keys = [w.split()[-1].lower() for w in worn_names if w.split()]
+    clauses = [c for c in clauses if not any(k and k in c.lower() for k in keys)]
+    out = ""
+    for clause in clauses:
+        nxt = f"{out}, {clause}" if out else clause
+        if len(nxt) > limit:
+            break
+        out = nxt
+    if not out and clauses:  # the first clause alone is too long: its leading words
+        out = clauses[0][:limit].rsplit(" ", 1)[0] if len(clauses[0]) > limit else clauses[0]
+        out = re.sub(r"\s+(?:with|and|of|in|on|to|the|a|an)$", "", out)
+    return re.sub(r"^(?:a|an)\s+", "", out.rstrip("."), flags=re.I)
+
+
+def _stateless(name: str) -> str:
+    return re.sub(r"^(?:closed|open|opened|folded|unfolded)\s+", "", name.strip(), flags=re.I)
+
+
+def exchange_worn_masks(specs: list[dict[str, Any]], zh_names: dict[str, str]) -> dict[str, str]:
+    """{character_id: prop_id} of a prop worn over the FACE at the exchange's first frame (the mask)."""
+    first = (((specs[0].get("continuity") or {}).get("state") or {}).get("start") or {}) if specs else {}
+    out: dict[str, str] = {}
+    for pid, st in ((first.get("props") or {}) if isinstance(first.get("props"), dict) else {}).items():
+        place = str((st or {}).get("place") or "")
+        m = WORN_PLACE.match(place)
+        if m and WORN_PART_EN.get(m.group("part")) == "face":
+            holder = _place_holder(place, zh_names)
+            if holder:
+                out[holder] = str(pid)
+    return out
+
+
+def _worn_name_from_start(first: dict[str, Any], label: str) -> str:
+    """'the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face' -> the mask's name."""
+    for line in first.get("start_en") or []:
+        m = re.match(rf"^(?:the\s+)?(.+?)\s+is\s+on\s+{re.escape(label)}'s\s+face", _en(line), re.I)
+        if m:
+            return m.group(1).strip()
+    return ""
+
+
+def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """MOVEMENT_EXCHANGE_V1: the ~4 s single-exchange prompt (<= 1200 chars), five parts in a fixed order --
+    (1) the motion and its physical consequence, (2) the camera (one continuous handheld medium close-up starting on
+    <Picture 1>), (3) one line per character: costume and props with their STATE (fan open / closed, the mask worn),
+    (4) one location line, (5) the sound clause.  No retention section, no per-shot constraints, no boilerplate, no
+    props inside the ambience, no chained "then" actions."""
+    uid = str(plan.get("unit_id") or unit.get("unit_id"))
+    block = chunk_block(unit)
+    specs = [s for s in unit.get("ordered_prompt_specs") or [] if isinstance(s, dict)]
+    refs = [r if isinstance(r, dict) else {"path": str(r)} for r in unit.get("reference_images") or []]
+    identity = {int(r["reference_index"]): r for r in (unit.get("provider_scope_projection") or {})
+                .get("reference_identity_bindings") or [] if r.get("reference_index") is not None}
+    face_picture: dict[str, int] = {}
+    location_picture = 0
+    for index, ref in enumerate(refs, 1):
+        bound = identity.get(index) or {}
+        cid = str(bound.get("entity_id") or ref.get("entity_id") or "")
+        role = str(ref.get("role") or "")
+        if index > 1 and cid.startswith("CHAR-") and cid not in face_picture:
+            face_picture[cid] = index
+        elif index > 1 and role in (PLATE_ROLE, LOCATION_ROLE) and not location_picture:
+            location_picture = index
+    people: list[str] = []
+    zh_names: dict[str, str] = {}
+    for spec in specs:
+        for row in spec.get("cast") or []:
+            cid = str(row.get("character_id") or "")
+            if cid and row.get("face_visibility") != "OFFSCREEN_VOICE_ONLY" and cid not in people:
+                people.append(cid)
+            if cid and str(row.get("character") or "").strip():
+                zh_names.setdefault(cid, str(row["character"]).strip())
+    for row in unit.get("character_entities") or []:
+        if isinstance(row, dict) and row.get("character_id") and str(row.get("canonical_name") or "").strip():
+            zh_names.setdefault(str(row["character_id"]), str(row["canonical_name"]).strip())
+    background = [c for c in people if c not in face_picture] if len(people) > MAX_PEOPLE_PER_CHUNK else []
+    people = [c for c in people if c not in background]  # FACE_CAP_V1
+    missing = [c for c in people if c not in face_picture]
+    if missing:
+        raise ValueError(f"{uid}:H3_SCENE_CHUNK_FACE_PICTURE_MISSING:{','.join(missing)}")
+    labels = _labels(unit, plan, people)
+    seconds = int(unit.get("duration_seconds") or block.get("request_seconds") or EXCHANGE_SECONDS)
+    beats_en = english.get("beats") or []
+    # (1) motion: every beat of the exchange as one motion, in the writer's order, the sequence word removed
+    moves: list[str] = []
+    zh_text: list[str] = []
+    for i, spec in enumerate(specs):
+        action = spec.get("action") or {}
+        perf = action.get("performance") or {}
+        beat = beats_en[i] if i < len(beats_en) and isinstance(beats_en[i], dict) else {}
+        act = _en(perf.get("business_en")) or _en(action.get("action_en")) or _en(action.get("business_en")) or \
+            _en(beat.get("primary_action"))
+        if act and not _FILLER.search(act):
+            moves.append(_no_inner(_no_then(act)).rstrip("."))
+        zh_text.append(" ".join(str(action.get(k) or "") for k in ("primary_action", "completion_state")))
+    for i, move in enumerate(moves[1:], 1):
+        if re.match(r"^(?:The|A|An|His|Her|Their|Its|Both|Each|They|He|She)\b", move):
+            moves[i] = move[:1].lower() + move[1:]
+    motion = "; ".join(m for m in moves if m) or "The two fighters trade one fast exchange"
+    blob = " ".join(zh_text + moves)
+    consequence: list[str] = []
+    for rx, words in DEBRIS_EN:
+        if rx.search(blob) and not re.search(words.split()[0].rstrip("s"), motion, re.I):
+            consequence.append(words)
+    kinds: list[str] = []
+    module = _action_kinds()
+    if module is not None:
+        try:
+            kinds = list(module.classify(" ".join(zh_text) if _CJK.search(" ".join(zh_text)) else motion, fight=True))
+        except Exception:  # noqa: BLE001
+            kinds = []
+    impact = [k for k in kinds if module is not None and k in module.IMPACT_KINDS]
+    if impact and impact[0] in CONSEQUENCE_EN and not consequence and \
+            not re.search(r"\b(?:sparks?|chips|splinters|dust)\b", motion, re.I):
+        consequence.append(CONSEQUENCE_EN[impact[0]])
+    if not consequence:
+        consequence.append("each contact visibly shakes the body it meets")
+    injury = ""
+    if module is not None:
+        try:
+            if module.has_hit(" ".join(zh_text)):
+                injury = module.injury_sentence(_content_intensity(unit))
+        except Exception:  # noqa: BLE001
+            injury = ""
+    # (2) camera
+    camera = (f"One continuous {seconds}-second shot starting on <Picture 1>, handheld camera at medium close-up that "
+              "follows their weight and jolts on each impact.")
+    # (3) one line per character: costume, worn mask, held props with their state
+    v2e = english.get("director_v2") if isinstance(english.get("director_v2"), dict) else {}
+    wardrobe = (v2e.get("subjects") or {}) if isinstance(v2e.get("subjects"), dict) else {}
+    prop_names = _prop_names(specs)
+    states = block.get("prop_states") if isinstance(block.get("prop_states"), dict) else {}
+    masks = exchange_worn_masks(specs, zh_names)
+    first_state = ((specs[0].get("continuity") or {}).get("state") or {}) if specs else {}
+    first = first_state.get("start") or {}
+    start_props = first.get("props") if isinstance(first.get("props"), dict) else {}
+    variants = dict(unit.get("h3_identity_variants") or {}) if isinstance(unit.get("h3_identity_variants"), dict) else {}
+    for cid, index in face_picture.items():  # the masked identity sheet (character_reference_sheet state MASK_WORN)
+        if f"__{MASK_WORN_STATE}" in str(refs[index - 1].get("path") or ""):
+            variants.setdefault(cid, MASK_WORN_STATE)
+    def character_lines(limit: int) -> list[str]:
+        return [_character_line(cid, limit) for cid in people] or ["Nobody else is in the frame."]
+
+    def _character_line(cid: str, limit: int) -> str:
+        row = wardrobe.get(cid) or wardrobe.get(labels[cid]) or {}
+        worn_name = (_noun_only(prop_names.get(masks[cid], "")) or _worn_name_from_start(first_state, labels[cid])
+                     or "mask") if cid in masks else ""
+        worn_name = re.split(r"\s+(?:exposing|covering|showing|leaving)\b", worn_name)[0]
+        costume = _wardrobe_short(row.get("wardrobe") if isinstance(row, dict) else "", [worn_name] if worn_name else [],
+                                  limit)
+        costume = costume[:1].lower() + costume[1:] if costume[:2] != costume[:2].upper() else costume
+        parts = [f"{labels[cid]} (face from <Picture {face_picture[cid]}>)" + (f" in {costume}" if costume else "")]
+        if worn_name:
+            parts.append(f"the {worn_name} worn over the face the whole time"
+                         + ("" if variants.get(cid) else ", no second mask anywhere"))
+        for pid, st in start_props.items():
+            st = st if isinstance(st, dict) else {}
+            if str(st.get("holder") or "") != cid:
+                continue
+            name = _stateless(_noun_only(prop_names.get(str(pid)) or "prop"))
+            state = {"open": "fully open", "closed": "closed"}.get(str(states.get(str(pid)) or ""), "")
+            hand = PROP_HAND_EN.get(str(st.get("hand") or ""), "hand")
+            parts.append(f"one {name}" + (f", {state}," if state else "") + f" in the {hand}")
+        for pid, st in start_props.items():  # carried on the body (a sheathed sword at the waist)
+            place = str((st or {}).get("place") or "") if isinstance(st, dict) else ""
+            m = WORN_PLACE.match(place)
+            part = WORN_PART_EN.get(m.group("part"), "") if m else ""
+            if part and part != "face" and _place_holder(place, zh_names) == cid and prop_names.get(str(pid)):
+                parts.append(f"the {_stateless(_noun_only(prop_names[str(pid)]))} at the {part}")
+        return ", ".join(parts) + "."
+
+    # (4) location
+    setting = _setting_line(_en(v2e.get("setting")) or _en(((specs[0].get("space") or {}).get("location_en"))))
+    light = _light_line(english.get("space_weather_fact") or "")
+    tail = ", the same place and light as <Picture 1>" + (
+        f", the empty set of <Picture {location_picture}>" if location_picture else "") + "."
+    redo = [s for s in (_redo_sentences(unit) or []) if s]
+
+    def compose(motion_text: str, cons: list[str], inj: str, notes: list[str], tight: bool = False) -> str:
+        head = _sentence(motion_text.rstrip(".") + (", and " + ", and ".join(cons) if cons else ""))
+        place = setting if not tight else setting.split(":", 1)[0] if ":" in setting else setting[:90]
+        location = f"Setting: {place}" + (f", {light}" if light and not tight else "") + tail
+        extras = [_sentence(background_sentence(_labels(unit, plan, background).values()))] if background else []
+        body = [head] + ([_sentence(inj)] if inj else []) + [camera] + character_lines(45 if tight else 90) + \
+            extras + [location] + [_sentence(n) for n in notes] + [EXCHANGE_SOUND]
+        return "\n".join(b for b in body if b)
+
+    # over 1200 characters: the injury words go first, then the extra consequences, then the costume / setting detail,
+    # then the motion's later clauses (the move and its contact stay), then the redo notes
+    text = compose(motion, consequence, injury, redo)
+    if len(text) > EXCHANGE_PROMPT_MAX:
+        text = compose(motion, consequence, "", redo)
+    if len(text) > EXCHANGE_PROMPT_MAX:
+        text = compose(motion, consequence[:1], "", redo)
+    if len(text) > EXCHANGE_PROMPT_MAX:
+        text = compose(motion, consequence[:1], "", redo, tight=True)
+    clipped = motion
+    if len(text) > EXCHANGE_PROMPT_MAX:  # the motion keeps its first clauses (the move and its contact)
+        room = EXCHANGE_PROMPT_MAX - (len(text) - len(motion)) - 1
+        clipped = motion[:max(80, room)]
+        cut = max(clipped.rfind(";"), clipped.rfind(", and "))
+        clipped = clipped[:cut] if cut > 40 else clipped.rsplit(" ", 1)[0]
+        text = compose(clipped, consequence[:1], "", redo, tight=True)
+    if len(text) > EXCHANGE_PROMPT_MAX:
+        text = compose(clipped, consequence[:1], "", [], tight=True)
+    receipt = coverage(text, [], 1, 0)
+    if len(text) > EXCHANGE_PROMPT_MAX:
+        receipt = {**receipt, "status": "FAIL", "failures": receipt["failures"] + [f"EXCHANGE_PROMPT_OVER:{len(text)}"]}
+    if receipt["status"] != "PASS":
+        raise ValueError(f"{uid}:" + ";".join(receipt["failures"]))
+    return text, {"scene_chunk_coverage": receipt, "pictures": len(refs), "speakers": {},
+                  "plates": ["MASTER"] if location_picture else [], "movement_exchange": {
+                      "policy": EXCHANGE_POLICY, "chars": len(text), "kinds": kinds,
+                      "start": block.get("exchange_start"), "masked": sorted(masks),
+                      "mask_variant": sorted(c for c in masks if variants.get(c))}}

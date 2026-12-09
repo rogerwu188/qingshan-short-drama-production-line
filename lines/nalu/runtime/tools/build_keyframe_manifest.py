@@ -1540,6 +1540,26 @@ def keyframe_action_kind_line(inputs: Any, shot_id: str, spec: dict[str, Any], e
         return ""
 
 
+#: MOVEMENT_EXCHANGE_V1 (H3 A/B 2026-12-08): the start frame of a movement exchange is the moment BEFORE the move --
+#: with a standing pose H3 spent the clip's first seconds getting into the action; on the wind-up it struck at 0.5 s
+MOMENT_BEFORE_ZH = ("动作前一刻（交手镜头的起始帧）：画出手前一瞬的起势——出招一方的武器或手已举起、蓄力到位，应招一方已摆出防备姿态；"
+                    "接触还没有发生，不画结果。只画一个瞬间；谁拿什么、在哪只手、道具开合与是否戴在脸上，都按本镜开头的状态。")
+
+
+def keyframe_moment_before_line(inputs: Any, shot: dict[str, Any], spec: dict[str, Any]) -> str:
+    """The "moment before the move" line for the first shot of a movement exchange ('' otherwise).  Never raises."""
+    try:
+        from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+        if not _hc.exchange_active():
+            return ""
+        shots = [s for s in ((getattr(inputs, "seedance", None) or {}).get("shots") or []) if isinstance(s, dict)]
+        row = {**shot, "prompt_spec": spec} if isinstance(shot, dict) else {"prompt_spec": spec}
+        fights = _hc.fight_scene_ids(shots) if shots else set()
+        return MOMENT_BEFORE_ZH if _hc.is_movement_shot(row, fights) else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def keyframe_likeness_lines(bindings: list[dict[str, Any]]) -> list[str]:
     """LIKENESS_GUARD_V1: a character in frame whose name is a famous role / a public figure is an original
     character whose face comes only from its identity reference.  Never raises."""
@@ -1736,6 +1756,9 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
     place = inputs.place_maps.get(str(sp_task.get("global_space_map_id"))) or {}
     unit = str(((place.get("coordinate_system") or {}).get("unit")) or "meter")
     action_kind_line = keyframe_action_kind_line(inputs, shot_id, spec, entry_state)
+    moment_line = keyframe_moment_before_line(inputs, shot, spec)
+    if moment_line:
+        action_kind_line = (action_kind_line + moment_line) if action_kind_line else moment_line
     likeness_lines = keyframe_likeness_lines(bindings)
 
     # CAMERA_GRAMMAR_V1 (line owner 2026-10-24, lab Holmes E03-S01-01): the fixed-element requirement is

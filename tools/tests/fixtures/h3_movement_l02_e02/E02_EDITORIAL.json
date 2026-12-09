@@ -1,0 +1,4004 @@
+{
+ "episode": "E02",
+ "source": "Mac line L02 E02 E02_EDITORIAL_SEEDANCE_MANIFEST_V1.json (pruned to the fields the H3 chunk planner / renderer read)",
+ "h3_unit_model": "SCENE_CHUNK",
+ "dialogue_language": "zh",
+ "shots": [
+  {
+   "shot_id": "E02-S01-01",
+   "scene_id": "E02-S01",
+   "duration_seconds": 2.5,
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E02-S01-01"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→收手推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E02_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "action": {
+     "primary_action": "苏长今从阶沿外落地，右手合拢的玉骨扇抵上陆惊野按在剑柄上的右腕；陆惊野腕骨一沉顶住扇骨，两人僵在阶下，银黑鬼面贴近陆惊野眼前。",
+     "completion_state": "收在动作中：人已站直，扇子横在腹前，肩侧对着他",
+     "start_state": "动作进行中：她脚尖正落上青石，膝盖还在往下沉",
+     "business_en": "Su Changjin lands outside the stair edge, her right hand holding a closed jade bone fan pressing against Lu Jingye's right wrist resting on the sword hilt; Lu Jingye's wrist bone sinks and braces against the fan ribs, the two freeze below the stairs, and the silver-black ghost mask is close before Lu Jingye's eyes.",
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "interaction_mode": "CONTACT"
+    },
+    "dialogue": "",
+    "camera_plan": {
+     "shot_scale": "MEDIUM_WIDE",
+     "scale_source": "continuity_master",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：把人留在这院子里，摘下面具看清这张脸",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "陆惊野、苏长今在驿馆西墙突围口西墙豁口旁，三更",
+     "end_framing": "陆惊野、苏长今在驿馆西墙突围口西墙豁口旁，三更",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-LUJINGYE": "陆惊野在西墙豁口旁",
+      "CHAR-SUCHANGJIN": "苏长今从阶沿外落地，右手合拢的玉骨扇抵上陆惊野按在剑柄上的右腕；陆惊野腕骨一沉顶住扇骨，两人僵在阶下，银黑鬼面贴近陆惊野眼前。"
+     },
+     "entity_presence": {
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E02-S01",
+     "people": {
+      "CHAR-LUJINGYE": {
+       "where": "石阶下三步，剑未出鞘，右手虚按剑柄",
+       "posture": "",
+       "where_en": "Three steps below the stone steps, with his sword sheathed and his right hand resting lightly on its hilt."
+      },
+      "CHAR-SUCHANGJIN": {
+       "where": "石阶沿外落地，墙根前五步，右手合扇",
+       "posture": "",
+       "where_en": "On the ground beyond the edge of the stone steps, five paces in front of the base of the wall, with a closed fan in the right hand."
+      }
+     },
+     "posture_changes": {
+      "CHAR-SUCHANGJIN": {
+       "from": "",
+       "to": "standing"
+      }
+     },
+     "props": [
+      {
+       "prop_id": "PROP-YUGUSHAN",
+       "name": "玉骨扇",
+       "what_en": "A closed folding fan with white jade ribs, very fine silver threads wound between the ribs, and a concealed clasp at the fan rivet.",
+       "name_en": "closed folding fan with white jade ribs",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-GUIMIAN",
+       "name": "鬼面",
+       "what_en": "A silver-black fanged ghost mask exposing only both eyes, with a thin tie knotted behind the head over a black hair ribbon.",
+       "name_en": "silver-black fanged ghost mask exposing only both eyes",
+       "start": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       },
+       "end": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow straight sword with a black sheath, a shallow groove along the blade's spine, and black cloth wrapped around the hilt.",
+       "name_en": "narrow straight sword with a black sheath",
+       "start": {
+        "place": "陆惊野.腰间",
+        "place_en": "At Lu Jingye's waist."
+       },
+       "end": {
+        "place": "陆惊野.腰间",
+        "place_en": "At Lu Jingye's waist."
+       }
+      }
+     ],
+     "held": [],
+     "entry": "她脚尖正落上青石，膝盖还在往下沉",
+     "entry_en": "Su Changjin is bringing her toes down onto the bluestone while her knees are still bending.",
+     "exit": "人已站直，扇子横在腹前，肩侧对着他",
+     "exit_en": "Su Changjin is standing straight with her fan held across her abdomen and one shoulder turned toward Lu Jingye.",
+     "answers": "接下他堵在阶口的那半步",
+     "master": true,
+     "master_people": [
+      "CHAR-SUCHANGJIN",
+      "CHAR-LUJINGYE"
+     ],
+     "set": {
+      "门": "西墙豁口在画面右侧"
+     },
+     "set_en": {
+      "门": "At the gap in the west wall on the right side of the frame."
+     },
+     "plate_en": "Empty location plate: no people and none of the movable props (closed folding fan with white jade ribs, silver-black fanged ghost mask exposing only both eyes, narrow straight sword with a black sheath) -- shelves and tables bare except fixed furniture; the At the gap in the west wall on the right side of the frame. is open.",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，剑未出鞘，右手虚按剑柄",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，墙根前五步，右手合扇",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "place": "陆惊野.腰间"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，剑未出鞘，右手虚按剑柄",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，墙根前五步，右手合扇",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "place": "陆惊野.腰间"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "start_en": [
+       "Lu Jingye is Three steps below the stone steps, with his sword sheathed and his right hand resting lightly on its hilt, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin is On the ground beyond the edge of the stone steps, five paces in front of the base of the wall, with a closed fan in the right hand, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Su Changjin's right hand holds the closed folding fan with white jade ribs",
+       "the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face",
+       "the narrow straight sword with a black sheath is At Lu Jingye's waist",
+       "the At the gap in the west wall on the right side of the frame is open"
+      ],
+      "start_zh": [
+       "陆惊野石阶下三步，剑未出鞘，右手虚按剑柄，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "苏长今石阶沿外落地，墙根前五步，右手合扇，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "玉骨扇在苏长今右手里",
+       "鬼面在苏长今.脸",
+       "长剑在陆惊野.腰间",
+       "西墙豁口在画面右侧开着"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the At the gap in the west wall on the right side of the frame stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   }
+  },
+  {
+   "shot_id": "E02-S01-02",
+   "scene_id": "E02-S01",
+   "duration_seconds": 2.5,
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E02-S01-02"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→收手推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E02_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "THREE_QUARTER_BUST",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "action": {
+     "primary_action": "陆惊野对苏长今说出「摘面具，跟我走。」",
+     "completion_state": "收在动作中：人已压前半步，剑还留在鞘里",
+     "start_state": "动作进行中：拇指正从鞘口磨过去",
+     "business_en": "Lu Jingye says the line to Su Changjin",
+     "subject_id": "CHAR-LUJINGYE",
+     "patient_id": "",
+     "interaction_mode": "NONE"
+    },
+    "dialogue": "陆惊野：摘面具，跟我走。",
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "DOLLY",
+     "motion_direction": "PUSH_IN",
+     "lens_intent": "单人固定：把人留在这院子里，摘下面具看清这张脸",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "陆惊野、苏长今在驿馆西墙突围口墙根红木柱旁，三更；陆惊野视线略偏离镜头，朝苏长今一侧",
+     "end_framing": "陆惊野、苏长今在驿馆西墙突围口墙根红木柱旁，三更；陆惊野视线略偏离镜头，朝苏长今一侧 The slow push-in ends about 10 % closer.",
+     "motivation": "动机：本场最难的一句 -- slow push-in, about 10 % closer over the shot",
+     "bili_slow_push_in": true,
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "陆惊野",
+     "primary_actor_id": "CHAR-LUJINGYE",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "陆惊野",
+     "dialogue_speaker_id": "CHAR-LUJINGYE",
+     "dialogue_listener": "苏长今",
+     "dialogue_listener_id": "CHAR-SUCHANGJIN",
+     "lip_owner_id": "CHAR-LUJINGYE",
+     "entity_states": {
+      "CHAR-LUJINGYE": "陆惊野在墙根红木柱旁",
+      "CHAR-SUCHANGJIN": "苏长今扇子在掌心转住，嘴角在鬼面下动了一下，脚尖没退。"
+     },
+     "entity_presence": {
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E02-S01",
+     "people": {
+      "CHAR-LUJINGYE": {
+       "where": "石阶下三步，剑未出鞘，右手虚按剑柄",
+       "posture": "",
+       "where_en": "Three steps below the stone steps, with his sword sheathed and his right hand resting lightly on its hilt."
+      },
+      "CHAR-SUCHANGJIN": {
+       "where": "石阶沿外落地，落地站定",
+       "posture": "standing",
+       "where_en": "Standing firmly on the ground beyond the edge of the stone steps after landing."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-YUGUSHAN",
+       "name": "玉骨扇",
+       "what_en": "A closed folding fan with white jade ribs, very fine silver threads wound between the ribs, and a concealed clasp at the fan rivet.",
+       "name_en": "closed folding fan with white jade ribs",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-GUIMIAN",
+       "name": "鬼面",
+       "what_en": "A silver-black fanged ghost mask exposing only both eyes, with a thin tie knotted behind the head over a black hair ribbon.",
+       "name_en": "silver-black fanged ghost mask exposing only both eyes",
+       "start": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       },
+       "end": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow straight sword with a black sheath, a shallow groove along the blade's spine, and black cloth wrapped around the hilt.",
+       "name_en": "narrow straight sword with a black sheath",
+       "start": {
+        "place": "陆惊野.腰间",
+        "place_en": "At Lu Jingye's waist."
+       },
+       "end": {
+        "place": "陆惊野.腰间",
+        "place_en": "At Lu Jingye's waist."
+       }
+      }
+     ],
+     "held": [],
+     "entry": "拇指正从鞘口磨过去",
+     "entry_en": "Lu Jingye's thumb is rubbing across the mouth of the sheath.",
+     "exit": "人已压前半步，剑还留在鞘里",
+     "exit_en": "Lu Jingye is pressing half a step forward with his sword still in its sheath.",
+     "answers": "开出唯一条件",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，剑未出鞘，右手虚按剑柄",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，落地站定",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "place": "陆惊野.腰间"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，剑未出鞘，右手虚按剑柄",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，落地站定",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "place": "陆惊野.腰间"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "start_en": [
+       "Lu Jingye is Three steps below the stone steps, with his sword sheathed and his right hand resting lightly on its hilt, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin is Standing firmly on the ground beyond the edge of the stone steps after landing, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Su Changjin's right hand holds the closed folding fan with white jade ribs",
+       "the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face",
+       "the narrow straight sword with a black sheath is At Lu Jingye's waist",
+       "the At the gap in the west wall on the right side of the frame is open"
+      ],
+      "start_zh": [
+       "陆惊野石阶下三步，剑未出鞘，右手虚按剑柄，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "苏长今石阶沿外落地，落地站定，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "玉骨扇在苏长今右手里",
+       "鬼面在苏长今.脸",
+       "长剑在陆惊野.腰间",
+       "西墙豁口在画面右侧开着"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the At the gap in the west wall on the right side of the frame stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   }
+  },
+  {
+   "shot_id": "E02-S01-03",
+   "scene_id": "E02-S01",
+   "duration_seconds": 2.0,
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E02-S01-03"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→收手推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E02_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "action": {
+     "primary_action": "苏长今对陆惊野说出「有本事来摘。」",
+     "completion_state": "收在动作中：扇落回掌心，人没退半步",
+     "start_state": "动作进行中：扇子正转到指尖立住",
+     "business_en": "Su Changjin says the line to Lu Jingye",
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "interaction_mode": "NONE"
+    },
+    "dialogue": "苏长今：有本事来摘。",
+    "camera_plan": {
+     "shot_scale": "MEDIUM_CLOSE_UP",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "过肩固定：把人留在这院子里，摘下面具看清这张脸",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "苏长今在驿馆西墙突围口庭院石阶旁，陆惊野的后脑与肩在前景虚化，三更；苏长今视线略偏离镜头，朝陆惊野一侧",
+     "end_framing": "苏长今在驿馆西墙突围口庭院石阶旁，陆惊野的后脑与肩在前景虚化，三更；苏长今视线略偏离镜头，朝陆惊野一侧",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "苏长今",
+     "dialogue_speaker_id": "CHAR-SUCHANGJIN",
+     "dialogue_listener": "陆惊野",
+     "dialogue_listener_id": "CHAR-LUJINGYE",
+     "lip_owner_id": "CHAR-SUCHANGJIN",
+     "entity_states": {
+      "CHAR-SUCHANGJIN": "苏长今在庭院石阶旁",
+      "CHAR-LUJINGYE": "陆惊野他右手已经把剑抽出半截，肩沉下去。"
+     },
+     "entity_presence": {
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E02-S01",
+     "people": {
+      "CHAR-SUCHANGJIN": {
+       "where": "石阶沿外落地，落地站定",
+       "posture": "standing",
+       "where_en": "Standing firmly on the ground beyond the edge of the stone steps after landing."
+      },
+      "CHAR-LUJINGYE": {
+       "where": "石阶下三步，往前半步",
+       "posture": "",
+       "where_en": "Three steps below the stone steps, half a step forward."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-YUGUSHAN",
+       "name": "玉骨扇",
+       "what_en": "A closed folding fan with white jade ribs, very fine silver threads wound between the ribs, and a concealed clasp at the fan rivet.",
+       "name_en": "closed folding fan with white jade ribs",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow straight sword with a black sheath, a shallow groove along the blade's spine, and black cloth wrapped around the hilt.",
+       "name_en": "narrow straight sword with a black sheath",
+       "start": {
+        "place": "陆惊野.腰间",
+        "place_en": "At Lu Jingye's waist."
+       },
+       "end": {
+        "place": "陆惊野.腰间",
+        "place_en": "At Lu Jingye's waist."
+       }
+      }
+     ],
+     "held": [],
+     "entry": "扇子正转到指尖立住",
+     "entry_en": "The fan is turning upright on the fingertips.",
+     "exit": "扇落回掌心，人没退半步",
+     "exit_en": "Su Changjin's fan is dropping back into her palm, and she is holding her ground.",
+     "answers": "把他的条件原样推回去",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，落地站定",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "place": "陆惊野.腰间"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，落地站定",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "place": "陆惊野.腰间"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "start_en": [
+       "Su Changjin is Standing firmly on the ground beyond the edge of the stone steps after landing, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye is Three steps below the stone steps, half a step forward, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin's right hand holds the closed folding fan with white jade ribs",
+       "the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face",
+       "the narrow straight sword with a black sheath is At Lu Jingye's waist",
+       "the At the gap in the west wall on the right side of the frame is open"
+      ],
+      "start_zh": [
+       "苏长今石阶沿外落地，落地站定，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "陆惊野石阶下三步，往前半步，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "玉骨扇在苏长今右手里",
+       "鬼面在苏长今.脸",
+       "长剑在陆惊野.腰间",
+       "西墙豁口在画面右侧开着"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the At the gap in the west wall on the right side of the frame stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   }
+  },
+  {
+   "shot_id": "E02-S01-04",
+   "scene_id": "E02-S01",
+   "duration_seconds": 3.0,
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E02-S01-04"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→收手推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E02_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SCREEN_LEFT",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "action": {
+     "primary_action": "陆惊野抽出长剑踏下石阶，直刺苏长今咽喉；苏长今合扇横在剑脊上一格，火星炸开，人借势滑到陆惊野左肩侧。",
+     "completion_state": "收在动作中：剑尖递到她咽喉前一尺，她已滑到他左肩侧",
+     "start_state": "动作进行中：剑正从鞘里拉出来，鞘口还挂着一线白光",
+     "business_en": "Lu Jingye draws his long sword and steps down the stone steps, thrusting straight at Su Changjin's throat; Su Changjin holds the closed fan across the sword's spine to block it, sparks burst out, and Su Changjin uses the force to slide beside Lu Jingye's left shoulder.",
+     "action_beat": {
+      "index": 1,
+      "of": 1,
+      "seconds": 3.0,
+      "source": "writer",
+      "line_no": 18
+     },
+     "subject_id": "CHAR-LUJINGYE",
+     "patient_id": "",
+     "interaction_mode": "CONTACT"
+    },
+    "dialogue": "",
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：把人留在这院子里，摘下面具看清这张脸",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "陆惊野、苏长今在驿馆西墙突围口倒地火把旁，三更",
+     "end_framing": "陆惊野、苏长今在驿馆西墙突围口倒地火把旁，三更",
+     "motivation": "固定看清陆惊野这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "陆惊野",
+     "primary_actor_id": "CHAR-LUJINGYE",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-LUJINGYE": "陆惊野抽出长剑踏下石阶，直刺苏长今咽喉；苏长今合扇横在剑脊上一格，火星炸开，人借势滑到陆惊野左肩侧。",
+      "CHAR-SUCHANGJIN": "苏长今在倒地火把旁"
+     },
+     "entity_presence": {
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E02-S01",
+     "people": {
+      "CHAR-LUJINGYE": {
+       "where": "石阶下三步，往前半步",
+       "posture": "",
+       "where_en": "Three steps below the stone steps, half a step forward."
+      },
+      "CHAR-SUCHANGJIN": {
+       "where": "石阶沿外落地，落地站定",
+       "posture": "standing",
+       "where_en": "Standing firmly on the ground beyond the edge of the stone steps after landing."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-GUIMIAN",
+       "name": "鬼面",
+       "what_en": "A silver-black fanged ghost mask exposing only both eyes, with a thin tie knotted behind the head over a black hair ribbon.",
+       "name_en": "silver-black fanged ghost mask exposing only both eyes",
+       "start": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       },
+       "end": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow straight sword with a black sheath, a shallow groove along the blade's spine, and black cloth wrapped around the hilt.",
+       "name_en": "narrow straight sword with a black sheath",
+       "start": {
+        "place": "陆惊野.腰间",
+        "place_en": "At Lu Jingye's waist."
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-YUGUSHAN",
+       "name": "玉骨扇",
+       "what_en": "A closed folding fan with white jade ribs, very fine silver threads wound between the ribs, and a concealed clasp at the fan rivet.",
+       "name_en": "closed folding fan with white jade ribs",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "剑正从鞘里拉出来，鞘口还挂着一线白光",
+     "entry_en": "Lu Jingye is pulling the sword from its sheath, with a thin line of white light still at the sheath's mouth.",
+     "exit": "剑尖递到她咽喉前一尺，她已滑到他左肩侧",
+     "exit_en": "Lu Jingye's sword tip is advancing to within one foot of Su Changjin's throat as she is sliding into position beside his left shoulder.",
+     "answers": "接下她那句\"快不快\"",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，落地站定",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "place": "陆惊野.腰间"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，落地站定",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "start_en": [
+       "Lu Jingye is Three steps below the stone steps, half a step forward, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin is Standing firmly on the ground beyond the edge of the stone steps after landing, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Su Changjin's right hand holds the closed folding fan with white jade ribs",
+       "the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face",
+       "the narrow straight sword with a black sheath is At Lu Jingye's waist",
+       "the At the gap in the west wall on the right side of the frame is open"
+      ],
+      "start_zh": [
+       "陆惊野石阶下三步，往前半步，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "苏长今石阶沿外落地，落地站定，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "玉骨扇在苏长今右手里",
+       "鬼面在苏长今.脸",
+       "长剑在陆惊野.腰间",
+       "西墙豁口在画面右侧开着"
+      ],
+      "end_changes_en": [
+       "the narrow straight sword with a black sheath ends in Lu Jingye's right hand"
+      ],
+      "holds_en": [
+       "the At the gap in the west wall on the right side of the frame stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   }
+  },
+  {
+   "shot_id": "E02-S01-05",
+   "scene_id": "E02-S01",
+   "duration_seconds": 2.0,
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E02-S01-05"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→收手推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E02_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "action": {
+     "primary_action": "陆惊野翻腕抽剑横扫苏长今腰间。",
+     "completion_state": "陆惊野翻腕抽剑横扫苏长今腰间。",
+     "start_state": "承上一拍动作：剑尖递到她咽喉前一尺，她已滑到他左肩侧",
+     "business_en": "Lu Jingye turns his wrist, pulls back his sword, and sweeps it across Su Changjin's waist.",
+     "action_beat": {
+      "index": 1,
+      "of": 2,
+      "seconds": 2.0,
+      "source": "engine_split",
+      "line_no": 21
+     },
+     "subject_id": "CHAR-LUJINGYE",
+     "patient_id": "",
+     "interaction_mode": "CONTACT"
+    },
+    "dialogue": "",
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：把人留在这院子里，摘下面具看清这张脸",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "陆惊野、苏长今在驿馆西墙突围口西墙豁口旁，三更",
+     "end_framing": "陆惊野、苏长今在驿馆西墙突围口西墙豁口旁，三更",
+     "motivation": "固定看清陆惊野这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "陆惊野",
+     "primary_actor_id": "CHAR-LUJINGYE",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-LUJINGYE": "陆惊野翻腕抽剑横扫苏长今腰间。",
+      "CHAR-SUCHANGJIN": "苏长今在西墙豁口旁"
+     },
+     "entity_presence": {
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E02-S01",
+     "people": {
+      "CHAR-LUJINGYE": {
+       "where": "石阶下三步，往前半步",
+       "posture": "",
+       "where_en": "Three steps below the stone steps, half a step forward."
+      },
+      "CHAR-SUCHANGJIN": {
+       "where": "石阶沿外落地，滑到他左肩侧",
+       "posture": "standing",
+       "where_en": "On the ground beyond the edge of the stone steps, beside Lu Jingye's left shoulder after sliding there."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow straight sword with a black sheath, a shallow groove along the blade's spine, and black cloth wrapped around the hilt.",
+       "name_en": "narrow straight sword with a black sheath",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [
+      {
+       "prop_id": "PROP-YUGUSHAN",
+       "name": "玉骨扇",
+       "what_en": "A closed folding fan with white jade ribs, very fine silver threads wound between the ribs, and a concealed clasp at the fan rivet.",
+       "name_en": "closed folding fan with white jade ribs",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      }
+     ],
+     "entry": "剑尖递到她咽喉前一尺，她已滑到他左肩侧",
+     "entry_en": "Lu Jingye's sword tip is advancing to within one foot of Su Changjin's throat as she is sliding into position beside his left shoulder.",
+     "entry_carried_from": "E02-S01-04",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，滑到他左肩侧",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，滑到他左肩侧",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "start_en": [
+       "Lu Jingye is Three steps below the stone steps, half a step forward, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin is standing, On the ground beyond the edge of the stone steps, beside Lu Jingye's left shoulder after sliding there, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Su Changjin's right hand holds the closed folding fan with white jade ribs",
+       "the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face",
+       "Lu Jingye's right hand holds the narrow straight sword with a black sheath",
+       "the At the gap in the west wall on the right side of the frame is open",
+       "nothing at all is At Lu Jingye's waist (it is empty)"
+      ],
+      "start_zh": [
+       "陆惊野石阶下三步，往前半步，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "苏长今石阶沿外落地，滑到他左肩侧，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "玉骨扇在苏长今右手里",
+       "鬼面在苏长今.脸",
+       "长剑在陆惊野右手里",
+       "西墙豁口在画面右侧开着",
+       "陆惊野.腰间空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the At the gap in the west wall on the right side of the frame stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "PREVIOUS_TAIL",
+     "start_frame_tail_of": "E02-S01-04"
+    }
+   }
+  },
+  {
+   "shot_id": "E02-S01-06",
+   "scene_id": "E02-S01",
+   "duration_seconds": 2.5,
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E02-S01-06"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→收手推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E02_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "action": {
+     "primary_action": "苏长今扇柄往下一压把剑压过膝前，随即后仰下腰，剑锋贴着苏长今鬼面下颌掠过。",
+     "completion_state": "收在动作中：她腰还后折着，剑锋正从她鬼面上方走空",
+     "start_state": "动作进行中：剑正从他腕里翻出来，扇柄已经压在剑脊上",
+     "business_en": "Su Changjin presses the fan handle down to push the sword past the front of Su Changjin's knees, then bends backward at the waist as the sword's edge skims past the jaw of Su Changjin's ghost mask.",
+     "action_beat": {
+      "index": 2,
+      "of": 2,
+      "seconds": 2.5,
+      "source": "engine_split",
+      "line_no": 21
+     },
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "interaction_mode": "CONTACT"
+    },
+    "dialogue": "",
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：把人留在这院子里，摘下面具看清这张脸",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "苏长今、陆惊野在驿馆西墙突围口墙根红木柱旁，三更",
+     "end_framing": "苏长今、陆惊野在驿馆西墙突围口墙根红木柱旁，三更",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-SUCHANGJIN": "苏长今扇柄往下一压把剑压过膝前，随即后仰下腰，剑锋贴着苏长今鬼面下颌掠过。",
+      "CHAR-LUJINGYE": "陆惊野在墙根红木柱旁"
+     },
+     "entity_presence": {
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E02-S01",
+     "people": {
+      "CHAR-SUCHANGJIN": {
+       "where": "石阶沿外落地，滑到他左肩侧",
+       "posture": "standing",
+       "where_en": "On the ground beyond the edge of the stone steps, beside Lu Jingye's left shoulder after sliding there."
+      },
+      "CHAR-LUJINGYE": {
+       "where": "石阶下三步，往前半步",
+       "posture": "",
+       "where_en": "Three steps below the stone steps, half a step forward."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-YUGUSHAN",
+       "name": "玉骨扇",
+       "what_en": "A closed folding fan with white jade ribs, very fine silver threads wound between the ribs, and a concealed clasp at the fan rivet.",
+       "name_en": "closed folding fan with white jade ribs",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-GUIMIAN",
+       "name": "鬼面",
+       "what_en": "A silver-black fanged ghost mask exposing only both eyes, with a thin tie knotted behind the head over a black hair ribbon.",
+       "name_en": "silver-black fanged ghost mask exposing only both eyes",
+       "start": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       },
+       "end": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow straight sword with a black sheath, a shallow groove along the blade's spine, and black cloth wrapped around the hilt.",
+       "name_en": "narrow straight sword with a black sheath",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "剑正从他腕里翻出来，扇柄已经压在剑脊上",
+     "entry_en": "Lu Jingye is turning his wrist to bring the sword around, while Su Changjin is pressing the fan handle against the flat of its blade.",
+     "exit": "她腰还后折着，剑锋正从她鬼面上方走空",
+     "exit_en": "Su Changjin is still bent backward at the waist as Lu Jingye's blade is passing through empty space above her demon mask.",
+     "answers": "被她格开后立刻变招",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，滑到他左肩侧",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，滑到他左肩侧",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "start_en": [
+       "Su Changjin is standing, On the ground beyond the edge of the stone steps, beside Lu Jingye's left shoulder after sliding there, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye is Three steps below the stone steps, half a step forward, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin's right hand holds the closed folding fan with white jade ribs",
+       "the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face",
+       "Lu Jingye's right hand holds the narrow straight sword with a black sheath",
+       "the At the gap in the west wall on the right side of the frame is open",
+       "nothing at all is At Lu Jingye's waist (it is empty)"
+      ],
+      "start_zh": [
+       "苏长今石阶沿外落地，滑到他左肩侧，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "陆惊野石阶下三步，往前半步，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "玉骨扇在苏长今右手里",
+       "鬼面在苏长今.脸",
+       "长剑在陆惊野右手里",
+       "西墙豁口在画面右侧开着",
+       "陆惊野.腰间空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the At the gap in the west wall on the right side of the frame stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   }
+  },
+  {
+   "shot_id": "E02-S01-07",
+   "scene_id": "E02-S01",
+   "duration_seconds": 2.5,
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E02-S01-07"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→收手推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E02_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "action": {
+     "primary_action": "苏长今单手撑住阶沿翻上庭院石阶，扇子换到身前；陆惊野跟着提剑上阶，两人在阶上平了高。",
+     "completion_state": "收在动作中：人已立在阶上，扇横在身前，他上到与她平阶",
+     "start_state": "动作进行中：她另一只手正撑住阶沿，腰从后折里收回来",
+     "business_en": "Su Changjin braces one hand on the edge of the step and vaults onto the courtyard's stone steps, bringing the fan in front; Lu Jingye follows with his sword raised onto the steps, bringing them to the same height.",
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "interaction_mode": "CONTACT"
+    },
+    "dialogue": "",
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：把人留在这院子里，摘下面具看清这张脸",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "苏长今、陆惊野在驿馆西墙突围口庭院石阶旁，三更",
+     "end_framing": "苏长今、陆惊野在驿馆西墙突围口庭院石阶旁，三更",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-SUCHANGJIN": "苏长今单手撑住阶沿翻上庭院石阶，扇子换到身前；陆惊野跟着提剑上阶，两人在阶上平了高。",
+      "CHAR-LUJINGYE": "陆惊野在庭院石阶旁"
+     },
+     "entity_presence": {
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E02-S01",
+     "people": {
+      "CHAR-SUCHANGJIN": {
+       "where": "石阶沿外落地，后仰下腰",
+       "posture": "standing",
+       "where_en": "On the ground beyond the edge of the stone steps, bent backward at the waist."
+      },
+      "CHAR-LUJINGYE": {
+       "where": "石阶下三步，往前半步",
+       "posture": "",
+       "where_en": "Three steps below the stone steps, half a step forward."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-YUGUSHAN",
+       "name": "玉骨扇",
+       "what_en": "A closed folding fan with white jade ribs, very fine silver threads wound between the ribs, and a concealed clasp at the fan rivet.",
+       "name_en": "closed folding fan with white jade ribs",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-GUIMIAN",
+       "name": "鬼面",
+       "what_en": "A silver-black fanged ghost mask exposing only both eyes, with a thin tie knotted behind the head over a black hair ribbon.",
+       "name_en": "silver-black fanged ghost mask exposing only both eyes",
+       "start": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       },
+       "end": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow straight sword with a black sheath, a shallow groove along the blade's spine, and black cloth wrapped around the hilt.",
+       "name_en": "narrow straight sword with a black sheath",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "她另一只手正撑住阶沿，腰从后折里收回来",
+     "entry_en": "Su Changjin is bracing her other hand on the edge of the step and straightening her waist out of the backward bend.",
+     "exit": "人已立在阶上，扇横在身前，他上到与她平阶",
+     "exit_en": "Su Changjin is standing on the steps with her fan held crosswise in front of her body as Lu Jingye is climbing to the same step level as her.",
+     "answers": "接下他走空的横扫",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，后仰下腰",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，后仰下腰",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，往前半步",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "start_en": [
+       "Su Changjin is standing, On the ground beyond the edge of the stone steps, bent backward at the waist, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye is Three steps below the stone steps, half a step forward, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin's right hand holds the closed folding fan with white jade ribs",
+       "the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face",
+       "Lu Jingye's right hand holds the narrow straight sword with a black sheath",
+       "the At the gap in the west wall on the right side of the frame is open",
+       "nothing at all is At Lu Jingye's waist (it is empty)"
+      ],
+      "start_zh": [
+       "苏长今石阶沿外落地，后仰下腰，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "陆惊野石阶下三步，往前半步，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "玉骨扇在苏长今右手里",
+       "鬼面在苏长今.脸",
+       "长剑在陆惊野右手里",
+       "西墙豁口在画面右侧开着",
+       "陆惊野.腰间空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the At the gap in the west wall on the right side of the frame stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "PREVIOUS_TAIL",
+     "start_frame_tail_of": "E02-S01-06"
+    }
+   }
+  },
+  {
+   "shot_id": "E02-S01-08",
+   "scene_id": "E02-S01",
+   "duration_seconds": 2.0,
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E02-S01-08"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→收手推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E02_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "action": {
+     "primary_action": "陆惊野自阶上劈下。",
+     "completion_state": "陆惊野自阶上劈下。",
+     "start_state": "承上一拍动作：人已立在阶上，扇横在身前，他上到与她平阶",
+     "business_en": "Lu Jingye chops downward from the step.",
+     "action_beat": {
+      "index": 1,
+      "of": 3,
+      "seconds": 2.0,
+      "source": "engine_split",
+      "line_no": 27
+     },
+     "subject_id": "CHAR-LUJINGYE",
+     "patient_id": "",
+     "interaction_mode": "CONTACT"
+    },
+    "dialogue": "",
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：把人留在这院子里，摘下面具看清这张脸",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "陆惊野、苏长今在驿馆西墙突围口倒地火把旁，三更",
+     "end_framing": "陆惊野、苏长今在驿馆西墙突围口倒地火把旁，三更",
+     "motivation": "固定看清陆惊野这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "陆惊野",
+     "primary_actor_id": "CHAR-LUJINGYE",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-LUJINGYE": "陆惊野自阶上劈下。",
+      "CHAR-SUCHANGJIN": "苏长今在倒地火把旁"
+     },
+     "entity_presence": {
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E02-S01",
+     "people": {
+      "CHAR-LUJINGYE": {
+       "where": "石阶下三步，上到平阶",
+       "posture": "",
+       "where_en": "Three steps below the stone steps, climbing until level with Su Changjin."
+      },
+      "CHAR-SUCHANGJIN": {
+       "where": "石阶沿外落地，阶上立起",
+       "posture": "standing",
+       "where_en": "Upright on the steps above the ground beyond the stone step edge."
+      }
+     },
+     "posture_changes": {},
+     "props": [],
+     "held": [
+      {
+       "prop_id": "PROP-YUGUSHAN",
+       "name": "玉骨扇",
+       "what_en": "A closed folding fan with white jade ribs, very fine silver threads wound between the ribs, and a concealed clasp at the fan rivet.",
+       "name_en": "closed folding fan with white jade ribs",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow straight sword with a black sheath, a shallow groove along the blade's spine, and black cloth wrapped around the hilt.",
+       "name_en": "narrow straight sword with a black sheath",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      }
+     ],
+     "entry": "人已立在阶上，扇横在身前，他上到与她平阶",
+     "entry_en": "Su Changjin is standing on the steps with her fan held crosswise in front of her body as Lu Jingye is climbing to the same step level as her.",
+     "entry_carried_from": "E02-S01-07",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，上到平阶",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，阶上立起",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，上到平阶",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，阶上立起",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "start_en": [
+       "Lu Jingye is Three steps below the stone steps, climbing until level with Su Changjin, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin is standing, Upright on the steps above the ground beyond the stone step edge, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Su Changjin's right hand holds the closed folding fan with white jade ribs",
+       "the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face",
+       "Lu Jingye's right hand holds the narrow straight sword with a black sheath",
+       "the At the gap in the west wall on the right side of the frame is open",
+       "nothing at all is At Lu Jingye's waist (it is empty)"
+      ],
+      "start_zh": [
+       "陆惊野石阶下三步，上到平阶，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "苏长今石阶沿外落地，阶上立起，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "玉骨扇在苏长今右手里",
+       "鬼面在苏长今.脸",
+       "长剑在陆惊野右手里",
+       "西墙豁口在画面右侧开着",
+       "陆惊野.腰间空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the At the gap in the west wall on the right side of the frame stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "PREVIOUS_TAIL",
+     "start_frame_tail_of": "E02-S01-07"
+    }
+   }
+  },
+  {
+   "shot_id": "E02-S01-09",
+   "scene_id": "E02-S01",
+   "duration_seconds": 2.0,
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E02-S01-09"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→收手推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E02_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "action": {
+     "primary_action": "苏长今展开扇面架住剑刃。",
+     "completion_state": "苏长今展开扇面架住剑刃。",
+     "start_state": "苏长今、陆惊野在驿馆西墙突围口；承上一拍：陆惊野自阶上劈下",
+     "business_en": "Su Changjin opens the fan and holds its surface against the sword blade.",
+     "action_beat": {
+      "index": 2,
+      "of": 3,
+      "seconds": 2.0,
+      "source": "engine_split",
+      "line_no": 27
+     },
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "interaction_mode": "CONTACT"
+    },
+    "dialogue": "",
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：把人留在这院子里，摘下面具看清这张脸",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "苏长今、陆惊野在驿馆西墙突围口西墙豁口旁，三更",
+     "end_framing": "苏长今、陆惊野在驿馆西墙突围口西墙豁口旁，三更",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-SUCHANGJIN": "苏长今展开扇面架住剑刃。",
+      "CHAR-LUJINGYE": "陆惊野在西墙豁口旁"
+     },
+     "entity_presence": {
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E02-S01",
+     "people": {
+      "CHAR-SUCHANGJIN": {
+       "where": "石阶沿外落地，阶上立起",
+       "posture": "standing",
+       "where_en": "Upright on the steps above the ground beyond the stone step edge."
+      },
+      "CHAR-LUJINGYE": {
+       "where": "石阶下三步，上到平阶",
+       "posture": "",
+       "where_en": "Three steps below the stone steps, climbing until level with Su Changjin."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-YUGUSHAN",
+       "name": "玉骨扇",
+       "what_en": "A closed folding fan with white jade ribs, very fine silver threads wound between the ribs, and a concealed clasp at the fan rivet.",
+       "name_en": "closed folding fan with white jade ribs",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow straight sword with a black sheath, a shallow groove along the blade's spine, and black cloth wrapped around the hilt.",
+       "name_en": "narrow straight sword with a black sheath",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，阶上立起",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，上到平阶",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，阶上立起",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，上到平阶",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "start_en": [
+       "Su Changjin is standing, Upright on the steps above the ground beyond the stone step edge, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye is Three steps below the stone steps, climbing until level with Su Changjin, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin's right hand holds the closed folding fan with white jade ribs",
+       "the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face",
+       "Lu Jingye's right hand holds the narrow straight sword with a black sheath",
+       "the At the gap in the west wall on the right side of the frame is open",
+       "nothing at all is At Lu Jingye's waist (it is empty)"
+      ],
+      "start_zh": [
+       "苏长今石阶沿外落地，阶上立起，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "陆惊野石阶下三步，上到平阶，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "玉骨扇在苏长今右手里",
+       "鬼面在苏长今.脸",
+       "长剑在陆惊野右手里",
+       "西墙豁口在画面右侧开着",
+       "陆惊野.腰间空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the At the gap in the west wall on the right side of the frame stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   }
+  },
+  {
+   "shot_id": "E02-S01-10",
+   "scene_id": "E02-S01",
+   "duration_seconds": 2.0,
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E02-S01-10"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→收手推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E02_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "action": {
+     "primary_action": "两人脸对着脸在阶上角力，火星顺着扇骨一颗颗滚下阶沿。",
+     "completion_state": "收在动作中：剑刃压在扇面上不动，两人肩膀都在往下压",
+     "start_state": "动作进行中：剑正从高处落下，扇面已经展开迎上去",
+     "business_en": "Su Changjin and Lu Jingye push against each other face-to-face on the steps as sparks roll down the fan ribs one by one and fall over the step edge.",
+     "action_beat": {
+      "index": 3,
+      "of": 3,
+      "seconds": 2.0,
+      "source": "engine_split",
+      "line_no": 27
+     },
+     "subject_id": "CHAR-LUJINGYE",
+     "patient_id": "",
+     "interaction_mode": "CONTACT"
+    },
+    "dialogue": "",
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：把人留在这院子里，摘下面具看清这张脸",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "陆惊野、苏长今在驿馆西墙突围口墙根红木柱旁，三更",
+     "end_framing": "陆惊野、苏长今在驿馆西墙突围口墙根红木柱旁，三更",
+     "motivation": "固定看清陆惊野这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "陆惊野",
+     "primary_actor_id": "CHAR-LUJINGYE",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-LUJINGYE": "两人脸对着脸在阶上角力，火星顺着扇骨一颗颗滚下阶沿。",
+      "CHAR-SUCHANGJIN": "苏长今在墙根红木柱旁"
+     },
+     "entity_presence": {
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E02-S01",
+     "people": {
+      "CHAR-LUJINGYE": {
+       "where": "石阶下三步，上到平阶",
+       "posture": "",
+       "where_en": "Three steps below the stone steps, climbing until level with Su Changjin."
+      },
+      "CHAR-SUCHANGJIN": {
+       "where": "石阶沿外落地，阶上立起",
+       "posture": "standing",
+       "where_en": "Upright on the steps above the ground beyond the stone step edge."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-YUGUSHAN",
+       "name": "玉骨扇",
+       "what_en": "A closed folding fan with white jade ribs, very fine silver threads wound between the ribs, and a concealed clasp at the fan rivet.",
+       "name_en": "closed folding fan with white jade ribs",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow straight sword with a black sheath, a shallow groove along the blade's spine, and black cloth wrapped around the hilt.",
+       "name_en": "narrow straight sword with a black sheath",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "剑正从高处落下，扇面已经展开迎上去",
+     "entry_en": "The sword is descending from above, and the fan has opened to meet it.",
+     "exit": "剑刃压在扇面上不动，两人肩膀都在往下压",
+     "exit_en": "Lu Jingye's sword blade is pressing motionless against the surface of Su Changjin's fan as both are pushing their shoulders downward.",
+     "answers": "接他上阶那一剑",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，上到平阶",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，阶上立起",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，上到平阶",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，阶上立起",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "start_en": [
+       "Lu Jingye is Three steps below the stone steps, climbing until level with Su Changjin, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin is standing, Upright on the steps above the ground beyond the stone step edge, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Su Changjin's right hand holds the closed folding fan with white jade ribs",
+       "the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face",
+       "Lu Jingye's right hand holds the narrow straight sword with a black sheath",
+       "the At the gap in the west wall on the right side of the frame is open",
+       "nothing at all is At Lu Jingye's waist (it is empty)"
+      ],
+      "start_zh": [
+       "陆惊野石阶下三步，上到平阶，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "苏长今石阶沿外落地，阶上立起，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "玉骨扇在苏长今右手里",
+       "鬼面在苏长今.脸",
+       "长剑在陆惊野右手里",
+       "西墙豁口在画面右侧开着",
+       "陆惊野.腰间空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the At the gap in the west wall on the right side of the frame stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   }
+  },
+  {
+   "shot_id": "E02-S01-11",
+   "scene_id": "E02-S01",
+   "duration_seconds": 3.0,
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E02-S01-11"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→收手推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E02_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "action": {
+     "primary_action": "苏长今一脚蹬在陆惊野胸口，两人分开，苏长今后背撞上墙根红木柱，陆惊野剑尖追进柱子半寸，木屑从剑脊两侧崩出来。",
+     "completion_state": "收在动作中：剑尖钉在柱身里，她人贴在柱侧",
+     "start_state": "动作进行中：她的脚正蹬上他胸口，他肩膀往后一带",
+     "business_en": "Su Changjin plants one foot against Lu Jingye's chest, and they separate; Su Changjin's back strikes the redwood pillar at the base of the wall, Lu Jingye's sword tip follows half an inch into the pillar, and wood chips burst out from both sides of the sword's spine.",
+     "action_beat": {
+      "index": 1,
+      "of": 1,
+      "seconds": 3.0,
+      "source": "writer",
+      "line_no": 30
+     },
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "interaction_mode": "CONTACT"
+    },
+    "dialogue": "",
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：把人留在这院子里，摘下面具看清这张脸",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "苏长今、陆惊野在驿馆西墙突围口庭院石阶旁，三更",
+     "end_framing": "苏长今、陆惊野在驿馆西墙突围口庭院石阶旁，三更",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-SUCHANGJIN": "苏长今一脚蹬在陆惊野胸口，两人分开，苏长今后背撞上墙根红木柱，陆惊野剑尖追进柱子半寸，木屑从剑脊两侧崩出来。",
+      "CHAR-LUJINGYE": "陆惊野在庭院石阶旁"
+     },
+     "entity_presence": {
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E02-S01",
+     "people": {
+      "CHAR-SUCHANGJIN": {
+       "where": "石阶沿外落地，阶上架剑",
+       "posture": "standing",
+       "where_en": "On the steps above the ground beyond the stone step edge, braced against the sword."
+      },
+      "CHAR-LUJINGYE": {
+       "where": "石阶下三步，上到平阶",
+       "posture": "",
+       "where_en": "Three steps below the stone steps, climbing until level with Su Changjin."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-GUIMIAN",
+       "name": "鬼面",
+       "what_en": "A silver-black fanged ghost mask exposing only both eyes, with a thin tie knotted behind the head over a black hair ribbon.",
+       "name_en": "silver-black fanged ghost mask exposing only both eyes",
+       "start": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       },
+       "end": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow straight sword with a black sheath, a shallow groove along the blade's spine, and black cloth wrapped around the hilt.",
+       "name_en": "narrow straight sword with a black sheath",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-YUGUSHAN",
+       "name": "玉骨扇",
+       "what_en": "A closed folding fan with white jade ribs, very fine silver threads wound between the ribs, and a concealed clasp at the fan rivet.",
+       "name_en": "closed folding fan with white jade ribs",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "她的脚正蹬上他胸口，他肩膀往后一带",
+     "entry_en": "Su Changjin's foot is kicking against Lu Jingye's chest as his shoulders are being driven backward.",
+     "exit": "剑尖钉在柱身里，她人贴在柱侧",
+     "exit_en": "Lu Jingye's sword tip is lodged in the pillar as Su Changjin is pressing her body against its side.",
+     "answers": "接下阶上那场角力",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，阶上架剑",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，上到平阶",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，阶上架剑",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，上到平阶",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "start_en": [
+       "Su Changjin is standing, On the steps above the ground beyond the stone step edge, braced against the sword, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye is Three steps below the stone steps, climbing until level with Su Changjin, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin's right hand holds the closed folding fan with white jade ribs",
+       "the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face",
+       "Lu Jingye's right hand holds the narrow straight sword with a black sheath",
+       "the At the gap in the west wall on the right side of the frame is open",
+       "nothing at all is At Lu Jingye's waist (it is empty)"
+      ],
+      "start_zh": [
+       "苏长今石阶沿外落地，阶上架剑，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "陆惊野石阶下三步，上到平阶，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "玉骨扇在苏长今右手里",
+       "鬼面在苏长今.脸",
+       "长剑在陆惊野右手里",
+       "西墙豁口在画面右侧开着",
+       "陆惊野.腰间空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the At the gap in the west wall on the right side of the frame stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "PREVIOUS_TAIL",
+     "start_frame_tail_of": "E02-S01-10"
+    }
+   }
+  },
+  {
+   "shot_id": "E02-S01-12",
+   "scene_id": "E02-S01",
+   "duration_seconds": 2.5,
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E02-S01-12"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→收手推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E02_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "action": {
+     "primary_action": "苏长今扇柄一旋，银丝从扇骨里甩出缠住剑身往外扯；陆惊野沉腕回拔，剑从柱里带出木屑，银丝绷到发白。",
+     "completion_state": "收在动作中：剑已出柱半尺，丝绷得笔直",
+     "start_state": "动作进行中：银丝正从扇骨里拉出来，顺着剑身绕圈",
+     "business_en": "Su Changjin rotates her fan handle, flinging silver threads out of the fan ribs to wrap around the sword blade and pull it outward; Lu Jingye lowers his wrist and pulls back, drawing wood chips out of the pillar with his sword as the silver threads stretch taut until they turn white.",
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "interaction_mode": "CONTACT"
+    },
+    "dialogue": "",
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：把人留在这院子里，摘下面具看清这张脸",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "苏长今、陆惊野在驿馆西墙突围口倒地火把旁，三更",
+     "end_framing": "苏长今、陆惊野在驿馆西墙突围口倒地火把旁，三更",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-SUCHANGJIN": "苏长今扇柄一旋，银丝从扇骨里甩出缠住剑身往外扯；陆惊野沉腕回拔，剑从柱里带出木屑，银丝绷到发白。",
+      "CHAR-LUJINGYE": "陆惊野在倒地火把旁"
+     },
+     "entity_presence": {
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E02-S01",
+     "people": {
+      "CHAR-SUCHANGJIN": {
+       "where": "石阶沿外落地，贴柱侧身",
+       "posture": "standing",
+       "where_en": "On the ground beyond the edge of the stone steps, turned sideways against the pillar."
+      },
+      "CHAR-LUJINGYE": {
+       "where": "石阶下三步，追到墙根",
+       "posture": "",
+       "where_en": "Three steps below the stone steps, advancing to the base of the wall."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-YUGUSHAN",
+       "name": "玉骨扇",
+       "what_en": "A closed folding fan with white jade ribs, very fine silver threads wound between the ribs, and a concealed clasp at the fan rivet.",
+       "name_en": "closed folding fan with white jade ribs",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow straight sword with a black sheath, a shallow groove along the blade's spine, and black cloth wrapped around the hilt.",
+       "name_en": "narrow straight sword with a black sheath",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "银丝正从扇骨里拉出来，顺着剑身绕圈",
+     "entry_en": "Silver thread is being pulled from the fan rib and wound around the sword.",
+     "exit": "剑已出柱半尺，丝绷得笔直",
+     "exit_en": "Lu Jingye's sword is extending half a foot out of the pillar as the threads are stretching perfectly straight.",
+     "answers": "把他钉在柱上的剑变成她要夺的剑",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，贴柱侧身",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，追到墙根",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，贴柱侧身",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，追到墙根",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "start_en": [
+       "Su Changjin is standing, On the ground beyond the edge of the stone steps, turned sideways against the pillar, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye is Three steps below the stone steps, advancing to the base of the wall, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin's right hand holds the closed folding fan with white jade ribs",
+       "the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face",
+       "Lu Jingye's right hand holds the narrow straight sword with a black sheath",
+       "the At the gap in the west wall on the right side of the frame is open",
+       "nothing at all is At Lu Jingye's waist (it is empty)"
+      ],
+      "start_zh": [
+       "苏长今石阶沿外落地，贴柱侧身，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "陆惊野石阶下三步，追到墙根，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "玉骨扇在苏长今右手里",
+       "鬼面在苏长今.脸",
+       "长剑在陆惊野右手里",
+       "西墙豁口在画面右侧开着",
+       "陆惊野.腰间空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the At the gap in the west wall on the right side of the frame stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "PREVIOUS_TAIL",
+     "start_frame_tail_of": "E02-S01-11"
+    }
+   }
+  },
+  {
+   "shot_id": "E02-S01-13",
+   "scene_id": "E02-S01",
+   "duration_seconds": 3.0,
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E02-S01-13"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→收手推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E02_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "action": {
+     "primary_action": "银丝一根根断在剑刃上，两人同时出手，扇与剑在墙根正面撞上，火星四面散开，各自退开三步。",
+     "completion_state": "收在动作中：她退到墙根，他退到阶下，中间空出三步",
+     "start_state": "动作进行中：断丝还挂在他剑脊上往下飘",
+     "business_en": "The silver threads snap one by one against the sword's edge, and Su Changjin and Lu Jingye strike simultaneously, their fan and sword colliding head-on at the base of the wall as sparks scatter in every direction and each retreats three steps.",
+     "action_beat": {
+      "index": 1,
+      "of": 1,
+      "seconds": 3.0,
+      "source": "writer",
+      "line_no": 36
+     },
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "interaction_mode": "CONTACT"
+    },
+    "dialogue": "",
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：把人留在这院子里，摘下面具看清这张脸",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "苏长今、陆惊野在驿馆西墙突围口西墙豁口旁，三更",
+     "end_framing": "苏长今、陆惊野在驿馆西墙突围口西墙豁口旁，三更",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-SUCHANGJIN": "苏长今在西墙豁口旁",
+      "CHAR-LUJINGYE": "陆惊野在西墙豁口旁"
+     },
+     "entity_presence": {
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E02-S01",
+     "people": {
+      "CHAR-SUCHANGJIN": {
+       "where": "石阶沿外落地，贴柱借力",
+       "posture": "standing",
+       "where_en": "On the ground beyond the edge of the stone steps, pressed against the pillar for leverage."
+      },
+      "CHAR-LUJINGYE": {
+       "where": "石阶下三步，追到墙根",
+       "posture": "",
+       "where_en": "Three steps below the stone steps, advancing to the base of the wall."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-GUIMIAN",
+       "name": "鬼面",
+       "what_en": "A silver-black fanged ghost mask exposing only both eyes, with a thin tie knotted behind the head over a black hair ribbon.",
+       "name_en": "silver-black fanged ghost mask exposing only both eyes",
+       "start": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       },
+       "end": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       }
+      },
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow straight sword with a black sheath, a shallow groove along the blade's spine, and black cloth wrapped around the hilt.",
+       "name_en": "narrow straight sword with a black sheath",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-YUGUSHAN",
+       "name": "玉骨扇",
+       "what_en": "A closed folding fan with white jade ribs, very fine silver threads wound between the ribs, and a concealed clasp at the fan rivet.",
+       "name_en": "closed folding fan with white jade ribs",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "断丝还挂在他剑脊上往下飘",
+     "entry_en": "The broken threads are still hanging from the spine of Lu Jingye's sword and drifting downward.",
+     "exit": "她退到墙根，他退到阶下，中间空出三步",
+     "exit_en": "Su Changjin is retreating to the base of the wall as Lu Jingye is retreating to the foot of the steps, leaving a three-pace gap between them.",
+     "answers": "接下那根绷断的丝",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，贴柱借力",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，追到墙根",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，贴柱借力",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，追到墙根",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "start_en": [
+       "Su Changjin is standing, On the ground beyond the edge of the stone steps, pressed against the pillar for leverage, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye is Three steps below the stone steps, advancing to the base of the wall, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin's right hand holds the closed folding fan with white jade ribs",
+       "the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face",
+       "Lu Jingye's right hand holds the narrow straight sword with a black sheath",
+       "the At the gap in the west wall on the right side of the frame is open",
+       "nothing at all is At Lu Jingye's waist (it is empty)"
+      ],
+      "start_zh": [
+       "苏长今石阶沿外落地，贴柱借力，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "陆惊野石阶下三步，追到墙根，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "玉骨扇在苏长今右手里",
+       "鬼面在苏长今.脸",
+       "长剑在陆惊野右手里",
+       "西墙豁口在画面右侧开着",
+       "陆惊野.腰间空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the At the gap in the west wall on the right side of the frame stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "PREVIOUS_TAIL",
+     "start_frame_tail_of": "E02-S01-12"
+    }
+   }
+  },
+  {
+   "shot_id": "E02-S01-14",
+   "scene_id": "E02-S01",
+   "duration_seconds": 2.5,
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E02-S01-14"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→收手推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E02_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "action": {
+     "primary_action": "陆惊野的剑尖先落下来，抵进青石，肩往下沉；苏长今脚尖在一支倒地火把的杆上一垫，收扇翻上西墙豁口，伏在豁口上缘回头。",
+     "completion_state": "收在动作中：人伏在豁口上缘回头看，他剑拄着地没抬起来",
+     "start_state": "动作进行中：他的剑尖正往青石里沉，她的脚尖已踩上火把杆",
+     "business_en": "Lu Jingye's sword tip drops first and presses into the bluestone as his shoulders sink; Su Changjin pushes off the shaft of a fallen torch with her toes, closes her fan, and vaults onto the breach in the west wall, lying prone along its upper edge and turning her head back.",
+     "subject_id": "CHAR-LUJINGYE",
+     "patient_id": "",
+     "interaction_mode": "NONE"
+    },
+    "dialogue": "",
+    "camera_plan": {
+     "shot_scale": "MEDIUM_CLOSE_UP",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：把人留在这院子里，摘下面具看清这张脸",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "陆惊野、苏长今在驿馆西墙突围口墙根红木柱旁，三更",
+     "end_framing": "陆惊野、苏长今在驿馆西墙突围口墙根红木柱旁，三更",
+     "motivation": "固定看清陆惊野这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "陆惊野",
+     "primary_actor_id": "CHAR-LUJINGYE",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-LUJINGYE": "陆惊野的剑尖先落下来，抵进青石，肩往下沉；苏长今脚尖在一支倒地火把的杆上一垫，收扇翻上西墙豁口，伏在豁口上缘回头。",
+      "CHAR-SUCHANGJIN": "苏长今在墙根红木柱旁"
+     },
+     "entity_presence": {
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E02-S01",
+     "people": {
+      "CHAR-LUJINGYE": {
+       "where": "石阶下三步，退到阶下",
+       "posture": "",
+       "where_en": "Three steps below the stone steps, back below the steps."
+      },
+      "CHAR-SUCHANGJIN": {
+       "where": "石阶沿外落地，退到墙根",
+       "posture": "standing",
+       "where_en": "On the ground beyond the edge of the stone steps, at the base of the wall after retreating."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow straight sword with a black sheath, a shallow groove along the blade's spine, and black cloth wrapped around the hilt.",
+       "name_en": "narrow straight sword with a black sheath",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-YUGUSHAN",
+       "name": "玉骨扇",
+       "what_en": "A closed folding fan with white jade ribs, very fine silver threads wound between the ribs, and a concealed clasp at the fan rivet.",
+       "name_en": "closed folding fan with white jade ribs",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-GUIMIAN",
+       "name": "鬼面",
+       "what_en": "A silver-black fanged ghost mask exposing only both eyes, with a thin tie knotted behind the head over a black hair ribbon.",
+       "name_en": "silver-black fanged ghost mask exposing only both eyes",
+       "start": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       },
+       "end": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       }
+      }
+     ],
+     "held": [],
+     "entry": "他的剑尖正往青石里沉，她的脚尖已踩上火把杆",
+     "entry_en": "Lu Jingye's sword tip is sinking into the bluestone as Su Changjin's toes are pressing onto the torch shaft.",
+     "exit": "人伏在豁口上缘回头看，他剑拄着地没抬起来",
+     "exit_en": "Su Changjin is lying prone along the upper edge of the breach and turning her head to look back as Lu Jingye is keeping his sword braced against the ground without lifting it.",
+     "answers": "接下两人各退的那三步",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，退到阶下",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，退到墙根",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，退到阶下",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        },
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，退到墙根",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "start_en": [
+       "Lu Jingye is Three steps below the stone steps, back below the steps, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin is standing, On the ground beyond the edge of the stone steps, at the base of the wall after retreating, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Su Changjin's right hand holds the closed folding fan with white jade ribs",
+       "the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face",
+       "Lu Jingye's right hand holds the narrow straight sword with a black sheath",
+       "the At the gap in the west wall on the right side of the frame is open",
+       "nothing at all is At Lu Jingye's waist (it is empty)"
+      ],
+      "start_zh": [
+       "陆惊野石阶下三步，退到阶下，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "苏长今石阶沿外落地，退到墙根，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "玉骨扇在苏长今右手里",
+       "鬼面在苏长今.脸",
+       "长剑在陆惊野右手里",
+       "西墙豁口在画面右侧开着",
+       "陆惊野.腰间空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the At the gap in the west wall on the right side of the frame stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   }
+  },
+  {
+   "shot_id": "E02-S01-15",
+   "scene_id": "E02-S01",
+   "duration_seconds": 2.0,
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-YIGUAN-WEST-WALL",
+     "subspace": "SUBSPACE-E02-S01-15"
+    },
+    "scene_state": {
+     "time": "夜",
+     "weather": "晴",
+     "lighting": "三更",
+     "palette": "玄黑与青石冷灰",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "驿馆西墙突围口：三更下的细微流动",
+      "first_frame_state": "首帧驿馆西墙突围口已在三更之中",
+      "reaction_progression": "对峙→短兵相接→收手推进时驿馆西墙突围口的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E02_CAST_PROPS.yaml:LOC-YIGUAN-WEST-WALL",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "苏长今",
+      "character_id": "CHAR-SUCHANGJIN",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "陆惊野",
+      "character_id": "CHAR-LUJINGYE",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "action": {
+     "primary_action": "苏长今对陆惊野说出「你还敢追吗？」",
+     "completion_state": "收在动作中：她右脚悬在墙外未落，他已抬起剑尖对准豁口；两人目光相撞，下一剑未出",
+     "start_state": "动作进行中：她刚把脸从砖沿上侧过来",
+     "business_en": "Su Changjin says the line to Lu Jingye",
+     "subject_id": "CHAR-SUCHANGJIN",
+     "patient_id": "",
+     "interaction_mode": "NONE"
+    },
+    "dialogue": "苏长今：你还敢追吗？",
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "过肩固定：把人留在这院子里，摘下面具看清这张脸",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "苏长今在驿馆西墙突围口庭院石阶旁，陆惊野的后脑与肩在前景虚化，三更；苏长今视线略偏离镜头，朝陆惊野一侧",
+     "end_framing": "苏长今在驿馆西墙突围口庭院石阶旁，陆惊野的后脑与肩在前景虚化，三更；苏长今视线略偏离镜头，朝陆惊野一侧",
+     "motivation": "固定看清苏长今这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "苏长今",
+     "primary_actor_id": "CHAR-SUCHANGJIN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "苏长今",
+     "dialogue_speaker_id": "CHAR-SUCHANGJIN",
+     "dialogue_listener": "陆惊野",
+     "dialogue_listener_id": "CHAR-LUJINGYE",
+     "lip_owner_id": "CHAR-SUCHANGJIN",
+     "entity_states": {
+      "CHAR-SUCHANGJIN": "苏长今在庭院石阶旁",
+      "CHAR-LUJINGYE": "陆惊野他握着剑柄的指节发白，剑尖离地抬向豁口，目光扣住她悬着的脚尖。"
+     },
+     "entity_presence": {
+      "CHAR-SUCHANGJIN": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-LUJINGYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E02-S01",
+     "people": {
+      "CHAR-SUCHANGJIN": {
+       "where": "石阶沿外落地，跃上豁口",
+       "posture": "standing",
+       "where_en": "At the breach above the ground beyond the edge of the stone steps, after leaping up."
+      },
+      "CHAR-LUJINGYE": {
+       "where": "石阶下三步，剑拄地",
+       "posture": "",
+       "where_en": "Three paces from the foot of the stone steps, with the sword braced against the ground."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-JIAN-LUJINGYE",
+       "name": "长剑",
+       "what_en": "A narrow straight sword with a black sheath, a shallow groove along the blade's spine, and black cloth wrapped around the hilt.",
+       "name_en": "narrow straight sword with a black sheath",
+       "start": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-LUJINGYE",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-YUGUSHAN",
+       "name": "玉骨扇",
+       "what_en": "A closed folding fan with white jade ribs, very fine silver threads wound between the ribs, and a concealed clasp at the fan rivet.",
+       "name_en": "closed folding fan with white jade ribs",
+       "start": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-SUCHANGJIN",
+        "hand": "right"
+       }
+      },
+      {
+       "prop_id": "PROP-GUIMIAN",
+       "name": "鬼面",
+       "what_en": "A silver-black fanged ghost mask exposing only both eyes, with a thin tie knotted behind the head over a black hair ribbon.",
+       "name_en": "silver-black fanged ghost mask exposing only both eyes",
+       "start": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       },
+       "end": {
+        "place": "苏长今.脸",
+        "place_en": "On Su Changjin's face."
+       }
+      }
+     ],
+     "held": [],
+     "entry": "她刚把脸从砖沿上侧过来",
+     "entry_en": "Su Changjin is just turning her face sideways from above the brick edge.",
+     "exit": "她右脚悬在墙外未落，他已抬起剑尖对准豁口；两人目光相撞，下一剑未出",
+     "exit_en": "Her right foot is hanging outside the wall without landing as he raises the sword tip toward the opening; the two lock eyes, and the next sword strike has not been made.",
+     "answers": "把她这一跃落成最后一句话",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，跃上豁口",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，剑拄地",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-SUCHANGJIN": {
+         "where": "石阶沿外落地，跃上豁口",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-LUJINGYE"
+         }
+        },
+        "CHAR-LUJINGYE": {
+         "where": "石阶下三步，剑拄地",
+         "posture": "",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-SUCHANGJIN"
+         }
+        }
+       },
+       "props": {
+        "PROP-YUGUSHAN": {
+         "holder": "CHAR-SUCHANGJIN",
+         "hand": "right"
+        },
+        "PROP-GUIMIAN": {
+         "place": "苏长今.脸"
+        },
+        "PROP-JIAN-LUJINGYE": {
+         "holder": "CHAR-LUJINGYE",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "陆惊野.腰间"
+       ],
+       "set_desc": {
+        "门": "西墙豁口在画面右侧"
+       }
+      },
+      "start_en": [
+       "Su Changjin is standing, At the breach above the ground beyond the edge of the stone steps, after leaping up, head and shoulders turned three-quarter toward Lu Jingye, eyes on Lu Jingye, not looking at the camera",
+       "Lu Jingye is Three paces from the foot of the stone steps, with the sword braced against the ground, head and shoulders turned three-quarter toward Su Changjin, eyes on Su Changjin, not looking at the camera",
+       "Su Changjin's right hand holds the closed folding fan with white jade ribs",
+       "the silver-black fanged ghost mask exposing only both eyes is On Su Changjin's face",
+       "Lu Jingye's right hand holds the narrow straight sword with a black sheath",
+       "the At the gap in the west wall on the right side of the frame is open",
+       "nothing at all is At Lu Jingye's waist (it is empty)"
+      ],
+      "start_zh": [
+       "苏长今石阶沿外落地，跃上豁口，侧身朝向陆惊野，视线落在陆惊野，不看镜头",
+       "陆惊野石阶下三步，剑拄地，侧身朝向苏长今，视线落在苏长今，不看镜头",
+       "玉骨扇在苏长今右手里",
+       "鬼面在苏长今.脸",
+       "长剑在陆惊野右手里",
+       "西墙豁口在画面右侧开着",
+       "陆惊野.腰间空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the At the gap in the west wall on the right side of the frame stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   }
+  }
+ ]
+}

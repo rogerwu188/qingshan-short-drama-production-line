@@ -1,0 +1,230 @@
+{
+ "source": "Mac line L02 runtime asset_library.json scenes.LOC-YIGUAN-WEST-WALL (locked by library_lock_non_plate on the topology diagram)",
+ "row": {
+  "asset_id": "LOC-YIGUAN-WEST-WALL",
+  "category": "scenes",
+  "label": "LOC-YIGUAN-WEST-WALL",
+  "status": "LOCKED",
+  "version": 2,
+  "priority": "SERIES_CORE",
+  "first_use_episode": 1,
+  "required_in_episodes": [
+   1,
+   2
+  ],
+  "requirement_sha256": "92bad8606157be921a546aaf4934da5c5ae70caaca9ae48349aae272578b6041",
+  "specification": {
+   "asset_kind": "SCENE_ESTABLISHING_REFERENCE",
+   "location_id": "LOC-YIGUAN-WEST-WALL",
+   "spatial_topology": "驿馆西侧院子的墙根，一道被撞开的墙豁口，墙根立着一根红木柱，地上倒着几支踩灭的火把",
+   "key_fixed_elements": [
+    "西墙豁口",
+    "墙根红木柱",
+    "庭院石阶",
+    "倒地火把"
+   ],
+   "episode_global_space_map_id": "EGSM-NALU-YEWUJIANG-BASE",
+   "scene_states": [
+    {
+     "scene_id": "E01-S02",
+     "time_id": "夜",
+     "weather": "晴",
+     "lighting": "三更过半",
+     "target_seconds": 47.0
+    }
+   ],
+   "lighting_variants_required": [
+    "三更过半"
+   ],
+   "aspect_ratio": "9:16",
+   "visual_culture": {
+    "visual_culture_profile_id": "SHESHENGWANG-WUXIA",
+    "palette_base": "低饱和的木色、灰瓦、石青、土黄与布帛本色",
+    "palette_accent": "朱红、旧金或靛蓝只作服饰与道具的小面积强调",
+    "palette_skin": "自然东亚肤色，保留真实皮肤纹理",
+    "lighting_language": "自然动机光：日景天光与窗光，夜景灯笼、烛火与月光的冷暖对比，保留暗部细节；不用黑金海报硬光",
+    "image_texture": "写实摄影，自然皮肤，夜戏靠灯笼与月色，刀剑有真实重量",
+    "forbidden_influences": [
+     "现代建筑、现代交通工具、电器与枪械",
+     "现代服饰、眼镜与现代配饰",
+     "欧洲中世纪骑士与西式板甲",
+     "游戏CG或概念海报质感",
+     "蓝橙商业大片调色",
+     "塑料皮肤、蜡质磨皮与过度锐化"
+    ]
+   }
+  },
+  "lock": {
+   "spatial_topology": {
+    "declared": "驿馆西侧院子的墙根，一道被撞开的墙豁口，墙根立着一根红木柱，地上倒着几支踩灭的火把",
+    "key_fixed_elements": [
+     "西墙豁口",
+     "墙根红木柱",
+     "庭院石阶",
+     "倒地火把"
+    ],
+    "episode_global_space_map_id": "EGSM-NALU-YEWUJIANG-BASE",
+    "global_space_map_id": "GSM-NALU-YIGUAN-WEST-WALL",
+    "room_id": "ROOM-YIGUAN-WEST-WALL",
+    "topology_sha256": "01470f47d3f1e5762008c6a98de8e48e8da875cc271e9e2d35b58aa88e24c747",
+    "coordinate_system": {
+     "origin": "series origin",
+     "x_axis": "east",
+     "y_axis": "north",
+     "unit": "m"
+    }
+   }
+  },
+  "artifacts": [
+   {
+    "role": "PLACE_TOP_DOWN_COMPLETE_SPACE_MAP",
+    "media_type": "image/png",
+    "path": "space_map_assets/places/GSM-NALU-YIGUAN-WEST-WALL_V1.png",
+    "sha256": "54f695961dffc3c684c21dd96526aa518df8edde4e1d496020494876639ac545"
+   }
+  ],
+  "provenance": [
+   {
+    "kind": "EPISODE_GLOBAL_SPACE_MAP",
+    "path": "<runtime>/preproduction/E01/global_space_map.json",
+    "sha256": "98691d10953fb731e44bac35ce5ec0e8edaed528249243807474772a5d6c06d3"
+   },
+   {
+    "kind": "CROSS_EPISODE_REUSE",
+    "from_library": "<runtime>/runtime/asset_library.json",
+    "reuse": {
+     "status": "REUSED_FROM_PRIOR_LIBRARY",
+     "prior_library": "<runtime>/runtime/asset_library.json",
+     "prior_status": "LOCKED",
+     "prior_version": 2,
+     "prior_qa_status": "PASS",
+     "prior_artifact_sha256": [
+      "54f695961dffc3c684c21dd96526aa518df8edde4e1d496020494876639ac545"
+     ],
+     "prior_requirement_sha256": "2596fe9d2e380744e51233d3d4ea2fe6d71fbb0fabb3b6cac327adad46aae65a",
+     "regeneration_forbidden_reason": "SUBJECT_ALREADY_LOCKED_WITH_QA_PASS_IN_CROSS_EPISODE_LIBRARY"
+    },
+    "recorded_at": "2026-12-08T02:45:10.527226+00:00",
+    "episode": "E01"
+   },
+   {
+    "kind": "CROSS_EPISODE_REUSE",
+    "from_library": "<runtime>/runtime/asset_library.json",
+    "reuse": {
+     "status": "REUSED_FROM_PRIOR_LIBRARY",
+     "prior_library": "<runtime>/runtime/asset_library.json",
+     "prior_status": "LOCKED",
+     "prior_version": 2,
+     "prior_qa_status": "PASS",
+     "prior_artifact_sha256": [
+      "54f695961dffc3c684c21dd96526aa518df8edde4e1d496020494876639ac545"
+     ],
+     "prior_requirement_sha256": "dcd2ec0c661622860a47d43f24c0919426a1c68c77423bc562aefb396760719f",
+     "regeneration_forbidden_reason": "SUBJECT_ALREADY_LOCKED_WITH_QA_PASS_IN_CROSS_EPISODE_LIBRARY"
+    },
+    "recorded_at": "2026-12-08T19:51:26.644122+00:00",
+    "episode": "E02"
+   }
+  ],
+  "rights": {
+   "status": "PASS",
+   "basis": "线主已取得改编授权",
+   "declared_by": "roger (line owner) — LINE_OWNER_DECLARATION_NOT_A_REVIEWER_OBSERVATION"
+  },
+  "qa": {
+   "status": "PASS",
+   "checks": [
+    {
+     "id": "global_space_map_status_locked",
+     "status": "PASS"
+    },
+    {
+     "id": "location_mapped_to_existing_room",
+     "status": "PASS",
+     "map": "GSM-NALU-YIGUAN-WEST-WALL",
+     "room": "ROOM-YIGUAN-WEST-WALL"
+    },
+    {
+     "id": "layout_image_sha_matches_map_record",
+     "status": "PASS"
+    },
+    {
+     "id": "layout_image_qa_status",
+     "status": "PASS"
+    },
+    {
+     "id": "s2_scene_authority_lock_gate",
+     "status": "PASS",
+     "report": "<engine>/workflow/nalu/E01/preproduction/reports/E01_GLOBAL_SPACE_LAYOUT_GATE_V1.json"
+    }
+   ],
+   "method": "library_lock_non_plate.v1",
+   "recorded_at": "2026-12-08T02:43:40.255323+00:00",
+   "note": "scene locked on the episode's LOCKED global space map (no separate establishing plate was generated; keyframes carry the visual)"
+  },
+  "supersedes": "LOC-YIGUAN-WEST-WALL@v1",
+  "history": [
+   {
+    "version": 1,
+    "status": "REQUIRED_UNCREATED",
+    "requirement_sha256": "80deda0161a39972297a5959f40626887fd063870ab74de86c2b3da275e4a27d",
+    "specification": {
+     "asset_kind": "SCENE_ESTABLISHING_REFERENCE",
+     "location_id": "LOC-YIGUAN-WEST-WALL",
+     "spatial_topology": "LOC-YIGUAN-WEST-WALL／LOC-YIGUAN-WEST-WALL：LOC-YIGUAN-WEST-WALL｜南侧进路；LOC-YIGUAN-WEST-WALL｜中心；LOC-YIGUAN-WEST-WALL｜北侧纵深",
+     "key_fixed_elements": [
+      "LOC-YIGUAN-WEST-WALL｜固定参照物"
+     ],
+     "episode_global_space_map_id": "EGSM-NALU-YEWUJIANG-BASE",
+     "scene_states": [
+      {
+       "scene_id": "E01-S02",
+       "time_id": "夜",
+       "weather": "晴",
+       "lighting": "三更过半",
+       "target_seconds": 47.0
+      }
+     ],
+     "lighting_variants_required": [
+      "三更过半"
+     ],
+     "aspect_ratio": "9:16",
+     "visual_culture": {
+      "visual_culture_profile_id": "SHESHENGWANG-WUXIA",
+      "palette_base": "低饱和的木色、灰瓦、石青、土黄与布帛本色",
+      "palette_accent": "朱红、旧金或靛蓝只作服饰与道具的小面积强调",
+      "palette_skin": "自然东亚肤色，保留真实皮肤纹理",
+      "lighting_language": "自然动机光：日景天光与窗光，夜景灯笼、烛火与月光的冷暖对比，保留暗部细节；不用黑金海报硬光",
+      "image_texture": "写实摄影，自然皮肤，夜戏靠灯笼与月色，刀剑有真实重量",
+      "forbidden_influences": [
+       "现代建筑、现代交通工具、电器与枪械",
+       "现代服饰、眼镜与现代配饰",
+       "欧洲中世纪骑士与西式板甲",
+       "游戏CG或概念海报质感",
+       "蓝橙商业大片调色",
+       "塑料皮肤、蜡质磨皮与过度锐化"
+      ]
+     }
+    },
+    "lock": {},
+    "artifacts": [],
+    "provenance": [],
+    "rights": {
+     "status": "PENDING",
+     "basis": ""
+    },
+    "qa": {
+     "status": "PENDING",
+     "checks": []
+    },
+    "archived_at": "2026-12-08T02:32:46.509844+00:00"
+   },
+   {
+    "at": "2026-12-08T02:43:40.255325+00:00",
+    "by": "library_lock_non_plate.v1",
+    "to": "LOCKED"
+   }
+  ],
+  "updated_at": "2026-12-08T02:43:40.255326+00:00"
+ }
+}
