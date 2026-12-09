@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2795,
+  "file_count": 2799,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -745,7 +745,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
-      "sha256": "8dae543f62e3c5caf8f6b4c010294414117e857b673ca074a479262c6efe3e24"
+      "sha256": "01a087f37a005126fcdb0c58c37331eff77e2736e0f01c733e1af22878dce42b"
     },
     {
       "path": "lines/nalu/runtime/tools/build_final_cut_speaker_map.py",
@@ -761,7 +761,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "00322daf8c86d0bb55c57083a91adbc2ebc496f8e83a9b21f8a1a612c6ed2e67"
+      "sha256": "668fe2c5736c55afce79510ee95b7b4ca1cfaf47365ddba36a59093a3feb245a"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -860,8 +860,12 @@
       "sha256": "b98fbee2b99971929d50f9514bc22fcc371472f4b7b9196ca14584ee03e58816"
     },
     {
+      "path": "lines/nalu/runtime/tools/hero_props.py",
+      "sha256": "b5dd0b7da49cd301cfc891984b921c1b1a9363a0087cb63c15cfeb5f0ae54dc9"
+    },
+    {
       "path": "lines/nalu/runtime/tools/identity_qa_lock.py",
-      "sha256": "0b7bc59f5311bbccb624a25b15c93d2765a1094de8c9281f97f471877770afb5"
+      "sha256": "4d1208f891054be1b8ebba58d004eb27c88bdc537fa10d7b0be0c4829e2c56e9"
     },
     {
       "path": "lines/nalu/runtime/tools/ingest_yewujiang_source.py",
@@ -5605,7 +5609,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "783faa61ca6b731d82064a5ebae151538919dd3631ae87301b48f8b173dd3878"
+      "sha256": "e78cf1072d53f70bf1478d7e652cc9b8893a42d40bb42ab3c49eaabd8afb85bf"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -8848,6 +8852,10 @@
       "sha256": "a7ee9b8b65bd7ad2f5ac71ae673788919275c7a8b02225f1d8149781d5af8855"
     },
     {
+      "path": "tools/tests/test_hero_prop_plate.py",
+      "sha256": "2b58ac8e13e601e71e3016ee637e03ee41f99df4bbdd5a94b64190cd70193e88"
+    },
+    {
       "path": "tools/tests/test_hopsapi_image_canary_rotation.py",
       "sha256": "719fbc7df79ba7a326af4c423e00cea2c5e0f68876e0ce2a00bb35906a6089ae"
     },
@@ -9800,6 +9808,10 @@
       "sha256": "3a507fb387cee452be60a2e0e1789280c0f4f5c6c7b9b02b9d04d1558ead971d"
     },
     {
+      "path": "tools/tests/test_q2_redo_share_cap.py",
+      "sha256": "edbd7b15e5e4c4db7e4d9c8ece052f7e99c63355e1655058f9c129f508d57440"
+    },
+    {
       "path": "tools/tests/test_qa_bgm_vocal_confidence.py",
       "sha256": "74b3a275a447c2930fb45f837a67d33f132a4d0e4d6aa29232bb579b802a04fb"
     },
@@ -10198,6 +10210,10 @@
     {
       "path": "tools/tests/test_shared_video_execution_compiler.py",
       "sha256": "f6e2044c35644243200a02ee0482453a17fa0d6be1e7bd11992241b4857ad257"
+    },
+    {
+      "path": "tools/tests/test_short_clip_review.py",
+      "sha256": "e695ea3dc4e0c302d6b47539ee7ed9bb2c232ffb9e4f5a8ce37f1e1e51e4e83b"
     },
     {
       "path": "tools/tests/test_shot_duration_policy.py",

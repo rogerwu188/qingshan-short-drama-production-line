@@ -88,6 +88,7 @@ import render_style as _render_style  # per-series live_action | anime
 import character_distinctness as _distinct  # face-structure contrast between characters (2026-11-19)
 import visual_culture_defaults as _vcd  # fill a writer card's missing S2 fields (2026-12-08)
 import likeness_guard as _likeness  # LIKENESS_GUARD_V1: a famous-role name is not an actor's face (2026-12-08)
+import hero_props as _hero  # HERO_PROP_PLATE_V1: signature weapons / masks get a LOCKED prop card (2026-12-09)
 import argparse
 import hashlib
 import json
@@ -435,7 +436,8 @@ def prop_prompt(row: dict[str, Any], style: str) -> tuple[str, str]:
         "",
         source_action,
         "",
-        ("构图：单一主体，纯净中性灰底，无人物、无环境、无其他道具。"
+        (_hero.CARD_COMPOSITION if spec.get(_hero.SPEC_FLAG) else
+         "构图：单一主体，纯净中性灰底，无人物、无环境、无其他道具。"
          if not spec.get("is_set_piece") else
          "构图：该项为场景构筑物，取其局部完整形制，纯净中性背景，无人物。"),
         "均匀柔和照明以记录材质、比例与磨损痕迹；若主体自身发光，其光晕必须真实溢出到背景。",
@@ -742,6 +744,28 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
                 "aspect_ratio": "9:16",
                 "visual_culture": visual_culture,
                 "is_set_piece": pid.startswith("SET-"),
+            },
+            [a_narr, a_cont],
+        ))
+    # HERO_PROP_PLATE_V1 (Mac line L02 E03, 2026-12-09): a character's signature weapon / mask (hero_props) gets a
+    # people-free prop card like a carded creature -- OPTIONAL, so a card that fails is no card, never a gate
+    carried_props = {row["asset_id"] for row in props}
+    for card in _hero.hero_prop_cards(contract):
+        pid = str(card["entity_id"])
+        if pid in carried_props:
+            continue
+        scope = scoped(pid)
+        props.append(order(
+            {"asset_id": pid, "label": str(card.get("name") or pid), "priority": "OPTIONAL"},
+            scope,
+            {
+                "asset_kind": "PROP_IDENTITY_REFERENCE",
+                "physical_function": _hero.card_description(card),
+                "canonical_name": str(card.get("name") or pid),
+                "aspect_ratio": "9:16",
+                "visual_culture": visual_culture,
+                "is_set_piece": False,
+                _hero.SPEC_FLAG: True,
             },
             [a_narr, a_cont],
         ))
