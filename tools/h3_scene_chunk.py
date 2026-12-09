@@ -583,21 +583,77 @@ def exchange_pair(shots: list[dict[str, Any]]) -> list[str]:
     for shot in shots:
         people += [c for c in shot_people(shot) if c not in people]
     fallback: list[str] = []
-    for shot in shots:  # the first beat that acts ON someone (Mac line L03 E02 VU-003: Diego's run, then Santos' throw)
+    named: list[tuple[int, int, list[str]]] = []
+    for index, shot in enumerate(shots):  # beats that act ON someone (L03 E02 VU-003: Diego's run, then Santos' throw)
         action = _shot_action(shot)
         actor = str(action.get("subject_id") or action.get("initiator_entity_id") or "") or (
             shot_people(shot)[0] if shot_people(shot) else "")
         if not actor:
             continue
         receiver = _named_receiver(shot, actor)
+        lead = _impact_clause_actor(shot, actor)
+        if lead:  # the contact is another person's clause of the same written line (L03 E03 S01-13)
+            named.append((-2, index, [lead, actor]))
+            continue
         if receiver:
-            return [actor, receiver]
+            named.append((-_impact_score(shot), index, [actor, receiver]))
+            continue
         if not fallback:
             listener = next((str(c) for c in action.get("listener_reaction_by") or [] if str(c) != actor
                              and str(c) in people), "")
             other = listener or next((c for c in people if c != actor), "")
             fallback = [actor] + ([other] if other else [])
+    if named:
+        # the beat with the contact leads (Mac line L03 E03 VU-010: 「Crusher 弯腰够枪；Graziana 连开两枪打在他胸口」
+        # was framed "from Crusher into Graziana" off the reach, the shooter and the man shot reversed)
+        return sorted(named, key=lambda row: (row[0], row[1]))[0][2]
     return fallback
+
+
+def _impact_clause_actor(shot: dict[str, Any], actor: str) -> str:
+    """Another on-screen person who opens the clause (。；) of this shot that lands the hit, when the shot's own
+    subject's clause does not (「Crusher 弯下腰去够枪；Graziana 的右手…连开两枪，两枪都打在 Crusher 胸口」: the
+    contact is Graziana's); '' otherwise."""
+    module = _action_kinds()
+    if module is None:
+        return ""
+    text = str(_shot_action(shot).get("primary_action") or "")
+    clauses = [c.strip() for c in re.split(r"[；;。]", text) if c.strip()]
+    if len(clauses) < 2:
+        return ""
+    names: dict[str, str] = {}
+    for row in _spec(shot).get("cast") or []:
+        cid = str((row or {}).get("character_id") or "")
+        full = str((row or {}).get("character") or "").strip()
+        for key in {full, full.split(" ")[0]} if full else set():
+            if key:
+                names[key] = cid
+    try:
+        if module.has_hit(clauses[0]) or set(module.classify(clauses[0], fight=True)) & {"firearm", "blade", "thrown"}:
+            return ""
+        for clause in clauses[1:]:
+            who = next((cid for key, cid in sorted(names.items(), key=lambda kv: -len(kv[0]))
+                        if clause.startswith(key)), "")
+            if who and who != actor and module.has_hit(clause):
+                return who
+    except Exception:  # noqa: BLE001
+        return ""
+    return ""
+
+
+def _impact_score(shot: dict[str, Any]) -> int:
+    """2 = the beat lands a hit on a body, 1 = an impact move (shot, blow, cut, spell), 0 = anything else."""
+    module = _action_kinds()
+    if module is None:
+        return 0
+    action = _shot_action(shot)
+    text = " ".join(str(action.get(k) or "") for k in ("primary_action", "completion_state"))
+    try:
+        if module.has_hit(text):
+            return 2
+        return 1 if set(module.classify(text, fight=True)) & set(module.IMPACT_KINDS) else 0
+    except Exception:  # noqa: BLE001
+        return 0
 
 
 def _named_receiver(shot: dict[str, Any], actor: str) -> str:
@@ -663,6 +719,35 @@ CUT_ON_ACTION_FIELD = "cut_on_action"
 CUT_ANGLES = ("low and close beside {b}", "over {a}'s shoulder toward {b}", "square from the side of the gap between them")
 
 
+#: the writer's own screen side for a person (「@站位 Graziana=画面左，…」, "frame left"): it wins over the derived one
+_AUTHORED_SIDE = re.compile(r"画面(?P<zh>左|右)|画(?P<zh2>左|右)侧|\b(?:screen|frame)[- ](?P<en>left|right)\b", re.I)
+
+
+def authored_screen_sides(derived: dict[str, str], shots: list[dict[str, Any]]) -> dict[str, str]:
+    """The scene's sides with the writer's explicit screen side applied (Mac line L03 E03: the dispatch put Graziana
+    left and Crusher right, the derived axis flipped it).  Read from the people's start ``where`` in the shots'
+    continuity; one authored side puts the other principal opposite.  ``derived`` unchanged without one."""
+    authored: dict[str, str] = {}
+    for shot in shots:
+        people = ((_cont(shot).get("people") or {}) if isinstance(_cont(shot).get("people"), dict) else {})
+        for cid, row in people.items():
+            where = str((row or {}).get("where") or "") if isinstance(row, dict) else str(row or "")
+            m = _AUTHORED_SIDE.search(where)
+            if m and cid not in authored:
+                word = (m.group("zh") or m.group("zh2") or m.group("en") or "").lower()
+                authored[cid] = SIDE_LEFT if word in ("左", "left") else SIDE_RIGHT
+    if not authored:
+        return derived
+    out = dict(derived)
+    principals = list(derived)
+    for cid, side in authored.items():
+        out[cid] = side
+        for other in principals:
+            if other != cid and other not in authored:
+                out[other] = SIDE_RIGHT if side == SIDE_LEFT else SIDE_LEFT
+    return out
+
+
 def plan_action_coverage(rows: list[dict[str, Any]], shots: list[dict[str, Any]]) -> None:
     """Stamp ``coverage`` on every movement-exchange row of a fight chain (in place): the exchange pair, the scene's
     screen sides, the ladder step (ESTABLISH the room on the scene's first exchange, REESTABLISH after
@@ -678,7 +763,8 @@ def plan_action_coverage(rows: list[dict[str, Any]], shots: list[dict[str, Any]]
         if not exchanges:
             continue
         pairs = [exchange_pair([by_id[s] for s in r["shot_ids"] if s in by_id]) for r in exchanges]
-        sides = scene_screen_sides([p for p in pairs if p])
+        sides = authored_screen_sides(scene_screen_sides([p for p in pairs if p]),
+                                      [by_id[s] for r in chain_rows for s in r["shot_ids"] if s in by_id])
         since_wide = 0.0
         fast_run = 0
         cut_run = 0
