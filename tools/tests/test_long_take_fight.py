@@ -279,5 +279,29 @@ class S7(unittest.TestCase):
         self.assertNotIn(dead.TRIM_DEAD_HEAD, row["reasons"])
 
 
+class LongTakeUnitSeconds(unittest.TestCase):
+    """LONG_TAKE_SECONDS_V1 (Mac line L01 E02, 2026-12-09): a long unit's planned duration is its take's segment
+    time, never the natural editorial seconds of its shots (VU-001: 9.5 -> 10 s planned, segments to 12 s, compile
+    stopped LONG_TAKE_SEGMENTS_END:12!=10)."""
+
+    def test_every_long_unit_duration_equals_its_request_seconds(self):
+        import build_video_unit_grouping_spec as g  # noqa: PLC0415
+        checked = 0
+        for tag in ("L01_E02", "L02_E04", "L03_E03"):
+            path = FIX / f"{tag}_EDITORIAL.json"
+            if not path.is_file():
+                continue
+            manifest = {"episode": "E02", "dialogue_language": "en" if tag.startswith("L03") else "zh", "shots": shots_of(tag)}
+            with mock.patch.dict(os.environ, {hc.LONG_TAKE_ENV: "on", hc.EXCHANGE_ENV: "on"}):
+                _production, spec = g.build_scene_chunks(manifest, "sha")
+            longs = [u for u in spec["groups"] if (u["scene_chunk"] or {}).get(hc.LONG_TAKE_FIELD)]
+            for unit in longs:
+                row = unit["scene_chunk"]
+                self.assertEqual(float(unit["duration_seconds"]), float(row["request_seconds"]), (tag, unit["unit_id"]))
+                self.assertEqual(row[hc.LONG_TAKE_FIELD]["segments"][-1]["t1"], row["request_seconds"])
+                checked += 1
+        self.assertGreater(checked, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
