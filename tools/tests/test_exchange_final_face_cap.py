@@ -41,5 +41,19 @@ class ChunkBackgroundTest(unittest.TestCase):
         self.assertIn("background_ids = chunk_background_people(cu, shot_ids, specs, plate_order)", src)
 
 
+class LocationWordingTest(unittest.TestCase):
+    """L03 E02 VU-001: a same-scene keyframe (people in it) reused as the location reference was "the empty set"."""
+
+    def test_only_a_people_free_reference_is_the_empty_set(self):
+        from tools import h3_scene_chunk as hc
+        self.assertFalse(hc.location_reference_is_empty(
+            {"path": "/p/keyframes/E02-S01-10-keyframe-v1.png", "role": hc.LOCATION_ROLE}))
+        self.assertTrue(hc.location_reference_is_empty(
+            {"path": "/p/E03_LOC-YIGUAN-WEST-WALL_LOCATION_STILL.png", "role": hc.LOCATION_ROLE}))
+        self.assertTrue(hc.location_reference_is_empty({"path": "/p/anything.png", "role": hc.PLATE_ROLE}))
+        src = Path(hc.__file__).read_text(encoding="utf-8")
+        self.assertIn("without its people", src)
+
+
 if __name__ == "__main__":
     unittest.main()

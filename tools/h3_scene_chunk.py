@@ -2339,6 +2339,19 @@ def _worn_name_from_start(first: dict[str, Any], label: str) -> str:
     return ""
 
 
+def location_reference_is_empty(ref: dict[str, Any] | str) -> bool:
+    """A location reference that shows the room without people: an angle plate or the S5 people-free location still
+    (…_LOCATION_STILL.png).  A same-scene keyframe reused as the location reference (scene_location_lock
+    SCENE_KEYFRAME) shows people -- calling it "the empty set" contradicted the picture (Mac line L03 E02 VU-001)."""
+    row = ref if isinstance(ref, dict) else {"path": str(ref)}
+    if str(row.get("role") or "") == PLATE_ROLE:
+        return True
+    path = Path(str(row.get("path") or ""))
+    name = path.name.upper()
+    return ("LOCATION_STILL" in name or "EMPTY" in name or "PLATE" in name
+            or "scene_location_still" in str(path.parent).lower())
+
+
 def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """MOVEMENT_EXCHANGE_V1: the ~4 s single-exchange prompt (<= 1200 chars), five parts in a fixed order --
     (1) the motion and its physical consequence, (2) the camera (one continuous handheld medium close-up starting on
@@ -2353,6 +2366,7 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
                 .get("reference_identity_bindings") or [] if r.get("reference_index") is not None}
     face_picture: dict[str, int] = {}
     location_picture = 0
+    location_empty = True
     for index, ref in enumerate(refs, 1):
         bound = identity.get(index) or {}
         cid = str(bound.get("entity_id") or ref.get("entity_id") or "")
@@ -2361,6 +2375,7 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
             face_picture[cid] = index
         elif index > 1 and role in (PLATE_ROLE, LOCATION_ROLE) and not location_picture:
             location_picture = index
+            location_empty = location_reference_is_empty(ref)
     people: list[str] = []
     zh_names: dict[str, str] = {}
     for spec in specs:
@@ -2473,7 +2488,9 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
     setting = _setting_line(_en(v2e.get("setting")) or _en(((specs[0].get("space") or {}).get("location_en"))))
     light = _light_line(english.get("space_weather_fact") or "")
     tail = ", the same place and light as <Picture 1>" + (
-        f", the empty set of <Picture {location_picture}>" if location_picture else "") + "."
+        (f", the empty set of <Picture {location_picture}>" if location_empty else
+         f", the walls, furniture and light of <Picture {location_picture}> without its people")
+        if location_picture else "") + "."
     redo = [s for s in (_redo_sentences(unit) or []) if s]
 
     def compose(motion_text: str, cons: list[str], inj: str, notes: list[str], tight: bool = False) -> str:
