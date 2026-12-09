@@ -11156,7 +11156,7 @@ def ensure_own_keyframe_admission(ctx: Ctx, unit_ids: list[str]) -> StageResult 
     return None
 
 
-def own_keyframes_q1_stale(ctx: Ctx) -> list[str]:
+def own_keyframes_q1_stale(ctx: Ctx, *, rejected_too: bool = False) -> list[str]:
     """Units that open on their OWN keyframe, have no clip yet, and whose Q1 admission is not about the
     image now on disk: no result for the unit, or a result bound to other bytes.
 
@@ -11179,6 +11179,12 @@ def own_keyframes_q1_stale(ctx: Ctx) -> list[str]:
             continue
         q1 = read_json(ctx.p.preprod_reports / "qa" / "q1" / uid / "admission_result.json", {}) or {}
         if q1.get("asset_sha256") != sha256_file(keyframe):
+            out.append(uid)
+        elif rejected_too and q1.get("downstream_status") != "ADMITTED_FOR_VIDEO_SUBMIT":
+            # Q1_SAME_SHA_ACCEPTANCE (Mac line L03 E04, 2026-12-09): Q1 judged these exact bytes and did not admit
+            # them; the line owner's sha-bound default-acceptance orders (seq 211/212) were never applied because
+            # only a sha change re-ran the admission -- preflight then failed SEMANTIC_ANCHOR_EVIDENCE_INVALID on
+            # every resume.  The same admission route applies the orders (or lists the ones still needed).
             out.append(uid)
     return out
 
@@ -11631,7 +11637,7 @@ def stage_s6(ctx: Ctx) -> StageResult:
                 return r5
             own_needed = own_keyframes_needed(ctx)
         # own keyframes whose Q1 admission names other bytes (units renumbered after the S5 review): same route
-        q1_stale = [] if ctx.dry else own_keyframes_q1_stale(ctx)
+        q1_stale = [] if ctx.dry else own_keyframes_q1_stale(ctx, rejected_too=True)
         if q1_stale:
             ctx.say("-- S6: Q1 admission is not about the own keyframe on disk, re-admitting: " + ", ".join(q1_stale))
         if (own_needed or q1_stale) and not ctx.dry:

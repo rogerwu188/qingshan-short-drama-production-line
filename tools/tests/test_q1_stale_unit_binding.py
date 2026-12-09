@@ -116,6 +116,18 @@ class OwnKeyframeQ1StaleTest(unittest.TestCase):
             (ctx.p.keyframes / "E24-S04-01-keyframe-v2.png").write_bytes(b"v2")
             self.assertEqual(npl.own_keyframes_q1_stale(ctx), [])
 
+    def test_a_rejection_of_these_bytes_goes_back_through_admission_when_asked(self):
+        # Q1_SAME_SHA_ACCEPTANCE (Mac line L03 E04 2026-12-09): the S6 own-keyframe route re-runs the admission for a
+        # same-sha rejection so the line owner's sha-bound acceptance orders are applied (or listed as still needed)
+        with tempfile.TemporaryDirectory() as d:
+            ctx = _ctx(Path(d))
+            _admit(ctx, "E24-VU-014", "E24-S04-01", status="FAIL_NOT_ADMITTED")
+            _admit(ctx, "E24-VU-015", "E24-S04-03")
+            self.assertEqual(npl.own_keyframes_q1_stale(ctx), [])
+            self.assertEqual(npl.own_keyframes_q1_stale(ctx, rejected_too=True), ["E24-VU-014"])
+            _admit(ctx, "E24-VU-014", "E24-S04-01")
+            self.assertEqual(npl.own_keyframes_q1_stale(ctx, rejected_too=True), [])
+
 
 if __name__ == "__main__":
     unittest.main()
