@@ -3761,6 +3761,10 @@ def _plural(name: str, n: int) -> str:
     return name if name.endswith("s") else name + "s"
 
 
+#: a prop place that says the thing does not exist yet / is not anywhere (白桃断刃「未断，仍在白桃佩剑上」)
+_NOT_YET_PLACE = re.compile(r"^\s*(?:未|尚未|还没|没有|无|不在场|-|—)")
+
+
 def _long_take_weapons(specs: list[dict[str, Any]], prop_names: dict[str, str], zh_names: dict[str, str],
                        label_of: Callable[[str], str], owners: set[str] | None = None
                        ) -> tuple[dict[str, list[str]], list[tuple[str, str]]]:
@@ -3789,6 +3793,14 @@ def _long_take_weapons(specs: list[dict[str, Any]], prop_names: dict[str, str], 
                     continue
                 holder = str(st.get("holder") or "")
                 place = str(st.get("place") or "")
+                # LONG_TAKE_WEAPON_STATE_V1 (Mac line L01 E02 VU-001, 2026-12-09): an empty state (the ledger did not
+                # place the sword in 白桃's 双手 for the first shots) is unknown, not "loose" -- it made the lock say
+                # "empty-handed at first, then ... once picked up" for a sword she holds from frame 0; and a piece
+                # that does not exist yet (白桃断刃 「未断」) is no second weapon lying in the room at the start
+                if not holder and not place:
+                    continue
+                if not holder and _NOT_YET_PLACE.match(place):
+                    continue
                 if owners is not None and holder and holder not in owners:
                     seen.add(pid)
                     continue  # a weapon of someone outside the take (the faces of this call) is not counted
@@ -3843,8 +3855,12 @@ def _long_take_weapons(specs: list[dict[str, Any]], prop_names: dict[str, str], 
     for name in loose_weapons:
         counts[(name, "")] = counts.get((name, ""), 0) + 1
     free_grab = bool(loose_weapons) or any(row["late"] for row in held.values())
+    # a two-handed grip the writer wrote (「双手握着白桃佩剑」, Mac line L01 E02 VU-001) never gets "left hand empty"
+    two_handed = {cid for cid, name in (zh_names or {}).items() if name and any(
+        re.search(re.escape(name) + r"[^。；;]{0,6}(?:双手|两手)", str((sp.get("action") or {}).get("primary_action") or ""))
+        for sp in specs)}
     for owner, used in hands.items():
-        if "both hands" in used or free_grab:
+        if "both hands" in used or free_grab or owner in two_handed:
             continue
         if used == {"right hand"}:
             locks[owner].append("left hand empty")
@@ -3963,6 +3979,25 @@ def _render_long_take(*, uid: str, unit: dict[str, Any], plan: dict[str, Any], b
                 hit = bool(module.has_hit(zh or motion))
             except Exception:  # noqa: BLE001
                 hit = False
+        # LONG_TAKE_OBJECT_BEAT_V1 (Mac line L01 E02 VU-001 4-7 s): 「半截亮银断刃直插在黑石缝里…」 names nobody -- it is a
+        # look at the result, but it got "the camera follows the move from Bai Tao into the beast; the blade lands
+        # hard ... jolts through both bodies", a new strike.  A beat whose written action names no person and no
+        # creature is an object beat: the camera closes on it, nobody strikes.
+        names = [n for n in zh_names.values() if n] + [str(r.get(k) or "") for r in creatures.values()
+                                                       if isinstance(r, dict) for k in ("prop", "name") if r.get(k)]
+        aliases = [str(a_) for r in creatures.values() if isinstance(r, dict) for a_ in (r.get("aliases") or [])]
+        # the writer's short name of a creature is the tail of its card name (禁地守门魔物 -> 魔物 / 守门魔物)
+        aliases += [str(r.get("prop") or "")[-k:] for r in creatures.values() if isinstance(r, dict)
+                    for k in (2, 3, 4) if len(str(r.get("prop") or "")) > k]
+        own_zh = " ".join(str((sp.get("action") or {}).get("primary_action") or "") for sp in seg_specs)
+        if _CJK.search(own_zh) and not any(n and n in own_zh for n in names + aliases):
+            result = written_result(seg_specs)
+            line = (f"{stamp_}{_sentence(motion)} The camera {words['push']} on it for a short close look; nobody "
+                    f"strikes in this moment. Handoff: {(result or 'the fight goes straight on').rstrip('.')}.")
+            seg_lines.append(_no_cut_words(line) if LONG_TAKE_CUT_WORDS.search(line) else line)
+            rendered.append({"kind": kind_label, "t0": t0, "t1": t1, "shot_ids": seg.get("shot_ids"),
+                             "move_kind": "object", "push_in": True})
+            continue
         beast = beast or kind == "beast"
         small = _small_thing(blob)
         camera = long_take_camera(kind, sa, sb, fires=fires, armed=armed, small=small, hit=hit, words=words)
