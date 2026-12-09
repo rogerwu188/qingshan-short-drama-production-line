@@ -838,8 +838,10 @@ EXCHANGE_SECONDS = 4
 #: exchange is already moving on its first frame (the cut lands inside the motion) and nobody looks at the camera
 EXCHANGE_IN_MOTION = ("Already in motion on the very first frame: no settling, no held pose, no pause before the move; "
                       "nobody looks at the camera.")
+#: ROOM_FROM_STILL_V1: the room sentence names the still as the room and Picture 1 as placement only (+40)
+ROOM_FROM_STILL_EXTRA = 40 + 90  # + the no-return sentence (NO_RETURN_TO_START_V1)
 #: the A/B cap (1200) plus the in-motion sentence, so it never costs the location or motion words
-EXCHANGE_PROMPT_MAX = 1200 + len(EXCHANGE_IN_MOTION) + 1
+EXCHANGE_PROMPT_MAX = 1200 + len(EXCHANGE_IN_MOTION) + 1 + ROOM_FROM_STILL_EXTRA
 #: ACTION_COVERAGE_V1 (2026-12-09): the coverage camera paragraph (two-shot, motivated move, screen direction,
 #: establishing / hand-off) is longer than the old one-line camera; the cap grows by exactly that difference (at most
 #: this much), so every other part -- above all the written motion -- is kept or cut exactly as before
@@ -2923,6 +2925,10 @@ def coverage_camera(cov: dict[str, Any], label_of: Callable[[str], str], *, seco
         out = [f"Cut on action: <Picture 1> is the move already under way, seen by the previous camera; at once the "
                f"picture cuts to a second camera {angle}, where the same motion carries straight on mid-movement, "
                f"no reset and no pause; from the cut on it is one continuous {seconds}-second shot."]
+    if cut or cov.get("tail_people"):
+        # NO_RETURN_TO_START_V1 (Mac line L02 E04): units that open on the previous tail (a sword-at-throat bind)
+        # played their own move, then drifted back to Picture 1's tableau -- the fight looped to the same pose 4x
+        out.append("It ends on this move's own result and never drifts back to the pose of <Picture 1>.")
     handoff = [label_of(c) for c in cov.get("handoff") or [] if c]
     shown = _names(handoff[:3] + (["the others"] if len(handoff) > 3 else []))
     if handoff:
@@ -3173,14 +3179,18 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
     # (4) location
     setting = _setting_line(_en(v2e.get("setting")) or _en(((specs[0].get("space") or {}).get("location_en"))))
     light = _light_line(english.get("space_weather_fact") or "")
-    tail = ", the same place and light as <Picture 1>" + (
-        (f", the empty set of <Picture {location_picture}>" if location_empty else
-         f", the walls, furniture and light of <Picture {location_picture}> without its people")
-        if location_picture else "") + "."
+    # ROOM_FROM_STILL_V1 (Mac line L02 E04, 2026-12-09): every unit got the people-free still as its room picture, but
+    # the text said "the same place and light as <Picture 1>" first -- Picture 1 is the previous unit's tail, so once
+    # one unit drifted (VU-006/007: lantern-lit steps -> a bright moonlit tiled wall) every later unit inherited the
+    # drift (6 backdrops in one scene).  With a room picture the ROOM comes from it; Picture 1 only places the people.
+    if location_picture:
+        room = (f"the empty set of <Picture {location_picture}>" if location_empty else
+                f"the walls, furniture and light of <Picture {location_picture}> without its people")
+        tail = f": walls and light as in {room}; <Picture 1> only places the people."
+        short_tail = f": the room and light of <Picture {location_picture}>; <Picture 1> only places the people."
+    else:
+        tail = short_tail = ", the same place and light as <Picture 1>."
     redo = [s for s in (_redo_sentences(unit) or []) if s]
-
-    short_tail = ", the same place and light as <Picture 1>" + (
-        f", the room of <Picture {location_picture}>" if location_picture else "") + "."
 
     def compose(motion_text: str, cons: list[str], inj: str, notes: list[str], tight: bool = False,
                 tighter: bool = False, short_cam: bool = False) -> str:
