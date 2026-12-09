@@ -84,7 +84,9 @@ H3_OFFICIAL_REQUIRED = ("subject_definitions:\n", "summary:\n", "retention_analy
                         "overall_soundscape:\n", "non_diegetic_music:\n")
 H3_OFFICIAL_SECTION = {"任务": "summary", "时间轴": "detailed_description", "摄影": "detailed_description",
                        "声音": "overall_soundscape", "锚点": "subject_definitions", "限制": "retention_analysis"}
-OFFICIAL_IDENTITY_LINE = r"^<Subject \d+> is "
+#: a face the official subject list names: every <Subject N> except the room (FACE_CAP_V1 counted "<Subject 4> is the
+#: room: ..." as a fourth face -- Mac line L03 E02 VU-006, 3 people + the room FAILED vp_h3_cast_count)
+OFFICIAL_FACE_LINE = r"^<Subject \d+> is (?!the room\b)"
 #: MOVEMENT_EXCHANGE_V1 prompt parts (tools/h3_scene_chunk.render_exchange) and the SCENE_CHUNK caps
 EXCHANGE_REQUIRED = ("starting on <Picture 1>", "\nSetting: ", "\nSound: ")
 _CHUNK_MAX_PEOPLE = 3
@@ -573,7 +575,7 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
             chk("vp_h3_no_cjk_outside_dialogue", not cjk, "".join(cjk[:10]))
             chk("vp_h3_identity_references", ("<Picture 1>" if (vp_is_official or vp_is_exchange) else "@Image1")
                 in vp_text, "")
-            identity_lines = (r"\(face from <Picture \d+>\)" if vp_is_exchange else OFFICIAL_IDENTITY_LINE
+            identity_lines = (r"\(face from <Picture \d+>\)" if vp_is_exchange else OFFICIAL_FACE_LINE
                               if vp_is_official else V2_IDENTITY_LINE if vp_is_v2
                               else r"^@Image\d+: exclusive identity of ")
             # FACE_CAP_V1 (Mac line L03 E02 VU-001: six people, seven pictures, PASS): a SCENE_CHUNK call names at
