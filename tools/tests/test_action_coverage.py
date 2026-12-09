@@ -198,7 +198,8 @@ class ExchangePrompt(unittest.TestCase):
             text, _ = hc.render_exchange(unit, {"unit_id": "E02-VU-005"}, english)
         self.assertIn("handheld camera at medium close-up that follows their weight", text)
         self.assertNotIn("two-shot", text)
-        self.assertLessEqual(len(text), hc.EXCHANGE_PROMPT_MAX)
+        # + the written result sentence (WRITTEN_RESULT_V1, the cap grows by exactly that)
+        self.assertLessEqual(len(text), hc.EXCHANGE_PROMPT_MAX + hc.RESULT_SENTENCE_MAX + 1)
 
 
 class DialogueChunkIdentity(unittest.TestCase):

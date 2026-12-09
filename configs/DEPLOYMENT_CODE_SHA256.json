@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2806,
+  "file_count": 2805,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -689,7 +689,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/action_kinds.py",
-      "sha256": "c73d745d1e9192207193eca9687d611cce54e28dcfdbbeab8135e4716a87dee0"
+      "sha256": "a5bb423786f44fd27ca94629c14d945c44ffe42bdd3e349636b58584641c0a15"
     },
     {
       "path": "lines/nalu/runtime/tools/action_role_evidence_writer.py",
@@ -797,7 +797,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "d5a906e900365390f5e1fde832c8b63f77b791daf5e05fff414fd175a9294b12"
+      "sha256": "f5c71321806aad08f93d67212558934447ad1b8305fc0049a340d588c277a0f1"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -917,7 +917,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_budget_ledger.py",
-      "sha256": "4c62458a3dceca70e0414b1ceb44c4fd8887781685a341987f2c2f3eb536bce9"
+      "sha256": "842791a512251cba848c7678a1624745f25a8fba26a5aabafb42501d300d5658"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_craft_standard.py",
@@ -945,7 +945,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "5dd44aa948b417c61b0a85bc32d93fe42e9e3fe5cc0fd61ca77d36f101593134"
+      "sha256": "615d719f7437b058038721c80d277e6809c264506f8b0d915c578cc6bd8c74aa"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -5609,7 +5609,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "14deb03d76a58278f1ee82b95e4aabd7cce8c736cc0756531d4949c8fdc514bb"
+      "sha256": "983abdc9726932c5d3fb736ca8abbb9e35aecc90d599351c17d5e588746aee2e"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -5861,7 +5861,7 @@
     },
     {
       "path": "tools/level_native_release_audio.py",
-      "sha256": "a3d2ec7be86d2db5435039f8a657f10593a24babc0dab37f44c904037997d94a"
+      "sha256": "06e8dae29a9f485d9094ce74a9b4b7f77a15e74542538db1832739c50e2c2821"
     },
     {
       "path": "tools/lighting_participant_scope.py",
@@ -5965,7 +5965,7 @@
     },
     {
       "path": "tools/native_audio_loudness_contract.py",
-      "sha256": "ecdb10f31cfd77130c4315a268e086aef850a63cafe283b8056e64239d64b4db"
+      "sha256": "4b31df89f06040a22edb7d18d65469d0838a1d0a2470e42a15d6f00e9953ca9e"
     },
     {
       "path": "tools/ocr_lang_models.py",
@@ -7125,7 +7125,7 @@
     },
     {
       "path": "tools/storyclaw_audio_provider.py",
-      "sha256": "f09ce43b373277f6178136ef2d788e1088d9ca7c4bf2006a58de3fefcce36857"
+      "sha256": "df40ef66a8ae56277b54c5b32b85fa10b4f029cdee7aae41039e14fdb1148177"
     },
     {
       "path": "tools/storyclaw_bridge_config.py",
@@ -7485,7 +7485,7 @@
     },
     {
       "path": "tools/tests/test_action_coverage.py",
-      "sha256": "d3079cd5e0013b72f6e20bf340d232e72b5fd9dc5aefce538e2f2832122033b7"
+      "sha256": "ca4b4a036504818170b5e989a1ff09c534bd388b2e201fba9cd831e103f22c79"
     },
     {
       "path": "tools/tests/test_action_kinds_likeness.py",
@@ -7614,6 +7614,10 @@
     {
       "path": "tools/tests/test_audio_profile_binding.py",
       "sha256": "118192bc47ee8e4c1291d402efd4bf7984152bacebb3cda383627347def66078"
+    },
+    {
+      "path": "tools/tests/test_audio_response_lost_statement.py",
+      "sha256": "501f7bc2348555ed9b26e0a853d19c4340b00be185b156004c3e527c184d71fa"
     },
     {
       "path": "tools/tests/test_audio_source_binding_gate.py",
@@ -8105,7 +8109,7 @@
     },
     {
       "path": "tools/tests/test_continuity_plan.py",
-      "sha256": "35496dbabacabc6d367f84f41d3c7d92a7080cb5220ed3cabcb07595db0c6568"
+      "sha256": "25c4edbf77b1a158b67a14f6bdf7b17f028e3c5c761bcf358c8edd1b749f8694"
     },
     {
       "path": "tools/tests/test_continuity_state_contract_gate.py",
@@ -8524,10 +8528,6 @@
       "sha256": "24a1b806bef76f84ec5617968fcf02e7395a5a2f09c72a391ac3abf55499d68f"
     },
     {
-      "path": "tools/tests/test_fight_unit_loudness_role.py",
-      "sha256": "e07b348af293c5dcbcec2934ab6729559bf34714045dcb469e41057313920018"
-    },
-    {
       "path": "tools/tests/test_final_audio_provenance_gate.py",
       "sha256": "72f76338441fec7947808dc2a72fffceeeee03c2efacdca50572a4b357d985b9"
     },
@@ -8773,7 +8773,7 @@
     },
     {
       "path": "tools/tests/test_h3_movement_exchange.py",
-      "sha256": "2160cd0a5ee15dd9600bd5f44a9ecfbb2f520eeeec3f091834fd27b68ac9bf50"
+      "sha256": "ca8d677521a3fdb50685756f49472dec3cbfaef23fd91d13199780f81ec0c782"
     },
     {
       "path": "tools/tests/test_h3_native_audio_whitelist_gate.py",
@@ -10306,10 +10306,6 @@
     {
       "path": "tools/tests/test_speech_density_gate.py",
       "sha256": "f2fe907f5452052e8230b199ec8c1687dc4bebfb940b8fa1d07e450b429e7905"
-    },
-    {
-      "path": "tools/tests/test_speech_eyeline.py",
-      "sha256": "58c1e8c588fbd5d667b88199a9d350537e134ad222ebf46c7c0bd9a1d562e781"
     },
     {
       "path": "tools/tests/test_spell_blade_kinds.py",

@@ -374,3 +374,54 @@ class DirectorAddedCastEntryStateTests(unittest.TestCase):
         self.assertEqual(role["entity_states"]["CHAR-L"], dp.ADDED_CAST_ENTRY_STATE)
         self.assertEqual(role["entity_entry_states"]["CHAR-L"], dp.ADDED_CAST_ENTRY_STATE)
         self.assertEqual(role["entity_states"]["CHAR-A"], "x")
+
+
+DUEL = """
+## S01 暗室外墙 · 夜 · 月光
+@card goal[阿拾]=翻墙走 | obstacle=陈七拦路 | turn=她翻上墙头 | type=打斗
+@站位 阿拾=画面左侧，墙根前五步 | 陈七=画面右侧，石阶下三步，右手空着 | 物=户籍卷@阿拾.右手
+（无声）陈七跃起，一掌从上往下劈向阿拾头顶。 #攻击
+@接 入=他人已离地 | 出=掌落到她头顶上方半尺 | 姿=陈七=跃步下劈
+（无声）阿拾丢下户籍卷，翻身跃上墙头，伏在墙头上。 #攻击
+[陈七 反应：右脚踩住石阶上的户籍卷，抬头盯住墙上的她]
+@接 入=她左脚蹬上墙根 | 出=人已伏在墙头 | 物=户籍卷@石阶上 | 姿=阿拾=伏在墙头上
+阿拾（伏在墙头，对陈七）：改日再来。
+@接 入=她把脸侧过来 | 出=她右脚探向墙外
+"""
+
+
+class ReactionPoseTests(unittest.TestCase):
+    """REACTION_POSE_V1 (Mac line L02 E04 S01-12/13, 2026-12-09): a listener reaction that moves the body is that
+    person's carried pose; a look or a feeling is not."""
+
+    def where(self, script: str, shot_id: str, cid: str = "CHAR-C") -> str:
+        shots = {s["shot_id"]: s for s in compile_(script)["contract"]["shots"]}
+        return cont(shots[shot_id])["people"][cid]["where"]
+
+    def test_body_clauses_only(self):
+        self.assertEqual(cp.reaction_pose("剑尖垂下压住石阶上的玉骨扇，抬头盯住豁口上的她"), "剑尖垂下压住石阶上的玉骨扇")
+        self.assertEqual(cp.reaction_pose("剑被磕偏，右腕一麻，眼睛追住她的扇骨"), "")
+        self.assertEqual(cp.reaction_pose("把扇子在手心里转了半圈"), "")  # a fidget is no new pose
+        self.assertEqual(cp.reaction_pose("踉跄后退两步，单膝跪下"), "踉跄后退两步，单膝跪下")
+        # an object / body part moving off something is not the person's pose (Mac line L02 E01)
+        for text in ("箭尖终于离开墙根，转到她身上", "剑尖移开她的咽喉", "脚尖抬离石阶"):
+            self.assertEqual(cp.reaction_pose(text), "", text)
+
+    def test_prone_is_a_posture(self):
+        self.assertEqual(cp.posture_of("伏在豁口上"), "lying")
+        self.assertEqual(cp.posture_of("趴在墙头"), "lying")
+        self.assertEqual(cp.posture_of("胸口起伏"), "")
+        self.assertEqual(cp.posture_of("埋伏在门后"), "")
+
+    def test_reaction_replaces_the_stale_action_pose_next_shot(self):
+        self.assertEqual(self.where(DUEL, "E99-S01-02"), "画面右侧，跃步下劈")
+        # before the fix the line shot still had him 「跃步下劈」 from the earlier strike
+        self.assertEqual(self.where(DUEL, "E99-S01-03"), "画面右侧，右脚踩住石阶上的户籍卷")
+
+    def test_a_look_keeps_the_pose(self):
+        script = DUEL.replace("右脚踩住石阶上的户籍卷，抬头盯住墙上的她", "抬头盯住墙上的她，右腕一麻")
+        self.assertEqual(self.where(script, "E99-S01-03"), "画面右侧，跃步下劈")
+
+    def test_the_writers_own_pose_wins(self):
+        script = DUEL.replace("姿=阿拾=伏在墙头上", "姿=阿拾=伏在墙头上;陈七=站在石阶下")
+        self.assertEqual(self.where(script, "E99-S01-03"), "画面右侧，站在石阶下")

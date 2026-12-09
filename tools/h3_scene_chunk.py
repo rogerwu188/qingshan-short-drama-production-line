@@ -3017,6 +3017,35 @@ def look_short(text: str, limit: int = 60) -> str:
     return out[:1].lower() + out[1:] if out[:2] != out[:2].upper() else out
 
 
+#: WRITTEN_RESULT_V1: the written result of an exchange is at most this long (a clause boundary); the sentence that
+#: carries it is at most RESULT_SENTENCE_MAX
+RESULT_MAX_CHARS = 200
+RESULT_SENTENCE_MAX = RESULT_MAX_CHARS + len("By the last frame: .")
+
+
+def result_sentence(result: str) -> str:
+    return _sentence(f"By the last frame: {result}") if result else ""
+
+
+def written_result(specs: list[dict[str, Any]]) -> str:
+    """WRITTEN_RESULT_V1: the English exit (the writer's 出=) of an exchange's last beat -- what the move leaves in
+    frame -- '' without one or when it only holds a pose."""
+    for spec in reversed(specs or []):
+        cont = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
+        text = _en(cont.get("exit_en")).rstrip(" .")
+        if text:
+            if re.match(r"^(?:The|A|An|His|Her|Their|Its|Both|Each|They|He|She)\b", text):
+                text = text[:1].lower() + text[1:]
+            return "" if _HELD_EXIT.search(text) else _clip_clause(text, RESULT_MAX_CHARS)
+        if cont.get("exit"):
+            return ""  # the last beat's exit has no English: nothing is guessed
+    return ""
+
+
+#: an exit that only holds still (continuity_plan.HELD_POSE in English) is no result
+_HELD_EXIT = re.compile(r"^(?:\w+\s+){0,4}(?:freezes|holds still|stays still|stops|stands still)$", re.I)
+
+
 def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """MOVEMENT_EXCHANGE_V1: the ~4 s single-exchange prompt (<= 1200 chars), five parts in a fixed order --
     (1) the motion and its physical consequence, (2) the camera (one continuous handheld medium close-up starting on
@@ -3103,6 +3132,11 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
         consequence.append(kind_consequence(impact[0], blob))
     if not consequence:
         consequence.append("each contact visibly shakes the body it meets")
+    # WRITTEN_RESULT_V1 (Mac lines L02 E04 VU-005/006/009/011 and L03 E03 VU-009, 2026-12-09): the writer's 出= (the
+    # sleeve hanging open, his back against the pillar, the thread wound three times round the blade, her lying on the
+    # wall top) never reached the exchange prompt -- H3 played the first contact, cut to a wide and fell back to
+    # <Picture 1>'s pose, and S7 kept that.  The last beat's written exit is the state the 4 s lands on.
+    result = written_result(specs)
     injury = ""
     if module is not None:
         try:
@@ -3231,6 +3265,8 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
     def compose(motion_text: str, cons: list[str], inj: str, notes: list[str], tight: bool = False,
                 tighter: bool = False, short_cam: bool = False) -> str:
         head = _sentence(motion_text.rstrip(".") + (", and " + ", and ".join(cons) if cons else ""))
+        if result:
+            head += " " + result_sentence(result)
         place = setting if not tight else setting.split(":", 1)[0] if ":" in setting else _clip_clause(setting, 90)
         location = f"Setting: {place}" + (f", {light}" if light and not tight else "") + (short_tail if tighter
                                                                                            else tail)
@@ -3245,6 +3281,8 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
     look_extra = sum(len(appearance.get(c, "")) + 2 for c in people if appearance.get(c)) if cov else 0
     limit = EXCHANGE_PROMPT_MAX + min(COVERAGE_CAMERA_MAX_EXTRA,
                                       max(0, len(camera) - len(legacy_camera)) + look_extra)
+    # WRITTEN_RESULT_V1: the cap grows by exactly the result sentence, so every other part is kept or cut as before
+    limit += len(result_sentence(result)) + 1 if result else 0
     # over 1200 characters: the injury words go first, then the extra consequences, then the costume / setting detail,
     # then the motion's later clauses (the move and its contact stay), then the redo notes
     text = compose(motion, consequence, injury, redo)
@@ -3272,6 +3310,10 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
         redo = kept
     if len(text) > limit and camera_short != camera:  # ACTION_COVERAGE_V1: the resolution / breath words go first
         text = compose(motion, [], "", redo, tight=True, tighter=True, short_cam=True)
+    if len(text) > limit and result:  # WRITTEN_RESULT_V1: the result sentence goes before any motion word does
+        limit -= len(result_sentence(result)) + 1
+        result = ""
+        text = compose(motion, [], "", redo, tight=True, tighter=True, short_cam=camera_short != camera)
     clipped = motion
     if len(text) > limit:  # the motion keeps its first clauses (the move and its contact)
         room = limit - (len(text) - len(motion)) - 1
