@@ -40,7 +40,9 @@ class Slot(unittest.TestCase):
     def test_creature_takes_one_face_slot(self) -> None:
         three = shot("S1", people=["CHAR-A", "CHAR-B", "CHAR-C"])
         self.assertEqual(hc.chunk_creatures([three]), ["PROP-JINDI-SHOUMENSHOU"])
-        self.assertEqual(hc.chunk_face_cap([three]), 2)
+        # CREATURE_FACE_SLOT_V1 (Mac line L01 E02 2026-12-09): start + 3 faces + the card = 5 pictures, no face lost
+        self.assertEqual(hc.chunk_face_cap([three]), 3)
+        self.assertEqual(hc.face_cap_with_creatures(2), 2)
         self.assertEqual(hc.chunk_face_cap([shot("S2", people=["CHAR-A"], creature=False)]), 3)
 
     def test_creature_is_actor_or_receiver(self) -> None:

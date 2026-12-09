@@ -105,7 +105,9 @@ class Planning(unittest.TestCase):
         view = plan_view("L01_E02")
         # 01-04 continue one fight (Bai Tao vs the beast); 05-08 change cast (START_FRAME_CAST_V1) and stay 4 s;
         # 12 shows four people (more than one call names) and stays alone; 13-14 (Ling Yao's formation) merge
-        self.assertEqual([v for v in view if v[2]], [(["01", "02", "03", "04"], 12, True), (["13", "14"], 9, True)])
+        # CREATURE_FACE_SLOT_V1: the three disciples + the beast fit one call (3 faces + the card), so 08-11 merge too
+        self.assertEqual([v for v in view if v[2]], [(["01", "02", "03", "04"], 12, True),
+                                                     (["08", "09", "10", "11"], 9, True), (["13", "14"], 9, True)])
         self.assertIn((["05"], 4, False), view)
         self.assertIn((["12"], 6, False), view)
 
