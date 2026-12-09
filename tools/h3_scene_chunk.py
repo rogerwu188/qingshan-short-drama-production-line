@@ -2541,12 +2541,20 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
         text = compose(motion, consequence[:1], "", redo, tight=True, tighter=True)
     if len(text) > EXCHANGE_PROMPT_MAX:
         text = compose(motion, [], "", redo, tight=True, tighter=True)
+    # Mac line L02 E03 Q2 redo (VU-004 / VU-008): the redo's correction notes pushed the prompt over 1200 and the
+    # motion was cut ("Lu Jingye turns his wrist, pulls back his sword." lost the backbend the redo was for;
+    # "... to wrap around the.").  The written motion stays whole; the redo notes are kept in order while they fit.
+    if len(text) > EXCHANGE_PROMPT_MAX and redo:
+        kept: list[str] = []
+        for note_ in redo:
+            if len(compose(motion, [], "", kept + [note_], tight=True, tighter=True)) <= EXCHANGE_PROMPT_MAX:
+                kept.append(note_)
+        text = compose(motion, [], "", kept, tight=True, tighter=True)
+        redo = kept
     clipped = motion
     if len(text) > EXCHANGE_PROMPT_MAX:  # the motion keeps its first clauses (the move and its contact)
         room = EXCHANGE_PROMPT_MAX - (len(text) - len(motion)) - 1
-        clipped = motion[:max(80, room)]
-        cut = max(clipped.rfind(";"), clipped.rfind(", and "))
-        clipped = clipped[:cut] if cut > 40 else clipped.rsplit(" ", 1)[0]
+        clipped = _clip_clause(motion, max(80, room)).rstrip(" ,;")
         text = compose(clipped, [], "", redo, tight=True, tighter=True)
     if len(text) > EXCHANGE_PROMPT_MAX:
         text = compose(clipped, [], "", [], tight=True, tighter=True)
