@@ -13508,6 +13508,11 @@ REDO_FIRST_QUESTIONS = ("cast_exactly_as_declared", "each_visible_character_iden
                         "creature_locomotion_matches_card", "visible_group_count_matches_declared")
 
 
+#: q2_auto_redo skip reasons after which no S6 controlled redo will come for the unit
+REDO_NOT_COMING = frozenset({"REDO_UNIT_SHARE_CAP", "BEAT_REDO_EPISODE_CAP", "BUDGET_HEADROOM_SHORT",
+                             "BUDGET_HEADROOM_UNKNOWN", "ALREADY_REDONE_ONCE"})
+
+
 def plan_s6_owner_deferral(review: dict[str, Any] | None, burn_records: dict[str, Any] | None,
                            current_sha: dict[str, str], *, redo_skips: dict[str, str] | None = None,
                            redo_spent: Iterable[str] = (),
@@ -13532,6 +13537,10 @@ def plan_s6_owner_deferral(review: dict[str, Any] | None, burn_records: dict[str
     import q2_auto_redo as _redo  # noqa: PLC0415
     skips = dict(redo_skips or {})
     spent = {str(u) for u in redo_spent or ()}
+    # REDO_CAP_DEFERRAL_V1 (Mac line L03 E04, 2026-12-09): a unit the auto-redo planner will not redo (share / episode
+    # cap, budget) has no controlled redo coming -- holding it "redo first" stalled S6 for good (VU-001/003 油腻 +
+    # wardrobe, REDO_UNIT_SHARE_CAP).  Its owner items go to the S7 final fix like a spent redo; the rest default terms
+    spent |= {str(u) for u, reason in skips.items() if str(reason) in REDO_NOT_COMING}
     units: dict[str, dict[str, Any]] = {}
     held: dict[str, list[str]] = {}
     burn_bound: dict[str, dict[str, Any]] = {}

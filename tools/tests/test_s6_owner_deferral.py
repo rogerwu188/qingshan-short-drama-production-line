@@ -122,6 +122,18 @@ class PlanDeferralTests(unittest.TestCase):
         self.assertEqual(plan["held_for_redo"], {"E06-VU-010": ["cast_exactly_as_declared"]})
         self.assertIn("E06-VU-010", self._plan([item], spent={"E06-VU-010"})["units"])
 
+    def test_a_redo_the_planner_will_not_make_does_not_hold_the_unit(self):
+        # REDO_CAP_DEFERRAL_V1 (Mac line L03 E04 2026-12-09): 油腻 + wardrobe, skipped REDO_UNIT_SHARE_CAP -> S6 stalled
+        item = _item("E06-VU-010", ("skin_finish_natural", "wardrobe_matches_bible"))
+        plan = self._plan([item], skips={"E06-VU-010": "REDO_UNIT_SHARE_CAP"})
+        self.assertEqual(plan["held_for_redo"], {})
+        row = plan["units"]["E06-VU-010"]
+        self.assertEqual(row["s6_redo"], "SPENT")
+        self.assertEqual(row["other_failures_default_terms"], ["wardrobe_matches_bible"])
+        # a skip that is an acceptance, not a cap, changes nothing here
+        held = self._plan([item], skips={"E06-VU-010": "LINE_OWNER_ACCEPTED_THIS_CLIP"})
+        self.assertIn("E06-VU-010", held["held_for_redo"])
+
     def test_pr459_oily_owed_record_is_deferred_and_admitted(self):
         owed = {"E06-VU-010": {"unit_id": "E06-VU-010", "clip_sha256": SHA["E06-VU-010"],
                                "reason": "ALREADY_REDONE_ONCE"}}
