@@ -761,7 +761,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "175b6573e61e93722cd01e297fd606447cf26b5a1782e665cb4625fb8dddffd6"
+      "sha256": "00322daf8c86d0bb55c57083a91adbc2ebc496f8e83a9b21f8a1a612c6ed2e67"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -5601,7 +5601,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "5465c9ce118eebc99fa378b7f46d663aae2cf8d0a4517e2a2e396ab8d9aad61c"
+      "sha256": "dc26eff2c93f9aa93e64d5c0e1b568fc42b3599957319715240a2e36ef4118c2"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",

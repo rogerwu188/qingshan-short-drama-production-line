@@ -3313,7 +3313,7 @@ def chunk_background_people(unit: dict[str, Any], shot_ids: list[str], specs: li
         shots = [{"shot_id": sid, "prompt_spec": spec} for sid, spec in zip(shot_ids, specs) if isinstance(spec, dict)]
         priority = hc.chunk_face_people(shots, cap=99)
         ranked = [c for c in priority if c in plate_order] + [c for c in plate_order if c not in priority]
-        keep = set(ranked[:hc.MAX_PEOPLE_PER_CHUNK])
+        keep = set(ranked[:hc.chunk_face_cap(shots)])  # CREATURE_PLATE_V1
         return [c for c in plate_order if c not in keep]
     except Exception:  # noqa: BLE001 -- the unit keeps every plate
         return []
@@ -3359,7 +3359,9 @@ def append_h3_identity_plates(anchor_plan: dict[str, Any], plan: dict[str, Any],
             priority = _hc_mod.chunk_face_people(
                 [shots[sid] for sid in shot_ids_by_unit.get(str(unit.get("unit_id")), []) if sid in shots], cap=99)
             ranked = [c for c in priority if c in order] + [c for c in order if c not in priority]
-            capped = ranked[:_hc_mod.MAX_PEOPLE_PER_CHUNK]
+            # CREATURE_PLATE_V1: a carded creature in the chunk takes one of the picture slots
+            capped = ranked[:_hc_mod.chunk_face_cap(
+                [shots[sid] for sid in shot_ids_by_unit.get(str(unit.get("unit_id")), []) if sid in shots])]
             if len(order) > len(capped):
                 unit["h3_background_people"] = [c for c in order if c not in capped]
             order = [c for c in ranked if c in capped]
@@ -3573,7 +3575,9 @@ def _chunk_face_count(chunk: dict[str, Any], editorial: dict[str, Any]) -> int:
     faces: list[str] = []
     for sid in chunk.get("shot_ids") or []:
         faces += [c for c in _hc.shot_people(shots.get(sid) or {}) if c not in faces]
-    return min(len(faces), _hc.MAX_PEOPLE_PER_CHUNK)  # FACE_CAP_V1: the rest are background, no face picture
+    rows = [shots.get(sid) or {} for sid in chunk.get("shot_ids") or []]
+    # FACE_CAP_V1: the rest are background, no face picture; CREATURE_PLATE_V1: a carded creature's card counts
+    return min(len(faces), _hc.chunk_face_cap(rows)) + len(_hc.chunk_creatures(rows))
 
 
 def _attach_chunk_angle_plates(unit: dict[str, Any], chunk: dict[str, Any], editorial: dict[str, Any],
@@ -3610,6 +3614,11 @@ def _attach_chunk_angle_plates(unit: dict[str, Any], chunk: dict[str, Any], edit
     return out
 
 
+def _creature_prop(prop: dict[str, Any]) -> bool:
+    return str(prop.get("kind") or "").strip().upper() in {"CREATURE", "ANIMAL"} or \
+        isinstance(prop.get("creature_card"), dict)
+
+
 def append_h3_prop_plates(anchor_plan: dict[str, Any], plan: dict[str, Any], editorial: dict[str, Any],
                           *, episode: str) -> list[str]:
     """Roger 2026-11-07 (E15 fight redesign ①, seq=7 c6 "关键道具出参考卡…挂进视频参考列表"): a prop whose
@@ -3627,7 +3636,9 @@ def append_h3_prop_plates(anchor_plan: dict[str, Any], plan: dict[str, Any], edi
             spec = (shots.get(sid) or {}).get("prompt_spec") or {}
             for prop in spec.get("props") or []:
                 prop_id = str(prop.get("prop_id") or "")
-                if prop_id and prop.get("video_reference_card") and prop_id not in wanted:
+                # CREATURE_PLATE_V1 (Mac line L01 E02): a visible carded creature always gets its card (H3 invented
+                # a new monster per unit without it); other props stay opt-in
+                if prop_id and (prop.get("video_reference_card") or _creature_prop(prop)) and prop_id not in wanted:
                     wanted.append(prop_id)
         if not wanted:
             continue
