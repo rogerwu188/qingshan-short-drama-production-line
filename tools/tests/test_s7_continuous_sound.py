@@ -106,6 +106,46 @@ class DeadFrameTrimTest(unittest.TestCase):
         self.assertAlmostEqual(tail["units"][0]["kept_seconds"], 3.9, places=2)
 
 
+class MotionTailCutTest(unittest.TestCase):
+    """S6 cut on action (real_final_frames/<unit>.motion_tail.json): the out-point is the successor's start frame."""
+
+    def _tails(self, payloads):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        for uid, payload in payloads.items():
+            (root / f"{uid}{dead.MOTION_TAIL_SUFFIX}").write_text(
+                payload if isinstance(payload, str) else json.dumps(payload), encoding="utf-8")
+        return dead.read_motion_tails(root, list(payloads) + ["E02-VU-404"])
+
+    def test_reader_fails_open(self) -> None:
+        tails = self._tails({"E02-VU-003": {"cut_at_seconds": 3.25, "frozen_seconds": 1.2,
+                                            "successor_unit_id": "E02-VU-004"},
+                             "E02-VU-005": "{not json", "E02-VU-006": {"frozen_seconds": 1.0}})
+        self.assertEqual(list(tails), ["E02-VU-003"])
+        self.assertEqual(tails["E02-VU-003"]["successor_unit_id"], "E02-VU-004")
+        self.assertEqual(dead.read_motion_tails(None, ["x"]), {})
+
+    def test_out_point_is_the_cut_and_successor_head_kept(self) -> None:
+        tails = self._tails({"E02-VU-003": {"cut_at_seconds": 3.25, "frozen_seconds": 1.2,
+                                            "successor_unit_id": "E02-VU-004"}})
+        report = {"units": [_row("E02-VU-003"), _row("E02-VU-004"), _row("E02-VU-099")]}
+        summary = dead.apply(report, _grouping(["E02-VU-003", "E02-VU-004", "E02-VU-099"]), MOTION, {},
+                             runtime_floor_seconds=12.0, motion_tails=tails)
+        rows = {r["unit_id"]: r for r in report["units"]}
+        self.assertEqual(rows["E02-VU-003"]["after_out"], 3.25)          # exact, not scaled by the floor
+        self.assertIn(dead.MOTION_TAIL_CUT, rows["E02-VU-003"]["reasons"])
+        self.assertEqual(rows["E02-VU-004"]["after_in"], 0.0)            # the successor opens inside the motion
+        self.assertEqual(summary["motion_tail_cuts"][0]["successor"], "E02-VU-004")
+
+    def test_never_into_speech_or_below_min_shot(self) -> None:
+        out = dead.plan_motion_tail((0.0, 4.458), 4.458, 2.0, speech=[(1.0, 3.0)])
+        self.assertAlmostEqual(out["after"][1], 3.0 + dead.SPEECH_TAIL_GUARD)
+        self.assertFalse(out["exact"])
+        out = dead.plan_motion_tail((1.0, 4.458), 4.458, 1.5)
+        self.assertGreaterEqual(out["after"][1] - 1.0, dead.MIN_UNIT_SECONDS - 1e-6)
+
+
 class ActionCrossfadeTest(unittest.TestCase):
     @staticmethod
     def _clip(role, a, d):

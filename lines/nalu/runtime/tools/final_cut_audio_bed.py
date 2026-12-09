@@ -423,22 +423,32 @@ def render_bed(plan: list[dict[str, Any]], total_n: int, rng_seed: int) -> np.nd
 
 
 # ----------------------------------------------------------------------------- music pad
-def plan_pad_regions(cues: list[dict[str, Any]], content_end: float, total_s: float) -> list[dict[str, Any]]:
+#: owner 2026-12-09 ("music never present in one shot and gone in the next"): the dry beat after a hard-stop cue keeps
+#: the pad underneath this far down (the stop still reads, there is no silence hole); NONE_CREATIVE_SILENCE keeps it dry
+DRY_BEAT_PAD_DB = -12.0
+
+
+def plan_pad_regions(cues: list[dict[str, Any]], content_end: float, total_s: float,
+                     dry_level_db: float | None = None) -> list[dict[str, Any]]:
     """Gaps between cue regions on the timeline, each with the source key of the NEXT cue (foreshadow);
-    the region after the last cue uses the last cue and runs to the end of the file (end card fades out)."""
+    the region after the last cue uses the last cue and runs to the end of the file (end card fades out).
+    The gap after a ``hard_stop`` cue is the dry beat: no pad, or -- with ``dry_level_db`` -- the pad at that gain."""
     cues_sorted = sorted(cues, key=lambda c: float(c["timeline_start"]))
     regions: list[dict[str, Any]] = []
     cursor = 0.0
     dry = False   # WP5-C: the gap after a hard stop (``hard_stop`` cue) is the deliberate dry beat -- no pad there
     for cue in cues_sorted:
         s = float(cue["timeline_start"]); e = s + float(cue["duration"])
-        if s - cursor > PAD_EDGE_FADE_S * 2 and not dry:
-            regions.append({"start": cursor, "end": s, "source_key": cue["source_key"], "after_cue": None, "before_cue": cue["cue_id"]})
+        if s - cursor > PAD_EDGE_FADE_S * 2 and (not dry or dry_level_db is not None):
+            regions.append({"start": cursor, "end": s, "source_key": cue["source_key"], "after_cue": None,
+                            "before_cue": cue["cue_id"], **({"dry_beat": True, "gain_db": float(dry_level_db)}
+                                                            if dry else {})})
         cursor = max(cursor, e)
         dry = bool(cue.get("hard_stop"))
-    if cues_sorted and total_s - cursor > PAD_EDGE_FADE_S * 2 and not dry:
+    if cues_sorted and total_s - cursor > PAD_EDGE_FADE_S * 2 and (not dry or dry_level_db is not None):
         last = cues_sorted[-1]
-        regions.append({"start": cursor, "end": total_s, "source_key": last["source_key"], "after_cue": last["cue_id"], "before_cue": None})
+        regions.append({"start": cursor, "end": total_s, "source_key": last["source_key"], "after_cue": last["cue_id"],
+                        "before_cue": None, **({"dry_beat": True, "gain_db": float(dry_level_db)} if dry else {})})
     return regions
 
 
@@ -487,6 +497,8 @@ def render_pad(regions: list[dict[str, Any]], sources: dict[str, np.ndarray], to
         if e - s <= 2 * fade_n:
             continue
         chunk = loop_to_length(sources[region["source_key"]], e - s).copy()
+        if region.get("gain_db"):
+            chunk *= db_to_lin(float(region["gain_db"]))
         ramp_in = np.sin(np.linspace(0, math.pi / 2, fade_n))
         chunk[:fade_n] *= ramp_in[:, None]
         tail_fade = fade_n
@@ -732,7 +744,9 @@ def main(argv: list[str] | None = None) -> int:
         if level is not None:
             pad_duck_max_db = abs(float(level["duck_db"]))
             pad_release_s = float(level["release_s"])
-        pad_regions = plan_pad_regions(plan.get("cues", []), content_end, total_s)
+        import s7_music_bed as _mb  # noqa: PLC0415
+        pad_regions = plan_pad_regions(plan.get("cues", []), content_end, total_s,
+                                       dry_level_db=None if _mb.creative_silence(contract) else DRY_BEAT_PAD_DB)
         sources: dict[str, np.ndarray] = {}
         pad_source_lufs: dict[str, Any] = {}
         for key in {r["source_key"] for r in pad_regions}:
