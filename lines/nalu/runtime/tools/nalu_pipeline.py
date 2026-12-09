@@ -8389,7 +8389,52 @@ def park_stale_real_final_frames(ctx: Ctx, unit_ids: list[str]) -> list[dict[str
         elif marker.is_file() and marker.read_text(encoding="utf-8").strip() != sha256_file(clip):
             row = extract_real_final_frame(ctx, uid)  # parks the stale tail itself, then re-extracts
             out.append({"unit_id": uid, "status": "TAIL_REEXTRACTED_CLIP_CHANGED", "extract": row.get("status")})
-    for uid, info in tail_sourced_units(ctx).items():
+    sourced = tail_sourced_units(ctx)
+    # RESTORED_TAKE_V1 (Mac line L02 E03, 2026-12-08): a Q2 redo parked VU-005/009/010 and, with no clip on disk,
+    # their successors' derived start frames went to _superseded_*_stale_tail.  The redo was then abandoned and the
+    # original takes restored (default terms), so every clip is back -- but the start frames they were generated
+    # from stayed parked and S6 failed ARE_START_FRAME_MEDIA_NOT_BOUND.  A unit whose clip is on disk and whose
+    # derived start frame is missing gets the newest parked copy back when that copy was derived from the
+    # predecessor's CURRENT tail (its sidecar source_sha256 equals the tail on disk).  Free; never POSTs.
+    for uid, info in sourced.items():
+        dst = info["keyframe_path"]; prev = info.get("previous_unit_id")
+        tail = tails / f"{prev}.png" if prev else None
+        if not prev or not (ctx.p.video_media / f"{uid}.mp4").is_file():
+            continue
+        prev_clip = ctx.p.video_media / f"{prev}.mp4"
+        if tail is not None and not tail.is_file() and prev_clip.is_file():
+            # the restored predecessor's tail: its parked copy when that was cut from this very clip, else re-cut
+            clip_sha = sha256_file(prev_clip)
+            for park in sorted(tails.glob("_superseded_*"), key=lambda q: q.stat().st_mtime, reverse=True):
+                marker = park / f"{prev}.source.sha256"
+                if (park / f"{prev}.png").is_file() and marker.is_file() and \
+                        marker.read_text(encoding="utf-8").strip() == clip_sha:
+                    os.replace(park / f"{prev}.png", tail)
+                    os.replace(marker, tail.with_suffix(".source.sha256"))
+                    break
+            if not tail.is_file():
+                extract_real_final_frame(ctx, prev)
+        if dst.is_file() or tail is None or not tail.is_file():
+            continue
+        current = sha256_file(tail)
+        for park in sorted(dst.parent.glob("_superseded_*_stale_tail"), key=lambda q: q.stat().st_mtime, reverse=True):
+            parked, parked_side = park / dst.name, park / dst.with_suffix(".derived.json").name
+            if not parked.is_file() or not parked_side.is_file():
+                continue
+            if str((read_json(parked_side, {}) or {}).get("source_sha256") or "") != current:
+                continue
+            os.replace(parked, dst)
+            os.replace(parked_side, dst.with_suffix(".derived.json"))
+            receipt_name = f"{uid}_start_frame_evidence.json"
+            parked_receipt = park / receipt_name
+            receipt = ENGINE / "reports/start_frame_evidence" / receipt_name
+            if parked_receipt.is_file() and not receipt.is_file():
+                receipt.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(parked_receipt, receipt)
+            out.append({"unit_id": uid, "status": "DERIVED_START_FRAME_RESTORED_WITH_TAKE", "previous_unit_id": prev,
+                        "from": str(park)})
+            break
+    for uid, info in sourced.items():
         dst: Path = info["keyframe_path"]; prev = info.get("previous_unit_id")
         sidecar = dst.with_suffix(".derived.json")
         if not prev or not dst.is_file() or not sidecar.is_file() or (ctx.p.video_media / f"{uid}.mp4").is_file():
@@ -11261,6 +11306,13 @@ def stage_s6(ctx: Ctx) -> StageResult:
         write_json(wave_state_path, wave_state)
         ctx.say(f"-- S6: released {len(released)} wave(s) that never POSTed: "
                 + "; ".join(f"wave {r['wave']} ({r['reason']})" for r in released))
+    # RESTORED_TAKE_V1: with every clip already on disk the wave loop below never runs, so a restored take's
+    # parked start frames would never come back -- the tail pass runs once up front as well (free, idempotent)
+    restored = [r for r in park_stale_real_final_frames(ctx, [uid for uid, _, _ in unit_dependency_order(ctx)])
+                if r.get("status") == "DERIVED_START_FRAME_RESTORED_WITH_TAKE"]
+    if restored:
+        ctx.say("-- S6: start frames restored with their restored takes: "
+                + ", ".join(r["unit_id"] for r in restored))
     inrun = S6InRunPoll(ctx)
     _iteration = 0
     while True:
