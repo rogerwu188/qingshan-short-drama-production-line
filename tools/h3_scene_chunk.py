@@ -1465,7 +1465,9 @@ def _action_kind_rows(spec: dict[str, Any], action: dict[str, Any], perf: dict[s
         kinds = module.classify(*texts, fight=_fight_beat(action) and not str(spec.get("dialogue") or "").strip())
         if not kinds:
             return []
-        return module.shot_sentences(kinds, hit=module.has_hit(*texts), level=level, soft=soften, said=said)
+        fires = module.fired(*texts) if hasattr(module, "fired") else True
+        return module.shot_sentences(kinds, hit=module.has_hit(*texts), level=level, soft=soften, said=said,
+                                     fires=fires)
     except Exception:  # noqa: BLE001 -- motion words never break a render
         return []
 
@@ -2236,9 +2238,9 @@ CONSEQUENCE_EN = {
 #: a gun that is FIRED in the exchange (not only drawn, aimed or thrown): only then the muzzle-flash consequence
 #: (Mac line L03 E02 VU-001: a gun flung to Gunnar and his aim down the table got "the muzzle flashes ... the person
 #: hit jerks back" -- a shot nobody fires)
-FIRING = re.compile(r"开枪|开火|扣[下动]?扳机|扳机扣|枪响|枪声|射击|中弹|连开|开了?[一两三几]枪|子弹|"
+FIRING = re.compile(r"开枪|开火|扣[下动]?扳机|扣下去|扳机扣|枪响|枪声|射击|中弹|连开|开了?[一两三几]枪|子弹|"
                     r"\b(?:fires?|firing|fired|shoots?|shooting|shot|opens? fire|gunfire|gunshots?|pulls? the trigger|"
-                    r"squeezes? the trigger|bullets?)\b", re.I)
+                    r"squeezes? the trigger|trigger|bullets?)\b", re.I)
 def kind_consequence(kind: str, text: str) -> str:
     """The exchange's one physical consequence for its first impact kind; a firearm that is only drawn, aimed or
     thrown (no firing word in ``text``) holds its aim instead of flashing."""

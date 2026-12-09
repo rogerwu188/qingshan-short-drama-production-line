@@ -689,7 +689,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/action_kinds.py",
-      "sha256": "54db67c239db3d62110236e546c3f2f1e1aecc17f3f64ecb3ab32ba0926a74fe"
+      "sha256": "dc744072e675fb149ac2b3124f65c924b4dbcbcc6f22867ff7a1764731694af3"
     },
     {
       "path": "lines/nalu/runtime/tools/action_role_evidence_writer.py",
@@ -753,7 +753,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "82ad5fa091bc59222209772d60f080ec07cbb6eaed60268c79ceaedaaec3e392"
+      "sha256": "9fbde1e1d31f33cdc3a7852aeec96ca501633d0917bf1e881ae721e0790549b8"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -797,7 +797,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "3fdeb1fb3e0ddad4b4563b6c83580b11a99bcd58d7d3643da5c84f35a4b0d0b5"
+      "sha256": "4221feddf7c45a53f277ee757e947b3fd956db070578f8c6122b7e8a182799f3"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -1021,7 +1021,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/prompt_batch_qa.py",
-      "sha256": "48de299ac8929e6978e570d39a5c54f8d76b0258fe78c4594c853c9ec74c7c8b"
+      "sha256": "a9ac1de1ad994f612b610d2689e9e916e4e8beb49fe515207a59a9ad868a2957"
     },
     {
       "path": "lines/nalu/runtime/tools/prompt_batch_register.py",
@@ -5601,7 +5601,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "b8799929671faadd06f99b35df52d08495d1446950bd3ae0c35e54b718427dec"
+      "sha256": "1f8dea7da36d01df4a65ec335a6713712acf22530a4b620edfd7398536a0843f"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",

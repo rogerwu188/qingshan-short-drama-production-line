@@ -203,18 +203,34 @@ def injury_sentence(level: str, language: str = "en") -> str:
     return table.get(level) or table["platform"]
 
 
+#: a gun FIRED in the beat (not only drawn, aimed, carried or thrown): only then the muzzle-flash / person-hit words
+#: (Mac line L03 E02 VU-006: Gunnar picks the gun up off the table and levels it while he speaks -- the chunk said
+#: "the muzzle flashes on each shot ... the person hit jerks and staggers", a shot nobody fires)
+FIRING = re.compile(r"开枪|开火|扣[下动]?扳机|扣下去|扳机扣|枪响|枪声|射击|中弹|连开|开了?[一两三几]枪|子弹|"
+                    r"\b(?:fires?|firing|fired|shoots?|shooting|opens? fire|gunfire|gunshots?|pulls? the trigger|"
+                    r"squeezes? the trigger|trigger|bullets?)\b", _I)
+FIREARM_AIM_EN = ("Gun handling, in real motion: the draw and aim are quick, the arm locks out and the muzzle tracks "
+                  "its target and holds on it")
+
+
+def fired(*texts: Any) -> bool:
+    return bool(FIRING.search(" ".join(_clean(t) for t in texts if t)))
+
+
 def shot_sentences(kinds: Iterable[str], *, hit: bool, level: str, soft: bool = False,
-                   said: set[str] | None = None) -> list[str]:
+                   said: set[str] | None = None, fires: bool = True) -> list[str]:
     """The H3 sentences of one action shot: each kind once per chunk (``said`` carries the kinds already stated),
     then the injury sentence (once per chunk, only where a hit lands on a body).  A refused beat (``soft``) gets
-    the pre-impact sentence instead of the injury one and no fall detail."""
+    the pre-impact sentence instead of the injury one and no fall detail.  ``fires=False``: the gun is only drawn /
+    aimed -- the aim sentence, and the gun alone never brings the injury sentence."""
     said = said if said is not None else set()
     out: list[str] = []
     for kind in kinds:
         if kind in said or kind not in VOCAB_EN or (soft and kind == "fall"):
             continue
-        out.append(VOCAB_EN[kind])
+        out.append(FIREARM_AIM_EN if kind == "firearm" and not fires else VOCAB_EN[kind])
         said.add(kind)
+    kinds = [k for k in kinds if fires or k != "firearm"]  # an aimed gun hits nobody
     impact = any(k in IMPACT_KINDS for k in kinds)
     if soft and impact and "_soft" not in said:
         out.append(SOFT_EN)

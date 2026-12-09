@@ -1546,6 +1546,10 @@ MOMENT_BEFORE_ZH = ("动作前一刻（交手镜头的起始帧）：画出手�
                     "接触还没有发生，不画结果。只画一个瞬间；谁拿什么、在哪只手、道具开合与是否戴在脸上，都按本镜开头的状态。")
 
 
+#: the entry_state of a movement exchange's own keyframe that the writer cut in mid-action
+EXCHANGE_ENTRY_ZH = "开场：本镜动作开始前的一瞬，人物、道具、门窗都在下面「起始状态」所写的位置"
+
+
 def keyframe_moment_before_line(inputs: Any, shot: dict[str, Any], spec: dict[str, Any]) -> str:
     """The "moment before the move" line for the first shot of a movement exchange ('' otherwise).  Never raises."""
     try:
@@ -1595,6 +1599,11 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
     entry_state = str(shot.get("entry_state") or "").strip()
     if not entry_state:
         raise ValueError(f"{shot_id}: entry_state is empty; keyframes have no fallback source")
+    if entry_is_in_progress(entry_state) and keyframe_moment_before_line(inputs, shot, spec):
+        # MOVEMENT_EXCHANGE_V1 (Mac line L03 E02 VU-007): the exchange's own keyframe is the moment BEFORE the move;
+        # the writer's mid-action cut-in (「动作进行中：她刚站直，手臂还在往上顶」) contradicted the shot's start state
+        # (「Graziana 蹲在桌尾」, gun still in the calf holster) on the same frame -- the start state leads
+        entry_state = EXCHANGE_ENTRY_ZH
     visible_contract_ids = [
         str(row.get("character_id") or "")
         for row in (blocking.get("characters") or [])
