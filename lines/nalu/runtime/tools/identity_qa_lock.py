@@ -792,9 +792,15 @@ def materialise(episode: str, submitted: dict[str, Any],
 
         non_blocking = (qa_status != "PASS" and absent and plate_present and measure_pass
                         and all(str(b).startswith("VLM_REVIEW_") for b in blockers))
+        # HERO_PROP_PLATE_V1 (2026-12-09): a signature weapon / mask card is an optional reference -- a rejected card
+        # is no card (the units render as before), never an S3 block
+        hero_no_card = qa_status != "PASS" and category == "props" and any(
+            (((((lib.get("assets") or {}).get("props") or {}).get(asset_id) or {}).get("specification") or {})
+             .get("hero_prop")) for lib in libraries.values())
         rows.append({
             **({"carried_from_review": str(src_path)} if src_path != submitted_path else {}),
             **({"absent_from_episode": True, "blocking": False} if non_blocking else {}),
+            **({"hero_prop_no_card": True, "blocking": False} if hero_no_card and not non_blocking else {}),
             "asset_id": asset_id, "category": category, "qa_status": qa_status,
             "status": "LOCKED" if qa_status == "PASS" else "QA_FAILED_NOT_LOCKED",
             "verdict": item["verdict"], "plate_count": len(plates),

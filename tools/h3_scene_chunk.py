@@ -1043,6 +1043,23 @@ def creature_label(row: dict[str, Any] | None, fallback: str = "the creature") -
     return f"the {name}" if name else fallback
 
 
+#: HERO_PROP_PLATE_V1 (Mac line L02 E03, 2026-12-09): a signature weapon / mask with a LOCKED card (role PROP_REFERENCE,
+#: bound to its PROP-* id) -- the card fills a picture slot left free after the faces, creature and room
+PROP_PICTURE_ROLE = "PROP_REFERENCE"
+
+
+def is_prop_picture(cid: str, role: str, creatures: dict[str, Any] | Iterable[str]) -> bool:
+    return bool(cid) and cid not in creatures and (role == PROP_PICTURE_ROLE or cid.startswith(("PROP-", "OBJ-")))
+
+
+def prop_picture_line(name: str, index: int, state: str = "") -> str:
+    """'The folding fan from <Picture 4>: the same design, colour and size in every frame, closed.'"""
+    name = _stateless(_noun_only(re.sub(r"^(?:a|an|the)\s+", "", (name or "prop").strip(), flags=re.I))) or "prop"
+    word = {"open": "fully open", "closed": "closed"}.get(state, "")
+    return (f"The {name} from <Picture {index}>: the same design, colour and size in every frame"
+            + (f", {word} here" if word else "") + ".")
+
+
 def background_sentence(labels: Iterable[str]) -> str:
     names = [n for n in labels if n]
     if not names:
@@ -2163,6 +2180,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     face_picture: dict[str, int] = {}
     creature_picture: dict[str, int] = {}  # CREATURE_PLATE_V1
     creatures = creature_rows([s for s in unit.get("ordered_prompt_specs") or [] if isinstance(s, dict)])
+    prop_picture: dict[str, int] = {}  # HERO_PROP_PLATE_V1
     plates: list[dict[str, Any]] = []
     for index, ref in enumerate(refs, 1):
         bound = identity.get(index) or {}
@@ -2172,6 +2190,8 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             creature_picture[cid] = index
         elif index > 1 and cid.startswith("CHAR-") and cid not in face_picture:
             face_picture[cid] = index
+        elif index > 1 and is_prop_picture(cid, role, creatures) and cid not in prop_picture:
+            prop_picture[cid] = index  # HERO_PROP_PLATE_V1
         elif index > 1 and role in (PLATE_ROLE, LOCATION_ROLE):
             named = re.search(r"_ANGLE_([A-Z]+)\.", str(ref.get("path") or ""))
             angle = str(ref.get("angle") or (named.group(1) if named and role == PLATE_ROLE else "MASTER")).upper()
@@ -2265,6 +2285,11 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     for cid, index in creature_picture.items():  # CREATURE_PLATE_V1: the carded creature, drawn from its card
         cp.notes.append(f"{creature_label(creatures[cid]).capitalize()} is drawn from <Picture {index}>: one single "
                         "creature, the same body, size, colour and markings as its picture in every frame.")
+    if prop_picture:  # HERO_PROP_PLATE_V1: the signature weapon / mask drawn from its card
+        unit_props = _prop_names([s for s in unit.get("ordered_prompt_specs") or [] if isinstance(s, dict)])
+        unit_states = block.get("prop_states") if isinstance(block.get("prop_states"), dict) else {}
+        for pid, index in prop_picture.items():
+            cp.notes.append(prop_picture_line(unit_props.get(pid) or "", index, str(unit_states.get(pid) or "")))
     for cid in order:
         cp.speaker(cid)
         row = voice_of.get(cid)
@@ -2881,6 +2906,7 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
     face_picture: dict[str, int] = {}
     creature_picture: dict[str, int] = {}  # CREATURE_PLATE_V1
     creatures = creature_rows(specs)
+    prop_picture: dict[str, int] = {}  # HERO_PROP_PLATE_V1
     location_picture = 0
     location_empty = True
     for index, ref in enumerate(refs, 1):
@@ -2891,6 +2917,8 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
             creature_picture[cid] = index
         elif index > 1 and cid.startswith("CHAR-") and cid not in face_picture:
             face_picture[cid] = index
+        elif index > 1 and is_prop_picture(cid, role, creatures) and cid not in prop_picture:
+            prop_picture[cid] = index  # HERO_PROP_PLATE_V1
         elif index > 1 and role in (PLATE_ROLE, LOCATION_ROLE) and not location_picture:
             location_picture = index
             location_empty = location_reference_is_empty(ref)
@@ -3019,6 +3047,9 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
         lines += [f"{creature_label(creatures[cid]).capitalize()} (from <Picture {index}>): one single creature, "
                   "the same body, size, colour and markings as its picture in every frame." for cid, index in
                   creature_picture.items()]
+        # HERO_PROP_PLATE_V1: the signature weapon / mask drawn from its card, its state kept
+        lines += [prop_picture_line(prop_names.get(pid) or "", index, str(states.get(pid) or ""))
+                  for pid, index in prop_picture.items()]
         return lines or ["Nobody else is in the frame."]
 
     def _character_line(cid: str, limit: int) -> str:

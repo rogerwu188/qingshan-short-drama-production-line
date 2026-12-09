@@ -34,6 +34,7 @@ if str(_pathlib.Path(__file__).resolve().parents[4] / "tools") not in _sys.path:
 import voice_over_narration as _vo  # V.O. narration: VOICE_ONLY_NO_PLATE lines stay out of the video
 import performance_variety as _pv  # PERFORMANCE_VARIETY_V1: varied physical business per dialogue beat
 import scene_location_lock as _sll  # SCENE_LOCATION_LOCK_V1: one scene, one place (JA-01 E08)
+import hero_props as _hero  # HERO_PROP_PLATE_V1: signature weapon / mask cards (Mac line L02 E03, 2026-12-09)
 import argparse
 import copy
 import hashlib
@@ -3485,6 +3486,32 @@ def _locked_prop_plate(prop_id: str, *, episode: str) -> Path | None:
     return None
 
 
+def _hero_prop_plate(prop_id: str, *, episode: str) -> Path | None:
+    """HERO_PROP_PLATE_V1: the LOCKED card of a hero prop (its library row's specification carries ``hero_prop``),
+    sha-verified; None for any other prop or when the card failed / was never made."""
+    plate = _locked_prop_plate(prop_id, episode=episode)
+    if plate is None:
+        return None
+    library = _ASSET_LIBRARY_CACHE.get(str(_scoped_asset_library_path(episode).resolve())) or {}
+    row = ((library.get("assets") or {}).get("props") or {}).get(prop_id) or {}
+    return plate if (row.get("specification") or {}).get(_hero.SPEC_FLAG) else None
+
+
+def _hero_prop_ids(*, episode: str) -> list[str]:
+    """Every hero prop id of this episode's scoped asset library (LOCKED or not)."""
+    try:
+        library_path = _scoped_asset_library_path(episode)
+        cache_key = str(library_path.resolve())
+        if cache_key not in _ASSET_LIBRARY_CACHE:
+            _ASSET_LIBRARY_CACHE[cache_key] = (
+                json.loads(library_path.read_text(encoding="utf-8")) if library_path.is_file() else {})
+        props = (_ASSET_LIBRARY_CACHE[cache_key].get("assets") or {}).get("props") or {}
+        return [pid for pid, row in props.items() if isinstance(row, dict)
+                and (row.get("specification") or {}).get(_hero.SPEC_FLAG)]
+    except Exception:  # noqa: BLE001 -- no library: no hero cards
+        return []
+
+
 def _locked_scene_plate(location_id: str, *, episode: str) -> Path | None:
     """The LOCKED (qa PASS) stage-3(a) location plate of ``location_id`` from this episode's scoped asset library,
     sha-verified (the plate the keyframes of that scene were drawn on); None when there is none."""
@@ -3590,6 +3617,7 @@ def _attach_chunk_angle_plates(unit: dict[str, Any], chunk: dict[str, Any], edit
     except Exception:  # noqa: BLE001 - no angle plate: the chunk stays on the master plate
         return []
     room = _hc.MAX_PICTURES - 1 - _chunk_face_count(chunk, editorial) - 1  # start, faces, the master plate
+    room -= len(unit.get("h3_hero_prop_cards") or [])  # HERO_PROP_PLATE_V1: a hero prop card took a free slot
     out = []
     paths = list(unit.get("reference_image_paths") or [])
     decision = unit.setdefault("anchor_count_decision", {})
@@ -3642,36 +3670,86 @@ def append_h3_prop_plates(anchor_plan: dict[str, Any], plan: dict[str, Any], edi
                     wanted.append(prop_id)
         if not wanted:
             continue
-        paths = list(unit.get("reference_image_paths") or [])
-        decision = unit.setdefault("anchor_count_decision", {})
-        roles = list(decision.get("anchor_roles") or [])
-        keys = list(unit.get("reference_image_task_keys") or [])
-        entities: list[Any] = list(unit.get("reference_entity_bindings") or [])
-        entities += [None] * (len(paths) - len(entities))
-        bound: list[str] = []
-        for prop_id in wanted:
-            plate = _locked_prop_plate(prop_id, episode=episode)
-            if plate is None:
-                missing.append(f"{unit_id}:{prop_id}")
-                continue
-            if str(plate) in paths:
-                continue
-            if len(paths) >= VIDEO_REFERENCE_MAX:
-                unit.setdefault("prop_reference_dropped_over_cap", []).append(prop_id)
-                continue
-            paths.append(str(plate)); roles.append(H3_PROP_PLATE_ROLE)
-            keys.append(f"PROP_PLATE:{prop_id}")
-            entities.append({"entity_id": prop_id, "provider_entity_label": h3_prop_label(prop_id)})
-            bound.append(prop_id)
-        unit["reference_image_paths"] = paths
-        unit["reference_image_task_keys"] = keys
-        unit["planned_reference_image_count"] = len(paths)
-        decision["anchor_roles"] = roles
-        decision["planned_reference_image_count"] = len(paths)
-        unit["reference_entity_bindings"] = entities
-        if bound:
-            unit["h3_prop_reference_cards"] = bound
+        _bind_prop_plates(unit, wanted, missing, episode=episode)
+    try:
+        _append_hero_prop_plates(anchor_plan, plan, editorial, episode=episode)
+    except Exception:  # noqa: BLE001 -- HERO_PROP_PLATE_V1 never stops the compile: the units keep their references
+        pass
     return missing
+
+
+def _append_hero_prop_plates(anchor_plan: dict[str, Any], plan: dict[str, Any], editorial: dict[str, Any],
+                             *, episode: str) -> None:
+    """HERO_PROP_PLATE_V1 (Mac line L02 E03, 2026-12-09: the heroine's fan changed design four times in one sword
+    fight): a SCENE_CHUNK unit gets the LOCKED card of the hero props its shots hold / wear (the prop the faces of the
+    chunk hold first) ONLY in the picture slots left free under the <= 5 cap after the start frame, the faces, a
+    creature and the room plate -- those keep priority.  A prop without a LOCKED card is simply not attached."""
+    hero_ids = _hero_prop_ids(episode=episode)
+    if not hero_ids:
+        return
+    _hc = _scene_chunk_module()
+    shots = {str(row.get("shot_id")): row for row in editorial.get("shots") or []}
+    chunk_by_unit = {str(u.get("unit_id")): u["scene_chunk"] for u in plan.get("units") or []
+                     if u.get("h3_unit_model") == "SCENE_CHUNK" and isinstance(u.get("scene_chunk"), dict)}
+    for unit in anchor_plan.get("units") or []:
+        chunk = chunk_by_unit.get(str(unit.get("unit_id")))
+        if not chunk:
+            continue
+        try:
+            rows = [shots.get(str(sid)) or {} for sid in chunk.get("shot_ids") or []]
+            faces = _hc.chunk_face_people(rows, cap=_hc.chunk_face_cap(rows))
+            if chunk.get("movement_exchange"):  # the exchange's actor (then receiver) first
+                faces = list(dict.fromkeys([c for c in _hc.exchange_pair(rows) if c in faces] + faces))
+            # start + faces (+ creature) + the room plate stay first
+            free = _hc.MAX_PICTURES - 1 - _chunk_face_count(chunk, editorial) - 1
+            creatures = set(_hc.chunk_creatures(rows))  # already counted with the faces
+            free -= len([p for p in unit.get("h3_prop_reference_cards") or [] if p not in creatures])
+            if free <= 0:
+                continue
+            ranked = _hero.chunk_hero_props(rows, hero_ids, faces)
+        except Exception:  # noqa: BLE001 -- the unit keeps its references
+            continue
+        wanted = [pid for pid in ranked if _hero_prop_plate(pid, episode=episode) is not None][:free]
+        if wanted:
+            bound = _bind_prop_plates(unit, wanted, [], episode=episode)
+            if bound:
+                unit["h3_hero_prop_cards"] = bound
+
+
+def _bind_prop_plates(unit: dict[str, Any], wanted: list[str], missing: list[str], *, episode: str) -> list[str]:
+    """Append the LOCKED card of each prop in ``wanted`` to the unit's references (entity-bound, role PROP)."""
+    unit_id = str(unit.get("unit_id"))
+    paths = list(unit.get("reference_image_paths") or [])
+    decision = unit.setdefault("anchor_count_decision", {})
+    roles = list(decision.get("anchor_roles") or [])
+    keys = list(unit.get("reference_image_task_keys") or [])
+    entities: list[Any] = list(unit.get("reference_entity_bindings") or [])
+    entities += [None] * (len(paths) - len(entities))
+    bound: list[str] = []
+    for prop_id in wanted:
+        plate = _locked_prop_plate(prop_id, episode=episode)
+        if plate is None:
+            missing.append(f"{unit_id}:{prop_id}")
+            continue
+        if str(plate) in paths:
+            continue
+        if len(paths) >= VIDEO_REFERENCE_MAX:
+            unit.setdefault("prop_reference_dropped_over_cap", []).append(prop_id)
+            continue
+        paths.append(str(plate)); roles.append(H3_PROP_PLATE_ROLE)
+        keys.append(f"PROP_PLATE:{prop_id}")
+        entities.append({"entity_id": prop_id, "provider_entity_label": h3_prop_label(prop_id)})
+        bound.append(prop_id)
+    unit["reference_image_paths"] = paths
+    unit["reference_image_task_keys"] = keys
+    unit["planned_reference_image_count"] = len(paths)
+    decision["anchor_roles"] = roles
+    decision["planned_reference_image_count"] = len(paths)
+    unit["reference_entity_bindings"] = entities
+    if bound:
+        unit["h3_prop_reference_cards"] = list(dict.fromkeys(
+            [*(unit.get("h3_prop_reference_cards") or []), *bound]))
+    return bound
 
 
 def identity_plate_reference_rows(character_ids: list[str], plate_lookup, *, existing_paths: list[str],
