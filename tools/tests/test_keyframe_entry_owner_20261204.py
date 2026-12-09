@@ -72,6 +72,22 @@ class WrongOwnerEntityState(unittest.TestCase):
         states = self.norm(names=None)["entity_states"]
         self.assertEqual(states["CHAR-LIUMAMA"], ROLE["entity_states"]["CHAR-LIUMAMA"])
 
+    def test_a_listener_whose_state_was_the_completion_gets_standby_not_the_entry(self):
+        # Mac line L01 E02 S01-15 (2026-12-09): the listener's 听= reaction was the completion; the leak repair gave
+        # him the shot's entry 「承上一拍动作：魔物前腿已经跪进裂开的地面…」 -- the beast's state on a person
+        done = "君离尘怔了一下，眼睛盯着那双眼没挪开"
+        role = {"primary_actor": "凌瑶", "primary_actor_id": "CHAR-LINGYAO", "primary_actor_kind": "CHARACTER",
+                "dialogue_speaker": "凌瑶", "dialogue_speaker_id": "CHAR-LINGYAO",
+                "dialogue_listener": "君离尘", "dialogue_listener_id": "CHAR-JUNLILCHEN",
+                "entity_states": {"CHAR-LINGYAO": "凌瑶在地面暗金封印纹路旁", "CHAR-JUNLILCHEN": done}}
+        entry = "承上一拍动作：魔物前腿已经跪进裂开的地面，六道光柱压在它背上一起颤"
+        states = bkm.normalize_keyframe_role_semantics(
+            role, shot_id="E02-S01-15", entry_state=entry, visible_contract_ids=["CHAR-LINGYAO", "CHAR-JUNLILCHEN"],
+            completion_state=done, primary_action="凌瑶对君离尘说出「不想死就滚！」",
+            entity_names={"CHAR-LINGYAO": "凌瑶", "CHAR-JUNLILCHEN": "君离尘"})["entity_states"]
+        self.assertEqual(states["CHAR-JUNLILCHEN"], bkm.WRONG_OWNER_STANDBY)
+        self.assertEqual(states["CHAR-LINGYAO"], "凌瑶在地面暗金封印纹路旁")
+
     def test_names_come_from_the_shot_cast(self):
         spec = {"cast": [{"character": "刘嬷嬷", "character_id": "CHAR-LIUMAMA"}],
                 "role_semantic_disambiguation": ROLE}
