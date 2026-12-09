@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2783,
+  "file_count": 2784,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -761,7 +761,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "700c09d63a96561a9824cf2c311281a468eabd0378d02109a4009f3e36acf4fe"
+      "sha256": "77d69e683c3782ee907ee75603246c7d48dfe60184496b03dbdf11ab7a841d94"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -9738,6 +9738,10 @@
     {
       "path": "tools/tests/test_q1_evidence_provider_binding.py",
       "sha256": "7349ab8054cf3905a83c7c0bad545860a9031a319c28734c3b9ba406766cb6a2"
+    },
+    {
+      "path": "tools/tests/test_q1_exchange_entry_props_era.py",
+      "sha256": "e7a42e22dd5a4a480400f941ed0fe2366b31adbce3eb25902753b3d0d773e282"
     },
     {
       "path": "tools/tests/test_q1_hard_continuation_units.py",
