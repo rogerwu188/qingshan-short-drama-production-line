@@ -217,5 +217,20 @@ class ChunkHoldsFollowActionTest(unittest.TestCase):
         self.assertEqual(holds, [])
 
 
+class SplitBeatAntecedentTest(unittest.TestCase):
+    """Mac line L03 E02 S5 (2026-12-08): the split beat 「他整个人被带得撞上墙」 (Alessandro, just shot) was bound to the
+    paragraph's first name, Diego."""
+
+    def test_lead_pronoun_is_the_previous_actor(self) -> None:
+        import screenplay_compile as spc  # noqa: PLC0415
+        cast = spc.Cast([{"id": "CHAR-A", "name": "Alessandro", "gender": "男"},
+                           {"id": "CHAR-D", "name": "Diego", "gender": "男"},
+                           {"id": "CHAR-G", "name": "Graziana", "gender": "女"}])
+        self.assertEqual(spc.lead_pronoun_antecedent("他整个人被带得撞上墙。", "CHAR-A", cast), "Alessandro整个人被带得撞上墙。")
+        self.assertEqual(spc.lead_pronoun_antecedent("她一手撑住桌沿。", "CHAR-A", cast), "她一手撑住桌沿。")
+        self.assertEqual(spc.lead_pronoun_antecedent("他们冲进来。", "CHAR-A", cast), "他们冲进来。")
+        self.assertEqual(spc.lead_pronoun_antecedent("他整个人倒下。", "", cast), "他整个人倒下。")
+
+
 if __name__ == "__main__":
     unittest.main()
