@@ -51,7 +51,9 @@ class SpellKinds(unittest.TestCase):
             self.assertIn(kind, ak.POSE_ZH)
         self.assertIn("origin", ak.VOCAB_EN["energy"])
         self.assertIn("travels a visible path", ak.VOCAB_EN["energy"])
-        self.assertIn("clamps the target", ak.VOCAB_EN["array"])
+        # SPELL_TEMPLATE_FOLLOWS_TEXT_V1 (Mac line L01 E02): only the written stage, never the later ones
+        self.assertIn("only this stage", ak.VOCAB_EN["array"])
+        self.assertNotIn("clamps the target", ak.VOCAB_EN["array"])
 
     def test_no_spell_kind_for_still_words(self) -> None:
         self.assertEqual(ak.classify("她抬头看着天上的光"), [])
@@ -78,7 +80,8 @@ class SpellBeats(unittest.TestCase):
 
 class SpellExchangeWords(unittest.TestCase):
     def test_consequence_per_spell_kind(self) -> None:
-        self.assertIn("clamps the target in place", hc.kind_consequence("array", HEXAGRAM))
+        self.assertIn("no further", hc.kind_consequence("array", HEXAGRAM))
+        self.assertNotIn("clamps", hc.kind_consequence("array", HEXAGRAM))
         self.assertIn("lifts everyone it reaches", hc.kind_consequence("shockwave", ROAR))
         self.assertIn("crosses the gap", hc.kind_consequence("energy", ""))
         self.assertIn("thrown clear", hc.kind_consequence("beast", TORNADO))

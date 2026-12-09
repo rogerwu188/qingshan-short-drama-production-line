@@ -138,9 +138,11 @@ VOCAB_EN: dict[str, str] = {
                "surroundings"),
     "beast": ("Beast attack, in real motion: the creature's whole mass moves -- it gathers, then its tail, claws or "
               "head sweep a wide arc through the space, and whatever it strikes is thrown clear by the weight of it"),
-    "array": ("Formation, in real motion: the caster's gesture lights the first line, glowing strokes draw the pattern "
-              "across the ground around the target one after another, the pattern closes and its light rises as a "
-              "cage that clamps the target in place; the glow lights faces and ground from below"),
+    # SPELL_TEMPLATE_FOLLOWS_TEXT_V1 (Mac line L01 E02, 2026-12-09): a formation plays only the stage the shot writes
+    # (lines spreading / the figure closing / pillars rising); "closes ... cage that clamps the target" ran the later
+    # stages early and repeated the drawing after the pillars rose
+    "array": ("Formation, in real motion: the glowing lines move exactly as this shot writes them -- only this stage "
+              "of the formation, never a later one; the glow lights faces and ground from below"),
     "barrier": ("Barrier, in real motion: the glowing shield or circle is already up around its holder, the blow "
                 "strikes it, the light ripples and flares at the point of contact and the holder is pushed back a "
                 "step behind it"),

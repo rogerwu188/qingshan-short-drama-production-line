@@ -689,7 +689,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/action_kinds.py",
-      "sha256": "a5bb423786f44fd27ca94629c14d945c44ffe42bdd3e349636b58584641c0a15"
+      "sha256": "825b2bd092cbc75f079d6c8930b0d78f9a0195bede74cf3589dd7505de56df22"
     },
     {
       "path": "lines/nalu/runtime/tools/action_role_evidence_writer.py",
@@ -5609,7 +5609,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "aa214cb31fed8374b67e7a45929fe1504977b054a0f4475a59344421dced36c6"
+      "sha256": "8e0096c8c81ee62e2c166bff0b42699f2d4892961630b4e65bb3b9d6b176135a"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -7485,7 +7485,7 @@
     },
     {
       "path": "tools/tests/test_action_coverage.py",
-      "sha256": "9188a62f65eed4e2ad6f7b2eebccb9f13f21cbcc3c7a42bfdf0c68ddc46f9fe0"
+      "sha256": "7b9a8671deba5366e78c9f6a83056496ba6a2a249a35dd73c76a3399f7130b9b"
     },
     {
       "path": "tools/tests/test_action_kinds_likeness.py",
@@ -9169,7 +9169,7 @@
     },
     {
       "path": "tools/tests/test_long_take_fight.py",
-      "sha256": "e13a7c865532786f3733c176ae8fa177b8be4b9ff0250c7db3bf9de7322dd96c"
+      "sha256": "1321b067e36bf9f45ea496972f95dfa946916de741659d14c0881427736ae49b"
     },
     {
       "path": "tools/tests/test_long_take_score_gate.py",
@@ -10341,7 +10341,7 @@
     },
     {
       "path": "tools/tests/test_spell_blade_kinds.py",
-      "sha256": "33f64032667d2f70020d52485f78275c7898691756ce79eabf0d5e8a5b7c5f17"
+      "sha256": "de9bd097b8207d3edc06aa3bb981beaf2a3d1da780e15e12b688d9045139c2df"
     },
     {
       "path": "tools/tests/test_split_beat_prop_state.py",
