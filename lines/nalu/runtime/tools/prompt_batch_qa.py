@@ -90,7 +90,10 @@ OFFICIAL_FACE_LINE = r"^<Subject \d+> is (?!the room\b)"
 #: build_keyframe_manifest.EXCHANGE_ENTRY_ZH (kept as a literal: this module does not import the builder)
 EXCHANGE_ENTRY_ZH = "开场：本镜动作开始前的一瞬，人物、道具、门窗都在下面「起始状态」所写的位置"
 #: MOVEMENT_EXCHANGE_V1 prompt parts (tools/h3_scene_chunk.render_exchange) and the SCENE_CHUNK caps
-EXCHANGE_REQUIRED = ("starting on <Picture 1>", "\nSetting: ", "\nSound: ")
+#: the opening of a cut-on-action exchange (tools/h3_scene_chunk.coverage_camera; Mac line L03 E03 2026-12-09: 9 of 11
+#: units were not recognised as exchanges and failed the section / duration checks)
+CUT_ON_ACTION_OPENING = "Cut on action: <Picture 1> "
+EXCHANGE_REQUIRED = ("<Picture 1>", "\nSetting: ", "\nSound: ")
 _CHUNK_MAX_PEOPLE = 3
 _CHUNK_MAX_PICTURES = 5
 
@@ -100,7 +103,9 @@ def is_movement_exchange(unit: dict, text: str) -> bool:
     if ((unit or {}).get("scene_chunk") or {}).get("movement_exchange"):
         return True
     lines = str(text or "").split("\n")
-    return len(lines) > 1 and lines[1].startswith("One continuous ") and "starting on <Picture 1>" in lines[1]
+    return len(lines) > 1 and (lines[1].startswith("One continuous ") and "starting on <Picture 1>" in lines[1]
+                               # CUT_ON_ACTION_V1 (#536): a continuing exchange opens on the cut instead
+                               or lines[1].startswith(CUT_ON_ACTION_OPENING))
 
 
 def is_h3_official(text: str) -> bool:
@@ -581,7 +586,7 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
             chk("vp_h3_no_cjk_outside_dialogue", not cjk, "".join(cjk[:10]))
             chk("vp_h3_identity_references", ("<Picture 1>" if (vp_is_official or vp_is_exchange) else "@Image1")
                 in vp_text, "")
-            identity_lines = (r"\(face from <Picture \d+>\)" if vp_is_exchange else OFFICIAL_FACE_LINE
+            identity_lines = (r"\(face from <Picture \d+>[;)]" if vp_is_exchange else OFFICIAL_FACE_LINE
                               if vp_is_official else V2_IDENTITY_LINE if vp_is_v2
                               else r"^@Image\d+: exclusive identity of ")
             # FACE_CAP_V1 (Mac line L03 E02 VU-001: six people, seven pictures, PASS): a SCENE_CHUNK call names at

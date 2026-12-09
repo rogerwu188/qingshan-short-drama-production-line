@@ -66,6 +66,23 @@ class Prompt(unittest.TestCase):
         self.assertNotRegex(text, r"(?i)\bthen\b")
         self.assertLessEqual(len(text), hc.EXCHANGE_PROMPT_MAX + hc.COVERAGE_CAMERA_MAX_EXTRA)
 
+    def test_cut_prompt_passes_the_batch_validators_as_an_exchange(self):
+        # Mac line L03 E03 2026-12-09: the prompt-batch QA and the video compiler only knew the "One continuous" opening
+        # and a bare "(face from <Picture N>)", so 9 of 11 cut-on-action / appearance-qualified units failed S5 QA
+        import prompt_batch_qa as pbq  # noqa: PLC0415
+        from tools import video_prompt_compiler as vpc  # noqa: PLC0415
+        row = next(r for r in rows() if mx.short(r["shot_ids"]) == ["05", "06"])
+        unit, english = mx.exchange_unit(row)
+        with mock.patch.dict(os.environ, {hc.EXCHANGE_ENV: "1"}):
+            text, _ = hc.render_unit(unit, {"unit_id": "E02-VU-X"}, english, [])
+        self.assertTrue(pbq.is_movement_exchange({}, text))
+        self.assertTrue(vpc.is_exchange_text(text))
+        self.assertTrue(all(h in text for h in pbq.EXCHANGE_REQUIRED))
+        seconds = int(round(float(unit.get("duration_seconds") or 4)))
+        self.assertIn(f"one continuous {seconds}-second shot", text)
+        import re  # noqa: PLC0415
+        self.assertTrue(re.search(r"\(face from <Picture \d+>[;)]", "Crusher (face from <Picture 2>; broad jaw, bald head) in"))
+
 
 class MotionTail(unittest.TestCase):
     def setUp(self):

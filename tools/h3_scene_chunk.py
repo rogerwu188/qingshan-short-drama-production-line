@@ -2836,7 +2836,7 @@ def coverage_camera(cov: dict[str, Any], label_of: Callable[[str], str], *, seco
         angle = str(cut.get("angle") or CUT_ANGLES[0]).format(a=a, b=b)
         out = [f"Cut on action: <Picture 1> is the move already under way, seen by the previous camera; at once the "
                f"picture cuts to a second camera {angle}, where the same motion carries straight on mid-movement, "
-               f"no reset and no pause; from the cut on it is one continuous shot."]
+               f"no reset and no pause; from the cut on it is one continuous {seconds}-second shot."]
     handoff = [label_of(c) for c in cov.get("handoff") or [] if c]
     shown = _names(handoff[:3] + (["the others"] if len(handoff) > 3 else []))
     if handoff:
