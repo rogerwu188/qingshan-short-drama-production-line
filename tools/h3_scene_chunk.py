@@ -551,9 +551,10 @@ def _named_receiver(shot: dict[str, Any], actor: str) -> str:
     """The person an action is done to: the declared target / patient, else the first other on-screen person the
     writer's action text names (L03 E02 VU-001: "Crusher ... flings a handgun ..., Gunnar ... catches it")."""
     action = _shot_action(shot)
+    creatures = chunk_creatures([shot])  # CREATURE_PLATE_V1: the carded beast can be the one hit
     for key in ("target_entity_id", "patient_id"):
         value = str(action.get(key) or "")
-        if value.startswith("CHAR-") and value != actor:
+        if (value.startswith("CHAR-") or value in creatures) and value != actor:
             return value
     text = " ".join(str(action.get(k) or "") for k in ("primary_action", "business_en", "action_en"))
     best: tuple[int, str] = (10 ** 9, "")
@@ -900,6 +901,68 @@ def chunk_face_people(shots: list[dict[str, Any]], cap: int = MAX_PEOPLE_PER_CHU
                 order.append(cid)
     order += [c for c in people if c not in order]
     return order[:cap]
+
+
+#: CREATURE_PLATE_V1 (Mac line L01 E02, 2026-12-09): a carded creature (CAST_PROPS ``kind: CREATURE`` / ``ANIMAL``,
+#: the gate beast "about three storeys tall") had no reference picture in its H3 units -- only CHAR-* faces were
+#: bound -- so H3 invented a different monster in every unit.  One creature takes one picture slot of the <= 5
+#: (start + faces + creature + room): the face cap of such a chunk is one lower.
+CREATURE_KINDS = frozenset({"CREATURE", "ANIMAL"})
+MAX_CREATURES_PER_CHUNK = 1
+
+
+def _creature_row(row: Any) -> bool:
+    return isinstance(row, dict) and (str(row.get("kind") or "").strip().upper() in CREATURE_KINDS
+                                      or isinstance(row.get("creature_card"), dict))
+
+
+def chunk_creatures(shots: list[dict[str, Any]]) -> list[str]:
+    """The carded creatures visible in these shots (their prop ids; an action's actor / target first), at most
+    :data:`MAX_CREATURES_PER_CHUNK`."""
+    carded: list[str] = []
+    for shot in shots:
+        for row in _spec(shot).get("props") or []:
+            pid = str(row.get("prop_id") or row.get("entity_id") or "") if isinstance(row, dict) else ""
+            if pid and _creature_row(row) and pid not in carded:
+                carded.append(pid)
+    order: list[str] = []
+    for shot in shots:
+        action = _shot_action(shot)
+        for key in ("initiator_entity_id", "subject_id", "target_entity_id", "patient_id"):
+            value = str(action.get(key) or "")
+            if value in carded and value not in order:
+                order.append(value)
+    order += [c for c in carded if c not in order]
+    return order[:MAX_CREATURES_PER_CHUNK]
+
+
+def chunk_face_cap(shots: list[dict[str, Any]]) -> int:
+    """FACE_CAP_V1 with CREATURE_PLATE_V1: 3 faces, one fewer when a carded creature takes a picture slot."""
+    return max(1, MAX_PEOPLE_PER_CHUNK - len(chunk_creatures(shots)))
+
+
+def creature_rows(shots_or_specs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """{prop_id: props row} of the carded creatures in these shots (or prompt specs)."""
+    out: dict[str, dict[str, Any]] = {}
+    for item in shots_or_specs:
+        spec = _spec(item) if isinstance(item, dict) and "prompt_spec" in item else item
+        for row in (spec or {}).get("props") or []:
+            pid = str(row.get("prop_id") or row.get("entity_id") or "") if isinstance(row, dict) else ""
+            if pid and _creature_row(row):
+                out.setdefault(pid, row)
+    return out
+
+
+def creature_label(row: dict[str, Any] | None, fallback: str = "the creature") -> str:
+    """A short English name of a creature card: its ``english_name``, else the head of its ``description_en``
+    ("a four-legged beast about three storeys tall, ..." -> "the four-legged beast")."""
+    row = row if isinstance(row, dict) else {}
+    name = _en(row.get("english_name") or row.get("name_en"))
+    if not name:
+        desc = _en(row.get("description_en") or row.get("note"))
+        head = re.split(r",|;|\s+(?:about|with|built|whose|that|which|in|of)\s+", desc, maxsplit=1)[0].strip()
+        name = re.sub(r"^(?:a|an|the)\s+", "", head, flags=re.I) if head and len(head.split()) <= 5 else ""
+    return f"the {name}" if name else fallback
 
 
 def background_sentence(labels: Iterable[str]) -> str:
@@ -2020,12 +2083,16 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     identity = {int(r["reference_index"]): r for r in (unit.get("provider_scope_projection") or {})
                 .get("reference_identity_bindings") or [] if r.get("reference_index") is not None}
     face_picture: dict[str, int] = {}
+    creature_picture: dict[str, int] = {}  # CREATURE_PLATE_V1
+    creatures = creature_rows([s for s in unit.get("ordered_prompt_specs") or [] if isinstance(s, dict)])
     plates: list[dict[str, Any]] = []
     for index, ref in enumerate(refs, 1):
         bound = identity.get(index) or {}
         cid = str(bound.get("entity_id") or ref.get("entity_id") or "")
         role = str(ref.get("role") or "")
-        if index > 1 and cid.startswith("CHAR-") and cid not in face_picture:
+        if index > 1 and cid in creatures and cid not in creature_picture:
+            creature_picture[cid] = index
+        elif index > 1 and cid.startswith("CHAR-") and cid not in face_picture:
             face_picture[cid] = index
         elif index > 1 and role in (PLATE_ROLE, LOCATION_ROLE):
             named = re.search(r"_ANGLE_([A-Z]+)\.", str(ref.get("path") or ""))
@@ -2106,7 +2173,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     # FACE_CAP_V1 (Mac line L03 E02 VU-001, 2026-12-08: six people in one shot got six faces = 7 pictures): beyond
     # the 3-face cap the people without a face picture are the room's background, never named subjects
     background = [c for c in subjects_order if c not in face_picture and c not in order] \
-        if len(subjects_order) > MAX_PEOPLE_PER_CHUNK else []
+        if len(subjects_order) > max(1, MAX_PEOPLE_PER_CHUNK - len(creature_picture)) else []
     subjects_order = [c for c in subjects_order if c not in background]
     missing_faces = [c for c in subjects_order if c not in face_picture]
     if missing_faces:
@@ -2117,6 +2184,9 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                             "wardrobe": wardrobe_without_held(row.get("wardrobe") if isinstance(row, dict) else ""),
                             "original": _likeness_risk(labels[cid], zh_names.get(cid, ""))})
     cp.plates = plates
+    for cid, index in creature_picture.items():  # CREATURE_PLATE_V1: the carded creature, drawn from its card
+        cp.notes.append(f"{creature_label(creatures[cid]).capitalize()} is drawn from <Picture {index}>: one single "
+                        "creature, the same body, size, colour and markings as its picture in every frame.")
     for cid in order:
         cp.speaker(cid)
         row = voice_of.get(cid)
@@ -2725,13 +2795,17 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
     identity = {int(r["reference_index"]): r for r in (unit.get("provider_scope_projection") or {})
                 .get("reference_identity_bindings") or [] if r.get("reference_index") is not None}
     face_picture: dict[str, int] = {}
+    creature_picture: dict[str, int] = {}  # CREATURE_PLATE_V1
+    creatures = creature_rows(specs)
     location_picture = 0
     location_empty = True
     for index, ref in enumerate(refs, 1):
         bound = identity.get(index) or {}
         cid = str(bound.get("entity_id") or ref.get("entity_id") or "")
         role = str(ref.get("role") or "")
-        if index > 1 and cid.startswith("CHAR-") and cid not in face_picture:
+        if index > 1 and cid in creatures and cid not in creature_picture:
+            creature_picture[cid] = index
+        elif index > 1 and cid.startswith("CHAR-") and cid not in face_picture:
             face_picture[cid] = index
         elif index > 1 and role in (PLATE_ROLE, LOCATION_ROLE) and not location_picture:
             location_picture = index
@@ -2748,7 +2822,8 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
     for row in unit.get("character_entities") or []:
         if isinstance(row, dict) and row.get("character_id") and str(row.get("canonical_name") or "").strip():
             zh_names.setdefault(str(row["character_id"]), str(row["canonical_name"]).strip())
-    background = [c for c in people if c not in face_picture] if len(people) > MAX_PEOPLE_PER_CHUNK else []
+    face_cap = max(1, MAX_PEOPLE_PER_CHUNK - len(creature_picture))  # a creature takes one slot (CREATURE_PLATE_V1)
+    background = [c for c in people if c not in face_picture] if len(people) > face_cap else []
     people = [c for c in people if c not in background]  # FACE_CAP_V1
     missing = [c for c in people if c not in face_picture]
     if missing:
@@ -2808,7 +2883,8 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
     if cov:
         cov_ids = list(dict.fromkeys([c for c in (cov.get("pair") or []) + (cov.get("handoff") or [])
                                       + list((cov.get("sides") or {}).keys()) if c]))
-        cov_labels = {**_labels(unit, plan, cov_ids), **labels}
+        cov_labels = {**_labels(unit, plan, [c for c in cov_ids if c not in creatures]), **labels,
+                      **{c: creature_label(creatures[c]) for c in cov_ids if c in creatures}}
         label_of = lambda cid: cov_labels.get(cid) or cid  # noqa: E731
         pair0 = (cov.get("pair") or [""])[0]
         first_props = ((((specs[0].get("continuity") or {}).get("state") or {}).get("start") or {}).get("props")
@@ -2854,7 +2930,12 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
         if f"__{MASK_WORN_STATE}" in str(refs[index - 1].get("path") or ""):
             variants.setdefault(cid, MASK_WORN_STATE)
     def character_lines(limit: int) -> list[str]:
-        return [_character_line(cid, limit) for cid in people] or ["Nobody else is in the frame."]
+        lines = [_character_line(cid, limit) for cid in people]
+        # CREATURE_PLATE_V1: the carded creature is drawn from its card, one and the same beast in every unit
+        lines += [f"{creature_label(creatures[cid]).capitalize()} (from <Picture {index}>): one single creature, "
+                  "the same body, size, colour and markings as its picture in every frame." for cid, index in
+                  creature_picture.items()]
+        return lines or ["Nobody else is in the frame."]
 
     def _character_line(cid: str, limit: int) -> str:
         row = wardrobe.get(cid) or wardrobe.get(labels[cid]) or {}
