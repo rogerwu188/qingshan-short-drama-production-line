@@ -66,6 +66,19 @@ OTS_FACE_HIDDEN = re.compile(r"(?:^|_)(?:OTS|BACK_OF_(?:THE_)?HEAD)(?:_|$)"
                              r"|^BACK_AND_SHOULDERS?_ONLY$|^SHOULDERS?_AND_BACK_ONLY$")
 
 
+
+def _modern_world(vcc: dict[str, Any]) -> bool:
+    """The writer's visual-culture contract names a modern world (现代 / 当代 / urban / contemporary ...) and no
+    pre-modern one (tools/visual_culture_contract.is_premodern_period word lists)."""
+    try:
+        vc = engine_module("visual_culture_contract")
+        text = " ".join(str(vcc.get(k) or "") for k in ("story_world", "production_design", "profile_id"))
+        text = vc._NEGATED_MODERN.sub(" ", text.replace("_", " ").replace("-", " "))
+        return bool(vc._MODERN_WORDS.search(text)) and not vc.is_premodern_period(vcc)
+    except Exception:  # noqa: BLE001 -- unknown: keep the engine set
+        return False
+
+
 def ots_face_hidden(face_visibility: Any) -> bool:
     """True for a declared over-the-shoulder / back-of-head figure (present in frame, face not shown)."""
     return bool(OTS_FACE_HIDDEN.search(str(face_visibility or "").strip().upper()))
@@ -629,6 +642,17 @@ class Expectations:
         # the generation contract (writer-agent scripts dir); D-35 creature/prop subjects are resolved from it
         self.contract = read_json(self.p.contract, {}) or {}
         self.shots = {str(row.get("shot_id")): row for row in self.editorial.get("shots") or []}
+        # the entry_state each keyframe was BUILT for (build_keyframe_manifest.keyframe_entry_state): a movement
+        # exchange's own keyframe is the moment before the move, so Q1 must not ask for the writer's mid-action
+        # cut-in (Mac line L03 E02: Q1 rejected 「她刚站直」 on a frame built to show her crouched before the move)
+        kf_manifest = read_json(self.p.keyframe_manifest, {}) or {}
+        self.keyframe_entry = {str(t.get("shot_id")): str((t.get("source_shot_contract") or {}).get("entry_state") or "")
+                               for t in kf_manifest.get("tasks") or [] if isinstance(t, dict) and t.get("shot_id")}
+        # SCREENPLAY_V1 contracts without non_character_entities leave the editorial shot's props empty; the
+        # contract shot's own props are the declared ones (Mac line L03 E02: Q1 called the scripted guns
+        # UNDECLARED_STORY_PROP)
+        self.contract_props = {str(s.get("shot_id")): list((s.get("prompt_spec") or {}).get("props") or [])
+                               for s in (self.contract or {}).get("shots") or [] if isinstance(s, dict)}
         bible = self.editorial.get("wardrobe_bible") or {}
         self.wardrobe_by_id = {str(row.get("character_id")): row
                                for row in bible.get("characters") or []}
@@ -658,7 +682,11 @@ class Expectations:
         """
         terms: list[str] = []
         vcc = (self.contract or {}).get("visual_culture_contract")
-        authored_world = isinstance(vcc, dict) and str(vcc.get("era_lock") or "").strip().upper() == "AUTHORED_WORLD"
+        authored_world = isinstance(vcc, dict) and (
+            str(vcc.get("era_lock") or "").strip().upper() in {"AUTHORED_WORLD", "CONTEMPORARY", "MODERN"}
+            or _modern_world(vcc))
+        # a CONTEMPORARY / modern world (Mac line L03 E02 「当代纽约地下世界」, era_lock CONTEMPORARY) is never held to the
+        # Northern-Song period set either: Q1 failed Gunnar's leather-vest zipper as a forbidden modern element
         if authored_world:
             # an AUTHORED_WORLD contract carries its own world (modern city, Victorian London, ...): the engine's
             # period set (phones, cars, zippers ...) belongs to the qingshan Northern-Song profile and never applies,
@@ -770,13 +798,14 @@ class Expectations:
             name_to_id = self.character_name_to_id()
             visible = [row for row in cast
                        if str(row.get("face_visibility")) != "OFFSCREEN_VOICE_ONLY"]
+            shot_props = list(spec.get("props") or []) or self.contract_props.get(shot_id) or []
             rows.append({
                 "item_id": shot_id,
                 "unit_id": unit_id,
                 "shot_id": shot_id,
                 "media_path": str(self.p.keyframe(shot_id)),
                 "expectations": {
-                    "entry_state": (spec.get("action") or {}).get("start_state"),
+                    "entry_state": self.keyframe_entry.get(shot_id) or (spec.get("action") or {}).get("start_state"),
                     "forbidden_completion_state": (spec.get("action") or {}).get("completion_state"),
                     "still_prompt_contract": (spec.get("visual_design") or {}).get("still_prompt_contract"),
                     "cast": [{"character": row.get("character"),
@@ -791,10 +820,10 @@ class Expectations:
                         {str(row.get("character_id") or name_to_id.get(str(row.get("character")), ""))
                          for row in visible if row.get("character")} - {""}),
                     **ots_expectation(cast),
-                    "props": spec.get("props") or [],
+                    "props": shot_props,
                     "creature_cards": self.seq19_expectations([shot_id]).get("creature_cards") or {},
                     "required_visible_props": sorted(
-                        {str(row.get("prop")) for row in (spec.get("props") or []) if row.get("prop")}),
+                        {str(row.get("prop")) for row in shot_props if isinstance(row, dict) and row.get("prop")}),
                     "space": spec.get("space") or {},
                     "required_space_anchors": [
                         (spec.get("space") or {}).get("location"),

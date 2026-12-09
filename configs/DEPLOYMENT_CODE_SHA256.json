@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2782,
+  "file_count": 2783,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -953,7 +953,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_common.py",
-      "sha256": "3eefc116d3d2e0c5cb143047fad7ccacaf731efdbce063e06b746a8384524ad2"
+      "sha256": "3adaa9f395f087df69a2eb483a2a74f9dad53b3eb40fcbdc94bd76e3e32f1b5d"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_defect_checklist.py",
@@ -9014,6 +9014,10 @@
     {
       "path": "tools/tests/test_ko_ja_dialogue_duration_rules.py",
       "sha256": "21a2009347d0bbac050c6078aca946bea86cb5acece12bfd16b4e2485c9cf770"
+    },
+    {
+      "path": "tools/tests/test_l02_e03_exchange_s6.py",
+      "sha256": "f736950c34fd784e077a3a71c49ba46dcde2a5c4f4b47b3772f1fe7b107e3bc1"
     },
     {
       "path": "tools/tests/test_l03_aim_door_exchange_entry.py",
