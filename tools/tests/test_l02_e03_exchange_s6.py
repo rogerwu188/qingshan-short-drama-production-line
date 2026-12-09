@@ -88,5 +88,25 @@ class SettingAndWardrobeTest(unittest.TestCase):
         self.assertEqual(out, "black night-travel clothing")
 
 
+class ChunkRoomScrubTest(unittest.TestCase):
+    """L02 E03 VU-011 (a dialogue chunk): the room subject carried LOC- / ZONE- / SUBSPACE- ids."""
+
+    def test_ids_leave_the_room_and_light_lines(self):
+        from tools import provider_contract_boundary as pcb
+        setting = ("Yiguan west wall; in the foreground is the fixed reference object at LOC-YIGUAN-WEST-WALL, inside "
+                   "ZONE-YIGUAN-WEST-WALL-1; in the background is the depth of the south approach to LOC-YIGUAN-WEST-WALL")
+        light = "Night. Within the same SUBSPACE-E03-S01-15; time: night; weather: clear."
+        self.assertEqual(hc.scrub_machine_ids(setting), "Yiguan west wall")
+        out = hc.scrub_machine_ids(light)
+        self.assertNotIn("SUBSPACE", out)
+        self.assertIn("weather: clear", out)
+        self.assertEqual(pcb.validate_provider_prompt_boundary(hc.scrub_machine_ids(setting) + " " + out,
+                                                               source_id="x", model_family="MINIMAX_H3")["status"],
+                         "PASS")
+
+    def test_clean_text_unchanged(self):
+        self.assertEqual(hc.scrub_machine_ids("The club conference room, night."), "The club conference room, night.")
+
+
 if __name__ == "__main__":
     unittest.main()
