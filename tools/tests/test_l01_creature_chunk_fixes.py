@@ -65,5 +65,32 @@ class QaCreatureSlot(unittest.TestCase):
         self.assertEqual(len(re.findall(r"^[^\n(]+\(from <Picture \d+>\): one single creature", line, flags=re.M)), 1)
 
 
+class LongTakeWeaponAndObjectBeat(unittest.TestCase):
+    """CODE_BLOCKER_..._LONG_TAKE_WEAPON_AND_INSERT (L01 E02 VU-001): the sword she holds from frame 0 was locked
+    "empty-handed at first ... once picked up", the not-yet-broken half blade counted as a second weapon, and the
+    look at the half blade in the stones got a new strike."""
+
+    def test_l01_take(self):
+        import test_long_take_fight as ltf  # noqa: PLC0415
+        text, _ = ltf.render("L01_E02", "L01_E02_UNIT.json", "01")
+        self.assertNotIn("empty-handed at first", text)
+        self.assertNotIn("in nobody's hand at the start", text)
+        self.assertNotIn("left hand empty", text)  # 「双手握着白桃佩剑」
+        insert = [s for s in ltf.segment_lines(text) if "broken blade is embedded" in s or "embedded upright" in s]
+        for line in insert:
+            self.assertIn("nobody strikes", line)
+            self.assertNotIn("jolts through both bodies", line)
+
+    def test_unknown_and_not_yet_states_are_no_loose_weapons(self):
+        specs = [{"continuity": {"state": {"start": {"props": {"P-SWORD": {}, "P-HALF": {"place": "未断"}}},
+                                           "end": {"props": {"P-SWORD": {}, "P-HALF": {"place": "广场中央地面"}}}}}},
+                 {"continuity": {"state": {"start": {"props": {"P-SWORD": {"holder": "CHAR-A", "hand": "right"}}},
+                                           "end": {"props": {}}}}}]
+        locks, weapons = hc._long_take_weapons(specs, {"P-SWORD": "longsword", "P-HALF": "broken half blade"},
+                                               {"CHAR-A": "甲"}, lambda c: c)
+        self.assertEqual(locks["CHAR-A"][0], "strictly ONE longsword in the right hand")
+        self.assertEqual([w for w, _ in weapons], ["ONE longsword"])
+
+
 if __name__ == "__main__":
     unittest.main()
