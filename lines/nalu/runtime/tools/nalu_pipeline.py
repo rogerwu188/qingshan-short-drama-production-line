@@ -14963,20 +14963,42 @@ def s7_candidate_source_bindings(ctx: Any) -> dict[str, Any]:
         out["FINAL_FIX_S7_SETTINGS.json"] = sha256_file(settings)
     out["unit_clips"] = {mp4.name: sha256_file(mp4)
                          for mp4 in sorted(Path(str(p.video_media)).glob(f"{ctx.episode}-VU-*.mp4"))}
-    out["music_mode"] = s7_bed_music_mode(p.assembly, ctx.episode)
+    out["music_mode"] = s7_bed_music_mode(p.assembly, ctx.episode, read_json(p.contract, {}) or {})
     return out
 
 
-def s7_bed_music_mode(assembly: Path, episode: str) -> str:
+def s7_bed_music_mode(assembly: Path, episode: str, contract: dict[str, Any] | None = None) -> str:
     """The S7 audio bed's music mode: ``NALU_S7_BED_MUSIC_MODE``, else ``wall_to_wall`` -- built from the paid
-    cues, so an episode without a BGM plan / selection (an explicit NONE opt-out, no cue generated) gets the
-    ambient bed only (``cues_only``).  Mac line L02 E02 2026-12-08: the music provider failed three times, the
-    episode opted out of BGM and S7 stopped at FINAL_CUT_AUDIO_BED_FAILED (wall_to_wall needs --bgm-plan)."""
+    cues.  An episode without a BGM plan / selection (the provider failed and the default cue was dropped, or a
+    budget-close NONE) gets the free fallback music bed (``fallback_bed``, s7_music_bed: owner 2026-12-09, the Mac
+    action clips shipped with no music; the default is music).  Only an explicit creative silence
+    (``NONE_CREATIVE_SILENCE``) or ``NALU_S7_FALLBACK_MUSIC=off`` keeps the ambient bed alone (``cues_only``).  Mac line
+    L02 E02 2026-12-08: wall_to_wall without --bgm-plan stopped S7 at FINAL_CUT_AUDIO_BED_FAILED."""
+    import s7_music_bed as _music_bed
     mode = str(os.environ.get("NALU_S7_BED_MUSIC_MODE") or "wall_to_wall")
     if mode == "wall_to_wall" and not all((Path(str(assembly)) / f"{episode}_{name}").is_file()
                                           for name in ("BGM_PLAN.json", "BGM_SELECTION.json")):
+        if _music_bed.enabled() and not _music_bed.creative_silence(contract):
+            return "fallback_bed"
         return "cues_only"
     return mode
+
+
+def s7_music_bed_plan(ctx: Any) -> Path:
+    """<EP>_MUSIC_BED_PLAN.json for the fallback music bed: the episode mood and the source (this line's paid,
+    QA-passed music bank, else a procedural underscore).  Free; written on every S7 pass."""
+    import s7_music_bed as _music_bed
+    p = ctx.p
+    brief = read_json(RUNTIME / "briefs" / f"{ctx.episode}_PRODUCTION_BRIEF.json", {}) or {}
+    try:
+        series_dir = bgm_series_dir(ctx)
+    except Exception:  # noqa: BLE001
+        series_dir = None
+    plan = _music_bed.build_plan(episode=ctx.episode, contract=read_json(p.contract, {}) or {}, brief=brief,
+                                 engine_workflow=ENGINE / "workflow" / "nalu", series_dir=series_dir)
+    path = p.assembly / f"{ctx.episode}_MUSIC_BED_PLAN.json"
+    write_json(path, {**plan, "recorded_at": now()})
+    return path
 
 
 def _order_bound_candidate_seq(ctx: Any, candidate_sha: str) -> int | None:
@@ -15037,6 +15059,11 @@ def _review_bound_candidate_to_retain(ctx: Any, bindings: dict[str, Any], new_sh
             "reason": "S7_REENTRY_SAME_SOURCES_ORDER_BOUND_CANDIDATE"}
 
 
+def _bed_report_music_mode(report: dict[str, Any], default: str) -> str:
+    """The music mode an audio-bed report was rendered with (params.music_mode; older reports: top level)."""
+    return str((report.get("params") or {}).get("music_mode") or report.get("music_mode") or default)
+
+
 def s7_post_level_audio_chain(ctx: Ctx, res: StageResult, steps: list[dict[str, Any]],
                               line_windows: Path) -> list[str]:
     """levelled release -> ambient bed + under-score -> final candidate (voice pitch unify ran BEFORE levelling).
@@ -15062,16 +15089,25 @@ def s7_post_level_audio_chain(ctx: Ctx, res: StageResult, steps: list[dict[str, 
     bed_out = p.assembly / f"{ctx.episode}_final_candidate_9x16_bed.mp4"
     bed_report = p.assembly / f"{ctx.episode}_AUDIO_BED.json"
     bed_windows = p.assembly / f"{ctx.episode}_FINAL_CUT_ASR_WINDOWS_unitclipped.json"
-    music_mode = s7_bed_music_mode(p.assembly, ctx.episode)
+    music_mode = s7_bed_music_mode(p.assembly, ctx.episode, read_json(p.contract, {}) or {})
+    music_plan = None
+    if music_mode == "fallback_bed":
+        try:
+            music_plan = s7_music_bed_plan(ctx)
+        except Exception as exc:  # noqa: BLE001 -- no plan: the ambient bed alone, never a stop
+            res.details.setdefault("warnings", []).append(f"MUSIC_BED_PLAN_FAILED:{type(exc).__name__}:{exc}")
+            music_mode = "cues_only"
     if bed_tool.is_file():
         if _chain_stage_reusable(bed_report, bed_out, stage_in_sha) \
-                and (read_json(bed_report, {}) or {}).get("music_mode", music_mode) == music_mode:
+                and _bed_report_music_mode(read_json(bed_report, {}) or {}, music_mode) == music_mode:
             steps.append({"name": "s7_final_cut_audio_bed", "exit_code": 0, "reused": True})
         else:
             _park_superseded(bed_out, bed_report, bed_windows)
             argv = [VENV, bed_tool, "--input", current, "--timeline", p.assembly / f"{ctx.episode}_release_timeline.json",
                     "--grouping", p.grouping_plan, "--contract", p.contract,
                     "--out", bed_out, "--report", bed_report, "--music-mode", music_mode]
+            if music_plan is not None:
+                argv += ["--music-bed-plan", music_plan]
             for flag, path in (("--bgm-plan", p.assembly / f"{ctx.episode}_BGM_PLAN.json"),
                                ("--bgm-selection", p.assembly / f"{ctx.episode}_BGM_SELECTION.json"),
                                ("--line-windows", line_windows)):
@@ -16702,6 +16738,30 @@ def s7_peak_window_trim(ctx: Ctx, perf: dict[str, Any], contract: dict[str, Any]
         return {"status": f"SKIPPED_ERROR:{type(exc).__name__}:{str(exc)[:160]}"}
 
 
+def s7_dead_frame_trim(ctx: Ctx, perf: dict[str, Any], contract: dict[str, Any], grouping: dict[str, Any],
+                       asr: dict[str, Any]) -> dict[str, Any]:
+    """Owner 2026-12-09 (Mac action clips L02/L03 E02: units open on a still frame and end on a freeze after the
+    first contact): trim each unit's static head and frozen tail, cutting on the action (tools/s7_dead_frame_trim;
+    camera-compensated frame-difference motion measured here on the unit clip, free).  Never cuts speech, never below
+    the minimum shot, the unit total never below the brief's target_seconds x NALU_S7_DEAD_TRIM_RUNTIME_FLOOR_RATIO
+    (0.8).  NALU_S7_DEAD_TRIM=off or contract ``"s7_dead_trim": "OFF"`` disables it.  Never raises."""
+    import s7_dead_frame_trim as _dead
+    try:
+        on = _dead.enabled(contract)
+        motion = {}
+        if on:
+            ffmpeg = _media.require_ffmpeg()
+            for row in perf.get("units") or []:
+                uid = str(row.get("unit_id"))
+                motion[uid] = _dead.motion_curve(ctx.p.video_media / f"{uid}.mp4", ffmpeg=ffmpeg)
+        brief = read_json(RUNTIME / "briefs" / f"{ctx.episode}_PRODUCTION_BRIEF.json", {}) or {}
+        target = float(brief.get("target_seconds") or SCRIPT_DEFAULT_TARGET_SECONDS)
+        floor = round(target * _dead.runtime_floor_ratio(), 3)
+        return _dead.apply(perf, grouping, motion, asr, runtime_floor_seconds=floor, is_enabled=on)
+    except Exception as exc:  # noqa: BLE001 -- a pacing polish, never a blocker
+        return {"status": f"SKIPPED_ERROR:{type(exc).__name__}:{str(exc)[:160]}"}
+
+
 def s7_dialogue_tail_trim(ctx: Ctx, res: StageResult, contract: dict[str, Any]
                           ) -> tuple[dict[str, Any] | None, Path | None]:
     """CAMERA_GRAMMAR_V1 only (line owner 2026-10-23): cut each dialogue unit 0.5 s after its last line.
@@ -16755,6 +16815,8 @@ def s7_dialogue_tail_trim(ctx: Ctx, res: StageResult, contract: dict[str, Any]
     # SCENE_CHUNK (tools/h3_scene_chunk.py): a chunk is one designed multi-shot take -- used whole, only its head /
     # tail fixed; its planned internal cuts (the prompt's [Shot N] At times) are never trimmed below
     chunk_windows = s7_scene_chunk_windows(ctx, perf, grouping)
+    # owner 2026-12-09 (Mac action clips): each unit's static head / frozen tail cut on the action (motion measured)
+    dead_trim = s7_dead_frame_trim(ctx, perf, contract, grouping, asr)
     # device 1101 E24 (2026-11-23): fragments of H3's own internal cuts (0.25 s / 0.37 s flashes) are trimmed away
     internal = s7_internal_cut_trim(ctx, res, perf, asr)
     # device 1101 E27 (2026-11-25, "排队朗读"): the next speaker's line enters 0.1-0.2 s before the picture cut (J-cut;
@@ -16775,6 +16837,8 @@ def s7_dialogue_tail_trim(ctx: Ctx, res: StageResult, contract: dict[str, Any]
         "peak_trim": {k: peak.get(k) for k in ("status", "candidates", "peak_units", "head_units", "scale",
                                                "removed_seconds", "before_total_seconds", "after_total_seconds")},
         "scene_chunk_windows": chunk_windows,
+        "dead_frame_trim": {k: dead_trim.get(k) for k in ("status", "trimmed", "scale", "removed_seconds",
+                                                          "before_total_seconds", "after_total_seconds")},
         "internal_cut_trim": {k: internal.get(k) for k in ("status", "report", "trimmed_units", "left_fragments",
                                                             "removed_seconds")}}
     if perf["warnings"]:

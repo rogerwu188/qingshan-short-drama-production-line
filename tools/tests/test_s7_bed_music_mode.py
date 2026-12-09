@@ -27,12 +27,16 @@ class BedMusicModeTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
 
-    def test_no_bgm_plan_is_ambient_bed_only(self) -> None:
+    def test_no_bgm_plan_is_the_fallback_music_bed(self) -> None:
+        # owner 2026-12-09: no paid cue -> the free fallback music bed (s7_music_bed), not the ambient bed alone
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("NALU_S7_BED_MUSIC_MODE", None)
-            self.assertEqual(self.npl.s7_bed_music_mode(self.dir, "E02"), "cues_only")
+            os.environ.pop("NALU_S7_FALLBACK_MUSIC", None)
+            self.assertEqual(self.npl.s7_bed_music_mode(self.dir, "E02"), "fallback_bed")
+            with mock.patch.dict(os.environ, {"NALU_S7_FALLBACK_MUSIC": "off"}):
+                self.assertEqual(self.npl.s7_bed_music_mode(self.dir, "E02"), "cues_only")
             (self.dir / "E02_BGM_PLAN.json").write_text("{}", encoding="utf-8")
-            self.assertEqual(self.npl.s7_bed_music_mode(self.dir, "E02"), "cues_only")
+            self.assertEqual(self.npl.s7_bed_music_mode(self.dir, "E02"), "fallback_bed")
             (self.dir / "E02_BGM_SELECTION.json").write_text("{}", encoding="utf-8")
             self.assertEqual(self.npl.s7_bed_music_mode(self.dir, "E02"), "wall_to_wall")
 

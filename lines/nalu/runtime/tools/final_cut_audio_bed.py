@@ -33,7 +33,10 @@ Method (numpy/scipy mix, picture stream copied bit-exact)
      regions a PAD is derived from the cue sources themselves — the cue that comes next on the timeline
      (foreshadowing; after the last cue, that cue) low-passed at 500 Hz and looped with 4 s equal-power
      crossfades — at −36 dBFS RMS (≈ 12 dB under the cue level the plan mixed), muted inside the cue
-     regions with 1.5 s fades so the paid cue is never doubled.  ``cues_only`` skips the pad.
+     regions with 1.5 s fades so the paid cue is never doubled.  ``cues_only`` skips the pad.  ``fallback_bed``
+     (owner 2026-12-09, no paid cue): one continuous scene-matched bed under the whole film from
+     ``--music-bed-plan`` (s7_music_bed: the line's paid music bank, else a procedural underscore), ducked under the
+     line windows only (:func:`render_fallback_bed`).
   4. DUCKING of the pad under speech: a peak envelope of the native mix (attack 150 ms, release 600 ms)
      drives a gain of −(env_dB − (−30 dBFS)) × 0.95, capped at −14 dB (attack/release = time to 90 % of a step).  Speech on this line peaks at
      ≈ −16 dBFS, so a spoken line ducks the pad by ≈ 13 dB (Roger's −12…−18 dB band); the ambient bed is
@@ -63,7 +66,7 @@ Usage
       --grouping <EP>_VIDEO_UNIT_GROUPING_PLAN_V1.json --contract <EP>_GENERATION_CONTRACT_v1.json
       --bgm-plan <EP>_BGM_PLAN.json --bgm-selection <EP>_BGM_SELECTION.json
       --line-windows <EP>_FINAL_CUT_ASR_WINDOWS.json --out <mp4> --report <json>
-      [--windows-out <json>] [--stems-dir <dir>] [--music-mode wall_to_wall|cues_only] [--seed 12]
+      [--windows-out <json>] [--stems-dir <dir>] [--music-mode wall_to_wall|cues_only|fallback_bed] [--music-bed-plan <json>] [--seed 12]
 """
 from __future__ import annotations
 
@@ -496,6 +499,53 @@ def render_pad(regions: list[dict[str, Any]], sources: dict[str, np.ndarray], to
     return pad
 
 
+# ----------------------------------------------------------------------------- fallback music bed
+#: owner 2026-12-09: one continuous music bed under the whole cut when the episode has no paid cue (s7_music_bed).
+#: It sits FALLBACK_BELOW_DIALOGUE_LU under the median line (else at FALLBACK_BED_LUFS), ducks FALLBACK_DUCK_DB under
+#: the line windows only (an impact or a gunshot never pumps it), fades in over FALLBACK_FADE_IN_S and out over the
+#: end card.
+FALLBACK_BED_LUFS = -26.0
+FALLBACK_BELOW_DIALOGUE_LU = 10.0
+FALLBACK_DUCK_DB = -10.0
+FALLBACK_FADE_IN_S = 0.5
+FALLBACK_LAYER_DB = -4.0     # a procedural percussion layer under a bank track
+
+
+def render_fallback_bed(plan: dict[str, Any], total_n: int, content_end: float, windows: list[dict[str, Any]],
+                        dialogue_lufs: float | None, seed: int) -> tuple[np.ndarray, dict[str, Any]]:
+    import s7_music_bed as _mb  # noqa: PLC0415
+    total_s = total_n / SR
+    parts = []
+    source = plan.get("source") if isinstance(plan.get("source"), dict) else None
+    if source and Path(str(source.get("path") or "")).is_file():
+        x = _mb.trim_silent_edges(decode_audio(Path(str(source["path"]))))
+        x = x / (math.sqrt(float(np.mean(x ** 2))) + 1e-12)
+        parts.append(_mb.loop_bed(x.astype(np.float32), total_n))
+    layers = list(plan.get("layers") or [])
+    if layers:
+        synth = _mb.synthesize(layers, str(plan.get("mood") or "DRAMA"), total_s, seed=seed)[:total_n]
+        if len(synth) < total_n:
+            synth = np.concatenate([synth, np.zeros((total_n - len(synth), 2), dtype=np.float32)])
+        parts.append(synth * (db_to_lin(FALLBACK_LAYER_DB) if parts else 1.0))
+    if not parts:
+        return np.zeros((total_n, 2), dtype=np.float32), {"status": "NO_SOURCE"}
+    bed = _mb.level_ride(np.sum(parts, axis=0).astype(np.float32))
+    target = (float(dialogue_lufs) - FALLBACK_BELOW_DIALOGUE_LU) if dialogue_lufs is not None else FALLBACK_BED_LUFS
+    bed, measured = scale_to_lufs(bed, target)
+    fade_in = min(int(FALLBACK_FADE_IN_S * SR), total_n)
+    bed[:fade_in] *= np.sin(np.linspace(0, math.pi / 2, fade_in))[:, None]
+    tail_start = min(int(content_end * SR), total_n - 1)
+    tail = total_n - tail_start
+    if tail > 0:
+        bed[tail_start:] *= np.cos(np.linspace(0, math.pi / 2, tail))[:, None]
+    gain_db, merged = _mb.window_duck_gain_db(windows, total_n, duck_db=FALLBACK_DUCK_DB)
+    bed = (bed * np.power(10.0, gain_db / 20.0)[:, None]).astype(np.float32)
+    return bed, {"mode": "FALLBACK_BED", "basis": plan.get("basis"), "mood": plan.get("mood"),
+                 "source": (source or {}).get("path"), "layers": layers, "bed_lufs": round(target, 2),
+                 "measured_lufs_before_scaling": measured, "duck_db": FALLBACK_DUCK_DB, "duck_windows": len(merged),
+                 "fade_in_s": FALLBACK_FADE_IN_S, "fade_out": [round(content_end, 3), round(total_s, 3)]}
+
+
 # ----------------------------------------------------------------------------- ducking
 def envelope_db(mono: np.ndarray, *, sr: int = SR, attack_s: float = DUCK_ATTACK_S, release_s: float = DUCK_RELEASE_S,
                 hop_ms: int = 5) -> tuple[np.ndarray, int]:
@@ -628,7 +678,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--report", required=True, type=Path)
     ap.add_argument("--stems-dir", type=Path, help="also write bed.wav / pad.wav / native.wav (provenance)")
-    ap.add_argument("--music-mode", choices=["wall_to_wall", "cues_only"], default="wall_to_wall")
+    ap.add_argument("--music-mode", choices=["wall_to_wall", "cues_only", "fallback_bed"], default="wall_to_wall")
+    ap.add_argument("--music-bed-plan", type=Path,
+                    help="fallback_bed: <EP>_MUSIC_BED_PLAN.json (s7_music_bed.build_plan: bank source / procedural)")
     ap.add_argument("--seed", type=int, default=12)
     ap.add_argument("--no-window-lufs", action="store_true")
     a = ap.parse_args(argv)
@@ -701,6 +753,18 @@ def main(argv: list[str] | None = None) -> int:
                                                 if dialogue_lufs is not None else None),
                             "pad_source_lufs_before_scaling": pad_source_lufs} if level is not None else {}),
                         "median_duck_db_in_speech": round(float(np.median(gain[env_db > -24])), 2) if np.any(env_db > -24) else None}
+    elif a.music_mode == "fallback_bed":
+        if not a.music_bed_plan:
+            raise SystemExit("fallback_bed needs --music-bed-plan")
+        dialogue_lufs = line_levelling.get("target_lufs") if isinstance(line_levelling, dict) else None
+        pad, duck_applied = render_fallback_bed(read_json(a.music_bed_plan), total_n, content_end, windows,
+                                                dialogue_lufs, a.seed)
+        pad_level_dbfs = duck_applied.get("bed_lufs")
+        # one run under the whole film (nalu_qa_defect_checklist.measure_bgm reads the pad regions)
+        pad_regions = [{"start": 0.0, "end": round(total_s, 3), "source_key": "FALLBACK_MUSIC_BED",
+                        "after_cue": None, "before_cue": None}] if duck_applied.get("mode") else []
+        if duck_applied.get("source"):
+            pad_sources = {"FALLBACK_MUSIC_BED": str(duck_applied["source"])}
     else:
         duck_applied = None
         pad_level_dbfs = PAD_LEVEL_DBFS
