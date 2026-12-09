@@ -3302,6 +3302,23 @@ def write_full_h3_compile_anchor(full_anchor_path: Path, full_plan_path: Path, e
         "ANCHOR_PLAN", "ANCHOR_PLAN_H3_COMPILE")), compile_anchor)
 
 
+def chunk_background_people(unit: dict[str, Any], shot_ids: list[str], specs: list[dict[str, Any]],
+                            plate_order: list[str]) -> list[str]:
+    """FACE_CAP_V1: the people of a SCENE_CHUNK unit beyond the 3-face cap (the anchor plan's h3_background_people,
+    same ranking as append_h3_identity_plates); [] for any other unit or on error."""
+    if not isinstance((unit or {}).get("scene_chunk"), dict):
+        return []
+    try:
+        hc = _scene_chunk_module()
+        shots = [{"shot_id": sid, "prompt_spec": spec} for sid, spec in zip(shot_ids, specs) if isinstance(spec, dict)]
+        priority = hc.chunk_face_people(shots, cap=99)
+        ranked = [c for c in priority if c in plate_order] + [c for c in plate_order if c not in priority]
+        keep = set(ranked[:hc.MAX_PEOPLE_PER_CHUNK])
+        return [c for c in plate_order if c not in keep]
+    except Exception:  # noqa: BLE001 -- the unit keeps every plate
+        return []
+
+
 def append_h3_identity_plates(anchor_plan: dict[str, Any], plan: dict[str, Any], editorial: dict[str, Any],
                               *, episode: str) -> list[str]:
     """MiniMax-H3 renders identity, speaker and voice bindings from the unit's own references, so the
@@ -3966,6 +3983,16 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
         offscreen_speaker_ids = offscreen_only_speaker_ids(specs, name2char)
         if offscreen_speaker_ids:
             task["identity_authority_exempt_character_ids"] = sorted(set(never_face_ids) | set(offscreen_speaker_ids))
+        # FACE_CAP_V1 (Mac line L03 E02 VU-001): a SCENE_CHUNK call names at most 3 faces; the anchor plan leaves the
+        # rest as background (no face picture), but this seq=7 C4 pass re-added their headshots -- 8 pictures, six
+        # named faces, and the 1200-character exchange prompt lost its gun throw to make room.  The same ranking
+        # (h3_scene_chunk.chunk_face_people) keeps the faces; the background people are exempt from identity authority.
+        background_ids = chunk_background_people(cu, shot_ids, specs, plate_order)
+        if background_ids:
+            plate_order = [cid for cid in plate_order if cid not in background_ids]
+            task["h3_background_people"] = background_ids
+            task["identity_authority_exempt_character_ids"] = sorted(
+                set(task.get("identity_authority_exempt_character_ids") or []) | set(background_ids))
         unit_states = unit_reference_states(specs)
         props = sorted({str(p.get("prop_id") or name2prop.get(str(p.get("prop")), ""))
                         for spec in specs for p in spec.get("props") or []} - {""})
