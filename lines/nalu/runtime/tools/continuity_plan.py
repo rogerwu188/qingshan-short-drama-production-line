@@ -376,6 +376,17 @@ def _tag_heads(shot: dict[str, Any]) -> set[str]:
     return {str(t).partition(":")[0] for t in shot.get("tags") or []}
 
 
+def _fight_beat_shot(shot: dict[str, Any]) -> bool:
+    """A silent shot whose action is a fight move (ACTION_BEATS_V1 COMBAT words: blows, spells, beast attacks)."""
+    if shot.get("kind") != "silent" or not shot.get("actions"):
+        return False
+    try:
+        import action_beats as _ab  # noqa: PLC0415
+    except Exception:  # noqa: BLE001
+        return False
+    return bool(_ab.is_combat(_clean((shot.get("actions") or [{}])[-1].get("text"))))
+
+
 def ensure_key_moment(shots: list[dict[str, Any]], scene: dict[str, Any], resolve: Callable[[str], str],
                       warnings: list[str]) -> list[dict[str, Any]]:
     """Guarantee the coverage of the scene's ``@关键`` moment on the grouped shots (in place; returns them).
@@ -397,8 +408,20 @@ def ensure_key_moment(shots: list[dict[str, Any]], scene: dict[str, Any], resolv
             i += 1
             continue
         seen = _clean(key.get("seen"))
-        sh.setdefault("key_moment", {"role": "LOOK", "seer": seer})
         nxt = shots[i + 1] if i + 1 < len(shots) else None
+        if _fight_beat_shot(sh) and not (nxt is not None and nxt["kind"] == "silent" and "插入" in _tag_heads(nxt)):
+            # KEY_IN_ACTION_V1 (Mac line L01 E02, 2026-12-09): a @关键 under a silent fight beat (the sword snapping on
+            # the beast's scales) is the beat's own impact -- a POV insert plus a reaction close-up put 7 s of stills
+            # inside the first 10 s of a 40 s action clip.  The seen thing becomes the beat's end state; the fight
+            # goes on (no insert, no reaction shot).  A writer-authored #插入 after it is kept as written.
+            act = (sh.get("actions") or [{}])[-1]
+            if seen and seen not in _clean(act.get("text")):
+                act["text"] = _clean(act.get("text")).rstrip("。；;，, ") + "；" + seen.rstrip("。") + "。"
+            sh["key_moment"] = {"role": "IN_ACTION", "seer": seer, "seen": seen}
+            warnings.append(f"KEY_MOMENT_FOLDED_INTO_ACTION:{scene['num']}")
+            i += 1
+            continue
+        sh.setdefault("key_moment", {"role": "LOOK", "seer": seer})
         if nxt is not None and nxt["kind"] == "silent" and "插入" in _tag_heads(nxt):
             insert = nxt
         else:

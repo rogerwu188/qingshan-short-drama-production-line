@@ -351,7 +351,8 @@ def read_light_yaml(text: str) -> Any:
 
 def yaml_blocks_in_markdown(text: str) -> Any:
     """The first fenced ```yaml (or ```json) block of a markdown file (OUTLINE.md), parsed; None without one."""
-    m = re.search(r"```(?:yaml|yml|json)\s*\n(.*?)\n```", text or "", re.DOTALL)
+    # FENCE_REPAIR_V1: an unclosed fence runs to the end of the file (it used to drop the whole outline silently)
+    m = re.search(r"```(?:yaml|yml|json)\s*\n(.*?)(?:\n```|\Z)", text or "", re.DOTALL)
     return read_light_yaml(m.group(1)) if m else None
 
 

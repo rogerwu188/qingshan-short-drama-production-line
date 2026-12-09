@@ -67,6 +67,17 @@ CODEX = "codex"
 WRITER_MODELS = (MODEL, CODEX)
 EXIT_OK, EXIT_USAGE, EXIT_FALLBACK, EXIT_RUNNING = 0, 2, 10, 11
 FILES = ("SERIES_CARD.yaml", "{ep}_OUTLINE.md", "{ep}_SCREENPLAY.md", "{ep}_CAST_PROPS.yaml")
+
+
+def close_open_fences(text: str) -> tuple[str, bool]:
+    """FENCE_REPAIR_V1 (Mac line L03 E03, 2026-12-09): the writer's OUTLINE came back with its ```yaml fence never
+    closed and the compiler silently ignored the whole outline (no plot events, ENDING_NOT_OPEN).  A markdown file
+    with an odd number of ``` fence lines gets a closing fence at its end.  Returns (text, repaired)."""
+    text = str(text or "")
+    fences = [ln for ln in text.splitlines() if ln.strip().startswith("```")]
+    if len(fences) % 2 == 0:
+        return text, False
+    return text.rstrip("\n") + "\n```\n", True
 CATEGORY = "llm_writer"
 
 #: HopsAPI credits per 1M tokens for claude-opus-5-5 (flex channel; 100 credits = 1 USD).  input / 5 min cache write /
@@ -1161,6 +1172,10 @@ def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None 
         body_text = files.get(name)
         if name == "SERIES_CARD.yaml" and not (body_text or "").strip():
             continue  # unchanged card
+        if name.endswith(".md"):
+            body_text, fixed = close_open_fences(body_text)
+            if fixed:
+                status_note(runtime, f"{ep} 写手 {name} 的 ``` 代码块没有收尾，已自动补上（FENCE_REPAIR_V1）")
         target = scripts / name
         if target.is_file() and name != "SERIES_CARD.yaml":
             keep = target.with_name(target.name + ".pre_opus")
@@ -1552,6 +1567,10 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
         if name == names[3]:
             body_text = fix_source_block(body_text, req.get("info") or {}, files.get(names[1]) or
                                          _read(scripts / names[1]))
+        if name.endswith(".md"):
+            body_text, fixed = close_open_fences(body_text)
+            if fixed:
+                status_note(runtime, f"{ep} 写手改稿 {name} 的 ``` 代码块没有收尾，已自动补上（FENCE_REPAIR_V1）")
         if old:
             keep = target.with_name(target.name + f".pre_opus_revise{tag}")
             if not keep.exists():
