@@ -290,6 +290,48 @@ class SelectiveBgmS6Test(unittest.TestCase):
         finally:
             sys.path.remove(str(NALU_TOOLS))
 
+    def test_retry_after_provider_failure_sends_the_style_variant(self) -> None:
+        # owner 2026-12-09 (BGM_RETRY_STYLE_VARIANT_V1): the one new attempt after a failed task is not the same prompt
+        plan = self.source_plan()
+        gen = plan["generations"][0]
+        tx_dir = (Path(self.tmp.name) / "private" / "SERIES_A" / "E01").resolve()
+        tx_dir.mkdir(parents=True)
+        (tx_dir / f"{gen['source_key']}.json").write_text(json.dumps({
+            "schema": "qingshan.storyclaw_audio_transaction.v1", "state": "TERMINAL_FAILED", "task_id": "t-1",
+            "last_remote_status": "failed", "request": {"prompt_sha256": gen["prompt_sha256"], "instrumental": True},
+        }), encoding="utf-8")
+        sys.path.insert(0, str(NALU_TOOLS))
+        try:
+            bgm = importlib.import_module("nalu_selective_bgm")
+            args = Namespace(episode="E01", contract=self.contract, assembly=self.assembly, grouping=self.grouping,
+                             project=self.project, work=self.work, bgm_transactions_dir=tx_dir, paid=True)
+            done = subprocess.CompletedProcess(args=["provider"], returncode=0, stderr="",
+                                               stdout=json.dumps({"ok": True, "status": "completed"}) + "\n")
+            with mock.patch.object(bgm.subprocess, "run", return_value=done) as run, \
+                    mock.patch.object(bgm, "AUDIO_PROVIDER", Path(__file__)):
+                bgm.cmd_generate(args)
+            sent = run.call_args[0][0][3]
+            self.assertTrue((tx_dir / f"{gen['source_key']}.failed_1.json").is_file())
+            self.assertNotEqual(sent, gen["prompt"])
+            self.assertEqual(sent, bgm.retry_prompt(gen["prompt"]))
+            self.assertIn("no vocals", sent)
+            # a transaction completed on the variant verifies against the same generation
+            self.assertIn(bgm.sha256_text(sent), bgm.prompt_shas(gen))
+        finally:
+            sys.path.remove(str(NALU_TOOLS))
+
+    def test_retry_prompt_is_the_first_clause(self) -> None:
+        sys.path.insert(0, str(NALU_TOOLS))
+        try:
+            bgm = importlib.import_module("nalu_selective_bgm")
+            long = ("restrained traditional Chinese instrumental underscore for a whole ancient Chinese period "
+                    "short-drama episode: low guqin, soft guzheng; no synth, no brass")
+            self.assertEqual(bgm.retry_prompt(long).split(",")[0],
+                             "restrained traditional Chinese instrumental underscore for a whole ancient Chinese "
+                             "period short-drama episode")
+        finally:
+            sys.path.remove(str(NALU_TOOLS))
+
     def test_pipeline_has_no_s7_generation_route(self) -> None:
         source = PIPELINE.read_text(encoding="utf-8")
         s6 = source.index("def s6_selective_bgm_sources")

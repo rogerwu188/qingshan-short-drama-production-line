@@ -961,7 +961,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_selective_bgm.py",
-      "sha256": "388062e5ed421e3d82f17db98476433a8ccf570d812467c9794d7cf2d986646b"
+      "sha256": "44d400d5134613f4a15368daf4691ef54549ef2e408cda51f8eaa8d1ae27c74b"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_series_scope.py",
@@ -9457,7 +9457,7 @@
     },
     {
       "path": "tools/tests/test_nalu_selective_bgm_s6.py",
-      "sha256": "0fed5cc25b734f4b828285f74fecd3b966ea1096185b1349cd2e556b1bcdb5cc"
+      "sha256": "eaed7b3efc59585799f216606f8f2dd24b26933481900458626a325d5f0b538b"
     },
     {
       "path": "tools/tests/test_nalu_self_acknowledging_orders.py",
