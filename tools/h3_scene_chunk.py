@@ -539,6 +539,26 @@ def exchange_beat_seconds(beat: dict[str, Any]) -> float | None:
     return round((base + (1 if position <= extra else 0)) / 10, 1)
 
 
+def _clip_clause(text: str, limit: int) -> str:
+    """``text`` cut to at most ``limit`` characters on a clause boundary (a comma / semicolon), else on a word
+    boundary, never mid-word and never ending on a dangling article / preposition (Mac line L03 E02: the tight
+    exchange setting line ended "with a liquor cabinet besi" and "in the foreground a")."""
+    text = str(text or "").strip()
+    if len(text) <= limit:
+        return text
+    head = text[:limit]
+    cut = max(head.rfind(","), head.rfind(";"))
+    head = head[:cut] if cut >= 12 else head.rsplit(" ", 1)[0]
+    words = head.rstrip(" ,;").split(" ")
+    while len(words) > 2 and words[-1].lower() in _DANGLING_WORDS:
+        words.pop()
+    return " ".join(words).rstrip(" ,;")
+
+
+_DANGLING_WORDS = {"a", "an", "the", "with", "and", "of", "in", "on", "at", "to", "by", "beside", "behind", "its",
+                   "their", "his", "her", "from", "into", "for", "or"}
+
+
 #: at most this many engine-split beats make one exchange (strike / block / bind); a longer line is several
 EXCHANGE_MAX_BEATS = 3
 
@@ -2434,7 +2454,7 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
 
     def compose(motion_text: str, cons: list[str], inj: str, notes: list[str], tight: bool = False) -> str:
         head = _sentence(motion_text.rstrip(".") + (", and " + ", and ".join(cons) if cons else ""))
-        place = setting if not tight else setting.split(":", 1)[0] if ":" in setting else setting[:90]
+        place = setting if not tight else setting.split(":", 1)[0] if ":" in setting else _clip_clause(setting, 90)
         location = f"Setting: {place}" + (f", {light}" if light and not tight else "") + tail
         extras = [_sentence(background_sentence(_labels(unit, plan, background).values()))] if background else []
         body = [head] + ([_sentence(inj)] if inj else []) + [camera] + character_lines(45 if tight else 90) + \
