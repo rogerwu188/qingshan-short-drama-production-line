@@ -667,6 +667,37 @@ def _place_state(ctx: Ctx, row: dict[str, str], where: str) -> dict[str, str]:
     return {"holder": holder, "hand": row.get("hand") or "", "place": "" if holder else (row.get("place") or "")}
 
 
+def _split_beat(shot: dict[str, Any]) -> dict[str, Any]:
+    beat = ((shot.get("prompt_spec") or {}).get("action") or {}).get("action_beat")
+    return beat if isinstance(beat, dict) and beat.get("source") == "engine_split" else {}
+
+
+def _land_props_from_earlier_beats(ctx: Ctx, pairs: list[tuple[dict[str, Any], dict[str, Any]]], index: int,
+                                   props: dict[str, dict[str, str]], sid: str, num: Any, warnings: list[str]) -> None:
+    """SPLIT_BEAT_PROP_STATE (Mac line L03 E03 VU-002): one screenplay line split into beats carries its 物= only on
+    its last beat, so a later beat started from the line's START (「knife_1在Graziana.腰带」 on the flinch beat
+    right after 「刀钉进他手边的门框」) and an own keyframe drawn there put the thrown knife back on the belt.  A
+    beat k > 1 starts with every 物= place the line's earlier beats already named (the prop landed there)."""
+    beat = _split_beat(pairs[index][1])
+    if not beat or int(beat.get("index") or 0) <= 1:
+        return
+    line_no = beat.get("line_no")
+    same = [i for i, (_sh, sh2) in enumerate(pairs) if _split_beat(sh2).get("line_no") == line_no]
+    earlier = " ".join(_clean(a.get("text")) for i in same if i < index for a in pairs[i][0].get("actions") or [])
+    flow = next((dict(pairs[i][0].get("flow") or {}) for i in same if (pairs[i][0].get("flow") or {}).get("props")), {})
+    if not earlier or not flow:
+        return
+    for row in parse_prop_states(flow.get("props", "")):
+        pid = ctx.prop_id(row["name"])
+        state = _place_state(ctx, row, num) if pid else {}
+        place = state.get("place") or ""
+        if not pid or state.get("holder") or not place or (props.get(pid) or {}).get("place") == place:
+            continue
+        if place in earlier or (len(place) > 2 and place[-2:] in earlier):
+            props[pid] = state
+            warnings.append(f"PROP_LANDED_IN_EARLIER_BEAT:{sid}:{row['name']}@{place}")
+
+
 def _english(ctx: Ctx, field: str, zh: str, where: str) -> str:
     zh = _clean(zh)
     return ctx.translate(field, zh, where) if zh else ""
@@ -871,6 +902,7 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                                   "hand": HAND_ZH.get(hand_raw, ""),
                                   "place": "" if owner in on_stage else (set_zh.get("案上") or "")}
         fix_hands(ctx, props, set(), sid, warnings)
+        _land_props_from_earlier_beats(ctx, pairs, index, props, sid, num, warnings)
         start_props = {pid: dict(state) for pid, state in props.items()}
         gone_names = [ctx.name(c) for c in gone if ctx.name(c)]
         live_places = {p for p in scene_places if not GROUND.fullmatch(p) and not any(p.startswith(n) for n in gone_names)}

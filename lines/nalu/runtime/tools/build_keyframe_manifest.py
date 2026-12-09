@@ -1616,6 +1616,9 @@ def apply_redo_revision(prompt: str, revision: dict[str, Any] | None) -> str:
     return _rev.revise(prompt, corrections, head=_rev.HEAD_ZH)["text"]
 
 
+_CARRIED_CLAUSE = re.compile(r"承上一拍(?:动作)?[：:][^。]*")
+
+
 def keyframe_action_kind_line(inputs: Any, shot_id: str, spec: dict[str, Any], entry_state: str) -> str:
     """ACTION_KINDS_V1 (Mac line L03 E01, owner 2026-12-08: the gun / thrown-knife moments played as static
     tableaux): the entry pose of the beat's kind, the injury per the series content_intensity, and the pre-impact
@@ -1624,7 +1627,10 @@ def keyframe_action_kind_line(inputs: Any, shot_id: str, spec: dict[str, Any], e
         action = spec.get("action") if isinstance(spec.get("action"), dict) else {}
         listener = action.get("listener_reaction")
         listener = " ".join(str(v) for v in listener.values()) if isinstance(listener, dict) else str(listener or "")
-        texts = (str(action.get("primary_action") or ""), entry_state, listener)
+        # the carried 「承上一拍：…」 clause is the PREVIOUS beat's move, done before this frame: it never sets this
+        # beat's pose (Mac line L03 E03 S01-03: Crusher's flinch drawn as a knife-throw wind-up)
+        own_entry = _CARRIED_CLAUSE.sub("", str(entry_state or ""))
+        texts = (str(action.get("primary_action") or ""), own_entry, listener)
         fight = isinstance(action.get("action_beat"), dict) and not str(spec.get("dialogue") or "").strip()
         # a fall / a wound is the shot's RESULT unless the entry itself is already that moment
         kinds = [k for k in _action_kinds.classify(*texts, fight=fight)
