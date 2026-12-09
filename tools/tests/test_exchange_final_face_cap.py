@@ -55,5 +55,14 @@ class LocationWordingTest(unittest.TestCase):
         self.assertIn("without its people", src)
 
 
+class MotionKeptTest(unittest.TestCase):
+    def test_shortening_order_drops_location_words_and_background_before_motion(self):
+        from tools import h3_scene_chunk as hc
+        src = Path(hc.__file__).read_text(encoding="utf-8")
+        tighter = src.index("tight=True, tighter=True)")
+        clip = src.index("the motion keeps its first clauses")
+        self.assertLess(tighter, clip)
+
+
 if __name__ == "__main__":
     unittest.main()

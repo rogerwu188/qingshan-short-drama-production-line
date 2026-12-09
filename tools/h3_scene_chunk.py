@@ -2493,11 +2493,17 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
         if location_picture else "") + "."
     redo = [s for s in (_redo_sentences(unit) or []) if s]
 
-    def compose(motion_text: str, cons: list[str], inj: str, notes: list[str], tight: bool = False) -> str:
+    short_tail = ", the same place and light as <Picture 1>" + (
+        f", the room of <Picture {location_picture}>" if location_picture else "") + "."
+
+    def compose(motion_text: str, cons: list[str], inj: str, notes: list[str], tight: bool = False,
+                tighter: bool = False) -> str:
         head = _sentence(motion_text.rstrip(".") + (", and " + ", and ".join(cons) if cons else ""))
         place = setting if not tight else setting.split(":", 1)[0] if ":" in setting else _clip_clause(setting, 90)
-        location = f"Setting: {place}" + (f", {light}" if light and not tight else "") + tail
-        extras = [_sentence(background_sentence(_labels(unit, plan, background).values()))] if background else []
+        location = f"Setting: {place}" + (f", {light}" if light and not tight else "") + (short_tail if tighter
+                                                                                           else tail)
+        extras = [_sentence(background_sentence(_labels(unit, plan, background).values()))] \
+            if background and not tighter else []
         body = [head] + ([_sentence(inj)] if inj else []) + [camera] + character_lines(45 if tight else 90) + \
             extras + [location] + [_sentence(n) for n in notes] + [EXCHANGE_SOUND]
         return "\n".join(b for b in body if b)
@@ -2511,15 +2517,21 @@ def render_exchange(unit: dict[str, Any], plan: dict[str, Any], english: dict[st
         text = compose(motion, consequence[:1], "", redo)
     if len(text) > EXCHANGE_PROMPT_MAX:
         text = compose(motion, consequence[:1], "", redo, tight=True)
+    # Mac line L03 E02 VU-001: the written motion is the unit's story event (Crusher's gun throw) -- the location
+    # reference wording, the background sentence and the generic consequence go before any motion clause does
+    if len(text) > EXCHANGE_PROMPT_MAX:
+        text = compose(motion, consequence[:1], "", redo, tight=True, tighter=True)
+    if len(text) > EXCHANGE_PROMPT_MAX:
+        text = compose(motion, [], "", redo, tight=True, tighter=True)
     clipped = motion
     if len(text) > EXCHANGE_PROMPT_MAX:  # the motion keeps its first clauses (the move and its contact)
         room = EXCHANGE_PROMPT_MAX - (len(text) - len(motion)) - 1
         clipped = motion[:max(80, room)]
         cut = max(clipped.rfind(";"), clipped.rfind(", and "))
         clipped = clipped[:cut] if cut > 40 else clipped.rsplit(" ", 1)[0]
-        text = compose(clipped, consequence[:1], "", redo, tight=True)
+        text = compose(clipped, [], "", redo, tight=True, tighter=True)
     if len(text) > EXCHANGE_PROMPT_MAX:
-        text = compose(clipped, consequence[:1], "", [], tight=True)
+        text = compose(clipped, [], "", [], tight=True, tighter=True)
     receipt = coverage(text, [], 1, 0)
     if len(text) > EXCHANGE_PROMPT_MAX:
         receipt = {**receipt, "status": "FAIL", "failures": receipt["failures"] + [f"EXCHANGE_PROMPT_OVER:{len(text)}"]}
