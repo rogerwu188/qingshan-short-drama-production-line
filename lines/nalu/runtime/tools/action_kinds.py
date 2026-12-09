@@ -59,7 +59,7 @@ PATTERNS: dict[str, re.Pattern[str]] = {
     "blade": re.compile(
         r"(?:刀|剑|匕首|刃|斧)[^，。；]{0,8}(?:砍|劈|刺|划|挑|斩|捅|割|抹|拉|削|架|格|撞|穿|钉|插)|"
         r"(?:砍|劈|刺|划|挑|斩|捅|割|削)[^，。；]{0,4}(?:向|进|中|开|断|在|过)|拔剑|"
-        r"(?:剑|刀)尖[^，。；]{0,6}(?:压|刺|点|捅|扎|戳)进|(?:劈|砍|斩|刺|捅)(?:下|出|来|去)|"
+        r"(?:剑|刀)尖[^，。；]{0,6}(?:压|刺|点|捅|扎|戳)进|沉腕一绞|(?<![扭])一绞|绞断|绞住|(?:劈|砍|斩|刺|捅)(?:下|出|来|去)|"
         r"(?:剑|刀)(?:刃|脊|锋|身)[^，。；]{0,6}(?:撞|擦|贴|压|格|架|砍|劈|划|抵)|"
         r"(?:扇|杖|棍|枪杆)[^，。；]{0,6}(?:抵上|抵住|顶住|架住|格开|格住|挡住|压住|撞上)|(?:扇骨|扇柄|扇面)[^，。；]{0,6}(?:架|格|压|挡|撞|抵)|(?:剑|刀)身[^，。；]{0,6}断|长鞭|鞭梢|鞭子?[^，。；]{0,6}(?:抽|缠|卷|甩)|抽剑|拔刀|抽刀|出刀|出剑|刀光|剑光|"
         r"\b(?:slash(?:es|ed)?|stabs?|stabbed|slices?|sliced|cuts? (?:into|across)|thrusts?|parr(?:y|ies|ied)|"
@@ -201,13 +201,32 @@ def _clean(value: Any) -> str:
 _WRAPS = re.compile(r"缠住|缠上|缠着|绕住|\b(?:wraps?|wrapped|coils? around|entangles?)\b", _I)
 
 
+#: a hand-held object knocked / flung away (subject = the object): 扇被震飞, 剑被击飞, 刀脱手飞出 ...
+OBJECT_KNOCK = re.compile(
+    r"(?:扇|剑|刀|枪|伞|杯|瓶|箱|面具|鬼面|鞭|弓|笛|簪|盾|匕首|兵器|武器)[^，。；人他她]{0,4}被[^，。；]{0,4}"
+    r"(?:震|击|打|撞|挑|扫|磕|崩|绞)(?:飞|开|落)[^，。；]{0,12}|"
+    r"\b(?:fan|sword|blade|knife|gun|pistol|mask|whip|weapon)s? (?:is |was )?(?:knocked|flung|sent) (?:flying|away|loose)\b",
+    re.I)
+#: what can be behind a shockwave: a spell / energy source, a roar or blast, a formation, a beast
+SHOCK_SOURCE = re.compile(
+    r"声波|音波|气浪|冲击波|啸|咆哮|龙卷|旋风|飓风|狂风|威压|灵压|灵力|真气|内力|掌风|剑气|法|咒|阵|光|雷|火|魔物|巨兽|妖|"
+    r"\b(?:shockwave|shock wave|sonic|tornado|whirlwind|blast|roar|spell|magic|energy|qi|beast|monster|creature)\b",
+    re.I)
+
+
 def classify(*texts: Any, fight: bool = False) -> list[str]:
     """The kinds of one beat, in :data:`KINDS` order (a thrown blade is ``thrown`` only).  ``fight``: the shot is a
     fight beat (ACTION_BEATS_V1), where a grip or shove is hand-to-hand too."""
     blob = " ".join(_clean(t) for t in texts if t)
     if not blob:
         return []
-    kinds = [k for k in KINDS if PATTERNS[k].search(blob) or (k == "hand" and fight and GRIP.search(blob))]
+    # an OBJECT knocked away (「玉骨扇被震飞出她的右手」) is a disarm, not a shockwave and not a body's fall: those two
+    # kinds read the text with such clauses taken out (Mac line L02 E04 VU-010 got "a ring of wind ... throwing them")
+    bodyless = OBJECT_KNOCK.sub("", blob)
+    kinds = [k for k in KINDS if PATTERNS[k].search(bodyless if k in ("shockwave", "fall") else blob)
+             or (k == "hand" and fight and GRIP.search(blob))]
+    if "shockwave" in kinds and not SHOCK_SOURCE.search(bodyless):
+        kinds.remove("shockwave")  # a bare 震飞 / 震退 needs a spell, a roar, a blast or a beast behind it
     if "thrown" in kinds and _WRAPS.search(blob):  # a whip / silk line that wraps its target is not a throw
         kinds = [("blade" if k == "thrown" else k) for k in kinds if k != "blade" or "thrown" not in kinds]
         kinds = list(dict.fromkeys(kinds))
