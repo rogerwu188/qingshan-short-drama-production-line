@@ -198,3 +198,25 @@ class L02BladeContact(unittest.TestCase):
         self.assertEqual(c("苏长今一脚蹬在陆惊野胸口，两人分开，苏长今后背撞上墙根红木柱"), ["hand", "fall"])
         self.assertEqual(c("苏长今扇柄一旋，银丝从扇骨里甩出缠住剑身往外扯"), ["blade"])  # a wrapping lash, not a throw
         self.assertEqual(c("她甩出飞刀"), ["thrown"])
+
+
+class WornPropAndVerbs(unittest.TestCase):
+    """Mac line L02 E04 (2026-12-09): a worn mask no shot names failed S1 (empty acquired shot id); 敲在 / 缠住 /
+    绞得脱手 / 跃上 were not fight moves."""
+
+    def test_unnamed_prop_is_acquired_in_its_owners_first_shot(self) -> None:
+        import copy  # noqa: PLC0415
+        from tools.tests import test_continuity_plan as tcp  # noqa: PLC0415
+        import screenplay_compile as spc  # noqa: PLC0415
+        cast_props = copy.deepcopy(tcp.CAST_PROPS)
+        cast_props["props"].append({"id": "PROP-MASK", "name": "鬼面", "owner": "CHAR-C", "hand": "陈七.脸",
+                                    "description": "银黑鬼面", "description_en": "a silver-black ghost mask"})
+        out = spc.compile_screenplay(spc.parse(tcp.SCRIPT), cast_props, {}, {}, episode="E99", en_fallback=True)
+        rows = [c for c in out["contract"]["props"]["reference_cards"] if c.get("entity_id") == "PROP-MASK"]
+        acquired = [r["acquired"]["shot_id"] for r in rows]
+        self.assertTrue(acquired and all(acquired), acquired)
+        self.assertTrue(acquired[0].startswith("E99-S02"))  # 陈七 first appears in S02
+
+    def test_combat_verbs(self) -> None:
+        for text in ("扇骨敲在他腕上", "银丝缠住剑身", "剑被绞得脱手", "她跃上墙头"):
+            self.assertTrue(ab.is_combat(text), text)
