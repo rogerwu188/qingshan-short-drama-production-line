@@ -4968,14 +4968,7 @@ def s4_host_voice_one(ctx: "Ctx", p: Any, task: dict[str, Any], host: dict[str, 
     step = {"name": f"s4_host_voice_{entity}", "exit_code": 0, "paid": False,
             "note": f"ROAN host voice clip (consent {host.get('consent_id')}), 0 credits"}
     try:
-        if not os.environ.get("HOPSAPI_API_KEY"):
-            try:
-                import fleet_sync  # noqa: PLC0415
-                key = fleet_sync.hopsapi_key(ENGINE, RUNTIME)
-                if key:
-                    os.environ["HOPSAPI_API_KEY"] = key
-            except Exception:  # noqa: BLE001
-                pass
+        _load_fleet_hopsapi_key()
         import hopsapi_video_client as _hv  # noqa: PLC0415
         data = wav.read_bytes()
         up = _hv.upload_bytes(data, file_name=f"host_voice_{sha256_text(str(entity))[:10]}.wav",
@@ -7170,10 +7163,21 @@ def s5_location_stills_first(ctx: Ctx) -> dict[str, Any]:
 
 
 def _load_fleet_hopsapi_key() -> None:
-    """HOPSAPI_API_KEY from the fleet key store when the environment has none (as the S4 host-voice upload does)."""
+    """HOPSAPI_API_KEY from the fleet key store when the environment has none (as the S4 host-voice upload does).
+
+    PROMPT_BATCH_STILL_STALE (Mac lines L03 E03 / L02 E04, 2026-12-09): fleet_sync lives in
+    skills/nalu-claude-code/scripts, which is not on this process's import path, so the import failed silently.  The
+    unpaid prompt-batch run (prompt_batch_prepare.sh, no key in its shell) then resolved the image provider as giggle,
+    set LOCATION_STILL_FIRST to 0 and worded every keyframe's scene slot as the topology plate; the paid run (key
+    exported by paid_stage.sh) made the still, re-worded all of them, and the whole reviewed batch went stale
+    (WHOLE_BATCH_PROMPT_QA_REQUIRED:MISSING_OR_STALE_ARTIFACT x11) -- one paid Codex re-review round per episode.
+    The key is resolved exactly as paid_stage.sh does, so both runs word the same bytes.  Never printed."""
     if os.environ.get("HOPSAPI_API_KEY"):
         return
     try:
+        scripts = str(ENGINE / "skills" / "nalu-claude-code" / "scripts")
+        if scripts not in sys.path:
+            sys.path.append(scripts)
         import fleet_sync  # noqa: PLC0415
         key = fleet_sync.hopsapi_key(ENGINE, RUNTIME)
         if key:
@@ -14844,6 +14848,19 @@ def s7_craft_metrics(ctx: Any, res: Any, release_timeline: Any, windows: Any) ->
     return step
 
 
+def s7_audience_order_needed(gate_result: dict[str, Any], failing: list[str], candidate: Path,
+                             final_sha: str | None) -> dict[str, Any]:
+    """S7_GATE_ORDERS_NEEDED (Mac lines L02 E04 / L03 E03, 2026-12-09): the §5 FINAL-CUT-AUDIENCE-DETECTORS order in
+    the engine's own detector names (CLAUDE_CODE_PRODUCTION §5 media shape), for the heartbeat -- L02 E04 recorded it
+    twice by hand with the wrong names.  ``acceptable`` only when every failure is a detector's measured FAIL: a
+    missing / stale / unreadable detector report is an evidence problem and still wakes the producer."""
+    measured = bool(failing) and bool(gate_result.get("failures")) and all(
+        re.match(r"^[A-Za-z0-9_]+:FAIL(?::|$)", str(f)) for f in gate_result.get("failures") or [])
+    return {"gate_id": "FINAL-CUT-AUDIENCE-DETECTORS", "detectors": list(failing),
+            "media": list(dict.fromkeys([f"loudness={candidate}"] + [f"{d}={candidate}" for d in failing])),
+            "media_sha256": final_sha, "acceptable": measured}
+
+
 def s7_camera_motion_gate(ctx: Ctx, res: StageResult) -> dict[str, Any] | None:
     """FINAL-CUT-CAMERA-MOTION: measure the clips that actually made the candidate and apply Roger's targets.
 
@@ -14912,6 +14929,15 @@ def s7_camera_motion_gate(ctx: Ctx, res: StageResult) -> dict[str, Any] | None:
                                  media_sha256=final_sha, media_item_id="camera_motion",
                                  expected_issuer=ctx.authority.get("line_owner_id") or "", engine_root=ENGINE)
     if order is None:
+        # S7_GATE_ORDERS_NEEDED (Mac lines L02 E04 / L03 E03, 2026-12-09): the exact §5 default-terms order this FAIL
+        # needs, so the heartbeat records it instead of waking Codex (L02 E04 spent ~8 cr on these S7 orders, two
+        # of them re-recorded with the wrong detector names / media key).  A metrics gap is not a quality FAIL.
+        step["order_needed"] = {"gate_id": "FINAL-CUT-CAMERA-MOTION", "detectors": list(failing),
+                                # record_supervisor_order binds each detector's "<item>:" prefix to a --media item
+                                "media": list(dict.fromkeys([f"camera_motion={p.final_candidate}"] + [
+                                    f"{str(d).split(':', 1)[0]}={p.final_candidate}" for d in failing])),
+                                "media_sha256": final_sha,
+                                "acceptable": "CAMERA_METRICS_UNAVAILABLE" not in failing}
         return step
     record = _rga.acceptance_record(order, episode=ctx.episode, gate_id="FINAL-CUT-CAMERA-MOTION", failing=failing,
                                     media_sha256=final_sha, media_item_id="camera_motion", gate_result_path=str(gate_json))
@@ -15542,6 +15568,10 @@ def s7_default_release_acceptance(ctx: Ctx, final_qa: dict[str, Any], review_rej
                                  expected_issuer=issuer, engine_root=ENGINE) if issuer else None
     if order is None:
         return {"status": BLOCKED, "failing": failing, "final_candidate_sha256": sha,
+                # S7_GATE_ORDERS_NEEDED (2026-12-09): the exact order, for the heartbeat (evidence gaps returned above)
+                "order_needed": {"gate_id": FINAL_RELEASE_GATE_ID, "detectors": list(failing),
+                                 "media": [f"{FINAL_RELEASE_MEDIA_ITEM}={ctx.p.final_candidate}"],
+                                 "media_sha256": sha, "acceptable": True},
                 "blockers": ["FINAL_RELEASE_DEFAULT_ACCEPTANCE_ORDER_REQUIRED:" + ",".join(failing)],
                 "how": ("record one §5 default-terms order: record_supervisor_order.py --kind GATE_FAIL_ACCEPTANCE "
                         f"--gate-id {FINAL_RELEASE_GATE_ID} --episode {ctx.episode} "
@@ -18294,6 +18324,8 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
         steps.append(camera_step)
         if camera_step["exit_code"] != 0 and not camera_step.get("accepted_by_line_owner_order"):
             deferred_s7_blockers.append("FINAL_CUT_CAMERA_MOTION_FAIL:" + ",".join(camera_step.get("failing") or []))
+            if camera_step.get("order_needed"):
+                res.details.setdefault("s7_gate_orders_needed", []).append(camera_step["order_needed"])
             ctx.say("   !! FINAL-CUT-CAMERA-MOTION FAIL without an order; running the audience detectors before "
                     "stopping so both orders can be recorded in one pass")
 
@@ -18360,6 +18392,8 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
             evidence={"gate": "FINAL-CUT-AUDIENCE-DETECTORS"}, detector_report=str(detector_report),
             accepted_order_seq=(order or {}).get("seq"))
         if order is None:
+            res.details.setdefault("s7_gate_orders_needed", []).append(
+                s7_audience_order_needed(gate_result, failing, p.final_candidate, final_sha))
             res.steps.extend(steps)
             res.blockers = deferred_s7_blockers + [
                 "FINAL_CUT_AUDIENCE_DETECTORS_FAIL:" + str(gate_step.get("stdout_tail") or "")[-400:]]

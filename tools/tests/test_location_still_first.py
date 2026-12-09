@@ -163,6 +163,44 @@ class ReviewedBytesAreSubmittedBytes(unittest.TestCase):
         self.assertNotEqual(transport["authority_prompt_token"], other["authority_prompt_token"])
 
 
+class UnpaidRunResolvesTheFleetKey(unittest.TestCase):
+    """PROMPT_BATCH_STILL_STALE (Mac lines L03 E03 / L02 E04, 2026-12-09): the unpaid prompt-batch run had no
+    HOPSAPI_API_KEY in its shell and its fleet-key fallback could not import fleet_sync, so it resolved giggle, worded
+    the scene slot as the topology plate, and the paid run's still staled the whole reviewed batch (one Codex round)."""
+
+    def test_fleet_key_is_loaded_from_the_engine_env_without_the_scripts_dir_on_the_path(self):
+        import nalu_pipeline as npl  # noqa: PLC0415
+        scripts = str(_ROOT / "skills" / "nalu-claude-code" / "scripts")
+        with tempfile.TemporaryDirectory() as tmp:
+            engine = Path(tmp) / "engine"
+            engine.mkdir()
+            (engine / ".env").write_text("HOPSAPI_API_KEY=sk-test-fleet\n", encoding="utf-8")
+            (engine / "skills" / "nalu-claude-code").mkdir(parents=True)
+            (engine / "skills" / "nalu-claude-code" / "scripts").symlink_to(scripts)
+            saved_path, saved_mod = list(sys.path), sys.modules.pop("fleet_sync", None)
+            sys.path[:] = [x for x in sys.path if x != scripts]
+            try:
+                env = {k: v for k, v in os.environ.items() if k != "HOPSAPI_API_KEY"}
+                with mock.patch.dict(os.environ, env, clear=True), \
+                        mock.patch.object(npl, "ENGINE", engine), mock.patch.object(npl, "RUNTIME", Path(tmp) / "rt"):
+                    npl._load_fleet_hopsapi_key()
+                    self.assertEqual(os.environ.get("HOPSAPI_API_KEY"), "sk-test-fleet")
+                    # the unpaid run now resolves the provider the paid run will use
+                    with mock.patch.object(npl, "CONFIG_PATH", Path(tmp) / "no_qingshan.json"):
+                        self.assertEqual(npl.image_provider_info()["provider"], "hopsapi")
+            finally:
+                sys.path[:] = saved_path
+                sys.modules.pop("fleet_sync", None)
+                if saved_mod is not None:
+                    sys.modules["fleet_sync"] = saved_mod
+
+    def test_an_existing_key_is_kept(self):
+        import nalu_pipeline as npl  # noqa: PLC0415
+        with mock.patch.dict(os.environ, {"HOPSAPI_API_KEY": "sk-already"}):
+            npl._load_fleet_hopsapi_key()
+            self.assertEqual(os.environ["HOPSAPI_API_KEY"], "sk-already")
+
+
 class CrowdedExchangeKeyframe(unittest.TestCase):
     def test_six_people_keyframe_frames_the_pair(self):
         ed = editorial()
