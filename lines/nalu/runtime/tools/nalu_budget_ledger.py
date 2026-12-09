@@ -195,7 +195,8 @@ AUDIO_CHARGED_STATES = {"TERMINAL_COMPLETED", "COMPLETED", "TASK_ID_BOUND_QUERY_
                         "TASK_ID_BOUND_COMPLETED_DOWNLOAD_PENDING", "SUBMITTED_TASK_ID_BOUND"}
 #: a POST may have happened with no task id bound: spend unknowable, the check fails closed
 AUDIO_UNRESOLVED_STATES = {"INTENT_RECORDED", "RESPONSE_LOST", "RESPONSE_LOST_PENDING_LEDGER_RECONCILIATION"}
-AUDIO_TERMINAL_FAILED_STATES = {"TERMINAL_FAILED", "PROVIDER_FAILED"}
+#: PROVIDER_REJECTED_NOT_CHARGED: an explicit provider error envelope, no task, nothing charged (storyclaw_audio_provider)
+AUDIO_TERMINAL_FAILED_STATES = {"TERMINAL_FAILED", "PROVIDER_FAILED", "PROVIDER_REJECTED_NOT_CHARGED"}
 #: an unbound speech request written off by tools/storyclaw_audio_provider.settle_unbound_speech
 #: (line-owner ruling A): no task id will ever exist, its unit price is spent for good.
 AUDIO_WRITTEN_OFF_STATE = "WRITTEN_OFF_UNBOUND_COUNTED_AS_SPENT"
@@ -803,6 +804,8 @@ def scan_non_video_spend(
                              "credits": number(BGM_PROVISIONAL_CREDITS_PER_TASK),
                              "statement_status": "WRITTEN_OFF_UNBOUND_UNIT_PRICE", "isolation": None})
             continue
+        if not bgm_task and state == "PROVIDER_REJECTED_NOT_CHARGED":
+            continue  # an explicit provider error envelope: no task was created, nothing was charged
         if state in BGM_PROVISIONAL_STATES or (bgm_task and state in BGM_TERMINAL_FAILED_STATES):
             # a bound task the provider reported failed is terminal, not unknown (Mac line L02 E02 2026-12-08:
             # one failed music task locked every paid stage with BGM_UNRESOLVED_TRANSACTIONS): its per-task price

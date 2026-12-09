@@ -917,7 +917,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_budget_ledger.py",
-      "sha256": "0d44991eb756906e1a3eec4c29c92c835f7856834cf65bc778db566a79c9df63"
+      "sha256": "4c62458a3dceca70e0414b1ceb44c4fd8887781685a341987f2c2f3eb536bce9"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_craft_standard.py",
@@ -7125,7 +7125,7 @@
     },
     {
       "path": "tools/storyclaw_audio_provider.py",
-      "sha256": "09fe933ed96c3800f0e587b8fe42d4d37ee45b70093804762b34bf85f2f6216c"
+      "sha256": "f09ce43b373277f6178136ef2d788e1088d9ca7c4bf2006a58de3fefcce36857"
     },
     {
       "path": "tools/storyclaw_bridge_config.py",
@@ -10369,7 +10369,7 @@
     },
     {
       "path": "tools/tests/test_storyclaw_audio_provider.py",
-      "sha256": "1982a1434baa955e37c3c6d7bcfef5c257cde5d348604e3fc074eda2a50b830a"
+      "sha256": "ca0f77e9dc28a096eea4c699af767aec779d850601294e02312bb2d34678c54f"
     },
     {
       "path": "tools/tests/test_storyclaw_bootstrap.py",

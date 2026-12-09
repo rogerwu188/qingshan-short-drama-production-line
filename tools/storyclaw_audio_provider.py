@@ -357,6 +357,38 @@ def list_speech_voices() -> dict[str, Any]:
     }
 
 
+#: an audio POST the provider answered with an explicit error envelope and no task: not charged, retry allowed
+REJECTED_STATE = "PROVIDER_REJECTED_NOT_CHARGED"
+REJECTED_SUFFIX = ".rejected"
+_SUCCESS_CODES = {0, 200}
+
+
+def provider_rejection(response: Any) -> dict[str, Any] | None:
+    """{code, message} when ``response`` is an explicit provider error envelope (a non-success ``code`` with a
+    message, no task), else None.  Only the provider's own code and message are kept (no secrets in them)."""
+    if not isinstance(response, dict) or _provider_data(response).get("task_id"):
+        return None
+    code = response.get("code")
+    try:
+        number = int(code)
+    except (TypeError, ValueError):
+        return None
+    message = str(response.get("msg") or response.get("message") or "").strip()
+    if number in _SUCCESS_CODES or not message:
+        return None
+    return {"code": number, "message": message[:200]}
+
+
+def _archive_rejected(path: Path) -> Path:
+    """Move a rejected (uncharged) transaction aside so the live path can take a fresh submission."""
+    n = 1
+    while path.with_name(f"{path.stem}{REJECTED_SUFFIX}_{n}.json").exists():
+        n += 1
+    target = path.with_name(f"{path.stem}{REJECTED_SUFFIX}_{n}.json")
+    os.replace(path, target)
+    return target
+
+
 def _provider_data(response: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(response, dict):
         return {}
@@ -751,6 +783,8 @@ def generate_audio(
     paid_authority = _paid_authority_from_env()
 
     with _transaction_lock(transaction_path):
+        if transaction_path.exists() and _read_transaction(transaction_path).get("state") == REJECTED_STATE:
+            _archive_rejected(transaction_path)  # not charged: the new submission gets a fresh record
         if transaction_path.exists():
             persisted = _read_transaction(transaction_path)
             if persisted.get("request_fingerprint_sha256") != fingerprint:
@@ -797,6 +831,27 @@ def generate_audio(
                     "provider POST response was lost; transaction quarantined with no automatic retry"
                 ) from exc
             task_id = _provider_data(response).get("task_id")
+            rejection = provider_rejection(response)
+            if (not isinstance(task_id, str) or not task_id) and rejection:
+                # an explicit error envelope ({"code": 1201, "msg": "insufficient balance"}) creates no task and
+                # charges nothing (Mac line L01 E02 2026-12-09: two speech POSTs quarantined as RESPONSE_LOST
+                # and written off while the account had no balance): record why, never count it as spent, and
+                # let the next paid run submit again once the cause is fixed
+                transaction_record.update(
+                    {
+                        "state": REJECTED_STATE,
+                        "rejected_at": _utc_now(),
+                        "provider_code": rejection["code"],
+                        "provider_message": rejection["message"],
+                        "provider_response_sha256": _canonical_sha256(response),
+                        "charged_credits": 0,
+                    }
+                )
+                _atomic_json(transaction_path, transaction_record)
+                raise AudioProviderError(
+                    f"provider rejected the request (code {rejection['code']}: {rejection['message']}); "
+                    "no task, not charged; a later paid run may submit again"
+                )
             if not isinstance(task_id, str) or not task_id:
                 transaction_record.update(
                     {

@@ -196,6 +196,36 @@ class StoryClawAudioProviderTest(unittest.TestCase):
                     )
                 self.assertEqual(post.call_count, 1)
 
+    def test_explicit_rejection_is_not_charged_and_may_submit_again(self):
+        # Mac line L01 E02 2026-12-09: {"code": 1201, "msg": "insufficient balance"} was quarantined as RESPONSE_LOST
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            transaction = root / "speech.json"
+            with patch.dict(os.environ, self._paid_env(), clear=True), patch.object(
+                MODULE, "_api_post", return_value={"code": 1201, "msg": "insufficient balance", "uuid": "x"}
+            ) as post:
+                with self.assertRaisesRegex(MODULE.AudioProviderError, "not charged"):
+                    MODULE.generate_speech("测试对白", root / "audio", voice_id="voice-1", emotion="angry",
+                                           transaction=transaction, paid=True)
+                persisted = json.loads(transaction.read_text(encoding="utf-8"))
+                self.assertEqual(persisted["state"], MODULE.REJECTED_STATE)
+                self.assertEqual(persisted["provider_code"], 1201)
+                self.assertEqual(persisted["provider_message"], "insufficient balance")
+                self.assertEqual(persisted["charged_credits"], 0)
+                # the next paid run submits again (no DuplicateSubmissionBlocked), the rejected record archived
+                with self.assertRaisesRegex(MODULE.AudioProviderError, "not charged"):
+                    MODULE.generate_speech("测试对白", root / "audio", voice_id="voice-1", emotion="angry",
+                                           transaction=transaction, paid=True)
+                self.assertEqual(post.call_count, 2)
+                self.assertTrue((root / "speech.rejected_1.json").is_file())
+
+    def test_missing_task_id_without_error_envelope_stays_quarantined(self):
+        self.assertIsNone(MODULE.provider_rejection({"code": 0, "msg": "ok", "data": {}}))
+        self.assertIsNone(MODULE.provider_rejection({"data": {}}))
+        self.assertIsNone(MODULE.provider_rejection({"code": 500}))
+        self.assertEqual(MODULE.provider_rejection({"code": "1201", "msg": "insufficient balance"}),
+                         {"code": 1201, "message": "insufficient balance"})
+
     def test_bound_task_resumes_query_without_second_post(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -488,3 +518,16 @@ class StoryClawAudioProviderTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RejectedAudioLedgerTest(unittest.TestCase):
+    def test_rejected_speech_is_neither_spent_nor_unresolved(self):
+        sys.path.insert(0, str(ROOT / "lines/nalu/runtime/tools"))
+        import nalu_budget_ledger as ledger  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Path(tmp)
+            (store / "a.json").write_text(json.dumps({"state": MODULE.REJECTED_STATE, "capability": "x",
+                                                      "provider_code": 1201}), encoding="utf-8")
+            result = ledger.scan_audio_spend([store], statement_net={}, attempt_credits={})
+            self.assertEqual(result["unresolved_transactions"], [])
+            self.assertEqual(result["task_count"], 0)
