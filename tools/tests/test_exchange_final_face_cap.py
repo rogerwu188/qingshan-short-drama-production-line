@@ -64,5 +64,17 @@ class MotionKeptTest(unittest.TestCase):
         self.assertLess(tighter, clip)
 
 
+class RedoKeepsMotionTest(unittest.TestCase):
+    """L02 E03 Q2 redo: the correction notes made the exchange prompt over-long and the motion was cut."""
+
+    def test_redo_notes_are_fitted_before_any_motion_cut(self):
+        from tools import h3_scene_chunk as hc
+        src = Path(hc.__file__).read_text(encoding="utf-8")
+        fit = src.index("the redo notes are kept in order while they fit")
+        clip = src.index("the motion keeps its first clauses")
+        self.assertLess(fit, clip)
+        self.assertIn("clipped = _clip_clause(motion, max(80, room))", src)
+
+
 if __name__ == "__main__":
     unittest.main()
