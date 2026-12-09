@@ -22,6 +22,21 @@ for _p in (_ROOT / "lines" / "nalu" / "runtime" / "tools", _ROOT / "tools", _ROO
 from tools import h3_scene_chunk as hc  # noqa: E402
 from tools.tests import test_h3_movement_exchange as mx  # noqa: E402  (the L02 E02 fixture helpers)
 
+_LONG_TAKE_SAVED: list = []
+
+
+def setUpModule():  # noqa: N802 -- LONG_TAKE_FIGHT_V1 merges continuing exchanges; these pin the 4 s mode (its switch)
+    _LONG_TAKE_SAVED.append(os.environ.get(hc.LONG_TAKE_ENV))
+    os.environ[hc.LONG_TAKE_ENV] = "off"
+
+
+def tearDownModule():  # noqa: N802
+    saved = _LONG_TAKE_SAVED.pop() if _LONG_TAKE_SAVED else None
+    if saved is None:
+        os.environ.pop(hc.LONG_TAKE_ENV, None)
+    else:
+        os.environ[hc.LONG_TAKE_ENV] = saved
+
 
 def rows() -> list[dict]:
     return mx.rows()

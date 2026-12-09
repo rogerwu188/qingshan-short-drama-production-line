@@ -304,15 +304,18 @@ def apply(report: dict[str, Any], grouping: dict[str, Any], motion: dict[str, di
         b = float(row.get("after_out") if row.get("after_out") is not None else row["original_seconds"])
         reasons = row.get("reasons") or []
         block = blocks.get(uid) or {}
+        # LONG_TAKE_FIGHT_V1 (h3_scene_chunk): a long fight take is one continuous shot that opens already moving --
+        # S7 trims only its end freeze (its head is the opening segment, its planned shots are no cuts)
+        long_take = isinstance(block.get("long_take"), dict) and bool(block["long_take"].get("segments"))
         starts = [float(s) for s in block.get("starts") or [] if isinstance(s, (int, float))]
-        tail_floor = (starts[-1] + _inv.min_shot_seconds()) if len(starts) > 1 else 0.0
+        tail_floor = (starts[-1] + _inv.min_shot_seconds()) if len(starts) > 1 and not long_take else 0.0
         if row.get("line_end_seconds") is not None and row.get("kind") == "SPEAKING":
             tail_floor = max(tail_floor, float(row["line_end_seconds"]))
         decided = plan_unit(curve["values"], float(curve.get("fps") or 24.0), (a, b),
                             speech=[] if row.get("kind") == "SILENT" else _speech_spans((unit_asr or {}).get(uid)),
                             # a cut-on-action successor opens inside the predecessor's motion: its head is content
                             keep_head="KEEP_HEAD_ACTION_BEAT" in reasons or bool(row.get("head_action_beat"))
-                            or uid in successors,
+                            or uid in successors or long_take,
                             keep_tail="KEEP_TAIL_ACTION_SHOT" in reasons or uid == last_unit,
                             tail_floor=tail_floor)
         if decided["head"] or decided["tail"]:

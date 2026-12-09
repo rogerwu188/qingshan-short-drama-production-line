@@ -108,6 +108,32 @@ def is_movement_exchange(unit: dict, text: str) -> bool:
                                or lines[1].startswith(CUT_ON_ACTION_OPENING))
 
 
+def _long_take_module():
+    try:
+        from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+    except ModuleNotFoundError:  # flat sys.path deployments
+        import h3_scene_chunk as _hc  # type: ignore  # noqa: PLC0415
+    return _hc
+
+
+def is_long_take(unit: dict, text: str) -> bool:
+    """A LONG_TAKE_FIGHT_V1 unit / prompt (tools/h3_scene_chunk.render_exchange long-take branch)."""
+    block = (unit or {}).get("scene_chunk") or {}
+    if isinstance(block.get("long_take"), dict) and block["long_take"].get("segments"):
+        return True
+    return _long_take_module().is_long_take_text(text)
+
+
+def long_take_checks(text: str, seconds: "int | float | None") -> "list[tuple[str, bool, str]]":
+    """LONG_TAKE_FIGHT_V1 QA: the [Xs-Ys] segments cover the whole duration with no gap / overlap, and no editing
+    word (cut, second camera, a lens length, extreme wide) is in the text."""
+    failures = _long_take_module().long_take_text_failures(text, seconds)
+    cut = [f for f in failures if f.startswith("LONG_TAKE_CUT_WORD:")]
+    timing = [f for f in failures if f not in cut]
+    return [("vp_long_take_segments_cover_duration", not timing, ",".join(timing)[:160]),
+            ("vp_long_take_no_cut_words", not cut, ",".join(cut)[:160])]
+
+
 def is_h3_official(text: str) -> bool:
     try:
         from tools.h3_provider_english_contract import is_official_ref_text
@@ -609,6 +635,9 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
                                                                 H3_OFFICIAL_REQUIRED if vp_is_official else H3_V2_REQUIRED if vp_is_v2 else h3_sections if vp_is_h3 else (
             "【任务】", "【锚点】", "【时间轴】", "【摄影】", "【声音】", "【限制】"))), "")
         chk("vp_rune_limit", len(vp_text) <= 10000, str(len(vp_text)))
+        if vp_is_exchange and is_long_take(unit, vp_text):  # LONG_TAKE_FIGHT_V1
+            for check_id, ok, detail in long_take_checks(vp_text, unit["duration_seconds"]):
+                chk(check_id, ok, detail)
         # LOCKED_DIALOGUE_CAMERA_V1 (Roger 2026-10-30, E12 item 2 + K138): camera and silent-beat lints, only
         # for episodes under the policy (never retroactive)
         if _locked_dialogue_policy_active(contract):
