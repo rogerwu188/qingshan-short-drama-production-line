@@ -654,6 +654,23 @@ def _submit_one_locked(task: dict[str, Any], receipt_dir: Path, transaction_dir:
     }
 
 
+#: CONTEXT_REFERENCE_DOWNSCALE_V1 (cost, 2026-12-09; tools/hopsapi_image_client.py): identity roles keep full size.
+IDENTITY_TRANSPORT_ROLES = {"character", "character_reference", "identity"}
+
+
+def reference_long_sides(task: dict[str, Any], references: list[str]) -> list[int | None]:
+    """Per sent reference: None (as on disk) for a character face plate, else the context long side.  A file that
+    serves any identity binding stays full size."""
+    cap = image_client.context_reference_long_side()
+    if cap is None:
+        return [None] * len(references)
+    identity = {str(row.get("path") or "") for row in task.get("reference_bindings") or []
+                if isinstance(row, dict) and (str(row.get("role") or "").lower() in IDENTITY_TRANSPORT_ROLES
+                                              or str(row.get("kind") or "") == "CHARACTER_IDENTITY_PLATE")}
+    resolved = {str(resolve(path)) for path in identity if path}
+    return [None if (str(ref) in identity or str(resolve(ref)) in resolved) else cap for ref in references]
+
+
 def _submit_one_hopsapi(task: dict[str, Any], receipt_dir: Path, transaction_dir: Path, prompt: str,
                         references: list[str]) -> dict[str, Any]:
     """HopsAPI gpt-image-2 Img2Img: the reviewed-request digest and the silent-resubmission guard run
@@ -666,7 +683,8 @@ def _submit_one_hopsapi(task: dict[str, Any], receipt_dir: Path, transaction_dir
     require_no_silent_resubmission(task, transaction_dir, submission_fingerprint(task))
     prepared = image_client.prepare_request(
         prompt=prompt, reference_paths=references, aspect_ratio=task.get("aspect_ratio", "9:16"),
-        resolution=task.get("resolution", "1K"), task_key=task["task_key"])
+        resolution=task.get("resolution", "1K"), task_key=task["task_key"],
+        reference_long_sides=reference_long_sides(task, references))
     transaction = transaction_path(transaction_dir, task)
     intent = {
         "schema": "qingshan.giggle_submit_transaction.v1",
