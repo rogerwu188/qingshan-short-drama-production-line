@@ -435,5 +435,102 @@ class IsolationHelper(Fixture):
         self.assertIsNone(client.recent_provider_outage(self.root / "root", now=now, environ={}))
 
 
+class SpaceDiagramTextLayout(LayoutGate):
+    """KEYFRAME_SPACE_DIAGRAM_TEXT_LAYOUT_V1 (cost, 2026-12-09): the keyframe policy withholds the three diagrams."""
+
+    def plated(self):
+        rows = self.bindings()
+        rows[4] = {"role": "scene", "entity_id": "LOC-HUT", "kind": "SCENE_ESTABLISHING_PLATE", **self.prop,
+                   "path": self.prop["path"].replace("prop.png", "loc.png")}
+        Path(rows[4]["path"]).write_bytes(Path(self.prop["path"]).read_bytes())
+        return rows
+
+    def test_withhold_marks_only_diagram_roles_and_keeps_authority(self):
+        rows, records = pre.withhold_space_diagrams(self.plated())
+        self.assertEqual([r["role"] for r in rows], [r["role"] for r in self.plated()])
+        self.assertEqual([r["role"] for r in rows if r.get("transmitted") is False], list(pre.SPACE_DIAGRAM_ROLES))
+        self.assertTrue(all(r["transport_excluded_reason"] == pre.SPACE_DIAGRAM_TEXT_LAYOUT_REASON
+                            for r in rows if r.get("transmitted") is False))
+        self.assertEqual(len(records), 3)
+        sent = {r["path"] for r in pre.transmitted_bindings(rows)}
+        for media in (self.episode_map, self.place_map, self.subspace):
+            self.assertNotIn(media["path"], sent)
+        self.assertEqual(len(sent), 4)  # face, location plate, wardrobe, prop
+
+    def test_gate_accepts_withheld_diagrams_with_advisory(self):
+        rows, _ = pre.withhold_space_diagrams(self.plated())
+        report = self.run_gate(rows)
+        self.assertEqual(report["status"], "PASS", report["failures"])
+        self.assertEqual({a["code"] for a in report["advisories"]}, {"SPACE_DIAGRAM_TRANSPORT_TEXT_LAYOUT"})
+
+    def test_gate_still_refuses_other_reasons_for_mandatory_maps(self):
+        rows = copy.deepcopy(self.plated())
+        rows[0].update({"transmitted": False, "transport_excluded_reason": "SOMETHING_ELSE"})
+        report = self.run_gate(rows)
+        self.assertIn("episode_global_space_map_transport_excluded_not_allowed",
+                      [f.get("reason") for f in report["failures"]])
+
+    def test_subspace_render_in_scene_slot_is_still_sent_as_scene(self):
+        rows, _ = pre.withhold_space_diagrams(self.bindings())   # scene slot = subspace render (no plate yet)
+        sent = pre.transmitted_bindings(rows)
+        self.assertIn(self.subspace["path"], {r["path"] for r in sent})
+        self.assertEqual([r["role"] for r in sent if r["path"] == self.subspace["path"]], ["scene"])
+        self.assertTrue(builder.space_diagrams_sent(rows))
+        self.assertEqual(self.run_gate(rows)["status"], "PASS")
+
+    def test_prompt_reference_block_and_note_drop_diagrams(self):
+        rows, _ = pre.withhold_space_diagrams(self.plated())
+        lines = builder.reference_use_lines(rows, {})
+        self.assertFalse(any(role in line for line in lines for role in pre.SPACE_DIAGRAM_ROLES))
+        self.assertFalse(builder.space_diagrams_sent(rows))
+        self.assertTrue(builder.space_diagrams_sent(self.plated()))
+        self.assertIn("与轴线声明一致", builder.fixed_elements_prompt_line(None, "FIX-1", "轴线声明"))
+        self.assertIn("与拓扑图一致", builder.fixed_elements_prompt_line(None, "FIX-1"))
+
+    def test_submitter_validates_withheld_diagrams(self):
+        rows, _ = pre.withhold_space_diagrams(self.plated())
+        task = SubmitValidation.make_task(self, rows)
+        SubmitValidation.validate(self, task)
+        self.assertEqual(len(task["reference_images"]), 4)
+
+
+class SpaceDiagramDecision(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.pre_dir = Path(temp.name) / "pre"
+        self.kf = self.pre_dir / "keyframes"
+        self.kf.mkdir(parents=True)
+        self.on = {"schema": builder.SPACE_DIAGRAM_POLICY_SCHEMA, "withhold_space_diagrams": True}
+
+    def decide(self, policy=None, env=None):
+        return builder.space_diagram_decision("E08", self.pre_dir, self.kf, self.on if policy is None else policy,
+                                              environ=env or {})
+
+    def test_repo_policy_is_off_by_default(self):
+        # 2026-12-09 A/B: no credit saving measured, so the switch ships off
+        self.assertIs(builder.load_space_diagram_policy().get("withhold_space_diagrams"), False)
+
+    def test_fresh_episode_withholds_and_is_sticky(self):
+        self.assertTrue(self.decide()["withhold"])
+        (self.kf / "E08-S01-01-keyframe-v1.png").write_bytes(b"x")
+        again = self.decide()
+        self.assertTrue(again["withhold"])
+        self.assertTrue(again["recorded"])
+
+    def test_in_flight_episode_keeps_diagrams(self):
+        (self.kf / "E08-S01-01-keyframe-v1.png").write_bytes(b"x")
+        self.assertEqual(self.decide(), {"withhold": False, "reason": "IN_FLIGHT_KEYFRAMES_PREDATE_POLICY",
+                                         "recorded": True})
+
+    def test_switches(self):
+        self.assertFalse(self.decide(env={builder.SPACE_DIAGRAM_ENV: "send"})["withhold"])
+        self.assertFalse(self.decide(policy={"schema": builder.SPACE_DIAGRAM_POLICY_SCHEMA,
+                                             "withhold_space_diagrams": False})["withhold"])
+        self.assertFalse(self.decide(policy={})["withhold"])
+        (self.kf / "E08-S01-01-keyframe-v1.png").write_bytes(b"x")
+        self.assertTrue(self.decide(env={builder.SPACE_DIAGRAM_ENV: "withhold"})["withhold"])
+
+
 if __name__ == "__main__":
     unittest.main()

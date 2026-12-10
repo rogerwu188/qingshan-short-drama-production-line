@@ -277,6 +277,75 @@ def episode_camera_note_scoped(inputs: Any) -> bool:
     return camera_note_scoped(inputs.episode)
 
 
+#: KEYFRAME_SPACE_DIAGRAM_TEXT_LAYOUT_V1 (cost, 2026-12-09): the three top-down diagrams (episode map, place map,
+#: subspace layout) are no longer sent to the image provider with a keyframe; they stay bound as spatial authority
+#: (transmitted=false) and the layout reaches the provider as the prompt's text.  Policy file + env switch +
+#: sticky per-episode decision (K070 precedent): an episode that already has keyframes keeps the diagrams.
+SPACE_DIAGRAM_POLICY_PATH = Path(
+    os.environ.get("NALU_KEYFRAME_SPACE_DIAGRAM_POLICY")
+    or DEFAULT_ENGINE_ROOT / "configs" / "KEYFRAME_SPACE_DIAGRAM_TRANSPORT_V1.json"
+)
+SPACE_DIAGRAM_POLICY_SCHEMA = "nalu.keyframe_space_diagram_transport.v1"
+SPACE_DIAGRAM_DECISION_SCHEMA = "nalu.keyframe_space_diagram_decision.v1"
+SPACE_DIAGRAM_ENV = "NALU_KEYFRAME_SPACE_DIAGRAMS"   # "send" = legacy (diagrams sent), "withhold" = force on
+
+
+def load_space_diagram_policy(path: Path | None = None) -> dict[str, Any]:
+    """The policy file; missing = the legacy transport (diagrams sent)."""
+    target = Path(path or SPACE_DIAGRAM_POLICY_PATH)
+    if not target.is_file():
+        return {}
+    data = json.loads(target.read_text(encoding="utf-8"))
+    if data.get("schema") != SPACE_DIAGRAM_POLICY_SCHEMA:
+        raise ValueError(f"KEYFRAME_SPACE_DIAGRAM_POLICY_SCHEMA_INVALID:{target}")
+    return data
+
+
+def space_diagram_decision(episode: str, preproduction_dir: Path, keyframe_dir: Path,
+                           policy: dict[str, Any] | None = None, *, record: bool = True,
+                           environ: dict[str, str] | None = None) -> dict[str, Any]:
+    """``{"withhold": bool, "reason": str}``.  The env switch wins (``send`` turns it off everywhere at once);
+    otherwise the recorded episode decision, else the policy -- an episode whose keyframes already exist when
+    the policy first meets it keeps the diagrams."""
+    env = os.environ if environ is None else environ
+    switch = str(env.get(SPACE_DIAGRAM_ENV) or "").strip().lower()
+    if switch == "send":
+        return {"withhold": False, "reason": "ENV_SEND", "recorded": False}
+    if switch == "withhold":
+        return {"withhold": True, "reason": "ENV_WITHHOLD", "recorded": False}
+    policy = load_space_diagram_policy() if policy is None else policy
+    if policy.get("withhold_space_diagrams") is not True:
+        return {"withhold": False, "reason": "POLICY_INACTIVE", "recorded": False}
+    path = Path(preproduction_dir) / f"{episode}_KEYFRAME_SPACE_DIAGRAM_DECISION.json"
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        if data.get("schema") == SPACE_DIAGRAM_DECISION_SCHEMA and isinstance(data.get("withhold"), bool):
+            return {"withhold": data["withhold"], "reason": str(data.get("reason") or ""), "recorded": True}
+    prior = Path(keyframe_dir).is_dir() and any(Path(keyframe_dir).glob("*-keyframe-v*.png"))
+    decision = ({"withhold": False, "reason": "IN_FLIGHT_KEYFRAMES_PREDATE_POLICY"} if prior
+                else {"withhold": True, "reason": "POLICY_ACTIVE"})
+    recorded = bool(record and Path(preproduction_dir).is_dir())
+    if recorded:
+        path.write_text(json.dumps({"schema": SPACE_DIAGRAM_DECISION_SCHEMA, "episode": episode, **decision},
+                                   ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return {**decision, "recorded": recorded}
+
+
+def space_diagrams_sent(bindings: list[dict[str, Any]]) -> bool:
+    """True when any transmitted binding is an engine-rendered top-down diagram (map role, a file that also serves a
+    map role -- the subspace render standing in for a missing location plate -- or a topology scene)."""
+    diagram_paths = {str(row.get("path") or "") for row in bindings
+                     if str(row.get("role") or "") in _pre.SPACE_DIAGRAM_ROLES}
+    for row in _pre.transmitted_bindings(bindings):
+        if str(row.get("role") or "") in _pre.SPACE_DIAGRAM_ROLES or str(row.get("path") or "") in diagram_paths \
+                or _topology_artifact(row.get("path")) or "SUBSPACE_LAYOUT" in str(row.get("kind") or ""):
+            return True
+    return False
+
+
 # E12 2026-10-31: the image model drew Qinming bearded (S02-02), Xuyueping young and clean-shaven (S04-01)
 # and Fengyian slim (S14-02) from headshots alone -- the keyframe prompt never stated age / beard / build,
 # and H3 then copied those faces.  A contract character's ``appearance_anchor_en`` (the same fixed look the
@@ -1195,15 +1264,18 @@ def keyframe_framing_rule(inputs: "Inputs", shot: dict[str, Any], spec: dict[str
     return _cgp.fixed_element_rule(size)
 
 
-def fixed_elements_prompt_line(framing_rule: dict[str, Any] | None, fixed_ids: str) -> str:
-    """The keyframe prompt's fixed-element line; ``framing_rule`` None (unstamped) = the legacy wording."""
+def fixed_elements_prompt_line(framing_rule: dict[str, Any] | None, fixed_ids: str,
+                               layout_source: str = "拓扑图") -> str:
+    """The keyframe prompt's fixed-element line; ``framing_rule`` None (unstamped) = the legacy wording.
+    ``layout_source`` names where the relative positions come from: the diagram when it is sent, else the
+    prompt's own 轴线声明 (KEYFRAME_SPACE_DIAGRAM_TEXT_LAYOUT_V1)."""
     if framing_rule and framing_rule["mode"] == "NONE_REQUIRED":
         return (f"背景固定元素（{framing_rule['scale']} 近景：不要求出现；人物占满画面，最多一两件在人物身后"
-                f"局部、虚化露出，露出的仍与拓扑图相对位置一致）：{fixed_ids}")
+                f"局部、虚化露出，露出的仍与{layout_source}相对位置一致）：{fixed_ids}")
     if framing_rule and framing_rule["mode"] == "AT_MOST_TWO":
         return (f"可见固定元素（MEDIUM 中景：最多出现其中 {framing_rule['max_required']} 件，"
-                f"其余不入画；出现的与拓扑图相对位置一致）：{fixed_ids}")
-    return f"可见固定元素（必须全部出现且相对位置与拓扑图一致）：{fixed_ids}"
+                f"其余不入画；出现的与{layout_source}相对位置一致）：{fixed_ids}")
+    return f"可见固定元素（必须全部出现且相对位置与{layout_source}一致）：{fixed_ids}"
 
 
 def keyframe_eyeline(framing_rule: dict[str, Any] | None, role: dict[str, Any], spec: dict[str, Any],
@@ -1949,7 +2021,10 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
     # draw a wide room with Helen small at the frame edge.  Close scales require none (at most one or two
     # soft behind the person), MEDIUM at most two, wider scales keep the full list.  Unstamped: unchanged.
     framing_rule = keyframe_framing_rule(inputs, shot, spec)
-    fixed_elements_line = fixed_elements_prompt_line(framing_rule, join(subspace.get('visible_fixed_element_ids'), '；'))
+    # KEYFRAME_SPACE_DIAGRAM_TEXT_LAYOUT_V1: with no diagram sent, positions are held by the prompt's 轴线声明
+    diagrams_sent = space_diagrams_sent(bindings)
+    fixed_elements_line = fixed_elements_prompt_line(framing_rule, join(subspace.get('visible_fixed_element_ids'), '；'),
+                                                     "拓扑图" if diagrams_sent else "轴线声明")
     eyeline = (keyframe_eyeline(framing_rule, role, spec, visible_contract_ids, inputs.contract)
                if getattr(inputs, "aspect_ratio", "9:16") != "16:9" else
                keyframe_eyeline(framing_rule, role, spec, visible_contract_ids, inputs.contract, aspect="16:9"))
@@ -2049,9 +2124,11 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         ("reference_head", "【参考图用途（逐张，不得越权）】", True),
         *[(f"reference_{index}", line, True) for index, line in enumerate(reference_lines)],
         ("reference_note",
-         ("承担空间位的是本地渲染的俯视拓扑图，只作空间几何依据；scene 位是同一房间的画面，墙面、家具、门窗与灯光照它画；"
-          if scene_is_room_picture(bindings) else "承担空间与 scene 位的都是本地渲染的俯视拓扑图，只作空间几何依据；")
-         + "不得把图中的线条、标注、网格、图例或任何文字画进正片。", True),
+         (("承担空间位的是本地渲染的俯视拓扑图，只作空间几何依据；scene 位是同一房间的画面，墙面、家具、门窗与灯光照它画；"
+           if scene_is_room_picture(bindings) else "承担空间与 scene 位的都是本地渲染的俯视拓扑图，只作空间几何依据；")
+          + "不得把图中的线条、标注、网格、图例或任何文字画进正片。") if diagrams_sent else
+         ("scene 位是同一地点的画面，墙面、家具、门窗与灯光照它画；人物、道具与固定元素在画面里的左右前后"
+          "以上面的轴线声明、站位与起始状态文字为准。不得把参考图里的任何文字画进正片。"), True),
         ("blank8", "", True),
         ("visual_culture", visual_culture_block(
             inputs.visual_culture, exterior=_is_exterior(inputs, shot),
@@ -2194,6 +2271,11 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
     # and is left out of the provider array, the @图片N labels and the reference-use block.
     bindings, reference_exclusions = _pre.apply_exclusions(
         bindings, getattr(inputs, "provider_reference_exclusions", None), task_key=task_key)
+    # KEYFRAME_SPACE_DIAGRAM_TEXT_LAYOUT_V1 (cost, 2026-12-09): the episode's decision withholds the three diagrams
+    # (authority kept, transmitted=false); taken after the pose supplement and the cap, so it only removes files.
+    if (getattr(inputs, "space_diagram_decision", None) or {}).get("withhold"):
+        bindings, space_diagram_records = _pre.withhold_space_diagrams(bindings)
+        reference_exclusions = list(reference_exclusions) + space_diagram_records
     prompt = build_prompt(inputs, shot_id, bindings, character_ids, decision, dropped)
     prompt = apply_redo_revision(prompt, (getattr(inputs, "redo_revisions", None) or {}).get(shot_id))
     anime = _render_style.is_anime(getattr(inputs, "render_style", None))
@@ -2932,6 +3014,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     gate_ref = inputs.scene_authority_gate_ref()
     inputs.camera_note_scope = camera_note_decision(episode, inputs.dir, keyframe_dir)
+    inputs.space_diagram_decision = space_diagram_decision(episode, inputs.dir, keyframe_dir)
     try:
         inputs.provider_reference_exclusions = _pre.load_declaration(
             args.provider_reference_exclusions, episode=episode)
@@ -2992,6 +3075,7 @@ def main(argv: list[str] | None = None) -> int:
         "keyframe_dir": str(keyframe_dir),
         "keyframe_naming_contract": "{shot_id}-keyframe-v{N}.png (flat dir)",
         "keyframe_camera_note_scope": inputs.camera_note_scope,
+        "keyframe_space_diagram_transport": inputs.space_diagram_decision,
         "inputs": {
             "generation_contract": str(inputs.contract_path),
             "generation_contract_sha256": inputs.contract_sha256,

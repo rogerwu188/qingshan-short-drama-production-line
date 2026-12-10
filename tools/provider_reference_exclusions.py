@@ -50,6 +50,16 @@ PLACE_MAP_ADVISORY = "PLACE_MAP_TRANSPORT_EXCLUDED"
 # tools/global_space_layout_gate.py: only the place map (role global_space_map) may be withheld.
 MANDATORY_SPATIAL_ROLES = {"episode_global_space_map", "subspace_layout"}
 SHA_RE = re.compile(r"[0-9a-f]{64}")
+#: KEYFRAME_SPACE_DIAGRAM_TEXT_LAYOUT_V1 (cost, 2026-12-09): gpt-image-2 bills 0.85 per reference, and every S5
+#: keyframe carried three top-down diagrams (episode map, place map, subspace layout) = 2.55 credits of a ~8.5
+#: credit image.  The diagrams are engine-rendered line art; the layout they encode already reaches the
+#: provider as text (轴线声明 screen sides, entry blocking, 起始状态, eyeline).  Under the keyframe space-diagram
+#: policy (configs/KEYFRAME_SPACE_DIAGRAM_TRANSPORT_V1.json) every diagram binding keeps its authority in
+#: reference_bindings but is marked transmitted=false with this reason; global_space_layout_gate accepts exactly
+#: this reason for the two otherwise mandatory spatial roles.
+SPACE_DIAGRAM_ROLES = ("episode_global_space_map", "global_space_map", "subspace_layout")
+SPACE_DIAGRAM_TEXT_LAYOUT_REASON = "SPACE_DIAGRAM_TEXT_LAYOUT_V1"
+SPACE_DIAGRAM_POLICY_REF = "configs/KEYFRAME_SPACE_DIAGRAM_TRANSPORT_V1.json"
 
 
 class ExclusionError(ValueError):
@@ -209,6 +219,25 @@ def apply_exclusions(bindings: list[dict[str, Any]], declaration: dict[str, Any]
     if not transmitted_bindings(rows):
         raise ExclusionError(f"PROVIDER_REFERENCE_EXCLUSION_LEAVES_NO_REFERENCE:{task_key}")
     return rows, applied
+
+
+def withhold_space_diagrams(bindings: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """KEYFRAME_SPACE_DIAGRAM_TEXT_LAYOUT_V1: mark every space-diagram binding transmitted=false (authority kept).
+
+    Binding level, not file level: when the shot's subspace render also fills the scene slot (no location plate
+    yet), that scene binding stays transmitted, so the file is still sent once -- as the scene reference.
+    Returns (bindings, records); ``bindings`` is not mutated."""
+    rows = [dict(row) for row in bindings]
+    records: list[dict[str, Any]] = []
+    for row in rows:
+        if str(row.get("role") or "") in SPACE_DIAGRAM_ROLES and is_transmitted(row):
+            row["transmitted"] = False
+            row["transport_excluded_reason"] = SPACE_DIAGRAM_TEXT_LAYOUT_REASON
+            row["transport_exclusion_ref"] = SPACE_DIAGRAM_POLICY_REF
+            records.append({"role": row.get("role"), "entity_id": row.get("entity_id"), "path": row.get("path"),
+                            "sha256": row.get("sha256"), "reason": SPACE_DIAGRAM_TEXT_LAYOUT_REASON,
+                            "authority_retained": True})
+    return rows, records
 
 
 def merge_declaration(existing: dict[str, Any] | None, entries: list[dict[str, Any]], *,

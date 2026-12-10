@@ -17,6 +17,11 @@ import time
 from pathlib import Path
 from typing import Any
 
+try:
+    from tools.provider_reference_exclusions import SPACE_DIAGRAM_TEXT_LAYOUT_REASON
+except ModuleNotFoundError:  # flat tools/ on sys.path
+    from provider_reference_exclusions import SPACE_DIAGRAM_TEXT_LAYOUT_REASON  # type: ignore[no-redef]
+
 
 ROOT = Path(__file__).resolve().parents[1]
 GATE_ID = "SCENE-AUTHORITY-LOCK"
@@ -412,6 +417,13 @@ def evaluate_task(task: dict[str, Any], authority_report: dict[str, Any]) -> dic
             failures.append({"check": "reference_bindings", "reason": f"exactly_one_{role}_required"})
         elif rows[0].get("path") != expected.get("path") or rows[0].get("sha256") != expected.get("sha256"):
             failures.append({"check": "reference_bindings", "reason": f"{role}_binding_mismatch"})
+        elif (rows[0].get("transmitted") is False
+              and str(rows[0].get("transport_excluded_reason") or "") == SPACE_DIAGRAM_TEXT_LAYOUT_REASON):
+            # KEYFRAME_SPACE_DIAGRAM_TEXT_LAYOUT_V1 (cost, 2026-12-09): the keyframe policy withholds every
+            # diagram from the image provider; the binding stays as spatial authority (ids, coordinates) and
+            # the layout reaches the provider as prompt text (axis screen sides, blocking, start state).
+            advisories.append({"code": "SPACE_DIAGRAM_TRANSPORT_TEXT_LAYOUT", "role": role,
+                               "sha256": rows[0].get("sha256"), "reason": SPACE_DIAGRAM_TEXT_LAYOUT_REASON})
         elif rows[0].get("transmitted") is False:
             # Provider reference exclusion (tools/provider_reference_exclusions.py): only the PLACE map may
             # be withheld from the provider, and only when the episode map and the shot's subspace map
