@@ -64,23 +64,58 @@ def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.Im
     return ImageFont.load_default()
 
 
-def transform(point: list[float], width: float, depth: float) -> tuple[int, int]:
+#: an axis whose drawn content spans less than this share of ``overall_bounds`` is fitted to the content.  A place
+#: map sited in series coordinates (extend_global_space_map puts every new place east of the last one, x0 = 1788 m
+#: for the 20th place, bounds from the series origin) otherwise squeezed all zones into one sliver at the right edge
+#: and the reviewers could not use it (焚骨宴 E08 VU-001 start frame: SPACE_REFERENCE_INSUFFICIENT).
+FIT_CONTENT_BELOW = 0.75
+View = tuple[float, float, float, float]   # x0, x1, y0, y1 in map units
+
+
+def transform(point: list[float], width: float, depth: float, view: View | None = None) -> tuple[int, int]:
     left, top, right, bottom = MARGIN
     usable_w = CANVAS[0] - left - right
     usable_h = CANVAS[1] - top - bottom
-    x = left + point[0] / width * usable_w
-    y = CANVAS[1] - bottom - point[1] / depth * usable_h
+    x0, x1, y0, y1 = view or (0.0, width, 0.0, depth)
+    x = left + (point[0] - x0) / (x1 - x0) * usable_w
+    y = CANVAS[1] - bottom - (point[1] - y0) / (y1 - y0) * usable_h
     return round(x), round(y)
 
 
-def polygon(points: list[list[float]], width: float, depth: float) -> list[tuple[int, int]]:
-    return [transform(point, width, depth) for point in points]
+def polygon(points: list[list[float]], width: float, depth: float, view: View | None = None) -> list[tuple[int, int]]:
+    return [transform(point, width, depth, view) for point in points]
 
 
-def draw_arrow(draw: ImageDraw.ImageDraw, points: list[list[float]], width: float, depth: float, color: tuple[int, ...], line_width: int = 9) -> None:
+def content_view(space_map: dict[str, Any], *extra_points: list[float]) -> View:
+    """The map window to draw: ``overall_bounds`` from the origin, except on an axis where the drawn geometry spans
+    less than FIT_CONTENT_BELOW of the bounds -- that axis is fitted to the geometry plus a 10 % margin."""
+    width = float((space_map.get("overall_bounds") or {})["width"])
+    depth = float((space_map.get("overall_bounds") or {})["depth"])
+    points: list[list[float]] = [list(p) for p in extra_points if isinstance(p, (list, tuple)) and len(p) >= 2]
+    for room in space_map.get("rooms") or []:
+        for zone in room.get("zones") or []:
+            points += [p for p in zone.get("polygon") or []]
+        for key in ("fixed_elements", "entrances", "camera_positions"):
+            points += [row["position"] for row in room.get(key) or [] if row.get("position")]
+        for axis in room.get("axes") or []:
+            points += [axis["endpoint_a"], axis["endpoint_b"]]
+    points = [p for p in points if isinstance(p, (list, tuple)) and len(p) >= 2]
+    view = [0.0, width, 0.0, depth]
+    if not points:
+        return tuple(view)  # type: ignore[return-value]
+    for axis, bound in ((0, width), (1, depth)):
+        lo, hi = min(float(p[axis]) for p in points), max(float(p[axis]) for p in points)
+        span = hi - lo
+        if bound > 0 and span < FIT_CONTENT_BELOW * bound:
+            pad = max(span * 0.1, 1.0)
+            view[axis * 2], view[axis * 2 + 1] = lo - pad, hi + pad
+    return tuple(view)  # type: ignore[return-value]
+
+
+def draw_arrow(draw: ImageDraw.ImageDraw, points: list[list[float]], width: float, depth: float, color: tuple[int, ...], line_width: int = 9, view: View | None = None) -> None:
     if len(points) < 2:
         return
-    mapped = polygon(points, width, depth)
+    mapped = polygon(points, width, depth, view)
     draw.line(mapped, fill=color, width=line_width, joint="curve")
     end = mapped[-1]
     previous = mapped[-2]
@@ -90,6 +125,20 @@ def draw_arrow(draw: ImageDraw.ImageDraw, points: list[list[float]], width: floa
     left = (round(end[0] - ux * 30 - uy * 15), round(end[1] - uy * 30 + ux * 15))
     right = (round(end[0] - ux * 30 + uy * 15), round(end[1] - uy * 30 - ux * 15))
     draw.polygon([end, left, right], fill=color)
+
+
+def place_label(draw: ImageDraw.ImageDraw, placed: list[tuple[int, int, int, int]], xy: tuple[int, int], text: str,
+                font_: Any, fill: tuple[int, ...]) -> None:
+    """Draw a label, moved down a line at a time while it would overlap a label already drawn (cameras sharing one
+    position, characters a metre apart: their ids used to print on top of each other)."""
+    x, y = xy
+    for _ in range(12):
+        box = draw.textbbox((x, y), text, font=font_)
+        if not any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3] for b in placed):
+            break
+        y += max(box[3] - box[1], 10) + 4
+    placed.append(draw.textbbox((x, y), text, font=font_))
+    draw.text((x, y), text, font=font_, fill=fill)
 
 
 def render_map(
@@ -104,16 +153,20 @@ def render_map(
     layer = ImageDraw.Draw(overlay, "RGBA")
     width = float((space_map.get("overall_bounds") or {})["width"])
     depth = float((space_map.get("overall_bounds") or {})["depth"])
+    start_rows = [*((blocking or {}).get("characters") or []), *((blocking or {}).get("props") or [])]
+    end_rows = [*((end_blocking or {}).get("characters") or []), *((end_blocking or {}).get("props") or [])]
+    labels: list[tuple[int, int, int, int]] = []
+    view = content_view(space_map)   # the place's own geometry: its place map and shot maps share one window
     title_font, body_font, small_font = font(48, True), font(27), font(21)
     draw.text((80, 60), title, font=title_font, fill=(34, 39, 45))
     draw.text((80, 130), f"GLOBAL-SPACE-MAP-ID: {space_map.get('global_space_map_id')}  v{space_map.get('map_version')}", font=body_font, fill=(63, 70, 78))
-    bounds = polygon([[0, 0], [width, 0], [width, depth], [0, depth]], width, depth)
+    bounds = polygon([[view[0], view[2]], [view[1], view[2]], [view[1], view[3]], [view[0], view[3]]], width, depth, view)
     draw.line(bounds + [bounds[0]], fill=(41, 47, 53), width=7)
 
     rooms = space_map.get("rooms") or []
     for room in rooms:
         for index, zone in enumerate(room.get("zones") or []):
-            points = polygon(zone["polygon"], width, depth)
+            points = polygon(zone["polygon"], width, depth, view)
             layer.polygon(points, fill=ZONE_COLORS[index % len(ZONE_COLORS)], outline=(70, 75, 80, 210), width=3)
             centroid = (
                 sum(point[0] for point in points) // len(points),
@@ -121,45 +174,43 @@ def render_map(
             )
             draw.text((centroid[0] - 85, centroid[1] - 22), zone.get("name") or zone["zone_id"], font=small_font, fill=(41, 47, 53))
         for element in room.get("fixed_elements") or []:
-            x, y = transform(element["position"], width, depth)
+            x, y = transform(element["position"], width, depth, view)
             color = (122, 56, 46) if not element.get("traversable") else (43, 112, 89)
             draw.rectangle((x - 14, y - 14, x + 14, y + 14), fill=color, outline=(255, 255, 255), width=2)
             draw.text((x + 20, y - 14), element.get("type") or element["element_id"], font=small_font, fill=(56, 47, 42))
         for entrance in room.get("entrances") or []:
-            x, y = transform(entrance["position"], width, depth)
+            x, y = transform(entrance["position"], width, depth, view)
             draw.ellipse((x - 17, y - 17, x + 17, y + 17), fill=(36, 123, 160), outline=(255, 255, 255), width=3)
             draw.text((x + 22, y - 14), entrance["entrance_id"], font=small_font, fill=(36, 75, 95))
         for axis in room.get("axes") or []:
-            draw_arrow(draw, [axis["endpoint_a"], axis["endpoint_b"]], width, depth, (96, 69, 145), 5)
-            x, y = transform(axis["endpoint_b"], width, depth)
+            draw_arrow(draw, [axis["endpoint_a"], axis["endpoint_b"]], width, depth, (96, 69, 145), 5, view)
+            x, y = transform(axis["endpoint_b"], width, depth, view)
             draw.text((x - 240, y - 42), axis["axis_id"], font=small_font, fill=(96, 69, 145))
         for camera in room.get("camera_positions") or []:
-            x, y = transform(camera["position"], width, depth)
+            x, y = transform(camera["position"], width, depth, view)
             draw.polygon([(x, y - 20), (x - 18, y + 18), (x + 18, y + 18)], fill=(35, 84, 132))
-            draw.text((x + 22, y - 14), camera["angle_id"], font=small_font, fill=(35, 84, 132))
+            place_label(draw, labels, (x + 22, y - 14), camera["angle_id"], small_font, (35, 84, 132))
 
     if subspace:
-        selected = polygon(subspace["polygon"], width, depth)
+        selected = polygon(subspace["polygon"], width, depth, view)
         layer.polygon(selected, fill=(255, 214, 74, 65), outline=(215, 124, 0, 255), width=10)
         draw.text((80, 178), f"SUBSPACE-ID: {subspace.get('subspace_id')}", font=body_font, fill=(145, 76, 0))
 
     image = Image.alpha_composite(image.convert("RGBA"), overlay)
     draw = ImageDraw.Draw(image, "RGBA")
-    start_rows = [*((blocking or {}).get("characters") or []), *((blocking or {}).get("props") or [])]
-    end_rows = [*((end_blocking or {}).get("characters") or []), *((end_blocking or {}).get("props") or [])]
     for row in start_rows:
         entity = row.get("character_id") or row.get("prop_id")
-        x, y = transform(row["position"], width, depth)
+        x, y = transform(row["position"], width, depth, view)
         draw.ellipse((x - 20, y - 20, x + 20, y + 20), fill=(20, 101, 153, 235), outline=(255, 255, 255, 255), width=3)
-        draw.text((x + 25, y - 17), f"S:{entity}", font=small_font, fill=(20, 70, 110, 255))
+        place_label(draw, labels, (x + 25, y - 17), f"S:{entity}", small_font, (20, 70, 110, 255))
     for row in end_rows:
         entity = row.get("character_id") or row.get("prop_id")
-        x, y = transform(row["position"], width, depth)
+        x, y = transform(row["position"], width, depth, view)
         draw.rectangle((x - 17, y - 17, x + 17, y + 17), fill=(31, 138, 91, 225), outline=(255, 255, 255, 255), width=3)
-        draw.text((x + 22, y - 16), f"E:{entity}", font=small_font, fill=(20, 91, 59, 255))
+        place_label(draw, labels, (x + 22, y - 16), f"E:{entity}", small_font, (20, 91, 59, 255))
     for index, row in enumerate(trajectories or []):
         points = [row["start"], *(row.get("waypoints") or []), row["end"]]
-        draw_arrow(draw, points, width, depth, ((207, 53, 46, 245) if index % 2 == 0 else (120, 65, 170, 245)), 10)
+        draw_arrow(draw, points, width, depth, ((207, 53, 46, 245) if index % 2 == 0 else (120, 65, 170, 245)), 10, view)
 
     footer = "蓝圆=起点  绿方=终点  红/紫线=动作轨迹  黄框=镜头可运动子空间  三角=机位"
     draw.text((80, CANVAS[1] - 90), footer, font=body_font, fill=(54, 58, 62, 255))

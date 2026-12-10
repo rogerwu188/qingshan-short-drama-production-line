@@ -45,7 +45,8 @@ H3_BATCH = 6
 HTTP_TIMEOUT_S = 300
 MAX_TOKENS = 16000
 #: credits per 1M tokens (uncached input, output) -- HopsAPI flex, measured 2026-12-02 (study, 开发测试记录.md)
-PRICES = {"gpt-6-luna": (0.6, 3.0), "gpt-6.1-terra": (6.0, 30.0), "gpt-6.1-sol": (12.0, 30.36)}
+#: credits per 1M (uncached input, output) on HopsAPI, measured from /v1/account/usage 2026-12-10 (llm_spend.CODEX_PRICES)
+PRICES = {"gpt-6-luna": (0.6, 3.0), "gpt-6.1-terra": (6.0, 30.0), "gpt-6.1-sol": (12.0, 60.0), "gpt-6.2-sol": (12.0, 60.0)}
 SYSTEM = ("You are a precise Chinese-to-English translator for a short-drama video pipeline. Translate literally and "
           "visibly: keep every object, which hand, the verb and who acts on whom; never add or drop an event; no mood "
           "words in place of actions; character names in pinyin. Output one JSON object only, no prose, no code "

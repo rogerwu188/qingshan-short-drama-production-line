@@ -41,13 +41,23 @@ EPISODE_ENV = "NALU_SPEND_EPISODE"
 DISABLE_ENV = "NALU_LLM_SPEND"          # "off" disables the call-time rows (tests, maintainers' replays)
 ROLLOUT_TAIL_BYTES = 256 * 1024
 
-#: credits per 1M tokens on the line's HopsAPI key.  gpt-6.1-sol (flex channel) has no published price on the API
-#: (GET /v1/models carries none); derived by least squares over 47 six-hour windows of
-#: GET /v1/account/usage/summary?group_by=model (2026-11-20..12-02, charge vs uncached / cached / output tokens;
-#: e.g. last 24 h 211.6M input of which 191.0M cached, 0.37M output -> 383.2 credits, fit 383.9).  Codex usage
-#: ``input_tokens`` INCLUDES ``cached_input_tokens`` (as on the usage API); ``output_tokens`` includes reasoning.
+#: credits per 1M tokens on the line's HopsAPI key (flex channel; charge = official list price x 0.06).  Measured
+#: 2026-12-10 against GET /v1/account/usage, which carries every call's own charge: 1 780 Codex requests of 焚骨宴
+#: E07/E08 on 10.1.101.11 matched one by one (input / cached / output tokens + time) fit with zero error.  The old
+#: 11.28 / 0.75 / 30.36 was a least-squares fit over six-hour summaries and halved the output price (E08: 134.44
+#: recorded vs 138.38 charged; E07: 232.56 vs 249.44).  A request whose input exceeds ``long_context_tokens``
+#: (272 000) is charged the long-context tier for the WHOLE request (sol: 24 / 1.2 / 90 -- 34 E07 main-thread
+#: requests at 272k-280k context, +16.2 cr).  gpt-6-luna and gpt-6.1-terra: offline A/B 2026-12-10 (usage records);
+#: their long-context tier is unmeasured, so none is applied.
+#: Codex usage ``input_tokens`` INCLUDES ``cached_input_tokens`` (as on the usage API); ``output_tokens`` includes
+#: reasoning.
+_SOL = {"input": 12.0, "cached_input": 0.6, "output": 60.0,
+        "long_context_tokens": 272_000, "long_input": 24.0, "long_cached_input": 1.2, "long_output": 90.0}
 CODEX_PRICES: dict[str, dict[str, float]] = {
-    "gpt-6.1-sol": {"input": 11.28, "cached_input": 0.75, "output": 30.36},
+    "gpt-6.1-sol": dict(_SOL),
+    "gpt-6.2-sol": dict(_SOL),       # same price as 6.1 (43 usage records, zero error)
+    "gpt-6.1-terra": {"input": 6.0, "cached_input": 0.3, "output": 30.0},
+    "gpt-6-luna": {"input": 0.6, "cached_input": 0.06, "output": 3.0},
 }
 DEFAULT_CODEX_MODEL = "gpt-6.1-sol"
 #: the screenplay writer on claude-opus-5-5 (opus_screenplay_writer.py) records its calls here as ``llm_writer``
@@ -148,13 +158,38 @@ def review_spend(episode: str, root: Path | None = None) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------------------------------------ Codex
+def codex_price(model: str = DEFAULT_CODEX_MODEL) -> dict[str, float]:
+    return CODEX_PRICES.get(str(model or "")) or CODEX_PRICES[DEFAULT_CODEX_MODEL]
+
+
 def codex_credits(usage: dict[str, Any], model: str = DEFAULT_CODEX_MODEL) -> float:
-    price = CODEX_PRICES.get(model) or CODEX_PRICES[DEFAULT_CODEX_MODEL]
+    """Base-tier credits of a usage total (one request, or a thread's cumulative total)."""
+    price = codex_price(model)
     total_in = int(usage.get("input_tokens") or 0)
     cached = min(int(usage.get("cached_input_tokens") or 0), total_in)
     out = int(usage.get("output_tokens") or 0)
     return round(((total_in - cached) * price["input"] + cached * price["cached_input"]
                   + out * price["output"]) / 1e6, 4)
+
+
+def long_context_extra(request: dict[str, Any], model: str = DEFAULT_CODEX_MODEL) -> float:
+    """What ONE model request costs above its base-tier price: a request whose input exceeds the model's
+    ``long_context_tokens`` is charged the long-context tier in full; 0.0 otherwise (or when the tier is unknown)."""
+    price = codex_price(model)
+    limit = price.get("long_context_tokens")
+    total_in = int(request.get("input_tokens") or 0)
+    if not limit or total_in <= limit:
+        return 0.0
+    cached = min(int(request.get("cached_input_tokens") or 0), total_in)
+    out = int(request.get("output_tokens") or 0)
+    return ((total_in - cached) * (price["long_input"] - price["input"])
+            + cached * (price["long_cached_input"] - price["cached_input"])
+            + out * (price["long_output"] - price["output"])) / 1e6
+
+
+def requests_credits(requests: list[dict[str, Any]], model: str = DEFAULT_CODEX_MODEL) -> float:
+    """Credits of individual model requests (``last_token_usage`` rows), long-context tier included."""
+    return round(sum(codex_credits(r, model) + long_context_extra(r, model) for r in requests or []), 4)
 
 
 def _bigger(a: dict[str, int] | None, b: dict[str, int] | None) -> dict[str, int]:
@@ -224,6 +259,103 @@ def rollout_total(thread_id: str, home: Path | None = None) -> dict[str, int] | 
     return None
 
 
+ROLLOUT_CACHE_SUFFIX = ".codex_rollouts.json"
+
+
+def _rollout_files(thread_id: str, home: Path | None = None) -> list[Path]:
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", thread_id or ""):
+        return []
+    try:
+        return sorted(((home or codex_home()) / "sessions").glob(f"*/*/*/rollout-*{thread_id}.jsonl"),
+                      key=lambda p: p.stat().st_mtime)
+    except OSError:
+        return []
+
+
+def rollout_requests_scan(thread_id: str, home: Path | None = None,
+                          cache: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The thread's model (last ``turn_context``) and the tokens of its long-context requests, read from Codex's
+    rollout per request (``last_token_usage``; a repeated ``token_count`` without a new request is skipped).
+    Incremental: ``cache`` (path -> offset / state) lets a ledger rebuild read only what was appended since.
+    Returns {"model", "long": {model: {"requests", "input_tokens", "cached_input_tokens", "output_tokens"}}}."""
+    cache = cache if cache is not None else {}
+    out: dict[str, Any] = {"model": None, "long": {}}
+    for path in _rollout_files(thread_id, home):
+        key = str(path)
+        st = cache.get(key) if isinstance(cache.get(key), dict) else {}
+        try:
+            size = path.stat().st_size
+        except OSError:
+            continue
+        if int(st.get("offset") or 0) > size:   # rewritten: start over
+            st = {}
+        st = {"offset": int(st.get("offset") or 0), "prev": st.get("prev"), "model": st.get("model"),
+              "long": dict(st.get("long") or {})}
+        try:
+            with path.open("rb") as fh:
+                fh.seek(st["offset"])
+                for raw in fh:
+                    if not raw.endswith(b"\n"):
+                        break                       # a line still being written: next time
+                    st["offset"] += len(raw)
+                    if b'"turn_context"' in raw:
+                        try:
+                            m = (json.loads(raw).get("payload") or {}).get("model")
+                        except (ValueError, AttributeError):
+                            m = None
+                        if m:
+                            st["model"] = str(m)
+                        continue
+                    if b'"token_count"' not in raw:
+                        continue
+                    try:
+                        ev = json.loads(raw)
+                    except ValueError:
+                        continue
+                    info = (ev.get("payload") or {}).get("info") if isinstance(ev.get("payload"), dict) else None
+                    if not isinstance(info, dict) or not isinstance(info.get("last_token_usage"), dict):
+                        continue
+                    total = json.dumps(info.get("total_token_usage"), sort_keys=True)
+                    if total == st["prev"]:
+                        continue
+                    st["prev"] = total
+                    last = info["last_token_usage"]
+                    model = st["model"] or DEFAULT_CODEX_MODEL
+                    limit = codex_price(model).get("long_context_tokens")
+                    if limit and int(last.get("input_tokens") or 0) > limit:
+                        row = st["long"].setdefault(model, {"requests": 0, "input_tokens": 0,
+                                                            "cached_input_tokens": 0, "output_tokens": 0})
+                        row["requests"] += 1
+                        for k in ("input_tokens", "cached_input_tokens", "output_tokens"):
+                            row[k] += int(last.get(k) or 0)
+        except OSError:
+            continue
+        cache[key] = st
+        out["model"] = st["model"] or out["model"]
+        for model, row in st["long"].items():
+            agg = out["long"].setdefault(model, {"requests": 0, "input_tokens": 0, "cached_input_tokens": 0,
+                                                 "output_tokens": 0})
+            for k in agg:
+                agg[k] += int(row.get(k) or 0)
+    return out
+
+
+def _long_extra(long: dict[str, Any]) -> tuple[float, int]:
+    """(extra credits, requests) of the long-context requests summed by ``rollout_requests_scan``.  The tier is
+    per request, so the extra of summed tokens equals the sum of the per-request extras."""
+    extra, n = 0.0, 0
+    for model, row in (long or {}).items():
+        p = codex_price(model)
+        if not p.get("long_context_tokens"):
+            continue
+        tin = int(row.get("input_tokens") or 0)
+        cached = min(int(row.get("cached_input_tokens") or 0), tin)
+        extra += ((tin - cached) * (p["long_input"] - p["input"]) + cached * (p["long_cached_input"]
+                  - p["cached_input"]) + int(row.get("output_tokens") or 0) * (p["long_output"] - p["output"])) / 1e6
+        n += int(row.get("requests") or 0)
+    return extra, n
+
+
 def _provider_model(root: Path) -> str:
     """The main thread's model (credentials/llm_provider.json ``model``; the key in that file is never read out)."""
     try:
@@ -255,18 +387,42 @@ def codex_spend(episode: str, root: Path | None = None, *, home: Path | None = N
         for tid, usage in _scan_log(path).items():
             row = threads.setdefault(tid, {"role": role, "usage": {}})
             row["usage"] = _bigger(row["usage"], usage)
+    cache_path = spend_file(Path(root), ep).with_suffix(ROLLOUT_CACHE_SUFFIX)
+    cache: dict[str, Any] = {}
+    if use_rollouts:
+        try:
+            cache = json.loads(cache_path.read_text(encoding="utf-8"))
+            cache = cache if isinstance(cache, dict) else {}
+        except (OSError, ValueError):
+            cache = {}
+    before = json.dumps(cache, sort_keys=True)
+    out["long_context_requests"], out["long_context_credits"] = 0, 0.0
     for tid, row in threads.items():
+        scan: dict[str, Any] = {}
         if use_rollouts:
             row["usage"] = _bigger(row["usage"], rollout_total(tid, home))
-        model = main_model if row["role"] == "main" else DEFAULT_CODEX_MODEL
+            scan = rollout_requests_scan(tid, home, cache)
+        model = scan.get("model") or (main_model if row["role"] == "main" else DEFAULT_CODEX_MODEL)
         if model not in CODEX_PRICES:
             out["unknown_model_threads"] += 1
             out["priced_as"][model] = DEFAULT_CODEX_MODEL
-        credits = codex_credits(row["usage"], model)
+        extra, n_long = _long_extra(scan.get("long") or {})
+        credits = round(codex_credits(row["usage"], model) + extra, 4)
+        out["long_context_requests"] += n_long
+        out["long_context_credits"] += extra
         out["credits"] += credits
         out["by_role"][row["role"]] = round(out["by_role"].get(row["role"], 0.0) + credits, 4)
         for k in out["tokens"]:
             out["tokens"][k] += int(row["usage"].get(k) or 0)
+    out["long_context_credits"] = round(out["long_context_credits"], 4)
+    if use_rollouts and json.dumps(cache, sort_keys=True) != before:
+        try:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = cache_path.with_name(cache_path.name + ".tmp")
+            tmp.write_text(json.dumps(cache), encoding="utf-8")
+            os.replace(tmp, cache_path)
+        except OSError:
+            pass
     out["threads"] = len(threads)
     out["credits"] = round(out["credits"], 4)
     return out

@@ -846,7 +846,9 @@ def record_wakeup(episode: str, log: str, thread_id: str | None, began: float) -
         ctx = [r["input_tokens"] for r in reqs]
         tokens = {k: sum(r[k] for r in reqs) for k in ("input_tokens", "cached_input_tokens", "output_tokens")}
         spend = _load_engine_tool("llm_spend")
-        credits = float(spend.codex_credits(tokens)) if spend is not None else None
+        # per request: a request over the long-context threshold is charged the long tier in full
+        credits = (float(spend.requests_credits(reqs)) if hasattr(spend, "requests_credits")
+                   else float(spend.codex_credits(tokens))) if spend is not None else None
         session = read_json(run_dir(episode) / "session.json")
         row = {"at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "log": Path(log).name,
                "thread": thread_id, "fresh_thread": not session.get("resumed_from"), "requests": len(reqs),

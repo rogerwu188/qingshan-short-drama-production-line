@@ -701,7 +701,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/adaptation_planner.py",
-      "sha256": "f46a488a2416f0d82574fb68a4ac2df795512aa3da992fd42307e80f5da19e08"
+      "sha256": "6b60f3254b94d2fe85411458beb73462f73bfaa3276ce820ef207d576d7f6174"
     },
     {
       "path": "lines/nalu/runtime/tools/age_safety.py",
@@ -893,11 +893,11 @@
     },
     {
       "path": "lines/nalu/runtime/tools/llm_spend.py",
-      "sha256": "a37a057e1366d6b731c21de5151142b08b66da2a8b731d2f4aa751863db14ed1"
+      "sha256": "f46897f1adc952289d3d2f8f1f1319302bdb80214c8744045d036dcb074faddd"
     },
     {
       "path": "lines/nalu/runtime/tools/llm_translate.py",
-      "sha256": "b0eaddbfd6ab0556eb8ac1492d031fe9d7a93a1d10dc55e27943f51746b8dec4"
+      "sha256": "d1906080a7e68cd8cf15d2b9597c26bd452b6e21803ca9c208546013aaf41c6e"
     },
     {
       "path": "lines/nalu/runtime/tools/location_specificity.py",
@@ -1269,7 +1269,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "cf8f216d91a0aae75507b7ffdfaeb68c0f7f040efd75e05339c64a81f2a9dd88"
+      "sha256": "e2c98dcd7dd420aa5da29e288ea289e5b425d496eec78bb98b060289eee1c4c0"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -6605,7 +6605,7 @@
     },
     {
       "path": "tools/render_global_space_map_assets.py",
-      "sha256": "6079a7711ee655d04a9c00f1d373301232a62d3eb4f4b97696acf2bd82feb523"
+      "sha256": "7df56ea53f853bc5822dcd05565302765dd745309c2b2cdefa40ab84ba427c5f"
     },
     {
       "path": "tools/render_ordered_timeline_trial.py",
@@ -9161,7 +9161,7 @@
     },
     {
       "path": "tools/tests/test_llm_spend_accounting.py",
-      "sha256": "cd187e500c8ddd2d864245e03a7d72186d7524014e6e05032aee1529aca65f1a"
+      "sha256": "438ac29e55d25e30f6082b9fd0f3508f255c671e56ba1cccf7dc1e1558453ad3"
     },
     {
       "path": "tools/tests/test_location_still_first.py",
@@ -9977,7 +9977,7 @@
     },
     {
       "path": "tools/tests/test_render_global_space_map_assets.py",
-      "sha256": "08af2294d85c32221cdff72e8cf3ed3b5eb5ba9ad82a5dcd1ceed926f7ea183c"
+      "sha256": "34ee8981614e8c1243d31f3b6029b81b6e152b917972877f0e49511945c7256e"
     },
     {
       "path": "tools/tests/test_render_portable_timeline.py",
