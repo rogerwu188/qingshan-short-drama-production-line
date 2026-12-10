@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Fit a rendered MiniMax-H3 provider prompt into the provider rune limit (10 000) by trimming boilerplate.
+
+焚骨宴 E08 VU-005 (2026-12-10): a Q2 auto-redo (extra_speech) added the redo-finding sentence to a three-speaker
+SCENE_CHUNK unit; the prompt came out at 10 048 runes, the redo revision was skipped, and the unit's final render
+still raised PROVIDER_PROMPT_RUNE_LIMIT_EXCEEDED, blocking S6.  Nothing in the chain made the final text fit.
+
+:func:`fit_to_limit` removes or compacts engine-written restatements in a fixed priority order (lowest value first),
+one step at a time, stopping as soon as the text fits.  Every step only touches text the engine writes twice: a fact
+already stated in full elsewhere in the same prompt.  It never touches story, action, dialogue (``<d>`` spans),
+delivery, subject / identity definitions, wardrobe, voice definitions, shot markers or picture / audio bindings --
+every ``<Audio n>``, ``<Picture n>``, ``<Subject n>`` and ``[Shot k]`` token that was in the text stays in it.
+Deterministic and pure; a text that is already within the limit is returned unchanged (byte-identical).
+"""
+from __future__ import annotations
+
+import re
+from typing import Callable
+
+PROVIDER_RUNE_LIMIT = 10_000
+
+#: scene chunk retention line of one voice reference; the voice itself is defined in full in subject_definitions
+#: ("<Audio n> is the voice-timbre reference for <Subject k> ...; every line Sk speaks uses this one voice ...")
+_AUDIO_RETENTION = re.compile(
+    r"^(<Audio \d+>): reference - only [^\n;]+?'s voice timbre is followed, unchanged from [^\n;]+?'s first line to "
+    r"the last; the reference recording's own words are not spoken\.$", re.M)
+_AUDIO_RETENTION_SHORT = r"\1: reference - voice timbre only; its own words are never spoken."
+#: scene chunk retention line of the first frame; [Shot 1] says "The shot begins exactly on <Picture 1>"
+_FIRST_FRAME_RETENTION = re.compile(
+    r"^<Picture 1> \(\[Shot 1\] first frame\): fully_preserved - the video opens exactly on this frame\.$", re.M)
+_FIRST_FRAME_RETENTION_SHORT = "<Picture 1>: fully_preserved - the first frame."
+#: the opening sentence that already puts every shot in one location plate
+_ONE_ROOM = re.compile(r"Every shot is in the same room as (<Picture \d+>); the camera only looks")
+#: scene chunk overall_soundscape tail (h3_scene_chunk.PERFORMED_VOICES); every line keeps its own Delivery sentence
+_PERFORMED_VOICES = ("The dialogue is acted, not read: every line carries its emotion in the voice, with clear changes "
+                     "in pitch, pace and volume; each person keeps one unchanged voice from the first line to the last.")
+_PERFORMED_VOICES_SHORT = "Every line is acted with its emotion in the voice."
+
+
+def _audio_retention(text: str) -> str:
+    return _AUDIO_RETENTION.sub(_AUDIO_RETENTION_SHORT, text)
+
+
+def _first_frame_retention(text: str) -> str:
+    return _FIRST_FRAME_RETENTION.sub(_FIRST_FRAME_RETENTION_SHORT, text)
+
+
+def _shot_same_room(text: str) -> str:
+    """", the same room as <Picture n>" after each shot head, when the opening already says every shot is in that one
+    room (a single plate only: with two plates the per-shot binding says which wall the shot sees)."""
+    found = _ONE_ROOM.findall(text)
+    if len(found) != 1:
+        return text
+    return text.replace(f", the same room as {found[0]}.", ".")
+
+
+def _performed_voices(text: str) -> str:
+    return text.replace(_PERFORMED_VOICES, _PERFORMED_VOICES_SHORT)
+
+
+#: (name, trim) lowest value first
+TRIMS: tuple[tuple[str, Callable[[str], str]], ...] = (
+    ("AUDIO_RETENTION_COMPACT", _audio_retention),
+    ("FIRST_FRAME_RETENTION_COMPACT", _first_frame_retention),
+    ("SHOT_SAME_ROOM_REPEAT", _shot_same_room),
+    ("PERFORMED_VOICES_COMPACT", _performed_voices),
+)
+
+_TOKENS = re.compile(r"<(?:Audio|Picture|Subject) \d+>|\[Shot \d+\]|<d>.*?</d>", re.S)
+
+
+def protected_tokens(text: str) -> set[str]:
+    """The binding tokens and dialogue spans a trim must never remove."""
+    return set(_TOKENS.findall(text))
+
+
+def fit_to_limit(text: str, limit: int = PROVIDER_RUNE_LIMIT) -> tuple[str, list[str]]:
+    """(text, applied trim names).  Unchanged when it already fits; otherwise the trims in :data:`TRIMS` order until
+    it fits (it may still be over when every trim is spent -- the caller's rune gate then reports it)."""
+    if len(text) <= limit:
+        return text, []
+    keep = protected_tokens(text)
+    applied: list[str] = []
+    for name, trim in TRIMS:
+        trimmed = trim(text)
+        if trimmed == text or not keep <= protected_tokens(trimmed):
+            continue
+        text = trimmed
+        applied.append(name)
+        if len(text) <= limit:
+            break
+    return text, applied

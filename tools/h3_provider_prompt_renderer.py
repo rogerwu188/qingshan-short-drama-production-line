@@ -21,6 +21,10 @@ try:
 except ModuleNotFoundError:  # pragma: no cover
     import h3_scene_chunk as _scene_chunk  # type: ignore
 try:
+    from tools import h3_prompt_fit as _prompt_fit  # final rune-limit fit (焚骨宴 E08 VU-005, 2026-12-10)
+except ModuleNotFoundError:  # pragma: no cover
+    import h3_prompt_fit as _prompt_fit  # type: ignore
+try:
     from tools import performance_variety as _pv
 except ModuleNotFoundError:  # pragma: no cover
     import performance_variety as _pv  # type: ignore
@@ -1705,10 +1709,7 @@ def _with_burn_retry(unit: dict[str, Any], plan: dict[str, Any], text: str,
     # after a camera wobble (tools/h3_camera_wobble, KO E05 2026-11-21) the locked-off variant of the retry sentence
     wobble = bool(unit.get("h3_camera_wobble_retry")) and not sheet
     varied = _br.apply_retry_sentence(text, index, sheet, wobble)
-    failures = [*validate_provider_prompt_boundary(varied, source_id=uid, model_family="MINIMAX_H3")["failures"],
-                *validate_h3_provider_text_boundary(varied, source_id=uid)["failures"]]
-    if len(varied) > _PROVIDER_RUNE_LIMIT:
-        failures.append("PROVIDER_RUNE_LIMIT")
+    failures = _addition_failures(varied, uid)
     if failures:
         return _with_final_fix(unit, plan, text, {
             **receipt, "h3_burn_retry": {"retry": index, "sentence": "SKIPPED", "failures": failures[:6]}})
@@ -1736,35 +1737,64 @@ def apply_redo_revision(text: str, revision: dict[str, Any] | None) -> tuple[str
     return res["text"], {"status": res["status"], "changes": res["changes"]}
 
 
+def _fits(text: str) -> bool:
+    """Whether ``text`` fits the provider rune limit once its boilerplate is trimmed (tools/h3_prompt_fit)."""
+    return len(_prompt_fit.fit_to_limit(text, _PROVIDER_RUNE_LIMIT)[0]) <= _PROVIDER_RUNE_LIMIT
+
+
+def _addition_failures(candidate: str, uid: str) -> list[str]:
+    """Boundary checks of a text with a sentence added (burn retry / redo revision / final fix).  The rune limit is
+    judged after the boilerplate trim the final render applies (_fit_final), so a correction is never skipped for
+    length while restated boilerplate could make room for it (焚骨宴 E08 VU-005, 2026-12-10)."""
+    out = [*validate_provider_prompt_boundary(candidate, source_id=uid, model_family="MINIMAX_H3")["failures"],
+           *validate_h3_provider_text_boundary(candidate, source_id=uid)["failures"]]
+    return out + ([] if _fits(candidate) else ["PROVIDER_RUNE_LIMIT"])
+
+
 def _with_redo_revision(unit: dict[str, Any], plan: dict[str, Any], text: str,
                         receipt: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """The quality-redo corrections (``h3_redo_revision``), after any burn-retry sentence and before a final-fix
-    sentence; boundary checks re-run -- a revision that would break them (or the rune limit) falls back to the
-    corrections appended without removals, else is skipped and recorded.  Absent: unchanged."""
+    sentence; boundary checks re-run (the rune limit after the boilerplate trim) -- a revision that would break them
+    falls back to the corrections appended without removals, else is skipped and recorded.  A revision whose
+    sentences the prompt already states (a renderer's own redo-finding sentence) leaves the text unchanged.
+    Absent: unchanged."""
     revision = unit.get("h3_redo_revision")
     varied, note = apply_redo_revision(text, revision)
     if note is None:
         return text, receipt
     uid = str(plan["unit_id"])
-
-    def fails(candidate: str) -> list[str]:
-        out = [*validate_provider_prompt_boundary(candidate, source_id=uid, model_family="MINIMAX_H3")["failures"],
-               *validate_h3_provider_text_boundary(candidate, source_id=uid)["failures"]]
-        return out + (["PROVIDER_RUNE_LIMIT"] if len(candidate) > _PROVIDER_RUNE_LIMIT else [])
-    failures = fails(varied)
+    if varied == text:  # nothing to add or remove: the prompt already carries every correction
+        return text, {**receipt, "h3_redo_revision": {**note, "mode": "ALREADY_PRESENT"}}
+    failures = _addition_failures(varied, uid)
     if failures:
         try:
             from tools import redo_prompt_revision as _rev
         except ModuleNotFoundError:  # pragma: no cover
             import redo_prompt_revision as _rev  # type: ignore
-        appended = text.rstrip("\n") + "\n\n" + _rev.HEAD_EN + "\n" + "\n".join(
-            s for s in revision["sentences"] if s and s not in text) + "\n"
-        if not fails(appended):
+        missing = [s for s in revision["sentences"] if s and s not in text]
+        if not missing:
+            return text, {**receipt, "h3_redo_revision": {**note, "mode": "ALREADY_PRESENT"}}
+        appended = text.rstrip("\n") + "\n\n" + _rev.HEAD_EN + "\n" + "\n".join(missing) + "\n"
+        if not _addition_failures(appended, uid):
             varied, note, failures = appended, {**note, "mode": "APPEND_ONLY"}, []
     if failures:
         return text, {**receipt, "h3_redo_revision": {"status": "SKIPPED", "failures": failures[:6]}}
     return varied, {**receipt, "h3_redo_revision": note,
                     "prompt_budget": measure_prompt(varied, source_id=uid, model_family="MINIMAX_H3")}
+
+
+def _fit_final(plan: dict[str, Any], text: str, receipt: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """The last step of every H3 render: a prompt over the provider rune limit (a long multi-speaker chunk plus a redo
+    sentence, an inherited frame, a long location) has its restated boilerplate trimmed in the fixed priority order
+    of tools/h3_prompt_fit -- story, dialogue, delivery and identity are never trimmed.  Within the limit:
+    byte-identical.  Still over after every trim: returned as is and the compile's rune gate reports it."""
+    fitted, trims = _prompt_fit.fit_to_limit(text, _PROVIDER_RUNE_LIMIT)
+    if not trims:
+        return text, receipt
+    uid = str(plan["unit_id"])
+    return fitted, {**receipt, "h3_prompt_fit": {"runes_before": len(text), "runes_after": len(fitted),
+                                                 "limit": _PROVIDER_RUNE_LIMIT, "trims": trims},
+                    "prompt_budget": measure_prompt(fitted, source_id=uid, model_family="MINIMAX_H3")}
 
 
 def _with_final_fix(unit: dict[str, Any], plan: dict[str, Any], text: str,
@@ -1777,19 +1807,17 @@ def _with_final_fix(unit: dict[str, Any], plan: dict[str, Any], text: str,
     fix = unit.get("h3_final_fix")
     sentence = str(fix.get("sentence") or "") if isinstance(fix, dict) else ""
     if not sentence:
-        return text, receipt
+        return _fit_final(plan, text, receipt)
     uid = str(plan["unit_id"])
     core = text.rstrip("\n")
     varied = text if sentence in text else core + "\n" + sentence + text[len(core):]
-    failures = [*validate_provider_prompt_boundary(varied, source_id=uid, model_family="MINIMAX_H3")["failures"],
-                *validate_h3_provider_text_boundary(varied, source_id=uid)["failures"]]
-    if len(varied) > _PROVIDER_RUNE_LIMIT:
-        failures.append("PROVIDER_RUNE_LIMIT")
+    failures = _addition_failures(varied, uid)
     note = {"kinds": list(fix.get("kinds") or [fix.get("kind")]), "round": fix.get("round")}
     if failures:
-        return text, {**receipt, "h3_final_fix": {**note, "sentence": "SKIPPED", "failures": failures[:6]}}
-    return varied, {**receipt, "h3_final_fix": {**note, "sentence": sentence},
-                    "prompt_budget": measure_prompt(varied, source_id=uid, model_family="MINIMAX_H3")}
+        return _fit_final(plan, text, {**receipt, "h3_final_fix": {**note, "sentence": "SKIPPED",
+                                                                   "failures": failures[:6]}})
+    return _fit_final(plan, varied, {**receipt, "h3_final_fix": {**note, "sentence": sentence},
+                                     "prompt_budget": measure_prompt(varied, source_id=uid, model_family="MINIMAX_H3")})
 
 
 def _render_scene_chunk(unit: dict[str, Any], plan: dict[str, Any], contract: dict[str, Any],

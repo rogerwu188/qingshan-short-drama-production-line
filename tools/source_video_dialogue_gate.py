@@ -113,6 +113,38 @@ def _similar(a: list[str], b: list[str], language: str) -> bool:
     return SequenceMatcher(None, x, y, autojunk=False).ratio() >= (0.6 if language == "en" else 0.5)
 
 
+#: ASR fuzzy pinyin: initials / finals Mandarin speakers and Whisper confuse (zh/z, ch/c, sh/s, n/l, -n/-ng)
+_FUZZY_INITIALS = (("zh", "z"), ("ch", "c"), ("sh", "s"), ("l", "n"))
+_FUZZY_FINALS = (("ang", "an"), ("eng", "en"), ("ing", "in"))
+
+
+def _fuzzy_pinyin(syllable: str) -> str:
+    for long, short in _FUZZY_INITIALS:
+        if syllable.startswith(long):
+            syllable = short + syllable[len(long):]
+            break
+    for long, short in _FUZZY_FINALS:
+        if syllable.endswith(long):
+            return syllable[: -len(long)] + short
+    return syllable
+
+
+def homophone(planned: str, heard: str) -> bool:
+    """Whether two Chinese characters sound alike (tone-less pinyin, any reading, fuzzy initials / finals) -- an ASR
+    mishearing of the planned character, never unscripted speech.  False without pypinyin (the engine venv ships
+    it; pyproject ``asr`` extra), so the old strict count stays."""
+    if planned == heard:
+        return True
+    try:
+        from pypinyin import Style, pinyin
+    except ModuleNotFoundError:  # pragma: no cover - pypinyin ships with the engine venv
+        return False
+    def readings(char: str) -> set[str]:
+        rows = pinyin(char, style=Style.NORMAL, heteronym=True, errors="ignore")
+        return {_fuzzy_pinyin(r) for r in rows[0]} if rows else set()
+    return bool(readings(planned) & readings(heard))
+
+
 def _content(tokens: list[str], language: str) -> list[str]:
     if language == "en":
         return [t for t in tokens if t not in EN_FUNCTION_WORDS and not t.isdigit()]
@@ -146,6 +178,12 @@ def speech_precision(expected: str, actual: str, language: str = "zh") -> dict:
             if language != "en" and i2 - i1 == j2 - j1 == 1:
                 # zh / ja / ko: one character heard in place of one planned character is a near-homophone
                 # mishearing (佛珠 -> 符珠, 谈好 -> 躺好; 0899 E20 2026-11-30), never unscripted speech
+                continue
+            if language == "zh" and i2 - i1 == j2 - j1:
+                # a run of characters heard in place of as many planned ones: only the characters that do not sound
+                # like their planned counterpart can be unscripted (焚骨宴 E08 VU-005 2026-12-10: 搪塞 -> 糖色 and
+                # 数记经手 -> 树寄精手 counted 5 "extra" characters and bought a paid redo of a clean take)
+                extra.extend(h for p, h in zip(exp[i1:i2], got[j1:j2]) if not homophone(p, h))
                 continue
             extra.extend(got[j1:j2])
     extra = _content(extra, language)
