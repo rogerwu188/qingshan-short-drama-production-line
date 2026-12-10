@@ -722,3 +722,33 @@ def test_a_short_cut_with_room_under_the_caps_keeps_the_deepen_fix(env):
     _length_state(env, shots=22, seconds=92.0, est=90.0)
     fb = w.s1_feedback(ROOT, env["runtime"], EP)
     assert "时长：统一改法" not in fb and "back-and-forth" in fb
+
+
+def test_last_revision_over_the_soft_cap_stays_with_opus_under_the_hard_cap():
+    """LAST_REVISE_OVER_SOFT_CAP_V1 (焚骨宴 E08): 92.32 spent + 29.76 worst > 90 sent round 3 to Codex (27.8 cr on a
+    fresh full-contract thread); under the hard cap the targeted Opus patch runs instead."""
+    assert w.revise_hard_cap(90.0, 92.32, 29.76) == w.DEFAULTS["credit_hard_cap"]
+    assert w.revise_hard_cap(90.0, 110.0, 29.76) is None          # past the hard cap: Codex as before
+    assert w.DEFAULTS["credit_hard_cap"] > w.DEFAULTS["credit_cap"]
+
+
+def test_an_over_soft_cap_revision_is_made_and_noted(env, monkeypatch):
+    _write(env, Recorder(_response(_files_text())))
+    _pipeline_state(env["runtime"])
+    state = w.load_state(env["runtime"], EP)
+    state["write"]["credits"] = 88.0          # credits_total is the sum of the rows
+    w.save_state(env["runtime"], EP, state)
+    usage = {"input_tokens": 20000, "cache_read_input_tokens": 49000, "output_tokens": 15000}
+    post = Recorder(_response(_scene_patch("白桃把战神令拍在扶手上。"), usage=usage))
+    out = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
+    assert out["status"] == "OK" and len(post.bodies) == 1, out
+    state = w.load_state(env["runtime"], EP)
+    row = state.get("revise") or (state.get("revisions") or [{}])[-1]
+    assert row.get("over_soft_cap", {}).get("hard_cap") == w.DEFAULTS["credit_hard_cap"]
+    assert "软上限" in (env["runtime"] / "series" / "STATUS.md").read_text(encoding="utf-8")
+    monkeypatch.setenv("NALU_WRITER_CREDIT_HARD_CAP", "90")
+    state.pop("revise", None)
+    state.pop("revisions", None)
+    w.save_state(env["runtime"], EP, state)
+    capped = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=Recorder(), sleep=lambda s: None)
+    assert capped["exit"] == w.EXIT_FALLBACK and capped["reason"].startswith("WRITER_BUDGET"), capped

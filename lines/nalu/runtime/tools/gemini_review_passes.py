@@ -1429,6 +1429,18 @@ def _to_first_clock(t: float, now: dict[str, tuple[float, float]], before: dict[
     return t
 
 
+def _carry_rank(sus: dict[str, Any], old: dict[str, Any], now_span: tuple[float, float],
+                old_span: tuple[float, float]) -> tuple[int, int, float, float]:
+    """Sort key of a first-review suspect as the match of a new one (smaller is better): same text, same unit,
+    larger overlap, nearer centre."""
+    same_text = 0 if str(sus.get("text") or "").strip() and str(sus.get("text") or "").strip() == \
+        str(old.get("text") or "").strip() else 1
+    same_unit = 0 if sus.get("unit") and sus.get("unit") == old.get("unit") else 1
+    overlap = min(now_span[1], old_span[1]) - max(now_span[0], old_span[0])
+    centre = abs((now_span[0] + now_span[1]) / 2 - (old_span[0] + old_span[1]) / 2)
+    return same_text, same_unit, -overlap, centre
+
+
 def carry_suspect_checks(checks: list[dict[str, Any]], first: dict[str, Any] | None,
                          now_units: list[dict[str, Any]] | None, tol: float = 1.0) -> list[dict[str, Any]]:
     """Suspects of the new cut no focused pass answered (outside the montage, the sound pass and the tail): the first
@@ -1458,9 +1470,14 @@ def carry_suspect_checks(checks: list[dict[str, Any]], first: dict[str, Any] | N
         match = None
         if w:
             a, b = _to_first_clock(w[0], now, before), _to_first_clock(w[1], now, before)
-            match = next((o for o in old if (o.get("suspect") or {}).get("kind") == sus.get("kind")
-                          and span(o.get("suspect") or {}) is not None
-                          and span(o["suspect"])[0] - tol <= b and a <= span(o["suspect"])[1] + tol), None)
+            cands = [o for o in old if (o.get("suspect") or {}).get("kind") == sus.get("kind")
+                     and span(o.get("suspect") or {}) is not None
+                     and span(o["suspect"])[0] - tol <= b and a <= span(o["suspect"])[1] + tol]
+            # CARRY_BEST_MATCH_V1 (焚骨宴 E08, 2026-12-10): adjacent suspects lie within ``tol`` of each other, and the
+            # first one in list order was carried -- S17 「把匣子放下」 got S16's 「片头剧名卡」 reason, every row shifted
+            # by one.  The same unit / text first, then the largest overlap, then the nearest centre.
+            match = min(cands, key=lambda o: _carry_rank(sus, o.get("suspect") or {}, (a, b), span(o["suspect"])),
+                        default=None)
         if match:
             out.append({**c, "decision": match["decision"], "reason": str(match.get("reason") or "")[:300],
                         **({"text_class": match["text_class"]} if match.get("text_class") else {}),

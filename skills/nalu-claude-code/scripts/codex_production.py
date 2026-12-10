@@ -1093,7 +1093,8 @@ def revise_message(base: str, episode: str) -> str:
                 f"`$P lines/nalu/runtime/tools/opus_screenplay_writer.py revise --episode {episode}`（把 S1 结果交给 Opus 改这一轮；"
                 "每一轮改稿都先交给 Opus，每集最多 3 轮；命令被超时打断就原样再跑，它会接上同一个后台写手、不会重复付费）。"
                 "退出码 0 = Opus 已改好文件，你只做编译、答英文请求、重跑 S1，**不要再自己改戏或改节奏**；"
-                "退出码 10 = 由你自己按下面改稿。")
+                "退出码 10 = 由你自己按下面改稿：**只改 S1 结果点名的那几场**（定向补丁，其余场次一字不动），"
+                "不要为这一轮重读整份合同或重写整部剧本。")
     return base + opus + ("（本系列 writer_format SCREENPLAY_V1：改 <EP>_SCREENPLAY.md / <EP>_OUTLINE.md / <EP>_CAST_PROPS.yaml，"
                           "补 <EP>_SCREENPLAY_EN.json，然后跑 lines/nalu/runtime/tools/screenplay_compile.py <EP> 重编译；"
                           "不手改四层，不写 build_<ep>_layers.py。）")
@@ -1352,6 +1353,14 @@ def next_episode_brief_template(runtime: Path, episode: str) -> str:
     return NEXT_EPISODE_BRIEF
 
 
+def series_stop_marker(runtime: Path) -> str:
+    """'SERIES_DONE' / 'PAUSED' when the series' stop marker exists (no next episode may open), else ''."""
+    for name in ("SERIES_DONE", "PAUSED"):
+        if (Path(runtime) / "series" / name).exists():
+            return name
+    return ""
+
+
 def start_next_episode(episode: str) -> dict[str, Any]:
     """FINAL_CUT_READY -> scripted engine update (between episodes is the only safe moment), then a new Codex
     session that writes the next dispatch from the previous one and produces it.  No model on the routine path."""
@@ -1359,6 +1368,9 @@ def start_next_episode(episode: str) -> dict[str, Any]:
     nxt = next_episode_id(episode)
     briefs = runtime / "briefs"
     prev = briefs / f"{episode}_DISPATCH.md"
+    stop = series_stop_marker(runtime)
+    if stop:
+        return {"status": "NOT_STARTED", "reason": stop, "episode": nxt}
     if not nxt:
         return {"status": "BLOCKED", "reason": "EPISODE_ID_UNPARSEABLE", "episode": episode}
     if read_json(run_dir(nxt) / "session.json"):
@@ -1386,6 +1398,14 @@ def start_next_episode(episode: str) -> dict[str, Any]:
         status=runtime / "series" / "STATUS.md", skill=engine / "skills" / "nalu-claude-code" / "SKILL.md",
         coverage_cmd=(f"{_engine_python(engine)} {engine / 'lines/nalu/runtime/tools/script_pacing_check.py'} coverage "
                       f"--runtime-root {runtime}"))
+    # SERIES_STOP_RECHECK_V1 (焚骨宴 .11, 2026-12-10): the tick checked SERIES_DONE before the between-episode update,
+    # which can take minutes; E09 opened at 17:19Z although SERIES_DONE / PAUSED were written meanwhile -- the markers
+    # are read again right before the new session starts
+    stop = series_stop_marker(runtime)
+    if stop:
+        note(f"{nxt} 未启动：{stop}（集间升级期间写入，不开下一集）")
+        return {"status": "NOT_STARTED", "reason": stop, "episode": nxt,
+                "update": {k: update.get(k) for k in ("before", "after", "setup_status", "error")}}
     out = start(nxt, brief)
     if out.get("status") == "STARTED":
         note(f"{nxt} 由引擎自动启动（Codex 写派单与叙事正典后生产），上一集 {episode}")
@@ -3094,6 +3114,9 @@ def tick(system: bool = False) -> dict[str, Any]:
         did.append(f"next_episode:{out.get('episode')}:{out.get('status')}")
         if out.get("status") == "STARTED":
             res["reason"] = "NEXT_EPISODE_STARTED"
+            return res
+        if out.get("status") == "NOT_STARTED" and out.get("reason") in ("SERIES_DONE", "PAUSED"):
+            res["reason"] = out["reason"]  # a stop marker written during the update: nothing to hand over
             return res
         reason = f"NEXT_EPISODE_{out.get('reason') or out.get('status')}"  # the agent takes over once
     else:

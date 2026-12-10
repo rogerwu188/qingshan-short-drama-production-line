@@ -897,7 +897,94 @@ def accepted_burn_units(mapped: list[dict[str, Any]], extra: Iterable[str] = ())
     return out
 
 
-def mark_owner_redo(mapped: list[dict[str, Any]], accepted_burns: Iterable[str] = ()) -> list[dict[str, Any]]:
+# ---------------------------------------------------------------- OUR_CAPTION_ROWS_V1 (焚骨宴 E08, 2026-12-10)
+#: a reviewer's (opinion) burned-text finding the local OCR measured as nothing but our own caption rows
+OUR_CAPTION_ONLY = "OUR_CAPTION_ONLY"
+#: sources that are a reviewer's / Gemini's opinion of the picture (not a measurement of it)
+OPINION_BURN_SOURCES = frozenset({"QA_CHECKLIST_REVIEWER", "GEMINI_CONFIRMED", "REVIEW_PROBLEM", "REVIEW_HARD_FAIL"})
+#: our subtitle band for a measured run's centre (gemini_review_passes.SUBTITLE_BAND / h3_burn_retry.SUBTITLE_BAND)
+MEASURE_BAND_Y = (0.55, 0.95)
+#: slack around a finding's window when it names no unit (a reviewer's point timestamp is approximate)
+MEASURE_SLACK_S = 1.0
+
+
+def caption_band_measure(pack: dict[str, Any] | None, final_sha: str | None = None) -> dict[str, Any] | None:
+    """The local OCR's text measurement of one cut (av_evidence_pack: every read classified against OUR cue text and
+    timing from the ASS -- a read that is our caption on screen is OURS, anything else a burned run; two caption-band
+    rows saying the same line a stacked run) as {burned, stacked}, or None when it cannot speak for this cut: another
+    cut's pack, no frames scanned, no burned-text / stacked measurement, or no ASS captions to tell ours apart."""
+    if not isinstance(pack, dict) or not pack:
+        return None
+    if final_sha and pack.get("media_sha256") != final_sha:
+        return None
+    bt, st = pack.get("burned_text"), pack.get("stacked_subtitles")
+    if not isinstance(bt, dict) or not isinstance(st, dict) or "runs" not in bt or "runs" not in st:
+        return None
+    if not pack.get("frames_scanned") or not ((pack.get("subtitle_wrap") or {}).get("ass") or {}).get("captions"):
+        return None
+    return {"burned": [r for r in bt.get("runs") or [] if isinstance(r, dict)],
+            "stacked": [r for r in st.get("runs") or [] if isinstance(r, dict)]}
+
+
+def measured_text_class(measure: dict[str, Any] | None, window: Any) -> str:
+    """What the local OCR read in ``window`` beyond our own caption rows: '' (a stacked duplicate of a line, or a
+    burned run in our subtitle band -- a caption burn, or unknown), OUTSIDE_BAND_TEXT (every burned run there sits
+    outside our band: a prop / sign), OUR_CAPTION_ONLY (no burned or stacked run at all: the only text there is our
+    caption -- e.g. one cue wrapped onto two rows).  Pure."""
+    if not measure or not isinstance(window, (list, tuple)) or len(window) != 2 or _num(window[0]) is None:
+        return ""
+    a = float(window[0])
+    b = float(_num(window[1]) if _num(window[1]) is not None else a)
+
+    def hits(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        out = []
+        for r in rows:
+            r0, r1 = _num(r.get("start")), _num(r.get("end"))
+            if r0 is not None and r0 <= b and a <= (r1 if r1 is not None else r0):
+                out.append(r)
+        return out
+    if hits(measure.get("stacked") or []):
+        return ""
+    burned = hits(measure.get("burned") or [])
+    if not burned:
+        return OUR_CAPTION_ONLY
+    ys = [_num(r.get("y_frac") if r.get("y_frac") is not None else r.get("y")) for r in burned]
+    if all(y is not None and not (MEASURE_BAND_Y[0] <= y <= MEASURE_BAND_Y[1]) for y in ys):
+        return OUTSIDE_BAND_TEXT
+    return ""
+
+
+def measure_window(f: dict[str, Any], segments: list[dict[str, Any]] | None = None) -> list[float] | None:
+    """The span a burned-text finding is measured over: its unit's whole segment in the cut (the most conservative --
+    any foreign run anywhere in the unit keeps the finding), else its own window +- MEASURE_SLACK_S."""
+    uid = str(f.get("unit_id") or "")
+    for seg in segments or []:
+        if uid and str(seg.get("unit_id") or "") == uid and _num(seg.get("output_start")) is not None \
+                and _num(seg.get("output_end")) is not None:
+            return [float(seg["output_start"]), float(seg["output_end"])]
+    span = _span(f)
+    return [span[0] - MEASURE_SLACK_S, span[1] + MEASURE_SLACK_S] if span else None
+
+
+def opinion_burn_class(f: dict[str, Any], measure: dict[str, Any] | None,
+                       segments: list[dict[str, Any]] | None = None) -> str:
+    """OUR_CAPTION_ONLY / OUTSIDE_BAND_TEXT for a BURNED_TEXT finding that only reviewers / Gemini raised (no S6, S7
+    stacked or drift measurement behind it) where the local OCR measured nothing but our caption rows / only text
+    outside our band; '' otherwise (the finding stands).  焚骨宴 E08 (2026-12-10): the second review called our own
+    cue wrapped onto two rows (0.711H / 0.752H) a model burn 「压在我方字幕下方」 and the release was held
+    BURN_UNRESOLVED on it; a ledger close-up's writing (y 0.44) held it too.  Pure."""
+    if not isinstance(f, dict) or f.get("kind") != "BURNED_TEXT" or f.get("processing_kind") \
+            or f.get("rerouted_from") or f.get("beyond_tolerance"):
+        return ""
+    sources = {str(x) for x in (f.get("sources") or [f.get("source")]) if x}
+    if not sources or not sources <= OPINION_BURN_SOURCES:
+        return ""
+    return measured_text_class(measure, measure_window(f, segments))
+
+
+def mark_owner_redo(mapped: list[dict[str, Any]], accepted_burns: Iterable[str] = (),
+                    caption_measure: dict[str, Any] | None = None,
+                    segments: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """v10: owner-rule findings (「油腻」 faces whatever rendered them, deformed / drifting burned text) are flagged
     ``owner_redo`` with their reason, raised to P1 and made a trigger of the round; a measured skin-sheen finding only
     when a reviewer / Gemini confirmed 「油腻」 in the same cut.  Returns the new list.  Pure.
@@ -911,6 +998,17 @@ def mark_owner_redo(mapped: list[dict[str, Any]], accepted_burns: Iterable[str] 
     accepted = accepted_burn_units(mapped, accepted_burns)
     out = []
     for f in mapped:
+        measured = opinion_burn_class(f, caption_measure, segments)
+        if measured:
+            # OUR_CAPTION_ROWS_V1: the local OCR (our cue text + timing) read only our own caption rows / only text
+            # outside our band here -- the reviewer's burn is not a burn: recorded, never a redo or a release hold
+            out.append({**f, "class": RECORD, "severity": "P3", "trigger": False, "owner_redo": None,
+                        "measured_text_class": measured,
+                        **({OUTSIDE_BAND_TEXT.lower(): True} if measured == OUTSIDE_BAND_TEXT else {}),
+                        "note": ("local OCR read only our own caption rows here (one cue, wrapped rows included): "
+                                 "not a model burn" if measured == OUR_CAPTION_ONLY else
+                                 "local OCR: the only foreign text here is outside our subtitle band (prop / sign)")})
+            continue
         if f.get("kind") == "BURNED_TEXT" and not f.get("processing_kind") and not_a_caption_burn(f):
             out.append({**f, "class": RECORD, "severity": "P3", "trigger": False, "owner_redo": None,
                         OUTSIDE_BAND_TEXT.lower(): True,
@@ -2314,7 +2412,8 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
                       segments: list[dict[str, Any]] | None = None,
                       unit_lines: dict[str, list[str]] | None = None,
                       burn_evidence: dict[str, dict[str, Any]] | None = None,
-                      captions_off: Any = None) -> dict[str, Any]:
+                      captions_off: Any = None,
+                      caption_measure: dict[str, Any] | None = None) -> dict[str, Any]:
     """The objective (measured, not opinion) defects left at release:
 
     runtime           the cut's content runtime vs the brief's target (short below RUNTIME_MIN_RATIO)
@@ -2421,6 +2520,12 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
                 else PROP_TEXT
         if not how and r.get("kind") == "BURNED_TEXT" and prop_of(uid, r, src):
             how = PROP_TEXT
+        if not how and r.get("kind") == "BURNED_TEXT":
+            # OUR_CAPTION_ROWS_V1: an opinion-only burn where the local OCR read nothing but our caption rows
+            how = (r.get("measured_text_class") or (src or {}).get("measured_text_class")
+                   or opinion_burn_class({**(src or {}), **r,
+                                          "sources": (src or {}).get("sources") or [r.get("source")]},
+                                         caption_measure, segments))
         removed = uid in set(map(str, text_removed or ()))
         burns.append({**{k: r.get(k) for k in ("kind", "unit_id", "window", "state") if r.get(k) is not None},
                       "source": "FINAL_FIX_UNRESOLVED", "blocking": not how and not removed,
@@ -2447,6 +2552,8 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
                 how = CHUNK_CAPTIONS_OFF
             if not how and sus.get("outside_subtitle_band"):
                 how = OUTSIDE_BAND_TEXT
+            if not how and measured_text_class(caption_measure, w) == OUTSIDE_BAND_TEXT:
+                how = OUTSIDE_BAND_TEXT  # every run the local OCR read there is centred outside our band
             if not how and prop_of(uid, row, sus):
                 how = PROP_TEXT
             burns.append({"kind": "BURNED_TEXT", "window": w, "text": sus.get("text"), "where": sus.get("where"),
@@ -2485,9 +2592,11 @@ def objective_defects(record: dict[str, Any] | None, *, runtime_s: float | None 
                           if b["accepted"] == OUTSIDE_BAND_TEXT else
                           "H3 burned the unit's dialogue as captions (correct text); our subtitles are off for the "
                           "whole unit / chunk" if b["accepted"] == CHUNK_CAPTIONS_OFF else
+                          "local OCR read only our own caption rows there: not a model burn"
+                          if b["accepted"] == OUR_CAPTION_ONLY else
                           "the burned line is exactly our line (our duplicate dropped)")}
                 for b in burns if b.get("accepted") in (BURN_ACCEPTED_PARTIAL, PROP_TEXT, CHUNK_CAPTIONS_OFF,
-                                                        OUTSIDE_BAND_TEXT)]
+                                                        OUTSIDE_BAND_TEXT, OUR_CAPTION_ONLY)]
     return {"runtime": runtime, "unresolved_burns": burns, "stray_voices": stray, "plan_no_units": no_units,
             "accepted_cosmetic": accepted,
             "silent_mouths": mouths, "plan_not_in_cut": missing,

@@ -268,7 +268,20 @@ def video_provider_info() -> dict[str, str]:
     generation.video_provider > hopsapi when HOPSAPI_API_KEY is set, else giggle.  Resolved in this
     process (which holds the keys) and handed to every child as NALU_VIDEO_PROVIDER, so a free child
     whose keys were stripped plans the same transport the paid child will use."""
-    return _hopsapi().resolve_video_provider(config_path=CONFIG_PATH)
+    return _hopsapi().resolve_video_provider(config_path=CONFIG_PATH, environ=_provider_environ())
+
+
+def _provider_environ() -> dict[str, str]:
+    """os.environ as the provider resolvers see it (PROVIDER_PRICE_PARITY_V1, 焚骨宴 E08 2026-12-10).  An unpaid run
+    (S7 final-fix round, prompt batch) has no HOPSAPI_API_KEY in its shell, so the default rule resolved giggle and the
+    final-fix round priced six H3 480p redos at the Giggle 768p planning rate (14 cr/s + 6: 132-216 per unit instead
+    of 11-17) and left all of them unfunded.  The paid run resolves the key from the fleet key store
+    (paid_stage.sh / fleet_sync.hopsapi_key); its PRESENCE is mirrored here so every stage plans the transport -- and
+    the price -- the paid run will use.  The key itself is never copied into this process's environment."""
+    env = dict(os.environ)
+    if not str(env.get("HOPSAPI_API_KEY") or "").strip() and _fleet_hopsapi_key():
+        env["HOPSAPI_API_KEY"] = "fleet-key-store"  # presence marker only; never sent anywhere
+    return env
 
 
 def video_provider_for(model: str) -> str:
@@ -292,7 +305,7 @@ def image_provider_info() -> dict[str, str]:
     """The image transport (owner 2026-10-30): env NALU_IMAGE_PROVIDER > qingshan.json
     generation.image_provider > hopsapi when HOPSAPI_API_KEY is set, else giggle.  Resolved here (the
     process holding the keys) and handed to every child as NALU_IMAGE_PROVIDER."""
-    return _image_client().resolve_image_provider(config_path=CONFIG_PATH)
+    return _image_client().resolve_image_provider(config_path=CONFIG_PATH, environ=_provider_environ())
 
 
 def image_batch_credits(ctx: "Ctx", images: int, references: list[int] | None = None) -> int:
@@ -7174,16 +7187,22 @@ def _load_fleet_hopsapi_key() -> None:
     The key is resolved exactly as paid_stage.sh does, so both runs word the same bytes.  Never printed."""
     if os.environ.get("HOPSAPI_API_KEY"):
         return
+    key = _fleet_hopsapi_key()
+    if key:
+        os.environ["HOPSAPI_API_KEY"] = key
+
+
+def _fleet_hopsapi_key() -> str:
+    """The fleet key store's HopsAPI key (fleet_sync.hopsapi_key, as paid_stage.sh resolves it); '' when none or
+    unreadable.  Never printed."""
     try:
         scripts = str(ENGINE / "skills" / "nalu-claude-code" / "scripts")
         if scripts not in sys.path:
             sys.path.append(scripts)
         import fleet_sync  # noqa: PLC0415
-        key = fleet_sync.hopsapi_key(ENGINE, RUNTIME)
-        if key:
-            os.environ["HOPSAPI_API_KEY"] = key
+        return str(fleet_sync.hopsapi_key(ENGINE, RUNTIME) or "").strip()
     except Exception:  # noqa: BLE001
-        pass
+        return ""
 
 
 def s6_ensure_scene_location_stills(ctx: Ctx) -> dict[str, Any]:
@@ -9486,10 +9505,25 @@ def final_fix_burn_evidence(ctx: Any, uids: Iterable[str]) -> dict[str, dict[str
     return out
 
 
+def final_fix_caption_measure(ctx: Any, report_path: str | None, cand_sha: str | None) -> dict[str, Any] | None:
+    """OUR_CAPTION_ROWS_V1: the local OCR text measurement of the reviewed cut (``<EP>_AV_EVIDENCE_PACK.json`` next to
+    the review report; every read classified against our cue text + timing) -- None when missing or of another cut
+    (final_fix_round.caption_band_measure).  Never raises."""
+    try:
+        import final_fix_round as _ffr  # noqa: PLC0415
+        folder = Path(report_path).parent if report_path else ctx.p.assembly / "final_qa"
+        pack = read_json(folder / f"{ctx.episode}_AV_EVIDENCE_PACK.json", {}) or {}
+        return _ffr.caption_band_measure(pack, cand_sha or None)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def release_objective_inputs(ctx: Any, record: dict[str, Any], checks: list[dict[str, Any]],
-                             segments: list[dict[str, Any]]) -> dict[str, Any]:
+                             segments: list[dict[str, Any]], *, report_path: str | None = None,
+                             cand_sha: str | None = None) -> dict[str, Any]:
     """The burn evidence objective_defects reads for rules A / B (owner 2026-11-30): the units of the release
-    timeline that carry a burn row or a burned-text suspect, their contract lines and kept-take detection hits."""
+    timeline that carry a burn row or a burned-text suspect, their contract lines and kept-take detection hits; and
+    the local OCR caption-band measurement of the cut (OUR_CAPTION_ROWS_V1)."""
     import final_fix_round as _ffr
     uids = {str(r.get("unit_id")) for r in (record.get("unresolved") or _ffr.unresolved(record))
             if r.get("kind") in ("BURNED_TEXT", "REFERENCE_SHEET_LEAK") and r.get("unit_id")}
@@ -9503,7 +9537,8 @@ def release_objective_inputs(ctx: Any, record: dict[str, Any], checks: list[dict
     return {"segments": segments, "unit_lines": {u: s6_unit_lines(ctx, u) for u in sorted(uids)},
             "burn_evidence": final_fix_burn_evidence(ctx, uids),
             # SCENE_CHUNK option A (owner 2026-12-01): chunks whose model-burned dialogue replaced our subtitles
-            "captions_off": sorted(map(str, burnin.get("scene_chunk_captions_off") or []))}
+            "captions_off": sorted(map(str, burnin.get("scene_chunk_captions_off") or [])),
+            "caption_measure": final_fix_caption_measure(ctx, report_path, cand_sha) if cand_sha else None}
 
 
 def s7_burned_line_ocr(ctx: Any, clip: Path, rec: dict[str, Any]) -> dict[str, Any]:
@@ -15999,7 +16034,9 @@ def final_fix_review_findings(ctx: Any, report_path: str, cand_sha: str,
     # it, else redone (the model's own take); v10 (焚骨宴 E03): 「油腻」 faces H3 rendered itself and deformed burned
     # text are owner redos too -- planned first, from their own reserve
     return _ffr.mark_owner_redo(_ffr.route_processing(mapped, final_fix_derived_units(ctx)),
-                                accepted_burns=s7_accepted_burn_units(ctx))
+                                accepted_burns=s7_accepted_burn_units(ctx),
+                                caption_measure=final_fix_caption_measure(ctx, report_path, cand_sha),
+                                segments=segments)
 
 
 def s7_accepted_burn_units(ctx: Any) -> list[str]:
@@ -16272,7 +16309,8 @@ def s7_review_plan_parity(ctx: Any, res: Any, final_audience: dict[str, Any]) ->
             record, runtime_s=timeline.get("content_runtime_seconds"), target_s=target, plan_parity=parity,
             suspect_checks=checks, text_removed=s7_text_removed_in_cut(ctx),
             burn_verdicts=final_fix_band_verdicts(ctx),
-            **release_objective_inputs(ctx, record, checks, timeline.get("segments") or []))
+            **release_objective_inputs(ctx, record, checks, timeline.get("segments") or [],
+                                       report_path=report_path, cand_sha=cand_sha))
         # owner 2026-11-30: rule A / B burns are accepted cosmetic defects -- recorded, never a hold
         record["accepted_cosmetic_defects"] = record["objective_defects"].get("accepted_cosmetic") or []
         record["release_policy"] = _ffr.release_policy(record["objective_defects"])
@@ -16397,7 +16435,8 @@ def release_reevaluate(ctx: Any, *, apply: bool = False) -> dict[str, Any]:
             record, runtime_s=timeline.get("content_runtime_seconds"), target_s=target,
             plan_parity=parity or None, suspect_checks=checks, text_removed=s7_text_removed_in_cut(ctx),
             burn_verdicts=final_fix_band_verdicts(ctx),
-            **release_objective_inputs(ctx, record, checks, timeline.get("segments") or []))
+            **release_objective_inputs(ctx, record, checks, timeline.get("segments") or [],
+                                       report_path=report_path, cand_sha=cand_sha))
         if not parity and (record.get("objective_defects") or {}).get("plan_no_units"):
             # the review that judged the plan is not readable any more: its NO units stand as recorded
             objective["plan_no_units"] = record["objective_defects"]["plan_no_units"]
