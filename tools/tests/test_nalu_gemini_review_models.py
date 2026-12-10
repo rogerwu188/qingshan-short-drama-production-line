@@ -21,7 +21,9 @@ import gemini_review_passes as mp  # noqa: E402
 import gemini_video_review as gvr  # noqa: E402
 import test_nalu_gemini_multipass as base  # noqa: E402
 
-PRO, FLASH = mp.PRO_MODEL, mp.FLASH_MODEL
+PRO, FLASH, HYD = mp.PRO_MODEL, mp.FLASH_MODEL, mp.HYDROGEN_MODEL
+#: the 2026-11-23 table (every picture / story pass on Pro): the Pro -> Flash ladder mechanics are tested on it
+ALL_PRO = {"A": PRO, "B": PRO, "C": FLASH, "D": PRO, "E": PRO}
 #: prompt sizes of a real plan-parity episode (E24-like: D carries one row per unit)
 CHARS = {"A": 6000, "B": 5000, "C": 5500, "D": 9000, "E": 5000}
 FOUR = ("A", "B", "C", "D")
@@ -30,7 +32,9 @@ CARDS = {"B": 4}
 
 class ModelSelectionTest(unittest.TestCase):
     def test_default_models_per_pass(self):
-        self.assertEqual(mp.resolve_pass_models({}), {"A": PRO, "B": PRO, "C": FLASH, "D": PRO, "E": PRO})
+        # owner 2026-12-10 (E07/E08 A/B): identity B and director D on gemini-4-hydrogen
+        self.assertEqual(mp.resolve_pass_models({}), {"A": PRO, "B": HYD, "C": FLASH, "D": HYD, "E": PRO})
+        self.assertEqual(gvr.PRICES[HYD], (100.5, 502.5))
         self.assertEqual(gvr.PRICES[PRO], (134.0, 804.0))
         self.assertEqual(gvr.PRICES[FLASH], (50.25, 251.25))
 
@@ -39,7 +43,7 @@ class ModelSelectionTest(unittest.TestCase):
         self.assertEqual(mp.resolve_pass_models(env), {"A": "gemini-x", "B": "gemini-x", "C": "gemini-c",
                                                        "D": "gemini-x", "E": "gemini-x"})
         self.assertEqual(mp.resolve_pass_models({"NALU_GEMINI_REVIEW_MODEL_D": FLASH}),
-                         {"A": PRO, "B": PRO, "C": FLASH, "D": FLASH, "E": PRO})
+                         {"A": PRO, "B": HYD, "C": FLASH, "D": FLASH, "E": PRO})
         # --model beats the global env, a per-pass env beats both
         self.assertEqual(mp.resolve_pass_models({"NALU_GEMINI_REVIEW_MODEL": "g", "NALU_GEMINI_REVIEW_MODEL_A": "a"},
                                                 override="cli"),
@@ -66,7 +70,7 @@ class EstimateTest(unittest.TestCase):
 
     def test_a_25_credit_budget_keeps_pass_a_on_pro_and_steps_b_d_down_to_flash(self):
         for duration in (60.0, 110.0):
-            plan = mp.plan_budget(mp.resolve_pass_models({}), gvr.PRICES, duration=duration, cap=25.0,
+            plan = mp.plan_budget(ALL_PRO, gvr.PRICES, duration=duration, cap=25.0,
                                   prompt_chars=CHARS, images=CARDS, passes=FOUR)
             p = plan["passes"]
             self.assertLessEqual(plan["estimated_credits"], 25.0)
@@ -84,12 +88,12 @@ class EstimateTest(unittest.TestCase):
             p = plan["passes"]
             self.assertLessEqual(plan["estimated_credits"], 80.0)
             self.assertEqual({k: (v["model"], v["fps"], v["res"]) for k, v in p.items()},
-                             {"A": (PRO, 3.0, "HIGH"), "B": (PRO, 2.0, "HIGH"), "C": (FLASH, 2.0, "LOW"),
-                              "D": (PRO, 2.0, "DEFAULT"), "E": (PRO, 8.0, "HIGH")})
+                             {"A": (PRO, 3.0, "HIGH"), "B": (HYD, 2.0, "HIGH"), "C": (FLASH, 2.0, "LOW"),
+                              "D": (HYD, 2.0, "DEFAULT"), "E": (PRO, 8.0, "HIGH")})
             self.assertTrue(all(v["degraded_steps"] == 0 for v in p.values()))
 
     def test_long_episode_steps_down_the_model_aware_ladder_under_the_default(self):
-        plan = mp.plan_budget(mp.resolve_pass_models({}), gvr.PRICES, duration=240.0, cap=mp.budget_cap({}),
+        plan = mp.plan_budget(ALL_PRO, gvr.PRICES, duration=240.0, cap=mp.budget_cap({}),
                               prompt_chars=CHARS, images=CARDS)
         p = plan["passes"]
         self.assertLessEqual(plan["estimated_credits"], 80.0)
@@ -144,9 +148,10 @@ class RunTest(unittest.TestCase):
             return 200, json.dumps(_answer(data["contents"][0]["parts"][-1]["text"])).encode()
         out = self.run_passes(post)
         self.assertEqual(sorted(u.rsplit("/", 1)[1] for u in urls),
-                         sorted(f"{m}:generateContent" for m in (PRO, PRO, FLASH, PRO, PRO)))
+                         sorted(f"{m}:generateContent" for m in (PRO, HYD, FLASH, HYD, PRO)))
         self.assertEqual({p: v["model"] for p, v in out["passes"].items()},
-                         {"A": PRO, "B": PRO, "C": FLASH, "D": PRO, "E": PRO})
+                         {"A": PRO, "B": HYD, "C": FLASH, "D": HYD, "E": PRO})
+        self.assertAlmostEqual(out["passes"]["B"]["cost_credits"], 10000 * 100.5e-6 + 2000 * 502.5e-6, places=3)
         self.assertAlmostEqual(out["passes"]["A"]["cost_credits"], 10000 * 134e-6 + 2000 * 804e-6, places=3)
         self.assertAlmostEqual(out["passes"]["C"]["cost_credits"], 10000 * 50.25e-6 + 2000 * 251.25e-6, places=3)
 
@@ -173,7 +178,7 @@ class RunTest(unittest.TestCase):
     def test_fallback_answer_failing_too_is_an_error_with_the_record(self):
         def post(url, body, headers, timeout):
             return (404, b'{"error": "no such model"}') if PRO in url else (400, b'{"error": "bad"}')
-        out = self.run_passes(post, passes=("D",))
+        out = self.run_passes(post, models=ALL_PRO, passes=("D",))
         d = out["passes"]["D"]
         self.assertEqual((d["status"], d["reason"]), ("ERROR", "HTTP_400"))
         self.assertEqual(d["model_fallback"]["http_status"], 404)
@@ -199,13 +204,13 @@ class RecordTest(base._Base):
         self.env["NALU_GEMINI_REVIEW_BUDGET"] = "90"
         record = self.run_review(captured)
         saved = json.loads((self.root / "final_reviewer" / "gemini_review.json").read_text(encoding="utf-8"))
-        self.assertEqual(saved["models"], {"A": PRO, "B": FLASH, "C": FLASH, "D": PRO, "E": PRO})
-        self.assertEqual(saved["model"], f"{PRO}+{FLASH}")
+        self.assertEqual(saved["models"], {"A": PRO, "B": FLASH, "C": FLASH, "D": HYD, "E": PRO})
+        self.assertEqual(saved["model"], "+".join(sorted({PRO, FLASH, HYD})))
         self.assertEqual(saved["max_credits"], 90.0)
         self.assertEqual({p: v["model"] for p, v in saved["passes"].items() if "model" in v},
-                         {"A": PRO, "B": FLASH, "C": FLASH, "D": PRO, "E": PRO})
+                         {"A": PRO, "B": FLASH, "C": FLASH, "D": HYD, "E": PRO})
         self.assertEqual({p: v["model"] for p, v in saved["budget_plan"].items() if "model" in v},
-                         {"A": PRO, "B": FLASH, "C": FLASH, "D": PRO, "E": PRO})
+                         {"A": PRO, "B": FLASH, "C": FLASH, "D": HYD, "E": PRO})
         self.assertEqual(record["status"], "OK")
 
 
