@@ -94,6 +94,9 @@ DEFAULTS: dict[str, Any] = {
     "max_tokens_ceiling": 64000,   # no call asks for more output than this
     "cache_ttl": "1h",             # S1 runs between the two calls; the 5 min TTL expired in the A/B
     "credit_cap": 90.0,            # per episode, all calls together (write ~27 + three revisions ~12-20 each)
+    "credit_hard_cap": 125.0,      # LAST_REVISE_OVER_SOFT_CAP_V1: a revision the soft cap refuses may still run up to
+                                   # this (焚骨宴 E08: the Codex takeover of round 3 cost 27.8; a targeted Opus patch on
+                                   # the cached prefix ~9-13) -- never the write, never past max_revisions
     "max_revisions": 3,            # Opus revisions per episode (every S1 writer revise round); then Codex
     "retries": 2,                  # 3 attempts on 429 / 5xx / network
     "timeout_s": 1800,
@@ -1527,6 +1530,17 @@ REVISE_THINK_SHORT = ("（上一次回复在思考阶段就用完了输出上限
                       "改动直接写在回复正文里。）")
 
 
+def revise_hard_cap(cap: float, spent: float, worst: float) -> float | None:
+    """LAST_REVISE_OVER_SOFT_CAP_V1 (焚骨宴 E08, 2026-12-10): the credit cap a revision the soft ``credit_cap`` refuses
+    may still use -- ``credit_hard_cap`` when spent + worst fits under it, else None (Codex revises).  Round 3 of E08
+    (92.32 spent + 29.76 worst > 90) went to Codex, which opened a fresh thread on the whole contract (27.8 cr); the
+    same targeted patch from Opus on the cached prefix costs ~9-13."""
+    hard = float(setting("credit_hard_cap", float))
+    if hard <= cap or spent + worst > hard:
+        return None
+    return hard
+
+
 def revise_max_tokens(prev_text: str) -> int:
     """The output cap of a revision: the whole current script (a patch is at most that, a full rewrite exactly that)
     plus the thinking allowance, with a 25 % margin, rounded up to 1000; never below ``revise_max_tokens`` (the
@@ -1605,7 +1619,16 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
                                max_tokens, ttl)
     spent = float(state.get("credits_total") or 0)
     if spent + worst > cap:
-        return fallback(runtime, ep, state, "revise", f"WRITER_BUDGET:{spent}+{worst}>{cap}")
+        hard = revise_hard_cap(cap, spent, worst)
+        if hard is None:
+            return fallback(runtime, ep, state, "revise", f"WRITER_BUDGET:{spent}+{worst}>{cap}")
+        # LAST_REVISE_OVER_SOFT_CAP_V1: the targeted SCENES_PATCH on the cached prefix is far cheaper than a Codex
+        # takeover that re-reads the whole contract; the whole round (continuations included) stays under ``hard``
+        cap = hard
+        state["revise"]["over_soft_cap"] = {"spent": round(spent, 2), "worst": worst, "hard_cap": hard}
+        save_state(runtime, ep, state)
+        status_note(runtime, f"{ep} 写手第 {n} 次改稿超过软上限 {setting('credit_cap', float):g}（已用 {spent:.1f}，"
+                             f"本次最多 {worst:.1f}），仍交给 Opus 做定向补丁（硬上限 {hard:g}），不转 Codex 重读全合同")
     (d / f"revise{tag}_feedback.txt").write_text(feedback, encoding="utf-8")
     scripts = scripts_dir(engine)
     names = [n.format(ep=ep) for n in FILES]

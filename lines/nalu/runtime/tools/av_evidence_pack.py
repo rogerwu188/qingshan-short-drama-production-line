@@ -1152,6 +1152,12 @@ def build(video: Path, *, shots: list[dict[str, Any]] | None = None, asr: Any = 
     return pack
 
 
+def _run_y(run: dict[str, Any]) -> dict[str, float]:
+    """{"y": centre} of a burned-text run (``y_frac``; older packs ``y``), {} when unknown."""
+    y = run.get("y_frac", run.get("y"))
+    return {"y": round(float(y), 3)} if isinstance(y, (int, float)) and not isinstance(y, bool) else {}
+
+
 def summary(pack: dict[str, Any]) -> dict[str, Any]:
     """Compact suspects with timestamps (the part the reviewers read first)."""
     def win(r: dict[str, Any]) -> list[Any]:
@@ -1161,7 +1167,9 @@ def summary(pack: dict[str, Any]) -> dict[str, Any]:
     if "runs" in bt:
         out["burned_text_runs"] = [{"window": win(r), "text": (r.get("texts") or [""])[0].lstrip(LOWCONF_MARK)[:12],
                                     **({"garbled": True} if r.get("garbled") else {}),
-                                    **({"y": round(float(r["y"]), 3)} if isinstance(r.get("y"), (int, float)) else {})}
+                                    # burned_runs() stores the run's centre as ``y_frac`` (焚骨宴 E08: reading the
+                                    # bare ``y`` never marked a suspect outside our subtitle band)
+                                    **_run_y(r)}
                                    for r in bt["runs"][:40]]
     st = pack.get("stacked_subtitles") or {}
     if st.get("runs"):
