@@ -985,7 +985,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/opus_screenplay_writer.py",
-      "sha256": "8aa563016255508e553fc7724f68c04944992c1906429b86fe405295cdd36dfb"
+      "sha256": "144e1eddac4d6c205d9ec7034e6c2ee679e5ff2efce31fad79b29859dc24091e"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -4157,7 +4157,7 @@
     },
     {
       "path": "tools/character_entity_contract.py",
-      "sha256": "2af34d910aaa8b116016aff5c8a644724a6d8ff2d5db3e2401b266af875a3d79"
+      "sha256": "22c8ef9f1a3fac40858f0d929243897c6561b7597224c5d1e933c36ea6821602"
     },
     {
       "path": "tools/character_identity_admission_gate.py",
@@ -7009,7 +7009,7 @@
     },
     {
       "path": "tools/script_structure_contract_gate.py",
-      "sha256": "8bd0a7dc34064f0e9b20f3fd3de1a6aefd23357ce35b496c7de4f5f86dda6ed3"
+      "sha256": "38aded0e917c7ba01a9f1b34bad0b38d5447f9b9acca26fedabf4dd8e0eb727b"
     },
     {
       "path": "tools/sd2_background_ecology_contract.py",
@@ -7937,7 +7937,7 @@
     },
     {
       "path": "tools/tests/test_character_entity_contract.py",
-      "sha256": "00c332bde06935279687e05435a68d3127c23ed1b9e93e30b1d2507e40ee89af"
+      "sha256": "93fcf2a077b15eeee27bb6dcaa34d6958ff6d78bb4820f667110ff73e3185b7e"
     },
     {
       "path": "tools/tests/test_character_identity_admission_gate.py",
@@ -9589,7 +9589,7 @@
     },
     {
       "path": "tools/tests/test_opus_screenplay_writer.py",
-      "sha256": "9fd864d22d65ae55af3619ac3d823b93324f336f67b5b61627b7449a8050a5e6"
+      "sha256": "2eb01fcd139c6e419c47e46e2fcb9c67de648abcc29a4b70acbf38c1b478ad40"
     },
     {
       "path": "tools/tests/test_original_identity_asset_types.py",
@@ -10205,7 +10205,7 @@
     },
     {
       "path": "tools/tests/test_script_structure_contract_gate.py",
-      "sha256": "6e65a1e92c8e8474a4253572b55e06d0b39d94d50bc42db2c5ead1da341b9c58"
+      "sha256": "1cfedf8e85130f080431cc17300f317e450a20d571c1fc58add5a5b7846a80ef"
     },
     {
       "path": "tools/tests/test_sd2_background_ecology_contract.py",

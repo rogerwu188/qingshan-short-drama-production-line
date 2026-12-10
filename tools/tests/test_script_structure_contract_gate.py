@@ -313,6 +313,20 @@ class AntagonistPropEntityLexiconTests(unittest.TestCase):
         contract["shots"][2]["prompt_spec"]["action"]["primary_action"] = contract["shots"][2]["blocking"]
         self.assertIn("ANTAGONIST_GROUPS_UNDECLARED", gate.check_antagonist_motive(contract)["failures"])
 
+    def test_a_measure_word_jie_is_no_ambush(self):
+        """焚骨宴 E08 2026-12-10: 「眼睛跟着那截发抖的指尖」 returned the script as ANTAGONIST_GROUPS_UNDECLARED."""
+        contract = positive_contract()
+        del contract["antagonist_groups"]
+        contract["character_entities"][1].pop("role")
+        for text in ("眼睛跟着那截发抖的指尖往下落", "这截烧黑的纸角", "只剩一小截香", "每截竹签都削尖了"):
+            contract["shots"][2]["blocking"] = text
+            contract["shots"][2]["prompt_spec"]["action"]["primary_action"] = text
+            self.assertEqual(gate.check_antagonist_motive(contract)["failures"], [], text)
+        for text in ("官兵在渡口拦截他们", "他们在山道截杀商队"):
+            contract["shots"][2]["blocking"] = text
+            contract["shots"][2]["prompt_spec"]["action"]["primary_action"] = text
+            self.assertIn("ANTAGONIST_GROUPS_UNDECLARED", gate.check_antagonist_motive(contract)["failures"], text)
+
     def test_motive_after_action_and_missing(self):
         contract = positive_contract()
         contract["antagonist_groups"][0]["motive_setup"]["ref"] = "E99-S02-03"

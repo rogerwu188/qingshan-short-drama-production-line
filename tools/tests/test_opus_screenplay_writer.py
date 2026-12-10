@@ -621,3 +621,104 @@ def test_the_110_second_dispatch_line_is_unchanged_and_fight_beats_count_half():
     rep = {"shots": 14, "seconds": 48, "runtime_estimate": {"target_seconds": 45}, "action_share": {"beats": 8}}
     lines = w.density_feedback(rep, 45)
     assert "现在：10 镜" in lines[-1] and "超" not in lines[-1]
+
+
+# ------------------------------------------------------------------------------------------------ 焚骨宴 E08 cost round
+def test_a_headerless_scene_patch_is_taken_as_the_screenplay_not_reasked(env):
+    """HEADERLESS_PATCH_V1 (焚骨宴 E08 2026-12-10): the answer opened with SCENES_PATCH and the scenes but no
+    ``=== FILE: E08_SCREENPLAY.md ===`` line; the engine read "screenplay unchanged" and paid 11.91 cr to re-ask."""
+    _write(env, Recorder(_response(_files_text())))
+    _pipeline_state(env["runtime"])
+    patch = _scene_patch("白桃把战神令拍在扶手上。").replace(f"=== FILE: {EP}_SCREENPLAY.md ===\n", "")
+    cast = f"=== FILE: {EP}_CAST_PROPS.yaml ===\n" + (FX / "E25_CAST_PROPS.yaml").read_text(encoding="utf-8")
+    post = Recorder(_response(patch.replace("=== END ===\n", "") + cast + "=== END ===\n", usage=_USAGE))
+    out = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
+    assert out["status"] == "OK" and out["screenplay_delivery"] == "SCENES_PATCH", out
+    assert len(post.bodies) == 1 and out["header_salvaged"] is True and "unchanged_reask" not in out
+    assert "白桃把战神令拍在扶手上" in (env["scripts"] / f"{EP}_SCREENPLAY.md").read_text(encoding="utf-8")
+    files = {}
+    assert not w.salvage_headerless_screenplay("我先说明一下思路。\n=== FILE: X ===\na\n=== END ===", files, EP)
+    assert files == {}
+
+
+def test_the_delivery_rule_names_the_screenplay_header_line():
+    text = "\n".join(w.delivery_rules("E08"))
+    assert "=== FILE: E08_SCREENPLAY.md ===`（这一行不能省）" in text and "改场号" in text
+
+
+_OLD3 = "# T\n\n## S01 正院廊下 · 日 · 光\n甲：一。\n\n## S02 炭盆处 · 日 · 烟\n乙：二。\n\n## S03 主母房 · 午后 · 暗\n丙：三。\n\n" \
+        "## S04 矮墙院 · 申时末 · 斜阳\n丁：四。\n"
+
+
+def test_a_renumbered_patch_never_keeps_a_stale_scene():
+    """RENUMBERED_PATCH_V1 (焚骨宴 E08 round 2): S01 merged into S02, the rest renumbered down by one, still sent as
+    SCENES_PATCH -- the splice kept the old S04 and 矮墙院 played twice."""
+    patch = "SCENES_PATCH\n## S01 炭盆处 · 日 · 烟\n甲：一二。\n\n## S02 主母房 · 午后 · 暗\n丙：三。\n\n## S03 矮墙院 · 申时末 · 斜阳\n丁：四。\n"
+    assert w.renumbered_patch(_OLD3, patch) == "FULL"
+    merged, ids, errors = w.splice_screenplay(_OLD3, patch, ep="E08")
+    assert errors == [] and merged.startswith("# T") and merged.count("## S0") == 3 and merged.count("矮墙院") == 1
+    partial = "SCENES_PATCH\n## S01 炭盆处 · 日 · 烟\n甲：一二。\n"          # shifted but not through the end
+    assert w.renumbered_patch(_OLD3, partial) == "RENUMBERED"
+    assert w.splice_screenplay(_OLD3, partial, ep="E08")[2] == ["PATCH_SCENES_RENUMBERED"]
+    ordinary = "SCENES_PATCH\n## S02 炭盆处 · 日 · 烟\n乙：二二。\n"
+    assert w.renumbered_patch(_OLD3, ordinary) is None and w.splice_screenplay(_OLD3, ordinary, ep="E08")[2] == []
+    moved = "SCENES_PATCH\n## S03 炭盆处 · 日 · 烟\n丙：三。\n"   # a scene moved into an EARLIER scene's place
+    assert w.renumbered_patch(_OLD3, moved) is None
+
+
+def test_a_full_screenplay_with_fewer_scenes_is_not_a_patch():
+    full = "# T\n\n## S01 炭盆处 · 日 · 烟\n甲：一二。\n\n## S02 主母房 · 午后 · 暗\n丙：三。\n"
+    assert not w.is_scene_patch(_OLD3, full)
+    assert w.is_scene_patch(_OLD3, "## S01 炭盆处 · 日 · 烟\n甲：一二。\n")
+    assert w.is_scene_patch(_OLD3, "SCENES_PATCH\n# T\n## S01 x\n")
+
+
+def test_an_empty_reply_is_asked_again_with_the_short_thinking_reminder(env):
+    """EMPTY_REPLY_V1: a turn that ends with thinking only is not paid for twice with the identical request."""
+    _write(env, Recorder(_response(_files_text())))
+    _pipeline_state(env["runtime"])
+    post = Recorder(_response("", usage=_USAGE), _response(_scene_patch("白桃把战神令拍在扶手上。"), usage=_USAGE))
+    out = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
+    assert out["status"] == "OK" and len(post.bodies) == 2, out
+    assert post.bodies[1]["max_tokens"] == post.bodies[0]["max_tokens"]
+    assert w.REVISE_THINK_SHORT in post.bodies[1]["messages"][-1]["content"]
+    assert w.REVISE_THINK_SHORT not in post.bodies[0]["messages"][-1]["content"]
+    assert out["max_tokens_recovery"][0]["mode"] == "RETRY_EMPTY_REPLY"
+
+
+def _length_state(env, *, shots: int, seconds: float, est: float) -> None:
+    runtime, scripts = env["runtime"], env["scripts"]
+    path = runtime / "runtime" / "pipeline_state" / f"{EP}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    warn = f"RUNTIME_ESTIMATE_SHORT:{est:g}s<104.5s(target 110s)"
+    path.write_text(json.dumps({"stages": {"S1": {
+        "blockers": ["SCRIPT_INTEGRITY_REVISE:round=1/4", warn + ": deepen the scenes -- more back-and-forth exchanges"],
+        "details": {"script_length": {"status": "PASS", "cut_estimate_seconds": est}}}}}), encoding="utf-8")
+    (scripts / f"{EP}_SCREENPLAY_COMPILE.json").write_text(json.dumps({
+        "shots": shots, "scenes": 4, "seconds": seconds, "runtime_estimate": {
+            "target_seconds": 110, "estimated_cut_seconds": est - 4, "warning": warn.replace(f"{est:g}s", f"{est - 4:g}s"),
+            "fix": "deepen the scenes you have -- more back-and-forth exchanges"}}), encoding="utf-8")
+    lines = ["阿拾：留着，我退。", "沈彻：收起来。", "柳姨娘：府里的规矩我管，你一个洗衣婢，也配拦正院的匣子？"]
+    (scripts / f"{EP}_GENERATION_CONTRACT_v1.json").write_text(json.dumps({"dialogue_language": "zh", "shots": [
+        {"shot_id": f"{EP}-S01-0{i}", "prompt_spec": {"dialogue": t}} for i, t in enumerate(lines, 1)]},
+        ensure_ascii=False), encoding="utf-8")
+
+
+def test_short_cut_and_full_caps_get_one_coherent_length_instruction(env):
+    """LENGTH_RECONCILE_V1 (焚骨宴 E08 2026-12-10): "deepen, more exchanges" (cut 90 s < 104.5 s) and "cut beats"
+    (32 > 28 shots, 127 > 125 s) in one request; the writer rewrote everything and brought in new hard fails."""
+    _length_state(env, shots=32, seconds=127.0, est=90.0)
+    fb = w.s1_feedback(ROOT, env["runtime"], EP)
+    assert "时长：统一改法" in fb and "不能加镜" in fb and "12–16 字" in fb
+    assert "back-and-forth" not in fb and "删整句台词" not in fb
+    assert "（改法见下方「时长：统一改法」）" in fb
+    assert "「阿拾：留着，我退。」" in fb and "府里的规矩我管" not in fb.split("最短的台词")[1].split("\n")[0]
+    assert "S1 按本线出片方式估算成片 90 s" in fb and "还差约 14.5 秒" in fb
+    assert any(d.startswith("时长：统一改法") for d in w.feedback_demands(fb))
+    assert "改稿边界" in fb and "逐字保留" in fb and f"{EP}_CAST_PROPS.yaml 的 cast" in fb
+
+
+def test_a_short_cut_with_room_under_the_caps_keeps_the_deepen_fix(env):
+    _length_state(env, shots=22, seconds=92.0, est=90.0)
+    fb = w.s1_feedback(ROOT, env["runtime"], EP)
+    assert "时长：统一改法" not in fb and "back-and-forth" in fb

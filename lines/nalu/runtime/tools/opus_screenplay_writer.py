@@ -733,6 +733,28 @@ def split_files(text: str) -> dict[str, str]:
     return out
 
 
+def salvage_headerless_screenplay(text: str, files: dict[str, str], ep: str) -> bool:
+    """HEADERLESS_PATCH_V1 (焚骨宴 E08, cluster-2 .11, 2026-12-10): a revision answered with a complete four-scene
+    SCENES_PATCH but no ``=== FILE: E08_SCREENPLAY.md ===`` line above it (the other file had its header).  The
+    engine read "screenplay unchanged" and paid 11.91 cr for a re-ask that returned the same patch with the header.
+    Text BEFORE the first file header (or the whole answer when there is none) that is a screenplay -- it opens with
+    SCENES_PATCH, the title or a scene heading, and carries ``## Snn`` scenes -- is that file.  Fills ``files`` in
+    place; True when it did."""
+    name = f"{ep}_SCREENPLAY.md"
+    if (files.get(name) or "").strip():
+        return False
+    raw = text or ""
+    head = _FILE_HEAD.search(raw)
+    lead = _FILE_END.split(raw[:head.start()] if head else raw)[0]
+    lead = re.sub(r"^\s*```[a-zA-Z]*\s*\n", "", lead)
+    lead = re.sub(r"\n```\s*$", "\n", lead.rstrip())
+    first = lead.lstrip().split("\n", 1)[0].strip()
+    if not re.search(r"(?m)^## S\d+", lead) or not (first.startswith("SCENES_PATCH") or first.startswith("#")):
+        return False
+    files[name] = lead.strip("\n") + "\n"
+    return True
+
+
 def response_shape(data: dict[str, Any]) -> str:
     """Block types, text size and stop reason of one answer (diagnostics when it cannot be used)."""
     blocks = [c for c in data.get("content") or [] if isinstance(c, dict)]
@@ -760,10 +782,52 @@ def _scene_ids(text: str) -> list[str]:
     return [m.group(1).upper() for m in re.finditer(r"(?m)^## (S\d+)", text or "")]
 
 
+def _scene_places(text: str) -> dict[str, str]:
+    """{Snn: the heading's place} -- ``## S03 矮墙院 · 申时末 · …`` -> 矮墙院."""
+    out: dict[str, str] = {}
+    for m in re.finditer(r"(?m)^## (S\d+)[ \t]+([^\n]*)", text or ""):
+        out[m.group(1).upper()] = re.split(r"\s*[·•|]\s*", m.group(2).strip(), maxsplit=1)[0].strip()
+    return out
+
+
+def renumbered_patch(old: str, patch: str) -> str | None:
+    """RENUMBERED_PATCH_V1 (焚骨宴 E08 round 2, 2026-12-10): the writer merged S01 into S02, renumbered the rest
+    (S02 -> S01, S03 -> S02, S04 -> S03) and still sent SCENES_PATCH; the splice replaced S01-S03 and kept the old
+    S04, so 矮墙院 played twice.  A patch whose scenes are the old scenes shifted down by one constant offset (each
+    patch Snn has the place of old S(nn+k), k >= 1, and not the place of old Snn) is renumbered:
+    'FULL' when it starts at S01 and reaches the old last scene (the patch IS the whole restructured script),
+    'RENUMBERED' otherwise (the caller asks for the full screenplay), None for an ordinary patch."""
+    old_p, new_p = _scene_places(old), _scene_places(patch)
+    if not new_p or not old_p:
+        return None
+    old_ids = sorted(old_p, key=lambda s: int(s[1:]))
+    shifts = set()
+    for sid, place in new_p.items():
+        if place and place == old_p.get(sid):
+            return None
+        later = [int(o[1:]) - int(sid[1:]) for o in old_ids if old_p[o] == place and int(o[1:]) > int(sid[1:])]
+        if not later:
+            return None
+        shifts.add(min(later))
+    if len(shifts) != 1:
+        return None
+    k = shifts.pop()
+    ids = sorted(new_p, key=lambda s: int(s[1:]))
+    starts, reaches = int(ids[0][1:]) == 1, int(ids[-1][1:]) + k == int(old_ids[-1][1:])
+    contiguous = [int(s[1:]) for s in ids] == list(range(1, len(ids) + 1))
+    return "FULL" if starts and reaches and contiguous else "RENUMBERED"
+
+
 def is_scene_patch(old: str, text: str) -> bool:
-    """The revision carries only some scenes (SCENES_PATCH first line, or fewer scenes than the current script)."""
-    return "SCENES_PATCH" in (text or "").lstrip("\n").split("\n", 1)[0] or \
-        len(_scene_ids(text)) < len(_scene_ids(old))
+    """The revision carries only some scenes (SCENES_PATCH first line, or fewer scenes than the current script).
+    A text that opens with the screenplay's ``# `` title line is the whole screenplay even with fewer scenes: the
+    delivery rules ask for exactly that when scenes are merged or dropped (E08 2026-12-10)."""
+    first = (text or "").lstrip("\n").split("\n", 1)[0]
+    if "SCENES_PATCH" in first:
+        return True
+    if re.match(r"#(?!#)\s*\S", first.strip()):
+        return False
+    return len(_scene_ids(text)) < len(_scene_ids(old))
 
 
 def _compile_errors(screenplay: str, cast_props: str, series_card: str, outline: str, ep: str) -> set[str] | None:
@@ -794,15 +858,24 @@ def splice_screenplay(old: str, patch: str, *, ep: str, cast_props: str = "", se
     dup = sorted({i for i in ids if ids.count(i) > 1})
     if dup:
         errors.append("PATCH_SCENE_TWICE:" + ",".join(dup))
+    renum = None if errors else renumbered_patch(old, patch)
+    if renum == "RENUMBERED":
+        errors.append("PATCH_SCENES_RENUMBERED")
     top = max((int(i[1:]) for i in old_ids), default=0)
     added = sorted((int(i[1:]) for i in set(ids) - set(old_ids)))
-    if added and added != list(range(top + 1, top + 1 + len(added))):
+    if renum is None and added and added != list(range(top + 1, top + 1 + len(added))):
         errors.append("PATCH_SCENE_NUMBER:" + ",".join(f"S{n:02d}" for n in added))
     if errors:
         return old, ids, errors
-    merged = splice_scenes(old, patch)
-    if len(_scene_ids(merged)) != len(set(old_ids) | set(ids)):
-        errors.append("PATCH_SCENE_COUNT")
+    if renum == "FULL":
+        # the renumbered patch runs from S01 to the old last scene: it is the whole restructured screenplay
+        head = re.split(r"(?m)^(?=## S\d+)", old, maxsplit=1)[0]
+        body = re.sub(r"(?m)^\s*SCENES_PATCH\s*$\n?", "", patch)
+        merged = head + body[re.search(r"(?m)^## S\d+", body).start():].rstrip("\n") + "\n\n"
+    else:
+        merged = splice_scenes(old, patch)
+        if len(_scene_ids(merged)) != len(set(old_ids) | set(ids)):
+            errors.append("PATCH_SCENE_COUNT")
     before = set(sc.parse(old)["errors"])
     errors += [f"PATCH_PARSE:{e}" for e in sc.parse(merged)["errors"] if e not in before]
     if not errors and cast_props:
@@ -1251,8 +1324,12 @@ def s1_feedback(engine: Path, runtime: Path, ep: str) -> str:
     L += density_feedback(rep, _brief_target(runtime, ep))
     if rep:
         rt = rep.get("runtime_estimate") or {}
+        s1_est = (det.get("script_length") or {}).get("cut_estimate_seconds") \
+            if isinstance(det.get("script_length"), dict) else None
         L.append(f"编译：{rep.get('shots')} 镜 / {rep.get('scenes')} 场；名义时长 {rep.get('seconds')} s；"
-                 f"估算成片 {rt.get('estimated_cut_seconds')} s（目标 {rt.get('target_seconds') or 110} s）")
+                 f"估算成片 {rt.get('estimated_cut_seconds')} s（目标 {rt.get('target_seconds') or 110} s）"
+                 + (f"；S1 按本线出片方式估算成片 {s1_est:g} s（以这个为准）"
+                    if isinstance(s1_est, (int, float)) and s1_est != rt.get("estimated_cut_seconds") else ""))
         if rep.get("errors"):
             L.append("编译错误：" + "；".join(str(e) for e in rep["errors"][:20]))
         if rep.get("warnings"):
@@ -1275,9 +1352,27 @@ def s1_feedback(engine: Path, runtime: Path, ep: str) -> str:
     reg = det.get("dialogue_register_gate") or {}
     if isinstance(reg, dict) and reg.get("status") not in (None, "PASS"):
         L.append("台词门：" + json.dumps(reg, ensure_ascii=False)[:600])
+    recon = length_reconcile(engine, ep, rep, length if isinstance(length, dict) else {}, blockers,
+                             _brief_target(runtime, ep))
+    if recon:
+        L = [_drop_contradicting_fix(x) for x in L] + recon
     L += rare_chars_feedback(runtime, rep)
     L += action_share_feedback(rep)
-    return "\n".join(L + [""] + delivery_rules(ep)) + "\n"
+    return "\n".join(L + [""] + revision_scope_rules(ep) + [""] + delivery_rules(ep)) + "\n"
+
+
+_RUNTIME_SHORT_ROW = re.compile(r"^- (RUNTIME_ESTIMATE_SHORT:[^\s:（(]+(?:\(target [^)]*\))?)")
+
+
+def _drop_contradicting_fix(line: str) -> str:
+    """LENGTH_RECONCILE_V1: the RUNTIME_ESTIMATE_SHORT rows lose their "more exchanges" fix and the over-cap size
+    row its "cut beats" fix; both point at the one reconciled instruction instead."""
+    m = _RUNTIME_SHORT_ROW.match(line)
+    if m:
+        return f"- {m.group(1)}（改法见下方「时长：统一改法」）"
+    if line.startswith("现在：") and "删节拍" in line:
+        return line.split("：删节拍", 1)[0] + "：并句或删无声镜来降镜数，台词内容不删（见下方「时长：统一改法」）。"
+    return line
 
 
 def action_share_feedback(rep: dict[str, Any]) -> list[str]:
@@ -1325,11 +1420,92 @@ def delivery_rules(ep: str, *, full: bool = False) -> list[str]:
                 f"{names[2]} 这次必须输出**完整剧本**（所有场，不写 SCENES_PATCH）；其余文件要改就输出完整文件，没改的不输出。",
                 keep]
     return ["交付（只输出改动，省输出）：格式同前（=== FILE: 名字 === … === END ===）。",
-            f"- {names[2]}：**只输出你改动过的场**。分隔行后第一行写 SCENES_PATCH，然后每个改动的场从它的「## Snn …」标题行起"
+            f"- {names[2]}：**只输出你改动过的场**。先写一行 `=== FILE: {names[2]} ===`（这一行不能省），下一行写 "
+            "SCENES_PATCH，然后每个改动的场从它的「## Snn …」标题行起"
             "整场写出（整场替换原稿同号的场；场号与原稿一致）。**没改动的场一律不要输出**，引擎原样保留。"
-            "需要新增一场时用接在最后的新场号；要删场、并场或调整场序时不写 SCENES_PATCH，改为输出完整剧本。",
+            "需要新增一场时用接在最后的新场号；要删场、并场、改场号或调整场序时不写 SCENES_PATCH，改为输出完整剧本。",
             "- 其余三个文件：没改就不输出；要改就输出完整文件。",
             keep]
+
+
+def revision_scope_rules(ep: str) -> list[str]:
+    """TARGETED_REVISE_V1 (焚骨宴 E08, 2026-12-10): round 1 rewrote four scenes wholesale and brought in two NEW hard
+    fails (an entry state naming a character not in the shot; a script word that trips the antagonist check), which
+    cost round 2 (33.88 cr).  Every revision request now says: change only what is listed, keep the rest verbatim,
+    and keep the hard constraints the S1 contract gates check, inside the changed scenes too."""
+    return ["改稿边界（每多一轮改稿都要多付一次费用）：",
+            "- 只改上面列出的问题；没点到的场、台词、动作行和标记逐字保留，不要顺手重写整场。",
+            "- 改动的地方也必须守住这几条硬约束（违反任何一条 S1 会再退回一轮）：",
+            f"  · 剧本里出场、说话、被动作指向的人物都要在 {ep}_CAST_PROPS.yaml 的 cast 里登记（ID 沿用 SERIES_CARD）；"
+            "新加人物同时登记，道具 owner 只写已登记的人物 ID。",
+            "  · 一句台词这一镜里只有说话人和听的人入画：这句的括号动作和 @接 的 入= / 出= 不要点名第三个人"
+            "（要推、拉、递给第三个人，就把这个动作写成单独的动作行）。",
+            "  · 原稿没有伏击、埋伏、截人的场面，就不要新写这类动作。",
+            "  · 删场、并场、改场号 = 输出完整剧本（不写 SCENES_PATCH）。"]
+
+
+def _short_lines(engine: Path, ep: str, limit: int = 8) -> tuple[list[str], float, int]:
+    """The shortest spoken lines of the compiled contract (S7 keeps under 3 s of them), their mean cut seconds and
+    the number of dialogue shots.  ([], 0, 0) when there is no contract.  Never raises."""
+    try:
+        import screenplay_compile as sc  # noqa: PLC0415
+        contract = _read_json(scripts_dir(engine) / f"{ep}_GENERATION_CONTRACT_v1.json")
+        lang = str(contract.get("dialogue_language") or "zh")
+        rows = []
+        for shot in contract.get("shots") or []:
+            spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
+            line = sc._clean(spec.get("dialogue") or shot.get("dialogue"))  # noqa: SLF001
+            if line and line.split("：", 1)[-1].strip():
+                rows.append((float(sc._cut_dialogue_seconds(line, lang)), line))  # noqa: SLF001
+        if not rows:
+            return [], 0.0, 0
+        mean = sum(s for s, _ in rows) / len(rows)
+        short = [f"「{line[:40]}」（{s:g} 秒）" for s, line in sorted(rows, key=lambda r: r[0]) if s < 3.0][:limit]
+        return short, round(mean, 1), len(rows)
+    except Exception:  # noqa: BLE001
+        return [], 0.0, 0
+
+
+def length_reconcile(engine: Path, ep: str, rep: dict[str, Any], length: dict[str, Any], blockers: list[str],
+                     target: Any) -> list[str] | None:
+    """LENGTH_RECONCILE_V1 (焚骨宴 E08, 2026-12-10): the same request said RUNTIME_ESTIMATE_SHORT "deepen the scenes,
+    more exchanges" (cut 86-90 s < 104.5 s) AND "cut beats" (32 > 28 shots, 127 > 125 s nominal).  Both measures are
+    right: every shot is charged its >= 4 s unit in the nominal sum, but the lines averaged ~10 characters (~2.5 s
+    spoken), so 32 shots cut to ~88 s.  The only edit that satisfies both is FULLER LINES IN THE SAME OR FEWER SHOTS.
+    When the cut is short and the size is at / over its cap, this returns that one instruction (the caller drops the
+    contradicting fix texts); None otherwise."""
+    rt = (rep or {}).get("runtime_estimate") or {}
+    short = any(str(b).startswith("RUNTIME_ESTIMATE_SHORT") for b in blockers) or \
+        str(rt.get("warning") or "").startswith("RUNTIME_ESTIMATE_SHORT")
+    if not short:
+        return None
+    dens = density_targets(rt.get("target_seconds") or target)
+    try:
+        shots = int((rep or {}).get("shots") or 0)
+        shots = max(0, shots - int(((rep or {}).get("action_share") or {}).get("beats") or 0) // 2)
+        seconds = float((rep or {}).get("seconds") or 0)
+    except (TypeError, ValueError, AttributeError):
+        return None
+    if shots < dens["shots_max"] - 1 and seconds < dens["nominal_seconds_max"] - 4:
+        return None  # room left under the caps: the plain "deepen the scenes" fix does not contradict them
+    est = length.get("cut_estimate_seconds") if isinstance(length, dict) else None
+    est = float(est if est is not None else (rt.get("estimated_cut_seconds") or 0))
+    floor = round(dens["target_seconds"] * 0.95, 1)
+    deficit = max(0.0, round(floor - est, 1))
+    lines, mean, n = _short_lines(engine, ep)
+    out = [f"时长：统一改法（代替上面 RUNTIME_ESTIMATE_SHORT「加来回」和「删节拍」两条的 fix，两条不矛盾，只有这一种改法）："
+           f"估算成片 {est:g} 秒，低于 {floor:g} 秒，还差约 {deficit:g} 秒；但镜数 {shots}/{dens['shots_max']}、名义 "
+           f"{seconds:g}/{dens['nominal_seconds_max']:g} 秒已到上限，所以不能加镜，也不能删台词内容。"]
+    if n:
+        out.append(f"- 原因：每一镜不论台词长短都按 ≥4 秒计入名义时长，而现在 {n} 句台词平均只有 {mean:g} 秒，"
+                   "短句占了一个镜位却撑不起成片时长。")
+    out += [f"- ① 镜数不增加：超上限时把同一人相连的短句并成一句，或删一个无声镜 / 插入镜，降到 ≤{dens['shots_max']} 镜。",
+            "- ② 把短台词写满到 12–16 字（3.5–4 秒）：把对方的反应、追问、顶回去的半句并进同一句里；"
+            f"每写满一句约补 1.5 秒，约需写满 {max(1, int(-(-deficit // 1.5)))} 句。",
+            "- ③ 不加新场、不加新事件、不加无声镜。"]
+    if lines:
+        out.append("- 最短的台词（优先写满或并句）：" + "；".join(lines))
+    return out
 
 
 def current_files_text(engine: Path, ep: str) -> str:
@@ -1474,6 +1650,15 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
             state["revise"].update(credits=total["credits"], usage=dict(total["usage"]),
                                    stop_reason=data.get("stop_reason"), elapsed_s=round(time.time() - t0, 1),
                                    effort=effort, max_tokens=max_tokens)
+            if data.get("stop_reason") == "end_turn" and attempt == 1 and not joined and not text.strip():
+                # EMPTY_REPLY_V1: the turn ended with thinking only and no body at all -- ask once more with the
+                # short-thinking reminder (Opus 5.5: thinking cannot be switched off and effort is already "low";
+                # the reminder is the remaining lever), not the identical request
+                extra = {"mode": "RETRY_EMPTY_REPLY", "max_tokens": max_tokens}
+                messages = [*base[:-1], {"role": "user",
+                                         "content": str(base[-1]["content"]) + "\n" + REVISE_THINK_SHORT}]
+                status_note(runtime, f"{ep} 写手 {MODEL} 改稿回复只有思考没有正文，带「思考从简」提示重问一次")
+                continue
             if data.get("stop_reason") == "end_turn":
                 if extra:
                     state["revise"].setdefault("max_tokens_recovery", []).append({**extra, "recovered": True})
@@ -1501,6 +1686,9 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
     if data is None:
         return fallback(runtime, ep, state, "revise", text)
     files = split_files(text)
+    if salvage_headerless_screenplay(text, files, ep):
+        state["revise"]["header_salvaged"] = True
+        status_note(runtime, f"{ep} 写手改稿的剧本补丁漏了 === FILE === 头，已按剧本收下（HEADERLESS_PATCH_V1，不再重问）")
     errors = validate(files, ep, partial=True)
     if errors:
         return fallback(runtime, ep, state, "revise", "MALFORMED:" + ";".join(errors[:6]))
@@ -1519,6 +1707,7 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
         if data2 is None:
             return fallback(runtime, ep, state, "revise", text2)
         files2 = split_files(text2)
+        salvage_headerless_screenplay(text2, files2, ep)
         errors = validate(files2, ep, partial=True)
         if errors:
             return fallback(runtime, ep, state, "revise", "MALFORMED_AFTER_UNCHANGED_REASK:" + ";".join(errors[:6]))
@@ -1560,6 +1749,7 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
                 if data is None:
                     return fallback(runtime, ep, state, "revise", text)
                 files = split_files(text)
+                salvage_headerless_screenplay(text, files, ep)
                 errors = validate(files, ep, partial=True)
                 full_sp = files.get(names[2]) or ""
                 if errors or not full_sp.strip() or is_scene_patch(current[names[2]], full_sp):

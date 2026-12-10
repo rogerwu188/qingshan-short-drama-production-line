@@ -46,7 +46,9 @@ MOTIVE_KINDS = ("line", "shot", "recap")
 ANTAGONIST_TRIGGER_WORDS = ("伏击", "埋伏", "截")
 #: 「截」 as a measure word (「剑抽出半截」, 「断成两截」) or in 截然 / 截止 is no ambush (Mac line L02 E02 2026-12-08: a duel
 #: was asked for antagonist groups because a sword was drawn 「半截」)
-ANTAGONIST_TRIGGER_RE = re.compile(r"伏击|埋伏|(?<![半一两几三数])截(?![然止图])")
+#: 截 as an ambush verb (截住 / 拦截 / 截杀), not the measure word: 半截 / 一截 (L02 E02) and 那截 / 这截 / 小截 /
+#: 长截 / 每截 (焚骨宴 E08 2026-12-10: 「那截发抖的指尖」 returned the script as ANTAGONIST_GROUPS_UNDECLARED)
+ANTAGONIST_TRIGGER_RE = re.compile(r"伏击|埋伏|(?<![半一两几三数那这哪每小大长短整])截(?![然止图])")
 
 PROP_RECAP_LEAD_SECONDS = 10.0
 
