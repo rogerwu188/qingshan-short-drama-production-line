@@ -1620,8 +1620,15 @@ class ChunkPrompt:
             where = f"background of {', '.join(used)}" if used else "room reference"
             retention.append(f"<Picture {p['picture']}> ({where}): fully_preserved - the same walls, fixtures and "
                              "light.")
+        people_known = any(sh.get("people") for sh in self.shots)
         for i, s in enumerate(self.subjects, 1):
             shots = [f"[Shot {k}]" for k, sh in enumerate(self.shots, 1) if s["cid"] in sh.get("people", [])]
+            if not shots and people_known:
+                # 焚骨宴 E09 VU-002 (2026-12-10): a subject in no shot is an offscreen voice; "appears in all shots"
+                # turned its identity reference into an order to draw it in every shot
+                retention.append(f"<Subject {i}> (never on screen in this scene: an offscreen voice only): reference - "
+                                 f"{s['label']} is heard, never drawn; no shot shows {s['label']}.")
+                continue
             retention.append(f"<Subject {i}> (appears in {', '.join(shots) or 'all shots'}): fully_preserved - "
                              f"{s['label']}'s face, hair and clothing.")
         for a in self.audios:
@@ -2710,7 +2717,13 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             vis = {str(r.get("character_id")): str(r.get("face_visibility") or "") for r in spec.get("cast") or []}
             backs = [c for c in in_shot if vis.get(c) in ("BACK_AND_SHOULDERS_ONLY", "OVER_SHOULDER", "BACK",
                                                           "OTS_LISTENER")]
-            faces = [c for c in in_shot if c not in backs] or in_shot
+            faces = [c for c in in_shot if c not in backs]
+            # 焚骨宴 E09 S01-05 (2026-12-10): when every person in the frame is seen from behind (an OTS listener to an
+            # offscreen voice), the fallback made the same person both the subject and "<X>'s back and shoulder in the
+            # near foreground" -- a self over-the-shoulder.  They are the subject, seen from behind; no foreground back.
+            from_behind = not faces and bool(in_shot)
+            if from_behind:
+                faces, backs = list(in_shot), []
             who = " and ".join(labels[c] for c in faces)
             # 0899 E25: never invent a table -- three or more faces are named, their places come from where_en
             framing = f"{scale} of {who}" if len(faces) <= 2 else \
@@ -2718,6 +2731,8 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             if backs:
                 framing += ", " + " and ".join(labels[c] for c in backs) + "'s back and shoulder soft in the near " \
                     "foreground"
+            if from_behind:
+                framing += ", seen from behind: back and shoulders toward the camera"
             speaker_cid = sid_of(spec)
             profile = [c for c in faces if vis.get(c) == TWO_SHOT_LISTENER and c != speaker_cid]
             two_shot = bool(profile) and speaker_cid in faces and len(faces) == 2 and bool(spoken_text(
