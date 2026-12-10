@@ -89,3 +89,40 @@ class RenderGlobalSpaceMapAssetsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SpaceMapViewTest(unittest.TestCase):
+    """焚骨宴 E08 (2026-12-10): extended places sit east of the previous ones in series coordinates (x 1788-1836 of a
+    1841 m bound); the map drew every zone in a sliver at the right edge and the start-frame reviewer rejected VU-001
+    for SPACE_REFERENCE_INSUFFICIENT."""
+
+    def _place(self, x0: float) -> dict:
+        zones = [{"zone_id": f"Z{i}", "name": f"zone {i}",
+                  "polygon": [[x0, i * 13.33], [x0 + 48, i * 13.33], [x0 + 48, (i + 1) * 13.33], [x0, (i + 1) * 13.33]]}
+                 for i in range(3)]
+        return {"global_space_map_id": "GSM-X", "map_version": 1, "name": "X",
+                "overall_bounds": {"width": int(x0 + 48 + 5), "depth": 44},
+                "rooms": [{"room_id": "R", "zones": zones, "fixed_elements": [], "entrances": [],
+                           "axes": [{"axis_id": "A", "endpoint_a": [x0 + 24, 0], "endpoint_b": [x0 + 24, 40]}],
+                           "camera_positions": [{"angle_id": "C1", "position": [x0 + 24, 2]},
+                                                {"angle_id": "C2", "position": [x0 + 24, 2]}]}]}
+
+    def test_an_off_origin_place_is_fitted_to_its_geometry(self):
+        from tools.render_global_space_map_assets import CANVAS, MARGIN, content_view, render_map, transform
+        place = self._place(1788.0)
+        view = content_view(place)
+        self.assertLess(view[0], 1788.0)
+        self.assertGreater(view[0], 1780.0)
+        self.assertEqual((view[2], view[3]), (0.0, 44.0))    # depth already filled by the geometry: unchanged
+        left = transform([1788.0, 0.0], 1841, 44, view)[0]
+        right = transform([1836.0, 0.0], 1841, 44, view)[0]
+        self.assertGreater(right - left, 0.7 * (CANVAS[0] - MARGIN[0] - MARGIN[2]))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "m.png"
+            render_map(place, path, title="t")
+            self.assertTrue(path.stat().st_size > 0)
+
+    def test_a_place_filling_its_bounds_keeps_the_origin_window(self):
+        from tools.render_global_space_map_assets import content_view
+        place = self._place(0.0)
+        self.assertEqual(content_view(place), (0.0, 53.0, 0.0, 44.0))

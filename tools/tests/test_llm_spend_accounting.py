@@ -6,6 +6,7 @@ key's daily charge (Codex gpt-6.1-sol + Gemini reviews) was invisible per episod
 from __future__ import annotations
 
 import json
+import pytest
 import shutil
 import sys
 from pathlib import Path
@@ -152,3 +153,69 @@ def test_fleet_status_without_the_tool_falls_back_to_the_ledger(tmp_path):
     assert status["credits_episode"] == 500.0
     assert status["credits_episode_total"] == 500.0
     assert status["credits_episode_llm"] is None
+
+
+# ---------------------------------------------------------------- real HopsAPI charges (2026-12-10)
+def _roll(path: Path, model: str, requests: list[dict]) -> None:
+    """A Codex rollout: one turn_context, then a token_count per request (each repeated once, as Codex does)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = [{"type": "turn_context", "payload": {"model": model}}]
+    total = {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0}
+    for r in requests:
+        total = {k: total[k] + r[k] for k in total}
+        ev = {"timestamp": "2026-12-07T15:00:00Z", "type": "event_msg",
+              "payload": {"type": "token_count", "info": {"total_token_usage": dict(total), "last_token_usage": r}}}
+        rows += [ev, ev]
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+
+def test_sol_price_is_the_per_call_charge_of_the_usage_api():
+    # 焚骨宴 E08 on 10.1.101.11: 735 Codex requests matched one by one against GET /v1/account/usage
+    assert llm_spend.codex_credits(_u(63_824_548, 56_279_540, 234_575)) == pytest.approx(138.38, abs=0.01)
+    # single records: 6.1-sol 0 cached, 6.2-sol identical price; luna from the A/B
+    assert llm_spend.codex_credits(_u(142_465, 0, 14_820), "gpt-6.2-sol") == pytest.approx(2.59878, abs=1e-4)
+    assert llm_spend.codex_credits(_u(1_000_000, 0, 1_000_000), "gpt-6-luna") == pytest.approx(3.6)
+    assert set(llm_spend.CODEX_PRICES) >= {"gpt-6.1-sol", "gpt-6.2-sol", "gpt-6-luna", "gpt-6.1-terra"}
+
+
+def test_a_request_over_272k_input_is_charged_the_long_context_tier():
+    # E07 main thread 2026-12-07T14:54:20Z: 272 397 in / 250 605 cached / 209 out was charged 0.842544
+    long_req = _u(272_397, 250_605, 209)
+    assert llm_spend.requests_credits([long_req]) == pytest.approx(0.842544, abs=1e-4)
+    # 270 949 in stays on the base tier
+    short = _u(270_949, 250_000, 100)
+    assert llm_spend.requests_credits([short]) == llm_spend.codex_credits(short)
+
+
+def test_codex_spend_adds_the_long_context_extra_from_the_rollout(tmp_path):
+    ep = tmp_path / "claude_code" / "E07"
+    reqs = [_u(100_000, 90_000, 500), _u(272_397, 250_605, 209), _u(277_477, 159_616, 179)]
+    total = {k: sum(r[k] for r in reqs) for k in ("input_tokens", "cached_input_tokens", "output_tokens")}
+    _log(ep / "run_a.jsonl", "abc-123", total)
+    home = tmp_path / "codex_home"
+    roll = home / "sessions" / "2026" / "12" / "07" / "rollout-2026-12-07T14-00-00-abc-123.jsonl"
+    _roll(roll, "gpt-6.1-sol", reqs)
+    out = llm_spend.codex_spend("E07", tmp_path, home=home)
+    # charged: 0.842544 + 3.036313 for the two long ones; the short one at base
+    assert out["credits"] == pytest.approx(llm_spend.codex_credits(reqs[0]) + 0.842544 + 3.036313, abs=1e-3)
+    assert out["long_context_requests"] == 2
+    # incremental: the cache remembers the offset, a rebuild does not double count, appended requests are added
+    again = llm_spend.codex_spend("E07", tmp_path, home=home)
+    assert again["credits"] == pytest.approx(out["credits"], abs=1e-6)
+    more = reqs + [_u(280_000, 270_000, 100)]
+    with roll.open("a", encoding="utf-8") as fh:
+        t = {k: sum(r[k] for r in more) for k in ("input_tokens", "cached_input_tokens", "output_tokens")}
+        fh.write(json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {
+            "total_token_usage": t, "last_token_usage": more[-1]}}}) + "\n")
+    third = llm_spend.codex_spend("E07", tmp_path, home=home)
+    assert third["long_context_requests"] == 3
+    assert third["credits"] == pytest.approx(out["credits"] + llm_spend.requests_credits([more[-1]]), abs=1e-3)
+
+
+def test_thread_model_comes_from_the_rollout(tmp_path):
+    ep = tmp_path / "claude_code" / "E07"
+    u = _u(1_000_000, 900_000, 10_000)
+    _log(ep / "review_subthreads" / "r.jsonl", "lun-1", u)
+    _roll(tmp_path / "h" / "sessions" / "2026" / "12" / "07" / "rollout-x-lun-1.jsonl", "gpt-6-luna", [u])
+    out = llm_spend.codex_spend("E07", tmp_path, home=tmp_path / "h")
+    assert out["credits"] == pytest.approx(llm_spend.codex_credits(u, "gpt-6-luna"))

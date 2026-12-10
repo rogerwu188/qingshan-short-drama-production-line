@@ -95,7 +95,7 @@ DEFAULTS: dict[str, Any] = {
     "synopsis_max_chapters": 600,  # per run (a long web novel is summarised over several runs, window first)
 }
 #: credits per 1M tokens for the chat-completion models (llm_translate.py, HopsAPI flex 2026-12-02)
-CHAT_PRICES = {"gpt-6-luna": (0.6, 3.0), "gpt-6.1-sol": (12.0, 30.36)}
+CHAT_PRICES = {"gpt-6-luna": (0.6, 3.0), "gpt-6.1-sol": (12.0, 60.0)}  # measured 2026-12-10 (llm_spend.CODEX_PRICES)
 PATTERNS = ("IDENTITY_GAP", "CONDITIONAL_DEAL", "FORCED_ALLIANCE", "MOCKERY_REVERSAL", "EVIDENCE_REVEAL",
             "POWER_ESCALATION")
 BEAT_TYPES = ("HUMILIATION_PAYBACK", "IDENTITY_REVEAL", "POWER_SHIFT", "SECRET_REVEALED", "THREAT_ESCALATION",
