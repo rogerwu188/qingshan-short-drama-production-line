@@ -49,13 +49,20 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
     看到 `"status": "STARTED"` 就**立即**按 §6 报 `WAITING_REMOTE`（stage 写该阶段）结束本轮。系统心跳跟进：全部 PASS 时它自己重跑该范围；
     有 REJECT / 没提交成功时它恢复你，并给出每份请求的结果和 REJECT 项——你按 §4/§5 受控重做或记默认接受订单，不用再看一遍图。
     `start` 返回 REFUSED（例如找不到 codex）才按 §4 自己答。整批提示词门（`PROMPT_BATCH_ANSWERS`）、终审、剧本审核不走这条，照旧。
+    其中静帧请求（关键帧 Q1、start_frame、action_role）由它用**一次直连 gpt-6.1-sol 调用**答（同样的规则、请求、模板与预览图；
+    `request_sha256`/reviewer/时间由引擎代填，引擎自己校验格式后提交；线主 2026-12-10），直连失败才回到子线程。你这边的用法不变。
   - 心跳跟进远端等待时，合同已经写死答案的停点由引擎自己处理、不唤醒你：S7 只剩响度门 `RELEASE_AUDIO_LEVELLING_FAILED`、
     S6 生成后 QA 只剩已用过一次重做（`reroll` 为 `NOT_EXECUTABLE`）的单元——引擎按 §5 记同样的默认接受订单（`recorded_by` 写明引擎代记）；
     只剩 `H3_ENGLISH_CONTRACT_REQUIRED`——引擎跑 `llm_translate.py h3`；
     S6 只剩派生起始帧的 `START_FRAME_EVIDENCE_NOT_PASS`（照抄 `start_frame_orders_needed`）或只剩 `S6.q1_derived:NOT_ADMITTED`（照抄 `q1_orders_needed`，每个门禁一张）——
     引擎记 §5 同样的订单。审核子线程在 S6 的 action_role / 派生帧 keyframe / start_frame 停点判 REJECT 时（线主 2026-12-03，0899 E25 成本复盘），
     引擎照 §5 记 `ACTION-ROLE-EVIDENCE` 订单（回执 blockers 逐项，`KEYFRAME_MISSING`/`KEYFRAME_CHANGED_SINCE_REVIEW`/`CONTRACT_INITIATOR_OR_TARGET_UNDECLARED` 除外）并重跑 S6，
-    之后的派生帧停点按上一句处理。然后它重跑同一范围。同一停点第二次出现、或有一项不能照抄（引擎标了不可接受、图已变、自有关键帧、Q2 / post_gen_plot / 身份），才恢复你。
+    之后的派生帧停点按上一句处理。S6 只剩视频 Q2 准入（`Q2_PARTIAL_N_OF_M_ADMITTED` + 被拒单元的门禁行）且每个被拒单元要么已付费重做过一次、
+    要么只有构图/动作/道具细节类失败时，引擎按 §5 记一张 `VIDEO-Q2-ASSEMBLY-ADMISSION` 订单（每单元每个失败门禁一个 detector，绑定当前片 sha）；
+    S6 生成后 QA 里 `reroll` 为 `AVAILABLE_ONCE` 但技术检查通过、只剩内容类原因（声线/时长/对白/剧情）的单元，引擎也按 §5「可直接记单」记单（线主 2026-12-10）。
+    油腻 / 皮肤油光、烧字或字幕漂移、`OWNER_REDO_UNFUNDED`，以及「观众一眼可见」类 Q2 失败（人数、身份、服装、多余场景……）还没重做过的单元，引擎从不代记，照旧叫醒你。
+    独立终审已提交后的 S7 接续（`paid_stage.sh <EP> S7 S8`）和整集已过 S8 的收尾汇报也不再用 sol 叫醒你：前者引擎直接重跑，后者只用便宜模型接力一轮。
+    然后它重跑同一范围。同一停点第二次出现、或有一项不能照抄（引擎标了不可接受、图已变、自有关键帧、Q2 / post_gen_plot / 身份），才恢复你。
     你自己跑到这些停点时照常按本合同做。
   - 心跳跟进时，停点**只剩** vlm 审核请求（`<阶段>:REVIEW_REQUIRED:<kind>`，S3 身份、Q1、start_frame、action_role、post_gen_plot、视频 Q2）
     就由心跳自己跑上面那条 `review_subthread.py start`（同样的请求、同样的重跑范围），终审停点（`FINAL_AUDIENCE_REVIEW_REQUIRED`）由心跳启动独立终审审核者——

@@ -283,7 +283,12 @@ def status_lines(runtime: Path, episode: str) -> list[str]:
     if newest:
         path, mtime = newest
         out.append(_clip(f"pipeline log {path.name} (written {int(time.time() - mtime)} s ago): {_last_line(path)}"))
-    if holder or runs or (newest and time.time() - newest[1] < LOG_ACTIVE_S):
+    # 焚骨宴 E07/E08 (2026-12-10, Codex cost cut item 3): a pipeline log is "fresh" for LOG_ACTIVE_S after the run that
+    # wrote it ENDED too.  The tick had just woken Codex on that run's ACT record, and this line told it to wait for
+    # the tick -- it ended the turn, the tick woke it again ("继续"): 15 wasted wake-ups in E07.  A fresh log that is
+    # the recorded, finished run's own (record newer than the log) is not work in flight.
+    log_is_the_finished_run = bool(rec and newest and float(rec.get("finished_at") or 0) >= newest[1] - 2)
+    if holder or runs or (newest and time.time() - newest[1] < LOG_ACTIVE_S and not log_is_the_finished_run):
         out.append(f"{NEXT_WAIT} (work in flight; do not poll, the system tick follows it)")
     elif rec:
         out.append(next_line(rec))
