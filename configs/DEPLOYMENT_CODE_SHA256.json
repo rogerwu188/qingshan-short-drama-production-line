@@ -5697,7 +5697,7 @@
     },
     {
       "path": "tools/hopsapi_image_client.py",
-      "sha256": "b288944e7975f9846492eae36334626f8acda3a59d3f248fc388d081bb4c5c07"
+      "sha256": "a0021e6c778e0a25532dc8f77d830406025266836ff065098ce0689db57d385b"
     },
     {
       "path": "tools/hopsapi_usage.py",
@@ -7281,7 +7281,7 @@
     },
     {
       "path": "tools/submit_giggle_image_manifest.py",
-      "sha256": "2566047df561ae14edaa27e50f723b0750bd72c0b4224580048b0826882dc1de"
+      "sha256": "324ffac972f8b407fd5cf9bfeb325ba497efe055e86629a5769f22a736fd49c7"
     },
     {
       "path": "tools/submit_giggle_task_manifest.py",
@@ -8885,7 +8885,7 @@
     },
     {
       "path": "tools/tests/test_hopsapi_image_transport.py",
-      "sha256": "80baf68ceaba6c7319cc43e93b4ff827089b52b609e49821ac98e6c84b0b6e6c"
+      "sha256": "9a6354b5f35e1a25c97edc4ca5a58063bb353d7cb505a464bfa5d773235978b7"
     },
     {
       "path": "tools/tests/test_hopsapi_usage_reconcile.py",
