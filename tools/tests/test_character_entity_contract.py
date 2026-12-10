@@ -82,6 +82,18 @@ class CharacterEntityContractTests(unittest.TestCase):
         self.assertNotIn("CHARACTER_ID_REFERENCED_BUT_UNDEFINED", ";".join(verdict["failures"]))
         self.assertEqual(verdict["status"], "PASS")
 
+    def test_a_series_card_character_owning_a_prop_is_defined(self):
+        """焚骨宴 E08 (cluster-2, 2026-12-10): a prop owned by CHAR-ZHUMU, a series-card main character who is not
+        in this episode, sent the script back as CHARACTER_ID_REFERENCED_BUT_UNDEFINED."""
+        value = payload()
+        value["props"] = [{"id": "PROP-MINGCE", "name": "名册", "owner": "CHAR-ZHUMU"}]
+        self.assertIn("CHARACTER_ID_REFERENCED_BUT_UNDEFINED:CHAR-ZHUMU", validate_character_entity_contract(value)["failures"])
+        value["series_card"] = {"characters": [{"character_id": "CHAR-ZHUMU", "name": "主母"}]}
+        verdict = validate_character_entity_contract(value)
+        self.assertNotIn("CHARACTER_ID_REFERENCED_BUT_UNDEFINED", ";".join(verdict["failures"]))
+        value["props"].append({"id": "PROP-X", "owner": "CHAR-GHOST"})   # an id nobody defines still fails
+        self.assertIn("CHARACTER_ID_REFERENCED_BUT_UNDEFINED:CHAR-GHOST", validate_character_entity_contract(value)["failures"])
+
     def test_standalone_undefined_character_id_still_fails(self):
         value = payload()
         value["ordered_prompt_specs"][0]["note"] = "CHAR-GHOST walks in; listener is (CHAR-NOBODY)"

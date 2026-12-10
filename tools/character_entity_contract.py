@@ -258,11 +258,28 @@ _RUN_STOPWORDS = frozenset({"THE", "A", "AN", "HE", "SHE", "HIS", "HER", "THEY",
 _NONE_MODES = {"", "NONE", "SOLO", "SELF"}
 #: contract blocks that carry series-wide memory, not references of this episode
 _SERIES_MEMORY_KEYS = frozenset({"series_card"})
+#: contract blocks whose character ids put a character on screen or on the soundtrack
+_SHOT_KEYS = ("shots", "ordered_prompt_specs", "audio_contract")
 _TARGET_FIELDS = ("target_entity_id", "target_id", "patient_id", "patient_entity_id", "receiver_entity_id")
 
 
 def _slug(value: Any) -> str:
     return re.sub(r"[^A-Z0-9]", "", _clean(value).upper())
+
+
+def series_card_character_ids(payload: dict[str, Any]) -> set[str]:
+    """The character ids the series card defines (``series_card.characters[].character_id`` / ``id``).
+
+    焚骨宴 E08 (cluster-2, 2026-12-10): a prop's owner was CHAR-ZHUMU, a main character of the series card who does
+    not appear in this episode; CHARACTER_ID_REFERENCED_BUT_UNDEFINED returned the script to the writer for a
+    reference the series itself defines.  Used for references outside the shots only (see ``_SHOT_KEYS``)."""
+    card = payload.get("series_card") if isinstance(payload.get("series_card"), dict) else {}
+    out: set[str] = set()
+    for row in card.get("characters") or []:
+        if isinstance(row, dict):
+            out.add(_clean(row.get("character_id") or row.get("id")))
+    out.discard("")
+    return out
 
 
 def declared_offscreen_character_ids(payload: dict[str, Any]) -> set[str]:
@@ -458,6 +475,10 @@ def integrity_failures(payload: dict[str, Any], by_id: dict[str, dict[str, Any]]
     # was returned to the writer for CHAR-SURAN / CHAR-LUOMING, who only appear in the series card)
     scanned = {k: v for k, v in payload.items() if k not in _SERIES_MEMORY_KEYS}
     referenced = set(_CHAR_ID_RE.findall(_json.dumps(scanned, ensure_ascii=False)))
+    # 焚骨宴 E08 (2026-12-10): a series-card character referenced only OUTSIDE the shots (a prop's owner) is defined
+    # by the series card; one a shot or the audio names still has to be in this episode's cast (L02 E02 rule)
+    on_screen = set(_CHAR_ID_RE.findall(_json.dumps({k: payload.get(k) for k in _SHOT_KEYS}, ensure_ascii=False)))
+    known = known | (series_card_character_ids(payload) - on_screen)
     for cid in sorted(referenced - known):
         failures.append(f"CHARACTER_ID_REFERENCED_BUT_UNDEFINED:{cid}")
     return failures
