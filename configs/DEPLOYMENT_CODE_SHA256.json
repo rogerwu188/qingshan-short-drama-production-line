@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2813,
+  "file_count": 2815,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -5596,12 +5596,16 @@
       "sha256": "41d290b144ec652770db687f0b0d121bd35b7b4950fcbb2101ebbdaf3ff7ac4c"
     },
     {
+      "path": "tools/h3_prompt_fit.py",
+      "sha256": "a86e54b6a8f52e34828a3ee37eaf72a06bb03e274f7334e989a160dee2f90efe"
+    },
+    {
       "path": "tools/h3_provider_english_contract.py",
       "sha256": "be3e04b136d608d4293b618cbc684c7c382390b2401edba3a2a5eda51a86c1fb"
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "68b990244e7668b89cc4e5391e331e9c91cf476cb99c748b0e9103a9dc436b98"
+      "sha256": "f4985616ccf8e240f6285f92badeadddf3f773e00c57ff7a42445a9d2d8eae22"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",
@@ -7081,7 +7085,7 @@
     },
     {
       "path": "tools/source_video_dialogue_gate.py",
-      "sha256": "e91212e7231a44731126923a9987c74bb950ab2b4ebf8a67444186bf15a17c47"
+      "sha256": "14128a732d5bca5ccff115b033609243a4b6ec0f71f74afde27e066e361d363c"
     },
     {
       "path": "tools/spatial_dialogue_contract.py",
@@ -8814,6 +8818,10 @@
     {
       "path": "tools/tests/test_h3_ots_listener.py",
       "sha256": "cd9c06f4e34e0965079e14bb9244643c03c37034639d6a852ff565a1f7cda482"
+    },
+    {
+      "path": "tools/tests/test_h3_prompt_fit_e08_vu005.py",
+      "sha256": "69a98f86207fc3c1349036245dc113ed2719a201fd16873bd94fbd2fc9ff8185"
     },
     {
       "path": "tools/tests/test_h3_prompt_rune_elisions.py",
