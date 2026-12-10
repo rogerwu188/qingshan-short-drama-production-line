@@ -211,6 +211,44 @@ class ReferenceTests(unittest.TestCase):
         with Image.open(io.BytesIO(sent)) as out:
             self.assertEqual(out.size, (2048, 282))
 
+    @unittest.skipUnless(HAVE_PIL, "Pillow not installed")
+    def test_context_reference_downscaled_to_cap_identity_untouched(self):
+        # CONTEXT_REFERENCE_DOWNSCALE_V1 (cost, 2026-12-09)
+        from PIL import Image
+        import io
+        buffer = io.BytesIO()
+        Image.new("RGB", (1152, 2048), (40, 90, 140)).save(buffer, format="PNG")
+        data = buffer.getvalue()
+        sent, _mime, note = images.preprocess_reference(data, "loc.png", max_long_side=1024)
+        self.assertTrue(note["preprocessed"])
+        self.assertEqual(note["reasons"], ["COST_LONG_SIDE_ABOVE_1024"])
+        self.assertEqual(note["sent_size"], [576, 1024])
+        same, _mime, note = images.preprocess_reference(data, "face.png")
+        self.assertEqual(same, data)
+        self.assertFalse(note["preprocessed"])
+        small = make_png(64, 114)
+        self.assertEqual(images.preprocess_reference(small, "s.png", max_long_side=1024)[0], small)
+
+    def test_context_long_side_switch(self):
+        self.assertEqual(images.context_reference_long_side({}), 1024)
+        self.assertIsNone(images.context_reference_long_side({images.CONTEXT_REF_LONG_SIDE_ENV: "0"}))
+        self.assertEqual(images.context_reference_long_side({images.CONTEXT_REF_LONG_SIDE_ENV: "1536"}), 1536)
+
+    def test_keyframe_submitter_keeps_identity_plates_full_size(self):
+        task = {"reference_bindings": [
+            {"role": "episode_global_space_map", "path": "/x/map.png"},
+            {"role": "character", "path": "/x/face.png", "kind": "CHARACTER_IDENTITY_PLATE"},
+            {"role": "character_reference", "path": "/x/bust.png"},
+            {"role": "scene", "path": "/x/loc.png"},
+            {"role": "character_wardrobe", "path": "/x/body.png"},
+            {"role": "prop", "path": "/x/prop.png"}]}
+        refs = ["/x/face.png", "/x/bust.png", "/x/map.png", "/x/loc.png", "/x/body.png", "/x/prop.png"]
+        with patch.dict(os.environ, {images.CONTEXT_REF_LONG_SIDE_ENV: ""}):
+            self.assertEqual(manifest_submitter.reference_long_sides(task, refs),
+                             [None, None, 1024, 1024, 1024, 1024])
+        with patch.dict(os.environ, {images.CONTEXT_REF_LONG_SIDE_ENV: "off"}):
+            self.assertEqual(manifest_submitter.reference_long_sides(task, refs), [None] * 6)
+
     def test_more_than_sixteen_references_drop_the_lowest_priority(self):
         kept, dropped = images.select_references([f"ref{i}" for i in range(18)])
         self.assertEqual(kept, [f"ref{i}" for i in range(16)])

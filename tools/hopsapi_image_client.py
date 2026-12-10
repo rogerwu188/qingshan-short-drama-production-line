@@ -124,6 +124,28 @@ REF_MAX_ASPECT = 3.0
 REF_MAX_BYTES = 20 * 1024 * 1024
 REF_TARGET_LONG_SIDE = 2048
 REF_JPEG_QUALITY = 90
+#: CONTEXT_REFERENCE_DOWNSCALE_V1 (cost, 2026-12-09): HopsAPI bills gpt-image-2 by tokens, and image-input tokens
+#: grow with the uploaded reference's pixel size -- the line's "0.85 per reference" was the price of a 1152x2048
+#: reference.  A paid probe on two real 9-reference keyframes (L02 E06-S01-10, L03 E04-S01-01) with every reference
+#: sent at a 1024 px long side cost 4.38 / 4.31 instead of 8.57 / 8.52, with the same composition, wardrobe and
+#: faces.  Keyframe submitters send the NON-identity references (location plate/still, wardrobe, prop/creature plates,
+#: diagrams) at this long side; character face plates keep their full size.  Only the bytes on the wire change:
+#: bindings, digests and fingerprints keep the on-disk shas.  NALU_IMAGE_CONTEXT_REF_LONG_SIDE=0 turns it off.
+CONTEXT_REF_LONG_SIDE_ENV = "NALU_IMAGE_CONTEXT_REF_LONG_SIDE"
+CONTEXT_REF_LONG_SIDE_DEFAULT = 1024
+
+
+def context_reference_long_side(environ: dict[str, str] | None = None) -> int | None:
+    """The long side (px) non-identity keyframe references are sent at; None = sent as on disk."""
+    env = os.environ if environ is None else environ
+    raw = str(env.get(CONTEXT_REF_LONG_SIDE_ENV) or "").strip().lower()
+    if raw in ("0", "off", "none", "false"):
+        return None
+    try:
+        value = int(raw) if raw else CONTEXT_REF_LONG_SIDE_DEFAULT
+    except ValueError:
+        value = CONTEXT_REF_LONG_SIDE_DEFAULT
+    return value if value >= 256 else None
 
 
 class ImageTransportError(hops.HopsapiError):
@@ -311,8 +333,9 @@ def preprocessing_reasons(size: tuple[int, int] | None, byte_count: int) -> list
     return reasons
 
 
-def preprocess_reference(data: bytes, name: str = "") -> tuple[bytes, str, dict[str, Any]]:
-    """(bytes to upload, MIME, note).  Applies the reference rule; never touches the source file."""
+def preprocess_reference(data: bytes, name: str = "", max_long_side: int | None = None) -> tuple[bytes, str, dict[str, Any]]:
+    """(bytes to upload, MIME, note).  Applies the reference rule; never touches the source file.
+    ``max_long_side`` (CONTEXT_REFERENCE_DOWNSCALE_V1): also shrink to that long side when the image is larger."""
     original_mime = hops.sniff_mime(data, name)
     size = image_dimensions(data)
     note: dict[str, Any] = {
@@ -320,14 +343,19 @@ def preprocess_reference(data: bytes, name: str = "") -> tuple[bytes, str, dict[
         "original_bytes": len(data), "original_size": list(size) if size else None,
         "original_mime": original_mime,
     }
-    reasons = preprocessing_reasons(size, len(data))
+    def all_reasons(dims):
+        found = preprocessing_reasons(dims, len(data))
+        if max_long_side and dims and max(dims) > max_long_side:
+            found.append(f"COST_LONG_SIDE_ABOVE_{max_long_side}")
+        return found
+    reasons = all_reasons(size)
     if size is None and len(data) <= REF_MAX_BYTES:
         try:  # an unknown header: ask Pillow when it is there; otherwise send as is
             from PIL import Image  # noqa: PLC0415
             with Image.open(io.BytesIO(data)) as probe:
                 size = probe.size
             note["original_size"] = list(size)
-            reasons = preprocessing_reasons(size, len(data))
+            reasons = all_reasons(size)
         except Exception:  # noqa: BLE001
             pass
     if not reasons:
@@ -341,7 +369,9 @@ def preprocess_reference(data: bytes, name: str = "") -> tuple[bytes, str, dict[
     with Image.open(io.BytesIO(data)) as image:
         image.load()
         width, height = image.size
-        scale = REF_TARGET_LONG_SIDE / max(width, height)
+        target_long = min(REF_TARGET_LONG_SIDE, max_long_side or REF_TARGET_LONG_SIDE)
+        scale = min(1.0, target_long / max(width, height)) if reasons == [f"COST_LONG_SIDE_ABOVE_{max_long_side}"] \
+            else target_long / max(width, height)
         target = (max(1, round(width * scale)), max(1, round(height * scale)))
         work = image
         if work.mode not in ("RGB", "RGBA", "L", "LA"):
@@ -394,7 +424,8 @@ def build_image_request(*, prompt: str, image_urls: list[str], resolution: str,
 
 def prepare_request(*, prompt: str, reference_paths: list[Any], aspect_ratio: Any = "9:16",
                     resolution: Any = None, task_key: str = "image", quality: str | None = None,
-                    read: Callable[[Any], bytes] | None = None) -> dict[str, Any]:
+                    read: Callable[[Any], bytes] | None = None,
+                    reference_long_sides: list[int | None] | None = None) -> dict[str, Any]:
     """Free, pre-intent: select (<=16), preprocess and upload every reference, map the size and build
     the create payload.  Returns {payload, uploads, reference_notes, dropped_references, resolution,
     quality}.  Any failure here means nothing was POSTed and nothing was charged."""
@@ -406,7 +437,9 @@ def prepare_request(*, prompt: str, reference_paths: list[Any], aspect_ratio: An
     uploads: list[dict[str, Any]] = []
     notes: list[dict[str, Any]] = []
     for index, value in enumerate(kept, 1):
-        data, mime, note = preprocess_reference(reader(value), str(value))
+        cap = (reference_long_sides[index - 1] if reference_long_sides and index - 1 < len(reference_long_sides)
+               else None)
+        data, mime, note = preprocess_reference(reader(value), str(value), max_long_side=cap)
         note["index"] = index
         notes.append(note)
         with hops.image_key_scope():  # image refs live with the key that creates the image task
