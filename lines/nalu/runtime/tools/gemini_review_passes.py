@@ -52,7 +52,9 @@ Models per pass (owner 2026-11-23, E24 A/B: gemini-3.1-pro-preview found 30 pict
 gemini-3.8-flash -- Flash missed burned text and several character / location details -- while the sound pass with
 the local ASR suspects was as good on Flash): A, B, D on ``gemini-3.1-pro-preview``, C on ``gemini-3.8-flash``.
 ``NALU_GEMINI_REVIEW_MODEL_A`` .. ``_D`` override one pass; ``NALU_GEMINI_REVIEW_MODEL`` (or ``--model``) applies
-to every pass without its own override.  A Pro pass answered with a 4xx policy / model-unavailable status is
+to every pass without its own override.  Owner 2026-12-10 (E07/E08 A/B): B and D on ``gemini-4-hydrogen``
+(``NALU_GEMINI_HYDROGEN_ALL=1`` moves A and E too; default off), and passes A / E get the final cut's measured
+camera wobble per shot as ``camera_wobble`` suspects (scan_final_cut_wobble).  A Pro pass answered with a 4xx policy / model-unavailable status is
 retried once on gemini-3.8-flash (``model_fallback`` in the pass record); each pass records its ``model``.
 
 Budget: ``NALU_GEMINI_REVIEW_BUDGET`` (alias ``NALU_GEMINI_REVIEW_MAX_CREDITS``; default 80.0 since 2026-11-23 -- A at 3 fps + tail pass E --,
@@ -88,11 +90,26 @@ MAX_CREDITS_DEFAULT = 80.0
 BUDGET_ENVS = ("NALU_GEMINI_REVIEW_BUDGET", "NALU_GEMINI_REVIEW_MAX_CREDITS")
 PRO_MODEL = "gemini-3.1-pro-preview"
 FLASH_MODEL = "gemini-3.8-flash"
+HYDROGEN_MODEL = "gemini-4-hydrogen"
 MODEL_ENV = "NALU_GEMINI_REVIEW_MODEL"
-#: owner 2026-11-23 (E24 A/B): picture, identity and director passes on Pro, sound on Flash
-PASS_MODELS: dict[str, str] = {"A": PRO_MODEL, "B": PRO_MODEL, "C": FLASH_MODEL, "D": PRO_MODEL, "E": PRO_MODEL}
-#: credits per 1M tokens (input, output incl. thinking) -- HopsAPI list prices (2026-11-23)
-MODEL_PRICES: dict[str, tuple[float, float]] = {FLASH_MODEL: (50.25, 251.25), PRO_MODEL: (134.0, 804.0)}
+#: owner 2026-11-23 (E24 A/B): picture, identity and director passes on Pro, sound on Flash.
+#: owner 2026-12-10 (焚骨宴 E07/E08 A/B, 评审与测试/Codex模型分级AB/Gemini4Hydrogen对比.md): identity (B) and director
+#: (D) on gemini-4-hydrogen -- B caught the look-alike extra, the costume jump, the beard and the copper-lock continuity
+#: Pro's B reported none of; D caught the missing paper-grab beat.  A and E stay on Pro (Hydrogen missed every camera
+#: wobble and was inconsistent on oily faces); C stays on Flash.  The first review and the focused second review both
+#: read this table.
+PASS_MODELS: dict[str, str] = {"A": PRO_MODEL, "B": HYDROGEN_MODEL, "C": FLASH_MODEL, "D": HYDROGEN_MODEL,
+                               "E": PRO_MODEL}
+#: ``NALU_GEMINI_HYDROGEN_ALL=1`` (default off): A and E on gemini-4-hydrogen too (later shadow run / switch); C stays
+#: on Flash.  Per-pass / common model envs and ``--model`` still win.
+HYDROGEN_ALL_ENV = "NALU_GEMINI_HYDROGEN_ALL"
+#: credits per 1M tokens (input, output incl. thinking) -- HopsAPI list prices x 0.67 (2026-11-23); Hydrogen: list
+#: 150 / 750 per 1M (2026-12-10, from the /v1/account/usage line items) x 0.67, the same basis as the other two
+MODEL_PRICES: dict[str, tuple[float, float]] = {FLASH_MODEL: (50.25, 251.25), PRO_MODEL: (134.0, 804.0),
+                                                HYDROGEN_MODEL: (100.5, 502.5)}
+#: models that bill every video frame at the HIGH token rate whatever mediaResolution says (2026-12-10: Hydrogen's
+#: pass D at DEFAULT counted 77k tokens on E08 where Pro counted 25k on E07)
+VIDEO_TOKENS_FLOOR: dict[str, str] = {HYDROGEN_MODEL: "HIGH"}
 #: thinking tokens a model spends per pass ON TOP of ``expected_out`` (which already holds Flash's ~1.2k).  Pro
 #: thinks dynamically (no thinkingBudget sent): E24 2026-11-23 2-7.9k per call, ~8k on a full pass
 THINKING_TOKENS: dict[str, int] = {PRO_MODEL: 8000}
@@ -1184,17 +1201,32 @@ def build_pass_prompt(pid: str, *, duration: float, context: dict[str, Any] | No
 def resolve_pass_models(environ: Any = None, override: str | None = None,
                         passes: tuple[str, ...] = PASS_IDS) -> dict[str, str]:
     """{pass: model}: ``NALU_GEMINI_REVIEW_MODEL_<P>`` > ``override`` (``--model``) > ``NALU_GEMINI_REVIEW_MODEL``
-    > PASS_MODELS."""
+    > PASS_MODELS (default_pass_models: ``NALU_GEMINI_HYDROGEN_ALL``)."""
     env = os.environ if environ is None else environ
     common = str(override or env.get(MODEL_ENV) or "").strip()
-    return {p: str(env.get(f"{MODEL_ENV}_{p}") or "").strip() or common or PASS_MODELS[p] for p in passes}
+    base = default_pass_models(env)
+    return {p: str(env.get(f"{MODEL_ENV}_{p}") or "").strip() or common or base[p] for p in passes}
+
+
+def hydrogen_all(environ: Any = None) -> bool:
+    env = os.environ if environ is None else environ
+    return str(env.get(HYDROGEN_ALL_ENV) or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def default_pass_models(environ: Any = None) -> dict[str, str]:
+    """PASS_MODELS, with A and E moved to gemini-4-hydrogen when ``NALU_GEMINI_HYDROGEN_ALL`` is on."""
+    if not hydrogen_all(environ):
+        return dict(PASS_MODELS)
+    return {**PASS_MODELS, "A": HYDROGEN_MODEL, "E": HYDROGEN_MODEL}
 
 
 def _models(model: str | dict[str, str] | None, passes: tuple[str, ...] = PASS_IDS) -> dict[str, str]:
     """A single model for every pass (the pre-2026-11-23 call shape), a per-pass map, or the defaults."""
     if isinstance(model, dict):
-        return {p: model.get(p) or PASS_MODELS[p] for p in passes}
-    return {p: model or PASS_MODELS[p] for p in passes}
+        base = default_pass_models()
+        return {p: model.get(p) or base[p] for p in passes}
+    base = default_pass_models()
+    return {p: model or base[p] for p in passes}
 
 
 def budget_cap(environ: Any = None, default: float = MAX_CREDITS_DEFAULT) -> float:
@@ -1233,7 +1265,8 @@ def estimate_pass(model: str, prices: dict[str, tuple[float, float]], *, pid: st
     win = tail_window(pid, duration)
     if win:
         duration = win[1] - win[0]
-    tokens = duration * fps * VIDEO_TOKENS[res] + images * IMAGE_TOKENS[res] + prompt_chars / 1.6 + 300
+    frame_tokens = max(VIDEO_TOKENS[res], VIDEO_TOKENS[VIDEO_TOKENS_FLOOR.get(model, res)])
+    tokens = duration * fps * frame_tokens + images * IMAGE_TOKENS[res] + prompt_chars / 1.6 + 300
     if PASSES[pid]["audio"]:
         tokens += duration * AUDIO_TOKENS_PER_S
     return round(tokens * pin / 1e6 + expected_output_tokens(pid, model) * pout / 1e6, 3)
@@ -1751,6 +1784,138 @@ def camera_wobble_suspects(measured: dict[str, Any] | None, context: dict[str, A
         out.append({"unit": uid, **({"window": list(win)} if win and win[0] is not None else {}),
                     "why": f"S6 实测：背景随人物移动 {row.get('excursion_pct')}% 画宽"
                            + (f"，与人物动作相关 {row.get('coupling')}" if row.get("coupling") is not None else ""),
+                    "id": f"S{start_id + len(out) + 1}"})
+    return out
+
+
+#: final-cut camera-wobble scan (2026-12-10, 焚骨宴 E08): the S6 check measures only locked-off single-shot units and
+#: keeps only its WOBBLE verdicts, so the two real wobbles at 110.6-117.8 s / 117.8-121.3 s reached the final review
+#: with no suspect at all (the detector reads them CLEAN: excursion 3.0 % / 5.0 % without coupling or reversals) and
+#: gemini-4-hydrogen, looking on its own, missed both.  Every measured shot of the FINAL cut is measured with
+#: tools/h3_camera_wobble (free, ~20 s per episode) and the shots whose set moves at least WOBBLE_SCAN_MIN_PCT of the
+#: width become ``camera_wobble`` suspects of passes A and E with their measured values -- the reviewer separates a
+#: wobble from an authored camera move.  ``NALU_FINAL_WOBBLE_SCAN=off`` disables.  Advisory, never a gate.
+WOBBLE_SCAN_ENV = "NALU_FINAL_WOBBLE_SCAN"
+WOBBLE_SCAN_MIN_PCT = 1.0
+WOBBLE_SCAN_MIN_SHOT_S = 1.0
+WOBBLE_SCAN_MAX_SUSPECTS = 14
+WOBBLE_SCAN_SCHEMA = "nalu.final_cut_wobble_scan.v1"
+
+
+def wobble_scan_enabled(environ: Any = None) -> bool:
+    env = os.environ if environ is None else environ
+    return str(env.get(WOBBLE_SCAN_ENV) or "").strip().lower() not in ("off", "0", "false", "no")
+
+
+def _window_reader(start: float, end: float) -> Callable[..., Any]:
+    """An h3_camera_wobble frame reader limited to [start, end] of the video (seconds)."""
+    def frames(video: Path, fps: float):
+        import cv2  # noqa: PLC0415
+        cap = cv2.VideoCapture(str(video))
+        try:
+            cap.set(cv2.CAP_PROP_POS_MSEC, start * 1000.0)
+            step, due = 1.0 / float(fps), start
+            while True:
+                ok, image = cap.read()
+                if not ok:
+                    break
+                t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
+                if t > end:
+                    break
+                if t + 1e-6 >= due:
+                    due += step
+                    yield t, image
+        finally:
+            cap.release()
+    return frames
+
+
+def _wobble_module() -> Any:
+    try:
+        import sys  # noqa: PLC0415
+        engine_tools = Path(__file__).resolve().parents[4] / "tools"
+        if str(engine_tools) not in sys.path:
+            sys.path.insert(0, str(engine_tools))
+        import h3_camera_wobble as _wob  # noqa: PLC0415
+        return _wob
+    except Exception:  # noqa: BLE001 -- fail open
+        return None
+
+
+def scan_final_cut_wobble(video: Path, cuts: list[dict[str, Any]], *,
+                          detect: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Measure the set's own motion in every shot of the final cut (``cuts``: [{start, end}] on the final timeline).
+    Never raises: {"status": OK | FAIL_OPEN, "shots": [{start, end, status, excursion_pct, jitter_pct,
+    reversals_per_s, coupling, ...}]}."""
+    started = time.time()
+    if detect is None:
+        wob = _wobble_module()
+        if wob is None:
+            return {"schema": WOBBLE_SCAN_SCHEMA, "status": "FAIL_OPEN", "reason": "h3_camera_wobble unavailable",
+                    "shots": []}
+        detect = lambda v, a, b: wob.detect(v, plan_static=None, frames=_window_reader(a, b))  # noqa: E731
+    rows = []
+    for cut in cuts or []:
+        a, b = _num(cut.get("start")), _num(cut.get("end"))
+        if a is None or b is None or b - a < WOBBLE_SCAN_MIN_SHOT_S:
+            continue
+        try:
+            # 0.08 s inside each cut: the frame across a cut is a jump, not a camera move
+            det = detect(Path(video), a + 0.08, b - 0.08) or {}
+        except Exception as exc:  # noqa: BLE001 -- one shot failing never stops the scan
+            det = {"status": "FAIL_OPEN", "error": f"{type(exc).__name__}: {str(exc)[:120]}"}
+        m = det.get("metrics") or {}
+        rows.append({"start": round(a, 2), "end": round(b, 2), "status": det.get("status"),
+                     **{k: m.get(k) for k in ("excursion_pct", "jitter_pct", "reversals_per_s", "coupling")
+                        if m.get(k) is not None},
+                     **{k: det.get(k) for k in ("severity", "reasons", "reason") if det.get(k)}})
+    return {"schema": WOBBLE_SCAN_SCHEMA, "status": "OK", "min_excursion_pct": WOBBLE_SCAN_MIN_PCT,
+            "elapsed_s": round(time.time() - started, 1), "shots": rows}
+
+
+def final_cut_wobble_suspects(scan: dict[str, Any] | None, context: dict[str, Any], start_id: int,
+                              existing: list[dict[str, Any]] | None = None,
+                              limit: int = WOBBLE_SCAN_MAX_SUSPECTS) -> list[dict[str, Any]]:
+    """The scanned shots whose set moved >= WOBBLE_SCAN_MIN_PCT of the width (or that the detector called WOBBLE) as
+    ``camera_wobble`` suspects with their window and measured values; the largest moves first when over ``limit``,
+    then in time order.  A shot already covered by an S6 wobble suspect (``existing``, same window) is skipped."""
+    def span(row: dict[str, Any]) -> tuple[float, float] | None:
+        w = row.get("window") or []
+        return (float(w[0]), float(w[1])) if len(w) == 2 and _num(w[0]) is not None and _num(w[1]) is not None \
+            else None
+    taken = [s for s in (span(r) for r in existing or []) if s]
+    units = [(float(r["start"]), float(r["end"]), short_unit(r.get("unit"))) for r in context.get("shots") or []
+             if _num(r.get("start")) is not None and _num(r.get("end")) is not None]
+    picked = []
+    for row in (scan or {}).get("shots") or []:
+        exc = _num(row.get("excursion_pct"))
+        if exc is None or (exc < WOBBLE_SCAN_MIN_PCT and row.get("status") != "WOBBLE"):
+            continue
+        a, b = float(row["start"]), float(row["end"])
+        if any(min(b, y) - max(a, x) >= 0.5 * (b - a) for x, y in taken):
+            continue
+        picked.append(row)
+    picked = sorted(sorted(picked, key=lambda r: -float(r.get("excursion_pct") or 0))[:limit],
+                    key=lambda r: float(r["start"]))
+    out = []
+    for row in picked:
+        a, b = float(row["start"]), float(row["end"])
+        unit = max(units, key=lambda u: min(b, u[1]) - max(a, u[0]), default=None)
+        unit_id = unit[2] if unit and min(b, unit[1]) - max(a, unit[0]) > 0 else None
+        parts = [f"背景位移 {row.get('excursion_pct')}% 画宽"]
+        if row.get("jitter_pct") is not None:
+            parts.append(f"抖动 {row.get('jitter_pct')}%")
+        if row.get("reversals_per_s") is not None:
+            parts.append(f"往返 {row.get('reversals_per_s')} 次/秒")
+        if row.get("coupling") is not None:
+            parts.append(f"与人物动作相关 {row.get('coupling')}")
+        out.append({"kind": "camera_wobble", **({"unit": unit_id} if unit_id else {}),
+                    "window": [round(a, 2), round(b, 2)],
+                    "why": "成片实测（人物已遮掉，只量背景；不区分有意运镜）：" + "，".join(parts)
+                           + "。盯住门框/墙角/桌沿：随人物小动作晃、来回颠、果冻扭曲 = CONFIRMED 并报 QA-CAMERA-WOBBLE；"
+                             "平滑、单一方向、有动机的运镜 = DISMISSED",
+                    "measured": {k: row.get(k) for k in ("excursion_pct", "jitter_pct", "reversals_per_s", "coupling",
+                                                         "status") if row.get(k) is not None},
                     "id": f"S{start_id + len(out) + 1}"})
     return out
 
