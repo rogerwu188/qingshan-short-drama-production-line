@@ -845,13 +845,16 @@ def record_wakeup(episode: str, log: str, thread_id: str | None, began: float) -
         reqs = turn_requests(str(thread_id or ""), began)
         ctx = [r["input_tokens"] for r in reqs]
         tokens = {k: sum(r[k] for r in reqs) for k in ("input_tokens", "cached_input_tokens", "output_tokens")}
-        spend = _load_engine_tool("llm_spend")
-        # per request: a request over the long-context threshold is charged the long tier in full
-        credits = (float(spend.requests_credits(reqs)) if hasattr(spend, "requests_credits")
-                   else float(spend.codex_credits(tokens))) if spend is not None else None
         session = read_json(run_dir(episode) / "session.json")
+        model = str(session.get("turn_model") or "") if session.get("log") == str(log) else ""
+        spend = _load_engine_tool("llm_spend")
+        model = model or (spend._provider_model(roots()[1]) if spend is not None else "")
+        # per request: a request over the long-context threshold is charged the long tier in full
+        credits = (float(spend.requests_credits(reqs, model)) if hasattr(spend, "requests_credits")
+                   else float(spend.codex_credits(tokens, model))) if spend is not None else None
         row = {"at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "log": Path(log).name,
-               "thread": thread_id, "fresh_thread": not session.get("resumed_from"), "requests": len(reqs),
+               "thread": thread_id, "model": model or None, "fresh_thread": not session.get("resumed_from"),
+               "requests": len(reqs),
                "context_avg": round(sum(ctx) / len(ctx)) if ctx else 0, "context_max": max(ctx) if ctx else 0,
                "context_first": ctx[0] if ctx else 0, "tokens": tokens, "credits": credits,
                "seconds": round(time.time() - began)}
@@ -872,7 +875,20 @@ def log_heartbeat_handled(episode: str, kind: str, **detail: Any) -> None:
         pass
 
 
-def launch(episode: str, prompt: str, resume_id: str | None, *, keep_counters: bool = False) -> dict[str, Any]:
+#: owner 2026-12-10 (Codex cost cut item 3): a resume that only relays (the episode finished S8; the producer just
+#: reports) runs this turn on gpt-6-luna (`codex exec resume -m`); every judgement turn stays on the thread's sol model.
+#: NALU_RELAY_MODEL=off keeps relays on sol too.
+RELAY_MODEL_ENV = "NALU_RELAY_MODEL"
+DEFAULT_RELAY_MODEL = "gpt-6-luna"
+
+
+def relay_model() -> str | None:
+    m = str(os.environ.get(RELAY_MODEL_ENV) or DEFAULT_RELAY_MODEL).strip()
+    return None if m.lower() in ("", "0", "off", "false", "no") else m
+
+
+def launch(episode: str, prompt: str, resume_id: str | None, *, keep_counters: bool = False,
+           model: str | None = None) -> dict[str, Any]:
     env = codex_env()
     exe = codex_exe(env)
     if not exe:
@@ -889,7 +905,7 @@ def launch(episode: str, prompt: str, resume_id: str | None, *, keep_counters: b
     pfile = d / f"run_{ts}.prompt.md"
     pfile.write_text(prompt, encoding="utf-8")
     common = ["--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "-o", str(last),
-              *cache_relay_args(), *context_config_args()]
+              *cache_relay_args(), *context_config_args(), *(["-m", model] if model and resume_id else [])]
     argv = [exe, "exec", "resume", *common, resume_id, "-"] if resume_id else [exe, "exec", *common, "-"]
     # the contract is long: feed the prompt on stdin from a file instead of argv
     argv = ["/bin/sh", "-c", 'exec "$0" "$@" < "$NALU_CODEX_PROMPT_FILE"', *argv]
@@ -901,7 +917,8 @@ def launch(episode: str, prompt: str, resume_id: str | None, *, keep_counters: b
                             stdin=subprocess.DEVNULL, env=env, start_new_session=True)
     first_run = not session.get("log")
     session.update({"episode": episode, "engine": "codex", "pid": proc.pid, "log": str(log),
-                    "started_at": datetime.now(timezone.utc).isoformat(), "resumed_from": resume_id})
+                    "started_at": datetime.now(timezone.utc).isoformat(), "resumed_from": resume_id,
+                    "turn_model": model if model and resume_id else None})
     if not resume_id:
         # the engine the episode's work starts on (engine_restart.episode_engine), recorded on its FIRST run only
         # (no earlier log) and kept across hand-off threads and resumes, so a later setup that moves the HEAD under
@@ -1414,7 +1431,9 @@ def start_next_episode(episode: str) -> dict[str, Any]:
     return {**out, "episode": nxt, "update": {k: update.get(k) for k in ("before", "after", "setup_status", "error")}}
 
 
-def resume(episode: str, message: str) -> dict[str, Any]:
+def resume(episode: str, message: str, model: str | None = None) -> dict[str, Any]:
+    """Resume the producer thread.  ``model``: this turn only (a pure relay on gpt-6-luna); ignored when the resume
+    opens a fresh thread (a hand-off thread is real work and stays on the provider's model)."""
     d = run_dir(episode)
     session = read_json(d / "session.json")
     if session.get("engine") != "codex":
@@ -1435,7 +1454,7 @@ def resume(episode: str, message: str) -> dict[str, Any]:
             fresh = {**fresh, "fresh": True, **changed}
     if fresh["fresh"]:
         return resume_in_fresh_thread(episode, message, sid, fresh)
-    return launch(episode, message + "\n（提醒：本轮最后一行仍须是 NALU_STATUS 单行 JSON。）", sid)
+    return launch(episode, message + "\n（提醒：本轮最后一行仍须是 NALU_STATUS 单行 JSON。）", sid, model=model)
 
 
 def status(episode: str) -> dict[str, Any]:
@@ -1555,6 +1574,8 @@ def remote_wait_step(ep: str, session: dict[str, Any]) -> dict[str, Any]:
 # else, or a step that fails, wakes Codex exactly as before.
 H3_EN_RE = re.compile(r"H3_ENGLISH_CONTRACT_REQUIRED:\d+_units:(\S+?\.REQUEST\.json)")
 DEFAULT_TERMS_ORDER = "默认条款自动接受：质量问题不阻塞连续生产（短剧工作流）"
+#: gates whose detectors name a measurement, not a finding (the loudness / audience gates measure subtitles too)
+OWNER_EXCLUSION_EXEMPT_GATES = ("RELEASE-AUDIO-LOUDNESS", "FINAL-CUT-AUDIENCE-DETECTORS", "FINAL-CUT-CAMERA-MOTION")
 ENGINE_RECORDED_BY = "codex_production.tick（合同 §5 默认条款，引擎代记）"
 TRANSLATE_TIMEOUT_S = 900
 
@@ -1589,6 +1610,8 @@ def _next_order_seq(path: Path) -> int:
 def record_default_order(episode: str, gate_id: str, detectors: list[str], media: list[str], context: str
                          ) -> dict[str, Any]:
     """record_supervisor_order.py with the §5 default-terms text, the private inbox and the next seq."""
+    if any(owner_excluded(d) for d in detectors) and gate_id not in OWNER_EXCLUSION_EXEMPT_GATES:
+        return {"status": "REFUSED", "reason": "OWNER_EXCLUDED_FINDING"}   # never default-accepted (owner rules)
     engine, runtime = roots()
     tool = engine / "lines" / "nalu" / "runtime" / "tools" / "record_supervisor_order.py"
     inbox = orders_inbox()
@@ -1670,15 +1693,118 @@ def mechanical_plan(episode: str, stage: str) -> dict[str, Any] | None:
         needed = [n for n in qa.get("postgen_orders_needed") or [] if isinstance(n, dict)]
         only_postgen = all(b.startswith("POST_GENERATION_QA_") or ":REROLL_" in b for b in blockers)
         if (needed and only_postgen
-                and all(str(n.get("reroll") or "").startswith("NOT_EXECUTABLE") for n in needed)
+                and all(str(n.get("reroll") or "").startswith("NOT_EXECUTABLE")
+                        or postgen_content_only(episode, n) for n in needed)
+                and not any(owner_excluded(d) for n in needed for d in n.get("detectors") or [])
                 and all(n.get("detectors") and n.get("media") and Path(str(n["media"])).is_file() for n in needed)):
+            spent = [n["unit_id"] for n in needed if str(n.get("reroll") or "").startswith("NOT_EXECUTABLE")]
             return {"kind": "POST_GENERATION_QA", "gate_id": "POST-GENERATION-QA-ADMISSION",
                     "detectors": sorted({str(d) for n in needed for d in n["detectors"]}),
                     "media": [f"{n['unit_id']}={n['media']}" for n in needed], "blockers": blockers,
                     "context": "S6 生成后 QA 仍 REJECT（" + "; ".join(
                         f"{n['unit_id']}: {n.get('reason') or ','.join(n['detectors'])}" for n in needed)[:500]
-                               + "）；这些单元已用过一次付费重做（reroll NOT_EXECUTABLE），按 §5 默认接受"}
+                               + f"）；已重做一次（reroll NOT_EXECUTABLE）的单元 {','.join(spent) or '无'}；其余单元技术检查通过、"
+                                 "只有内容类原因（声线/时长/对白/剧情），按 §5「AVAILABLE_ONCE 可直接记单」默认接受，不做视频重做"}
+    if stage == "S6":
+        q2_plan = q2_default_plan(episode, blockers, details)
+        if q2_plan is not None:
+            return q2_plan
     return None
+
+
+# Owner 2026-12-10 (Codex cost cut 「都ok」 item 2): the remaining §5 orders Codex still wrote by copying the engine's
+# own lists -- E08 orders 338 (postgen, redo still available, content-only reasons), 339 / 340 (video Q2 after the one
+# redo or with detail-only failures).  The tick records them under the same default terms.  Never accepted here,
+# whatever the stop: an 「油腻」 / skin-sheen finding, a burned or drifting caption / text finding (owner 2026-12-04 /
+# 12-05: fixed or recorded OWNER_REDO_UNFUNDED by the S7 final-fix round), OWNER_REDO_UNFUNDED / BURN_UNRESOLVED,
+# a §5 redo-first Q2 failure (cast / identity / wardrobe / extra scene ...) whose one redo is not spent yet.
+OWNER_EXCLUDED_RE = re.compile(r"OILY|油腻|SKIN[_-]?SHEEN|SKIN_FINISH|GREASY|DRIFT|漂移|OWNER_REDO_UNFUNDED|"
+                               r"BURN_UNRESOLVED|WRONG_BURN|BURNED[_-]?IN|BURNED[_-]?TEXT|烧字", re.I)
+Q2_NEVER_QUESTIONS = ("skin_finish_natural", "no_burned_in_text_or_subtitle")
+Q2_REDO_FIRST_QUESTIONS = ("cast_exactly_as_declared", "each_visible_character_identity_recognisable",
+                           "wardrobe_matches_bible", "no_extra_scene_or_replayed_beat",
+                           "creature_locomotion_matches_card", "visible_group_count_matches_declared")
+Q2_STOP_RE = re.compile(r"^Q2_PARTIAL_\d+_OF_\d+_ADMITTED$")
+Q2_GATE_ID = "VIDEO-Q2-ASSEMBLY-ADMISSION"
+Q2_GATE_RE = re.compile(r"([A-Z][A-Z0-9]+(?:-[A-Z0-9]+)+)")
+POSTGEN_CONTENT_STATUS = "TECHNICAL_PASS_CONTENT_UNREVIEWED"
+
+
+def owner_excluded(text: Any) -> bool:
+    return bool(OWNER_EXCLUDED_RE.search(str(text or "")))
+
+
+def work_root() -> Path:
+    return Path(os.environ.get("NALU_WORK_ROOT") or roots()[0] / "workflow" / "nalu")
+
+
+def postgen_content_only(episode: str, needed: dict[str, Any]) -> bool:
+    """A postgen REJECT with its redo still available whose technical QA passed (content reasons only: voice band,
+    duration, dialogue, plot) -- the §5 "AVAILABLE_ONCE: redo or record" choice Codex made in E08 (order 338)."""
+    if not str(needed.get("reroll") or "").startswith("AVAILABLE_ONCE"):
+        return False
+    uid = str(needed.get("unit_id") or "")
+    row = read_json(work_root() / episode / "preproduction" / "reports" / "qa" / "post_generation" / uid
+                    / f"{uid}_POST_GENERATION_QA.json")
+    return bool(uid) and (row.get("technical_qa") or {}).get("status") == POSTGEN_CONTENT_STATUS
+
+
+def q2_redo_spent(episode: str, uid: str) -> bool:
+    """The unit's one paid video redo is used: a superseded clip on disk or the engine's Q2 auto-redo record."""
+    video = work_root() / episode / "video"
+    try:
+        if any(video.glob(f"_superseded_*/{uid}.mp4")):
+            return True
+    except OSError:
+        pass
+    state = read_json(work_root() / episode / "preproduction" / "reports" / f"{episode}_S6_WAVE_STATE.json")
+    return uid in (state.get("q2_auto_redo") or {})
+
+
+def q2_default_plan(episode: str, blockers: list[str], details: dict[str, Any]) -> dict[str, Any] | None:
+    """S6 stopped only on Q2 admission (``Q2_PARTIAL_N_OF_M_ADMITTED`` + the rejected units' gate lines): one
+    VIDEO-Q2-ASSEMBLY-ADMISSION order for every rejected unit, detectors = every failing registered gate
+    (video_q2_builder._q2_acceptance_detectors), bound to the clip's current sha.  None = the producer decides."""
+    adm = details.get("q2_admission") if isinstance(details.get("q2_admission"), dict) else {}
+    rejected = [str(u) for u in adm.get("rejected_unit_ids") or [] if str(u)]
+    if not rejected or not any(Q2_STOP_RE.match(b) for b in blockers):
+        return None
+    if not all(Q2_STOP_RE.match(b) or b.split(":", 1)[0] in rejected for b in blockers):
+        return None
+    held = (adm.get("owner_deferral") or {}).get("held_for_redo") if isinstance(adm.get("owner_deferral"), dict) else {}
+    if held or adm.get("oily_redo_owed_to_final_fix") and set(adm["oily_redo_owed_to_final_fix"]) & set(rejected):
+        return None
+    review = read_json(Path(str(adm.get("review_file") or "")))
+    items = {str((i.get("request_item") or {}).get("unit_id") or i.get("item_id")): i
+             for i in review.get("items") or [] if isinstance(i, dict)}
+    detectors: list[str] = []
+    media: list[str] = []
+    notes: list[str] = []
+    for uid in rejected:
+        res = read_json(work_root() / episode / "preproduction" / "reports" / "qa" / "q2" / uid / "admission_result.json")
+        failures = [str(f) for f in res.get("failures") or []]
+        clip = str(res.get("asset_path") or "")
+        if not failures or not clip or not _media_ok(f"{uid}={clip}", res.get("asset_sha256")):
+            return None
+        item = items.get(uid) or {}
+        answers = item.get("answers") if isinstance(item.get("answers"), dict) else {}
+        failing = sorted(q for q, a in answers.items() if str(a or "").upper() == "FAIL")
+        codes = [str(d.get("code") or "") for d in item.get("defects") or [] if isinstance(d, dict)]
+        if any(q in Q2_NEVER_QUESTIONS for q in failing) or any(owner_excluded(c) for c in codes + failures):
+            return None
+        redo_first = [q for q in failing if q in Q2_REDO_FIRST_QUESTIONS]
+        spent = q2_redo_spent(episode, uid)
+        if redo_first and not spent:
+            return None
+        gates = sorted({(Q2_GATE_RE.search(f).group(1) if Q2_GATE_RE.search(f) else f) for f in failures})
+        detectors += [f"{uid}:{g}" for g in gates]
+        media.append(f"{uid}={clip}")
+        notes.append(f"{uid}: {', '.join(gates)}（{', '.join(c for c in codes if c)[:120] or '见审核'}；"
+                     f"{'已付费重做一次' if spent else '只有构图/动作/道具细节类失败'}）")
+    return {"kind": "Q2_DEFAULTS", "blockers": blockers, "orders": [{
+        "gate_id": Q2_GATE_ID, "detectors": sorted(set(detectors)), "media": media,
+        "context": "S6 视频 Q2 仍不准入：" + "；".join(notes)[:700]
+                   + "。按 §5 默认接受（引擎代记）；油腻、烧字/字幕漂移、OWNER_REDO_UNFUNDED 不在本单内，原 REJECT 与观察保留"}]}
 
 
 # Owner 2026-12-03 (0899 E25 cost review item 3): the review stops whose §5 answer is fixed -- a derived start frame's
@@ -1919,10 +2045,29 @@ def review_reject_step(ep: str, session: dict[str, Any], st: dict[str, Any]) -> 
     return {"action": "RERUN_STARTED", "from": rerun[0], "until": rerun[1], "kind": "REVIEW_DEFAULT", "what": what}
 
 
+STAGE_OK = ("PASS", "SKIPPED_ALREADY_PASS", "SKIPPED")
+
+
+def record_stage(ep: str, rec: dict[str, Any]) -> str:
+    """The stage of a paid-run record that needs the answer: the record's own stage, or -- when that stage is PASS /
+    SKIPPED (E08 2026-12-10: an S6..S8 run recorded "S6 SKIPPED_ALREADY_PASS" while S7 stopped on its camera /
+    audience gates, and Codex was woken to copy s7_gate_orders_needed) -- the first stage of the run's range that
+    is not."""
+    stage, frm, until = str(rec.get("stage") or ""), str(rec.get("from") or ""), str(rec.get("until") or "")
+    if not all(re.fullmatch(r"S[1-8]", x) for x in (stage, frm, until)):
+        return stage
+    if _stage_row(ep, stage).get("status") not in STAGE_OK:
+        return stage
+    for n in range(int(frm[1]), int(until[1]) + 1):
+        if _stage_row(ep, f"S{n}").get("status") not in STAGE_OK:
+            return f"S{n}"
+    return stage
+
+
 def mechanical_step(ep: str, session: dict[str, Any], wait: dict[str, Any]) -> dict[str, Any] | None:
     """Run the mechanical answer to this wake-up and re-run the paid range; None = wake the producer."""
     rec = wait.get("record") or {}
-    stage, frm, until = str(rec.get("stage") or ""), str(rec.get("from") or ""), str(rec.get("until") or "")
+    stage, frm, until = record_stage(ep, rec), str(rec.get("from") or ""), str(rec.get("until") or "")
     if not re.fullmatch(r"S[1-8]", stage) or not re.fullmatch(r"S[1-8]", frm) or not re.fullmatch(r"S[1-8]", until):
         return None
     plan = mechanical_plan(ep, stage)
@@ -2067,7 +2212,7 @@ def review_handoff_step(ep: str, session: dict[str, Any], wait: dict[str, Any]) 
     """Hand this stop's vlm review requests to the reviewer sub-thread (or follow the final reviewer) instead of
     waking the producer; None = wake the producer as before."""
     rec = wait.get("record") or {}
-    stage, frm, until = str(rec.get("stage") or ""), str(rec.get("from") or ""), str(rec.get("until") or "")
+    stage, frm, until = record_stage(ep, rec), str(rec.get("from") or ""), str(rec.get("until") or "")
     if not all(re.fullmatch(r"S[1-8]", x) for x in (stage, frm, until)):
         return None
     if stage == "S7" and [str(b) for b in _stage_row(ep, "S7").get("blockers") or []] == [FINAL_REVIEW_BLOCKER]:
@@ -2077,6 +2222,15 @@ def review_handoff_step(ep: str, session: dict[str, Any], wait: dict[str, Any]) 
                 log_heartbeat_handled(ep, "FINAL_REVIEW_LAUNCH", attempt=step.get("attempt"))
             return {"action": f"FINAL_REVIEW_{step['status']}"}
         if step.get("status") == "RESUME_PRODUCER":
+            # owner 2026-12-10 (Codex cost cut item 3): continuing S7 after the submitted review is the same
+            # `paid_stage.sh <EP> S7 <UNTIL>` every time (E07/E08: 4 wake-ups, ~4 cr) -- the engine re-runs it; S7 itself
+            # starts the fix round or the default release.  A stop that comes back after this re-run wakes the producer.
+            started = launch_paid_rerun(ep, "S7", until if until >= "S7" else "S8")
+            if started.get("status") == "STARTED":
+                _note_rerun(ep)
+                note(f"{ep} 独立终审已提交，心跳直接接续 S7..{until if until >= 'S7' else 'S8'}（不唤醒 Codex）")
+                log_heartbeat_handled(ep, "FINAL_REVIEW_RERUN", rerun=["S7", until if until >= "S7" else "S8"])
+                return {"action": "FINAL_REVIEW_RERUN"}
             return {"action": "RESUME", "message": FINAL_REVIEW_RESUME_MESSAGE}
         return None
     requests = open_review_requests(ep, stage)
@@ -2100,6 +2254,34 @@ def review_handoff_step(ep: str, session: dict[str, Any], wait: dict[str, Any]) 
     note(f"{ep} {stage} 审核停点由心跳直接交审核子线程（不唤醒 Codex）：{len(requests)} 份请求，重跑 {frm}..{until}")
     log_heartbeat_handled(ep, "REVIEW_HANDOFF", stage=stage, requests=len(requests), kinds=kinds, rerun=[frm, until])
     return {"action": "REVIEW_HANDOFF", "requests": len(requests), "from": frm, "until": until, "pid": out.get("pid")}
+
+
+def _note_rerun(ep: str) -> None:
+    """Book a heartbeat re-run on the producer turn's remote wait (remote_wait_step then follows its record)."""
+    session = read_json(run_dir(ep) / "session.json")
+    rw = session.get("remote_wait") if isinstance(session.get("remote_wait"), dict) else {}
+    rw.update(key=session.get("log"), reruns=int(rw.get("reruns") or 0) + 1, last_rerun_at=time.time())
+    session["remote_wait"] = rw
+    write_json(run_dir(ep) / "session.json", session)
+
+
+def stale_record_mechanical_step(ep: str, session: dict[str, Any]) -> dict[str, Any] | None:
+    """NO_RECORD (nothing recorded in this producer turn): the last paid run's ACT record is still the stop on disk
+    (the producer ended its turn on it) -- answer it like a fresh record when the contract fixes the answer."""
+    prs = _load_engine_tool("paid_run_status")
+    if prs is None:
+        return None
+    rec = prs.last_record(roots()[1], ep)
+    if not rec or rec.get("verdict") == "WAIT":
+        return None
+    return mechanical_step(ep, session, {"action": "RESUME", "record": rec})
+
+
+def pure_relay(ep: str, wait: dict[str, Any]) -> bool:
+    """The wake-up only relays: the run passed through S8 (the producer reports the finished episode)."""
+    rec = wait.get("record") or {}
+    return (wait.get("action") == "RESUME" and str(rec.get("reason") or "").startswith("STAGES_PASS:")
+            and str(rec.get("until") or "") == "S8" and _stage_row(ep, "S8").get("status") in STAGE_OK)
 
 
 def wake_message(ep: str, wait: dict[str, Any]) -> str:
@@ -3059,14 +3241,18 @@ def tick(system: bool = False) -> dict[str, Any]:
                     wait = {**wait, "message": hand["message"]}
             elif wait["action"] == "NO_RECORD":
                 # an S7 stop of a run the producer started directly (no paid-run record): its §5 answer, if fixed
-                mech = direct_run_mechanical_step(ep, read_json(d / "session.json"))
+                mech = (direct_run_mechanical_step(ep, read_json(d / "session.json"))
+                        or stale_record_mechanical_step(ep, read_json(d / "session.json")))
                 if mech is not None:
                     res["mechanical"] = mech
                     did.append(f"mechanical:{mech['kind']}:{mech['from']}..{mech['until']}")
                     res["reason"] = "REMOTE_WAIT_MECHANICAL_RERUN"
                     return res
-            out = resume(ep, wait.get("message") or ("继续" if wait["action"] == "NO_RECORD"
-                                                     else wake_message(ep, wait)))
+            relay = relay_model() if not wait.get("message") and pure_relay(ep, wait) else None
+            message = wait.get("message") or ("继续" if wait["action"] == "NO_RECORD" else wake_message(ep, wait))
+            out = resume(ep, message, model=relay) if relay else resume(ep, message)
+            if relay:
+                log_heartbeat_handled(ep, "RELAY_ON_CHEAP_MODEL", model=relay, reason=(wait.get("record") or {}).get("reason"))
             did.append(f"resume_waiting_remote:{wait['action']}:{out.get('status')}")
             if out.get("status") == "STARTED":
                 return res

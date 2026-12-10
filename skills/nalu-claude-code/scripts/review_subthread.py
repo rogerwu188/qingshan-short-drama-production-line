@@ -16,6 +16,14 @@ request was submitted with every item PASS and ``--rerun`` was given, the tick r
 itself (nothing for the producer to judge); otherwise it resumes the producer with the per-request result (REJECT
 items, validation failures) so it redoes / records orders under §4 / §5 as before.
 
+Direct mode (owner 2026-12-10, Codex cost cut 「都ok」 item 1): the still-image requests -- keyframe, start_frame,
+action_role (``NALU_REVIEW_DIRECT_KINDS``) -- are answered by ONE direct gpt-6.1-sol call each (vlm_direct_review.py:
+same rules, request, template and JPEG previews; the engine fills request_sha256 / reviewer / timestamps; the
+protocol's own validator, up to two repair turns), then submitted here exactly as the thread would.  A request the
+direct call cannot answer (HTTP error, still invalid after the repairs, video media) falls back to the thread below.
+Video Q2 / post_gen_plot stay on the thread (direct calls were stricter there; measured separately).
+``NALU_REVIEW_DIRECT=off`` restores the thread for everything.
+
 Honesty is the protocol's own (reviewer id, sha binding, enumerated answers, >= 20-char observations); the reviewer
 thread may write only its answers files and temporary files.  Its tokens are logged under
 ``claude_code/<EP>/review_subthreads/`` (counted by llm_spend.py).
@@ -78,18 +86,23 @@ def contract_section(text: str, start: str, stop: str) -> str:
     return text[i:j if j > 0 else None].strip()
 
 
+def review_rules() -> str:
+    """The production contract's review rules (§1 absolute rules, §4 S3->S7) every reviewer gets."""
+    try:
+        contract = cp.contract_path().read_text(encoding="utf-8")
+    except OSError:
+        contract = ""
+    return "\n\n".join(x for x in (contract_section(contract, "## 1. 绝对规则", "\n## "),
+                                   contract_section(contract, "## 4. S3→S7", "\n## 5.")) if x)
+
+
 def reviewer_prompt(episode: str, requests: list[Path], process_id: str,
                     previews: dict[str, str] | None = None, batches: dict[str, dict[str, Any]] | None = None,
                     max_edge: int = 1024) -> str:
     """``requests``: the files this thread answers.  ``batches``: {sub-request: {full, answers, out}} for a request
     split into item batches -- validated with ``submit --no-materialise`` here, merged and submitted by the runner.
     ``previews``: {original image: JPEG preview} -- the reviewer opens the previews (HTTP 413, L03 2026-12-08)."""
-    try:
-        contract = cp.contract_path().read_text(encoding="utf-8")
-    except OSError:
-        contract = ""
-    rules = "\n\n".join(x for x in (contract_section(contract, "## 1. 绝对规则", "\n## "),
-                                     contract_section(contract, "## 4. S3→S7", "\n## 5.")) if x)
+    rules = review_rules()
     engine, _ = cp.roots()
     p = engine / ".qingshan-venv" / "bin" / "python"
     t = engine / "lines" / "nalu" / "runtime" / "tools"
@@ -345,13 +358,13 @@ def _unit_done(unit: dict[str, Any]) -> bool:
 
 
 def plan_units(full: Path, item_ids: list[str] | None, work: Path, level: int, budget: int,
-               counter: list[int]) -> tuple[list[dict[str, Any]], dict[str, str]]:
+               counter: list[int], max_items: int = MAX_ITEMS_PER_BATCH) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """Units (one request file each) for ``full`` (or only ``item_ids`` of it) at preview ``level``."""
     req = cp.read_json(full)
     items = [i for i in req.get("items") or [] if item_ids is None or str(i.get("item_id")) in set(item_ids)]
     previews = preview_map(image_paths(req if item_ids is None else {"items": items, "refs": {
         k: v for k, v in req.items() if k != "items"}}), work, level)
-    groups = split_items(items, previews, budget)
+    groups = split_items(items, previews, budget, max_items)
     if item_ids is None and len(groups) <= 1:
         return [{"request": str(full), "full": str(full), "batch": False, "level": level,
                  "item_ids": [str(i.get("item_id")) for i in items]}], previews
@@ -413,6 +426,109 @@ def log_has_too_large_error(log: Path) -> bool:
 
 
 
+# ------------------------------------------------------------------------------- direct mode (owner 2026-12-10)
+DIRECT_ENV = "NALU_REVIEW_DIRECT"
+DIRECT_KINDS_ENV = "NALU_REVIEW_DIRECT_KINDS"
+DEFAULT_DIRECT_KINDS = ("keyframe", "start_frame", "action_role")
+#: preview bytes of one direct call (base64 inflates them by 4/3); HTTP 413 halves it and shrinks the previews
+DIRECT_BATCH_BYTES = 6_000_000
+DIRECT_MAX_ITEMS = 8
+DIRECT_TIMEOUT_S = 30 * 60
+
+
+def direct_kinds() -> set[str]:
+    if str(os.environ.get(DIRECT_ENV) or "").strip().lower() in ("0", "off", "false", "no"):
+        return set()
+    raw = os.environ.get(DIRECT_KINDS_ENV)
+    kinds = [k.strip() for k in raw.split(",")] if raw is not None else list(DEFAULT_DIRECT_KINDS)
+    # Video Q2 / post_gen_plot / identity stay on the thread (owner 2026-12-10); only still kinds may go direct
+    return {k for k in kinds if k in DEFAULT_DIRECT_KINDS}
+
+
+def _engine_tool(name: str) -> tuple[str, Path]:
+    engine, _ = cp.roots()
+    return cp._engine_python(engine), engine / "lines" / "nalu" / "runtime" / "tools" / name
+
+
+def run_direct_unit(episode: str, unit: dict[str, Any], previews: dict[str, str], work: Path,
+                    rules_file: Path) -> dict[str, Any]:
+    """vlm_direct_review.py for one unit (a whole request or one item batch), then its submit: the whole request is
+    submitted (materialised) here; a batch is only validated (``--no-materialise``), merged later."""
+    py, tool = _engine_tool("vlm_direct_review.py")
+    req = Path(unit["request"])
+    answers = Path(unit["answers"]) if unit.get("batch") else answers_path(req)
+    pmap = work / f"{req.name.replace('_request.json', '')}.previews.json"
+    pmap.parent.mkdir(parents=True, exist_ok=True)
+    pmap.write_text(json.dumps(previews, ensure_ascii=False), encoding="utf-8")
+    engine, _ = cp.roots()
+    try:
+        done = subprocess.run([py, str(tool), "--request", str(req), "--answers", str(answers), "--previews",
+                               str(pmap), "--rules", str(rules_file)], cwd=str(engine), capture_output=True,
+                              text=True, timeout=DIRECT_TIMEOUT_S, env=cp._engine_env())
+        out = json.loads((done.stdout or "").strip().splitlines()[-1])
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError) as exc:
+        return {"status": "ERROR", "error": type(exc).__name__}
+    if not isinstance(out, dict):
+        return {"status": "ERROR", "error": "UNREADABLE"}
+    if out.get("status") != "VALID":
+        return out
+    py, vrp = _engine_tool("vlm_review_protocol.py")
+    argv = [py, str(vrp), "submit", "--request", str(req), "--answers", str(answers)]
+    if unit.get("batch"):
+        argv += ["--no-materialise", "--out", str(unit["out"])]
+    try:
+        sub = subprocess.run(argv, cwd=str(engine), capture_output=True, text=True, timeout=1800,
+                             env=cp._engine_env())
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {**out, "status": "SUBMIT_FAILED", "error": type(exc).__name__}
+    out["submit_exit_code"] = sub.returncode
+    if sub.returncode not in (0, 5):
+        out["status"] = "SUBMIT_FAILED"
+        out["submit_tail"] = (sub.stdout or sub.stderr or "")[-400:]
+    else:
+        out["status"] = "SUBMITTED"
+    return out
+
+
+def run_direct(episode: str, full: Path, work: Path, counter: list[int], rules_file: Path) -> dict[str, Any]:
+    """Answer one still-image request with direct calls (item batches by preview bytes; HTTP 413 -> smaller
+    previews, half-size batches).  SUBMITTED, or a status that sends the request to the thread instead."""
+    calls: list[dict[str, Any]] = []
+    credits = 0.0
+    pending: list[tuple[list[str] | None, int]] = [(None, 0)]
+    parts: list[dict[str, Any]] = []
+    whole_done = False
+    while pending:
+        ids, level = pending.pop(0)
+        units, previews = plan_units(full, ids, work, level, DIRECT_BATCH_BYTES // (2 ** level), counter,
+                                     max_items=DIRECT_MAX_ITEMS)
+        for u in units:
+            res = run_direct_unit(episode, u, {k: v for k, v in previews.items()
+                                               if k in set(image_paths(cp.read_json(Path(u["request"]))))},
+                                  work, rules_file)
+            credits += float(res.get("credits") or 0)
+            calls.append({"request": Path(u["request"]).name, "status": res.get("status"),
+                          "credits": res.get("credits"), "level": level, "items": len(u["item_ids"]),
+                          "first_try_valid": res.get("first_try_valid"),
+                          "failures": (res.get("failures") or [])[:6]})
+            if res.get("status") == "TOO_LARGE" and level + 1 < len(PREVIEW_LEVELS):
+                pending.append((u["item_ids"], level + 1))
+                continue
+            if res.get("status") != "SUBMITTED":
+                return {"status": "FALLBACK_TO_THREAD", "reason": res.get("status"), "calls": calls,
+                        "credits": round(credits, 4)}
+            if u.get("batch"):
+                parts.append(u)
+            else:
+                whole_done = True
+    if not whole_done:
+        merged = merge_and_submit(full, parts)
+        if merged.get("status") != "SUBMITTED":
+            return {"status": "FALLBACK_TO_THREAD", "reason": merged.get("status"), "calls": calls,
+                    "credits": round(credits, 4)}
+    return {"status": "SUBMITTED", "calls": calls, "credits": round(credits, 4), "mode": "direct"}
+
+
 def run(episode: str, sid: str) -> int:
     st = cp.read_json(state_path(episode))
     if st.get("id") != sid:
@@ -421,12 +537,34 @@ def run(episode: str, sid: str) -> int:
     exe = cp.codex_exe(env)
     work = state_dir(episode) / f"media_{sid.split('-', 1)[-1]}"
     counter = [0]
+    # 0. direct mode: the still-image requests, one sol call each (falls back to the thread on any failure)
+    direct: dict[str, Any] = {}
+    kinds = direct_kinds()
+    thread_requests = list(st["requests"])
+    if kinds:
+        rules_file = work / "review_rules.md"
+        rules_file.parent.mkdir(parents=True, exist_ok=True)
+        rules_file.write_text("下面是生产合同里与审核有关的规则（审核标准照此执行；其中「重做 / 记单 / 重跑」的步骤不归你做）：\n\n"
+                              + review_rules(), encoding="utf-8")
+        for r in st["requests"]:
+            if cp.read_json(Path(r)).get("kind") not in kinds:
+                continue
+            direct[r] = run_direct(episode, Path(r), work, counter, rules_file)
+            if direct[r]["status"] == "SUBMITTED":
+                thread_requests.remove(r)
+        if direct:
+            st = cp.read_json(state_path(episode))
+            st["direct"] = direct
+            cp.write_json(state_path(episode), st)
+            cp.note(f"{episode} 审核直连（{direct_model_note()}）：" + "，".join(
+                f"{Path(r).name.replace('_request.json', '')} {v['status']}（{v.get('credits')} cr）"
+                for r, v in direct.items()))
     # 1. plan: every request at the first preview level; a request whose previews exceed one thread's budget is split
     #    into item batches (validated by the reviewer, merged + submitted here)
     queue: list[tuple[list[dict[str, Any]], dict[str, str]]] = []
     whole: list[dict[str, Any]] = []
     whole_previews: dict[str, str] = {}
-    for r in st["requests"]:
+    for r in thread_requests:
         units, previews = plan_units(Path(r), None, work, 0, BATCH_IMAGE_BYTES, counter)
         if len(units) == 1 and not units[0]["batch"]:
             whole += units
@@ -480,6 +618,11 @@ def run(episode: str, sid: str) -> int:
                                                      f"{r['status']}" for r in res))
     cp.spawn_follow_up_tick()
     return 0
+
+
+def direct_model_note() -> str:
+    m = str(os.environ.get("NALU_REVIEW_DIRECT_MODEL") or "gpt-6.1-sol")
+    return m if m.endswith("-sol") else "gpt-6.1-sol"
 
 
 def summary_message(st: dict[str, Any]) -> str:
