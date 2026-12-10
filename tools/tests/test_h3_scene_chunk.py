@@ -611,6 +611,26 @@ class RenderedSpaceAndReactionTest(unittest.TestCase):
         self.assertNotIn("two-shot of", plain)
         self.assertNotIn("only listens", plain)
 
+    def test_lone_back_listener_is_seen_from_behind_never_over_its_own_shoulder(self):
+        # 焚骨宴 E09 S01-05 (2026-12-10): the only person in frame is an OTS listener to an offscreen voice
+        contract = copy.deepcopy(compiled()["contract"])
+        shot = next(s for s in contract["shots"] if s["shot_id"] == "LAB-S03-01")
+        keep = shot["prompt_spec"]["cast"][0]
+        shot["prompt_spec"]["cast"] = [dict(keep, face_visibility="OTS_LISTENER")]
+        text = self._render_first_chunk(contract)
+        part = next(p for p in text.split("[Shot ") if "seen from behind" in p)
+        self.assertNotIn("back and shoulder soft in the near foreground", part)
+
+    def test_offscreen_subject_is_a_voice_never_drawn_in_all_shots(self):
+        cp = hc.ChunkPrompt(duration=8, look="look", setting="court", time_light="day", language="zh")
+        cp.subjects = [{"cid": "CHAR-A", "label": "Shen Che", "picture": 2}, {"cid": "CHAR-B", "label": "Matron Liu", "picture": 3}]
+        cp.shots = [{"start": 0.0, "framing": "medium shot of Shen Che", "plate": None, "people": ["CHAR-A"],
+                     "push": False, "pov": False, "body": []}]
+        lines = [ln for ln in cp.render().splitlines() if ln.startswith("<Subject ") and "(appears" in ln or
+                 ln.startswith("<Subject ") and "(never on screen" in ln]
+        self.assertTrue(any("Matron Liu is heard, never drawn" in ln for ln in lines), lines)
+        self.assertFalse(any("Matron Liu's face, hair and clothing" in ln for ln in lines), lines)
+
     def test_reaction_map_helper(self):
         labels = {"CHAR-A": "Alpha", "CHAR-B": "Beta"}
         got = hc._listener_reactions({"CHAR-B": "Beta looks away", "Alpha": "grips the cup", "CHAR-Z": "leaves"},
