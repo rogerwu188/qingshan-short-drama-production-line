@@ -397,21 +397,42 @@ def codex_spend(episode: str, root: Path | None = None, *, home: Path | None = N
             cache = {}
     before = json.dumps(cache, sort_keys=True)
     out["long_context_requests"], out["long_context_credits"] = 0, 0.0
+    # per-call model tagging (owner 2026-12-10): a producer turn resumed on another model (a pure relay on
+    # gpt-6-luna, codex_production.relay_model) is priced at that model -- its tokens come out of the thread's total
+    other: dict[str, dict[str, dict[str, int]]] = {}
+    for w in _jsonl(base / "wakeups.jsonl"):
+        m, tid = str(w.get("model") or ""), str(w.get("thread") or "")
+        if m and m != main_model and tid in threads and isinstance(w.get("tokens"), dict):
+            acc = other.setdefault(tid, {}).setdefault(m, {"input_tokens": 0, "cached_input_tokens": 0,
+                                                           "output_tokens": 0})
+            for k in acc:
+                acc[k] += int(w["tokens"].get(k) or 0)
+    out["by_model"] = {}
     for tid, row in threads.items():
         scan: dict[str, Any] = {}
         if use_rollouts:
             row["usage"] = _bigger(row["usage"], rollout_total(tid, home))
             scan = rollout_requests_scan(tid, home, cache)
-        model = scan.get("model") or (main_model if row["role"] == "main" else DEFAULT_CODEX_MODEL)
+        base_model = main_model if row["role"] == "main" else DEFAULT_CODEX_MODEL
+        # a thread with relay turns on another model (wakeups.jsonl tags): its base model is the provider's, the
+        # relay turns are priced at their own model; otherwise the rollout's own model as before
+        model = base_model if other.get(tid) else (scan.get("model") or base_model)
         if model not in CODEX_PRICES:
             out["unknown_model_threads"] += 1
             out["priced_as"][model] = DEFAULT_CODEX_MODEL
         extra, n_long = _long_extra(scan.get("long") or {})
-        credits = round(codex_credits(row["usage"], model) + extra, 4)
+        parts = [(model, dict(row["usage"]))]
+        for m, toks in (other.get(tid) or {}).items():
+            for k, v in toks.items():
+                parts[0][1][k] = max(0, int(parts[0][1].get(k) or 0) - v)
+            parts.append((m, toks))
         out["long_context_requests"] += n_long
         out["long_context_credits"] += extra
-        out["credits"] += credits
-        out["by_role"][row["role"]] = round(out["by_role"].get(row["role"], 0.0) + credits, 4)
+        for n, (m, usage) in enumerate(parts):
+            credits = round(codex_credits(usage, m) + (extra if n == 0 else 0.0), 4)
+            out["credits"] += credits
+            out["by_role"][row["role"]] = round(out["by_role"].get(row["role"], 0.0) + credits, 4)
+            out["by_model"][m] = round(out["by_model"].get(m, 0.0) + credits, 4)
         for k in out["tokens"]:
             out["tokens"][k] += int(row["usage"].get(k) or 0)
     out["long_context_credits"] = round(out["long_context_credits"], 4)
@@ -426,6 +447,7 @@ def codex_spend(episode: str, root: Path | None = None, *, home: Path | None = N
     out["threads"] = len(threads)
     out["credits"] = round(out["credits"], 4)
     return out
+
 
 
 def _jsonl(path: Path) -> list[dict[str, Any]]:
@@ -465,6 +487,14 @@ def codex_context(episode: str, root: Path | None = None) -> dict[str, Any]:
                credits_per_wakeup=round(credits / len(rows), 3) if rows else 0.0,
                tokens_per_wakeup=round(tokens / len(rows)) if rows else 0)
     handled = _jsonl(base / "heartbeat_handled.jsonl")
+    by_model: dict[str, dict[str, Any]] = {}
+    for r in rows:   # per-call model tag of each producer turn (codex_production.record_wakeup)
+        m = str(r.get("model") or "?")
+        b = by_model.setdefault(m, {"wakeups": 0, "requests": 0, "credits": 0.0})
+        b["wakeups"] += 1
+        b["requests"] += int(r.get("requests") or 0)
+        b["credits"] = round(b["credits"] + float(r.get("credits") or 0), 4)
+    out["by_model"] = by_model
     out["heartbeat_handled"] = len(handled)
     for h in handled:
         k = str(h.get("kind") or "?")
