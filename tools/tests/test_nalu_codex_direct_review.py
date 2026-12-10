@@ -122,6 +122,17 @@ class DirectReviewTest(unittest.TestCase):
         self.assertEqual(vdr.review_model("gpt-6-luna"), "gpt-6.1-sol")
         self.assertEqual(vdr.review_model("gpt-6.2-sol"), "gpt-6.2-sol")
 
+    def test_action_role_self_contradiction_gets_a_repair_turn(self):
+        req = {"kind": "action_role"}
+        ans = {"items": [{"item_id": "VU-9", "observed": {"observed_initiator": ["UNDECLARED:纸签"]},
+                          "answers": {"initiator_is_expected_entity": "PASS"}}]}
+        self.assertEqual(len(vdr.consistency_failures(req, ans)), 1)
+        ans["items"][0]["answers"]["initiator_is_expected_entity"] = "UNCERTAIN"
+        self.assertEqual(vdr.consistency_failures(req, ans), [])
+        ans["items"][0]["observed"]["observed_initiator"] = ["PROP-CANQIAN"]
+        ans["items"][0]["answers"]["initiator_is_expected_entity"] = "PASS"
+        self.assertEqual(vdr.consistency_failures(req, ans), [])
+
     def test_http_413_is_reported_as_too_large(self):
         client = direct_llm.Client("k", base_url="https://x/v1",
                                    post=lambda *a: (413, b'{"error":"payload too large"}'))

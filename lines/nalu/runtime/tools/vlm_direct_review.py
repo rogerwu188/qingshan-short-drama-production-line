@@ -134,6 +134,29 @@ def engine_fill(answer: dict[str, Any], request: dict[str, Any], request_path: P
             "reviewer": vrp.REVIEWER_ID, "reviewed_at": _now(), "review_transport": TOOL_ID, "items": items}
 
 
+#: action_role: an entity the reviewer itself observed only as UNDECLARED cannot be the expected one (E08 VU-009
+#: replay 2026-12-10: the direct answer named the initiator "UNDECLARED:<paper>" and still answered PASS; the
+#: sub-thread said UNCERTAIN).  A repair turn asks the reviewer to reconcile its own two answers -- it decides which.
+SELF_CONSISTENCY = {"action_role": (("observed_initiator", "initiator_is_expected_entity"),
+                                    ("observed_target", "target_is_expected_entity"))}
+
+
+def consistency_failures(request: dict[str, Any], answer: dict[str, Any]) -> list[str]:
+    import vlm_review_protocol as vrp  # noqa: PLC0415
+    out = []
+    for row in answer.get("items") or []:
+        if not isinstance(row, dict):
+            continue
+        obs = row.get("observed") if isinstance(row.get("observed"), dict) else {}
+        ans = row.get("answers") if isinstance(row.get("answers"), dict) else {}
+        for field, question in SELF_CONSISTENCY.get(str(request.get("kind")), ()):
+            values = [str(v) for v in obs.get(field) or []]
+            if values and all(v.startswith(vrp.UNDECLARED_PREFIX) for v in values) and str(ans.get(question)) == "PASS":
+                out.append(f"item:{row.get('item_id')}:self_inconsistent:{question}=PASS_but_{field}_only_UNDECLARED"
+                           "（你自己写的观察是未声明实体，却判它就是期待实体：重新核对，要么改观察，要么改判 FAIL/UNCERTAIN 并写 defect）")
+    return out
+
+
 def review(request_path: Path, answers_out: Path, *, previews: dict[str, str] | None = None, rules: str = "",
            model: str | None = None, client: Any = None, max_repairs: int = 2) -> dict[str, Any]:
     import direct_llm  # noqa: PLC0415
@@ -157,7 +180,7 @@ def review(request_path: Path, answers_out: Path, *, previews: dict[str, str] | 
 
     def _validate(answer: dict[str, Any] | None) -> list[str]:
         failures, _ = vrp.validate_answers(request, sha, answer or {})
-        return failures
+        return failures + consistency_failures(request, answer or {})
 
     out = client.ask_json(model, messages, _validate, max_repairs=max_repairs, max_tokens=MAX_TOKENS,
                           tag=f"{request.get('kind')}:{Path(request_path).name}",
