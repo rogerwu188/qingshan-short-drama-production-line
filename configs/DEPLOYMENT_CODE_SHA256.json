@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2821,
+  "file_count": 2822,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -853,11 +853,11 @@
     },
     {
       "path": "lines/nalu/runtime/tools/gemini_review_passes.py",
-      "sha256": "25d0669850fb462b5b4cbb90f908cd32fac62121c84d21ba3c3495a9296a88b6"
+      "sha256": "e33ea5290eb5c46d2519487012bea1165b3e081734a61614a5f3f1e3dda18d8e"
     },
     {
       "path": "lines/nalu/runtime/tools/gemini_video_review.py",
-      "sha256": "8a63a77b8fc9498488b2f76dc76042e97839f50b599c6c466ce2c31844b680ac"
+      "sha256": "47103c675a25dc3a7a1b037eda7c50cb12f60765548e1a431e34cb6371ed9e9d"
     },
     {
       "path": "lines/nalu/runtime/tools/generate_period_look.py",
@@ -9352,12 +9352,16 @@
       "sha256": "0a52ba17a568d00dbe0a6829413ecd4a42433a410e0a2e0c97d4e382707c32e0"
     },
     {
+      "path": "tools/tests/test_nalu_gemini_hydrogen.py",
+      "sha256": "7818a1a98432b880696fc4043662ca8a1b3c7c71b4db8db0a8748e4d315a02cf"
+    },
+    {
       "path": "tools/tests/test_nalu_gemini_multipass.py",
-      "sha256": "3d282d114840b20b8a9d76fd5278fd4951ac543c5921fc56d34945c5319ddd1b"
+      "sha256": "074f3f420a54d9ec6d62890edfd56068cdcf331493a7b80e696109fa7f59efe2"
     },
     {
       "path": "tools/tests/test_nalu_gemini_review_models.py",
-      "sha256": "22b3b6febe16573c7c3d4ae057d5ac7858f608691ccf95891d58e3a738fd8590"
+      "sha256": "278b1f382c3a1e5016a1d6a8aa3145d33a1c18d55a9a1669eeb56fb2c29f74a4"
     },
     {
       "path": "tools/tests/test_nalu_gsm_stale_vs_contract.py",

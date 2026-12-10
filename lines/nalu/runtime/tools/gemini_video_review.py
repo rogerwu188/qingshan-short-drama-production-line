@@ -481,7 +481,8 @@ def run(*, request_path: Path, out: Path, model: str | None = None, fps: float |
         transcoder: Callable[..., Path] | None = None, environ: dict[str, str] | None = None,
         mode: str | None = None, context: dict[str, Any] | None = None,
         passes: tuple[str, ...] | None = None, focus: Any = "auto",
-        concat: Callable[..., Path] | None = None) -> dict[str, Any]:
+        concat: Callable[..., Path] | None = None,
+        wobble_detect: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
     """Write ``out`` and return the record.  Never raises; status OK | SKIPPED | ERROR.
 
     ``mode`` multipass (default, ``NALU_GEMINI_REVIEW_MODE``) or single.  ``context`` (multipass): identity cards,
@@ -552,7 +553,8 @@ def run(*, request_path: Path, out: Path, model: str | None = None, fps: float |
                                   model=pass_models or model,
                                   cap=cap, key=key, env=env, post=post, transcoder=transcoder,
                                   measurements=measurements, context=context, passes=passes,
-                                  focus=focus if isinstance(focus, tuple) else None, concat=concat)
+                                  focus=focus if isinstance(focus, tuple) else None, concat=concat,
+                                  wobble_detect=wobble_detect)
         aspect = _episode_aspect(str(request.get("episode") or ""))
         default_transcoder = transcoder is None or transcoder is transcode
         if transcoder is None and _landscape(aspect):
@@ -602,7 +604,8 @@ def _run_multipass(record: dict[str, Any], finish: Callable[..., dict[str, Any]]
                    post: Callable[..., tuple[int, bytes]], transcoder: Callable[..., Path] | None,
                    measurements: dict[str, Any], context: dict[str, Any] | None,
                    passes: tuple[str, ...] | None, focus: tuple[dict[str, Any], dict[str, Any]] | None = None,
-                   concat: Callable[..., Path] | None = None) -> dict[str, Any]:
+                   concat: Callable[..., Path] | None = None,
+                   wobble_detect: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
     """The four specialist passes (gemini_review_passes.py), merged into the single-pass record shape.  ``focus``
     (scope, first review record): the fix round's focused second review (final_fix_round.second_review_scope)."""
     import gemini_review_passes as _mp  # noqa: PLC0415 -- same directory
@@ -618,6 +621,20 @@ def _run_multipass(record: dict[str, Any], finish: Callable[..., dict[str, Any]]
                                         sum(len(v) for v in suspects.values()))
     if wobble:  # S6-measured set motion on locked-off units (tools/h3_camera_wobble, 2026-11-21)
         suspects = {**suspects, "camera_wobble": wobble}
+    if _mp.wobble_scan_enabled(env) and any(p in (passes or _mp.PASS_IDS) for p in ("A", "E")):
+        # 2026-12-10 (焚骨宴 E08): the final cut's own measured set motion per shot -> passes A and E (the S6 check
+        # sees locked-off single-shot units only and keeps only its WOBBLE verdicts; both real wobbles had no suspect)
+        scan = _mp.scan_final_cut_wobble(video, [
+            {"start": _num(r.get("start_seconds")), "end": _num(r.get("end_seconds"))}
+            for r in request.get("shots") or [] if isinstance(r, dict)], detect=wobble_detect)
+        scanned = _mp.final_cut_wobble_suspects(scan, context, sum(len(v) for v in suspects.values()),
+                                                existing=suspects.get("camera_wobble") or [])
+        record["final_cut_wobble_scan"] = {"status": scan.get("status"), "elapsed_s": scan.get("elapsed_s"),
+                                           "shots_measured": len(scan.get("shots") or []),
+                                           "suspects": len(scanned),
+                                           **({"reason": scan["reason"]} if scan.get("reason") else {})}
+        if scanned:
+            suspects = {**suspects, "camera_wobble": [*(suspects.get("camera_wobble") or []), *scanned]}
     # 2026-11-23 (device 1101 E24): local OCR text runs (pass A) and ASR speech in units the plan gives no line
     # (pass C) are suspects to confirm, not leads -- Gemini missed both where the local measurement had them
     ocr = _mp.ocr_text_suspects(pack, sum(len(v) for v in suspects.values()))

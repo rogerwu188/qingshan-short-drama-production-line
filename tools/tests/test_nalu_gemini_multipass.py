@@ -165,9 +165,10 @@ class PromptTest(_Base):
         self.assertIn("角色A", b["prompt"])
         self.assertIn("青灰短衫", b["prompt"])
         self.assertIn('"scene":"S01"', b["prompt"])
-        # B runs on Pro since 2026-11-23: Pro thinks dynamically (the 3072 budget stays on Flash)
-        self.assertNotIn("thinkingConfig", b["body"]["generationConfig"])
-        self.assertEqual(record["passes"]["B"]["model"], "gemini-3.1-pro-preview")
+        # B runs on gemini-4-hydrogen since 2026-12-10 (owner, E07/E08 A/B): not in THINKING_TOKENS, so it keeps the
+        # pass's fixed 3072 thinking budget like Flash (Hydrogen used 60-150 thinking tokens per pass)
+        self.assertEqual(b["body"]["generationConfig"]["thinkingConfig"], {"thinkingBudget": 3072})
+        self.assertEqual(record["passes"]["B"]["model"], "gemini-4-hydrogen")
         # C: sound classes + the tail / music suspects, low resolution
         self.assertEqual(c["body"]["generationConfig"]["mediaResolution"], "MEDIA_RESOLUTION_LOW")
         for cls in ("QA-LIPSYNC", "QA-VOICE-INCONSISTENT", "QA-LOUDNESS-JUMP", "QA-DIALOGUE-TAIL-CUT"):
