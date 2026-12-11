@@ -27,6 +27,62 @@ BOOSTERS = ("8K", "4K", "超高清", "高清", "电影质感", "ultra-detailed",
             "masterpiece", "best quality", "highly detailed", "cinematic quality")
 
 
+class MatteSkinV2(unittest.TestCase):
+    """焚骨宴 oily-face root cause (owner 2026-12-11): the skin prompts asked for highlights on the nose bridge and
+    cheekbones -- where the locked cards came out shiny.  Every skin prompt now asks for matte skin, soft diffused
+    light and no specular highlight anywhere on the face."""
+
+    INVITES_SHINE_ZH = ("高光只在", "细碎小块", "半哑光", "唇中略润", "鼻梁上段")
+    INVITES_SHINE_EN = ("small broken highlights", "semi-matte", "slightly moist", "upper nose bridge")
+
+    def test_image_skin_texts_are_matte_with_no_specular(self):
+        for text in (rs.LIVE_SKIN_FINISH_ZH, rs.LIVE_SKIN_POSITIVE_FULL_ZH, rs.LIVE_SKIN_POSITIVE_BASE_ZH):
+            self.assertIn("哑光", text)
+            self.assertIn("镜面高光", text)
+            self.assertIn("柔和漫射", text)
+            for bad in self.INVITES_SHINE_ZH:
+                self.assertNotIn(bad, text)
+        self.assertIn("毛孔", rs.LIVE_SKIN_POSITIVE_FULL_ZH)
+        self.assertIn("美颜", rs.LIVE_SKIN_POSITIVE_FULL_ZH)
+        for text in (rs.LIVE_SKIN_POSITIVE_FULL_EN, rs.LIVE_SKIN_POSITIVE_BASE_EN):
+            self.assertIn("matte natural skin", text)
+            self.assertIn("no specular highlights", text)
+            self.assertIn("soft, diffused light", text)
+            self.assertIn("no beauty smoothing", text)
+            for bad in self.INVITES_SHINE_EN:
+                self.assertNotIn(bad, text)
+        self.assertIn("visible fine pores", rs.LIVE_SKIN_POSITIVE_FULL_EN)
+        self.assertEqual(rs.MATTE_SKIN_VERSION, "MATTE_SKIN_V2")
+
+    def test_every_template_carries_the_matte_wording(self):
+        row = {"asset_id": "CHAR-A", "specification": {"canonical_name": "A", "apparent_age_range": "30-35",
+                                                       "sex": "male", "appearance_ch1": "短发"}}
+        live, _ = bar.character_prompt(row, "西装", "【视觉文化档案】X")
+        import bootstrap_identity_cards as bic
+        import generate_period_look as gpl
+        texts = {
+            "identity_card": live,
+            "headshot": bic.view_prompt_text(live, "FRONT_NEUTRAL_HEADSHOT", reference_clause="【参考】"),
+            "bust": bic.view_prompt_text(live, "THREE_QUARTER_BUST", reference_clause="【参考】"),
+            "multiview_sheet": crs.sheet_prompt({"canonical_name": "A"}),
+            "keyframe_mcu": bkm.visual_culture_block({"profile_id": "P"}, shot_scale="MEDIUM_CLOSE_UP"),
+            "keyframe_wide": bkm.visual_culture_block({"profile_id": "P"}, shot_scale="WIDE"),
+            "period_look": gpl.PROMPT.format(look="X", skin=gpl._skin_positive()),
+        }
+        for name, text in texts.items():
+            self.assertIn("镜面高光", text, name)
+            for bad in self.INVITES_SHINE_ZH:
+                self.assertNotIn(bad, text, name)
+
+    def test_h3_skin_lines_forbid_specular_highlights(self):
+        from tools import h3_provider_english_contract as h3c
+        import final_fix_round as ffr
+        for text in (h3v1.SKIN_FINISH_NEGATIVE, h3v2.SKIN_FINISH_NEVER, h3c.REDO_FINDING_SENTENCES["skin_sheen"],
+                     ffr.SENTENCES["SKIN_SHEEN"]):
+            self.assertIn("specular highlights", text)
+            self.assertNotIn("semi-matte", text)
+
+
 class SkinPositive(unittest.TestCase):
     def test_full_detail_only_at_mcu_and_closer(self):
         for scale in ("MEDIUM_CLOSE_UP", "CLOSE_UP", "EXTREME_CLOSE_UP", "MCU", "close up", "特写", "近景",
@@ -39,8 +95,8 @@ class SkinPositive(unittest.TestCase):
 
     def test_six_parts_and_never_flawless(self):
         full = rs.LIVE_SKIN_POSITIVE_FULL_ZH
-        for part in ("自然半哑光", "额头有细小毛孔", "鼻翼毛孔", "唇纹", "唇中略润", "肤色轻微不均", "鼻翼淡淡泛红",
-                     "鼻梁上段", "颧骨", "下唇中央", "侧光", "随表情", "各镜头肤质与肤色一致"):
+        for part in ("自然哑光", "额头有细小毛孔", "鼻翼毛孔", "唇纹", "肤色轻微不均", "鼻翼淡淡泛红",
+                     "没有镜面高光", "柔和漫射", "不磨皮", "侧光", "随表情", "各镜头肤质与肤色一致"):
             self.assertIn(part, full)
         for text in (full, rs.LIVE_SKIN_POSITIVE_BASE_ZH):
             self.assertIn("不追求完美无瑕", text)

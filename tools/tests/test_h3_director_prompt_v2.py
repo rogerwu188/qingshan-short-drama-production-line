@@ -159,8 +159,8 @@ class DirectorPromptV2Shape(unittest.TestCase):
                       "No background music.", text)
         self.assertIn("Never: captions, subtitles, speech bubbles or any written words, letters or numbers on screen; "
                       "logos or watermarks; a second copy of anyone; "
-                      "an unscripted change in the character count; oily, glossy or sweaty skin sheen, wet-looking "
-                      "hair or over-sharpened skin texture; plastic skin texture, over-processed HDR, oversaturated "
+                      "an unscripted change in the character count; oily, glossy or sweaty skin sheen, specular "
+                      "highlights on the face, wet-looking hair or over-sharpened skin texture; plastic skin texture, over-processed HDR, oversaturated "
                       "colour, exaggerated mouth shapes or teeth-baring speech; "
                       "the frame moving with a person; music; zooming in, pushing in, dollying in, "
                       "moving closer to the face, tightening the frame.", text)  # default strict camera lock

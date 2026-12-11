@@ -220,7 +220,8 @@ FRAME_WOBBLE_NEVER = "the frame moving with a person"
 NEVER_V2_STAMPED = ("captions, subtitles, speech bubbles or any written words, letters or numbers on screen; logos or "
                     "watermarks; a second copy of anyone")  # keeps the scope-gate marker "captions, subtitles"
 #: live-action skin / hair finish on stamped units (v1.SKIN_FINISH_NEGATIVE in "Never:" wording)
-SKIN_FINISH_NEVER = "oily, glossy or sweaty skin sheen, wet-looking hair or over-sharpened skin texture"
+SKIN_FINISH_NEVER = ("oily, glossy or sweaty skin sheen, specular highlights on the face, wet-looking hair or "
+                     "over-sharpened skin texture")
 #: texture negatives on stamped live-action units (line owner 2026-11-25, "AI face")
 TEXTURE_NEVER_PEOPLE = ("plastic skin texture, over-processed HDR, oversaturated colour, exaggerated mouth shapes or "
                         "teeth-baring speech")
