@@ -247,7 +247,7 @@ an episode already past a paid stage that relies on the default is grandfathered
   and rerun S1 (free, no owner); the same bytes rerun never use a round; after four failing revisions the engine
   admits the script and records `SCRIPT_INTEGRITY_ADMITTED_AFTER_EXHAUSTION:<codes>` (S1 result, CHECKPOINT, fleet
   note) so the line never stalls -- the gaps stay on the record. Write so none of these fire:
-  - **Length:** the shots' `target_seconds` total at least 0.85 × the brief's `target_seconds` (110 s → ≥ 94 s;
+  - **Length:** the shots' `target_seconds` total at least 0.85 × the brief's `target_seconds` (90 s default → ≥ 76.5 s; 110 s → ≥ 94 s;
     `SCRIPT_TOO_SHORT`) and at most 1.3 ×. Short? Adapt more plot events and the interactions the scenes miss.
   - **Every person an action touches is in the frame.** A name in `primary_action` that is the clause's subject or the
     one acted on / stood with (grab, pull, press … to, bind, hand, beside, behind; 抓住/拉住/抵住/扶着/站在…身旁) must be

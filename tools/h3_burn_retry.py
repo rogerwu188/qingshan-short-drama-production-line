@@ -185,6 +185,46 @@ def max_retries(env: dict[str, str] | None = None) -> int:
         return DEFAULT_MAX
 
 
+#: BURN_RETRY_UNIT_CAP_V1 (owner 2026-12-05 / 焚骨宴 E08 VU-004, 2026-12-11): a unit gets at most ONE paid burn
+#: retry, ever -- the S6 retries (burn, sheet leak, wobble, line QA: one ``attempts`` list) and the final-fix burn
+#: retries / escalation (``burn_retries``) are counted together.  A correct burn (within
+#: subtitle_text_match.BURN_TOLERANCE) is never retried at all.  ``NALU_BURN_RETRY_UNIT_CAP`` (default 1; 0 = none).
+UNIT_CAP_ENV = "NALU_BURN_RETRY_UNIT_CAP"
+DEFAULT_UNIT_CAP = 1
+UNIT_CAP_REASON = "UNIT_BURN_RETRY_CAP"
+
+
+def unit_cap(env: dict[str, str] | None = None) -> int:
+    raw = str((env if env is not None else os.environ).get(UNIT_CAP_ENV, DEFAULT_UNIT_CAP)).strip()
+    try:
+        return max(0, int(float(raw)))
+    except ValueError:
+        return DEFAULT_UNIT_CAP
+
+
+def unit_paid_retries(s6_rec: dict[str, Any] | None, final_fix_rec: dict[str, Any] | None = None) -> int:
+    """Paid retries a unit already spent: its S6 ``attempts`` plus its final-fix ``burn_retries``.  Pure."""
+    s6 = (s6_rec or {}).get("attempts") if isinstance(s6_rec, dict) else None
+    ff = (final_fix_rec or {}).get("burn_retries") if isinstance(final_fix_rec, dict) else None
+    return len(s6 or []) + len(ff or [])
+
+
+def burn_retry_guard(s6_rec: dict[str, Any] | None, final_fix_rec: dict[str, Any] | None = None, *,
+                     tolerance: Any = None, cap: int | None = None) -> dict[str, Any]:
+    """May this unit spend one more paid burn retry (BURN_RETRY_UNIT_CAP_V1)?  {allowed, reason, spent, cap, left}.
+
+    Not allowed when the burn is correct (``tolerance``: the S6 / final-fix within-tolerance row) or when the unit's
+    paid retries across every path reached the cap.  Pure."""
+    cap = unit_cap() if cap is None else max(0, int(cap))
+    spent = unit_paid_retries(s6_rec, final_fix_rec)
+    left = max(0, cap - spent)
+    if tolerance:
+        return {"allowed": False, "reason": "BURN_WITHIN_TOLERANCE", "spent": spent, "cap": cap, "left": 0}
+    if left <= 0:
+        return {"allowed": False, "reason": UNIT_CAP_REASON, "spent": spent, "cap": cap, "left": 0}
+    return {"allowed": True, "reason": "RETRY_LEFT", "spent": spent, "cap": cap, "left": left}
+
+
 def retry_index(payload: dict[str, Any] | None) -> int:
     """The declared burn-retry index of a task / prompt unit (0 = not a burn retry)."""
     try:

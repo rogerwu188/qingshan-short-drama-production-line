@@ -15,7 +15,9 @@ voice; Codex only on an error or the cap), all on one cached request prefix (sys
 rejects ``budget_tokens``; effort is the only thinking control) and a per-episode credit cap over all calls:
 
     write   --episode E24 [--chapters 24,25]  the four writer files (SERIES_CARD.yaml, <EP>_OUTLINE.md,
-                                              <EP>_SCREENPLAY.md, <EP>_CAST_PROPS.yaml) into the scripts dir
+                                              <EP>_SCREENPLAY.md, <EP>_CAST_PROPS.yaml) into the scripts dir; then the free S1 hard
+                                              checks on the draft and, when one fails, ONE targeted fix on the
+                                              cached prefix (FIRST_DRAFT_PRECHECK_V1, owner 2026-12-11)
     revise  --episode E24                     one revision per S1 round (SCRIPT_INTEGRITY_REVISE /
                                               SCRIPT_PACING_REVISE), at most ``max_revisions`` (3) per episode:
                                               only the changed scenes come back (SCENES_PATCH, cost review
@@ -106,22 +108,34 @@ DEFAULTS: dict[str, Any] = {
     "wait_s": 1500,                # how long write/revise waits on the worker before exit 11
 }
 RETRY_SLEEP_S = (20, 60, 120)
-#: the screenplay's own size for a 110 s cut (owner 2026-12-02; 0899 E24 came out at 33 shots / 137.5 s nominal)
+#: the screenplay's own size at the 110 s calibration (owner 2026-12-02; 0899 E24 came out at 33 shots / 137.5 s
+#: nominal); every cap scales linearly with the episode's target (EPISODE_90S_V1, owner 2026-12-11: default 90 s)
 NOMINAL_SECONDS_MAX_AT_110 = 125.0
 SHOTS_MAX_AT_110 = 28
+SHOTS_TYPICAL_AT_110 = 22
+DIALOGUE_LINES_MAX_AT_110 = 24
+SILENT_SHOTS_MAX_AT_110 = 4
+
+try:
+    import episode_length as _el  # noqa: E402 -- same directory
+except ModuleNotFoundError:  # pragma: no cover
+    sys.path.insert(0, str(HERE))
+    import episode_length as _el  # type: ignore  # noqa: E402
 
 
 def density_targets(target_seconds: Any) -> dict[str, Any]:
-    """The hard size of the screenplay for a ``target_seconds`` cut: nominal seconds and shots (scaled from 110 s)."""
-    try:
-        target = float(target_seconds or 110)
-    except (TypeError, ValueError):
-        target = 110.0
-    if target <= 0:
-        target = 110.0
-    scale = target / 110.0
+    """The hard size of the screenplay for a ``target_seconds`` cut, every number scaled from the 110 s calibration:
+    nominal seconds, shots (and the typical low end), dialogue lines, silent shots and the scene range.  An unusable
+    target is the engine default (90 s, EPISODE_90S_V1)."""
+    target = _el.valid_target(target_seconds) or _el.DEFAULT_TARGET_SECONDS
+    scale = target / _el.CALIBRATION_SECONDS
+    lo, hi = _el.scenes_range(target)
     return {"target_seconds": round(target, 1), "nominal_seconds_max": round(NOMINAL_SECONDS_MAX_AT_110 * scale, 1),
-            "shots_max": int(round(SHOTS_MAX_AT_110 * scale))}
+            "shots_max": int(round(SHOTS_MAX_AT_110 * scale)),
+            "shots_typical": max(1, int(round(SHOTS_TYPICAL_AT_110 * scale))),
+            "dialogue_lines_max": max(1, int(round(DIALOGUE_LINES_MAX_AT_110 * scale))),
+            "silent_shots_max": max(2, int(round(SILENT_SHOTS_MAX_AT_110 * scale))),
+            "scenes_min": lo, "scenes_max": hi, "fast_pacing": _el.fast_pacing(target)}
 
 
 #: ``target_seconds: 45`` / ``target_seconds：**60**`` in an episode's dispatch (ROAN orders, owner-commissioned short pieces)
@@ -130,44 +144,60 @@ DISPATCH_TARGET_RE = re.compile(r"target_seconds[`*\s:：=]*(\d+(?:\.\d+)?)")
 
 def episode_target_seconds(runtime: Path, ep: str) -> float:
     """The cut length the writer sizes this episode for: this episode's production brief, else the ``target_seconds``
-    its dispatch declares, else the previous episode's brief, else 110 s.  The episode's own brief is normally
-    written only after the writer has run, so a short dispatch (ROAN 60 s order, a 45 s duel piece -- Mac line L02
-    2026-12-08) used to be written at the previous episode's 110 s."""
+    its dispatch declares, else what the next episode after the previous brief gets (episode_length: ROAN order /
+    series override / an explicit non-default order / the 90 s default), else the series default.  The episode's own
+    brief is normally written only after the writer has run, so a short dispatch (ROAN 60 s order, a 45 s duel piece
+    -- Mac line L02 2026-12-08) used to be written at the previous episode's 110 s."""
     briefs = Path(runtime) / "briefs"
     prev = prev_episode(ep)
-    candidates: list[Any] = [_read_json(briefs / f"{ep}_PRODUCTION_BRIEF.json").get("target_seconds")]
+    own = _el.valid_target(_read_json(briefs / f"{ep}_PRODUCTION_BRIEF.json").get("target_seconds"))
+    if own is not None:
+        return own
     dispatch = _read(briefs / f"{ep}_DISPATCH.md") or _read(Path(runtime) / "claude_code" / ep / "start_brief.md")
     m = DISPATCH_TARGET_RE.search(dispatch or "")
-    candidates.append(m.group(1) if m else None)
+    declared = _el.valid_target(m.group(1)) if m else None
+    if declared is not None:
+        return declared
     if prev:
-        candidates.append(_read_json(briefs / f"{prev}_PRODUCTION_BRIEF.json").get("target_seconds"))
-    for value in candidates:
-        try:
-            target = float(value)
-        except (TypeError, ValueError):
-            continue
-        if 10 <= target <= 600:
-            return target
-    return 110.0
+        previous = _el.valid_target(_read_json(briefs / f"{prev}_PRODUCTION_BRIEF.json").get("target_seconds"))
+        if previous is not None:
+            return _el.next_episode_target(runtime, previous)[0]
+    return _el.default_target(runtime)
+
+
+def _clock(seconds: float) -> str:
+    return f"{int(seconds) // 60} 分 {int(seconds) % 60} 秒" if seconds >= 60 else f"{seconds:g} 秒"
 
 
 def length_clause(target: Any) -> str:
-    """The dispatch's length line: cut length, scene count and the hard size, scaled from the 110 s episode."""
+    """The dispatch's length line: cut length, scene count and the hard size, all derived from the episode target."""
     dens = density_targets(target)
     t = dens["target_seconds"]
-    scale = t / 110.0
-    lo = max(1, int(4 * scale))
-    hi = max(lo + 1, -(-5 * scale // 1))
-    cut = f"{int(t) // 60} 分 {int(t) % 60} 秒" if t >= 60 else f"{t:g} 秒"
-    cap = t + 5
-    cap_txt = f"{int(cap) // 60} 分 {int(cap) % 60} 秒" if cap >= 60 else f"{cap:g} 秒"
-    line = (f"- target_seconds: {t:g}（成片约 {cut}，不超过 {cap_txt}）；一集 {lo}–{int(hi)} 场；"
-            f"剧本名义时长 ≤{dens['nominal_seconds_max']:g} 秒、合计 ≤{dens['shots_max']} 镜（硬上限）。")
-    if abs(t - 110.0) > 1e-9:
-        line += (f"\n- 本集时长不是 110 秒：写手附加要求第 2 条「按 110 秒成片写」的数字一律按本集换算（{lo}–{int(hi)} 场、"
-                 f"合计 ≤{dens['shots_max']} 镜（打斗拍按半镜计）、名义 ≤{dens['nominal_seconds_max']:g} 秒，"
-                 "台词句数同比例减少）；其余要求不变。")
-    return line
+    return (f"- target_seconds: {t:g}（成片约 {_clock(t)}，不超过 {_clock(t + 5)}）；一集 {dens['scenes_min']}–"
+            f"{dens['scenes_max']} 场；剧本名义时长 ≤{dens['nominal_seconds_max']:g} 秒、合计 ≤{dens['shots_max']} 镜、"
+            f"台词 ≤{dens['dialogue_lines_max']} 句（硬上限；写手附加要求第 2 条的数字就是按本集时长算的）。")
+
+
+def density_paragraph(target: Any) -> str:
+    """Item 2 of the writer addendum (the episode's size and pace), every number derived from the target."""
+    d = density_targets(target)
+    t = d["target_seconds"]
+    out = (f"2. **密度按 {t:g} 秒成片写**：1 个主事件（≤1 个次事件），{d['scenes_min']}–{d['scenes_max']} 场、"
+           f"约 {d['shots_typical']}–{d['shots_max']} 镜；少几个节拍、把每场挖深（同一冲突层层加码、\n"
+           "   一个看得见的转折），不要把原著的每个情节点都塞进来；台词短（一句 ≤2 个短句，多数 ≤15 字）。"
+           f"硬上限：全集台词 ≤{d['dialogue_lines_max']} 句、\n"
+           f"   `（无声）` 镜 ≤{d['silent_shots_max']} 个、合计 **≤{d['shots_max']} 镜**（镜数 = 台词句数 + `（无声）` 镜数），"
+           f"名义时长 **≤{d['nominal_seconds_max']:g} 秒**（导演还会给部分台词镜加 1.5 秒反应，宁短勿长）。\n"
+           "   交稿前自己数一遍镜数和台词句数，超了就删节拍、并句，不要靠压缩每句时长（2026-12-02 实测：36 镜 / 155 秒、"
+           "33 镜 / 137.5 秒都太长，被退回改稿）。")
+    if d["fast_pacing"]:
+        out += ("\n   **快节奏**（线主 2026-12-11：「每一集时长调整为1分半，可以让opus写手适当加快剧情节奏」；效果高于忠实原著）：\n"
+                f"   - 场少而紧：{d['scenes_min']}–{d['scenes_max']} 场，能在一个地点演完的冲突不换场；\n"
+                "   - 第一个冲突在第 5–8 秒内落下（第一句就是对抗、威胁或揭示，标 `#攻击` / `#揭示`），不做铺垫；\n"
+                "   - 节拍更密：约每 15–20 秒一次升级、反转或揭示；\n"
+                "   - 删掉过场和交代型台词（问路、寒暄、复述观众已知的信息、解释前情），信息落在动作和道具上；\n"
+                "   - 结尾钩子照留：最后一镜停在悬念上。")
+    return out
 
 
 def _now() -> str:
@@ -342,7 +372,7 @@ OPUS_ADDENDUM = """=============== 写手附加要求（Opus 写手，线主 202
      对方的应招、反击、接住、补刀、第二枪都是**下一拍，单独一行**。不要在一拍里用「然后 / 接着 / 同时 / 再」串第二个动作，
      也不要一拍写两个不同的人各做一件事（「A 撞门，B 接枪，C 起身」= 三拍）。
    - 派单或 brief 的风格/题材是武打、动作、打斗类时，本集**核心打斗段至少 25–35 秒**（约 8–12 拍）。总时长不变，用删掉的对白换：
-     重复的威胁、解释、互相报名号都可以删。打斗拍不计入下面「`（无声）` 镜 ≤4 个」的上限；镜数上限里每个打斗拍按半镜计（一拍只有 2–3 秒），名义时长上限照旧。
+     重复的威胁、解释、互相报名号都可以删。打斗拍不计入下面第 2 条「`（无声）` 镜」的上限；镜数上限里每个打斗拍按半镜计（一拍只有 2–3 秒），名义时长上限照旧。
    - **原著的文学化打斗要改写成看得见的招式**（线主 2026-12-09，LITERAL_FIGHT_PROSE_V1：「化作了肉眼难辨的残影」「神仙斗法」
      「惺惺相惜」「剑气之锋」照原文拍，效果很弱）：残影、比喻（如瀑、如电、像月色）、「势均力敌」「斗了几十招」这类总结、抽象的
      「剑气」，一律换成具体编排——谁、往哪里移动、用哪件兵器、碰到对方哪里、看得见的结果（火星、断发、面具落地、被撞退三步）。
@@ -350,10 +380,16 @@ OPUS_ADDENDUM = """=============== 写手附加要求（Opus 写手，线主 202
    - **道具交接写明**：谁的道具到了别人手里，动作行要写清怎么到的（递、夺、接住、捡起、从腰间抽出），`物=` 跟着写新位置。
      每个人用自己的兵器：苏然抬的是她自己的匕首，就写「匕首」，不要写成别人的「剑」；要用别人的东西，先写夺过来。
      兵器扔到地上写 `物=长弓@地上`。一只手只拿一件东西。说话的人手里拿着什么，场头 `@站位 物=` 里要列出来。
-2. **密度按 110 秒成片写**：1 个主事件（≤1 个次事件），4–5 场、约 22–28 镜；少几个节拍、把每场挖深（同一冲突层层加码、
-   一个看得见的转折），不要把原著的每个情节点都塞进来；台词短（一句 ≤2 个短句，多数 ≤15 字）。硬上限：全集台词 ≤24 句、
-   `（无声）` 镜 ≤4 个、合计 **≤28 镜**（镜数 = 台词句数 + `（无声）` 镜数），名义时长 **≤125 秒**（导演还会给部分台词镜加 1.5 秒反应，宁短勿长）。
-   交稿前自己数一遍镜数和台词句数，超了就删节拍、并句，不要靠压缩每句时长（2026-12-02 实测：36 镜 / 155 秒、33 镜 / 137.5 秒都太长，被退回改稿）。
+{density}
+2c. **S1 硬约束**（FIRST_DRAFT_PRECHECK_V1，焚骨宴 E08/E09 的改稿轮大多退在这几条上；交稿前逐条自查，违反任何一条 S1 都会退回一轮付费改稿）：
+   - 剧本里出场、说话、被动作指向的人物都在 `<EP>_CAST_PROPS.yaml` 的 cast 里登记（ID 沿用 SERIES_CARD），新人物同时登记；道具 owner 只写已登记的人物 ID。
+   - 一句台词这一镜里只有说话人和听的人入画：括号动作和 `@接` 的 `入=` / `出=` 不点名第三个人，更不点名不在这场的人
+     （要推、拉、递给第三个人，就写成单独的动作行）。
+   - 场中途才进来的人，在他进来的那一镜写清「谁从哪里进来、走到哪里」，不让他直接出现在台词镜里。
+   - 台词里点到的道具，在这一镜之前就要在场：先 `{道具 …}` 声明，并在场头 `@站位 物=` 或前面的 `@接 物=` 写明它在谁手里或放在哪。
+   - `@接 出=` 写最后一帧仍在进行的动作，不写停住、定住、僵住。
+   - 没有伏击、埋伏、截人的戏就不写这几个词。
+   - 第 2 条的镜数、名义时长、台词句数上限。
 3. **标记一个都不能少**（引擎靠它们排镜头、接戏、配乐）：每场 `@card`（goal/obstacle/cost/turn/result_shot/type/source/mirror_of/mood/music_stop；
    `cost=` 这场人物押上或付出的代价，`result_shot=` 落下这场结果的那个画面——谁手里拿着什么、谁站着谁跪着，引擎让本场最后一镜停在这个画面上）、
    `@see`、多人场 `@站位`、每句台词或无声镜下一行 `@接`、关键画面 `@关键`、第二场起每场开头 `@过场`、每句有人在画面里的台词下一行 `@演`、
@@ -396,7 +432,7 @@ OPUS_ADDENDUM = """=============== 写手附加要求（Opus 写手，线主 202
      `@关键 看见=<谁手里的什么物件，近看是什么样> | 谁=<看的人> | 反应=… | 物=<道具>`（引擎补特写插入镜和看的人的反应），
      或者写一镜 `（无声）<谁的手 + 什么物件> #插入`；导演层把它拍成特写（全集 ≤2 个，不算无声镜超标）。道具先用 `{道具 …}` 声明。
    - **有意义的留白**：允许、也鼓励没人说话的片段，用动作和眼神推进剧情（递过去又收回、盯着对方的手、落下门闩），
-     全集约 15–30% 的时间没有台词。留白放在反应镜的开头、物证特写、进出场、场头 `@过场` 和结尾画面里，不靠多加 `（无声）` 镜（仍 ≤4 个）；
+     全集约 15–30% 的时间没有台词。留白放在反应镜的开头、物证特写、进出场、场头 `@过场` 和结尾画面里，不靠多加 `（无声）` 镜（仍守第 2 条的上限）；
      每段留白都要让观众看到一个变化，不是空镜，也不是一步一步的动作过程。它和节奏不冲突：爽点仍然每 20–30 秒一个，留白往往就是爽点前憋住的那口气，或者爽点后的反应。
    - **因果同框**（线主 2026-12-04）：一个人对另一个人或物做的动作（打、推、抓、递、倒、扔、抱……），动作和它的结果写在同一行动作或
      同一个 `（无声）` 镜里，写清谁对谁、对什么做、结果落在哪；这个动作需要的人都在这一镜。不要把动作的前半写成上一句的听者反应、
@@ -448,11 +484,13 @@ S1 会检查：每场 `source=` 的剧本细节短引文（≤30 字）要在附
 """
 
 
-def addendum(faithful: bool = False) -> str:
-    """The Opus addendum; ``faithful`` (a ROAN customer script) swaps the effect-over-fidelity paragraph."""
+def addendum(faithful: bool = False, target: Any = None) -> str:
+    """The Opus addendum for an episode of ``target`` seconds (EPISODE_90S_V1: item 2 is derived from the target);
+    ``faithful`` (a ROAN customer script) swaps the effect-over-fidelity paragraph."""
+    text = OPUS_ADDENDUM.replace("{density}", density_paragraph(target))
     if not faithful:
-        return OPUS_ADDENDUM
-    head, _, rest = OPUS_ADDENDUM.partition("\n1. **动作单独成行**")
+        return text
+    head, _, rest = text.partition("\n1. **动作单独成行**")
     first = head.split("\n", 1)[0]
     return first + "\n" + FAITHFUL_PARAGRAPH + "\n1. **动作单独成行**" + rest
 
@@ -469,7 +507,7 @@ def episode_aspect(ep: str) -> str:
         return "9:16"
 
 
-def system_prompt(engine: Path, aspect: str = "9:16", *, faithful: bool = False) -> str:
+def system_prompt(engine: Path, aspect: str = "9:16", *, faithful: bool = False, target: Any = None) -> str:
     """Engine writer guidance, extracted from the engine's own files at call time (so it follows engine updates).
     ``aspect`` 16:9 (owner 2026-12-02): the landscape craft branch (docs/knowledge/LANDSCAPE_16x9_CRAFT_V1.md) is
     added and the series is named a landscape drama; a portrait prompt is unchanged."""
@@ -495,7 +533,7 @@ def system_prompt(engine: Path, aspect: str = "9:16", *, faithful: bool = False)
         "=============== 样例：tools/tests/fixtures/screenplay_e25/（只学格式，不抄内容） ===============\n"
         + "\n".join(f"--- {n} ---\n{_read(fx / n).strip()}" for n in
                     ("SERIES_CARD.yaml", "E25_OUTLINE.md", "E25_SCREENPLAY.md", "E25_CAST_PROPS.yaml")),
-        addendum(faithful).replace("{moods}", " / ".join(mood_ids(engine)) or "tension").replace("{{", "{").replace("}}", "}"),
+        addendum(faithful, target).replace("{moods}", " / ".join(mood_ids(engine)) or "tension").replace("{{", "{").replace("}}", "}"),
     ]
     if aspect == "16:9":
         parts[0] = parts[0].replace("一部竖屏真人短剧", "一部横屏（16:9）真人短剧")
@@ -1079,13 +1117,17 @@ def load_state(runtime: Path, ep: str) -> dict[str, Any]:
 
 def save_state(runtime: Path, ep: str, state: dict[str, Any]) -> None:
     state["updated_at"] = _now()
-    rows = [state.get("write"), state.get("revise"), *(state.get("revisions") or [])]
+    rows = [state.get("write"), state.get("precheck"), state.get("revise"), *(state.get("revisions") or [])]
     spent = sum(float((r or {}).get("credits") or 0) for r in rows if isinstance(r, dict))
     state["credits_total"] = round(spent, 4)
     _write_json(state_path(runtime, ep), state)
 
 
 def fallback(runtime: Path, ep: str, state: dict[str, Any], step: str, reason: str) -> dict[str, Any]:
+    return _fallback(runtime, ep, state, step, reason)
+
+
+def _fallback(runtime: Path, ep: str, state: dict[str, Any], step: str, reason: str) -> dict[str, Any]:
     row = dict(state.get(step) or {})
     row.update(status="FALLBACK", reason=reason[:400], finished_at=_now())
     state[step] = row
@@ -1199,7 +1241,8 @@ def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None 
     chapters = chapters or default_chapters(runtime, dispatch, ep)
     ap = _planner()
     faithful = bool(ap is not None and ap.fidelity_mode(runtime) == ap.SCRIPT_FAITHFUL)
-    system = system_prompt(engine, aspect="16:9" if episode_aspect(ep) == "16:9" else "9:16", faithful=faithful)
+    system = system_prompt(engine, aspect="16:9" if episode_aspect(ep) == "16:9" else "9:16", faithful=faithful,
+                           target=episode_target_seconds(runtime, ep))
     user, info = user_prompt(engine, runtime, ep, chapters)
     if not info["chapters"]:
         return fallback(runtime, ep, state, "write", f"SOURCE_CHAPTERS_NOT_FOUND:{chapters}")
@@ -1294,11 +1337,154 @@ def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None 
                 state["write"]["plan_deviation"] = dev[:200]
             except OSError:
                 pass
+    state["write"].update(files=written)
+    save_state(runtime, ep, state)
+    # FIRST_DRAFT_PRECHECK_V1: the S1 hard checks on the draft now, while the prefix is cached; one targeted fix
+    # (the write stays RUNNING meanwhile, so the caller never compiles a draft that is about to change)
+    pre = first_draft_precheck(ep, engine=engine, runtime=runtime, post=post, sleep=sleep)
+    state = load_state(runtime, ep)
+    state["write"]["precheck"] = pre
     state["write"].update(status="OK", files=written, finished_at=_now())
     state.pop("fallback", None)
     save_state(runtime, ep, state)
     status_note(runtime, f"{ep} 写手 {MODEL} 写稿完成（{cost:.1f} 积分，{len(written)} 个文件）")
     return {**state["write"], "exit": EXIT_OK}
+
+
+# ------------------------------------------------------------------------------------------------ FIRST_DRAFT_PRECHECK_V1
+#: 焚骨宴 E08/E09 (2026-12-10): 3-5 writer revise rounds per episode (~9-28 cr each), mostly on hard S1 structure
+#: fails S1 finds one gate at a time -- an undeclared / unregistered character, ANTAGONIST_GROUPS_UNDECLARED, an
+#: entry state naming a character not in the shot, continuity ENTRANCE_UNSHOWN / PROP_NAMED_NOT_STAGED, the size
+#: caps.  The same deterministic checks run on the draft as soon as the write returns (free, offline: the S1
+#: compiler, the character entity contract, the script structure gate, the size caps and the cut estimate), and
+#: what fails goes back as ONE targeted fix in the same cached session before S1 runs.  Never blocks, never a
+#: Codex fallback; any error skips it (S1 checks as before).  NALU_WRITER_PRECHECK=off switches it off.
+PRECHECK_STRUCTURE_SKIP = ("EN_TWIN", "SCHEMA", "LEXICON", "MODERN_LEXICON", "NAME_VARIANT", "SOURCE_")
+
+
+def _engine_on_path(engine: Path) -> None:
+    for path in (str(Path(engine)), str(HERE)):
+        if path not in sys.path:
+            sys.path.insert(0, path)
+
+
+def precheck_report(texts: dict[str, str], ep: str, *, engine: Path, runtime: Path | None = None,
+                    brief: dict[str, Any] | None = None, target: Any = None) -> dict[str, Any]:
+    """The S1 hard checks on draft texts ({file name: text}); {findings, blockers, shots, seconds, estimate,
+    target, error}.  Pure apart from reading the runtime's brief / config for the unit model.  Never raises."""
+    out: dict[str, Any] = {"findings": [], "blockers": [], "error": ""}
+    try:
+        _engine_on_path(engine)
+        import screenplay_compile as sc  # noqa: PLC0415
+        names = [n.format(ep=ep) for n in FILES]
+        card, outline, screenplay, cast = (texts.get(n) or "" for n in names)
+        compiled = sc.compile_screenplay(sc.parse(screenplay), sc.read_light_yaml(cast) or {},
+                                         sc.read_light_yaml(card) or {}, sc.yaml_blocks_in_markdown(outline) or {},
+                                         episode=ep, brief=brief, en_fallback=True)
+        report = compiled.get("report") or {}
+        contract = compiled.get("contract")
+        blockers: list[str] = [f"SCRIPT_INTEGRITY_FAIL:COMPILE:{e}" for e in (report.get("errors") or [])][:12]
+        out.update(shots=report.get("shots"), seconds=report.get("seconds"),
+                   action_share=report.get("action_share"), warnings=(report.get("warnings") or [])[:30])
+        if isinstance(contract, dict):
+            from tools.character_entity_contract import validate_character_entity_contract  # noqa: PLC0415
+            from tools import script_structure_contract_gate as gate  # noqa: PLC0415
+            entity = validate_character_entity_contract(contract)
+            blockers += [f"CHARACTER_ENTITY_CONTRACT_FAIL:{f}" for f in (entity.get("failures") or [])][:12]
+            struct = gate.evaluate(contract, compiled.get("manifest"), None, schema=None, craft_profile="BILI_V1")
+            codes = [str(c) for c in struct.get("failures") or [] if not str(c).startswith(PRECHECK_STRUCTURE_SKIP)]
+            if codes:
+                blockers.append("SCRIPT_STRUCTURE_CONTRACT_FAIL:" + ",".join(codes)[:300])
+            blockers += [str(c) for c in report.get("craft_feedback") or [] if str(c).startswith("SCRIPT_CRAFT_REVISE")]
+            goal = _el.valid_target(target) or _el.valid_target((brief or {}).get("target_seconds")) \
+                or _el.default_target(runtime)
+            try:
+                from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+                unit_model = _hc.resolve_runtime(ep, contract=contract, craft_profile="BILI_V1",
+                                                 runtime_root=runtime) if runtime else ""
+            except Exception:  # noqa: BLE001 -- the LINE_UNIT estimate
+                unit_model = ""
+            est = sc.cut_runtime_estimate(contract.get("shots") or [], target=goal, target_declared=True,
+                                          language=str(contract.get("dialogue_language") or "zh"),
+                                          unit_model=unit_model)
+            out["estimate"] = est
+            out["contract"] = contract
+            if est.get("warning"):
+                blockers.append(str(est["warning"]))
+            out["target"] = goal
+            report = {**report, "runtime_estimate": {**(report.get("runtime_estimate") or {}), **est}}
+        out["report"] = report
+        out["blockers"] = blockers
+        dens = density_targets(out.get("target") or target)
+        try:
+            shots = int(report.get("shots") or 0) - int((report.get("action_share") or {}).get("beats") or 0) // 2
+            seconds = float(report.get("seconds") or 0)
+        except (TypeError, ValueError, AttributeError):
+            shots, seconds = 0, 0.0
+        over = shots > dens["shots_max"] or seconds > dens["nominal_seconds_max"] + 1e-9
+        out["over_caps"] = over
+        out["findings"] = blockers + (["SIZE_OVER_CAP"] if over else [])
+    except Exception as exc:  # noqa: BLE001 -- a pre-check never breaks the writer
+        out["error"] = f"{type(exc).__name__}:{str(exc)[:200]}"
+        out["findings"] = []
+    return out
+
+
+def precheck_feedback_text(pre: dict[str, Any], ep: str, engine: Path) -> str:
+    """The one targeted fix request of the pre-check (same shape as :func:`s1_feedback`, so the revision path and
+    :func:`feedback_demands` read it the same way)."""
+    report = pre.get("report") or {}
+    L = ["引擎自检（免费、离线；和 S1 同一套硬检查，刚在你的初稿上跑完）。下面每一条 S1 都会退回改稿、多付一轮；"
+         "现在就在这里一次改掉：", "", "S1 阻塞项："]
+    fixes = report.get("craft_feedback_fix") or {}
+    for b in pre.get("blockers") or []:
+        code = str(b)
+        fix = ""
+        if code.startswith("SCRIPT_CRAFT_REVISE:") and ":" in code[len("SCRIPT_CRAFT_REVISE:"):]:
+            fix = str(fixes.get(code.split(":")[1], ""))[:300]
+        elif code.startswith("RUNTIME_ESTIMATE_SHORT"):
+            fix = str((report.get("runtime_estimate") or {}).get("fix") or "")[:300]
+        L.append(f"- {code[:300]}" + (f"（fix: {fix}）" if fix else ""))
+    L += density_feedback(report, pre.get("target"))
+    est = pre.get("estimate") or {}
+    if est:
+        L.append(f"编译：{report.get('shots')} 镜 / {report.get('scenes')} 场；名义时长 {report.get('seconds')} s；"
+                 f"估算成片 {est.get('estimated_cut_seconds')} s（目标 {est.get('target_seconds')} s）")
+    recon = length_reconcile(engine, ep, report, {"cut_estimate_seconds": est.get("estimated_cut_seconds")},
+                             list(pre.get("blockers") or []), pre.get("target"),
+                             contract=pre.get("contract"))
+    if recon:
+        L = [_drop_contradicting_fix(x) for x in L] + recon
+    return "\n".join(L + [""] + revision_scope_rules(ep) + [""] + delivery_rules(ep)) + "\n"
+
+
+def precheck_on() -> bool:
+    return str(os.environ.get("NALU_WRITER_PRECHECK") or "").strip().lower() not in ("off", "0", "false", "no")
+
+
+def first_draft_precheck(ep: str, *, engine: Path, runtime: Path, post: Callable[..., dict[str, Any]] = http_post,
+                         sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
+    """FIRST_DRAFT_PRECHECK_V1 on the files just written: PASS, or ONE targeted fix (do_revise with the pre-check
+    feedback, recorded as ``state["precheck"]``).  Returns a short summary for the write row.  Never raises."""
+    if not precheck_on():
+        return {"status": "OFF"}
+    try:
+        scripts = scripts_dir(engine)
+        texts = {n.format(ep=ep): _read(scripts / n.format(ep=ep)) for n in FILES}
+        brief = _read_json(Path(runtime) / "briefs" / f"{ep}_PRODUCTION_BRIEF.json") or None
+        pre = precheck_report(texts, ep, engine=engine, runtime=runtime, brief=brief,
+                              target=episode_target_seconds(runtime, ep))
+        summary = {"findings": list(pre.get("findings") or [])[:20], "error": pre.get("error") or ""}
+        if pre.get("error") or not pre.get("findings"):
+            return {"status": "ERROR" if pre.get("error") else "PASS", **summary}
+        d = writer_dir(runtime, ep)
+        feedback = precheck_feedback_text(pre, ep, engine)
+        res = do_revise(ep, engine=engine, runtime=runtime, post=post, sleep=sleep, precheck_feedback=feedback)
+        return {"status": "FIXED" if res.get("status") == "OK" else str(res.get("status") or "SKIPPED"),
+                "credits": res.get("credits"), "reason": res.get("reason"), **summary,
+                "feedback": str(d / "precheck_feedback.txt")}
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:200]}"}
 
 
 def _brief_target(runtime: Path, ep: str) -> Any:
@@ -1348,7 +1534,7 @@ def s1_feedback(engine: Path, runtime: Path, ep: str) -> str:
         s1_est = (det.get("script_length") or {}).get("cut_estimate_seconds") \
             if isinstance(det.get("script_length"), dict) else None
         L.append(f"编译：{rep.get('shots')} 镜 / {rep.get('scenes')} 场；名义时长 {rep.get('seconds')} s；"
-                 f"估算成片 {rt.get('estimated_cut_seconds')} s（目标 {rt.get('target_seconds') or 110} s）"
+                 f"估算成片 {rt.get('estimated_cut_seconds')} s（目标 {rt.get('target_seconds') or _brief_target(runtime, ep)} s）"
                  + (f"；S1 按本线出片方式估算成片 {s1_est:g} s（以这个为准）"
                     if isinstance(s1_est, (int, float)) and s1_est != rt.get("estimated_cut_seconds") else ""))
         if rep.get("errors"):
@@ -1465,12 +1651,14 @@ def revision_scope_rules(ep: str) -> list[str]:
             "  · 删场、并场、改场号 = 输出完整剧本（不写 SCENES_PATCH）。"]
 
 
-def _short_lines(engine: Path, ep: str, limit: int = 8) -> tuple[list[str], float, int]:
+def _short_lines(engine: Path, ep: str, limit: int = 8, contract: dict[str, Any] | None = None
+                 ) -> tuple[list[str], float, int]:
     """The shortest spoken lines of the compiled contract (S7 keeps under 3 s of them), their mean cut seconds and
     the number of dialogue shots.  ([], 0, 0) when there is no contract.  Never raises."""
     try:
         import screenplay_compile as sc  # noqa: PLC0415
-        contract = _read_json(scripts_dir(engine) / f"{ep}_GENERATION_CONTRACT_v1.json")
+        if not isinstance(contract, dict):
+            contract = _read_json(scripts_dir(engine) / f"{ep}_GENERATION_CONTRACT_v1.json")
         lang = str(contract.get("dialogue_language") or "zh")
         rows = []
         for shot in contract.get("shots") or []:
@@ -1488,7 +1676,7 @@ def _short_lines(engine: Path, ep: str, limit: int = 8) -> tuple[list[str], floa
 
 
 def length_reconcile(engine: Path, ep: str, rep: dict[str, Any], length: dict[str, Any], blockers: list[str],
-                     target: Any) -> list[str] | None:
+                     target: Any, contract: dict[str, Any] | None = None) -> list[str] | None:
     """LENGTH_RECONCILE_V1 (焚骨宴 E08, 2026-12-10): the same request said RUNTIME_ESTIMATE_SHORT "deepen the scenes,
     more exchanges" (cut 86-90 s < 104.5 s) AND "cut beats" (32 > 28 shots, 127 > 125 s nominal).  Both measures are
     right: every shot is charged its >= 4 s unit in the nominal sum, but the lines averaged ~10 characters (~2.5 s
@@ -1513,7 +1701,7 @@ def length_reconcile(engine: Path, ep: str, rep: dict[str, Any], length: dict[st
     est = float(est if est is not None else (rt.get("estimated_cut_seconds") or 0))
     floor = round(dens["target_seconds"] * 0.95, 1)
     deficit = max(0.0, round(floor - est, 1))
-    lines, mean, n = _short_lines(engine, ep)
+    lines, mean, n = _short_lines(engine, ep, contract=contract)
     out = [f"时长：统一改法（代替上面 RUNTIME_ESTIMATE_SHORT「加来回」和「删节拍」两条的 fix，两条不矛盾，只有这一种改法）："
            f"估算成片 {est:g} 秒，低于 {floor:g} 秒，还差约 {deficit:g} 秒；但镜数 {shots}/{dens['shots_max']}、名义 "
            f"{seconds:g}/{dens['nominal_seconds_max']:g} 秒已到上限，所以不能加镜，也不能删台词内容。"]
@@ -1603,33 +1791,49 @@ def unchanged_reask(demands: list[str], ep: str) -> str:
 
 
 def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = None,
-              post: Callable[..., dict[str, Any]] = http_post, sleep: Callable[[float], None] = time.sleep
-              ) -> dict[str, Any]:
+              post: Callable[..., dict[str, Any]] = http_post, sleep: Callable[[float], None] = time.sleep,
+              precheck_feedback: str | None = None) -> dict[str, Any]:
+    """One Opus revision on the cached prefix.  ``precheck_feedback`` (FIRST_DRAFT_PRECHECK_V1): the one targeted
+    fix right after the write, from the engine's own free S1 hard checks -- recorded under ``state["precheck"]``,
+    never an S1 round, never a Codex fallback (any failure keeps the draft as written and S1 runs as usual)."""
     eng, rt = roots()
     engine, runtime = Path(engine or eng), Path(runtime or rt)
     state = load_state(runtime, ep)
-    prior = state.get("revise") or {}
-    if prior.get("status") == "FALLBACK" and not prior.get("_reported"):
-        return {**prior, "exit": EXIT_FALLBACK}  # this round is Codex's; the next round tries Opus again
-    if prior.get("status") in ("OK", "FALLBACK"):  # a new S1 round: Opus revises again, up to max_revisions
-        if next_revision_round(state, force=True):
-            return {"status": "FALLBACK", "reason": "OPUS_REVISION_CAP", "exit": EXIT_FALLBACK}
+    pre = precheck_feedback is not None
+    slot = "precheck" if pre else "revise"
+    if not pre:
+        prior = state.get("revise") or {}
+        if prior.get("status") == "FALLBACK" and not prior.get("_reported"):
+            return {**prior, "exit": EXIT_FALLBACK}  # this round is Codex's; the next round tries Opus again
+        if prior.get("status") in ("OK", "FALLBACK"):  # a new S1 round: Opus revises again, up to max_revisions
+            if next_revision_round(state, force=True):
+                return {"status": "FALLBACK", "reason": "OPUS_REVISION_CAP", "exit": EXIT_FALLBACK}
     write = state.get("write") or {}
     d = writer_dir(runtime, ep)
     req = _read_json(d / "request.json")
     prev_text = current_files_text(engine, ep) or _read(d / "write_response.txt")
-    n = revisions_used(state) + 1
+    n = 0 if pre else revisions_used(state) + 1
     tag = "" if n == 1 else str(n)
-    state["revise"] = {"status": "RUNNING", "pid": os.getpid(), "started_at": _now(), "round": n}
+    stem = "precheck" if pre else f"revise{tag}"
+    state[slot] = {"status": "RUNNING", "pid": os.getpid(), "started_at": _now(), "round": n}
     save_state(runtime, ep, state)
-    if write.get("status") != "OK" or not req or not prev_text:
-        return fallback(runtime, ep, state, "revise", "NO_OPUS_DRAFT")
+
+    def fallback(runtime: Path, ep: str, state: dict[str, Any], step: str, reason: str) -> dict[str, Any]:
+        if not pre:
+            return _fallback(runtime, ep, state, step, reason)
+        # the pre-check fix failed: the draft stands as written, S1 checks it as before (no Codex hand-over)
+        state[slot].update(status="SKIPPED", reason=reason[:400], finished_at=_now())
+        save_state(runtime, ep, state)
+        status_note(runtime, f"{ep} 写手初稿自检改稿未完成（{reason[:120]}），按原稿交 S1")
+        return {**state[slot], "exit": EXIT_OK}
+    if write.get("status") != ("RUNNING" if pre else "OK") or not req or not prev_text:
+        return fallback(runtime, ep, state, slot, "NO_OPUS_DRAFT")
     if writer_model(runtime, ep) != MODEL:
-        return fallback(runtime, ep, state, "revise", "WRITER_MODEL_CODEX")
+        return fallback(runtime, ep, state, slot, "WRITER_MODEL_CODEX")
     key = api_key(engine, runtime)
     if not key:
-        return fallback(runtime, ep, state, "revise", "HOPSAPI_API_KEY_MISSING")
-    feedback = s1_feedback(engine, runtime, ep)
+        return fallback(runtime, ep, state, slot, "HOPSAPI_API_KEY_MISSING")
+    feedback = precheck_feedback if pre else s1_feedback(engine, runtime, ep)
     ttl, effort = str(req.get("ttl") or setting("cache_ttl")), str(setting("effort"))
     max_tokens = revise_max_tokens(prev_text)
     cap = float(setting("credit_cap", float))
@@ -1637,17 +1841,17 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
                                max_tokens, ttl)
     spent = float(state.get("credits_total") or 0)
     if spent + worst > cap:
-        hard = revise_hard_cap(cap, spent, worst)
+        hard = None if pre else revise_hard_cap(cap, spent, worst)
         if hard is None:
-            return fallback(runtime, ep, state, "revise", f"WRITER_BUDGET:{spent}+{worst}>{cap}")
+            return fallback(runtime, ep, state, slot, f"WRITER_BUDGET:{spent}+{worst}>{cap}")
         # LAST_REVISE_OVER_SOFT_CAP_V1: the targeted SCENES_PATCH on the cached prefix is far cheaper than a Codex
         # takeover that re-reads the whole contract; the whole round (continuations included) stays under ``hard``
         cap = hard
-        state["revise"]["over_soft_cap"] = {"spent": round(spent, 2), "worst": worst, "hard_cap": hard}
+        state[slot]["over_soft_cap"] = {"spent": round(spent, 2), "worst": worst, "hard_cap": hard}
         save_state(runtime, ep, state)
         status_note(runtime, f"{ep} 写手第 {n} 次改稿超过软上限 {setting('credit_cap', float):g}（已用 {spent:.1f}，"
                              f"本次最多 {worst:.1f}），仍交给 Opus 做定向补丁（硬上限 {hard:g}），不转 Codex 重读全合同")
-    (d / f"revise{tag}_feedback.txt").write_text(feedback, encoding="utf-8")
+    (d / f"{stem}_feedback.txt").write_text(feedback, encoding="utf-8")
     scripts = scripts_dir(engine)
     names = [n.format(ep=ep) for n in FILES]
     t0 = time.time()
@@ -1687,8 +1891,8 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
                 if isinstance(v, (int, float)):
                     total["usage"][k] = total["usage"].get(k, 0) + v
             text = joined + response_text(data)
-            (d / f"revise{tag}{suffix}_response.txt").write_text(text, encoding="utf-8")
-            state["revise"].update(credits=total["credits"], usage=dict(total["usage"]),
+            (d / f"{stem}{suffix}_response.txt").write_text(text, encoding="utf-8")
+            state[slot].update(credits=total["credits"], usage=dict(total["usage"]),
                                    stop_reason=data.get("stop_reason"), elapsed_s=round(time.time() - t0, 1),
                                    effort=effort, max_tokens=max_tokens)
             if data.get("stop_reason") == "end_turn" and attempt == 1 and not joined and not text.strip():
@@ -1702,11 +1906,11 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
                 continue
             if data.get("stop_reason") == "end_turn":
                 if extra:
-                    state["revise"].setdefault("max_tokens_recovery", []).append({**extra, "recovered": True})
+                    state[slot].setdefault("max_tokens_recovery", []).append({**extra, "recovered": True})
                 return data, text
             if data.get("stop_reason") != "max_tokens" or attempt == 2:
                 if extra:
-                    state["revise"].setdefault("max_tokens_recovery", []).append({**extra, "recovered": False})
+                    state[slot].setdefault("max_tokens_recovery", []).append({**extra, "recovered": False})
                 return None, f"STOP_REASON:{data.get('stop_reason')}"
             if _FILE_HEAD.search(text):
                 # the answer was being written: continue it (same cap, same cached prefix)
@@ -1725,41 +1929,41 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
 
     data, text = ask(feedback, "")
     if data is None:
-        return fallback(runtime, ep, state, "revise", text)
+        return fallback(runtime, ep, state, slot, text)
     files = split_files(text)
     if salvage_headerless_screenplay(text, files, ep):
-        state["revise"]["header_salvaged"] = True
+        state[slot]["header_salvaged"] = True
         status_note(runtime, f"{ep} 写手改稿的剧本补丁漏了 === FILE === 头，已按剧本收下（HEADERLESS_PATCH_V1，不再重问）")
     errors = validate(files, ep, partial=True)
     if errors:
-        return fallback(runtime, ep, state, "revise", "MALFORMED:" + ";".join(errors[:6]))
+        return fallback(runtime, ep, state, slot, "MALFORMED:" + ";".join(errors[:6]))
     current = {n: _read(scripts / n) for n in names}
     sp_text = files.get(names[2])
     demands = feedback_demands(feedback)
-    if not (sp_text or "").strip() and demands:
+    if not (sp_text or "").strip() and demands and not pre:
         # E05 2026-12-06: a revision returned the outline + cast file only, the screenplay UNCHANGED, while S1 asked
         # for script changes -- the round (13.23 cr) was used up for nothing.  Asked once more, in the same
         # conversation, naming what must change; a second UNCHANGED answer is not an Opus round (Codex revises)
-        state["revise"]["unchanged_reask"] = {"demands": demands[:12]}
+        state[slot]["unchanged_reask"] = {"demands": demands[:12]}
         reask = unchanged_reask(demands, ep)
-        (d / f"revise{tag}_reask_feedback.txt").write_text(reask, encoding="utf-8")
+        (d / f"{stem}_reask_feedback.txt").write_text(reask, encoding="utf-8")
         data2, text2 = ask(feedback, "_reask", history=[{"role": "assistant", "content": text.rstrip() or "（空）"},
                                                          {"role": "user", "content": reask}])
         if data2 is None:
-            return fallback(runtime, ep, state, "revise", text2)
+            return fallback(runtime, ep, state, slot, text2)
         files2 = split_files(text2)
         salvage_headerless_screenplay(text2, files2, ep)
         errors = validate(files2, ep, partial=True)
         if errors:
-            return fallback(runtime, ep, state, "revise", "MALFORMED_AFTER_UNCHANGED_REASK:" + ";".join(errors[:6]))
+            return fallback(runtime, ep, state, slot, "MALFORMED_AFTER_UNCHANGED_REASK:" + ";".join(errors[:6]))
         files = {**files, **{k: v for k, v in files2.items() if (v or "").strip()}}
         sp_text = files.get(names[2])
         data = data2
         # still unchanged: the other files are written, but the round does not count against max_revisions (the
         # next S1 round asks Opus again; S1's own round cap bounds it)
-        state["revise"]["unchanged_reask"]["result"] = "CHANGED" if (sp_text or "").strip() else "STILL_UNCHANGED"
+        state[slot]["unchanged_reask"]["result"] = "CHANGED" if (sp_text or "").strip() else "STILL_UNCHANGED"
         if not (sp_text or "").strip():
-            state["revise"]["counts_as_round"] = False
+            state[slot]["counts_as_round"] = False
     after = {n: (files.get(n) if (files.get(n) or "").strip() else current[n]) for n in names}
     delivery = "UNCHANGED"
     if (sp_text or "").strip():
@@ -1768,38 +1972,40 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
             merged, patched, splice_errors = splice_screenplay(
                 current[names[2]], sp_text, ep=ep, cast_props=after[names[3]], series_card=after[names[0]],
                 outline=after[names[1]])
-            state["revise"].update(patched_scenes=patched,
+            state[slot].update(patched_scenes=patched,
                                    patch_output_tokens=int((data.get("usage") or {}).get("output_tokens") or 0))
             if not splice_errors:
                 files[names[2]] = merged
                 delivery = "SCENES_PATCH"
+            elif pre:
+                return fallback(runtime, ep, state, slot, "SPLICE_FAILED:" + ";".join(splice_errors[:3]))
             else:
                 # the patch does not splice cleanly: ask once more for the whole screenplay (same cached prefix)
-                state["revise"]["splice_errors"] = splice_errors[:8]
+                state[slot]["splice_errors"] = splice_errors[:8]
                 retry_feedback = (feedback.rsplit("\n\n" + delivery_rules(ep)[0], 1)[0] + "\n\n"
                                   + f"（上一版的场次补丁拼不进原稿：{'；'.join(splice_errors[:4])}）\n"
                                   + "\n".join(delivery_rules(ep, full=True)) + "\n")
-                (d / f"revise{tag}_full_feedback.txt").write_text(retry_feedback, encoding="utf-8")
+                (d / f"{stem}_full_feedback.txt").write_text(retry_feedback, encoding="utf-8")
                 spent = float(state.get("credits_total") or 0) + total["credits"]
                 worst = worst_case_credits(estimate_tokens(prev_text + retry_feedback),
                                            estimate_tokens(req["system"] + req["user"]), max_tokens, ttl)
                 if spent + worst > cap:
-                    return fallback(runtime, ep, state, "revise",
+                    return fallback(runtime, ep, state, slot,
                                     f"SPLICE_FAILED:{splice_errors[0]};WRITER_BUDGET:{spent}+{worst}>{cap}")
                 data, text = ask(retry_feedback, "_full")
                 if data is None:
-                    return fallback(runtime, ep, state, "revise", text)
+                    return fallback(runtime, ep, state, slot, text)
                 files = split_files(text)
                 salvage_headerless_screenplay(text, files, ep)
                 errors = validate(files, ep, partial=True)
                 full_sp = files.get(names[2]) or ""
                 if errors or not full_sp.strip() or is_scene_patch(current[names[2]], full_sp):
-                    return fallback(runtime, ep, state, "revise", "MALFORMED_AFTER_SPLICE_RETRY:"
+                    return fallback(runtime, ep, state, slot, "MALFORMED_AFTER_SPLICE_RETRY:"
                                     + ";".join((errors or ["SCREENPLAY_NOT_FULL"])[:6]))
                 delivery = "FULL_AFTER_SPLICE_FAILED"
         if len(sc_scenes(files[names[2]])) < 1:
-            return fallback(runtime, ep, state, "revise", "MALFORMED:SCREENPLAY_AFTER_SPLICE")
-    state["revise"]["screenplay_delivery"] = delivery
+            return fallback(runtime, ep, state, slot, "MALFORMED:SCREENPLAY_AFTER_SPLICE")
+    state[slot]["screenplay_delivery"] = delivery
     written = []
     for name in names:
         body_text = files.get(name)
@@ -1815,18 +2021,22 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
             if fixed:
                 status_note(runtime, f"{ep} 写手改稿 {name} 的 ``` 代码块没有收尾，已自动补上（FENCE_REPAIR_V1）")
         if old:
-            keep = target.with_name(target.name + f".pre_opus_revise{tag}")
+            keep = target.with_name(target.name + (".pre_opus_precheck" if pre else f".pre_opus_revise{tag}"))
             if not keep.exists():
                 keep.write_text(old, encoding="utf-8")
         target.write_text(body_text, encoding="utf-8")
         written.append(str(target))
-    state["revise"].update(status="OK", files=written, finished_at=_now())
+    state[slot].update(status="OK", files=written, finished_at=_now())
     save_state(runtime, ep, state)
+    if pre:
+        status_note(runtime, f"{ep} 写手初稿自检：S1 硬检查问题已在同一会话改掉（{total['credits']:.1f} 积分，剧本 {delivery}），"
+                             "不占 S1 改稿轮")
+        return {**state[slot], "exit": EXIT_OK}
     left = 0 if revision_cap_reached(state) else max(1, int(setting("max_revisions", int)) - n)
     status_note(runtime, f"{ep} 写手 {MODEL} 第 {n} 次改稿完成（{total['credits']:.1f} 积分，{len(written)} 个文件，"
                          f"剧本 {delivery}；"
                          + (f"还可改 {left} 次）" if left else "之后的改稿轮由 Codex 做）"))
-    return {**state["revise"], "exit": EXIT_OK}
+    return {**state[slot], "exit": EXIT_OK}
 
 
 def sc_scenes(text: str) -> list[Any]:

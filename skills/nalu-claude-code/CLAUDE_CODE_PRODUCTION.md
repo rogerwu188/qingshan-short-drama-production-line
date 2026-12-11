@@ -96,7 +96,7 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
    开工提示里的「NALU 成片标准 v1」一节（线主 2026-11-17）是写作自查清单：写四层和 prompt_spec 时逐条对照，爽点镜/反应镜填 `prompt_spec.beat_role`；
    要看某条全文用 `rg -n -A8 '^### <条目号>' lines/nalu/standards/NALU_CRAFT_STANDARD_v1.md`，不整份读。只评分、不拦片。
 2. `workflow/claude_writer_agent/scripts/<EP>_NARRATIVE_CANONICAL_v1.md`：只写事实、可表演的动作和**逐字台词**（「逐字」指正典是成片台词的唯一定稿，下游各层一字不差照正典用；**不是照抄原著**：台词要改成角色自己会说出口的话，与原著章节连续 8 个字以上相同会被 S1 台词门 `DIALOGUE_REGISTER_V1` 拦下，被拦就改台词后重跑 S1，这不是合同冲突，不必停下等裁定），按
-   `## <EP>-S01｜<LOC-ID>｜<时间>｜线A` 分场；不写机位、灯光、资产。一集 4–6 场、约 26–32 个镜头、镜头合计约 115–120 秒（S7 剪掉 H3 头尾多出的话后成片约 110 秒、约 1 分 50 秒，含片头片尾；线主 2026-10-27：每集约 2 分钟、留广告位，不超过 1 分 55 秒；2026-10-29 实验集 E08 剪裁吃掉 27 s）——靠多写剧情事件拉长（第 5 条：按事件取材，不按章节），不靠拉长单个镜头或多写对白（对白镜仍 4–5 秒）；台词决定时长（中文每 4 个汉字约 1 秒；
+   `## <EP>-S01｜<LOC-ID>｜<时间>｜线A` 分场；不写机位、灯光、资产。一集 3–4 场、约 18–23 个镜头、镜头合计不超过约 102 秒（S7 剪掉 H3 头尾多出的话后成片约 90 秒、约 1 分 30 秒，含片头片尾；线主 2026-12-11：「每一集时长调整为1分半，可以让opus写手适当加快剧情节奏」，此前为 110 秒；简报写了别的 `target_seconds`（ROAN 订单、线主指定）时，这些数字按简报时长同比例换算，见 `lines/nalu/runtime/tools/episode_length.py`）——靠多写剧情事件拉长（第 5 条：按事件取材，不按章节），不靠拉长单个镜头或多写对白（对白镜仍 4–5 秒）；台词决定时长（中文每 4 个汉字约 1 秒；
    英文约每秒 2.5 个词；日文约每秒 6 字；韩文约每秒 5 个音节）。**中文台词用常用字**（线主 2026-12-05，焚骨宴 E03：
    H3 把「被褥里」念成「被入离」、烧成「补子」「礼子」）：古装味靠说法和语气，不靠生僻字（被褥→被子 / 铺盖）；人名、称号不改。
    编译报告 `rare_chars` / 警告 `DIALOGUE_RARE_CHARS` 列出不在《通用规范汉字表》一级字表或字频前 3500 以内的字（`lines/nalu/runtime/tools/rare_chars.py`），
@@ -453,6 +453,7 @@ $P $T/record_paid_production_order.py --orders $NALU_RUNTIME_ROOT/runtime/SUPERV
   回滚：`NALU_IMAGE_PROVIDER=giggle` 或 `generation.image_provider: "giggle"`（gpt-image-2-pro，约 11 积分/张）。下文「约 11 积分」的关键帧价在 HopsAPI 下按 1.2 计。
 - **S5 关键帧**：先过整批提示词门：`$S/prompt_batch_prepare.sh <EP>` → 通读 `workflow/nalu/<EP>/preproduction/planned_video_prompts/*.txt`、`prompts/keyframes/*.txt`、`reports/<EP>_PROMPT_BATCH_DIGEST.json` →
   只读 digest 里 `review_needed_units` 列出的单元（提示词字节没变、上次已 PASS 的单元自动沿用原回执，不要再读、ANSWERS 里也不写它们；线主 2026-12-10），写 `reports/<EP>_PROMPT_BATCH_ANSWERS.json`（`{"schema":"nalu.prompt_batch_answers.v1","reviewer":"claude-code","review_method":"CLAUDE_STRUCTURED_PROMPT_REVIEW","reviewed_at":…,"units":{"<UNIT>":{"verdict":"PASS","cross_unit_continuity_checked":true,"observation":"…"}}}`）→ `$S/prompt_batch_finish.sh <EP>`（必须 register PASS）→ `paid_stage.sh <EP> S5 S5`。
+  关键帧构建自带免费的读脸预检（READABLE_FACE_PRECHECK_V1）：身份锁定人物的纯侧脸 / 背对镜头措辞改写为四分之三侧脸，侧身朝向 / 跪 / 伏 / 低头且无「脸：」行时补上 READABLE_FACES 行，其余记 `READABLE_FACE_PRECHECK:<task>:<人物>:<原因>` 建议（S5 details `readable_face_precheck`），从不拦截；OTS / 声明的背影不动。
   之后有 keyframe Q1、start_frame 审核。改了剧本：重跑构建器 → `run --until S2` → prepare/finish → S5。被拒关键帧：把 `keyframes/<shot>-keyframe-v1.png` 和 `keyframe_harvest/_raw/<shot>*` 移走再跑。
 - **S6 生成后 QA 的放行看 REJECT，不看边界门**（线主 2026-11-05；实验集化神 E02–E05）：`post_generation_qa_runner` 摘要里 `media_boundary_acceptance` 常为 FAIL（相邻镜头视觉决策缺失、`TRIMMED_TAIL_CONTAINS_ACTIVE_AUDIO`、对白窗口），
   它只记录，不决定放行；残留音频与对白窗口由 S7 `performance_cut` 处理。`PARTIAL_N_OF_M` 的原因是逐单元 REJECT：身份错/多人/明显定格等观众可见问题各受控重做一次（§5），
@@ -542,7 +543,7 @@ $P $T/record_supervisor_order.py --owner-id <owner_id，缺省 owner> --seq <下
 - 每条接受都要在 `NALU_STATUS.note` 里列一句（门禁 + 单元），编排代理会汇总给用户。记完同步更新 `.env` 与 `qingshan.json` 的 latest_order_seq。
 - 审核答案仍必须如实（看到穿帮就判 FAIL）；默认接受只改变「失败后停不停」，不改变「怎么判」。
 
-**剧本超长（S1 报 `SCRIPT_TOO_LONG:<写的秒数>s><上限>s`）**：不是代码缺口，也不记单——在任何付费阶段之前改写四层剧本：合并或删掉镜头（插入镜、重复反应镜、逐句拆开的旁白镜优先），保住剧情与关键台词，直到镜头 target_seconds 合计不超过上限（简报 target_seconds × 1.3；默认 110 → 143 s），再重跑 S1。改写免费；超长一集的视频、重做、配乐都按单元数翻倍（实地设备 …1324 E03：61 单元、231 s、860 积分）。
+**剧本超长（S1 报 `SCRIPT_TOO_LONG:<写的秒数>s><上限>s`）**：不是代码缺口，也不记单——在任何付费阶段之前改写四层剧本：合并或删掉镜头（插入镜、重复反应镜、逐句拆开的旁白镜优先），保住剧情与关键台词，直到镜头 target_seconds 合计不超过上限（简报 target_seconds × 1.3；默认 90 → 117 s），再重跑 S1。改写免费；超长一集的视频、重做、配乐都按单元数翻倍（实地设备 …1324 E03：61 单元、231 s、860 积分）。
 
 ## 6. 每轮结束的固定格式（编排代理只读这一行）
 本轮最后一行必须是：

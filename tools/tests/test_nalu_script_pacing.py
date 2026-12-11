@@ -534,7 +534,7 @@ class TextsTest(unittest.TestCase):
 
     def test_next_episode_brief_formats(self) -> None:
         import codex_production as cp
-        text = cp.NEXT_EPISODE_BRIEF.format(display=3, prev="p", ep="E02", nxt="E03", brief="b", done="d",
+        text = cp.NEXT_EPISODE_BRIEF.format(display=3, target="90", target_note="n", prev="p", ep="E02", nxt="E03", brief="b", done="d",
                                             status="s", skill="k", coverage_cmd="py x coverage")
         self.assertIn("py x coverage", text)
 

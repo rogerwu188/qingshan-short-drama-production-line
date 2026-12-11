@@ -166,6 +166,7 @@ class EscalationLoopTest(unittest.TestCase):
         self.assertEqual(self.frames, ["U1"])
 
     def test_still_burned_after_escalation_keeps_the_best_and_records_the_band(self):
+        os.environ[br.UNIT_CAP_ENV] = "9"   # the escalation ladder itself (BURN_RETRY_UNIT_CAP_V1 default: one retry)
         self.burned = {"U1-t1": 6, "U1-t2": 3, "U1-t3": 4, "U1-esc": 5}
         in_band = [{"y_centre": 0.82, "glyph_px_at_720": 52, "text": "别再琢磨了。"}]
         self.hits = {"U1-t2": in_band, "U1-esc": in_band}

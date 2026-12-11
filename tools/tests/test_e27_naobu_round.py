@@ -173,7 +173,7 @@ class RuntimeEstimateTest(unittest.TestCase):
         self.assertEqual(before["nominal_seconds"], 16.0)
         self.assertEqual(before["silent_units"], 3)
         self.assertTrue(before["warning"].startswith("RUNTIME_ESTIMATE_SHORT:"))
-        self.assertEqual(spc.cut_runtime_estimate([], target=None)["target_seconds"], 110.0)
+        self.assertEqual(spc.cut_runtime_estimate([], target=None)["target_seconds"], 90.0)  # EPISODE_90S_V1 default
 
     def test_compile_reports_the_post_fold_estimate_and_warns_short(self):
         out = compile_md(E27_S01, target=110)

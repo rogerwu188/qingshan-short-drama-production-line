@@ -62,7 +62,10 @@ def _e17_shots() -> list[dict]:
 
 class EnglishCutEstimate(unittest.TestCase):
     def test_e17_estimate_matches_the_measured_cut_and_warns(self):
+        # E17 was a 110 s episode (the default then; EPISODE_90S_V1 made the default 90 s)
         est = spc.cut_runtime_estimate(_e17_shots(), language="en")
+        self.assertEqual(est["target_seconds"], 90.0)
+        est = spc.cut_runtime_estimate(_e17_shots(), language="en", target=110, target_declared=False)
         self.assertAlmostEqual(est["estimated_cut_seconds"], E17_MEASURED_CUT, delta=2.5)
         self.assertTrue(est["warning"].startswith("RUNTIME_ESTIMATE_SHORT:"))   # 0.83 x 110 s
         self.assertFalse(est["target_declared"])
@@ -88,13 +91,15 @@ class S1RevisionUsesTheReleaseTarget(unittest.TestCase):
             if brief is not None:
                 (d / "briefs" / "E17_PRODUCTION_BRIEF.json").write_text(json.dumps(brief))
             ctx = SimpleNamespace(episode="E17", p=SimpleNamespace(contract=contract))
-            with mock.patch.object(npl, "RUNTIME", d), mock.patch.object(npl, "_camera_grammar_on", lambda _c: True):
+            # E17 ran under the 110 s default (EPISODE_90S_V1 made it 90 s); the behaviour under test is the default
+            with mock.patch.object(npl, "RUNTIME", d), mock.patch.object(npl, "_camera_grammar_on", lambda _c: True), \
+                    mock.patch.object(npl, "SCRIPT_DEFAULT_TARGET_SECONDS", 110.0):
                 return npl.script_length_check(ctx)
 
     def test_no_declared_target_still_gets_the_revision(self):
         out = self._check(None)
         self.assertFalse(out["target_declared"])
-        self.assertEqual(out["target_seconds"], npl.SCRIPT_DEFAULT_TARGET_SECONDS)
+        self.assertEqual(out["target_seconds"], 110.0)   # the (patched) engine default
         self.assertTrue(out["advisory"].startswith("RUNTIME_ESTIMATE_SHORT:"), out)
         self.assertNotIn("integrity_blocker", out)          # the hard short floor still needs a declared target
         with tempfile.TemporaryDirectory() as logs:

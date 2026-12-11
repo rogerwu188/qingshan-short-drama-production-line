@@ -119,7 +119,7 @@ CUT_SILENT_SECONDS = 3.0
 INTERACTION_SHOT_SECONDS = 3.0
 CUT_REACTION_SECONDS = 2.0
 CUT_MUSIC_SECONDS = 2.0
-RUNTIME_DEFAULT_TARGET_SECONDS = 110.0   # = nalu_pipeline.SCRIPT_DEFAULT_TARGET_SECONDS (line owner 2026-10-27)
+RUNTIME_DEFAULT_TARGET_SECONDS = 90.0    # = nalu_pipeline.SCRIPT_DEFAULT_TARGET_SECONDS (owner 2026-12-11, was 110)
 RUNTIME_WARN_RATIO = 0.95
 RUNTIME_HOLD_RATIO = 0.85                # = final_fix_round.RUNTIME_MIN_RATIO
 #: folding / merging stops while the post-fold cut estimate would drop below this x target (coordinator 11-25)
