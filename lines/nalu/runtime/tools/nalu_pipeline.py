@@ -6756,6 +6756,8 @@ def stage_s5(ctx: Ctx) -> StageResult:
         "manifest": str(p.keyframe_manifest),
         "task_count": len(tasks),
         "build_report": (read_json(p.keyframe_manifest_report, {}) or {}).get("status"),
+        # READABLE_FACE_PRECHECK_V1: face-hiding wording about identity-locked people, rewritten / advisory (free)
+        "readable_face_precheck": (read_json(p.keyframe_manifest_report, {}) or {}).get("readable_face_precheck") or [],
         "asset_library_used": str(library),
         "keyframe_dir": str(p.keyframes),
         "naming_contract": "{shot_id}-keyframe-v1.png (flat dir; build_video_unit_anchor_plan globs it)",
