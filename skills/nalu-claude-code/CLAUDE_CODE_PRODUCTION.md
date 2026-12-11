@@ -453,6 +453,7 @@ $P $T/record_paid_production_order.py --orders $NALU_RUNTIME_ROOT/runtime/SUPERV
   回滚：`NALU_IMAGE_PROVIDER=giggle` 或 `generation.image_provider: "giggle"`（gpt-image-2-pro，约 11 积分/张）。下文「约 11 积分」的关键帧价在 HopsAPI 下按 1.2 计。
 - **S5 关键帧**：先过整批提示词门：`$S/prompt_batch_prepare.sh <EP>` → 通读 `workflow/nalu/<EP>/preproduction/planned_video_prompts/*.txt`、`prompts/keyframes/*.txt`、`reports/<EP>_PROMPT_BATCH_DIGEST.json` →
   只读 digest 里 `review_needed_units` 列出的单元（提示词字节没变、上次已 PASS 的单元自动沿用原回执，不要再读、ANSWERS 里也不写它们；线主 2026-12-10），写 `reports/<EP>_PROMPT_BATCH_ANSWERS.json`（`{"schema":"nalu.prompt_batch_answers.v1","reviewer":"claude-code","review_method":"CLAUDE_STRUCTURED_PROMPT_REVIEW","reviewed_at":…,"units":{"<UNIT>":{"verdict":"PASS","cross_unit_continuity_checked":true,"observation":"…"}}}`）→ `$S/prompt_batch_finish.sh <EP>`（必须 register PASS）→ `paid_stage.sh <EP> S5 S5`。
+  关键帧构建自带免费的读脸预检（READABLE_FACE_PRECHECK_V1）：身份锁定人物的纯侧脸 / 背对镜头措辞改写为四分之三侧脸，侧身朝向 / 跪 / 伏 / 低头且无「脸：」行时补上 READABLE_FACES 行，其余记 `READABLE_FACE_PRECHECK:<task>:<人物>:<原因>` 建议（S5 details `readable_face_precheck`），从不拦截；OTS / 声明的背影不动。
   之后有 keyframe Q1、start_frame 审核。改了剧本：重跑构建器 → `run --until S2` → prepare/finish → S5。被拒关键帧：把 `keyframes/<shot>-keyframe-v1.png` 和 `keyframe_harvest/_raw/<shot>*` 移走再跑。
 - **S6 生成后 QA 的放行看 REJECT，不看边界门**（线主 2026-11-05；实验集化神 E02–E05）：`post_generation_qa_runner` 摘要里 `media_boundary_acceptance` 常为 FAIL（相邻镜头视觉决策缺失、`TRIMMED_TAIL_CONTAINS_ACTIVE_AUDIO`、对白窗口），
   它只记录，不决定放行；残留音频与对白窗口由 S7 `performance_cut` 处理。`PARTIAL_N_OF_M` 的原因是逐单元 REJECT：身份错/多人/明显定格等观众可见问题各受控重做一次（§5），

@@ -1102,12 +1102,142 @@ def readable_faces_line(spec: dict[str, Any], blocking: dict[str, Any]) -> str:
         if not cid or shot_keeps_face_hidden(spec, cid) or _TURNED_FACE.search(vis.get(cid, "")):
             continue
         names.append(str(row.get("character") or cid))
+    return readable_faces_text(names)
+
+
+def readable_faces_text(names: list[str]) -> str:
+    """The READABLE_FACES_V1 line for ``names`` ("" for none)."""
     if not names:
         return ""
     who = "、".join(names)
     return (f"脸：{who}的脸朝向镜头（正面或四分之三侧面），眉眼、鼻梁和下颌清楚可辨，不是纯侧脸、后脑或低头遮住的脸；"
             f"身体照入画状态侧转、跪或伏地，只是头和脸转向镜头（faces readable: frontal or three-quarter toward the "
             f"camera, never a pure profile or a bowed, hidden face; the body keeps its entry pose）。")
+
+
+#: READABLE_FACE_PRECHECK_V1 (焚骨宴 E09 S5, 2026-12-11): free, deterministic text check of a keyframe request before
+#: the paid image call.  Wording that turns an identity-locked person's face away (pure profile, back to camera, a
+#: bowed hidden face) is rewritten into a readable three-quarter face (the READABLE_FACES_V1 framing); wording with no
+#: safe rewrite is an advisory.  (pattern, replacement | None, reason).  Negated mentions (不是纯侧脸 / never a pure
+#: profile) are the engine's own guard text and never match.
+_FACE_HIDING = (
+    (re.compile(r"纯侧脸|纯侧面|正侧面"), "四分之三侧脸", "PURE_PROFILE"),
+    (re.compile(r"(?<!四分之三)(?<!两)侧脸(?![颊庞])"), "四分之三侧脸", "PROFILE"),
+    (re.compile(r"背对镜头|背向镜头|背朝镜头"), "半侧身、脸四分之三转向镜头", "BACK_TO_CAMERA"),
+    (re.compile(r"低头(?:看不见脸|看不清脸|遮住脸|不露脸)"), "微微低头、脸仍清楚可见", "BOWED_HIDDEN_FACE"),
+    (re.compile(r"\bin (?:pure )?profile\b", re.I), "in three-quarter view toward the camera", "PURE_PROFILE"),
+    (re.compile(r"\b(?:pure profile|profile only|profile view)\b", re.I), "three-quarter view toward the camera",
+     "PURE_PROFILE"),
+    (re.compile(r"\b(?:with (?:his|her|their) back to (?:the )?camera|back to (?:the )?camera)\b", re.I),
+     "turned three-quarter toward the camera", "BACK_TO_CAMERA"),
+    (re.compile(r"遮住(?:了)?(?:脸|面部)|遮脸|看不见脸|看不清脸|不露脸|剪影|背影|后脑|"
+                r"\b(?:face hidden|hidden face|silhouette|from behind)\b", re.I), None, "FACE_HIDDEN"),
+)
+#: a body pose that turns the face away from a fixed camera (焚骨宴 E09: 侧身朝向对方 / 跪 / 伏 / 低头 came back as pure
+#: profiles and bowed heads) -- not rewritten (the entry pose stays); the person gets the READABLE_FACES_V1 line when
+#: the request has none for them
+_FACE_AWAY_POSE = re.compile(r"侧身朝向|侧身对着|跪|伏在|伏地|趴|低着头|低头|垂首|俯身|\b(?:kneel\w*|prone|bow\w*)\b", re.I)
+_NEGATION_BEFORE = re.compile(r"(?:不是|不要|不得|不能|不|没有|无|非|避免|禁止|never|not|no|nor|without)\s*\S{0,3}$",
+                              re.I)
+#: a negation earlier in the same comma-free span negates a list (「不是纯侧脸、后脑或低头遮住的脸」)
+_NEGATION_SPAN = re.compile(r"不是|不要|不得|不能|不会|没有|并非|而非|避免|禁止|\b(?:never|not|without)\b", re.I)
+
+
+def _negated(clause: str, at: int) -> bool:
+    if _NEGATION_BEFORE.search(clause[max(0, at - 8):at]):
+        return True
+    span = re.split(r"[，,：:]", clause[:at])[-1]
+    return bool(_NEGATION_SPAN.search(span))
+
+
+def identity_critical_characters(spec: dict[str, Any], blocking: dict[str, Any],
+                                 bindings: list[dict[str, Any]]) -> dict[str, str]:
+    """character_id -> name of every person whose identity this keyframe locks: an identity plate is sent for them
+    (role ``character`` binding -- the Q1 CHARACTER-IDENTITY-ADMISSION and H3's identity anchor) and the shot does
+    not hide the face on purpose (NOT_MEASURABLE / OUT_OF_FRAME / OTS / a declared PROFILE or BACK view: the
+    director's choice, never touched).  Same rule as :func:`readable_faces_line`.  Pure."""
+    bound = {str(r.get("entity_id") or "") for r in bindings or [] if r.get("role") == "character"}
+    vis = {str(r.get("character_id") or ""): str(r.get("face_visibility") or "") for r in spec.get("cast") or []}
+    names = {str(r.get("character_id") or ""): str(r.get("character") or r.get("character_id") or "")
+             for r in blocking.get("characters") or []}
+    out = {}
+    for cid in sorted(bound):
+        if not cid or shot_keeps_face_hidden(spec, cid) or _TURNED_FACE.search(vis.get(cid, "")):
+            continue
+        out[cid] = names.get(cid) or cid
+    return out
+
+
+def readable_face_precheck(prompt: str, spec: dict[str, Any], blocking: dict[str, Any],
+                           bindings: list[dict[str, Any]], task_key: str = "") -> tuple[str, list[dict[str, Any]]]:
+    """READABLE_FACE_PRECHECK_V1: the keyframe request with face-hiding wording about an identity-critical person
+    rewritten into a readable three-quarter face, plus one finding per hit ({character_id, reason, term, action
+    REWRITTEN | ADVISORY, advisory}).  A hit belongs to the person named last before it in the same clause (else the
+    first named after it); a clause about nobody, or about a person whose face the shot hides on purpose, is left
+    alone.  Never a gate, never a model call.  Pure."""
+    critical = identity_critical_characters(spec, blocking, bindings)
+    if not critical or not prompt:
+        return prompt, []
+    every = {str(r.get("character_id") or ""): str(r.get("character") or "") for r in blocking.get("characters") or []}
+    for row in bindings or []:
+        if row.get("role") == "character" and row.get("entity_id"):
+            every.setdefault(str(row["entity_id"]), str(row.get("entity_name") or ""))
+    tokens = [(cid, tok) for cid, name in every.items() for tok in {cid, name} if tok]
+    findings: list[dict[str, Any]] = []
+    posed: dict[str, str] = {}
+    out, pos = [], 0
+    for m_clause in list(re.finditer(r"[^；;。\n]+", prompt)):
+        start, end = m_clause.span()
+        clause = prompt[start:end]
+        out.append(prompt[pos:start])
+        pos = end
+        if clause.lstrip().startswith("脸："):     # READABLE_FACES_V1's own line
+            out.append(clause)
+            continue
+        mentions = sorted((m.start(), cid) for cid, tok in tokens for m in re.finditer(re.escape(tok), clause))
+        if not mentions:
+            out.append(clause)
+            continue
+        edits: list[tuple[int, int, str]] = []
+        for pattern, replacement, reason in _FACE_HIDING:
+            for m in pattern.finditer(clause):
+                if _negated(clause, m.start()):
+                    continue
+                if any(a < m.end() and m.start() < b for a, b, _ in edits):
+                    continue
+                before = [cid for at, cid in mentions if at < m.start()]
+                owner = before[-1] if before else mentions[0][1]
+                if owner not in critical:
+                    continue
+                action = "REWRITTEN" if replacement else "ADVISORY"
+                findings.append({"character_id": owner, "character": critical[owner], "reason": reason,
+                                 "term": m.group(0), "action": action,
+                                 "advisory": f"READABLE_FACE_PRECHECK:{task_key}:{owner}:{reason}:{m.group(0)}"})
+                if replacement:
+                    edits.append((m.start(), m.end(), replacement))
+                else:
+                    edits.append((m.start(), m.end(), m.group(0)))
+        for m in _FACE_AWAY_POSE.finditer(clause):
+            if _negated(clause, m.start()):
+                continue
+            before = [cid for at, cid in mentions if at < m.start()]
+            owner = before[-1] if before else mentions[0][1]
+            if owner in critical and owner not in posed:
+                posed[owner] = m.group(0)
+        for a, b, text in sorted(edits, reverse=True):
+            clause = clause[:a] + text + clause[b:]
+        out.append(clause)
+    out.append(prompt[pos:])
+    result = "".join(out)
+    covered = "".join(line for line in result.splitlines() if line.lstrip().startswith("脸："))
+    uncovered = [cid for cid in critical if cid in posed and critical[cid] not in covered]
+    if uncovered:
+        result = result.rstrip("\n") + "\n" + readable_faces_text([critical[c] for c in uncovered]) + "\n"
+        for cid in uncovered:
+            findings.append({"character_id": cid, "character": critical[cid], "reason": "FACE_AWAY_POSE",
+                             "term": posed[cid], "action": "READABLE_FACES_ADDED",
+                             "advisory": f"READABLE_FACE_PRECHECK:{task_key}:{cid}:FACE_AWAY_POSE:{posed[cid]}"})
+    return result, findings
 
 
 def ots_listener_lines(spec: dict[str, Any]) -> list[str]:
@@ -2222,6 +2352,8 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
         bindings, getattr(inputs, "provider_reference_exclusions", None), task_key=task_key)
     prompt = build_prompt(inputs, shot_id, bindings, character_ids, decision, dropped)
     prompt = apply_redo_revision(prompt, (getattr(inputs, "redo_revisions", None) or {}).get(shot_id))
+    # READABLE_FACE_PRECHECK_V1: free text check before the paid image call (rewrite or advisory, never a gate)
+    prompt, face_precheck = readable_face_precheck(prompt, spec, sp_task.get("blocking") or {}, bindings, task_key)
     anime = _render_style.is_anime(getattr(inputs, "render_style", None))
     identity_sequence, identity_transport, prompt = compile_labeled_flat_identity_transport(
         task_key, _pre.transmitted_bindings(bindings), prompt,
@@ -2393,6 +2525,8 @@ def compile_task(inputs: Inputs, decision: dict[str, Any], prompt_dir: Path,
     }
     if reference_exclusions:
         task["provider_reference_exclusions"] = reference_exclusions
+    if face_precheck:
+        task["readable_face_precheck"] = face_precheck
 
     def describe(row: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -3057,6 +3191,9 @@ def main(argv: list[str] | None = None) -> int:
         },
         "decision_table": decisions,
         "tasks_emitted": [task["task_key"] for task in selected],
+        # READABLE_FACE_PRECHECK_V1: rewritten / advisory face-hiding wording (never blocks)
+        "readable_face_precheck": [f"{row['advisory']}:{row['action']}" for task in selected
+                                   for row in task.get("readable_face_precheck") or []],
         "tasks_withheld_from_this_manifest": [
             task["task_key"] for task in all_tasks if task not in selected
         ],

@@ -317,6 +317,7 @@ class BurnRedoLoopTest(unittest.TestCase):
         return json.loads(P.final_fix_redo_path(self.ctx).read_text(encoding="utf-8"))["units"]
 
     def test_still_burned_retries_with_escalation_then_keeps_best(self):
+        os.environ[br.UNIT_CAP_ENV] = "9"   # the retry ladder itself (BURN_RETRY_UNIT_CAP_V1 default: one retry)
         self.burned = {"U1-take1": 6, "U1-take2": 2, "U1-take3": 4}
         rows = self.land("U1", "U1-take1")
         self.assertEqual((rows[0]["action"], rows[0]["retry"]), ("RETRY", 1))
@@ -378,6 +379,7 @@ class BurnRedoLoopTest(unittest.TestCase):
         self.assertEqual(self.land("U2", "U2-take1"), [], "the same take is measured once")
 
     def test_budget_shared_across_units_caps_the_retries(self):
+        os.environ[br.UNIT_CAP_ENV] = "9"   # the round budget itself (BURN_RETRY_UNIT_CAP_V1 default: one retry)
         os.environ["NALU_FINAL_FIX_BUDGET_CREDITS"] = "30"  # 30 - 16 planned = 14 left: one 8-credit retry
         self.redo({"U1": ["BURNED_TEXT"], "U3": ["BURNED_TEXT", "FACE_DRIFT"]})
         self.burned = {"U1-take1": 5, "U3-take1": 3}

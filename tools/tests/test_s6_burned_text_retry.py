@@ -373,7 +373,9 @@ class WaveLoopTest(unittest.TestCase):
                     self.assertIn(tag, said)
 
     def test_max_two_retries_then_best_take_kept_and_qa_flagged(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {br.ENV_MAX: "2"}):
+        # two S6 retries only with the per-unit cap raised explicitly (BURN_RETRY_UNIT_CAP_V1 default: one)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {br.ENV_MAX: "2",
+                                                                                br.UNIT_CAP_ENV: "2"}):
             burned = {"A1-take1": 5, "A1-take2": 2, "A1-take3": 4}
             with _Harness(Path(tmp), CHAIN, burned) as h:
                 h.run(passes=8)

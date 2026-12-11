@@ -169,7 +169,8 @@ class SameRenderWaveTest(unittest.TestCase):
         from tools.tests import test_s6_burned_text_retry as T
         CHAIN, _Harness = T.CHAIN, T._Harness
         pipeline = T.P  # the module object the harness patches (a full run may hold a re-imported copy)
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {br.ENV_MAX: "2"}):
+        # two retries only with the per-unit cap raised explicitly (BURN_RETRY_UNIT_CAP_V1 default: one)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {br.ENV_MAX: "2", br.UNIT_CAP_ENV: "2"}):
             with _Harness(Path(tmp), CHAIN, {"A1-same": 11}) as h:
                 body = h.provider.body
 
