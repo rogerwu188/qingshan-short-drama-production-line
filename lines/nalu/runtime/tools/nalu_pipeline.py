@@ -5643,6 +5643,12 @@ def stage_s4(ctx: Ctx) -> StageResult:
     elif voice_cast_step["exit_code"] != 0:
         res.status = BLOCKED
         res.blockers.append("VOICE_CAST_FAIL:" + str(voice_cast_step.get("stdout_tail") or "")[-300:])
+    if res.status == PASS and not getattr(ctx, "_s4_reference_recast_done", False):
+        recast = s4_reference_gender_recast(ctx, todo)
+        res.details["voice_reference_gender_recast"] = recast
+        if recast.get("applied"):
+            ctx._s4_reference_recast_done = True   # one recast pass per S4 run: never a loop
+            return stage_s4(ctx)
     if res.status == PASS:
         # owner 2026-12-07: the persona's acoustic words must agree with the locked reference (free, never blocks)
         ref_check = s4_persona_reference_check(ctx)
@@ -5651,6 +5657,99 @@ def stage_s4(ctx: Ctx) -> StageResult:
         # V.O. narration lines are spoken with the narrator's now-LOCKED voice reference
         s4_voice_over(ctx, res)
     return res
+
+
+REFERENCE_GENDER_RECAST_FILE = "voice_reference_gender_recast.json"
+
+
+def s4_reference_gender_recast(ctx: Ctx, generated: list[dict[str, Any]]) -> dict[str, Any]:
+    """REFERENCE_GENDER_RECAST_V1 (焚骨宴 E09, 2026-12-11): the casting check at S4 start saw only the catalog's word for
+    a new character's voice ("沙僧·沙悟净": male) and passed it; the reference S4 then generated for 陈七 measured
+    253.6 Hz -- a woman's pitch -- and was locked.  Every later wrong-voice judgement of his lines was off, and one
+    paid re-roll was spent on it.  After the references of THIS run are generated and measured (voice_cast), a new
+    character whose measured reference F0 says the other gender (voice_gender.f0_gender: < 160 male, > 210 female;
+    the ambiguous band never acts) is recast once to a catalog voice of the character's gender, its just-written
+    registry row superseded and its speech transaction set aside, so S4 generates one new reference (2 credits).
+    Only characters generated in this run (unlocked, new); a locked voice is never touched (advisory only, as
+    before).  Free, never blocks; a second contradiction after the recast is recorded, not recast again."""
+    import voice_gender as _vg
+    p = ctx.p
+    out: dict[str, Any] = {"status": "OK", "applied": [], "advisory": []}
+    try:
+        fresh = {canonical_voice_entity(str(t.get("entity_id") or "")) for t in generated or []}
+        cast = (read_json(Path(str(p.scope["voice_cast"])), {}) or {}).get("characters") or {}
+        catalog_path = Path(str(p.scope["voice_catalog"]))
+        catalog = read_json(catalog_path, {}) or {}
+        voices = catalog.get("voices") if isinstance(catalog.get("voices"), dict) else {}
+        registry_path = Path(str(p.scope["voice_registry"]))
+        registry = read_json(registry_path, {}) or {}
+        done = read_json(p.voice / REFERENCE_GENDER_RECAST_FILE, {}) or {}
+        used = {str((r or {}).get("voice_id") or "") for r in voices.values() if isinstance(r, dict)}
+        for cid, row in cast.items():
+            if not isinstance(row, dict):
+                continue
+            keys = _vg.entity_keys(cid)
+            if not ({canonical_voice_entity(k) for k in keys} | set(keys)) & fresh:
+                continue
+            want = _vg.norm_gender(row.get("gender"))
+            heard = _vg.f0_gender(row.get("reference_f0_hz"))
+            if not want or not heard or want == heard:
+                continue
+            if cid in (done.get("recast") or {}):
+                out["advisory"].append({"character_id": cid, "reason": "STILL_CONTRADICTS_AFTER_RECAST",
+                                        "f0_hz": row.get("reference_f0_hz")})
+                continue
+            key = next((k for k in keys if k in voices), None)
+            pick = _vg.pick_recast(want, ctx_language(ctx), previous_voice_id=str(row.get("voice_id") or ""),
+                                   used=used, catalog=provider_voice_catalog_rows(ctx)) if key else None
+            if not pick:
+                out["advisory"].append({"character_id": cid, "reason": "NO_RECAST_VOICE", "f0_hz": row.get("reference_f0_hz")})
+                continue
+            old_voice = str(row.get("voice_id") or "")
+            voices[key].update({"voice_id": pick["voice_id"], "voice_name": pick.get("voice_name") or pick["voice_id"],
+                                "voice_gender": want,
+                                "casting_rationale": (f"[auto-recast {now()[:10]}: the reference of {old_voice} measured "
+                                                      f"{row.get('reference_f0_hz')} Hz ({heard}) for a {want} character] "
+                                                      + str(voices[key].get("casting_rationale") or ""))[:600]})
+            roles = registry.get("major_roles") if isinstance(registry.get("major_roles"), list) else []
+            keep, moved = [], []
+            for reg in roles:
+                if isinstance(reg, dict) and (str(reg.get("entity_id")) in keys or str(reg.get("character_id")) in keys):
+                    moved.append({**reg, "superseded_reason": f"REFERENCE_F0_GENDER_RECAST:{old_voice}->{pick['voice_id']}",
+                                  "superseded_at": now()})
+                else:
+                    keep.append(reg)
+            if moved:
+                registry["major_roles"] = keep
+                registry.setdefault("superseded_rows", []).extend(moved)
+            safe = re.sub(r"[^A-Za-z0-9._-]+", "_", str(key)).strip("._")[:48]
+            txn = AUDIO_TRANSACTION_ROOT / str(p.scope["scope_id"]) / ctx.episode / "speech" / f"{safe}.json"
+            if txn.is_file():
+                aside = txn.parent / "_superseded"
+                aside.mkdir(parents=True, exist_ok=True)
+                os.replace(txn, aside / f"{txn.stem}.reference_gender_recast_{now().replace(':', '')}.json")
+            used.add(pick["voice_id"])
+            rec = {"character_id": cid, "from_voice_id": old_voice, "to_voice_id": pick["voice_id"],
+                   "reference_f0_hz": row.get("reference_f0_hz"), "measured_gender": heard, "character_gender": want,
+                   "registry_rows_superseded": len(moved), "at": now()}
+            done.setdefault("recast", {})[cid] = rec
+            out["applied"].append(rec)
+            ctx.say(f"   VOICE_REFERENCE_GENDER_RECAST {cid}: reference {row.get('reference_f0_hz')} Hz ({heard}) for a "
+                    f"{want} character -> {pick['voice_id']} (one new reference, 2 credits)")
+        if out["applied"]:
+            catalog["voices"] = voices
+            write_json(catalog_path, catalog)
+            write_json(registry_path, registry)
+            if p.speech_payloads.is_file():   # compiled with the old voice id: rebuilt (free) on the S4 re-entry
+                p.speech_payloads.rename(p.speech_payloads.with_name(
+                    p.speech_payloads.name + f".stale_{now().replace(':', '')}"))
+            out["status"] = "RECAST"
+        if out["applied"] or out["advisory"]:
+            write_json(p.voice / REFERENCE_GENDER_RECAST_FILE, {**done, "episode": ctx.episode, "last": out,
+                                                                "checked_at": now()})
+    except Exception as exc:  # noqa: BLE001 - never blocks S4
+        out = {"status": "ERROR", "applied": [], "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+    return out
 
 
 def persona_reference_path(ctx: Any) -> Path:
