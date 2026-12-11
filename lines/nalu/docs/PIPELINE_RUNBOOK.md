@@ -1223,7 +1223,14 @@ MiniMax-H3 sometimes burns the spoken line into the clip as a caption (centred, 
   * **S6 and every final-fix take**: a burn confined to our band that is within tolerance
     (`subtitle_text_match.unit_burn_verdict` on a 12 fps re-read) is kept as it is -- no paid retry, no escalation, no
     conversion to BURNED_TEXT (`S6_BURN_TOLERANCE`, `FINAL_FIX_REDO_BURN_ACCEPTED`, reason `BURN_WITHIN_TOLERANCE`);
-    its band reaches S7, which drops our cues.
+    its band reaches S7, which drops our cues.  Prop / set text (`PROP_TEXT_OFF_CAPTION_ROW_V1`, 焚骨宴 E08 VU-004
+    2026-12-11): a read that is no piece of the unit's lines, more than one caption glyph height off the row the line
+    phrases sit on AND more than 0.12 off the centre line is dropped before the verdict (`prop_text_ignored`) -- the
+    slip 「20123」 in a hand had sent a verbatim burn to an 18 cr retry that re-rendered the same burn.
+  * **One paid retry per unit, ever** (`BURN_RETRY_UNIT_CAP_V1`, `h3_burn_retry.burn_retry_guard`,
+    `NALU_BURN_RETRY_UNIT_CAP` default 1): the S6 retries (burn / sheet / wobble / line QA) and the final-fix burn
+    retries + escalation are counted together; spent -> `KEEP_BEST` reason `UNIT_BURN_RETRY_CAP`
+    (`FINAL_FIX_BURN_ESCALATION_SKIPPED ... reason=UNIT_BURN_RETRY_CAP`).  A correct burn is never retried.
   * **Beyond tolerance**: the S6 finding is P1, a trigger and `owner_redo` WRONG_BURN (planned first, from the owner
     reserve); still beyond after the redo: `RELEASE_HELD:BURN_UNRESOLVED` as before.  Never ours on top.
   * **Reviewers**: a reviewer's 「字幕形变 / 乱码」 on a unit S7 measured within tolerance is recorded only

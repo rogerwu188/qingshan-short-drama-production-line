@@ -9057,7 +9057,8 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     # a final-fix redo take is measured by the fix round's own loop (2026-11-20: a burned-text redo is detected and
     # retried with an escalated perturbation inside NALU_FINAL_FIX_BUDGET_CREDITS), never by the S6 retry counter
-    final_fix_units = set(((read_json(final_fix_redo_path(ctx), {}) or {}).get("units") or {}))
+    final_fix_recs = dict(((read_json(final_fix_redo_path(ctx), {}) or {}).get("units") or {}))
+    final_fix_units = set(final_fix_recs)
     for uid in unit_ids:
         clip = ctx.p.video_media / f"{uid}.mp4"
         if not clip.is_file():
@@ -9096,6 +9097,8 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
             # SCENE_CHUNK: one paid redo per chunk in total, whichever check spent it -- this take IS the chunk's Q2
             # redo (s6_q2_auto_redo already counts a burn retry the other way round), so no further paid retry
             unit_retry_max = 0
+        # BURN_RETRY_UNIT_CAP_V1 (owner 2026-12-05): one paid retry per unit, ever, across every retry path
+        unit_retry_max = min(unit_retry_max, len(attempts) + _br.burn_retry_guard(rec, final_fix_recs.get(uid))["left"])
         lineqa = s6_chunk_line_qa(ctx, uid, clip, chunk) if chunk and det.get("status") != "BURNED" and not wobble \
             else None
         line_redo = bool(lineqa and lineqa.get("redo"))
@@ -9156,6 +9159,9 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
             # and its band go to S7, which draws none of our subtitles in this unit
             check["burn_tolerance"] = tolerance
             decision = {"action": "KEEP_BEST", "reason": BURN_WITHIN_TOLERANCE, "retry": len(attempts)}
+        elif det.get("status") == "BURNED" and len(attempts) < retry_max and len(attempts) >= unit_retry_max \
+                and not (chunk and uid in (state.get("q2_auto_redo") or {})):
+            decision = {"action": "KEEP_BEST", "reason": _br.UNIT_CAP_REASON, "retry": len(attempts)}
         elif det.get("status") == "BURNED" and unit_retry_max > 0 and len(attempts) < unit_retry_max:
             cost, headroom, accepted = retry_terms()
             decision = _br.plan(rec, det, retry_max=unit_retry_max, headroom=headroom, cost=cost,
@@ -9871,6 +9877,10 @@ def s6_final_fix_burn_check(ctx: Ctx, uid: str, clip: Path, clip_sha: str) -> di
                   "status": det.get("status"), "path": str(clip), **({"request": request} if request else {}),
                   **landed})
     retry_max = _ffr.burn_retry_max()
+    # BURN_RETRY_UNIT_CAP_V1 (owner 2026-12-05): the unit's S6 retries count too -- one paid retry per unit, ever
+    s6_rec = ((read_json(_wave_state_path(ctx), {}) or {}).get(_br.STATE_KEY) or {}).get(uid) or {}
+    cap_guard = _br.burn_retry_guard(s6_rec, {**rec, "burn_retries": retries}, tolerance=tolerance)
+    retry_max = min(retry_max, len(retries) + cap_guard["left"])
     cost, budget_left, headroom = 0, None, None
     if det.get("status") == "BURNED" and len(retries) < retry_max:
         seconds = next((float(t.get("duration_seconds") or 0) for t in
@@ -9900,6 +9910,13 @@ def s6_final_fix_burn_check(ctx: Ctx, uid: str, clip: Path, clip_sha: str) -> di
                                   "BURNED" if det.get("status") == "BURNED" else str(det.get("status")),
                                   "take_sha256": clip_sha, "burned_frames": det.get("burned_frames"),
                                   "landed_at": now()}
+    elif decision["action"] == "KEEP_BEST" and det.get("status") == "BURNED" and not esc_prior \
+            and decision.get("reason") != BURN_WITHIN_TOLERANCE and not cap_guard["allowed"]:
+        # BURN_RETRY_UNIT_CAP_V1: the unit's one paid retry is spent -- no escalation take either
+        rec["burn_escalation"] = {"status": "SKIPPED", "reason": _br.UNIT_CAP_REASON, "spent": cap_guard["spent"],
+                                  "cap": cap_guard["cap"], "recorded_at": now()}
+        ctx.say(f"FINAL_FIX_BURN_ESCALATION_SKIPPED unit={uid} reason={_br.UNIT_CAP_REASON} "
+                f"spent={cap_guard['spent']}/{cap_guard['cap']}")
     elif decision["action"] == "KEEP_BEST" and det.get("status") == "BURNED" and not esc_prior \
             and decision.get("reason") != BURN_WITHIN_TOLERANCE:
         # v7 burn escalation (2026-11-27, 1101 E29 VU-013): one more take with a clean re-rendered first frame

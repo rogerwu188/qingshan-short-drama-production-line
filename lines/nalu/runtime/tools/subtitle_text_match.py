@@ -173,6 +173,10 @@ BURN_TOLERANCE = {
     "warp_size": 0.20,
     "warp_position": 0.02,
     "languages": ("zh", "ja", "ko"),
+    # PROP_TEXT_OFF_CAPTION_ROW_V1 (焚骨宴 E08 VU-004, 2026-12-11): a read that is no piece of the unit's lines, sits
+    # off the row the burned line phrases sit on and off the frame's centre line is prop / set text, not the caption
+    "prop_min_row_boxes": 2,
+    "prop_x_offset": 0.12,
 }
 
 
@@ -973,6 +977,59 @@ UNIT_BURN_WRONG = "BURN_BEYOND_TOLERANCE"
 UNIT_BURN_NONE = "NO_BURN"
 
 
+def drop_off_row_prop_text(frames_ocr: Any, lines: list[Any]) -> tuple[list[Any], list[dict[str, Any]]]:
+    """PROP_TEXT_OFF_CAPTION_ROW_V1 (焚骨宴 E08 VU-004, 2026-12-11): H3 burned all three lines of the unit verbatim,
+    phrase by phrase, on one centred row (y 0.647), and the slip / tag in a hand read 「20123」 / 「42青整」 at y 0.567,
+    x 0.31 -- the tolerance verdict counted that prop as a wrong phrase, the correct burn went to an 18 cr retry that
+    re-rendered the same burn, and the unit was deferred as WRONG_BURN.
+
+    The caption row is where the boxes that say a piece of the unit's lines sit (median centre and glyph height, at
+    least ``prop_min_row_boxes`` boxes).  A box that says no piece of any line, whose centre is more than one caption
+    glyph height off that row AND more than ``prop_x_offset`` off the frame's centre line (H3 centres its captions)
+    is dropped as prop text.  A wrong caption on the caption row, or centred anywhere, is kept.  Returns (frames,
+    dropped [{t, text, yc, xc}]); frames without box geometry, or without a caption row, are returned unchanged.
+    Pure."""
+    tol = BURN_TOLERANCE
+    norms = [strict_normalise(x) for x in lines or []]
+    norms = [n for n in norms if n]
+    frames = list(frames_ocr or []) if isinstance(frames_ocr, list) else []
+
+    def geo(frame: dict[str, Any], b: dict[str, Any]) -> tuple[float, float, float] | None:
+        box, height = b.get("box"), float(frame.get("h") or 0)
+        width = float(frame.get("w") or 0) or height
+        if not (isinstance(box, (list, tuple)) and len(box) == 4 and height > 0):
+            return None
+        x0, y0, x1, y1 = (float(v) for v in box)
+        return (y0 + y1) / 2.0 / height, (x0 + x1) / 2.0 / width, (y1 - y0) / height
+
+    def piece(text: Any) -> bool:
+        n = strict_normalise(text)
+        return len(n) >= 2 and any(n in line for line in norms)
+
+    row = [g for f in frames if isinstance(f, dict) for b in f.get("boxes") or [] if isinstance(b, dict)
+           and piece(b.get("text")) and (g := geo(f, b))]
+    if not norms or len(row) < int(tol["prop_min_row_boxes"]):
+        return frames, []
+    row_yc = _percentile([g[0] for g in row], 50)
+    row_h = _percentile([g[2] for g in row], 50)
+    out, dropped = [], []
+    for f in frames:
+        if not isinstance(f, dict):
+            out.append(f)
+            continue
+        keep = []
+        for b in f.get("boxes") or []:
+            g = geo(f, b) if isinstance(b, dict) else None
+            if g and not piece(b.get("text")) and abs(g[0] - row_yc) > row_h \
+                    and abs(g[1] - 0.5) > float(tol["prop_x_offset"]):
+                dropped.append({"t": f.get("t"), "text": str(b.get("text") or ""), "yc": round(g[0], 3),
+                                "xc": round(g[1], 3)})
+                continue
+            keep.append(b)
+        out.append({**f, "boxes": keep})
+    return out, dropped
+
+
 def unit_burn_verdict(frames_ocr: Any, lines: list[Any], lang: str = "zh",
                       sample_fps: float | None = None) -> dict[str, Any]:
     """Is the text H3 burned into a take's subtitle band, as a whole, a correct burn of the unit's ``lines`` (owner
@@ -984,12 +1041,15 @@ def unit_burn_verdict(frames_ocr: Any, lines: list[Any], lang: str = "zh",
         lines = [x for x in lines or [] if strict_normalise(x)]
         if not lines:
             return {"verdict": UNIT_BURN_WRONG, "reasons": ["NO_UNIT_LINES"]}
+        frames_ocr, props = drop_off_row_prop_text(frames_ocr, lines)
         rows = [strict_burned_line_check(frames_ocr, x, lang, spoken_window=None, unit_lines=lines,
                                          sample_fps=sample_fps) for x in lines]
         verdicts = [str(r.get("verdict")) for r in rows]
         out = {"lines": [{"line": str(x), **{k: r.get(k) for k in ("verdict", "segments", "reasons", "tolerated",
                                                                   "crossfade_frames", "warped") if r.get(k)}}
                          for x, r in zip(lines, rows)]}
+        if props:
+            out["prop_text_ignored"] = sorted({p["text"] for p in props})
         if all(v == NO_BURN for v in verdicts):
             return {**out, "verdict": UNIT_BURN_NONE}
         if any(v in ACCEPT_VERDICTS for v in verdicts) and all(v in ACCEPT_VERDICTS or v == NO_BURN for v in verdicts):
