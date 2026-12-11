@@ -67,3 +67,26 @@ class S6VoiceMappingCheckTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GenderContradictingAnchorTest(unittest.TestCase):
+    """焚骨宴 E09 VU-007 (2026-12-10): CHAR-CHENQI is male but his cast reference F0 is 253.6 Hz.  H3 voiced him as a
+    man, his lines landed "nearest" the Marquis (146.6 Hz) and the one paid re-roll (18 cr) came back identical."""
+
+    CAST = {"characters": {"CHAR-HOUYE": {"gender": "male", "reference_f0_hz": 146.56, "reference_sha256": "h"},
+                           "CHAR-CHENQI": {"gender": "male", "reference_f0_hz": 253.57, "reference_sha256": "c"},
+                           "CHAR-ASHI": {"gender": "female", "reference_f0_hz": 256.74, "reference_sha256": "a"}}}
+
+    def test_the_contradicting_anchor_is_not_used(self):
+        import scene_chunk_qa as scq  # noqa: PLC0415
+        self.assertEqual(sorted(scq.voice_anchors(self.CAST)), ["CHAR-ASHI", "CHAR-HOUYE"])
+
+    def test_a_wrong_voice_on_it_is_a_mapping_defect_not_a_reroll(self):
+        import scene_chunk_qa as scq  # noqa: PLC0415
+        task = {"reference_audio_urls": ["u1", "u2"], "speaker_voice_contract": {"bindings": [
+            {"character_id": "CHAR-CHENQI", "voice_reference_url": "u1", "voice_reference_sha256": "c", "audio_slot": "@音频1"},
+            {"character_id": "CHAR-HOUYE", "voice_reference_url": "u2", "voice_reference_sha256": "h", "audio_slot": "@音频2"}]}}
+        lines = [{"shot_id": "E09-S03-02", "speaker_id": "CHAR-CHENQI"}, {"shot_id": "E09-S03-01", "speaker_id": "CHAR-HOUYE"}]
+        out = scq.voice_mapping_check(task, lines, self.CAST, ["LINE_WRONG_VOICE:E09-S03-02:CHAR-HOUYE"])
+        self.assertEqual(out["status"], "MAPPING_DEFECT")
+        self.assertIn("REFERENCE_F0_CONTRADICTS_GENDER:CHAR-CHENQI", out["defects"])

@@ -17,7 +17,12 @@ fi
 $E/.qingshan-venv/bin/python lines/nalu/runtime/tools/nalu_pipeline.py run --episode $EP --from S5 --until S5 2>&1 | grep "=> " || true
 "$(cd "$(dirname "$0")" && pwd)/plan_compile.sh" $EP | tail -1
 REP=$E/workflow/nalu/$EP/preproduction/reports; mkdir -p $REP/prompt_batch_qa
+# keep every PASS receipt: a unit whose keyframe and video prompt bytes did not change carries it (prompt_batch_qa
+# CARRY_DIRNAME; 焚骨宴 E09: the whole batch was re-read after 4 keyframe redos)
+mkdir -p $REP/prompt_batch_qa_carry
+for f in $REP/prompt_batch_qa/*.json; do [ -f "$f" ] && grep -q '"status": "PASS"' "$f" && cp "$f" $REP/prompt_batch_qa_carry/; done
 rm -f $REP/prompt_batch_qa/*.json
 $QA_ENV $E/.qingshan-venv/bin/python lines/nalu/runtime/tools/prompt_batch_register.py --episode $EP --execution-id $EP-PROMPT-BATCH-V1 --qa-dir $REP/prompt_batch_qa --report $REP/${EP}_PROMPT_BATCH_REGISTER.json | tail -1 || true   # HOLD (exit!=0) is the expected state here; the digest below must still run
 $QA_ENV $E/.qingshan-venv/bin/python lines/nalu/runtime/tools/prompt_batch_qa.py digest --episode $EP --out $REP/${EP}_PROMPT_BATCH_DIGEST.json | tail -1
+echo "review only: $(python3 -c "import json,sys;print(','.join(json.load(open(sys.argv[1])).get('review_needed_units') or []) or 'none')" $REP/${EP}_PROMPT_BATCH_DIGEST.json) (unchanged units carry their PASS receipt; leave them out of ANSWERS)"
 echo "next: reviewer writes $REP/${EP}_PROMPT_BATCH_ANSWERS.json, then prompt_batch_finish.sh $EP"

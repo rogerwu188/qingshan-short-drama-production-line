@@ -683,13 +683,43 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
             },
         })
     boiler = {f"kf:{h}": len(v) for h, v in boiler_kf.items()} | {f"vp:{h}": len(v) for h, v in boiler_vp.items()}
+    carry_dir = Path(out).parent / CARRY_DIRNAME
+    batch_rows = {r["unit_id"]: r for r in batch["rows"]}
+    for r in rows:
+        carried = carried_receipt(carry_dir, batch_rows.get(r["unit_id"]) or {})
+        r["review_needed"] = not (carried and r["deterministic_status"] == "PASS")
+        if not r["review_needed"]:
+            r["carried_from"] = carried.get("reviewed_at")
     report = {"schema": "nalu.prompt_batch_digest.v1", "episode": ep, "execution_id": batch["execution_id"],
               "generated_at": datetime.now(timezone.utc).isoformat(), "rows": rows,
+              "review_needed_units": [r["unit_id"] for r in rows if r["review_needed"]],
               "boilerplate_variants": boiler,
               "cross_shot_state": cross_shot_summary(state_authoring_path, cross_shot_items),
               "deterministic_summary": {"rows": len(rows), "fail": sum(1 for r in rows if r["deterministic_status"] != "PASS")}}
     out.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return report
+
+
+#: 焚骨宴 E09 (2026-12-10): after 4 keyframe Q1 rejects the producer re-read and re-answered the WHOLE 10-unit batch
+#: in its main thread (~34 cr at ~177K context, twice).  prompt_batch_prepare.sh keeps every PASS receipt here
+#: before it clears the receipts; a unit whose keyframe AND video prompt bytes are unchanged carries that PASS, and
+#: the digest lists only the units that need reading (``review_needed_units``).
+CARRY_DIRNAME = "prompt_batch_qa_carry"
+
+
+def carried_receipt(carry_dir: Path, batch_row: dict) -> dict | None:
+    """The earlier PASS receipt of this unit whose keyframe and video prompt sha256 equal the current ones."""
+    uid = batch_row.get("unit_id")
+    try:
+        rec = json.loads((Path(carry_dir) / f"{uid}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return None
+    if not isinstance(rec, dict) or rec.get("status") != "PASS" or rec.get("reviewer_verdict") != "PASS":
+        return None
+    if rec.get("keyframe_prompt_sha256") != (batch_row.get("keyframe_prompt") or {}).get("sha256") or \
+            rec.get("video_prompt_sha256") != (batch_row.get("video_prompt") or {}).get("sha256"):
+        return None
+    return rec
 
 
 def receipts(ep: str, digest_path: Path, answers_path: Path, out_dir: Path, **input_paths) -> dict:
@@ -703,6 +733,12 @@ def receipts(ep: str, digest_path: Path, answers_path: Path, out_dir: Path, **in
         uid = row["unit_id"]
         d = by_uid[uid]
         a = answers["units"].get(uid)
+        carried = None if a else carried_receipt(out_dir.parent / CARRY_DIRNAME, row)
+        if not a and carried and d["deterministic_status"] == "PASS":
+            # same keyframe + video prompt bytes as a receipt that already PASSed: carried, not re-read
+            a = {"verdict": "PASS", "cross_unit_continuity_checked": carried.get("cross_unit_continuity_checked"),
+                 "observation": carried.get("reviewer_observation"), "defects": carried.get("reviewer_defects") or [],
+                 "carried_from": carried.get("reviewed_at")}
         if not a:
             failed.append(f"{uid}:NO_REVIEWER_ANSWER"); continue
         status = "PASS" if d["deterministic_status"] == "PASS" and a.get("verdict") == "PASS" else "FAIL"
@@ -715,8 +751,10 @@ def receipts(ep: str, digest_path: Path, answers_path: Path, out_dir: Path, **in
             "video_prompt_sha256": row["video_prompt"]["sha256"],
             "scope": "PLANNED_PROMPTS_AND_CROSS_UNIT_CONTINUITY",
             "cross_unit_continuity_checked": bool(a.get("cross_unit_continuity_checked", False)),
-            "reviewer": answers.get("reviewer"), "review_method": answers.get("review_method"),
-            "reviewed_at": answers.get("reviewed_at"),
+            "reviewer": (carried or answers).get("reviewer"),
+            "review_method": (carried or answers).get("review_method"),
+            "reviewed_at": (carried or answers).get("reviewed_at"),
+            **({"carried_unchanged_from_receipt": True} if carried and a.get("carried_from") else {}),
             "deterministic_checks": d["checks"],
             "deterministic_status": d["deterministic_status"],
             "reviewer_verdict": a.get("verdict"),

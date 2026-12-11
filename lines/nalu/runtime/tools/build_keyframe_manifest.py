@@ -1085,6 +1085,31 @@ def shot_keeps_face_hidden(spec: dict[str, Any], character_id: str) -> bool:
     return False
 
 
+#: face_visibility values that ask for a turned / hidden face on purpose (never told to turn to the camera)
+_TURNED_FACE = re.compile(r"PROFILE|TWO_SHOT_LISTENER|BACK|OTS|OUT_OF_FRAME|NOT_MEASURABLE|HIDDEN|OFFSCREEN", re.I)
+
+
+def readable_faces_line(spec: dict[str, Any], blocking: dict[str, Any]) -> str:
+    """READABLE_FACES_V1 (焚骨宴 E09 S5, 2026-12-10): all four first keyframes failed Q1, three of them on
+    IDENTITY_REFERENCE_COMPARISON_UNCERTAIN -- an entry state that turns the body (侧身让开、跪地朝左、伏地仰头、低头相向)
+    came back as pure profiles / bowed heads the identity check cannot read, and the keyframe is also H3's identity
+    anchor.  Every in-frame person whose face the shot does not hide on purpose keeps the face readable: frontal or
+    three-quarter toward the camera, the body still doing what the entry state says."""
+    names = []
+    vis = {str(r.get("character_id") or ""): str(r.get("face_visibility") or "") for r in spec.get("cast") or []}
+    for row in blocking.get("characters") or []:
+        cid = str(row.get("character_id") or "")
+        if not cid or shot_keeps_face_hidden(spec, cid) or _TURNED_FACE.search(vis.get(cid, "")):
+            continue
+        names.append(str(row.get("character") or cid))
+    if not names:
+        return ""
+    who = "、".join(names)
+    return (f"脸：{who}的脸朝向镜头（正面或四分之三侧面），眉眼、鼻梁和下颌清楚可辨，不是纯侧脸、后脑或低头遮住的脸；"
+            f"身体照入画状态侧转、跪或伏地，只是头和脸转向镜头（faces readable: frontal or three-quarter toward the "
+            f"camera, never a pure profile or a bowed, hidden face; the body keeps its entry pose）。")
+
+
 def ots_listener_lines(spec: dict[str, Any]) -> list[str]:
     """One keyframe line per declared over-the-shoulder figure: present in frame, face never shown."""
     lines = []
@@ -2007,6 +2032,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         ("cast_clause", cast_clause, True),
         *([("exchange_framing", exchange_framing, False)] if exchange_framing else []),
         *[(f"ots_listener_{index}", line, True) for index, line in enumerate(ots_listener_lines(spec))],
+        *([("faces_readable", faces_line, True)] if (faces_line := readable_faces_line(spec, blocking)) else []),
         *([("eyeline", eyeline, True)] if eyeline else []),
         ("scale",
          (f"比例基准：以人物肩宽为真实比例基准；place map "

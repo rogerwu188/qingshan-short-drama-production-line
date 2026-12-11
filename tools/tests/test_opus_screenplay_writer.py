@@ -419,9 +419,20 @@ def test_every_s1_round_is_revised_by_opus_up_to_the_cap(env):
     state = w.load_state(env["runtime"], EP)
     assert w.revisions_used(state) == 3 and len(state["revisions"]) == 2
     assert state["credits_total"] == pytest.approx(state["write"]["credits"] + 3 * out["credits"], abs=0.01)
+    # EXTRA_ROUNDS_UNDER_HARD_CAP_V1 (焚骨宴 E09): rounds 4-5 stay Opus while one more fits under the hard cap
+    for n in (4, 5):
+        post = Recorder(_response(_scene_patch(f"白桃第{n}次把战神令拍在扶手上。"), usage=usage))
+        out = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
+        assert out["status"] == "OK" and out["round"] == n, out
     post = Recorder()
     capped = w.do_revise(EP, engine=ROOT, runtime=env["runtime"], post=post, sleep=lambda s: None)
     assert capped["exit"] == w.EXIT_FALLBACK and capped["reason"] == "OPUS_REVISION_CAP" and post.bodies == []
+
+
+def test_extra_round_only_while_it_fits_under_the_hard_cap():
+    state = {"revisions": [{"status": "OK"}, {"status": "OK"}], "revise": {"status": "OK"}, "credits_total": 77.8}
+    assert not w.revision_cap_reached(state)                       # E09: 3 rounds, 77.8 cr -> round 4 is Opus
+    assert w.revision_cap_reached({**state, "credits_total": 112.0})   # no room for a ~15 cr round under 125
 
 
 def test_a_reported_round_opens_the_next_one_in_run_step(env, monkeypatch):
@@ -435,6 +446,7 @@ def test_a_reported_round_opens_the_next_one_in_run_step(env, monkeypatch):
     state = w.load_state(env["runtime"], EP)
     assert state["revisions"][0]["credits"] == 10.0 and state["credits_total"] == 30.0
     monkeypatch.setenv("NALU_WRITER_MAX_REVISIONS", "1")
+    monkeypatch.setenv("NALU_WRITER_MAX_REVISIONS_HARD", "1")
     state["revise"] = {"status": "OK", "credits": 5.0, "_reported": True}
     state["revisions"] = []
     w.save_state(env["runtime"], EP, state)

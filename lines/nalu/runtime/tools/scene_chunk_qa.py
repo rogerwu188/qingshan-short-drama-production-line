@@ -90,11 +90,25 @@ def tail_check(image: Path, state_en: list[str], *, environ: dict[str, str] | No
 
 
 # --------------------------------------------------------------------------------------------- line QA
+def anchor_contradicts_gender(row: dict[str, Any]) -> bool:
+    """The cast row's reference F0 says the other gender than the row's own gender (焚骨宴 E09 CHAR-CHENQI: male,
+    reference F0 253.6 Hz).  Such an anchor cannot judge whose voice a line is: H3 voices the man as a man and the
+    line lands "nearest" another male speaker -- a paid re-roll reproduces it every time (VU-007, 18 cr)."""
+    try:
+        import voice_gender as _vg  # noqa: PLC0415 -- same directory
+        declared = _vg.norm_gender(row.get("gender") or row.get("voice_gender"))
+        heard = _vg.f0_gender(row.get("reference_f0_hz"))
+    except Exception:  # noqa: BLE001
+        return False
+    return bool(declared and heard and declared != heard)
+
+
 def voice_anchors(voice_cast: dict[str, Any]) -> dict[str, float]:
-    """{character_id: reference F0} from the voice cast table (keys are character ids)."""
+    """{character_id: reference F0} from the voice cast table (keys are character ids).  An anchor whose F0 contradicts
+    the row's gender is left out (:func:`anchor_contradicts_gender`): its lines are NOT_MEASURED, never a re-roll."""
     out = {}
     for cid, row in ((voice_cast or {}).get("characters") or {}).items():
-        if isinstance(row, dict) and row.get("reference_f0_hz"):
+        if isinstance(row, dict) and row.get("reference_f0_hz") and not anchor_contradicts_gender(row):
             try:
                 out[str(cid)] = float(row["reference_f0_hz"])
             except (TypeError, ValueError):
@@ -145,6 +159,8 @@ def voice_mapping_check(task: dict[str, Any], lines: list[dict[str, Any]], voice
                 slot = "".join(ch for ch in str(b.get("audio_slot") or "") if ch.isdigit())
                 if slot and int(slot) != sent.index(url) + 1:
                     defects.append(f"AUDIO_SLOT_MISMATCH:{cid}:slot{slot}!=audio{sent.index(url) + 1}")
+        if isinstance(cast.get(cid), dict) and anchor_contradicts_gender(cast[cid]):
+            defects.append(f"REFERENCE_F0_CONTRADICTS_GENDER:{cid}")
         want = str((cast.get(cid) or {}).get("reference_sha256") or "")
         have = str(b.get("voice_reference_sha256") or "")
         if want and have and want != have:
