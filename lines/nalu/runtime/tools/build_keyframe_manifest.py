@@ -1347,13 +1347,18 @@ def keyframe_framing_rule(inputs: "Inputs", shot: dict[str, Any], spec: dict[str
     if not _cgp.active(inputs.contract, episode=inputs.episode):
         return None
     size = shot.get("shot_size") or (spec.get("camera_plan") or {}).get("shot_scale")
-    return _cgp.fixed_element_rule(size)
+    # a frame with nobody in it (POV insert of an object) frames the object, never "head and shoulders"
+    people = any(isinstance(m, dict) and (m.get("character_id") or m.get("character"))
+                 and str(m.get("face_visibility") or "").upper() != "OFFSCREEN_VOICE_ONLY"
+                 for m in spec.get("cast") or [])
+    return _cgp.fixed_element_rule(size, people=people)
 
 
 def fixed_elements_prompt_line(framing_rule: dict[str, Any] | None, fixed_ids: str) -> str:
     """The keyframe prompt's fixed-element line; ``framing_rule`` None (unstamped) = the legacy wording."""
     if framing_rule and framing_rule["mode"] == "NONE_REQUIRED":
-        return (f"背景固定元素（{framing_rule['scale']} 近景：不要求出现；人物占满画面，最多一两件在人物身后"
+        who = "人物" if framing_rule.get("people", True) else "物件"
+        return (f"背景固定元素（{framing_rule['scale']} 近景：不要求出现；{who}占满画面，最多一两件在{who}身后"
                 f"局部、虚化露出，露出的仍与拓扑图相对位置一致）：{fixed_ids}")
     if framing_rule and framing_rule["mode"] == "AT_MOST_TWO":
         return (f"可见固定元素（MEDIUM 中景：最多出现其中 {framing_rule['max_required']} 件，"

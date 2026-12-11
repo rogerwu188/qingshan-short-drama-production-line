@@ -844,7 +844,8 @@ class Expectations:
                     "aspect_ratio": shot.get("aspect_ratio") or "9:16",
                     "resolution": shot.get("resolution") or "720p",
                     **({"fixed_element_rule": _cgp.fixed_element_rule(
-                        shot.get("shot_size") or (spec.get("camera_plan") or {}).get("shot_scale"))}
+                        shot.get("shot_size") or (spec.get("camera_plan") or {}).get("shot_scale"),
+                        people=bool(visible))}
                        if stamped else {}),
                 },
             })
