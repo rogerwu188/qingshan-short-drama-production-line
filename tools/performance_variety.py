@@ -55,6 +55,45 @@ HANDS_STILL = "the hands staying relaxed and still"
 #: blood" got ", the hands staying relaxed and still")
 HANDS_BUSY = re.compile(r"\b(?:hands?|fingers?|thumbs?|palms?|fists?|grip(?:s|ping)?|grabs?|holds?|holding|clutch\w*|"
                         r"pinch\w*|squeez\w*|smear\w*|strok\w*|wip\w*|tap(?:s|ping)?)\b", re.I)
+#: AUTHORED_BUSINESS_WINS_V1 (焚骨宴 E10-S01-02 on cluster-2 .11, 2026-12-11): the writer's own performance text
+#: (@演 做/漏/裂/收, the body action, the completion) that moves the hands or handles an object -- an automatic
+#: "the hands staying relaxed and still" (or any automatic hand business) beside it contradicts the authored action
+#: ("raises his hand, and rubs the old scar on the back of his hand once with his thumb" + "the hands staying relaxed
+#: and still" in one H3 prompt).  English and Chinese; deliberately broad: a missed contradiction costs a paid take, a
+#: missed hands-still note costs nothing.
+_HANDS_AUTHORED = re.compile(
+    r"\b(?:hands?|fingers?|fingertips?|thumbs?|palms?|fists?|knuckles?|wrists?|arms?|sleeves?|cuffs?|"
+    r"grip\w*|grab\w*|holds?|holding|held|clutch\w*|pinch\w*|squeez\w*|smear\w*|strok\w*|wip(?:e|es|ed|ing)|"
+    r"tap(?:s|ped|ping)?|pick\w*|puts?|putting|plac(?:e|es|ed|ing)|push\w*|pull\w*|tuck\w*|rub\w*|touch\w*|"
+    r"reach\w*|offer\w*|fold\w*|writ(?:e|es|ing)|wrote|knock\w*|twist\w*|carr(?:y|ies|ied|ying)|hook\w*|"
+    r"(?:tak(?:e|es|ing)|took|lift\w*|draw(?:s|ing)?|drew|pass(?:es|ed|ing)?|extend\w*|sets?|raises?)"
+    r" (?:up |out |away |back )?(?:the|a|an|his|her|their|its|it|one|both)\b(?! (?:chin|head|eyes?|eyelids?|gaze|"
+    r"face|brows?|eyebrows?|breath|deep breath|jaw|shoulders?|voice|step)\b)|sets? down|hands? (?:over|it|the))\b"
+    r"|[手指掌拳腕臂袖握捏攥抓拿摸按递搓拍揣掏提捧端叩敲推拉扯折写]", re.I)
+#: body parts named by authored performance text -> the automatic families that would move the same part
+_PART_WORDS: dict[str, re.Pattern[str]] = {
+    "eyes": re.compile(r"\b(?:eyes?|eyelids?|lids?|gaze\w*|glanc\w*|looks?|looking|looked|stares?|staring|blink\w*|"
+                       r"squint\w*|narrow\w*)\b|[眼目视瞪盯瞥瞟眯看望]", re.I),
+    "brow": re.compile(r"\b(?:brows?|eyebrows?|frown\w*)\b|眉", re.I),
+    "mouth": re.compile(r"\b(?:lips?|mouth|smil\w*|grin\w*|purs\w*)\b|[嘴唇笑抿]", re.I),
+    "jaw": re.compile(r"\b(?:jaw|teeth|clench\w*)\b|咬牙|咬紧|下颌|腮", re.I),
+    "head": re.compile(r"\b(?:head|chin|nod\w*|tilt\w*|face|faces|turns? (?:the|his|her|their) face)\b|[头首颔]|下巴|"
+                       r"脸", re.I),
+    "torso": re.compile(r"\b(?:shoulders?|lean\w*|chest|waist|back|torso|slump\w*|turns?|turning|turned|bow\w*)\b|"
+                        r"[肩胸腰背俯仰转躬]", re.I),
+    "legs": re.compile(r"\b(?:steps?|stepping|stepped|stands?|standing|stood|stops?|walk\w*|weight|foot|feet|heels?|"
+                       r"kneel\w*|knelt|sits?|sitting|sat|rises?|rose)\b|[步站走脚跪坐起停]|重心", re.I),
+    "breath": re.compile(r"\b(?:breath\w*|exhal\w*|inhal\w*|sigh\w*|swallow\w*)\b|[气叹咽]", re.I),
+}
+_FAMILY_PARTS: dict[str, tuple[str, ...]] = {
+    "glance_away": ("eyes",), "head_tilt": ("head",), "exhale": ("breath",), "jaw_set": ("jaw",),
+    "brow_raise": ("brow",), "lip_press": ("mouth",), "eyes_narrow": ("eyes",), "small_nod": ("head",),
+    "chin_lift": ("head",), "step_closer": ("legs",), "lean_in": ("torso",), "lean_back": ("torso",),
+    "shoulders_drop": ("torso",), "weight_shift": ("legs",), "look_down_up": ("eyes",), "turn_away": ("torso", "head"),
+    "square_shoulders": ("torso",),
+}
+#: the writer's performance keys that describe the body (want / hide are intentions, voice is the voice)
+AUTHORED_BODY_KEYS = ("visible", "leak", "crack", "end")
 #: family -> (phrase, framing need, intents).  Phrases are body-only: they never invent a prop or a garment detail.
 VOCAB: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "glance_away": ("glances away for a beat, then looks back", FACE, ("doubt", "sad", "fear", "shy", "neutral")),
@@ -222,6 +261,61 @@ def _english(value: Any, limit: int = 160) -> str:
     return text[:limit]
 
 
+def _strip_actor_colon(text: str) -> str:
+    """"Shen Che: stops, raises ..." -> "stops, raises ..." (a translated 「沈彻：站定…」 keeps its label colon)."""
+    m = re.match(r"^((?:[A-Z][\w'.-]*\s?){1,4}):\s+(\S.*)$", text)
+    return m.group(2) if m else text
+
+
+def authored_visible_en(performance: Any) -> str:
+    """The writer's own visible business for the beat (``performance.authored_en.visible``, the @演 做 row), English
+    only, '' without one.  A label colon at its head is dropped; the speaker's name is kept (business_sentence)."""
+    authored = performance.get("authored_en") if isinstance(performance, dict) else None
+    if not isinstance(authored, dict):
+        return ""
+    text = _english(authored.get("visible"), limit=400)
+    if not text or is_generic_gesture(text):
+        return ""
+    return _strip_actor_colon(text)
+
+
+def authored_body_texts(performance: Any, action: Any = None) -> list[str]:
+    """Every authored text of the beat that can describe the speaker's body (zh or en): business_en, authored_en /
+    authored 做 漏 裂 收, body_action, and the action's own primary / completion / English action text."""
+    perf = performance if isinstance(performance, dict) else {}
+    act = action if isinstance(action, dict) else {}
+    out: list[str] = [str(perf.get("business_en") or ""), str(perf.get("body_action") or "")]
+    for key in ("authored_en", "authored"):
+        rows = perf.get(key) if isinstance(perf.get(key), dict) else {}
+        out.extend(str(rows.get(k) or "") for k in AUTHORED_BODY_KEYS)
+    if not is_generic_gesture(act.get("primary_action")):
+        out.append(str(act.get("primary_action") or ""))
+    out.extend(str(act.get(k) or "") for k in ("completion_state", "action_en"))
+    return [t for t in (" ".join(x.split()) for x in out) if t and t not in ("-", "—")]
+
+
+def authored_parts(texts: Iterable[str]) -> set[str]:
+    """Body parts (``_PART_WORDS`` keys + "hands") the authored texts already move."""
+    joined = " ".join(texts)
+    parts = {part for part, rx in _PART_WORDS.items() if rx.search(joined)}
+    if _HANDS_AUTHORED.search(joined):
+        parts.add(HANDS)
+    return parts
+
+
+def phrase_parts(family: str, phrase: str = "") -> set[str]:
+    """Body parts an automatic business moves (its family's, plus what a mannerism phrase names)."""
+    if family in VOCAB and VOCAB[family][1] == HANDS:
+        parts = {HANDS}
+    else:
+        parts = set(_FAMILY_PARTS.get(family, ()))
+    if phrase and (family.startswith("mannerism:") or family not in VOCAB):
+        parts |= {part for part, rx in _PART_WORDS.items() if rx.search(phrase)}
+        if HANDS_BUSY.search(phrase) or _HANDS_AUTHORED.search(phrase):
+            parts.add(HANDS)
+    return parts
+
+
 def _seed(*parts: Any) -> int:
     return int(hashlib.sha256("|".join(str(p) for p in parts).encode("utf-8")).hexdigest()[:8], 16)
 
@@ -248,18 +342,25 @@ class Tracker:
         self.scene_counts.setdefault(scene, Counter())[family] += 1
 
     def choose(self, *, intent: str, scale: str, scene: str, seed: int, stock_called: bool = False,
-               mannerisms: Iterable[str] = (), point_called: bool = False) -> tuple[str, str]:
+               mannerisms: Iterable[str] = (), point_called: bool = False,
+               avoid_parts: Iterable[str] = ()) -> tuple[str | None, str]:
         """(family, phrase).  Order: the character's mannerisms, then the families of this intent, then any family
         the framing shows; within each tier the first one neither repeated in the window nor capped in the scene
-        (rotated by ``seed`` so equal beats differ); last resort the least-used allowed family."""
+        (rotated by ``seed`` so equal beats differ); last resort the least-used allowed family.  A family / mannerism
+        that moves a body part in ``avoid_parts`` (the writer's own performance already moves it) is never chosen;
+        when nothing is left the result is (None, '') -- no automatic business."""
+        avoid = set(avoid_parts or ())
         tiers: list[list[tuple[str, str]]] = []
         own = [(f"mannerism:{i}", m) for i, m in enumerate(_english(x) for x in mannerisms or [])
-               if m and not is_generic_gesture(m) and (point_called or not pointing_called(m))]
+               if m and not is_generic_gesture(m) and (point_called or not pointing_called(m))
+               and not (phrase_parts(f"mannerism:{i}", m) & avoid)]
         if own:
             tiers.append(own)
         allowed = [(f, VOCAB[f][0]) for f in VOCAB
                    if _scale_allows(VOCAB[f][1], scale) and (f != STOCK_FAMILY or stock_called)
-                   and (f != POINT_FAMILY or point_called)]
+                   and (f != POINT_FAMILY or point_called) and not (phrase_parts(f) & avoid)]
+        if not allowed and not own:
+            return None, ""
         if stock_called:
             tiers.append([(f, p) for f, p in allowed if f == STOCK_FAMILY])
         tiers.append([(f, p) for f, p in allowed if intent in VOCAB[f][2]])
@@ -271,7 +372,7 @@ class Tracker:
             for f, p in tier[start:] + tier[:start]:
                 if not self.blocked(f, scene) and not self.capped(f, scene):
                     return f, p
-        pool = [x for x in allowed if x[0] not in (STOCK_FAMILY, POINT_FAMILY)] or allowed
+        pool = [x for x in allowed if x[0] not in (STOCK_FAMILY, POINT_FAMILY)] or allowed or own
         counts = self.scene_counts.get(scene, Counter())
         return min(pool, key=lambda fp: (fp[0] in self.recent[-(self.window - 1):], counts[fp[0]], fp[0]))
 
@@ -367,6 +468,8 @@ def assign_episode(shots: list[dict[str, Any]], entities: dict[str, dict[str, An
                                        else action.get("primary_action"))
         authored = _english(performance.get("business_en"))
         source = "AUTHORED_BUSINESS_EN"
+        visible_en = authored_visible_en(performance)
+        body_texts = authored_body_texts(performance, action)
         family = family_of(authored) if authored else None
         if authored and is_generic_gesture(authored):
             authored, family, source = "", None, "AUTHORED_GENERIC_REPLACED"
@@ -376,6 +479,11 @@ def assign_episode(shots: list[dict[str, Any]], entities: dict[str, dict[str, An
             authored, family, source = "", None, "AUTHORED_STOCK_REPLACED"
         if authored and family == POINT_FAMILY and not point_called:
             authored, family, source = "", None, "AUTHORED_POINTING_REPLACED"
+        if not authored and visible_en:
+            # AUTHORED_BUSINESS_WINS_V1: the writer's @演 做 (authored_en.visible) is the beat's business -- it wins
+            # over every automatic choice (焚骨宴 E10-S01-02: "rubs the old scar ... with his thumb" lost to the
+            # vocabulary's "sets the jaw, the hands staying relaxed and still")
+            authored, family, source = visible_en, family_of(visible_en), "AUTHORED_VISIBLE_EN"
         if not authored:
             mapped = family_of(performance.get("body_action"))
             if (mapped and mapped in VOCAB and _scale_allows(VOCAB[mapped][1], scale)
@@ -384,18 +492,21 @@ def assign_episode(shots: list[dict[str, Any]], entities: dict[str, dict[str, An
                 family, authored, source = mapped, VOCAB[mapped][0], "AUTHORED_BODY_ACTION_MAPPED"
         if not authored:
             ent = entities.get(speaker) or {}
+            # an automatic business never moves a body part the writer's own performance already moves
             family, authored = tracker.choose(intent=intent, scale=scale, scene=scene, seed=_seed(sid, speaker),
                                               stock_called=stock_called, mannerisms=ent.get("mannerisms") or [],
-                                              point_called=point_called)
-            source = ("MANNERISM" if family.startswith("mannerism:") else
+                                              point_called=point_called, avoid_parts=authored_parts(body_texts))
+            family = family or ""
+            source = ("AUTHORED_COVERS_BODY" if not family else "MANNERISM" if family.startswith("mannerism:") else
                       source if source in ("AUTHORED_STOCK_REPLACED", "AUTHORED_GENERIC_REPLACED",
                                            "AUTHORED_POINTING_REPLACED", "AUTHORED_TEMPLATE_REPLACED")
                       else "VOCABULARY")
             if family.startswith("mannerism:"):
                 family = f"mannerism:{speaker}:{family.split(':', 1)[1]}"
-        tracker.use(family, scene)
-        if family in VOCAB and VOCAB[family][1] != HANDS and _scale_allows(HANDS, scale) \
-                and HANDS_STILL not in authored and not HANDS_BUSY.search(authored):
+        tracker.use(family or None, scene)
+        if authored and family in VOCAB and VOCAB[family][1] != HANDS and _scale_allows(HANDS, scale) \
+                and HANDS_STILL not in authored and not HANDS_BUSY.search(authored) \
+                and not _HANDS_AUTHORED.search(" ".join([authored, *body_texts])):
             # JA E10 (owner 2026-11-23): a face / body business leaves the hands unspecified and H3 fills them with
             # its stock "both hands open at the sides"; say where they are (a positive instruction, not a Never item)
             authored = f"{authored}, {HANDS_STILL}"

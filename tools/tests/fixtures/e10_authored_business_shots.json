@@ -1,0 +1,240 @@
+{
+ "source": "焚骨宴 E10_GENERATION_CONTRACT_v1.json (cluster-2 .11, 2026-12-11), dialogue shots trimmed to the performance fields",
+ "shots": [
+  {
+   "shot_id": "E10-S01-02",
+   "scene_id": "E10-S01",
+   "shot_size": "MEDIUM_CLOSE_UP",
+   "prompt_spec": {
+    "dialogue": "沈彻：纸上那个时辰，是你亲手记下的。",
+    "cast": [
+     {
+      "character_id": "CHAR-HOUYE",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character_id": "CHAR-ASHI",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY"
+     }
+    ],
+    "role_semantic_disambiguation": {
+     "dialogue_speaker_id": "CHAR-HOUYE",
+     "lip_owner_id": "CHAR-HOUYE"
+    },
+    "camera_plan": {
+     "shot_scale": "MEDIUM_CLOSE_UP"
+    },
+    "action": {
+     "primary_action": "沈彻对阿拾说出「纸上那个时辰，是你亲手记下的。」",
+     "completion_state": "收在动作中：人停在院心偏门一侧，捏纸的那只手往身后背过去",
+     "action_en": "Shen Che says the line to Ashi",
+     "performance": {
+      "emotion": "冷",
+      "body_action": "沈彻跨进院门，低沉",
+      "delivery_en": "Low, very soft at the start, without breathing in the middle, pressing the final word downward, then closing the mouth, while stepping through the courtyard gate.",
+      "authored_en": {
+       "leak": "As he enters, his steps are half a step faster than usual, and when his foot lands, he first stamps his heel down.",
+       "crack": "In the latter half of the sentence, let the eyelids droop downward.",
+       "visible": "Shen Che stops, raises his hand, and rubs the old scar on the back of his hand once with his thumb.",
+       "end": "Stand still with both hands behind the back."
+      },
+      "authored": {
+       "leak": "进门时脚步比平常快半步，落地先把脚跟顿住",
+       "crack": "说到后半句，眼皮往下一垂",
+       "visible": "沈彻：站定，抬手用拇指在手背那道旧疤上磨了一下",
+       "end": "背着手立住不动"
+      }
+     }
+    }
+   }
+  },
+  {
+   "shot_id": "E10-S01-03",
+   "scene_id": "E10-S01",
+   "shot_size": "MEDIUM_CLOSE_UP",
+   "prompt_spec": {
+    "dialogue": "阿拾：水还温着，侯爷先坐。",
+    "cast": [
+     {
+      "character_id": "CHAR-ASHI",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character_id": "CHAR-HOUYE",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY"
+     }
+    ],
+    "role_semantic_disambiguation": {
+     "dialogue_speaker_id": "CHAR-ASHI",
+     "lip_owner_id": "CHAR-ASHI"
+    },
+    "camera_plan": {
+     "shot_scale": "MEDIUM_CLOSE_UP"
+    },
+    "action": {
+     "primary_action": "阿拾对沈彻说出「水还温着，侯爷先坐。」",
+     "completion_state": "收在动作中：茶盏推到桌沿，手没有收",
+     "action_en": "Ashi says the line to Shen Che",
+     "performance": {
+      "emotion": "冷",
+      "body_action": "阿拾平",
+      "delivery_en": "Low and hoarse, with more breath than sound, the first sentence soft, the second faster, and the ending cut off completely and flat.",
+      "authored_en": {
+       "leak": "The hand pushing the cup stops on the rim for a moment before releasing it.",
+       "crack": "-",
+       "visible": "Ashi lowers her head to look at the tea and twists the wet hem into a rope between the fingers of her other hand.",
+       "end": "The hand draws back in front of the body, and water from the hem runs down the wrist."
+      },
+      "authored": {
+       "leak": "推杯子的那只手在杯沿上停了一瞬才松",
+       "crack": "-",
+       "visible": "阿拾：低头看茶面，另一只手把湿衣角在指间拧成一股",
+       "end": "手收回身前，衣角的水顺着手腕淌下去"
+      }
+     }
+    }
+   }
+  },
+  {
+   "shot_id": "E10-S01-04",
+   "scene_id": "E10-S01",
+   "shot_size": "MEDIUM",
+   "prompt_spec": {
+    "dialogue": "沈彻：残签拿来。别的一概不说。",
+    "cast": [
+     {
+      "character_id": "CHAR-HOUYE",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character_id": "CHAR-ASHI",
+      "face_visibility": "THREE_QUARTER_BUST"
+     }
+    ],
+    "role_semantic_disambiguation": {
+     "dialogue_speaker_id": "CHAR-HOUYE",
+     "lip_owner_id": "CHAR-HOUYE"
+    },
+    "camera_plan": {
+     "shot_scale": "MEDIUM"
+    },
+    "action": {
+     "primary_action": "沈彻对阿拾说出「残签拿来。别的一概不说。」",
+     "completion_state": "收在动作中：那只手伸到桌心，掌心空着等人放东西",
+     "action_en": "Shen Che says the line to Ashi",
+     "performance": {
+      "emotion": "冷",
+      "body_action": "沈彻不看茶，更轻",
+      "delivery_en": "Lower and slower, the first half at the usual strength, the second half almost without force, the last two words gently lowered, even softer.",
+      "authored_en": {
+       "leak": "As the hand pulls back, the knuckles bend once before the fingers release.",
+       "crack": "-",
+       "visible": "Shen Che rubs his thumb over the old scar on the back of his hand once more.",
+       "end": "Keep the palm empty and still."
+      },
+      "authored": {
+       "leak": "抽回手时指节屈了一下才松开",
+       "crack": "-",
+       "visible": "沈彻：拇指在手背那道旧疤上又磨了一圈",
+       "end": "掌心空着，不动"
+      }
+     }
+    }
+   }
+  },
+  {
+   "shot_id": "E10-S02-10",
+   "scene_id": "E10-S02",
+   "shot_size": "MEDIUM_CLOSE_UP",
+   "prompt_spec": {
+    "dialogue": "沈彻：这院里的话出不了这院。你也一样。",
+    "cast": [
+     {
+      "character_id": "CHAR-HOUYE",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character_id": "CHAR-ASHI",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY"
+     }
+    ],
+    "role_semantic_disambiguation": {
+     "dialogue_speaker_id": "CHAR-HOUYE",
+     "lip_owner_id": "CHAR-HOUYE"
+    },
+    "camera_plan": {
+     "shot_scale": "MEDIUM_CLOSE_UP"
+    },
+    "action": {
+     "primary_action": "沈彻对阿拾说出「这院里的话出不了这院。你也一样。」",
+     "completion_state": "收在动作中：人走到门边停住，一只手搭在门框上，残签进了袖口",
+     "action_en": "Shen Che says the line to Ashi",
+     "performance": {
+      "emotion": "冷",
+      "body_action": "沈彻拿起残签起身，走到门口",
+      "delivery_en": "He speaks low and slowly, the first half as usual, then growing softer through the second half until the last few words are almost inaudible.",
+      "authored_en": {
+       "leak": "The hand resting on the doorframe pauses before pushing the door.",
+       "crack": "-",
+       "visible": "Shen Che speaks with his back to her without turning around.",
+       "end": "He pushes the door open and goes out, leaving it half closed."
+      },
+      "authored": {
+       "leak": "搭门框的那只手停了一下才推门",
+       "crack": "-",
+       "visible": "沈彻：背对着她说话，没有回头",
+       "end": "推门出去，门半掩着"
+      }
+     }
+    }
+   }
+  },
+  {
+   "shot_id": "E10-S03-02",
+   "scene_id": "E10-S03",
+   "shot_size": "MEDIUM_CLOSE_UP",
+   "prompt_spec": {
+    "dialogue": "阿拾：放着。放门口，我自己端。",
+    "cast": [
+     {
+      "character_id": "CHAR-ASHI",
+      "face_visibility": "FRONT_FACE_VISIBLE"
+     },
+     {
+      "character_id": "CHAR-QIUYAN",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY"
+     }
+    ],
+    "role_semantic_disambiguation": {
+     "dialogue_speaker_id": "CHAR-ASHI",
+     "lip_owner_id": "CHAR-ASHI"
+    },
+    "camera_plan": {
+     "shot_scale": "MEDIUM_CLOSE_UP"
+    },
+    "action": {
+     "primary_action": "阿拾对秋雁说出「放着。放门口，我自己端。」",
+     "completion_state": "收在动作中：手推在半空，没有碰到茶托",
+     "action_en": "Ashi says the line to Qiu Yan",
+     "performance": {
+      "emotion": "疑",
+      "body_action": "阿拾平",
+      "delivery_en": "Speaks in a low, husky, even voice, softer at first and slower later, with the pitch dropping decisively at the end.",
+      "authored_en": {
+       "leak": "Stops her outstretched hand halfway and draws it back.",
+       "crack": "-",
+       "visible": "Ashi looks at the tea tray without looking at her.",
+       "end": "Her hand drops back to her side and presses against the cabinet door again."
+      },
+      "authored": {
+       "leak": "推出去的手停在半路又收回来",
+       "crack": "-",
+       "visible": "阿拾：眼睛落在茶托上，不看她",
+       "end": "手垂回身侧，按回柜门"
+      }
+     }
+    }
+   }
+  }
+ ]
+}
