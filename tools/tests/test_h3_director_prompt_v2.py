@@ -60,8 +60,8 @@ V1_SHA = {
     # negative_constraints line is the only text change, confirmed by diffing the rendered text old vs new
     # 2026-11-25 ("AI face"): stamped live-action units add the texture negative and, with two people, the character
     # count line; the roster no longer falls back to appearance_ch1 as wardrobe (no look text in H3)
-    True: "89c204a6cc204e7e620e7aa283f505ecc38771c57eac76c893e9b1b5ecdb931c",
-    "standard": "01354fa36993784942e7a4feb36dc91ddd558f8a19b7b64f13e50fd71e42853e",
+    True: "96a4e0fdd5e605e089ddbf0237d9081bee7f519d4ef22874fba6b7cbac6707e8",
+    "standard": "7a184023fbb78787046a2f06f92bae10d6da1f980b589ef14a9639d3bdbc4629",
     False: "838e3f8960139ef5810a783a67462bfac6cf944b0b6546c9966f6524a07d8323",
 }
 

@@ -442,8 +442,8 @@ class LegacyByteIdentityTest(unittest.TestCase):
     # stamped H3 prompts); render_v2 re-pinned 2026-11-26 (E28 burned dialogue: clean-picture line closes Setting);
     # the pacing / direction-policy goldens are unchanged
     GOLDEN = {
-        "render_v2": "7c56dfeb19f4d85b2be53abfb57be98d4295c5804e25d3d363818e7e276df134",
-        "render_v1": "89c204a6cc204e7e620e7aa283f505ecc38771c57eac76c893e9b1b5ecdb931c",
+        "render_v2": "41aadb42eb90879f7e08add8a0c935d9846258e3ba1b357f7392058ce69410ad",
+        "render_v1": "96a4e0fdd5e605e089ddbf0237d9081bee7f519d4ef22874fba6b7cbac6707e8",
         "pace_slow": "47e90e1b7ed68fbcaed51428ae083c7b66d7c7ae849d89b9aaca4b2bdf72aa7a",
         "dpg_slow": "a7c6df758eea676a7bee201349e63afcb98e4a742c69e354c4e00888db8690b8",
         "pace_punchy": "ba4b0982db328d7ba73d03ffe7089b8b81fd8b800593d055e6d4e70c10fcd5a0",

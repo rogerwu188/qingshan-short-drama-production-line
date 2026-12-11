@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2830,
+  "file_count": 2832,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -513,7 +513,7 @@
     },
     {
       "path": "lines/nalu/docs/PIPELINE_RUNBOOK.md",
-      "sha256": "351cc3b706445896b8ef4cc690b30565f09c7246c997d01ef19ca17db5652df2"
+      "sha256": "128198bfb7176e7e763787f7b47f195151dbdf3ef757c8df35c225c42ceb8df8"
     },
     {
       "path": "lines/nalu/docs/PORT_PARITY_REPORT.md",
@@ -845,7 +845,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/final_fix_round.py",
-      "sha256": "f9a07afd26247482082b79c00ca2b35102bf090acfcff55e6ca37b6b6e43141e"
+      "sha256": "698a4bd947adc01bab49deb5fde33db99e703e7c84b3be522353fd733364414c"
     },
     {
       "path": "lines/nalu/runtime/tools/final_qa_evidence_bundle.py",
@@ -874,6 +874,10 @@
     {
       "path": "lines/nalu/runtime/tools/identity_qa_lock.py",
       "sha256": "4d1208f891054be1b8ebba58d004eb27c88bdc537fa10d7b0be0c4829e2c56e9"
+    },
+    {
+      "path": "lines/nalu/runtime/tools/identity_refresh.py",
+      "sha256": "b1ff3a7a03acde72c65926a9c3c639033bdfc27d99aaba3e3d92eb2f6891a87c"
     },
     {
       "path": "lines/nalu/runtime/tools/ingest_yewujiang_source.py",
@@ -1057,7 +1061,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/render_style.py",
-      "sha256": "c1b99618167c66f703d5eaa2e6a5bfe9a2a4ca0c3d9819fc9f877fcfddfd9cfc"
+      "sha256": "db81867a8515b23bc4873516fdd0074af671218556bd737ad17f0565aab89c42"
     },
     {
       "path": "lines/nalu/runtime/tools/review_dispatch.py",
@@ -5581,7 +5585,7 @@
     },
     {
       "path": "tools/h3_director_prompt_v2.py",
-      "sha256": "81a1f255255bb1ae2439fb11e576b83485e129bf495c027661b26e4ae9a44dc5"
+      "sha256": "77498322eb42f1870faa5b62ab9367d3faed395511029d41b737815a947649ff"
     },
     {
       "path": "tools/h3_english_contract_io.py",
@@ -5613,11 +5617,11 @@
     },
     {
       "path": "tools/h3_provider_english_contract.py",
-      "sha256": "be3e04b136d608d4293b618cbc684c7c382390b2401edba3a2a5eda51a86c1fb"
+      "sha256": "02f318aa510f0ea5f8cc5bc811b7d29e0bea59ae3d353c136ed5e69a985fba1b"
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "f4985616ccf8e240f6285f92badeadddf3f773e00c57ff7a42445a9d2d8eae22"
+      "sha256": "394c584255af5b3c4674338946f0f3fec45c0d7c14dc7a579696ea94c55b6de7"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",
@@ -7361,7 +7365,7 @@
     },
     {
       "path": "tools/tail_frame_normalize.py",
-      "sha256": "02dafc2308431e69dbd1e57f59b60bd089f814285923e17393456ef8d90fe242"
+      "sha256": "8bd124fc0000bace434caf9265e5e97290eeb36d310d1a28eae224774f486526"
     },
     {
       "path": "tools/tail_frame_text_clean.py",
@@ -8273,7 +8277,7 @@
     },
     {
       "path": "tools/tests/test_director_pass.py",
-      "sha256": "64d9803eed0f19e23c896d482b4e18fa78ca2f9a0e262f5ba28542df0d2799f5"
+      "sha256": "e28c9088205d936a92120df939f1c9cf8a289ed6b2c78e1bd95c61a3ee6925ad"
     },
     {
       "path": "tools/tests/test_distinctness_regenerated_card_not_reused.py",
@@ -8777,7 +8781,7 @@
     },
     {
       "path": "tools/tests/test_h3_director_prompt_v2.py",
-      "sha256": "e086ec87b36fb3e5dc20523951bf8b6197c0debddca97c58b2f216f6deeda196"
+      "sha256": "9db38f032ed44895284b265a9dd2af23d540b71d31cdbabba55f310b2cc5ac37"
     },
     {
       "path": "tools/tests/test_h3_director_v2_delivery.py",
@@ -8950,6 +8954,10 @@
     {
       "path": "tools/tests/test_identity_pose_reference.py",
       "sha256": "7fa2f30f890277fad31078271ac32471e2972d52b8fecdc57c7525a4780ec785"
+    },
+    {
+      "path": "tools/tests/test_identity_refresh.py",
+      "sha256": "8c26c22e21793bb575f7772506c1e51a9d6ba2a564eb200c13a0134efd10c772"
     },
     {
       "path": "tools/tests/test_image_harvest_unreachable_after_key_change.py",
@@ -9181,7 +9189,7 @@
     },
     {
       "path": "tools/tests/test_live_skin_prompt_hygiene.py",
-      "sha256": "6c75adf7092fd03d15bca9e30416c49da820f512ab3d36d7e8f700964ed12b1e"
+      "sha256": "d7a98431ab8a2800c0b8e856f50728440ec586bdafcb6dc0ad3f9f0bd2cf46bd"
     },
     {
       "path": "tools/tests/test_llm_spend_accounting.py",
@@ -10653,7 +10661,7 @@
     },
     {
       "path": "tools/tests/test_tail_frame_normalize.py",
-      "sha256": "d3a4abe2feac9580ad608677e609e8cdb025ab2650a535bef31adde8ee3373f8"
+      "sha256": "ab9b1e64a35ad518de7e08cda6715604a2be81e83ac33845a6a72bf0a44a15ea"
     },
     {
       "path": "tools/tests/test_tail_frame_text_clean.py",
