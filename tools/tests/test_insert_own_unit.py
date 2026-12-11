@@ -1,0 +1,107 @@
+"""INSERT_OWN_UNIT_V1 (焚骨宴 E10 on cluster-2 .11, 2026-12-11).
+
+E10-S02-06 is a POV insert of the account slip (cast=[], CLOSE_UP, 2 s) and E10-S02-07 is Ashi's reaction (2 s).  The
+CAMERA_GRAMMAR_V1 partition put both into E10-VU-014, because two padded 2 s units cost more than one merged 4 s unit.
+The unit's take starts on the insert's keyframe, which has nobody in it.  The prompt then asked for "Picture 1 showing
+Ashi facing the camera", exactly one person and no cuts, which contradicts the keyframe.  The insert's own keyframe
+prompt also said 头肩 / 人物占满画面 for a frame with nobody in it.
+
+Shots below carry the real E10 values (ids, durations, scales, transition modes, key moments, cast).  Offline, free.
+"""
+from __future__ import annotations
+
+import sys
+import unittest
+import unittest.mock
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+for _p in (str(ROOT), str(ROOT / "tools")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from tools import build_video_unit_grouping_spec as gs  # noqa: E402
+from tools import camera_grammar_policy as cgp  # noqa: E402
+
+GRAMMAR = {"camera_grammar": "CAMERA_GRAMMAR_V1"}
+
+
+def _shot(sid, seconds, scale, cast, key=None, dialogue="", lip=""):
+    spec = {"camera_plan": {**GRAMMAR, "shot_scale": scale}, "dialogue": dialogue,
+            "cast": [{"character_id": c, "face_visibility": v} for c, v in cast],
+            "role_semantic_disambiguation": {"lip_owner_id": lip} if lip else {}}
+    if key:
+        spec["continuity"] = {"key_moment": key}
+    return {"shot_id": sid, "scene_id": "E10-S02", "duration_seconds": seconds, "shot_size": scale,
+            "incoming_transition_mode": "CONTINUOUS_ACTION", "prompt_spec": spec}
+
+
+def e10_s02_05_to_08():
+    return [
+        _shot("E10-S02-05", 4.0, "MEDIUM", [("CHAR-ASHI", "FRONT_FACE_VISIBLE"), ("CHAR-HOUYE", "THREE_QUARTER_BUST")],
+              {"role": "LOOK", "seer": "CHAR-ASHI"}, dialogue="阿拾：就这个记号。", lip="CHAR-ASHI"),
+        _shot("E10-S02-06", 2.0, "CLOSE_UP", [], {"role": "POV_INSERT", "seer": "CHAR-ASHI", "prop": "对牌"}),
+        _shot("E10-S02-07", 2.0, "MEDIUM", [("CHAR-ASHI", "FRONT_FACE_VISIBLE")], {"role": "REACTION",
+                                                                                   "seer": "CHAR-ASHI"}),
+        _shot("E10-S02-08", 4.0, "MEDIUM", [("CHAR-HOUYE", "FRONT_FACE_VISIBLE"),
+                                            ("CHAR-ASHI", "BACK_AND_SHOULDERS_ONLY")],
+              dialogue="沈彻：押痕留着。", lip="CHAR-HOUYE"),
+    ]
+
+
+class InsertOwnUnit(unittest.TestCase):
+    def test_e10_insert_and_reaction_are_separate_units(self):
+        groups = gs.partition_scene(e10_s02_05_to_08(), model="MiniMax-H3", cut_grammar=True)
+        ids = [[s["shot_id"] for s in g] for g in groups]
+        self.assertIn(["E10-S02-06"], ids)
+        self.assertIn(["E10-S02-07"], ids)
+        for g in groups:
+            self.assertFalse(gs.insert_with_people(g), [s["shot_id"] for s in g])
+
+    def test_insert_detection(self):
+        shots = e10_s02_05_to_08()
+        self.assertTrue(gs.insert_shot(shots[1]))
+        self.assertFalse(gs.insert_shot(shots[2]))
+        # an empty close-up without a key moment is an insert too; an empty wide (a room a person enters) is not
+        self.assertTrue(gs.insert_shot(_shot("X", 2.0, "EXTREME_CLOSE_UP", [])))
+        self.assertFalse(gs.insert_shot(_shot("Y", 2.0, "WIDE", [])))
+
+    def test_two_inserts_may_share_a_unit(self):
+        a = _shot("A", 2.0, "CLOSE_UP", [], {"role": "POV_INSERT"})
+        b = _shot("B", 2.0, "CLOSE_UP", [], {"role": "POV_INSERT"})
+        self.assertFalse(gs.insert_with_people([a, b]))
+
+
+class ObjectFraming(unittest.TestCase):
+    def test_empty_close_up_frames_the_object(self):
+        rule = cgp.fixed_element_rule("CLOSE_UP", people=False)
+        self.assertNotIn("头肩", rule["picture_range_zh"])
+        self.assertNotIn("人物占满", rule["picture_range_zh"])
+        self.assertIn("画面内无人物", rule["picture_range_zh"])
+        self.assertNotIn("head and shoulders", rule["picture_range_en"])
+        self.assertNotIn("the person", rule["rule_en"])
+
+    def test_people_default_unchanged(self):
+        self.assertEqual(cgp.fixed_element_rule("CLOSE_UP")["picture_range_zh"], cgp.PICTURE_RANGE["CLOSE_UP"][0])
+
+    def test_keyframe_lines(self):
+        sys.path.insert(0, str(ROOT / "lines" / "nalu" / "runtime" / "tools"))
+        import build_keyframe_manifest as bkm  # noqa: PLC0415
+
+        class _Inputs:
+            contract = {"camera_grammar_policy": "CAMERA_GRAMMAR_V1"}
+            episode = "E10"
+
+        shot = {"shot_size": "CLOSE_UP"}
+        with unittest.mock.patch.object(cgp, "active", return_value=True):
+            empty = bkm.keyframe_framing_rule(_Inputs(), shot, {"cast": []})
+            person = bkm.keyframe_framing_rule(_Inputs(), shot, {"cast": [{"character_id": "CHAR-ASHI"}]})
+        self.assertNotIn("头肩", empty["picture_range_zh"])
+        self.assertIn("头肩", person["picture_range_zh"])
+        self.assertIn("物件占满画面", bkm.fixed_elements_prompt_line(empty, "FIXED-1"))
+        self.assertIn("人物占满画面", bkm.fixed_elements_prompt_line(person, "FIXED-1"))
+
+
+if __name__ == "__main__":
+    import unittest.mock  # noqa: F401
+    unittest.main()

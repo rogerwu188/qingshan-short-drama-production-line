@@ -74,21 +74,44 @@ PICTURE_RANGE = {
 }
 
 
+#: the same close / medium scales on a frame with nobody in it (a POV insert of an object, an empty-room cut-in):
+#: the picture range names the object, never "head and shoulders" / "the person fills the frame" (焚骨宴 E10-S02-06,
+#: 2026-12-11: an object insert's keyframe said 人物：无 and 空镜 and, two lines up, 头肩、人物占满画面)
+SHALLOW_DOF_OBJECT_ZH = "浅景深（shallow depth of field）：物件清晰，背景柔和虚化"
+SHALLOW_DOF_OBJECT_EN = "shallow depth of field: the object is sharp, the background falls into a soft blur"
+PICTURE_RANGE_NO_PERSON = {
+    "EXTREME_CLOSE_UP": ("只取物件的一个局部（one detail of the object only），细节位于画面中央并占满画面；画面内无人物；"
+                         + SHALLOW_DOF_OBJECT_ZH,
+                         "one detail of the object only, centred and filling the frame; no person in frame; "
+                         + SHALLOW_DOF_OBJECT_EN),
+    "CLOSE_UP": ("物件特写（the object in close-up），物件位于画面中央并占满画面；画面内无人物；" + SHALLOW_DOF_OBJECT_ZH,
+                 "the object in close-up, centred and filling the frame; no person in frame; " + SHALLOW_DOF_OBJECT_EN),
+    "MEDIUM_CLOSE_UP": ("物件及其所在台面局部（the object and the surface it rests on），物件位于画面中央；画面内无人物；"
+                        + SHALLOW_DOF_OBJECT_ZH,
+                        "the object and the surface it rests on, the object centred; no person in frame; "
+                        + SHALLOW_DOF_OBJECT_EN),
+    "MEDIUM": ("物件所在的一角（the corner of the room around the object），物件位于画面中部；画面内无人物",
+               "the corner of the room around the object, the object in the middle of the frame; no person in frame"),
+}
+
+
 def normalise_scale(value: Any) -> str:
     return re.sub(r"[^A-Z]+", "_", str(value or "").strip().upper()).strip("_")
 
 
-def fixed_element_rule(shot_size: Any) -> dict[str, Any]:
-    """{scale, mode, max_required, picture_range_zh/en, rule_en} for one keyframe's shot size.
+def fixed_element_rule(shot_size: Any, people: bool = True) -> dict[str, Any]:
+    """{scale, mode, max_required, picture_range_zh/en, rule_en, people} for one keyframe's shot size.
 
-    mode: NONE_REQUIRED (close scales), AT_MOST_TWO (MEDIUM), ALL_MAPPED (anything wider / unknown)."""
+    mode: NONE_REQUIRED (close scales), AT_MOST_TWO (MEDIUM), ALL_MAPPED (anything wider / unknown).  ``people``
+    False (nobody visible in the frame): the picture range frames the object, never a person."""
     scale = normalise_scale(shot_size)
-    zh, en = PICTURE_RANGE.get(scale, ("", ""))
+    zh, en = (PICTURE_RANGE if people else PICTURE_RANGE_NO_PERSON).get(scale, ("", ""))
+    subject = "the person" if people else "the object"
     if scale in CLOSE_SCALES:
         return {"scale": scale, "mode": "NONE_REQUIRED", "max_required": 0,
-                "picture_range_zh": zh, "picture_range_en": en,
+                "picture_range_zh": zh, "picture_range_en": en, "people": bool(people),
                 "rule_en": (f"{scale}: no mapped fixed element is required; at most one or two may show partly or "
-                            f"soft behind the person; the frame is {en}. A frame filled by the person is correct.")}
+                            f"soft behind {subject}; the frame is {en}. A frame filled by {subject} is correct.")}
     if scale in MEDIUM_SCALES:
         return {"scale": scale, "mode": "AT_MOST_TWO", "max_required": MEDIUM_MAX_FIXED_ELEMENTS,
                 "picture_range_zh": zh, "picture_range_en": en,

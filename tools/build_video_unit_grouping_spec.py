@@ -122,6 +122,31 @@ def visible_subjects(shot: dict[str, Any]) -> set[str]:
             and str(row.get("face_visibility") or "") != "OFFSCREEN_VOICE_ONLY"}
 
 
+#: close scales: an empty frame at one of these is an insert of a thing, not an empty room a person walks into
+_INSERT_SCALES = {"EXTREME_CLOSE_UP", "ECU", "CLOSE_UP", "CU", "MEDIUM_CLOSE_UP", "MCU", "INSERT"}
+
+
+def insert_shot(shot: dict[str, Any]) -> bool:
+    """A shot with nobody in frame that shows a thing: a CONTINUITY_V1 point-of-view insert
+    (continuity.key_moment.role POV_INSERT), an INSERT beat, or an empty cast at a close scale."""
+    if visible_subjects(shot):
+        return False
+    spec = shot.get("prompt_spec") or {}
+    cont = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
+    if (cont.get("key_moment") or {}).get("role") == "POV_INSERT" or str(spec.get("beat_role") or "").upper() == "INSERT":
+        return True
+    scale = str((spec.get("camera_plan") or {}).get("shot_scale") or shot.get("shot_size") or "").upper()
+    return scale in _INSERT_SCALES
+
+
+def insert_with_people(group: list[dict[str, Any]]) -> bool:
+    """INSERT_OWN_UNIT_V1 (焚骨宴 E10-VU-014, 2026-12-11): an empty-frame insert never shares a unit with a shot that
+    shows a person.  One unit is one fixed-camera take that starts on the FIRST shot's keyframe: the insert's frame
+    has nobody in it, so a following reaction's person can neither be in <Picture 1> nor appear without a cut (the
+    unit asked for "Ashi facing the camera" in the first frame of an object close-up)."""
+    return len(group) > 1 and any(insert_shot(s) for s in group) and any(visible_subjects(s) for s in group)
+
+
 def authored_cut(shot: dict[str, Any]) -> bool:
     """CAMERA_GRAMMAR_V1 (line owner 2026-10-26, lab Holmes E05): an explicitly authored cut into ``shot``
     (MOTIVATED_CUT / REACTION_CUT / MATCH_CUT / HARD_CUT or any other ``*_CUT`` mode) is always a unit
@@ -326,6 +351,8 @@ def _partition_scene(
                 dialogue_speakers.add(speaker)
             if duration > max_duration:
                 break
+            if cut_grammar and insert_with_people(shots[start:end]):
+                break  # INSERT_OWN_UNIT_V1 (a short unit is padded to the provider floor); only grows with the group
             # Required SD2/H3 semantic fields are fail-closed and may not be
             # dropped merely to fit the provider prompt limit.  Bound semantic
             # density here so a later compiler can serialize every beat.  A

@@ -212,7 +212,12 @@ if [ ! -x .qingshan-venv/bin/python ] || [ "$before" != "$PIN_EFFECTIVE" ] || [ 
   run uv pip install -q insightface onnxruntime rapidocr-onnxruntime faster-whisper opencc "av==18.1.0" \
     || { STEP_python="QA_DEPS_FAILED(insightface needs build-essential+python3-dev: passwordless sudo or a preinstalled compiler)"; finish BLOCKED python; }
 fi
-.qingshan-venv/bin/python -c "import insightface, faster_whisper, rapidocr_onnxruntime, opencc" >>"$LOG" 2>&1 \
+# pypinyin (pyproject asr extra) is the homophone tolerance of the extra-speech / ASR checks (#575): without it they
+# silently fall back to exact characters, so a venv built before it was declared gets it here on every setup
+.qingshan-venv/bin/python -c "import pypinyin" >>"$LOG" 2>&1 \
+  || VIRTUAL_ENV="$ENGINE/.qingshan-venv" run uv pip install -q "pypinyin>=0.50,<1" \
+  || NOTES+=("pypinyin install failed (homophone tolerance off)")
+.qingshan-venv/bin/python -c "import insightface, faster_whisper, rapidocr_onnxruntime, opencc, pypinyin" >>"$LOG" 2>&1 \
   || { STEP_python=IMPORT_CHECK_FAILED; finish BLOCKED python; }
 # language OCR recognisers for the strict burned-line check (ja / ko; sha256-pinned ModelScope tag, ~23 MB, cached in
 # ~/.cache/nalu/ocr_models).  Non-fatal: S7 fetches a missing one on first use, and without it never suppresses a cue.
