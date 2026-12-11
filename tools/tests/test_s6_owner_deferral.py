@@ -195,7 +195,10 @@ class FinalFixPicksUpDeferredOilyTests(unittest.TestCase):
         return ffr.mark_owner_redo(ffr.route_processing(ffr.dedupe(ffr.map_findings(found, SEGMENTS)), []))
 
     def test_deferred_oily_is_an_owner_redo_trigger_planned_first(self):
+        # OILY_BAR_V1 (owner rule B 2026-12-11): clearly bad -- the Q2 judgement plus the unit's measurement
         mapped = self._mapped({"s6_q2_oily_owed": [{"unit_id": "E06-VU-010", "reason": "ALREADY_REDONE_ONCE"}],
+                               "items": {"QA-SKIN-SHEEN-DRIFT": {"measured_flags": [
+                                   {"source": "S6_SKIN_SHEEN", "unit_id": "E06-VU-010", "detail": "OVER_SHARPENED"}]}},
                                # an ordinary paid redo (S6 wobble left, P2) competes for the same round
                                "s6_wobble_unresolved": [{"unit_id": "E06-VU-002", "camera_wobble": True,
                                                          "retries": 1}]})
@@ -210,7 +213,9 @@ class FinalFixPicksUpDeferredOilyTests(unittest.TestCase):
         self.assertEqual(plan["owner_planned_credits"], 12)
 
     def test_unfunded_deferred_oily_is_recorded_never_accepted(self):
-        mapped = self._mapped({"s6_q2_oily_owed": [{"unit_id": "E06-VU-010"}]})
+        mapped = self._mapped({"s6_q2_oily_owed": [{"unit_id": "E06-VU-010"}],
+                               "items": {"QA-SKIN-SHEEN-DRIFT": {"measured_flags": [
+                                   {"source": "S6_SKIN_SHEEN", "unit_id": "E06-VU-010", "detail": "OVER_SHARPENED"}]}},})
         plan = ffr.plan_paid(mapped, budget=45, headroom=5, unit_cost=lambda uid: 12, owner_budget=60)
         self.assertEqual([r["reason"] for r in plan["skipped"]], [ffr.OWNER_REDO_UNFUNDED])
 

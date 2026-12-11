@@ -172,6 +172,16 @@ Pro passes, 60 credits, after a round that redid 6 of 10 units):
 * :func:`reconcile` with that scope: a first finding the focused review did not re-watch (unchanged unit) PERSISTS
   (``carried`` NOT_RE_REVIEWED_UNCHANGED) instead of being "resolved" by absence.
 
+v12 (owner rule B 2026-12-11, 焚骨宴 E08/E09 on device ...0301: E09 spent ~74 credits on 5 oily owner redos, three of
+them only the S6 OVER_SHARPENED measurement of a unit the Q2 reviewer had passed; after the redo sentence Q2 still saw
+P2 油光 on three of the five):
+
+* only a CLEARLY bad 「油腻」 unit is an owner redo (:func:`oily_clearly_bad`): its SKIN_SHEEN finding carries at least
+  two independent signals and at least one is a picture judgement -- a final reviewer / confirmed Gemini finding, the
+  S6 Q2 P1 judgement (``S6_Q2_OILY_OWED``) -- the S6 sheen measurement of the unit counts as the second signal only;
+* a MILD one (the measurement alone, one judgement alone) is recorded and accepted under the default terms
+  (``oily_mild_accepted``, RECORD_ONLY, no paid redo of any budget) -- never a hold, never ``OWNER_REDO_UNFUNDED``.
+
 Pure functions (no I/O except :func:`write_record`); nalu_pipeline wires them into S7 / S6 / S8.
 """
 from __future__ import annotations
@@ -793,8 +803,9 @@ def sheen_measured_findings(checklist: Any) -> list[dict[str, Any]]:
     """The free S6 skin-sheen measurement of the kept takes (the must-check list's QA-SKIN-SHEEN-DRIFT
     ``measured_flags`` with source S6_SKIN_SHEEN: SPECULAR_SHEEN / OVER_SHARPENED of the face region against the image
     the unit opened on) as SKIN_SHEEN findings of their units (v10; 焚骨宴 E03: the detector flagged VU-003/004/008/
-    009/010/011, the first review confirmed only two of them, the second review all six).  P2 on its own --
-    :func:`mark_owner_redo` makes it an owner redo when a reviewer or Gemini confirmed 「油腻」 in the same cut."""
+    009/010/011, the first review confirmed only two of them, the second review all six).  P2 on its own; since
+    OILY_BAR_V1 (owner rule B 2026-12-11) it only corroborates a picture judgement of the SAME unit
+    (:func:`oily_clearly_bad`) -- alone it is a mild 油腻, accepted under the default terms."""
     item = (((checklist or {}).get("items") or {}).get("QA-SKIN-SHEEN-DRIFT") or {}) if isinstance(checklist, dict) \
         else {}
     out, seen = [], set()
@@ -816,7 +827,9 @@ def q2_oily_owed_findings(rows: Any) -> list[dict[str, Any]]:
     another failure (the must-check list's ``s6_q2_oily_owed``, from the S6 wave state, only while the reviewed take is
     still the unit's clip).  S6 admits them for assembly; the owner rule (2026-12-04) owes the redo to this round:
     SKIN_SHEEN P1, a trigger, an owner redo (OILY_FACE) planned from the owner reserve -- ``OWNER_REDO_UNFUNDED`` when
-    the money does not cover it, never accepted (焚骨宴 E06 VU-010 on device ...0301, 2026-12-07).  Pure."""
+    the money does not cover it (焚骨宴 E06 VU-010 on device ...0301, 2026-12-07).  Since OILY_BAR_V1 (owner rule B
+    2026-12-11) only with a second signal on the unit (a final reviewer, the S6 measurement); alone it is mild and
+    accepted under the default terms.  Pure."""
     out, seen = [], set()
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict) or not row.get("unit_id") or str(row["unit_id"]) in seen:
@@ -836,6 +849,32 @@ _DEFORMED_TEXT = re.compile(r"形变|变形|扭曲|乱码|错位|串位|重影|�
 #: sources whose SKIN_SHEEN finding is a confirmed 「油腻」 (a person / Gemini looked at the picture)
 _SHEEN_CONFIRMING = ("QA_CHECKLIST_REVIEWER", "GEMINI_CONFIRMED", "REVIEW_PROBLEM", "REVIEW_HARD_FAIL",
                      PROCESSING_SOURCE, Q2_OILY_SOURCE)
+#: OILY_BAR_V1 (owner rule B 2026-12-11): a paid 油腻 redo needs this many independent signals on the unit, at least
+#: one of them a picture judgement (:data:`_SHEEN_CONFIRMING`); the S6 measurement (SHEEN_SOURCE) only corroborates
+OILY_MIN_SIGNALS = 2
+OILY_MILD = "OILY_MILD_ACCEPTED"
+
+
+def _sources(f: dict[str, Any]) -> set[str]:
+    return {str(x) for x in (f.get("sources") or [f.get("source")]) if x}
+
+
+def oily_unit_signals(mapped: Iterable[dict[str, Any]]) -> dict[str, set[str]]:
+    """unit -> every source of its SKIN_SHEEN findings (two reviewers at different moments of one unit are two
+    signals of that unit).  Pure."""
+    out: dict[str, set[str]] = {}
+    for f in mapped or []:
+        if isinstance(f, dict) and f.get("kind") == "SKIN_SHEEN" and f.get("unit_id"):
+            out.setdefault(str(f["unit_id"]), set()).update(_sources(f))
+    return out
+
+
+def oily_clearly_bad(f: dict[str, Any], unit_signals: dict[str, set[str]] | None = None) -> bool:
+    """A SKIN_SHEEN finding that is CLEARLY bad (owner rule B 2026-12-11): >= OILY_MIN_SIGNALS distinct sources on
+    its unit (``unit_signals``, else the finding's own) and at least one a picture judgement.  The measurement alone
+    or one judgement alone is mild.  Pure."""
+    sources = _sources(f) | set((unit_signals or {}).get(str(f.get("unit_id") or ""), set()))
+    return len(sources) >= OILY_MIN_SIGNALS and bool(sources & set(_SHEEN_CONFIRMING))
 
 
 #: owner 2026-11-30 / 2026-12-06 (焚骨宴 E05 VU-004): text outside our subtitle band (signs, plaques, set dressing,
@@ -854,16 +893,15 @@ def not_a_caption_burn(f: dict[str, Any]) -> bool:
     return reviewer_text_class(f) == PROP_TEXT
 
 
-def owner_redo_reason(f: dict[str, Any], *, sheen_confirmed: bool) -> str | None:
+def owner_redo_reason(f: dict[str, Any], *, sheen_confirmed: bool,
+                      unit_signals: dict[str, set[str]] | None = None) -> str | None:
     """Why the owner rule (2026-12-04) makes this finding a must-redo of its unit, or None.  Pure."""
     kind, source = f.get("kind"), str(f.get("source") or "")
     sources = set(f.get("sources") or [source])
     if kind == "SKIN_SHEEN":
-        if sources & set(_SHEEN_CONFIRMING):
-            return "OILY_FACE"
-        if SHEEN_SOURCE in sources and sheen_confirmed:
-            return "OILY_FACE_MEASURED"
-        return None
+        # OILY_BAR_V1 (owner rule B 2026-12-11): clearly bad only -- two signals, one of them a picture judgement;
+        # ``sheen_confirmed`` (someone saw 油腻 elsewhere in the cut) no longer lifts a measured-only unit
+        return "OILY_FACE" if oily_clearly_bad(f, unit_signals) else None
     if kind == "PROCESSING_ARTIFACT":
         return "PROCESSING_ARTIFACT"
     if kind == "BURNED_TEXT":
@@ -986,8 +1024,9 @@ def mark_owner_redo(mapped: list[dict[str, Any]], accepted_burns: Iterable[str] 
                     caption_measure: dict[str, Any] | None = None,
                     segments: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """v10: owner-rule findings (「油腻」 faces whatever rendered them, deformed / drifting burned text) are flagged
-    ``owner_redo`` with their reason, raised to P1 and made a trigger of the round; a measured skin-sheen finding only
-    when a reviewer / Gemini confirmed 「油腻」 in the same cut.  Returns the new list.  Pure.
+    ``owner_redo`` with their reason, raised to P1 and made a trigger of the round.  OILY_BAR_V1 (owner rule B
+    2026-12-11): a 「油腻」 unit only when CLEARLY bad (:func:`oily_clearly_bad`); a mild one is recorded and accepted
+    under the default terms (``oily_mild_accepted``).  Returns the new list.  Pure.
 
     Owner 2026-12-05 (焚骨宴 E03): H3 burns its captions phrase by phrase with a brief cross-fade between phrases; a
     reviewer's 「字幕形变 / 乱码」 on a unit whose burn S7 measured within tolerance (:func:`accepted_burn_units`: every
@@ -996,6 +1035,7 @@ def mark_owner_redo(mapped: list[dict[str, Any]], accepted_burns: Iterable[str] 
     confirmed = any(f.get("kind") == "SKIN_SHEEN" and set(f.get("sources") or [f.get("source")])
                     & set(_SHEEN_CONFIRMING) for f in mapped)
     accepted = accepted_burn_units(mapped, accepted_burns)
+    signals = oily_unit_signals(mapped)
     out = []
     for f in mapped:
         measured = opinion_burn_class(f, caption_measure, segments)
@@ -1024,7 +1064,17 @@ def mark_owner_redo(mapped: list[dict[str, Any]], accepted_burns: Iterable[str] 
                             "note": "S7 measured this unit's burned captions within tolerance (phrase by phrase, "
                                     "cross-fades between phrases): no redo, none of our subtitles there"})
                 continue
-        reason = owner_redo_reason(f, sheen_confirmed=confirmed)
+        reason = owner_redo_reason(f, sheen_confirmed=confirmed, unit_signals=signals)
+        if not reason and f.get("kind") == "SKIN_SHEEN":
+            # OILY_BAR_V1 (owner rule B 2026-12-11): a mild 油腻 is accepted under the default terms -- recorded, no
+            # paid redo from any budget, never a hold
+            sources = sorted(_sources(f) | signals.get(str(f.get("unit_id") or ""), set()))
+            out.append({**f, "class": RECORD, "severity": "P3", "trigger": False, "owner_redo": None,
+                        "oily_mild_accepted": True, "oily_rule": OILY_MILD,
+                        "note": (f"mild 油腻 ({' + '.join(sources) or 'one signal'}: fewer than {OILY_MIN_SIGNALS} "
+                                 "signals with a picture judgement) -- accepted under the default terms, owner rule "
+                                 "B 2026-12-11; no paid redo")})
+            continue
         if not reason:
             out.append(f)
             continue
@@ -1562,8 +1612,9 @@ def triggered(rejected: bool, mapped: list[dict[str, Any]]) -> bool:
     finding), or a post-S7 edit measurement at a cut S7 made (a fragment / silent speaker / clipped line the free
     re-edit can fix), or a MEASURED visible duplicate line (JA-01 E07 VU-004 2026-11-22: an S6-UNRESOLVED burned line
     stacking with our caption, two stacked identical caption rows in the final cut -- ``trigger``).  A PASS whose
-    report merely lists problems is not a trigger."""
-    return bool(rejected) or any(f.get("source") in CONFIRMED_SOURCES
+    report merely lists problems is not a trigger, nor is a mild 「油腻」 accepted under the default terms
+    (OILY_BAR_V1, owner rule B 2026-12-11)."""
+    return bool(rejected) or any((f.get("source") in CONFIRMED_SOURCES and not f.get("oily_mild_accepted"))
                                  or (f.get("source") == EDIT_SOURCE and f.get("s7_cut"))
                                  or (f.get("source") in (S6_SOURCE, STACKED_SOURCE, EDIT_SOURCE, PLAN_SOURCE,
                                                          SPEECH_SOURCE, PROCESSING_SOURCE)

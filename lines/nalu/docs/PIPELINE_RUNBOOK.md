@@ -1253,6 +1253,16 @@ MiniMax-H3 sometimes burns the spoken line into the clip as a caption (centred, 
   free without the processing (`PROCESSING_ARTIFACT`, `NALU_S7_NO_MOTION_PROCESSING_UNITS=<units>`), drift on an
   unprocessed unit is a BURNED_TEXT paid redo.  It is not a release hold; neither the default-terms release nor the
   patrol may waive it before that one redo / re-render has run.
+* **「油腻」 option B: redo only the clearly bad (owner rule B 2026-12-11, 焚骨宴 E08/E09 on …0301)**: E09 spent ~74
+  credits on five oily final-fix redos, three only on the S6 OVER_SHARPENED measurement of a unit Q2 had passed, and
+  after the redo sentence Q2 still graded 油光 P2 on three of the five.  Bar (OILY_BAR_V1): a paid 油腻 redo needs a
+  CLEARLY bad unit -- at S6 a Q2 `skin_finish_natural` FAIL with a P0 / P1 skin defect (`q2_auto_redo.q2_oily_mild`:
+  all P2 / P3 = mild); at the final fix two signals on the unit, one a picture judgement (final reviewer, confirmed
+  Gemini, S6 Q2 owed; the S6 measurement only corroborates).  A mild 油腻 is recorded `oily_mild_accepted`
+  (RECORD_ONLY) / `skin_sheen_mild` and accepted under the default terms -- no paid redo, no trigger, no hold, never
+  OWNER_REDO_UNFUNDED.  The prompt half (a stronger skin-texture sentence in the H3 prompt) was A/B tested on three
+  real oily units with the same inputs and gave no clear reduction: not shipped.  The bullets below remain the path
+  of a clearly bad unit.
 * **Plastic faces H3 rendered itself, deformed burned text, planned silent shots (焚骨宴 E03 on …0301, 2026-12-05)**:
   a reviewer / Gemini 「塑料感 / 蜡质 / 过度锐化 / 油亮」 face is the same 「油腻」 class (final_fix_round v10
   ``owner_redo`` OILY_FACE; the S6 skin-sheen measurement of a unit counts once someone confirmed 「油腻」 in the cut),
