@@ -131,6 +131,40 @@ def parse_log(log: Path) -> dict[str, Any]:
     return info
 
 
+IDLE_STATES = ("FINAL_CUT_READY", "BLOCKED", "FINAL_REVIEW_REQUIRED")
+
+
+def _episode_key(name: str) -> tuple[int, str]:
+    m = re.search(r"(\d+)$", name)
+    return (int(m.group(1)) if m else -1, name)
+
+
+def episodes_in_flight(runtime: Path) -> list[str]:
+    """Episodes setup_host.sh / self_update.sh must not switch the engine under: ``<EP>:RUNNING|<state>``.
+
+    In flight = its executor or engine-launched reviewer is alive, or -- for the NEWEST episode only -- its
+    last NALU_STATUS is not one of IDLE_STATES.  A stopped BLOCKED / FINAL_REVIEW_REQUIRED episode waits for a
+    fix (often this very pin); a run whose executor is gone without NALU_STATUS was killed or crashed.  An OLDER
+    episode with no live process is never in flight: the line already moved on, and since the heartbeat drives
+    S6..S8 itself (no Codex wake) its Codex log can end on WAITING_REMOTE forever (焚骨宴 …0301, 2026-12-11:
+    E06's stale WAITING_REMOTE kept the engine at e8ae32a after E09 finished the series).
+    """
+    sessions = sorted((runtime / "claude_code").glob("*/session.json"), key=lambda p: _episode_key(p.parent.name))
+    newest = sessions[-1].parent.name if sessions else None
+    busy = []
+    for session in sessions:
+        s = read_json(session)
+        reviewer = read_json(session.parent / "final_reviewer" / "reviewer.json")
+        if alive(s.get("pid")):
+            busy.append(f"{session.parent.name}:RUNNING")
+            continue
+        state = ((parse_log(Path(s.get("log") or "")).get("nalu_status")) or {}).get("state")
+        if alive(reviewer.get("pid")) or (session.parent.name == newest and state is not None
+                                          and state not in IDLE_STATES):
+            busy.append(f"{session.parent.name}:{state}")
+    return busy
+
+
 def pipeline_status(episode: str) -> dict[str, Any]:
     _, runtime = roots()
     state = read_json(runtime / "runtime" / "pipeline_state" / f"{episode}.json")
