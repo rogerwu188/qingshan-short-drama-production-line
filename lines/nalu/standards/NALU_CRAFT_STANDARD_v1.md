@@ -17,7 +17,7 @@
 - **好莱坞只管清晰和语法**：景别动机、视线、180°、正反打覆盖、有动机的切、表演和连续性（Mascelli、Bowen、Murch、McKee、场记连续性做法；只概括，不摘录）。
 - 凡是暗示「留白、慢铺垫、建立镜、长镜头、情绪淡出、氛围空镜」的写法，v1 一律删掉或改写。
 - **只评分，不新增硬伤。** 现有 `hard_fail` 不动：身份颜色、开场 10 s 钩子、结尾 5 s 钩子、烧录字幕。v1 的数字更严，但只进分数、gap 和知识库，不拦片。
-- **数字按成片时长 D 缩放**，基准 D ≈ 110 s（`SCRIPT_DEFAULT_TARGET_SECONDS`）。中文、英文剧用同一套数字；台词条件按语言换算。
+- **数字按成片时长 D 缩放**，默认 D = 90 s（`SCRIPT_DEFAULT_TARGET_SECONDS`，线主 2026-12-11；此前 110 s）。中文、英文剧用同一套数字；台词条件按语言换算。
 - **台词占比只作参考值，不打分。**
 - **例子分中英两套，编号相同**：中文以打脸、反转为主，英文以悬疑、惊悚为主（Suspense & Horror）。
 - 每条注明它细分的 `DIRECTOR_SCORE_V1` 维度：narrative_causality / pacing_information / performance_interaction / composition_camera_motivation / editing_action_continuity / sound_dialogue / emotion_continuation。本标准是这套评分的细目。

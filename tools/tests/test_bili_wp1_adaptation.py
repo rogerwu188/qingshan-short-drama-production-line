@@ -70,7 +70,8 @@ class LegacyByteIdentityTest(unittest.TestCase):
     GOLDEN = {"slow_zh": "c4725bb000c4d64261f284c9a6ed275647dd71e61fe326ea5193ee897406c2bf",
               "slow_en": "c4725bb000c4d64261f284c9a6ed275647dd71e61fe326ea5193ee897406c2bf",
               "punchy_zh": "13a7abc719cb12f0ff9ed3278291b51a2db4f7709ca385c7642aeebbbced7df0"}
-    BRIEF_SHA = "333ef90468fcd1d0573b7adfb9388d6c393bc12fdfb43c292ceb32336bdd3e13"
+    # EPISODE_90S_V1 (owner 2026-12-11): the next-episode length is set by the engine ({target}), not copied
+    BRIEF_SHA = "9eb8dc02049e562d42a7abb74f2c2844f7a4532bffd8ba788ef835ccfcb4c2bc"
 
     def decisions(self, contract: dict, **kw) -> str:
         r = sp.evaluate(contract, source_texts=["他推开门，抓住她的手腕。"], **kw)
@@ -102,7 +103,7 @@ class LegacyByteIdentityTest(unittest.TestCase):
         bili_text = cp.NEXT_EPISODE_BRIEF_BILI_V1
         self.assertIn("1 个主事件", bili_text)
         self.assertNotIn("max(4", bili_text)
-        bili_text.format(display=3, prev="p", ep="E02", nxt="E03", brief="b", done="d", status="s", skill="k",
+        bili_text.format(display=3, target="90", target_note="n", prev="p", ep="E02", nxt="E03", brief="b", done="d", status="s", skill="k",
                          coverage_cmd="py x coverage")
 
     def test_legacy_source_lookup_and_gates_unchanged(self) -> None:

@@ -1340,8 +1340,9 @@ NEXT_EPISODE_BRIEF = """本集由引擎在上一集出片后自动接续（线�
    本集覆盖 ≥ max(4, ⌊时长/25⌋) 个剧情事件，需要几章取几章，通常 2–5 章；授权删减/合并/压缩/调序/补衔接动作，只保留关键剧情事实和人物真相）
    和一行 `pacing_policy: SHORT_DRAMA_PACING_V1`（合同 §2.0 第 5 条，所有合同默认生效：冷开场冲突 ≤3 秒、每 20–30 秒一次转折、结尾悬念、每场有身体动作、
    视觉动作 ≥30%、场景与地点要变）；生产简报里的
-   `episode_display_number`（片头片尾与 X2C 发行用的「本剧第几集」）必须是 **{display}**，不得沿用上一集的值；剧名、风格、单集时长
-   （`target_seconds`）、X2C 分类与简介、语言、预算上限等其它条款逐字沿用，不自行改动。
+   `episode_display_number`（片头片尾与 X2C 发行用的「本剧第几集」）必须是 **{display}**，不得沿用上一集的值；
+   单集时长 `target_seconds` 必须写 **{target}**（{target_note}），派单和生产简报都写这个数，不沿用上一集的时长；
+   剧名、风格、X2C 分类与简介、语言、预算上限等其它条款逐字沿用，不自行改动。
 3. 原著已经改编完，或已达到线主在派单里指定的总集数：不生产，写 `{done}`（一行说明），在 `{status}` 记一行「SERIES_DONE」，
    最后一行输出 `NALU_STATUS: {{"episode":"{nxt}","state":"SERIES_DONE"}}`。
 4. 否则按 `{skill}` §4 写本集叙事正典与生产简报（承接上一集结尾，角色、地点沿用，按合同 §8），然后按合同生产 {nxt}。
@@ -1370,6 +1371,37 @@ def next_episode_brief_template(runtime: Path, episode: str) -> str:
     except Exception:  # noqa: BLE001 -- an unreadable profile is LEGACY
         pass
     return NEXT_EPISODE_BRIEF
+
+
+#: EPISODE_90S_V1 (owner 2026-12-11): why the next episode gets its length (the dispatch line Codex writes)
+TARGET_NOTES = {
+    "ROAN_ORDER": "ROAN 订单按集计时长，沿用订单的时长",
+    "SERIES_OVERRIDE": "本剧 qingshan.json project.target_seconds 指定的单集时长",
+    "EXPLICIT_ORDER": "沿用上一集派单里线主指定的单集时长",
+    "DEFAULT_90S": "线主 2026-12-11：每集一分半（90 秒），opus 写手加快剧情节奏",
+}
+
+
+def next_episode_target(runtime: Path, episode: str, prev_brief: dict | None = None) -> tuple[float, str]:
+    """(seconds, dispatch note) of the episode after ``episode`` (lines/nalu/runtime/tools/episode_length.py): ROAN
+    order > series override > an explicit non-default length the previous brief / dispatch carried > 90 s."""
+    previous = (prev_brief or {}).get("target_seconds")
+    if previous in (None, ""):
+        try:
+            text = (Path(runtime) / "briefs" / f"{episode}_DISPATCH.md").read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            text = ""
+        m = re.search(r"target_seconds[`*\s:：=]*(\d+(?:\.\d+)?)", text)
+        previous = m.group(1) if m else None
+    try:
+        here = str(Path(__file__).resolve().parents[3] / "lines" / "nalu" / "runtime" / "tools")
+        if here not in sys.path:
+            sys.path.insert(0, here)
+        import episode_length as _el  # noqa: PLC0415
+        seconds, reason = _el.next_episode_target(runtime, previous)
+    except Exception:  # noqa: BLE001 -- the owner's default
+        seconds, reason = 90.0, "DEFAULT_90S"
+    return seconds, TARGET_NOTES.get(reason, TARGET_NOTES["DEFAULT_90S"])
 
 
 def series_stop_marker(runtime: Path) -> str:
@@ -1412,7 +1444,9 @@ def start_next_episode(episode: str) -> dict[str, Any]:
         display = int(prev_brief.get("episode_display_number")) + 1
     except (TypeError, ValueError):
         display = int(re.sub(r"\D", "", nxt) or 0)
-    brief = next_episode_brief_template(runtime, nxt).format(display=display,
+    target, target_note = next_episode_target(runtime, episode, prev_brief)
+    brief = next_episode_brief_template(runtime, nxt).format(display=display, target=f"{target:g}",
+        target_note=target_note,
         prev=prev, ep=episode, nxt=nxt, brief=briefs / f"{nxt}_DISPATCH.md", done=runtime / "series" / "SERIES_DONE",
         status=runtime / "series" / "STATUS.md", skill=engine / "skills" / "nalu-claude-code" / "SKILL.md",
         coverage_cmd=(f"{_engine_python(engine)} {engine / 'lines/nalu/runtime/tools/script_pacing_check.py'} coverage "

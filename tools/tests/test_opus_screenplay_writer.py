@@ -54,6 +54,8 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("HOPSAPI_API_KEY", "sk-test-secret-key")
     monkeypatch.delenv("NALU_WRITER_MODEL", raising=False)
     monkeypatch.delenv("NALU_LLM_SPEND", raising=False)
+    # FIRST_DRAFT_PRECHECK_V1 has its own tests (test_writer_first_draft_precheck.py); the write tests here count calls
+    monkeypatch.setenv("NALU_WRITER_PRECHECK", "off")
     return {"runtime": runtime, "scripts": scripts, "chapter": work / "zh-CN" / "ch0226.md"}
 
 
@@ -102,7 +104,7 @@ def _write(env, post):
 def test_system_prompt_carries_the_engine_guidance_and_the_opus_rules():
     s = w.system_prompt(ROOT)
     for marker in ("## 2.0", "BILI_V1", "Adapt for viewers", "# Screenplay format (SCREENPLAY_V1)",
-                   "## 0.", "### 5.2", "--- E25_SCREENPLAY.md ---", "动作单独成行", "密度按 110 秒成片写", "scheming"):
+                   "## 0.", "### 5.2", "--- E25_SCREENPLAY.md ---", "动作单独成行", "密度按 90 秒成片写", "快节奏", "scheming"):
         assert marker in s, marker
     assert "@站位" in s and "@接" in s and "@过场" in s
     assert w.system_prompt(ROOT) == s  # deterministic: the cached prefix of the revision is byte-identical
@@ -415,7 +417,8 @@ def test_every_s1_round_is_revised_by_opus_up_to_the_cap(env):
         assert body["output_config"] == {"effort": "low"}
         prev = body["messages"][1]["content"]                                 # the script as it stands now
         assert (f"白桃第{n - 1}次" in prev) if n > 1 else ("=== FILE: E25_SCREENPLAY.md ===" in prev)
-        assert "≤28 镜" in body["messages"][2]["content"] and "≤125 秒" in body["messages"][2]["content"]
+        # EPISODE_90S_V1: the fixture's previous brief only carried the old 110 s default -> the 90 s caps
+        assert "≤23 镜" in body["messages"][2]["content"] and "≤102.3 秒" in body["messages"][2]["content"]
     state = w.load_state(env["runtime"], EP)
     assert w.revisions_used(state) == 3 and len(state["revisions"]) == 2
     assert state["credits_total"] == pytest.approx(state["write"]["credits"] + 3 * out["credits"], abs=0.01)
@@ -455,12 +458,22 @@ def test_a_reported_round_opens_the_next_one_in_run_step(env, monkeypatch):
 
 
 def test_density_targets_and_feedback_numbers():
-    assert w.density_targets(110) == {"target_seconds": 110.0, "nominal_seconds_max": 125.0, "shots_max": 28}
+    assert w.density_targets(110) == {"target_seconds": 110.0, "nominal_seconds_max": 125.0, "shots_max": 28,
+                                      "shots_typical": 22, "dialogue_lines_max": 24, "silent_shots_max": 4,
+                                      "scenes_min": 4, "scenes_max": 5, "fast_pacing": False}
+    # EPISODE_90S_V1 (owner 2026-12-11): the default episode is 90 s; every cap scales from the target
+    assert w.density_targets(None) == w.density_targets(90) == {
+        "target_seconds": 90.0, "nominal_seconds_max": 102.3, "shots_max": 23, "shots_typical": 18,
+        "dialogue_lines_max": 20, "silent_shots_max": 3, "scenes_min": 3, "scenes_max": 4, "fast_pacing": True}
     lines = w.density_feedback({"shots": 33, "seconds": 137.5, "runtime_estimate": {"target_seconds": 110}}, 110)
     text = "\n".join(lines)
     assert "成片 110 秒" in text and "≤125 秒" in text and "≤28 镜" in text
     assert "镜数 33 超 5 镜" in text and "名义时长 137.5 秒超 12.5 秒" in text
-    assert "≤28 镜" in w.OPUS_ADDENDUM and "≤125 秒" in w.OPUS_ADDENDUM
+    assert "≤28 镜" in w.addendum(target=110) and "≤125 秒" in w.addendum(target=110)
+    assert "快节奏" not in w.addendum(target=110)
+    fast = w.addendum(target=90)
+    assert "≤23 镜" in fast and "≤102.3 秒" in fast and "台词 ≤20 句" in fast and "3–4 场" in fast
+    assert "第 5–8 秒" in fast and "结尾钩子" in fast and "{density}" not in fast
 
 
 def test_revision_without_an_opus_draft_is_codex_s(env):
@@ -614,22 +627,30 @@ def test_a_short_dispatch_sizes_the_writer_before_the_episode_brief_exists(env):
     assert w.episode_target_seconds(runtime, EP) == 45.0
     user, _ = w.user_prompt(ROOT, runtime, EP, [226, 227])
     assert "target_seconds: 45（成片约 45 秒，不超过 50 秒）" in user
-    assert "1 分 50 秒" not in user and "合计 ≤11 镜" in user and "按本集换算" in user
+    assert "1 分 50 秒" not in user and "合计 ≤11 镜" in user
     assert w._brief_target(runtime, EP) == 45.0
-    # the episode's own brief still wins; without either, the previous brief; nothing at all -> 110
+    # the episode's own brief still wins; without either, the previous brief's next-episode target (EPISODE_90S_V1:
+    # the old 110 s default becomes 90 s, an explicit other length stays); nothing at all -> 90
     (runtime / "briefs" / f"{EP}_PRODUCTION_BRIEF.json").write_text(json.dumps({"target_seconds": 60}), encoding="utf-8")
     assert w.episode_target_seconds(runtime, EP) == 60.0
     (runtime / "briefs" / f"{EP}_PRODUCTION_BRIEF.json").unlink()
     (runtime / "briefs" / f"{EP}_DISPATCH.md").write_text("派单：目标 45 秒。\n", encoding="utf-8")
-    assert w.episode_target_seconds(runtime, EP) == 110.0  # E24 brief
+    assert w.episode_target_seconds(runtime, EP) == 90.0  # E24 brief carried the old 110 s default
+    (runtime / "briefs" / "E24_PRODUCTION_BRIEF.json").write_text(json.dumps({"target_seconds": 75}), encoding="utf-8")
+    assert w.episode_target_seconds(runtime, EP) == 75.0  # an explicit non-default length stays
+    (runtime / "qingshan.json").write_text(json.dumps({"project": {"target_seconds": 100}}), encoding="utf-8")
+    assert w.episode_target_seconds(runtime, EP) == 100.0  # the series override
     roan = "- target_seconds：**60**（ROAN 按每集 60 秒计费）\n"
     (runtime / "briefs" / f"{EP}_DISPATCH.md").write_text(roan, encoding="utf-8")
     assert w.episode_target_seconds(runtime, EP) == 60.0
 
 
-def test_the_110_second_dispatch_line_is_unchanged_and_fight_beats_count_half():
+def test_the_dispatch_length_line_and_fight_beats_count_half():
     assert w.length_clause(110) == ("- target_seconds: 110（成片约 1 分 50 秒，不超过 1 分 55 秒）；一集 4–5 场；"
-                                    "剧本名义时长 ≤125 秒、合计 ≤28 镜（硬上限）。")
+                                    "剧本名义时长 ≤125 秒、合计 ≤28 镜、台词 ≤24 句（硬上限；写手附加要求第 2 条的数字"
+                                    "就是按本集时长算的）。")
+    assert w.length_clause(90).startswith("- target_seconds: 90（成片约 1 分 30 秒，不超过 1 分 35 秒）；一集 3–4 场；"
+                                          "剧本名义时长 ≤102.3 秒、合计 ≤23 镜、台词 ≤20 句")
     rep = {"shots": 14, "seconds": 48, "runtime_estimate": {"target_seconds": 45}, "action_share": {"beats": 8}}
     lines = w.density_feedback(rep, 45)
     assert "现在：10 镜" in lines[-1] and "超" not in lines[-1]

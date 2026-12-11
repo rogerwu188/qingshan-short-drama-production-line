@@ -2010,7 +2010,7 @@ def writer_capability_record(ctx: "Ctx", p: "Paths") -> dict[str, Any]:
 
 SCRIPT_LENGTH_RATIO = 1.3  # authored seconds may exceed the brief by 30 % (S7 cuts to the performance)
 SCRIPT_SHORT_RATIO = 0.85  # E24 (device 1101, 2026-11-23): 62 s planned against a 110 s brief -> a 56 s episode
-SCRIPT_DEFAULT_TARGET_SECONDS = 110.0  # line owner 2026-10-27: an episode is ~1 min 50 s
+SCRIPT_DEFAULT_TARGET_SECONDS = 90.0  # owner 2026-12-11 (EPISODE_90S_V1, episode_length.py): ~1 min 30 s (was 110 s)
 #: contract keys a writer may declare the episode's target duration under (the brief wins)
 CONTRACT_TARGET_KEYS = ("target_seconds", "target_duration_seconds", "episode_target_seconds")
 
@@ -2188,7 +2188,7 @@ def s1_integrity_round(p: Any, layer_shas: dict[str, Any], blockers: list[str]) 
 def s1_runtime_feedback(p: Any, layer_shas: dict[str, Any], length: dict[str, Any]) -> str:
     """RUNTIME_ESTIMATE_SHORT as ONE writer revision (E27 2026-11-25; E26 was held RUNTIME_SHORT at release): the
     expected cut runtime (``script_length.advisory``, after folding) under 0.95 x the brief target (else the engine
-    default 110 s, the same target the release RUNTIME_SHORT check holds against; 1205 E17 2026-11-29) goes back
+    default 90 s since 2026-12-11, the same target the release RUNTIME_SHORT check holds against; 1205 E17) goes back
     to the writer through the bounded integrity loop once -- on the first failing script that carries it (re-running
     the same bytes stays that round).  Once a different script was already sent back for it, it is only recorded:
     never a second round, never a hard stop.  '' when nothing is owed.  Never raises."""

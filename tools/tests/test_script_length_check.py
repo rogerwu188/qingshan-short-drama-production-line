@@ -38,7 +38,8 @@ class ScriptLengthCheckTest(unittest.TestCase):
 
     def test_within_limit_passes_and_default_target(self):
         self.assertEqual(self.check([4.0] * 30, 110)["status"], npl.PASS)  # 120 s
-        self.assertEqual(self.check([4.0] * 35, None)["limit_seconds"], 143.0)
+        # EPISODE_90S_V1 (owner 2026-12-11): the engine default is 90 s -> 1.3 x 90
+        self.assertEqual(self.check([4.0] * 35, None)["limit_seconds"], 117.0)
 
     def test_unstamped_or_switched_off_is_not_checked(self):
         self.assertEqual(self.check([4.0] * 60, 110, stamped=False)["status"], "NOT_APPLICABLE")

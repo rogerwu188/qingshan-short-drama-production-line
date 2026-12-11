@@ -661,7 +661,7 @@ def series_bible(engine: Path, runtime: Path, ep: str, plan: dict[str, Any] | No
         if not casts and view:
             out += ["## 生产简报（最近一集）", _cap(json.dumps(view, ensure_ascii=False), 5000), ""]
         elif view.get("title"):
-            out += [f"- 剧名：{view.get('title')}；单集时长 {view.get('target_seconds') or 110} 秒", ""]
+            out += [f"- 剧名：{view.get('title')}；单集时长 {planner_target(runtime, ep):g} 秒", ""]
     outlines = _latest(scripts, "E*_OUTLINE.md", n)[-4:]
     if outlines:
         out.append("## 最近几集大纲（结尾钩子、谁知道什么）")
@@ -709,11 +709,11 @@ def series_bible(engine: Path, runtime: Path, ep: str, plan: dict[str, Any] | No
 
 
 # ------------------------------------------------------------------------------------------------ B. the prompt
-PLANNER_SYSTEM = """你是 NALU 竖屏真人短剧的总编剧（showrunner），负责把一部小说改编成一集约 110 秒的爽剧系列。你这次的任务：为接下来的 {n} 集写**改编大纲**（每集一条），给下游编剧逐集写剧本。
+PLANNER_SYSTEM = """你是 NALU 竖屏真人短剧的总编剧（showrunner），负责把一部小说改编成一集约 {seconds} 秒的爽剧系列。你这次的任务：为接下来的 {n} 集写**改编大纲**（每集一条），给下游编剧逐集写剧本。
 
 线主规则（优先级最高）：
 1. **成片效果高于忠实原著**。原著是素材，不是剧本：可以合并、跳过、调序、把后面的高潮提前、压缩成一个画面，也可以**发明**对峙、打脸、交易、揭穿、身份误会、物证——只要不和本系列自己已经拍出来的正典矛盾（下面的系列设定、已登记人物、已拍集的结尾、谁知道什么）。不要为了「原著是这样写的」保留慢戏。
-2. **爽点每 20–30 秒一个**：受辱→回击、秘密曝光、权力翻转、当面打脸、交易翻盘、威胁升级、感情张力骤升。
+2. **爽点每 20–30 秒一个**：受辱→回击、秘密曝光、权力翻转、当面打脸、交易翻盘、威胁升级、感情张力骤升。{pace_rule}
 3. **没有念台词的集、没有交代型的集**：原著里铺陈、过渡、经营、谈判、赶路、回忆的慢段落，压成一个画面或一句台词就走，或者整段跳过；绝不能让一整集都花在它上面（反例：一整集只是和房东谈铺面租约）。
 3b. **打斗不照抄原著的文学描写**（线主 2026-12-09）：原著写「化作残影」「神仙斗法」「惺惺相惜」「剑气之锋」这类比喻和概括时，大纲里的节拍写成看得见的具体交手（谁用什么兵器打到哪里、结果是什么：踢刀接刀、火星、假意认输转身、剑挑面具绳结、长发散落），可以在正典内自由发明招式；不写比喻和总结。
 4. 每集只有 1 个核心冲突（MAIN 事件）+ 最多 1 个次事件（SECONDARY）；1–2 个反转发生在这个冲突内部（策略变化、揭示、翻盘），而不是再加事件。
@@ -764,7 +764,7 @@ PLANNER_SYSTEM = """你是 NALU 竖屏真人短剧的总编剧（showrunner）�
  "assumptions": ["这版大纲成立的前提（编剧若改动了这些就要重做大纲）"],
  "consumed_chapters": [这 {n} 集用掉或跳过的所有原著章号]
 }}
-要求：episodes 恰好 {n} 条，集号从 {first} 连续往下；每集 payoff_beats 3–5 个、at_s 在 0–110 之间、相邻间隔 ≤30 秒；source.chapters 只写真实存在的章号（素材窗口里的章，或梗概里后面的章——提前用高潮时）；按素材窗口的顺序往前推进：节奏由戏决定，不必用完窗口（本轮最后一集之后没用到的章留给下一轮大纲），但本轮推进范围内被跳过的章必须写进某集的 compressed_chapters；一章平淡就压成一笔，一章高潮密集可以拆给两集。"""
+要求：episodes 恰好 {n} 条，集号从 {first} 连续往下；每集 payoff_beats 3–5 个、at_s 在 0–{seconds} 之间、相邻间隔 ≤30 秒；source.chapters 只写真实存在的章号（素材窗口里的章，或梗概里后面的章——提前用高潮时）；按素材窗口的顺序往前推进：节奏由戏决定，不必用完窗口（本轮最后一集之后没用到的章留给下一轮大纲），但本轮推进范围内被跳过的章必须写进某集的 compressed_chapters；一章平淡就压成一笔，一章高潮密集可以拆给两集。"""
 
 
 #: English series (2026-12-07, the intern's ReelShort EP01 breakdown + top-50 genre tally): a light note for the planner
@@ -785,8 +785,29 @@ def series_language(runtime: Path) -> str:
     return lang.lower() or "zh"
 
 
-def planner_system(n: int, first: str) -> str:
-    return PLANNER_SYSTEM.format(n=n, first=first, age_rule=age_safety.RULE_ZH)
+#: EPISODE_90S_V1 (owner 2026-12-11 「每一集时长调整为1分半，可以让opus写手适当加快剧情节奏」): a short episode covers
+#: proportionally less source and runs at a faster pace
+FAST_PACE_RULE = ("\n2b. **本系列一集约 {seconds} 秒（线主 2026-12-11：一集一分半，节奏加快）**：每集取材相应减少——一个核心冲突"
+                  "打透，不往一集里塞第二段剧情；第一个冲突在第 5–8 秒内落下；爽点约每 15–20 秒一个；过场、寒暄、交代压成一个"
+                  "画面或删掉；结尾钩子照留。章节按戏切：一章戏多就拆成两集，不为了「用完一章」而赶。")
+
+
+def planner_target(runtime: Path | None, ep: str) -> float:
+    """The episode length the plan is sliced for: the episode's own brief / dispatch, else what the next episode gets
+    (episode_length: ROAN order, series override, an explicit non-default order, else the 90 s default)."""
+    try:
+        import opus_screenplay_writer as ow  # noqa: PLC0415
+        return float(ow.episode_target_seconds(Path(runtime), ep)) if runtime else ow._el.default_target(None)
+    except Exception:  # noqa: BLE001
+        import episode_length as _el  # noqa: PLC0415
+        return _el.default_target(runtime)
+
+
+def planner_system(n: int, first: str, seconds: float | None = None) -> str:
+    import episode_length as _el  # noqa: PLC0415
+    t = _el.valid_target(seconds) or _el.DEFAULT_TARGET_SECONDS
+    pace = FAST_PACE_RULE.format(seconds=f"{t:g}") if _el.fast_pacing(t) else ""
+    return PLANNER_SYSTEM.format(n=n, first=first, age_rule=age_safety.RULE_ZH, seconds=f"{t:g}", pace_rule=pace)
 
 
 def planner_user(engine: Path, runtime: Path, ep: str, plan: dict[str, Any], window: dict[str, Any],
@@ -846,9 +867,12 @@ def validate_plan(data: dict[str, Any] | None, first: str, n: int, chapters_know
     return errors
 
 
-def normalise_plan(data: dict[str, Any], first: str, n: int) -> tuple[dict[str, Any], list[str]]:
+def normalise_plan(data: dict[str, Any], first: str, n: int, seconds: float | None = None
+                   ) -> tuple[dict[str, Any], list[str]]:
     """Clamp the soft fields (patterns / beat types / timing) and list what was off (advisories, never blocking)."""
+    import episode_length as _el  # noqa: PLC0415
     notes: list[str] = []
+    end = _el.valid_target(seconds) or _el.DEFAULT_TARGET_SECONDS
     eps = [e for e in data.get("episodes") or [] if isinstance(e, dict)][:n]
     for e in eps:
         ep = _episode(e.get("episode"))
@@ -857,7 +881,7 @@ def normalise_plan(data: dict[str, Any], first: str, n: int) -> tuple[dict[str, 
             if str(b.get("type") or "").upper() not in BEAT_TYPES:
                 notes.append(f"BEAT_TYPE_UNKNOWN:{ep}:{b.get('type')}")
         times = sorted(float(b.get("at_s") or 0) for b in beats if isinstance(b.get("at_s"), (int, float)))
-        gaps = [b - a for a, b in zip([0.0] + times, times + [110.0])]
+        gaps = [b - a for a, b in zip([0.0] + times, times + [end])]
         if len(beats) < 3:
             notes.append(f"FEW_PAYOFFS:{ep}:{len(beats)}")
         if gaps and max(gaps) > 35:
@@ -1047,7 +1071,8 @@ def build_plan(ep: str, *, engine: Path | None = None, runtime: Path | None = No
     n = int(setting("plan_episodes", int))
     max_tokens, cap = int(setting("max_tokens", int)), float(setting("credit_cap", float))
     ttl, effort = str(setting("cache_ttl")), str(setting("effort"))
-    system = planner_system(n, ep)
+    seconds = planner_target(runtime, ep)
+    system = planner_system(n, ep, seconds)
     fixed = system + series_bible(engine, runtime, ep, old) + synopsis_text(runtime, focus_from=int(
         probe.get("start") or 1))
     budget_chars = window_budget_chars(fixed, max_tokens, cap, ttl)
@@ -1131,7 +1156,7 @@ def build_plan(ep: str, *, engine: Path | None = None, runtime: Path | None = No
         _write_json(d / "last_build.json", {**state, "status": "FAILED"})
         _status_note(runtime, f"{ep} 改编大纲失败（Opus 与 {FALLBACK_MODEL} 都不可用），本集照旧按章节派单")
         return {"status": "FAILED", "reason": "PLANNER_UNUSABLE", "exit": EXIT_FAILED, **state}
-    data, notes = normalise_plan(data, ep, n)
+    data, notes = normalise_plan(data, ep, n, seconds)
     keep = [e for k, e in plan_entries(old).items() if ep_num(k) < ep_num(ep)]
     plan = {"schema": SCHEMA, "work": (work_dir_name(runtime)), "author": str(meta.get("author") or ""),
             "built_at": _now(), "built_ts": time.time(), "built_for_episode": ep, "reason": reason, "model": model_used,

@@ -1561,3 +1561,26 @@ Cluster-2 boxes run the line in `nalu.slice` (MemoryMax=2800M, MemorySwapMax=512
   and an audio-only (`-vn`) input; the J-cut amix reads every clip's audio at once and otherwise made ffmpeg queue
   every clip's decoded picture (E01 .2: 2.0–2.8 GB in 20 s, OOM).  Same E01 render: 1316 MB, 82 s.  The pipeline
   also returns its in-process whisper heap (`malloc_trim`) before the S7 render.
+
+## Episode length 90 s and the writer's first-draft pre-check (owner 2026-12-11)
+
+* **EPISODE_90S_V1** (`lines/nalu/runtime/tools/episode_length.py`; owner: 「每一集时长调整为1分半，可以让opus写手适当加快剧情节奏」).
+  The default episode is 90 s (was 110 s).  Every size derives from the episode target, calibrated at 110 s and
+  scaled linearly: the writer's hard caps (`density_targets`: nominal ≤102.3 s, ≤23 shots, ≤20 lines, ≤3 silent
+  shots, 3–4 scenes at 90 s), the S1 runtime-estimate floor (0.95 ×), the over-long / too-short checks (1.3 × / 0.85 ×),
+  the S7 floors and the planner's slicing (payoff beats inside 0..target, less source per episode).  At ≤100 s the
+  Opus addendum and the planner add the faster pace: 3–4 tight scenes, the first conflict within 5–8 s, a turn every
+  15–20 s, no transitional or expository dialogue, the end hook kept (effect over fidelity).
+* Which target an episode gets: the engine computes it when it opens the next episode (`codex_production
+  .next_episode_target`) and the dispatch template tells Codex the number: a ROAN order keeps its per-episode length;
+  then `qingshan.json` `project.target_seconds` (series override); then an explicit non-default length the previous
+  brief carried (60 s, 45 s …); else 90 s — an inherited 110 s is the old default, not an order.  An episode already
+  in production keeps the target its brief declares.
+* **FIRST_DRAFT_PRECHECK_V1** (`opus_screenplay_writer.first_draft_precheck`).  As soon as the Opus write returns, the
+  deterministic S1 hard checks run on the draft, free and offline: the S1 compiler (errors, continuity
+  `SCRIPT_CRAFT_REVISE` codes), the character entity contract, the script structure gate, the size caps and the cut
+  estimate (with S1's unit model).  What fails goes back as ONE targeted fix (`state["precheck"]`,
+  `precheck_feedback.txt`) in the same cached session; the write stays RUNNING meanwhile, so Codex never compiles a
+  draft that is about to change.  It is never an S1 round and never a Codex fallback: a failed fix keeps the draft and
+  S1 checks it as before.  The first-write prompt also lists the hard constraints (addendum item 2c).
+  `NALU_WRITER_PRECHECK=off` switches it off.

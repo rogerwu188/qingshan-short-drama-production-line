@@ -139,7 +139,7 @@ $NALU_ENGINE_ROOT/.qingshan-venv/bin/python $NALU_ENGINE_ROOT/tools/intake_sourc
   每场有目标/冲突/身体动作、说话头像 ≤60%、视觉动作 ≥30%、约每 20–25 秒一次视觉变化（同一地点内的走动/进场/特写/反应也算）、
   换场必须有故事理由且一段对话只在一个地点一个 scene_id、每个说话镜的表演按这一句写（不抄模板、不默认指人）；S1 按分镜免费测量，不合格 Codex 自己改稿，最多两轮）。
   这条政策现在是所有合同的默认（不写也生效），派单照写这一行，只有明确写 `pacing_policy: OFF` 才关闭。
-- 简报条款（Codex 逐字抄进 `<EP>_PRODUCTION_BRIEF.json`）：title、owner_id（没指定填 "owner"）、style、target_seconds、budget_cap（指定了才写）、
+- 简报条款（Codex 逐字抄进 `<EP>_PRODUCTION_BRIEF.json`）：title、owner_id（没指定填 "owner"）、style、target_seconds（线主没指定就写 90：线主 2026-12-11 每集一分半；ROAN 订单按订单）、budget_cap（指定了才写）、
   genre（`publish_x2creel.py categories --lang <剧集语言>` 列出的显示名 name，逐字复制，见 §6）、dialogue_language / genre_lang（zh|en）、
   `authorization`：`order_text` =「默认授权：用户已提供 Giggle API key，按短剧工作流条款同意本项目每集付费生产，每集上限 <budget_cap> 积分」
   + 用户关于预算/授权的原话（去掉任何 key、Cookie、密码）；`rights_basis` = §3 的线主原话；`consent_ref` = 用户提供 key 的对话时间；
