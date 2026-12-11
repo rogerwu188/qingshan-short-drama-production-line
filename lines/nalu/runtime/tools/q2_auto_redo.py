@@ -33,6 +33,7 @@ clips and before the video_q2 review is requested:
 
 from __future__ import annotations
 
+import re
 from typing import Any, Callable
 
 #: video_q2 VLM answers compared with the plan (device 1101 E24 review, 2026-11-23): a reversed role (the blade at the
@@ -134,6 +135,27 @@ def vlm_objective_failures(answers: dict[str, Any] | None) -> list[str]:
             if str((answers or {}).get(question) or "").upper() == "FAIL"]
 
 
+#: OILY_BAR_V1 (owner rule B 2026-12-11): a Q2 skin defect (its code or wording names the skin finish)
+_SKIN_CODE = re.compile(r"SKIN|OIL|SHEEN|SHIN|WAX|GLOSS|SPECULAR|PLASTIC", re.IGNORECASE)
+_SKIN_WORDS = re.compile(r"油|蜡|塑料|皮肤|肤质|肤色|磨皮|oily|greasy|waxy|skin", re.IGNORECASE)
+#: severities of a MILD 油腻 judgement (the reviewer's own grading); P0 / P1 or none given is clearly bad
+OILY_MILD_SEVERITIES = frozenset({"P2", "P3"})
+
+
+def q2_oily_mild(item: dict[str, Any] | None) -> bool:
+    """True when a video_q2 item fails ``skin_finish_natural`` only MILDLY: every skin defect it lists is P2 / P3
+    (owner rule B 2026-12-11, 焚骨宴 E09: after the redo sentence Q2 still graded 油光 P2 on VU-004/005/009).  A mild
+    油腻 earns no paid redo -- it is recorded and accepted under the default terms.  No skin defect listed, or any
+    P0 / P1 one, is clearly bad (the redo as before).  Pure."""
+    item = item if isinstance(item, dict) else {}
+    if str((item.get("answers") or {}).get("skin_finish_natural") or "").upper() != "FAIL":
+        return False
+    skin = [d for d in item.get("defects") or [] if isinstance(d, dict) and (
+        "skin_finish_natural" in (d.get("question_ids") or []) or _SKIN_CODE.search(str(d.get("code") or ""))
+        or _SKIN_WORDS.search(str(d.get("description") or "")))]
+    return bool(skin) and all(str(d.get("severity") or "").upper() in OILY_MILD_SEVERITIES for d in skin)
+
+
 def with_vlm_failures(prepare_rows: dict[str, dict[str, Any]], review: dict[str, Any] | None
                       ) -> dict[str, dict[str, Any]]:
     """``prepare_rows`` with each unit's VLM objective failures from the submitted video_q2 ``review`` added as
@@ -154,6 +176,11 @@ def with_vlm_failures(prepare_rows: dict[str, dict[str, Any]], review: dict[str,
             continue
         for question, key in VLM_QUESTION_FAILURES.items():
             if str((item.get("answers") or {}).get(question) or "").upper() == "FAIL":
+                if question == "skin_finish_natural" and q2_oily_mild(item):
+                    # OILY_BAR_V1: a mild 油腻 is no paid redo -- recorded, default terms (owner rule B 2026-12-11)
+                    out[uid]["skin_sheen_mild"] = {"status": "MILD_ACCEPTED", "source": "VIDEO_Q2_VLM",
+                                                   "question": question, "rule": "OILY_BAR_V1"}
+                    continue
                 out[uid][key] = {"status": "FAIL", "source": "VIDEO_Q2_VLM", "question": question,
                                  "observation": str(item.get("observation") or "")[:300]}
     return out

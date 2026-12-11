@@ -59,13 +59,25 @@ class ClassifyPlasticFacesTests(unittest.TestCase):
 
 class OwnerRedoMarkingTests(unittest.TestCase):
     def test_reviewer_sheen_is_an_owner_redo_and_a_trigger(self):
+        # OILY_BAR_V1 (owner rule B 2026-12-11): clearly bad = two signals on the unit, one a picture judgement
         mapped = _mapped([{"source": "QA_CHECKLIST_REVIEWER", "item": "QA-SKIN-SHEEN-DRIFT",
-                           "text": "原生图中老妇额、鼻、双颊大块油亮反光", "window": [21.0, 21.0]}])
+                           "text": "原生图中老妇额、鼻、双颊大块油亮反光", "window": [21.0, 21.0]},
+                          {"source": "GEMINI_CONFIRMED", "item": "QA-SKIN-SHEEN-DRIFT", "severity": "P1",
+                           "text": "老妇脸部油亮反光", "window": [21.0, 21.0]}])
         self.assertEqual(len(mapped), 1)
         f = mapped[0]
         self.assertEqual((f["kind"], f["unit_id"], f["owner_redo"], f["severity"]),
                          ("SKIN_SHEEN", "E03-VU-003", "OILY_FACE", "P1"))
         self.assertTrue(ffr.triggered(False, mapped), "a PASS verdict with a 「油腻」 face still runs the round")
+
+    def test_one_reviewer_alone_is_mild_and_accepted_under_default_terms(self):
+        mapped = _mapped([{"source": "QA_CHECKLIST_REVIEWER", "item": "QA-SKIN-SHEEN-DRIFT",
+                           "text": "原生图中老妇额、鼻、双颊大块油亮反光", "window": [21.0, 21.0]}])
+        f = mapped[0]
+        self.assertEqual((f["kind"], f["owner_redo"], f["class"], f["trigger"]),
+                         ("SKIN_SHEEN", None, ffr.RECORD, False))
+        self.assertTrue(f["oily_mild_accepted"])
+        self.assertFalse(ffr.triggered(False, mapped))
 
     def test_measured_flags_are_findings_of_their_units_and_owner_redos_only_when_confirmed(self):
         checklist = {"items": {"QA-SKIN-SHEEN-DRIFT": {"status": "PASS", "measured_flags": [
@@ -76,7 +88,9 @@ class OwnerRedoMarkingTests(unittest.TestCase):
         sheen = [f for f in alone if f["kind"] == "SKIN_SHEEN"]
         # adjacent units' whole-unit windows touch: each stays its own finding
         self.assertEqual(sorted(f["unit_id"] for f in sheen), ["E03-VU-003", "E03-VU-004", "E03-VU-008"])
-        self.assertTrue(all(f["severity"] == "P2" and not f.get("owner_redo") for f in sheen))
+        # OILY_BAR_V1 (owner rule B 2026-12-11): the measurement alone is a mild 油腻 -- recorded, default terms
+        self.assertTrue(all(f["severity"] == "P3" and not f.get("owner_redo") and f.get("oily_mild_accepted")
+                            and f["class"] == ffr.RECORD for f in sheen))
         self.assertFalse(ffr.triggered(False, alone), "a measurement alone does not start a paid round")
         checklist["items"]["QA-SKIN-SHEEN-DRIFT"].update(status="DEFECT", reviewer_findings=[
             {"note": "原生720x1280图中老妇额、鼻、双颊大块油亮反光", "at_seconds": 21.0}])
@@ -85,8 +99,10 @@ class OwnerRedoMarkingTests(unittest.TestCase):
         self.assertEqual(sorted(sheen), ["E03-VU-003", "E03-VU-004", "E03-VU-008"])
         self.assertEqual(sheen["E03-VU-003"]["owner_redo"], "OILY_FACE")
         self.assertIn(ffr.SHEEN_SOURCE, sheen["E03-VU-003"]["sources"], "the measurement merged into the review")
-        self.assertEqual(sheen["E03-VU-004"]["owner_redo"], "OILY_FACE_MEASURED")
-        self.assertEqual(sheen["E03-VU-004"]["severity"], "P1")
+        # OILY_BAR_V1: a 油腻 confirmed on ANOTHER unit no longer lifts a measured-only unit (焚骨宴 E09 VU-003/004/010)
+        self.assertIsNone(sheen["E03-VU-004"]["owner_redo"])
+        self.assertTrue(sheen["E03-VU-004"]["oily_mild_accepted"])
+        self.assertEqual((sheen["E03-VU-004"]["class"], sheen["E03-VU-004"]["severity"]), (ffr.RECORD, "P3"))
 
     def test_deformed_burned_text_is_an_owner_redo_plain_burn_is_not(self):
         mapped = _mapped([
@@ -114,8 +130,12 @@ class OwnerReservePlanTests(unittest.TestCase):
              "text": "计划角色B去柜子摸空，成片完全没有这个动作"},
             {"source": "QA_CHECKLIST_REVIEWER", "item": "QA-SKIN-SHEEN-DRIFT", "window": [21.0, 21.0],
              "text": "老妇额、鼻、双颊大块油亮反光"},
+            {"source": "GEMINI_CONFIRMED", "item": "QA-SKIN-SHEEN-DRIFT", "severity": "P1", "window": [21.0, 21.0],
+             "text": "老妇脸部油亮"},
             {"source": "QA_CHECKLIST_REVIEWER", "item": "QA-SKIN-SHEEN-DRIFT", "window": [70.0, 70.0],
-             "text": "男子额鼻较亮，局部有抹油般高光"}])
+             "text": "男子额鼻较亮，局部有抹油般高光"},
+            {"source": "GEMINI_CONFIRMED", "item": "QA-SKIN-SHEEN-DRIFT", "severity": "P1", "window": [70.0, 70.0],
+             "text": "男子脸部油亮"}])
 
     def test_e03_sheen_unit_is_no_longer_skipped_for_the_round_budget(self):
         mapped = self.e03_first_review()

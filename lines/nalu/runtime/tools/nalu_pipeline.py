@@ -13659,7 +13659,8 @@ def plan_s6_owner_deferral(review: dict[str, Any] | None, burn_records: dict[str
     (OWNER_REDO_UNFUNDED / BURN_UNRESOLVED) -- the line never stalls on it.
 
     * ``review`` -- the submitted video_q2 review; an item counts only while its reviewed clip is the unit's current
-      clip (``current_sha``).  ``skin_finish_natural`` FAIL -> OILY_FACE.
+      clip (``current_sha``).  ``skin_finish_natural`` FAIL -> OILY_FACE; a MILD one (every skin defect P2 / P3,
+      q2_auto_redo.q2_oily_mild; owner rule B 2026-12-11) -> the default terms, no redo.
     * ``burn_records`` -- the S6 wave state ``s6_burn_retry``, bound to the current clip by ``kept_take_sha256``:
       ACCEPTED_WITHIN_TOLERANCE -> CORRECT_BURN; UNRESOLVED with burned text left -> WRONG_BURN (or
       REFERENCE_SHEET_LEAK).  A reviewer's burned-caption FAIL with no such record -> REVIEWED_BURN_TO_S7.
@@ -13715,7 +13716,8 @@ def plan_s6_owner_deferral(review: dict[str, Any] | None, burn_records: dict[str
         answers = item.get("answers") or {}
         failing = sorted(q for q, a in answers.items() if str(a or "").upper() == "FAIL")
         items: list[dict[str, Any]] = []
-        if "skin_sheen" in _redo.vlm_objective_failures(answers):
+        mild_oily = _redo.q2_oily_mild(item)  # OILY_BAR_V1 (owner rule B 2026-12-11): default terms, no redo
+        if "skin_sheen" in _redo.vlm_objective_failures(answers) and not mild_oily:
             defects = [d for d in item.get("defects") or [] if isinstance(d, dict)
                        and ("skin_finish_natural" in (d.get("question_ids") or []) or "OILY" in str(d.get("code")))]
             items.append({"class": DEFER_OILY, "question": "skin_finish_natural",
@@ -13737,7 +13739,7 @@ def plan_s6_owner_deferral(review: dict[str, Any] | None, burn_records: dict[str
                           "next": "S7 / final review decide it (#447 tolerance, #453 outside-band text is not a burn)"})
         if not items:
             continue
-        handled = {"skin_finish_natural", *BURN_QUESTIONS}
+        handled = {*([] if mild_oily else ["skin_finish_natural"]), *BURN_QUESTIONS}
         if any(i["class"] == DEFER_OILY for i in items):
             handled.add("no_p0_or_p1_defect")  # the P1 is the 「油腻」 finding itself
         other = [q for q in failing if q not in handled]

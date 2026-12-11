@@ -29,8 +29,15 @@ class OwedFindingTests(unittest.TestCase):
         found = ffr.collect_findings({}, checklist)
         return ffr.mark_owner_redo(ffr.route_processing(ffr.dedupe(ffr.map_findings(found, SEGMENTS)), []))
 
+    @staticmethod
+    def _measured(uid):
+        return {"items": {"QA-SKIN-SHEEN-DRIFT": {"measured_flags": [
+            {"source": "S6_SKIN_SHEEN", "unit_id": uid, "detail": "OVER_SHARPENED"}]}}}
+
     def test_owed_unit_is_a_triggering_owner_redo(self):
-        mapped = self._mapped({"s6_q2_oily_owed": [{"unit_id": "E06-VU-010", "reason": "ALREADY_REDONE_ONCE"}]})
+        # OILY_BAR_V1 (owner rule B 2026-12-11): the Q2 judgement plus a second signal on the unit (the measurement)
+        mapped = self._mapped({"s6_q2_oily_owed": [{"unit_id": "E06-VU-010", "reason": "ALREADY_REDONE_ONCE"}],
+                               **self._measured("E06-VU-010")})
         rows = [f for f in mapped if f.get("unit_id") == "E06-VU-010"]
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["kind"], "SKIN_SHEEN")
@@ -38,19 +45,35 @@ class OwedFindingTests(unittest.TestCase):
         self.assertTrue(ffr.triggered(False, mapped))
         self.assertEqual(ffr.owner_redo_units(mapped), ["E06-VU-010"])
 
+    def test_owed_unit_alone_is_mild_and_accepted_under_default_terms(self):
+        # 焚骨宴 E09 VU-005/007/008/009: only the S6 Q2 judgement, the final review never saw 油腻 there
+        mapped = self._mapped({"s6_q2_oily_owed": [{"unit_id": "E06-VU-010", "reason": "ALREADY_REDONE_ONCE"}]})
+        rows = [f for f in mapped if f.get("unit_id") == "E06-VU-010"]
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]["oily_mild_accepted"])
+        self.assertEqual((rows[0]["class"], rows[0]["trigger"], rows[0]["owner_redo"]), (ffr.RECORD, False, None))
+        self.assertEqual(ffr.owner_redo_units(mapped), [])
+        plan = ffr.plan_paid(mapped, budget=45, headroom=1000, unit_cost=lambda uid: 30, owner_budget=60)
+        self.assertEqual(plan["selected"], [])
+        self.assertNotIn(ffr.OWNER_REDO_UNFUNDED, [r.get("reason") for r in plan["skipped"]])
+
     def test_owed_unit_planned_from_owner_reserve_or_unfunded(self):
-        mapped = self._mapped({"s6_q2_oily_owed": [{"unit_id": "E06-VU-010"}]})
+        mapped = self._mapped({"s6_q2_oily_owed": [{"unit_id": "E06-VU-010"}], **self._measured("E06-VU-010")})
         plan = ffr.plan_paid(mapped, budget=0, headroom=1000, unit_cost=lambda uid: 30, owner_budget=60)
         self.assertEqual([r["unit_id"] for r in plan["selected"]], ["E06-VU-010"])
         plan = ffr.plan_paid(mapped, budget=0, headroom=10, unit_cost=lambda uid: 30, owner_budget=60)
         self.assertEqual([r["reason"] for r in plan["skipped"]], [ffr.OWNER_REDO_UNFUNDED])
 
-    def test_owed_unit_confirms_measured_sheen_elsewhere(self):
+    def test_owed_unit_no_longer_lifts_a_measured_sheen_elsewhere(self):
+        # OILY_BAR_V1: 焚骨宴 E09 VU-003/004/010 were redone (≈42 credits) on the measurement alone because 油腻 was
+        # confirmed on ANOTHER unit; a measured-only unit is mild now
         checklist = {"s6_q2_oily_owed": [{"unit_id": "E06-VU-010"}],
                      "items": {"QA-SKIN-SHEEN-DRIFT": {"measured_flags": [
                          {"source": "S6_SKIN_SHEEN", "unit_id": "E06-VU-004", "detail": "SPECULAR_SHEEN"}]}}}
         mapped = self._mapped(checklist)
-        self.assertIn("E06-VU-004", ffr.owner_redo_units(mapped))
+        self.assertNotIn("E06-VU-004", ffr.owner_redo_units(mapped))
+        row = next(f for f in mapped if f.get("unit_id") == "E06-VU-004")
+        self.assertTrue(row["oily_mild_accepted"])
 
     def test_no_rows_no_finding(self):
         self.assertEqual(ffr.q2_oily_owed_findings(None), [])
