@@ -2277,6 +2277,31 @@ def stale_record_mechanical_step(ep: str, session: dict[str, Any]) -> dict[str, 
     return mechanical_step(ep, session, {"action": "RESUME", "record": rec})
 
 
+#: 焚骨宴 E09 (2026-12-10 21:04-21:08Z): Codex started a translation itself and ended its turn at WAITING_REMOTE with
+#: nothing the tick can follow (no paid run, no pipeline log); every follow-up tick answered NO_RECORD with "继续" at
+#: once -- 9 wake-ups 20 s apart.  Consecutive NO_RECORD resumes now back off: the first is immediate as before, then
+#: 3, 6, 12, 24, 30 min.  Any other wake-up resets the streak.
+NO_RECORD_BACKOFF_S = (0, 180, 360, 720, 1440, 1800)
+
+
+def no_record_backoff_due(ep: str, now: float | None = None) -> float:
+    """Seconds until the next NO_RECORD resume is allowed (0 = now)."""
+    streak = read_json(run_dir(ep) / "session.json").get("no_record_streak") or {}
+    n = int(streak.get("n") or 0)
+    if n <= 0:
+        return 0.0
+    wait_s = NO_RECORD_BACKOFF_S[min(n, len(NO_RECORD_BACKOFF_S) - 1)]
+    return max(0.0, float(streak.get("at") or 0) + wait_s - (time.time() if now is None else now))
+
+
+def note_no_record_streak(ep: str, no_record: bool) -> None:
+    session = read_json(run_dir(ep) / "session.json")
+    streak = session.get("no_record_streak") or {}
+    session["no_record_streak"] = ({"n": int(streak.get("n") or 0) + 1, "at": time.time()} if no_record
+                                   else {"n": 0, "at": time.time()})
+    write_json(run_dir(ep) / "session.json", session)
+
+
 def pure_relay(ep: str, wait: dict[str, Any]) -> bool:
     """The wake-up only relays: the run passed through S8 (the producer reports the finished episode)."""
     rec = wait.get("record") or {}
@@ -3248,6 +3273,12 @@ def tick(system: bool = False) -> dict[str, Any]:
                     did.append(f"mechanical:{mech['kind']}:{mech['from']}..{mech['until']}")
                     res["reason"] = "REMOTE_WAIT_MECHANICAL_RERUN"
                     return res
+            if wait["action"] == "NO_RECORD":
+                due = no_record_backoff_due(ep)
+                if due > 0:
+                    res["reason"] = f"REMOTE_WAIT_NO_RECORD_BACKOFF:{int(due)}s"
+                    return res
+            note_no_record_streak(ep, wait["action"] == "NO_RECORD")
             relay = relay_model() if not wait.get("message") and pure_relay(ep, wait) else None
             message = wait.get("message") or ("继续" if wait["action"] == "NO_RECORD" else wake_message(ep, wait))
             out = resume(ep, message, model=relay) if relay else resume(ep, message)

@@ -294,6 +294,21 @@ class TickDirectCostCutTests(_TickBase):
         self.addCleanup(os.environ.pop, "NALU_RELAY_MODEL", None)
         self.assertIsNone(self.cp.relay_model())
 
+    def test_no_record_resumes_back_off(self):
+        # 焚骨宴 E09: Codex waits on its own background job; "继续" every follow-up tick was 9 wake-ups in 4 min
+        self.waiting(stage="S1", stages={"S1": {"status": "BLOCKED", "blockers": ["X"]}}, record=False)
+        self.cp.tick(system=True)
+        self.assertEqual(self.resumed, ["继续"])
+        t = self.cp.tick(system=True)
+        self.assertTrue(t["reason"].startswith("REMOTE_WAIT_NO_RECORD_BACKOFF:"), t)
+        self.assertEqual(len(self.resumed), 1)
+        session = self.cp.read_json(self.cp.run_dir("E08") / "session.json")
+        session["no_record_streak"]["at"] = time.time() - 200
+        self.cp.write_json(self.cp.run_dir("E08") / "session.json", session)
+        self.cp.tick(system=True)
+        self.assertEqual(len(self.resumed), 2)
+        self.assertGreater(self.cp.no_record_backoff_due("E08"), 300)    # next one waits 6 min
+
     def test_submitted_final_review_is_continued_by_the_engine(self):
         stages = {"S6": {"status": "PASS"}, "S7": {"status": "BLOCKED", "blockers": ["FINAL_AUDIENCE_REVIEW_REQUIRED"]}}
         self.waiting(stage="S7", stages=stages, record=False)

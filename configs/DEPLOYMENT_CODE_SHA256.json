@@ -1277,7 +1277,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "88ab061c921b66fa663bd5ee72b8a08a494b0777c71eaab00a71fe51aa059919"
+      "sha256": "ac43fc12e600f6a3aeee899f7e0e13ec4c810911074a14c3e7d4dbe6cdeb2f77"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -9309,7 +9309,7 @@
     },
     {
       "path": "tools/tests/test_nalu_codex_direct_review.py",
-      "sha256": "59e1594c3bcb3c7e539cc0e0436e974d13f78386b433f4ad583aa4afe7e68837"
+      "sha256": "614ffc76620170ed9fdcbd45a0f2f3bfbd54ebb8da16f7017853c5d5f88bfaa8"
     },
     {
       "path": "tools/tests/test_nalu_codex_executor.py",
