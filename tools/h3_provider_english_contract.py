@@ -97,7 +97,7 @@ REDO_FINDING_SENTENCES = {
                      "that nobody reads aloud, and nothing is said before, between or after the dialogue."),
     # line owner 2026-11-24 (KO E01 0:32): an oily, wet-looking face
     "skin_sheen": ("Every face keeps natural matte skin and dry hair from the first frame to the last: no oily, "
-                   "glossy or sweaty sheen and no bright highlights on the forehead, nose or cheeks."),
+                   "glossy or sweaty sheen and no specular highlights anywhere on the face."),
     # line owner 2026-11-24 (JA E11 1:03): a disembodied hand reached in from off screen to shake hands
     "invented_person": ("Only the declared people appear: no hand, arm or body of anyone else enters the frame from "
                         "outside it, and nobody shakes, grips or touches a hand that comes from off screen."),

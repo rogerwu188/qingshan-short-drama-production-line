@@ -406,35 +406,42 @@ ANTI_AI_QUESTION_ANIME = (
 #: E01 0:32, device ...1437): a man's face read oily / wet with specular highlights; the H3 video prompt already
 #: forbade sheen (h3_provider_prompt_renderer.SKIN_FINISH_NEGATIVE) but the images it starts from did not, and the
 #: S6 sheen check only measures DRIFT from those images -- an oily card or keyframe passed as its own reference.
-LIVE_SKIN_FINISH_ZH = ("皮肤质感：自然哑光肌肤，脸上无油光、无汗珠、无湿亮反光（额头、鼻梁、脸颊不发亮），头发干爽；"
-                       "不做塑料感磨皮、不过度锐化（剧情明确写雨水、汗水、泪水时除外）。")
+LIVE_SKIN_FINISH_ZH = ("皮肤质感：自然哑光肌肤，脸部受光柔和漫射，脸上任何部位都没有镜面高光；无油光、无汗珠、无湿亮反光"
+                       "（额头、鼻梁、颧骨、脸颊不发亮），头发干爽；不做塑料感磨皮、不美颜、不过度锐化"
+                       "（剧情明确写雨水、汗水、泪水时除外）。")
 
 # --------------------------------------------------------------------------- live-action skin (positive)
 #: Line owner 2026-11-25 (faces read airbrushed / porcelain / oily -- an "AI face"): the anti-oil NEGATIVES above
 #: alone left the model nothing to aim at, so live-action image prompts (identity cards, turnaround sheets,
 #: keyframes) also DESCRIBE real skin, in six parts: (1) physical state, (2) regional texture, (3) restrained
-#: flaws, never "flawless", (4) where highlights may sit, (5) skin driven by the scene light and the expression,
-#: (6) continuity.  Pores / lip lines / under-eye texture only where the face is big enough to show them (MCU and
-#: closer, identity-card face views); medium / wide / full-body framings get the overall tone and finish only.
-#: Prompt text only (no extra image, no extra credit, no gate).  Never for anime, never in H3 video prompts (the
-#: reference image locks the face there).
+#: flaws, never "flawless", (4) the finish (matte, no specular highlights), (5) skin driven by the scene light and
+#: the expression, (6) continuity.  Pores / lip lines / under-eye texture only where the face is big enough to show
+#: them (MCU and closer, identity-card face views); medium / wide / full-body framings get the overall tone and
+#: finish only.  Prompt text only (no extra image, no extra credit, no gate).  Never for anime, never in H3 video
+#: prompts (the reference image locks the face there).
+#: MATTE_SKIN_V2 (焚骨宴 oily-face root cause, owner 2026-12-11): part (4) used to say "small broken highlights on
+#: the upper nose bridge and the cheekbones" (and "semi-matte", "centre of the lips slightly moist") -- exactly where
+#: the locked cards of 陈七 / 侯爷 / 刘嬷嬷 came out shiny, and H3 carries a card's / start frame's shine through every
+#: unit.  Now: matte, soft diffused light on the face, no specular highlight anywhere on the face, no smoothing.
+MATTE_SKIN_VERSION = "MATTE_SKIN_V2"
 LIVE_SKIN_POSITIVE_FULL_ZH = (
-    "皮肤真实感：自然半哑光肌肤；额头有细小毛孔，鼻翼毛孔略可见，两侧脸颊质感不完全均匀，眼下有薄而细的纹理，"
-    "嘴唇有竖向唇纹、唇中略润而唇边偏干；保留克制的小瑕疵——肤色轻微不均、鼻翼淡淡泛红、眼下浅浅细纹，不追求完美无瑕；"
-    "高光只在鼻梁上段、颧骨与下唇中央呈细碎小块，脸颊与下颌低反光；皮肤随场景光线变化（侧光、斜射光下纹理清楚，"
+    "皮肤真实感：自然哑光肌肤，脸部受光柔和漫射；额头有细小毛孔，鼻翼毛孔略可见，两侧脸颊质感不完全均匀，眼下有薄而细的纹理，"
+    "嘴唇有竖向唇纹、唇边偏干；保留克制的小瑕疵——肤色轻微不均、鼻翼淡淡泛红、眼下浅浅细纹，不追求完美无瑕，不磨皮、不美颜；"
+    "整张脸低反光，额头、鼻梁、颧骨、脸颊、下巴任何部位都没有镜面高光或亮斑；皮肤随场景光线变化（侧光、斜射光下纹理清楚，"
     "平光下更柔和），随表情自然起褶；同一人物各镜头肤质与肤色一致。")
-LIVE_SKIN_POSITIVE_BASE_ZH = ("皮肤真实感：自然半哑光肌肤，肤色自然、略有不均，不追求完美无瑕；皮肤随场景光线自然变化；"
-                              "同一人物各镜头肤色一致。")
+LIVE_SKIN_POSITIVE_BASE_ZH = ("皮肤真实感：自然哑光肌肤，脸部受光柔和漫射、无镜面高光，肤色自然、略有不均，不追求完美无瑕、不磨皮；"
+                              "皮肤随场景光线自然变化；同一人物各镜头肤色一致。")
 LIVE_SKIN_POSITIVE_FULL_EN = (
-    "Real skin: natural semi-matte skin; fine pores on the forehead, slightly visible pores at the nose wings, the two "
-    "cheeks not perfectly uniform, thin fine texture under the eyes, vertical lip lines with the centre of the lips "
-    "slightly moist and the lip edges drier; restrained small flaws -- slightly uneven skin tone, faint redness at the "
-    "nose wings, faint fine lines under the eyes -- never flawless; only small broken highlights on the upper nose "
-    "bridge, the cheekbones and the centre of the lower lip, cheeks and jaw low-reflectance; the skin reacts to the "
-    "scene light (texture reads in side or raking light, softer in flat light) and creases with the expression; the "
-    "same skin texture and tone in every shot.")
-LIVE_SKIN_POSITIVE_BASE_EN = ("Real skin: natural semi-matte skin with a natural, slightly uneven tone, never flawless; "
-                              "the skin follows the scene light; the same skin tone in every shot.")
+    "Real skin: matte natural skin under soft, diffused light on the face; visible fine pores on the forehead, "
+    "slightly visible pores at the nose wings, the two cheeks not perfectly uniform, thin fine texture under the "
+    "eyes, vertical lip lines with dry lip edges; restrained small flaws -- slightly uneven skin tone, faint redness "
+    "at the nose wings, faint fine lines under the eyes -- never flawless, no beauty smoothing; the whole face is "
+    "low-reflectance with no specular highlights anywhere on the face (forehead, nose bridge, cheekbones, cheeks, "
+    "chin); the skin reacts to the scene light (texture reads in side or raking light, softer in flat light) and "
+    "creases with the expression; the same skin texture and tone in every shot.")
+LIVE_SKIN_POSITIVE_BASE_EN = ("Real skin: matte natural skin under soft, diffused light on the face, no specular "
+                              "highlights, a natural, slightly uneven tone, never flawless, no beauty smoothing; the "
+                              "skin follows the scene light; the same skin tone in every shot.")
 
 #: framings close enough for pore / lip-line / under-eye detail (9:16 vertical: MCU is the dominant dialogue size)
 CLOSE_SKIN_SCALES = frozenset({
@@ -461,7 +468,7 @@ def is_close_skin_scale(shot_scale: Any) -> bool:
 
 def live_skin_positive(shot_scale: Any = None, lang: str = "zh") -> str:
     """The live-action skin POSITIVE description for a framing: full six-part detail for MCU and closer (and the
-    identity-card face views), the overall tone + semi-matte finish only for medium / wide / full-body."""
+    identity-card face views), the overall tone + matte finish only for medium / wide / full-body."""
     full = is_close_skin_scale(shot_scale)
     if str(lang or "zh").lower().startswith("en"):
         return LIVE_SKIN_POSITIVE_FULL_EN if full else LIVE_SKIN_POSITIVE_BASE_EN
@@ -569,7 +576,7 @@ def strip_quality_boosters(text: Any) -> str:
 
 
 __all__ = [
-    "LIVE_SKIN_POSITIVE_FULL_ZH", "LIVE_SKIN_POSITIVE_BASE_ZH", "LIVE_SKIN_POSITIVE_FULL_EN",
+    "MATTE_SKIN_VERSION", "LIVE_SKIN_POSITIVE_FULL_ZH", "LIVE_SKIN_POSITIVE_BASE_ZH", "LIVE_SKIN_POSITIVE_FULL_EN",
     "LIVE_SKIN_POSITIVE_BASE_EN", "CLOSE_SKIN_SCALES", "is_close_skin_scale", "live_skin_positive",
     "TEXTURE_NEGATIVES_ZH", "TEXTURE_NEGATIVES_EN", "CHARACTER_COUNT_NEGATIVE_ZH", "CHARACTER_COUNT_NEGATIVE_EN",
     "filter_negatives", "QUALITY_BOOSTER", "strip_quality_boosters",

@@ -202,8 +202,9 @@ NO_DUPLICATE_PEOPLE = ("Never show two people with identical appearance, clothin
 #: compressed tail frame it starts from).  CAMERA_GRAMMAR_V1 (stamped) live-action units with people only, like the
 #: time-of-day line (unstamped prompts stay byte-identical); skipped for anime and whenever the unit's own text makes
 #: skin or hair wet (rain, sweat, water, tears ...).
-SKIN_FINISH_NEGATIVE = ("No oily, glossy or sweaty skin sheen and no wet-looking hair: natural matte skin texture "
-                        "and dry hair, no over-sharpened skin")
+#: MATTE_SKIN_V2 (2026-12-11): "no specular highlights anywhere on the face" (render_style.MATTE_SKIN_VERSION).
+SKIN_FINISH_NEGATIVE = ("No oily, glossy or sweaty skin sheen, no specular highlights anywhere on the face and no "
+                        "wet-looking hair: matte natural skin texture and dry hair, no over-sharpened skin")
 _WET_CUES = re.compile(
     r"\b(?:rain\w*|drizzl\w*|downpour|storm\w*|wet\w*|soak\w*|drench\w*|sweat\w*|perspir\w*|water\w*|swim\w*|"
     r"bath\w*|shower\w*|pool|river|lake|sea|ocean|splash\w*|tears|teary|cry|crying|cries|weep\w*|sob\w*|"

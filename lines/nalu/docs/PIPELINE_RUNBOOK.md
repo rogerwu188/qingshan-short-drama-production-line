@@ -1137,8 +1137,22 @@ contrast than the tail it starts from), so texture and sheen can compound down a
   energy and, above 1.10x the chain root anchor's, scales those bands back toward it (low band G(4) kept, gain
   floor 0.55 per generation, <= 3 passes).  `ops.texture` and `stats.{before,after,anchor}.texture` record it.
   Zero credits, no gate; the same `NALU_TAIL_NORMALIZE=0` opt-out.
-* **Prompt**: stamped (CAMERA_GRAMMAR_V1) live-action H3 units with people carry `SKIN_FINISH_NEGATIVE` (natural
-  matte skin, dry hair, no sweaty sheen) -- skipped for anime and when the unit's text makes skin or hair wet.
+* **Skin highlights** (MATTE_SKIN_V2, 焚骨宴 E08 VU-005 -> 006 -> 007, owner 2026-12-11): the knee above follows the
+  anchor, so a shiny anchor / identity card let the shine ride the chain.  `suppress_skin_highlights` runs last on
+  detected faces only: skin L above the face's own local skin level (normalised Gaussian, sigma = face width / 7) by
+  more than 4 is compressed (slope 0.35) and its chroma pulled halfway back toward the surrounding skin.  No face =
+  untouched.  `ops.skin_highlights` records it; `NALU_TAIL_HIGHLIGHT_SUPPRESS=0` turns only this step off.
+* **Prompt**: stamped (CAMERA_GRAMMAR_V1) live-action H3 units with people carry `SKIN_FINISH_NEGATIVE` (matte
+  skin, no specular highlights anywhere on the face, dry hair, no sweaty sheen) -- skipped for anime and when the
+  unit's text makes skin or hair wet.  Image prompts (identity cards, views, sheets, keyframes) carry
+  `render_style.LIVE_SKIN_FINISH_ZH` + `live_skin_positive` (MATTE_SKIN_V2: matte, visible fine pores, soft diffused
+  light on the face, no specular highlight anywhere on the face, no beauty smoothing).
+* **Identity refresh** (IDENTITY_REFRESH_V1, owner order only): a LOCKED identity image rendered under the old skin
+  wording is refreshed with `identity_refresh.py generate` (one Img2Img from the locked image), `measure`
+  (InsightFace best-face cosine vs the old image >= 0.70 and past appearances' mean may drop <= 0.05) and `adopt
+  --owner-approval "..."` (path + sha swapped in the series library row and the registry, old file backed up under
+  `<plates>/../identity_refresh/backup/`, `identity_refresh[]` records old / new sha + similarity).  Later episodes
+  reuse it through the normal LOCKED reuse; a drifting candidate is never adopted.
 * **Detect** (free, never a gate): every freshly extracted unit gets `real_final_frames/<unit>.skin_sheen.json`
   (an early and the last frame vs the start frame and the anchor: specular share of the face region, Laplacian
   variance, local contrast).  The final review's must-check list shows flagged units as `QA-SKIN-SHEEN-DRIFT` leads;

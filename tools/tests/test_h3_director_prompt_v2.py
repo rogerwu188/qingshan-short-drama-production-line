@@ -60,8 +60,8 @@ V1_SHA = {
     # negative_constraints line is the only text change, confirmed by diffing the rendered text old vs new
     # 2026-11-25 ("AI face"): stamped live-action units add the texture negative and, with two people, the character
     # count line; the roster no longer falls back to appearance_ch1 as wardrobe (no look text in H3)
-    True: "89c204a6cc204e7e620e7aa283f505ecc38771c57eac76c893e9b1b5ecdb931c",
-    "standard": "01354fa36993784942e7a4feb36dc91ddd558f8a19b7b64f13e50fd71e42853e",
+    True: "96a4e0fdd5e605e089ddbf0237d9081bee7f519d4ef22874fba6b7cbac6707e8",
+    "standard": "7a184023fbb78787046a2f06f92bae10d6da1f980b589ef14a9639d3bdbc4629",
     False: "838e3f8960139ef5810a783a67462bfac6cf944b0b6546c9966f6524a07d8323",
 }
 
@@ -159,8 +159,8 @@ class DirectorPromptV2Shape(unittest.TestCase):
                       "No background music.", text)
         self.assertIn("Never: captions, subtitles, speech bubbles or any written words, letters or numbers on screen; "
                       "logos or watermarks; a second copy of anyone; "
-                      "an unscripted change in the character count; oily, glossy or sweaty skin sheen, wet-looking "
-                      "hair or over-sharpened skin texture; plastic skin texture, over-processed HDR, oversaturated "
+                      "an unscripted change in the character count; oily, glossy or sweaty skin sheen, specular "
+                      "highlights on the face, wet-looking hair or over-sharpened skin texture; plastic skin texture, over-processed HDR, oversaturated "
                       "colour, exaggerated mouth shapes or teeth-baring speech; "
                       "the frame moving with a person; music; zooming in, pushing in, dollying in, "
                       "moving closer to the face, tightening the frame.", text)  # default strict camera lock
