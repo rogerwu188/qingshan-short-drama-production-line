@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2833,
+  "file_count": 2834,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -753,7 +753,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "692d66543cdb3a9770cc03e5d99d90298aa9579c2b583a0dc708156c760bd352"
+      "sha256": "8908041e293dca95b595f257bfde510a174624e820316d4409b6c28cc222e9ee"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -969,7 +969,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_common.py",
-      "sha256": "3adaa9f395f087df69a2eb483a2a74f9dad53b3eb40fcbdc94bd76e3e32f1b5d"
+      "sha256": "a1524d6743c51c4cc369d3aafaaf94815041afc01bb16c4a5f8af37746c8ba89"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_defect_checklist.py",
@@ -1377,7 +1377,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/setup_host.sh",
-      "sha256": "df324910aa05974d34aa0e58b0cc150562ee3538bf65dd3c1af0fa075c9215c9"
+      "sha256": "11dee608b6615f0fdf84a45cd792f15d71822af90cc5994a722d0bd4abee4553"
     },
     {
       "path": "skills/nalu-claude-code/scripts/x2c_creative_context.py",
@@ -4109,7 +4109,7 @@
     },
     {
       "path": "tools/build_video_unit_grouping_spec.py",
-      "sha256": "0b6041f0de751380787b1d48369665abf9c94489172540eb920aa3c08ef3a4b0"
+      "sha256": "54eb7bf8627f7ae74b4a25bcb25294c3fd2aca0f2b816e5b48716a3e1a84118b"
     },
     {
       "path": "tools/build_writer_agent_image_batch.py",
@@ -4141,7 +4141,7 @@
     },
     {
       "path": "tools/camera_grammar_policy.py",
-      "sha256": "4868ca5c16009fb8628767eb58b941765ed7d56a19bd7373c9000717711e39c8"
+      "sha256": "a1c5d759fb2f18ec0dabd2adc445aab7270c8785af562a46c67759848574343f"
     },
     {
       "path": "tools/camera_language_selector.py",
@@ -9002,6 +9002,10 @@
     {
       "path": "tools/tests/test_initial_asset_library.py",
       "sha256": "bfcfe125b2806293425f374c91b5bd91dea1b715e8f391ae8c4f9ae667927a66"
+    },
+    {
+      "path": "tools/tests/test_insert_own_unit.py",
+      "sha256": "8f86b083f3e88f33925b7fe7ad84422074ab30c663dbb2ad709acbad7c303d4a"
     },
     {
       "path": "tools/tests/test_intake_source_formats.py",
