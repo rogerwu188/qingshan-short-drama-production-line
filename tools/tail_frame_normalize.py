@@ -32,7 +32,11 @@ supervisor, the unit's planned start keyframe):
   above ``TEXTURE_TRIGGER`` x the anchor, both bands are scaled down toward the anchor's level (gain floor
   ``TEXTURE_GAIN_MIN``; the low band G(4) -- tone, shapes, edges' position -- is kept as it is);
 * specular sheen: a soft highlight knee on L inside the face / skin region (face box widened upward over the hair),
-  knee at the anchor's own skin highlight level -- compresses highlights, never paints.
+  knee at the anchor's own skin highlight level -- compresses highlights, never paints;
+* skin highlights (``NALU_TAIL_HIGHLIGHT_SUPPRESS``, :func:`suppress_skin_highlights`): the knee follows the anchor,
+  so a shiny anchor / card lets the shine ride the chain (焚骨宴 E08 VU-005 -> 006 -> 007).  On detected faces only,
+  skin highlights above the face's own local skin level are compressed and their chroma pulled back toward the
+  surrounding skin (a gentle local tone-map).
 
 Every operation is per-pixel or a small symmetric filter: pose and geometry are untouched (no warping, no resize of
 the tail).  The pre-normalisation frame is kept as ``<unit>.raw.png`` and ``<unit>.tail_normalize.json`` records
@@ -81,6 +85,19 @@ SPEC_L = 88.0
 SPEC_CHROMA = 14.0
 MIN_SKIN_FRACTION = 0.004
 
+#: skin highlight suppression (MATTE_SKIN_V2, 焚骨宴 E08 VU-005 -> 006 -> 007, owner 2026-12-11): the knee above is set
+#: at the ANCHOR's own highlight level, so when the anchor / card is itself shiny nothing is compressed and the shine
+#: rides the tail chain.  This step is relative to the face's own skin: inside the detected face boxes (skin only), L
+#: above the local skin base (normalised Gaussian, sigma = face width / HL_BASE_DIV) by more than HL_THRESHOLD is
+#: compressed with slope HL_SLOPE and its desaturated chroma pulled HL_CHROMA of the way back toward the local skin
+#: colour -- a gentle local tone-map; nothing is painted, no face found = untouched.
+HIGHLIGHT_FLAG = "NALU_TAIL_HIGHLIGHT_SUPPRESS"
+HIGHLIGHT_DEFAULT = "1"
+HL_THRESHOLD = 4.0
+HL_SLOPE = 0.35
+HL_CHROMA = 0.5
+HL_BASE_DIV = 7.0
+
 #: drift thresholds (unit's frame vs its start frame / the chain anchor) -- advisory flags only
 DRIFT_SPEC_DELTA = 0.02          # +2 % of the face region turned near-white specular
 DRIFT_SHARP_RATIO = 1.8          # Laplacian variance on the face 1.8x the reference ...
@@ -89,6 +106,11 @@ DRIFT_CONTRAST_RATIO = 1.15      # ... together with 15 % more local contrast
 
 def enabled(env: dict[str, str] | None = None) -> bool:
     value = str((env if env is not None else os.environ).get(ENV_FLAG, "1")).strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
+def highlight_enabled(env: dict[str, str] | None = None) -> bool:
+    value = str((env if env is not None else os.environ).get(HIGHLIGHT_FLAG, HIGHLIGHT_DEFAULT)).strip().lower()
     return value not in {"0", "false", "no", "off"}
 
 
@@ -243,9 +265,48 @@ def _fit(anchor: Any, shape: tuple[int, ...]) -> Any:
 
 
 # ------------------------------------------------------------------------------------------- normalisation
-def normalize_image(tail: Any, anchor: Any, start: Any | None = None) -> tuple[Any, dict[str, Any]]:
+def suppress_skin_highlights(image: Any) -> tuple[Any, dict[str, Any]]:
+    """Pure: ``image`` with the specular highlights on detected faces' skin compressed toward the surrounding skin
+    (see HL_*), and what was done.  Same size and geometry; no face = the image unchanged."""
+    import cv2  # noqa: PLC0415
+    import numpy as np  # noqa: PLC0415
+    h, w = image.shape[:2]
+    boxes = _face_boxes(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY))
+    if not boxes:
+        return image, {"applied": False, "reason": "NO_FACE"}
+    region = np.zeros((h, w), np.float32)
+    for x, y, bw, bh in boxes:
+        x0, x1 = max(0, int(x - 0.1 * bw)), min(w, int(x + 1.1 * bw))
+        y0, y1 = max(0, int(y - 0.15 * bh)), min(h, int(y + 1.1 * bh))
+        region[y0:y1, x0:x1] = 1.0
+    region *= skin_mask(image)
+    if float((region > 0.5).mean()) < MIN_SKIN_FRACTION / 4:
+        return image, {"applied": False, "reason": "NO_FACE_SKIN", "faces": len(boxes)}
+    lab = _lab(image)
+    sigma = max(2.0, float(np.median([b[2] for b in boxes])) / HL_BASE_DIV)
+    weight_sum = cv2.GaussianBlur(region, (0, 0), sigma) + 1e-4
+    base = [cv2.GaussianBlur(lab[..., ch] * region, (0, 0), sigma) / weight_sum for ch in range(3)]
+    excess = np.maximum(lab[..., 0] - base[0] - HL_THRESHOLD, 0.0)
+    soft = cv2.GaussianBlur(region, (0, 0), 2.0)
+    before = metrics(image, region)
+    lab[..., 0] = np.clip(lab[..., 0] - excess * (1.0 - HL_SLOPE) * soft, 0.0, 100.0)
+    pull = np.clip(excess / (excess + HL_THRESHOLD), 0.0, 1.0) * HL_CHROMA * soft
+    for ch in (1, 2):
+        lab[..., ch] = lab[..., ch] + (base[ch] - lab[..., ch]) * pull
+    result = np.clip(cv2.cvtColor(lab, cv2.COLOR_Lab2BGR) * 255.0, 0, 255).round().astype(np.uint8)
+    after = metrics(result, region)
+    return result, {"applied": True, "faces": len(boxes), "threshold_L": HL_THRESHOLD, "slope": HL_SLOPE,
+                    "chroma_pull": HL_CHROMA, "base_sigma": round(sigma, 2),
+                    "pixels_compressed": int(((excess > 0) & (soft > 0.5)).sum()),
+                    "face_l_p99": [before["l_p99"], after["l_p99"]],
+                    "face_specular_fraction": [before["specular_fraction"], after["specular_fraction"]]}
+
+
+def normalize_image(tail: Any, anchor: Any, start: Any | None = None, *,
+                    highlights: bool = False) -> tuple[Any, dict[str, Any]]:
     """Pure: the normalised BGR tail and what was done.  Same size, same geometry.  ``start`` (optional) is the image
-    the tail's own unit opened on -- the sharpness reference; the anchor is the tone / highlight reference."""
+    the tail's own unit opened on -- the sharpness reference; the anchor is the tone / highlight reference.
+    ``highlights``: also run :func:`suppress_skin_highlights` last (face-relative, anchor-independent)."""
     import cv2  # noqa: PLC0415
     import numpy as np  # noqa: PLC0415
     anchor = _fit(anchor, tail.shape)
@@ -328,6 +389,8 @@ def normalize_image(tail: Any, anchor: Any, start: Any | None = None) -> tuple[A
                             "pixels_compressed": int(((over > 0) & (soft > 0.5)).sum())}
     lab[..., 0] = np.clip(lab[..., 0], 0.0, 100.0)
     result = np.clip(cv2.cvtColor(lab, cv2.COLOR_Lab2BGR) * 255.0, 0, 255).round().astype(np.uint8)
+    if highlights:
+        result, ops["skin_highlights"] = suppress_skin_highlights(result)
     return result, ops
 
 
@@ -364,7 +427,7 @@ def normalize_tail_frame(frame: Path, *, anchor: Path | None, raw_copy: Path, si
         before = {**metrics(tail_img), "texture": texture_energy(tail_img)}
         anchor_m = {**metrics(_fit(anchor_img, tail_img.shape)),
                     "texture": texture_energy(_fit(anchor_img, tail_img.shape))}
-        result, ops = normalize_image(tail_img, anchor_img, start_img)
+        result, ops = normalize_image(tail_img, anchor_img, start_img, highlights=highlight_enabled(env))
         after = {**metrics(result), "texture": texture_energy(result)}
         shutil.copyfile(frame, raw_copy)
         tmp = frame.with_name(frame.stem + ".norm" + frame.suffix)
@@ -461,6 +524,9 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("frame", type=Path)
     n.add_argument("--anchor", type=Path, required=True)
     n.add_argument("--start-frame", type=Path)
+    hl = sub.add_parser("highlights", help="suppress_skin_highlights only (writes --out)")
+    hl.add_argument("image", type=Path)
+    hl.add_argument("--out", type=Path, required=True)
     m = sub.add_parser("metrics")
     m.add_argument("image", type=Path)
     d = sub.add_parser("drift")
@@ -472,6 +538,10 @@ def main(argv: list[str] | None = None) -> int:
         raw, side = companion_paths(args.frame)
         result = normalize_tail_frame(args.frame, anchor=args.anchor, raw_copy=raw, sidecar=side,
                                       start=args.start_frame)
+    elif args.cmd == "highlights":
+        import cv2  # noqa: PLC0415
+        image, result = suppress_skin_highlights(_read(args.image))
+        cv2.imwrite(str(args.out), image)
     elif args.cmd == "metrics":
         result = metrics(_read(args.image))
     else:
