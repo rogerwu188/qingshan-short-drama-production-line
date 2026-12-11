@@ -291,13 +291,25 @@ def visible_performance_rows(action: Any, who: str, listener: str = "") -> list[
         if entry and entry != rows.get("hide"):
             rows["entry"] = entry
     out: list[tuple[str, str]] = []
+    # AUTHORED_BUSINESS_WINS_V1: when PERFORMANCE_VARIETY made the @演 做 row the beat's business, the renderers say
+    # it in the business sentence ("While speaking, ..."); stating it a second time here asks H3 to do it twice
+    business = _bare(action.get("performance_business_en")) if isinstance(action, dict) else ""
     for key in VISIBLE_KEYS:
+        if key == "visible" and business and _bare(rows.get(key)) == business:
+            continue
         text = visible_only(str(rows.get(key) or "").replace("{listener}", other).replace("{who}", who))
         if not text or CJK.search(text) or any(_same_words(text, t) for _, t in out):
             continue
         keep = text[:2].isupper() or any(n and text.startswith(n) for n in (who, listener))  # never "ling Yao"
         out.append((key, text if keep else text[:1].lower() + text[1:]))
     return out
+
+
+def _bare(text: Any) -> str:
+    """Lower-case words only, with a leading "Name:" label dropped (for comparing one business across fields)."""
+    value = " ".join(str(text or "").split())
+    value = re.sub(r"^(?:[A-Z][\w'.-]*\s?){1,4}:\s+", "", value)
+    return re.sub(r"\W+", " ", value).strip().lower()
 
 
 def _same_words(a: str, b: str) -> bool:
