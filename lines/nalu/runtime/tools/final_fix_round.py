@@ -382,9 +382,9 @@ SENTENCES = {
                       "solid and still unless the camera makes its one declared move, and no nod, gesture or step "
                       "of a person ever moves the frame."),
     "SKIN_SHEEN": ("Every face keeps natural matte skin and dry hair from the first frame to the last: real skin "
-                   "texture with fine pores and a slightly uneven tone, no beauty smoothing or retouching, no oily, "
-                   "glossy, waxy or plastic sheen, no harsh over-sharpened detail, and a soft fine film grain over "
-                   "the whole picture."),
+                   "texture with fine pores and a slightly uneven tone under soft, diffused light, no beauty smoothing or "
+                   "retouching, no specular highlights anywhere on the face, no oily, glossy, waxy or plastic sheen, "
+                   "no harsh over-sharpened detail, and a soft fine film grain over the whole picture."),
     "EXTRA_SPEECH": ("Only the dialogue is heard, every sentence of it complete and in order; every other sentence "
                      "here is silent stage direction that nobody reads aloud, and nothing else is said."),
     "SILENT_MOUTH": ("Only a person whose line is heard moves the lips, and only while that line is heard; everyone "
