@@ -118,6 +118,78 @@ class NormalizeImageTests(unittest.TestCase):
         self.assertEqual(tfn.drifted(tfn.compare(tfn.metrics(clean_frame(3)), self.ref)), [])
 
 
+def shiny_face(img: "np.ndarray") -> "np.ndarray":
+    """A matte face ellipse with a few soft, desaturated highlight blobs (forehead / nose / cheekbones)."""
+    x = img.astype(np.float32)
+    blob = np.zeros(x.shape[:2], np.float32)
+    for cx, cy, r in ((360, 420, 22), (360, 520, 16), (300, 540, 18), (420, 540, 18)):
+        cv2.circle(blob, (cx, cy), r, 1.0, -1)
+    blob = cv2.GaussianBlur(blob, (0, 0), 6.0)[..., None]
+    x = x * (1 - 0.8 * blob) + np.array([215, 225, 240], np.float32) * 0.8 * blob
+    return np.clip(x, 0, 255).astype(np.uint8)
+
+
+FACE_BOX = [(210, 320, 300, 300)]
+
+
+@unittest.skipIf(cv2 is None, "OpenCV not installed")
+class SkinHighlightTests(unittest.TestCase):
+    """MATTE_SKIN_V2 (焚骨宴 E08 VU-005 -> 006 -> 007): face-relative highlight compression, anchor-independent."""
+
+    def setUp(self):
+        self.img = shiny_face(clean_frame(1))
+
+    def _L(self, img):
+        return tfn._lab(img)[..., 0]
+
+    def test_highlights_on_the_face_are_compressed_and_nothing_else_moves(self):
+        with mock.patch.object(tfn, "_face_boxes", return_value=FACE_BOX):
+            out, info = tfn.suppress_skin_highlights(self.img)
+        self.assertTrue(info["applied"])
+        self.assertGreater(info["pixels_compressed"], 0)
+        before, after = self._L(self.img), self._L(out)
+        self.assertLess(after[420, 360], before[420, 360] - 4)  # forehead highlight centre
+        self.assertLess(info["face_l_p99"][1], info["face_l_p99"][0])
+        # background, furniture and the matte cheek between highlights stay put; geometry untouched
+        self.assertLess(float(np.abs(out[:250].astype(float) - self.img[:250].astype(float)).max()), 1.01)
+        self.assertLess(float(np.abs(out[900:].astype(float) - self.img[900:].astype(float)).max()), 1.01)
+        self.assertLess(abs(float(after[640, 360]) - float(before[640, 360])), 1.0)
+        self.assertEqual(out.shape, self.img.shape)
+
+    def test_a_matte_face_is_left_almost_alone_and_no_face_is_untouched(self):
+        clean = clean_frame(1)
+        with mock.patch.object(tfn, "_face_boxes", return_value=FACE_BOX):
+            out, _info = tfn.suppress_skin_highlights(clean)
+        self.assertLess(float(np.abs(out.astype(float) - clean.astype(float)).mean()), 0.3)
+        with mock.patch.object(tfn, "_face_boxes", return_value=[]):
+            same, info = tfn.suppress_skin_highlights(self.img)
+        self.assertFalse(info["applied"])
+        self.assertTrue((same == self.img).all())
+
+    def test_flag_and_wiring(self):
+        self.assertTrue(tfn.highlight_enabled({}))  # default on (A/B 2026-12-11)
+        self.assertFalse(tfn.highlight_enabled({tfn.HIGHLIGHT_FLAG: "0"}))
+        anchor = clean_frame(0)
+        with mock.patch.object(tfn, "_face_boxes", return_value=FACE_BOX):
+            _r, on = tfn.normalize_image(self.img, anchor, highlights=True)
+            _r, off = tfn.normalize_image(self.img, anchor)
+        self.assertTrue(on["skin_highlights"]["applied"])
+        self.assertNotIn("skin_highlights", off)
+        with tempfile.TemporaryDirectory() as tmp:
+            frame, anc = Path(tmp) / "t.png", Path(tmp) / "a.png"
+            cv2.imwrite(str(frame), self.img)
+            cv2.imwrite(str(anc), anchor)
+            raw, side = tfn.companion_paths(frame)
+            with mock.patch.object(tfn, "_face_boxes", return_value=FACE_BOX):
+                rep = tfn.normalize_tail_frame(frame, anchor=anc, raw_copy=raw, sidecar=side,
+                                               env={tfn.HIGHLIGHT_FLAG: "0"})
+            self.assertNotIn("skin_highlights", rep["ops"])
+            cv2.imwrite(str(frame), self.img)
+            with mock.patch.object(tfn, "_face_boxes", return_value=FACE_BOX):
+                rep = tfn.normalize_tail_frame(frame, anchor=anc, raw_copy=raw, sidecar=side, env={})
+            self.assertTrue(rep["ops"]["skin_highlights"]["applied"])
+
+
 def background_chain(img: "np.ndarray", generations: int) -> "np.ndarray":
     """What a long CONTINUOUS_ACTION chain did to zh E27 S01 (device …1101, 2026-11-25): every H3 regeneration
     amplifies the mid band (painterly carving / mosaic sky) over the WHOLE frame, background included, ~x1.2."""
