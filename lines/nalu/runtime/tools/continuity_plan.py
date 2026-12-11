@@ -1042,7 +1042,11 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             warnings.append(f"EXIT_HELD_POSE:{sid}")
         entry_en = _english(ctx, "flow", entry_zh, sid)
         exit_en = _english(ctx, "flow", exit_zh, sid)
-        carried = not entry_zh and bool(prev_exit)
+        # INSERT_NO_CARRIED_BODY_V1 (焚骨宴 E10-S02-06, 2026-12-11): a frame with nobody in it (a POV insert of a
+        # thing) never inherits the previous shot's body action as its first frame -- 「承上一拍动作：一根指头按在断口痕
+        # 旁边」 on an object insert whose prompt says no person, no hands.  The action resumes on the next peopled shot.
+        empty_frame = not visible
+        carried = not entry_zh and bool(prev_exit) and not empty_frame
         if carried:
             entry_zh, entry_en = prev_exit, prev_exit_en
         # ---- response chain: a line after someone else's line says what it answers (directing / review only)
@@ -1174,7 +1178,10 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             people.setdefault(cid, {"where": "", "posture": "standing"})
         for cid, value in moved.items():  # the handoff: the next shot starts from the declared state, not @站位
             people.setdefault(cid, {"where": "", "posture": ""})["where"] = value
-        prev_exit, prev_exit_en, prev_shot = exit_zh, exit_en, sid
+        if not (empty_frame and not exit_zh):
+            # a cut-away to an empty frame keeps the previous person's exit for the next peopled shot (matched action
+            # across the insert: the finger on the mark -> the reaction tightens it)
+            prev_exit, prev_exit_en, prev_shot = exit_zh, exit_en, sid
         if speaker:
             prev_speaker = speaker
     # ---- exchanges: >= 2 consecutive lines between two people need >= 1 in-frame listener reaction

@@ -2520,6 +2520,13 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 entry = entry or f"{loc_name}里，{'、'.join(cast.name(c) for c, _ in visible) or '众人'}已在场"
                 sources["entry_state"] = AUTHORED if (opening and index == 1 and action_texts) else FALLBACK
                 entry = "开场：" + entry if sources["entry_state"] == AUTHORED else entry
+            elif not visible:
+                # INSERT_NO_CARRIED_BODY_V1 (焚骨宴 E10-S02-06, 2026-12-11): a frame with nobody in it starts on the
+                # thing it shows, never on the previous beat's people (「承上一拍：阿拾说完…」 / a finger on the mark
+                # in an object insert whose prompt says no person, no hands)
+                seen = _clean(pov.get("seen")) if pov else ""
+                entry = f"{loc_name}里，{seen}" if seen else f"{loc_name}里，画面内没有人"
+                sources["entry_state"] = FALLBACK
             else:
                 # the head names this shot's own people (the keyframe binds them), then carries the last beat
                 entry = (f"{'、'.join(cast.name(c) for c, _ in visible) or loc_name}在{loc_name}；"

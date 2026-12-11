@@ -105,3 +105,29 @@ class ObjectFraming(unittest.TestCase):
 if __name__ == "__main__":
     import unittest.mock  # noqa: F401
     unittest.main()
+
+
+class InsertNoCarriedBody(unittest.TestCase):
+    """INSERT_NO_CARRIED_BODY_V1 (焚骨宴 E10-S02-06): the object insert's first frame was 「承上一拍动作：一根指头按在断口
+    痕旁边，没有移开」 while its prompt said no person, no hands.  A frame with nobody in it starts on the thing seen."""
+
+    def test_empty_insert_starts_on_the_thing_seen(self):
+        sys.path[:0] = [str(ROOT / "tools" / "tests"), str(ROOT / "lines" / "nalu" / "runtime" / "tools")]
+        import test_continuity_plan as tcp  # noqa: PLC0415
+        script = tcp.SCRIPT.replace("@关键 看见=铜镜里是她自己的新脸 | 谁=阿拾 | 反应=呼吸停了一拍",
+                                    "@关键 看见=户籍卷角上压出半圈断口痕 | 谁=阿拾 | 反应=手指在痕上收紧了一下")
+        shots = {s["shot_id"]: s for s in tcp.compile_(script)["contract"]["shots"]}
+        insert = shots["E99-S01-03"]
+        self.assertEqual(insert["prompt_spec"]["cast"], [])
+        self.assertEqual((insert["prompt_spec"].get("continuity") or {}).get("key_moment", {}).get("role"),
+                         "POV_INSERT")
+        self.assertNotIn("承上一拍", insert["entry_state"])
+        self.assertNotIn("阿拾", insert["entry_state"])
+        self.assertIn("断口痕", insert["entry_state"])
+        self.assertNotIn("entry_carried_from", insert["prompt_spec"]["continuity"])
+
+    def test_seer_in_frame_insert_still_carries(self):
+        sys.path[:0] = [str(ROOT / "tools" / "tests"), str(ROOT / "lines" / "nalu" / "runtime" / "tools")]
+        import test_continuity_plan as tcp  # noqa: PLC0415
+        shots = {s["shot_id"]: s for s in tcp.compile_()["contract"]["shots"]}
+        self.assertEqual(shots["E99-S01-03"]["prompt_spec"]["continuity"]["entry_carried_from"], "E99-S01-02")
