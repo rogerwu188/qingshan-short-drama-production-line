@@ -25,28 +25,13 @@ S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RUNTIME="${NALU_RUNTIME_ROOT:-$HOME/nalu_runtime}"
 LOG="$HOME/.nalu_self_update.log"
 
+# rule + history: claude_production.episodes_in_flight (an older episode without a live process never defers)
 busy="$(python3 - "$RUNTIME" "$S" <<'PY' 2>/dev/null
-import json, sys
+import sys
 from pathlib import Path
-runtime, scripts = Path(sys.argv[1]), sys.argv[2]
-sys.path.insert(0, scripts)
+sys.path.insert(0, sys.argv[2])
 import claude_production as cp
-out = []
-for session in sorted((runtime / "claude_code").glob("*/session.json")):
-    s = json.loads(session.read_text(encoding="utf-8"))
-    state = ((cp.parse_log(Path(s.get("log") or "")).get("nalu_status")) or {}).get("state")
-    # a stopped BLOCKED episode is waiting for a fix (often this very update), not in flight; neither is
-    # a run whose executor is gone without ever printing NALU_STATUS (killed or crashed) -- same rule as
-    # setup_host.sh (#110), else the update that fixes the episode can never install
-    # FINAL_REVIEW_REQUIRED is idle too (nothing produces; the reviewer runs outside the producer), and an engine
-    # fix is often what that review needs (field device …1324 E03, 2026-11-09: the engine-launched reviewer
-    # could never install while its episode sat in FINAL_REVIEW_REQUIRED); a live reviewer process still defers
-    reviewer = json.loads((session.parent / "final_reviewer" / "reviewer.json").read_text(encoding="utf-8")) \
-        if (session.parent / "final_reviewer" / "reviewer.json").is_file() else {}
-    if cp.alive(s.get("pid")) or cp.alive(reviewer.get("pid")) or \
-            (state is not None and state not in ("FINAL_CUT_READY", "BLOCKED", "FINAL_REVIEW_REQUIRED")):
-        out.append(session.parent.name)
-print(",".join(out))
+print(",".join(e.split(":")[0] for e in cp.episodes_in_flight(Path(sys.argv[1]))))
 PY
 )"
 if [ -n "$busy" ]; then say DEFERRED_IN_FLIGHT "episode in flight: $busy"; exit 0; fi

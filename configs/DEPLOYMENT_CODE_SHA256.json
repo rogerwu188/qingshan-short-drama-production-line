@@ -1269,7 +1269,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/claude_production.py",
-      "sha256": "6ae6cd13cc1a3b80595860160fc82ee0e4e0494a5a14882d73075ce1bdc7d935"
+      "sha256": "0b81c0c05735581b760777ffc4fc25bfeb8acba426fa84b1154b8201d2813f1d"
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_cache_relay.py",
@@ -1365,11 +1365,11 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/self_update.sh",
-      "sha256": "91b026f8f3ba08c862d8b8f5a4e430ea7d6e30fb34d6dbf2329e221fce840f43"
+      "sha256": "6ac316e4077534ce1a126b1228ef344da944f3b398ebee5dbf9d5bea1f24423d"
     },
     {
       "path": "skills/nalu-claude-code/scripts/setup_host.sh",
-      "sha256": "6ded2462952d223cfc9acc1fc731f571995be28b8f6c9739166b96573dae1547"
+      "sha256": "df324910aa05974d34aa0e58b0cc150562ee3538bf65dd3c1af0fa075c9215c9"
     },
     {
       "path": "skills/nalu-claude-code/scripts/x2c_creative_context.py",
