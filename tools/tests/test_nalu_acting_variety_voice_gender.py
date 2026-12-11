@@ -193,6 +193,66 @@ class CastingGenderTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+class ReferenceGenderRecastTest(unittest.TestCase):
+    """焚骨宴 E09 (2026-12-11): 陈七 (male) passed the S4 start check on the catalog's word ("沙僧·沙悟净", male), then
+    the reference S4 generated measured 253.6 Hz and was locked.  The measured reference now gets one recast."""
+
+    def _ctx(self, tmp, cast_f0, first_locked="E09"):
+        runtime = tmp / "runtime"
+        runtime.mkdir(exist_ok=True)
+        (runtime / "voice_catalog.json").write_text(json.dumps({"voices": {
+            "chenqi": {"voice_id": "clone_shaseng", "voice_name": "沙僧·沙悟净", "voice_gender": "male"}}}))
+        (runtime / "voice_registry.json").write_text(json.dumps({"major_roles": [
+            {"entity_id": "chenqi", "character_id": "CHAR-CHENQI", "voice_id": "clone_shaseng",
+             "status": "LOCKED_PRODUCTION_READY"}]}))
+        (runtime / "voice_cast.json").write_text(json.dumps({"characters": {"CHAR-CHENQI": {
+            "voice_id": "clone_shaseng", "reference_f0_hz": cast_f0, "gender": "male",
+            "episode_first_locked": first_locked}}}))
+        payloads = tmp / "payloads.json"
+        payloads.write_text("{}")
+        said = []
+        ctx = SimpleNamespace(episode="E09", language="zh", say=said.append, p=SimpleNamespace(
+            voice=tmp / "voice", contract=tmp / "contract.json", speech_payloads=payloads,
+            scope={"voice_catalog": runtime / "voice_catalog.json", "voice_registry": runtime / "voice_registry.json",
+                   "voice_cast": runtime / "voice_cast.json", "scope_id": "fgy"}))
+        (tmp / "voice").mkdir(exist_ok=True)
+        return ctx, runtime, said
+
+    def test_a_new_male_with_a_female_reference_is_recast_once(self):
+        import nalu_pipeline as P
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            ctx, runtime, said = self._ctx(tmp, 253.57)
+            orig = P.provider_voice_catalog_rows
+            P.provider_voice_catalog_rows = lambda c: [{"voice_id": "clone_male_2", "voice_name": "沉稳大叔",
+                                                        "gender": "male", "language": "zh"}]
+            try:
+                out = P.s4_reference_gender_recast(ctx, [{"entity_id": "chenqi"}])
+                again = P.s4_reference_gender_recast(ctx, [{"entity_id": "chenqi"}])
+            finally:
+                P.provider_voice_catalog_rows = orig
+            self.assertEqual(out["status"], "RECAST", out)
+            self.assertEqual(out["applied"][0]["to_voice_id"], "clone_male_2")
+            reg = json.loads((runtime / "voice_registry.json").read_text())
+            self.assertEqual(reg["major_roles"], [])
+            self.assertFalse((tmp / "payloads.json").exists())
+            self.assertEqual(again["applied"], [])                        # never a loop
+            self.assertEqual(again["advisory"][0]["reason"], "STILL_CONTRADICTS_AFTER_RECAST")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_locked_or_ambiguous_references_are_left_alone(self):
+        import nalu_pipeline as P
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            ctx, runtime, _ = self._ctx(tmp, 253.57)
+            self.assertEqual(P.s4_reference_gender_recast(ctx, [])["applied"], [])   # not generated in this run
+            ctx, runtime, _ = self._ctx(tmp, 190.0)
+            self.assertEqual(P.s4_reference_gender_recast(ctx, [{"entity_id": "chenqi"}])["applied"], [])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class VoiceSpeakerConsistencyTest(unittest.TestCase):
     def _task(self, *, url2="https://x/b.wav", cast2=(B,)):
         return {"task_key": "T1", "model": "MiniMax-H3", "reference_audio_urls": ["https://x/a.wav", url2],
