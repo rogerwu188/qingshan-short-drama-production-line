@@ -37,6 +37,10 @@ import sys as _sys
 import pathlib as _pathlib
 _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))
 import nalu_paths as _np  # noqa: E402
+for _entry in (str(_pathlib.Path(__file__).resolve().parents[4]), str(_np.ENGINE_ROOT)):
+    for _path in (_entry, str(_pathlib.Path(_entry) / "tools")):
+        if _path not in _sys.path:
+            _sys.path.append(_path)
 
 import argparse  # noqa: E402
 import datetime  # noqa: E402
