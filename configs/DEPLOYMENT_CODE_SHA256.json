@@ -8321,7 +8321,7 @@
     },
     {
       "path": "tools/tests/test_e27_naobu_round.py",
-      "sha256": "876cd780191a87d1acc446f5085b5a40a8d032b113d17eddb8d27ded05a41f8f"
+      "sha256": "3eac265b4b8b4ae42f8132268448317f4a7b171450930b9ca52d29a02b8feda6"
     },
     {
       "path": "tools/tests/test_e27_prompt_round.py",
@@ -8453,7 +8453,7 @@
     },
     {
       "path": "tools/tests/test_en_runtime_contractions.py",
-      "sha256": "bf8528a9aae998ec6eed60b12190b4409bd3f7f7d2c18522e7faa70944d4f435"
+      "sha256": "fc0854f9ab95d394bac7d8c6e321dc91681c208b0f8b7b39fbd22ad6614a626f"
     },
     {
       "path": "tools/tests/test_engine_restart.py",
@@ -9365,7 +9365,7 @@
     },
     {
       "path": "tools/tests/test_nalu_final_review_plan_parity.py",
-      "sha256": "0a52ba17a568d00dbe0a6829413ecd4a42433a410e0a2e0c97d4e382707c32e0"
+      "sha256": "f59228118f3901692d8aa87c9223cf648093cb2339eaedf99c599016ca5bbe2e"
     },
     {
       "path": "tools/tests/test_nalu_gemini_hydrogen.py",

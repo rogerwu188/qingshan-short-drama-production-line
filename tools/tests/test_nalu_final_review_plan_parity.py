@@ -475,7 +475,7 @@ class ObjectiveDefectTest(_Review):
         self.assertNotIn("blockers", vars(res))                                 # nothing for S7 to stop on
         rec = json.loads((asm / "final_qa" / "final_fix_round.json").read_text())
         self.assertEqual(rec["plan_parity"]["note"], "plan parity: 1/4 delivered")
-        self.assertEqual(rec["objective_defects"]["runtime"]["target_seconds"], 110.0)   # default brief target
+        self.assertEqual(rec["objective_defects"]["runtime"]["target_seconds"], 90.0)   # default target (EPISODE_90S_V1)
         self.assertIn("STRAY_VOICES", rec["objective_defects"]["classes"])
         report = json.loads((asm / f"{EP}_FINAL_CUT_SHOT_PLAN_PARITY.json").read_text())
         self.assertEqual(report["unit_parity"]["delivered"], 1)
