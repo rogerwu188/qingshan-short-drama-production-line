@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2832,
+  "file_count": 2833,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -2113,7 +2113,7 @@
     },
     {
       "path": "tools/bili_carry.py",
-      "sha256": "5fe66bfaa9770b8e82dfc9445dbc9e164aa0c8a01fb10ddec3a4e8d4fbfddb4c"
+      "sha256": "90e0be406f2aab44ac44302aba5f45a786905038916d3ee37f4df10921851024"
     },
     {
       "path": "tools/bind_e17_published_mix_audio.py",
@@ -6137,7 +6137,7 @@
     },
     {
       "path": "tools/performance_variety.py",
-      "sha256": "51b2d524c96cc1b7c9e182410d8038674fa96076da7ce8387276a234057fef00"
+      "sha256": "40756383cab40adf898a4a707a9dac12ee8ef17bca95a045f48e9dd5e879e188"
     },
     {
       "path": "tools/pipeline_environment_baseline.py",
@@ -7658,6 +7658,10 @@
     {
       "path": "tools/tests/test_audit_storyboard_agentcut_asr.py",
       "sha256": "c89808189a64fd64da36c59e79e397b7d353c3ad8b505d8e5ac4dee305126457"
+    },
+    {
+      "path": "tools/tests/test_authored_business_wins.py",
+      "sha256": "501124d1b6024124dabf14abe9d8cd914ca05ccb027e2bc45495febee76aa1fe"
     },
     {
       "path": "tools/tests/test_authored_entry_state_override.py",
