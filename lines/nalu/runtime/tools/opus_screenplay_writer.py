@@ -98,6 +98,9 @@ DEFAULTS: dict[str, Any] = {
                                    # this (焚骨宴 E08: the Codex takeover of round 3 cost 27.8; a targeted Opus patch on
                                    # the cached prefix ~9-13) -- never the write, never past max_revisions
     "max_revisions": 3,            # Opus revisions per episode (every S1 writer revise round); then Codex
+    "max_revisions_hard": 5,       # EXTRA_ROUNDS_UNDER_HARD_CAP_V1 (焚骨宴 E09: after 3 Opus rounds at 77.8 cr Codex took
+                                   # S1 over, ~25 cr at 100-140K context): rounds 4-5 stay Opus targeted patches while
+                                   # the spend leaves room for one under credit_hard_cap
     "retries": 2,                  # 3 attempts on 429 / 5xx / network
     "timeout_s": 1800,
     "wait_s": 1500,                # how long write/revise waits on the worker before exit 11
@@ -1118,6 +1121,21 @@ def revisions_used(state: dict[str, Any]) -> int:
     return sum(1 for r in state.get("revisions") or [] if counts(r)) + (1 if counts(state.get("revise")) else 0)
 
 
+#: a targeted SCENES_PATCH round on the cached prefix (E08/E09 rounds 3: 9.0-12.8 cr) -- the room an extra round needs
+EXTRA_ROUND_CREDITS = 15.0
+
+
+def revision_cap_reached(state: dict[str, Any]) -> bool:
+    """max_revisions Opus rounds are used AND an extra targeted round no longer fits: past max_revisions_hard, or the
+    episode's writer spend leaves less than EXTRA_ROUND_CREDITS under credit_hard_cap.  Then Codex revises."""
+    used = revisions_used(state)
+    if used < int(setting("max_revisions", int)):
+        return False
+    if used >= int(setting("max_revisions_hard", int)):
+        return True
+    return float(state.get("credits_total") or 0) + EXTRA_ROUND_CREDITS > float(setting("credit_hard_cap", float))
+
+
 def next_revision_round(state: dict[str, Any], *, force: bool = False) -> str | None:
     """Close a finished revise round that was handed over (``_reported``; ``force``: the worker itself) and open the
     next one.  Returns ``OPUS_REVISION_CAP`` when the episode's revisions are used up (Codex revises from then on),
@@ -1125,7 +1143,7 @@ def next_revision_round(state: dict[str, Any], *, force: bool = False) -> str | 
     row = state.get("revise") or {}
     if row.get("status") not in ("OK", "FALLBACK") or not (force or row.get("_reported")):
         return None
-    if revisions_used(state) >= int(setting("max_revisions", int)):
+    if revision_cap_reached(state):
         return "OPUS_REVISION_CAP"
     state.setdefault("revisions", []).append(dict(row))
     state.pop("revise", None)
@@ -1804,7 +1822,7 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
         written.append(str(target))
     state["revise"].update(status="OK", files=written, finished_at=_now())
     save_state(runtime, ep, state)
-    left = max(0, int(setting("max_revisions", int)) - n)
+    left = 0 if revision_cap_reached(state) else max(1, int(setting("max_revisions", int)) - n)
     status_note(runtime, f"{ep} 写手 {MODEL} 第 {n} 次改稿完成（{total['credits']:.1f} 积分，{len(written)} 个文件，"
                          f"剧本 {delivery}；"
                          + (f"还可改 {left} 次）" if left else "之后的改稿轮由 Codex 做）"))
