@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2836,
+  "file_count": 2837,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "f64f6140028d1e0267d5e51e7bc7c3bf52efcfdfdcf9106f46bbd5e143ea770b"
+      "sha256": "8e715d0dc13bd9beb8d4c33f2d444fcb5a0f284903230ae3d947cd461c0c0495"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -797,7 +797,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "90881ab17725da1edecb04a935938d27e3f829572593ccca9d867c72dbd362b5"
+      "sha256": "220debdb5543de9e8691fe634a5d260fe166133a2d476428c7f100b5e125b361"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -1121,7 +1121,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "e8ce32a67f2e2aabb86de304bbf8aff83b507612be9db92793e4db8b6aed76df"
+      "sha256": "4595388e2c89445ef267ef82afac3ee1e6045e56124e06358006e08f687e5115"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -9017,7 +9017,7 @@
     },
     {
       "path": "tools/tests/test_interaction_framing.py",
-      "sha256": "e6cd77102a03bd2ce9ed4579480ec34810284134cf94eb607d7c89f03ca7d8dc"
+      "sha256": "c80a0466c2cf3864ea0394214c4fa2f7c76dcbca3f6852e44672e523263a6f86"
     },
     {
       "path": "tools/tests/test_ja_anime_s7_polish.py",
@@ -9872,6 +9872,10 @@
       "sha256": "f7436f54254bebcfd05df48ac82f4a80a648aee797f384b14b89933da0e73feb"
     },
     {
+      "path": "tools/tests/test_prop_alias_self_contradiction.py",
+      "sha256": "7047e6987b024354e02b1de8125eb9ab6528d905be2d12198df9e5a94d49c92f"
+    },
+    {
       "path": "tools/tests/test_provider_price_parity.py",
       "sha256": "b5430fda9ec7b0e254ef39dc6f66874a5089c68641d7ba7a8d70f7016405a726"
     },
@@ -10089,7 +10093,7 @@
     },
     {
       "path": "tools/tests/test_revise_router.py",
-      "sha256": "e305ae4a05a03412dee6f276d58f7d006a2f89017fe25e566eb0e21a9ccaa9cf"
+      "sha256": "7d70dc3a74aa13965f15d97063d05bd2f712eb723520794556174f63174f6b7a"
     },
     {
       "path": "tools/tests/test_roan_ad.py",

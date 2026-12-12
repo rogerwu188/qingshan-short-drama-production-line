@@ -48,6 +48,8 @@ POSTURE_CHANGE = (
     (re.compile(r"坐下|坐回|落座|坐到"), "seated"),
     (re.compile(r"跪下|跪倒|跪在"), "kneeling"),
     (re.compile(r"躺下|倒下|倒在"), "lying"),
+    # ENTRY_POSTURE_V1 (焚骨宴 E10-S02-08): 「阿拾蹲到旧木柜前」 never changed her posture -- she stayed 「站在案前」
+    (re.compile(r"蹲下|蹲到|蹲在|蹲身|下蹲|往下蹲|蹲了下去"), "crouching"),
 )
 #: 伏 / 趴 (伏在豁口上) are lying prone (Mac line L02 E04 S01-13, 2026-12-09: she stayed "kneeling" while 伏在豁口上 and
 #: the prompt said "kneeling, Lying prone over the gap"); 起伏 / 埋伏 / 潜伏 are not a posture (:data:`NOT_PRONE`)
@@ -694,19 +696,60 @@ class Ctx:
         return [n for n in [_clean(row.get("name"))] + [_clean(a) for a in row.get("aliases") or []] if n]
 
 
-def props_named_in(text: str, prop_rows: dict[str, dict[str, Any]]) -> list[str]:
-    """Prop ids named in ``text``, longest name first with its span masked, so 「黑陶酒碗」 never also names 「酒碗」."""
-    labels = sorted(((n, pid) for pid, row in prop_rows.items()
-                     for n in [_clean(row.get("name"))] + [_clean(a) for a in row.get("aliases") or []] if n),
-                    key=lambda x: -len(x[0]))
+#: PROP_ALIAS_TOKEN_V1 (焚骨宴 E10-S03-04, 2026-12-12): a one-character alias (时辰纸's 「纸」) is a word of its own only
+#: right after a measure word / demonstrative / handling verb / particle (「那张纸」「把纸」「抽出纸」) or at a clause start;
+#: inside a longer noun (废纸 / 素纸 / 纸角的废纸) it is that other noun's character, never the alias
+SOLO_BEFORE = set("张页份片条块封枚卷沓叠那这此该其把将被的了着过起出回进向到在上下从给拿捏抽接递按压撕折翻看展摊揣塞收")
+_HAN = re.compile(r"[\u3400-\u9fff]")
+
+
+def name_spans(text: str, names: Iterable[str], *, solo: Iterable[str] = ()) -> list[tuple[int, int, str]]:
+    """PROP_ALIAS_TOKEN_V1: (start, end, name) of every name found in ``text`` as a token -- the longest name claims its
+    span first and a shorter name is never found inside it (时辰纸 / 废纸 / 纸 in 「把那张废纸折起来」 is 废纸 only);
+    a name in ``solo`` (one-character aliases) counts only where it stands alone (:data:`SOLO_BEFORE`)."""
     text = str(text or "")
-    found: list[str] = []
-    for label, pid in labels:
-        if label in text:
-            text = text.replace(label, "\0" * len(label))
-            if pid not in found:
-                found.append(pid)
+    solo = set(solo)
+    taken = [False] * len(text)
+    out: list[tuple[int, int, str]] = []
+    for name in sorted({str(n) for n in names if n}, key=lambda n: (-len(n), n)):
+        start = 0
+        while True:
+            i = text.find(name, start)
+            if i < 0:
+                break
+            start = i + 1
+            j = i + len(name)
+            if any(taken[i:j]):
+                continue
+            if name in solo and len(name) == 1 and i > 0 and _HAN.match(text[i - 1]) and text[i - 1] not in SOLO_BEFORE:
+                continue
+            for k in range(i, j):
+                taken[k] = True
+            out.append((i, j, name))
+    return sorted(out)
+
+
+def short_aliases(prop_rows: dict[str, dict[str, Any]]) -> set[str]:
+    """The one-character aliases of the registry (a prop whose own name is longer)."""
+    return {a for row in prop_rows.values() for a in (_clean(x) for x in row.get("aliases") or [])
+            if len(a) == 1 and len(_clean(row.get("name"))) > 1}
+
+
+def props_named_in(text: str, prop_rows: dict[str, dict[str, Any]]) -> list[str]:
+    """Prop ids named in ``text``, longest name first with its span masked, so 「黑陶酒碗」 never also names 「酒碗」;
+    a one-character alias only as a word of its own (PROP_ALIAS_TOKEN_V1)."""
+    by_label: dict[str, str] = {}
+    for pid, row in prop_rows.items():
+        for n in [_clean(row.get("name"))] + [_clean(a) for a in row.get("aliases") or []]:
+            if n:
+                by_label.setdefault(n, pid)
+    found = {by_label[name] for _i, _j, name in name_spans(text, by_label, solo=short_aliases(prop_rows))}
     return [pid for pid in prop_rows if pid in found]
+
+
+def prop_named(text: str, pid: str, prop_rows: dict[str, dict[str, Any]]) -> bool:
+    """``pid`` is named in ``text`` by one of its names (token match, PROP_ALIAS_TOKEN_V1)."""
+    return pid in props_named_in(text, prop_rows)
 
 
 def _place_state(ctx: Ctx, row: dict[str, str], where: str) -> dict[str, str]:
@@ -936,6 +979,16 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                     changes[subject] = (before, posture)
         for cid, (_before, after) in changes.items():
             people.setdefault(cid, {"where": "", "posture": ""})["posture"] = after
+        # ENTRY_POSTURE_V1 (焚骨宴 E10 VU-019, 2026-12-12): an entry 入 already in the middle of a posture change
+        # (入=手里捏着一页薄纸往下蹲) opens the shot in that change, so the inherited scene-start where in the old posture
+        # (站在案前一步远) is no longer the first frame -- the keyframe said "crouching" and "standing at the desk" at
+        # once.  The first frame keeps the person in the new posture without the stale place; the action line says where.
+        entry_now = _clean(flow.get("in"))
+        for cid in ([subject] if subject in start_people and entry_now and cid_free(entry_now, subject, ctx, visible) else []):
+            moving = next((p for pattern, p in POSTURE_CHANGE if pattern.search(entry_now)), "")
+            was = (start_people[cid].get("posture") or posture_of(start_people[cid].get("where", "")))
+            if moving and was and moving != was and cid not in changing:
+                start_people[cid].update(where="", posture=moving)
         # ---- props: named in the line / actions / flow -> staged and visible; flow 物= -> the end state
         named: list[str] = []
         blob = " ".join([line, texts] + [_clean(r.get("text")) for r in (sh.get("reactions") or [])
@@ -950,7 +1003,7 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             if pid not in props:
                 row = ctx.row(pid)
                 owner = ctx.resolve(_clean(row.get("owner"))) or _clean(row.get("owner"))
-                if line and any(n in line for n in ctx.prop_names(pid)):
+                if line and prop_named(line, pid, ctx.prop_rows):
                     warnings.append(f"PROP_NAMED_NOT_STAGED:{sid}:{_clean(row.get('name'))}")
                 hand_raw = _clean(row.get("hand"))
                 if str(row.get("kind") or "").upper() == "CREATURE" or PLACE_HAND.fullmatch(hand_raw):
@@ -996,7 +1049,7 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             who = next((c for c in visible if entry_text.startswith(ctx.name(c))), "")
             ends = {ctx.prop_id(r["name"]): r for r in parse_prop_states(flow.get("props", ""))}
             for pid in ctx.prop_rows:
-                if who and any(n in entry_text for n in ctx.prop_names(pid)):
+                if who and prop_named(entry_text, pid, ctx.prop_rows):
                     end_row = ends.get(pid) or {}
                     hand = end_row.get("hand") if ctx.resolve(end_row.get("holder") or "") == who else ""
                     start_props[pid] = {"holder": who, "hand": hand or "", "place": ""}
@@ -1310,6 +1363,12 @@ def co_actors(text: str, visible: list[str], ctx: Ctx) -> list[str]:
         if cid not in found:
             found.append(cid)
     return found if len(found) >= 2 else []
+
+
+def cid_free(text: str, cid: str, ctx: Ctx, people: Iterable[str] = ()) -> bool:
+    """``text`` is about ``cid``: it opens on nobody else's name (「手里捏着…」 / 「阿拾蹲…」 for 阿拾)."""
+    text = str(text or "")
+    return not any(text.startswith(n) for c in people if c != cid for n in (ctx.name(c),) if n)
 
 
 def gaze_targets(visible: list[str], *, speaker: str, listener: str, key_moment: dict[str, Any], override: str,

@@ -181,6 +181,13 @@ def test_gpt_round_on_the_real_e10_round_keeps_the_repaired_version(fgy_runtime,
     texts, fb = _round("E10r1")
     # the recorded answers rewrote the LINE_TOO_LONG line (Opus' part in a routed round): lock off for this replay
     monkeypatch.setattr(rr, "lock_violations", lambda *a, **k: [])
+    # the recorded answers predate AUTHORED_ONE_END_V1 (2026-12-12): the round itself already carries the 出/收
+    # contradictions that later blocked E10 at S5 -- the new check finds them on this very draft ...
+    import screenplay_compile as sc  # noqa: PLC0415
+    first = rr.local_check(w, texts, "E10", engine=ROOT, runtime=fgy_runtime)
+    assert any("AUTHORED_SELF_CONTRADICTION@" in h for h in first["hard"])
+    # ... and the replay keeps the recorded answers' own scope (they were never asked for it)
+    monkeypatch.setattr(sc, "reconcile_authored", lambda perf, _out, **_k: (dict(perf), []))
     post = ChatRecorder((FX / "E10r1" / "gpt_patch.txt").read_text(encoding="utf-8"),
                         (FX / "E10r1" / "gpt_repair.txt").read_text(encoding="utf-8"))
     out = rr.gpt_round(w, "E10", engine=ROOT, runtime=fgy_runtime, texts=texts, feedback=fb,

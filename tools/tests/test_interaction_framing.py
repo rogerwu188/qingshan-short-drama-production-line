@@ -66,7 +66,12 @@ class ParticipantsTest(unittest.TestCase):
 
     def test_structure_decides(self):
         self.assertEqual(self.who("沈砚把信递给阿拾。"), ["C-SY", "C-AS"])          # handover, both named
-        self.assertEqual(self.who("阿拾伸手接过信。"), ["C-AS", "C-SY"])            # the letter's holder is the target
+        # the letter's holder is the target when he is in the scene; a CAST_PROPS owner who is not (never staged,
+        # never named in it) is never pulled in through his prop (PROP_ALIAS_TOKEN_V1, 焚骨宴 E10-S03-04)
+        self.assertEqual(self.who("阿拾伸手接过信。"), [])
+        staged = spc.parse("\n".join([HEAD[0], HEAD[1], HEAD[2], HEAD[3] + " | 沈砚=廊下", ""]))["scenes"][0]
+        self.assertEqual(spc.interaction_participants("阿拾伸手接过信。", staged, self.cast, self.owners),
+                         ["C-AS", "C-SY"])
         self.assertEqual(self.who("刘嬷嬷抬手一巴掌扇在春杏脸上。"), ["C-LIU", "C-CX"])  # slap, both named
         self.assertEqual(self.who("春杏被刘嬷嬷推倒在地。"), ["C-LIU", "C-CX"])        # 被: the patient is the target
         self.assertEqual(self.who("木杖落下，一声闷响。"), ["C-ZL", "C-CX"])         # held object across space

@@ -892,13 +892,30 @@ def interaction_participants(text: str, scene: dict[str, Any], cast: "Cast",
     declared = [(r.get("name") or "", r.get("holder") or "") for r in blocking.get("props") or []]
     declared += [(it.get("name") or "", it.get("owner") or "") for it in scene.get("items") or []
                  if it.get("kind") == "prop"]
+    # PROP_ALIAS_TOKEN_V1 (焚骨宴 E10-S03-04, 2026-12-12): every object name is matched as a token, the longest first,
+    # a one-character alias only as a word of its own -- 时辰纸's alias 「纸」 (owner 沈彻) matched inside 秋雁's 「废纸」
+    # and made 沈彻, who had left two scenes earlier, the target of her folding her own scrap.  A CAST_PROPS owner
+    # counts only when he is in the scene (its @站位 people, or someone its lines name): a prop alias never pulls
+    # an off-screen / departed owner into the shot.
+    staged = [cid for cid in (cast.resolve(label) or (cast.prefix(label) or ("", ""))[0]
+                              for label in (blocking.get("people") or {})) if cid]
+    for it in scene.get("items") or []:  # plus whoever the scene's own lines / actions name (no @站位 row)
+        for cid in ([cast.resolve(_clean(it.get("who")))] if it.get("who") else []) + \
+                cast.mentions(_clean(it.get("text"))):
+            if cid and cid not in staged:
+                staged.append(cid)
+    owner_of: dict[str, str] = {}  # name -> holder (scene-declared first)
     for name, owner in declared:
         cid = (cast.resolve(owner) or (cast.prefix(owner) or ("", ""))[0]) if owner else ""
-        if name and cid and name in text:
-            holders.append((text.index(name), name, cid))
+        if name and not owner_of.get(name):
+            owner_of[name] = cid
     for name, cid in (prop_owners or {}).items():
-        if name and cid and name in text and cid in cast.rows and not any(name in h[1] for h in holders):
-            holders.append((text.index(name), name, cid))
+        if name and not owner_of.get(name):
+            owner_of[name] = cid if cid in cast.rows and cid in staged else ""
+    solo = {n for n in owner_of if len(n) == 1}
+    for start, _end, name in _cont.name_spans(text, owner_of, solo=solo):
+        if owner_of.get(name) and not any(h[1] == name for h in holders):
+            holders.append((start, name, owner_of[name]))
     holders.sort()
     actor = named[0] if named else (holders[0][2] if holders else "")
     if not actor:
@@ -1318,6 +1335,78 @@ def group_members(text: str, candidates: list[str], recency: dict[str, int]) -> 
 #: an action that takes its subject out of the place (「抱着右肩往广场左侧外跑」「独自逃走」): presence ends after it
 EXIT_ACTION = re.compile(r"逃走|逃离|逃跑|逃命|溜走|遁走|跑远|扬长而去|落荒而逃|"
                          r"往[^，。；]{0,10}外(?:跑|逃|飞|走)|(?:跑|逃|飞|走)出(?:了)?(?:画|广场|院|门|殿|城)")
+
+
+#: AUTHORED_ONE_END_V1 (焚骨宴 E10 VU-018 / VU-021, 2026-12-12): the writer's @接 出 (the last frame, still in motion)
+#: and @演 收 (the end state) describe the same moment.  When they disagree -- one has the person gone and the other
+#: still in the room (出=人走到门边停住，一只手搭在门框上 / 收=推门出去), or the same hand up in one and down in the other
+#: (出=手推在半空 / 收=手垂回身侧，按回柜门), or two postures -- H3 got both as "at the end" and S5 review failed the unit.
+#: 出 is the continuity contract (the next shot's entry), so it wins in the prompt; 收 is dropped and the writer is told
+#: once through the S1 CONTINUITY feedback (never a gate).
+END_GONE = re.compile(r"(?:推门|走|跨|迈|退|转身|摔门)出去|(?<![没未不有])离(?:开|去)(?=[了。，,；;]|$)|出了门|走远|"
+                      r"走出(?:门|屋|院|房)")
+#: the person explicitly still here at the last frame (停住 / 停在门边 / 站着没动)
+END_STAYS = re.compile(r"停住|停在|站定|站着没动|没有动|没动|不动|定在")
+HAND_UP = re.compile(r"半空|伸出|伸着|伸向|伸在|举着|举在|举到|举起|抬着|抬在|抬到|悬着|悬在|推在")
+HAND_DOWN = re.compile(r"垂回|垂在|垂下|垂着|身侧|放下|按回|收回|揣进|插进|背到身后|落回")
+#: a speaker whose own 做 / 收 turns his back on the listener he talks to: the dialogue shot frames the listener over
+#: the shoulder and the speaker's face toward her, so the turned-away clause is dropped (the writer is told once)
+TURNED_AWAY = re.compile(r"(?<![手脚])背(?:对|朝|向)|背着身|背着[他她你]|没有?回头|不回头|头也不回")
+_POSTURE_ONLY = (("蹲", "crouching"), ("跪", "kneeling"), ("坐", "seated"), ("躺", "lying"), ("站", "standing"))
+
+
+def _end_posture(text: str) -> str:
+    text = re.sub(r"站起|起身|坐起", "", str(text or ""))
+    return next((p for w, p in _POSTURE_ONLY if w in text), "")
+
+
+def end_state_conflict(out_text: str, end_text: str) -> str:
+    """AUTHORED_ONE_END_V1: why the authored 出 and 收 cannot both be the last frame ('EXIT' / 'HAND' / 'POSTURE'),
+    else ''."""
+    out_text, end_text = _clean(out_text), _clean(end_text)
+    if not out_text or not end_text or end_text in ("-", "—"):
+        return ""
+    gone_o, gone_e = bool(END_GONE.search(out_text)), bool(END_GONE.search(end_text))
+    if (gone_o and not gone_e and END_STAYS.search(end_text)) or (gone_e and not gone_o and END_STAYS.search(out_text)):
+        return "EXIT"
+    if "手" in out_text and "手" in end_text:
+        up_o, dn_o = bool(HAND_UP.search(out_text)), bool(HAND_DOWN.search(out_text))
+        up_e, dn_e = bool(HAND_UP.search(end_text)), bool(HAND_DOWN.search(end_text))
+        if (up_o and not dn_o and dn_e and not up_e) or (dn_o and not up_o and up_e and not dn_e):
+            return "HAND"
+    po, pe = _end_posture(out_text), _end_posture(end_text)
+    if po and pe and po != pe:
+        return "POSTURE"
+    return ""
+
+
+def _drop_clauses(text: str, pattern: re.Pattern[str]) -> str:
+    parts = [c for c in re.split(r"(?<=[，,；;。])", str(text or "")) if c.strip()]
+    kept = [c for c in parts if not pattern.search(c)]
+    out = "".join(kept).strip().rstrip("，,；;")
+    out = re.sub(r"^[^：:]{1,8}[：:]\s*$", "", out)  # 「沈彻：」 with nothing left
+    return out
+
+
+def reconcile_authored(perf: dict[str, Any], flow_out: str, *, listener_present: bool) -> tuple[dict[str, Any], list[str]]:
+    """AUTHORED_ONE_END_V1: (the speaker's @演 as one consistent performance, [kinds dropped]).  Pure."""
+    perf = dict(perf or {})
+    kinds: list[str] = []
+    why = end_state_conflict(flow_out, perf.get("end", ""))
+    if why:
+        perf.pop("end", None)
+        kinds.append("END_" + why)
+    if listener_present:
+        for key in ("visible",):  # 做 plays during the line; a 收 that walks off without looking back is after it
+            if perf.get(key) and TURNED_AWAY.search(_clean(perf[key])):
+                kept = _drop_clauses(_clean(perf[key]), TURNED_AWAY)
+                if kept:
+                    perf[key] = kept
+                else:
+                    perf.pop(key, None)
+                if "TURNED_AWAY" not in kinds:
+                    kinds.append("TURNED_AWAY")
+    return perf, kinds
 
 
 def lead_pronoun_antecedent(beat: str, prev_subject: str, cast: Cast) -> str:
@@ -2074,7 +2163,10 @@ CRAFT_FIX = {
                    "shot @接 应=它回应上一句的什么 | 入=第一帧已在进行的动作 | 出=最后一帧仍在进行的动作（不写停住/定住）| "
                    "物=道具换手后的位置; the scene's key visual moment as @关键 看见=… | 谁=… | 反应=…; every later "
                    "scene opens with @过场 (the time / place passage); show every entrance in an action line; in each "
-                   "exchange let the listener react in frame at least once ([X 反应：…] or 听=)"),
+                   "exchange let the listener react in frame at least once ([X 反应：…] or 听=); "
+                   "AUTHORED_SELF_CONTRADICTION@<shots>: in each named shot @接 出 and @演 收 are the same last frame -- "
+                   "one hand position, one posture, the person either still in the room or gone (write the exit as 出 "
+                   "or drop it from 收), and a speaker faces the person he talks to (no 背对 / 不回头 on a spoken line)"),
     "DEAD_GAP": ("English short-drama pacing (ReelShort EP01 breakdown): story beats (#攻击 #揭示 #转折 #爽点 #笑点 "
                  "#钩子) come every 9-30 s; the span named here runs longer with no beat.  Cut the repeated question "
                  "and answer, the re-stated information and the waiting in it; land a new beat inside it (a decision, "
@@ -2155,6 +2247,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         return cast.resolve(label) or (cast.prefix(label) or ("", ""))[0] if _clean(label) else ""
 
     continuity_warnings: list[str] = []
+    self_contradictions: list[str] = []  # AUTHORED_ONE_END_V1 shot ids (sent with the S1 CONTINUITY feedback)
     prop_owners: dict[str, str] = {}  # CAST_PROPS {prop name / alias: owner cid}: an interaction's actor
     for row in prop_rows.values():
         owner = _clean(row.get("owner"))
@@ -2459,6 +2552,15 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                     subject = owner
             if not visible and subject:
                 visible.append((subject, "FRONT_FACE_VISIBLE"))
+            if speaking and not offscreen_speaker and sh.get("perf"):
+                # AUTHORED_ONE_END_V1: one last frame (出 wins over a contradicting 收), a speaker faces the listener
+                fixed, kinds = reconcile_authored(sh["perf"], _clean((sh.get("flow") or {}).get("out")),
+                                                  listener_present=bool(addressee and addressee != speaker
+                                                                        and addressee in present_now))
+                if kinds:
+                    sh["perf_authored"], sh["perf"] = dict(sh["perf"]), fixed
+                    self_contradictions.append(shot_id)
+                    warnings.append(f"AUTHORED_SELF_CONTRADICTION:{shot_id}:{'+'.join(kinds)}")
             authored = dict(sh.get("perf") or {}) if speaking and not offscreen_speaker else {}
             # the @演 listener note is a visible reaction: of the character it names when it names one who is in the
             # scene (Mac line L03 E01-S03-01: 「Alonzo 的手指在桌沿上收紧」 was bound to the addressee Luca and Alonzo
@@ -3320,6 +3422,9 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     if rule_talk_hits:
         craft.append(f"{CRAFT_FEEDBACK_PREFIX}:RULE_TALK:{len(rule_talk_hits)}")
     warnings.extend(continuity_warnings)
+    if self_contradictions:
+        continuity_codes.append("AUTHORED_SELF_CONTRADICTION@" + "+".join(x.split("-", 1)[-1] for x in
+                                                                          self_contradictions[:8]))
     if continuity_codes:
         craft.append(f"{CRAFT_FEEDBACK_PREFIX}:{_cont.CRAFT_CODE}:" + ",".join(continuity_codes))
     voiceless = series_card_voice_missing(series_card, cast, dialogue_units)
