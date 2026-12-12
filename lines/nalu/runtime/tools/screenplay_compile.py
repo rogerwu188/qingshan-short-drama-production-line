@@ -954,6 +954,8 @@ def _owner_led(cast: Any, cid: str, text: str) -> str:
 
 
 #: a point-of-view insert that shows the seer's own reflection (「铜镜里是她自己的新脸」): the seer is in that frame
+#: a POV insert whose seen text names a hand / finger (no person): a partial-body insert (PARTIAL_BODY_INSERT_V1)
+_INSERT_BODY_PART = re.compile(r"[手指掌腕拳]|指尖|指头|手背")
 _SEER_REFLECTED = re.compile(r"(?:镜|倒影|映|水面).*(?:自己|她的脸|他的脸)|(?:自己|她|他)的?(?:脸|面容|样子).*(?:镜|倒影|映)")
 
 
@@ -2300,6 +2302,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         staged = scene_people(scene, cast)
         recency: dict[str, int] = {}
         prev_actor = ""
+        prev_owner = ""  # whose body the previous shot's completion shows (PARTIAL_BODY_INSERT_V1)
         creature_labels = sorted(((lab, pid) for pid, row in prop_rows.items()
                                   if _clean(row.get("kind")).upper() in {"CREATURE", "ANIMAL"}
                                   or isinstance(row.get("creature_card"), dict)
@@ -2444,6 +2447,16 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 # object is the subject (焚骨宴 E05 S03-13 2026-12-06: the observer 阿拾 became the actor of a frame
                 # showing only the marquis's fingertips, and the keyframe builder refused the absent actor)
                 subject = visible[0][0] if visible else ""
+            seen_zh = _clean(pov.get("seen")) if pov else ""
+            if pov and not visible and _INSERT_BODY_PART.search(seen_zh):
+                # PARTIAL_BODY_INSERT_V1 (焚骨宴 E10-S02-06, 2026-12-11): what is seen names a hand / finger but no
+                # person -- it is the hand of whoever last acted on screen (the previous completion's owner), else
+                # the seer: that person is in frame as hands only, face out of frame, so the prompt never says
+                # "no hands" over a fingertip
+                owner = prev_owner if prev_owner in present_now else (pov.get("seer") or "")
+                if owner and owner in cast.rows:
+                    visible.append((owner, "HANDS_ONLY_FACE_OUT_OF_FRAME"))
+                    subject = owner
             if not visible and subject:
                 visible.append((subject, "FRONT_FACE_VISIBLE"))
             authored = dict(sh.get("perf") or {}) if speaking and not offscreen_speaker else {}
@@ -2520,6 +2533,13 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 entry = entry or f"{loc_name}里，{'、'.join(cast.name(c) for c, _ in visible) or '众人'}已在场"
                 sources["entry_state"] = AUTHORED if (opening and index == 1 and action_texts) else FALLBACK
                 entry = "开场：" + entry if sources["entry_state"] == AUTHORED else entry
+            elif not visible:
+                # INSERT_NO_CARRIED_BODY_V1 (焚骨宴 E10-S02-06, 2026-12-11): a frame with nobody in it starts on the
+                # thing it shows, never on the previous beat's people (「承上一拍：阿拾说完…」 / a finger on the mark
+                # in an object insert whose prompt says no person, no hands)
+                seen = _clean(pov.get("seen")) if pov else ""
+                entry = f"{loc_name}里，{seen}" if seen else f"{loc_name}里，画面内没有人"
+                sources["entry_state"] = FALLBACK
             else:
                 # the head names this shot's own people (the keyframe binds them), then carries the last beat
                 entry = (f"{'、'.join(cast.name(c) for c, _ in visible) or loc_name}在{loc_name}；"
@@ -2553,6 +2573,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             if _clean(entry) == _clean(completion):
                 completion = completion + "（本拍结束）"
             prev_completion = completion.rstrip("。")
+            prev_owner = completion_owner if completion_owner in cast.rows else ""
             for cid, _face in visible:
                 recency[cid] = index
             prev_actor = subject if subject and not speaking else prev_actor
