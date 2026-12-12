@@ -1713,6 +1713,13 @@ def _with_burn_retry(unit: dict[str, Any], plan: dict[str, Any], text: str,
     wobble = bool(unit.get("h3_camera_wobble_retry")) and not sheet
     varied = _br.apply_retry_sentence(text, index, sheet, wobble)
     failures = _addition_failures(varied, uid)
+    if failures and set(failures) == {"PROVIDER_RUNE_LIMIT"}:
+        # REDO_REVISION_FITS_V1: the burned-text retry sentence is the retry's whole point -- the generic redo
+        # sentences and earlier review corrections give way before it is skipped (焚骨宴 E10 sweep, 2026-12-12)
+        made, _dropped = _room_for(unit, text, _br.retry_sentence(index, sheet, wobble), uid,
+                                   add=lambda base: _br.apply_retry_sentence(base, index, sheet, wobble))
+        if made is not None:
+            varied, failures = made, []
     if failures:
         return _with_final_fix(unit, plan, text, {
             **receipt, "h3_burn_retry": {"retry": index, "sentence": "SKIPPED", "failures": failures[:6]}})
@@ -1836,6 +1843,46 @@ def _fit_final(plan: dict[str, Any], text: str, receipt: dict[str, Any]) -> tupl
                     "prompt_budget": measure_prompt(fitted, source_id=uid, model_family="MINIMAX_H3")}
 
 
+def _room_for(unit: dict[str, Any], text: str, sentence: str, uid: str,
+              add: Any = None) -> tuple[str | None, list[str]]:
+    """ADDITIONS_FIT_FIRST_V1: (text with the addition, what gave way) once it passes every boundary check after the
+    boilerplate trims: first the generic redo-finding sentences, then the earlier review corrections last-first;
+    (None, []) when even that is not enough.  ``add(base)`` places the addition (default: ``sentence`` as the last
+    line; the burned-text retry puts its own first and marks the dialogue literals)."""
+    try:
+        from tools import redo_prompt_revision as _rev
+    except ModuleNotFoundError:  # pragma: no cover
+        import redo_prompt_revision as _rev  # type: ignore
+
+    def with_sentence(base: str) -> str:
+        if add is not None:
+            return add(base)
+        core = base.rstrip("\n")
+        return core + "\n" + sentence + base[len(core):]
+
+    dropped: list[str] = []
+    base = text
+    for generic in dict.fromkeys(list(redo_finding_sentences(unit)) + list(REDO_FINDING_SENTENCES.values())):
+        for form in (" " + generic, generic + " ", generic):
+            if generic and form in base:
+                base = base.replace(form, "", 1)
+                dropped.append("generic:" + generic[:40])
+                break
+    if not _addition_failures(with_sentence(base), uid):
+        return with_sentence(base), dropped
+    head = _rev.HEAD_EN
+    if head in base:
+        before, _, block = base.partition(head)
+        lines = [ln for ln in block.strip("\n").split("\n") if ln.strip()]
+        while lines:
+            gone = lines.pop()
+            dropped.append("correction:" + gone[:60])
+            trial = before.rstrip("\n") + ("\n\n" + head + "\n" + "\n".join(lines) if lines else "") + "\n"
+            if not _addition_failures(with_sentence(trial), uid):
+                return with_sentence(trial), dropped
+    return None, []
+
+
 def _with_final_fix(unit: dict[str, Any], plan: dict[str, Any], text: str,
                     receipt: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """Final fix round redo (lines/nalu/runtime/tools/final_fix_round.py, owner 2026-11-20): a unit carrying
@@ -1852,6 +1899,15 @@ def _with_final_fix(unit: dict[str, Any], plan: dict[str, Any], text: str,
     varied = text if sentence in text else core + "\n" + sentence + text[len(core):]
     failures = _addition_failures(varied, uid)
     note = {"kinds": list(fix.get("kinds") or [fix.get("kind")]), "round": fix.get("round")}
+    if failures and set(failures) == {"PROVIDER_RUNE_LIMIT"}:
+        # REDO_REVISION_FITS_V1 for the final fix (焚骨宴 E10-VU-001, 2026-12-12): the final-fix sentence (burned text
+        # + skin, the owner's must-fix classes) was SKIPPED on a long chunk prompt and the paid final-fix take went out
+        # without it.  It outranks the generic redo sentences and an earlier take's review corrections: those give way
+        # (the corrections last-first) until it fits.
+        made, dropped = _room_for(unit, text, sentence, uid)
+        if made is not None:
+            varied, failures = made, []
+            note = {**note, "made_room": dropped}
     if failures:
         return _fit_final(plan, text, {**receipt, "h3_final_fix": {**note, "sentence": "SKIPPED",
                                                                    "failures": failures[:6]}})

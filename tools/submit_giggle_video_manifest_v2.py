@@ -576,11 +576,11 @@ def validate_grouped_creative_task(task: dict[str, Any], prompt_text: str) -> No
             f"{task.get('task_key')} provider prompt is not the exact output of the current "
             f"{task.get('model')} compiler"
         )
-    missing = redo_revision_missing(task, prompt_text)
-    if missing is not None:
-        # REDO_REVISION_FITS_V1 (焚骨宴 E10-VU-001, 2026-12-12): a paid quality redo whose prompt carries none of the
-        # review's corrections is the same request again -- stopped free, before the POST
-        raise ValueError(f"REDO_REVISION_NOT_IN_PROMPT:{task.get('task_key')}:{len(missing)}_corrections_absent")
+    absent = additions_missing(task, prompt_text)
+    if absent:
+        # ADDITIONS_FIT_FIRST_V1 (焚骨宴 E10-VU-001, 2026-12-12): a paid redo / retry / final-fix take whose prompt lacks
+        # the very addition it exists for is the same request again -- stopped free, before the POST
+        raise ValueError(f"REDO_REVISION_NOT_IN_PROMPT:{task.get('task_key')}:{','.join(absent)}")
     scope_report = validate_provider_scope_projection(task, prompt_text=prompt_text, model=str(task.get("model") or ""))
     if scope_report.get("status") == "FAIL":
         raise ValueError(";".join(scope_report.get("failures") or []))
@@ -1048,6 +1048,41 @@ def audio_reference_limit_failure(task: dict[str, Any], count: int) -> str | Non
     if count >= 3:
         return "Giggle accepts fewer than 3 total audio references"
     return None
+
+
+def additions_missing(task: dict[str, Any], prompt_text: str) -> list[str]:
+    """ADDITIONS_FIT_FIRST_V1: which of the task's own additions its final prompt lacks -- ``REDO_REVISION`` (none of
+    the review corrections), ``FINAL_FIX`` (the final-fix sentence), ``BURN_RETRY`` (the burned-text / sheet / wobble
+    retry sentence)."""
+    out: list[str] = []
+    if redo_revision_missing(task, prompt_text) is not None:
+        out.append("REDO_REVISION")
+    if final_fix_missing(task, prompt_text):
+        out.append("FINAL_FIX")
+    try:
+        try:
+            from tools import h3_burn_retry as _br  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover
+            import h3_burn_retry as _br  # type: ignore  # noqa: PLC0415
+        index = _br.retry_index(task)
+        if index:
+            sheet = bool(task.get("h3_reference_sheet_crop"))
+            wobble = bool(task.get("h3_camera_wobble_retry")) and not sheet
+            sentence = _br.retry_sentence(index, sheet, wobble)
+            if sentence and sentence not in prompt_text:
+                out.append("BURN_RETRY")
+    except Exception:  # noqa: BLE001 -- the check never breaks a submit on its own import
+        pass
+    # a wrong-voice redo's voice lines (h3_redo_revision.voice_lines) are written into the line sentences themselves
+    # (h3_scene_chunk WRONG_VOICE_REDO_V1), never appended, so no length check can drop them
+    return out
+
+
+def final_fix_missing(task: dict[str, Any], prompt_text: str) -> bool:
+    """A final-fix take (``h3_final_fix.sentence``) whose final prompt does not carry its sentence."""
+    fix = task.get("h3_final_fix") if isinstance(task.get("h3_final_fix"), dict) else {}
+    sentence = str(fix.get("sentence") or "").strip()
+    return bool(sentence) and sentence not in prompt_text
 
 
 def redo_revision_missing(task: dict[str, Any], prompt_text: str) -> list[str] | None:

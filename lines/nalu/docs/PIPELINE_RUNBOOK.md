@@ -1614,6 +1614,11 @@ Cluster-2 boxes run the line in `nalu.slice` (MemoryMax=2800M, MemorySwapMax=512
   mode `FIT_GENERIC_DROPPED` / `FIT_PARTIAL`). E10-VU-001 (9 998 runes) had all three corrections SKIPPED before.
 - Free stop before the POST: a paid redo whose prompt carries none of its corrections fails
   `REDO_REVISION_NOT_IN_PROMPT` (submit preflight) instead of paying for the same request again.
+- The final-fix sentence (burned text / skin / costume, `h3_final_fix`) outranks both: on the rune limit the generic
+  redo sentences and then an earlier take's review corrections (last-first) give way (receipt `made_room`); a
+  burned-text retry sentence does the same (ADDITIONS_FIT_FIRST_V1); the submit preflight stops a paid take that lacks
+  its own addition (review corrections, final-fix sentence, retry sentence) with `REDO_REVISION_NOT_IN_PROMPT:<kinds>`
+  before the POST (E10-VU-001). Wrong-voice redo lines are written into the line sentences, never appended.
 - Prompts and keyframes show the episode wardrobe bible's structured garments (outer layer / fastening /
   accessory) that the authored description does not name -- the S6 review checks against the whole bible
   (E10-VU-006/007: 阿拾's 素色软衣, 秋雁's 浅青汗巾 were never in the prompt).
