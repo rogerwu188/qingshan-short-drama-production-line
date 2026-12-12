@@ -1,0 +1,38 @@
+S1 结果（引擎编译 + S1 检查）。这是给你的免费改稿要求（SCRIPT_INTEGRITY_REVISE / SCRIPT_PACING_REVISE）：
+按下列问题改四个剧本文件（不改门禁）。
+
+S1 阻塞项：
+- SCRIPT_PACING_REVISE:round=1/2
+- SCRIPT_PACING_REVISE:TURN_GAP_TOO_LONG:31.5s@51-82
+- SCRIPT_PACING_REVISE:VISUAL_BEATS_TOO_FEW:1<4
+- SCRIPT_PACING_REVISE:NO_TOUCH_IN_TWO_PERSON_SCENE:E09-S01
+- SCRIPT_PACING_REVISE:REACTION_BEAT_UNCOVERED:E09-S02-02
+- SCRIPT_PACING_REVISE:REACTION_BEAT_UNCOVERED:E09-S03-07
+- SCRIPT_PACING_REVISE:REACTION_BEAT_UNCOVERED:E09-S04-01
+- SCRIPT_PACING_REVISE:REPORT_LINES_OVER:29%
+目标（硬上限）：成片 110 秒；剧本名义时长 ≤125 秒；合计 ≤28 镜（镜数 = 台词句数 + （无声）镜数）。
+现在：28 镜 / 名义 118.5 秒。在上限内：改稿时不要加镜、不要加长。
+编译：28 镜 / 4 场；名义时长 118.5 s；估算成片 110.5 s（目标 110.0 s）；S1 按本线出片方式估算成片 118.5 s（以这个为准）
+编译警告：SILENT_PROCEDURE_KEPT:S03:L90；SILENT_UNITS_OVER:S03:2；OBJECT_UNREGISTERED:E09-S04-01:门枢；EXIT_HELD_POSE:E09-S02-02；FLOW_MISSING:E09-S03-02；FLOW_MISSING:E09-S03-07；FLOW_MISSING:E09-S04-01；FLOW_PROP_UNDECLARED:E09-S04-02:门枢下
+- SCRIPT_CRAFT_REVISE:CONTINUITY:EXIT_HELD_POSE（fix: CONTINUITY_V1 (docs/knowledge/SCREENPLAY_FORMAT_V1.md, Continuity): per multi-person scene one @站位 line (who sits / stands where, 物=每件关键道具@人.手 or @地方, 门=…); under every line or silent shot @接 应=它回应上一句的什么 | 入=第一帧已在进行的动作 | 出=最后一帧仍在进行的动作（不写停住/定住）| 物=道具换手后的位置; the scene's key visual moment as @关键 看见=… | 谁=… | 反应=…; every later scene opens with @过场 (the time / place passage); show every entrance in an ）
+节奏 / 完整性检查：
+- TURN_GAP_TOO_LONG:31.5s@51-82（fix: add an escalation / reversal / reveal inside the longest gap (one turn per 20-30 s)）
+- VISUAL_BEATS_TOO_FEW:1<4（fix: add silent visual beats: an action shot, a prop insert, an establishing view of the new place, a transition (one every ~30 s)）
+- NO_TOUCH_IN_TWO_PERSON_SCENE:E09-S01（fix: give every scene with two or more people one touch or handover that names both (grab a sleeve, press a hand down, hand over the token, pat the back of a hand)）
+- REACTION_BEAT_UNCOVERED:E09-S02-02（fix: after every attack / reveal / punchline / turn line, show the person it lands on react: (a) in the same shot, as the over-the-shoulder / two-shot listener (action.listener_reaction + listener_reaction_en, hands and props allowed), or (b) as the first 1-2 s of their own next line (action.lead_in_reac）
+- REACTION_BEAT_UNCOVERED:E09-S03-07（fix: after every attack / reveal / punchline / turn line, show the person it lands on react: (a) in the same shot, as the over-the-shoulder / two-shot listener (action.listener_reaction + listener_reaction_en, hands and props allowed), or (b) as the first 1-2 s of their own next line (action.lead_in_reac）
+- REACTION_BEAT_UNCOVERED:E09-S04-01（fix: after every attack / reveal / punchline / turn line, show the person it lands on react: (a) in the same shot, as the over-the-shoulder / two-shot listener (action.listener_reaction + listener_reaction_en, hands and props allowed), or (b) as the first 1-2 s of their own next line (action.lead_in_reac）
+- REPORT_LINES_OVER:29%（fix: at most 20 % report lines: turn news / exposition into a line aimed at someone (a demand, a question, a threat with a prop), or show it; tag a deliberate one (交代)）
+
+改稿边界（每多一轮改稿都要多付一次费用）：
+- 只改上面列出的问题；没点到的场、台词、动作行和标记逐字保留，不要顺手重写整场。
+- 改动的地方也必须守住这几条硬约束（违反任何一条 S1 会再退回一轮）：
+  · 剧本里出场、说话、被动作指向的人物都要在 E09_CAST_PROPS.yaml 的 cast 里登记（ID 沿用 SERIES_CARD）；新加人物同时登记，道具 owner 只写已登记的人物 ID。
+  · 一句台词这一镜里只有说话人和听的人入画：这句的括号动作和 @接 的 入= / 出= 不要点名第三个人（要推、拉、递给第三个人，就把这个动作写成单独的动作行）。
+  · 原稿没有伏击、埋伏、截人的场面，就不要新写这类动作。
+  · 删场、并场、改场号 = 输出完整剧本（不写 SCENES_PATCH）。
+
+交付（只输出改动，省输出）：格式同前（=== FILE: 名字 === … === END ===）。
+- E09_SCREENPLAY.md：**只输出你改动过的场**。先写一行 `=== FILE: E09_SCREENPLAY.md ===`（这一行不能省），下一行写 SCENES_PATCH，然后每个改动的场从它的「## Snn …」标题行起整场写出（整场替换原稿同号的场；场号与原稿一致）。**没改动的场一律不要输出**，引擎原样保留。需要新增一场时用接在最后的新场号；要删场、并场、改场号或调整场序时不写 SCENES_PATCH，改为输出完整剧本。
+- 其余三个文件：没改就不输出；要改就输出完整文件。
+动作和触碰写成独立的动作行；保留所有标记（@card/@see/@站位/@接/@关键/@演/@arc/@过场/（画面））。思考里只做简短规划，不要在思考里起草剧本，改动直接写在回复正文里。

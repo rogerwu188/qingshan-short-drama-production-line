@@ -1,0 +1,106 @@
+{
+  "episode": "E10",
+  "title": "焚骨宴",
+  "episode_title": "枕边夺证",
+  "owner_id": "01miyang@gmail.com",
+  "style": "古装权谋（架空古代、深宅复仇、底层女主逆袭），写实电影质感，竖屏 9:16",
+  "target_seconds": 90,
+  "dialogue_language": "zh",
+  "genre_lang": "zh",
+  "episode_display_number": 10,
+  "budget_cap": 1500,
+  "authorization": {
+    "order_text": "默认授权：线主已提供 Giggle / HopsAPI key，按短剧工作流条款同意本项目 E10 付费生产，本集上限 1500 积分",
+    "rights_basis": "线主已取得改编授权",
+    "consent_ref": "nalu-deploy:集群2测试线:2026-12-04"
+  },
+  "owner_words": "线主批准（2026-12-04 转述）：集群2 测试线，用新改编大纲引擎从 E01 生产《焚骨宴》，不发行 X2C",
+  "synopsis": "沈彻夜访索回西跨院残签，阿拾以销账凭记换取自保；秋雁发现私抄痕迹并封柜。",
+  "characters": [
+    {
+      "id": "CHAR-ASHI",
+      "name": "阿拾",
+      "short_names": [
+        "阿拾"
+      ],
+      "english_name": "Ashi",
+      "gender": "女",
+      "age": "18-19",
+      "appearance": "窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂",
+      "wardrobe": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳，今夜外罩一件半旧的素色软衣",
+      "voice": "阿拾",
+      "voice_persona": "低而细的年轻女子嗓，沙，气多声少，说话慢半拍，越狠越平，句尾收得干干净净",
+      "voice_persona_en": "a low, thin young woman's voice, husky, more breath than sound, half a beat slow, flatter the crueler it turns, every ending cut clean",
+      "always_declare": true
+    },
+    {
+      "id": "CHAR-HOUYE",
+      "name": "沈彻",
+      "short_names": [
+        "侯爷",
+        "老爷"
+      ],
+      "english_name": "Shen Che",
+      "gender": "男",
+      "age": "45-52",
+      "appearance": "国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔",
+      "wardrobe": "玄青色暗纹常服，外罩一件半旧的墨色直裰，腰间一条素色革带",
+      "voice": "侯爷",
+      "voice_persona": "低沉的中年男嗓，压着，气足字稳，越是不悦越轻，句尾往下一收",
+      "voice_persona_en": "a low middle-aged man's voice, held back and steady, quieter the more displeased it gets, every ending dropped flat",
+      "always_declare": true
+    },
+    {
+      "id": "CHAR-QIUYAN",
+      "name": "秋雁",
+      "short_names": [
+        "秋雁"
+      ],
+      "english_name": "Qiu Yan",
+      "gender": "女",
+      "age": "18-21",
+      "appearance": "圆脸、下颌略圆、鼻头微翘、细眉、嘴小、笑起来眼睛弯，个子不高，发髻梳得紧",
+      "wardrobe": "藕荷色粗布袄裙，腰上系一条浅青汗巾，怀里别着一枚缠线的银针",
+      "voice": "秋雁",
+      "voice_persona": "亮而脆的年轻女声，语速快，尾音上挑，一边说一边带笑，笑里藏着怕",
+      "voice_persona_en": "a bright, brittle young woman's voice, fast, every ending lifting, half a laugh running under the words, the laugh with fear inside it",
+      "always_declare": true
+    }
+  ],
+  "locations": [
+    {
+      "id": "LOC-AIQIANG-COURT",
+      "name": "矮墙院",
+      "time": "入夜",
+      "weather": "晴，无风，天上只剩一线余光",
+      "light": "墙头最后一线天光没了，檐下一支蜡烛被风带着跳，火苗把斑驳的墙面照得一半亮一半暗",
+      "set_pieces": [
+        "齐胸高的斑驳矮墙",
+        "一张掉了漆的木桌",
+        "门槛上落着白灰的门与门框内侧的木槽",
+        "墙根一只空水缸"
+      ],
+      "ambience": "院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响",
+      "axis": "院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后",
+      "description": "侯府最偏的一处矮墙院，院墙只齐胸口、墙面斑驳掉皮，院里一张掉了漆的木桌，墙角一只空水缸，院门门槛上落着一层被踩乱的白灰，门框内侧有一道插木签的旧木槽",
+      "description_en": "The low-walled yard at the far edge of the marquis estate at nightfall, its wall only chest high and flaking, a single peeling wooden table in the middle, an empty water vat in the corner, a layer of trampled white plaster dust on the door sill and an old wooden groove for a tally cut in the door frame"
+    },
+    {
+      "id": "LOC-AIQIANG-ROOM",
+      "name": "矮墙屋内小间",
+      "time": "入夜后二刻",
+      "weather": "无雨，门缝里漏进院子的风",
+      "light": "屋里只点一支短烛，烛光只照到矮案一半，土墙上的影子随火苗晃",
+      "set_pieces": [
+        "一张矮案与案后一把矮椅",
+        "案上一方小砚与一支蘸好墨的笔",
+        "屋角一只旧木柜，柜门半掩",
+        "案角一只盛水的粗陶碗"
+      ],
+      "ambience": "烛芯偶尔爆一声，院里的风从门板缝里钻进来，屋外有脚步踩过白灰的声音",
+      "axis": "门—矮案—旧木柜一线，机位在门内偏左，矮案在画中，旧木柜在画右后",
+      "description": "矮墙院里那间值夜用的小屋，屋门一扇木门带门闩，屋里一张矮案、案后一把矮椅，案上一方小砚和一支蘸好墨的笔，屋角立着一只旧木柜，柜门半掩、柜底压着几页纸",
+      "description_en": "The small night-watch room inside the low-walled yard, one plank door with a bar, a low desk with a stool behind it, a small inkstone and a brush already dipped in ink on the desk, and an old wooden cabinet in the corner, its door ajar with a few pages kept beneath its base"
+    }
+  ]
+}

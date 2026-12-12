@@ -1,0 +1,173 @@
+{
+  "episode": "E09",
+  "title": "焚骨宴",
+  "episode_title": "杖下买命",
+  "owner_id": "01miyang@gmail.com",
+  "style": "古装权谋（架空古代、深宅复仇、底层女主逆袭），写实电影质感，竖屏 9:16",
+  "target_seconds": 110,
+  "dialogue_language": "zh",
+  "genre_lang": "zh",
+  "episode_display_number": 9,
+  "budget_cap": 1500,
+  "authorization": {
+    "order_text": "默认授权：线主已提供 Giggle / HopsAPI key，按短剧工作流条款同意本项目 E09 付费生产，本集上限 1500 积分",
+    "rights_basis": "线主已取得改编授权",
+    "consent_ref": "nalu-deploy:集群2测试线:2026-12-04"
+  },
+  "owner_words": "线主批准（2026-12-04 转述）：集群2 测试线，用新改编大纲引擎从 E01 生产《焚骨宴》，不发行 X2C",
+  "synopsis": "阿拾以残签反查失锦的出库日期，为陈七保命保差；秋雁收走出门木签，侯爷夜来核账的时辰纸把小院变成禁地。",
+  "characters": [
+    {
+      "id": "CHAR-ASHI",
+      "name": "阿拾",
+      "short_names": [
+        "阿拾"
+      ],
+      "english_name": "Ashi",
+      "gender": "女",
+      "age": "18-19",
+      "appearance": "窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂",
+      "wardrobe": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳",
+      "voice": "阿拾",
+      "voice_persona": "低而细的年轻女子嗓，沙，气多声少，说话慢半拍，越狠越平，句尾收得干干净净",
+      "voice_persona_en": "a low, thin young woman's voice, husky, more breath than sound, half a beat slow, flatter the crueler it turns, every ending cut clean",
+      "always_declare": true
+    },
+    {
+      "id": "CHAR-LIUMAMA",
+      "name": "刘嬷嬷",
+      "short_names": [
+        "刘嬷嬷",
+        "嬷嬷"
+      ],
+      "english_name": "Matron Liu",
+      "gender": "女",
+      "age": "45-52",
+      "appearance": "方圆脸、颧骨高、法令纹深、薄眼皮、抿嘴，身材粗壮，脖子短",
+      "wardrobe": "深褐色对襟比甲，袖口镶暗红边，腰间挂钥匙串，右手一串磨亮的佛珠",
+      "voice": "刘嬷嬷",
+      "voice_persona": "粗厚的中年妇人嗓，喉音重，字字往下砸，越狠越慢，句尾常带一口鼻音",
+      "voice_persona_en": "a thick, chesty middle-aged woman's voice, heavy in the throat, each word dropped like a weight, slower the harder it turns, a nasal edge on every ending",
+      "always_declare": true
+    },
+    {
+      "id": "CHAR-HOUYE",
+      "name": "沈彻",
+      "short_names": [
+        "侯爷",
+        "老爷"
+      ],
+      "english_name": "Shen Che",
+      "gender": "男",
+      "age": "45-52",
+      "appearance": "国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔",
+      "wardrobe": "玄青色暗纹常服，外罩一件半旧的墨色直裰，腰间一条素色革带",
+      "voice": "侯爷",
+      "voice_persona": "低沉的中年男嗓，压着，气足字稳，越是不悦越轻，句尾往下一收",
+      "voice_persona_en": "a low middle-aged man's voice, held back and steady, quieter the more displeased it gets, every ending dropped flat",
+      "always_declare": true
+    },
+    {
+      "id": "CHAR-CHENQI",
+      "name": "陈七",
+      "short_names": [
+        "陈七"
+      ],
+      "english_name": "Chen Qi",
+      "gender": "男",
+      "age": 28,
+      "appearance": "长方脸、颧骨平、眉粗而直、眼窝浅、鼻梁宽、下颌方，肩背厚实，手臂粗，鬓角短",
+      "wardrobe": "深灰色外院侍卫短打，麻布绑腿，腰间一条旧皮带，衣襟上沾着库房的灰",
+      "voice": "陈七",
+      "voice_persona": "沉实偏低的成年男嗓，略粗，气短，说话一顿一顿，句尾不上扬",
+      "voice_persona_en": "a deep, level adult man's voice, slightly rough, breath short, halting in even beats, endings never lifting",
+      "always_declare": true
+    },
+    {
+      "id": "CHAR-QIUYAN",
+      "name": "秋雁",
+      "short_names": [
+        "秋雁"
+      ],
+      "english_name": "Qiu Yan",
+      "gender": "女",
+      "age": "18-21",
+      "appearance": "圆脸、下颌略圆、鼻头微翘、细眉、嘴小、笑起来眼睛弯，个子不高，发髻梳得紧",
+      "wardrobe": "藕荷色粗布袄裙，腰上系一条浅青汗巾，怀里别着一枚缠线的银针",
+      "voice": "秋雁",
+      "voice_persona": "亮而脆的年轻女声，语速快，尾音上挑，一边说一边带笑，笑里藏着怕",
+      "voice_persona_en": "a bright, brittle young woman's voice, fast, every ending lifting, half a laugh running under the words, the laugh with fear inside it",
+      "always_declare": true
+    }
+  ],
+  "locations": [
+    {
+      "id": "LOC-ZY-MAIN-ROOM",
+      "name": "正院主母房",
+      "time": "日",
+      "weather": "无雨，晨间天光薄",
+      "light": "晨光从窗棂斜切到案沿，屋里其余地方还暗着，案角一盏无罩敞口油盏只剩一星火",
+      "set_pieces": [
+        "宽木案与案后的圈椅",
+        "案心的名册与素银镇纸",
+        "案角一本青布封皮的药账",
+        "案右一盏无罩敞口油盏与一只黑漆票匣"
+      ],
+      "ambience": "檐下滴水一滴一滴地落，院子里偶有衣料摩擦的声响，屋里没有人多说话",
+      "axis": "门—案—圈椅一线，机位在案前偏左，案横在画中，门在画右后",
+      "description": "正院上房理事的屋子，进门一扇关严的木门，屋里一张宽木案，案后一把圈椅，案心压着一册名册和一只素银镇纸，案角搁着一本青布封皮的药账，案右一盏无罩敞口油盏，灯下有一只黑漆长方票匣挂着铜搭扣",
+      "description_en": "The business room of the main court's upper house, a firmly shut wooden door, a wide wooden desk with a chair behind it, a thin paper register and a plain silver paperweight at its centre, a blue-cloth-bound ledger at one corner, a rimless open oil lamp to the right with a long black-lacquered slip chest beneath it"
+    },
+    {
+      "id": "LOC-WAIYUAN-CORRIDOR",
+      "name": "外院长廊下",
+      "time": "酉时初",
+      "weather": "晴，无风",
+      "light": "日头压过廊脊，廊柱把光切成一条一条横在地上",
+      "set_pieces": [
+        "一排行人的朱红廊柱",
+        "廊下晒得发白的青砖地",
+        "通向库房的一段长廊",
+        "廊子尽头通往后罩房的小门"
+      ],
+      "ambience": "廊下人多却不说话，只听得见靴底刮青砖和木杖拖地的声音",
+      "axis": "廊柱—台阶—长廊一线，机位在廊心偏南，台阶在画右，长廊往画后延伸",
+      "description": "外院一条临院的长廊，一侧立着一排朱红廊柱，另一侧是三级石台阶，廊下的青砖地被日头晒得发白，廊子尽头有一扇通往后罩房的小门",
+      "description_en": "A long open corridor in the outer court, a row of vermilion pillars down one side and three stone steps down the other, the brick floor whitened by the sun, a small door to the rear service rooms at the far end"
+    },
+    {
+      "id": "LOC-KUFANG-DOOR",
+      "name": "库房门口",
+      "time": "酉时末",
+      "weather": "晴，日影偏西",
+      "light": "日影退到门槛外，门板上一片被手磨得发亮",
+      "set_pieces": [
+        "一扇挂着大铜锁的库房木门",
+        "门前的三级石阶",
+        "石阶上的一层木屑",
+        "廊子尽头的一段砖墙"
+      ],
+      "ambience": "廊子里的回声，锁在门上被风带得轻响，院外远远有人推车过去",
+      "axis": "库房门—石阶—廊墙一线，机位在阶下偏东，门在画中偏后，石阶横在画前",
+      "description": "外院尽头库房前的三级石阶，门是一扇包铁的木门，门上挂一把大铜锁，门缝里塞着半截旧封条，石阶上落着一层木屑，缝里嵌着干了的锦线",
+      "description_en": "Three stone steps before the estate storehouse door at the end of the outer corridor, an iron-banded wooden door with a large brass padlock, half an old paper seal wedged in the gap, a layer of wood shavings on the steps and dried silk threads caught in the cracks"
+    },
+    {
+      "id": "LOC-AIQIANG-COURT",
+      "name": "矮墙院",
+      "time": "申时末至入夜",
+      "weather": "晴，天将暗",
+      "light": "斜阳退到矮墙上，只剩半条影子搭在墙头，院里其余地方已经暗下去",
+      "set_pieces": [
+        "齐胸高的斑驳矮墙",
+        "一张掉了漆的木桌",
+        "门槛上落着白灰的门",
+        "墙根一只空水缸"
+      ],
+      "ambience": "院外挑担的脚步与扁担吱呀声，墙头有风过，桌板被晒得轻微作响",
+      "axis": "院门—木桌—矮墙一线，机位在院门内侧，木桌在画中，矮墙横在画后",
+      "description": "侯府最偏的一处矮墙院，院墙只齐胸口、墙面斑驳掉皮，院里一张掉了漆的木桌，墙角一只空水缸，院门门槛上落着一层白灰，门框内侧有一道插木签的旧木槽",
+      "description_en": "The low-walled yard at the far edge of the marquis estate, its wall only chest high and flaking, a single peeling wooden table in the middle, an empty water vat in the corner, a layer of white plaster dust on the door sill and an old wooden groove for a tally cut in the door frame"
+    }
+  ]
+}

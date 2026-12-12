@@ -1,0 +1,22 @@
+S1 结果（引擎编译 + S1 检查）。这是给你的免费改稿要求（SCRIPT_INTEGRITY_REVISE / SCRIPT_PACING_REVISE）：
+按下列问题改四个剧本文件（不改门禁）。
+
+S1 阻塞项：
+- SCRIPT_INTEGRITY_REVISE:round=2/4
+- SCRIPT_STRUCTURE_CONTRACT_FAIL:ANTAGONIST_GROUPS_UNDECLARED
+- CHARACTER_ENTITY_CONTRACT_FAIL:E08-S01-08_ENTRY_STATE_NAMES_ABSENT_CHARACTER:CHAR-LIUMAMA
+目标（硬上限）：成片 110 秒；剧本名义时长 ≤125 秒；合计 ≤28 镜（镜数 = 台词句数 + （无声）镜数）。
+现在：31 镜 / 名义 124.5 秒。**镜数 31 超 3 镜**：删节拍、并句（删整句台词或整个无声镜），不要只压每句时长。
+编译：31 镜 / 4 场；名义时长 124.5 s；估算成片 86.0 s（目标 110.0 s）
+编译警告：SILENT_RUN:S04:L143；SILENT_UNITS_OVER:S04:2；OPENING_CAST_UNSEEN:CHAR-LIUYINIANG；RUNTIME_ESTIMATE_SHORT:86s<104.5s(target 110s)；KEY_MOMENT_INSERT_ADDED:S02；KEY_MOMENT_INSERT_ADDED:S03；KEY_MOMENT_INSERT_ADDED:S04；KEY_MOMENT_REACTION_CLOSEUP_ADDED:S04；BLOCKING_PROP_UNDECLARED:S03:名册；PROP_NAMED_NOT_STAGED:E08-S03-02:旧票；FLOW_PROP_UNDECLARED:E08-S03-02:名册；PROP_NAMED_NOT_STAGED:E08-S03-06:铜锁
+- SCRIPT_CRAFT_REVISE:CONTINUITY:PROP_NAMED_NOT_STAGED（fix: CONTINUITY_V1 (docs/knowledge/SCREENPLAY_FORMAT_V1.md, Continuity): per multi-person scene one @站位 line (who sits / stands where, 物=每件关键道具@人.手 or @地方, 门=…); under every line or silent shot @接 应=它回应上一句的什么 | 入=第一帧已在进行的动作 | 出=最后一帧仍在进行的动作（不写停住/定住）| 物=道具换手后的位置; the scene's key visual moment as @关键 看见=… | 谁=… | 反应=…; every later scene opens with @过场 (the time / place passage); show every entrance in an ）
+- RUNTIME_ESTIMATE_SHORT:86s<104.5s(target 110s)（fix: the cut will run short of the brief after S7's trims (silent steps were folded into lines): deepen the scenes you have -- more back-and-forth exchanges, a resisted demand, one more turn per scene, the source's own business and reactions inside the lines; never pad with silent inserts or new plot eve）
+节奏 / 完整性检查：
+- CONVERSATION_SPLIT_ACROSS_LOCATIONS:E08-S01>E08-S02（fix: one continuing conversation (same people, same thread, no time skip) stays in ONE location and ONE scene_id: merge the scenes back into the first place; only if the story really moves on, open the new place on a silent establishing / arrival shot, or make it a real time jump (scene time changes, or ）
+- REACTION_BEAT_UNCOVERED:E08-S03-01（fix: after every attack / reveal / punchline / turn line, show the person it lands on react: (a) in the same shot, as the over-the-shoulder / two-shot listener (action.listener_reaction + listener_reaction_en, hands and props allowed), or (b) as the first 1-2 s of their own next line (action.lead_in_reac）
+- REPORT_LINES_OVER:52%（fix: at most 20 % report lines: turn news / exposition into a line aimed at someone (a demand, a question, a threat with a prop), or show it; tag a deliberate one (交代)）
+
+交付（只输出改动，省输出）：格式同前（=== FILE: 名字 === … === END ===）。
+- E08_SCREENPLAY.md：**只输出你改动过的场**。分隔行后第一行写 SCENES_PATCH，然后每个改动的场从它的「## Snn …」标题行起整场写出（整场替换原稿同号的场；场号与原稿一致）。**没改动的场一律不要输出**，引擎原样保留。需要新增一场时用接在最后的新场号；要删场、并场或调整场序时不写 SCENES_PATCH，改为输出完整剧本。
+- 其余三个文件：没改就不输出；要改就输出完整文件。
+动作和触碰写成独立的动作行；保留所有标记（@card/@see/@站位/@接/@关键/@演/@arc/@过场/（画面））。思考里只做简短规划，不要在思考里起草剧本，改动直接写在回复正文里。

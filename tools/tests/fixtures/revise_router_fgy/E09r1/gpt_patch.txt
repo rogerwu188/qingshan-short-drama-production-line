@@ -1,0 +1,434 @@
+=== FILE: E09_SCREENPLAY.md ===
+SCENES_PATCH
+## S01 矮墙院 · 申时末 · 斜阳搭在掉漆木桌上
+@card goal[阿拾]=把残签留在自己手里，问清查账的界 | goal[沈彻]=把这条线按回药账上，那三个字一个字不解释 | obstacle=他既不收回纸，也不肯说西跨院 | cost=阿拾认下"只准核药账"，从此越过一步就是犯上 | turn=他把残签折成三折推回桌沿，同时划死了范围；院外廊下响起举杖的呵斥 | result_shot=阿拾把残签收入袖口，手仍按着袖口朝院门走 | type=对峙→划界 | source=只准核药房;手背旧疤;门下杖责 | mirror_of=E08-S03 | mood=tension | music_stop=S01-05
+@see 赌注=掉漆木桌上只有一张残签和半块乌木对牌，沈彻手背那道旧疤压着残签上的西跨院箱号；铜锁在桌角，钥匙拢在阿拾右掌 | 关系=阿拾与沈彻都站在木桌边，隔着半张桌子 | 环境=斜阳搭在矮墙上，桌边的影子已经拉长；院外廊下隐约有人的靴底刮过青砖 | 阿拾=右掌拢着钥匙，左手撑住桌沿，肩上还绷着 | 沈彻=手背压着残签，拇指贴着那道旧疤
+@站位 阿拾=站在掉漆木桌南侧，左手撑着桌沿 | 沈彻=站在木桌另一侧，右手按着残签 | 物=残签@桌面;对牌@残签旁;铜锁@桌角;钥匙@阿拾.右手 | 门=矮墙院院门·半掩
+@arc 阿拾=绷着肩等他把纸收回去→接住折好的残签→听见廊下那声呵斥，话停在半句→半侧着身朝门 | 沈彻=压着纸不抬眼→折成三折推回→把界划死就闭口
+
+沈彻把残签折成三折，两指压着推过桌面。
+沈彻（不抬眼，对阿拾）：折起来。药账核完，这个还你。 #爽点:CONFRONTATION #转折:REVERSAL
+@演 要=把这张纸收回她袖子里，也把她的话收回去 | 压=那三个字他一个字都不解释 | 漏=折第二道时指节发白 | 裂=- | 做=不抬眼，只把压纸的手往她那边推了半寸 | 收=指头顺着纸角往回撤 | 听=阿拾的视线从纸挪到他手背那道旧疤上 | 声=低沉，压得极轻，前半句平，后半句每个字都放慢，最后一个字往下一收
+@接 应=接上集他按住那半行字 | 入=两指已经压着纸角往中间折 | 出=残签推到桌沿，他的指头正沿纸角撤回 | 物=残签@桌沿;对牌@残签旁;铜锁@桌角;钥匙@阿拾.右手
+
+刘嬷嬷（OS，院外廊下，对陈七）：按府规——库房失锦，先打二十。
+@演 要=把府规压到陈七头上 | 压=先把失锦定成盗窃，不许他分辩 | 漏=话前吸了一口重气 | 裂=- | 做=画外传来拍袖口的衣料声 | 收=画外鼻息重重落下 | 听=陈七在画外咬紧牙，没有应声 | 声=粗厚，喉音重，报完府规停半拍，后半句越说越慢，字字往下砸
+@接 应=接"这个还你" | 入=廊下的呵斥正越过矮墙传进来 | 出=话落，画外响起木杖拖过青砖的一声
+
+阿拾把钥匙拢回铜锁的麻绳旁，将铜锁系上腰间，左手拿起对牌收入左袖，右手收起残签。
+阿拾（望向院门）：外头在打人。
+@演 要=让他放她出去看一眼 | 压=外面挨打的是她早就在等的那个人，她不能说破 | 漏=塞纸的手抖了一下，塞了两次才塞进去 | 裂=说到最后两个字声音忽然低下去 | 做=半侧身朝门，一只脚已经往外挪了半步 | 收=手还按在袖口上 | 听=沈彻顺着她的目光看向门，没有拦 | 声=沙而细，前三个字很轻，最后两个字几乎只剩气，像怕门外的耳朵听见
+@接 应=接院外那声呵斥 | 入=右手正把折好的残签往袖口里推 | 出=手沿袖口往下收，人已经半侧过身子朝门 | 物=残签@阿拾.右袖口;对牌@阿拾.左袖口;铜锁@阿拾.腰间麻绳上;钥匙@铜锁.锁鼻麻绳上
+
+沈彻（对阿拾）：去看。核账的差事照旧，只准核药账。 #转折
+@演 要=放她出去，同时把她的脚拴在药账上 | 压=他知道廊下打的是谁，也知道她要去干什么 | 漏=说到后四个字时下巴收了一下 | 裂=- | 做=抬手一挥就收回，视线跟着她转 | 收=手沿身侧往下落 | 听=阿拾的肩松了半分，转身就走 | 声=低沉而短，前两个字干脆，后半句一字一顿地砸下去
+沈彻抬手朝院门一挥；阿拾转身往院门走。
+@接 应=接"外头在打人" | 入=手正从身侧抬起来往院门那边挥 | 出=手往身侧落，阿拾正往院门走 | 物=残签@阿拾.右袖口;对牌@阿拾.左袖口;铜锁@阿拾.腰间麻绳上;钥匙@铜锁.锁鼻麻绳上
+
+## S02 外院长廊下 · 傍晚 · 斜阳穿过廊柱，横在青砖上
+@过场 从矮墙院赶到外院长廊，斜阳已经退到廊柱外沿：陈七被按在青砖上，阿拾正从廊子一端走进来。
+@card goal[阿拾]=把"盗窃"改成"失察"，先把人从杖下捞出来 | goal[刘嬷嬷]=当众落一条能打断腿的罪名，把新接账的婢女一起扣进去 | obstacle=她手上只有半张烧剩的残签，凭据还在别人手里 | cost=她当众认下"接账以后才点的亏空"这顶帽子的一半 | turn=她把残签上的出库日期压到接账日期之前，亏空当场从她身上挪开 | result_shot=陈七撑起半边身子望向阿拾，木杖仍悬在背上 | type=诬告→反查→翻面 | source=按在廊下严惩;罚扣月例;当众求情 | mirror_of=- | mood=oppressive | music_stop=S02-06
+@see 赌注=陈七被家丁甲按着肩背，家丁乙手里的木杖抬在他脊梁上方；阿拾怀里只有半张焦了角的残签 | 关系=刘嬷嬷站在台阶上；陈七伏在阶下，家丁甲跪在他身侧，家丁乙站在另一侧举杖 | 环境=斜阳横过青砖，木杖上还沾着上一回打人的旧痕 | 阿拾=正从廊子一端走来，左手一直拢在袖口上 | 刘嬷嬷=把佛珠绕在腕上，绕了两圈 | 陈七=脸侧贴在青砖上，一只手撑着地不肯整个趴下
+@站位 刘嬷嬷=站在台阶上 | 陈七=伏在阶下青砖地上 | 家丁甲=跪在陈七身侧，双手按着他的肩背 | 家丁乙=站在陈七另一侧，双手举着木杖 | 物=木杖@家丁乙.双手;佛珠@刘嬷嬷.腕上;绳签@陈七.腰后 | 门=廊子尽头通往后罩房的小门·关
+@arc 阿拾=走到廊柱边不吭声→一句一句把日子问出来→把残签举到她眼前→人已经站到台阶下 | 刘嬷嬷=绕着佛珠看戏→把罪名往上抬→被日期一顶，声音先软后硬→退半步 | 陈七=咬着牙不出声→听见有人问日子才抬眼
+
+（无声）廊下青石板上，家丁甲按住陈七肩背，家丁乙将木杖悬在他脊梁上方；阿拾从廊子一端走进，停在廊柱边。 #攻击
+@接 入=家丁乙正将木杖往上举 | 出=木杖在半空缓缓压低，陈七的肩在家丁甲手底下绷成一条线 | 物=木杖@家丁乙.双手;残签@阿拾.右袖口;对牌@阿拾.左袖口;铜锁@阿拾.腰间麻绳上;钥匙@铜锁.锁鼻麻绳上;绳签@陈七.腰后
+
+刘嬷嬷（对家丁乙）：先别落。人来了。
+@演 要=让满院都看见查账的人站在杖边上 | 压=她要的是当众立规矩，不是真打 | 漏=绕佛珠的手指绕快了半圈 | 裂=- | 做=把佛珠绕上腕子，下巴抬着 | 收=手沿腕上的佛珠往下捋 | 听=家丁乙把木杖往上收了半寸 | 声=粗厚，喉音压着，前三个字慢，后半句带出一口鼻音
+刘嬷嬷把佛珠绕上腕子。
+@接 应=接阿拾走进长廊 | 入=佛珠正绕到第二圈 | 出=手沿腕上的佛珠往下捋 | 物=佛珠@刘嬷嬷.腕上;木杖@家丁乙.双手
+
+刘嬷嬷（对阿拾）：三匹云锦。正月里进的。
+@演 要=把"贵重"两个字砸进每个人耳朵里 | 压=她自己清楚那批货走的是哪条线 | 漏=说到"正月"时眼皮跳了一下 | 裂=- | 做=眼睛斜着看阿拾 | 收=指头沿佛珠逐颗捻过去 | 听=阿拾的指头隔着袖口捏紧了残签 | 声=慢而恶，数目两个字咬得重，后面报日子时忽然轻下来
+@接 应=接"人来了" | 入=佛珠正被往腕上推 | 出=指头沿佛珠逐颗捻过去 | 物=佛珠@刘嬷嬷.腕上
+
+阿拾（对刘嬷嬷）：正月进的，二月初三才交到我手上。
+@演 要=把接账的日子先钉在众人耳朵里 | 压=她还没拿到出库的日子，这一句是赌 | 漏=说完指尖在袖口里把纸捏得更紧 | 裂=- | 做=眼睛抬起来，一直看到台阶上 | 收=手沿袖口缓缓往上拢 | 听=刘嬷嬷的佛珠停在腕上 | 声=低、沙，前一句快，日期那三个字一个字一个字放慢
+阿拾往前半步，手仍拢在袖口。
+@接 应=接"正月里进的" | 入=一只脚往台阶这边挪了半步 | 出=人往台阶下靠近，手沿袖口缓缓往上拢 | 物=残签@阿拾.右袖口
+
+刘嬷嬷（对阿拾）：接账以后才点出的亏空，您和我一块上账。 #转折:REVERSAL
+@演 要=把她从查账的人变成一起担责的人 | 压=这话是主母教的，她不能说破 | 漏=抬起来的手在半空顿了顿 | 裂=说到"一块"时声音忽然放软，软得发甜 | 做=人往下逼一级，手朝她伸过去 | 收=手朝她袖口逼近 | 听=阿拾没有退，肩反而立住了 | 声=越说越慢，前半句字字往下砸，最后三个字压得又轻又软，像在哄人
+刘嬷嬷逼下一级台阶，伸手攥住阿拾的袖口。
+@接 应=接那个日期 | 入=人正从台阶上逼下来一级 | 出=攥住阿拾袖口的手往身前收 | 物=佛珠@刘嬷嬷.腕上;木杖@家丁乙.双手 | 姿=刘嬷嬷=站
+
+阿拾（对刘嬷嬷）：那先看出库的日子。
+@演 要=把话题从"谁担责"拽到"哪天出的库" | 压=她只剩这半张纸，抖错一下就完了 | 漏=抖开时纸角抖了两下 | 裂=- | 做=两只手捏着纸的两角，抬到胸口 | 收=纸沿胸前往上抬 | 听=刘嬷嬷松开她的袖口，手停在半空 | 声=低而平，前半句很快，后半句忽然慢下来，尾音硬收
+阿拾从袖口抽出折好的残签，抖开。
+@接 应=接"一块上账" | 入=右手正把折好的纸从袖口抽出来 | 出=残签抖开，沿胸前往上抬，焦黑的纸角朝外 | 物=残签@阿拾.右手
+
+刘嬷嬷（对阿拾）：烧剩的半张纸，能看出什么？
+@演 要=把这半张纸说成废纸 | 压=她认得纸上的字，怕得厉害 | 漏=退的时候脚跟蹭了一下青砖 | 裂=话说到"什么"时声音抖了一下 | 做=下巴抬起，眼睛往下瞟 | 收=手往腕上的佛珠缩回去 | 听=阿拾把纸往她眼前又送了半尺 | 声=先硬后虚，前四个字还撑得住，最后两个字明显没底
+@接 应=接那张抖开的残签 | 入=眼睛正盯着纸上焦黑的边 | 出=人往后退了半步，手往腕上的佛珠缩回去 | 物=残签@阿拾.右手;佛珠@刘嬷嬷.腕上
+
+阿拾（对刘嬷嬷）：出库在正月底。我接账，二月初三。 #爽点:HUMILIATION_PAYBACK
+@演 要=让满院的人自己把这个日子算一遍 | 压=她拿不准后面那一句会不会把自己也扣进去 | 漏=举纸的手腕在抖，她用另一只手托住 | 裂=说到"二月初三"时声音里第一次有了硬的东西 | 做=纸举到她鼻尖前一尺，眼睛看定她 | 收=纸缓缓往回收 | 听=刘嬷嬷捻佛珠的手指错过了一颗 | 声=低细而稳，前一句报得极慢，后一句忽然加快，末尾一个字砸下来就不动
+阿拾把残签举到刘嬷嬷眼前。
+@接 应=接"能看出什么" | 入=纸正往台阶那边送过去 | 出=纸从刘嬷嬷眼前缓缓收回，手还捏着纸角 | 物=残签@阿拾.右手
+
+阿拾（对刘嬷嬷）：接账以后才点的，接账以前就出了库。
+@演 要=把"亏空"两个字原样推回她嘴里 | 压=她心里清楚这话把刘嬷嬷逼到了墙角 | 漏=说到"出了库"时呼吸停了半拍 | 裂=- | 做=纸收回胸前，下颌抬起 | 收=两只手沿纸边往里拢 | 听=刘嬷嬷的脸涨起来，眼睛从纸上移开 | 声=低、沙，前半句平平地复述，后半句一字一顿，越说越轻，最后几个字几乎用气吐出来
+阿拾把残签收回胸前。
+@接 应=接出库与接账的两个日子 | 入=纸正往回收 | 出=纸贴近胸前，两只手沿纸边往里拢 | 物=残签@阿拾.双手
+
+陈七（对阿拾）：那批锦我经手过。有绳签。
+@演 要=把自己唯一能证明的东西说出来 | 压=他不想在这么多人面前求人 | 漏=说话时半边脸压在砖上磨得发红 | 裂=- | 做=一只眼从砖面上抬起来找阿拾 | 收=撑地的手慢慢收紧 | 听=阿拾的视线第一次落到他身上，只落了一下就移开 | 声=沉实偏低，被压在地上有点闷，两句之间停一下，句尾平平地落地不上扬
+@接 应=接"接账以前就出了库" | 入=撑地的那只手正把上半身从青砖上撑起来半分 | 出=撑地的手慢慢收紧，肩背仍受着身后的力 | 物=绳签@陈七.腰后;木杖@家丁乙.双手
+
+## S03 库房门口 · 傍晚 · 余光退到门槛外，石阶上一层木屑
+@过场 阿拾收起残签，陈七被押到廊子尽头的库房门前；沈彻已从另一段廊子赶到，天光比方才又暗了一层。
+@card goal[阿拾]=让陈七自己把绳签拿出来，让这件事落在物件上 | goal[沈彻]=看清谁准的出库，把这条线从药账上拽出来握在自己手里 | obstacle=刘嬷嬷把凭据的来源推到内院，一句都不多说 | cost=陈七在杖还没撤的时候把话说完整，换来的是仍悬在背后的重责 | turn=绳签上的三匹和残签上的数目对上，沈彻当场撤了盗窃的罪名 | result_shot=阿拾收起两样凭据背对石阶走开，陈七的手还按在膝上 | type=证据→翻案→定罚 | source=绳签;三匹;撤去杖责;留巡更 | mirror_of=S02 | mood=scheming | music_stop=S03-07
+@see 赌注=库房门上挂着一把大铜锁，门缝里塞着半截旧封条；一截打了结的麻绳搁到人手上就能定一个人的罪 | 关系=阿拾站在库房门前的石阶下，陈七跪在她侧后，家丁甲仍按着他的肩；沈彻站在石阶最上，刘嬷嬷退在他两步之外，家丁乙持杖守在阶旁 | 环境=余光退到门槛外，门板上有一片被手磨得发亮的印子，石阶缝里嵌着干了的锦线 | 阿拾=两只手都空着，纸收进了袖口 | 陈七=跪着的腿上还沾着砖灰 | 沈彻=一只手垂着，拇指在旧疤上停住了
+@站位 阿拾=站在库房门前的石阶下 | 陈七=跪在阿拾侧后 | 沈彻=站在石阶最上一级 | 刘嬷嬷=退在沈彻两步之外 | 家丁甲=站在陈七侧后，一手按着他的肩 | 家丁乙=站在石阶旁，双手持杖 | 物=残签@阿拾.右袖口;对牌@阿拾.左袖口;铜锁@阿拾.腰间麻绳上;钥匙@铜锁.锁鼻麻绳上;木杖@家丁乙.双手;绳签@陈七.腰后;佛珠@刘嬷嬷.腕上;库房铜锁@库房门 | 门=库房门·库房铜锁锁着
+@arc 阿拾=站在阶下不说话→侧身让开半步给陈七→听完数目把纸递到石阶上→转身就走 | 沈彻=看着绳签不说话→问一句就等→落下判词就收 | 陈七=跪着说完交接→抬头对上人→道谢卡在喉咙
+
+阿拾（对家丁甲）：松开他。让他自己拿。
+@演 要=让这截绳子从他手里出来，不由她递 | 压=她不能在侯爷面前显得跟这个人有牵扯 | 漏=让开的脚尖朝外撇了一下 | 裂=- | 做=侧身让路，眼睛看着石阶 | 收=右手沿袖口往里探 | 听=家丁甲松手，向旁边退开 | 声=低而慢，前三个字清楚，后半句更轻，像顺口说的一句家常
+阿拾侧身让开半步，从袖口取出残签，放到石阶上。
+@接 应=接他在廊下说的那句"有绳签" | 入=人正侧过身让开半步 | 出=右手正从石阶上的残签旁撤回 | 物=残签@石阶;绳签@陈七.腰后;木杖@家丁乙.双手
+
+陈七（对沈彻）：正月底出库，三匹。我交的接，二门的婆子收的。
+@演 要=把交接经过一字不落地说完 | 压=背上那顿打还没落地，他不敢抬头 | 漏=托绳签的手背上青筋鼓着 | 裂=- | 做=托着绳签往前送，脸朝地 | 收=掌心继续往前托 | 听=沈彻从石阶上看下来，眼睛落在绳结上 | 声=沉实而低，略粗，一句一顿，数目先报，人后报，句尾一律平着落
+陈七从腰后摸出绳签，右掌托起，往沈彻身前送。
+@接 应=接"让他自己拿" | 入=右手正从腰后摸出绳签 | 出=掌上的绳签继续往前托，人还是跪着 | 物=绳签@陈七.右手;残签@石阶
+@关键 看见=掌上一截缠了三道结的麻绳，绳上那一小片黄纸写着三匹和一个日子，纸角被汗浸得发暗 | 谁=沈彻 | 反应=他的视线在绳结上停住，拇指在手背那道旧疤上不动了 | 物=绳签
+
+（无声）陈七掌上的黄纸写着三匹和出库的日子；沈彻伸手接过绳签，搁到石阶上的残签旁，指头沿两处数目依次压过。 #插入
+@接 入=陈七正把绳签往前托，沈彻的手已经伸下来 | 出=沈彻的指头沿两处数目依次压过 | 物=绳签@石阶;残签@石阶
+
+沈彻（对刘嬷嬷）：谁准的出库？
+@演 要=等她把这句答完 | 压=他不点内院，也不点主母 | 漏=问完把呼吸压得很浅 | 裂=- | 做=抬眼看定她，问完就闭口 | 收=拇指缓缓摩挲手背上的旧疤 | 听=刘嬷嬷的嘴动了一下没出声 | 声=很轻，四个字，问完就静下来，静得比说话还长
+@接 应=接绳签与残签上对得上的数目 | 入=眼皮正从石阶上抬起来 | 出=看着刘嬷嬷，拇指缓缓摩挲手背上的旧疤 | 物=绳签@石阶;残签@石阶
+
+刘嬷嬷（对沈彻）：内院递来的凭据。
+@演 要=把这条线推得越高越好，推到自己够不着 | 压=她不敢说凭据上是哪个院的名 | 漏=喉头滚了一下 | 裂=说到"内院"两个字声音突然低 | 做=低头，眼睛盯着自己的鞋尖 | 收=头继续往下低 | 听=沈彻没有接话 | 声=粗厚而低，前两个字含在喉咙里，最后两个字几乎听不清
+@接 应=接那句问 | 入=头正低下去 | 出=头继续往下低，佛珠垂在膝前晃 | 物=佛珠@刘嬷嬷.腕上
+
+沈彻（对陈七）：盗窃这一条撤了。失察，罚三个月月例，巡更照旧。 #爽点:POWER_SHIFT
+@演 要=当众把判词落死，也让这句话到此为止 | 压=内院那两个字，他一个字都不追 | 漏=说到"巡更照旧"时下颌绷了一下 | 裂=- | 做=眼睛看阶下跪着的人，把两样凭据推到阶边 | 收=退开半步，手往身侧落 | 听=陈七撑着地的手松开，肩慢慢塌下去 | 声=低沉而稳，判词前半句说得极快，后半句一字一顿，末尾几个字放得很轻
+沈彻把绳签和残签一起推到石阶边，收回手。
+@接 应=接"内院递来的凭据" | 入=两只手正把绳签和残签往石阶边推 | 出=两样东西推到石阶边上，手往身侧落 | 物=绳签@石阶边;残签@石阶边;木杖@家丁乙.双手
+
+陈七（对阿拾）：这个月的月例……我记着您。
+@演 要=把这句话说出来 | 压=他这辈子没向人道过谢 | 漏=说到"记着"时卡住了半拍 | 裂=那句谢字在喉咙里卡住，最后换成了另外半句 | 做=抬头看她，眼睛里有血丝 | 收=手沿膝头缓缓按下去 | 听=阿拾已经转过身去 | 声=沉实，前半句有点发哑，中间断了半拍，后半句低下去像自言自语
+陈七撑地抬起上身，转成半跪；阿拾弯腰拿起石阶边的残签和绳签。
+@接 应=接"巡更照旧" | 入=撑地的手正把身子抬起来 | 出=半跪着，一只手沿膝头缓缓按下去，阿拾正收起两样凭据 | 物=绳签@阿拾.左手;残签@阿拾.右手 | 姿=陈七=跪→半跪
+
+阿拾（对陈七）：账上不记人情。
+@演 要=当众把这份人情推回去 | 压=这份人情她要留着，往后连本带利地收 | 漏=抬脚时肩膀顿了一下 | 裂=- | 做=背对着陈七，眼睛看前面的廊子 | 收=走，不回头 | 听=陈七的手在膝上按紧了 | 声=低、细、沙，五个字说得很轻很快，说完就断，没有一丝起伏
+阿拾将残签塞回右袖，左手收着绳签，背对陈七往廊子走。
+@接 应=接他那半句谢 | 入=人已经转过身，脚正抬起 | 出=人走出两步，背对着石阶 | 物=残签@阿拾.右袖口;绳签@阿拾.左手
+
+## S04 矮墙院 · 入夜前 · 墙头最后一线余光将尽
+@过场 回到矮墙院，墙头只剩最后一线余光：院门开着，门槛上那层白灰被踩出新印，阿拾已把残签和绳签并排放在木桌上。
+@card goal[秋雁]=把出入的权接到自己手上，把差事办得让两边都挑不出错 | goal[阿拾]=看清这处院子还是不是她的 | obstacle=秋雁手里有主母的话，门枢下还压着侯爷的时辰 | cost=她从此夜里出不了这处院子，残签也再拿不出去核 | turn=秋雁抽走夜间出门的木签，把一张写着时辰的纸压在门枢下 | result_shot=门枢下压着那张纸，门从里面关上 | type=接管→封锁→悬念 | source=主母拨人监视;日夜紧盯;矮墙院 | mirror_of=E08-S03 | mood=mystery | music_stop=S04-03
+@see 赌注=门框上那道木槽里插着一片写了字的出门木签，签头被手摸得发亮；木桌上并排放着残签和绳签，两样都是她今天挣回来的东西 | 关系=秋雁站在院门内侧，一只手扶在门框上；阿拾站在木桌后面，两个人隔着大半个院子 | 环境=余光只照到墙头一线，院里其余地方已经暗下去，墙根那只空水缸里落着两片枯叶，院外有挑担的脚步声过去 | 阿拾=两只手撑在桌沿上，袖子还卷在小臂 | 秋雁=一只手扶着门框，另一只手已经伸到木槽边上
+@站位 秋雁=站在院门内侧，手扶门框 | 阿拾=站在木桌后面，两手撑着桌沿 | 物=残签@桌面;绳签@桌面;出门木签@门框木槽;时辰纸@秋雁.左手;对牌@阿拾.左袖口;铜锁@阿拾.腰间麻绳上;钥匙@铜锁.锁鼻麻绳上 | 门=矮墙院院门·开着
+@arc 秋雁=扶着门框笑着开口→把木签抽走→把纸往门枢下一压就退出去 | 阿拾=撑着桌沿不动→看着木槽空下去→低头看那张纸
+
+秋雁（对阿拾）：主母吩咐，矮墙院的出入，从今儿起归我管。
+@演 要=让她一听就明白这院子不再由她说了算 | 压=她怕这院里那个"查账的"反过来咬她一口 | 漏=笑到一半嘴角僵了一下 | 裂=说到"管"字声音忽然拔高 | 做=手扶着门框，脚踩在门槛上没进来 | 收=手沿门框往木槽边滑 | 听=阿拾撑着桌沿的手往里收了半指 | 声=亮而脆，起头带笑，语速快，最后那个字往上挑，挑完停住
+秋雁笑着扶住门框。
+@接 应=接院里新踩出来的那串脚印 | 入=一只手正扶上门框 | 出=手沿门框往木槽边滑，人半探进院里 | 物=出门木签@门框木槽;时辰纸@秋雁.左手
+
+秋雁（对阿拾）：夜里的出门签，我先收着。侯爷说，他按这个时辰来核账。 #爽点:THREAT_ESCALATION #结尾
+@演 要=把两件事一起递过去，让她自己算 | 压=她自己也不知道那纸上写的是什么意思 | 漏=抽木签时抽了两下才抽出来 | 裂=- | 做=木签在右手指间转了一圈，左手把纸压得很正 | 收=捏着木签往门外退 | 听=阿拾的视线先跟着木签，再落到门枢下那张纸上 | 声=前半句又快又轻，像说闲话；后半句忽然慢下来，压低，最后一个字收得很干净
+秋雁右手从木槽抽出木签，左手把时辰纸压在门枢下，转身时扶了一下走近的阿拾手臂。
+@接 应=接"归我管" | 入=右手已经伸到木槽边上 | 出=木签捏在右手里，左手从阿拾手臂上撤下，人正退向门外 | 物=出门木签@秋雁.右手;时辰纸@门枢下 | 姿=秋雁=站
+
+阿拾（对秋雁）：……那我今夜就不用出去了。
+@演 要=把这句让给她听，也让自己听清 | 压=她今夜本来要走的那一趟，现在必须换法子 | 漏=蹲下去的时候膝盖响了一下 | 裂=- | 做=低头看纸，没有再抬头看她 | 收=一只手沿门框向下滑 | 听=秋雁在门外笑了一声，转身往外走 | 声=低、沙，先说半句，停一下，后半句更轻，像自言自语，收得干干净净
+阿拾走到院门内侧的门枢边，蹲下看纸；秋雁从门外走远。
+@接 应=接纸上那个时辰 | 入=阿拾的脚正往院门内侧的门枢边挪 | 出=阿拾蹲下，一只手沿门框向下滑，秋雁正往院外走 | 物=时辰纸@门枢下;出门木签@秋雁.右手 | 姿=阿拾=站→蹲;秋雁=离场
+
+（无声）阿拾起身，从里面合上院门；门枢下那张纸的一角被门缝夹住，淡白的纸边翘在门槛外。 #结尾
+@接 应=接"不用出去了" | 入=阿拾正撑着门框起身，门往里面合 | 出=门合到最后一线，纸角被夹在门缝里翘着 | 物=时辰纸@门缝 | 姿=阿拾=蹲→站
+=== END ===
+
+=== FILE: E09_CAST_PROPS.yaml ===
+episode: E09
+title: 杖下买命
+project_id: NALU-FENGUYAN
+dialogue_language: zh
+protagonist_ids:
+- CHAR-ASHI
+cast:
+- id: CHAR-ASHI
+  name: 阿拾
+  short_names:
+  - 阿拾
+  english_name: Ashi
+  gender: 女
+  age: 18-19
+  appearance: 窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂
+  wardrobe: 洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳
+  voice: 阿拾
+  voice_persona: 低而细的年轻女子嗓，沙，气多声少，说话慢半拍，越狠越平，句尾收得干干净净
+  voice_persona_en: a low, thin young woman's voice, husky, more breath than sound, half a beat slow, flatter the crueler it turns, every ending cut clean
+  always_declare: true
+- id: CHAR-LIUMAMA
+  name: 刘嬷嬷
+  short_names:
+  - 刘嬷嬷
+  - 嬷嬷
+  english_name: Matron Liu
+  gender: 女
+  age: 45-52
+  appearance: 方圆脸、颧骨高、法令纹深、薄眼皮、抿嘴，身材粗壮，脖子短
+  wardrobe: 深褐色对襟比甲，袖口镶暗红边，腰间挂钥匙串，右手一串磨亮的佛珠
+  voice: 刘嬷嬷
+  voice_persona: 粗厚的中年妇人嗓，喉音重，字字往下砸，越狠越慢，句尾常带一口鼻音
+  voice_persona_en: a thick, chesty middle-aged woman's voice, heavy in the throat, each word dropped like a weight, slower the harder it turns, a nasal edge on every ending
+  always_declare: true
+- id: CHAR-HOUYE
+  name: 沈彻
+  short_names:
+  - 侯爷
+  - 老爷
+  english_name: Shen Che
+  gender: 男
+  age: 45-52
+  appearance: 国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔
+  wardrobe: 玄青色暗纹常服，外罩一件半旧的墨色直裰，腰间一条素色革带
+  voice: 侯爷
+  voice_persona: 低沉的中年男嗓，压着，气足字稳，越是不悦越轻，句尾往下一收
+  voice_persona_en: a low middle-aged man's voice, held back and steady, quieter the more displeased it gets, every ending dropped flat
+  always_declare: true
+- id: CHAR-CHENQI
+  name: 陈七
+  short_names:
+  - 陈七
+  english_name: Chen Qi
+  gender: 男
+  age: 28
+  appearance: 长方脸、颧骨平、眉粗而直、眼窝浅、鼻梁宽、下颌方，肩背厚实，手臂粗，鬓角短
+  wardrobe: 深灰色外院侍卫短打，麻布绑腿，腰间一条旧皮带，衣襟上沾着库房的灰
+  voice: 陈七
+  voice_persona: 沉实偏低的成年男嗓，略粗，气短，说话一顿一顿，句尾不上扬
+  voice_persona_en: a deep, level adult man's voice, slightly rough, breath short, halting in even beats, endings never lifting
+  always_declare: true
+- id: CHAR-QIUYAN
+  name: 秋雁
+  short_names:
+  - 秋雁
+  english_name: Qiu Yan
+  gender: 女
+  age: 18-21
+  appearance: 圆脸、下颌略圆、鼻头微翘、细眉、嘴小、笑起来眼睛弯，个子不高，发髻梳得紧
+  wardrobe: 藕荷色粗布袄裙，腰上系一条浅青汗巾，怀里别着一枚缠线的银针
+  voice: 秋雁
+  voice_persona: 亮而脆的年轻女声，语速快，尾音上挑，一边说一边带笑，笑里藏着怕
+  voice_persona_en: a bright, brittle young woman's voice, fast, every ending lifting, half a laugh running under the words, the laugh with fear inside it
+  always_declare: true
+- id: CHAR-JIADING-JIA
+  name: 家丁甲
+  short_names:
+  - 家丁甲
+  english_name: Household Guard A
+  gender: 男
+  age: 30-35
+  appearance: 方脸，浓眉，宽鼻，身材壮实
+  wardrobe: 褐色粗布短打，黑布腰带，灰布绑腿
+  always_declare: true
+- id: CHAR-JIADING-YI
+  name: 家丁乙
+  short_names:
+  - 家丁乙
+  english_name: Household Guard B
+  gender: 男
+  age: 25-30
+  appearance: 长脸，细眼，厚唇，身材高壮
+  wardrobe: 深褐色粗布短打，黑布腰带，灰布绑腿
+  always_declare: true
+props:
+- id: PROP-CANQIAN
+  name: 残签
+  aliases:
+  - 半张票
+  - 残票
+  - 折好的纸
+  owner: CHAR-ASHI
+  hand: 袖口
+  description: 从火里抢出来的半张支领票，纸角焦黑，折过三道，票面只剩半行墨字、一个箱号和一个出库的日子
+  description_en: Half a requisition slip pulled out of the fire, its corner charred black and folded three times over, only half a line of ink, a chest number and a stock-out date left on it
+- id: PROP-DUIPAI
+  name: 对牌
+  aliases:
+  - 半块对牌
+  - 乌木对牌
+  owner: CHAR-ASHI
+  hand: 右手
+  description: 半块乌木对牌，断口磨得发亮，正面刻一个"侯"字，背面一道火烧的痕
+  description_en: Half of a dark ebony tally, its broken edge worn shiny, the character for marquis carved on the face and a scorch mark on the back
+- id: PROP-TONGSUO
+  name: 铜锁
+  aliases:
+  - 锁
+  owner: CHAR-ASHI
+  hand: 腰间麻绳上
+  description: 一把新换的铜锁，锁身还带着新磨的亮，钥匙用一段麻绳系在锁鼻上，绳头垂在她腰侧
+  description_en: A newly replaced brass lock, its body still bright from the file, its key tied to the shackle with a length of hemp cord hanging at her waist
+- id: PROP-YAOSHI
+  name: 钥匙
+  owner: CHAR-ASHI
+  hand: 右手
+  description: 铜锁所配的一把小铜钥匙，以麻绳系在锁鼻上，开场拢在阿拾右掌，绳的另一端仍连着桌角的铜锁
+  description_en: The small brass key belonging to Ashi's padlock, tied to its shackle by hemp cord; initially gathered in her right palm while the cord still connects it to the padlock at the table corner
+- id: PROP-KUFANGSUO
+  name: 库房铜锁
+  owner: CHAR-HOUYE
+  hand: 库房门上
+  description: 挂在库房包铁木门上的一把大铜锁，锁身暗旧，始终锁着，与阿拾腰间的新铜锁不是同一把
+  description_en: A large old brass padlock fastened to the iron-banded storehouse door, remaining locked throughout and distinct from Ashi's new padlock
+- id: PROP-SHENGQIAN
+  name: 交接绳签
+  aliases:
+  - 绳签
+  - 麻绳签
+  owner: CHAR-CHENQI
+  hand: 腰后
+  description: 一截打了三道结的麻绳，绳上缠着一小片写了字的黄纸，记着三匹和一个出库的日子，纸角被汗浸得发暗
+  description_en: A length of hemp cord tied in three knots, a small slip of written yellow paper wound into it recording three bolts and a stock-out date, its corner darkened with sweat
+- id: PROP-MUZHANG
+  name: 木杖
+  aliases:
+  - 杖
+  owner: CHAR-JIADING-YI
+  hand: 双手
+  description: 一根粗硬的杂木杖，杖身被手磨得发亮，木头上留着旧日打人的暗痕
+  description_en: A thick, hard staff of mixed grain, its shaft worn bright by hands, dark old marks of past beatings left in the wood
+- id: PROP-CHUMENQIAN
+  name: 出门木签
+  aliases:
+  - 木签
+  - 出门签
+  owner: CHAR-ASHI
+  hand: 门框木槽里
+  description: 一片巴掌长的木签，签头写着"夜出"两个墨字，常年被手摸得发亮，插在院门内侧门框的木槽里
+  description_en: A palm-length wooden tally marked in ink for night exit, its head polished shiny by years of handling, slotted into the groove of the door frame inside the yard gate
+- id: PROP-SHICHENZHI
+  name: 时辰纸
+  aliases:
+  - 纸
+  owner: CHAR-QIUYAN
+  hand: 左手
+  description: 一张裁得方正的素纸，上面一行小楷写着一个入夜的时辰，纸角被指头捏出一道折
+  description_en: A neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall, one corner creased by fingers
+- id: PROP-FOZHU
+  name: 佛珠
+  owner: CHAR-LIUMAMA
+  hand: 腕上
+  description: 一串磨得发亮的木佛珠，珠面被摸出一层油光，穗子短
+  description_en: A string of polished wooden prayer beads worn to a sheen, its tassel short
+locations:
+- id: LOC-ZY-MAIN-ROOM
+  name: 正院主母房
+  time: 日
+  weather: 无雨，晨间天光薄
+  light: 晨光从窗棂斜切到案沿，屋里其余地方还暗着，案角一盏无罩敞口油盏只剩一星火
+  set_pieces:
+  - 宽木案与案后的圈椅
+  - 案心的名册与素银镇纸
+  - 案角一本青布封皮的药账
+  - 案右一盏无罩敞口油盏与一只黑漆票匣
+  ambience: 檐下滴水一滴一滴地落，院子里偶有衣料摩擦的声响，屋里没有人多说话
+  axis: 门—案—圈椅一线，机位在案前偏左，案横在画中，门在画右后
+  description: 正院上房理事的屋子，进门一扇关严的木门，屋里一张宽木案，案后一把圈椅，案心压着一册名册和一只素银镇纸，案角搁着一本青布封皮的药账，案右一盏无罩敞口油盏，灯下有一只黑漆长方票匣挂着铜搭扣
+  description_en: The business room of the main court's upper house, a firmly shut wooden door, a wide wooden desk with a chair behind it, a thin paper register and a plain silver paperweight at its centre, a blue-cloth-bound ledger at one corner, a rimless open oil lamp to the right with a long black-lacquered slip chest beneath it
+- id: LOC-WAIYUAN-CORRIDOR
+  name: 外院长廊下
+  time: 傍晚
+  weather: 晴，无风
+  light: 斜阳穿过廊柱，横在青砖上，廊脊下已经暗下来
+  set_pieces:
+  - 一排朱红廊柱
+  - 廊下晒得发白的青砖地
+  - 通向库房的一段长廊
+  - 廊子尽头通往后罩房的小门
+  ambience: 廊下沉寂，只听得见鞋底刮青砖和风掠廊柱的声音
+  axis: 廊柱—台阶—长廊一线，机位在廊心偏南，台阶在画右，长廊往画后延伸
+  description: 外院一条临院的长廊，一侧立着一排朱红廊柱，另一侧是三级石台阶，廊下的青砖地被日头晒得发白，廊子尽头有一扇通往后罩房的小门
+  description_en: A long open corridor in the outer court, a row of vermilion pillars down one side and three stone steps down the other, the brick floor whitened by the sun, a small door to the rear service rooms at the far end
+- id: LOC-KUFANG-DOOR
+  name: 库房门口
+  time: 傍晚
+  weather: 晴，天光渐暗
+  light: 余光退到门槛外，门板上一片被手磨得发亮
+  set_pieces:
+  - 一扇挂着大铜锁的库房木门
+  - 门前的三级石阶
+  - 石阶上的一层木屑
+  - 廊子尽头的一段砖墙
+  ambience: 廊子里的回声，锁在门上被风带得轻响，院外远远有人推车过去
+  axis: 库房门—石阶—廊墙一线，机位在阶下偏东，门在画中偏后，石阶横在画前
+  description: 外院尽头库房前的三级石阶，门是一扇包铁的木门，门上挂一把大铜锁，门缝里塞着半截旧封条，石阶上落着一层木屑，缝里嵌着干了的锦线
+  description_en: Three stone steps before the estate storehouse door at the end of the outer corridor, an iron-banded wooden door with a large brass padlock, half an old paper seal wedged in the gap, a layer of wood shavings on the steps and dried silk threads caught in the cracks
+- id: LOC-AIQIANG-COURT
+  name: 矮墙院
+  time: 申时末至入夜前
+  weather: 晴，天将暗
+  light: 开场斜阳仍搭在掉漆木桌上；末场墙头只剩最后一线余光，院里已经暗下去
+  set_pieces:
+  - 齐胸高的斑驳矮墙
+  - 一张掉了漆的木桌
+  - 门槛上落着白灰的门
+  - 墙根一只空水缸
+  ambience: 院外挑担的脚步与扁担吱呀声，墙头有风过，桌板被晒得轻微作响
+  axis: 院门—木桌—矮墙一线，机位在院门内侧，木桌在画中，矮墙横在画后
+  description: 侯府最偏的一处矮墙院，院墙只齐胸口、墙面斑驳掉皮，院里一张掉了漆的木桌，墙角一只空水缸，院门门槛上落着一层白灰，门框内侧有一道插木签的旧木槽
+  description_en: The low-walled yard at the far edge of the marquis estate, its wall only chest high and flaking, a single peeling wooden table in the middle, an empty water vat in the corner, a layer of white plaster dust on the door sill and an old wooden groove for a tally cut in the door frame
+ledger:
+- id: L-ROPE-SIGN-SETUP
+  kind: SETUP
+  thread: 陈七留着的那截交接绳签——货物确实被人领走过，这是她能核的第一件硬凭据
+  prop: 交接绳签
+  scene_id: E09-S03
+  anchor: 绳签我留着
+- id: L-DEBT-SETUP
+  kind: SETUP
+  thread: 她当众拒收谢礼，人情压回账上——这笔账往后要连本带利地收
+  scene_id: E09-S03
+  anchor: 账上不记人情
+- id: L-TOKEN-PULL-SETUP
+  kind: SETUP
+  thread: 夜间出门的木签被抽走——她从此夜里出不了这处院子
+  prop: 出门木签
+  scene_id: E09-S04
+  anchor: 抽走木签
+- id: L-HOUR-PAPER-HOOK
+  kind: HOOK
+  thread: 时辰纸上写着他夜里来核账的时辰，纸压在门枢下，门已经关了
+  prop: 时辰纸
+  scene_id: E09-S04
+  anchor: 压在门枢下
+- id: L-RESIDUAL-PAYOFF
+  kind: PAYOFF
+  thread: 上集从火里抢出来的半张残签，这一集第一次派上用场——它把出库的日子定在接账之前
+  prop: 残签
+  scene_id: E09-S02
+  anchor: 出库在正月底
+  pays_off: E08:L-RESIDUAL-SETUP
+- id: L-BOUND-PAYOFF
+  kind: PAYOFF
+  thread: 上集"只准核药账"这条界，这一集先把她挡在药账里，又逼她拿残签越过去
+  prop: 残签
+  scene_id: E09-S01
+  anchor: 只准核药账
+  pays_off: E08:L-BOUND-SETUP
+- id: L-COURT-PAYOFF
+  kind: PAYOFF
+  thread: 上集她第一次有了一处能上锁的地方，这一集锁还在，进出的权已经到了别人手上
+  prop: 铜锁
+  scene_id: E09-S04
+  anchor: 出入归我管
+  pays_off: E08:L-COURT-SETUP
+- id: L-SCAR-CALLBACK
+  kind: CALLBACK
+  thread: 那只摩挲旧疤的手，这一集压的不再是账，是一个人的罪名
+  prop: 对牌
+  scene_id: E09-S03
+  anchor: 手背那道旧疤
+  from_episode: E08
+=== END ===

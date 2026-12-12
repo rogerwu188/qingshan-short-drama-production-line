@@ -108,9 +108,11 @@ class Client:
         return round(sum(float(c.get("credits") or 0) for c in self.calls), 4)
 
     def chat(self, model: str, messages: list[dict[str, Any]], *, max_tokens: int = 24000,
-             tag: str = "") -> tuple[str | None, dict[str, Any]]:
-        body = json.dumps({"model": model, "max_completion_tokens": max_tokens, "messages": messages},
-                          ensure_ascii=False).encode()
+             tag: str = "", reasoning_effort: str = "") -> tuple[str | None, dict[str, Any]]:
+        req: dict[str, Any] = {"model": model, "max_completion_tokens": max_tokens, "messages": messages}
+        if reasoning_effort:
+            req["reasoning_effort"] = reasoning_effort
+        body = json.dumps(req, ensure_ascii=False).encode()
         started = time.time()
         status, raw = 0, b""
         for attempt in range(3):

@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2834,
+  "file_count": 2836,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -809,7 +809,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/direct_llm.py",
-      "sha256": "f219f433096afaf08569d6b619dcb952b181c83efebda72a90234c6298177b77"
+      "sha256": "e82bd8f4cfa2d0475b42901b404627c78e08bd37c278754a12aa906c96f44005"
     },
     {
       "path": "lines/nalu/runtime/tools/director_pass.py",
@@ -997,7 +997,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/opus_screenplay_writer.py",
-      "sha256": "4381d3218874bcc03733b8ff35fa918aa6504051be44940fb91d9ba23cc89eb5"
+      "sha256": "86fe46c8bedd0710e8c33dc0cfe699b7307e170585feeae73ded85fabd8eb23a"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -1082,6 +1082,10 @@
     {
       "path": "lines/nalu/runtime/tools/review_fill/video_sheets.py",
       "sha256": "b9983dd49b0d47a8fba9c33124b4b6b45a25f378bb4cb0510b12668ae84ef07c"
+    },
+    {
+      "path": "lines/nalu/runtime/tools/revise_router.py",
+      "sha256": "e704e4786ee5fcfe249e824d364d36f3ce8e942f1298dacbbfc120b4052bfeed"
     },
     {
       "path": "lines/nalu/runtime/tools/roan_series_source.py",
@@ -10082,6 +10086,10 @@
     {
       "path": "tools/tests/test_reviewed_face_regions.py",
       "sha256": "b2745b7e7572c9a8b1e0bd977db0d494062221c0369987f2ff41860aeacf0747"
+    },
+    {
+      "path": "tools/tests/test_revise_router.py",
+      "sha256": "e305ae4a05a03412dee6f276d58f7d006a2f89017fe25e566eb0e21a9ccaa9cf"
     },
     {
       "path": "tools/tests/test_roan_ad.py",
