@@ -5625,7 +5625,7 @@
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "ae5fe1ee30a61d6d69350ebf21077fd73219d2962acb434a87b8554503823413"
+      "sha256": "76bfe06614ccad6a1761b195078051f0793faa6e0de6369bd68601b86e8b9249"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",

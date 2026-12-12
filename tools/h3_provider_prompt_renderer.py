@@ -1713,6 +1713,12 @@ def _with_burn_retry(unit: dict[str, Any], plan: dict[str, Any], text: str,
     wobble = bool(unit.get("h3_camera_wobble_retry")) and not sheet
     varied = _br.apply_retry_sentence(text, index, sheet, wobble)
     failures = _addition_failures(varied, uid)
+    if failures and set(failures) == {"PROVIDER_RUNE_LIMIT"}:
+        # REDO_REVISION_FITS_V1: the burned-text retry sentence is the retry's whole point -- the generic redo
+        # sentences and earlier review corrections give way before it is skipped (焚骨宴 E10 sweep, 2026-12-12)
+        made, _dropped = _room_for(unit, text, _br.retry_sentence(index, sheet, wobble), uid)
+        if made is not None:
+            varied, failures = made, []
     if failures:
         return _with_final_fix(unit, plan, text, {
             **receipt, "h3_burn_retry": {"retry": index, "sentence": "SKIPPED", "failures": failures[:6]}})
