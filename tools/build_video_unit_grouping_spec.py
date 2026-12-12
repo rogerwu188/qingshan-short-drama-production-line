@@ -126,10 +126,28 @@ def visible_subjects(shot: dict[str, Any]) -> set[str]:
 _INSERT_SCALES = {"EXTREME_CLOSE_UP", "ECU", "CLOSE_UP", "CU", "MEDIUM_CLOSE_UP", "MCU", "INSERT"}
 
 
+def _faces_shown(shot: dict[str, Any]) -> bool:
+    """Someone's face can be in frame (a cast member that is neither offscreen nor a face-out-of-frame part)."""
+    for row in (shot.get("prompt_spec") or {}).get("cast") or []:
+        value = str((row or {}).get("face_visibility") or "").upper()
+        if not (row or {}).get("character_id") and not (row or {}).get("character"):
+            continue
+        if value == "OFFSCREEN_VOICE_ONLY" or value.endswith("FACE_OUT_OF_FRAME") or (
+                value.endswith("_ONLY") and not value.startswith("BACK")):
+            continue
+        return True
+    return False
+
+
 def insert_shot(shot: dict[str, Any]) -> bool:
-    """A shot with nobody in frame that shows a thing: a CONTINUITY_V1 point-of-view insert
-    (continuity.key_moment.role POV_INSERT), an INSERT beat, or an empty cast at a close scale."""
-    if visible_subjects(shot):
+    """A shot with no face in frame that shows a thing: a CONTINUITY_V1 point-of-view insert
+    (continuity.key_moment.role POV_INSERT), an INSERT beat, or an empty cast at a close scale.  A hands-only member
+    (PARTIAL_BODY_INSERT_V1: the fingertip on the mark) keeps it an insert."""
+    if _faces_shown(shot):
+        return False
+    if visible_subjects(shot) and not ((shot.get("prompt_spec") or {}).get("continuity") or {}).get(
+            "key_moment", {}).get("role") == "POV_INSERT" and str(
+            (shot.get("prompt_spec") or {}).get("beat_role") or "").upper() != "INSERT":
         return False
     spec = shot.get("prompt_spec") or {}
     cont = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
@@ -144,7 +162,7 @@ def insert_with_people(group: list[dict[str, Any]]) -> bool:
     shows a person.  One unit is one fixed-camera take that starts on the FIRST shot's keyframe: the insert's frame
     has nobody in it, so a following reaction's person can neither be in <Picture 1> nor appear without a cut (the
     unit asked for "Ashi facing the camera" in the first frame of an object close-up)."""
-    return len(group) > 1 and any(insert_shot(s) for s in group) and any(visible_subjects(s) for s in group)
+    return len(group) > 1 and any(insert_shot(s) for s in group) and any(_faces_shown(s) for s in group)
 
 
 def authored_cut(shot: dict[str, Any]) -> bool:

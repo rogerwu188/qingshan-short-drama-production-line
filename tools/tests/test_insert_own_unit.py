@@ -131,3 +131,31 @@ class InsertNoCarriedBody(unittest.TestCase):
         import test_continuity_plan as tcp  # noqa: PLC0415
         shots = {s["shot_id"]: s for s in tcp.compile_()["contract"]["shots"]}
         self.assertEqual(shots["E99-S01-03"]["prompt_spec"]["continuity"]["entry_carried_from"], "E99-S01-02")
+
+
+class PartialBodyInsert(unittest.TestCase):
+    """PARTIAL_BODY_INSERT_V1: an insert whose seen text names a finger / hand but no person is that person's hands
+    only (face out of frame), never an empty frame whose prompt says no hands; it keeps its own unit."""
+
+    def _compile(self, seen):
+        sys.path[:0] = [str(ROOT / "tools" / "tests"), str(ROOT / "lines" / "nalu" / "runtime" / "tools")]
+        import test_continuity_plan as tcp  # noqa: PLC0415
+        script = tcp.SCRIPT.replace("@关键 看见=铜镜里是她自己的新脸 | 谁=阿拾 | 反应=呼吸停了一拍",
+                                    f"@关键 看见={seen} | 谁=阿拾 | 反应=手指在痕上收紧了一下")
+        return {s["shot_id"]: s for s in tcp.compile_(script)["contract"]["shots"]}
+
+    def test_fingertip_insert_is_hands_only(self):
+        insert = self._compile("一根指头按在户籍卷的断口痕旁边")["E99-S01-03"]
+        self.assertEqual([(r["character_id"], r["face_visibility"]) for r in insert["prompt_spec"]["cast"]],
+                         [("CHAR-A", "HANDS_ONLY_FACE_OUT_OF_FRAME")])
+        self.assertTrue(gs.insert_shot(insert))
+
+    def test_pure_object_insert_stays_empty(self):
+        self.assertEqual(self._compile("户籍卷角上压出半圈断口痕")["E99-S01-03"]["prompt_spec"]["cast"], [])
+
+    def test_hands_only_insert_never_shares_a_take_with_a_face(self):
+        hands = _shot("H", 2.0, "CLOSE_UP", [("CHAR-ASHI", "HANDS_ONLY_FACE_OUT_OF_FRAME")], {"role": "POV_INSERT"})
+        face = _shot("F", 2.0, "MEDIUM", [("CHAR-ASHI", "FRONT_FACE_VISIBLE")], {"role": "REACTION"})
+        self.assertTrue(gs.insert_with_people([hands, face]))
+        groups = gs.partition_scene([hands, face], model="MiniMax-H3", cut_grammar=True)
+        self.assertEqual([[s["shot_id"] for s in g] for g in groups], [["H"], ["F"]])
