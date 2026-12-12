@@ -81,6 +81,53 @@ AJAR_CLAUSE = re.compile(r"(?:开|留|露|敞)\s*(?:着|了)?\s*一?\s*(?:条|�
 DOOR_OPEN = re.compile(r"(?:推|撞|踹|踢|拉|顶|撬|砸)开[^，。；]{0,6}门|推门|开门|破门|踹门|撞门|"
                        r"门被[^，。；]{0,4}(?:推|撞|踹|踢|拉|顶)开|门开了|门[^，。；]{0,3}打开")
 DOOR_CLOSE = re.compile(r"关上[^，。；]{0,4}门|关门|带上门|门[^，。；]{0,3}关上|掩上门")
+#: SET_STATE_FROM_ACTION_V1 (焚骨宴 E10-S01-07, 2026-12-12): 「出=门板合拢，木闩正被她往里推」 / 「做=她笑着关门」 /
+#: 「收=闩落死」 left the gate "open" at START and END and the H3 prompt said "the door stays open" while she closed
+#: and bolted it.  Every set item (门 / 窗 / 帘 / 盖 / 柜 / 箱 / 匣) takes its state from what the shot's own entry,
+#: action, performance business (做 / 收) and exit do to it -- the last change wins, from the moment it happens.
+SET_NOUNS = ("门", "窗", "帘", "盖", "柜", "箱", "匣")
+
+
+def _set_change_patterns(noun: str) -> tuple[re.Pattern[str], re.Pattern[str]]:
+    n = re.escape(noun)
+    opened = (rf"(?:推|撞|踹|踢|拉|顶|撬|砸|掀|揭|打|敞)开[^，。；]{{0,6}}{n}|{n}[板扇页]?[^，。；]{{0,4}}(?:推开|拉开|打开|"
+              rf"敞开|掀开|揭开|被[^，。；]{{0,4}}(?:推|撞|踹|踢|拉|顶|掀)开|开了)|开{n}|推{n}|破{n}|踹{n}|撞{n}|掀{n}")
+    closed = (rf"(?:关|合|掩|带|阖|拉|锁|盖)上[^，。；]{{0,4}}{n}|关{n}|锁{n}|掩{n}|阖{n}|"
+              rf"{n}[板扇页帘]?[^，。；]{{0,4}}(?:关上|合上|合拢|合死|关死|关紧|阖上|掩上|锁上|锁死|盖上|拉上|落下)")
+    if noun == "门":  # a bolt / latch is the door's: 落闩 / 闩落死 / 插上门闩 close it, 拔闩 / 拉开门闩 open it
+        closed += r"|(?:落|上|插上|插好|推上)[^，。；]{0,2}闩|闩[^，。；]{0,3}(?:落|插|推)[死好上到]|木闩[^，。；]{0,6}推"
+        opened += r"|(?:拔|抽|拉开|拉下|卸)[^，。；]{0,2}闩"
+    return re.compile(opened), re.compile(closed)
+
+
+_SET_CHANGE = {noun: _set_change_patterns(noun) for noun in SET_NOUNS}
+#: doors that are not the room's door (a cabinet / cart / cage door is its own set item or prop)
+OTHER_DOORS = "柜箱橱车笼轿"
+
+
+def _ajar(noun: str) -> re.Pattern[str]:
+    """The item left ajar (门半掩着 / 窗虚掩 / 门留了一道缝) -- the last thing said about it."""
+    n = re.escape(noun)
+    return re.compile(rf"{n}[板扇页]?[^，。；]{{0,3}}(?:半掩|虚掩|半开|留[^，。；]{{0,3}}缝|开着一[条道]缝)|"
+                      rf"{n}[板扇页]?[^，。；]{{0,4}}(?:推|拉|打)开了?(?:一半|半扇|一条缝|一道缝)")
+
+
+def set_change(texts: Iterable[str], key: str) -> str:
+    """SET_STATE_FROM_ACTION_V1: 'open' / 'closed' when ``texts`` (in story order) change the set item ``key`` (its
+    noun: 门 / 窗 / 帘 / 盖 / 柜 / 箱 / 匣, or a door), the last change winning; '' when nothing touches it."""
+    noun = next((n for n in SET_NOUNS if n in str(key or "")), "门" if "door" in str(key or "").lower() else "")
+    if not noun:
+        return ""
+    opened, closed = _SET_CHANGE[noun]
+    last, at = "", -1
+    blob = "\n".join(str(t or "") for t in texts)
+    if noun == "门" and not any(c in str(key or "") for c in OTHER_DOORS):
+        blob = re.sub(f"[{OTHER_DOORS}]门", "\0\0", blob)  # 柜门 / 车门 are not the room's door
+    for state, pattern in (("open", opened), ("closed", closed), ("half open", _ajar(noun))):
+        for m in pattern.finditer(blob):
+            if m.start() >= at:
+                last, at = state, m.start()
+    return last
 #: an entry action that has the prop in the person's hands at the first frame (塞 / 握 / 举 …), not one reaching for it
 HANDLING = re.compile(r"塞|握着|握住|拿着|拿起|举着|举起|攥|捧着|翻过|收进|夹着|抱着|揣|按着")
 GAZE_SPLIT = re.compile(r"\s*[;；,，]\s*")
@@ -1027,11 +1074,19 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             key = next((k for k in set_zh if item.strip() and (item.strip() in k or k in item.strip())), item.strip())
             if sep and SET_STATES.get(word.strip()):
                 set_state[key] = SET_STATES[word.strip()]
-        for key in [k for k in set_zh if "门" in k or "door" in k.lower()]:
-            if DOOR_OPEN.search(texts):
-                set_state[key] = "open"
-            elif DOOR_CLOSE.search(texts):
-                set_state[key] = "closed"
+        # SET_STATE_FROM_ACTION_V1: what the shot does to a door / window / lid (entry, action, 做 / 收, exit -- not the
+        # dialogue) changes its state from that moment; the writer's explicit 门=… in @接 still wins
+        perf = sh.get("perf") if isinstance(sh.get("perf"), dict) else {}
+        acted = [flow.get("in", "")] + [_clean(a.get("text")) for a in sh.get("actions") or []] + \
+            [_clean(perf.get("visible")), flow.get("out", ""), _clean(perf.get("end"))]
+        declared_set = {next((k for k in set_zh if p.partition(":")[0].strip() and (p.partition(":")[0].strip() in k
+                                                                                  or k in p.partition(":")[0].strip())),
+                             "") for p in (x.replace("：", ":").replace("=", ":") for x in
+                                           GAZE_SPLIT.split(flow.get("set", ""))) if ":" in p}
+        for key in [k for k in set_zh if k not in declared_set]:
+            change = set_change(acted, key)
+            if change:
+                set_state[key] = change
         key_now = dict(sh.get("key_moment") or {})
         joint = [] if speaker else co_actors(next((_clean(a.get("text")) for a in sh.get("actions") or []
                                                    if _clean(a.get("text"))), ""), visible, ctx)
