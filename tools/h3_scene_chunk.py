@@ -2047,10 +2047,14 @@ _AGE = re.compile(r"(\d{1,2})\s*[-–—~～至到]\s*(\d{1,2})")
 
 def _fight_beat(action: dict[str, Any]) -> bool:
     """ACTION_BEATS_V1: a silent shot that is a fight beat (the compiler marked it, or its action is a fight move)."""
-    if isinstance(action.get("action_beat"), dict):
-        return True
     module = _runtime_module("action_beats")
-    return bool(module is not None and module.is_combat(str(action.get("primary_action") or "")))
+    combat = bool(module is not None and module.is_combat(str(action.get("primary_action") or "")))
+    beat = action.get("action_beat") if isinstance(action.get("action_beat"), dict) else None
+    if beat and str(beat.get("source") or "") != "writer":
+        return True  # the compiler split a fight paragraph into its moves
+    # NONCOMBAT_BUSINESS_V1 (焚骨宴 E10-VU-001/003, 2026-12-12): a one-beat "writer" mark from a contract compiled before
+    # the fix (侧身让出半步 read as a fight move) is not a fight beat unless its action really is one
+    return combat
 
 
 def _action_kinds():

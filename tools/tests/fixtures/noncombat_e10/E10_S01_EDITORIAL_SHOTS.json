@@ -1,0 +1,4576 @@
+{
+ "dialogue_language": "zh",
+ "h3_unit_model": "SCENE_CHUNK",
+ "shots": [
+  {
+   "shot_id": "E10-S01-01",
+   "scene_id": "E10-S01",
+   "duration_seconds": 2.5,
+   "start_seconds": 0.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM_WIDE",
+   "axis": "院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后",
+   "blocking": "院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。",
+   "entry_state": "动作进行中：门板正被从外推开，纸边被门缝带落",
+   "completion_state": "收在动作中：他的指尖伸到残签上方，掌影把纸盖住一半",
+   "angle_id": "ANGLE-AIQIANG-COURT-01",
+   "axis_id": "AXIS-AIQIANG-COURT-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E10-S01-01",
+   "room_id": "ROOM-AIQIANG-COURT",
+   "zone_id": "ZONE-AIQIANG-COURT-1",
+   "global_space_map_id": "GSM-NALU-AIQIANG-COURT",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-AIQIANG-COURT",
+     "subspace": "SUBSPACE-E10-S01-01"
+    },
+    "scene_state": {
+     "time": "入夜",
+     "weather": "晴，无风，天上只剩一线余光",
+     "lighting": "檐下一支蜡烛被风带着跳",
+     "palette": "青灰、灰蓝、深褐与旧木本色",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "矮墙院：檐下一支蜡烛被风带着跳下的细微流动",
+      "first_frame_state": "首帧矮墙院已在檐下一支蜡烛被风带着跳之中",
+      "reaction_progression": "对峙→压制→条件推进时矮墙院的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E10_CAST_PROPS.yaml:LOC-AIQIANG-COURT",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "沈彻",
+      "character_id": "CHAR-HOUYE",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "秋雁",
+      "character_id": "CHAR-QIUYAN",
+      "screen_slot": "SLOT_3",
+      "depth_plane": "REACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM_WIDE／MEDIUM_WIDE，固定机位；机位 ANGLE-AIQIANG-COURT-01，轴线 AXIS-AIQIANG-COURT-SOUTH-NORTH，子空间 SUBSPACE-E10-S01-01",
+    "action": {
+     "t0_seconds": 0.0,
+     "t1_seconds": 4.0,
+     "start_state": "动作进行中：门板正被从外推开，纸边被门缝带落",
+     "primary_action": "院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。",
+     "completion_state": "收在动作中：他的指尖伸到残签上方，掌影把纸盖住一半",
+     "contact_point": "院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。",
+     "interaction_mode": "CONTACT",
+     "motion_direction": "沿已声明轴线「院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后」（AXIS-AIQIANG-COURT-SOUTH-NORTH）单一方向由「动作进行中：门板正被从外推开，纸边被门缝带落」到「收在动作中：他的指尖伸到残签上方，掌影把纸盖住一半」，不反向复位",
+     "physical_causality": "沈彻的动作直接作用于阿拾，对方随之反应",
+     "freeze_or_speed_ramp_forbidden": true,
+     "business_en": "The courtyard gate is pushed open from outside, the time paper falls diagonally to the ground, Shen Che steps over the threshold and extends the fingertips of his right hand above the torn slip at the table’s edge, while Ashi lifts her hand from the rim of the teacup and straightens up beside the table.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "authored"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：他的指尖伸到残签上方，掌影把纸盖住一半」",
+     "physical_action_design": "「院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。」一次完成并停在「收在动作中：他的指尖伸到残签上方，掌影把纸盖住一半」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-HOUYE",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-HOUYE",
+     "target_entity_id": "CHAR-ASHI",
+     "state_delta_dimensions": [
+      "CONTACT",
+      "POSITION"
+     ],
+     "state_delta_evidence": {
+      "CONTACT": {
+       "entry": "动作进行中：门板正被从外推开，纸边被门缝带落",
+       "exit": "收在动作中：他的指尖伸到残签上方，掌影把纸盖住一半"
+      },
+      "POSITION": {
+       "entry": "动作进行中：门板正被从外推开，纸边被门缝带落",
+       "exit": "收在动作中：他的指尖伸到残签上方，掌影把纸盖住一半"
+      }
+     }
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 2,
+     "expression_arc": "动作进行中：门板正被从外推开，纸边被门缝带落→收在动作中：他的指尖伸到残签上方，掌影把纸盖住一半",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。」只发生一次可见反应，随后保持「收在动作中：他的指尖伸到残签上方，掌影把纸盖住一半」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "沈彻": {
+       "expression_arc": "动作进行中：门板正被从外推开，纸边被门缝带落→收在动作中：他的指尖伸到残签上方，掌影把纸盖住一半",
+       "continuous_micro_action": "呼吸连续；沈彻的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。」发生一次可见反应，随后保持「院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。」，不复位不重演",
+       "state_authority": "院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。"
+      },
+      "阿拾": {
+       "expression_arc": "动作进行中：门板正被从外推开，纸边被门缝带落→收在动作中：他的指尖伸到残签上方，掌影把纸盖住一半",
+       "continuous_micro_action": "呼吸连续；阿拾的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。」发生一次可见反应，随后保持「阿拾在齐胸高的斑驳矮墙旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「阿拾在齐胸高的斑驳矮墙旁」，不复位不重演",
+       "state_authority": "阿拾在齐胸高的斑驳矮墙旁"
+      },
+      "秋雁": {
+       "expression_arc": "动作进行中：门板正被从外推开，纸边被门缝带落→收在动作中：他的指尖伸到残签上方，掌影把纸盖住一半",
+       "continuous_micro_action": "呼吸连续；秋雁的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。」发生一次可见反应，随后保持「秋雁在齐胸高的斑驳矮墙旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「秋雁在齐胸高的斑驳矮墙旁」，不复位不重演",
+       "state_authority": "秋雁在齐胸高的斑驳矮墙旁"
+      }
+     }
+    },
+    "dialogue": "",
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-AIQIANG-COURT｜固定参照物（ZONE-AIQIANG-COURT-1 内已声明的固定物）",
+      "中景：沈彻、阿拾、秋雁执行「院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。」",
+      "背景：LOC-AIQIANG-COURT 的 LOC-AIQIANG-COURT｜南侧进路 纵深"
+     ],
+     "scale_anchor": "以 LOC-AIQIANG-COURT｜固定参照物 与人物肩宽保持真实比例；place map GSM-NALU-AIQIANG-COURT 的坐标单位为米",
+     "key_light": "檐下一支蜡烛被风带着跳；冷调自然日光与昏黄无罩敞口油盏的实景光；按各场已有时间与光线描述执行",
+     "atmosphere": "晴，无风，天上只剩一线余光；写实摄影，自然皮肤与布料磨损，冷调日光与昏黄油灯",
+     "environmental_motion": [
+      "天候：晴，无风，天上只剩一线余光（只做连续微动，不做特效）",
+      "光源微动：檐下一支蜡烛被风带着跳",
+      "与现场声一致的可见微动：{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}"
+     ],
+     "material_detail": [
+      "青砖院落",
+      "朱红廊柱",
+      "粗陶盆",
+      "油纸灯笼"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：门板正被从外推开，纸边被门缝带落」；严禁出现 completion_state「收在动作中：他的指尖伸到残签上方，掌影把纸盖住一半」",
+     "video_motion_contract": "从「动作进行中：门板正被从外推开，纸边被门缝带落」经「院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。」到「收在动作中：他的指尖伸到残签上方，掌影把纸盖住一半」一次完成并保持结果态",
+     "palette": {
+      "dominant": "青灰、灰蓝、深褐与旧木本色",
+      "contrast": "自然写实肤色，不美颜漂白",
+      "accent": "暗红廊柱、藕荷色衣物与蜡白干花"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}",
+     "foley": "仅分镜E10-S01-01适用：近景真实接触声，来自「院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。」中的衣料、脚步与固定物",
+     "action_sound": "仅分镜E10-S01-01适用：只强化「院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。」一次因果接触声；NO_BGM"
+    },
+    "audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+    "negative_prompts": [
+     "现代服装与电器",
+     "玻璃罩煤油灯",
+     "现代标识与印刷文字",
+     "霓虹灯、科幻光效与动漫风格",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM_WIDE",
+     "scale_source": "continuity_master",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：今夜把西跨院这条线收干净，别留在别人手里",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "沈彻、阿拾、秋雁在矮墙院齐胸高的斑驳矮墙旁，檐下一支蜡烛被风带着跳",
+     "end_framing": "沈彻、阿拾、秋雁在矮墙院齐胸高的斑驳矮墙旁，檐下一支蜡烛被风带着跳",
+     "motivation": "固定看清沈彻这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "沈彻",
+     "primary_actor_id": "CHAR-HOUYE",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-HOUYE": "院门被从外面推开，时辰纸斜落在地；沈彻跨过门槛，右手指尖已经伸到桌沿残签上方。桌边阿拾刚从茶盏沿抬起手，站直了身。",
+      "CHAR-ASHI": "阿拾在齐胸高的斑驳矮墙旁",
+      "CHAR-QIUYAN": "秋雁在齐胸高的斑驳矮墙旁"
+     },
+     "entity_presence": {
+      "CHAR-HOUYE": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-ASHI": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-QIUYAN": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E10-S01-01-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E10-S01",
+     "people": {
+      "CHAR-HOUYE": {
+       "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+       "posture": "standing",
+       "where_en": "Standing across the wooden table after stepping over the threshold, one hand hanging at his side and the other reaching toward the tabletop."
+      },
+      "CHAR-ASHI": {
+       "where": "站在木桌这一侧，手离残签不到一尺",
+       "posture": "standing",
+       "where_en": "Standing on this side of the wooden table, with a hand less than a foot from the broken tally."
+      },
+      "CHAR-QIUYAN": {
+       "where": "站在院门内侧半步，两只手托着茶托",
+       "posture": "standing",
+       "where_en": "Standing half a step inside the courtyard gate, holding a tea tray in both hands."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-CANQIAN",
+       "name": "残签",
+       "what_en": "Half a requisition slip pulled out of the fire, its corner charred black and folded three times over, only half a line of ink, a chest number and a stock-out date left on it",
+       "name_en": "Half a requisition slip pulled out of the fire",
+       "start": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       },
+       "end": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       }
+      },
+      {
+       "prop_id": "PROP-SHICHENZHI",
+       "name": "时辰纸",
+       "what_en": "A neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall, one corner creased by fingers",
+       "name_en": "neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall",
+       "start": {
+        "place": "门槛",
+        "place_en": "At the threshold."
+       },
+       "end": {
+        "place": "门槛",
+        "place_en": "At the threshold."
+       }
+      },
+      {
+       "prop_id": "PROP-9414E340",
+       "name": "茶盏",
+       "what_en": "A coarse earthenware teacup, the tea still warm, with a bead of water clinging to its rim.",
+       "name_en": "coarse earthenware teacup",
+       "start": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       },
+       "end": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       }
+      }
+     ],
+     "held": [
+      {
+       "prop_id": "PROP-CHATUO",
+       "name": "茶托",
+       "what_en": "A coarse pottery tea tray with a thin slot beneath its base that can slide out a sheet of paper, a small chip missing from its rim",
+       "name_en": "coarse pottery tea tray with a thin slot beneath its base that can slide out a sheet of paper",
+       "start": {
+        "holder": "CHAR-QIUYAN",
+        "hand": "left"
+       },
+       "end": {
+        "holder": "CHAR-QIUYAN",
+        "hand": "left"
+       }
+      },
+      {
+       "prop_id": "PROP-2D9E0273",
+       "name": "针线",
+       "what_en": "A silver needle wrapped with thread.",
+       "name_en": "silver needle wrapped with thread",
+       "start": {
+        "holder": "CHAR-QIUYAN",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-QIUYAN",
+        "hand": "right"
+       }
+      }
+     ],
+     "entry": "门板正被从外推开，纸边被门缝带落",
+     "entry_en": "The door panel is being pushed open from outside, and the edge of the paper is caught in the gap and falls.",
+     "exit": "他的指尖伸到残签上方，掌影把纸盖住一半",
+     "exit_en": "His fingertips reach above the broken tally, and the shadow of his palm covers half the paper.",
+     "answers": "接上集她独自停在合拢的院门边",
+     "master": true,
+     "master_people": [
+      "CHAR-HOUYE",
+      "CHAR-ASHI",
+      "CHAR-QIUYAN"
+     ],
+     "set": {
+      "门": "矮墙院院门·从外面被推开"
+     },
+     "set_en": {
+      "门": "The low-walled courtyard gate, being pushed open from outside."
+     },
+     "plate_en": "Empty location plate: no people and none of the movable props (Half a requisition slip pulled out of the fire, length of hemp cord tied in three knots, coarse earthenware teacup, neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall, Half of a dark ebony tally, coarse pottery tea tray with a thin slot beneath its base that can slide out a sheet of paper, silver needle wrapped with thread) -- shelves and tables bare except fixed furniture; the The low-walled courtyard gate, being pushed open from outside. is closed.",
+     "bridge": "院门从外面被推开，夹在门缝里的时辰纸斜落在地，门槛上那层白灰被靴底碾出一道新印。",
+     "bridge_en": "The courtyard gate is pushed open from outside; the time paper caught in the gap falls diagonally to the ground, and a fresh mark is crushed into the layer of white ash on the threshold by a boot sole.",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-HOUYE": {
+         "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        },
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        },
+        "CHAR-QIUYAN": {
+         "where": "站在院门内侧半步，两只手托着茶托",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "place": "桌面"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "place": "沈彻.袖中"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "closed"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-HOUYE": {
+         "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        },
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        },
+        "CHAR-QIUYAN": {
+         "where": "站在院门内侧半步，两只手托着茶托",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "place": "桌面"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "place": "沈彻.袖中"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "start_en": [
+       "Shen Che is Standing across the wooden table after stepping over the threshold, one hand hanging at his side and the other reaching toward the tabletop, head and shoulders turned three-quarter toward Ashi, eyes on Ashi, not looking at the camera",
+       "Ashi is Standing on this side of the wooden table, with a hand less than a foot from the broken tally, head and shoulders turned three-quarter toward Shen Che, eyes on Shen Che, not looking at the camera",
+       "Qiu Yan is Standing half a step inside the courtyard gate, holding a tea tray in both hands, head and shoulders turned three-quarter toward Shen Che, eyes on Shen Che, not looking at the camera",
+       "the Half a requisition slip pulled out of the fire is On the tabletop",
+       "the length of hemp cord tied in three knots is On the tabletop",
+       "the coarse earthenware teacup is On the tabletop",
+       "the neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall is At the threshold",
+       "the Half of a dark ebony tally is In Shen Che's sleeve",
+       "Qiu Yan's left hand holds the coarse pottery tea tray with a thin slot beneath its base that can slide out a sheet of paper",
+       "Qiu Yan's right hand holds the silver needle wrapped with thread",
+       "the low-walled courtyard gate, being pushed open from outside is closed -- shut, nobody in it"
+      ],
+      "start_zh": [
+       "沈彻跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面，侧身朝向阿拾，视线落在阿拾，不看镜头",
+       "阿拾站在木桌这一侧，手离残签不到一尺，侧身朝向沈彻，视线落在沈彻，不看镜头",
+       "秋雁站在院门内侧半步，两只手托着茶托，侧身朝向沈彻，视线落在沈彻，不看镜头",
+       "残签在桌面",
+       "交接绳签在桌面",
+       "茶盏在桌面",
+       "时辰纸在门槛",
+       "对牌在沈彻.袖中",
+       "茶托在秋雁左手里",
+       "针线在秋雁右手里",
+       "矮墙院院门·从外面被推开关着"
+      ],
+      "end_changes_en": [
+       "the low-walled courtyard gate, being pushed open from outside is open by the end"
+      ],
+      "holds_en": []
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E10-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "沈彻",
+      "character_id": "CHAR-HOUYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔",
+      "authored_description": "玄青色暗纹常服，外罩一件半旧的墨色直裰，雨天便服，腰间一条素色革带",
+      "authored_wardrobe_asset_id": "WARD-HOUYE-E10",
+      "silhouette": null,
+      "outer_layer": "玄青色暗纹常服，外罩一件半旧的墨色直裰，腰间一条素色革带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-HOUYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔"
+     },
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂",
+      "authored_description": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳",
+      "authored_wardrobe_asset_id": "WARD-ASHI-E10",
+      "silhouette": null,
+      "outer_layer": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳，今夜外罩一件半旧的素色软衣",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": "腰间麻绳",
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-ASHI-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂"
+     },
+     {
+      "character": "秋雁",
+      "character_id": "CHAR-QIUYAN",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：圆脸、下颌略圆、鼻头微翘、细眉、嘴小、笑起来眼睛弯，个子不高，发髻梳得紧",
+      "authored_description": "藕荷色细布袄裙，外罩一件浅青半臂，怀里常抱针线篓",
+      "authored_wardrobe_asset_id": "WARD-QIUYAN-E10",
+      "silhouette": null,
+      "outer_layer": "藕荷色粗布袄裙，腰上系一条浅青汗巾，怀里别着一枚缠线的银针",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-QIUYAN-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "圆脸、下颌略圆、鼻头微翘、细眉、嘴小、笑起来眼睛弯，个子不高，发髻梳得紧"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-HOUYE",
+    "CHAR-ASHI",
+    "CHAR-QIUYAN"
+   ]
+  },
+  {
+   "shot_id": "E10-S01-02",
+   "scene_id": "E10-S01",
+   "duration_seconds": 4.0,
+   "start_seconds": 4.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM",
+   "axis": "院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后",
+   "blocking": "沈彻说话时用左手拇指摩挲右手背上一道旧疤，伸向残签的右手仍未收回。",
+   "entry_state": "动作进行中：那只手停在纸上半寸不动",
+   "completion_state": "收在动作中：手仍旧伸出，指节微微绷着",
+   "angle_id": "ANGLE-AIQIANG-COURT-02",
+   "axis_id": "AXIS-AIQIANG-COURT-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E10-S01-02",
+   "room_id": "ROOM-AIQIANG-COURT",
+   "zone_id": "ZONE-AIQIANG-COURT-2",
+   "global_space_map_id": "GSM-NALU-AIQIANG-COURT",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-AIQIANG-COURT",
+     "subspace": "SUBSPACE-E10-S01-02"
+    },
+    "scene_state": {
+     "time": "入夜",
+     "weather": "晴，无风，天上只剩一线余光",
+     "lighting": "檐下一支蜡烛被风带着跳",
+     "palette": "青灰、灰蓝、深褐与旧木本色",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "矮墙院：檐下一支蜡烛被风带着跳下的细微流动",
+      "first_frame_state": "首帧矮墙院已在檐下一支蜡烛被风带着跳之中",
+      "reaction_progression": "对峙→压制→条件推进时矮墙院的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E10_CAST_PROPS.yaml:LOC-AIQIANG-COURT",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "沈彻",
+      "character_id": "CHAR-HOUYE",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM／MEDIUM，固定机位，过肩阿拾；机位 ANGLE-AIQIANG-COURT-02，轴线 AXIS-AIQIANG-COURT-SOUTH-NORTH，子空间 SUBSPACE-E10-S01-02",
+    "action": {
+     "t0_seconds": 4.0,
+     "t1_seconds": 8.0,
+     "start_state": "动作进行中：那只手停在纸上半寸不动",
+     "primary_action": "沈彻说话时用左手拇指摩挲右手背上一道旧疤，伸向残签的右手仍未收回。",
+     "completion_state": "收在动作中：手仍旧伸出，指节微微绷着",
+     "contact_point": "",
+     "interaction_mode": "NONE",
+     "motion_direction": "沿已声明轴线「院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后」（AXIS-AIQIANG-COURT-SOUTH-NORTH）单一方向由「动作进行中：那只手停在纸上半寸不动」到「收在动作中：手仍旧伸出，指节微微绷着」，不反向复位",
+     "physical_causality": "由沈彻的这一句/这一动作引出",
+     "freeze_or_speed_ramp_forbidden": true,
+     "performance": {
+      "emotion": "狠",
+      "emotion_basis": "scene_type",
+      "source": "writer",
+      "body_action": "沈彻说话时用左手拇指摩挲右手背上一道旧疤，伸向残签的右手仍未收回。",
+      "delivery": "低沉，开头两个字咬得极短，后面一句忽然放缓，音量不高，尾音直接沉下去，站在桌对侧，手不收回",
+      "delivery_en": "He speaks in a low, deep voice, clips the start sharply, then slows suddenly while keeping the volume low and letting his pitch drop at the end.",
+      "business_en": "While speaking, Shen Che rubs an old scar on the back of his right hand with his left thumb, and his right hand remains extended toward the broken slip.",
+      "authored": {
+       "want": "今夜就要这张纸，一句话说完",
+       "hide": "他来之前已经想好，不问别的",
+       "leak": "说这两个字前先咽了一下",
+       "crack": "说完见她不接，眼皮抬了半寸",
+       "visible": "他的手停在纸上不收，眼睛只落在纸上，不看她",
+       "end": "手还伸着，人往前压了半步",
+       "listener": "阿拾站直身子，右手从茶盏边移开",
+       "voice": "低沉，开头两个字咬得极短，后面一句忽然放缓，音量不高，尾音直接沉下去"
+      },
+      "authored_en": {
+       "want": "He wants the paper tonight and gives her no opening to interrupt.",
+       "hide": "He reaches for the paper without looking for anything else.",
+       "leak": "He swallows once before opening his mouth.",
+       "crack": "When she does not take it, he raises his eyelids half an inch.",
+       "visible": "He keeps his hand over the paper and his eyes on it without looking at her.",
+       "end": "He keeps his hand extended and leans half a step forward."
+      },
+      "arc": {
+       "entry": "进门就伸手，话越说越短",
+       "exit": "被她的平静绊了一下→用院门把话说死"
+      },
+      "arc_en": {
+       "entry": "He reaches out as soon as he enters, then grows tighter and more abrupt.",
+       "exit": "Her stillness makes him hesitate, then he points toward the courtyard gate and holds his ground."
+      },
+      "timeline": {
+       "schema": "nalu.performance_timeline.v1",
+       "source": "writer",
+       "emotion": "狠",
+       "stage": 0,
+       "curve": "arc_entry",
+       "trigger_word": "",
+       "trigger_source": "none",
+       "disfluency": null,
+       "beats": [
+        {
+         "from": 0.0,
+         "to": 0.5,
+         "kind": "ENTRY",
+         "zh": "进门就伸手，话越说越短",
+         "en": "He reaches out as soon as he enters, then grows tighter and more abrupt."
+        },
+        {
+         "from": 0.5,
+         "to": 0.75,
+         "kind": "CHANGE",
+         "trigger_word": "",
+         "trigger_at": 0.5,
+         "zh": "说这两个字前先咽了一下；说完见她不接，眼皮抬了半寸",
+         "en": "He swallows once before opening his mouth.; then When she does not take it, he raises his eyelids half an inch."
+        },
+        {
+         "from": 0.75,
+         "to": 1.0,
+         "kind": "EXIT",
+         "zh": "收尾定格：手还伸着，人往前压了半步",
+         "en": "He keeps his hand extended and leans half a step forward."
+        }
+       ]
+      }
+     },
+     "listener_reaction_en": "Ashi straightens up and moves her right hand away from the teacup.",
+     "listener_reaction_by": [
+      "CHAR-ASHI"
+     ],
+     "business_en": "While speaking, Shen Che rubs an old scar on the back of his right hand with his left thumb, and his right hand remains extended toward the broken slip.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：手仍旧伸出，指节微微绷着」",
+     "physical_action_design": "「沈彻说话时用左手拇指摩挲右手背上一道旧疤，伸向残签的右手仍未收回。」一次完成并停在「收在动作中：手仍旧伸出，指节微微绷着」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-HOUYE",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-HOUYE",
+     "target_entity_id": "CHAR-HOUYE",
+     "state_delta_dimensions": [
+      "POSSESSION",
+      "POSTURE"
+     ],
+     "state_delta_evidence": {
+      "POSSESSION": {
+       "entry": "动作进行中：那只手停在纸上半寸不动",
+       "exit": "收在动作中：手仍旧伸出，指节微微绷着"
+      },
+      "POSTURE": {
+       "entry": "动作进行中：那只手停在纸上半寸不动",
+       "exit": "收在动作中：手仍旧伸出，指节微微绷着"
+      }
+     },
+     "performance_business_en": "While speaking, Shen Che rubs an old scar on the back of his right hand with his left thumb, and his right hand remains extended toward the broken slip",
+     "performance_business_family": null
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「沈彻说话时用左手拇指摩挲右手背上一道旧疤，伸向残签的右手仍未收回。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 3,
+     "expression_arc": "动作进行中：那只手停在纸上半寸不动→收在动作中：手仍旧伸出，指节微微绷着",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「沈彻说话时用左手拇指摩挲右手背上一道旧疤，伸向残签的右手仍未收回。」只发生一次可见反应，随后保持「收在动作中：手仍旧伸出，指节微微绷着」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "沈彻": {
+       "expression_arc": "动作进行中：那只手停在纸上半寸不动→收在动作中：手仍旧伸出，指节微微绷着",
+       "continuous_micro_action": "呼吸连续；沈彻的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「沈彻说话时用左手拇指摩挲右手背上一道旧疤，伸向残签的右手仍未收回。」发生一次可见反应，随后保持「沈彻说话时用左手拇指摩挲右手背上一道旧疤，伸向残签的右手仍未收回。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「沈彻说话时用左手拇指摩挲右手背上一道旧疤，伸向残签的右手仍未收回。」，不复位不重演",
+       "state_authority": "沈彻说话时用左手拇指摩挲右手背上一道旧疤，伸向残签的右手仍未收回。"
+      },
+      "阿拾": {
+       "expression_arc": "动作进行中：那只手停在纸上半寸不动→收在动作中：手仍旧伸出，指节微微绷着",
+       "continuous_micro_action": "呼吸连续；阿拾的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「沈彻说话时用左手拇指摩挲右手背上一道旧疤，伸向残签的右手仍未收回。」发生一次可见反应，随后保持「阿拾在一张掉了漆的木桌旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「阿拾在一张掉了漆的木桌旁」，不复位不重演",
+       "state_authority": "阿拾在一张掉了漆的木桌旁"
+      }
+     }
+    },
+    "dialogue": "沈彻：残签。别的，一个字都不用你说。",
+    "dialogue_delivery": {
+     "pace": "自然克制，按原文停连，不均匀播报",
+     "pause_map": "只在原文逗号、问号、感叹号处短停；句末留半拍给对方反应",
+     "emphasis_words": [
+      "一个字都不用你说"
+     ],
+     "volume_arc": "贴近现场音量起句，重音轻抬，句末收回，不喊叫",
+     "breath_pattern": "开口前一次短吸气，长句在原文停连处补气，不切断词组",
+     "delivery_transition": "由「动作进行中：那只手停在纸上半寸不动」的心理起点讲到「收在动作中：手仍旧伸出，指节微微绷着」的明确落点",
+     "line_count": 1,
+     "character_limit_per_line": 30,
+     "spoken_lengths": [
+      12
+     ],
+     "chinese_characters_per_second": 4.0
+    },
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-AIQIANG-COURT｜中心（ZONE-AIQIANG-COURT-2 内已声明的固定物）",
+      "中景：沈彻、阿拾执行「沈彻说话时用左手拇指摩挲右手背上一道旧疤，伸向残签的右手仍未收回。」",
+      "背景：LOC-AIQIANG-COURT 的 LOC-AIQIANG-COURT｜中心 纵深"
+     ],
+     "scale_anchor": "以 LOC-AIQIANG-COURT｜中心 与人物肩宽保持真实比例；place map GSM-NALU-AIQIANG-COURT 的坐标单位为米",
+     "key_light": "檐下一支蜡烛被风带着跳；冷调自然日光与昏黄无罩敞口油盏的实景光；按各场已有时间与光线描述执行",
+     "atmosphere": "晴，无风，天上只剩一线余光；写实摄影，自然皮肤与布料磨损，冷调日光与昏黄油灯",
+     "environmental_motion": [
+      "天候：晴，无风，天上只剩一线余光（只做连续微动，不做特效）",
+      "光源微动：檐下一支蜡烛被风带着跳",
+      "与现场声一致的可见微动：{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}"
+     ],
+     "material_detail": [
+      "青砖院落",
+      "朱红廊柱",
+      "粗陶盆",
+      "油纸灯笼"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：那只手停在纸上半寸不动」；严禁出现 completion_state「收在动作中：手仍旧伸出，指节微微绷着」",
+     "video_motion_contract": "从「动作进行中：那只手停在纸上半寸不动」经「沈彻说话时用左手拇指摩挲右手背上一道旧疤，伸向残签的右手仍未收回。」到「收在动作中：手仍旧伸出，指节微微绷着」一次完成并保持结果态",
+     "palette": {
+      "dominant": "青灰、灰蓝、深褐与旧木本色",
+      "contrast": "自然写实肤色，不美颜漂白",
+      "accent": "暗红廊柱、藕荷色衣物与蜡白干花"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}",
+     "foley": "仅分镜E10-S01-02适用：仅保留已声明动作实际产生的衣料及道具拟音，不添加人物之间的触碰、撞击或未发生的脚步声",
+     "action_sound": "仅分镜E10-S01-02适用：本拍人物之间未发生接触，不添加人物接触音效；已声明的笔纸等道具接触拟音保留；NO_BGM"
+    },
+    "audio_contract": "SAME_VIDEO_TASK_NATIVE_AUDIO",
+    "negative_prompts": [
+     "现代服装与电器",
+     "玻璃罩煤油灯",
+     "现代标识与印刷文字",
+     "霓虹灯、科幻光效与动漫风格",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "过肩固定：今夜把西跨院这条线收干净，别留在别人手里",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "沈彻在矮墙院一张掉了漆的木桌旁，阿拾的后脑与肩在前景虚化，檐下一支蜡烛被风带着跳；沈彻视线略偏离镜头，朝阿拾一侧",
+     "end_framing": "沈彻在矮墙院一张掉了漆的木桌旁，阿拾的后脑与肩在前景虚化，檐下一支蜡烛被风带着跳；沈彻视线略偏离镜头，朝阿拾一侧",
+     "motivation": "固定看清沈彻这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "沈彻",
+     "primary_actor_id": "CHAR-HOUYE",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "沈彻",
+     "dialogue_speaker_id": "CHAR-HOUYE",
+     "dialogue_listener": "阿拾",
+     "dialogue_listener_id": "CHAR-ASHI",
+     "lip_owner_id": "CHAR-HOUYE",
+     "entity_states": {
+      "CHAR-HOUYE": "沈彻说话时用左手拇指摩挲右手背上一道旧疤，伸向残签的右手仍未收回。",
+      "CHAR-ASHI": "阿拾在一张掉了漆的木桌旁"
+     },
+     "entity_presence": {
+      "CHAR-HOUYE": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-ASHI": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E10-S01-02-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E10-S01",
+     "people": {
+      "CHAR-HOUYE": {
+       "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+       "posture": "standing",
+       "where_en": "Standing across the wooden table after stepping over the threshold, one hand hanging at his side and the other reaching toward the tabletop."
+      },
+      "CHAR-ASHI": {
+       "where": "站在木桌这一侧，手离残签不到一尺",
+       "posture": "standing",
+       "where_en": "Standing on this side of the wooden table, with a hand less than a foot from the broken tally."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-CANQIAN",
+       "name": "残签",
+       "what_en": "Half a requisition slip pulled out of the fire, its corner charred black and folded three times over, only half a line of ink, a chest number and a stock-out date left on it",
+       "name_en": "Half a requisition slip pulled out of the fire",
+       "start": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       },
+       "end": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       }
+      },
+      {
+       "prop_id": "PROP-9414E340",
+       "name": "茶盏",
+       "what_en": "A coarse earthenware teacup, the tea still warm, with a bead of water clinging to its rim.",
+       "name_en": "coarse earthenware teacup",
+       "start": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       },
+       "end": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       }
+      }
+     ],
+     "held": [],
+     "entry": "那只手停在纸上半寸不动",
+     "entry_en": "That hand stops half an inch above the paper and does not move.",
+     "exit": "手仍旧伸出，指节微微绷着",
+     "exit_en": "His hand remains extended, its knuckles slightly tense.",
+     "answers": "接他的手已经伸到纸上方",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-HOUYE": {
+         "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        },
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "place": "桌面"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "place": "沈彻.袖中"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-HOUYE": {
+         "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        },
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "place": "桌面"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "place": "沈彻.袖中"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "start_en": [
+       "Shen Che is Standing across the wooden table after stepping over the threshold, one hand hanging at his side and the other reaching toward the tabletop, head and shoulders turned three-quarter toward Ashi, eyes on Ashi, not looking at the camera",
+       "Ashi is Standing on this side of the wooden table, with a hand less than a foot from the broken tally, head and shoulders turned three-quarter toward Shen Che, eyes on Shen Che, not looking at the camera",
+       "the Half a requisition slip pulled out of the fire is On the tabletop",
+       "the length of hemp cord tied in three knots is On the tabletop",
+       "the coarse earthenware teacup is On the tabletop",
+       "the neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall is At the threshold",
+       "the Half of a dark ebony tally is In Shen Che's sleeve",
+       "Qiu Yan's left hand holds the coarse pottery tea tray with a thin slot beneath its base that can slide out a sheet of paper",
+       "Qiu Yan's right hand holds the silver needle wrapped with thread",
+       "the low-walled courtyard gate, being pushed open from outside is open"
+      ],
+      "start_zh": [
+       "沈彻跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面，侧身朝向阿拾，视线落在阿拾，不看镜头",
+       "阿拾站在木桌这一侧，手离残签不到一尺，侧身朝向沈彻，视线落在沈彻，不看镜头",
+       "残签在桌面",
+       "交接绳签在桌面",
+       "茶盏在桌面",
+       "时辰纸在门槛",
+       "对牌在沈彻.袖中",
+       "茶托在秋雁左手里",
+       "针线在秋雁右手里",
+       "矮墙院院门·从外面被推开开着"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the low-walled courtyard gate, being pushed open from outside stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E10-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "沈彻",
+      "character_id": "CHAR-HOUYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔",
+      "authored_description": "玄青色暗纹常服，外罩一件半旧的墨色直裰，雨天便服，腰间一条素色革带",
+      "authored_wardrobe_asset_id": "WARD-HOUYE-E10",
+      "silhouette": null,
+      "outer_layer": "玄青色暗纹常服，外罩一件半旧的墨色直裰，腰间一条素色革带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-HOUYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔"
+     },
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂",
+      "authored_description": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳",
+      "authored_wardrobe_asset_id": "WARD-ASHI-E10",
+      "silhouette": null,
+      "outer_layer": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳，今夜外罩一件半旧的素色软衣",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": "腰间麻绳",
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-ASHI-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-HOUYE",
+    "CHAR-ASHI"
+   ]
+  },
+  {
+   "shot_id": "E10-S01-03",
+   "scene_id": "E10-S01",
+   "duration_seconds": 4.0,
+   "start_seconds": 8.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM",
+   "axis": "院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后",
+   "blocking": "阿拾左手把湿衣角拧成一股，水顺着手腕淌下来。",
+   "entry_state": "动作进行中：她右手正把那盏温茶往桌里侧推",
+   "completion_state": "收在动作中：茶盏推到桌面中央，她的指尖还搭在盏沿上",
+   "angle_id": "ANGLE-AIQIANG-COURT-03",
+   "axis_id": "AXIS-AIQIANG-COURT-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E10-S01-03",
+   "room_id": "ROOM-AIQIANG-COURT",
+   "zone_id": "ZONE-AIQIANG-COURT-3",
+   "global_space_map_id": "GSM-NALU-AIQIANG-COURT",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-AIQIANG-COURT",
+     "subspace": "SUBSPACE-E10-S01-03"
+    },
+    "scene_state": {
+     "time": "入夜",
+     "weather": "晴，无风，天上只剩一线余光",
+     "lighting": "檐下一支蜡烛被风带着跳",
+     "palette": "青灰、灰蓝、深褐与旧木本色",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "矮墙院：檐下一支蜡烛被风带着跳下的细微流动",
+      "first_frame_state": "首帧矮墙院已在檐下一支蜡烛被风带着跳之中",
+      "reaction_progression": "对峙→压制→条件推进时矮墙院的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E10_CAST_PROPS.yaml:LOC-AIQIANG-COURT",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "沈彻",
+      "character_id": "CHAR-HOUYE",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM／MEDIUM，固定机位，过肩沈彻；机位 ANGLE-AIQIANG-COURT-03，轴线 AXIS-AIQIANG-COURT-SOUTH-NORTH，子空间 SUBSPACE-E10-S01-03",
+    "action": {
+     "t0_seconds": 8.0,
+     "t1_seconds": 13.0,
+     "start_state": "动作进行中：她右手正把那盏温茶往桌里侧推",
+     "primary_action": "阿拾左手把湿衣角拧成一股，水顺着手腕淌下来。",
+     "completion_state": "收在动作中：茶盏推到桌面中央，她的指尖还搭在盏沿上",
+     "contact_point": "",
+     "interaction_mode": "NONE",
+     "motion_direction": "沿已声明轴线「院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后」（AXIS-AIQIANG-COURT-SOUTH-NORTH）单一方向由「动作进行中：她右手正把那盏温茶往桌里侧推」到「收在动作中：茶盏推到桌面中央，她的指尖还搭在盏沿上」，不反向复位",
+     "physical_causality": "由阿拾的这一句/这一动作引出",
+     "freeze_or_speed_ramp_forbidden": true,
+     "performance": {
+      "emotion": "狠",
+      "emotion_basis": "scene_type",
+      "source": "writer",
+      "body_action": "阿拾左手把湿衣角拧成一股，水顺着手腕淌下来。",
+      "delivery": "低、沙，起句慢，中间停半拍，后半句更轻，收得干净，抬眼看他，声音很轻",
+      "delivery_en": "She speaks low and husky, starts slowly, pauses briefly in the middle, then grows softer and finishes cleanly with little volume.",
+      "business_en": "Ashi twists the wet corner of her clothing into a strand with her left hand, and water runs down her wrist.",
+      "authored": {
+       "want": "让他自己把来意说清楚",
+       "hide": "她心里已经知道答案，怕说出来就成顶撞",
+       "leak": "抬眼的那一下睫毛抖了",
+       "crack": "说到\"纸\"字时，尾音薄了半分",
+       "visible": "她眼睛只抬了一下，就落回他伸手的那只手上",
+       "end": "立在桌边不动，手搭在茶盏上",
+       "listener": "沈彻那只手往回收了半寸，又伸回去",
+       "voice": "低、沙，起句慢，中间停半拍，后半句更轻，收得干净"
+      },
+      "authored_en": {
+       "want": "She waits for him to make his purpose clear himself.",
+       "hide": "She holds back despite knowing what he wants, wary of openly defying him.",
+       "leak": "Her eyelashes tremble as she looks up.",
+       "crack": "Her breath thins as she holds his gaze.",
+       "visible": "She lifts her eyes only once, then looks back down at his extended hand.",
+       "end": "She stands still beside the table with her hand resting on the teacup."
+      },
+      "arc": {
+       "entry": "听见脚步先放下茶盏",
+       "exit": "站直了看他伸手→听完处置，把要的东西问出口"
+      },
+      "arc_en": {
+       "entry": "She hears footsteps and sets down the teacup first.",
+       "exit": "She straightens and watches him extend his hand, then holds her ground and asks for what she wants."
+      },
+      "timeline": {
+       "schema": "nalu.performance_timeline.v1",
+       "source": "writer",
+       "emotion": "狠",
+       "stage": 0,
+       "curve": "arc_entry",
+       "trigger_word": "纸",
+       "trigger_source": "crack",
+       "disfluency": null,
+       "beats": [
+        {
+         "from": 0.0,
+         "to": 0.6,
+         "kind": "ENTRY",
+         "zh": "听见脚步先放下茶盏",
+         "en": "She hears footsteps and sets down the teacup first."
+        },
+        {
+         "from": 0.6,
+         "to": 0.8,
+         "kind": "CHANGE",
+         "trigger_word": "纸",
+         "trigger_at": 0.6,
+         "zh": "到「纸」时：抬眼的那一下睫毛抖了；说到\"纸\"字时，尾音薄了半分",
+         "en": "Her eyelashes tremble as she looks up.; then Her breath thins as she holds his gaze."
+        },
+        {
+         "from": 0.8,
+         "to": 1.0,
+         "kind": "EXIT",
+         "zh": "收尾定格：立在桌边不动，手搭在茶盏上",
+         "en": "She stands still beside the table with her hand resting on the teacup."
+        }
+       ]
+      }
+     },
+     "listener_reaction_en": "Shen Che draws his extended hand back half an inch, then extends it again.",
+     "listener_reaction_by": [
+      "CHAR-HOUYE"
+     ],
+     "business_en": "Ashi twists the wet corner of her clothing into a strand with her left hand, and water runs down her wrist.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：茶盏推到桌面中央，她的指尖还搭在盏沿上」",
+     "physical_action_design": "「阿拾左手把湿衣角拧成一股，水顺着手腕淌下来。」一次完成并停在「收在动作中：茶盏推到桌面中央，她的指尖还搭在盏沿上」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-ASHI",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-ASHI",
+     "target_entity_id": "CHAR-ASHI",
+     "state_delta_dimensions": [
+      "POSTURE"
+     ],
+     "state_delta_evidence": {
+      "POSTURE": {
+       "entry": "动作进行中：她右手正把那盏温茶往桌里侧推",
+       "exit": "收在动作中：茶盏推到桌面中央，她的指尖还搭在盏沿上"
+      }
+     },
+     "performance_business_en": "Ashi twists the wet corner of her clothing into a strand with her left hand, and water runs down her wrist",
+     "performance_business_family": null
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「阿拾左手把湿衣角拧成一股，水顺着手腕淌下来。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 3,
+     "expression_arc": "动作进行中：她右手正把那盏温茶往桌里侧推→收在动作中：茶盏推到桌面中央，她的指尖还搭在盏沿上",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「阿拾左手把湿衣角拧成一股，水顺着手腕淌下来。」只发生一次可见反应，随后保持「收在动作中：茶盏推到桌面中央，她的指尖还搭在盏沿上」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "阿拾": {
+       "expression_arc": "动作进行中：她右手正把那盏温茶往桌里侧推→收在动作中：茶盏推到桌面中央，她的指尖还搭在盏沿上",
+       "continuous_micro_action": "呼吸连续；阿拾的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「阿拾左手把湿衣角拧成一股，水顺着手腕淌下来。」发生一次可见反应，随后保持「阿拾左手把湿衣角拧成一股，水顺着手腕淌下来。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「阿拾左手把湿衣角拧成一股，水顺着手腕淌下来。」，不复位不重演",
+       "state_authority": "阿拾左手把湿衣角拧成一股，水顺着手腕淌下来。"
+      },
+      "沈彻": {
+       "expression_arc": "动作进行中：她右手正把那盏温茶往桌里侧推→收在动作中：茶盏推到桌面中央，她的指尖还搭在盏沿上",
+       "continuous_micro_action": "呼吸连续；沈彻的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「阿拾左手把湿衣角拧成一股，水顺着手腕淌下来。」发生一次可见反应，随后保持「沈彻在门槛上落着白灰的门与门框内侧的木槽旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「沈彻在门槛上落着白灰的门与门框内侧的木槽旁」，不复位不重演",
+       "state_authority": "沈彻在门槛上落着白灰的门与门框内侧的木槽旁"
+      }
+     }
+    },
+    "dialogue": "阿拾：老爷今夜核的不是账，是这张纸。",
+    "dialogue_delivery": {
+     "pace": "自然克制，按原文停连，不均匀播报",
+     "pause_map": "只在原文逗号、问号、感叹号处短停；句末留半拍给对方反应",
+     "emphasis_words": [
+      "老爷今夜核的不是账"
+     ],
+     "volume_arc": "贴近现场音量起句，重音轻抬，句末收回，不喊叫",
+     "breath_pattern": "开口前一次短吸气，长句在原文停连处补气，不切断词组",
+     "delivery_transition": "由「动作进行中：她右手正把那盏温茶往桌里侧推」的心理起点讲到「收在动作中：茶盏推到桌面中央，她的指尖还搭在盏沿上」的明确落点",
+     "line_count": 1,
+     "character_limit_per_line": 30,
+     "spoken_lengths": [
+      13
+     ],
+     "chinese_characters_per_second": 4.0
+    },
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-AIQIANG-COURT｜北侧纵深（ZONE-AIQIANG-COURT-3 内已声明的固定物）",
+      "中景：阿拾、沈彻执行「阿拾左手把湿衣角拧成一股，水顺着手腕淌下来。」",
+      "背景：LOC-AIQIANG-COURT 的 LOC-AIQIANG-COURT｜北侧纵深 纵深"
+     ],
+     "scale_anchor": "以 LOC-AIQIANG-COURT｜北侧纵深 与人物肩宽保持真实比例；place map GSM-NALU-AIQIANG-COURT 的坐标单位为米",
+     "key_light": "檐下一支蜡烛被风带着跳；冷调自然日光与昏黄无罩敞口油盏的实景光；按各场已有时间与光线描述执行",
+     "atmosphere": "晴，无风，天上只剩一线余光；写实摄影，自然皮肤与布料磨损，冷调日光与昏黄油灯",
+     "environmental_motion": [
+      "天候：晴，无风，天上只剩一线余光（只做连续微动，不做特效）",
+      "光源微动：檐下一支蜡烛被风带着跳",
+      "与现场声一致的可见微动：{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}"
+     ],
+     "material_detail": [
+      "青砖院落",
+      "朱红廊柱",
+      "粗陶盆",
+      "油纸灯笼"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：她右手正把那盏温茶往桌里侧推」；严禁出现 completion_state「收在动作中：茶盏推到桌面中央，她的指尖还搭在盏沿上」",
+     "video_motion_contract": "从「动作进行中：她右手正把那盏温茶往桌里侧推」经「阿拾左手把湿衣角拧成一股，水顺着手腕淌下来。」到「收在动作中：茶盏推到桌面中央，她的指尖还搭在盏沿上」一次完成并保持结果态",
+     "palette": {
+      "dominant": "青灰、灰蓝、深褐与旧木本色",
+      "contrast": "自然写实肤色，不美颜漂白",
+      "accent": "暗红廊柱、藕荷色衣物与蜡白干花"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}",
+     "foley": "仅分镜E10-S01-03适用：仅保留已声明动作实际产生的衣料及道具拟音，不添加人物之间的触碰、撞击或未发生的脚步声",
+     "action_sound": "仅分镜E10-S01-03适用：本拍人物之间未发生接触，不添加人物接触音效；已声明的笔纸等道具接触拟音保留；NO_BGM"
+    },
+    "audio_contract": "SAME_VIDEO_TASK_NATIVE_AUDIO",
+    "negative_prompts": [
+     "现代服装与电器",
+     "玻璃罩煤油灯",
+     "现代标识与印刷文字",
+     "霓虹灯、科幻光效与动漫风格",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "过肩固定：今夜把西跨院这条线收干净，别留在别人手里",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "阿拾在矮墙院门槛上落着白灰的门与门框内侧的木槽旁，沈彻的后脑与肩在前景虚化，檐下一支蜡烛被风带着跳；阿拾视线略偏离镜头，朝沈彻一侧",
+     "end_framing": "阿拾在矮墙院门槛上落着白灰的门与门框内侧的木槽旁，沈彻的后脑与肩在前景虚化，檐下一支蜡烛被风带着跳；阿拾视线略偏离镜头，朝沈彻一侧",
+     "motivation": "固定看清阿拾这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "阿拾",
+     "primary_actor_id": "CHAR-ASHI",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "阿拾",
+     "dialogue_speaker_id": "CHAR-ASHI",
+     "dialogue_listener": "沈彻",
+     "dialogue_listener_id": "CHAR-HOUYE",
+     "lip_owner_id": "CHAR-ASHI",
+     "entity_states": {
+      "CHAR-ASHI": "阿拾左手把湿衣角拧成一股，水顺着手腕淌下来。",
+      "CHAR-HOUYE": "沈彻在门槛上落着白灰的门与门框内侧的木槽旁"
+     },
+     "entity_presence": {
+      "CHAR-ASHI": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-HOUYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E10-S01-03-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E10-S01",
+     "people": {
+      "CHAR-ASHI": {
+       "where": "站在木桌这一侧，手离残签不到一尺",
+       "posture": "standing",
+       "where_en": "Standing on this side of the wooden table, with a hand less than a foot from the broken tally."
+      },
+      "CHAR-HOUYE": {
+       "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+       "posture": "standing",
+       "where_en": "Standing across the wooden table after stepping over the threshold, one hand hanging at his side and the other reaching toward the tabletop."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-9414E340",
+       "name": "茶盏",
+       "what_en": "A coarse earthenware teacup, the tea still warm, with a bead of water clinging to its rim.",
+       "name_en": "coarse earthenware teacup",
+       "start": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       },
+       "end": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       }
+      },
+      {
+       "prop_id": "PROP-CANQIAN",
+       "name": "残签",
+       "what_en": "Half a requisition slip pulled out of the fire, its corner charred black and folded three times over, only half a line of ink, a chest number and a stock-out date left on it",
+       "name_en": "Half a requisition slip pulled out of the fire",
+       "start": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       },
+       "end": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       }
+      },
+      {
+       "prop_id": "PROP-SHICHENZHI",
+       "name": "时辰纸",
+       "what_en": "A neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall, one corner creased by fingers",
+       "name_en": "neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall",
+       "start": {
+        "place": "门槛",
+        "place_en": "At the threshold."
+       },
+       "end": {
+        "place": "门槛",
+        "place_en": "At the threshold."
+       }
+      }
+     ],
+     "held": [],
+     "entry": "她右手正把那盏温茶往桌里侧推",
+     "entry_en": "Her right hand is pushing the cup of warm tea toward the inner side of the table.",
+     "exit": "茶盏推到桌面中央，她的指尖还搭在盏沿上",
+     "exit_en": "The teacup has been pushed to the center of the tabletop, and her fingertips are still resting on its rim.",
+     "answers": "接他要残签",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        },
+        "CHAR-HOUYE": {
+         "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "place": "桌面"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "place": "沈彻.袖中"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        },
+        "CHAR-HOUYE": {
+         "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "place": "桌面"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "place": "沈彻.袖中"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "start_en": [
+       "Ashi is Standing on this side of the wooden table, with a hand less than a foot from the broken tally, head and shoulders turned three-quarter toward Shen Che, eyes on Shen Che, not looking at the camera",
+       "Shen Che is Standing across the wooden table after stepping over the threshold, one hand hanging at his side and the other reaching toward the tabletop, head and shoulders turned three-quarter toward Ashi, eyes on Ashi, not looking at the camera",
+       "the Half a requisition slip pulled out of the fire is On the tabletop",
+       "the length of hemp cord tied in three knots is On the tabletop",
+       "the coarse earthenware teacup is On the tabletop",
+       "the neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall is At the threshold",
+       "the Half of a dark ebony tally is In Shen Che's sleeve",
+       "Qiu Yan's left hand holds the coarse pottery tea tray with a thin slot beneath its base that can slide out a sheet of paper",
+       "Qiu Yan's right hand holds the silver needle wrapped with thread",
+       "the low-walled courtyard gate, being pushed open from outside is open"
+      ],
+      "start_zh": [
+       "阿拾站在木桌这一侧，手离残签不到一尺，侧身朝向沈彻，视线落在沈彻，不看镜头",
+       "沈彻跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面，侧身朝向阿拾，视线落在阿拾，不看镜头",
+       "残签在桌面",
+       "交接绳签在桌面",
+       "茶盏在桌面",
+       "时辰纸在门槛",
+       "对牌在沈彻.袖中",
+       "茶托在秋雁左手里",
+       "针线在秋雁右手里",
+       "矮墙院院门·从外面被推开开着"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the low-walled courtyard gate, being pushed open from outside stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E10-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂",
+      "authored_description": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳",
+      "authored_wardrobe_asset_id": "WARD-ASHI-E10",
+      "silhouette": null,
+      "outer_layer": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳，今夜外罩一件半旧的素色软衣",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": "腰间麻绳",
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-ASHI-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂"
+     },
+     {
+      "character": "沈彻",
+      "character_id": "CHAR-HOUYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔",
+      "authored_description": "玄青色暗纹常服，外罩一件半旧的墨色直裰，雨天便服，腰间一条素色革带",
+      "authored_wardrobe_asset_id": "WARD-HOUYE-E10",
+      "silhouette": null,
+      "outer_layer": "玄青色暗纹常服，外罩一件半旧的墨色直裰，腰间一条素色革带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-HOUYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-ASHI",
+    "CHAR-HOUYE"
+   ]
+  },
+  {
+   "shot_id": "E10-S01-04",
+   "scene_id": "E10-S01",
+   "duration_seconds": 4.0,
+   "start_seconds": 13.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM_CLOSE_UP",
+   "axis": "院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后",
+   "blocking": "沈彻对阿拾说出「账我核完了。残签，你递过来。」",
+   "entry_state": "动作进行中：指节正叩在桌面上",
+   "completion_state": "收在动作中：叩完那只手重新张开伸向她",
+   "angle_id": "ANGLE-AIQIANG-COURT-04",
+   "axis_id": "AXIS-AIQIANG-COURT-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E10-S01-04",
+   "room_id": "ROOM-AIQIANG-COURT",
+   "zone_id": "ZONE-AIQIANG-COURT-1",
+   "global_space_map_id": "GSM-NALU-AIQIANG-COURT",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-AIQIANG-COURT",
+     "subspace": "SUBSPACE-E10-S01-04"
+    },
+    "scene_state": {
+     "time": "入夜",
+     "weather": "晴，无风，天上只剩一线余光",
+     "lighting": "檐下一支蜡烛被风带着跳",
+     "palette": "青灰、灰蓝、深褐与旧木本色",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "矮墙院：檐下一支蜡烛被风带着跳下的细微流动",
+      "first_frame_state": "首帧矮墙院已在檐下一支蜡烛被风带着跳之中",
+      "reaction_progression": "对峙→压制→条件推进时矮墙院的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E10_CAST_PROPS.yaml:LOC-AIQIANG-COURT",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "沈彻",
+      "character_id": "CHAR-HOUYE",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM_CLOSE_UP／MEDIUM_CLOSE_UP，固定机位，过肩阿拾；机位 ANGLE-AIQIANG-COURT-04，轴线 AXIS-AIQIANG-COURT-SOUTH-NORTH，子空间 SUBSPACE-E10-S01-04",
+    "action": {
+     "t0_seconds": 13.0,
+     "t1_seconds": 17.0,
+     "start_state": "动作进行中：指节正叩在桌面上",
+     "primary_action": "沈彻对阿拾说出「账我核完了。残签，你递过来。」",
+     "completion_state": "收在动作中：叩完那只手重新张开伸向她",
+     "contact_point": "",
+     "interaction_mode": "NONE",
+     "motion_direction": "沿已声明轴线「院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后」（AXIS-AIQIANG-COURT-SOUTH-NORTH）单一方向由「动作进行中：指节正叩在桌面上」到「收在动作中：叩完那只手重新张开伸向她」，不反向复位",
+     "physical_causality": "由沈彻的这一句/这一动作引出",
+     "freeze_or_speed_ramp_forbidden": true,
+     "performance": {
+      "emotion": "狠",
+      "emotion_basis": "scene_type",
+      "source": "writer",
+      "body_action": "沈彻手指叩了一下桌面",
+      "delivery": "低沉，起句稳，中间忽然压低，后面那句说得更慢，最后一个字往下一收，手指叩了一下桌面",
+      "delivery_en": "He starts in a steady, deep voice, drops his pitch sharply in the middle, then slows and brings it down at the end.",
+      "authored": {
+       "want": "不接她这句话，把话头压回去",
+       "hide": "他不想在院子里说\"西跨院\"三个字",
+       "leak": "第二遍说那两个字时气息短了些",
+       "crack": "叩桌那一下比话重",
+       "visible": "他手指叩桌，眼睛这才抬起来看她",
+       "end": "手摊开等她递",
+       "listener": "阿拾把手从茶盏上收下来，垂在身侧",
+       "voice": "低沉，起句稳，中间忽然压低，后面那句说得更慢，最后一个字往下一收"
+      },
+      "authored_en": {
+       "want": "He refuses her opening and presses her back toward his demand.",
+       "hide": "He keeps his eyes on her and avoids naming the west side courtyard.",
+       "leak": "His breath grows shorter when he repeats himself.",
+       "crack": "He taps the table harder than before.",
+       "visible": "He taps the table with his finger and only then raises his eyes to look at her.",
+       "end": "He holds out his open hand and waits for her to give it to him."
+      },
+      "arc": {
+       "entry": "进门就伸手，话越说越短",
+       "exit": "被她的平静绊了一下→用院门把话说死"
+      },
+      "arc_en": {
+       "entry": "He reaches out as soon as he enters, then grows tighter and more abrupt.",
+       "exit": "Her stillness makes him hesitate, then he points toward the courtyard gate and holds his ground."
+      },
+      "timeline": {
+       "schema": "nalu.performance_timeline.v1",
+       "source": "writer",
+       "emotion": "狠",
+       "stage": 0,
+       "curve": "carried",
+       "trigger_word": "",
+       "trigger_source": "none",
+       "disfluency": null,
+       "beats": [
+        {
+         "from": 0.0,
+         "to": 0.5,
+         "kind": "ENTRY",
+         "zh": "接上一句的状态：手还伸着，人往前压了半步",
+         "en": "He keeps his hand extended and leans half a step forward."
+        },
+        {
+         "from": 0.5,
+         "to": 0.75,
+         "kind": "CHANGE",
+         "trigger_word": "",
+         "trigger_at": 0.5,
+         "zh": "第二遍说那两个字时气息短了些；叩桌那一下比话重",
+         "en": "His breath grows shorter when he repeats himself.; then He taps the table harder than before."
+        },
+        {
+         "from": 0.75,
+         "to": 1.0,
+         "kind": "EXIT",
+         "zh": "收尾定格：手摊开等她递",
+         "en": "He holds out his open hand and waits for her to give it to him."
+        }
+       ]
+      }
+     },
+     "listener_reaction_en": "Ashi takes her hand off the teacup and lets it hang at her side.",
+     "listener_reaction_by": [
+      "CHAR-ASHI"
+     ],
+     "business_en": "Shen Che says the line to Ashi",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：叩完那只手重新张开伸向她」",
+     "physical_action_design": "「沈彻对阿拾说出「账我核完了。残签，你递过来。」」一次完成并停在「收在动作中：叩完那只手重新张开伸向她」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-HOUYE",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-HOUYE",
+     "target_entity_id": "CHAR-HOUYE",
+     "state_delta_dimensions": [
+      "POSTURE"
+     ],
+     "state_delta_evidence": {
+      "POSTURE": {
+       "entry": "动作进行中：指节正叩在桌面上",
+       "exit": "收在动作中：叩完那只手重新张开伸向她"
+      }
+     },
+     "performance_business_en": "He taps the table with his finger and only then raises his eyes to look at her",
+     "performance_business_family": null
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「沈彻对阿拾说出「账我核完了。残签，你递过来。」」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 3,
+     "expression_arc": "动作进行中：指节正叩在桌面上→收在动作中：叩完那只手重新张开伸向她",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「沈彻对阿拾说出「账我核完了。残签，你递过来。」」只发生一次可见反应，随后保持「收在动作中：叩完那只手重新张开伸向她」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "沈彻": {
+       "expression_arc": "动作进行中：指节正叩在桌面上→收在动作中：叩完那只手重新张开伸向她",
+       "continuous_micro_action": "呼吸连续；沈彻的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「沈彻对阿拾说出「账我核完了。残签，你递过来。」」发生一次可见反应，随后保持「沈彻在墙根一只空水缸旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「沈彻在墙根一只空水缸旁」，不复位不重演",
+       "state_authority": "沈彻在墙根一只空水缸旁"
+      },
+      "阿拾": {
+       "expression_arc": "动作进行中：指节正叩在桌面上→收在动作中：叩完那只手重新张开伸向她",
+       "continuous_micro_action": "呼吸连续；阿拾的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「沈彻对阿拾说出「账我核完了。残签，你递过来。」」发生一次可见反应，随后保持「阿拾把手从茶盏上收下来，垂在身侧。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「阿拾把手从茶盏上收下来，垂在身侧。」，不复位不重演",
+       "state_authority": "阿拾把手从茶盏上收下来，垂在身侧。"
+      }
+     }
+    },
+    "dialogue": "沈彻：账我核完了。残签，你递过来。",
+    "dialogue_delivery": {
+     "pace": "自然克制，按原文停连，不均匀播报",
+     "pause_map": "只在原文逗号、问号、感叹号处短停；句末留半拍给对方反应",
+     "emphasis_words": [
+      "账我核完了"
+     ],
+     "volume_arc": "贴近现场音量起句，重音轻抬，句末收回，不喊叫",
+     "breath_pattern": "开口前一次短吸气，长句在原文停连处补气，不切断词组",
+     "delivery_transition": "由「动作进行中：指节正叩在桌面上」的心理起点讲到「收在动作中：叩完那只手重新张开伸向她」的明确落点",
+     "line_count": 1,
+     "character_limit_per_line": 30,
+     "spoken_lengths": [
+      11
+     ],
+     "chinese_characters_per_second": 4.0
+    },
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-AIQIANG-COURT｜固定参照物（ZONE-AIQIANG-COURT-1 内已声明的固定物）",
+      "中景：沈彻、阿拾执行「沈彻对阿拾说出「账我核完了。残签，你递过来。」」",
+      "背景：LOC-AIQIANG-COURT 的 LOC-AIQIANG-COURT｜南侧进路 纵深"
+     ],
+     "scale_anchor": "以 LOC-AIQIANG-COURT｜固定参照物 与人物肩宽保持真实比例；place map GSM-NALU-AIQIANG-COURT 的坐标单位为米",
+     "key_light": "檐下一支蜡烛被风带着跳；冷调自然日光与昏黄无罩敞口油盏的实景光；按各场已有时间与光线描述执行",
+     "atmosphere": "晴，无风，天上只剩一线余光；写实摄影，自然皮肤与布料磨损，冷调日光与昏黄油灯",
+     "environmental_motion": [
+      "天候：晴，无风，天上只剩一线余光（只做连续微动，不做特效）",
+      "光源微动：檐下一支蜡烛被风带着跳",
+      "与现场声一致的可见微动：{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}"
+     ],
+     "material_detail": [
+      "青砖院落",
+      "朱红廊柱",
+      "粗陶盆",
+      "油纸灯笼"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：指节正叩在桌面上」；严禁出现 completion_state「收在动作中：叩完那只手重新张开伸向她」",
+     "video_motion_contract": "从「动作进行中：指节正叩在桌面上」经「沈彻对阿拾说出「账我核完了。残签，你递过来。」」到「收在动作中：叩完那只手重新张开伸向她」一次完成并保持结果态",
+     "palette": {
+      "dominant": "青灰、灰蓝、深褐与旧木本色",
+      "contrast": "自然写实肤色，不美颜漂白",
+      "accent": "暗红廊柱、藕荷色衣物与蜡白干花"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}",
+     "foley": "仅分镜E10-S01-04适用：仅保留已声明动作实际产生的衣料及道具拟音，不添加人物之间的触碰、撞击或未发生的脚步声",
+     "action_sound": "仅分镜E10-S01-04适用：本拍人物之间未发生接触，不添加人物接触音效；已声明的笔纸等道具接触拟音保留；NO_BGM"
+    },
+    "audio_contract": "SAME_VIDEO_TASK_NATIVE_AUDIO",
+    "negative_prompts": [
+     "现代服装与电器",
+     "玻璃罩煤油灯",
+     "现代标识与印刷文字",
+     "霓虹灯、科幻光效与动漫风格",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM_CLOSE_UP",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "过肩固定：今夜把西跨院这条线收干净，别留在别人手里",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "沈彻在矮墙院墙根一只空水缸旁，阿拾的后脑与肩在前景虚化，檐下一支蜡烛被风带着跳；沈彻视线略偏离镜头，朝阿拾一侧",
+     "end_framing": "沈彻在矮墙院墙根一只空水缸旁，阿拾的后脑与肩在前景虚化，檐下一支蜡烛被风带着跳；沈彻视线略偏离镜头，朝阿拾一侧",
+     "motivation": "固定看清沈彻这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "沈彻",
+     "primary_actor_id": "CHAR-HOUYE",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "沈彻",
+     "dialogue_speaker_id": "CHAR-HOUYE",
+     "dialogue_listener": "阿拾",
+     "dialogue_listener_id": "CHAR-ASHI",
+     "lip_owner_id": "CHAR-HOUYE",
+     "entity_states": {
+      "CHAR-HOUYE": "沈彻在墙根一只空水缸旁",
+      "CHAR-ASHI": "阿拾把手从茶盏上收下来，垂在身侧。"
+     },
+     "entity_presence": {
+      "CHAR-HOUYE": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-ASHI": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E10-S01-04-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E10-S01",
+     "people": {
+      "CHAR-HOUYE": {
+       "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+       "posture": "standing",
+       "where_en": "Standing across the wooden table after stepping over the threshold, one hand hanging at his side and the other reaching toward the tabletop."
+      },
+      "CHAR-ASHI": {
+       "where": "站在木桌这一侧，手离残签不到一尺",
+       "posture": "standing",
+       "where_en": "Standing on this side of the wooden table, with a hand less than a foot from the broken tally."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-CANQIAN",
+       "name": "残签",
+       "what_en": "Half a requisition slip pulled out of the fire, its corner charred black and folded three times over, only half a line of ink, a chest number and a stock-out date left on it",
+       "name_en": "Half a requisition slip pulled out of the fire",
+       "start": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       },
+       "end": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       }
+      },
+      {
+       "prop_id": "PROP-9414E340",
+       "name": "茶盏",
+       "what_en": "A coarse earthenware teacup, the tea still warm, with a bead of water clinging to its rim.",
+       "name_en": "coarse earthenware teacup",
+       "start": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       },
+       "end": {
+        "place": "桌面",
+        "place_en": "On the tabletop."
+       }
+      }
+     ],
+     "held": [],
+     "entry": "指节正叩在桌面上",
+     "entry_en": "His knuckles are tapping on the tabletop.",
+     "exit": "叩完那只手重新张开伸向她",
+     "exit_en": "After tapping, that hand opens again and reaches toward her.",
+     "answers": "接她说他核的不是账",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-HOUYE": {
+         "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        },
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "place": "桌面"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "place": "沈彻.袖中"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-HOUYE": {
+         "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        },
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "place": "桌面"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "place": "沈彻.袖中"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "start_en": [
+       "Shen Che is Standing across the wooden table after stepping over the threshold, one hand hanging at his side and the other reaching toward the tabletop, head and shoulders turned three-quarter toward Ashi, eyes on Ashi, not looking at the camera",
+       "Ashi is Standing on this side of the wooden table, with a hand less than a foot from the broken tally, head and shoulders turned three-quarter toward Shen Che, eyes on Shen Che, not looking at the camera",
+       "the Half a requisition slip pulled out of the fire is On the tabletop",
+       "the length of hemp cord tied in three knots is On the tabletop",
+       "the coarse earthenware teacup is On the tabletop",
+       "the neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall is At the threshold",
+       "the Half of a dark ebony tally is In Shen Che's sleeve",
+       "Qiu Yan's left hand holds the coarse pottery tea tray with a thin slot beneath its base that can slide out a sheet of paper",
+       "Qiu Yan's right hand holds the silver needle wrapped with thread",
+       "the low-walled courtyard gate, being pushed open from outside is open"
+      ],
+      "start_zh": [
+       "沈彻跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面，侧身朝向阿拾，视线落在阿拾，不看镜头",
+       "阿拾站在木桌这一侧，手离残签不到一尺，侧身朝向沈彻，视线落在沈彻，不看镜头",
+       "残签在桌面",
+       "交接绳签在桌面",
+       "茶盏在桌面",
+       "时辰纸在门槛",
+       "对牌在沈彻.袖中",
+       "茶托在秋雁左手里",
+       "针线在秋雁右手里",
+       "矮墙院院门·从外面被推开开着"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the low-walled courtyard gate, being pushed open from outside stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E10-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "沈彻",
+      "character_id": "CHAR-HOUYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔",
+      "authored_description": "玄青色暗纹常服，外罩一件半旧的墨色直裰，雨天便服，腰间一条素色革带",
+      "authored_wardrobe_asset_id": "WARD-HOUYE-E10",
+      "silhouette": null,
+      "outer_layer": "玄青色暗纹常服，外罩一件半旧的墨色直裰，腰间一条素色革带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-HOUYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔"
+     },
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂",
+      "authored_description": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳",
+      "authored_wardrobe_asset_id": "WARD-ASHI-E10",
+      "silhouette": null,
+      "outer_layer": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳，今夜外罩一件半旧的素色软衣",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": "腰间麻绳",
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-ASHI-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-HOUYE",
+    "CHAR-ASHI"
+   ]
+  },
+  {
+   "shot_id": "E10-S01-05",
+   "scene_id": "E10-S01",
+   "duration_seconds": 2.5,
+   "start_seconds": 17.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "CLOSE_UP",
+   "axis": "院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后",
+   "blocking": "阿拾把残签收进袖口，侧身朝屋门让出半步；沈彻伸出的手仍横在她身前。",
+   "entry_state": "动作进行中：阿拾正从桌面拿起残签",
+   "completion_state": "收在动作中：她侧身让向屋门，袖口随着手臂垂下",
+   "angle_id": "ANGLE-AIQIANG-COURT-05",
+   "axis_id": "AXIS-AIQIANG-COURT-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E10-S01-05",
+   "room_id": "ROOM-AIQIANG-COURT",
+   "zone_id": "ZONE-AIQIANG-COURT-2",
+   "global_space_map_id": "GSM-NALU-AIQIANG-COURT",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-AIQIANG-COURT",
+     "subspace": "SUBSPACE-E10-S01-05"
+    },
+    "scene_state": {
+     "time": "入夜",
+     "weather": "晴，无风，天上只剩一线余光",
+     "lighting": "檐下一支蜡烛被风带着跳",
+     "palette": "青灰、灰蓝、深褐与旧木本色",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "矮墙院：檐下一支蜡烛被风带着跳下的细微流动",
+      "first_frame_state": "首帧矮墙院已在檐下一支蜡烛被风带着跳之中",
+      "reaction_progression": "对峙→压制→条件推进时矮墙院的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E10_CAST_PROPS.yaml:LOC-AIQIANG-COURT",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "沈彻",
+      "character_id": "CHAR-HOUYE",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "CLOSE_UP／CLOSE_UP，固定机位；机位 ANGLE-AIQIANG-COURT-05，轴线 AXIS-AIQIANG-COURT-SOUTH-NORTH，子空间 SUBSPACE-E10-S01-05",
+    "action": {
+     "t0_seconds": 17.0,
+     "t1_seconds": 19.0,
+     "start_state": "动作进行中：阿拾正从桌面拿起残签",
+     "primary_action": "阿拾把残签收进袖口，侧身朝屋门让出半步；沈彻伸出的手仍横在她身前。",
+     "completion_state": "收在动作中：她侧身让向屋门，袖口随着手臂垂下",
+     "contact_point": "",
+     "interaction_mode": "NONE",
+     "motion_direction": "沿已声明轴线「院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后」（AXIS-AIQIANG-COURT-SOUTH-NORTH）单一方向由「动作进行中：阿拾正从桌面拿起残签」到「收在动作中：她侧身让向屋门，袖口随着手臂垂下」，不反向复位",
+     "physical_causality": "由阿拾的这一句/这一动作引出",
+     "freeze_or_speed_ramp_forbidden": true,
+     "action_beat": {
+      "index": 1,
+      "of": 1,
+      "seconds": 2.5,
+      "source": "writer",
+      "line_no": 31
+     },
+     "business_en": "Ashi tucks the torn slip into her sleeve and turns sideways to make half a step of room toward the room door, while Shen Che's outstretched hand remains across her path.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：她侧身让向屋门，袖口随着手臂垂下」",
+     "physical_action_design": "「阿拾把残签收进袖口，侧身朝屋门让出半步；沈彻伸出的手仍横在她身前。」一次完成并停在「收在动作中：她侧身让向屋门，袖口随着手臂垂下」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-ASHI",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-ASHI",
+     "target_entity_id": "CHAR-ASHI",
+     "state_delta_dimensions": [
+      "POSITION"
+     ],
+     "state_delta_evidence": {
+      "POSITION": {
+       "entry": "动作进行中：阿拾正从桌面拿起残签",
+       "exit": "收在动作中：她侧身让向屋门，袖口随着手臂垂下"
+      }
+     }
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「阿拾把残签收进袖口，侧身朝屋门让出半步；沈彻伸出的手仍横在她身前。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 2,
+     "expression_arc": "动作进行中：阿拾正从桌面拿起残签→收在动作中：她侧身让向屋门，袖口随着手臂垂下",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「阿拾把残签收进袖口，侧身朝屋门让出半步；沈彻伸出的手仍横在她身前。」只发生一次可见反应，随后保持「收在动作中：她侧身让向屋门，袖口随着手臂垂下」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "阿拾": {
+       "expression_arc": "动作进行中：阿拾正从桌面拿起残签→收在动作中：她侧身让向屋门，袖口随着手臂垂下",
+       "continuous_micro_action": "呼吸连续；阿拾的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「阿拾把残签收进袖口，侧身朝屋门让出半步；沈彻伸出的手仍横在她身前。」发生一次可见反应，随后保持「阿拾把残签收进袖口，侧身朝屋门让出半步；沈彻伸出的手仍横在她身前。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「阿拾把残签收进袖口，侧身朝屋门让出半步；沈彻伸出的手仍横在她身前。」，不复位不重演",
+       "state_authority": "阿拾把残签收进袖口，侧身朝屋门让出半步；沈彻伸出的手仍横在她身前。"
+      },
+      "沈彻": {
+       "expression_arc": "动作进行中：阿拾正从桌面拿起残签→收在动作中：她侧身让向屋门，袖口随着手臂垂下",
+       "continuous_micro_action": "呼吸连续；沈彻的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「阿拾把残签收进袖口，侧身朝屋门让出半步；沈彻伸出的手仍横在她身前。」发生一次可见反应，随后保持「沈彻在齐胸高的斑驳矮墙旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「沈彻在齐胸高的斑驳矮墙旁」，不复位不重演",
+       "state_authority": "沈彻在齐胸高的斑驳矮墙旁"
+      }
+     }
+    },
+    "dialogue": "",
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-AIQIANG-COURT｜中心（ZONE-AIQIANG-COURT-2 内已声明的固定物）",
+      "中景：阿拾、沈彻执行「阿拾把残签收进袖口，侧身朝屋门让出半步；沈彻伸出的手仍横在她身前。」",
+      "背景：LOC-AIQIANG-COURT 的 LOC-AIQIANG-COURT｜中心 纵深"
+     ],
+     "scale_anchor": "以 LOC-AIQIANG-COURT｜中心 与人物肩宽保持真实比例；place map GSM-NALU-AIQIANG-COURT 的坐标单位为米",
+     "key_light": "檐下一支蜡烛被风带着跳；冷调自然日光与昏黄无罩敞口油盏的实景光；按各场已有时间与光线描述执行",
+     "atmosphere": "晴，无风，天上只剩一线余光；写实摄影，自然皮肤与布料磨损，冷调日光与昏黄油灯",
+     "environmental_motion": [
+      "天候：晴，无风，天上只剩一线余光（只做连续微动，不做特效）",
+      "光源微动：檐下一支蜡烛被风带着跳",
+      "与现场声一致的可见微动：{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}"
+     ],
+     "material_detail": [
+      "青砖院落",
+      "朱红廊柱",
+      "粗陶盆",
+      "油纸灯笼"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：阿拾正从桌面拿起残签」；严禁出现 completion_state「收在动作中：她侧身让向屋门，袖口随着手臂垂下」",
+     "video_motion_contract": "从「动作进行中：阿拾正从桌面拿起残签」经「阿拾把残签收进袖口，侧身朝屋门让出半步；沈彻伸出的手仍横在她身前。」到「收在动作中：她侧身让向屋门，袖口随着手臂垂下」一次完成并保持结果态",
+     "palette": {
+      "dominant": "青灰、灰蓝、深褐与旧木本色",
+      "contrast": "自然写实肤色，不美颜漂白",
+      "accent": "暗红廊柱、藕荷色衣物与蜡白干花"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}",
+     "foley": "仅分镜E10-S01-05适用：仅保留已声明动作实际产生的衣料及道具拟音，不添加人物之间的触碰、撞击或未发生的脚步声",
+     "action_sound": "仅分镜E10-S01-05适用：本拍人物之间未发生接触，不添加人物接触音效；已声明的笔纸等道具接触拟音保留；NO_BGM"
+    },
+    "audio_contract": "DIEGETIC_OR_SILENT_NO_TTS",
+    "negative_prompts": [
+     "现代服装与电器",
+     "玻璃罩煤油灯",
+     "现代标识与印刷文字",
+     "霓虹灯、科幻光效与动漫风格",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "CLOSE_UP",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "单人固定：今夜把西跨院这条线收干净，别留在别人手里",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "阿拾、沈彻在矮墙院齐胸高的斑驳矮墙旁，檐下一支蜡烛被风带着跳",
+     "end_framing": "阿拾、沈彻在矮墙院齐胸高的斑驳矮墙旁，檐下一支蜡烛被风带着跳",
+     "motivation": "固定看清阿拾这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "阿拾",
+     "primary_actor_id": "CHAR-ASHI",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "",
+     "dialogue_speaker_id": "",
+     "dialogue_listener": "",
+     "dialogue_listener_id": "",
+     "lip_owner_id": "",
+     "entity_states": {
+      "CHAR-ASHI": "阿拾把残签收进袖口，侧身朝屋门让出半步；沈彻伸出的手仍横在她身前。",
+      "CHAR-HOUYE": "沈彻在齐胸高的斑驳矮墙旁"
+     },
+     "entity_presence": {
+      "CHAR-ASHI": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-HOUYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E10-S01-05-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E10-S01",
+     "people": {
+      "CHAR-ASHI": {
+       "where": "站在木桌这一侧，手离残签不到一尺",
+       "posture": "standing",
+       "where_en": "Standing on this side of the wooden table, with a hand less than a foot from the broken tally."
+      },
+      "CHAR-HOUYE": {
+       "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+       "posture": "standing",
+       "where_en": "Standing across the wooden table after stepping over the threshold, one hand hanging at his side and the other reaching toward the tabletop."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-CANQIAN",
+       "name": "残签",
+       "what_en": "Half a requisition slip pulled out of the fire, its corner charred black and folded three times over, only half a line of ink, a chest number and a stock-out date left on it",
+       "name_en": "Half a requisition slip pulled out of the fire",
+       "start": {
+        "holder": "CHAR-ASHI"
+       },
+       "end": {
+        "place": "阿拾.袖口",
+        "place_en": "At Ashi's sleeve opening."
+       }
+      }
+     ],
+     "held": [],
+     "entry": "阿拾正从桌面拿起残签",
+     "entry_en": "Ashi is picking up the torn slip from the tabletop.",
+     "exit": "她侧身让向屋门，袖口随着手臂垂下",
+     "exit_en": "She is turning sideways toward the room door, her sleeve falling with her arm.",
+     "answers": "接他第二次要残签",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        },
+        "CHAR-HOUYE": {
+         "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "holder": "CHAR-ASHI"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "place": "沈彻.袖中"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        },
+        "CHAR-HOUYE": {
+         "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "place": "阿拾.袖口"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "place": "沈彻.袖中"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "start_en": [
+       "Ashi is Standing on this side of the wooden table, with a hand less than a foot from the broken tally, head and shoulders turned three-quarter toward Shen Che, eyes on Shen Che, not looking at the camera",
+       "Shen Che is Standing across the wooden table after stepping over the threshold, one hand hanging at his side and the other reaching toward the tabletop, head and shoulders turned three-quarter toward Ashi, eyes on Ashi, not looking at the camera",
+       "Ashi's hand holds the Half a requisition slip pulled out of the fire",
+       "the length of hemp cord tied in three knots is On the tabletop",
+       "the coarse earthenware teacup is On the tabletop",
+       "the neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall is At the threshold",
+       "the Half of a dark ebony tally is In Shen Che's sleeve",
+       "Qiu Yan's left hand holds the coarse pottery tea tray with a thin slot beneath its base that can slide out a sheet of paper",
+       "Qiu Yan's right hand holds the silver needle wrapped with thread",
+       "the low-walled courtyard gate, being pushed open from outside is open"
+      ],
+      "start_zh": [
+       "阿拾站在木桌这一侧，手离残签不到一尺，侧身朝向沈彻，视线落在沈彻，不看镜头",
+       "沈彻跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面，侧身朝向阿拾，视线落在阿拾，不看镜头",
+       "残签在阿拾手里",
+       "交接绳签在桌面",
+       "茶盏在桌面",
+       "时辰纸在门槛",
+       "对牌在沈彻.袖中",
+       "茶托在秋雁左手里",
+       "针线在秋雁右手里",
+       "矮墙院院门·从外面被推开开着"
+      ],
+      "end_changes_en": [
+       "the Half a requisition slip pulled out of the fire ends at Ashi's sleeve opening"
+      ],
+      "holds_en": [
+       "the low-walled courtyard gate, being pushed open from outside stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   },
+   "director_short_unit": {
+    "seconds": 2.0,
+    "rule": "H3 floor <= 2 s: dedicated reaction / insert units run 1.5-2.5 s"
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E10-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂",
+      "authored_description": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳",
+      "authored_wardrobe_asset_id": "WARD-ASHI-E10",
+      "silhouette": null,
+      "outer_layer": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳，今夜外罩一件半旧的素色软衣",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": "腰间麻绳",
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-ASHI-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂"
+     },
+     {
+      "character": "沈彻",
+      "character_id": "CHAR-HOUYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔",
+      "authored_description": "玄青色暗纹常服，外罩一件半旧的墨色直裰，雨天便服，腰间一条素色革带",
+      "authored_wardrobe_asset_id": "WARD-HOUYE-E10",
+      "silhouette": null,
+      "outer_layer": "玄青色暗纹常服，外罩一件半旧的墨色直裰，腰间一条素色革带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-HOUYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-ASHI",
+    "CHAR-HOUYE"
+   ]
+  },
+  {
+   "shot_id": "E10-S01-06",
+   "scene_id": "E10-S01",
+   "duration_seconds": 4.5,
+   "start_seconds": 19.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM_CLOSE_UP",
+   "axis": "院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后",
+   "blocking": "沈彻对阿拾说出「这院子的门往后归她开。你只管抄账。」",
+   "entry_state": "动作进行中：他的手正从袖口里把对牌抽出来",
+   "completion_state": "收在动作中：对牌已经进了他的手心，拇指扣在断口上",
+   "angle_id": "ANGLE-AIQIANG-COURT-06",
+   "axis_id": "AXIS-AIQIANG-COURT-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E10-S01-06",
+   "room_id": "ROOM-AIQIANG-COURT",
+   "zone_id": "ZONE-AIQIANG-COURT-3",
+   "global_space_map_id": "GSM-NALU-AIQIANG-COURT",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-AIQIANG-COURT",
+     "subspace": "SUBSPACE-E10-S01-06"
+    },
+    "scene_state": {
+     "time": "入夜",
+     "weather": "晴，无风，天上只剩一线余光",
+     "lighting": "檐下一支蜡烛被风带着跳",
+     "palette": "青灰、灰蓝、深褐与旧木本色",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "矮墙院：檐下一支蜡烛被风带着跳下的细微流动",
+      "first_frame_state": "首帧矮墙院已在檐下一支蜡烛被风带着跳之中",
+      "reaction_progression": "对峙→压制→条件推进时矮墙院的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E10_CAST_PROPS.yaml:LOC-AIQIANG-COURT",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "沈彻",
+      "character_id": "CHAR-HOUYE",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM_CLOSE_UP／缓慢推近约10%（动机：本场最难的一句）；机位 ANGLE-AIQIANG-COURT-06，轴线 AXIS-AIQIANG-COURT-SOUTH-NORTH，子空间 SUBSPACE-E10-S01-06",
+    "action": {
+     "t0_seconds": 19.0,
+     "t1_seconds": 24.0,
+     "start_state": "动作进行中：他的手正从袖口里把对牌抽出来",
+     "primary_action": "沈彻对阿拾说出「这院子的门往后归她开。你只管抄账。」",
+     "completion_state": "收在动作中：对牌已经进了他的手心，拇指扣在断口上",
+     "contact_point": "",
+     "interaction_mode": "NONE",
+     "motion_direction": "沿已声明轴线「院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后」（AXIS-AIQIANG-COURT-SOUTH-NORTH）单一方向由「动作进行中：他的手正从袖口里把对牌抽出来」到「收在动作中：对牌已经进了他的手心，拇指扣在断口上」，不反向复位",
+     "physical_causality": "由沈彻的这一句/这一动作引出",
+     "freeze_or_speed_ramp_forbidden": true,
+     "performance": {
+      "emotion": "狠",
+      "emotion_basis": "scene_type",
+      "source": "writer",
+      "body_action": "沈彻说「这院子的门往后归她开」时身体前倾半步、视线压住阿拾",
+      "delivery": "低沉，一句说完先停一下，中段那个名字轻得像随口，最后一句恢复原来的音量，尾音平着落地",
+      "delivery_en": "The voice starts low and steady, pauses briefly, turns light in the middle, then returns to its original volume and ends flat.",
+      "authored": {
+       "want": "让她知道这院子谁说了算",
+       "hide": "他不说\"留不留你\"，只说门",
+       "leak": "抽出对牌时有一声极轻的木头相碰",
+       "crack": "说到\"归她开\"时，话像已经办完了",
+       "visible": "他把对牌在掌里转了半圈，扣进袖中",
+       "end": "手垂回身侧，人往后靠向桌沿",
+       "listener": "阿拾的眼睛跟着那块木头进袖，没有动",
+       "voice": "低沉，一句说完先停一下，中段那个名字轻得像随口，最后一句恢复原来的音量，尾音平着落地"
+      },
+      "authored_en": {
+       "want": "He holds her gaze and asserts his control over the courtyard.",
+       "hide": "He points toward the gate rather than toward her.",
+       "leak": "As he pulls out the matching tokens, they make a very faint wooden click against each other.",
+       "crack": "He holds himself as though the matter is already settled.",
+       "visible": "He turns the matching token half a circle in his palm and tucks it into his sleeve.",
+       "end": "He lowers his hand to his side and leans back toward the table’s edge."
+      },
+      "arc": {
+       "entry": "进门就伸手，话越说越短",
+       "exit": "被她的平静绊了一下→用院门把话说死"
+      },
+      "arc_en": {
+       "entry": "He reaches out as soon as he enters, then grows tighter and more abrupt.",
+       "exit": "Her stillness makes him hesitate, then he points toward the courtyard gate and holds his ground."
+      },
+      "timeline": {
+       "schema": "nalu.performance_timeline.v1",
+       "source": "writer",
+       "emotion": "狠",
+       "stage": 0,
+       "curve": "carried",
+       "trigger_word": "归她开",
+       "trigger_source": "crack",
+       "disfluency": null,
+       "beats": [
+        {
+         "from": 0.0,
+         "to": 0.47,
+         "kind": "ENTRY",
+         "zh": "接上一句的状态：手摊开等她递",
+         "en": "He holds out his open hand and waits for her to give it to him."
+        },
+        {
+         "from": 0.47,
+         "to": 0.75,
+         "kind": "CHANGE",
+         "trigger_word": "归她开",
+         "trigger_at": 0.47,
+         "zh": "到「归她开」时：抽出对牌时有一声极轻的木头相碰；说到\"归她开\"时，话像已经办完了",
+         "en": "As he pulls out the matching tokens, they make a very faint wooden click against each other.; then He holds himself as though the matter is already settled."
+        },
+        {
+         "from": 0.75,
+         "to": 1.0,
+         "kind": "EXIT",
+         "zh": "收尾定格：手垂回身侧，人往后靠向桌沿",
+         "en": "He lowers his hand to his side and leans back toward the table’s edge."
+        }
+       ]
+      }
+     },
+     "listener_reaction_en": "Ashi’s eyes follow the wooden token into his sleeve, but she does not move.",
+     "listener_reaction_by": [
+      "CHAR-ASHI"
+     ],
+     "business_en": "Shen Che says the line to Ashi",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：对牌已经进了他的手心，拇指扣在断口上」",
+     "physical_action_design": "「沈彻对阿拾说出「这院子的门往后归她开。你只管抄账。」」一次完成并停在「收在动作中：对牌已经进了他的手心，拇指扣在断口上」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-HOUYE",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-HOUYE",
+     "target_entity_id": "CHAR-HOUYE",
+     "state_delta_dimensions": [
+      "POSTURE"
+     ],
+     "state_delta_evidence": {
+      "POSTURE": {
+       "entry": "动作进行中：他的手正从袖口里把对牌抽出来",
+       "exit": "收在动作中：对牌已经进了他的手心，拇指扣在断口上"
+      }
+     },
+     "performance_business_en": "He turns the matching token half a circle in his palm and tucks it into his sleeve",
+     "performance_business_family": "cuff"
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「沈彻对阿拾说出「这院子的门往后归她开。你只管抄账。」」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 3,
+     "expression_arc": "动作进行中：他的手正从袖口里把对牌抽出来→收在动作中：对牌已经进了他的手心，拇指扣在断口上",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「沈彻对阿拾说出「这院子的门往后归她开。你只管抄账。」」只发生一次可见反应，随后保持「收在动作中：对牌已经进了他的手心，拇指扣在断口上」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "沈彻": {
+       "expression_arc": "动作进行中：他的手正从袖口里把对牌抽出来→收在动作中：对牌已经进了他的手心，拇指扣在断口上",
+       "continuous_micro_action": "呼吸连续；沈彻的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「沈彻对阿拾说出「这院子的门往后归她开。你只管抄账。」」发生一次可见反应，随后保持「沈彻在一张掉了漆的木桌旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「沈彻在一张掉了漆的木桌旁」，不复位不重演",
+       "state_authority": "沈彻在一张掉了漆的木桌旁"
+      },
+      "阿拾": {
+       "expression_arc": "动作进行中：他的手正从袖口里把对牌抽出来→收在动作中：对牌已经进了他的手心，拇指扣在断口上",
+       "continuous_micro_action": "呼吸连续；阿拾的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「沈彻对阿拾说出「这院子的门往后归她开。你只管抄账。」」发生一次可见反应，随后保持「阿拾的眼睛跟着那块木头进袖，没有动。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「阿拾的眼睛跟着那块木头进袖，没有动。」，不复位不重演",
+       "state_authority": "阿拾的眼睛跟着那块木头进袖，没有动。"
+      }
+     }
+    },
+    "dialogue": "沈彻：这院子的门往后归她开。你只管抄账。",
+    "dialogue_delivery": {
+     "pace": "自然克制，按原文停连，不均匀播报",
+     "pause_map": "只在原文逗号、问号、感叹号处短停；句末留半拍给对方反应",
+     "emphasis_words": [
+      "这院子的门往后归她开"
+     ],
+     "volume_arc": "贴近现场音量起句，重音轻抬，句末收回，不喊叫",
+     "breath_pattern": "开口前一次短吸气，长句在原文停连处补气，不切断词组",
+     "delivery_transition": "由「动作进行中：他的手正从袖口里把对牌抽出来」的心理起点讲到「收在动作中：对牌已经进了他的手心，拇指扣在断口上」的明确落点",
+     "line_count": 1,
+     "character_limit_per_line": 30,
+     "spoken_lengths": [
+      15
+     ],
+     "chinese_characters_per_second": 4.0
+    },
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-AIQIANG-COURT｜北侧纵深（ZONE-AIQIANG-COURT-3 内已声明的固定物）",
+      "中景：沈彻、阿拾执行「沈彻对阿拾说出「这院子的门往后归她开。你只管抄账。」」",
+      "背景：LOC-AIQIANG-COURT 的 LOC-AIQIANG-COURT｜北侧纵深 纵深"
+     ],
+     "scale_anchor": "以 LOC-AIQIANG-COURT｜北侧纵深 与人物肩宽保持真实比例；place map GSM-NALU-AIQIANG-COURT 的坐标单位为米",
+     "key_light": "檐下一支蜡烛被风带着跳；冷调自然日光与昏黄无罩敞口油盏的实景光；按各场已有时间与光线描述执行",
+     "atmosphere": "晴，无风，天上只剩一线余光；写实摄影，自然皮肤与布料磨损，冷调日光与昏黄油灯",
+     "environmental_motion": [
+      "天候：晴，无风，天上只剩一线余光（只做连续微动，不做特效）",
+      "光源微动：檐下一支蜡烛被风带着跳",
+      "与现场声一致的可见微动：{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}"
+     ],
+     "material_detail": [
+      "青砖院落",
+      "朱红廊柱",
+      "粗陶盆",
+      "油纸灯笼"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：他的手正从袖口里把对牌抽出来」；严禁出现 completion_state「收在动作中：对牌已经进了他的手心，拇指扣在断口上」",
+     "video_motion_contract": "从「动作进行中：他的手正从袖口里把对牌抽出来」经「沈彻对阿拾说出「这院子的门往后归她开。你只管抄账。」」到「收在动作中：对牌已经进了他的手心，拇指扣在断口上」一次完成并保持结果态",
+     "palette": {
+      "dominant": "青灰、灰蓝、深褐与旧木本色",
+      "contrast": "自然写实肤色，不美颜漂白",
+      "accent": "暗红廊柱、藕荷色衣物与蜡白干花"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}",
+     "foley": "仅分镜E10-S01-06适用：仅保留已声明动作实际产生的衣料及道具拟音，不添加人物之间的触碰、撞击或未发生的脚步声",
+     "action_sound": "仅分镜E10-S01-06适用：本拍人物之间未发生接触，不添加人物接触音效；已声明的笔纸等道具接触拟音保留；NO_BGM"
+    },
+    "audio_contract": "SAME_VIDEO_TASK_NATIVE_AUDIO",
+    "negative_prompts": [
+     "现代服装与电器",
+     "玻璃罩煤油灯",
+     "现代标识与印刷文字",
+     "霓虹灯、科幻光效与动漫风格",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM_CLOSE_UP",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "DOLLY",
+     "motion_direction": "PUSH_IN",
+     "lens_intent": "过肩固定：今夜把西跨院这条线收干净，别留在别人手里",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "沈彻在矮墙院一张掉了漆的木桌旁，阿拾的后脑与肩在前景虚化，檐下一支蜡烛被风带着跳；沈彻视线略偏离镜头，朝阿拾一侧",
+     "end_framing": "沈彻在矮墙院一张掉了漆的木桌旁，阿拾的后脑与肩在前景虚化，檐下一支蜡烛被风带着跳；沈彻视线略偏离镜头，朝阿拾一侧 The slow push-in ends about 10 % closer.",
+     "motivation": "动机：本场最难的一句 -- slow push-in, about 10 % closer over the shot",
+     "bili_slow_push_in": true,
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "沈彻",
+     "primary_actor_id": "CHAR-HOUYE",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "沈彻",
+     "dialogue_speaker_id": "CHAR-HOUYE",
+     "dialogue_listener": "阿拾",
+     "dialogue_listener_id": "CHAR-ASHI",
+     "lip_owner_id": "CHAR-HOUYE",
+     "entity_states": {
+      "CHAR-HOUYE": "沈彻在一张掉了漆的木桌旁",
+      "CHAR-ASHI": "阿拾的眼睛跟着那块木头进袖，没有动。"
+     },
+     "entity_presence": {
+      "CHAR-HOUYE": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-ASHI": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E10-S01-06-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E10-S01",
+     "people": {
+      "CHAR-HOUYE": {
+       "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+       "posture": "standing",
+       "where_en": "Standing across the wooden table after stepping over the threshold, one hand hanging at his side and the other reaching toward the tabletop."
+      },
+      "CHAR-ASHI": {
+       "where": "站在木桌这一侧，手离残签不到一尺",
+       "posture": "standing",
+       "where_en": "Standing on this side of the wooden table, with a hand less than a foot from the broken tally."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-DUIPAI",
+       "name": "对牌",
+       "what_en": "Half of a dark ebony tally, its broken edge worn shiny, the character for marquis carved on the face and a scorch mark on the back",
+       "name_en": "Half of a dark ebony tally",
+       "start": {
+        "place": "沈彻.袖中",
+        "place_en": "In Shen Che's sleeve."
+       },
+       "end": {
+        "holder": "CHAR-HOUYE",
+        "hand": "right"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "他的手正从袖口里把对牌抽出来",
+     "entry_en": "His hand is drawing the tally token out of his sleeve.",
+     "exit": "对牌已经进了他的手心，拇指扣在断口上",
+     "exit_en": "The tally token is now in his palm, his thumb hooked over the broken edge.",
+     "answers": "接她侧身让向屋门",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-HOUYE": {
+         "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        },
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "place": "阿拾.袖口"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "place": "沈彻.袖中"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-HOUYE": {
+         "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        },
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "place": "阿拾.袖口"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "holder": "CHAR-HOUYE",
+         "hand": "right"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "沈彻.袖中"
+       ],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "start_en": [
+       "Shen Che is Standing across the wooden table after stepping over the threshold, one hand hanging at his side and the other reaching toward the tabletop, head and shoulders turned three-quarter toward Ashi, eyes on Ashi, not looking at the camera",
+       "Ashi is Standing on this side of the wooden table, with a hand less than a foot from the broken tally, head and shoulders turned three-quarter toward Shen Che, eyes on Shen Che, not looking at the camera",
+       "the Half a requisition slip pulled out of the fire is At Ashi's sleeve opening",
+       "the length of hemp cord tied in three knots is On the tabletop",
+       "the coarse earthenware teacup is On the tabletop",
+       "the neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall is At the threshold",
+       "the Half of a dark ebony tally is In Shen Che's sleeve",
+       "Qiu Yan's left hand holds the coarse pottery tea tray with a thin slot beneath its base that can slide out a sheet of paper",
+       "Qiu Yan's right hand holds the silver needle wrapped with thread",
+       "the low-walled courtyard gate, being pushed open from outside is open"
+      ],
+      "start_zh": [
+       "沈彻跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面，侧身朝向阿拾，视线落在阿拾，不看镜头",
+       "阿拾站在木桌这一侧，手离残签不到一尺，侧身朝向沈彻，视线落在沈彻，不看镜头",
+       "残签在阿拾.袖口",
+       "交接绳签在桌面",
+       "茶盏在桌面",
+       "时辰纸在门槛",
+       "对牌在沈彻.袖中",
+       "茶托在秋雁左手里",
+       "针线在秋雁右手里",
+       "矮墙院院门·从外面被推开开着"
+      ],
+      "end_changes_en": [
+       "the Half of a dark ebony tally ends in Shen Che's right hand"
+      ],
+      "holds_en": [
+       "the low-walled courtyard gate, being pushed open from outside stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "PREVIOUS_TAIL",
+     "start_frame_tail_of": "E10-S01-04"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E10-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "沈彻",
+      "character_id": "CHAR-HOUYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔",
+      "authored_description": "玄青色暗纹常服，外罩一件半旧的墨色直裰，雨天便服，腰间一条素色革带",
+      "authored_wardrobe_asset_id": "WARD-HOUYE-E10",
+      "silhouette": null,
+      "outer_layer": "玄青色暗纹常服，外罩一件半旧的墨色直裰，腰间一条素色革带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-HOUYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔"
+     },
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂",
+      "authored_description": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳",
+      "authored_wardrobe_asset_id": "WARD-ASHI-E10",
+      "silhouette": null,
+      "outer_layer": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳，今夜外罩一件半旧的素色软衣",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": "腰间麻绳",
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-ASHI-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-HOUYE",
+    "CHAR-ASHI"
+   ]
+  },
+  {
+   "shot_id": "E10-S01-07",
+   "scene_id": "E10-S01",
+   "duration_seconds": 3.5,
+   "start_seconds": 24.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM",
+   "axis": "院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后",
+   "blocking": "秋雁说话前先把手里的针线往怀里一收。",
+   "entry_state": "动作进行中：她收好针线，右手正移向门板",
+   "completion_state": "收在动作中：门板合拢，木闩正被她往里推",
+   "angle_id": "ANGLE-AIQIANG-COURT-07",
+   "axis_id": "AXIS-AIQIANG-COURT-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E10-S01-07",
+   "room_id": "ROOM-AIQIANG-COURT",
+   "zone_id": "ZONE-AIQIANG-COURT-1",
+   "global_space_map_id": "GSM-NALU-AIQIANG-COURT",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-AIQIANG-COURT",
+     "subspace": "SUBSPACE-E10-S01-07"
+    },
+    "scene_state": {
+     "time": "入夜",
+     "weather": "晴，无风，天上只剩一线余光",
+     "lighting": "檐下一支蜡烛被风带着跳",
+     "palette": "青灰、灰蓝、深褐与旧木本色",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "矮墙院：檐下一支蜡烛被风带着跳下的细微流动",
+      "first_frame_state": "首帧矮墙院已在檐下一支蜡烛被风带着跳之中",
+      "reaction_progression": "对峙→压制→条件推进时矮墙院的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E10_CAST_PROPS.yaml:LOC-AIQIANG-COURT",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "秋雁",
+      "character_id": "CHAR-QIUYAN",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM／MEDIUM，固定机位，过肩阿拾；机位 ANGLE-AIQIANG-COURT-07，轴线 AXIS-AIQIANG-COURT-SOUTH-NORTH，子空间 SUBSPACE-E10-S01-07",
+    "action": {
+     "t0_seconds": 24.0,
+     "t1_seconds": 28.0,
+     "start_state": "动作进行中：她收好针线，右手正移向门板",
+     "primary_action": "秋雁说话前先把手里的针线往怀里一收。",
+     "completion_state": "收在动作中：门板合拢，木闩正被她往里推",
+     "contact_point": "",
+     "interaction_mode": "NONE",
+     "motion_direction": "沿已声明轴线「院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后」（AXIS-AIQIANG-COURT-SOUTH-NORTH）单一方向由「动作进行中：她收好针线，右手正移向门板」到「收在动作中：门板合拢，木闩正被她往里推」，不反向复位",
+     "physical_causality": "由秋雁的这一句/这一动作引出",
+     "freeze_or_speed_ramp_forbidden": true,
+     "performance": {
+      "emotion": "狠",
+      "emotion_basis": "scene_type",
+      "source": "writer",
+      "body_action": "秋雁说话前先把手里的针线往怀里一收。",
+      "delivery": "亮脆，起句带笑、尾音上挑，后半句忽然收平，那点笑没了，应声退到门边，笑着",
+      "delivery_en": "She starts in a bright, crisp voice with a smile and rising pitch, then flattens her tone and loses the smile toward the end.",
+      "business_en": "Before speaking, Qiu Yan draws the needle and thread in her hand toward her chest.",
+      "authored": {
+       "want": "把门关给他看，也关给她看",
+       "hide": "她怕屋里这两个人说的话她听不见",
+       "leak": "推木闩的手用了两下才推到底",
+       "crack": "笑到最后半句断了",
+       "visible": "她笑着关门，眼睛从门缝里往里看了一眼",
+       "end": "闩落死，人退到院门内侧",
+       "listener": "阿拾的肩膀沉了半分，没有回头",
+       "voice": "亮脆，起句带笑、尾音上挑，后半句忽然收平，那点笑没了"
+      },
+      "authored_en": {
+       "want": "She closes the door where both of them can see her do it.",
+       "hide": "She keeps close to the door, afraid she will not hear the two people inside.",
+       "leak": "She has to push the wooden bolt twice to slide it all the way in.",
+       "crack": "Her smile disappears toward the end.",
+       "visible": "She closes the door with a smile and looks inside once through the gap.",
+       "end": "The bolt drops shut as the person steps back inside the courtyard gate."
+      },
+      "arc": {
+       "entry": "进门时笑着落后半步",
+       "exit": "关门落闩，把笑收了"
+      },
+      "arc_en": {
+       "entry": "She enters smiling, half a step behind him.",
+       "exit": "She closes and bolts the door, then stops smiling."
+      },
+      "timeline": {
+       "schema": "nalu.performance_timeline.v1",
+       "source": "writer",
+       "emotion": "狠",
+       "stage": 0,
+       "curve": "arc_entry",
+       "trigger_word": "",
+       "trigger_source": "none",
+       "disfluency": null,
+       "beats": [
+        {
+         "from": 0.0,
+         "to": 0.5,
+         "kind": "ENTRY",
+         "zh": "进门时笑着落后半步",
+         "en": "She enters smiling, half a step behind him."
+        },
+        {
+         "from": 0.5,
+         "to": 0.75,
+         "kind": "CHANGE",
+         "trigger_word": "",
+         "trigger_at": 0.5,
+         "zh": "推木闩的手用了两下才推到底；笑到最后半句断了",
+         "en": "She has to push the wooden bolt twice to slide it all the way in.; then Her smile disappears toward the end."
+        },
+        {
+         "from": 0.75,
+         "to": 1.0,
+         "kind": "EXIT",
+         "zh": "收尾定格：闩落死，人退到院门内侧",
+         "en": "The bolt drops shut as the person steps back inside the courtyard gate."
+        }
+       ]
+      }
+     },
+     "listener_reaction_en": "Ashi’s shoulders sink slightly, but she does not turn around.",
+     "listener_reaction_by": [
+      "CHAR-ASHI"
+     ],
+     "business_en": "Before speaking, Qiu Yan draws the needle and thread in her hand toward her chest.",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：门板合拢，木闩正被她往里推」",
+     "physical_action_design": "「秋雁说话前先把手里的针线往怀里一收。」一次完成并停在「收在动作中：门板合拢，木闩正被她往里推」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-QIUYAN",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-QIUYAN",
+     "target_entity_id": "CHAR-QIUYAN",
+     "state_delta_dimensions": [
+      "POSTURE"
+     ],
+     "state_delta_evidence": {
+      "POSTURE": {
+       "entry": "动作进行中：她收好针线，右手正移向门板",
+       "exit": "收在动作中：门板合拢，木闩正被她往里推"
+      }
+     },
+     "performance_business_en": "Before speaking, Qiu Yan draws the needle and thread in her hand toward her chest",
+     "performance_business_family": null
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「秋雁说话前先把手里的针线往怀里一收。」，不预演后续情节",
+     "emotion": "克制而有明确因果落点",
+     "emotion_intensity": 3,
+     "expression_arc": "动作进行中：她收好针线，右手正移向门板→收在动作中：门板合拢，木闩正被她往里推",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「秋雁说话前先把手里的针线往怀里一收。」只发生一次可见反应，随后保持「收在动作中：门板合拢，木闩正被她往里推」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "秋雁": {
+       "expression_arc": "动作进行中：她收好针线，右手正移向门板→收在动作中：门板合拢，木闩正被她往里推",
+       "continuous_micro_action": "呼吸连续；秋雁的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「秋雁说话前先把手里的针线往怀里一收。」发生一次可见反应，随后保持「秋雁说话前先把手里的针线往怀里一收。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「秋雁说话前先把手里的针线往怀里一收。」，不复位不重演",
+       "state_authority": "秋雁说话前先把手里的针线往怀里一收。"
+      },
+      "阿拾": {
+       "expression_arc": "动作进行中：她收好针线，右手正移向门板→收在动作中：门板合拢，木闩正被她往里推",
+       "continuous_micro_action": "呼吸连续；阿拾的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「秋雁说话前先把手里的针线往怀里一收。」发生一次可见反应，随后保持「阿拾在门槛上落着白灰的门与门框内侧的木槽旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「阿拾在门槛上落着白灰的门与门框内侧的木槽旁」，不复位不重演",
+       "state_authority": "阿拾在门槛上落着白灰的门与门框内侧的木槽旁"
+      }
+     }
+    },
+    "dialogue": "秋雁：门我关上了。您二位慢慢说。",
+    "dialogue_delivery": {
+     "pace": "自然克制，按原文停连，不均匀播报",
+     "pause_map": "只在原文逗号、问号、感叹号处短停；句末留半拍给对方反应",
+     "emphasis_words": [
+      "您二位慢慢说"
+     ],
+     "volume_arc": "贴近现场音量起句，重音轻抬，句末收回，不喊叫",
+     "breath_pattern": "开口前一次短吸气，长句在原文停连处补气，不切断词组",
+     "delivery_transition": "由「动作进行中：她收好针线，右手正移向门板」的心理起点讲到「收在动作中：门板合拢，木闩正被她往里推」的明确落点",
+     "line_count": 1,
+     "character_limit_per_line": 30,
+     "spoken_lengths": [
+      11
+     ],
+     "chinese_characters_per_second": 4.0
+    },
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-AIQIANG-COURT｜固定参照物（ZONE-AIQIANG-COURT-1 内已声明的固定物）",
+      "中景：秋雁、阿拾执行「秋雁说话前先把手里的针线往怀里一收。」",
+      "背景：LOC-AIQIANG-COURT 的 LOC-AIQIANG-COURT｜南侧进路 纵深"
+     ],
+     "scale_anchor": "以 LOC-AIQIANG-COURT｜固定参照物 与人物肩宽保持真实比例；place map GSM-NALU-AIQIANG-COURT 的坐标单位为米",
+     "key_light": "檐下一支蜡烛被风带着跳；冷调自然日光与昏黄无罩敞口油盏的实景光；按各场已有时间与光线描述执行",
+     "atmosphere": "晴，无风，天上只剩一线余光；写实摄影，自然皮肤与布料磨损，冷调日光与昏黄油灯",
+     "environmental_motion": [
+      "天候：晴，无风，天上只剩一线余光（只做连续微动，不做特效）",
+      "光源微动：檐下一支蜡烛被风带着跳",
+      "与现场声一致的可见微动：{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}"
+     ],
+     "material_detail": [
+      "青砖院落",
+      "朱红廊柱",
+      "粗陶盆",
+      "油纸灯笼"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：她收好针线，右手正移向门板」；严禁出现 completion_state「收在动作中：门板合拢，木闩正被她往里推」",
+     "video_motion_contract": "从「动作进行中：她收好针线，右手正移向门板」经「秋雁说话前先把手里的针线往怀里一收。」到「收在动作中：门板合拢，木闩正被她往里推」一次完成并保持结果态",
+     "palette": {
+      "dominant": "青灰、灰蓝、深褐与旧木本色",
+      "contrast": "自然写实肤色，不美颜漂白",
+      "accent": "暗红廊柱、藕荷色衣物与蜡白干花"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}",
+     "foley": "仅分镜E10-S01-07适用：仅保留已声明动作实际产生的衣料及道具拟音，不添加人物之间的触碰、撞击或未发生的脚步声",
+     "action_sound": "仅分镜E10-S01-07适用：本拍人物之间未发生接触，不添加人物接触音效；已声明的笔纸等道具接触拟音保留；NO_BGM"
+    },
+    "audio_contract": "SAME_VIDEO_TASK_NATIVE_AUDIO",
+    "negative_prompts": [
+     "现代服装与电器",
+     "玻璃罩煤油灯",
+     "现代标识与印刷文字",
+     "霓虹灯、科幻光效与动漫风格",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "过肩固定：今夜把西跨院这条线收干净，别留在别人手里",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "秋雁在矮墙院门槛上落着白灰的门与门框内侧的木槽旁，阿拾的后脑与肩在前景虚化，檐下一支蜡烛被风带着跳；秋雁视线略偏离镜头，朝阿拾一侧",
+     "end_framing": "秋雁在矮墙院门槛上落着白灰的门与门框内侧的木槽旁，阿拾的后脑与肩在前景虚化，檐下一支蜡烛被风带着跳；秋雁视线略偏离镜头，朝阿拾一侧",
+     "motivation": "固定看清秋雁这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "秋雁",
+     "primary_actor_id": "CHAR-QIUYAN",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "秋雁",
+     "dialogue_speaker_id": "CHAR-QIUYAN",
+     "dialogue_listener": "阿拾",
+     "dialogue_listener_id": "CHAR-ASHI",
+     "lip_owner_id": "CHAR-QIUYAN",
+     "entity_states": {
+      "CHAR-QIUYAN": "秋雁说话前先把手里的针线往怀里一收。",
+      "CHAR-ASHI": "阿拾在门槛上落着白灰的门与门框内侧的木槽旁"
+     },
+     "entity_presence": {
+      "CHAR-QIUYAN": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-ASHI": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E10-S01-07-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E10-S01",
+     "people": {
+      "CHAR-QIUYAN": {
+       "where": "站在院门内侧半步，两只手托着茶托",
+       "posture": "standing",
+       "where_en": "Standing half a step inside the courtyard gate, holding a tea tray in both hands."
+      },
+      "CHAR-ASHI": {
+       "where": "站在木桌这一侧，手离残签不到一尺",
+       "posture": "standing",
+       "where_en": "Standing on this side of the wooden table, with a hand less than a foot from the broken tally."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-2D9E0273",
+       "name": "针线",
+       "what_en": "A silver needle wrapped with thread.",
+       "name_en": "silver needle wrapped with thread",
+       "start": {
+        "holder": "CHAR-QIUYAN",
+        "hand": "right"
+       },
+       "end": {
+        "place": "秋雁.衣襟内",
+        "place_en": "Inside the front of Qiu Yan's garment."
+       }
+      },
+      {
+       "prop_id": "PROP-SHICHENZHI",
+       "name": "时辰纸",
+       "what_en": "A neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall, one corner creased by fingers",
+       "name_en": "neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall",
+       "start": {
+        "place": "门槛",
+        "place_en": "At the threshold."
+       },
+       "end": {
+        "place": "门槛",
+        "place_en": "At the threshold."
+       }
+      },
+      {
+       "prop_id": "PROP-CHATUO",
+       "name": "茶托",
+       "what_en": "A coarse pottery tea tray with a thin slot beneath its base that can slide out a sheet of paper, a small chip missing from its rim",
+       "name_en": "coarse pottery tea tray with a thin slot beneath its base that can slide out a sheet of paper",
+       "start": {
+        "holder": "CHAR-QIUYAN",
+        "hand": "left"
+       },
+       "end": {
+        "holder": "CHAR-QIUYAN",
+        "hand": "left"
+       }
+      }
+     ],
+     "held": [],
+     "entry": "她收好针线，右手正移向门板",
+     "entry_en": "She is putting away the needle and thread and moving her right hand toward the door panel.",
+     "exit": "门板合拢，木闩正被她往里推",
+     "exit_en": "The door panel closes, and she is pushing the wooden bolt inward.",
+     "answers": "接侯爷把院门交给她",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-QIUYAN": {
+         "where": "站在院门内侧半步，两只手托着茶托",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        },
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-QIUYAN"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "place": "阿拾.袖口"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "holder": "CHAR-HOUYE",
+         "hand": "right"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "right"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "沈彻.袖中"
+       ],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-QIUYAN": {
+         "where": "站在院门内侧半步，两只手托着茶托",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        },
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-QIUYAN"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "place": "阿拾.袖口"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "holder": "CHAR-HOUYE",
+         "hand": "right"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "place": "秋雁.衣襟内"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "沈彻.袖中"
+       ],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "start_en": [
+       "Qiu Yan is Standing half a step inside the courtyard gate, holding a tea tray in both hands, head and shoulders turned three-quarter toward Ashi, eyes on Ashi, not looking at the camera",
+       "Ashi is Standing on this side of the wooden table, with a hand less than a foot from the broken tally, head and shoulders turned three-quarter toward Qiu Yan, eyes on Qiu Yan, not looking at the camera",
+       "the Half a requisition slip pulled out of the fire is At Ashi's sleeve opening",
+       "the length of hemp cord tied in three knots is On the tabletop",
+       "the coarse earthenware teacup is On the tabletop",
+       "the neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall is At the threshold",
+       "Shen Che's right hand holds the Half of a dark ebony tally",
+       "Qiu Yan's left hand holds the coarse pottery tea tray with a thin slot beneath its base that can slide out a sheet of paper",
+       "Qiu Yan's right hand holds the silver needle wrapped with thread",
+       "the low-walled courtyard gate, being pushed open from outside is open",
+       "nothing at all is In Shen Che's sleeve (it is empty)"
+      ],
+      "start_zh": [
+       "秋雁站在院门内侧半步，两只手托着茶托，侧身朝向阿拾，视线落在阿拾，不看镜头",
+       "阿拾站在木桌这一侧，手离残签不到一尺，侧身朝向秋雁，视线落在秋雁，不看镜头",
+       "残签在阿拾.袖口",
+       "交接绳签在桌面",
+       "茶盏在桌面",
+       "时辰纸在门槛",
+       "对牌在沈彻右手里",
+       "茶托在秋雁左手里",
+       "针线在秋雁右手里",
+       "矮墙院院门·从外面被推开开着",
+       "沈彻.袖中空着，什么都没有"
+      ],
+      "end_changes_en": [
+       "the silver needle wrapped with thread ends inside the front of Qiu Yan's garment"
+      ],
+      "holds_en": [
+       "the low-walled courtyard gate, being pushed open from outside stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E10-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "秋雁",
+      "character_id": "CHAR-QIUYAN",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：圆脸、下颌略圆、鼻头微翘、细眉、嘴小、笑起来眼睛弯，个子不高，发髻梳得紧",
+      "authored_description": "藕荷色细布袄裙，外罩一件浅青半臂，怀里常抱针线篓",
+      "authored_wardrobe_asset_id": "WARD-QIUYAN-E10",
+      "silhouette": null,
+      "outer_layer": "藕荷色粗布袄裙，腰上系一条浅青汗巾，怀里别着一枚缠线的银针",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-QIUYAN-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "圆脸、下颌略圆、鼻头微翘、细眉、嘴小、笑起来眼睛弯，个子不高，发髻梳得紧"
+     },
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂",
+      "authored_description": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳",
+      "authored_wardrobe_asset_id": "WARD-ASHI-E10",
+      "silhouette": null,
+      "outer_layer": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳，今夜外罩一件半旧的素色软衣",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": "腰间麻绳",
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-ASHI-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-QIUYAN",
+    "CHAR-ASHI"
+   ]
+  },
+  {
+   "shot_id": "E10-S01-08",
+   "scene_id": "E10-S01",
+   "duration_seconds": 4.5,
+   "start_seconds": 28.0,
+   "model": "MiniMax-H3",
+   "resolution": "480p",
+   "aspect_ratio": "9:16",
+   "shot_size": "MEDIUM",
+   "axis": "院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后",
+   "blocking": "阿拾对沈彻说出「纸交出去，我换什么？老爷给句话。」",
+   "entry_state": "动作进行中：她正转过身来，一只手还扶着桌沿",
+   "completion_state": "收在动作中：手沿桌沿往前挪了一寸，人朝屋子方向侧过去",
+   "angle_id": "ANGLE-AIQIANG-COURT-08",
+   "axis_id": "AXIS-AIQIANG-COURT-SOUTH-NORTH",
+   "subspace_id": "SUBSPACE-E10-S01-08",
+   "room_id": "ROOM-AIQIANG-COURT",
+   "zone_id": "ZONE-AIQIANG-COURT-2",
+   "global_space_map_id": "GSM-NALU-AIQIANG-COURT",
+   "prompt_spec": {
+    "space": {
+     "global": "EGSM-NALU-YEWUJIANG-BASE",
+     "location": "LOC-AIQIANG-COURT",
+     "subspace": "SUBSPACE-E10-S01-08"
+    },
+    "scene_state": {
+     "time": "入夜",
+     "weather": "晴，无风，天上只剩一线余光",
+     "lighting": "檐下一支蜡烛被风带着跳",
+     "palette": "青灰、灰蓝、深褐与旧木本色",
+     "ambient_life": {
+      "grade": "B",
+      "motion_trend": "矮墙院：檐下一支蜡烛被风带着跳下的细微流动",
+      "first_frame_state": "首帧矮墙院已在檐下一支蜡烛被风带着跳之中",
+      "reaction_progression": "对峙→压制→条件推进时矮墙院的光影随人物走动变化"
+     },
+     "weather_provenance": {
+      "source_type": "SCREENPLAY",
+      "source_ref": "E10_CAST_PROPS.yaml:LOC-AIQIANG-COURT",
+      "visibility_mode": "VISIBLE"
+     }
+    },
+    "cast": [
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "screen_slot": "SLOT_1",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "FRONT_FACE_VISIBLE",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     },
+     {
+      "character": "沈彻",
+      "character_id": "CHAR-HOUYE",
+      "screen_slot": "SLOT_2",
+      "depth_plane": "PRIMARY_ACTION_PLANE",
+      "face_visibility": "BACK_AND_SHOULDERS_ONLY",
+      "identity_card_required": true,
+      "entity_presence": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    ],
+    "props": [],
+    "camera": "MEDIUM／MEDIUM，固定机位，过肩沈彻；机位 ANGLE-AIQIANG-COURT-08，轴线 AXIS-AIQIANG-COURT-SOUTH-NORTH，子空间 SUBSPACE-E10-S01-08",
+    "action": {
+     "t0_seconds": 28.0,
+     "t1_seconds": 33.0,
+     "start_state": "动作进行中：她正转过身来，一只手还扶着桌沿",
+     "primary_action": "阿拾对沈彻说出「纸交出去，我换什么？老爷给句话。」",
+     "completion_state": "收在动作中：手沿桌沿往前挪了一寸，人朝屋子方向侧过去",
+     "contact_point": "",
+     "interaction_mode": "NONE",
+     "motion_direction": "沿已声明轴线「院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后」（AXIS-AIQIANG-COURT-SOUTH-NORTH）单一方向由「动作进行中：她正转过身来，一只手还扶着桌沿」到「收在动作中：手沿桌沿往前挪了一寸，人朝屋子方向侧过去」，不反向复位",
+     "physical_causality": "由阿拾的这一句/这一动作引出",
+     "freeze_or_speed_ramp_forbidden": true,
+     "performance": {
+      "emotion": "狠",
+      "emotion_basis": "scene_type",
+      "source": "writer",
+      "body_action": "阿拾看着合死的门",
+      "delivery": "低细，前三个字慢，中间停一下，最后一句几乎用气送出来，看着合死的门",
+      "delivery_en": "She speaks low and softly, starts slowly, pauses in the middle, then lets the end out almost entirely on her breath.",
+      "authored": {
+       "want": "把价码摆到明面上来",
+       "hide": "她不肯让自己像在讨饶",
+       "leak": "问完她吸了一口气没吐",
+       "crack": "说\"换\"字时，声音压得比刚才低",
+       "visible": "她没有立刻看他，眼睛落在收着残签的袖口上",
+       "end": "人站在桌和屋门之间，等着",
+       "listener": "沈彻靠着桌沿，抬眼看她，没有立刻答",
+       "voice": "低细，前三个字慢，中间停一下，最后一句几乎用气送出来"
+      },
+      "authored_en": {
+       "want": "She lays the price out in the open.",
+       "hide": "She refuses to let herself look as if she is begging for mercy.",
+       "leak": "After asking, she draws in a breath and holds it.",
+       "crack": "As she speaks, her voice drops lower than before.",
+       "visible": "She does not look at him immediately, keeping her eyes on the sleeve holding the torn slip.",
+       "end": "The person stands between the table and the room door, waiting."
+      },
+      "arc": {
+       "entry": "听见脚步先放下茶盏",
+       "exit": "站直了看他伸手→听完处置，把要的东西问出口"
+      },
+      "arc_en": {
+       "entry": "She hears footsteps and sets down the teacup first.",
+       "exit": "She straightens and watches him extend his hand, then holds her ground and asks for what she wants."
+      },
+      "timeline": {
+       "schema": "nalu.performance_timeline.v1",
+       "source": "writer",
+       "emotion": "狠",
+       "stage": 0,
+       "curve": "after_action",
+       "trigger_word": "换",
+       "trigger_source": "crack",
+       "disfluency": null,
+       "beats": [
+        {
+         "from": 0.0,
+         "to": 0.38,
+         "kind": "ENTRY",
+         "zh": "",
+         "en": ""
+        },
+        {
+         "from": 0.38,
+         "to": 0.75,
+         "kind": "CHANGE",
+         "trigger_word": "换",
+         "trigger_at": 0.38,
+         "zh": "到「换」时：问完她吸了一口气没吐；说\"换\"字时，声音压得比刚才低",
+         "en": "After asking, she draws in a breath and holds it.; then As she speaks, her voice drops lower than before."
+        },
+        {
+         "from": 0.75,
+         "to": 1.0,
+         "kind": "EXIT",
+         "zh": "收尾定格：人站在桌和屋门之间，等着",
+         "en": "The person stands between the table and the room door, waiting."
+        }
+       ]
+      }
+     },
+     "listener_reaction_en": "Shen Che leans against the edge of the table and looks up at her without answering right away.",
+     "listener_reaction_by": [
+      "CHAR-HOUYE"
+     ],
+     "business_en": "Ashi says the line to Shen Che",
+     "field_sources": {
+      "motion_direction": "fallback",
+      "physical_causality": "authored",
+      "microexpression_design": "fallback",
+      "physical_action_design": "fallback",
+      "contact_point": "fallback"
+     },
+     "microexpression_design": "眼神先于头部改变一次，呼吸与下颌在因果点响应，随后保持「收在动作中：手沿桌沿往前挪了一寸，人朝屋子方向侧过去」",
+     "physical_action_design": "「阿拾对沈彻说出「纸交出去，我换什么？老爷给句话。」」一次完成并停在「收在动作中：手沿桌沿往前挪了一寸，人朝屋子方向侧过去」；尾帧保留呼吸、衣料与道具惯性微动，禁止循环、复位或另起动作",
+     "action_kind": "NON_COMBAT",
+     "subject_id": "CHAR-ASHI",
+     "patient_id": "",
+     "initiator_entity_id": "CHAR-ASHI",
+     "target_entity_id": "CHAR-ASHI",
+     "state_delta_dimensions": [
+      "POSTURE"
+     ],
+     "state_delta_evidence": {
+      "POSTURE": {
+       "entry": "动作进行中：她正转过身来，一只手还扶着桌沿",
+       "exit": "收在动作中：手沿桌沿往前挪了一寸，人朝屋子方向侧过去"
+      }
+     },
+     "performance_business_en": "Ashi says the line to Shen Che",
+     "performance_business_family": null
+    },
+    "performance": {
+     "psychological_state": "只处理当前一拍「阿拾对沈彻说出「纸交出去，我换什么？老爷给句话。」」，不预演后续情节",
+     "emotion": "试探与追问",
+     "emotion_intensity": 3,
+     "expression_arc": "动作进行中：她正转过身来，一只手还扶着桌沿→收在动作中：手沿桌沿往前挪了一寸，人朝屋子方向侧过去",
+     "continuous_micro_action": "呼吸连续，眼神先动，眼睑与下颌只在因果点变化一次",
+     "event_reaction": "对「阿拾对沈彻说出「纸交出去，我换什么？老爷给句话。」」只发生一次可见反应，随后保持「收在动作中：手沿桌沿往前挪了一寸，人朝屋子方向侧过去」",
+     "body_sync": "视线先行，下颌与肩颈随后，手部或重心最后完成并保持",
+     "actor_performance": {
+      "阿拾": {
+       "expression_arc": "动作进行中：她正转过身来，一只手还扶着桌沿→收在动作中：手沿桌沿往前挪了一寸，人朝屋子方向侧过去",
+       "continuous_micro_action": "呼吸连续；阿拾的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「阿拾对沈彻说出「纸交出去，我换什么？老爷给句话。」」发生一次可见反应，随后保持「阿拾在墙根一只空水缸旁」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「阿拾在墙根一只空水缸旁」，不复位不重演",
+       "state_authority": "阿拾在墙根一只空水缸旁"
+      },
+      "沈彻": {
+       "expression_arc": "动作进行中：她正转过身来，一只手还扶着桌沿→收在动作中：手沿桌沿往前挪了一寸，人朝屋子方向侧过去",
+       "continuous_micro_action": "呼吸连续；沈彻的眼神先于头部改变一次，眼睑与下颌只在因果点响应",
+       "event_reaction": "只对「阿拾对沈彻说出「纸交出去，我换什么？老爷给句话。」」发生一次可见反应，随后保持「沈彻靠着桌沿，抬眼看她，没有立刻答。」",
+       "body_sync": "视线先动，下颌与肩颈随后，重心最后完成并停在「沈彻靠着桌沿，抬眼看她，没有立刻答。」，不复位不重演",
+       "state_authority": "沈彻靠着桌沿，抬眼看她，没有立刻答。"
+      }
+     }
+    },
+    "dialogue": "阿拾：纸交出去，我换什么？老爷给句话。",
+    "dialogue_delivery": {
+     "pace": "自然克制，按原文停连，不均匀播报",
+     "pause_map": "只在原文逗号、问号、感叹号处短停；句末留半拍给对方反应",
+     "emphasis_words": [
+      "老爷给句话"
+     ],
+     "volume_arc": "贴近现场音量起句，重音轻抬，句末收回，不喊叫",
+     "breath_pattern": "开口前一次短吸气，长句在原文停连处补气，不切断词组",
+     "delivery_transition": "由「动作进行中：她正转过身来，一只手还扶着桌沿」的心理起点讲到「收在动作中：手沿桌沿往前挪了一寸，人朝屋子方向侧过去」的明确落点",
+     "line_count": 1,
+     "character_limit_per_line": 30,
+     "spoken_lengths": [
+      13
+     ],
+     "chinese_characters_per_second": 4.0
+    },
+    "visual_design": {
+     "depth_layers": [
+      "前景：LOC-AIQIANG-COURT｜中心（ZONE-AIQIANG-COURT-2 内已声明的固定物）",
+      "中景：阿拾、沈彻执行「阿拾对沈彻说出「纸交出去，我换什么？老爷给句话。」」",
+      "背景：LOC-AIQIANG-COURT 的 LOC-AIQIANG-COURT｜中心 纵深"
+     ],
+     "scale_anchor": "以 LOC-AIQIANG-COURT｜中心 与人物肩宽保持真实比例；place map GSM-NALU-AIQIANG-COURT 的坐标单位为米",
+     "key_light": "檐下一支蜡烛被风带着跳；冷调自然日光与昏黄无罩敞口油盏的实景光；按各场已有时间与光线描述执行",
+     "atmosphere": "晴，无风，天上只剩一线余光；写实摄影，自然皮肤与布料磨损，冷调日光与昏黄油灯",
+     "environmental_motion": [
+      "天候：晴，无风，天上只剩一线余光（只做连续微动，不做特效）",
+      "光源微动：檐下一支蜡烛被风带着跳",
+      "与现场声一致的可见微动：{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}"
+     ],
+     "material_detail": [
+      "青砖院落",
+      "朱红廊柱",
+      "粗陶盆",
+      "油纸灯笼"
+     ],
+     "still_prompt_contract": "首帧只表现 entry_state「动作进行中：她正转过身来，一只手还扶着桌沿」；严禁出现 completion_state「收在动作中：手沿桌沿往前挪了一寸，人朝屋子方向侧过去」",
+     "video_motion_contract": "从「动作进行中：她正转过身来，一只手还扶着桌沿」经「阿拾对沈彻说出「纸交出去，我换什么？老爷给句话。」」到「收在动作中：手沿桌沿往前挪了一寸，人朝屋子方向侧过去」一次完成并保持结果态",
+     "palette": {
+      "dominant": "青灰、灰蓝、深褐与旧木本色",
+      "contrast": "自然写实肤色，不美颜漂白",
+      "accent": "暗红廊柱、藕荷色衣物与蜡白干花"
+     }
+    },
+    "sound_design": {
+     "ambience": "{'ambience': '院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响'}",
+     "foley": "仅分镜E10-S01-08适用：仅保留已声明动作实际产生的衣料及道具拟音，不添加人物之间的触碰、撞击或未发生的脚步声",
+     "action_sound": "仅分镜E10-S01-08适用：本拍人物之间未发生接触，不添加人物接触音效；已声明的笔纸等道具接触拟音保留；NO_BGM"
+    },
+    "audio_contract": "SAME_VIDEO_TASK_NATIVE_AUDIO",
+    "negative_prompts": [
+     "现代服装与电器",
+     "玻璃罩煤油灯",
+     "现代标识与印刷文字",
+     "霓虹灯、科幻光效与动漫风格",
+     "冻结帧、速度斜坡或慢动作",
+     "首帧出现 completion_state",
+     "外置配乐、旁白或字幕",
+     "跨镜头动作循环或复位重演"
+    ],
+    "referent_resolution_contract": null,
+    "camera_plan": {
+     "shot_scale": "MEDIUM",
+     "scale_source": "screenplay_compile",
+     "camera_height": "EYE_LEVEL",
+     "camera_side": "AXIS_A",
+     "motion_family": "LOCKED",
+     "motion_direction": "NONE",
+     "lens_intent": "过肩固定：今夜把西跨院这条线收干净，别留在别人手里",
+     "axis_relation": "SAME_SIDE",
+     "start_framing": "阿拾在矮墙院墙根一只空水缸旁，沈彻的后脑与肩在前景虚化，檐下一支蜡烛被风带着跳；阿拾视线略偏离镜头，朝沈彻一侧",
+     "end_framing": "阿拾在矮墙院墙根一只空水缸旁，沈彻的后脑与肩在前景虚化，檐下一支蜡烛被风带着跳；阿拾视线略偏离镜头，朝沈彻一侧",
+     "motivation": "固定看清阿拾这一拍",
+     "camera_grammar": "CAMERA_GRAMMAR_V1"
+    },
+    "role_semantic_disambiguation": {
+     "status": "PASS",
+     "primary_actor": "阿拾",
+     "primary_actor_id": "CHAR-ASHI",
+     "primary_actor_kind": "CHARACTER",
+     "dialogue_speaker": "阿拾",
+     "dialogue_speaker_id": "CHAR-ASHI",
+     "dialogue_listener": "沈彻",
+     "dialogue_listener_id": "CHAR-HOUYE",
+     "lip_owner_id": "CHAR-ASHI",
+     "entity_states": {
+      "CHAR-ASHI": "阿拾在墙根一只空水缸旁",
+      "CHAR-HOUYE": "沈彻靠着桌沿，抬眼看她，没有立刻答。"
+     },
+     "entity_presence": {
+      "CHAR-ASHI": "VISIBLE_AND_IDENTITY_LOCKED",
+      "CHAR-HOUYE": "VISIBLE_AND_IDENTITY_LOCKED"
+     }
+    },
+    "keyframe_source": "entry_state",
+    "expected_keyframe_filename": "E10-S01-08-keyframe-v1.png",
+    "continuity": {
+     "schema": "nalu.continuity.v1",
+     "scene_id": "E10-S01",
+     "people": {
+      "CHAR-ASHI": {
+       "where": "站在木桌这一侧，手离残签不到一尺",
+       "posture": "standing",
+       "where_en": "Standing on this side of the wooden table, with a hand less than a foot from the broken tally."
+      },
+      "CHAR-HOUYE": {
+       "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+       "posture": "standing",
+       "where_en": "Standing across the wooden table after stepping over the threshold, one hand hanging at his side and the other reaching toward the tabletop."
+      }
+     },
+     "posture_changes": {},
+     "props": [
+      {
+       "prop_id": "PROP-CANQIAN",
+       "name": "残签",
+       "what_en": "Half a requisition slip pulled out of the fire, its corner charred black and folded three times over, only half a line of ink, a chest number and a stock-out date left on it",
+       "name_en": "Half a requisition slip pulled out of the fire",
+       "start": {
+        "place": "阿拾.袖口",
+        "place_en": "At Ashi's sleeve opening."
+       },
+       "end": {
+        "place": "阿拾.袖口",
+        "place_en": "At Ashi's sleeve opening."
+       }
+      }
+     ],
+     "held": [
+      {
+       "prop_id": "PROP-DUIPAI",
+       "name": "对牌",
+       "what_en": "Half of a dark ebony tally, its broken edge worn shiny, the character for marquis carved on the face and a scorch mark on the back",
+       "name_en": "Half of a dark ebony tally",
+       "start": {
+        "holder": "CHAR-HOUYE",
+        "hand": "right"
+       },
+       "end": {
+        "holder": "CHAR-HOUYE",
+        "hand": "right"
+       }
+      }
+     ],
+     "entry": "她正转过身来，一只手还扶着桌沿",
+     "entry_en": "She is turning around, one hand still braced on the edge of the table.",
+     "exit": "手沿桌沿往前挪了一寸，人朝屋子方向侧过去",
+     "exit_en": "Her hand moves an inch forward along the table edge as she turns her body toward the room.",
+     "answers": "接门被关死",
+     "state": {
+      "start": {
+       "people": {
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        },
+        "CHAR-HOUYE": {
+         "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "place": "阿拾.袖口"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "holder": "CHAR-HOUYE",
+         "hand": "right"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "place": "秋雁.衣襟内"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "沈彻.袖中"
+       ],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "end": {
+       "people": {
+        "CHAR-ASHI": {
+         "where": "站在木桌这一侧，手离残签不到一尺",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-HOUYE"
+         }
+        },
+        "CHAR-HOUYE": {
+         "where": "跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面",
+         "posture": "standing",
+         "gaze": {
+          "kind": "person",
+          "id": "CHAR-ASHI"
+         }
+        }
+       },
+       "props": {
+        "PROP-CANQIAN": {
+         "place": "阿拾.袖口"
+        },
+        "PROP-SHENGQIAN": {
+         "place": "桌面"
+        },
+        "PROP-9414E340": {
+         "place": "桌面"
+        },
+        "PROP-SHICHENZHI": {
+         "place": "门槛"
+        },
+        "PROP-DUIPAI": {
+         "holder": "CHAR-HOUYE",
+         "hand": "right"
+        },
+        "PROP-CHATUO": {
+         "holder": "CHAR-QIUYAN",
+         "hand": "left"
+        },
+        "PROP-2D9E0273": {
+         "place": "秋雁.衣襟内"
+        }
+       },
+       "set": {
+        "门": "open"
+       },
+       "empty_places": [
+        "沈彻.袖中"
+       ],
+       "set_desc": {
+        "门": "矮墙院院门·从外面被推开"
+       }
+      },
+      "start_en": [
+       "Ashi is Standing on this side of the wooden table, with a hand less than a foot from the broken tally, head and shoulders turned three-quarter toward Shen Che, eyes on Shen Che, not looking at the camera",
+       "Shen Che is Standing across the wooden table after stepping over the threshold, one hand hanging at his side and the other reaching toward the tabletop, head and shoulders turned three-quarter toward Ashi, eyes on Ashi, not looking at the camera",
+       "the Half a requisition slip pulled out of the fire is At Ashi's sleeve opening",
+       "the length of hemp cord tied in three knots is On the tabletop",
+       "the coarse earthenware teacup is On the tabletop",
+       "the neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall is At the threshold",
+       "Shen Che's right hand holds the Half of a dark ebony tally",
+       "Qiu Yan's left hand holds the coarse pottery tea tray with a thin slot beneath its base that can slide out a sheet of paper",
+       "the silver needle wrapped with thread is Inside the front of Qiu Yan's garment",
+       "the low-walled courtyard gate, being pushed open from outside is open",
+       "nothing at all is In Shen Che's sleeve (it is empty)"
+      ],
+      "start_zh": [
+       "阿拾站在木桌这一侧，手离残签不到一尺，侧身朝向沈彻，视线落在沈彻，不看镜头",
+       "沈彻跨过门槛后站在木桌对侧，一只手垂着，一只手伸向桌面，侧身朝向阿拾，视线落在阿拾，不看镜头",
+       "残签在阿拾.袖口",
+       "交接绳签在桌面",
+       "茶盏在桌面",
+       "时辰纸在门槛",
+       "对牌在沈彻右手里",
+       "茶托在秋雁左手里",
+       "针线在秋雁.衣襟内",
+       "矮墙院院门·从外面被推开开着",
+       "沈彻.袖中空着，什么都没有"
+      ],
+      "end_changes_en": [],
+      "holds_en": [
+       "the low-walled courtyard gate, being pushed open from outside stays open for the whole clip"
+      ]
+     },
+     "start_frame_source": "LEDGER_KEYFRAME"
+    }
+   },
+   "wardrobe_contract": {
+    "schema": "qingshan.wardrobe_identity_contract.v1_role_and_peer_distinction",
+    "episode_bible_id": "WARDROBE-BIBLE-E10-V1",
+    "animal_characters": [],
+    "characters": [
+     {
+      "character": "阿拾",
+      "character_id": "CHAR-ASHI",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂",
+      "authored_description": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳",
+      "authored_wardrobe_asset_id": "WARD-ASHI-E10",
+      "silhouette": null,
+      "outer_layer": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳，今夜外罩一件半旧的素色软衣",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": "腰间麻绳",
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-ASHI-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂"
+     },
+     {
+      "character": "沈彻",
+      "character_id": "CHAR-HOUYE",
+      "social_tier": null,
+      "role_basis": "依据剧本人物描写：国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔",
+      "authored_description": "玄青色暗纹常服，外罩一件半旧的墨色直裰，雨天便服，腰间一条素色革带",
+      "authored_wardrobe_asset_id": "WARD-HOUYE-E10",
+      "silhouette": null,
+      "outer_layer": "玄青色暗纹常服，外罩一件半旧的墨色直裰，腰间一条素色革带",
+      "inner_layer": "剧本未指定",
+      "primary_color": null,
+      "secondary_color": null,
+      "material": null,
+      "material_justification": "依据作者层服装描述",
+      "pattern": null,
+      "belt_or_fastening": null,
+      "footwear": null,
+      "accessory": null,
+      "condition": null,
+      "continuity_key": "WARDROBE-E10-CHAR-HOUYE-V1",
+      "derivation": {
+       "script_authored_fields": [
+        "role_basis",
+        "authored_description",
+        "outer_layer",
+        "inner_layer",
+        "belt_or_fastening",
+        "accessory"
+       ],
+       "null_means": "the authored wardrobe text does not decide this field; consumers skip it",
+       "authority": "asset_requirements.assets.wardrobe[owner_character_id].specification.description",
+       "production_design_no_longer_split_into_garments": true,
+       "structured_fields_authority": "generation_contract.character_entities[].wardrobe_garments"
+      },
+      "appearance_ch1": "国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔"
+     }
+    ]
+   },
+   "incoming_transition_mode": "CONTINUOUS_ACTION",
+   "visible_subject_ids": [
+    "CHAR-ASHI",
+    "CHAR-HOUYE"
+   ]
+  }
+ ]
+}

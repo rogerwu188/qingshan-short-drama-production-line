@@ -1525,17 +1525,21 @@ def split_action_beats(grouped: list[tuple[str, list[dict[str, Any]]]], scenes: 
     writer_beats = 0
     for num, shots in grouped:
         present = scene_people(by_num.get(num) or {}, cast)
+        # NONCOMBAT_BUSINESS_V1 (焚骨宴 E10-S01-05): 侧身 / 挡住 / 攥住 ... are fight moves only in a scene that has a
+        # real fight move (a strike / weapon / spell word); in a drama scene they are ordinary business
+        fight = any(_ab.is_combat(_clean(a.get("text"))) for sh in shots if sh.get("kind") == "silent"
+                    for a in sh.get("actions") or [])
         for sh in shots:
             if sh.get("kind") != "silent" or sh.get("action_beat") or not sh.get("actions"):
                 continue
             text = _clean(sh["actions"][-1].get("text"))
-            if _ab.is_combat(text) or BOTH_FIGHTERS.search(text) or re.search(r"[他她](?![们人])", text):
+            if _ab.is_combat(text, loose=fight) or BOTH_FIGHTERS.search(text) or re.search(r"[他她](?![们人])", text):
                 frame_fighters(sh, present, cast)
                 text = _clean(sh["actions"][-1].get("text"))
-            beats = _ab.split_beats(text, names)
+            beats = _ab.split_beats(text, names, loose=fight)
             if len(beats) >= 2:
                 candidates.append({"key": (num, id(sh)), "beats": beats, "line_no": sh.get("line_no")})
-            elif _ab.is_combat(text):
+            elif _ab.is_combat(text, loose=fight):
                 sh["action_beat"] = {"index": 1, "of": 1, "seconds": _ab.beat_seconds(text), "source": "writer",
                                      "line_no": sh.get("line_no")}
                 writer_beats += 1
