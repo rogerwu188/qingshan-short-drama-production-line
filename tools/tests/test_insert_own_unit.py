@@ -185,3 +185,16 @@ class InFlightEmptyFrameEntry(unittest.TestCase):
 
     def test_authored_entry_kept(self):
         self.assertEqual(self.bnp.empty_frame_entry(self.spec, "动作进行中：纸角被风掀起", "x"), "动作进行中：纸角被风掀起")
+
+
+class QaChecksTheS2Entry(unittest.TestCase):
+    def test_kf_entry_is_the_s2_entry(self):
+        sys.path.insert(0, str(ROOT / "lines" / "nalu" / "runtime" / "tools"))
+        import prompt_batch_qa as pbq  # noqa: PLC0415
+        shot = {"entry_state": "承上一拍动作：一根指头按在断口痕旁边，没有移开",
+                "completion_state": "凭记纸角压出半圈乌木的断口痕，痕上还带着一道火烧的印。",
+                "prompt_spec": {"cast": [], "continuity": {"key_moment": {
+                    "role": "POV_INSERT", "seen": "凭记纸角压出半圈乌木的断口痕，痕上还带着一道火烧的印"}}}}
+        self.assertEqual(pbq._empty_frame_entry(shot), "凭记纸角压出半圈乌木的断口痕，痕上还带着一道火烧的印")
+        shot["prompt_spec"]["cast"] = [{"character_id": "CHAR-ASHI", "face_visibility": "FRONT_FACE_VISIBLE"}]
+        self.assertEqual(pbq._empty_frame_entry(shot), shot["entry_state"])
