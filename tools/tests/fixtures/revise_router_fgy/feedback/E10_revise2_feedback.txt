@@ -1,0 +1,41 @@
+S1 结果（引擎编译 + S1 检查）。这是给你的免费改稿要求（SCRIPT_INTEGRITY_REVISE / SCRIPT_PACING_REVISE）：
+按下列问题改四个剧本文件（不改门禁）。
+
+S1 阻塞项：
+- SCRIPT_PACING_REVISE:round=1/2
+- SCRIPT_PACING_REVISE:TURN_GAP_TOO_LONG:38.0s@70-108
+- SCRIPT_PACING_REVISE:NO_TOUCH_IN_TWO_PERSON_SCENE:E10-S01
+- SCRIPT_PACING_REVISE:LINE_TOO_LONG:1
+- SCRIPT_PACING_REVISE:REACTION_BEAT_UNCOVERED:E10-S01-07
+- SCRIPT_PACING_REVISE:REACTION_BEAT_UNCOVERED:E10-S02-10
+- SCRIPT_PACING_REVISE:LEDGER_THIN:hook_last_10s=0<1
+- SCRIPT_PACING_REVISE:SIGNATURE_BUSINESS_UNUSED:CHAR-ASHI
+- SCRIPT_PACING_REVISE:SIGNATURE_BUSINESS_UNUSED:CHAR-QIUYAN
+目标（硬上限）：成片 90 秒；剧本名义时长 ≤102.3 秒；合计 ≤23 镜（镜数 = 台词句数 + （无声）镜数）。
+现在：27 镜 / 名义 115 秒。**镜数 27 超 4 镜，名义时长 115 秒超 12.7 秒**：删节拍、并句（删整句台词或整个无声镜），不要只压每句时长。
+编译：27 镜 / 3 场；名义时长 115.0 s；估算成片 106.5 s（目标 90.0 s）；S1 按本线出片方式估算成片 112.5 s（以这个为准）
+编译警告：SILENT_UNITS_OVER:S01:2；OBJECT_UNREGISTERED:E10-S01-01:门缝；SILENT_RUN:S02:L85；SILENT_UNITS_OVER:S02:3；OBJECT_UNREGISTERED:E10-S03-04:上往；KEY_MOMENT_INSERT_ADDED:S02；KEY_MOMENT_REACTION_CLOSEUP_ADDED:S02；ENTRANCE_UNSHOWN:E10-S02-01:CHAR-QIUYAN；FLOW_PROP_UNDECLARED:E10-S02-11:茶盞；PROP_NAMED_NOT_STAGED:E10-S03-03:时辰纸；ENTRANCE_UNSHOWN:E10-S03-04:CHAR-HOUYE
+- SCRIPT_CRAFT_REVISE:CONTINUITY:ENTRANCE_UNSHOWN,PROP_NAMED_NOT_STAGED（fix: CONTINUITY_V1 (docs/knowledge/SCREENPLAY_FORMAT_V1.md, Continuity): per multi-person scene one @站位 line (who sits / stands where, 物=每件关键道具@人.手 or @地方, 门=…); under every line or silent shot @接 应=它回应上一句的什么 | 入=第一帧已在进行的动作 | 出=最后一帧仍在进行的动作（不写停住/定住）| 物=道具换手后的位置; the scene's key visual moment as @关键 看见=… | 谁=… | 反应=…; every later scene opens with @过场 (the time / place passage); show every entrance in an ）
+节奏 / 完整性检查：
+- TURN_GAP_TOO_LONG:38.0s@70-108（fix: add an escalation / reversal / reveal inside the longest gap (one turn per 20-30 s)）
+- NO_TOUCH_IN_TWO_PERSON_SCENE:E10-S01（fix: give every scene with two or more people one touch or handover that names both (grab a sleeve, press a hand down, hand over the token, pat the back of a hand)）
+- LINE_TOO_LONG:1（fix: at most 2 short sentences per line; split or cut the rest）
+- REACTION_BEAT_UNCOVERED:E10-S01-07（fix: after every attack / reveal / punchline / turn line, show the person it lands on react: (a) in the same shot, as the over-the-shoulder / two-shot listener (action.listener_reaction + listener_reaction_en, hands and props allowed), or (b) as the first 1-2 s of their own next line (action.lead_in_reac）
+- REACTION_BEAT_UNCOVERED:E10-S02-10（fix: after every attack / reveal / punchline / turn line, show the person it lands on react: (a) in the same shot, as the over-the-shoulder / two-shot listener (action.listener_reaction + listener_reaction_en, hands and props allowed), or (b) as the first 1-2 s of their own next line (action.lead_in_reac）
+- LEDGER_THIN:hook_last_10s=0<1（fix: write the episode's ledger: >= 2 SETUP and >= 2 PAYOFF rows (id, kind, thread, shot_id), >= 1 CALLBACK to an earlier episode (from_episode) and one HOOK on a shot in the last 10 s; plant a prop / line / gesture early and pay it off later on screen）
+- SIGNATURE_BUSINESS_UNUSED:CHAR-ASHI（fix: let each main character do their signature business 1-3 times this episode, with the same meaning each time (in the action text, or prompt_spec.signature_business)）
+- SIGNATURE_BUSINESS_UNUSED:CHAR-QIUYAN（fix: let each main character do their signature business 1-3 times this episode, with the same meaning each time (in the action text, or prompt_spec.signature_business)）
+- SIGNATURE_BUSINESS_UNUSED:CHAR-HOUYE（fix: let each main character do their signature business 1-3 times this episode, with the same meaning each time (in the action text, or prompt_spec.signature_business)）
+
+改稿边界（每多一轮改稿都要多付一次费用）：
+- 只改上面列出的问题；没点到的场、台词、动作行和标记逐字保留，不要顺手重写整场。
+- 改动的地方也必须守住这几条硬约束（违反任何一条 S1 会再退回一轮）：
+  · 剧本里出场、说话、被动作指向的人物都要在 E10_CAST_PROPS.yaml 的 cast 里登记（ID 沿用 SERIES_CARD）；新加人物同时登记，道具 owner 只写已登记的人物 ID。
+  · 一句台词这一镜里只有说话人和听的人入画：这句的括号动作和 @接 的 入= / 出= 不要点名第三个人（要推、拉、递给第三个人，就把这个动作写成单独的动作行）。
+  · 原稿没有伏击、埋伏、截人的场面，就不要新写这类动作。
+  · 删场、并场、改场号 = 输出完整剧本（不写 SCENES_PATCH）。
+
+交付（只输出改动，省输出）：格式同前（=== FILE: 名字 === … === END ===）。
+- E10_SCREENPLAY.md：**只输出你改动过的场**。先写一行 `=== FILE: E10_SCREENPLAY.md ===`（这一行不能省），下一行写 SCENES_PATCH，然后每个改动的场从它的「## Snn …」标题行起整场写出（整场替换原稿同号的场；场号与原稿一致）。**没改动的场一律不要输出**，引擎原样保留。需要新增一场时用接在最后的新场号；要删场、并场、改场号或调整场序时不写 SCENES_PATCH，改为输出完整剧本。
+- 其余三个文件：没改就不输出；要改就输出完整文件。
+动作和触碰写成独立的动作行；保留所有标记（@card/@see/@站位/@接/@关键/@演/@arc/@过场/（画面））。思考里只做简短规划，不要在思考里起草剧本，改动直接写在回复正文里。

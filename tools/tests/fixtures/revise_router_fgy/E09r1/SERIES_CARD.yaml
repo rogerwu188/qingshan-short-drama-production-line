@@ -1,0 +1,157 @@
+series_id: NALU-FENGUYAN
+premise: 侯府里连名字都没有的洗衣粗婢阿拾，被人当草芥踩了十几年，终于明白顺从换不来命，于是拿一场自造的瘟疫做梯子，一步一步爬上主人的床，再借主母递来的刀，把整座侯府送进官府的刀口
+engine: 把"低头认命"当"数着人头往上爬"来演：她每低一次头，观众就看清她又记住了一个人的死法
+protagonist_ids: [CHAR-ASHI]
+visual_culture_contract:
+  armor_tradition: 无甲胄的侯府内宅；粗仆短打，丫鬟粗布袄裙，主家中衣
+  profile_id: FENGUYAN-GUFENG
+  decision_owner: WRITER_DIRECTOR
+  decision_basis: 竖屏 9:16 架空古代深宅，写实电影质感，人物造型统一，底层粗布与主家织锦对比
+  source_ref: SERIES_CARD.yaml
+  story_world: 架空古代（仿唐宋之间的中原），靖安侯府内宅
+  era_lock: EAST_ASIAN_PERIOD
+  production_design: 青砖院落、朱红廊柱、粗陶盆、油纸灯笼、素色粗布；无任何现代物件
+  image_texture: 写实摄影，自然皮肤与布料磨损，冷调日光与昏黄油灯
+  lighting_language: 冷调自然日光与昏黄无罩敞口油盏的实景光；按各场已有时间与光线描述执行
+  palette_system:
+    base: 青灰、灰蓝、深褐与旧木本色
+    accent: 暗红廊柱、藕荷色衣物与蜡白干花
+    skin: 自然写实肤色，不美颜漂白
+  forbidden_influences:
+  - 现代服装与电器
+  - 玻璃罩煤油灯
+  - 现代标识与印刷文字
+  - 霓虹灯、科幻光效与动漫风格
+characters:
+  - id: CHAR-ASHI
+    name: 阿拾
+    age: 18-19
+    want: 活过今天，并且想清楚往上爬的第一步
+    fear: 像春杏一样被拖走，连一句议论都留不下
+    voice: 话极少，短句，句子短到只剩骨头；不用问句，不说"我"开头；先低头，抬眼的时候话已经说完
+    verbal_habit: 把别人刚说过的话原样捡半句回来，再接自己那半句（"就一会儿。"——"……就一会儿。"）
+    voice_persona: 低而细的年轻女子嗓，沙，气多声少，说话慢半拍，越狠越平，句尾收得干干净净
+    voice_persona_en: a low, thin young woman's voice, husky, more breath than sound, half a beat slow, flatter the crueler it turns, every ending cut clean
+    signature_business: 说话时把湿衣角在指间拧成一股，水顺着手腕淌下来
+    signature_prop: 白兰花
+  - id: CHAR-LIUMAMA
+    name: 刘嬷嬷
+    age: 45-52
+    want: 拿一条贱命立住院规，让全院不敢偷懒
+    fear: 三公子一旦死了，主母拿她抵命
+    voice: 官话硬，爱把"府规""规矩"挂在嘴边，一组一组的命令句，越狠说得越慢
+    verbal_habit: 先报规矩再落判词（"按府规——"），中间必停半拍
+    voice_persona: 粗厚的中年妇人嗓，喉音重，字字往下砸，越狠越慢，句尾常带一口鼻音
+    voice_persona_en: a thick, chesty middle-aged woman's voice, heavy in the throat, each word dropped like a weight, slower the harder it turns, a nasal edge on every ending
+    signature_business: 抬手拍袖口上并不存在的灰
+    signature_prop: 一串磨亮的佛珠
+  - id: CHAR-QIUYAN
+    name: 秋雁
+    age: 18-21
+    want: 把差事推给别人，自己守住给主母做针线的好位置
+    fear: 被派去伺候三公子
+    voice: 话快，带笑，把刺挑到明面上；越刻薄越亲热
+    verbal_habit: 用"咱们"把别人一起拖下水（"咱们可都看着呢"）
+    voice_persona: 亮而脆的年轻女声，语速快，尾音上挑，一边说一边带笑，笑里藏着怕
+    voice_persona_en: a bright, brittle young woman's voice, fast, every ending lifting, half a laugh running under the words, the laugh with fear inside it
+    signature_business: 说话前先把手里的针线往怀里一收
+    signature_prop: 缠着线的银针
+  - id: CHAR-ZHAOLIU
+    name: 赵六
+    age: 30-38
+    want: 办完差事领赏，别沾上晦气
+    fear: 被主子记住名字
+    voice: 粗，随口，句子短而脏，说完就吐口唾沫
+    verbal_habit: 一句正经话后面必跟一句俚语（"省事。"）
+    voice_persona: 粗哑的男人嗓，含着痰似的，说话冲，音量大过内容
+    voice_persona_en: a coarse, gravelly man's voice, phlegmy and blunt, louder than what it actually says
+    signature_business: 把木杖往地上一顿再扛上肩
+    signature_prop: 硬木杖
+  - id: CHAR-SHENYAN
+    name: 沈砚
+    age: 20-24
+    want: 有人守着他，别让他一个人烧死在这屋里
+    fear: 夜里没人应他
+    voice: 高热里的气声，只吐半句，说不出整话
+    verbal_habit: 话说到一半断在气上
+    voice_persona: 被高热磨薄的年轻男声，虚，气声多，字尾散掉，句子常断在半口
+    voice_persona_en: a young man's voice worn thin by fever, faint, mostly breath, tails of words dissolving, phrases breaking off halfway
+    signature_business: 手指在床沿上抓一下又松开
+    signature_prop: 额上的旧布帕
+  - id: CHAR-CHUNXING
+    name: 春杏
+    age: 12-13
+    want: 靠一会儿柱子，把气喘匀
+    fear: 被赶出府
+    voice: 稚气，哭腔，句子碎
+    verbal_habit: 把话说小，小到能换一条命（"就一会儿"）
+    voice_persona: 细弱的孩子嗓，胆小，一开口就带哭腔、发颤
+    voice_persona_en: a small, childish girl's voice, timid, tears and a tremble from the first word
+    signature_business: 手指抓着地砖缝
+    signature_prop: 一只磨破的青布鞋
+  - id: CHAR-ZHUMU
+    name: 主母
+    age: 40-46
+    want: 儿子活下来，清雅院这一摊烂账别落到她头上
+    fear: 有人说她是把一个粗婢放到了儿子房里
+    voice: 慢，轻，句句像替人着想，落处全是判词；从不提高声
+    verbal_habit: 把命令说成替人省事（"我替你办"），说完不看人，只看自己袖口
+    voice_persona: 柔缓的中年女声，轻，慢，尾音软得像在哄人，落处发凉
+    voice_persona_en: a soft, unhurried middle-aged woman's voice, light and slow, endings rounded like coaxing, cold where they land
+    signature_business: 抬手把别人肩上并不存在的灰拂掉
+    signature_prop: 灰鼠毛的领口
+  - id: CHAR-CHUNTAO
+    name: 春桃
+    age: 19-22
+    want: 把新来的丫头踩回泥里，让满院记住这院里谁说话算数
+    fear: 公子眼里换了人，她这个老人一夜之间成了多余的
+    voice: 又脆又急，句子短，句句带刺；骂人不抬嗓子，越刻薄越像在替人操心
+    verbal_habit: 骂完总要捎上一个"这院里"（"这院里没这规矩。"），把整院子的人都拉来当见证
+    voice_persona: 又亮又薄的大丫鬟嗓，调门偏高，语速快，字咬得利，笑起来先甜后刮人
+    voice_persona_en: a bright, thin young maid's voice pitched high and quick, consonants clipped sharp, a laugh that starts sweet and scrapes on the way out
+    signature_business: 说话时把袖口往上一捋，露出干净的手腕
+    signature_prop: 一把黄杨木梳
+  - id: CHAR-WANCUI
+    name: 晚翠
+    age: 24-28
+    want: 把三公子这一条命攥在自己手里，谁都别想插手
+    fear: 有人越过她伺候汤药，把她的位置顶掉
+    voice: 慢条斯理，把苦差事说得轻巧，句子半截往外抛，句句都在提醒别人她跟着公子最久
+    verbal_habit: 说起自己的差事必加一句"离了我"，把话头抬到别人够不着的地方
+    voice_persona: 沉稳压得住场的大婢嗓，中低音，字字落地，说话前先停一下
+    voice_persona_en: a steady, low-pitched senior maid's voice, every word set down flat, a pause before she speaks
+  - id: CHAR-HOUYE
+    name: 沈彻
+    short_names: [侯爷, 老爷]
+    age: 45-52
+    want: 把清晖院这摊烂账看清，别让儿子的病和府里的手一起烂在自己眼下
+    fear: 后宅里的人把他也当成一个可以糊弄的人
+    voice: 官话稳，句子短，不爱答话；用问句把人逼回去，问完不接自己的话
+    verbal_habit: 把话反着问回去（"谁记的账？"），问完就闭口，等对方自己往下说
+    voice_persona: 低沉的中年男嗓，压着，气足字稳，越是不悦越轻，句尾往下一收
+    voice_persona_en: a low middle-aged man's voice, held back and steady, quieter the more displeased it gets, every ending dropped flat
+    signature_business: 说话时用拇指摩挲手背上一道旧疤
+    signature_prop: 半块乌木对牌
+  - id: CHAR-LIUYINIANG
+    name: 柳姨娘
+    short_names: [柳姨娘, 姨娘]
+    age: 24-28
+    want: 把老爷的眼睛从清晖院拉回来，让满府知道这府里谁才说得上话
+    fear: 有人的手伸进她管着的用度里，把她这些年攒的脸面一层层剥掉
+    voice: 句子又快又碎，一句没骂完就接下一句；爱把"府里的规矩""这府里"挂在嘴上，越气越像在哭
+    verbal_habit: 骂到一半必抬出"府里的规矩"压人，压完还要添一句"传出去"（"传出去，侯府成什么了？"）
+    voice_persona: 尖亮拔高的少妇嗓，气足，句子又快又碎，骂人时尾音往上翻，越气越像在哭
+    voice_persona_en: a shrill, high-pitched young matron's voice, plenty of breath, quick and chopped, every accusation curling up at the end, closer to tears the angrier it gets
+    signature_business: 说话时鬓边金步摇随着下巴一起颤，抬手扶一下又放下
+    signature_prop: 一支金步摇
+  - id: CHAR-CHENQI
+    name: 陈七
+    age: 28
+    want: 把差事当完，别欠人什么
+    fear: 当差丢了，连巡更的牌子也保不住
+    voice: 寡言，先报事实再表态，句子平，不带一句怨；说到道谢就卡住
+    verbal_habit: 开口先报数目和日子（"三匹。正月底。"），报完才说人
+    voice_persona: 沉实偏低的成年男嗓，略粗，气短，说话一顿一顿，句尾不上扬
+    voice_persona_en: a deep, level adult man's voice, slightly rough, breath short, halting in even beats, endings never lifting
+    signature_business: 说话前把手在衣襟上按一下，像要把身上的土按下去
+    signature_prop: 一截打了结的麻绳签

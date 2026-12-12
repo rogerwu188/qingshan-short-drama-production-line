@@ -1,0 +1,25 @@
+S1 结果（引擎编译 + S1 检查）。这是给你的免费改稿要求（SCRIPT_INTEGRITY_REVISE / SCRIPT_PACING_REVISE）：
+按下列问题改四个剧本文件（不改门禁）。
+
+S1 阻塞项：
+- SCREENPLAY_EN_TRANSLATION_REQUIRED:d3a0baad2420:36 (translate E09_SCREENPLAY_EN_REQUEST.json into E09_SCREENPLAY_EN.json, then rerun S1)
+目标（硬上限）：成片 110 秒；剧本名义时长 ≤125 秒；合计 ≤28 镜（镜数 = 台词句数 + （无声）镜数）。
+现在：35 镜 / 名义 142 秒。**镜数 35 超 7 镜，名义时长 142 秒超 17.0 秒**：删节拍、并句（删整句台词或整个无声镜），不要只压每句时长。
+编译：35 镜 / 4 场；名义时长 142.0 s；估算成片 109.0 s（目标 110.0 s）
+编译警告：SILENT_UNITS_OVER:S03:2；KEY_MOMENT_INSERT_ADDED:S03；BLOCKING_PROP_UNDECLARED:S01:名册；EXIT_HELD_POSE:E09-S02-04；FLOW_MISSING:E09-S02-06；FLOW_MISSING:E09-S02-11；PROP_NAMED_NOT_STAGED:E09-S02-13:交接绳签；EXIT_HELD_POSE:E09-S03-06；FLOW_MISSING:E09-S03-08；FLOW_MISSING:E09-S04-02；DIALOGUE_RARE_CHARS:1:绫
+- SCRIPT_CRAFT_REVISE:CONTINUITY:EXIT_HELD_POSE,PROP_NAMED_NOT_STAGED（fix: CONTINUITY_V1 (docs/knowledge/SCREENPLAY_FORMAT_V1.md, Continuity): per multi-person scene one @站位 line (who sits / stands where, 物=每件关键道具@人.手 or @地方, 门=…); under every line or silent shot @接 应=它回应上一句的什么 | 入=第一帧已在进行的动作 | 出=最后一帧仍在进行的动作（不写停住/定住）| 物=道具换手后的位置; the scene's key visual moment as @关键 看见=… | 谁=… | 反应=…; every later scene opens with @过场 (the time / place passage); show every entrance in an ）
+生僻字（建议，不是门；H3 会把生僻字念错、烧成错字，如「被褥」念成「被入离」、烧成「补子」「礼子」）：下面这些台词换成常用字的同义说法，意思和人物口气不变（被褥→被子/铺盖；名字不改）；只改这几句的字，不加句、不加镜：
+- E09-S02-04「三匹云绫锦。正月里进的。」：绫
+
+改稿边界（每多一轮改稿都要多付一次费用）：
+- 只改上面列出的问题；没点到的场、台词、动作行和标记逐字保留，不要顺手重写整场。
+- 改动的地方也必须守住这几条硬约束（违反任何一条 S1 会再退回一轮）：
+  · 剧本里出场、说话、被动作指向的人物都要在 E09_CAST_PROPS.yaml 的 cast 里登记（ID 沿用 SERIES_CARD）；新加人物同时登记，道具 owner 只写已登记的人物 ID。
+  · 一句台词这一镜里只有说话人和听的人入画：这句的括号动作和 @接 的 入= / 出= 不要点名第三个人（要推、拉、递给第三个人，就把这个动作写成单独的动作行）。
+  · 原稿没有伏击、埋伏、截人的场面，就不要新写这类动作。
+  · 删场、并场、改场号 = 输出完整剧本（不写 SCENES_PATCH）。
+
+交付（只输出改动，省输出）：格式同前（=== FILE: 名字 === … === END ===）。
+- E09_SCREENPLAY.md：**只输出你改动过的场**。先写一行 `=== FILE: E09_SCREENPLAY.md ===`（这一行不能省），下一行写 SCENES_PATCH，然后每个改动的场从它的「## Snn …」标题行起整场写出（整场替换原稿同号的场；场号与原稿一致）。**没改动的场一律不要输出**，引擎原样保留。需要新增一场时用接在最后的新场号；要删场、并场、改场号或调整场序时不写 SCENES_PATCH，改为输出完整剧本。
+- 其余三个文件：没改就不输出；要改就输出完整文件。
+动作和触碰写成独立的动作行；保留所有标记（@card/@see/@站位/@接/@关键/@演/@arc/@过场/（画面））。思考里只做简短规划，不要在思考里起草剧本，改动直接写在回复正文里。

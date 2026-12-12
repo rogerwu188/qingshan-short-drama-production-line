@@ -116,6 +116,8 @@ SHOTS_TYPICAL_AT_110 = 22
 DIALOGUE_LINES_MAX_AT_110 = 24
 SILENT_SHOTS_MAX_AT_110 = 4
 
+import revise_router as _rr  # noqa: E402 -- same directory (REVISE_ROUTER_V1)
+
 try:
     import episode_length as _el  # noqa: E402 -- same directory
 except ModuleNotFoundError:  # pragma: no cover
@@ -1463,7 +1465,8 @@ def precheck_on() -> bool:
 
 
 def first_draft_precheck(ep: str, *, engine: Path, runtime: Path, post: Callable[..., dict[str, Any]] = http_post,
-                         sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
+                         sleep: Callable[[float], None] = time.sleep, gpt_post: Callable[..., Any] | None = None
+                         ) -> dict[str, Any]:
     """FIRST_DRAFT_PRECHECK_V1 on the files just written: PASS, or ONE targeted fix (do_revise with the pre-check
     feedback, recorded as ``state["precheck"]``).  Returns a short summary for the write row.  Never raises."""
     if not precheck_on():
@@ -1479,7 +1482,8 @@ def first_draft_precheck(ep: str, *, engine: Path, runtime: Path, post: Callable
             return {"status": "ERROR" if pre.get("error") else "PASS", **summary}
         d = writer_dir(runtime, ep)
         feedback = precheck_feedback_text(pre, ep, engine)
-        res = do_revise(ep, engine=engine, runtime=runtime, post=post, sleep=sleep, precheck_feedback=feedback)
+        res = do_revise(ep, engine=engine, runtime=runtime, post=post, sleep=sleep, precheck_feedback=feedback,
+                        gpt_post=gpt_post)
         return {"status": "FIXED" if res.get("status") == "OK" else str(res.get("status") or "SKIPPED"),
                 "credits": res.get("credits"), "reason": res.get("reason"), **summary,
                 "feedback": str(d / "precheck_feedback.txt")}
@@ -1792,8 +1796,12 @@ def unchanged_reask(demands: list[str], ep: str) -> str:
 
 def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = None,
               post: Callable[..., dict[str, Any]] = http_post, sleep: Callable[[float], None] = time.sleep,
-              precheck_feedback: str | None = None) -> dict[str, Any]:
-    """One Opus revision on the cached prefix.  ``precheck_feedback`` (FIRST_DRAFT_PRECHECK_V1): the one targeted
+              precheck_feedback: str | None = None, gpt_post: Callable[..., Any] | None = None) -> dict[str, Any]:
+    """One Opus revision on the cached prefix.  REVISE_ROUTER_V1 (revise_router.py, default off): the round's
+    findings are routed first -- markup / continuity / entity / size findings to one direct gpt-6.1-sol targeted
+    patch (dialogue lock + free local S1 check, else back to this Opus path), dialogue findings to Opus; with the
+    router on, Opus also gets the shot map and the named shots' compiled state, and a cold cache uses the small
+    context instead of re-writing the whole cached prefix.  ``precheck_feedback`` (FIRST_DRAFT_PRECHECK_V1): the one targeted
     fix right after the write, from the engine's own free S1 hard checks -- recorded under ``state["precheck"]``,
     never an S1 round, never a Codex fallback (any failure keeps the draft as written and S1 runs as usual)."""
     eng, rt = roots()
@@ -1835,10 +1843,108 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
         return fallback(runtime, ep, state, slot, "HOPSAPI_API_KEY_MISSING")
     feedback = precheck_feedback if pre else s1_feedback(engine, runtime, ep)
     ttl, effort = str(req.get("ttl") or setting("cache_ttl")), str(setting("effort"))
+    scripts = scripts_dir(engine)
+    names = [n.format(ep=ep) for n in FILES]
+
+    def write_files(files: dict[str, str]) -> list[str]:
+        """The round's files into the scripts dir (the pre-round text kept once as ``.pre_opus_*``)."""
+        written = []
+        for name in names:
+            body_text = files.get(name)
+            if not (body_text or "").strip():
+                continue
+            target = scripts / name
+            old = _read(target)
+            if name == names[3]:
+                body_text = fix_source_block(body_text, req.get("info") or {}, files.get(names[1]) or
+                                             _read(scripts / names[1]))
+            if name.endswith(".md"):
+                body_text, fixed = close_open_fences(body_text)
+                if fixed:
+                    status_note(runtime, f"{ep} 写手改稿 {name} 的 ``` 代码块没有收尾，已自动补上（FENCE_REPAIR_V1）")
+            if old:
+                keep = target.with_name(target.name + (".pre_opus_precheck" if pre else f".pre_opus_revise{tag}"))
+                if not keep.exists():
+                    keep.write_text(old, encoding="utf-8")
+            target.write_text(body_text, encoding="utf-8")
+            written.append(str(target))
+        return written
+
+    router = _rr.enabled(runtime)
+    small_ctx = ""
+    gpt_credits = 0.0
+    gpt_written: list[str] = []
+    if router:
+        route = _rr.plan(feedback_demands(feedback))
+        state[slot]["route"] = {"route": route["route"], "why": route["why"], "gpt": route["gpt"][:12],
+                                "opus": route["opus"][:12]}
+        save_state(runtime, ep, state)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"{stem}_feedback.txt").write_text(feedback, encoding="utf-8")
+        texts_now = {nm: _read(scripts / nm) for nm in names}
+        if route["route"] in ("GPT", "GPT+OPUS"):
+            mixed = route["route"] == "GPT+OPUS"
+            g = _rr.gpt_round(sys.modules[__name__], ep, engine=engine, runtime=runtime, texts=texts_now,
+                              feedback=_rr.filter_feedback(feedback, route["opus"]) if mixed else feedback,
+                              system=req["system"], key=key, spent=float(state.get("credits_total") or 0),
+                              hard_cap=float(setting("credit_hard_cap", float)), out_dir=d, stem=stem,
+                              revision_round=max(1, n), post=gpt_post,
+                              mixed_note=_rr.MIXED_GPT_NOTE if mixed else "")
+            gpt_credits = float(g.get("credits") or 0)
+            state[slot].update(credits=round(gpt_credits, 4), gpt={k: g.get(k) for k in (
+                "status", "reason", "choice", "checks", "steps", "calls", "credits")})
+            save_state(runtime, ep, state)
+            log = {"at": _now(), "writer_round": stem, "route": route["route"], "why": route["why"],
+                   "gpt": g.get("status"), "gpt_reason": str(g.get("reason") or "")[:160],
+                   "gpt_credits": round(gpt_credits, 4), "choice": g.get("choice")}
+            if g.get("status") == "ACCEPTED":
+                changed = {nm: txt for nm, txt in (g.get("files") or {}).items() if txt != texts_now.get(nm)}
+                written = write_files(changed)
+                if not mixed:
+                    state[slot].update(status="OK", files=written, finished_at=_now(), screenplay_delivery="GPT_PATCH",
+                                       cache_untouched=True)
+                    save_state(runtime, ep, state)
+                    _rr.ledger_note(runtime, ep, log)
+                    status_note(runtime, f"{ep} 写手改稿分流 GPT（{route['why']}）：gpt-6.1-sol 定向补丁通过台词锁和本地 S1 复检"
+                                         f"（{g.get('reason')}，{gpt_credits:.2f} 积分，{len(written)} 个文件），不调 Opus")
+                    if pre:
+                        return {**state[slot], "exit": EXIT_OK}
+                    left = 0 if revision_cap_reached(state) else max(1, int(setting("max_revisions", int)) - n)
+                    status_note(runtime, f"{ep} 写手第 {n} 次改稿完成（GPT 定向补丁，{gpt_credits:.2f} 积分；"
+                                         + (f"还可改 {left} 次）" if left else "之后的改稿轮由 Codex 做）"))
+                    return {**state[slot], "exit": EXIT_OK}
+                feedback = _rr.filter_feedback(feedback, route["gpt"], note=_rr.MIXED_OPUS_NOTE)
+                gpt_written = written
+                prev_text = current_files_text(engine, ep) or prev_text
+                texts_now = {nm: _read(scripts / nm) for nm in names}
+                status_note(runtime, f"{ep} 写手改稿分流 GPT+OPUS：GPT 补丁已收（{g.get('reason')}，{gpt_credits:.2f} 积分），"
+                                     "台词类问题交 Opus")
+            else:
+                log["route"] = route["route"] + "->OPUS"
+                status_note(runtime, f"{ep} 写手改稿分流 {route['route']}：GPT 补丁未收（{str(g.get('reason'))[:100]}，"
+                                     f"{gpt_credits:.2f} 积分），整轮交 Opus 定向补丁")
+            _rr.ledger_note(runtime, ep, log)
+        else:
+            _rr.ledger_note(runtime, ep, {"at": _now(), "writer_round": stem, "route": "OPUS", "why": route["why"]})
+            status_note(runtime, f"{ep} 写手改稿分流 OPUS（{route['why']}）")
+        # the Opus path: the shot map and the named shots' compiled state ride along; a cold cache -> small context
+        pre_now = precheck_report(texts_now, ep, engine=engine, runtime=runtime,
+                                  brief=_read_json(Path(runtime) / "briefs" / f"{ep}_PRODUCTION_BRIEF.json") or None,
+                                  target=episode_target_seconds(runtime, ep))
+        extra = _rr.engine_context(pre_now.get("contract"), _rr.findings_part(feedback))
+        if extra:
+            feedback = _rr.filter_feedback(feedback, [], note=extra)
+        if _rr.cache_cold(state, ttl):
+            small_ctx = _rr.build_user(sys.modules[__name__], ep, texts_now, pre_now.get("contract"), "",
+                                       req["system"]).rsplit("\n\n## S1 检查问题", 1)[0]
+            state[slot].update(small_context=True, cache_untouched=True)
+            status_note(runtime, f"{ep} 写手改稿：缓存已过期，Opus 用最小上下文（约 {estimate_tokens(small_ctx) // 1000}k token），"
+                                 "不重写整份缓存前缀")
     max_tokens = revise_max_tokens(prev_text)
     cap = float(setting("credit_cap", float))
-    worst = worst_case_credits(estimate_tokens(prev_text + feedback), estimate_tokens(req["system"] + req["user"]),
-                               max_tokens, ttl)
+    worst = worst_case_credits(estimate_tokens(prev_text + feedback + small_ctx) if small_ctx
+                               else estimate_tokens(prev_text + feedback),
+                               0 if small_ctx else estimate_tokens(req["system"] + req["user"]), max_tokens, ttl)
     spent = float(state.get("credits_total") or 0)
     if spent + worst > cap:
         hard = None if pre else revise_hard_cap(cap, spent, worst)
@@ -1852,10 +1958,8 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
         status_note(runtime, f"{ep} 写手第 {n} 次改稿超过软上限 {setting('credit_cap', float):g}（已用 {spent:.1f}，"
                              f"本次最多 {worst:.1f}），仍交给 Opus 做定向补丁（硬上限 {hard:g}），不转 Codex 重读全合同")
     (d / f"{stem}_feedback.txt").write_text(feedback, encoding="utf-8")
-    scripts = scripts_dir(engine)
-    names = [n.format(ep=ep) for n in FILES]
     t0 = time.time()
-    total = {"credits": 0.0, "usage": {}}
+    total = {"credits": round(gpt_credits, 4), "usage": {}}
 
     def ask(text_feedback: str, suffix: str, *, history: list[dict[str, Any]] | None = None
             ) -> tuple[dict[str, Any] | None, str]:
@@ -1869,16 +1973,23 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
         asked once more with a doubled cap (<= max_tokens_ceiling) and the short-thinking reminder.  Only a second
         cut-off falls back."""
         nonlocal max_tokens
-        base = [cached_user(req["user"], ttl), {"role": "assistant", "content": prev_text},
-                {"role": "user", "content": text_feedback}, *(history or [])]
+        lead = ""
+        if small_ctx:  # REVISE_ROUTER_V1: the cache expired -- the small context, not a new 100k+ cache write
+            lead = small_ctx + "\n\n## 现在的四个文件就是上面这份；按下面的要求定向改稿\n\n"
+            base = [{"role": "user", "content": lead + text_feedback}, *(history or [])]
+        else:
+            base = [cached_user(req["user"], ttl), {"role": "assistant", "content": prev_text},
+                    {"role": "user", "content": text_feedback}, *(history or [])]
+        system_text = _rr.OPUS_SMALL_SYSTEM if small_ctx else req["system"]
         messages, joined, extra = list(base), "", None
         for attempt in (1, 2):
             spent_now = float(state.get("credits_total") or 0) + total["credits"]
-            if attempt == 2 and spent_now + worst_case_credits(estimate_tokens(joined) + 200,
+            if attempt == 2 and spent_now + worst_case_credits(estimate_tokens(joined + lead) + 200,
+                                                               0 if small_ctx else
                                                                estimate_tokens(req["system"] + req["user"]),
                                                                max_tokens, ttl) > cap:
                 return None, f"STOP_REASON:max_tokens;WRITER_BUDGET:{spent_now}>{cap}"
-            body = request_body(req["system"], messages, max_tokens=max_tokens, effort=effort, ttl=ttl)
+            body = request_body(system_text, messages, max_tokens=max_tokens, effort=effort, ttl=ttl)
             try:
                 data = call(body, key, post=post, sleep=sleep)
             except WriterCallError as exc:
@@ -1923,7 +2034,8 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
                 old_cap = max_tokens
                 max_tokens = min(max(max_tokens * 2, max_tokens + 8000), int(setting("max_tokens_ceiling", int)))
                 extra = {"mode": "RETRY_LARGER_CAP", "max_tokens_before": old_cap, "max_tokens": max_tokens}
-                messages = [*base[:-1], {"role": "user", "content": text_feedback + "\n" + REVISE_THINK_SHORT}]
+                messages = [*base[:-1], {"role": "user", "content": (lead if len(base) == 1 else "") + text_feedback
+                                         + "\n" + REVISE_THINK_SHORT}]
             status_note(runtime, f"{ep} 写手 {MODEL} 改稿在 max_tokens 截断（{extra['mode']}），同一缓存前缀上续写一次")
         return None, "STOP_REASON:max_tokens"  # pragma: no cover - the loop always returns
 
@@ -2006,26 +2118,7 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
         if len(sc_scenes(files[names[2]])) < 1:
             return fallback(runtime, ep, state, slot, "MALFORMED:SCREENPLAY_AFTER_SPLICE")
     state[slot]["screenplay_delivery"] = delivery
-    written = []
-    for name in names:
-        body_text = files.get(name)
-        if not (body_text or "").strip():
-            continue
-        target = scripts / name
-        old = _read(target)
-        if name == names[3]:
-            body_text = fix_source_block(body_text, req.get("info") or {}, files.get(names[1]) or
-                                         _read(scripts / names[1]))
-        if name.endswith(".md"):
-            body_text, fixed = close_open_fences(body_text)
-            if fixed:
-                status_note(runtime, f"{ep} 写手改稿 {name} 的 ``` 代码块没有收尾，已自动补上（FENCE_REPAIR_V1）")
-        if old:
-            keep = target.with_name(target.name + (".pre_opus_precheck" if pre else f".pre_opus_revise{tag}"))
-            if not keep.exists():
-                keep.write_text(old, encoding="utf-8")
-        target.write_text(body_text, encoding="utf-8")
-        written.append(str(target))
+    written = sorted(set(write_files(files)) | set(gpt_written))
     state[slot].update(status="OK", files=written, finished_at=_now())
     save_state(runtime, ep, state)
     if pre:

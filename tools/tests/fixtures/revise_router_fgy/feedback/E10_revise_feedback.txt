@@ -1,0 +1,37 @@
+S1 结果（引擎编译 + S1 检查）。这是给你的免费改稿要求（SCRIPT_INTEGRITY_REVISE / SCRIPT_PACING_REVISE）：
+按下列问题改四个剧本文件（不改门禁）。
+
+S1 阻塞项：
+- SCRIPT_INTEGRITY_REVISE:round=1/4
+- SCRIPT_CRAFT_REVISE:CONTINUITY:PROP_NAMED_NOT_STAGED (fix: CONTINUITY_V1 (docs/knowledge/SCREENPLAY_FORMAT_V1.md, Continuity): per multi-person scene one @站位 line (who sits / stands where, 物=每件关键道具@人.手 or @地方, 门=…); under every line or silent shot @接 应=它回应上一句的什么 | 入=第一帧已在进行的动作 | 出=最后一帧仍在进行的动作（不写停住/定
+目标（硬上限）：成片 90 秒；剧本名义时长 ≤102.3 秒；合计 ≤23 镜（镜数 = 台词句数 + （无声）镜数）。
+现在：22 镜 / 名义 95.5 秒。在上限内：改稿时不要加镜、不要加长。
+编译：22 镜 / 3 场；名义时长 95.5 s；估算成片 90.0 s（目标 90.0 s）；S1 按本线出片方式估算成片 95.5 s（以这个为准）
+编译警告：SILENT_RUN:S02:L70；SILENT_UNITS_OVER:S02:2；OBJECT_UNREGISTERED:E10-S03-04:上往；KEY_MOMENT_INSERT_ADDED:S02；KEY_MOMENT_REACTION_CLOSEUP_ADDED:S02；FLOW_PROP_UNDECLARED:E10-S02-09:门=矮墙屋内小间门·关；FLOW_PROP_UNDECLARED:E10-S02-10:门=矮墙屋内小间门·半掩；PROP_NAMED_NOT_STAGED:E10-S03-03:时辰纸；PROP_HAND_MOVED:E10-S03-03:茶托与茶盏:left->right；PROP_HANDS_FULL:E10-S03-03:秋雁；PROP_HANDS_FULL:E10-S03-04:秋雁；PROP_HAND_MOVED:E10-S03-04:茶托与茶盏:left->right
+- SCRIPT_CRAFT_REVISE:CONTINUITY:PROP_NAMED_NOT_STAGED（fix: CONTINUITY_V1 (docs/knowledge/SCREENPLAY_FORMAT_V1.md, Continuity): per multi-person scene one @站位 line (who sits / stands where, 物=每件关键道具@人.手 or @地方, 门=…); under every line or silent shot @接 应=它回应上一句的什么 | 入=第一帧已在进行的动作 | 出=最后一帧仍在进行的动作（不写停住/定住）| 物=道具换手后的位置; the scene's key visual moment as @关键 看见=… | 谁=… | 反应=…; every later scene opens with @过场 (the time / place passage); show every entrance in an ）
+节奏 / 完整性检查：
+- TURN_GAP_TOO_LONG:30.5s@58-88（fix: add an escalation / reversal / reveal inside the longest gap (one turn per 20-30 s)）
+- VISUAL_BEATS_TOO_FEW:3<4（fix: add silent visual beats: an action shot, a prop insert, an establishing view of the new place, a transition (one every ~30 s)）
+- CONVERSATION_SPLIT_ACROSS_LOCATIONS:E10-S01>E10-S02（fix: one continuing conversation (same people, same thread, no time skip) stays in ONE location and ONE scene_id: merge the scenes back into the first place; only if the story really moves on, open the new place on a silent establishing / arrival shot, or make it a real time jump (scene time changes, or ）
+- ACTION_LINES_THIN:E10-S01:2/7（fix: write at least one action line per three dialogue lines: who, which hand, what object, what changes ("白桃停下令牌，嗒地磕在扶手上")）
+- NO_TOUCH_IN_TWO_PERSON_SCENE:E10-S01（fix: give every scene with two or more people one touch or handover that names both (grab a sleeve, press a hand down, hand over the token, pat the back of a hand)）
+- SCENE_SPLIT_SAME_LOCATION:E10-S02>E10-S03（fix: two consecutive scene_ids in the same place without a time skip are one scene: merge them (one scene_id, one scene_states row)）
+- LINE_TOO_LONG:1（fix: at most 2 short sentences per line; split or cut the rest）
+- REACTION_BEAT_UNCOVERED:E10-S01-06（fix: after every attack / reveal / punchline / turn line, show the person it lands on react: (a) in the same shot, as the over-the-shoulder / two-shot listener (action.listener_reaction + listener_reaction_en, hands and props allowed), or (b) as the first 1-2 s of their own next line (action.lead_in_reac）
+- REACTION_BEAT_UNCOVERED:E10-S02-10（fix: after every attack / reveal / punchline / turn line, show the person it lands on react: (a) in the same shot, as the over-the-shoulder / two-shot listener (action.listener_reaction + listener_reaction_en, hands and props allowed), or (b) as the first 1-2 s of their own next line (action.lead_in_reac）
+- ADAPTATION_TOO_DENSE:3>2(main=2,secondary=1)（fix: one main plot event and at most one secondary per episode (adaptation_plan.plot_events role MAIN / SECONDARY); move the other events to the next episodes -- take as many chapters as those events need (often 1), an event-dense chapter may be split across 2 episodes）
+- LEDGER_THIN:setup=1<2（fix: write the episode's ledger: >= 2 SETUP and >= 2 PAYOFF rows (id, kind, thread, shot_id), >= 1 CALLBACK to an earlier episode (from_episode) and one HOOK on a shot in the last 10 s; plant a prop / line / gesture early and pay it off later on screen）
+- LEDGER_PAYOFF_UNRESOLVED:L-DUIPAI-PAYOFF:E09:L-SCAR-CALLBACK（fix: every PAYOFF's pays_off must name a SETUP (or an earlier HOOK) of this episode or of the series ledger (`craft_ledger.py open` lists the open ones); qualify old ids as E02:<id>）
+
+改稿边界（每多一轮改稿都要多付一次费用）：
+- 只改上面列出的问题；没点到的场、台词、动作行和标记逐字保留，不要顺手重写整场。
+- 改动的地方也必须守住这几条硬约束（违反任何一条 S1 会再退回一轮）：
+  · 剧本里出场、说话、被动作指向的人物都要在 E10_CAST_PROPS.yaml 的 cast 里登记（ID 沿用 SERIES_CARD）；新加人物同时登记，道具 owner 只写已登记的人物 ID。
+  · 一句台词这一镜里只有说话人和听的人入画：这句的括号动作和 @接 的 入= / 出= 不要点名第三个人（要推、拉、递给第三个人，就把这个动作写成单独的动作行）。
+  · 原稿没有伏击、埋伏、截人的场面，就不要新写这类动作。
+  · 删场、并场、改场号 = 输出完整剧本（不写 SCENES_PATCH）。
+
+交付（只输出改动，省输出）：格式同前（=== FILE: 名字 === … === END ===）。
+- E10_SCREENPLAY.md：**只输出你改动过的场**。先写一行 `=== FILE: E10_SCREENPLAY.md ===`（这一行不能省），下一行写 SCENES_PATCH，然后每个改动的场从它的「## Snn …」标题行起整场写出（整场替换原稿同号的场；场号与原稿一致）。**没改动的场一律不要输出**，引擎原样保留。需要新增一场时用接在最后的新场号；要删场、并场、改场号或调整场序时不写 SCENES_PATCH，改为输出完整剧本。
+- 其余三个文件：没改就不输出；要改就输出完整文件。
+动作和触碰写成独立的动作行；保留所有标记（@card/@see/@站位/@接/@关键/@演/@arc/@过场/（画面））。思考里只做简短规划，不要在思考里起草剧本，改动直接写在回复正文里。
