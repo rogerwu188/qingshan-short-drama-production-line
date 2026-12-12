@@ -12966,6 +12966,30 @@ def run_ab_variant(ctx: Ctx, variant: Path) -> int:
     return finish(PASS)
 
 
+VIDEO_CHAIN_STAGE_PREFIXES = ("4.3", "4.4", "4.5", "5")
+
+
+def video_chain_blockers(report: dict[str, Any]) -> list[str]:
+    """The S6 blockers for a video chain that is not ready: one VIDEO_CHAIN_NOT_READY:<stage>=<status> per non-PASS
+    chain stage, then the inner stage's own blocking_check for the root cause.  The first failing chain stage is the
+    root (the later ones fail because it did), and any stage asking for H3 English contracts is named too: the
+    heartbeat answers H3_ENGLISH_CONTRACT_REQUIRED mechanically (llm_translate) only when it sees it in the stage
+    blockers.  Before VIDEO_CHAIN_ROOT_CAUSE_V1 only 4.5's check was surfaced; 焚骨宴 E10 (2026-12-12) stopped at
+    4.4 on H3_ENGLISH_CONTRACT_REQUIRED, the producer saw only VIDEO_CHAIN_NOT_READY + a failing preflight and filed a
+    wrong CODE_BLOCKER about a start-frame order instead of running the translator."""
+    rows = [row for row in (report.get("stages") or []) if isinstance(row, dict)
+            and str(row.get("stage") or "").startswith(VIDEO_CHAIN_STAGE_PREFIXES) and row.get("status") != PASS]
+    blockers = [f"VIDEO_CHAIN_NOT_READY:{row.get('stage')}={row.get('status')}" for row in rows]
+    checks = [str(row.get("blocking_check")) for row in rows if row.get("blocking_check")]
+    picked = checks[:1] + [c for c in checks if "H3_ENGLISH_CONTRACT_REQUIRED" in c]
+    picked += [str(row.get("blocking_check")) for row in rows
+               if row.get("stage") == "4.5_h3_final_prompts_from_finalized_tasks" and row.get("blocking_check")]
+    for check in picked:
+        if check not in blockers:
+            blockers.append(check)
+    return blockers
+
+
 def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
                    final_pass: bool = False) -> StageResult:
     p = ctx.p
@@ -13044,13 +13068,7 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
     res.details["video_preflight_pass"] = ready
     if not ready:
         res.status = BLOCKED
-        res.blockers = [f"VIDEO_CHAIN_NOT_READY:{key}={value}" for key, value in inner.items()
-                        if key.startswith(("4.3", "4.4", "4.5", "5")) and value != PASS]
-        h3_block = next((row.get("blocking_check") for row in (report.get("stages") or [])
-                         if row.get("stage") == "4.5_h3_final_prompts_from_finalized_tasks"
-                         and row.get("status") != PASS), None)
-        if h3_block:
-            res.blockers.append(str(h3_block))
+        res.blockers = video_chain_blockers(report)
         res.details["hint"] = ("S5 keyframes + Q1 admission + start-frame receipts must land "
                               "first; video-preflight fails closed on a missing gate report, "
                               "an uncompiled prompt, or a non-PASS start_frame_semantic_contract.")
