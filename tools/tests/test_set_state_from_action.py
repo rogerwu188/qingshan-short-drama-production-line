@@ -47,3 +47,13 @@ def test_e10_gate_closes_in_s01_07_and_stays_closed():
     s08 = state("E10-S01-08")
     assert s08["start"]["set"]["门"] == "closed" == s08["end"]["set"]["门"]
     assert all("open" not in h for h in s08.get("holds_en") or [])
+
+
+def test_set_description_narrating_its_state():
+    """E10-S03 @站位 门=屋内木门·被从外面推开一半 read "pushed halfway open from outside stays closed"."""
+    assert cp.split_set({"门": "屋内木门·被从外面推开一半"})[1] == {"门": "half open"}
+    assert cp.split_set({"门": "屋内木门·从里面插着闩"})[1] == {"门": "closed"}
+    assert cp.split_set({"门": "矮墙院院门·从外面被推开"})[1] == {"门": "closed"}  # the shot plays the opening
+    assert cp.split_set({"门": "石阶顶上的木门·关"})[1] == {"门": "closed"}
+    shots = {s["shot_id"]: s for s in _compile()["contract"]["shots"]}
+    assert shots["E10-S03-01"]["prompt_spec"]["continuity"]["state"]["start"]["set"]["门"] == "half open"

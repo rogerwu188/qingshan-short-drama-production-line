@@ -1367,6 +1367,20 @@ def _clause_state(text: str) -> tuple[str, str]:
     return "", text
 
 
+DESC_HALF = re.compile(r"(?:推|拉|打|撞|掀)开了?(?:一半|半扇|一条缝|一道缝)|半掩|虚掩|留[^，。；]{0,3}缝")
+DESC_OPEN = re.compile(r"开着|敞着|大开着")  # 被推开 is the opening move a shot plays, not a start state
+DESC_CLOSED = re.compile(r"插着闩|闩着|插上闩|落了闩|关着|合着|锁着|关死|合拢|掩上")
+
+
+def desc_state(text: str) -> str:
+    """The state a set description narrates without a state word (被从外面推开一半 -> half open), else ''."""
+    text = str(text or "")
+    for pattern, state in ((DESC_HALF, "half open"), (DESC_CLOSED, "closed"), (DESC_OPEN, "open")):
+        if pattern.search(text):
+            return state
+    return ""
+
+
 def split_set(raw: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
     """{key: '石阶顶上的木门·关'} -> ({key: '石阶顶上的木门'}, {key: 'closed'}); a door / window without a state word is
     closed (the default state; the location plate is drawn that way)."""
@@ -1381,6 +1395,10 @@ def split_set(raw: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
             # ·-separated part -- it is taken out of the description, or a later state is glued onto it (Mac line L03
             # E02: "会议室的门关着，门板朝里开着" after the door was rammed open)
             word, parts[-1] = _clause_state(parts[-1])
+        if not word and parts:
+            # SET_STATE_FROM_ACTION_V1 (焚骨宴 E10-S03: 「门=屋内木门·被从外面推开一半」 was "closed" -- the prompt read "the
+            # room's wooden door, pushed halfway open from outside stays closed"): the description says what was done
+            word = desc_state(" ".join(parts[1:]) or parts[-1])
         desc[key] = "·".join(p for p in parts if p and p not in SET_STATES)
         if word or "门" in key or "窗" in key or "door" in key.lower():
             state[key] = word or "closed"

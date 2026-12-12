@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2838,
+  "file_count": 2839,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "57a293b4f19195860da55f719e09328475e489170853b342ec32b14c0b495336"
+      "sha256": "d0848f19aed9655a978cf2d6a26d5b697fe308468f27b7386abcf1deb8868968"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -797,7 +797,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "37a74f24384438ad062d87310906e302a9d177ab74d1f9cd5df5f46b2f832666"
+      "sha256": "ed469ab1c3d44cd3a7faf7130210f5320e338f786bd2119e4a37569e1c439e2f"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -10346,6 +10346,10 @@
     {
       "path": "tools/tests/test_series_stop_recheck.py",
       "sha256": "6ec1811f0d259f20229af330dfb62c8fd6cf62b6a060009ea35063e6a1465d1f"
+    },
+    {
+      "path": "tools/tests/test_set_state_from_action.py",
+      "sha256": "8f2805ba4861553927baa5afc0284b08e84dd9e4860a19851912e6f51d00d4db"
     },
     {
       "path": "tools/tests/test_shared_video_execution_compiler.py",
