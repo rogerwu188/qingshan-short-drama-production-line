@@ -1201,6 +1201,26 @@ def _bili_prop_fields(entity: dict[str, Any], spec: dict[str, Any], prop_id: str
     return out
 
 
+#: an entry the screenplay compiler carried over from the previous shot (CONTINUITY_V1 / the compiler fallback)
+_CARRIED_ENTRY_HEADS = ("承上一拍动作：", "承上一拍动作:", "承上一拍：", "承上一拍:")
+
+
+def empty_frame_entry(spec: dict[str, Any], entry: str, completion: str) -> str:
+    """INSERT_NO_CARRIED_BODY_V1 (焚骨宴 E10-S02-06, 2026-12-11) for contracts compiled before the compiler fix (an
+    in-flight episode never recompiles after its paid stages): a frame with nobody in it (no visible cast row) whose
+    entry is the previous shot's carried action (「承上一拍动作：一根指头按在断口痕旁边」) starts on the thing it shows
+    instead -- the key moment's seen text, else its own completion.  Any other entry is returned unchanged."""
+    if not str(entry or "").startswith(_CARRIED_ENTRY_HEADS):
+        return entry
+    if any(isinstance(m, dict) and (m.get("character_id") or m.get("character"))
+           and str(m.get("face_visibility") or "").upper() != "OFFSCREEN_VOICE_ONLY" for m in spec.get("cast") or []):
+        return entry
+    key = ((spec.get("continuity") or {}).get("key_moment") or {}) if isinstance(spec.get("continuity"), dict) else {}
+    seen = str(key.get("seen") or "").strip().rstrip("。")
+    done = re.sub(r"^(?:收在动作中|动作完成后|动作进行中)[：:]", "", str(completion or "")).strip().rstrip("。")
+    return seen or done or entry
+
+
 def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
                     index: SpaceIndex, engine: Engine, episode: str,
                     contract_path: Path, gsm_path: Path,
@@ -1330,11 +1350,15 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
             entry = "动作开始前：主体处于初始状态"
         if not completion:
             completion = f"动作完成后：{primary or '主体保持当前状态'}"
+        carried_entry = entry
+        entry = empty_frame_entry(spec, entry, completion)
         evidence = shot.get("state_delta_evidence") or {}
         dims = [str(value) for value in shot.get("state_delta_dimensions") or []]
         first_dim = dims[0] if dims else ""
         first_ev = evidence.get(first_dim) or {}
         arc_entry = str(first_ev.get("entry") or entry)
+        if entry != carried_entry and arc_entry == carried_entry:
+            arc_entry = entry
         arc_exit = str(first_ev.get("exit") or completion)
         delta_text = "；".join(
             f"{name}：{(evidence.get(name) or {}).get('entry')}→{(evidence.get(name) or {}).get('exit')}"
@@ -1697,6 +1721,10 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
             **({"continuity": {k: copy.deepcopy(v) for k, v in spec["continuity"].items() if k != "present"}}
                if isinstance(spec.get("continuity"), dict) else {}),
         }
+        if entry != carried_entry and isinstance(prompt_spec.get("continuity"), dict):
+            # INSERT_NO_CARRIED_BODY_V1: the carried previous body action leaves the empty frame's ledger too
+            for key in ("entry", "entry_en", "entry_carried_from"):
+                prompt_spec["continuity"].pop(key, None)
         if delivery is not None:
             prompt_spec["dialogue_delivery"] = delivery
             # merge the authored rate (contract shot.dialogue_delivery) so
