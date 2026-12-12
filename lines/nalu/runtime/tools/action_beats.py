@@ -72,8 +72,23 @@ def _clean(value: Any) -> str:
     return " ".join(str(value if value is not None else "").split())
 
 
-def is_combat(text: str) -> bool:
-    return bool(COMBAT.search(_clean(text)))
+#: NONCOMBAT_BUSINESS_V1 (焚骨宴 E10-S01-05, 2026-12-12): words of ordinary physical business that a fight also uses
+#: (侧身让出半步 / 攥住袖口 / 挡住门 / 眼里闪过 / 撞上门框 / 打在窗纸上).  On their own they never make a line a fight move --
+#: 「阿拾把残签收进袖口，侧身朝屋门让出半步」 became a writer fight beat and the whole quiet scene was rendered as a
+#: fight (MOVEMENT_EXCHANGE_V1: "each contact visibly shakes the body", fight sound).  A real fight line carries a
+#: strike / weapon / spell word; inside a scene that has one, these shots are still movement beats (h3_scene_chunk).
+AMBIGUOUS_BUSINESS = re.compile(r"侧身|翻身|闪过|攥住|扣住|挡[住下]|撞[上在]|打在|锁住|困住|火星|咆哮")
+
+
+def combat_words(text: str, *, loose: bool = False) -> list[str]:
+    """The fight-move words of ``text``; ordinary business words (:data:`AMBIGUOUS_BUSINESS`) count only ``loose``
+    (inside a fight: 「苏长今侧身闪过」 in a duel is a move)."""
+    return [m.group(0) for m in COMBAT.finditer(_clean(text))
+            if loose or not AMBIGUOUS_BUSINESS.fullmatch(m.group(0))]
+
+
+def is_combat(text: str, *, loose: bool = False) -> bool:
+    return bool(combat_words(text, loose=loose))
 
 
 def clause_count(text: str) -> int:
@@ -91,7 +106,7 @@ def _starts_with_subject(clause: str, names: Iterable[str]) -> bool:
     return bool(SUBJECT_PRONOUN.match(clause)) or any(n and clause.startswith(n) for n in names)
 
 
-def split_beats(text: str, names: Iterable[str] = ()) -> list[str]:
+def split_beats(text: str, names: Iterable[str] = (), *, loose: bool = False) -> list[str]:
     """The beats of an action paragraph (see the module doc); [text] when it is one beat or no fight."""
     text = _clean(text)
     names = sorted({n for n in names if n}, key=len, reverse=True)
@@ -117,7 +132,7 @@ def split_beats(text: str, names: Iterable[str] = ()) -> list[str]:
         merged[i:i + 2] = [merged[i] + merged[i + 1]]
     if len(merged) < 2:
         return [text]
-    if sum(1 for b in merged if is_combat(b)) < 2 and not TRANSFORM.search(text):
+    if sum(1 for b in merged if is_combat(b, loose=loose)) < 2 and not TRANSFORM.search(text):
         return [text]
     return merged
 
