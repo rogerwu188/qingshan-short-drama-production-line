@@ -56,6 +56,7 @@ try:
     from tools.h3_provider_english_contract import (
         H3_CONSTRAINT_ZH,
         CAMERA_LOCK_FROZEN_CLAUSE,
+        REDO_FINDING_SENTENCES,
         redo_finding_sentences,
         strict_camera_lock_applies,
         h3_constraint_language,
@@ -71,6 +72,7 @@ except ModuleNotFoundError:
     from h3_provider_english_contract import (
         H3_CONSTRAINT_ZH,
         CAMERA_LOCK_FROZEN_CLAUSE,
+        REDO_FINDING_SENTENCES,
         redo_finding_sentences,
         strict_camera_lock_applies,
         h3_constraint_language,
@@ -1752,6 +1754,31 @@ def _addition_failures(candidate: str, uid: str) -> list[str]:
     return out + ([] if _fits(candidate) else ["PROVIDER_RUNE_LIMIT"])
 
 
+def _fit_corrections(unit: dict[str, Any], text: str, sentences: list[str], uid: str,
+                     head: str) -> tuple[str, list[str]]:
+    """REDO_REVISION_FITS_V1: (text with as many corrections as fit, the corrections kept).  The generic redo-finding
+    sentences (h3_provider_english_contract.REDO_FINDING_SENTENCES) leave the text first; then the corrections are
+    added in their order while the result passes every boundary check after the boilerplate trims."""
+    base = text
+    try:
+        generic = list(redo_finding_sentences(unit)) + list(REDO_FINDING_SENTENCES.values())
+    except Exception:  # noqa: BLE001
+        generic = []
+    for sentence in dict.fromkeys(g for g in generic if g):
+        for form in (" " + sentence, sentence + " ", sentence):
+            if form in base:
+                base = base.replace(form, "", 1)
+                break
+    kept: list[str] = []
+    best = ""
+    for sentence in sentences:
+        trial = base.rstrip("\n") + "\n\n" + head + "\n" + "\n".join(kept + [sentence]) + "\n"
+        if not _addition_failures(trial, uid):
+            kept.append(sentence)
+            best = trial
+    return (best or text), kept
+
+
 def _with_redo_revision(unit: dict[str, Any], plan: dict[str, Any], text: str,
                         receipt: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """The quality-redo corrections (``h3_redo_revision``), after any burn-retry sentence and before a final-fix
@@ -1778,6 +1805,17 @@ def _with_redo_revision(unit: dict[str, Any], plan: dict[str, Any], text: str,
         appended = text.rstrip("\n") + "\n\n" + _rev.HEAD_EN + "\n" + "\n".join(missing) + "\n"
         if not _addition_failures(appended, uid):
             varied, note, failures = appended, {**note, "mode": "APPEND_ONLY"}, []
+        elif failures == ["PROVIDER_RUNE_LIMIT"] or set(_addition_failures(appended, uid)) == {"PROVIDER_RUNE_LIMIT"}:
+            # REDO_REVISION_FITS_V1 (焚骨宴 E10-VU-001, 2026-12-12): a long SCENE_CHUNK prompt (9 998 runes) had no room
+            # for the review's three corrections, the revision was SKIPPED and the paid redo went out as the same
+            # request.  The review's own corrections outrank the engine's generic redo-finding sentences (they say the
+            # same thing, less precisely): those go first, then the corrections are kept in order as far as they fit
+            # after the boilerplate trims -- never silently dropped as a whole.
+            fitted, kept = _fit_corrections(unit, text, missing, uid, _rev.HEAD_EN)
+            if kept:
+                varied, failures = fitted, []
+                note = {**note, "mode": "FIT_GENERIC_DROPPED" if len(kept) == len(missing) else "FIT_PARTIAL",
+                        "kept": len(kept), "dropped": [s[:80] for s in missing if s not in kept]}
     if failures:
         return text, {**receipt, "h3_redo_revision": {"status": "SKIPPED", "failures": failures[:6]}}
     return varied, {**receipt, "h3_redo_revision": note,

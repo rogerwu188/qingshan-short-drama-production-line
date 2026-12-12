@@ -576,6 +576,11 @@ def validate_grouped_creative_task(task: dict[str, Any], prompt_text: str) -> No
             f"{task.get('task_key')} provider prompt is not the exact output of the current "
             f"{task.get('model')} compiler"
         )
+    missing = redo_revision_missing(task, prompt_text)
+    if missing is not None:
+        # REDO_REVISION_FITS_V1 (焚骨宴 E10-VU-001, 2026-12-12): a paid quality redo whose prompt carries none of the
+        # review's corrections is the same request again -- stopped free, before the POST
+        raise ValueError(f"REDO_REVISION_NOT_IN_PROMPT:{task.get('task_key')}:{len(missing)}_corrections_absent")
     scope_report = validate_provider_scope_projection(task, prompt_text=prompt_text, model=str(task.get("model") or ""))
     if scope_report.get("status") == "FAIL":
         raise ValueError(";".join(scope_report.get("failures") or []))
@@ -1043,6 +1048,19 @@ def audio_reference_limit_failure(task: dict[str, Any], count: int) -> str | Non
     if count >= 3:
         return "Giggle accepts fewer than 3 total audio references"
     return None
+
+
+def redo_revision_missing(task: dict[str, Any], prompt_text: str) -> list[str] | None:
+    """REDO_REVISION_FITS_V1: the review corrections (``h3_redo_revision.sentences``) of a quality redo that the
+    final prompt does not carry, when it carries none of them (the renderer keeps them in order as far as the rune
+    limit allows, so a partial set is a recorded fit, not a silent skip); None when the task is no such redo or at
+    least one correction is in the prompt."""
+    revision = task.get("h3_redo_revision") if isinstance(task.get("h3_redo_revision"), dict) else {}
+    sentences = [str(s) for s in revision.get("sentences") or [] if str(s or "").strip()]
+    if not sentences:
+        return None
+    missing = [s for s in sentences if s not in prompt_text]
+    return missing if len(missing) == len(sentences) else None
 
 
 def validate_task(task: dict[str, Any]) -> None:

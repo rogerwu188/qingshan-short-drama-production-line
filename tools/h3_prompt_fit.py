@@ -58,12 +58,43 @@ def _performed_voices(text: str) -> str:
     return text.replace(_PERFORMED_VOICES, _PERFORMED_VOICES_SHORT)
 
 
+#: a prop's place that restates its holder's whole position ("-- at Qiu Yan's left hand, standing half a step inside
+#: the courtyard gate, holding a tea tray in both hands"): the person's position is stated in full in the first frame
+_PROP_HOLDER_WHERE = re.compile(r"(-- at [^;,.\n]{1,60}?'s (?:left|right) hands?|-- in [^;,.\n]{1,60}?'s (?:left|right|both) "
+                                r"hands?), [^;\n]*?(?=; |\. )")
+
+
+def _prop_holder_where(text: str) -> str:
+    return _PROP_HOLDER_WHERE.sub(r"\1", text)
+
+
+_PICTURE1 = re.compile(r"^<Picture 1> is the first frame of \[Shot 1\]: (?P<body>.+)$", re.M)
+_SHOT1 = re.compile(r"^\[Shot 1\] .+$", re.M)
+
+
+def _shot1_start_repeat(text: str) -> str:
+    """REDO_REVISION_FITS_V1 (焚骨宴 E10-VU-001, 2026-12-12): [Shot 1]'s "X is Standing ..." sentences that repeat,
+    word for word, a person's first-frame state already given in full in the <Picture 1> definition."""
+    pic, shot = _PICTURE1.search(text), _SHOT1.search(text)
+    if not pic or not shot:
+        return text
+    body = pic.group("body")
+    line = shot.group(0)
+    sentences = re.split(r"(?<=\.) (?=[A-Z<])", line)
+    kept = [x for x in sentences if not (re.match(r"^[A-Z][\w' -]{0,40} is [A-Z]", x) and x.rstrip(".") in body)]
+    if len(kept) == len(sentences):
+        return text
+    return text.replace(line, " ".join(kept), 1)
+
+
 #: (name, trim) lowest value first
 TRIMS: tuple[tuple[str, Callable[[str], str]], ...] = (
     ("AUDIO_RETENTION_COMPACT", _audio_retention),
     ("FIRST_FRAME_RETENTION_COMPACT", _first_frame_retention),
     ("SHOT_SAME_ROOM_REPEAT", _shot_same_room),
     ("PERFORMED_VOICES_COMPACT", _performed_voices),
+    ("PROP_HOLDER_WHERE_REPEAT", _prop_holder_where),
+    ("SHOT1_START_STATE_REPEAT", _shot1_start_repeat),
 )
 
 _TOKENS = re.compile(r"<(?:Audio|Picture|Subject) \d+>|\[Shot \d+\]|<d>.*?</d>", re.S)

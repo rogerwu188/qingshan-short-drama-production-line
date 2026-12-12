@@ -1605,3 +1605,15 @@ Cluster-2 boxes run the line in `nalu.slice` (MemoryMax=2800M, MemorySwapMax=512
   draft that is about to change.  It is never an S1 round and never a Codex fallback: a failed fix keeps the draft and
   S1 checks it as before.  The first-write prompt also lists the hard constraints (addendum item 2c).
   `NALU_WRITER_PRECHECK=off` switches it off.
+
+### Quality-redo corrections always reach the prompt (REDO_REVISION_FITS_V1, WARDROBE_BIBLE_IN_PROMPT_V1; 焚骨宴 E10, 2026-12-12)
+- A quality redo's review corrections (`h3_redo_revision.sentences`) are applied on every render path, SCENE_CHUNK
+  included. When a long prompt has no room for them, the engine's generic redo-finding sentences give way first, more
+  restated boilerplate is trimmed (`h3_prompt_fit`: a prop's place that repeats its holder's position, [Shot 1]
+  restating the <Picture 1> state), and the corrections are kept in order as far as the rune limit allows (receipt
+  mode `FIT_GENERIC_DROPPED` / `FIT_PARTIAL`). E10-VU-001 (9 998 runes) had all three corrections SKIPPED before.
+- Free stop before the POST: a paid redo whose prompt carries none of its corrections fails
+  `REDO_REVISION_NOT_IN_PROMPT` (submit preflight) instead of paying for the same request again.
+- Prompts and keyframes show the episode wardrobe bible's structured garments (outer layer / fastening /
+  accessory) that the authored description does not name -- the S6 review checks against the whole bible
+  (E10-VU-006/007: 阿拾's 素色软衣, 秋雁's 浅青汗巾 were never in the prompt).

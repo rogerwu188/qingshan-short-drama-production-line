@@ -384,6 +384,15 @@ def _catalog(unit: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return rows
 
 
+def _bible_wardrobe(dress: dict[str, Any]) -> str:
+    """WARDROBE_BIBLE_IN_PROMPT_V1: the authored wardrobe plus the bible's structured garments it does not name."""
+    try:
+        from tools.wardrobe_identity_contract import bible_wardrobe_text  # noqa: PLC0415
+    except ModuleNotFoundError:  # pragma: no cover
+        from wardrobe_identity_contract import bible_wardrobe_text  # type: ignore  # noqa: PLC0415
+    return bible_wardrobe_text(dress) or str(dress.get("authored_description") or "")
+
+
 def _wardrobe_rows(unit: dict[str, Any]) -> dict[str, dict[str, Any]]:
     rows: dict[str, dict[str, Any]] = {}
     for row in (unit.get("wardrobe_contract") or {}).get("characters") or []:
@@ -435,7 +444,7 @@ def subject_sources(unit: dict[str, Any]) -> list[dict[str, Any]]:
             rows[cid] = {"entity_id": cid, "kind": "PERSON",
                          "name": str(member.get("character") or entity.get("canonical_name") or ""),
                          "appearance": str(appearance or ""),
-                         "wardrobe": str(override or dress.get("authored_description") or "").strip()}
+                         "wardrobe": str(override or _bible_wardrobe(dress) or "").strip()}
         for prop in spec.get("props") or []:
             pid = str(prop.get("prop_id") or prop.get("prop") or "")
             if not pid or pid in rows or not is_being_prop(prop):
