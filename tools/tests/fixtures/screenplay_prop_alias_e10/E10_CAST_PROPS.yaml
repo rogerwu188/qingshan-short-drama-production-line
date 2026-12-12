@@ -1,0 +1,233 @@
+# E10 cast / props / locations (light YAML, SCREENPLAY_V1)
+episode: E10
+title: 枕边夺证
+project_id: NALU-FENGUYAN
+dialogue_language: zh
+protagonist_ids: [CHAR-ASHI]
+cast:
+- id: CHAR-ASHI
+  name: 阿拾
+  short_names:
+  - 阿拾
+  english_name: Ashi
+  gender: 女
+  age: 18-19
+  appearance: 窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂
+  wardrobe: 洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳，今夜外罩一件半旧的素色软衣
+  voice: 阿拾
+  voice_persona: 低而细的年轻女子嗓，沙，气多声少，说话慢半拍，越狠越平，句尾收得干干净净
+  voice_persona_en: a low, thin young woman's voice, husky, more breath than sound, half a beat slow, flatter the crueler it turns, every ending cut clean
+  always_declare: true
+- id: CHAR-HOUYE
+  name: 沈彻
+  short_names:
+  - 侯爷
+  - 老爷
+  english_name: Shen Che
+  gender: 男
+  age: 45-52
+  appearance: 国字脸、下颌宽厚、眉毛粗平、眼皮略垂、鼻梁高挺、鬓角斑白，手背上有一道旧疤，肩背宽阔
+  wardrobe: 玄青色暗纹常服，外罩一件半旧的墨色直裰，腰间一条素色革带
+  voice: 侯爷
+  voice_persona: 低沉的中年男嗓，压着，气足字稳，越是不悦越轻，句尾往下一收
+  voice_persona_en: a low middle-aged man's voice, held back and steady, quieter the more displeased it gets, every ending dropped flat
+  always_declare: true
+- id: CHAR-QIUYAN
+  name: 秋雁
+  short_names:
+  - 秋雁
+  english_name: Qiu Yan
+  gender: 女
+  age: 18-21
+  appearance: 圆脸、下颌略圆、鼻头微翘、细眉、嘴小、笑起来眼睛弯，个子不高，发髻梳得紧
+  wardrobe: 藕荷色粗布袄裙，腰上系一条浅青汗巾，怀里别着一枚缠线的银针
+  voice: 秋雁
+  voice_persona: 亮而脆的年轻女声，语速快，尾音上挑，一边说一边带笑，笑里藏着怕
+  voice_persona_en: a bright, brittle young woman's voice, fast, every ending lifting, half a laugh running under the words, the laugh with fear inside it
+  always_declare: true
+props:
+- id: PROP-CANQIAN
+  name: 残签
+  aliases:
+  - 半张票
+  - 残票
+  - 折着的纸
+  owner: CHAR-HOUYE
+  hand: 袖口
+  description: 从火里抢出来的半张支领票，纸角焦黑，折过三道，票面只剩半行墨字、一个箱号和一个出库的日子
+  description_en: Half a requisition slip pulled out of the fire, its corner charred black and folded three times over, only half a line of ink, a chest number and a stock-out date left on it
+- id: PROP-DUIPAI
+  name: 对牌
+  aliases:
+  - 半块对牌
+  - 乌木对牌
+  owner: CHAR-HOUYE
+  hand: 袖口
+  description: 半块乌木对牌，断口磨得发亮，正面刻一个"侯"字，背面一道火烧的痕；按在纸上会留半圈断口印
+  description_en: Half of a dark ebony tally, its broken edge worn shiny, the character for marquis carved on the face and a scorch mark on the back, leaving a half-circle of its broken edge when pressed on paper
+- id: PROP-SHICHENZHI
+  name: 时辰纸
+  aliases:
+  - 纸
+  owner: CHAR-HOUYE
+  hand: 木桌近沿
+  description: 一张裁得方正的素纸，上面一行小楷写着一个入夜的时辰，纸角被指头捏出一道折
+  description_en: A neatly trimmed plain sheet with one line of small regular script giving an hour after nightfall, one corner creased by fingers
+- id: PROP-XIAOZHANGZHI
+  name: 缺票销账纸
+  aliases:
+  - 销账纸
+  - 空白凭记
+  - 凭记
+  owner: CHAR-ASHI
+  hand: 袖口
+  description: 一张裁齐的素纸，纸角留着一处空处等人落笔，纸上原无字，写完"准予转库"四字后又按上一圈乌木断口痕
+  description_en: A neatly cut plain sheet left blank at one corner for a signature, bare of writing until four characters approving the transfer were brushed on it and half a broken ebony edge pressed beside them
+- id: PROP-FUYE
+  name: 日期副页
+  aliases:
+  - 副页
+  - 抄底
+  - 那页纸
+  owner: CHAR-ASHI
+  hand: 旧木柜柜底
+  description: 一页窄长的薄纸，字迹细密，抄着一串出库的日期和一个箱号，纸面被手掌按得发亮
+  description_en: A narrow page of thin paper covered in fine small writing, a run of stock-out dates and a chest number, its surface polished flat by a palm
+- id: PROP-FEIZHI
+  name: 沾墨废纸
+  aliases:
+  - 废纸
+  - 沾墨纸
+  owner: CHAR-QIUYAN
+  hand: 怀里
+  description: 一张揉过又摊平的废纸，边角沾着没干的墨，墨迹被抹开过半行
+  description_en: A crumpled scrap smoothed out again, its corners smeared with ink still wet, half a line of writing blurred away
+- id: PROP-FENGTIAO
+  name: 封条
+  aliases:
+  - 湿封条
+  owner: CHAR-QIUYAN
+  hand: 怀里
+  description: 一条裁窄的黄纸，背面刷着湿浆，贴上就压出掌纹
+  description_en: A narrow strip of yellow paper brushed with wet paste on the back, taking a palm print the moment it is pressed down
+- id: PROP-CHAZHAN
+  name: 茶托
+  aliases:
+  - 茶盏
+  owner: CHAR-QIUYAN
+  hand: 矮案角
+  description: 一只漆木圆茶托，托底有一层薄夹层可抽，托上搁着一只粗瓷茶盏，茶面结了一层薄皮
+  description_en: A round lacquered wooden tea tray with a thin slidable layer under its base, one coarse porcelain cup on it, a skin formed over the cold tea
+- id: PROP-YINZHEN
+  name: 缠线银针
+  aliases:
+  - 银针
+  owner: CHAR-QIUYAN
+  hand: 怀
+  description: 一枚缠着线的银针，别在衣襟内侧，线头垂下来一小截
+  description_en: A silver needle wound with thread, pinned inside the front of her collar with a short end of thread hanging
+locations:
+- id: LOC-AIQIANG-COURT
+  name: 矮墙院
+  time: 入夜
+  weather: 晴，无风，天上只剩一线余光
+  light: 墙头最后一线天光没了，檐下一支蜡烛被风带着跳，火苗把斑驳的墙面照得一半亮一半暗
+  set_pieces:
+  - 齐胸高的斑驳矮墙
+  - 一张掉了漆的木桌
+  - 门槛上落着白灰的门与门框内侧的木槽
+  - 墙根一只空水缸
+  ambience: 院外挑担的脚步断续过去，墙头有风过，烛花偶尔爆开一声轻响
+  axis: 院门—木桌—矮墙一线，机位在院心偏南，木桌横在画中，院门在画右后
+  description: 侯府最偏的一处矮墙院，院墙只齐胸口、墙面斑驳掉皮，院里一张掉了漆的木桌，墙角一只空水缸，院门门槛上落着一层被踩乱的白灰，门框内侧有一道插木签的旧木槽
+  description_en: The low-walled yard at the far edge of the marquis estate at nightfall, its wall only chest high and flaking, a single peeling wooden table in the middle, an empty water vat in the corner, a layer of trampled white plaster dust on the door sill and an old wooden groove for a tally cut in the door frame
+- id: LOC-AIQIANG-ROOM
+  name: 矮墙屋内小间
+  time: 入夜后二刻
+  weather: 无雨，门缝里漏进院子的风
+  light: 屋里只点一支短烛，烛光只照到矮案一半，土墙上的影子随火苗晃
+  set_pieces:
+  - 一张矮案与案后一把矮椅
+  - 案上一方小砚与一支蘸好墨的笔
+  - 屋角一只旧木柜，柜门半掩
+  - 案角一只盛水的粗陶碗
+  ambience: 烛芯偶尔爆一声，院里的风从门板缝里钻进来，屋外有脚步踩过白灰的声音
+  axis: 门—矮案—旧木柜一线，机位在门内偏左，矮案在画中，旧木柜在画右后
+  description: 矮墙院里那间值夜用的小屋，屋门一扇木门带门闩，屋里一张矮案、案后一把矮椅，案上一方小砚和一支蘸好墨的笔，屋角立着一只旧木柜，柜门半掩、柜底压着几页纸
+  description_en: The small night-watch room inside the low-walled yard, one plank door with a bar, a low desk with a stool behind it, a small inkstone and a brush already dipped in ink on the desk, and an old wooden cabinet in the corner, its door ajar with a few pages kept beneath its base
+ledger:
+- id: L-HOUR-PAYOFF
+  kind: PAYOFF
+  thread: 上集压在门枢下的时辰纸，这一集兑现成一次准时夜访——时辰是他自己定的
+  prop: 时辰纸
+  scene_id: E10-S01
+  anchor: 是你亲手记下的
+  pays_off: E09:L-HOUR-PAPER-HOOK
+- id: L-TOKEN-PULL-PAYOFF
+  kind: PAYOFF
+  thread: 上集被抽走的出门木签，这一集变成关紧的院门——她连夜里往外走这一步也被封死
+  prop: 时辰纸
+  scene_id: E10-S01
+  anchor: 门我替侯爷关上
+  pays_off: E09:L-TOKEN-PULL-SETUP
+- id: L-DUIPAI-SETUP
+  kind: SETUP
+  thread: 那半块乌木对牌先被他收走，又押在纸上留一圈断口痕——同一块木头，先是要她命的凭据，后来是她手里的证据
+  prop: 对牌
+  scene_id: E10-S01
+  anchor: 对牌留下
+- id: L-DUIPAI-PAYOFF
+  kind: PAYOFF
+  thread: 他押痕认账，说这条账就算他批过，把自个儿的印押在了一页纸上
+  prop: 对牌
+  scene_id: E10-S02
+  anchor: 押痕留着
+  pays_off: L-DUIPAI-SETUP
+- id: L-XIKUA-PAYOFF
+  kind: PAYOFF
+  thread: 上集残签露出西跨院的箱号，这一集他被逼着亲手在凭记上写下准予转库
+  prop: 残签
+  scene_id: E10-S02
+  anchor: 准予转库
+  pays_off: E08:L-XIKUA-HOOK
+- id: L-FUYE-SETUP
+  kind: SETUP
+  thread: 她抄下日期的副页还在柜里，谁打开那只柜，谁就拿到了能杀人的东西
+  prop: 日期副页
+  scene_id: E10-S02
+  anchor: 副页还在柜底
+- id: L-SCAR-CALLBACK
+  kind: CALLBACK
+  thread: 那只摩挲旧疤的手，这一集把疤按在纸上，替自己写了一笔准予转库
+  prop: 对牌
+  scene_id: E10-S02
+  anchor: 手背绷出一条青筋
+  from_episode: E09
+- id: L-DEBT-CALLBACK
+  kind: CALLBACK
+  thread: 上集她当众拒收的人情账，这一集她张口替他"销一句"，把人情换成了纸上的字
+  scene_id: E10-S02
+  anchor: 缺的那张票
+  from_episode: E09
+- id: L-SEAL-PAYOFF
+  kind: PAYOFF
+  thread: 上集撕成两半的封存纸，这一集换成一张贴上柜门的封条——认账的人换成了秋雁
+  prop: 封条
+  scene_id: E10-S03
+  anchor: 封条贴上柜门
+  pays_off: E08:L-SEAL-SETUP
+- id: L-SEAL-CABINET-HOOK
+  kind: HOOK
+  thread: 柜门被封，副页还在里面，主母那边已经先动了手
+  prop: 日期副页
+  scene_id: E10-S03
+  shot_id: E10-S03-04
+  anchor: 转身封住柜门
+source:
+  work: 焚骨宴
+  author: 许汐瑶
+  source_file: /home/storyclaw/nalu_runtime/sources/焚骨宴/as_delivered/ch0011.md
+  chapters: [11, 13]
+  files:
+    - {chapter: 11, path: /home/storyclaw/nalu_runtime/sources/焚骨宴/as_delivered/ch0011.md}
+    - {chapter: 13, path: /home/storyclaw/nalu_runtime/sources/焚骨宴/as_delivered/ch0013.md}
