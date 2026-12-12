@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2839,
+  "file_count": 2840,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -513,7 +513,7 @@
     },
     {
       "path": "lines/nalu/docs/PIPELINE_RUNBOOK.md",
-      "sha256": "dccea9e1ffa6e48a3ddc9c8d8567df9a7ebdc59bf44fdf18573cfd770e52812c"
+      "sha256": "955536dd639ce253ed16019835f7ed2572f32e960a222a890543fb1ef296a208"
     },
     {
       "path": "lines/nalu/docs/PORT_PARITY_REPORT.md",
@@ -5625,7 +5625,7 @@
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "28f739a3dbd407befbe91d1591e7d32a7b808c4a9c299a2f76c9c33d4433e1e3"
+      "sha256": "ae5fe1ee30a61d6d69350ebf21077fd73219d2962acb434a87b8554503823413"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",
@@ -7313,7 +7313,7 @@
     },
     {
       "path": "tools/submit_giggle_video_manifest_v2.py",
-      "sha256": "9ed8af804dc87ce6e7be9afe80cc7e32253850a0ad5326964f62ef710b989c3d"
+      "sha256": "44b08ea992c74c71b324ca7c156067b8ace3372abb1944b0b4cb0fe1c8d33564"
     },
     {
       "path": "tools/summarize_e40_u12_v63_status_chain.py",
@@ -7974,6 +7974,10 @@
     {
       "path": "tools/tests/test_character_identity_admission_gate.py",
       "sha256": "6f77fb94be0b65f6454a561f86e8eacf97b7e1ec0c346050f626a25e21751ae5"
+    },
+    {
+      "path": "tools/tests/test_chunk_redo_revision_fits.py",
+      "sha256": "200be14eeab237423f90b349abab9a74a795a52bf41605e473f8775f9b690261"
     },
     {
       "path": "tools/tests/test_cl2x298_cut_contract.py",

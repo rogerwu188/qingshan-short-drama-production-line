@@ -576,6 +576,9 @@ def validate_grouped_creative_task(task: dict[str, Any], prompt_text: str) -> No
             f"{task.get('task_key')} provider prompt is not the exact output of the current "
             f"{task.get('model')} compiler"
         )
+    if final_fix_missing(task, prompt_text):
+        # a paid final-fix take without its fix sentence is the same request again (焚骨宴 E10-VU-001)
+        raise ValueError(f"FINAL_FIX_NOT_IN_PROMPT:{task.get('task_key')}")
     missing = redo_revision_missing(task, prompt_text)
     if missing is not None:
         # REDO_REVISION_FITS_V1 (焚骨宴 E10-VU-001, 2026-12-12): a paid quality redo whose prompt carries none of the
@@ -1048,6 +1051,13 @@ def audio_reference_limit_failure(task: dict[str, Any], count: int) -> str | Non
     if count >= 3:
         return "Giggle accepts fewer than 3 total audio references"
     return None
+
+
+def final_fix_missing(task: dict[str, Any], prompt_text: str) -> bool:
+    """A final-fix take (``h3_final_fix.sentence``) whose final prompt does not carry its sentence."""
+    fix = task.get("h3_final_fix") if isinstance(task.get("h3_final_fix"), dict) else {}
+    sentence = str(fix.get("sentence") or "").strip()
+    return bool(sentence) and sentence not in prompt_text
 
 
 def redo_revision_missing(task: dict[str, Any], prompt_text: str) -> list[str] | None:

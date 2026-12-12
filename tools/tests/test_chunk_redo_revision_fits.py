@@ -76,3 +76,21 @@ def test_bible_garments_reach_the_prompt_wardrobe():
     assert "浅青汗巾" in bible_wardrobe_text(qiuyan) and bible_wardrobe_text(qiuyan).startswith("藕荷色细布袄裙")
     assert bible_wardrobe_text(ashi).endswith("今夜外罩一件半旧的素色软衣")
     assert bible_wardrobe_text({"authored_description": "一身黑袍", "outer_layer": "剧本未指定"}) == "一身黑袍"
+
+
+def test_vu001_final_fix_sentence_always_reaches_the_prompt():
+    """The final fix round (BURNED_TEXT + SKIN_SHEEN) on VU-001's 9 972-rune prompt: its sentence was SKIPPED and the
+    paid final-fix take would have gone out without it.  The earlier review corrections give way last-first."""
+    row = json.loads((FX / "E10-VU-001_final_fix.json").read_text(encoding="utf-8"))
+    text = (FX / "E10-VU-001_prompt_after_redo.txt").read_text(encoding="utf-8")
+    unit = {k: row[k] for k in ("h3_redo_revision", "h3_redo_findings", "h3_final_fix")}
+    out, receipt = r._with_final_fix(unit, {"unit_id": "E10-VU-001"}, text, {})
+    assert receipt["h3_final_fix"]["sentence"] != "SKIPPED"
+    assert row["h3_final_fix"]["sentence"] in out and len(out) <= fit.PROVIDER_RUNE_LIMIT
+    assert receipt["h3_final_fix"]["made_room"]
+    assert sum(s in out for s in row["h3_redo_revision"]["sentences"]) >= 1
+    for token in fit.protected_tokens(text):
+        assert token in out
+    task = {"task_key": "E10-VU-001", **unit}
+    assert submit.final_fix_missing(task, text) and not submit.final_fix_missing(task, out)
+    assert not submit.final_fix_missing({"task_key": "x"}, text)
