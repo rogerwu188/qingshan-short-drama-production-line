@@ -1381,6 +1381,93 @@ def desc_state(text: str) -> str:
     return ""
 
 
+_HOLD = re.compile(r"^(?P<noun>.+) stays (?P<state>open|closed|half open) for the whole clip$")
+
+
+_STATE_LINE_EN = re.compile(r"^the (?P<noun>.+?) is (?P<state>open|closed|half open)(?: -- shut, nobody in it)?$")
+
+
+def _restate_en(line: str, old: dict[str, str], now: dict[str, str]) -> str:
+    """A frozen START / END English set line ("the gate, being pushed open from outside is open") in the new state."""
+    m = _STATE_LINE_EN.match(str(line))
+    if not m:
+        return line
+    noun = re.sub(r"^(?:a|an|the)\s+", "", set_noun_en(re.sub(r"^(?:a|an|the)\s+", "", m.group("noun"))), flags=re.I)
+    value = next(iter(now.values())) if len(now) == 1 else m.group("state")
+    return f"the {noun} is {value}" + (" -- shut, nobody in it" if value == "closed" else "")
+
+
+def _restate_zh(line: str, desc: dict[str, str], now: dict[str, str]) -> str:
+    for key, value in now.items():
+        d = _clean(desc.get(key))
+        if d and str(line).startswith(d) and str(line)[len(d):] in SET_STATES_ZH.values():
+            return d + SET_STATES_ZH.get(value, value)
+    return line
+
+
+def refresh_set_states(shots: list[dict[str, Any]]) -> list[str]:
+    """SET_STATE_FROM_ACTION_V1 at S2 for contracts compiled before the fix (an in-flight episode never recompiles S1
+    after its paid stages; 焚骨宴 E10 attempt 2 had S3 / S4 PASS when its gate-closing shot blocked S5): walk each
+    scene's shots in order, carry every set item's state, take a change from what the shot's own entry, action,
+    做 / 收 and exit do to it (:func:`set_change`; an end the compiler already changed stays), read a narrated
+    scene-start description (:func:`desc_state`), and rewrite START / END / holds_en.  In place; returns the shot ids
+    whose ledger changed."""
+    changed: list[str] = []
+    carry: dict[str, str] = {}
+    scene = None
+    for shot in shots or []:
+        spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
+        cont = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
+        state = cont.get("state") if isinstance(cont.get("state"), dict) else {}
+        start, end = state.get("start") or {}, state.get("end") or {}
+        old_start, old_end = dict(start.get("set") or {}), dict(end.get("set") or {})
+        if not old_start or not isinstance(start, dict) or not isinstance(end, dict):
+            continue
+        if cont.get("scene_id") != scene:
+            scene, carry = cont.get("scene_id"), {}
+            desc = start.get("set_desc") or {}
+            for key, value in old_start.items():
+                told = desc_state(_clean(desc.get(key))) if desc.get(key) else ""
+                if told and value == "closed" and told != value:  # the default only; a stated word already won
+                    carry[key] = told
+        new_start = {k: carry.get(k, v) for k, v in old_start.items()}
+        action = spec.get("action") if isinstance(spec.get("action"), dict) else {}
+        perf = ((action.get("performance") or {}).get("authored") or {}) if isinstance(action.get("performance"),
+                                                                                       dict) else {}
+        acted = [_clean(cont.get("entry")), _clean(action.get("primary_action")), _clean(perf.get("visible")),
+                 _clean(cont.get("exit")), _clean(perf.get("end"))]
+        new_end = {}
+        for key, value in new_start.items():
+            if old_end.get(key, old_start[key]) != old_start[key]:
+                new_end[key] = old_end[key]  # the compiler already saw a change (or the writer declared it)
+            else:
+                new_end[key] = set_change(acted, key) or value
+        carry = dict(new_end)
+        if new_start == old_start and new_end == old_end:
+            continue
+        holds = list(state.get("holds_en") or [])
+        kept: list[str] = []
+        for hold in holds:
+            m = _HOLD.match(str(hold))
+            key = next((k for k in old_start if m and old_start[k] == m.group("state")
+                        and old_end.get(k) == old_start[k]), "")
+            if not m or not key:
+                kept.append(hold)
+            elif new_start[key] == new_end[key]:
+                noun = re.sub(r"^the\s+", "", set_noun_en(re.sub(r"^the\s+", "", m.group("noun"))), flags=re.I)
+                kept.append(f"the {noun} stays {new_start[key]} for the whole clip")
+        start["set"], end["set"], state["holds_en"] = new_start, new_end, kept
+        for side, now in (("start", new_start), ("end", new_end)):
+            desc = (state.get(side) or {}).get("set_desc") or {}
+            if isinstance(state.get(f"{side}_en"), list):
+                state[f"{side}_en"] = [_restate_en(line, old_start if side == "start" else old_end, now)
+                                       for line in state[f"{side}_en"]]
+            if isinstance(state.get(f"{side}_zh"), list):
+                state[f"{side}_zh"] = [_restate_zh(line, desc, now) for line in state[f"{side}_zh"]]
+        changed.append(str(shot.get("shot_id") or ""))
+    return changed
+
+
 def split_set(raw: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
     """{key: '石阶顶上的木门·关'} -> ({key: '石阶顶上的木门'}, {key: 'closed'}); a door / window without a state word is
     closed (the default state; the location plate is drawn that way)."""
@@ -1541,8 +1628,23 @@ def _target_zh(ctx: Ctx, target: dict[str, str]) -> str:
     return ""
 
 
+#: a clause of a set item's English description that narrates a state or a move (", being pushed open from outside",
+#: ", with its bolt fastened from the inside"): the state is the ledger's, so the noun never carries one -- "the gate,
+#: being pushed open from outside stays closed" read as a contradiction (焚骨宴 E10-S01-08, SET_STATE_FROM_ACTION_V1)
+_NOUN_STATE_CLAUSE = re.compile(r"\s*,\s*[^,]*\b(?:open(?:ed|s|ing)?|clos(?:ed|es|ing)|shut|ajar|bolt(?:ed)?|latch(?:ed)?|"
+                                r"lock(?:ed)?|push(?:ed|ing)?|pull(?:ed|ing)?|half[- ]?way)\b[^,]*", re.I)
+
+
+def set_noun_en(noun: str) -> str:
+    """The set item's English noun without a clause that narrates its state (:data:`_NOUN_STATE_CLAUSE`)."""
+    noun = str(noun or "").strip()
+    out = _NOUN_STATE_CLAUSE.sub("", noun).strip().rstrip(",.")
+    out = re.sub(r"^(?:at|by|beside|near)\s+", "", out, flags=re.I)
+    return out or noun
+
+
 def _set_en(ctx: Ctx, key: str, desc: str, where: str) -> str:
-    return _english(ctx, "blocking", desc, where) if desc else ("the door" if "门" in key else key)
+    return set_noun_en(_english(ctx, "blocking", desc, where)) if desc else ("the door" if "门" in key else key)
 
 
 _LYING = re.compile(r"^(?:lying|standing|resting)\s+", re.I)
