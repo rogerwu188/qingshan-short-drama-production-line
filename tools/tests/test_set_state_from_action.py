@@ -30,6 +30,8 @@ def test_set_change_reads_authored_actions():
     assert cp.set_change(["阿拾把柜门合上"], "门") == ""                 # a cabinet door is not the room's door
     assert cp.set_change(["阿拾把柜门合上"], "柜门") == "closed"
     assert cp.set_change(["她看着合死的门"], "门") == ""                  # looking at a shut door changes nothing
+    assert cp.set_change(["她端着茶托转身出门，把门带死"], "门") == "closed"   # E10-S03-06
+    assert cp.set_change(["她一手托着茶托跨过门槛，一手把门带上一半"], "门") == "half open"  # E10-S03-01
 
 
 def _compile():
