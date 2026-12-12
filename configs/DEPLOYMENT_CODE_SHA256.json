@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2837,
+  "file_count": 2839,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "3384be8b5aa12c1fcc3249b640240a5a2a160ae57c0212df70b3e2d260cbbf5b"
+      "sha256": "d0848f19aed9655a978cf2d6a26d5b697fe308468f27b7386abcf1deb8868968"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -797,7 +797,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "220debdb5543de9e8691fe634a5d260fe166133a2d476428c7f100b5e125b361"
+      "sha256": "291c346c290a8440721667c885de2dfed2bca45db8259c782f3a72fac076ca7d"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -9628,6 +9628,10 @@
       "sha256": "de1e47a20544283ca1c745d46a853c22bde528fb7653849df8ebe91e9b2e1bfe"
     },
     {
+      "path": "tools/tests/test_noncombat_business_not_fight.py",
+      "sha256": "81ab5d25271e1fb155118ab258989f8bcf7867c5f48e2e8ca62bb3dcadc99130"
+    },
+    {
       "path": "tools/tests/test_noncontact_sound.py",
       "sha256": "3ed87eb8880d5e36245ea121aab0d59316ca046e8d803254171d90615bab6cf6"
     },
@@ -10342,6 +10346,10 @@
     {
       "path": "tools/tests/test_series_stop_recheck.py",
       "sha256": "6ec1811f0d259f20229af330dfb62c8fd6cf62b6a060009ea35063e6a1465d1f"
+    },
+    {
+      "path": "tools/tests/test_set_state_from_action.py",
+      "sha256": "2e65f77ab3932845726e3cac51385c65507067e5ecb5e52110ecf4f17c971d7f"
     },
     {
       "path": "tools/tests/test_shared_video_execution_compiler.py",
