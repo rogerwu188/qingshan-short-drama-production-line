@@ -1,0 +1,19 @@
+{
+ "unit_id": "E10-VU-001",
+ "h3_redo_revision": {
+  "findings": [
+   "invented_person",
+   "beat_missing",
+   "beat_missing"
+  ],
+  "sentences": [
+   "Only Shen Che, Ashi and Qiu Yan appear anywhere in this unit. The gate, doorway and background remain empty of every other person or human silhouette; no servant, passer-by, extra face, duplicate or detached hand appears.",
+   "In Shot 1 visibly show the courtyard gate being pushed open and the timing paper falling diagonally to the ground, followed by Shen Che stepping across the threshold and reaching toward the broken slip. These physical events must occur on screen, rather than being replaced by a held pose.",
+   "In Shot 3 visibly show Ashi twisting the wet corner of her own clothing into a strand with her left hand, with water running down her wrist before her written line; keep this action in frame. Preserve every written dialogue literal, speaker and shot time."
+  ]
+ },
+ "h3_redo_findings": [
+  "invented_person",
+  "beat_missing"
+ ]
+}

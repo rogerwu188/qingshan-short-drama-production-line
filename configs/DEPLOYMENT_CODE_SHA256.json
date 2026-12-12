@@ -513,7 +513,7 @@
     },
     {
       "path": "lines/nalu/docs/PIPELINE_RUNBOOK.md",
-      "sha256": "128198bfb7176e7e763787f7b47f195151dbdf3ef757c8df35c225c42ceb8df8"
+      "sha256": "dccea9e1ffa6e48a3ddc9c8d8567df9a7ebdc59bf44fdf18573cfd770e52812c"
     },
     {
       "path": "lines/nalu/docs/PORT_PARITY_REPORT.md",
@@ -753,7 +753,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "8908041e293dca95b595f257bfde510a174624e820316d4409b6c28cc222e9ee"
+      "sha256": "a22a5ec9d7aa2d2dc4d43cb2db16581fd3f510d8c2cfee7c25c6254ad70d6192"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -5589,7 +5589,7 @@
     },
     {
       "path": "tools/h3_director_prompt_v2.py",
-      "sha256": "77498322eb42f1870faa5b62ab9367d3faed395511029d41b737815a947649ff"
+      "sha256": "0388e33c1960863a7c8a57897115b60df7c7b3e60b80a6ed4d1dfa34b1fa945a"
     },
     {
       "path": "tools/h3_english_contract_io.py",
@@ -5617,7 +5617,7 @@
     },
     {
       "path": "tools/h3_prompt_fit.py",
-      "sha256": "a86e54b6a8f52e34828a3ee37eaf72a06bb03e274f7334e989a160dee2f90efe"
+      "sha256": "5a4846178899e022debb6e8b2781f92d5733a7e26f2b77486ccfd2892741b956"
     },
     {
       "path": "tools/h3_provider_english_contract.py",
@@ -5625,7 +5625,7 @@
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "394c584255af5b3c4674338946f0f3fec45c0d7c14dc7a579696ea94c55b6de7"
+      "sha256": "28f739a3dbd407befbe91d1591e7d32a7b808c4a9c299a2f76c9c33d4433e1e3"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",
@@ -7313,7 +7313,7 @@
     },
     {
       "path": "tools/submit_giggle_video_manifest_v2.py",
-      "sha256": "880f12c2d0abc76fae082ec8a6f02fdafd9ce275a95b6039b4e2c04bf0df121b"
+      "sha256": "9ed8af804dc87ce6e7be9afe80cc7e32253850a0ad5326964f62ef710b989c3d"
     },
     {
       "path": "tools/summarize_e40_u12_v63_status_chain.py",
@@ -11309,7 +11309,7 @@
     },
     {
       "path": "tools/wardrobe_identity_contract.py",
-      "sha256": "15bd6a5cd6ca869824256a363e8908b2f849294e6749d539c81daa538c89b40a"
+      "sha256": "0045cec2712af08393646095caabb2ee6fd145ec6196b2b888db565d62d810a8"
     },
     {
       "path": "tools/weak_media_admission.py",

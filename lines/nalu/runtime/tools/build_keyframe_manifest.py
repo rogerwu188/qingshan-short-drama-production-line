@@ -2003,8 +2003,13 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
             parts = [f"【本镜服装状态】{str(override).strip()}"]
             keys = ()
         elif row.get("authored_description"):
-            # the authored text already carries layers / fastening / accessory verbatim
-            parts = [str(row["authored_description"]).strip()]
+            # the authored text already carries layers / fastening / accessory verbatim; the bible's structured
+            # garments it does not name are added (WARDROBE_BIBLE_IN_PROMPT_V1, 焚骨宴 E10 素色软衣 / 浅青汗巾)
+            try:
+                from tools.wardrobe_identity_contract import bible_wardrobe_text  # noqa: PLC0415
+            except ModuleNotFoundError:  # pragma: no cover
+                from wardrobe_identity_contract import bible_wardrobe_text  # type: ignore  # noqa: PLC0415
+            parts = [bible_wardrobe_text(row) or str(row["authored_description"]).strip()]
             keys = (("condition", ""),)
         else:
             parts = []

@@ -54,6 +54,34 @@ def _text(value: object) -> str:
     return str(value or "").strip()
 
 
+#: WARDROBE_BIBLE_IN_PROMPT_V1 (焚骨宴 E10-VU-006/007, 2026-12-12): the episode bible's structured garments
+#: (generation_contract wardrobe_garments: 「今夜外罩一件半旧的素色软衣」, 「腰上系一条浅青汗巾」) never reached a prompt --
+#: prompts and keyframes render authored_description only -- while the S6 review checks wardrobe against the whole
+#: bible (wardrobe_matches_bible FAIL on both units).
+_GARMENT_FIELDS = ("outer_layer", "belt_or_fastening", "accessory")
+_UNSET = ("未指定", "未写", "不详")
+
+
+def bible_wardrobe_text(row: dict[str, Any] | None) -> str:
+    """The wardrobe a prompt shows: the authored description, plus every clause of the bible's structured garments
+    (outer layer / fastening / accessory) whose garment noun (its last two characters) the description does not
+    already name.  Only the authored description when there are no such clauses."""
+    row = row if isinstance(row, dict) else {}
+    authored = _text(row.get("authored_description"))
+    extra: list[str] = []
+    for field in _GARMENT_FIELDS:
+        value = _text(row.get(field))
+        if not value or any(u in value for u in _UNSET):
+            continue
+        for clause in [c.strip() for c in value.replace("；", "，").replace(";", "，").split("，") if c.strip()]:
+            noun = clause.rstrip("。.")[-2:]
+            if len(noun) == 2 and noun not in authored and noun not in "".join(extra) and clause not in extra:
+                extra.append(clause.rstrip("。."))
+    if not authored or not extra:
+        return authored or "，".join(extra)
+    return authored.rstrip("。.") + "，" + "，".join(extra)
+
+
 def _visible_humans(unit: dict[str, Any]) -> list[str]:
     names: list[str] = []
     animal_names = {

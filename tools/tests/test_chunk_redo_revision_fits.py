@@ -1,0 +1,78 @@
+"""REDO_REVISION_FITS_V1 + WARDROBE_BIBLE_IN_PROMPT_V1 (焚骨宴 E10 attempt 2, S6 block 2026-12-12) on real E10 data.
+
+* VU-001's SCENE_CHUNK prompt was 9 998 runes; the review's three corrections did not fit, the revision was SKIPPED and
+  the paid redo went out as the same request.  Now the engine's generic redo sentences give way, more restated
+  boilerplate is trimmed, the corrections are kept, and a paid redo carrying none of them is stopped free.
+* VU-006/007 failed wardrobe_matches_bible (阿拾's 素色软衣, 秋雁's 浅青汗巾): the bible's structured garments never
+  reached the prompt.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+for p in (ROOT, ROOT / "tools", ROOT / "lines" / "nalu" / "runtime" / "tools"):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
+
+from tools import h3_prompt_fit as fit  # noqa: E402
+from tools import h3_provider_prompt_renderer as r  # noqa: E402
+from tools import submit_giggle_video_manifest_v2 as submit  # noqa: E402
+from tools.wardrobe_identity_contract import bible_wardrobe_text  # noqa: E402
+
+FX = ROOT / "tools" / "tests" / "fixtures" / "noncombat_e10"
+
+
+def _vu001():
+    text = (FX / "E10-VU-001_prompt_before_redo.txt").read_text(encoding="utf-8")
+    row = json.loads((FX / "E10-VU-001_redo_revision.json").read_text(encoding="utf-8"))
+    return text, {"h3_redo_revision": row["h3_redo_revision"], "h3_redo_findings": row["h3_redo_findings"]}
+
+
+def test_vu001_redo_keeps_every_correction_within_the_rune_limit():
+    text, unit = _vu001()
+    assert len(text) == 9998
+    out, receipt = r._with_redo_revision(unit, {"unit_id": "E10-VU-001"}, text, {})
+    note = receipt["h3_redo_revision"]
+    assert note.get("status") != "SKIPPED" and note.get("kept") == 3
+    final, _trims = fit.fit_to_limit(out)
+    assert len(final) <= fit.PROVIDER_RUNE_LIMIT
+    assert all(s in final for s in unit["h3_redo_revision"]["sentences"])
+    # the generic redo sentences gave way to the review's own corrections
+    assert "The previous take skipped planned actions" not in final
+    for token in fit.protected_tokens(text):
+        assert token in final
+
+
+def test_new_trims_only_touch_restatements():
+    text, _unit = _vu001()
+    trimmed = fit._prop_holder_where(text)
+    assert "-- at Qiu Yan's left hand;" in trimmed and "-- at Qiu Yan's left hand, standing" not in trimmed
+    assert fit._shot1_start_repeat("<Picture 1> is the first frame of [Shot 1]: Ann is Standing by the door, eyes on Bo.\n"
+                                   "[Shot 1] The shot begins. Ann is Standing by the door. Ann opens it.") == \
+        ("<Picture 1> is the first frame of [Shot 1]: Ann is Standing by the door, eyes on Bo.\n"
+         "[Shot 1] The shot begins. Ann opens it.")
+    short = "within the limit"
+    assert fit.fit_to_limit(short) == (short, [])
+
+
+def test_paid_redo_without_any_correction_is_stopped_free():
+    text, unit = _vu001()
+    task = {"task_key": "E10-VU-001", **unit}
+    assert submit.redo_revision_missing(task, text) == unit["h3_redo_revision"]["sentences"]
+    out, _ = r._with_redo_revision(unit, {"unit_id": "E10-VU-001"}, text, {})
+    assert submit.redo_revision_missing(task, out) is None
+    assert submit.redo_revision_missing({"task_key": "x"}, text) is None
+
+
+def test_bible_garments_reach_the_prompt_wardrobe():
+    qiuyan = {"authored_description": "藕荷色细布袄裙，外罩一件浅青半臂，怀里常抱针线篓",
+              "outer_layer": "藕荷色粗布袄裙，腰上系一条浅青汗巾，怀里别着一枚缠线的银针", "inner_layer": "剧本未指定"}
+    ashi = {"authored_description": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳",
+            "outer_layer": "洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳，今夜外罩一件半旧的素色软衣",
+            "belt_or_fastening": "腰间麻绳"}
+    assert "浅青汗巾" in bible_wardrobe_text(qiuyan) and bible_wardrobe_text(qiuyan).startswith("藕荷色细布袄裙")
+    assert bible_wardrobe_text(ashi).endswith("今夜外罩一件半旧的素色软衣")
+    assert bible_wardrobe_text({"authored_description": "一身黑袍", "outer_layer": "剧本未指定"}) == "一身黑袍"
