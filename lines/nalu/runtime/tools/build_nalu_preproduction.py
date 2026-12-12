@@ -1215,6 +1215,11 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
                     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     # dialogue language set by main() via Engine.set_dialogue_language (stand-in engines: zh)
     language = getattr(engine, "language", "zh")
+    try:  # SET_STATE_FROM_ACTION_V1 at S2: doors / windows follow what a frozen in-flight contract's shots do to them
+        import continuity_plan as _cp_sets  # noqa: PLC0415 -- same directory
+        _cp_sets.refresh_set_states(contract.get("shots") or [])
+    except Exception:  # noqa: BLE001 -- the ledger refresh never breaks S2
+        pass
     vcc = contract.get("visual_culture_contract") or {}
     palette = vcc.get("palette_system") or {}
     audio = contract.get("audio_contract") or {}

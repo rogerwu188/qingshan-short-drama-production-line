@@ -59,3 +59,25 @@ def test_set_description_narrating_its_state():
     assert cp.split_set({"门": "石阶顶上的木门·关"})[1] == {"门": "closed"}
     shots = {s["shot_id"]: s for s in _compile()["contract"]["shots"]}
     assert shots["E10-S03-01"]["prompt_spec"]["continuity"]["state"]["start"]["set"]["门"] == "half open"
+
+
+def test_s2_refreshes_a_frozen_in_flight_contract():
+    """E10 attempt 2 had S3 / S4 PASS, so S1 never recompiled its contract: S2 refreshes the frozen ledger."""
+    import json  # noqa: PLC0415
+    contract = json.loads((FX / "E10_CONTRACT_SET_LEDGER_FROZEN.json").read_text(encoding="utf-8"))
+    changed = cp.refresh_set_states(contract["shots"])
+    assert "E10-S01-07" in changed and "E10-S03-06" in changed
+    state = {s["shot_id"]: s["prompt_spec"]["continuity"]["state"] for s in contract["shots"]}
+    assert state["E10-S01-07"]["start"]["set"] == {"门": "open"} and state["E10-S01-07"]["end"]["set"] == {"门": "closed"}
+    assert state["E10-S01-07"]["holds_en"] == []
+    assert state["E10-S01-08"]["holds_en"] == ["the low-walled courtyard gate stays closed for the whole clip"]
+    assert "the low-walled courtyard gate is closed -- shut, nobody in it" in state["E10-S01-08"]["start_en"]
+    assert state["E10-S03-01"]["start"]["set"] == {"门": "half open"}
+    assert state["E10-S03-06"]["end"]["set"] == {"门": "closed"}
+    assert cp.refresh_set_states(contract["shots"]) == []  # idempotent
+
+
+def test_set_noun_never_narrates_a_state():
+    assert cp.set_noun_en("the low-walled courtyard gate, being pushed open from outside") == "the low-walled courtyard gate"
+    assert cp.set_noun_en("wooden door inside the room, with its bolt fastened from the inside") == "wooden door inside the room"
+    assert cp.set_noun_en("the door") == "the door"

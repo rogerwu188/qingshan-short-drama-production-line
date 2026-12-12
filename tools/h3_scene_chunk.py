@@ -2637,6 +2637,10 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
         # set_en is sometimes a position phrase ("At the wooden door."): the object only
         door = re.sub(r"^(?:at|by|beside|near)\s+", "", door.strip().rstrip("."), flags=re.I)
         door = re.sub(r"^(?:a|an|the)\s+", "", door, flags=re.I) or "door"
+        try:  # SET_STATE_FROM_ACTION_V1: the noun never narrates a state of its own ("gate, being pushed open")
+            door = _runtime_module("continuity_plan").set_noun_en(door) or door
+        except Exception:  # noqa: BLE001
+            pass
         if end_set.get(key, value) == value:
             cp.holds.append(f"the {door} stays {value}")
         else:
