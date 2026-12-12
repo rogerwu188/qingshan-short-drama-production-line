@@ -1716,7 +1716,8 @@ def _with_burn_retry(unit: dict[str, Any], plan: dict[str, Any], text: str,
     if failures and set(failures) == {"PROVIDER_RUNE_LIMIT"}:
         # REDO_REVISION_FITS_V1: the burned-text retry sentence is the retry's whole point -- the generic redo
         # sentences and earlier review corrections give way before it is skipped (焚骨宴 E10 sweep, 2026-12-12)
-        made, _dropped = _room_for(unit, text, _br.retry_sentence(index, sheet, wobble), uid)
+        made, _dropped = _room_for(unit, text, _br.retry_sentence(index, sheet, wobble), uid,
+                                   add=lambda base: _br.apply_retry_sentence(base, index, sheet, wobble))
         if made is not None:
             varied, failures = made, []
     if failures:
@@ -1842,16 +1843,20 @@ def _fit_final(plan: dict[str, Any], text: str, receipt: dict[str, Any]) -> tupl
                     "prompt_budget": measure_prompt(fitted, source_id=uid, model_family="MINIMAX_H3")}
 
 
-def _room_for(unit: dict[str, Any], text: str, sentence: str, uid: str) -> tuple[str | None, list[str]]:
-    """(text + ``sentence`` as its last line, what gave way) once it passes every boundary check after the
+def _room_for(unit: dict[str, Any], text: str, sentence: str, uid: str,
+              add: Any = None) -> tuple[str | None, list[str]]:
+    """ADDITIONS_FIT_FIRST_V1: (text with the addition, what gave way) once it passes every boundary check after the
     boilerplate trims: first the generic redo-finding sentences, then the earlier review corrections last-first;
-    (None, []) when even that is not enough."""
+    (None, []) when even that is not enough.  ``add(base)`` places the addition (default: ``sentence`` as the last
+    line; the burned-text retry puts its own first and marks the dialogue literals)."""
     try:
         from tools import redo_prompt_revision as _rev
     except ModuleNotFoundError:  # pragma: no cover
         import redo_prompt_revision as _rev  # type: ignore
 
     def with_sentence(base: str) -> str:
+        if add is not None:
+            return add(base)
         core = base.rstrip("\n")
         return core + "\n" + sentence + base[len(core):]
 

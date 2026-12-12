@@ -513,7 +513,7 @@
     },
     {
       "path": "lines/nalu/docs/PIPELINE_RUNBOOK.md",
-      "sha256": "955536dd639ce253ed16019835f7ed2572f32e960a222a890543fb1ef296a208"
+      "sha256": "41ed66f2569584f567f1a21c8d704693980e8b71dd7d06c3f722f54dd419bd6b"
     },
     {
       "path": "lines/nalu/docs/PORT_PARITY_REPORT.md",
@@ -5625,7 +5625,7 @@
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "76bfe06614ccad6a1761b195078051f0793faa6e0de6369bd68601b86e8b9249"
+      "sha256": "5a0aaa7b32e9c1edf8e7cbd99394ed52827ec28f786236ebbbcb57ee6ed9bef7"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",
@@ -7313,7 +7313,7 @@
     },
     {
       "path": "tools/submit_giggle_video_manifest_v2.py",
-      "sha256": "44b08ea992c74c71b324ca7c156067b8ace3372abb1944b0b4cb0fe1c8d33564"
+      "sha256": "7b6a74e18676e368d2398e3a969896cce7b04742b4a8f7748d7491e285b8ff94"
     },
     {
       "path": "tools/summarize_e40_u12_v63_status_chain.py",
@@ -7977,7 +7977,7 @@
     },
     {
       "path": "tools/tests/test_chunk_redo_revision_fits.py",
-      "sha256": "200be14eeab237423f90b349abab9a74a795a52bf41605e473f8775f9b690261"
+      "sha256": "ab784678409745158a71eb5306fe8e2d13d03297bcf402a03a927d629f8b65b2"
     },
     {
       "path": "tools/tests/test_cl2x298_cut_contract.py",

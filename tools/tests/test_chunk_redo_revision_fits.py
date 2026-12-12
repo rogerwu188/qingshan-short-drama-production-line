@@ -94,3 +94,14 @@ def test_vu001_final_fix_sentence_always_reaches_the_prompt():
     task = {"task_key": "E10-VU-001", **unit}
     assert submit.final_fix_missing(task, text) and not submit.final_fix_missing(task, out)
     assert not submit.final_fix_missing({"task_key": "x"}, text)
+
+
+def test_every_addition_is_checked_before_the_post():
+    row = json.loads((FX / "E10-VU-001_final_fix.json").read_text(encoding="utf-8"))
+    text = (FX / "E10-VU-001_prompt_after_redo.txt").read_text(encoding="utf-8")
+    task = {"task_key": "E10-VU-001", **{k: row[k] for k in ("h3_redo_revision", "h3_final_fix")}, "h3_burn_retry": 1}
+    assert submit.additions_missing(task, text) == ["FINAL_FIX", "BURN_RETRY"]
+    unit = dict(task)
+    out, receipt = r._with_burn_retry(unit, {"unit_id": "E10-VU-001"}, text, {})
+    assert receipt["h3_burn_retry"]["sentence"] != "SKIPPED" and receipt["h3_final_fix"]["sentence"] != "SKIPPED"
+    assert submit.additions_missing(task, out) == [] and len(out) <= fit.PROVIDER_RUNE_LIMIT
