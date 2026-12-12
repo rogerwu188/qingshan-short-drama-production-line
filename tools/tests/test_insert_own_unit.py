@@ -159,3 +159,29 @@ class PartialBodyInsert(unittest.TestCase):
         self.assertTrue(gs.insert_with_people([hands, face]))
         groups = gs.partition_scene([hands, face], model="MiniMax-H3", cut_grammar=True)
         self.assertEqual([[s["shot_id"] for s in g] for g in groups], [["H"], ["F"]])
+
+
+class InFlightEmptyFrameEntry(unittest.TestCase):
+    """S2 applies INSERT_NO_CARRIED_BODY_V1 to a contract compiled before the compiler fix (an in-flight episode never
+    recompiles after its paid stages): the real E10-S02-06 values."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "lines" / "nalu" / "runtime" / "tools"))
+        import build_nalu_preproduction as bnp  # noqa: PLC0415
+        self.bnp = bnp
+        self.spec = {"cast": [], "continuity": {"key_moment": {
+            "role": "POV_INSERT", "seer": "CHAR-ASHI", "prop": "对牌",
+            "seen": "凭记纸角压出半圈乌木的断口痕，痕上还带着一道火烧的印"}}}
+
+    def test_e10_s02_06(self):
+        entry = self.bnp.empty_frame_entry(self.spec, "承上一拍动作：一根指头按在断口痕旁边，没有移开",
+                                           "凭记纸角压出半圈乌木的断口痕，痕上还带着一道火烧的印。")
+        self.assertEqual(entry, "凭记纸角压出半圈乌木的断口痕，痕上还带着一道火烧的印")
+
+    def test_people_in_frame_keep_the_carry(self):
+        spec = {**self.spec, "cast": [{"character_id": "CHAR-ASHI", "face_visibility": "HANDS_ONLY_FACE_OUT_OF_FRAME"}]}
+        carried = "承上一拍动作：一根指头按在断口痕旁边，没有移开"
+        self.assertEqual(self.bnp.empty_frame_entry(spec, carried, "x"), carried)
+
+    def test_authored_entry_kept(self):
+        self.assertEqual(self.bnp.empty_frame_entry(self.spec, "动作进行中：纸角被风掀起", "x"), "动作进行中：纸角被风掀起")
