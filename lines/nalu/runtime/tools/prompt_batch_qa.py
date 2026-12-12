@@ -40,6 +40,16 @@ try:
 except ModuleNotFoundError:
     from lighting_participant_scope import scoped_lighting_line
 import voice_over_narration as _vo  # noqa: E402  V.O. narration lines never reach the video prompt
+
+
+def _empty_frame_entry(shot: dict) -> str:
+    """The entry S2 gives this shot's keyframe (continuity_plan.empty_frame_entry); the contract's own on failure."""
+    entry = str(shot.get("entry_state") or "")
+    try:
+        import continuity_plan as _cp  # noqa: PLC0415 -- same directory
+        return _cp.empty_frame_entry(shot.get("prompt_spec") or {}, entry, str(shot.get("completion_state") or ""))
+    except Exception:  # noqa: BLE001
+        return entry
 RUNTIME = Path(f"{_np.RUNTIME_ROOT}")
 WORK = Path(_np.WORK_ROOT).expanduser().resolve()  # one definition in nalu_paths (was <runtime>/workflow/nalu here only)
 
@@ -493,9 +503,12 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
         # keyframe prompt checks
         # MOVEMENT_EXCHANGE_V1: an exchange's own keyframe replaces a mid-action cut-in with its moment-before entry
         # (build_keyframe_manifest.EXCHANGE_ENTRY_ZH, Mac line L03 E02 VU-007)
-        chk("kf_entry_state_verbatim", shot["entry_state"] in kf_text or (
-            EXCHANGE_ENTRY_ZH in kf_text and str(shot["entry_state"]).startswith(("动作进行中", "承上一拍动作"))),
-            shot["entry_state"])
+        # INSERT_NO_CARRIED_BODY_V1: S2 starts an empty frame on the thing seen instead of a carried body action
+        # (焚骨宴 E10-S02-06) -- the keyframe states that entry, so it is the one checked
+        kf_entry = _empty_frame_entry(shot)
+        chk("kf_entry_state_verbatim", kf_entry in kf_text or (
+            EXCHANGE_ENTRY_ZH in kf_text and str(kf_entry).startswith(("动作进行中", "承上一拍动作"))),
+            kf_entry)
         # Keep the authored display alias used by the rendered prompt; the
         # wardrobe bible above resolves 白鲤/白鲤郡主 explicitly.
         cast_names = keyframe_contract_cast(shot["prompt_spec"])

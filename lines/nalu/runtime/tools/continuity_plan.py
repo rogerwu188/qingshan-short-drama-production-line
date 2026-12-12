@@ -1691,3 +1691,23 @@ def ledger_tail_sources(units: list[dict[str, Any]], contract: dict[str, Any]) -
 
 CONTINUOUS_MOTION = ("The movement is continuous from the first frame to the last; nobody settles into a still pose, "
                      "and the clip ends while the motion is still under way.")
+
+
+#: an entry the screenplay compiler carried over from the previous shot (CONTINUITY_V1 / the compiler fallback)
+_CARRIED_ENTRY_HEADS = ("承上一拍动作：", "承上一拍动作:", "承上一拍：", "承上一拍:")
+
+
+def empty_frame_entry(spec: dict[str, Any], entry: str, completion: str) -> str:
+    """INSERT_NO_CARRIED_BODY_V1 (焚骨宴 E10-S02-06, 2026-12-11) for contracts compiled before the compiler fix (an
+    in-flight episode never recompiles after its paid stages): a frame with nobody in it (no visible cast row) whose
+    entry is the previous shot's carried action (「承上一拍动作：一根指头按在断口痕旁边」) starts on the thing it shows
+    instead -- the key moment's seen text, else its own completion.  Any other entry is returned unchanged."""
+    if not str(entry or "").startswith(_CARRIED_ENTRY_HEADS):
+        return entry
+    if any(isinstance(m, dict) and (m.get("character_id") or m.get("character"))
+           and str(m.get("face_visibility") or "").upper() != "OFFSCREEN_VOICE_ONLY" for m in spec.get("cast") or []):
+        return entry
+    key = ((spec.get("continuity") or {}).get("key_moment") or {}) if isinstance(spec.get("continuity"), dict) else {}
+    seen = str(key.get("seen") or "").strip().rstrip("。")
+    done = re.sub(r"^(?:收在动作中|动作完成后|动作进行中)[：:]", "", str(completion or "")).strip().rstrip("。")
+    return seen or done or entry
