@@ -1288,12 +1288,12 @@ MiniMax-H3 sometimes burns the spoken line into the clip as a caption (centred, 
   round spent 52.09 cr on five redos and four still PERSISTED.  Measured on the line's E03-E11 records (second review
   vs first): SKIN_SHEEN 1/21 fixed, a measured missing line 0/5, PLAN_MISMATCH 4/9 (0/1 when the unit's S6 redo had
   already corrected the same family), BURNED_TEXT 4/10, COSTUME_IDENTITY 2/2, SILENT_MOUTH 1/1.  ``redo_value``
-  records instead of buying: a family below 15 % (``LOW_FIX_RATE``: SKIN_SHEEN, LINE_MISSING;
+  records instead of buying: a family below 15 % (``LOW_FIX_RATE``: LINE_MISSING;
   ``NALU_FINAL_FIX_LOW_YIELD_KINDS`` overrides, ``none`` restores), a repeat of the unit's own S6 correction
   (``REPEAT_OF_S6_CORRECTION``, from ``h3_redo_revision.findings``) and a sentence already in the prompt
-  (``NO_PROMPT_DELTA``).  A unit redone for another kind carries the low-yield sentences for free (E10 VU-001's oily
-  face cleared in the take bought for its burned text).  On E10 + E11 the rule keeps 47.73 of 111.76 cr and both
-  fixed units.  HOMOPHONE_LINE_MATCH_V1 (``tools/zh_homophone.py``): a zh line the ASR wrote in same-sounding
+  (``NO_PROMPT_DELTA``).  A clearly bad 油腻 (owner rule B) keeps its one video redo despite 1/21 (``OWNER_KEPT``;
+  only NO_PROMPT_DELTA skips it) until a matte-keyframe path exists.  A unit redone for another kind carries the
+  low-yield sentences for free.  On E10 + E11 the rule keeps 61.84 of 111.76 cr and both fixed units.  HOMOPHONE_LINE_MATCH_V1 (``tools/zh_homophone.py``): a zh line the ASR wrote in same-sounding
   characters (按府规 -> 案服归, 残签 -> 蚕蚕) is spoken -- S6 scene-chunk line QA and S7 ``speech_precision`` both
   hear it (E11 VU-007 bought an S6 redo and a final-fix redo for that line).
 * **Cross-scene prop holder (PROP_HOLDER_CONTINUITY_V1, 焚骨宴 E11, 2026-12-13)**: each scene's @站位 resets every

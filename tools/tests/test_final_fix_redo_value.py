@@ -3,11 +3,11 @@
 still had the same defect at the second review (E10: VU-002's oily face survived its redo too).
 
 FINAL_FIX_REDO_VALUE_V1 -- a paid redo is bought only where a re-roll can be expected to fix the defect:
-* SKIN_SHEEN (1/21 fixed on E03-E11) and a measured missing line (0/5) are recorded, never bought;
+* a measured missing line (0/5 fixed on E03-E11) is recorded, never bought; a clearly bad 油腻 (SKIN_SHEEN, 1/21)
+  keeps its one video redo (owner rule B) -- only a sentence already in the prompt skips it;
 * a correction the unit's own S6 redo already made (E11 VU-011: invented_person / role_reversed / beat_missing, then a
   PLAN_MISMATCH redo with the generic plan sentence) is recorded;
-* a unit redone anyway carries its low-yield sentences for free (E10 VU-001: its oily face cleared in the take bought
-  for its burned text).
+* a unit redone anyway carries its low-yield sentences for free.
 
 HOMOPHONE_LINE_MATCH_V1 -- E11 VU-007's 「……按府规。」 was spoken and written by the ASR as 「案服归」: no missing line.
 The findings below are the real first-review rows of E10 / E11 (final_fix_round.json on .11).
@@ -73,11 +73,16 @@ class RedoValueE11Tests(unittest.TestCase):
         self.skipped = ffr.redo_value(self.mapped, prior=E11_PRIOR, env=ENV)
         self.by = {(s["unit_id"], s["kind"]): s["reason"] for s in self.skipped}
 
-    def test_oily_face_is_recorded_not_bought(self):
-        self.assertEqual(self.by[("E11-VU-009", "SKIN_SHEEN")], ffr.LOW_YIELD)
-        row = next(f for f in self.mapped if f["unit_id"] == "E11-VU-009" and f["kind"] == "SKIN_SHEEN")
-        self.assertEqual(row["class"], RECORD)
-        self.assertEqual(row["owner_redo"], "OILY_FACE")  # still listed for the owner's backlog
+    def test_clearly_bad_oily_face_keeps_its_video_redo(self):
+        self.assertNotIn(("E11-VU-009", "SKIN_SHEEN"), self.by)
+        self.assertNotIn("SKIN_SHEEN", ffr.low_yield_kinds({}))
+        # even after an S6 redo for other things, and with skin codes in the S6 revision (owner rule B)
+        mapped = copy.deepcopy(E11[:1])
+        self.assertEqual(ffr.redo_value(mapped, prior={"E11-VU-009": ["skin_sheen"]}, env=ENV), [])
+        # but never a re-roll whose sentence is already in the prompt
+        mapped = copy.deepcopy(E11[:1])
+        skipped = ffr.redo_value(mapped, prompts={"E11-VU-009": "x\n" + ffr.SENTENCES["SKIN_SHEEN"]}, env=ENV)
+        self.assertEqual(skipped[0]["reason"], ffr.NO_PROMPT_DELTA)
 
     def test_repeat_of_the_s6_plan_correction_is_recorded(self):
         self.assertEqual(self.by[("E11-VU-011", "PLAN_MISMATCH")], ffr.REPEAT_CORRECTION)
@@ -86,7 +91,7 @@ class RedoValueE11Tests(unittest.TestCase):
         self.assertNotIn(("E11-VU-004", "PLAN_MISMATCH"), self.by)
         self.assertNotIn(("E11-VU-008", "PLAN_MISMATCH"), self.by)
         paid = ffr.plan_paid(self.mapped, budget=45, headroom=1307, unit_cost=lambda uid: 10, owner_budget=60)
-        self.assertEqual(sorted(r["unit_id"] for r in paid["selected"]), ["E11-VU-004", "E11-VU-008"])
+        self.assertEqual(sorted(r["unit_id"] for r in paid["selected"]), ["E11-VU-004", "E11-VU-008", "E11-VU-009"])
 
     def test_missing_line_is_low_yield_and_a_repeat(self):
         self.assertIn(self.by[("E11-VU-007", "EXTRA_SPEECH")], (ffr.LOW_YIELD, ffr.REPEAT_CORRECTION))
@@ -103,19 +108,18 @@ class RedoValueE11Tests(unittest.TestCase):
 
 
 class RedoValueE10Tests(unittest.TestCase):
-    def test_burned_text_redo_kept_and_oily_sentence_rides_along(self):
+    def test_missing_line_recorded_burn_and_oily_units_kept(self):
         mapped = copy.deepcopy(E10)
         skipped = ffr.redo_value(mapped, env=ENV)
-        self.assertEqual({(s["unit_id"], s["kind"]) for s in skipped},
-                         {("E10-VU-001", "SKIN_SHEEN"), ("E10-VU-002", "SKIN_SHEEN"), ("E10-VU-005", "EXTRA_SPEECH")})
+        self.assertEqual({(s["unit_id"], s["kind"], s["reason"]) for s in skipped},
+                         {("E10-VU-005", "EXTRA_SPEECH", ffr.LOW_YIELD)})
         paid = ffr.plan_paid(mapped, budget=45, headroom=1306, unit_cost=lambda uid: 16, owner_budget=60)
         self.assertEqual(sorted(r["unit_id"] for r in paid["selected"]), ["E10-VU-001", "E10-VU-002"])
-        row = next(r for r in paid["selected"] if r["unit_id"] == "E10-VU-001")
-        extra = ffr.ride_along_kinds(skipped, "E10-VU-001", row["kinds"])
-        self.assertEqual(extra, ["SKIN_SHEEN"])
-        sentence = ffr.redo_sentence(row["kinds"] + extra)
-        self.assertIn(ffr.SENTENCES["BURNED_TEXT"], sentence)
-        self.assertIn(ffr.SENTENCES["SKIN_SHEEN"], sentence)
+
+    def test_low_yield_sentence_rides_along(self):
+        skipped = [{"unit_id": "E10-VU-003", "kind": "EXTRA_SPEECH", "reason": ffr.LOW_YIELD}]
+        self.assertEqual(ffr.ride_along_kinds(skipped, "E10-VU-003", ["PLAN_MISMATCH"]), ["EXTRA_SPEECH"])
+        self.assertEqual(ffr.ride_along_kinds(skipped, "E10-VU-001", ["PLAN_MISMATCH"]), [])
 
     def test_no_prompt_delta_skips_the_unit(self):
         mapped = [{"unit_id": "E10-VU-006", "kind": "CAMERA_WOBBLE", "class": PAID, "text": "镜头晃"}]

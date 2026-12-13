@@ -1721,7 +1721,8 @@ def plan_paid(mapped: list[dict[str, Any]], *, budget: int, headroom: int | None
 #:   * PLAN_MISMATCH 4/9 -- 4/8 on a unit's first correction, 0/1 when its S6 redo had already corrected the same
 #:     thing (E11 VU-011: third take of the same overloaded beat);
 #:   * BURNED_TEXT 4/10, COSTUME_IDENTITY 2/2, SILENT_MOUTH 1/1.
-#: A finding of a low-yield kind, or a correction the unit's S6 redo already made (the redo sentence would repeat
+#: SKIN_SHEEN stays bought (OWNER_KEPT, owner rule B: a clearly bad 油腻 is fixed).  Otherwise a finding of a
+#: low-yield kind, or a correction the unit's S6 redo already made (the redo sentence would repeat
 #: it), or a sentence already in the prompt is RECORDED (knowledge base, unresolved list), never a paid redo.  A unit
 #: keeps its redo for any finding that still has one; the other kinds' sentences ride along with it.
 REDO_FIX_RATE = {"SKIN_SHEEN": (1, 21), "LINE_MISSING": (0, 5), "PLAN_MISMATCH": (4, 9), "BURNED_TEXT": (4, 10),
@@ -1744,6 +1745,10 @@ S6_CORRECTED = {
 #: kinds whose redo sentence changes between takes (burn retries) or carries the unit's own pins (costume): never
 #: a "no prompt delta"
 _VARYING_SENTENCE = frozenset({"BURNED_TEXT", "COSTUME_IDENTITY"})
+#: owner rule B (2026-12-11): a CLEARLY bad 油腻 (OILY_BAR_V1; mild ones are already oily_mild_accepted RECORD) is
+#: still fixed -- its one video redo is kept despite the 1/21 rate (neither LOW_FIX_RATE nor a repeat of the S6
+#: correction) until a matte-keyframe path exists; only NO_PROMPT_DELTA (a sentence already in the prompt) skips it
+OWNER_KEPT = frozenset({"SKIN_SHEEN"})
 
 
 def low_yield_kinds(env: dict[str, str] | None = None) -> frozenset[str]:
@@ -1755,7 +1760,7 @@ def low_yield_kinds(env: dict[str, str] | None = None) -> frozenset[str]:
     if raw:
         return frozenset(x.strip().upper() for x in raw.split(",") if x.strip())
     return frozenset(k for k, (fixed, tried) in REDO_FIX_RATE.items()
-                     if tried >= 5 and fixed / tried < LOW_YIELD_MAX_RATE)
+                     if tried >= 5 and fixed / tried < LOW_YIELD_MAX_RATE and k not in OWNER_KEPT)
 
 
 def redo_family(f: dict[str, Any]) -> str:
@@ -1791,7 +1796,7 @@ def redo_value(mapped: list[dict[str, Any]], *, prior: dict[str, Iterable[str]] 
         family = redo_family(f)
         if family in low:
             skip(f, LOW_YIELD, family)
-        elif _s6_codes(prior.get(str(f["unit_id"]))) & set(S6_CORRECTED.get(family, ())):
+        elif family not in OWNER_KEPT and _s6_codes(prior.get(str(f["unit_id"]))) & set(S6_CORRECTED.get(family, ())):
             skip(f, REPEAT_CORRECTION, family)
     for uid, text in (prompts or {}).items():
         rows = [f for f in mapped if f.get("class") == PAID and f.get("unit_id") == uid]
