@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2849,
+  "file_count": 2851,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -729,7 +729,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/bootstrap_identity_cards.py",
-      "sha256": "81deafb8880ed9f660d6100a6dfd086af595ae2977b03442a682500ed0ff6c04"
+      "sha256": "002d8f427afbd11b6d3dd899ab15d5849c0b17560e011e54821af89abe0f01a3"
     },
     {
       "path": "lines/nalu/runtime/tools/bootstrap_runtime_root.py",
@@ -745,7 +745,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
-      "sha256": "01a087f37a005126fcdb0c58c37331eff77e2736e0f01c733e1af22878dce42b"
+      "sha256": "69b09eea2d0bb3e573b00089ffa17526a7a36e10a219a7e79927bdc801059400"
     },
     {
       "path": "lines/nalu/runtime/tools/build_final_cut_speaker_map.py",
@@ -785,7 +785,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/character_reference_sheet.py",
-      "sha256": "f3443e8f8f3c6d2ecd87e4e24e78b56c1f4837af48c32710e37246b46a5a2890"
+      "sha256": "0c198509ba8682bdab5ce2e0ad02011d06c4e72c9ccd4737b17dfb5573b03675"
     },
     {
       "path": "lines/nalu/runtime/tools/clip_lens_gaze.py",
@@ -877,7 +877,11 @@
     },
     {
       "path": "lines/nalu/runtime/tools/identity_refresh.py",
-      "sha256": "b1ff3a7a03acde72c65926a9c3c639033bdfc27d99aaba3e3d92eb2f6891a87c"
+      "sha256": "61c3c454e7ae0e3f549fe4e09339dae10961703c864051365e78bdb4205e3ef2"
+    },
+    {
+      "path": "lines/nalu/runtime/tools/identity_sheen.py",
+      "sha256": "59cbb99970867ecf59033e2b0f5e9f5f9f5a7691aa1f76ee99b746538d951ea4"
     },
     {
       "path": "lines/nalu/runtime/tools/ingest_yewujiang_source.py",
@@ -957,7 +961,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "076e3cd02b7cffd5e5b124595befb70f05d86f5525ff251e6db785bae1618d45"
+      "sha256": "192970e09842b1259758f02f57018d7834049d16817a47138ecc779f9ae2bcc1"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -8974,6 +8978,10 @@
     {
       "path": "tools/tests/test_identity_lock_reused_subject_guard.py",
       "sha256": "3d288f37ca2b9ec64552f482c17a22b60459d223899a05d046887e7ea5696e36"
+    },
+    {
+      "path": "tools/tests/test_identity_matte_sheen.py",
+      "sha256": "6c37e4dc4982dac089a996494c7a17e711b9fbf03e0b479bf07b7084fd65c39b"
     },
     {
       "path": "tools/tests/test_identity_original_preservation.py",

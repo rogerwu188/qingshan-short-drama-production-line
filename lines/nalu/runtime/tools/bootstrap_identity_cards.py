@@ -78,6 +78,7 @@ from tools.visual_culture_contract import authored_world_prompt_block, is_author
 import render_style as _render_style  # noqa: E402  (runtime tools dir: per-series live_action | anime)
 import character_distinctness as _distinct  # noqa: E402  (cross-character face distinctness, 2026-11-19)
 from tools import redo_prompt_revision as _redo_rev  # noqa: E402  (a quality redo changes the prompt, 2026-12-06)
+import identity_sheen as _sheen  # noqa: E402  (IDENTITY_MATTE_V1: identity images are never oily, 2026-12-13)
 
 #: 2026-10-16 (miniPC 《画皮》 E01 CODE_BLOCKER): every identity plate got the qingshan Northern-Song
 #: wuxia block, so a late-Ming/Qing story was asked for Song dress and lamellar armour.  The qingshan
@@ -796,7 +797,9 @@ def view_prompt_text(base_prompt: str, view: str, *, reference_clause: str) -> s
         # swap swallows the base card's own skin lines, which sit in the same paragraph.
         base_skin = _render_style.live_skin_positive("FULL_BODY", "zh")
         full_skin = _render_style.live_skin_positive(view, "zh")
-        skin = ("\n" + _render_style.LIVE_SKIN_FINISH_ZH + "\n" + full_skin) if base_skin in base_prompt else ""
+        # IDENTITY_MATTE_V1 (owner 2026-12-13): plus the soft diffuse key light on the face
+        skin = ("\n" + _render_style.LIVE_SKIN_FINISH_ZH + "\n" + full_skin + "\n" + _sheen.MATTE_KEY_LIGHT_ZH) \
+            if base_skin in base_prompt else ""
         text, count = COMPOSITION_RE.subn(lambda _m: composition + skin, text, count=1)
         if count == 0:
             text = text.replace(base_skin, full_skin).rstrip() + "\n\n" + composition
@@ -808,6 +811,8 @@ def view_prompt_text(base_prompt: str, view: str, *, reference_clause: str) -> s
         text = text.replace(marker, reference_clause + "\n\n" + marker, 1)
     else:
         text = text.rstrip() + "\n\n" + reference_clause
+    # IDENTITY_MATTE_V1: no gloss-inviting wording in an identity prompt (old MATTE_SKIN_V1 lines, rim / beauty light)
+    text = _sheen.strip_gloss_wording(text)
     return text if text.endswith("\n") else text + "\n"
 
 
@@ -946,6 +951,7 @@ def build_plan(
             prompt = ensure_prompt_file(
                 prompt_dir / f"{episode}-{subject_id}__{BASE_VIEW}_FROM_SOURCE{source_suffix}{regen_suffix}.txt",
                 view_prompt_text(base_text, BASE_VIEW, reference_clause=source_clauses(sources, preserve_original=preserve)[0]))
+            prompt = _sheen.apply_to_prompt(prompt_dir, subject_id, prompt)  # one matte regeneration (S3 sheen)
             rows.append({
                 "id": subject_id,
                 "display_name": subject["canonical_name"] or subject_id,
@@ -961,13 +967,14 @@ def build_plan(
                 "identity_rule": "OPERATOR_SOURCE_FACE_REFERENCE_PERIOD_WARDROBE_FROM_CARD",
             })
         else:
+            base_row_prompt = _sheen.apply_to_prompt(prompt_dir, subject_id, base_prompt)
             rows.append({
                 "id": subject_id,
                 "display_name": subject["canonical_name"] or subject_id,
                 "kind": "CHARACTER",
                 "view": BASE_VIEW,
-                "prompt_file": str(base_prompt),
-                "prompt_sha256": sha256_file(base_prompt),
+                "prompt_file": str(base_row_prompt),
+                "prompt_sha256": sha256_file(base_row_prompt),
                 "reference_images": [],
                 "reference_image_sha256s": [],
                 "status": "READY_TO_SUBMIT",
@@ -995,6 +1002,7 @@ def build_plan(
                 prompt_dir / f"{episode}-{subject_id}__{view}{source_suffix}{regen_suffix}.txt",
                 view_prompt_text(base_text, view, reference_clause=(
                     source_clauses(sources, preserve_original=preserve)[1] if dual else same_identity_clause)))
+            prompt = _sheen.apply_to_prompt(prompt_dir, f"{subject_id}__{view}", prompt)
             if base_plate is None:
                 deferred.append({
                     "id": f"{subject_id}__{view}", "subject_id": subject_id, "view": view,
@@ -1240,7 +1248,9 @@ def main() -> int:
         contract, load_json(series_library_path) if series_library_path and series_library_path.is_file() else library,
         episode=episode, prompt_dir=prompt_dir, plates_dir=Path(args.plates_dir) if args.plates_dir else None,
         new_subject_ids={s["subject_id"] for s in planned},
-        render_style=style, skip_subject_ids=absent_subjects)
+        render_style=style, skip_subject_ids=absent_subjects,
+        headshot_subject_ids={s["subject_id"] for s in planned
+                              if "FRONT_NEUTRAL_HEADSHOT" in (s.get("card_deliverables") or [])})
     if sheet_rows or sheet_deferred or sheet_skipped:
         culture, block = culture_lock_for(episode, contract, render_style=style)
         for row in sheet_rows:

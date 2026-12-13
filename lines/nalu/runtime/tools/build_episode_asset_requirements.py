@@ -85,6 +85,7 @@ import sys as _sys, pathlib as _pathlib
 _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))  # nalu_paths lives in tools/
 import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (env or auto-detect)
 import render_style as _render_style  # per-series live_action | anime
+import identity_sheen as _sheen  # IDENTITY_MATTE_V1: identity images are never oily (owner 2026-12-13)
 import character_distinctness as _distinct  # face-structure contrast between characters (2026-11-19)
 import visual_culture_defaults as _vcd  # fill a writer card's missing S2 fields (2026-12-08)
 import likeness_guard as _likeness  # LIKENESS_GUARD_V1: a famous-role name is not an actor's face (2026-12-08)
@@ -392,11 +393,16 @@ def character_prompt(row: dict[str, Any], wardrobe_desc: str, style: str,
         # + the positive skin description (line owner 2026-11-25, "AI face"): the full-body base card gets the overall
         # tone only; bootstrap_identity_cards.view_prompt_text swaps in the full detail for the headshot / bust views
         *([] if _render_style.IMAGE_STYLE_BLOCK_ZH in style else [_render_style.LIVE_SKIN_FINISH_ZH,
-                                                                   _render_style.live_skin_positive("FULL_BODY", "zh")]),
+                                                                   _render_style.live_skin_positive("FULL_BODY", "zh"),
+                                                                   # IDENTITY_MATTE_V1 (owner 2026-12-13)
+                                                                   _sheen.MATTE_KEY_LIGHT_ZH]),
         *([contrast] if contrast else []),
         "",
         style,
     ])
+    if _render_style.IMAGE_STYLE_BLOCK_ZH not in style:
+        # identity images are never oily: no gloss-inviting words from the writer's appearance / culture text
+        body = _sheen.strip_gloss_wording(body)
     return body, source_action
 
 

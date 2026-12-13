@@ -29,6 +29,11 @@ This tool is that path, and only for an explicit owner order:
                verdict stay as they are (the owner's order + the measurement are the evidence for the new bytes),
                so the next episode reuses the refreshed image through the normal lock (``locked_subjects``).
 
+IDENTITY_MATTE_V1 (owner 2026-12-13): ``generate`` measures the candidate's skin sheen (identity_sheen.py) and
+regenerates a glossy one once with a stronger matte correction (the less glossy candidate is returned);
+``generate --from-headshot`` makes a NEW multi-view card from the locked full-body plate + a matte headshot (the S3
+card prompt) when an Img2Img of the old card cannot move its small close-up's skin.
+
 Never a gate, never automatic: the pipeline does not call it.
 """
 from __future__ import annotations
@@ -54,6 +59,7 @@ from pathlib import Path  # noqa: E402
 from typing import Any, Callable  # noqa: E402
 
 import render_style as _render_style  # noqa: E402
+import identity_sheen as _sheen  # noqa: E402  (IDENTITY_MATTE_V1: identity images are never oily, 2026-12-13)
 
 SCHEMA = "nalu.identity_refresh.v1"
 POLICY_ID = "IDENTITY_REFRESH_V1"
@@ -149,8 +155,22 @@ def refresh_prompt(row: dict[str, Any], view: str) -> str:
         "只改变一件事：皮肤表面质感与脸部受光。去掉脸上所有油光、反光与亮斑，改为自然哑光真实皮肤。",
         _render_style.LIVE_SKIN_FINISH_ZH,
         _render_style.live_skin_positive("FACE_CLOSE_UP" if view != "FULL_BODY_STANDING" else "FULL_BODY", "zh"),
+        _sheen.MATTE_KEY_LIGHT_ZH,
         "禁止：文字、标签、水印、编号；新增人物或道具；改变服装、发型与背景。",
     ]) + "\n"
+
+
+def sheet_from_headshot_prompt(row: dict[str, Any]) -> str:
+    """Option C (焚骨宴 主母, owner 2026-12-13): a NEW multi-view card from the engine's S3 card prompt
+    (``character_reference_sheet.sheet_prompt``), references = the locked full-body plate + a matte headshot.  Used
+    when an Img2Img of the old card cannot move the small close-up's skin (the card is only as matte as its face)."""
+    import character_reference_sheet as _crs  # noqa: PLC0415
+    spec = row.get("specification") or {}
+    if _render_style.normalise(spec.get(_render_style.FIELD)) == _render_style.ANIME:
+        raise SystemExit("IDENTITY_REFRESH_ANIME_NOT_SUPPORTED: skin finish is a live-action refresh")
+    entity = {"character_id": row.get("asset_id"), "canonical_name": spec.get("canonical_name") or row.get("label"),
+              "appearance_ch1": spec.get("appearance_ch1") or spec.get("appearance") or ""}
+    return _crs.sheet_prompt(entity, render_style=spec.get(_render_style.FIELD))
 
 
 # ------------------------------------------------------------------------------------------------ generate
@@ -171,29 +191,13 @@ def spent(out_dir: Path) -> float:
     return total
 
 
-def generate(character_id: str, view: str, *, out_dir: Path, library_path: Path, cap: float,
-             client: Any = None, poll_s: float = 10.0) -> dict[str, Any]:
-    """One paid Img2Img from the current locked image; the candidate lands in ``out_dir`` (library untouched)."""
-    library = read_json(library_path, {}) or {}
-    row = character_row(library, character_id)
-    current = current_image(row, view)
-    prompt = refresh_prompt(row, view)
-    if client is None:
-        try:
-            from tools import hopsapi_image_client as client  # type: ignore  # noqa: PLC0415
-        except ImportError:
-            import hopsapi_image_client as client  # type: ignore  # noqa: PLC0415
-    estimate = float(client.estimated_task_credits(references=1))
-    if spent(out_dir) + estimate > cap:
-        raise SystemExit(f"IDENTITY_REFRESH_BUDGET_CAP:{spent(out_dir):.2f}+{estimate:.2f}>{cap:.2f}")
-    key = f"refresh-{character_id}-{view}"
-    prepared = client.prepare_request(prompt=prompt, reference_paths=[current["path"]], aspect_ratio="9:16",
-                                      task_key=key)
-    prompt_path = out_dir / f"{character_id}__{view}.refresh_prompt.txt"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    prompt_path.write_text(prompt, encoding="utf-8")
+def _land(client: Any, *, prompt: str, references: list[str], key: str, out_dir: Path, character_id: str,
+          view: str, current: dict[str, Any], poll_s: float) -> dict[str, Any]:
+    """One paid Img2Img task, ledgered; the downloaded candidate (library untouched)."""
+    estimate = float(client.estimated_task_credits(references=len(references)))
+    prepared = client.prepare_request(prompt=prompt, reference_paths=references, aspect_ratio="9:16", task_key=key)
     _ledger(out_dir, {"event": "intent", "character_id": character_id, "view": view, "old": current,
-                      "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
+                      "references": references, "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
                       "estimated_credits": estimate, "provider_task": prepared["payload"]["task"]})
     os.environ["QINGSHAN_DURABLE_SUBMITTER_CONTEXT"] = "1"  # this ledger is the transaction (owner-ordered refresh)
     try:
@@ -215,10 +219,66 @@ def generate(character_id: str, view: str, *, out_dir: Path, library_path: Path,
     candidate = out_dir / f"{character_id}__{view}__refresh_{task_id}.png"
     client.download_image((status.get("urls") or [None])[0], candidate)
     client.normalise_to_aspect(candidate, "9:16")
+    sheen = _sheen.measure_file(candidate)
     result = {"candidate": str(candidate), "sha256": sha256_file(candidate), "task_id": task_id,
-              "cost": status.get("cost"), "old": current}
+              "cost": status.get("cost"), "old": current, "references": references,
+              "sheen": sheen, **_sheen.verdict(sheen)}
     _ledger(out_dir, {"event": "landed", **result})
     return result
+
+
+def generate(character_id: str, view: str, *, out_dir: Path, library_path: Path, cap: float,
+             client: Any = None, poll_s: float = 10.0, from_headshot: Path | None = None,
+             matte_retry: bool = True) -> dict[str, Any]:
+    """One paid Img2Img from the current locked image (or, ``from_headshot`` with the multi-view card: a new card
+    from the full-body plate + that matte headshot); the candidate lands in ``out_dir`` (library untouched).
+
+    IDENTITY_MATTE_V1: the candidate's skin sheen is measured (free); a glossy one is regenerated ONCE with the
+    stronger matte correction when the cap allows, and ``candidate`` is the less glossy of the two (both recorded in
+    ``attempts``).  Never a gate."""
+    library = read_json(library_path, {}) or {}
+    row = character_row(library, character_id)
+    current = current_image(row, view)
+    if from_headshot is not None:
+        if view != SHEET_VIEW:
+            raise SystemExit("IDENTITY_REFRESH_FROM_HEADSHOT_ONLY_FOR_THE_MULTIVIEW_CARD")
+        if not Path(from_headshot).is_file():
+            raise SystemExit(f"IDENTITY_REFRESH_NO_HEADSHOT:{from_headshot}")
+        prompt = sheet_from_headshot_prompt(row)
+        references = [current_image(row, "FULL_BODY_STANDING")["path"], str(from_headshot)]
+    else:
+        prompt = refresh_prompt(row, view)
+        references = [current["path"]]
+    if client is None:
+        try:
+            from tools import hopsapi_image_client as client  # type: ignore  # noqa: PLC0415
+        except ImportError:
+            import hopsapi_image_client as client  # type: ignore  # noqa: PLC0415
+    estimate = float(client.estimated_task_credits(references=len(references)))
+    if spent(out_dir) + estimate > cap:
+        raise SystemExit(f"IDENTITY_REFRESH_BUDGET_CAP:{spent(out_dir):.2f}+{estimate:.2f}>{cap:.2f}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / f"{character_id}__{view}.refresh_prompt.txt").write_text(prompt, encoding="utf-8")
+    key = f"refresh-{character_id}-{view}" + ("-fromhead" if from_headshot is not None else "")
+    first = _land(client, prompt=prompt, references=references, key=key, out_dir=out_dir,
+                  character_id=character_id, view=view, current=current, poll_s=poll_s)
+    attempts = [first]
+    if first["glossy"] and matte_retry:
+        if spent(out_dir) + estimate > cap:
+            _ledger(out_dir, {"event": "matte_retry_skipped", "reason": "BUDGET_CAP", "character_id": character_id,
+                              "view": view})
+        else:
+            retry_prompt = prompt.rstrip() + "\n\n" + _sheen.matte_correction_zh(first["sheen"]) + "\n"
+            (out_dir / f"{character_id}__{view}.refresh_prompt_matte.txt").write_text(retry_prompt, encoding="utf-8")
+            attempts.append(_land(client, prompt=retry_prompt, references=references, key=key + "-matte",
+                                  out_dir=out_dir, character_id=character_id, view=view, current=current,
+                                  poll_s=poll_s))
+    best = min(attempts, key=lambda a: a["severity"])
+    if best["glossy"]:
+        _ledger(out_dir, {"event": "finding", "finding": "STILL_GLOSSY_KEPT_LESS_GLOSSY", "character_id": character_id,
+                          "view": view, "candidate": best["candidate"], "severity": best["severity"]})
+    return {**best, "attempts": [{k: a[k] for k in ("candidate", "task_id", "cost", "severity", "glossy")}
+                                 for a in attempts]}
 
 
 # ------------------------------------------------------------------------------------------------ measure
@@ -363,6 +423,7 @@ def adopt(character_id: str, view: str, candidate: Path, *, approval: str, libra
                                                      "appearance_mean_old", "appearance_mean_new")},
               "measurement_file": str(measurement_path(candidate)), "owner_approval": approval,
               "skin_wording": _render_style.MATTE_SKIN_VERSION, "replacements": count,
+              "sheen": {**_sheen.measure_file(new_path), "policy": _sheen.POLICY_ID},
               "status_kept": new_row.get("status"), "qa_status_kept": (new_row.get("qa") or {}).get("status")}
     new_row.setdefault("history", []).append({k: record[k] for k in ("event", "at", "by", "view", "old_sha256",
                                                                       "new_sha256")})
@@ -401,6 +462,10 @@ def main(argv: list[str] | None = None) -> int:
         if name == "generate":
             p.add_argument("--out", type=Path, required=True)
             p.add_argument("--cap", type=float, required=True, help="credit cap for this out dir's ledger")
+            p.add_argument("--from-headshot", type=Path, default=None,
+                           help="multi-view card only: a new card from the full-body plate + this matte headshot")
+            p.add_argument("--no-matte-retry", action="store_true",
+                           help="do not regenerate a glossy candidate once")
         if name in ("measure", "adopt"):
             p.add_argument("--candidate", type=Path, required=True)
         if name == "measure":
@@ -415,7 +480,8 @@ def main(argv: list[str] | None = None) -> int:
         print(refresh_prompt(character_row(read_json(library_path, {}) or {}, args.character), args.view), end="")
         return 0
     if args.cmd == "generate":
-        result = generate(args.character, args.view, out_dir=args.out, library_path=library_path, cap=args.cap)
+        result = generate(args.character, args.view, out_dir=args.out, library_path=library_path, cap=args.cap,
+                          from_headshot=args.from_headshot, matte_retry=not args.no_matte_retry)
     elif args.cmd == "measure":
         row = character_row(read_json(library_path, {}) or {}, args.character)
         old = Path(current_image(row, args.view)["path"])
