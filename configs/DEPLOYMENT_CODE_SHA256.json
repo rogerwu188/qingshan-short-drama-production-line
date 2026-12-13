@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2840,
+  "file_count": 2843,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1265,11 +1265,15 @@
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
-      "sha256": "655c7d3eef08573a246f5b30497d632a824b77d70c881a24fa6e12fcfb7d5508"
+      "sha256": "0bb34472f5404293b0777050d7e9d423893ac21ea3c03b5da60933d0757e87d9"
     },
     {
       "path": "skills/nalu-claude-code/scripts/apply_runtime_fixups.py",
       "sha256": "28e88910b90ac61cf7d19ed414c5440aa479e97b9dfbb2d97a09ad23b24116ef"
+    },
+    {
+      "path": "skills/nalu-claude-code/scripts/bg_job.py",
+      "sha256": "7e14d3ab8450ad78892c89af013eaecd1ec8b1b70e2d5f5b40810fcf27cb9026"
     },
     {
       "path": "skills/nalu-claude-code/scripts/billing_key_guard.py",
@@ -1289,7 +1293,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "acfefa83ffafa5a7fdbc954b53e1597c1579a692ef24a9191479a057ce76681a"
+      "sha256": "b1fa91b5c097d9dfeae0b2ed60133ced3ff1f70ca7edb27c604582afbcb7bd07"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -7992,6 +7996,10 @@
       "sha256": "a073e17105bf9d89a1303a8bc7943598d56f76d4932f6d6d0eaac062d265c618"
     },
     {
+      "path": "tools/tests/test_codex_idle_wait.py",
+      "sha256": "2acc9e001da483a99efe52568fe37395a7a0027cce8d316663f1be9471880a09"
+    },
+    {
       "path": "tools/tests/test_collective_authoring_exemplars.py",
       "sha256": "28ccfe993f381fbc018c1212edd7a99dce8e4eed75f870f081f28a1ca3bec4b5"
     },
@@ -9341,7 +9349,7 @@
     },
     {
       "path": "tools/tests/test_nalu_codex_context_slim.py",
-      "sha256": "4f7dda91dff17eed471188211e3423ebf25a568fc76cba4ca38251b6fc224ce0"
+      "sha256": "3b824694f490a591c40c3c01eb2c147f6acb4c611a0685fb5c1be5ec13506eba"
     },
     {
       "path": "tools/tests/test_nalu_codex_cost_cut.py",
@@ -10206,6 +10214,10 @@
     {
       "path": "tools/tests/test_s6_stale_binding_guard.py",
       "sha256": "2459a222174c625b44b23548dab2b38072341825ed7015db76b08d71ce2d82bd"
+    },
+    {
+      "path": "tools/tests/test_s6_video_chain_root_cause.py",
+      "sha256": "92be5e3d78c17af68cee0db87afb77cc86154ddafab100a5b4d5c906d27184f7"
     },
     {
       "path": "tools/tests/test_s6_voice_mapping_retry.py",

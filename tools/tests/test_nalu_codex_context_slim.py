@@ -136,7 +136,8 @@ class ContextSlimTests(unittest.TestCase):
         self.assertIn("cap.sh", prompt)
         self.assertIn("IDENTITY_REFERENCE_POSE_AND_ACCEPTANCE", prompt)   # the AGENTS.md rule moved into the adapter
         os.environ["NALU_CODEX_TOOL_OUTPUT_TOKENS"] = "0"
-        self.assertEqual(self.cp.context_config_args(), ["-c", "project_doc_max_bytes=0"])
+        self.assertEqual(self.cp.context_config_args(), ["-c", "project_doc_max_bytes=0", "-c",
+                                                         "background_terminal_max_timeout=1800000"])
 
     def test_cap_sh_keeps_long_output_on_disk(self):
         env = {**os.environ, "TMPDIR": self.tmp.name}

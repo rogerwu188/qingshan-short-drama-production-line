@@ -166,7 +166,7 @@ python3 $S/codex_production.py report                                # 给线主
 - 上一集出片后的下一集由 `tick` 自己接续（§7），不再交给你；只有失败时才以 `NEXT_EPISODE_<原因>` 交给你一次。
 - `AGENT`：看 `reason` 和 `nalu_status`，按下面处理；同一个情况脚本只交给你一次，之后的心跳返回 `NONE`。
 `tick` 自己做的事：按集号顺序发行已出片未发行的集（一次一集，有待审集时暂缓，见 §6）；Codex 会话结束但没给 `NALU_STATUS` 时
-续跑最多 3 次；`WAITING_REMOTE` 时免费跟进远端等待（付费运行在跑就等，提供方仍在渲染就自己重跑同一 `paid_stage.sh`，需要判断时才带原因恢复 Codex）；
+续跑最多 3 次；`WAITING_REMOTE` 时免费跟进远端等待（付费运行在跑就等，提供方仍在渲染就自己重跑同一 `paid_stage.sh`，需要判断时才带原因恢复 Codex；Codex 交给 `scripts/bg_job.py` 的长命令在跑就等，结束、进程消失或超时就带退出码和输出末尾恢复 Codex）；
 恢复时上一线程每步输入已超过 `NALU_CODEX_FRESH_THREAD_TOKENS`（默认 300000）就换新线程，用引擎状态写的交接说明接上；以前用 Claude Code 起的、已停下的集改用 Codex 接着跑；`series/PAUSED` 存在时什么都不做。
 `AGENT` 时的处理（`state` 即 `nalu_status.state`）：
 - 在跑时（`status` 为 `RUNNING`）：不打扰。
