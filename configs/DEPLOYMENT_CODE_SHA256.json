@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2845,
+  "file_count": 2846,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -725,7 +725,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/bili_adaptation_check.py",
-      "sha256": "471fc6f5eac95d3d014056e6cca324aa86c0a5d634039dba5a0c20a51cee277e"
+      "sha256": "4b94c8f11215acd34493749b8a3abbaee4e3f692e8ecb016416350b8fdabd3ae"
     },
     {
       "path": "lines/nalu/runtime/tools/bootstrap_identity_cards.py",
@@ -1125,7 +1125,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
-      "sha256": "d9950ae86847532f1d9fb08ec92b257080c2734b92c675e9f7ba841a10fc5534"
+      "sha256": "6c1c61a8b55621bb7c3852d16ed705c5300d18f3db32156466fa0937194eedb6"
     },
     {
       "path": "lines/nalu/runtime/tools/script_review.py",
@@ -10974,6 +10974,10 @@
     {
       "path": "tools/tests/test_writer_production_field_gate.py",
       "sha256": "44708d65ec796e14fc56a11f52fc5ac47b3d7cca09839313648d5c0018f2fc47"
+    },
+    {
+      "path": "tools/tests/test_writer_revise_no_progress.py",
+      "sha256": "829cedff39a9060892e2e119eca2650c08f2dd2b5a3d5d9a5b2d23d8e655ec9f"
     },
     {
       "path": "tools/tests/test_writer_rule8_response.py",
