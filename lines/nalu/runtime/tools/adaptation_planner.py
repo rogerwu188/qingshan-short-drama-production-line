@@ -913,7 +913,8 @@ def retime_plan(runtime: Path, ep: str, seconds: float | None = None, *, write: 
         d = planner_dir(Path(runtime)) / "history"
         d.mkdir(parents=True, exist_ok=True)
         old = load_plan(Path(runtime))
-        _write_json(d / f"ADAPTATION_PLAN.{re.sub(r'\D', '', _now())[:14]}.pre_retime.json", old)
+        stamp = re.sub(r"\D", "", _now())[:14]
+        _write_json(d / f"ADAPTATION_PLAN.{stamp}.pre_retime.json", old)
         plan["retimed"] = {"at": _now(), "from_episode": ep, "seconds": t, "notes": notes[:40]}
         _write_json(plan_path(Path(runtime)), plan)
         plan_md_path(Path(runtime)).write_text(plan_markdown(plan), encoding="utf-8")
