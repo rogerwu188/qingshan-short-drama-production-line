@@ -1,0 +1,269 @@
+# E11 cast / props / locations (light YAML, SCREENPLAY_V1)
+episode: E11
+title: 撤牌行刑
+project_id: NALU-FENGUYAN
+dialogue_language: zh
+protagonist_ids:
+- CHAR-ASHI
+cast:
+- id: CHAR-ASHI
+  name: 阿拾
+  short_names:
+  - 阿拾
+  english_name: Ashi
+  gender: 女
+  age: 18-19
+  appearance: 窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂
+  wardrobe: 洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳，今夜外罩一件半旧的素色软衣
+  voice: 阿拾
+  voice_persona: 低而细的年轻女子嗓，沙，气多声少，说话慢半拍，越狠越平，句尾收得干干净净
+  voice_persona_en: a low, thin young woman's voice, husky, more breath than sound, half a beat slow, flatter the crueler it turns, every ending cut clean
+  always_declare: true
+- id: CHAR-QIUYAN
+  name: 秋雁
+  short_names:
+  - 秋雁
+  english_name: Qiu Yan
+  gender: 女
+  age: 18-21
+  appearance: 圆脸、下颌略圆、鼻头微翘、细眉、嘴小、笑起来眼睛弯，个子不高，发髻梳得紧
+  wardrobe: 藕荷色粗布袄裙，腰上系一条浅青汗巾，怀里别着一枚缠线的银针
+  voice: 秋雁
+  voice_persona: 亮而脆的年轻成年女声，语速快，尾音上挑，一边说一边带笑，笑里藏着怕
+  voice_persona_en: a bright, brittle young woman's voice, fast, every ending lifting, half a laugh running under the words, the laugh with fear inside it
+  always_declare: true
+- id: CHAR-LIUMAMA
+  name: 刘嬷嬷
+  short_names:
+  - 刘嬷嬷
+  - 嬷嬷
+  english_name: Matron Liu
+  gender: 女
+  age: 45-52
+  appearance: 长脸、颧骨高、眼下两道深纹、嘴角往下压，鬓发梳得一丝不乱
+  wardrobe: 深褐色细布比甲，里面一件灰青夹袄，腕上一串磨亮的佛珠
+  voice: 刘嬷嬷
+  voice_persona: 粗厚的中年妇人嗓，喉音重，字字往下砸，越狠越慢，句尾常带一口鼻音
+  voice_persona_en: a thick, chesty middle-aged woman's voice, heavy in the throat, each word dropped like a weight, slower the harder it turns, a nasal edge on every ending
+  always_declare: true
+- id: CHAR-ZHUMU
+  name: 主母
+  short_names:
+  - 主母
+  - 夫人
+  english_name: Madam
+  gender: 女
+  age: 40-46
+  appearance: 方圆脸、眼尾略垂、眉细而平、唇薄，坐时背脊极直，鬓边贴一枚素银片
+  wardrobe: 灰鼠毛滚边的深绛色对襟长袄，袖口绣暗纹，腰间挂一串素玉珠
+  voice: 主母
+  voice_persona: 柔缓的中年女声，轻，慢，句句像替人着想，落处全是判词；从不提高声
+  voice_persona_en: a soft, unhurried middle-aged woman's voice, light and slow, endings rounded like coaxing, cold where they land
+  always_declare: true
+- id: CHAR-ZHAOLIU
+  name: 赵六
+  short_names:
+  - 赵六
+  english_name: Zhao Liu
+  gender: 男
+  age: 30-38
+  appearance: 方脸、脖颈粗、眉短、下巴一层青茬，肩膀厚，走路时左肩略沉
+  wardrobe: 靛青短打，腰上一条旧革带，腰间挂着巡夜的木牌
+  voice: 赵六
+  voice_persona: 粗哑的男人嗓，含着痰似的，说话冲，音量大过内容
+  voice_persona_en: a coarse, gravelly man's voice, phlegmy and blunt, louder than what it actually says
+  always_declare: true
+props:
+- id: PROP-FUYE
+  name: 日期副页
+  aliases:
+  - 副页
+  - 窄条
+  owner: CHAR-ASHI
+  hand: 柜底
+  description: 一张从销账纸边上裁下来的窄条，抄着一个箱号、一个出库的日子和一个转库的时辰，墨迹细而匀，折成四折压在旧木柜柜底
+  description_en: A narrow strip cut from the edge of the clearing sheet, copying a chest number, a stock-out date and an hour for the transfer in fine even ink, folded in four and kept beneath the base of the old wooden cabinet
+- id: PROP-XIAOZHANGZHI
+  name: 销账纸
+  aliases:
+  - 销账凭记
+  - 凭记
+  owner: CHAR-ASHI
+  hand: 袖口
+  description: 一张裁好的素纸，上半写缺票销账、下半由侯爷亲笔添了"准予转库"四个墨字，纸边压出一道浅坑，纸角按着一枚墨手印
+  description_en: A trimmed plain sheet, the top half recording the clearing of a missing slip and the lower half carrying four characters in the marquis's own hand approving a transfer from storage, a shallow dent pressed into its edge and an ink thumbprint in one corner
+- id: PROP-FEIZHI
+  name: 沾墨废纸
+  aliases:
+  - 废纸
+  owner: CHAR-QIUYAN
+  hand: 柜门
+  description: 一张揉过又展平的废纸，纸面沾着几处干了的墨指印，边角还留着抄字的浅痕
+  description_en: A sheet that has been crumpled and smoothed flat again, several dried ink fingerprints on its face and faint traces of copied writing at its edges
+- id: PROP-TONGSUO
+  name: 铜锁
+  aliases:
+  - 锁
+  owner: CHAR-QIUYAN
+  hand: 柜门
+  description: 一把新换的铜锁，锁身还带着新磨的亮，钥匙用一段麻绳系在锁鼻上
+  description_en: A newly replaced brass lock, its body still bright from the file, its key tied to the shackle with a length of hemp cord
+- id: PROP-DUIPAI
+  name: 对牌
+  aliases:
+  - 半块对牌
+  - 乌木对牌
+  owner: CHAR-QIUYAN
+  hand: 腰间
+  description: 半块乌木对牌，断口磨得发亮，正面刻一个"侯"字，背面一道火烧的痕
+  description_en: Half of a dark ebony tally, its broken edge worn shiny, the character for marquis carved on the face and a scorch mark on the back
+- id: PROP-ZUIZHUANG
+  name: 罪状
+  aliases:
+  - 状纸
+  owner: CHAR-ZHUMU
+  hand: 案上
+  description: 一张写满小字的状纸，墨还新，纸角被掌根压出一道皱，边上留着几处添改的墨点
+  description_en: A densely written accusation sheet with still-fresh ink, one corner creased by a palm and a few ink dots where lines were amended
+- id: PROP-BINGZHI
+  name: 暴病处置纸
+  aliases:
+  - 处置纸
+  - 那张纸
+  owner: CHAR-LIUMAMA
+  hand: 袖内
+  description: 一张折过三折的素纸，上头一行小楷写着阿拾的名字，下面"日子"那一格空着，纸面被折痕压出三道白线
+  description_en: A plain sheet folded in three, one line of small regular script giving Ashi's name and the date line beneath it left blank, three white creases pressed into the paper
+- id: PROP-FENGMENZHI
+  name: 封门纸
+  aliases:
+  - 封纸
+  - 封条
+  owner: CHAR-LIUMAMA
+  hand: 左手
+  description: 两张裁成长条的厚纸，边上沾着没干的浆糊，纸面摁过掌印
+  description_en: Two thick paper strips cut long, wet paste still on their edges and a palm print pressed into the face of each
+- id: PROP-JIANGHU
+  name: 浆糊碗
+  owner: CHAR-LIUMAMA
+  hand: 右手
+  description: 一只豁口的粗陶碗，碗底一层白浆糊，碗沿挂着一道干掉的白痕
+  description_en: A chipped coarse pottery bowl with a layer of white paste at the bottom and a dried white streak down its rim
+- id: PROP-LANZI
+  name: 洗衣篮
+  aliases:
+  - 篮子
+  - 衣篮
+  owner: CHAR-ASHI
+  hand: 廊下
+  description: 一只半人高的竹编洗衣篮，里头堆着粗布衣，篮底压着一层旧纸，篮沿磨得发亮
+  description_en: A waist-high woven bamboo laundry basket heaped with coarse cloth garments, a layer of old paper beneath them and its rim worn smooth
+- id: PROP-MUZHANG
+  name: 硬木杖
+  aliases:
+  - 木杖
+  owner: CHAR-ZHAOLIU
+  hand: 右手
+  description: 一根压手的老硬木杖，杖头被磨得发亮，杖身有一道旧裂
+  description_en: A heavy old hardwood staff with a worn shiny head and an old split down its length
+locations:
+- id: LOC-AIQIANG-ROOM
+  name: 矮墙屋内小间
+  time: 入夜后三刻
+  weather: 无雨，门缝里漏进院子的风
+  light: 屋里只点一支短烛，烛光只照到矮案一半，土墙上的影子随火苗晃
+  set_pieces:
+  - 一张矮案与案后一把矮椅
+  - 案上一方小砚与一支蘸好墨的笔
+  - 屋角一只旧木柜，柜门半掩
+  - 案角一只盛水的粗陶碗
+  ambience: 烛芯偶尔爆一声，院里的风从门板缝里钻进来，屋外有脚步踩过白灰的声音
+  axis: 门—矮案—旧木柜一线，机位在门内偏左，矮案在画中，旧木柜在画右后
+  description: 矮墙院里那间值夜用的小屋，屋门一扇木门带门闩，屋里一张矮案、案后一把矮椅，案上一方小砚和一支蘸好墨的笔，屋角立着一只旧木柜，柜门半掩、柜底压着几页纸
+  description_en: The small night-watch room inside the low-walled yard, one plank door with a bar, a low desk with a stool behind it, a small inkstone and a brush already dipped in ink on the desk, and an old wooden cabinet in the corner, its door ajar with a few pages kept beneath its base
+- id: LOC-ZHENGYUAN-HALL
+  name: 正院厅堂
+  time: 当夜
+  weather: 无雨，院风从大开的两扇堂门灌进来
+  light: 堂内只点两盏无罩敞口油盏，光落在青砖上照出两个黄圈，堂外檐下一排白纸灯笼
+  set_pieces:
+  - 一张主位太师椅与椅前一张长案
+  - 案上一只青瓷茶盏与一方叠好的帕子
+  - 大开的两扇雕花堂门
+  - 堂心一片水磨青砖
+  ambience: 堂里空得回声，院风把油盏火苗吹得偏斜，檐下灯笼纸偶尔拍一声
+  axis: 主位—堂心—堂门一线，机位在堂门内侧偏左，主位在画右后，堂心在画中
+  description: 侯府正院的主厅堂，三开间、朱红廊柱、地上一片水磨青砖，主位上摆一张太师椅和一张长案，两扇雕花堂门大开，堂内只点两盏无罩敞口油盏
+  description_en: The main hall of the estate's principal courtyard, three bays wide with vermilion pillars and a floor of polished grey brick, a high-backed chair and a long table at the head, both carved doors standing open, lit only by two open oil lamps
+- id: LOC-CHAIKING-PORCH
+  name: 后院柴房外廊下
+  time: 深夜
+  weather: 无雨，廊下过堂风
+  light: 廊柱上只挂一盏油盏，灯芯烧得发黑，光只照到柴房门板和门槛一带
+  set_pieces:
+  - 一扇带木闩的旧木板门
+  - 门口堆着的几只空竹筐
+  - 一只半人高的竹编洗衣篮
+  - 廊柱上挂着的一盏油盏
+  ambience: 廊下风声穿堂，油盏火苗压得极低，远处有巡更的木牌磕碰声
+  axis: 廊子—洗衣篮—柴房门一线，机位在廊心偏右，柴房门在画中偏左，洗衣篮在画右前
+  description: 侯府后院一间柴房外的带顶廊子，廊柱朱漆剥落，廊尽头一扇带木闩的旧木板门，门口堆着几只空竹筐、一只装满粗布衣的竹编洗衣篮，廊柱上挂一盏油盏
+  description_en: The covered porch outside the estate's rear firewood shed, its pillars peeling red, an old plank door with a wooden bar at the far end, a few empty baskets stacked beside it and a bamboo laundry basket full of coarse clothes, one oil lamp hung on a pillar
+ledger:
+- id: L-FUYE-PAYOFF
+  kind: PAYOFF
+  thread: 她抄在柜底的日期副页今夜被人从柜底抽出来举到烛前——它没能保命，成了构罪的物证
+  prop: 日期副页
+  scene_id: E11-S01
+  anchor: 举到烛前
+  pays_off: E10:L-FUYE-SETUP
+- id: L-XIAOZHANG-PAYOFF
+  kind: PAYOFF
+  thread: 侯爷亲笔的销账纸被她双手举过头顶自证奉命，主母连纸都不碰，一句"纸脏"就把凭据收成了赃物
+  prop: 销账纸
+  scene_id: E11-S02
+  anchor: 纸脏，嬷嬷收着
+  pays_off: E10:L-XIAOZHANG-SETUP
+- id: L-TOKEN-TAKEN
+  kind: CALLBACK
+  thread: 那块护着她的对牌被摆上案角，从这一刻起院里再没有人为她说话
+  prop: 对牌
+  scene_id: E11-S02
+  anchor: 她的对牌
+  from_episode: E10
+- id: L-BINGZHI-SETUP
+  kind: SETUP
+  thread: 一张名字填好、日子空着的暴病处置纸——她的死已经被写成一桩病，只等人咽气
+  prop: 暴病处置纸
+  scene_id: E11-S02
+  anchor: 日子，空着
+- id: L-BASKET-SETUP
+  kind: SETUP
+  thread: 销账纸从她袖口滑进待洗衣篮底的旧纸上——证物换了地方，主母却不知道它还在府里
+  prop: 销账纸
+  scene_id: E11-S03
+  anchor: 落在篮底
+- id: L-HAND-CALLBACK
+  kind: CALLBACK
+  thread: 廊下欠的那笔人情，今夜从门缝里还回来——门外的人不露脸，主母也不知道院外还有人替她跑腿
+  scene_id: E11-S03
+  anchor: 门缝里那只手
+  from_episode: E09
+- id: L-FACE-SETUP
+  kind: SETUP
+  thread: 她跪在堂心，把每张脸、每只下手的手都记了一遍——这些名字往后要一个一个讨回来
+  scene_id: E11-S02
+  anchor: 按府规
+- id: L-SEALING-HOOK
+  kind: HOOK
+  thread: 封门纸贴牢、断水断人，天亮前谁都不许近；那只手是来补最后一下，还是她唯一的活路
+  prop: 封门纸
+  scene_id: E11-S03
+  anchor: 天亮前谁也不许近
+source:
+  work: 焚骨宴
+  author: 许汐瑶
+  source_file: /home/storyclaw/nalu_runtime/sources/焚骨宴/as_delivered/ch0012.md
+  chapters: [12]
+  files:
+    - {chapter: 12, path: /home/storyclaw/nalu_runtime/sources/焚骨宴/as_delivered/ch0012.md}
