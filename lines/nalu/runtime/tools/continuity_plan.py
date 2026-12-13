@@ -73,6 +73,22 @@ SET_KEYS = {"门", "出口", "入口", "案", "案上", "桌", "桌上", "窗", 
 SET_STATES = {"开": "open", "开着": "open", "敞开": "open", "关": "closed", "关着": "closed", "掩着": "closed",
               "半开": "half open", "虚掩": "half open", "敞着": "open", "大开": "open", "大敞": "open", "洞开": "open"}
 SET_STATES_ZH = {"open": "开着", "closed": "关着", "half open": "半开"}
+#: SET_STATE_WORD_V1 (焚骨宴 E11-S02, 2026-12-13): 「门=正院堂门·全开」 was not in :data:`SET_STATES`, fell through to the
+#: default and the contract said the hall doors were closed while the description said fully open.  A ·-part that is
+#: only a degree word + 开 / 关 / 闭 (全开 / 都开着 / 四敞 / 紧闭 / 关严了) is the state word too.
+SET_STATE_WORD = (
+    (re.compile(r"^(?:全|都|全都|已|已经|大|四|洞|两扇|门扇|整扇)?(?:半)(?:开|敞|掩)(?:着|了)?$"), "half open"),
+    (re.compile(r"^(?:全|都|全都|已|已经|大|四|洞|两扇|门扇|整扇)?(?:敞|打)?(?:开|敞)(?:着|了|着的)?$"), "open"),
+    (re.compile(r"^(?:全|都|全都|已|已经|紧|两扇|门扇|整扇)?(?:关|闭|合|掩|锁)(?:着|了|紧|死|严|上)?(?:了|着)?$"), "closed"),
+)
+
+
+def set_state_word(part: str) -> str:
+    """The state a single ·-part names (开着 / 全开 / 紧闭), else ''."""
+    part = str(part or "").strip()
+    if part in SET_STATES:
+        return SET_STATES[part]
+    return next((state for pattern, state in SET_STATE_WORD if pattern.match(part)), "")
 #: a door held ajar, said inside the description instead of ending a clause (Mac line L03 E03 2026-12-09:
 #: 「服务门被砖头顶着，开着一条缝，门缝外透进夜里的冷光」 fell back to "closed" and every keyframe read "...冷光关着")
 AJAR_CLAUSE = re.compile(r"(?:开|留|露|敞)\s*(?:着|了)?\s*一?\s*(?:条|道|丝)\s*(?:窄|细)?缝|半开|半掩|虚掩")
@@ -316,6 +332,25 @@ RELOCATES = re.compile(r"走进|进门|进来|闯进|跨进|踏进|走到|走向
 def relocates(value: str) -> bool:
     """The 姿= value names a new place (跨进门坎 / 撞墙滑坐 / 压在长桌面上), not only a posture."""
     return bool(RELOCATES.search(str(value or "")))
+
+
+#: ATTRIBUTIVE_POSTURE_V1 (焚骨宴 E11-S02, 2026-12-13): 「刘嬷嬷……转过头来看着跪在堂心的阿拾」 made 刘嬷嬷 kneel -- the
+#: posture verb there describes 阿拾 (a 的-clause in front of her name), not the action's subject
+_ATTR_POSTURE = re.compile(r"(?:起身|站起|跪|坐|站|立|躺|倒|蹲)[下倒在到回着]?[^，。；;、的]{0,10}的")
+
+
+#: steps away from the old place (起身往前走了两步 / 上前 / 迈步): the old where is gone, the action line says where
+_STEPS = re.compile(r"走|迈|上前|跨|挪步|移步|过去|过来")
+
+
+def own_posture_text(text: str, names: Iterable[str]) -> str:
+    """``text`` without posture clauses that modify somebody else's name (「跪在堂心的阿拾」 -> 「阿拾」)."""
+    text = str(text or "")
+    names = sorted({n for n in names if n}, key=len, reverse=True)
+    if not names or "的" not in text:
+        return text
+    alt = "|".join(re.escape(n) for n in names)
+    return re.sub(rf"{_ATTR_POSTURE.pattern}(?=(?:{alt}))", "", text)
 
 
 def declared_posture(value: str) -> str:
@@ -922,6 +957,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                                                                                        flow.get("out", "")])
         line = _clean(sh.get("line"))
         speaker = sh.get("speaker") or ""
+        # ATTRIBUTIVE_POSTURE_V1: posture verbs that describe another person (看着跪在堂心的阿拾) change nobody's posture
+        own_texts = own_posture_text(texts, [ctx.name(c) for c in set(people) | set(visible)])
         gone = gone_ids(timeline[index])
         for cid in gone & on_stage:
             on_stage.discard(cid)
@@ -976,7 +1013,7 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             declared = declared_posture(value)
             if (declared and old_posture and declared != old_posture and cid in start_people
                     and presence_of(value) not in PRESENCE_GONE and not posture_verb(value)
-                    and not any(pattern.search(texts) for pattern, p in POSTURE_CHANGE if p == declared)):
+                    and not any(pattern.search(own_texts) for pattern, p in POSTURE_CHANGE if p == declared)):
                 # POSTURE_START_V1 (Mac line L03 E01 S03-19/20): 「姿=Gunnar=靠墙坐地」 / 「姿=Alessandro=躺地」 with no
                 # sit-down / fall in this shot is the state the shot OPENS on (the change happened at the cut), not a
                 # change during it -- the prompt said "standing at the head of the table" and "sitting" at once
@@ -1020,10 +1057,16 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             moved[cid] = reaction_where(moved.get(cid) or people[cid].get("where", ""), value, declared)
         subject = (spec.get("action") or {}).get("subject_id") or speaker
         for pattern, posture in POSTURE_CHANGE:
-            if subject and subject not in changes and pattern.search(texts):
+            if subject and subject not in changes and pattern.search(own_texts):
                 before = (people.get(subject) or {}).get("posture", "")
                 if before != posture:
                     changes[subject] = (before, posture)
+                    # STALE_WHERE_POSTURE_V1 (焚骨宴 E11-S02-11): 主母 stood up and walked over, yet the next shots
+                    # said "seated on the main seat" and "standing" at once -- a where in the old posture is false now
+                    old_where = (people.get(subject) or {}).get("where", "")
+                    if subject not in moved and posture_of(old_where) and posture_of(old_where) != posture:
+                        moved[subject] = "" if relocates(own_texts) or _STEPS.search(own_texts) \
+                            else where_in_posture(old_where, posture, "")
         for cid, (_before, after) in changes.items():
             people.setdefault(cid, {"where": "", "posture": ""})["posture"] = after
         # ENTRY_POSTURE_V1 (焚骨宴 E10 VU-019, 2026-12-12): an entry 入 already in the middle of a posture change
@@ -1032,7 +1075,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         # once.  The first frame keeps the person in the new posture without the stale place; the action line says where.
         entry_now = _clean(flow.get("in"))
         for cid in ([subject] if subject in start_people and entry_now and cid_free(entry_now, subject, ctx, visible) else []):
-            moving = next((p for pattern, p in POSTURE_CHANGE if pattern.search(entry_now)), "")
+            moving = next((p for pattern, p in POSTURE_CHANGE
+                           if pattern.search(own_posture_text(entry_now, [ctx.name(c) for c in visible]))), "")
             was = (start_people[cid].get("posture") or posture_of(start_people[cid].get("where", "")))
             if moving and was and moving != was and cid not in changing:
                 start_people[cid].update(where="", posture=moving)
@@ -1476,7 +1520,8 @@ def split_set(raw: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
         if NO_SET_ITEM.match(str(value or "").strip()):
             continue  # 门=-（露天荒原） / 门=无: there is no door here (Mac line L01: "the in the open wasteland is closed")
         parts = [p.strip() for p in re.split(r"\s*[·•]\s*", str(value or "")) if p.strip()]
-        word = next((SET_STATES[p] for p in parts if p in SET_STATES), "")
+        word = next((set_state_word(p) for p in parts[1:] if set_state_word(p)), "") or \
+            next((SET_STATES[p] for p in parts if p in SET_STATES), "")
         if not word and parts:
             # 「院门在院子北头，两扇敞着」 / 「会议室的门关着，门板朝里」: the state word ends a clause of the description, not a
             # ·-separated part -- it is taken out of the description, or a later state is glued onto it (Mac line L03
@@ -1486,7 +1531,8 @@ def split_set(raw: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
             # SET_STATE_FROM_ACTION_V1 (焚骨宴 E10-S03: 「门=屋内木门·被从外面推开一半」 was "closed" -- the prompt read "the
             # room's wooden door, pushed halfway open from outside stays closed"): the description says what was done
             word = desc_state(" ".join(parts[1:]) or parts[-1])
-        desc[key] = "·".join(p for p in parts if p and p not in SET_STATES)
+        desc[key] = "·".join(p for i, p in enumerate(parts) if p and p not in SET_STATES
+                             and not (i and set_state_word(p)))
         if word or "门" in key or "窗" in key or "door" in key.lower():
             state[key] = word or "closed"
     return desc, state
