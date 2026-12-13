@@ -513,7 +513,7 @@
     },
     {
       "path": "lines/nalu/docs/PIPELINE_RUNBOOK.md",
-      "sha256": "ffc142f6b17d446f217069a0059046d4f7faf451b0770d7156f9b79466534063"
+      "sha256": "efeb1d84f54a45f40f425b711fe5ddcb029da4c81d189d68e05781e7800c17ed"
     },
     {
       "path": "lines/nalu/docs/PORT_PARITY_REPORT.md",
@@ -845,7 +845,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/final_fix_round.py",
-      "sha256": "67c02eae05f9c1423ab9b6d1bcafc404de00ed75e3df8fcf978e44522566b243"
+      "sha256": "dd65f342c7c1dd2d289a38b2051e900230e2768ada3c470d42cdb7b36b6179ad"
     },
     {
       "path": "lines/nalu/runtime/tools/final_qa_evidence_bundle.py",
@@ -1261,7 +1261,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "2f188b5af8f803c7fb6f067d52ff43be77aee0d9959faddb8f7250d77a48576c"
+      "sha256": "2ace20f1c51263dd4a8012fba66f3933dba1efcb7121e361e7c929f78dffc426"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -8629,7 +8629,7 @@
     },
     {
       "path": "tools/tests/test_final_fix_redo_value.py",
-      "sha256": "e658a5ac09e2c8aedd1996c784d5e246f2245b6082797cd2cb3ebefb3b114f0b"
+      "sha256": "01d5b2e1939d07fd6a4f88dd581394a786c8eaa0665543409492bf8c4df198fc"
     },
     {
       "path": "tools/tests/test_final_fix_take_restore.py",
