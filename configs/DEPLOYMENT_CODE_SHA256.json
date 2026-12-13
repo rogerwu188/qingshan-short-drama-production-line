@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2845,
+  "file_count": 2846,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -725,7 +725,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/bili_adaptation_check.py",
-      "sha256": "471fc6f5eac95d3d014056e6cca324aa86c0a5d634039dba5a0c20a51cee277e"
+      "sha256": "4b94c8f11215acd34493749b8a3abbaee4e3f692e8ecb016416350b8fdabd3ae"
     },
     {
       "path": "lines/nalu/runtime/tools/bootstrap_identity_cards.py",
@@ -1125,7 +1125,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
-      "sha256": "d9950ae86847532f1d9fb08ec92b257080c2734b92c675e9f7ba841a10fc5534"
+      "sha256": "6c1c61a8b55621bb7c3852d16ed705c5300d18f3db32156466fa0937194eedb6"
     },
     {
       "path": "lines/nalu/runtime/tools/script_review.py",
@@ -1261,7 +1261,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "007d0e4631348aea94650a3701dea063298c791224194ab681315d20c44c7054"
+      "sha256": "a1fb1923f3aa3e2c73b615f61d45671071b058f7fe963cf61c426ad4b1dc2c46"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -1293,7 +1293,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "b1fa91b5c097d9dfeae0b2ed60133ced3ff1f70ca7edb27c604582afbcb7bd07"
+      "sha256": "ab752a6c13036d9e56783159a87de09e7067cf2e937ba9466d799c9f892fe3ba"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -9365,7 +9365,7 @@
     },
     {
       "path": "tools/tests/test_nalu_codex_direct_review.py",
-      "sha256": "614ffc76620170ed9fdcbd45a0f2f3bfbd54ebb8da16f7017853c5d5f88bfaa8"
+      "sha256": "eb88a2521461719a04d64437669f20ed0464c721b5ec260eeacfcd0d47e531de"
     },
     {
       "path": "tools/tests/test_nalu_codex_executor.py",
@@ -10974,6 +10974,10 @@
     {
       "path": "tools/tests/test_writer_production_field_gate.py",
       "sha256": "44708d65ec796e14fc56a11f52fc5ac47b3d7cca09839313648d5c0018f2fc47"
+    },
+    {
+      "path": "tools/tests/test_writer_revise_no_progress.py",
+      "sha256": "829cedff39a9060892e2e119eca2650c08f2dd2b5a3d5d9a5b2d23d8e655ec9f"
     },
     {
       "path": "tools/tests/test_writer_rule8_response.py",

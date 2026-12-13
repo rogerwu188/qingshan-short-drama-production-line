@@ -1522,6 +1522,11 @@ def decide(report: dict[str, Any], sha: str, rounds_path: Path, *, max_revisions
         n = len(dict.fromkeys(failing + [sha]))
         decision = "REVISE" if n <= max_revisions else "ADMITTED_AFTER_REVISIONS"
         reason = "REVISIONS_EXHAUSTED" if decision != "REVISE" else None
+        if decision == "REVISE" and same is None and _no_progress(rows, report.get("failures") or []):
+            # NO_PROGRESS_V1 (焚骨宴 E11, 2026-12-13): the last revise round left exactly the same finding codes and
+            # none of their numbers got better (REPORT_LINES_OVER 24 % -> 25 %) -- another paid round will not move
+            # it; the script goes on with the gap recorded
+            decision, reason = "ADMITTED_AFTER_REVISIONS", "NO_PROGRESS"
         if decision == "REVISE" and evaluations > STALL_EVALUATIONS:
             # the same failing bytes re-run again and again: the writer is not revising -- never stall the line
             decision, reason = "ADMITTED_AFTER_REVISIONS", "SAME_SCRIPT_RERUN"
@@ -1537,6 +1542,35 @@ def decide(report: dict[str, Any], sha: str, rounds_path: Path, *, max_revisions
     return {"decision": decision, "revision_round": min(failing_now, max_revisions + 1),
             "max_revisions": max_revisions, "blocks": decision == "REVISE",
             **({"reason": reason} if reason else {})}
+
+
+_NUM = re.compile(r"-?\d+(?:\.\d+)?")
+#: a measured finding: REPORT_LINES_OVER:24% / TURN_GAP_TOO_LONG:36.0s@9-45 / TOO_FEW_TURNS:1<4
+_METRIC = re.compile(r":\d+(?:\.\d+)?(?:%|s(?:@|$)|<\d)")
+
+
+def _no_progress(rows: list[dict[str, Any]], failures: list[str]) -> bool:
+    """The previous failing round had the same finding codes (numbers aside) and no number moved toward passing:
+    every code's numbers are unchanged or worse (a share / gap that grew, a count that fell short again)."""
+    prev = next((r for r in reversed(rows) if r.get("status") == "FAIL"), None)
+    if not prev or not failures or not all(_METRIC.search(str(c)) for c in failures):
+        return False  # only measured findings (a share, a gap, a count against its target) can be compared
+    def key(code: str) -> str:
+        return _NUM.sub("#", str(code))
+    now = {key(c): c for c in failures}
+    before = {key(c): c for c in prev.get("failures") or []}
+    if set(now) != set(before):
+        return False
+    for k, code in now.items():
+        a = [float(x) for x in _NUM.findall(before[k])]
+        b = [float(x) for x in _NUM.findall(code)]
+        if not a or not b or a == b:
+            continue
+        # TOO_FEW_TURNS:1<4 / RUNTIME_ESTIMATE_SHORT:72s<85s get better upward, shares / gaps / counts over a cap downward
+        better = b[0] > a[0] if ("TOO_FEW" in k or "SHORT" in k) else b[0] < a[0]
+        if better:
+            return False
+    return True
 
 
 def prior_failing_rounds(rounds_path: Path | None, sha: str) -> int:

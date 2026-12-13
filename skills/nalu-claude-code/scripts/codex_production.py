@@ -1766,6 +1766,8 @@ def mechanical_plan(episode: str, stage: str) -> dict[str, Any] | None:
 OWNER_EXCLUDED_RE = re.compile(r"OILY|油腻|SKIN[_-]?SHEEN|SKIN_FINISH|GREASY|DRIFT|漂移|OWNER_REDO_UNFUNDED|"
                                r"BURN_UNRESOLVED|WRONG_BURN|BURNED[_-]?IN|BURNED[_-]?TEXT|烧字", re.I)
 Q2_NEVER_QUESTIONS = ("skin_finish_natural", "no_burned_in_text_or_subtitle")
+#: a Q2 defect code about the skin finish (q2_auto_redo._SKIN_CODE)
+_SKIN_DEFECT_RE = re.compile(r"SKIN|OIL|SHEEN|SHIN|WAX|GLOSS|SPECULAR|PLASTIC", re.I)
 Q2_REDO_FIRST_QUESTIONS = ("cast_exactly_as_declared", "each_visible_character_identity_recognisable",
                            "wardrobe_matches_bible", "no_extra_scene_or_replayed_beat",
                            "creature_locomotion_matches_card", "visible_group_count_matches_declared")
@@ -1777,6 +1779,21 @@ POSTGEN_CONTENT_STATUS = "TECHNICAL_PASS_CONTENT_UNREVIEWED"
 
 def owner_excluded(text: Any) -> bool:
     return bool(OWNER_EXCLUDED_RE.search(str(text or "")))
+
+
+def q2_oily_mild(item: dict[str, Any] | None) -> bool:
+    """OILY_BAR_V1 (owner rule B 2026-12-11) as the engine judges it (q2_auto_redo.q2_oily_mild): every skin defect of
+    the Q2 item is P2 / P3.  Such a unit gets no redo and no S7 deferral -- it is recorded under the default terms.
+    False when the engine module cannot be read (the old refusal stands)."""
+    try:
+        import importlib.util  # noqa: PLC0415
+        path = Path(__file__).resolve().parents[3] / "lines" / "nalu" / "runtime" / "tools" / "q2_auto_redo.py"
+        spec = importlib.util.spec_from_file_location("_nalu_q2_auto_redo", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)  # type: ignore[union-attr]
+        return bool(mod.q2_oily_mild(item))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def work_root() -> Path:
@@ -1835,6 +1852,13 @@ def q2_default_plan(episode: str, blockers: list[str], details: dict[str, Any]) 
         answers = item.get("answers") if isinstance(item.get("answers"), dict) else {}
         failing = sorted(q for q, a in answers.items() if str(a or "").upper() == "FAIL")
         codes = [str(d.get("code") or "") for d in item.get("defects") or [] if isinstance(d, dict)]
+        # MILD_OILY_DEFAULT_V1 (焚骨宴 E11-VU-009, 2026-12-13): a skin failure that is only P2 / P3 is OILY_BAR_V1's
+        # "mild" -- the engine neither redoes it nor defers it to S7, so refusing here left the unit with no path at
+        # all (S6 stopped, the producer wrote a CODE_BLOCKER).  It is recorded with the unit's other failures.
+        mild = q2_oily_mild(item)
+        if mild:
+            failing = [q for q in failing if q != "skin_finish_natural"]
+            codes = [c for c in codes if not _SKIN_DEFECT_RE.search(c)]
         if any(q in Q2_NEVER_QUESTIONS for q in failing) or any(owner_excluded(c) for c in codes + failures):
             return None
         redo_first = [q for q in failing if q in Q2_REDO_FIRST_QUESTIONS]
@@ -1845,7 +1869,8 @@ def q2_default_plan(episode: str, blockers: list[str], details: dict[str, Any]) 
         detectors += [f"{uid}:{g}" for g in gates]
         media.append(f"{uid}={clip}")
         notes.append(f"{uid}: {', '.join(gates)}（{', '.join(c for c in codes if c)[:120] or '见审核'}；"
-                     f"{'已付费重做一次' if spent else '只有构图/动作/道具细节类失败'}）")
+                     f"{'已付费重做一次' if spent else '只有构图/动作/道具细节类失败'}"
+                     f"{'；皮肤油光仅 P2/P3，按 OILY_BAR_V1 轻微油腻默认条款记录' if mild else ''}）")
     return {"kind": "Q2_DEFAULTS", "blockers": blockers, "orders": [{
         "gate_id": Q2_GATE_ID, "detectors": sorted(set(detectors)), "media": media,
         "context": "S6 视频 Q2 仍不准入：" + "；".join(notes)[:700]

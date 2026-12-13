@@ -242,6 +242,28 @@ class TickDirectCostCutTests(_TickBase):
         s6["blockers"].append("VIDEO_NOT_ALL_COMPLETED")       # anything else in the stop: the producer decides
         self.assertIsNone(self.cp.q2_default_plan("E08", s6["blockers"], s6["details"]))
 
+    def test_q2_mild_oily_is_recorded_with_the_units_other_failures(self):
+        """MILD_OILY_DEFAULT_V1 (焚骨宴 E11-VU-009): skin FAIL with only P2 skin defects (OILY_BAR_V1 mild) after the
+        unit's one redo -- the engine neither redoes nor defers it, so the tick records it; P1 skin still refused."""
+        mild = {"answers": {"E08-VU-009": {"skin_finish_natural": "FAIL", "declared_state_handoff_completes": "FAIL"}},
+                "codes": {"E08-VU-009": ["DECLARED_STATE_HANDOFF_MISSING", "UNMOTIVATED_SHINY_SKIN"]},
+                "superseded": ["E08-VU-009"]}
+        s6 = self._q2(["E08-VU-009"], **mild)
+        review = json.loads(Path(s6["details"]["q2_admission"]["review_file"]).read_text())
+        for item in review["items"]:
+            item["defects"] = [{"code": "DECLARED_STATE_HANDOFF_MISSING", "severity": "P1"},
+                               {"code": "UNMOTIVATED_SHINY_SKIN", "severity": "P2",
+                                "description": "主母额头鼻梁油亮反光"}]
+        Path(s6["details"]["q2_admission"]["review_file"]).write_text(json.dumps(review))
+        plan = self.cp.q2_default_plan("E08", s6["blockers"], s6["details"])
+        self.assertIsNotNone(plan)
+        self.assertIn("OILY_BAR_V1", plan["orders"][0]["context"])
+        self.assertFalse(any("SKIN" in d or "OIL" in d for d in plan["orders"][0]["detectors"]))
+        for item in review["items"]:
+            item["defects"][1]["severity"] = "P1"
+        Path(s6["details"]["q2_admission"]["review_file"]).write_text(json.dumps(review))
+        self.assertIsNone(self.cp.q2_default_plan("E08", s6["blockers"], s6["details"]))
+
     def test_owner_excluded_detectors_are_refused_at_record_time(self):
         out = self.cp.record_default_order("E08", "VIDEO-Q2-ASSEMBLY-ADMISSION", ["E08-VU-1:OILY_FACE"], [], "x")
         self.assertEqual(out["status"], "REFUSED")
