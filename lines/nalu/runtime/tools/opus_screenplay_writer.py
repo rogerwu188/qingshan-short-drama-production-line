@@ -1712,13 +1712,101 @@ def length_reconcile(engine: Path, ep: str, rep: dict[str, Any], length: dict[st
     if n:
         out.append(f"- 原因：每一镜不论台词长短都按 ≥4 秒计入名义时长，而现在 {n} 句台词平均只有 {mean:g} 秒，"
                    "短句占了一个镜位却撑不起成片时长。")
+    # SHORT_CUT_ADD_TURNS_V1 (焚骨宴 E10 2026-12-12): the old ② "pad short lines to 12-16 characters" made the writer
+    # lengthen all 21 lines with filler ("别的，一个字都不用你说") and add no turn; the time comes from conflict instead
+    need = max(1, int(-(-deficit // 2.5)))
     out += [f"- ① 镜数不增加：超上限时把同一人相连的短句并成一句，或删一个无声镜 / 插入镜，降到 ≤{dens['shots_max']} 镜。",
-            "- ② 把短台词写满到 12–16 字（3.5–4 秒）：把对方的反应、追问、顶回去的半句并进同一句里；"
-            f"每写满一句约补 1.5 秒，约需写满 {max(1, int(-(-deficit // 1.5)))} 句。",
-            "- ③ 不加新场、不加新事件、不加无声镜。"]
+            f"- ② 补时长靠交锋，不靠填字：约需补 {need} 处（每处约 2.5 秒）。做法任选："
+            "(a) 把一个无声镜 / 插入镜换成一来一回的顶嘴（对方不接、反问、开价、拒绝）；"
+            "(b) 把对方顶回去的半句、追问、反手一击并进同一句台词，让这一句里有一次进攻和一次回击；"
+            "(c) 把一句只交代信息的短句改成一个要求、一次拒绝或一句威胁。",
+            "- ③ 禁止填充字：不加客套、语气词、复述对方的话、「别的不用说」「您慢慢说」这类不推动冲突的半句；"
+            "已经干脆有力的短句（「残签。」）保留原样。不加新场、不另起新事件。"]
     if lines:
-        out.append("- 最短的台词（优先写满或并句）：" + "；".join(lines))
+        out.append("- 最短的台词（看能不能并句或换成交锋，干脆的留着）：" + "；".join(lines))
     return out
+
+
+#: TAG_ONLY_TURN_V1 (焚骨宴 E10 2026-12-12): S1 asked for more turns (TOO_FEW_TURNS:1<4) and the revision only appended
+#: #爽点 / #揭示 / #转折 tags to lines it left word for word -- the check counted tags, so it passed with no new turn.
+#: A turn tag counts only on a line the round really wrote: new or changed words, or a line that now answers a new /
+#: changed line of the same scene (an added exchange).  Tags a round attaches to an unchanged exchange are removed.
+_TURN_TAG_HEADS = ("转折", "爽点", "揭示")
+
+
+def _turn_tag(tag: str) -> bool:
+    head, _, sub = str(tag).partition(":")
+    return head in _TURN_TAG_HEADS or (head in ("攻击", "笑点") and bool(sub.strip()))
+
+
+def _sp_line_key(line: str) -> tuple[tuple[str, ...], list[str]] | None:
+    """(identity of a screenplay content line without its tags and parenthetical, its tags); None = not content."""
+    import screenplay_compile as sc  # noqa: PLC0415
+    raw = sc._strip_markup(line)
+    if not raw or raw.startswith(("#", "@", "{", "```", "---", "|")):
+        return None
+    text, tags = sc._tags(raw)
+    m = sc._DIALOGUE.match(text)
+    if m and not text.startswith(("（画面）", "(画面)")):
+        return ("D", m.group("pre").strip(), re.sub(r"\s+", "", m.group("line"))), tags
+    return ("A", re.sub(r"\s+", "", text)), tags
+
+
+def _near_old_line(key: tuple[str, ...], old_tags: dict[tuple[str, ...], set[str]]) -> tuple[str, ...] | None:
+    """The old line ``key`` is a touch-up of (same speaker, >= 80 % of the words the same: 「这纸」->「这废纸」 is not a
+    rewrite), else None."""
+    import difflib  # noqa: PLC0415
+    best, score = None, 0.0
+    for k in old_tags:
+        if k[0] != key[0] or k[:-1] != key[:-1]:
+            continue
+        r = difflib.SequenceMatcher(None, k[-1], key[-1]).ratio()
+        if r > score:
+            best, score = k, r
+    return best if score >= 0.8 else None
+
+
+def strip_tag_only_turns(old: str, new: str) -> tuple[str, list[str]]:
+    """``new`` with the turn tags removed that a revision attached to unchanged lines (see TAG_ONLY_TURN_V1), and the
+    list of what was removed ("<line words>:<tag>").  Never raises (returns ``new`` unchanged on any error)."""
+    try:
+        import screenplay_compile as sc  # noqa: PLC0415
+        old_tags: dict[tuple[str, ...], set[str]] = {}
+        for line in (old or "").splitlines():
+            row = _sp_line_key(line)
+            if row:
+                old_tags.setdefault(row[0], set()).update(t for t in row[1] if _turn_tag(t))
+        if not old_tags:
+            return new, []
+        out: list[str] = []
+        removed: list[str] = []
+        prev_dialogue_new = False
+        for line in (new or "").splitlines(keepends=True):
+            if re.match(r"^\s*#{1,3}\s*S\d", line):  # a scene heading: exchanges do not cross scenes
+                prev_dialogue_new = False
+                out.append(line)
+                continue
+            row = _sp_line_key(line.rstrip("\n"))
+            if not row:
+                out.append(line)
+                continue
+            key, tags = row
+            match = key if key in old_tags else _near_old_line(key, old_tags)
+            unchanged = match is not None
+            added = [t for t in tags if _turn_tag(t) and t not in old_tags.get(match, set())] if unchanged else []
+            if unchanged and added and not (key[0] == "D" and prev_dialogue_new):
+                body = line.rstrip("\n")
+                ending = line[len(body):]
+                for t in added:
+                    body = re.sub(r"\s+#" + re.escape(t) + r"(?=\s|$)", "", body, count=1)
+                    removed.append(f"{(key[-1] or '')[:16]}:{t}")
+                line = body + ending
+            if key[0] == "D":
+                prev_dialogue_new = not unchanged
+            out.append(line)
+        return ("".join(out), removed) if removed else (new, [])
+    except Exception:  # noqa: BLE001 -- a guard never breaks the revision
+        return new, []
 
 
 def current_files_text(engine: Path, ep: str) -> str:
@@ -1866,6 +1954,12 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
                 keep = target.with_name(target.name + (".pre_opus_precheck" if pre else f".pre_opus_revise{tag}"))
                 if not keep.exists():
                     keep.write_text(old, encoding="utf-8")
+                if name == names[2]:
+                    body_text, removed = strip_tag_only_turns(old, body_text)
+                    if removed:
+                        state[slot]["tag_only_turns_removed"] = removed[:20]
+                        status_note(runtime, f"{ep} 写手改稿只给原样未改的台词贴了 {len(removed)} 个转折/爽点标签，"
+                                             "不算新转折，已去掉（TAG_ONLY_TURN_V1）")
             target.write_text(body_text, encoding="utf-8")
             written.append(str(target))
         return written

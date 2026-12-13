@@ -313,8 +313,8 @@ Every other series keeps the sections above unchanged.
 - **Checks that replace the blacklists** (`lines/nalu/runtime/tools/screenplay_checks.py`):
   `SCENE_CARD_REPEATED` (goal / obstacle / turn pairwise distinct), `EMOTION_PERIODIC` (no 3–6 word cycle),
   `ACTION_TEXT_TEMPLATE` (no two action texts ≥ 0.6 similar), `GENERATOR_SCRIPT_PRESENT` are integrity;
-  `ACTION_LINES_THIN` (≥ 1 action line per 3 dialogue lines) and `NO_TOUCH_IN_TWO_PERSON_SCENE` (≥ 1 touch / handover
-  naming both people) are taste; `PROP_UNDECLARED` / `PROP_UNUSED` are advisory.
+  `NO_TOUCH_IN_TWO_PERSON_SCENE` (≥ 1 touch / handover naming both people) is taste; `ACTION_LINES_THIN` (≥ 1 action
+  line per 3 dialogue lines) is advisory since 2026-12-12 (no revise round, never invent business the scene lacks); `PROP_UNDECLARED` / `PROP_UNUSED` are advisory.
 - **Coverage (11-23 rules, vertical grammar 11-25).** One speaker per unit.  The compiler + director pass now set the
   sizes for 9:16 (E27: 29/35 units MEDIUM and 33/35 two people in frame read as recitation): a line defaults to an MCU
   single of the speaker; every multi-character scene still gets >= 2 two-person shots (OTS listener, a reaction

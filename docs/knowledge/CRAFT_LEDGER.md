@@ -40,7 +40,7 @@ The zh aliases 伏笔/埋 (SETUP), 回收 (PAYOFF), 回扣 (CALLBACK) and 钩子
 | `LEDGER_THIN` | ≥2 SETUP, ≥2 PAYOFF, ≥1 CALLBACK to an earlier episode (only once the series ledger has an earlier episode), and 1 HOOK on a shot ending in the last 10 s | graduated |
 | `LEDGER_PAYOFF_UNRESOLVED` | `pays_off` names a SETUP/HOOK in this episode or the series ledger (`E02:<id>` for older ones) | graduated |
 | `LEDGER_SHOT_UNKNOWN` | a row points at no shot | graduated |
-| `SIGNATURE_CARD_MISSING` / `SIGNATURE_BUSINESS_UNUSED` / `_OVERUSED` | each main character on screen uses their business 1–3 times. This is counted from the explicit tag or the cues in the action text; zh cues match with ≤2 chars between, so 捂嘴 matches 捂住嘴 | graduated |
+| `SIGNATURE_CARD_MISSING` / `SIGNATURE_BUSINESS_UNUSED` / `_OVERUSED` | each main character on screen uses their business at most 3 times, where the scene motivates it (`_UNUSED` is advisory since 2026-12-12: no revise round forces a tic into a scene). This is counted from the explicit tag or the cues in the action text; zh cues match with ≤2 chars between, so 捂嘴 matches 捂住嘴 | graduated |
 | `INSERT_OVER` | ≤3 dedicated insert units. These are `beat_role: INSERT`, object-first `then: INSERT`, or silent measured INSERT shots | taste |
 | `INSERT_WITHOUT_LEDGER_PROP` | an insert shows a prop from the ledger: a row's `prop`, or the props of a SETUP/PAYOFF shot | taste |
 | `NO_IRONY` | ≥1 `believes` / `unaware` row, an AUDIENCE row with `hidden_from`, or a `double_meaning` line | advisory |

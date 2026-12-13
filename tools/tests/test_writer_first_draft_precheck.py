@@ -57,9 +57,9 @@ def test_engine_defaults_are_90_seconds():
 
 def test_planner_slices_for_the_episode_target():
     fast = ap.planner_system(3, "E10", 90)
-    assert "一集约 90 秒" in fast and "at_s 在 0–90 之间" in fast and "第 5–8 秒" in fast and "取材相应减少" in fast
+    assert "一集约 90 秒" in fast and "at_s 在 0–82 之间" in fast and "最多 4 个" in fast and "第 5–8 秒" in fast and "取材相应减少" in fast
     slow = ap.planner_system(3, "E10", 110)
-    assert "一集约 110 秒" in slow and "at_s 在 0–110 之间" in slow and "取材相应减少" not in slow
+    assert "一集约 110 秒" in slow and "at_s 在 0–100 之间" in slow and "取材相应减少" not in slow
     plan = {"episodes": [{"episode": "E10", "payoff_beats": [{"at_s": 5, "type": "REVERSAL"},
                                                              {"at_s": 25, "type": "REVERSAL"},
                                                              {"at_s": 60, "type": "REVERSAL"}]}]}

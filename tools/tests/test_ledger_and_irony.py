@@ -256,7 +256,7 @@ class ChecksTest(unittest.TestCase):
     def test_signature_business_unused_overused_and_missing_card(self) -> None:
         c = ep3_contract()
         c["series_card"]["characters"][2]["cues"] = ["叉腰"]
-        self.assertIn(f"SIGNATURE_BUSINESS_UNUSED:{ZHOU}", self.ev(c)["failures"])
+        self.assertIn(f"SIGNATURE_BUSINESS_UNUSED:{ZHOU}", self.ev(c)["warnings"])  # advisory since 2026-12-12
         c = ep3_contract()
         for s in c["shots"][15:19]:
             s["prompt_spec"]["signature_business"] = ZHOU

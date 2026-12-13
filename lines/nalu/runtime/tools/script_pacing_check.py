@@ -1266,6 +1266,19 @@ FIXES = {
 }
 
 
+#: TAG_ONLY_TURN_V1 (BILI_V1 writer loop, 焚骨宴 E10 2026-12-12): the turn fixes ask for real exchanges -- the revision
+#: that only appended #爽点 / #揭示 / #转折 to unchanged lines passed; the writer guard now removes such tags
+BILI_TURN_FIXES = {
+    "TOO_FEW_TURNS": "deepen the existing scenes: add turns inside a scene (a tactic change, a reveal, a reversal), "
+                     "not new plot events -- written as new or rewritten lines (a demand refused, a counter-offer, a "
+                     "threat: one push, one push-back), then tagged; when the scene has no opponent, add an outside "
+                     "pressure (an antagonist move, a deadline, someone walks in).  A #tag on a line left word for "
+                     "word is not a turn (the engine removes it)",
+    "TURN_GAP_TOO_LONG": "add an escalation / reversal / reveal inside the longest gap (one turn per 20-30 s), written "
+                         "as a new or rewritten exchange -- a #tag on an unchanged line is not a turn",
+}
+
+
 def _bili_v1(contract: dict[str, Any], craft_profile: str | None = None) -> bool:
     """BILI_V1 craft profile (CHANGE_SPEC WP1): the caller's resolved profile, else the contract's own declaration."""
     try:
@@ -1308,7 +1321,9 @@ def evaluate(contract: dict[str, Any], language: str | None = None,
     if m["duration_seconds"] and m["visual_action_ratio"] < t["visual_action_ratio_min"]:
         failures.append(f"VISUAL_ACTION_TOO_LOW:{m['visual_action_ratio']:.2f}<{t['visual_action_ratio_min']:.2f}")
     if m["duration_seconds"] and m["visual_beat_count"] < m["required_visual_beats"]:
-        failures.append(f"VISUAL_BEATS_TOO_FEW:{m['visual_beat_count']}<{m['required_visual_beats']}")
+        # WRITER_FINDINGS_ADVISORY_V1 (焚骨宴 E10 2026-12-12): advisory, never a revise round -- the revision that
+        # "fixed" it added business unrelated to the scene (a wrung-out wet sleeve where nobody washes); LEGACY unchanged
+        (warnings if bili else failures).append(f"VISUAL_BEATS_TOO_FEW:{m['visual_beat_count']}<{m['required_visual_beats']}")
     if m["duration_seconds"] and m["visual_variety_count"] < m["required_visual_variety"]:
         # motivated scene changes and in-place variety count; a relocated conversation does not (JA-01 E08)
         failures.append(f"VISUAL_VARIETY_LOW:{m['visual_variety_count']}<{m['required_visual_variety']}"
@@ -1386,7 +1401,7 @@ def evaluate(contract: dict[str, Any], language: str | None = None,
         source_fix = ({"SOURCE_DETAIL_MISSING", "SOURCE_DETAIL_NOT_IN_SOURCE"} & set(codes)) and source_texts
         if source_fix and not suggestions:
             suggestions = source_action_beats(source_texts, m["language"])
-    fix_table = {**FIXES, **_bili.FIXES} if bili_row else FIXES
+    fix_table = {**FIXES, **_bili.FIXES, **BILI_TURN_FIXES} if bili_row else FIXES
     fixes = {c: fix_table[c] for c in codes + sorted({f.split(":", 1)[0] for f in integrity}) if c in fix_table}
     if suggestions:
         fixes["SOURCE_ACTION_BEATS"] = ("dramatise these physical moments of the source chapters as action / insert "

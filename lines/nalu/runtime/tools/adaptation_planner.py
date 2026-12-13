@@ -719,6 +719,7 @@ PLANNER_SYSTEM = """你是 NALU 竖屏真人短剧的总编剧（showrunner）�
 4. 每集只有 1 个核心冲突（MAIN 事件）+ 最多 1 个次事件（SECONDARY）；1–2 个反转发生在这个冲突内部（策略变化、揭示、翻盘），而不是再加事件。
 5. 开场：第 3 秒前就是冲突本身（羞辱、对峙、危险、揭示正在发生），第 10 秒内落下第一个清楚的冲突或反差；E02 起开场第一镜接住上一集最后一个画面，5 秒内兑现上一集的钩子，不做前情提要。
 6. 结尾停在悬念上（不解决、不抒情），并写清下一集开头怎样兑现它。
+6b. **素材没有冲突时补外部压力**（线主「效果高于忠实」）：用作素材的原著章如果没有对手、没有事件（温存、哄睡、独处、赶路、过渡、经营），本集必须加一个外部压力：对手出招、限时（天亮前/一炷香内）、威胁、第三方闯入或当众揭穿；不排「两个人关起门谈条件」的整集。
 7. 人物数量克制：每集 2–4 个说话角色；不新增没必要的配角；人物名、身份、关系沿用正典。
 8. 不写镜头、机位、台词全文；写的是每集的戏剧骨架，供编剧发挥。
 9. **人物的声音要有特点**（线主 2026-12-04：「狠毒的嬷嬷声音要再狠毒一些，小女孩一开始带着哭腔」）：每集的 voice_notes 给本集每个说话人物一句声音画像（音色、年龄感、质感、惯常态度）和最该听出来的那一下；已有人物沿用正典里的画像。
@@ -764,7 +765,7 @@ PLANNER_SYSTEM = """你是 NALU 竖屏真人短剧的总编剧（showrunner）�
  "assumptions": ["这版大纲成立的前提（编剧若改动了这些就要重做大纲）"],
  "consumed_chapters": [这 {n} 集用掉或跳过的所有原著章号]
 }}
-要求：episodes 恰好 {n} 条，集号从 {first} 连续往下；每集 payoff_beats 3–5 个、at_s 在 0–{seconds} 之间、相邻间隔 ≤30 秒；source.chapters 只写真实存在的章号（素材窗口里的章，或梗概里后面的章——提前用高潮时）；按素材窗口的顺序往前推进：节奏由戏决定，不必用完窗口（本轮最后一集之后没用到的章留给下一轮大纲），但本轮推进范围内被跳过的章必须写进某集的 compressed_chapters；一章平淡就压成一笔，一章高潮密集可以拆给两集。"""
+要求：episodes 恰好 {n} 条，集号从 {first} 连续往下；每集 payoff_beats 3–4 个（最多 4 个）、at_s 在 0–{last_beat} 之间（最后一个爽点在第 {last_beat} 秒前落下，片长 {seconds} 秒，后面留给钩子画面）、相邻间隔 ≤30 秒；source.chapters 只写真实存在的章号（素材窗口里的章，或梗概里后面的章——提前用高潮时）；按素材窗口的顺序往前推进：节奏由戏决定，不必用完窗口（本轮最后一集之后没用到的章留给下一轮大纲），但本轮推进范围内被跳过的章必须写进某集的 compressed_chapters；一章平淡就压成一笔，一章高潮密集可以拆给两集。"""
 
 
 #: English series (2026-12-07, the intern's ReelShort EP01 breakdown + top-50 genre tally): a light note for the planner
@@ -807,7 +808,118 @@ def planner_system(n: int, first: str, seconds: float | None = None) -> str:
     import episode_length as _el  # noqa: PLC0415
     t = _el.valid_target(seconds) or _el.DEFAULT_TARGET_SECONDS
     pace = FAST_PACE_RULE.format(seconds=f"{t:g}") if _el.fast_pacing(t) else ""
-    return PLANNER_SYSTEM.format(n=n, first=first, age_rule=age_safety.RULE_ZH, seconds=f"{t:g}", pace_rule=pace)
+    return PLANNER_SYSTEM.format(n=n, first=first, age_rule=age_safety.RULE_ZH, seconds=f"{t:g}", pace_rule=pace,
+                                 last_beat=f"{last_beat_limit(t):g}")
+
+
+#: BEATS_FIT_TARGET_V1 (焚骨宴 E10 2026-12-12: the plan was built for ~110 s -- beats at 3/28/53/78/105 -- and the
+#: episode ran 90 s, so the hook fell outside the cut and five beats did not fit 20 lines): every episode's payoff
+#: beats fit the target -- at most this many, the last one this far before the cut ends
+MAX_PAYOFF_BEATS = 4
+
+
+def last_beat_limit(seconds: float | None) -> float:
+    """The latest at_s of an episode's last payoff beat: the cut ends at ``seconds``; the hook image needs ~8-10 %."""
+    import episode_length as _el  # noqa: PLC0415
+    t = _el.valid_target(seconds) or _el.DEFAULT_TARGET_SECONDS
+    return float(int(t - max(5.0, round(t * 0.09))))
+
+
+def _beat_at(b: dict[str, Any]) -> float | None:
+    try:
+        return float(b.get("at_s"))
+    except (TypeError, ValueError):
+        return None
+
+
+def beats_fit(entry: dict[str, Any], seconds: float | None) -> bool:
+    beats = [b for b in entry.get("payoff_beats") or [] if isinstance(b, dict)]
+    times = [_beat_at(b) for b in beats]
+    return len(beats) <= MAX_PAYOFF_BEATS and all(t is not None and 0 <= t <= last_beat_limit(seconds)
+                                                     for t in times)
+
+
+def fit_beats(entry: dict[str, Any], seconds: float | None) -> list[str]:
+    """Re-time ``entry``'s payoff beats in place so they fit the target (free, deterministic; [] = already fit).
+    More than :data:`MAX_PAYOFF_BEATS`: the first (opening) and the last (hook) stay; of the middle ones a beat whose
+    type repeats another is dropped first, then the latest middle ones (kept in ``beats_cut_for_runtime`` so the
+    writer can fold them into a line or skip them).  The kept beats are spread evenly from the first beat's time
+    (<= 3 s stays) to :func:`last_beat_limit`."""
+    import episode_length as _el  # noqa: PLC0415
+    t = _el.valid_target(seconds) or _el.DEFAULT_TARGET_SECONDS
+    beats = [b for b in entry.get("payoff_beats") or [] if isinstance(b, dict)]
+    if not beats or beats_fit(entry, t):
+        if beats:
+            entry["timed_for_seconds"] = t
+        return []
+    beats.sort(key=lambda b: _beat_at(b) if _beat_at(b) is not None else 1e9)
+    notes: list[str] = []
+    cut: list[dict[str, Any]] = []
+    while len(beats) > MAX_PAYOFF_BEATS:
+        middle = list(range(1, len(beats) - 1))
+        types = [str(b.get("type") or "").upper() for b in beats]
+        dup = [i for i in middle if types.count(types[i]) > 1]
+        i = dup[-1] if dup else middle[-1]
+        cut.append(beats.pop(i))
+    first = _beat_at(beats[0])
+    start = min(first if first is not None and first >= 0 else 3.0, 3.0) if len(beats) > 1 else 3.0
+    end = last_beat_limit(t)
+    if len(beats) == 1:
+        beats[0]["at_s"] = int(min(max(first or 3.0, 0.0), end))
+    else:
+        step = (end - start) / (len(beats) - 1)
+        for k, b in enumerate(beats):
+            b["at_s"] = int(round(start + k * step))
+    entry["payoff_beats"] = beats
+    if cut:
+        entry["beats_cut_for_runtime"] = [{k: b.get(k) for k in ("type", "beat")} for b in cut] + [
+            b for b in entry.get("beats_cut_for_runtime") or [] if isinstance(b, dict)]
+        notes.append(f"BEATS_CUT:{_episode(entry.get('episode'))}:{len(cut)}")
+    entry["timed_for_seconds"] = t
+    notes.append(f"BEATS_RETIMED:{_episode(entry.get('episode'))}:{t:g}s")
+    return notes
+
+
+def screenplay_written(ep: str) -> bool:
+    """True when EP already has a screenplay in the scripts dir (its plan entry is history: never re-timed)."""
+    try:
+        engine, _ = roots()
+        return bool(_read(scripts_dir(engine) / f"{_episode(ep)}_SCREENPLAY.md").strip())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def retime_plan(runtime: Path, ep: str, seconds: float | None = None, *, write: bool = True) -> dict[str, Any]:
+    """PLAN_RETIME_V1: re-time the payoff beats of every planned episode from EP on that has no screenplay yet to the
+    current target (no LLM, 0 credits).  The episode target changed after the plan was built (110 s -> 90 s) or the
+    plan ignored its own limits.  Returns {status, episodes: {EP: [at_s...]}, notes}; writes the plan (old copy in
+    planner/history) only when something changed."""
+    plan = load_plan(Path(runtime))
+    if not plan:
+        return {"status": "NO_PLAN", "episodes": {}, "notes": []}
+    t = seconds if seconds is not None else planner_target(Path(runtime), ep)
+    notes: list[str] = []
+    timings: dict[str, list[Any]] = {}
+    for e in plan.get("episodes") or []:
+        if not isinstance(e, dict):
+            continue
+        k = _episode(e.get("episode"))
+        if not k or ep_num(k) < ep_num(ep) or screenplay_written(k):
+            continue
+        notes += fit_beats(e, t)
+        timings[k] = [b.get("at_s") for b in e.get("payoff_beats") or [] if isinstance(b, dict)]
+    changed = any(n.startswith("BEATS_") for n in notes)
+    if changed and write:
+        d = planner_dir(Path(runtime)) / "history"
+        d.mkdir(parents=True, exist_ok=True)
+        old = load_plan(Path(runtime))
+        _write_json(d / f"ADAPTATION_PLAN.{re.sub(r'\D', '', _now())[:14]}.pre_retime.json", old)
+        plan["retimed"] = {"at": _now(), "from_episode": ep, "seconds": t, "notes": notes[:40]}
+        _write_json(plan_path(Path(runtime)), plan)
+        plan_md_path(Path(runtime)).write_text(plan_markdown(plan), encoding="utf-8")
+        _status_note(Path(runtime), f"{ep} 起的改编大纲按 {t:g} 秒重排节拍（免费，不调模型）：" +
+                     "；".join(f"{k} {v}" for k, v in list(timings.items())[:6]))
+    return {"status": "RETIMED" if changed else "FITS", "seconds": t, "episodes": timings, "notes": notes}
 
 
 def planner_user(engine: Path, runtime: Path, ep: str, plan: dict[str, Any], window: dict[str, Any],
@@ -876,6 +988,7 @@ def normalise_plan(data: dict[str, Any], first: str, n: int, seconds: float | No
     eps = [e for e in data.get("episodes") or [] if isinstance(e, dict)][:n]
     for e in eps:
         ep = _episode(e.get("episode"))
+        notes += fit_beats(e, end)
         beats = [b for b in e.get("payoff_beats") or [] if isinstance(b, dict)]
         for b in beats:
             if str(b.get("type") or "").upper() not in BEAT_TYPES:
@@ -949,6 +1062,10 @@ def entry_markdown(e: dict[str, Any]) -> str:
     beats = [b for b in e.get("payoff_beats") or [] if isinstance(b, dict)]
     if beats:
         L.append("- 爽点：" + "；".join(f"~{b.get('at_s')}s {b.get('type')} {b.get('beat')}" for b in beats))
+    cut = [b for b in e.get("beats_cut_for_runtime") or [] if isinstance(b, dict)]
+    if cut:
+        L.append("- 为片长并掉的节拍（不单独成拍：压进相邻一拍里一笔带过——一个画面或半句台词；它带出的道具、线索去向照留）：" + "；".join(
+            f"{b.get('type')} {b.get('beat')}" for b in cut))
     L.append(f"- 开场：3 秒 {hook.get('at_3s', '')}｜10 秒 {hook.get('at_10s', '')}"
              + (f"｜接上集：{hook['pays_off_previous']}" if hook.get("pays_off_previous") else ""))
     L.append(f"- 结尾钩子：{cl.get('image', '')}（{cl.get('open_question', '')}）")
@@ -1200,7 +1317,11 @@ def entry_for(runtime: Path, ep: str) -> dict[str, Any]:
     try:
         if not planner_enabled(Path(runtime), ep)[0]:
             return {}
-        return plan_entries(load_plan(Path(runtime))).get(_episode(ep)) or {}
+        e = plan_entries(load_plan(Path(runtime))).get(_episode(ep)) or {}
+        if e:  # BEATS_FIT_TARGET_V1: the writer always gets beats that fit this episode's target
+            e = json.loads(json.dumps(e))
+            fit_beats(e, planner_target(Path(runtime), ep))
+        return e
     except Exception:  # noqa: BLE001
         return {}
 
@@ -1220,7 +1341,8 @@ def writer_section(runtime: Path, ep: str) -> str:
     L = ["## 本集改编大纲（系列级规划，线主 2026-12-03；照它的冲突、反转与结尾钩子写）",
          "本集不是「接着下一章往下改」：大纲已经决定了本集的核心冲突、反转、爽点与结尾钩子，并指定了用作素材的原著章节"
          "（可能跨章、可能来自后面的高潮、也可能是发明的对峙/交易/揭穿）。场内怎么演由你发挥，但**必须打到大纲的核心冲突、"
-         "反转和结尾钩子**；原著的慢段落压成一笔带过。真的必须偏离大纲（比如大纲和正典矛盾）时，在 OUTLINE 的 yaml 里写一行 "
+         "反转和结尾钩子**；原著的慢段落压成一笔带过。**素材这段没有冲突时**（温存、哄睡、独处、过渡、赶路），场内必须加一个外部压力："
+         "对手出招、限时、威胁、第三方闯入或当众——不写两个人关起门谈条件的整集（线主「效果高于忠实」）。真的必须偏离大纲（比如大纲和正典矛盾）时，在 OUTLINE 的 yaml 里写一行 "
          "`plan_deviation: 偏离了什么、为什么`，引擎会从下一集起重做大纲。", "", entry_markdown(e)]
     try:
         engine, _ = roots()
@@ -1318,7 +1440,12 @@ def ensure(ep: str, *, wait_s: float | None = None, force: bool = False,
     st = _read_json(state_path(runtime))
     running = st.get("status") == "RUNNING" and _alive(st.get("pid"))
     if not reason and not running:
-        return {"status": "PLAN_READY", "episode": ep, "plan": str(plan_path(runtime)), "exit": EXIT_OK}
+        try:
+            rt_row = retime_plan(runtime, ep)  # PLAN_RETIME_V1: the target changed since the plan was built (free)
+        except Exception as exc:  # noqa: BLE001 -- a re-time never blocks the dispatch
+            rt_row = {"status": "ERROR", "reason": f"{type(exc).__name__}:{str(exc)[:120]}"}
+        return {"status": "PLAN_READY", "episode": ep, "plan": str(plan_path(runtime)), "exit": EXIT_OK,
+                "retime": {k: rt_row.get(k) for k in ("status", "seconds", "episodes", "reason") if k in rt_row}}
     if not running:
         if st.get("episode") == ep and st.get("status") in ("FAILED", "SOURCE_DONE") and not force:
             return {**st, "exit": EXIT_FAILED if st["status"] == "FAILED" else EXIT_DONE}
@@ -1372,12 +1499,15 @@ NEXT = {EXIT_OK: "NEXT: DISPATCH_FROM_PLAN (adaptation_planner.py entry --episod
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("ensure", "entry", "flag", "synopsis", "status", "_worker"):
+    for name in ("ensure", "entry", "flag", "synopsis", "status", "retime", "_worker"):
         p = sub.add_parser(name)
         p.add_argument("--episode", required=name not in ("status", "synopsis"), default="")
         p.add_argument("--wait", type=float, default=None)
         p.add_argument("--force", action="store_true")
         p.add_argument("--reason", default="")
+        if name == "retime":
+            p.add_argument("--seconds", type=float, default=None, help="target (default: the episode's own)")
+            p.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     ep = _episode(a.episode)
     if a.episode and not ep:
@@ -1398,6 +1528,11 @@ def main(argv: list[str] | None = None) -> int:
         text = writer_section(runtime, ep)
         print(text or f"（{ep} 没有改编大纲条目）")
         return EXIT_OK if text else EXIT_EMPTY
+    if a.cmd == "retime":
+        out = retime_plan(runtime, ep, a.seconds, write=not a.dry_run) if planner_enabled(runtime, ep)[0] or a.force \
+            else {"status": "OFF"}
+        print(json.dumps(out, ensure_ascii=False))
+        return EXIT_OK if out.get("status") in ("RETIMED", "FITS") else EXIT_EMPTY
     if a.cmd == "flag":
         print(json.dumps(flag_deviation(runtime, ep, a.reason or "unspecified"), ensure_ascii=False))
         return EXIT_OK

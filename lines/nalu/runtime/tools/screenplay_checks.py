@@ -9,7 +9,8 @@ checks measure the SHAPE of templated writing instead:
 
 1. ``SCENE_CARD_REPEATED:<field>:<a>,<b>`` -- two scenes' goal / obstacle / turn (``pacing.scene_plan`` objective /
    conflict / physical_action) are the same after masking names and scene numbers (char-trigram Jaccard >= 0.6);
-2. ``ACTION_LINES_THIN:<scene>`` -- fewer than 1 action line per 3 dialogue lines in a scene (screenplay only, taste);
+2. ``ACTION_LINES_THIN:<scene>`` -- fewer than 1 action line per 3 dialogue lines in a scene (screenplay only, advisory
+   since WRITER_FINDINGS_ADVISORY_V1 2026-12-12);
    a line whose parenthetical carries a physical action (「（把纸包塞进他手里，对乙）」) counts as one;
 3. ``NO_TOUCH_IN_TWO_PERSON_SCENE:<scene>`` -- a scene with >= 2 characters has no action line with a contact /
    handover verb naming both people (screenplay only, taste); a contact verb in a line's parenthetical counts as the
@@ -355,7 +356,8 @@ def detail_checks(contract: dict[str, Any]) -> tuple[list[str], list[str], dict[
         paren_actions[sid] = len(paren_acts)
         n_actions = len(actions) + len(paren_acts)
         if dialogue and n_actions * 3 < len(dialogue):
-            taste.append(f"ACTION_LINES_THIN:{sid}:{n_actions}/{len(dialogue)}")
+            # WRITER_FINDINGS_ADVISORY_V1 (焚骨宴 E10 2026-12-12): advisory -- no revise round invents business
+            advisory.append(f"ACTION_LINES_THIN:{sid}:{n_actions}/{len(dialogue)}")
         present = [c for c in scene.get("present") or [] if c]
         n_touch = 0
         for ln in actions:

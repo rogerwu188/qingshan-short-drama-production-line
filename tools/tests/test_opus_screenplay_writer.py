@@ -506,8 +506,8 @@ def test_actions_in_the_parenthetical_count_as_action_and_contact():
 
 
 def test_delivery_only_parentheticals_still_warn():
-    taste, _, _ = screenplay_checks.detail_checks(_contract("对乙，声音压低，语速慢"))
-    assert any(t.startswith("ACTION_LINES_THIN:E25-S01:0/6") for t in taste), taste
+    taste, advisory, _ = screenplay_checks.detail_checks(_contract("对乙，声音压低，语速慢"))
+    assert any(t.startswith("ACTION_LINES_THIN:E25-S01:0/6") for t in advisory), advisory  # advisory since 2026-12-12
     assert "NO_TOUCH_IN_TWO_PERSON_SCENE:E25-S01" in taste
     assert not screenplay_checks.paren_action("对周小吏")
     assert screenplay_checks.paren_action("从台阶下来两级，把阿福的手一根指头一根指头掰下来，对阿福")
@@ -742,7 +742,8 @@ def test_short_cut_and_full_caps_get_one_coherent_length_instruction(env):
     (32 > 28 shots, 127 > 125 s) in one request; the writer rewrote everything and brought in new hard fails."""
     _length_state(env, shots=32, seconds=127.0, est=90.0)
     fb = w.s1_feedback(ROOT, env["runtime"], EP)
-    assert "时长：统一改法" in fb and "不能加镜" in fb and "12–16 字" in fb
+    assert "时长：统一改法" in fb and "不能加镜" in fb and "补时长靠交锋" in fb and "禁止填充字" in fb
+    assert "12–16 字" not in fb  # SHORT_CUT_ADD_TURNS_V1: never "pad short lines" again
     assert "back-and-forth" not in fb and "删整句台词" not in fb
     assert "（改法见下方「时长：统一改法」）" in fb
     assert "「阿拾：留着，我退。」" in fb and "府里的规矩我管" not in fb.split("最短的台词")[1].split("\n")[0]
