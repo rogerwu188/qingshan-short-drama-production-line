@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2846,
+  "file_count": 2849,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -513,7 +513,7 @@
     },
     {
       "path": "lines/nalu/docs/PIPELINE_RUNBOOK.md",
-      "sha256": "41ed66f2569584f567f1a21c8d704693980e8b71dd7d06c3f722f54dd419bd6b"
+      "sha256": "ffc142f6b17d446f217069a0059046d4f7faf451b0770d7156f9b79466534063"
     },
     {
       "path": "lines/nalu/docs/PORT_PARITY_REPORT.md",
@@ -797,7 +797,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "511243aa9d84de9ff2ec124e88c3b6dfa55b6c25876672b3a869bb08e7cd847d"
+      "sha256": "32fd1935c708c68e96361e284737edf608b880552a5e7fcf9c0ce6da4490ffc7"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -845,7 +845,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/final_fix_round.py",
-      "sha256": "698a4bd947adc01bab49deb5fde33db99e703e7c84b3be522353fd733364414c"
+      "sha256": "67c02eae05f9c1423ab9b6d1bcafc404de00ed75e3df8fcf978e44522566b243"
     },
     {
       "path": "lines/nalu/runtime/tools/final_qa_evidence_bundle.py",
@@ -957,7 +957,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "c7926bb9d23c9fe5150f3ccfe8b07ee990a19871e7e9c8f413f3be7a26770000"
+      "sha256": "076e3cd02b7cffd5e5b124595befb70f05d86f5525ff251e6db785bae1618d45"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -997,7 +997,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/opus_screenplay_writer.py",
-      "sha256": "e9758484c5aa52e19ddf316959afa4a6764728741c4a21a4fea6b3d6f4fbc737"
+      "sha256": "1fedec21f8dbeb6cafbf3a57387dbf58e0579690ddd24877253be2b5ca04850e"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -1121,7 +1121,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "85744502ec66930a2bc77fa9676e85e8ecff1fca20364e2531d22dab307f8d72"
+      "sha256": "273797f8b2820ae43aba3cdfbeba84cf9ecbe659e22c96497115d8ff343b691c"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -1261,7 +1261,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "a1fb1923f3aa3e2c73b615f61d45671071b058f7fe963cf61c426ad4b1dc2c46"
+      "sha256": "2f188b5af8f803c7fb6f067d52ff43be77aee0d9959faddb8f7250d77a48576c"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -5637,7 +5637,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "7103bf4569cb17886a49dae5d291511208d73aa3964ea05f23a109226131f729"
+      "sha256": "bf9e2e738f8654c35a7bea45c7d39db9dbdad17c766b3da539ff95e78016605d"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -7109,7 +7109,7 @@
     },
     {
       "path": "tools/source_video_dialogue_gate.py",
-      "sha256": "14128a732d5bca5ccff115b033609243a4b6ec0f71f74afde27e066e361d363c"
+      "sha256": "a9269dcf689501c0958b026a71620bd538bc232af0bb09087d8a8f6c54f438d4"
     },
     {
       "path": "tools/spatial_dialogue_contract.py",
@@ -8628,6 +8628,10 @@
       "sha256": "dc16ee96ab8802d7a226b2901ddf15567fb88a4562f661a8f4e5f80eeee3c2b2"
     },
     {
+      "path": "tools/tests/test_final_fix_redo_value.py",
+      "sha256": "e658a5ac09e2c8aedd1996c784d5e246f2245b6082797cd2cb3ebefb3b114f0b"
+    },
+    {
       "path": "tools/tests/test_final_fix_take_restore.py",
       "sha256": "701f6ce6090c5d28caf78f07fadb08e507220ebd663000a0c84cb396d24755b8"
     },
@@ -9898,6 +9902,10 @@
     {
       "path": "tools/tests/test_prop_alias_self_contradiction.py",
       "sha256": "7047e6987b024354e02b1de8125eb9ab6528d905be2d12198df9e5a94d49c92f"
+    },
+    {
+      "path": "tools/tests/test_prop_holder_continuity.py",
+      "sha256": "be1fcc892484aef85563a5fc271a71569b48a26de41c5faed62da67ddf19d31a"
     },
     {
       "path": "tools/tests/test_provider_price_parity.py",
@@ -11386,6 +11394,10 @@
     {
       "path": "tools/youtube_shorts_runtime_gate.py",
       "sha256": "f28a767fe184522d7a4af026a9828b6ece9d42fc5060654e98b3c72d0daa270e"
+    },
+    {
+      "path": "tools/zh_homophone.py",
+      "sha256": "a166bb3ae1a7f5d98ace44e90c2d2a97a03e3c01d6597e7d7c8ee2158e11e019"
     }
   ]
 }
