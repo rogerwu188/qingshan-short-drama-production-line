@@ -3891,7 +3891,9 @@ def s3_bootstrap_argv(ctx: Ctx, *, accept_qa: bool, rights_basis: str | None,
     return argv
 
 
-S3_MAX_ROUNDS = 6  # 2 rounds base + views, +2 for one distinctness regeneration, +2 slack
+# 3 rounds base + views + multi-view card (the card waits for the matte headshot), +3 for one matte regeneration of
+# each (IDENTITY_MATTE_V1), +2 for one distinctness regeneration, +2 slack.  A round with nothing to submit is free.
+S3_MAX_ROUNDS = 10
 S3_IMAGE_MODEL, S3_IMAGE_RESOLUTION = ACTIVE_IMAGE_MODEL, ACTIVE_IMAGE_RESOLUTION   # registry policy; submit_giggle_character_asset_plan.py reads the same
 
 
@@ -4312,6 +4314,43 @@ def s3_character_distinctness(ctx: Ctx, res: StageResult, plan_rows: list[dict[s
         return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
 
 
+def s3_identity_sheen(ctx: Ctx, res: StageResult, plan_rows: list[dict[str, Any]],
+                      locked: dict[str, Any] | None = None, *, measure: Any = None) -> dict[str, Any]:
+    """IDENTITY_MATTE_V1 (owner 2026-12-13: 「以后角色身份图不能有油腻」): every harvested, not yet locked character
+    plate / view / multi-view card of this episode is measured for skin sheen on its largest face (free, local) before
+    the identity review and lock; a glossy one is regenerated ONCE with a stronger matte correction (policy + parked
+    plate, the next round's bootstrap derives the prompt), and when the redo is still glossy the less glossy of the
+    two is kept and a finding recorded (identity_sheen.py).  Never a gate: no paid route = advisory only, a card the
+    episode's video already shows is never redrawn, any error leaves S3 as it was.  ``report["regenerate"]`` or
+    ``report["reverted"]`` = run another round."""
+    import identity_sheen as _sheen  # noqa: PLC0415
+    p = ctx.p
+    out_path = p.identity / f"{ctx.episode}_IDENTITY_SHEEN.json"
+    try:
+        if ctx_render_style(ctx) == "anime":
+            return {"status": "NOT_APPLICABLE", "reason": "render_style=anime: no photographic skin"}
+        kwargs = {"measure": measure} if measure is not None else {}
+        report = _sheen.evaluate_rows(
+            plan_rows, plates_dir=p.identity_harvest_dir, episode=ctx.episode, prompt_dir=p.prompt_dir,
+            skip_ids=set(locked or {}),
+            paid=bool(getattr(ctx, "paid_enabled", False)) and not getattr(ctx, "dry", False),
+            may_regenerate=not s3_s6_started(ctx), **kwargs)
+        if report.get("regenerate") or report.get("reverted") or report.get("findings"):
+            ctx.say("   S3 identity sheen: " + "; ".join(
+                [f"regenerating {r['row_id']} matte (severity {r['severity']})" for r in report.get("regenerate") or []]
+                + [f"{f['row_id']}: {f['finding']}" for f in report.get("findings") or []]))
+        history = (read_json(out_path, {}) or {}).get("history") or []
+        if report.get("measured") or report.get("error"):
+            history = (history + [{k: report.get(k) for k in ("evaluated_at", "status", "regenerate", "reverted",
+                                                               "findings", "advisories", "error")}])[-12:]
+            write_json(out_path, {**report, "history": history})
+            res.receipts.append(str(out_path))
+        report["report_path"] = str(out_path)
+        return report
+    except Exception as exc:  # noqa: BLE001 -- advisory step, never blocks S3
+        return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+
+
 def _identity_order_texts(episode: str) -> list[str] | None:
     """The active CHARACTER-IDENTITY-ADMISSION acceptance orders (serialised) of the line owner; None when the orders
     cannot be read (the engine then does not touch any card)."""
@@ -4643,6 +4682,11 @@ def stage_s3(ctx: Ctx) -> StageResult:
             ctx.say(f"   S3: all-reuse episode ({len(reused)} verified reused assets, 0 new generation)")
 
         if not new_rows and not unharvested:
+            # IDENTITY_MATTE_V1: plates already on disk (a resumed S3) are measured before anything is locked
+            sheen = s3_identity_sheen(ctx, res, rows, already)
+            round_rec["identity_sheen"] = {k: sheen.get(k) for k in ("status", "regenerate", "reverted", "findings")}
+            if sheen.get("regenerate") or sheen.get("reverted"):
+                continue
             if not deferred:
                 # every plate is on disk: last chance for the cross-character distinctness check
                 distinct = s3_character_distinctness(ctx, res, rows)
@@ -4796,6 +4840,11 @@ def stage_s3(ctx: Ctx) -> StageResult:
         if distinct.get("unlocked_locked"):
             already = locked_subjects(load_cross_episode_library(ctx.p.scope))
         if distinct.get("regenerate"):
+            continue
+        # IDENTITY_MATTE_V1: the plates that just landed are measured for skin sheen before the next round / the lock
+        sheen = s3_identity_sheen(ctx, res, rows, already)
+        round_rec["identity_sheen"] = {k: sheen.get(k) for k in ("status", "regenerate", "reverted", "findings")}
+        if sheen.get("regenerate") or sheen.get("reverted"):
             continue
         if not deferred:
             complete = True

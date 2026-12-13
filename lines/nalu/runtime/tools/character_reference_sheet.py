@@ -38,6 +38,7 @@ for _entry in (str(_ENGINE_ROOT), str(_ENGINE_ROOT / "tools")):
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render_style as _render_style  # noqa: E402  (per-series live_action | anime)
+import identity_sheen as _sheen  # noqa: E402  (IDENTITY_MATTE_V1: identity images are never oily)
 
 SHEET_VIEW = "MULTIVIEW_REFERENCE_SHEET"
 FIELD = "character_reference_sheet"
@@ -45,6 +46,10 @@ POLICY_ID = "MULTIVIEW_SHEET_V1"
 DEFAULT_STATE = "DEFAULT"
 MIN_FACE_COSINE = 0.45
 VOICE_ONLY_NO_PLATE = "VOICE_ONLY_NO_PLATE"
+#: IDENTITY_MATTE_V1 (owner 2026-12-13): the card's face close-up is small next to the headshot; the face and its
+#: (matte) skin come from the headshot reference, which a new character's sheet now waits for (plan_rows)
+SHEET_HEADSHOT_CLAUSE_ZH = ("如同时提供正面头像参考图，脸部五官与皮肤质感以正面头像为准（干爽哑光、无油光），"
+                            "全身参考图决定服装、发型与体型。")
 
 #: physical-trait words: the sentence that carries one becomes a must-show clause on every view
 _TRAIT = re.compile(
@@ -96,16 +101,18 @@ def sheet_prompt(entity: dict[str, Any], *, state: str | None = None, state_desc
         "不做戏剧化打光。",
         (_render_style.SHEET_REFERENCE_CLAUSE_ZH if anime else
          "【参考图】参考图是同一人物已锁定的身份照：脸型骨骼、五官、发型、肤色、体型与服装必须与参考图完全一致，同一个人；"
-         "只改变排版与朝向，不改变人物。"),
+         "只改变排版与朝向，不改变人物。" + SHEET_HEADSHOT_CLAUSE_ZH),
         "" if anime else _render_style.LIVE_SKIN_FINISH_ZH,
         # the sheet carries a face close-up view: the full positive skin description (line owner 2026-11-25)
         "" if anime else _render_style.live_skin_positive("FACE_CLOSE_UP", "zh"),
+        "" if anime else _sheen.MATTE_KEY_LIGHT_ZH,  # IDENTITY_MATTE_V1 (owner 2026-12-13)
         trait_clause(appearance),
         (f"【本图状态·必须呈现】{state_description.rstrip('。.')}。该状态在每个视图中都必须清楚可见、位置一致。"
          if state and state_description else ""),
         _render_style.IMAGE_STYLE_BLOCK_ZH if anime else "",
     ]
-    return "\n\n".join(part for part in parts if part) + "\n"
+    text = "\n\n".join(part for part in parts if part) + "\n"
+    return text if anime else _sheen.strip_gloss_wording(text)
 
 
 def sha256_file(path: Path) -> str:
@@ -174,13 +181,16 @@ def implied_mask_variants(contract: dict[str, Any] | None) -> dict[str, dict[str
 
 def plan_rows(contract: dict[str, Any], library: dict[str, Any], *, episode: str, prompt_dir: Path,
               plates_dir: Path | None, new_subject_ids: set[str],
-              render_style: str | None = None, skip_subject_ids: set[str] | None = None
+              render_style: str | None = None, skip_subject_ids: set[str] | None = None,
+              headshot_subject_ids: set[str] | None = None
               ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """(plan rows, deferred rows, skipped rows) for the sheets this episode still needs.
 
     References: the character's own harvested base + headshot plates of this episode (a new character), else
     its LOCKED full-body + headshot artifacts in the series library.  A new character's sheet is deferred until
-    its base plate is harvested; a character with neither is skipped (H3 keeps the headshot) and reported.
+    its base plate is harvested -- and, when its card has a headshot view (``headshot_subject_ids``), until that
+    headshot is harvested too (IDENTITY_MATTE_V1: the card's face comes from the sheen-checked matte headshot); a
+    character with neither is skipped (H3 keeps the headshot) and reported.
     """
     if not active(contract, episode=episode):
         return [], [], []
@@ -221,6 +231,14 @@ def plan_rows(contract: dict[str, Any], library: dict[str, Any], *, episode: str
             if base is None:
                 base = _locked_view(library_row, "FULL_BODY_STANDING")
                 head = _locked_view(library_row, "FRONT_NEUTRAL_HEADSHOT")
+            elif head is None and _locked_view(library_row, "FRONT_NEUTRAL_HEADSHOT") is not None:
+                head = _locked_view(library_row, "FRONT_NEUTRAL_HEADSHOT")
+            elif head is None and cid in new_subject_ids and cid in (headshot_subject_ids or set()):
+                # IDENTITY_MATTE_V1: a new character's card is made from its (sheen-checked, matte) headshot, not from
+                # the full-body plate alone -- it waits one round for the headshot
+                deferred.append({"id": row_id, "subject_id": cid, "view": SHEET_VIEW, "prompt_file": str(prompt_path),
+                                 "reason": "HEADSHOT_NOT_HARVESTED_YET"})
+                continue
             if base is None:
                 (deferred if cid in new_subject_ids else skipped).append({
                     "id": row_id, "subject_id": cid, "view": SHEET_VIEW, "prompt_file": str(prompt_path),
@@ -228,6 +246,7 @@ def plan_rows(contract: dict[str, Any], library: dict[str, Any], *, episode: str
                                else "NO_LOCKED_FULL_BODY_PLATE_H3_KEEPS_HEADSHOT")})
                 continue
             references = [base] + ([head] if head is not None else [])
+            prompt_path = _sheen.apply_to_prompt(prompt_dir, row_id, prompt_path)  # one matte regeneration (S3)
             rows.append({
                 "id": row_id,
                 "display_name": f"{entity.get('canonical_name') or cid}｜{SHEET_VIEW}"
