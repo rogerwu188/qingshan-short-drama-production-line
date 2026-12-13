@@ -1709,6 +1709,120 @@ def plan_paid(mapped: list[dict[str, Any]], *, budget: int, headroom: int | None
             "headroom": headroom}
 
 
+# ------------------------------------------------------------------------------- redo value (FINAL_FIX_REDO_VALUE_V1)
+#: 焚骨宴 E11 (device ...0301, 2026-12-13): 52.09 cr of final-fix redos, 4 of 5 still PERSISTS.  Measured on the
+#: line's E03-E11 final-fix records (second review vs first): of the paid redos, the share whose defect the second
+#: review no longer found.  A re-roll with one appended sentence only moves what H3 can be told to change:
+#:   * SKIN_SHEEN 1/21 -- the matte-skin sentence was already in every prompt's style line, the identity reference
+#:     sheets carry the studio forehead / nose highlight, and every take of the same face drew it again;
+#:   * a missing line by ASR (EXTRA_SPEECH "missing sentence") 0/5 -- 3 of the 5 were the line spoken and written
+#:     in same-sounding characters (按府规 -> 案服归; HOMOPHONE_LINE_MATCH_V1 now hears them), the other two a line
+#:     head lost at the cut;
+#:   * PLAN_MISMATCH 4/9 -- 4/8 on a unit's first correction, 0/1 when its S6 redo had already corrected the same
+#:     thing (E11 VU-011: third take of the same overloaded beat);
+#:   * BURNED_TEXT 4/10, COSTUME_IDENTITY 2/2, SILENT_MOUTH 1/1.
+#: SKIN_SHEEN stays bought (OWNER_KEPT, owner rule B: a clearly bad 油腻 is fixed).  Otherwise a finding of a
+#: low-yield kind, or a correction the unit's S6 redo already made (the redo sentence would repeat
+#: it), or a sentence already in the prompt is RECORDED (knowledge base, unresolved list), never a paid redo.  A unit
+#: keeps its redo for any finding that still has one; the other kinds' sentences ride along with it.
+REDO_FIX_RATE = {"SKIN_SHEEN": (1, 21), "LINE_MISSING": (0, 5), "PLAN_MISMATCH": (4, 9), "BURNED_TEXT": (4, 10),
+                 "COSTUME_IDENTITY": (2, 2), "SILENT_MOUTH": (1, 1)}
+LOW_YIELD_ENV = "NALU_FINAL_FIX_LOW_YIELD_KINDS"
+#: below this measured fix rate a paid redo is not bought (SKIN_SHEEN 5 %, LINE_MISSING 0 %)
+LOW_YIELD_MAX_RATE = 0.15
+LOW_YIELD = "LOW_FIX_RATE"
+REPEAT_CORRECTION = "REPEAT_OF_S6_CORRECTION"
+NO_PROMPT_DELTA = "NO_PROMPT_DELTA"
+#: the unit's S6 redo-revision finding codes (h3_redo_revision.findings: video Q2 / scene-chunk line QA) -> the
+#: final-fix kind whose sentence would only say the same thing again
+S6_CORRECTED = {
+    "PLAN_MISMATCH": ("beat_missing", "invented_person", "role_reversed", "face_count", "wrong_location"),
+    "LINE_MISSING": ("line_missing", "line_extra_speech", "line_incomplete"),
+    "SKIN_SHEEN": ("skin_sheen", "skin_finish_natural", "unmotivated_shiny_skin"),
+    "FACE_DRIFT": ("wrong_face",),
+    "VOICE_GENDER_MISMATCH": ("line_wrong_voice",),
+}
+#: kinds whose redo sentence changes between takes (burn retries) or carries the unit's own pins (costume): never
+#: a "no prompt delta"
+_VARYING_SENTENCE = frozenset({"BURNED_TEXT", "COSTUME_IDENTITY"})
+#: owner rule B (2026-12-11): a CLEARLY bad 油腻 (OILY_BAR_V1; mild ones are already oily_mild_accepted RECORD) is
+#: still fixed -- its one video redo is kept despite the 1/21 rate (neither LOW_FIX_RATE nor a repeat of the S6
+#: correction) until a matte-keyframe path exists; only NO_PROMPT_DELTA (a sentence already in the prompt) skips it
+OWNER_KEPT = frozenset({"SKIN_SHEEN"})
+
+
+def low_yield_kinds(env: dict[str, str] | None = None) -> frozenset[str]:
+    """The redo families not bought: measured rate < LOW_YIELD_MAX_RATE, or the operator's comma list
+    (``NALU_FINAL_FIX_LOW_YIELD_KINDS``; ``none`` buys every kind again)."""
+    raw = str((os.environ if env is None else env).get(LOW_YIELD_ENV) or "").strip()
+    if raw.lower() in ("none", "off", "0", "-"):
+        return frozenset()
+    if raw:
+        return frozenset(x.strip().upper() for x in raw.split(",") if x.strip())
+    return frozenset(k for k, (fixed, tried) in REDO_FIX_RATE.items()
+                     if tried >= 5 and fixed / tried < LOW_YIELD_MAX_RATE and k not in OWNER_KEPT)
+
+
+def redo_family(f: dict[str, Any]) -> str:
+    """The redo family of a paid finding: LINE_MISSING for a measured missing sentence, else its kind."""
+    if f.get("kind") == "EXTRA_SPEECH" and "missing sentence" in str(f.get("text") or ""):
+        return "LINE_MISSING"
+    return str(f.get("kind") or "")
+
+
+def _s6_codes(codes: Iterable[str] | None) -> set[str]:
+    return {str(c).split(":", 1)[0].strip().lower() for c in codes or [] if str(c).strip()}
+
+
+def redo_value(mapped: list[dict[str, Any]], *, prior: dict[str, Iterable[str]] | None = None,
+               prompts: dict[str, str] | None = None, env: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """In place: each PAID finding a redo is not expected to fix becomes RECORD with ``redo_skipped`` (LOW_FIX_RATE,
+    REPEAT_OF_S6_CORRECTION); then a unit whose remaining redo sentences are all already in its prompt
+    (NO_PROMPT_DELTA).  ``prior``: unit -> its S6 redo-revision finding codes; ``prompts``: unit -> the prompt text it
+    was last rendered with.  Returns the skipped rows (unit, kind, family, reason).  Pure."""
+    low = low_yield_kinds(env)
+    prior = prior or {}
+    skipped: list[dict[str, Any]] = []
+
+    def skip(f: dict[str, Any], reason: str, family: str) -> None:
+        f["class"] = RECORD
+        f["redo_skipped"] = reason
+        skipped.append({"unit_id": f.get("unit_id"), "kind": f.get("kind"), "family": family, "reason": reason,
+                        **({"owner_redo": f["owner_redo"]} if f.get("owner_redo") else {})})
+
+    for f in mapped:
+        if f.get("class") != PAID or not f.get("unit_id"):
+            continue
+        family = redo_family(f)
+        if family in low:
+            skip(f, LOW_YIELD, family)
+        elif family not in OWNER_KEPT and _s6_codes(prior.get(str(f["unit_id"]))) & set(S6_CORRECTED.get(family, ())):
+            skip(f, REPEAT_CORRECTION, family)
+    for uid, text in (prompts or {}).items():
+        rows = [f for f in mapped if f.get("class") == PAID and f.get("unit_id") == uid]
+        kinds = {f["kind"] for f in rows}
+        if not rows or kinds & _VARYING_SENTENCE or not text:
+            continue
+        sentences = [SENTENCES.get(k, "") for k in kinds]
+        if all(s and s in text for s in sentences):
+            for f in rows:
+                skip(f, NO_PROMPT_DELTA, redo_family(f))
+    return skipped
+
+
+def ride_along_kinds(skipped: Iterable[dict[str, Any]], uid: str, kinds: Iterable[str]) -> list[str]:
+    """The LOW_FIX_RATE kinds of ``uid`` whose sentence rides along with a redo the unit gets anyway (no extra
+    credits): never a repeat of the unit's S6 correction, never a sentence already in its prompt."""
+    have = set(kinds)
+    out: list[str] = []
+    for row in skipped:
+        kind = str(row.get("kind") or "")
+        if row.get("unit_id") == uid and row.get("reason") == LOW_YIELD and kind in SENTENCES and kind not in have:
+            have.add(kind)
+            out.append(kind)
+    return out
+
+
 # ---------------------------------------------------------------------------------------------- free fixes
 def free_settings(kinds: Iterable[str], environ: dict[str, str] | None = None) -> dict[str, Any]:
     """{env: {...}, kept_operator_env: [...]} for the FREE kinds: an env name the operator already set is kept."""
@@ -2122,6 +2236,11 @@ def summary(record: dict[str, Any] | None) -> dict[str, Any]:
                        if r.get("reason") == OWNER_REDO_UNFUNDED and r.get("unit_id")})
     if unfunded:
         out["owner_redo_unfunded"] = unfunded
+    not_bought = [r for r in list(paid.get("skipped") or []) + list((record.get("redo_value") or {}).get("skipped") or [])
+                  if r.get("reason") in (LOW_YIELD, REPEAT_CORRECTION, NO_PROMPT_DELTA)]
+    if not_bought:  # FINAL_FIX_REDO_VALUE_V1: recorded, not re-rolled
+        out["redo_not_bought"] = sorted({f"{str(r.get('unit_id')).rsplit('-', 1)[-1]}:{r.get('family') or r.get('kind')}"
+                                         f":{r.get('reason')}" for r in not_bought})
     burn = paid.get("burn_checks") or {}
     if burn:
         out["burn_redo"] = {uid: row.get("status") for uid, row in burn.items()}
@@ -2159,6 +2278,8 @@ def _round_note(record: dict[str, Any] | None) -> str:
         parts.append(f"redo {','.join(s['units_redone'])} ({s['planned_credits']} cr)")
     if s.get("owner_redo_unfunded"):
         parts.append("OWNER REDO UNFUNDED " + ",".join(s["owner_redo_unfunded"]))
+    if s.get("redo_not_bought"):
+        parts.append("recorded, no re-roll " + ",".join(s["redo_not_bought"]))
     if s.get("burn_redo"):
         parts.append("burn " + ",".join(f"{u.rsplit('-', 1)[-1]}={v}" for u, v in s["burn_redo"].items()))
     if s.get("burn_escalation"):

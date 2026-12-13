@@ -15952,6 +15952,40 @@ def _final_fix_wardrobe(ctx: Any, uid: str) -> tuple[list[dict[str, Any]], list[
     return list(rows.values()), list(rows)
 
 
+def final_fix_redo_value(ctx: Any, mapped: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """FINAL_FIX_REDO_VALUE_V1 (焚骨宴 E11, 2026-12-13): in place on ``mapped`` -- paid findings a re-roll is not
+    expected to fix are recorded instead (final_fix_round.redo_value: low measured fix rate, a repeat of the unit's
+    own S6 correction, a sentence already in its prompt).  Reads each unit's S6 redo revision and current prompt
+    from the video transaction.  Never raises (on error nothing is skipped)."""
+    import final_fix_round as _ffr
+    try:
+        units = {str(f.get("unit_id")) for f in mapped if f.get("class") == _ffr.PAID and f.get("unit_id")}
+        if not units:
+            return []
+        prior: dict[str, list[str]] = {}
+        prompts: dict[str, str] = {}
+        for task in (read_json(ctx.p.video_transaction, {}) or {}).get("tasks") or []:
+            uid = str(task.get("unit_id") or "")
+            if uid not in units:
+                continue
+            revision = task.get("h3_redo_revision") or (task.get("machine_contract") or {}).get("h3_redo_revision")
+            if isinstance(revision, dict) and revision.get("findings"):
+                prior[uid] = [str(c) for c in revision.get("findings") or []]
+            if task.get("prompt_file"):
+                path = Path(str(task["prompt_file"]))
+                path = path if path.is_absolute() else ENGINE / path
+                if path.is_file():
+                    prompts[uid] = path.read_text(encoding="utf-8")
+        skipped = _ffr.redo_value(mapped, prior=prior, prompts=prompts)
+        for row in skipped:
+            ctx.say(f"FINAL_FIX_REDO_NOT_BOUGHT unit={row.get('unit_id')} kind={row.get('kind')} "
+                    f"family={row.get('family')} reason={row.get('reason')} (recorded; FINAL_FIX_REDO_VALUE_V1)")
+        return skipped
+    except Exception as exc:  # noqa: BLE001 - the round plans as before
+        ctx.say(f"   final fix round: redo value check skipped ({type(exc).__name__}: {str(exc)[:120]})")
+        return []
+
+
 def final_fix_park_units(ctx: Any, selected: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Park each selected unit's clip for ONE paid redo and record its redo sentence in
     ``reports/<EP>_FINAL_FIX_REDO.json`` (the compile carries it as ``h3_final_fix``; S6 redoes the unit through
@@ -16293,7 +16327,11 @@ def s7_final_fix_round(ctx: Any, res: Any, final_audience: dict[str, Any], revie
     # one finding per defect: the checklist path and the reviewer-problem path often name the same one (E18: 15
     # problems counted as 30) -- deduped before planning and counting
     mapped = final_fix_review_findings(ctx, report_path, cand_sha, segments) or []
+    # FINAL_FIX_REDO_VALUE_V1: a paid redo is bought only where a re-roll can be expected to fix the defect
+    redo_value_skipped = final_fix_redo_value(ctx, mapped)
     base["findings"] = mapped
+    if redo_value_skipped:
+        base["redo_value"] = {"skipped": redo_value_skipped, "low_yield_kinds": sorted(_ffr.low_yield_kinds())}
     if not _ffr.triggered(review_rejected, mapped):
         rec = {**base, "status": "NOT_NEEDED", "note": "first review PASS without a confirmed must-check defect"}
         rec["unresolved"] = _ffr.unresolved(rec)
@@ -16345,6 +16383,14 @@ def s7_final_fix_round(ctx: Any, res: Any, final_audience: dict[str, Any], revie
                                                                    episode_video_resolution(ctx.episode)),
                           eligible=eligible, unit_order=[str(s.get("unit_id")) for s in segments],
                           owner_budget=_ffr.owner_redo_budget())
+    paid["skipped"] = list(paid.get("skipped") or []) + list(redo_value_skipped)
+    # a unit redone anyway carries its low-yield kinds' sentences for free (E10 VU-001: the oily face cleared in the
+    # take bought for its burned text)
+    for row in paid.get("selected") or []:
+        extra = _ffr.ride_along_kinds(redo_value_skipped, row["unit_id"], row.get("kinds") or [])
+        if extra:
+            row["kinds"] = list(row.get("kinds") or []) + extra
+            row["ride_along_kinds"] = extra
     if headroom is None:
         paid["headroom_note"] = "BUDGET_HEADROOM_UNKNOWN: no paid redo"
     for row in paid.get("skipped") or []:

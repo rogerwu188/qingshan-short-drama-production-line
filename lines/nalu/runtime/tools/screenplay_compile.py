@@ -2153,6 +2153,10 @@ def rule_talk(text: str) -> tuple[str, list[str]]:
 PERF_EN_NONE = "(none)"
 #: one-time writer feedback (S1 sends the codes back once, like RUNTIME_ESTIMATE_SHORT; never a hard stop)
 CRAFT_FEEDBACK_PREFIX = "SCRIPT_CRAFT_REVISE"
+#: PROP_HOLDER_CONTINUITY_V1 (焚骨宴 E11 销账纸): the fix the writer gets for a cross-scene prop holder jump
+PROP_HOLDER_FIX = ("这件道具上一场结束时在前一个人手里/身上，本场 @站位 却写在另一个人手里，中间没有交代。二选一："
+                   "在上一场末或本场开头（@接 / @see / 第一镜动作）写出这次交接，谁把它交给谁、怎么拿到；"
+                   "或者把本场 @站位 的 物= 改回上一场的持有人，后面的动作照这个持有人来写。")
 PERF_UNAUTHORED_SHARE = 1 / 3
 CRAFT_FIX = {
     "PERFORMANCE_UNAUTHORED": ("write an @演 block under every on-screen line: 要 (what the character wants from the "
@@ -2265,6 +2269,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                for scene in parsed.get("scenes") or []]
     continuity_codes: list[str] = []
     continuity_stats: list[dict[str, Any]] = []
+    prop_jumps: list[dict[str, str]] = []  # PROP_HOLDER_CONTINUITY_V1 (advisory, rides along with a revision)
     try:
         fold_target = float(brief.get("target_seconds") or outline.get("target_seconds")
                             or RUNTIME_DEFAULT_TARGET_SECONDS)
@@ -3092,6 +3097,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         continuity_warnings.extend(cont["warnings"])
         continuity_codes.extend(c for c in cont["codes"] if c not in continuity_codes)
         continuity_stats.append({"scene": scene["num"], **cont["stats"]})
+        prop_jumps.extend(cont.get("prop_jumps") or [])
         if cont["stats"].get("authored"):
             directing.append(f"### {sid} 连贯（CONTINUITY_V1）")
             for _sh, shot in continuity_pairs:
@@ -3500,6 +3506,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
               "rare_chars": rare_report,
               "action_share": action_rep,
               "continuity": {"scenes": continuity_stats, "codes": continuity_codes},
+              **({"prop_holder": {"jumps": prop_jumps, "fix": PROP_HOLDER_FIX}} if prop_jumps else {}),
               "craft_feedback_fix": {code.split(":")[1]: CRAFT_FIX[code.split(":")[1]] for code in craft},
               "runtime_estimate": runtime}
     return {"contract": contract, "narrative_md": narrative_md, "directing_md": directing_md, "manifest": manifest,

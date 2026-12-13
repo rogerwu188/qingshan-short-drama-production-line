@@ -1457,6 +1457,7 @@ def precheck_feedback_text(pre: dict[str, Any], ep: str, engine: Path) -> str:
                              contract=pre.get("contract"))
     if recon:
         L = [_drop_contradicting_fix(x) for x in L] + recon
+    L += prop_holder_feedback(report)
     return "\n".join(L + [""] + revision_scope_rules(ep) + [""] + delivery_rules(ep)) + "\n"
 
 
@@ -1569,6 +1570,7 @@ def s1_feedback(engine: Path, runtime: Path, ep: str) -> str:
         L = [_drop_contradicting_fix(x) for x in L] + recon
     L += rare_chars_feedback(runtime, rep)
     L += action_share_feedback(rep)
+    L += prop_holder_feedback(rep)
     return "\n".join(L + [""] + revision_scope_rules(ep) + [""] + delivery_rules(ep)) + "\n"
 
 
@@ -1604,6 +1606,33 @@ def action_share_feedback(rep: dict[str, Any]) -> list[str]:
     except Exception:  # noqa: BLE001
         pass
     return []
+
+
+#: PROP_HOLDER_CONTINUITY_V1: the section header of the ride-along prop holder notes (feedback_demands never reads
+#: the rows under it as demands: they never start, route or re-ask a round)
+PROP_HOLDER_HEAD = "道具持有人连续（顺带改，不单独开改稿轮）："
+
+
+def prop_holder_feedback(rep: dict[str, Any]) -> list[str]:
+    """PROP_HOLDER_CONTINUITY_V1 (焚骨宴 E11 销账纸, 2026-12-13): a prop a scene opens with in another person's hands
+    than the one who last held it in an earlier scene, with no hand-over written -- rides along with a revision
+    request that is being sent anyway (the first-draft self-check or an S1 round).  Never a round of its own, never
+    a gate, no extra writer credits.  Never raises."""
+    try:
+        block = (rep or {}).get("prop_holder") or {}
+        rows = [r for r in block.get("jumps") or [] if isinstance(r, dict)]
+        if not rows:
+            return []
+        fix = str(block.get("fix") or "")[:300]
+        out = ["", PROP_HOLDER_HEAD]
+        for r in rows[:8]:
+            src = f"{r.get('from')}（{r.get('from_where')}）" if r.get("from_where") else str(r.get("from"))
+            dst = f"{r.get('to')}（{r.get('to_where')}）" if r.get("to_where") else str(r.get("to"))
+            out.append(f"- PROP_HOLDER_JUMP:{r.get('scene')}:{r.get('prop')}：{r.get('from_scene') or '上一场'} 结束时在 "
+                       f"{src}，{r.get('scene')} 开场却在 {dst}，中间没写交接" + (f"（fix: {fix}）" if fix else ""))
+        return out
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def rare_chars_feedback(runtime: Path, rep: dict[str, Any]) -> list[str]:
