@@ -87,8 +87,8 @@ def enabled(runtime: Path | None) -> bool:
 #: codes GPT fixes with markup / action lines / whole-shot cuts (matched as prefixes of the bare code)
 GPT_CODES = ("SCRIPT_CRAFT_REVISE:CONTINUITY", "SCRIPT_CRAFT_REVISE:PERFORMANCE_UNAUTHORED",
              "SCRIPT_CRAFT_REVISE:RULE_TALK", "CHARACTER_ENTITY_CONTRACT_FAIL", "CONTINUITY_STATE_CONTRACT_FAIL",
-             "SCRIPT_INTEGRITY_FAIL:COMPILE", "REACTION_BEAT_UNCOVERED", "NO_TOUCH", "ACTION_LINES_THIN",
-             "VISUAL_BEATS_TOO_FEW", "VISUAL_ACTION_TOO_LOW", "SIGNATURE_BUSINESS_UNUSED", "LEDGER_", "INSERT_OVER",
+             "SCRIPT_INTEGRITY_FAIL:COMPILE", "REACTION_BEAT_UNCOVERED", "NO_TOUCH",
+             "VISUAL_ACTION_TOO_LOW", "LEDGER_", "INSERT_OVER",
              "SIZE_OVER_CAP", "SCRIPT_TOO_LONG", "STATIC_REACTION")
 #: the GPT codes that are hard S1 integrity fails (a mixed round splits only when one of these is in the GPT part)
 GPT_HARD = ("SCRIPT_CRAFT_REVISE:CONTINUITY", "CHARACTER_ENTITY_CONTRACT_FAIL", "CONTINUITY_STATE_CONTRACT_FAIL",
@@ -103,7 +103,9 @@ LENGTH_CODES = ("RUNTIME_ESTIMATE_SHORT", "SCRIPT_TOO_SHORT", "LENGTH_RECONCILE"
 SIZE_CODES = ("SIZE_OVER_CAP", "SCRIPT_TOO_LONG")
 #: rows that never decide the route (round markers, scene-merge / adaptation taste, the EN twin)
 NEUTRAL_CODES = ("SCRIPT_INTEGRITY_REVISE", "SCRIPT_PACING_REVISE", "CONVERSATION_SPLIT_ACROSS_LOCATIONS",
-                 "SCENE_SPLIT_SAME_LOCATION", "ADAPTATION_TOO_DENSE", "SCREENPLAY_EN_TRANSLATION_REQUIRED")
+                 "SCENE_SPLIT_SAME_LOCATION", "ADAPTATION_TOO_DENSE", "SCREENPLAY_EN_TRANSLATION_REQUIRED",
+                 # WRITER_FINDINGS_ADVISORY_V1 (2026-12-12): advisory since; a stale row never routes a round
+                 "ACTION_LINES_THIN", "VISUAL_BEATS_TOO_FEW", "SIGNATURE_BUSINESS_UNUSED")
 _CODE = re.compile(r"^([A-Z][A-Z0-9_]+(?::[A-Z][A-Z0-9_]+)*)")
 _WRAP = ("SCRIPT_PACING_REVISE:", "SCRIPT_INTEGRITY_REVISE:")
 
@@ -307,7 +309,7 @@ OPUS_SMALL_SYSTEM = """你是这部竖屏短剧的主笔，正在按引擎 S1 �
 
 规矩：
 1. 只改列出的问题；没点到的场、台词、动作行和标记逐字保留，不要顺手重写整场。故事、场次、人物关系和结局不变。
-2. 写台词贴着人物卡的声口和原稿里同一人物的句式；带 #揭示 / #转折 / #爽点 / #结尾 的台词保住它的戏（可以写满，不能丢掉这一拍）。
+2. 写台词贴着人物卡的声口和原稿里同一人物的句式；带 #揭示 / #转折 / #爽点 / #结尾 的台词保住它的戏（可以改得更狠，不能丢掉这一拍）；补时长、补转折靠加交锋（顶回、反问、拒绝、开价），不加填充字，也不靠只贴 # 标签。
 3. 剧本格式严格按「剧本格式规则」，保留所有标记；动作和触碰写成独立的动作行。
 4. 出场、说话、被动作指向的人物都要在 CAST_PROPS 的 cast 里登记；一句台词这一镜里只有说话人和听的人入画。
 5. 镜数、名义时长守住问题清单里的硬上限。

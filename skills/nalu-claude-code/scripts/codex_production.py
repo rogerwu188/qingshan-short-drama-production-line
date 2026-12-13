@@ -120,6 +120,14 @@ CODEX_ADAPTER = """
 - 编辑文件用 apply_patch 或 shell。**不要用 `sleep`/`ps`/`pgrep`/`while` 轮询等待**：付费阶段的最后一行是
   `NEXT: END_TURN_WAIT_FOR_TICK` 时，按合同 §6 报 `WAITING_REMOTE` 结束本轮，系统心跳会免费重跑并在需要你判断时叫醒你；
   要看进行中的工作只跑一次 `./lines/nalu/runtime/tools/paid_stage.sh --status <EP>`（合同 §0.1）。
+- **长命令不前台等**（CODEX_IDLE_WAIT_V1；焚骨宴 E10：166 次空轮询 = Codex 费用的 20%，每次轮询都重发整段上下文）：
+  预计超过约 1 分钟的命令——`opus_screenplay_writer.py write/revise`、`adaptation_planner.py ensure`、`llm_translate.py`
+  及其它长的免费引擎命令——用 `python3 $S/bg_job.py start --episode <EP> -- <原命令及参数>` 启动
+  （`paid_stage.sh` / `nalu_pipeline.py run` 照合同原有做法：看 `NEXT:` 行或后台启动后报 WAITING_REMOTE，心跳本来就会跟进）；
+  看到 `"status": "STARTED"`（或 `ALREADY_RUNNING`）和 `NEXT: END_TURN_WAIT_FOR_TICK` 就**立即**报 `WAITING_REMOTE` 结束本轮。
+  命令结束时系统心跳带着退出码和输出末尾叫醒你（进程消失或超时也会叫醒你），你按该命令原来的退出码约定继续。
+  **绝不**用空输入的 `write_stdin`、`wait` 或短 yield 反复查看还在跑的命令；万一某条命令在前台跑久了（工具回报仍在运行），
+  只做**一次**长等待（`yield_time_ms` 设到最大，例如 1800000），不要连续短轮询。
 - 审核协议 `vlm_review_protocol.py` 在代码里强制 `reviewer` 必须是 `claude-code-nalu-vlm`、`review_method` 必须是
   `CLAUDE_VLM_STRUCTURED_REVIEW`：这是本线「机器审核者」的协议常量，照填；每条审核答案的 observation 末尾加「（执行者：Codex）」以便溯源。
 - 记订单时 `--recorded-by codex`（不要写 claude-code）。
@@ -1110,7 +1118,8 @@ def revise_message(base: str, episode: str) -> str:
     if writer_model_for(episode) == OPUS_WRITER_MODEL:
         opus = (f"本集编剧是 {OPUS_WRITER_MODEL}（writer_model）：**先**跑一次 "
                 f"`$P lines/nalu/runtime/tools/opus_screenplay_writer.py revise --episode {episode}`（把 S1 结果交给 Opus 改这一轮；"
-                "每一轮改稿都先交给 Opus，每集最多 3 轮；命令被超时打断就原样再跑，它会接上同一个后台写手、不会重复付费）。"
+                "每一轮改稿都先交给 Opus，每集最多 3 轮；约 5–15 分钟，用 `python3 $S/bg_job.py start --episode <EP> -- <这条命令>` 启动后报 WAITING_REMOTE 结束本轮，"
+                "心跳带结果叫醒你；被打断或退出码 11 就原样再交给 bg_job 跑，它会接上同一个后台写手、不会重复付费）。"
                 "退出码 0 = Opus 已改好文件，你只做编译、答英文请求、重跑 S1，**不要再自己改戏或改节奏**；"
                 "退出码 10 = 由你自己按下面改稿：**只改 S1 结果点名的那几场**（定向补丁，其余场次一字不动），"
                 "不要为这一轮重读整份合同或重写整部剧本。")
@@ -1162,8 +1171,9 @@ def planner_section(episode: str) -> str:
     if not planner_on(episode):
         return ""
     return f"""## 系列级改编大纲（ADAPTATION_PLANNER，线主 2026-12-03；优先于「起始章节取 next_chapter」）
-本剧不再逐章改编：先跑 `$P lines/nalu/runtime/tools/adaptation_planner.py ensure --episode {episode}`（前台跑；约 5–15 分钟；
-被超时打断或退出码 11 就原样再跑——它接上同一个后台规划，绝不重复付费）。
+本剧不再逐章改编：先跑 `$P lines/nalu/runtime/tools/adaptation_planner.py ensure --episode {episode}`（约 5–15 分钟：用
+`python3 $S/bg_job.py start --episode {episode} -- <这条命令>` 启动后报 WAITING_REMOTE 结束本轮，心跳带结果叫醒你；
+退出码 11 就原样再交给 bg_job 跑——它接上同一个后台规划，绝不重复付费）。
 - 退出码 0：把 `$P lines/nalu/runtime/tools/adaptation_planner.py entry --episode {episode}` 的输出**原样**贴进派单
   `briefs/{episode}_DISPATCH.md`（一节「本集改编大纲」）；本集的原著素材就是条目里的 `source.chapters`，不写「只用第 N 章」。
 - 退出码 3 / 10：照旧按 `script_pacing_check.py coverage` 的 `next_chapter` 派单；退出码 4：原著已用完，按 SERIES_DONE 处理。
@@ -1189,7 +1199,8 @@ def writer_section(episode: str) -> str:
 本系列的四个编剧文件（SERIES_CARD.yaml、{episode}_OUTLINE.md、{episode}_SCREENPLAY.md、{episode}_CAST_PROPS.yaml）由 Opus 写手写，你负责其余一切。顺序：
 {step1}
 {step2}
-   约 5–15 分钟，前台跑；被超时打断就原样再跑一次——它接上同一个后台写手，绝不重复付费；仍在跑时退出码 11，再跑即可，不用 sleep/ps）。
+   约 5–15 分钟：用 `python3 $S/bg_job.py start --episode {episode} -- <这条命令>` 启动后报 WAITING_REMOTE 结束本轮，心跳带结果叫醒你；
+   被打断或退出码 11 就原样再交给 bg_job 跑——它接上同一个后台写手，绝不重复付费；不用 sleep/ps/轮询）。
 3. 退出码 0：四个文件已写好。**不要重写、不要润色剧情和台词**；按 `{episode}_CAST_PROPS.yaml` 的 cast/locations 写生产简报
    `briefs/{episode}_PRODUCTION_BRIEF.json`（characters/locations 与它一致），跑 §2.0 第 4 步，再跑 `screenplay_compile.py {episode}`、答完英文请求、跑 S1。
    编译报错（退出码 2）只做最小的机械修复（ID 拼写、标记格式、缺的道具声明），不改戏。
@@ -2154,6 +2165,19 @@ def direct_run_mechanical_step(ep: str, session: dict[str, Any]) -> dict[str, An
 
 
 # ------------------------------------------------------------------------------- review sub-thread (item 3)
+def background_job_step(ep: str, session: dict[str, Any]) -> dict[str, Any] | None:
+    """Follow a long command the producer started with bg_job.py and then ended its turn on (CODEX_IDLE_WAIT_V1,
+    焚骨宴 E10: 166 empty polls = 20 % of Codex while foreground commands ran).  RUNNING (stay quiet), RESUME
+    (``message``: exit code + output tail, also when the runner died or overran), or None.  Never raises."""
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    try:
+        import bg_job  # noqa: PLC0415  (same folder)
+        return bg_job.background_job_step(ep, session)
+    except Exception:  # noqa: BLE001 -- a broken helper must not stop the tick; the old WAITING_REMOTE path runs
+        return None
+
+
 def review_subthread_step(ep: str, session: dict[str, Any]) -> dict[str, Any] | None:
     """Follow the producer's review sub-thread (review_subthread.py): RUNNING (stay quiet), RERUN_STARTED (all PASS:
     the tick re-runs the stage), RESUME (message for the producer), or None (none for this producer turn)."""
@@ -2390,6 +2414,12 @@ SLIM_AFTER_STAGES = ("PASS", "SKIPPED_ALREADY_PASS")
 SLIM_BEGIN, SLIM_END = "\n## 2.0 ", "\n## 3. "
 
 
+#: CODEX_IDLE_WAIT_V1: one empty ``write_stdin`` may wait up to 30 min (Codex default 5 min) -- the safety net when a
+#: long command still runs in the foreground: one long blocking wait instead of a string of short polls.  An older
+#: codex without the key ignores it.
+BACKGROUND_WAIT_MAX_MS = 1_800_000
+
+
 def tool_output_tokens() -> int:
     try:
         return max(0, int(os.environ.get(TOOL_OUTPUT_TOKENS_ENV) or DEFAULT_TOOL_OUTPUT_TOKENS))
@@ -2399,7 +2429,7 @@ def tool_output_tokens() -> int:
 
 def context_config_args() -> list[str]:
     """``codex exec`` config for the producer thread: no AGENTS.md auto-load, capped tool outputs in history."""
-    args = ["-c", "project_doc_max_bytes=0"]
+    args = ["-c", "project_doc_max_bytes=0", "-c", f"background_terminal_max_timeout={BACKGROUND_WAIT_MAX_MS}"]
     cap = tool_output_tokens()
     if cap:
         args += ["-c", f"tool_output_token_limit={cap}"]
@@ -3259,8 +3289,20 @@ def tick(system: bool = False) -> dict[str, Any]:
         if opus_writer_running(ep):  # the Opus screenplay writer is still working (a detached worker): stay quiet
             res["reason"] = "REMOTE_WAIT_OPUS_WRITER"
             return res
-        sub = review_subthread_step(ep, session)
-        if sub is not None:   # the producer handed this stop's image reviews to a sub-thread (review_subthread.py)
+        bg = background_job_step(ep, session)   # a long command the producer handed to bg_job.py (CODEX_IDLE_WAIT_V1)
+        sub = review_subthread_step(ep, session) if bg is None else None
+        if bg is not None:
+            res["background_job"] = {k: v for k, v in bg.items() if k != "message"}
+            if bg["action"] == "RUNNING":
+                res["reason"] = "REMOTE_WAIT_BACKGROUND_JOB"
+                return res
+            note_no_record_streak(ep, False)
+            out = resume(ep, bg["message"])
+            did.append(f"resume_after_background_job:{bg.get('exit_code')}:{out.get('status')}")
+            if out.get("status") == "STARTED":
+                return res
+            reason = f"RESUME_FAILED:{out.get('reason') or out.get('status')}"
+        elif sub is not None:   # the producer handed this stop's image reviews to a sub-thread (review_subthread.py)
             res["review_subthread"] = {k: v for k, v in sub.items() if k != "message"}
             if sub["action"] == "RUNNING":
                 res["reason"] = "REMOTE_WAIT_REVIEW_SUBTHREAD"

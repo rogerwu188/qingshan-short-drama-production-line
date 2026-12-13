@@ -29,9 +29,9 @@ Checks (codes; tiers):
 * GRADUATED -- advisory for the first :data:`ADVISORY_EPISODES` episodes of a series (counted in the series
   ledger), then taste failures in the SHORT_DRAMA_PACING_V1 revision loop (bounded rounds, then admitted -- never
   stalls the line): ``LEDGER_THIN``, ``LEDGER_PAYOFF_UNRESOLVED``, ``LEDGER_SHOT_UNKNOWN``,
-  ``SIGNATURE_CARD_MISSING``, ``SIGNATURE_BUSINESS_UNUSED``, ``SIGNATURE_BUSINESS_OVERUSED``;
+  ``SIGNATURE_CARD_MISSING``, ``SIGNATURE_BUSINESS_OVERUSED``;
 * TASTE (from the first BILI_V1 episode; cost control): ``INSERT_OVER``, ``INSERT_WITHOUT_LEDGER_PROP``;
-* ADVISORY (warnings only): ``NO_IRONY``, ``KNOWLEDGE_UNKNOWN_SCENE``, ``TURN_TALKED``, ``NO_TIME_PLACE``,
+* ADVISORY (warnings only): ``SIGNATURE_BUSINESS_UNUSED`` (2026-12-12), ``NO_IRONY``, ``KNOWLEDGE_UNKNOWN_SCENE``, ``TURN_TALKED``, ``NO_TIME_PLACE``,
   ``MIRROR_UNRESOLVED``, ``MIRROR_SETUP_DIFFERS``, ``OBJECT_FIRST_NONE``, ``OBJECT_FIRST_FACE_SHOWN``.
 
 Series ledger: ``<runtime>/sources/<series>/LEDGER.json`` (``<runtime>/series/LEDGER.json`` when the series has no
@@ -83,11 +83,14 @@ H3_CREDITS_PER_SECOND = 1.09
 INSERT_ALTERNATIVE_EN = "foreground hands / object in sharp focus, the face soft behind"
 
 GRADUATED_CODES = frozenset({"LEDGER_THIN", "LEDGER_PAYOFF_UNRESOLVED", "LEDGER_SHOT_UNKNOWN",
-                             "SIGNATURE_CARD_MISSING", "SIGNATURE_BUSINESS_UNUSED", "SIGNATURE_BUSINESS_OVERUSED"})
+                             "SIGNATURE_CARD_MISSING", "SIGNATURE_BUSINESS_OVERUSED"})
 TASTE_CODES = frozenset({"INSERT_OVER", "INSERT_WITHOUT_LEDGER_PROP"})
 ADVISORY_CODES = frozenset({"NO_IRONY", "KNOWLEDGE_UNKNOWN_SCENE", "TURN_TALKED", "NO_TIME_PLACE",
                             "MIRROR_UNRESOLVED", "MIRROR_SETUP_DIFFERS", "OBJECT_FIRST_NONE",
-                            "OBJECT_FIRST_FACE_SHOWN"})
+                            "OBJECT_FIRST_FACE_SHOWN",
+                            # WRITER_FINDINGS_ADVISORY_V1 (焚骨宴 E10 2026-12-12): a revise round made GPT force the
+                            # tic into scenes it did not fit; the business is used where the scene wants it
+                            "SIGNATURE_BUSINESS_UNUSED"})
 
 FIXES = {
     "LEDGER_THIN": "write the episode's ledger: >= 2 SETUP and >= 2 PAYOFF rows (id, kind, thread, shot_id), >= 1 "
@@ -100,8 +103,8 @@ FIXES = {
                            "anchor fragment of the line / action text",
     "SIGNATURE_CARD_MISSING": "write the series card once (series_card / SERIES_CARD.yaml): per main character one "
                               "signature_business (a recurring tic: rubs the back of the neck) and one signature_prop",
-    "SIGNATURE_BUSINESS_UNUSED": "let each main character do their signature business 1-3 times this episode, with "
-                                 "the same meaning each time (in the action text, or prompt_spec.signature_business)",
+    "SIGNATURE_BUSINESS_UNUSED": "advisory: use a character's signature business only where the scene motivates it "
+                                 "(same meaning each time); never force it into a scene it does not fit",
     "SIGNATURE_BUSINESS_OVERUSED": "use the signature business at most 3 times per episode -- it is a tell, not a tic "
                                    "on every line",
     "INSERT_OVER": "at most 3 dedicated insert units per episode (each costs a ~4 s unit); for the rest use a unit "

@@ -115,7 +115,7 @@ class ChecksTest(unittest.TestCase):
             {"kind": "action", "text": "白桃把玉佩扔给战雷。", "subject": "CHAR-BAITAODIJI",
              "named": ["CHAR-BAITAODIJI", "CHAR-ZHANLEI"]}]
         taste, advisory, _ = spk.detail_checks(thin)
-        self.assertIn("ACTION_LINES_THIN:E25-S01:2/12", taste)
+        self.assertIn("ACTION_LINES_THIN:E25-S01:2/12", advisory)  # advisory since 2026-12-12
         self.assertIn("NO_TOUCH_IN_TWO_PERSON_SCENE:E25-S01", taste)
         self.assertIn("PROP_UNDECLARED:玉佩", advisory)
         self.assertIn("PROP_UNUSED:PROP-ZHANLEI-SPEAR", advisory)
