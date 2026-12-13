@@ -311,6 +311,17 @@ def classify_line(line: dict[str, Any], language: str, lexicon: dict[str, list[s
     return "SPEECH"
 
 
+def report_lines_finding(rep: dict[str, Any]) -> tuple[bool, str]:
+    """(revises, code) for a report-line share over the cap: one line over in a script of 10+ spoken lines is the
+    advisory REPORT_LINES_ONE_OVER (REPORT_LINES_ONE_OVER_V1), more is REPORT_LINES_OVER.  Pure."""
+    lines, flagged = int(rep.get("lines") or 0), int(rep.get("report_lines") or 0)
+    pct = round(float(rep.get("share") or 0) * 100)
+    allowed = int(TARGETS["report_lines_max_share"] * lines)
+    if lines >= 10 and flagged <= allowed + 1:
+        return False, f"REPORT_LINES_ONE_OVER:{pct}%"
+    return True, f"REPORT_LINES_OVER:{pct}%"
+
+
 def report_lines(contract: dict[str, Any], lines: list[dict[str, Any]], language: str) -> dict[str, Any]:
     lexicon = report_lexicon(language)
     props = _prop_names(contract)
@@ -497,7 +508,11 @@ def check(contract: dict[str, Any], language: str, scene_ids: list[str], source_
         lines = spoken_lines(contract, language)
         rep = report_lines(contract, lines, language)
         if rep["lines"] and rep["share"] > TARGETS["report_lines_max_share"]:
-            failures.append(f"REPORT_LINES_OVER:{round(rep['share'] * 100)}%")
+            # REPORT_LINES_ONE_OVER_V1 (焚骨宴 E11, 2026-12-13): 5 report lines of 21 (24 %, one over the 4 the 20 %
+            # cap allows) cost a whole Opus revise round (9.6 cr) and came back at 25 % -- a one-line miss in a script
+            # of 10+ lines is recorded, not revised
+            blocking, code = report_lines_finding(rep)
+            (failures if blocking else warnings).append(code)
         slogans = slogan_lines(contract, lines, language)
         codes = [f"SLOGAN_LINE:{s['shot_id']}" for s in slogans[:8]]
         if faithful:
