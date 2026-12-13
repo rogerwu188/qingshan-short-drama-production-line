@@ -735,6 +735,102 @@ def fix_hands(ctx: "Ctx", props: dict[str, dict[str, str]], keep: set[str], sid:
                 warnings.append(f"PROP_HANDS_FULL:{sid}:{ctx.name(holder)}")
 
 
+# =========================================================================== PROP_HOLDER_CONTINUITY_V1
+#: 焚骨宴 E11 (2026-12-13): S02 ends with 销账纸 folded into 刘嬷嬷's sleeve; S03's @站位 puts it back in 阿拾's cuff
+#: and the scene has it slide out of her sleeve.  Each scene's @站位 resets every prop, so PROP_HANDOVER_V1 (shot to
+#: shot inside one scene) never saw it: four writer rounds and S1 passed it, Codex patched it at S5 and the patch
+#: overloaded one unit (E11 VU-008 PLAN_MISMATCH P0, a paid redo that did not fix it).  An episode-wide ledger keeps
+#: every prop's last holder; a scene that opens with it in another person's hands, with nothing in the scene's own
+#: opening (@接 bridge / @see) passing it over, is a PROP_HOLDER_JUMP.  Free and advisory: the jump rides along with
+#: a revision request that is being sent anyway (opus_screenplay_writer.prop_holder_feedback) -- never a craft code,
+#: never a revision round of its own, never a gate.
+LEDGER_KEY = "prop_ledger"
+#: a "person.spot" place where the person CARRIES the prop (阿拾.袖口, 刘嬷嬷.袖内, 秋雁.腰间); furniture or the set near
+#: the person (主母.案上, 阿拾.膝前青砖) and something resting on a lying body (沈砚.额 -- the cloth on a fever patient's
+#: brow, E02) are places, not possession
+CARRY_SPOT = re.compile(r"手|袖|怀|腰|腕|襟|背上|肩|指|掌|兜|囊|髻|发间|胸|臂弯|衣")
+
+
+def scene_opening_text(scene: dict[str, Any]) -> str:
+    """The words a scene opens with: its @接 bridge and every @see field (stakes, relations, setting, business)."""
+    see = scene.get("see") or {}
+    parts = [_clean(scene.get("bridge"))]
+    for key, value in see.items():
+        if isinstance(value, dict):
+            parts += [f"{k}={_clean(v)}" for k, v in value.items()]
+        else:
+            parts.append(_clean(value))
+    return "；".join(p for p in parts if p)
+
+
+def prop_words(ctx: "Ctx", pid: str) -> list[str]:
+    """What the screenplay may call the prop: name, aliases, head noun (two characters or more)."""
+    row = ctx.row(pid)
+    words = [_clean(row.get("name"))] + [_clean(a) for a in row.get("aliases") or []]
+    words.append(head_noun(_clean(row.get("name"))))
+    return [w for w in dict.fromkeys(words) if w and len(w) >= 2]
+
+
+def _handed_over(text: str, words: list[str], giver: str) -> bool:
+    """Whether ``text`` passes the prop over: a transfer verb in a clause naming the prop, or the giver named with a
+    giving verb next to it (刘嬷嬷把纸还给她 / 她从嬷嬷手里拿回了凭记)."""
+    for clause in re.split(r"[。；;！!？?\n|]", text):
+        if not any(w in clause for w in words) and not (giver and giver in clause):
+            continue
+        if TRANSFER.search(clause) or re.search(r"还给|还回|退还|拿回|要回|夺回|讨回|捡回|收回|藏回|偷回|放回.{0,6}手",
+                                                 clause):
+            return True
+    return False
+
+
+def prop_holder_jumps(ctx: "Ctx", props: dict[str, dict[str, str]], scene: dict[str, Any], num: Any
+                      ) -> list[dict[str, str]]:
+    """The props this scene's @站位 hands to a person other than the one who last held them in an earlier scene, with
+    nothing in the scene's opening passing them over.  Pure apart from reading ``ctx.carry[LEDGER_KEY]``."""
+    ledger = ctx.carry.get(LEDGER_KEY) or {}
+    opening = scene_opening_text(scene)
+    out: list[dict[str, str]] = []
+    for pid, new in props.items():
+        old = ledger.get(pid) or {}
+        giver, taker = possessor(ctx, old), possessor(ctx, new)
+        if not giver or not taker or giver == taker:
+            continue
+        words = prop_words(ctx, pid)
+        if _handed_over(opening, words, ctx.name(giver)):
+            continue
+        out.append({"scene": str(num), "prop": _clean(ctx.row(pid).get("name")) or pid, "prop_id": pid,
+                    "from": ctx.name(giver), "from_scene": str(old.get("scene") or ""),
+                    "from_where": _spot(old), "to": ctx.name(taker), "to_where": _spot(new)})
+    return out
+
+
+def possessor(ctx: "Ctx", state: dict[str, str]) -> str:
+    """The person a prop is on: its holder, or the person a 「阿拾.袖口」 / 「刘嬷嬷.腰间」 place belongs to ('' for a
+    place in the set -- 案上, 柜底, 洗衣篮)."""
+    if state.get("holder"):
+        return state["holder"]
+    place = _clean(state.get("place"))
+    if not place:
+        return ""
+    who, _sep, spot = (re.split(r"([.．·的])", place, maxsplit=1) + ["", ""])[:3]
+    if not spot or not CARRY_SPOT.search(spot):  # 主母.案上: on her desk, not on her person
+        return ""
+    return ctx.resolve(who) if who else ""
+
+
+def _spot(state: dict[str, str]) -> str:
+    return _clean(state.get("hand") or state.get("place") or "")
+
+
+def remember_prop_states(ctx: "Ctx", props: dict[str, dict[str, str]], num: Any) -> None:
+    """The episode-wide ledger after a scene: each prop's last holder (or place).  A prop this scene never placed
+    keeps its earlier row -- unlike ``carry["props"]``, which only lives one scene."""
+    ledger = ctx.carry.setdefault(LEDGER_KEY, {})
+    for pid, state in props.items():
+        if state.get("holder") or state.get("place"):
+            ledger[pid] = {**{k: state.get(k) or "" for k in ("holder", "hand", "place")}, "scene": str(num)}
+
+
 # =========================================================================== the per-scene walk (after the loop)
 class Ctx:
     """What the walk needs from the compiler: name resolution, English twins, prop rows."""
@@ -918,6 +1014,10 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             warnings.append(f"BLOCKING_PROP_UNDECLARED:{num}:{row['name']}")
             continue
         props[pid] = _place_state(ctx, row, num)
+    # PROP_HOLDER_CONTINUITY_V1: the @站位 resets every prop -- a prop whose last holder in an earlier scene is not
+    # its holder now, with nothing in this scene's opening giving it over, is a jump (advisory, never a code)
+    jumps = prop_holder_jumps(ctx, props, scene, num)
+    warnings.extend(f"PROP_HOLDER_JUMP:{j['scene']}:{j['prop']}:{j['from']}>{j['to']}" for j in jumps)
     # PROP_HANDOVER_V1: what a person still held at the end of the previous scene stays in that hand when this
     # scene's @站位 does not place it (L02 S03: 陆惊野 「剑在右手」 lost his sword -- only the fan was in 物=)
     said: dict[str, str] = {}  # what the scene's own words say each person has (raw @站位 where + @see business)
@@ -1364,6 +1464,7 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             warnings.append(f"EXCHANGE_NO_LISTENER_REACTION:{rows[0]['shot']['shot_id']}")
             codes.append("EXCHANGE_NO_LISTENER_REACTION")
     ctx.carry["props"] = {pid: dict(state) for pid, state in props.items() if state.get("holder")}
+    remember_prop_states(ctx, props, num)
     lines = sum(1 for sh, _ in pairs if sh["kind"] == "dialogue")
     if stats["flow_missing"] and stats["flow_missing"] > len(pairs) * FLOW_MISSING_SHARE:
         codes.append("FLOW_MISSING")
@@ -1379,7 +1480,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
     if scene_index > 0 and not bridge:
         codes.append("SCENE_BRIDGE_MISSING")
     stats["lines"] = lines
-    return {"warnings": warnings, "codes": list(dict.fromkeys(codes)), "stats": stats}
+    # PROP_HOLDER_CONTINUITY_V1: advisory rows, never codes (codes become a craft revision)
+    return {"warnings": warnings, "codes": list(dict.fromkeys(codes)), "stats": stats, "prop_jumps": jumps}
 
 
 def _where_now(people: dict[str, dict[str, str]], cid: str, changing: set[str]) -> str:

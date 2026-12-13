@@ -197,12 +197,28 @@ def speech_precision(expected: str, actual: str, language: str = "zh") -> dict:
     missing = []
     sentences = [x for x in _SENTENCES.split(str(expected or "")) if _tokens(x, language)]
     if len(sentences) > 1:
-        for sentence in sentences:
-            if recall(sentence, actual, language) < SENTENCE_RECALL_MIN:
+        heard_like = _sound_recalls(sentences, actual) if language == "zh" else [0.0] * len(sentences)
+        for sentence, by_sound in zip(sentences, heard_like):
+            # HOMOPHONE_LINE_MATCH_V1: a sentence the ASR wrote in same-sounding characters (按府规 -> 案服归) was
+            # spoken; only a sentence missing in both counts is missing
+            if recall(sentence, actual, language) < SENTENCE_RECALL_MIN and by_sound < SENTENCE_RECALL_MIN:
                 missing.append(sentence.strip())
     out.update(extra=extra, extra_count=len(extra), tolerance=limit, missing_sentences=missing,
                verdict="EXTRA_SPEECH" if len(extra) > limit else "LINE_INCOMPLETE" if missing else "CLEAN")
     return out
+
+
+def _sound_recalls(sentences: list[str], actual: str) -> list[float]:
+    """Each planned sentence's recall in one same-sound alignment against the transcript (tools/zh_homophone);
+    zeros when the helper is unavailable (the strict count stays)."""
+    try:
+        try:
+            from tools import zh_homophone as _zh  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover - flat sys.path
+            import zh_homophone as _zh  # type: ignore  # noqa: PLC0415
+        return _zh.sentence_recalls(sentences, actual)
+    except Exception:  # noqa: BLE001 - a measurement helper never breaks the gate
+        return [0.0] * len(sentences)
 
 
 def transcription_prompt(expected: str, language: str = "zh") -> str:

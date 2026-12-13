@@ -1284,6 +1284,23 @@ MiniMax-H3 sometimes burns the spoken line into the clip as a caption (centred, 
   OWNER_REDO_UNFUNDED.  The prompt half (a stronger skin-texture sentence in the H3 prompt) was A/B tested on three
   real oily units with the same inputs and gave no clear reduction: not shipped.  The bullets below remain the path
   of a clearly bad unit.
+* **Buy only the redos a re-roll can fix (FINAL_FIX_REDO_VALUE_V1, 焚骨宴 E11 on …0301, 2026-12-13)**: E11's final-fix
+  round spent 52.09 cr on five redos and four still PERSISTED.  Measured on the line's E03-E11 records (second review
+  vs first): SKIN_SHEEN 1/21 fixed, a measured missing line 0/5, PLAN_MISMATCH 4/9 (0/1 when the unit's S6 redo had
+  already corrected the same family), BURNED_TEXT 4/10, COSTUME_IDENTITY 2/2, SILENT_MOUTH 1/1.  ``redo_value``
+  records instead of buying: a family below 15 % (``LOW_FIX_RATE``: SKIN_SHEEN, LINE_MISSING;
+  ``NALU_FINAL_FIX_LOW_YIELD_KINDS`` overrides, ``none`` restores), a repeat of the unit's own S6 correction
+  (``REPEAT_OF_S6_CORRECTION``, from ``h3_redo_revision.findings``) and a sentence already in the prompt
+  (``NO_PROMPT_DELTA``).  A unit redone for another kind carries the low-yield sentences for free (E10 VU-001's oily
+  face cleared in the take bought for its burned text).  On E10 + E11 the rule keeps 47.73 of 111.76 cr and both
+  fixed units.  HOMOPHONE_LINE_MATCH_V1 (``tools/zh_homophone.py``): a zh line the ASR wrote in same-sounding
+  characters (按府规 -> 案服归, 残签 -> 蚕蚕) is spoken -- S6 scene-chunk line QA and S7 ``speech_precision`` both
+  hear it (E11 VU-007 bought an S6 redo and a final-fix redo for that line).
+* **Cross-scene prop holder (PROP_HOLDER_CONTINUITY_V1, 焚骨宴 E11, 2026-12-13)**: each scene's @站位 resets every
+  prop, so 销账纸 (S02 end: 刘嬷嬷's sleeve) reappeared in 阿拾's cuff in S03 past four writer rounds and S1.  The
+  compile keeps an episode-wide ledger (``continuity_plan.prop_holder_jumps``; carried spots 袖/怀/腰/手…, not a desk or
+  a patient's brow) and reports ``prop_holder.jumps``; the writer gets them with a revision request that is sent anyway
+  (``opus_screenplay_writer.prop_holder_feedback``) -- never a craft code, never a round of its own, never a gate.
 * **Plastic faces H3 rendered itself, deformed burned text, planned silent shots (焚骨宴 E03 on …0301, 2026-12-05)**:
   a reviewer / Gemini 「塑料感 / 蜡质 / 过度锐化 / 油亮」 face is the same 「油腻」 class (final_fix_round v10
   ``owner_redo`` OILY_FACE; the S6 skin-sheen measurement of a unit counts once someone confirmed 「油腻」 in the cut),

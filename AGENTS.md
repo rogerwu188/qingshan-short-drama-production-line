@@ -294,5 +294,9 @@ OCR 不确定、字在帧间时有时无、或是 #446 标出的生僻字；容�
 H3 自己拍出的塑料感/蜡质/过度锐化的脸同属「油腻」，评审看到的烧字形变/乱码按错烧处理（2026-12-05 焚骨宴 E03；S7 测得容差内的单元，评审说的形变/乱码是短语切换，只记录不重做）：这类单元
 （`owner_redo`）先于其他重做排期，另有预留 `NALU_FINAL_FIX_OWNER_REDO_CREDITS`=60（本轮合计上限 45+60）；钱仍不够时记
 `OWNER_REDO_UNFUNDED`（进 REDO_BACKLOG），同样不能按默认条款当作已处理。
+终审修复只买修得好的重做（FINAL_FIX_REDO_VALUE_V1，2026-12-13 焚骨宴 E11：52 积分 5 个重做 4 个没修好）：本线 E03–E11 实测，油腻重做 1/21 修好、
+ASR 测出的缺句 0/5，这两类在终审修复轮**只记录、不付费重做**（未解决清单、状态 note「recorded, no re-roll」）；单元 S6 已经按同一类问题改过提示词再重做过的（如 beat_missing 后又 PLAN_MISMATCH），
+或重做句已经在提示词里的，也只记录。同一单元因别的问题（烧字、计划不符、服装）照样重做时，油腻/缺句的句子免费跟着带上。`NALU_FINAL_FIX_LOW_YIELD_KINDS=none` 恢复旧做法。
+ASR 把台词写成同音字（「按府规」→「案服归」）不算缺句（HOMOPHONE_LINE_MATCH_V1，S6 台词 QA 与 S7 终审测量同用）。
 要恢复旧的等待，在运行时 `qingshan.json` 设 `project.owner_review_required: true`。
 （音色一致性失败自 2026-10-22 起按 §4.9 重做后默认接受并记录，不再停线。）

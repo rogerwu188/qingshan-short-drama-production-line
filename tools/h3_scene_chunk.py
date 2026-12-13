@@ -1839,6 +1839,17 @@ def _lcs(a: str, b: str) -> int:
     return prev[-1]
 
 
+def _sound_lcs(a: str, b: str) -> int:
+    try:
+        try:
+            from tools import zh_homophone as _zh  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover - flat sys.path
+            import zh_homophone as _zh  # type: ignore  # noqa: PLC0415
+        return _zh.sound_lcs(a, b)
+    except Exception:  # noqa: BLE001 - the strict count stays
+        return 0
+
+
 def split_asr_by_lines(words: list[dict[str, Any]], lines: list[dict[str, Any]]) -> list[str]:
     """Assign every ASR word (``{text|word, start, end}``) to the planned line whose window holds its midpoint
     (else the nearest window); returns the heard text per line."""
@@ -1865,6 +1876,10 @@ def line_precision_recall(expected: str, heard: str, language: str = "zh") -> di
     exp = _norm(_to_simplified(expected) if language == "zh" else expected)
     got = _norm(_to_simplified(heard) if language == "zh" else heard)
     common = _lcs(exp, got)
+    if language == "zh" and common < min(len(exp), len(got)):
+        # HOMOPHONE_LINE_MATCH_V1 (焚骨宴 E11 VU-007: 「按府规」 heard 「案服归」 -> LINE_MISSING, a paid S6 redo of a
+        # delivered line): a same-sounding character is the planned one misheard, never a missing / extra word
+        common = max(common, _sound_lcs(exp, got))
     return {"recall": round(common / len(exp), 3) if exp else 1.0,
             "precision": round(common / len(got), 3) if got else (1.0 if not exp else 0.0)}
 
