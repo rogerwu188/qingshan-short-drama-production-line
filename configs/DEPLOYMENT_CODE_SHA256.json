@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2852,
+  "file_count": 2854,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -685,7 +685,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/action_beats.py",
-      "sha256": "0a7a9107cb0611e992f72a0bc3e1418028bab69b3e3497713d250f6851a53294"
+      "sha256": "3945ce83d140b6c006af1bbbd6b3c116a56f62529be44afe77cd079f913d03d9"
     },
     {
       "path": "lines/nalu/runtime/tools/action_kinds.py",
@@ -797,7 +797,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "32fd1935c708c68e96361e284737edf608b880552a5e7fcf9c0ce6da4490ffc7"
+      "sha256": "959349b01fb1dbe1e30662ee21a29a235a6eb047ee5e8c9ef6a8d036f8529c94"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -1125,7 +1125,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "273797f8b2820ae43aba3cdfbeba84cf9ecbe659e22c96497115d8ff343b691c"
+      "sha256": "27852b5755d163adcb51a31b2cf870e3e99f2568e722216f3acca5598fd12361"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -5641,7 +5641,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "bf9e2e738f8654c35a7bea45c7d39db9dbdad17c766b3da539ff95e78016605d"
+      "sha256": "3b2d18574c46603233c060d89f0c266a1fe89366e00322269dc29a9e65878e32"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -8340,6 +8340,10 @@
       "sha256": "6df5df43d6c7ed196fcdafffa1046511b009a3fba6f05186e35c2105eadc06f3"
     },
     {
+      "path": "tools/tests/test_e12_s5_lamplight_where_props.py",
+      "sha256": "a7f78a554c80be64f73ae50666a23c6a08010f12992d895c70b7479c24649959"
+    },
+    {
       "path": "tools/tests/test_e20_audio_prompt_compiler.py",
       "sha256": "04fccebcd919895c65b7e572c10b73568f6f06e03776eecda79d95e1a18cb378"
     },
@@ -9670,6 +9674,10 @@
     {
       "path": "tools/tests/test_noncontact_sound.py",
       "sha256": "3ed87eb8880d5e36245ea121aab0d59316ca046e8d803254171d90615bab6cf6"
+    },
+    {
+      "path": "tools/tests/test_object_move_not_camera.py",
+      "sha256": "03f7323810bac0bda7f3649cd63b4a539717f9025a06fea4de6838303c3f42cf"
     },
     {
       "path": "tools/tests/test_offscreen_speaker_object_insert.py",

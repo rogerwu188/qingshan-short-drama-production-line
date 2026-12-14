@@ -1199,14 +1199,14 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: 
                         and prev.get("speaker") == participants[0] and need <= frames(prev, cast):
                     # the speaker of the line just above does it (Mac line L01 E01 S03: 瘦面魔修 tugs the sleeve right
                     # after his own line; it went onto 酒肆魔修's next line and became that speaker's business)
-                    prev["actions"].append(it)
+                    prev["actions"].append({**it, "after_line": True})
                     prev["tags"] = list(dict.fromkeys(prev["tags"] + (it.get("tags") or [])))
                     continue
                 if nxt is not None and need <= frames({**nxt, "actions": pending + [it]}, cast):
                     pending.append(it)  # the next line frames both: the action leads into it
                     continue
                 if prev is not None and not pending and prev["kind"] == "dialogue" and need <= frames(prev, cast):
-                    prev["actions"].append(it)  # the line just spoken already frames both
+                    prev["actions"].append({**it, "after_line": True})  # the line just spoken already frames both
                     prev["tags"] = list(dict.fromkeys(prev["tags"] + (it.get("tags") or [])))
                     continue
                 # nobody adjacent frames actor + target: a short action shot of its own, before the next line
@@ -1219,7 +1219,7 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: 
                 continue
             if (prev is not None and not pending and prev["kind"] == "dialogue" and it["subject"]
                     and it["subject"] == prev.get("speaker") and (nxt is None or nxt["speaker"] != it["subject"])):
-                prev["actions"].append(it)
+                prev["actions"].append({**it, "after_line": True})
                 prev["tags"] = list(dict.fromkeys(prev["tags"] + (it.get("tags") or [])))
                 continue
             pending.append(it)
@@ -2840,6 +2840,10 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 "interaction_mode": "CONTACT" if touch_partner else "NONE",
                 "action_kind": "NON_COMBAT",
                 "primary_action": primary,
+                # ACTION_AFTER_LINE_V1 (焚骨宴 E12-S02-04, 2026-12-14): every action of this line was written AFTER it
+                # (「陈七把洗衣篮横着推上板车」 under his 「我推车」); the renderer plays it after the line, never before
+                **({"after_line": True} if speaking and sh["actions"]
+                   and all(a.get("after_line") for a in sh["actions"]) else {}),
                 "start_state": entry,
                 "completion_state": completion,
                 "physical_causality": (f"{_label(initiator)}的动作直接作用于{_label(touch_partner)}，对方随之反应"
