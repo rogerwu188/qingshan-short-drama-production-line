@@ -119,7 +119,8 @@ def _fold(ch: str) -> str:
 
 
 def _norm_en(word: str) -> str:
-    return re.sub(r"[^0-9a-z]+", "", str(word).lower().replace("'", "").replace("’", ""))
+    # accents folded first (es 2026-12-14: "pasó" == ASR "paso")
+    return re.sub(r"[^0-9a-z]+", "", _lang.fold_accents(str(word).lower()).replace("'", "").replace("’", ""))
 
 
 def _body(text: str) -> str:

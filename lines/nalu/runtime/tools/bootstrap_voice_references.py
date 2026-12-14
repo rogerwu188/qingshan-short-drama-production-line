@@ -83,10 +83,11 @@ SYLLABLES_PER_SECOND = 4.2
 WORDS_PER_SECOND = 2.7
 EN_FLOOR_WORDS = 8
 EN_CEILING_WORDS = 27
-LANGUAGE_LOCALES = {"zh": "zh-CN", "en": "en-US", "ja": "ja-JP", "ko": "ko-KR"}
+LANGUAGE_LOCALES = {"zh": "zh-CN", "en": "en-US", "ja": "ja-JP", "ko": "ko-KR", "es": "es-ES"}
 #: Japanese / Korean reads count characters / syllables at the lang_profile rate (6.0 / 5.0 per second) with a
-#: 3-10 s window of 18-60 / 15-50 units
-CJK_EXTRA_LANGUAGES = ("ja", "ko")
+#: 3-10 s window of 18-60 / 15-50 units; Spanish (2026-12-14) counts words (accented letters inside the word) at
+#: 2.9 per second with a 9-29 word window.  The name is historical: these are the lang_profile-routed languages.
+CJK_EXTRA_LANGUAGES = ("ja", "ko", "es")
 ENGLISH_WORD = re.compile(r"[A-Za-z0-9]+(?:['\u2019][A-Za-z0-9]+)*")
 AUDIO_UNIT_PRICE_CREDITS = 2
 
@@ -110,7 +111,7 @@ def atomic_json(path: Path, payload: Any) -> None:
 
 
 def spoken_length(value: str, language: str = "zh") -> int:
-    """zh: Han/alnum characters; en: words; ja: kana/kanji characters; ko: Hangul syllables."""
+    """zh: Han/alnum characters; en: words; ja: kana/kanji characters; ko: Hangul syllables; es: Spanish words."""
     if language == "en":
         return len(ENGLISH_WORD.findall(value))
     if language in CJK_EXTRA_LANGUAGES:
@@ -143,7 +144,7 @@ def extract_dialogue(contract: dict[str, Any], language: str = "zh") -> list[dic
             if not line:
                 continue
             speaker, separator, spoken = line.partition("：")
-            if not separator and language in ("en", "ja", "ko"):
+            if not separator and language in ("en", "ja", "ko", "es"):
                 speaker, separator, spoken = line.partition(":")
             if not separator:
                 raise ValueError(f"{shot.get('shot_id')} dialogue is not speaker：text: {line}")
@@ -626,7 +627,7 @@ def main() -> int:
     parser.add_argument("--speed", type=float, default=1.0)
     parser.add_argument("--floor-chars", type=int, help="Minimum spoken length of sample_text (fix for R-8); default 12 chars (zh) / 8 words (en)")
     parser.add_argument("--ceiling-chars", type=int, help="default 42 chars (zh) / 27 words (en)")
-    parser.add_argument("--language", choices=("zh", "en", "ja", "ko"), default="zh",
+    parser.add_argument("--language", choices=("zh", "en", "ja", "ko", "es"), default="zh",
                         help="dialogue language resolved by nalu_pipeline (default zh)")
     parser.add_argument("--probe-speaker-contract", action="store_true")
     parser.add_argument("--dry-run", action="store_true", default=True, help="Always on. This tool has no submit path.")

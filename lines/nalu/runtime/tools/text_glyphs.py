@@ -29,7 +29,8 @@ ENGINE = Path(__file__).resolve().parents[4]
 BUNDLED_CJK = ENGINE / "assets" / "fonts" / "poster" / "NotoSansSC-Bold-GB2312.ttf"
 
 LANGUAGE_ENV = {"zh": ("QINGSHAN_CJK_FONT", "NALU_CJK_FONT"), "en": ("QINGSHAN_LATIN_FONT", "NALU_LATIN_FONT"),
-                "ja": ("QINGSHAN_JA_FONT", "NALU_JA_FONT"), "ko": ("QINGSHAN_KO_FONT", "NALU_KO_FONT")}
+                "ja": ("QINGSHAN_JA_FONT", "NALU_JA_FONT"), "ko": ("QINGSHAN_KO_FONT", "NALU_KO_FONT"),
+                "es": ("QINGSHAN_LATIN_FONT", "NALU_LATIN_FONT")}
 #: full-coverage faces (Latin + Han + kana + Hangul) first, then CJK faces with narrower coverage
 HOST_CJK = (
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",

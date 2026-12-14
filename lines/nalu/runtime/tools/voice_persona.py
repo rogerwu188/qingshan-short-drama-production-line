@@ -304,6 +304,8 @@ def rank_voices(persona_tags: set[str], catalog: Iterable[dict[str, Any]], *, ge
         rl = str(row.get("language") or "").lower()[:2]
         if lang and rl and rl != lang:
             continue
+        if lang in ("ja", "ko", "es") and rl != lang:
+            continue  # a language the free catalog does not carry: never an untagged (zh / en) catalog voice
         s = score_voice(persona_tags, row, age=age, persona_hint=persona_hint)
         out.append({"voice_id": str(row["voice_id"]), "voice_name": _clean(row.get("voice_name") or row.get("name")),
                     "gender": g, "age": row.get("age"), "style": row.get("style"), **s, "_i": index})

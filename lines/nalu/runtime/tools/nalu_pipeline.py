@@ -995,13 +995,15 @@ def project_scope_check(
 
 
 #: spoken-dialogue languages the production path supports ("zh" is the historical default); ja / ko since
-#: 2026-11-18 (lang_profile.py holds every per-language value; tools/tests pins the two tuples equal)
-DIALOGUE_LANGUAGES = ("zh", "en", "ja", "ko")
-DIALOGUE_LANGUAGE_LOCALES = {"zh": "zh-CN", "en": "en-US", "ja": "ja-JP", "ko": "ko-KR"}
+#: 2026-11-18, es (Spain / neutral Castilian) since 2026-12-14 (lang_profile.py holds every per-language value;
+#: tools/tests pins the two tuples equal)
+DIALOGUE_LANGUAGES = ("zh", "en", "ja", "ko", "es")
+DIALOGUE_LANGUAGE_LOCALES = {"zh": "zh-CN", "en": "en-US", "ja": "ja-JP", "ko": "ko-KR", "es": "es-ES"}
 
 
 def _dialogue_language_code(value: Any) -> str | None:
-    """"zh" / "zh-CN" / "zh-Hans" -> "zh"; "en-US" -> "en"; "ja-JP" -> "ja"; "ko-KR" -> "ko"; else None.
+    """"zh" / "zh-CN" / "zh-Hans" -> "zh"; "en-US" -> "en"; "ja-JP" -> "ja"; "ko-KR" -> "ko"; "es-ES" -> "es";
+    else None.
     Before 2026-11-18 only zh / en were known, so a ja / ko declaration was silently produced as Chinese."""
     text = str(value or "").strip().lower().replace("_", "-")
     for code in DIALOGUE_LANGUAGES:
@@ -1216,7 +1218,7 @@ class Ctx:
 
     @property
     def language(self) -> str:
-        """The episode's dialogue language ("zh" | "en" | "ja" | "ko"), resolved once per run by
+        """The episode's dialogue language ("zh" | "en" | "ja" | "ko" | "es"), resolved once per run by
         resolve_dialogue_language.  Not cached until the generation contract exists (S1 writes it)."""
         if self._language is None:
             contract = read_json(self.p.contract, None) if self.p.contract.is_file() else None
@@ -5241,7 +5243,7 @@ def _voice_over_asr(wav: Path, text: str, language: str) -> dict[str, Any]:
     import source_video_dialogue_gate as _svdg  # noqa: PLC0415 - engine tools/ is on sys.path
     from faster_whisper import WhisperModel  # type: ignore  # noqa: PLC0415
     model = WhisperModel(_whisper_model_name(language), device="cpu", compute_type="int8")
-    joiner = " " if language == "en" else _lang.profile(language).joiner
+    joiner = " " if _lang.is_word_language(language) else _lang.profile(language).joiner
 
     def _pass(prompt: str | None) -> tuple[str, float]:
         segments, _ = model.transcribe(str(wav), language=language, vad_filter=True, beam_size=5,
@@ -18926,8 +18928,9 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
                                 # release segment, cached incrementally by media sha (F2: large-v3 whole-file
                                 # took 2 h on this 8 GB machine)
                                 "--readback-asr-json", p.readback_asr, "--readback-model", s7_asr_model(),
-                                # ja / ko read back in their own language (zh / en keep the historical call)
-                                *(["--language", ctx_language(ctx)] if ctx_language(ctx) in ("ja", "ko") else [])]
+                                # ja / ko / es read back in their own language (zh / en keep the historical call)
+                                *(["--language", ctx_language(ctx)] if ctx_language(ctx) in _lang.PROFILE_LANGUAGES
+                                  else [])]
     if chain_windows_ok:
         # line windows rebuilt on the finished candidate by the post-level chain (unit-bounded, Roger 2026-10-30):
         # the pre-levelling windows sat on pre-trim offsets (E12: 13 wholly outside their unit)

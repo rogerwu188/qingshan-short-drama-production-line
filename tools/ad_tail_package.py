@@ -36,12 +36,18 @@ except ModuleNotFoundError:
         MediaToolBlocked, require_ffmpeg, require_ffprobe, resolve_cjk_font, resolve_latin_font,
     )
 
-LANGUAGES = ("zh", "en")
+LANGUAGES = ("zh", "en", "es")
+#: Spanish (2026-12-14): a word language like English (Latin badge font, words counted against
+#: spoken_words_max_en); the badge reads the slot's text_es, else "Anuncio"
+LATIN_LANGUAGES = ("en", "es")
+ES_LABEL_DEFAULT = "Anuncio"
 
 
 def label_text(slot: dict[str, Any], language: str = "zh") -> str:
-    """The badge text for the episode's dialogue language (slot label text_en / text_zh)."""
+    """The badge text for the episode's dialogue language (slot label text_en / text_es / text_zh)."""
     label = slot["label"]
+    if language == "es":
+        return str(label.get("text_es") or ES_LABEL_DEFAULT)
     return str(label.get("text_en") or label["text_zh"]) if language == "en" else str(label["text_zh"])
 
 
@@ -131,7 +137,7 @@ def _transcribe(input_path: Path, language: str) -> str:
     from faster_whisper import WhisperModel  # type: ignore
     model = WhisperModel("small", device="cpu", compute_type="int8")
     segments, _ = model.transcribe(str(input_path), language=language, beam_size=5, vad_filter=True)
-    joiner = " " if language == "en" else ""
+    joiner = " " if language in LATIN_LANGUAGES else ""
     return joiner.join(seg.text.strip() for seg in segments).strip()
 
 
@@ -148,8 +154,8 @@ def check_spoken_content(input_path: Path, slot: dict[str, Any], cta_text: str |
         return {"status": "FAIL", "failures": [f"ASR_UNAVAILABLE:{type(exc).__name__}:{exc}"],
                 "spoken_chars": None, "transcript": None, "cta_spoken": None, "language": language}
     result: dict[str, Any] = {"language": language}
-    if language == "en":
-        spoken_words = _count_words(transcript)
+    if language in LATIN_LANGUAGES:
+        spoken_words = _count_words(transcript) if language == "en" else len(_ES_WORD_RE.findall(transcript or ""))
         cap = int(slot.get("spoken_words_max_en", 12))
         if spoken_words > cap:
             failures.append(f"SPOKEN_WORDS_OVER_CAP:{spoken_words}>{cap}")
@@ -180,6 +186,8 @@ def _count_cjk_chars(text: str) -> int:
 
 
 _WORD_RE = re.compile(r"[A-Za-z0-9]+(?:['’][A-Za-z]+)?")
+#: Spanish words: accented letters inside the word ("también" is one word)
+_ES_WORD_RE = re.compile(r"[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff0-9]+")
 
 
 def _count_words(text: str) -> int:
@@ -220,7 +228,7 @@ def _render_badge_png(text: str, out_path: Path, language: str = "zh") -> Path:
     guaranteed on every deployment (confirmed absent on at least one dev
     machine this session) — `overlay` has no such dependency."""
     from PIL import Image, ImageDraw, ImageFont
-    font_path, _ = resolve_latin_font() if language == "en" else resolve_cjk_font()
+    font_path, _ = resolve_latin_font() if language in LATIN_LANGUAGES else resolve_cjk_font()
     try:  # glyph coverage (SD-BUG-1): a badge the font cannot draw switches font; nothing covers -> no text
         import sys as _sys
         _tools = Path(__file__).resolve().parents[1] / "lines" / "nalu" / "runtime" / "tools"

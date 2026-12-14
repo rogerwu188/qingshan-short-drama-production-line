@@ -749,6 +749,23 @@ def _dialogue_seconds(dialogue: str, language: str) -> float:
 #: 92.6 s cut was estimated at 114.5 s and RUNTIME_ESTIMATE_SHORT never reached the writer.
 CUT_EN_WORDS_PER_SECOND = 3.1
 CUT_EN_LINE_PAD_SECONDS = 0.25
+#: Spanish lines in the cut (2026-12-14, no measured episode yet): the English fit scaled by the lang_profile word
+#: rates (es 2.9 / en 2.7 words/s): 3.1 * 2.9 / 2.7 ~= 3.3 words/s, the same per-unit pad
+CUT_ES_WORDS_PER_SECOND = 3.3
+
+
+def _spanish(language: Any) -> bool:
+    lang = _clean(language).lower()
+    return lang == "es" or lang.startswith("es-") or lang.startswith("es_")
+
+
+def _es_words(text: str) -> int:
+    """Spanish words incl. accented letters ("también" is one word, not "tambi" + "n")."""
+    try:
+        import lang_profile as _lp  # noqa: PLC0415 -- same directory
+        return _lp.speech_units(text, "es")
+    except Exception:  # noqa: BLE001
+        return len(re.findall(r"[A-Za-z\u00c0-\u00ff0-9]+(?:['\u2019][A-Za-z\u00c0-\u00ff0-9]+)*", text))
 
 
 def _cut_dialogue_seconds(dialogue: str, language: str) -> float:
@@ -759,6 +776,10 @@ def _cut_dialogue_seconds(dialogue: str, language: str) -> float:
         import nalu_prompt_rules as _npr  # noqa: PLC0415 -- same directory
         spoken = _npr.spoken_dialogue_text(dialogue)
         cjk = re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", spoken)
+        if _spanish(language) and not cjk:
+            words = _es_words(spoken)
+            if words:
+                return round(words / CUT_ES_WORDS_PER_SECOND + CUT_EN_LINE_PAD_SECONDS, 2)
         if not cjk and re.search(r"[A-Za-z]", spoken):
             words = _npr._spoken_words(spoken)  # noqa: SLF001 -- the shared English word count
             if words:
@@ -788,6 +809,9 @@ def line_fit_seconds(line: str, language: str) -> float:
     if language == "en":
         words = len(re.findall(r"[A-Za-z0-9]+(?:['\u2019][A-Za-z0-9]+)*", spoken))
         speech = words / CUT_EN_WORDS_PER_SECOND + CUT_EN_LINE_PAD_SECONDS if words else 0.0
+    elif language == "es":
+        words = _es_words(spoken)
+        speech = words / CUT_ES_WORDS_PER_SECOND + CUT_EN_LINE_PAD_SECONDS if words else 0.0
     else:
         try:
             import lang_profile as _lp  # noqa: PLC0415 -- same directory
@@ -1901,8 +1925,10 @@ def runtime_short_fix(brief: dict[str, Any] | None) -> str:
 
 
 def _english(language: Any) -> bool:
+    """English -- or Spanish (2026-12-14): the Western short-drama rules (15 s opening, beat gaps, the stressed word
+    in the English Delivery) are language-of-market rules, and a Spanish line is played to the same market."""
     lang = _clean(language).lower()
-    return lang == "en" or lang.startswith("en-") or lang.startswith("en_")
+    return lang == "en" or lang.startswith("en-") or lang.startswith("en_") or _spanish(lang)
 
 
 def stress_delivery_en(delivery_en: str, word: str) -> str:
@@ -3271,10 +3297,14 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     if not shots_out:
         errors.append("SCREENPLAY_NO_SHOTS")
     if language.lower()[:2] != "zh":  # a non-zh series speaks its own language (speaker names may stay Chinese)
+        # a Latin-script line (en / es) carries no CJK script at all: Hangul / kana from a Korean / Japanese source
+        # novel is a leak as much as Han (2026-12-14, a Korean novel dramatised in Spanish)
+        leak = (r"[㐀-鿿\u3040-\u30ff\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]"
+                if language.lower()[:2] in ("en", "es") else r"[㐀-鿿]")
         for s in shots_out:
             line = str((s.get("prompt_spec") or {}).get("dialogue") or "")
             head = re.match(r"^[^:：]{1,24}[:：]", line)
-            if re.search(r"[㐀-鿿]", line[head.end():] if head else line):
+            if re.search(leak, line[head.end():] if head else line):
                 errors.append(f"DIALOGUE_NOT_IN_SERIES_LANGUAGE:{s['shot_id']}:{language}")
     hook = outline.get("hook") if isinstance(outline.get("hook"), dict) else {}
     end_hook = outline.get("end_hook") if isinstance(outline.get("end_hook"), dict) else {}

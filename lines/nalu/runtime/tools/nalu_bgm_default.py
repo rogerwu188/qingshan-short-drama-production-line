@@ -440,6 +440,8 @@ def detect_family(contract: dict[str, Any], brief: Any = None, *, extra_text: st
         return "suspense_dark", f"GENRE_KEYWORD:{hit}"
     if language.startswith("en"):
         return "western_en", "DIALOGUE_LANGUAGE:en"
+    if language.startswith("es"):  # a Spanish series plays to a Western audience: the western cinematic palette
+        return "western_en", "DIALOGUE_LANGUAGE:es"
     return "modern_urban", f"DIALOGUE_LANGUAGE:{language or 'unknown'}"
 
 

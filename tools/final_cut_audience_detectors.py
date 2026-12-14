@@ -455,7 +455,12 @@ def normalise_subtitle_text(text: str, language: str = "zh") -> str:
     """Punctuation/whitespace-free, lower-cased, simplified-script text for character-level comparison.
 
     Japanese / Korean (2026-11-18): never traditional -> simplified (it would rewrite Japanese kanji);
-    Japanese katakana is folded to hiragana so a script choice of the ASR is not a mismatch."""
+    Japanese katakana is folded to hiragana so a script choice of the ASR is not a mismatch.  Spanish
+    (2026-12-14): accents / tildes folded (ASR and writer disagree on "esta" / "está"), ¿ ¡ dropped."""
+    if language == "es":
+        value = unicodedata.normalize("NFKD", str(text or ""))
+        value = "".join(ch for ch in value if not unicodedata.combining(ch))
+        return re.sub(r"[\W_]+", "", value).lower()
     if language in ("ja", "ko"):
         value = _SUBTITLE_NORMALISE.sub("", str(text or "")).lower()
         if language == "ja":
@@ -593,7 +598,7 @@ def cue_similarity(expected: str, heard: str, language: str = "zh") -> float:
     if not heard:
         return 0.0
     score = _seq_similarity(expected, heard)
-    if language in ("ja", "ko"):  # pinyin homophones are a Chinese rescue only
+    if language in ("ja", "ko", "es"):  # pinyin homophones are a Chinese rescue only
         return round(score, 3)
     pe, ph = _pinyin(expected), _pinyin(heard)
     if pe and ph:
@@ -913,7 +918,7 @@ def evaluate_from_measurements(m: dict[str, Any], options: dict[str, Any] | None
             m.get("subtitle_cues"), m.get("readback_segments"),
             similarity=opts["subtitle_match_similarity"], window_s=opts["subtitle_match_window_s"],
             min_agreement=opts["subtitle_agreement_min"], outside_max_s=opts["outside_cue_speech_max_s"],
-            **({"language": m["language"]} if m.get("language") in ("ja", "ko") else {})),
+            **({"language": m["language"]} if m.get("language") in ("ja", "ko", "es") else {})),
         "loudness": decide_loudness(m.get("integrated_lufs"), m.get("true_peak_dbtp"), segments,
                                     release_lufs=opts["release_lufs"], tolerance=opts["release_lufs_tolerance"],
                                     release_tp=opts["release_tp"], window_range=opts["window_lufs_range"],
@@ -1155,8 +1160,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="cache for the whole-mix ASR read-back (subtitle_asr_agreement); reused when its media_sha256 "
                              "matches --media, written after a fresh transcription")
     parser.add_argument("--readback-model", default=DEFAULTS["readback_asr_model"])
-    parser.add_argument("--language", choices=("zh", "ja", "ko"), default="zh",
-                        help="dialogue language of the subtitle read-back (ja / ko since 2026-11-18; default zh as before)")
+    parser.add_argument("--language", choices=("zh", "ja", "ko", "es"), default="zh",
+                        help="dialogue language of the subtitle read-back (ja / ko since 2026-11-18, es since "
+                             "2026-12-14; default zh as before)")
     parser.add_argument("--no-readback", action="store_true",
                         help="skip the read-back transcription (subtitle_asr_agreement reports UNVERIFIED)")
     args = parser.parse_args(argv)

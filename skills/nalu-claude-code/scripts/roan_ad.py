@@ -1703,7 +1703,7 @@ def last_card(cp: Any, job: dict[str, Any], ep: str, work: Path, media: dict[str
         engine, runtime = cp.roots()
         asm = roan_job._assembly(engine, ep)
         language = str(job.get("language") or "zh")
-        lang = "en" if not language.lower().startswith(("zh", "ja", "ko")) else language.lower()[:2]
+        lang = "en" if not language.lower().startswith(("zh", "ja", "ko", "es")) else language.lower()[:2]
         title = str(job.get("display_title") or job.get("title") or "")
         subtitle = ""
         for name in (f"{ep}_endcard_3s_9x16.json", f"{ep}_endcard_3s_16x9.json"):
@@ -1714,7 +1714,7 @@ def last_card(cp: Any, job: dict[str, Any], ep: str, work: Path, media: dict[str
         if not subtitle:
             import nalu_opening_title as opening  # noqa: PLC0415
             _s, subtitle = opening.title_lines(opening.load_brief(Path(runtime), ep), ep, lang)
-        tagline = {"zh": "全剧完", "ja": "完", "ko": "완결"}.get(lang, "THE END")
+        tagline = {"zh": "全剧完", "ja": "完", "ko": "완결", "es": "FIN"}.get(lang, "THE END")
         png = work / f"{ep}_endcard_last.png"
         report: dict[str, Any] = {}
         make_endcard.render_png(title, subtitle, lang, make_endcard.resolve_font(lang), png,

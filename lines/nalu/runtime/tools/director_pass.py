@@ -528,9 +528,10 @@ def music_passages(contract: dict[str, Any]) -> dict[str, Any]:
 
 
 def english(contract: Any) -> bool:
-    """True when the contract's spoken lines are English (``dialogue_language`` en / en-US ...)."""
+    """True when the contract's spoken lines are English (``dialogue_language`` en / en-US ...) or another Western
+    word language (es / es-ES, 2026-12-14): the Western short-drama reaction grammar applies to both."""
     lang = _clean((contract or {}).get("dialogue_language") if isinstance(contract, dict) else "").lower()
-    return lang == "en" or lang.startswith("en-") or lang.startswith("en_")
+    return any(lang == code or lang.startswith(code + "-") or lang.startswith(code + "_") for code in ("en", "es"))
 
 
 def reaction_share_range(contract: Any) -> tuple[float, float]:

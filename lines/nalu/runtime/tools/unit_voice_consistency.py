@@ -61,6 +61,9 @@ def _norm(text: str, language: str = "zh") -> str:
     if language in ("ja", "ko"):  # kana (folded to hiragana) + kanji / Hangul; never t2s
         import lang_profile as _lang  # noqa: PLC0415 - runtime tools dir is on sys.path
         return _lang.normalise(text, language)
+    if language == "es":  # accents folded, ¿ ¡ and spaces dropped (lang_profile)
+        import lang_profile as _lang  # noqa: PLC0415 - runtime tools dir is on sys.path
+        return _lang.normalise(text, language).replace(" ", "")
     if language == "en":  # a contraction compares as its expansion
         import lang_profile as _lang  # noqa: PLC0415 - runtime tools dir is on sys.path
         return re.sub(r"[\W_]+", "", _lang.expand_en_contractions(str(text or "").lower()))
@@ -79,7 +82,7 @@ def expected_lines(expected_dialogue: list[dict[str, Any]], name_to_id: dict[str
     for row in expected_dialogue:
         raw = str(row.get("spoken_text") or "")
         name, sep, words = raw.partition("：")
-        if not sep and language in ("en", "ja", "ko"):
+        if not sep and language in ("en", "ja", "ko", "es"):
             name, sep, words = raw.partition(":")
         if not sep:
             continue

@@ -650,6 +650,20 @@ def _cap(text: str, n: int) -> str:
     return text if len(text) <= n else text[:n] + "\n…（截断）"
 
 
+#: SPANISH_DIALOGUE_V1 (2026-12-14): what the writer needs to write a Spanish line (a source novel in another language,
+#: e.g. Korean, is adapted, never translated sentence by sentence).  Languages without a note keep the dispatch as is.
+DIALOGUE_LANGUAGE_WRITER_NOTES = {
+    "es": ("- **西语剧**（dialogue_language: es）：台词与旁白直接写自然的西班牙语口语（西班牙 / 中性卡斯蒂利亚语：用 tú / "
+           "vosotros，不用拉美专用词、不用地方俚语），问句和感叹句用成对的 ¿…? ¡…!，重音符号写全（á é í ó ú ü ñ）；"
+           "所有人物都是成年人。原著若是韩文或其他语言：只取情节、人物关系和情绪，按戏重写成西语台词，不逐句翻译原文，"
+           "台词里不出现韩文、中文或英文词（人名除外）。人名照简报 characters 里定的拉丁字母写法；说话人分隔用全角「：」"
+           "（半角 `:` 也认）。一句说出来约 3.5 秒 ≈ 9–11 个词（约每秒 2.9 个词），单句上限约 11 个词，长了拆成两句。"
+           "第 7b 条英文剧手艺同样适用：`重=` 标这句西语台词里原样出现的那个词。只有台词（和旁白）写西语；"
+           "动作行、`@演`、`声=`、场景和人物描述照常用中文写（引擎把中文译成英文给视频模型，不含汉字的描述会被当成"
+           "英文原样送进视频提示词，西语描述会被念出来）。"),
+}
+
+
 def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tuple[str, dict[str, Any]]:
     engine, runtime = Path(engine), Path(runtime)
     scripts = scripts_dir(engine)
@@ -688,6 +702,9 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
     out += [length_clause(target),
             f"- dialogue_language: {lang}；craft_profile: BILI_V1；writer_format: SCREENPLAY_V1。",
             "- 角色和地点：已登记的人物、道具、地点逐字沿用原 ID 和设定，只追加新的（年龄例外：按「人物屏幕年龄」，所有人物成年）。"]
+    note = DIALOGUE_LANGUAGE_WRITER_NOTES.get(str(lang).strip().lower()[:2])
+    if note:  # only languages with a note (zh / en / ja / ko dispatches unchanged)
+        out.append(note)
     if files and plan_section:
         out.append("- 原著：" + (f"《{work}》" if work else "") + (f" 作者 {author}" if author else "")
                    + "；本集按下面的「本集改编大纲」取材，大纲指定的原著章节原文附在后面（素材，不必逐段照搬）；"

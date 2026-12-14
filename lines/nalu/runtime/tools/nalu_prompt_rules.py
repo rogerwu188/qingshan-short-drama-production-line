@@ -110,8 +110,9 @@ def min_dialogue_seconds(text: str, cps: float | None, language: str = "zh") -> 
     import math
     if language == "en":
         raw = _spoken_words(text) / float(cps or DEFAULT_EN_WPS) + DLG_LEAD_S + DLG_TAIL_S
-    elif language in ("ja", "ko"):
-        # Japanese characters / Korean syllables at ``cps`` units/s (default: lang_profile rate 6.0 / 5.0)
+    elif language in ("ja", "ko", "es"):
+        # Japanese characters / Korean syllables / Spanish words (accented letters counted in the word) at ``cps``
+        # units/s (default: lang_profile rate 6.0 / 5.0 / 2.9)
         import lang_profile as _lang  # noqa: PLC0415 - runtime tools dir is on sys.path
         raw = (_lang.speech_units(text, language) / float(cps or _lang.profile(language).rate)
                + DLG_LEAD_S + DLG_TAIL_S)
@@ -155,10 +156,11 @@ def spoken_dialogue_text(dialogue: Any) -> str:
 
 
 def dialogue_timing_language(spoken: Any, declared: Any = None) -> str | None:
-    """"ko" / "ja" when the spoken line is Korean / Japanese, else None (the caller's zh / en path).
+    """"ko" / "ja" when the spoken line is Korean / Japanese, "es" for a Spanish contract's line, else None (the
+    caller's zh / en path).
 
-    The script decides first (a Hangul / kana line is Korean / Japanese whatever the contract says); a ja / ko
-    contract also times its script-less lines (a kanji-only Japanese line) in its own language."""
+    The script decides first (a Hangul / kana line is Korean / Japanese whatever the contract says); a ja / ko / es
+    contract also times its script-less lines (a kanji-only Japanese line, any Spanish line) in its own language."""
     import lang_profile as _lang  # noqa: PLC0415 - runtime tools dir is on sys.path
     text = str(spoken or "")
     if _KO_SCRIPT_RE.search(text):
@@ -166,7 +168,7 @@ def dialogue_timing_language(spoken: Any, declared: Any = None) -> str | None:
     if _JA_SCRIPT_RE.search(text):
         return "ja"
     code = _lang.language_code(declared)
-    return code if code in ("ja", "ko") else None
+    return code if code in ("ja", "ko", "es") else None
 
 
 def dialogue_rate(delivery: Any) -> float | None:

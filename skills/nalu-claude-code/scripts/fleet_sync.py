@@ -272,7 +272,7 @@ def cover_tick(cp: Any, token: str, *, now: float | None = None) -> str | None:
     return result
 
 
-DIALOGUE_LANGUAGES = ("zh", "en", "ja", "ko")
+DIALOGUE_LANGUAGES = ("zh", "en", "ja", "ko", "es")
 
 
 def dialogue_language(runtime: Path) -> str | None:

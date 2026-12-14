@@ -53,11 +53,11 @@ POLICY_PATH = Path(__file__).resolve().parents[1] / "configs" / f"{POLICY_ID}.js
 VERBATIM_MIN_RUN = 8
 #: the same copied phrase is longer in Japanese characters / Korean syllables (2026-11-18); English letters (spaces
 #: dropped) need ~6 words -- 8 letters is one common word ("destroyed") or "are the king" (1205 BILI_V1, 2026-11-28)
-VERBATIM_MIN_RUN_BY_LANGUAGE = {"ja": 12, "ko": 10, "en": 30}
+VERBATIM_MIN_RUN_BY_LANGUAGE = {"ja": 12, "ko": 10, "en": 30, "es": 30}  # es: letters like en
 
 
 def verbatim_min_run_for(language: Any, policy: dict[str, Any] | None = None) -> int:
-    """zh: the policy's verbatim_min_run; ja / ko / en: verbatim_min_run_by_language, else 12 / 10 / 30."""
+    """zh: the policy's verbatim_min_run; ja / ko / en / es: verbatim_min_run_by_language, else 12 / 10 / 30 / 30."""
     policy = policy or {}
     code = str(language or "").strip().lower()[:2]
     if code in VERBATIM_MIN_RUN_BY_LANGUAGE:
@@ -181,7 +181,7 @@ def lines_from_contract(contract: dict[str, Any]) -> list[dict[str, str]]:
 
 #: BILI_V1 verbatim allowance: a listed source line this short may be spoken as written (CHANGE_SPEC WP1 item 6)
 VERBATIM_ALLOWANCE_PER_SCENE = 2
-VERBATIM_ALLOWANCE_MAX_CHARS = {"zh": 12, "en": 12, "ja": 16, "ko": 14}
+VERBATIM_ALLOWANCE_MAX_CHARS = {"zh": 12, "en": 12, "ja": 16, "ko": 14, "es": 12}
 
 
 def scene_source_lines(contract: dict[str, Any]) -> dict[str, list[str]]:

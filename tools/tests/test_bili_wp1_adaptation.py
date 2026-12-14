@@ -422,7 +422,7 @@ class TextsTest(unittest.TestCase):
             self.assertIn(needle, (ROOT / rel).read_text(encoding="utf-8"), rel)
         for name in ("REPORT_LINE_PATTERNS_V1.json", "SLOGAN_PATTERNS_V1.json"):
             data = json.loads((ROOT / "configs" / name).read_text(encoding="utf-8"))
-            self.assertEqual(set(data["languages"]), {"zh", "en", "ja", "ko"})
+            self.assertEqual(set(data["languages"]), {"zh", "en", "ja", "ko", "es"})
         policy = json.loads((ROOT / "configs/DIALOGUE_REGISTER_V1.json").read_text(encoding="utf-8"))
         self.assertEqual(policy["enabled_from_episode"], "E15")
         self.assertEqual(policy["enabled_from_episode_by_profile"]["BILI_V1"], "E01")

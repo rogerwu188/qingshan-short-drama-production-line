@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One profile per spoken-dialogue language (zh / en / ja / ko).
+"""One profile per spoken-dialogue language (zh / en / ja / ko / es).
 
 Before 2026-11-18 every language-aware site was an ``== "en"`` / else-Chinese binary and
 ``nalu_pipeline.resolve_dialogue_language`` silently coerced any other language to zh, so a Japanese
@@ -30,7 +30,7 @@ from pathlib import Path as _Path
 from typing import Any, Callable
 
 #: every dialogue language the production path supports ("zh" is the historical default)
-LANGUAGES = ("zh", "en", "ja", "ko")
+LANGUAGES = ("zh", "en", "ja", "ko", "es")
 DEFAULT_LANGUAGE = "zh"
 
 # --------------------------------------------------------------------------- character classes
@@ -47,6 +47,10 @@ HAN_RE = re.compile(f"[{HAN}]")
 KANA_RE = re.compile(f"[{KANA}]")
 HANGUL_RE = re.compile(f"[{HANGUL}]")
 EN_WORD_RE = re.compile(r"[A-Za-z0-9]+(?:['’][A-Za-z0-9]+)*")
+#: Latin letters incl. the Latin-1 accented ones (á é í ó ú ü ñ ç à è ... upper and lower case; × ÷ excluded)
+LATIN_LETTERS = "A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff"
+#: one Latin word, accented letters included ("también", "Ñandú", "l'amour"): the Spanish speech unit
+LATIN_WORD_RE = re.compile(f"[{LATIN_LETTERS}0-9]+(?:['’][{LATIN_LETTERS}0-9]+)*")
 
 
 def _katakana_to_hiragana(text: str) -> str:
@@ -109,6 +113,19 @@ def expand_en_contractions(text: Any) -> str:
 
 def _norm_en(text: str) -> str:
     value = expand_en_contractions(str(text or "").lower())
+    return " ".join(re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)*", value))
+
+
+def fold_accents(text: Any) -> str:
+    """NFKD and drop the combining marks: "¿Qué pasó, niño?" -> "¿Que paso, nino?" (ñ -> n, ü -> u)."""
+    value = unicodedata.normalize("NFKD", str(text or ""))
+    return "".join(ch for ch in value if not unicodedata.combining(ch))
+
+
+def _norm_es(text: str) -> str:
+    """Lower-case, accents / diacritics folded (Whisper and writers disagree on tildes: "esta" / "está",
+    "solo" / "sólo"), ¿ ¡ and every punctuation mark dropped, words space-joined."""
+    value = fold_accents(str(text or "").replace("\u2019", "'").lower())
     return " ".join(re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)*", value))
 
 
@@ -195,7 +212,26 @@ PROFILES: dict[str, LangProfile] = {
                      "어떻게 이럴 수가 있어? 조금 전까지 멀쩡했는데, 지금은 다 변했잖아!"),
         normalise=_norm_ko, reference_floor=15, reference_ceiling=50, line_units=(14, 18), verbatim_run=10,
         episode_label="제{n}화"),
+    # Spanish (Spain / neutral Castilian).  Counted in words like English; ~2.9 words/s: at the same pace a
+    # Spanish line carries more, shorter words than its English twin (articles, clitics: "se lo", "de la"),
+    # so the word rate sits a little above English 2.7 (natural Castilian ~7 syllables/s, ~2.3 per word,
+    # slowed for drama).  Windows / line lengths scale from English by that ratio.
+    "es": LangProfile(
+        code="es", locale="es-ES", name="Spanish", unit="word",
+        speech_re=LATIN_WORD_RE, rate=2.9, separators=("：", ":"), joiner=" ",
+        whisper="es", whisper_model="small", h3_tag="Spanish", endcard="CONTINUARÁ",
+        voice_locale_text="es-ES Spanish (neutral Castilian), no accent processing, no pitch shifting",
+        calibration=("¿Qué? ¡Repítelo! Tres días enteros esperando, ¿y esto es todo lo que me traes?",
+                     "¿Cómo ha podido pasar esto? Hace un minuto todo estaba bien, ¡y ahora todo ha cambiado!"),
+        normalise=_norm_es, reference_floor=9, reference_ceiling=29, line_units=(9, 11), verbatim_run=8,
+        episode_label="EPISODIO {n:02d}"),
 }
+
+#: languages written with spaces between words and counted in words (en, es): the "English path" of the
+#: word-language sites; every other language is a character / syllable language (zh / ja / ko)
+WORD_LANGUAGES = tuple(code for code, prof in PROFILES.items() if prof.unit == "word")
+#: languages whose sites route through this profile instead of a historical zh / en code path
+PROFILE_LANGUAGES = tuple(code for code in LANGUAGES if code not in ("zh", "en"))
 
 
 def language_code(value: Any) -> str | None:
@@ -262,6 +298,16 @@ def has_speech(text: Any, language: Any = None) -> bool:
     return bool(profile(language).speech_re.search(str(text or "")))
 
 
+def is_word_language(language: Any) -> bool:
+    """en / es: words separated by spaces, one word is one timing unit, Latin script.  Unknown -> False (zh)."""
+    return language_code(language) in WORD_LANGUAGES
+
+
+def is_latin_language(language: Any) -> bool:
+    """Dialogue written in the Latin alphabet (en / es): Latin glyphs on screen, Latin OCR, Latin fonts."""
+    return is_word_language(language)
+
+
 def is_cjk_language(language: Any) -> bool:
     """zh / ja / ko: no spaces between words is not a fault, one character is one timing unit."""
     return profile(language).is_cjk
@@ -288,7 +334,9 @@ def whisper_model_for(language: Any = None) -> str:
 
 __all__ = [
     "CJK_SPEECH_RE", "CJK_TOKEN_RE", "DEFAULT_LANGUAGE", "cjk_tokens", "expand_en_contractions", "is_cjk_token", "EN_WORD_RE", "HAN", "HANGUL", "HANGUL_RE", "HAN_RE", "KANA",
-    "KANA_RE", "LANGUAGES", "LangProfile", "PROFILES", "episode_label", "has_speech", "is_cjk_language",
+    "KANA_RE", "LANGUAGES", "LATIN_LETTERS", "LATIN_WORD_RE", "LangProfile", "PROFILES", "PROFILE_LANGUAGES",
+    "WORD_LANGUAGES", "episode_label", "fold_accents", "has_speech", "is_cjk_language", "is_latin_language",
+    "is_word_language",
     "language_code", "normalise", "profile", "speech_seconds", "speech_units", "split_speaker",
     "t2s", "whisper_model_for", "zh_numeral",
 ]

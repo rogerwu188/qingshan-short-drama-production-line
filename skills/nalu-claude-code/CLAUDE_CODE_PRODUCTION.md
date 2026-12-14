@@ -106,7 +106,13 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
    人物名在简报 `characters`、`--character` 的 slug 和英文合同里一律用罗马字（日文 Hepburn 罗马字如 `Sato Haruki`，韩文 Revised
    Romanization 如 `Kim Min-jun`），台词里照原文写日文 / 韩文名；说话人分隔用全角「：」（半角 `:` 也认）；韩文词间照常空格，日文不加空格。
    日文 / 韩文剧不做繁简转换，原著 PDF 是文字层时 intake 会用 `pdftotext` 读（`tools/intake_source_text.py --language ja|ko`，
-   章节默认按「第N話 / 第N章」「제N장 / N화」切）。只有声音没有形象的旁白角色写成「旁白角色名：台词」，简报里照常列出、
+   章节默认按「第N話 / 第N章」「제N장 / N화」切）。
+   **西语剧**（派单 `dialogue_language` 为 `es`，`qingshan.json` 的 `project.language` 为 `es-ES`，2026-12-14）台词与旁白直接写自然的
+   西班牙语口语（西班牙 / 中性卡斯蒂利亚语，tú / vosotros，不用拉美专用词和俚语），问句、感叹句用成对的 ¿…? ¡…!，重音符号写全；
+   一句约 3.5 s ≈ 9–11 个词（约每秒 2.9 个词），S-08 单句上限约 11 个词；只有台词写西语，动作、`@演`、`声=`、场景描述照常写中文。
+   原著可以是别的语言（例如韩文 PDF 转的 txt）：intake 照常跑，`--language es` 只是提示，正文读出来是韩文 / 日文时按原著自己的语言
+   切章（「제N장 / N화」）、不做繁简转换，`SOURCE_INDEX.json` 记 `source_language: ko` 和 `language_hint: es`；改编只取情节，
+   不逐句翻译，台词里不出现韩文、中文、英文词（人名除外，编译器对拉丁字母台词里的韩文 / 汉字报 `DIALOGUE_NOT_IN_SERIES_LANGUAGE`）。只有声音没有形象的旁白角色写成「旁白角色名：台词」，简报里照常列出、
    `appearance` 写「voice only」，登记为 `VOICE_ONLY_NO_PLATE`。没有人脸又不说话的可见存在（怪物、雕像、无五官人形）登记为
    `non_character_entities`（`kind: CREATURE`，`creature_card`，`note` 用英文一句话写清长相），不列成人物、也不当道具（H3 改编指南 §3）。E02 起开头承接上一集结尾状态，不重演上一集。
 3. `$NALU_RUNTIME_ROOT/briefs/<EP>_PRODUCTION_BRIEF.json`：字段同编排代理 SKILL.md §4（episode/title/owner_id/style/target_seconds/
@@ -429,8 +435,19 @@ $P $T/record_paid_production_order.py --orders $NALU_RUNTIME_ROOT/runtime/SUPERV
     报告在 `voice/voice_gender_check.json`；女扮男装等角色在 `character_entities[].gender` 写真实性别。
     **不要**为找音色去调带付费参数的 `list_voices`；`list_voices.sh` 的免费目录里没有日韩音色是正常的。`casting_rationale` 照写（id 名里的形容词 + 角色为什么合适）；
     参考句用剧本外、带起伏的日文 / 韩文句子（与本集台词重复时 CAMERA_GRAMMAR_V1 的 S4 会自动换成引擎内置的日 / 韩校准句），读 3–10 秒（日文约 18–60 字、韩文约 15–50 个音节）。
+  - **西语剧的音色（2026-12-14）**：Giggle 目录同样没有西语音色，照日韩剧的做法直接用 MiniMax 公开系统音色 id（`Spanish_*`），写进
+    `voice_catalog.json` 的 `voice_id`，行里写 `"voice_gender"`。下列 id 来自 MiniMax 公开系统音色表，**未在本线实测**（第一次用某个 id 时先看
+    S4 参考音的免费识别结果，报错或识别不出就换一个）。性别按下表选：
+    西语女声 `Spanish_SereneWoman`、`Spanish_Kind-heartedGirl`、`Spanish_ConfidentWoman`、`Spanish_SophisticatedLady`、`Spanish_FrankLady`、
+    `Spanish_Wiselady`、`Spanish_WhimsicalGirl`、`Spanish_AssertiveQueen`、`Spanish_CaringGirlfriend`、`Spanish_ChattyGirl`、
+    `Spanish_CompellingGirl`、`Spanish_ThoughtfulLady`；
+    西语男声 `Spanish_ReservedYoungMan`、`Spanish_ThoughtfulMan`、`Spanish_Strong-WilledBoy`、`Spanish_RationalMan`、`Spanish_Deep-tonedMan`、
+    `Spanish_Jovialman`、`Spanish_EnergeticBoy`、`Spanish_ReliableMan`、`Spanish_AngryMan`、`Spanish_RomanticHusband`
+    （`Spanish_StrictBoss`、`Spanish_BossyLeader`、`Spanish_DeterminedManager`、`Spanish_SereneElder`、`Spanish_Narrator` 等名字不定性别，别用；
+    `Spanish_SantaClaus`、`Spanish_Ghost`、`Spanish_AnimeCharacter` 之类角色音不用）。S4 开头的性别核对 / 自动换音色只在西语音色里换，
+    绝不会换成中文或英文目录音色。参考句用剧本外、带起伏的西语句子（与本集台词重复时自动换成引擎内置的西语校准句），读 3–10 秒（约 9–29 个词）。
   - **按声音画像选角（线主 2026-12-04，焚骨宴 E01：狠毒嬷嬷配了「坚毅英姿」、哭腔小丫鬟配了「元气少女」）**：目录行带 `description`（供应商对音色的描述：沙哑、尖厉、低沉、稚气……；`list_voices.sh` 新拉的目录才有）。每个角色先读合同里的 `voice_persona`，挑**音色描述和画像最贴**的一条（狠毒的配尖厉 / 沙哑 / 冷硬的嗓，哭腔小姑娘配细弱、带颤的年轻嗓），不要只按性别年龄挑一个明亮、温柔或干练的「主角音」；`casting_rationale` 写明画像里哪几个词对上了。参考句的 `emotion` 按画像的惯常态度选（狠毒→disgusted 或 angry，胆小爱哭→sad 或 fearful）。`lines/nalu/runtime/tools/voice_persona.py` 能给出排序建议；S4 开头引擎会对照画像：还没锁定、本集还没出参考音、又和画像相冲（或一个特点都对不上）而目录里有明显更贴的同性别音色时，自动换过去（免费，报告 `voice/voice_persona_check.json`）；已锁定的声音和 ROAN 主播本人的声音永远不换。
-  - **同性别声音要拉开（线主 2026-12-07「我同意」，焚骨宴 E06/E07：H3 在多人场把音色相近的女角混成一个——柳姨娘的台词贴向阿拾、阿拾的贴向主母）**：给**新角色**选音色前，先跑 `python3 lines/nalu/runtime/tools/voice_persona.py distinct-check --contract <本集合同> --catalog <runtime/voice_catalog.json> --language <zh|en>`（只读、免费），看它和每个同场同性别角色的距离。新音色要在 **年龄段 / 音高（中位 F0 相差 ≥4 个半音）/ 质感（沙哑、明亮、气声、鼻音、温暖、冷硬）** 里至少两项明显不同；参考音实测相似度 ≥0.75（resemblyzer）或中位 F0 相差 <1.5 个半音的，一律算太近（柳姨娘~阿拾 0.759 / 3.7 半音、阿拾~主母 0.684 / 0.75 半音，两对都被 H3 混过）。在画像贴合的候选里挑拉得最开的一条，`casting_rationale` 写明和谁拉开、靠哪两项。S4 开头引擎会再查一遍：还没锁定、本集还没出参考音的新角色若和同场同性别角色太近、目录里又有同样贴画像且拉得开的音色，就自动换过去（免费），画像补上区分词（如「沙哑」「音调偏低」），报告 `voice/voice_distinct_check.json`；已锁定的声音永远不换，锁定角色之间太近只列在报告里供线主参考。
+  - **同性别声音要拉开（线主 2026-12-07「我同意」，焚骨宴 E06/E07：H3 在多人场把音色相近的女角混成一个——柳姨娘的台词贴向阿拾、阿拾的贴向主母）**：给**新角色**选音色前，先跑 `python3 lines/nalu/runtime/tools/voice_persona.py distinct-check --contract <本集合同> --catalog <runtime/voice_catalog.json> --language <zh|en|ja|ko|es>`（只读、免费），看它和每个同场同性别角色的距离。新音色要在 **年龄段 / 音高（中位 F0 相差 ≥4 个半音）/ 质感（沙哑、明亮、气声、鼻音、温暖、冷硬）** 里至少两项明显不同；参考音实测相似度 ≥0.75（resemblyzer）或中位 F0 相差 <1.5 个半音的，一律算太近（柳姨娘~阿拾 0.759 / 3.7 半音、阿拾~主母 0.684 / 0.75 半音，两对都被 H3 混过）。在画像贴合的候选里挑拉得最开的一条，`casting_rationale` 写明和谁拉开、靠哪两项。S4 开头引擎会再查一遍：还没锁定、本集还没出参考音的新角色若和同场同性别角色太近、目录里又有同样贴画像且拉得开的音色，就自动换过去（免费），画像补上区分词（如「沙哑」「音调偏低」），报告 `voice/voice_distinct_check.json`；已锁定的声音永远不换，锁定角色之间太近只列在报告里供线主参考。
   - **选角规则（线主 2026-10-22，不是门禁）**：通读整个目录（约 170 条，字段 voice_id / voice_name / style / gender / age / language / description），每个角色拿 gender、age、style 标签和 description 去对角色的年龄、身份、性格、声音画像和整部剧的调子，选标签最贴的一条；旁白/播报类角色可用播音腔，普通角色优先选与性格相符的演绎/戏剧类 style，不用播音腔。同场说话人要一听就分得开。每个角色在 `voice_catalog.json` 行里写一句 `casting_rationale`（voice_name + 标签 + 为什么）。参考音不用中性朗读：在该行加 `reference_sample{text=一句不在本集剧本里、自带起伏的校准句（有问有叹，如「真的吗？你再说一遍！我等了整整三天，原来就为了这一句？」/ "What? Say that again! Three whole days I waited, and this is all you bring me?"；旧的平句「天快黑了…」读什么情绪都平，CAMERA_GRAMMAR_V1 的 S4 会自动换掉）, purpose:"VOICE_REFERENCE_ONLY", author, source_ref=该角色情绪最重的那场戏的镜头 id, speed 1.0–1.5, emotion=该角色最强烈的情绪}`；年龄标签按真实年龄用：「children」只给十岁以下，十二到十六岁的少年用同性别 youth 里偏年轻的声音（童声会把少年读成小孩甚至像女孩）；参考句绝不能是剧本台词（H3 会把参考音里的词串进别的单元，说出「像英文又不是英文」的乱码）：用一句剧本外的句子，按该角色情绪最外露、音调起伏最大的那场戏的情绪拉满读——H3 照参考音学语调，参考平，生成就平；CAMERA_GRAMMAR_V1 合同里 S4 遇到与本集台词相同的参考句会自动换成校准句并记录原因；情绪拉满后若音高明显超出该性别年龄（男孩读成女声），降一档情绪重读（speech-generate 的 `--emotion` 写一个基本情绪词：angry / sad / fearful / disgusted / surprised / happy（化神 E04 太玄写成「angry, stern and forceful」配平句，参考音只有 3 个半音起伏，他的台词全集最平）；文本须读 3–10 秒，太短就换一句更长的剧本外句子）。
 - **视频模型是 MiniMax-H3**（线主 2026-10-13：一律 H3，不用 seedance；每集第一次 S2 构建时记在
   `$NALU_RUNTIME_ROOT/preproduction/<EP>/video_model.json`，之后固定）。H3 的视频提示词是英文，由每个单元的英文合同生成：

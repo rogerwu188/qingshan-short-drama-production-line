@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Verify native dialogue (Mandarin by default, or English) and audio presence in one harvested source clip."""
+"""Verify native dialogue (Mandarin by default, or English / Japanese / Korean / Spanish) and audio presence in one
+harvested source clip."""
 
 from __future__ import annotations
 
@@ -30,8 +31,16 @@ def english_words(value: str) -> list[str]:
     return re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)*", _lang.expand_en_contractions(value.lower()))
 
 
-#: languages normalised by lang_profile (kana -> hiragana / Hangul kept); zh / en keep their historical rules
-PROFILE_LANGUAGES = ("ja", "ko")
+#: languages normalised by lang_profile (kana -> hiragana / Hangul kept, Spanish accents folded); zh / en keep their
+#: historical rules
+PROFILE_LANGUAGES = ("ja", "ko", "es")
+
+
+def words(value: str, language: str) -> list[str]:
+    """Word tokens of a word language (en: contractions expanded; es: lower-case, accents folded, ¿¡ dropped)."""
+    if language == "en":
+        return english_words(value)
+    return _lang.normalise(value, language).split()
 
 
 def spoken(value: str, language: str = "zh") -> str:
@@ -44,8 +53,8 @@ def spoken(value: str, language: str = "zh") -> str:
 
 
 def recall(expected: str, actual: str, language: str = "zh") -> float:
-    if language == "en":
-        expected_words, actual_words = english_words(expected), english_words(actual)
+    if _lang.is_word_language(language):
+        expected_words, actual_words = words(expected, language), words(actual, language)
         if not expected_words:
             return 1.0
         matched = sum(
@@ -90,6 +99,13 @@ EN_FUNCTION_WORDS = frozenset((
     "oh uh um ah er hm hmm mm yeah okay ok well just i me my mine you your yours he him his she her hers it its we "
     "us our they them their this that these those there here what who whom which when where why how all some any "
     "very too also now let lets s").split())
+#: Spanish function words / fillers, accent-folded like the normaliser ("si" = si / sí, "que" = que / qué)
+ES_FUNCTION_WORDS = frozenset((
+    "a al ante bajo con contra de del desde en entre hacia hasta para por segun sin sobre tras el la lo los las un "
+    "una unos unas y e o u ni pero sino que si no ya muy mas menos tan tambien yo tu te me mi mis tus su sus nos "
+    "os vos usted ustedes nosotros nosotras vosotros ellos ellas ella ello le les se este esta esto estos estas ese "
+    "esa eso esos esas aqui ahi alli quien como donde cuando cual es soy eres somos sois son era fue ser estoy estas "
+    "estamos estan he ha has han hemos habia hay ay oh eh ah uh um mm bueno vale pues").split())
 ZH_FILLERS = frozenset("啊呃嗯哦噢呢吧呀嘛哈唉哎诶喔啦呐的了")
 #: extra content words / characters (zh, ja, ko) above which a take carries unscripted speech
 EXTRA_WORDS_TOLERANCE = 0
@@ -100,17 +116,18 @@ _SENTENCES = re.compile(r"(?<=[.!?。！？])\s*")
 
 
 def _tokens(value: str, language: str) -> list[str]:
-    if language == "en":
-        return english_words(value)
+    if _lang.is_word_language(language):
+        return words(value, language)
     return list(spoken(value, language))
 
 
 def _similar(a: list[str], b: list[str], language: str) -> bool:
-    joiner = "" if language != "en" else " "
+    word_language = _lang.is_word_language(language)
+    joiner = " " if word_language else ""
     x, y = joiner.join(a), joiner.join(b)
     if not x or not y:
         return False
-    return SequenceMatcher(None, x, y, autojunk=False).ratio() >= (0.6 if language == "en" else 0.5)
+    return SequenceMatcher(None, x, y, autojunk=False).ratio() >= (0.6 if word_language else 0.5)
 
 
 #: ASR fuzzy pinyin: initials / finals Mandarin speakers and Whisper confuse (zh/z, ch/c, sh/s, n/l, -n/-ng)
@@ -146,8 +163,9 @@ def homophone(planned: str, heard: str) -> bool:
 
 
 def _content(tokens: list[str], language: str) -> list[str]:
-    if language == "en":
-        return [t for t in tokens if t not in EN_FUNCTION_WORDS and not t.isdigit()]
+    if _lang.is_word_language(language):
+        function_words = EN_FUNCTION_WORDS if language == "en" else ES_FUNCTION_WORDS
+        return [t for t in tokens if t not in function_words and not t.isdigit()]
     return [t for t in tokens if t not in ZH_FILLERS]
 
 
@@ -160,6 +178,7 @@ def speech_precision(expected: str, actual: str, language: str = "zh") -> dict:
     no echo of a planned word; zh / ja / ko: more than EXTRA_CHARS_TOLERANCE characters), LINE_INCOMPLETE when a
     planned sentence is missing, else CLEAN.  Pure."""
     language = str(language or "zh").lower()[:2]
+    word_language = _lang.is_word_language(language)  # en / es: word tokens, the English rules below
     exp, got = _tokens(expected, language), _tokens(actual, language)
     out = {"language": language, "expected_tokens": len(exp), "heard_tokens": len(got), "extra": [],
            "missing_sentences": [], "verdict": "CLEAN"}
@@ -170,12 +189,12 @@ def speech_precision(expected: str, actual: str, language: str = "zh") -> dict:
         if op == "insert":
             extra.extend(got[j1:j2])
         elif op == "replace" and not _similar(exp[i1:i2], got[j1:j2], language):
-            if language == "en" and i2 - i1 == j2 - j1 == 1:
+            if word_language and i2 - i1 == j2 - j1 == 1:
                 # one word for one word is a mishearing unless the heard word is far longer ("Matty" ->
                 # "Underneath": a prompt word spoken in its place)
                 if len(got[j1]) < max(len(exp[i1]) * 1.6, len(exp[i1]) + 4):
                     continue
-            if language != "en" and i2 - i1 == j2 - j1 == 1:
+            if not word_language and i2 - i1 == j2 - j1 == 1:
                 # zh / ja / ko: one character heard in place of one planned character is a near-homophone
                 # mishearing (佛珠 -> 符珠, 谈好 -> 躺好; 0899 E20 2026-11-30), never unscripted speech
                 continue
@@ -187,10 +206,10 @@ def speech_precision(expected: str, actual: str, language: str = "zh") -> dict:
                 continue
             extra.extend(got[j1:j2])
     extra = _content(extra, language)
-    if language == "en":  # a cut-off fragment ("ga...") or an ASR echo of a planned word is not unscripted speech
+    if word_language:  # a cut-off fragment ("ga...") or an ASR echo of a planned word is not unscripted speech
         planned = set(exp)
         extra = [t for t in extra if len(t) >= 3 and t not in planned and not any(t in w for w in planned)]
-    if language == "en":
+    if word_language:
         limit = EXTRA_WORDS_TOLERANCE
     else:
         limit = EXTRA_CHARS_TOLERANCE
@@ -223,7 +242,7 @@ def _sound_recalls(sentences: list[str], actual: str) -> list[float]:
 
 def transcription_prompt(expected: str, language: str = "zh") -> str:
     """Keep punctuation-only cues from turning into Whisper hallucinations."""
-    if language == "en":
+    if _lang.is_word_language(language):  # en / es: the authored words, accents and ¿¡ kept
         return " ".join(expected.split())
     if language in PROFILE_LANGUAGES:
         # the authored text itself (kana/kanji or Hangul with its spaces), punctuation stripped
@@ -282,8 +301,8 @@ def evaluate(
     language: str = "zh",
 ) -> dict:
     failures: list[str] = []
-    english = language == "en"
-    # ja / ko report the language-neutral codes English uses ("mandarin" would be wrong)
+    english = _lang.is_word_language(language)  # en / es: words joined by spaces
+    # ja / ko / es report the language-neutral codes English uses ("mandarin" would be wrong)
     neutral_codes = english or language in PROFILE_LANGUAGES
     streams = probe_payload.get("streams") or []
     video_stream = any(row.get("codec_type") == "video" for row in streams)
@@ -356,7 +375,7 @@ def main() -> int:
     parser.add_argument("--ffprobe")
     parser.add_argument("--minimum-recall", type=float, default=0.55)
     parser.add_argument("--require-no-dialogue", action="store_true")
-    parser.add_argument("--language", choices=("zh", "en", "ja", "ko"), default="zh")
+    parser.add_argument("--language", choices=_lang.LANGUAGES, default="zh")
     args = parser.parse_args()
     video = args.video.expanduser().resolve()
     if not video.is_file():
@@ -380,7 +399,7 @@ def main() -> int:
         from faster_whisper import WhisperModel
 
         model = WhisperModel(model_ref, device="cpu", compute_type="int8")
-        joiner = " " if args.language == "en" else _lang.profile(args.language).joiner
+        joiner = " " if _lang.is_word_language(args.language) else _lang.profile(args.language).joiner
         expected = joiner.join(
             str(row.get("spoken_text") or row.get("text") or "") for row in rows
         )

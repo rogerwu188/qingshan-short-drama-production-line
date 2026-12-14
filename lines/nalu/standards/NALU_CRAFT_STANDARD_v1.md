@@ -107,11 +107,11 @@
 - **依据**：连续剧 setup/payoff 惯例。**细分** emotion_continuation / pacing_information
 
 ### S-08 台词：短、冲，信息只能以指控或揭示出现 · core
-- **原则**：一句台词中文约 12–15 字以内、英文约 8–10 词以内、日文约 18–22 字以内、韩文约 14–18 个音节以内；每一句都在对抗；交代信息只能以指控或揭示的方式出现，人物不自报情绪。*Short, punchy, conflict-driven lines (≤ ~12–15 zh chars / ~8–10 en words / ~18–22 ja characters / ~14–18 ko syllables); exposition only as an accusation or reveal; no one names their own feelings.*
+- **原则**：一句台词中文约 12–15 字以内、英文约 8–10 词以内、日文约 18–22 字以内、韩文约 14–18 个音节以内、西语约 9–11 词以内；每一句都在对抗；交代信息只能以指控或揭示的方式出现，人物不自报情绪。*Short, punchy, conflict-driven lines (≤ ~12–15 zh chars / ~8–10 en words / ~18–22 ja characters / ~14–18 ko syllables / ~9–11 es words); exposition only as an accusation or reveal; no one names their own feelings.*
 - **英文口语**：英文台词是说出来的英语，用自然缩写（don't / I'm / you're / can't / it's / let's），全写只用于刻意强调。*English lines use natural contractions; the full form only for deliberate emphasis (1205 E17: "Do not call it a mistake" read as translated prose).*
 - **为什么**：竖屏字幕一长就挡脸、拖慢；说明性对白是最常见的弃剧点。爽剧台词可以直接，但要像子弹，不能像说明书。
 - **Codex**：超长的台词在自然停顿处拆成两句；「你也知道，三年前……」改成「三年前是你推她下楼的！」；禁止「我好伤心 / I'm so scared」这类台词；情绪写进 `delivery_en` 和身体动作。参考值（不打分）：画内台词约占成片时长的 45–65%。
-- **终审**：数一数超长句（超过 15 字 / 10 词 / 日文 22 字 / 韩文 18 音节）、说明性台词、自报情绪的台词（记时间）；字幕有没有超过 2 行。三类合计超过 3 句，记 gap。
+- **终审**：数一数超长句（超过 15 字 / 10 词 / 日文 22 字 / 韩文 18 音节 / 西语 11 词）、说明性台词、自报情绪的台词（记时间）；字幕有没有超过 2 行。三类合计超过 3 句，记 gap。
 - **中**：好：「钱呢？」「花了。」「给谁？」「你妹妹。」坏：「你知道吗，自从三年前爸爸生病以后，我们家就一直很困难……」
 - **EN**：好："You locked it?" "Twice." "Then who opened it?" 坏："As you know, ever since the accident last winter, this house has felt different…"
 - **依据**：McKee（对白是动作、潜台词，按爽剧改写成直接对抗）；竖屏字幕可读性惯例。**细分** sound_dialogue / narrative_causality
@@ -297,7 +297,7 @@
 4. **S-06** 最后 2–3 s 切在揭示或威胁上，必要时切在台词中途，不解决、不淡出。
 5. **S-04** 进场晚、离场早：不拍进门、寒暄、道别、赶路，每场在翻转处结束。
 6. **S-05** 每个爽点之后接输家或旁观者的反应特写。
-7. **S-08** 台词短而冲（中文不超过约 12–15 字，英文不超过约 8–10 词，日文约 18–22 字，韩文约 14–18 个音节）；交代信息只用指控或揭示。
+7. **S-08** 台词短而冲（中文不超过约 12–15 字，英文不超过约 8–10 词，日文约 18–22 字，韩文约 14–18 个音节，西语约 9–11 词）；交代信息只用指控或揭示。
 8. **C-07 + C-04** 一镜一个说话人，用正反打；每镜最多 2 人，不拍人群、手、字、特效。
 
 ---
@@ -314,7 +314,7 @@ S-04 进场晚、离场早：不拍进门、寒暄、道别、赶路；换地点
 S-05 每个爽点后紧接输家或旁观者的CU反应，1.5–2.5秒，REACTION_CUT；listener_reaction_en写具体动作。
 S-06 最后2–3秒就是揭示或威胁本身，可以写被打断的半句，然后切黑；不解决、不抒情、不淡出。
 S-07 第2集起：5秒内兑现上集悬念，10秒内加码；不写前情提要。
-S-08 一句台词中文≤约12–15字、英文≤约8–10词、日文≤约18–22字、韩文≤约14–18音节，句句对抗；交代信息只用指控或揭示；不自报情绪。
+S-08 一句台词中文≤约12–15字、英文≤约8–10词、日文≤约18–22字、韩文≤约14–18音节、西语≤约9–11词，句句对抗；交代信息只用指控或揭示；不自报情绪。
 S-09 主角5秒内入局，15秒内立起本集目标和对手。S-10 爽点力度逐个加码，最大的放在最后三分之一。
 清晰（核心）
 C-01 以MCU/CU为主（约70%以上）；不写建立镜，WIDE全集≤3镜且必须有戏；爽点给本场最紧的景别。
@@ -403,7 +403,7 @@ C-14 默认LOCKED，推近只给最大的爽点。C-15 插入镜只拍证据，�
 | 视觉变化 | 有理由的换场（时间跳转 / 有转场或到达镜头的换地点 / 换了一批人的新事件）+ 同一地点内的变化（动作、运动、特写、建立、转场、边说边做的镜头，有人进场，站位子空间变化） | ≥ max(4, ⌈D/24⌉) | S-03 / S-04 |
 | 对话跨地点 | 相邻两场有共同说话人、没有时间跳转、没有转场/到达镜头，却换了 location_id（`CONVERSATION_SPLIT_ACROSS_LOCATIONS`）；同一地点同一时间拆成两个 scene_id（`SCENE_SPLIT_SAME_LOCATION`） | 0 | S-04 / C-09 |
 | 模板表演 | 说话镜的 primary_action / contact / force 同一句（名字除外）出现 ≥ 3 次，或「clear gesture / visible posture change / 竖起食指」这类空泛手势（`PERFORMANCE_PLACEHOLDER`） | 0 | S-03 / C-09 |
-| 最长台词 | 句数、语言单位（zh 28 字 / en 20 词 / ja 44 字 / ko 36 音节） | ≤ 2 句 | S-08 |
+| 最长台词 | 句数、语言单位（zh 28 字 / en 20 词 / ja 44 字 / ko 36 音节 / es 22 词） | ≤ 2 句 | S-08 |
 | 同一人连说 | 无打断、无动作的连续台词 | ≤ 12 s | S-03 |
 | 无动作场 | 整场没有任何状态改变的身体动作 | 0 | S-04 / C-09 |
 | 场次计划 | `pacing.scene_plan` 每场 objective / conflict / physical_action | 齐全 | C-09 / C-10 |

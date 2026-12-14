@@ -157,7 +157,7 @@ def culture_lock_for(episode: str, generation_contract: dict[str, Any] | None = 
              if value not in AUTHORED_WORLD_FALLBACK_CONTRACT["forbidden_influences"]]
             + list(_render_style.look_text("FORBIDDEN_INFLUENCES_EN", look))))
         language = (generation_contract or {}).get("dialogue_language") if isinstance(generation_contract, dict) else None
-        lang = "en" if str(language or "").strip().lower()[:2] in ("en", "ja", "ko") else "zh"
+        lang = "en" if str(language or "").strip().lower()[:2] in ("en", "ja", "ko", "es") else "zh"
         return anime_contract, authored_world_prompt_block(anime_contract, language=lang,
                                                            render_style=_render_style.ANIME, anime_look=look)
     anime_contract["image_texture"] = _render_style.look_text("IMAGE_TEXTURE_ZH", look)
@@ -188,7 +188,7 @@ def _culture_lock_for(episode: str, generation_contract: dict[str, Any] | None =
                 list(contract.get("forbidden_influences") or [])
                 + AUTHORED_WORLD_FALLBACK_CONTRACT["forbidden_influences"]))
         # the image-prompt block is Chinese only for a Chinese line; en / ja / ko get the English block
-        lang = "en" if str(language or "").strip().lower()[:2] in ("en", "ja", "ko") else "zh"
+        lang = "en" if str(language or "").strip().lower()[:2] in ("en", "ja", "ko", "es") else "zh"
         return contract, authored_world_prompt_block(contract, language=lang)
     if number is not None and number >= QINGSHAN_ACTIVE_FROM_EPISODE:
         return QINGSHAN_VISUAL_CULTURE_CONTRACT, qingshan_visual_prompt_block(QINGSHAN_VISUAL_CULTURE_CONTRACT)
