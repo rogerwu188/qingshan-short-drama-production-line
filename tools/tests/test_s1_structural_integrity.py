@@ -516,6 +516,125 @@ class IntegrityLoopTest(unittest.TestCase):
             receipt = json.loads((logs / "S1_GATE_RECEIPT.json").read_text(encoding="utf-8"))
             self.assertEqual(receipt["status"], "PASS")
 
+    # 焚骨宴 E12 (.11, 2026-12-14) S1_INTEGRITY_ROUNDS.json, verbatim codes: rounds 2..5 all STATIC_DESIGN_GATE_FAIL
+    E12_ROUNDS = [
+        ["SCRIPT_CRAFT_REVISE:CONTINUITY:RESPONSE_CHAIN_UNDECLARED,PROP_NAMED_NOT_STAGED,ENTRANCE_UNSHOWN (fix: "
+         "CONTINUITY_V1 (docs/knowledge/SCREENPLAY_FORMAT_V1.md, Con"],
+        ['STATIC_DESIGN_GATE_FAIL:{"status": "BLOCK", "locked_share": 0.818, "failures": 1}\n'],
+        ['STATIC_DESIGN_GATE_FAIL:{"status": "BLOCK", "locked_share": 0.8, "failures": 5}\n'],
+        ['STATIC_DESIGN_GATE_FAIL:{"status": "BLOCK", "locked_share": 0.81, "failures": 4}\n'],
+        ['STATIC_DESIGN_GATE_FAIL:{"status": "BLOCK", "locked_share": 0.81, "failures": 4}\n'],
+    ]
+
+    def test_e12_no_progress_fires_at_round_3_and_admits(self):
+        """S1_INTEGRITY_NO_PROGRESS_V1: E12's real sequence -- round 2 changed the rule codes (REVISE), round 3 has
+        the same codes as round 2 and 5 failures >= 1: admitted at round 3 (revise3 + revise4 Opus never bought)."""
+        import nalu_pipeline as npl
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"NALU_S1_NO_PROGRESS": "1"}):
+            p = SimpleNamespace(logs=Path(d))
+            r1 = npl.s1_integrity_round(p, {"contract": "r1"}, self.E12_ROUNDS[0])
+            r2 = npl.s1_integrity_round(p, {"contract": "r2"}, self.E12_ROUNDS[1])
+            self.assertEqual((r1["decision"], r2["decision"]), ("REVISE", "REVISE"))
+            r3 = npl.s1_integrity_round(p, {"contract": "r3"}, self.E12_ROUNDS[2] + ["PROJECT_SCOPE_FAIL:x"])
+            self.assertEqual((r3["decision"], r3["round"]), ("NO_PROGRESS", 3))
+            self.assertEqual(r3["no_progress"]["rounds"], [2, 3])
+            self.assertEqual(r3["no_progress"]["rule_codes"], ["STATIC_DESIGN_GATE_FAIL"])
+            self.assertEqual(r3["no_progress"]["failure_counts"], [1, 5])
+            # admitted like exhaustion: no round marker for the tick, the non-integrity blocker stays
+            self.assertEqual(npl.s1_integrity_blockers(r3, self.E12_ROUNDS[2] + ["PROJECT_SCOPE_FAIL:x"]),
+                             ["PROJECT_SCOPE_FAIL:x"])
+            self.assertEqual(npl.s1_integrity_admission_marker(self.E12_ROUNDS[2], "NO_PROGRESS"),
+                             "SCRIPT_INTEGRITY_ADMITTED_NO_PROGRESS:STATIC_DESIGN_GATE_FAIL")
+            # a rerun of the same bytes is the same decision and records once
+            self.assertEqual(npl.s1_integrity_round(p, {"contract": "r3"}, self.E12_ROUNDS[2])["decision"],
+                             "NO_PROGRESS")
+            ledger = json.loads((Path(d) / npl.S1_INTEGRITY_LEDGER).read_text(encoding="utf-8"))
+            self.assertEqual([r.get("decision") for r in ledger["rounds"]], [None, None, "NO_PROGRESS"])
+            req = json.loads((Path(d) / npl.S1_INTEGRITY_NO_PROGRESS_REQUEST).read_text(encoding="utf-8"))
+            self.assertEqual(len(req["events"]), 1)
+            self.assertEqual(req["events"][0]["round"], 3)
+
+    def test_progress_or_changed_codes_keep_revising(self):
+        import nalu_pipeline as npl
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"NALU_S1_NO_PROGRESS": "1"}):
+            p = SimpleNamespace(logs=Path(d))
+            npl.s1_integrity_round(p, {"contract": "a"}, self.E12_ROUNDS[2])   # 5 failures
+            # same codes, fewer failures (5 -> 4): progress, another round
+            self.assertEqual(npl.s1_integrity_round(p, {"contract": "b"}, self.E12_ROUNDS[3])["decision"], "REVISE")
+            # a different sub-code set is a change, not a stall
+            self.assertEqual(npl.s1_integrity_round(p, {"contract": "c"}, [
+                "SCRIPT_STRUCTURE_CONTRACT_FAIL:HOOK_SHOT_NOT_SHOCK"])["decision"], "REVISE")
+            self.assertEqual(npl.s1_integrity_round(p, {"contract": "d"}, [
+                "SCRIPT_STRUCTURE_CONTRACT_FAIL:DIALOGUE_STARVATION_S02"])["decision"], "REVISE")
+            # length: a shrinking gap is progress, a gap that does not shrink is not
+            q = SimpleNamespace(logs=Path(d) / "len")
+            q.logs.mkdir()
+            npl.s1_integrity_round(q, {"c": "1"}, ["SCRIPT_TOO_SHORT:60s<76.5s (target 90s): x"])
+            self.assertEqual(npl.s1_integrity_round(q, {"c": "2"}, ["SCRIPT_TOO_SHORT:70s<76.5s (target 90s): x"])
+                             ["decision"], "REVISE")
+            self.assertEqual(npl.s1_integrity_round(q, {"c": "3"}, ["SCRIPT_TOO_SHORT:69s<76.5s (target 90s): x"])
+                             ["decision"], "NO_PROGRESS")
+
+    def test_minor_safety_rounds_are_never_cut_short(self):
+        import nalu_pipeline as npl
+        flag = ["MINOR_SAFETY_REVISE:S01:春杏(12-13):收房 (fix: 所有人物成年)"]
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"NALU_S1_NO_PROGRESS": "1"}):
+            p = SimpleNamespace(logs=Path(d))
+            self.assertEqual(npl.s1_integrity_round(p, {"a": "1"}, flag)["decision"], "REVISE")
+            self.assertEqual(npl.s1_integrity_round(p, {"a": "2"}, flag)["decision"], "REVISE")
+
+    def test_no_progress_switch_off_restores_old_loop(self):
+        import nalu_pipeline as npl
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"NALU_S1_NO_PROGRESS": "0"}):
+            p = SimpleNamespace(logs=Path(d))
+            for i, codes in enumerate(self.E12_ROUNDS, 1):
+                out = npl.s1_integrity_round(p, {"contract": str(i)}, codes)
+                self.assertEqual(out["decision"], "REVISE" if i <= 4 else "EXHAUSTED")  # E12 as it ran
+            self.assertFalse((Path(d) / npl.S1_INTEGRITY_NO_PROGRESS_REQUEST).exists())
+
+    def test_tick_wakes_codex_once_to_diagnose_no_progress(self):
+        saved = dict(os.environ)
+        runtime = Path(tempfile.mkdtemp()) / "nalu_runtime"
+        try:
+            os.environ.update(NALU_ENGINE_ROOT=str(ROOT), NALU_RUNTIME_ROOT=str(runtime), NALU_S1_NO_PROGRESS="1")
+            import codex_production as cp
+            import nalu_pipeline as npl
+            logs = runtime / "runtime" / "pipeline_logs" / "E12"
+            logs.mkdir(parents=True)
+            p = SimpleNamespace(logs=logs)
+            for i, codes in enumerate(self.E12_ROUNDS[:3], 1):
+                npl.s1_integrity_round(p, {"contract": str(i)}, codes)
+            path = runtime / "runtime" / "pipeline_state" / "E12.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"stages": {"S1": {"status": "PASS", "blockers": []}}}), encoding="utf-8")
+            d = cp.run_dir("E12")
+            d.mkdir(parents=True, exist_ok=True)
+            log = d / "codex.log"
+            log.write_text("", encoding="utf-8")
+            cp.write_json(d / "session.json", {"engine": "codex", "log": str(log), "pid": None})
+            (runtime / "series").mkdir(parents=True, exist_ok=True)
+            (runtime / "series" / "CURRENT_EPISODE").write_text("E12\n", encoding="utf-8")
+            self.assertIsNotNone(cp.no_progress_diagnosis_pending("E12", {}))
+            calls = []
+            with mock.patch.object(cp, "parse_log", return_value={"nalu_status": {"state": "BLOCKED"}}), \
+                    mock.patch.object(cp, "publish_next", return_value=None), \
+                    mock.patch.object(cp, "engine_modification", return_value=None), \
+                    mock.patch.object(cp, "resume", side_effect=lambda ep, msg: calls.append(msg) or
+                                      {"status": "STARTED"}):
+                first = cp.tick(system=True)
+                second = cp.tick(system=True)
+            self.assertEqual(len(calls), 1)
+            self.assertIn("S1_INTEGRITY_NO_PROGRESS_V1", calls[0])
+            self.assertIn("E12_S1_NO_PROGRESS_DIAGNOSIS_r3.md", calls[0])
+            self.assertIn("state 仍是 BLOCKED", calls[0])
+            self.assertTrue(any(x.startswith("resume_no_progress_diagnosis:") and x.endswith(":STARTED")
+                                for x in first["did"]))
+            self.assertNotIn("resume_no_progress_diagnosis", " ".join(second["did"]))
+            self.assertIsNone(cp.no_progress_diagnosis_pending("E12", cp.read_json(d / "session.json")))
+        finally:
+            os.environ.clear()
+            os.environ.update(saved)
+
     def test_tick_resumes_once_per_integrity_round(self):
         saved = dict(os.environ)
         runtime = Path(tempfile.mkdtemp()) / "nalu_runtime"

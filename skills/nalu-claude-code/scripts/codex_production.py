@@ -3037,7 +3037,9 @@ INTEGRITY_REVISE_MESSAGE = ("S1 的 SCRIPT_INTEGRITY_REVISE 是剧本结构完�
                             "script_pacing.integrity_failures 及 fixes），按 WRITER_CONTRACT.md 改本集叙事正典和四层剧本"
                             "（补足时长、两人互动的动作把双方都写进 cast、未定义的角色 id、每场自己的地点/环境声/轴线、"
                             "多人场至少两个双人或群像镜头），然后重跑 S1→S3。免费，不问线主；同一份剧本重跑不算一轮，"
-                            "4 轮仍不完整时引擎记录 SCRIPT_INTEGRITY_ADMITTED_AFTER_EXHAUSTION 后自动放行，不要报 BLOCKED。")
+                            "4 轮仍不完整时引擎记录 SCRIPT_INTEGRITY_ADMITTED_AFTER_EXHAUSTION 后自动放行；"
+                            "某一轮和上一轮规则码相同、失败数没降时引擎记录 SCRIPT_INTEGRITY_ADMITTED_NO_PROGRESS 直接放行"
+                            "（不再改稿），不要报 BLOCKED。")
 
 
 def _s1_blockers(episode: str) -> list[Any]:
@@ -3065,6 +3067,40 @@ def integrity_revision_pending(episode: str, session: dict[str, Any]) -> str:
     rnd = next((str(b).split("SCRIPT_INTEGRITY_REVISE:", 1)[1] for b in blockers
                 if str(b).startswith("SCRIPT_INTEGRITY_REVISE:round=")), "")
     return rnd if rnd and rnd not in (session.get("integrity_revise_resumed") or []) else ""
+
+
+NO_PROGRESS_DIAGNOSE_MESSAGE = (
+    "S1 完整性改稿没有进展（S1_INTEGRITY_NO_PROGRESS_V1）：第 {rounds} 轮的规则码集合相同（{rules}）、失败数没降"
+    "（{counts}）。引擎已放行剧本并记录 SCRIPT_INTEGRITY_ADMITTED_NO_PROGRESS，不再买写手改稿轮。"
+    "这是一次免费的诊断唤醒，不是停线、不是 BLOCKED：只读排查写手为什么改不动——多半是门禁误判或引擎缺陷。"
+    "对照 {ledger}、runtime/pipeline_state/<EP>.json 的 stages.S1（blockers / details）和对应门禁的报告，"
+    "把结论、复现命令、文件与行号写进 {report}（像 CODE_BLOCKER 报告那样写给维护者）。"
+    "不改引擎、不改剧本、不跑写手、不重跑任何阶段、不提交任何付费任务。写完就以和上一轮相同的 NALU_STATUS 结束本轮"
+    "（state 仍是 {state}），心跳会照常接着处理。")
+
+
+def no_progress_diagnosis_pending(episode: str, session: dict[str, Any]) -> dict[str, Any] | None:
+    """The newest S1 integrity NO_PROGRESS event (nalu_pipeline.S1_INTEGRITY_NO_PROGRESS_REQUEST) that Codex was not
+    yet woken to diagnose, or None.  Each event is woken for once."""
+    try:
+        req = read_json(roots()[1] / "runtime" / "pipeline_logs" / episode / "S1_INTEGRITY_NO_PROGRESS.json")
+        done = set(session.get("no_progress_diagnosed") or [])
+        events = [e for e in req.get("events") or [] if isinstance(e, dict) and e.get("key")]
+        return next((e for e in reversed(events) if str(e["key"]) not in done), None)
+    except Exception:  # noqa: BLE001 -- the diagnosis wake is best effort
+        return None
+
+
+def no_progress_message(episode: str, event: dict[str, Any], state: str) -> str:
+    engine, runtime = roots()
+    rounds = "、".join(str(r) for r in event.get("rounds") or [])
+    counts = " → ".join(f"{c:g}" if isinstance(c, (int, float)) else str(c) for c in event.get("failure_counts") or [])
+    report = (engine / "workflow" / "nalu" / episode / "preproduction" / "reports"
+              / f"{episode}_S1_NO_PROGRESS_DIAGNOSIS_r{event.get('round')}.md")
+    return NO_PROGRESS_DIAGNOSE_MESSAGE.format(
+        rounds=rounds, rules=", ".join(str(r) for r in event.get("rule_codes") or [])[:300], counts=counts,
+        ledger=runtime / "runtime" / "pipeline_logs" / episode / "S1_INTEGRITY_ROUNDS.json", report=report,
+        state=state)
 
 
 TRANSLATION_REQUEST_MESSAGE = ("S1 的 SCREENPLAY_EN_TRANSLATION_REQUIRED 是翻译请求，不是阻塞、也不算改稿轮次（writer_format SCREENPLAY_V1，"
@@ -3234,6 +3270,22 @@ def tick(system: bool = False) -> dict[str, Any]:
             return res
         else:
             reason = f"NO_STATUS_AFTER_{MAX_NO_STATUS_RESUMES}_RESUMES"
+    elif state in ("BLOCKED", "WAITING_REMOTE") and no_progress_diagnosis_pending(ep, session):
+        # S1_INTEGRITY_NO_PROGRESS_V1 (焚骨宴 E12): the engine admitted a script the writer could not move instead of
+        # buying another Opus round; Codex is woken once per event, free, to diagnose it (a report, never a stop).
+        # Codex ends the turn with the same NALU_STATUS, so the next tick carries on exactly as before.
+        event = no_progress_diagnosis_pending(ep, session) or {}
+        out = resume(ep, no_progress_message(ep, event, str(state)))
+        session = read_json(d / "session.json")
+        session["no_progress_diagnosed"] = sorted(set(session.get("no_progress_diagnosed") or [])
+                                                  | {str(event.get("key"))})
+        write_json(d / "session.json", session)
+        note(f"{ep} S1 完整性改稿无进展（第 {'、'.join(str(r) for r in event.get('rounds') or [])} 轮），已放行；"
+             "免费唤醒 Codex 诊断")
+        did.append(f"resume_no_progress_diagnosis:{event.get('key')}:{out.get('status')}")
+        if out.get("status") == "STARTED":
+            return res
+        reason = f"RESUME_FAILED:{out.get('reason') or out.get('status')}"
     elif state == "BLOCKED" and pacing_revision_pending(ep, session):
         # SHORT_DRAMA_PACING_V1: a pacing revision request is the writer's own free work, never a maintainer fix;
         # a session that stopped on it is resumed once per revision round (the loop itself ends after
