@@ -133,3 +133,16 @@ def test_e12_entry_after_the_kneel_opens_kneeling():
     people = _people()
     assert people["E12-S04-01"]["CHAR-ASHI"]["posture"] == "kneeling"
     assert people["E12-S04-01"]["CHAR-ASHI"]["where"] == "跪在石阶下"
+
+
+# ---- third S5 block (E12_CODE_BLOCKER_20261214_S5_PLAN_STATE_LOSS)
+def test_inside_her_clothing_is_a_place_not_a_feeling():
+    text = "Ashi pulls the folded paper from inside her clothing, slaps it onto Chen Qi's open palm."
+    assert hc._no_inner(text) == text
+    assert hc._no_inner("He reaches inside his robe.") == "He reaches inside his robe."
+    assert hc._no_inner("Something cold stirs inside her.") == ""
+
+
+def test_after_line_survives_preproduction():
+    src = (ROOT / "lines/nalu/runtime/tools/build_nalu_preproduction.py").read_text(encoding="utf-8")
+    assert '{"after_line": True} if source_action.get("after_line") is True' in src

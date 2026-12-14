@@ -1590,6 +1590,9 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
                 # ACTION_BEATS_V1 (Mac line L02): a fight beat keeps its own playing time and beat index
                 **({"action_beat": dict(source_action["action_beat"])}
                    if isinstance(source_action.get("action_beat"), dict) else {}),
+                # ACTION_AFTER_LINE_V1 (焚骨宴 E12 VU-005): the compiler's "written after the line" mark reaches the
+                # renderer -- it was dropped here and the basket went onto the cart before the line again
+                **({"after_line": True} if source_action.get("after_line") is True else {}),
                 **({key: list(source_action[key]) for key in ("listener_reaction_by", "lead_in_reaction_by",
                                                               "co_actor_ids")
                     if isinstance(source_action.get(key), list) and source_action.get(key)}),

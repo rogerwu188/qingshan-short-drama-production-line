@@ -1411,7 +1411,13 @@ _SCALE = {"EXTREME_CLOSE_UP": "extreme close-up", "CLOSE_UP": "close-up", "MEDIU
 _ANGLE_EN = {"MASTER": "toward the master direction of the room", "SIDE": "across the room toward the side wall",
              "REVERSE": "toward the opposite side of the room", "CLOSE": "close on the set piece"}
 _INNER = re.compile(r"\b(?:feels?|felt|thinks?|thought|wonders?|remembers?|realis\w+|realiz\w+|decides?|"
-                    r"knows?|hopes?|fears?|wants? to|inside (?:her|him)|inner|heart (?:sinks|races))\b", re.I)
+                    r"knows?|hopes?|fears?|wants? to|inner|heart (?:sinks|races))\b"
+                    # INSIDE_NOT_INNER_V1 (焚骨宴 E12 VU-004): 「从怀里抽出那张纸」 -> "pulls the paper from inside her
+                    # clothing" was dropped as inner-state prose and the shot's beat came out empty; inside her robe /
+                    # sleeve / clothing is a place
+                    r"|\binside (?:her|him)\b(?!\s+(?:own\s+)?(?:cloth\w*|robes?|jackets?|sleeves?|coats?|shirts?|tunics?|"
+                    r"pockets?|garments?|collars?|lapels?|bags?|satchels?|cloaks?|vests?|bodices?|belts?|sashes?|"
+                    r"purses?|pouch\w*|bosom|waistband|front|clothes))", re.I)
 _CJK = re.compile(r"[㐀-鿿豈-﫿]")
 LANG_TAG = {"zh": "Chinese", "en": "English", "ja": "Japanese", "ko": "Korean"}
 
@@ -2825,6 +2831,12 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                     after_line_rows.append(head + text)
                 else:
                     body.insert(0, head + text)
+                    if lead and _no_inner(lead) in body:
+                        # LEAD_IN_FIRST_V1 (焚骨宴 E12 VU-006): the lead-in reaction (her hand slides off his shoulder,
+                        # she lunges and picks up the paper) happens BEFORE the shot's own action (climbs onto the
+                        # cart); placed after it, she climbed first and then replayed the lunge
+                        body.remove(_no_inner(lead))
+                        body.insert(0, _no_inner(lead))
                 if not str(spec.get("dialogue") or "").strip() and _fight_beat(action):
                     body.insert(1, FIGHT_MOTION_SENTENCE)
             elif act:
