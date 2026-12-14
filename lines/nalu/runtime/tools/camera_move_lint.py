@@ -55,11 +55,24 @@ def strip_negated_moves(text: str) -> str:
     return ZH_NEGATED_MOVE.sub("", NEGATED_MOVE.sub("", text))
 
 
+#: OBJECT_MOVE_NOT_CAMERA_V1 (焚骨宴 .11 E12, 2026-12-14): a transitive push / pull / tilt whose object follows at once is
+#: a person moving a thing ("the hand pushes in an oil-paper medicine packet", "pulls out a dagger", "tilts her head"),
+#: not the camera.  Camera wording keeps its preposition or adverb ("pushes in on her", "slow push in", "tilts up").
+OBJECT_MOVE = re.compile(
+    r"\b(?:push(?:es|ed|ing)?\s+in|pull(?:s|ed|ing)?\s+out|tilt(?:s|ed|ing)?)\s+"
+    r"(?:a|an|the|his|her|their|its|my|your|one|two|some|this|that|another|half)\b", re.IGNORECASE)
+
+
+def strip_object_moves(text: str) -> str:
+    """Drop transitive push / pull / tilt phrases that move an object or a body part (OBJECT_MOVE)."""
+    return OBJECT_MOVE.sub(" ", text or "")
+
+
 def move_tokens(text: str) -> list[str]:
     """Distinct camera-move tokens found in a prompt (English + Chinese), lower-cased, in order; forbidden moves
-    ("no pan", 「不得推拉」) are not counted."""
+    ("no pan", 「不得推拉」) and object actions ("pushes in a packet", "tilts her head") are not counted."""
     seen: list[str] = []
-    text = strip_negated_moves(text)
+    text = strip_object_moves(strip_negated_moves(text))
     for m in [*EN_MOVE.finditer(text or ""), *ZH_MOVE.finditer(text or "")]:
         tok = m.group(0).lower()
         if tok not in seen:

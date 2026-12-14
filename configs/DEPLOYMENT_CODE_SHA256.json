@@ -777,7 +777,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/camera_move_lint.py",
-      "sha256": "56766e5c7e47a9fef64602eb445e4d8b992e6eade61999c8f87219f479a81f6f"
+      "sha256": "003854803c9186bcbb05420650035b291fed5c9b65b5a401d57c3fb9562986f4"
     },
     {
       "path": "lines/nalu/runtime/tools/character_distinctness.py",
