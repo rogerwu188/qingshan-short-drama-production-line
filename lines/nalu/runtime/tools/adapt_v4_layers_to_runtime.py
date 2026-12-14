@@ -255,7 +255,7 @@ def default_camera_plan(index_in_scene: int, has_dialogue: bool, slug: str, moti
 
 
 # --------------------------------------------------------------------------- build
-def _set_locked_dialogue_policy(episode: str) -> bool:
+def _set_locked_dialogue_policy(episode: str, project_id: str | None = None) -> bool:
     """LOCKED_DIALOGUE_CAMERA_V1 for this episode (tools/locked_dialogue_camera_policy); never retroactive."""
     global LOCKED_DIALOGUE_POLICY_ACTIVE
     try:
@@ -266,7 +266,8 @@ def _set_locked_dialogue_policy(episode: str) -> bool:
         except ModuleNotFoundError:
             LOCKED_DIALOGUE_POLICY_ACTIVE = False
             return False
-    LOCKED_DIALOGUE_POLICY_ACTIVE = bool(_ldc.active(None, episode=episode)) or _nalu_writer_motive(episode)
+    LOCKED_DIALOGUE_POLICY_ACTIVE = bool(_ldc.active(None, episode=episode, project_id=project_id)) \
+        or _nalu_writer_motive(episode)
     return LOCKED_DIALOGUE_POLICY_ACTIVE
 
 
@@ -276,7 +277,7 @@ def _nalu_writer_motive(episode: str) -> bool:
 
 
 def build(args: argparse.Namespace) -> tuple[dict[str, Path], dict[str, Any]]:
-    _set_locked_dialogue_policy(str(getattr(args, "episode", "") or ""))
+    _set_locked_dialogue_policy(str(getattr(args, "episode", "") or ""), getattr(args, "project_id", None))
     ep = args.episode
     v4 = Path(args.v4_dir).resolve()
     narrative_v4 = v4 / f"{ep}_NARRATIVE_CANONICAL_v4.md"

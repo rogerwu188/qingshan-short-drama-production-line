@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2856,
+  "file_count": 2857,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -301,7 +301,7 @@
     },
     {
       "path": "configs/LOCKED_DIALOGUE_CAMERA_V1.json",
-      "sha256": "e88cf78f8b45e4787535163f47ac4d9805d6ec0b5ddd9ea94dc7f00dec972fd9"
+      "sha256": "987b1bcee037c5c7ddd1ff1935bd5b325ae3eb1a6bdaa7831010b4e2a336d31b"
     },
     {
       "path": "configs/MEASURED_EDIT_POLICY_V1.json",
@@ -697,7 +697,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/adapt_v4_layers_to_runtime.py",
-      "sha256": "085f50abb35527ed7852a9b8876b7a76b2ea183d2b6f37a4ed60bc59646d9a3c"
+      "sha256": "822ab19e5b3fa32479485ba14d0c08b63a66dbc28285175c921fb614c6350e67"
     },
     {
       "path": "lines/nalu/runtime/tools/adaptation_planner.py",
@@ -961,7 +961,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "a26913605472819c1ed977663a5164c87ae90a57705626d9f6551dee2453c5de"
+      "sha256": "41d4e322417897dfe2be98b6df5755d7c650fac54cc72c828faa34c71935d452"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1225,7 +1225,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/voice_gender.py",
-      "sha256": "8b0cf74e8e7b5de82b85f4e444ceaea24f3aaa871af5ddaff416500bee6d053e"
+      "sha256": "ae201ce689992dfb6d66a108b22676283dad37cc1f81cb3d7d6bcbf0dee1088d"
     },
     {
       "path": "lines/nalu/runtime/tools/voice_persona.py",
@@ -5917,7 +5917,7 @@
     },
     {
       "path": "tools/locked_dialogue_camera_policy.py",
-      "sha256": "74ccf2c8f07a01e7ccf9e153aaab6625d4257f5e7a0348b5bfb65380ad460116"
+      "sha256": "10d7169df684dad162d69f6f6d2e446018857a2d08e23d4292d280d9bf8f0829"
     },
     {
       "path": "tools/long_take_score_gate.py",
@@ -8342,6 +8342,10 @@
     {
       "path": "tools/tests/test_e11_door_fullopen_attributive_posture.py",
       "sha256": "6df5df43d6c7ed196fcdafffa1046511b009a3fba6f05186e35c2105eadc06f3"
+    },
+    {
+      "path": "tools/tests/test_e12_loose_ends.py",
+      "sha256": "1fdb7fd66d1f762378e08cb6d6855ed804704cfaae136ffd9fb3e555ea0547dc"
     },
     {
       "path": "tools/tests/test_e12_s5_lamplight_where_props.py",
