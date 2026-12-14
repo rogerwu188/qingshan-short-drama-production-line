@@ -108,9 +108,18 @@ Q2_RULES_EN: dict[str, str] = {
     "anachronism": ("Nothing modern appears: no modern object, material, fixture or clothing anywhere in the frame; "
                     "every object belongs to the story's period."),
 }
+_SHINE = r"\b(?:glossy|glistening|dewy|shiny|shining|oily|greasy|wet-looking|slick)\b"
+_SKIN = r"\b(?:skin|face|faces|forehead|foreheads|cheeks?|complexion|hair|brow|brows|nose|lips?|chin|jaw|neck|temples?)\b"
 #: failure / question key -> patterns of phrasing that contradicts the correction (removed line / sentence-wise)
 CONFLICTS: dict[str, tuple[str, ...]] = {
-    "skin_sheen": (r"\b(?:glossy|glistening|dewy|shiny|sweat(?:y|-sheened)?|oily|wet-looking)\b", r"油光|出汗|汗津津|湿润的皮肤"),
+    # SKIN_SHEEN_SCOPE_V1 (焚骨宴 E12 VU-008, 2026-12-14): "its broken edge worn shiny" on the ebony tally card was
+    # removed with the whole Props clause (shape, carving, scorch mark gone) -- a shine word is a skin phrase only
+    # next to skin / face / hair; sweat is always skin
+    "skin_sheen": (r"\bsweat(?:y|ing|s|-sheened)?\b",
+                   _SHINE + r"\s+(?:[\w-]+\s+){0,2}" + _SKIN,
+                   _SKIN + r"[^.;,]{0,30}?" + _SHINE,
+                   r"(?:脸|额|面颊|面孔|皮肤|鼻|颊|肌肤)[^，。；]{0,6}油光|油光[^，。；]{0,4}(?:脸|额|面颊|面孔|皮肤|鼻|颊|肌肤)|"
+                   r"出汗|汗津津|湿润的皮肤"),
     "push_in": (r"\b(?:push(?:es|ing)? in|dolly in|zoom(?:s|ing)? in|creep(?:s|ing)? closer)\b",),
     "plate_is_photographic_not_illustrated": (r"完美无瑕|光洁无瑕|瓷肌|磨皮|精致妆容|网红脸",),
     "no_text_logo_watermark_or_subtitle": (r"写着|题字|招牌上的字|字样",),
