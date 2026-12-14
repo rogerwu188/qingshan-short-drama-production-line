@@ -46,6 +46,9 @@ def main() -> int:
     ap.add_argument("--render-style", choices=("live_action", "anime"), default="live_action",
                     help="anime: identity cards are drawn from the character descriptions (no real source photo); "
                          "recorded as qingshan.json project.render_style when that file exists")
+    ap.add_argument("--anime-look", choices=("jp_tv_anime", "us_tv_cartoon"), default=None,
+                    help="with --render-style anime: the anime-family look (render_style.LOOKS); us_tv_cartoon is "
+                         "recorded as qingshan.json project.anime_look (jp_tv_anime is the default, nothing written)")
     a = ap.parse_args()
     root = Path(a.runtime_root).expanduser().resolve()
     created, kept = [], []
@@ -78,6 +81,10 @@ def main() -> int:
                 config.setdefault("project", {})["render_style"] = "anime"
                 config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
                 created.append("qingshan.json project.render_style=anime")
+            if a.anime_look == "us_tv_cartoon" and (config.get("project") or {}).get("anime_look") != a.anime_look:
+                config.setdefault("project", {})["anime_look"] = a.anime_look
+                config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                created.append("qingshan.json project.anime_look=us_tv_cartoon")
     todo = [
         ("render_style=anime: NO character photo is needed -- identity cards are generated from each character's "
          "description; set qingshan.json project.render_style=\"anime\" (or visual_culture_contract.render_style)"

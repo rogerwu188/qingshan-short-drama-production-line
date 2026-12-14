@@ -2985,6 +2985,10 @@ def main() -> int:
         # of the unit (compile, finalize, submit) writes the anime prompt; live-action passes nothing (unchanged)
         *(["--render-style", "anime"] if _render_style.resolve_runtime(
             str(args.episode), contract=contract) == _render_style.ANIME else []),
+        # the anime-family look (render_style.LOOKS): only us_tv_cartoon is passed (jp_tv_anime units unchanged)
+        *(["--anime-look", _render_style.US_TV_CARTOON] if _render_style.resolve_runtime(
+            str(args.episode), contract=contract) == _render_style.ANIME and _render_style.is_us_cartoon(
+            _render_style.resolve_look_runtime(str(args.episode), contract=contract)) else []),
         # A rolling wave is a slice of the episode: COMBAT_EXCHANGE_V1 adds a declared fight up over the
         # full grouping plan (planning-only compile), not over the few units in the wave (E15 2026-11-07).
         *_fight_scope_args(plan, out_dir, prefix),

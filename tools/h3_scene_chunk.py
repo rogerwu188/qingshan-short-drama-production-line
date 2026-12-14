@@ -1540,7 +1540,7 @@ class ChunkPrompt:
     """Collects the per-call facts and writes the six official sections."""
 
     def __init__(self, *, duration: int, look: str, setting: str, time_light: str, language: str,
-                 anime: bool = False, framing: str = "vertical 9:16") -> None:
+                 anime: bool = False, framing: str = "vertical 9:16", anime_kind: str = "anime") -> None:
         self.duration = duration
         self.framing = framing  # "vertical 9:16" | "horizontal 16:9" (frame_aspect.framing_phrase)
         self.look = look
@@ -1548,6 +1548,7 @@ class ChunkPrompt:
         self.time_light = time_light
         self.language = language
         self.anime = anime
+        self.anime_kind = anime_kind  # "anime" (jp_tv_anime) | "2D cartoon" (us_tv_cartoon)
         self.subjects: list[dict[str, Any]] = []   # {cid, label, picture, wardrobe, speaker}
         self.plates: list[dict[str, Any]] = []     # {angle, picture, note}
         self.start_note = ""
@@ -1616,7 +1617,7 @@ class ChunkPrompt:
             defs.append(f"<Audio {a['audio']}> is the voice-timbre reference for <Subject {self.subject_no(a['cid'])}> "
                         f"({sid}){voice}; every line {sid} speaks uses this one voice, with the same timbre, pitch "
                         "and age.")
-        kind = "anime" if self.anime else "live-action"
+        kind = self.anime_kind if self.anime else "live-action"
         speakers = [f"<Subject {self.subject_no(c)}> ({sid})" for c, sid in self.speaker_ids.items()
                     if self.subject_no(c)]
         voices = " and ".join(f"<Audio {a['audio']}>" for a in self.audios)
@@ -2563,12 +2564,14 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     v2e = english.get("director_v2") if isinstance(english.get("director_v2"), dict) else {}
     wardrobe = (v2e.get("subjects") or {}) if isinstance(v2e.get("subjects"), dict) else {}
     anime = False
+    cartoon = False  # anime_look=us_tv_cartoon
     try:
         try:
             from tools import render_style as _rs  # noqa: PLC0415
         except ModuleNotFoundError:  # pragma: no cover
             import render_style as _rs  # type: ignore  # noqa: PLC0415
         anime = bool(_rs.is_anime(unit))
+        cartoon = anime and _rs.is_us_cartoon(_rs.look_of(unit))
     except Exception:  # noqa: BLE001
         anime = False
     try:
@@ -2587,13 +2590,17 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     look = ("anime-style " + orient if anime else "live-action cinematic " + orient) + \
            ("period drama" if period else "drama") + \
            (" with natural matte skin and a muted palette" if not anime else " with clean line art and soft colour")
+    if cartoon:  # an original American adult animated-sitcom 2D TV-cartoon look (render_style.US_TEXT)
+        look = ("2D TV-cartoon " + orient + ("period sitcom" if period else "sitcom")
+                + " with flat colours, thick clean outlines, exaggerated cartoon proportions and expressions and "
+                  "natural varied skin tones; not Japanese anime, not photorealistic, not 3D")
     setting = scrub_machine_ids(_en(v2e.get("setting")) or _en(((specs[0].get("space") or {}).get("location_en")))) \
         or "the location"
     time_light = scrub_machine_ids(_en(english.get("space_weather_fact"))) or "Natural light"
     cp = ChunkPrompt(duration=int(unit.get("duration_seconds") or block.get("request_seconds") or
                                   request_seconds(sum(block.get("seconds") or [0]))),
                      look=look, setting=setting, time_light=time_light, language=language, anime=anime,
-                     framing=framing)
+                     framing=framing, anime_kind="2D cartoon" if cartoon else "anime")
     cp.content = round(float(block.get("content_seconds") or 0.0), 1)
     # FACE_CAP_V1 (Mac line L03 E02 VU-001, 2026-12-08: six people in one shot got six faces = 7 pictures): beyond
     # the 3-face cap the people without a face picture are the room's background, never named subjects

@@ -350,20 +350,27 @@ def gsm_elements(room: dict[str, Any]) -> list[str]:
 # --------------------------------------------------------------------------- #
 # prompt bodies — byte-exact E01 format
 # --------------------------------------------------------------------------- #
-def style_block(vcc: dict[str, Any], render_style: str | None = None, aspect: str = "9:16") -> str:
+def style_block(vcc: dict[str, Any], render_style: str | None = None, aspect: str = "9:16",
+                anime_look: str | None = None) -> str:
     palette = vcc["palette_system"]
     anime = _render_style.normalise(render_style) == _render_style.ANIME
+    look = _render_style.look_of(anime_look, render_style, vcc) if anime else None
     return "\n".join([
         f"【视觉文化档案】{vcc['profile_id']}",
         f"世界：{vcc['story_world']}",
         f"美术：{vcc['production_design']}",
-        f"色彩：底色{palette['base']}；点色{palette['accent']}；肤色{palette['skin']}",
+        f"色彩：底色{palette['base']}；点色{palette['accent']}；肤色{_render_style.anime_skin_text(palette['skin']) if anime else palette['skin']}",
         f"光线：{vcc['lighting_language']}",
-        f"质感：{_render_style.IMAGE_TEXTURE_ZH if anime else _render_style.strip_quality_boosters(vcc['image_texture'])}",
+        f"质感：{_render_style.look_text('IMAGE_TEXTURE_ZH', look) if anime else _render_style.strip_quality_boosters(vcc['image_texture'])}",
         _render_style.aspect_frame_zh(aspect) + "画面内不得出现任何文字、字幕、水印、logo。",
         "【严格禁止】" + "；".join(vcc["forbidden_influences"]),
-        *([_render_style.IMAGE_STYLE_BLOCK_ZH] if anime else []),
+        *([_render_style.look_text("IMAGE_STYLE_BLOCK_ZH", look)] if anime else []),
     ])
+
+
+def _anime_style(style: str) -> bool:
+    """True when the style block is an anime-family one (any look's art-style block)."""
+    return any(block in style for block in _render_style.anime_style_blocks())
 
 
 def character_prompt(row: dict[str, Any], wardrobe_desc: str, style: str,
@@ -392,7 +399,7 @@ def character_prompt(row: dict[str, Any], wardrobe_desc: str, style: str,
         # live-action only (the anime style block carries its own finish): line owner 2026-11-24, KO E01 oily face
         # + the positive skin description (line owner 2026-11-25, "AI face"): the full-body base card gets the overall
         # tone only; bootstrap_identity_cards.view_prompt_text swaps in the full detail for the headshot / bust views
-        *([] if _render_style.IMAGE_STYLE_BLOCK_ZH in style else [_render_style.LIVE_SKIN_FINISH_ZH,
+        *([] if _anime_style(style) else [_render_style.LIVE_SKIN_FINISH_ZH,
                                                                    _render_style.live_skin_positive("FULL_BODY", "zh"),
                                                                    # IDENTITY_MATTE_V1 (owner 2026-12-13)
                                                                    _sheen.MATTE_KEY_LIGHT_ZH]),
@@ -400,14 +407,14 @@ def character_prompt(row: dict[str, Any], wardrobe_desc: str, style: str,
         "",
         style,
     ])
-    if _render_style.IMAGE_STYLE_BLOCK_ZH not in style:
+    if not _anime_style(style):
         # identity images are never oily: no gloss-inviting words from the writer's appearance / culture text
         body = _sheen.strip_gloss_wording(body)
     return body, source_action
 
 
 def location_prompt(row: dict[str, Any], place: dict[str, Any], room: dict[str, Any], style: str,
-                    render_style: str | None = None) -> tuple[str, str]:
+                    render_style: str | None = None, anime_look: str | None = None) -> tuple[str, str]:
     spec = row["specification"]
     loc = row["asset_id"]
     lighting = spec["lighting_variants_required"][0]
@@ -417,7 +424,8 @@ def location_prompt(row: dict[str, Any], place: dict[str, Any], room: dict[str, 
         f"【场景基准参考图】{row['label']}（{loc}）",
         f"所属空间图：{place['global_space_map_id']} / 房间 {room['room_id']}",
         "第一张参考图是本地渲染的俯视拓扑图，只作为空间布局与相对位置的依据；"
-        + (_render_style.LOCATION_OUTPUT_ZH if _render_style.normalise(render_style) == _render_style.ANIME else
+        + (_render_style.look_text("LOCATION_OUTPUT_ZH", _render_style.look_of(anime_look, render_style))
+           if _render_style.normalise(render_style) == _render_style.ANIME else
            "输出必须是实拍质感的场景照片，不得画成地图、示意图、平面图或带任何标注线条。"),
         "",
         source_action,
@@ -495,6 +503,8 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
         print("VISUAL_CULTURE_DEFAULTS_FILLED:" + ",".join(vcc_filled), file=sys.stderr)
     contract["visual_culture_contract"] = vcc
     render_style = _render_style.resolve_runtime(episode, contract=contract)
+    anime_look = (_render_style.resolve_look_runtime(episode, contract=contract)
+                  if render_style == _render_style.ANIME else None)
     frame_aspect = _render_style.episode_aspect(episode)  # characters / props stay 9:16 references
     overlay = load_json(Path(args.overlay).resolve()) if args.overlay else {}
     if overlay and overlay.get("schema") != OVERLAY_SCHEMA:
@@ -521,10 +531,11 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
         "palette_accent": vcc["palette_system"]["accent"],
         "palette_skin": vcc["palette_system"]["skin"],
         "lighting_language": vcc["lighting_language"],
-        "image_texture": (_render_style.IMAGE_TEXTURE_ZH if render_style == _render_style.ANIME
+        "image_texture": (_render_style.look_text("IMAGE_TEXTURE_ZH", anime_look) if render_style == _render_style.ANIME
                           else vcc["image_texture"]),
         "forbidden_influences": vcc["forbidden_influences"],
         **({"render_style": _render_style.ANIME} if render_style == _render_style.ANIME else {}),
+        **({_render_style.LOOK_FIELD: anime_look} if _render_style.is_us_cartoon(anime_look) else {}),
     }
 
     chars = {str(row["character_id"]): row for row in contract.get("character_entities") or []}
@@ -1056,8 +1067,9 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
     }
 
     # ---------------------------------------------------------------- prompts
-    style = style_block(vcc, render_style)
-    location_style = style if frame_aspect == "9:16" else style_block(vcc, render_style, frame_aspect)
+    style = style_block(vcc, render_style, anime_look=anime_look)
+    location_style = (style if frame_aspect == "9:16"
+                      else style_block(vcc, render_style, frame_aspect, anime_look=anime_look))
     # PERIOD_TRAIT_LOCK (device 1101 E24): a pre-modern world's trait plan has no glasses / modern haircuts
     try:
         if str(ENGINE_ROOT) not in _sys.path:
@@ -1120,7 +1132,8 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
                             "resolution": "PROMPT_SKIPPED_NO_GLOBAL_SPACE_MAP_ENTRY",
                             "sentinel": AUTHORING + "GLOBAL_SPACE_MAP_PLACE_FOR_LOCATION"})
             continue
-        body, action = location_prompt(row, place_room[0], place_room[1], location_style, render_style)
+        body, action = location_prompt(row, place_room[0], place_room[1], location_style, render_style,
+                                       anime_look=anime_look)
         name = prompt_filename(episode, loc)
         prompts[name] = body
         prompt_rows.append({"asset_id": loc, "kind": "LOCATION", "file": name,

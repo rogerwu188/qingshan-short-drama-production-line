@@ -86,8 +86,9 @@ def trait_clause(appearance: str) -> str:
 
 
 def sheet_prompt(entity: dict[str, Any], *, state: str | None = None, state_description: str = "",
-                 wardrobe: str = "", render_style: str | None = None) -> str:
+                 wardrobe: str = "", render_style: str | None = None, anime_look: str | None = None) -> str:
     anime = _render_style.normalise(render_style) == _render_style.ANIME
+    look = _render_style.look_of(anime_look, render_style) if anime else None
     name = str(entity.get("english_name") or entity.get("canonical_name") or entity.get("character_id") or "")
     appearance = str(entity.get("appearance_en") or entity.get("appearance_ch1") or entity.get("appearance") or "")
     parts = [
@@ -99,7 +100,7 @@ def sheet_prompt(entity: dict[str, Any], *, state: str | None = None, state_desc
         "全身背面。四个视图大小协调、互不重叠。",
         "纯净中性灰色背景，无环境、无道具、无其他人物、无动物；无文字、无标签、无编号、无水印。均匀柔和的照明，只为记录长相与服装，"
         "不做戏剧化打光。",
-        (_render_style.SHEET_REFERENCE_CLAUSE_ZH if anime else
+        (_render_style.look_text("SHEET_REFERENCE_CLAUSE_ZH", look) if anime else
          "【参考图】参考图是同一人物已锁定的身份照：脸型骨骼、五官、发型、肤色、体型与服装必须与参考图完全一致，同一个人；"
          "只改变排版与朝向，不改变人物。" + SHEET_HEADSHOT_CLAUSE_ZH),
         "" if anime else _render_style.LIVE_SKIN_FINISH_ZH,
@@ -109,7 +110,7 @@ def sheet_prompt(entity: dict[str, Any], *, state: str | None = None, state_desc
         trait_clause(appearance),
         (f"【本图状态·必须呈现】{state_description.rstrip('。.')}。该状态在每个视图中都必须清楚可见、位置一致。"
          if state and state_description else ""),
-        _render_style.IMAGE_STYLE_BLOCK_ZH if anime else "",
+        _render_style.look_text("IMAGE_STYLE_BLOCK_ZH", look) if anime else "",
     ]
     text = "\n\n".join(part for part in parts if part) + "\n"
     return text if anime else _sheen.strip_gloss_wording(text)
@@ -224,7 +225,9 @@ def plan_rows(contract: dict[str, Any], library: dict[str, Any], *, episode: str
                 prompt_path.parent.mkdir(parents=True, exist_ok=True)
                 prompt_path.write_text(sheet_prompt(entity, state=state, state_description=description,
                                                     wardrobe=wardrobe_by_id.get(cid, ""),
-                                                    render_style=render_style or _render_style.from_contract(contract)),
+                                                    render_style=render_style or _render_style.from_contract(contract),
+                                                    anime_look=_render_style.look_of(render_style, contract,
+                                                                                     episode=episode)),
                                        encoding="utf-8")
             base = _harvested(plates_dir, episode, cid)
             head = _harvested(plates_dir, episode, f"{cid}__FRONT_NEUTRAL_HEADSHOT")

@@ -13,7 +13,20 @@ CONTRACT_VERSION = "1.0.0"
 def applies(render_style: Any = None) -> bool:
     """The human-realism contract governs live-action only; render_style=anime is NOT_APPLICABLE (a cel-shaded
     frame must not be asked for pores, skin microtexture or lens optics, and is never checked for them)."""
-    return str(render_style or "live_action").strip().lower().replace("-", "_") != "anime"
+    return _family(render_style) != "anime"
+
+
+def _family(render_style: Any) -> str:
+    """"anime" for every anime-family alias ("anime", "cartoon", "us_tv_cartoon" ... -- render_style.normalise)."""
+    key = str(render_style or "live_action").strip().lower().replace("-", "_")
+    try:
+        try:
+            from tools import render_style as _rs  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover - flat tools/ on sys.path
+            import render_style as _rs  # type: ignore  # noqa: PLC0415
+        return _rs.normalise(key) or key
+    except Exception:  # noqa: BLE001
+        return key
 
 
 def _lens_for(scale: str) -> tuple[str, str, str]:

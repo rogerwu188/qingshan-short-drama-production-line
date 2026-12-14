@@ -831,6 +831,14 @@ def poster_render_style(brief: dict[str, Any], runtime: Path | None = None) -> s
     return module.resolve(None, brief, config)
 
 
+def poster_anime_look(brief: dict[str, Any], runtime: Path | None = None) -> str:
+    """The anime-family look of the key art (jp_tv_anime | us_tv_cartoon): brief ``anime_look`` (or a cartoon
+    ``render_style``), else ``qingshan.json project.anime_look``."""
+    module = _render_style_module()
+    config = read_json(Path(runtime) / "qingshan.json", {}) if runtime else {}
+    return module.resolve_look(None, brief, config)
+
+
 def build_art_prompt(ident: dict[str, Any], references: list[dict[str, Any]], *, band: str = "bottom") -> str:
     if str(ident.get("render_style") or "") == "anime":
         return build_anime_art_prompt(ident, references, band=band)
@@ -841,24 +849,23 @@ def build_anime_art_prompt(ident: dict[str, Any], references: list[dict[str, Any
     """render_style=anime: the same poster contract (lead large and on-model, clean title zone, no text) in the anime
     wording that held in the JA-01 probe; no film-still / shallow-depth-of-field photography language."""
     module = _render_style_module()
+    look = ident.get(module.LOOK_FIELD)
     lead = [r for r in references if r["role"] == "LEAD"]
     second = [r for r in references if r["role"] == "SECOND_LEAD"]
     lead_refs = " and ".join(f"reference image {references.index(r) + 1}" for r in lead)
-    cast = (f"The hero of the poster is the anime character in {lead_refs}: keep that exact character design -- hair "
-            "colour and hairstyle, eye colour, outfit and accessories; the face is large, clean and clearly visible (a "
-            "dramatic close-up or three-quarter portrait), the emotional centre of the image.")
+    cast = module.look_text("POSTER_HERO_EN", look).format(refs=lead_refs)
     if second:
         cast += (f" The character in reference image {references.index(second[0]) + 1} (same exact design) appears "
                  "smaller, behind or beside the hero, recognisable.")
     zone = "bottom 30%" if band != "top" else "top 30%"
     synopsis = ident.get("synopsis", "")[:420]
     return (
-        module.POSTER_OPENING_EN
+        module.look_text("POSTER_OPENING_EN", look)
         + f"Genre and mood: {genre_mood(ident)}. "
         + (f"Visual style: {ident['style']}. " if ident.get("style") else "")
         + (f"Story: {synopsis} " if synopsis else "")
         + cast + " "
-        + module.POSTER_COMPOSITION_EN
+        + module.look_text("POSTER_COMPOSITION_EN", look)
         + f"Leave the {zone} of the image as a clean, low-detail area that fades smoothly into deep shadow (a "
         "dark gradient zone) with no faces, no hands, no bright objects and no busy detail, so a title can be "
         "added there later. "
@@ -1023,6 +1030,8 @@ def ensure_art(engine: Path, runtime: Path, episode: str, brief: dict[str, Any],
     engine, runtime = Path(engine), Path(runtime)
     ident = series_identity(brief)
     ident["render_style"] = poster_render_style(brief, runtime)
+    if ident["render_style"] == "anime" and _render_style_module().is_us_cartoon(poster_anime_look(brief, runtime)):
+        ident[_render_style_module().LOOK_FIELD] = _render_style_module().US_TV_CARTOON
     out = cover_dir(runtime)
     art_path, manifest_path = out / ART_NAME, out / ART_MANIFEST
     manifest = read_json(manifest_path, {}) or {}

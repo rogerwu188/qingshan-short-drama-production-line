@@ -231,6 +231,11 @@ CHARACTER_COUNT_NEVER = "an unscripted change in the character count"
 #: anime skin / hair finish on stamped anime units (v1.ANIME_FINISH_NEGATIVE in "Never:" wording; JA-01 E01 2026-11-20)
 ANIME_FINISH_NEVER = ("glossy, oily or wet-looking shine on skin or hair, or 3D-rendered skin shading (keep flat matte "
                       "cel shading)")
+
+
+def anime_finish_never(look: Any = None) -> str:
+    """ANIME_FINISH_NEVER (jp_tv_anime, verbatim) or its wording for another anime-family look (us_tv_cartoon)."""
+    return _render_style.look_text("ANIME_FINISH_NEVER", look) if _render_style.is_us_cartoon(look) else ANIME_FINISH_NEVER
 #: identity lock (line owner 2026-11-20, JA-01 anime E01: with the scene and angle unchanged, the person on screen
 #: transformed in place into the character who speaks).  Stamped units with people, said once after the references.
 IDENTITY_LOCK_V2 = ("Each person keeps their own reference face, hair and outfit to the last frame and never turns into "
@@ -1213,7 +1218,8 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
             props = [_en(p.get("english_name") or p.get("prop"), 80) for spec in unit.get("ordered_prompt_specs") or []
                      for p in spec.get("props") or []]
             props = list(dict.fromkeys(p for p in props if p))
-            insert = "an anime insert" if _render_style.is_anime(unit) else "a photographic insert"
+            insert = (("a 2D cartoon insert" if _render_style.is_us_cartoon(_render_style.look_of(unit))
+                       else "an anime insert") if _render_style.is_anime(unit) else "a photographic insert")
             return [f"Who is in frame: nobody — {insert} of {_join_names(props) if props else 'the object described below'}; "
                     "no people, no hands, no body parts."]
         noun = ("person" if total == 1 else "people") if not beings else (
@@ -1350,11 +1356,16 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
     if env_rows:
         setting_lines.append(" ".join(_sentence(v) for v in env_rows))
     anime = _render_style.is_anime(unit)
+    # the anime-family look (jp_tv_anime | us_tv_cartoon): the unit's stamp, else the runtime brief / qingshan.json
+    anime_look = _render_style.look_of(unit) if anime else None
     if anime:  # render_style=anime: the art style first, as an ordinary sentence (no all-caps label)
-        setting_lines.insert(0, _sentence("Art style: " + _render_style.H3_ART_STYLE_LINE.split(": ", 1)[1].replace("NOT ", "not ")))
+        setting_lines.insert(0, _sentence("Art style: " + _render_style.look_text("H3_ART_STYLE_LINE", anime_look)
+                                          .split(": ", 1)[1].replace("NOT ", "not ")))
     look = v1.h3_visual_culture_block(unit)
-    neutral_lock = _render_style.anime_lock(v1.H3_NEUTRAL_PERIOD_LOCK) if anime else v1.H3_NEUTRAL_PERIOD_LOCK
-    world_lock = _render_style.anime_lock(v1.H3_AUTHORED_WORLD_LOCK) if anime else v1.H3_AUTHORED_WORLD_LOCK
+    neutral_lock = (_render_style.anime_lock(v1.H3_NEUTRAL_PERIOD_LOCK, anime_look) if anime
+                    else v1.H3_NEUTRAL_PERIOD_LOCK)
+    world_lock = (_render_style.anime_lock(v1.H3_AUTHORED_WORLD_LOCK, anime_look) if anime
+                  else v1.H3_AUTHORED_WORLD_LOCK)
     if stamped and look == neutral_lock:  # no all-caps label H3 could voice (owner 2026-11-01)
         look = _cap(ALL_CAPS_LABEL.sub("", look, count=1).strip())
     period = period_setting(unit)
@@ -1731,9 +1742,9 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
         negatives.append(_plain_props.never_en())
     negatives.append("music")
     if stamped and v1.anime_finish_applies(unit, plan, anime=anime, has_people=bool(subjects)):
-        negatives.append(ANIME_FINISH_NEVER)  # anime skin / hair finish (line owner 2026-11-20, JA-01 E01)
+        negatives.append(anime_finish_never(anime_look))  # anime skin / hair finish (line owner 2026-11-20, JA-01 E01)
     if anime:
-        negatives.extend(_render_style.H3_NEGATIVES)
+        negatives.extend(_render_style.look_text("H3_NEGATIVES", anime_look))
     if camera_lock and not (lean and all_locked):  # lean: the Camera block already says it once
         negatives.append(CAMERA_LOCK_NEVER)
     if business_rendered:  # PERFORMANCE_VARIETY_V1 (line owner 2026-11-20, JA-01 E02)

@@ -1015,6 +1015,18 @@ def render_style_for(episode: str | None) -> str:
         return "live_action"
 
 
+def anime_look_for(episode: str | None) -> str:
+    """The anime-family look for the start prompt (render_style.resolve_look_runtime: the episode brief, then the
+    runtime qingshan.json project.anime_look / a cartoon render_style; jp_tv_anime by default).  Never raises."""
+    mod = _load_engine_tool("render_style")
+    if mod is None or not hasattr(mod, "resolve_look_runtime"):
+        return "jp_tv_anime"
+    try:
+        return str(mod.resolve_look_runtime(episode, runtime_root=roots()[1]))
+    except Exception:  # noqa: BLE001
+        return "jp_tv_anime"
+
+
 def craft_profile_for(episode: str | None) -> str:
     """The series' craft profile for the start prompt (craft_profile.py: brief, then runtime qingshan.json
     project.craft_profile; LEGACY by default).  Never raises."""
@@ -1056,7 +1068,9 @@ def craft_standard_section(episode: str | None = None) -> str:
         if bili and episode_aspect_for(episode) == "16:9":  # landscape series: the 16:9 shot block (2026-12-02)
             bili["aspect"] = "16:9"
         if style == "anime":  # the short anime note (anime acting, one consistent character design)
-            base = str(mod.codex_section(roots()[0], render_style=style, **bili) or "")
+            look = anime_look_for(episode)  # us_tv_cartoon: the 2D TV-cartoon note (jp_tv_anime: call unchanged)
+            extra = {"anime_look": look} if look == "us_tv_cartoon" else {}
+            base = str(mod.codex_section(roots()[0], render_style=style, **bili, **extra) or "")
         else:
             base = str(mod.codex_section(roots()[0], **bili) or "")
         # BILI_V1 (CHANGE_SPEC WP6): the setup/payoff ledger note after the craft standard

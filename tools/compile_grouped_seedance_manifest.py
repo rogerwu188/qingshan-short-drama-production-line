@@ -1471,16 +1471,22 @@ def main() -> int:
     parser.add_argument("--render-style", choices=("live_action", "anime"), default=None,
                         help="series render style resolved by the line (lines/nalu/runtime/tools/render_style.py); "
                              "anime is stamped onto every unit's visual_culture_contract.render_style")
+    parser.add_argument("--anime-look", default=None,
+                        help="anime-family look (jp_tv_anime | us_tv_cartoon, render_style.LOOKS) stamped with "
+                             "--render-style anime; default: the contract's own anime_look, else the runtime "
+                             "brief / qingshan.json; jp_tv_anime leaves the unit unstamped (byte-identical)")
     parser.add_argument("--planned-prompt-dir", type=Path,
                         help="with --planning-only: write <unit_id>.txt planned prompts here and a "
                              "<out>.planned_prompts.json index next to --out")
     args = parser.parse_args()
     vc = None
     character_entities = None
+    contract_episode = None
     if args.generation_contract and args.generation_contract.is_file():
         try:
             generation_payload = json.loads(args.generation_contract.read_text(encoding="utf-8"))
             vc = generation_payload.get("visual_culture_contract")
+            contract_episode = str(generation_payload.get("episode") or "") or None
             character_entities = generation_payload.get("character_entities") or []
         except (OSError, ValueError):
             vc = None
@@ -1491,6 +1497,12 @@ def main() -> int:
               "forbidden_influences": list(dict.fromkeys(list(vc.get("forbidden_influences") or []) + ["欧洲中世纪骑士", "西式板甲", "黑金奇幻"]))}
     if isinstance(vc, dict) and args.render_style == "anime":
         vc = {**vc, "render_style": "anime"}  # every compiled unit carries it (H3 renders read the unit)
+        try:
+            from tools import render_style as _rs  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover - flat tools/ on sys.path
+            import render_style as _rs  # type: ignore  # noqa: PLC0415
+        # the anime-family look rides on the same stamp (only us_tv_cartoon adds a key)
+        vc = _rs.stamp(vc, _rs.ANIME, _rs.look_of(args.anime_look, vc, episode=contract_episode))
     if bool(args.fight_scope_grouping_plan) != bool(args.fight_scope_anchor_plan):
         raise SystemExit("--fight-scope-grouping-plan and --fight-scope-anchor-plan must be given together")
     fight_scope = ((load(args.fight_scope_grouping_plan), load(args.fight_scope_anchor_plan))

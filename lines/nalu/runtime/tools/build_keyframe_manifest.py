@@ -427,8 +427,11 @@ class Inputs:
         self.render_style = _render_style.resolve_runtime(episode, contract=self.contract)
         # keyframes are the H3 start frames: shot in the episode's aspect (16:9 landscape series, 2026-12-02)
         self.aspect_ratio = _render_style.episode_aspect(episode)
+        # the anime-family look (jp_tv_anime | us_tv_cartoon): contract -> brief -> qingshan.json
+        self.anime_look = (_render_style.resolve_look_runtime(episode, contract=self.contract)
+                           if self.render_style == _render_style.ANIME else None)
         if self.render_style == _render_style.ANIME:
-            self.visual_culture = _render_style.stamp(self.visual_culture, self.render_style)
+            self.visual_culture = _render_style.stamp(self.visual_culture, self.render_style, self.anime_look)
         # v4 adapters encode the authored visual-culture lock by the complete
         # profile fields and do not repeat a redundant ``status`` key.  Accept
         # that canonical shape while still requiring every lock-bearing field;
@@ -1041,7 +1044,8 @@ def scene_binding(inputs: Inputs, shot: dict[str, Any], subspace_row: dict[str, 
         "awaited_path": bound["path"],
         "transport_note": (
             "俯视拓扑图承担唯一 scene 参考位，只提供空间布局与相对位置；"
-            + (_render_style.TOPOLOGY_OUTPUT_ZH if _render_style.is_anime(getattr(inputs, "render_style", None)) else
+            + (_render_style.look_text("TOPOLOGY_OUTPUT_ZH", getattr(inputs, "anime_look", None))
+               if _render_style.is_anime(getattr(inputs, "render_style", None)) else
                "输出必须是实拍质感画面，不得画成地图、示意图、平面图或带任何标注线条。")
         ),
     })
@@ -1457,7 +1461,7 @@ def visual_culture_block(contract: dict[str, Any], *, exterior: bool = False, sh
         f"【视觉文化档案】{contract.get('profile_id')}",
         f"世界：{contract.get('story_world')}",
         f"美术：{_exterior_design(str(contract.get('production_design') or '')) if exterior else contract.get('production_design')}",
-        f"色彩：底色{palette.get('base')}；点色{palette.get('accent')}；肤色{palette.get('skin')}",
+        f"色彩：底色{palette.get('base')}；点色{palette.get('accent')}；肤色{_render_style.anime_skin_text(palette.get('skin')) if _render_style.is_anime(contract) else palette.get('skin')}",
         f"光线：{_exterior_lighting(str(contract.get('lighting_language') or '')) if exterior else contract.get('lighting_language')}",
         f"质感：{_vcc.image_texture(contract) if _render_style.is_anime(contract) else _render_style.strip_quality_boosters(contract.get('image_texture'))}",
         _render_style.aspect_frame_zh(aspect) + "画面内不得出现任何文字、字幕、水印、logo。"
@@ -2124,10 +2128,12 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
     # rewritten, because a keyframe prompt must never invite continuation.  Lines
     # that carry the shot's actual authority are required and must be clean.
     anime = _render_style.is_anime(getattr(inputs, "render_style", None))
+    look = getattr(inputs, "anime_look", None)
     segments: list[tuple[str, str, bool]] = [
         ("header",
          f"用途：{inputs.episode} 逐镜关键帧（entry_state 首帧）。"
-         + _render_style.aspect_header(_render_style.KEYFRAME_HEADER_STYLE_ZH if anime else "竖屏 9:16 实拍质感单帧电影画面，",
+         + _render_style.aspect_header(_render_style.look_text("KEYFRAME_HEADER_STYLE_ZH", look) if anime else
+                                       "竖屏 9:16 实拍质感单帧电影画面，",
                                        getattr(inputs, "aspect_ratio", "9:16"))
          + "不是拼贴板、人物设定卡、分镜表、平面图或空间示意图。", True),
         ("slate", f"镜号：{shot_id}｜场：{shot.get('scene_id')}｜视频单元：{decision.get('video_unit_id')}", True),
@@ -2229,7 +2235,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         ("hard_no_completion", hard_no_completion_line(entry_state), True),
         ("hard_cast", "未列入允许入画名单的人物、动物不得出现；不得增删、合并或复制人物。", True),
         ("hard_realism", grounding_line(
-            _render_style.KEYFRAME_HARD_STYLE_ZH if anime else
+            _render_style.look_text("KEYFRAME_HARD_STYLE_ZH", look) if anime else
             "真实透视、人物脚底落地、可信人体解剖与真实材质；单帧静止画面，无运动模糊特效。",
             airborne_text(shot, spec, entry_state)), True),
         ("blank10", "", True),
