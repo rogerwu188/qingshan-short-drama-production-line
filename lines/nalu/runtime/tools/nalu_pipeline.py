@@ -4901,6 +4901,37 @@ def s4_generate_all(ctx: "Ctx", p: Any, todo: list[dict[str, Any]]) -> list[dict
     return [s4_generate_one(ctx, p, task) for task in todo]
 
 
+def stale_reference_aside(mp3: Path, wav: Path, transaction: Path) -> list[str]:
+    """RECAST_OVERWRITE_SAFE_V1 (焚骨宴 E12 S4, 2026-12-14): a gender recast set the speech transaction aside and S4
+    generated the new reference, but the old VOICE-<entity>-portable-v1.mp3 was still on disk -- the provider
+    refuses to overwrite ("audio output exists"), the paid task was already bound, and S4 BLOCKED until a rerun.
+    A reference file the current transaction did not download is stale: it (and its wav) moves to
+    ``_superseded/`` before the provider runs, so a recast / redo never collides.  A file the transaction itself
+    recorded (same path and sha) stays -- that is the resume case.  Never raises."""
+    moved: list[str] = []
+    try:
+        mp3, wav = Path(mp3), Path(wav)
+        if not mp3.is_file():
+            return moved
+        txn = read_json(Path(transaction), {}) if Path(transaction).is_file() else {}
+        have = sha256_file(mp3)
+        for row in (txn or {}).get("downloaded_files") or []:
+            if isinstance(row, dict) and Path(str(row.get("path") or "")).resolve() == mp3.resolve() \
+                    and str(row.get("sha256") or "") == str(have or ""):
+                return moved
+        aside = mp3.parent / "_superseded"
+        aside.mkdir(parents=True, exist_ok=True)
+        stamp = now().replace(":", "")
+        for path in (mp3, wav):
+            if path.is_file():
+                target = aside / f"{path.stem}.{stamp}{path.suffix}"
+                os.replace(path, target)
+                moved.append(str(target))
+    except Exception:  # noqa: BLE001 - the provider's own guard still stands
+        return moved
+    return moved
+
+
 def s4_generate_one(ctx: "Ctx", p: Any, task: dict[str, Any]) -> dict[str, Any]:
     """Generate, normalize and upload one character's voice reference.
 
@@ -4945,6 +4976,8 @@ def s4_generate_one(ctx: "Ctx", p: Any, task: dict[str, Any]) -> dict[str, Any]:
     ]
     norm_argv = [_media.require_ffmpeg() if item == "${FFMPEG}" else str(item)
                  for item in task["post_generation_normalization"]["command"]]
+    if not getattr(ctx, "dry", False):
+        stale_reference_aside(mp3, wav, audio_transaction)
     upload_out = p.voice_upload_dir / f"{entity}_giggle_asset.json"
     # tools/upload_giggle_asset.py: --file / --out / --public  (verified from --help)
     upload_argv = [VENV, ENGINE / "tools/upload_giggle_asset.py",
@@ -5749,7 +5782,10 @@ def s4_reference_gender_recast(ctx: Ctx, generated: list[dict[str, Any]]) -> dic
                                         "f0_hz": row.get("reference_f0_hz")})
                 continue
             key = next((k for k in keys if k in voices), None)
-            pick = _vg.pick_recast(want, ctx_language(ctx), previous_voice_id=str(row.get("voice_id") or ""),
+            ages = {str(e.get("character_id") or ""): e.get("apparent_age_range")
+                    for e in (read_json(p.contract, {}) or {}).get("character_entities") or [] if isinstance(e, dict)}
+            pick = _vg.pick_recast(want, ctx_language(ctx), age=ages.get(str(cid)),
+                                   previous_voice_id=str(row.get("voice_id") or ""),
                                    used=used, catalog=provider_voice_catalog_rows(ctx)) if key else None
             if not pick:
                 out["advisory"].append({"character_id": cid, "reason": "NO_RECAST_VOICE", "f0_hz": row.get("reference_f0_hz")})

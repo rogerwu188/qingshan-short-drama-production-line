@@ -52,6 +52,10 @@ SYSTEM_VOICE_GENDER: dict[str, str] = {
 #: age class of the system voices (for a like-for-like recast); everything else is "adult"
 _YOUTH_TOKENS = ("youth", "boy", "girl", "student", "maiden", "princess", "sister", "boyfriend", "youngman", "young")
 _SENIOR_TOKENS = ("senior", "elder", "grandma", "grandpa", "old")
+#: CHILD_VOICE_V1 (焚骨宴 E12 S4, 2026-12-14): the provider catalog files 「奶气萌娃」 (age "children") under male, and
+#: age_class read "children" as adult -- 陈七 (28) was recast to a toddler's voice and measured 356 Hz
+_CHILD_TOKENS = ("child", "children", "kid", "kids", "baby", "toddler", "infant")
+_CHILD_ZH = re.compile(r"童|萌娃|奶气|娃娃|幼儿|儿童|小孩|孩童")
 
 #: gendered words inside a voice id / name (CamelCase or snake split, lower-case).  "youth" is not gendered.
 _FEMALE_TOKENS = {"girl", "lady", "princess", "woman", "women", "sister", "queen", "maiden", "wife", "mother", "mom",
@@ -192,10 +196,14 @@ def casting_check(character: dict[str, Any], voice: dict[str, Any]) -> dict[str,
 def age_class(value: Any) -> str:
     """youth / adult / senior from an apparent age range ("16-17", "25", "60-70") or a voice id / name."""
     text = str(value or "")
-    nums = [int(n) for n in re.findall(r"\d{1,3}", text)]
+    # standalone numbers only: a voice id (clone_20260210_085056_710624) is not an age -- its digit runs read as
+    # 202 / 602 years made every clone voice "senior" and pulled a 老爷子 voice for a 28-year-old
+    nums = [int(n) for n in re.findall(r"(?<![\d_])\d{1,3}(?![\d_])", text)]
     if nums:
         age = sum(nums[:2]) / len(nums[:2])
-        return "youth" if age <= 25 else "senior" if age >= 55 else "adult"
+        return "child" if age <= 12 else "youth" if age <= 25 else "senior" if age >= 55 else "adult"
+    if _CHILD_ZH.search(text) or any(t in _CHILD_TOKENS for t in _tokens(text)):
+        return "child"
     toks = "".join(_tokens(text))
     if any(t in toks for t in _SENIOR_TOKENS):
         return "senior"
@@ -237,14 +245,25 @@ def pick_recast(gender: str, language: str, *, age: Any = None, previous_voice_i
     """The replacement voice: right gender and language, not used by another character, the closest age class to
     the character (else to the voice being replaced), deterministic (pool order).  None when nothing fits."""
     taken = {str(v) for v in used if v}
-    pool = [row for row in candidate_pool(language, catalog)
-            if row["gender"] == gender and row["voice_id"] not in taken and row["voice_id"] != previous_voice_id]
+    rows = candidate_pool(language, catalog)
+    if age not in (None, "", "UNSPECIFIED_IN_SOURCE"):
+        want = age_class(age)
+    else:  # the replaced voice's own catalog age, never its id
+        prev = next((r for r in rows if r["voice_id"] == previous_voice_id), {})
+        want = age_class(prev.get("age") or prev.get("voice_name") or previous_voice_id)
+
+    def klass(row: dict[str, Any]) -> str:
+        return age_class(" ".join(str(row.get(k) or "") for k in ("age", "voice_name", "style")) or row["voice_id"])
+
+    # CHILD_VOICE_V1: a child's voice only for a child, an adult's never for a child
+    pool = [row for row in rows
+            if row["gender"] == gender and row["voice_id"] not in taken and row["voice_id"] != previous_voice_id
+            and (klass(row) == "child") == (want == "child")]
     if not pool:
         return None
-    want = age_class(age) if age not in (None, "", "UNSPECIFIED_IN_SOURCE") else age_class(previous_voice_id)
 
     def score(row: dict[str, Any]) -> int:
-        have = age_class(row.get("age") or row["voice_id"])
+        have = klass(row)
         return 0 if have == want else 1 if "adult" in (have, want) else 2
 
     return sorted(pool, key=score)[0]

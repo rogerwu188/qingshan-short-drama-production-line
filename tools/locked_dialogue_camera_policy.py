@@ -37,16 +37,40 @@ WRITER_MOTIVE_FIELD = "locked_dialogue_writer_motive"
 POLICY_PATH = Path(__file__).resolve().parents[1] / "configs" / "LOCKED_DIALOGUE_CAMERA_V1.json"
 
 
-def active(contract: dict[str, Any] | None, *, episode: str | None = None) -> bool:
+#: the series the bare episode ids of the config belong to when the config does not say (the 2026-10-30 E12 review)
+LEGACY_PROJECT_ID = "NALU-YEWUJIANG"
+
+
+def listed(policy: dict[str, Any], episode: str | None, project_id: str | None) -> bool:
+    """EPISODE_SCOPE_V1 (焚骨宴 E12, 2026-12-14): the config listed bare 「E12」 from another series' review, so every
+    series' E12 came under the policy.  An entry 「<project_id>:E12」 names one series; a bare 「E12」 applies only to
+    the config's ``enabled_project_ids`` (default :data:`LEGACY_PROJECT_ID`).  A contract without a project id is the
+    default (legacy) scope, as before."""
+    match = re.match(r"E\d+", str(episode or "").strip().upper())
+    if not match:
+        return False
+    ep = match.group(0)
+    project = str(project_id or "").strip().upper() or LEGACY_PROJECT_ID
+    owners = {str(v).strip().upper() for v in (policy.get("enabled_project_ids") or [LEGACY_PROJECT_ID])}
+    for value in policy.get("enabled_episodes") or []:
+        scope, sep, entry = str(value).strip().upper().rpartition(":")
+        if sep and entry == ep and scope == project:
+            return True
+        if not sep and entry == ep and project in owners:
+            return True
+    return False
+
+
+def active(contract: dict[str, Any] | None, *, episode: str | None = None, project_id: str | None = None) -> bool:
     declared = str((contract or {}).get(FIELD) or "").strip().upper()
     if declared:
         return declared == POLICY_ID
-    match = re.match(r"E\d+", str(episode or (contract or {}).get("episode") or "").strip().upper())
     try:
-        listed = json.loads(POLICY_PATH.read_text(encoding="utf-8")).get("enabled_episodes") or []
+        policy = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        listed = []
-    return bool(match and match.group(0) in {str(v).upper() for v in listed})
+        policy = {}
+    return listed(policy if isinstance(policy, dict) else {}, episode or (contract or {}).get("episode"),
+                  project_id or (contract or {}).get("project_id"))
 
 
 def writer_motive_required(contract: dict[str, Any] | None) -> bool:
