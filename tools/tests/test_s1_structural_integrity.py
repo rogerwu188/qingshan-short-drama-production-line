@@ -575,6 +575,14 @@ class IntegrityLoopTest(unittest.TestCase):
             self.assertEqual(npl.s1_integrity_round(q, {"c": "3"}, ["SCRIPT_TOO_SHORT:69s<76.5s (target 90s): x"])
                              ["decision"], "NO_PROGRESS")
 
+    def test_minor_safety_rounds_are_never_cut_short(self):
+        import nalu_pipeline as npl
+        flag = ["MINOR_SAFETY_REVISE:S01:春杏(12-13):收房 (fix: 所有人物成年)"]
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"NALU_S1_NO_PROGRESS": "1"}):
+            p = SimpleNamespace(logs=Path(d))
+            self.assertEqual(npl.s1_integrity_round(p, {"a": "1"}, flag)["decision"], "REVISE")
+            self.assertEqual(npl.s1_integrity_round(p, {"a": "2"}, flag)["decision"], "REVISE")
+
     def test_no_progress_switch_off_restores_old_loop(self):
         import nalu_pipeline as npl
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"NALU_S1_NO_PROGRESS": "0"}):

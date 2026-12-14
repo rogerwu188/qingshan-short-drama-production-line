@@ -2188,8 +2188,11 @@ def s1_integrity_rule_profile(codes: list[Any]) -> tuple[list[str], float]:
 
 def s1_integrity_no_progress(rows: list[dict[str, Any]], n: int) -> dict[str, Any] | None:
     """The NO_PROGRESS finding for round ``n`` (1-based) of the integrity ledger, or None: round n-1 and round n
-    carry the same rule-code set and round n's failure count is not lower."""
+    carry the same rule-code set and round n's failure count is not lower.  A minor-safety flag keeps its own
+    bounded rounds (MINOR_SAFETY_MAX_SCRIPTS): a round carrying one is never cut short here."""
     if n < 2 or n > len(rows) or str(os.environ.get("NALU_S1_NO_PROGRESS", "1")).lower() in ("0", "off", "false"):
+        return None
+    if any(str(c).startswith("MINOR_SAFETY_REVISE") for r in rows[n - 2:n] for c in r.get("codes") or []):
         return None
     prev_rules, prev_count = s1_integrity_rule_profile(rows[n - 2].get("codes") or [])
     rules, count = s1_integrity_rule_profile(rows[n - 1].get("codes") or [])
