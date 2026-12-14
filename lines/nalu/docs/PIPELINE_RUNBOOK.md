@@ -1142,6 +1142,14 @@ contrast than the tail it starts from), so texture and sheen can compound down a
   detected faces only: skin L above the face's own local skin level (normalised Gaussian, sigma = face width / 7) by
   more than 4 is compressed (slope 0.35) and its chroma pulled halfway back toward the surrounding skin.  No face =
   untouched.  `ops.skin_highlights` records it; `NALU_TAIL_HIGHLIGHT_SUPPRESS=0` turns only this step off.
+  Anime-family series (`render_style=anime`, any look) never run this step (no photographic skin).
+* **Anime look** (`render_style.py`, 2026-12-14): an anime-family series picks its look with `anime_look`
+  (`jp_tv_anime` default; `us_tv_cartoon` = an original American adult animated-sitcom 2D TV-cartoon look: flat
+  colours, thick clean outlines, exaggerated proportions / expressions, sitcom staging).  Resolved like
+  `render_style`: generation contract `visual_culture_contract.anime_look` -> brief `anime_look` -> `qingshan.json`
+  `project.anime_look` -> `jp_tv_anime`; `render_style: "cartoon"` (or `us_tv_cartoon` / `美式动画`) alone also means
+  anime + `us_tv_cartoon`.  Only prompt / question / note TEXT changes; every anime gate and NOT_APPLICABLE
+  measurement is the same for both looks.
 * **Prompt**: stamped (CAMERA_GRAMMAR_V1) live-action H3 units with people carry `SKIN_FINISH_NEGATIVE` (matte
   skin, no specular highlights anywhere on the face, dry hair, no sweaty sheen) -- skipped for anime and when the
   unit's text makes skin or hair wet.  Image prompts (identity cards, views, sheets, keyframes) carry

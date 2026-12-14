@@ -898,7 +898,10 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
     # render_style=anime: the photographic-realism question becomes the art-style question and the anime character-
     # consistency question is added (the identity evidence InsightFace cannot give for anime faces)
     style = _render_style.resolve_runtime(episode, contract=getattr(exp, "contract", None))
-    questionnaire = _render_style.style_questionnaire(kind, QUESTIONNAIRES[kind], style)
+    # the anime-family look (jp_tv_anime | us_tv_cartoon) words the questions; the keys / enums never change
+    anime_look = (_render_style.resolve_look_runtime(episode, contract=getattr(exp, "contract", None))
+                  if style == _render_style.ANIME else None)
+    questionnaire = _render_style.style_questionnaire(kind, QUESTIONNAIRES[kind], style, anime_look)
     vocabulary = {
         "characters": exp.character_ids() + sorted(exp.character_name_to_id()),
         "props": sorted({str(row.get("prop"))

@@ -352,10 +352,10 @@ def _place_zh(specs: list[dict[str, Any]]) -> str:
     return "；".join(parts)
 
 
-def first_still_prompt(row: dict[str, Any], *, anime: bool = False) -> str:
+def first_still_prompt(row: dict[str, Any], *, anime: bool = False, anime_look: str | None = None) -> str:
     """The Txt2Img prompt of a still made before any keyframe: the place in the series' look, eye-level, empty."""
     place = row.get("location_words") or row.get("location_id") or "the place"
-    style = (_render_style.LOCATION_OUTPUT_ZH if anime else
+    style = (_render_style.look_text("LOCATION_OUTPUT_ZH", anime_look) if anime else
              "Photographic live-action film still, real materials and real light, natural colour grade.")
     return ("An empty location plate for a vertical short drama: one wide eye-level view of the " + str(place)
             + " showing the whole room -- its walls, floor, doors and windows, fixed furniture and set dressing, "
@@ -597,6 +597,16 @@ ANGLE_COMMON = (" It is exactly the same room as image 1: the same walls, floor 
                 "architecture that image 1 does not show (no new pillars, arches, doors, windows or walls).  Empty: no "
                 "people, no hands, no movable objects except what image 1 shows fixed in place.  Vertical 9:16 "
                 "photorealistic film still in the same style as image 1.  Nothing is written anywhere.")
+#: anime-family series (render_style=anime, any look): the angle plate is a drawn frame, never "photorealistic"
+_ANGLE_PHOTO = "photorealistic film still in the same style as image 1"
+_ANGLE_DRAWN = "2D animation background frame drawn in exactly the same art style as image 1 (not photorealistic, not 3D)"
+
+
+def angle_common(anime: bool = False) -> str:
+    """ANGLE_COMMON (live-action, verbatim) or its anime-family wording."""
+    return ANGLE_COMMON.replace(_ANGLE_PHOTO, _ANGLE_DRAWN) if anime else ANGLE_COMMON
+
+
 ANGLE_PROMPTS = {
     "SIDE": ("New camera angle in the room of image 1: the camera stands at the left side of the room and looks right, "
              "across the middle of the room, at the side wall on the right of image 1's view; the far end of image "
@@ -674,10 +684,14 @@ def consistency_check(master: Path, plate: Path, environ: dict[str, str] | None 
 
 def generate_angles(rows: list[dict[str, Any]], registry: dict[str, Any], *, client: Any, engine_root: Path,
                     out_dir: Path, episode: str, save: Callable[[], None], wait_seconds: float = DEFAULT_WAIT_SECONDS,
-                    check: Callable[[Path, Path], dict[str, Any]] = consistency_check) -> list[dict[str, Any]]:
+                    check: Callable[[Path, Path], dict[str, Any]] = consistency_check,
+                    anime: bool | None = None) -> list[dict[str, Any]]:
     """One gpt-image-2 edit of the master per (location, angle), through the durable single-image path; a READY
     plate is kept only when the consistency check does not FAIL."""
     results = []
+    if anime is None:
+        anime = _render_style.resolve_runtime(episode) == _render_style.ANIME
+    common = angle_common(anime)
     for row in rows:
         location, angle = row["location_id"], row["angle"]
         entry = registry.setdefault("locations", {}).setdefault(location, {})
@@ -690,7 +704,7 @@ def generate_angles(rows: list[dict[str, Any]], registry: dict[str, Any], *, cli
         result = generate_one(job_row, job_reg, client=client, engine_root=engine_root, out_dir=out_dir,
                               episode=episode, wait_seconds=wait_seconds, save=save,
                               prompt=ANGLE_PROMPTS[angle] + _render_style.aspect_header(
-                                  ANGLE_COMMON, _render_style.episode_aspect(episode)),
+                                  common, _render_style.episode_aspect(episode)),
                               task_key=f"{TASK_PREFIX}__{safe_key(location)}__angle_{angle.lower()}",
                               out_path=out_path, intent_extra={"scene_location_angle_plate": True,
                                                                "location_id": location, "angle": angle})
@@ -740,7 +754,9 @@ def main(argv: list[str] | None = None) -> int:
         out_dir.mkdir(parents=True, exist_ok=True)
         results = generate_angles(rows, registry, client=client, engine_root=engine, out_dir=out_dir,
                                   episode=args.episode, wait_seconds=args.wait_seconds,
-                                  save=lambda: atomic_json(reg_path, registry))
+                                  save=lambda: atomic_json(reg_path, registry),
+                                  anime=_render_style.resolve_runtime(
+                                      args.episode, runtime_root=args.runtime_root) == _render_style.ANIME)
         registry["updated_at"] = utc_now()
         atomic_json(reg_path, registry)
         print(json.dumps({"schema": SCHEMA, "status": "DONE", "episode": args.episode, "results": results},
@@ -770,9 +786,10 @@ def main(argv: list[str] | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     anime = _render_style.is_anime(_render_style.resolve_runtime(args.episode, runtime_root=args.runtime_root)) \
         if first else False
+    look = _render_style.resolve_look_runtime(args.episode, runtime_root=args.runtime_root) if anime else None
     results = [generate_one(row, registry, client=client, engine_root=engine, out_dir=out_dir, episode=args.episode,
                             wait_seconds=args.wait_seconds, save=lambda: atomic_json(reg_path, registry),
-                            prompt=(first_still_prompt(row, anime=anime) if row.get("source") == SOURCE_TEXT else
+                            prompt=(first_still_prompt(row, anime=anime, anime_look=look) if row.get("source") == SOURCE_TEXT else
                                     refresh_prompt(row) if row.get("source") == SOURCE_FEATURE_REFRESH else None))
                for row in rows]
     registry["updated_at"] = utc_now()

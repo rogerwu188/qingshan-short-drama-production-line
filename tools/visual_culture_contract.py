@@ -52,11 +52,19 @@ def _style(contract: Any, render_style: Any = None) -> str:
     return _render_style.normalise(render_style) or _render_style.from_contract(contract) or _render_style.DEFAULT_STYLE
 
 
-def image_texture(contract: dict[str, Any] | None, *, render_style: Any = None, language: str = "zh") -> str:
+def _look(contract: Any, render_style: Any = None, anime_look: Any = None) -> str:
+    """The anime-family look (render_style.look_of): the explicit argument, the contract's own field, the runtime."""
+    return _render_style.look_of(anime_look, render_style, contract)
+
+
+def image_texture(contract: dict[str, Any] | None, *, render_style: Any = None, language: str = "zh",
+                  anime_look: Any = None) -> str:
     """The 质感 / texture line: the writer's ``image_texture`` for live-action (verbatim), the anime texture for an
     anime series (render_style; a live-action "真人实拍 / real materials" texture would fight the art style)."""
     if _style(contract, render_style) == _render_style.ANIME:
-        return _render_style.IMAGE_TEXTURE_ZH if str(language or "zh").startswith("zh") else _render_style.IMAGE_TEXTURE_EN
+        look = _look(contract, render_style, anime_look)
+        return _render_style.look_text("IMAGE_TEXTURE_ZH" if str(language or "zh").startswith("zh")
+                                       else "IMAGE_TEXTURE_EN", look)
     return str((contract or {}).get("image_texture") or "") if isinstance(contract, dict) else ""
 
 
@@ -134,15 +142,19 @@ def is_premodern_period(contract: dict[str, Any] | None, *, dialogue_language: A
 
 
 def authored_world_prompt_block(contract: dict[str, Any] | None, *, language: Any = "en",
-                                render_style: Any = None) -> str:
+                                render_style: Any = None, anime_look: Any = None) -> str:
     """Image-prompt world lock derived from an authored contract: no culture defaults, no East-Asian bans.
     An anime series (render_style) gets the same lock followed by the anime art-style block."""
-    block = _authored_world_prompt_block(contract, language=language)
     if _style(contract, render_style) != _render_style.ANIME:
-        return block
+        return _authored_world_prompt_block(contract, language=language)
+    if isinstance(contract, dict) and isinstance(contract.get("palette_system"), dict):  # flat colour, no real skin
+        palette = contract["palette_system"]
+        contract = {**contract, "palette_system": {**palette, "skin": _render_style.anime_skin_text(palette.get("skin"))}}
+    block = _authored_world_prompt_block(contract, language=language)
     zh = str(language or "").strip().lower().startswith("zh")
-    return (_render_style.anime_lock(block) + "\n"
-            + (_render_style.IMAGE_STYLE_BLOCK_ZH if zh else _render_style.IMAGE_STYLE_BLOCK_EN))
+    look = _look(contract, render_style, anime_look)
+    return (_render_style.anime_lock(block, look) + "\n"
+            + _render_style.look_text("IMAGE_STYLE_BLOCK_ZH" if zh else "IMAGE_STYLE_BLOCK_EN", look))
 
 
 def _authored_world_prompt_block(contract: dict[str, Any] | None, *, language: Any = "en") -> str:
@@ -170,9 +182,11 @@ def bind_visual_culture_contract(payload: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def prompt_block_zh(contract: dict[str, Any] | None = None, *, render_style: Any = None) -> str:
+def prompt_block_zh(contract: dict[str, Any] | None = None, *, render_style: Any = None, anime_look: Any = None) -> str:
     block = _prompt_block_zh(contract)
-    return _render_style.anime_lock(block) if block and _style(contract, render_style) == _render_style.ANIME else block
+    if block and _style(contract, render_style) == _render_style.ANIME:
+        return _render_style.anime_lock(block, _look(contract, render_style, anime_look))
+    return block
 
 
 def _prompt_block_zh(contract: dict[str, Any] | None = None) -> str:
@@ -185,9 +199,11 @@ def _prompt_block_zh(contract: dict[str, Any] | None = None) -> str:
     )
 
 
-def prompt_block_en(contract: dict[str, Any] | None = None, *, render_style: Any = None) -> str:
+def prompt_block_en(contract: dict[str, Any] | None = None, *, render_style: Any = None, anime_look: Any = None) -> str:
     block = _prompt_block_en(contract)
-    return _render_style.anime_lock(block) if block and _style(contract, render_style) == _render_style.ANIME else block
+    if block and _style(contract, render_style) == _render_style.ANIME:
+        return _render_style.anime_lock(block, _look(contract, render_style, anime_look))
+    return block
 
 
 def _prompt_block_en(contract: dict[str, Any] | None = None) -> str:

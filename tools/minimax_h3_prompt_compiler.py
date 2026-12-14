@@ -920,11 +920,12 @@ def compile_h3_english_machine_audio_rescue_prompt(unit: dict[str, Any]) -> str:
     except ModuleNotFoundError:  # pragma: no cover
         import render_style as _render_style  # type: ignore
     anime = _render_style.is_anime(unit)
+    look = _render_style.look_of(unit) if anime else None  # jp_tv_anime | us_tv_cartoon
     lines = [
-        _render_style.H3_RESCUE_HEADER if anime else
+        _render_style.look_text("H3_RESCUE_HEADER", look) if anime else
         "H3 LIVE-ACTION SHORT-DRAMA AUDIO RESCUE. MACHINE METADATA IS NEVER SPOKEN.",
         f"FORMAT=VERTICAL_9_16;DURATION={duration:g}s;REAL_TIME=1X;"
-        + (f"{_render_style.H3_RESCUE_STYLE}." if anime else "STYLE=LIVE_ACTION_ANCIENT_CHINA."),
+        + (f"{_render_style.look_text('H3_RESCUE_STYLE', look)}." if anime else "STYLE=LIVE_ACTION_ANCIENT_CHINA."),
         f"VISUAL_SEQUENCE={order}.",
         "REFERENCES_LOCK=IDENTITY|WARDROBE|LOCATION|PROPS|SCREEN_DIRECTION|LIGHTING.",
         "CONTINUITY=NO_IDENTITY_SWAP|NO_WARDROBE_SWAP|NO_MAP_JUMP|NO_DIRECTION_REVERSAL|NO_PROP_REASSIGNMENT.",

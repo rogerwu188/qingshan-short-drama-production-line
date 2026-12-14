@@ -20,6 +20,10 @@ except ModuleNotFoundError:  # Imported as tools.compile_episode_parallel_prompt
     from tools.giggle_api_client import STANDARD_VIDEO_MODEL
     from tools.storyboard_sheet_gate import requires_storyboard_sheet_gate, validate_gate_report, validate_plan
     from tools.video_prompt_action_density_gate import require_action_timeline
+try:
+    from tools import render_style as _render_style
+except ModuleNotFoundError:  # pragma: no cover - flat tools/ on sys.path
+    import render_style as _render_style  # type: ignore[no-redef]
 
 
 def sha256(path: Path) -> str:
@@ -99,6 +103,11 @@ ANIME_FRAME_LINE = ("Create exactly one continuous 2D anime frame (modern Japane
                     "no collage, panels, split screen, storyboard sheet, contact sheet, or inset image. ")
 
 
+def anime_frame_line(look: str | None = None) -> str:
+    """ANIME_FRAME_LINE (jp_tv_anime, verbatim) or the frame line of another anime-family look (us_tv_cartoon)."""
+    return _render_style.look_text("PROMPT_BATCH_FRAME_EN", look) if _render_style.is_us_cartoon(look) else ANIME_FRAME_LINE
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--sheet", required=True, type=Path)
@@ -113,6 +122,8 @@ def main() -> int:
     parser.add_argument("--storyboard-sheet-gate-report", type=Path)
     parser.add_argument("--render-style", choices=("live_action", "anime"), default="live_action",
                         help="anime: the keyframe frame line asks for a 2D anime frame instead of a photographic one")
+    parser.add_argument("--anime-look", default=None,
+                        help="anime-family look (jp_tv_anime | us_tv_cartoon); default: brief / qingshan.json")
     args = parser.parse_args()
     anime = args.render_style == "anime"
 
@@ -123,6 +134,7 @@ def main() -> int:
     beats = sheet.get("structure") or []
     if not episode or not lines or not beats:
         raise SystemExit("sheet requires episode, dialogue_draft, and structure")
+    frame_line = anime_frame_line(_render_style.look_of(args.anime_look, episode=episode)) if anime else ""
     missing_payload = [
         line.get("dia_id", "UNKNOWN")
         for line in lines
@@ -190,7 +202,7 @@ def main() -> int:
         ) if storyboard_row else ""
         prompt = (
             f"{episode} {beat_id} script-locked cinematic keyframe, vertical 9:16. "
-            + (ANIME_FRAME_LINE if anime else
+            + (frame_line if anime else
                "Create exactly one continuous photographic frame with one camera position and one decisive dramatic moment; no collage, panels, split screen, storyboard sheet, contact sheet, or inset image. ")
             + f"Location: {authority['location']}; time: {authority['time_of_day']}; weather: {authority['weather']}; "
             f"palette: {authority['palette']}. Beat: {beat.get('name', '')}. "

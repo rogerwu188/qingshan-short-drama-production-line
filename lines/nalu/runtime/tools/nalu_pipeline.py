@@ -9003,8 +9003,11 @@ def _tail_normalize(ctx: Ctx, unit_id: str, partial: Path, final: Path) -> dict[
     try:
         import tail_frame_normalize as _tfn  # engine tools/ is on sys.path
         raw, sidecar = _tfn.companion_paths(final)
+        # anime family (any look): the skin-highlight pass is a photographic-skin de-shine -- flat cartoon / cel
+        # colour has no specular skin to pull down, so only the tone / sharpening normalisation runs
+        extra = {"env": {**os.environ, _tfn.HIGHLIGHT_FLAG: "0"}} if ctx_render_style(ctx) == "anime" else {}
         return _tfn.normalize_tail_frame(partial, anchor=tail_normalize_anchor(ctx, unit_id), raw_copy=raw,
-                                         sidecar=sidecar, start=unit_start_keyframe(ctx, unit_id))
+                                         sidecar=sidecar, start=unit_start_keyframe(ctx, unit_id), **extra)
     except Exception as exc:  # noqa: BLE001 - never block the pipeline on the normaliser
         print(f"[nalu_pipeline] WARNING: tail-frame normalisation unavailable ({exc}); frame kept", file=sys.stderr)
         return {"status": "FAIL_OPEN", "tail_normalized": False, "error": str(exc)}

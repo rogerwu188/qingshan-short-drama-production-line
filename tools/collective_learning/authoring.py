@@ -97,6 +97,12 @@ def episode_profile(runtime: Path, episode: str) -> dict[str, str]:
     if not style:
         project = (_read(Path(runtime) / "qingshan.json") or {}).get("project") or {}
         style = str(project.get("render_style") or "").strip().lower() if isinstance(project, dict) else ""
+    if style and style != "anime":  # an alias ("cartoon", "us_tv_cartoon", "动画" ...) of the anime family
+        try:
+            from tools import render_style as _rs  # noqa: PLC0415
+            style = _rs.normalise(style) or style
+        except Exception:  # noqa: BLE001 - the plain string stays
+            pass
     return {"language": language, "genre": str(brief.get("genre") or "").strip(),
             "render_style": "anime" if style == "anime" else "live_action"}
 

@@ -223,6 +223,12 @@ ANIME_FINISH_NEGATIVE = ("No glossy, oily or wet-looking shine on skin or hair a
                          "matte cel shading with clean two-tone shadows")
 
 
+def anime_finish_negative(look: Any = None) -> str:
+    """ANIME_FINISH_NEGATIVE (jp_tv_anime, verbatim) or its wording for another anime-family look (us_tv_cartoon:
+    flat matte cartoon colours with thick clean outlines, no cel-shading sheen)."""
+    return _render_style.look_text("ANIME_FINISH_NEGATIVE", look) if _render_style.is_us_cartoon(look) else ANIME_FINISH_NEGATIVE
+
+
 #: line owner 2026-11-25 ("AI face"): texture negatives for stamped live-action units (zero credits, no gate)
 TEXTURE_NEGATIVE_PEOPLE = ("No plastic skin texture, over-processed HDR, oversaturated colour, exaggerated mouth "
                            "shapes or teeth-baring speech")
@@ -1676,7 +1682,7 @@ def authored_world(unit: dict[str, Any]) -> bool:
 def h3_visual_culture_block(unit: dict[str, Any]) -> str:
     """The period / world lock line; an anime unit (render_style) gets the same lock in anime wording."""
     block = _h3_visual_culture_block(unit)
-    return _render_style.anime_lock(block) if _render_style.is_anime(unit) else block
+    return _render_style.anime_lock(block, _render_style.look_of(unit)) if _render_style.is_anime(unit) else block
 
 
 def _h3_visual_culture_block(unit: dict[str, Any]) -> str:
@@ -2422,9 +2428,11 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
                    == _pv.POINT_FAMILY for i in range(len(unit.get("ordered_prompt_specs") or []))):
             negatives.append("No " + _pv.NEVER_POINTING)
     anime = _render_style.is_anime(unit)
-    genre = _render_style.H3_GENRE if anime else "live-action short drama"
+    # the anime-family look (jp_tv_anime | us_tv_cartoon): the unit's stamp, else the runtime brief / qingshan.json
+    look = _render_style.look_of(unit) if anime else None
+    genre = _render_style.look_text("H3_GENRE", look) if anime else "live-action short drama"
     if anime:
-        negatives.extend(_render_style.H3_NEGATIVES)
+        negatives.extend(_render_style.look_text("H3_NEGATIVES", look))
     roster_variants = [""]
     insert_without_people = False
     if director_active(unit, plan) and not positive_single_subject:
@@ -2432,7 +2440,7 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
         if not people and not beings:
             insert_without_people = True  # no person to duplicate: the anti-duplicate line would invite one
             insert_props = ' and '.join(plain_props) or 'the object described below'
-            genre = (_render_style.h3_insert_genre(insert_props) if anime else
+            genre = (_render_style.h3_insert_genre(insert_props, look) if anime else
                      f"a single photographic insert shot of {insert_props}; no people, no hands, no body parts")
         else:
             crowd = bool(background_total or unbound_total or scope.get("anonymous_role_descriptors"))
@@ -2449,7 +2457,7 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
         negatives.append(TEXTURE_NEGATIVE_NO_PEOPLE if insert_without_people else TEXTURE_NEGATIVE_PEOPLE)
     if director_active(unit, plan) and anime_finish_applies(unit, plan, anime=anime,
                                                             has_people=not insert_without_people):
-        negatives.append(ANIME_FINISH_NEGATIVE)
+        negatives.append(anime_finish_negative(look))
 
     # CAMERA_GRAMMAR_V1 audio hygiene (lab Holmes E01 ASR: reference-sample words echoed into other units,
     # babble after a short line in a long slot, H3-baked music between shots).  Dropped before the roster.
@@ -2479,7 +2487,7 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
         "population_scope: " + population_scope + ".",
         *([roster] if roster else []),
         # render_style=anime (JA-01 probe 2026-11-19): the art-style line held 2D cel-shaded anime through the clip
-        *([_render_style.H3_ART_STYLE_LINE] if anime else []),
+        *([_render_style.look_text("H3_ART_STYLE_LINE", look)] if anime else []),
         f"summary: [reference generation + keyframe completion] {plan['duration_seconds']:g}s {_frame_aspect().framing_phrase(_frame_aspect().unit_aspect(unit))} {genre}; {contract['identity_prop_fact']}; {contract['space_weather_fact']}.",
         "visual_culture: " + h3_visual_culture_block(unit),
         *( ["persistent_state_lock: " + persistent_state_lock + "."] if persistent_state_lock else [] ),

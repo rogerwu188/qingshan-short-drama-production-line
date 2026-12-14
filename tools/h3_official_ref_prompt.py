@@ -74,6 +74,18 @@ def stamp_format(payload: dict[str, Any] | None) -> str:
     return declared_format(payload) or BILI_V1_DEFAULT
 
 
+def _us_cartoon(unit: Any) -> bool:
+    """True when the anime-family unit renders in the us_tv_cartoon look (render_style.look_of)."""
+    try:
+        try:
+            from tools import render_style as _rs  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover - flat import layout
+            import render_style as _rs  # type: ignore  # noqa: PLC0415
+        return _rs.is_us_cartoon(_rs.look_of(unit))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def requested_format(unit: dict[str, Any]) -> str:
     """env QINGSHAN_H3_PROMPT_FORMAT, else the unit's stamped ``h3_prompt_format``, else DIRECTOR_V2 (an unstamped
     unit -- every unit compiled before this format existed -- keeps its V2 text byte-identically)."""
@@ -489,8 +501,9 @@ def compose(p: Parts) -> str:
                + (" keeps" if len(p.subjects) == 1 else " keep") + " the identity from the reference pictures"
                + ("; " + _join([_labels(str(r.get('audio_slot') or '@Audio1')) for r in p.crossmodal_rows])
                   + " gives the speaking voice timbre." if p.crossmodal_rows else "."))
+    cartoon = bool(p.anime) and _us_cartoon(p.unit)  # anime_look=us_tv_cartoon
     if p.anime:
-        summary = summary.replace(" live-action ", " anime ")
+        summary = summary.replace(" live-action ", " 2D cartoon " if cartoon else " anime ")
 
     # --- retention_analysis -----------------------------------------------------------------------------
     total = len(p.subjects)
@@ -531,7 +544,11 @@ def compose(p: Parts) -> str:
     style_bits = [sentence.strip() for sentence in re.split(r"(?<=\.)\s+", _labels(p.look).replace("Look: ", ""))
                   if sentence.strip() and (required_lock or not sentence.strip().lower().startswith(("never", "no ")))]
     style = ("The target video is a live-action, cinematic vertical drama with natural matte skin texture."
-             if not p.anime else "The target video is a 2D anime vertical drama.")
+             if not p.anime else
+             ("The target video is a 2D TV-cartoon sitcom vertical drama in an original American adult "
+              "animated-sitcom look: flat colours, thick clean outlines, exaggerated cartoon proportions and "
+              "expressions, natural varied skin tones; not Japanese anime, not photorealistic, not 3D."
+              if cartoon else "The target video is a 2D anime vertical drama."))
     if framing != "vertical 9:16":
         style = style.replace(" vertical drama", " horizontal 16:9 drama")
     if not required_lock:  # an authored-world / neutral lock's all-caps title would trip the V2 self-check

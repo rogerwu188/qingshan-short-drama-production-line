@@ -261,7 +261,20 @@ def applies(render_style: Any = None) -> bool:
     """The compensation measures InsightFace face widths: live-action only.  render_style=anime is NOT_APPLICABLE
     (anime faces are barely detected -- JA-01 probe: the speaker on 1 of 9 frames -- so a measured "push-in" would be
     noise, and the crop it drives would be a guess)."""
-    return str(render_style or "live_action").strip().lower().replace("-", "_") != "anime"
+    return _family(render_style) != "anime"
+
+
+def _family(render_style: Any) -> str:
+    """"anime" for every anime-family alias ("anime", "cartoon", "us_tv_cartoon" ... -- render_style.normalise)."""
+    key = str(render_style or "live_action").strip().lower().replace("-", "_")
+    try:
+        try:
+            from tools import render_style as _rs  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover - flat tools/ on sys.path
+            import render_style as _rs  # type: ignore  # noqa: PLC0415
+        return _rs.normalise(key) or key
+    except Exception:  # noqa: BLE001
+        return key
 
 
 def not_applicable_report(episode: str, render_style: Any) -> dict[str, Any]:

@@ -96,22 +96,23 @@ def normalise_item_id(value: Any) -> str | None:
 
 
 # --------------------------------------------------------------------------- Codex start prompt
-def _anime_note() -> str:
-    """render_style.CODEX_NOTE_ZH, loaded by path (this module is loaded by path itself, stdlib only)."""
+def _anime_note(look: str | None = None) -> str:
+    """render_style.CODEX_NOTE_ZH (in the anime-family ``look``: jp_tv_anime | us_tv_cartoon), loaded by path (this
+    module is loaded by path itself, stdlib only)."""
     import importlib.util  # noqa: PLC0415
     try:
         spec = importlib.util.spec_from_file_location("nalu_render_style_for_craft",
                                                       Path(__file__).resolve().parent / "render_style.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)  # type: ignore[union-attr]
-        return str(module.CODEX_NOTE_ZH)
+        return str(module.look_text("CODEX_NOTE_ZH", look))
     except Exception:  # noqa: BLE001 -- the start prompt must never fail on an advisory section
         return ""
 
 
 def codex_section(engine: Path | None = None, *, limit: int = MAX_CODEX_SECTION_CHARS,
                   render_style: str | None = None, craft_profile: str | None = None,
-                  aspect: str | None = None) -> str:
+                  aspect: str | None = None, anime_look: str | None = None) -> str:
     """The standard's own section of Codex's start prompt (<= ``limit`` chars) or '' when off / missing.
 
     The compressed zh standard plus where to look things up: the full text is grepped by item id, never read whole
@@ -126,7 +127,7 @@ def codex_section(engine: Path | None = None, *, limit: int = MAX_CODEX_SECTION_
         # 16:9 series (owner 2026-12-02): the landscape shot block (docs/knowledge/LANDSCAPE_16x9_CRAFT_V1.md)
         key = "codex_compressed_zh_bili_v1_landscape_16x9"
     if str(render_style or "").strip().lower() == "anime":
-        note = _anime_note()
+        note = _anime_note(anime_look)
         if note:
             standard = _codex_section(engine, limit=limit - len(note) - 2, key=key)
             return f"{standard}\n\n{note}" if standard else note

@@ -147,19 +147,22 @@ def culture_lock_for(episode: str, generation_contract: dict[str, Any] | None = 
     contract, block = _culture_lock_for(episode, generation_contract)
     if style != _render_style.ANIME:
         return contract, block
-    anime_contract = {**contract, "render_style": _render_style.ANIME}
+    # the anime-family look (jp_tv_anime | us_tv_cartoon): render_style alias, contract, brief, qingshan.json
+    look = _render_style.look_of(render_style, generation_contract, episode=episode)
+    anime_contract = _render_style.stamp({**contract, "render_style": _render_style.ANIME}, _render_style.ANIME, look)
     if str(contract.get("era_lock") or "").upper() == "AUTHORED_WORLD":
-        anime_contract["image_texture"] = _render_style.IMAGE_TEXTURE_EN
+        anime_contract["image_texture"] = _render_style.look_text("IMAGE_TEXTURE_EN", look)
         anime_contract["forbidden_influences"] = list(dict.fromkeys(
             [value for value in contract.get("forbidden_influences") or []
              if value not in AUTHORED_WORLD_FALLBACK_CONTRACT["forbidden_influences"]]
-            + list(_render_style.FORBIDDEN_INFLUENCES_EN)))
+            + list(_render_style.look_text("FORBIDDEN_INFLUENCES_EN", look))))
         language = (generation_contract or {}).get("dialogue_language") if isinstance(generation_contract, dict) else None
         lang = "en" if str(language or "").strip().lower()[:2] in ("en", "ja", "ko") else "zh"
         return anime_contract, authored_world_prompt_block(anime_contract, language=lang,
-                                                           render_style=_render_style.ANIME)
-    anime_contract["image_texture"] = _render_style.IMAGE_TEXTURE_ZH
-    return anime_contract, _render_style.anime_lock(block) + "\n" + _render_style.IMAGE_STYLE_BLOCK_ZH
+                                                           render_style=_render_style.ANIME, anime_look=look)
+    anime_contract["image_texture"] = _render_style.look_text("IMAGE_TEXTURE_ZH", look)
+    return anime_contract, (_render_style.anime_lock(block, look) + "\n"
+                            + _render_style.look_text("IMAGE_STYLE_BLOCK_ZH", look))
 
 
 def _culture_lock_for(episode: str, generation_contract: dict[str, Any] | None = None) -> tuple[dict[str, Any], str]:
@@ -870,7 +873,8 @@ def build_plan(
     style = _render_style.normalise(render_style) or _render_style.resolve_runtime(
         episode, contract=generation_contract)
     anime = style == _render_style.ANIME
-    same_identity_clause = _render_style.SAME_IDENTITY_CLAUSE_ZH if anime else SAME_IDENTITY_CLAUSE
+    same_identity_clause = (_render_style.look_text("SAME_IDENTITY_CLAUSE_ZH", _render_style.look_of(
+        render_style, generation_contract, episode=episode)) if anime else SAME_IDENTITY_CLAUSE)
     rows: list[dict[str, Any]] = []
     unbuildable: list[dict[str, Any]] = []
     deferred: list[dict[str, Any]] = []

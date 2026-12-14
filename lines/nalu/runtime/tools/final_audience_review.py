@@ -319,7 +319,7 @@ def _existing_request_matches(request_path: Path, *, video_sha: str,
     return request
 
 
-def dimension_questions(render_style: str | None = None) -> dict[str, str]:
+def dimension_questions(render_style: str | None = None, anime_look: str | None = None) -> dict[str, str]:
     """The reviewer's question per scored dimension.  render_style=anime REDEFINES ``anti_ai`` (same key, same 3.5
     floor in final_cut_quality_gates / audience_score_gate): clean cel-shaded stylization is intended, warping,
     off-model frames and mid-clip style drift are penalised."""
@@ -331,7 +331,7 @@ def dimension_questions(render_style: str | None = None) -> dict[str, str]:
         "opening": "Do the first 3 and 10 seconds earn attention?",
         "clarity": "Can a first-time viewer follow who acts, why, and what changes?",
         "visual": "Are composition, continuity, diversity, and legibility release-ready?",
-        "anti_ai": (_render_style.ANTI_AI_QUESTION_ANIME if anime else
+        "anti_ai": (_render_style.look_text("ANTI_AI_QUESTION_ANIME", anime_look) if anime else
                     "Does the film avoid obvious AI drift, repetition, warping, and synthetic rhythm?"),
         "completeness": "Are subtitles, sound, beginning, ending, and story handoff complete?",
     }
@@ -344,6 +344,16 @@ def _episode_render_style(episode: str) -> str:
     except (Exception, SystemExit):  # noqa: BLE001
         contract = None
     return _render_style.resolve_runtime(episode, contract=contract if isinstance(contract, dict) else None)
+
+
+def _episode_anime_look(episode: str, render_style: Any = None) -> str:
+    """The anime-family look (jp_tv_anime | us_tv_cartoon): a cartoon render_style value, else contract -> brief ->
+    qingshan.json (render_style.resolve_look_runtime)."""
+    try:
+        contract = read_json(QaPaths(episode).contract)
+    except (Exception, SystemExit):  # noqa: BLE001
+        contract = None
+    return _render_style.look_of(render_style, contract if isinstance(contract, dict) else None, episode=episode)
 
 
 def _episode_aspect(episode: str) -> str:
@@ -488,6 +498,7 @@ def prepare(*, episode: str, video: Path, metrics_path: Path, contact_sheet: Pat
     # is intended; warping, off-model frames and mid-clip style drift are what it scores (render_style.py)
     style = _render_style.normalise(render_style) or _episode_render_style(episode)
     anime = style == _render_style.ANIME
+    anime_look = _episode_anime_look(episode, render_style) if anime else None
     # local A/V evidence pack (video-native final review, line owner 2026-11-19): advisory, SHA-bound, free
     av_pack = build_av_evidence_pack(episode, video=video, video_sha=video_sha, shots=shots, asr=_asr,
                                      subtitle_report_path=subtitle_report_path, out_dir=metrics_path.parent,
@@ -515,6 +526,7 @@ def prepare(*, episode: str, video: Path, metrics_path: Path, contact_sheet: Pat
         "prepared_by": TOOL_ID,
         "producer_process_id": producer_process_id,
         **({"render_style": _render_style.ANIME} if anime else {}),
+        **({_render_style.LOOK_FIELD: anime_look} if _render_style.is_us_cartoon(anime_look) else {}),
         "reviewer_contract": {
             "agent_id": REVIEWER_AGENT_ID,
             "role": REVIEWER_ROLE,
@@ -545,7 +557,7 @@ def prepare(*, episode: str, video: Path, metrics_path: Path, contact_sheet: Pat
             "sound": "listen to the complete soundtrack without picture; judge speech, mix, and rhythm",
         },
         "shots": shots,
-        "dimension_questions": dimension_questions(style),
+        "dimension_questions": dimension_questions(style, anime_look),
         "subjective_checks_required": list(SUBJECTIVE_CHECKS),
         **({"craft_standard_request": craft_request} if craft_request else {}),
         **({"qa_defect_checklist_request": defect_request} if defect_request else {}),
