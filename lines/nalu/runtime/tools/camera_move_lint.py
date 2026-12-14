@@ -23,8 +23,11 @@ EN_MOVE = re.compile(
 ZH_MOVE = re.compile(r"(推近|推进|推镜|拉远|拉出|拉镜|横摇|竖摇|摇镜|摇到|跟拍|跟随|跟移|横移|移动机位|环绕|弧形|升镜|降镜|升起|下降|手持|变焦|推拉)")
 #: wording the H3 renderer emits for a locked plan and the explicit grammar lock — never offences
 LOCK_WORDS = re.compile(r"(locked camera|fixed camera position|固定机位|locked-off|tripod)", re.IGNORECASE)
-#: a directing-script camera slug / lens_intent that AUTHORS a move (the only thing that may unlock a dialogue shot)
-AUTHORED_MOVE = re.compile(r"(推近|推进|推拉|拉开|拉远|拉出|摇|跟|移|环绕|弧|升|降|手持|dolly|push|pull|pan|tilt|track|arc|crane|orbit)", re.IGNORECASE)
+#: a directing-script camera slug / lens_intent that AUTHORS a move (the only thing that may unlock a dialogue shot).
+#: AUTHORED_PUSH_VOCAB_V1 (焚骨宴 .11 E12, 2026-12-14): the compiler's own turn-shot slug is 「缓推约一成，「动机：本场转折」」
+#: (screenplay_compile BILI_V1); bare 缓推 / 慢推 / 微推 / 轻推 (and 缓拉 / 慢拉 / 微拉) were not words here, so the engine's
+#: own authored push was flagged R9 "unauthored" at S1 and billed writer rounds the writer could not fix.
+AUTHORED_MOVE = re.compile(r"(推近|推进|推拉|[缓慢微轻]推|[缓慢微]拉|拉开|拉远|拉出|摇|跟|移|环绕|弧|升|降|手持|dolly|push|pull|pan|tilt|track|arc|crane|orbit)", re.IGNORECASE)
 
 OPPOSITES = {("PUSH_IN", "PULL_OUT"), ("LEFT_TO_RIGHT", "RIGHT_TO_LEFT"), ("RISE", "FALL"),
              ("CLOCKWISE", "COUNTERCLOCKWISE")}
