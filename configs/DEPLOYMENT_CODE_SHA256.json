@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2851,
+  "file_count": 2852,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -777,7 +777,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/camera_move_lint.py",
-      "sha256": "5c11be8f9024773094fc4589fe62a1592f2a3fc8b4b036389d8573925e89db41"
+      "sha256": "56766e5c7e47a9fef64602eb445e4d8b992e6eade61999c8f87219f479a81f6f"
     },
     {
       "path": "lines/nalu/runtime/tools/character_distinctness.py",
@@ -7678,6 +7678,10 @@
     {
       "path": "tools/tests/test_authored_entry_state_override.py",
       "sha256": "f7f4c9e5f6b9230138bd5819083c959b72473317f809a607be8e909c520100b3"
+    },
+    {
+      "path": "tools/tests/test_authored_push_vocab.py",
+      "sha256": "ed830ebd9a67de84474d1555659a4dbeb9a533809b19e170fd9b8fb070bec442"
     },
     {
       "path": "tools/tests/test_authored_shot_state_attachment.py",
