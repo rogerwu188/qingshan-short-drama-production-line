@@ -57,6 +57,7 @@ def build(
     dialogue_jcut=None,
     aspect_ratio=None,
     shot_guard=None,
+    face_deshine=None,
 ):
     # the delivery raster (2026-12-05): a 768p H3 episode keeps H3's native 768x1344 (1344x768 landscape); 480p /
     # SD2 / unknown keep 720x1280 (1280x720 landscape)
@@ -207,6 +208,17 @@ def build(
         except ModuleNotFoundError:
             from burned_text_removal import applied_sources as _removal_applied  # type: ignore
         text_removed = _removal_applied(json.loads(_abs(text_removal).read_text(encoding="utf-8")))
+
+    # Free face de-shine (S7 report, tools/face_deshine.py; owner 2026-12-14, 焚骨宴 E12): unit -> de-shined copy of the
+    # picture this builder would use (same frames, audio stream copied).  Applied LAST, after the text removal, only
+    # when the row's source is exactly that picture file (path + sha on disk) and the output still has its sha.
+    deshined = {}
+    if face_deshine:
+        try:
+            from tools.face_deshine import applied_sources as _deshine_applied
+        except ModuleNotFoundError:
+            from face_deshine import applied_sources as _deshine_applied  # type: ignore
+        deshined = _deshine_applied(json.loads(_abs(face_deshine).read_text(encoding="utf-8")))
 
     video_clips = []
     audio_clips = []
@@ -402,9 +414,23 @@ def build(
                             "stage": removal_row.get("stage"), "strict_verdict": removal_row.get("strict_verdict"),
                             "report": str(_abs(text_removal))}
             clip_metadata["burned_text_removal"] = removal_meta
+        final_picture = removal_meta["cleaned_source"] if removal_meta else picture_source
+        deshine_row = deshined.get(source_id)
+        deshine_meta = None
+        if deshine_row is not None \
+                and str(Path(str(deshine_row.get("source"))).resolve()) == str(Path(final_picture).resolve()) \
+                and deshine_row.get("source_sha256") == sha256(Path(final_picture)) \
+                and _abs(deshine_row["output"]).is_file() \
+                and deshine_row.get("output_sha256") == sha256(_abs(deshine_row["output"])):
+            deshine_meta = {"picture_source": final_picture, "picture_sha256": deshine_row["source_sha256"],
+                            "deshined_source": str(_abs(deshine_row["output"])),
+                            "deshined_sha256": deshine_row["output_sha256"],
+                            "strength": deshine_row.get("strength"), "algo_version": deshine_row.get("algo_version"),
+                            "metrics": deshine_row.get("metrics"), "report": str(_abs(face_deshine))}
+            clip_metadata["face_deshine"] = deshine_meta
         video_clips.append({
             "id": f"{episode}-{source_id}-VIDEO",
-            "source": removal_meta["cleaned_source"] if removal_meta else picture_source,
+            "source": deshine_meta["deshined_source"] if deshine_meta else final_picture,
             "start": round(cursor, 6),
             "in": source_in,
             "duration": duration,
@@ -419,6 +445,9 @@ def build(
         if removal_meta is not None and str(Path(audio_clip_source).resolve()) == str(Path(picture_source).resolve()):
             # the cleaned clip carries the picture file's audio stream copied: picture and sound keep one source
             audio_clip_source = removal_meta["cleaned_source"]
+        if deshine_meta is not None and str(Path(audio_clip_source).resolve()) == str(Path(final_picture).resolve()):
+            # the de-shined clip carries the picture file's audio stream copied: picture and sound keep one source
+            audio_clip_source = deshine_meta["deshined_source"]
         audio_clips.append({
             "id": f"{episode}-{source_id}-AUDIO",
             # the compensated clip carries the same audio stream (copied); one source for picture and sound
@@ -453,6 +482,7 @@ def build(
             **({"unit_recut": recut_meta} if recut_meta is not None else {}),
             **({"clip_stabilization": stab_meta} if stab_meta is not None else {}),
             **({"burned_text_removal": removal_meta} if removal_meta is not None else {}),
+            **({"face_deshine": deshine_meta} if deshine_meta is not None else {}),
         })
         cursor += duration
 
@@ -619,6 +649,7 @@ def main():
                         help="Output frame aspect (default: the episode's recorded aspect, 9:16 when none)")
     parser.add_argument("--shot-guard", help="Optional S7 shot-guard evidence (tools/s7_shot_guard.py, 焚骨宴 E03 2026-12-05): extend or drop sub-minimum shot fragments and move cuts placed mid-motion to where the motion settles; dialogue never moves")
     parser.add_argument("--text-removal", help="Optional S7 burned-text removal report (tools/burned_text_removal.py, line owner 2026-11-23): use each APPLIED cleaned copy of the unit's picture (same frames and audio) when its source path + sha match the picture this builder chose")
+    parser.add_argument("--face-deshine", help="Optional S7 face de-shine report (tools/face_deshine.py, owner 2026-12-14): use each APPLIED de-shined copy of the unit's picture (same frames, audio copied) when its source path + sha match the final picture this builder chose")
     args = parser.parse_args()
     print(json.dumps(build(
         args.episode,
@@ -643,6 +674,7 @@ def main():
         aspect_ratio=args.aspect_ratio,
         dialogue_jcut=args.dialogue_jcut,
         shot_guard=args.shot_guard,
+        face_deshine=args.face_deshine,
     ), ensure_ascii=False))
 
 

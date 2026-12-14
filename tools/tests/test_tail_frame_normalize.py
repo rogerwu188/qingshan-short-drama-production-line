@@ -143,7 +143,7 @@ class SkinHighlightTests(unittest.TestCase):
         return tfn._lab(img)[..., 0]
 
     def test_highlights_on_the_face_are_compressed_and_nothing_else_moves(self):
-        with mock.patch.object(tfn, "_face_boxes", return_value=FACE_BOX):
+        with mock.patch.object(tfn, "_dnn_face_boxes", return_value=FACE_BOX):
             out, info = tfn.suppress_skin_highlights(self.img)
         self.assertTrue(info["applied"])
         self.assertGreater(info["pixels_compressed"], 0)
@@ -158,10 +158,10 @@ class SkinHighlightTests(unittest.TestCase):
 
     def test_a_matte_face_is_left_almost_alone_and_no_face_is_untouched(self):
         clean = clean_frame(1)
-        with mock.patch.object(tfn, "_face_boxes", return_value=FACE_BOX):
+        with mock.patch.object(tfn, "_dnn_face_boxes", return_value=FACE_BOX):
             out, _info = tfn.suppress_skin_highlights(clean)
         self.assertLess(float(np.abs(out.astype(float) - clean.astype(float)).mean()), 0.3)
-        with mock.patch.object(tfn, "_face_boxes", return_value=[]):
+        with mock.patch.object(tfn, "_dnn_face_boxes", return_value=[]):
             same, info = tfn.suppress_skin_highlights(self.img)
         self.assertFalse(info["applied"])
         self.assertTrue((same == self.img).all())
@@ -170,7 +170,7 @@ class SkinHighlightTests(unittest.TestCase):
         self.assertTrue(tfn.highlight_enabled({}))  # default on (A/B 2026-12-11)
         self.assertFalse(tfn.highlight_enabled({tfn.HIGHLIGHT_FLAG: "0"}))
         anchor = clean_frame(0)
-        with mock.patch.object(tfn, "_face_boxes", return_value=FACE_BOX):
+        with mock.patch.object(tfn, "_dnn_face_boxes", return_value=FACE_BOX):
             _r, on = tfn.normalize_image(self.img, anchor, highlights=True)
             _r, off = tfn.normalize_image(self.img, anchor)
         self.assertTrue(on["skin_highlights"]["applied"])
@@ -180,12 +180,12 @@ class SkinHighlightTests(unittest.TestCase):
             cv2.imwrite(str(frame), self.img)
             cv2.imwrite(str(anc), anchor)
             raw, side = tfn.companion_paths(frame)
-            with mock.patch.object(tfn, "_face_boxes", return_value=FACE_BOX):
+            with mock.patch.object(tfn, "_dnn_face_boxes", return_value=FACE_BOX):
                 rep = tfn.normalize_tail_frame(frame, anchor=anc, raw_copy=raw, sidecar=side,
                                                env={tfn.HIGHLIGHT_FLAG: "0"})
             self.assertNotIn("skin_highlights", rep["ops"])
             cv2.imwrite(str(frame), self.img)
-            with mock.patch.object(tfn, "_face_boxes", return_value=FACE_BOX):
+            with mock.patch.object(tfn, "_dnn_face_boxes", return_value=FACE_BOX):
                 rep = tfn.normalize_tail_frame(frame, anchor=anc, raw_copy=raw, sidecar=side, env={})
             self.assertTrue(rep["ops"]["skin_highlights"]["applied"])
 

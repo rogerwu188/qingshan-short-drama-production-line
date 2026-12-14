@@ -398,24 +398,29 @@ def _insightface_det_path() -> Path | None:
     return path if path.is_file() else None
 
 
-def make_face_detector(n_threads: int) -> Callable[[Any], list[tuple[float, float, float, float]]] | None:
+def make_face_detector(n_threads: int, *, allow_haar: bool = True,
+                       min_score: float = 0.5) -> Callable[[Any], list[tuple[float, float, float, float]]] | None:
     """InsightFace's face DETECTOR alone (buffalo_l/det_10g.onnx, already on every device for the identity QA; the
     full FaceAnalysis app would load all five buffalo_l models, ~1 GB), at 320 px; else OpenCV's Haar frontal face
-    when this OpenCV build has it; else None (the caller treats an unchecked face as a reason not to repaint)."""
+    when this OpenCV build has it (``allow_haar``; the face de-shine and the tail-frame highlight pass refuse it --
+    焚骨宴 E12: Haar put face boxes on oil lamps, lit windows and hands); else None (the caller treats an unchecked
+    face as a reason not to repaint).  Boxes are (x0, y0, x1, y1) with score >= ``min_score``."""
     import cv2  # noqa: PLC0415
     det = _insightface_det_path()
     if det is not None:
         try:
             from insightface.model_zoo import get_model  # type: ignore  # noqa: PLC0415
             model = get_model(str(det), providers=["CPUExecutionProvider"])
-            model.prepare(ctx_id=-1, input_size=(320, 320), det_thresh=0.5)
+            model.prepare(ctx_id=-1, input_size=(320, 320), det_thresh=min(0.5, float(min_score)))
 
             def detect(frame: Any) -> list[tuple[float, float, float, float]]:
                 boxes, _ = model.detect(frame, input_size=(320, 320))
-                return [tuple(float(v) for v in b[:4]) for b in boxes if float(b[4]) >= 0.5]
+                return [tuple(float(v) for v in b[:4]) for b in boxes if float(b[4]) >= float(min_score)]
             return detect
         except Exception:  # noqa: BLE001
             pass
+    if not allow_haar:
+        return None
     if hasattr(cv2, "CascadeClassifier") and hasattr(cv2, "data"):
         cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
 

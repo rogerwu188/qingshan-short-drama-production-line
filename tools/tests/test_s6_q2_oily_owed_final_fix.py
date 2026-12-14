@@ -6,6 +6,7 @@ in the final fix round, never accepted: S6 now records it (``q2_oily_owed``) and
 SKIN_SHEEN owner redo from the owner reserve."""
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import unittest
@@ -19,6 +20,23 @@ for _path in (str(ROOT), str(NALU_TOOLS), str(ROOT / "tools")):
         sys.path.insert(0, _path)
 
 import final_fix_round as ffr  # noqa: E402
+
+# The paid 「油腻」 rules these tests pin (owner rules 2026-12-04 / B 2026-12-11) live on behind the revert switch:
+# since the owner's approval 2026-12-14 the free S7 face de-shine handles 「油腻」 (test_face_deshine.py covers that).
+_OILY_REVERT_PREV = None
+
+
+def setUpModule():  # noqa: N802 - unittest / pytest module hook
+    global _OILY_REVERT_PREV
+    _OILY_REVERT_PREV = os.environ.get("NALU_OILY_PAID_REDO")
+    os.environ["NALU_OILY_PAID_REDO"] = "1"
+
+
+def tearDownModule():  # noqa: N802
+    if _OILY_REVERT_PREV is None:
+        os.environ.pop("NALU_OILY_PAID_REDO", None)
+    else:
+        os.environ["NALU_OILY_PAID_REDO"] = _OILY_REVERT_PREV
 
 SEGMENTS = [{"unit_id": f"E06-VU-0{i:02d}", "output_start": float(i * 6), "output_end": float(i * 6 + 6)}
             for i in range(1, 12)]

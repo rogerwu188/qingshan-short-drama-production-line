@@ -1274,6 +1274,22 @@ MiniMax-H3 sometimes burns the spoken line into the clip as a caption (centred, 
   free without the processing (`PROCESSING_ARTIFACT`, `NALU_S7_NO_MOTION_PROCESSING_UNITS=<units>`), drift on an
   unprocessed unit is a BURNED_TEXT paid redo.  It is not a release hold; neither the default-terms release nor the
   patrol may waive it before that one redo / re-render has run.
+* **「油腻」 = free S7 face de-shine, no paid redo (OILY_DESHINE_V1, owner rule B revised, approved 2026-12-14,
+  焚骨宴 E12 A/B)**: paid 油腻 redos fixed 1 of 21 units (E03-E11) and a lighting prompt changed nothing (11.94 cr),
+  while a local de-shine at medium cut the face hot-spot share 52-84 % with 96-98 % texture kept.  S7 step
+  `s7_face_deshine` (after stabilisation / re-cut / push-in / levelling / text removal, `tools/face_deshine.py`): the
+  picture the builder would use is de-shined into `video/_deshined/<unit>.mp4` (+ `<unit>.deshine.json`,
+  `assembly/<EP>_FACE_DESHINE.json`) and the builder's `--face-deshine` applies it LAST, only on an exact path + sha
+  match.  InsightFace det_10g face tracks (never Haar), elliptical face x skin mask, robust local skin base, soft knee
+  on the low-pass L with the detail layer kept, chroma pull, EMA-smoothed mask with a 12-frame hold, bright-practical
+  guard (a box holding L >= 92 dropped, such pixels never corrected); picture re-encoded once (crf 14), audio copied,
+  frame count checked; cached per (input sha, algo, strength); anime skipped; fail-open.  Every 油腻 finding -- S6 Q2
+  (`skin_sheen_mild` DESHINE_HANDLED, deferral item `OILY_DESHINE`) or final fix (`oily_deshine_handled`, RECORD,
+  `redo_skipped` DESHINE_HANDLED) -- is recorded, never a trigger / owner redo / OWNER_REDO_UNFUNDED; a unit redone
+  for another reason carries the matte sentence (S6 `ride_along`, final-fix `ride_along_kinds`).  Switches:
+  `NALU_FACE_DESHINE=0`, `NALU_FACE_DESHINE_STRENGTH=light|medium|strong` (default medium),
+  `NALU_FACE_DESHINE_WORKERS`, `NALU_OILY_PAID_REDO=1` (reverts to the OILY_BAR_V1 bullets below).  The tail-frame
+  highlight pass (`tail_frame_normalize.suppress_skin_highlights`) uses the same guarded InsightFace boxes.
 * **「油腻」 option B: redo only the clearly bad (owner rule B 2026-12-11, 焚骨宴 E08/E09 on …0301)**: E09 spent ~74
   credits on five oily final-fix redos, three only on the S6 OVER_SHARPENED measurement of a unit Q2 had passed, and
   after the redo sentence Q2 still graded 油光 P2 on three of the five.  Bar (OILY_BAR_V1): a paid 油腻 redo needs a
