@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2855,
+  "file_count": 2856,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -961,7 +961,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "192970e09842b1259758f02f57018d7834049d16817a47138ecc779f9ae2bcc1"
+      "sha256": "a26913605472819c1ed977663a5164c87ae90a57705626d9f6551dee2453c5de"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -7738,6 +7738,10 @@
     {
       "path": "tools/tests/test_bgm_mood_palette.py",
       "sha256": "afcde32a70279b54a2250055b337dd6253689204e47721eee5b13c9895298b13"
+    },
+    {
+      "path": "tools/tests/test_bgm_statement_deferred.py",
+      "sha256": "3c857e56bd83746ec87c699c09f1166ec788858c0a27e66e4aa64b0a1f7a003f"
     },
     {
       "path": "tools/tests/test_bgm_style_family_default.py",
