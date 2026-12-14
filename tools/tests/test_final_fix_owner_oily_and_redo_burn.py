@@ -12,6 +12,7 @@ longer trims away a planned silent action shot.
 """
 from __future__ import annotations
 
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -25,6 +26,23 @@ for _path in (str(ROOT), str(NALU_TOOLS), str(ROOT / "tools")):
 import final_fix_round as ffr  # noqa: E402
 from tools import measured_edit_constraints as mec  # noqa: E402
 from tools import performance_cut as pc  # noqa: E402
+
+# The paid 「油腻」 rules these tests pin (owner rules 2026-12-04 / B 2026-12-11) live on behind the revert switch:
+# since the owner's approval 2026-12-14 the free S7 face de-shine handles 「油腻」 (test_face_deshine.py covers that).
+_OILY_REVERT_PREV = None
+
+
+def setUpModule():  # noqa: N802 - unittest / pytest module hook
+    global _OILY_REVERT_PREV
+    _OILY_REVERT_PREV = os.environ.get("NALU_OILY_PAID_REDO")
+    os.environ["NALU_OILY_PAID_REDO"] = "1"
+
+
+def tearDownModule():  # noqa: N802
+    if _OILY_REVERT_PREV is None:
+        os.environ.pop("NALU_OILY_PAID_REDO", None)
+    else:
+        os.environ["NALU_OILY_PAID_REDO"] = _OILY_REVERT_PREV
 
 SEGMENTS = [{"unit_id": f"E03-VU-00{i}", "output_start": float(a), "output_end": float(b)}
             for i, (a, b) in enumerate([(0, 7.2), (7.2, 12.9), (12.9, 25.4), (25.4, 37.7), (37.7, 44.7),

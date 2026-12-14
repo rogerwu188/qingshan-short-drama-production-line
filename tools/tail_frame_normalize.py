@@ -36,7 +36,9 @@ supervisor, the unit's planned start keyframe):
 * skin highlights (``NALU_TAIL_HIGHLIGHT_SUPPRESS``, :func:`suppress_skin_highlights`): the knee follows the anchor,
   so a shiny anchor / card lets the shine ride the chain (焚骨宴 E08 VU-005 -> 006 -> 007).  On detected faces only,
   skin highlights above the face's own local skin level are compressed and their chroma pulled back toward the
-  surrounding skin (a gentle local tone-map).
+  surrounding skin (a gentle local tone-map).  Faces come from InsightFace's detector behind the bright-practical
+  guard, never the Haar cascade (焚骨宴 E12, 2026-12-14: Haar boxed oil lamps and lit windows, which got dimmed), and
+  pixels at L >= ``HL_LIGHT_SOURCE_L`` are never compressed.
 
 Every operation is per-pixel or a small symmetric filter: pose and geometry are untouched (no warping, no resize of
 the tail).  The pre-normalisation frame is kept as ``<unit>.raw.png`` and ``<unit>.tail_normalize.json`` records
@@ -97,6 +99,7 @@ HL_THRESHOLD = 4.0
 HL_SLOPE = 0.35
 HL_CHROMA = 0.5
 HL_BASE_DIV = 7.0
+HL_LIGHT_SOURCE_L = 92.0         # face_deshine.LIGHT_SOURCE_L: practical lights are never compressed
 
 #: drift thresholds (unit's frame vs its start frame / the chain anchor) -- advisory flags only
 DRIFT_SPEC_DELTA = 0.02          # +2 % of the face region turned near-white specular
@@ -138,6 +141,24 @@ def _face_boxes(gray: Any) -> list[tuple[int, int, int, int]]:
     h, w = gray.shape[:2]
     found = _CASCADE.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(max(24, w // 20),) * 2)
     return [tuple(int(v) for v in box) for box in (found if len(found) else [])]
+
+
+def _dnn_face_boxes(image: Any) -> list[tuple[int, int, int, int]]:
+    """Face boxes for the highlight pass: InsightFace's detector (face_deshine.face_detector, never Haar -- 焚骨宴 E12:
+    the Haar cascade boxed oil lamps, lit windows and hands in night scenes) behind the bright-practical guard (a box
+    holding a practical light or no skin is dropped).  [] when no DNN detector is available."""
+    try:
+        try:
+            import face_deshine as _fd  # noqa: PLC0415 - engine tools/ on sys.path
+        except ModuleNotFoundError:
+            from tools import face_deshine as _fd  # type: ignore  # noqa: PLC0415
+        detect = _fd.face_detector()
+        if detect is None:
+            return []
+        return _fd.guard_boxes(detect(image), image)
+    except Exception as exc:  # noqa: BLE001 - no face boxes: the highlight pass leaves the frame alone
+        _warn(f"face detector unavailable ({type(exc).__name__}); skin highlights left as they are")
+        return []
 
 
 def skin_mask(image: Any) -> Any:
@@ -271,7 +292,7 @@ def suppress_skin_highlights(image: Any) -> tuple[Any, dict[str, Any]]:
     import cv2  # noqa: PLC0415
     import numpy as np  # noqa: PLC0415
     h, w = image.shape[:2]
-    boxes = _face_boxes(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY))
+    boxes = _dnn_face_boxes(image)
     if not boxes:
         return image, {"applied": False, "reason": "NO_FACE"}
     region = np.zeros((h, w), np.float32)
@@ -288,6 +309,9 @@ def suppress_skin_highlights(image: Any) -> tuple[Any, dict[str, Any]]:
     base = [cv2.GaussianBlur(lab[..., ch] * region, (0, 0), sigma) / weight_sum for ch in range(3)]
     excess = np.maximum(lab[..., 0] - base[0] - HL_THRESHOLD, 0.0)
     soft = cv2.GaussianBlur(region, (0, 0), 2.0)
+    # bright-practical guard (焚骨宴 E12): lamp flames / lit paper / windows (L >= HL_LIGHT_SOURCE_L) are never touched
+    near_light = cv2.GaussianBlur((lab[..., 0] >= HL_LIGHT_SOURCE_L).astype(np.float32), (0, 0), 3.0)
+    soft = soft * (1.0 - np.clip(near_light * 4.0, 0.0, 1.0))
     before = metrics(image, region)
     lab[..., 0] = np.clip(lab[..., 0] - excess * (1.0 - HL_SLOPE) * soft, 0.0, 100.0)
     pull = np.clip(excess / (excess + HL_THRESHOLD), 0.0, 1.0) * HL_CHROMA * soft
@@ -295,7 +319,8 @@ def suppress_skin_highlights(image: Any) -> tuple[Any, dict[str, Any]]:
         lab[..., ch] = lab[..., ch] + (base[ch] - lab[..., ch]) * pull
     result = np.clip(cv2.cvtColor(lab, cv2.COLOR_Lab2BGR) * 255.0, 0, 255).round().astype(np.uint8)
     after = metrics(result, region)
-    return result, {"applied": True, "faces": len(boxes), "threshold_L": HL_THRESHOLD, "slope": HL_SLOPE,
+    return result, {"applied": True, "faces": len(boxes), "detector": "INSIGHTFACE_GUARDED",
+                    "threshold_L": HL_THRESHOLD, "slope": HL_SLOPE,
                     "chroma_pull": HL_CHROMA, "base_sigma": round(sigma, 2),
                     "pixels_compressed": int(((excess > 0) & (soft > 0.5)).sum()),
                     "face_l_p99": [before["l_p99"], after["l_p99"]],

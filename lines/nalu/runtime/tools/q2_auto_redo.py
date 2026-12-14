@@ -124,9 +124,12 @@ def needs_own_keyframe(failures: list[str]) -> bool:
 
 def redo_findings(state: dict[str, Any] | None, unit_id: str) -> list[str]:
     """The prompt findings of a unit the engine redid (wave-state ``q2_auto_redo`` record), [] otherwise.  Kept
-    for good once recorded, so a later recompile keeps the prompt the redo was submitted with."""
+    for good once recorded, so a later recompile keeps the prompt the redo was submitted with.  ``ride_along``
+    findings (a 「油腻」 the free de-shine handles, OILY_DESHINE_V1) join the prompt of a redo bought for another
+    failure at no extra cost."""
     row = ((state or {}).get(STATE_KEY) or {}).get(unit_id) or {}
-    return [PROMPT_NOTES[f] for f in row.get("failures") or [] if f in PROMPT_NOTES]
+    keys = list(dict.fromkeys([*(row.get("failures") or []), *(row.get("ride_along") or [])]))
+    return [PROMPT_NOTES[f] for f in keys if f in PROMPT_NOTES]
 
 
 def vlm_objective_failures(answers: dict[str, Any] | None) -> list[str]:
@@ -140,6 +143,45 @@ _SKIN_CODE = re.compile(r"SKIN|OIL|SHEEN|SHIN|WAX|GLOSS|SPECULAR|PLASTIC", re.IG
 _SKIN_WORDS = re.compile(r"油|蜡|塑料|皮肤|肤质|肤色|磨皮|oily|greasy|waxy|skin", re.IGNORECASE)
 #: severities of a MILD 油腻 judgement (the reviewer's own grading); P0 / P1 or none given is clearly bad
 OILY_MILD_SEVERITIES = frozenset({"P2", "P3"})
+
+
+#: OILY_DESHINE_V1 (owner 2026-12-14, 焚骨宴 E12 de-shine A/B): every 「油腻」 judgement -- mild or severe -- is recorded
+#: and left to the free S7 face de-shine (tools/face_deshine.py); never a paid S6 redo.  NALU_OILY_PAID_REDO=1 reverts
+#: to OILY_BAR_V1 (a P0 / P1 skin defect is redone once)
+OILY_PAID_REDO_ENV = "NALU_OILY_PAID_REDO"
+OILY_DESHINE_RULE = "OILY_DESHINE_V1"
+#: failures whose prompt sentence rides along with a redo bought for another failure (no extra credits)
+RIDE_ALONG_KEY = "skin_sheen"
+
+
+def oily_by_deshine(env: dict[str, str] | None = None) -> bool:
+    """True (default since the owner's approval 2026-12-14) when 「油腻」 is handled by the free S7 de-shine."""
+    import os
+    raw = str((os.environ if env is None else env).get(OILY_PAID_REDO_ENV) or "").strip().lower()
+    return raw not in ("1", "true", "yes", "on")
+
+
+def q2_oily_no_redo(item: dict[str, Any] | None) -> bool:
+    """True when a video_q2 item fails ``skin_finish_natural`` and that earns no paid redo: always while the free
+    de-shine handles 「油腻」 (:func:`oily_by_deshine`), else only a mild one (:func:`q2_oily_mild`)."""
+    item = item if isinstance(item, dict) else {}
+    if str((item.get("answers") or {}).get("skin_finish_natural") or "").upper() != "FAIL":
+        return False
+    return oily_by_deshine() or q2_oily_mild(item)
+
+
+def _skin_defect(d: dict[str, Any]) -> bool:
+    return "skin_finish_natural" in (d.get("question_ids") or []) or bool(_SKIN_CODE.search(str(d.get("code") or ""))) \
+        or bool(_SKIN_WORDS.search(str(d.get("description") or "")))
+
+
+def q2_severe_only_skin(item: dict[str, Any] | None) -> bool:
+    """True when every P0 / P1 defect a video_q2 item lists is a skin-finish one (or none is listed): its
+    ``no_p0_or_p1_defect`` FAIL is the 「油腻」 finding itself, not another defect.  Pure."""
+    item = item if isinstance(item, dict) else {}
+    severe = [d for d in item.get("defects") or [] if isinstance(d, dict)
+              and str(d.get("severity") or "").upper() in ("P0", "P1")]
+    return all(_skin_defect(d) for d in severe)
 
 
 def q2_oily_mild(item: dict[str, Any] | None) -> bool:
@@ -176,10 +218,14 @@ def with_vlm_failures(prepare_rows: dict[str, dict[str, Any]], review: dict[str,
             continue
         for question, key in VLM_QUESTION_FAILURES.items():
             if str((item.get("answers") or {}).get(question) or "").upper() == "FAIL":
-                if question == "skin_finish_natural" and q2_oily_mild(item):
-                    # OILY_BAR_V1: a mild 油腻 is no paid redo -- recorded, default terms (owner rule B 2026-12-11)
-                    out[uid]["skin_sheen_mild"] = {"status": "MILD_ACCEPTED", "source": "VIDEO_Q2_VLM",
-                                                   "question": question, "rule": "OILY_BAR_V1"}
+                if question == "skin_finish_natural" and q2_oily_no_redo(item):
+                    # OILY_DESHINE_V1 (owner 2026-12-14): recorded, the free S7 face de-shine handles it; with the
+                    # revert switch only a mild one (OILY_BAR_V1, owner rule B 2026-12-11) -- no paid redo
+                    deshine = oily_by_deshine()
+                    out[uid]["skin_sheen_mild"] = {
+                        "status": "DESHINE_HANDLED" if deshine else "MILD_ACCEPTED", "source": "VIDEO_Q2_VLM",
+                        "question": question, "rule": OILY_DESHINE_RULE if deshine else "OILY_BAR_V1",
+                        "observation": str(item.get("observation") or "")[:300]}
                     continue
                 out[uid][key] = {"status": "FAIL", "source": "VIDEO_Q2_VLM", "question": question,
                                  "observation": str(item.get("observation") or "")[:300]}
@@ -254,6 +300,9 @@ def plan(prepare_rows: dict[str, dict[str, Any]], attempted: dict[str, Any], *, 
             redo_left -= 1
         if failed == ["beat_missing"] and beat_left is not None:
             beat_left -= cost
+        ride = [RIDE_ALONG_KEY] if (prepare_rows.get(uid) or {}).get("skin_sheen_mild") \
+            and RIDE_ALONG_KEY not in failed else []
         selected.append({"unit_id": uid, "failures": failed, "cost": cost,
-                         "failed_clip_sha256": (prepare_rows.get(uid) or {}).get("media_sha256")})
+                         "failed_clip_sha256": (prepare_rows.get(uid) or {}).get("media_sha256"),
+                         **({"ride_along": ride} if ride else {})})
     return {"selected": selected, "skipped": skipped, "planned_credits": spent, "headroom": headroom}

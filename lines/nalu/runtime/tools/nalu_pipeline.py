@@ -13689,7 +13689,12 @@ def s6_q2_auto_redo(ctx: Ctx, review: dict[str, Any] | None = None) -> dict[str,
         # owner 2026-12-06 (焚骨宴 E05): the redo's prompt is revised from the review's findings first; a revision
         # identical to the current prompt (and no new start frame) is not submitted -- review + §5 default accept
         failures = list(row.get("failures") or [])
-        revision = s6_q2_redo_revision(ctx, row["unit_id"], failures, rows.get(row["unit_id"]) or {})
+        # OILY_DESHINE_V1: a 「油腻」 the free de-shine handles rides along with a redo bought for another failure
+        ride = [f for f in row.get("ride_along") or [] if f not in failures]
+        unit_row = dict(rows.get(row["unit_id"]) or {})
+        if ride and isinstance(unit_row.get("skin_sheen_mild"), dict):
+            unit_row.setdefault("skin_sheen", unit_row["skin_sheen_mild"])
+        revision = s6_q2_redo_revision(ctx, row["unit_id"], failures + ride, unit_row)
         if revision["status"] == _rev_no_change() and not _redo.needs_own_keyframe(failures):
             state.setdefault(_redo.STATE_KEY, {})[row["unit_id"]] = {
                 **row, "status": _rev_no_change(), "prompt_revision": revision, "run_id": ctx.run_id,
@@ -13763,6 +13768,7 @@ def s6_q2_record_oily_owed(ctx: Any, decision: dict[str, Any], review_path: Any)
 S6_OWNER_DEFERRAL_SCHEMA = "nalu.s6_owner_deferral.v1"
 OWNER_DEFERRAL_APPROVER = "engine_owner_rule_deferral"
 DEFER_OILY = "OILY_FACE"            # owner 2026-12-04: must be fixed, never default-accepted
+DEFER_DESHINE = "OILY_DESHINE"      # owner 2026-12-14: recorded, fixed by the free S7 face de-shine (no paid redo)
 DEFER_WRONG_BURN = "WRONG_BURN"     # owner 2026-12-05: beyond tolerance after its S6 retry -> owner burn redo / hold
 DEFER_SHEET = "REFERENCE_SHEET_LEAK"
 DEFER_CORRECT_BURN = "CORRECT_BURN"  # #447: within tolerance -- accepted as it is, never retried
@@ -13850,7 +13856,13 @@ def plan_s6_owner_deferral(review: dict[str, Any] | None, burn_records: dict[str
         failing = sorted(q for q, a in answers.items() if str(a or "").upper() == "FAIL")
         items: list[dict[str, Any]] = []
         mild_oily = _redo.q2_oily_mild(item)  # OILY_BAR_V1 (owner rule B 2026-12-11): default terms, no redo
-        if "skin_sheen" in _redo.vlm_objective_failures(answers) and not mild_oily:
+        deshine = _redo.oily_by_deshine()     # OILY_DESHINE_V1 (owner 2026-12-14): the free S7 de-shine fixes it
+        if deshine and ("skin_sheen" in _redo.vlm_objective_failures(answers) or uid in owed):
+            items.append({"class": DEFER_DESHINE, "question": "skin_finish_natural",
+                          "observation": str(item.get("observation") or "")[:300],
+                          "next": "recorded, handled by the free S7 face de-shine (owner 2026-12-14); no paid redo"})
+            mild_oily = False  # the item carries skin_finish_natural
+        elif "skin_sheen" in _redo.vlm_objective_failures(answers) and not mild_oily:
             defects = [d for d in item.get("defects") or [] if isinstance(d, dict)
                        and ("skin_finish_natural" in (d.get("question_ids") or []) or "OILY" in str(d.get("code")))]
             items.append({"class": DEFER_OILY, "question": "skin_finish_natural",
@@ -13873,7 +13885,8 @@ def plan_s6_owner_deferral(review: dict[str, Any] | None, burn_records: dict[str
         if not items:
             continue
         handled = {*([] if mild_oily else ["skin_finish_natural"]), *BURN_QUESTIONS}
-        if any(i["class"] == DEFER_OILY for i in items):
+        if any(i["class"] == DEFER_OILY for i in items) or (
+                any(i["class"] == DEFER_DESHINE for i in items) and _redo.q2_severe_only_skin(item)):
             handled.add("no_p0_or_p1_defect")  # the P1 is the 「油腻」 finding itself
         other = [q for q in failing if q not in handled]
         redo_first = [q for q in other if q in REDO_FIRST_QUESTIONS]
@@ -15040,6 +15053,118 @@ def s7_burned_text_removal(ctx: Ctx, res: StageResult, reports: dict[str, Path |
                                      "episode_spent_seconds": report["spent_seconds"], "at": now()}
     except Exception:  # noqa: BLE001
         pass
+    if applied:
+        res.receipts.append(str(path))
+    return path if applied else None
+
+
+def s7_face_deshine_path(ctx: Any) -> Path:
+    return ctx.p.assembly / f"{ctx.episode}_FACE_DESHINE.json"
+
+
+def s7_face_deshine_picture_source(ctx: Any, uid: str, reports: dict[str, Path | None]) -> Path:
+    """The picture file the AgentCut builder will use for ``uid`` BEFORE the de-shine: the text-removal source
+    precedence (re-cut > lock-off > push-in > admitted clip, then the levelled remux), then the local text removal's
+    cleaned copy when its source is exactly that file.  The builder re-checks path + sha."""
+    picture = s7_text_removal_picture_source(ctx, uid, reports)
+    removal = reports.get("text_removal")
+    if removal and Path(removal).is_file():
+        try:
+            import burned_text_removal as _btr  # noqa: PLC0415
+            row = _btr.applied_sources(read_json(Path(removal), {}) or {}).get(uid)
+            out = Path(str((row or {}).get("output") or ""))
+            if row and str(Path(str(row.get("source"))).resolve()) == str(picture.resolve()) \
+                    and row.get("source_sha256") == sha256_file(picture) and out.is_file():
+                picture = out if out.is_absolute() else ENGINE / out
+        except Exception:  # noqa: BLE001 - unreadable report: the builder ignores it too
+            pass
+    return picture
+
+
+def s7_face_deshine(ctx: Ctx, res: StageResult, reports: dict[str, Path | None]) -> Path | None:
+    """Free face de-shine of every admitted live-action unit (owner 2026-12-14, 焚骨宴 E12 A/B; tools/face_deshine.py).
+
+    The picture the builder would use (:func:`s7_face_deshine_picture_source`: stabilised / re-cut / compensated /
+    levelled / text-removed) is de-shined on the CPU -- InsightFace face tracks, elliptical face x skin mask, soft
+    highlight knee on the low-pass L with the detail layer kept, bright-practical guard (lamps / paper / windows never
+    touched), temporal smoothing -- into ``video/_deshined/<unit>.mp4`` (picture re-encoded once, audio copied, same
+    frames) with ``<unit>.deshine.json`` beside it, and ``<EP>_FACE_DESHINE.json`` for the builder's
+    ``--face-deshine``, which applies it LAST and only when the row's source is exactly that picture (path + sha).
+    Raw takes and S6 files are never touched.  Cached per (input sha, algorithm, strength): an S7 re-run spends
+    nothing.  ``NALU_FACE_DESHINE=0`` turns it off, ``NALU_FACE_DESHINE_STRENGTH`` = light | medium (default) |
+    strong.  Anime series skip it.  Never blocks: every failure keeps the original picture.  Returns the report path
+    when at least one unit is de-shined."""
+    import face_deshine as _fd  # noqa: PLC0415 - engine tools/
+    detail: dict[str, Any] = {}
+    res.details["face_deshine"] = detail
+    if not _fd.enabled():
+        detail["status"] = "DISABLED"
+        return None
+    if getattr(ctx, "dry", False):
+        detail["status"] = DRY
+        return None
+    if ctx_render_style(ctx) == "anime":
+        detail["status"] = "NOT_APPLICABLE"
+        detail["reason"] = "RENDER_STYLE_ANIME"
+        return None
+    level = _fd.strength()
+    grouping = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
+    order = [str(u.get("unit_id") or "") for u in grouping.get("units") or [] if u.get("unit_id")]
+    order = [uid for uid in order if (ctx.p.video_media / f"{uid}.mp4").is_file()]
+    if not order:
+        detail["status"] = "NO_TARGET"
+        return None
+    path = s7_face_deshine_path(ctx)
+    report = read_json(path, {}) or {}
+    report = {"schema": _fd.REPORT_SCHEMA, "episode": ctx.episode, "algo_version": _fd.ALGO_VERSION,
+              "strength": level, "units": dict(report.get("units") or {})}
+    out_dir = ctx.p.video_media / "_deshined"
+    rows: dict[str, Any] = {}
+    jobs: list[tuple[str, Path, Path]] = []
+    for uid in order:
+        source = s7_face_deshine_picture_source(ctx, uid, reports)
+        if not source.is_file():
+            rows[uid] = {"status": _fd.NOT_APPLIED, "reason": "PICTURE_SOURCE_MISSING", "source": str(source)}
+            continue
+        cached = _fd.cached_row(report, uid, sha256_file(source) or "", level)
+        if cached is not None and str(Path(str(cached.get("source"))).resolve()) == str(source.resolve()):
+            rows[uid] = {**cached, "cached": True}
+            continue
+        jobs.append((uid, source, out_dir / f"{uid}.mp4"))
+    spent = 0.0
+    if jobs:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        summary = out_dir / f"{ctx.episode}_face_deshine_run.json"
+        summary.unlink(missing_ok=True)
+        n_workers = max(1, min(_fd.workers(), _camera_workers(ctx)))
+        argv: list[Any] = [VENV, ENGINE / "tools/face_deshine.py", "--summary", summary, "--strength", level,
+                           "--workers", n_workers]
+        for uid, source, out in jobs:
+            argv += ["--job", uid, source, out]
+        res.details["commands"]["face_deshine"] = q(argv)
+        step = ctx.run(argv, name="s7_face_deshine", timeout=3600)
+        res.steps.append(step)
+        spent = float(step.get("duration_s") or 0.0)
+        got = (read_json(summary, {}) or {}).get("units") or {}
+        for uid, source, out in jobs:
+            row = got.get(uid) if isinstance(got.get(uid), dict) else None
+            if not row or not row.get("status"):
+                row = {"status": _fd.NOT_APPLIED, "reason": "SUBPROCESS_FAILED", "exit_code": step.get("exit_code"),
+                       "source": str(source), "algo_version": _fd.ALGO_VERSION, "strength": level}
+                out.unlink(missing_ok=True)
+            rows[uid] = {**row, "at": now()}
+    for uid, row in rows.items():
+        report["units"][uid] = row
+    report["wall_seconds_this_pass"] = round(spent, 1)
+    report["recorded_at"] = now()
+    write_json(path, report)
+    applied = sorted(u for u, r in rows.items() if r.get("status") == _fd.APPLIED)
+    brief = {u: {k: r.get(k) for k in ("status", "reason", "seconds", "cpu_seconds", "cached") if r.get(k) is not None}
+             for u, r in rows.items()}
+    detail.update(status="APPLIED" if applied else "NOT_APPLIED", report=str(path), strength=level,
+                  applied=applied, units=brief, wall_seconds=round(spent, 1))
+    ctx.say(f"S7_FACE_DESHINE strength={level} applied={len(applied)}/{len(rows)} wall_s={round(spent, 1)} "
+            f"units={','.join(applied) or '-'}")
     if applied:
         res.receipts.append(str(path))
     return path if applied else None
@@ -18221,6 +18346,18 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
         res.details.setdefault("warnings", []).append(f"TEXT_REMOVAL_FAILED:{type(exc).__name__}")
     if text_removal is not None:
         build_argv += ["--text-removal", text_removal]
+        res.details["commands"]["build_agentcut"] = q(build_argv)
+    # 3f'. free face de-shine (owner 2026-12-14, 焚骨宴 E12): oily faces are fixed here, not by paid redos -- the
+    # picture the builder would use, applied LAST by the builder; CPU only, cached, never blocks
+    try:
+        deshine = s7_face_deshine(ctx, res, {"unit_recut": recut_report, "stabilized": stabilized_summary,
+                                             "push_in": push_in, "levelling": unit_levelling,
+                                             "text_removal": text_removal})
+    except Exception as exc:  # noqa: BLE001 - the original pictures are used
+        deshine = None
+        res.details.setdefault("warnings", []).append(f"FACE_DESHINE_FAILED:{type(exc).__name__}")
+    if deshine is not None:
+        build_argv += ["--face-deshine", deshine]
         res.details["commands"]["build_agentcut"] = q(build_argv)
     # 3g. shot guard (焚骨宴 E03 2026-12-05): no sub-minimum fragment, no cut mid-motion, whatever trimmed the clip
     shot_guard = s7_shot_guard_evidence(ctx, res) if trimmed_asr is not None else None

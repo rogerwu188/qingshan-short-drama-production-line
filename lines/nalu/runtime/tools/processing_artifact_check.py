@@ -40,6 +40,8 @@ EDGE_PAD_S = 0.2
 DETAIL_SKIP_BAND = (0.64, 0.90)
 #: picture sources that were re-rendered per clip by motion processing (path markers of the AgentCut picture clip)
 DERIVED_MARKERS = ("/_stabilized/", "/push_in_compensation/")
+#: picture-only overlays the AgentCut builder applies last (clip metadata key -> {picture_source, ...})
+OVERLAY_KEYS = ("burned_text_removal", "face_deshine")
 #: drift: how far BOTH edges of a line's box move within one run, fraction of the frame width (E01 VU-005: 13 px of
 #: 720 = 0.018; our static captions and an untouched H3 caption: <= 5 px -- OCR jitter, and a trailing comma read in
 #: one frame and not the next moves one edge only)
@@ -70,9 +72,14 @@ def picture_clips(project: dict[str, Any]) -> list[dict[str, Any]]:
             if not uid:
                 continue
             src = str(clip.get("source") or "")
+            meta = clip.get("metadata") if isinstance(clip.get("metadata"), dict) else {}
+            # a picture-only overlay applied after the motion processing (local text removal, face de-shine) keeps
+            # the clip derived when the picture it started from was (its ``picture_source``)
+            chain = [src] + [str((meta.get(k) or {}).get("picture_source") or "") for k in OVERLAY_KEYS
+                             if isinstance(meta.get(k), dict)]
             out.append({"unit_id": uid, "source": src, "start": float(clip.get("start") or 0.0),
                         "in": float(clip.get("in") or 0.0), "duration": float(clip.get("duration") or 0.0),
-                        "derived": any(m in src.replace("\\", "/") for m in DERIVED_MARKERS)})
+                        "derived": any(m in c.replace("\\", "/") for c in chain for m in DERIVED_MARKERS)})
     return out
 
 

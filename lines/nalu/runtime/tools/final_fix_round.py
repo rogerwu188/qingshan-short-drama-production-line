@@ -182,6 +182,14 @@ P2 油光 on three of the five):
 * a MILD one (the measurement alone, one judgement alone) is recorded and accepted under the default terms
   (``oily_mild_accepted``, RECORD_ONLY, no paid redo of any budget) -- never a hold, never ``OWNER_REDO_UNFUNDED``.
 
+v13 (owner 2026-12-14, 焚骨宴 E12 de-shine A/B, 「按照你推荐的做吧」): oily faces are fixed by the free S7 face de-shine
+(tools/face_deshine.py, medium strength) -- paid 油腻 redos fixed 1 of 21 units, a lighting prompt changed nothing:
+
+* every SKIN_SHEEN finding, mild or clearly bad, is RECORDED (``oily_deshine_handled``, ``redo_skipped``
+  DESHINE_HANDLED, P3, never a trigger, never an owner redo, never OWNER_REDO_UNFUNDED); a unit redone for another
+  reason carries the SKIN_SHEEN sentence along for free (:func:`ride_along_kinds`);
+* revert: ``NALU_OILY_PAID_REDO=1`` restores the v12 rule (OILY_BAR_V1).
+
 Pure functions (no I/O except :func:`write_record`); nalu_pipeline wires them into S7 / S6 / S8.
 """
 from __future__ import annotations
@@ -853,6 +861,17 @@ _SHEEN_CONFIRMING = ("QA_CHECKLIST_REVIEWER", "GEMINI_CONFIRMED", "REVIEW_PROBLE
 #: one of them a picture judgement (:data:`_SHEEN_CONFIRMING`); the S6 measurement (SHEEN_SOURCE) only corroborates
 OILY_MIN_SIGNALS = 2
 OILY_MILD = "OILY_MILD_ACCEPTED"
+#: v13 (owner 2026-12-14): 「油腻」 is fixed by the free S7 face de-shine, never a paid redo; NALU_OILY_PAID_REDO=1 reverts
+OILY_PAID_REDO_ENV = "NALU_OILY_PAID_REDO"
+OILY_DESHINE = "OILY_DESHINE_HANDLED"
+DESHINE_HANDLED = "DESHINE_HANDLED"
+
+
+def oily_by_deshine(env: dict[str, str] | None = None) -> bool:
+    """True (default since 2026-12-14) when 「油腻」 findings are recorded and left to the free S7 face de-shine instead
+    of a paid redo; ``NALU_OILY_PAID_REDO=1`` brings back the OILY_BAR_V1 paid redo of a clearly bad unit."""
+    raw = str((os.environ if env is None else env).get(OILY_PAID_REDO_ENV) or "").strip().lower()
+    return raw not in ("1", "true", "yes", "on")
 
 
 def _sources(f: dict[str, Any]) -> set[str]:
@@ -1036,8 +1055,16 @@ def mark_owner_redo(mapped: list[dict[str, Any]], accepted_burns: Iterable[str] 
                     & set(_SHEEN_CONFIRMING) for f in mapped)
     accepted = accepted_burn_units(mapped, accepted_burns)
     signals = oily_unit_signals(mapped)
+    deshine = oily_by_deshine()
     out = []
     for f in mapped:
+        if deshine and f.get("kind") == "SKIN_SHEEN":
+            # v13 (owner 2026-12-14): the free S7 face de-shine fixes 「油腻」 -- recorded, no paid redo, mild or severe
+            out.append({**f, "class": RECORD, "severity": "P3", "trigger": False, "owner_redo": None,
+                        "oily_mild_accepted": True, "oily_deshine_handled": True, "oily_rule": OILY_DESHINE,
+                        "redo_skipped": DESHINE_HANDLED,
+                        "note": "recorded, handled by the free S7 face de-shine (owner 2026-12-14); no paid redo"})
+            continue
         measured = opinion_burn_class(f, caption_measure, segments)
         if measured:
             # OUR_CAPTION_ROWS_V1: the local OCR (our cue text + timing) read only our own caption rows / only text
@@ -1791,6 +1818,11 @@ def redo_value(mapped: list[dict[str, Any]], *, prior: dict[str, Iterable[str]] 
                         **({"owner_redo": f["owner_redo"]} if f.get("owner_redo") else {})})
 
     for f in mapped:
+        if f.get("oily_deshine_handled") and f.get("unit_id"):
+            # v13: recorded already (mark_owner_redo); listed so a unit redone anyway carries its sentence for free
+            skipped.append({"unit_id": f.get("unit_id"), "kind": f.get("kind"), "family": redo_family(f),
+                            "reason": DESHINE_HANDLED})
+            continue
         if f.get("class") != PAID or not f.get("unit_id"):
             continue
         family = redo_family(f)
@@ -1817,7 +1849,8 @@ def ride_along_kinds(skipped: Iterable[dict[str, Any]], uid: str, kinds: Iterabl
     out: list[str] = []
     for row in skipped:
         kind = str(row.get("kind") or "")
-        if row.get("unit_id") == uid and row.get("reason") == LOW_YIELD and kind in SENTENCES and kind not in have:
+        if row.get("unit_id") == uid and row.get("reason") in (LOW_YIELD, DESHINE_HANDLED) and kind in SENTENCES \
+                and kind not in have:
             have.add(kind)
             out.append(kind)
     return out
