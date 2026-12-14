@@ -246,7 +246,9 @@ an episode already past a paid stage that relies on the default is grandfathered
   These are not taste: S1 reports `SCRIPT_INTEGRITY_REVISE:round=n/4` with the failures, you revise your own layers
   and rerun S1 (free, no owner); the same bytes rerun never use a round; after four failing revisions the engine
   admits the script and records `SCRIPT_INTEGRITY_ADMITTED_AFTER_EXHAUSTION:<codes>` (S1 result, CHECKPOINT, fleet
-  note) so the line never stalls -- the gaps stay on the record. Write so none of these fire:
+  note) so the line never stalls -- the gaps stay on the record. A revision that leaves the same rule codes with no
+  fewer failures than the round before is admitted at once as `SCRIPT_INTEGRITY_ADMITTED_NO_PROGRESS:<codes>` (no
+  further writer round; the producer is woken once, free, to diagnose the gate). Write so none of these fire:
   - **Length:** the shots' `target_seconds` total at least 0.85 × the brief's `target_seconds` (90 s default → ≥ 76.5 s; 110 s → ≥ 94 s;
     `SCRIPT_TOO_SHORT`) and at most 1.3 ×. Short? Adapt more plot events and the interactions the scenes miss.
   - **Every person an action touches is in the frame.** A name in `primary_action` that is the clause's subject or the

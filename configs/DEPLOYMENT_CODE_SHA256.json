@@ -197,7 +197,7 @@
     },
     {
       "path": "agent_factory/storyclaw_portable/WRITER_CONTRACT.md",
-      "sha256": "8740e47f0e859c4ab37e6408f607a9baa97bdce6c2019e08d5b6b67aa4b74a80"
+      "sha256": "2fd07d139385e00f65b42079f44bad212e398b22d0776ba14fec2372a1edc897"
     },
     {
       "path": "configs/ACTION_PROMPT_FAILURE_CODE_MAP_V1.json",
@@ -961,7 +961,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "31cb153df1ad1beaba8ee65e0385297dcceee664f488d5757f6bf2ceab95c56d"
+      "sha256": "9dce4af8ade2d7bb3df017e1cf56459fc5530e1891be3855e7d41800719d1a3e"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1265,7 +1265,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "acce632a2958f472d4955375ac3b11fd501334c8b41e20a20886613f4fe8fd20"
+      "sha256": "64be4c5cfef91e75b2d26dfcdfa8a748fd2d7ea5e35e29f17186b718551d3767"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -1297,7 +1297,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "ab752a6c13036d9e56783159a87de09e7067cf2e937ba9466d799c9f892fe3ba"
+      "sha256": "27376315f230541a5c0ccdc8f4b645b24a440c4971ee47c3562a7322c2e0f328"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -10197,7 +10197,7 @@
     },
     {
       "path": "tools/tests/test_s1_structural_integrity.py",
-      "sha256": "6142c546842668d29d56bd5e0a0f88cc39e6bc349073bc0320609fac6b49e4fb"
+      "sha256": "87ba22bf5f88c9fbe7207b0677984e049d2ded325af7d4c9d62132e04933c865"
     },
     {
       "path": "tools/tests/test_s1_writer_handoff_honesty.py",

@@ -2150,6 +2150,53 @@ S1_INTEGRITY_PREFIXES = ("SCRIPT_TOO_SHORT", "SCRIPT_TOO_LONG", "SCRIPT_INTEGRIT
 #: this many revisions they are admitted and recorded so the line never stalls (owner standing rules 2026-11-23)
 S1_INTEGRITY_MAX_ROUNDS = 4
 S1_INTEGRITY_LEDGER = "S1_INTEGRITY_ROUNDS.json"
+#: S1_INTEGRITY_NO_PROGRESS_V1 (焚骨宴 E12, 2026-12-14): a round whose rule-code set equals the previous round's and
+#: whose failure count did not drop is admitted like an exhausted loop (no further paid writer round) and Codex is
+#: woken once, free, to diagnose why the writer cannot move it (usually a false gate).  Never a BLOCK, never a stop.
+#: NALU_S1_NO_PROGRESS=0 restores the old loop.
+S1_INTEGRITY_NO_PROGRESS_REQUEST = "S1_INTEGRITY_NO_PROGRESS.json"
+_RULE_TOKEN_RE = re.compile(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b")
+_FAILURES_N_RE = re.compile(r'"failures"\s*:\s*(\d+)')
+_SECONDS_GAP_RE = re.compile(r"(\d+(?:\.\d+)?)s\s*[<>]\s*(\d+(?:\.\d+)?)s")
+
+
+def s1_integrity_rule_profile(codes: list[Any]) -> tuple[list[str], float]:
+    """(sorted rule codes, failure count) of one integrity round's stored codes.  A rule code is the integrity family
+    plus every UPPER_SNAKE sub-code in its text before the fix hint; the count is the gate's own ``"failures": n``,
+    else the length gap in seconds (SCRIPT_TOO_SHORT / LONG), else the number of sub-codes, at least 1 per blocker."""
+    rules: set[str] = set()
+    count = 0.0
+    for code in codes or []:
+        text = str(code)
+        head = next((pre for pre in S1_INTEGRITY_PREFIXES if text.startswith(pre)), "")
+        if not head:
+            continue
+        rest = text[len(head):].split(" (fix", 1)[0]
+        tokens = sorted(set(_RULE_TOKEN_RE.findall(rest)) - {"BLOCK", "FAIL", "PASS"})
+        rules.add(head)
+        rules.update(f"{head}:{t}" for t in tokens)
+        failures = _FAILURES_N_RE.search(rest)
+        gap = _SECONDS_GAP_RE.search(rest)
+        if failures:
+            count += int(failures.group(1))
+        elif gap:
+            count += abs(float(gap.group(1)) - float(gap.group(2)))
+        else:
+            count += max(len(tokens), 1)
+    return sorted(rules), round(count, 3)
+
+
+def s1_integrity_no_progress(rows: list[dict[str, Any]], n: int) -> dict[str, Any] | None:
+    """The NO_PROGRESS finding for round ``n`` (1-based) of the integrity ledger, or None: round n-1 and round n
+    carry the same rule-code set and round n's failure count is not lower."""
+    if n < 2 or n > len(rows) or str(os.environ.get("NALU_S1_NO_PROGRESS", "1")).lower() in ("0", "off", "false"):
+        return None
+    prev_rules, prev_count = s1_integrity_rule_profile(rows[n - 2].get("codes") or [])
+    rules, count = s1_integrity_rule_profile(rows[n - 1].get("codes") or [])
+    if not rules or rules != prev_rules or count < prev_count:
+        return None
+    return {"reason": "NO_PROGRESS", "rounds": [n - 1, n], "rule_codes": rules[:12],
+            "failure_counts": [prev_count, count]}
 
 
 def s1_integrity_round(p: Any, layer_shas: dict[str, Any], blockers: list[str]) -> dict[str, Any]:
@@ -2175,14 +2222,53 @@ def s1_integrity_round(p: Any, layer_shas: dict[str, Any], blockers: list[str]) 
         return {"status": BLOCKED, "decision": "REVISE", "round": 1, "max_rounds": S1_INTEGRITY_MAX_ROUNDS,
                 "codes": codes[:12], "ledger_error": f"{type(exc).__name__}:{str(exc)[:160]}"}
     decision = "REVISE" if n <= S1_INTEGRITY_MAX_ROUNDS else "EXHAUSTED"
-    return {"status": BLOCKED, "decision": decision, "round": n, "max_rounds": S1_INTEGRITY_MAX_ROUNDS,
-            "codes": codes[:12], "ledger": str(path),
-            "writer_instruction": ("revise the episode's own layers (narrative canonical -> four layers) for the "
-                                   "integrity failures listed, then rerun S1; free, no owner decision"
-                                   if decision == "REVISE" else
-                                   f"{S1_INTEGRITY_MAX_ROUNDS} revisions did not clear the script's integrity "
-                                   "failures: admitted and recorded (SCRIPT_INTEGRITY_ADMITTED_AFTER_EXHAUSTION); "
-                                   "the line continues")}
+    no_progress = s1_integrity_no_progress(rows, n) if decision == "REVISE" else None
+    if no_progress:
+        decision = "NO_PROGRESS"
+        s1_integrity_no_progress_record(path, rows, n, sha, no_progress)
+    out = {"status": BLOCKED, "decision": decision, "round": n, "max_rounds": S1_INTEGRITY_MAX_ROUNDS,
+           "codes": codes[:12], "ledger": str(path),
+           "writer_instruction": ("revise the episode's own layers (narrative canonical -> four layers) for the "
+                                  "integrity failures listed, then rerun S1; free, no owner decision"
+                                  if decision == "REVISE" else
+                                  "the revision did not move the integrity failures (same rule codes, failure count "
+                                  "not lower): admitted and recorded (SCRIPT_INTEGRITY_ADMITTED_NO_PROGRESS), no "
+                                  "further writer round; Codex is woken once to diagnose; the line continues"
+                                  if decision == "NO_PROGRESS" else
+                                  f"{S1_INTEGRITY_MAX_ROUNDS} revisions did not clear the script's integrity "
+                                  "failures: admitted and recorded (SCRIPT_INTEGRITY_ADMITTED_AFTER_EXHAUSTION); "
+                                  "the line continues")}
+    if no_progress:
+        out["no_progress"] = no_progress
+    return out
+
+
+#: decisions of the integrity loop that admit the script's integrity failures (the line continues)
+S1_INTEGRITY_ADMIT_DECISIONS = ("EXHAUSTED", "NO_PROGRESS")
+
+
+def s1_integrity_no_progress_record(path: Path, rows: list[dict[str, Any]], n: int, sha: str,
+                                    finding: dict[str, Any]) -> None:
+    """Record NO_PROGRESS on the round's ledger row and in the free diagnosis request the tick wakes Codex for
+    (``<logs>/S1_INTEGRITY_NO_PROGRESS.json``, one event per failing script).  Never raises."""
+    try:
+        row = rows[n - 1]
+        if row.get("decision") != "NO_PROGRESS":
+            row["decision"] = "NO_PROGRESS"
+            row["no_progress"] = finding
+            write_json(path, {"schema": "nalu.s1_integrity_rounds.v1", "max_rounds": S1_INTEGRITY_MAX_ROUNDS,
+                              "rounds": rows})
+        req_path = path.parent / S1_INTEGRITY_NO_PROGRESS_REQUEST
+        req = read_json(req_path, {}) or {}
+        events = [e for e in req.get("events") or [] if isinstance(e, dict)]
+        if not any(e.get("key") == sha[:16] for e in events):
+            events.append({"key": sha[:16], "layers_sha256": sha, "round": n, **finding,
+                           "codes": [str(c)[:160] for c in (row.get("codes") or [])[:12]],
+                           "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+            write_json(req_path, {"schema": "nalu.s1_integrity_no_progress.v1", "ledger": str(path),
+                                  "events": events})
+    except Exception:  # noqa: BLE001 -- recording never breaks S1
+        pass
 
 
 def s1_runtime_feedback(p: Any, layer_shas: dict[str, Any], length: dict[str, Any]) -> str:
@@ -2302,14 +2388,14 @@ def s1_integrity_blockers(decision: dict[str, Any], blockers: list[str]) -> list
     recorded as SCRIPT_INTEGRITY_ADMITTED_AFTER_EXHAUSTION) -- only the non-integrity blockers remain."""
     if decision.get("decision") == "REVISE":
         return [f"SCRIPT_INTEGRITY_REVISE:round={decision['round']}/{decision['max_rounds']}"] + list(blockers)
-    if decision.get("decision") == "EXHAUSTED":
+    if decision.get("decision") in S1_INTEGRITY_ADMIT_DECISIONS:
         return [b for b in blockers if not str(b).startswith(S1_INTEGRITY_PREFIXES)]
     return list(blockers)
 
 
-def s1_integrity_admission_marker(blockers: list[str]) -> str:
-    """``SCRIPT_INTEGRITY_ADMITTED_AFTER_EXHAUSTION:<codes>`` -- the gate (and the sub-code for the integrity
-    families) of every admitted failure, deduplicated, no story text."""
+def s1_integrity_admission_marker(blockers: list[str], decision: str = "EXHAUSTED") -> str:
+    """``SCRIPT_INTEGRITY_ADMITTED_AFTER_EXHAUSTION:<codes>`` (or ``..._NO_PROGRESS``) -- the gate (and the sub-code
+    for the integrity families) of every admitted failure, deduplicated, no story text."""
     codes: list[str] = []
     for b in blockers:
         text = str(b)
@@ -2320,7 +2406,8 @@ def s1_integrity_admission_marker(blockers: list[str]) -> str:
             head = f"{head}:{rest.split(':', 1)[0]}"
         if head not in codes:
             codes.append(head)
-    return "SCRIPT_INTEGRITY_ADMITTED_AFTER_EXHAUSTION:" + ",".join(codes[:12])
+    label = "NO_PROGRESS" if decision == "NO_PROGRESS" else "AFTER_EXHAUSTION"
+    return f"SCRIPT_INTEGRITY_ADMITTED_{label}:" + ",".join(codes[:12])
 
 
 def s1_integrity_fleet_note(ctx: Any, marker: str) -> None:
@@ -2717,12 +2804,12 @@ def stage_s1(ctx: Ctx) -> StageResult:
     admitted_length: list[str] = []
     if length.get("status") == BLOCKED and length.get("blocker"):
         early = s1_integrity_round(p, layer_shas, [length["blocker"]])
-        if early.get("decision") != "EXHAUSTED":
+        if early.get("decision") not in S1_INTEGRITY_ADMIT_DECISIONS:
             res = StageResult(BLOCKED, missing_layers=[], layer_sha256=layer_shas, script_length=length)
             res.details = {"s1_integrity": early}
             res.blockers = s1_integrity_blockers(early, [length["blocker"]])
             return res
-        # rounds exhausted: the over-long script is admitted with the others below (never stall the line)
+        # rounds exhausted / no progress: the over-long script is admitted with the others below (never stall)
         admitted_length = [length["blocker"]]
     integrity_blockers: list[str] = [length["integrity_blocker"]] if length.get("integrity_blocker") else []
     if screenplay_compile.get("status") != "NOT_APPLICABLE":
@@ -3004,9 +3091,9 @@ def stage_s1(ctx: Ctx) -> StageResult:
     integrity = s1_integrity_round(p, layer_shas, current)
     res.details["s1_integrity"] = integrity
     res.blockers = s1_integrity_blockers(integrity, current)
-    if integrity.get("decision") == "EXHAUSTED":
+    if integrity.get("decision") in S1_INTEGRITY_ADMIT_DECISIONS:
         integrity["admitted"] = [str(b)[:200] for b in current if str(b).startswith(S1_INTEGRITY_PREFIXES)][:16]
-        integrity["marker"] = s1_integrity_admission_marker(current)
+        integrity["marker"] = s1_integrity_admission_marker(current, str(integrity.get("decision")))
         res.details["s1_integrity_admitted"] = integrity["marker"]
         s1_integrity_fleet_note(ctx, integrity["marker"])
         if not res.blockers and status == BLOCKED:

@@ -179,6 +179,9 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
      shot_id 只用本集的（跨集要标 `carry_in`），转场行自己写不抄旧集；source_file 属于 source_chapters（2026-12-03 起只提示）；每场自己的地点/环境声/轴线/scene_plan，不写系列模板句；
      CU+MCU ≤ 80 %，两人以上的场至少两个双人/群像镜头（说话单元可用过肩后脑勺的听者，说话的仍只有一人）。同一份剧本重跑不算一轮；
      4 轮仍不完整则引擎记录 `SCRIPT_INTEGRITY_ADMITTED_AFTER_EXHAUSTION:<codes>`（S1 结果、CHECKPOINT、STATUS.md）后自动放行，不停线、不报 BLOCKED。
+     **改稿没进展就放行（S1_INTEGRITY_NO_PROGRESS_V1，焚骨宴 E12）**：某一轮的规则码集合和上一轮相同、失败数没降，引擎记录 `SCRIPT_INTEGRITY_ADMITTED_NO_PROGRESS:<codes>`
+     直接放行（不再买写手改稿轮，`S1_INTEGRITY_ROUNDS.json` 该轮记 `NO_PROGRESS`）。心跳随后免费唤醒你一次做诊断：只读排查写手为什么改不动（多半是门禁误判），
+     把结论写进 `reports/<EP>_S1_NO_PROGRESS_DIAGNOSIS_r<n>.md`，不改剧本、不重跑阶段、不付费，以原来的 NALU_STATUS 结束本轮。不是停线，不报 BLOCKED。
 避开已知坑：首帧要看得见的道具别设计成「从怀里掏出」；古装灯写「无罩敞口油盏」；每个说话角色男女/音色要能区分；不写全黑画面。
 
 ## 2. 四层剧本（免费）
