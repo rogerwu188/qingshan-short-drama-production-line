@@ -8544,6 +8544,17 @@ def s6_selective_bgm_sources(ctx: Ctx, res: StageResult) -> dict[str, Any]:
             "credit_reconciliation": s6_bgm_reconcile_best_effort(ctx, res, common)}
 
 
+_STATEMENT_NETWORK = re.compile(r"NETWORK:|timed out|Connection (?:reset|refused|aborted)|Temporary failure in name "
+                                r"resolution|RemoteDisconnected", re.I)
+
+
+def bgm_statement_network_failure(step: dict[str, Any]) -> bool:
+    """The read-only statement query failed on the network (timeout / reset), not on the books (BGM_STATEMENT_
+    DEFERRED_V1).  A FAIL_* ledger mismatch, a 401 or any other error is not this."""
+    text = f"{step.get('stderr_tail') or ''}\n{step.get('stdout_tail') or ''}"
+    return bool(_STATEMENT_NETWORK.search(text)) and not re.search(r"FAIL_|\b40[13]\b|Unauthori[sz]ed", text)
+
+
 def bgm_credit_reconciled(ctx: Ctx) -> bool:
     """Every completed music transaction already carries a PASS_* credit reconciliation."""
     try:
@@ -18390,7 +18401,21 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
         else:
             rec_step = {"name": "s7_bgm_reconcile_read_only", "exit_code": 0, "reused": "S6_RECONCILIATION_PASS"}
         steps.append(rec_step)
-        if rec_step["exit_code"] != 0:
+        if rec_step["exit_code"] != 0 and bgm_statement_network_failure(rec_step):
+            # BGM_STATEMENT_DEFERRED_V1 (焚骨宴 E12 S7, 2026-12-14): Giggle's credit-statement endpoint hung (>120 s,
+            # even page_size=1) three runs in a row while every other call answered -- S7 blocked on a read-only
+            # provenance query.  The music was generated and its credits are already in the budget ledger at the
+            # reserved price (owner ruling A: reserved credits count as spent).  A network failure of the
+            # statement read is recorded as deferred and S7 goes on; any other reconcile failure still blocks.
+            deferred = {"episode": ctx.episode, "status": "DEFERRED_STATEMENT_UNREACHABLE", "at": now(),
+                        "basis": "reserved credits counted as spent (owner ruling A); statement read failed on the "
+                                 "network", "stderr_tail": str(rec_step.get("stderr_tail") or "")[-400:],
+                        "retry": f"./lines/nalu/runtime/tools/paid_stage.sh {ctx.episode} S7 S7 re-reads it"}
+            write_json(p.assembly / f"{ctx.episode}_BGM_RECONCILE_DEFERRED.json", deferred)
+            res.details["bgm_credit_reconciliation"] = deferred["status"]
+            ctx.say("   BGM_STATEMENT_DEFERRED: credit statement unreachable (network); reserved credits stand, S7 "
+                    "continues")
+        elif rec_step["exit_code"] != 0:
             res.steps.extend(steps); res.blockers = ["SELECTIVE_BGM_CREDIT_RECONCILIATION_FAILED"]; return res
         qa_step = ctx.run([VENV, SELECTIVE_BGM, "qa", *bgm_common], name="s7_bgm_qa")
         steps.append(qa_step)
