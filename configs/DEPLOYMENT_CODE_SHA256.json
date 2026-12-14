@@ -753,7 +753,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "a22a5ec9d7aa2d2dc4d43cb2db16581fd3f510d8c2cfee7c25c6254ad70d6192"
+      "sha256": "f491b64b87d129fd6cfcd395aff498b16e670da8b5ceb96bb7a541e368cad6ed"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -797,7 +797,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "959349b01fb1dbe1e30662ee21a29a235a6eb047ee5e8c9ef6a8d036f8529c94"
+      "sha256": "fc0ceca24562cf3ab172710a00868945e0254adc22bf3677949c48cbeb6bf1c3"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -5641,7 +5641,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "3b2d18574c46603233c060d89f0c266a1fe89366e00322269dc29a9e65878e32"
+      "sha256": "936441f5eeeafc88048835340952bd301da9257b5b248fbce7902e71714336c7"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -8341,7 +8341,7 @@
     },
     {
       "path": "tools/tests/test_e12_s5_lamplight_where_props.py",
-      "sha256": "a7f78a554c80be64f73ae50666a23c6a08010f12992d895c70b7479c24649959"
+      "sha256": "938a1ea4b7c1b55021921f5ba55e140d149c47c25f8ee4ec354ad6beca4081a3"
     },
     {
       "path": "tools/tests/test_e20_audio_prompt_compiler.py",

@@ -97,3 +97,39 @@ def test_e12_action_written_after_the_line():
     shots = {s["shot_id"]: s for s in _contract()["shots"]}
     assert shots["E12-S02-04"]["prompt_spec"]["action"].get("after_line") is True
     assert not shots["E12-S02-01"]["prompt_spec"]["action"].get("after_line")
+
+
+# ---- second S5 block (E12_CODE_BLOCKER_20261214_S5_RESIDUAL_STATE)
+NAMES = {"CHAR-ASHI": "阿拾", "CHAR-CHENQI": "陈七", "CHAR-MENLI": "门吏", "CHAR-LIUMAMA": "刘嬷嬷"}
+
+
+def test_e12_movers_climb_kneel_step_down():
+    shots = {s["shot_id"]: s for s in _contract()["shots"]}
+    assert "CHAR-ASHI" in hc.shot_movers(shots["E12-S02-06"]["prompt_spec"], NAMES)    # 爬上板车
+    assert "CHAR-ASHI" in hc.shot_movers(shots["E12-S04-01"]["prompt_spec"], NAMES)    # 站 -> 跪在石阶下
+    assert "CHAR-MENLI" in hc.shot_movers(shots["E12-S04-02"]["prompt_spec"], NAMES)   # 跨下两级石阶
+
+
+def test_e12_gatekeeper_where_follows_his_step_down():
+    people = _people()
+    where = people["E12-S04-03"]["CHAR-MENLI"]["where"]
+    assert "跨下" in where and "门框挡住" not in where, where
+
+
+def test_obsolete_keyframe_prompt_is_parked(tmp_path):
+    import build_keyframe_manifest as bkm
+    prompts, frames = tmp_path / "prompts", tmp_path / "keyframes"
+    prompts.mkdir()
+    frames.mkdir()
+    for sid in ("E12-S04-01", "E12-S04-04", "E12-S03-01"):
+        (prompts / f"{sid}-KEYFRAME-V1.txt").write_text("x", encoding="utf-8")
+    (frames / "E12-S03-01-keyframe-v1.png").write_bytes(b"png")        # already generated: history, stays
+    moved = bkm.park_obsolete_keyframe_prompts(prompts, frames, {"E12-S04-01-KEYFRAME-V1"})
+    assert len(moved) == 1 and "E12-S04-04" in moved[0]
+    assert sorted(p.name for p in prompts.glob("*.txt")) == ["E12-S03-01-KEYFRAME-V1.txt", "E12-S04-01-KEYFRAME-V1.txt"]
+
+
+def test_e12_entry_after_the_kneel_opens_kneeling():
+    people = _people()
+    assert people["E12-S04-01"]["CHAR-ASHI"]["posture"] == "kneeling"
+    assert people["E12-S04-01"]["CHAR-ASHI"]["where"] == "跪在石阶下"

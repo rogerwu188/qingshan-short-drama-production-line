@@ -1451,7 +1451,11 @@ _MOVE_ZH = re.compile(r"走进|进门|进来|闯进|跨进|踏进|走到|走向|
                       # an action beat's rise / rush / dive (Mac line L03 E02 2026-12-08: 「Diego 从椅子上弹起来往门口冲」
                       # got "Diego stays seated" for the whole chunk)
                       r"起身|站起|弹起|跳起|跃起|蹿起|冲向|冲到|冲出|冲过|往[^，。；]{0,6}冲|扑向|扑到|扑上|扑过|"
-                      r"翻过|滚到|滚向|撞进|撞向")
+                      r"翻过|滚到|滚向|撞进|撞向|"
+                      # MOVER_KNEEL_CLIMB_V1 (焚骨宴 E12 VU-006/009/010, 2026-12-14): she climbed onto the cart / knelt
+                      # at the steps / he stepped down two steps, yet the opening "standing beside the basket" /
+                      # "standing below the steps" was restated after the move
+                      r"爬上|爬到|爬进|蜷在|蜷进|钻进|跪下|跪进|跪到|跪倒|膝盖落|跨下|走下|迈下|跳下|下了")
 #: "立在窗边" is a move only when the place is not where the scene card already has the person ("立在门内正中")
 _AT_ZH = re.compile(r"(?:立在|站在|站到|坐在)(?!原地|原处|那里|这里|当地)([^，。；]{1,12})")
 
@@ -1491,7 +1495,8 @@ def shot_movers(spec: dict[str, Any], zh_names: dict[str, str]) -> list[str]:
             at = _AT_ZH.search(clause)
             moved = bool(_MOVE_ZH.search(clause)) or bool(
                 at and current and at.group(1).strip("，。 ") not in homes.get(current, "")
-                and homes.get(current, "") not in at.group(1))
+                and homes.get(current, "") not in at.group(1)) or bool(
+                current and re.search(r"跪在|跪坐", clause) and "跪" not in homes.get(current, ""))
             if moved and current and current not in out:
                 out.append(current)
     return out
@@ -2809,7 +2814,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                 # before the line (焚骨宴 E01 VU-012 / E02 VU-006 / VU-010: the beat sat after positions, gazes and
                 # inside the line's window, and H3 played the line and skipped the beat)
                 head = "Before anyone speaks, " if str(spec.get("dialogue") or "").strip() else ""
-                if head and action.get("after_line") is True and not _en(perf.get("business_en")):
+                if head and action.get("after_line") is True:
                     # ACTION_AFTER_LINE_V1 (焚骨宴 E12 VU-005): the writer put the action after the line -- played
                     # before it, the basket went onto the cart and was then "lifted off the ground" during the line
                     head = "After the line, "
@@ -2892,7 +2897,10 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                     moved.append(f"the {name} is now in {holder}'s "
                                  f"{PROP_HAND_EN.get(now.get('hand', ''), 'hand')}")
             if moved:
-                body.append("; ".join(moved))
+                # PROP_STATE_AT_CUT_V1 (焚骨宴 E12 VU-003/008): where a prop is when this shot BEGINS goes first --
+                # after the action it read as the prop jumping back ("the tally is now in Chen Qi's hand" after she
+                # had laid it on her knee)
+                body.insert(0, "At the cut, " + "; ".join(moved))
             for sentence in state.get("handovers_en") or []:  # PROP_HANDOVER_V1: the hand-over is an action
                 body.append(_en(sentence).rstrip("."))
             changes = [re.sub(r"\s+by the end$", "", _en(t).rstrip(".")) for t in state.get("end_changes_en") or []
