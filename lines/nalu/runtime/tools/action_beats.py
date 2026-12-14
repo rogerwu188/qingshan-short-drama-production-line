@@ -77,7 +77,9 @@ def _clean(value: Any) -> str:
 #: 「阿拾把残签收进袖口，侧身朝屋门让出半步」 became a writer fight beat and the whole quiet scene was rendered as a
 #: fight (MOVEMENT_EXCHANGE_V1: "each contact visibly shakes the body", fight sound).  A real fight line carries a
 #: strike / weapon / spell word; inside a scene that has one, these shots are still movement beats (h3_scene_chunk).
-AMBIGUOUS_BUSINESS = re.compile(r"侧身|翻身|闪过|攥住|扣住|挡[住下]|撞[上在]|打在|锁住|困住|火星|咆哮")
+#: SWEEP_NOT_STRIKE_V1 (焚骨宴 E12-S04-04, 2026-12-14): 「光先扫过街边的湿石板」 / 「目光扫向门口」 -- light and eyes sweep
+#: too; a lone 扫过 / 扫向 made a silent lamplight shot a fight (handheld, impact sound, "each contact shakes the body")
+AMBIGUOUS_BUSINESS = re.compile(r"侧身|翻身|闪过|攥住|扣住|挡[住下]|撞[上在]|打在|锁住|困住|火星|咆哮|扫[向过]")
 
 
 def combat_words(text: str, *, loose: bool = False) -> list[str]:

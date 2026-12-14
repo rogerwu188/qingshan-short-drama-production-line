@@ -2791,6 +2791,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             if lead:
                 body.append(_no_inner(lead))
             beat = beats_en[i] if i < len(beats_en) and isinstance(beats_en[i], dict) else {}
+            after_line_rows: list[str] = []
             act = _en(perf.get("business_en")) or _en(action.get("action_en")) or _en(beat.get("primary_action"))
             filler_zh = bool(_ZH_FILLER.search(str(action.get("primary_action") or "")))
             if not act or _FILLER.search(act) or (filler_zh and _speaks_only(act)):
@@ -2808,10 +2809,17 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                 # before the line (焚骨宴 E01 VU-012 / E02 VU-006 / VU-010: the beat sat after positions, gazes and
                 # inside the line's window, and H3 played the line and skipped the beat)
                 head = "Before anyone speaks, " if str(spec.get("dialogue") or "").strip() else ""
+                if head and action.get("after_line") is True and not _en(perf.get("business_en")):
+                    # ACTION_AFTER_LINE_V1 (焚骨宴 E12 VU-005): the writer put the action after the line -- played
+                    # before it, the basket went onto the cart and was then "lifted off the ground" during the line
+                    head = "After the line, "
                 text = _no_inner(act)
                 if head and re.match(r"^(?:The|A|An|She|He|They|Her|His|Their|It|Everyone|Nobody)\b", text):
                     text = text[:1].lower() + text[1:]
-                body.insert(0, head + text)
+                if head == "After the line, ":
+                    after_line_rows.append(head + text)
+                else:
+                    body.insert(0, head + text)
                 if not str(spec.get("dialogue") or "").strip() and _fight_beat(action):
                     body.insert(1, FIGHT_MOTION_SENTENCE)
             elif act:
@@ -2869,6 +2877,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             for listen in ([] if _names_absent(listen_zh, zh_names, in_shot + room_people) else
                            _listener_reactions(action.get("listener_reaction_en"), in_shot, labels)):
                 body.append(_no_inner(listen))
+            body.extend(after_line_rows)
             # a prop that has moved since the chunk's first frame (the chunk-level Props sentence says where it began)
             moved = []
             for pid, now in ((start.get("props") or {}) if isinstance(start.get("props"), dict) else {}).items():

@@ -1,0 +1,254 @@
+# E12 cast / props / locations (light YAML, SCREENPLAY_V1)
+episode: E12
+title: 死门借路
+project_id: NALU-FENGUYAN
+dialogue_language: zh
+protagonist_ids:
+- CHAR-ASHI
+cast:
+- id: CHAR-ASHI
+  name: 阿拾
+  short_names:
+  - 阿拾
+  english_name: Ashi
+  gender: 女
+  age: 18-19
+  appearance: 窄长脸、下颌尖、眉骨低、眼窝略深、鼻梁细直、薄唇，个子瘦小，长期冻出两颊的红，指节粗裂
+  wardrobe: 洗得发白的灰蓝粗布短袄，袖口卷到小臂，腰间一条麻绳，外罩一件半旧的素色软衣，背上衣料被血黏成一片
+  voice: 阿拾
+  voice_persona: 低而细的年轻女子嗓，沙，气多声少，说话慢半拍，越狠越平，句尾收得干干净净
+  voice_persona_en: a low, thin young woman's voice, husky, more breath than sound, half a beat slow, flatter the crueler it turns, every ending cut clean
+  always_declare: true
+- id: CHAR-CHENQI
+  name: 陈七
+  short_names:
+  - 陈七
+  english_name: Chen Qi
+  gender: 男
+  age: 28
+  appearance: 长方脸、下颌方、眉浓而平、鼻梁高、唇薄，肩背宽厚，右手虎口有一道旧茧
+  wardrobe: 外院侍卫的青色窄袖短袍，腰上一条旧革带，革带上挂着巡更的木牌，脚下一双黑布靴
+  voice: 陈七
+  voice_persona: 沉实偏低的成年男嗓，略粗，气短，说话一顿一顿，句尾不上扬
+  voice_persona_en: a deep, level adult man's voice, slightly rough, breath short, halting in even beats, endings never lifting
+  always_declare: true
+- id: CHAR-LIUMAMA
+  name: 刘嬷嬷
+  short_names:
+  - 刘嬷嬷
+  - 嬷嬷
+  english_name: Matron Liu
+  gender: 女
+  age: 45-52
+  appearance: 长脸、颧骨高、眼下两道深纹、嘴角往下压，鬓发梳得一丝不乱
+  wardrobe: 深褐色细布比甲，里面一件灰青夹袄，腕上一串磨亮的佛珠
+  voice: 刘嬷嬷
+  voice_persona: 粗厚的中年妇人嗓，喉音重，字字往下砸，越狠越慢，句尾常带一口鼻音
+  voice_persona_en: a thick, chesty middle-aged woman's voice, heavy in the throat, each word dropped like a weight, slower the harder it turns, a nasal edge on every ending
+  always_declare: true
+- id: CHAR-MENLI
+  name: 门吏
+  short_names:
+  - 门吏
+  english_name: Gate Warden
+  gender: 男
+  age: 40-46
+  appearance: 瘦长脸、颧骨略高、眉稀、下颌一圈短须，鼻翼宽，站时两脚分得很开
+  wardrobe: 府衙门的皂衣门吏装束，腰上一根黑漆带，脚下黑面白底官靴，手里一盏门上用的挑灯钩
+  voice: 门吏
+  voice_persona: 干硬的中年男嗓，鼻腔共鸣重，声音不高但压人，句尾一律往下沉
+  voice_persona_en: a dry, hard middle-aged man's voice, heavy in the nose, not loud but heavy, every ending sunk flat
+  always_declare: true
+props:
+- id: PROP-YAOBAO
+  name: 药包
+  aliases:
+  - 伤药
+  owner: CHAR-CHENQI
+  hand: 左手
+  description: 一只油纸包着的伤药，纸角被手汗浸软，麻绳系了死结
+  description_en: A packet of wound medicine wrapped in oiled paper, its corners softened by sweat, tied shut with hemp cord
+- id: PROP-WENSHUIWAN
+  name: 温水碗
+  aliases:
+  - 碗
+  - 温水
+  owner: CHAR-CHENQI
+  hand: 右手
+  description: 一只豁口的粗陶碗，盛半碗温水，碗沿挂着一道干掉的白痕
+  description_en: A chipped coarse pottery bowl holding half a bowl of warm water, a dried white ring down its rim
+- id: PROP-YAOBU
+  name: 药布
+  aliases:
+  - 干净药布
+  - 布
+  owner: CHAR-CHENQI
+  hand: 怀里
+  description: 一卷干净白布，叠得齐整，边角没有血，布面上留着一道洗得发白的旧折痕
+  description_en: A clean white cloth roll, folded square, no blood on its edges, an old wash-bleached crease running across its face
+- id: PROP-XUNGENGQIAN
+  name: 巡更木签
+  aliases:
+  - 木签
+  - 签
+  owner: CHAR-CHENQI
+  hand: 怀里
+  description: 一根拇指长的新木签，签面新刮过、墨字还发亮，签尾削出一个新口，签身上一个"西"字压在一行小字底下
+  description_en: A thumb-length new wooden tally, its face freshly scraped with the ink still bright, a new cut at its tail, one character for west pressed above a line of small writing
+- id: PROP-BINGZHI
+  name: 暴病处置纸
+  aliases:
+  - 处置纸
+  - 那张纸
+  owner: CHAR-ASHI
+  hand: 怀里
+  description: 一张折过三折的素纸，上头一行小楷写着阿拾的名字，下面"日子"那一格空着，纸面被折痕压出三道白线，中段一行批字写着病者出府、随弃物车走
+  description_en: A plain sheet folded in three, one line of small regular script giving Ashi's name, the date line left blank, three white creases pressed into the paper, and a line of approval across its middle for a sick body to leave with the refuse cart
+- id: PROP-DUIPAI
+  name: 对牌
+  aliases:
+  - 半块对牌
+  - 乌木对牌
+  - 乌木牌
+  owner: CHAR-LIUMAMA
+  hand: 袖内
+  description: 半块乌木对牌，断口磨得发亮，正面刻一个"侯"字，背面一道火烧的痕；牌已失效，仍能叫开一句差事
+  description_en: Half of a dark ebony tally, its broken edge worn shiny, the character for marquis carved on the face and a scorch mark on the back; the tally is void, yet still enough to set a duty in motion
+- id: PROP-LANZI
+  name: 洗衣篮
+  aliases:
+  - 篮子
+  - 衣篮
+  owner: CHAR-ASHI
+  hand: 廊下
+  description: 一只半人高的竹编洗衣篮，里头堆着粗布衣，篮底压着一层旧纸，篮沿磨得发亮
+  description_en: A waist-high woven bamboo laundry basket heaped with coarse cloth garments, a layer of old paper beneath them and its rim worn smooth
+- id: PROP-XIAOZHANGZHI
+  name: 销账纸
+  aliases:
+  - 销账凭记
+  - 凭记
+  - 素纸
+  owner: CHAR-ASHI
+  hand: 右手
+  description: 一张裁好的素纸，上半写缺票销账、下半由侯爷亲笔添了"准予转库"四个墨字，纸边压出一道浅坑，纸角按着一枚墨手印
+  description_en: A trimmed plain sheet, the top half recording the clearing of a missing slip and the lower half carrying four characters in the marquis's own hand approving a transfer from storage, a shallow dent pressed into its edge and an ink thumbprint in one corner
+- id: PROP-BANCHE
+  name: 板车
+  aliases:
+  - 车
+  - 车板
+  owner: CHAR-CHENQI
+  hand: 廊尽头
+  description: 一辆两轮的旧板车，车板缝里嵌着草屑，车头横着一根推把，木轮上包着一圈铁皮
+  description_en: An old two-wheeled flatbed handcart, grass grit wedged in its plank seams, a push bar across the front, iron strip banded round its wheels
+locations:
+- id: LOC-CHAIKING-INNER
+  name: 柴房内
+  time: 深夜
+  weather: 无雨，门缝里漏进廊下的风
+  light: 只有门缝底下一条廊灯的光斜进来，落在草上，屋里其余地方黑着
+  set_pieces:
+  - 地上一层压实的干草
+  - 墙根一摞劈柴
+  - 靠墙一只破口的柴筐
+  - 一扇带木闩的旧木板门
+  ambience: 柴房里霉味混着土腥，廊下的风从门缝里钻进来，远处有巡更木牌磕碰的声音
+  axis: 门—草铺—劈柴垛一线，机位在门内偏右，门在画左，草铺在画中
+  description: 侯府后院那间废弃柴房的内里，地上一层压实的干草，墙根一摞劈柴，靠墙一只破口柴筐，一扇带木闩的旧木板门从里侧被推开半扇
+  description_en: The inside of the estate's disused firewood shed, a floor of packed dry straw, a stack of split wood along the wall, a cracked basket against the boards, and an old plank door with a wooden bar pushed half open from within
+- id: LOC-CHAIKING-PORCH
+  name: 后院柴房外廊下
+  time: 深夜
+  weather: 无雨，廊下过堂风
+  light: 廊柱上只挂一盏油盏，灯芯烧得发黑，光只照到柴房门板和门槛一带
+  set_pieces:
+  - 一扇带木闩的旧木板门
+  - 门口堆着的几只空竹筐
+  - 一只半人高的竹编洗衣篮
+  - 廊柱上挂着的一盏油盏
+  ambience: 廊下风声穿堂，油盏火苗压得极低，远处有巡更的木牌磕碰声
+  axis: 廊子—洗衣篮—柴房门一线，机位在廊心偏右，柴房门在画中偏左，洗衣篮在画右前
+  description: 侯府后院一间柴房外的带顶廊子，廊柱朱漆剥落，廊尽头一扇带木闩的旧木板门，门口堆着几只空竹筐、一只装满粗布衣的竹编洗衣篮，廊柱上挂一盏油盏，廊尽头右侧通向后角门
+  description_en: The covered porch outside the estate's rear firewood shed, its pillars peeling red, an old plank door with a wooden bar at the far end, a few empty baskets stacked beside it and a bamboo laundry basket full of coarse clothes, one oil lamp hung on a pillar, the rear corner gate opening off the right end of the porch
+- id: LOC-HOUJIAO-MEN
+  name: 侯府后角门内侧
+  time: 深夜
+  weather: 无雨，门洞内外两股风对着穿
+  light: 门洞里挂一盏门灯，灯罩上糊着油纸，光只照到门洞的青砖地和车板
+  set_pieces:
+  - 一扇半开的角门与木门闩
+  - 门洞里一根挂灯的矮木杆
+  - 门内一段青砖地面
+  - 门侧一块磨圆的拴马石
+  ambience: 门洞的风声比廊子里更响，门灯纸被吹得轻轻拍动，门外的街上偶尔有更夫走过
+  axis: 门洞—车板—角门一线，机位在门内偏左，角门在画右后，板车在画中
+  description: 靖安侯府后院通西街的后角门内侧，门洞里一段青砖地，一扇半开的木角门带横闩，门洞里一根矮木杆上挂一盏油纸门灯，门侧一块磨圆的拴马石
+  description_en: The inside of the marquis estate's rear corner gate opening onto West Street, a stretch of grey brick paving in the gateway, a half-open timber gate with a cross bar, an oiled-paper gate lantern hung on a short post, a worn mounting stone beside the gate
+- id: LOC-YAMEN-GATE
+  name: 府衙门外
+  time: 深夜
+  weather: 无雨，夜露把石阶打湿
+  light: 府衙门前两只门灯，光落在三级石阶上，街上其余地方暗着
+  set_pieces:
+  - 府衙门前三级石阶
+  - 两扇半掩的朱漆大门
+  - 门前两只木杆门灯
+  - 阶下一段石板街面
+  ambience: 街上空得能听见风声，门灯的纸罩被吹得晃，远处街口有犬吠
+  axis: 石阶—大门—街口一线，机位在街心偏左，大门在画中，街口在画右后
+  description: 城中府衙大门外的门前，三级湿石阶，两扇半掩的朱漆大门，门前两只木杆门灯，阶下是一段石板街面，街口向右拐进暗处
+  description_en: The street outside the city court house, three wet stone steps, two half-open vermilion doors, two post lanterns flanking them, a stretch of flagstone street below the steps turning right into the dark at the corner
+ledger:
+- id: L-HAND-NOW
+  kind: PAYOFF
+  thread: 廊下欠的那笔人情，今夜从门缝里还回来——他递进来的是药和温水，不是刀
+  scene_id: E12-S01
+  anchor: 应我一声
+  pays_off: E09:L-DEBT-SETUP
+- id: L-BINGZHI-PAYOFF
+  kind: PAYOFF
+  thread: 那张名字填好、日子空着的暴病处置纸，被她拿来当成自己出府的路条——写着她死的纸，送着她活出去
+  prop: 暴病处置纸
+  scene_id: E12-S02
+  anchor: 暴病出府
+  pays_off: E11:L-BINGZHI-SETUP
+- id: L-BASKET-PAYOFF
+  kind: PAYOFF
+  thread: 那页从袖口滑进洗衣篮底的销账纸，随一车弃物出了后角门，回到她手里
+  prop: 销账纸
+  scene_id: E12-S02
+  anchor: 撑住我
+  pays_off: E11:L-BASKET-SETUP
+- id: L-QIAN-SETUP
+  kind: SETUP
+  thread: 西跨院今夜全换的新巡更签，三个日子与三组支出相合——她手里第一次有了能对上账的硬东西
+  prop: 巡更木签
+  scene_id: E12-S01
+  anchor: 三笔账，对上了
+- id: L-TOKEN-LOOP
+  kind: SETUP
+  thread: 失效的对牌回到刘嬷嬷袖里，她凭它回过一次头，回头看见的却不是封条
+  prop: 对牌
+  scene_id: E12-S03
+  anchor: 跟我回柴房
+- id: L-CLOTH-SETUP
+  kind: SETUP
+  thread: 她塞给陈七的那卷干净药布，是她留给他的认人标记
+  prop: 药布
+  scene_id: E12-S02
+  anchor: 撑住我
+- id: L-YAMEN-HOOK
+  kind: HOOK
+  thread: 销账纸压在府衙门前石阶上，一只官靴踩住另一角，身后街口的灯已经追过来
+  prop: 销账纸
+  scene_id: E12-S04
+  anchor: 民女用命换的
+source:
+  work: 焚骨宴
+  author: 许汐瑶
+  source_file: /home/storyclaw/nalu_runtime/sources/焚骨宴/as_delivered/ch0012.md
+  chapters: [12, 13]
+  files:
+    - {chapter: 12, path: /home/storyclaw/nalu_runtime/sources/焚骨宴/as_delivered/ch0012.md}
+    - {chapter: 13, path: /home/storyclaw/nalu_runtime/sources/焚骨宴/as_delivered/ch0013.md}

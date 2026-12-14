@@ -46,7 +46,8 @@ HELD_POSE = re.compile(r"(?:停住|定住|不动|静止|凝住|僵住|站定|坐
 POSTURE_CHANGE = (
     (re.compile(r"起身|站起|站了起来|立起|直起身"), "standing"),
     (re.compile(r"坐下|坐回|落座|坐到"), "seated"),
-    (re.compile(r"跪下|跪倒|跪在"), "kneeling"),
+    # KNEEL_INTO_V1 (焚骨宴 E12-S01-02, 2026-12-14): 「膝盖落进草里」 / 「跪进草里」 never made 陈七 kneel
+    (re.compile(r"跪下|跪倒|跪在|跪进|跪到|跪了下去|膝盖落[进在到地]|双膝着地|单膝着地"), "kneeling"),
     (re.compile(r"躺下|倒下|倒在"), "lying"),
     # ENTRY_POSTURE_V1 (焚骨宴 E10-S02-08): 「阿拾蹲到旧木柜前」 never changed her posture -- she stayed 「站在案前」
     (re.compile(r"蹲下|蹲到|蹲在|蹲身|下蹲|往下蹲|蹲了下去"), "crouching"),
@@ -64,6 +65,8 @@ POSTURE_STAY_EN = {"seated": "stays seated", "standing": "stays standing", "knee
 ENTRANCE = re.compile(r"走进|进门|进来|闯进|赶到|走下|走入|下到|推门|掀帘|踏进|跨进|从[^，。；]{0,8}(?:走|下|进)")
 HAND_ZH = {"左手": "left", "右手": "right", "双手": "both", "两手": "both", "左": "left", "右": "right"}
 HAND_EN = {"left": "left hand", "right": "right hand", "both": "both hands"}
+#: a hand without a side: 「@陈七.手」 / 「@陈七.掌心」 is held by that person, the hand is left to the ledger
+ANY_HAND = {"手", "手里", "手中", "手上", "掌心", "掌中", "掌里", "手心"}
 #: a scene with this many people needs @站位; the share of shots without @接 that triggers the writer feedback
 FLOW_MISSING_SHARE = 1 / 3
 RESPONSE_MISSING_SHARE = 1 / 3
@@ -241,6 +244,10 @@ def parse_prop_states(text: str) -> list[dict[str, str]]:
             who, dot, hand = where.partition(".")
             if dot and HAND_ZH.get(hand.strip()) is not None:
                 row.update(holder=who.strip(), hand=HAND_ZH[hand.strip()])
+            elif dot and who.strip() and hand.strip() in ANY_HAND:
+                # PROP_IN_HAND_V1 (焚骨宴 E12-S02): 「暴病处置纸@陈七.手」 / 「药布@陈七.掌心」 is held (either hand), not
+                # a place -- the prompt said "the paper in Chen Qi's hand" and "Chen Qi's hands are empty" at once
+                row.update(holder=who.strip(), hand="")
             elif HAND_ZH.get(where[-2:]) and len(where) > 2 and not dot:
                 row.update(holder=where[:-2], hand=HAND_ZH[where[-2:]])
             else:
@@ -293,7 +300,10 @@ def transition_parts(value: str) -> tuple[str, str] | None:
 
 
 #: a where clause that says what a hand holds (手机在左手 / 左手拿杯 / 枪在右手朝下): the prop ledger (物=) owns it
-HELD_CLAUSE = re.compile(r"在[左右双两]?手|[左右双两]手(?:里|中)?(?:拿|握|攥|端|提|拎|捏|抓)")
+HELD_CLAUSE = re.compile(r"在[左右双两]?手|[左右双两]手(?:里|中)?(?:拿|握|攥|端|提|拎|捏|抓)|"
+                         # HELD_POSE_NOT_WHERE_V1 (焚骨宴 E12-S02-02): 「随即把纸攥紧」 became 陈七's where for the rest
+                         # of the scene, after the paper had gone to 阿拾 -- gripping a thing is the prop ledger's
+                         r"把[^，,；;]{1,8}(?:攥|捏|握|抓|拿|端|提|拎)[紧住着好起稳]")
 POSTURE_ZH = {"seated": "坐", "standing": "站", "kneeling": "跪", "lying": "躺", "crouching": "蹲"}
 
 
@@ -326,7 +336,31 @@ def where_in_posture(where: str, posture: str, value: str) -> str:
 #: value that itself puts the person somewhere new replaces the old position -- it is never glued onto it
 RELOCATES = re.compile(r"走进|进门|进来|闯进|跨进|踏进|走到|走向|走出|退到|退开|退至|来到|回到|坐到|离开|出门|"
                        r"冲向|冲到|冲出|扑向|扑到|扑上|翻上|翻过|跃上|跳上|滚到|撞进|撞墙|撞上|撞在|贴着?墙|靠墙|墙根|"
-                       r"滑坐|滑到|滑倒|倒在|倒地|摔在|摔到|跌坐|跌到|压在|趴在|伏在|到地|上到|下到")
+                       r"滑坐|滑到|滑倒|倒在|倒地|摔在|摔到|跌坐|跌到|压在|趴在|伏在|到地|上到|下到|"
+                       r"爬上|爬到|爬进|蜷在|蜷进|缩进|钻进")
+
+
+def relocation_clause(text: str, name: str, others: Iterable[str]) -> str:
+    """WHERE_FOLLOWS_ACTION_V1: the last clause of an action sentence whose subject is ``name`` (the sentence opens
+    with the name or 他 / 她) that puts the body somewhere new (她撑着车沿爬上板车，蜷在篮边 -> 蜷在篮边); '' when none
+    does.  A clause that moves a thing (把…), names somebody else, or a sentence led by another subject (门缝里那只手…
+    / 四个浓墨字压在纸的下半) never counts."""
+    found = ""
+    others = [o for o in others if o]
+    for sentence in re.split(r"[。；;！!？?]", str(text or "")):
+        sentence = sentence.strip()
+        if not name or not (sentence.startswith(name) or re.match(r"(?:他|她)(?!们)", sentence)):
+            continue
+        for clause in re.split(r"[，,]", sentence):
+            clause = clause.strip()
+            if clause.startswith(name):
+                clause = clause[len(name):]
+            clause = re.sub(r"^(?:他|她|随即|又|再|便|就|然后|接着)+", "", clause).strip()
+            if not clause or "把" in clause or any(o in clause for o in others):
+                continue
+            if RELOCATES.search(clause) and not REACTION_NOT_BODY.search(clause):
+                found = clause
+    return found
 
 
 def relocates(value: str) -> bool:
@@ -392,7 +426,8 @@ def reaction_pose(text: str, names: Iterable[str] = ()) -> str:
             if clause.startswith(name):
                 clause = clause[len(name):].lstrip(" 的")
                 break
-        if clause and not REACTION_NOT_BODY.search(clause) and (REACTION_BODY.search(clause) or relocates(clause)):
+        if clause and not REACTION_NOT_BODY.search(clause) and not HELD_CLAUSE.search(clause) \
+                and (REACTION_BODY.search(clause) or relocates(clause)):
             kept.append(clause)
     return "，".join(kept)
 
@@ -1167,6 +1202,21 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                     if subject not in moved and posture_of(old_where) and posture_of(old_where) != posture:
                         moved[subject] = "" if relocates(own_texts) or _STEPS.search(own_texts) \
                             else where_in_posture(old_where, posture, "")
+                    elif subject not in moved and old_where and not posture_of(old_where):
+                        # STALE_WHERE_NO_POSTURE_V1 (焚骨宴 E12-S01-02): 「只一只手从门缝伸进来，人在门外」 has no posture
+                        # word, so 陈七 kneeling in the straw kept "outside the door" for the whole scene; only a
+                        # screen position (画面左侧) survives a body that has changed posture
+                        moved[subject] = "，".join(c.strip() for c in re.split(r"[，,；;]", old_where)
+                                                   if c.strip().startswith("画面"))
+        # WHERE_FOLLOWS_ACTION_V1 (焚骨宴 E12-S02-06, 2026-12-14): 「她撑着车沿爬上板车，蜷在篮边」 moved 阿拾, yet the next
+        # shot still said "standing beside the laundry basket, one arm over his shoulder" -- an action clause of the
+        # subject's own that puts the body somewhere new is the subject's where from the next shot on
+        if subject and subject in people and subject not in moved and subject not in changing and subject not in gone:
+            landed = relocation_clause(" ".join(_clean(a.get("text")) for a in sh.get("actions") or []),
+                                       ctx.name(subject), [ctx.name(c) for c in set(people) | set(visible)
+                                                           if c != subject])
+            if landed and landed not in (people.get(subject) or {}).get("where", ""):
+                moved[subject] = landed
         for cid, (_before, after) in changes.items():
             people.setdefault(cid, {"where": "", "posture": ""})["posture"] = after
         # ENTRY_POSTURE_V1 (焚骨宴 E10 VU-019, 2026-12-12): an entry 入 already in the middle of a posture change
