@@ -2998,6 +2998,33 @@ def own_start_frame_units(inputs: "Inputs") -> set[str]:
             if isinstance(row, dict) and row.get("start_frame_source") == "OWN_KEYFRAME_TAIL_REJECTED"}
 
 
+def park_obsolete_keyframe_prompts(prompt_dir: Path, keyframe_dir: Path, current: set[str]) -> list[str]:
+    """OBSOLETE_KEYFRAME_PROMPT_V1 (焚骨宴 E12 S5, 2026-12-14): after #609 the lamplight shot E12-S04-04 was no longer a
+    movement exchange and lost its own keyframe, but its old prompt (with the "moment before the strike" line) stayed
+    in prompts/keyframes -- the batch review read it, and S5 would have bought an image for it (a prompt without a
+    png counts as a missing keyframe).  A prompt this build did not write and whose image does not exist moves to
+    ``_superseded/``.  A prompt whose image exists is history and stays.  Never raises."""
+    moved: list[str] = []
+    try:
+        if not prompt_dir.is_dir():
+            return moved
+        for prompt in sorted(prompt_dir.glob("*-KEYFRAME-V*.txt")):
+            key = prompt.stem
+            if key in current:
+                continue
+            shot, _sep, version = key.rpartition("-KEYFRAME-V")
+            if (keyframe_dir / f"{shot}-keyframe-v{version}.png").is_file():
+                continue
+            aside = prompt_dir / "_superseded"
+            aside.mkdir(parents=True, exist_ok=True)
+            target = aside / f"{prompt.stem}.{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}{prompt.suffix}"
+            prompt.replace(target)
+            moved.append(str(target))
+    except Exception:  # noqa: BLE001 - a stale prompt is not worth a failed build
+        return moved
+    return moved
+
+
 def compile_tasks(inputs: Inputs, rows: list[dict[str, Any]], prompt_dir: Path,
                   keyframe_dir: Path, gate_ref: str, model: str, resolution: str,
                   dropped: list[dict[str, str]], task_version: str = "V1",
@@ -3134,6 +3161,8 @@ def main(argv: list[str] | None = None) -> int:
                                   task_version)
     except _pre.ExclusionError as exc:
         raise SystemExit(str(exc)) from None
+    if not args.locations_only:
+        park_obsolete_keyframe_prompts(prompt_dir, keyframe_dir, {str(t.get("task_key")) for t in all_tasks})
     selected = [task for task in all_tasks if task_is_fully_bound(task)] if args.locations_only else all_tasks
     if not selected:
         raise SystemExit("no tasks selected; nothing to write")

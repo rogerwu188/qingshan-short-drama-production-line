@@ -337,7 +337,7 @@ def where_in_posture(where: str, posture: str, value: str) -> str:
 RELOCATES = re.compile(r"走进|进门|进来|闯进|跨进|踏进|走到|走向|走出|退到|退开|退至|来到|回到|坐到|离开|出门|"
                        r"冲向|冲到|冲出|扑向|扑到|扑上|翻上|翻过|跃上|跳上|滚到|撞进|撞墙|撞上|撞在|贴着?墙|靠墙|墙根|"
                        r"滑坐|滑到|滑倒|倒在|倒地|摔在|摔到|跌坐|跌到|压在|趴在|伏在|到地|上到|下到|"
-                       r"爬上|爬到|爬进|蜷在|蜷进|缩进|钻进")
+                       r"爬上|爬到|爬进|蜷在|蜷进|缩进|钻进|跨下|走下|迈下|跳下")
 
 
 def relocation_clause(text: str, name: str, others: Iterable[str]) -> str:
@@ -1230,6 +1230,20 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             was = (start_people[cid].get("posture") or posture_of(start_people[cid].get("where", "")))
             if moving and was and moving != was and cid not in changing:
                 start_people[cid].update(where="", posture=moving)
+            elif not moving and cid in changes and was and changes[cid][1] != was and cid not in changing:
+                # ENTRY_AFTER_POSTURE_V1 (焚骨宴 E12-S04-01, 2026-12-14): 「阿拾跪在石阶下，把素纸在阶面上摊开」 with
+                # 入=她的掌心正把纸角往阶面上压 -- the writer cuts in on the part AFTER the kneel, yet the first frame
+                # said "standing below the steps" while the keyframe drew her pressing the paper.  An entry that
+                # restates the action after its posture verb opens the shot in the new posture.
+                after = changes[cid][1]
+                body = own_posture_text(_clean(" ".join(_clean(a.get("text")) for a in sh.get("actions") or [])),
+                                        [ctx.name(c) for c in visible])
+                hit = next((m for pattern, p in POSTURE_CHANGE if p == after for m in [pattern.search(body)] if m), None)
+                tail = body[hit.end():] if hit else ""
+                if tail and any(entry_now[k:k + 3] in tail for k in range(max(0, len(entry_now) - 2))
+                                if not re.search(r"[，。；、\s]", entry_now[k:k + 3])):
+                    start_people[cid].update(where=where_in_posture(start_people[cid].get("where", ""), after, ""),
+                                             posture=after)
         # ---- props: named in the line / actions / flow -> staged and visible; flow 物= -> the end state
         named: list[str] = []
         blob = " ".join([line, texts] + [_clean(r.get("text")) for r in (sh.get("reactions") or [])
