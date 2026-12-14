@@ -8,10 +8,12 @@ merged into local manifests and reused by shot-level generation plans.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import mimetypes
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict
@@ -52,10 +54,36 @@ def json_request(path: str, payload: Dict[str, Any], auth_mode: str = "raw") -> 
         raise RuntimeError(f"HTTP {exc.code}: {raw}") from exc
 
 
-def put_file(url: str, path: Path, content_type: str) -> None:
+def _put_without_content_type(url: str, body: bytes) -> int:
+    """PUT with no Content-Type header at all (urllib always adds one to a request with a body).
+
+    Giggle's presigned OSS V4 URLs (2026-12-14, 焚骨宴 E13 S4) are signed without content-type; OSS
+    puts any Content-Type the client sends into the canonical request, so a typed PUT fails with
+    SignatureDoesNotMatch while the same URL accepts an untyped one (PRESIGN_UNTYPED_PUT_V1)."""
+    parts = urllib.parse.urlsplit(url)
+    conn_cls = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
+    conn = conn_cls(parts.netloc, timeout=600)
+    try:
+        conn.putrequest("PUT", parts.path + (f"?{parts.query}" if parts.query else ""), skip_accept_encoding=True)
+        conn.putheader("User-Agent", "qingshan-giggle-asset-upload/1.0")
+        conn.putheader("Content-Length", str(len(body)))
+        conn.endheaders()
+        conn.send(body)
+        resp = conn.getresponse()
+        raw = resp.read().decode("utf-8", "replace")
+        if resp.status >= 400:
+            raise RuntimeError(f"PUT failed: HTTP {resp.status}: {raw}")
+        return resp.status
+    finally:
+        conn.close()
+
+
+def put_file(url: str, path: Path, content_type: str) -> str:
+    """Upload to the presigned URL; returns the Content-Type header actually sent ("" = none)."""
+    body = path.read_bytes()
     req = urllib.request.Request(
         url,
-        data=path.read_bytes(),
+        data=body,
         headers={
             "Content-Type": content_type,
             "User-Agent": "qingshan-giggle-asset-upload/1.0",
@@ -66,8 +94,14 @@ def put_file(url: str, path: Path, content_type: str) -> None:
         with urllib.request.urlopen(req, timeout=600) as resp:
             if resp.status >= 400:
                 raise RuntimeError(f"PUT failed: HTTP {resp.status}")
+        return content_type
     except urllib.error.HTTPError as exc:
         raw = exc.read().decode("utf-8", "replace")
+        if exc.code == 403 and "SignatureDoesNotMatch" in raw:
+            # Same signed URL, same bytes: the object key is fixed by the presign, so this cannot
+            # create a second asset; it only drops the header the signature did not cover.
+            _put_without_content_type(url, body)
+            return ""
         raise RuntimeError(f"PUT failed: HTTP {exc.code}: {raw}") from exc
 
 
@@ -86,7 +120,7 @@ def upload(path: Path, is_public: bool) -> Dict[str, Any]:
     signed_url = presign_data.get("signed_url")
     if not object_key or not signed_url:
         raise RuntimeError(f"missing presign fields: {presign}")
-    put_file(signed_url, path, content_type)
+    sent_content_type = put_file(signed_url, path, content_type)
     registered = json_request(
         "/asset/register",
         {"object_key": object_key, "name": path.name},
@@ -94,6 +128,7 @@ def upload(path: Path, is_public: bool) -> Dict[str, Any]:
     )
     registered["_upload_auth_mode"] = auth_mode
     registered["_content_type"] = content_type
+    registered["_put_content_type_header"] = sent_content_type or "NONE"
     return registered
 
 
