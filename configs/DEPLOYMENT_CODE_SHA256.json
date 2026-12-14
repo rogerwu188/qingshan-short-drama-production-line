@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2859,
+  "file_count": 2860,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -10812,6 +10812,10 @@
       "sha256": "f2bc502df7458425950a56a2d45f264cf0da12e1c9ea356aba3b9fa037d557c9"
     },
     {
+      "path": "tools/tests/test_upload_giggle_asset_put.py",
+      "sha256": "a42f9fa9dce998f492735fb3e32bf92ab603ee27de8ac25626c4a06caca7d168"
+    },
+    {
       "path": "tools/tests/test_us_drama_event_density_gate.py",
       "sha256": "6b2818263e5dced06f6c2d320df41f3a3811badc9391c1650ae1e2da4b866c44"
     },
@@ -11137,7 +11141,7 @@
     },
     {
       "path": "tools/upload_giggle_asset.py",
-      "sha256": "dfbb2a811e36349bf11d17aedc862d8911a676a2fd60bcbaa72ac759c59bea6c"
+      "sha256": "9015e78250d44dedf2e17352f0e160da0699522656c9ffb90d541bc441dcdad8"
     },
     {
       "path": "tools/us_drama_event_density_gate.py",
