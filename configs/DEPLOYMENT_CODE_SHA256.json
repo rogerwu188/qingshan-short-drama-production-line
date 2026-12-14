@@ -761,7 +761,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "dffa17e911241e0087b98b075c429123e947849e4de6cf7a06c3a5b52406ce75"
+      "sha256": "dea31f51eb8ffb937da1fe7bc4d3bd335a616130633e4afe0f840edb28e07deb"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -5641,7 +5641,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "936441f5eeeafc88048835340952bd301da9257b5b248fbce7902e71714336c7"
+      "sha256": "f79e71e80768f396982743dfc15a330005e219d81f1c541c5c455c3c2375ff05"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -8341,7 +8341,7 @@
     },
     {
       "path": "tools/tests/test_e12_s5_lamplight_where_props.py",
-      "sha256": "938a1ea4b7c1b55021921f5ba55e140d149c47c25f8ee4ec354ad6beca4081a3"
+      "sha256": "45670cd057222598cd1b281f1140162b3038dad7cca5e2b563f61d2426f38d6f"
     },
     {
       "path": "tools/tests/test_e20_audio_prompt_compiler.py",
