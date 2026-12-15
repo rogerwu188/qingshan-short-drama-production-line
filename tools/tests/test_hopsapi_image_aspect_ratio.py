@@ -1,9 +1,11 @@
-"""REQUIRED_ASPECT_RATIO_V1 (2026-12-15): HopsAPI's image router now requires ``input.aspect_ratio``.
+"""REQUIRED_ASPECT_RATIO_V1 / RESOLUTION_TIER_V1 (2026-12-15): HopsAPI's image router now requires
+``input.aspect_ratio`` and takes ``input.resolution`` only as a square tier (1024x1024 / 2048x2048 / 4096x4096).
 
 ROAN job_1cc5998c6a3d41ca250f (10.1.101.2) failed S3 with nine uncharged HTTP 400
 "Unsupported aspect_ratio ''. Supported values: 21:9, 16:9, 3:2, 4:3, 5:4, 1:1, 4:5, 3:4, 2:3, 9:16, 9:21"
-because build_image_request never sent the ratio.  Every image path must now POST a non-empty supported
-ratio next to ``resolution``.  No network: HopsAPI is mocked at ``hopsapi_video_client._http``.
+because build_image_request never sent the ratio; with the ratio sent, the same nine were refused with
+"Unsupported resolution '1152x2048' for mode 'pro'. Supported values: 1024x1024, 2048x2048, 4096x4096".
+Every image path must now POST a non-empty supported ratio plus a resolution tier.  No network: HopsAPI is mocked at ``hopsapi_video_client._http``.
 """
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ from tools.tests import test_hopsapi_image_transport as transport  # noqa: E402
 
 FakeHops, hops, make_png = transport.FakeHops, transport.hops, transport.make_png
 
+TIERS = {"1024x1024", "2048x2048", "4096x4096"}
 SUPPORTED = {"21:9", "16:9", "3:2", "4:3", "5:4", "1:1", "4:5", "3:4", "2:3", "9:16", "9:21"}
 
 
@@ -60,6 +63,20 @@ class SupportedListTests(unittest.TestCase):
             self.assertEqual(images.provider_aspect_ratio(aspect, images.map_resolution(aspect, "2K")), aspect)
 
 
+class ResolutionTierTests(unittest.TestCase):
+    def test_tier_covers_the_planned_long_side(self):
+        self.assertEqual(set(images.RESOLUTION_TIERS), TIERS)
+        for size, tier in [("1152x2048", "2048x2048"), ("2048x1152", "2048x2048"), ("1024x1536", "2048x2048"),
+                           ("1024x1024", "1024x1024"), ("2048x2048", "2048x2048"), ("1632x2048", "2048x2048"),
+                           ("2160x3840", "4096x4096"), ("2048x2048", "2048x2048")]:
+            self.assertEqual(images.provider_resolution(size), tier, size)
+
+    def test_planned_size_and_ratio_are_kept_on_the_transaction(self):
+        payload = images.build_image_request(prompt="p", image_urls=[], resolution="1152x2048")
+        self.assertEqual(payload["input"]["resolution"], "2048x2048")
+        self.assertEqual(payload["input"]["aspect_ratio"], "9:16")
+
+
 class PayloadPathTests(transport.EnvCase):
     """Each engine path that creates a HopsAPI image sends a non-empty supported aspect_ratio + resolution."""
 
@@ -71,31 +88,33 @@ class PayloadPathTests(transport.EnvCase):
             with patch.object(hops, "_http", side_effect=FakeHops()):
                 return images.prepare_request(prompt="p", **kwargs)
 
-    def assert_ratio(self, payload, expected):
-        data = payload["input"]
+    def assert_ratio(self, prepared, expected):
+        data = prepared["payload"]["input"]
         self.assertEqual(data["aspect_ratio"], expected)
         self.assertIn(data["aspect_ratio"], SUPPORTED)
-        self.assertRegex(data["resolution"], r"^\d+x\d+$")
-        self.assertAlmostEqual(ratio_of(data["resolution"]), ratio_of(expected.replace(":", "x")), delta=0.03)
+        self.assertIn(data["resolution"], TIERS)
+        planned = prepared["resolution"]  # the engine's planned pixel size (fingerprints / estimates)
+        self.assertAlmostEqual(ratio_of(planned), ratio_of(expected.replace(":", "x")), delta=0.03)
+        self.assertGreaterEqual(int(data["resolution"].split("x")[0]), max(int(v) for v in planned.split("x")))
 
     def test_s3_identity_and_prop_cards(self):  # submit_giggle_character_asset_plan (+ the #606 matte redo)
-        self.assert_ratio(self.prepared(aspect_ratio="9:16", resolution="2K", task_key="CHAR-X")["payload"], "9:16")
-        self.assert_ratio(self.prepared(aspect_ratio="9:16", resolution="1K", reference_paths=[])["payload"], "9:16")
+        self.assert_ratio(self.prepared(aspect_ratio="9:16", resolution="2K", task_key="CHAR-X"), "9:16")
+        self.assert_ratio(self.prepared(aspect_ratio="9:16", resolution="1K", reference_paths=[]), "9:16")
 
     def test_s5_keyframes_with_task_aspect(self):  # submit_giggle_image_manifest
-        self.assert_ratio(self.prepared(aspect_ratio="9:16", resolution="1K")["payload"], "9:16")
-        self.assert_ratio(self.prepared(aspect_ratio="16:9", resolution="1K")["payload"], "16:9")
+        self.assert_ratio(self.prepared(aspect_ratio="9:16", resolution="1K"), "9:16")
+        self.assert_ratio(self.prepared(aspect_ratio="16:9", resolution="1K"), "16:9")
 
     def test_location_stills_portrait_and_landscape(self):  # scene_location_still
-        self.assert_ratio(self.prepared(aspect_ratio="9:16", task_key="LOC")["payload"], "9:16")
-        self.assert_ratio(self.prepared(aspect_ratio="16:9", task_key="LOC")["payload"], "16:9")
+        self.assert_ratio(self.prepared(aspect_ratio="9:16", task_key="LOC"), "9:16")
+        self.assert_ratio(self.prepared(aspect_ratio="16:9", task_key="LOC"), "16:9")
 
     def test_identity_refresh(self):  # identity_refresh._land (no resolution hint)
-        self.assert_ratio(self.prepared(aspect_ratio="9:16", task_key="refresh")["payload"], "9:16")
+        self.assert_ratio(self.prepared(aspect_ratio="9:16", task_key="refresh"), "9:16")
 
     def test_series_poster(self):
         self.assert_ratio(self.prepared(aspect_ratio="9:16", resolution=series_poster.DEFAULT_ART_SIZE,
-                                        quality="high")["payload"], "9:16")
+                                        quality="high"), "9:16")
 
     def test_isolate_probe_transport(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -103,14 +122,15 @@ class PayloadPathTests(transport.EnvCase):
             ref.write_bytes(make_png(36, 64))
             with patch.object(hops, "_http", side_effect=FakeHops()):
                 prepared = isolate.HopsapiProbeTransport().prepare(prompt="p", path=str(ref), key="probe")
-        self.assert_ratio(prepared["payload"], "2:3")
+        self.assert_ratio(prepared, "2:3")
 
     def test_health_probe(self):
-        self.assert_ratio(images.health_probe_request()["payload"], "1:1")
+        self.assert_ratio(images.health_probe_request(), "1:1")
+        self.assertEqual(images.health_probe_request()["payload"]["input"]["resolution"], "1024x1024")
 
     def test_empty_authored_ratio_falls_back_to_vertical(self):
-        self.assert_ratio(self.prepared(aspect_ratio="", resolution="1K")["payload"], "9:16")
-        self.assert_ratio(self.prepared(aspect_ratio=None, resolution="1K")["payload"], "9:16")
+        self.assert_ratio(self.prepared(aspect_ratio="", resolution="1K"), "9:16")
+        self.assert_ratio(self.prepared(aspect_ratio=None, resolution="1K"), "9:16")
 
     def test_ratio_is_recorded_on_the_transaction_input(self):
         prepared = self.prepared(aspect_ratio="9:16", resolution="2K")
@@ -128,7 +148,7 @@ class S3PostedPayloadTests(transport.CharacterPlanSubmitterTests):
         self.assertEqual(len(payloads), 2)
         for payload in payloads:
             self.assertEqual(payload["input"]["aspect_ratio"], "9:16")
-            self.assertEqual(payload["input"]["resolution"], "1152x2048")
+            self.assertEqual(payload["input"]["resolution"], "2048x2048")
 
 
 class S5PostedPayloadTests(transport.ImageManifestSubmitterTests):
@@ -137,7 +157,7 @@ class S5PostedPayloadTests(transport.ImageManifestSubmitterTests):
         self.post(fake)
         payload = fake.created_payloads()[0]
         self.assertEqual(payload["input"]["aspect_ratio"], "9:16")
-        self.assertEqual(payload["input"]["resolution"], "1152x2048")
+        self.assertEqual(payload["input"]["resolution"], "2048x2048")
 
 
 if __name__ == "__main__":

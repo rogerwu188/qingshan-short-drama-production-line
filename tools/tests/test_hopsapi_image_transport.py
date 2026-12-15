@@ -285,7 +285,7 @@ class RequestTests(EnvCase):
         self.assertEqual(payload["task"], "Img2Img")
         self.assertEqual(len(payload["input"]["images"]), 3)
         self.assertTrue(all(u.startswith("https://") for u in payload["input"]["images"]))
-        self.assertEqual(payload["input"]["resolution"], "1152x2048")
+        self.assertEqual(payload["input"]["resolution"], "2048x2048")  # RESOLUTION_TIER_V1
         self.assertEqual(fake.posts("/router/task/create"), [])  # preparing never creates a task
 
     def test_create_outside_a_durable_submitter_is_blocked(self):
@@ -330,7 +330,7 @@ class CharacterPlanSubmitterTests(EnvCase):
         self.assertEqual(result["provider"], "hopsapi")
         payload = fake.created_payloads()[0]
         self.assertEqual(payload["task"], "Img2Img")
-        self.assertEqual(payload["input"]["resolution"], "1152x2048")
+        self.assertEqual(payload["input"]["resolution"], "2048x2048")  # RESOLUTION_TIER_V1
         tx = self.tx()
         self.assertEqual(tx["state"], "SUBMITTED_TASK_ID_BOUND")
         self.assertEqual(tx["provider"], "hopsapi")

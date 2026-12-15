@@ -32,6 +32,11 @@ Facts from the paid probe (2026-10-30, ~/Desktop/nalu_lab_preview/hopsapi_image_
   "Unsupported aspect_ratio ''. Supported values: 21:9, 16:9, 3:2, 4:3, 5:4, 1:1, 4:5, 3:4, 2:3, 9:16,
   9:21" (the 2026-10-30 probe found it unsupported).  Every create carries one of
   ``SUPPORTED_ASPECT_RATIOS`` next to ``resolution`` (see ``provider_aspect_ratio``); never empty.
+* RESOLUTION_TIER_V1 (same day, same box, once the ratio was sent): ``input.resolution`` is now a square size
+  TIER, not the pixel size: HTTP 400 "Unsupported resolution '1152x2048' for mode 'pro'. Supported values:
+  1024x1024, 2048x2048, 4096x4096".  The engine still plans a pixel size (``map_resolution``; fingerprints,
+  estimates and ``prepared["resolution"]`` keep it); the payload sends ``aspect_ratio`` from that size plus
+  the smallest tier whose edge covers its long side (1152x2048 -> 9:16 + 2048x2048).  See ``provider_resolution``.
 * GET {base}/router/tasks/{id}: status 0/1/2/3/4, ``results[0].urls[0]``, ``cost`` in credits
   (100 = 1 USD, same unit as Giggle).  Keyframe E09-S02-04 at high: 0.97 credits, 66 s, identity
   0.725 (Giggle 0.68).  Txt2Img low: 0.13.
@@ -128,6 +133,8 @@ SIZE_BY_ASPECT = {
 #: 2026-12-15 HTTP 400).  9:16 is the vertical default.
 SUPPORTED_ASPECT_RATIOS = ("21:9", "16:9", "3:2", "4:3", "5:4", "1:1", "4:5", "3:4", "2:3", "9:16", "9:21")
 DEFAULT_ASPECT_RATIO = "9:16"
+#: RESOLUTION_TIER_V1: the only ``input.resolution`` values the router accepts (mode 'pro', 2026-12-15 HTTP 400)
+RESOLUTION_TIERS = ("1024x1024", "2048x2048", "4096x4096")
 #: an authored ratio is kept when the pixel size sent with it is within this relative distance of it
 ASPECT_MATCH_TOLERANCE = 0.03
 
@@ -448,11 +455,28 @@ def provider_aspect_ratio(aspect_ratio: Any = None, resolution: Any = None) -> s
     return DEFAULT_ASPECT_RATIO
 
 
+def provider_resolution(resolution: Any) -> str:
+    """RESOLUTION_TIER_V1: the ``input.resolution`` tier for a planned pixel size -- the smallest of
+    RESOLUTION_TIERS whose edge covers the long side (a tier passes through unchanged)."""
+    text = str(resolution or "").strip().lower().replace(" ", "")
+    if text in RESOLUTION_TIERS:
+        return text
+    match = re.fullmatch(r"(\d+)x(\d+)", text)
+    if not match:
+        raise ValueError(f"HOPSAPI_IMAGE_SIZE_INVALID:{resolution}")
+    long_side = max(int(match.group(1)), int(match.group(2)))
+    for tier in RESOLUTION_TIERS:
+        if long_side <= int(tier.split("x")[0]):
+            return tier
+    return RESOLUTION_TIERS[-1]
+
+
 def build_image_request(*, prompt: str, image_urls: list[str], resolution: str,
                         quality: str = DEFAULT_QUALITY, output_format: str = OUTPUT_FORMAT,
                         aspect_ratio: Any = None) -> dict[str, Any]:
-    """Txt2Img with no references, Img2Img with 1..16.  ``input.aspect_ratio`` is REQUIRED by the router
-    (REQUIRED_ASPECT_RATIO_V1): always a non-empty member of SUPPORTED_ASPECT_RATIOS, sent with ``resolution``."""
+    """Txt2Img with no references, Img2Img with 1..16.  ``resolution`` is the planned pixel size; the payload
+    carries the shape as ``aspect_ratio`` (REQUIRED_ASPECT_RATIO_V1: always a non-empty member of
+    SUPPORTED_ASPECT_RATIOS) and the size as a ``resolution`` tier (RESOLUTION_TIER_V1: one of RESOLUTION_TIERS)."""
     if not str(prompt or "").strip():
         raise ValueError("HOPSAPI_IMAGE_PROMPT_EMPTY")
     if len(image_urls) > MAX_IMAGES:
@@ -468,7 +492,7 @@ def build_image_request(*, prompt: str, image_urls: list[str], resolution: str,
     ratio = provider_aspect_ratio(aspect_ratio, resolution)
     if ratio not in SUPPORTED_ASPECT_RATIOS:  # defensive: never send an empty / unsupported ratio
         raise ValueError(f"HOPSAPI_IMAGE_ASPECT_RATIO_UNSUPPORTED:{ratio!r}")
-    data.update({"resolution": str(resolution), "aspect_ratio": ratio, "quality": quality,
+    data.update({"resolution": provider_resolution(resolution), "aspect_ratio": ratio, "quality": quality,
                  "output_format": output_format})
     return {"task": IMG2IMG if image_urls else TXT2IMG, "model": MODEL, "input": data}
 
@@ -514,6 +538,8 @@ def intent_fields(prepared: dict[str, Any], *, estimated_credits: float | None =
         "image_key": image_key_label(),
         "provider_task": payload["task"], "provider_model": MODEL,
         "provider_resolution": prepared["resolution"], "provider_quality": prepared["quality"],
+        "provider_resolution_tier": payload["input"].get("resolution"),
+        "provider_aspect_ratio": payload["input"].get("aspect_ratio"),
         "estimated_credits": (estimated_task_credits(references=len(uploads)) if estimated_credits is None
                               else estimated_credits),
         "sent_reference_sha256": [row["sha256"] for row in uploads],
