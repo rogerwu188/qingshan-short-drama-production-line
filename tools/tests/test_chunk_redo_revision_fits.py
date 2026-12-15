@@ -31,9 +31,15 @@ def _vu001():
     return text, {"h3_redo_revision": row["h3_redo_revision"], "h3_redo_findings": row["h3_redo_findings"]}
 
 
+#: the restatement trims added after E13's S6 blocks (SPEAKER_EYELINE_REPEAT_V1, ADDITION_RESERVE_V1)
+_LATER_TRIMS = {"SPEAKER_EYELINE_REPEAT", "SUMMARY_VOICES_REPEAT", "PLATE_SHOTS_REPEAT", "SPEAKS_LINE_TO_REPEAT",
+                "HELD_PROP_PLACE_REPEAT", "ONLY_SPEAKER_REPEAT"}
+
+
 def _trims_before_e13(mp):
-    """The trim set before SPEAKER_EYELINE_REPEAT_V1, so the tight-space paths stay covered."""
-    mp.setattr(fit, "TRIMS", tuple(t for t in fit.TRIMS if t[0] != "SPEAKER_EYELINE_REPEAT"))
+    """The trim set before SPEAKER_EYELINE_REPEAT_V1 / ADDITION_RESERVE_V1, so the tight-space safety-net paths stay
+    covered."""
+    mp.setattr(fit, "TRIMS", tuple(t for t in fit.TRIMS if t[0] not in _LATER_TRIMS))
 
 
 def test_vu001_redo_keeps_every_correction_within_the_rune_limit(monkeypatch):
@@ -87,10 +93,14 @@ def test_bible_garments_reach_the_prompt_wardrobe():
 def test_vu001_final_fix_sentence_always_reaches_the_prompt():
     """The final fix round (BURNED_TEXT + SKIN_SHEEN) on VU-001's 9 972-rune prompt: its sentence was SKIPPED and the
     paid final-fix take would have gone out without it.  The earlier review corrections give way last-first."""
+    import pytest
+
     row = json.loads((FX / "E10-VU-001_final_fix.json").read_text(encoding="utf-8"))
     text = (FX / "E10-VU-001_prompt_after_redo.txt").read_text(encoding="utf-8")
     unit = {k: row[k] for k in ("h3_redo_revision", "h3_redo_findings", "h3_final_fix")}
-    out, receipt = r._with_final_fix(unit, {"unit_id": "E10-VU-001"}, text, {})
+    with pytest.MonkeyPatch.context() as mp:  # the safety net: the trims E10 had, no reserve
+        _trims_before_e13(mp)
+        out, receipt = r._with_final_fix(unit, {"unit_id": "E10-VU-001"}, text, {})
     assert receipt["h3_final_fix"]["sentence"] != "SKIPPED"
     assert row["h3_final_fix"]["sentence"] in out and len(out) <= fit.PROVIDER_RUNE_LIMIT
     assert receipt["h3_final_fix"]["made_room"]
@@ -130,7 +140,7 @@ def test_e13_vu005_no_room_for_full_corrections_keeps_the_compact_form():
     assert len(text) == 10749
     # with SPEAKER_EYELINE_REPEAT_V1 the full corrections fit; the compact path is checked on the trims E13 had
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(fit, "TRIMS", tuple(t for t in fit.TRIMS if t[0] != "SPEAKER_EYELINE_REPEAT"))
+        _trims_before_e13(mp)
         out, receipt = r._with_redo_revision(unit, {"unit_id": "E13-VU-005"}, text, {})
         final, _trims = fit.fit_to_limit(out)
     note = receipt["h3_redo_revision"]

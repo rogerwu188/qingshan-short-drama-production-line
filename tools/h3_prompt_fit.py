@@ -14,10 +14,32 @@ Deterministic and pure; a text that is already within the limit is returned unch
 """
 from __future__ import annotations
 
+import os
 import re
 from typing import Callable
 
 PROVIDER_RUNE_LIMIT = 10_000
+
+#: ADDITION_RESERVE_V1 (焚骨宴 E13, 2026-12-15): runes every unit's base prompt leaves free for the additions a later
+#: take puts on it -- S6 line-QA / Q2 corrections (one 211-268 with their heading), the burned-text retry sentence
+#: (170-247), the final-fix sentence (166 for EXTRA_SPEECH) and their short forms.  Measured on the real E13 stacks:
+#: VU-008 wrong voice 211, VU-005 two line corrections 268, VU-006 burn retry + line correction 323, VU-005 burn retry +
+#: two corrections + final fix 443 (the four blockers #621 #627 #635 #639).  600 holds the largest with room for the
+#: camera-wobble retry variant or a third correction.  ``NALU_H3_ADDITION_RESERVE`` overrides it (0 = no reserve).
+ADDITION_RESERVE_RUNES = 600
+
+
+def addition_reserve() -> int:
+    raw = os.environ.get("NALU_H3_ADDITION_RESERVE", "").strip()
+    try:
+        return max(0, min(2_000, int(raw))) if raw else ADDITION_RESERVE_RUNES
+    except ValueError:
+        return ADDITION_RESERVE_RUNES
+
+
+def first_take_budget() -> int:
+    """The rune budget a unit's base prompt is compiled to: the provider limit less the addition reserve."""
+    return PROVIDER_RUNE_LIMIT - addition_reserve()
 
 #: scene chunk retention line of one voice reference; the voice itself is defined in full in subject_definitions
 #: ("<Audio n> is the voice-timbre reference for <Subject k> ...; every line Sk speaks uses this one voice ...")
@@ -136,6 +158,97 @@ def _speaker_eyeline_repeat(text: str) -> str:
     return out
 
 
+#: ADDITION_RESERVE_V1 restatements (焚骨宴 E13 VU-005 / VU-006, 2026-12-15) -- each only drops words another line of
+#: the same prompt already says in full:
+#: the summary's "; <Audio 1> and <Audio 2> give the voices" (every <Audio n> has its own voice definition line)
+_SUMMARY_VOICES = re.compile(r"( speak in turn); ((?:<Audio \d+>)(?: and <Audio \d+>)*) give the voices\.")
+#: the plate's retention line "(background of [Shot 1], [Shot 2], ...)" when the opening says every shot is in it
+_PLATE_SHOTS = re.compile(r"^(<Picture (\d+)>) \(background of \[Shot \d+\](?:, \[Shot \d+\])*\)(: fully_preserved)",
+                          re.M)
+#: "Ashi speaks her line to Du Tuiguan." -- the shot's own dialogue tag says who speaks and whom they look at
+_SPEAKS_LINE_TO = re.compile(r"(?<=\.) [A-Z][\w'-]*(?: [A-Z][\w'-]*){0,3} speaks (?:his|her|their) line to "
+                             r"[A-Z][\w'-]*(?: [A-Z][\w'-]*){0,3}\.(?= )")
+#: "Only Ashi speaks." in a two-shot whose listener sentence already says "<listener> does not speak"
+_ONLY_SPEAKS = re.compile(r"(?<=\.) Only [A-Z][\w'-]*(?: [A-Z][\w'-]*){0,3} speaks\.(?= )")
+#: a prop's place "-- at Matron Liu's right hand" when the hands sentence says "Matron Liu holds the <prop> in the
+#: right hand"
+_HELD_PLACE = re.compile(r" -- at ([A-Z][^;,.\n]{0,40}?)'s (left|right) hand(?=[;.])")
+_HANDS = re.compile(r"At the first frame ([^\n]+?); nobody holds anything else")
+
+
+def _summary_voices(text: str) -> str:
+    def repl(m: re.Match[str]) -> str:
+        audios = re.findall(r"<Audio (\d+)>", m.group(2))
+        defined = all(re.search(rf"^<Audio {n}> is the voice-timbre reference for <Subject \d+>", text, re.M)
+                      for n in audios)
+        return m.group(1) + "." if defined else m.group(0)
+    return _SUMMARY_VOICES.sub(repl, text)
+
+
+def _plate_shots(text: str) -> str:
+    found = _ONE_ROOM.findall(text)
+    if len(found) != 1:
+        return text
+    picture = found[0][1]
+    return _PLATE_SHOTS.sub(lambda m: m.group(1) + m.group(3) if m.group(1) == picture else m.group(0), text)
+
+
+def _speaks_line_to(text: str) -> str:
+    out = text
+    for shot in _SHOT_LINE.finditer(text):
+        line = shot.group(0)
+        if "says, <d>" not in line:
+            continue
+        new = _SPEAKS_LINE_TO.sub("", line)
+        if new != line:
+            out = out.replace(line, new, 1)
+    return out
+
+
+def _only_speaks(text: str) -> str:
+    out = text
+    for shot in _SHOT_LINE.finditer(text):
+        line = shot.group(0)
+        if " only listens: " not in line or " does not speak" not in line:
+            continue
+        new = _ONLY_SPEAKS.sub("", line)
+        if new != line:
+            out = out.replace(line, new, 1)
+    return out
+
+
+def _held_place(text: str) -> str:
+    hands = _HANDS.search(text)
+    props_at = text.find("Props: ")
+    if not hands or props_at < 0:
+        return text
+    held: dict[tuple[str, str], list[str]] = {}
+    for part in hands.group(1).split("; "):
+        m = re.match(r"^(.+?) holds (.+)$", part)
+        if not m:
+            continue
+        for noun, side in re.findall(r"the (.+?) in the (left|right) hand", m.group(2)):
+            held.setdefault((m.group(1), side), []).append(noun.lower())
+    if not held:
+        return text
+    if props_at > hands.start():
+        return text
+    end = hands.start()  # the props list runs up to the hands sentence
+    block = text[props_at:end]
+    out, prev = [], 0
+    for m in _HELD_PLACE.finditer(block):
+        segment = block[prev:m.start()].lower()
+        nouns = held.get((m.group(1), m.group(2)), [])
+        if nouns and any(n in segment for n in nouns):
+            out.append(block[prev:m.start()])
+        else:
+            out.append(block[prev:m.end()])
+        prev = m.end()
+    out.append(block[prev:])
+    new_block = "".join(out)
+    return text if new_block == block else text[:props_at] + new_block + text[end:]
+
+
 #: (name, trim) lowest value first
 TRIMS: tuple[tuple[str, Callable[[str], str]], ...] = (
     ("AUDIO_RETENTION_COMPACT", _audio_retention),
@@ -145,6 +258,12 @@ TRIMS: tuple[tuple[str, Callable[[str], str]], ...] = (
     ("PROP_HOLDER_WHERE_REPEAT", _prop_holder_where),
     ("SHOT1_START_STATE_REPEAT", _shot1_start_repeat),
     ("SPEAKER_EYELINE_REPEAT", _speaker_eyeline_repeat),
+    # ADDITION_RESERVE_V1 (2026-12-15)
+    ("SUMMARY_VOICES_REPEAT", _summary_voices),
+    ("PLATE_SHOTS_REPEAT", _plate_shots),
+    ("SPEAKS_LINE_TO_REPEAT", _speaks_line_to),
+    ("HELD_PROP_PLACE_REPEAT", _held_place),
+    ("ONLY_SPEAKER_REPEAT", _only_speaks),
 )
 
 #: only the final render (``last_resort=True``) uses these: room checks for additions keep the TRIMS budget, so a
@@ -160,6 +279,15 @@ _TOKENS = re.compile(r"<(?:Audio|Picture|Subject) \d+>|\[Shot \d+\]|<d>.*?</d>",
 def protected_tokens(text: str) -> set[str]:
     """The binding tokens and dialogue spans a trim must never remove."""
     return set(_TOKENS.findall(text))
+
+
+def fit_to_budget(text: str) -> tuple[str, list[str]]:
+    """ADDITION_RESERVE_V1: a unit's base prompt (no redo / burn-retry / final-fix addition yet) trimmed with
+    :data:`TRIMS` -- boilerplate first, then restatements -- to :func:`first_take_budget`, so every later addition
+    has its room without evicting another.  Never the last-resort trims (they stay the final render's safety net) and
+    never story, dialogue, delivery or identity: a base whose restatements are spent stays above the budget as is.
+    Already within it: byte-identical."""
+    return fit_to_limit(text, first_take_budget())
 
 
 def fit_to_limit(text: str, limit: int = PROVIDER_RUNE_LIMIT, *, last_resort: bool = False) -> tuple[str, list[str]]:
