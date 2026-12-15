@@ -131,6 +131,21 @@ def is_face_count_failure(failure: Any) -> bool:
     return str(failure).startswith("PLATE_EMBEDDING_FAILED:") and FACE_COUNT_MARK in str(failure)
 
 
+def is_anime_vlm_identity_failure(failure: Any) -> bool:
+    """An anime identity lock failure that is the reviewer's FAIL / P2 answer to the character-design question
+    (render_style.vlm_identity_failures), not missing evidence."""
+    return str(failure).startswith("ANIME_VLM_IDENTITY_NOT_CONFIRMED:")
+
+
+def acceptable_measurement_failures(measurement: dict[str, Any], measure_pass: bool) -> tuple[list[str], bool]:
+    """(the measurement failures a line-owner default acceptance may cover, True when they are ALL the failures):
+    face-count detections and the anime reviewer's character-design FAIL; never a cosine / cross-view / source
+    number or missing evidence."""
+    failures = list(measurement.get("failures") or [])
+    acceptable = [f for f in failures if is_face_count_failure(f) or is_anime_vlm_identity_failure(f)]
+    return acceptable, (not measure_pass and bool(acceptable) and len(acceptable) == len(failures))
+
+
 def reviewer_saw_single_subject(item: dict[str, Any] | None) -> bool:
     """The review item answered the single-subject question PASS on exactly the plate bytes on disk.
 
@@ -693,9 +708,11 @@ def materialise(episode: str, submitted: dict[str, Any],
         # cover, like the reviewer verdict and the other gates' detectors -- otherwise a card past its redo cap
         # whose second "face" is a real defect deadlocks S3 (the order exists, the lock never reads it).  Only
         # face-count failures: a cross-view / source-likeness number below threshold is never accepted here.
-        face_count_failures = [f for f in measurement.get("failures") or [] if is_face_count_failure(f)]
-        face_count_only = (not measure_pass and bool(face_count_failures)
-                           and len(face_count_failures) == len(measurement.get("failures") or []))
+        # The Ransom of Red Chief E01 (us_tv_cartoon, 2026-12-15): an anime "measurement" failure is the reviewer's own
+        # answer to the character-design question (ANIME_VLM_IDENTITY_NOT_CONFIRMED, no cosine on anime), so the
+        # same plate-bound default acceptance that covers the reviewer verdict covers it; before, the order was never
+        # read and S3 deadlocked.  Missing evidence (ANIME_VLM_IDENTITY_EVIDENCE_MISSING) is never accepted.
+        face_count_failures, face_count_only = acceptable_measurement_failures(measurement, measure_pass)
         acceptance = None
         if (not review_pass or face_count_only) and (measure_pass or face_count_only) and plate_present:
             if acceptance_orders is None:
@@ -705,9 +722,15 @@ def materialise(episode: str, submitted: dict[str, Any],
                 plates=plates, issuer=acceptance_issuer, review_path=src_path,
                 measurement_failures=face_count_failures if face_count_only else None)
             if acceptance and face_count_only:
-                measurement["face_count_original_failures"] = face_count_failures
+                anime_vlm = [f for f in face_count_failures if is_anime_vlm_identity_failure(f)]
+                if anime_vlm:
+                    measurement["anime_vlm_identity_original_failures"] = anime_vlm
+                if len(anime_vlm) < len(face_count_failures):
+                    measurement["face_count_original_failures"] = [f for f in face_count_failures if f not in anime_vlm]
                 measurement["failures"] = []
-                measurement["decision"] = "PASS_WITH_FACE_COUNT_ACCEPTED"
+                measurement["decision"] = ("PASS_WITH_ANIME_VLM_IDENTITY_ACCEPTED" if anime_vlm
+                                           and len(anime_vlm) == len(face_count_failures)
+                                           else "PASS_WITH_FACE_COUNT_ACCEPTED")
                 measure_pass = True
         qa_status = "PASS" if ((review_pass or acceptance) and measure_pass and plate_present) else "FAIL"
 
