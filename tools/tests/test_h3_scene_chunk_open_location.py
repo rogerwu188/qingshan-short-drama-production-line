@@ -107,5 +107,14 @@ class OpenLocationTests(unittest.TestCase):
             self.assertIn(f"Every shot is in the same {noun} as <Picture 2>;", out)
 
 
+class RenderUnitPlaceNounTests(unittest.TestCase):
+    def test_silent_and_offscreen_lines_follow_the_place_noun(self):
+        # El hombre de España E01 S6 follow-up to #636: render_unit's silent shot / still-present lines
+        src = Path(hc.__file__).read_text(encoding="utf-8")
+        for literal in ('"Nobody speaks; only the room is heard"', 'or "the room"', 'is still in the room"'):
+            self.assertNotIn(literal, src)
+        self.assertIn("only the {cp.place_noun} is heard", src)
+
+
 if __name__ == "__main__":
     unittest.main()
