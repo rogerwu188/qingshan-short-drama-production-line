@@ -1853,8 +1853,9 @@ def _fit_final(plan: dict[str, Any], text: str, receipt: dict[str, Any]) -> tupl
     """The last step of every H3 render: a prompt over the provider rune limit (a long multi-speaker chunk plus a redo
     sentence, an inherited frame, a long location) has its restated boilerplate trimmed in the fixed priority order
     of tools/h3_prompt_fit -- story, dialogue, delivery and identity are never trimmed.  Within the limit:
-    byte-identical.  Still over after every trim: returned as is and the compile's rune gate reports it."""
-    fitted, trims = _prompt_fit.fit_to_limit(text, _PROVIDER_RUNE_LIMIT)
+    byte-identical.  Still over: the last-resort trims (repeated names, voice tail); then returned as is and the
+    compile's rune gate reports it."""
+    fitted, trims = _prompt_fit.fit_to_limit(text, _PROVIDER_RUNE_LIMIT, last_resort=True)
     if not trims:
         return text, receipt
     uid = str(plan["unit_id"])
