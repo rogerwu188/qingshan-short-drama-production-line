@@ -2,6 +2,7 @@
 face plate first in keyframe references with a non-character cap, one headshot plate per visible
 character on every video unit, and 3/4 / profile faces measured in Q1."""
 import importlib.util
+import json
 import os
 import sys
 import tempfile
@@ -53,6 +54,212 @@ class SourceLikeness(unittest.TestCase):
         self.assertEqual(len(failures), 2)
         self.assertTrue(all(f.startswith("SOURCE_LIKENESS_BELOW_PASS_THRESHOLD:") for f in failures))
         self.assertEqual(lock.source_likeness_failures([{"plate": "a", "cosine_vs_source": 0.8}], 0.45), [])
+
+
+@unittest.skipUnless(importlib.util.find_spec("PIL"), "media adapter Pillow required; run in production media venv")
+class ExistingIdentityViewIntake(unittest.TestCase):
+    """Historical views are additive review inputs, not generated task aliases."""
+
+    def setUp(self):
+        from PIL import Image
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.vlm = load("vlm_review_protocol")
+        self.paths = SimpleNamespace(
+            episode="E02", scope_id="SERIES", series_id="SERIES",
+            character_sources=self.root / "series/character_sources",
+            plates=self.root / "E02/identity/plates",
+            identity=self.root / "E02/identity")
+        self.paths.plates.mkdir(parents=True)
+        self.photo = self.paths.character_sources / "CHAR-A/old_portrait.png"
+        self.photo.parent.mkdir(parents=True)
+        Image.new("RGB", (406, 410), "red").save(self.photo)
+        self.item = {"character_id": "CHAR-A", "path": str(self.photo),
+                     "sha256": lock.sha256_file(self.photo),
+                     "declared_view": "FRONT_NEUTRAL_HEADSHOT",
+                     "source_kind": "HISTORICAL_IDENTITY_DERIVATIVE"}
+        self.intake = self.root / "intake.json"
+        self.data = {"schema": self.vlm.EXISTING_IDENTITY_SCHEMA, "episode": "E02",
+                     "scope_id": "SERIES", "items": [self.item]}
+        self.deliverables = ["FULL_BODY_STANDING", "FRONT_NEUTRAL_HEADSHOT", "THREE_QUARTER_BUST"]
+        self.subject = {"item_id": "CHAR-A", "asset_id": "CHAR-A", "category": "characters",
+                        "expectations": {"card_deliverables": self.deliverables}}
+
+    def _bound(self):
+        self.intake.write_text(json.dumps(self.data))
+        return self.vlm.existing_identity_media(self.intake, self.paths, {"CHAR-A": self.subject})
+
+    def test_real_declared_view_and_aspect_survive_lock_artifacts(self):
+        media = self._bound()["CHAR-A"]
+        self.vlm.validate_existing_identity_media([{**self.subject, "media": media}], self.paths)
+        artifacts = lock._artifacts([self.photo], self.deliverables, media)
+        self.assertEqual(artifacts[0]["role"], "FRONT_NEUTRAL_HEADSHOT")
+        self.assertEqual(artifacts[0]["aspect_ratio"], "203:205")
+        self.assertEqual(artifacts[0]["sha256"], self.item["sha256"])
+        self.assertFalse(artifacts[0]["canonical_identity_reference"])
+        self.assertNotIn("provider_task_id", artifacts[0])
+
+    def test_missing_file_rejected(self):
+        self.photo.unlink()
+        with self.assertRaisesRegex(ValueError, "FILE_MISSING"):
+            self._bound()
+
+    def test_wrong_sha_rejected(self):
+        self.item["sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "SHA_MISMATCH"):
+            self._bound()
+
+    def test_wrong_character_and_symlink_rejected(self):
+        other = self.paths.character_sources / "CHAR-B/other.png"
+        other.parent.mkdir(parents=True)
+        other.write_bytes(self.photo.read_bytes())
+        self.item["path"] = str(other)
+        with self.assertRaisesRegex(ValueError, "CHARACTER_PATH_MISMATCH"):
+            self._bound()
+        link = self.photo.parent / "borrowed.png"
+        link.symlink_to(other)
+        self.item["path"] = str(link)
+        with self.assertRaisesRegex(ValueError, "CHARACTER_PATH_MISMATCH"):
+            self._bound()
+
+    def test_wrong_scope_or_episode_rejected(self):
+        for field in ("scope_id", "episode"):
+            with self.subTest(field=field):
+                previous = self.data[field]
+                self.data[field] = "OTHER"
+                with self.assertRaisesRegex(ValueError, "SCOPE_OR_SCHEMA"):
+                    self._bound()
+                self.data[field] = previous
+
+    def test_unknown_character_or_undeclared_view_rejected(self):
+        self.item["character_id"] = "CHAR-OTHER"
+        with self.assertRaisesRegex(ValueError, "SUBJECT_OR_VIEW"):
+            self._bound()
+        self.item["character_id"] = "CHAR-A"
+        self.item["declared_view"] = "MULTIVIEW_REFERENCE_SHEET"
+        with self.assertRaisesRegex(ValueError, "SUBJECT_OR_VIEW"):
+            self._bound()
+
+    def test_duplicate_sha_cannot_fill_multiple_views(self):
+        self.data["items"].append({**self.item, "declared_view": "THREE_QUARTER_BUST"})
+        with self.assertRaisesRegex(ValueError, "DUPLICATE_SHA"):
+            self._bound()
+
+    def test_current_generation_copy_cannot_be_called_historical(self):
+        (self.paths.plates / "new-task.png").write_bytes(self.photo.read_bytes())
+        with self.assertRaisesRegex(ValueError, "CURRENT_GENERATION_NOT_REFERENCE"):
+            self._bound()
+
+    def test_provider_claim_and_invalid_image_rejected(self):
+        self.item["provider_task_id"] = "invented"
+        with self.assertRaisesRegex(ValueError, "FIELDS_INVALID"):
+            self._bound()
+        self.item.pop("provider_task_id")
+        self.photo.write_bytes(b"not an image")
+        self.item["sha256"] = lock.sha256_file(self.photo)
+        with self.assertRaisesRegex(ValueError, "IMAGE_INVALID"):
+            self._bound()
+
+    def test_intake_or_image_changed_after_request_rejected(self):
+        media = self._bound()["CHAR-A"]
+        request = [{**self.subject, "media": media}]
+        self.intake.write_text(self.intake.read_text() + " ")
+        with self.assertRaisesRegex(ValueError, "INTAKE_BINDING_INVALID"):
+            self.vlm.validate_existing_identity_media(request, self.paths)
+        media = self._bound()["CHAR-A"]
+        self.photo.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "SHA_MISMATCH"):
+            self.vlm.validate_existing_identity_media([{**self.subject, "media": media}], self.paths)
+
+    def test_media_declared_view_tampering_rejected(self):
+        media = self._bound()["CHAR-A"]
+        media[0]["declared_view"] = "THREE_QUARTER_BUST"
+        with self.assertRaisesRegex(ValueError, "MEDIA_BINDING_MISMATCH"):
+            self.vlm.validate_existing_identity_media([{**self.subject, "media": media}], self.paths)
+
+    def test_official_request_preserves_all_generated_plates_and_null_template(self):
+        from PIL import Image
+        generated = self.paths.plates / "E02_CHAR-A_real-task.png"
+        Image.new("RGB", (9, 16), "blue").save(generated)
+        self._bound()
+        exp = SimpleNamespace(shots={}, library={}, character_ids=lambda: ["CHAR-A"],
+                              character_name_to_id=lambda: {}, forbidden_terms=lambda: [],
+                              identity_subjects=lambda: [dict(self.subject)])
+        with patch.object(self.vlm, "QaPaths", return_value=self.paths), \
+                patch.object(self.vlm, "Expectations", return_value=exp), \
+                patch.object(self.vlm, "RUNTIME_PREPRODUCTION", self.root / "preproduction"):
+            request = self.vlm.build_request("identity", "E02", identity_intake=self.intake,
+                                             out=self.root / "request.json")
+        media = request["items"][0]["media"]
+        self.assertEqual(sum(m["role"] == "IDENTITY_PLATE" for m in media), 2)
+        self.assertIn(str(generated), [m["path"] for m in media])
+        self.assertEqual(media[1]["declared_view"], "FRONT_NEUTRAL_HEADSHOT")
+        self.assertEqual(request["items"][0]["expectations"]["card_deliverables"], self.deliverables)
+        template = self.vlm.example_answers(request)
+        self.assertIsNone(template["items"][0]["answers"]["all_required_views_present"])
+        self.assertTrue(template[self.vlm.TEMPLATE_MARKER])
+
+    def test_materialiser_refuses_changed_source_before_writes_or_measurement(self):
+        media = self._bound()["CHAR-A"]
+        self.photo.unlink()
+        with patch.object(lock, "QaPaths", return_value=self.paths), \
+                patch.object(lock, "Expectations", return_value=SimpleNamespace()), \
+                patch.object(lock, "write_json") as writer, \
+                patch.object(lock, "measure_plate_identity") as measure:
+            result = lock.materialise("E02", {"items": [{"request_item": {**self.subject, "media": media}}]},
+                                      self.root / "unused.json")
+        self.assertEqual(result["status"], "MATERIALISATION_BLOCKED")
+        writer.assert_not_called()
+        measure.assert_not_called()
+
+    def test_no_intake_keeps_legacy_generated_artifacts(self):
+        expected = {"role": "FULL_BODY_STANDING", "canonical_identity_reference": True,
+                    "media_type": "image/png", "path": str(self.photo),
+                    "sha256": lock.sha256_file(self.photo), "aspect_ratio": "9:16"}
+        self.assertEqual(lock._artifacts([self.photo], self.deliverables), [expected])
+
+    def test_imported_view_is_measured_and_cannot_bypass_measurement_failure(self):
+        from PIL import Image
+        generated = self.paths.plates / "E02_CHAR-A_real-task.png"
+        Image.new("RGB", (9, 16), "blue").save(generated)
+        imported = self._bound()["CHAR-A"]
+        media = [self.vlm._media_row(generated, "IDENTITY_PLATE"), *imported,
+                 self.vlm._media_row(self.photo, "OPERATOR_SOURCE_REFERENCE")]
+        self.paths.identity_library = self.root / "identity_library.json"
+        self.paths.asset_library = self.root / "asset_library.json"
+        self.paths.character_registry = self.root / "registry.json"
+        self.paths.asset_requirements = self.root / "requirements.json"
+        self.paths.identity_qa = self.root / "identity_qa.json"
+        submitted_path = self.root / "submitted.json"
+        submitted_path.write_text("{}")
+        submitted = {"items": [{"item_id": "CHAR-A", "verdict": "PASS",
+                                "request_item": {**self.subject, "media": media},
+                                "answers": {"all_required_views_present": "PASS"}}]}
+        for decision in ("FAIL", "PASS"):
+            with self.subTest(measurement=decision):
+                library = {"schema": lock.LIBRARY_SCHEMA, "project_id": "SERIES",
+                           "assets": {"characters": {"CHAR-A": {"specification": {}}}}}
+                self.paths.identity_library.write_text(json.dumps(library))
+                self.paths.asset_library.write_text(json.dumps(library))
+                measurement = {"decision": decision, "method": "TEST_DOUBLE",
+                               "failures": ["SYNTHETIC_MEASUREMENT_FAIL"] if decision == "FAIL" else []}
+                with patch.object(lock, "QaPaths", return_value=self.paths), \
+                        patch.object(lock, "Expectations", return_value=SimpleNamespace()), \
+                        patch.object(lock, "measure_plate_identity", return_value=measurement) as measure, \
+                        patch.object(lock, "build_registry", return_value={}) as registry:
+                    result = lock.materialise("E02", submitted, submitted_path)
+                measure.assert_called_once_with("CHAR-A", [generated, self.photo.resolve()], self.photo)
+                saved = json.loads(self.paths.identity_library.read_text())["assets"]["characters"]["CHAR-A"]
+                self.assertEqual(result["status"], decision)
+                if decision == "FAIL":
+                    self.assertNotEqual(saved["status"], "LOCKED")
+                    registry.assert_not_called()
+                else:
+                    # Synthetic PASS proves plumbing only; no production QA is asserted.
+                    self.assertEqual(saved["artifacts"][1]["role"], "FRONT_NEUTRAL_HEADSHOT")
+                    self.assertEqual(saved["artifacts"][1]["sha256"], self.item["sha256"])
+                    self.assertEqual(saved["artifacts"][1]["aspect_ratio"], "203:205")
 
 
 LIB = {"assets": {"characters": {"CHAR-A": {"status": "LOCKED", "artifacts": [

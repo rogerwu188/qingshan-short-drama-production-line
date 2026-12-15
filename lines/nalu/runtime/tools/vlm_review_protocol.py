@@ -74,6 +74,101 @@ from nalu_qa_common import (  # noqa: E402
 )
 
 TOOL_ID = "vlm_review_protocol.v1"
+EXISTING_IDENTITY_SCHEMA = "nalu.existing_identity_views.v1"
+EXISTING_IDENTITY_VIEWS = {"FRONT_NEUTRAL_HEADSHOT", "THREE_QUARTER_BUST"}
+
+
+def existing_identity_media(intake_path: Path, p: QaPaths,
+                            subjects: dict[str, dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Bind already-scoped references, not new provider output, into a new request.
+
+    These declarations are review INPUTS, never approval or a substitute for
+    the existing visual questionnaire, view count, or identity measurements.
+    The original file is neither renamed nor copied to the generation plates.
+    """
+    path = Path(intake_path).resolve()
+    data = read_json(path, {})
+    if (not isinstance(data, dict) or data.get("schema") != EXISTING_IDENTITY_SCHEMA
+            or data.get("episode") != p.episode or data.get("scope_id") != p.scope_id):
+        raise ValueError("EXISTING_IDENTITY_INTAKE_SCOPE_OR_SCHEMA_MISMATCH")
+    items = data.get("items")
+    if not isinstance(items, list) or not items:
+        raise ValueError("EXISTING_IDENTITY_INTAKE_ITEMS_REQUIRED")
+    generated = {sha256_file(f) for f in p.plates.glob("*") if f.is_file()}
+    bound: dict[str, list[dict[str, Any]]] = {}
+    seen_sha: set[str] = set()
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {
+                "character_id", "path", "sha256", "declared_view", "source_kind"}:
+            raise ValueError("EXISTING_IDENTITY_INTAKE_FIELDS_INVALID")
+        if not all(isinstance(value, str) and value for value in item.values()):
+            raise ValueError("EXISTING_IDENTITY_INTAKE_VALUES_INVALID")
+        cid, view = item["character_id"], item["declared_view"]
+        subject = subjects.get(cid, {})
+        if (subject.get("category") != "characters" or view not in EXISTING_IDENTITY_VIEWS
+                or view not in (subject.get("expectations") or {}).get("card_deliverables", [])):
+            raise ValueError(f"EXISTING_IDENTITY_SUBJECT_OR_VIEW_INVALID:{cid}:{view}")
+        if item["source_kind"] not in {"HISTORICAL_GENERATED_IDENTITY", "HISTORICAL_IDENTITY_DERIVATIVE"}:
+            raise ValueError(f"EXISTING_IDENTITY_SOURCE_KIND_INVALID:{cid}")
+        image_path = Path(str(item["path"]))
+        # Directory admission is already character-scoped; resolving symlinks
+        # before checking prevents another character's file being borrowed.
+        roots = (p.character_sources / cid,
+                 p.character_sources.parent / "staged_asset_intake/characters" / cid / "images")
+        if (not image_path.is_absolute()
+                or not any(image_path.resolve().is_relative_to(root.resolve()) for root in roots)):
+            raise ValueError(f"EXISTING_IDENTITY_CHARACTER_PATH_MISMATCH:{cid}")
+        if not image_path.is_file():
+            raise ValueError(f"EXISTING_IDENTITY_FILE_MISSING:{cid}")
+        digest = sha256_file(image_path)
+        if digest != item["sha256"]:
+            raise ValueError(f"EXISTING_IDENTITY_SHA_MISMATCH:{cid}")
+        if digest in generated:
+            raise ValueError(f"EXISTING_IDENTITY_CURRENT_GENERATION_NOT_REFERENCE:{cid}")
+        if digest in seen_sha:
+            raise ValueError(f"EXISTING_IDENTITY_DUPLICATE_SHA:{cid}")
+        seen_sha.add(digest)
+        try:
+            from PIL import Image
+            with Image.open(image_path) as image:
+                width, height = image.size
+                image.verify()
+        except ImportError as exc:
+            raise ValueError("ADAPTER_REQUIRED:PIL_FOR_EXISTING_IDENTITY") from exc
+        except Exception as exc:
+            raise ValueError(f"EXISTING_IDENTITY_IMAGE_INVALID:{cid}") from exc
+        row = _media_row(image_path.resolve(), "IDENTITY_PLATE")
+        row.update({"character_id": cid, "declared_view": view,
+                    "source_kind": item["source_kind"],
+                    "width": width, "height": height,
+                    "existing_reference_intake": {"path": str(path), "sha256": sha256_file(path),
+                                                   "schema": EXISTING_IDENTITY_SCHEMA}})
+        bound.setdefault(cid, []).append(row)
+    return bound
+
+
+def validate_existing_identity_media(items: list[dict[str, Any]], p: QaPaths) -> None:
+    """Revalidate explicit rows at submission/locking, including changed bytes.
+
+    Only requests using the new input are affected; old request bytes and
+    generated filename semantics stay unchanged.
+    """
+    subjects = {row["item_id"]: row for row in items}
+    caches: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    for item in items:
+        for media in item.get("media") or []:
+            ref = media.get("existing_reference_intake")
+            if not ref and "declared_view" not in media:
+                continue
+            if (not isinstance(ref, dict) or ref.get("schema") != EXISTING_IDENTITY_SCHEMA
+                    or not ref.get("path") or not Path(ref["path"]).is_file()
+                    or sha256_file(Path(ref["path"])) != ref.get("sha256")):
+                raise ValueError("EXISTING_IDENTITY_INTAKE_BINDING_INVALID")
+            if ref["path"] not in caches:
+                caches[ref["path"]] = existing_identity_media(Path(ref["path"]), p, subjects)
+            expected = caches[ref["path"]].get(item["item_id"], [])
+            if media not in expected:
+                raise ValueError(f"EXISTING_IDENTITY_MEDIA_BINDING_MISMATCH:{item['item_id']}")
 
 PASS_ANSWERS = {"PASS", "YES", "NOT_APPLICABLE"}
 FAIL_ANSWERS = {"FAIL", "NO"}
@@ -483,11 +578,14 @@ SCALE_AWARE_SPACE_ANCHORS_QUESTION = (
 
 def build_request(kind: str, episode: str, *, items_filter: list[str] | None = None,
                   media_override: dict[str, list[dict[str, Any]]] | None = None,
+                  identity_intake: Path | None = None,
                   out: Path | None = None) -> dict[str, Any]:
     if kind not in KINDS:
         raise SystemExit(f"--kind must be one of {list(KINDS)}")
     exp = Expectations(episode)
     p = QaPaths(episode)
+    if identity_intake is not None and kind != "identity":
+        raise ValueError("IDENTITY_INTAKE_ONLY_FOR_IDENTITY_REVIEW")
     questionnaire = QUESTIONNAIRES[kind]
     vocabulary = {
         "characters": exp.character_ids() + sorted(exp.character_name_to_id()),
@@ -546,6 +644,10 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
         # at all the filter is still skipped, which keeps the old permissive behaviour.
         if plan:
             rows = [row for row in rows if row["asset_id"] in planned]
+        if identity_intake is not None and items_filter:
+            rows = [row for row in rows if row["item_id"] in set(items_filter)]
+        existing = (existing_identity_media(identity_intake, p, {r["item_id"]: r for r in rows})
+                    if identity_intake is not None else {})
         for row in rows:
             plates = sorted(p.plates.glob(f"*{row['asset_id']}*")) if p.plates.is_dir() else []
             # an H3 multi-view reference sheet (character_reference_sheet.py) shows several faces of one person: it
@@ -555,7 +657,8 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
             # A source-matched subject has no provider-generated plate by
             # design.  Review the real operator source as the canonical
             # identity plate instead of inventing a missing placeholder path.
-            row["media"] = ([_media_row(item, "IDENTITY_PLATE") for item in plates]
+            imported = existing.get(row["asset_id"], [])
+            row["media"] = ([_media_row(item, "IDENTITY_PLATE") for item in plates] + imported
                             or ([_media_row(source, "IDENTITY_PLATE")] if source else
                                 [_media_row(p.plates / f"{row['asset_id']}-plate-v1.png", "IDENTITY_PLATE")]))
             if source is not None:
@@ -729,6 +832,13 @@ def validate_answers(request: dict[str, Any], request_sha: str,
     kind = request["kind"]
     questions = request["questionnaire"]
     observed_fields = OBSERVED_FIELDS[kind]
+    if kind == "identity" and any(
+            "existing_reference_intake" in media or "declared_view" in media
+            for item in request["items"] for media in item.get("media") or []):
+        try:
+            validate_existing_identity_media(request["items"], QaPaths(request["episode"]))
+        except (ValueError, OSError) as exc:
+            failures.append(str(exc))
 
     visual_qa_profile, policy_error = resolve_profile(request)
     if policy_error:
@@ -982,6 +1092,8 @@ def main() -> int:
     req.add_argument("--items", help='JSON list of item ids to restrict the request to, '
                                      'e.g. \'["E01-S01-01"]\'')
     req.add_argument("--media", help="JSON {unit_id: [media rows]} override (post_gen_plot)")
+    req.add_argument("--identity-intake", type=Path,
+                     help="existing scoped identity views JSON; additive review inputs, not approval")
     req.add_argument("--out", type=Path)
 
     tpl = sub.add_parser("example-answers", help="emit an all-null answers template")
@@ -1010,7 +1122,7 @@ def main() -> int:
         items = json.loads(args.items) if args.items else None
         media = json.loads(args.media) if args.media else None
         payload = build_request(args.kind, args.episode, items_filter=items,
-                                media_override=media, out=args.out)
+                                media_override=media, identity_intake=args.identity_intake, out=args.out)
         missing = [media_row["path"] for row in payload["items"]
                    for media_row in row.get("media") or [] if not media_row["exists"]]
         print(json.dumps({

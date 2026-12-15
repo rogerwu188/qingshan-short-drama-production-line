@@ -224,7 +224,8 @@ def plate_view(plate: Path, deliverables: list[str]) -> str:
     return BASE_VIEW if BASE_VIEW in deliverables or not deliverables else "IDENTITY_PLATE"
 
 
-def _artifacts(plates: list[Path], deliverables: list[str]) -> list[dict[str, Any]]:
+def _artifacts(plates: list[Path], deliverables: list[str],
+               media: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """One artifact per plate, role = its view; the base full-body plate first.
 
     artifacts[0] is what identity_qa_lock.py registry publishes as
@@ -237,16 +238,34 @@ def _artifacts(plates: list[Path], deliverables: list[str]) -> list[dict[str, An
     for index, view in enumerate(deliverables, 1):
         order.setdefault(view, index)
     rows: list[dict[str, Any]] = []
+    imported = {str(Path(row["path"]).resolve()): row for row in media or []
+                if row.get("existing_reference_intake")}
     for plate in plates:
-        view = plate_view(plate, deliverables)
-        rows.append({
+        reference = imported.get(str(plate.resolve()))
+        view = reference["declared_view"] if reference else plate_view(plate, deliverables)
+        artifact = {
             "role": view,
             "canonical_identity_reference": view == BASE_VIEW,
             "media_type": "image/png" if plate.suffix.lower() == ".png" else "image/jpeg",
             "path": str(plate),
             "sha256": sha256_file(plate),
             "aspect_ratio": "9:16",
-        })
+        }
+        if reference:
+            # Imported historical images retain their real dimensions and
+            # provenance; never infer a provider task or a 9:16 format.
+            from math import gcd
+            width, height = reference["width"], reference["height"]
+            divisor = gcd(width, height)
+            artifact.update({
+                "width": width, "height": height,
+                "aspect_ratio": f"{width // divisor}:{height // divisor}",
+                "character_id": reference["character_id"],
+                "source_kind": reference["source_kind"],
+                "declared_view": view,
+                "existing_reference_intake": reference["existing_reference_intake"],
+            })
+        rows.append(artifact)
     rows.sort(key=lambda row: (order.get(row["role"], 99), row["path"]))
     return rows
 
@@ -335,6 +354,14 @@ def materialise(episode: str, submitted: dict[str, Any],
     """Write qa.status + status LOCKED into both library copies, then the registry."""
     p = QaPaths(episode)
     exp = Expectations(episode)
+    request_items = [row.get("request_item") or {} for row in submitted.get("items") or []]
+    if any("existing_reference_intake" in media or "declared_view" in media
+           for item in request_items for media in item.get("media") or []):
+        from vlm_review_protocol import validate_existing_identity_media
+        try:
+            validate_existing_identity_media(request_items, p)
+        except (ValueError, OSError) as exc:
+            return {"status": "MATERIALISATION_BLOCKED", "failures": [str(exc)]}
     review_sha = sha256_file(submitted_path)
     questionnaire = submitted.get("questionnaire") or {}
     rights_basis = rights_basis or submitted.get("rights_basis")
@@ -440,7 +467,7 @@ def materialise(episode: str, submitted: dict[str, Any],
             asset["qa"] = qa_block
             if qa_status == "PASS":
                 asset["lock"] = _lock(category, asset, item, measurement, plates)
-                asset["artifacts"] = _artifacts(plates, deliverables)
+                asset["artifacts"] = _artifacts(plates, deliverables, request_item.get("media"))
                 asset["status"] = "LOCKED"
             else:
                 asset["status"] = "QA_FAILED_NOT_LOCKED"
