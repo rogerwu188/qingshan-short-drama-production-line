@@ -6193,7 +6193,7 @@
     },
     {
       "path": "tools/pose_transition_anchor_gate.py",
-      "sha256": "92ea0354740c65af6e54c262777f6e99f73e1897b65cc1ae3ad496d68e4064b9"
+      "sha256": "968e538598e4c7f007915742b76621d1953448ef65310d03b00f8e67ab6fe5f9"
     },
     {
       "path": "tools/post_generation_qa_scope_gate.py",
@@ -9813,7 +9813,7 @@
     },
     {
       "path": "tools/tests/test_pose_transition_anchor_gate.py",
-      "sha256": "555636dfea764e24988dae054d46dee21d3fa4014aa6d39536149a16c994a9f3"
+      "sha256": "9e3eef774b049dce1178624e959598d95b32472942ca4800a7a8793e6095e008"
     },
     {
       "path": "tools/tests/test_post_generation_qa_scope_gate.py",

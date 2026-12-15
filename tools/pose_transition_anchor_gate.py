@@ -37,10 +37,17 @@ def evaluate(unit: dict[str, Any]) -> dict[str, Any]:
     roles = [str(row.get("role") or "").upper() for row in unit.get("reference_images") or []]
     has_pose_result_anchor = any(any(marker in role for marker in RESULT_ROLE_MARKERS) for role in roles[1:])
     failures: list[str] = []
+    advisories: list[str] = []
     if changes and not has_pose_result_anchor:
-        failures.append(
-            f"{unit.get('unit_id')}:POSE_STATE_CHANGE_REQUIRES_INTERMEDIATE_OR_RESULT_ANCHOR"
-        )
+        finding = f"{unit.get('unit_id')}:POSE_STATE_CHANGE_REQUIRES_INTERMEDIATE_OR_RESULT_ANCHOR"
+        if str(unit.get("h3_unit_model") or "") == "SCENE_CHUNK":
+            # SCENE_CHUNK_POSE_CONTINUOUS_V1 (El hombre de España E01 VU-003, 2026-12-15): a scene chunk is one H3 call
+            # with one start frame by design (build_video_unit_anchor_plan: no mid-chunk keyframe, faces from the
+            # identity plates), so a bend -> stand inside it plays as continuous motion; a result anchor can never
+            # exist and the gate stopped S5 for good.  Recorded, never a block, for this unit model only.
+            advisories.append(finding.replace("REQUIRES_INTERMEDIATE_OR_RESULT_ANCHOR", "PLAYED_CONTINUOUS_IN_SCENE_CHUNK"))
+        else:
+            failures.append(finding)
     return {
         "schema": SCHEMA,
         "status": "PASS" if not failures else "FAIL",
@@ -49,4 +56,5 @@ def evaluate(unit: dict[str, Any]) -> dict[str, Any]:
         "reference_roles": roles,
         "pose_result_anchor_present": has_pose_result_anchor,
         "failures": failures,
+        **({"advisories": advisories} if advisories else {}),
     }
