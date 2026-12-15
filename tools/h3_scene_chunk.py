@@ -2818,10 +2818,10 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             if seer in labels and re.search(r"\b(?:mirror|reflect\w*|glass|water)\b", seen, re.I):
                 body.append(f"Inside it is the face of <Subject {cp.subject_no(seer)}>, reflected; no other "
                             "person's face appears in it")
-            body.append("Nobody speaks; only the room is heard")
+            body.append(f"Nobody speaks; only the {cp.place_noun} is heard")
             in_shot = []
         else:
-            who = " and ".join(labels[c] for c in in_shot) or "the room"
+            who = " and ".join(labels[c] for c in in_shot) or f"the {cp.place_noun}"
             vis = {str(r.get("character_id")): str(r.get("face_visibility") or "") for r in spec.get("cast") or []}
             backs = [c for c in in_shot if vis.get(c) in ("BACK_AND_SHOULDERS_ONLY", "OVER_SHOULDER", "BACK",
                                                           "OTS_LISTENER")]
@@ -2868,7 +2868,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                               if str(r.get("character_id")) == cid and _en(r.get("where_en"))), "")
                 look = next((labels.get(str(x.get("character_id"))) for x in spec.get("cast") or []
                              if str(x.get("character_id")) == sid_of(spec) and sid_of(spec) in labels), "")
-                body.append(f"{labels[cid]} is still in the room" + (f", {where.rstrip('.')}" if where else "")
+                body.append(f"{labels[cid]} is still in the {cp.place_noun}" + (f", {where.rstrip('.')}" if where else "")
                             + ", silent and keeping still"
                             + (f"; {gaze_sentence(labels[cid], look)}" if look else f"; {labels[cid]} never looks at "
                                "the lens"))
