@@ -16,6 +16,7 @@ import json
 import sys
 import threading
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -26,6 +27,7 @@ for _path in (str(REPO), str(NALU_TOOLS)):
         sys.path.insert(0, _path)
 
 import nalu_pipeline  # noqa: E402  (runtime tools dir added above)
+import bootstrap_voice_references  # noqa: E402
 
 
 class _FakePaths:
@@ -141,6 +143,79 @@ class S4ConcurrencyTest(unittest.TestCase):
         todo = [_task(self.root, entity) for entity in ("CH-A", "CH-B")]
         outcomes = nalu_pipeline.s4_generate_all(ctx, self.p, todo)
         self.assertEqual([row["entity"] for row in outcomes], ["CH-A", "CH-B"])
+
+
+class S4VoiceIdentityWiringTest(unittest.TestCase):
+    """Offline identity binding and retry/reuse; no provider call is needed."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.wav = self.root / "reference.wav"
+        self.wav.write_bytes(b"fixture-registered-reference")
+
+    def task(self, character_id="CHAR-E99-GOLD-ARMORED-MAN"):
+        brief = {"entity_id": "e99_gold_armored_man", "name": "Fixture Speaker",
+                 "sample_text": "这是参考音，不是剧本对白。", "emotion": "neutral", "speed": 1.0}
+        if character_id is not None:
+            brief["character_id"] = character_id
+        return bootstrap_voice_references.build_task_payload(
+            brief, episode="E99", output_root=self.root,
+            voice={"voice_id": "fixture-voice", "voice_name": "Fixture Voice"})
+
+    def registry(self, entity="e99_gold_armored_man", **updates):
+        row = {"entity_id": entity, "status": "LOCKED_PRODUCTION_READY",
+               "remote_asset_id": "fixture-asset", "remote_url": "https://example.invalid/voice.wav",
+               "local_reference": str(self.wav), "local_sha256": nalu_pipeline.sha256_file(self.wav)}
+        row.update(updates)
+        return {"major_roles": [row]}
+
+    def test_payload_preserves_exact_authored_character_id(self):
+        for cid in ("CHAR-E99-GOLD-ARMORED-MAN", "CHAR-E99-APPRENTICE", "custom_identity"):
+            with self.subTest(character_id=cid):
+                self.assertEqual(self.task(cid)["character_id"], cid)
+
+    def test_missing_legacy_character_id_is_not_invented(self):
+        self.assertIsNone(self.task(None).get("character_id"))
+
+    def test_writer_receives_canonical_id_without_a_preseeded_row(self):
+        registry_path = self.root / "voice_registry.json"
+        ctx = SimpleNamespace(p=SimpleNamespace(scope={"voice_registry": registry_path}),
+                              episode="E99", paid_order=None, say=lambda *_: None)
+        with patch.object(nalu_pipeline, "ctx_language_locale", return_value="zh-CN"):
+            nalu_pipeline.write_voice_registry_row(
+                ctx, "e99_gold_armored_man", self.task(), self.wav,
+                {"asset_id": "fixture-asset", "file_url": "https://example.invalid/voice.wav", "duration": 4})
+        row = json.loads(registry_path.read_text())["major_roles"][0]
+        self.assertEqual(row["character_id"], "CHAR-E99-GOLD-ARMORED-MAN")
+
+    def test_namespaced_multiword_voice_is_removed_from_s4_todo(self):
+        already = nalu_pipeline.locked_voice_entities(self.registry(), require_public_url=True)
+        self.assertEqual(already["xuanyuan"]["remote_asset_id"], "fixture-asset")
+        todo = [task for task in [self.task()]
+                if nalu_pipeline.canonical_voice_entity(task["entity_id"]) not in already]
+        self.assertEqual(todo, [])
+
+    def test_old_aliases_and_multiword_aliases_still_resolve(self):
+        for entity, expected in (("chenji", "chenji"), ("yao_taiyi", "yao_taiyi"),
+                                 ("e99_baili_junzhu", "baili"), ("e99_apprentice", "apprentice")):
+            with self.subTest(entity=entity):
+                self.assertIn(expected, nalu_pipeline.locked_voice_entities(self.registry(entity)))
+
+    def test_pending_missing_asset_and_mismatched_bytes_do_not_get_aliases(self):
+        for updates in ({"status": "PENDING_GENERATION"}, {"remote_asset_id": None},
+                        {"local_sha256": "not-the-actual-sha"},
+                        {"local_reference": str(self.root / "absent.wav")}):
+            with self.subTest(updates=updates):
+                self.assertEqual(nalu_pipeline.locked_voice_entities(self.registry(**updates)), {})
+
+    def test_h3_requires_https_while_sd2_keeps_registered_id_path(self):
+        registry = self.registry(remote_url=None)
+        self.assertEqual(nalu_pipeline.locked_voice_entities(registry, require_public_url=True), {})
+        self.assertIn("xuanyuan", nalu_pipeline.locked_voice_entities(registry, require_public_url=False))
 
 
 if __name__ == "__main__":

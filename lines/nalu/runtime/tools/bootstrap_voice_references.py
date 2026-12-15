@@ -338,6 +338,9 @@ def build_task_payload(brief: dict[str, Any], *, episode: str, output_root: Path
     ]
     return {
         "entity_id": entity_id,
+        # Preserve the authored identity, not a reverse guess from the provider
+        # entity key. The S4 writer and non-plate lock join on this exact id.
+        "character_id": brief.get("character_id"),
         "character": brief["name"],
         "episode_scope": episode,
         "route": {

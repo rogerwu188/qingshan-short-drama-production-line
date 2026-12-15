@@ -2154,6 +2154,10 @@ def locked_voice_entities(registry: dict[str, Any], *, require_public_url: bool 
             }.get(alias, alias) for alias in list(aliases))
             for alias in aliases:
                 out.setdefault(alias, value)
+            # S4's todo filter uses this same normalization. Retain the full
+            # multiword suffix (eNN_gold_armored_man -> xuanyuan), rather than
+            # relying only on the historical final-token alias ("man").
+            out.setdefault(canonical_voice_entity(str(entity_id)), value)
     return out
 
 
