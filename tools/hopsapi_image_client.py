@@ -690,6 +690,66 @@ LANDSCAPE_16_9 = 16 / 9
 _TARGET_RATIOS = {"9:16": PORTRAIT_9_16, "16:9": LANDSCAPE_16_9}
 
 
+#: SQUARE_COVER_CROP_V1 (2026-12-15): after the router change (REQUIRED_ASPECT_RATIO_V1 / RESOLUTION_TIER_V1) a 9:16
+#: request at the 2048x2048 tier came back as true 2048x2048 square content (ROAN E01 S3 on 10.1.101.2).  A square
+#: answer to a non-square request is recorded as this finding; keyframes, start frames and location stills are then
+#: cover-cropped to the requested ratio around the detected faces (InsightFace via face_deshine), else the centre, so
+#: a square never reaches H3.  Identity / prop cards keep the square (callers pass square_cover=False).
+SQUARE_RETURNED = "IMAGE_ASPECT_SQUARE_RETURNED"
+SQUARE_TOLERANCE = 0.03
+
+
+def is_square(width: int, height: int) -> bool:
+    return width > 0 and height > 0 and abs(width / float(height) - 1.0) <= SQUARE_TOLERANCE
+
+
+def _detect_faces(image: Any) -> list[tuple[int, int, int, int]]:
+    """(x, y, w, h) face boxes from the engine's InsightFace detector (face_deshine); [] when unavailable."""
+    try:
+        try:
+            from tools import face_deshine as _fd  # noqa: PLC0415
+        except ImportError:
+            import face_deshine as _fd  # type: ignore  # noqa: PLC0415
+        detector = _fd.face_detector()
+        if detector is None:
+            return []
+        import numpy as np  # noqa: PLC0415
+        frame = np.asarray(image.convert("RGB"))[:, :, ::-1].copy()  # BGR, as cv2 / InsightFace expect
+        return [tuple(int(v) for v in box) for box in detector(frame)]
+    except Exception:  # noqa: BLE001 -- a missing detector only means a centre crop
+        return []
+
+
+def subject_cover_box(width: int, height: int, aspect: str,
+                      faces: list[tuple[int, int, int, int]] | None = None) -> tuple[tuple[int, int, int, int], str]:
+    """The largest ``aspect`` box inside width x height, centred on the union of ``faces`` (clamped to the frame),
+    else on the frame centre (portrait) / upper-biased (landscape).  Returns (box, method)."""
+    target = _TARGET_RATIOS[aspect]
+    faces = [f for f in (faces or []) if f[2] > 0 and f[3] > 0]
+    if width / float(height) > target:  # too wide: keep full height, choose the columns
+        crop_w = int(round(height * target))
+        crop_w -= crop_w % 2
+        if faces:
+            left_edge = min(f[0] for f in faces)
+            right_edge = max(f[0] + f[2] for f in faces)
+            centre = (left_edge + right_edge) / 2.0
+            method = "SUBJECT_COVER_CROP"
+        else:
+            centre, method = width / 2.0, "CENTRE_COVER_CROP"
+        left = int(round(min(max(centre - crop_w / 2.0, 0), width - crop_w)))
+        return (left, 0, left + crop_w, height), method
+    crop_h = int(round(width / target))  # too tall: keep full width, choose the rows
+    crop_h -= crop_h % 2
+    if faces:
+        top_edge = min(f[1] for f in faces)
+        bottom_edge = max(f[1] + f[3] for f in faces)
+        centre = (top_edge + bottom_edge) / 2.0
+        top = int(round(min(max(centre - crop_h / 2.0, 0), height - crop_h)))
+        return (0, top, width, top + crop_h), "SUBJECT_COVER_CROP"
+    top = (height - crop_h) // 4
+    return (0, top, width, top + crop_h), "UPPER_BIASED_COVER_CROP"
+
+
 def _aspect_crop_box(width: int, height: int, aspect: str) -> tuple[str, Any, float | None]:
     """('UNCHANGED' | 'CROP' | 'TOO_WIDE', box_and_method, side_fraction) for one frame (shared by both twins)."""
     target = _TARGET_RATIOS[aspect]
@@ -712,8 +772,12 @@ def _aspect_crop_box(width: int, height: int, aspect: str) -> tuple[str, Any, fl
     return "CROP", ((0, top, width, top + target_h), "UPPER_BIASED_CROP_TOP_BOTTOM"), None
 
 
-def normalise_to_aspect(path: Path | str, aspect: str = "9:16") -> dict[str, Any]:
+def normalise_to_aspect(path: Path | str, aspect: str = "9:16", *, square_cover: bool = False) -> dict[str, Any]:
     """Crop a landed image to a true ``aspect`` (9:16 / 16:9) in place (PNG, lossless).  Never raises.
+
+    SQUARE_COVER_CROP_V1: a square answer is recorded (``finding`` IMAGE_ASPECT_SQUARE_RETURNED); with
+    ``square_cover`` (keyframes, start frames, location stills) it is cover-cropped around the faces, else left as is
+    (identity / prop cards).
 
     Returns ``{"status": UNCHANGED | CROPPED | SKIPPED_*, "original_size", "size", "method"}``.  Portrait: a frame
     taller than 9:16 keeps its top (heads) and loses only bottom rows.  Landscape: see LANDSCAPE_16_9."""
@@ -728,7 +792,15 @@ def normalise_to_aspect(path: Path | str, aspect: str = "9:16") -> dict[str, Any
             image.load()
             width, height = image.size
             result: dict[str, Any] = {"original_size": [width, height], "target_aspect": aspect}
+            square = is_square(width, height)
+            if square:
+                result["finding"] = SQUARE_RETURNED
             verdict, plan, removed = _aspect_crop_box(width, height, aspect)
+            if square and square_cover:
+                faces = _detect_faces(image)
+                plan = subject_cover_box(width, height, aspect, faces)
+                verdict = "CROP"
+                result["faces_detected"] = len(faces)
             if verdict == "UNCHANGED":
                 return {**result, "status": "UNCHANGED", "size": [width, height]}
             if verdict == "TOO_WIDE":
@@ -746,17 +818,18 @@ def normalise_to_aspect(path: Path | str, aspect: str = "9:16") -> dict[str, Any
         return {"status": "SKIPPED_ERROR", "error": f"{type(exc).__name__}:{str(exc)[:200]}"}
 
 
-def normalise_portrait_9_16(path: Path | str) -> dict[str, Any]:
+def normalise_portrait_9_16(path: Path | str, *, square_cover: bool = False) -> dict[str, Any]:
     """Centre-crop a landed portrait image to a true 9:16 in place (PNG, lossless).  Never raises.
 
     Returns ``{"status": UNCHANGED | CROPPED | SKIPPED_*, "original_size", "size", "method"}``.  A frame taller than
     9:16 keeps its top (heads) and loses only bottom rows."""
-    return normalise_to_aspect(path, "9:16")
+    return normalise_to_aspect(path, "9:16", square_cover=square_cover)
 
 
 def aspect_bytes(data: bytes, aspect: str = "9:16") -> tuple[bytes, dict[str, Any]]:
     """Send-time twin of :func:`normalise_to_aspect` for an H3 START FRAME (@Image1) held in memory.  Returns
-    (bytes to send, note); a frame needing more than MAX_SIDE_CROP_FRACTION is sent as is and reported.  Never
+    (bytes to send, note); a frame needing more than MAX_SIDE_CROP_FRACTION is sent as is and reported, except a
+    square (SQUARE_COVER_CROP_V1: always cover-cropped around the faces -- a square never reaches H3).  Never
     raises."""
     aspect = "16:9" if str(aspect).strip().lower().replace("x", ":") == "16:9" else "9:16"
     try:
@@ -770,6 +843,11 @@ def aspect_bytes(data: bytes, aspect: str = "9:16") -> tuple[bytes, dict[str, An
             width, height = image.size
             note: dict[str, Any] = {"original_size": [width, height], "target_aspect": aspect}
             verdict, plan, removed = _aspect_crop_box(width, height, aspect)
+            if is_square(width, height):
+                faces = _detect_faces(image)
+                plan = subject_cover_box(width, height, aspect, faces)
+                verdict = "CROP"
+                note.update({"finding": SQUARE_RETURNED, "faces_detected": len(faces)})
             if verdict == "UNCHANGED":
                 return data, {**note, "status": "UNCHANGED"}
             if verdict == "TOO_WIDE":

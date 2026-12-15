@@ -1117,7 +1117,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/scene_location_still.py",
-      "sha256": "089d73cfda237d452c9a188514a3eae396fea696c68b76253707a21dea12b42d"
+      "sha256": "0e0f539fb96f949893629cc792e3e446a5e4a84362f029d2ef756c4fbbf0796b"
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_checks.py",
@@ -5725,7 +5725,7 @@
     },
     {
       "path": "tools/harvest_giggle_image_batch.py",
-      "sha256": "c56f7f34dc99572e4438aee94675504ee81c7a5d22171a3c69977d8918104cce"
+      "sha256": "85fd02c9e336bf337e968cc182f4cca02e014c063896fc327f37f734b0c5a7fe"
     },
     {
       "path": "tools/harvest_giggle_image_submit.py",
@@ -5733,7 +5733,7 @@
     },
     {
       "path": "tools/hopsapi_image_client.py",
-      "sha256": "8ac6a142782fa7cd35a6d03bcbbeb0a0f97eeeceb15323a32fdd7729b275679c"
+      "sha256": "a0e294f071f7f60726d44ac628a8105dcc54454f4f71a6b5836389e3ff04c687"
     },
     {
       "path": "tools/hopsapi_usage.py",
@@ -8657,7 +8657,7 @@
     },
     {
       "path": "tools/tests/test_final_fix_burn_escalation.py",
-      "sha256": "a50ccc853f4eb32c7e19daae2da039000db44236aa738480dc1c850b4793c0ac"
+      "sha256": "3836ad8fcdac3c949b3f3b101110995243eb1017129b447231313880630cd160"
     },
     {
       "path": "tools/tests/test_final_fix_misroute_and_sheet_leak.py",
@@ -8881,7 +8881,7 @@
     },
     {
       "path": "tools/tests/test_h3_location_identity_period_roles.py",
-      "sha256": "7ee0b2924d603e44b8eb469e11be7a5892a1fe1a0a47c1f7246ea4f7f0902c26"
+      "sha256": "082b7356f177148e603f6e33ec6351c7800c2713352725339e09b5f67253bd7f"
     },
     {
       "path": "tools/tests/test_h3_movement_exchange.py",
@@ -9237,7 +9237,7 @@
     },
     {
       "path": "tools/tests/test_landscape_image_chain.py",
-      "sha256": "45851259b0a7bfc81b159ac02082f131b9d98ae7cb206c95e556068a236acae7"
+      "sha256": "286468bd77a8dbe10bd93bba5b3c2bfefb3da83c89c3cc263a495b08a840976c"
     },
     {
       "path": "tools/tests/test_landscape_packaging.py",
@@ -9301,7 +9301,7 @@
     },
     {
       "path": "tools/tests/test_location_still_first.py",
-      "sha256": "2b8ed8d2b1b92914ae92147feb04402e09731229f41bd5f8bd7376976b351ab9"
+      "sha256": "755990616674a8c241294453b2e0671a5dd53d4342e7b2c1f104101ef7bf8e5c"
     },
     {
       "path": "tools/tests/test_location_still_set_pieces.py",

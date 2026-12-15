@@ -312,7 +312,7 @@ class CleanFrameToolTest(unittest.TestCase):
                     Path(out).write_bytes(b"clean")
                     return {"bytes": 5}
 
-                def normalise_portrait_9_16(self, out):
+                def normalise_portrait_9_16(self, out, **_kw):
                     pass
 
             out_dir = root / "out"
