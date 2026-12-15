@@ -2100,8 +2100,37 @@ try:
     from tools import location_kind as _location_kind  # noqa: E402
 except ModuleNotFoundError:  # pragma: no cover - flat tools/ on sys.path
     import location_kind as _location_kind  # type: ignore  # noqa: E402
+try:
+    from tools import wardrobe_text as _wardrobe_text  # noqa: E402  OPTIONAL_GARMENT_RESOLVED_V1 / WARDROBE_NOT_LEDGER_PROP_V1
+except ModuleNotFoundError:  # pragma: no cover - flat tools/ on sys.path
+    import wardrobe_text as _wardrobe_text  # type: ignore  # noqa: E402
 _INDOOR_CUE = _location_kind.INDOOR_CUE
 _OUTDOOR_CUE = _location_kind.OUTDOOR_CUE
+
+
+#: VEHICLE_WINDOW_HOLD_V1 (El hombre de España E01 43-74 s): the car's window view jumped between a sunset, a stone
+#: wall, an open road and an orange wall; every shot of a chunk inside a vehicle keeps one window view
+VEHICLE_WINDOW_HOLD = ("the view through the vehicle's windows stays the same soft, out-of-focus outside in the same "
+                       "light in every shot; it never changes to another place or time of day")
+
+
+def vehicle_interior(specs: list[dict[str, Any]], english: dict[str, Any] | None = None) -> bool:
+    """True when the chunk plays inside a vehicle (seats, windshield, 'inside the car') -- VEHICLE_WINDOW_HOLD_V1."""
+    return _location_kind.vehicle_interior_text(_location_text(specs, english))
+
+
+def _location_text(specs: list[dict[str, Any]], english: dict[str, Any] | None = None) -> str:
+    parts = [str(((sp.get("space") or {}) if isinstance(sp.get("space"), dict) else {}).get(key) or "")
+             for sp in specs or [] if isinstance(sp, dict) for key in ("location_en", "subspace_en")]
+    for sp in specs or []:
+        cont = sp.get("continuity") if isinstance(sp, dict) and isinstance(sp.get("continuity"), dict) else {}
+        for row in list((cont.get("people") or {}).values()) + list(sp.get("cast") or []):
+            if isinstance(row, dict) and row.get("where_en"):
+                parts.append(str(row["where_en"]))
+    v2e = (english or {}).get("director_v2") if isinstance(english, dict) else None
+    if isinstance(v2e, dict):
+        parts.append(str(v2e.get("setting") or ""))
+    return " ".join(p for p in parts if p)
 
 
 def open_location(specs: list[dict[str, Any]], english: dict[str, Any] | None = None) -> bool:
@@ -2367,7 +2396,7 @@ def short_prop_name(what: str) -> str:
     chunks = [c.strip() for c in re.split(r"[,;]|\.(?:\s|$)", what) if c.strip()]
     if not chunks:
         return ""
-    name = chunks[0]
+    name = NOUN_VERB_CUT.split(chunks[0], maxsplit=1)[0].strip() or chunks[0]  # PROP_NOUN_BEFORE_VERB_V1
     if len(name.split()) == 1 and len(chunks) > 1:
         name = f"{name}, {chunks[1]}"
     return name
@@ -2404,20 +2433,56 @@ FIGHT_MOTION_SENTENCE = ("This is a fight beat in continuous motion, never a hel
                          "body or weapon it meets is driven back or knocked aside before the cut")
 
 
-def wardrobe_without_held(text: str) -> str:
-    """The costume words without any clause about what a hand holds (the prop ledger states that)."""
+def wardrobe_without_held(text: str, prop_names: Iterable[str] = (), action_text: str = "") -> str:
+    """The costume words without any clause about what a hand holds (the prop ledger states that), without any clause
+    naming a ledger prop of the unit (``prop_names``, WARDROBE_NOT_LEDGER_PROP_V1) and with an optional / occasional
+    garment resolved to not worn unless ``action_text`` names it (OPTIONAL_GARMENT_RESOLVED_V1, tools/wardrobe_text.py)."""
     parts = [p for p in re.split(r"\s*;\s*", _en(text)) if p.strip()]
     out = []
     for part in parts:
         clauses = [c for c in re.split(r"\s*,\s*", part) if c.strip() and not WARDROBE_HELD.search(c)]
         if clauses:
             out.append(", ".join(clauses))
-    return "; ".join(out)
+    words = "; ".join(out)
+    if not words:
+        return words
+    # WARDROBE_NOT_LEDGER_PROP_V1 (El hombre de España E01 ~60-66 s, two pens at once: "a black pen in the chest
+    # pocket" in the costume while the ledger's PROP-PEN was in her hand) / OPTIONAL_GARMENT_RESOLVED_V1 (Red Chief
+    # E01 64.7-78.7 s: "a soft-brimmed fedora that he seldom wears" -> Sam's hat on / off / on / off)
+    return _wardrobe_text.clean_costume_en(words, prop_names=prop_names, action_text=action_text) or words
+
+
+def costume_prop_names(specs: list[dict[str, Any]]) -> list[str]:
+    """WARDROBE_NOT_LEDGER_PROP_V1: the unit's ledger props a costume must not restate -- every prop of the unit's
+    shots except one worn on the body at the unit's first frame (a mask on the face stays part of the look)."""
+    worn: set[str] = set()
+    first = (((specs[0].get("continuity") or {}).get("state") or {}).get("start") or {}) if specs else {}
+    for pid, st in ((first.get("props") or {}) if isinstance(first.get("props"), dict) else {}).items():
+        if WORN_PLACE.match(str((st or {}).get("place") or "")):
+            worn.add(str(pid))
+    names: list[str] = []
+    for spec in specs:
+        cont = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
+        for row in (cont.get("props") or []) + (cont.get("held") or []) + (spec.get("props") or []):
+            if not isinstance(row, dict) or str(row.get("prop_id") or "") in worn:
+                continue
+            for key in ("name_en", "what_en", "english_name", "description_en"):
+                value = _en(row.get(key))
+                if value and value not in names:
+                    names.append(value)
+    return names
+
+
+#: PROP_NOUN_BEFORE_VERB_V1 (El hombre de España E01): a prop description written as a sentence names the prop up to
+#: its verb ("hotel note has only ..." -> "hotel note"); = continuity_plan.NOUN_VERB_CUT
+NOUN_VERB_CUT = re.compile(r"\s+(?:has|have|had|is|are|was|were|bears|shows|carries|lies|sits|reads|stays|remains"
+                           r"|looks|appears|becomes|gets)\b", re.I)
 
 
 def _noun_only(name: str) -> str:
     """'paper packet containing fine white powder ...' -> 'paper packet' (the hands sentence names, never describes)."""
-    return re.split(r"\s+(?:with|containing|that|which|whose|made of|its|wound|on|in|from|kept)\b", name, maxsplit=1)[0]
+    head = re.split(r"\s+(?:with|containing|that|which|whose|made of|its|wound|on|in|from|kept)\b", name, maxsplit=1)[0]
+    return NOUN_VERB_CUT.split(head, maxsplit=1)[0].strip() or head
 
 
 def hands_sentence(starts: dict[str, dict[str, str]], people: list[str], label_of: Any,
@@ -2484,6 +2549,7 @@ def chunk_props(specs: list[dict[str, Any]], label_of: Any, *, on_screen: Iterab
     another object.  ``movers``: people who change place in the chunk -- their hand props are placed by the hand
     only, never at the opening position they leave."""
     rows: dict[str, dict[str, Any]] = {}
+    changes: dict[str, str] = {}  # PROP_LIFECYCLE_STATE_V1: the shot of the chunk that changes a prop's state
     where: dict[str, str] = {}
     present = set(on_screen) if on_screen is not None else None
     moving = set(movers or ())
@@ -2496,6 +2562,8 @@ def chunk_props(specs: list[dict[str, Any]], label_of: Any, *, on_screen: Iterab
         for row in cont.get("props") or []:
             if isinstance(row, dict) and row.get("prop_id"):
                 rows.setdefault(str(row["prop_id"]), row)
+                if row.get("state_phase") == "changing" and _en(row.get("change_en")):
+                    changes.setdefault(str(row["prop_id"]), _en(row["change_en"]))
         if present is not None:
             for row in cont.get("held") or []:
                 holder = str(((row or {}).get("start") or {}).get("holder") or "") if isinstance(row, dict) else ""
@@ -2520,7 +2588,9 @@ def chunk_props(specs: list[dict[str, Any]], label_of: Any, *, on_screen: Iterab
         else:
             pos = _en(start.get("place_en")).rstrip(".")
             pos = pos[:1].lower() + pos[1:] if pos else ""
-        parts.append(f"the {what[:1].lower() + what[1:].rstrip('.')}" + (f" -- {pos}" if pos else ""))
+        change = changes.get(pid, "") if row.get("state_phase") in ("before", "changing") else ""
+        parts.append(f"the {what[:1].lower() + what[1:].rstrip('.')}" + (f" -- {pos}" if pos else "")
+                     + (f" (only later in this part, {change.rstrip('.')})" if change else ""))
     return ("Props: " + "; ".join(parts)) if parts else "", starts
 
 
@@ -2764,10 +2834,13 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     missing_faces = [c for c in subjects_order if c not in face_picture]
     if missing_faces:
         raise ValueError(f"{uid}:H3_SCENE_CHUNK_FACE_PICTURE_MISSING:{','.join(missing_faces)}")
+    costume_props = costume_prop_names(specs)  # WARDROBE_NOT_LEDGER_PROP_V1
+    costume_action = json.dumps(english.get("beats") or [], ensure_ascii=False)  # OPTIONAL_GARMENT_RESOLVED_V1
     for cid in subjects_order:
         row = wardrobe.get(cid) or wardrobe.get(labels[cid]) or {}
         cp.subjects.append({"cid": cid, "label": labels[cid], "picture": face_picture[cid],
-                            "wardrobe": wardrobe_without_held(row.get("wardrobe") if isinstance(row, dict) else ""),
+                            "wardrobe": wardrobe_without_held(row.get("wardrobe") if isinstance(row, dict) else "",
+                                                              costume_props, costume_action),
                             "original": _likeness_risk(labels[cid], zh_names.get(cid, ""))})
     cp.plates = plates
     for cid, index in creature_picture.items():  # CREATURE_PLATE_V1: the carded creature, drawn from its card
@@ -2794,6 +2867,19 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     # the frame itself shows, and a checker naming people mixes them up (lab C tail: the old man read as Chenqi)
     adapt = [_en(x) for x in block.get("start_frame_notes_en") or [] if _en(x)
              and not any(re.search(rf"\b{re.escape(label)}\b", _en(x), re.I) for label in labels.values())]
+    # START_NOTE_PLANNED_PROP_STATE_V1 (El hombre de España E01 VU-005: the tail check measured "the note has multiple
+    # lines of handwriting written on it" on a take that had drawn the note too early, and the next chunk was told it
+    # as fact -- before she wrote): a measured fact about a prop whose planned state has not changed yet is dropped;
+    # the prop is said to be unchanged instead
+    unchanged = {pid: _noun_only(prop_names.get(pid) or "") for row in ((specs[0].get("continuity") or {})
+                                                                         .get("props") or [])
+                 if isinstance(row, dict) and row.get("state_phase") in ("before", "changing")
+                 for pid in [str(row.get("prop_id") or "")] if pid and prop_names.get(pid)}
+    if unchanged and adapt:
+        heads = {pid: noun.split()[-1].lower() for pid, noun in unchanged.items() if noun.split()}
+        hit = {pid for pid, head in heads.items() for x in adapt if re.search(rf"\b{re.escape(head)}s?\b", x, re.I)}
+        adapt = [x for x in adapt if not any(re.search(rf"\b{re.escape(heads[pid])}s?\b", x, re.I) for pid in hit)]
+        adapt += [f"the {unchanged[pid]} has not changed yet: it is exactly as the Props sentence describes" for pid in hit]
     if adapt:  # the real last frame of the previous chunk: its own people, plus the set / prop facts measured on it
         cp.start_note = "the last frame of the previous part of this scene, exactly as it is; " + "; ".join(adapt)
     else:
@@ -2864,6 +2950,12 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     if background:
         cp.holds.append(background_sentence(_labels(unit, plan, background).values()))
     cp.holds.append(OPEN_NO_NEW_OBJECTS if cp.place_noun == "place" else NO_NEW_OBJECTS)
+    if vehicle_interior(specs, english):  # VEHICLE_WINDOW_HOLD_V1
+        cp.holds.append(VEHICLE_WINDOW_HOLD)
+    # CARRIED_BODY_MARKS_V1 (Red Chief E01 64.5 s: the eye a brick hit was clean in the next shot): an injury dealt
+    # earlier stays on that person in every shot of this chunk
+    for mark in dict.fromkeys(_en(m) for m in ((specs[0].get("continuity") or {}).get("marks_en") or []) if _en(m)):
+        cp.holds.append(mark.rstrip(".") + " (from earlier; it stays)")
     cp.notes.extend(_redo_sentences(unit))
     # shots
     previous_where: dict[str, str] = {}

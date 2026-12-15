@@ -1,0 +1,123 @@
+episode: E01
+title: 砸错的车
+project_id: NALU-ESPANA
+dialogue_language: es
+protagonist_ids: [CHAR-HANSEONGSIL, CHAR-CHOIMINSU]
+cast:
+  - id: CHAR-HANSEONGSIL
+    name: Seongsil
+    full_name: Han Seongsil
+    short_names: [Seongsil]
+    english_name: Han Seongsil
+    gender: 女
+    age: 19
+    appearance: 短圆脸、下颌窄、单眼皮杏眼、眉毛浓而平、鼻梁不高、嘴唇偏厚，手臂和腿上有练出来的细肌肉，短发齐耳、发尾微翘
+    wardrobe: 酒红色短连衣裙，胸口到裙摆一片干掉的红酒渍，赤脚，脚背有酒渍与磨红
+    voice: Seongsil
+  - id: CHAR-CHOIMINSU
+    name: Minsu
+    full_name: Choi Minsu
+    short_names: [Minsu]
+    english_name: Choi Minsu
+    gender: 男
+    age: 30
+    appearance: 长脸、宽额、浓眉、内双的狭长眼、鼻梁高而挺、薄唇，短胡茬与下巴短须，皮肤晒成深蜜褐色，肩背宽
+    wardrobe: 浅米色亚麻衬衫（下摆散着）、深灰西裤、深棕色皮鞋，胸前口袋插一支黑笔
+    voice: Minsu
+props:
+  - id: PROP-ROCK
+    name: 圆石
+    aliases: [石头]
+    owner: CHAR-HANSEONGSIL
+    hand: 双手
+    description: 一块灰白圆石，体积约两只手掌并拢大小，边缘带着湿土；全场只有这一块石头
+  - id: PROP-NOTE
+    name: 便签
+    aliases: [便条]
+    owner: CHAR-CHOIMINSU
+    hand: 左手
+    description: 一张米白色酒店便签，只有蓝色 HOTEL 1898 印刷抬头；起初无手写内容，Seongsil落笔后才出现假名 Lee Tae-ri、Hotel 1898 和房号315
+  - id: PROP-PEN
+    name: 笔
+    owner: CHAR-CHOIMINSU
+    hand: 右手
+    description: 黑色细杆圆珠笔，金属笔夹
+locations:
+  - id: LOC-LASRAMBLAS-CAR
+    name: 兰布拉大道车旁
+    time: 日
+    weather: 晴
+    light: 梧桐叶缝里漏下来的午后硬光
+    set_pieces: [酒红色老爷车, 石阶, 路边画坛, 碎石路面]
+    ambience: 游客脚步与远处手风琴声，碎石被踩动的细响，港口的海鸥叫
+    axis: 车头朝海、车尾朝石阶，车左侧是碎石路面，右侧是石阶与人流
+    description: 兰布拉大道旧城段的碎石停车位旁，一辆酒红色 1960 年代双门老爷车停在石阶下，左侧是缺了一角的画坛，远处港口停着一排白游艇
+    description_en: beside a cobbled parking spot on Las Ramblas, a wine-red 1960s two-door classic car parked below a stone step, a chipped flower bed on its left, white yachts moored far off in the port
+  - id: LOC-MINSU-CAR
+    name: 民洙的车内
+    time: 黄昏
+    weather: 晴
+    light: 车窗外橙色斜光扫过挡风玻璃与镀铬仪表盘
+    set_pieces: [裂纹皮革座椅, 镀铬仪表盘, 中控台, 后视镜]
+    ambience: 老式发动机的低鸣，轮胎压过碎石与石板的声响，窗外街道的断续人声
+    axis: 驾驶座在左、副驾在右，挡风玻璃朝向旧城街墙，中控台在两人之间
+    description: 酒红色 1960 年代双门老爷车的内景前座：米色真皮长条座椅并排两座，驾驶座在左、副驾在右，皮质开裂，镀铬仪表盘与木质方向盘，副驾脚垫是深棕色毛毡
+    description_en: interior front bench of a wine-red 1960s two-door classic car, cracked cream leather bench seating two side by side, driver on the left, passenger on the right, a chrome dashboard and a wood-rimmed steering wheel, a dark brown felt mat in the passenger footwell
+  - id: LOC-HOTEL1898
+    name: 1898 酒店门前
+    time: 夜
+    weather: 晴
+    light: 门口暖黄吊灯，街灯是橙色钠灯
+    set_pieces: [铜制大门, 两级湿石阶, 黄铜门柱, 街对面餐馆灯箱]
+    ambience: 街上远处的车声与杯子碰撞声，门内传来的低音提琴录音，夜风里的海腥味
+    axis: 石阶朝街，车停在台阶右侧的路边，门在台阶上方正中
+    description: 旧城窄街尽头一家老酒店的门前，铜制大门与两级被夜露打湿的石阶，门侧立着黄铜门柱，街对面餐馆的灯箱还亮着
+    description_en: the entrance of an old hotel at the end of a narrow old-town street, copper doors above two damp stone steps, a brass bell post at the side, a restaurant light box still lit across the street
+ledger:
+  - id: L-ROCK
+    kind: SETUP
+    thread: 圆石
+    prop: 圆石
+    scene_id: E01-S01
+    anchor: 圆石脱手砸在引擎盖上
+  - id: L-ROCK-PAY
+    kind: PAYOFF
+    thread: 圆石
+    scene_id: E01-S01
+    anchor: 把圆石放进Minsu摊开的掌心
+    pays_off: L-ROCK
+  - id: L-FAKENAME
+    kind: SETUP
+    thread: 假名李泰梨
+    scene_id: E01-S02
+    anchor: Lee Tae-ri
+  - id: L-NOTE
+    kind: PAYOFF
+    thread: 便签上的假名
+    prop: 便签
+    scene_id: E01-S03
+    anchor: 把便签对折两次，塞进衬衫口袋
+    pays_off: L-FAKENAME
+  - id: L-DEBT
+    kind: SETUP
+    thread: 三千万韩元维修费
+    scene_id: E01-S01
+    anchor: Treinta millones
+  - id: L-BARE
+    kind: SETUP
+    thread: 她赤脚站在老酒店门口
+    scene_id: E01-S03
+    anchor: 站在石阶上没有动
+  - id: L-HOOK
+    kind: HOOK
+    thread: 他只有一张写着假名的便签
+    scene_id: E01-S03
+    anchor: 车灯扫过湿石阶
+    to_episode: E02
+source:
+  work: "El hombre de España"
+  author: "原作者（韩文授权原著 Man From Spain）"
+  source_file: /home/storyclaw/nalu_runtime/sources/El hombre de España/as_delivered/ch0001.md
+  chapters: [1]
+  files:
+    - {chapter: 1, path: /home/storyclaw/nalu_runtime/sources/El hombre de España/as_delivered/ch0001.md}

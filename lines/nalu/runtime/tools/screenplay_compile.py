@@ -3202,10 +3202,11 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             directing.append("")
         narrative.append("")
         # CONTINUITY_V1: blocking state, cut-on-action entry / exit, props, entrances, master, bridge
-        cont = _cont.apply_scene(scene, continuity_pairs, _cont.Ctx(
+        cont_ctx = _cont.Ctx(
             resolve=_resolve, name=cast.name, en_name=lambda cid: _en_name(cast, cid),
-            translate=lambda field, zh, where: tr.get(field, zh, where, ""), prop_rows=prop_rows, carry=prop_carry),
-            scene_index=scene_index)
+            translate=lambda field, zh, where: tr.get(field, zh, where, ""), prop_rows=prop_rows, carry=prop_carry)
+        cont_ctx.alias_of = lambda cid: [label for label, owner in cast.labels if owner == cid]  # CARRIED_BODY_MARKS_V1
+        cont = _cont.apply_scene(scene, continuity_pairs, cont_ctx, scene_index=scene_index)
         continuity_warnings.extend(cont["warnings"])
         continuity_codes.extend(c for c in cont["codes"] if c not in continuity_codes)
         continuity_stats.append({"scene": scene["num"], **cont["stats"]})

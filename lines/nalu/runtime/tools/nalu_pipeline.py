@@ -9815,6 +9815,27 @@ def unit_declares_text_prop(ctx: Any, uid: str) -> bool:
     return False
 
 
+def unit_prop_writing(ctx: Any, uid: str) -> str:
+    """PROP_TEXT_NOT_CAPTION_DRIFT_V1 (El hombre de España E01 VU-003, 2026-12-15): the English name of the unit's prop
+    meant to carry writing (a reference card used in / named by its shots whose description says written / printed /
+    handwriting / letterhead / words / names), '' when none -- its burn redo sentence is then caption-only.  Never
+    raises."""
+    try:
+        import final_fix_round as _ffr  # noqa: PLC0415
+        shots = s6_unit_shots(ctx, uid)
+        if not shots:
+            return ""
+        ids = {str(s.get("shot_id")) for s in shots}
+        text = " ".join(str(s.get(k) or "") for s in shots for k in (
+            "frame_content", "blocking", "entry_state", "completion_state", "first_frame_motion_state"))
+        cards = ((read_json(ctx.p.contract, {}) or {}).get("props") or {}).get("reference_cards") or []
+        used = [c for c in cards if isinstance(c, dict) and (ids & {str(x) for x in c.get("used_in_shot_ids") or []}
+                                                             or (c.get("name") and str(c["name"]) in text))]
+        return _ffr.prop_writing_name(used)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def final_fix_burn_evidence(ctx: Any, uids: Iterable[str]) -> dict[str, dict[str, Any]]:
     """uid -> {hits, declared_prop, source} for the release decision's rule B (final_fix_round.hits_text_class): the
     detection hits of the unit's KEPT take -- the final-fix redo record's, else the S6 wave state's -- only while that
@@ -10170,7 +10191,8 @@ def s6_final_fix_burn_check(ctx: Ctx, uid: str, clip: Path, clip_sha: str) -> di
         takes[-1]["path"] = str(park / clip.name)
         rows, chars = _final_fix_wardrobe(ctx, uid) if "COSTUME_IDENTITY" in (rec.get("kinds") or []) else ([], [])
         sentence = _ffr.redo_sentence(rec.get("kinds") or [rec.get("kind")], wardrobe_rows=rows,
-                                      character_ids=chars, burn_retry=n)
+                                      character_ids=chars, burn_retry=n,
+                                      prop_writing=unit_prop_writing(ctx, uid))  # PROP_TEXT_NOT_CAPTION_DRIFT_V1
         retries.append({"retry": n, "failed_clip_sha256": clip_sha, "burned_frames": det.get("burned_frames"),
                         "parked_clip": str(park / clip.name), "cost": decision.get("cost"),
                         "budget_left_before": budget_left, "previous_sentence": rec.get("sentence"),
@@ -16355,7 +16377,9 @@ def final_fix_park_units(ctx: Any, selected: list[dict[str, Any]]) -> list[dict[
         if not clip.is_file():
             continue
         rows, chars = _final_fix_wardrobe(ctx, uid) if "COSTUME_IDENTITY" in row["kinds"] else ([], [])
-        sentence = _ffr.redo_sentence(row["kinds"], wardrobe_rows=rows, character_ids=chars)
+        sentence = _ffr.redo_sentence(row["kinds"], wardrobe_rows=rows, character_ids=chars,
+                                      prop_writing=unit_prop_writing(ctx, uid)
+                                      if "BURNED_TEXT" in row["kinds"] else "")  # PROP_TEXT_NOT_CAPTION_DRIFT_V1
         park.mkdir(parents=True, exist_ok=True)
         clip_sha = sha256_file(clip)
         os.replace(clip, park / clip.name)

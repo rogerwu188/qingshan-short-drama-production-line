@@ -26,6 +26,7 @@ model's caption itself moves: paid redo).  Both are triggers of the round.  Pure
 from __future__ import annotations
 
 import difflib
+import re
 import statistics
 from pathlib import Path
 from typing import Any, Iterable
@@ -179,12 +180,84 @@ def _same(a: str, b: str) -> bool:
     return difflib.SequenceMatcher(None, a, b).ratio() >= DRIFT_SAME_TEXT
 
 
+#: PROP_TEXT_NOT_CAPTION_DRIFT_V1 (El hombre de España E01 VU-003 42-43 s, 2026-12-15: the handwriting 「Ri315」 on a
+#: held hotel note drifted 22 px with the hand and was held as SUBTITLE_DRIFT -> BURN_UNRESOLVED): a drift run is a
+#: prop's writing, not a caption, when its text is the written text of a ledger prop (and no piece of our lines) or
+#: its centre lies outside our subtitle band (owner 2026-11-30: prop text releases).  Flagged ``prop_text``.
+PROP_TEXT_LEDGER = "LEDGER_PROP_TEXT"
+PROP_TEXT_OUTSIDE_BAND = "OUTSIDE_SUBTITLE_BAND"
+_SEGMENT = re.compile(r"[a-z]+|\d+|[\u4e00-\u9fff]+")
+
+
+#: a prop description that says the prop carries writing (a note's handwriting, a printed letterhead, names, words)
+PROP_WRITING_WORDS = re.compile(
+    r"手写|写着|写有|写下|写上|落笔|字迹|笔迹|印刷|印着|印有|抬头|签名|署名|名字|姓名|号码|房号|字样|文字|题字|刻字|"
+    r"\b(?:written|writes?|writing|handwrit\w*|printed|print|letterhead|lettering|inscri\w*|signature|signed|"
+    r"words?|names?|numbers?|reads?|says)\b", re.I)
+
+
+def ledger_prop_texts(contract: Any) -> list[str]:
+    """PROP_TEXT_NOT_CAPTION_DRIFT_V1: the descriptions of the contract's ledger props that carry writing (reference
+    cards and the shots' own prop rows): the text a drifting read is compared with.  [] when none.  Pure."""
+    contract = contract if isinstance(contract, dict) else {}
+    rows: list[dict[str, Any]] = []
+    props = contract.get("props")
+    if isinstance(props, dict):
+        rows += [c for c in props.get("reference_cards") or [] if isinstance(c, dict)]
+    elif isinstance(props, list):
+        rows += [c for c in props if isinstance(c, dict)]
+    for shot in contract.get("shots") or []:
+        spec = shot.get("prompt_spec") if isinstance(shot, dict) and isinstance(shot.get("prompt_spec"), dict) else {}
+        cont = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
+        rows += [r for r in (spec.get("props") or []) + (cont.get("props") or []) if isinstance(r, dict)]
+    out: list[str] = []
+    for row in rows:
+        text = " ".join(str(row.get(k) or "") for k in ("description", "description_en", "what_en", "note",
+                                                         "written_text", "text"))
+        if text.strip() and PROP_WRITING_WORDS.search(text) and text not in out:
+            out.append(text)
+    return out
+
+
+def _flat(text: Any) -> str:
+    return re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", str(text or "").lower())
+
+
+def _segments(text: Any) -> list[str]:
+    return _SEGMENT.findall(str(text or "").lower())
+
+
+def _inside(text: Any, haystack: str) -> bool:
+    """Every letter / digit / CJK segment of ``text`` (>= 3 characters in all) is found in ``haystack`` (flattened)."""
+    segs = [s for s in _segments(text) if len(s) >= 2 or s.isdigit()]
+    return bool(segs) and sum(len(s) for s in segs) >= 3 and all(s in haystack for s in segs)
+
+
+def prop_text_reason(text: Any, yc: float | None, *, prop_texts: Iterable[Any] = (), line_text: str = "",
+                     caption_band: tuple[float, float] | None = None) -> str:
+    """PROP_TEXT_NOT_CAPTION_DRIFT_V1: LEDGER_PROP_TEXT / OUTSIDE_SUBTITLE_BAND when a drifting read is a prop's
+    writing, else ''.  A read that is a piece of our own lines is always a caption.  Pure."""
+    lines = _flat(line_text)
+    if lines and _inside(text, lines):
+        return ""
+    for prop in prop_texts or ():
+        if _inside(text, _flat(prop)):
+            return PROP_TEXT_LEDGER
+    if caption_band and yc is not None and not (caption_band[0] <= yc <= caption_band[1]):
+        return PROP_TEXT_OUTSIDE_BAND
+    return ""
+
+
 def drift_runs(reads: Iterable[tuple[float, str, float, float, float, float]], *, width: int = 720,
-               height: int = 1280, min_frac: float = DRIFT_MIN_FRAC) -> list[dict[str, Any]]:
+               height: int = 1280, min_frac: float = DRIFT_MIN_FRAC, prop_texts: Iterable[Any] = (),
+               line_text: str = "", caption_band: tuple[float, float] | None = None) -> list[dict[str, Any]]:
     """OCR reads (t, text, x0, y0, x1, y1; geometry as frame fractions) in the caption band -> runs of the same line
     whose box centre moves more than ``min_frac`` of the frame width: [{start, end, text, reads, drift_px, dx_px,
     dy_px}].  A read whose box width is off the run's median by more than DRIFT_WIDTH_TOL (a partial read) is left
-    out of the spread.  Pure."""
+    out of the spread.  A run that is a prop's writing (:func:`prop_text_reason` with ``prop_texts`` -- the ledger
+    props' written text --, ``line_text`` -- our lines -- and ``caption_band`` -- our caption rows' centre-y range)
+    carries ``prop_text`` (PROP_TEXT_NOT_CAPTION_DRIFT_V1).  Pure."""
+    prop_texts = [str(p) for p in prop_texts or () if str(p or "").strip()]
     runs: list[dict[str, Any]] = []
     for t, text, x0, y0, x1, y1 in sorted(reads, key=lambda r: r[0]):
         yc = (y0 + y1) / 2
@@ -216,9 +289,11 @@ def drift_runs(reads: Iterable[tuple[float, str, float, float, float, float]], *
         spread = max(dx_px, dy_px)
         if spread < min_frac * width:
             continue
+        prop = prop_text_reason(run["text"], statistics.median(r[2] for r in rows_), prop_texts=prop_texts,
+                                line_text=line_text, caption_band=caption_band)
         out.append({"start": round(rows_[0][0], 2), "end": round(rows_[-1][0] + 0.25, 2), "text": run["text"][:24],
                     "reads": len(rows_), "drift_px": round(spread, 1), "dx_px": round(dx_px, 1),
-                    "dy_px": round(dy_px, 1)})
+                    "dy_px": round(dy_px, 1), **({"prop_text": prop} if prop else {})})
     return out
 
 
@@ -259,5 +334,6 @@ def rows(detail: dict[str, Any] | None, drift: list[dict[str, Any]] | None) -> l
         uid = _unit_at(detail.get("segments") or [], window)
         out.append({"kind": "SUBTITLE_DRIFT", "window": window, "text": run.get("text"),
                     "drift_px": run.get("drift_px"), **({"unit_id": uid} if uid else {}),
+                    **({"prop_text": run["prop_text"]} if run.get("prop_text") else {}),  # PROP_TEXT_NOT_CAPTION_DRIFT_V1
                     "derived": bool(uid and uid in derived) if detail.get("segments") else None})
     return out

@@ -1057,6 +1057,21 @@ def _set_grammar(contract: dict[str, Any], shot: dict[str, Any], scale: str, kin
             if isinstance(plan.get(key), str):
                 plan[key] = _OTS_CLAUSE.sub("", plan[key])
         shot["camera"] = re.sub(r"，过肩[^，；]*", "", _clean(shot.get("camera")))
+    elif kind == "TWO" and others:
+        # DIRECTOR_TWO_SHOT_OTS_CLEANUP (US cartoon "Ransom of Red Chief" E01 2026-12-15, VU-009 35.8 s / VU-017
+        # 71.5 s: the same person twice in frame): a plain TWO decision (front/back two-shot, contract note
+        # SHOT_GRAMMAR:E01-S01-09:CLOSE_UP/OTS->MEDIUM_CLOSE_UP/TWO) kept the writer's over-the-shoulder residue --
+        # camera "…，过肩Bill Driscoll", the listener BACK_AND_SHOULDERS_ONLY and start_framing "X的后脑与肩在前景
+        # 虚化" -- so the model drew the listener once from behind and once facing.  Every TWO decision clears it
+        # the way _set_two_shot does: the listener keeps a face (profile), no over-the-shoulder clause.
+        for key in ("start_framing", "end_framing"):
+            if isinstance(plan.get(key), str):
+                plan[key] = _OTS_CLAUSE.sub("", plan[key])
+        shot["camera"] = re.sub(r"，过肩[^，；]*", "", _clean(shot.get("camera")))
+        for cid in others:
+            row = _cast_row(shot, cid)
+            if row is not None and _clean(row.get("face_visibility")).upper() in _REMOVABLE_LISTENER:
+                row["face_visibility"] = TWO_SHOT_LISTENER
     elif kind == "OTS":
         lid = others[0] if others else listener_id(shot)
         row = _cast_row(shot, lid) if lid else None

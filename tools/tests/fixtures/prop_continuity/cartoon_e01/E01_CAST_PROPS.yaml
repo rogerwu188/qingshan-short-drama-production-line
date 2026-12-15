@@ -1,0 +1,224 @@
+# E01 cast / props / locations (light YAML, SCREENPLAY_V1)
+episode: E01
+title: 缺两千块
+project_id: NALU-REDCHIEF
+dialogue_language: en
+protagonist_ids: [CHAR-SAM, CHAR-BILL]
+cast:
+  - id: CHAR-SAM
+    name: Sam
+    short_names: [Sam, 萨姆]
+    english_name: Sam
+    gender: 男
+    age: 34
+    appearance: 窄长脸、尖下巴、高颧骨、鼻梁细长、薄唇、鬓角短，眼窝略陷，身形偏瘦，习惯把下巴往前送
+    wardrobe: 灰褐色旧西装外套，袖口磨亮，深色吊带裤，白衬衫领口发黄，软边礼帽不常戴
+    voice: Sam
+  - id: CHAR-BILL
+    name: Bill Driscoll
+    short_names: [Bill, 比尔]
+    english_name: Bill Driscoll
+    gender: 男
+    age: 43
+    appearance: 方脸、宽下颌、浓眉、鼻子宽、下巴一圈短须，肩背厚实，脖子粗，笑起来眼睛挤成缝
+    wardrobe: 深蓝工装外套撑得发紧，灰呢礼帽，深色长裤，皮靴磨白
+    voice: Bill Driscoll
+  - id: CHAR-JOHNNY
+    name: Johnny Dorset
+    short_names: [Johnny, 约翰尼]
+    english_name: Johnny Dorset
+    gender: 男
+    age: 32
+    appearance: 圆脸、宽额、雀斑密布、浅色眼睛、下颌略软，身高偏高而肩窄，头发砖红色乱翘
+    wardrobe: 番茄红浴袍，腰间系带，赤脚，砖红色羽毛帽插两根野鸡毛
+    voice: Johnny Dorset
+  - id: CHAR-PARTNER
+    name: The Partner
+    short_names: [Partner, 合伙人]
+    english_name: The Partner
+    gender: 男
+    age: 50
+    appearance: 只在台面光里露出一只右手与磨白的袖口，手背有旧疤，指节粗大，脸始终在暗处
+    wardrobe: 深色毛料外套，袖口磨白
+    voice: The Partner
+props:
+  - id: PROP-LEDGER
+    name: 账本
+    aliases: [账本]
+    owner: CHAR-SAM
+    hand: 右手
+    description: 卷边黑皮账本，内页有红笔圈过的「缺两千」
+  - id: PROP-CASH
+    name: 钞票
+    aliases: [钱, 六百美元]
+    owner: CHAR-SAM
+    hand: 吧台
+    description: 六百美元，十元一张扇开在台面上
+  - id: PROP-DEADLINE
+    name: 限期纸条
+    aliases: [纸条]
+    owner: CHAR-PARTNER
+    hand: 吧台
+    description: 从账单上撕下的一角，铅笔写着「三日内补两千」
+  - id: PROP-DONUTBOX
+    name: 甜甜圈盒
+    aliases: [盒子]
+    owner: CHAR-BILL
+    hand: 左手
+    description: 白色纸盒，盒盖压出油印
+  - id: PROP-BRICK
+    name: 半块砖
+    aliases: [砖]
+    owner: CHAR-JOHNNY
+    hand: 右手
+    description: 红泥砖断成一半，断口带粉
+  - id: PROP-FEATHERHAT
+    name: 羽毛帽
+    aliases: [约翰尼的羽毛帽]
+    owner: CHAR-JOHNNY
+    hand: 头
+    description: 砖红色羽毛帽，帽檐插两根野鸡毛
+  - id: PROP-FEDORA
+    name: 礼帽
+    aliases: [帽子]
+    owner: CHAR-BILL
+    hand: 右手
+    description: 磨白的灰呢礼帽，帽檐被捏出折痕
+  - id: PROP-WATCH
+    name: 怀表
+    aliases: [表链]
+    owner: CHAR-BILL
+    hand: 背心口袋
+    description: 黄铜怀表，表链挂在背心扣上
+  - id: PROP-LANTERN
+    name: 提灯
+    aliases: [灯]
+    owner: CHAR-SAM
+    hand: 右手
+    description: 铁皮提灯，玻璃罩熏黑了一半
+  - id: PROP-STICK
+    name: 木棍
+    aliases: [棍子]
+    owner: CHAR-JOHNNY
+    hand: 右手
+    description: 一根带树皮的粗木棍
+  - id: PROP-SEDAN
+    name: 轿车
+    aliases: [车]
+    owner: CHAR-SAM
+    hand: 土路
+    description: 满是泥点的深绿四门轿车，五座（前排两个独立座、后排一整条长椅），后门有一扇要用手扶着才关得上
+locations:
+  - id: LOC-SUMMIT-SALOON
+    name: Summit saloon
+    time: 夜
+    weather: 雨刚停
+    light: 吧台上方一盏无罩吊灯泡，其余地方全在暗处
+    set_pieces: [吧台, 高凳, 烟灰缸, 窗玻璃]
+    ambience: 空酒馆的木地板回声，窗外雨滴从檐口落下，冰柜低鸣
+    axis: 吧台—街窗一线，萨姆在中，比尔在右后方
+    description: Summit 镇上唯一的酒馆内部，长木吧台，台面被烟头烫出许多黑点，后方一排没标签的酒瓶，右侧一扇临街的窗对着一盏街灯
+    description_en: the interior of Summit's only saloon, a long scarred wooden bar, a row of unlabelled bottles behind it, one street-facing window on the right under a single street lamp
+    ambient_life:
+      grade: B
+      motion_trend: 灯泡轻轻摇，窗上残留的雨水往下淌
+      first_frame_state: 首帧灯泡正把光压在吧台的钞票和账本上
+      reaction_progression: 有人靠在台面上时，灯泡的光被肩膀切掉一块
+  - id: LOC-DORSET-LANE
+    name: The dirt lane outside the Dorset fence
+    time: 黄昏
+    weather: 晴，浮尘
+    light: 低角度夕照穿过篱笆板缝，车窗反光
+    set_pieces: [白色篱笆, 木门, 草丛里的地精, 停着的轿车]
+    ambience: 远处狗叫，蝉声，草叶摩擦，篱笆门吱呀
+    axis: 篱笆门—土路—车头一线，院在左，车在右
+    description: 镇长家白色木板房外的土路（室外，土路这一侧，不是车内）。路边停着萨姆那辆满是泥点的深绿五座四门轿车：前排两个独立座、后排一整条长椅；车头朝镇里，驾驶座车窗这一侧对着土路，从这个方向看得到驾驶座上的比尔和后座车门。篱笆白漆剥落、木门半掩，院内是一片草地和倒着的尖帽地精，没有别的车。
+    description_en: the outdoor dirt lane on the street side of the mayor's white clapboard house, not the car interior. Sam's mud-spattered dark green five-seat four-door sedan is parked at the curb—two separate front seats and one rear bench, nose pointing toward town, driver's window facing the lane, so the driver's seat and the rear door are the sides we see. A peeling white picket fence with a half-open gate, a grass yard with a tipped-over garden gnome, no other vehicle.
+    ambient_life:
+      grade: B
+      motion_trend: 浮尘在夕照里慢慢飘，草丛被风压出波纹
+      first_frame_state: 首帧夕照正好斜穿过篱笆板缝
+      reaction_progression: 有人跨过木门时草叶被踩倒又弹回
+  - id: LOC-HILL-PATH
+    name: The hill path above the cave
+    time: 夜
+    weather: 晴，夜风
+    light: 洞口火光是唯一光源，坡下一点提灯的黄光
+    set_pieces: [洞口岩壁, 火堆, 碎石坡, 干草]
+    ambience: 夜风穿过干草，火烧木头的噼啪声，远处虫鸣
+    axis: 坡下小路—洞口一线，火光在上，提灯在下
+    description: 镇外两英里的林坡，碎石与干草的上坡小路，坡顶一个干洞洞口，洞前一堆火烧得正旺，火光把岩壁照成橘红
+    description_en: a gravel and dry-grass path climbing a wooded hill two miles outside town, ending at the mouth of a dry cave with a fire burning in front of it, firelight washing the rock orange
+    ambient_life:
+      grade: B
+      motion_trend: 火苗被风压偏又立起来，烟往坡下走
+      first_frame_state: 首帧火光已在岩壁上跳动
+      reaction_progression: 有人上坡时干草被踩出响声，火光在他脸上扫过
+ledger:
+  - id: L-CLOCK
+    kind: SETUP
+    thread: 三日内补两千，否则六百本金作废
+    prop: 限期纸条
+    scene_id: E01-S01
+    anchor: 纸条推过台面
+  - id: L-LEDGER
+    kind: SETUP
+    thread: 账本上红笔圈过的「缺两千」
+    prop: 账本
+    scene_id: E01-S01
+    anchor: 手指在数字上敲
+  - id: L-BOX
+    kind: SETUP
+    thread: 一盒甜甜圈，本集没送出去
+    prop: 甜甜圈盒
+    scene_id: E01-S02
+    anchor: 盒子举在车窗外
+  - id: L-BRICK
+    kind: SETUP
+    thread: 半块砖
+    prop: 半块砖
+    scene_id: E01-S02
+    anchor: 砖从篱笆缝里飞出来
+  - id: L-EYE
+    kind: PAYOFF
+    thread: 比尔左眼带伤，之后每集都在
+    scene_id: E01-S02
+    anchor: 捂着眼说要多加五百
+    pays_off: L-BRICK
+  - id: L-WATCH
+    kind: SETUP
+    thread: 比尔的怀表（后续抵押物）
+    prop: 怀表
+    scene_id: E01-S02
+    anchor: 比尔从车窗探出身子时怀表链子晃出来
+  - id: L-LANTERN
+    kind: SETUP
+    thread: 萨姆手里的提灯，夜里上坡唯一的光
+    prop: 提灯
+    scene_id: E01-S03
+    anchor: 提灯垂在腿侧
+  - id: L-STICK
+    kind: SETUP
+    thread: 洞口举到肩上的粗木棍
+    prop: 木棍
+    scene_id: E01-S03
+    anchor: 木棍举到肩头
+  - id: L-FIRE
+    kind: HOOK
+    thread: 洞口那堆没人让生的火
+    prop: 木棍
+    scene_id: E01-S03
+    anchor: 瘦长影子举棍站在火前
+  - id: L-NAME
+    kind: PAYOFF
+    thread: 红酋长这个名号第一次被他自己喊出来
+    scene_id: E01-S02
+    anchor: 拔高喊出的宣战
+    pays_off: L-BOX
+source:
+  work: "The Ransom of Red Chief"
+  author: "O. Henry"
+  source_file: /home/storyclaw/nalu_runtime/sources/The Ransom of Red Chief/as_delivered/ch0001.md
+  chapters: [1]
+  files:
+    - {chapter: 1, path: /home/storyclaw/nalu_runtime/sources/The Ransom of Red Chief/as_delivered/ch0001.md}
