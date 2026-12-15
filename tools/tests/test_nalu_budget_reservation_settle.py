@@ -144,5 +144,156 @@ class CliVerdictCarriesReservationId(unittest.TestCase):
         self.assertEqual(row["owner_pid"], os.getpid())  # the caller owns it, and it is alive
 
 
+class PortableSpeechSpendTests(unittest.TestCase):
+    """A completed S4 task must survive reservation release as exact or pending spend."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        for patcher in (mock.patch.object(B, "ENGINE_ROOT", self.root),
+                        mock.patch.dict(os.environ, {"NALU_SERIES_SCOPE_ID": "QINGSHAN"}),
+                        mock.patch("tools.episode_video_generation_guard.evaluate_episode_credit_gate",
+                                   return_value={"status": "PASS", "actual_total_complete": True,
+                                                 "actual_charged_credits_known_total": 0})):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _audio(self, name="a", *, scope="QINGSHAN", state="TERMINAL_COMPLETED", task_id=None):
+        directory = self.root / "workflow/tasks" / B.AUDIO_TRANSACTION_DIRNAME
+        directory = directory / scope / EP if scope else directory / EP
+        directory = directory / "speech"
+        directory.mkdir(parents=True, exist_ok=True)
+        row = {"schema": "qingshan.storyclaw_audio_transaction.v1", "transaction_id": name,
+               "capability": "AGENTCUT-SPEECH-001", "state": state,
+               "request_fingerprint_sha256": "request-" + name, "provider_post_count": 1,
+               "intent_recorded_at": "2026-10-31T10:00:01Z"}
+        if state not in {"INTENT_RECORDED", "RESPONSE_LOST"}:
+            row["task_id"] = task_id or "task-" + name
+        path = directory / (name + ".json")
+        path.write_text(json.dumps(row), encoding="utf-8")
+        return path
+
+    def _statement(self, name, *, task_id="task-a", paid=2, refund=0, extra_rows=()):
+        rows = [{"project_id": task_id, "event_type": "Pay", "event_description": "SingleGenerateAudio",
+                 "credit": str(-Decimal(str(paid))), "created_at": "2026-10-31T10:00:02Z"}]
+        if refund:
+            rows.append({**rows[0], "event_type": "Refund", "credit": refund,
+                         "created_at": "2026-10-31T10:01:00Z"})
+        rows.extend(extra_rows)
+        path = self.root / (name + "_credit_statement.json")
+        path.write_text(json.dumps({"episode": EP, "event_description": "SingleGenerateAudio",
+                                    "charged_credits": paid, "statement_rows": rows}), encoding="utf-8")
+        return path
+
+    def _report(self, cap=100, planned=0):
+        return B.build_report(episode=EP, cap=cap, planned=Decimal(planned), balance=None,
+                              voice_registry=None, strict=False)
+
+    def test_three_completed_without_statements_are_six_pending_not_actual(self):
+        for name in ("a", "b", "c"):
+            self._audio(name)
+        report = self._report(cap=5)
+        self.assertEqual(report["spend"]["recorded_total_credits"], 0)
+        self.assertEqual(report["spend"]["pending_exposure_credits"], 6)
+        self.assertFalse(report["spend"]["accounting_complete"])
+        self.assertEqual(report["status"], "BLOCKED")
+
+    def test_twenty_six_image_tasks_cannot_swallow_audio_in_max_subtotal(self):
+        directory = self.root / "workflow/tasks" / B.IMAGE_TRANSACTION_DIRNAME / EP
+        directory.mkdir(parents=True)
+        for n in range(26):
+            (directory / f"{n}.json").write_text(json.dumps(
+                {"state": "SUBMITTED_TASK_ID_BOUND", "task_id": f"image-{n}"}))
+        for name in ("a", "b", "c"):
+            self._audio(name)
+        with mock.patch.object(B, "image_hard_upper_credits", return_value=2):
+            report = self._report(cap=57)
+        self.assertEqual(report["spend"]["recorded_total_credits"], 52)
+        self.assertEqual(report["spend"]["pending_exposure_credits"], 6)
+        self.assertEqual(report["spend"]["projected_total_credits"], 58)
+        self.assertEqual(report["status"], "BLOCKED")
+
+    def test_exact_statement_replaces_provisional_once_and_duplicate_archive_is_not_paid_twice(self):
+        self._audio()
+        self._statement("first")
+        self._statement("copy")
+        report = self._report()
+        self.assertEqual(report["spend"]["recorded_total_credits"], 2)
+        self.assertEqual(report["spend"]["pending_exposure_credits"], 0)
+        self.assertTrue(report["spend"]["accounting_complete"])
+
+    def test_refund_is_net_cost_not_completed_means_zero(self):
+        self._audio(state="TERMINAL_FAILED")
+        self.assertEqual(self._report()["status"], "BLOCKED")
+        self._statement("refunded", refund=2)
+        report = self._report()
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["spend"]["recorded_total_credits"], 0)
+        self.assertEqual(report["spend"]["pending_exposure_credits"], 0)
+
+    def test_scoped_and_legacy_same_task_are_deduplicated_other_series_not_counted(self):
+        self._audio()
+        self._audio(scope="")
+        self._audio("foreign", scope="OTHER")
+        self.assertEqual(self._report()["spend"]["pending_exposure_credits"], 2)
+
+    def test_legacy_without_scope_still_counted_but_missing_scope_for_scoped_store_blocks(self):
+        self._audio(scope="")
+        with mock.patch.dict(os.environ, {"NALU_SERIES_SCOPE_ID": ""}):
+            self.assertEqual(self._report()["spend"]["pending_exposure_credits"], 2)
+            self._audio()
+            self.assertEqual(self._report()["status"], "BLOCKED")
+
+    def test_reservation_release_does_not_erase_completed_speech(self):
+        self._audio()
+        result = B.reserve_credits(EP, Decimal(2), "next", Decimal(10))
+        self.assertTrue(result["reserved"])
+        B.release_reservation(EP, "next")
+        report = self._report()
+        self.assertEqual(report["spend"]["active_reserved_credits"], 0)
+        self.assertEqual(report["spend"]["pending_exposure_credits"], 2)
+
+    def test_response_lost_holds_exposure_and_blocks_new_reservation(self):
+        self._audio(state="RESPONSE_LOST")
+        report = self._report()
+        self.assertEqual(report["spend"]["pending_exposure_credits"], 2)
+        self.assertEqual(report["status"], "BLOCKED")
+        self.assertFalse(B.reserve_credits(EP, Decimal(1), "next", Decimal(100))["reserved"])
+
+    def test_dead_parent_cannot_release_unseen_audio_intent(self):
+        self._audio(state="INTENT_RECORDED")
+        ledger = B.reservation_ledger_path(EP)
+        ledger.parent.mkdir(parents=True)
+        ledger.write_text(json.dumps({"reservation_id": "inflight", "episode": EP, "credits": 2,
+                                     "reserved_at": "2026-10-31T10:00:00Z", "owner_pid": _dead_pid(),
+                                     "owner_host": __import__("socket").gethostname()}) + "\n")
+        self.assertEqual(B.scan_reservations(EP)["active_credits"], 2)
+
+    def test_parallel_reservations_respect_speech_pending_headroom(self):
+        self._audio()
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(lambda rid: B.reserve_credits(EP, Decimal(2), rid, Decimal(4)),
+                                     ("r1", "r2")))
+        self.assertEqual(sum(row["reserved"] for row in outcomes), 1)
+
+    def test_mixed_statement_partitions_audio_from_image(self):
+        self._audio()
+        image = {"project_id": "image-task", "event_type": "Pay", "event_description": "SingleGenerateImage",
+                 "credit": -4, "created_at": "2026-10-31T10:00:00Z"}
+        self._statement("mixed", extra_rows=[image])
+        report = self._report()
+        self.assertEqual(report["spend"]["recorded_total_credits"], 6)
+        self.assertEqual(report["spend"]["pending_exposure_credits"], 0)
+
+    def test_invalid_statement_does_not_zero_pending(self):
+        self._audio()
+        self._statement("invalid", paid="NaN")
+        report = self._report()
+        self.assertEqual(report["status"], "BLOCKED")
+        self.assertEqual(report["spend"]["pending_exposure_credits"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()
