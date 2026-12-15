@@ -1549,6 +1549,7 @@ class ChunkPrompt:
         self.language = language
         self.anime = anime
         self.anime_kind = anime_kind  # "anime" (jp_tv_anime) | "2D cartoon" (us_tv_cartoon)
+        self.place_noun = "room"  # "place" for an outdoor / vehicle chunk (OPEN_LOCATION_WORDING_V1)
         self.subjects: list[dict[str, Any]] = []   # {cid, label, picture, wardrobe, speaker}
         self.plates: list[dict[str, Any]] = []     # {angle, picture, note}
         self.start_note = ""
@@ -1603,10 +1604,10 @@ class ChunkPrompt:
             plate_txt = " and ".join(f"<Picture {p['picture']}> ({p['note']})" for p in self.plates)
             noun = "plate" if len(self.plates) == 1 else "plates"
             empty = "empty " if all(p.get("empty", True) for p in self.plates) else ""
-            defs.append(f"<Subject {room}> is the room: {self.setting.rstrip('.')}, defined by the {empty}location "
+            defs.append(f"<Subject {room}> is the {self.place_noun}: {self.setting.rstrip('.')}, defined by the {empty}location "
                         f"{noun} {plate_txt}. {self.time_light.rstrip('.')}.")
         else:
-            defs.append(f"<Subject {room}> is the room: {self.setting.rstrip('.')}. {self.time_light.rstrip('.')}.")
+            defs.append(f"<Subject {room}> is the {self.place_noun}: {self.setting.rstrip('.')}. {self.time_light.rstrip('.')}.")
         defs.append(f"<Picture 1> is the first frame of [Shot 1]: {self.start_note.rstrip('.')}.")
         for a in self.audios:
             sid = self.speaker_ids.get(a['cid']) or self.speaker(a['cid'])
@@ -2031,7 +2032,7 @@ _OPEN_PLATE_NOTE = {"MASTER": "the empty location from the master camera positio
 OPEN_SIDE_FRAMING = ", seen from the side camera position"
 ROOM_SIDE_FRAMING = ", seen across the room toward the side wall"
 _INDOOR_CUE = re.compile(
-    r"\b(?:rooms?|halls?|office|chambers?|study|bedroom|kitchen|corridor|hallway|ward|interior|inside|indoors?|"
+    r"\b(?:rooms?|halls?|office|chambers?|study|bedroom|kitchen|corridor|hallway|ward|"
     r"library|lobby|suite|apartment|flat|house|mansion|palace|bar|restaurant|caf[eé]|shop|store|studio|attic|"
     r"basement|cellar|warehouse|church|temple|courtroom|classroom|cabin|tent|hotel|parlou?r|salon|saloon|"
     r"dining|living|bathroom|cell|prison|ballroom|gallery)\b", re.I)
@@ -2039,14 +2040,29 @@ _OUTDOOR_CUE = re.compile(
     r"\b(?:street|road|avenue|boulevard|alley|lane|parking|car park|outside|outdoors?|exterior|garden|courtyard|"
     r"yard|park|beach|port|harbou?r|pier|dock|field|forest|woods|hill|hillside|mountain|river|lake|sea|plaza|"
     r"square|market|rooftop|bridge|cobbled|sidewalk|pavement|ramblas|path|trail|meadow|desert|cliff|shore|"
-    r"riverbank|camp|ranch|farmyard|orchard|graveyard|cemetery|highway|crossroads|station platform)\b", re.I)
+    r"riverbank|camp|ranch|farmyard|orchard|graveyard|cemetery|highway|crossroads|station platform|"
+    # a vehicle is no room either ("Inside Minsu's car": no side wall, no furnishings)
+    r"cars?|vehicles?|cab|taxi|carriages?|wagons?|coach|bus|van|truck|train|boat|ship|yacht)\b", re.I)
 
 
-def open_location(specs: list[dict[str, Any]]) -> bool:
-    """True when the chunk's location text names an outdoor place and no indoor one (OPEN_LOCATION_WORDING_V1)."""
-    text = " ".join(str(((sp.get("space") or {}) if isinstance(sp.get("space"), dict) else {}).get(key) or "")
-                    for sp in specs for key in ("location_en", "subspace_en"))
+def open_location(specs: list[dict[str, Any]], english: dict[str, Any] | None = None) -> bool:
+    """True when the chunk's location text names an outdoor place or a vehicle and no room (OPEN_LOCATION_WORDING_V1).
+
+    The text is the H3 English contract's ``director_v2.setting`` (what the prompt itself says the place is -- a
+    compiled unit's specs carry only the location ids, El hombre de España E01 VU-003) plus any authored
+    ``space.location_en`` / ``subspace_en``."""
+    parts = [str(((sp.get("space") or {}) if isinstance(sp.get("space"), dict) else {}).get(key) or "")
+             for sp in specs or [] if isinstance(sp, dict) for key in ("location_en", "subspace_en")]
+    v2e = (english or {}).get("director_v2") if isinstance(english, dict) else None
+    if isinstance(v2e, dict):
+        parts.append(str(v2e.get("setting") or ""))
+    text = " ".join(p for p in parts if p)
     return bool(_OUTDOOR_CUE.search(text)) and not _INDOOR_CUE.search(text)
+
+
+#: OPEN_LOCATION_WORDING_V1: the whole-clip object hold for an outdoor / vehicle chunk (no "room", no "furnishings")
+OPEN_NO_NEW_OBJECTS = ("no object appears beyond the props listed here and the location's fixed features in the "
+                       "pictures; nothing is brought in to receive an action or its result")
 
 
 def _v2():
@@ -2561,7 +2577,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             angle = str(ref.get("angle") or (named.group(1) if named and role == PLATE_ROLE else "MASTER")).upper()
             if not any(p["angle"] == angle for p in plates):
                 empty = role == PLATE_ROLE or location_reference_is_empty(ref)
-                notes, people_note = ((_OPEN_PLATE_NOTE, OPEN_PEOPLE_PLATE_NOTE) if open_location(specs)
+                notes, people_note = ((_OPEN_PLATE_NOTE, OPEN_PEOPLE_PLATE_NOTE) if open_location(specs, english)
                                       else (_PLATE_NOTE, PEOPLE_PLATE_NOTE))
                 plates.append({"angle": angle, "picture": index, "empty": empty,
                                "note": _en(ref.get("note_en")) or (notes.get(angle, notes["MASTER"]) if empty
@@ -2640,6 +2656,8 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                      look=look, setting=setting, time_light=time_light, language=language, anime=anime,
                      framing=framing, anime_kind="2D cartoon" if cartoon else "anime")
     cp.content = round(float(block.get("content_seconds") or 0.0), 1)
+    if open_location(specs, english):
+        cp.place_noun = "place"
     # FACE_CAP_V1 (Mac line L03 E02 VU-001, 2026-12-08: six people in one shot got six faces = 7 pictures): beyond
     # the 3-face cap the people without a face picture are the room's background, never named subjects
     background = [c for c in subjects_order if c not in face_picture and c not in order] \
@@ -2747,7 +2765,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             f"one {n}" for n in prop_names.values()) + ")"))
     if background:
         cp.holds.append(background_sentence(_labels(unit, plan, background).values()))
-    cp.holds.append(NO_NEW_OBJECTS)
+    cp.holds.append(OPEN_NO_NEW_OBJECTS if cp.place_noun == "place" else NO_NEW_OBJECTS)
     cp.notes.extend(_redo_sentences(unit))
     # shots
     previous_where: dict[str, str] = {}
@@ -2824,7 +2842,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                            f"mouth clearly visible; {labels[profile[0]]} nearer the camera, seen in profile, facing "
                            f"{labels[speaker_cid]}")
             if angle == "SIDE":
-                framing += OPEN_SIDE_FRAMING if open_location(specs) else ROOM_SIDE_FRAMING
+                framing += OPEN_SIDE_FRAMING if open_location(specs, english) else ROOM_SIDE_FRAMING
             for cid in in_shot:
                 row = (start.get("people") or {}).get(cid) or {}
                 where = _en(((cont.get("people") or {}).get(cid) or {}).get("where_en"))

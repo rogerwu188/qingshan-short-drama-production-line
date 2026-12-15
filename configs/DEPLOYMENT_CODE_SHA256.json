@@ -5645,7 +5645,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "a0f506d97a701fe3f62f1f4308b57088603dd9933b85bf84d69ba2af50eab4f7"
+      "sha256": "3ed75aaf5fc2610931b93f78bc1a64f48a1f9b27c5a1a39881b4b60fad725a8c"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -8941,7 +8941,7 @@
     },
     {
       "path": "tools/tests/test_h3_scene_chunk_open_location.py",
-      "sha256": "d2bec7eeeaebeddc3e1826283b92d052323278df0b14618b0b0d10c2936e1d95"
+      "sha256": "c6b2aff172ecccdaa6973c32cdee1a1ea68743d84f7e6f22c9fa1d52a9de6328"
     },
     {
       "path": "tools/tests/test_h3_short_unit_paid_gates.py",
