@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2874,
+  "file_count": 2875,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1325,7 +1325,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/fleet_sync.py",
-      "sha256": "f26d7cfb3776641dc58c6e7c1337abf92f1cfd540a841ca7002d70f65dd25226"
+      "sha256": "ac863dd16c9467a01c4ea62e0c8eadb122a2fa94c1be4ad85845cffe369cf3b5"
     },
     {
       "path": "skills/nalu-claude-code/scripts/heartbeat_kick.py",
@@ -8709,7 +8709,7 @@
     },
     {
       "path": "tools/tests/test_fleet_sync.py",
-      "sha256": "3d82987941d258065b73bad24d74596b27a3fef12de0f32191b5b21f993ea4d1"
+      "sha256": "188988c08396df4c4beb0312ef9ca3de7e93fd7cad541eb16ca6bbfbbb4583fd"
     },
     {
       "path": "tools/tests/test_fleet_sync_language.py",
@@ -10566,6 +10566,10 @@
     {
       "path": "tools/tests/test_split_beat_prop_state.py",
       "sha256": "7987a2e105a8c029de9ee06c2bcac80642daab531975d7639592d7c2796471ca"
+    },
+    {
+      "path": "tools/tests/test_square_cover_crop.py",
+      "sha256": "776d3af9058335a1143456f564f30b78666c514fa3be9fa90701c011d2d7405f"
     },
     {
       "path": "tools/tests/test_stage_freshness.py",

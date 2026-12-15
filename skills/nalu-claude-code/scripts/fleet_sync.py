@@ -668,8 +668,14 @@ def scripted_update(cp: Any, pin: str, restart_in_flight: bool = False, major: s
             result["stale_stages"] = fresh.get("stale_stages")
             result["stale_refresh_pending"] = [row.get("stage") for row in fresh.get("auto_refresh") or []]
         if st.get("status") != "RUNNING" and state in RESUMABLE_STATES:
-            out = cp.resume(ep, f"引擎已更新到 {after[:7]}（维护者经 fleet 修复），按新版合同从当前阶段继续。")
-            result["resumed"] = out.get("status")
+            if (cp.roots()[1] / "series" / "PAUSED").exists():
+                # UPDATE_RESPECTS_PAUSE_V1 (2026-12-15, 10.1.101.2): a paused line is only re-engined, never
+                # restarted; the maintainer's unpause + resume decides when Codex runs again.
+                result["resume_check"]["decision"] = "PAUSED_SKIPPED"
+                result["resumed"] = "PAUSED_SKIPPED"
+            else:
+                out = cp.resume(ep, f"引擎已更新到 {after[:7]}（维护者经 fleet 修复），按新版合同从当前阶段继续。")
+                result["resumed"] = out.get("status")
     return st_rc == 0, result, {}
 
 

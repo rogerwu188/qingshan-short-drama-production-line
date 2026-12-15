@@ -59,6 +59,45 @@ class FleetSyncTest(unittest.TestCase):
         self.assertEqual(res["after"], new_pin[:12])
         self.assertIn(new_pin[:7], resumed[0][1])
 
+    def _update_blocked(self, paused: bool):
+        new_pin, resumed, sha = "b" * 40, [], ["a" * 40]
+
+        def fake_run(argv, timeout):
+            if Path(argv[1]).name == "setup_host.sh":
+                sha[0] = new_pin
+            return 0, "NALU_SETUP: {}"
+        saved = fleet_sync._run, fleet_sync._engine_sha, fleet_sync.disk_pin
+        fleet_sync._run, fleet_sync._engine_sha, fleet_sync.disk_pin = fake_run, lambda e: sha[0], lambda *a: new_pin
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                cp = self.cp(Path(d), resumed)
+                cp.status = lambda ep: {"status": "IDLE", "codex": {"nalu_status": {"state": "BLOCKED"}}}
+                if paused:
+                    fleet_sync.run_command(cp, {"type": "pause"})
+                ok, res, _ = fleet_sync.run_command(cp, {"type": "update", "payload": {"pin": new_pin}})
+                still_paused = (Path(d) / "series" / "PAUSED").exists()
+        finally:
+            fleet_sync._run, fleet_sync._engine_sha, fleet_sync.disk_pin = saved
+        return ok, res, resumed, still_paused
+
+    def test_update_never_restarts_a_paused_line(self):
+        # UPDATE_RESPECTS_PAUSE_V1 (10.1.101.2, 2026-12-15): re-engine only; the pause stays and Codex is not started
+        ok, res, resumed, still_paused = self._update_blocked(paused=True)
+        self.assertTrue(ok)
+        self.assertEqual(resumed, [])
+        self.assertTrue(still_paused)
+        self.assertEqual(res["resumed"], "PAUSED_SKIPPED")
+        self.assertEqual(res["resume_check"]["decision"], "PAUSED_SKIPPED")
+        self.assertEqual(res["after"], ("b" * 40)[:12])
+
+    def test_update_still_resumes_an_unpaused_blocked_line(self):
+        ok, res, resumed, still_paused = self._update_blocked(paused=False)
+        self.assertTrue(ok)
+        self.assertEqual(len(resumed), 1)
+        self.assertFalse(still_paused)
+        self.assertEqual(res["resumed"], "STARTED")
+        self.assertNotIn("decision", res["resume_check"])
+
     def test_setup_diagnostics_surface_the_failed_step(self):
         import json
         with tempfile.TemporaryDirectory() as d:
