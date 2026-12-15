@@ -44,8 +44,8 @@ CJK_FONT_PATHS = (
     Path("/System/Library/Fonts/PingFang.ttc"),
 )
 
-#: Latin subtitle fonts for English dialogue; the CJK fonts above also carry Latin glyphs
-#: and are the fallback.
+#: Latin subtitle fonts for English / Spanish dialogue (each covers Latin-1: á é í ó ú ü ñ ¿ ¡ -- Arial / Helvetica
+#: checked with fontTools 2026-12-14); the CJK fonts above also carry Latin glyphs and are the fallback.
 LATIN_FONT_ENV_NAMES = ("QINGSHAN_LATIN_FONT", "NALU_LATIN_FONT")
 LATIN_FONT_PATHS = (
     Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
@@ -229,11 +229,11 @@ def resolve_language_font(
     environ: Mapping[str, str] | None = None,
     candidates: tuple[Path, ...] | None = None,
 ) -> tuple[str, str]:
-    """The subtitle / title font for a dialogue language: en -> resolve_latin_font, zh -> resolve_cjk_font
+    """The subtitle / title font for a dialogue language: en / es -> resolve_latin_font, zh -> resolve_cjk_font
     (both unchanged); ja / ko -> $QINGSHAN_JA_FONT / $QINGSHAN_KO_FONT, a language face, the Noto Sans CJK
     collection, else the generic CJK font (which also carries kana and Hangul on Linux hosts)."""
     code = str(language or "zh").strip().lower().replace("_", "-").split("-")[0]
-    if code == "en":
+    if code in ("en", "es"):  # es: every Latin candidate carries á é í ó ú ü ñ ¿ ¡ (Latin-1)
         return resolve_latin_font(environ=environ)
     if code not in LANGUAGE_FONT_PATHS:
         return resolve_cjk_font(environ=environ)

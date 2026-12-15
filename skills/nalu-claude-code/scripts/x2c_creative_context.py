@@ -60,7 +60,7 @@ ROLES = ("protagonist", "female_lead", "male_lead", "supporting_character")
 LOCKED = {"LOCKED_PRODUCTION_READY", "AGENTCUT_GENERATED_REGISTERED_PRODUCTION_READY"}
 IMAGE_ROLE_ORDER = ("FRONT_NEUTRAL_HEADSHOT", "HEADSHOT", "THREE_QUARTER_BUST", "BUST", "TURNAROUND",
                     "FULL_BODY_STANDING", "FULL_BODY")
-LANG = {"zh": "zh-CN", "en": "en-US", "ja": "ja-JP", "ko": "ko-KR"}
+LANG = {"zh": "zh-CN", "en": "en-US", "ja": "ja-JP", "ko": "ko-KR", "es": "es-ES"}
 SIGNED_QUERY = re.compile(r"(^|&)(x-amz-[^=]*|signature|sig|token|expires|x-goog-[^=]*|se|sp|st|sv)=", re.I)
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
 

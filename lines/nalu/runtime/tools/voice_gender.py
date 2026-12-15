@@ -30,7 +30,7 @@ from typing import Any, Iterable
 SCHEMA = "nalu.voice_gender_check.v1"
 MALE, FEMALE = "male", "female"
 
-#: MiniMax public system voices used for Japanese / Korean lines (not in the free Giggle catalog).  Gender from the
+#: MiniMax public system voices used for Japanese / Korean / Spanish lines (not in the free Giggle catalog).  Gender from the
 #: provider's voice names; ids whose gender the name does not settle are left out on purpose (-> UNKNOWN, no recast).
 SYSTEM_VOICE_GENDER: dict[str, str] = {
     # Japanese
@@ -48,6 +48,17 @@ SYSTEM_VOICE_GENDER: dict[str, str] = {
     "Korean_ColdGirl": FEMALE, "Korean_HaughtyLady": FEMALE, "Korean_IntellectualMan": MALE,
     "Korean_CaringWoman": FEMALE, "Korean_ConfidentBoss": MALE, "Korean_PossessiveMan": MALE,
     "Korean_GentleWoman": FEMALE, "Korean_CalmGentleman": MALE,
+    # Spanish (2026-12-14; ids from MiniMax's public system-voice list, untested on this line -- the S4 free ASR check
+    # catches a bad id).  Only names whose noun settles the gender; Boss / Leader / Manager / Elder / Teen /
+    # Storyteller / Narrator / character voices (SantaClaus, Ghost ...) are left out on purpose.
+    "Spanish_SereneWoman": FEMALE, "Spanish_Kind-heartedGirl": FEMALE, "Spanish_ConfidentWoman": FEMALE,
+    "Spanish_SophisticatedLady": FEMALE, "Spanish_FrankLady": FEMALE, "Spanish_Wiselady": FEMALE,
+    "Spanish_WhimsicalGirl": FEMALE, "Spanish_AssertiveQueen": FEMALE, "Spanish_CaringGirlfriend": FEMALE,
+    "Spanish_ChattyGirl": FEMALE, "Spanish_CompellingGirl": FEMALE, "Spanish_ThoughtfulLady": FEMALE,
+    "Spanish_ReservedYoungMan": MALE, "Spanish_ThoughtfulMan": MALE, "Spanish_Strong-WilledBoy": MALE,
+    "Spanish_RationalMan": MALE, "Spanish_Deep-tonedMan": MALE, "Spanish_Jovialman": MALE,
+    "Spanish_EnergeticBoy": MALE, "Spanish_ReliableMan": MALE, "Spanish_AngryMan": MALE,
+    "Spanish_RomanticHusband": MALE,
 }
 #: age class of the system voices (for a like-for-like recast); everything else is "adult"
 _YOUTH_TOKENS = ("youth", "boy", "girl", "student", "maiden", "princess", "sister", "boyfriend", "youngman", "young")
@@ -217,7 +228,8 @@ def _language_of(voice_id: str, row: dict[str, Any] | None = None) -> str:
     if lang:
         return lang
     head = voice_id.split("_", 1)[0].lower()
-    return {"japanese": "ja", "korean": "ko", "english": "en", "chinese": "zh", "cantonese": "zh"}.get(head, "")
+    return {"japanese": "ja", "korean": "ko", "english": "en", "chinese": "zh", "cantonese": "zh",
+            "spanish": "es"}.get(head, "")
 
 
 def candidate_pool(language: str, catalog: Iterable[dict[str, Any]] | None = None) -> list[dict[str, Any]]:

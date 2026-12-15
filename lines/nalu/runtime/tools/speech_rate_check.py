@@ -29,10 +29,11 @@ DEFAULT_TARGET_CPS = 4.9
 EPISODE_MEAN_MIN_WPS = 2.6
 DEFAULT_TARGET_WPS = 2.8
 #: Japanese characters / Korean syllables per second (2026-11-18): the zh target and floor scaled by the
-#: lang_profile natural rates (ja 6.0, ko 5.0 against zh 4.2).
-DEFAULT_TARGET_UNITS = {"ja": 7.0, "ko": 5.8}
-EPISODE_MEAN_MIN_UNITS = {"ja": 6.4, "ko": 5.3}
-RATE_UNITS = {"ja": "characters_per_second", "ko": "syllables_per_second"}
+#: lang_profile natural rates (ja 6.0, ko 5.0 against zh 4.2).  Spanish words per second (2026-12-14): the English
+#: target / floor scaled by the word rates (es 2.9 against en 2.7).
+DEFAULT_TARGET_UNITS = {"ja": 7.0, "ko": 5.8, "es": 3.0}
+EPISODE_MEAN_MIN_UNITS = {"ja": 6.4, "ko": 5.3, "es": 2.8}
+RATE_UNITS = {"ja": "characters_per_second", "ko": "syllables_per_second", "es": "words_per_second"}
 CONFLICT_EMOTIONS = {"急", "怒", "惧", "慌", "狠", "惊"}
 _CJK = re.compile(r"[一-鿿]")
 
@@ -145,7 +146,7 @@ def episode_summary(unit_results: list[dict[str, Any]], language: str = "zh") ->
     mean = round(chars / seconds, 3) if seconds > 0 else None
     if language in EPISODE_MEAN_MIN_UNITS:
         floor = EPISODE_MEAN_MIN_UNITS[language]
-        unit = {"ja": "chars/s", "ko": "syllables/s"}[language]
+        unit = {"ja": "chars/s", "ko": "syllables/s", "es": "words/s"}[language]
         return {"authority": "SUPERVISOR_ORDERS seq=29 规则 6", "rate_unit": RATE_UNITS[language],
                 "units_measured": sum(1 for r in unit_results if r.get("measured_cps") is not None),
                 "mean_measured_cps": mean, "episode_mean_min_cps": floor,

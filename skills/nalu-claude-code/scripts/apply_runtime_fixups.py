@@ -8,13 +8,13 @@ Run AFTER lines/nalu/runtime/tools/bootstrap_runtime_root.py.  Each fix below wa
      project_id must equal the series id NALU-YEWUJIANG (S1 project_scope_check).
   3. runtime/series_scopes.json         child processes run CURRENT_PORTABLE and refuse to start without it.
   4. qingshan.json                      authorization block placeholder + episode budget cap (paid lock stays false).
-  5. qingshan.json project.language     the series' spoken-dialogue language (--language zh|en|ja|ko).  The engine
+  5. qingshan.json project.language     the series' spoken-dialogue language (--language zh|en|ja|ko|es).  The engine
      resolves it contract dialogue_language -> project.language -> zh (nalu_pipeline.resolve_dialogue_language),
      so an English / Japanese / Korean series must set it here or ASR, dialogue QA, subtitles and the H3
      language tag run as Chinese.
 
 usage: apply_runtime_fixups.py --runtime-root $NALU_RUNTIME_ROOT --character <角色名>=CHAR-<ID>:<pinyin_slug> \
-           [--character ... ] [--cap <credits>] [--language zh|en|ja|ko]
+           [--character ... ] [--cap <credits>] [--language zh|en|ja|ko|es]
 """
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ def main() -> int:
     ap.add_argument("--character", action="append", default=[],
                     help="<display name>=<CHAR-ID>:<pinyin_slug>, one per speaking character")
     ap.add_argument("--cap", type=int, default=2500)
-    ap.add_argument("--language", choices=["zh", "en", "ja", "ko"],
+    ap.add_argument("--language", choices=["zh", "en", "ja", "ko", "es"],
                     help="the series' dialogue language (= brief dialogue_language); omitted = leave as is (zh)")
     a = ap.parse_args()
     root = Path(a.runtime_root).expanduser().resolve()
@@ -91,7 +91,7 @@ def main() -> int:
         prefetch_japanese_whisper()
     if a.language:
         cfg.setdefault("project", {})["language"] = {"zh": "zh-CN", "en": "en-US", "ja": "ja-JP",
-                                                     "ko": "ko-KR"}[a.language]
+                                                     "ko": "ko-KR", "es": "es-ES"}[a.language]
     cfg.setdefault("authorization", {"supervisor_orders_path": str(rt / "SUPERVISOR_ORDERS.json"),
                                      "paid_order_seq": 0, "latest_order_seq": 0, "line_owner_id": ""})
     dump(root / "qingshan.json", cfg)

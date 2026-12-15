@@ -105,6 +105,19 @@ def detect_language(text: str) -> str:
     return "zh"
 
 
+def source_language(text: str, hint: str | None = None) -> str:
+    """The language the delivered text is written in.  ``--language`` is a hint: a starter passes the series'
+    DIALOGUE language, and the novel may be in another one (2026-12-14: a Korean novel dramatised with Spanish
+    dialogue).  An explicit ja / ko hint wins as before; a zh / en / es hint on a text that reads as Japanese or
+    Korean (kana / Hangul carry it) is that text's language, so its own chapter headings are found and it is never
+    Traditional -> Simplified converted.  Otherwise the hint stands (an English line adapting a Chinese novel keeps
+    the historical behaviour: the Chinese heading default, the optional zh-CN copy)."""
+    detected = detect_language(text)
+    if not hint or hint in ("ja", "ko"):
+        return hint or detected
+    return detected if detected in ("ja", "ko") else hint
+
+
 def _xml_text(xml: str, block_tags: str) -> str:
     """Plain text of an XML/HTML document: a newline after every block element, entities unescaped."""
     import html as _html
@@ -223,9 +236,11 @@ def main() -> int:
     ap.add_argument("--heading-regex", default=None,
                     help="chapter heading regex (group 1 = the number); default by language: 第N章 (zh), "
                          "第N話 / 第N章 (ja), 제N장 / N화 (ko)")
-    ap.add_argument("--language", choices=("zh", "en", "ja", "ko"),
+    ap.add_argument("--language", choices=("zh", "en", "ja", "ko", "es"),
                     help="source language (default: detected from the text; decides the heading default, the "
-                         "legacy encoding tried first, and that --to-simplified never applies to ja / ko)")
+                         "legacy encoding tried first, and that --to-simplified never applies to ja / ko); a "
+                         "zh / en / es value on a Japanese / Korean text is a dialogue-language hint and the "
+                         "text's own language is used (a Korean novel for a Spanish-dialogue series)")
     ap.add_argument("--drop-regex", default=DEFAULT_DROP)
     ap.add_argument("--to-simplified", action="store_true", help="also write a zh-CN copy (needs opencc)")
     ap.add_argument("--dry-run", action="store_true", help="report chapter split only, write nothing")
@@ -236,7 +251,7 @@ def main() -> int:
         raise SystemExit(f"input not found: {src}")
     raw = src.read_bytes()
     text, encoding = read_delivered(src, args.language)
-    language = args.language or detect_language(text)
+    language = source_language(text, args.language)
     heading_re = re.compile(args.heading_regex or DEFAULT_HEADING_BY_LANGUAGE.get(language, DEFAULT_HEADING), re.M)
     drop_re = re.compile(args.drop_regex) if args.drop_regex else None
     chapters = split_chapters(text, heading_re, drop_re)
@@ -268,6 +283,7 @@ def main() -> int:
         "origin_sha256": hashlib.sha256(raw).hexdigest(),
         "origin_encoding": encoding,
         **({"source_language": language} if language != "zh" else {}),
+        **({"language_hint": args.language} if args.language and args.language != language else {}),
         "chapters_found": len(chapters),
         "chapter_range": [numbers[0], numbers[-1]],
         "missing_chapter_numbers": missing,

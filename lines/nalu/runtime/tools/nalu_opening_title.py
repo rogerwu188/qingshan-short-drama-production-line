@@ -104,13 +104,15 @@ def title_lines(brief: dict[str, Any], episode: str, language: str) -> tuple[str
         head = f"EPISODE {number:02d}" if number is not None else str(episode)
     elif language in ("ja", "ko"):  # 第N話 / 제N화 (lang_profile.episode_label)
         head = {"ja": f"第{number}話", "ko": f"제{number}화"}[language] if number is not None else str(episode)
+    elif language == "es":  # EPISODIO 03 (lang_profile.episode_label)
+        head = f"EPISODIO {number:02d}" if number is not None else str(episode)
     else:
         head = f"第{zh_number(number)}集" if number is not None else str(episode)
     return series, (f"{head} · {ep_title}" if ep_title else head)
 
 
 def resolve_font(language: str) -> tuple[str, str]:
-    if language == "en":
+    if language in ("en", "es"):  # es: the Latin face (á é í ó ú ü ñ ¿ ¡)
         return _media.resolve_latin_font()
     if language in ("ja", "ko"):  # a face that carries kana / Hangul (Noto Sans CJK JP / KR, Hiragino, SD Gothic)
         return _media.resolve_language_font(language)

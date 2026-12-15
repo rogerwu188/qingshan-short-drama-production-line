@@ -96,7 +96,7 @@ def speaker_index(entities: Any) -> dict[str, str]:
 def partition_line(line: str, language: str = "zh") -> tuple[str, str, str]:
     """``speaker：text``; English / Japanese / Korean may also use an ASCII colon (as build_nalu_preproduction)."""
     speaker, separator, spoken = line.partition("：")
-    if not separator and language in ("en", "ja", "ko"):
+    if not separator and language in ("en", "ja", "ko", "es"):
         speaker, separator, spoken = line.partition(":")
     return speaker, separator, spoken
 
@@ -161,9 +161,9 @@ def in_video_dialogue(dialogue: str, entities: Any, language: str = "zh") -> str
 
 
 def contract_language(contract: dict[str, Any]) -> str:
-    """zh (default) / en / ja / ko from the contract's ``dialogue_language`` (``ja-JP`` -> ja)."""
+    """zh (default) / en / ja / ko / es from the contract's ``dialogue_language`` (``ja-JP`` -> ja, ``es-ES`` -> es)."""
     value = str((contract or {}).get("dialogue_language") or "").strip().lower().replace("_", "-")
-    for code in ("ja", "ko"):
+    for code in ("ja", "ko", "es"):
         if value == code or value.startswith(code + "-"):
             return code
     return "en" if value.startswith("en") else "zh"

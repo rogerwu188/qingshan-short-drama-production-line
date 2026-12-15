@@ -51,7 +51,7 @@ KO = "이제야 왔구나. 기다렸어."
 
 class ProfileTests(unittest.TestCase):
     def test_four_languages_with_their_values(self) -> None:
-        self.assertEqual(lang.LANGUAGES, ("zh", "en", "ja", "ko"))
+        self.assertEqual(lang.LANGUAGES[:4], ("zh", "en", "ja", "ko"))  # es added 2026-12-14 (test_dialogue_language_es)
         ja, ko = lang.profile("ja"), lang.profile("ko-KR")
         self.assertEqual((ja.locale, ja.whisper, ja.h3_tag, ja.unit, ja.joiner), ("ja-JP", "ja", "Japanese", "char", ""))
         self.assertEqual((ko.locale, ko.whisper, ko.h3_tag, ko.unit, ko.joiner), ("ko-KR", "ko", "Korean", "char", " "))

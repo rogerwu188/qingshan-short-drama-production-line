@@ -1497,7 +1497,7 @@ def extra_speech_check(episode: str, expectations: dict[str, Any], media: Path, 
                                            sha256_file(media), language, cache)[0]
         segments = asr() or []
         heard = " ".join(str(seg.get("text") or "").strip() for seg in segments if isinstance(seg, dict))
-        joiner = " " if language in ("en", "ko") else ""
+        joiner = " " if language in ("en", "ko", "es") else ""
         planned = joiner.join(_spoken_only(r.get("spoken_text"), language) for r in rows if isinstance(r, dict))
         verdict = gate.speech_precision(planned, heard, language)
         return {"status": "FAIL" if verdict["verdict"] == "EXTRA_SPEECH" else "PASS", "method": EXTRA_SPEECH_METHOD,

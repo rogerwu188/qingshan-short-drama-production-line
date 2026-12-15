@@ -741,10 +741,10 @@ def _has_chinese(value: str) -> bool:
 
 
 def _has_speech_text(value: str, language: str = "zh") -> bool:
-    """zh: any CJK ideograph; en: any Latin letter; ja: kana or kanji; ko: Hangul."""
+    """zh: any CJK ideograph; en: any Latin letter; ja: kana or kanji; ko: Hangul; es: any Latin word."""
     if language == "en":
         return any(("a" <= ch <= "z") or ("A" <= ch <= "Z") for ch in value)
-    if language in ("ja", "ko"):
+    if language in ("ja", "ko", "es"):
         return bool(_lang.normalise(value, language))
     return _has_chinese(value)
 
@@ -756,7 +756,7 @@ def _script_normalise(text: str, language: str = "zh") -> str:
 
 def _speech_codes(language: str = "zh") -> dict[str, str]:
     """The source_video_dialogue_gate failure codes for this language."""
-    if language in ("en", "ja", "ko"):  # source_video_dialogue_gate reports the language-neutral codes
+    if language in ("en", "ja", "ko", "es"):  # source_video_dialogue_gate reports the language-neutral codes
         return {"missing": "native_speech_missing",
                 "unexpected": "unexpected_native_speech_present"}
     return {"missing": "native_mandarin_speech_missing",
@@ -916,14 +916,16 @@ def _reverify_dialogue(media: Path, expected_texts: list[str], language: str = "
     if any(pat.lower() in transcript.lower() for pat in ASR_HALLUCINATION_PATTERNS):
         return {"status": "STILL_HALLUCINATION", "transcript": transcript, "segments": rows, "recall": 0.0}
     from collections import Counter
-    if language == "en":
-        words = lambda t: _lang.normalise(t, "en").split()  # contractions compare as their expansion
+    if language in ("en", "es"):
+        # en: contractions compare as their expansion; es: lower-case, accents folded, ¿ ¡ dropped
+        words = lambda t: _lang.normalise(t, language).split()  # noqa: E731
         exp_w, got_w = words(" ".join(expected_texts)), words(transcript)
         if not exp_w:
             return {"status": "NO_EXPECTED_TEXT", "transcript": transcript, "segments": rows, "recall": None}
         ce, cg = Counter(exp_w), Counter(got_w)
         hit = sum(min(n, cg.get(w, 0)) for w, n in ce.items())
-        return {"status": "REVERIFIED", "method": "faster-whisper small int8, language=en, beam_size=1, vad_filter=True; lowercase word recall",
+        return {"status": "REVERIFIED", "method": f"faster-whisper small int8, language={language}, beam_size=1, "
+                                                  "vad_filter=True; lowercase word recall",
                 "transcript": transcript, "segments": rows, "recall": round(hit / max(1, len(exp_w)), 3)}
     if language in ("ja", "ko"):
         # character recall on the lang_profile normalisation (ja: katakana -> hiragana, never t2s;
@@ -961,7 +963,7 @@ def dialogue_check(unit_id: str, media: Path, expected_dialogue: list[dict[str, 
     # (2026-09-13: "秦铭：陆哥。" vs transcript "陆哥" scored 0.5 and rejected E01-VU-011)
     def spoken_only(value: Any) -> str:
         text = str(value or "")
-        if language in ("en", "ja", "ko"):
+        if language in ("en", "ja", "ko", "es"):
             # English plots write "Name: line" (ASCII colon); names run longer than CJK names
             # (Japanese / Korean plots may use either colon).
             head = text[:32]
@@ -2004,7 +2006,7 @@ def main() -> int:
     rn.add_argument("--remeasure", action="store_true",
                     help="measure every unit again even when its clip and inputs are unchanged")
     rn.add_argument("--unit", action="append", default=[])
-    rn.add_argument("--language", choices=("zh", "en", "ja", "ko"), default="zh",
+    rn.add_argument("--language", choices=("zh", "en", "ja", "ko", "es"), default="zh",
                     help="dialogue language resolved by nalu_pipeline (default zh)")
     args = parser.parse_args()
 

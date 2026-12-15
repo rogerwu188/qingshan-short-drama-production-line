@@ -1419,7 +1419,7 @@ _INNER = re.compile(r"\b(?:feels?|felt|thinks?|thought|wonders?|remembers?|reali
                     r"pockets?|garments?|collars?|lapels?|bags?|satchels?|cloaks?|vests?|bodices?|belts?|sashes?|"
                     r"purses?|pouch\w*|bosom|waistband|front|clothes))", re.I)
 _CJK = re.compile(r"[㐀-鿿豈-﫿]")
-LANG_TAG = {"zh": "Chinese", "en": "English", "ja": "Japanese", "ko": "Korean"}
+LANG_TAG = {"zh": "Chinese", "en": "English", "ja": "Japanese", "ko": "Korean", "es": "Spanish"}
 
 
 def _en(value: Any) -> str:
@@ -1822,6 +1822,13 @@ def _norm(text: str) -> str:
     return re.sub(r"[\s\W_]+", "", str(text or "")).lower()
 
 
+def _fold_es(text: str) -> str:
+    """Spanish comparison form: accents / tildes folded (ASR and writer disagree on "esta" / "está")."""
+    import unicodedata  # noqa: PLC0415
+    value = unicodedata.normalize("NFKD", str(text or ""))
+    return "".join(ch for ch in value if not unicodedata.combining(ch))
+
+
 def _to_simplified(text: str) -> str:
     """zh T->S (faster-whisper often answers in traditional characters, #376): opencc, else the vendored table."""
     try:
@@ -1885,8 +1892,8 @@ def split_asr_by_lines(words: list[dict[str, Any]], lines: list[dict[str, Any]])
 
 
 def line_precision_recall(expected: str, heard: str, language: str = "zh") -> dict[str, float]:
-    exp = _norm(_to_simplified(expected) if language == "zh" else expected)
-    got = _norm(_to_simplified(heard) if language == "zh" else heard)
+    exp = _norm(_to_simplified(expected) if language == "zh" else _fold_es(expected) if language == "es" else expected)
+    got = _norm(_to_simplified(heard) if language == "zh" else _fold_es(heard) if language == "es" else heard)
     common = _lcs(exp, got)
     if language == "zh" and common < min(len(exp), len(got)):
         # HOMOPHONE_LINE_MATCH_V1 (焚骨宴 E11 VU-007: 「按府规」 heard 「案服归」 -> LINE_MISSING, a paid S6 redo of a

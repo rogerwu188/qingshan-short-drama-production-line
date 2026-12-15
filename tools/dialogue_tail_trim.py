@@ -66,7 +66,9 @@ def _cjk(text: str) -> str:
 
 
 def _words(text: str) -> list[str]:
-    return [w for w in re.split(r"[^0-9a-z]+", str(text).lower().replace("'", "").replace("’", "")) if w]
+    # accents folded first (es 2026-12-14: "también" is one word, and ASR / script disagree on tildes)
+    return [w for w in re.split(r"[^0-9a-z]+", _lang.fold_accents(str(text).lower()).replace("'", "").replace("’", ""))
+            if w]
 
 
 def _tokens(text: str, cjk_mode: bool) -> list[str]:

@@ -26,7 +26,7 @@ ENGLISH_WORD = re.compile(r"[A-Za-z0-9]+(?:['\u2019][A-Za-z0-9]+)*")
 def spoken_text(raw: object, language: str = "zh") -> str:
     text = str(raw or "").strip()
     _, separator, words = text.partition("：")
-    if not separator and language in ("en", "ja", "ko"):
+    if not separator and language in ("en", "ja", "ko", "es"):
         _, separator, words = text.partition(":")
     return words.strip() if separator else text
 
@@ -46,8 +46,8 @@ def estimated_spoken_seconds(
         count = len(ENGLISH_WORD.findall(words))
         punctuation = len(re.findall(r"[,.!?;:]", words))
         return round(count / wps + punctuation * 0.16, 3)
-    if language in ("ja", "ko"):
-        # Japanese characters / Korean syllables (lang_profile rate 6.0 / 5.0 per second), plus the same
+    if language in _lang.PROFILE_LANGUAGES:
+        # Japanese characters / Korean syllables / Spanish words (lang_profile rate 6.0 / 5.0 / 2.9 per second), plus the same
         # punctuation pause; Korean word spaces are not speech
         ups = float(speech_units_per_second or _lang.profile(language).rate)
         if ups <= 0:
@@ -97,7 +97,7 @@ def compile_dialogue_windows(unit: dict[str, Any]) -> list[dict[str, Any]]:
             duration = estimated_spoken_seconds(
                 raw, chinese_characters_per_second=cps,
                 language=language, english_words_per_second=wps,
-                **({"speech_units_per_second": float(ups)} if ups and language in ("ja", "ko") else {}),
+                **({"speech_units_per_second": float(ups)} if ups and language in _lang.PROFILE_LANGUAGES else {}),
             )
             available_end = min(beat_end, dialogue_deadline if index == len(specs) - 1 else beat_end)
             start = cursor + 0.12
@@ -119,7 +119,7 @@ def compile_dialogue_windows(unit: dict[str, Any]) -> list[dict[str, Any]]:
             if language == "en":
                 rows[-1]["dialogue_language"] = language
                 rows[-1]["english_words_per_second"] = wps
-            elif language in ("ja", "ko"):
+            elif language in _lang.PROFILE_LANGUAGES:
                 rows[-1]["dialogue_language"] = language
                 rows[-1]["speech_units_per_second"] = float(ups or _lang.profile(language).rate)
         cursor = beat_end

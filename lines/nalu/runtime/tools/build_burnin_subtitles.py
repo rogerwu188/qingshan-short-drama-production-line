@@ -46,7 +46,7 @@ fuzzy match; every decision is in ``burned_line_checks``.  Every other caption i
 
   build --episode EP --project <agentcut project> --asr <per-unit asr json> --contract <generation contract>
         --grouping <grouping plan> --source <picture_native.mp4> --out-ass <.ass> --out-video <subbed.mp4>
-        [--language zh|en|ja|ko] [--voice-over-placement <EP>_voice_over_placement.json]
+        [--language zh|en|ja|ko|es] [--voice-over-placement <EP>_voice_over_placement.json]
 """
 from __future__ import annotations
 import sys as _sys, pathlib as _pathlib
@@ -160,7 +160,8 @@ def latin(text: str) -> str:
     return "".join(ch for ch in text.lower() if ("a" <= ch <= "z") or ch.isdigit())
 
 def speech(text: str, language: str = "zh") -> str:
-    if language in ("ja", "ko"):
+    # ja / ko / es: the lang_profile comparison form (es: lower-case, accents folded, ¿ ¡ dropped)
+    if language in ("ja", "ko", "es"):
         return _lang.normalise(text, language)
     # en: a contraction compares as its expansion (the line's "don't" vs an ASR "do not")
     # zh: Traditional folded to Simplified (an ASR read in Traditional is the same line; 0899 E20 2026-11-30)
@@ -170,7 +171,7 @@ def weight(text: str, language: str = "zh") -> int:
     """Timing weight of one line: CJK characters (zh) or words (en)."""
     if language == "en":
         return len(re.findall(r"[A-Za-z0-9]+(?:['\u2019][A-Za-z0-9]+)*", text))
-    if language in ("ja", "ko"):
+    if language in ("ja", "ko", "es"):  # es: Spanish words, accented letters inside the word
         return _lang.speech_units(text, language)
     return len(cjk(text))
 
@@ -321,7 +322,7 @@ def split_cues(text: str, fits, language: str = "zh") -> list[str]:
     splits with that count the one with the most even cue lengths wins, a break right after clause
     punctuation being preferred.  A line that already fits is returned unchanged as a single cue.
     """
-    english = language in ("en", "ko")  # space-separated tokens (Korean wraps at word spaces too)
+    english = language in ("en", "ko", "es")  # space-separated tokens (Korean / Spanish wrap at word spaces too)
     text = " ".join(text.split()) if english else text.strip()
     if not text or fits(text):
         return [text] if text else []
@@ -422,7 +423,7 @@ def assign(lines: list[dict], segs: list[dict], clip_dur: float,
            language: str = "zh") -> list[tuple[dict, float, float]]:
     """Return (line, local_start, local_end) per line."""
     segs = [s for s in segs if speech(s["text"], language)]
-    joiner = " " if language == "en" else _lang.profile(language).joiner
+    joiner = " " if _lang.is_word_language(language) else _lang.profile(language).joiner
     if not lines:
         return []
     if not segs:
@@ -1030,7 +1031,7 @@ def main() -> int:
     ap.add_argument("--grouping", required=True, type=Path); ap.add_argument("--source", required=True, type=Path)
     ap.add_argument("--out-ass", required=True, type=Path); ap.add_argument("--out-video", required=True, type=Path)
     ap.add_argument("--out-report", type=Path); ap.add_argument("--pad", type=float, default=0.08)
-    ap.add_argument("--language", choices=("zh", "en", "ja", "ko"), default="zh")
+    ap.add_argument("--language", choices=_lang.LANGUAGES, default="zh")
     ap.add_argument("--aspect-ratio", choices=("9:16", "16:9"), default=None,
                     help="frame aspect of the cut (default: the episode's recorded aspect, 9:16 when none)")
     ap.add_argument("--voice-over-placement", type=Path,
@@ -1052,7 +1053,9 @@ def main() -> int:
                          "the re-cut dropped are not burned in, truncated lines take the override text; the unit's ASR "
                          "must be the derived clip's (the pipeline transcribes it, in=0)")
     a = ap.parse_args()
-    english = a.language == "en"
+    # Spanish (2026-12-14) is captioned exactly like English: Latin font (it carries á é í ó ú ü ñ ¿ ¡), word wrap,
+    # the EN size and style
+    english = _lang.is_latin_language(a.language)
     korean = a.language == "ko"
     if a.aspect_ratio is None:  # the episode's own aspect (lock), portrait when none is recorded
         sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))

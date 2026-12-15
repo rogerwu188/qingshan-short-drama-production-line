@@ -42,6 +42,15 @@
    "무릎 꿇",
    "본때",
    "오늘 반드시"
+  ],
+  "es": [
+   "\\bnadie (?:va a|podrá)\\b",
+   "\\bnunca más\\b",
+   "\\bme las pagarás\\b",
+   "\\bpagarás por esto\\b",
+   "\\bde rodillas\\b",
+   "\\bhasta el último\\b",
+   "\\bhoy (?:vamos|os|les)\\b"
   ]
  }
 }

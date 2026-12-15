@@ -97,6 +97,13 @@ _DEFAULT_REPORT = {
     "ko": {"report": ["이미", "벌써", "한다더라", "라고 한다", "소식", "보고", "쳐들어", "죽었", "사라졌", "대군"],
            "second_person": ["너", "당신", "네가", "니가", "그대", "자네"],
            "imperative": ["멈춰", "가라", "와라", "해라", "하세요", "주세요", "그만", "닥쳐"]},
+    "es": {"report": ["ya ha", "ha sido", "han sido", "dicen que", "se dice que", "noticia", "noticias", "informe",
+                      "está muerto", "ha muerto", "lo mataron", "la mataron", "desapareció", "han desaparecido",
+                      "el ejército"],
+           "second_person": ["tú", "tu", "tus", "te", "ti", "contigo", "usted", "ustedes", "vosotros", "vosotras", "os",
+                             "eres", "estás", "tienes", "quieres", "sabes", "puedes", "vas"],
+           "imperative": ["detente", "basta", "espera", "escucha", "mira", "ven", "vete", "dame", "toma", "quédate",
+                          "suéltame", "cállate", "fuera"]},
 }
 _DEFAULT_SLOGANS = {
     "zh": ["今天(?:不|就|便|谁)", "谁也(?:别|不)", "谁都(?:别|不)", "替我们", "让他们(?:看清|知道|明白|跪)", "踏平",
@@ -105,6 +112,8 @@ _DEFAULT_SLOGANS = {
            r"\bevery last one\b", r"\btoday we\b"],
     "ja": ["思い知らせ", "許さない", "絶対に", "必ず.*させる", "ひざまず"],
     "ko": ["절대 용서", "무릎 꿇", "본때", "오늘 반드시"],
+    "es": [r"\bnadie (?:va a|podrá)\b", r"\bnunca más\b", r"\bme las pagarás\b", r"\bpagarás por esto\b",
+           r"\bde rodillas\b", r"\bhasta el último\b", r"\bhoy (?:vamos|os|les)\b"],
 }
 REVEAL_TITLE = re.compile(r"(?:天神|战神|神君|帝君|天君|魔尊|仙尊|圣女|圣子|公主|太子|殿下|皇子|王爷|大人|将军|帝|皇|王|君|尊|神|仙)$")
 #: 「你是……X！」 / 「原来是 X」 / 「竟然是 X」 -- an identity reveal spoken in the line (zh)
@@ -275,7 +284,7 @@ def source_details(contract: dict[str, Any], scene_ids: list[str], source: str) 
 
 # --------------------------------------------------------------------------- 7. report-style lines
 def _has_any(text: str, words: list[str], language: str) -> bool:
-    if language == "en":
+    if language in ("en", "es"):  # word languages: whole words only (\b is Unicode-aware: "tú", "quédate")
         low = text.lower()
         return any(re.search(rf"\b{re.escape(w.lower())}\b", low) for w in words if w)
     return any(w and w in text for w in words)

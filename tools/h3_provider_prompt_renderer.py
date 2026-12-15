@@ -538,8 +538,11 @@ def scripted_mouth_action(translated: Any) -> bool:
     return any(_SILENT_MOUTH_ACTION.search(text) for text in _strings(translated))
 SHORT_LINE_CLAUSE = "Deliver this short line unhurried, over at least one full second, with a natural pause before and after it."
 SHORT_LINE_MAX_CHARS = 4
-#: the same ~1 s short line in Japanese characters / Korean syllables (lang_profile rates 6.0 / 5.0 vs zh 4.2)
-SHORT_LINE_MAX_UNITS = {"ja": 6, "ko": 5}
+#: the same ~1 s short line in Japanese characters / Korean syllables (lang_profile rates 6.0 / 5.0 vs zh 4.2);
+#: Spanish counts words (2.9 words/s: three words ~1 s)
+SHORT_LINE_MAX_UNITS = {"ja": 6, "ko": 5, "es": 3}
+#: one Spanish word (accented letters inside the word): the short-line count of an es line
+_ES_WORD = re.compile(r"[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff0-9]+(?:['\u2019][A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff0-9]+)*")
 
 
 def _locked_dialogue_plan(plan: dict[str, Any] | None) -> bool:
@@ -1081,7 +1084,8 @@ def locked_camera_move_conflicts(text: str) -> list[str]:
     return findings
 
 
-DIALOGUE_LANGUAGE_TAGS = {"zh": "Chinese", "en": "English", "ja": "Japanese", "ko": "Korean"}  # = lang_profile h3_tag
+DIALOGUE_LANGUAGE_TAGS = {"zh": "Chinese", "en": "English", "ja": "Japanese", "ko": "Korean",
+                          "es": "Spanish"}  # = lang_profile h3_tag
 
 
 def _dialogue_partition(raw: str, language: str = "zh") -> tuple[str, str, str]:
@@ -1092,7 +1096,7 @@ def _dialogue_partition(raw: str, language: str = "zh") -> tuple[str, str, str]:
     joined (no separator in Chinese, a space in English).  Field device …1324 E04-VU-010 rendered
     ``<d>[Chinese] …灵石，\n金公子：我搜集了…</d>`` and H3 would have read the label aloud."""
     speaker, separator, words = raw.partition("：")
-    if not separator and language in ("en", "ja", "ko"):
+    if not separator and language in ("en", "ja", "ko", "es"):
         speaker, separator, words = raw.partition(":")
     if separator and "\n" in words:
         label = speaker.strip()
@@ -1105,7 +1109,8 @@ def _dialogue_partition(raw: str, language: str = "zh") -> tuple[str, str, str]:
                     break
             if line:
                 fragments.append(line)
-        words = (" " if language in ("en", "ko") else "").join(fragments)  # Korean is spaced like English
+        # Korean and Spanish are spaced like English
+        words = (" " if language in ("en", "ko", "es") else "").join(fragments)
     return speaker, separator, words
 
 
@@ -1583,7 +1588,8 @@ def _beat(
         evidence[f"{prefix}.CROSSMODAL_BINDING"] = (
             f"{subject}={image_slot}={speaker_slot}={audio_slot}"
         )
-        if locked_dialogue_policy and len(_CJK.findall(words)) <= SHORT_LINE_MAX_UNITS.get(language, SHORT_LINE_MAX_CHARS):
+        units = len(_ES_WORD.findall(words)) if language == "es" else len(_CJK.findall(words))
+        if locked_dialogue_policy and units <= SHORT_LINE_MAX_UNITS.get(language, SHORT_LINE_MAX_CHARS):
             # F4/F8 2026-10-30: H3 squeezed 2–4 character lines into 0.4–0.8 s; give them breathing room
             line += " " + SHORT_LINE_CLAUSE
             evidence[f"{prefix}.SHORT_LINE_DELIVERY"] = SHORT_LINE_CLAUSE

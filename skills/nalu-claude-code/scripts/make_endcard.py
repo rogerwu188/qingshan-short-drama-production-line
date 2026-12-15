@@ -3,11 +3,12 @@
 (--aspect-ratio 16:9: the 1280x720 card of a landscape series, brand/NALU_MOTION_endcard_3s_16x9.mp4.)
 
 usage: make_endcard.py --runtime-root $NALU_RUNTIME_ROOT --title <剧名> --subtitle "第一集 · <集名>"
-                       [--language zh|en|ja|ko] [--font <ttf/ttc>]
+                       [--language zh|en|ja|ko|es] [--font <ttf/ttc>]
 --language zh (default): draws 未完待续; font = first existing of --font, $QINGSHAN_CJK_FONT, Noto CJK (Linux),
   Hiragino (macOS); a CJK font is required.
 --language en: draws TO BE CONTINUED; font = first existing of --font, $QINGSHAN_LATIN_FONT, DejaVu Sans,
   Liberation Sans, Noto Sans, Arial/Helvetica (macOS), else Pillow's built-in default font. Never needs CJK.
+--language es: draws CONTINUARÁ with the --language en font chain (every Latin candidate carries á é í ó ú ü ñ ¿ ¡).
 --language ja: draws つづく; --language ko: draws 다음 화에 계속; font = first existing of --font,
   $QINGSHAN_JA_FONT / $QINGSHAN_KO_FONT, Noto Sans CJK JP / KR, the Noto Sans CJK collection (Linux; it carries
   kana and Hangul), Hiragino / Apple SD Gothic Neo (macOS), then the zh CJK chain.
@@ -50,7 +51,8 @@ LATIN_CANDIDATES = [
     "/System/Library/Fonts/Helvetica.ttc",
     "/Library/Fonts/Arial.ttf",
 ]
-TAGLINE = {"zh": "未完待续", "en": "TO BE CONTINUED", "ja": "つづく", "ko": "다음 화에 계속"}  # = lang_profile endcard
+TAGLINE = {"zh": "未完待续", "en": "TO BE CONTINUED", "ja": "つづく", "ko": "다음 화에 계속",
+           "es": "CONTINUARÁ"}  # = lang_profile endcard
 #: language faces first, then the Noto Sans CJK collection (it carries kana and Hangul) before the zh chain
 LANGUAGE_CANDIDATES = {
     "ja": ["/usr/share/fonts/opentype/noto/NotoSansCJKjp-Regular.otf",
@@ -70,7 +72,7 @@ MAX_TEXT_WIDTH = int(W * 0.88)
 
 
 def resolve_font(language, explicit=""):
-    if language == "en":
+    if language in ("en", "es"):
         pool = [explicit, os.environ.get("QINGSHAN_LATIN_FONT", ""), os.environ.get("NALU_LATIN_FONT", ""),
                 *LATIN_CANDIDATES]
         return next((f for f in pool if f and Path(f).is_file()), None)  # None = Pillow default font
@@ -216,7 +218,7 @@ def main(argv=None):
     ap.add_argument("--runtime-root", required=True)
     ap.add_argument("--title", required=True)
     ap.add_argument("--subtitle", default="")
-    ap.add_argument("--language", choices=["zh", "en", "ja", "ko"], default="zh")
+    ap.add_argument("--language", choices=["zh", "en", "ja", "ko", "es"], default="zh")
     ap.add_argument("--font", default="")
     ap.add_argument("--out", default="", help="per-episode card mp4 (PNG next to it); default = the global brand card")
     ap.add_argument("--aspect-ratio", choices=["9:16", "16:9"], default="9:16",

@@ -658,7 +658,7 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
 def _speaker_partition(line: str, language: str = "zh") -> tuple[str, str, str]:
     """``speaker：text``; English / Japanese / Korean dialogue may also use an ASCII colon."""
     speaker, separator, spoken = line.partition("：")
-    if not separator and language in ("en", "ja", "ko"):
+    if not separator and language in ("en", "ja", "ko", "es"):
         speaker, separator, spoken = line.partition(":")
     return speaker, separator, spoken
 
@@ -680,7 +680,7 @@ def split_dialogue(dialogue: str, limit: int, length: Any,
         if not separator or length(spoken) <= limit:
             output.append(line)
             continue
-        marks_pattern = r"[，、；。！？,.;!?]" if language in ("en", "ja", "ko") else r"[，、；。！？]"
+        marks_pattern = r"[，、；。！？,.;!?]" if language in ("en", "ja", "ko", "es") else r"[，、；。！？]"
         marks = [match.end() for match in re.finditer(marks_pattern, spoken)]
         target = len(spoken) / 2
         cut = min(marks, key=lambda value: abs(value - target)) if marks else None
@@ -931,7 +931,7 @@ def bind_dialogue_cast(dialogue, cast, entities, language="zh"):
         speaker, separator, spoken = _speaker_partition(line, language)
         if not separator or not speaker.strip():
             raise ValueError("DIALOGUE_SPEAKER_UNRESOLVED")
-        if language in ("en", "ja", "ko"):
+        if language in ("en", "ja", "ko", "es"):
             spoken = spoken.lstrip(" ")
         cid = names.get(speaker.strip())
         if not cid:
@@ -2388,7 +2388,7 @@ def main() -> int:
     parser.add_argument("--shot-scope-policy",
                         help="override configs/PROMPT_SHOT_SCOPE_POLICY_V1.json (offline what-if only; "
                              "the committed config stays the production switch)")
-    parser.add_argument("--language", choices=("zh", "en", "ja", "ko"), default="zh",
+    parser.add_argument("--language", choices=("zh", "en", "ja", "ko", "es"), default="zh",
                         help="episode dialogue language resolved by nalu_pipeline (default zh)")
     args = parser.parse_args()
 

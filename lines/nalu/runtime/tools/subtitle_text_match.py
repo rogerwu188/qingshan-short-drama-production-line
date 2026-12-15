@@ -28,8 +28,20 @@ MIN_UNITS = 2
 MIN_PARTIAL_UNITS = 4
 
 
+def fold_latin(text: Any) -> str:
+    """Accented Latin letters folded to their base letter (é -> e, ñ -> n, Ü -> U), every other character kept
+    as is (kana dakuten / Hangul are never decomposed).  Spanish lines (2026-12-14): the bundled RapidOCR recogniser
+    has no ñ / Á / Í / Ú glyph class and reads them as the bare letter; the burned line is still the cue."""
+    out = []
+    for ch in str(text or ""):
+        if "\u00c0" <= ch <= "\u024f":
+            ch = "".join(c for c in unicodedata.normalize("NFKD", ch) if not unicodedata.combining(c))
+        out.append(ch)
+    return "".join(out)
+
+
 def normalise(text: Any) -> str:
-    raw = unicodedata.normalize("NFKC", str(text or "")).lower()
+    raw = fold_latin(unicodedata.normalize("NFKC", str(text or "")).lower())
     # a leading speaker label ("林岚：" / "Lin:") is not part of what the picture shows
     for sep in ("：", ":"):
         at = raw.find(sep)
@@ -172,7 +184,7 @@ BURN_TOLERANCE = {
     "min_ok_share": 0.8,           # share of a tolerated phrase's frames inside the budget (the rest: cross-fade)
     "warp_size": 0.20,
     "warp_position": 0.02,
-    "languages": ("zh", "ja", "ko"),
+    "languages": ("zh", "ja", "ko"),  # es / en: word languages stay exact (after the Latin accent fold)
     # PROP_TEXT_OFF_CAPTION_ROW_V1 (焚骨宴 E08 VU-004, 2026-12-11): a read that is no piece of the unit's lines, sits
     # off the row the burned line phrases sit on and off the frame's centre line is prop / set text, not the caption
     "prop_min_row_boxes": 2,
@@ -212,7 +224,7 @@ def loose_tokens(text: Any) -> list[str]:
     kana, hangul) one token per character; punctuation and whitespace dropped.  Comparison only."""
     lang = _lang_profile()
     raw = unicodedata.normalize("NFKC", str(text or ""))
-    raw = _t2s(lang.expand_en_contractions(raw)).casefold()
+    raw = fold_latin(_t2s(lang.expand_en_contractions(raw)).casefold())
     out: list[str] = []
     word = ""
     for ch in raw:
@@ -420,7 +432,7 @@ def rare_only_misburn(cue_text: Any, segments: Iterable[Any], rare: Iterable[str
 def strict_normalise(text: Any) -> str:
     """NFKC, lower case, letters / digits / CJK / kana / hangul only -- NO simplified / traditional folding and NO
     speaker-label stripping (a burned speaker label is not the line)."""
-    raw = unicodedata.normalize("NFKC", str(text or "")).lower()
+    raw = fold_latin(unicodedata.normalize("NFKC", str(text or "")).lower())
     return "".join(ch for ch in raw if ch.isalnum())
 
 

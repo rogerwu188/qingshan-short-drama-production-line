@@ -47,7 +47,8 @@ VOICE_ONLY_MODE = "VOICE_ONLY_NO_PLATE"
 
 
 def _norm(word: str) -> str:
-    return re.sub(r"[^0-9a-z一-鿿]+", "", str(word).lower().replace("'", "").replace("’", ""))
+    # accents folded first (es 2026-12-14: "pasó" == ASR "paso"; never a split word)
+    return re.sub(r"[^0-9a-z一-鿿]+", "", _lang.fold_accents(str(word).lower()).replace("'", "").replace("’", ""))
 
 
 def _line_tokens(text: str) -> list[str]:

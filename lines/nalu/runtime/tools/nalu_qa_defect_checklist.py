@@ -506,7 +506,7 @@ def measure_extra_speech(asr: Any, contract: Any, grouping: Any = None) -> dict[
         spoken = [r.split("：", 1)[-1] if "：" in r[:40] else (r.split(":", 1)[-1] if language != "zh" and ":" in r[:40]
                                                               else r) for r in raw.splitlines() if r.strip()]
         if spoken:
-            lines[str(shot.get("shot_id"))] = (" " if language in ("en", "ko") else "").join(s.strip() for s in spoken)
+            lines[str(shot.get("shot_id"))] = (" " if language in ("en", "ko", "es") else "").join(s.strip() for s in spoken)
     unit_shots = {str(u.get("unit_id")): [str(x) for x in u.get("editorial_shot_ids") or []]
                   for u in ((grouping or {}).get("units") or []) if isinstance(u, dict)}
     heard: dict[str, list[dict[str, Any]]] = {}
@@ -514,7 +514,7 @@ def measure_extra_speech(asr: Any, contract: Any, grouping: Any = None) -> dict[
         if isinstance(row, dict) and row.get("unit_id") and row.get("text") and str(row.get("presence") or "") != "VOICE_OVER":
             heard.setdefault(str(row["unit_id"]), []).append(row)
     gate = _gate()
-    joiner = " " if language in ("en", "ko") else ""
+    joiner = " " if language in ("en", "ko", "es") else ""
     flagged = []
     for uid, rows in heard.items():
         shots = unit_shots.get(uid) or list(dict.fromkeys(str(r.get("shot_id")) for r in rows if r.get("shot_id")))

@@ -170,6 +170,60 @@
     "그만",
     "닥쳐"
    ]
+  },
+  "es": {
+   "report": [
+    "ya ha",
+    "ha sido",
+    "han sido",
+    "dicen que",
+    "se dice que",
+    "noticia",
+    "noticias",
+    "informe",
+    "está muerto",
+    "ha muerto",
+    "lo mataron",
+    "la mataron",
+    "desapareció",
+    "han desaparecido",
+    "el ejército"
+   ],
+   "second_person": [
+    "tú",
+    "tu",
+    "tus",
+    "te",
+    "ti",
+    "contigo",
+    "usted",
+    "ustedes",
+    "vosotros",
+    "vosotras",
+    "os",
+    "eres",
+    "estás",
+    "tienes",
+    "quieres",
+    "sabes",
+    "puedes",
+    "vas"
+   ],
+   "imperative": [
+    "detente",
+    "basta",
+    "espera",
+    "escucha",
+    "mira",
+    "ven",
+    "vete",
+    "dame",
+    "toma",
+    "quédate",
+    "suéltame",
+    "cállate",
+    "fuera"
+   ]
   }
  }
 }

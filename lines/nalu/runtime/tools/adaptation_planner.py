@@ -774,6 +774,14 @@ EN_MARKET_NOTE = """## 英文剧市场参考（英文系列；只作参考，题
 - 首集第一个冲突在 10–15 秒内；一集 5–8 个节拍，相邻间隔 10–30 秒；最拖的空档都是重复的一问一答或干等，大纲里不要安排。
 - 权力差用道具和「谁说了算」来写（账单、戒指、头盔、offer、拒绝、惩罚）；悬念建在「谁先知道」「谁会相信」上。"""
 
+#: Spanish series (es-ES, 2026-12-14): the same short-drama craft as the English note, plus what a Spanish line needs
+#: from the outline (the source novel may be in another language, e.g. Korean; the dialogue is written in Spanish later)
+ES_MARKET_NOTE = """## 西语剧参考（西语系列：西班牙 / 中性卡斯蒂利亚语台词；只作参考，题材以本剧为准）
+- 首集第一个冲突在 10–15 秒内；一集 5–8 个节拍，相邻间隔 10–30 秒；重复的一问一答、干等不要安排。
+- 原著可能是别的语言（例如韩文）：大纲照常用中文写，原著的情节和人物关系照搬，台词由下游写手直接写成自然的西班牙语口语（¿…? ¡…!），不要在大纲里逐句翻译原文。
+- 人名、地名、称谓以本剧正典 / brief 为准；正典没定的，不要给人物起中文名。
+- 权力差和情感拉扯用道具和「谁说了算」来写；悬念建在「谁先知道」「谁会相信」上。"""
+
 
 def series_language(runtime: Path) -> str:
     """The series' spoken language: qingshan.json project.language, else the latest brief's dialogue_language."""
@@ -937,6 +945,8 @@ def planner_user(engine: Path, runtime: Path, ep: str, plan: dict[str, Any], win
         out += [bible, ""]
     if series_language(runtime).startswith("en"):
         out += [EN_MARKET_NOTE, ""]
+    elif series_language(runtime).startswith("es"):
+        out += [ES_MARKET_NOTE, ""]
     out += ["## 一、系列正典（不能矛盾）", series_bible(engine, runtime, ep, plan), ""]
     out += ["## 二、全书梗概（每章一段；只用来知道故事往哪走、哪些高潮可以提前、哪里可以埋伏笔）",
             synopsis_text(runtime, focus_from=int(window.get("start") or 1)), ""]

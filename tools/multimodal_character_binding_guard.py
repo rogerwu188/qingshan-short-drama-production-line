@@ -137,8 +137,8 @@ DIALOGUE_CHARACTER_LIMIT = 30
 # English-dialogue tasks count words instead: 30 Mandarin characters ~ 7 s at 4.2 cps,
 # ~ 19 words at 2.7 words/s, rounded to 20.
 DIALOGUE_WORD_LIMIT_EN = 20
-# Japanese characters / Korean syllables at the same ~7 s (lang_profile rates 6.0 / 5.0 per second).
-DIALOGUE_UNIT_LIMITS = {"ja": 42, "ko": 36}
+# Japanese characters / Korean syllables / Spanish words at the same ~7 s (lang_profile rates 6.0 / 5.0 per second).
+DIALOGUE_UNIT_LIMITS = {"ja": 42, "ko": 36, "es": 21}  # es: Spanish words at 2.9 / s (accented letters counted)
 GENERIC_TTS_PATTERN = re.compile(r"(?:Azure|Edge\s*TTS|[A-Za-z-]+Neural)", re.I)
 AGENTCUT_VOICE_EXEMPTIONS = {"chenji", "baili"}
 POSE_FIRST_PATTERN = re.compile(r"先摆(?:出)?姿势|摆好姿势再|定格起手|pose[- ]first", re.I)

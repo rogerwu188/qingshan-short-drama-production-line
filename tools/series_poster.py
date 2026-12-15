@@ -174,6 +174,9 @@ FONTS: dict[str, dict[str, list[tuple[str, int | None]]]] = {
            "hard": [("BebasNeue-Regular.ttf", None)],
            "plain": [("PlayfairDisplay-wght.ttf", 800)]},
 }
+#: Spanish (2026-12-14): the bundled Latin faces -- Cinzel, Playfair Display and Bebas Neue all carry
+#: á é í ó ú ü ñ Á É Í Ó Ú Ü Ñ ¿ ¡ (checked with fontTools)
+FONTS["es"] = FONTS["en"]
 #: Japanese / Korean (2026-11-18): no bundled face carries kana / Hangul, so these chains name host faces by
 #: absolute path: the language's own Noto CJK cut first, then the Noto Sans CJK collection (Linux; it carries kana
 #: and Hangul), then macOS faces.  A missing file is skipped by pick_font's coverage check, never an error.
@@ -221,7 +224,7 @@ def font_chains(lang: str) -> dict[str, list[tuple[str, int | None]]]:
 def style_for(genre: str = "", style_text: str = "", language: str = "zh") -> dict[str, Any]:
     """{slot, language, fonts, palette, uppercase} for the series' genre + style + language."""
     code = _lang_code(language)
-    lang = code if code in ("en", "ja", "ko") else "zh"
+    lang = code if code in ("en", "ja", "ko", "es") else "zh"
     haystack = f"{genre} {style_text}".lower()
     slot = STYLE_DEFAULT
     for name, words in STYLE_RULES:
@@ -229,7 +232,7 @@ def style_for(genre: str = "", style_text: str = "", language: str = "zh") -> di
             slot = name
             break
     return {"slot": slot, "language": lang, "fonts": list(font_chains(lang)[slot]), "palette": PALETTES[slot],
-            "uppercase": lang == "en" and slot in UPPERCASE_EN}
+            "uppercase": lang in ("en", "es") and slot in UPPERCASE_EN}
 
 
 def _system_cjk_fonts() -> list[tuple[str, int | None]]:
@@ -288,8 +291,8 @@ def pick_font(style: dict[str, Any], text: str, *, plain: bool = False) -> tuple
     """The first font in the chain (style -> bundled plain -> host CJK) that covers every character."""
     lang = style["language"]
     chain = ([] if plain else list(style["fonts"])) + list(font_chains(lang)["plain"])
-    if lang == "en":
-        chain += list(FONTS["zh"]["plain"])  # an English title with CJK characters
+    if lang in ("en", "es"):
+        chain += list(FONTS["zh"]["plain"])  # an English / Spanish title with CJK characters
     chain += _system_cjk_fonts()
     for spec in chain:
         if font_covers(spec, text):

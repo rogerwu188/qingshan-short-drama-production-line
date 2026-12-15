@@ -493,7 +493,7 @@ class Train:
                 "DIRECTING_GUIDANCE, prompt_clause: {zh, en}}.  BEAT_DIRECTION / NEGATIVE_CONSTRAINT clauses go "
                 "into the provider video prompt (scope.stages [VIDEO_COMPILE]).  DIRECTING_GUIDANCE is a lesson "
                 "for the AUTHOR -- Codex writing the dispatch, script, storyboard and shot prompt_specs -- injected "
-                "into its episode start prompt (scope.stages [SCRIPT_AUTHORING]; optional scope.languages [zh|en|ja|ko] "
+                "into its episode start prompt (scope.stages [SCRIPT_AUTHORING]; optional scope.languages [zh|en|ja|ko|es] "
                 "and scope.genres [X2C category name]); use it when the fix is how the episode is written, e.g. "
                 "\"open every episode on an on-screen conflict in the first 3 s\" or \"keep expository dialogue "
                 "under 3 lines per scene\" (category DIRECTING_HEURISTIC, with exceptions).  A cluster keyed "

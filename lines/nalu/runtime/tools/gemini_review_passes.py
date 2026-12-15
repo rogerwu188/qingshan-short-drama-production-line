@@ -495,6 +495,9 @@ def episode_context(episode: str, *, work_root: Path | None = None, assembly: Pa
         ctx["scenes"] = sorted(({**r, "start": round(r["start"], 1), "end": round(r["end"], 1),
                                  "cast": sorted(r["cast"])} for r in scenes.values()), key=lambda r: r["start"])
         ctx["plan_units"] = plan_units(contract, grouping, windows, labels, names, order)
+        lang = str(contract.get("dialogue_language") or "").strip().lower()[:2]
+        if lang in DIALOGUE_LANGUAGE_REVIEW_NOTES:  # only a language with a note: other contexts keep their keys
+            ctx["dialogue_language"] = lang
         # SCENE_CHUNK option A (owner 2026-12-01): chunks whose dialogue the model burned correctly carry no
         # subtitles of ours (build_burnin_subtitles scene_chunk_captions_off)
         burnin = _read_json(assembly / f"{episode}_BURNIN_SUBTITLES.json") or {}
@@ -1027,6 +1030,16 @@ def montage_text(pieces: list[dict[str, float]], units: dict[str, str] | None = 
             "不是本集的剪辑，不要把拼接处报成剪辑/连贯/节奏问题。各段对应：" + _json(rows) + "。")
 
 
+#: SPANISH_DIALOGUE_V1 (2026-12-14): the review is told the dialogue language, so a Spanish episode is judged as
+#: Spanish and Chinese / English / Korean words in its speech or subtitles are reported under the existing classes.
+#: Only languages listed here add the line (zh / en / ja / ko prompts unchanged).
+DIALOGUE_LANGUAGE_REVIEW_NOTES = {
+    "es": ("本集对白语言是西班牙语（西班牙 / 中性卡斯蒂利亚语），字幕也是西班牙语：按西班牙语听台词、读字幕"
+           "（¿…? ¡…! 和 á é í ó ú ñ 是正常写法）。配音里念出中文、英文、韩文等非西班牙语的词或句子（人名除外）"
+           "报 QA-EXTRA-SPEECH；字幕或画面字里出现中文、韩文等非西班牙语文字报对应的字幕/烧字问题。"),
+}
+
+
 def build_pass_prompt(pid: str, *, duration: float, context: dict[str, Any] | None = None,
                       leads: dict[str, Any] | None = None, suspects: dict[str, list[dict[str, Any]]] | None = None,
                       anime: bool = False, window: tuple[float, float] | None = None,
@@ -1078,6 +1091,9 @@ def build_pass_prompt(pid: str, *, duration: float, context: dict[str, Any] | No
                "停稳后的文字错误、停稳时字形扭曲漂移、或画面中间的非台词文字照常报。")
               if context.get("model_captioned_windows") else "") +
              ("本剧是 2D 动画风格，画风本身不算问题，只查崩坏、走形、跳变。" if anime else ""),
+             *([DIALOGUE_LANGUAGE_REVIEW_NOTES[context["dialogue_language"]]]
+               if pid in ("A", "C", "D", "E") and context.get("dialogue_language") in DIALOGUE_LANGUAGE_REVIEW_NOTES
+               else []),
              "", "清单（class 只能用这些）："]
     lines += [f"{c}：{class_text(c, context.get('aspect_ratio'))}" for c in pass_classes(pid)]
     others = "、".join(v for k, v in DOMAINS.items() if k != pid)
