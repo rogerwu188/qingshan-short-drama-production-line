@@ -5733,7 +5733,7 @@
     },
     {
       "path": "tools/hopsapi_image_client.py",
-      "sha256": "a0021e6c778e0a25532dc8f77d830406025266836ff065098ce0689db57d385b"
+      "sha256": "892ce706385bc371821ea6fc177f9f7a10c6a25d82d1a08828fa3c5137ff6820"
     },
     {
       "path": "tools/hopsapi_usage.py",
@@ -9001,7 +9001,7 @@
     },
     {
       "path": "tools/tests/test_hopsapi_image_transport.py",
-      "sha256": "9a6354b5f35e1a25c97edc4ca5a58063bb353d7cb505a464bfa5d773235978b7"
+      "sha256": "22c312a0f523ed1760b7c3d9bc7f009a76ebe1e112610eba23a314f41f581531"
     },
     {
       "path": "tools/tests/test_hopsapi_usage_reconcile.py",

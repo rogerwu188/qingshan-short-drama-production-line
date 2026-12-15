@@ -257,12 +257,12 @@ class ReferenceTests(unittest.TestCase):
 
 
 class RequestTests(EnvCase):
-    def test_txt2img_without_references_has_no_images_or_aspect(self):
+    def test_txt2img_without_references_has_no_images_and_a_required_aspect(self):
         payload = images.build_image_request(prompt="p", image_urls=[], resolution="1152x2048")
         self.assertEqual(payload["task"], "Txt2Img")
         self.assertEqual(payload["model"], "gpt-image-2")
         self.assertNotIn("images", payload["input"])
-        self.assertNotIn("aspect_ratio", payload["input"])
+        self.assertEqual(payload["input"]["aspect_ratio"], "9:16")  # REQUIRED_ASPECT_RATIO_V1
         self.assertEqual(payload["input"]["quality"], "high")
         self.assertEqual(payload["input"]["output_format"], "png")
 
