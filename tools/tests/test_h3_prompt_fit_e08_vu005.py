@@ -125,8 +125,14 @@ class RealTaskCompileTest(unittest.TestCase):
             self.assertIn(line, text)
         receipt = COMPILE_RECEIPTS["E08-VU-005"]
         self.assertEqual(receipt["provider_prompt_rune_limit"]["status"], "PASS")
-        # ADDITION_RESERVE_V1: the real 10 040-rune render is compiled to the reserve budget (9 400)
-        self.assertEqual(receipt["h3_addition_reserve"]["runes_before"], 10040)
+        # ADDITION_RESERVE_V1: the real render is compiled to the reserve budget (9 400).  VOICE_LOCK_LAST_V1: the
+        # render keeps its three voice locks and full eyeline clauses (10 295 raw; 10 040 when they were deleted on
+        # the raw length) -- the restatement trims alone make the room
+        self.assertEqual(receipt["h3_addition_reserve"]["runes_before"], 10295)
+        for lock in ("Shen Che's line is in a man's voice, from <Audio 1>.",
+                     "Lady Liu's line is in a woman's voice, from <Audio 2>.",
+                     "Ashi's line is in a woman's voice, from <Audio 3>."):
+            self.assertIn(lock, text)
         self.assertLessEqual(len(text), h3_prompt_fit.first_take_budget())
         # deterministic: the paid boundary re-renders the same text
         self.assertEqual(compile_model_prompt(provider_prompt_unit(copy.deepcopy(task))), text)

@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2870,
+  "file_count": 2871,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -5625,7 +5625,7 @@
     },
     {
       "path": "tools/h3_official_ref_prompt.py",
-      "sha256": "d8e57e53bf258c14b5b416d60549e6def99cd90d2b1610b1da5afd80327913a8"
+      "sha256": "e59da63810c085bad752ad40ba4719a9cc26b95e991fb7ffbfca1e552c890ec2"
     },
     {
       "path": "tools/h3_prompt_fit.py",
@@ -5645,7 +5645,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "4baee6b662aa232c32aaff608fbdfd9978e2844ccc241ab8496b39fadd799cf3"
+      "sha256": "9d7a248417ab8e6d8b289ee41e8b76bdb1dc93d1dfdb3fd85e56ec0ac46dde90"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -8921,7 +8921,7 @@
     },
     {
       "path": "tools/tests/test_h3_prompt_fit_e08_vu005.py",
-      "sha256": "c51b715a8ece2b89a8c8b899b919a6a8bfada2d0215ca49790cdf7b3fa311264"
+      "sha256": "04fe2d27114366706e647487deb19c87c32e49b9584a02f2fd851940021bc637"
     },
     {
       "path": "tools/tests/test_h3_prompt_fit_e13_vu006.py",
@@ -10994,6 +10994,10 @@
     {
       "path": "tools/tests/test_voice_duration_skips_superseded.py",
       "sha256": "4e8b69f6e6cce94953ed4da85e3db423c9cf46266ea069732077a67cb8a1378a"
+    },
+    {
+      "path": "tools/tests/test_voice_lock_last.py",
+      "sha256": "14ac5e3dc41ab4d6326e59dd07b3e7a0bda6cec4dce5178a95271361b7869a68"
     },
     {
       "path": "tools/tests/test_voice_over_narration.py",
