@@ -186,6 +186,28 @@ LINE_QA_RULES_EN: dict[str, str] = {
 }
 
 
+#: REDO_REVISION_COMPACT_V1 (焚骨宴 E13-VU-005, 2026-12-15): the short form of a correction, used only when a long
+#: SCENE_CHUNK prompt has no room for any full sentence even after the boilerplate trims (9 924 of 10 000 runes left
+#: 76).  Without it the redo revision was SKIPPED and the submitter rightly refused the same request again, which
+#: stopped S6.  Keyed by the finding code; a finding without a short form simply has none.
+HEAD_COMPACT_EN = "Fix:"
+COMPACT_EN: dict[str, str] = {
+    "LINE_MISSING": "Speak every written line in full, in order.",
+    "LINE_EXTRA_SPEECH": "Say nothing but the written lines.",
+    "LINE_WRONG_VOICE": "Each line only in its tagged speaker's voice.",
+}
+
+
+def compact_sentences(findings: Iterable[str] | None) -> list[str]:
+    """The short forms (COMPACT_EN) of a revision's finding codes, in order, without repeats."""
+    out: list[str] = []
+    for f in findings or []:
+        s = COMPACT_EN.get(str(f or "").split(":", 1)[0].upper())
+        if s and s not in out:
+            out.append(s)
+    return out
+
+
 def line_qa_corrections(findings: Iterable[str]) -> list[dict[str, str]]:
     """Corrections (en) of an S6 SCENE_CHUNK line-QA redo; findings look like ``LINE_WRONG_VOICE:<shot>:<char>``."""
     out = []
