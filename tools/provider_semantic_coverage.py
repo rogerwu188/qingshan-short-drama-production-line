@@ -14,6 +14,11 @@ import json
 import re
 from typing import Any
 
+try:
+    from tools import spatial_dialogue_contract
+except ModuleNotFoundError:
+    import spatial_dialogue_contract  # type: ignore
+
 
 SCHEMA = "qingshan.provider_semantic_coverage.v1_rendered_clause_evidence"
 
@@ -78,6 +83,12 @@ def required_fact_ids(plan: dict[str, Any]) -> list[str]:
         ids.append(f"ENVIRONMENT_MOTION.{index}")
     for index, _ in enumerate(plan.get("voice_bindings") or [], 1):
         ids.append(f"VOICE_BINDING.{index}")
+    # This admission is for the H3 projection. Do not silently change SD2's
+    # historical coverage contract while repairing the two H3 renderers.
+    if plan.get("model_family") == "MINIMAX_H3":
+        for index, role in enumerate(plan.get("role_bindings") or [], 1):
+            for key in spatial_dialogue_contract.declared(role.get("spatial_dialogue") or {}):
+                ids.append(f"SPATIAL_DIALOGUE.{index}.{key.upper()}")
     return ids
 
 

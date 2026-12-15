@@ -190,6 +190,17 @@ def require_h3_provider_english_contract(
             if not isinstance(row, dict):
                 failures.append(f"H3_ENGLISH_CONTRACT_SPATIAL_INVALID:{uid}:{index + 1}")
                 continue
+            if index < len(source_spatial):
+                source = source_spatial[index]
+                # Rows follow declared-role order. An optional shot id must
+                # agree; never attach another shot's translation.
+                if row.get("shot_id") and row["shot_id"] != source.get("shot_id"):
+                    failures.append(f"H3_ENGLISH_CONTRACT_SPATIAL_SHOT_MISMATCH:{uid}:{index + 1}")
+                for key, value in (source.get("spatial_dialogue") or {}).items():
+                    if value and (not isinstance(row.get(key), str) or not row[key].strip()):
+                        failures.append(
+                            f"H3_ENGLISH_CONTRACT_SPATIAL_FIELD_MISSING:{uid}:{index + 1}:{key}"
+                        )
             for key, value in row.items():
                 if isinstance(value, str) and CJK.search(value):
                     failures.append(

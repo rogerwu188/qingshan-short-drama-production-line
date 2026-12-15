@@ -473,6 +473,7 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
     uid = str(plan["unit_id"])
     beats = _beats(plan)
     english_beats = contract.get("beats") or []
+    spatial_staging = v1.spatial_staging_by_source(plan, contract)
     scope = unit.get("provider_scope_projection") or {}
     counts = scope.get("visible_entity_instance_counts") or {}
     v2_english = contract.get("director_v2") if isinstance(contract.get("director_v2"), dict) else {}
@@ -702,6 +703,7 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
     multi_beat = len(beats) > 1
     for number, (source, translated) in enumerate(zip(beats, english_beats), 1):
         prefix = f"BEAT.{number}"
+        staging = spatial_staging.get(source["source_index"]) if spatial_staging else None
         spec = _spec_for(unit, source)
         role = spec.get("role_semantic_disambiguation") or {}
         entry = scrub(translated["entry_state"])
@@ -710,6 +712,9 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
         force = scrub(translated.get("force_origin") or "") or entry
         parts = [_sentence(("Start, inherited from the previous shot with no reset or replay: " if inherited_start
                             and number == 1 else "Start: ") + entry)]
+        if staging:
+            parts.append(_sentence(f"Staging: {staging['clause']}"))
+            evidence.update(staging["evidence"])
         evidence[f"{prefix}.ENTRY"] = entry
         if _same(force, entry):
             evidence[f"{prefix}.FORCE_ORIGIN"] = entry
@@ -764,7 +769,9 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
                 evidence[f"{prefix}.DIALOGUE_DELIVERY"] = delivery
             dialogue_rows.append({"label": speaker_label, "literal": literal, "delivery": delivery,
                                   "visible": bool(binding.get("visible_speaker")),
-                                  "gaze": v1.speaker_gaze_clause(unit, binding) if stamped else "",
+                                  "gaze": (v1.speaker_gaze_clause(
+                                      unit, binding, source_index=source["source_index"] if spatial_staging else None)
+                                      if stamped and not staging else ""),
                                   "window": (float(source["start_seconds"]), float(source["end_seconds"]))})
             evidence[f"{prefix}.DIALOGUE_SPEAKER"] = speaker.strip()
             parts.append(_sentence(f"{speaker_label} speaks" + (f" line {len(dialogue_rows)}" if multi_beat else "")
@@ -799,9 +806,11 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
                 action_lines.append(_sentence(authored if authored.lower().startswith(s["label"].lower())
                                               else f"{s['label']}: {authored}"))
             elif speaker_label:
-                action_lines.append(f"{s['label']} listens without speaking, holding {speaker_label}'s gaze.")
+                action_lines.append(f"{s['label']} listens without speaking." if staging else
+                                    f"{s['label']} listens without speaking, holding {speaker_label}'s gaze.")
             elif actor_id and label_by_id.get(actor_id):
-                action_lines.append(f"{s['label']} stays silent, watching {label_by_id[actor_id]}.")
+                action_lines.append(f"{s['label']} stays silent." if staging else
+                                    f"{s['label']} stays silent, watching {label_by_id[actor_id]}.")
             else:
                 action_lines.append(f"{s['label']} stays silent in place.")
     if transition.get("outgoing"):
