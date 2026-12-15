@@ -747,7 +747,7 @@ def test_short_cut_and_full_caps_get_one_coherent_length_instruction(env):
     assert "back-and-forth" not in fb and "删整句台词" not in fb
     assert "（改法见下方「时长：统一改法」）" in fb
     assert "「阿拾：留着，我退。」" in fb and "府里的规矩我管" not in fb.split("最短的台词")[1].split("\n")[0]
-    assert "S1 按本线出片方式估算成片 90 s" in fb and "还差约 14.5 秒" in fb
+    assert "S1 按本线出片方式估算成片 90 s" in fb and "还差约 9 秒" in fb  # RUNTIME_BAND_V1: floor 0.90 x 110
     assert any(d.startswith("时长：统一改法") for d in w.feedback_demands(fb))
     assert "改稿边界" in fb and "逐字保留" in fb and f"{EP}_CAST_PROPS.yaml 的 cast" in fb
 

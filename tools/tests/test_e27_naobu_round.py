@@ -244,7 +244,7 @@ class RuntimeEstimateTest(unittest.TestCase):
                 out = npl.script_length_check(ctx)
         self.assertEqual(out["status"], npl.PASS)
         self.assertEqual(out["cut_estimate_seconds"], 90.0)
-        self.assertTrue(out["advisory"].startswith("RUNTIME_ESTIMATE_SHORT:90s<104.5s"))
+        self.assertTrue(out["advisory"].startswith("RUNTIME_ESTIMATE_SHORT:90s<99s"))  # RUNTIME_BAND_V1: 0.90 x target
         self.assertNotIn("integrity_blocker", out)
 
 

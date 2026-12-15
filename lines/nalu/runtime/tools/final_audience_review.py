@@ -1010,9 +1010,15 @@ def build_av_evidence_pack(episode: str, *, video: Path, video_sha: str, shots: 
         ass = (subtitle or {}).get("ass") if isinstance(subtitle, dict) else None
         ass_text = Path(str(ass)).read_text(encoding="utf-8") if ass and Path(str(ass)).is_file() else None
         measured = ((defect_request or {}).get("measurements") or {})
+        # PROP_TEXT_NOT_CAPTION_DRIFT_V1 (El hombre de España E01 VU-003 42-43 s): the ledger props' written text
+        try:
+            import processing_artifact_check as _pac  # noqa: PLC0415
+            prop_texts = _pac.ledger_prop_texts(read_json(QaPaths(episode).contract))
+        except Exception:  # noqa: BLE001 -- advisory
+            prop_texts = []
         pack = _pack.build(video, shots=shots, asr=asr, ass_text=ass_text, render_style=render_style,
                            bgm_measurement=measured.get("bgm"), out_dir=out_dir, episode=episode,
-                           media_sha256=video_sha, info=info)
+                           media_sha256=video_sha, info=info, prop_texts=prop_texts)
         path = out_dir / f"{episode}_AV_EVIDENCE_PACK.json"
         _atomic_json(path, pack)
         if isinstance(defect_request, dict) and isinstance(defect_request.get("measurements"), dict):

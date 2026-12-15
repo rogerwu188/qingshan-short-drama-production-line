@@ -316,6 +316,18 @@ def caption_lookup(captions: list[dict[str, Any]]) -> Callable[[float], str] | N
     return at
 
 
+#: PROP_TEXT_NOT_CAPTION_DRIFT_V1: margin around our caption rows' centre band for the drift check (an H3 caption
+#: burn sits on its caption line, y ~0.71, inside it)
+DRIFT_CAPTION_MARGIN = 0.03
+
+
+def drift_caption_band(width: int, height: int) -> tuple[float, float]:
+    """Our caption rows' centre-y band (portrait / landscape) widened by DRIFT_CAPTION_MARGIN."""
+    geometry = caption_geometry(width, height)
+    lo, hi = (geometry or {}).get("CAPTION_BAND_Y") or CAPTION_BAND_Y
+    return (round(lo - DRIFT_CAPTION_MARGIN, 3), round(hi + DRIFT_CAPTION_MARGIN, 3))
+
+
 def caption_geometry(width: int, height: int) -> dict[str, Any] | None:
     """The landscape caption / burned-text geometry for a frame wider than tall; None (portrait constants) else."""
     return LANDSCAPE_CAPTION_GEOMETRY if width and height and width > height else None
@@ -1007,9 +1019,11 @@ def build(video: Path, *, shots: list[dict[str, Any]] | None = None, asr: Any = 
           out_dir: Path | None = None, episode: str = "", media_sha256: str | None = None,
           ocr_fn: Callable[[Any], list[tuple[Any, str, float]]] | None = None,
           face_fn: Callable[[Any], list[dict[str, Any]]] | None = None, audio: Any = None,
-          frames: Iterable[tuple[float, Any]] | None = None, info: dict[str, Any] | None = None) -> dict[str, Any]:
+          frames: Iterable[tuple[float, Any]] | None = None, info: dict[str, Any] | None = None,
+          prop_texts: Iterable[str] = ()) -> dict[str, Any]:
     """The pack.  Every component best effort.  ``ocr_fn`` / ``face_fn`` / ``frames`` / ``audio`` / ``info`` are
-    injectable (tests); by default RapidOCR, InsightFace and ffmpeg decode the video."""
+    injectable (tests); by default RapidOCR, InsightFace and ffmpeg decode the video.  ``prop_texts``: the written
+    text of the episode's ledger props (PROP_TEXT_NOT_CAPTION_DRIFT_V1: a drifting read of it is a prop's writing)."""
     import numpy as np  # noqa: PLC0415
     errors: dict[str, str] = {}
     info = info or probe(video)
@@ -1092,7 +1106,13 @@ def build(video: Path, *, shots: list[dict[str, Any]] | None = None, asr: Any = 
             import processing_artifact_check as _pac  # noqa: PLC0415 -- same directory
             pack["subtitle_drift"] = {"method": f"RapidOCR {SCAN_FPS:g} fps caption-band reads of one line; both edges "
                                                 f"of its box move >= {_pac.DRIFT_MIN_FRAC:.1%} of the width",
-                                      "runs": _pac.drift_runs(text_reads, width=width, height=height)[:30]}
+                                      # PROP_TEXT_NOT_CAPTION_DRIFT_V1 (El hombre de España E01 VU-003 42-43 s:
+                                      # the handwriting 「Ri315」 on a held note held the release): a run that is a
+                                      # ledger prop's writing or sits outside our caption rows is flagged prop_text
+                                      "runs": _pac.drift_runs(text_reads, width=width, height=height,
+                                                              prop_texts=list(prop_texts or ()),
+                                                              line_text=reference_text,
+                                                              caption_band=drift_caption_band(width, height))[:30]}
         except Exception as exc:  # noqa: BLE001 -- advisory
             errors["subtitle_drift"] = f"{type(exc).__name__}:{str(exc)[:120]}"
     # subtitle wrap: the ASS check (reused from the must-check list) + pixel lone rows
@@ -1178,7 +1198,8 @@ def summary(pack: dict[str, Any]) -> dict[str, Any]:
     sd = pack.get("subtitle_drift") or {}
     if sd.get("runs"):
         out["subtitle_drift_runs"] = [{"start": r.get("start"), "end": r.get("end"), "window": win(r),
-                                       "text": str(r.get("text") or "")[:24], "drift_px": r.get("drift_px")}
+                                       "text": str(r.get("text") or "")[:24], "drift_px": r.get("drift_px"),
+                                       **({"prop_text": r["prop_text"]} if r.get("prop_text") else {})}
                                       for r in sd["runs"][:20]]
     dt = pack.get("dialogue_tail") or {}
     if "suspects" in dt:

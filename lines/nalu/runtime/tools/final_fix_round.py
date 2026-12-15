@@ -411,6 +411,19 @@ BURN_RETRY_SENTENCES = {
     3: ("The picture is a clean photographed scene with no overlay: words are only spoken aloud, and the lower part "
         "of the frame always shows the people, their clothes and the set, never any lettering."),
 }
+#: PROP_TEXT_NOT_CAPTION_DRIFT_V1 (El hombre de España E01 VU-003, 2026-12-15): the caption-only burn sentences for a
+#: unit whose prop is meant to carry writing (a note's handwriting, a letterhead) -- never "nothing is written
+#: anywhere"; retry n words it differently like BURN_RETRY_SENTENCES
+PROP_WRITING_BURN_SENTENCES = {
+    0: ("No captions, subtitles or logos appear over the picture, and the spoken words are only heard; the only "
+        "writing in the picture is the writing on the {prop} itself."),
+    1: ("The spoken line lives only in the soundtrack: no caption or subtitle is drawn over the scene, and the lower "
+        "half of every frame shows only clothing, hands and the set; only the {prop} carries its own writing."),
+    2: ("Treat the frame as a clean film negative with no titles: no caption bar or subtitle is ever drawn over the "
+        "scene from the first frame to the last; the writing on the {prop} stays on the {prop}."),
+    3: ("The picture is a clean photographed scene with no overlay: words are only spoken aloud and never appear as "
+        "captions; the only lettering anywhere is the writing on the {prop}."),
+}
 #: retries of a fix-round burned-text redo (detection-triggered, inside NALU_FINAL_FIX_BUDGET_CREDITS)
 FIX_BURN_RETRY_MAX = 2
 FIX_BURN_RETRY_ENV = "NALU_FINAL_FIX_BURN_RETRY_MAX"
@@ -801,6 +814,18 @@ def processing_artifact_findings(rows: Any) -> list[dict[str, Any]]:
                     "shown" + (" (per-clip processing moved the model's burned caption)" if row.get("derived")
                                else " (model-burned caption moving in its own take)"))
         kind = "PROCESSING_ARTIFACT" if row.get("derived") is not False else "BURNED_TEXT"
+        prop = row.get("prop_text") if row["kind"] == "SUBTITLE_DRIFT" else None
+        if prop:
+            # PROP_TEXT_NOT_CAPTION_DRIFT_V1 (El hombre de España E01 VU-003 42-43 s, 2026-12-15: the handwriting
+            # 「Ri315」 on a held note moved 22 px with the hand -> DRIFTING_TEXT -> HELD BURN_UNRESOLVED): a prop's
+            # writing moves with the prop; owner 2026-11-30: prop text releases -- a recorded note, never a redo
+            out.append({"source": PROCESSING_SOURCE, "item": "QA-BURNED-TEXT", "kind_hint": "BURNED_TEXT",
+                        "severity": "P3", "trigger": False, "processing_kind": row["kind"], **unit, **window,
+                        "prop_text": prop, "text_class": PROP_TEXT,
+                        **({OUTSIDE_BAND_TEXT.lower(): True} if prop == "OUTSIDE_SUBTITLE_BAND" else {}),
+                        "text": (f"S7 measured: on-screen text 「{row.get('text') or ''}」 moves {row.get('drift_px')} px "
+                                 f"while shown -- writing on a prop ({prop}), not a caption")})
+            continue
         out.append({"source": PROCESSING_SOURCE, "item": "QA-PROCESSING-ARTIFACT" if kind == "PROCESSING_ARTIFACT"
                     else "QA-BURNED-TEXT", "kind_hint": kind, "severity": "P1", "trigger": True,
                     "processing_kind": row["kind"], **unit, **window, "text": text})
@@ -925,6 +950,10 @@ def owner_redo_reason(f: dict[str, Any], *, sheen_confirmed: bool,
         return "PROCESSING_ARTIFACT"
     if kind == "BURNED_TEXT":
         text = " ".join([str(f.get("text") or ""), *map(str, f.get("merged_text") or [])])
+        # PROP_TEXT_NOT_CAPTION_DRIFT_V1 (El hombre de España E01 VU-003 42-43 s, 2026-12-15): a drift run measured as
+        # a prop's writing is consulted before the drift rule -- owner 2026-11-30: prop text releases
+        if f.get("prop_text") and not_a_caption_burn(f):
+            return None
         if f.get("processing_kind") == "SUBTITLE_DRIFT" or f.get("rerouted_from") == "PROCESSING_ARTIFACT":
             return "DRIFTING_TEXT"
         if sources & {"QA_CHECKLIST_REVIEWER", "GEMINI_CONFIRMED", "REVIEW_PROBLEM", STACKED_SOURCE} \
@@ -1076,7 +1105,8 @@ def mark_owner_redo(mapped: list[dict[str, Any]], accepted_burns: Iterable[str] 
                                  "not a model burn" if measured == OUR_CAPTION_ONLY else
                                  "local OCR: the only foreign text here is outside our subtitle band (prop / sign)")})
             continue
-        if f.get("kind") == "BURNED_TEXT" and not f.get("processing_kind") and not_a_caption_burn(f):
+        if f.get("kind") == "BURNED_TEXT" and (not f.get("processing_kind") or f.get("prop_text")) \
+                and not_a_caption_burn(f):  # PROP_TEXT_NOT_CAPTION_DRIFT_V1: a measured prop-text drift too
             out.append({**f, "class": RECORD, "severity": "P3", "trigger": False, "owner_redo": None,
                         OUTSIDE_BAND_TEXT.lower(): True,
                         "note": "text on a prop / sign / the set, outside our subtitle band: recorded only, no redo"})
@@ -2000,25 +2030,56 @@ def costume_sentence(rows: list[dict[str, Any]], character_ids: Iterable[str] | 
 
 
 def redo_sentence(kinds: list[str], *, wardrobe_rows: list[dict[str, Any]] | None = None,
-                  character_ids: Iterable[str] | None = None, burn_retry: int = 0) -> str:
+                  character_ids: Iterable[str] | None = None, burn_retry: int = 0, prop_writing: str = "") -> str:
     """One line appended to the unit's provider prompt (the highest-priority kind's sentence, plus the costume pin
     when costume / identity is among the unit's findings).  ``burn_retry`` n > 0 swaps the burned-text sentence for
-    the retry-indexed wording (BURN_RETRY_SENTENCES)."""
+    the retry-indexed wording (BURN_RETRY_SENTENCES).  ``prop_writing``: the unit's prop meant to carry writing --
+    the burned-text sentence is then the caption-only variant (PROP_WRITING_BURN_SENTENCES)."""
     kinds = sorted(set(kinds), key=lambda k: PAID_PRIORITY.get(k, 9))
     parts = []
     for kind in kinds:
         text = (costume_sentence(wardrobe_rows or [], character_ids) if kind == "COSTUME_IDENTITY"
-                else burn_retry_sentence(burn_retry) if kind == "BURNED_TEXT" and burn_retry > 0
+                else burn_retry_sentence(burn_retry, prop_writing) if kind == "BURNED_TEXT"
+                and (burn_retry > 0 or prop_writing)
                 else SENTENCES.get(kind, ""))
         if text and text not in parts:
             parts.append(text)
     return " ".join(parts[:2])
 
 
-def burn_retry_sentence(index: int) -> str:
+def burn_retry_sentence(index: int, prop_writing: str = "") -> str:
+    # plain words only (H3 voices digits / all-caps labels): "HOTEL 1898 note" -> "hotel note"
+    prop = " ".join(re.sub(r"\d+", " ", str(prop_writing or "")).lower().split()).strip(" .,")
+    if prop:
+        # PROP_TEXT_NOT_CAPTION_DRIFT_V1 (El hombre de España E01 VU-003, 2026-12-15): "Nothing is written anywhere
+        # ... no text of any kind" erased the handwriting a hotel note is meant to carry; a unit whose prop carries
+        # writing gets the caption-only wording (still one distinct sentence per retry)
+        template = PROP_WRITING_BURN_SENTENCES.get(max(0, index)) or \
+            PROP_WRITING_BURN_SENTENCES[max(PROP_WRITING_BURN_SENTENCES)]
+        return template.format(prop=prop)
     if index <= 0:
         return SENTENCES["BURNED_TEXT"]
     return BURN_RETRY_SENTENCES.get(index) or BURN_RETRY_SENTENCES[max(BURN_RETRY_SENTENCES)]
+
+
+def prop_writing_name(cards: Iterable[dict[str, Any]] | None) -> str:
+    """PROP_TEXT_NOT_CAPTION_DRIFT_V1: the English name of the first prop (reference card / prop row) whose
+    description says it carries writing (written / printed / handwriting / letterhead / words / names), else ''."""
+    for card in cards or []:
+        if not isinstance(card, dict):
+            continue
+        words = " ".join(str(card.get(k) or "") for k in ("name", "description", "description_en", "what_en",
+                                                           "name_en", "english_name"))
+        if not _PROP_WRITING.search(words):
+            continue
+        name = next((str(card.get(k)) for k in ("english_name", "name_en", "display_name_en")
+                     if str(card.get(k) or "").strip() and not re.search(r"[\u4e00-\u9fff]", str(card.get(k)))), "")
+        if not name:
+            desc = str(card.get("description_en") or card.get("what_en") or "")
+            head = re.split(r"\s+(?:with|that|which|whose|on|in|of|has|is|bearing)\b|[,;.]", desc, maxsplit=1)[0]
+            name = re.sub(r"^(?:a|an|the)\s+", "", head.strip(), flags=re.I)
+        return name or "prop"
+    return ""
 
 
 def burn_retry_max(env: dict[str, str] | None = None) -> int:
@@ -2528,6 +2589,12 @@ CAPTION_MIN_GLYPH_PX = 40.0
 CAPTION_MAX_X_OFFSET = 0.12
 #: CAPTION_LIKE_BURN_V1 (h3_burn_retry.CAPTION_STRONG_SCORE): a band-pass read below this is not a caption by itself
 CAPTION_STRONG_SCORE = 0.7
+
+
+#: PROP_TEXT_NOT_CAPTION_DRIFT_V1: a prop description that says the prop carries writing
+_PROP_WRITING = re.compile(
+    r"手写|写着|写有|写下|写上|落笔|字迹|笔迹|印刷|印着|印有|抬头|签名|署名|名字|姓名|字样|文字|题字|刻字|"
+    r"\b(?:written|writing|handwrit\w*|printed|letterhead|lettering|inscri\w*|signature|words|names?)\b", re.I)
 
 
 def reviewer_text_class(row: dict[str, Any] | None) -> str:

@@ -327,27 +327,71 @@ def plan_first(editorial: dict[str, Any], keyframe_dir: Path, *, episode: str, r
                     **({"set_pieces": pieces} if pieces else {}),
                     "source_shot_id": row["first_shot_id"], "source_keyframe": "", "source_keyframe_sha256": "",
                     "location_words": _location_words(spec), "place_zh": _place_zh(row["specs"]),
+                    **({"open_place": _open_kind(row["specs"])} if _open_kind(row["specs"]) else {}),
                     **({"plate_en": _plate_en(editorial, row["scene_ids"])} if _plate_en(editorial, row["scene_ids"])
                        else {})})
     return out
 
 
+def _location_kind_module() -> Any:
+    try:
+        engine = Path(os.environ.get("QINGSHAN_ENGINE_ROOT") or Path(__file__).resolve().parents[4])
+        if str(engine) not in sys.path:
+            sys.path.insert(0, str(engine))
+        from tools import location_kind  # noqa: PLC0415  OPEN_LOCATION_WORDING_V1
+        return location_kind
+    except Exception:  # noqa: BLE001
+        return None
+
+
+#: EXTERIOR_LOCATION_STILL_V1: an authored location kind that says the place is outdoors / indoors
+_KIND_OUT = re.compile(r"EXT|OUTDOOR|OUTSIDE|OPEN|室外|户外|外景", re.I)
+_KIND_IN = re.compile(r"INT(?:ERIOR)?\b|INDOOR|INSIDE|室内|内景", re.I)
+_VEHICLE = re.compile(r"\b(?:cars?|vehicles?|cab|taxi|carriages?|wagons?|coach|bus|van|truck|train|boat|ship|yacht)\b",
+                      re.I)
+
+
+def _open_kind(specs: list[dict[str, Any]]) -> str:
+    """EXTERIOR_LOCATION_STILL_V1 (US cartoon "Ransom of Red Chief" E01 2026-12-15: the location still of LOC-HILL-PATH
+    -- "a gravel and dry-grass path climbing a wooded hill two miles outside town" -- asked for "the whole room -- its
+    walls, floor, doors and windows" plus the series' town materials, and the street at Dorset Lane was drawn as a
+    room).  "OUTDOOR" / "VEHICLE" when the location's own id, authored kind or English words name an open place (the
+    shared OPEN_LOCATION_WORDING_V1 test), else "" (a room, the wording unchanged)."""
+    spec = specs[0] if specs else {}
+    space = spec.get("space") if isinstance(spec.get("space"), dict) else {}
+    words = " ".join(str(space.get(k) or "") for k in ("location_en", "location_description_en", "subspace_en"))
+    kind = " ".join(str(space.get(k) or "") for k in ("location_kind", "kind", "interior_exterior")).strip()
+    if kind and _KIND_IN.search(kind):
+        return ""
+    lk = _location_kind_module()
+    is_open = (str(space.get("location") or "").strip().upper().endswith("-EXT")
+               or bool(kind and _KIND_OUT.search(kind))
+               or bool(lk is not None and lk.open_location_text(words)))
+    if not is_open:
+        return ""
+    return "VEHICLE" if _VEHICLE.search(words) and not (lk is not None and lk.OUTSIDE_OF.search(words)) else "OUTDOOR"
+
+
 def _place_zh(specs: list[dict[str, Any]]) -> str:
     """The scene's own words for its place (no person, no action): light, palette, time / weather, the first-frame
-    state of the room and its atmosphere -- what a keyframe of the scene would say about the room."""
+    state of the room and its atmosphere -- what a keyframe of the scene would say about the room.  An open place
+    (EXTERIOR_LOCATION_STILL_V1) keeps its own description: no 材质细节 (the series' town / interior materials
+    contradicted a wooded hill path, US cartoon E01 2026-12-15) and no "room" label."""
     spec = specs[0] if specs else {}
+    open_place = bool(_open_kind(specs))
     state = spec.get("scene_state") if isinstance(spec.get("scene_state"), dict) else {}
     design = spec.get("visual_design") if isinstance(spec.get("visual_design"), dict) else {}
     life = state.get("ambient_life") if isinstance(state.get("ambient_life"), dict) else {}
     parts = []
     for label, value in (("时间", state.get("time")), ("天气", state.get("weather")), ("光线", state.get("lighting")),
-                         ("主色", state.get("palette")), ("房间起始状态", life.get("first_frame_state")),
+                         ("主色", state.get("palette")),
+                         ("场景起始状态" if open_place else "房间起始状态", life.get("first_frame_state")),
                          ("空气与质感", design.get("atmosphere"))):
         text = str(value or "").strip()
         if text and text.lower() not in {"none", "null", "unspecified"}:
             parts.append(f"{label}：{text}")
     detail = design.get("material_detail")
-    if isinstance(detail, list) and detail:
+    if isinstance(detail, list) and detail and not open_place:
         parts.append("材质细节：" + "、".join(str(x) for x in detail[:6] if str(x).strip()))
     return "；".join(parts)
 
@@ -357,9 +401,17 @@ def first_still_prompt(row: dict[str, Any], *, anime: bool = False, anime_look: 
     place = row.get("location_words") or row.get("location_id") or "the place"
     style = (_render_style.look_text("LOCATION_OUTPUT_ZH", anime_look) if anime else
              "Photographic live-action film still, real materials and real light, natural colour grade.")
+    # EXTERIOR_LOCATION_STILL_V1 (US cartoon E01 2026-12-15): an open place is never asked for a room
+    whole = {"OUTDOOR": " showing the whole place out in the open -- the ground underfoot, the sky, the surrounding "
+                        "landmarks and fixed set pieces, its light and time of day -- from a normal standing camera "
+                        "height; outdoors, no room, no walls or ceiling around the camera.",
+             "VEHICLE": " showing the whole place as described -- the vehicle, its seats and windows and what is seen "
+                        "through them, its light and time of day -- from a normal camera height; no room around it."
+             }.get(str(row.get("open_place") or ""),
+                   " showing the whole room -- its walls, floor, doors and windows, fixed furniture and set dressing, "
+                   "its light sources and time of day -- from a normal standing camera height.")
     return ("An empty location plate for a vertical short drama: one wide eye-level view of the " + str(place)
-            + " showing the whole room -- its walls, floor, doors and windows, fixed furniture and set dressing, "
-            "its light sources and time of day -- from a normal standing camera height." 
+            + whole
             + (f" Scene facts: {row['place_zh']}." if row.get("place_zh") else "")
             + (f" {row['plate_en']}" if row.get("plate_en") else "")
             + set_pieces_clause(row.get("set_pieces") or [])  # STILL_SET_PIECES_V1

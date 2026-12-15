@@ -1246,6 +1246,12 @@ def readable_face_precheck(prompt: str, spec: dict[str, Any], blocking: dict[str
 
 def ots_listener_lines(spec: dict[str, Any]) -> list[str]:
     """One keyframe line per declared over-the-shoulder figure: present in frame, face never shown."""
+    # DIRECTOR_TWO_SHOT_OTS_CLEANUP (US cartoon "Ransom of Red Chief" E01 2026-12-15, VU-009 35.8 s / VU-017 71.5 s,
+    # keyframe "过肩前景：Bill Driscoll…" under a TWO decision: the same person twice in frame): a shot whose final
+    # director framing is TWO shows both faces, so no over-the-shoulder line is emitted for it.
+    grammar = (spec.get("director") or {}).get("shot_grammar") if isinstance(spec.get("director"), dict) else None
+    if isinstance(grammar, dict) and str(grammar.get("framing") or "").strip().upper() == "TWO":
+        return []
     lines = []
     for member in spec.get("cast") or []:
         cid = str(member.get("character_id") or "")
@@ -1440,6 +1446,34 @@ def _exterior_lighting(text: str) -> str:
 
 from tools import visual_culture_contract as _vcc  # noqa: E402
 from tools import location_kind as _location_kind  # noqa: E402  OPEN_LOCATION_WORDING_V1
+from tools import wardrobe_text as _wardrobe_text  # noqa: E402  OPTIONAL_GARMENT_RESOLVED_V1 / WARDROBE_NOT_LEDGER_PROP_V1
+
+#: WARDROBE_NOT_LEDGER_PROP_V1: a ledger place on the body ("<name>.脸"): a prop worn there stays part of the look
+_WORN_PLACE_ZH = re.compile(r"\.(?:脸|面|脸上|头|头上|发|发间|颈|脖子|腰|腰间|背|背上|身上)$")
+
+
+def costume_prop_names_zh(spec: dict[str, Any]) -> list[str]:
+    """WARDROBE_NOT_LEDGER_PROP_V1 (El hombre de España E01 ~60-66 s, two pens at once): the zh names of the shot's
+    ledger props, which the 服装锁 must not restate (the ledger states where each one is) -- a prop worn on the body
+    (a mask on the face) excepted."""
+    spec = spec if isinstance(spec, dict) else {}
+    cont = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
+    start = ((cont.get("state") or {}).get("start") or {}) if isinstance(cont.get("state"), dict) else {}
+    worn = {str(pid) for pid, st in ((start.get("props") or {}) if isinstance(start.get("props"), dict) else {}).items()
+            if _WORN_PLACE_ZH.search(str((st or {}).get("place") or ""))}
+    names: list[str] = []
+    for row in (spec.get("props") or []) + (cont.get("props") or []) + (cont.get("held") or []):
+        if not isinstance(row, dict) or str(row.get("prop_id") or "") in worn:
+            continue
+        if _WORN_PLACE_ZH.search(str(row.get("place") or "")):
+            continue
+        for key in ("prop", "name", "aliases"):
+            values = row.get(key) if isinstance(row.get(key), list) else [row.get(key)]
+            for value in values:
+                text = str(value or "").strip()
+                if text and text not in names:
+                    names.append(text)
+    return names
 
 
 #: ONE_BODY_PER_SHOT_V1: no twin of anyone; props, garments and injuries set up earlier in the scene persist
@@ -2033,6 +2067,8 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
             if prop_names else "画面内无人物、无动物；空镜。")
     )
     wardrobe_lines = []
+    shot_costume_props = costume_prop_names_zh(inputs.shots[shot_id].get("prompt_spec") or {})
+    shot_action = json.dumps((inputs.shots[shot_id].get("prompt_spec") or {}).get("action") or {}, ensure_ascii=False)
     for asset_id in character_ids:
         row = inputs.wardrobe_by_character.get(asset_id) or {}
         if not row:
@@ -2065,6 +2101,12 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
             value = row.get(key)
             if value:
                 parts.append(f"{prefix}{value}")
+        if not override:
+            # OPTIONAL_GARMENT_RESOLVED_V1 (Red Chief E01 2026-12-15: "软边礼帽不常戴" verbatim in every 服装锁, Sam's
+            # hat on / off between keyframes) / WARDROBE_NOT_LEDGER_PROP_V1 (El hombre de España E01: "胸前口袋插一支
+            # 黑笔" beside the ledger's PROP-PEN in her hand) -- tools/wardrobe_text.py
+            parts = [_wardrobe_text.clean_costume_zh(part, prop_names=shot_costume_props, action_text=shot_action)
+                     or part for part in parts]
         wardrobe_lines.append(f"- {row.get('character')}（{asset_id}）：" + "；".join(parts))
 
     appearance_lines = (appearance_lock_lines(inputs.contract, character_ids)

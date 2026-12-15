@@ -280,6 +280,17 @@ def presence_change_rows(unit: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return out
 
 
+def carried_marks_sentence(unit: dict[str, Any]) -> str:
+    """CARRIED_BODY_MARKS_V1 (Red Chief E01 64.5 s: the eye a brick hit was clean in the next unit): the injuries an
+    earlier shot dealt (``prompt_spec.continuity.marks_en`` of the unit's first beat), stated as kept."""
+    specs = unit.get("ordered_prompt_specs") or [unit.get("prompt_spec") or {}]
+    first = specs[0] if specs and isinstance(specs[0], dict) else {}
+    marks = [str(m).strip().rstrip(".") for m in ((first.get("continuity") or {}).get("marks_en") or [])
+             if str(m).strip()]
+    marks = list(dict.fromkeys(marks))
+    return ("Kept from earlier: " + "; ".join(marks) + " -- in every frame of this clip.") if marks else ""
+
+
 def presence_change_sentence(label: str, row: dict[str, Any]) -> str:
     """The exception to "keeps their face, hair and outfit to the last frame" for someone who changes form or leaves
     during the clip (a transformation needs the human form to go)."""
@@ -1173,6 +1184,9 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
         sentence = presence_change_sentence(s["label"], changes.get(s["entity_id"]) or {})
         if sentence:
             reference_lines.append(sentence)
+    marks = carried_marks_sentence(unit)
+    if marks and people:
+        reference_lines.append(marks)
     for index, row in enumerate(crossmodal_rows, 1):
         binding = f"{row['audio_slot']} is {row['provider_entity_label']}'s voice"
         # casting gender (2026-11-20, JA-01 E02 / 摄政王 E18: a woman on screen spoke with a man's voice): say whose

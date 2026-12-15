@@ -35,6 +35,7 @@ import voice_over_narration as _vo  # V.O. narration: VOICE_ONLY_NO_PLATE lines 
 import performance_variety as _pv  # PERFORMANCE_VARIETY_V1: varied physical business per dialogue beat
 import scene_location_lock as _sll  # SCENE_LOCATION_LOCK_V1: one scene, one place (JA-01 E08)
 import hero_props as _hero  # HERO_PROP_PLATE_V1: signature weapon / mask cards (Mac line L02 E03, 2026-12-09)
+import location_kind as _location_kind  # OPEN_LOCATION_WORDING_V1 / EXTERIOR_LOCATION_STILL_V1: open-place test
 import argparse
 import copy
 import hashlib
@@ -1084,17 +1085,42 @@ def monologue_group_durations(contract: dict[str, Any], separated: dict[str, tup
     return out
 
 
+#: EXTERIOR_LOCATION_STILL_V1: an authored location kind that says outright whether the place is outdoors
+_EXTERIOR_KIND = re.compile(r"EXT|OUTDOOR|OUTSIDE|OPEN|室外|户外|外景", re.I)
+_INTERIOR_KIND = re.compile(r"INT(?:ERIOR)?\b|INDOOR|INSIDE|室内|内景", re.I)
+
+
+def location_is_exterior(location: Any, space: dict[str, Any] | None = None) -> bool:
+    """EXTERIOR_LOCATION_STILL_V1 (US cartoon "Ransom of Red Chief" E01 2026-12-15: LOC-HILL-PATH -- "a gravel and
+    dry-grass path climbing a wooded hill two miles outside town" -- got the series' town production_design, so the
+    cave at 78.7 s stood on a town street and Dorset Lane was still drawn as a room).  A place is an exterior when its
+    id says so (…-EXT), when its own authored kind says outdoors, or when its own English words name an open place
+    (the shared OPEN_LOCATION_WORDING_V1 test, tools/location_kind.py) -- never by the id suffix alone."""
+    if str(location or "").strip().upper().endswith("-EXT"):
+        return True
+    space = space if isinstance(space, dict) else {}
+    kind = " ".join(str(space.get(k) or "") for k in ("location_kind", "kind", "interior_exterior")).strip()
+    if kind:
+        if _INTERIOR_KIND.search(kind):
+            return False
+        if _EXTERIOR_KIND.search(kind):
+            return True
+    words = " ".join(str(space.get(k) or "") for k in ("location_en", "location_description_en", "subspace_en"))
+    return _location_kind.open_location_text(words)
+
+
 def location_materials(location: Any, vcc: dict[str, Any], element_names: list[str],
-                       zone_names: list[str]) -> list[str]:
+                       zone_names: list[str], space: dict[str, Any] | None = None) -> list[str]:
     """材质细节 for one shot.
 
     production_design verbatim on a forest-edge scene handed the image model 木构屋架、瓦顶、夯土院墙
     and drew a hut where the space map declares no man-made object (E14 S11-03), so an exterior never
     takes the built-interior clauses.  It used to get a fixed snow/forest/period list instead, which
     put 积雪、松针、粗布 into a contemporary chapel entrance (Abandoned at the Altar E01-S03).  An
-    exterior now takes only what its own space map declares for the shot's zones.
+    exterior now takes only what its own space map declares for the shot's zones.  ``space``: the shot's
+    authored space (location_en / kind), read by ``location_is_exterior`` (EXTERIOR_LOCATION_STILL_V1).
     """
-    if str(location or "").upper().endswith("-EXT"):
+    if location_is_exterior(location, space):
         declared = [name for name in dict.fromkeys(element_names + zone_names) if name]
         return [f"{name}的真实材质" for name in declared[:4]] or ["场景已声明的室外真实材质"]
     return [value.strip() for value in re.split(r"[、，；]", str(vcc.get("production_design") or ""))
@@ -1466,7 +1492,7 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
         if len(element_names) > 1:
             depth_layers.append(f"纵深补充：{element_names[1]}")
         materials = location_materials(row.get("location_id") or row.get("location"), vcc,
-                                       element_names, zone_names)
+                                       element_names, zone_names, spec.get("space"))
         env_motion = [
             f"天候：{scene.get('weather')}（只做连续微动，不做特效）",
             f"光源微动：{scene.get('lighting')}",
@@ -1518,6 +1544,12 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
                 # room identity as the canonical fallback.
                 "location": str(scene.get("location_id") or row.get("room_id") or row.get("global_space_map_id") or "UNKNOWN_LOCATION"),
                 "subspace": str(row["subspace_id"]),
+                # EXTERIOR_LOCATION_STILL_V1 (US cartoon E01 2026-12-15): the authored place words travel with the
+                # id, so scene_location_words / the location still say "a gravel and dry-grass path climbing a
+                # wooded hill…" instead of the id made readable ("Hill path") read as a room
+                **{key: str(value) for key, value in ((spec.get("space") or {}).items()
+                                                      if isinstance(spec.get("space"), dict) else ())
+                   if key in ("location_name", "location_en", "location_kind") and str(value or "").strip()},
             },
             "scene_state": {
                 "time": str(scene.get("time_id") or ""),

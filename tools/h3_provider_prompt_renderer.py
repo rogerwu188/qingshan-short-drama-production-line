@@ -670,6 +670,16 @@ def is_ots_visibility(value: Any) -> bool:
     return bool(_OTS_MARKER.search(str(value or "").strip().upper()))
 
 
+def final_framing_two(spec: Any) -> bool:
+    """DIRECTOR_TWO_SHOT_OTS_CLEANUP (US cartoon "Ransom of Red Chief" E01 2026-12-15, VU-009 35.8 s / VU-017
+    71.5 s: the same person twice in frame): True when the director's final framing of this prompt spec is a
+    two-shot (``director.shot_grammar.framing == "TWO"``) -- such a shot never gets an over-the-shoulder clause."""
+    if not isinstance(spec, dict):
+        return False
+    grammar = (spec.get("director") or {}).get("shot_grammar") if isinstance(spec.get("director"), dict) else None
+    return isinstance(grammar, dict) and str(grammar.get("framing") or "").strip().upper() == "TWO"
+
+
 def ots_clause(label: str) -> str:
     """The one canonical over-the-shoulder listener sentence (no trailing period)."""
     return (f"{label} is seen from behind in the foreground, over-the-shoulder: only the back of {label}'s head "
@@ -735,10 +745,13 @@ def beat_visibility_scopes(unit: dict[str, Any], plan: dict[str, Any]) -> list[l
                     declared.append((str(row["entity_id"]), str(row["visible_extent"]),
                                      "provider_scope_projection.beats.entities.visible_extent"))
         rows: dict[str, dict[str, Any]] = {}
+        two = final_framing_two(spec)
         for cid, value, source in declared:
             part = partial_visibility_part(value)
             if part is None or cid in rows:
                 continue
+            if two and (part == OTS_PART or part in _OTS_BACK_PARTS):
+                continue  # DIRECTOR_TWO_SHOT_OTS_CLEANUP: a final TWO framing shows both faces, no OTS clause
             beat_speakers = speakers[index] if index < len(speakers) else set()
             if (part in _OTS_BACK_PARTS and beat_speakers and cid not in beat_speakers
                     and labels.get(cid, "") not in beat_speakers):

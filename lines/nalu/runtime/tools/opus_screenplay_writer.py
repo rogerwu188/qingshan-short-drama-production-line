@@ -1423,9 +1423,15 @@ def precheck_report(texts: dict[str, str], ep: str, *, engine: Path, runtime: Pa
                                                  runtime_root=runtime) if runtime else ""
             except Exception:  # noqa: BLE001 -- the LINE_UNIT estimate
                 unit_model = ""
+            try:
+                import render_style as _rs  # noqa: PLC0415
+                style = _rs.resolve_runtime(ep, contract=contract, runtime_root=runtime) if runtime else \
+                    (_rs.from_contract(contract) or "")
+            except Exception:  # noqa: BLE001 -- live action
+                style = ""
             est = sc.cut_runtime_estimate(contract.get("shots") or [], target=goal, target_declared=True,
                                           language=str(contract.get("dialogue_language") or "zh"),
-                                          unit_model=unit_model)
+                                          unit_model=unit_model, render_style=style)
             out["estimate"] = est
             out["contract"] = contract
             if est.get("warning"):
@@ -1449,6 +1455,15 @@ def precheck_report(texts: dict[str, str], ep: str, *, engine: Path, runtime: Pa
     return out
 
 
+def sc_long_fix(estimate: dict[str, Any]) -> str:
+    """RUNTIME_BAND_V1: the compress instruction with its concrete plan (screenplay_compile.runtime_long_fix)."""
+    try:
+        import screenplay_compile as sc  # noqa: PLC0415
+        return sc.runtime_long_fix(estimate)[:1500]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def precheck_feedback_text(pre: dict[str, Any], ep: str, engine: Path) -> str:
     """The one targeted fix request of the pre-check (same shape as :func:`s1_feedback`, so the revision path and
     :func:`feedback_demands` read it the same way)."""
@@ -1461,6 +1476,8 @@ def precheck_feedback_text(pre: dict[str, Any], ep: str, engine: Path) -> str:
         fix = ""
         if code.startswith("SCRIPT_CRAFT_REVISE:") and ":" in code[len("SCRIPT_CRAFT_REVISE:"):]:
             fix = str(fixes.get(code.split(":")[1], ""))[:300]
+        elif code.startswith("RUNTIME_ESTIMATE_LONG"):
+            fix = sc_long_fix(pre.get("estimate") or {})
         elif code.startswith("RUNTIME_ESTIMATE_SHORT"):
             fix = str((report.get("runtime_estimate") or {}).get("fix") or "")[:300]
         L.append(f"- {code[:300]}" + (f"（fix: {fix}）" if fix else ""))
@@ -1566,7 +1583,12 @@ def s1_feedback(engine: Path, runtime: Path, ep: str) -> str:
         for code in rep.get("craft_feedback") or []:
             fix = (rep.get("craft_feedback_fix") or {}).get(str(code).split(":")[1] if ":" in str(code) else "", "")
             L.append(f"- {code}（fix: {str(fix)[:400]}）")
-        if rt.get("warning"):
+        s1_adv = str((det.get("script_length") or {}).get("advisory") or "") \
+            if isinstance(det.get("script_length"), dict) else ""
+        # RUNTIME_BAND_V1: S1 measured the cut the way this line renders it -- a compile-only warning that S1 does
+        # not share is not sent (it would contradict S1's estimate)
+        if rt.get("warning") and (not isinstance(s1_est, (int, float))
+                                  or s1_adv.startswith(str(rt["warning"]).split(":", 1)[0])):
             L.append(f"- {rt['warning']}（fix: {str(rt.get('fix') or '')[:300]}）")
     pacing = det.get("script_pacing") or {}
     fixes = pacing.get("fixes") or {}
@@ -1575,6 +1597,12 @@ def s1_feedback(engine: Path, runtime: Path, ep: str) -> str:
         L.append("节奏 / 完整性检查：")
         L += [f"- {f}（fix: {str(fixes.get(f.split(':')[0], ''))[:300]}）" for f in rows[:30]]
     length = det.get("script_length") or {}
+    band = (length.get("runtime_band") or {}) if isinstance(length, dict) else {}
+    adv = str(length.get("advisory") or "") if isinstance(length, dict) else ""
+    at = adv.find("方案（RUNTIME_BAND_V1）")
+    if isinstance(band, dict) and band.get("decision") == "ROUTED" and at >= 2:
+        # the blocker row above is cut at 300 characters: the concrete trim / add plan in full
+        L.append("成片时长" + adv[at - 2:at + 1500])
     if isinstance(length, dict) and length.get("status") not in (None, "PASS"):
         L.append("时长：" + json.dumps({k: length.get(k) for k in ("status", "seconds", "target_seconds", "failures")
                                        if k in length}, ensure_ascii=False)[:400])
@@ -1749,7 +1777,12 @@ def length_reconcile(engine: Path, ep: str, rep: dict[str, Any], length: dict[st
         return None  # room left under the caps: the plain "deepen the scenes" fix does not contradict them
     est = length.get("cut_estimate_seconds") if isinstance(length, dict) else None
     est = float(est if est is not None else (rt.get("estimated_cut_seconds") or 0))
-    floor = round(dens["target_seconds"] * 0.95, 1)
+    try:
+        import screenplay_compile as _sc  # noqa: PLC0415
+        warn_ratio = float(_sc.RUNTIME_WARN_RATIO)  # RUNTIME_BAND_V1: 0.90 (was 0.95)
+    except Exception:  # noqa: BLE001
+        warn_ratio = 0.90
+    floor = round(dens["target_seconds"] * warn_ratio, 1)
     deficit = max(0.0, round(floor - est, 1))
     lines, mean, n = _short_lines(engine, ep, contract=contract)
     out = [f"时长：统一改法（代替上面 RUNTIME_ESTIMATE_SHORT「加来回」和「删节拍」两条的 fix，两条不矛盾，只有这一种改法）："

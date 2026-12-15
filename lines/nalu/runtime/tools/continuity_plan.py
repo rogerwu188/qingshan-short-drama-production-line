@@ -908,6 +908,29 @@ class Ctx:
     def row(self, pid: str) -> dict[str, Any]:
         return self.prop_rows.get(pid) or self.derived.get(pid) or {}
 
+    def lifecycle(self, pid: str) -> dict[str, Any] | None:
+        """PROP_LIFECYCLE_STATE_V1: the prop's before / after phases (cached), None for a stateless prop."""
+        cache = self.__dict__.setdefault("_lifecycles", {})
+        if pid not in cache:
+            row = self.prop_rows.get(pid) or {}
+            try:
+                desc_zh = _clean(row.get("description"))
+                # CAST_PROPS rows rarely carry description_en: the ledger's what_en is the translated description
+                desc_en = _clean(row.get("description_en")) or (
+                    _english(self, "prop", desc_zh, pid) if LIFECYCLE_ZH.match(desc_zh) else "")
+                cache[pid] = prop_lifecycle(desc_zh, desc_en)
+            except Exception:  # noqa: BLE001 -- a description that does not parse is stateless
+                cache[pid] = None
+        return cache[pid]
+
+    def aliases(self, cid: str) -> list[str]:
+        """Other names a screenplay uses for a person (CARRIED_BODY_MARKS_V1); [] when the compiler gave none."""
+        getter = self.__dict__.get("alias_of")
+        try:
+            return [a for a in (getter(cid) if callable(getter) else []) if a]
+        except Exception:  # noqa: BLE001
+            return []
+
     def prop_id(self, name: str) -> str:
         """An exact name / alias first, else the prop whose name overlaps the longest (Mac line L01 E01 S03:
         「黑陶酒碗」 resolved to 凌瑶's 「酒碗」 because the substring test came first)."""
@@ -1391,6 +1414,12 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                 stats["lines_answering"] += 1
             else:
                 stats["response_missing"] += 1
+        # PROP_LIFECYCLE_STATE_V1 / CARRIED_BODY_MARKS_V1: the props' phase in this shot and the injuries carried in
+        perf_now = sh.get("perf") if isinstance(sh.get("perf"), dict) else {}
+        done_texts = [_clean(a.get("text")) for a in sh.get("actions") or []] + \
+            [_clean(perf_now.get("visible")), flow.get("out", ""), _clean(perf_now.get("end"))]
+        ctx.prop_phase = lifecycle_phases(ctx, done_texts, list(named) + list(start_props) + list(props))
+        marks_now = carry_body_marks(ctx, done_texts, list(dict.fromkeys(list(on_stage) + list(visible))))
         # ---- write the shot
         key_moment = dict(sh.get("key_moment") or {})
         if key_moment.get("role") == "POV_INSERT":
@@ -1452,10 +1481,16 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         end_state = _with_set_desc(_snapshot(end_people, props, set_state, gaze, live_places), set_zh)
         block["state"] = {"start": start_state, "end": end_state,
                           "start_en": state_brief_en(start_state, ctx, sid, pov=key_now.get("role") == "POV_INSERT"),
-                          "start_zh": state_brief_zh(start_state, ctx),
+                          "start_zh": state_brief_zh(start_state, ctx) + [
+                              f"{ctx.name(cid)}{r['zh']}（之前留下的伤，照画）" for cid, rows in marks_now.items()
+                              if cid in visible for r in rows],
                           "end_changes_en": state_changes_en(start_state, end_state, ctx, sid),
                           "holds_en": state_holds_en(start_state, end_state, ctx, sid),
                           **({"handovers_en": handovers_en(handovers, end_state, ctx)} if handovers else {})}
+        marks_shown = {cid: rows for cid, rows in marks_now.items() if cid in visible}
+        if marks_shown:  # CARRIED_BODY_MARKS_V1
+            block["marks"] = marks_shown
+            block["marks_en"] = [r["en"] for rows in marks_shown.values() for r in rows]
         spec["continuity"] = block
         # the action-in-progress states reach the keyframe (entry) and every exit check (completion)
         if entry_zh:
@@ -1824,6 +1859,20 @@ def _with_set_desc(state: dict[str, Any], desc: dict[str, str]) -> dict[str, Any
     return state
 
 
+#: PROP_NOUN_BEFORE_VERB_V1 (El hombre de España E01, 2026-12-15): a description written as a sentence ("A cream-colored
+#: hotel note has only a blue printed letterhead ...", "the old style metal key has a worn leather tag attached") named
+#: the prop by its whole first clause -- "holds the cream-colored hotel note has only ... in the left hand", "the
+#: old style metal key has a worn leather key tag attached is now in Choi Minsu's hand".  The name stops at the verb.
+NOUN_VERB_CUT = re.compile(r"\s+(?:has|have|had|is|are|was|were|bears|shows|carries|lies|sits|reads|stays|remains"
+                           r"|looks|appears|becomes|gets)\b", re.I)
+
+
+def noun_before_verb(text: str) -> str:
+    """'cream-colored hotel note has only a blue letterhead' -> 'cream-colored hotel note'."""
+    head = NOUN_VERB_CUT.split(_clean(text), maxsplit=1)[0].strip()
+    return head or _clean(text)
+
+
 def _prop_name_en(ctx: Ctx, pid: str) -> str:
     row = ctx.row(pid)
     # the writer's description translated like the ledger row's what_en (_prop_row): CAST_PROPS rows rarely carry
@@ -1832,7 +1881,7 @@ def _prop_name_en(ctx: Ctx, pid: str) -> str:
         _english(ctx, "prop", _clean(row.get("description") or row.get("name")), pid) if row else "")
     chunks = [c.strip() for c in re.split(r"[,;]|\.(?:\s|$)", re.sub(r"^(?:a|an|the)\s+", "", desc_en, flags=re.I))
               if c.strip()]
-    name = _clean(row.get("name_en")) or (chunks[0] if chunks else "")
+    name = _clean(row.get("name_en")) or (noun_before_verb(chunks[0]) if chunks else "")
     if not _clean(row.get("name_en")) and len(name.split()) == 1 and len(chunks) > 1 and not re.search(
             r"(?i)\b(?:sword|blade|saber|sabre|dagger|knife|bow|arrow|fan|mask|staff|spear|whip|cup|bowl|letter)\b$",
             name):
@@ -1921,6 +1970,23 @@ def state_brief_en(state: dict[str, Any], ctx: Ctx, where: str, *, pov: bool = F
     return out
 
 
+PROP_LOOK_ZH_MAX = 24
+
+
+def prop_look_zh(ctx: Ctx, pid: str) -> str:
+    """The prop's short look for a keyframe: the description's first clause (<= PROP_LOOK_ZH_MAX characters), or the
+    lifecycle phase in force.  '' when the description adds nothing."""
+    row = ctx.row(pid)
+    life = ctx.lifecycle(pid)
+    phase = (getattr(ctx, "prop_phase", None) or {}).get(pid, "") if life else ""
+    if phase and life.get("before_zh"):
+        text = life["after_zh"] if phase == "after" else life["before_zh"]
+        return re.sub(r"^(?:一|两|三)[张块只把个件本支盒枚封卷片条根顶]", "", text)[:90]
+    desc = re.sub(r"^(?:一|两|三)[张块只把个件本支盒枚封卷片条根顶]", "", _clean(row.get("description")))
+    first = re.split(r"[，,；;。]", desc, maxsplit=1)[0].strip()
+    return first if first and len(first) <= PROP_LOOK_ZH_MAX else ""
+
+
 def state_brief_zh(state: dict[str, Any], ctx: Ctx) -> list[str]:
     out: list[str] = []
     for cid, row in (state.get("people") or {}).items():
@@ -1931,6 +1997,12 @@ def state_brief_zh(state: dict[str, Any], ctx: Ctx) -> list[str]:
         out.append(f"{ctx.name(cid)}{row.get('where') or ''}，{look}")
     for pid, row in (state.get("props") or {}).items():
         name = _clean(ctx.row(pid).get("name"))
+        # PROP_LOOK_IN_START_ZH_V1 (Red Chief E01 VU-012: 「地精在院内草丛」 drew a live goblin for the toppled gnome
+        # ornament; El hombre de España S02-07: 「便签」 drew a yellow blank slip for the cream hotel note): a keyframe
+        # is drawn on its own, so the prop's look (and its phase, PROP_LIFECYCLE_STATE_V1) rides with its name
+        look = prop_look_zh(ctx, pid)
+        if look and look != name:
+            name = f"{name}（{look}）"
         hand = {"left": "左手", "right": "右手", "both": "双手"}.get(row.get("hand") or "", "手")
         if row.get("holder"):
             out.append(f"{name}在{ctx.name(row['holder'])}{hand}里")
@@ -2037,13 +2109,166 @@ def _creature_en(ctx: Ctx, row: dict[str, Any], text: str) -> str:
     return out[:1].lower() + out[1:]
 
 
+# =========================================================================== prop lifecycle + carried body marks
+#: PROP_LIFECYCLE_STATE_V1 (El hombre de España E01, 2026-12-15): the writer described a note whose state changes
+#: ("起初无手写内容，Seongsil落笔后才出现假名 Lee Tae-ri…" / "no handwriting at first; after Han Seongsil writes on it,
+#: the false name … appear"), and that ONE string reached every shot -- the note was drawn already written at 39 s,
+#: 16 s before she wrote it.  A description with a before / after phase is split; each shot carries the phase in force
+#: (before / changing / after), from the first shot whose action does the change to the prop on.
+LIFECYCLE_ZH = re.compile(r"^(?P<base>.*?)[，,；;\s]*(?:起初|最初|一开始|开始时|原本|本来)(?P<init>[^；;。]*?)[，,；;]\s*"
+                          r"(?P<trigger>[^，,；;。]{1,24}?)(?:之后|以后|后)(?:才|便|就)?(?P<result>[^；;。]+)[。]?$")
+LIFECYCLE_EN_INIT = re.compile(r"\s*\b(?:at first|initially|to begin with|at the start|until then)\b", re.I)
+LIFECYCLE_EN_AFTER = re.compile(r"^(?:but\s+)?(?:after|once|when)\s+(?P<trigger>[^,]+?),\s*(?P<result>.+?)\.?$", re.I)
+#: change families: (zh verbs, English trigger words)
+CHANGE_FAMILIES = {
+    # never the bare 签: it is the prop's own noun in 便签 / 木签 / 标签 / 书签 (the note "changed" when it was drawn)
+    "write": (("写", "落笔", "签字", "签名", "签下", "签上", "填上", "填写", "记下"), ("writ", "sign", "fills in", "jots")),
+    "tear": (("撕",), ("tear", "tore", "rip")),
+    "open": (("打开", "拆开", "展开", "揭开", "掀开", "拧开"), ("open", "unfold", "unwrap")),
+    "break": (("折断", "摔碎", "打碎", "砸碎", "掰断", "碎了", "断了"), ("break", "broke", "shatter", "snap", "smash")),
+    "light": (("点燃", "点着", "点亮", "点上"), ("light", "lit", "ignit")),
+    "burn": (("烧",), ("burn",)),
+    "fold": (("折起", "折好", "对折", "叠起", "叠好", "折成"), ("fold",)),
+    "wet": (("浸湿", "泼湿", "打湿", "浸透"), ("soak", "wet", "drench")),
+    "stain": (("染上", "沾上", "染红", "溅上"), ("stain", "splash", "spatter")),
+}
+#: a change verb that is only waited for / denied (「等她落笔」「还没写」) does not do the change
+_CHANGE_NOT_YET = re.compile(r"(?:等|待|要|准备|打算|还没|没有|没|未|别|不|尚未)\s*\S{0,2}$")
+
+
+def prop_lifecycle(desc_zh: str, desc_en: str) -> dict[str, Any] | None:
+    """{before_zh, after_zh, before_en, after_en, change_en, family} for a description with a before / after phase;
+    None otherwise.  The English twin is split only when it states the same two phases; else it stays whole."""
+    m = LIFECYCLE_ZH.match(_clean(desc_zh))
+    family = ""
+    out: dict[str, Any] = {}
+    if m:
+        base = m.group("base").rstrip("，,；; ")
+        out.update(before_zh=f"{base}，{m.group('init').strip()}".strip("，"),
+                   after_zh=f"{base}，{m.group('result').strip()}".strip("，"))
+        family = next((f for f, (zh, _en) in CHANGE_FAMILIES.items() if any(v in m.group("trigger") for v in zh)), "")
+    en = _clean(desc_en)
+    split = re.split(r"\s*;\s*|\.\s+(?=(?:but\s+)?(?:after|once|when)\b)", en, maxsplit=1)
+    if len(split) == 2 and LIFECYCLE_EN_INIT.search(split[0]) and LIFECYCLE_EN_AFTER.match(split[1].strip()):
+        after = LIFECYCLE_EN_AFTER.match(split[1].strip())
+        before_en = LIFECYCLE_EN_INIT.sub("", split[0]).strip().rstrip(",;. ")
+        noun = noun_before_verb(re.split(r"\s*,\s*", before_en)[0])
+        result = re.sub(r"\s+(?:appears?|shows?|emerges?|(?:is|are) (?:visible|written|there))$", "",
+                        after.group("result").rstrip(". "), flags=re.I)
+        out.update(before_en=before_en, after_en=f"{noun}, now with {result}",
+                   change_en=f"as {after.group('trigger').strip()}, {after.group('result').rstrip('. ')}")
+        family = family or next((f for f, (_zh, words) in CHANGE_FAMILIES.items()
+                                 if any(w in after.group("trigger").lower() for w in words)), "")
+    if not family or not (out.get("before_zh") or out.get("before_en")):
+        return None
+    out["family"] = family
+    return out
+
+
+def change_done_in(texts: Iterable[str], family: str) -> bool:
+    """True when a text of the shot DOES the family's change (a verb not only waited for or denied)."""
+    verbs = CHANGE_FAMILIES.get(family, ((), ()))[0]
+    for text in texts:
+        text = _clean(text)
+        for verb in verbs:
+            for hit in re.finditer(re.escape(verb), text):
+                if not _CHANGE_NOT_YET.search(text[max(0, hit.start() - 6):hit.start()]):
+                    return True
+    return False
+
+
+def lifecycle_phases(ctx: "Ctx", texts: list[str], staged: Iterable[str]) -> dict[str, str]:
+    """{prop_id: before | changing | after} for this shot (episode-wide memory in ``ctx.carry['changed_props']``).
+    A prop changes in the first shot that stages it (named / held) and whose action does its family's change."""
+    changed: set[str] = ctx.carry.setdefault("changed_props", set())
+    staged = set(staged)
+    out: dict[str, str] = {}
+    for pid, row in ctx.prop_rows.items():
+        life = ctx.lifecycle(pid)
+        if not life:
+            continue
+        if pid in changed:
+            out[pid] = "after"
+        elif pid in staged and change_done_in(texts, life["family"]):
+            out[pid] = "changing"
+            changed.add(pid)
+        else:
+            out[pid] = "before"
+    return out
+
+
+#: CARRIED_BODY_MARKS_V1 (Ransom of Red Chief E01, 2026-12-15: a brick hit Bill's left eye at 64.5 s and the next
+#: shots showed a clean eye -- the continuity state had places / postures / props but no body state): an injury an
+#: action deals stays on that person in every later shot of the episode -- the keyframe start state and the H3
+#: prompt both say it.  Read from the screenplay's own action text; free.
+BODY_PARTS = {"左眼": "left eye", "右眼": "right eye", "双眼": "eyes", "眼眶": "eye socket", "眼角": "eye corner",
+              "额头": "forehead", "额角": "temple", "嘴角": "mouth corner", "嘴唇": "lip", "鼻梁": "nose bridge",
+              "鼻子": "nose", "左脸": "left cheek", "右脸": "right cheek", "脸颊": "cheek", "下巴": "chin",
+              "颧骨": "cheekbone", "耳朵": "ear", "脖子": "neck", "后脑": "back of the head", "手背": "back of the hand",
+              "手掌": "palm", "手臂": "arm", "胳膊": "arm", "肩膀": "shoulder", "膝盖": "knee", "小腿": "shin",
+              "脚背": "instep", "脚踝": "ankle"}
+_PART_RE = "|".join(sorted(BODY_PARTS, key=len, reverse=True))
+_HIT_RE = r"(?:砸中|打中|击中|正中|命中|砸在|打在|撞在|磕在|踢中|划伤|割伤|砍中|刺中|咬伤|抓伤|划破|割破|擦破|烫伤|打肿)"
+_CUT_HIT = re.compile(r"划|割|砍|刺|咬|抓")
+_WOUND_RE = r"(?:红肿|肿起|肿了|青紫|乌青|淤青|流血|出血|渗血|破皮|擦伤|受伤|带伤|裂开|血)"
+_NO_WOUND = re.compile(r"(?:未|没|没有|尚未|不|无)")
+
+
+def body_marks_in(texts: Iterable[str], people: dict[str, list[str]]) -> list[dict[str, str]]:
+    """[{cid, part, zh, en_state}] the texts deal: '<hit verb> … <name><part>' or '<name><part> … <wound word>'.
+    ``people`` maps a cid to its names (zh name + aliases).  Pure."""
+    out: list[dict[str, str]] = []
+    for text in texts:
+        for clause in re.split(r"[，。；;！!？?]", _clean(text)):
+            for cid, names in people.items():
+                for name in [n for n in names if n]:
+                    for m in re.finditer(rf"{re.escape(name)}的?(?P<part>{_PART_RE})", clause):
+                        part = m.group("part")
+                        before, after = clause[:m.start()], clause[m.end():]
+                        hit = re.search(_HIT_RE + r"[^，]{0,4}$", before)
+                        wound = re.match(rf"(?P<lead>[^，]{{0,4}}?)(?P<w>{_WOUND_RE})", after)
+                        if wound and _NO_WOUND.search(wound.group("lead")):  # 「左眼尚未受伤」
+                            wound = None
+                        if not hit and not wound:
+                            continue
+                        cut = bool((hit and _CUT_HIT.search(hit.group(0))) or (wound and "血" in wound.group("w")))
+                        row = {"cid": cid, "part": part,
+                               "zh": f"{part}{'有伤口、带血' if cut else '受伤红肿'}",
+                               "en_state": "cut and bloodied" if cut else "bruised, red and swollen"}
+                        if not any(r["cid"] == cid and r["part"] == part for r in out):
+                            out.append(row)
+    return out
+
+
+def carry_body_marks(ctx: "Ctx", texts: list[str], cids: Iterable[str]) -> dict[str, list[dict[str, str]]]:
+    """The marks in force at this shot's START (episode-wide ``ctx.carry['marks']``), then records what this shot
+    deals (it shows from the next shot on; the shot itself plays the hit)."""
+    marks: dict[str, list[dict[str, str]]] = ctx.carry.setdefault("marks", {})
+    start = {cid: list(rows) for cid, rows in marks.items() if rows}
+    people = {cid: [ctx.name(cid)] + list(ctx.aliases(cid)) for cid in cids}
+    for row in body_marks_in(texts, people):
+        rows = marks.setdefault(row["cid"], [])
+        if not any(r["part"] == row["part"] for r in rows):
+            rows.append({"part": row["part"], "zh": row["zh"],
+                         "en": f"{ctx.en_name(row['cid'])}'s {BODY_PARTS[row['part']]} is {row['en_state']}"})
+    return start
+
+
 def _prop_row(ctx: Ctx, pid: str, start: dict[str, str], end: dict[str, str], where: str) -> dict[str, Any]:
     row = ctx.row(pid)
     desc_en = _creature_en(ctx, row, _clean(row.get("description_en")) or (
         _english(ctx, "prop", _clean(row.get("description") or row.get("name")), pid)))
+    life = ctx.lifecycle(pid)
+    phase = (getattr(ctx, "prop_phase", None) or {}).get(pid, "") if life else ""
+    if phase and life.get("before_en"):  # PROP_LIFECYCLE_STATE_V1: the phase in force, never the whole lifecycle
+        desc_en = life["after_en"] if phase == "after" else life["before_en"]
     out = {"prop_id": pid, "name": _clean(row.get("name")), **({"what_en": desc_en} if desc_en else {}),
            **({"name_en": _prop_name_en(ctx, pid)} if desc_en or _clean(row.get("name_en")) else {}),
            "start": {k: v for k, v in start.items() if v}, "end": {k: v for k, v in end.items() if v}}
+    if phase:
+        out["state_phase"] = phase
+        if phase == "changing" and life.get("change_en"):
+            out["change_en"] = life["change_en"]
     for key, state in (("start", start), ("end", end)):
         if state.get("place"):
             out[key]["place_en"] = _english(ctx, "place", state["place"], where)

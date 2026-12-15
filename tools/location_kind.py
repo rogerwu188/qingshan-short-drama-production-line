@@ -33,6 +33,18 @@ OUTSIDE_OF = re.compile(r"\b(?:outside(?: of)?|in front of|out front of|before t
                         r"(?! (?:the |his |her |its |their )?windows?\b)", re.I)
 
 
+#: VEHICLE_WINDOW_HOLD_V1 (El hombre de España E01 43-74 s: inside Minsu's car the windows showed a sunset, a stone
+#: wall, an open road and an orange wall by turns, one swap mid-shot): a chunk set inside a vehicle
+VEHICLE_INSIDE = re.compile(r"\b(?:inside|in)\s+(?:the |a |an |his |her |their |\w+'s ){0,2}(?:\w+[- ]){0,2}"
+                            r"(?:car|cab|taxi|carriage|wagon|coach|bus|van|truck|sedan|limousine)\b|"
+                            r"\b(?:driver'?s|passenger|back|rear|front) seats?\b|\bwindshield\b|\bsteering wheel\b",
+                            re.I)
+
+
+def vehicle_interior_text(text: Any) -> bool:
+    return bool(VEHICLE_INSIDE.search(str(text or "")))
+
+
 def open_location_text(text: Any) -> bool:
     value = str(text or "")
     if not value.strip():

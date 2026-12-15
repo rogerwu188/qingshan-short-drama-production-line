@@ -168,9 +168,14 @@ class ReactionShareTest(unittest.TestCase):
         directed, report = dp.direct(contract, force=True, aspect="9:16")
         info = report["metrics"]["research_craft"]["info_beats"]
         self.assertEqual(info["share_target"], list(dp.REACTION_SHARE_RANGE_EN))
-        self.assertTrue(any("English listener shot" in str((s["prompt_spec"].get("director") or {})
-                                                            .get("shot_grammar", {}).get("reason", ""))
-                            for s in directed["shots"]))
+        # every authored in-frame reaction plays on a face during the line: the English listener two-shot, or the
+        # grammar's own TWO decision -- since DIRECTOR_TWO_SHOT_OTS_CLEANUP (Red Chief E01 2026-12-15) a TWO decision
+        # is a real two-shot, no longer an over-the-shoulder back the English pass had to redo
+        by_id = {s["shot_id"]: s for s in directed["shots"]}
+        reactors = [sid for sid, b in info["beats"].items() if b["mode"] == "IN_FRAME" and b["reactor"]]
+        self.assertTrue(reactors)
+        for sid in reactors:
+            self.assertEqual(dp.render_kind(by_id[sid]), "TWO", sid)
         zh = copy.deepcopy(contract)
         zh["dialogue_language"] = "zh"
         _, zh_report = dp.direct(zh, force=True, aspect="9:16")

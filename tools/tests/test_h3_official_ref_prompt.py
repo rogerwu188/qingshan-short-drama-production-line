@@ -105,19 +105,21 @@ class OfficialFormatTest(unittest.TestCase):
             self.assertNotIn(phrase, text)
 
     def test_camera_lock_and_identity_binding_live_in_the_official_sections(self):
-        # S01-05 keeps Dongyang over the shoulder; S01-03 became the director's speaking two-shot (owner 2026-12-04)
-        two, _, _ = self.render("S01-03")
+        # DIRECTOR_TWO_SHOT_OTS_CLEANUP (Red Chief E01 2026-12-15): S01-05's TWO decision (the listener reacts in
+        # frame) is now a real two-shot -- before, it kept "过肩东阳" + BACK_AND_SHOULDERS_ONLY and rendered over the
+        # shoulder, so the coverage mix turned S01-03 into the two-shot; S01-03 now keeps Dongyang over the shoulder
+        two, _, _ = self.render("S01-05")
         self.assertIn("Dongyang is nearer the camera, seen in profile; Dongyang only listens: Dongyang's lips stay "
                       "closed for the whole shot and Dongyang does not speak.", two)
         self.assertNotIn("over-the-shoulder", two)
-        text, _, _ = self.render("S01-05")
+        self.assertIn("The camera holds a static shot on a tripod", two)
+        self.assertIn("Exactly two people are in frame, each exactly once", two)
+        text, _, _ = self.render("S01-03")
         retention = text.split("retention_analysis:\n", 1)[1].split("\n\n", 1)[0]
         self.assertIn("<Picture 1> ([Shot 1] first frame): fully_preserved", retention)
-        self.assertIn("the camera keeps this framing to the last frame", retention)
         self.assertIn("<Subject 1> (appears in [Shot 1]): fully_preserved - Lingyao's face", retention)
         self.assertIn("<Subject 2> (appears in [Shot 1]): partially_preserved - only Dongyang's hair, build and "
                       "wardrobe from behind", retention)
-        self.assertIn("The camera holds a static shot on a tripod", text)
         self.assertIn("Dongyang is seen from behind in the foreground, over-the-shoulder", text)
         self.assertIn("Exactly two people are in frame, each exactly once", text)
 
