@@ -49,6 +49,12 @@ class OpenLocationTests(unittest.TestCase):
         self.assertFalse(hc.open_location(ids_only, hotel))          # no cue either way: room wording kept
         self.assertFalse(hc.open_location(ids_only, lobby))
         self.assertFalse(hc.open_location(ids_only, {"director_v2": "not a dict"}))
+        # the setting only describes the light; where the people stand says outside (VU-007)
+        steps = [{"space": {"location": "LOC-HOTEL1898"}, "continuity": {"people": {"CHAR-HAN": {
+            "where_en": "barefoot on the second stone step outside the hotel entrance"}}}}]
+        light = {"director_v2": {"setting": "a warm yellow pendant light hangs at the entrance; and the streetlights "
+                                            "are orange"}}
+        self.assertTrue(hc.open_location(steps, light))
 
     def test_room_wording_is_unchanged(self):
         self.assertEqual(hc.ROOM_SIDE_FRAMING, ", seen across the room toward the side wall")

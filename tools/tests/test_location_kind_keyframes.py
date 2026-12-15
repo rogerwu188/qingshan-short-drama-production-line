@@ -20,10 +20,13 @@ class LocationKindTests(unittest.TestCase):
         self.assertTrue(lk.open_location_text(
             "outside the hotel entrance, on the second stone step, the warm lobby light spilling onto the street"))
         self.assertTrue(lk.open_location_text("in front of the Summit Saloon"))
+        self.assertTrue(lk.open_location_text(
+            "the entrance of an old hotel at the end of a narrow old-town street, copper doors above two damp stone "
+            "steps, a brass bell post at the side, a restaurant light"))
         self.assertTrue(lk.open_location_text("Inside Minsu's car, the approach recedes beyond the windows"))
 
     def test_rooms_stay_rooms(self):
-        for text in ("the hotel lobby beside the front desk", "Lord Shen's study", "a room overlooking the street",
+        for text in ("the hotel lobby beside the front desk", "the entrance hall of the mansion", "Lord Shen's study", "a room overlooking the street",
                      "looking outside the window of her bedroom", ""):
             self.assertFalse(lk.open_location_text(text), text)
 

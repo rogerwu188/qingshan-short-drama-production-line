@@ -26,6 +26,9 @@ OUTDOOR_CUE = re.compile(
     r"cars?|vehicles?|cab|taxi|carriages?|wagons?|coach|bus|van|truck|train|boat|ship|yacht)\b", re.I)
 #: an explicit "outside / in front of" a building: the street wins over the building's own name
 OUTSIDE_OF = re.compile(r"\b(?:outside(?: of)?|in front of|out front of|before the (?:door|gate|entrance)|"
+                        r"(?:the |an? )?(?:entrance|front door|front gate|fa[cç]ade|front steps) of (?:the |an? )?"
+                        r"(?:old |grand |small |little |\w+ ){0,2}(?:hotel|house|mansion|palace|building|inn|"
+                        r"restaurant|bar|shop|store|church|temple|station|school|hospital|saloon|tavern)|"
                         r"on the (?:front )?(?:steps|doorstep|kerb|curb|sidewalk|pavement)|at the (?:kerb|curb))\b"
                         r"(?! (?:the |his |her |its |their )?windows?\b)", re.I)
 

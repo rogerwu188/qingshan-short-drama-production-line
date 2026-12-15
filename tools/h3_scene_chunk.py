@@ -2047,6 +2047,13 @@ def open_location(specs: list[dict[str, Any]], english: dict[str, Any] | None = 
     ``space.location_en`` / ``subspace_en``."""
     parts = [str(((sp.get("space") or {}) if isinstance(sp.get("space"), dict) else {}).get(key) or "")
              for sp in specs or [] if isinstance(sp, dict) for key in ("location_en", "subspace_en")]
+    # where the people stand (「on the second stone step outside the hotel entrance」, El hombre de España VU-007):
+    # the setting line may only describe the light
+    for sp in specs or []:
+        cont = sp.get("continuity") if isinstance(sp, dict) and isinstance(sp.get("continuity"), dict) else {}
+        for row in list((cont.get("people") or {}).values()) + list(sp.get("cast") or []):
+            if isinstance(row, dict) and row.get("where_en"):
+                parts.append(str(row["where_en"]))
     v2e = (english or {}).get("director_v2") if isinstance(english, dict) else None
     if isinstance(v2e, dict):
         parts.append(str(v2e.get("setting") or ""))
