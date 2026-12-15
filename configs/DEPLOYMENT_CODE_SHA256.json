@@ -8005,7 +8005,7 @@
     },
     {
       "path": "tools/tests/test_chunk_redo_revision_fits.py",
-      "sha256": "4483f18c7a9ff88aac9b51acda240a23490bccef7c5d997c42f08a3440cb4f52"
+      "sha256": "bef30ac87b5757145f852ed7787fb7326bc7d4f8e78860f4a3ccfccc1fb54f7c"
     },
     {
       "path": "tools/tests/test_cl2x298_cut_contract.py",

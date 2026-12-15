@@ -191,3 +191,22 @@ def test_e13_vu005_full_corrections_fit_once_speaker_eyelines_are_trimmed():
     final, _trims = fit.fit_to_limit(out)
     assert len(final) <= fit.PROVIDER_RUNE_LIMIT
     assert all(s in final for s in unit["h3_redo_revision"]["sentences"])
+
+
+def test_e13_vu006_burn_retry_and_line_correction_both_reach_the_prompt():
+    """焚骨宴 E13 S6 (2026-12-15, after #627): VU-006's burned-caption retry (10 562 runes before it) had no room for its
+    clean-picture sentence on the regular trims, so the retry sentence was SKIPPED and the submitter stopped S6
+    (REDO_REVISION_NOT_IN_PROMPT:BURN_RETRY).  With the speaker eyeline restatements trimmed both additions fit."""
+    from tools import h3_burn_retry as br
+
+    text = (FX / "E13-VU-006_prompt_before_burn_retry.txt").read_text(encoding="utf-8")
+    assert len(text) == 10562
+    unit = {"h3_burn_retry": 1,
+            "h3_redo_revision": {"findings": ["LINE_MISSING"], "sentences": [
+                "Every written line is spoken in full and in its written order; no line is skipped or cut short."]}}
+    out, receipt = r._with_burn_retry(unit, {"unit_id": "E13-VU-006"}, text, {})
+    assert receipt["h3_burn_retry"]["sentence"] != "SKIPPED"
+    assert br.retry_sentence(1, False, False) in out and len(out) <= fit.PROVIDER_RUNE_LIMIT
+    assert submit.additions_missing({"task_key": "E13-VU-006", **unit}, out) == []
+    for token in fit.protected_tokens(text):
+        assert token in out
