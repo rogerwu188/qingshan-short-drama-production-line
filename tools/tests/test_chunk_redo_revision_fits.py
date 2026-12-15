@@ -210,3 +210,32 @@ def test_e13_vu006_burn_retry_and_line_correction_both_reach_the_prompt():
     assert submit.additions_missing({"task_key": "E13-VU-006", **unit}, out) == []
     for token in fit.protected_tokens(text):
         assert token in out
+
+
+def test_e13_vu005_final_fix_keeps_the_earlier_corrections_in_short_form():
+    """焚骨宴 E13 S6 final-fix round (2026-12-15): VU-005's final-fix sentence made room by dropping both earlier
+    line-QA corrections whole; the submitter then refused the take (REDO_REVISION_NOT_IN_PROMPT).  The corrections now
+    shrink to their short forms first, and a final-fix take that carries its own sentence is bound by it."""
+    from tools import h3_burn_retry as br
+    from tools import redo_prompt_revision as rev
+
+    text = (FX / "E13-VU-005_before_final_fix.txt").read_text(encoding="utf-8")
+    row = json.loads((FX / "E13-VU-005_final_fix.json").read_text(encoding="utf-8"))
+    unit = {k: row[k] for k in ("h3_burn_retry", "h3_redo_revision", "h3_final_fix")}
+    out, receipt = r._with_burn_retry(unit, {"unit_id": "E13-VU-005"}, text, {})
+    assert receipt["h3_final_fix"]["sentence"] == row["h3_final_fix"]["sentence"]
+    assert row["h3_final_fix"]["sentence"] in out and br.retry_sentence(1, False, False) in out
+    assert len(out) <= fit.PROVIDER_RUNE_LIMIT
+    assert sum(s in out for s in rev.compact_sentences(row["h3_redo_revision"]["findings"])) >= 1 or \
+        sum(s in out for s in row["h3_redo_revision"]["sentences"]) >= 1
+    assert submit.additions_missing({"task_key": "E13-VU-005", **unit}, out) == []
+    for token in fit.protected_tokens(text):
+        assert token in out
+
+
+def test_a_final_fix_take_is_bound_by_its_own_sentence():
+    sentence = "Only the dialogue is heard."
+    task = {"task_key": "x", "h3_final_fix": {"sentence": sentence},
+            "h3_redo_revision": {"findings": ["LINE_MISSING"], "sentences": ["Every written line is spoken."]}}
+    assert submit.redo_revision_missing(task, "prompt " + sentence) is None
+    assert submit.redo_revision_missing(task, "prompt without either") == ["Every written line is spoken."]

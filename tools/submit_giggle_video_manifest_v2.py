@@ -1097,6 +1097,11 @@ def redo_revision_missing(task: dict[str, Any], prompt_text: str) -> list[str] |
     missing = [s for s in sentences if s not in prompt_text]
     if len(missing) < len(sentences):
         return None
+    # a final-fix take outranks an earlier take's review corrections (the renderer lets them give way, last-first,
+    # until the final-fix sentence fits): carrying its own final-fix sentence is what binds it
+    fix = task.get("h3_final_fix") if isinstance(task.get("h3_final_fix"), dict) else {}
+    if str(fix.get("sentence") or "") and str(fix["sentence"]) in prompt_text:
+        return None
     # REDO_REVISION_COMPACT_V1: a prompt with no room for any full correction carries their short forms instead
     try:
         try:

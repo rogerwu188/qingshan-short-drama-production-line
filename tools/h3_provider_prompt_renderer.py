@@ -1895,6 +1895,15 @@ def _room_for(unit: dict[str, Any], text: str, sentence: str, uid: str,
     if head in base:
         before, _, block = base.partition(head)
         lines = [ln for ln in block.strip("\n").split("\n") if ln.strip()]
+        # REDO_REVISION_COMPACT_V1 for the room (焚骨宴 E13-VU-005 final fix, 2026-12-15): the earlier corrections first
+        # shrink to their short forms (as many as fit, in order) before any is dropped whole -- dropping them all left
+        # the take without the correction the submitter binds it to
+        revision = unit.get("h3_redo_revision") if isinstance(unit.get("h3_redo_revision"), dict) else {}
+        short = _rev.compact_sentences(revision.get("findings"))
+        for k in range(len(short), 0, -1):
+            trial = before.rstrip("\n") + "\n\n" + _rev.HEAD_COMPACT_EN + "\n" + "\n".join(short[:k]) + "\n"
+            if not _addition_failures(with_sentence(trial), uid):
+                return with_sentence(trial), dropped + ["compacted:" + str(k)]
         while lines:
             gone = lines.pop()
             dropped.append("correction:" + gone[:60])

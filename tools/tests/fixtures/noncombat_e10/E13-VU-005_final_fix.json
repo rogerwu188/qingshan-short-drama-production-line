@@ -1,0 +1,22 @@
+{
+ "h3_burn_retry": 1,
+ "h3_redo_revision": {
+  "findings": [
+   "LINE_MISSING",
+   "LINE_EXTRA_SPEECH"
+  ],
+  "sentences": [
+   "Every written line is spoken in full and in its written order; no line is skipped or cut short.",
+   "Only the written lines are spoken: nothing is said before, between or after them, and no stage direction is read aloud."
+  ]
+ },
+ "h3_final_fix": {
+  "round": 1,
+  "kind": "EXTRA_SPEECH",
+  "kinds": [
+   "EXTRA_SPEECH"
+  ],
+  "sentence": "Only the dialogue is heard, every sentence of it complete and in order; every other sentence here is silent stage direction that nobody reads aloud, and nothing else is said."
+ },
+ "h3_redo_findings": null
+}

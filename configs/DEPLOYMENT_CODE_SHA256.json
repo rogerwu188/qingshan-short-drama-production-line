@@ -5637,7 +5637,7 @@
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "8898397519db4dabe20ba285d49e19e439fbde87003827db550c6725c718b660"
+      "sha256": "9f26d4111f0a3139a340d395d7696e8c86406ab45da100131b18a1c4845e798e"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",
@@ -7329,7 +7329,7 @@
     },
     {
       "path": "tools/submit_giggle_video_manifest_v2.py",
-      "sha256": "049a4891310ecc84bbbc64e67618151daa26613f697706216c3968b659152d55"
+      "sha256": "2e9a010a78164e02b76b05050a9ef54244865f89a95a49098bb6bf05890a61eb"
     },
     {
       "path": "tools/summarize_e40_u12_v63_status_chain.py",
@@ -8005,7 +8005,7 @@
     },
     {
       "path": "tools/tests/test_chunk_redo_revision_fits.py",
-      "sha256": "bef30ac87b5757145f852ed7787fb7326bc7d4f8e78860f4a3ccfccc1fb54f7c"
+      "sha256": "df2f9dabd34a96c1b3d63db58c146f0eaa15bd68e7c8dc5174d6cdd08f036853"
     },
     {
       "path": "tools/tests/test_cl2x298_cut_contract.py",
