@@ -88,7 +88,9 @@ class RendererChainTest(unittest.TestCase):
         text, receipt = renderer._with_burn_retry(unit, self.PLAN, OVER, {})
         self.assertLessEqual(len(text), 10_000)
         self.assertEqual(receipt["h3_redo_revision"]["mode"], "ALREADY_PRESENT")
-        self.assertEqual(receipt["h3_prompt_fit"]["runes_before"], 10034)
+        # ADDITION_RESERVE_V1: the base is fitted to the reserve budget before any addition
+        self.assertEqual(receipt["h3_addition_reserve"]["runes_before"], 10034)
+        self.assertLessEqual(receipt["h3_addition_reserve"]["runes_after"], h3_prompt_fit.first_take_budget())
         self.assertNotIn("Corrections from the review", text)
 
     def test_new_correction_is_added_instead_of_skipped_for_length(self):
@@ -108,7 +110,7 @@ class RendererChainTest(unittest.TestCase):
 
     def test_unchanged_unit_under_limit_is_byte_identical(self):
         short = OVER.replace(REDO_SENTENCE + "\n", "\n").replace(" " + REDO_SENTENCE, "")
-        short = short[:9500]
+        short = short[:h3_prompt_fit.first_take_budget() - 100]
         self.assertEqual(renderer._with_burn_retry({}, self.PLAN, short, {}), (short, {}))
 
 
@@ -123,7 +125,9 @@ class RealTaskCompileTest(unittest.TestCase):
             self.assertIn(line, text)
         receipt = COMPILE_RECEIPTS["E08-VU-005"]
         self.assertEqual(receipt["provider_prompt_rune_limit"]["status"], "PASS")
-        self.assertIn("h3_prompt_fit", receipt)
+        # ADDITION_RESERVE_V1: the real 10 040-rune render is compiled to the reserve budget (9 400)
+        self.assertEqual(receipt["h3_addition_reserve"]["runes_before"], 10040)
+        self.assertLessEqual(len(text), h3_prompt_fit.first_take_budget())
         # deterministic: the paid boundary re-renders the same text
         self.assertEqual(compile_model_prompt(provider_prompt_unit(copy.deepcopy(task))), text)
 

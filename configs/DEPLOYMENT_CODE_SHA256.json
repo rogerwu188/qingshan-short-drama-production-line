@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2869,
+  "file_count": 2870,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -5629,7 +5629,7 @@
     },
     {
       "path": "tools/h3_prompt_fit.py",
-      "sha256": "bc42973897d868220270a8f4a226e4cb891f0c0095d39092901b4692f9fb8222"
+      "sha256": "114e5d897a560fd80b4ccd4005506871dabcaa32635dbd86d25e5f20052ef392"
     },
     {
       "path": "tools/h3_provider_english_contract.py",
@@ -5637,7 +5637,7 @@
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "9f26d4111f0a3139a340d395d7696e8c86406ab45da100131b18a1c4845e798e"
+      "sha256": "73a890fbc5d31a4942b371e156cec5f0245f2c1a20913f141de55823b5749660"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",
@@ -8005,7 +8005,7 @@
     },
     {
       "path": "tools/tests/test_chunk_redo_revision_fits.py",
-      "sha256": "df2f9dabd34a96c1b3d63db58c146f0eaa15bd68e7c8dc5174d6cdd08f036853"
+      "sha256": "cfbd5ed07d9e3205b428264ad2259659191e370dcaa3644f105eb972459260b3"
     },
     {
       "path": "tools/tests/test_cl2x298_cut_contract.py",
@@ -8832,6 +8832,10 @@
       "sha256": "69d0ce9792e1c8f59570e4fb366fec4ccc902041bdb0c742a696c8f49806ba09"
     },
     {
+      "path": "tools/tests/test_h3_addition_reserve.py",
+      "sha256": "e4949521e98d96e901fb0b1872476563fddab05a8733ffaf711d4e95906dab5c"
+    },
+    {
       "path": "tools/tests/test_h3_compile_anchor_freshness.py",
       "sha256": "80b330e874f0bf13d5c71fca54f6d58261c1bbb91f38e987a3454e97bce308f3"
     },
@@ -8917,7 +8921,7 @@
     },
     {
       "path": "tools/tests/test_h3_prompt_fit_e08_vu005.py",
-      "sha256": "69a98f86207fc3c1349036245dc113ed2719a201fd16873bd94fbd2fc9ff8185"
+      "sha256": "c51b715a8ece2b89a8c8b899b919a6a8bfada2d0215ca49790cdf7b3fa311264"
     },
     {
       "path": "tools/tests/test_h3_prompt_fit_e13_vu006.py",

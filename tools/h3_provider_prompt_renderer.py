@@ -1715,6 +1715,7 @@ def _with_burn_retry(unit: dict[str, Any], plan: dict[str, Any], text: str,
         from tools import h3_burn_retry as _br
     except ModuleNotFoundError:  # pragma: no cover
         import h3_burn_retry as _br  # type: ignore
+    text, receipt = _fit_reserve(plan, text, receipt)
     index = _br.retry_index(unit)
     if not index:
         return _with_final_fix(unit, plan, text, receipt)
@@ -1740,6 +1741,22 @@ def _with_burn_retry(unit: dict[str, Any], plan: dict[str, Any], text: str,
                                      **({"reference_sheet_crop": True} if sheet else {}),
                                      **({"camera_wobble": True} if wobble else {})},
         "prompt_budget": measure_prompt(varied, source_id=uid, model_family="MINIMAX_H3")})
+
+
+def _fit_reserve(plan: dict[str, Any], text: str, receipt: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """ADDITION_RESERVE_V1 (焚骨宴 E13 S6, 2026-12-15): the base prompt, before any addition, compiled to the provider
+    limit less the addition reserve (tools/h3_prompt_fit.fit_to_budget: restated boilerplate first, then
+    restatements; never story, dialogue, delivery or identity).  Four E13 S6 blockers (#621 #627 #635 #639) were the
+    same thing: the first take used the whole 10 000 runes, so each redo correction, burned-text retry sentence and
+    final-fix sentence had to evict another or be squeezed by ad-hoc trims.  Within the budget: byte-identical."""
+    fitted, trims = _prompt_fit.fit_to_budget(text)
+    if not trims:
+        return text, receipt
+    budget = _prompt_fit.first_take_budget()
+    return fitted, {**receipt, "h3_addition_reserve": {
+        "runes_before": len(text), "runes_after": len(fitted), "budget": budget,
+        "reserve": _PROVIDER_RUNE_LIMIT - budget, "trims": trims, "over_budget": max(0, len(fitted) - budget)},
+        "prompt_budget": measure_prompt(fitted, source_id=str(plan["unit_id"]), model_family="MINIMAX_H3")}
 
 
 def apply_redo_revision(text: str, revision: dict[str, Any] | None) -> tuple[str, dict[str, Any] | None]:
