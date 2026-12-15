@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2866,
+  "file_count": 2869,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -753,7 +753,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "c78e3e9d797ddd49f03ab0826c9dad016f45a942552654ff9eb823192dd5533c"
+      "sha256": "7c8e09711dd25df1f5a632b22e6e8cc918e4704f0da03dbf30a8dbe946d31024"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -5645,7 +5645,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "3ed75aaf5fc2610931b93f78bc1a64f48a1f9b27c5a1a39881b4b60fad725a8c"
+      "sha256": "6b03dced0dfd9e6e7c02bf5b4f829f6ae48b7e9b747a7f776e4d3700f9c36ed1"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -5918,6 +5918,10 @@
     {
       "path": "tools/local_lora_memory_sync.py",
       "sha256": "640f64d3de6e995d89ccbe63c4b54c2e64d3753dc3a94d07ac7b8b8a3c09064a"
+    },
+    {
+      "path": "tools/location_kind.py",
+      "sha256": "619fa99755087a218c76a330e5cbdb1d9d4bb0bd58bc2c1d0a6b321f825045cf"
     },
     {
       "path": "tools/locked_dialogue_camera_policy.py",
@@ -8941,7 +8945,7 @@
     },
     {
       "path": "tools/tests/test_h3_scene_chunk_open_location.py",
-      "sha256": "c6b2aff172ecccdaa6973c32cdee1a1ea68743d84f7e6f22c9fa1d52a9de6328"
+      "sha256": "09822ae17e0d9a5dfed13de5a9ce0bd29aa6360495204a6497b003fb19a5978e"
     },
     {
       "path": "tools/tests/test_h3_short_unit_paid_gates.py",
@@ -9278,6 +9282,10 @@
     {
       "path": "tools/tests/test_llm_spend_accounting.py",
       "sha256": "438ac29e55d25e30f6082b9fd0f3508f255c671e56ba1cccf7dc1e1558453ad3"
+    },
+    {
+      "path": "tools/tests/test_location_kind_keyframes.py",
+      "sha256": "b35aafc3495248704d9c298ad7d0166c4d47233e4b7c64d81b86bc487c6a35f6"
     },
     {
       "path": "tools/tests/test_location_still_first.py",
@@ -10038,6 +10046,10 @@
     {
       "path": "tools/tests/test_rare_chars_dialogue.py",
       "sha256": "b09aace2c864ade39211dfb354766a5d0e3690cc24a5ed2cc0b13dbd67adefc3"
+    },
+    {
+      "path": "tools/tests/test_reaction_prop_subject.py",
+      "sha256": "02e80d345189d3ad5c421e0bf51ebfe4e66795a01099db88b2148feb2e72baff"
     },
     {
       "path": "tools/tests/test_readable_face_precheck.py",

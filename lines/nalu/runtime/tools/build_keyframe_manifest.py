@@ -1439,6 +1439,17 @@ def _exterior_lighting(text: str) -> str:
 
 
 from tools import visual_culture_contract as _vcc  # noqa: E402
+from tools import location_kind as _location_kind  # noqa: E402  OPEN_LOCATION_WORDING_V1
+
+
+#: era locks the East-Asian period ban (禁欧洲、板甲、黑金) never applies to
+_NO_PERIOD_BAN_ERAS = {"AUTHORED_WORLD", "CONTEMPORARY", "MODERN", "PRESENT_DAY", "MODERN_URBAN", "URBAN"}
+
+
+def open_place(spec: dict[str, Any] | None) -> bool:
+    """OPEN_LOCATION_WORDING_V1 (tools/location_kind.py): the shot's authored English location names an open place."""
+    space = (spec or {}).get("space") if isinstance((spec or {}).get("space"), dict) else {}
+    return _location_kind.open_location_text(" ".join(str(space.get(k) or "") for k in ("location_en", "subspace_en")))
 
 
 def visual_culture_block(contract: dict[str, Any], *, exterior: bool = False, shot_scale: Any = None,
@@ -1467,7 +1478,8 @@ def visual_culture_block(contract: dict[str, Any], *, exterior: bool = False, sh
         _render_style.aspect_frame_zh(aspect) + "画面内不得出现任何文字、字幕、水印、logo。"
         # the period ban belongs to the East-Asian period lock; an AUTHORED_WORLD contract (Victorian London,
         # sci-fi, modern) must not be told 禁欧洲 (holmes lab E01 2026-10-23)
-        + ("" if str(contract.get("era_lock") or "").upper() == "AUTHORED_WORLD" else "禁欧洲、板甲、黑金。")
+        # ... nor a contemporary one (El hombre de España E01 2026-12-15: modern Barcelona, era_lock CONTEMPORARY)
+        + ("" if str(contract.get("era_lock") or "").upper() in _NO_PERIOD_BAN_ERAS else "禁欧洲、板甲、黑金。")
         # SD-TEST-1 (ROAN 2026-12-03): plain props -- no writing / brand marks on props and costumes (ROAN jobs)
         + _plain_props.keyframe_zh(_np.RUNTIME_ROOT),
         # live-action skin finish (line owner 2026-11-24, KO E01 oily face); anime keeps its own texture line
@@ -1749,7 +1761,7 @@ def normalize_keyframe_role_semantics(
     return role
 
 
-def reference_use_lines(bindings: list[dict[str, Any]], role: dict[str, Any]) -> list[str]:
+def reference_use_lines(bindings: list[dict[str, Any]], role: dict[str, Any], open_location: bool = False) -> list[str]:
     """The prompt's 参考图N purpose block, numbered over the TRANSMITTED bindings only."""
     reference_lines: list[str] = []
     # Provider reference exclusion: the block numbers and describes only the images actually sent; an
@@ -1767,9 +1779,12 @@ def reference_use_lines(bindings: list[dict[str, Any]], role: dict[str, Any]) ->
             "prop": "仅锁定该道具的形制、材质与尺度",
         }[binding_role]
         if binding_role == "scene" and row.get("kind") == ROOM_KEYFRAME_KIND:
-            purpose = "唯一场景参考位：同一房间，只取墙面、家具、门窗与灯光；图中人物不定义任何人的脸，也不决定本帧站位"
+            purpose = ("唯一场景参考位：同一地点，只取地面、地标、固定陈设与光线；图中人物不定义任何人的脸，也不决定本帧站位"
+                       if open_location else
+                       "唯一场景参考位：同一房间，只取墙面、家具、门窗与灯光；图中人物不定义任何人的脸，也不决定本帧站位")
         elif binding_role == "scene" and (row.get("kind") == ROOM_STILL_KIND or row.get("room_still_pending")):
-            purpose = "唯一场景参考位：同一房间的无人空景，墙面、家具、门窗与灯光以此为准"
+            purpose = ("唯一场景参考位：同一地点的无人空景，地面、地标、固定陈设与光线以此为准" if open_location
+                       else "唯一场景参考位：同一房间的无人空景，墙面、家具、门窗与灯光以此为准")
         if binding_role == "prop" and str((role.get("entity_presence") or {}).get(row["entity_id"]) or "") == "VISIBLE_AND_IDENTITY_LOCKED":
             purpose = "生物：锁定该生物的形貌、体型、毛色与特征（本帧可见）"
         # Binding bookkeeping stays out of the provider text so the prompt SHA is
@@ -1958,7 +1973,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         entity_names=keyframe_entity_names(spec, blocking),
     )
 
-    reference_lines = reference_use_lines(bindings, role)
+    reference_lines = reference_use_lines(bindings, role, open_place(spec))
 
     cast_names = [
         f"{row.get('entity_name')}（{row['entity_id']}）"
@@ -2221,7 +2236,9 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         ("reference_head", "【参考图用途（逐张，不得越权）】", True),
         *[(f"reference_{index}", line, True) for index, line in enumerate(reference_lines)],
         ("reference_note",
-         ("承担空间位的是本地渲染的俯视拓扑图，只作空间几何依据；scene 位是同一房间的画面，墙面、家具、门窗与灯光照它画；"
+         (("承担空间位的是本地渲染的俯视拓扑图，只作空间几何依据；scene 位是同一地点的画面，地面、地标、固定陈设与光线照它画；"
+           if open_place(spec) else
+           "承担空间位的是本地渲染的俯视拓扑图，只作空间几何依据；scene 位是同一房间的画面，墙面、家具、门窗与灯光照它画；")
           if scene_is_room_picture(bindings) else "承担空间与 scene 位的都是本地渲染的俯视拓扑图，只作空间几何依据；")
          + "不得把图中的线条、标注、网格、图例或任何文字画进正片。", True),
         ("blank8", "", True),
