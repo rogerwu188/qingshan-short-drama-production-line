@@ -766,6 +766,29 @@ def _apply_push(shot: dict[str, Any], applied: list[str]) -> bool:
 MIRROR_FIELDS = ("shot_scale", "camera_height", "camera_side", "start_framing")
 
 
+def _push_neighbour(shots: list[dict[str, Any]], i: int) -> bool:
+    """True when the shot before or after ``i`` already pushes in (two adjacent DOLLY:PUSH_IN are rejected)."""
+    def pushes(plan: dict[str, Any]) -> bool:
+        return is_push_in(plan) or (_clean(plan.get("motion_family")).upper() == "DOLLY"
+                                    and _clean(plan.get("motion_direction")).upper() == "PUSH_IN")
+    return any(0 <= j < len(shots) and pushes(_camera_plan(shots[j])) for j in (i - 1, i + 1))
+
+
+def _push_candidates(shots: list[dict[str, Any]], idx: list[int], first: list[int]) -> list[int]:
+    """The scene's push candidates in preference order: the chosen target, then the writer-marked hardest lines, the
+    TURN lines, the coverage-mix hardest line and the remaining speaking lines longest first; locked shots only."""
+    hardest = _hardest_index(shots, idx)
+    ordered = list(first) + [i for i in idx if _hardest(shots[i]) and speaking(shots[i])] \
+        + [i for i in idx if beat_role(shots[i]) == "TURN" and speaking(shots[i])] \
+        + ([hardest] if hardest is not None else []) \
+        + sorted((i for i in idx if speaking(shots[i])), key=lambda i: -len(dialogue_text(shots[i])))
+    out: list[int] = []
+    for i in ordered:
+        if i not in out and _camera_plan(shots[i]) and _locked(_camera_plan(shots[i])):
+            out.append(i)
+    return out
+
+
 def ledger_hints(contract: dict[str, Any]) -> dict[str, Any] | None:
     """WP6 L4 hooks (craft_ledger.director_hints: object-first entrances, mirrored-scene setups, the zero-cost insert
     alternative), or None when that module is not deployed / fails -- the pass then reads the writer's own
@@ -1576,7 +1599,20 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
                 keep.add(hardest)
             _apply_coverage_mix(out, shots, idx, people, applied, advisories, keep=keep, en=en)
         if push_target and not moved and not already:
-            _apply_push(shots[push_target[0]], applied)
+            # PUSH_IN_ADJACENT_V1 (The Ransom of Red Chief E01, 2026-12-15): the scene's one push never lands next to
+            # a push-in across the scene boundary (the previous scene's last shot / the next scene's first shot):
+            # grouped_camera_contract rejects two adjacent DOLLY:PUSH_IN units, which stopped S2 for good.  Take the
+            # first candidate (writer mark, TURN line, hardest, longest) without such a neighbour; none -> the scene
+            # stays locked off (advisory), never a block.
+            options = _push_candidates(shots, idx, push_target)
+            free = [i for i in options if not _push_neighbour(shots, i)]
+            if free:
+                if free[0] != push_target[0]:
+                    advisories.append(f"PUSH_IN_MOVED_ADJACENT:{scene_id}:{_clean(shots[push_target[0]].get('shot_id'))}"
+                                      f"->{_clean(shots[free[0]].get('shot_id'))}")
+                _apply_push(shots[free[0]], applied)
+            else:
+                advisories.append(f"PUSH_IN_SKIPPED_ADJACENT:{scene_id}")
         elif len(idx) >= 3 and not marked and not moved and not already:
             advisories.append(f"PUSH_IN_UNMARKED:{scene_id}")
     evidence = _apply_evidence_inserts(shots, applied)

@@ -182,12 +182,46 @@ class PushInTest(unittest.TestCase):
         self.assertEqual((plan["motion_family"], plan["motion_direction"]), ("DOLLY", "PUSH_IN"))
         self.assertNotEqual(plan["start_framing"], plan["end_framing"])     # a moving plan (grouped_camera_contract)
         self.assertIn("动机：", s["E05-S01-04"]["camera"])
-        self.assertTrue(dp.is_push_in(s["E05-S02-01"]["prompt_spec"]["camera_plan"]))   # TURN fallback
-        self.assertEqual(report["metrics"]["push_ins_per_scene"], {"S01": 1, "S02": 1})
+        # PUSH_IN_ADJACENT_V1: S02's only speaking line (TURN) opens right after S01's push -> S02 stays locked
+        self.assertFalse(dp.is_push_in(s["E05-S02-01"]["prompt_spec"]["camera_plan"]))
+        self.assertIn("PUSH_IN_SKIPPED_ADJACENT:S02", report["advisories"])
+        self.assertEqual(report["metrics"]["push_ins_per_scene"], {"S01": 1})
+        # TURN fallback when the previous scene's push is not adjacent (S01's hardest line is not its last shot)
+        c = contract()
+        c["shots"][3]["prompt_spec"].pop("hardest_line")
+        c["shots"][1]["prompt_spec"]["hardest_line"] = True
+        out2, report2 = dp.direct(c)
+        self.assertTrue(dp.is_push_in(by_id(out2)["E05-S02-01"]["prompt_spec"]["camera_plan"]))   # TURN fallback
+        self.assertEqual(report2["metrics"]["push_ins_per_scene"], {"S01": 1, "S02": 1})
         for sid in ("E05-S01-01", "E05-S01-02", "E05-S01-03"):
             self.assertEqual(s[sid]["prompt_spec"]["camera_plan"]["motion_family"], "LOCKED")
         from tools.grouped_camera_contract import validate_camera_plan
         validate_camera_plan(plan, source_id="E05-S01-04")
+
+    def test_scene_push_never_lands_next_to_the_previous_scenes_push(self):
+        # The Ransom of Red Chief E01 (2026-12-15): S02 ended on its auto push, S03 opened on its hardest line ->
+        # two adjacent DOLLY:PUSH_IN, grouped_camera_contract rejected the unit plan and S2 stopped for good
+        shots = [
+            shot("E01-S02-01", "S02", speaker=A, listener=B, line="Sure thing.", cast=(A, B)),
+            shot("E01-S02-02", "S02", speaker=B, listener=A, line="Wait till I tell you.", cast=(A, B), hardest=True),
+            shot("E01-S03-01", "S03", speaker=A, listener=B, line="He bit me, Bill. He actually bit me.", cast=(A, B)),
+            shot("E01-S03-02", "S03", speaker=B, listener=A, line="Ow.", cast=(A, B)),
+            shot("E01-S03-03", "S03", speaker=A, listener=B, line="We are sending the letter tonight.", cast=(A, B)),
+        ]
+        c = {"episode": "E01", "craft_profile": "BILI_V1", "shots": shots, "props": [],
+             "character_entities": [{"character_id": A, "canonical_name": "Sam"},
+                                    {"character_id": B, "canonical_name": "Bill"}]}
+        out, report = dp.direct(c)
+        plans = [s["prompt_spec"]["camera_plan"] for s in out["shots"]]
+        self.assertTrue(dp.is_push_in(plans[1]))
+        self.assertFalse(dp.is_push_in(plans[2]))          # the longest S03 line, but next to S02's push
+        self.assertEqual(report["metrics"]["push_ins_per_scene"], {"S02": 1, "S03": 1})
+        self.assertTrue(any(a.startswith("PUSH_IN_MOVED_ADJACENT:S03:E01-S03-01->") for a in report["advisories"]))
+        for prev, cur in zip(plans, plans[1:]):
+            self.assertFalse(dp.is_push_in(prev) and dp.is_push_in(cur))
+        from tools.grouped_camera_contract import validate_camera_sequence
+        validate_camera_sequence([{"unit_id": s["shot_id"], "camera_plan": copy.deepcopy(p)}
+                                  for s, p in zip(out["shots"], plans)])
 
     def test_object_first_or_authored_move_is_the_scenes_move(self):
         c = contract()
@@ -217,10 +251,11 @@ class PushInTest(unittest.TestCase):
         self.assertIn("MIRROR_SETUP:E05-S02-01:S01", report["applied"])
         self.assertEqual(report["advisories"][-1][:22], "INSERT_ALTERNATIVE:1>0")
         self.assertEqual(dp.content_fingerprint(c), dp.content_fingerprint(out))
-        # a writer flag WP6 does not count as a move (then INSERT) leaves the push in place
+        # a writer flag WP6 does not count as a move (then INSERT) leaves the push in place (S01's push sits on its
+        # last shot, so S02's only speaking line, right after it, stays locked: PUSH_IN_ADJACENT_V1)
         hints["object_first"][0].update(then="INSERT", counts_as_scene_move=False)
         with mock.patch.object(dp, "ledger_hints", lambda _c: hints):
-            self.assertEqual(dp.direct(contract())[1]["metrics"]["push_ins_per_scene"], {"S01": 1, "S02": 1})
+            self.assertEqual(dp.direct(contract())[1]["metrics"]["push_ins_per_scene"], {"S01": 1})
 
     def test_mirror_from_another_room_keeps_this_shots_framing(self):
         # Mac line L03 E01-S03-01 (2026-12-08): the conference room's first shot got the Vault banquette's people
