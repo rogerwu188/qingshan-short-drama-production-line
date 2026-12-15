@@ -753,7 +753,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "c78e3e9d797ddd49f03ab0826c9dad016f45a942552654ff9eb823192dd5533c"
+      "sha256": "7c8e09711dd25df1f5a632b22e6e8cc918e4704f0da03dbf30a8dbe946d31024"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -5645,7 +5645,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "3ed75aaf5fc2610931b93f78bc1a64f48a1f9b27c5a1a39881b4b60fad725a8c"
+      "sha256": "4122af0f97f45d552a6071ceca9c557c0175843e304d19dba6fd11f233c5d00a"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",

@@ -2031,18 +2031,12 @@ _OPEN_PLATE_NOTE = {"MASTER": "the empty location from the master camera positio
                     "CLOSE": "a close view of the same set piece"}
 OPEN_SIDE_FRAMING = ", seen from the side camera position"
 ROOM_SIDE_FRAMING = ", seen across the room toward the side wall"
-_INDOOR_CUE = re.compile(
-    r"\b(?:rooms?|halls?|office|chambers?|study|bedroom|kitchen|corridor|hallway|ward|"
-    r"library|lobby|suite|apartment|flat|house|mansion|palace|bar|restaurant|caf[eé]|shop|store|studio|attic|"
-    r"basement|cellar|warehouse|church|temple|courtroom|classroom|cabin|tent|hotel|parlou?r|salon|saloon|"
-    r"dining|living|bathroom|cell|prison|ballroom|gallery)\b", re.I)
-_OUTDOOR_CUE = re.compile(
-    r"\b(?:street|road|avenue|boulevard|alley|lane|parking|car park|outside|outdoors?|exterior|garden|courtyard|"
-    r"yard|park|beach|port|harbou?r|pier|dock|field|forest|woods|hill|hillside|mountain|river|lake|sea|plaza|"
-    r"square|market|rooftop|bridge|cobbled|sidewalk|pavement|ramblas|path|trail|meadow|desert|cliff|shore|"
-    r"riverbank|camp|ranch|farmyard|orchard|graveyard|cemetery|highway|crossroads|station platform|"
-    # a vehicle is no room either ("Inside Minsu's car": no side wall, no furnishings)
-    r"cars?|vehicles?|cab|taxi|carriages?|wagons?|coach|bus|van|truck|train|boat|ship|yacht)\b", re.I)
+try:
+    from tools import location_kind as _location_kind  # noqa: E402
+except ModuleNotFoundError:  # pragma: no cover - flat tools/ on sys.path
+    import location_kind as _location_kind  # type: ignore  # noqa: E402
+_INDOOR_CUE = _location_kind.INDOOR_CUE
+_OUTDOOR_CUE = _location_kind.OUTDOOR_CUE
 
 
 def open_location(specs: list[dict[str, Any]], english: dict[str, Any] | None = None) -> bool:
@@ -2056,8 +2050,7 @@ def open_location(specs: list[dict[str, Any]], english: dict[str, Any] | None = 
     v2e = (english or {}).get("director_v2") if isinstance(english, dict) else None
     if isinstance(v2e, dict):
         parts.append(str(v2e.get("setting") or ""))
-    text = " ".join(p for p in parts if p)
-    return bool(_OUTDOOR_CUE.search(text)) and not _INDOOR_CUE.search(text)
+    return _location_kind.open_location_text(" ".join(p for p in parts if p))
 
 
 #: OPEN_LOCATION_WORDING_V1: the whole-clip object hold for an outdoor / vehicle chunk (no "room", no "furnishings")
