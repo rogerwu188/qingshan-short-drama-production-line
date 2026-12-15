@@ -5629,7 +5629,7 @@
     },
     {
       "path": "tools/h3_prompt_fit.py",
-      "sha256": "6a973aa7ef35deebffaf4fdf942aab8d334fe3bac6628423d872eb83be0092ed"
+      "sha256": "7c08510e02584f5d328d4c612bff0fcbe225047cf77556779ad7e8f38cf150bc"
     },
     {
       "path": "tools/h3_provider_english_contract.py",
@@ -8005,7 +8005,7 @@
     },
     {
       "path": "tools/tests/test_chunk_redo_revision_fits.py",
-      "sha256": "5b6c32380e198e5827e602182ff39c45a4b4b8bfbdac631f80719f9926e6fa9d"
+      "sha256": "4483f18c7a9ff88aac9b51acda240a23490bccef7c5d997c42f08a3440cb4f52"
     },
     {
       "path": "tools/tests/test_cl2x298_cut_contract.py",
