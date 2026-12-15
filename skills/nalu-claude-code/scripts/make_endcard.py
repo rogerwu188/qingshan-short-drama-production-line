@@ -18,6 +18,7 @@ checked against its font (lines/nalu/runtime/tools/text_glyphs.py); a line the f
 covering font of the chain (Noto Sans CJK ...); a line nothing covers is dropped, never drawn as tofu.  The choices and
 warnings go to ``<card>.json`` next to the PNG (``render_png(..., report=dict)``).
 """
+import re
 import argparse
 import os
 import subprocess
@@ -181,11 +182,25 @@ def render_png(title, subtitle, language, font, png, aspect="9:16", report=None,
     return png
 
 
+_CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]")
+
+
+def latin_subtitle(subtitle, language):
+    """LATIN_TITLE_NO_CJK_V1 (El hombre de España E01, 2026-12-15): on an en / es card a CJK episode title after the
+    episode label is dropped ("EPISODIO 01 · 砸错的车" -> "EPISODIO 01"); any other language is unchanged."""
+    text = str(subtitle or "")
+    if str(language or "").split("-")[0].lower() not in ("en", "es") or not _CJK.search(text):
+        return text
+    parts = [p.strip() for p in re.split(r"\s*[·｜|]\s*", text) if p.strip() and not _CJK.search(p)]
+    return " · ".join(parts)
+
+
 def make(title, subtitle, language, font, png, out, ffmpeg="ffmpeg", aspect="9:16", report=None, size=None):
     """Render the card PNG and its 3 s mp4 (silent stereo track); returns out.  ``aspect`` 16:9 -> 1280x720.
     ``size`` (w, h) draws it at another raster (:func:`render_png`).
     The glyph report (fonts per line, warnings) is written to ``<png>.json`` and into ``report`` when given."""
     report = {} if report is None else report
+    subtitle = latin_subtitle(subtitle, language)
     sized = {"size": tuple(size)} if size else {}
     png = render_png(title, subtitle, language, font, png, report=report, **sized) if not is_landscape(aspect) else \
         render_png(title, subtitle, language, font, png, aspect="16:9", report=report, **sized)

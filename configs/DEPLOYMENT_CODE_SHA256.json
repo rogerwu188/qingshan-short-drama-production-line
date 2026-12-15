@@ -953,7 +953,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_opening_title.py",
-      "sha256": "7b002c0ba2460d4788da2383b0b6cbb589e17e14e2a0689e5d1424b4b3f7c361"
+      "sha256": "f0e6f3c51c7f4c1f8e1a3b596f6759886d8e820077e7298113bfafccd01efcde"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_paths.py",
@@ -1341,7 +1341,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/make_endcard.py",
-      "sha256": "79ffdd2302704cbaecba8341b5dbf933d6c8e4072767e0b3af76b3b2899b65d3"
+      "sha256": "cab6876cff7b344d6cd458772fe15ea5681282e044a7a6179c116d8adc1acb58"
     },
     {
       "path": "skills/nalu-claude-code/scripts/plan_compile.sh",

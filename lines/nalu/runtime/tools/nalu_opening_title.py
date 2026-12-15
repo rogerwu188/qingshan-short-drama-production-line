@@ -86,6 +86,10 @@ def zh_number(n: int) -> str:
     return str(n)
 
 
+#: Han / kana / Hangul: never on a Latin-script (en / es) title card
+_CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]")
+
+
 def display_number(brief: dict[str, Any], episode: str) -> int | None:
     """Brief ``episode_display_number`` (the series' own count, e.g. E03 = 第2集) else the EP number."""
     try:
@@ -99,6 +103,11 @@ def title_lines(brief: dict[str, Any], episode: str, language: str) -> tuple[str
     """(series title, episode line); the series title is '' when the brief has none."""
     series = str(brief.get("title") or "").strip()
     ep_title = str(brief.get("episode_title") or "").strip()
+    if language in ("en", "es") and _CJK.search(ep_title):
+        # LATIN_TITLE_NO_CJK_V1 (El hombre de España E01, 2026-12-15): the brief's episode title was the Chinese
+        # working title (砸错的车) and the card read "EPISODIO 01 · 砸错的车"; a Latin-script series never burns a CJK
+        # episode title -- the card keeps EPISODIO / EPISODE NN alone
+        ep_title = ""
     number = display_number(brief, episode)
     if language == "en":
         head = f"EPISODE {number:02d}" if number is not None else str(episode)
