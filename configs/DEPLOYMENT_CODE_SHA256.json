@@ -5637,7 +5637,7 @@
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "3a58a9dbab3b99834fb117a4f5eafd864f4757be14bfe68072e95ec68a7010b8"
+      "sha256": "b6b739a9d66dfc0d02084d4370ad47472edf06e9d4c400735245dea67f3e6ff6"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",
@@ -6485,7 +6485,7 @@
     },
     {
       "path": "tools/redo_prompt_revision.py",
-      "sha256": "2ea2da5cada297cf802059120485d220cb8eb49de31a1d146cac90abdd11c9f8"
+      "sha256": "c704f8ad004254cf4de99bd98bc524d911e0257177d93cc10da2b18d46668713"
     },
     {
       "path": "tools/redub_e03_recut17_cn_20260626.py",
@@ -7325,7 +7325,7 @@
     },
     {
       "path": "tools/submit_giggle_video_manifest_v2.py",
-      "sha256": "7b6a74e18676e368d2398e3a969896cce7b04742b4a8f7748d7491e285b8ff94"
+      "sha256": "049a4891310ecc84bbbc64e67618151daa26613f697706216c3968b659152d55"
     },
     {
       "path": "tools/summarize_e40_u12_v63_status_chain.py",
@@ -7997,7 +7997,7 @@
     },
     {
       "path": "tools/tests/test_chunk_redo_revision_fits.py",
-      "sha256": "ab784678409745158a71eb5306fe8e2d13d03297bcf402a03a927d629f8b65b2"
+      "sha256": "5b6c32380e198e5827e602182ff39c45a4b4b8bfbdac631f80719f9926e6fa9d"
     },
     {
       "path": "tools/tests/test_cl2x298_cut_contract.py",

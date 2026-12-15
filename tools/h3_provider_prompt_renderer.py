@@ -1835,6 +1835,14 @@ def _with_redo_revision(unit: dict[str, Any], plan: dict[str, Any], text: str,
                 varied, failures = fitted, []
                 note = {**note, "mode": "FIT_GENERIC_DROPPED" if len(kept) == len(missing) else "FIT_PARTIAL",
                         "kept": len(kept), "dropped": [s[:80] for s in missing if s not in kept]}
+            else:
+                # REDO_REVISION_COMPACT_V1: no full correction fits -> their short forms, as far as they fit
+                short = _rev.compact_sentences(revision.get("findings"))
+                fitted, kept = _fit_corrections(unit, text, short, uid, _rev.HEAD_COMPACT_EN) if short else (text, [])
+                if kept:
+                    varied, failures = fitted, []
+                    note = {**note, "mode": "FIT_COMPACT", "kept": len(kept), "compact": kept,
+                            "dropped": [s[:80] for s in missing]}
     if failures:
         return text, {**receipt, "h3_redo_revision": {"status": "SKIPPED", "failures": failures[:6]}}
     return varied, {**receipt, "h3_redo_revision": note,

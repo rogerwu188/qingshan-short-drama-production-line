@@ -1,0 +1,13 @@
+{
+ "h3_redo_revision": {
+  "findings": [
+   "LINE_MISSING",
+   "LINE_EXTRA_SPEECH"
+  ],
+  "sentences": [
+   "Every written line is spoken in full and in its written order; no line is skipped or cut short.",
+   "Only the written lines are spoken: nothing is said before, between or after them, and no stage direction is read aloud."
+  ]
+ },
+ "h3_redo_findings": null
+}

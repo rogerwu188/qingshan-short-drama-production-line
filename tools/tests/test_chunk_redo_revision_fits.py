@@ -105,3 +105,44 @@ def test_every_addition_is_checked_before_the_post():
     out, receipt = r._with_burn_retry(unit, {"unit_id": "E10-VU-001"}, text, {})
     assert receipt["h3_burn_retry"]["sentence"] != "SKIPPED" and receipt["h3_final_fix"]["sentence"] != "SKIPPED"
     assert submit.additions_missing(task, out) == [] and len(out) <= fit.PROVIDER_RUNE_LIMIT
+
+
+def _e13_vu005():
+    text = (FX / "E13-VU-005_prompt_before_redo.txt").read_text(encoding="utf-8")
+    row = json.loads((FX / "E13-VU-005_redo_revision.json").read_text(encoding="utf-8"))
+    return text, {"h3_redo_revision": row["h3_redo_revision"]}
+
+
+def test_e13_vu005_no_room_for_full_corrections_keeps_the_compact_form():
+    """REDO_REVISION_COMPACT_V1 (焚骨宴 E13 S6, 2026-12-15): a 10 749-rune SCENE_CHUNK trims to 9 924, leaving no room
+    for either line-QA correction; the revision was SKIPPED and the submitter stopped S6.  Their short forms fit."""
+    from tools import redo_prompt_revision as rev
+
+    text, unit = _e13_vu005()
+    assert len(text) == 10749
+    out, receipt = r._with_redo_revision(unit, {"unit_id": "E13-VU-005"}, text, {})
+    note = receipt["h3_redo_revision"]
+    assert note.get("status") != "SKIPPED" and note.get("mode") == "FIT_COMPACT" and note.get("kept") >= 1
+    final, _trims = fit.fit_to_limit(out)
+    assert len(final) <= fit.PROVIDER_RUNE_LIMIT
+    assert rev.COMPACT_EN["LINE_MISSING"] in final and rev.HEAD_COMPACT_EN in final
+    for token in fit.protected_tokens(text):
+        assert token in final
+    task = {"task_key": "E13-VU-005", **unit}
+    assert submit.redo_revision_missing(task, text) == unit["h3_redo_revision"]["sentences"]
+    assert submit.redo_revision_missing(task, final) is None
+    assert submit.additions_missing(task, final) == []
+
+
+def test_compact_forms_are_short_and_cover_the_line_qa_findings():
+    from tools import redo_prompt_revision as rev
+
+    assert set(rev.COMPACT_EN) == set(rev.LINE_QA_RULES_EN)
+    assert all(len(s) < 60 for s in rev.COMPACT_EN.values())
+    assert rev.compact_sentences(["LINE_MISSING:S02-09", "LINE_MISSING", "UNKNOWN"]) == [rev.COMPACT_EN["LINE_MISSING"]]
+
+
+def test_a_full_correction_that_fits_is_never_replaced_by_the_compact_form():
+    text, unit = _vu001()
+    out, receipt = r._with_redo_revision(unit, {"unit_id": "E10-VU-001"}, text, {})
+    assert receipt["h3_redo_revision"].get("mode") != "FIT_COMPACT"

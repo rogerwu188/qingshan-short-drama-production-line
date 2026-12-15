@@ -1095,7 +1095,19 @@ def redo_revision_missing(task: dict[str, Any], prompt_text: str) -> list[str] |
     if not sentences:
         return None
     missing = [s for s in sentences if s not in prompt_text]
-    return missing if len(missing) == len(sentences) else None
+    if len(missing) < len(sentences):
+        return None
+    # REDO_REVISION_COMPACT_V1: a prompt with no room for any full correction carries their short forms instead
+    try:
+        try:
+            from tools import redo_prompt_revision as _rev  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover
+            import redo_prompt_revision as _rev  # type: ignore  # noqa: PLC0415
+        if any(s in prompt_text for s in _rev.compact_sentences(revision.get("findings"))):
+            return None
+    except Exception:  # noqa: BLE001 -- the check never breaks a submit on its own import
+        pass
+    return missing
 
 
 def validate_task(task: dict[str, Any]) -> None:
