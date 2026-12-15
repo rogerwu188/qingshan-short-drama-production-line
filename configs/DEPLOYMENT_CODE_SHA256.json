@@ -5629,7 +5629,7 @@
     },
     {
       "path": "tools/h3_prompt_fit.py",
-      "sha256": "7c08510e02584f5d328d4c612bff0fcbe225047cf77556779ad7e8f38cf150bc"
+      "sha256": "bc42973897d868220270a8f4a226e4cb891f0c0095d39092901b4692f9fb8222"
     },
     {
       "path": "tools/h3_provider_english_contract.py",
@@ -5645,7 +5645,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "6b03dced0dfd9e6e7c02bf5b4f829f6ae48b7e9b747a7f776e4d3700f9c36ed1"
+      "sha256": "3015d11ad10645cc8937028be914196776363361b9073d5bfdc56803015ecf0b"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -8945,7 +8945,7 @@
     },
     {
       "path": "tools/tests/test_h3_scene_chunk_open_location.py",
-      "sha256": "09822ae17e0d9a5dfed13de5a9ce0bd29aa6360495204a6497b003fb19a5978e"
+      "sha256": "006cbe378ce45340be97cc11ac43b962c3a7edc2887932b952bc301663700610"
     },
     {
       "path": "tools/tests/test_h3_short_unit_paid_gates.py",

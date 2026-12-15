@@ -1562,6 +1562,12 @@ class ChunkPrompt:
         self.content = 0.0
         self.speaker_ids: dict[str, str] = {}
 
+    @property
+    def open_place(self) -> bool:
+        """An outdoor / vehicle chunk: the sentences that bind the location pictures name no room and no wall (El
+        hombre de España E01 S6, 2026-12-15: they are only written once a real location picture is bound)."""
+        return self.place_noun == "place"
+
     # ----------------------------------------------------------------- labels
     def subject_no(self, cid: str) -> int | None:
         for i, s in enumerate(self.subjects, 1):
@@ -1630,9 +1636,10 @@ class ChunkPrompt:
         retention = ["<Picture 1> ([Shot 1] first frame): fully_preserved - the video opens exactly on this frame."]
         for p in self.plates:
             used = [f"[Shot {i}]" for i, sh in enumerate(self.shots, 1) if sh.get("plate") == p["picture"]]
-            where = f"background of {', '.join(used)}" if used else "room reference"
-            retention.append(f"<Picture {p['picture']}> ({where}): fully_preserved - the same walls, fixtures and "
-                             "light.")
+            where = f"background of {', '.join(used)}" if used else f"{self.place_noun} reference"
+            retention.append(f"<Picture {p['picture']}> ({where}): fully_preserved - "
+                             + ("the same place, fixed features and light." if self.open_place
+                                else "the same walls, fixtures and light."))
         people_known = any(sh.get("people") for sh in self.shots)
         for i, s in enumerate(self.subjects, 1):
             shots = [f"[Shot {k}]" for k, sh in enumerate(self.shots, 1) if s["cid"] in sh.get("people", [])]
@@ -1654,7 +1661,9 @@ class ChunkPrompt:
             "summary:\n" + summary,
             "retention_analysis:\n" + "\n".join(retention),
             "detailed_description:\n" + "\n".join(detail),
-            "overall_soundscape:\n" + (self.sound.rstrip(".") + "." if self.sound else "Quiet room tone throughout.")
+            "overall_soundscape:\n" + (self.sound.rstrip(".") + "." if self.sound else
+                                       "Quiet natural ambience throughout." if self.open_place else
+                                       "Quiet room tone throughout.")
             + (" " + PERFORMED_VOICES if self.audios else ""),
             "non_diegetic_music:\nN/A",
         ])
@@ -1665,8 +1674,10 @@ class ChunkPrompt:
                + (", before and after the time cut" if time_cut else "") + "."]
         plates = sorted({sh["plate"] for sh in self.shots if sh.get("plate")})
         if plates:
-            out.append("Every shot is in the same room as " + " and ".join(f"<Picture {p}>" for p in plates)
-                       + "; the camera only looks in the directions these pictures show, never at any other wall.")
+            out.append(f"Every shot is in the same {self.place_noun} as "
+                       + " and ".join(f"<Picture {p}>" for p in plates)
+                       + "; the camera only looks in the directions these pictures show, never "
+                       + ("toward any other side." if self.open_place else "at any other wall."))
         if self.props:
             out.append(self.props.rstrip(".") + ".")
         if self.holds:
@@ -1677,7 +1688,7 @@ class ChunkPrompt:
 
     def _shot(self, index: int, sh: dict[str, Any]) -> str:
         parts: list[str] = []
-        room = f", the same room as <Picture {sh['plate']}>" if sh.get("plate") else ""
+        room = f", the same {self.place_noun} as <Picture {sh['plate']}>" if sh.get("plate") else ""
         if index == 1 and sh.get("tail_start") and sh.get("push"):
             # the scene's one push-in (director pass) on a chunk that opens on the previous chunk's last frame: it
             # was dropped here ("keeps its framing"), so a continuation chunk never moved (焚骨宴 E02 2026-12-05:
