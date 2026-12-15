@@ -413,6 +413,22 @@ REACTION_NOT_BODY = re.compile(r"眼|目光|视线|盯|看|望|瞪|瞥|没|不|�
                                r"离开|离了|移开|挪开|抬离|移离|脱离|撤离|抽离|拿开|松离")
 
 
+#: REACTION_PROP_SUBJECT_V1 (The Ransom of Red Chief E01 S01-07, 2026-12-15): 「[比尔 反应：把手从萨姆手腕上抽回，帽子从膝头
+#: 滑到地上]」 -- the second clause's subject is the hat, yet it became Bill's place ("Bill Driscoll is standing, on
+#: the ground after sliding from his knees").  A clause whose own subject is an object that moves by itself (滑 / 掉 /
+#: 落 / 滚 / 飘 / 飞 / 摔 + 到 / 在 / 下 / 进 / 出 / 了) is that object's move, never the reactor's pose; a body subject
+#: (整个人 / 身子 / 膝盖 ...) or a clause led by the reactor still is.
+_PROP_MOVE = re.compile(r"^(?P<subj>[^，,；;。把将被]{1,10}?)(?:从[^，,；;。]{0,12})?(?:滑|掉|落|滚|飘|飞|摔|跌)"
+                        r"(?:到|在|下|落|进|出|了|回)")
+_BODY_SUBJECT = re.compile(r"^(?:他|她|自己|整个人|人|身子|身体|上身|身形|膝|腿|脚|屁股|后背|背|肩|头|手|胳膊|臂)")
+
+
+def prop_moves_itself(clause: str) -> bool:
+    """REACTION_PROP_SUBJECT_V1: 「帽子从膝头滑到地上」 / 「扇子掉在地上」 -> True; 「整个人从椅子上滑到地上」 -> False."""
+    m = _PROP_MOVE.match(str(clause or "").strip())
+    return bool(m) and not _BODY_SUBJECT.match(m.group("subj"))
+
+
 def reaction_pose(text: str, names: Iterable[str] = ()) -> str:
     """REACTION_POSE_V1: the clauses of a reaction that move the body (``剑尖垂下压住石阶上的玉骨扇``), joined, the
     reactor's own name taken off; '' when it only looks / feels / fidgets (``眼睛追住她的扇骨``, ``右腕一麻``,
@@ -422,10 +438,14 @@ def reaction_pose(text: str, names: Iterable[str] = ()) -> str:
     heads = sorted({w for n in names if n for w in (n, n.split(" ")[0])}, key=len, reverse=True) + ["他", "她"]
     for clause in re.split(r"[，,；;。]", text):
         clause = clause.strip()
+        led_by_reactor = False
         for name in heads:
             if clause.startswith(name):
                 clause = clause[len(name):].lstrip(" 的")
+                led_by_reactor = True
                 break
+        if clause and not led_by_reactor and prop_moves_itself(clause):
+            continue  # REACTION_PROP_SUBJECT_V1: the hat slides, Bill does not
         if clause and not REACTION_NOT_BODY.search(clause) and not HELD_CLAUSE.search(clause) \
                 and (REACTION_BODY.search(clause) or relocates(clause)):
             kept.append(clause)
