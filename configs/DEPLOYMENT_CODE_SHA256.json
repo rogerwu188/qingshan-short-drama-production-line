@@ -6485,7 +6485,7 @@
     },
     {
       "path": "tools/redo_prompt_revision.py",
-      "sha256": "c704f8ad004254cf4de99bd98bc524d911e0257177d93cc10da2b18d46668713"
+      "sha256": "a7f6f07b8373577633ab744580881735f619b4bafa20e6c498f8e70d665424bd"
     },
     {
       "path": "tools/redub_e03_recut17_cn_20260626.py",
@@ -10457,7 +10457,7 @@
     },
     {
       "path": "tools/tests/test_skin_sheen_scope.py",
-      "sha256": "6b965ae69023f1c951f787504abee3a2918ace538500ad94b1c3157502ac6bc8"
+      "sha256": "00e2dd12894b845432e075f88912bb4d0b23ee6dec4b8a8f5b6a80ce56d9b18d"
     },
     {
       "path": "tools/tests/test_snippet_lab_arm_config.py",
