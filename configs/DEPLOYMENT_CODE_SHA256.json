@@ -6481,7 +6481,7 @@
     },
     {
       "path": "tools/redo_prompt_revision.py",
-      "sha256": "60731c097d5b78be7019ecc7b35af606de71d761c4927a70a38069ce197358af"
+      "sha256": "c54571b97ade8cd0f2b84a210cbec378fe31808f1fc3e6b78eda85c782a45049"
     },
     {
       "path": "tools/redub_e03_recut17_cn_20260626.py",

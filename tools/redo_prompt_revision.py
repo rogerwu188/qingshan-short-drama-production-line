@@ -9,7 +9,7 @@ review's specific findings before it is resubmitted:
 * a targeted edit, never a rewrite: one explicit correction per failing attribute (what failed and where, in the
   reviewer's own words where the prompt language allows it, plus the attribute's correction rule), appended as one
   marked correction block that REPLACES the previous round's block (corrections never pile up);
-* phrasing that contradicts a finding is removed from the prompt (``CONFLICTS``: e.g. "glossy" / "dewy" skin words
+* phrasing that contradicts a finding is removed from the prompt (``FINISH_REWRITES``: e.g. "glossy" / "dewy" skin words
   after an oily-skin finding, a push-in camera sentence after a push-in finding) -- whole sentences / lines only, and
   never a line that carries a dialogue literal or an ``@`` reference;
 * reference selection is adjusted by the caller where the finding is about identity or costume (S3: the operator
@@ -108,11 +108,32 @@ Q2_RULES_EN: dict[str, str] = {
     "anachronism": ("Nothing modern appears: no modern object, material, fixture or clothing anywhere in the frame; "
                     "every object belongs to the story's period."),
 }
-#: failure / question key -> patterns of phrasing that contradicts the correction (removed line / sentence-wise)
+# Bind the finish to its subject, not just a nearby word (a prop can have a face too).
+_SKIN = r"(?:skin|complexion|forehead|brow|face|nose|cheeks?|chin|hair|hairline|scalp)"
+_SKIN_END = r"\b(?! (?:of|pin|clip|mask)\b|-)"
+_SHEEN = r"(?:glossy|glistening|dewy|shiny|sweat(?:y|-sheened)|oily|wet-looking)"
+_FINISH = rf"{_SHEEN}(?: (?:and |or )?{_SHEEN})*"
+_SKIN_ZH = r"(?:皮肤|肌肤|额头|额角|脸颊|脸部|脸上|脸|面部|鼻尖|鼻子|头发|发丝)"
+_SHEEN_ZH = r"(?:泛着油光|泛油光|油光|出汗|汗津津|湿润)"
+_FLAWLESS = r"(?:完美无瑕|光洁无瑕)"
+
+# Replace only the finish in mixed sentences. Group 1, when present, keeps the subject.
+FINISH_REWRITES: dict[str, tuple[tuple[str, str], ...]] = {
+    "skin_sheen": (
+        (rf"(?<!its )\b{_FINISH}(?= (?:{_SKIN}|(?:black|dark|long) hair){_SKIN_END})", "matte"),
+        (rf"(?<!its )\b({_SKIN} (?:is|are|looks?|appears?|seems?) (?:slightly |very )?){_FINISH}\b", r"\1matte"),
+        (rf"\b(?:sweat|(?:an? )?(?:oily )?sheen) on ((?:her |his |their |the )?{_SKIN}){_SKIN_END}", r"\1"),
+        (rf"{_SHEEN_ZH}(?=的?{_SKIN_ZH})|({_SKIN_ZH}){_SHEEN_ZH}", r"\1自然"),
+    ),
+    "plate_is_photographic_not_illustrated": (
+        (rf"{_FLAWLESS}(?=的?{_SKIN_ZH})|({_SKIN_ZH}){_FLAWLESS}", r"\1自然"),
+    ),
+}
+
+#: failure / question key -> phrasing that contradicts the correction (removed sentence-wise)
 CONFLICTS: dict[str, tuple[str, ...]] = {
-    "skin_sheen": (r"\b(?:glossy|glistening|dewy|shiny|sweat(?:y|-sheened)?|oily|wet-looking)\b", r"油光|出汗|汗津津|湿润的皮肤"),
     "push_in": (r"\b(?:push(?:es|ing)? in|dolly in|zoom(?:s|ing)? in|creep(?:s|ing)? closer)\b",),
-    "plate_is_photographic_not_illustrated": (r"完美无瑕|光洁无瑕|瓷肌|磨皮|精致妆容|网红脸",),
+    "plate_is_photographic_not_illustrated": (r"瓷肌|磨皮|精致妆容|网红脸",),
     "no_text_logo_watermark_or_subtitle": (r"写着|题字|招牌上的字|字样",),
     "no_burned_in_text_or_subtitle": (r"写着|题字|招牌上的字|字样",),
     "silent_speech": (r"\b(?:murmur(?:s|ing)?|whisper(?:s|ing)?|mouth(?:s|ing)? words?)\b",),
@@ -256,17 +277,26 @@ def strip_block(text: str, head: str) -> str:
 
 
 def remove_conflicts(text: str, findings: Iterable[str]) -> tuple[str, list[dict[str, str]]]:
-    """Remove the lines (or, inside a long line, the sentences) whose phrasing contradicts a finding's correction.
+    """Rewrite surface descriptions locally and remove other conflicting sentences.
     A protected line (dialogue literal, @ reference, block header) is never touched.  (text, removed rows)."""
-    pats = [(f, re.compile(p, re.I)) for f in dict.fromkeys(findings) for p in CONFLICTS.get(f, ())]
-    if not pats:
+    keys = dict.fromkeys(findings)
+    pats = [(f, re.compile(p, re.I)) for f in keys for p in CONFLICTS.get(f, ())]
+    finishes = [(f, re.compile(p, re.I), repl) for f in keys for p, repl in FINISH_REWRITES.get(f, ())]
+    if not pats and not finishes:
         return text, []
     removed: list[dict[str, str]] = []
+
+    def rewrite(match: re.Match[str]) -> str:
+        removed.append({"finding": finding, "removed": match[0]})
+        return match.expand(replacement)
+
     out_lines = []
     for line in text.split("\n"):
         if PROTECTED.search(line) or not line.strip():
             out_lines.append(line)
             continue
+        for finding, rx, replacement in finishes:
+            line = rx.sub(rewrite, line)
         # sentences keep their own punctuation and the whitespace after it
         pieces = [x for x in re.split(r"(?<=[.!?。！？；;])(?=\s|[^\s])", line) if x]
         kept = []
