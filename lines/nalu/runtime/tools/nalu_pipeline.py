@@ -2109,14 +2109,20 @@ def script_length_check(ctx: Ctx) -> dict[str, Any]:
         estimate = _spc.cut_runtime_estimate(contract.get("shots") or [], target=target,
                                              target_declared=declared is not None,
                                              language=str(contract.get("dialogue_language") or "zh"),
-                                             unit_model=s1_unit_model(ctx, contract))
+                                             unit_model=s1_unit_model(ctx, contract),
+                                             render_style=ctx_render_style(ctx))
         out["h3_unit_model"] = s1_unit_model(ctx, contract)
         out["cut_estimate_seconds"] = estimate["estimated_cut_seconds"]
         out["cut_estimate_ratio"] = estimate["ratio"]
+        out["band_seconds"] = estimate["band_seconds"]
         # 1205 E17 2026-11-29 (held RUNTIME_SHORT 92.6 s / 110 s, no brief target): the writer revision uses the
         # target the release check holds against -- the brief's, else the engine default -- never only a declared one
-        if estimate["warning"]:
-            out["advisory"] = f"{estimate['warning']}: {_spc.runtime_short_fix(brief)}"
+        # RUNTIME_BAND_V1 (owner 2026-12-15): outside target +/-10 % in either direction, with the concrete plan
+        if estimate["warning"].startswith("RUNTIME_ESTIMATE_LONG"):
+            out["advisory"] = f"{estimate['warning']}: {_spc.runtime_long_fix(estimate)}"
+        elif estimate["warning"]:
+            plan = _spc.runtime_band_plan(estimate)
+            out["advisory"] = f"{estimate['warning']}: {_spc.runtime_short_fix(brief)}" + (f". {plan}" if plan else "")
     except Exception:  # noqa: BLE001 -- an estimate never breaks S1
         pass
     if authored < floor and declared is not None and not s1_pacing_in_flight(ctx.p) \
@@ -2144,7 +2150,7 @@ def script_length_check(ctx: Ctx) -> dict[str, Any]:
 #: S1 blockers that are writer-fixable defects of the script itself (integrity, never taste): they return the
 #: script to the writer, free, inside the bounded integrity loop below
 S1_INTEGRITY_PREFIXES = ("SCRIPT_TOO_SHORT", "SCRIPT_TOO_LONG", "SCRIPT_INTEGRITY_FAIL", "DIRECTION_POLICY_INTEGRITY_FAIL",
-                         "RUNTIME_ESTIMATE_SHORT", "SCRIPT_CRAFT_REVISE", "MINOR_SAFETY_REVISE",
+                         "RUNTIME_ESTIMATE_SHORT", "RUNTIME_ESTIMATE_LONG", "SCRIPT_CRAFT_REVISE", "MINOR_SAFETY_REVISE",
                          "CHARACTER_ENTITY_CONTRACT_FAIL", "SCRIPT_STRUCTURE_CONTRACT_FAIL",
                          "CONTINUITY_STATE_CONTRACT_FAIL", "STATIC_DESIGN_GATE_FAIL",
                          "WRITER_CAPABILITY_STEP_OWED:SCRIPT_REVIEW_NOT_INDEPENDENT")
@@ -2276,25 +2282,57 @@ def s1_integrity_no_progress_record(path: Path, rows: list[dict[str, Any]], n: i
         pass
 
 
+#: RUNTIME_BAND_V1: distinct failing scripts the writer is sent back for the cut-runtime band (short or long); a
+#: revision whose distance to the band did not shrink by RUNTIME_BAND_MIN_GAIN_SECONDS is admitted and recorded
+#: (the #616 NO_PROGRESS rule applied to length) -- never a loop, never a hard stop
+RUNTIME_BAND_MAX_ROUNDS = 2
+RUNTIME_BAND_MIN_GAIN_SECONDS = 0.5
+_RUNTIME_BAND_CODES = ("RUNTIME_ESTIMATE_SHORT", "RUNTIME_ESTIMATE_LONG")
+
+
+def _runtime_band_gap(code: str) -> float | None:
+    """Seconds outside the band of one RUNTIME_ESTIMATE_SHORT / LONG code ('109s>99s' -> 10.0)."""
+    m = _SECONDS_GAP_RE.search(str(code or ""))
+    return abs(float(m.group(1)) - float(m.group(2))) if m else None
+
+
 def s1_runtime_feedback(p: Any, layer_shas: dict[str, Any], length: dict[str, Any]) -> str:
-    """RUNTIME_ESTIMATE_SHORT as ONE writer revision (E27 2026-11-25; E26 was held RUNTIME_SHORT at release): the
-    expected cut runtime (``script_length.advisory``, after folding) under 0.95 x the brief target (else the engine
-    default 90 s since 2026-12-11, the same target the release RUNTIME_SHORT check holds against; 1205 E17) goes back
-    to the writer through the bounded integrity loop once -- on the first failing script that carries it (re-running
-    the same bytes stays that round).  Once a different script was already sent back for it, it is only recorded:
-    never a second round, never a hard stop.  '' when nothing is owed.  Never raises."""
+    """The cut-runtime band as writer revisions (E27 2026-11-25 RUNTIME_ESTIMATE_SHORT; RUNTIME_BAND_V1 2026-12-15
+    adds RUNTIME_ESTIMATE_LONG -- 焚骨宴 E13 cut 108 s for a 90 s brief and S1 passed it): the expected cut runtime
+    (``script_length.advisory``) outside the brief target +/-10 % (else the engine default 90 s, the same target the
+    release RUNTIME_SHORT check holds against; 1205 E17) goes back to the writer through the bounded integrity loop
+    with its concrete trim / add plan.  At most RUNTIME_BAND_MAX_ROUNDS distinct scripts are sent back, and only
+    while the estimate moves toward the band: when this script is no closer than the last one sent back (gain below
+    RUNTIME_BAND_MIN_GAIN_SECONDS) it is admitted and recorded (``length['runtime_band']``), never looped, never a
+    hard stop.  Re-running the same bytes stays that round.  '' when nothing is owed.  Never raises."""
     advisory = str((length or {}).get("advisory") or "")
-    if not advisory.startswith("RUNTIME_ESTIMATE_SHORT"):
+    if not advisory.startswith(_RUNTIME_BAND_CODES):
+        if isinstance(length, dict) and length.get("cut_estimate_seconds") is not None:
+            length["runtime_band"] = {"decision": "IN_BAND"}
         return ""
+    gap = _runtime_band_gap(advisory)
     try:
         sha = hashlib.sha256(json.dumps(layer_shas or {}, sort_keys=True).encode("utf-8")).hexdigest()
         state = read_json(Path(getattr(p, "logs")) / S1_INTEGRITY_LEDGER, {}) or {}
-        for row in state.get("rounds") or []:
-            if isinstance(row, dict) and row.get("layers_sha256") != sha and any(
-                    str(c).startswith("RUNTIME_ESTIMATE_SHORT") for c in row.get("codes") or []):
-                return ""  # the writer already had its chance on an earlier script
+        earlier = [row for row in state.get("rounds") or []
+                   if isinstance(row, dict) and row.get("layers_sha256") != sha
+                   and any(str(c).startswith(_RUNTIME_BAND_CODES) for c in row.get("codes") or [])]
     except Exception:  # noqa: BLE001 -- unknown ledger: send it once
-        pass
+        earlier = []
+    record = {"gap_seconds": gap, "rounds_sent": len(earlier), "max_rounds": RUNTIME_BAND_MAX_ROUNDS}
+    if earlier:
+        last = next((_runtime_band_gap(c) for c in earlier[-1].get("codes") or []
+                     if str(c).startswith(_RUNTIME_BAND_CODES)), None)
+        record["previous_gap_seconds"] = last
+        if len(earlier) >= RUNTIME_BAND_MAX_ROUNDS:
+            length["runtime_band"] = {**record, "decision": "ADMITTED_AFTER_ROUNDS",
+                                      "code": "RUNTIME_ESTIMATE_ADMITTED_AFTER_ROUNDS"}
+            return ""
+        if gap is None or last is None or gap > last - RUNTIME_BAND_MIN_GAIN_SECONDS:
+            length["runtime_band"] = {**record, "decision": "ADMITTED_NO_PROGRESS",
+                                      "code": "RUNTIME_ESTIMATE_ADMITTED_NO_PROGRESS"}
+            return ""
+    length["runtime_band"] = {**record, "decision": "ROUTED"}
     return advisory
 
 

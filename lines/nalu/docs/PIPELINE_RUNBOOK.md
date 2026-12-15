@@ -1629,7 +1629,7 @@ Cluster-2 boxes run the line in `nalu.slice` (MemoryMax=2800M, MemorySwapMax=512
 * **EPISODE_90S_V1** (`lines/nalu/runtime/tools/episode_length.py`; owner: 「每一集时长调整为1分半，可以让opus写手适当加快剧情节奏」).
   The default episode is 90 s (was 110 s).  Every size derives from the episode target, calibrated at 110 s and
   scaled linearly: the writer's hard caps (`density_targets`: nominal ≤102.3 s, ≤23 shots, ≤20 lines, ≤3 silent
-  shots, 3–4 scenes at 90 s), the S1 runtime-estimate floor (0.95 ×), the over-long / too-short checks (1.3 × / 0.85 ×),
+  shots, 3–4 scenes at 90 s), the S1 runtime-estimate band (0.90–1.10 ×, RUNTIME_BAND_V1), the over-long / too-short checks (1.3 × / 0.85 ×),
   the S7 floors and the planner's slicing (payoff beats inside 0..target, less source per episode).  At ≤100 s the
   Opus addendum and the planner add the faster pace: 3–4 tight scenes, the first conflict within 5–8 s, a turn every
   15–20 s, no transitional or expository dialogue, the end hook kept (effect over fidelity).

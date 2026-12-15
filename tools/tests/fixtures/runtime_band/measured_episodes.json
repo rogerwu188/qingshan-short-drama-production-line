@@ -1,0 +1,1318 @@
+{
+ "schema": "nalu.runtime_band_fixture.v1",
+ "source": "read-only copies 2026-12-15: generation contracts (minimised to the fields the cut estimate reads) + agentcut timelines",
+ "episodes": {
+  "fgy_E10": {
+   "label": "焚骨宴 E10 · cluster-2 .11",
+   "dialogue_language": "zh",
+   "h3_unit_model": "SCENE_CHUNK",
+   "render_style": "live_action",
+   "target_seconds": 90,
+   "final_cut_seconds": 95.552,
+   "cut_content_seconds": 92.55,
+   "shots": [
+    {
+     "shot_id": "E10-S01-01",
+     "target_seconds": 4.0,
+     "prompt_spec": {
+      "beat_role": "PAYOFF"
+     }
+    },
+    {
+     "shot_id": "E10-S01-02",
+     "target_seconds": 4.0,
+     "dialogue": "沈彻：残签。别的，一个字都不用你说。",
+     "prompt_spec": {
+      "dialogue": "沈彻：残签。别的，一个字都不用你说。",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E10-S01-03",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：老爷今夜核的不是账，是这张纸。",
+     "prompt_spec": {
+      "dialogue": "阿拾：老爷今夜核的不是账，是这张纸。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E10-S01-04",
+     "target_seconds": 4.0,
+     "dialogue": "沈彻：账我核完了。残签，你递过来。",
+     "prompt_spec": {
+      "dialogue": "沈彻：账我核完了。残签，你递过来。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E10-S01-05",
+     "target_seconds": 2.0,
+     "prompt_spec": {
+      "beat_role": "INSERT",
+      "action": {
+       "action_beat": {
+        "index": 1,
+        "of": 1,
+        "seconds": 2.5,
+        "source": "writer",
+        "line_no": 31
+       }
+      }
+     }
+    },
+    {
+     "shot_id": "E10-S01-06",
+     "target_seconds": 4.5,
+     "dialogue": "沈彻：这院子的门往后归她开。你只管抄账。",
+     "prompt_spec": {
+      "dialogue": "沈彻：这院子的门往后归她开。你只管抄账。",
+      "beat_role": "PAYOFF"
+     }
+    },
+    {
+     "shot_id": "E10-S01-07",
+     "target_seconds": 4.0,
+     "dialogue": "秋雁：门我关上了。您二位慢慢说。",
+     "prompt_spec": {
+      "dialogue": "秋雁：门我关上了。您二位慢慢说。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E10-S01-08",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：纸交出去，我换什么？老爷给句话。",
+     "prompt_spec": {
+      "dialogue": "阿拾：纸交出去，我换什么？老爷给句话。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E10-S02-01",
+     "target_seconds": 4.0,
+     "dialogue": "沈彻：换你明天还在这院里当差。一句话。",
+     "prompt_spec": {
+      "dialogue": "沈彻：换你明天还在这院里当差。一句话。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E10-S02-02",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：残签在这儿。缺的那张票，我认。",
+     "prompt_spec": {
+      "dialogue": "阿拾：残签在这儿。缺的那张票，我认。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E10-S02-03",
+     "target_seconds": 4.0,
+     "dialogue": "沈彻：缺的那张票，落在谁头上？你说。",
+     "prompt_spec": {
+      "dialogue": "沈彻：缺的那张票，落在谁头上？你说。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E10-S02-04",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：落我头上。销账纸在这儿，请老爷签。",
+     "prompt_spec": {
+      "dialogue": "阿拾：落我头上。销账纸在这儿，请老爷签。",
+      "beat_role": "PAYOFF"
+     }
+    },
+    {
+     "shot_id": "E10-S02-05",
+     "target_seconds": 4.0,
+     "dialogue": "沈彻：签可以。只销缺票，别的一个字不写。",
+     "prompt_spec": {
+      "dialogue": "沈彻：签可以。只销缺票，别的一个字不写。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E10-S02-06",
+     "target_seconds": 4.5,
+     "dialogue": "沈彻：西跨院那批货，不是药料。你自己记住。",
+     "prompt_spec": {
+      "dialogue": "沈彻：西跨院那批货，不是药料。你自己记住。",
+      "beat_role": "REVEAL"
+     }
+    },
+    {
+     "shot_id": "E10-S02-07",
+     "target_seconds": 4.5,
+     "dialogue": "阿拾：那就再添一句：准予转库。四个字就够。",
+     "prompt_spec": {
+      "dialogue": "阿拾：那就再添一句：准予转库。四个字就够。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E10-S02-08",
+     "target_seconds": 4.5,
+     "dialogue": "沈彻：准予转库。写完你按手印，这纸才算数。",
+     "prompt_spec": {
+      "dialogue": "沈彻：准予转库。写完你按手印，这纸才算数。",
+      "beat_role": "TURN"
+     }
+    },
+    {
+     "shot_id": "E10-S02-09",
+     "target_seconds": 2.0,
+     "prompt_spec": {
+      "beat_role": "INSERT"
+     }
+    },
+    {
+     "shot_id": "E10-S03-01",
+     "target_seconds": 4.0,
+     "dialogue": "秋雁：老爷今夜又来核账？这院里可热闹。",
+     "prompt_spec": {
+      "dialogue": "秋雁：老爷今夜又来核账？这院里可热闹。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E10-S03-02",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：核完了，人也走了。剩下的我来收拾。",
+     "prompt_spec": {
+      "dialogue": "阿拾：核完了，人也走了。剩下的我来收拾。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E10-S03-03",
+     "target_seconds": 5.0,
+     "dialogue": "秋雁：这废纸上的墨比今晚的旧。您说，是谁抄的？",
+     "prompt_spec": {
+      "dialogue": "秋雁：这废纸上的墨比今晚的旧。您说，是谁抄的？",
+      "beat_role": "REVEAL"
+     }
+    },
+    {
+     "shot_id": "E10-S03-04",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：茶具放下就行。柜子里没您的东西。",
+     "prompt_spec": {
+      "dialogue": "阿拾：茶具放下就行。柜子里没您的东西。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E10-S03-05",
+     "target_seconds": 4.0,
+     "dialogue": "秋雁：柜门我替您封上。往后要开，先找我。",
+     "prompt_spec": {
+      "dialogue": "秋雁：柜门我替您封上。往后要开，先找我。",
+      "beat_role": "PAYOFF"
+     }
+    },
+    {
+     "shot_id": "E10-S03-06",
+     "target_seconds": 3.0,
+     "prompt_spec": {
+      "beat_role": "ENDING"
+     }
+    }
+   ]
+  },
+  "fgy_E11": {
+   "label": "焚骨宴 E11 · .11",
+   "dialogue_language": "zh",
+   "h3_unit_model": "SCENE_CHUNK",
+   "render_style": "live_action",
+   "target_seconds": 90,
+   "final_cut_seconds": 98.069,
+   "cut_content_seconds": 95.06,
+   "shots": [
+    {
+     "shot_id": "E11-S01-01",
+     "target_seconds": 5.0,
+     "dialogue": "秋雁：这纸贴得急。箱底还压着一层，您当我看不见？",
+     "prompt_spec": {
+      "dialogue": "秋雁：这纸贴得急。箱底还压着一层，您当我看不见？",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E11-S01-02",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：空的。要翻，先拿府规的签来。",
+     "prompt_spec": {
+      "dialogue": "阿拾：空的。要翻，先拿府规的签来。",
+      "beat_role": "TURN"
+     }
+    },
+    {
+     "shot_id": "E11-S01-03",
+     "target_seconds": 4.5,
+     "dialogue": "秋雁：空的？上头有箱号，有日子，还有转库时辰。",
+     "prompt_spec": {
+      "dialogue": "秋雁：空的？上头有箱号，有日子，还有转库时辰。",
+      "beat_role": "REVEAL"
+     }
+    },
+    {
+     "shot_id": "E11-S01-04",
+     "target_seconds": 4.5,
+     "dialogue": "刘嬷嬷：按府规，纸出了柜。你起来，还是我叫人架？",
+     "prompt_spec": {
+      "dialogue": "刘嬷嬷：按府规，纸出了柜。你起来，还是我叫人架？",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E11-S01-05",
+     "target_seconds": 4.5,
+     "dialogue": "秋雁：嬷嬷，这是我搜出来的，您替我记一句。",
+     "prompt_spec": {
+      "dialogue": "秋雁：嬷嬷，这是我搜出来的，您替我记一句。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E11-S01-06",
+     "target_seconds": 4.0,
+     "prompt_spec": {
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E11-S02-01",
+     "target_seconds": 4.0,
+     "dialogue": "主母：盗抄内账，挟制主家。",
+     "prompt_spec": {
+      "dialogue": "主母：盗抄内账，挟制主家。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E11-S02-02",
+     "target_seconds": 4.0,
+     "dialogue": "主母：挑一样。我留你一副全尸。",
+     "prompt_spec": {
+      "dialogue": "主母：挑一样。我留你一副全尸。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E11-S02-03",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：西跨院那批，他亲笔准了转库。",
+     "prompt_spec": {
+      "dialogue": "阿拾：西跨院那批，他亲笔准了转库。",
+      "beat_role": "TURN"
+     }
+    },
+    {
+     "shot_id": "E11-S02-04",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：您要收，就连他一起收。",
+     "prompt_spec": {
+      "dialogue": "阿拾：您要收，就连他一起收。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E11-S02-05",
+     "target_seconds": 4.0,
+     "dialogue": "主母：纸脏。嬷嬷收进袖里，别脏了我的案。",
+     "prompt_spec": {
+      "dialogue": "主母：纸脏。嬷嬷收进袖里，别脏了我的案。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E11-S02-06",
+     "target_seconds": 4.0,
+     "dialogue": "刘嬷嬷：手松开。凭据归主母，这是规矩。",
+     "prompt_spec": {
+      "dialogue": "刘嬷嬷：手松开。凭据归主母，这是规矩。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E11-S02-07",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：……按府规。我这条命，也归府规管了。",
+     "prompt_spec": {
+      "dialogue": "阿拾：……按府规。我这条命，也归府规管了。",
+      "beat_role": "PAYOFF"
+     }
+    },
+    {
+     "shot_id": "E11-S02-08",
+     "target_seconds": 4.5,
+     "dialogue": "主母：对牌拿来。她那半块，从今夜起归你管。",
+     "prompt_spec": {
+      "dialogue": "主母：对牌拿来。她那半块，从今夜起归你管。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E11-S02-09",
+     "target_seconds": 4.0,
+     "dialogue": "刘嬷嬷：断口朝上。您认清了，它往后不认您。",
+     "prompt_spec": {
+      "dialogue": "刘嬷嬷：断口朝上。您认清了，它往后不认您。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E11-S02-10",
+     "target_seconds": 4.5,
+     "dialogue": "主母：你的名字我早填好了。就等一个日子。",
+     "prompt_spec": {
+      "dialogue": "主母：你的名字我早填好了。就等一个日子。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E11-S02-11",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：日子空着。填的人，什么时候来填？",
+     "prompt_spec": {
+      "dialogue": "阿拾：日子空着。填的人，什么时候来填？",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E11-S02-12",
+     "target_seconds": 4.0,
+     "dialogue": "主母：空着好补，别写错。拖出去。",
+     "prompt_spec": {
+      "dialogue": "主母：空着好补，别写错。拖出去。",
+      "beat_role": "TURN"
+     }
+    },
+    {
+     "shot_id": "E11-S03-01",
+     "target_seconds": 4.5,
+     "dialogue": "刘嬷嬷：关了门再动手。声音出廊子，你自己担。",
+     "prompt_spec": {
+      "dialogue": "刘嬷嬷：关了门再动手。声音出廊子，你自己担。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E11-S03-02",
+     "target_seconds": 4.0,
+     "dialogue": "赵六：省事。天亮我来收，别叫她死早了。",
+     "prompt_spec": {
+      "dialogue": "赵六：省事。天亮我来收，别叫她死早了。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E11-S03-03",
+     "target_seconds": 4.5,
+     "dialogue": "刘嬷嬷：封门，断水。谁走近这廊子，我记他名字。",
+     "prompt_spec": {
+      "dialogue": "刘嬷嬷：封门，断水。谁走近这廊子，我记他名字。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E11-S03-04",
+     "target_seconds": 4.0,
+     "prompt_spec": {
+      "beat_role": "ENDING"
+     }
+    }
+   ]
+  },
+  "fgy_E12": {
+   "label": "焚骨宴 E12 · .11",
+   "dialogue_language": "zh",
+   "h3_unit_model": "SCENE_CHUNK",
+   "render_style": "live_action",
+   "target_seconds": 90,
+   "final_cut_seconds": 97.642,
+   "cut_content_seconds": 94.67,
+   "shots": [
+    {
+     "shot_id": "E12-S01-01",
+     "target_seconds": 4.0,
+     "prompt_spec": {
+      "beat_role": "REVEAL"
+     }
+    },
+    {
+     "shot_id": "E12-S01-02",
+     "target_seconds": 4.0,
+     "dialogue": "陈七：阿拾，睁睁眼，应我一声，我来了。",
+     "prompt_spec": {
+      "dialogue": "陈七：阿拾，睁睁眼，应我一声，我来了。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E12-S01-03",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：……陈七。这一趟，你不要命了。",
+     "prompt_spec": {
+      "dialogue": "阿拾：……陈七。这一趟，你不要命了。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E12-S01-04",
+     "target_seconds": 4.0,
+     "dialogue": "陈七：我开不了府门。你要活，自己想法子。",
+     "prompt_spec": {
+      "dialogue": "陈七：我开不了府门。你要活，自己想法子。",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E12-S01-05",
+     "target_seconds": 5.0,
+     "dialogue": "阿拾：那就不开府门。今夜运弃物的车，什么时辰走？",
+     "prompt_spec": {
+      "dialogue": "阿拾：那就不开府门。今夜运弃物的车，什么时辰走？",
+      "beat_role": "TURN"
+     }
+    },
+    {
+     "shot_id": "E12-S01-06",
+     "target_seconds": 4.5,
+     "dialogue": "陈七：巡更一过就走。看清楚这根签，走不走？",
+     "prompt_spec": {
+      "dialogue": "陈七：巡更一过就走。看清楚这根签，走不走？",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E12-S01-07",
+     "target_seconds": 4.5,
+     "dialogue": "阿拾：签是新的，日子是旧的。初三、十三、二十三。",
+     "prompt_spec": {
+      "dialogue": "阿拾：签是新的，日子是旧的。初三、十三、二十三。",
+      "beat_role": "PAYOFF"
+     }
+    },
+    {
+     "shot_id": "E12-S02-01",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：暴病出府，主母亲手批的。你要拦？",
+     "prompt_spec": {
+      "dialogue": "阿拾：暴病出府，主母亲手批的。你要拦？",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E12-S02-02",
+     "target_seconds": 5.0,
+     "dialogue": "陈七：车一出角门，府里就没你这个人了。你想清楚。",
+     "prompt_spec": {
+      "dialogue": "陈七：车一出角门，府里就没你这个人了。你想清楚。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E12-S02-03",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：没我这个人才好走。我躺上去，你推。",
+     "prompt_spec": {
+      "dialogue": "阿拾：没我这个人才好走。我躺上去，你推。",
+      "beat_role": "TURN"
+     }
+    },
+    {
+     "shot_id": "E12-S02-04",
+     "target_seconds": 4.0,
+     "dialogue": "陈七：我推车。衣裳连头盖严实，别出声。",
+     "prompt_spec": {
+      "dialogue": "陈七：我推车。衣裳连头盖严实，别出声。",
+      "beat_role": "LINE",
+      "continuity": {
+       "key_moment": {
+        "role": "LOOK"
+       }
+      }
+     }
+    },
+    {
+     "shot_id": "E12-S02-05",
+     "target_seconds": 2.0,
+     "prompt_spec": {
+      "beat_role": "INSERT",
+      "continuity": {
+       "key_moment": {
+        "role": "POV_INSERT"
+       }
+      }
+     }
+    },
+    {
+     "shot_id": "E12-S02-06",
+     "target_seconds": 6.0,
+     "dialogue": "阿拾：撑住我。这纸不能离手，到了门口还得用。",
+     "prompt_spec": {
+      "dialogue": "阿拾：撑住我。这纸不能离手，到了门口还得用。",
+      "beat_role": "LINE",
+      "action": {
+       "lead_in_reaction": "阿拾：她的手从陈七肩上滑下来，整个人往车边扑了半步，指尖挑起那张纸"
+      },
+      "continuity": {
+       "key_moment": {
+        "role": "REACTION"
+       }
+      }
+     }
+    },
+    {
+     "shot_id": "E12-S02-07",
+     "target_seconds": 4.0,
+     "dialogue": "陈七：低头。后角门查车，露一次脸就完了。",
+     "prompt_spec": {
+      "dialogue": "陈七：低头。后角门查车，露一次脸就完了。",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E12-S03-01",
+     "target_seconds": 5.0,
+     "dialogue": "刘嬷嬷：车上的东西，一样一样摊开，我一样一样看着。",
+     "prompt_spec": {
+      "dialogue": "刘嬷嬷：车上的东西，一样一样摊开，我一样一样看着。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E12-S03-02",
+     "target_seconds": 4.5,
+     "dialogue": "陈七：嬷嬷，柴房封条动过了。这车我替您守着。",
+     "prompt_spec": {
+      "dialogue": "陈七：嬷嬷，柴房封条动过了。这车我替您守着。",
+      "beat_role": "TURN"
+     }
+    },
+    {
+     "shot_id": "E12-S03-03",
+     "target_seconds": 4.5,
+     "dialogue": "刘嬷嬷：跟我回柴房。这车先别动，等我回来再看。",
+     "prompt_spec": {
+      "dialogue": "刘嬷嬷：跟我回柴房。这车先别动，等我回来再看。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E12-S04-01",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：民女告靖安侯府。纸在这儿。",
+     "prompt_spec": {
+      "dialogue": "阿拾：民女告靖安侯府。纸在这儿。",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E12-S04-02",
+     "target_seconds": 5.0,
+     "dialogue": "门吏：纸，哪儿来的？说不清来路，我连门都不给你开。",
+     "prompt_spec": {
+      "dialogue": "门吏：纸，哪儿来的？说不清来路，我连门都不给你开。",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E12-S04-03",
+     "target_seconds": 4.5,
+     "dialogue": "阿拾：侯府的账。民女用命换的，官爷别漏看。",
+     "prompt_spec": {
+      "dialogue": "阿拾：侯府的账。民女用命换的，官爷别漏看。",
+      "beat_role": "TURN"
+     }
+    },
+    {
+     "shot_id": "E12-S04-04",
+     "target_seconds": 4.0,
+     "prompt_spec": {
+      "beat_role": "ENDING"
+     }
+    }
+   ]
+  },
+  "fgy_E13": {
+   "label": "焚骨宴 E13 · .11",
+   "dialogue_language": "zh",
+   "h3_unit_model": "SCENE_CHUNK",
+   "render_style": "live_action",
+   "target_seconds": 90,
+   "final_cut_seconds": 111.125,
+   "cut_content_seconds": 108.1,
+   "shots": [
+    {
+     "shot_id": "E13-S01-01",
+     "target_seconds": 4.0,
+     "prompt_spec": {
+      "beat_role": "PAYOFF"
+     }
+    },
+    {
+     "shot_id": "E13-S01-02",
+     "target_seconds": 5.5,
+     "dialogue": "门吏：进来。纸我拿着，你手上不用再按了。",
+     "prompt_spec": {
+      "dialogue": "门吏：进来。纸我拿着，你手上不用再按了。",
+      "beat_role": "LINE",
+      "action": {
+       "lead_in_reaction": "阿拾：被提得踉跄半步，撑起半身，肩膀还塌着，眼睛钉在他手里那张纸上"
+      }
+     }
+    },
+    {
+     "shot_id": "E13-S01-03",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：收了？纸进了门，人就不出这道门。",
+     "prompt_spec": {
+      "dialogue": "阿拾：收了？纸进了门，人就不出这道门。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S01-04",
+     "target_seconds": 4.0,
+     "dialogue": "门吏：纸上有你的名。逃奴告主，先押名。",
+     "prompt_spec": {
+      "dialogue": "门吏：纸上有你的名。逃奴告主，先押名。",
+      "beat_role": "TURN"
+     }
+    },
+    {
+     "shot_id": "E13-S02-01",
+     "target_seconds": 4.0,
+     "dialogue": "杜推官：逃奴持侯府凭记。先说纸，再说人。",
+     "prompt_spec": {
+      "dialogue": "杜推官：逃奴持侯府凭记。先说纸，再说人。",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E13-S02-02",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：初三、十三、二十三，西跨院夜夜换岗。",
+     "prompt_spec": {
+      "dialogue": "阿拾：初三、十三、二十三，西跨院夜夜换岗。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S02-03",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：官爷挑哪一夜？",
+     "prompt_spec": {
+      "dialogue": "阿拾：官爷挑哪一夜？",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S02-04",
+     "target_seconds": 4.0,
+     "dialogue": "杜推官：伤只证明你挨过打。凭据呢？",
+     "prompt_spec": {
+      "dialogue": "杜推官：伤只证明你挨过打。凭据呢？",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S02-05",
+     "target_seconds": 4.0,
+     "dialogue": "刘嬷嬷：民妇来领人。",
+     "prompt_spec": {
+      "dialogue": "刘嬷嬷：民妇来领人。",
+      "beat_role": "TURN",
+      "continuity": {
+       "entrance": [
+        "CHAR-LIUMAMA"
+       ]
+      }
+     }
+    },
+    {
+     "shot_id": "E13-S02-06",
+     "target_seconds": 6.0,
+     "dialogue": "刘嬷嬷：奴籍、对牌都在这儿——大人要扣她，府里明日自会来问。",
+     "prompt_spec": {
+      "dialogue": "刘嬷嬷：奴籍、对牌都在这儿——大人要扣她，府里明日自会来问。",
+      "beat_role": "TURN"
+     }
+    },
+    {
+     "shot_id": "E13-S02-07",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：名分民女不争。天亮前，这三样能验。",
+     "prompt_spec": {
+      "dialogue": "阿拾：名分民女不争。天亮前，这三样能验。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S02-08",
+     "target_seconds": 4.0,
+     "dialogue": "杜推官：这纸也是府里的。谁的账？",
+     "prompt_spec": {
+      "dialogue": "杜推官：这纸也是府里的。谁的账？",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S02-09",
+     "target_seconds": 4.0,
+     "dialogue": "刘嬷嬷：这纸府里不认。",
+     "prompt_spec": {
+      "dialogue": "刘嬷嬷：这纸府里不认。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S02-10",
+     "target_seconds": 4.0,
+     "dialogue": "刘嬷嬷：大人要拿它断事，明日自去问侯爷。",
+     "prompt_spec": {
+      "dialogue": "刘嬷嬷：大人要拿它断事，明日自去问侯爷。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S02-11",
+     "target_seconds": 4.5,
+     "dialogue": "阿拾：这张纸写着随弃物车走。手印是谁的？",
+     "prompt_spec": {
+      "dialogue": "阿拾：这张纸写着随弃物车走。手印是谁的？",
+      "beat_role": "PAYOFF"
+     }
+    },
+    {
+     "shot_id": "E13-S02-12",
+     "target_seconds": 5.5,
+     "dialogue": "刘嬷嬷：那是夜里转库的单子，不——",
+     "prompt_spec": {
+      "dialogue": "刘嬷嬷：那是夜里转库的单子，不——",
+      "beat_role": "REVEAL",
+      "action": {
+       "lead_in_reaction": "刘嬷嬷：眼皮一跳，视线匆匆从纸上挪开，指头在案沿上收紧"
+      }
+     }
+    },
+    {
+     "shot_id": "E13-S02-13",
+     "target_seconds": 4.0,
+     "dialogue": "杜推官：夜里转库。谁许的？",
+     "prompt_spec": {
+      "dialogue": "杜推官：夜里转库。谁许的？",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S02-14",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：方才那句转库，嬷嬷敢再说一遍？",
+     "prompt_spec": {
+      "dialogue": "阿拾：方才那句转库，嬷嬷敢再说一遍？",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S02-15",
+     "target_seconds": 4.0,
+     "dialogue": "刘嬷嬷：府里的东西，府里自己盘。",
+     "prompt_spec": {
+      "dialogue": "刘嬷嬷：府里的东西，府里自己盘。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S02-16",
+     "target_seconds": 4.0,
+     "dialogue": "杜推官：对牌留下。嬷嬷堂外候着，核完再走。",
+     "prompt_spec": {
+      "dialogue": "杜推官：对牌留下。嬷嬷堂外候着，核完再走。",
+      "beat_role": "PAYOFF"
+     }
+    },
+    {
+     "shot_id": "E13-S02-17",
+     "target_seconds": 4.0,
+     "dialogue": "杜推官：给她验伤，写验记。人留在我这儿。",
+     "prompt_spec": {
+      "dialogue": "杜推官：给她验伤，写验记。人留在我这儿。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S03-01",
+     "target_seconds": 4.5,
+     "dialogue": "杜推官：今夜三更，查西跨院的货。你跟着认门。",
+     "prompt_spec": {
+      "dialogue": "杜推官：今夜三更，查西跨院的货。你跟着认门。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S03-02",
+     "target_seconds": 6.0,
+     "dialogue": "门吏：侯府后角门递来的急报木签——大人现在看，还来得及。",
+     "prompt_spec": {
+      "dialogue": "门吏：侯府后角门递来的急报木签——大人现在看，还来得及。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S03-03",
+     "target_seconds": 4.5,
+     "dialogue": "杜推官：二更发车。你认的货箱，天亮前还在府里？",
+     "prompt_spec": {
+      "dialogue": "杜推官：二更发车。你认的货箱，天亮前还在府里？",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S03-04",
+     "target_seconds": 4.0,
+     "dialogue": "阿拾：那就二更前。民女认货箱。",
+     "prompt_spec": {
+      "dialogue": "阿拾：那就二更前。民女认货箱。",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E13-S03-05",
+     "target_seconds": 3.0,
+     "prompt_spec": {
+      "beat_role": "ENDING"
+     }
+    }
+   ]
+  },
+  "es_E01": {
+   "label": "El hombre de España E01 · .12",
+   "dialogue_language": "es",
+   "h3_unit_model": "SCENE_CHUNK",
+   "render_style": "live_action",
+   "target_seconds": 90,
+   "final_cut_seconds": 91.776,
+   "cut_content_seconds": 88.81,
+   "shots": [
+    {
+     "shot_id": "E01-S01-01",
+     "target_seconds": 4.0,
+     "prompt_spec": {
+      "beat_role": "PAYOFF"
+     }
+    },
+    {
+     "shot_id": "E01-S01-02",
+     "target_seconds": 5.5,
+     "dialogue": "Seongsil：¡Toma ya! Eso te pasa por prestárselo a Mingyu.",
+     "prompt_spec": {
+      "dialogue": "Seongsil：¡Toma ya! Eso te pasa por prestárselo a Mingyu.",
+      "beat_role": "ATTACK",
+      "action": {
+       "lead_in_reaction": "Minsu：钥匙牌在指间停住，他没出声，看着她还在发抖的肩"
+      }
+     }
+    },
+    {
+     "shot_id": "E01-S01-03",
+     "target_seconds": 4.0,
+     "dialogue": "Minsu：El dueño de este coche soy yo.",
+     "prompt_spec": {
+      "dialogue": "Minsu：El dueño de este coche soy yo.",
+      "beat_role": "REVEAL"
+     }
+    },
+    {
+     "shot_id": "E01-S01-04",
+     "target_seconds": 4.0,
+     "dialogue": "Seongsil：¿Y tú quién eres? ¿El hermano?",
+     "prompt_spec": {
+      "dialogue": "Seongsil：¿Y tú quién eres? ¿El hermano?",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S01-05",
+     "target_seconds": 4.0,
+     "dialogue": "Minsu：Soy Minsu, el dueño. Mingyu me lo pidió prestado.",
+     "prompt_spec": {
+      "dialogue": "Minsu：Soy Minsu, el dueño. Mingyu me lo pidió prestado.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S01-06",
+     "target_seconds": 4.0,
+     "dialogue": "Seongsil：¡Cóbraselo a él, que a mí también me debe!",
+     "prompt_spec": {
+      "dialogue": "Seongsil：¡Cóbraselo a él, que a mí también me debe!",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S01-07",
+     "target_seconds": 4.5,
+     "dialogue": "Minsu：La piedra la tiraste tú, con esas dos manos. Nadie más.",
+     "prompt_spec": {
+      "dialogue": "Minsu：La piedra la tiraste tú, con esas dos manos. Nadie más.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S01-08",
+     "target_seconds": 4.0,
+     "dialogue": "Seongsil：…Vale. ¿Cuánto cuesta arreglar esto?",
+     "prompt_spec": {
+      "dialogue": "Seongsil：…Vale. ¿Cuánto cuesta arreglar esto?",
+      "beat_role": "TURN"
+     }
+    },
+    {
+     "shot_id": "E01-S01-09",
+     "target_seconds": 4.0,
+     "dialogue": "Minsu：Lo traje de Chicago. Es un clásico de trescientos millones.",
+     "prompt_spec": {
+      "dialogue": "Minsu：Lo traje de Chicago. Es un clásico de trescientos millones.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S01-10",
+     "target_seconds": 4.0,
+     "dialogue": "Seongsil：¡¿Trescientos?! ¡Pero si es un cacharro viejo!",
+     "prompt_spec": {
+      "dialogue": "Seongsil：¡¿Trescientos?! ¡Pero si es un cacharro viejo!",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S01-11",
+     "target_seconds": 4.0,
+     "dialogue": "Minsu：Treinta millones. Y tú no tienes ni uno.",
+     "prompt_spec": {
+      "dialogue": "Minsu：Treinta millones. Y tú no tienes ni uno.",
+      "beat_role": "PAYOFF"
+     }
+    },
+    {
+     "shot_id": "E01-S02-01",
+     "target_seconds": 4.0,
+     "dialogue": "Seongsil：Me han robado el bolso esta noche: pasaporte, cartera, todo.",
+     "prompt_spec": {
+      "dialogue": "Seongsil：Me han robado el bolso esta noche: pasaporte, cartera, todo.",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E01-S02-02",
+     "target_seconds": 4.0,
+     "dialogue": "Seongsil：¿Qué quieres que te firme, la piel?",
+     "prompt_spec": {
+      "dialogue": "Seongsil：¿Qué quieres que te firme, la piel?",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E01-S02-03",
+     "target_seconds": 4.0,
+     "dialogue": "Minsu：Documentos. O alguien que responda por ti.",
+     "prompt_spec": {
+      "dialogue": "Minsu：Documentos. O alguien que responda por ti.",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E01-S02-04",
+     "target_seconds": 4.0,
+     "dialogue": "Seongsil：En Barcelona no conozco a nadie. Hotel 1898, habitación 315.",
+     "prompt_spec": {
+      "dialogue": "Seongsil：En Barcelona no conozco a nadie. Hotel 1898, habitación 315.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S02-05",
+     "target_seconds": 4.0,
+     "dialogue": "Minsu：Escríbelo tú. Nombre, apellido y habitación.",
+     "prompt_spec": {
+      "dialogue": "Minsu：Escríbelo tú. Nombre, apellido y habitación.",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E01-S02-06",
+     "target_seconds": 4.0,
+     "dialogue": "Seongsil：Tae-ri. Lee Tae-ri.",
+     "prompt_spec": {
+      "dialogue": "Seongsil：Tae-ri. Lee Tae-ri.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S02-07",
+     "target_seconds": 5.0,
+     "dialogue": "Minsu：Trescientos quince. No llamo a la policía: no me arregla el coche.",
+     "prompt_spec": {
+      "dialogue": "Minsu：Trescientos quince. No llamo a la policía: no me arregla el coche.",
+      "beat_role": "TURN"
+     }
+    },
+    {
+     "shot_id": "E01-S02-08",
+     "target_seconds": 5.0,
+     "dialogue": "Seongsil：¿Y entonces qué? ¿Me sigues hasta el hotel o me esposas aquí?",
+     "prompt_spec": {
+      "dialogue": "Seongsil：¿Y entonces qué? ¿Me sigues hasta el hotel o me esposas aquí?",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E01-S03-01",
+     "target_seconds": 4.0,
+     "dialogue": "Minsu：Mañana, a las diez. No me hagas buscarte.",
+     "prompt_spec": {
+      "dialogue": "Minsu：Mañana, a las diez. No me hagas buscarte.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S03-02",
+     "target_seconds": 4.0,
+     "dialogue": "Seongsil：Diez. Estaré en la puerta, y perdón por el coche.",
+     "prompt_spec": {
+      "dialogue": "Seongsil：Diez. Estaré en la puerta, y perdón por el coche.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S03-03",
+     "target_seconds": 4.0,
+     "dialogue": "Minsu：El perdón no paga un motor.",
+     "prompt_spec": {
+      "dialogue": "Minsu：El perdón no paga un motor.",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E01-S03-04",
+     "target_seconds": 3.0,
+     "prompt_spec": {
+      "beat_role": "ENDING"
+     }
+    }
+   ]
+  },
+  "cartoon_E01": {
+   "label": "Ransom of Red Chief E01 (us_tv_cartoon) · .13",
+   "dialogue_language": "en",
+   "h3_unit_model": "LINE_UNIT",
+   "render_style": "anime",
+   "target_seconds": 90,
+   "final_cut_seconds": 89.472,
+   "cut_content_seconds": 86.45,
+   "shots": [
+    {
+     "shot_id": "E01-S01-01",
+     "target_seconds": 4.0,
+     "prompt_spec": {
+      "beat_role": "REVEAL"
+     }
+    },
+    {
+     "shot_id": "E01-S01-02",
+     "target_seconds": 4.0,
+     "dialogue": "The Partner：Three days. Two grand, or the six hundred's mine.",
+     "prompt_spec": {
+      "dialogue": "The Partner：Three days. Two grand, or the six hundred's mine.",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E01-S01-03",
+     "target_seconds": 4.5,
+     "dialogue": "Bill Driscoll：Sam, we got two dollars and one door that opens.",
+     "prompt_spec": {
+      "dialogue": "Bill Driscoll：Sam, we got two dollars and one door that opens.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S01-04",
+     "target_seconds": 5.5,
+     "dialogue": "Sam：I'm not talking about the car. The mayor's got one thing worth money.",
+     "prompt_spec": {
+      "dialogue": "Sam：I'm not talking about the car. The mayor's got one thing worth money.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S01-05",
+     "target_seconds": 5.5,
+     "dialogue": "Bill Driscoll：Sam, that house is mortgaged to him twice over, and he knows it.",
+     "prompt_spec": {
+      "dialogue": "Bill Driscoll：Sam, that house is mortgaged to him twice over, and he knows it.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S01-06",
+     "target_seconds": 4.0,
+     "dialogue": "Sam：Not the house. His son.",
+     "prompt_spec": {
+      "dialogue": "Sam：Not the house. His son.",
+      "beat_role": "TURN"
+     }
+    },
+    {
+     "shot_id": "E01-S01-07",
+     "target_seconds": 5.5,
+     "dialogue": "Sam：Thirty-two years old, no job, worth two grand to his old man.",
+     "prompt_spec": {
+      "dialogue": "Sam：Thirty-two years old, no job, worth two grand to his old man.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S01-08",
+     "target_seconds": 4.0,
+     "dialogue": "Bill Driscoll：Sam, if he's missed before dark, then what?",
+     "prompt_spec": {
+      "dialogue": "Bill Driscoll：Sam, if he's missed before dark, then what?",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S01-09",
+     "target_seconds": 5.0,
+     "dialogue": "Sam：Nobody hunts for a man who throws rocks in his own yard.",
+     "prompt_spec": {
+      "dialogue": "Sam：Nobody hunts for a man who throws rocks in his own yard.",
+      "beat_role": "TURN",
+      "continuity": {
+       "key_moment": {
+        "role": "LOOK"
+       }
+      }
+     }
+    },
+    {
+     "shot_id": "E01-S01-10",
+     "target_seconds": 2.0,
+     "prompt_spec": {
+      "beat_role": "INSERT",
+      "continuity": {
+       "key_moment": {
+        "role": "POV_INSERT"
+       }
+      }
+     }
+    },
+    {
+     "shot_id": "E01-S01-11",
+     "target_seconds": 2.0,
+     "prompt_spec": {
+      "beat_role": "REACTION",
+      "continuity": {
+       "key_moment": {
+        "role": "REACTION"
+       }
+      }
+     }
+    },
+    {
+     "shot_id": "E01-S02-01",
+     "target_seconds": 5.5,
+     "dialogue": "Bill Driscoll：Sam, that's a full-grown man with freckles, and he's got no job.",
+     "prompt_spec": {
+      "dialogue": "Bill Driscoll：Sam, that's a full-grown man with freckles, and he's got no job.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S02-02",
+     "target_seconds": 5.5,
+     "dialogue": "Johnny Dorset：Hold the gate! The red chief takes no prisoners and pays no ransom!",
+     "prompt_spec": {
+      "dialogue": "Johnny Dorset：Hold the gate! The red chief takes no prisoners and pays no ransom!",
+      "beat_role": "ATTACK"
+     }
+    },
+    {
+     "shot_id": "E01-S02-03",
+     "target_seconds": 5.0,
+     "dialogue": "Bill Driscoll：Hey, buddy. Want a ride and a free box of fresh doughnuts?",
+     "prompt_spec": {
+      "dialogue": "Bill Driscoll：Hey, buddy. Want a ride and a free box of fresh doughnuts?",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S02-04",
+     "target_seconds": 5.0,
+     "dialogue": "Bill Driscoll：That is going to cost the old man another five hundred dollars.",
+     "prompt_spec": {
+      "dialogue": "Bill Driscoll：That is going to cost the old man another five hundred dollars.",
+      "beat_role": "PAYOFF"
+     }
+    },
+    {
+     "shot_id": "E01-S02-05",
+     "target_seconds": 5.0,
+     "dialogue": "Sam：Bill, grab his arms and get him into the back seat now.",
+     "prompt_spec": {
+      "dialogue": "Sam：Bill, grab his arms and get him into the back seat now.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S02-06",
+     "target_seconds": 4.5,
+     "dialogue": "Johnny Dorset：Nobody grabs the red chief. I'm riding in the back.",
+     "prompt_spec": {
+      "dialogue": "Johnny Dorset：Nobody grabs the red chief. I'm riding in the back.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S02-07",
+     "target_seconds": 5.0,
+     "dialogue": "Sam：Bill, drive us up that hill before he changes his mind.",
+     "prompt_spec": {
+      "dialogue": "Sam：Bill, drive us up that hill before he changes his mind.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S02-08",
+     "target_seconds": 4.5,
+     "dialogue": "Johnny Dorset：Wait—camping? I never camped in my life, so drive!",
+     "prompt_spec": {
+      "dialogue": "Johnny Dorset：Wait—camping? I never camped in my life, so drive!",
+      "beat_role": "PAYOFF"
+     }
+    },
+    {
+     "shot_id": "E01-S03-01",
+     "target_seconds": 5.5,
+     "dialogue": "Sam：I tied him to a post with my own hands. Three hours ago.",
+     "prompt_spec": {
+      "dialogue": "Sam：I tied him to a post with my own hands. Three hours ago.",
+      "beat_role": "LINE"
+     }
+    },
+    {
+     "shot_id": "E01-S04-01",
+     "target_seconds": 4.0,
+     "prompt_spec": {
+      "beat_role": "HOOK"
+     }
+    }
+   ]
+  }
+ }
+}

@@ -120,7 +120,12 @@ INTERACTION_SHOT_SECONDS = 3.0
 CUT_REACTION_SECONDS = 2.0
 CUT_MUSIC_SECONDS = 2.0
 RUNTIME_DEFAULT_TARGET_SECONDS = 90.0    # = nalu_pipeline.SCRIPT_DEFAULT_TARGET_SECONDS (owner 2026-12-11, was 110)
-RUNTIME_WARN_RATIO = 0.95
+#: RUNTIME_BAND_V1 (owner 2026-12-15, 焚骨宴 E13: a 108 s cut for a 90 s brief passed S1): the expected cut must sit
+#: within target +/-10 % (81-99 s for 90 s).  Outside the band the writer's existing revise round gets ONE concrete
+#: trim / add instruction (which scenes and lines to compress, never padding); never a BLOCK gate, and a revision that
+#: does not move the estimate is admitted and recorded (nalu_pipeline.s1_runtime_feedback).  Was 0.95 / no ceiling.
+RUNTIME_WARN_RATIO = 0.90
+RUNTIME_LONG_RATIO = 1.10
 RUNTIME_HOLD_RATIO = 0.85                # = final_fix_round.RUNTIME_MIN_RATIO
 #: folding / merging stops while the post-fold cut estimate would drop below this x target (coordinator 11-25)
 RUNTIME_FOLD_FLOOR = 0.92
@@ -752,6 +757,11 @@ CUT_EN_LINE_PAD_SECONDS = 0.25
 #: Spanish lines in the cut (2026-12-14, no measured episode yet): the English fit scaled by the lang_profile word
 #: rates (es 2.9 / en 2.7 words/s): 3.1 * 2.9 / 2.7 ~= 3.3 words/s, the same per-unit pad
 CUT_ES_WORDS_PER_SECOND = 3.3
+#: anime / cartoon English (US cartoon test line E01, 2026-12-15, LINE_UNIT): 17 dialogue units, 189 words, 75.73 s
+#: in the cut -> 2.64 words/s at the same 0.25 s pad (5 of 17 units LINE_FILLS_SLOT: the drawn characters deliver
+#: slower than live action).  The live-action rate read 76.2 s for that 86.45 s cut (-11.9 %).  Applied as a factor
+#: to the Latin-script word rates (en / es) of an anime series only; the zh / SCENE_CHUNK paths have no anime data.
+CUT_ANIME_RATE_FACTOR = 0.85
 
 
 def _spanish(language: Any) -> bool:
@@ -768,22 +778,24 @@ def _es_words(text: str) -> int:
         return len(re.findall(r"[A-Za-z\u00c0-\u00ff0-9]+(?:['\u2019][A-Za-z\u00c0-\u00ff0-9]+)*", text))
 
 
-def _cut_dialogue_seconds(dialogue: str, language: str) -> float:
+def _cut_dialogue_seconds(dialogue: str, language: str, render_style: str = "") -> float:
     """What S7 keeps of one dialogue unit (the cut-runtime estimate).  English: spoken words at
     CUT_EN_WORDS_PER_SECOND + CUT_EN_LINE_PAD_SECONDS (speaker labels stripped, contractions are one word);
-    every other language: the derived line seconds (calibrated on 1101 E27).  Never raises."""
+    every other language: the derived line seconds (calibrated on 1101 E27).  An anime series speaks its Latin-script
+    lines at CUT_ANIME_RATE_FACTOR x the live-action rate.  Never raises."""
     try:
         import nalu_prompt_rules as _npr  # noqa: PLC0415 -- same directory
         spoken = _npr.spoken_dialogue_text(dialogue)
         cjk = re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", spoken)
+        factor = CUT_ANIME_RATE_FACTOR if _clean(render_style).lower() == "anime" else 1.0
         if _spanish(language) and not cjk:
             words = _es_words(spoken)
             if words:
-                return round(words / CUT_ES_WORDS_PER_SECOND + CUT_EN_LINE_PAD_SECONDS, 2)
+                return round(words / (CUT_ES_WORDS_PER_SECOND * factor) + CUT_EN_LINE_PAD_SECONDS, 2)
         if not cjk and re.search(r"[A-Za-z]", spoken):
             words = _npr._spoken_words(spoken)  # noqa: SLF001 -- the shared English word count
             if words:
-                return round(words / CUT_EN_WORDS_PER_SECOND + CUT_EN_LINE_PAD_SECONDS, 2)
+                return round(words / (CUT_EN_WORDS_PER_SECOND * factor) + CUT_EN_LINE_PAD_SECONDS, 2)
     except Exception:  # noqa: BLE001
         pass
     return _dialogue_seconds(dialogue, language)
@@ -1837,13 +1849,28 @@ def _visual_block(sh: dict[str, Any], shot_id: str, visible: list[tuple[str, str
     return out
 
 
+def _shot_scene(shot: dict[str, Any]) -> str:
+    """The shot's scene key: ``scene_id`` / ``scene`` when set, else the ``S<nn>`` of an ``E01-S02-03`` shot id."""
+    for key in ("scene_id", "scene"):
+        if _clean(shot.get(key)):
+            value = _clean(shot.get(key))
+            m = re.search(r"S\d+", value)
+            return m.group(0) if m else value
+    m = re.search(r"-(S\d+)-", _clean(shot.get("shot_id")))
+    return m.group(1) if m else "?"
+
+
 def cut_runtime_estimate(shots: list[dict[str, Any]], *, language: str = "zh", target: Any = None,
-                         target_declared: bool | None = None, unit_model: str = "") -> dict[str, Any]:
+                         target_declared: bool | None = None, unit_model: str = "",
+                         render_style: str = "") -> dict[str, Any]:
     """The expected content runtime of the cut (after folding, after S7's trims) vs the brief target.
 
-    {nominal_seconds, estimated_cut_seconds, target_seconds, target_declared, ratio, warn_below, hold_below,
-    dialogue_seconds, silent_units, warning}.  ``warning`` is ``RUNTIME_ESTIMATE_SHORT:<est>s<<floor>s(target T)``
-    below RUNTIME_WARN_RATIO x target, else ''.  Never raises."""
+    {nominal_seconds, estimated_cut_seconds, target_seconds, target_declared, ratio, warn_below, warn_above,
+    hold_below, band_seconds, dialogue_seconds, silent_units, per_shot, warning}.  ``warning`` is
+    ``RUNTIME_ESTIMATE_SHORT:<est>s<<floor>s(target T)`` below RUNTIME_WARN_RATIO x target,
+    ``RUNTIME_ESTIMATE_LONG:<est>s><ceiling>s(target T)`` above RUNTIME_LONG_RATIO x target, else ''.
+    ``per_shot`` rows {shot_id, scene, seconds, dialogue} feed the concrete trim / add plan
+    (:func:`runtime_band_plan`).  Never raises."""
     try:
         declared = float(target) if target not in (None, "") else None
     except (TypeError, ValueError):
@@ -1851,6 +1878,7 @@ def cut_runtime_estimate(shots: list[dict[str, Any]], *, language: str = "zh", t
     goal = declared or RUNTIME_DEFAULT_TARGET_SECONDS
     nominal = dialogue = silent_total = 0.0
     silent_units = 0
+    per_shot: list[dict[str, Any]] = []
     chunk_seconds = None
     if str(unit_model or "").upper() == "SCENE_CHUNK":
         # SCENE_CHUNK (tools/h3_scene_chunk.py): S7 keeps each chunk whole, so the cut is the shots' natural in-chunk
@@ -1866,40 +1894,94 @@ def cut_runtime_estimate(shots: list[dict[str, Any]], *, language: str = "zh", t
     for shot in shots or []:
         if not isinstance(shot, dict):
             continue
-        if chunk_seconds is not None:
-            try:
-                nominal += float(shot.get("target_seconds") or 0)
-            except (TypeError, ValueError):
-                pass
-            spec_ = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
-            seconds = float(chunk_seconds(shot, language))
-            if _clean(spec_.get("dialogue") or shot.get("dialogue")).split("：", 1)[-1].strip():
-                dialogue += seconds
-            else:
-                silent_units += 1
-                silent_total += seconds
-            continue
-        spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
         try:
             nominal += float(shot.get("target_seconds") or 0)
         except (TypeError, ValueError):
             pass
+        spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
         line = _clean(spec.get("dialogue") or shot.get("dialogue"))
-        if line and line.split("：", 1)[-1].strip():
-            dialogue += _cut_dialogue_seconds(line, language)
-            continue
-        role = _clean(spec.get("beat_role")).upper()
-        silent_units += 1
-        silent_total += (CUT_REACTION_SECONDS if role == "REACTION" else
-                         CUT_MUSIC_SECONDS if role == "MUSIC_PASSAGE" else CUT_SILENT_SECONDS)
+        spoken = bool(line and line.split("：", 1)[-1].strip())
+        if chunk_seconds is not None:
+            seconds = float(chunk_seconds(shot, language))
+        elif spoken:
+            seconds = _cut_dialogue_seconds(line, language, render_style)
+        else:
+            role = _clean(spec.get("beat_role")).upper()
+            seconds = (CUT_REACTION_SECONDS if role == "REACTION" else
+                       CUT_MUSIC_SECONDS if role == "MUSIC_PASSAGE" else CUT_SILENT_SECONDS)
+        if spoken:
+            dialogue += seconds
+        else:
+            silent_units += 1
+            silent_total += seconds
+        per_shot.append({"shot_id": _clean(shot.get("shot_id")), "scene": _shot_scene(shot),
+                         "seconds": round(seconds, 2), "dialogue": spoken,
+                         "line": line.split("：", 1)[-1].strip()[:40] if spoken else ""})
     estimate = round(dialogue + silent_total, 1)
     ratio = round(estimate / goal, 3) if goal else 0.0
     floor = round(goal * RUNTIME_WARN_RATIO, 1)
-    warning = (f"RUNTIME_ESTIMATE_SHORT:{estimate:g}s<{floor:g}s(target {goal:g}s)" if estimate < floor else "")
+    ceiling = round(goal * RUNTIME_LONG_RATIO, 1)
+    warning = (f"RUNTIME_ESTIMATE_SHORT:{estimate:g}s<{floor:g}s(target {goal:g}s)" if estimate < floor else
+               f"RUNTIME_ESTIMATE_LONG:{estimate:g}s>{ceiling:g}s(target {goal:g}s)" if estimate > ceiling else "")
     return {"nominal_seconds": round(nominal, 1), "estimated_cut_seconds": estimate, "target_seconds": goal,
             "target_declared": declared is not None if target_declared is None else target_declared,
-            "ratio": ratio, "warn_below": RUNTIME_WARN_RATIO, "hold_below": RUNTIME_HOLD_RATIO,
-            "dialogue_seconds": round(dialogue, 1), "silent_units": silent_units, "warning": warning}
+            "ratio": ratio, "warn_below": RUNTIME_WARN_RATIO, "warn_above": RUNTIME_LONG_RATIO,
+            "hold_below": RUNTIME_HOLD_RATIO, "band_seconds": [floor, ceiling],
+            "dialogue_seconds": round(dialogue, 1), "silent_units": silent_units, "per_shot": per_shot,
+            "render_style": _clean(render_style) or "live_action", "warning": warning}
+
+
+#: RUNTIME_BAND_V1: what the writer does about RUNTIME_ESTIMATE_LONG (no story text; the plan names the scenes / lines)
+RUNTIME_LONG_FIX = ("the cut will run long of the brief: compress, do not pad and do not just shave each line -- merge "
+                    "two consecutive lines of one speaker into one, cut a line that restates what the scene already "
+                    "showed or explains the plot, tighten the longest lines to their point, drop a silent step that "
+                    "repeats a beat; keep every plot event, the opening hook and the ending hook")
+
+
+def runtime_band_plan(estimate: dict[str, Any], *, max_rows: int = 4) -> str:
+    """RUNTIME_BAND_V1: the concrete trim / add instruction for an estimate outside the band: how many seconds, which
+    scenes carry the most / least time and which lines to compress (LONG) or which scenes to deepen (SHORT).
+    '' inside the band.  Pure, never raises."""
+    try:
+        warning = str((estimate or {}).get("warning") or "")
+        rows = [r for r in (estimate or {}).get("per_shot") or [] if isinstance(r, dict)]
+        if not warning or not rows:
+            return ""
+        est = float(estimate.get("estimated_cut_seconds") or 0)
+        goal = float(estimate.get("target_seconds") or RUNTIME_DEFAULT_TARGET_SECONDS)
+        low, high = (estimate.get("band_seconds") or [goal * RUNTIME_WARN_RATIO, goal * RUNTIME_LONG_RATIO])[:2]
+        scenes: dict[str, float] = {}
+        for r in rows:
+            scenes[r["scene"]] = scenes.get(r["scene"], 0.0) + float(r.get("seconds") or 0)
+        fmt = lambda pairs: "，".join(f"{k} {v:.0f} 秒" for k, v in pairs)  # noqa: E731
+        if warning.startswith("RUNTIME_ESTIMATE_LONG"):
+            need, ideal = round(est - float(high), 1), round(est - goal, 1)
+            ranked = sorted(scenes.items(), key=lambda kv: -kv[1])
+            lines = sorted((r for r in rows if r.get("dialogue")), key=lambda r: -float(r["seconds"]))[:max_rows]
+            silent = [r for r in rows if not r.get("dialogue")][:max_rows]
+            out = [f"压缩方案（RUNTIME_BAND_V1）：估算成片 {est:g} 秒，目标 {goal:g} 秒（±10% = {float(low):g}–"
+                   f"{float(high):g} 秒）。至少删 {need:g} 秒，最好删约 {ideal:g} 秒回到目标。",
+                   "按场用时（先压最长的场）：" + fmt(ranked[:max_rows]) + "。",
+                   "最长的台词（并句、删复述、收紧到要点）：" + "；".join(
+                       f"{r['shot_id']} {float(r['seconds']):g} 秒「{r['line']}」" for r in lines) + "。"]
+            if silent:
+                out.append("无声镜（重复节拍的删掉，开场钩子和结尾钩子保留）：" + "，".join(
+                    f"{r['shot_id']} {float(r['seconds']):g} 秒" for r in silent) + "。")
+            out.append("不删剧情事件，不加新场；不要只把每句压短一点。")
+            return "".join(out)
+        need = round(float(low) - est, 1)
+        ranked = sorted(scenes.items(), key=lambda kv: kv[1])
+        return (f"补足方案（RUNTIME_BAND_V1）：估算成片 {est:g} 秒，目标 {goal:g} 秒（±10% = {float(low):g}–"
+                f"{float(high):g} 秒），至少补 {need:g} 秒。用时最短的场（在这些场里加交锋：一次要求被拒、一句反问、"
+                "一次反击）：" + fmt(ranked[:max_rows]) + "。不加无声插入镜、不加新剧情事件、不加填充字。")
+    except Exception:  # noqa: BLE001 -- a plan never breaks the estimate
+        return ""
+
+
+def runtime_long_fix(estimate: dict[str, Any] | None = None) -> str:
+    """The writer's fix for RUNTIME_ESTIMATE_LONG: compress, with the concrete plan when the estimate carries one."""
+    plan = runtime_band_plan(estimate or {})
+    return f"{RUNTIME_LONG_FIX}. {plan}" if plan else RUNTIME_LONG_FIX
 
 
 #: what the writer does about RUNTIME_ESTIMATE_SHORT (no story text)
@@ -3449,10 +3531,12 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
     opening = opening_check(shots_out, block_scenes, language=language)
     warnings.extend(opening["warnings"])
     runtime = cut_runtime_estimate(shots_out, language=language,
-                                   target=brief.get("target_seconds") or outline.get("target_seconds"))
+                                   target=brief.get("target_seconds") or outline.get("target_seconds"),
+                                   render_style=_clean((brief or {}).get("render_style")))
     if runtime["warning"]:
         warnings.append(runtime["warning"])
-        runtime["fix"] = runtime_short_fix(brief)
+        runtime["fix"] = runtime_long_fix(runtime) if runtime["warning"].startswith("RUNTIME_ESTIMATE_LONG") else \
+            runtime_short_fix(brief)
     # one-time writer feedback (E28 review; S1 sends it back once, then records it -- never a hard stop)
     craft: list[str] = []
     on_screen_lines = perf_counts["authored"] + perf_counts["fallback"]
