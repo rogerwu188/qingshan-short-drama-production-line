@@ -31,7 +31,13 @@ def _vu001():
     return text, {"h3_redo_revision": row["h3_redo_revision"], "h3_redo_findings": row["h3_redo_findings"]}
 
 
-def test_vu001_redo_keeps_every_correction_within_the_rune_limit():
+def _trims_before_e13(mp):
+    """The trim set before SPEAKER_EYELINE_REPEAT_V1, so the tight-space paths stay covered."""
+    mp.setattr(fit, "TRIMS", tuple(t for t in fit.TRIMS if t[0] != "SPEAKER_EYELINE_REPEAT"))
+
+
+def test_vu001_redo_keeps_every_correction_within_the_rune_limit(monkeypatch):
+    _trims_before_e13(monkeypatch)
     text, unit = _vu001()
     assert len(text) == 9998
     out, receipt = r._with_redo_revision(unit, {"unit_id": "E10-VU-001"}, text, {})
@@ -118,12 +124,17 @@ def test_e13_vu005_no_room_for_full_corrections_keeps_the_compact_form():
     for either line-QA correction; the revision was SKIPPED and the submitter stopped S6.  Their short forms fit."""
     from tools import redo_prompt_revision as rev
 
+    import pytest
+
     text, unit = _e13_vu005()
     assert len(text) == 10749
-    out, receipt = r._with_redo_revision(unit, {"unit_id": "E13-VU-005"}, text, {})
+    # with SPEAKER_EYELINE_REPEAT_V1 the full corrections fit; the compact path is checked on the trims E13 had
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(fit, "TRIMS", tuple(t for t in fit.TRIMS if t[0] != "SPEAKER_EYELINE_REPEAT"))
+        out, receipt = r._with_redo_revision(unit, {"unit_id": "E13-VU-005"}, text, {})
+        final, _trims = fit.fit_to_limit(out)
     note = receipt["h3_redo_revision"]
     assert note.get("status") != "SKIPPED" and note.get("mode") == "FIT_COMPACT" and note.get("kept") >= 1
-    final, _trims = fit.fit_to_limit(out)
     assert len(final) <= fit.PROVIDER_RUNE_LIMIT
     assert rev.COMPACT_EN["LINE_MISSING"] in final and rev.HEAD_COMPACT_EN in final
     for token in fit.protected_tokens(text):
@@ -146,3 +157,37 @@ def test_a_full_correction_that_fits_is_never_replaced_by_the_compact_form():
     text, unit = _vu001()
     out, receipt = r._with_redo_revision(unit, {"unit_id": "E10-VU-001"}, text, {})
     assert receipt["h3_redo_revision"].get("mode") != "FIT_COMPACT"
+
+
+def test_e13_vu006_speaker_eyeline_restatement_makes_room():
+    """SPEAKER_EYELINE_REPEAT_V1 (焚骨宴 E13 S6, 2026-12-15): a three-speaker SCENE_CHUNK (10 791 runes) was still 10 035
+    after every earlier trim and the compile stopped S6.  A speaker's "X's eyes stay on Y, never on the lens." repeats
+    the same shot's dialogue tag "eyes on Y, not the lens"; dropping only that pair fits it."""
+    text = (FX / "E13-VU-006_prompt_before_fit.txt").read_text(encoding="utf-8")
+    assert len(text) == 10791
+    out, trims = fit.fit_to_limit(text)
+    assert len(out) <= fit.PROVIDER_RUNE_LIMIT and trims[-1] == "SPEAKER_EYELINE_REPEAT"
+    assert fit.protected_tokens(text) <= fit.protected_tokens(out)
+    # listeners keep their eyeline; every speaker tag keeps its own
+    assert "Matron Liu's eyes stay on Ashi, never on the lens." in out
+    assert out.count("eyes on Matron Liu, not the lens") == text.count("eyes on Matron Liu, not the lens")
+
+
+def test_speaker_eyeline_trim_only_touches_the_matching_pair():
+    text = ("<Subject 1> is Ann, whose face come from <Picture 1>.\n<Subject 2> is Bo, whose face come from <Picture 2>.\n"
+            "[Shot 1] Ann's eyes stay on Bo, never on the lens. Bo's eyes stay on Ann, never on the lens. "
+            "<Subject 1> (S1), eyes on Bo, not the lens, says, <d>Hi</d>\n"
+            "[Shot 2] Ann's eyes stay on the door, never on the lens. <Subject 1> (S1), eyes on Bo, not the lens, says, "
+            "<d>Go</d>")
+    out = fit._speaker_eyeline_repeat(text)
+    assert "[Shot 1] Bo's eyes stay on Ann, never on the lens. <Subject 1>" in out
+    assert "Ann's eyes stay on the door, never on the lens." in out
+    assert out.count("Ann's eyes stay on Bo") == 0
+
+
+def test_e13_vu005_full_corrections_fit_once_speaker_eyelines_are_trimmed():
+    text, unit = _e13_vu005()
+    out, receipt = r._with_redo_revision(unit, {"unit_id": "E13-VU-005"}, text, {})
+    final, _trims = fit.fit_to_limit(out)
+    assert len(final) <= fit.PROVIDER_RUNE_LIMIT
+    assert all(s in final for s in unit["h3_redo_revision"]["sentences"])
