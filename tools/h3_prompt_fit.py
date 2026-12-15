@@ -30,7 +30,7 @@ _FIRST_FRAME_RETENTION = re.compile(
     r"^<Picture 1> \(\[Shot 1\] first frame\): fully_preserved - the video opens exactly on this frame\.$", re.M)
 _FIRST_FRAME_RETENTION_SHORT = "<Picture 1>: fully_preserved - the first frame."
 #: the opening sentence that already puts every shot in one location plate
-_ONE_ROOM = re.compile(r"Every shot is in the same room as (<Picture \d+>); the camera only looks")
+_ONE_ROOM = re.compile(r"Every shot is in the same (room|place) as (<Picture \d+>); the camera only looks")
 #: scene chunk overall_soundscape tail (h3_scene_chunk.PERFORMED_VOICES); every line keeps its own Delivery sentence
 _PERFORMED_VOICES = ("The dialogue is acted, not read: every line carries its emotion in the voice, with clear changes "
                      "in pitch, pace and volume; each person keeps one unchanged voice from the first line to the last.")
@@ -51,7 +51,8 @@ def _shot_same_room(text: str) -> str:
     found = _ONE_ROOM.findall(text)
     if len(found) != 1:
         return text
-    return text.replace(f", the same room as {found[0]}.", ".")
+    noun, picture = found[0]  # "place": an outdoor / vehicle chunk (OPEN_LOCATION_WORDING_V1)
+    return text.replace(f", the same {noun} as {picture}.", ".")
 
 
 def _performed_voices(text: str) -> str:

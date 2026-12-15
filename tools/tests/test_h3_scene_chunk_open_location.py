@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from tools import h3_prompt_fit as fit  # noqa: E402
 from tools import h3_scene_chunk as hc  # noqa: E402
 
 
@@ -64,6 +65,46 @@ class OpenLocationTests(unittest.TestCase):
                      *hc._OPEN_PLATE_NOTE.values()):
             self.assertNotIn("room", text)
             self.assertNotIn("wall", text)
+
+    @staticmethod
+    def bound_prompt(place_noun, sound=""):
+        """A chunk whose location picture is bound (S6), one shot of every head form that names the picture."""
+        cp = hc.ChunkPrompt(duration=8, look="live-action cinematic vertical drama", language="es",
+                            setting="Las Ramblas beside the parked car", time_light="Afternoon light")
+        cp.place_noun = place_noun
+        cp.sound = sound
+        cp.start_note = "Han beside the car"
+        cp.plates = [{"angle": "MASTER", "picture": 2, "empty": True, "note": "the empty location"},
+                     {"angle": "SIDE", "picture": 3, "empty": True, "note": "the same empty location from the side"}]
+        cp.shots = [{"framing": "medium shot of Han", "plate": 2, "start": 0.0, "body": []},
+                    {"framing": "close-up of Han", "plate": 2, "start": 3.0, "body": []},
+                    {"framing": "wide shot of Han", "plate": 2, "start": 5.0, "time_cut": "", "body": []}]
+        return cp
+
+    def test_bound_pictures_of_an_open_place_name_no_room_and_no_wall(self):
+        # El hombre de España E01 S6 VU-001 / VU-004 / VU-007 (2026-12-15)
+        for extra in ({}, {"tail_start": True}, {"tail_start": True, "push": True}, {"tail_start": True, "pov": True}):
+            cp = self.bound_prompt("place")
+            cp.shots[0].update(extra)
+            text = cp.render()
+            self.assertNotRegex(text, r"(?i)\b(?:rooms?|walls?)\b")
+            self.assertIn("Every shot is in the same place as <Picture 2>;", text)
+            self.assertEqual(text.count(", the same place as <Picture 2>."), 3)
+            self.assertIn("(place reference): fully_preserved - the same place, fixed features and light.", text)
+
+    def test_bound_pictures_of_a_room_are_unchanged(self):
+        text = self.bound_prompt("room").render()
+        self.assertIn("Every shot is in the same room as <Picture 2>; the camera only looks in the directions these "
+                      "pictures show, never at any other wall.", text)
+        self.assertEqual(text.count(", the same room as <Picture 2>."), 3)
+        self.assertIn("<Picture 3> (room reference): fully_preserved - the same walls, fixtures and light.", text)
+        self.assertIn("Quiet room tone throughout.", text)
+
+    def test_the_prompt_fit_drops_the_repeat_for_both_nouns(self):
+        for noun in ("place", "room"):
+            out = fit._shot_same_room(self.bound_prompt(noun).render())
+            self.assertNotIn(f", the same {noun} as <Picture 2>.", out)
+            self.assertIn(f"Every shot is in the same {noun} as <Picture 2>;", out)
 
 
 if __name__ == "__main__":
