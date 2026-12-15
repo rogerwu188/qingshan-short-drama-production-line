@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2556,
+  "file_count": 2562,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -713,7 +713,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/final_audience_review.py",
-      "sha256": "03e5d4e8aed97cf6fd82bc1f916a9490b86861c317a12b9d4b37775a56bbc392"
+      "sha256": "19f850dd3f4af7ab2726fb4ac413b803ff1efee55d849675968f9ebb5303e667"
     },
     {
       "path": "lines/nalu/runtime/tools/final_cut_audio_bed.py",
@@ -737,7 +737,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/final_qa_evidence_bundle.py",
-      "sha256": "b8de82573dd5fe301fc3e075f25cc2628a4932cf2d8b386dbfda8b1ddee49542"
+      "sha256": "f696d77d75512ddb0bde0d7501adc1227a4f5caf3fa2854df2da8186b59b9dbc"
     },
     {
       "path": "lines/nalu/runtime/tools/gemini_review_passes.py",
@@ -813,7 +813,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "082dffa99247012161e0e02aa808f9dcab3f7bd705c9aeadf22c9fe295b25ed6"
+      "sha256": "20ce94c179fddbed0280454fd00d09f5c8a39b5497ab72f78d748ef941b85093"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -886,6 +886,10 @@
     {
       "path": "lines/nalu/runtime/tools/q2_auto_redo.py",
       "sha256": "dd57a344fff3cbdd86956d87572769bb00f5cfb3f7561881ae199121779c32a4"
+    },
+    {
+      "path": "lines/nalu/runtime/tools/q2_measurement_cache.py",
+      "sha256": "fa312b573cc867fe99c90bdf120206f252e25f1306a55ce06790a51f3427d17c"
     },
     {
       "path": "lines/nalu/runtime/tools/record_paid_production_order.py",
@@ -973,7 +977,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/video_q2_builder.py",
-      "sha256": "3c476395b34d81f74bc8adb0f09e69e509e4f57b15d995af974faa136d8394f5"
+      "sha256": "cb8391f8ee1987fa40ca64e92ca09e5d2ab0795e26b6dc1a20f2b4db7e44ab18"
     },
     {
       "path": "lines/nalu/runtime/tools/visual_review_policy.py",
@@ -981,7 +985,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/vlm_review_protocol.py",
-      "sha256": "121b27ff57f6da8df57ae9d7a79c61c4dd1f8dd563cedce6e4ce7f4af3fbf642"
+      "sha256": "52510a58d8ba5b5a5b502acac9c59d9dd880c23b7f6662057ec0a295bec47106"
     },
     {
       "path": "lines/nalu/runtime/tools/voice_gender.py",
@@ -1829,7 +1833,7 @@
     },
     {
       "path": "tools/bgm_authenticity_gate.py",
-      "sha256": "50463a3e088e55a07d95fe83b111926ae5f5f25602cafd91ebb3564e3be388ed"
+      "sha256": "137a8e25fbd67e80bc79b57d59514553dab755e58c7a28c362bbabd1581cfad1"
     },
     {
       "path": "tools/bind_e17_published_mix_audio.py",
@@ -3889,7 +3893,7 @@
     },
     {
       "path": "tools/character_identity_admission_gate.py",
-      "sha256": "b9c39227858d87ffcb57b7124edca75fcaa1d5c8502158c6c2756bb72976e725"
+      "sha256": "5e0d58d9eb9ac02d8c42d725fccf02278556df590bd70443d772dad7814e9e51"
     },
     {
       "path": "tools/check_e36_roger_disposition_delta.py",
@@ -4645,7 +4649,7 @@
     },
     {
       "path": "tools/episode_stage_gate_runner.py",
-      "sha256": "8af45a03b7e187c3cff025c12f53d32408b4c2d4c2b4ac301cf43fa086b2a4b1"
+      "sha256": "cb65ebd21d6cef66a84151e995a6357c93a3d5159ac842e365fbd4ceb4f1441d"
     },
     {
       "path": "tools/episode_video_generation_guard.py",
@@ -5945,7 +5949,7 @@
     },
     {
       "path": "tools/push_in_compensation.py",
-      "sha256": "82a50fbb7bd5fe193255f306adb89210eb2935f341297ebb0e9e1829333e32eb"
+      "sha256": "1ee18ba8e41925635c0231e52aa046d76b612eee1f547de34aee51a8c3c5a720"
     },
     {
       "path": "tools/qa_bgm_candidates.py",
@@ -6725,7 +6729,7 @@
     },
     {
       "path": "tools/shot_media_admission_gate.py",
-      "sha256": "f05803bc920bbe28e07ff420adcc1340a0fc3b28c0afcb0a29f2cafda7a28386"
+      "sha256": "25e7f1868ef41229ee7e40189e8352a1cc8ce546668ac56c86be93582953f6a7"
     },
     {
       "path": "tools/shot_prompt_professionalism_gate.py",
@@ -7481,7 +7485,7 @@
     },
     {
       "path": "tools/tests/test_camera_grammar_start_frames.py",
-      "sha256": "280e1302a5a5fd40f6f2d2f4119be81e906a8ae072e718f38a7aa2a4fccde7ee"
+      "sha256": "1e36eea8fd6778a01da875e1d52328ac528df62b186d54941db17a6d305471c0"
     },
     {
       "path": "tools/tests/test_camera_language_selector.py",
@@ -7986,6 +7990,10 @@
     {
       "path": "tools/tests/test_exterior_location_materials.py",
       "sha256": "fb4fcbf3ebf9f115b30ba83b1f595ce46b22846f98238f8a4b3db23a387375b3"
+    },
+    {
+      "path": "tools/tests/test_face_detection_only.py",
+      "sha256": "d4493b1bce32f290944ab71a079e531adcc81b8c4076ed5988e676ca142707b5"
     },
     {
       "path": "tools/tests/test_factory_cron_contract.py",
@@ -8609,11 +8617,11 @@
     },
     {
       "path": "tools/tests/test_nalu_final_fix_round.py",
-      "sha256": "f11fd4ab007e8247106ee5684c687ef3d966b3a3fef197e67c98b05f0024605e"
+      "sha256": "516d87a8fc147e2a2176ffb5f922046dafadaa4108d40125aca5c5c5a75ed0fc"
     },
     {
       "path": "tools/tests/test_nalu_final_fix_round_v2.py",
-      "sha256": "b2afc67e037c7a209e0a33d53af66f1149617ab0cda009e6d53855e04b2dc158"
+      "sha256": "acc7ab123f8557f5bdc0d73e7fa223f759ecf73dd0c44d4c50891ca129fce00f"
     },
     {
       "path": "tools/tests/test_nalu_gemini_multipass.py",
@@ -9048,8 +9056,16 @@
       "sha256": "0d2d18d4f78cc5af0b7779d49f1838f63221c4f531a21f52e5d6b9a3d5ca0e4c"
     },
     {
+      "path": "tools/tests/test_q2_measurement_cache.py",
+      "sha256": "6a7458b39efcda0b3c359146973556ce1060890e92d78e30cbeeba1669ddf25a"
+    },
+    {
       "path": "tools/tests/test_q2_push_in_redo.py",
-      "sha256": "3a507fb387cee452be60a2e0e1789280c0f4f5c6c7b9b02b9d04d1558ead971d"
+      "sha256": "43f9abec663cdd8e37d2f0a4d4dd60445287867d57507cbc0c9ecb9769071b79"
+    },
+    {
+      "path": "tools/tests/test_q2_redo_pricing.py",
+      "sha256": "b21bd337bb69155f671c298f09a0453bfdbdd689934e475d0aa5e0fe653935d3"
     },
     {
       "path": "tools/tests/test_qa_bgm_vocal_confidence.py",
@@ -9180,12 +9196,20 @@
       "sha256": "81063fa99b08db223feaa299170fe375100a021d80733fa28bc654993a19679d"
     },
     {
+      "path": "tools/tests/test_review_output_paths.py",
+      "sha256": "d4f6e9b18f5477c81afc8dea15fe9ae58daf3464c7384894c5244216a8d8d0fc"
+    },
+    {
       "path": "tools/tests/test_review_reference_media.py",
       "sha256": "3d36c469a6578fbbd81bef4cc03d1d32be6470756454b7c0951c1e066f69a3ce"
     },
     {
       "path": "tools/tests/test_reviewed_face_regions.py",
       "sha256": "b2745b7e7572c9a8b1e0bd977db0d494062221c0369987f2ff41860aeacf0747"
+    },
+    {
+      "path": "tools/tests/test_reviewed_redo_start_selection.py",
+      "sha256": "a89beae5210982608114930f02108430d81bde27bbb442483ccaef489a8eeb58"
     },
     {
       "path": "tools/tests/test_role_line_secondary_action.py",
@@ -9217,7 +9241,7 @@
     },
     {
       "path": "tools/tests/test_s6_burned_text_retry.py",
-      "sha256": "b7fc8a45a9c66591e9a316d271f48763476f9882c6ffffc1b58d6c5919137654"
+      "sha256": "1dd88483833d234d3332d1c07759069c5390e721b3a042373c858ee73c115f7d"
     },
     {
       "path": "tools/tests/test_s6_chain_step_latency.py",
@@ -9345,7 +9369,7 @@
     },
     {
       "path": "tools/tests/test_shot_media_admission_gate.py",
-      "sha256": "3d19eeb5e93efd22e4489d34552518d150185ab1ed65bd9dcbebbadd1424460d"
+      "sha256": "e0afe4529df90600ca11ba3313160f7a0ea1dbf8058d13dd7c5b5d9ce703098a"
     },
     {
       "path": "tools/tests/test_shot_prompt_professionalism_gate.py",
