@@ -104,6 +104,37 @@ def _voice_same_tail(text: str) -> str:
     return _VOICE_SAME_TAIL.sub(r"\1.", text)
 
 
+_SUBJECT_NAME = re.compile(r"^<Subject (\d+)> is ([^,\n]+?), whose face", re.M)
+_SHOT_LINE = re.compile(r"^\[Shot \d+\] .+$", re.M)
+_SPEAKER_TAG_EYES = re.compile(r"<Subject (\d+)> \(S\d+\), eyes on ([^,\n]+?), not the lens")
+
+
+def _speaker_eyeline_repeat(text: str) -> str:
+    """SPEAKER_EYELINE_REPEAT_V1 (焚骨宴 E13-VU-006, 2026-12-15): within one shot, a speaker's "X's eyes stay on Y,
+    never on the lens." restates the eyeline that the same shot's dialogue tag for X already gives in full
+    ("<Subject n> (Sn), eyes on Y, not the lens").  Only that exact pair is dropped; a listener's eyeline, and a
+    speaker whose tag looks elsewhere, stay."""
+    names = {m.group(1): m.group(2).strip() for m in _SUBJECT_NAME.finditer(text)}
+    if not names:
+        return text
+    out = text
+    for shot in _SHOT_LINE.finditer(text):
+        line = shot.group(0)
+        new = line
+        for subject, target in _SPEAKER_TAG_EYES.findall(line):
+            name = names.get(subject)
+            if not name:
+                continue
+            sentence = f"{name}'s eyes stay on {target.strip()}, never on the lens."
+            for form in (sentence + " ", " " + sentence):
+                if form in new:
+                    new = new.replace(form, "", 1)
+                    break
+        if new != line:
+            out = out.replace(line, new, 1)
+    return out
+
+
 #: (name, trim) lowest value first
 TRIMS: tuple[tuple[str, Callable[[str], str]], ...] = (
     ("AUDIO_RETENTION_COMPACT", _audio_retention),
@@ -112,6 +143,7 @@ TRIMS: tuple[tuple[str, Callable[[str], str]], ...] = (
     ("PERFORMED_VOICES_COMPACT", _performed_voices),
     ("PROP_HOLDER_WHERE_REPEAT", _prop_holder_where),
     ("SHOT1_START_STATE_REPEAT", _shot1_start_repeat),
+    ("SPEAKER_EYELINE_REPEAT", _speaker_eyeline_repeat),
 )
 
 #: only the final render (``last_resort=True``) uses these: room checks for additions keep the TRIMS budget, so a
