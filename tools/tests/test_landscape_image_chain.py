@@ -90,10 +90,10 @@ class _FakeClient:
         Path(out).write_bytes(b"png")
         return {"ok": True}
 
-    def normalise_portrait_9_16(self, path):
+    def normalise_portrait_9_16(self, path, **_kw):
         self.calls.append(("portrait", str(path)))
 
-    def normalise_to_aspect(self, path, aspect):
+    def normalise_to_aspect(self, path, aspect, **_kw):
         self.calls.append(("aspect", aspect))
 
     class hops:  # noqa: N801

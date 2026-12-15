@@ -221,6 +221,16 @@ def unreachable_after_key_change(row: dict[str, Any], task_id: str, exc: Excepti
 NO_ASPECT_NORMALISATION_MARKERS = ("MULTIVIEW_REFERENCE_SHEET",)
 
 
+#: identity / prop / location / set CARDS keep a square answer (SQUARE_COVER_CROP_V1); everything else
+#: (keyframes, start frames, redos) is cover-cropped to its ratio before H3.
+CARD_TASK_KEY = re.compile(r"^(?:E\d+[_-])?(?:CHAR|PROP|LOC|LOCATION|SET)-")
+
+
+def square_cover(row: dict[str, Any]) -> bool:
+    """SQUARE_COVER_CROP_V1: cover-crop a square answer for this row (not a card)."""
+    return not CARD_TASK_KEY.match(str(row.get("task_key") or ""))
+
+
 def wants_true_9_16(row: dict[str, Any]) -> bool:
     """A 9:16 request (keyframes, identity cards, plates) whose landed image must be a true 9:16 before H3."""
     if str(row.get("aspect_ratio") or "9:16").strip() != "9:16":
@@ -286,9 +296,11 @@ def harvest_one_hopsapi(row: dict[str, Any], episode: str, output_dir: Path, raw
             if not output.is_file():
                 image_client.download_image(str(status["urls"][0]), output)
                 if wants_true_9_16(row):  # gpt-image-2 returns 2:3 for a 9:16 request (normalise_portrait_9_16)
-                    item["aspect_normalisation"] = image_client.normalise_portrait_9_16(output)
+                    item["aspect_normalisation"] = image_client.normalise_portrait_9_16(
+                        output, square_cover=square_cover(row))
                 elif wants_true_16_9(row):
-                    item["aspect_normalisation"] = image_client.normalise_to_aspect(output, "16:9")
+                    item["aspect_normalisation"] = image_client.normalise_to_aspect(
+                        output, "16:9", square_cover=square_cover(row))
             digest = sha256(output)
             item.update({"output_path": str(output), "sha256": digest, "bytes": output.stat().st_size})
             archived = studio_archive(output, episode, row, raw_path, studio_project_id, digest)

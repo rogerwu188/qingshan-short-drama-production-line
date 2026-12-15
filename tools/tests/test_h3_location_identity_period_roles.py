@@ -140,7 +140,7 @@ class LocationFirst(unittest.TestCase):
                 Path(dest).write_bytes(b"location" * 300)
                 return {"path": str(dest)}
 
-            def normalise_portrait_9_16(self, path):
+            def normalise_portrait_9_16(self, path, **_kw):
                 return {"status": "UNCHANGED"}
 
         with tempfile.TemporaryDirectory() as tmp:

@@ -69,7 +69,7 @@ class FakeClient:
         Path(dest).write_bytes(b"room" * 400)
         return {"path": str(dest)}
 
-    def normalise_portrait_9_16(self, path):
+    def normalise_portrait_9_16(self, path, **_kw):
         return {"status": "UNCHANGED"}
 
 

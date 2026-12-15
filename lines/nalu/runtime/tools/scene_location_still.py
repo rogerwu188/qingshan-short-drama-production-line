@@ -417,9 +417,9 @@ def _attempt_finished(tx: dict[str, Any]) -> str | None:
 def _normalise_landed(client: Any, out_path: Path, aspect: str) -> None:
     """Crop the landed image to the episode aspect: 9:16 as before; 16:9 for a landscape episode (2026-12-02)."""
     if aspect == "9:16":
-        client.normalise_portrait_9_16(out_path)
+        client.normalise_portrait_9_16(out_path, square_cover=True)  # SQUARE_COVER_CROP_V1
     else:
-        client.normalise_to_aspect(out_path, aspect)
+        client.normalise_to_aspect(out_path, aspect, square_cover=True)
 
 
 def _poll(client: Any, tx_path: Path, out_path: Path, *, wait_seconds: float,
