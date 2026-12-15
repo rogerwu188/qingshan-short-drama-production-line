@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2866,
+  "file_count": 2869,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -5920,6 +5920,10 @@
       "sha256": "640f64d3de6e995d89ccbe63c4b54c2e64d3753dc3a94d07ac7b8b8a3c09064a"
     },
     {
+      "path": "tools/location_kind.py",
+      "sha256": "1f654c4b1767ac0599821666f0d63e1c9aa201e9c36308672f2611972b8a523b"
+    },
+    {
       "path": "tools/locked_dialogue_camera_policy.py",
       "sha256": "10d7169df684dad162d69f6f6d2e446018857a2d08e23d4292d280d9bf8f0829"
     },
@@ -9280,6 +9284,10 @@
       "sha256": "438ac29e55d25e30f6082b9fd0f3508f255c671e56ba1cccf7dc1e1558453ad3"
     },
     {
+      "path": "tools/tests/test_location_kind_keyframes.py",
+      "sha256": "6c2d60576f6f54f2d29338bc19f6fac15f22c4e2f7041bec6e6b4cdec09124c5"
+    },
+    {
       "path": "tools/tests/test_location_still_first.py",
       "sha256": "2b8ed8d2b1b92914ae92147feb04402e09731229f41bd5f8bd7376976b351ab9"
     },
@@ -10038,6 +10046,10 @@
     {
       "path": "tools/tests/test_rare_chars_dialogue.py",
       "sha256": "b09aace2c864ade39211dfb354766a5d0e3690cc24a5ed2cc0b13dbd67adefc3"
+    },
+    {
+      "path": "tools/tests/test_reaction_prop_subject.py",
+      "sha256": "02e80d345189d3ad5c421e0bf51ebfe4e66795a01099db88b2148feb2e72baff"
     },
     {
       "path": "tools/tests/test_readable_face_precheck.py",
