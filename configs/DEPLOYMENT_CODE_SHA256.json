@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2863,
+  "file_count": 2864,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1345,7 +1345,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/plan_compile.sh",
-      "sha256": "9387c6db9e89837c073d3c37001a819147d3adebb29b524194253f75ef77c315"
+      "sha256": "ee0608ed86665e96669aa798af98709563f8a6487f0904194810eb8761636826"
     },
     {
       "path": "skills/nalu-claude-code/scripts/prompt_batch_finish.sh",
@@ -8934,6 +8934,10 @@
     {
       "path": "tools/tests/test_h3_scene_chunk.py",
       "sha256": "54773ed7b22cece313cbce1875362e32cd12a8aafa6f4714757fed4261bdd547"
+    },
+    {
+      "path": "tools/tests/test_h3_scene_chunk_open_location.py",
+      "sha256": "d2bec7eeeaebeddc3e1826283b92d052323278df0b14618b0b0d10c2936e1d95"
     },
     {
       "path": "tools/tests/test_h3_short_unit_paid_gates.py",
