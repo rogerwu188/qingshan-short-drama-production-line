@@ -62,7 +62,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nalu_qa_common import (  # noqa: E402
     ENGINE, GATE_REGISTRY, RT_CONFIGS, REVIEWER_ID, REVIEWER_TYPE,
-    REVIEW_METHOD, VENV, Expectations, QaPaths, engine_module, gate_parameters,
+    REVIEW_METHOD, VENV, Expectations, QaPaths, contemporary_world, engine_module, gate_parameters,
     manifest_references, now, portable, read_json, sha256_file, write_json,
 )
 
@@ -318,9 +318,24 @@ def ocr_keyframes(items: list[dict[str, Any]], keyframes: dict[str, Path],
     return results
 
 
+#: our subtitle band (fractions of the frame height, as video_q2_builder.SUBTITLE_BAND)
+SUBTITLE_BAND = (0.55, 0.95)
+
+
+def _in_subtitle_band(row: dict[str, Any]) -> bool:
+    try:
+        y = float(row.get("y_centre"))
+    except (TypeError, ValueError):
+        return False
+    return SUBTITLE_BAND[0] <= y <= SUBTITLE_BAND[1]
+
+
 def build_period_verification(item: dict[str, Any], questionnaire: dict[str, Any],
-                              ocr: dict[str, Any], forbidden_terms: list[str]
-                              ) -> tuple[dict[str, Any], list[str]]:
+                              ocr: dict[str, Any], forbidden_terms: list[str],
+                              contemporary: bool = False) -> tuple[dict[str, Any], list[str]]:
+    """``contemporary`` (ERA_SCOPED_PERIOD_LOCK_V1, Expectations.contemporary_world): in a world set today, OCR text
+    outside the subtitle band (a sign, a number plate) is the world, not an anachronism: recorded in
+    ``scene_text_contemporary``, it fails nothing.  Forbidden terms and subtitle-band text still fail."""
     report = ocr.get("report") or {}
     # OCR noise policy (2026-09-13): RapidOCR reads isolated one- or two-letter Latin
     # fragments out of fur / fabric texture (observed "h" @0.70 on E01-S07-03, "T" @0.76 on
@@ -369,6 +384,9 @@ def build_period_verification(item: dict[str, Any], questionnaire: dict[str, Any
         return (len(text) <= 2 and text.isascii() and text.isalpha()) or len(text) == 1
     noise = [row for row in all_recognitions if _is_noise(row)]
     real = [row for row in all_recognitions if not _is_noise(row)]
+    scene_text = [row for row in real if contemporary and not _in_subtitle_band(row)
+                  and not (row.get("forbidden_tokens") or [])]
+    real = [row for row in real if row not in scene_text]
     recognised = [str(row.get("text") or "") for row in real]
     reviewer_text = [str(value) for value in
                      (item.get("observed") or {}).get("observed_text_strings") or []
@@ -413,6 +431,9 @@ def build_period_verification(item: dict[str, Any], questionnaire: dict[str, Any
     verification = {
         "method": "CLOSED_SET_ANACHRONISM_OCR_V1",
         "decision": decision,
+        "contemporary_world": bool(contemporary),
+        "scene_text_contemporary": [{"text": row.get("text"), "confidence": row.get("confidence")}
+                                    for row in scene_text],
         "engine": "RapidOCR / ONNX Runtime via tools/still_image_ocr_audit.py",
         "closed_set_source": "anachronism_lock_gate.FORBIDDEN_VISIBLE_TERMS "
                              "+ this episode's authored negative_prompts",
@@ -1133,6 +1154,7 @@ def materialise(episode: str, submitted: dict[str, Any],
     questionnaire = submitted.get("questionnaire") or {}
     reviewed_at = submitted.get("reviewed_at")
     forbidden_terms = exp.forbidden_terms()
+    contemporary = contemporary_world(getattr(exp, "contract", None))  # ERA_SCOPED_PERIOD_LOCK_V1
     review_sha = sha256_file(submitted_path)
 
     keyframes: dict[str, Path] = {}
@@ -1200,7 +1222,8 @@ def materialise(episode: str, submitted: dict[str, Any],
             }
 
         ocr = ocr_by_item[item_id]
-        period_v, period_f = build_period_verification(item, questionnaire, ocr, forbidden_terms)
+        period_v, period_f = build_period_verification(item, questionnaire, ocr, forbidden_terms,
+                                                       contemporary=contemporary)
         required_all = list(expectations.get("required_visible_character_ids") or [])
         required = face_measurable_ids(request_item)  # D-16: frontal, measurable faces only
         identity_v, identity_f, identity_method = build_identity_verification(

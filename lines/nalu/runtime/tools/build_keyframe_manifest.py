@@ -1442,8 +1442,12 @@ from tools import visual_culture_contract as _vcc  # noqa: E402
 from tools import location_kind as _location_kind  # noqa: E402  OPEN_LOCATION_WORDING_V1
 
 
+#: ONE_BODY_PER_SHOT_V1: no twin of anyone; props, garments and injuries set up earlier in the scene persist
+ONE_BODY_ZH = "；无分身；本场先前已出现的道具、服饰与伤势仍在原处、不复原"
+
+
 #: era locks the East-Asian period ban (禁欧洲、板甲、黑金) never applies to
-_NO_PERIOD_BAN_ERAS = {"AUTHORED_WORLD", "CONTEMPORARY", "MODERN", "PRESENT_DAY", "MODERN_URBAN", "URBAN"}
+_NO_PERIOD_BAN_ERAS = {"AUTHORED_WORLD", *_vcc.CONTEMPORARY_ERA_LOCKS}  # ERA_SCOPED_PERIOD_LOCK_V1: one shared set
 
 
 def _place_texts(spec: dict[str, Any] | None) -> list[str]:
@@ -1497,7 +1501,8 @@ def visual_culture_block(contract: dict[str, Any], *, exterior: bool = False, sh
         # the period ban belongs to the East-Asian period lock; an AUTHORED_WORLD contract (Victorian London,
         # sci-fi, modern) must not be told 禁欧洲 (holmes lab E01 2026-10-23)
         # ... nor a contemporary one (El hombre de España E01 2026-12-15: modern Barcelona, era_lock CONTEMPORARY)
-        + ("" if str(contract.get("era_lock") or "").upper() in _NO_PERIOD_BAN_ERAS else "禁欧洲、板甲、黑金。")
+        + ("" if str(contract.get("era_lock") or "").upper() in _NO_PERIOD_BAN_ERAS
+           or _vcc.is_contemporary_era(contract) else "禁欧洲、板甲、黑金。")
         # SD-TEST-1 (ROAN 2026-12-03): plain props -- no writing / brand marks on props and costumes (ROAN jobs)
         + _plain_props.keyframe_zh(_np.RUNTIME_ROOT),
         # live-action skin finish (line owner 2026-11-24, KO E01 oily face); anime keeps its own texture line
@@ -2020,6 +2025,9 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
     cast_clause = (
         f"本帧允许入画的人物（仅这些，且各只出现一次）：{join(cast_names, '、')}"
         + (f"；另有本帧可见的生物（仅这些，各只出现一次）：{join(visible_creatures, '、')}" if visible_creatures else "")
+        # ONE_BODY_PER_SHOT_V1 (Red Chief E01 final review 2026-12-15: a twin driver, a hat that came and went, an
+        # eye injury reset between shots): every render style
+        + ONE_BODY_ZH
         if cast_names else (
             f"画面内无人物；主体只有上列道具/生物（{join(prop_names, '、')}），各只出现一次，不加任何人物"
             if prop_names else "画面内无人物、无动物；空镜。")

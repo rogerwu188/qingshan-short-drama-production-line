@@ -249,6 +249,17 @@ def _held_place(text: str) -> str:
     return text if new_block == block else text[:props_at] + new_block + text[end:]
 
 
+#: ONE_BODY_PER_SHOT_V1: the scene chunk's one-body sentence (h3_scene_chunk.ONE_BODY_SENTENCE) and its short form,
+#: used only once every restatement is spent so the rule never pushes a base prompt into the addition reserve
+_ONE_BODY = ("Each person is in the frame at most once, never twinned; a prop, garment or injury shown earlier in the "
+             "scene stays as it was.")
+_ONE_BODY_SHORT = "No twins; earlier props and injuries persist."
+
+
+def _one_body(text: str) -> str:
+    return text.replace(_ONE_BODY, _ONE_BODY_SHORT, 1)
+
+
 #: (name, trim) lowest value first
 TRIMS: tuple[tuple[str, Callable[[str], str]], ...] = (
     ("AUDIO_RETENTION_COMPACT", _audio_retention),
@@ -264,6 +275,7 @@ TRIMS: tuple[tuple[str, Callable[[str], str]], ...] = (
     ("SPEAKS_LINE_TO_REPEAT", _speaks_line_to),
     ("HELD_PROP_PLACE_REPEAT", _held_place),
     ("ONLY_SPEAKER_REPEAT", _only_speaks),
+    ("ONE_BODY_COMPACT", _one_body),  # ONE_BODY_PER_SHOT_V1, after every restatement
 )
 
 #: only the final render (``last_resort=True``) uses these: room checks for additions keep the TRIMS budget, so a

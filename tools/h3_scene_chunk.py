@@ -1683,6 +1683,8 @@ class ChunkPrompt:
         if self.holds:
             out.append("In every shot " + "; ".join(h.rstrip(".") for h in self.holds)
                        + "; nothing appears or disappears except the scripted hand-overs described below.")
+        if self.subjects:
+            out.append(ONE_BODY_SENTENCE)
         out.extend(n.rstrip(".") + "." for n in self.notes if n)
         return " ".join(out)
 
@@ -2442,6 +2444,14 @@ def hands_sentence(starts: dict[str, dict[str, str]], people: list[str], label_o
         tail = f", the {free[0]} hand empty" if len(held) == 1 and free else ""
         parts.append(f"{label} holds " + " and ".join(rows) + tail)
     return ("At the first frame " + "; ".join(parts) + "; nobody holds anything else") if parts else ""
+
+
+#: ONE_BODY_PER_SHOT_V1 (Red Chief E01 final review, 2026-12-15: the driver twice in one frame at 71.5 s, a hat that
+#: came and went, an eye injury reset between shots): every chunk with people, every render style.  A compact
+#: negative; a base still over the first-take budget once every restatement is spent shrinks it to 45 runes
+#: (h3_prompt_fit ONE_BODY_COMPACT).
+ONE_BODY_SENTENCE = ("Each person is in the frame at most once, never twinned; a prop, garment or injury shown "
+                     "earlier in the scene stays as it was.")
 
 
 #: every chunk (owner 2026-12-04, after 焚骨宴 E01 VU-004 where H3 invented a white enamel basin in the yard): the

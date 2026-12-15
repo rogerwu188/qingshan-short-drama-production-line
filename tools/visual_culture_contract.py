@@ -73,6 +73,20 @@ ERA_LOCK_AUTHORED_WORLD = "AUTHORED_WORLD"
 ERA_LOCK_EAST_ASIAN_PERIOD = "EAST_ASIAN_PERIOD"
 
 
+#: ERA_SCOPED_PERIOD_LOCK_V1 (El hombre de España E01, 2026-12-15): era locks that name today's world.  Every
+#: anachronism rule ("nothing modern", the Song-China forbidden set, Latin text as an anachronism) belongs to a
+#: period / ancient world only; a contemporary series is never held to it.
+CONTEMPORARY_ERA_LOCKS = frozenset({"CONTEMPORARY", "MODERN", "PRESENT_DAY", "MODERN_URBAN", "URBAN"})
+
+
+def is_contemporary_era(contract: dict[str, Any] | None) -> bool:
+    """True when the writer's era_lock names today's world (CONTEMPORARY / MODERN / PRESENT_DAY / MODERN_URBAN)."""
+    if not isinstance(contract, dict):
+        return False
+    return str(contract.get("era_lock") or "").strip().upper().replace("-", "_").replace(" ", "_") \
+        in CONTEMPORARY_ERA_LOCKS
+
+
 def declared_era_lock(contract: dict[str, Any] | None) -> str:
     """The writer's explicit era_lock ("AUTHORED_WORLD" / "EAST_ASIAN_PERIOD"), or "" when undeclared."""
     if not isinstance(contract, dict):
@@ -114,8 +128,11 @@ _PREMODERN_WORDS = re.compile(
     r"han dynasty|immortal(?:s)?)\b", re.IGNORECASE)
 _MODERN_WORDS = re.compile(
     r"现代|当代|都市|民国|科幻|未来|赛博|"
+    r"現代|現在の|현대|"
     r"\b(?:modern|contemporary|urban|present[- ]day|near[- ]future|future|futuristic|sci[- ]?fi|cyberpunk|"
-    r"victorian|edwardian|20th|21st|19\d0s|20\d0s)\b", re.IGNORECASE)
+    r"victorian|edwardian|20th|21st|19\d0s|20\d0s|"
+    r"moderno|moderna|modernos|modernas|contemporáneo|contemporánea|contemporáneos|contemporáneas|actualidad)\b",
+    re.IGNORECASE)
 _NEGATED_MODERN = re.compile(r"(?:\b(?:no|not|without|never|free of)\s+(?:any\s+)?|禁|无|不[见用出]?|没有)"
                              r"(?:modern|contemporary|现代|当代)\w*", re.IGNORECASE)
 #: what a pre-modern frame must never show (H3 Never line, identity-card forbidden influences)
@@ -133,6 +150,8 @@ def is_premodern_period(contract: dict[str, Any] | None, *, dialogue_language: A
     story_world / production_design / profile_id name a pre-modern world (古代 / 仙侠 / dynasty / Joseon ...) and no
     modern one.  No contract: False (nothing is stripped or banned on a guess)."""
     if not isinstance(contract, dict):
+        return False
+    if is_contemporary_era(contract):  # ERA_SCOPED_PERIOD_LOCK_V1: a declared contemporary era is never pre-modern
         return False
     text = " ".join(str(contract.get(key) or "") for key in ("story_world", "production_design", "profile_id"))
     text = _NEGATED_MODERN.sub(" ", text.replace("_", " ").replace("-", " "))

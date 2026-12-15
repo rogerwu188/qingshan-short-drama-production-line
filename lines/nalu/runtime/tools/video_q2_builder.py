@@ -87,7 +87,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nalu_qa_common import (  # noqa: E402
     ENGINE, GATE_REGISTRY, REVIEWER_ID, REVIEWER_TYPE,
-    REVIEW_METHOD, VENV, Expectations, QaPaths, engine_module, gate_parameters,
+    REVIEW_METHOD, VENV, Expectations, QaPaths, contemporary_world, engine_module, gate_parameters,
     now, ots_face_hidden, portable, read_json, require_ffmpeg, require_ffprobe, sha256_file, write_json,
 )
 
@@ -1691,15 +1691,21 @@ def subtitle_band_text(entry: dict[str, Any]) -> bool:
 
 
 def build_period_verification(item: dict[str, Any], questionnaire: dict[str, Any],
-                              ocr_rows: list[dict[str, Any]], forbidden_terms: list[str]
-                              ) -> tuple[dict[str, Any], list[str]]:
-    """CLOSED_SET_ANACHRONISM_OCR_V1 over EVERY extracted frame of the clip."""
+                              ocr_rows: list[dict[str, Any]], forbidden_terms: list[str],
+                              contemporary: bool = False) -> tuple[dict[str, Any], list[str]]:
+    """CLOSED_SET_ANACHRONISM_OCR_V1 over EVERY extracted frame of the clip.
+
+    ``contemporary`` (ERA_SCOPED_PERIOD_LOCK_V1, Expectations.contemporary_world): in a world set today, text the
+    OCR reads outside our subtitle band (a hotel sign, a number plate, a shop front) is the world, not an
+    anachronism -- it is recorded in ``scene_text_contemporary`` and fails nothing.  Forbidden terms, subtitle-band
+    text and OCR run failures still fail."""
     failures: list[str] = []
     recognised: list[str] = []
     per_frame = []
     if not ocr_rows:
         failures.append("OCR_NOT_RUN_RUN_prepare_FIRST")
     noise_ignored: list[dict[str, Any]] = []
+    scene_ignored: list[dict[str, Any]] = []  # ERA_SCOPED_PERIOD_LOCK_V1: in-world text of a contemporary world
     # D-26 (video, 2026-09-16 E04 VU-021 "YANTTC" on donkey mane): the reviewer may declare a specific
     # OCR recognition as texture noise with "NOISE:<text>" in observed_text_strings — honoured only when
     # the recognition carries no forbidden token and its OCR confidence is below 0.90, and always
@@ -1734,6 +1740,13 @@ def build_period_verification(item: dict[str, Any], questionnaire: dict[str, Any
         noise_ignored.extend({"frame": row.get("frame"), "text": e.get("text"), "confidence": e.get("confidence")}
                              for e in entries if _is_noise(e))
         strings = [str(entry.get("text") or "") for entry in entries if not _is_noise(entry)]
+        scene_text = [e for e in entries if contemporary and not _is_noise(e) and not subtitle_band_text(e)
+                      and not (e.get("forbidden_tokens") or [])]
+        if scene_text:
+            scene_ignored.extend({"frame": row.get("frame"), "text": e.get("text"), "confidence": e.get("confidence")}
+                                 for e in scene_text)
+            entries = [e for e in entries if e not in scene_text]
+            strings = [str(e.get("text") or "") for e in entries if not _is_noise(e)]
         recognised.extend(strings)
         hits = sorted({term for entry in report.get("recognitions") or []
                        for term in entry.get("forbidden_tokens") or []})
@@ -1743,11 +1756,15 @@ def build_period_verification(item: dict[str, Any], questionnaire: dict[str, Any
         if not report:
             frame_failures.append("OCR_REPORT_UNREADABLE")
         all_noise = bool(entries) and all(_is_noise(e) for e in entries)
-        if int(report.get("critical_text_failures") or 0) > 0 and not all_noise:
-            frame_failures.append(
-                f"OCR_CRITICAL_TEXT_FAILURES:{report.get('critical_text_failures')}")
-        if int(report.get("latin_chars") or 0) > 0 and not all_noise:
-            frame_failures.append(f"OCR_LATIN_CHARACTERS_PRESENT:{report.get('latin_chars')}")
+        critical = int(report.get("critical_text_failures") or 0)
+        latin = int(report.get("latin_chars") or 0)
+        if scene_text:  # only what is left after the contemporary world's own scene text counts
+            critical = sum(1 for e in entries if (e.get("forbidden_tokens") or []) or int(e.get("latin_chars") or 0))
+            latin = sum(int(e.get("latin_chars") or 0) for e in entries)
+        if critical > 0 and not all_noise:
+            frame_failures.append(f"OCR_CRITICAL_TEXT_FAILURES:{critical}")
+        if latin > 0 and not all_noise:
+            frame_failures.append(f"OCR_LATIN_CHARACTERS_PRESENT:{latin}")
         if hits:
             frame_failures.append("OCR_FORBIDDEN_TERM_VISIBLE:" + ",".join(hits))
         band = [str(e.get("text") or "").strip() for e in entries if subtitle_band_text(e)
@@ -1789,6 +1806,8 @@ def build_period_verification(item: dict[str, Any], questionnaire: dict[str, Any
     verification = {
         "method": "CLOSED_SET_ANACHRONISM_OCR_V1",
         "decision": decision,
+        "contemporary_world": bool(contemporary),
+        "scene_text_contemporary": scene_ignored,
         "engine": "RapidOCR / ONNX Runtime via tools/still_image_ocr_audit.py",
         "closed_set_source": "anachronism_lock_gate.FORBIDDEN_VISIBLE_TERMS + this episode's "
                              "authored negative_prompts",
@@ -2318,6 +2337,7 @@ def materialise(episode: str, submitted: dict[str, Any],
     questionnaire = submitted.get("questionnaire") or {}
     reviewed_at = submitted.get("reviewed_at")
     forbidden_terms = exp.forbidden_terms()
+    contemporary = contemporary_world(getattr(exp, "contract", None))  # ERA_SCOPED_PERIOD_LOCK_V1
     review_sha = sha256_file(submitted_path)
     postgen = {row["unit_id"]: row for row in [
         read_json(path, {}) or {} for path in
@@ -2364,7 +2384,7 @@ def materialise(episode: str, submitted: dict[str, Any],
         identity_measurement = prepared.get("identity") or {}
 
         period_v, period_f = build_period_verification(
-            item, questionnaire, ocr_rows, forbidden_terms)
+            item, questionnaire, ocr_rows, forbidden_terms, contemporary=contemporary)
         identity_v, identity_f, identity_method = build_identity_verification(
             item, questionnaire, asset_sha, declared, identity_measurement,
             render_style=_render_style.ANIME if anime else None)
