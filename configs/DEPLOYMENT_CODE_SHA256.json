@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2873,
+  "file_count": 2874,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -5733,7 +5733,7 @@
     },
     {
       "path": "tools/hopsapi_image_client.py",
-      "sha256": "892ce706385bc371821ea6fc177f9f7a10c6a25d82d1a08828fa3c5137ff6820"
+      "sha256": "8ac6a142782fa7cd35a6d03bcbbeb0a0f97eeeceb15323a32fdd7729b275679c"
     },
     {
       "path": "tools/hopsapi_usage.py",
@@ -8992,6 +8992,10 @@
       "sha256": "2b58ac8e13e601e71e3016ee637e03ee41f99df4bbdd5a94b64190cd70193e88"
     },
     {
+      "path": "tools/tests/test_hopsapi_image_aspect_ratio.py",
+      "sha256": "74d28744bb335dc52b0318c2d0573010bcd5d854cb66dd14f444ea8dc0c17d57"
+    },
+    {
       "path": "tools/tests/test_hopsapi_image_canary_rotation.py",
       "sha256": "719fbc7df79ba7a326af4c423e00cea2c5e0f68876e0ce2a00bb35906a6089ae"
     },
@@ -9001,7 +9005,7 @@
     },
     {
       "path": "tools/tests/test_hopsapi_image_transport.py",
-      "sha256": "22c312a0f523ed1760b7c3d9bc7f009a76ebe1e112610eba23a314f41f581531"
+      "sha256": "6d09ad5ff674fe26d41fac2abc844b81a9c90b49d0668da3f1c68f96c127b421"
     },
     {
       "path": "tools/tests/test_hopsapi_usage_reconcile.py",
@@ -10453,7 +10457,7 @@
     },
     {
       "path": "tools/tests/test_series_poster.py",
-      "sha256": "d7007ec6f2b4d7a3db175c06bd9921c1330009c330d1b76ff28d7f37e3534974"
+      "sha256": "009c14bcbd7478b9c4e88e828b3595c2170adcfd01049c68cb24ba6993f6fd62"
     },
     {
       "path": "tools/tests/test_series_stop_recheck.py",
