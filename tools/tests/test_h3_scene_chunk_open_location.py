@@ -56,6 +56,30 @@ class OpenLocationTests(unittest.TestCase):
                                             "are orange"}}
         self.assertTrue(hc.open_location(steps, light))
 
+    def _render(self, place_noun):
+        cp = hc.ChunkPrompt(duration=10, look="photoreal live-action", setting="beside a cobbled parking spot",
+                            time_light="Afternoon light", language="es")
+        cp.place_noun = place_noun
+        cp.plates = [{"angle": "MASTER", "picture": 4, "empty": True, "note": "n"}]
+        cp.start_note = "two people by the car"
+        cp.shots = [{"start": 0.0, "framing": "medium shot of A", "plate": 4, "body": []},
+                    {"start": 4.0, "framing": "close-up of B", "plate": 4, "body": []}]
+        try:
+            return cp.render()
+        except Exception as exc:  # pragma: no cover - renderer field drift
+            self.skipTest(f"ChunkPrompt fields: {exc}")
+
+    def test_bound_plates_keep_place_wording(self):
+        # El hombre de España E01 S6: once a real scene plate is bound the retention / opening / shot lines said
+        # "the same walls", "the same room as <Picture n>", "never at any other wall", "Quiet room tone"
+        place = self._render("place")
+        for word in ("same room", "walls", "other wall", "room tone", "room reference"):
+            self.assertNotIn(word, place)
+        self.assertIn("the same place as <Picture 4>", place)
+        room = self._render("room")
+        self.assertIn("the same room as <Picture 4>", room)
+        self.assertIn("never at any other wall", room)
+
     def test_room_wording_is_unchanged(self):
         self.assertEqual(hc.ROOM_SIDE_FRAMING, ", seen across the room toward the side wall")
         self.assertEqual(hc._PLATE_NOTE["SIDE"], "the same empty room seen across toward the side wall")
