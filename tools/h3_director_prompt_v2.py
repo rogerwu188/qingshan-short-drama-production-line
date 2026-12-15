@@ -216,6 +216,9 @@ LOCKED_OFF_STILL = "The set behind the people stays perfectly still; only the pe
 STEADY_MOVE = ("Apart from that one move the camera is steady: the frame never shakes, sways or bobs with a "
                "person's movement.")
 FRAME_WOBBLE_NEVER = "the frame moving with a person"
+#: ONE_BODY_PER_SHOT_V1 (Red Chief E01 final review, 2026-12-15: a hat came and went, an eye injury reset between
+#: shots): every unit with people, every render style; "a second copy of anyone" already covers the twin
+PERSIST_NEVER_V2 = "an earlier prop, garment or injury vanishing or resetting"
 #: CAMERA_GRAMMAR_V1 (stamped) units; unstamped units stay byte-identical
 NEVER_V2_STAMPED = ("captions, subtitles, speech bubbles or any written words, letters or numbers on screen; logos or "
                     "watermarks; a second copy of anyone")  # keeps the scope-gate marker "captions, subtitles"
@@ -1719,6 +1722,8 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
     negatives = [NEVER_V2_STAMPED if stamped else NEVER_V2, "any person, hand or body part" if not subjects else
                  ("anyone beyond the listed people and background figures" if background_declared
                   else CHARACTER_COUNT_NEVER if count_line else "anyone else in frame")]
+    if subjects:
+        negatives.append(PERSIST_NEVER_V2)
     if period:
         negatives.append(PERIOD_NEVER_V2)
     authored = [scrub(value) for value in contract.get("negative_constraints") or []]

@@ -145,7 +145,7 @@ class DirectorPromptV2Shape(unittest.TestCase):
         self.assertEqual(receipt["status"], "PASS")
         self.assertEqual(receipt["h3_prompt_style"], "DIRECTOR_PROMPT_V2")
         # +identity lock (2026-11-20), +set stillness (2026-11-21), +texture negatives (2026-11-25)
-        self.assertTrue(1000 < len(text) < 3900, len(text))
+        self.assertTrue(1000 < len(text) < 4000, len(text))  # 2026-12-15 ONE_BODY_PER_SHOT_V1 Never item (+59)
 
     def test_dialogue_listener_sound_and_never(self):
         text, _ = render()
@@ -159,7 +159,8 @@ class DirectorPromptV2Shape(unittest.TestCase):
                       "No background music.", text)
         self.assertIn("Never: captions, subtitles, speech bubbles or any written words, letters or numbers on screen; "
                       "logos or watermarks; a second copy of anyone; "
-                      "an unscripted change in the character count; oily, glossy or sweaty skin sheen, specular "
+                      "an unscripted change in the character count; "
+                      "an earlier prop, garment or injury vanishing or resetting; oily, glossy or sweaty skin sheen, specular "
                       "highlights on the face, wet-looking hair or over-sharpened skin texture; plastic skin texture, over-processed HDR, oversaturated "
                       "colour, exaggerated mouth shapes or teeth-baring speech; "
                       "the frame moving with a person; music; zooming in, pushing in, dollying in, "

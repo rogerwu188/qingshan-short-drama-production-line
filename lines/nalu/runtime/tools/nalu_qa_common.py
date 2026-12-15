@@ -79,6 +79,23 @@ def _modern_world(vcc: dict[str, Any]) -> bool:
         return False
 
 
+def contemporary_world(contract: dict[str, Any] | None) -> bool:
+    """ERA_SCOPED_PERIOD_LOCK_V1 (El hombre de España E01, 2026-12-15: modern Barcelona failed the period lock): the
+    series is set today -- a contemporary era_lock (CONTEMPORARY / MODERN / PRESENT_DAY / MODERN_URBAN) or a modern
+    world in the writer's own words -- and not pre-modern.  Anachronism rules (the Song-China forbidden set, in-world
+    Latin signage counted as an anachronism) never apply to it; burned captions still do."""
+    vcc = (contract or {}).get("visual_culture_contract") if isinstance(contract, dict) else None
+    if not isinstance(vcc, dict):
+        return False
+    try:
+        vc = engine_module("visual_culture_contract")
+        if vc.is_premodern_period(vcc, dialogue_language=contract.get("dialogue_language")):
+            return False
+        return bool(vc.is_contemporary_era(vcc)) or _modern_world(vcc)
+    except Exception:  # noqa: BLE001 -- unknown: keep the period checks
+        return False
+
+
 def ots_face_hidden(face_visibility: Any) -> bool:
     """True for a declared over-the-shoulder / back-of-head figure (present in frame, face not shown)."""
     return bool(OTS_FACE_HIDDEN.search(str(face_visibility or "").strip().upper()))
@@ -683,8 +700,8 @@ class Expectations:
         terms: list[str] = []
         vcc = (self.contract or {}).get("visual_culture_contract")
         authored_world = isinstance(vcc, dict) and (
-            str(vcc.get("era_lock") or "").strip().upper() in {"AUTHORED_WORLD", "CONTEMPORARY", "MODERN"}
-            or _modern_world(vcc))
+            str(vcc.get("era_lock") or "").strip().upper() == "AUTHORED_WORLD"
+            or contemporary_world(self.contract) or _modern_world(vcc))
         # a CONTEMPORARY / modern world (Mac line L03 E02 「当代纽约地下世界」, era_lock CONTEMPORARY) is never held to the
         # Northern-Song period set either: Q1 failed Gunnar's leather-vest zipper as a forbidden modern element
         if authored_world:
@@ -705,6 +722,10 @@ class Expectations:
                 if str(value) not in terms:
                     terms.append(str(value))
         return terms
+
+    def contemporary_world(self) -> bool:
+        """ERA_SCOPED_PERIOD_LOCK_V1: see :func:`contemporary_world`."""
+        return contemporary_world(self.contract)
 
     # -------------------------------------------------------------- identity
     def identity_subjects(self, *, categories=("characters", "wardrobe", "props")) -> list[dict[str, Any]]:

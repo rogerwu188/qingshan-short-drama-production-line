@@ -398,7 +398,9 @@ QUESTIONNAIRES: dict[str, dict[str, dict[str, Any]]] = {
         "no_burned_in_text_or_subtitle": {
             "enum": PF, "maps_to": ["PERIOD-ANACHRONISM-LOCK"],
             "question": "Is the clip free of any burned-in caption, subtitle, watermark, logo, "
-                        "pseudo-glyph or Latin lettering in every frame?"},
+                        "pseudo-glyph or Latin lettering in every frame?  When expectations.period_setting is "
+                        "NOT_PRE_MODERN, real in-world text (a shop sign, a number plate, a label on an object) is "
+                        "part of the world, not burned-in text."},
         "no_extra_scene_or_replayed_beat": {
             "enum": PF, "maps_to": ["ACTION-SHOT-DESIGN-AND-STATE-HANDOFF"],
             "question": "Does the clip contain only this unit's declared beats — no invented "

@@ -477,7 +477,9 @@ class LegacyByteIdentityTest(unittest.TestCase):
     # stamped H3 prompts); render_v2 re-pinned 2026-11-26 (E28 burned dialogue: clean-picture line closes Setting);
     # the pacing / direction-policy goldens are unchanged
     GOLDEN = {
-        "render_v2": "41aadb42eb90879f7e08add8a0c935d9846258e3ba1b357f7392058ce69410ad",
+        # 2026-12-15 ONE_BODY_PER_SHOT_V1: the Never line adds "an earlier prop, garment or injury vanishing or
+        # resetting" -- the only text change (was 41aadb42...)
+        "render_v2": "6899552ab4a4fa63b3a4cedda4d23441287174e97ba16f3040789e72b23d11ee",
         "render_v1": "96a4e0fdd5e605e089ddbf0237d9081bee7f519d4ef22874fba6b7cbac6707e8",
         "pace_slow": "47e90e1b7ed68fbcaed51428ae083c7b66d7c7ae849d89b9aaca4b2bdf72aa7a",
         "dpg_slow": "a7c6df758eea676a7bee201349e63afcb98e4a742c69e354c4e00888db8690b8",

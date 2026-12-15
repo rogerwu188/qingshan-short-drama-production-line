@@ -48,7 +48,8 @@ ZH_CAMERA = H3_CONSTRAINT_ZH["one_take"] + "；" + H3_CONSTRAINT_ZH["fixed_camer
 #: Re-pinned 2026-10-30 (E12 burned subtitles, K143): TEXT-FREE FRAME moved from negative_constraints to the first
 #: line; diffing old vs new rendered text shows that move only.
 UNSTAMPED_PINS = {
-    "v2_unstamped": "8604f0b83bd9f1ea20b7f3127ea5d58fda388166968d537613521ab813fc19b2",
+    # 2026-12-15 ONE_BODY_PER_SHOT_V1: one Never item added (was 8604f0b8...)
+    "v2_unstamped": "6b7ec8c4570b2ae5637293f10256dcd0f26d54da8c5b93f6389671c0cbb37963",
     "v1_unstamped_two": "838e3f8960139ef5810a783a67462bfac6cf944b0b6546c9966f6524a07d8323",
     "v1_unstamped_dialogue": "a50f6df329cbfcaae1bd79f276879941ff7010a51db3a88029374e892b3f3efe",
     "v1_unstamped_vu011": "4ba536b1b9000a2e1f278f6a35830a62dd73d6c1257a43e124482f83b7ea065d",
