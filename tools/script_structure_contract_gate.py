@@ -97,40 +97,6 @@ def spoken_text(dialogue: Any) -> str:
     )
 
 
-def _spoken_chars(text: Any) -> int:
-    return len([
-        ch for ch in _clean(text)
-        if not unicodedata.category(ch).startswith(("P", "Z", "C"))
-    ])
-
-
-def _voice_over_split(contract: dict[str, Any]) -> dict[int, tuple[str, int]]:
-    """``shots`` index -> (in-video spoken text, V.O. spoken characters) for shots carrying V.O. narration.
-
-    A VOICE_ONLY_NO_PLATE narrator's line is not bound to its shot: voice_over_narration.window_failures
-    lets it run on over the following shots that carry no line.  Empty when the contract has no V.O.
-    speaker or the split is off (legacy profile), so every other contract is measured as before.
-    """
-    try:
-        from tools import voice_over_narration as _vo
-    except ImportError:  # run as a script from tools/
-        import voice_over_narration as _vo  # type: ignore
-    entities = contract.get("character_entities") or []
-    ids = _vo.voice_over_character_ids(entities)
-    if not ids:
-        return {}
-    language = _vo.contract_language(contract)
-    out: dict[int, tuple[str, int]] = {}
-    for index, shot in enumerate(contract.get("shots") or []):
-        if not isinstance(shot, dict):
-            continue
-        dialogue = _clean((shot.get("prompt_spec") or {}).get("dialogue"))
-        in_video, rows = _vo.separate_voice_over(dialogue, entities, language, vo_ids=ids)
-        if rows:
-            out[index] = (spoken_text(in_video), sum(_spoken_chars(row.get("text")) for row in rows))
-    return out
-
-
 def _shot_prose(shot: dict[str, Any]) -> str:
     spec = shot.get("prompt_spec") or {}
     action = spec.get("action") or {}
@@ -352,22 +318,8 @@ def check_dialogue_density(
             }
         )
 
-    voice_over = _voice_over_split(contract)
-    carry = 0.0  # V.O. seconds still to be heard after the shot that carries the line
     for row in timeline:
-        if row["index"] in voice_over:
-            in_video, vo_chars = voice_over[row["index"]]
-            speech = min(len(in_video) / cps, row["seconds"])
-            narration = vo_chars / cps
-            heard = min(narration, row["seconds"] - speech)
-            speech += heard
-            carry = narration - heard
-        elif row["spoken"]:
-            speech = min(len(row["spoken"]) / cps, row["seconds"])
-            carry = 0.0
-        else:
-            speech = min(carry, row["seconds"]) if carry > 1e-9 else 0.0
-            carry -= speech
+        speech = min(len(row["spoken"]) / cps, row["seconds"]) if row["spoken"] else 0.0
         speech_total += speech
         per_shot.append({"shot_id": row["shot_id"], "speech_seconds": round(speech, 2)})
         if speech > 0:
@@ -456,11 +408,6 @@ def check_action_outcome(
     return _result(failures, measurements={"beat_count": len(rows), "action_beats": action_beats})
 
 
-def _episode_no(value: Any) -> Optional[int]:
-    m = re.search(r"(\d+)", str(value or ""))
-    return int(m.group(1)) if m else None
-
-
 # --------------------------------------------------------------------------- A3 antagonist motive
 
 
@@ -506,14 +453,9 @@ def check_antagonist_motive(
             anchor = shots.get(_clean(ref.get("recap_shot_id")))
         else:
             anchor = shots.get(_clean(ref))
-        # a recap of an EARLIER episode was set up before this episode began: the carry-in shot that opens on the
-        # previous episode's end state may itself be the recap anchor (lab 化神 E03: E02's antagonist opens E03)
-        carried_in = (kind == "recap" and _episode_no(ref.get("episode")) is not None
-                      and _episode_no(contract.get("episode") or contract.get("episode_id")) is not None
-                      and _episode_no(ref.get("episode")) < _episode_no(contract.get("episode") or contract.get("episode_id")))
         if anchor is None:
             failures.append(f"ANTAGONIST_NO_MOTIVE:{gid}")
-        elif anchor["start"] > first["start"] or (anchor["start"] == first["start"] and not carried_in):
+        elif anchor["start"] >= first["start"]:
             failures.append(f"ANTAGONIST_MOTIVE_AFTER_ACTION:{gid}")
     return _result(failures, measurements=measurements)
 

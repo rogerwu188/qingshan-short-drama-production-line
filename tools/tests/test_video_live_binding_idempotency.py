@@ -274,9 +274,6 @@ class PipelineReentryPollsBeforeRecompileTest(unittest.TestCase):
 
     def _ctx(self, root: Path, *, paid: bool):
         import nalu_pipeline as pipeline
-        model_patch = mock.patch.object(pipeline, "episode_video_model", return_value="MiniMax-H3")
-        model_patch.start()
-        self.addCleanup(model_patch.stop)
         work = root / "workflow/nalu" / EP
         reports = work / "preproduction/reports"
         reports.mkdir(parents=True, exist_ok=True)

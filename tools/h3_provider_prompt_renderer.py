@@ -8,14 +8,8 @@ unit's ``dialogue_language`` is ``en``).
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Any
-
-try:
-    from tools.combat_unit_compiler import combat_shot_lines as _combat_shot_lines
-except ModuleNotFoundError:  # pragma: no cover - flat sys.path deployments
-    from combat_unit_compiler import combat_shot_lines as _combat_shot_lines
 
 try:
     from tools.provider_scope_projection import (
@@ -40,7 +34,6 @@ try:
     from tools.h3_provider_english_contract import (
         H3_CONSTRAINT_ZH,
         CAMERA_LOCK_FROZEN_CLAUSE,
-        redo_finding_sentences,
         strict_camera_lock_applies,
         h3_constraint_language,
         require_h3_provider_english_contract,
@@ -55,7 +48,6 @@ except ModuleNotFoundError:
     from h3_provider_english_contract import (
         H3_CONSTRAINT_ZH,
         CAMERA_LOCK_FROZEN_CLAUSE,
-        redo_finding_sentences,
         strict_camera_lock_applies,
         h3_constraint_language,
         require_h3_provider_english_contract,
@@ -70,10 +62,6 @@ try:
     from tools.provider_contract_boundary import is_being_prop
 except ModuleNotFoundError:
     from provider_contract_boundary import is_being_prop
-try:
-    from tools import render_style as _render_style
-except ModuleNotFoundError:
-    import render_style as _render_style
 try:
     from tools.prompt_shot_scope_policy import active_for as shot_scope_active_for
 except ModuleNotFoundError:
@@ -171,53 +159,6 @@ ONE_TAKE = "One continuous take from the first frame to the last, no cuts or spl
 FIXED_CAMERA_POSITION = "Fixed camera position: no push in, no pull out, no pan, no tilt, no tracking."
 NO_DUPLICATE_PEOPLE = ("Never show two people with identical appearance, clothing or accessories; no clones, no twins, "
                        "no duplicate of any person \u2014 each person appears exactly once in the frame.")
-#: Live-action skin / hair finish (line owner 2026-11-20, KO E01 on device …0080: from one unit to the next the lead's
-#: face turned glossy and sweaty with wet-looking hair and crunchy over-sharpened texture -- H3 re-sharpens the
-#: compressed tail frame it starts from).  CAMERA_GRAMMAR_V1 (stamped) live-action units with people only, like the
-#: time-of-day line (unstamped prompts stay byte-identical); skipped for anime and whenever the unit's own text makes
-#: skin or hair wet (rain, sweat, water, tears ...).
-SKIN_FINISH_NEGATIVE = ("No oily, glossy or sweaty skin sheen and no wet-looking hair: natural matte skin texture "
-                        "and dry hair, no over-sharpened skin")
-_WET_CUES = re.compile(
-    r"\b(?:rain\w*|drizzl\w*|downpour|storm\w*|wet\w*|soak\w*|drench\w*|sweat\w*|perspir\w*|water\w*|swim\w*|"
-    r"bath\w*|shower\w*|pool|river|lake|sea|ocean|splash\w*|tears|teary|cry|crying|cries|weep\w*|sob\w*|"
-    r"oily|greas\w*|glisten\w*|steam\w*|sauna|exhaust\w*|panting|drip\w*|snow\w*|dew)\b"
-    r"|雨|汗|湿|淋|泪|哭|浴|泳|落水|泼水|水中|入水|빗물|비가|비를|소나기|땀|젖은|젖어|눈물|울음|우는|濡|涙|泣",
-    re.IGNORECASE,
-)
-
-
-#: Anime counterpart (line owner 2026-11-20, JA-01 anime E01: "the picture turning oily still happens" in anime):
-#: H3 drifts cel-shaded skin and hair toward glossy 3D-style highlights down a tail chain.  Anime units with people
-#: only, skipped on the same wet cues as the live-action clause.
-ANIME_FINISH_NEGATIVE = ("No glossy, oily or wet-looking shine on skin or hair and no 3D-rendered skin shading: flat "
-                         "matte cel shading with clean two-tone shadows")
-
-
-def anime_finish_applies(unit: dict[str, Any], plan: dict[str, Any], *, anime: bool, has_people: bool) -> bool:
-    """True when the anime skin / hair finish clause belongs in this unit's negative constraints."""
-    return bool(anime and has_people and not _wet_beat(unit, plan))
-
-
-def skin_finish_applies(unit: dict[str, Any], plan: dict[str, Any], *, anime: bool, has_people: bool) -> bool:
-    """True when the live-action skin / hair finish clause belongs in this unit's negative constraints."""
-    if anime or not has_people:
-        return False
-    return not _wet_beat(unit, plan)
-
-
-def _wet_beat(unit: dict[str, Any], plan: dict[str, Any]) -> bool:
-    """True when the unit's own text makes skin or hair wet (rain, sweat, water, tears ...)."""
-    contract = unit.get("h3_provider_english_contract") or {}
-    texts = [contract.get("space_weather_fact"), contract.get("identity_prop_fact"),
-             contract.get("persistent_state_lock"), *(contract.get("shot_state_locks") or []),
-             json.dumps(contract.get("beats") or [], ensure_ascii=False),
-             json.dumps(plan.get("beats") or [], ensure_ascii=False),
-             json.dumps((plan.get("action_ir") or {}).get("causal_chains") or [], ensure_ascii=False),
-             json.dumps(unit.get("ordered_prompt_specs") or [], ensure_ascii=False)]
-    return bool(_WET_CUES.search(" ".join(str(t or "") for t in texts)))
-
-
 _WARDROBE_FIELDS = ("silhouette", "outer_layer", "inner_layer", "primary_color", "material", "footwear", "accessory")
 
 
@@ -226,11 +167,6 @@ REFERENCE_SHEET_MARK = "__MULTIVIEW_REFERENCE_SHEET"
 
 #: Identity line for a face-crop transport: face only, costume from the opening frame and wardrobe text.
 FACE_ONLY_LOCK = "face crop: lock face, age and hair only; wardrobe and headwear from {first}, never from this crop"
-#: The same lock when no reference image in this unit shows the character in wardrobe (E15 2026-11-06:
-#: VU-004/016/024 carry Qinming only as a face crop while @Image1 is the start keyframe of a unit whose
-#: opening frame shows Fuentao alone; "wardrobe from @Image1" pointed at the wrong man's clothes).
-FACE_ONLY_LOCK_TEXT_ONLY = ("face crop: lock face, age and hair only; wardrobe and headwear follow the written "
-                            "wardrobe description for this character, never this crop")
 
 
 def appearance_anchor_line(unit: dict[str, Any], plan: dict[str, Any], *, compact: bool = False) -> str:
@@ -244,46 +180,11 @@ def appearance_anchor_line(unit: dict[str, Any], plan: dict[str, Any], *, compac
         anchor = str(entity.get("appearance_anchor_en") or "").strip().rstrip(".")
         if compact:
             anchor = ", ".join(part.strip() for part in anchor.split(",")[1:3]) or anchor
-        # Weapon lock (K172 recovery, Roger 2026-11-07): the same weapon description for a character in
-        # every unit, appended after the appearance anchor and kept even in compact mode (E15 VU-019: the
-        # curved-back sabre became a straight sword mid-clip).
-        weapon = str(entity.get("weapon_lock_en") or "").strip().rstrip(".")
         if cid in labels and anchor:
-            rows.append(f"{labels[cid]} = {anchor}" + (f", weapon: {weapon}" if weapon else ""))
+            rows.append(f"{labels[cid]} = {anchor}")
     if not rows:
         return ""
     return "Same look in every frame: " + "; ".join(rows) + "."
-
-
-def face_crop_wardrobe_source(unit: dict[str, Any], refs: list[Any], index: int,
-                              entity_id: str, entity_label: str, face_only: set[str]) -> str:
-    """The image a face-crop identity line may point at for wardrobe, or "" when none shows the character.
-
-    E15 2026-11-06 (S6 prompt finalization, VU-004/016/024): the face-crop clause hardcoded "@Image1",
-    but a unit whose opening frame shows only the OTHER declared character names an image with no
-    garment of this character in it, so the model could dress him in the other man's costume.  The
-    opening frame counts only when the unit's start-frame contract says this character is in it.
-    """
-    start = unit.get("start_frame_semantic_contract")
-    if isinstance(start, dict):
-        shown = {str(name).strip() for name in start.get("required_visible_characters") or []}
-        names = {str(name).strip() for name in (entity_label, entity_id) if str(name or "").strip()}
-        canonical = str((unit.get("character_names") or {}).get(entity_id) or "").strip()
-        if canonical:
-            names.add(canonical)
-        if shown & names or str(entity_id) in shown:
-            return "@Image1"
-    elif not entity_id:
-        return "@Image1"
-    for other_index, raw in enumerate(refs, 1):
-        if other_index == index or other_index == 1:
-            continue
-        other = raw if isinstance(raw, dict) else {"path": str(raw)}
-        if str(other.get("path") or "") in face_only:
-            continue
-        if str(other.get("entity_id") or "").strip() == entity_id:
-            return f"@Image{other_index}"
-    return ""
 
 
 def face_only_identity_paths(unit: dict[str, Any]) -> set[str]:
@@ -382,54 +283,17 @@ def _director_roster(people: list[tuple[str, str]], beings: list[tuple[str, str]
 LOCKED_DIALOGUE_POLICY_ID = "LOCKED_DIALOGUE_CAMERA_V1"
 SINGLE_DIRECTION_CLAUSE = ("execute the declared move once, in one direction only, then hold; the camera never "
                            "reverses, oscillates or drifts back")
-#: Combat units (COMBAT_UNIT_DIRECTION_V1, Roger 2026-11-07 E15 重投复审): the same single-direction rule
-#: without "then hold" — a fight unit must never be told to stop; the move simply ends on its end framing.
-SINGLE_DIRECTION_CLAUSE_COMBAT = ("execute the declared move once, in one direction only; the camera never "
-                                  "reverses, oscillates or drifts back")
-
-
-def _combat_plan(plan: dict[str, Any] | None) -> bool:
-    return bool((plan or {}).get("combat_execution_required"))
 TRIPOD_CLAUSE = "The camera is on a tripod for the whole take"
 NO_SPEECH_BEAT_CLAUSE = "No speech in this beat: {who} keeps the mouth closed, no voice, no murmur, no breath words."
-# E14 2026-11-16 (fleet 1037, VU-001): a silent shot whose scripted action IS a mouth action ("opens her mouth in a
-# large yawn") was also told "every visible person keeps the mouth closed for the entire clip" -- two instructions
-# that cannot both hold.  When the translated action text names such an action the no-speech rule keeps forbidding
-# speech and lip movement for words, and exempts exactly that scripted action.
-_SILENT_MOUTH_ACTION = re.compile(
-    r"\b(?:yawn\w*|gasp\w*|laugh\w*|scream\w*|cough\w*|sneez\w*|chew\w*|bit(?:e|es|ing)|eat(?:s|ing)?|"
-    r"drink(?:s|ing)?|sip(?:s|ping)?|kiss(?:es|ing)?|lick(?:s|ing)?|"
-    r"opens?\s+(?:(?:her|his|their|its|the)\s+)?mouth|mouth\s+(?:falls?|drops?|hangs?|gapes?)\s+open|"
-    r"open[- ]mouthed|jaw\s+drops?)\b", re.I)
-MOUTH_ACTION_EXEMPTION = "the mouth opens only for the scripted non-speech action described in the action beats"
-NO_SPEECH_BEAT_MOUTH_ACTION_CLAUSE = (
-    "No speech in this beat: {who} forms no words, no voice, no murmur, no breath words; " + MOUTH_ACTION_EXEMPTION + ".")
-
-
-def _strings(value: Any) -> list[str]:
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, dict):
-        return [text for item in value.values() for text in _strings(item)]
-    if isinstance(value, (list, tuple)):
-        return [text for item in value for text in _strings(item)]
-    return []
-
-
-def scripted_mouth_action(translated: Any) -> bool:
-    """True when the provider-language action text scripts a non-speech mouth action (yawn, bite, gasp...)."""
-    return any(_SILENT_MOUTH_ACTION.search(text) for text in _strings(translated))
 SHORT_LINE_CLAUSE = "Deliver this short line unhurried, over at least one full second, with a natural pause before and after it."
 SHORT_LINE_MAX_CHARS = 4
-#: the same ~1 s short line in Japanese characters / Korean syllables (lang_profile rates 6.0 / 5.0 vs zh 4.2)
-SHORT_LINE_MAX_UNITS = {"ja": 6, "ko": 5}
 
 
 def _locked_dialogue_plan(plan: dict[str, Any] | None) -> bool:
     return str((plan or {}).get("camera_policy") or "").strip().upper() == LOCKED_DIALOGUE_POLICY_ID
 
 
-def _camera(plan: dict[str, Any], *, combat: bool = False) -> str:
+def _camera(plan: dict[str, Any]) -> str:
     """Legacy unit camera line (gate off).  Kept byte-identical for plans outside LOCKED_DIALOGUE_CAMERA_V1."""
     family = str(plan.get("motion_family") or "STATIC").upper()
     direction = str(plan.get("motion_direction") or "NONE").upper()
@@ -440,8 +304,7 @@ def _camera(plan: dict[str, Any], *, combat: bool = False) -> str:
         # plan moves once in one direction (E12: 20/53 units carried a built-in reversal)
         if family in {"STATIC", "LOCKED"}:
             return f"shot scale={scale}; {FIXED_CAMERA_POSITION} {TRIPOD_CLAUSE}{suffix}"
-        clause = SINGLE_DIRECTION_CLAUSE_COMBAT if combat else SINGLE_DIRECTION_CLAUSE
-        return f"shot scale={scale}; {_MOTION_MAPPING.get(family, family)}; direction={direction}; {clause}{suffix}"
+        return f"shot scale={scale}; {_MOTION_MAPPING.get(family, family)}; direction={direction}; {SINGLE_DIRECTION_CLAUSE}{suffix}"
     return f"shot scale={scale}; {_MOTION_MAPPING.get(family, family)}; direction={direction}; execute the declared move once{suffix}"
 
 # ---------------------------------------------------------------------------
@@ -451,8 +314,7 @@ def _camera(plan: dict[str, Any], *, combat: bool = False) -> str:
 # ---------------------------------------------------------------------------
 
 SHOT_SCOPE_SCHEMA = "qingshan.h3_shot_scope.v1_entity_beat_bound"
-#: CJK that must never leak into the English machine prose: Han, kana and Hangul (ja / ko literals, 2026-11-18)
-_CJK = re.compile(r"[㐀-鿿\u3041-\u3096\u30a1-\u30fa\uac00-\ud7a3]")
+_CJK = re.compile(r"[㐀-鿿]")
 _BODY_PART_WORDS = {
     "HAND": "hand", "HANDS": "hands", "PAW": "paw", "PAWS": "paws",
     "ARM": "arm", "ARMS": "arms", "LEG": "legs", "LEGS": "legs",
@@ -651,7 +513,7 @@ def _camera_english(
     return values
 
 
-def _camera_scoped(camera_plan: dict[str, Any], english: dict[str, str], *, combat: bool = False) -> str:
+def _camera_scoped(camera_plan: dict[str, Any], english: dict[str, str]) -> str:
     family = str(camera_plan.get("motion_family") or "STATIC").upper()
     direction = str(camera_plan.get("motion_direction") or "NONE").upper()
     scale = str(camera_plan.get("shot_scale") or "MEDIUM").upper()
@@ -675,7 +537,7 @@ def _camera_scoped(camera_plan: dict[str, Any], english: dict[str, str], *, comb
     else:
         parts.append(f"{_MOTION_MAPPING.get(family, family)}; direction={direction}")
         if _locked_dialogue_plan(camera_plan):
-            parts.append(SINGLE_DIRECTION_CLAUSE_COMBAT if combat else SINGLE_DIRECTION_CLAUSE)
+            parts.append(SINGLE_DIRECTION_CLAUSE)
         if english.get("follow_subject"):
             parts.append(f"the camera follows {english['follow_subject']}")
         if english.get("subject_to_keep"):
@@ -683,8 +545,7 @@ def _camera_scoped(camera_plan: dict[str, Any], english: dict[str, str], *, comb
         if start:
             parts.append(f"start framing: {start}")
         if end:
-            parts.append(f"the move lands on the end framing: {end}" if combat
-                         else f"the move lands on and holds the end framing: {end}")
+            parts.append(f"the move lands on and holds the end framing: {end}")
     return "; ".join(parts) + _optical(camera_plan) + _camera_grammar_clause(camera_plan)
 
 
@@ -730,8 +591,7 @@ def _shot_boundary(unit: dict[str, Any], index: int, previous: dict[str, Any], c
 
 
 def _camera_section(
-    unit: dict[str, Any], plan: dict[str, Any], contract: dict[str, Any], action_beats: list[dict[str, Any]], *,
-    combat: bool = False,
+    unit: dict[str, Any], plan: dict[str, Any], contract: dict[str, Any], action_beats: list[dict[str, Any]],
 ) -> tuple[str, list[dict[str, Any]]]:
     uid = str(plan["unit_id"])
     rows = _shot_rows(unit, plan, action_beats)
@@ -740,7 +600,7 @@ def _camera_section(
         failures: list[str] = []
         english = _camera_english(uid, "UNIT", camera_plan, contract.get("camera_plan") or {}, failures)
         one_take = _ONE_TAKE_CLAUSE if camera_plan.get("camera_grammar") == "CAMERA_GRAMMAR_V1" else ""
-        return _camera_scoped(camera_plan, english, combat=combat) + one_take + _strict_lock_clause(
+        return _camera_scoped(camera_plan, english) + one_take + _strict_lock_clause(
             unit, plan, [camera_plan], bool(one_take)), [{
             "shot_id": "UNIT", "fields": sorted(english), "untranslated_fields": failures,
         }]
@@ -755,7 +615,7 @@ def _camera_section(
         boundary = "opening shot" if index == 0 else _shot_boundary(unit, index - 1, rows[index - 1], row, uid)
         lines.append(
             f"SHOT {index + 1} [{float(row['start']):g}s-{float(row['end']):g}s] ({boundary}): "
-            + _camera_scoped(row["camera_plan"], english, combat=combat)
+            + _camera_scoped(row["camera_plan"], english)
         )
         receipt.append({
             "shot_id": label, "boundary": boundary, "fields": sorted(english), "untranslated_fields": missing,
@@ -771,12 +631,8 @@ def _strict_lock_clause(unit: dict[str, Any], plan: dict[str, Any], camera_plans
     unit's camera line also freezes the frame size; h3_camera_lock "standard" opts out; else ""."""
     locked = one_take and bool(camera_plans) and all(
         str((p or {}).get("motion_family") or "STATIC").upper() in {"STATIC", "LOCKED"} for p in camera_plans)
-    stamped = director_active(unit, plan)
-    applies = strict_camera_lock_applies(unit, stamped=stamped, locked_single_take=locked)
-    clause = "; " + CAMERA_LOCK_FROZEN_CLAUSE if applies and locked else ""
-    if stamped and locked:  # engine redo after an objective Q2 push-in FAIL (q2_auto_redo, owner 2026-10-29)
-        clause += "".join("; " + v[0].lower() + v[1:].rstrip(".") for v in redo_finding_sentences(unit))
-    return clause
+    applies = strict_camera_lock_applies(unit, stamped=director_active(unit, plan), locked_single_take=locked)
+    return "; " + CAMERA_LOCK_FROZEN_CLAUSE if applies and locked else ""
 
 
 _ONE_TAKE_CLAUSE = "; " + ONE_TAKE[0].lower() + ONE_TAKE[1:].rstrip(".")
@@ -892,31 +748,14 @@ def locked_camera_move_conflicts(text: str) -> list[str]:
     return findings
 
 
-DIALOGUE_LANGUAGE_TAGS = {"zh": "Chinese", "en": "English", "ja": "Japanese", "ko": "Korean"}  # = lang_profile h3_tag
+DIALOGUE_LANGUAGE_TAGS = {"zh": "Chinese", "en": "English"}
 
 
 def _dialogue_partition(raw: str, language: str = "zh") -> tuple[str, str, str]:
-    """``speaker：words``; English / Japanese / Korean dialogue may also use an ASCII colon.
-
-    A long line split into same-speaker continuation lines (build_nalu_preproduction repeats the prefix on each
-    fragment) is one utterance: the continuation labels are metadata, never spoken words, and the fragments are
-    joined (no separator in Chinese, a space in English).  Field device …1324 E04-VU-010 rendered
-    ``<d>[Chinese] …灵石，\n金公子：我搜集了…</d>`` and H3 would have read the label aloud."""
+    """``speaker：words``; English dialogue may also use an ASCII colon."""
     speaker, separator, words = raw.partition("：")
-    if not separator and language in ("en", "ja", "ko"):
+    if not separator and language == "en":
         speaker, separator, words = raw.partition(":")
-    if separator and "\n" in words:
-        label = speaker.strip()
-        fragments = []
-        for line in words.splitlines():
-            line = line.strip()
-            for sep in ("：", ":"):
-                if label and line.startswith(label + sep):
-                    line = line[len(label) + len(sep):].strip()
-                    break
-            if line:
-                fragments.append(line)
-        words = (" " if language in ("en", "ko") else "").join(fragments)  # Korean is spaced like English
     return speaker, separator, words
 
 
@@ -1000,49 +839,7 @@ def _spec_performance(specs: list[Any], source_index: Any) -> Any:
     return ((spec.get("action") or {}) if isinstance(spec, dict) else {}).get("performance")
 
 
-#: COMBAT_UNIT_DIRECTION_V1 (Roger 2026-11-06, E15 打斗像静态 PPT): a combat beat's condensed feedback must
-#: not tell the model to settle — the exchange keeps moving through the contact into the new position.
-COMBAT_CONDENSED_FEEDBACK = (
-    "the initiated action stated above lands in real time and carries straight through to the end state stated "
-    "above; contact first, then both bodies keep moving with the force, no pause, no pose"
-)
-
-
-def _combat_beat(source: dict[str, Any]) -> bool:
-    return str(source.get("action_kind") or "").strip().upper() == "COMBAT" or bool(source.get("force_origin"))
-
-
-def _ladder_beat(source: dict[str, Any]) -> bool:
-    """A beat whose move is authored as a COMBAT ladder.
-
-    NOT ``_combat_beat``: every beat carries a ``force_origin``, so that predicate is true for dialogue
-    and approach beats too (E15 VU-003/VU-030 2026-11-08 got shot lists and blew the rune limit).  The
-    ladder belongs to beats the script actually fights in, or to a beat that carries authored shots.
-    """
-    if source.get("combat_shots"):
-        return True
-    kind = source.get("source_action_kind") or source.get("action_kind")
-    return str(kind or "").strip().upper() == "COMBAT"
-
-
-def _similar(a: object, b: object, *, minimum: float = 0.88) -> bool:
-    """True when two clauses state the same thing (D-68 chains make neighbours near-identical)."""
-    from difflib import SequenceMatcher
-
-    left, right = _condense_ws(a).lower(), _condense_ws(b).lower()
-    if not left or not right:
-        return False
-    if left == right:
-        return True
-    return SequenceMatcher(None, left, right).ratio() >= minimum
-
-
-def _condense_ws(value: object) -> str:
-    """Whitespace/punctuation-insensitive key, for "are these two clauses the same sentence?"."""
-    return re.sub(r"[\s，,。.;；:：!！?？]+", "", str(value or ""))
-
-
-def _condense_feedback(value: Any, translated: dict[str, Any], *, combat: bool = False) -> str:
+def _condense_feedback(value: Any, translated: dict[str, Any]) -> str:
     """Collapse a feedback string that verbatim restates this beat's own action and exit state.
 
     The provider already renders the action and the end state earlier in the same
@@ -1059,8 +856,6 @@ def _condense_feedback(value: Any, translated: dict[str, Any], *, combat: bool =
         return text
     if action[:40] not in text or exit_state[:20] not in text:
         return text
-    if combat:
-        return COMBAT_CONDENSED_FEEDBACK
     return (
         "the initiated action stated above plays through and settles at the end state stated above; "
         "contact first, then gaze and jaw, shoulders, neck and weight settle last"
@@ -1082,16 +877,7 @@ def _condense_sound_quotes(rows: list[str], beats: list[dict[str, Any]]) -> list
     gap without weakening the match.
     """
     actions = [str(beat.get("primary_action") or "").strip() for beat in beats]
-    # A COMBAT beat's English action is split into shot moves before it ever reaches the sound rows, so the
-    # quoted text in a foley row is the *shots* joined, not primary_action (E15 VU-020 paid ~450 runes for
-    # this) — collect those too, longest first, so the widest match wins.
-    for beat in beats:
-        for shot in beat.get("combat_shots") or []:
-            move = str((shot or {}).get("move") or "").strip()
-            if len(move) >= 40:
-                actions.append(move)
     actions = [action for action in actions if len(action) >= 40]
-    actions.sort(key=len, reverse=True)
     if not actions:
         return rows
     condensed: list[str] = []
@@ -1106,33 +892,6 @@ def _condense_sound_quotes(rows: list[str], beats: list[dict[str, Any]]) -> list
     return condensed
 
 
-def _merge_shot_scoped_rows(rows: list[str]) -> list[str]:
-    """Keep one row per shot, but state the shared instruction once.
-
-    A combat unit's foley is authored per shot ("Shot E15-S12-01 only: close-range real contact sound, from
-    the cloth, footsteps and the firewood knife …"): three shots of the same unit produced three rows that
-    differ only in the shot id, ~510 runes of E15 VU-020's 10 000 budget.  Each row keeps its own scope and
-    its own place in the receipt (the coverage gate checks SOUND.FOLEY.N row by row), while the repeated body
-    is written once and referred to afterwards.
-    """
-    if len(rows) < 2:
-        return rows
-    import re as _re
-
-    # only rows that all carry their own "Shot <id> only:" scope can be merged; otherwise the merged row would
-    # lose the scope it refers to and read as a dangling "same sound"
-    if not all(_re.search(r"Shot [A-Z0-9-]+ only:", row) for row in rows):
-        return rows
-    stripped = [_re.sub(r"\s*Shot [A-Z0-9-]+ only:\s*", "", row).strip() for row in rows]
-    if not all(_similar(stripped[0], row, minimum=0.80) for row in stripped[1:]):
-        return rows
-    merged = [rows[0]]
-    for row in rows[1:]:
-        shot = _re.search(r"Shot ([A-Z0-9-]+) only:", row)
-        merged.append(f"{'Shot ' + shot.group(1) + ' only: ' if shot else ''}same sound")
-    return merged
-
-
 def _collapse_shared_unit_policy(rows: list[str]) -> list[str]:
     """Keep a byte-identical unit-wide trailing clause once instead of once per shot."""
     if len(rows) < 2:
@@ -1143,21 +902,14 @@ def _collapse_shared_unit_policy(rows: list[str]) -> list[str]:
         while n < min(len(tail), len(row)) and tail[-1 - n] == row[-1 - n]:
             n += 1
         tail = tail[len(tail) - n:]
-    # The common suffix is found character by character, so it can start mid-word ("…into the tree trun" +
-    # "k; SELECTIVE…", E15 VU-017 2026-11-09).  Snap it forward to the next word boundary so no row is left
-    # ending in half a word.
-    def _mid_word(row: str, suffix: str) -> bool:
-        head = row[: len(row) - len(suffix)]
-        return bool(head) and bool(suffix) and head[-1].isalnum() and suffix[0].isalnum()
-    while tail and any(_mid_word(row, tail) for row in rows):
-        cut = tail.find(" ")
-        tail = tail[cut + 1:] if cut >= 0 else ""
     if len(tail) < 60:
         return rows
     collapsed = [rows[0]]
     for row in rows[1:]:
         trimmed = row[: len(row) - len(tail)].rstrip(" ;,，；")
-        collapsed.append(trimmed + " (unit-wide music policy as above)" if trimmed else rows[0])
+        collapsed.append(
+            trimmed + " (unit-wide music policy as stated on the first shot row)" if trimmed else rows[0]
+        )
     return collapsed
 
 
@@ -1166,7 +918,6 @@ def _beat(
     positive_single_subject: bool = False, language: str = "zh", performance: Any = None,
     shared_clauses: set[str] | None = None, locked_dialogue_policy: bool = False,
     unit_has_dialogue: bool = False, speaker_label: str | None = None,
-    ladder_first: bool = True,
 ) -> tuple[str, dict[str, str]]:
     index = int(source["source_index"])
     prefix = f"BEAT.{index}"
@@ -1200,14 +951,7 @@ def _beat(
         f"{prefix}.INTERACTION_MODE": interaction_label,
         f"{prefix}.EXIT": translated["exit_state"],
     }
-    # A beat whose contact_point says there is no contact (本拍无接触 / "No contact in this beat") is a
-    # setup or approach beat: never label it "physical contact" (E15 VU-020 2026-11-07, Roger).
-    no_contact_beat = (str(source.get("contact_point") or "").strip().startswith(("本拍无接触", "无接触"))
-                       or str(translated.get("contact_point") or "").strip().lower().startswith("no contact"))
-    if no_contact_beat and interaction_mode == "CONTACT":
-        interaction_label = "no contact in this beat"
-        evidence[f"{prefix}.INTERACTION_MODE"] = interaction_label
-    if source.get("contact_time_seconds") is not None and not no_contact_beat:
+    if source.get("contact_time_seconds") is not None:
         contact_time = f"{float(source['contact_time_seconds']):g}s"
         line += f" Interaction mode: {interaction_label}; the interaction point is reached at {contact_time}"
         evidence[f"{prefix}.CONTACT_TIME"] = contact_time
@@ -1220,67 +964,18 @@ def _beat(
         evidence[f"{prefix}.CONTACT_POINT"] = translated["contact_point"]
     if source.get("primary_feedback"):
         primary_feedback = translated.get("primary_feedback") or translated.get("force_feedback")
-        primary_feedback = _condense_feedback(primary_feedback, translated, combat=_combat_beat(source))
-        evidence[f"{prefix}.PRIMARY_FEEDBACK"] = primary_feedback
+        primary_feedback = _condense_feedback(primary_feedback, translated)
         if shared_clauses is not None and primary_feedback in shared_clauses:
-            # identical to an earlier beat's feedback, already written out in this prompt: say nothing rather
-            # than point at "the first beat's result", which is a different result (E15 VU-002 blind review)
-            pass
-        else:
-            if shared_clauses is not None:
-                shared_clauses.add(primary_feedback)
-            line += f"; primary feedback: {primary_feedback}"
+            primary_feedback = "the shared result stated on the first beat of this unit"
+        elif shared_clauses is not None:
+            shared_clauses.add(primary_feedback)
+        line += f"; primary feedback: {primary_feedback}"
+        evidence[f"{prefix}.PRIMARY_FEEDBACK"] = primary_feedback
     translated_secondary = translated.get("secondary_feedback") or []
     for secondary_index, value in enumerate(translated_secondary, 1):
         line += f"; secondary feedback: {value}"
         evidence[f"{prefix}.SECONDARY_FEEDBACK.{secondary_index}"] = value
-    # COMBAT_MOTION_V1 (Roger 2026-11-08 seq=219): a fight beat that carries an authored action ladder
-    # is rendered as [Shot N] lines, not as the state template.  Inactive policy / no ladder keeps the
-    # legacy line byte-for-byte, so delivered episodes recompile identically.
-    ladder_text, ladder_facts = _combat_shot_lines(source, translated) if _ladder_beat(source) else (None, {})
-    if ladder_text:
-        # The shot list carries the action; the facts the coverage gate looks for (interaction mode, contact
-        # time, contact point, feedback, exit) are stated once around it so nothing is dropped, and the
-        # sentences a fight must not be written as (Start from / Force origin / End at) are gone.
-        #
-        # force_origin is NOT restated: for a fight beat it is the authored arrow-chain of the very moves the
-        # ladder lists ("手握长柄劈下→刃落矛杆一下→滚杆推开一臂"), so writing it above the list said the same
-        # move three times and cost E15 VU-020 ~900 runes.  The ladder's first shot IS the force origin; the
-        # evidence points at it.
-        if shared_clauses is not None and entry_state in shared_clauses:
-            # D-68 chains every beat onto the previous one's exit; that exit is the line above.
-            head_state = "the state this beat inherits from the line above"
-        else:
-            head_state = entry_state
-        head = (f"[{source['start_seconds']:g}s-{source['end_seconds']:g}s] "
-                f"From {head_state}; the move runs without stopping.")
-        facts: list[str] = []
-        if interaction_mode != "NONE":
-            facts.append(f"Interaction mode: {interaction_label}")
-        if source.get("contact_time_seconds") is not None and not no_contact_beat:
-            facts.append(f"the interaction point is reached at {float(source['contact_time_seconds']):g}s")
-        # contact_point and primary_feedback are often the same authored sentence ("唯一接触：…"); stating
-        # it twice costs runes and teaches the model nothing.  One statement covers both facts.
-        contact_point = str(translated.get("contact_point") or "").strip()
-        feedback = str(evidence.get(f"{prefix}.PRIMARY_FEEDBACK") or "").strip()
-        if contact_point:
-            facts.append(f"Contact point: {contact_point}")
-        if source.get("primary_feedback") and feedback and _condense_ws(feedback) != _condense_ws(contact_point):
-            facts.append(f"primary feedback: {feedback}")
-        facts.append(f"It ends at {translated['exit_state']}")
-        # The beat's ACTION is stated by the shot list itself, move by move — that is what COMBAT_MOTION_V1
-        # replaces.  Repeating the run-on sentence above the list would say it twice, blow the 10 000-rune
-        # prompt limit, and hand the model the very phrasing that made it hold the contact and slide.
-        line = f"{head} {'; '.join(f for f in facts if f)}.\n{ladder_text}"
-        evidence[f"{prefix}.ACTION"] = ladder_text
-        evidence[f"{prefix}.SHOT_LIST"] = ladder_text
-        first_shot = (ladder_facts.get("COMBAT_SHOTS") or [{}])[0]
-        evidence[f"{prefix}.FORCE_ORIGIN"] = str(first_shot.get("move") or force_origin)
-        if shared_clauses is not None:
-            shared_clauses.add(entry_state)
-            shared_clauses.add(str(translated["exit_state"]))
-    else:
-        line += f". End at {translated['exit_state']}."
+    line += f". End at {translated['exit_state']}."
     raw = str(source.get("dialogue") or "").strip()
     if raw:
         speaker, separator, words = _dialogue_partition(raw, language)
@@ -1316,7 +1011,7 @@ def _beat(
         evidence[f"{prefix}.CROSSMODAL_BINDING"] = (
             f"{subject}={image_slot}={speaker_slot}={audio_slot}"
         )
-        if locked_dialogue_policy and len(_CJK.findall(words)) <= SHORT_LINE_MAX_UNITS.get(language, SHORT_LINE_MAX_CHARS):
+        if locked_dialogue_policy and len(_CJK.findall(words)) <= SHORT_LINE_MAX_CHARS:
             # F4/F8 2026-10-30: H3 squeezed 2–4 character lines into 0.4–0.8 s; give them breathing room
             line += " " + SHORT_LINE_CLAUSE
             evidence[f"{prefix}.SHORT_LINE_DELIVERY"] = SHORT_LINE_CLAUSE
@@ -1324,50 +1019,23 @@ def _beat(
         # K138 (Roger 2026-10-30 item 1a): H3 vocalises a beat that carries no dialogue literal — babble,
         # English or homophone gibberish — unless told, beat by beat, that nobody speaks here
         who = speaker_label or "every visible person"
-        clause = (NO_SPEECH_BEAT_MOUTH_ACTION_CLAUSE if scripted_mouth_action(translated)
-                  else NO_SPEECH_BEAT_CLAUSE).format(who=who)
+        clause = NO_SPEECH_BEAT_CLAUSE.format(who=who)
         line += " " + clause
         evidence[f"{prefix}.NO_SPEECH"] = clause
-    # A ladder beat's per-shot syntax already carries the movement; repeating the unit-wide microexpression,
-    # body-sync and continuity bridge under the last shot of every beat cost E15 VU-020 ~750 runes of the
-    # 10 000 budget for no new instruction.  They are stated once, on the unit's first ladder beat.  The
-    # coverage evidence always carries the authored text: that text IS in the prompt (on that first beat),
-    # and the gate matches it against the whole prompt, not against this beat's own line.
     if source.get("microexpression_cue"):
-        micro = translated["microexpression_cue"]
-        # Identical text is stated once and referred to afterwards; different text is always written out.
-        evidence[f"{prefix}.MICROEXPRESSION"] = micro
-        if shared_clauses is not None and micro in shared_clauses:
-            pass  # already written out on an earlier beat; the gate matches over the whole prompt
-        else:
-            if shared_clauses is not None and len(micro) >= 40:
-                shared_clauses.add(micro)
-            line += f" Microexpression: {micro}."
+        line += f" Microexpression: {translated['microexpression_cue']}."
+        evidence[f"{prefix}.MICROEXPRESSION"] = translated["microexpression_cue"]
     if source.get("body_sync_cue"):
         body_sync = translated["body_sync_cue"]
-        evidence[f"{prefix}.BODY_SYNC"] = body_sync
         if shared_clauses is not None and body_sync in shared_clauses:
-            pass
-        else:
-            if shared_clauses is not None and len(body_sync) >= 40:
-                shared_clauses.add(body_sync)
-            line += f" Body synchronization: {body_sync}."
+            body_sync = "the shared body synchronization stated on the first beat of this unit"
+        elif shared_clauses is not None and len(body_sync) >= 40:
+            shared_clauses.add(body_sync)
+        line += f" Body synchronization: {body_sync}."
+        evidence[f"{prefix}.BODY_SYNC"] = body_sync
     if source.get("internal_transition_after"):
-        bridge = translated["internal_transition_after"]
-        if ladder_text:
-            # The authored bridge quotes the previous beat's final state and this beat's opening state — both
-            # of which are already on the page ("It ends at …" here, "From …" on the next line).  Restating
-            # them cost E15 VU-020 ~5 400 of its 10 000 runes and pushed three fight units over the limit.
-            bridge = ("then it continues into the next beat without resetting, starting exactly from the state "
-                      "this one ends in (D-68)")
-        evidence[f"{prefix}.INTERNAL_TRANSITION_AFTER"] = bridge
-        # The compacted ladder bridge is now one stock sentence, so writing it under every beat's last shot
-        # repeated it verbatim (E15 VU-020: 3 × 118 runes, its last ~380 over the limit).  Once is enough —
-        # the gate matches the evidence against the whole prompt.
-        if shared_clauses is None or bridge not in shared_clauses:
-            line += f" Then bridge into the next beat: {bridge}."
-            if shared_clauses is not None:
-                shared_clauses.add(bridge)
+        line += f" Then bridge into the next beat: {translated['internal_transition_after']}."
+        evidence[f"{prefix}.INTERNAL_TRANSITION_AFTER"] = translated["internal_transition_after"]
     return line, evidence
 
 
@@ -1399,88 +1067,25 @@ H3_AUTHORED_WORLD_LOCK = (
 def authored_world(unit: dict[str, Any]) -> bool:
     """True when the H3 lock must follow the writer's own world instead of the East-Asian period lock.
 
-    ``visual_culture_contract.era_lock`` decides when authored ("AUTHORED_WORLD" / "EAST_ASIAN_PERIOD"), at
-    any episode; otherwise an English-dialogue line below ACTIVE_FROM_EPISODE is an authored world and every
-    other line keeps its legacy lock (visual_culture_contract.is_authored_world).
+    ``visual_culture_contract.era_lock`` decides when authored ("AUTHORED_WORLD" / "EAST_ASIAN_PERIOD");
+    otherwise an English-dialogue line is an authored world and every Chinese line keeps the period lock.
     """
-    try:
-        from tools.visual_culture_contract import is_authored_world
-    except ImportError:  # pragma: no cover - direct-script import path
-        from visual_culture_contract import is_authored_world
-    match = re.search(r"(?:^|[^A-Z])E(\d+)", str(unit.get("episode") or unit.get("unit_id") or "").upper())
-    return is_authored_world(unit.get("visual_culture_contract"), dialogue_language=unit.get("dialogue_language"),
-                             episode_number=int(match.group(1)) if match else None)
+    vcc = unit.get("visual_culture_contract") if isinstance(unit.get("visual_culture_contract"), dict) else {}
+    mode = str(vcc.get("era_lock") or "").strip().upper()
+    if mode in {"AUTHORED_WORLD", "EAST_ASIAN_PERIOD"}:
+        return mode == "AUTHORED_WORLD"
+    return str(unit.get("dialogue_language") or "zh").strip().lower().startswith("en")
 
 
 def h3_visual_culture_block(unit: dict[str, Any]) -> str:
-    """The period / world lock line; an anime unit (render_style) gets the same lock in anime wording."""
-    block = _h3_visual_culture_block(unit)
-    return _render_style.anime_lock(block) if _render_style.is_anime(unit) else block
-
-
-def _h3_visual_culture_block(unit: dict[str, Any]) -> str:
     try:
         from tools.visual_culture_contract import ACTIVE_FROM_EPISODE
     except ImportError:  # pragma: no cover - direct-script import path
         from visual_culture_contract import ACTIVE_FROM_EPISODE
-    # the declared world wins over the episode number: an AUTHORED_WORLD contract at E54+ used to get
-    # "Look: EAST-ASIAN PERIOD VISUAL LOCK: Northern Song ..." in a stamped English prompt
-    if authored_world(unit):
-        return H3_AUTHORED_WORLD_LOCK
     match = re.search(r"(?:^|[^A-Z])E(\d+)", str(unit.get("episode") or unit.get("unit_id") or "").upper())
     if match and int(match.group(1)) >= ACTIVE_FROM_EPISODE:
         return visual_culture_prompt_block(unit.get("visual_culture_contract"))
-    return H3_NEUTRAL_PERIOD_LOCK
-
-
-def _with_burn_retry(unit: dict[str, Any], plan: dict[str, Any], text: str,
-                     receipt: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-    """S6 burned-text retry (tools/h3_burn_retry.py, line owner 2026-11-19): a unit carrying ``h3_burn_retry`` = n
-    gets the retry-indexed "picture stays clean" sentence as its last line (the boundary checks are re-run on the
-    result; a sentence that would break them or the rune limit is skipped and recorded).  Absent: unchanged."""
-    try:
-        from tools import h3_burn_retry as _br
-    except ModuleNotFoundError:  # pragma: no cover
-        import h3_burn_retry as _br  # type: ignore
-    index = _br.retry_index(unit)
-    if not index:
-        return _with_final_fix(unit, plan, text, receipt)
-    uid = str(plan["unit_id"])
-    varied = _br.apply_retry_sentence(text, index)
-    failures = [*validate_provider_prompt_boundary(varied, source_id=uid, model_family="MINIMAX_H3")["failures"],
-                *validate_h3_provider_text_boundary(varied, source_id=uid)["failures"]]
-    if len(varied) > _PROVIDER_RUNE_LIMIT:
-        failures.append("PROVIDER_RUNE_LIMIT")
-    if failures:
-        return _with_final_fix(unit, plan, text, {
-            **receipt, "h3_burn_retry": {"retry": index, "sentence": "SKIPPED", "failures": failures[:6]}})
-    return _with_final_fix(unit, plan, varied, {
-        **receipt, "h3_burn_retry": {"retry": index, "sentence": _br.retry_sentence(index)},
-        "prompt_budget": measure_prompt(varied, source_id=uid, model_family="MINIMAX_H3")})
-
-
-def _with_final_fix(unit: dict[str, Any], plan: dict[str, Any], text: str,
-                    receipt: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-    """Final fix round redo (lines/nalu/runtime/tools/final_fix_round.py, owner 2026-11-20): a unit carrying
-    ``h3_final_fix`` = {kind, sentence} gets that sentence (burned text / costume colours pinned from the identity
-    card / face lock) as its last line, after any burn-retry sentence; boundary checks re-run, a sentence that would
-    break them or the rune limit is skipped and recorded.  Absent: unchanged."""
-    fix = unit.get("h3_final_fix")
-    sentence = str(fix.get("sentence") or "") if isinstance(fix, dict) else ""
-    if not sentence:
-        return text, receipt
-    uid = str(plan["unit_id"])
-    core = text.rstrip("\n")
-    varied = text if sentence in text else core + "\n" + sentence + text[len(core):]
-    failures = [*validate_provider_prompt_boundary(varied, source_id=uid, model_family="MINIMAX_H3")["failures"],
-                *validate_h3_provider_text_boundary(varied, source_id=uid)["failures"]]
-    if len(varied) > _PROVIDER_RUNE_LIMIT:
-        failures.append("PROVIDER_RUNE_LIMIT")
-    note = {"kinds": list(fix.get("kinds") or [fix.get("kind")]), "round": fix.get("round")}
-    if failures:
-        return text, {**receipt, "h3_final_fix": {**note, "sentence": "SKIPPED", "failures": failures[:6]}}
-    return varied, {**receipt, "h3_final_fix": {**note, "sentence": sentence},
-                    "prompt_budget": measure_prompt(varied, source_id=uid, model_family="MINIMAX_H3")}
+    return H3_AUTHORED_WORLD_LOCK if authored_world(unit) else H3_NEUTRAL_PERIOD_LOCK
 
 
 def spatial_staging_by_source(plan: dict[str, Any], contract: dict[str, Any]) -> dict[int, dict[str, Any]]:
@@ -1566,7 +1171,8 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
         # E12 2026-10-30: a pixel-crop identity transport is a face crop of a costumed source card;
         # locking wardrobe from it put the card's robe and crown on every clip.
         face_crop = str(ref.get("path") or "") in face_only and index != 1
-        locks = ("lock this entity's face, age, hair, body and wardrobe")
+        locks = (FACE_ONLY_LOCK.format(first="@Image1") if face_crop
+                 else "lock this entity's face, age, hair, body and wardrobe")
         # Index binding is authoritative.  Path lookup is compatibility-only:
         # different role references may legitimately share one source image.
         bound = scope_bindings.get(index) or sequence_by_path.get(str(ref.get("path") or ""), {})
@@ -1574,28 +1180,13 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
         entity = str(ref.get("provider_entity_label")
                      or director_labels.get(str(ref.get("entity_id") or "").strip())
                      or ref.get("entity_id") or "").strip()
-        if face_crop:
-            # Where the costume comes from must be an image that actually contains this character:
-            # the opening frame only when it shows him, else another non-crop reference bound to the
-            # same entity, else the written wardrobe text (never another person's costume).
-            wardrobe_from = face_crop_wardrobe_source(
-                unit, refs, index, str(ref.get("entity_id") or "").strip(), entity, face_only)
-            locks = (FACE_ONLY_LOCK.format(first=wardrobe_from) if wardrobe_from
-                     else FACE_ONLY_LOCK_TEXT_ONLY)
         role = str(ref.get("role") or "REFERENCE").strip()
         binding_role = str(bound.get("binding_role") or "")
         role_is_identity = binding_role == "IDENTITY" or (
             not binding_role
             and str(bound.get("entity_id") or ref.get("entity_id") or "").startswith("CHAR-")
         )
-        # An OPENING-COMPOSITION slot carries no identity: it is the frame the clip opens on, and
-        # its own label is written further down ("@Image1: opening composition, location, camera
-        # axis, pose and state").  CONTINUITY_DERIVED_ENTRY_STATE was missing from this set, so a
-        # motivated-cut unit (E14 wave 6, VU-004/020/023, since the predecessor fix) labelled its
-        # opening keyframe "exclusive identity of CHAR-QINMING" and lost the opening-composition
-        # clause E13 still emits.
-        if role in {"ADMITTED_NEW_EVENT_ENTRY_STATE", "PREVIOUS_UNIT_FINAL_FRAME", "IDENTITY_OR_PROP_REANCHOR",
-                    "CONTINUITY_DERIVED_ENTRY_STATE"}:
+        if role in {"ADMITTED_NEW_EVENT_ENTRY_STATE", "PREVIOUS_UNIT_FINAL_FRAME", "IDENTITY_OR_PROP_REANCHOR"}:
             entity = ""
         if entity and role == "CREATURE_REFERENCE":
             reference_lines.append(
@@ -1680,9 +1271,9 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
             from tools.h3_director_prompt_v2 import render_director_v2
         except ModuleNotFoundError:  # pragma: no cover
             from h3_director_prompt_v2 import render_director_v2
-        return _with_burn_retry(unit, plan, *render_director_v2(
+        return render_director_v2(
             unit, plan, contract, crossmodal_rows=crossmodal_rows, language=language,
-            visible_total=visible_total, background_total=background_total, unbound_total=unbound_total))
+            visible_total=visible_total, background_total=background_total, unbound_total=unbound_total)
     if positive_single_subject:
         composition = positive_single_subject_composition_clause(tight_pov_single_subject)
         population_scope = (
@@ -1719,24 +1310,13 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
         incoming = str(translated_transition.get("incoming") or "").strip()
         if not incoming:
             raise ValueError(f"H3_ENGLISH_CONTRACT_FIELD_MISSING:{uid}:transition.incoming")
-        first_entry = str((contract.get("beats") or [{}])[0].get("entry_state") or "")
-        if first_entry and _condense_ws(incoming) == _condense_ws(first_entry):
-            # The incoming state and the first beat's entry state are the same authored sentence, so the
-            # opening order restated the very next line verbatim (E15 VU-020: ~230 of its 10 000 runes).
-            description.append("Open directly from the inherited state this unit's first beat starts in, below. "
-                               "Do not reset or replay it.")
-        else:
-            description.append(f"Open directly from the inherited state: {incoming}. Do not reset or replay it.")
+        description.append(f"Open directly from the inherited state: {incoming}. Do not reset or replay it.")
         clause_evidence["TRANSITION.INCOMING"] = incoming
     action_beats = (plan.get("action_ir") or {}).get("causal_chains") or plan["beats"]
     visibility_scopes = beat_visibility_scopes(unit, plan) if scoped else []
     visible_speakers = _visible_speaker_ids(plan) if scoped else []
     director_specs = (unit.get("ordered_prompt_specs") or []) if director_active(unit, plan) else []
     shared_clauses: set[str] = set()
-    # Which beats render as an action ladder, and which of those is the first: the unit-wide microexpression /
-    # body-sync / continuity clauses are stated on that one and referred to from the rest (E15 VU-020 budget).
-    ladder_flags = [_ladder_beat(beat) for beat in action_beats]
-    first_ladder = ladder_flags.index(True) if any(ladder_flags) else -1
     for beat_number, (source, translated) in enumerate(zip(action_beats, contract["beats"]), 1):
         staging = spatial_staging.get(source["source_index"]) if spatial_staging else None
         dialogue_binding = None
@@ -1757,7 +1337,6 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
             unit_has_dialogue=any(b.get("dialogue") for b in action_beats),
             speaker_label=(next((r["provider_entity_label"] for r in crossmodal_rows), None)
                            if len(crossmodal_rows) == 1 else None),
-            ladder_first=(beat_number - 1 == first_ladder),
         )
         if scoped:
             scope_text, scope_evidence = _beat_scope_clauses(
@@ -1789,20 +1368,7 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
         outgoing = str(translated_transition.get("outgoing") or "").strip()
         if not outgoing:
             raise ValueError(f"H3_ENGLISH_CONTRACT_FIELD_MISSING:{uid}:transition.outgoing")
-        # Combat units never end on a "keep micro-motion" instruction (COMBAT_UNIT_DIRECTION_V1 CU3,
-        # Roger 2026-11-07): the handoff is the last action, the sound tail is all that lingers.
-        last_exit = ""
-        if action_beats and contract.get("beats"):
-            last_exit = str((contract["beats"][-1] or {}).get("exit_state") or "")
-        if last_exit and _condense_ws(outgoing) == _condense_ws(last_exit):
-            # The unit's last beat already ends at this exact state ("It ends at <exit>."), so the handoff
-            # restates it word for word: E15 VU-020 spent ~230 runes of its budget doing that.  The
-            # TRANSITION.OUTGOING fact is still covered — that text is on the page, one line above.
-            description.append("End by completing this handoff: the state the last beat ends in above. "
-                               "Keep the sound tail.")
-        else:
-            description.append(f"End by completing this handoff: {outgoing}. Keep the sound tail." if _combat_plan(plan)
-                               else f"End by completing this handoff: {outgoing}. Keep natural micro-motion and the sound tail.")
+        description.append(f"End by completing this handoff: {outgoing}. Keep natural micro-motion and the sound tail.")
         clause_evidence["TRANSITION.OUTGOING"] = outgoing
 
     translated_sounds = contract.get("sounds") or {}
@@ -1816,8 +1382,6 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
         if key in ("action_sound", "foley"):
             # E12 2026-10-31: foley rows quote the beat action verbatim too (~500 duplicate runes on VU-003/011)
             values = _condense_sound_quotes(values, contract.get("beats") or [])
-        if key == "foley":
-            values = _merge_shot_scoped_rows(values)
         if key == "action_sound":
             values = _collapse_shared_unit_policy(values)
         for index, value in enumerate(values, 1):
@@ -1832,16 +1396,6 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
             f"{len(translated_environment)}!={len(source_environment)}"
         )
     environment_rows = [str(value).strip() for value in translated_environment]
-    # environment_motion's last clause is "Visible micro-motion matching the on-set sound: <ambience>", which is
-    # the ambience row again, word for word (E15 VU-020: 118 runes of its 10 000 budget).  Point at it instead.
-    ambience = str(translated_sounds.get("ambience", [""])[0] if translated_sounds.get("ambience") else "").strip()
-    if ambience:
-        environment_rows = [
-            re.sub(r"[^;]*" + re.escape(ambience) + r"[^;]*",
-                    " the visible micro-motion matches the ambience stated in overall_soundscape", row)
-            if ambience in row else row
-            for row in environment_rows
-        ]
     for index, value in enumerate(environment_rows, 1):
         clause_evidence[f"ENVIRONMENT_MOTION.{index}"] = value
 
@@ -1860,18 +1414,11 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
         # identity/audio relation is resolved by canonical character id.
         clause_evidence[f"VOICE_BINDING.{index}"] = line
     if not any(beat.get("dialogue") for beat in action_beats):
-        if scripted_mouth_action(contract.get("beats")):
-            vocal_rule = (
-                f"SUBJECT_1 never speaks or forms words; {MOUTH_ACTION_EXEMPTION}."
-                if positive_single_subject
-                else f"No human speech event; nobody speaks or forms words; {MOUTH_ACTION_EXEMPTION}."
-            )
-        else:
-            vocal_rule = (
-                "SUBJECT_1 keeps a naturally closed mouth for the complete clip."
-                if positive_single_subject
-                else "No human speech event; every visible person keeps the mouth closed for the entire clip."
-            )
+        vocal_rule = (
+            "SUBJECT_1 keeps a naturally closed mouth for the complete clip."
+            if positive_single_subject
+            else "No human speech event; every visible person keeps the mouth closed for the entire clip."
+        )
     else:
         vocal_rule = (
             "SPEAKER_1 performs the literal inside the d-tag as synchronized native speech."
@@ -1881,9 +1428,9 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
 
     camera_receipt: list[dict[str, Any]] = []
     if scoped:
-        camera, camera_receipt = _camera_section(unit, plan, contract, action_beats, combat=_combat_plan(plan))
+        camera, camera_receipt = _camera_section(unit, plan, contract, action_beats)
     else:
-        camera = _camera(plan.get("camera_plan") or {}, combat=_combat_plan(plan))
+        camera = _camera(plan.get("camera_plan") or {})
     clause_evidence["CAMERA.PLAN"] = camera
     physical_rules = []
     if plan.get("interaction_topology_required"):
@@ -1933,10 +1480,6 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
         "No identity, wardrobe, prop ownership, map, weather, lighting-direction, or voice drift",
         "No freeze, loop, pose interpolation, unmotivated orbit, or discontinuous spatial jump",
     ])
-    if director_active(unit, plan):
-        # time of day held for the whole clip (field device …1324 E02 final review: P0 day/night flips inside one
-        # shot at 60.8 s / 70.7 s / 88.96 s; the scene's time= is already in the setting line).  Stamped units only.
-        negatives.append("No time-of-day change: the light level stays the same from the first frame to the last")
     if wuxia_profile.get("status") == "SELECTED":
         negatives.extend(wuxia_profile.get("negative_constraints_en") or [])
     profile_constraints = {
@@ -1953,30 +1496,19 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
     }
     if profile in profile_constraints:
         negatives.append(profile_constraints[profile])
-    anime = _render_style.is_anime(unit)
-    genre = _render_style.H3_GENRE if anime else "live-action short drama"
-    if anime:
-        negatives.extend(_render_style.H3_NEGATIVES)
+    genre = "live-action short drama"
     roster_variants = [""]
     insert_without_people = False
     if director_active(unit, plan) and not positive_single_subject:
         people, beings, plain_props = _director_subjects(unit, plan)
         if not people and not beings:
             insert_without_people = True  # no person to duplicate: the anti-duplicate line would invite one
-            insert_props = ' and '.join(plain_props) or 'the object described below'
-            genre = (_render_style.h3_insert_genre(insert_props) if anime else
-                     f"a single photographic insert shot of {insert_props}; no people, no hands, no body parts")
+            genre = (f"a single photographic insert shot of {' and '.join(plain_props) or 'the object described below'}; "
+                     "no people, no hands, no body parts")
         else:
             crowd = bool(background_total or unbound_total or scope.get("anonymous_role_descriptors"))
             roster_variants = [_director_roster(people, beings, crowd=crowd, compact=compact)
                                for compact in (False, True)] + [""]
-
-    if director_active(unit, plan) and skin_finish_applies(unit, plan, anime=anime,
-                                                           has_people=not insert_without_people):
-        negatives.append(SKIN_FINISH_NEGATIVE)
-    if director_active(unit, plan) and anime_finish_applies(unit, plan, anime=anime,
-                                                            has_people=not insert_without_people):
-        negatives.append(ANIME_FINISH_NEGATIVE)
 
     # CAMERA_GRAMMAR_V1 audio hygiene (lab Holmes E01 ASR: reference-sample words echoed into other units,
     # babble after a short line in a long slot, H3-baked music between shots).  Dropped before the roster.
@@ -2005,8 +1537,6 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
         "subject_definitions:", *reference_lines,
         "population_scope: " + population_scope + ".",
         *([roster] if roster else []),
-        # render_style=anime (JA-01 probe 2026-11-19): the art-style line held 2D cel-shaded anime through the clip
-        *([_render_style.H3_ART_STYLE_LINE] if anime else []),
         f"summary: [reference generation + keyframe completion] {plan['duration_seconds']:g}s vertical 9:16 {genre}; {contract['identity_prop_fact']}; {contract['space_weather_fact']}.",
         "visual_culture: " + h3_visual_culture_block(unit),
         *( ["persistent_state_lock: " + persistent_state_lock + "."] if persistent_state_lock else [] ),
@@ -2068,7 +1598,7 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
             "partial_visibility_rules": [row for rows in visibility_scopes for row in rows],
             "camera_shots": camera_receipt,
         }}
-    return _with_burn_retry(unit, plan, text, {
+    return text, {
         "schema": SCHEMA,
         "status": "PASS",
         "unit_id": uid,
@@ -2086,4 +1616,4 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
         **shot_scope_receipt,
         **({"h3_constraint_language": "zh"} if constraint_language == "zh" else {}),
         **({"h3_camera_lock": "strict"} if CAMERA_LOCK_FROZEN_CLAUSE in camera else {}),
-    })
+    }

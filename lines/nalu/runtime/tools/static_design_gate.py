@@ -12,10 +12,8 @@ Free, offline.  Reads <EP>_GENERATION_CONTRACT_v1.json and checks the authored c
   R7  (seq=10) a no-dialogue shot >= 3 s must carry body-level motion in its action text or a moving camera
       family (ARC/TRACK/CRANE/HANDHELD): micro-motion under PUSH_IN/LOCKED measured as an unmotivated
       static hold (E02-VU-010)
-  R8  (seq=10) a dialogue shot must last >= spoken_chars/cps + 0.5 s tail, rounded up to 0.5 s (E02-VU-029's last
-      syllable was cut; seq=29 5a dropped the original 1.0 s lead, nalu_prompt_rules.DLG_LEAD_S = 0).  Korean /
-      Japanese lines use the exact seq29 5a calculation (nalu_prompt_rules.dialogue_min_seconds), so R8's floor
-      is 5a's floor; a line too long for the 5 s speaking unit is split by the writer, not stretched
+  R8  (seq=10) a dialogue shot must last >= spoken_chars/cps + 1.0 s lead + 0.5 s tail (E02-VU-029's last
+      syllable was cut)
 
 CAMERA_GRAMMAR_V1 (line owner 2026-10-22; contracts declaring camera_grammar_policy=CAMERA_GRAMMAR_V1 only):
 the forced-motion rules R1-R4/R6/R7 are REPORT_ONLY ("advisories"), and English dialogue is timed in words.
@@ -87,17 +85,6 @@ def _authored_move(text: str | None) -> bool:
 R7R8_REPORT_ONLY_EPISODES = {"E01", "E02"}   # seq=10 rules; BLOCK from E03
 
 
-def _fight_design(contract: dict) -> dict:
-    try:
-        import fight_design_gate as _fdg
-    except ModuleNotFoundError:
-        try:
-            from tools import fight_design_gate as _fdg  # type: ignore
-        except ModuleNotFoundError:
-            return {"status": "UNAVAILABLE", "failures": []}
-    return _fdg.evaluate(contract)
-
-
 def _cp(shot: dict) -> dict:
     return ((shot.get("prompt_spec") or {}).get("camera_plan") or {})
 
@@ -143,7 +130,6 @@ def evaluate(contract: dict, policy: dict, *, current_policy: bool = False) -> d
     locked_dialogue = _locked_dialogue_active(contract)  # LOCKED_DIALOGUE_CAMERA_V1: same, plus R9/R10
     writer_motive = locked_dialogue and _writer_motive_required(contract)  # E13+: R11
     language = _vo.contract_language(contract) if grammar else "zh"
-    declared_language = _vo.contract_language(contract)  # ja / ko timing does not depend on CAMERA_GRAMMAR_V1
     rows, failures, advisories = [], [], []
     prev_locked = False
     axis_run, prev_key, prev_scene = 0, None, None
@@ -210,12 +196,7 @@ def evaluate(contract: dict, policy: dict, *, current_policy: bool = False) -> d
             if not dlg and secs >= 3.0 and not any(v in act for v in npr.BODY_VERBS) \
                     and fam not in npr.MOVING_CAMERA:
                 row["flags"].append("R7_NO_DIALOGUE_HOLD_WITHOUT_BODY_MOTION")
-            # Korean / Japanese lines: the calculation seq29 5a uses (npr.dialogue_min_seconds), whether or not
-            # the contract is CAMERA_GRAMMAR_V1 -- every speaker label stripped, syllables / characters at the
-            # shot's speech_units_per_second (device 0080 KO-01 E01: R8 4.0 s vs 5a <= 2.5 s on one line)
-            need = npr.dialogue_min_seconds(ps.get("dialogue"), sh.get("dialogue_delivery"),
-                                            declared_language) if dlg else None
-            if dlg and need is None:
+            if dlg:
                 dtxt = ps.get("dialogue")
                 dtxt = dtxt if isinstance(dtxt, str) else " ".join(
                     str(x.get("text") if isinstance(x, dict) else x) for x in (dtxt or []))
@@ -225,7 +206,6 @@ def evaluate(contract: dict, policy: dict, *, current_policy: bool = False) -> d
                     dtxt = dtxt.split(":", 1)[1] if ":" in dtxt[:24] else dtxt
                     cps = (sh.get("dialogue_delivery") or {}).get("english_words_per_second")
                 need = npr.min_dialogue_seconds(dtxt, cps, language)
-            if dlg:
                 if secs < need:
                     row["flags"].append(f"R8_DIALOGUE_SHOT_SHORTER_THAN_{need:g}S")
         except Exception as exc:  # noqa: BLE001 - the rule module is optional for old contracts
@@ -244,13 +224,7 @@ def evaluate(contract: dict, policy: dict, *, current_policy: bool = False) -> d
                 and str(member.get("face_visibility") or "") != "OFFSCREEN_VOICE_ONLY"
             }))
         key = (sh.get("scene_id"), cp.get("camera_side"), cp.get("shot_scale"), framed_cast)
-        # CAMERA_GRAMMAR_V1 monologue group: a same-take continuation (CONTINUOUS_ACTION, same setup) is one
-        # fixed-camera take with the previous shot, not another cut on the same axis (lab 化神 E01 2026-11-02)
-        same_take = (grammar and sh.get("scene_id") == prev_scene and key == prev_key
-                     and str(sh.get("incoming_transition_mode") or "").strip().upper() == "CONTINUOUS_ACTION")
-        if same_take:
-            pass
-        elif sh.get("scene_id") == prev_scene and key == prev_key:
+        if sh.get("scene_id") == prev_scene and key == prev_key:
             axis_run += 1
         else:
             axis_run = 1
@@ -275,15 +249,7 @@ def evaluate(contract: dict, policy: dict, *, current_policy: bool = False) -> d
         # P1.3 TODO (codex §2.5): when motion-purpose is active, R1 should count
         # locked shots WITHOUT valid motivation + body action, not all locked shots.
         (advisories if (grammar or locked_dialogue) else failures).insert(0, f"R1_LOCKED_SHARE_{share}_OVER_{policy['locked_share_max']}")
-    # FIGHT_DESIGN_V1 (Roger 2026-11-07「以后的打斗片段，生产线都能学会怎么生产」): the E14/E15 fight shapes —
-    # locked COMBAT shots, tactical lines inside the exchange, narrated fight scenes, exchanges too short to be
-    # their own unit, fighters facing the lens, uncarded weapons — BLOCK here, before any keyframe is paid.
-    fight = _fight_design(contract)
-    if fight.get("status") == "BLOCK":
-        failures.extend(f"FD_{row['code']}:{row.get('shot_id') or row.get('scene_id') or ','.join(row.get('shot_ids') or [])}"
-                        for row in fight["failures"])
-    result = {"shot_count": len(rows), "locked_count": locked_n, "locked_share": share, "rows": rows, "failures": failures,
-              "fight_design": fight}
+    result = {"shot_count": len(rows), "locked_count": locked_n, "locked_share": share, "rows": rows, "failures": failures}
     if grammar:
         result.update({"camera_grammar_policy": _cg.POLICY_ID, "advisories": advisories})
     if locked_dialogue:

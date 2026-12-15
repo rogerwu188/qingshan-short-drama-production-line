@@ -49,11 +49,6 @@ WORK = Path(_np.WORK_ROOT).expanduser().resolve()  # one definition in nalu_path
 # character sheet of one person.
 V2_IDENTITY_LINE = r"^@Image\d+ is (?:.+'s (?:face and body|look)\.|a character sheet of one person: )"
 
-
-# Keyframe 「地点：<location>｜房间：<room>」 and 「→ <global space map> → SUBSPACE」: any authored id format.
-KF_LOCATION_RE = re.compile(r"地点：([A-Za-z0-9_.-]+)｜房间：([A-Za-z0-9_.-]+)")
-KF_GSM_RE = re.compile(r"→ ([A-Za-z0-9_.-]+) → SUBSPACE")
-
 def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -130,29 +125,6 @@ def _locked_dialogue_policy_active(contract: dict) -> bool:
     return _ldc.active(contract)
 
 
-#: A whole line that is one Latin word (a name called out: "Seraphina.").
-_ONE_WORD_LINE = re.compile(r"[A-Za-z\u00C0-\u024F'\u2019-]+[.!?,\u2026]*")
-
-
-def _spoken_in(spoken: str, text: str) -> bool:
-    """Whether ``spoken`` occurs in ``text`` as a line rather than as the tail of a prose sentence.
-
-    2026-11-13 (miniPC ...1122 E03): the line "Seraphina." of another shot matched the renderer's own
-    identity prose "never draw a second Seraphina." in 15 of 28 units.  A one-word line counts only
-    where it stands alone -- not directly continuing a word of the same sentence.  Longer lines keep
-    the plain substring test.
-    """
-    if not _ONE_WORD_LINE.fullmatch(spoken):
-        return spoken in text
-    start = text.find(spoken)
-    while start != -1:
-        before = text[:start].rstrip(" \t")
-        if not before or not before[-1].isalnum():
-            return True
-        start = text.find(spoken, start + 1)
-    return False
-
-
 def foreign_dialogue(text: str, dialogue_by_shot: dict, unit_shots: list) -> list[str]:
     """A transition never exempts out-of-scope dialogue from pre-submit QA."""
     local = {spoken_part(line) for sid in unit_shots
@@ -169,7 +141,7 @@ def foreign_dialogue(text: str, dialogue_by_shot: dict, unit_shots: list) -> lis
                    for line in lines
                    if spoken_part(line) not in local
                    and len(spoken_part(line)) > 4
-                   and _spoken_in(spoken_part(line), remaining)})
+                   and spoken_part(line) in remaining})
 
 
 #: Tokens that mean "an outer garment made of hide": 兽皮大衣 / 裘氅 / 兽皮短袄 / 皮袄.
@@ -213,18 +185,6 @@ def mentions_hide_coat(text: str) -> bool:
                     return True
                 start = found + len(token)
     return False
-
-
-def keyframe_contract_cast(spec) -> list[str]:
-    """Names the keyframe must show: the shot cast minus people hidden at entry and minus
-    offscreen speakers.  bind_dialogue_cast appends a speaker who is not in the visible cast as
-    OFFSCREEN_VOICE_ONLY; the keyframe renderer gives him no plate, no allowed-cast entry and no
-    wardrobe line, so the gate must not demand them (1144 E02 VU029: an empty insert with an
-    offscreen line could never register)."""
-    names = [c["character"] for c in (spec.get("cast") or [])
-             if c.get("first_frame_visible", True) is not False
-             and str(c.get("face_visibility") or "") != "OFFSCREEN_VOICE_ONLY"]
-    return list(dict.fromkeys(names))
 
 
 def wardrobe_expectation(spec, name, bible_row):
@@ -405,13 +365,7 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
         unit = units.get(uid) or units[row.get("parent_unit_id")]
         checks = []
         derived = (row["keyframe_prompt"].get("derivation") or {}).get("kind")
-        if derived == "MONOLOGUE_SAME_SETUP_KEYFRAME_REUSE":
-            # same speaker, same locked setup after a cutaway: the start frame is the reuse source's
-            # keyframe (exact bytes).  That prompt is checked in the source unit's own row.
-            _d = row["keyframe_prompt"]["derivation"]
-            checks.append({"id": "kf_prompt_monologue_same_setup_reuse", "status": "PASS",
-                           "detail": f"{derived}: keyframe checks not applicable here; start frame is the exact keyframe of {_d.get('reuse_source_shot_id')} ({_d.get('reuse_source_unit_id')}), checked in that unit's row"})
-        elif derived:
+        if derived:
             checks.append({"id": "kf_prompt_continuity_derived_from_previous_unit", "status": "PASS",
                            "detail": f"{derived}: keyframe checks not applicable; start frame is materialised from {row['keyframe_prompt']['derivation'].get('previous_unit_id')} real tail"})
         def chk(cid, ok, detail=""):
@@ -422,7 +376,9 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
         chk("kf_entry_state_verbatim", shot["entry_state"] in kf_text, shot["entry_state"])
         # Keep the authored display alias used by the rendered prompt; the
         # wardrobe bible above resolves 白鲤/白鲤郡主 explicitly.
-        cast_names = keyframe_contract_cast(shot["prompt_spec"])
+        cast_names = [c["character"] for c in shot["prompt_spec"]["cast"]
+                      if c.get("first_frame_visible", True) is not False]
+        cast_names = list(dict.fromkeys(cast_names))
         allowed = re.search(r"本帧允许入画的人物[^\n：]*：([^\n；]*)", kf_text)   # 「；另有本帧可见的生物…」不是人物名单
         allowed_names = [x.lstrip("、，, ") for x in re.findall(r"([^（）]+)（[^）]+）", allowed.group(1))] if allowed else []
         chk("kf_visible_cast_equals_contract", sorted(allowed_names) == sorted(cast_names), f"{allowed_names} vs {cast_names}")
@@ -445,9 +401,6 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
                 hide_in_line = mentions_hide_coat(line)
                 chk(f"kf_wardrobe_hide_coat_consistent:{name}", hide_expected == hide_in_line, f"expected={hide_expected} line={hide_in_line}")
         sc = scenes[shot["scene_id"]]
-        # a cross-cut shot (contract.shot_scene_overrides) expects its own space, not the scene row's
-        sc = {**sc, **{k: v for k, v in ((contract.get("shot_scene_overrides") or {}).get(shot["shot_id"]) or {}).items()
-                       if k in {"location_id", "weather", "lighting"} and v}}
         chk("kf_time_id", f"时间：{sc['time_id']}" in kf_text, sc["time_id"])
         scene_expected = sc
         projection_ref = row['keyframe_prompt'].get('scene_state_projection_ref')
@@ -472,10 +425,8 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
         if scope_removals:
             chk("kf_lighting_participants_scoped_to_cast", True,
                 ",".join(sorted({r["name"] for r in scope_removals})))
-        # Any authored id format (JA-01 E01 on 1485, 2026-11-19: ROYAL_HALL / ROYAL_HALL_1 have no LOC-/ROOM-
-        # prefix and contain "_"): the old prefix-only patterns failed every keyframe of such a series.
-        loc = KF_LOCATION_RE.search(kf_text)
-        gm = KF_GSM_RE.search(kf_text)
+        loc = re.search(r"地点：(LOC-[A-Z0-9-]+)｜房间：(ROOM-[A-Z0-9-]+)", kf_text)
+        gm = re.search(r"→ (GSM-[A-Z0-9-]+) → SUBSPACE", kf_text)
         chk("kf_location_matches_scene", bool(loc) and loc.group(1) == sc["location_id"], loc.group(1) if loc else "")
         chk("kf_room_exists_in_gsm", bool(loc and gm and loc.group(2) in kf_text), f"{gm.group(1) if gm else ''}/{loc.group(2) if loc else ''}")
         chk("kf_no_completion_state_leak", shot["completion_state"] not in section(kf_text, "entry_state") , shot["completion_state"][:30])
@@ -516,17 +467,8 @@ def digest(ep: str, out: Path, **input_paths) -> dict:
         for sid in unit_shots:
             vp_cast.update(c["character"] for c in shots[sid]["prompt_spec"]["cast"])
         if vp_is_h3:
-            # Japanese / Korean literals (2026-11-18) are dialogue too; kana / Hangul outside them are leaks
-            outside = re.sub(r"<d>\[(?:Chinese|Japanese|Korean)\].*?</d>", "", vp_text, flags=re.S)
-            # the provider-expert Chinese constraint sentences are allowed outside dialogue (same whitelist the
-            # provider boundary validator uses; lab 武松 E01 with h3_constraint_language=zh)
-            try:
-                from tools.h3_provider_english_contract import H3_CONSTRAINT_ZH as _zh_ok
-            except ModuleNotFoundError:  # flat sys.path deployments
-                from h3_provider_english_contract import H3_CONSTRAINT_ZH as _zh_ok  # type: ignore
-            for _phrase in sorted(_zh_ok.values(), key=len, reverse=True):
-                outside = outside.replace(_phrase, "")
-            cjk = re.findall(r"[\u3400-\u9fff\u3041-\u3096\u30a1-\u30fa\uac00-\ud7a3]", outside)
+            outside = re.sub(r"<d>\[Chinese\].*?</d>", "", vp_text, flags=re.S)
+            cjk = re.findall(r"[\u3400-\u9fff]", outside)
             chk("vp_h3_no_cjk_outside_dialogue", not cjk, "".join(cjk[:10]))
             chk("vp_h3_identity_references", "@Image1" in vp_text, "")
             identity_lines = V2_IDENTITY_LINE if vp_is_v2 else r"^@Image\d+: exclusive identity of "

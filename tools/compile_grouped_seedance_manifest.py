@@ -152,8 +152,7 @@ NATIVE_VIDEO_MODEL_RESOLUTIONS = {
     # (480p is intentionally not a production target).  Higher delivery
     # rasters must be produced by the release upscaler, never mislabeled here.
     "seedance-2.0-pro": {"720p"},
-    # H3: 480p or 768p, fixed per episode by lines/nalu/runtime/tools/nalu_video_model.py (owner 2026-11-12)
-    "MiniMax-H3": {"480p", "768p"},
+    "MiniMax-H3": {"768p"},
 }
 
 
@@ -889,73 +888,14 @@ def materialize_role_metadata(spec: dict[str, Any], shot_id: str) -> dict[str, A
         role.setdefault("schema", "qingshan.role_semantic_disambiguation.v1")
         role.setdefault("shot_id", shot_id)
         role.setdefault("forbidden_role_swaps", True)
-        # Map an explicit writer declaration; never infer this from a missing listener.
-        primary = str((result.get("action") or {}).get("primary_action") or "")
-        if (not role.get("dialogue_mode") and role.get("dialogue_speaker")
-                and not role.get("dialogue_listener") and not role.get("dialogue_listener_id")
-                and "声音只给自己听" in primary):
-            role["dialogue_mode"] = "SELF_DIRECTED_SPEECH"
-            role["dialogue_mode_source"] = {
-                "field": "action.primary_action", "explicit_clause": "声音只给自己听",
-                "shot_id": shot_id,
-            }
     return result
-
-def _evaluate_combat_fights(units: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Scene-level COMBAT_EXCHANGE_V1 accounting over the compiled units.
-
-    A fight is a scene: units within it are shots of the same bout. Only units that carry combat
-    beats are compiled into plans (a compile failure here is a real failure and must surface), and
-    a scene with a single exchange unit is still judged — that is the shape Roger rejected.
-    """
-    try:
-        from tools.video_execution_plan_compiler import compile_video_execution_plan
-        from tools.combat_exchange_gate import evaluate_fight, policy_active, load_policy
-    except ModuleNotFoundError:  # pragma: no cover - flat sys.path deployments
-        from video_execution_plan_compiler import compile_video_execution_plan
-        from combat_exchange_gate import evaluate_fight, policy_active, load_policy
-    policy = load_policy()
-    by_scene: dict[str, list[dict[str, Any]]] = {}
-    for unit in units:
-        beats = [spec for spec in unit.get("ordered_prompt_specs") or []
-                 if str((spec.get("action") or {}).get("action_kind") or "").upper() == "COMBAT"]
-        if not beats:
-            continue
-        if not policy_active(unit.get("episode") or unit.get("unit_id"),
-                             unit.get("combat_exchange_policy"), policy):
-            continue
-        by_scene.setdefault(str(unit.get("scene_id") or unit.get("unit_id")), []).append(unit)
-    reports = []
-    # A declared fight_id is ONE bout wherever its rounds are cut (E15 2026-11-07: the 傅恩涛 bout runs
-    # R1 in S11, R2-R3 in S12 and R4-R5 in S14; judged per scene, every slice had < 3 exchanges and the
-    # gate failed a fight that has five).  Declared bouts are judged across scenes; units that declare
-    # no fight_id are still judged together under their scene.
-    declared_plans: dict[str, list[dict[str, Any]]] = {}
-    for scene_id, scene_units in by_scene.items():
-        plans = [compile_video_execution_plan({**unit, "scene_id": unit.get("scene_id") or scene_id})
-                 for unit in scene_units]
-        undeclared = []
-        for plan in plans:
-            fight_ids = sorted({str(beat.get("fight_id") or "").strip()
-                                for beat in plan.get("beats") or [] if beat.get("fight_id")})
-            if fight_ids:
-                for fight_id in fight_ids:
-                    declared_plans.setdefault(fight_id, []).append(plan)
-            else:
-                undeclared.append(plan)
-        if undeclared:
-            reports.append(evaluate_fight(undeclared, policy=policy, fight_key=scene_id))
-    for fight_id, subset in declared_plans.items():
-        reports.append(evaluate_fight(subset, policy=policy, fight_key=fight_id))
-    return reports
 
 
 def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editorial: dict[str, Any],
                      *, planning_only: bool = False, visual_culture_contract: dict[str, Any] | None = None,
                      character_entities: list[dict[str, Any]] | None = None,
                      non_character_entities: list[dict[str, Any]] | None = None,
-                     dialogue_language: str = "zh",
-                     fight_scope: tuple[dict[str, Any], dict[str, Any]] | None = None) -> dict[str, Any]:
+                     dialogue_language: str = "zh") -> dict[str, Any]:
     """``planning_only`` (nalu engine patch e13, 2026-09-12): compile the structured unit
     contracts BEFORE any keyframe exists, for the whole-batch prompt QA that
     tools/episode_prompt_batch_gate.py demands ahead of the first paid image POST
@@ -1116,18 +1056,6 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
                 opening_contract = deepcopy(opening_contract)
                 opening_contract["previous_unit_id"] = None
                 opening_contract["normalization"] = "V4_NEW_EVENT_PREDECESSOR_PROVENANCE_NOT_PROVIDER_SOURCE"
-        # A policy declared on an authored prompt spec is a declaration for the unit that carries
-        # it. The combat-exchange gate and the fight accounting both read the policy off the unit,
-        # so a declaration that stops at the spec reaches neither (K168).
-        exchange_policy = next((str(spec.get("combat_exchange_policy") or "").strip()
-                                for spec in prompt_specs
-                                if str(spec.get("combat_exchange_policy") or "").strip()), "")
-        # Same rule for the wuxia profile signals (tools/wuxia_combat_profile_selector reads them off
-        # the unit): a writer who declares weapon_type=UNKNOWN on a unit's prompt spec is opting that
-        # unit out of the inferred PRIMARY_ACTION profile (E15 VU-017: a thrown spear and a dodge got
-        # a "spear thrust parried by a short blade" cue that nothing in the unit performs).
-        wuxia_signals = next((spec.get("wuxia_combat_profile_signals") for spec in prompt_specs
-                              if isinstance(spec.get("wuxia_combat_profile_signals"), dict)), None)
         compiled_unit = {
             "unit_id": unit_id,
             "scene_id": unit["scene_id"],
@@ -1161,8 +1089,6 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
             "camera_plan": {} if per_shot_camera else camera_plan,
             **({'camera_scope_policy': 'PER_SHOT_EXPLICIT', 'camera_time_coordinate': 'EPISODE'}
                if per_shot_camera else {}),
-            **({"combat_exchange_policy": exchange_policy} if exchange_policy else {}),
-            **({"wuxia_combat_profile_signals": wuxia_signals} if wuxia_signals else {}),
             "transition_contract": transition_contract,
             "internal_transition_contracts": unit.get("internal_transition_contracts") or [],
             # Keep the authoritative continuity ledgers in the compiled unit.
@@ -1171,7 +1097,6 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
             "persistent_state_contract": unit.get("persistent_state_contract"),
             "shot_state_contracts": unit.get("shot_state_contracts") or [],
             "event_boundary_decision": event_decision,
-            **({"scene_first_unit": anchor["scene_first_unit"]} if "scene_first_unit" in anchor else {}),
             "opening_anchor_contract": opening_contract,
             "start_frame_semantic_contract": semantic_contract,
             "combat_choreography_contract": unit.get("combat_choreography_contract"),
@@ -1285,11 +1210,8 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
             adjusted = False
             # English dialogue: the same +20% / dense-beat allowances on words per second
             # (2.7 wps default -> 3.3 -> 4.0); Chinese keeps 5.8 / 7.2 cps exactly as before.
-            # Japanese characters / Korean syllables: the same 1.38x / 1.71x of the lang_profile rate (6.0 / 5.0).
             rate_key, fit_rate, dense_rate = (
                 ("english_words_per_second", 3.3, 4.0) if dialogue_language == "en"
-                else ("speech_units_per_second", 8.3, 10.3) if dialogue_language == "ja"
-                else ("speech_units_per_second", 6.9, 8.6) if dialogue_language == "ko"
                 else ("chinese_characters_per_second", 5.8, 7.2))
             for spec in compiled_unit.get("ordered_prompt_specs") or []:
                 delivery = spec.get("dialogue_delivery") or {}
@@ -1324,28 +1246,6 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
             raise ValueError(";".join(pose_anchor_report["failures"]))
         compiled_unit["pose_transition_anchor_gate"] = pose_anchor_report
         units.append(compiled_unit)
-    # COMBAT_EXCHANGE_V1 (Roger 2026-11-05): each unit was already judged alone at plan compile;
-    # that cannot see a fight's total. Add each fight up across its units — the exchange count and
-    # either-side initiative — so a two-unit fight of one exchange each, or an episode of single
-    # blows, fails here (still before any paid POST).
-    # A rolling-wave compile holds only the units that are ready to post (E15 2026-11-07: the four re-render
-    # units carried 2 of the 傅恩涛 bout's 5 exchanges and the gate failed a fight the full plan passes).
-    # ``fight_scope`` = (full grouping plan, full anchor plan): the bout is added up over a planning-only
-    # compile of the whole episode, so a wave is judged against the fight it belongs to, never its slice.
-    _fight_units = units
-    _fight_scope_note = None
-    if fight_scope is not None and units:
-        _scope_grouping, _scope_anchors = fight_scope
-        _scope = compile_manifest(_scope_grouping, _scope_anchors, editorial, planning_only=True,
-                                  visual_culture_contract=visual_culture_contract,
-                                  character_entities=character_entities, dialogue_language=dialogue_language)
-        _fight_units = list(_scope.get("units") or [])
-        _fight_scope_note = {"scope": "FULL_GROUPING_PLAN_PLANNING_COMPILE",
-                             "scope_unit_count": len(_fight_units), "compiled_unit_count": len(units)}
-    _exchange_fights = _evaluate_combat_fights(_fight_units) if _fight_units else []
-    for _fight in _exchange_fights:
-        if _fight["status"] == "FAIL":
-            raise ValueError(";".join(_fight["failures"]))
     planned_count = grouping.get("planned_video_unit_count")
     partial_ready = (
         ".partial_ready." in str(grouping.get("schema") or "")
@@ -1426,7 +1326,6 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
         "anchor_plan_sha256": None,
         "editorial_seedance_manifest_sha256": None,
         "units": units,
-        **({"combat_exchange_fight_scope": _fight_scope_note} if _fight_scope_note else {}),
     }
 
 
@@ -1451,11 +1350,6 @@ def main() -> int:
     parser.add_argument("--directing-script", type=Path)
     parser.add_argument("--generation-contract", type=Path)
     parser.add_argument("--supervisor-report", type=Path)
-    parser.add_argument("--fight-scope-grouping-plan", type=Path,
-                        help="full grouping plan the COMBAT_EXCHANGE_V1 fight accounting is judged over when "
-                             "--grouping-plan is a rolling wave (a slice of a fight is not the fight)")
-    parser.add_argument("--fight-scope-anchor-plan", type=Path,
-                        help="anchor plan matching --fight-scope-grouping-plan (planning-only compile)")
     parser.add_argument("--planning-only", action="store_true",
                         help="nalu e13: compile unit contracts and PLANNED provider prompts before keyframes exist "
                              "(compile_model_prompt preproduction_only=True); never an admission")
@@ -1469,11 +1363,8 @@ def main() -> int:
                         help="answers file of per-unit English contracts for MiniMax-H3 units "
                              "(tools/h3_english_contract_io.py); missing/stale units are written to "
                              "<file>.REQUEST.json and the compile stops with H3_ENGLISH_CONTRACT_REQUIRED")
-    parser.add_argument("--dialogue-language", choices=("zh", "en", "ja", "ko"), default="zh",
+    parser.add_argument("--dialogue-language", choices=("zh", "en"), default="zh",
                         help="episode dialogue language resolved by nalu_pipeline (default zh)")
-    parser.add_argument("--render-style", choices=("live_action", "anime"), default=None,
-                        help="series render style resolved by the line (lines/nalu/runtime/tools/render_style.py); "
-                             "anime is stamped onto every unit's visual_culture_contract.render_style")
     parser.add_argument("--planned-prompt-dir", type=Path,
                         help="with --planning-only: write <unit_id>.txt planned prompts here and a "
                              "<out>.planned_prompts.json index next to --out")
@@ -1494,17 +1385,11 @@ def main() -> int:
               "decision_owner": vc.get("decision_owner") or "WRITER_DIRECTOR",
               "source_ref": vc.get("source_ref") or "E59_GENERATION_CONTRACT_v1.json#visual_culture_contract",
               "forbidden_influences": list(dict.fromkeys(list(vc.get("forbidden_influences") or []) + ["欧洲中世纪骑士", "西式板甲", "黑金奇幻"]))}
-    if isinstance(vc, dict) and args.render_style == "anime":
-        vc = {**vc, "render_style": "anime"}  # every compiled unit carries it (H3 renders read the unit)
-    if bool(args.fight_scope_grouping_plan) != bool(args.fight_scope_anchor_plan):
-        raise SystemExit("--fight-scope-grouping-plan and --fight-scope-anchor-plan must be given together")
-    fight_scope = ((load(args.fight_scope_grouping_plan), load(args.fight_scope_anchor_plan))
-                   if args.fight_scope_grouping_plan else None)
     result = compile_manifest(load(args.grouping_plan), load(args.anchor_plan), load(args.editorial_seedance_manifest),
                               planning_only=bool(args.planning_only), visual_culture_contract=vc,
                               character_entities=character_entities,
                               non_character_entities=non_character_entities,
-                              dialogue_language=args.dialogue_language, fight_scope=fight_scope)
+                              dialogue_language=args.dialogue_language)
     # Opt-in DIRECTOR_PROMPT_V2 H3 prompt style (generation contract top-level h3_prompt_style): stamp only
     # the H3 units of a contract that declares it; every other unit stays byte-identical (no field).
     if args.generation_contract and args.generation_contract.is_file():

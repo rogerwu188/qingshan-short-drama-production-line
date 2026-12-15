@@ -72,8 +72,7 @@
         "SUCCESS_OBSERVATION",
         "USER_CORRECTION",
         "FIX_RESULT",
-        "RUN_ANOMALY",
-        "SUCCESS_EXEMPLAR"
+        "RUN_ANOMALY"
       ]
     },
     "occurred_at": {

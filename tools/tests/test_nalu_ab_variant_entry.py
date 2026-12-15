@@ -32,7 +32,6 @@ def _write(path: Path, payload) -> Path:
 
 
 class FakeCtx:
-    lost_response_wait = pipeline.Ctx.lost_response_wait
     """The attributes Ctx.paid_step / budget_check / materialize_paid_authorization read; ``run`` records."""
 
     budget_check = pipeline.Ctx.budget_check
@@ -133,7 +132,6 @@ def fixture(root: Path, ctx: FakeCtx, **overrides) -> Path:
     return _write(pre / f"{KEY}_AB.json", doc)
 
 
-@mock.patch.dict(os.environ, {"NALU_VIDEO_PROVIDER": "giggle"})
 class AbVariantEntryTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -150,9 +148,6 @@ class AbVariantEntryTests(unittest.TestCase):
         for patch in patches:
             patch.start()
             self.addCleanup(patch.stop)
-        model_patch = mock.patch.object(pipeline, "episode_video_model", return_value="MiniMax-H3")
-        model_patch.start()
-        self.addCleanup(model_patch.stop)
         self.addCleanup(self.tmp.cleanup)
 
     # ------------------------------------------------------------ arguments
@@ -352,9 +347,6 @@ class AbVariantEntryTests(unittest.TestCase):
 class S6RegisteredPromptBatchTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        model_patch = mock.patch.object(pipeline, "episode_video_model", return_value="MiniMax-H3")
-        model_patch.start()
-        self.addCleanup(model_patch.stop)
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.ctx = FakeCtx(self.root)
@@ -393,7 +385,7 @@ class S6RegisteredPromptBatchTests(unittest.TestCase):
         self.ctx.run = run
         with mock.patch.object(pipeline, "s6_action_role_evidence", return_value={"status": "PASS"}), \
              mock.patch.object(pipeline, "record_start_frames_as_submitted", return_value={}), \
-             mock.patch.object(pipeline, "s6_compile", return_value=pipeline.StageResult(pipeline.PASS)), \
+             mock.patch.object(pipeline, "stage_s2", return_value=pipeline.StageResult(pipeline.PASS)), \
              mock.patch.object(pipeline, "exempt_harvested_bound_takes", side_effect=lambda _c, rows, *_a: (rows, [])):
             return pipeline._stage_s6_body(self.ctx, ready_units=[SOURCE])
 

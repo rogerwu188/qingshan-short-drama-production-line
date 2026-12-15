@@ -16,9 +16,9 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from tools.provider_scope_projection import binding_role_for, has_known_namespace
+    from tools.provider_scope_projection import binding_role_for
 except ModuleNotFoundError:  # pragma: no cover - flat sys.path deployments
-    from provider_scope_projection import binding_role_for, has_known_namespace
+    from provider_scope_projection import binding_role_for
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,10 +42,6 @@ P0_OBJECTIVE_METHODS = {
 }
 NO_CHARACTER_IDENTITY_METHOD = "STRUCTURED_NO_VISIBLE_CHARACTER_V1"
 POSE_EXEMPT_STILL_IDENTITY_METHOD = "REVIEWER_STRUCTURED_IDENTITY_POSE_EXEMPT_D16"  # nalu e14
-#: render_style=anime (owner + boss 2026-11-19): InsightFace cannot separate anime characters, so the identity
-#: P0 evidence is the reviewer's structured anime character-consistency review (render_style.py)
-ANIME_VLM_IDENTITY_METHOD = "VLM_ANIME_CHARACTER_CONSISTENCY_V1"
-ANIME_VLM_IDENTITY_QUESTION = "anime_character_design_matches_card"
 ADVISORY_STATUSES = {"ADVISORY", "ADVISORY_NOT_A_GATE", "DIAGNOSTIC", "WARNING"}
 PASS_STATUSES = {"PASS", "PASS_EXACT_SHA", "PASS_ORIGINAL_RESOLUTION"}
 FAILURE_ATTRIBUTIONS = frozenset({
@@ -190,27 +186,6 @@ def _objective_p0_pass(
             for row in checks
         ):
             return False, "p0_no_character_structured_checks_not_pass"
-        return True, ""
-    if (
-        gate_id == "CHARACTER-IDENTITY-ADMISSION"
-        and method == ANIME_VLM_IDENTITY_METHOD
-    ):
-        # only an anime evidence row, with declared characters and the anime question itself answered PASS
-        if str(verification.get("render_style") or "").lower() != "anime":
-            return False, "p0_anime_vlm_identity_requires_render_style_anime"
-        if not list(verification.get("canonical_characters") or []):
-            return False, "p0_anime_vlm_identity_requires_declared_characters"
-        checks = verification.get("checks") or []
-        anime_rows = [row for row in checks if row.get("question_id") == ANIME_VLM_IDENTITY_QUESTION]
-        if not anime_rows:
-            return False, "p0_anime_vlm_identity_evidence_missing"
-        if any(str(row.get("reviewer_answer") or row.get("answer") or "").upper() not in {"PASS", "YES"}
-               for row in anime_rows):
-            return False, "p0_anime_vlm_identity_not_confirmed"
-        if any(str(row.get("answer") or row.get("status") or "").upper() != "PASS" for row in checks):
-            return False, "p0_anime_vlm_identity_structured_checks_not_pass"
-        if str(verification.get("decision") or "").upper() != "PASS":
-            return False, "p0_objective_decision_not_pass"
         return True, ""
     if (
         gate_id == "CHARACTER-IDENTITY-ADMISSION"
@@ -532,11 +507,7 @@ def population_scope_from_q1(
         for name in ("cast_exactly_as_declared", "props_exactly_as_declared"):
             if checks.get(name) != (item.get("answers") or {}).get(name):
                 raise ValueError("Q1_POPULATION_CHECK_CONTENT_MISMATCH:" + name)
-            # This projection proves living-entity cardinality. A prop detail
-            # failure remains in the independent action/state admission gate;
-            # it cannot erase an explicit, resolved observation here. Missing
-            # or extra creatures still fail the exact entity counts below.
-            if name == "cast_exactly_as_declared" and checks.get(name) != "PASS":
+            if checks.get(name) != "PASS":
                 failures.append("Q1_POPULATION_REVIEW_NOT_PASS:" + name)
         result.update({
             "reviewer": verification.get("reviewer"), "review_method": verification.get("review_method"),
@@ -563,13 +534,6 @@ def population_scope_from_q1(
                 living_props.add(eid)
         counts: dict[str, int] = {}
         unbound: list[str] = []
-        # Optional explicit visual classification, bound to the same review SHA.
-        # Never infer nonliving from a prop-check waiver or from missing identity.
-        nonliving = observed.get("observed_nonliving_props", [])
-        if (not isinstance(nonliving, list)
-                or any(not isinstance(v, str) or v not in observed.get("observed_visible_props", [])
-                       for v in nonliving)):
-            raise ValueError("Q1_POPULATION_NONLIVING_OBSERVATION_INVALID")
         for field, names, only_living in (
             ("observed_visible_characters", character_names, False),
             ("observed_visible_props", prop_names, True),
@@ -579,11 +543,6 @@ def population_scope_from_q1(
                 raise ValueError("Q1_POPULATION_OBSERVATION_LIST_MISSING:" + field)
             for value in values:
                 matches = names.get(str(value), set())
-                if only_living and value in nonliving:
-                    if matches & living_props or character_names.get(str(value)):
-                        failures.append("Q1_POPULATION_NONLIVING_CLASSIFICATION_CONFLICT:" + str(value))
-                    elif not matches and str(value).startswith("UNDECLARED:"):
-                        continue
                 if not only_living and str(value).startswith("UNDECLARED:"):
                     unbound.append(str(value))
                     continue
@@ -638,9 +597,6 @@ def precheck_submission_inputs(
     bound_props: set[str] = set()
     reference_semantics_failures: list[str] = []
     path_to_identity_entities: dict[str, set[str]] = {}
-    declared_entities = characters | props | {
-        str(value) for value in (task.get("identity_authority_exempt_character_ids") or []) if value
-    }
     for row in bindings:
         entity_id = str(row.get("entity_id") or "")
         role = str(row.get("role") or "").upper()
@@ -656,14 +612,6 @@ def precheck_submission_inputs(
         # nothing downstream used to notice, because only role-less ids and
         # file SHAs were ever compared.
         namespace_role = binding_role_for(entity_id, None)
-        # An id with no recognised namespace carries no claim to contradict.  Location ids are authored
-        # free-form (the scene binding's entity_id is the script's location_id), so a scene plate of
-        # ROYAL_HALL was read as an identity id and failed every S5 precheck of a new series (fleet device
-        # ...1485 JA-01 E01, 2026-11-19).  Only a declared non-identity role is trusted this way, and never
-        # for an id the unit declares as one of its characters or props.
-        if (binding_role == "NON_IDENTITY" and not has_known_namespace(entity_id)
-                and entity_id not in declared_entities):
-            namespace_role = binding_role
         if binding_role != namespace_role:
             # The role claim and the id namespace disagree about what this
             # plate is.  An explicit role that contradicts the namespace is the
@@ -684,14 +632,6 @@ def precheck_submission_inputs(
             reference_semantics_failures.append(
                 "REFERENCE_IDENTITY_PLATE_SHARED_BY:" + ",".join(sorted(entities))
             )
-    # Provider reference exclusion (tools/provider_reference_exclusions.py): a prop plate the provider
-    # refuses may be declared transmitted=false with a reason; its binding still names the prop, so it is
-    # bound by declaration, not missing.  Identity plates can never be excluded.
-    for row in task.get("reference_bindings") or []:
-        if (isinstance(row, dict) and row.get("transmitted") is False
-                and str(row.get("transport_excluded_reason") or "").strip()
-                and (str(row.get("role") or "").upper() in PROP_ROLES or str(row.get("entity_id") or "").startswith("PROP-"))):
-            bound_props.add(str(row.get("entity_id") or ""))
     missing_characters = sorted(characters - bound_characters)
     missing_props = sorted(props - bound_props)
     catalog = asset_catalog or task.get("anchor_asset_catalog") or {}
@@ -784,18 +724,7 @@ def precheck_submission_inputs(
                     )
     elif semantic_policy:
         entity_rows: dict[str, list[dict[str, Any]]] = {}
-        # A prop plate withheld from the provider (transmitted=false, declared reason) is not in
-        # reference_image_sequence, so `bindings` does not carry it; its retained binding is still the
-        # prop's authority and holds the evidence (device ...0736 E09 S5, 2026-11-13: the anchor check
-        # above accepted the excluded mask, this loop then reported its evidence missing).
-        excluded_prop_rows = [
-            row for row in task.get("reference_bindings") or []
-            if isinstance(row, dict) and row.get("transmitted") is False
-            and str(row.get("transport_excluded_reason") or "").strip()
-            and (str(row.get("role") or "").upper() in PROP_ROLES
-                 or str(row.get("entity_id") or "").startswith("PROP-"))
-        ]
-        for row in [*bindings, *excluded_prop_rows]:
+        for row in bindings:
             entity_id = str(row.get("entity_id") or "")
             if entity_id in characters or entity_id in props:
                 entity_rows.setdefault(entity_id, []).append(row)

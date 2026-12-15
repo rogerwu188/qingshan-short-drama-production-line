@@ -75,11 +75,8 @@ try:
     )
     from action_video_prompt_compiler import validate_action_contract
     from shot_media_admission_gate import compute_input_template_id, precheck_submission_inputs
-    from video_live_binding import (attributed_task_ids, live_bindings, release_zero_cost_terminal, retire_stale_bindings,
-                                    zero_cost_retryable)
+    from video_live_binding import attributed_task_ids, live_bindings
     from h3_provider_english_contract import is_director_v2_text
-    import hopsapi_video_client as hopsapi
-    import h3_fleet_queue
 except ModuleNotFoundError:
     from tools.giggle_api_client import _image_list, _registered_asset, _request, paid_video_submission_context
     from tools.giggle_credit_statements import fetch_pay_statements, reconcile_rows
@@ -110,11 +107,8 @@ except ModuleNotFoundError:
     )
     from tools.action_video_prompt_compiler import validate_action_contract
     from tools.shot_media_admission_gate import compute_input_template_id, precheck_submission_inputs
-    from tools.video_live_binding import (attributed_task_ids, live_bindings, release_zero_cost_terminal, retire_stale_bindings,
-                                          zero_cost_retryable)
+    from tools.video_live_binding import attributed_task_ids, live_bindings
     from tools.h3_provider_english_contract import is_director_v2_text
-    from tools import hopsapi_video_client as hopsapi
-    from tools import h3_fleet_queue
 
 # Shot-scope upgrade (configs/PROMPT_SHOT_SCOPE_POLICY_V1.json): submit-boundary conflict gate
 # and loaded-module audit.  Inactive episodes/models never call either, so their request,
@@ -314,8 +308,6 @@ def require_episode_video_model(manifest: dict[str, Any], manifest_path: Path) -
         checked[episode] = _vm.check_task_models(
             episode, tasks=rows, format_contract=manifest.get("format_contract"),
             allowed_video_models=manifest.get("allowed_video_models"), manifest_path=manifest_path)
-        # owner 2026-11-12: the H3 resolution is fixed per episode too (480p new, 768p already started)
-        _vm.check_task_resolutions(episode, tasks=rows, manifest_path=manifest_path)
     return checked or None
 
 
@@ -618,15 +610,6 @@ def provider_prompt_unit(task: dict[str, Any]) -> dict[str, Any]:
     # declared camera lock (h3_camera_lock "strict" | "standard"; absent = renderer default)
     if task.get("h3_camera_lock") or machine.get("h3_camera_lock"):
         prompt_unit["h3_camera_lock"] = task.get("h3_camera_lock") or machine.get("h3_camera_lock")
-    # CAMERA_GRAMMAR_V1 engine redo after an objective Q2 FAIL (q2_auto_redo): the measured problem, e.g. ["push_in"]
-    if task.get("h3_redo_findings") or machine.get("h3_redo_findings"):
-        prompt_unit["h3_redo_findings"] = list(task.get("h3_redo_findings") or machine.get("h3_redo_findings"))
-    # S6 burned-text retry n (h3_burn_retry.py, owner 2026-11-19): absent on every other task
-    if task.get("h3_burn_retry") or machine.get("h3_burn_retry"):
-        prompt_unit["h3_burn_retry"] = int(task.get("h3_burn_retry") or machine.get("h3_burn_retry"))
-    # final fix round redo (final_fix_round.py, owner 2026-11-20): {kind(s), sentence}; absent on every other task
-    if isinstance(task.get("h3_final_fix") or machine.get("h3_final_fix"), dict):
-        prompt_unit["h3_final_fix"] = dict(task.get("h3_final_fix") or machine.get("h3_final_fix"))
     prompt_unit["duration_seconds"] = task.get("duration_seconds")
     prompt_unit["resolution"] = task.get("resolution")
     prompt_unit["aspect_ratio"] = task.get("aspect_ratio")
@@ -702,21 +685,6 @@ def provider_prompt_unit(task: dict[str, Any]) -> dict[str, Any]:
     task["camera_plan"] = camera_plan
 
 
-def _wuxia_profile_signal_lift(specs: list[dict[str, Any]]) -> dict[str, Any]:
-    """Unit-level ``wuxia_combat_profile_signals`` for the paid-boundary projection.
-
-    tools/wuxia_combat_profile_selector reads the signals off the UNIT; the grouped compile lifts
-    them from the first prompt spec that declares them (K168 pattern), but a transaction task only
-    carries the specs.  Without this lift the final H3 render inferred a PRIMARY_ACTION profile from
-    weapon words that the writer had explicitly opted out of (E15 VU-017: a thrown spear and a dodge
-    rendered with a "spear thrust" cue), while the reviewed planning prompt carried none."""
-    for spec in specs or []:
-        signals = spec.get("wuxia_combat_profile_signals") if isinstance(spec, dict) else None
-        if isinstance(signals, dict) and signals:
-            return {"wuxia_combat_profile_signals": copy.deepcopy(signals)}
-    return {}
-
-
 def grouped_sequence_unit(task: dict[str, Any]) -> dict[str, Any]:
     machine = task.get("machine_contract") or {}
     for field in ("camera_scope_policy", "camera_time_coordinate", "timeline_policy"):
@@ -785,7 +753,6 @@ def grouped_sequence_unit(task: dict[str, Any]) -> dict[str, Any]:
         "timeline_policy": machine.get("timeline_policy")
         if "timeline_policy" in machine else task.get("timeline_policy"),
         "ordered_prompt_specs": machine.get("ordered_prompt_specs") or task.get("ordered_prompt_specs") or [],
-        **_wuxia_profile_signal_lift(machine.get("ordered_prompt_specs") or task.get("ordered_prompt_specs") or []),
         "editorial_shot_ids": machine.get("editorial_shot_ids") or task.get("editorial_shot_ids") or [],
         "internal_transition_contracts": machine.get("internal_transition_contracts")
         or task.get("internal_transition_contracts")
@@ -1075,21 +1042,13 @@ def validate_task(task: dict[str, Any]) -> None:
         if english_machine_rescue:
             if not task.get("provider_entity_token_map"):
                 raise ValueError(f"{task['task_key']} English rescue lacks provider entity token map")
-            outside_dialogue = re.sub(r"<d>\[(?:Chinese|Japanese|Korean)\].*?</d>", "", prompt_text, flags=re.DOTALL)
-            if re.search(r"[\u3400-\u9fff\u3041-\u3096\u30a1-\u30fa\uac00-\ud7a3]", outside_dialogue):
+            outside_dialogue = re.sub(r"<d>\[Chinese\].*?</d>", "", prompt_text, flags=re.DOTALL)
+            if re.search(r"[\u3400-\u9fff]", outside_dialogue):
                 raise ValueError(f"{task['task_key']} English rescue exposes CJK outside dialogue")
         if str(task.get("model") or "").lower() in {"minimax-h3", "h3"}:
             expected_transport = [str(row.get("voice_reference_url") or "") for row in bindings]
             if expected_transport != list(task.get("reference_audio_urls") or []):
                 raise ValueError(f"{task['task_key']} H3 speaker voice URL transport mismatch")
-            # free advisory voice / speaker consistency check (2026-11-20: a woman on screen spoke with a man's
-            # voice): slot order, prompt @AudioN, registry owner, voice vs speaker gender, unmarked offscreen
-            # speakers.  Prints VOICE_SPEAKER_CHECK; never raises.
-            try:
-                from tools.voice_speaker_consistency import advise as _voice_speaker_advise
-            except ModuleNotFoundError:  # pragma: no cover - flat sys.path deployments
-                from voice_speaker_consistency import advise as _voice_speaker_advise  # type: ignore
-            _voice_speaker_advise(task, prompt_text)
         else:
             expected_transport = [str(row.get("voice_reference_asset_id") or "") for row in bindings]
             if expected_transport != list(task.get("reference_audio_asset_ids") or []):
@@ -1156,10 +1115,9 @@ def validate_task(task: dict[str, Any]) -> None:
             )
         minimum_duration = 4
     elif model == "MiniMax-H3":
-        # provider-native 480p / 768p only; which one is fixed per episode (nalu_video_model, owner 2026-11-12)
-        if resolution not in ("480p", "768p"):
+        if resolution != "768p":
             raise ValueError(
-                f"{task['task_key']} must use MiniMax-H3 provider-native 480p or 768p; "
+                f"{task['task_key']} must use MiniMax-H3 provider-native 768p; "
                 "1080p and 2K must not be represented as native H3 output"
             )
         if len(references) > 9:
@@ -1186,50 +1144,6 @@ def validate_task(task: dict[str, Any]) -> None:
         raise ValueError(f"{task['task_key']} dependent task lacks exact predecessor tail")
 
 
-WRITTEN_OFF_STATE = "CHARGED_WRITTEN_OFF_BY_ORDER"
-WRITTEN_OFF_ARCHIVE_SUFFIX = ".charged_written_off.1"
-
-
-def written_off_retry_open(path: Path, row: dict[str, Any]) -> bool:
-    """True when a charged, written-off attempt may be followed by its ONE new attempt.
-
-    Line owner ruling A (2026-11-11): a charge whose task id can never be recovered is written off
-    (K073, tools/write_off_charged_losses.py) and the unit is submitted once more as a new attempt
-    inside the episode cap.  The video submitter had no such path (field E04 2026-11-14): the
-    recompiled task has the same fingerprint, so the written-off row blocked the unit for good.
-
-    The written-off row is kept verbatim beside the transaction (not ``*.json``, so no store scan
-    reads it as a live row); the charge itself stays counted through the archived credit statement.
-    The archive is what limits this to one retry: it names the attempt that was written off, and a
-    row written off AGAIN (another attempt id / write-off time) is refused.  Nothing is consumed by
-    a run that stops before its intent record -- the live row is still the archived one.
-    """
-    stamp = str(row.get("written_off_at") or "")
-    if row.get("state") != WRITTEN_OFF_STATE or not stamp:
-        return False
-    identity = [row.get("attempt_id"), stamp]
-    archive = path.with_name(path.name + WRITTEN_OFF_ARCHIVE_SUFFIX)
-    if archive.is_file():
-        try:
-            kept = json.loads(archive.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return False
-        return isinstance(kept, dict) and [kept.get("attempt_id"), str(kept.get("written_off_at") or "")] == identity
-    temporary = archive.with_name(archive.name + ".part")
-    temporary.write_text(json.dumps(row, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(archive)
-    return True
-
-
-def lost_response_retry_open(path: Path, row: dict[str, Any]) -> bool:
-    """tools/hopsapi_usage.auto_retry_open: ONE new attempt per auto-reconciled lost HopsAPI create."""
-    try:
-        import hopsapi_usage  # noqa: PLC0415
-    except ImportError:  # imported as tools.<module>
-        from tools import hopsapi_usage  # noqa: PLC0415
-    return hopsapi_usage.auto_retry_open(path, row)
-
-
 def prior_bound(task: dict[str, Any], transaction_dir: Path) -> dict[str, Any] | None:
     path = transaction_path(transaction_dir, task)
     if not path.is_file():
@@ -1237,44 +1151,17 @@ def prior_bound(task: dict[str, Any], transaction_dir: Path) -> dict[str, Any] |
     row = json.loads(path.read_text(encoding="utf-8"))
     if row.get("submission_fingerprint") != task_fingerprint(task):
         raise RuntimeError(f"{task['task_key']} transaction fingerprint mismatch")
-    if zero_cost_retryable(path, row):
-        # The provider terminally failed this take at zero cost: nothing to harvest, nothing charged.
-        # Release it (the failed take stays archived beside the transaction) and let this run POST.
-        old_lease = row.get("h3_lease")
-        released = release_zero_cost_terminal(path, lock_held=True)  # submit_one holds the transaction lock
-        if released is not None:
-            row = released
-            if isinstance(old_lease, dict) and not old_lease.get("released_at"):
-                h3_fleet_queue.release(old_lease, "failed")  # its H3 fleet slot, if settlement never freed it
     if row.get("state") == "SUBMITTED_TASK_ID_BOUND" and row.get("task_id"):
         # Recover a failed secondary receipt write without another paid POST.
         if row.get("receipt") and row.get("provider_response"):
             receipt = resolve(row["receipt"])
             if not receipt.is_file():
                 atomic_json(receipt, row["provider_response"])
-        recovered = {
+        return {
             "task_key": task["task_key"], "task_id": row["task_id"], "state": "remote_running",
             "receipt": row.get("receipt"), "transaction": portable(path), "recovered_from_transaction": True,
         }
-        if row.get("provider"):
-            recovered["provider"] = row["provider"]
-        return recovered
-    # VERIFIED_ZERO_NO_REMOTE_TASK: a lost HopsAPI response the billing usage API proved created no
-    # billed task (tools/hopsapi_usage.py reconcile); a new attempt may POST.
-    if row.get("state") == WRITTEN_OFF_STATE:
-        # Charged and written off by order: one new attempt, then never again (written_off_retry_open).
-        if written_off_retry_open(path, row):
-            return None
-        raise RuntimeError(f"{task['task_key']} blocked by transaction state {WRITTEN_OFF_STATE} "
-                           "(the one new attempt after a write-off is already used)")
-    if row.get("state") in {"VERIFIED_ZERO_NO_REMOTE_TASK", "WRITTEN_OFF_UNATTRIBUTABLE_RETRYABLE"}:
-        # Settled by the lost-response reconciliation (ruling A): ONE new attempt per lost transaction; a resubmit
-        # that lost its response again is written off (counted) but never resubmitted by itself.
-        if lost_response_retry_open(path, row):
-            return None
-        raise RuntimeError(f"{task['task_key']} blocked by transaction state {row.get('state')} "
-                           "(the one automatic new attempt after a lost response is already used)")
-    if row.get("state") != "VERIFIED_ZERO_RETRYABLE":
+    if row.get("state") not in {"VERIFIED_ZERO_RETRYABLE"}:
         raise RuntimeError(f"{task['task_key']} blocked by transaction state {row.get('state')}")
     return None
 
@@ -1343,8 +1230,7 @@ def estimated_video_credits(task: dict[str, Any]) -> int:
     """Exposure a bound-but-unreconciled task presents to the episode cap (K111).
 
     Priced per the provider's own schedule, matching nalu_pipeline.video_task_credits:
-    SD2 720p 20 credits/s; MiniMax-H3 768p 14 credits/s + 6 per task (Giggle has no 480p price on
-    record, so the 768p figure stays the conservative upper bound there).  Over-estimating
+    SD2 720p 20 credits/s; MiniMax-H3 768p 14 credits/s + 6 per task.  Over-estimating
     here would stop a healthy H3 episode early; under-estimating would hide exposure.
     """
     from tools.video_pricing_policy import quote
@@ -1362,16 +1248,6 @@ def live_bound_elsewhere(task: dict[str, Any], transaction_dir: Path) -> dict[st
     it.  Only an explicit ``supersedes_submission_fingerprints`` entry re-opens a POST."""
     declared = {str(v) for v in (task.get("supersedes_submission_fingerprints") or [])}
     episode = str(task.get("episode") or Path(transaction_dir).name)
-    # Stale-binding guard (JA-01 E01 2026-11-19): a COMPLETED take of a different request (prompt / source
-    # reference shas) is archived to _stale_<stamp>/ and this task goes on to a fresh attempt; a differing
-    # take still rendering stays live below (never a second charge).  NALU_S6_STALE_BINDING_GUARD=0 opts out.
-    try:
-        retire_stale_bindings(transaction_dir, task, root=ROOT, episode=episode,
-                              exclude_fingerprints={task_fingerprint(task), *declared},
-                              log=lambda line: print(line, file=sys.stderr, flush=True))
-    except Exception as exc:  # noqa: BLE001 - the guard never blocks: fall back to reusing the live take
-        print(f"S6_STALE_BINDING_GUARD_ERROR unit={task.get('task_key')}: {type(exc).__name__}: {exc}",
-              file=sys.stderr, flush=True)
     live = live_bindings(transaction_dir, str(task["task_key"]), root=ROOT, episode=episode,
                          exclude_fingerprints={task_fingerprint(task), *declared})
     if not live:
@@ -1456,10 +1332,6 @@ def submit_one(task: dict[str, Any], receipt_dir: Path, transaction_dir: Path) -
         # Gate the exact string that is POSTed below; the PASS is bound to its SHA + reference SHAs.
         prompt_text = resolve(task["prompt_file"]).read_text(encoding="utf-8")
         scope_evidence = run_prompt_scope_gate(task, prompt_text, transaction_dir)
-    if hopsapi.task_uses_hopsapi(task):
-        # Same guards above (prior binding, live binding, whole-batch QA, prompt/reference SHAs,
-        # prompt-scope gate); only the transport differs.
-        return _submit_one_hopsapi(task, receipt_dir, transaction_dir, prompt_text, scope_evidence)
     transaction = transaction_path(transaction_dir, task)
     # Bind the fingerprint before any upload: task_fingerprint() reads reference_transport (the
     # transport mode) but never the registered ids, so it is stable across a registration retry.
@@ -1512,7 +1384,6 @@ def submit_one(task: dict[str, Any], receipt_dir: Path, transaction_dir: Path) -
         "submission_fingerprint": fingerprint, "state": "INTENT_RECORDED",
         "intent_recorded_at": utc_now(), "prompt_sha256": task["prompt_sha256"],
         "reference_sha256": task["reference_sha256"], "model": task["model"],
-        "resolution": task.get("resolution"),  # nalu_video_model reads the episode's resolution from here
         # Exposure while this task is bound but unreconciled (K111); priced by model
         # so an H3 episode is not stopped by an SD2-rate overestimate.
         "estimated_credits": estimated_video_credits(task),
@@ -1567,264 +1438,6 @@ def submit_one(task: dict[str, Any], receipt_dir: Path, transaction_dir: Path) -
         **task, "task_id": str(task_id), "state": "remote_running", "submitted_at": utc_now(),
         "receipt": portable(receipt), "transaction": portable(transaction), "recovered_from_transaction": False,
         "credit_attempts": [{"attempt": 1, "task_id": str(task_id), "success": None, "charge_status": "PENDING_REMOTE_RESULT", "actual_charged_credits": None}],
-    }
-
-
-def hopsapi_request_window_failures(task: dict[str, Any]) -> list[str]:
-    """Offline HopsAPI H3 request-window checks run for the whole batch before any upload or POST
-    (also in --precheck-only): integer 4-15 s, 480p/768p, <=9 images, <=3 audios, URL audio only."""
-    failures: list[str] = []
-    duration = task.get("duration_seconds")
-    if not isinstance(duration, (int, float)) or int(duration) != float(duration) \
-            or not hopsapi.MIN_DURATION_SECONDS <= int(duration) <= hopsapi.MAX_DURATION_SECONDS:
-        failures.append(f"HOPSAPI_H3_DURATION_OUT_OF_RANGE:{duration}")
-    if str(task.get("resolution") or "").lower() not in hopsapi.RESOLUTIONS:
-        failures.append(f"HOPSAPI_H3_RESOLUTION_UNSUPPORTED:{task.get('resolution')}")
-    if len(task.get("reference_images") or []) > hopsapi.MAX_IMAGES:
-        failures.append("HOPSAPI_OMNI_TOO_MANY_IMAGES")
-    audios = [*(task.get("exact_dialogue_audio_urls") or []), *(task.get("reference_audio_urls") or [])]
-    if len(audios) > hopsapi.MAX_AUDIOS:
-        failures.append("HOPSAPI_OMNI_TOO_MANY_AUDIOS")
-    if task.get("exact_dialogue_audio_asset_ids") or task.get("reference_audio_asset_ids"):
-        failures.append("HOPSAPI_AUDIO_ASSET_IDS_NOT_SUPPORTED")
-    return failures
-
-
-def _portrait_start_frame(data: bytes) -> tuple[bytes, dict[str, Any]]:
-    try:
-        from tools.hopsapi_image_client import portrait_9_16_bytes
-    except ModuleNotFoundError:
-        from hopsapi_image_client import portrait_9_16_bytes
-    return portrait_9_16_bytes(data)
-
-
-def _burn_retry_index(task: dict[str, Any]) -> int:
-    try:
-        from tools.h3_burn_retry import retry_index
-    except ModuleNotFoundError:
-        from h3_burn_retry import retry_index
-    return retry_index(task) or retry_index(task.get("machine_contract") or {})
-
-
-def _final_fix_round(task: dict[str, Any]) -> int:
-    """1 when the task is a final-fix-round redo (``h3_final_fix``), else 0."""
-    fix = task.get("h3_final_fix") or (task.get("machine_contract") or {}).get("h3_final_fix")
-    return 1 if isinstance(fix, dict) and fix.get("sentence") else 0
-
-
-def _final_fix_burn_retry(task: dict[str, Any]) -> int:
-    """n > 0 when the task is burned-text retry n of a final-fix redo (``h3_final_fix.burn_retry``), else 0."""
-    fix = task.get("h3_final_fix") or (task.get("machine_contract") or {}).get("h3_final_fix")
-    try:
-        return max(0, int((fix or {}).get("burn_retry") or 0)) if isinstance(fix, dict) else 0
-    except (TypeError, ValueError):
-        return 0
-
-
-def _burn_retry_perturb_strong(data: bytes, index: int, retry: int) -> tuple[bytes, dict[str, Any]]:
-    try:
-        from tools.h3_burn_retry import perturb_start_frame_strong
-    except ModuleNotFoundError:
-        from h3_burn_retry import perturb_start_frame_strong
-    return perturb_start_frame_strong(data, index, retry)
-
-
-def _burn_retry_perturb(data: bytes, index: int) -> tuple[bytes, dict[str, Any]]:
-    try:
-        from tools.h3_burn_retry import perturb_start_frame
-    except ModuleNotFoundError:
-        from h3_burn_retry import perturb_start_frame
-    return perturb_start_frame(data, index)
-
-
-def _hopsapi_reference_uploads(task: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
-    """Upload every reference image and audio for one task (free, before the intent record).
-
-    Images go through the same send-time re-encode as the Giggle base64 path
-    (giggle_api_client._compressed_reference_bytes), so ``sent_reference_sha256`` means the same thing
-    on both providers.  Audio references are public URLs on Giggle's asset host; they are fetched and
-    re-hosted with an explicit MIME type (HOPSAPI_AUDIO_TRANSPORT=passthrough sends the URL as is)."""
-    try:
-        from tools.giggle_api_client import _compressed_reference_bytes
-    except ModuleNotFoundError:
-        from giggle_api_client import _compressed_reference_bytes
-    key = re.sub(r"[^A-Za-z0-9._-]+", "-", str(task["task_key"]))
-    images: list[dict[str, Any]] = []
-    notes: list[dict[str, Any]] = []
-    semantic = (task.get("machine_contract") or {}).get("start_frame_semantic_contract") \
-        or task.get("start_frame_semantic_contract") or {}
-    for index, value in enumerate(task.get("reference_images") or [], 1):
-        data, note = _compressed_reference_bytes(resolve(value))
-        if index == 1 and isinstance(semantic, dict) and semantic.get("reference_path") == value:
-            # @Image1 is the bound START FRAME: H3 renders 9:16, and a 2:3 / wider opening frame made it re-compose
-            # (owner 2026-11-19: 16:9 letterboxed shots).  Normalised at send time like the landing crop of
-            # hopsapi_image_client.normalise_portrait_9_16; recorded in the note, so sent_reference_sha256 still
-            # means "the bytes H3 received".
-            data, aspect = _portrait_start_frame(data)
-            note = {**note, "start_frame_aspect": aspect}
-        if index == 1 and (_burn_retry_index(task) or _final_fix_round(task)):
-            # S6 burned-text retry (owner 2026-11-19): HopsAPI returns a byte-identical clip for identical request
-            # bytes, so @Image1 is re-encoded with an imperceptible retry-indexed change; recorded in the note.
-            # A final-fix redo (owner 2026-11-20) takes the next index after the burn retries.
-            perturb_index = (max(_burn_retry_index(task), 2) + _final_fix_round(task) if _final_fix_round(task)
-                             else _burn_retry_index(task))
-            fix_retry = _final_fix_burn_retry(task) if _final_fix_round(task) else 0
-            # a final-fix redo still burned (2026-11-20): retry n escalates to a 1-2 % crop/scale + new JPEG quality
-            data, perturbation = (_burn_retry_perturb_strong(data, perturb_index, fix_retry) if fix_retry
-                                  else _burn_retry_perturb(data, perturb_index))
-            note = {**note, "burn_retry_perturbation": perturbation}
-        mime = hopsapi.sniff_mime(data, str(value))
-        notes.append(note)
-        images.append(hopsapi.upload_bytes(data, file_name=f"{key}-image{index}.{hopsapi.EXT_BY_MIME[mime]}",
-                                           upload_path="images", mime=mime))
-    audios: list[dict[str, Any]] = []
-    urls = [*(task.get("exact_dialogue_audio_urls") or []), *(task.get("reference_audio_urls") or [])]
-    passthrough = os.environ.get("HOPSAPI_AUDIO_TRANSPORT", "rehost").strip().lower() == "passthrough"
-    for index, url in enumerate(urls, 1):
-        if passthrough:
-            audios.append({"url": str(url), "source_url": str(url), "transport": "PASSTHROUGH_URL"})
-            continue
-        local = resolve(url) if not str(url).startswith(("http://", "https://")) else None
-        data = local.read_bytes() if local is not None else hopsapi._download_bytes(str(url))
-        mime = hopsapi.sniff_mime(data, str(url))
-        row = hopsapi.upload_bytes(data, file_name=f"{key}-audio{index}.{hopsapi.EXT_BY_MIME[mime]}",
-                                   upload_path="audios", mime=mime)
-        audios.append({**row, "source_url": str(url), "transport": "REHOSTED_UPLOAD"})
-    return images, audios, notes
-
-
-def _submit_one_hopsapi(task: dict[str, Any], receipt_dir: Path, transaction_dir: Path,
-                        prompt_text: str | None, scope_evidence: dict[str, Any] | None) -> dict[str, Any]:
-    """MiniMax-H3 through the HopsAPI router: upload -> intent -> ONE create POST -> bind.
-
-    The transaction is the same record as the Giggle path (INTENT_RECORDED, then
-    SUBMITTED_TASK_ID_BOUND with task_id, request sha, prompt/reference shas) plus ``provider:
-    hopsapi``.  Failure classification is per attempt, because there is no statement window to
-    reconcile against: a request that never left the host or that HopsAPI explicitly refused
-    without a task id is VERIFIED_ZERO_RETRYABLE (the next run may POST again); a timeout, reset or
-    5xx after sending is RESPONSE_LOST_PENDING_LEDGER_RECONCILIATION and is never resent."""
-    transaction = transaction_path(transaction_dir, task)
-    fingerprint = task_fingerprint(task)
-    prompt = prompt_text if prompt_text is not None else resolve(task["prompt_file"]).read_text(encoding="utf-8")
-    duration = task.get("duration_seconds")
-    if not isinstance(duration, (int, float)) or int(duration) != float(duration) \
-            or not hopsapi.MIN_DURATION_SECONDS <= int(duration) <= hopsapi.MAX_DURATION_SECONDS:
-        # Pre-intent: never silently stretch a unit written for a shorter clip (probe 2026-10-29:
-        # a 3 s line in a 4 s H3 clip got ~2 s of invented speech).  Recompile the unit at >= 4 s.
-        raise ValueError(f"{task['task_key']} HOPSAPI_H3_DURATION_OUT_OF_RANGE:{duration} (integer "
-                         f"{hopsapi.MIN_DURATION_SECONDS}-{hopsapi.MAX_DURATION_SECONDS} s; not charged, "
-                         "no intent recorded)")
-    if task.get("exact_dialogue_audio_asset_ids") or task.get("reference_audio_asset_ids"):
-        raise ValueError("MiniMax-H3 requires URL audio references; asset IDs are not valid transport")
-    audio_count = len([*(task.get("exact_dialogue_audio_urls") or []), *(task.get("reference_audio_urls") or [])])
-    if audio_count > hopsapi.MAX_AUDIOS:
-        raise ValueError(f"{task['task_key']} HOPSAPI_OMNI_TOO_MANY_AUDIOS:{audio_count}>{hopsapi.MAX_AUDIOS}")
-    if len(task.get("reference_images") or []) > hopsapi.MAX_IMAGES:
-        raise ValueError(f"{task['task_key']} HOPSAPI_OMNI_TOO_MANY_IMAGES")
-    request_binding = require_reviewed_request(task, task_request_digest(
-        task, prompt_text=prompt,
-        reference_paths=[resolve(value) for value in task["reference_images"]],
-        duration=int(duration), audio=sent_audio_references(task),
-    )["request_sha256"])
-    require_no_silent_resubmission(task, transaction_dir, fingerprint)
-    # H3 fleet queue (owner 2026-11-12: 5 concurrent H3 tasks for the whole HopsAPI account).  Every check
-    # above has decided this run POSTs; wait here for a slot -- before the uploads, whose URLs expire, and
-    # before the intent, so a give-up is pre-intent and not charged.  The caller (submit_one) holds this
-    # transaction's flock; nothing below takes it again.
-    lease = h3_fleet_queue.acquire(str(task["task_key"]), str(task.get("episode") or Path(transaction_dir).name),
-                                   transaction=transaction) if hopsapi.is_h3(task.get("model")) else None
-    try:
-        return _post_hopsapi_with_lease(task, receipt_dir, transaction, fingerprint, prompt, duration,
-                                        request_binding, scope_evidence, lease)
-    finally:
-        # Not bound to a task id: the POST never happened or provably created nothing -> free the slot now.
-        # A lost create response ("keep") may have started a task: that lease runs out by itself (TTL).
-        if lease is not None and not lease.get("bound") and not lease.get("keep"):
-            h3_fleet_queue.release(lease, "submit_failed")
-
-
-def _post_hopsapi_with_lease(task: dict[str, Any], receipt_dir: Path, transaction: Path, fingerprint: str,
-                             prompt: str, duration: Any, request_binding: Any,
-                             scope_evidence: dict[str, Any] | None, lease: dict[str, Any] | None) -> dict[str, Any]:
-    images, audios, encoding_notes = _hopsapi_reference_uploads(task)
-    payload = hopsapi.build_omni_request(
-        prompt=prompt, image_urls=[row["url"] for row in images], audio_urls=[row["url"] for row in audios],
-        duration=int(duration), resolution=str(task["resolution"]),
-        aspect_ratio=str(task.get("aspect_ratio") or "9:16"), model=str(task["model"]),
-    )
-    intent = {
-        "schema": "qingshan.giggle_video_submit_transaction.v1",
-        "provider": hopsapi.PROVIDER_HOPSAPI, "provider_endpoint": "POST /router/task/create",
-        "hopsapi_key_fingerprint": hopsapi.key_fingerprint(),
-        "task_key": task["task_key"], "attempt_id": str(uuid.uuid4()),
-        "submission_fingerprint": fingerprint, "state": "INTENT_RECORDED",
-        "intent_recorded_at": utc_now(), "prompt_sha256": task["prompt_sha256"],
-        "reference_sha256": task["reference_sha256"], "model": task["model"],
-        "resolution": task.get("resolution"),  # nalu_video_model reads the episode's resolution from here
-        "estimated_credits": estimated_video_credits(task),
-        "retry_guard": "DO_NOT_RESUBMIT_UNTIL_LEDGER_RECONCILED",
-        "request_binding": request_binding,
-        "sent_reference_sha256": [row["sha256"] for row in images],
-        "sent_reference_mime_types": [row["mime_type"] for row in images],
-        "uploaded_reference_urls": [row["url"] for row in images],
-        "sent_audio_sha256": [row.get("sha256") for row in audios],
-        "uploaded_audio_urls": [row["url"] for row in audios],
-        "audio_source_urls": [row["source_url"] for row in audios],
-        "upload_expires_at": [row.get("expires_at") for row in [*images, *audios]],
-        "reference_encoding_notes": encoding_notes,
-        "provider_request_sha256": hashlib.sha256(json.dumps(
-            payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest(),
-        "provider_request_input": {k: v for k, v in payload["input"].items() if k != "prompt"},
-    }
-    if scope_evidence is not None:
-        intent["prompt_scope_conflict_gate"] = scope_evidence["gate"]
-        intent["loaded_modules"] = scope_evidence["loaded_modules"]
-    if lease is not None:
-        intent["h3_lease"] = {k: v for k, v in lease.items() if k not in ("bound", "keep")}
-    atomic_json(transaction, intent)
-    try:
-        with paid_video_submission_context():
-            response = hopsapi.create_task(payload)
-    except hopsapi.HopsapiNotCharged as exc:
-        if lease is not None:  # no task was created: the caller frees the slot (submit_failed)
-            intent["h3_lease"].update({"released_at": utc_now(), "release_reason": "submit_failed"})
-        intent.update({
-            "state": "VERIFIED_ZERO_RETRYABLE", "credit_status": "NOT_CHARGED_RETRYABLE",
-            "response_received_at": utc_now(), "error": str(exc), "provider_response": exc.response,
-            "provider_http_status": exc.http_status, "retry_guard": "RETRY_ALLOWED_NEW_ATTEMPT",
-            "reconciliation": {"rule": "HopsAPI create provably created no task (not sent, or an explicit "
-                                       "4xx / code!=200 refusal without task_id); failed tasks are never billed",
-                               "credit": 0},
-        })
-        atomic_json(transaction, intent)
-        if exc.insufficient_credits:
-            raise ProviderInsufficientCreditsError(f"provider insufficient credits: {exc}") from None
-        raise RuntimeError(f"HopsAPI create declined (not charged): {exc}") from None
-    except (Exception, SystemExit) as exc:
-        intent.update({"state": "RESPONSE_LOST_PENDING_LEDGER_RECONCILIATION", "response_lost_at": utc_now(),
-                       "error": str(exc),
-                       "operator_note": "HopsAPI has no idempotency key: check the HopsAPI console for a task "
-                                        "created at intent_recorded_at before any new POST"})
-        if lease is not None:
-            lease["keep"] = True
-            intent["h3_lease"]["kept_until_expiry"] = True
-        atomic_json(transaction, intent)
-        raise
-    task_id = str(response["task_id"])
-    if lease is not None:
-        lease["bound"] = True  # from here on the lease belongs to the task: settlement releases it
-    receipt = receipt_dir / f"{task['task_key']}_submit_receipt.json"
-    intent.update({"state": "SUBMITTED_TASK_ID_BOUND", "task_id": task_id, "receipt": portable(receipt),
-                   "provider_response": response, "response_recorded_at": utc_now()})
-    atomic_json(transaction, intent)
-    atomic_json(receipt, response)
-    h3_fleet_queue.bind(lease, task_id, transaction)
-    return {
-        **task, "task_id": task_id, "state": "remote_running", "submitted_at": utc_now(),
-        "provider": hopsapi.PROVIDER_HOPSAPI,
-        "receipt": portable(receipt), "transaction": portable(transaction), "recovered_from_transaction": False,
-        "credit_attempts": [{"attempt": 1, "task_id": task_id, "success": None,
-                             "charge_status": "PENDING_REMOTE_RESULT", "actual_charged_credits": None}],
     }
 
 
@@ -1911,13 +1524,9 @@ def classify_failures(failures: list[dict[str, Any]], known: int, matched: int, 
             failure["credit_status"] = "NOT_CHARGED_NO_INTENT_RECORDED"
             continue
         row = json.loads(path.read_text(encoding="utf-8"))
-        if row.get("task_id"):
-            # A refusal while recovering an existing task is not a new POST.
-            # Never let this run's empty billing window erase terminal refund
-            # evidence or any other already-bound transaction state.
+        if row.get("state") == "SUBMITTED_TASK_ID_BOUND" and row.get("task_id"):
             failure["task_id"] = row["task_id"]
-            failure["credit_status"] = "BOUND_TASK_STATE_PRESERVED"
-            failure["prior_transaction_state"] = row.get("state")
+            failure["credit_status"] = "BOUND_TASK_RECEIPT_RECOVERY_REQUIRED"
             continue
         # Aggregate absence is not per-attempt zero-charge evidence: ledgers can lag.
         retry_guard = "RETRY_ALLOWED_NEW_ATTEMPT" if state == "VERIFIED_ZERO_RETRYABLE" else "DO_NOT_RESUBMIT_RECOVER_TASK_ID"
@@ -2031,10 +1640,6 @@ def main() -> int:
             raise RuntimeError(
                 f"{task.get('task_key')} submission gate failed: " + ",".join(gate_failures)
             )
-        if hopsapi.task_uses_hopsapi(task):
-            window = hopsapi_request_window_failures(task)
-            if window:
-                raise RuntimeError(f"{task.get('task_key')} HopsAPI request window: " + ",".join(window))
         if task.get("semantic_video_unit"):
             grouped_camera_units.append(grouped_sequence_unit(task))
     scoped = bool(manifest.get("partial_repair_scope") or manifest.get("staged_generation_scope"))
@@ -2066,14 +1671,8 @@ def main() -> int:
         rhythm = validate_combat_sequence_rhythm(grouped_camera_units)
         if rhythm["status"] != "PASS":
             raise ValueError("Combat sequence rhythm gate failed: " + ",".join(rhythm["failures"]))
-    # Provider switch (owner 2026-10-29): MiniMax-H3 tasks go to HopsAPI unless video_provider=giggle.
-    # Each transport needs its own key, checked before any upload, intent or POST.
-    task_providers = {str(task.get("task_key")): hopsapi.provider_for_model(task.get("model")) for task in tasks}
-    if not args.precheck_only:
-        for needed in sorted(set(task_providers.values())):
-            key_env = hopsapi.required_key_env(needed)
-            if not os.environ.get(key_env, "").strip():
-                raise SystemExit(f"{key_env} is not set")
+    if not args.precheck_only and not os.environ.get("GIGGLE_API_KEY", "").strip():
+        raise SystemExit("GIGGLE_API_KEY is not set")
     out = resolve(args.out)
     receipts = out.parent / f"{out.stem}_receipts"
     transactions = ROOT / "workflow/tasks/giggle_video_submit_transactions" / str(manifest.get("episode") or "UNKNOWN")
@@ -2127,9 +1726,6 @@ def main() -> int:
                         failures.append({"task_key": task["task_key"], "state": "submit_failed_before_intent", "error": str(exc), "transaction": portable(transaction_path(transactions, task)), "pre_intent_block": portable(pre_intent_block_path(transactions, task)), "credit": 0, "credit_status": "NOT_CHARGED_NO_INTENT_RECORDED"})
                     except (Exception, SystemExit) as exc:
                         failures.append({"task_key": task["task_key"], "state": "submit_failed", "error": str(exc), "transaction": portable(transaction_path(transactions, task))})
-                    if task_providers.get(str(task["task_key"])) == hopsapi.PROVIDER_HOPSAPI and failures \
-                            and failures[-1]["task_key"] == task["task_key"]:
-                        failures[-1]["provider"] = hopsapi.PROVIDER_HOPSAPI
                     if credit_fuse_tripped:
                         break
                     # a submit slot just freed: start the next READY task now instead of waiting for
@@ -2153,54 +1749,7 @@ def main() -> int:
                 })
     credit = None
     ambiguity = "NOT_APPLICABLE"
-    hopsapi_summary = None
-    if not args.precheck_only and hopsapi.PROVIDER_HOPSAPI in set(task_providers.values()):
-        # HopsAPI tasks are billed per task (``cost`` on the settled query, recorded on the transaction
-        # by the poller and counted by the budget ledger), never through Giggle's credit statements.
-        # Their failures were classified per attempt in _submit_one_hopsapi; read that state back.
-        hop_keys = {key for key, value in task_providers.items() if value == hopsapi.PROVIDER_HOPSAPI}
-        hop_results = [row for row in results if str(row.get("task_key")) in hop_keys]
-        hop_failures = [row for row in failures if str(row.get("task_key")) in hop_keys]
-        for failure in hop_failures:
-            path = resolve(failure["transaction"])
-            if not path.is_file():
-                failure["status"] = "submit_failed_before_intent"
-                failure["credit"] = 0
-                failure["credit_status"] = "NOT_CHARGED_NO_INTENT_RECORDED"
-                continue
-            row = json.loads(path.read_text(encoding="utf-8"))
-            if row.get("state") == "SUBMITTED_TASK_ID_BOUND" and row.get("task_id"):
-                failure["task_id"] = row["task_id"]
-                failure["credit_status"] = "BOUND_TASK_RECEIPT_RECOVERY_REQUIRED"
-            elif row.get("state") in {"VERIFIED_ZERO_RETRYABLE", "VERIFIED_ZERO_NO_REMOTE_TASK", "WRITTEN_OFF_UNATTRIBUTABLE_RETRYABLE"}:
-                failure["credit"] = 0
-                failure["credit_status"] = "NOT_CHARGED_RETRYABLE"
-            else:
-                failure["credit_status"] = str(row.get("state") or "UNKNOWN")
-        hopsapi_summary = {
-            "status": "PASS_BOUNDED", "provider": hopsapi.PROVIDER_HOPSAPI,
-            "method": "HOPSAPI_PER_TASK_COST_RECORDED_AT_SETTLEMENT",
-            "newly_bound_task_ids": sorted(str(row["task_id"]) for row in hop_results
-                                           if row.get("task_id") and not row.get("recovered_from_transaction")),
-            "estimated_credits": sum(estimated_video_credits(task) for task in tasks
-                                     if str(task.get("task_key")) in {str(r.get("task_key")) for r in hop_results
-                                                                      if not r.get("recovered_from_transaction")}),
-            "charged_credits": None,
-            "note": "cost is known only at status 2; poll_giggle_submit_report.py writes provider_cost_credits "
-                    "onto each transaction and nalu_budget_ledger.py counts it; until then the estimate is exposure",
-            "failure_states": {str(f.get("task_key")): f.get("credit_status") for f in hop_failures},
-        }
-        results_for_giggle = [row for row in results if str(row.get("task_key")) not in hop_keys]
-        failures_for_giggle = [row for row in failures if str(row.get("task_key")) not in hop_keys]
-        if not results_for_giggle and not failures_for_giggle and len(hop_keys) == len(tasks):
-            credit = hopsapi_summary
-            ambiguity = ("NO_AMBIGUOUS_SUBMISSIONS" if not hop_failures else
-                         "HOPSAPI_PER_ATTEMPT_CLASSIFIED")
-    else:
-        results_for_giggle, failures_for_giggle = results, failures
-    if not args.precheck_only and credit is None:
-        all_results, failures_all = results, failures
-        results, failures = results_for_giggle, failures_for_giggle
+    if not args.precheck_only:
         newly_bound = sum(not row.get("recovered_from_transaction") for row in results)
         # A scope-gate block happens before any intent or POST, so it can never own a pay row.
         maximum = newly_bound + sum(row.get("state") != "submit_failed_before_intent" for row in failures)
@@ -2234,9 +1783,6 @@ def main() -> int:
             credit["unmapped_pay_row_count"] = matched - newly_bound
         ambiguity = classify_failures(failures, newly_bound, matched, transactions)
         atomic_json(out.parent / f"{out.stem}_credit_statement.json", credit)
-        results, failures = all_results, failures_all
-        if hopsapi_summary is not None:
-            credit = {**credit, "hopsapi": hopsapi_summary}
     report = {
         "schema": "qingshan.giggle_video_batch_submit.v2", "episode": manifest.get("episode"),
         "manifest": portable(manifest_path), "manifest_sha256": sha256(manifest_path), "recorded_at": utc_now(),
@@ -2250,8 +1796,6 @@ def main() -> int:
         "failures": sorted(failures, key=lambda row: row["task_key"]), "credit_reconciliation": credit,
         "ambiguity_resolution": ambiguity, "duplicate_submit_policy": "TASK_FINGERPRINT_DURABLE_TRANSACTION_GUARD",
     }
-    if hopsapi.PROVIDER_HOPSAPI in set(task_providers.values()):
-        report["video_providers"] = task_providers
     atomic_json(out, report)
     print(json.dumps({key: report[key] for key in ("status", "submitted", "precheck_pass", "failed")}, ensure_ascii=False))
     return 0 if report["status"] == "PASS" else 2

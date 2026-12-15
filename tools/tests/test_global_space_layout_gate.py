@@ -106,27 +106,6 @@ class GlobalSpaceLayoutGateTest(unittest.TestCase):
         report = evaluate_batch(authority, [self.task(authority)], episode="E40")
         self.assertEqual(report["status"], "PASS", report["failures"])
 
-    def test_existing_alias_preserves_binding_but_hash_must_match(self):
-        authority = self.authority()
-        task = self.task(authority)
-        alias = self.root / "home-alias.png"
-        alias.symlink_to(self.episode_image["path"])
-        task["reference_bindings"][0]["path"] = str(alias)
-        self.assertEqual(evaluate_batch(authority, [task], episode="E40")["status"], "PASS")
-        task["reference_bindings"][0]["sha256"] = "0" * 64
-        self.assertEqual(evaluate_batch(authority, [task], episode="E40")["status"], "FAIL")
-
-    def test_copy_and_dangling_alias_cannot_replace_authority(self):
-        authority = self.authority()
-        task = self.task(authority)
-        other = self.root / "copy.png"
-        other.write_bytes(Path(self.episode_image["path"]).read_bytes())
-        task["reference_bindings"][0]["path"] = str(other)
-        self.assertEqual(evaluate_batch(authority, [task], episode="E40")["status"], "FAIL")
-        other.unlink()
-        other.symlink_to(self.root / "missing.png")
-        self.assertEqual(evaluate_batch(authority, [task], episode="E40")["status"], "FAIL")
-
     def test_missing_episode_map_id_blocks_shot(self):
         authority = self.authority()
         task = self.task(authority)

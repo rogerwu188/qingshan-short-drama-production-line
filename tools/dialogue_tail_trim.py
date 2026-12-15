@@ -21,9 +21,6 @@ RMS dBFS frames of ``ENERGY_HOP`` s) a cut that is not at a following ASR segmen
 checked: speech-level energy in the ``ENERGY_GUARD_SECONDS`` after it moves the cut to where the
 energy falls (at most ``ENERGY_EXTEND_MAX`` later), else the unit stays untrimmed.
 
-A monologue unit (one speaker's consecutive lines in one take, owner 2026-11-01) is matched on its LAST
-line only and cut after it; the lines before it and the pauses between them are never touched.
-
 Pure functions only: the S7 caller supplies the contract, grouping plan, unit ASR and the
 measured clip durations, passes the plan to the AgentCut build (``--dialogue-tail-trim``) and
 drops the ASR segments that the cut removed, so captions, V.O. placement, BGM and the
@@ -35,13 +32,6 @@ from __future__ import annotations
 import difflib
 import re
 from typing import Any
-
-try:
-    from tools import lang_profile as _lang
-    from tools import dialogue_tail_guard as _guard
-except ImportError:  # pragma: no cover - flat sys.path deployments
-    import lang_profile as _lang
-    import dialogue_tail_guard as _guard
 
 SCHEMA = "nalu.dialogue_tail_trim.v1"
 TAIL_SECONDS = 0.5
@@ -61,8 +51,7 @@ ENERGY_FLOOR_DB = -45.0
 
 
 def _cjk(text: str) -> str:
-    """Han characters (zh, as before); kana folded to hiragana (ja) and Hangul syllables (ko) too."""
-    return "".join(_lang.cjk_tokens(text))
+    return "".join(ch for ch in str(text) if "一" <= ch <= "鿿")
 
 
 def _words(text: str) -> list[str]:
@@ -159,7 +148,7 @@ def plan(contract: dict[str, Any], grouping: dict[str, Any], unit_asr: dict[str,
             continue
         expected = str(last_lines[-1].get("text") or "")
         row["expected_text"] = expected
-        cjk_mode = language[:2] in ("zh", "ja", "ko") or (bool(_cjk(expected)) and not _words(expected))
+        cjk_mode = language.startswith("zh") or (bool(_cjk(expected)) and not _words(expected))
         segs = [s for s in unit_asr.get(uid) or [] if s.get("end") is not None and str(s.get("text") or "").strip()]
         if not segs:
             row["reason"] = "NO_ASR_SEGMENTS"
@@ -197,14 +186,8 @@ def plan(contract: dict[str, Any], grouping: dict[str, Any], unit_asr: dict[str,
         later = [float(s.get("start") or 0.0) for s in segs[segs.index(hit) + 1:]]
         tail_end = max(line_end, min([line_end + TAIL_SECONDS, *later]))
         row["tail_capped_by_next_speech"] = tail_end < line_end + TAIL_SECONDS
-        frames = (unit_energy or {}).get(uid)
-        # tail guard (owner 2026-11-19; tools/dialogue_tail_guard): never cut before the last syllable has died
-        # away -- the ASR end runs early on the final syllable, and the cap at the next segment start used to land
-        # exactly on it
-        g = _guard.guard(line_end, frames, line_start=float(hit.get("start") or 0.0), hop=ENERGY_HOP)
-        row["tail_guard"] = g
-        tail_end = max(tail_end, g["guard"])
         kept = min(original, max(tail_end, MIN_UNIT_SECONDS, last_shot_start))
+        frames = (unit_energy or {}).get(uid)
         capped_cut = bool(row["tail_capped_by_next_speech"]) and kept == tail_end  # cut at the babble onset
         if frames and original - kept >= MIN_TRIM_SECONDS and not capped_cut:
             loud, quiet_at = speech_after(frames, kept, line_end)

@@ -28,9 +28,6 @@
 !/configs/storyclaw_release_signing_probe.txt
 !/configs/storyclaw_release_signing_probe.txt.sig
 !/configs/COMBAT_ACTION_LIBRARY_V1.json
-!/configs/COMBAT_EXCHANGE_V1.json
-!/configs/COMBAT_MOTION_V1.json
-!/configs/DIALOGUE_REGISTER_V1.json
 !/configs/DIRECTOR_SCORE_V1.json
 !/configs/schemas/
 !/configs/schemas/collective_learning/
@@ -52,8 +49,6 @@
 !/configs/EPISODE_PREVIS_V1.json
 !/configs/CAMERA_GRAMMAR_V1.json
 !/configs/ASSEMBLY_AUDIO_CONTINUITY_V1.json
-# Studio asset library: the config template is deployment code (no secrets, no user paths).
-!/configs/STUDIO_ASSET_LIBRARY_V1.json
 # Writer capability (line owner 2026-11-01): the policy switches and the two configs the
 # validators read are deployment code, not runtime state — an operator has to be able to
 # see the defaults, and "blocking: false" has to be reviewable in the diff that ships it.
@@ -134,9 +129,6 @@
 !/assets/ads/README.md
 !/assets/ads/*.mp4
 !/assets/ads/*.meta.json
-!/assets/fonts/
-/assets/fonts/*
-!/assets/fonts/poster/
 !/lines/
 # Per-episode one-off scripts, generated registries and local working
 # media inside a line's runtime tree are local production state, not

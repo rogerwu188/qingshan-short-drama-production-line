@@ -213,13 +213,6 @@ def gate_parameters(gate_id: str) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 # per-episode paths (the subset the QA route needs; mirrors nalu_pipeline.Paths)
 # --------------------------------------------------------------------------- #
-
-#: Opening-anchor sources whose start frame is the previous unit's real tail (no own S5 keyframe task):
-#: CONTINUITY_DERIVED_KEYFRAME (anchor policy v4) and PREVIOUS_UNIT_REAL_FINAL_FRAME (hard continuation).
-#: Until such a unit's image exists it is not a Q1 / start-frame item (reviewed with the S6 video).
-TAIL_SOURCED_OPENINGS = frozenset({"CONTINUITY_DERIVED_KEYFRAME", "PREVIOUS_UNIT_REAL_FINAL_FRAME"})
-
-
 class QaPaths:
     def __init__(self, episode: str) -> None:
         self.episode = episode
@@ -637,21 +630,11 @@ class Expectations:
         requires (``p0_questions_must_be_closed_and_contract_derived``).
         """
         terms: list[str] = []
-        vcc = (self.contract or {}).get("visual_culture_contract")
-        authored_world = isinstance(vcc, dict) and str(vcc.get("era_lock") or "").strip().upper() == "AUTHORED_WORLD"
-        if authored_world:
-            # an AUTHORED_WORLD contract carries its own world (modern city, Victorian London, ...): the engine's
-            # period set (phones, cars, zippers ...) belongs to the qingshan Northern-Song profile and never applies,
-            # exactly as for the prompt renderers.  Field device …1037 E01 (modern urban drama): the source's phone
-            # call and car ride failed Q1 as "forbidden_visible_element:手机".  The contract's own
-            # forbidden_influences replace it.
-            terms.extend(str(value) for value in vcc.get("forbidden_influences") or [] if str(value).strip())
-        else:
-            try:
-                gate = engine_module("anachronism_lock_gate")
-                terms.extend(str(value) for value in getattr(gate, "FORBIDDEN_VISIBLE_TERMS", ()))
-            except Exception:  # noqa: BLE001 — a missing engine module is reported, not fatal
-                pass
+        try:
+            gate = engine_module("anachronism_lock_gate")
+            terms.extend(str(value) for value in getattr(gate, "FORBIDDEN_VISIBLE_TERMS", ()))
+        except Exception:  # noqa: BLE001 — a missing engine module is reported, not fatal
+            pass
         for shot in self.shots.values():
             for value in (shot.get("prompt_spec") or {}).get("negative_prompts") or []:
                 if str(value) not in terms:
@@ -727,7 +710,7 @@ class Expectations:
             anchors = json.loads(self.p.anchor_plan.read_text(encoding="utf-8")).get("units") or []
             for a in anchors:
                 oac = a.get("opening_anchor_contract") or {}
-                if str(oac.get("source") or "") in TAIL_SOURCED_OPENINGS:
+                if str(oac.get("source") or "") == "CONTINUITY_DERIVED_KEYFRAME":
                     derived[a["unit_id"]] = oac
         except Exception:  # noqa: BLE001
             derived = {}
@@ -748,12 +731,7 @@ class Expectations:
                           for row in keyframe_manifest.get("tasks") or []}
         for unit_id, unit in sorted(self.units.items()):
             shot_id = self._unit_first_shot_id(unit)
-            frame_path = self.p.keyframe(shot_id)
-            opening = derived.get(unit_id) or {}
-            if opening.get("source") == "PREVIOUS_UNIT_REAL_FINAL_FRAME":
-                value = str(opening.get("materialized_path") or "")
-                frame_path = Path(value) if value else None
-            if unit_id in derived and not (frame_path and frame_path.is_file()):
+            if unit_id in derived and not self.p.keyframe(shot_id).is_file():
                 self.keyframe_items_skipped_continuity_derived.append(
                     {"unit_id": unit_id, "shot_id": shot_id, "previous_unit_id": derived[unit_id].get("previous_unit_id")})
                 continue
@@ -774,7 +752,7 @@ class Expectations:
                 "item_id": shot_id,
                 "unit_id": unit_id,
                 "shot_id": shot_id,
-                "media_path": str(frame_path),
+                "media_path": str(self.p.keyframe(shot_id)),
                 "expectations": {
                     "entry_state": (spec.get("action") or {}).get("start_state"),
                     "forbidden_completion_state": (spec.get("action") or {}).get("completion_state"),
@@ -823,16 +801,11 @@ class Expectations:
         return rows
 
     def _unit_first_shot_id(self, unit: dict[str, Any]) -> str:
-        shots = unit.get("editorial_shot_ids") or []
-        if not shots:
-            grouping = getattr(self, "grouping_units", {}).get(str(unit.get("unit_id"))) or {}
-            shots = grouping.get("editorial_shot_ids") or []
-        if shots:
-            return str(shots[0])
         keys = unit.get("reference_image_task_keys") or []
-        if keys and ":REAL_FINAL_FRAME" not in str(keys[0]):
+        if keys:
             return str(keys[0]).split(":")[0]
-        raise ValueError(f"START_FRAME_SOURCE_SHOT_UNRESOLVED:{unit.get('unit_id')}")
+        shots = unit.get("editorial_shot_ids") or []
+        return str(shots[0]) if shots else ""
 
     # ------------------------------------------------------------ action role
     def action_role_items(self) -> list[dict[str, Any]]:
@@ -842,14 +815,7 @@ class Expectations:
         role_semantic_disambiguation of that shot; nothing is read from the image."""
         rows: list[dict[str, Any]] = []
         name_to_id = self.character_name_to_id()
-        # a tail-sourced start frame has no image until the previous unit's real tail is extracted and
-        # the S6 rebuild binds it; no reviewer is asked about media that does not exist (E04 1101)
-        self.action_role_items_skipped_media_missing = []
         for unit_id, contract in sorted(self.start_frame_units.items()):
-            ref = contract.get("reference_path")
-            if not (ref and Path(str(ref)).is_file()):
-                self.action_role_items_skipped_media_missing.append(unit_id)
-                continue
             derived = contract.get("derived_from") or {}
             shot_id = str(derived.get("shot_id") or self._unit_first_shot_id(self.units.get(unit_id) or {}))
             shot = self.shots.get(shot_id) or {}
@@ -935,7 +901,7 @@ class Expectations:
         cd: set[str] = set()
         try:
             for a in json.loads(self.p.anchor_plan.read_text(encoding="utf-8")).get("units") or []:
-                if str(((a.get("opening_anchor_contract") or {}).get("source")) or "") in TAIL_SOURCED_OPENINGS:
+                if str(((a.get("opening_anchor_contract") or {}).get("source")) or "") == "CONTINUITY_DERIVED_KEYFRAME":
                     cd.add(a["unit_id"])
         except Exception:  # noqa: BLE001
             cd = set()
@@ -985,25 +951,6 @@ class Expectations:
         return rows
 
     # ------------------------------------------------------- Q2 video unit
-    def submitted_video_field(self, unit_id: str, field: str, default: Any) -> Any:
-        """A field (model / resolution) of the video task actually submitted for this unit, read from the
-        episode's video transaction manifest; ``default`` when the manifest or the task is absent."""
-        cache = getattr(self, "_video_tasks_by_unit", None)
-        if cache is None:
-            cache = {}
-            path = self.p.preprod / f"{self.p.episode}_VIDEO_TRANSACTION_MANIFEST_V1.json"
-            try:
-                doc = json.loads(Path(path).read_text(encoding="utf-8")) if path and Path(path).is_file() else {}
-            except (OSError, ValueError):
-                doc = {}
-            for task in doc.get("tasks") or []:
-                key = str(task.get("unit_id") or task.get("task_key") or "")
-                if key:
-                    cache[key] = task
-            self._video_tasks_by_unit = cache
-        value = (cache.get(unit_id) or {}).get(field)
-        return value if value not in (None, "") else default
-
     def video_unit_items(self) -> list[dict[str, Any]]:
         """One row per video unit, for the Q2 VIDEO_ASSEMBLY content review.
 
@@ -1082,10 +1029,8 @@ class Expectations:
                 "start_frame_reference": (anchor.get("start_frame")
                                           or {}).get("reference_path"),
                 "aspect_ratio": "9:16",
-                # the model/resolution actually submitted for this unit (lab E10: MiniMax-H3 via HopsAPI),
-                # never a hardcoded legacy default
-                "resolution": self.submitted_video_field(unit_id, "resolution", unit.get("resolution") or "720p"),
-                "model": self.submitted_video_field(unit_id, "model", unit.get("model") or "seedance-2.0-pro"),
+                "resolution": "720p",
+                "model": "seedance-2.0-pro",
             })
             rows.append({"item_id": unit_id, "unit_id": unit_id,
                          "chronological_index": plot["chronological_index"],
@@ -1159,20 +1104,12 @@ class Expectations:
             for shot_id in shot_ids:
                 spec = (self.shots.get(shot_id) or {}).get("prompt_spec") or {}
                 action = spec.get("action") or {}
-                beat = {
+                beats.append({
                     "shot_id": shot_id,
                     "entry_state": action.get("start_state"),
                     "primary_action": action.get("primary_action"),
                     "completion_state": action.get("completion_state"),
-                }
-                # FIGHT_DESIGN_V1 (Roger 2026-11-07): a COMBAT beat tells the reviewer what the contact is,
-                # so major_event_presence can fail a fight that collapses into a pose after one spark (E15 VU-020)
-                if str(action.get("action_kind") or "").strip().upper() == "COMBAT":
-                    choreo = action.get("combat_choreography") or {}
-                    beat["action_kind"] = "COMBAT"
-                    beat["contact_and_force"] = choreo.get("contact_and_force")
-                    beat["outcome_state"] = choreo.get("outcome_state")
-                beats.append(beat)
+                })
                 for row in spec.get("cast") or []:
                     if row.get("character"):
                         cast.add(str(row["character"]))

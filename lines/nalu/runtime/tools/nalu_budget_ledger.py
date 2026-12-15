@@ -40,13 +40,12 @@ import sys as _sys, pathlib as _pathlib
 _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))  # nalu_paths lives in tools/
 import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (env or auto-detect)
 import argparse
-import hashlib
 import json
 import os
 import re
 import uuid
-import tempfile
 import sys
+import tempfile
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -82,33 +81,11 @@ STATEMENT_PATH = "/api/v1/payment/credit-statements"
 # Observed authoritative unit prices, each with its in-repo evidence. Used for
 # planning only; the actual charge always comes from the statement ledger.
 UNIT_PRICES = {
-    "video_minimax_h3_768p_hopsapi": {
-        "credits_per_second": 1.56,
-        "credits_per_task": 0,
-        "evidence": "HopsAPI probe 2026-10-29 (E07-VU-005, 4 s, cost 6.23 = list 8.9/s x 0.175); planning "
-                    "rate configurable via HOPSAPI_H3_CREDITS_PER_SECOND / generation.hopsapi_h3_credits_per_second "
-                    "(tools/hopsapi_video_client.py); actual charge = per-task cost on the settled query",
-    },
-    "video_minimax_h3_480p_hopsapi": {
-        "credits_per_second": 1.09,
-        "credits_per_task": 0,
-        "evidence": "HopsAPI MiniMax H3 list price 480p ref-image 6.2/s (docs.hopsapi.com, hopsapi-minimax-h3 "
-                    "references/billing.md, checked 2026-11-12) x account multiplier 0.175 = 1.085, rounded up; "
-                    "no paid 480p probe yet; planning rate configurable via HOPSAPI_H3_480P_CREDITS_PER_SECOND / "
-                    "generation.hopsapi_h3_480p_credits_per_second; new episodes default to 480p (owner 2026-11-12)",
-    },
     "video_minimax_h3_768p": {
         "credits_per_second": 14,
         "credits_per_task": 6,
         "evidence": "tools/authorize_e48_v5_h3_a4_remaining4.py (E48 observed 14 x seconds + 6 per task); "
                     "lines/nalu/runtime/tools/materialize_paid_authorization.py H3_CREDITS_*",
-    },
-    "image_gpt_image_2_hopsapi": {
-        "credits": 1.2,
-        "evidence": "HopsAPI probe 2026-10-30 (E09-S02-04 keyframe, high, 6 refs: cost 0.97; Txt2Img low 0.13); "
-                    "planning rate configurable via HOPSAPI_IMAGE_CREDITS_PER_IMAGE / "
-                    "generation.hopsapi_image_credits_per_image (tools/hopsapi_image_client.py), batch rounded up; "
-                    "actual charge = per-task cost on the settled query",
     },
     "image_gpt_image_2_pro": {
         "credits": 5,
@@ -141,25 +118,18 @@ UNRESOLVED_TRANSACTION_STATES = {
     "RESPONSE_LOST_PENDING_LEDGER_RECONCILIATION",
     "CHARGE_STATE_UNRESOLVED_BATCH",
     "CHARGED_TASK_ID_MISSING",
-    # tools/hopsapi_usage.py: a lost HopsAPI create whose window holds billed tasks no transaction
-    # owns; one of them may be ours, so the spend stays unknowable until an operator attributes it
-    "NEEDS_MANUAL_ATTRIBUTION",
 }
 # States that are settled: either bound to a task whose charge is recorded
 # elsewhere, or verified as never charged.  CHARGED_WRITTEN_OFF_BY_ORDER is a
 # CHARGED_TASK_ID_MISSING row the line owner wrote off (order seq=21, Roger
 # 2026-10-01): the charge itself stays counted through the archived
 # *_credit_statement.json that proved it, so settling the row never hides spend.
-# VERIFIED_ZERO_NO_REMOTE_TASK: a lost HopsAPI create the billing usage API proved created no billed
-# task (tools/hopsapi_usage.py reconcile) -- 0 credits.  An ADOPTED one is SUBMITTED_TASK_ID_BOUND.
 SETTLED_TRANSACTION_STATES = {"SUBMITTED_TASK_ID_BOUND", "VERIFIED_ZERO_RETRYABLE", "NOT_CHARGED_RETRYABLE",
-                              "CHARGED_WRITTEN_OFF_BY_ORDER", "VERIFIED_ZERO_NO_REMOTE_TASK",
-                              # tools/hopsapi_usage.py: an unattributable lost POST on the shared fleet key, counted
-                              # at its written_off_credits by scan_hopsapi_spend (line owner 2026-11-11)
-                              "WRITTEN_OFF_UNATTRIBUTABLE_RETRYABLE"}
+                              "CHARGED_WRITTEN_OFF_BY_ORDER"}
 
 VIDEO_TRANSACTION_DIRNAME = "giggle_video_submit_transactions"
 IMAGE_TRANSACTION_DIRNAME = "giggle_submit_transactions"
+AUDIO_TRANSACTION_DIRNAME = "giggle_audio_transactions"
 BGM_PROVISIONAL_CREDITS_PER_TASK = Decimal("8")
 BGM_PROVISIONAL_STATES = {
     "SUBMITTED_TASK_ID_BOUND",  # legacy provider
@@ -172,21 +142,6 @@ BGM_UNRESOLVED_STATES = {
     "TERMINAL_FAILED",
     "PROVIDER_FAILED",
 }
-#: S4 voice / voice-over TTS (Giggle text-to-audio) durable store:
-#: ``<tasks>/giggle_audio_transactions/<scope>/<EP>/{speech,voice_over}/**.json`` (legacy:
-#: ``<tasks>/giggle_audio_transactions/<EP>/``).  Lab E09 2026-10-30: 13 completed S4 speech tasks
-#: were invisible to the ledger, so the cap check reported 881.47 / 900 with accounting_complete=true.
-AUDIO_TRANSACTION_DIRNAME = "giggle_audio_transactions"
-BGM_TRANSACTION_DIRNAME = "giggle_bgm_transactions"
-AUDIO_STATEMENT_EVENT = "SingleGenerateAudio"
-AUDIO_CHARGED_STATES = {"TERMINAL_COMPLETED", "COMPLETED", "TASK_ID_BOUND_QUERY_PENDING",
-                        "TASK_ID_BOUND_COMPLETED_DOWNLOAD_PENDING", "SUBMITTED_TASK_ID_BOUND"}
-#: a POST may have happened with no task id bound: spend unknowable, the check fails closed
-AUDIO_UNRESOLVED_STATES = {"INTENT_RECORDED", "RESPONSE_LOST", "RESPONSE_LOST_PENDING_LEDGER_RECONCILIATION"}
-AUDIO_TERMINAL_FAILED_STATES = {"TERMINAL_FAILED", "PROVIDER_FAILED"}
-#: an unbound speech request written off by tools/storyclaw_audio_provider.settle_unbound_speech
-#: (line-owner ruling A): no task id will ever exist, its unit price is spent for good.
-AUDIO_WRITTEN_OFF_STATE = "WRITTEN_OFF_UNBOUND_COUNTED_AS_SPENT"
 
 
 def utc_now() -> str:
@@ -399,39 +354,6 @@ def _statement_row_key(row: Any) -> tuple[str, ...] | None:
             str(row.get("created_at") or ""), credit)
 
 
-def _statement_credits(value: Any) -> int | float | None:
-    """``charged_credits`` of a batch credit statement as a number.
-
-    The Giggle video submitter persists Decimal amounts as strings ("13.6"); those statements were
-    silently skipped, so the budget check under-counted real spend (field E09 2026-11-12: 66.30 cr
-    missing while ``accounting_complete=true``).
-    """
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        return value
-    if isinstance(value, str):
-        try:
-            amount = Decimal(value.strip())
-        except (ArithmeticError, ValueError):
-            return None
-        return number(amount) if amount.is_finite() else None
-    return None
-
-
-#: tools/video_live_binding.STALE_ARCHIVE_PREFIX: a completed video take whose request is no longer the unit's
-#: is moved to ``<store>/<EP>/_stale_<stamp>/`` (JA-01 E01, 2026-11-19).  It was paid for, so every spend scan
-#: of a store directory below keeps reading it (``_store_json_files``); only the live-row scans drop it.
-STALE_BINDING_ARCHIVE_PREFIX = "_stale_"
-
-
-def _store_json_files(directory: Path) -> list[Path]:
-    """Top-level transactions of one store directory plus its ``_stale_*/`` archived (still charged) ones."""
-    if not directory.is_dir():
-        return []
-    return sorted(directory.glob("*.json")) + sorted(directory.glob(f"{STALE_BINDING_ARCHIVE_PREFIX}*/*.json"))
-
-
 def _is_parked(path: Path) -> bool:
     return any(part.startswith(PARKED_DIR_PREFIXES) for part in path.parts)
 
@@ -485,7 +407,7 @@ def scan_speech_spend(episode: str) -> dict[str, Any]:
     Lifecycle completion is NOT charge settlement; neither is reservation release.
     """
     root = ENGINE_ROOT / "workflow/tasks" / AUDIO_TRANSACTION_DIRNAME
-    scope = str(os.environ.get("NALU_SERIES_SCOPE_ID", _series_scope_id(episode, None)) or "").strip()
+    scope = str(os.environ.get("NALU_SERIES_SCOPE_ID") or "").strip()
     directories = [root / episode]
     failures: list[dict[str, Any]] = []
     if scope:
@@ -498,7 +420,7 @@ def scan_speech_spend(episode: str) -> dict[str, Any]:
     transactions: dict[str, dict[str, Any]] = {}
     for directory in directories:
         for path in sorted(directory.rglob("*.json")):
-            if path.name.endswith("_credit_statement.json"):
+            if _is_parked(path.relative_to(directory)) or path.name.endswith("_credit_statement.json"):
                 continue
             try:
                 payload = load_json(path)
@@ -588,234 +510,8 @@ def scan_speech_spend(episode: str) -> dict[str, Any]:
             "provisional_credits": number(pending), "unresolved_transactions": failures}
 
 
-def verified_terminal_refund(payload: dict[str, Any]) -> bool:
-    """Accept a terminal video refund only from exact, hash-bound provider evidence."""
-    if payload.get("state") != "TERMINAL_FAILED_REFUNDED" or not payload.get("task_id"):
-        return False
-    try:
-        evidence = []
-        for key in ("credit_evidence", "provider_status_evidence"):
-            reference = payload[key]
-            raw = Path(reference["path"]).read_bytes()
-            if hashlib.sha256(raw).hexdigest() != reference["sha256"]:
-                return False
-            evidence.append(json.loads(raw))
-        tid = str(payload["task_id"])
-        charges = [r for r in evidence[0]["results"] if str(r.get("task_id")) == tid]
-        states = [r for r in evidence[1]["results"] if str(r.get("task_id")) == tid]
-        if len(charges) != 1 or len(states) != 1:
-            return False
-        credit, remote = charges[0], states[0]
-        if credit.get("status") != "PASS_ZERO_REFUNDED" or remote.get("code") != 200 or remote.get("status") != "failed":
-            return False
-        rows = credit["statement_rows"]
-        if not rows or any(str(r.get("project_id")) != tid or r.get("event_description") != "SingleGenerateVideo"
-                           or r.get("event_type") not in ("Pay", "Refund") for r in rows):
-            return False
-        paid = sum((abs(Decimal(str(r["credit"]))) for r in rows if r["event_type"] == "Pay"), Decimal(0))
-        refunded = sum((abs(Decimal(str(r["credit"]))) for r in rows if r["event_type"] == "Refund"), Decimal(0))
-        return (paid.is_finite() and refunded.is_finite() and paid > 0 and paid == refunded
-                and Decimal(str(credit["net_charged_credits"])) == 0
-                and Decimal(str(payload["net_charged_credits"])) == 0)
-    except (OSError, KeyError, TypeError, ValueError, InvalidOperation):
-        return False
-
-
-def _series_scope_id(episode: str, bgm_transactions_dir: Path | None) -> str | None:
-    """The series scope whose per-scope stores belong to this episode (None: unknown).
-
-    The pipeline passes ``<giggle_bgm_transactions>/<scope>/<EP>``; a bare ``--check`` (paid_stage.sh)
-    passes nothing, so the scope comes from ``runtime/series_scopes.json`` like the pipeline's own."""
-    if "NALU_SERIES_SCOPE_ID" in os.environ:
-        return os.environ.get("NALU_SERIES_SCOPE_ID") or None
-    if bgm_transactions_dir is not None:
-        directory = Path(bgm_transactions_dir)
-        if directory.name == episode and directory.parent.parent.name == BGM_TRANSACTION_DIRNAME:
-            return directory.parent.name
-    try:
-        import nalu_series_scope  # noqa: PLC0415
-        return str(nalu_series_scope.scope_id_for(episode))
-    except (SystemExit, Exception):  # noqa: BLE001 -- unknown scope: legacy layout only
-        return None
-
-
-def _store_dirs(dirname: str, episode: str, scope_id: str | None) -> list[Path]:
-    """Existing scoped (``<store>/<scope>/<EP>``) and legacy (``<store>/<EP>``) store directories."""
-    base = ENGINE_ROOT / "workflow" / "tasks" / dirname
-    candidates = []
-    if scope_id and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", scope_id) and scope_id != episode:
-        candidates.append(base / scope_id / episode)
-    candidates.append(base / episode)
-    return [path for path in candidates if path.is_dir()]
-
-
-def audio_transaction_dirs(episode: str, *, audio_transactions_dir: Path | None = None,
-                           bgm_transactions_dir: Path | None = None) -> list[Path]:
-    if audio_transactions_dir is not None:
-        return [Path(audio_transactions_dir)]
-    return _store_dirs(AUDIO_TRANSACTION_DIRNAME, episode, _series_scope_id(episode, bgm_transactions_dir))
-
-
-def bgm_transaction_dirs(episode: str, bgm_transactions_dir: Path | None = None) -> list[Path]:
-    if bgm_transactions_dir is not None:
-        return [Path(bgm_transactions_dir)]
-    return _store_dirs(BGM_TRANSACTION_DIRNAME, episode, _series_scope_id(episode, None))
-
-
-def _iter_store_transactions(directories: list[Path]):
-    """Every transaction file under the store directories, parked attempts included.
-
-    A ``_superseded_*`` transaction is a real, separate paid task (a recast reference, a redo), not
-    a copy of a live one: the money was spent.  Copies are folded by task id by the callers."""
-    for directory in directories:
-        for path in sorted(directory.rglob("*.json")) if directory.is_dir() else []:
-            try:
-                payload = load_json(path)
-            except (OSError, json.JSONDecodeError):
-                continue
-            if isinstance(payload, dict):
-                yield path, payload
-
-
-def _transaction_charge(payload: dict[str, Any]) -> Decimal | None:
-    """The actual charge a reconciler wrote onto the transaction itself, if any."""
-    credit = payload.get("credit") if isinstance(payload.get("credit"), dict) else {}
-    for value in (credit.get("net_charged_credits"), payload.get("actual_charged_credits"),
-                  payload.get("provider_cost_credits")):
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            return Decimal(str(value))
-    return None
-
-
-def audio_task_ids(directories: list[Path]) -> set[str]:
-    return {str(payload["task_id"]).strip() for _, payload in _iter_store_transactions(directories)
-            if str(payload.get("task_id") or "").strip()}
-
-
-AUDIO_RECEIPT_NAME = re.compile(r"CREDIT|LEDGER", re.I)
-
-
-def scan_audio_receipts(episode: str, task_ids: set[str]) -> dict[str, dict[str, Any]]:
-    """Per-task exact credit receipts already written for TTS tasks (match by task id).
-
-    S4 reconcilers write ``{task_id, ledger|credit: {net_charged_credits, status}}`` (e.g.
-    ``runtime/reports/E01_S4_EXACT_TASK_CREDITS.json``, method EXACT_PROJECT_ID_PAY_MINUS_REFUND).
-    Only ``*CREDIT*`` / ``*LEDGER*`` json files of this episode are read; first receipt per task wins."""
-    found: dict[str, dict[str, Any]] = {}
-    if not task_ids:
-        return found
-    roots = [ENGINE_ROOT / "workflow" / "nalu" / episode, Path(f"{_np.RUNTIME_ROOT}") / "runtime" / "reports"]
-    paths: list[Path] = []
-    for root in roots:
-        if not root.is_dir():
-            continue
-        for path in sorted(root.rglob("*.json")):
-            if not AUDIO_RECEIPT_NAME.search(path.name):
-                continue
-            if root.name == "reports" and episode not in path.name:
-                continue
-            paths.append(path)
-
-    def walk(node: Any, source: Path, depth: int = 0) -> None:
-        if depth > 6:
-            return
-        if isinstance(node, list):
-            for item in node:
-                walk(item, source, depth + 1)
-            return
-        if not isinstance(node, dict):
-            return
-        task_id = str(node.get("task_id") or "").strip()
-        if task_id in task_ids and task_id not in found:
-            for holder in (node, node.get("ledger"), node.get("credit")):
-                if not isinstance(holder, dict):
-                    continue
-                net = holder.get("net_charged_credits")
-                status = str(holder.get("status") or holder.get("statement_status") or "")
-                if (isinstance(net, (int, float)) and not isinstance(net, bool)
-                        and (not status or status.startswith("PASS"))):
-                    found[task_id] = {"credits": Decimal(str(net)), "source": str(source), "status": status}
-                    break
-        for value in node.values():
-            if isinstance(value, (dict, list)):
-                walk(value, source, depth + 1)
-
-    for path in paths:
-        try:
-            walk(load_json(path), path)
-        except (OSError, json.JSONDecodeError):
-            continue
-    return found
-
-
-def scan_audio_spend(directories: list[Path], *, statement_net: dict[str, Decimal],
-                     attempt_credits: dict[str, Decimal],
-                     receipts: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
-    """S4 TTS leg (Giggle text-to-audio), one row per provider task id.
-
-    Charge evidence, best first: the transaction's own reconciled credit; an exact per-task credit
-    receipt (``scan_audio_receipts``); the archived Giggle
-    statement rows matched by task id (Pay - Refund, ``SingleGenerateAudio``); a ``credit_attempts``
-    row carrying the task id; else the observed per-task price, flagged ``ESTIMATED_UNIT_PRICE``
-    (spend is counted, but accounting is not complete until a statement replaces the estimate).
-    Statement rows / attempts matched here are excluded from the image layers, never counted twice."""
-    unit = Decimal(str(UNIT_PRICES["audio_minmax_speech_2_8_hd"]["hard_upper"]))
-    exact = Decimal("0")
-    estimated = Decimal("0")
-    rows: list[dict[str, Any]] = []
-    unresolved: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for path, payload in _iter_store_transactions(directories):
-        state = str(payload.get("state") or "UNKNOWN")
-        task_id = str(payload.get("task_id") or "").strip()
-        if task_id and task_id in seen:
-            continue
-        if not task_id and state == AUDIO_WRITTEN_OFF_STATE:
-            exact += unit
-            rows.append({"source": str(path), "task_id": None, "state": state,
-                         "capability": payload.get("capability"), "credits": number(unit),
-                         "method": "WRITTEN_OFF_UNBOUND_UNIT_PRICE"})
-            continue
-        if not task_id:
-            if state in AUDIO_UNRESOLVED_STATES or state not in AUDIO_TERMINAL_FAILED_STATES:
-                unresolved.append({"source": str(path), "state": state, "task_id": None})
-            continue
-        seen.add(task_id)
-        charge = _transaction_charge(payload)
-        method = "TRANSACTION_RECONCILED_CREDIT"
-        if charge is None and task_id in (receipts or {}):
-            charge, method = receipts[task_id]["credits"], "EXACT_TASK_CREDIT_RECEIPT"
-        if charge is None and task_id in statement_net:
-            charge, method = statement_net[task_id], "GIGGLE_STATEMENT_TASK_ID_MATCH"
-        if charge is None and task_id in attempt_credits:
-            charge, method = attempt_credits[task_id], "CREDIT_ATTEMPT_TASK_ID_MATCH"
-        if charge is None and state in AUDIO_UNRESOLVED_STATES:
-            unresolved.append({"source": str(path), "state": state, "task_id": task_id})
-            continue
-        if charge is None:
-            # completed / bound / provider-failed without a statement yet: a failed task is normally
-            # refunded, but until a statement shows the refund the per-task price stays reserved.
-            charge, method = unit, "ESTIMATED_UNIT_PRICE"
-            estimated += charge
-        else:
-            exact += charge
-        rows.append({"source": str(path), "task_id": task_id, "state": state,
-                     "capability": payload.get("capability"), "credits": number(charge), "method": method})
-    return {
-        "transaction_dirs": [str(d) for d in directories],
-        "task_count": len(rows),
-        "charged_credits": number(exact),
-        "estimated_credits": number(estimated),
-        "estimated_task_count": sum(1 for row in rows if row["method"] == "ESTIMATED_UNIT_PRICE"),
-        "estimate_unit_price_credits": number(unit),
-        "rows": rows,
-        "unresolved_transactions": unresolved,
-    }
-
-
 def scan_non_video_spend(
-    episode: str, *, bgm_transactions_dir: Path | None = None,
-    audio_transactions_dir: Path | None = None,
+    episode: str, *, bgm_transactions_dir: Path | None = None
 ) -> dict[str, Any]:
     """Image and audio spend from the durable transaction / receipt stores.
 
@@ -831,12 +527,8 @@ def scan_non_video_spend(
     batch_rows: list[dict[str, Any]] = []
     bound_image_task_ids: set[str] = set()
     bound_image_rows: list[dict[str, Any]] = []
-    # Audio (TTS) task ids: their statement rows / credit attempts belong to the audio leg only.
-    audio_dirs = audio_transaction_dirs(episode, audio_transactions_dir=audio_transactions_dir,
-                                        bgm_transactions_dir=bgm_transactions_dir)
-    audio_ids = audio_task_ids(audio_dirs)
-    audio_statement_net: dict[str, Decimal] = {}
-    audio_attempt_credits: dict[str, Decimal] = {}
+    speech = scan_speech_spend(episode)
+    speech_ids = set(speech["task_ids"])
 
     for path, payload in _iter_task_json(tasks_root):
         if not isinstance(payload, dict):
@@ -854,12 +546,9 @@ def scan_non_video_spend(
             for attempt in task.get("credit_attempts") or []:
                 if not isinstance(attempt, dict):
                     continue
+                if str(attempt.get("task_id") or "") in speech_ids:
+                    continue  # same durable audio task is accounted separately below
                 credits = attempt.get("actual_charged_credits")
-                attempt_task = str(attempt.get("task_id") or "").strip()
-                if attempt_task and attempt_task in audio_ids:
-                    if isinstance(credits, (int, float)):
-                        audio_attempt_credits.setdefault(attempt_task, Decimal(str(credits)))
-                    continue  # counted once, by scan_audio_spend
                 if isinstance(credits, (int, float)):
                     per_task += Decimal(str(credits))
                     per_task_rows.append({
@@ -888,8 +577,6 @@ def scan_non_video_spend(
             continue
         if not isinstance(payload, dict) or payload.get("state") != "SUBMITTED_TASK_ID_BOUND":
             continue
-        if is_hopsapi_transaction(payload):
-            continue  # HopsAPI image (owner 2026-10-30): per-task cost, counted by scan_hopsapi_spend
         task_id = str(payload.get("task_id") or "").strip()
         if not task_id or task_id in bound_image_task_ids:
             continue
@@ -915,25 +602,31 @@ def scan_non_video_spend(
             continue
         if episode not in str(path) and str(payload.get("episode") or "").upper() != episode:
             continue
-        credits = _statement_credits(payload.get("charged_credits"))
+        credits = payload.get("charged_credits")
         # One provider Pay row is one charge, however many batch windows matched it.  Overlapping
         # windows of adjacent waves both archived the same row (lab E05 2026-10-26: 1eb26c4b's 48 cr
         # in wave 28's AND wave 29's statement, ledger 1382 vs 1334 provider truth).  Statements are
         # never rewritten: a row already counted from an earlier statement is just not added again.
         rows = payload.get("statement_rows")
+        if isinstance(rows, list):
+            managed_audio = [row for row in rows if isinstance(row, dict)
+                             and str(row.get("project_id") or "") in speech_ids
+                             and row.get("event_description") == "SingleGenerateAudio"]
+            if managed_audio:
+                rows = [row for row in rows if row not in managed_audio]
+                if not rows:
+                    continue  # exact speech net is additive, never inside the image max()
+                if all(_statement_row_key(row) is not None for row in rows):
+                    credits = number(sum((abs(Decimal(str(row["credit"]))) for row in rows), Decimal("0")))
+                else:
+                    speech["unresolved_transactions"].append(
+                        {"source": str(path), "reason": "MIXED_AUDIO_STATEMENT_NOT_PARTITIONABLE"})
+                    continue
         if isinstance(credits, (int, float)) and isinstance(rows, list) and rows:
             keys = [_statement_row_key(row) for row in rows]
             if all(key is not None for key in keys):
                 fresh = [(key, row) for key, row in zip(keys, rows) if key not in seen_statement_rows]
                 seen_statement_rows.update(key for key, _ in fresh)
-                # A Pay/Refund row for a TTS task id is audio evidence, not image spend.
-                audio_fresh = [row for _, row in fresh if str(row.get("project_id") or "") in audio_ids]
-                for row in audio_fresh:
-                    amount = abs(Decimal(str(row["credit"])))
-                    signed = -amount if str(row.get("event_type") or "") == "Refund" else amount
-                    pid = str(row["project_id"])
-                    audio_statement_net[pid] = audio_statement_net.get(pid, Decimal("0")) + signed
-                fresh = [(key, row) for key, row in fresh if str(row.get("project_id") or "") not in audio_ids]
                 counted = sum((abs(Decimal(str(row["credit"]))) for _, row in fresh), Decimal("0"))
                 duplicate_rows = len(rows) - len(fresh)
                 if duplicate_rows:
@@ -959,26 +652,15 @@ def scan_non_video_spend(
     bgm_provisional_total = Decimal("0")
     bgm_provisional_rows: list[dict[str, Any]] = []
     bgm_unresolved_rows: list[dict[str, Any]] = []
-    bgm_dir = bgm_transactions_dir or (tasks_root / BGM_TRANSACTION_DIRNAME / episode)
-    # A bare --check (no explicit dir) also finds the current per-scope store, not only the legacy one.
-    bgm_dirs = bgm_transaction_dirs(episode, bgm_transactions_dir)
-    bgm_seen: set[str] = set()
-    for path, payload in _iter_store_transactions(bgm_dirs):
-        bgm_task = str(payload.get("task_id") or "").strip()
-        if bgm_task:
-            if bgm_task in bgm_seen:
-                continue  # a parked copy of a task already counted
-            bgm_seen.add(bgm_task)
-        state = str(payload.get("state") or "UNKNOWN")
-        if not bgm_task and state == AUDIO_WRITTEN_OFF_STATE:
-            # A music request that never bound a task id, written off by
-            # storyclaw_audio_provider.settle_unbound_speech(capability=BGM): its per-task price is
-            # spent for good (line-owner standing ruling A) and it no longer blocks the check.
-            bgm_total += BGM_PROVISIONAL_CREDITS_PER_TASK
-            bgm_rows.append({"source": str(path), "task_id": None,
-                             "credits": number(BGM_PROVISIONAL_CREDITS_PER_TASK),
-                             "statement_status": "WRITTEN_OFF_UNBOUND_UNIT_PRICE", "isolation": None})
+    bgm_dir = bgm_transactions_dir or (tasks_root / "giggle_bgm_transactions" / episode)
+    for path in sorted(bgm_dir.glob("*.json")):
+        try:
+            payload = load_json(path)
+        except (OSError, json.JSONDecodeError):
             continue
+        if not isinstance(payload, dict):
+            continue
+        state = str(payload.get("state") or "UNKNOWN")
         if state in BGM_PROVISIONAL_STATES:
             bgm_provisional_total += BGM_PROVISIONAL_CREDITS_PER_TASK
             bgm_provisional_rows.append({
@@ -1013,37 +695,6 @@ def scan_non_video_spend(
                 "status": "PROVISIONAL_COMPLETED_AWAITING_S7_RECONCILIATION",
             })
 
-    audio = scan_audio_spend(audio_dirs, statement_net=audio_statement_net,
-                             attempt_credits=audio_attempt_credits,
-                             receipts=scan_audio_receipts(episode, audio_ids))
-    speech = scan_speech_spend(episode)
-    strict_by_id = {r["task_id"]: r for r in speech["rows"] if r.get("task_id")}
-    for row in audio["rows"]:
-        strict = strict_by_id.get(row.get("task_id"))
-        if strict and strict["settled"]:
-            row.update(credits=strict["credits"], method="GIGGLE_STATEMENT_TASK_ID_MATCH")
-        elif strict and row["method"] not in {"ESTIMATED_UNIT_PRICE"}:
-            strict.update(credits=row["credits"], settled=True, status=row["method"])
-    # Every unresolved intent remains priced, even when no remote task id exists.
-    pending_intents = [r for r in speech["rows"] if not r.get("task_id")]
-    settled_ids = {r["task_id"] for r in speech["rows"] if r.get("settled") and r.get("task_id")}
-    active_sources = {r["source"] for r in speech["rows"] if r.get("active_intent_lock_held")}
-    speech["unresolved_transactions"] = [r for r in speech["unresolved_transactions"]
-        if not (r.get("task_id") in settled_ids and r.get("reason") == "AUDIO_CHARGE_UNRESOLVED")]
-    audio["unresolved_transactions"] = [r for r in audio["unresolved_transactions"]
-        if r.get("source") not in active_sources and r.get("task_id") not in settled_ids]
-    existing_sources = {r.get("source") for r in audio["unresolved_transactions"]}
-    audio["unresolved_transactions"] += [r for r in speech["unresolved_transactions"] if r.get("source") not in existing_sources]
-    audio["charged_credits"] = number(sum((Decimal(str(r["credits"])) for r in audio["rows"]
-        if r["method"] != "ESTIMATED_UNIT_PRICE"), Decimal(0)))
-    audio["estimated_credits"] = number(sum((Decimal(str(r["credits"])) for r in audio["rows"]
-        if r["method"] == "ESTIMATED_UNIT_PRICE"), Decimal(0))
-        + sum((Decimal(str(r["credits"])) for r in pending_intents), Decimal(0)))
-    audio["estimated_task_count"] = sum(r["method"] == "ESTIMATED_UNIT_PRICE" for r in audio["rows"]) + len(pending_intents)
-    speech["exact_credits"] = audio["charged_credits"]
-    speech["provisional_credits"] = audio["estimated_credits"]
-    audio_total = Decimal(str(audio["charged_credits"])) + Decimal(str(audio["estimated_credits"]))
-
     bound_image_upper = Decimal(len(bound_image_task_ids)) * Decimal(str(
         image_hard_upper_credits()
     ))
@@ -1063,133 +714,16 @@ def scan_non_video_spend(
         "bgm_provisional_rows": bgm_provisional_rows,
         "bgm_unresolved_transactions": bgm_unresolved_rows,
         "bgm_transactions_dir": str(bgm_dir),
-        "bgm_transactions_dirs": [str(d) for d in bgm_dirs],
-        "audio": audio,
         "speech": speech,
-        "audio_credits": number(audio_total),
         "double_count_policy": (
             "per_task, batch-reconciliation, and accepted image-transaction layers are reported "
             "separately and the largest is used as the non-video subtotal. The transaction layer "
             "uses the observed image hard upper, so it cannot undercount receipts stored outside "
-            "the engine clone; summing the layers would double count. The BGM and audio (TTS) "
-            "legs are separate stores keyed by provider task id and are additive; statement rows and "
-            "credit attempts carrying a TTS task id are moved out of the image layers into the audio leg."
+            "the engine clone; summing the layers would double count."
         ),
         "subtotal_credits": number(max(per_task, batch_total, bound_image_upper) + bgm_total
-                                   + bgm_provisional_total + audio_total),
+                                   + bgm_provisional_total + Decimal(str(speech["exact_credits"]))),
     }
-
-
-HOPSAPI_PROVIDER = "hopsapi"
-HOPSAPI_TERMINAL_FAILED = {"failed", "cancelled"}
-
-
-def is_hopsapi_transaction(payload: dict[str, Any]) -> bool:
-    """A video transaction submitted through the HopsAPI router (owner 2026-10-29)."""
-    return str(payload.get("provider") or "").lower() == HOPSAPI_PROVIDER \
-        or str(payload.get("task_id") or "").startswith("tsk_")
-
-
-#: fallback exposure of a bound HopsAPI task with no recorded estimate (video 8 s x 20; image 1.2 -> 2)
-HOPSAPI_FALLBACK_EXPOSURE = {"video": 160, "image": 2}
-#: tools/hopsapi_usage.RETRY_ARCHIVE_SUFFIX (kept literal: this ledger imports no engine tool for its scans)
-LOST_RESPONSE_RETRY_ARCHIVE_SUFFIX = ".lost_response_reconciled.1"
-
-
-def scan_hopsapi_video_spend(episode: str) -> dict[str, Any]:
-    """The HopsAPI VIDEO transactions only (kept for callers that ask for that leg alone)."""
-    return scan_hopsapi_spend(episode, kinds=("video",))
-
-
-def scan_hopsapi_spend(episode: str, kinds: tuple[str, ...] = ("video", "image")) -> dict[str, Any]:
-    """HopsAPI leg: per-task ``cost`` (credits, same unit as Giggle) from the durable stores, video
-    (owner 2026-10-29) and images (gpt-image-2, owner 2026-10-30).
-
-    HopsAPI bills each task at settlement and never appears in Giggle's credit statements, so this leg
-    is additive to every Giggle layer.  A bound task with a recorded ``provider_cost_credits`` is
-    settled spend; a terminal failure (status 3/4) is 0; any other bound task counts its
-    ``estimated_credits`` as exposure until the poller / harvester records the settlement."""
-    settled = Decimal("0")
-    exposure = Decimal("0")
-    by_kind = {kind: {"settled_credits": Decimal("0"), "pending_exposure_credits": Decimal("0")} for kind in kinds}
-    rows: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    sources: list[tuple[str, Path]] = []
-    for kind in kinds:
-        dirname = VIDEO_TRANSACTION_DIRNAME if kind == "video" else IMAGE_TRANSACTION_DIRNAME
-        directory = ENGINE_ROOT / "workflow" / "tasks" / dirname / episode
-        sources.extend((kind, path) for path in _store_json_files(directory))
-        # A written-off lost create stays spent after its ONE new attempt replaced the live row: the submitter
-        # archived it beside the transaction (tools/hopsapi_usage.auto_retry_open).  Counted unless the live row
-        # is still that same attempt (counted below, once).
-        for archive in sorted(directory.glob(f"*.json{LOST_RESPONSE_RETRY_ARCHIVE_SUFFIX}")) \
-                if directory.is_dir() else []:
-            try:
-                kept = load_json(archive)
-            except (OSError, json.JSONDecodeError):
-                continue
-            written = kept.get("written_off_credits") if isinstance(kept, dict) else None
-            if not isinstance(kept, dict) or not is_hopsapi_transaction(kept) \
-                    or kept.get("state") != "WRITTEN_OFF_UNATTRIBUTABLE_RETRYABLE" \
-                    or not isinstance(written, (int, float)) or isinstance(written, bool) or written <= 0:
-                continue
-            live_path = archive.with_name(archive.name[: -len(LOST_RESPONSE_RETRY_ARCHIVE_SUFFIX)])
-            try:
-                live = load_json(live_path) if live_path.is_file() else {}
-            except (OSError, json.JSONDecodeError):
-                live = {}
-            if isinstance(live, dict) and live.get("attempt_id") == kept.get("attempt_id") \
-                    and live.get("state") == kept.get("state"):
-                continue
-            settled += Decimal(str(written))
-            by_kind[kind]["settled_credits"] += Decimal(str(written))
-            rows.append({"source": str(archive), "kind": kind, "task_key": kept.get("task_key"), "task_id": None,
-                         "credits": written, "status": "WRITTEN_OFF_UNATTRIBUTABLE_ARCHIVED"})
-    for kind, path in sources:
-        try:
-            payload = load_json(path)
-        except (OSError, json.JSONDecodeError):
-            continue
-        if not isinstance(payload, dict) or not is_hopsapi_transaction(payload):
-            continue
-        if str(payload.get("state") or "") == "WRITTEN_OFF_UNATTRIBUTABLE_RETRYABLE":
-            written = payload.get("written_off_credits")
-            if isinstance(written, (int, float)) and not isinstance(written, bool) and written > 0:
-                settled += Decimal(str(written))
-                by_kind[kind]["settled_credits"] += Decimal(str(written))
-                rows.append({"source": str(path), "kind": kind, "task_key": payload.get("task_key"), "task_id": None,
-                             "credits": written, "status": "WRITTEN_OFF_UNATTRIBUTABLE"})
-            continue
-        if str(payload.get("state") or "") != "SUBMITTED_TASK_ID_BOUND" or not payload.get("task_id"):
-            continue
-        task_id = str(payload["task_id"])
-        if task_id in seen:
-            continue
-        seen.add(task_id)
-        cost = payload.get("provider_cost_credits")
-        terminal = str(payload.get("remote_terminal_state") or payload.get("provider_remote_status") or "").lower()
-        if isinstance(cost, (int, float)) and not isinstance(cost, bool):
-            settled += Decimal(str(cost))
-            by_kind[kind]["settled_credits"] += Decimal(str(cost))
-            status = "SETTLED_PROVIDER_COST"
-        elif terminal in HOPSAPI_TERMINAL_FAILED:
-            cost = 0
-            status = "TERMINAL_NOT_CHARGED"
-        else:
-            estimated = payload.get("estimated_credits")
-            cost = (estimated if isinstance(estimated, (int, float)) and estimated > 0
-                    else HOPSAPI_FALLBACK_EXPOSURE[kind])
-            exposure += Decimal(str(cost))
-            by_kind[kind]["pending_exposure_credits"] += Decimal(str(cost))
-            status = "BOUND_AWAITING_SETTLEMENT"
-        rows.append({"source": str(path), "kind": kind, "task_key": payload.get("task_key"), "task_id": task_id,
-                     "credits": cost, "status": status})
-    return {"settled_credits": number(settled), "pending_exposure_credits": number(exposure),
-            "unsettled_task_count": sum(1 for row in rows if row["status"] == "BOUND_AWAITING_SETTLEMENT"),
-            "by_kind": {kind: {key: number(value) for key, value in totals.items()} for kind, totals in by_kind.items()},
-            "rows": rows,
-            "method": "HOPSAPI_PER_TASK_COST (transaction.provider_cost_credits, written by the video poller "
-                      "and the image harvester)"}
 
 
 def scan_transaction_states(episode: str) -> dict[str, Any]:
@@ -1206,8 +740,6 @@ def scan_transaction_states(episode: str) -> dict[str, Any]:
                 continue
             state = str(payload.get("state") or "UNKNOWN")
             states[state] = states.get(state, 0) + 1
-            if verified_terminal_refund(payload):
-                continue
             if state in UNRESOLVED_TRANSACTION_STATES or state not in SETTLED_TRANSACTION_STATES | {"INTENT_RECORDED"}:
                 unresolved.append({
                     "transaction": str(path),
@@ -1220,6 +752,9 @@ def scan_transaction_states(episode: str) -> dict[str, Any]:
             "transaction_count": sum(states.values()),
             "states": dict(sorted(states.items())),
         }
+    speech = scan_speech_spend(episode)
+    result[AUDIO_TRANSACTION_DIRNAME] = speech
+    unresolved.extend(speech["unresolved_transactions"])
     result["unresolved_transactions"] = unresolved
     return result
 
@@ -1275,15 +810,14 @@ def _spend_evidence(episode: str, bgm_transactions_dir: Path | None = None) -> l
     """Every durable paid-transaction row of the episode with its intent time and the credits
     the recorded / pending-exposure legs already count for it (``None`` = counts nothing)."""
     tasks_root = ENGINE_ROOT / "workflow" / "tasks"
-    directories: list[Path] = sorted(p for p in tasks_root.glob(f"*/{episode}")
-                                     if p.is_dir() and p.parent.name != AUDIO_TRANSACTION_DIRNAME)
+    directories: list[Path] = sorted(p for p in tasks_root.glob(f"*/{episode}") if p.is_dir())
     if bgm_transactions_dir is not None and bgm_transactions_dir.is_dir() \
             and bgm_transactions_dir not in directories:
         directories.append(bgm_transactions_dir)
     rows: list[dict[str, Any]] = []
     for directory in directories:
         is_bgm = directory.parent.name == "giggle_bgm_transactions" or directory == bgm_transactions_dir
-        for path in _store_json_files(directory):
+        for path in sorted(directory.glob("*.json")):
             try:
                 payload = load_json(path)
             except (OSError, json.JSONDecodeError):
@@ -1296,14 +830,11 @@ def _spend_evidence(episode: str, bgm_transactions_dir: Path | None = None) -> l
                 net = (payload.get("credit") or {}).get("net_charged_credits")
                 if state in {"COMPLETED", "TERMINAL_COMPLETED"} and isinstance(net, (int, float)):
                     credits = Decimal(str(net))
-                elif state in BGM_PROVISIONAL_STATES or state in {"COMPLETED", "TERMINAL_COMPLETED"} \
-                        or state == AUDIO_WRITTEN_OFF_STATE:
+                elif state in BGM_PROVISIONAL_STATES or state in {"COMPLETED", "TERMINAL_COMPLETED"}:
                     credits = BGM_PROVISIONAL_CREDITS_PER_TASK
             elif state == "SUBMITTED_TASK_ID_BOUND" and payload.get("task_id"):
-                if directory.parent.name == IMAGE_TRANSACTION_DIRNAME and not is_hopsapi_transaction(payload):
+                if directory.parent.name == IMAGE_TRANSACTION_DIRNAME:
                     credits = Decimal(str(image_hard_upper_credits()))
-                elif is_hopsapi_transaction(payload) and isinstance(payload.get("provider_cost_credits"), (int, float)):
-                    credits = Decimal(str(payload["provider_cost_credits"]))
                 else:
                     estimated = payload.get("estimated_credits")
                     credits = (Decimal(str(estimated)) if isinstance(estimated, (int, float)) and estimated > 0
@@ -1317,7 +848,6 @@ def _spend_evidence(episode: str, bgm_transactions_dir: Path | None = None) -> l
         rows.append({"source": row["source"], "state": row["state"],
                      "credits": Decimal(str(row["credits"])),
                      "at": _parse_utc(row["intent_recorded_at"]), "in_flight": row["in_flight"]})
-
     return rows
 
 
@@ -1481,14 +1011,12 @@ def scan_pending_exposure(episode: str) -> Decimal:
             continue
         is_video = "video" in dirname
         newest = latest_statement[is_video]
-        for path in _store_json_files(directory):
+        for path in directory.glob("*.json"):
             try:
                 payload = load_json(path)
             except (OSError, json.JSONDecodeError):
                 continue
             state = str(payload.get("state") or "")
-            if isinstance(payload, dict) and is_hopsapi_transaction(payload):
-                continue  # HopsAPI leg (video and images): scan_hopsapi_spend (no Giggle statement covers it)
             if state == "SUBMITTED_TASK_ID_BOUND" and payload.get("task_id"):
                 if newest is not None and _transaction_bound_at(path, payload) <= newest:
                     continue  # already inside an archived statement that recorded_total_credits counts
@@ -1522,13 +1050,11 @@ def scan_unevidenced_exposure(episode: str, non_video: dict[str, Any]) -> Decima
     tasks_root = ENGINE_ROOT / "workflow" / "tasks"
     directory = tasks_root / VIDEO_TRANSACTION_DIRNAME / episode
     estimate_rows: list[tuple[str, Decimal]] = []
-    for path in _store_json_files(directory):
+    for path in sorted(directory.glob("*.json")) if directory.is_dir() else []:
         try:
             payload = load_json(path)
         except (OSError, json.JSONDecodeError):
             continue
-        if isinstance(payload, dict) and is_hopsapi_transaction(payload):
-            continue  # never matched by a SingleGenerateVideo statement; counted by scan_hopsapi_spend
         if str(payload.get("state") or "") == "SUBMITTED_TASK_ID_BOUND" and payload.get("task_id"):
             estimated = payload.get("estimated_credits")
             estimate_rows.append((str(payload["task_id"]),
@@ -1554,7 +1080,8 @@ def scan_unevidenced_exposure(episode: str, non_video: dict[str, Any]) -> Decima
         matched = max(0, matched - (len(estimate_rows) - len(uncovered_rows)))
         estimates = [est for _, est in uncovered_rows]
     uncovered = sorted(estimates, reverse=True)[:max(0, len(estimates) - matched)]
-    return sum(uncovered, Decimal("0")) + Decimal(str((non_video.get("audio") or {}).get("estimated_credits") or 0))
+    return sum(uncovered, Decimal("0")) + Decimal(str(
+        (non_video.get("speech") or {}).get("provisional_credits") or 0))
 
 
 def _statement_video_task_ids() -> set[str]:
@@ -1589,12 +1116,25 @@ def reserve_credits(episode: str, planned: Decimal, reservation_id: str,
         video = evaluate_episode_credit_gate(episode)
         video_credits = Decimal(str(video.get("actual_charged_credits_known_total") or 0))
         non_video = scan_non_video_spend(episode, bgm_transactions_dir=None)
-        non_video_credits = Decimal(str(non_video["subtotal_credits"])) - Decimal(str(non_video["audio"]["estimated_credits"]))
-        hopsapi = scan_hopsapi_spend(episode)
-        recorded = video_credits + non_video_credits + Decimal(str(hopsapi["settled_credits"]))
-        pending_exposure = (scan_unevidenced_exposure(episode, non_video)
-                            + Decimal(str(hopsapi["pending_exposure_credits"])))
+        non_video_credits = Decimal(str(non_video["subtotal_credits"]))
+        recorded = video_credits + non_video_credits
+        pending_exposure = scan_unevidenced_exposure(episode, non_video)
         projected = recorded + active_reserved + pending_exposure + planned
+        # Report the locked check, not the earlier optimistic build_report scan.
+        accounting = {
+            "basis": "ATOMIC_RESERVATION_CHECK_BEFORE_NEW_RESERVATION",
+            "reservations_before": current_reservations,
+            "video_credits": number(video_credits),
+            "non_video_credits": number(non_video_credits),
+            "recorded_total_credits": number(recorded),
+            "active_reserved_credits": number(active_reserved),
+            "pending_exposure_credits": number(pending_exposure),
+            "projected_total_credits": number(projected),
+            "headroom_credits": number(cap - recorded - active_reserved - pending_exposure),
+        }
+        if non_video.get("speech", {}).get("unresolved_transactions"):
+            return {"reserved": False, "reason": "AUDIO_CHARGE_UNRESOLVED",
+                    "accounting_snapshot": accounting}
         if projected > cap:
             return {
                 "reserved": False,
@@ -1605,11 +1145,8 @@ def reserve_credits(episode: str, planned: Decimal, reservation_id: str,
                 "planned": number(planned),
                 "projected": number(projected),
                 "cap": number(cap),
+                "accounting_snapshot": accounting,
             }
-        if non_video["audio"]["unresolved_transactions"] or scan_transaction_states(episode)["unresolved_transactions"]:
-            return {"reserved": False, "reason": "UNRECONCILED_TRANSACTIONS", "recorded": number(recorded),
-                    "active_reserved": number(active_reserved), "pending_exposure": number(pending_exposure),
-                    "planned": number(planned), "projected": number(projected), "cap": number(cap)}
         # Write reservation
         reservation = {
             "reservation_id": reservation_id,
@@ -1626,8 +1163,7 @@ def reserve_credits(episode: str, planned: Decimal, reservation_id: str,
             "reservation_id": reservation_id,
             "credits": number(planned),
             "projected_after_reserve": number(projected),
-            "recorded": number(recorded), "active_reserved": number(active_reserved),
-            "pending_exposure": number(pending_exposure), "projected": number(projected),
+            "accounting_snapshot": accounting,
         }
 
 
@@ -1688,17 +1224,15 @@ def build_report(
     bgm_transactions_dir: Path | None = None,
     reserve_if_pass: bool = False,
     reservation_id: str | None = None,
-    audio_transactions_dir: Path | None = None,
 ) -> dict[str, Any]:
     from tools.episode_video_generation_guard import evaluate_episode_credit_gate  # noqa: PLC0415
 
     video = evaluate_episode_credit_gate(episode)
     video_credits = Decimal(str(video.get("actual_charged_credits_known_total") or 0))
     non_video = scan_non_video_spend(
-        episode, bgm_transactions_dir=bgm_transactions_dir,
-        audio_transactions_dir=audio_transactions_dir,
+        episode, bgm_transactions_dir=bgm_transactions_dir
     )
-    non_video_credits = Decimal(str(non_video["subtotal_credits"])) - Decimal(str(non_video["audio"]["estimated_credits"]))
+    non_video_credits = Decimal(str(non_video["subtotal_credits"]))
     voices = scan_voice_registry_spend(voice_registry)
     transactions = scan_transaction_states(episode)
     reservations_scan = scan_reservations(episode, bgm_transactions_dir)
@@ -1710,13 +1244,10 @@ def build_report(
                                       if k in settled})
 
     # Pending exposure: SUBMITTED_TASK_ID_BOUND tasks whose charge recorded does not already count
-    hopsapi = scan_hopsapi_spend(episode)
-    hopsapi_settled = Decimal(str(hopsapi["settled_credits"]))
-    hopsapi_pending = Decimal(str(hopsapi["pending_exposure_credits"]))
-    bound_exposure = scan_pending_exposure(episode) + hopsapi_pending
-    pending_exposure = scan_unevidenced_exposure(episode, non_video) + hopsapi_pending
+    bound_exposure = scan_pending_exposure(episode)
+    pending_exposure = scan_unevidenced_exposure(episode, non_video)
 
-    recorded = video_credits + non_video_credits + hopsapi_settled
+    recorded = video_credits + non_video_credits
     projected = recorded + active_reserved + pending_exposure + (planned or Decimal("0"))
     headroom = Decimal(cap) - recorded - active_reserved - pending_exposure
 
@@ -1732,10 +1263,6 @@ def build_report(
     if non_video["successful_attempts_with_unknown_cost"]:
         failures.append(
             f"NON_VIDEO_SUCCESSFUL_SPEND_WITH_UNKNOWN_COST:{non_video['successful_attempts_with_unknown_cost']}"
-        )
-    if non_video["audio"]["unresolved_transactions"]:
-        failures.append(
-            f"AUDIO_UNRESOLVED_TRANSACTIONS:{len(non_video['audio']['unresolved_transactions'])}"
         )
     if non_video["bgm_unresolved_transactions"]:
         failures.append(
@@ -1753,19 +1280,20 @@ def build_report(
     if reserve_if_pass and planned is not None and not failures:
         rid = reservation_id or str(uuid.uuid4())
         reservation_result = reserve_credits(episode, planned, rid, Decimal(cap))
+        atomic = reservation_result.get("accounting_snapshot") or {}
+        if atomic:
+            reservations_scan = atomic["reservations_before"]
+            video_credits = Decimal(str(atomic["video_credits"]))
+            non_video_credits = Decimal(str(atomic["non_video_credits"]))
+            recorded = Decimal(str(atomic["recorded_total_credits"]))
+            active_reserved = Decimal(str(atomic["active_reserved_credits"]))
+            pending_exposure = Decimal(str(atomic["pending_exposure_credits"]))
+            projected = Decimal(str(atomic["projected_total_credits"]))
+            headroom = Decimal(str(atomic["headroom_credits"]))
         if not reservation_result.get("reserved"):
-            # Reservation failed after check passed: re-read and report
+            # Reservation failed after check passed: report the locked snapshot.
             failures.append(f"RESERVATION_FAILED:{reservation_result.get('reason')}")
 
-    snapshot_basis = "PRE_RESERVATION_SCAN"
-    if reservation_result and all(k in reservation_result for k in ("recorded", "active_reserved", "pending_exposure", "projected")):
-        recorded = Decimal(str(reservation_result["recorded"]))
-        active_reserved = Decimal(str(reservation_result["active_reserved"]))
-        pending_exposure = Decimal(str(reservation_result["pending_exposure"]))
-        projected = Decimal(str(reservation_result["projected"]))
-        headroom = Decimal(cap) - recorded - active_reserved - pending_exposure
-        reservations_scan["active_credits"] = number(active_reserved)
-        snapshot_basis = "ATOMIC_RESERVATION_CHECK_BEFORE_NEW_RESERVATION"
     status = "PASS" if not failures else "BLOCKED"
     return {
         "schema": SCHEMA,
@@ -1779,17 +1307,11 @@ def build_report(
         "status": status,
         "failures": failures,
         "spend": {
+            "snapshot_basis": ((reservation_result or {}).get("accounting_snapshot") or {}).get(
+                "basis", "PRECHECK_SCAN"),
             "video_credits": number(video_credits),
-            "hopsapi_video_credits": hopsapi["by_kind"]["video"]["settled_credits"],
-            "hopsapi_image_credits": hopsapi["by_kind"]["image"]["settled_credits"],
-            "hopsapi_credits": number(hopsapi_settled),
             "non_video_credits": number(non_video_credits),
-            "audio_credits": non_video["audio_credits"],
-            "audio_estimated_credits": non_video["audio"]["estimated_credits"],
-            "bgm_credits": number(Decimal(str(non_video["bgm_credits"]))
-                                  + Decimal(str(non_video["bgm_provisional_credits"]))),
             "recorded_total_credits": number(recorded),
-            "snapshot_basis": snapshot_basis,
             "active_reserved_credits": number(active_reserved),
             "pending_exposure_credits": number(pending_exposure),
             "bound_exposure_credits": number(bound_exposure),
@@ -1798,17 +1320,15 @@ def build_report(
             "headroom_credits": number(headroom),
             "accounting_complete": (
                 bool(video.get("actual_total_complete"))
+                and not pending_exposure
                 and not non_video["successful_attempts_with_unknown_cost"]
                 and not non_video["bgm_provisional_rows"]
                 and not non_video["bgm_unresolved_transactions"]
-                and not non_video["audio"]["estimated_task_count"]
-                and not non_video["audio"]["unresolved_transactions"]
+                and not non_video["speech"]["provisional_credits"]
+                and not non_video["speech"]["unresolved_transactions"]
                 and not transactions["unresolved_transactions"]
-                and not hopsapi["unsettled_task_count"]
             ),
         },
-        "hopsapi_spend": hopsapi,
-        "hopsapi_video_spend": scan_hopsapi_video_spend(episode),
         "engine_video_gate": {
             "tool": "tools/episode_video_generation_guard.evaluate_episode_credit_gate",
             "status": video.get("status"),
@@ -1861,12 +1381,6 @@ def main() -> int:
         help=("absolute private BGM transaction directory. Current portable runs pass "
               "<workflow/tasks/giggle_bgm_transactions>/<scope>/<episode>; omission is legacy replay only."),
     )
-    parser.add_argument(
-        "--audio-transactions-dir",
-        type=Path,
-        help=("absolute S4 TTS transaction directory (<workflow/tasks/giggle_audio_transactions>/<scope>/<episode>). "
-              "Default: the episode's series-scope store plus the legacy <episode> store."),
-    )
     parser.add_argument("--out", help="Also write this run's report here (the ledger always gets an entry).")
     parser.add_argument("--strict-balance", action="store_true", help="Treat a failed balance request as a blocking failure.")
     parser.add_argument(
@@ -1888,8 +1402,6 @@ def main() -> int:
     episode = episode_key(args.episode)
     if args.bgm_transactions_dir is not None and not args.bgm_transactions_dir.is_absolute():
         raise SystemExit("--bgm-transactions-dir must be an absolute private path")
-    if args.audio_transactions_dir is not None and not args.audio_transactions_dir.is_absolute():
-        raise SystemExit("--audio-transactions-dir must be an absolute path")
     if args.release_reservation:
         release_reservation(episode, args.release_reservation)
         print(json.dumps({"status": "RELEASED", "episode": episode,
@@ -1918,7 +1430,6 @@ def main() -> int:
         strict=args.strict_balance,
         bgm_transactions_dir=args.bgm_transactions_dir,
         reserve_if_pass=bool(args.reserve),
-        audio_transactions_dir=args.audio_transactions_dir,
     )
     report["mode"] = "CHECK" if args.check else "RECORD"
     report["network_calls_made"] = 1 if args.refresh_balance else 0
@@ -1961,9 +1472,6 @@ def main() -> int:
         "episode": episode,
         "cap_credits": args.cap,
         "recorded_total_credits": report["spend"]["recorded_total_credits"],
-        "audio_credits": report["spend"].get("audio_credits"),
-        "audio_estimated_credits": report["spend"].get("audio_estimated_credits"),
-        "bgm_credits": report["spend"].get("bgm_credits"),
         "planned_credits": report["spend"]["planned_credits"],
         "projected_total_credits": report["spend"]["projected_total_credits"],
         "headroom_credits": report["spend"]["headroom_credits"],

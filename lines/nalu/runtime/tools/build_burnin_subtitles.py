@@ -16,11 +16,6 @@ weights, word-boundary wrap at ~42 chars and at most 2 lines, style "EN" at 36 p
 caption to fit the frame width) with nalu_media_tools.resolve_latin_font (QINGSHAN_LATIN_FONT /
 NALU_LATIN_FONT, common system paths, else the CJK font, which also carries Latin glyphs).
 
---language ja (2026-11-18): similarity on kana (folded to hiragana) + kanji, character timing weights,
-character wrap like zh (15 per row); --language ko: similarity on Hangul syllables, syllable weights,
-wrap at word spaces (~18 characters, at most 2 rows, shrunk per caption to fit).  Both use
-nalu_media_tools.resolve_language_font (Noto Sans CJK JP / KR, Hiragino, Apple SD Gothic Neo, else the CJK font).
-
 --split-long-captions (CAMERA_GRAMMAR_V1 episodes; lab E02 VU-001): a line whose wrapped rows do not
 fit the frame at the normal font size (more than 2 rows, or a row wider than the frame) becomes
 several sequential cues of at most 2 rows each, preferring clause punctuation as the break; the
@@ -35,13 +30,12 @@ caption is built exactly as before.
 
   build --episode EP --project <agentcut project> --asr <per-unit asr json> --contract <generation contract>
         --grouping <grouping plan> --source <picture_native.mp4> --out-ass <.ass> --out-video <subbed.mp4>
-        [--language zh|en|ja|ko] [--voice-over-placement <EP>_voice_over_placement.json]
+        [--language zh|en] [--voice-over-placement <EP>_voice_over_placement.json]
 """
 from __future__ import annotations
 import sys as _sys, pathlib as _pathlib
 _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))
 import nalu_media_tools as _media
-import lang_profile as _lang
 
 import argparse, difflib, json, math, re, subprocess, sys
 from pathlib import Path
@@ -61,16 +55,12 @@ def latin(text: str) -> str:
     return "".join(ch for ch in text.lower() if ("a" <= ch <= "z") or ch.isdigit())
 
 def speech(text: str, language: str = "zh") -> str:
-    if language in ("ja", "ko"):
-        return _lang.normalise(text, language)
     return latin(text) if language == "en" else cjk(text)
 
 def weight(text: str, language: str = "zh") -> int:
     """Timing weight of one line: CJK characters (zh) or words (en)."""
     if language == "en":
         return len(re.findall(r"[A-Za-z0-9]+(?:['\u2019][A-Za-z0-9]+)*", text))
-    if language in ("ja", "ko"):
-        return _lang.speech_units(text, language)
     return len(cjk(text))
 
 def sim(a: str, b: str, language: str = "zh") -> float:
@@ -81,77 +71,29 @@ def ass_time(t: float) -> str:
     t = max(0.0, t); h = int(t // 3600); m = int(t % 3600 // 60); s = t % 60
     return f"{h}:{m:02d}:{s:05.2f}"
 
-#: Line-breaking rules (kinsoku; owner 2026-11-19: 「我和我姐姐差点被你的同伴对付了」 / 「！」 left the exclamation mark
-#: alone on the second row).  No row may START with closing punctuation, no row may END with an opening bracket,
-#: and no row is a single character.  The zh / ja wrap and the cue splitter both follow these rules.
-NO_LINE_START = set("，。！？、；：」』）】》〉〕］｝’”…—～・ー,.!?;:)]}%·ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ々〻゛゜ヽヾゝゞ")
-NO_LINE_END = set("「『（【《〈〔［｛‘“([{")
-CLAUSE_PUNCT = set("，。！？；：、,.!?;:")
-
-
-def _break_ok(text: str, i: int) -> bool:
-    """A row break before ``text[i]`` keeps the kinsoku rules (``text`` without spaces counted)."""
-    return (0 < i < len(text) and text[i] not in NO_LINE_START and text[i - 1] not in NO_LINE_END
-            and text[i - 1:i + 1] not in ("……", "——"))
-
-
-def _visible_len(row: str) -> int:
-    return len(row.replace(" ", ""))
-
-
 def wrap(text: str, width: int = 15) -> str:
-    """zh / ja character wrap: the fewest rows of at most ``width`` characters (a closing punctuation mark may
-    hang one past it), rows as even as possible, a break after clause punctuation preferred, never breaking
-    against the kinsoku rules, never a one-character row."""
     text = text.strip()
     if len(text) <= width:
         return text
-    rows = -(-len(text) // width)
-    target = len(text) / rows
-    best, best_cost = None, float("inf")
-    for i in range(2, len(text) - 1):
-        head = text[:i]
-        limit = width + (1 if head[-1] in NO_LINE_START else 0)
-        if len(head) > limit or not _break_ok(text, i):
-            continue
-        cost = abs(i - target) - (3.5 if head[-1] in CLAUSE_PUNCT else 0.0)
-        # the rest must still fit the remaining rows
-        if len(text) - i > width * (rows - 1) + 1:
-            cost += 50
-        if cost < best_cost:
-            best, best_cost = i, cost
-    if best is None:  # nothing satisfies the rules (very short text): the old hard cut, rules relaxed
-        best = min(width, len(text) - 2) if len(text) > 3 else len(text)
-        if best >= len(text):
-            return text
-    return text[:best] + "\\N" + wrap(text[best:], width)
+    # prefer a break at punctuation near the middle
+    cut = None
+    for i in range(min(len(text) - 1, width), max(1, len(text) // 3), -1):
+        if text[i - 1] in "，。！？；：、":
+            cut = i; break
+    cut = cut or width
+    return text[:cut] + "\\N" + wrap(text[cut:], width)
 
 def wrap_en(text: str, width: int = EN_WRAP_CHARS) -> str:
     """Word-boundary wrap, at most 2 lines: a line over ``width`` is split at the word
-    boundary that best balances the two halves (never inside a word).  A split that would leave a row of one
-    character, start a row with closing punctuation or end one with an opening bracket is used only when
-    nothing else exists (ko: 「…했어 !」)."""
+    boundary that best balances the two halves (never inside a word)."""
     text = " ".join(text.split())
     words = text.split(" ")
     if len(text) <= width or len(words) < 2:
         return text
-
-    def bad(i: int) -> int:
-        a, b = " ".join(words[:i]), " ".join(words[i:])
-        return int(_visible_len(a) <= 1 or _visible_len(b) <= 1 or b[:1] in NO_LINE_START or a[-1:] in NO_LINE_END)
-
     best = min(range(1, len(words)),
-               key=lambda i: (bad(i), max(len(" ".join(words[:i])), len(" ".join(words[i:]))),
+               key=lambda i: (max(len(" ".join(words[:i])), len(" ".join(words[i:]))),
                               -int(words[i - 1][-1:] in ",.;:!?")))
     return " ".join(words[:best]) + "\\N" + " ".join(words[best:])
-
-KO_WRAP_CHARS = 18
-
-
-def wrap_ko(text: str, width: int = KO_WRAP_CHARS) -> str:
-    """Korean: word-space wrap like English (never inside a word), at most 2 rows."""
-    return wrap_en(text, width)
-
 
 CUE_BREAK_PUNCT = ",.;:!?—，。！？；：、"
 
@@ -163,7 +105,7 @@ def split_cues(text: str, fits, language: str = "zh") -> list[str]:
     splits with that count the one with the most even cue lengths wins, a break right after clause
     punctuation being preferred.  A line that already fits is returned unchanged as a single cue.
     """
-    english = language in ("en", "ko")  # space-separated tokens (Korean wraps at word spaces too)
+    english = language == "en"
     text = " ".join(text.split()) if english else text.strip()
     if not text or fits(text):
         return [text] if text else []
@@ -185,12 +127,7 @@ def split_cues(text: str, fits, language: str = "zh") -> list[str]:
     target = len(text) / n
 
     def cost(i: int, j: int) -> float:
-        chunk = joiner.join(tokens[i:j])
-        c = ((len(chunk) - target) / target) ** 2
-        # kinsoku (owner 2026-11-19): a cue never starts with closing punctuation, never ends with an opening
-        # bracket and is never one character -- heavily priced, not forbidden, so a split always exists
-        if (i > 0 and chunk[:1] in NO_LINE_START) or (j < T and chunk[-1:] in NO_LINE_END) or _visible_len(chunk) <= 1:
-            c += 100.0
+        c = ((len(joiner.join(tokens[i:j])) - target) / target) ** 2
         return c if j == T or tokens[j - 1][-1:] in CUE_BREAK_PUNCT else c + 0.5
 
     # best[k][j]: cheapest split of tokens[:j] into k cues
@@ -199,11 +136,8 @@ def split_cues(text: str, fits, language: str = "zh") -> list[str]:
     for k in range(1, n + 1):
         for i, (c0, _) in best[k - 1].items():
             for j in range(i + 1, T + 1):
-                # ``fits`` is not monotone (a one-row chunk of wide glyphs can overflow while the same
-                # chunk plus a word wraps to two rows that fit), so a miss must not end the scan: the
-                # BFS above counted cues over every reachable boundary.
                 if not ok(i, j):
-                    continue
+                    break
                 c = c0 + cost(i, j)
                 if c < best[k].get(j, (INF, None))[0]:
                     best[k][j] = (c, i)
@@ -255,7 +189,7 @@ def assign(lines: list[dict], segs: list[dict], clip_dur: float,
            language: str = "zh") -> list[tuple[dict, float, float]]:
     """Return (line, local_start, local_end) per line."""
     segs = [s for s in segs if speech(s["text"], language)]
-    joiner = " " if language == "en" else _lang.profile(language).joiner
+    joiner = " " if language == "en" else ""
     if not lines:
         return []
     if not segs:
@@ -345,80 +279,6 @@ def voice_over_captions(contract: dict, placement: dict | None) -> dict[int, dic
     return out
 
 
-def contract_lines_by_unit(contract: dict, shot2unit: dict[str, str], id2name: dict[str, str],
-                           voice_over: dict[int, dict]) -> tuple[dict[str, list[dict]], list[dict]]:
-    """(unit_id -> its contract lines in order, lines whose shot belongs to no video unit).
-
-    A line on a shot that no unit of the grouping plan carries has no clip and no audio in the cut, so there is
-    nothing to time a caption from: it is reported (``unmapped_dialogue_lines``), never burned in, and the rest of
-    the episode is still captioned.  V.O. narration (``voice_over``) is timed from the S7 placement, not here.
-    """
-    lines_by_unit: dict[str, list[dict]] = {}
-    unmapped: list[dict] = []
-    for index, d in enumerate((contract.get("audio_contract") or {}).get("dialogue_units") or []):
-        if index in voice_over:
-            continue  # V.O. narration: not in the unit's native audio, timed from the S7 placement
-        shot_id = str(d.get("shot_id") or "")
-        speaker = id2name.get(str(d.get("speaker_id") or ""), str(d.get("speaker_id") or ""))
-        unit_id = shot2unit.get(shot_id)
-        if unit_id is None:
-            unmapped.append({"shot_id": shot_id, "speaker": speaker, "text": d.get("text"),
-                             "reason": "DIALOGUE_SHOT_IN_NO_VIDEO_UNIT"})
-            continue
-        lines_by_unit.setdefault(unit_id, []).append({"shot_id": d["shot_id"], "speaker": speaker, "text": d["text"]})
-    return lines_by_unit, unmapped
-
-
-def blur_boxes_px(covered: list[tuple[float, float, list[dict]]], width: int, height: int
-                  ) -> list[tuple[float, float, tuple[int, int, int, int]]]:
-    """(start, end, (x, y, w, h)) in even pixels for every BLUR box of the scan (H3_BURNED_TEXT_COVER_V1 tight
-    cover, owner 2026-11-19); SKIP boxes (over the area cap / on a face) are never drawn."""
-    out = []
-    for start, end, boxes in covered:
-        for box in boxes:
-            if str(box.get("action") or "") != "BLUR":
-                continue
-            x0 = max(0, int(box["x0"] * width) // 2 * 2); y0 = max(0, int(box["y0"] * height) // 2 * 2)
-            x1 = min(width // 2 * 2, math.ceil(box["x1"] * width / 2) * 2)
-            y1 = min(height // 2 * 2, math.ceil(box["y1"] * height / 2) * 2)
-            if x1 - x0 >= 4 and y1 - y0 >= 4:
-                out.append((float(start), float(end), (x0, y0, x1 - x0, y1 - y0)))
-    return out
-
-
-def blur_sigma(box_h: int, cover_cfg: dict) -> float:
-    """Gaussian sigma for one text box: proportional to its height (glyph strokes vanish), clamped."""
-    k = float(cover_cfg.get("blur_sigma_per_height", 0.35))
-    return round(min(float(cover_cfg.get("blur_sigma_max", 14)), max(float(cover_cfg.get("blur_sigma_min", 4)), k * box_h)), 2)
-
-
-def caption_y(default_y: int, cap_h: int, cap_x: tuple[int, int], start: float, end: float,
-              blurs: list[tuple[float, float, tuple[int, int, int, int]]], height: int, gap: int = 8,
-              bottom_margin: int = 24, top_limit: float = 0.5) -> int:
-    """Where to draw one caption so it never sits on a blurred box on screen with it (owner 2026-11-19).
-
-    The caption keeps its normal place unless a blur box active during [start, end] overlaps it; then it goes
-    just below the boxes when there is room above the bottom margin, else just above them (not above
-    ``top_limit`` of the frame); when neither fits it stays where it was."""
-    hit = [r for s0, e0, r in blurs if s0 < end and e0 > start
-           and not (r[0] + r[2] <= cap_x[0] or r[0] >= cap_x[1])
-           and not (r[1] + r[3] <= default_y or r[1] >= default_y + cap_h)]
-    if not hit:
-        return default_y
-    active = [r for s0, e0, r in blurs if s0 < end and e0 > start and not (r[0] + r[2] <= cap_x[0] or r[0] >= cap_x[1])]
-    top = min(r[1] for r in hit)
-    bottom = max(r[1] + r[3] for r in hit)
-    below = bottom + gap
-    if below + cap_h <= height - bottom_margin and not any(
-            not (r[1] + r[3] <= below or r[1] >= below + cap_h) for r in active):
-        return below
-    above = top - gap - cap_h
-    if above >= int(top_limit * height) and not any(
-            not (r[1] + r[3] <= above or r[1] >= above + cap_h) for r in active):
-        return above
-    return default_y
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--episode", required=True); ap.add_argument("--project", required=True, type=Path)
@@ -426,28 +286,24 @@ def main() -> int:
     ap.add_argument("--grouping", required=True, type=Path); ap.add_argument("--source", required=True, type=Path)
     ap.add_argument("--out-ass", required=True, type=Path); ap.add_argument("--out-video", required=True, type=Path)
     ap.add_argument("--out-report", type=Path); ap.add_argument("--pad", type=float, default=0.08)
-    ap.add_argument("--language", choices=("zh", "en", "ja", "ko"), default="zh")
+    ap.add_argument("--language", choices=("zh", "en"), default="zh")
     ap.add_argument("--voice-over-placement", type=Path,
                     help="<EP>_voice_over_placement.json: V.O. narration lines are timed from it, never ASR-assigned")
     ap.add_argument("--split-long-captions", action="store_true",
                     help="CAMERA_GRAMMAR_V1: a line too long for 2 normal-size rows becomes sequential cues")
     ap.add_argument("--cover-band", action="store_true",
-                    help="H3_BURNED_TEXT_COVER_V1: blur the burned text boxes of --cover-intervals; captions move clear of them")
+                    help="H3_BURNED_TEXT_COVER_V1: captions sit on a dark bar over the band H3 burns its text into")
     ap.add_argument("--cover-intervals", type=Path,
-                    help="burned_text_cover.py scan output: per burned-text run, the tight boxes to blur")
+                    help="burned_text_cover.py scan output: the bar is also shown over these [start, end] runs")
     ap.add_argument("--unit-recut", type=Path,
                     help="<EP>_UNIT_RECUT.json (Roger 2026-10-30 E12 item 3): per re-cut unit, contract lines whose audio "
                          "the re-cut dropped are not burned in, truncated lines take the override text; the unit's ASR "
                          "must be the derived clip's (the pipeline transcribes it, in=0)")
     a = ap.parse_args()
     english = a.language == "en"
-    korean = a.language == "ko"
-    style, font_size = (("EN", EN_FONT_SIZE) if english else ("KO", 40) if korean
-                        else ("JA", 42) if a.language == "ja" else ("ZH", 42))
-    wrap_text = wrap_en if english else wrap_ko if korean else wrap
-    font_file, font_source = (_media.resolve_latin_font() if english
-                              else _media.resolve_language_font(a.language) if a.language in ("ja", "ko")
-                              else _media.resolve_cjk_font())
+    style, font_size = ("EN", EN_FONT_SIZE) if english else ("ZH", 42)
+    wrap_text = wrap_en if english else wrap
+    font_file, font_source = _media.resolve_latin_font() if english else _media.resolve_cjk_font()
     font_name = Path(font_file).stem
     project = json.loads(a.project.read_text(encoding="utf-8"))
     asr = json.loads(a.asr.read_text(encoding="utf-8"))
@@ -455,9 +311,14 @@ def main() -> int:
     grouping = json.loads(a.grouping.read_text(encoding="utf-8"))
     id2name = {e["character_id"]: e["canonical_name"] for e in contract["character_entities"]}
     shot2unit = {s: u["unit_id"] for u in grouping["units"] for s in u["editorial_shot_ids"]}
+    lines_by_unit: dict[str, list[dict]] = {}
     voice_over = voice_over_captions(contract, json.loads(a.voice_over_placement.read_text(encoding="utf-8"))
                                      if a.voice_over_placement else None)
-    lines_by_unit, unmapped_lines = contract_lines_by_unit(contract, shot2unit, id2name, voice_over)
+    for index, d in enumerate(contract["audio_contract"]["dialogue_units"]):
+        if index in voice_over:
+            continue  # V.O. narration: not in the unit's native audio, timed from the S7 placement below
+        lines_by_unit.setdefault(shot2unit[d["shot_id"]], []).append(
+            {"shot_id": d["shot_id"], "speaker": id2name[d["speaker_id"]], "text": d["text"]})
     recut_subs: dict[str, dict] = {}
     if a.unit_recut and a.unit_recut.is_file():
         for ruid, row in ((json.loads(a.unit_recut.read_text(encoding="utf-8")) or {}).get("units") or {}).items():
@@ -563,28 +424,40 @@ def main() -> int:
     inputs, chain = [], []
     W, H, MARGIN_BOTTOM, LINE_H = 720, 1280, 170, 54
     cover = None
-    blurs: list[tuple[float, float, tuple[int, int, int, int]]] = []
-    gap_px = 8
     if a.cover_band:
         sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
         import burned_text_cover as _btc
         _pol = _btc.policy()
-        cover_cfg = _btc._cover_cfg(_pol)
-        gap_px = int(cover_cfg.get("caption_gap_px", 8))
-        covered = _btc.load_covered(a.cover_intervals) if a.cover_intervals else []
-        # Owner 2026-11-19 (published 《摄政王她又来找茬了》 episode): the band-wide cover blurred the bottom ~30 % of
-        # the frame with our caption drawn on it.  Only the box of the burned text the scan read is blurred, only
-        # during its run (burned_text_cover.interval_boxes); a box over the area cap or on a face is never drawn.
-        blurs = blur_boxes_px(covered, W, H)
-        cover = {"intervals": [[s0, e0] for s0, e0, _ in covered], "style": "TIGHT_GAUSSIAN_BLUR",
-                 "boxes": [{"start": s0, "end": e0, "x": r[0], "y": r[1], "w": r[2], "h": r[3]} for s0, e0, r in blurs],
-                 "flagged_for_review": [{"start": s0, "end": e0, **bx} for s0, e0, bs in covered for bx in bs
-                                        if bx.get("action") == "SKIP"]}
-        for j, (b_s, b_e, (bx, by, bw, bh)) in enumerate(blurs):
-            src = "[0:v]" if j == 0 else f"[b{j}]"
-            chain.append(f"{src}split=2[base{j}][cut{j}];[cut{j}]crop={bw}:{bh}:{bx}:{by},"
-                         f"gblur=sigma={blur_sigma(bh, cover_cfg)}:steps=2[blur{j}];[base{j}][blur{j}]overlay=x={bx}:y={by}:"
-                         f"enable='between(t,{b_s:.3f},{b_e:.3f})'[b{j + 1}]")
+        band = _pol["band"]
+        # Line owner 2026-11-01 (E13 viewing notes: 字幕黑底): the bar exists only to hide the line H3 burned into
+        # the picture, so it is drawn only over the burned-text runs and can be weakened per episode; captions
+        # themselves keep their transparent style with a black outline.
+        rgba = tuple(((_pol.get("bar_rgba_by_episode") or {}).get(a.episode) or _pol["bar_rgba"]))
+        cover = {"y": int(round(band["y0"] * H)), "h": int(round((band["y1"] - band["y0"]) * H)),
+                 "x0": int(round(band["x0"] * W)), "x1": int(round(band["x1"] * W)), "rgba": rgba,
+                 "intervals": (json.loads(a.cover_intervals.read_text(encoding="utf-8")).get("intervals") or []
+                               if a.cover_intervals else [])}
+        style = str(((_pol.get("cover_style_by_episode") or {}).get(a.episode) or _pol.get("cover_style") or "BAR")).upper()
+        cover["style"] = style
+        if style == "BLUR" and cover["intervals"]:
+            # Line owner 2026-11-01 (E13: 字幕黑底 / 两排字幕): hide the burned line by blurring the burn band during the
+            # burned-text runs instead of painting a dark bar; our caption is drawn over the same band, so one line
+            # of text shows and the plate stays see-through.
+            when = "+".join(f"between(t,{float(b_s):.3f},{float(b_e):.3f})" for b_s, b_e in cover["intervals"])
+            bw = cover["x1"] - cover["x0"]
+            radius = int(_pol.get("blur_radius") or 22)
+            chain.append(f"[0:v]split=2[base][cut];[cut]crop={bw}:{cover['h']}:{cover['x0']}:{cover['y']},"
+                         f"boxblur={radius}:3[blur];[base][blur]overlay=x={cover['x0']}:y={cover['y']}:"
+                         f"enable='{when}'[b1]")
+        else:
+            # the bar alone over every burned-text run (captions are drawn on the same bar on top of it)
+            bar = Image.new("RGBA", (W, cover["h"]), (0, 0, 0, 0))
+            ImageDraw.Draw(bar).rectangle((cover["x0"], 0, cover["x1"], cover["h"] - 1), fill=rgba)
+            bar_png = png_dir / "cover_bar.png"; bar.save(bar_png)
+            for j, (b_s, b_e) in enumerate(cover["intervals"]):
+                inputs += ["-i", str(bar_png)]
+                src = "[0:v]" if not chain else f"[b{j}]"
+                chain.append(f"{src}[{len(inputs) // 2}:v]overlay=x=0:y={cover['y']}:enable='between(t,{float(b_s):.3f},{float(b_e):.3f})'[b{j + 1}]")
     first_src = f"[b{len(chain)}]" if chain else "[0:v]"
     for i, (s_t, e_t, ln) in enumerate(events):
         rows = wrap_text(ln["text"]).split("\\N")
@@ -593,8 +466,8 @@ def main() -> int:
         img = Image.new("RGBA", (W, LINE_H * len(rows) + 24), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
         top = 8
         cap_font = font
-        if english or korean:
-            # Latin / word-wrapped Hangul rows run wider than 15-char CJK rows: shrink this caption to fit the frame
+        if english:
+            # Latin rows run wider than 15-char CJK rows: shrink this caption to fit the frame
             widest = max(d.textlength(row, font=font) for row in rows)
             if widest > W - 40:
                 cap_font = ImageFont.truetype(font_file, max(22, int(font_size * (W - 40) / widest)))
@@ -604,13 +477,9 @@ def main() -> int:
                    stroke_width=3, stroke_fill=(0, 0, 0, 255))
         png = png_dir / f"cap_{i + 1:03d}.png"; img.save(png)
         inputs += ["-i", str(png)]
-        # the caption keeps its normal place; it moves clear of a blurred burned-text box on screen with it and
-        # never sits on one (owner 2026-11-19); the report row records where it was drawn for the cover verify
-        widest_px = int(max(d.textlength(row, font=cap_font) for row in rows)) if rows else 0
-        y = caption_y(H - MARGIN_BOTTOM - img.height, img.height, ((W - widest_px) // 2, (W + widest_px) // 2),
-                      s_t, e_t, blurs, H, gap=gap_px)
-        if i < len(report):
-            report[i]["y0"], report[i]["y1"] = round((y + 8) / H, 4), round((y + img.height - 8) / H, 4)
+        # with a cover policy the caption always sits in the burn band (one consistent line position), so during a
+        # burned-text run it lands on top of the hidden line instead of a second row below it
+        y = (cover["y"] + (cover["h"] - img.height) // 2) if cover else H - MARGIN_BOTTOM - img.height
         src = first_src if i == 0 else f"[v{i}]"
         chain.append(f"{src}[{len(inputs) // 2}:v]overlay=x=0:y={y}:enable='between(t,{s_t:.3f},{e_t:.3f})'[v{i + 1}]")
     last = f"[v{len(events)}]" if events else first_src
@@ -623,17 +492,15 @@ def main() -> int:
            "video": str(a.out_video), "ffmpeg_exit": proc.returncode, "stderr": proc.stderr[-800:], "rows": report,
            "text_source": "generation contract dialogue_units (verbatim)", "timing_source": str(a.asr),
            "unit_recut": str(a.unit_recut) if a.unit_recut else None, "unit_recut_dropped_lines": recut_dropped,
-           "unmapped_dialogue_lines": unmapped_lines,
            "font": font_name, "font_file": font_file, "font_source": font_source,
-           **({"cover_intervals": cover["intervals"], "cover_style": cover["style"], "cover_boxes": cover["boxes"],
-               "cover_flagged_for_review": cover["flagged_for_review"],
+           **({"cover_band": {k: cover[k] for k in ("y", "h", "x0", "x1")}, "cover_intervals": cover["intervals"],
+               "cover_style": cover.get("style"),
                "policy_id": "H3_BURNED_TEXT_COVER_V1"} if cover else {})}
-    if english or a.language in ("ja", "ko"):
+    if english:
         out["language"] = a.language
     if a.out_report:
         a.out_report.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({k: out[k] for k in ("captions", "ffmpeg_exit", "video")}
-                     | ({"unmapped_dialogue_lines": len(unmapped_lines)} if unmapped_lines else {}), ensure_ascii=False))
+    print(json.dumps({k: out[k] for k in ("captions", "ffmpeg_exit", "video")}, ensure_ascii=False))
     return 0 if proc.returncode == 0 else 2
 
 if __name__ == "__main__":

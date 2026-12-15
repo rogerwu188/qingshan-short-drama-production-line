@@ -8,7 +8,7 @@ episode keeps the previous S7 path byte-for-byte):
 1. BGM ducking pumped.  A -8 dB duck with 0.25 s ramps toggled on and off at almost every short line, so the bed
    swung -25..-46 dB second to second.  ``smooth_duck_expr``: dialogue windows closer than ``DUCK_MERGE_GAP_S``
    merge into one duck, raised-cosine ramps (``DUCK_ATTACK_S`` down, ``DUCK_RELEASE_S`` up) and a lighter duck
-   (``STAMPED_DUCK_DB``, -10 dB: the deep edge of the bgm_authenticity_gate -6..-10 dB contract).
+   (``STAMPED_DUCK_DB``, the shallow edge of the bgm_authenticity_gate -6..-10 dB contract).
 2. Per-unit native loudness jumped at cuts (every H3 clip carries its own room tone / dialogue level).
    ``build_levelling_report``: before the AgentCut build each unit's integrated loudness is measured (dialogue
    units on their ASR speech windows, other units over the whole cut window) and a static gain toward the
@@ -34,10 +34,6 @@ import re
 import subprocess
 from pathlib import Path
 from typing import Any, Callable
-try:
-    from ffmpeg_caps import alimiter_latency as _alimiter_latency
-except ImportError:  # pragma: no cover - imported as tools.<module>
-    from tools.ffmpeg_caps import alimiter_latency as _alimiter_latency
 
 SCHEMA = "nalu.unit_audio_levelling.v1"
 
@@ -45,10 +41,8 @@ SCHEMA = "nalu.unit_audio_levelling.v1"
 DUCK_MERGE_GAP_S = 2.5
 DUCK_ATTACK_S = 0.4
 DUCK_RELEASE_S = 1.2
-#: owner 2026-11-19: duck about 10-14 dB under speech, never mute (it was -6 dB, the music sounded on/off against the
-#: lines); bgm_authenticity_gate accepts -6..-10, so the stamped duck sits on its deep edge
-#: (lines/nalu/runtime/tools/bgm_cue_shaping.DUCK_DB)
-STAMPED_DUCK_DB = -10.0
+#: owner asked for ~-5 dB; bgm_authenticity_gate accepts -6..-10, so the stamped duck sits on its shallow edge
+STAMPED_DUCK_DB = -6.0
 
 # --- 2. per-unit levelling -----------------------------------------------------------------------------------
 MAX_UNIT_GAIN_DB = 6.0
@@ -170,7 +164,7 @@ def render_levelled(source: Path, picture: Path, out: Path, gain_db: float, *, f
     unit audio contract requires (audio_postproduction_contract SPEAKING_AUDIO_VIDEO_SOURCE_MISMATCH)."""
     limit = 10 ** (ceiling_dbtp / 20.0)
     chain = (f"aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={gain_db:.3f}dB,"
-             f"aresample=192000,alimiter=limit={limit:.6f}:attack=5:release=50:level=false{_alimiter_latency(ffmpeg)},aresample=48000")
+             f"aresample=192000,alimiter=limit={limit:.6f}:attack=5:release=50:level=false:latency=1,aresample=48000")
     out.parent.mkdir(parents=True, exist_ok=True)
     run = subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(picture), "-i", str(source),
                           "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-af", chain,

@@ -32,7 +32,7 @@ Subcommands
 -----------
   run     --episode E01 [--dry-run] [--paid] [--from S3] [--until S6] [--force]
   status  --episode E01 [--json]
-  approve --episode E01 --by <configured-line-owner-id> [--note "..."]   (only with project.owner_review_required)
+  approve --episode E01 --by <configured-line-owner-id> [--note "..."]
   loop    --start E01 --end E10 [--paid] [--poll-seconds 60]
 """
 
@@ -53,7 +53,6 @@ import stage_time_ledger as _time_ledger
 import episode_previs as _previs  # plan §4: zero-credit previs, run before every paid stage
 import unit_timing_map as _timing  # plan §6: beat/shot/request/returned/cut durations, recorded separately
 import voice_over_narration as _vo  # V.O. narration: S4 synthesis, S7 placement/mix
-import lang_profile as _lang  # zh/en/ja/ko dialogue-language profile (2026-11-18)
 
 import argparse
 import copy
@@ -252,59 +251,7 @@ def _authority_config(config: dict[str, Any]) -> tuple[dict[str, Any], list[str]
 #: poll tool get the engine's tools dir explicitly.
 VIDEO_SUBMIT_ENV = {"BACKLOT_PIPELINE_TOOLS_DIR": str(ENGINE / "tools")}
 
-
-def _hopsapi():
-    """tools/hopsapi_video_client.py (engine, no network at import)."""
-    if str(ENGINE) not in sys.path:
-        sys.path.insert(0, str(ENGINE))
-    from tools import hopsapi_video_client  # noqa: PLC0415
-    return hopsapi_video_client
-
-
-def video_provider_info() -> dict[str, str]:
-    """The H3 video transport (owner 2026-10-29): env NALU_VIDEO_PROVIDER > qingshan.json
-    generation.video_provider > hopsapi when HOPSAPI_API_KEY is set, else giggle.  Resolved in this
-    process (which holds the keys) and handed to every child as NALU_VIDEO_PROVIDER, so a free child
-    whose keys were stripped plans the same transport the paid child will use."""
-    return _hopsapi().resolve_video_provider(config_path=CONFIG_PATH)
-
-
-def video_provider_for(model: str) -> str:
-    """hopsapi only for MiniMax-H3 under video_provider=hopsapi; giggle otherwise."""
-    return _hopsapi().provider_for_model(model, video_provider_info()["provider"])
-
-
-def video_key_env(model: str) -> str:
-    return _hopsapi().required_key_env(video_provider_for(model))
-
-
-def _image_client():
-    """tools/hopsapi_image_client.py (engine, no network at import)."""
-    if str(ENGINE) not in sys.path:
-        sys.path.insert(0, str(ENGINE))
-    from tools import hopsapi_image_client  # noqa: PLC0415
-    return hopsapi_image_client
-
-
-def image_provider_info() -> dict[str, str]:
-    """The image transport (owner 2026-10-30): env NALU_IMAGE_PROVIDER > qingshan.json
-    generation.image_provider > hopsapi when HOPSAPI_API_KEY is set, else giggle.  Resolved here (the
-    process holding the keys) and handed to every child as NALU_IMAGE_PROVIDER."""
-    return _image_client().resolve_image_provider(config_path=CONFIG_PATH)
-
-
-def image_batch_credits(ctx: "Ctx", images: int) -> int:
-    """Planned credits for ``images`` image tasks: HopsAPI gpt-image-2 at the configurable per-image
-    rate, batch rounded up (default 1.2); Giggle at the cost plan's image_credits_per_task (11)."""
-    if image_provider_info()["provider"] == "hopsapi":
-        return _image_client().estimated_batch_credits(images, config_path=CONFIG_PATH)
-    cost_plan = getattr(ctx, "cost_plan", None) or {}
-    per = int(((cost_plan.get("price_basis") or {}).get("image_credits_per_task")) or 11)
-    return max(0, int(images or 0)) * per
-
 TERMINAL_OK = {PASS, SKIPPED}
-COMPACT_OUTPUT = os.environ.get("NALU_COMPACT_OUTPUT", "").strip() == "1"
-COMPACT_LINE_RE = re.compile(r"^\s*(?:-- S\d|S\d => |!!)")
 
 
 # --------------------------------------------------------------------------- #
@@ -960,15 +907,13 @@ def project_scope_check(
     return detail
 
 
-#: spoken-dialogue languages the production path supports ("zh" is the historical default); ja / ko since
-#: 2026-11-18 (lang_profile.py holds every per-language value; tools/tests pins the two tuples equal)
-DIALOGUE_LANGUAGES = ("zh", "en", "ja", "ko")
-DIALOGUE_LANGUAGE_LOCALES = {"zh": "zh-CN", "en": "en-US", "ja": "ja-JP", "ko": "ko-KR"}
+#: spoken-dialogue languages the production path supports ("zh" is the historical default)
+DIALOGUE_LANGUAGES = ("zh", "en")
+DIALOGUE_LANGUAGE_LOCALES = {"zh": "zh-CN", "en": "en-US"}
 
 
 def _dialogue_language_code(value: Any) -> str | None:
-    """"zh" / "zh-CN" / "zh-Hans" -> "zh"; "en-US" -> "en"; "ja-JP" -> "ja"; "ko-KR" -> "ko"; else None.
-    Before 2026-11-18 only zh / en were known, so a ja / ko declaration was silently produced as Chinese."""
+    """"zh" / "zh-CN" / "zh-Hans" -> "zh"; "en" / "en-US" -> "en"; anything else -> None."""
     text = str(value or "").strip().lower().replace("_", "-")
     for code in DIALOGUE_LANGUAGES:
         if text == code or text.startswith(code + "-"):
@@ -989,36 +934,10 @@ def resolve_dialogue_language(contract: Any, config: Any) -> str:
     return from_config or "zh"
 
 
-def _whisper_model_name(language: Any) -> str:
-    """"small" (the historical model) for zh / en / ko; ja prefers a locally installed "medium"."""
-    try:
-        from portable_runtime import language_whisper_model_name  # engine tools/ is on sys.path
-    except ImportError:  # pragma: no cover - a stripped deployment keeps the historical model
-        return "small"
-    return language_whisper_model_name(language)
-
-
 def ctx_language(ctx: Any) -> str:
     """The run's resolved dialogue language (Ctx.language); stage test doubles without it
     are the historical Chinese line."""
     return getattr(ctx, "language", None) or "zh"
-
-
-def resolve_render_style(contract: Any, config: Any, episode: str | None = None) -> str:
-    """The series' render style ("live_action" | "anime", render_style.py): generation contract
-    ``visual_culture_contract.render_style`` -> production brief ``render_style`` -> runtime config
-    ``project.render_style`` -> "live_action"."""
-    import render_style as _rs
-    style = _rs.from_contract(contract)
-    if style:
-        return style
-    brief = read_json(_rs.brief_path(RUNTIME, episode), None) if episode else None
-    return _rs.resolve(None, brief, config)
-
-
-def ctx_render_style(ctx: Any) -> str:
-    """The run's resolved render style (Ctx.render_style); stage test doubles without it are live-action."""
-    return getattr(ctx, "render_style", None) or "live_action"
 
 
 def ctx_language_locale(ctx: Any) -> str:
@@ -1241,23 +1160,10 @@ class Ctx:
         self.state = self.load_state()
         self.planned_commands: list[dict[str, Any]] = []
         self._language: str | None = None
-        self._render_style: str | None = None
-
-    @property
-    def render_style(self) -> str:
-        """The series' render style ("live_action" | "anime"), resolved once per run by resolve_render_style.
-        Not cached until the generation contract exists (S1 writes it)."""
-        if self._render_style is None:
-            contract = read_json(self.p.contract, None) if self.p.contract.is_file() else None
-            style = resolve_render_style(contract, self.config, self.episode)
-            if contract is None:
-                return style
-            self._render_style = style
-        return self._render_style
 
     @property
     def language(self) -> str:
-        """The episode's dialogue language ("zh" | "en" | "ja" | "ko"), resolved once per run by
+        """The episode's dialogue language ("zh" | "en"), resolved once per run by
         resolve_dialogue_language.  Not cached until the generation contract exists (S1 writes it)."""
         if self._language is None:
             contract = read_json(self.p.contract, None) if self.p.contract.is_file() else None
@@ -1270,10 +1176,7 @@ class Ctx:
     # ---------------------------------------------------------------- logging
     def log(self, line: str) -> None:
         stamped = f"[{now()}] {line}"
-        # NALU_COMPACT_OUTPUT=1 (set for the Codex executor, 2026-11-16): the run log keeps every line; the terminal
-        # gets only stage starts/results, so a model reading the output does not re-send pages of step lines.
-        if not COMPACT_OUTPUT or COMPACT_LINE_RE.match(line):
-            print(stamped, flush=True)
+        print(stamped, flush=True)
         with open(self.run_log, "a", encoding="utf-8") as handle:
             handle.write(stamped + "\n")
 
@@ -1355,14 +1258,6 @@ class Ctx:
             env["QINGSHAN_UNIT_MIN_SECONDS"] = str(policy.get("min_seconds") or 4)
         if self.p.scope["character_registry"].is_file():
             env["QINGSHAN_CHARACTER_REGISTRY"] = str(self.p.scope["character_registry"])
-        try:
-            env["NALU_VIDEO_PROVIDER"] = video_provider_info()["provider"]
-        except ValueError:
-            pass  # an invalid explicit value stays as given; the submitter refuses it
-        try:
-            env["NALU_IMAGE_PROVIDER"] = image_provider_info()["provider"]
-        except ValueError:
-            pass  # an invalid explicit value stays as given; the submitter refuses it
         if paid:
             # giggle_api_client.py:117-130 refuses every /api/v1/generation/ POST
             # unless a durable-submitter context is declared.  Set only for a
@@ -1370,7 +1265,6 @@ class Ctx:
             env["QINGSHAN_DURABLE_SUBMITTER_CONTEXT"] = "1"
         else:
             env.pop("GIGGLE_API_KEY", None)
-            env.pop("HOPSAPI_API_KEY", None)
             env.pop("QINGSHAN_DURABLE_SUBMITTER_CONTEXT", None)
         for key, value in (extra or {}).items():
             env[str(key)] = str(value)
@@ -1385,11 +1279,9 @@ class Ctx:
         log_path = self.p.logs / f"{self.run_id}_{name}.log"
         self.log(f"$ {q(argv)}")
         if extra_env:
-            self.log("  env " + " ".join(
-                f"{key}=***" if SECRET_ENV_NAME.search(str(key)) else f"{key}={value}"
-                for key, value in sorted(extra_env.items())))
+            self.log("  env " + " ".join(f"{key}={value}" for key, value in
+                                         sorted(extra_env.items())))
         started = now()
-        t0 = time.monotonic()
         try:
             completed = subprocess.run(
                 argv, cwd=str(cwd), env=self.child_env(paid=paid, extra=extra_env),
@@ -1399,9 +1291,6 @@ class Ctx:
             rc, out, err = 124, exc.stdout or "", f"TIMEOUT after {timeout}s"
         except OSError as exc:
             rc, out, err = 127, "", f"{type(exc).__name__}: {exc}"
-        # a child may echo a key (debug print, traceback with a header): never keep it
-        secret_env = {**os.environ, **{str(k): str(v) for k, v in (extra_env or {}).items()}}
-        out, err = redact_secrets(out, secret_env), redact_secrets(err, secret_env)
         log_path.write_text(
             f"# {started}\n# cwd={cwd}\n# paid={paid}\n# argv={q(argv)}\n"
             f"# exit={rc}\n--- stdout ---\n{out}\n--- stderr ---\n{err}\n", encoding="utf-8")
@@ -1410,154 +1299,21 @@ class Ctx:
             "extra_env": dict(extra_env or {}),
             "paid": paid, "exit_code": rc, "log": str(log_path),
             "started_at": started, "finished_at": now(),
-            "duration_s": round(time.monotonic() - t0, 3),
             "stdout_tail": tail(out), "stderr_tail": tail(err),
         }
-        # per-step wall time (S6 chain-step profiling, 2026-11-19): grep `dur=` in the pipeline log
-        self.log(f"  -> exit={rc} log={log_path.name} dur={step['duration_s']:.1f}s")
+        self.log(f"  -> exit={rc} log={log_path.name}")
         if check and rc != 0:
             step["fatal"] = True
         return step
 
     # ---------------------------------------------------------------- budget
-    def reconcile_hopsapi_lost(self, *, label: str) -> dict[str, Any] | None:
-        """Settle lost HopsAPI create responses against the billing usage API before a budget check.
-
-        Lab E11 S6 (2026-10-31): four create POSTs timed out, the submitter recorded the two that
-        reached the intent as RESPONSE_LOST_PENDING_LEDGER_RECONCILIATION, and every re-entry's budget
-        check refused (correct: no idempotency key) with no way out.  tools/hopsapi_usage.py lists
-        the billed media rows of the window (GET only): one lost POST + one unattributed row -> adopted and
-        polled; anything else (nothing billed, or rows that cannot be paired) -> written off at the reserved
-        price with ONE new attempt (ruling A / K073; kill switch NALU_LOST_RESPONSE_AUTO_RECONCILE=0).  In-process (the key never reaches a child argv/env record),
-        only on a real paid run with HOPSAPI_API_KEY set, at most once a minute; a failed usage read
-        changes nothing, so the ledger keeps failing closed."""
-        if getattr(self, "dry", True) or not getattr(self, "paid_enabled", False) \
-                or not os.environ.get("HOPSAPI_API_KEY", "").strip():
-            return None
-        last = getattr(self, "_hopsapi_reconciled_at", 0.0)
-        if time.time() - last < 60:
-            return None
-        if str(ENGINE / "tools") not in sys.path:
-            sys.path.insert(0, str(ENGINE / "tools"))
-        import hopsapi_usage  # noqa: PLC0415 - engine tool, GET-only
-        tasks_root = ENGINE / "workflow" / "tasks"
-        if not hopsapi_usage.pending_lost(self.episode, tasks_root):
-            return None
-        self._hopsapi_reconciled_at = time.time()
-        report = hopsapi_usage.reconcile_episode(self.episode, tasks_root=tasks_root, auto=True)
-        out = self.p.logs / f"{self.run_id}_hopsapi_usage_reconcile_{label}.json"
-        out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        summary = {kind: row.get("status") for kind, row in (report.get("kinds") or {}).items()}
-        self.say(f"   HopsAPI usage reconciliation of lost creates: {summary} ({out.name})")
-        return report
-
-    def lost_response_wait(self, budget: dict[str, Any], *, label: str) -> dict[str, Any] | None:
-        """Was this budget refusal ONLY lost HopsAPI creates the engine settles by itself (ruling A)?
-
-        Fleet devices 1485 E03 S6 and 1101 E20 S5 (2026-11-21): a 502 during a paid create left the
-        transaction RESPONSE_LOST; the next budget check refused (correct) while the grace period ran, the
-        stage stopped as HARD_STOP_BUDGET and the line waited for a human to paste ruling A.  When the refusal
-        is nothing but such transactions (tools/hopsapi_usage.lost_response_wait reads the ledger's own report),
-        the run records it on ``self`` and the stage loop turns the stop into a remote wait
-        (HOPSAPI_LOST_RESPONSE_RECONCILING): the system tick re-runs the stage, whose preflight reconciles once
-        the grace period passed.  Anything else -- the cap, other unresolved spend, the kill switch -- stays a
-        hard stop.  Offline; never fatal."""
-        self._lost_response_wait = None  # the LAST refusal of the stage decides
-        try:
-            report = json.loads((self.p.logs / f"{self.run_id}_budget_{label}.json").read_text(encoding="utf-8"))
-            if str(ENGINE / "tools") not in sys.path:
-                sys.path.insert(0, str(ENGINE / "tools"))
-            import hopsapi_usage  # noqa: PLC0415 - engine tool, offline here
-            stores = report.get("durable_transaction_stores") or {}
-            wait = hopsapi_usage.lost_response_wait(
-                self.episode, failures=report.get("failures") or [],
-                unresolved=stores.get("unresolved_transactions") or [],
-                tasks_root=ENGINE / "workflow" / "tasks")
-        except Exception as exc:  # noqa: BLE001 - the hard stop stands
-            self.say(f"   lost-response wait check skipped: {type(exc).__name__}: {str(exc)[:200]}")
-            return None
-        if wait:
-            self._lost_response_wait = wait
-            self.say(f"   budget refusal is only lost HopsAPI creates ({wait['lost']}, {wait['phase']}, eligible "
-                     f"{wait['eligible_at']}): remote wait, the tick re-runs this stage and the engine reconciles "
-                     "them (ruling A) -- no human needed")
-        return wait
-
-    def settle_unbound_audio(self, *, label: str) -> list[dict[str, Any]] | None:
-        """Write off this episode's speech requests that never bound a task id, before a budget check.
-
-        Fleet device 0899 E18 S4 (2026-11-17): a voice-over POST was interrupted, its transaction stayed
-        INTENT_RECORDED with no task id, and every re-entry's budget check refused with
-        AUDIO_UNRESOLVED_TRANSACTIONS -- no supported way out.  tools/storyclaw_audio_provider
-        .settle_unbound_speech archives such a request once it is provably over (lock free, grace
-        passed), the ledger counts its unit price as spent, and the line gets one new attempt
-        (line-owner standing ruling A).  Only on a real paid run; never calls the provider."""
-        if getattr(self, "dry", True) or not getattr(self, "paid_enabled", False) \
-                or not AUDIO_TRANSACTION_ROOT.is_dir():
-            return None
-        paths = [path for path in AUDIO_TRANSACTION_ROOT.rglob("*.json")
-                 if self.episode in path.relative_to(AUDIO_TRANSACTION_ROOT).parts]
-        if not paths:
-            return None
-        if str(ENGINE / "tools") not in sys.path:
-            sys.path.insert(0, str(ENGINE / "tools"))
-        import storyclaw_audio_provider  # noqa: PLC0415 - engine tool, no provider call here
-        rows = storyclaw_audio_provider.settle_unbound_speech(paths)
-        if not rows:
-            return None
-        out = self.p.logs / f"{self.run_id}_audio_unbound_settle_{label}.json"
-        out.write_text(json.dumps({"episode": self.episode, "rows": rows}, ensure_ascii=False, indent=2) + "\n",
-                       encoding="utf-8")
-        self.say(f"   unbound speech requests: {[row.get('status') for row in rows]} ({out.name})")
-        return rows
-
-    def settle_unbound_bgm(self, *, label: str) -> list[dict[str, Any]] | None:
-        """The same write-off for this episode's selective-BGM music requests.
-
-        Fleet devices 0891 E15 and 1144 E13 (2026-11-18): one music POST each came back without a
-        task id (RESPONSE_LOST); the budget check refused every re-entry with
-        BGM_UNRESOLVED_TRANSACTIONS and nothing could release it.  Only on a real paid run; never
-        calls the provider."""
-        if getattr(self, "dry", True) or not getattr(self, "paid_enabled", False):
-            return None
-        tx_dir = selective_bgm_transaction_dir(self)
-        paths = sorted(tx_dir.glob("*.json")) if tx_dir.is_dir() else []
-        if not paths:
-            return None
-        if str(ENGINE / "tools") not in sys.path:
-            sys.path.insert(0, str(ENGINE / "tools"))
-        import storyclaw_audio_provider  # noqa: PLC0415 - engine tool, no provider call here
-        rows = storyclaw_audio_provider.settle_unbound_speech(
-            paths, capability=storyclaw_audio_provider.BGM_CAPABILITY)
-        if not rows:
-            return None
-        out = self.p.logs / f"{self.run_id}_bgm_unbound_settle_{label}.json"
-        out.write_text(json.dumps({"episode": self.episode, "rows": rows}, ensure_ascii=False, indent=2) + "\n",
-                       encoding="utf-8")
-        self.say(f"   unbound music requests: {[row.get('status') for row in rows]} ({out.name})")
-        return rows
-
     def budget_check(self, planned_credits: int, *, label: str,
                      reserve: bool = False) -> dict[str, Any]:
         """MANDATORY before every paid step.  Non-zero exit == HARD_STOP.
 
         ``reserve=True`` makes the ledger take an atomic reservation when the check
         passes (K111): two racing processes cannot both admit the same headroom.
-        Lost HopsAPI creates are first reconciled against the billing usage API
-        (``reconcile_hopsapi_lost``) so the ledger sees VERIFIED_ZERO / adopted states.
         """
-        try:
-            self.reconcile_hopsapi_lost(label=label)
-        except Exception as exc:  # noqa: BLE001 - never fatal: the ledger still fails closed
-            self.say(f"   HopsAPI usage reconciliation skipped: {type(exc).__name__}: {str(exc)[:200]}")
-        try:
-            self.settle_unbound_audio(label=label)
-        except Exception as exc:  # noqa: BLE001 - never fatal: the ledger still fails closed
-            self.say(f"   unbound speech settlement skipped: {type(exc).__name__}: {str(exc)[:200]}")
-        try:
-            self.settle_unbound_bgm(label=label)
-        except Exception as exc:  # noqa: BLE001 - never fatal: the ledger still fails closed
-            self.say(f"   unbound music settlement skipped: {type(exc).__name__}: {str(exc)[:200]}")
         bgm_transactions = selective_bgm_transaction_dir(self)
         argv = [VENV, BUDGET_LEDGER, "--check", "--episode", self.episode,
                 "--planned-credits", int(planned_credits),
@@ -1599,12 +1355,10 @@ class Ctx:
     def paid_step(self, argv: list[Any], *, name: str, sid: str,
                   planned_credits: int, dry_argv: list[Any] | None = None,
                   note: str = "",
-                  extra_env: dict[str, str] | None = None,
-                  timeout: int | None = 3600) -> tuple[str, dict[str, Any]]:
+                  extra_env: dict[str, str] | None = None) -> tuple[str, dict[str, Any]]:
         """Run a paid step, or its precheck twin plus a printed plan.
 
         Returns (status, step).  status is PASS / DRY / HARD_STOP / BLOCKED.
-        ``timeout`` bounds the paid subprocess (the S6 video submitter passes video_submit_timeout_s()).
         """
         argv = [str(item) for item in argv]
         paid_env = dict(extra_env or {})
@@ -1652,9 +1406,6 @@ class Ctx:
         if budget["exit_code"] != 0:
             self.say(f"!! HARD_STOP budget guard refused {name}: "
                      f"{json.dumps(verdict, ensure_ascii=False)}")
-            wait = self.lost_response_wait(budget, label=name)
-            if wait:
-                budget["lost_response_wait"] = wait
             return HARD_STOP, budget
         reservation_id = (verdict.get("reservation_result") or {}).get("reservation_id")
         self.say(f"   budget ok: planned={planned_credits} "
@@ -1681,7 +1432,7 @@ class Ctx:
                 step["precheck"] = twin
             return DRY, step
 
-        step = self.run(argv, name=name, paid=True, extra_env=paid_env, timeout=timeout)
+        step = self.run(argv, name=name, paid=True, extra_env=paid_env)
         step["planned_credits"] = planned_credits
         step["budget"] = budget
         # A reservation is released only once the spend is bound (submitter exited 0)
@@ -1853,28 +1604,6 @@ def tail(text: str | None, limit: int = 4000) -> str:
     return text if len(text) <= limit else "…" + text[-limit:]
 
 
-#: env var names whose VALUES are secrets (provider keys, tokens).  A child that echoes one (a debug
-#: print, a traceback showing a request header) must not land it in a step log, a receipt or the
-#: stage state that Codex / the orchestrator read back.
-SECRET_ENV_NAME = re.compile(r"(API_KEY|_KEY$|TOKEN|SECRET|PASSWORD)", re.IGNORECASE)
-SECRET_MIN_LENGTH = 8
-
-
-def redact_secrets(text: str | None, env: dict[str, str] | None = None) -> str:
-    """``text`` with every secret env value (see SECRET_ENV_NAME, >= 8 chars) replaced by
-    ``***<NAME>***`` and bearer tokens masked.  Values come from ``env`` (default os.environ)."""
-    text = text or ""
-    if not text:
-        return text
-    source = os.environ if env is None else env
-    secrets = sorted({(name, str(value)) for name, value in source.items()
-                      if SECRET_ENV_NAME.search(str(name)) and len(str(value or "").strip()) >= SECRET_MIN_LENGTH},
-                     key=lambda item: -len(item[1]))
-    for name, value in secrets:
-        text = text.replace(value, f"***{name}***")
-    return re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{12,}", r"\1***", text)
-
-
 def blank_stage(sid: str) -> dict[str, Any]:
     return {
         "stage": sid, "title": STAGE_TITLES[sid], "status": "NOT_RUN",
@@ -2018,32 +1747,6 @@ def writer_capability_record(ctx: "Ctx", p: "Paths") -> dict[str, Any]:
     )
 
 
-SCRIPT_LENGTH_RATIO = 1.3  # authored seconds may exceed the brief by 30 % (S7 cuts to the performance)
-SCRIPT_DEFAULT_TARGET_SECONDS = 110.0  # line owner 2026-10-27: an episode is ~1 min 50 s
-
-
-def script_length_check(ctx: Ctx) -> dict[str, Any]:
-    """Stop an over-long script at S1, while a rewrite is still free (line owner 2026-11-09).
-
-    Field device …1324 E03: 61 units, a 231 s cut against a 110 s brief and 860 credits (E01: 375).  Only
-    CAMERA_GRAMMAR_V1 contracts are checked; the limit is the brief's target_seconds x SCRIPT_LENGTH_RATIO over
-    the sum of the shots' target_seconds.  NALU_SCRIPT_LENGTH_CHECK=off skips it."""
-    if str(os.environ.get("NALU_SCRIPT_LENGTH_CHECK") or "").lower() == "off" or not _camera_grammar_on(ctx):
-        return {"status": "NOT_APPLICABLE"}
-    contract = read_json(ctx.p.contract, {}) or {}
-    authored = round(sum(float(s.get("target_seconds") or 0) for s in contract.get("shots") or []), 1)
-    brief = read_json(RUNTIME / "briefs" / f"{ctx.episode}_PRODUCTION_BRIEF.json", {}) or {}
-    target = float(brief.get("target_seconds") or SCRIPT_DEFAULT_TARGET_SECONDS)
-    limit = round(target * SCRIPT_LENGTH_RATIO, 1)
-    out = {"authored_seconds": authored, "target_seconds": target, "limit_seconds": limit,
-           "shots": len(contract.get("shots") or [])}
-    if authored <= limit:
-        return {**out, "status": PASS}
-    return {**out, "status": BLOCKED,
-            "blocker": f"SCRIPT_TOO_LONG:{authored}s>{limit}s (target {target}s): rewrite the script layers shorter "
-                       "before any paid stage -- merge or cut shots, keep the plot (free)"}
-
-
 def stage_s1(ctx: Ctx) -> StageResult:
     p = ctx.p
     _record_line_upgrade(ctx, "line_upgrade_preflight", "preflight")  # advisory read side
@@ -2053,12 +1756,6 @@ def stage_s1(ctx: Ctx) -> StageResult:
         res.blockers = [f"SCRIPT_LAYER_MISSING:{path}" for path in missing]
         return res
     layer_shas = {name: sha256_file(path) for name, path in p.layers().items()}
-
-    length = script_length_check(ctx)
-    if length.get("status") == BLOCKED:
-        res = StageResult(BLOCKED, missing_layers=[], layer_sha256=layer_shas, script_length=length)
-        res.blockers = [length["blocker"]]
-        return res
 
     # Writer-capability record (line owner 2026-11-01): under WRITER_CAPABILITY_V1 an
     # episode must show an arc ledger, its own adaptation disposition, an answered
@@ -2167,27 +1864,7 @@ def stage_s1(ctx: Ctx) -> StageResult:
     selfcheck_ok = writer_selfcheck_admitted(
         selfcheck, int(selfcheck_step["exit_code"])
     )
-    # DIALOGUE_REGISTER_V1 (Roger 2026-11-08 seq=219 「台词照搬小说原著，AI 味太重」): every spoken line is
-    # checked against the episode's source chapter (verbatim runs), for written-register wording and for
-    # two characters sharing one voice.  Offline and free.  Inactive policy / no source file = NOT_ACTIVE,
-    # so delivered episodes and episodes without a source text are untouched.
-    dialogue_register: dict[str, Any] = {"status": "NOT_ACTIVE"}
-    dialogue_register_path = p.logs / f"{ctx.run_id}_dialogue_register_gate.json"
-    # the source chapter follows the episode number (E15 -> ch0015.md); a contract may name its own file
-    episode_index = re.sub(r"\D", "", str(ctx.episode)) or "0"
-    declared_source = str(((read_json(p.contract, {}) or {}).get("source_text")) or "")
-    source_candidates = [Path(declared_source) if declared_source else None,
-                         RUNTIME / "sources" / "夜无疆" / "zh-CN" / f"ch{int(episode_index):04d}.md"]
-    source_path = next((c for c in source_candidates if c and c.is_file()), None)
-    if source_path is not None:
-        register_step = ctx.run(
-            [VENV, ENGINE / "tools/dialogue_register_gate.py", "--contract", str(p.contract),
-             "--source", str(source_path), "--out", str(dialogue_register_path)],
-            name="s1_dialogue_register_gate")
-        dialogue_register = read_json(dialogue_register_path, {}) or {"status": "NOT_ACTIVE"}
-        dialogue_register["exit_code"] = register_step["exit_code"]
-    dialogue_register_ok = str(dialogue_register.get("status") or "") in {"PASS", "NOT_ACTIVE"}
-    status = PASS if (writer_handoff_ok and gate10_ok and entity_ok and static_ok and structure_ok and continuity_ok and scope_ok and selfcheck_ok and dialogue_register_ok) else BLOCKED
+    status = PASS if (writer_handoff_ok and gate10_ok and entity_ok and static_ok and structure_ok and continuity_ok and scope_ok and selfcheck_ok) else BLOCKED
     # Line owner 2026-11-01: under WRITER_CAPABILITY_V1 the writing PROCEDURE is required — a missing or unanswered
     # script review / Rule 8 answer / arc ledger / adaptation disposition keeps the script from being marked complete
     # for paid preparation.  LEGACY episodes return no blocks, so E01-E13 are untouched; opinion never blocks.
@@ -2225,11 +1902,6 @@ def stage_s1(ctx: Ctx) -> StageResult:
                                              "report": str(selfcheck_out), "exit_code": selfcheck_step["exit_code"]}
     if not selfcheck_ok:
         res.blockers = list(getattr(res, "blockers", []) or []) + [f"WRITER_SELFCHECK_SEQ29_FAIL:{code}" for code in (selfcheck.get("failures") or [])[:8]]
-    # The register gate decided the stage but was shown nowhere: S1 came back BLOCKED with blockers [] and the
-    # executor had to find the gate's own JSON to learn why (fleet device 0899 E17/E18, 1037 E16, 2026-11-17).
-    res.details["dialogue_register_gate"] = dialogue_register_summary(dialogue_register, dialogue_register_path)
-    if not dialogue_register_ok:
-        res.blockers = list(getattr(res, "blockers", []) or []) + dialogue_register_blockers(dialogue_register)
     if capability_blocks:
         res.blockers = list(getattr(res, "blockers", []) or []) + [f"WRITER_CAPABILITY_STEP_OWED:{code}" for code in capability_blocks]
     res.details["layers"] = {"source": ctx.p.layers_source, "paths": {k: str(v) for k, v in p.layers().items()}}
@@ -2305,23 +1977,6 @@ def stage_s1(ctx: Ctx) -> StageResult:
     }
     res.receipts.append(str(s1_receipt))
     return res
-
-
-def dialogue_register_blockers(report: dict[str, Any]) -> list[str]:
-    """S1 blocker codes for a failed DIALOGUE_REGISTER_V1 gate.  The gate's ``failures`` are rule totals
-    (``DIALOGUE_SOURCE_VERBATIM:13``), never dialogue text, so they are safe to show as they are."""
-    codes = [str(code) for code in (report.get("failures") or []) if isinstance(code, str) and code.strip()]
-    if not codes:
-        return [f"DIALOGUE_REGISTER_FAIL:{str(report.get('status') or 'NO_REPORT')}"]
-    return [f"DIALOGUE_REGISTER_FAIL:{code}" for code in codes[:8]]
-
-
-def dialogue_register_summary(report: dict[str, Any], report_path: Path) -> dict[str, Any]:
-    return {"status": report.get("status"), "exit_code": report.get("exit_code"),
-            "failures": [str(code) for code in (report.get("failures") or []) if isinstance(code, str)][:12],
-            "report": str(report_path) if Path(report_path).is_file() else None,
-            "fix": "rewrite the listed lines in the writer's own files as speech the character would say; "
-                   "the canonical script is the line authority, the novel's wording is not"}
 
 
 # --------------------------------------------------------------------------- #
@@ -2949,7 +2604,7 @@ def s3_bootstrap_argv(ctx: Ctx, *, accept_qa: bool, rights_basis: str | None,
     return argv
 
 
-S3_MAX_ROUNDS = 6  # 2 rounds base + views, +2 for one distinctness regeneration, +2 slack
+S3_MAX_ROUNDS = 4
 S3_IMAGE_MODEL, S3_IMAGE_RESOLUTION = ACTIVE_IMAGE_MODEL, ACTIVE_IMAGE_RESOLUTION   # registry policy; submit_giggle_character_asset_plan.py reads the same
 
 
@@ -2959,9 +2614,8 @@ def s3_transaction_bound(ctx: Ctx, row: dict[str, Any]) -> bool:
     re-submit is recovered for free and must not be counted as planned spend."""
     # A row bound under a retired image SKU (gpt-image-2-pro before seq=54) or a retired
     # resolution (2K before seq=56) is still bound: the plate exists and was paid for, so neither
-    # switch may re-plan its spend.  The fingerprint is provider-independent (HopsAPI or Giggle).
+    # switch may re-plan its spend.
     from itertools import product as _product
-    active_fingerprint = ""
     for model, resolution in _product(sorted(known_image_models(), key=lambda m: m != S3_IMAGE_MODEL),
                                       known_image_resolutions()):
         contract = {
@@ -2971,52 +2625,23 @@ def s3_transaction_bound(ctx: Ctx, row: dict[str, Any]) -> bool:
             "model": model, "aspect_ratio": "9:16", "resolution": resolution,
         }
         fingerprint = hashlib.sha256(json.dumps(contract, sort_keys=True).encode("utf-8")).hexdigest()
-        if model == S3_IMAGE_MODEL and resolution == S3_IMAGE_RESOLUTION:
-            active_fingerprint = fingerprint
         path = (ENGINE / "workflow/tasks/giggle_submit_transactions" / ctx.episode
                 / f"{row['id']}__{fingerprint[:16]}.json")
         if not path.is_file():
             continue
         transaction = read_json(path, {}) or {}
-        if _image_client().terminal_failed_binding(transaction):
-            return False  # HopsAPI task failed uncharged: the submitter retires it and POSTs again
         if (transaction.get("submission_fingerprint") == fingerprint
                 and transaction.get("state") == "SUBMITTED_TASK_ID_BOUND"
                 and bool(transaction.get("task_id"))):
             return True
-    # Lab E08 2026-10-29: the multi-view sheet's reference list grew once the headshot was
-    # harvested, the fingerprint drifted, and re-entry planned 11 credits for a sheet that was
-    # bound and on disk.  The submitter reuses a bound + harvested take of the same row whatever
-    # its recomputed fingerprint (tools/submit_giggle_character_asset_plan.harvested_binding,
-    # mirrors tools/video_live_binding.py), so the planner must cost it at zero too.
-    return s3_harvested_binding(ctx, row, active_fingerprint) is not None
-
-
-def s3_harvested_binding(ctx: Ctx, row: dict[str, Any], fingerprint: str) -> dict[str, Any] | None:
-    if str(ENGINE) not in sys.path:
-        sys.path.insert(0, str(ENGINE))
-    from tools.submit_giggle_character_asset_plan import harvested_binding  # engine, read-only
-    row = dict(row)
-    row.setdefault("episode", ctx.episode)
-    return harvested_binding(row, ENGINE / "workflow/tasks/giggle_submit_transactions" / ctx.episode,
-                             ctx.p.identity_harvest_dir, current_fingerprint=fingerprint)
-
-
-def s3_fresh_submit_report(path: Path, started: float) -> dict[str, Any]:
-    """The submit report only when the child under judgement wrote it ({} for a stale one)."""
-    try:
-        if path.stat().st_mtime < started:
-            return {}
-    except OSError:
-        return {}
-    return read_json(path, {}) or {}
+    return False
 
 
 def s3_plate_on_disk(ctx: Ctx, row_id: str) -> bool:
     plates = ctx.p.identity_harvest_dir
     if not plates.is_dir():
         return False
-    pattern = re.compile(rf"^{re.escape(ctx.episode)}_{re.escape(row_id)}_(?:[0-9a-fA-F-]{{8,}}|tsk_[0-9A-Za-z_]{{8,}})\.png$")
+    pattern = re.compile(rf"^{re.escape(ctx.episode)}_{re.escape(row_id)}_[0-9a-fA-F-]{{8,}}\.png$")
     return any(pattern.match(item.name) for item in plates.iterdir())
 
 
@@ -3030,115 +2655,9 @@ def s3_register_reference_sheets(ctx: Ctx) -> list[dict[str, Any]]:
         plates = ctx.p.identity_harvest_dir
         if not _sheet.harvested_sheets(plates, ctx.episode):
             return []
-        if ctx_render_style(ctx) == "anime":  # InsightFace is NOT_APPLICABLE to anime faces (render_style.py)
-            return _sheet.register(library_path, plates, ctx.episode, measure=None, render_style="anime")
         return _sheet.register(library_path, plates, ctx.episode, measure=_sheet.insightface_measure())
     except Exception as exc:  # noqa: BLE001 - advisory step
         return [{"status": "REGISTRATION_ERROR", "error": f"{type(exc).__name__}: {exc}"}]
-
-
-def s3_distinctness_embedder() -> tuple[Callable[[Path], list[list[float]]], Callable[..., float]] | None:
-    """(embed(path) -> [embedding], cosine) from the engine's own InsightFace backend, or None when unavailable."""
-    try:
-        from nalu_qa_common import engine_module as _engine_module, gate_parameters as _gate_parameters
-        gate = _engine_module("character_identity_admission_gate")
-        backend = gate.InsightFaceBackend(str(_gate_parameters("CHARACTER-IDENTITY-ADMISSION").get(
-            "embedding_model", "buffalo_l")))
-    except Exception:  # noqa: BLE001
-        return None
-    return (lambda path: [list(backend.embed(Path(path)))]), gate._cosine  # noqa: SLF001 -- engine's own metric
-
-
-def s3_character_distinctness(ctx: Ctx, res: StageResult, plan_rows: list[dict[str, Any]], *,
-                              library: dict[str, Any] | None = None,
-                              embedder: Any = "default") -> dict[str, Any]:
-    """Cross-character distinctness of the harvested BASE cards (line owner 2026-11-19, character_distinctness.py).
-
-    Live-action only (anime: InsightFace NOT_APPLICABLE; the identity review's descriptive question records it).
-    Every pair of DIFFERENT characters -- this episode's harvested base plates plus characters LOCKED in earlier
-    episodes -- is scored with InsightFace; a pair >= 0.38 regenerates the LATER episode-new text-to-image card once
-    (policy file + parked plates; the next round's bootstrap plans the new prompt).  A pair already regenerated, or
-    with no regenerable card, is accepted and recorded as an advisory.  Never blocks: any error is recorded and S3
-    goes on.  Returns the report; ``report["regenerate"]`` non-empty means another round is needed."""
-    import character_distinctness as _cd
-    p = ctx.p
-    out_path = p.identity / f"{ctx.episode}_{_cd.REPORT_SUFFIX}"
-    try:
-        if ctx_render_style(ctx) == "anime":
-            return {"status": "NOT_APPLICABLE", "reason": "render_style=anime: identity review question "
-                                                          f"{_cd.ANIME_QUESTION} records it"}
-        base_rows = [row for row in plan_rows if isinstance(row, dict) and row.get("kind") == "CHARACTER"
-                     and row.get("view") == "FULL_BODY_STANDING" and str(row.get("id") or "").startswith("CHAR-")]
-        requirements = read_json(p.asset_requirements, {}) or {}
-        cast: dict[str, dict[str, Any]] = {}
-        order: list[str] = []
-        for row in ((requirements.get("assets") or {}).get("characters") or []):
-            if isinstance(row, dict) and str(row.get("asset_id") or "").startswith("CHAR-"):
-                cast[row["asset_id"]] = _cd.cast_row(row.get("specification") or {}, row["asset_id"])
-                order.append(row["asset_id"])
-        plates: dict[str, Path] = {}
-        regenerable: set[str] = set()
-        bootstrap = __import__("bootstrap_identity_cards")
-        for row in base_rows:
-            plate = bootstrap.base_plate_for(str(row["id"]), p.identity_harvest_dir, ctx.episode)
-            if plate is not None:
-                plates[str(row["id"])] = plate
-                if not row.get("reference_images"):          # text-to-image card: S3 chose the face
-                    regenerable.add(str(row["id"]))
-        locked = (library if library is not None else load_cross_episode_library(ctx.p.scope))
-        for cid, asset in (((locked.get("assets") or {}).get("characters") or {}).items()):
-            if cid in plates or not isinstance(asset, dict) or asset.get("status") != "LOCKED":
-                continue
-            ref = next((a for a in asset.get("artifacts") or [] if isinstance(a, dict)
-                        and a.get("canonical_identity_reference") and Path(str(a.get("path") or "")).is_file()), None)
-            if ref and cid in cast:
-                plates[cid] = Path(str(ref["path"]))
-        for cid in plates:
-            if cid not in order:
-                order.append(cid)
-        if len(plates) < 2:
-            return {"status": "NOT_ENOUGH_CHARACTERS", "characters": sorted(plates)}
-        pair = s3_distinctness_embedder() if embedder == "default" else embedder
-        if pair is None:
-            report = {"schema": _cd.SCHEMA, "status": "INSIGHTFACE_UNAVAILABLE", "authority": _cd.AUTHORITY}
-            write_json(out_path, report)
-            return report
-        embed, cosine = pair
-        embeddings: dict[str, list[list[float]]] = {}
-        unmeasured: dict[str, str] = {}
-        for cid, plate in plates.items():
-            try:
-                embeddings[cid] = embed(plate)
-            except Exception as exc:  # noqa: BLE001 -- a card without one face is identity QA's business
-                unmeasured[cid] = f"{type(exc).__name__}:{str(exc)[:80]}"
-        policy = _cd.load_policy(p.prompt_dir)
-        report = _cd.evaluate(embeddings, order=[c for c in order if c in plates], cast=cast, policy=policy,
-                              regenerable=regenerable, cosine=cosine, unmeasured=unmeasured)
-        report["plates"] = {cid: str(path) for cid, path in plates.items()}
-        if report["regenerate"] and not getattr(ctx, "paid_enabled", False):
-            # no paid image route this run (dry / paid disabled): never park a plate that cannot be replaced
-            report["regenerate_not_applied"] = report["regenerate"]
-            report["regenerate"] = []
-            report["status"] = "ADVISORY_REGENERATION_NEEDS_PAID_RUN"
-        if report["regenerate"]:
-            report["applied"] = _cd.apply_regenerations(report, prompt_dir=p.prompt_dir,
-                                                        plates_dir=p.identity_harvest_dir, episode=ctx.episode,
-                                                        policy=policy)
-            ctx.say("   S3 distinctness: regenerating " + ", ".join(
-                f"{r['subject_id']} (vs {','.join(r['against'])}, cosine {r['cosine_before']:.2f})"
-                for r in report["regenerate"]) + " once with a face-differentiation prompt")
-        history = (read_json(out_path, {}) or {}).get("history") or []
-        report["history"] = (history + [{k: report.get(k) for k in ("evaluated_at", "status", "too_similar",
-                                                                   "regenerate", "advisories")}])[-8:]
-        write_json(out_path, report)
-        report["report_path"] = str(out_path)
-        res.receipts.append(str(out_path))
-        if report.get("too_similar") or report.get("advisories"):  # knowledge base + next episode's identity design
-            report["knowledge_events"] = kb_events("record_lookalike_cast", episode=ctx.episode,
-                                                   report_path=str(out_path))
-        return report
-    except Exception as exc:  # noqa: BLE001 -- advisory step, never blocks S3
-        return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
 
 
 def stage_s3(ctx: Ctx) -> StageResult:
@@ -3172,7 +2691,6 @@ def stage_s3(ctx: Ctx) -> StageResult:
     library = load_cross_episode_library(ctx.p.scope)
     already = locked_subjects(library)
     image_credits = int(((ctx.cost_plan.get("price_basis") or {}).get("image_credits_per_task")) or 11)
-    image_provider = image_provider_info()
 
     res = StageResult(PASS)
     res.steps = []
@@ -3182,7 +2700,6 @@ def stage_s3(ctx: Ctx) -> StageResult:
         "plan": str(p.identity_plan),
         "rounds": [],
         "image_credits_per_task": image_credits,
-        "image_provider": image_provider,
     }
     res.receipts = [str(p.identity_report), str(p.identity_match),
                     str(p.identity_library_gate), str(p.identity_plan)]
@@ -3290,13 +2807,6 @@ def stage_s3(ctx: Ctx) -> StageResult:
             ctx.say(f"   S3: all-reuse episode ({len(reused)} verified reused assets, 0 new generation)")
 
         if not new_rows and not unharvested:
-            if not deferred:
-                # every plate is on disk: last chance for the cross-character distinctness check
-                distinct = s3_character_distinctness(ctx, res, rows)
-                round_rec["character_distinctness"] = {k: distinct.get(k) for k in ("status", "regenerate",
-                                                                                   "advisories", "report_path")}
-                if distinct.get("regenerate"):
-                    continue
             if deferred:
                 # every base plate should exist by now; a deferred view here means
                 # a base plate never landed — stop, do not loop forever
@@ -3315,14 +2825,12 @@ def stage_s3(ctx: Ctx) -> StageResult:
             "--output-dir", p.identity_harvest_dir,
             "--status-report", p.identity_harvest_status,
             "--raw-dir", p.identity_harvest_dir / "_raw",
-            # studio asset library: archive each downloaded original (inert unless the library is enabled)
-            "--studio-archive-project", ctx.p.scope["series_id"],
             "--watch", "--interval", 15,
         ]
         if new_rows:
-            planned = image_batch_credits(ctx, len(new_rows))
+            planned = len(new_rows) * image_credits
             total_planned += planned
-            ctx.say(f"   round {round_no}: {len(new_rows)} new rows via {image_provider['provider']} = {planned} cr "
+            ctx.say(f"   round {round_no}: {len(new_rows)} new rows × {image_credits} cr = {planned} cr "
                     f"({len(deferred)} view rows deferred to the next round)")
             auth_status, auth_plan, auth = materialize_paid_authorization(
                 ctx, res, sid="S3", target=subset_plan, is_plan=True,
@@ -3339,8 +2847,6 @@ def stage_s3(ctx: Ctx) -> StageResult:
                 "--plan", auth_plan,
                 "--out", p.identity_submit,
                 "--concurrency", min(ctx.max_parallel, 6),
-                # a bound take whose image is already harvested here is reused, never re-POSTed
-                "--plates-dir", p.identity_harvest_dir,
             ]
             dry_argv = [
                 VENV, ENGINE / "tools/submit_giggle_character_asset_plan.py",
@@ -3348,7 +2854,6 @@ def stage_s3(ctx: Ctx) -> StageResult:
                 "--out", p.identity / f"{ctx.episode}_IDENTITY_PRECHECK.json",
                 "--precheck-only",
             ]
-            submit_started = time.time()
             status, submit = ctx.paid_step(
                 paid_argv, name=f"s3_submit_giggle_character_asset_plan_r{round_no}", sid="S3",
                 planned_credits=planned, dry_argv=dry_argv,
@@ -3357,8 +2862,7 @@ def stage_s3(ctx: Ctx) -> StageResult:
                       f"seq={ctx.authority.get('paid_order_seq')} "
                       "order id, provider_post_allowed true).  Rows with reference_images go to "
                       "/api/v1/generation/image-to-image (own base plate or line-owner-supplied source photo), "
-                      "rows without go to text-to-image (image_provider=hopsapi: HopsAPI gpt-image-2 "
-                      "Img2Img / Txt2Img, references preprocessed + uploaded).  Durable transaction store: "
+                      "rows without go to text-to-image.  Durable transaction store: "
                       f"{ENGINE}/workflow/tasks/giggle_submit_transactions/{ctx.episode}/ — "
                       "re-running never re-charges an already-fingerprinted row."))
             res.steps.append(submit)
@@ -3369,14 +2873,13 @@ def stage_s3(ctx: Ctx) -> StageResult:
                 return res
             if status == DRY:
                 res.status = DRY
-                ctx.say("   next (free, needs the image provider's key, no new POST):")
+                ctx.say("   next (free, needs GIGGLE_API_KEY, no new POST):")
                 ctx.say(f"     {q(harvest_argv)}")
                 ctx.planned_commands.append({
                     "stage": "S3", "step": f"s3_harvest_giggle_image_batch_r{round_no}",
                     "planned_credits": 0, "paid_argv": [str(x) for x in harvest_argv],
                     "paid_command": q(harvest_argv),
-                    "note": "download only, needs the image provider's key (GIGGLE_API_KEY / HOPSAPI_API_KEY), "
-                            "issues no generation POST"})
+                    "note": "download only, needs GIGGLE_API_KEY, issues no generation POST"})
                 if deferred:
                     ctx.say(f"   (dry) {len(deferred)} view rows would be planned in round {round_no + 1} "
                             "once these base plates are harvested")
@@ -3386,17 +2889,11 @@ def stage_s3(ctx: Ctx) -> StageResult:
                 # not bound the charge even though every row was accepted.  Every row
                 # SUBMITTED and zero failures = the images exist and the ledger refresh
                 # will settle the charge; record it, do not lose the batch.
-                # Lab E08 2026-10-29: the child crashed (exit 1, no report written) and the
-                # PREVIOUS run's PASS report was harvested as if it were this run's.  Only a report
-                # this child wrote, with exit 2 (the submitter's "reconciliation unbounded" exit),
-                # zero failures and every submitted row accounted for, is a warning.
-                submit_report = s3_fresh_submit_report(p.identity_submit, submit_started)
+                submit_report = read_json(p.identity_submit, {}) or {}
                 results = submit_report.get("results") or []
-                submitted_ids = {str(r.get("id")) for r in (read_json(auth_plan, {}) or {}).get(
-                    "new_asset_groups") or [] if isinstance(r, dict)}
-                accounted = {str(r.get("character_id")) for r in results if r.get("status") == "SUBMITTED"}
-                if (submit.get("exit_code") == 2 and results and not submit_report.get("failures")
-                        and submitted_ids and submitted_ids <= accounted):
+                if (results and not submit_report.get("failures")
+                        and len(results) == len(rows)
+                        and all(r.get("status") == "SUBMITTED" for r in results)):
                     round_rec["submit_warning"] = (
                         "CREDIT_RECONCILIATION_UNBOUNDED:"
                         + str((submit_report.get("credit_reconciliation") or {}).get("status")))
@@ -3422,14 +2919,6 @@ def stage_s3(ctx: Ctx) -> StageResult:
             res.status = BLOCKED
             res.blockers.append("IDENTITY_HARVEST_FAILED")
             return res
-        # Cross-character distinctness (line owner 2026-11-19): measured on the base plates as soon as they land
-        # (round 1 normally, before the views are generated from them); a too-similar later card is regenerated
-        # once, which needs another round.  Advisory otherwise, never a block.
-        distinct = s3_character_distinctness(ctx, res, rows)
-        round_rec["character_distinctness"] = {k: distinct.get(k) for k in ("status", "regenerate", "advisories",
-                                                                           "report_path")}
-        if distinct.get("regenerate"):
-            continue
         if not deferred:
             complete = True
             break
@@ -3450,10 +2939,6 @@ def stage_s3(ctx: Ctx) -> StageResult:
     # S3.qa — machine identity QA + LOCK + the D-1 character asset registry.
     admission = s3_qa(ctx, res, harvested_dir=p.identity_harvest_dir)
     res.details["identity_qa"] = admission
-    if ctx_render_style(ctx) == "anime":  # anime cast distinctness = the identity review's descriptive answers
-        res.details["knowledge_events_lookalike_cast"] = kb_events(
-            "record_lookalike_cast", episode=ctx.episode,
-            report_path=str(p.identity / f"{ctx.episode}_CHARACTER_DISTINCTNESS.json"))
     if admission["status"] == PASS:
         res.details["reference_sheets"] = s3_register_reference_sheets(ctx)
     if admission["status"] == REVIEW_REQUIRED:
@@ -3759,25 +3244,11 @@ def voice_over_asr(wav: Path, text: str, language: str) -> dict[str, Any]:
     """Free faster-whisper check of one V.O. wav (same model/settings/recall as source_video_dialogue_gate)."""
     import source_video_dialogue_gate as _svdg  # noqa: PLC0415 - engine tools/ is on sys.path
     from faster_whisper import WhisperModel  # type: ignore  # noqa: PLC0415
-    model = WhisperModel(_whisper_model_name(language), device="cpu", compute_type="int8")
-    joiner = " " if language == "en" else _lang.profile(language).joiner
-
-    def _pass(prompt: str | None) -> tuple[str, float]:
-        segments, _ = model.transcribe(str(wav), language=language, vad_filter=True, beam_size=5,
-                                       initial_prompt=prompt)
-        transcript = joiner.join(seg.text.strip() for seg in segments)
-        return transcript, round(_svdg.recall(text, transcript, language), 3)
-
-    transcript, recall = _pass(_svdg.transcription_prompt(text, language))
-    result = {"transcript": transcript, "recall": recall, "asr_pass": "PROMPTED"}
-    if recall < voice_over_minimum_recall():
-        # a prompted pass can hallucinate a stock caption ("优优独播剧场——YoYo Television Series Exclusive") over a
-        # clean read; one unprompted re-check decides (field fleet 2026-11-06, device …1324 E01 S4)
-        plain, plain_recall = _pass(None)
-        result["prompted"] = {"transcript": transcript, "recall": recall}
-        if plain_recall > recall:
-            result.update(transcript=plain, recall=plain_recall, asr_pass="UNPROMPTED_RECHECK")
-    return result
+    model = WhisperModel("small", device="cpu", compute_type="int8")
+    segments, _ = model.transcribe(str(wav), language=language, vad_filter=True, beam_size=5,
+                                   initial_prompt=_svdg.transcription_prompt(text, language))
+    transcript = (" " if language == "en" else "").join(seg.text.strip() for seg in segments)
+    return {"transcript": transcript, "recall": round(_svdg.recall(text, transcript, language), 3)}
 
 
 def media_seconds(path: Path) -> float | None:
@@ -3930,112 +3401,9 @@ def s4_validate_voice_cast(ctx: Ctx, res: StageResult) -> None:
         code = "VOICE_CAST_REQUIRES_HUMAN" if step["exit_code"] == 3 else "VOICE_CAST_FAIL"
         res.blockers.append(code + ":" + str(step.get("stdout_tail") or "")[-300:])
 
-def provider_voice_catalog_rows(ctx: Ctx) -> list[dict[str, Any]]:
-    """The free provider voice list (list_voices.sh output: {voices: [{voice_id, gender, age, language, ...}]}) when
-    one sits next to runtime/voice_catalog.json (voices_available.json / voices.json) or NALU_PROVIDER_VOICE_CATALOG
-    names it; [] otherwise (the Japanese / Korean system voices come from voice_gender.SYSTEM_VOICE_GENDER)."""
-    base = Path(str(ctx.p.scope["voice_catalog"])).parent
-    paths = [Path(v) for v in [os.environ.get("NALU_PROVIDER_VOICE_CATALOG")] if v]
-    paths += [base / "voices_available.json", base / "voices.json"]
-    for path in paths:
-        payload = read_json(path, {}) if path.is_file() else {}
-        rows = payload.get("voices") if isinstance(payload, dict) else payload
-        if isinstance(rows, list) and rows:
-            return [r for r in rows if isinstance(r, dict)]
-    return []
-
-
-def s4_casting_gender_check(ctx: Ctx) -> dict[str, Any]:
-    """Casting gender check + auto-recast, before S4 generates or reuses any voice (and so before S6).
-
-    Line owner 2026-11-20, JA-01 E02 VU-020: Rei Taylor (a woman) was cast ``Japanese_OptimisticYouth`` (a young
-    man's voice) and every one of her lines came out male.  For each character with a voice_catalog row the
-    character's gender (contract character_entities) is compared with the voice's (voice_gender.py: provider catalog
-    / system-voice table / voice name, reference F0 as a secondary sign).  A MISMATCH is recast automatically: the
-    catalog row gets a voice of the right gender (same language, closest age, unused), a LOCKED registry row of the
-    old voice moves to ``superseded_rows`` and this episode's speech transaction of that entity is set aside, so S4
-    generates one new reference (2 credits).  REVIEW (F0-only / ambiguous evidence) is reported, never acted on.
-    Never blocks: any error is recorded and S4 continues."""
-    import voice_gender as _vg
-    p = ctx.p
-    report_path = p.voice / "voice_gender_check.json"
-    try:
-        catalog_path = Path(str(p.scope["voice_catalog"]))
-        catalog = read_json(catalog_path, {}) or {}
-        voices = catalog.get("voices") if isinstance(catalog.get("voices"), dict) else {}
-        if not voices:
-            return {"status": "NO_VOICE_CATALOG"}
-        contract = read_json(p.contract, {}) or {}
-        registry_path = Path(str(p.scope["voice_registry"]))
-        registry = read_json(registry_path, {}) or {}
-        cast = read_json(Path(str(p.scope["voice_cast"])), {}) if p.scope.get("voice_cast") else {}
-        plan = _vg.plan_casting(contract.get("character_entities") or [], voices,
-                                registry_rows=voice_rows(registry), voice_cast=cast or {},
-                                language=ctx_language(ctx), provider_catalog=provider_voice_catalog_rows(ctx))
-        plan["episode"] = ctx.episode
-        plan["checked_at"] = now()
-        applied = []
-        for rc in plan["recasts"]:
-            key, cid = rc["catalog_key"], rc["character_id"]
-            row = voices[key]
-            row.update({"voice_id": rc["to_voice_id"], "voice_name": rc["to_voice_name"], "voice_gender": rc["to_gender"],
-                        "casting_rationale": (f"[auto-recast {now()[:10]}: {rc['from_voice_id']} is not a "
-                                              f"{rc['to_gender']} voice] " + str(row.get("casting_rationale") or ""))[:600]})
-            row.setdefault("gender_recasts", []).append({**rc, "episode": ctx.episode, "at": now()})
-            moved = []
-            roles = registry.get("major_roles")
-            if isinstance(roles, list):
-                keys = set(_vg.entity_keys(cid))
-                keep = []
-                for reg in roles:
-                    if (isinstance(reg, dict) and (str(reg.get("entity_id")) in keys or str(reg.get("character_id")) in keys)
-                            and str(reg.get("voice_id") or reg.get("generation_voice_id") or "") == rc["from_voice_id"]):
-                        moved.append({**reg, "superseded_reason": f"VOICE_GENDER_RECAST:{rc['from_voice_id']}->"
-                                                                  f"{rc['to_voice_id']}", "superseded_at": now()})
-                    else:
-                        keep.append(reg)
-                if moved:
-                    registry["major_roles"] = keep
-                    registry.setdefault("superseded_rows", []).extend(moved)
-            safe = re.sub(r"[^A-Za-z0-9._-]+", "_", str(key)).strip("._")[:48]
-            txn = AUDIO_TRANSACTION_ROOT / str(p.scope["scope_id"]) / ctx.episode / "speech" / f"{safe}.json"
-            if txn.is_file():
-                aside = txn.parent / "_superseded"
-                aside.mkdir(parents=True, exist_ok=True)
-                os.replace(txn, aside / f"{txn.stem}.gender_recast_{now().replace(':', '')}.json")
-            applied.append({**rc, "registry_rows_superseded": len(moved)})
-            ctx.say(f"   VOICE_GENDER_RECAST {cid}: {rc['from_voice_id']} -> {rc['to_voice_id']} "
-                    f"({rc['to_gender']}; {rc['source']})")
-        for row in plan["rows"]:
-            if row["status"] == _vg.REVIEW or (row["status"] == _vg.MISMATCH and not (row.get("recast") or {}).get("to_voice_id")):
-                ctx.say(f"   VOICE_GENDER_{row['status']} {row['character_id']}: character {row['character_gender']} "
-                        f"({row['character_basis']}), voice {row['voice_id']} {row['voice_gender']} ({row['voice_basis']}), "
-                        f"F0 {row.get('f0_hz')}")
-        if applied:
-            catalog["voices"] = voices
-            write_json(catalog_path, catalog)
-            if registry:
-                registry["updated_at_utc"] = now()
-                write_json(registry_path, registry)
-            if p.speech_payloads.is_file():  # payloads were compiled from the old voice ids: rebuild (free)
-                p.speech_payloads.rename(p.speech_payloads.with_name(
-                    p.speech_payloads.name + f".stale_gender_recast_{now().replace(':', '')}"))
-        plan["applied"] = applied
-        plan["status"] = "RECAST" if applied else "CHECKED"
-    except Exception as exc:  # noqa: BLE001 - the check never blocks S4
-        plan = {"schema": "nalu.voice_gender_check.v1", "status": "ERROR",
-                "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
-        ctx.say(f"   VOICE_GENDER_CHECK_ERROR {plan['error']}")
-    try:
-        write_json(report_path, plan)
-    except Exception:  # noqa: BLE001
-        pass
-    return plan
-
 
 def stage_s4(ctx: Ctx) -> StageResult:
     p = ctx.p
-    gender_check = s4_casting_gender_check(ctx)
     catalog_path = Path(str(ctx.p.scope["voice_catalog"]))
     payloads_stale = (p.speech_payloads.is_file() and catalog_path.is_file()
                       and catalog_path.stat().st_mtime > p.speech_payloads.stat().st_mtime)
@@ -4111,7 +3479,6 @@ def stage_s4(ctx: Ctx) -> StageResult:
 
     res = StageResult(PASS)
     res.details = {
-        "voice_gender_check": {k: gender_check.get(k) for k in ("status", "counts", "applied", "error") if k in gender_check},
         "payloads": str(p.speech_payloads),
         "task_count": len(tasks),
         "already_locked": sorted(already),
@@ -4245,25 +3612,6 @@ def upload_receipt_fields(receipt: dict[str, Any]) -> dict[str, Any]:
     return receipt
 
 
-def _voice_gender_fields(task: dict[str, Any], wav: Path) -> dict[str, Any]:
-    """{voice_gender, voice_gender_basis, character_gender, reference_f0_hz} for a freshly locked voice row.
-    Best-effort: a failed F0 measurement leaves it out."""
-    import voice_gender as _vg
-    f0 = None
-    try:
-        import dialogue_voice_metrics as _dvm  # engine tools/
-        samples, sr = _dvm.load_audio(Path(wav))
-        f0 = _dvm.estimate_f0_median(samples, sr)
-    except Exception:  # noqa: BLE001
-        f0 = None
-    voice = _vg.voice_gender(task["request"].get("voice_id"), voice_name=task["request"].get("voice_name"), f0=f0)
-    out = {"voice_gender": voice.get("gender"), "voice_gender_basis": voice.get("basis"),
-           "character_gender": _vg.norm_gender(task.get("character_gender"))}
-    if f0:
-        out["reference_f0_hz"] = round(float(f0), 2)
-    return out
-
-
 def write_voice_registry_row(ctx: Ctx, entity: str, task: dict[str, Any],
                              wav: Path, receipt: dict[str, Any]) -> None:
     """Write one production-ready row into the nalu voice registry.
@@ -4323,10 +3671,6 @@ def write_voice_registry_row(ctx: Ctx, entity: str, task: dict[str, Any],
         "generation_task_id": receipt.get("voice_generation_task_id"),
         "generation_transaction": receipt.get("voice_generation_transaction"),
         "registration_receipt": receipt.get("registration_receipt_path"),
-
-        # casting gender (2026-11-20, JA-01 E02: a woman cast with a young man's system voice): the voice's own
-        # gender and its evidence, plus the character's, so every later check can compare them
-        **_voice_gender_fields(task, wav),
         "remote_asset_id": receipt.get("asset_id") or receipt.get("assetId"),
         "remote_url": receipt.get("file_url") or receipt.get("fileUrl"),
         "local_reference": str(wav),
@@ -4444,11 +3788,6 @@ def latest_submitted_review(ctx: Ctx, kind: str) -> tuple[Path | None, dict[str,
 
 
 def merge_keyframe_answers(ctx: Ctx, shots: list[str]) -> tuple[Path | None, list[str], list[str]]:
-    return merge_review_answers(ctx, "keyframe", shots)
-
-
-def merge_review_answers(ctx: Ctx, kind: str, shots: list[str],
-                         expected_sha: dict[str, str] | None = None) -> tuple[Path | None, list[str], list[str]]:
     """One merged answer file covering ``shots``, built from the submitted reviews that touched them.
 
     ``latest_submitted_review`` returns only the NEWEST review of a kind, and the derived-Q1 branch
@@ -4480,7 +3819,7 @@ def merge_review_answers(ctx: Ctx, kind: str, shots: list[str],
         str((pair[1] or {}).get("submitted_at") or (pair[1] or {}).get("reviewed_at") or "")
         if isinstance(pair[1], dict) else "", pair[0].name), reverse=True)
     for path, payload in candidates:
-        if (not isinstance(payload, dict) or payload.get("kind") != kind
+        if (not isinstance(payload, dict) or payload.get("kind") != "keyframe"
                 or (payload.get("validation") or {}).get("status") != "PASS"
                 or str(payload.get("reviewer") or "") != REVIEWER_ID):
             continue
@@ -4490,19 +3829,10 @@ def merge_review_answers(ctx: Ctx, kind: str, shots: list[str],
             item_id = str(item.get("item_id"))
             if item_id not in wanted or item_id in picked:
                 continue
-            media = (item.get("request_item") or {}).get("media") or [{}]
-            declared, media_path = media[0].get("sha256"), media[0].get("path")
-            if not media_path or declared != sha256_file(Path(media_path)):
-                continue  # a regenerated frame invalidates the review that judged the old bytes
-            if expected_sha and expected_sha.get(item_id) and declared != expected_sha[item_id]:
-                continue  # the reviewer looked at other bytes than the start frame admitted now
-            if kind == "keyframe":
-                try:
-                    context = keyframe_review_context(payload, item, path)
-                except (ValueError, OSError, KeyError, TypeError):
-                    continue  # stale media/request/policy is not evidence for the current still
-            else:
-                context = {"review_path": str(path), "review_sha256": sha256_file(path)}
+            try:
+                context = keyframe_review_context(payload, item, path)
+            except (ValueError, OSError, KeyError, TypeError):
+                continue  # stale media/request/policy is not evidence for the current still
             picked[item_id] = item
             source_files.append(str(path))
             source_sha.append(sha256_file(path))
@@ -4532,7 +3862,7 @@ def merge_review_answers(ctx: Ctx, kind: str, shots: list[str],
     merged["_merged_from"] = {"reviews": sorted(set(source_files)), "sha256": source_sha,
                               "note": "one review file per still, merged so the Q1 builder can "
                                       "materialise a pending derived set in a single pass"}
-    merged_path = REVIEWS_ROOT / ctx.episode / f"{ctx.episode}-{kind}-merged-{now().replace(':', '')}.json"
+    merged_path = REVIEWS_ROOT / ctx.episode / f"{ctx.episode}-keyframe-merged-{now().replace(':', '')}.json"
     write_json(merged_path, merged)
     return merged_path, sorted(picked), []
 
@@ -4827,10 +4157,7 @@ def s3_admission(ctx: Ctx, res: StageResult, *, harvested_dir: Path) -> dict[str
     except Exception:
         insight = False
     detail["insightface_runtime_available"] = insight
-    if ctx_render_style(ctx) == "anime":  # render_style.py: identity is the VLM review, InsightFace NOT_APPLICABLE
-        detail["objective_method"] = "VLM_ANIME_CHARACTER_CONSISTENCY_V1"
-        detail["render_style"] = "anime"
-    elif not insight:
+    if not insight:
         blockers.append("D-2_INSIGHTFACE_RUNTIME_UNAVAILABLE")
     detail["manifest_builder"] = None
     blockers.append("D-3_IDENTITY_ADMISSION_MANIFEST_BUILDER_ABSENT")
@@ -4908,50 +4235,6 @@ def keyframe_needs_post(ctx: Ctx, index: dict[str, Any]) -> tuple[list[str], lis
         else:
             need.append(key)
     return need, done
-
-
-def s5_keyframes_to_post(ctx: Ctx, q1_index: Path) -> tuple[list[str], list[str]]:
-    """keyframe_needs_post over the Q1 index on disk, after the line-owner acceptance orders are applied to it.
-
-    Device ...1101 E15 (2026-11-17): Q1 failed five stills on CHARACTER-IDENTITY-ADMISSION and the default
-    acceptance orders were recorded for those exact images (seq 432-436).  The order overlay only ran in
-    s5_q1, after the paid submit, so the next S5 entry read the raw FAIL rows as "re-roll these five", tried to
-    POST them and died in the submitter (KEYFRAME_SUBMIT_FAILED) before the overlay was ever reached, while S6
-    refused the units on Q1_START_FRAME_NOT_ADMITTED.  An accepted still is not re-rendered: the overlay
-    (free, sha-bound, source-receipted orders only) runs first, and a row without a matching order still
-    means a POST."""
-    index = read_json(q1_index, {}) or {}
-    if any(row.get("status") != "PASS" and row.get("downstream_status") != "ADMITTED_FOR_VIDEO_SUBMIT"
-           for row in index.get("results") or []):
-        accepted = apply_line_owner_q1_acceptance(ctx, index, q1_index).get("accepted_unit_ids") or []
-        if accepted:
-            ctx.say(f"   S5: {len(accepted)} Q1-rejected keyframe(s) are accepted by a line-owner order bound to "
-                    f"the current image and are not re-rendered: {accepted}")
-    return keyframe_needs_post(ctx, index)
-
-
-def s5_unlocked_identity_assets(tasks: list[dict[str, Any]], needs_post: list[str]) -> list[str]:
-    """Identity / prop assets a keyframe that still needs a POST binds, but the asset library has not locked.
-
-    Device ...0030 E19 (2026-11-16): the script was revised after S3 had passed and the new text added a
-    prop.  S3 has no input fingerprint, so it stayed SKIPPED_ALREADY_PASS; the keyframe manifest bound the
-    prop as PENDING_ASSET_LIBRARY_ARTIFACT and S5 then died in the stamper and the submitter on the awaited
-    file, with no route back to S3 through the paid entry.  Only tasks that are about to be POSTed count:
-    a keyframe already admitted at its current image is not touched by a binding that went pending later.
-    """
-    wanted = set(needs_post)
-    return sorted({str(row.get("entity_id") or "")
-                   for task in tasks if str(task.get("task_key") or "") in wanted
-                   for row in (task.get("pending_bindings") or [])
-                   if isinstance(row, dict) and row.get("binding_status") == "PENDING_ASSET_LIBRARY_ARTIFACT"}
-                  - {""})
-
-
-def s5_q1_not_all_admitted(ctx: Ctx) -> bool:
-    """A later Q1 review that rejected keyframes must re-open a passed S5 (lab E11: an honest re-review
-    rejected 16/27 keyframes but S5 still reported SKIPPED_ALREADY_PASS from the earlier stale review)."""
-    q1 = read_json(ctx.p.preprod / "reports/qa/q1" / f"{ctx.episode}_KEYFRAME_Q1_INDEX.json", {}) or {}
-    return bool(q1) and q1.get("status") not in (None, "ALL_ADMITTED")
 
 
 def s5_keyframes_missing(ctx: Ctx) -> list[str]:
@@ -5047,8 +4330,6 @@ def stage_s5(ctx: Ctx) -> StageResult:
         "--image-resolution", ACTIVE_IMAGE_RESOLUTION,   # registry policy (seq=56: 1K)
         "--precheck-only",
     ]
-    # Provider reference exclusion (device …1324 E01, 2026-11-06): a declared non-identity reference the
-    # provider deterministically refuses is kept as authority but not transmitted.  Absent = unchanged argv.
     repair = None
     if repair_path:
         from tools.s5_keyframe_repair import prepare as prepare_s5_repair
@@ -5073,9 +4354,6 @@ def stage_s5(ctx: Ctx) -> StageResult:
             repair_precheck += ["--task-key", key]
         build = ctx.run(repair_precheck, name="s5_execution_repair_precheck")
     else:
-        exclusions = provider_reference_exclusions_path(ctx)
-        if exclusions.is_file():
-            build_argv += ["--provider-reference-exclusions", exclusions]
         build = ctx.run(build_argv, name="s5_build_keyframe_manifest")
     manifest = read_json(p.keyframe_manifest, {}) or {}
     tasks = manifest.get("tasks") or []
@@ -5107,18 +4385,6 @@ def stage_s5(ctx: Ctx) -> StageResult:
     res.receipts.append(str(p.keyframe_entry_gate))
     res.details["keyframe_entry_state_gate"] = (read_json(p.keyframe_entry_gate, {}) or {}).get("status")
 
-    # 1c) review binding (PROVIDER_REQUEST_REVIEW_BINDING_V1, enforced from E14): stamp reviewed_request_sha256
-    # on every task whose keyframe prompt the registered whole-batch gate reviewed; the rest stay unstamped
-    # and the submitter refuses them (per task, before any intent record).
-    _batch_manifest = p.preprod / f"{ctx.episode}_PROMPT_BATCH_V1.json"
-    _batch_report = p.preprod / "reports" / f"{ctx.episode}_PROMPT_BATCH_REGISTER.json"
-    if _batch_manifest.is_file() and _batch_report.is_file():
-        stamp_step = ctx.run([VENV, RT_TOOLS / "stamp_reviewed_keyframe_requests.py",
-                              "--episode", ctx.episode, "--manifest", p.keyframe_manifest,
-                              "--batch-manifest", _batch_manifest, "--register-report", _batch_report],
-                             name="s5_stamp_reviewed_keyframe_requests")
-        res.steps.append(stamp_step)
-
     # 2) D-11 paid authorisation, then the paid submit of the MATERIALISED manifest.
     # D-46 for S5: authorise a POST only for shots with no admitted keyframe of the CURRENT image.
     # S6 excludes tasks whose clip is on disk; S5 had no such rule, so every prompt byte that moved
@@ -5141,31 +4407,14 @@ def stage_s5(ctx: Ctx) -> StageResult:
                 f"{len(needs_post)} still need a POST: {needs_post}")
     res.details["d46_needs_post"] = repair["new_submission_task_keys"] if repair is not None else needs_post
     res.details["d46_already_admitted"] = keyframes_done
-    unlocked_assets = s5_unlocked_identity_assets(tasks, needs_post)
-    if unlocked_assets:
-        # Free, before any authorisation or POST: the submitter would refuse these tasks on the awaited
-        # file anyway.  Re-open S3 so the paid entry can produce and lock the asset (rounds + D-46 there
-        # POST only what the library does not hold yet).
-        ctx.stage_state("S3")["reopen_required"] = {"by": "S5", "at": now(), "assets": unlocked_assets}
-        ctx.save_state()
-        res.status = BLOCKED
-        res.blockers.append("IDENTITY_ASSET_NOT_LOCKED:" + ",".join(unlocked_assets))
-        res.details["unlocked_identity_assets"] = unlocked_assets
-        res.details["hint"] = (f"S3 is re-opened: run paid_stage.sh {ctx.episode} S3 S5 so S3 generates and "
-                               "locks these assets (only the missing ones are POSTed), then S5 continues.")
-        return res
     planned = ctx.planned_credits("S5")
-    res.details["image_provider"] = image_provider_info()
-    if res.details["image_provider"]["provider"] == "hopsapi":
-        # HopsAPI gpt-image-2 (owner 2026-10-30): exactly the images this run will POST, at the
-        # configurable per-image planning rate, rounded up.  The cost plan's figure is Giggle-priced.
-        planned = image_batch_credits(ctx, len(needs_post))
     if repair is not None:
         image_credits = int(((ctx.cost_plan.get("price_basis") or {}).get("image_credits_per_task")) or 11)
         planned = min(planned, len(repair["new_submission_task_keys"]) * image_credits)
     if keyframes_done and needs_post:
         # a partial redo plans only the images it will POST, not the whole-episode default estimate
-        planned = min(planned, image_batch_credits(ctx, len(needs_post)))
+        image_credits = int(((ctx.cost_plan.get("price_basis") or {}).get("image_credits_per_task")) or 11)
+        planned = min(planned, len(needs_post) * image_credits)
     if not needs_post:
         # Nothing to generate.  Do not materialise authority, do not POST, do not harvest — go
         # straight to the Q1 admission tail, which is what decides whether S5 is done.
@@ -5201,8 +4450,6 @@ def stage_s5(ctx: Ctx) -> StageResult:
     if repair is not None:
         for key in needs_post:
             dry_argv += ["--task-key", key]
-
-    submit_started = time.time() - 1  # mtime granularity
     status, submit = ctx.paid_step(
         paid_argv, name="s5_submit_giggle_image_manifest", sid="S5",
         planned_credits=planned, dry_argv=dry_argv,
@@ -5239,7 +4486,7 @@ def stage_s5(ctx: Ctx) -> StageResult:
             # rejected today — say so instead of implying it is ready to submit
             lines = [row for row in (precheck.get("stderr_tail") or "").splitlines() if row.strip()]
             res.blockers.append("KEYFRAME_MANIFEST_PRECHECK_FAILS:" + (lines[-1] if lines else "?"))
-        ctx.say("   then (needs the image provider's key, no new POST, no dry mode exists):")
+        ctx.say("   then (needs GIGGLE_API_KEY, no new POST, no dry mode exists):")
         ctx.say(f"     {q(harvest_argv)}")
         ctx.planned_commands.append({
             "stage": "S5", "step": "s5_harvest_giggle_image_batch", "planned_credits": 0,
@@ -5258,19 +4505,6 @@ def stage_s5(ctx: Ctx) -> StageResult:
         if harvest["exit_code"] != 0:
             res.status = BLOCKED
             res.blockers.append("KEYFRAME_HARVEST_FAILED")
-            harvest_status = read_json(p.keyframe_harvest_status, {}) or {}
-            if harvest_status.get("provider_error_424_count"):
-                rows = harvest_status.get("results") or []
-                rejected = [str(row.get("task_key")) for row in rows
-                            if row.get("failure_class") == "HOPSAPI_PROVIDER_ERROR_424"]
-                if any(row.get("remote_status") == "completed" for row in rows):
-                    # other tasks completed in the same batch: the 424s are those tasks' content /
-                    # parameter rejections (device …1324 E01), rewrite their prompts -- no cooldown
-                    res.blockers.append("HOPSAPI_IMAGE_TASK_REJECTED:" + ",".join(rejected))
-                    res.details["provider_rejected_tasks"] = rejected
-                else:
-                    # uncharged upstream 424s: provider-side, rerun the same stage after the cooldown
-                    res.blockers.append("HOPSAPI_IMAGE_PROVIDER_OUTAGE")
             return res
         rename_manifest = ({**manifest, "tasks": [t for t in tasks if t["task_key"] in needs_post]}
                            if repair is not None else manifest)
@@ -5291,107 +4525,18 @@ def stage_s5(ctx: Ctx) -> StageResult:
             ctx, ctx.p.keyframe_submit, ctx.run_id)
         res.status = BLOCKED
         res.blockers.append("KEYFRAME_SUBMIT_FAILED")
-        submit_report = read_json(p.keyframe_submit, {}) or {}
-        outage = submit_report.get("provider_outage")
-        if outage:
-            res.blockers.append("HOPSAPI_IMAGE_PROVIDER_OUTAGE")
-            res.details["provider_outage"] = outage
-        rejected = submit_report.get("provider_rejected_tasks") or []
-        if rejected:
-            # a canary 424 while a different task passed: per-task rejection, rewrite that prompt
-            res.blockers.append("HOPSAPI_IMAGE_TASK_REJECTED:" + ",".join(str(row.get("task_key")) for row in rejected))
-            res.details["provider_rejected_tasks"] = rejected
-            res.details["canary_rotation"] = submit_report.get("canary_rotation")
-        harvest_bound_after_failed_submit(ctx, res, submit, submit_report, harvest_argv, submit_started)
         return res
 
     # 4) S5.q1 — keyframe Q1 admission (D-4)
     return s5_finish_q1(ctx, res)
 
 
-def bound_rows_of_failed_submit(submit_report: dict[str, Any]) -> list[str]:
-    """Task keys a failed image submit left bound at the provider and still worth polling.
-
-    A row counts when it carries a task id and the same report does not list that task as refused
-    (a refused task's id is already terminal and uncharged).
-    """
-    refused = {str(row.get("task_key")) for key in ("provider_rejected_tasks", "failures")
-               for row in (submit_report.get(key) or []) if isinstance(row, dict)}
-    return [str(row.get("task_key")) for row in (submit_report.get("results") or [])
-            if isinstance(row, dict) and row.get("task_id") and str(row.get("task_key")) not in refused]
-
-
-def harvest_bound_after_failed_submit(ctx: Ctx, res: StageResult, submit: dict[str, Any],
-                                      submit_report: dict[str, Any], harvest_argv: list[Any],
-                                      submit_started: float) -> list[str]:
-    """Poll the tasks a failed keyframe submit left bound, so a refused task cannot freeze the rest.
-
-    Device ...0334 E05 S6 (2026-11-15): two keyframes were refused at POST three rounds running, so
-    the submit failed each time and the thirteen tasks bound in the same batch were never polled --
-    nothing could finish until every task passed in one round.  Query-only: no POST, the stage
-    stays BLOCKED on the submit and the rename waits for a full batch; next round the submitter
-    recovers the settled tasks and re-POSTs only the ones the provider failed.
-
-    Exit 2 with a report written by this very run is the submitter's own FAIL verdict.  An
-    authority refusal, a timeout or a crash leaves an older report behind, which is not polled.
-    """
-    report_path = ctx.p.keyframe_submit
-    fresh = (submit.get("exit_code") == 2 and report_path.is_file()
-             and report_path.stat().st_mtime >= submit_started)
-    bound = bound_rows_of_failed_submit(submit_report) if fresh else []
-    if bound:
-        harvest = ctx.run(harvest_argv, name="s5_harvest_bound_after_failed_submit", paid=True)
-        res.steps.append(harvest)
-        res.details["bound_harvest_after_failed_submit"] = {
-            "bound_task_keys": bound, "exit_code": harvest["exit_code"]}
-    return bound
-
-
-def materialise_monologue_reuse_keyframes(ctx: Ctx) -> list[dict[str, Any]]:
-    """CAMERA_GRAMMAR_V1 monologue groups (owner 2026-11-01, lab E12 long take): a speaker's take that continues
-    after a cutaway reuses the earlier take's keyframe (build_keyframe_manifest MONOLOGUE_SAME_SETUP_KEYFRAME_REUSE,
-    no paid image).  Copy the source keyframe's bytes to ``<first shot>-keyframe-v1.png`` -- again whenever the
-    source image changed (a Q1 redo) -- with a sidecar naming the source.  Nothing to do on other episodes."""
-    report = read_json(ctx.p.keyframe_manifest_report, {}) or {}
-    rows = []
-    for row in report.get("decision_table") or []:
-        # EXACT_SHA_REUSE_OF_EARLIER_KEYFRAME (same setup, same cast/wardrobe/entry state) was declared with a
-        # COPY_EXACT_SHA_BYTES materialisation but never copied; a unit whose tail start frame S6 rejects then
-        # needed its own keyframe and found none (lab 化神 E04 VU-028).  Copy those too, from the SOURCE keyframe.
-        if row.get("reuse_mode") not in ("MONOLOGUE_SAME_SETUP_KEYFRAME_REUSE", "EXACT_SHA_REUSE_OF_EARLIER_KEYFRAME"):
-            continue
-        shot, source = str(row.get("shot_id") or ""), str(row.get("reuse_source") or "")
-        src = ctx.p.keyframes / f"{source}-keyframe-v1.png"
-        dst = ctx.p.keyframes / f"{shot}-keyframe-v1.png"
-        side_path = dst.with_suffix(".monologue_reuse.json")
-        if not src.is_file():
-            rows.append({"shot_id": shot, "status": "SOURCE_NOT_YET_ON_DISK", "source_shot_id": source}); continue
-        src_sha = sha256_file(src)
-        side = read_json(side_path, {}) or {}
-        if dst.is_file() and side.get("source_sha256") == src_sha and sha256_file(dst) == src_sha:
-            rows.append({"shot_id": shot, "status": "ALREADY_PRESENT", "path": str(dst)}); continue
-        shutil.copyfile(src, dst)
-        write_json(side_path, {"schema": "nalu.monologue_keyframe_reuse.v1", "shot_id": shot,
-                               "unit_id": row.get("video_unit_id"), "source_shot_id": source,
-                               "source_unit_id": row.get("reuse_source_unit_id"), "source_path": str(src),
-                               "source_sha256": src_sha, "sha256": sha256_file(dst), "materialised_at": now(),
-                               "recorded_by": TOOL_ID,
-                               "reuse_mode": row.get("reuse_mode"),
-                               "note": "exact keyframe reuse from the same camera setup (monologue continuation or "
-                                       "production_efficiency exact-SHA reuse)"})
-        rows.append({"shot_id": shot, "status": "MATERIALISED", "path": str(dst), "sha256": src_sha})
-    return rows
-
-
 def s5_finish_q1(ctx: Ctx, res: StageResult) -> StageResult:
     """S5's tail: Q1 admission, then the start-frame receipts.
 
     Split out of stage_s5 so the D-46 no-POST path reaches it without passing through the paid
-    submit and its harvest.  First the monologue keyframe reuse copies (CAMERA_GRAMMAR_V1, free).
+    submit and its harvest.
     """
-    reused = materialise_monologue_reuse_keyframes(ctx)
-    if reused:
-        res.details["monologue_keyframe_reuse"] = reused
     # 4) S5.q1 — keyframe Q1 admission (D-4)
     q1 = s5_q1(ctx, res)
     res.details["q1_admission"] = q1
@@ -5506,9 +4651,6 @@ Q1_ACCEPTABLE_GATES = ("CHARACTER-IDENTITY-ADMISSION", "PERIOD-ANACHRONISM-LOCK"
 #: start frame cannot meet the next shot's framing, and keyframe_q1_builder files framing/axis under
 #: SCENE-AUTHORITY-LOCK, so that gate fails alongside the others and the default acceptance had no route.
 #: It still needs its own sha-bound order like every gate here.
-#: 2026-10-31: the same per-gate route also takes a still failing ONE gate of this set that is not in
-#: Q1_ACCEPTABLE_GATES (the single action/state-handoff failure).  These are the four registered keyframe
-#: Q1 gates; an unregistered gate id or an unattributed failure string is never waived.
 Q1_MULTI_GATE_ACCEPTABLE = ("CHARACTER-IDENTITY-ADMISSION", "PERIOD-ANACHRONISM-LOCK",
                             "ACTION-SHOT-DESIGN-AND-STATE-HANDOFF", "SCENE-AUTHORITY-LOCK")
 
@@ -5606,64 +4748,6 @@ def accept_q1_row(row: dict[str, Any], record: dict[str, Any], failures: list[st
         write_json(ar_path, ar)
 
 
-def q1_order_bindings(row: dict[str, Any], detectors: list[str]) -> list[tuple[str, list[str]]]:
-    """(media key, detectors) pairs one Q1 row's gate order may be recorded under.
-
-    The Q1 row names a still by its shot (``item_id``); a continuity-derived start frame is also known by its
-    unit (start-frame receipt, wave state, the S6 messages), and the recording agent of device 1485 (JA-01 E03,
-    2026-11-21) had no way to tell which key the overlay reads.  The sha binding stays exact -- only the key the
-    sha sits under and the "<key>:" prefix of each detector may be the shot or the unit."""
-    item_id, uid = str(row.get("item_id") or ""), str(row.get("unit_id") or "")
-    out: list[tuple[str, list[str]]] = []
-    as_unit = [uid + d[len(item_id):] if item_id and uid and d.startswith(item_id + ":") else d for d in detectors]
-    for key in (item_id, uid):
-        for dets in (detectors, as_unit):
-            if key and (key, dets) not in out:
-                out.append((key, list(dets)))
-    return out
-
-
-def find_q1_gate_order(ctx: Ctx, orders: list[dict[str, Any]], row: dict[str, Any], gate_id: str,
-                       detectors: list[str], issuer: str,
-                       order_gate_id: str | None = None) -> tuple[dict[str, Any] | None, str, list[str]]:
-    """The newest sha-bound order accepting ``gate_id``'s detectors on this Q1 row: (order, media key, detectors)."""
-    sha = str(row.get("asset_sha256") or "")
-    for key, dets in q1_order_bindings(row, detectors):
-        order = _rga.find_acceptance(orders, episode=ctx.episode, gate_id=order_gate_id or gate_id, failing=dets,
-                                     media_sha256=sha, media_item_id=key, expected_issuer=issuer,
-                                     engine_root=ENGINE) if dets else None
-        if order is not None:
-            return order, key, dets
-    return None, str(row.get("item_id") or ""), list(detectors)
-
-
-def q1_orders_needed(ctx: Ctx, index: dict[str, Any], unit_ids: list[str]) -> list[dict[str, Any]]:
-    """For every still-rejected Q1 row of ``unit_ids``: the exact default-acceptance order(s) that would admit it
-    (one per failing registered gate, sha-bound to the still on disk), in record_supervisor_order.py terms.
-    Advisory output only: it names what to record, it never records or admits anything."""
-    ident = read_json(Path(str((index.get("identity_measurement") or {}).get("engine_report") or "")), {}) or {}
-    decisions = ((ident.get("objective_verification") or {}).get("decisions")) or []
-    out: list[dict[str, Any]] = []
-    wanted = set(unit_ids)
-    for row in index.get("results") or []:
-        uid = str(row.get("unit_id") or "")
-        if uid not in wanted or row.get("downstream_status") == "ADMITTED_FOR_VIDEO_SUBMIT":
-            continue
-        failures = [str(f) for f in (row.get("failures") or [])]
-        gates = failing_registered_gates(failures)
-        unattributed = [f for f in failures if not FAILED_GATE_RE.search(f)]
-        entry: dict[str, Any] = {"unit_id": uid, "item_id": row.get("item_id"),
-                                 "media": f"{row.get('item_id')}={row.get('asset_path') or ''}",
-                                 "media_sha256": row.get("asset_sha256"), "orders": []}
-        if unattributed or not gates:
-            entry["not_acceptable"] = unattributed or ["NO_REGISTERED_GATE_FAILURE"]
-        for gate in gates:
-            entry["orders"].append({"gate_id": gate, "acceptable": gate in Q1_MULTI_GATE_ACCEPTABLE,
-                                    "detectors": q1_gate_detectors(row, gate, failures, decisions)})
-        out.append(entry)
-    return out
-
-
 def q1_multi_gate_acceptance(ctx: Ctx, orders: list[dict[str, Any]], row: dict[str, Any],
                              failures: list[str], failed_gates: list[str],
                              decisions: list[dict[str, Any]], issuer: str) -> dict[str, Any] | None:
@@ -5680,11 +4764,13 @@ def q1_multi_gate_acceptance(ctx: Ctx, orders: list[dict[str, Any]], row: dict[s
     per_gate = []
     for gate in failed_gates:
         detectors = q1_gate_detectors(row, gate, failures, decisions)
-        order, key, used = find_q1_gate_order(ctx, orders, row, gate, detectors, issuer)
+        order = _rga.find_acceptance(orders, episode=ctx.episode, gate_id=gate, failing=detectors,
+                                     media_sha256=sha, media_item_id=item_id, expected_issuer=issuer,
+                                     engine_root=ENGINE) if detectors else None
         if order is None:
             return None
-        per_gate.append(_rga.acceptance_record(order, episode=ctx.episode, gate_id=gate, failing=used,
-                                               media_sha256=sha, media_item_id=key,
+        per_gate.append(_rga.acceptance_record(order, episode=ctx.episode, gate_id=gate, failing=detectors,
+                                               media_sha256=sha, media_item_id=item_id,
                                                gate_result_path=str(row.get("admission_result") or "")))
     return {
         "schema": "nalu.q1_multi_gate_line_owner_acceptance.v1",
@@ -5745,11 +4831,9 @@ def apply_line_owner_q1_acceptance(ctx: Ctx, index: dict[str, Any], index_path: 
         # ``all(g in f ...)`` is false and the row never reaches the standing rule.
         row_gate = next((g for g in Q1_ACCEPTABLE_GATES if failures and all(g in f for f in failures)), None)
         multi_gates = failing_registered_gates(failures)
-        # E12 2026-10-31 / lab E11: a still failing ONE gate that only the per-gate path knows (the
-        # action/state handoff, the scene lock) was rejected forever even with its own sha-bound order,
-        # while the same gate failing beside another one was acceptable.  One failing gate goes the same
-        # per-gate way, which still requires every failing gate to be in Q1_MULTI_GATE_ACCEPTABLE, every
-        # failure string to be attributable, and its own sha-bound order (CLAUDE_CODE_PRODUCTION §5).
+        # E12 2026-10-31: a still failing ONE gate that only the per-gate path knows (the action/state
+        # handoff, the scene lock) was rejected forever even with its own sha-bound order, while the same
+        # gate failing beside another one was acceptable.  One failing gate goes the same per-gate way.
         if row_gate is None and multi_gates:
             record = q1_multi_gate_acceptance(ctx, orders, row, failures, multi_gates, decisions, issuer)
             if record is None:
@@ -5773,14 +4857,17 @@ def apply_line_owner_q1_acceptance(ctx: Ctx, index: dict[str, Any], index_path: 
         # A per-item signature is exact and the cheapest thing to audit, so it is tried first; the
         # standing rule is the fallback for the case this feature exists for — the frame was
         # regenerated and the old sha binding no longer applies.
-        order, order_key, order_dets = (find_q1_gate_order(ctx, orders, row, gate_id, detectors, issuer)
-                                        if detectors else (None, item_id, detectors))
+        order = _rga.find_acceptance(
+            orders, episode=ctx.episode, gate_id=gate_id, failing=detectors,
+            media_sha256=str(row.get("asset_sha256") or ""), media_item_id=item_id,
+            expected_issuer=issuer, engine_root=ENGINE,
+        ) if detectors else None
         if order is not None:
             cos = {f"{item_id}:{d.get('character_id')}": d.get("aggregate_median") for d in decisions
                    if str(d.get("source_id") or "").endswith(f":{item_id}")}
-            record = _rga.acceptance_record(order, episode=ctx.episode, gate_id=gate_id, failing=order_dets,
+            record = _rga.acceptance_record(order, episode=ctx.episode, gate_id=gate_id, failing=detectors,
                                             media_sha256=str(row.get("asset_sha256") or ""),
-                                            media_item_id=order_key,
+                                            media_item_id=item_id,
                                             gate_result_path=str(row.get("admission_result") or ""))
             record.update({"item_id": item_id, "unit_id": uid, "cosines": cos,
                            "engine_status": row.get("status"), "engine_failures": failures,
@@ -5795,8 +4882,7 @@ def apply_line_owner_q1_acceptance(ctx: Ctx, index: dict[str, Any], index_path: 
                 # the per-still decisions live in the evidence file's objective_verification, not in
                 # the index-level identity report (whose source_ids are shaped E11:STILL:<item>)
                 decisions=list(verified.get("decisions") or []),
-                declared_characters=[str(c) for c in verified.get("declared_visible_character_ids") or []],
-                render_style=ctx_render_style(ctx))
+                declared_characters=[str(c) for c in verified.get("declared_visible_character_ids") or []])
             if not condition.get("covered"):
                 rule_refused.append({"item_id": item_id, "unit_id": uid, "condition": condition,
                                      "evidence_path": evidence_path})
@@ -5876,9 +4962,7 @@ def apply_derived_start_frame_acceptance(ctx: Ctx, index: dict[str, Any], index_
                            engine_root=ENGINE)
               if orders_path and not ctx.authority_blockers else [])
     issuer = ctx.authority.get("line_owner_id") or ""
-    derived = tail_sourced_units(ctx)
-    ident = read_json(Path(str((index.get("identity_measurement") or {}).get("engine_report") or "")), {}) or {}
-    decisions = ((ident.get("objective_verification") or {}).get("decisions")) or []
+    derived = continuity_derived_units(ctx)
     accepted: list[dict[str, Any]] = []
     refused: list[dict[str, Any]] = []
     if not orders or not issuer:
@@ -5903,63 +4987,10 @@ def apply_derived_start_frame_acceptance(ctx: Ctx, index: dict[str, Any], index_
         receipt_path = ENGINE / "reports/start_frame_evidence" / f"{uid}_start_frame_evidence.json"
         receipt = read_json(receipt_path, {}) or {}
         owner = receipt.get("line_owner_acceptance") or {}
-        # A receipt the reviewer PASSED needs no order: there is nothing to accept.  Before this,
-        # only ACCEPTED_BY_LINE_OWNER_ORDER was admitted here, so a derived frame whose start frame
-        # really was the inherited tail still stopped the line forever waiting for an order that
-        # had no defect to accept (E14 VU-025, 2026-11-04).
-        receipt_sha = str(receipt.get("reference_sha256") or "")
-        passed_outright = receipt.get("status") == "PASS" and receipt_sha == sha
-        if why is None and not passed_outright and (
-                receipt.get("status") != "ACCEPTED_BY_LINE_OWNER_ORDER"
-                or receipt_sha != sha
-                or str(owner.get("media_sha256") or "") != sha):
+        if why is None and (receipt.get("status") != "ACCEPTED_BY_LINE_OWNER_ORDER"
+                            or str(receipt.get("reference_sha256") or "") != sha
+                            or str(owner.get("media_sha256") or "") != sha):
             why = "NO_ACCEPTED_START_FRAME_RECEIPT_FOR_THIS_SHA"
-            # Device 1485 (JA-01 E03, 2026-11-21): the start-frame receipt is only written AFTER the derived
-            # still is Q1-admitted (S6.sfe_derived), so for a Q1-rejected still it can never exist here.  A
-            # default acceptance the line owner recorded on this start-frame gate that names the still's
-            # failing Q1 gates ("<shot|unit>:<GATE>", same detectors as the per-gate route) and binds this
-            # exact sha admits the Q1 row; the receipt itself is still produced by the engine afterwards.
-            per_gate = []
-            for gate in gates:
-                dets = q1_gate_detectors(row, gate, failures, decisions)
-                order, key, used = find_q1_gate_order(ctx, orders, row, gate, dets, issuer,
-                                                      order_gate_id=START_FRAME_GATE_ID)
-                if order is None:
-                    per_gate = []
-                    break
-                per_gate.append(_rga.acceptance_record(order, episode=ctx.episode, gate_id=START_FRAME_GATE_ID,
-                                                       failing=used, media_sha256=sha, media_item_id=key,
-                                                       gate_result_path=str(row.get("admission_result") or "")))
-            if per_gate:
-                record = {"schema": "nalu.q1_multi_gate_line_owner_acceptance.v1",
-                          "episode": ctx.episode, "item_id": row.get("item_id"), "unit_id": uid,
-                          "gate_id": START_FRAME_GATE_ID, "gate_ids": gates, "gate_status_kept": "FAIL",
-                          "media_sha256": sha, "order_seqs": [r.get("order_seq") for r in per_gate],
-                          "per_gate": per_gate, "self_issued": False,
-                          "acceptance_status": "ACCEPTED_BY_DEFAULT_ORDER",
-                          "accepted_under": "START_FRAME_GATE_ORDER_NAMING_Q1_GATES",
-                          "q1_gate_ids_kept_fail": gates, "engine_status": row.get("status"),
-                          "engine_failures": failures, "start_frame_receipt": str(receipt_path),
-                          "start_frame_receipt_status": receipt.get("status") or "MISSING"}
-                accept_q1_row(row, record, failures)
-                if uid not in allowed:
-                    allowed.append(uid)
-                accepted.append(record)
-                continue
-        if passed_outright:
-            record = {"acceptance_status": "ADMITTED_START_FRAME_RECEIPT_PASS",
-                      "accepted_under": "START_FRAME_SEMANTIC_EVIDENCE_REVIEW_PASS",
-                      "start_frame_receipt": str(receipt_path),
-                      "start_frame_receipt_sha256": receipt.get("review_file_sha256"),
-                      "reviewer": receipt.get("reviewer"), "review_method": receipt.get("review_method"),
-                      "item_id": row.get("item_id"), "unit_id": uid,
-                      "media_sha256": sha, "q1_gate_ids_kept_fail": gates,
-                      "engine_status": row.get("status"), "engine_failures": failures}
-            accept_q1_row(row, record, failures)
-            if uid not in allowed:
-                allowed.append(uid)
-            accepted.append(record)
-            continue
         detectors = [str(d) for d in owner.get("accepted_detectors") or [] if str(d)]
         order = (_rga.find_acceptance(orders, episode=ctx.episode, gate_id=START_FRAME_GATE_ID,
                                       failing=detectors, media_sha256=sha, media_item_id=uid,
@@ -5998,147 +5029,6 @@ def apply_derived_start_frame_acceptance(ctx: Ctx, index: dict[str, Any], index_
         write_json(index_path, index)
     return {"accepted_unit_ids": [r["unit_id"] for r in accepted], "refused": refused,
             "effective_status": index.get("status")}
-
-
-def start_frame_receipt_path(unit_id: str) -> Path:
-    return ENGINE / "reports/start_frame_evidence" / f"{unit_id}_start_frame_evidence.json"
-
-
-#: start-frame receipt states (start_frame_receipt_state)
-SFE_CURRENT, SFE_CURRENT_FAIL, SFE_STALE, SFE_MISSING = "CURRENT", "CURRENT_FAIL", "STALE", "MISSING"
-
-
-def start_frame_receipt_state(unit_id: str, keyframe: Path) -> str:
-    """Whether the unit's START-FRAME-SEMANTIC-EVIDENCE receipt describes the start frame on disk NOW.
-
-    Until 2026-11-21 S6 asked only "does the receipt file exist?".  A derived start frame rewritten after its
-    receipt (re-materialised from a re-extracted / normalised / text-cleaned tail, PRs #277/#284; or a motivated
-    cut whose tail is now rejected and that opens on its own keyframe, PR #286) kept the receipt of the OLD bytes,
-    so S6 never asked for a new one and the derived acceptance / compile validator refused it for good
-    (NO_ACCEPTED_START_FRAME_RECEIPT_FOR_THIS_SHA / RECEIPT_SHA_STALE).
-
-    CURRENT: PASS or ACCEPTED_BY_LINE_OWNER_ORDER for these exact bytes.  CURRENT_FAIL: judged these bytes and
-    not passing (the writer re-runs, so a default acceptance recorded since is picked up).  STALE: another sha,
-    or unreadable.  MISSING: no receipt."""
-    path = start_frame_receipt_path(unit_id)
-    if not path.is_file():
-        return SFE_MISSING
-    receipt = read_json(path, {}) or {}
-    if not keyframe.is_file() or str(receipt.get("reference_sha256") or "") != sha256_file(keyframe):
-        return SFE_STALE
-    if receipt.get("status") == "PASS":
-        return SFE_CURRENT
-    owner = receipt.get("line_owner_acceptance") or {}
-    if (receipt.get("status") == "ACCEPTED_BY_LINE_OWNER_ORDER" and isinstance(owner, dict)
-            and str(owner.get("media_sha256") or "") == str(receipt.get("reference_sha256") or "")):
-        return SFE_CURRENT
-    return SFE_CURRENT_FAIL
-
-
-def start_frame_orders_needed(unit_ids: list[str]) -> list[dict[str, Any]]:
-    """The START-FRAME-SEMANTIC-EVIDENCE default acceptance each failing current receipt needs (advisory)."""
-    try:
-        import start_frame_evidence_writer as _sfw  # noqa: PLC0415
-        split = _sfw.blocker_detectors
-        never = tuple(_sfw.NEVER_ACCEPTABLE_BLOCKERS)
-    except Exception:  # noqa: BLE001 - the advice is best effort
-        split = lambda uid, blockers: sorted({f"{uid}:{b}" for b in blockers})  # noqa: E731
-        never = ("KEYFRAME_MISSING", "KEYFRAME_CHANGED_SINCE_REVIEW")
-    out = []
-    for uid in unit_ids:
-        receipt = read_json(start_frame_receipt_path(uid), {}) or {}
-        blockers = [str(b) for b in receipt.get("blockers") or []]
-        out.append({"unit_id": uid, "gate_id": START_FRAME_GATE_ID,
-                    "media": f"{uid}={receipt.get('reference_path') or ''}",
-                    "media_sha256": receipt.get("reference_sha256"),
-                    "detectors": split(uid, blockers),
-                    "not_acceptable": [b for b in blockers if b.split(":")[0] in never]})
-    return out
-
-
-def ensure_derived_start_frame_receipts(ctx: Ctx, res: StageResult, units: dict[str, Path], *,
-                                        sub_stage: str = "S6.sfe_derived") -> str:
-    """Make the engine (never an agent) produce a current START-FRAME-SEMANTIC-EVIDENCE receipt for every
-    admitted derived start frame in ``units`` (unit id -> start frame on disk).
-
-    Returns "OK" (every receipt current), "WRITTEN" (receipts rewritten, re-plan) or "STOP" (``res`` carries the
-    review request or the blocker).  A receipt is (re)written from the newest valid start_frame review answer
-    whose media is these exact bytes (several reviews merged, one per still); a unit with no such answer gets
-    a review request for exactly that still.  A receipt that judged these bytes and FAILs is re-written each
-    pass so a default acceptance recorded since is picked up; still failing, the stop names the exact order."""
-    need = {uid: kf for uid, kf in units.items() if start_frame_receipt_state(uid, kf) != SFE_CURRENT}
-    if not need:
-        return "OK"
-    res.details["derived_units_need_start_frame_receipt"] = sorted(need)
-    res.details["start_frame_receipt_states"] = {uid: start_frame_receipt_state(uid, kf) for uid, kf in need.items()}
-    shas = {uid: sha256_file(kf) for uid, kf in need.items() if kf.is_file()}
-    review_path, _covered, missing = merge_review_answers(ctx, "start_frame", sorted(need), expected_sha=shas)
-    if missing:
-        res.status = REVIEW_REQUIRED
-        res.details.update(request_review(ctx, res, "start_frame", sub_stage=sub_stage,
-                                          note="start-frame receipts for continuity-derived frames "
-                                               "(exact bytes now on disk)",
-                                          items=missing))
-        res.blockers.append(f"{sub_stage}:REVIEW_REQUIRED:{len(missing)}_frames")
-        return "STOP"
-    write_step = qa_run(ctx, [START_FRAME_EVIDENCE, "write", "--episode", ctx.episode, "--review", review_path],
-                        name="s6_sfe_write_receipts_derived")
-    res.steps.append(write_step)
-    still = sorted(uid for uid, kf in need.items() if start_frame_receipt_state(uid, kf) != SFE_CURRENT)
-    if not still:
-        return "WRITTEN"
-    res.status = BLOCKED
-    res.details["start_frame_orders_needed"] = start_frame_orders_needed(still)
-    res.details["start_frame_receipt_states"] = {uid: start_frame_receipt_state(uid, need[uid]) for uid in still}
-    res.blockers.append(f"{sub_stage}:START_FRAME_EVIDENCE_NOT_PASS:" + ",".join(still))
-    res.details["next"] = ("record the default acceptance named in start_frame_orders_needed (CLAUDE_CODE_PRODUCTION "
-                           "§5, --gate-id START-FRAME-SEMANTIC-EVIDENCE, one --detector per listed detector, "
-                           "--media <unit_id>=<start frame>), then resume S6: the engine re-writes the receipt")
-    return "STOP"
-
-
-def kb_events(fn: str, **kwargs: Any) -> dict[str, Any]:
-    """Collective knowledge-base event producer (runtime/tools/nalu_knowledge_events.py; audit 2026-11-12 §6).
-
-    Best-effort by construction: any failure is returned as a status and never reaches the stage that
-    called it; NALU_KNOWLEDGE_EVENTS=off disables it.  Returns a compact summary for the state file."""
-    try:
-        import nalu_knowledge_events as _kbe  # noqa: PLC0415
-        if not _kbe.enabled():
-            return {"status": "DISABLED"}
-        out = getattr(_kbe, fn)(RT, **kwargs)
-        events = out.get("events") if isinstance(out, dict) else None
-        if isinstance(events, list):
-            counts: dict[str, int] = {}
-            for row in events:
-                key = str((row or {}).get("status") or "?").lower()
-                counts[key] = counts.get(key, 0) + 1
-            return {"status": out.get("status"), **counts}
-        return {"status": (out or {}).get("status")}
-    except Exception as exc:  # noqa: BLE001 -- never into the stage
-        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:160]}"}
-
-
-def kb_review_rows(index: dict[str, Any], admitted_status: str) -> list[dict[str, Any]]:
-    # ``source`` = the raw index row: the event layer takes the reviewer's defect codes/notes and the
-    # scene/shot label from it (never paths) so a cluster carries causes, not just gate names
-    return [{"unit_id": row.get("unit_id"), "passed": row.get("downstream_status") == admitted_status,
-             "codes": list(row.get("failures") or []), "source": row}
-            for row in (index.get("results") or []) if isinstance(row, dict)]
-
-
-def kb_postgen_rows(summary: dict[str, Any]) -> list[dict[str, Any]]:
-    """Post-generation QA units for the knowledge events; a rejected unit carries its QA record (measured vs
-    threshold, ASR transcript, reviewer defects) as ``source``."""
-    rows = []
-    for row in summary.get("units") or []:
-        if not isinstance(row, dict):
-            continue
-        passed = row.get("verdict") == "ADMIT"
-        record = (read_json(Path(str(row["record"])), {}) or {}) if not passed and row.get("record") else {}
-        rows.append({"unit_id": row.get("unit_id"), "passed": passed, "codes": list(row.get("reasons") or []),
-                     **({"source": record} if isinstance(record, dict) and record else {})})
-    return rows
 
 
 def s5_q1(ctx: Ctx, res: StageResult) -> dict[str, Any]:
@@ -6220,12 +5110,6 @@ def s5_q1(ctx: Ctx, res: StageResult) -> dict[str, Any]:
         "blockers": ([] if effective == "ALL_ADMITTED"
                      else ["Q1_NOT_ALL_ADMITTED"]),
     })
-    if index.get("results"):  # one rate fact per review round + one event per Q1 failure code
-        detail["knowledge_events"] = kb_events(
-            "record_review_round", episode=ctx.episode, stage="S5", kind="Q1",
-            round_key=detail["review_file_sha256"] or str(verdict.get("out") or ""),
-            rows=kb_review_rows(index, "ADMITTED_FOR_VIDEO_SUBMIT"),
-            evidence={"gate": "shot_media_admission_gate.KEYFRAME_Q1", "q1_status": effective})
     write_json(p.keyframe_admission, {
         "schema": "nalu.keyframe_q1_route_status.v1", "episode": ctx.episode,
         "recorded_at": now(), "recorded_by": TOOL_ID, **detail})
@@ -6487,18 +5371,6 @@ def video_submit_argv(ctx: Ctx, *, manifest: Path, concurrency: int) -> list[Any
             "--concurrency", concurrency, "--project-root", VIDEO_PROJECT_ROOT]
 
 
-def video_submit_timeout_s() -> int:
-    """Subprocess timeout of a paid video submit.  A MiniMax-H3 submit may wait in the fleet-wide H3 queue
-    (tools/h3_fleet_queue.py; NALU_H3_QUEUE_MAX_WAIT_S, default 4 h) before its POSTs: the step timeout must
-    outlast that wait plus the POSTs, or the kill could land in the middle of a create POST.  The waiting
-    itself is pre-intent and never charged; the queue gives up on its own with H3_FLEET_QUEUE_WAIT_TIMEOUT."""
-    try:
-        wait = int(os.environ.get("NALU_H3_QUEUE_MAX_WAIT_S") or 4 * 3600)
-    except ValueError:
-        wait = 4 * 3600
-    return max(3600, wait + 3600)
-
-
 def video_preflight_argv(ctx: Ctx) -> list[Any]:
     """`qingshan video-preflight` is literally the submitter with --precheck-only."""
     return [VENV, "-m", "qingshan_engine.cli", "video-preflight",
@@ -6538,88 +5410,15 @@ def unit_dependency_order(ctx: Ctx) -> list[tuple[str, str | None, bool]]:
 
 
 def _units_with_bound_submission(ctx: Ctx) -> set[str]:
-    """Unit ids that have a SUBMITTED_TASK_ID_BOUND record in the durable submit store.
-
-    A record bound BEFORE the unit's clip was last parked for a redo (video/_superseded*|_rejected*|
-    _parked*|_archive*/<unit>.mp4, same rule as tools/video_live_binding) is the take that was parked,
-    not a POST of the wave being looked at: device 0030 E15 (2026-11-15) parked 22 clips for a redo,
-    the redo wave 25 was opened and never POSTed, and the old takes' records kept it frozen forever.
-    A record with no timestamp, or a unit that was never parked, counts as bound exactly as before."""
+    """Unit ids that have a SUBMITTED_TASK_ID_BOUND record in the durable submit store."""
     store_dir = ENGINE / "workflow/tasks/giggle_video_submit_transactions" / ctx.episode
     bound: set[str] = set()
-    if str(ENGINE) not in sys.path:
-        sys.path.insert(0, str(ENGINE))
-    try:
-        from tools.video_live_binding import bound_at as _bound_at, park_time as _park_time
-    except Exception:  # noqa: BLE001 - without the helper every bound record counts (old behaviour)
-        _bound_at = _park_time = None
-    parked_at: dict[str, float | None] = {}
     for path in (store_dir.glob("*.json") if store_dir.is_dir() else []):
         row = read_json(path, {}) or {}
         if row.get("state") == "SUBMITTED_TASK_ID_BOUND" and row.get("task_id"):
             text = json.dumps(row, ensure_ascii=False)
-            stamp = _bound_at(row) if _bound_at else None
-            for uid in set(re.findall(rf"{re.escape(ctx.episode)}-VU-\d+", text)):
-                if stamp is not None and _park_time is not None:
-                    if uid not in parked_at:
-                        parked_at[uid] = _park_time(uid, [ctx.p.video_media])
-                    if parked_at[uid] is not None and stamp <= parked_at[uid]:
-                        continue
-                bound.add(uid)
+            bound.update(re.findall(rf"{re.escape(ctx.episode)}-VU-\d+", text))
     return bound
-
-
-def park_stale_real_final_frames(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
-    """A real final frame is only real while the clip it was cut from is the unit's current clip.
-
-    Readiness, the derived-keyframe copy and the wave compile all test ``real_final_frames/<unit>.png``
-    for existence.  When a clip is parked for a redo its old tail stayed behind, so the tail-chained
-    successor was planned into the same wave as its predecessor and bound to the tail of a clip that no
-    longer exists (device 0030 E15 VU-002 -> VU-003, 2026-11-15).  The tail of a unit with no clip on
-    disk is moved aside (never deleted); the tail of a unit whose clip changed is re-extracted; a
-    tail-sourced start frame that was copied from a tail which is no longer current is moved aside with
-    its sidecar and start-frame receipt, unless that unit already has a clip.  Free; never POSTs."""
-    tails = ctx.p.preprod / "real_final_frames"
-    out: list[dict[str, Any]] = []
-    if getattr(ctx, "dry", False):
-        return out
-
-    def _park(paths: list[Path], park_dir: Path) -> list[str]:
-        moved = []
-        for path in paths:
-            if path.is_file():
-                park_dir.mkdir(parents=True, exist_ok=True)
-                os.replace(path, park_dir / path.name)
-                moved.append(str(path))
-        return moved
-
-    for uid in unit_ids:
-        tail = tails / f"{uid}.png"
-        if not tail.is_file():
-            continue
-        clip = ctx.p.video_media / f"{uid}.mp4"
-        marker = tail.with_suffix(".source.sha256")
-        if not clip.is_file():
-            moved = _park([tail, marker], tails / f"_superseded_{ctx.run_id}")
-            out.append({"unit_id": uid, "status": "TAIL_PARKED_CLIP_NOT_ON_DISK", "parked": moved})
-        elif marker.is_file() and marker.read_text(encoding="utf-8").strip() != sha256_file(clip):
-            row = extract_real_final_frame(ctx, uid)  # parks the stale tail itself, then re-extracts
-            out.append({"unit_id": uid, "status": "TAIL_REEXTRACTED_CLIP_CHANGED", "extract": row.get("status")})
-    for uid, info in tail_sourced_units(ctx).items():
-        dst: Path = info["keyframe_path"]; prev = info.get("previous_unit_id")
-        sidecar = dst.with_suffix(".derived.json")
-        if not prev or not dst.is_file() or not sidecar.is_file() or (ctx.p.video_media / f"{uid}.mp4").is_file():
-            continue
-        source_sha = str((read_json(sidecar, {}) or {}).get("source_sha256") or "")
-        tail = tails / f"{prev}.png"
-        if (ctx.p.video_media / f"{prev}.mp4").is_file():
-            if not source_sha or not tail.is_file() or sha256_file(tail) == source_sha:
-                continue
-        receipt = ENGINE / "reports/start_frame_evidence" / f"{uid}_start_frame_evidence.json"
-        moved = _park([dst, sidecar, receipt], dst.parent / f"_superseded_{ctx.run_id}_stale_tail")
-        out.append({"unit_id": uid, "status": "DERIVED_START_FRAME_PARKED_TAIL_NOT_CURRENT",
-                    "previous_unit_id": prev, "parked": moved})
-    return out
 
 
 def release_unposted_waves(ctx: Ctx, wave_state: dict[str, Any]) -> list[dict[str, Any]]:
@@ -6659,102 +5458,6 @@ def release_unposted_waves(ctx: Ctx, wave_state: dict[str, Any]) -> list[dict[st
     return released
 
 
-def _tail_text_clean(partial: Path, final: Path) -> dict[str, Any]:
-    """Inpaint H3-burned caption text off the tail frame before it anchors the next unit
-    (engine tools/tail_frame_text_clean.py; fail-open, NALU_TAIL_TEXT_CLEAN=0 opts out)."""
-    try:
-        import tail_frame_text_clean as _ttc  # engine tools/ is on sys.path
-        orig, sidecar = _ttc.companion_paths(final)
-        return _ttc.clean_tail_frame(partial, original_copy=orig, sidecar=sidecar)
-    except Exception as exc:  # noqa: BLE001 - never block the pipeline on the cleaner
-        print(f"[nalu_pipeline] WARNING: tail-frame text clean unavailable ({exc}); original frame kept",
-              file=sys.stderr)
-        return {"status": "FAIL_OPEN", "tail_text_cleaned": False, "boxes": [], "error": str(exc)}
-
-
-def tail_normalize_anchor(ctx: Ctx, unit_id: str) -> Path | None:
-    """The clean texture anchor for ``unit_id``'s tail: the generated keyframe of its tail chain's root.  A unit
-    whose start frame is itself a predecessor tail (continuity-derived / hard continuation) walks back to the first
-    unit of the chain that opened on its own S5 keyframe, so the anchor is never an H3 output frame.  None when the
-    plan or the keyframe is missing (the normaliser then leaves the tail as it is)."""
-    try:
-        plan = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
-        first_shot = {str(u.get("unit_id")): (u.get("editorial_shot_ids") or [None])[0] for u in plan.get("units") or []}
-        sourced = tail_sourced_units(ctx)
-        decisions = start_frame_source_decisions(ctx)
-        uid, hops = unit_id, 0
-        while uid in sourced and hops < 64:
-            if (decisions.get(uid) or {}).get("start_frame_source") == START_FRAME_OWN:
-                break  # this unit opened on its own keyframe after all
-            prev = sourced[uid].get("previous_unit_id")
-            if not prev:
-                break
-            uid, hops = str(prev), hops + 1
-        shot = first_shot.get(uid)
-        if not shot:
-            return None
-        key = ctx.p.preprod / "keyframes" / f"{shot}-keyframe-v1.png"
-        if not key.is_file() or key.with_suffix(".derived.json").is_file():
-            return None  # a derived keyframe is a tail copy, not a clean anchor
-        return key
-    except Exception:  # noqa: BLE001 - no anchor: no normalisation
-        return None
-
-
-def unit_start_keyframe(ctx: Ctx, unit_id: str) -> Path | None:
-    """``keyframes/<first shot>-keyframe-v1.png`` of ``unit_id`` (for a tail-started unit: the predecessor's tail
-    copy it opened on), or None."""
-    plan = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
-    shot = next(((u.get("editorial_shot_ids") or [None])[0] for u in plan.get("units") or []
-                 if str(u.get("unit_id")) == unit_id), None)
-    key = ctx.p.preprod / "keyframes" / f"{shot}-keyframe-v1.png" if shot else None
-    return key if key is not None and key.is_file() else None
-
-
-def _tail_normalize(ctx: Ctx, unit_id: str, partial: Path, final: Path) -> dict[str, Any]:
-    """Pull the tail frame's tone / sharpening / skin sheen back toward the scene's clean keyframe before it anchors
-    the next unit (engine tools/tail_frame_normalize.py; fail-open, NALU_TAIL_NORMALIZE=0 opts out).  Line owner
-    2026-11-20: H3 compounds contrast, sharpening and specular sheen down a tail chain (KO E01 "oily face")."""
-    try:
-        import tail_frame_normalize as _tfn  # engine tools/ is on sys.path
-        raw, sidecar = _tfn.companion_paths(final)
-        return _tfn.normalize_tail_frame(partial, anchor=tail_normalize_anchor(ctx, unit_id), raw_copy=raw,
-                                         sidecar=sidecar, start=unit_start_keyframe(ctx, unit_id))
-    except Exception as exc:  # noqa: BLE001 - never block the pipeline on the normaliser
-        print(f"[nalu_pipeline] WARNING: tail-frame normalisation unavailable ({exc}); frame kept", file=sys.stderr)
-        return {"status": "FAIL_OPEN", "tail_normalized": False, "error": str(exc)}
-
-
-def s6_skin_sheen_check(ctx: Ctx, unit_id: str, clip: Path, clip_sha: str) -> dict[str, Any]:
-    """QA-SKIN-SHEEN-DRIFT (line owner 2026-11-20): free per-unit measurement of a freshly landed clip -- an early and
-    the last frame vs the image the unit opened on (its first-shot keyframe, a tail copy for a tail-started unit)
-    and vs the scene's clean anchor keyframe: near-white specular share of the face region, Laplacian variance and
-    local contrast (engine tools/tail_frame_normalize.sheen_drift).  Written to
-    ``real_final_frames/<unit>.skin_sheen.json``; the final review's must-check list reads it as a measured lead and
-    the final fix round redoes a confirmed unit once (paid, SKIN_SHEEN).  Never a gate; anime units and
-    ``NALU_SKIN_SHEEN_CHECK=0`` skip it; any error is recorded and ignored."""
-    if str(os.environ.get("NALU_SKIN_SHEEN_CHECK", "1")).strip().lower() in ("0", "false", "no", "off"):
-        return {"status": "SKIPPED_OPT_OUT"}
-    try:
-        if ctx_render_style(ctx) == "anime":
-            return {"status": "NOT_APPLICABLE", "reason": "RENDER_STYLE_ANIME"}
-        import tail_frame_normalize as _tfn  # engine tools/ is on sys.path
-        start = unit_start_keyframe(ctx, unit_id)
-        anchor = tail_normalize_anchor(ctx, unit_id)
-        refs = {"start_frame": start}
-        if anchor is not None and (start is None or anchor != start):
-            refs["anchor"] = anchor
-        row = _tfn.sheen_drift(clip, refs)
-        row.update(unit_id=unit_id, source_sha256=clip_sha, measured_at=now())
-        write_json(ctx.p.preprod / "real_final_frames" / f"{unit_id}.skin_sheen.json", row)
-        if row.get("flagged"):
-            ctx.say(f"   S6 skin-sheen drift {unit_id}: {','.join(row.get('reasons') or [])} "
-                    f"(QA-SKIN-SHEEN-DRIFT lead for the final review; not a gate)")
-        return {k: row.get(k) for k in ("status", "flagged", "reasons", "error") if row.get(k) is not None}
-    except Exception as exc:  # noqa: BLE001 - advisory measurement
-        return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
-
-
 def extract_real_final_frame(ctx: Ctx, unit_id: str) -> dict[str, Any]:
     """ffmpeg last-frame grab of the harvested unit video (same recipe as the engine's
     episode_parallel_batch_supervisor.bind_predecessor_tail_frame: -sseof -0.10/-0.20/-0.50)."""
@@ -6787,473 +5490,12 @@ def extract_real_final_frame(ctx: Ctx, unit_id: str) -> dict[str, Any]:
         proc = subprocess.run([_media.require_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-sseof", off,
                                "-i", str(src), "-frames:v", "1", "-q:v", "2", str(partial)], check=False)
         if proc.returncode == 0 and partial.is_file() and partial.stat().st_size > 0:
-            clean = _tail_text_clean(partial, dst)
-            norm = _tail_normalize(ctx, unit_id, partial, dst)
             os.replace(partial, dst)
             dst.with_suffix(".source.sha256").write_text(source_sha + "\n", encoding="utf-8")
-            sheen = s6_skin_sheen_check(ctx, unit_id, src, source_sha)
             return {"unit_id": unit_id, "status": "EXTRACTED", "path": str(dst), "sha256": sha256_file(dst),
-                    "source": str(src), "source_sha256": source_sha, "sseof": off,
-                    "tail_text_cleaned": bool(clean.get("tail_text_cleaned")),
-                    "tail_text_clean": clean,
-                    "tail_normalized": bool(norm.get("tail_normalized")),
-                    "tail_normalize": {k: norm.get(k) for k in ("status", "anchor", "error") if norm.get(k)},
-                    "skin_sheen": sheen}
+                    "source": str(src), "source_sha256": source_sha, "sseof": off}
         partial.unlink(missing_ok=True)
     return {"unit_id": unit_id, "status": "EXTRACT_FAILED", "source": str(src)}
-
-
-def _tail_is_current(ctx: Ctx, unit_id: str, clip_sha: str | None) -> bool:
-    """The unit's real final frame was already cut from exactly this clip (so a successor may have used it)."""
-    marker = ctx.p.preprod / "real_final_frames" / f"{unit_id}.source.sha256"
-    try:
-        return bool(clip_sha) and marker.is_file() and marker.read_text(encoding="utf-8").strip() == clip_sha
-    except OSError:
-        return False
-
-
-def s6_burn_retry_indices(state: dict[str, Any] | None) -> dict[str, int]:
-    """unit -> the burn-retry index its next / last submission carries (``s6_burn_retry`` attempts)."""
-    import h3_burn_retry as _br
-    return {str(uid): len(row.get("attempts") or [])
-            for uid, row in ((state or {}).get(_br.STATE_KEY) or {}).items() if row.get("attempts")}
-
-
-def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
-    """S6 burned-text check of every freshly landed H3 clip, BEFORE its tail frame is extracted (line owner
-    2026-11-19: automatic paid retry only on detected burned text, at most NALU_S6_BURN_RETRY_MAX (2) per unit,
-    no blur cover by default).
-
-    A clip is "freshly landed" when its tail was not yet cut from it, so a successor never anchored on it.  Local
-    OCR (tools/h3_burn_retry.detect, ~1 s per clip, zero credits).  On a burn with retries left and the episode
-    headroom covering one more video, the take is parked to ``video/_superseded_<run>_burn_retry<n>/`` and the
-    unit is redone by the normal wave machinery (D-11, budget, durable store): the recompile carries
-    ``h3_burn_retry`` = n, so the prompt gets the retry sentence and the submitter perturbs the @Image1 bytes
-    (HopsAPI returns a byte-identical clip for an identical request).  Still burned after the last retry, or a
-    retry the budget / an owner acceptance rules out: the take with the fewest burned frames is kept on the
-    assembly path and the unit is marked ``burned_text_unresolved`` (wave state; surfaced by the S8 QA-BURNED-TEXT
-    checklist).  Never blocks; the detector fails open.  Records live in ``<EP>_S6_WAVE_STATE.json``
-    ``s6_burn_retry``."""
-    if getattr(ctx, "dry", False) or not unit_ids:
-        return []
-    try:
-        if episode_video_model(ctx.episode) != "MiniMax-H3":
-            return []  # the retry perturbation (prompt sentence, @Image1 bytes) exists for H3 only
-    except Exception:  # noqa: BLE001 - unknown model: do not measure
-        return []
-    import h3_burn_retry as _br
-    retry_max = _br.max_retries()
-    state_path = _wave_state_path(ctx)
-    out: list[dict[str, Any]] = []
-    # a final-fix redo take is measured by the fix round's own loop (2026-11-20: a burned-text redo is detected and
-    # retried with an escalated perturbation inside NALU_FINAL_FIX_BUDGET_CREDITS), never by the S6 retry counter
-    final_fix_units = set(((read_json(final_fix_redo_path(ctx), {}) or {}).get("units") or {}))
-    for uid in unit_ids:
-        clip = ctx.p.video_media / f"{uid}.mp4"
-        if not clip.is_file():
-            continue
-        clip_sha = sha256_file(clip)
-        if _tail_is_current(ctx, uid, clip_sha):
-            continue
-        if uid in final_fix_units:
-            fix_row = s6_final_fix_burn_check(ctx, uid, clip, clip_sha)
-            if fix_row:
-                out.append(fix_row)
-            continue
-        state = read_json(state_path, {}) or {"schema": "nalu.s6_wave_state.v1", "waves": []}
-        rec = dict((state.get(_br.STATE_KEY) or {}).get(uid) or {})
-        if clip_sha in (rec.get("checks") or {}):
-            continue  # this exact take was already measured and decided
-        det = _br.detect(clip)
-        _s6_burn_note_fail_open(ctx, uid, det)
-        attempts = list(rec.get("attempts") or [])
-        check = {k: det.get(k) for k in ("status", "frames_sampled", "burned_frames", "longest_run", "elapsed_ms",
-                                         "error") if det.get(k) is not None}
-        check.update(at=now(), retry=len(attempts), hits=(det.get("hits") or [])[:6])
-        if det.get("status") != "BURNED" and not attempts:
-            continue  # clean first take: nothing to record
-        rec.setdefault("checks", {})[clip_sha] = check
-        takes = list(rec.get("takes") or [])
-        takes.append({"sha256": clip_sha, "retry": len(attempts), "burned_frames": int(det.get("burned_frames") or 0),
-                      "status": det.get("status"), "path": str(clip)})
-        decision: dict[str, Any]
-        if det.get("status") == "BURNED" and retry_max > 0 and len(attempts) < retry_max:
-            seconds = next((float(t.get("duration_seconds") or 0) for t in
-                            (read_json(ctx.p.video_transaction, {}) or {}).get("tasks") or []
-                            if str(t.get("unit_id") or t.get("task_key")) == uid), 0.0) or 6.0
-            cost = video_task_credits(episode_video_model(ctx.episode), seconds, 1, episode_video_resolution(ctx.episode))
-            headroom = None
-            try:
-                verdict = ctx.budget_check(0, label="s6_burn_retry_headroom").get("budget_verdict") or {}
-                headroom = verdict.get("headroom_credits")
-            except Exception as exc:  # noqa: BLE001 - unknown headroom: no retry
-                ctx.say(f"   S6 burn retry: budget headroom unavailable ({type(exc).__name__})")
-            try:
-                accepted = uid in _owner_accepted_clips(ctx, {uid: {}})
-            except Exception:  # noqa: BLE001 - no readable orders: nothing accepted
-                accepted = False
-            decision = _br.plan(rec, det, retry_max=retry_max,
-                                headroom=None if headroom is None else int(headroom), cost=cost,
-                                owner_accepted=accepted)
-        else:
-            decision = _br.plan(rec, det, retry_max=retry_max, headroom=0, cost=0)
-        frames = f"{det.get('burned_frames')}/{det.get('frames_sampled')}"
-        if det.get("status") == "BURNED":
-            ctx.say(f"S6_BURN_DETECTED unit={uid} frames={frames} retry={len(attempts)}/{retry_max} "
-                    f"elapsed={det.get('elapsed_ms')}ms -> {decision['action']} ({decision['reason']})")
-        row = {"unit_id": uid, "clip_sha256": clip_sha, "detection": check, **decision}
-        if decision["action"] == "RETRY":
-            n = int(decision["retry"])
-            park = ctx.p.video_media / f"_superseded_{ctx.run_id}_burn_retry{n}"
-            park.mkdir(parents=True, exist_ok=True)
-            os.replace(clip, park / clip.name)
-            takes[-1]["path"] = str(park / clip.name)
-            attempts.append({"retry": n, "failed_clip_sha256": clip_sha, "burned_frames": det.get("burned_frames"),
-                             "parked_clip": str(park / clip.name), "cost": decision.get("cost"),
-                             "run_id": ctx.run_id, "recorded_at": now(), "recorded_by": TOOL_ID})
-            rec.update(status="RETRY_PENDING", attempts=attempts)
-            row["parked_clip"] = str(park / clip.name)
-        elif decision["action"] == "KEEP":
-            rec.update(status="RESOLVED" if det.get("status") == "CLEAN" else "KEPT_DETECTOR_FAIL_OPEN",
-                       resolved_take_sha256=clip_sha, **{_br.UNRESOLVED_FLAG: False})
-            ctx.say(f"S6_BURN_RESOLVED unit={uid} retry={len(attempts)}/{retry_max} frames={frames}"
-                    + ("" if det.get("status") == "CLEAN" else f" (detector {det.get('status')})"))
-        else:
-            best = _br.best_take(takes) or takes[-1]
-            if best.get("sha256") != clip_sha and best.get("path") and Path(best["path"]).is_file():
-                park = ctx.p.video_media / f"_superseded_{ctx.run_id}_burn_retry_final"
-                park.mkdir(parents=True, exist_ok=True)
-                os.replace(clip, park / clip.name)
-                takes[-1]["path"] = str(park / clip.name)
-                os.replace(best["path"], clip)
-                row["restored_take"] = {"sha256": best["sha256"], "from": best["path"], "retry": best.get("retry")}
-                best = {**best, "path": str(clip)}
-                for take in takes:
-                    if take.get("sha256") == best["sha256"]:
-                        take["path"] = str(clip)
-            rec.update(status="UNRESOLVED", unresolved_reason=decision["reason"], kept_take_sha256=best["sha256"],
-                       kept_take_burned_frames=best.get("burned_frames"), kept_take_retry=best.get("retry"),
-                       **{_br.UNRESOLVED_FLAG: True})
-            rec.setdefault("checks", {})[best["sha256"]] = {**(rec["checks"].get(best["sha256"]) or {}),
-                                                            "kept_as_best": True}
-            ctx.say(f"S6_BURN_UNRESOLVED unit={uid} retry={len(attempts)}/{retry_max} reason={decision['reason']} "
-                    f"kept_take={str(best['sha256'])[:12]} burned_frames={best.get('burned_frames')}")
-            row["kept_take_sha256"] = best["sha256"]
-        rec["takes"] = takes
-        rec["updated_at"] = now()
-        state = read_json(state_path, {}) or {"schema": "nalu.s6_wave_state.v1", "waves": []}
-        state.setdefault(_br.STATE_KEY, {})[uid] = rec
-        write_json(state_path, state)
-        out.append(row)
-    return out
-
-
-def _s6_burn_note_fail_open(ctx: Ctx, uid: str, det: dict[str, Any]) -> None:
-    """Say once per run when the burned-text detector cannot measure (OCR / OpenCV missing): a clean first take
-    leaves no record at all, so without this line "no S6_BURN_* in the log" cannot tell CLEAN from not measured
-    (E18 2026-11-20 investigation)."""
-    if det.get("status") != "FAIL_OPEN" or getattr(ctx, "_s6_burn_fail_open_said", False):
-        return
-    try:
-        ctx._s6_burn_fail_open_said = True
-    except Exception:  # noqa: BLE001 - a frozen ctx: say it every time
-        pass
-    ctx.say(f"S6_BURN_DETECTOR_FAIL_OPEN unit={uid} error={str(det.get('error') or '')[:160]} "
-            "(burned text is NOT being measured on this device)")
-
-
-def s6_final_fix_burn_check(ctx: Ctx, uid: str, clip: Path, clip_sha: str) -> dict[str, Any] | None:
-    """Burned-text detection + escalated retry of a final-fix redo take (owner 2026-11-20; E18 device 1101: three
-    of four burned-text redos burned the same line again and the round never looked).
-
-    Only for units the round redid for BURNED_TEXT.  The same local OCR as S6 (h3_burn_retry.detect; one sample
-    with a hit is enough here -- the reviewer already confirmed the burn) runs on the landed redo take.  Still
-    burned, with retries left (NALU_FINAL_FIX_BURN_RETRY_MAX, at most 2) and both the round's remaining budget
-    (NALU_FINAL_FIX_BUDGET_CREDITS minus the planned redos minus earlier retries) and the episode headroom covering
-    one more take: the take is parked to ``video/_superseded_<run>_final_fix_burn<n>/`` and the redo record gets
-    ``burn_retry`` = n and the retry-indexed clean-picture sentence (final_fix_round.BURN_RETRY_SENTENCES); the
-    recompile carries both, and the submitter perturbs @Image1 more strongly (1-2 % crop/scale jitter + a new JPEG
-    quality, h3_burn_retry.perturb_start_frame_strong).  Otherwise the redo take with the fewest burned frames is
-    kept.  Records live in ``reports/<EP>_FINAL_FIX_REDO.json``.  Never blocks; the detector fails open."""
-    import final_fix_round as _ffr
-    import h3_burn_retry as _br
-    path = final_fix_redo_path(ctx)
-    state = read_json(path, {}) or {}
-    rec = dict((state.get("units") or {}).get(uid) or {})
-    if "BURNED_TEXT" not in (rec.get("kinds") or [rec.get("kind")]):
-        return None  # a costume / face / sheen redo is that unit's one take of the round
-    checks = dict(rec.get("burn_checks") or {})
-    if clip_sha in checks or clip_sha == rec.get("parked_clip_sha256"):
-        return None
-    det = _br.detect(clip, min_consecutive=1)
-    _s6_burn_note_fail_open(ctx, uid, det)
-    retries = list(rec.get("burn_retries") or [])
-    checks[clip_sha] = {**{k: det.get(k) for k in ("status", "frames_sampled", "burned_frames", "longest_run",
-                                                   "elapsed_ms", "error") if det.get(k) is not None},
-                        "at": now(), "retry": len(retries), "hits": (det.get("hits") or [])[:6]}
-    takes = list(rec.get("burn_takes") or [])
-    takes.append({"sha256": clip_sha, "retry": len(retries), "burned_frames": int(det.get("burned_frames") or 0),
-                  "status": det.get("status"), "path": str(clip)})
-    retry_max = _ffr.burn_retry_max()
-    cost, budget_left, headroom = 0, None, None
-    if det.get("status") == "BURNED" and len(retries) < retry_max:
-        seconds = next((float(t.get("duration_seconds") or 0) for t in
-                        (read_json(ctx.p.video_transaction, {}) or {}).get("tasks") or []
-                        if str(t.get("unit_id") or t.get("task_key")) == uid), 0.0) or 6.0
-        cost = video_task_credits(episode_video_model(ctx.episode), seconds, 1, episode_video_resolution(ctx.episode))
-        budget_left = _ffr.round_budget_left(read_json(final_fix_record_path(ctx), {}) or {}, state)
-        try:
-            verdict = ctx.budget_check(0, label="final_fix_burn_retry_headroom").get("budget_verdict") or {}
-            headroom = None if verdict.get("headroom_credits") is None else int(verdict["headroom_credits"])
-        except Exception as exc:  # noqa: BLE001 - unknown headroom: no retry
-            ctx.say(f"   final fix burn retry: budget headroom unavailable ({type(exc).__name__})")
-    decision = _ffr.plan_burn_retry(rec, det, retry_max=retry_max, budget_left=budget_left, headroom=headroom,
-                                    cost=cost)
-    frames = f"{det.get('burned_frames')}/{det.get('frames_sampled')}"
-    row: dict[str, Any] = {"unit_id": uid, "clip_sha256": clip_sha, "final_fix": True,
-                           "detection": checks[clip_sha], **decision}
-    if decision["action"] == "RETRY":
-        n = int(decision["retry"])
-        park = ctx.p.video_media / f"_superseded_{ctx.run_id}_final_fix_burn{n}"
-        park.mkdir(parents=True, exist_ok=True)
-        os.replace(clip, park / clip.name)
-        takes[-1]["path"] = str(park / clip.name)
-        rows, chars = _final_fix_wardrobe(ctx, uid) if "COSTUME_IDENTITY" in (rec.get("kinds") or []) else ([], [])
-        sentence = _ffr.redo_sentence(rec.get("kinds") or [rec.get("kind")], wardrobe_rows=rows,
-                                      character_ids=chars, burn_retry=n)
-        retries.append({"retry": n, "failed_clip_sha256": clip_sha, "burned_frames": det.get("burned_frames"),
-                        "parked_clip": str(park / clip.name), "cost": decision.get("cost"),
-                        "budget_left_before": budget_left, "previous_sentence": rec.get("sentence"),
-                        "sentence": sentence, "run_id": ctx.run_id, "recorded_at": now(), "recorded_by": TOOL_ID})
-        rec.update(burn_retry=n, burn_retries=retries, sentence=sentence, status="BURN_RETRY_PENDING",
-                   burn_status="RETRY_PENDING")
-        row["parked_clip"] = str(park / clip.name)
-        ctx.say(f"FINAL_FIX_BURN_RETRY unit={uid} frames={frames} retry={n}/{retry_max} cost={decision.get('cost')} "
-                f"budget_left={budget_left}")
-    elif decision["action"] == "KEEP":
-        rec.update(burn_status="RESOLVED" if det.get("status") == "CLEAN" else "KEPT_DETECTOR_FAIL_OPEN",
-                   kept_take_sha256=clip_sha, kept_take_burned_frames=0, status="LANDED")
-        ctx.say(f"FINAL_FIX_BURN_RESOLVED unit={uid} retry={len(retries)}/{retry_max} frames={frames}"
-                + ("" if det.get("status") == "CLEAN" else f" (detector {det.get('status')})"))
-    else:
-        best = _br.best_take(takes) or takes[-1]
-        if best.get("sha256") != clip_sha and best.get("path") and Path(best["path"]).is_file():
-            park = ctx.p.video_media / f"_superseded_{ctx.run_id}_final_fix_burn_final"
-            park.mkdir(parents=True, exist_ok=True)
-            os.replace(clip, park / clip.name)
-            takes[-1]["path"] = str(park / clip.name)
-            os.replace(best["path"], clip)
-            row["restored_take"] = {"sha256": best["sha256"], "from": best["path"], "retry": best.get("retry")}
-            for take in takes:
-                if take.get("sha256") == best["sha256"]:
-                    take["path"] = str(clip)
-        rec.update(burn_status="UNRESOLVED", burn_unresolved_reason=decision["reason"],
-                   kept_take_sha256=best["sha256"], kept_take_burned_frames=best.get("burned_frames"),
-                   kept_take_retry=best.get("retry"), status="LANDED")
-        checks.setdefault(best["sha256"], {})["kept_as_best"] = True
-        ctx.say(f"FINAL_FIX_BURN_UNRESOLVED unit={uid} retry={len(retries)}/{retry_max} reason={decision['reason']} "
-                f"kept_take={str(best['sha256'])[:12]} burned_frames={best.get('burned_frames')}")
-        row["kept_take_sha256"] = best["sha256"]
-    rec.update(burn_checks=checks, burn_takes=takes, updated_at=now())
-    state = read_json(path, {}) or {}
-    state.setdefault("units", {})[uid] = rec
-    write_json(path, state)
-    return row
-
-
-def final_fix_burn_summary(redo_state: dict[str, Any] | None) -> dict[str, Any]:
-    """unit -> {status, retries, kept_burned_frames, reason} of the round's burned-text redos (for the record)."""
-    out = {}
-    for uid, rec in ((redo_state or {}).get("units") or {}).items():
-        if not isinstance(rec, dict) or "BURNED_TEXT" not in (rec.get("kinds") or [rec.get("kind")]):
-            continue
-        out[str(uid)] = {"status": rec.get("burn_status") or "NOT_MEASURED",
-                         "retries": len(rec.get("burn_retries") or []),
-                         "retry_credits": sum(float(r.get("cost") or 0) for r in rec.get("burn_retries") or []),
-                         **({"kept_burned_frames": rec["kept_take_burned_frames"]}
-                            if rec.get("kept_take_burned_frames") is not None else {}),
-                         **({"reason": rec["burn_unresolved_reason"]} if rec.get("burn_unresolved_reason") else {})}
-    return out
-
-
-def s6_final_fix_finalization_receipts(ctx: Ctx, unbound: list[str], fin_report: dict[str, Any],
-                                       fin_digest: Path) -> dict[str, Any]:
-    """Engine receipts for final-fix redo prompts (final_fix_round.py, owner 2026-11-20) whose ONLY change from an
-    already-approved prompt is the round's redo sentence: the final prompt minus exactly that sentence equals the
-    batch-PLANNED prompt, the reviewer's PASS receipt, or the engine's burn-retry receipt (also: one of those plus
-    exactly a burn-retry sentence).  Writes ``prompt_batch_finalization/<unit>.final_fix.json`` and attaches it;
-    anything else still goes to the reviewer."""
-    import final_fix_round as _ffr
-    import h3_burn_retry as _br
-    redo = (read_json(final_fix_redo_path(ctx), {}) or {}).get("units") or {}
-    rows = {str(r.get("unit_id")): r for r in fin_report.get("rows") or []}
-    execution_id = fin_report.get("execution_id")
-    if not isinstance(execution_id, str) or not execution_id.strip():
-        return {}  # No invented legacy batch id; require the verified finalization digest.
-    fin_dir = ctx.p.preprod / "prompt_batch_finalization"
-    tx = read_json(ctx.p.video_transaction, {}) or {}
-    done: dict[str, Any] = {}
-
-    def approved(sha: str, uid: str) -> str | None:
-        if sha == (rows.get(uid) or {}).get("planned_sha256"):
-            return "PLANNED_PROMPT"
-        for name, label in ((f"{uid}.json", "REVIEWER_RECEIPT"), (f"{uid}.burn_retry.json", "BURN_RETRY_RECEIPT")):
-            receipt = read_json(fin_dir / name, {}) or {}
-            if receipt.get("status") == "PASS" and receipt.get("final_prompt_sha256") == sha:
-                return label
-        return None
-
-    for uid in unbound:
-        rec, row = redo.get(uid) or {}, rows.get(uid) or {}
-        if not rec.get("sentence") or row.get("status") != "CHANGED":
-            continue
-        task = next((t for t in tx.get("tasks") or [] if t.get("unit_id") == uid), None)
-        if task is None or not task.get("prompt_file"):
-            continue
-        final_path = Path(str(task["prompt_file"]))
-        final_path = final_path if final_path.is_absolute() else ENGINE / final_path
-        if not final_path.is_file() or sha256_file(final_path) != row.get("final_sha256"):
-            continue
-        base, found = _ffr.strip_sentence(final_path.read_text(encoding="utf-8"), rec["sentence"])
-        if not found:
-            continue
-        authority = approved(sha256_text(base), uid)
-        if authority is None:
-            plain, index = _br.strip_retry_sentence(base)
-            authority = (approved(sha256_text(plain), uid) + "+BURN_RETRY_SENTENCE"
-                         if index and approved(sha256_text(plain), uid) else None)
-        if authority is None:
-            continue
-        fin_dir.mkdir(parents=True, exist_ok=True)
-        receipt_path = fin_dir / f"{uid}.final_fix.json"
-        write_json(receipt_path, {
-            "status": "PASS", "execution_id": execution_id, "unit_id": uid,
-            "artifact_kind": "video_prompt", "planned_prompt_sha256": row["planned_sha256"],
-            "final_prompt_sha256": row["final_sha256"], "scope": "INCREMENTAL_EXACT_MATERIALIZATION_QA",
-            "reviewer": "nalu_pipeline:FINAL_FIX_ROUND", "review_method": "ENGINE_EXACT_SENTENCE_DELTA",
-            "reviewed_at": now(), "changed_line_count": 1, "final_fix_kinds": rec.get("kinds"),
-            "base_prompt_sha256": sha256_text(base), "base_authority": authority,
-            "reviewer_observation": ("the final prompt is the approved prompt plus exactly the final fix round's redo "
-                                     "sentence (line owner 2026-11-20: never wait on quality)"),
-            "digest_sha256": sha256_file(fin_digest)})
-        try:
-            ref_path = str(receipt_path.resolve().relative_to(ENGINE.resolve()))
-        except ValueError:
-            ref_path = str(receipt_path.resolve())
-        task["prompt_batch_finalization"] = {"path": ref_path, "sha256": sha256_file(receipt_path)}
-        task["prompt_sha256"] = row["final_sha256"]
-        done[uid] = {"receipt": str(receipt_path), "base_authority": authority}
-    if done:
-        write_json(ctx.p.video_transaction, tx)
-    return done
-
-def _s6_sync_burn_state(wave_state: dict[str, Any], path: Path) -> None:
-    """stage_s6 holds the wave state in memory and rewrites the whole file: carry the burn-retry records
-    (written to disk by s6_burn_check_landed / s6_burn_retry_note_posted) into that copy so they survive."""
-    import h3_burn_retry as _br
-    fresh = (read_json(path, {}) or {}).get(_br.STATE_KEY)
-    if fresh is not None:
-        wave_state[_br.STATE_KEY] = fresh
-
-
-def s6_burn_retry_note_posted(ctx: Ctx, posted: list[str]) -> list[str]:
-    """``S6_BURN_RETRY_SUBMITTED`` for every posted unit whose burn retry was pending; marks the attempt."""
-    import h3_burn_retry as _br
-    path = _wave_state_path(ctx)
-    state = read_json(path, {}) or {}
-    records = state.get(_br.STATE_KEY) or {}
-    noted = []
-    for uid in posted:
-        rec = records.get(uid) or {}
-        attempts = rec.get("attempts") or []
-        if rec.get("status") != "RETRY_PENDING" or not attempts or attempts[-1].get("submitted_at"):
-            continue
-        attempts[-1]["submitted_at"] = now()
-        rec["status"] = "RETRY_SUBMITTED"
-        noted.append(uid)
-        ctx.say(f"S6_BURN_RETRY_SUBMITTED unit={uid} retry={attempts[-1].get('retry')}/{_br.max_retries()}")
-    if noted:
-        write_json(path, state)
-    fix_path = final_fix_redo_path(ctx)
-    fix_state = read_json(fix_path, {}) or {}
-    fix_noted = []
-    for uid in posted:
-        rec = (fix_state.get("units") or {}).get(uid) or {}
-        retries = rec.get("burn_retries") or []
-        if rec.get("status") != "BURN_RETRY_PENDING" or not retries or retries[-1].get("submitted_at"):
-            continue
-        retries[-1]["submitted_at"] = now()
-        rec["status"] = "BURN_RETRY_SUBMITTED"
-        fix_noted.append(uid)
-        ctx.say(f"FINAL_FIX_BURN_RETRY_SUBMITTED unit={uid} retry={retries[-1].get('retry')}")
-    if fix_noted:
-        write_json(fix_path, fix_state)
-    return noted + fix_noted
-
-
-def s6_burn_retry_finalization_receipts(ctx: Ctx, unbound: list[str], fin_report: dict[str, Any],
-                                        fin_digest: Path) -> dict[str, Any]:
-    """Engine receipts for burn-retry prompts whose ONLY change from an already-approved prompt is the engine's
-    retry sentence (h3_burn_retry.apply_retry_sentence; owner-approved automatic retry 2026-11-19).
-
-    For each changed unit with a burn-retry record: strip the retry sentence from the final prompt; when the rest
-    is byte-identical to the batch-PLANNED prompt or to the final prompt of the reviewer's PASS receipt
-    (``prompt_batch_finalization/<unit>.json``), write ``prompt_batch_finalization/<unit>.burn_retry.json`` (same
-    INCREMENTAL_EXACT_MATERIALIZATION_QA fields the batch gate checks, reviewer ``nalu_pipeline:S6_BURN_RETRY``)
-    and attach it to the task.  Anything else still goes to the reviewer."""
-    import h3_burn_retry as _br
-    indices = s6_burn_retry_indices(read_json(_wave_state_path(ctx), {}) or {})
-    rows = {str(r.get("unit_id")): r for r in fin_report.get("rows") or []}
-    execution_id = fin_report.get("execution_id")
-    if not isinstance(execution_id, str) or not execution_id.strip():
-        return {}  # No invented legacy batch id; require the verified finalization digest.
-    fin_dir = ctx.p.preprod / "prompt_batch_finalization"
-    done: dict[str, Any] = {}
-    tx = read_json(ctx.p.video_transaction, {}) or {}
-    for uid in unbound:
-        row = rows.get(uid) or {}
-        if uid not in indices or row.get("status") != "CHANGED":
-            continue
-        task = next((t for t in tx.get("tasks") or [] if t.get("unit_id") == uid), None)
-        if task is None or not task.get("prompt_file"):
-            continue
-        final_path = Path(str(task["prompt_file"]))
-        final_path = final_path if final_path.is_absolute() else ENGINE / final_path
-        if not final_path.is_file() or sha256_file(final_path) != row.get("final_sha256"):
-            continue
-        base, index = _br.strip_retry_sentence(final_path.read_text(encoding="utf-8"))
-        if index != indices[uid]:
-            continue
-        base_sha = sha256_text(base)
-        reviewer = read_json(fin_dir / f"{uid}.json", {}) or {}
-        if base_sha == row.get("planned_sha256"):
-            authority = "PLANNED_PROMPT"
-        elif reviewer.get("status") == "PASS" and reviewer.get("final_prompt_sha256") == base_sha:
-            authority = "REVIEWER_RECEIPT"
-        else:
-            continue
-        fin_dir.mkdir(parents=True, exist_ok=True)
-        receipt_path = fin_dir / f"{uid}.burn_retry.json"
-        receipt = {"status": "PASS", "execution_id": execution_id, "unit_id": uid,
-                   "artifact_kind": "video_prompt", "planned_prompt_sha256": row["planned_sha256"],
-                   "final_prompt_sha256": row["final_sha256"], "scope": "INCREMENTAL_EXACT_MATERIALIZATION_QA",
-                   "reviewer": "nalu_pipeline:S6_BURN_RETRY", "review_method": "ENGINE_EXACT_SENTENCE_DELTA",
-                   "reviewed_at": now(), "changed_line_count": 1, "burn_retry": index,
-                   "base_prompt_sha256": base_sha, "base_authority": authority,
-                   "reviewer_observation": ("the final prompt is the approved prompt plus exactly the engine's "
-                                            f"burn-retry sentence {index} (line owner 2026-11-19 automatic retry)"),
-                   "digest_sha256": sha256_file(fin_digest)}
-        write_json(receipt_path, receipt)
-        try:
-            ref_path = str(receipt_path.resolve().relative_to(ENGINE.resolve()))
-        except ValueError:
-            ref_path = str(receipt_path.resolve())
-        task["prompt_batch_finalization"] = {"path": ref_path, "sha256": sha256_file(receipt_path)}
-        task["prompt_sha256"] = row["final_sha256"]
-        done[uid] = {"receipt": str(receipt_path), "burn_retry": index, "base_authority": authority}
-    if done:
-        write_json(ctx.p.video_transaction, tx)
-    return done
 
 
 PROVIDER_VOICE_REFERENCE_SECONDS = (2.0, 15.0)
@@ -7312,49 +5554,14 @@ def continuity_derived_units(ctx: Ctx) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for row in anchors.get("units") or []:
         oac = row.get("opening_anchor_contract") or {}
-        source = str(oac.get("source") or "")
-        if source not in {"CONTINUITY_DERIVED_KEYFRAME", "PREVIOUS_UNIT_REAL_FINAL_FRAME"}:
-            continue
-        uid = row["unit_id"]; shot = first_shot.get(uid)
-        if not shot:
-            continue
-        # Hard continuations review the actual predecessor tail. They must never
-        # be silently replaced by an independently generated keyframe.
-        frame = (ctx.p.preprod / "real_final_frames" / f"{oac.get('previous_unit_id')}.png"
-                 if source == "PREVIOUS_UNIT_REAL_FINAL_FRAME" else
-                 ctx.p.preprod / "keyframes" / f"{shot}-keyframe-v1.png")
-        out[uid] = {"previous_unit_id": oac.get("previous_unit_id"), "first_shot_id": shot,
-                    "keyframe_path": frame}
-    return out
-
-
-def hard_continuation_units(ctx: Ctx) -> dict[str, dict[str, Any]]:
-    """Units whose opening anchor is PREVIOUS_UNIT_REAL_FINAL_FRAME (hard continuation: same take, the
-    start frame must be the previous unit's real tail).  Same shape as continuity_derived_units."""
-    anchors = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_ANCHOR_PLAN_V1.json", {}) or {}
-    plan = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
-    first_shot = {u["unit_id"]: (u.get("editorial_shot_ids") or [None])[0] for u in plan.get("units") or []}
-    out: dict[str, dict[str, Any]] = {}
-    for row in anchors.get("units") or []:
-        oac = row.get("opening_anchor_contract") or {}
-        if str(oac.get("source") or "") != "PREVIOUS_UNIT_REAL_FINAL_FRAME":
+        if str(oac.get("source") or "") != "CONTINUITY_DERIVED_KEYFRAME":
             continue
         uid = row["unit_id"]; shot = first_shot.get(uid)
         if not shot:
             continue
         out[uid] = {"previous_unit_id": oac.get("previous_unit_id"), "first_shot_id": shot,
-                    "keyframe_path": ctx.p.preprod / "keyframes" / f"{shot}-keyframe-v1.png",
-                    "hard_continuation": True}
+                    "keyframe_path": ctx.p.preprod / "keyframes" / f"{shot}-keyframe-v1.png"}
     return out
-
-
-def tail_sourced_units(ctx: Ctx) -> dict[str, dict[str, Any]]:
-    """Every unit whose start frame is the previous unit's real tail (continuity-derived + hard continuation).
-    Both need the tail materialised as the first shot's keyframe and a Q1 admission of that exact image before
-    the unit may join a wave: the video admission gate requires an exact-SHA Q1 admission for the start frame
-    (E04 VU-012/020/023 on device 1101, E06 VU-006 on 1284, 2026-11-11: hard-continuation tails never got a
-    Q1 request, so preflight failed SEMANTIC_ANCHOR_EVIDENCE_INVALID forever)."""
-    return {**hard_continuation_units(ctx), **continuity_derived_units(ctx)}
 
 
 #: CAMERA_GRAMMAR_V1 start-frame source per unit (line owner 2026-10-24, lab Holmes E03), recorded in the
@@ -7501,94 +5708,9 @@ def exempt_harvested_bound_takes(ctx: Ctx, unbound: list[str], fin_report: dict[
     return [uid for uid in unbound if uid not in harvested], harvested
 
 
-#: start-frame cast check (metadata, free): the declared cast of the predecessor's last shot vs this unit's first shot
-TAIL_CAST_METHOD = "DECLARED_CAST_TAIL_VS_FIRST_SHOT"
-
-
-def _shot_in_frame_cast(row: dict[str, Any]) -> list[str]:
-    """Character ids a storyboard shot declares in frame (every cast member except an OFFSCREEN_VOICE_ONLY voice)."""
-    out: list[str] = []
-    for member in ((row or {}).get("prompt_spec") or {}).get("cast") or []:
-        cid = str(member.get("character_id") or member.get("character") or "").strip()
-        if cid and str(member.get("face_visibility") or "").upper() != "OFFSCREEN_VOICE_ONLY" and cid not in out:
-            out.append(cid)
-    return out
-
-
-def _shot_on_screen_speaker(row: dict[str, Any]) -> str:
-    """Character id of the shot's dialogue speaker when the storyboard shows that speaker in frame, else ""."""
-    spec = (row or {}).get("prompt_spec") or {}
-    raw = str(spec.get("dialogue") or "").strip()
-    if not raw:
-        return ""
-    name = raw.partition("：")[0] if "：" in raw else raw.partition(":")[0]
-    name = name.strip()
-    speaker_id = str((spec.get("role_semantic_disambiguation") or {}).get("dialogue_speaker_id") or "").strip()
-    for member in spec.get("cast") or []:
-        cid = str(member.get("character_id") or member.get("character") or "").strip()
-        if cid and (str(member.get("character") or "").strip() == name or cid == speaker_id):
-            return "" if str(member.get("face_visibility") or "").upper() == "OFFSCREEN_VOICE_ONLY" else cid
-    return ""
-
-
-def tail_cast_mismatch(editorial: dict[str, Any], plan: dict[str, Any], unit_id: str,
-                       previous_unit_id: str | None) -> dict[str, Any]:
-    """Free metadata check of a predecessor tail as ``unit_id``'s start frame (line owner 2026-11-20, JA-01 anime E01:
-    "the scene and angle stay the same but the character transforms in place into the one who is speaking").
-
-    A tail-started unit opens on the predecessor's REAL final frame, which shows the predecessor's last shot.  When the
-    storyboard's first shot of this unit shows an on-screen speaker who is not in that shot (or a wholly different
-    cast), H3 is told the speaker is "already in @Image1" and morphs the visible person into the speaker.  The
-    InsightFace start-frame check catches that for live action; for anime it is NOT_APPLICABLE, so nothing did.
-
-    Returns ``{"verdict": "REJECT" | "ACCEPT" | "NOT_MEASURED", "reasons": [...], ...}`` (no image is read)."""
-    units = {str(u.get("unit_id") or ""): u for u in plan.get("units") or []}
-    shots = {str(r.get("shot_id") or ""): r for r in editorial.get("shots") or []}
-    cur_ids = list((units.get(str(unit_id)) or {}).get("editorial_shot_ids") or [])
-    prev_ids = list((units.get(str(previous_unit_id or "")) or {}).get("editorial_shot_ids") or [])
-    base = {"method": TAIL_CAST_METHOD, "previous_unit_id": previous_unit_id}
-    if not cur_ids or not prev_ids or cur_ids[0] not in shots or prev_ids[-1] not in shots:
-        return {**base, "verdict": "NOT_MEASURED", "status": "NOT_MEASURED", "reason": "SHOT_ROWS_MISSING",
-                "reasons": []}
-    tail_cast = _shot_in_frame_cast(shots[prev_ids[-1]])
-    first_cast = _shot_in_frame_cast(shots[cur_ids[0]])
-    speaker = _shot_on_screen_speaker(shots[cur_ids[0]])
-    unit_cast: set[str] = set()
-    for sid in cur_ids:
-        unit_cast.update(_shot_in_frame_cast(shots.get(sid) or {}))
-    reasons = [f"TAIL_SHOWS_OFF_UNIT_CHARACTER:{cid}" for cid in tail_cast if cid not in unit_cast]
-    if speaker and speaker not in tail_cast:
-        reasons.append(f"ON_SCREEN_SPEAKER_NOT_IN_TAIL:{speaker}")
-    if tail_cast and first_cast and not set(tail_cast) & set(first_cast):
-        reasons.append("TAIL_SHOWS_A_DIFFERENT_CAST")
-    return {**base, "verdict": "REJECT" if reasons else "ACCEPT", "status": "MEASURED", "reasons": reasons,
-            "tail_shot_id": prev_ids[-1], "first_shot_id": cur_ids[0], "tail_cast": tail_cast,
-            "first_shot_cast": first_cast, "speaker_ids": [speaker] if speaker else []}
-
-
-def ctx_tail_cast_mismatch(ctx: Ctx, unit_id: str, previous_unit_id: str | None) -> dict[str, Any]:
-    try:
-        editorial = read_json(ctx.p.editorial, {}) or {}
-        plan = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
-        return tail_cast_mismatch(editorial, plan, unit_id, previous_unit_id)
-    except Exception as exc:  # noqa: BLE001 - a check that did not run never rejects
-        return {"method": TAIL_CAST_METHOD, "verdict": "NOT_MEASURED", "status": "NOT_MEASURED",
-                "reason": f"{type(exc).__name__}: {str(exc)[:160]}", "reasons": []}
-
-
-def check_tail_start_frame(ctx: Ctx, unit_id: str, tail: Path, previous_unit_id: str | None = None) -> dict[str, Any]:
+def check_tail_start_frame(ctx: Ctx, unit_id: str, tail: Path) -> dict[str, Any]:
     """Objective speaker framing + face count of a candidate tail start frame (video_q2_builder
-    start-frame-check, free).  A check that did not run never rejects (the tail stays, as before).
-    The free declared-cast check (``tail_cast_mismatch``) runs first for every style and rejects a tail that shows
-    another character; render_style=anime: the face check is InsightFace, NOT_APPLICABLE -> ACCEPT otherwise."""
-    # the declared cast decides first (free, every style): a tail showing another character is never this unit's
-    # start frame (JA-01 E01 2026-11-20, shot / reverse-shot dialogue morphed the speaker into the other character)
-    cast = ctx_tail_cast_mismatch(ctx, unit_id, previous_unit_id) if previous_unit_id else {}
-    if cast.get("verdict") == "REJECT":
-        return {**cast, "render_style": ctx_render_style(ctx)}
-    if ctx_render_style(ctx) == "anime":
-        return {"verdict": "ACCEPT", "status": "NOT_APPLICABLE", "reason": "RENDER_STYLE_ANIME", "render_style": "anime",
-                **({"cast_check": cast} if cast else {})}
+    start-frame-check, free).  A check that did not run never rejects (the tail stays, as before)."""
     step = qa_run(ctx, [VIDEO_Q2, "start-frame-check", "--episode", ctx.episode, "--unit", unit_id,
                         "--image", tail], name=f"s6_tail_start_frame_check_{unit_id}")
     verdict = qa_json(step) or {}
@@ -7608,27 +5730,26 @@ def materialise_derived_keyframes(ctx: Ctx) -> list[dict[str, Any]]:
     tails = ctx.p.preprod / "real_final_frames"
     stamped = _camera_grammar_on(ctx)
     decisions = start_frame_source_decisions(ctx) if stamped else line_owner_start_frame_decisions(ctx)
-    for uid, info in tail_sourced_units(ctx).items():
+    for uid, info in continuity_derived_units(ctx).items():
         dst: Path = info["keyframe_path"]; prev = info["previous_unit_id"]
         src = tails / f"{prev}.png" if prev else None
-        hard = bool(info.get("hard_continuation"))
         if dst.is_file():
             rows.append({"unit_id": uid, "status": "ALREADY_PRESENT", "path": str(dst)}); continue
-        owner = {} if hard else (decisions.get(uid) or {})
+        owner = decisions.get(uid) or {}
         if owner.get("decided_by") == LINE_OWNER_DECISION and owner.get("start_frame_source") == START_FRAME_OWN:
             rows.append({"unit_id": uid, "status": "OWN_KEYFRAME_REQUIRED", "start_frame_source": START_FRAME_OWN,
                          "reason": owner.get("reason"), "decided_by": LINE_OWNER_DECISION, "path": str(dst)}); continue
         if not src or not src.is_file():
             rows.append({"unit_id": uid, "status": "TAIL_NOT_YET_EXTRACTED", "previous_unit_id": prev}); continue
         check: dict[str, Any] | None = None
-        if stamped and not hard:
+        if stamped:
             tail_sha = sha256_file(src)
             prior = decisions.get(uid) or {}
             if prior.get("start_frame_source") == START_FRAME_OWN and (
                     prior.get("reason") != "TAIL_REJECTED" or prior.get("tail_sha256") == tail_sha):
                 rows.append({"unit_id": uid, "status": "OWN_KEYFRAME_REQUIRED", "start_frame_source": START_FRAME_OWN,
                              "reason": prior.get("reason"), "path": str(dst)}); continue
-            check = check_tail_start_frame(ctx, uid, src, prev)
+            check = check_tail_start_frame(ctx, uid, src)
             measured = {k: check.get(k) for k in ("method", "status", "verdict", "reasons", "reason", "faces",
                                                   "declared_face_budget", "speaker_ids", "speaker_identity",
                                                   "measurement", "thresholds") if k in check}
@@ -7648,84 +5769,14 @@ def materialise_derived_keyframes(ctx: Ctx) -> list[dict[str, Any]]:
         side = {"schema": "nalu.continuity_derived_keyframe.v1", "unit_id": uid, "shot_id": info["first_shot_id"],
                 "source_real_final_frame": str(src), "source_sha256": sha256_file(src), "sha256": sha256_file(dst),
                 "previous_unit_id": prev, "materialised_at": now(), "recorded_by": TOOL_ID,
-                "note": ("PREVIOUS_UNIT_REAL_FINAL_FRAME (hard continuation)" if hard else "anchor policy v4 CONTINUITY_DERIVED_KEYFRAME")
-                        + ": the start frame IS the previous unit's real tail; reviewed by the keyframe (Q1) questionnaire before the unit becomes wave-ready"}
+                "note": "anchor policy v4 CONTINUITY_DERIVED_KEYFRAME: the start frame IS the previous unit's real tail; reviewed by the keyframe (Q1) questionnaire before the unit becomes wave-ready"}
         if check is not None:
             side["start_frame_source"] = START_FRAME_TAIL
             side["start_frame_check"] = {k: check.get(k) for k in ("verdict", "status", "reasons", "reason")
                                          if k in check}
-        if hard:
-            # a hard continuation always opens on the tail (same take); a declared cast change at its first shot is
-            # an in-shot identity-swap risk (JA-01 E01 2026-11-20) -- recorded as an advisory lead, never a gate
-            cast = ctx_tail_cast_mismatch(ctx, uid, prev)
-            if cast.get("verdict") == "REJECT":
-                side["identity_swap_risk"] = {k: cast.get(k) for k in ("method", "reasons", "tail_cast",
-                                                                       "first_shot_cast", "speaker_ids") if k in cast}
-                ctx.say(f"   S6 identity-swap risk {uid}: {','.join(cast.get('reasons') or [])} "
-                        "(hard continuation opens on a tail without the declared on-screen speaker; advisory)")
         write_json(dst.with_suffix(".derived.json"), side)
         rows.append({"unit_id": uid, "status": "MATERIALISED", "path": str(dst), "sha256": side["sha256"]})
     return rows
-
-
-def reviewed_redo_start_frame_reuse(ctx: Ctx, unit_id: str, keyframe: Path,
-                                    failed_q2: dict[str, Any]) -> bool:
-    """Keep an explicitly reselected, re-reviewed clean still, never infer it from mtime.
-
-    A failed video can invent people absent from its original image. After a new
-    candidate is worse, an operator may select the clean original again. copy2
-    retains its historical mtime; without this SHA-bound selection S6 parks it
-    forever and S5 recovers the rejected candidate. All ordinary Q1/SFE and
-    population gates still run; this only avoids destroying the selected input.
-    """
-    selection_path = ctx.p.preprod_reports / f"{ctx.episode}_REVIEWED_REDO_START_FRAME_SELECTIONS.json"
-    selection = read_json(selection_path, {}) or {}
-    if (selection.get("schema") != "nalu.reviewed_redo_start_frame_selections.v1"
-            or selection.get("episode") != ctx.episode):
-        return False
-    row = (selection.get("units") or {}).get(unit_id) or {}
-    try:
-        if (row.get("decision") != "REUSE_REVIEWED_CURRENT_START_FRAME"
-                or row.get("selected_by") != REVIEWER_ID or not row.get("reason")
-                or not row.get("selected_at") or not failed_q2.get("media_sha256")
-                or row.get("failed_clip_sha256") != failed_q2["media_sha256"]
-                or not keyframe.is_file() or row.get("reference_sha256") != sha256_file(keyframe)):
-            return False
-        q1 = ctx.p.preprod_reports / "qa" / "q1" / unit_id / "admission_result.json"
-        sfe = start_frame_receipt_path(unit_id)
-        if (row.get("q1_admission_sha256") != sha256_file(q1)
-                or row.get("sfe_evidence_sha256") != sha256_file(sfe)
-                or not _q1_admitted_now(ctx, unit_id, keyframe)
-                or start_frame_receipt_state(unit_id, keyframe) != SFE_CURRENT):
-            return False
-        transaction = read_json(ctx.p.video_transaction, {}) or {}
-        task = next((t for t in transaction.get("tasks", []) if t.get("unit_id") == unit_id), {})
-        if not task:
-            # A later wave's transaction manifest intentionally omits siblings.
-            # Use the same declaration-bound full-plan fallback as readiness.
-            preprod = getattr(ctx.p, "preprod", None)
-            if preprod is None:
-                return False
-            planning = read_json(preprod / f"{ctx.episode}_GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.json", {}) or {}
-            editorial = read_json(preprod / f"{ctx.episode}_EDITORIAL_SEEDANCE_MANIFEST_V1.json", {}) or {}
-            grouping = read_json(preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
-            candidate = next((t for t in planning.get("units", []) if t.get("unit_id") == unit_id), {})
-            unit = next((t for t in grouping.get("units", []) if t.get("unit_id") == unit_id), {})
-            ids, specs = candidate.get("editorial_shot_ids") or [], candidate.get("ordered_prompt_specs") or []
-            sources = {r.get("shot_id"): r.get("prompt_spec") or {} for r in editorial.get("shots", [])}
-            if (not ids or ids != unit.get("editorial_shot_ids") or len(ids) != len(specs)
-                    or not all(sid in sources and all(spec.get(k) == sources[sid].get(k)
-                                                     for k in ("cast", "props"))
-                               for sid, spec in zip(ids, specs))):
-                return False
-            task = candidate
-        if not task.get("provider_scope_projection"):
-            return False
-        population = s6_population_readiness(ctx, unit_id, keyframe, task,
-                                             read_json(ctx.p.contract, {}) or {})
-        return bool(population and population.get("status") == PASS)
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
 
 
 def redo_switch_start_frames(ctx: Ctx) -> list[dict[str, Any]]:
@@ -7737,12 +5788,11 @@ def redo_switch_start_frames(ctx: Ctx) -> list[dict[str, Any]]:
         return []
     plan = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
     derived = continuity_derived_units(ctx)
-    hard = hard_continuation_units(ctx)
     out: list[dict[str, Any]] = []
     for unit in plan.get("units") or []:
         uid = str(unit.get("unit_id") or "")
         shots = unit.get("editorial_shot_ids") or []
-        if not uid or not shots or uid in hard or (ctx.p.video_media / f"{uid}.mp4").is_file():
+        if not uid or not shots or (ctx.p.video_media / f"{uid}.mp4").is_file():
             continue
         prepare = ctx.p.q2_dir / uid / "prepare.json"
         q2 = read_json(prepare, {}) or {}
@@ -7752,9 +5802,6 @@ def redo_switch_start_frames(ctx: Ctx) -> list[dict[str, Any]]:
         keyframe = ctx.p.keyframes / f"{shots[0]}-keyframe-v1.png"
         if not keyframe.is_file() or keyframe.stat().st_mtime > prepare.stat().st_mtime:
             continue  # already replaced after the failed measurement
-        if reviewed_redo_start_frame_reuse(ctx, uid, keyframe, q2):
-            ctx.say(f"-- S6: keeping explicitly re-reviewed clean start frame for {uid}")
-            continue
         park = ctx.p.keyframes / f"_superseded_{ctx.run_id}_q2_redo_start_frame"
         park.mkdir(parents=True, exist_ok=True)
         moved = [str(keyframe)]
@@ -7832,14 +5879,11 @@ def s6_start_frame_readiness(ctx: Ctx) -> tuple[set[str], dict[str, str]]:
         uid = unit["unit_id"]
         try:
             shot = unit["editorial_shot_ids"][0]
-            anchor = by_unit[uid]
-            opening = anchor.get("opening_anchor_contract") or {}
-            keyframe = (ctx.p.preprod / "real_final_frames" / f"{opening.get('previous_unit_id')}.png"
-                        if opening.get("source") == "PREVIOUS_UNIT_REAL_FINAL_FRAME" else
-                        ctx.p.keyframes / f"{shot}-keyframe-v1.png")
+            keyframe = ctx.p.keyframes / f"{shot}-keyframe-v1.png"
             if not _q1_admitted_now(ctx, uid, keyframe):
                 waiting[uid] = "CURRENT_KEYFRAME_Q1_NOT_ADMITTED"
                 continue
+            anchor = by_unit[uid]
             if Path(anchor["reference_image_paths"][0]).resolve() != keyframe.resolve():
                 raise ValueError("FIRST_REFERENCE_NOT_CURRENT_KEYFRAME")
             contract = build_start_frame_contracts({"units": [anchor]}, editorial, ENGINE)[0]
@@ -7898,7 +5942,8 @@ def redo_keyframes_unadmitted(ctx: Ctx) -> list[str]:
         if uid in derived or (ctx.p.video_media / f"{uid}.mp4").is_file():
             continue
         keyframe = ctx.p.keyframes / f"{row.get('first_shot_id')}-keyframe-v1.png"
-        if not _q1_admitted_now(ctx, uid, keyframe) or start_frame_receipt_state(uid, keyframe) == SFE_MISSING:
+        receipt = ENGINE / "reports/start_frame_evidence" / f"{uid}_start_frame_evidence.json"
+        if not _q1_admitted_now(ctx, uid, keyframe) or not receipt.is_file():
             out.append(uid)
     return out
 
@@ -7909,10 +5954,7 @@ def own_keyframes_needed(ctx: Ctx) -> list[str]:
     if not _camera_grammar_on(ctx):
         return []
     plan = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
-    # Hard continuations start from the previous unit's real tail, which only exists after that video is
-    # downloaded; S5 deliberately skips their image, so an unused prompt file must not demand one
-    # (device 1101 E05 VU-005/009/012/014/023, 2026-11-12: OWN_KEYFRAME_NOT_GENERATED before wave 1).
-    derived = tail_sourced_units(ctx)
+    derived = continuity_derived_units(ctx)
     decisions = start_frame_source_decisions(ctx)
     prompts = ctx.p.preprod / "prompts" / "keyframes"
     need = []
@@ -7934,344 +5976,13 @@ def own_keyframes_needed(ctx: Ctx) -> list[str]:
 def derived_units_pending_q1(ctx: Ctx) -> list[tuple[str, str]]:
     """(unit_id, first_shot_id) of derived units whose keyframe exists but has no ADMITTED Q1 result."""
     out = []
-    for uid, info in tail_sourced_units(ctx).items():
+    for uid, info in continuity_derived_units(ctx).items():
         if not info["keyframe_path"].is_file():
             continue
         q1 = read_json(ctx.p.preprod_reports / "qa" / "q1" / uid / "admission_result.json", {}) or {}
         if q1.get("downstream_status") != "ADMITTED_FOR_VIDEO_SUBMIT" or q1.get("asset_sha256") != sha256_file(info["keyframe_path"]):
             out.append((uid, info["first_shot_id"]))
     return out
-
-
-def s6_new_unit_scope(value: str | None, known_units: list[str]) -> set[str] | None:
-    """Restrict NEW wave scheduling only; never alter submitted wave membership or gates."""
-    if value is None:
-        return None
-    units = value.split(",")
-    if not units or any(not u or u.strip() != u for u in units) or len(units) != len(set(units)):
-        raise ValueError("S6_NEW_UNIT_SCOPE_INVALID")
-    unknown = set(units) - set(known_units)
-    if unknown:
-        raise ValueError("S6_NEW_UNIT_SCOPE_UNKNOWN:" + ",".join(sorted(unknown)))
-    return set(units)
-
-def own_done_units_q1_rejected(ctx: Ctx) -> list[tuple[str, str]]:
-    """(unit_id, first_shot_id) of units that start from their OWN keyframe, already have their clip, and
-    whose Q1 judged the keyframe now on disk and did not admit it.
-
-    Device 0334 E05 VU-024 (2026-11-15): a re-review of all 31 keyframes failed S04-01 on
-    PERIOD-ANACHRONISM-LOCK after its clip existed, the default acceptance was recorded for that exact sha
-    (seq 120), and nothing read it: the final pass only re-checked tail-sourced units, and S5 short-circuited
-    on an ALL_ADMITTED index the final pass itself had just rewritten for two derived stills.  Only a row
-    Q1 wrote for these exact bytes counts; a unit Q1 never judged, or whose keyframe changed since, is not
-    touched here."""
-    plan = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
-    derived = tail_sourced_units(ctx)
-    out = []
-    for unit in plan.get("units") or []:
-        uid = str(unit.get("unit_id") or "")
-        shots = unit.get("editorial_shot_ids") or []
-        if not uid or not shots or uid in derived or not (ctx.p.video_media / f"{uid}.mp4").is_file():
-            continue
-        keyframe = ctx.p.keyframes / f"{shots[0]}-keyframe-v1.png"
-        if not keyframe.is_file():
-            continue
-        q1 = read_json(ctx.p.preprod_reports / "qa" / "q1" / uid / "admission_result.json", {}) or {}
-        if (not q1 or q1.get("downstream_status") == "ADMITTED_FOR_VIDEO_SUBMIT"
-                or q1.get("asset_sha256") != sha256_file(keyframe)):
-            continue
-        out.append((uid, str(shots[0])))
-    return out
-
-
-def done_units_pending_q1(ctx: Ctx) -> list[tuple[str, str]]:
-    """Units with a clip on disk whose start frame has no Q1 admission: tail-sourced ones, then own-keyframe ones."""
-    return ([(uid, shot) for uid, shot in derived_units_pending_q1(ctx)
-             if (ctx.p.video_media / f"{uid}.mp4").is_file()] + own_done_units_q1_rejected(ctx))
-
-
-def accept_done_derived_start_frames(ctx: Ctx) -> dict[str, Any]:
-    """S6 final pass: apply the line owner's recorded acceptance to a start frame whose clip is ALREADY on
-    disk -- a tail-sourced one, or (2026-11-15) the unit's own keyframe, see own_done_units_q1_rejected.
-
-    The order overlays (apply_roger_q1_acceptance, apply_derived_start_frame_acceptance) ran only inside
-    the wave loop, for units still waiting to be submitted.  Once every clip existed the loop was skipped
-    and the full compile's video preflight read the unit's Q1 admission as FAIL_NOT_ADMITTED, so the
-    episode stopped on INPUT_COMPLETENESS_FAILED:SEMANTIC_ANCHOR_EVIDENCE_INVALID with a valid sha-bound
-    order in the box and no step left that reads it (device 1101 E10 VU-020, 2026-11-14, orders seq
-    195/196).
-
-    Free and never a review request: the Q1 admission is rebuilt from the reviewer's existing answers for
-    this exact still (unchanged FAIL), then the same two overlays decide.  No valid answer for the bytes
-    on disk, or no matching order: nothing changes and the preflight reports as before."""
-    pending = done_units_pending_q1(ctx)
-    if not pending:
-        return {}
-    out: dict[str, Any] = {"units": [uid for uid, _ in pending]}
-    review_path, _covered, unanswered = merge_keyframe_answers(ctx, [shot for _, shot in pending])
-    if review_path is None:
-        out.update({"status": "NO_VALID_REVIEW_FOR_STILL_ON_DISK", "unanswered": unanswered})
-        return out
-    build_step = qa_run(ctx, [KEYFRAME_Q1, "build", "--episode", ctx.episode, "--review", review_path],
-                        name="s6_q1_build_admission_derived_done")
-    out["build_exit_code"] = build_step.get("exit_code")
-    index_path = Path(str((qa_json(build_step) or {}).get("out") or ""))
-    index = read_json(index_path, {}) or {}
-    if not index:
-        out["status"] = "Q1_BUILD_WROTE_NO_INDEX"
-        return out
-    out["q1_gate_order_acceptance"] = apply_roger_q1_acceptance(ctx, index, index_path)
-    out["start_frame_order_acceptance"] = apply_derived_start_frame_acceptance(ctx, index, index_path)
-    still = [uid for uid, _ in done_units_pending_q1(ctx)]
-    out.update({"still_not_admitted": still, "status": "ADMITTED" if not still else "NOT_ADMITTED"})
-    return out
-
-
-# --------------------------------------------------------------------------- #
-# S6 chain-step latency (2026-11-19): compile cache + in-run polling
-# --------------------------------------------------------------------------- #
-#: The rolling-wave loop's iteration budget per pass (unchanged); in-run poll iterations come on top of it.
-S6_WAVE_LOOP_ITERATIONS = 7
-#: Where the S6 compile cache record lives: the pipeline log dir, OUTSIDE every tree the fingerprint walks.
-S6_COMPILE_CACHE_NAME = "S6_COMPILE_CACHE.json"
-_S6_FP_SKIP_DIRS = {"__pycache__", ".git", "tests", "node_modules"}
-
-
-def _s6_fp_walk(root: Path, out: list[Any], *, suffixes: tuple[str, ...] | None = None) -> None:
-    """(relpath, size, mtime_ns) of every file under ``root`` (stat only, no content read)."""
-    if not root:
-        return
-    root = Path(root)
-    if root.is_file():
-        st = root.stat()
-        out.append([str(root), st.st_size, st.st_mtime_ns])
-        return
-    if not root.is_dir():
-        out.append([str(root), None, None])
-        return
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in _S6_FP_SKIP_DIRS)
-        for name in sorted(filenames):
-            if ".part" in name or name.endswith(".pyc") or name == S6_COMPILE_CACHE_NAME:
-                continue
-            if suffixes and not name.endswith(suffixes):
-                continue
-            path = Path(dirpath) / name
-            try:
-                st = path.stat()
-            except OSError:
-                continue
-            out.append([str(path), st.st_size, st.st_mtime_ns])
-
-
-def s6_compile_fingerprint(ctx: Ctx, argv: list[Any]) -> str:
-    """Stat fingerprint of everything the S6 strict compile (build_nalu_preproduction --keyframe-dir) can read
-    or write: the episode's whole work tree (preproduction outputs included, keyframes, tails, Q1/start-frame/
-    action-role receipts, clips), its runtime preproduction inputs, the engine's receipt dirs, the durable
-    video store, the writer layers / GSM / requirements / config / scoped library + registry / orders, the
-    line and engine code + configs, the NALU_* environment and the exact argv.  Equal fingerprints mean the
-    disk is byte-for-byte (by size + ns mtime) what the last compile left behind, so re-running it cannot
-    produce anything different.  Any change anywhere -- including in the outputs -- is a miss."""
-    p = ctx.p
-    scope = getattr(p, "scope", None) or {}
-    authority = getattr(ctx, "authority", None) or {}
-    rows: list[Any] = []
-    trees = [getattr(p, "work", None), getattr(p, "rt_pre", None), ENGINE / "reports",
-             video_store_dir(ctx.episode), getattr(getattr(p, "legacy_grouping_plan", None), "parent", None),
-             scope.get("voice_refs"), ENGINE / "configs", RT_TOOLS.parent / "configs"]
-    for root in trees:
-        if root:
-            _s6_fp_walk(Path(root), rows)
-    for root in (RT_TOOLS, ENGINE / "tools"):
-        _s6_fp_walk(root, rows, suffixes=(".py", ".json"))
-    for f in (getattr(p, "contract", None), getattr(p, "writer_manifest", None), getattr(p, "gsm", None),
-              getattr(p, "asset_requirements", None), getattr(p, "overlay", None), CONFIG_PATH,
-              scope.get("voice_registry"), scope.get("asset_library"), scope.get("asset_library_seed"),
-              authority.get("orders_path")):
-        if f:
-            _s6_fp_walk(Path(f), rows)
-    env = sorted((k, v) for k, v in os.environ.items()
-                 if k.startswith(("NALU_", "QINGSHAN_", "STORYCLAW_")) and not SECRET_ENV_NAME.search(k)
-                 and not k.startswith("NALU_S6_INRUN_"))
-    return sha256_text(json.dumps({"argv": [str(a) for a in argv], "env": env, "files": rows},
-                                  sort_keys=True, ensure_ascii=False))
-
-
-def s6_compile(ctx: Ctx, *, ready_units=None) -> StageResult:
-    """``stage_s2(with_keyframes=True, ready_units=...)``, skipped when nothing it could read or write changed
-    since the last PASS compile with the same argv (s6_compile_fingerprint).  Typical hit: the ARE start-frame
-    rebuild immediately followed by the 6.1 rebuild of the same wave, or a re-entry of an unchanged wave.
-    The compile's own report is still what every later gate reads; a miss (any input or output changed, any
-    non-PASS compile, NALU_S6_COMPILE_CACHE=0) runs the compile exactly as before."""
-    argv = s2_argv(ctx, with_keyframes=True, ready_units=ready_units)
-    logs = getattr(ctx.p, "logs", None)
-    cache_path = Path(logs) / S6_COMPILE_CACHE_NAME if logs else None
-    enabled = cache_path is not None and os.environ.get("NALU_S6_COMPILE_CACHE", "1") != "0"
-    if enabled:
-        try:
-            fp = s6_compile_fingerprint(ctx, argv)
-        except Exception as exc:  # noqa: BLE001 - no fingerprint, no cache: compile as before
-            fp = None
-            ctx.say(f"   S6 compile cache: fingerprint unavailable ({type(exc).__name__}); compiling")
-        rec = read_json(cache_path, {}) or {}
-        if fp and rec.get("fingerprint") == fp and rec.get("status") == PASS \
-                and Path(ctx.p.preprod_report).is_file():
-            ctx.say(f"-- S6 compile cache HIT: inputs/outputs unchanged since the compile at {rec.get('at')} "
-                    f"(ready units {ready_units}); not recompiling")
-            res = StageResult(PASS, compile_cache={"hit": True, "fingerprint": fp, "compiled_at": rec.get("at")})
-            res.receipts = [str(ctx.p.preprod_report), str(ctx.p.machine_gate_bundle)]
-            return res
-    rebuilt = stage_s2(ctx, with_keyframes=True, ready_units=ready_units)
-    if enabled:
-        compiled_ok = rebuilt.status == PASS and all(
-            int(step.get("exit_code") or 0) == 0 for step in rebuilt.steps
-            if str(step.get("name") or "").startswith("s2_build_nalu_preproduction"))
-        try:
-            if compiled_ok:
-                cache_path.parent.mkdir(parents=True, exist_ok=True)
-                write_json(cache_path, {"schema": "nalu.s6_compile_cache.v1", "episode": ctx.episode,
-                                        "fingerprint": s6_compile_fingerprint(ctx, argv), "status": PASS,
-                                        "ready_units": list(ready_units) if ready_units is not None else None,
-                                        "at": now(), "run_id": getattr(ctx, "run_id", None)})
-            else:
-                cache_path.unlink(missing_ok=True)
-        except Exception as exc:  # noqa: BLE001 - a cache write never fails the stage
-            ctx.say(f"   S6 compile cache: record not written ({type(exc).__name__})")
-        rebuilt.details["compile_cache"] = {"hit": False}
-    return rebuilt
-
-
-def _s6_blocker_code(blocker: Any) -> str:
-    text = re.sub(r"^(?:wave\d+:)+", "", str(blocker or "").strip())
-    return text.split(":", 1)[0].strip()
-
-
-#: test seams: the in-run poll sleeps and reads the clock only through these
-_s6_sleep = time.sleep
-_s6_clock = time.monotonic
-
-
-class S6InRunPoll:
-    """Keep an S6 run alive while a tail-chained successor waits on a unit this run just POSTed.
-
-    Before (2026-11-19 diagnosis) every chain step cost ~12 min: the run POSTed, polled once, exited
-    VIDEO_NOT_ALL_COMPLETED, and the next rerun came only after REMOTE_WAIT's 240 s + the 3-min tick.  Now,
-    when this run has POSTed and the only thing left to do is wait for in-flight units that a successor's
-    start frame depends on, the run sleeps ``interval`` and re-plans: the re-entry wave is live-bound, so that
-    pass is a GET-only poll (no compile, no POST).  When the predecessor lands the same loop extracts its tail
-    and prepares + submits the successor through every unchanged gate (order, budget, D-11, durable store).
-
-    Bounds: one wait (since the last POST) <= ``max_wait_s`` (NALU_S6_INRUN_POLL_WAIT_SECONDS, 600), all
-    in-run waiting <= ``max_total_s`` (NALU_S6_INRUN_POLL_MAX_SECONDS, 1500; 0 disables), interval
-    NALU_S6_INRUN_POLL_INTERVAL_SECONDS (25, clamped 5..120).  Past a bound the run exits exactly as before
-    and the system tick owns the long wait."""
-
-    def __init__(self, ctx: Ctx) -> None:
-        def _int(name: str, default: int) -> int:
-            try:
-                return int(float(os.environ.get(name) or default))
-            except ValueError:
-                return default
-        self.max_total_s = max(0, _int("NALU_S6_INRUN_POLL_MAX_SECONDS", 1500))
-        self.max_wait_s = max(0, _int("NALU_S6_INRUN_POLL_WAIT_SECONDS", 600))
-        self.interval_s = min(120, max(5, _int("NALU_S6_INRUN_POLL_INTERVAL_SECONDS", 25)))
-        self.enabled = bool(self.max_total_s and self.max_wait_s and getattr(ctx, "paid_enabled", False)
-                            and not getattr(ctx, "dry", False))
-        self.waited_total_s = 0
-        self.waited_since_post_s = 0
-        self.polls = 0
-        self.posts: list[dict[str, Any]] = []
-        self.chain_continuations = 0
-        self.stop_reason: str | None = None
-        self.started = _s6_clock()
-        self.prep_started: float | None = self.started
-        self.prep_origin = "RUN_START"
-
-    # -- events ----------------------------------------------------------------------------------------
-    def note_landed(self, units: list[str]) -> None:
-        """A clip landed and its tail was extracted in this run: the next chain step's preparation starts now."""
-        if not units:
-            return
-        if self.waited_since_post_s:
-            self.chain_continuations += 1
-        if self.prep_origin != "PREDECESSOR_LANDED":
-            self.prep_started = _s6_clock()
-            self.prep_origin = "PREDECESSOR_LANDED"
-
-    def note_post(self, ctx: Ctx, wave_no: int, units: list[str], body_s: float) -> dict[str, Any]:
-        t = _s6_clock()
-        prep = t - (self.prep_started if self.prep_started is not None else t)
-        row = {"wave": wave_no, "units": list(units), "prep_s": round(prep, 1), "prep_from": self.prep_origin,
-               "body_s": round(body_s, 1), "wait_s": self.waited_since_post_s,
-               "run_elapsed_s": round(t - self.started, 1)}
-        self.posts.append(row)
-        ctx.say(f"S6_CHAIN_STEP wave={wave_no} units={','.join(units)} prep={row['prep_s']}s "
-                f"(from {self.prep_origin.lower()}; body={row['body_s']}s) wait={row['wait_s']}s "
-                f"run_elapsed={row['run_elapsed_s']}s")
-        self.waited_since_post_s = 0
-        self.prep_started, self.prep_origin = t, "PREVIOUS_POST"
-        return row
-
-    # -- decision --------------------------------------------------------------------------------------
-    def should_wait(self, pending: list[tuple[int, StageResult]], *, chain_blocked: list[str],
-                    all_live_bound: bool) -> bool:
-        """Sleep and re-plan in this run instead of exiting VIDEO_NOT_ALL_COMPLETED?"""
-        reason = None
-        if not self.enabled:
-            reason = "DISABLED"
-        elif not self.posts:
-            reason = "NO_POST_THIS_RUN"
-        elif not pending or any(r.status != BLOCKED or not r.blockers
-                                or {_s6_blocker_code(b) for b in r.blockers} != {"VIDEO_NOT_ALL_COMPLETED"}
-                                for _, r in pending):
-            reason = "NOT_A_PURE_REMOTE_WAIT"
-        elif not chain_blocked:
-            reason = "NO_SUCCESSOR_WAITS_ON_AN_IN_FLIGHT_UNIT"
-        elif not all_live_bound:
-            reason = "IN_FLIGHT_WAVE_NOT_LIVE_BOUND"
-        elif self.waited_total_s + self.interval_s > self.max_total_s:
-            reason = "INRUN_POLL_MAX_SECONDS_REACHED"
-        elif self.waited_since_post_s + self.interval_s > self.max_wait_s:
-            reason = "INRUN_POLL_WAIT_SECONDS_REACHED"
-        self.stop_reason = reason
-        return reason is None
-
-    def wait(self, ctx: Ctx, chain_blocked: list[str]) -> None:
-        self.polls += 1
-        ctx.say(f"-- S6 in-run poll {self.polls}: {sorted(chain_blocked)} wait(s) on an in-flight predecessor; "
-                f"re-polling in {self.interval_s}s (waited {self.waited_since_post_s}s this step, "
-                f"{self.waited_total_s}/{self.max_total_s}s this run)")
-        _s6_sleep(self.interval_s)
-        self.waited_total_s += self.interval_s
-        self.waited_since_post_s += self.interval_s
-
-    @property
-    def extra_iterations(self) -> int:
-        # every poll pass and every chain step continued in-run gets loop budget of its own
-        return self.polls + S6_WAVE_LOOP_ITERATIONS * self.chain_continuations
-
-    def summary(self) -> dict[str, Any]:
-        return {"enabled": self.enabled, "interval_s": self.interval_s, "max_wait_s": self.max_wait_s,
-                "max_total_s": self.max_total_s, "polls": self.polls, "waited_total_s": self.waited_total_s,
-                "chain_continuations": self.chain_continuations, "chain_steps": self.posts,
-                "stop_reason": self.stop_reason}
-
-
-def _s6_inrun_chain_state(ctx: Ctx, deps: list[tuple[str, str | None, bool]],
-                          wave_state: dict[str, Any]) -> tuple[list[str], bool]:
-    """(successors that wait on an in-flight unit's tail, every open wave's missing clips are live-bound)."""
-    done_now = {uid for uid, _, _ in deps if (ctx.p.video_media / f"{uid}.mp4").is_file()}
-    open_waves = [w for w in wave_state.get("waves") or [] if not w.get("completed_at")
-                  and any(u not in done_now for u in w.get("units") or [])]
-    in_flight = {u for w in open_waves for u in (w.get("units") or []) if u not in done_now}
-    chain_blocked = [uid for uid, prev, needs in deps
-                     if uid not in done_now and uid not in in_flight and needs and prev in in_flight]
-    try:
-        all_live = bool(open_waves) and all(_s6_live_bound_wave(ctx, list(w.get("units") or [])) is not None
-                                            for w in open_waves)
-    except Exception:  # noqa: BLE001 - cannot prove a GET-only re-entry: exit as before
-        all_live = False
-    return chain_blocked, all_live
 
 
 def stage_s6(ctx: Ctx) -> StageResult:
@@ -8306,20 +6017,8 @@ def stage_s6(ctx: Ctx) -> StageResult:
         write_json(wave_state_path, wave_state)
         ctx.say(f"-- S6: released {len(released)} wave(s) that never POSTed: "
                 + "; ".join(f"wave {r['wave']} ({r['reason']})" for r in released))
-    inrun = S6InRunPoll(ctx)
-    _iteration = 0
-    while True:
-        _iteration += 1
-        if _iteration > S6_WAVE_LOOP_ITERATIONS + inrun.extra_iterations:
-            break
+    for _iteration in range(1, 8):
         deps = unit_dependency_order(ctx)
-        try:
-            new_unit_scope = s6_new_unit_scope(os.environ.get("NALU_S6_NEW_UNIT_SCOPE"),
-                                               [uid for uid, _, _ in deps])
-        except ValueError as exc:
-            res = StageResult(BLOCKED)
-            res.blockers = [str(exc)]
-            return res
         done = {uid for uid, _, _ in deps if (p.video_media / f"{uid}.mp4").is_file()}
         if not deps or len(done) == len(deps):
             break
@@ -8328,10 +6027,6 @@ def stage_s6(ctx: Ctx) -> StageResult:
         # CAMERA_GRAMMAR_V1: a §4/§5 redo after an objective speaker-framing / face-count FAIL first parks the
         # start frame that made the failed clip; a speaking unit only takes a tail that passes the objective
         # speaker check; either way the unit's own keyframe comes from the S5 keyframe path (one image each).
-        stale_tails = park_stale_real_final_frames(ctx, [uid for uid, _, _ in deps])
-        if stale_tails:
-            ctx.say("-- S6: real final frames no longer current: "
-                    + ", ".join(f"{r['unit_id']} ({r['status']})" for r in stale_tails))
         redo_switched = redo_switch_start_frames(ctx)
         if redo_switched:
             ctx.say("-- S6: controlled redo switches start frame to own keyframe: "
@@ -8358,14 +6053,12 @@ def stage_s6(ctx: Ctx) -> StageResult:
         # unless they need a predecessor's tail (Roger: 能并发一定并发).
         pending_ids = {uid for uid, _ in pending_q1}
         start_ready, start_waiting = s6_start_frame_readiness(ctx)
-        _derived_now = tail_sourced_units(ctx)
+        _derived_now = continuity_derived_units(ctx)
         others_ready = [uid for uid, prev, needs in deps
                         if uid not in done and uid not in pending_ids
                         and uid in start_ready
                         and (not needs or prev is None or (tails_dir / f"{prev}.png").is_file())
                         and (uid not in _derived_now or _derived_now[uid]["keyframe_path"].is_file())]
-        if new_unit_scope is not None:
-            others_ready = [u for u in others_ready if u in new_unit_scope]
         if others_ready and pending_q1:
             ctx.say(f"-- S6: {sorted(pending_ids)} wait(s) on Q1; not holding back {len(others_ready)} ready unit(s)")
             pending_q1_deferred, pending_q1 = pending_q1, []
@@ -8373,12 +6066,10 @@ def stage_s6(ctx: Ctx) -> StageResult:
             pending_q1_deferred = []
         # D-5 receipts for derived frames that are already Q1-admitted (the review protocol's submit
         # may have materialised the admissions itself, so this must not depend on pending_q1)
-        # keyed on the exact start frame on disk: a receipt of older bytes (frame re-materialised, normalised,
-        # text-cleaned, or switched to the unit's own keyframe since) is regenerated, never trusted by its name
-        need_sfe_now = {uid: info["keyframe_path"] for uid, info in tail_sourced_units(ctx).items()
+        need_sfe_now = [uid for uid, info in continuity_derived_units(ctx).items()
                         if uid not in done and info["keyframe_path"].is_file()
                         and uid not in pending_ids
-                        and start_frame_receipt_state(uid, info["keyframe_path"]) != SFE_CURRENT}
+                        and not (ENGINE / "reports/start_frame_evidence" / f"{uid}_start_frame_evidence.json").is_file()]
         # 2026-10-01: a review gate must not stop the pipeline from polling/downloading a wave that is
         # already submitted.  The review request is still issued at once (so the reviewer works while the
         # provider renders); its blocker is merged into the result after the wave poll.  With no wave in
@@ -8390,9 +6081,22 @@ def stage_s6(ctx: Ctx) -> StageResult:
         def _derived_reviews():
             if need_sfe_now and not pending_q1:
                 res = StageResult(REVIEW_REQUIRED)
-                outcome = ensure_derived_start_frame_receipts(ctx, res, need_sfe_now)
-                if outcome == "WRITTEN" or outcome == "OK":
-                    return _CONT
+                res.details["derived_units_need_start_frame_receipt"] = need_sfe_now
+                sf_path, sf_review = latest_submitted_review(ctx, "start_frame")
+                sf_answered = {str(it.get("item_id")) for it in ((sf_review or {}).get("items") or [])}
+                if sf_path is not None and all(uid in sf_answered for uid in need_sfe_now):
+                    write_step = qa_run(ctx, [START_FRAME_EVIDENCE, "write", "--episode", ctx.episode,
+                                              "--review", sf_path], name="s6_sfe_write_receipts_derived")
+                    res.steps.append(write_step)
+                    if (qa_json(write_step) or {}).get("status") == PASS:
+                        return _CONT
+                    res.status = BLOCKED
+                    res.blockers.append("S6.sfe_derived:START_FRAME_EVIDENCE_NOT_PASS")
+                    return res
+                res.details.update(request_review(ctx, res, "start_frame", sub_stage="S6.sfe_derived",
+                                                  note="start-frame receipts for continuity-derived frames",
+                                                  items=need_sfe_now))
+                res.blockers.append(f"S6.sfe_derived:REVIEW_REQUIRED:{len(need_sfe_now)}_frames")
                 return res
             if pending_q1:
                 res = StageResult(REVIEW_REQUIRED)
@@ -8428,24 +6132,26 @@ def stage_s6(ctx: Ctx) -> StageResult:
                     if still:
                         res.status = BLOCKED
                         res.blockers.append("S6.q1_derived:NOT_ADMITTED:" + ",".join(uid for uid, _ in still))
-                        # name the default acceptance that admits each still (device 1485 E03, 2026-11-21: only
-                        # the start-frame route's refusal was shown, so the agent waited for a receipt the engine
-                        # writes only AFTER Q1 admission, instead of recording the per-gate Q1 orders)
-                        if _ix:
-                            res.details["q1_orders_needed"] = q1_orders_needed(ctx, _ix, [u for u, _ in still])
-                        res.details["next"] = (
-                            "quality never blocks: record one default-acceptance order per failing Q1 gate listed in "
-                            "q1_orders_needed (CLAUDE_CODE_PRODUCTION §5: --gate-id <gate_id>, one --detector per "
-                            "listed detector, --media <item_id>=<start frame>; one order per gate may carry all "
-                            "units), then resume S6.  The START-FRAME-SEMANTIC-EVIDENCE receipt is written by the "
-                            "engine after admission -- it is not a precondition and must not be hand-made.")
                         return res
-                    # D-5 start-frame receipt for the derived frames (same route as S5.sfe, scoped), keyed on the
-                    # exact admitted bytes
-                    _tsu = tail_sourced_units(ctx)
-                    need_sfe = {uid: _tsu[uid]["keyframe_path"] for uid, _ in pending_q1 if uid in _tsu}
-                    outcome = ensure_derived_start_frame_receipts(ctx, res, need_sfe)
-                    if outcome == "STOP":
+                    # D-5 start-frame receipt for the derived frames (same route as S5.sfe, scoped)
+                    need_sfe = [uid for uid, _ in pending_q1
+                                if not (ENGINE / "reports/start_frame_evidence" / f"{uid}_start_frame_evidence.json").is_file()]
+                    if need_sfe:
+                        sf_path, sf_review = latest_submitted_review(ctx, "start_frame")
+                        sf_answered = {str(it.get("item_id")) for it in ((sf_review or {}).get("items") or [])}
+                        if sf_path is not None and all(uid in sf_answered for uid in need_sfe):
+                            write_step = qa_run(ctx, [START_FRAME_EVIDENCE, "write", "--episode", ctx.episode,
+                                                      "--review", sf_path], name="s6_sfe_write_receipts_derived")
+                            res.steps.append(write_step)
+                            if (qa_json(write_step) or {}).get("status") == PASS:
+                                return _CONT  # receipts written; re-plan the wave
+                            res.status = BLOCKED
+                            res.blockers.append("S6.sfe_derived:START_FRAME_EVIDENCE_NOT_PASS")
+                            return res
+                        res.details.update(request_review(ctx, res, "start_frame", sub_stage="S6.sfe_derived",
+                                                          note="start-frame receipts for continuity-derived frames",
+                                                          items=need_sfe))
+                        res.blockers.append(f"S6.sfe_derived:REVIEW_REQUIRED:{len(need_sfe)}_frames")
                         return res
                     return _CONT  # admissions + receipts present; re-plan the wave
                 # no valid submitted answer covered the pending stills (merge_keyframe_answers
@@ -8479,16 +6185,11 @@ def stage_s6(ctx: Ctx) -> StageResult:
         open_waves = [w for w in waves if not w.get("completed_at")
                       and any(uid not in done for uid in w.get("units") or [])]
         in_open = {u for w in open_waves for u in (w.get("units") or [])}
-        derived = tail_sourced_units(ctx)
+        derived = continuity_derived_units(ctx)
         # A clip harvested by a run that was killed before its tail frame was extracted (extraction
         # only runs inside the wave loop below) would keep its tail-chained successor "not ready"
         # forever: no open wave, no ready unit -> ROLLING_WAVE_NO_READY_UNITS on every tick
         # (Twelve Gazes E01, 2026-10-22).  Extract missing tails of on-disk clips first (idempotent).
-        _no_tail = [uid for uid in sorted(done) if not (tails_dir / f"{uid}.png").is_file()]
-        for row in s6_burn_check_landed(ctx, _no_tail):  # burned-text check before the tail is cut
-            if row.get("action") == "RETRY":
-                done.discard(row["unit_id"])
-        _s6_sync_burn_state(wave_state, wave_state_path)
         for uid in sorted(done):
             if not (tails_dir / f"{uid}.png").is_file():
                 extract_real_final_frame(ctx, uid)
@@ -8497,11 +6198,6 @@ def stage_s6(ctx: Ctx) -> StageResult:
                      and uid in start_ready
                      and (not needs or prev is None or (tails_dir / f"{prev}.png").is_file())
                      and (uid not in derived or derived[uid]["keyframe_path"].is_file())]
-        if new_unit_scope is not None:
-            deferred_new = [u for u in new_ready if u not in new_unit_scope]
-            new_ready = [u for u in new_ready if u in new_unit_scope]
-            ctx.say(f"-- S6 new-unit scheduling scope: {sorted(new_unit_scope)}; "
-                    f"deferred {deferred_new}; existing waves unchanged")
         # Remote-in-flight bound (2026-10-13).  ``--concurrency`` only bounds how many POST threads
         # the submitter runs; it says nothing about how many units are still generating on the
         # provider's side.  A wave used to open with EVERY ready unit, so one tick could put the whole
@@ -8546,7 +6242,6 @@ def stage_s6(ctx: Ctx) -> StageResult:
             ready_now = {uid for uid in new_ready}
             ready_units = {
                 "ready_count": len(new_ready),
-                "new_unit_scope": sorted(new_unit_scope) if new_unit_scope is not None else None,
                 "blocked_by_dependency": sorted(blocked_by_tail),
                 "blocked_by_tail_frame_count": len(blocked_by_tail),
                 "blocked_by_start_frame": {uid: reason for uid, reason in start_waiting.items()
@@ -8589,13 +6284,7 @@ def stage_s6(ctx: Ctx) -> StageResult:
                 if live_poll is not None:
                     r = _s6_poll_live_bound_wave(ctx, w, live_poll)
                 else:
-                    _t_body = _s6_clock()
                     r = _stage_s6_body(ctx, ready_units=ready, run_qa=False)
-                    if r.details.get("posted_task_keys"):
-                        r.details["s6_chain_step"] = inrun.note_post(
-                            ctx, wave_no, [str(k) for k in r.details["posted_task_keys"]], _s6_clock() - _t_body)
-                        if s6_burn_retry_note_posted(ctx, [str(k) for k in r.details["posted_task_keys"]]):
-                            _s6_sync_burn_state(wave_state, wave_state_path)
                 r.details["rolling_wave"] = {"wave": wave_no, "ready_units": ready, "done_before": sorted(done)}
                 # Extract each unit's real final frame as soon as ITS OWN video lands, not when the
                 # whole wave passes poll (2026-10-13).  The extraction is what unblocks a tail-chained
@@ -8603,16 +6292,8 @@ def stage_s6(ctx: Ctx) -> StageResult:
                 # unrelated unit in its wave (E11 wave11 carried 6 units at concurrency 3; a chain
                 # successor in it waited on all 6).  extract_real_final_frame is idempotent
                 # (ALREADY_PRESENT), so re-running it per tick costs one stat per finished unit.
-                # S6 burned-text check (line owner 2026-11-19) BEFORE the tail is cut: a burned take that is
-                # retried is parked here, so no successor (nor the in-run poll) ever anchors on it
-                burn = s6_burn_check_landed(
-                    ctx, [uid for uid in ready if (ctx.p.video_media / f"{uid}.mp4").is_file()])
-                if burn:
-                    r.details["s6_burn_check"] = burn
-                    _s6_sync_burn_state(wave_state, wave_state_path)
                 on_disk = [uid for uid in ready if (ctx.p.video_media / f"{uid}.mp4").is_file()]
                 extracted = [extract_real_final_frame(ctx, uid) for uid in on_disk]
-                inrun.note_landed([str(row.get("unit_id")) for row in extracted if row.get("status") == "EXTRACTED"])
                 if extracted:
                     # accumulate across ticks: the wave's row set must keep every unit it has
                     # finished, or a later tick would publish a receipt that lost earlier tails.
@@ -8633,9 +6314,8 @@ def stage_s6(ctx: Ctx) -> StageResult:
                     w["completed_at"] = now()
                     write_json(wave_state_path, wave_state)
                 results.append((wave_no, r))
-                # A dry run must inspect every open wave. An older review-blocked
-                # wave must not hide the independent ready units behind it.
-                # Each body keeps ctx.dry=True, so paid calls remain disabled.
+                if ctx.dry and live_poll is None:
+                    break  # a live-bound poll wave compiles nothing: keep showing the other waves' plans
         finally:
             ctx.p.video_submit, ctx.p.video_remote_status = legacy_submit, legacy_status
         if ctx.dry:
@@ -8649,16 +6329,6 @@ def stage_s6(ctx: Ctx) -> StageResult:
             # a wave completed this pass, so new tails exist: re-plan now and submit what they unblock,
             # instead of leaving it for the next loop tick.  Progress-only, bounded by the outer loop.
             continue
-        if pending and deferred_review is None and inrun.enabled:
-            # In-run polling (2026-11-19): this run POSTed and a tail-chained successor only waits on an
-            # in-flight unit -> sleep and re-plan here (GET-only re-entry) instead of exiting for the tick.
-            chain_blocked, all_live = (_s6_inrun_chain_state(ctx, deps, wave_state) if inrun.posts
-                                       else ([], False))
-            if inrun.should_wait(pending, chain_blocked=chain_blocked, all_live_bound=all_live):
-                inrun.wait(ctx, chain_blocked)
-                continue
-            if inrun.posts:
-                ctx.say(f"-- S6 in-run poll: stop ({inrun.stop_reason}); the system tick follows the remote wait")
         if pending or deferred_review is not None:
             # report the most actionable wave first (a review the agent can answer beats "still rendering")
             order = {REVIEW_REQUIRED: 0, BLOCKED: 1}
@@ -8670,7 +6340,6 @@ def stage_s6(ctx: Ctx) -> StageResult:
                 res.blockers = list(res.blockers) + [b for b in deferred_review.blockers if b not in res.blockers]
                 res.details["deferred_review"] = deferred_review.details
             res.details["waves_this_pass"] = {str(n): r.status for n, r in results}
-            res.details["s6_inrun_poll"] = inrun.summary()
             return res
     _deps_final = unit_dependency_order(ctx)
     _missing = [uid for uid, _, _ in _deps_final if not (p.video_media / f"{uid}.mp4").is_file()]
@@ -8679,19 +6348,12 @@ def stage_s6(ctx: Ctx) -> StageResult:
         # all-units final pass with videos missing -- report and let the next tick continue.
         res = StageResult(BLOCKED)
         res.blockers.append("VIDEO_NOT_ALL_COMPLETED")
-        res.details = {"missing_videos": _missing, "note": "wave loop iteration budget exhausted this pass",
-                       "s6_inrun_poll": inrun.summary()}
+        res.details = {"missing_videos": _missing, "note": "wave loop iteration budget exhausted this pass"}
         return res
     ctx.say("-- S6 final pass: all unit videos on disk; full compile + post-generation QA")
     # final pass = every unit with its real predecessor tail bound (the wave block of the builder
     # binds tails only for listed units), submit step SKIPPED: nothing may be POSTed here.
-    done_derived = accept_done_derived_start_frames(ctx)
-    if done_derived:
-        ctx.say(f"-- S6 final pass: start frames of finished units re-checked against line-owner orders: "
-                f"{done_derived.get('status')} {done_derived.get('units')}")
     result = _stage_s6_body(ctx, ready_units=[uid for uid, _, _ in deps], run_qa=True, final_pass=True)
-    if done_derived:
-        result.details["done_derived_start_frame_acceptance"] = done_derived
     # CAMERA_GRAMMAR_V1 engine redo: the Q2 sub-stage parked clips for their one controlled redo; run the wave
     # loop again in this same pass (own keyframe, single-unit wave) instead of waiting for an operator decision
     if (result.details.get("q2_admission") or {}).get("q2_auto_redo_parked") and not getattr(ctx, "_q2_auto_redo_reentered", False):
@@ -8701,19 +6363,6 @@ def stage_s6(ctx: Ctx) -> StageResult:
 
 
 ACTION_ROLE_EVIDENCE = RT_TOOLS / "action_role_evidence_writer.py"
-
-
-def are_units_without_start_frame_media(ctx: Ctx, units: list[str]) -> list[str]:
-    """Units (of ``units``) whose start-frame semantic contract binds no image that exists on disk."""
-    anchors = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_ANCHOR_PLAN_V1.json", {}) or {}
-    contracts = {str(row.get("unit_id")): (row.get("start_frame_semantic_contract") or {})
-                 for row in anchors.get("units") or []}
-    out = []
-    for uid in units:
-        ref = (contracts.get(uid) or {}).get("reference_path")
-        if uid in contracts and not (ref and Path(str(ref)).is_file()):
-            out.append(uid)
-    return sorted(set(out))
 
 
 def s6_action_role_evidence(ctx: Ctx, res: StageResult, units: list[str] | None) -> dict[str, Any]:
@@ -8726,14 +6375,11 @@ def s6_action_role_evidence(ctx: Ctx, res: StageResult, units: list[str] | None)
     consumer; runtime/tools/action_role_evidence_writer.py writes the receipt from a
     submitted ``action_role`` review (reviewer looked at the real keyframe).
     """
-    scope = set(units) if units else None
-    # Only the units in scope are validated (the rows outside it were never acted on): a chain step re-checks the
-    # newly unblocked unit, not the whole episode.  The final pass passes every unit, so it still checks all.
-    scope_argv = ["--units", json.dumps(sorted(scope))] if scope else []
-    verify_step = qa_run(ctx, [ACTION_ROLE_EVIDENCE, "verify", "--episode", ctx.episode, *scope_argv],
+    verify_step = qa_run(ctx, [ACTION_ROLE_EVIDENCE, "verify", "--episode", ctx.episode],
                          name="s6_are_verify")
     res.steps.append(verify_step)
     report = qa_json(verify_step)
+    scope = set(units) if units else None
     needing = [uid for uid in (report.get("missing") or []) + (report.get("failing") or [])
                if scope is None or uid in scope]
     detail: dict[str, Any] = {"sub_stage": "S6.are", "verify": {k: report.get(k) for k in ("units", "pass", "missing", "failing")},
@@ -8756,17 +6402,6 @@ def s6_action_role_evidence(ctx: Ctx, res: StageResult, units: list[str] | None)
                             "so the action-role review has no media to look at.  No review is "
                             "requested for media that does not exist.")
         return detail
-    # A tail-sourced unit (CONTINUITY_DERIVED_KEYFRAME / PREVIOUS_UNIT_REAL_FINAL_FRAME) only has a start
-    # frame once its predecessor's real tail is extracted AND the S6 rebuild bound that path into the start-
-    # frame contract; until then a request would carry media null (E04 VU-012/020/023, fleet device 1101).
-    no_media = are_units_without_start_frame_media(ctx, needing)
-    if no_media:
-        detail["status"] = BLOCKED
-        detail["blockers"] = ["ARE_START_FRAME_MEDIA_NOT_BOUND:" + ",".join(no_media)]
-        detail["units_without_media"] = no_media
-        detail["reason"] = ("the start-frame contract binds no existing image for these units yet; "
-                            "no review is requested for media that does not exist")
-        return detail
     review_path, review = latest_submitted_review(ctx, "action_role")
     covered = {row.get("item_id") for row in (review.get("items") or [])} if review_path else set()
     if review_path is not None and set(needing) <= covered:
@@ -8774,7 +6409,7 @@ def s6_action_role_evidence(ctx: Ctx, res: StageResult, units: list[str] | None)
                                   "--review", review_path], name="s6_are_write_receipts")
         res.steps.append(write_step)
         detail["write"] = qa_json(write_step)
-        verify_again = qa_run(ctx, [ACTION_ROLE_EVIDENCE, "verify", "--episode", ctx.episode, *scope_argv],
+        verify_again = qa_run(ctx, [ACTION_ROLE_EVIDENCE, "verify", "--episode", ctx.episode],
                               name="s6_are_verify_after_write")
         res.steps.append(verify_again)
         report = qa_json(verify_again)
@@ -8799,21 +6434,9 @@ def episode_video_model(episode: str) -> str:
     return _vm.episode_video_model(episode)
 
 
-def episode_video_resolution(episode: str) -> str:
-    """The episode's fixed video resolution (nalu_video_model: H3 480p for new episodes, 768p for every
-    episode started before 2026-11-12; SD2 720p)."""
-    import nalu_video_model as _vm
-    return _vm.episode_video_resolution(episode)
-
-
-def video_task_credits(model: str, seconds: float, tasks: int, resolution: str | None = "768p") -> int:
+def video_task_credits(model: str, seconds: float, tasks: int) -> int:
     """Planning price: SD2 720p 20 credits/s; MiniMax-H3 768p 14 credits/s + 6 per task
-    (materialize_paid_authorization.H3_CREDITS_PER_SECOND / H3_CREDITS_PER_TASK) on Giggle (no 480p price
-    on record: the 768p figure is kept as the conservative upper bound); on the HopsAPI router (owner
-    2026-10-29) the configurable per-second price at ``resolution`` (768p default 1.56 credits/s, 480p
-    1.09, tools/hopsapi_video_client.estimated_batch_credits), rounded up."""
-    if model == "MiniMax-H3" and video_provider_for(model) == "hopsapi":
-        return _hopsapi().estimated_batch_credits(seconds, tasks, resolution=resolution)
+    (materialize_paid_authorization.H3_CREDITS_PER_SECOND / H3_CREDITS_PER_TASK)."""
     if model == "MiniMax-H3":
         return int(round(seconds * _paid_order.H3_CREDITS_PER_SECOND)) + _paid_order.H3_CREDITS_PER_TASK * tasks
     return int(round(seconds * 20))
@@ -8855,18 +6478,15 @@ def s6_unbound_task_keys(ctx: Ctx) -> list[str]:
     return [str(t.get("task_key")) for t in tasks if str(t.get("task_key")) not in bound_keys]
 
 
-def s6_live_bindings(ctx: Ctx, task_key: str, *, exclude_fingerprints=(),
-                     current_task: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+def s6_live_bindings(ctx: Ctx, task_key: str, *, exclude_fingerprints=()) -> list[dict[str, Any]]:
     """Live provider bindings of one task key, whatever its recompiled fingerprint
     (tools/video_live_binding.py): bound, not terminally failed, and newer than the unit's last
-    park.  Such a task is polled and harvested, never POSTed again.  With ``current_task`` a
-    COMPLETED take of a different request (prompt / source reference shas) is not live: the
-    stale-binding guard (JA-01 E01 2026-11-19, s6_retire_stale_bindings) archives it instead."""
+    park.  Such a task is polled and harvested, never POSTed again."""
     if str(ENGINE) not in sys.path:
         sys.path.insert(0, str(ENGINE))
     from tools.video_live_binding import live_bindings  # engine, read-only
     return live_bindings(video_store_dir(ctx.episode), str(task_key), root=ENGINE, episode=ctx.episode,
-                         exclude_fingerprints=exclude_fingerprints, current_task=current_task,
+                         exclude_fingerprints=exclude_fingerprints,
                          video_dirs=[ctx.p.video_media] + ([ctx.p.work / AB_VIDEO_DIRNAME]
                                                            if getattr(ctx.p, "work", None) else []))
 
@@ -8876,15 +6496,10 @@ def s6_bound_task_keys(ctx: Ctx, tasks: list[dict[str, Any]], task_fingerprint) 
     the fingerprint (lab E05 2026-10-26, episode-wide generation_contract_sha256) -- by a live
     binding of the same task key.  The submitter applies the same rule before any POST."""
     store_dir = video_store_dir(ctx.episode)
-    if str(ENGINE) not in sys.path:
-        sys.path.insert(0, str(ENGINE))
-    from tools.video_live_binding import zero_cost_retryable  # engine, read-only
     bound = set()
     for path in (store_dir.glob("*.json") if store_dir.is_dir() else []):
         row = read_json(path, {}) or {}
         if row.get("state") == "SUBMITTED_TASK_ID_BOUND" and row.get("task_id"):
-            if zero_cost_retryable(path, row):
-                continue  # terminally failed at zero cost: the submitter releases it to a new attempt
             bound.add(str(row.get("submission_fingerprint")))
     keys = set()
     for t in tasks:
@@ -8893,101 +6508,9 @@ def s6_bound_task_keys(ctx: Ctx, tasks: list[dict[str, Any]], task_fingerprint) 
             keys.add(key)
             continue
         declared = [str(v) for v in (t.get("supersedes_submission_fingerprints") or [])]
-        if s6_live_bindings(ctx, key, exclude_fingerprints=declared, current_task=t):
+        if s6_live_bindings(ctx, key, exclude_fingerprints=declared):
             keys.add(key)
     return keys
-
-
-def s6_retire_stale_bindings(ctx: Ctx, tasks: list[dict[str, Any]]) -> dict[str, Any]:
-    """Stale-binding guard (fleet device JA-01, E01, 2026-11-19), before any S6 planning / authorisation / POST.
-
-    The line owner ordered E01 redone in anime style; the device archived workflow/nalu/E01/ but not the durable
-    video store, and 28 units reused their completed OLD live-action takes because "a bound transaction is never
-    resubmitted" never compared the request.  For every task of the current compile WITHOUT a clip on disk, a
-    COMPLETED live binding whose recorded prompt / source reference shas differ from the task is moved (never
-    deleted) to ``giggle_video_submit_transactions/<EP>/_stale_<stamp>/``, together with an alternate take and the
-    unit's tail frame; the unit then goes through every normal gate as a fresh attempt.  A differing take still
-    rendering is only warned about and kept (polled, never re-POSTed).  An identical request (crash re-entry,
-    lab E05 fingerprint drift) is reused exactly as before.  Dry runs archive nothing (the planner already
-    leaves such a take out, so the plan shows the POST).  NALU_S6_STALE_BINDING_GUARD=0 opts out."""
-    if str(ENGINE) not in sys.path:
-        sys.path.insert(0, str(ENGINE))
-    from tools.video_live_binding import retire_stale_bindings, stale_binding_guard_enabled  # engine
-    out: dict[str, Any] = {"archived": [], "in_flight": []}
-    if getattr(ctx, "dry", False) or not stale_binding_guard_enabled():
-        out["status"] = "SKIPPED_DRY" if getattr(ctx, "dry", False) else "DISABLED"
-        return out
-    video_dirs = [ctx.p.video_media] + ([ctx.p.work / AB_VIDEO_DIRNAME] if getattr(ctx.p, "work", None) else [])
-    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-    for t in tasks:
-        key = str(t.get("task_key") or "")
-        if not key or (ctx.p.video_media / f"{key}.mp4").is_file():
-            continue
-        declared = [str(v) for v in (t.get("supersedes_submission_fingerprints") or [])]
-        try:
-            got = retire_stale_bindings(video_store_dir(ctx.episode), t, root=ENGINE, episode=ctx.episode,
-                                        exclude_fingerprints=declared, video_dirs=video_dirs, stamp=stamp,
-                                        log=ctx.say)
-        except Exception as exc:  # noqa: BLE001 - the guard never blocks: the live take is reused as before
-            ctx.say(f"S6_STALE_BINDING_GUARD_ERROR unit={key}: {type(exc).__name__}: {str(exc)[:200]}")
-            continue
-        if got["archived"]:
-            tail = ctx.p.preprod / "real_final_frames" / f"{key}.png"
-            moved = []
-            for path in (tail, tail.with_suffix(".source.sha256")):
-                if path.is_file():
-                    park = tail.parent / f"_superseded_{ctx.run_id}_stale_binding"
-                    park.mkdir(parents=True, exist_ok=True)
-                    os.replace(path, park / path.name)
-                    moved.append(str(path))
-            for record in got["archived"]:
-                record["tail_moved"] = moved
-        out["archived"].extend(got["archived"])
-        out["in_flight"].extend(got["in_flight"])
-    out["status"] = "ARCHIVED" if out["archived"] else "NONE"
-    return out
-
-
-def s6_redo_identical_to_parked_take(ctx: Ctx, tasks: list[dict[str, Any]], task_fingerprint) -> list[str]:
-    """Task keys with no clip on disk whose ONLY binding is the take that was parked for a redo.
-
-    Fleet device ...1205 E13 (2026-11-17): seven QA-rejected clips were parked for a controlled redo
-    but the redo requests were byte-identical to the parked takes.  The exact-fingerprint match in
-    s6_bound_task_keys read each unit as "already bound -> poll only", the new wave had no submit
-    report, the poll child died on FileNotFoundError, the parent reported VIDEO_NOT_ALL_COMPLETED,
-    release_unposted_waves (which ignores a take bound before the park) released the wave, and the
-    heartbeat repeated that 90 times over nine hours.  An identical request is never POSTed again
-    (K130), so nothing could ever arrive.  Such a unit is: clip missing, a clip of it parked, every
-    bound record of its current fingerprint older than the park, and no live binding."""
-    store_dir = video_store_dir(ctx.episode)
-    if not store_dir.is_dir():
-        return []
-    if str(ENGINE) not in sys.path:
-        sys.path.insert(0, str(ENGINE))
-    from tools.video_live_binding import bound_at, park_time  # engine, read-only
-    video_dirs = [ctx.p.video_media] + ([ctx.p.work / AB_VIDEO_DIRNAME] if getattr(ctx.p, "work", None) else [])
-    stale = []
-    for t in tasks:
-        key = str(t.get("task_key"))
-        if (ctx.p.video_media / f"{key}.mp4").is_file():
-            continue
-        parked = park_time(key, video_dirs)
-        if parked is None:
-            continue
-        fingerprint = task_fingerprint(t)
-        stamps = []
-        for path in store_dir.glob(f"{key}__*.json"):
-            row = read_json(path, {}) or {}
-            if (row.get("state") == "SUBMITTED_TASK_ID_BOUND" and row.get("task_id")
-                    and str(row.get("submission_fingerprint")) == fingerprint):
-                stamps.append(bound_at(row))
-        if not stamps or any(stamp is None or stamp > parked for stamp in stamps):
-            continue
-        declared = [str(v) for v in (t.get("supersedes_submission_fingerprints") or [])]
-        if s6_live_bindings(ctx, key, exclude_fingerprints=declared, current_task=t):
-            continue
-        stale.append(key)
-    return stale
 
 
 #: tools/video_live_binding.ALT_TAKES_DIRNAME: a second live take of a unit is harvested here,
@@ -9005,11 +6528,7 @@ def _s6_live_bound_wave(ctx: Ctx, units: list[str]) -> dict[str, Any] | None:
     manifest = (read_json(manifest_path, {}) or {}) if manifest_path else {}
     declared = {str(t.get("task_key")): [str(v) for v in (t.get("supersedes_submission_fingerprints") or [])]
                 for t in manifest.get("tasks") or []}
-    # the last compile of the unit is its current request: a completed take of a DIFFERENT request is not live
-    # (stale-binding guard), so such a wave is compiled and goes through s6_retire_stale_bindings + the gates
-    current = {str(t.get("task_key")): t for t in manifest.get("tasks") or []}
-    live = {uid: s6_live_bindings(ctx, uid, exclude_fingerprints=declared.get(uid) or (),
-                                  current_task=current.get(uid)) for uid in missing}
+    live = {uid: s6_live_bindings(ctx, uid, exclude_fingerprints=declared.get(uid) or ()) for uid in missing}
     if not all(live.values()):
         return None
     return {"missing": missing, "live": live}
@@ -9053,7 +6572,7 @@ def _s6_poll_live_bound_wave(ctx: Ctx, wave: dict[str, Any], plan: dict[str, Any
     if not ctx.paid_enabled:
         res.status = DRY
         res.blockers.append("PAID_STEPS_DISABLED_WAVE_NOT_POLLED")
-        ctx.say(f"   then (needs {video_key_env(episode_video_model(ctx.episode))}, GET only, no POST, free):")
+        ctx.say("   then (needs GIGGLE_API_KEY, GET only, no POST, free):")
         ctx.say(f"     {q(poll_argv)}")
         ctx.planned_commands.append({
             "stage": "S6", "step": f"s6_poll_live_bound_wave{wave_no}", "planned_credits": 0,
@@ -9221,8 +6740,7 @@ def ab_variant_failures(ctx: Ctx, path: Path, doc: dict[str, Any]) -> list[str]:
             failures.append(f"AB_VARIANT_REFERENCES_DIFFER_FROM_SOURCE:{origin_kind}")
         if str(origin.get("model") or "") != str(task.get("model") or ""):
             failures.append(f"AB_VARIANT_MODEL_DIFFERS_FROM_SOURCE:{origin_kind}")
-    planned = video_task_credits(str(task.get("model") or ""), float(task.get("duration_seconds") or 0), 1,
-                                 task.get("resolution"))
+    planned = video_task_credits(str(task.get("model") or ""), float(task.get("duration_seconds") or 0), 1)
     if doc.get("estimated_credits") != planned:
         failures.append(f"AB_VARIANT_ESTIMATE_MISMATCH:{doc.get('estimated_credits')}!={planned}")
     return failures
@@ -9323,12 +6841,11 @@ def run_ab_variant(ctx: Ctx, variant: Path) -> int:
                                                 or ("UNKNOWN",))[0] if isinstance(doc, dict) else "UNKNOWN"),
                               "variant_sha256": sha256_file(path) if path.is_file() else None,
                               "run_id": ctx.run_id, "started_at": now(), "paid_enabled": ctx.paid_enabled}
-    ab_key = video_key_env(episode_video_model(ctx.episode))
-    if ctx.paid_enabled and not os.environ.get(ab_key, "").strip():
+    if ctx.paid_enabled and not os.environ.get("GIGGLE_API_KEY", "").strip():
         # Never reserve credits or materialise authority for a submit that cannot start: the
-        # submitter would exit "<KEY> is not set" after both, leaving a held reservation.
+        # submitter would exit "GIGGLE_API_KEY is not set" after both, leaving a held reservation.
         ctx.paid_enabled = False
-        ctx.paid_disabled_reason = f"{ab_key} is not set"
+        ctx.paid_disabled_reason = "GIGGLE_API_KEY is not set"
     ctx.say(f"-- A/B variant {path} ({'PAID' if ctx.paid_enabled else 'NO SPEND'})")
 
     def finish(status: str, blockers: list[str] | None = None, code: int | None = None) -> int:
@@ -9402,8 +6919,7 @@ def run_ab_variant(ctx: Ctx, variant: Path) -> int:
                 ctx.say(f"   {line}")
             return finish(REVIEW_REQUIRED, [f"AB.prompt_finalization:REVIEW_REQUIRED:{refusal}"])
         planned = max(int(doc.get("estimated_credits") or 0),
-                      video_task_credits(str(task.get("model")), float(task.get("duration_seconds") or 0), 1,
-                                         task.get("resolution")))
+                      video_task_credits(str(task.get("model")), float(task.get("duration_seconds") or 0), 1))
         res.details["planned_credits"] = planned
         submit_env = dict(VIDEO_SUBMIT_ENV)
         if ctx.paid_enabled:
@@ -9417,7 +6933,6 @@ def run_ab_variant(ctx: Ctx, variant: Path) -> int:
             paid_argv = [VENV, ENGINE / "tools/submit_giggle_video_manifest_v2.py", "--manifest", auth_manifest,
                          "--out", paths["submit"], "--concurrency", 1, "--project-root", VIDEO_PROJECT_ROOT]
             status, submit = ctx.paid_step(paid_argv, name="ab_submit_giggle_video_manifest_v2", sid="S6",
-                                           timeout=video_submit_timeout_s(),
                                            planned_credits=planned, extra_env=submit_env,
                                            note=f"A/B variant {key}: D-11 copy {auth_manifest.name}; clip -> {paths['dir']}")
         else:
@@ -9452,7 +6967,6 @@ def run_ab_variant(ctx: Ctx, variant: Path) -> int:
                 dry_argv = [VENV, ENGINE / "tools/submit_giggle_video_manifest_v2.py", "--manifest", rehearsed,
                             "--out", scratch / "precheck.json", "--precheck-only", "--project-root", VIDEO_PROJECT_ROOT]
                 status, submit = ctx.paid_step(paid_argv, name="ab_submit_giggle_video_manifest_v2", sid="S6",
-                                               timeout=video_submit_timeout_s(),
                                                planned_credits=planned, dry_argv=dry_argv, extra_env=submit_env,
                                                note=f"A/B variant {key}; clip -> {paths['dir']}")
                 precheck = (submit or {}).get("precheck") or {}
@@ -9506,15 +7020,6 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
     # 6.0 action-role evidence for every start frame in scope (fail closed, reviewer-only)
     res = StageResult(PASS)
     are = s6_action_role_evidence(ctx, res, ready_units)
-    if any(str(b).startswith("ARE_START_FRAME_MEDIA_NOT_BOUND:") for b in are.get("blockers") or []):
-        # the anchor plan predates the predecessor's tail: rebuild (offline, free) so the start-frame
-        # contract binds the real tail, then ask again; still unbound -> fail closed, no null-media request
-        ctx.say("-- S6.are: start frame not bound yet for " + ",".join(are.get("units_without_media") or [])
-                + "; rebuilding the start-frame contracts first")
-        pre = s6_compile(ctx, ready_units=ready_units)
-        res.steps.extend(pre.steps)
-        are = s6_action_role_evidence(ctx, res, ready_units)
-        are["rebuilt_before_review"] = pre.status
     res.details = {"action_role_evidence": are}
     if are.get("status") != PASS:
         # request_review sets res.status itself; a non-review refusal (e.g. the start
@@ -9527,22 +7032,13 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
     # 6.1 re-run preproduction with --keyframe-dir (and, for a rolling wave, the ready subset).
     # CAMERA_GRAMMAR_V1: the recompile keeps each harvested take's start-frame decision (no tail re-attached).
     as_submitted = record_start_frames_as_submitted(ctx)
-    rebuilt = s6_compile(ctx, ready_units=ready_units)
+    rebuilt = stage_s2(ctx, with_keyframes=True, ready_units=ready_units)
     res.steps.extend(rebuilt.steps)
     res.receipts = list(rebuilt.receipts)
-    failed_compile_steps = [step for step in rebuilt.steps
-                            if str(step.get("name") or "").startswith("s2_build_nalu_preproduction")
-                            and int(step.get("exit_code") or 0) != 0]
-    if failed_compile_steps:
-        res.status = BLOCKED
-        res.blockers = ["VIDEO_COMPILE_FAILED_CURRENT_RUN"]
-        res.details["failed_compile_steps"] = failed_compile_steps
-        return res  # An earlier PASS report never authorizes a failed rebuild.
     report = read_json(p.preprod_report, {}) or {}
     inner = {row.get("stage"): row.get("status") for row in (report.get("stages") or [])}
     res.details.update({
         "rebuild_with_keyframes": rebuilt.status,
-        "compile_cache": rebuilt.details.get("compile_cache"),
         "inner_stages": inner,
         "video_transaction_manifest": str(p.video_transaction),
         "grouped_seedance_manifest": str(p.grouped_seedance),
@@ -9614,21 +7110,6 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
     res.details["prompt_finalization"] = {"digest": str(fin_digest), "summary": fin_report.get("summary"),
                                           "changed_without_receipt": unbound}
     if unbound:
-        # S6 burn retry (owner 2026-11-19): a prompt changed ONLY by the engine's retry sentence gets an engine
-        # receipt bound to the approved base prompt; any other change still goes to the reviewer
-        burn_receipts = s6_burn_retry_finalization_receipts(ctx, unbound, fin_report, fin_digest)
-        if burn_receipts:
-            unbound = [uid for uid in unbound if uid not in burn_receipts]
-            res.details["prompt_finalization"]["changed_without_receipt"] = unbound
-            res.details["prompt_finalization"]["burn_retry_engine_receipts"] = burn_receipts
-    if unbound:
-        # final fix round redo (owner 2026-11-20): approved prompt + exactly the round's redo sentence
-        fix_receipts = s6_final_fix_finalization_receipts(ctx, unbound, fin_report, fin_digest)
-        if fix_receipts:
-            unbound = [uid for uid in unbound if uid not in fix_receipts]
-            res.details["prompt_finalization"]["changed_without_receipt"] = unbound
-            res.details["prompt_finalization"]["final_fix_engine_receipts"] = fix_receipts
-    if unbound:
         # Only units that will be (re)submitted need finalization receipts.  Introduced with
         # CAMERA_GRAMMAR_V1 (lab Holmes E06); applied to every episode since 2026-10-29: a legacy
         # episode's final pass recompiles a rerolled unit with its predecessor tail re-attached
@@ -9656,29 +7137,6 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
             f"{VENV} {RT_TOOLS / 'prompt_batch_finalize.py'} receipts --episode {ctx.episode} --execution-id {execution_id} --digest {fin_digest} --answers <answers.json> --out-dir {p.preprod / 'prompt_batch_finalization'} --batch-path {p.preprod / f'{ctx.episode}_PROMPT_BATCH_V1.json'} --transaction-path {p.video_transaction}",
             f"{VENV} {RT_TOOLS / 'nalu_pipeline.py'} run --episode {ctx.episode} --from S6 --paid",
         ]
-        return res
-
-    # 6.2d send-time review binding (PROVIDER_REQUEST_REVIEW_BINDING_V1, enforced from E14).
-    # The rebuild above recomputes every video task, so a stamp written outside this stage is
-    # already gone by the time the paid submit reads the manifest: E14's first S6 wave was
-    # refused twelve times with REVIEWED_REQUEST_NOT_BOUND, before any charge, for exactly that
-    # reason.  Stamp here, after the compile and after the finalization receipts are attached;
-    # the stamper seals only a task whose prompt bytes a review actually covered and leaves the
-    # rest unstamped so the submitter still refuses them.
-    stamp = ctx.run([VENV, RT_TOOLS / "stamp_reviewed_video_requests.py",
-                     "--episode", ctx.episode, "--manifest", p.video_transaction,
-                     "--finalization-digest", fin_digest],
-                    name="s6_stamp_reviewed_video_requests")
-    res.steps.append(stamp)
-    stamped = json.loads(stamp.get("stdout") or "{}") if stamp.get("stdout") else {}
-    res.details["reviewed_request_binding"] = {
-        "status": stamped.get("status"),
-        "stamped": len(stamped.get("stamped") or []),
-        "left_unstamped": stamped.get("left_unstamped") or [],
-    }
-    if stamp["exit_code"] != 0:
-        res.status = BLOCKED
-        res.blockers.append("VIDEO_REVIEW_BINDING_STAMP_FAILED")
         return res
 
     if final_pass:
@@ -9719,12 +7177,6 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
             res.details["voice_reference_duration_failures"] = voice_bad
             return res
         concurrency = min(ctx.max_parallel, 6)
-        # Stale-binding guard (JA-01 E01 2026-11-19): before anything reads the durable store as "already
-        # bound", a completed take of a request that is no longer the unit's is archived, so the unit is
-        # planned, budgeted, authorised and reviewed as a fresh attempt.
-        stale = s6_retire_stale_bindings(ctx, (read_json(p.video_transaction, {}) or {}).get("tasks") or [])
-        if stale.get("archived") or stale.get("in_flight"):
-            res.details["stale_bindings"] = stale
         planned = s6_planned_credits_for_unbound(ctx)
         # D-46: only tasks WITHOUT a clip on disk may be authorised for a POST; a unit whose mp4
         # exists is complete whatever its recompiled fingerprint says (see PIPELINE_RUNBOOK D-46).
@@ -9740,10 +7192,6 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
         # A re-entry whose remaining tasks are all already bound to remote task ids (charged, waiting for
         # download) must only poll: authorising them again priced the whole wave as new spend and the
         # budget guard refused a poll that costs nothing (lab E01 2026-10-22: 360 already charged).
-        try:  # a lost create the usage API adopts is bound (poll it), a verified-zero one is re-POSTable
-            ctx.reconcile_hopsapi_lost(label="s6_reentry")
-        except Exception as exc:  # noqa: BLE001 - never fatal: the budget check still fails closed
-            ctx.say(f"   HopsAPI usage reconciliation skipped: {type(exc).__name__}: {str(exc)[:200]}")
         unbound_keys = set(s6_unbound_task_keys(ctx))
         post_keys = [k for k in needs_post if k in unbound_keys]
         if on_disk and post_keys:
@@ -9751,35 +7199,8 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
             post_rows = [t for t in manifest_now.get("tasks") or [] if str(t.get("task_key")) in set(post_keys)]
             planned = min(planned, video_task_credits(
                 episode_video_model(ctx.episode),
-                sum(float(t.get("duration_seconds") or 0) for t in post_rows), len(post_rows),
-                episode_video_resolution(ctx.episode)))
-        provider = video_provider_for(episode_video_model(ctx.episode))
-        key_env = video_key_env(episode_video_model(ctx.episode))
-        res.details["video_provider"] = {**video_provider_info(), "effective": provider, "key_env": key_env}
-        if post_keys and ctx.paid_enabled and not os.environ.get(key_env, "").strip():
-            # Refuse before authorisation and reservation: the submitter would exit on the missing key
-            # after both and leave a held reservation (same rule as the A/B path).
-            res.status = BLOCKED
-            res.blockers.append(f"VIDEO_PROVIDER_KEY_MISSING:{provider}:{key_env}")
-            return res
+                sum(float(t.get("duration_seconds") or 0) for t in post_rows), len(post_rows)))
         if not post_keys:
-            if needs_post and not p.video_submit.is_file():
-                # No report to poll from.  When that is because the "bound" take is the one parked for
-                # a redo, say so instead of crashing in the poll child and waiting on nothing.
-                from tools.submit_giggle_video_manifest_v2 import task_fingerprint as _fingerprint
-                identical = s6_redo_identical_to_parked_take(
-                    ctx, [t for t in manifest_now.get("tasks") or [] if str(t.get("task_key")) in set(needs_post)],
-                    _fingerprint)
-                if identical:
-                    res.status = BLOCKED
-                    res.blockers.append("REDO_REQUEST_IDENTICAL_TO_PARKED_TAKE:" + ",".join(identical))
-                    res.details["redo_identical_to_parked_take"] = {
-                        "units": identical, "posts": 0,
-                        "fix": "the clip was parked for a redo but the request is byte-identical to the parked "
-                               "take, and an identical request is never POSTed again (K130).  Change the "
-                               "unit's prompt or start frame for the rejection reason through the reviewed "
-                               "prompt finalization, then re-enter S6.  This is not a remote wait."}
-                    return res
             ctx.say("   every task without a clip is already bound to a remote task: poll only, no authorisation")
             status = PASS
         else:
@@ -9816,12 +7237,10 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
             paid_argv = video_submit_argv(ctx, manifest=auth_manifest, concurrency=concurrency)
             dry_argv = video_preflight_argv(ctx)
             status, submit = ctx.paid_step(
-                paid_argv, name="s6_submit_giggle_video_manifest_v2", sid="S6", timeout=video_submit_timeout_s(),
+                paid_argv, name="s6_submit_giggle_video_manifest_v2", sid="S6",
                 planned_credits=planned, dry_argv=dry_argv, extra_env=VIDEO_SUBMIT_ENV,
                 note=(f"Submitted file is the D-11 materialised copy {auth_manifest.name}.  "
-                      + ("HopsAPI POST /v1/router/task/create (OmniVideo, MiniMax-H3; key HOPSAPI_API_KEY), "
-                         if provider == "hopsapi" else "POST /api/v1/generation/omni-video, ")
-                      + f"concurrency {concurrency} "
+                      f"POST /api/v1/generation/omni-video, concurrency {concurrency} "
                       "(<=6 per production_efficiency_contract rolling waves).  Durable store "
                       f"{ENGINE}/workflow/tasks/giggle_video_submit_transactions/{ctx.episode}/, "
                       "per-task flock, intent-before-POST.  A lost HTTP response becomes "
@@ -9833,8 +7252,6 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
                 res.status = HARD_STOP
                 res.blockers.append("BUDGET_HARD_STOP_S6")
                 return res
-            if status == PASS:
-                res.details["posted_task_keys"] = list(post_keys)  # S6_CHAIN_STEP timing + in-run polling
 
         poll_argv = video_poll_argv(ctx)
         # E10 (2026-09-29): the submitter writes its batch window statement next to the report under a
@@ -9847,7 +7264,7 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
                 ctx, p.video_submit, f"{ctx.run_id}_wave{len(ready_units or [])}u")
         if status == DRY:
             res.status = DRY
-            ctx.say(f"   then (needs {key_env}, no new POST, free):")
+            ctx.say("   then (needs GIGGLE_API_KEY, no new POST, free):")
             ctx.say(f"     {q(poll_argv)}")
             ctx.planned_commands.append({
                 "stage": "S6", "step": "s6_poll_giggle_submit_report", "planned_credits": 0,
@@ -9958,91 +7375,35 @@ def _stage_s6_body(ctx: Ctx, *, ready_units=None, run_qa: bool = True,
 # --------------------------------------------------------------------------- #
 # S6.q2 — Q2 VIDEO_ASSEMBLY content admission (D-7)
 # --------------------------------------------------------------------------- #
-def _owner_accepted_clips(ctx: Ctx, rows: dict[str, dict[str, Any]]) -> dict[str, int]:
-    """unit -> seq of an active line-owner GATE_FAIL_ACCEPTANCE order for this episode bound (media_sha256_by_item
-    or media_sha256) to the unit's CURRENT clip sha.  The owner kept that exact clip, so the engine's auto redo
-    must not spend credits replacing it (field device …1324 E01, 2026-11-06).  Any gate: the binding is the clip."""
-    authority = getattr(ctx, "authority", None) or {}
-    orders_path = authority.get("orders_path")
-    issuer = authority.get("line_owner_id") or ""
-    if not orders_path or getattr(ctx, "authority_blockers", None) or not issuer:
-        return {}
-    orders = _rga._orders(orders_path, expected_latest_seq=authority.get("latest_order_seq") or 0,
-                          engine_root=ENGINE)
-    out: dict[str, int] = {}
-    for uid in rows:
-        clip_sha = sha256_file(ctx.p.video_media / f"{uid}.mp4")
-        if not clip_sha:
-            continue
-        for row in orders:
-            dec = row.get("decision") or {}
-            if (str(row.get("issued_by") or "") != issuer or str(row.get("status") or "") != "active"
-                    or dec.get("kind") != _rga.KIND or str(dec.get("episode") or "") != ctx.episode
-                    or not _rga._receipt_valid(row, expected_issuer=issuer, engine_root=ENGINE)):
-                continue
-            by_item = dec.get("media_sha256_by_item") if isinstance(dec.get("media_sha256_by_item"), dict) else {}
-            if clip_sha in (str(by_item.get(uid) or ""), str(dec.get("media_sha256") or "")):
-                out[uid] = max(out.get(uid, 0), int(row.get("seq") or 0))
-    return out
-
-
 def s6_q2_auto_redo(ctx: Ctx) -> dict[str, Any]:
     """CAMERA_GRAMMAR_V1: the engine's own one controlled redo after an objective Q2 FAIL (q2_auto_redo.py;
     CLAUDE_CODE_PRODUCTION §5).  Runs after ``prepare`` and before the video_q2 review: units it selects get
-    their clip parked and the S6 wave loop redoes them (own keyframe for face count / speaker framing, the same
-    start frame + the measured problem in the prompt for a push-in; single-unit wave).  A letterboxed / non-9:16
-    clip (av_evidence_pack.clip_letterbox, 2026-11-19) is a technical failure, redo-eligible once in every render
-    style and without CAMERA_GRAMMAR_V1 (same start frame).  Never blocks."""
+    their clip parked and the S6 wave loop redoes them (own keyframe + single-unit wave).  Never blocks."""
+    if not _camera_grammar_on(ctx):
+        return {"status": "NOT_APPLICABLE"}
     import q2_auto_redo as _redo
-    # InsightFace failures need CAMERA_GRAMMAR_V1 and live action; the technical letterbox check (2026-11-19) does not
-    technical_only = not _camera_grammar_on(ctx) or ctx_render_style(ctx) == "anime"
     grouping = read_json(ctx.p.preprod / f"{ctx.episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json", {}) or {}
     order = [str(u.get("unit_id") or "") for u in grouping.get("units") or [] if u.get("unit_id")]
     rows = {uid: read_json(ctx.p.q2_dir / uid / "prepare.json", {}) or {} for uid in order
             if (ctx.p.video_media / f"{uid}.mp4").is_file()}
-    if not any(_redo.objective_failures(row, technical_only=technical_only) for row in rows.values()):
-        if not _camera_grammar_on(ctx):
-            return {"status": "NOT_APPLICABLE"}
-        if ctx_render_style(ctx) == "anime":  # no InsightFace failure for anime (render_style.py)
-            return {"status": "NOT_APPLICABLE", "reason": "RENDER_STYLE_ANIME"}
+    if not any(_redo.objective_failures(row) for row in rows.values()):
         return {"status": "NONE"}
     state_path = _wave_state_path(ctx)
     state = read_json(state_path, {}) or {"schema": "nalu.s6_wave_state.v1", "waves": []}
-    attempted = dict(state.get(_redo.STATE_KEY) or {})
-    # One redo per unit, whoever did it: a clip Codex already replaced under a controlled redo (parked in any
-    # video/_superseded_*/) is not redone again by the engine (field device …1324 E03: VU-015 generated 3 times,
-    # 30 redos = 230 credits).
-    for uid in order:
-        if uid not in attempted and any(ctx.p.video_media.glob(f"_superseded_*/{uid}.mp4")):
-            attempted[uid] = {"source": "SUPERSEDED_CLIP_ON_DISK"}
-    tasks = {str(t.get("unit_id") or t.get("task_key")): t
-             for t in (read_json(ctx.p.video_transaction, {}) or {}).get("tasks") or []}
+    attempted = state.get(_redo.STATE_KEY) or {}
+    seconds = {str(t.get("unit_id") or t.get("task_key")): float(t.get("duration_seconds") or 0)
+               for t in (read_json(ctx.p.video_transaction, {}) or {}).get("tasks") or []}
     model = episode_video_model(ctx.episode)
-    resolution = episode_video_resolution(ctx.episode)
 
     def unit_cost(uid: str) -> int:
-        # video at the planning price (HopsAPI per-second estimate on the router) + an own keyframe only when the
-        # failure needs a new start frame (a push-in redo keeps its start frame; owner 2026-10-29)
-        keyframe = (image_batch_credits(ctx, 1) if _redo.needs_own_keyframe(
-            _redo.objective_failures(rows.get(uid) or {}, technical_only=technical_only)) else 0)
-        task = tasks.get(uid)
-        if task:
-            # Use the same evidence-bound reservation quote as the paid submitter.
-            # Legacy rates here used to reject affordable repairs despite a valid
-            # deployment pricing policy. Invalid/expired policy must still fail closed.
-            from tools.video_pricing_policy import quote
-            video = quote(task)["reserved_credits"]
-        else:
-            video = video_task_credits(model, 6.0, 1, resolution)
-        return video + keyframe
+        return video_task_credits(model, seconds.get(uid, 6.0), 1) + _redo.OWN_KEYFRAME_CREDITS
 
     headroom = None
     if not ctx.dry:
         verdict = ctx.budget_check(0, label="s6_q2_auto_redo_headroom").get("budget_verdict") or {}
         headroom = verdict.get("headroom_credits")
     decision = _redo.plan(rows, attempted, headroom=None if headroom is None else int(headroom),
-                          unit_cost=unit_cost, unit_order=order, owner_accepted=_owner_accepted_clips(ctx, rows),
-                          technical_only=technical_only)
+                          unit_cost=unit_cost, unit_order=order)
     if ctx.dry:
         decision["status"] = DRY
         decision["note"] = "dry run: would redo the failing units when the paid run has headroom"
@@ -10180,12 +7541,6 @@ def s6_q2(ctx: Ctx, res: StageResult) -> dict[str, Any]:
                          for row in (index.get("results") or [])
                          if row.get("downstream_status") != "ADMITTED_FOR_ASSEMBLY"][:8]),
     })
-    if index.get("results"):
-        detail["knowledge_events"] = kb_events(
-            "record_review_round", episode=ctx.episode, stage="S6", kind="Q2",
-            round_key=detail["review_file_sha256"] or str(verdict.get("out") or ""),
-            rows=kb_review_rows(index, "ADMITTED_FOR_ASSEMBLY"),
-            evidence={"gate": "shot_media_admission_gate.VIDEO_ASSEMBLY", "q2_status": verdict.get("status")})
     res.receipts.extend([str(value) for value in (index.get("receipts") or [])])
     return detail
 
@@ -10250,13 +7605,6 @@ def s6_qa(ctx: Ctx, res: StageResult) -> dict[str, Any]:
         "blockers": ([] if verdict.get("status") == "ADMIT_ALL"
                      else [f"POST_GENERATION_QA_{verdict.get('status')}"]),
     })
-    summary = read_json(Path(str(verdict.get("out") or "")), {}) if verdict.get("out") else {}
-    if isinstance(summary, dict) and summary.get("units"):
-        detail["knowledge_events"] = kb_events(
-            "record_review_round", episode=ctx.episode, stage="S6", kind="POSTGEN",
-            round_key=sha256_file(Path(str(verdict["out"]))) or detail["review_file_sha256"],
-            rows=kb_postgen_rows(summary),
-            evidence={"gate": "post_generation_qa_runner", "qa_status": verdict.get("status")})
     res.receipts.append(str(verdict.get("out") or ""))
     return detail
 
@@ -10436,7 +7784,7 @@ def s7_episode_endcard(ctx: Ctx, res: StageResult) -> Path | None:
     out = ctx.p.assembly / f"{ctx.episode}_endcard_3s_9x16.mp4"
     try:
         brief = _title.load_brief(Path(f"{_np.RUNTIME_ROOT}"), ctx.episode)
-        language = _lang.language_code(ctx_language(ctx)) or "zh"
+        language = "en" if str(ctx_language(ctx)).lower().startswith("en") else "zh"
         series, episode_line = _title.title_lines(brief, ctx.episode, language)
         if not series:
             res.details["episode_endcard"] = {"status": "SKIPPED", "reason": "NO_BRIEF_TITLE"}
@@ -10638,8 +7986,7 @@ def s7_final_audience_review(ctx: Ctx, res: StageResult) -> dict[str, Any]:
         prepare_step = qa_run(
             ctx,
             [FINAL_AUDIENCE_REVIEW, "prepare", "--episode", ctx.episode,
-             "--producer-process-id", producer_process_id,
-             *(["--render-style", "anime"] if ctx_render_style(ctx) == "anime" else [])],
+             "--producer-process-id", producer_process_id],
             name="s7_final_audience_review_prepare",
         )
         res.steps.append(prepare_step)
@@ -10658,9 +8005,7 @@ def s7_final_audience_review(ctx: Ctx, res: StageResult) -> dict[str, Any]:
             if detail.get(key):
                 res.receipts.append(str(detail[key]))
         if detail.get("report"):  # advisory DIRECTOR_SCORE_V1 outputs, only when the reviewer wrote them
-            for suffix in ("DIRECTOR_EVALUATION.json", "DIRECTOR_EVALUATION.md", "NEXT_EPISODE_PLAN.json",
-                           "CRAFT_STANDARD.json",  # + the advisory craft-standard block (never a gate)
-                           "QA_DEFECT_CHECKLIST.json"):  # + the must-check defect list (never a gate)
+            for suffix in ("DIRECTOR_EVALUATION.json", "DIRECTOR_EVALUATION.md", "NEXT_EPISODE_PLAN.json"):
                 extra = Path(str(detail["report"])).parent / f"{ctx.episode}_{suffix}"
                 if extra.is_file():
                     res.receipts.append(str(extra))
@@ -10694,16 +8039,6 @@ def s7_final_audience_review(ctx: Ctx, res: StageResult) -> dict[str, Any]:
             if code == 3 else "FINAL_AUDIENCE_REVIEW_EVIDENCE_INVALID"
         ],
     }
-
-
-def s7_cut_crossfade_seconds(default: float) -> float:
-    """The equal-power cut crossfade (s7_audio_smoothing.CUT_CROSSFADE_S), or ``NALU_S7_CUT_CROSSFADE_SECONDS``
-    (0.04..0.30 s) -- the final fix round's AUDIO_SMOOTHING (owner 2026-11-20)."""
-    raw = str(os.environ.get("NALU_S7_CUT_CROSSFADE_SECONDS") or "").strip()
-    try:
-        return round(min(0.30, max(0.04, float(raw))), 3) if raw else default
-    except ValueError:
-        return default
 
 
 def s7_asr_model() -> str:
@@ -10841,7 +8176,9 @@ def s7_camera_motion_gate(ctx: Ctx, res: StageResult) -> dict[str, Any] | None:
                 gate=str(gate_json))
     if status == "PASS" or not final_sha:
         return step
-    orders = _gate_acceptance_orders(ctx)
+    orders_path = ctx.authority.get("orders_path")
+    orders = (_rga._orders(orders_path, expected_latest_seq=ctx.authority.get("latest_order_seq") or 0, engine_root=ENGINE)
+              if orders_path and not ctx.authority_blockers else [])
     order = _rga.find_acceptance(orders, episode=ctx.episode, gate_id="FINAL-CUT-CAMERA-MOTION", failing=failing,
                                  media_sha256=final_sha, media_item_id="camera_motion",
                                  expected_issuer=ctx.authority.get("line_owner_id") or "", engine_root=ENGINE)
@@ -10858,51 +8195,6 @@ def s7_camera_motion_gate(ctx: Ctx, res: StageResult) -> dict[str, Any] | None:
     ctx.say(f"   !! FINAL-CUT-CAMERA-MOTION stays FAIL ({', '.join(failing)}); continuing on line-owner order "
             f"seq={order.get('seq')} {order.get('order')!s:.40} -> {acceptance_path.name}")
     return step
-
-
-BURNED_TEXT_COVER_GATE_ID = "H3-BURNED-TEXT-COVER"
-BURNED_TEXT_COVER_DETECTOR = "H3_BURNED_TEXT_STILL_VISIBLE"
-
-
-def s7_burned_text_cover_acceptance(ctx: Ctx, res: StageResult, subbed: Path, cover_check: Path,
-                                    verify_step: dict[str, Any]) -> dict[str, Any] | None:
-    """The line-owner order that carries a FAILed H3 burned-text cover verify, or None (S7 stays blocked).
-
-    The verify is a quality verdict on the subtitled picture: text the OCR still reads in or near the burn
-    band.  It had no acceptance route, so a residual hit stopped the episode at every re-run whatever the
-    line owner ruled (fleet 2026-11-14, a device at E13 S7: 「安安安」 read inside the bar at 1.0-2.0 s; the
-    device recorded an order on the final-cut audience gate, which S7 only consults after this step).  Same
-    mechanism as FINAL-CUT-CAMERA-MOTION: the report keeps its FAIL and its hits, and the stage continues
-    only on a source-receipted order for gate H3-BURNED-TEXT-COVER, detector H3_BURNED_TEXT_STILL_VISIBLE,
-    bound to the sha256 of this exact subtitled picture (media item H3_BURNED_TEXT_STILL_VISIBLE).
-    A verify that did not produce a FAIL report (crash, missing file) is not a quality verdict and is never carried.
-    """
-    report = read_json(cover_check, {}) or {}
-    if str(report.get("status") or "") != "FAIL" or not Path(subbed).is_file():
-        return None
-    failing = [BURNED_TEXT_COVER_DETECTOR]
-    media_sha = sha256_file(subbed)
-    orders = _gate_acceptance_orders(ctx)
-    order = _rga.find_acceptance(orders, episode=ctx.episode, gate_id=BURNED_TEXT_COVER_GATE_ID, failing=failing,
-                                 media_sha256=media_sha, media_item_id=BURNED_TEXT_COVER_DETECTOR,
-                                 expected_issuer=ctx.authority.get("line_owner_id") or "", engine_root=ENGINE)
-    if order is None:
-        res.details["burned_text_cover_acceptance_hint"] = {
-            "gate_id": BURNED_TEXT_COVER_GATE_ID, "detector": BURNED_TEXT_COVER_DETECTOR,
-            "media_item_id": BURNED_TEXT_COVER_DETECTOR, "media": str(subbed), "media_sha256": media_sha}
-        return None
-    record = _rga.acceptance_record(order, episode=ctx.episode, gate_id=BURNED_TEXT_COVER_GATE_ID, failing=failing,
-                                    media_sha256=media_sha, media_item_id=BURNED_TEXT_COVER_DETECTOR,
-                                    gate_result_path=str(cover_check))
-    acceptance_path = ctx.p.assembly / "final_qa" / f"{ctx.episode}_H3_BURNED_TEXT_COVER_ACCEPTANCE.json"
-    acceptance_path.parent.mkdir(parents=True, exist_ok=True)
-    acceptance_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
-    verify_step["accepted_by_line_owner_order"] = order.get("seq")
-    res.details["burned_text_cover_acceptance"] = {**record, "record_path": str(acceptance_path)}
-    res.receipts.append(str(acceptance_path))
-    ctx.say(f"   !! H3 burned-text cover verify stays FAIL; continuing on line-owner order "
-            f"seq={order.get('seq')} {order.get('order')!s:.40} -> {acceptance_path.name}")
-    return record
 
 
 def s7_unit_recut(ctx: Ctx, res: StageResult) -> tuple[Path | None, list[str]]:
@@ -10983,11 +8275,8 @@ def s7_voice_pitch_unify(ctx: Ctx, res: StageResult, steps: list[dict[str, Any]]
     Returns (pitch output or None when the stage does not apply, blockers)."""
     p = ctx.p
     pitch_tool = RT_TOOLS / "final_cut_voice_pitch_unify.py"
-    # owner 2026-11-04 (lab 化神 E03): WORLD pitch shifts up to 6 st crackled audibly; off by default,
-    # NALU_S7_PITCH_UNIFY=1 turns it back on (NALU_S7_SKIP_PITCH_UNIFY still skips)
     if not (pitch_tool.is_file() and Path(str(ctx.p.scope.get("voice_cast") or "")).is_file()) \
-            or str(os.environ.get("NALU_S7_SKIP_PITCH_UNIFY") or "").strip() \
-            or str(os.environ.get("NALU_S7_PITCH_UNIFY") or "").strip() not in ("1", "on", "true"):
+            or str(os.environ.get("NALU_S7_SKIP_PITCH_UNIFY") or "").strip():
         return None, []
     pitch_out = p.assembly / f"{ctx.episode}_picture_pitch_unified.mp4"
     pitch_report = p.assembly / f"{ctx.episode}_VOICE_PITCH_UNIFY.json"
@@ -11022,84 +8311,6 @@ def s7_voice_pitch_unify(ctx: Ctx, res: StageResult, steps: list[dict[str, Any]]
         "skip_units": skip_units, "summary": {k: v for k, v in rep.items() if not isinstance(v, (list, dict))}}
     res.receipts.append(str(pitch_report))
     return pitch_out, []
-
-
-def s7_candidate_source_bindings(ctx: Any) -> dict[str, Any]:
-    """The inputs that decide what the S7 cut contains: admitted unit clips, Q2 index, contract, grouping,
-    editorial and the authored S7 plans.  Equal bindings = the same cut, even when a re-render is not
-    byte-identical."""
-    p = ctx.p
-    files = {"q2_index": p.q2_index, "contract": p.contract, "grouping_plan": p.grouping_plan,
-             "editorial": p.editorial}
-    for suffix in ("UNIT_RECUT_PLAN.json", "VOICE_PITCH_UNIFY_SKIP.json", "BGM_PLAN.json", "BGM_SELECTION.json"):
-        files[suffix] = p.assembly / f"{ctx.episode}_{suffix}"
-    out: dict[str, Any] = {key: sha256_file(Path(str(path))) if Path(str(path)).is_file() else None
-                           for key, path in files.items()}
-    settings = p.assembly / f"{ctx.episode}_FINAL_FIX_S7_SETTINGS.json"
-    if settings.is_file():  # only when the final fix round wrote it: earlier manifests keep their exact bindings
-        out["FINAL_FIX_S7_SETTINGS.json"] = sha256_file(settings)
-    out["unit_clips"] = {mp4.name: sha256_file(mp4)
-                         for mp4 in sorted(Path(str(p.video_media)).glob(f"{ctx.episode}-VU-*.mp4"))}
-    out["music_mode"] = str(os.environ.get("NALU_S7_BED_MUSIC_MODE") or "wall_to_wall")
-    return out
-
-
-def _order_bound_candidate_seq(ctx: Any, candidate_sha: str) -> int | None:
-    """seq of the newest active line-owner GATE_FAIL_ACCEPTANCE order of this episode bound (media_sha256 or any
-    media_sha256_by_item value) to exactly this candidate; None without a readable order inbox.  This only keeps
-    the cut on disk: each gate still validates issuer, receipt and detectors itself before it continues."""
-    authority = getattr(ctx, "authority", None) or {}
-    orders_path = authority.get("orders_path")
-    if not orders_path or getattr(ctx, "authority_blockers", None) or not candidate_sha:
-        return None
-    orders = _rga._orders(orders_path, expected_latest_seq=authority.get("latest_order_seq") or 0, engine_root=ENGINE)
-    best = None
-    for row in orders:
-        dec = row.get("decision") or {}
-        if (str(row.get("status") or "") != "active" or dec.get("kind") != _rga.KIND
-                or str(dec.get("episode") or "") != ctx.episode):
-            continue
-        by_item = dec.get("media_sha256_by_item") if isinstance(dec.get("media_sha256_by_item"), dict) else {}
-        if candidate_sha != str(dec.get("media_sha256") or "") and candidate_sha not in {str(v) for v in by_item.values()}:
-            continue
-        seq = int(row.get("seq") or 0)
-        best = seq if best is None or seq > best else best
-    return best
-
-
-def _review_bound_candidate_to_retain(ctx: Any, bindings: dict[str, Any], new_sha: str | None) -> dict[str, Any] | None:
-    """The existing candidate, when an S7 re-entry must keep it instead of the fresh render.
-
-    Only when (a) the current candidate differs from the fresh chain output, (b) the independent final-audience
-    request names exactly the current candidate (a review is pending or submitted for it) OR an active line-owner
-    gate-acceptance order of this episode is bound to its sha256, and (c) the previous chain manifest recorded
-    that candidate with the same source bindings as now.  Anything else (changed clips, order-driven re-cut,
-    legacy manifest) re-renders as before.  The fresh output stays on disk as evidence."""
-    p = ctx.p
-    if not (new_sha and p.final_candidate.is_file()):
-        return None
-    current_sha = sha256_file(p.final_candidate)
-    if current_sha == new_sha:
-        return None
-    request = read_json(REVIEWS_ROOT / ctx.episode / "final_audience_request.json", {}) or {}
-    review_bound = ((request.get("media") or {}).get("sha256")) == current_sha
-    # field device …0736 E08 (2026-11-13): the S7 gates that FAIL before the review request exists (loudness,
-    # camera motion, audience detectors) continue only on an order bound to the candidate's exact sha256.  The
-    # next entry re-rendered a non byte-identical cut, so the order just recorded never matched and S7 looped.
-    order_seq = None if review_bound else _order_bound_candidate_seq(ctx, current_sha)
-    if not review_bound and order_seq is None:
-        return None
-    manifest = read_json(p.assembly / f"{ctx.episode}_FINAL_CANDIDATE_CHAIN.json", {}) or {}
-    if manifest.get("final_candidate_sha256") != current_sha or not manifest.get("source_bindings") \
-            or manifest.get("source_bindings") != bindings:
-        return None
-    if review_bound:
-        return {"final_candidate_sha256": current_sha, "rerender_sha256": new_sha,
-                "review_request_id": request.get("request_id"),
-                "reason": "S7_REENTRY_SAME_SOURCES_REVIEW_BOUND_CANDIDATE"}
-    return {"final_candidate_sha256": current_sha, "rerender_sha256": new_sha,
-            "acceptance_order_seq": order_seq,
-            "reason": "S7_REENTRY_SAME_SOURCES_ORDER_BOUND_CANDIDATE"}
 
 
 def s7_post_level_audio_chain(ctx: Ctx, res: StageResult, steps: list[dict[str, Any]],
@@ -11156,17 +8367,7 @@ def s7_post_level_audio_chain(ctx: Ctx, res: StageResult, steps: list[dict[str, 
 
     # the candidate = last stage output (byte copy; the stage files stay as evidence)
     final_sha = sha256_file(current)
-    bindings = s7_candidate_source_bindings(ctx)
-    retained = _review_bound_candidate_to_retain(ctx, bindings, final_sha)
-    if retained is not None:
-        # field device …1284 E06 (2026-11-12): S7 re-entry re-rendered a non byte-identical cut (12090d <-> 84afdc)
-        # and replaced the candidate the independent reviewer had already been asked to watch, so its submitted
-        # verdict went stale before S7 could read it, every time.  Same admitted sources -> keep the reviewed cut.
-        final_sha = retained["final_candidate_sha256"]
-        res.details["reviewed_candidate_retained"] = retained
-        ctx.say(f"   == S7 re-entry: keeping review-bound candidate {final_sha[:12]} "
-                f"(re-render {retained['rerender_sha256'][:12]} is evidence only, sources unchanged)")
-    elif not (p.final_candidate.is_file() and sha256_file(p.final_candidate) == final_sha):
+    if not (p.final_candidate.is_file() and sha256_file(p.final_candidate) == final_sha):
         _park_superseded(p.final_candidate)
         import shutil
         tmp = p.final_candidate.with_name(p.final_candidate.name + ".staging")
@@ -11179,635 +8380,11 @@ def s7_post_level_audio_chain(ctx: Ctx, res: StageResult, steps: list[dict[str, 
                 "levelled": str(p.final_levelled), "levelled_sha256": sha256_file(p.final_levelled),
                 "chain": chain, "final_candidate": str(p.final_candidate), "final_candidate_sha256": final_sha,
                 "line_windows_for_detectors": str(line_windows) if line_windows else None,
-                "source_bindings": bindings,
-                **({"reviewed_candidate_retained": retained} if retained else {}),
                 "authority": "Roger 2026-10-30 E12 成片审看 1b/1c"}
     write_json(p.assembly / f"{ctx.episode}_FINAL_CANDIDATE_CHAIN.json", manifest)
     res.details["final_candidate_chain"] = manifest
     res.receipts.append(str(p.assembly / f"{ctx.episode}_FINAL_CANDIDATE_CHAIN.json"))
     return []
-
-
-FINAL_RELEASE_GATE_ID = "FINAL-RELEASE-DEFAULT-ACCEPTANCE"
-FINAL_RELEASE_MEDIA_ITEM = "final"
-#: final-bundle evidence the portable orchestrator never writes on this line (run_episode_qa.sh is recorded but not
-#: run; watch_report is the S8 approval, which cannot exist before S7).  A gate FAILing only because one of these is
-#: absent is a structural gap of the line, not missing proof of this cut (field device …1324 E01, 2026-11-07).
-LINE_UNPRODUCED_EVIDENCE = frozenset({"final_package_manifest", "ci_report", "render_plan",
-                                      "audio_provenance_manifest", "watch_report"})
-
-
-def _evidence_missing_keys(failures: list[Any]) -> list[str] | None:
-    """The evidence keys a gate row reports as missing, or None when any failure is something else."""
-    keys = []
-    for failure in failures or []:
-        text = str(failure)
-        if not text.startswith("required_evidence_missing:"):
-            return None
-        keys.append(text.split(":", 2)[1])
-    return keys
-
-
-def kb_final_review_reject(ctx: Ctx, final_audience: dict[str, Any]) -> dict[str, Any]:
-    """The rejected final-audience review as knowledge events: one reject fact plus one per dimension the
-    independent reviewer scored below 3 (finer clusters than "rejected").  Best-effort."""
-    try:
-        report = read_json(Path(str(final_audience.get("report") or "")), {}) if final_audience.get("report") else {}
-        report = report if isinstance(report, dict) else {}
-        dims = report.get("dimensions") if isinstance(report.get("dimensions"), dict) else {}
-        low = sorted(name for name, score in dims.items()
-                     if isinstance(score, (int, float)) and not isinstance(score, bool) and score < 3)
-        hard = report.get("hard_fail")
-        reasons = ([f"overall:{report.get('overall')}"] if report.get("overall") is not None else []) \
-            + [f"low:{name}" for name in low] + (["hard_fail"] if hard else [])
-        sha = final_audience.get("final_video_sha256") or report.get("media_sha256")
-        review_report = str(final_audience.get("report") or "") or None
-        out = kb_events("record_final_cut", episode=ctx.episode, kind="S7_FINAL_REVIEW_REJECT", items=reasons,
-                        media_sha256=sha, evidence={"gate": "FINAL-AUDIENCE-REVIEW",
-                                                    "verdict": report.get("verdict")},
-                        review_report=review_report)
-        if low:
-            out = {"reject": out, "dimensions": kb_events(
-                "record_final_cut", episode=ctx.episode, kind="S7_FINAL_REVIEW_LOW", items=low,
-                media_sha256=sha, evidence={"gate": "FINAL-AUDIENCE-REVIEW"}, review_report=review_report)}
-        return out
-    except Exception as exc:  # noqa: BLE001
-        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:160]}"}
-
-
-def kb_success_exemplars(ctx: Ctx, final_audience: dict[str, Any]) -> dict[str, Any]:
-    """成功样例库 capture (nalu_knowledge_events.record_success_exemplars): the episode's scene-type profile, and --
-    when the independent review scored the cut well -- the first-pass units and praised practices as
-    SUCCESS_EXEMPLAR events.  Best-effort; never changes what S7 decides."""
-    try:
-        brief = read_json(RUNTIME / "briefs" / f"{ctx.episode}_PRODUCTION_BRIEF.json", {}) or {}
-        return kb_events("record_success_exemplars", episode=ctx.episode, manifest_path=str(ctx.p.grouped_seedance),
-                         review_report=str(final_audience.get("report") or "") or None,
-                         language=ctx_language(ctx), genre=str(brief.get("genre") or ""),
-                         media_sha256=final_audience.get("final_video_sha256"))
-    except Exception as exc:  # noqa: BLE001
-        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:160]}"}
-
-
-def kb_cast_and_lines(ctx: Ctx) -> tuple[list[tuple[Any, Any]], list[str]]:
-    """The cast names (``(character_id, name)``, aliases included) and dialogue lines of the episode contract -- passed
-    to the knowledge-event scrubbers only so they can keep them OUT of the fleet-shared events."""
-    contract = read_json(ctx.p.contract, {}) or {}
-    name_keys = ("canonical_name", "name", "display_name", "name_en", "english_name", "character")
-    cast: list[tuple[Any, Any]] = []
-    for row in contract.get("character_entities") or []:
-        if not isinstance(row, dict):
-            continue
-        cast += [(row.get("character_id"), row.get(key)) for key in name_keys if row.get(key)]
-        cast += [(row.get("character_id"), alias) for alias in row.get("aliases") or [] if isinstance(alias, str)]
-    lines = [str(row.get("text") or "") for row in (contract.get("audio_contract") or {}).get("dialogue_units") or []
-             if isinstance(row, dict) and row.get("text")]
-    return cast, lines
-
-
-def kb_final_review_findings(ctx: Ctx, final_audience: dict[str, Any]) -> dict[str, Any]:
-    """Every confirmed finding of the independent final review (reviewer problems, must-check DEFECTs, confirmed
-    Gemini A/V findings -- the set the final fix round acts on) as ``FINAL_REVIEW:<kind>|<language>`` knowledge
-    events (nalu_knowledge_events.record_final_review_findings), so the knowledge base learns author-side lessons
-    from a poor episode.  Runs for the first review and for the review after a fix round (``review_round``); the
-    release train counts distinct episodes, so a finding that survives the round does not double.  Best-effort."""
-    try:
-        report = str(final_audience.get("report") or "")
-        if not report or not Path(report).is_file():
-            return {"status": "NO_REVIEW_REPORT"}
-        checklist = Path(report).parent / f"{ctx.episode}_QA_DEFECT_CHECKLIST.json"
-        record = read_json(final_fix_record_path(ctx), {}) or {}
-        first_sha = (record.get("first_review") or {}).get("final_video_sha256")
-        sha = final_audience.get("final_video_sha256")
-        review_round = ("after_fix" if record.get("status") in FINAL_FIX_IN_PROGRESS and first_sha and sha
-                        and sha != first_sha else "first")
-        cast, lines = kb_cast_and_lines(ctx)
-        return kb_events("record_final_review_findings", episode=ctx.episode, report_path=report,
-                         checklist_path=str(checklist) if checklist.is_file() else None, media_sha256=sha,
-                         language=ctx_language(ctx), cast_names=cast, dialogue_lines=lines,
-                         review_round=review_round)
-    except Exception as exc:  # noqa: BLE001
-        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:160]}"}
-
-
-def kb_craft_standard_gaps(ctx: Ctx, final_audience: dict[str, Any]) -> dict[str, Any]:
-    """NALU_CRAFT_STANDARD_v1 (owner 2026-11-17): the independent reviewer's top craft gaps
-    (``<EP>_CRAFT_STANDARD.json`` beside the score report) as ``CRAFT_STD_GAP|<item id>`` knowledge events
-    (nalu_knowledge_events.record_craft_gaps).  The cast names and dialogue lines are passed only so the scrubber
-    can keep them OUT of the events.  Best-effort; never changes what S7 decides."""
-    try:
-        report = str(final_audience.get("report") or "")
-        craft = Path(report).parent / f"{ctx.episode}_CRAFT_STANDARD.json" if report else None
-        if craft is None or not craft.is_file():
-            return {"status": "NO_CRAFT_STANDARD_BLOCK"}
-        cast, lines = kb_cast_and_lines(ctx)
-        return kb_events("record_craft_gaps", episode=ctx.episode, craft_path=str(craft),
-                         media_sha256=final_audience.get("final_video_sha256"), language=ctx_language(ctx),
-                         cast_names=cast, dialogue_lines=lines)
-    except Exception as exc:  # noqa: BLE001
-        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:160]}"}
-
-
-def s7_default_release_acceptance(ctx: Ctx, final_qa: dict[str, Any], review_rejected: bool) -> dict[str, Any]:
-    """Release a finished cut whose final review or final-package gates did not PASS, on one line-owner order.
-
-    Line owner 2026-11-07 (field device …1324 E01): with ~100 unattended machines a rejected final review must not
-    stop the line; the §5 default terms carry it like every other quality FAIL.  The order is recorded under those
-    terms (record_supervisor_order.py, gate FINAL-RELEASE-DEFAULT-ACCEPTANCE, one ``final:<what failed>``
-    detector per failure, ``--media final=<candidate>``) and binds the candidate's sha, so a re-cut needs a new
-    order.  The reviewer's verdict, the score report and every FAIL row stay as recorded; nothing becomes PASS.
-    Missing or invalid evidence is not a quality FAIL and is never accepted here."""
-    if not ctx.p.final_candidate.is_file():
-        return {"status": BLOCKED, "blockers": ["FINAL_CANDIDATE_MISSING"]}
-    failing = ["final:FINAL_AUDIENCE_REVIEW_REJECTED"] if review_rejected else []
-    summary = read_json(Path(str(final_qa.get("stage_gate_summary") or "")), {}) or {} \
-        if final_qa.get("stage_gate_summary") else {}
-    full_rows = {str(r.get("gate_id")): r for r in summary.get("results") or summary.get("gates") or []}
-    evidence_gaps: list[str] = []
-    gates: set[str] = set()
-    for row in final_qa.get("stage_gate_rows") or []:
-        gid = str(row.get("gate_id") or "")
-        if not gid or row.get("status") == PASS:
-            continue
-        missing = _evidence_missing_keys((full_rows.get(gid) or {}).get("failures") or [row.get("first_failure")])
-        if missing is not None:
-            unproduced = [k for k in missing if k.split(":", 1)[0] in LINE_UNPRODUCED_EVIDENCE]
-            if len(unproduced) != len(missing):  # real proof of this cut is missing: never released on an order
-                evidence_gaps.append(gid)
-                continue
-        gates.add(f"final:{gid}")
-    if evidence_gaps:
-        return {"status": BLOCKED, "blockers": [f"FINAL_EVIDENCE_MISSING:{','.join(sorted(evidence_gaps))}"]}
-    failing += sorted(gates)
-    if not failing:  # the gates never produced rows: an evidence problem, not a quality verdict
-        return {"status": BLOCKED, "blockers": list(final_qa.get("blockers") or ["FINAL_PACKAGE_QA_NOT_PASS"])}
-    sha = sha256_file(ctx.p.final_candidate)
-    authority = getattr(ctx, "authority", None) or {}
-    issuer = authority.get("line_owner_id") or ""
-    orders = _gate_acceptance_orders(ctx)
-    order = _rga.find_acceptance(orders, episode=ctx.episode, gate_id=FINAL_RELEASE_GATE_ID, failing=failing,
-                                 media_sha256=sha, media_item_id=FINAL_RELEASE_MEDIA_ITEM,
-                                 expected_issuer=issuer, engine_root=ENGINE) if issuer else None
-    if order is None:
-        return {"status": BLOCKED, "failing": failing, "final_candidate_sha256": sha,
-                "blockers": ["FINAL_RELEASE_DEFAULT_ACCEPTANCE_ORDER_REQUIRED:" + ",".join(failing)],
-                "how": ("record one §5 default-terms order: record_supervisor_order.py --kind GATE_FAIL_ACCEPTANCE "
-                        f"--gate-id {FINAL_RELEASE_GATE_ID} --episode {ctx.episode} "
-                        + " ".join(f"--detector {f}" for f in failing)
-                        + f" --media {FINAL_RELEASE_MEDIA_ITEM}={ctx.p.final_candidate} --orders <private inbox> ...")}
-    record = _rga.acceptance_record(order, episode=ctx.episode, gate_id=FINAL_RELEASE_GATE_ID, failing=failing,
-                                    media_sha256=sha, media_item_id=FINAL_RELEASE_MEDIA_ITEM,
-                                    gate_result_path=str(final_qa.get("stage_gate_summary") or ""))
-    record.update({"final_audience_review_rejected": review_rejected,
-                   "release_basis": "LINE_OWNER_DEFAULT_ACCEPTANCE"})
-    path = ctx.p.assembly / "final_qa" / f"{ctx.episode}_FINAL_RELEASE_ACCEPTANCE.json"
-    write_json(path, record)
-    ctx.say(f"   !! final release on line-owner default order seq={order.get('seq')}: {', '.join(failing)} kept FAIL")
-    return {"status": PASS, "record_path": str(path), "order_seq": order.get("seq"), "failing": failing}
-
-
-# --------------------------------------------------------------------------- #
-# S7 final fix round (line owner 2026-11-20: 「不要等我了，我自己看不过来」)
-# --------------------------------------------------------------------------- #
-FINAL_FIX_IN_PROGRESS = ("S7_RERUN", "S6_REDO_PENDING")
-FINAL_FIX_REVIEW_FILES = ("AUDIENCE_SCORE_REPORT.json", "FINAL_CUT_EVENT_LEDGER.json",
-                          "AUDIENCE_SCORE_GATE_RESULT.json", "FINAL_CUT_QUALITY_GATE_RESULT.json",
-                          "QA_DEFECT_CHECKLIST.json", "DIRECTOR_EVALUATION.json", "CRAFT_STANDARD.json")
-
-
-def final_fix_record_path(ctx: Any) -> Path:
-    import final_fix_round as _ffr
-    return ctx.p.assembly / "final_qa" / _ffr.RECORD_NAME
-
-
-def final_fix_redo_path(ctx: Any) -> Path:
-    return ctx.p.preprod_reports / f"{ctx.episode}_FINAL_FIX_REDO.json"
-
-
-def final_fix_settings_path(ctx: Any) -> Path:
-    return ctx.p.assembly / f"{ctx.episode}_FINAL_FIX_S7_SETTINGS.json"
-
-
-def final_fix_redo_pending(ctx: Any) -> list[str]:
-    """Units the final fix round parked for a paid S6 redo whose new take is not on disk yet."""
-    redo = read_json(final_fix_redo_path(ctx), {}) or {}
-    return sorted(uid for uid, row in (redo.get("units") or {}).items()
-                  if isinstance(row, dict) and not (ctx.p.video_media / f"{uid}.mp4").is_file())
-
-
-class _final_fix_env:
-    """Apply the round's FREE S7 settings (``<EP>_FINAL_FIX_S7_SETTINGS.json``) to os.environ for one S7 pass.
-
-    Once written the settings stay for every later S7 entry of the episode, so a re-entry renders the same cut the
-    second review was asked to watch.  A name the operator already set is never overridden."""
-
-    def __init__(self, ctx: Any) -> None:
-        self.ctx = ctx
-        self.applied: dict[str, str] = {}
-
-    def __enter__(self) -> dict[str, str]:
-        settings = read_json(final_fix_settings_path(self.ctx), {}) or {}
-        for name, value in (settings.get("env") or {}).items():
-            if not str(os.environ.get(name) or "").strip():
-                os.environ[name] = str(value)
-                self.applied[name] = str(value)
-        return self.applied
-
-    def __exit__(self, *_exc: Any) -> None:
-        for name in self.applied:
-            os.environ.pop(name, None)
-
-
-def _final_fix_cut_windows(ctx: Any) -> dict[str, dict[str, float]]:
-    """unit -> {in, duration, start} of the current AgentCut picture track (source seconds)."""
-    project = read_json(ctx.p.agentcut_project, {}) or {}
-    out: dict[str, dict[str, float]] = {}
-    for track in ((project.get("timeline") or {}).get("videoTracks") or []):
-        for clip in track.get("clips") or []:
-            uid = str((clip.get("metadata") or {}).get("source_id") or "")
-            if uid and uid not in out:
-                out[uid] = {"in": float(clip.get("in") or 0.0), "duration": float(clip.get("duration") or 0.0),
-                            "start": float(clip.get("start") or 0.0)}
-    return out
-
-
-def final_fix_static_recut(ctx: Any, units: list[str], timeline_order: list[str]) -> list[dict[str, Any]]:
-    """Add one unit_recut entry per over-long static unit to ``<EP>_UNIT_RECUT_PLAN.json`` (free; FREE_S7
-    STATIC_SHOT_SPLIT).  Units the authored plan already re-cuts are left alone.  The authored plan, when there is
-    one, is kept beside it as ``<EP>_UNIT_RECUT_PLAN.pre_final_fix.json``."""
-    import final_fix_round as _ffr
-    import unit_recut as _ur
-    plan_path = ctx.p.assembly / f"{ctx.episode}_UNIT_RECUT_PLAN.json"
-    plan = read_json(plan_path, {}) or {}
-    if plan and plan.get("schema") != _ur.PLAN_SCHEMA:
-        return [{"kind": "STATIC_SHOT_SPLIT", "status": "SKIPPED_FOREIGN_PLAN_SCHEMA", "units": units}]
-    windows = _final_fix_cut_windows(ctx)
-    seconds: dict[str, float | None] = {}
-
-    def clip_seconds(uid: str) -> float | None:
-        if uid not in seconds:
-            clip = ctx.p.video_media / f"{uid}.mp4"
-            seconds[uid] = _probe_seconds(clip) if clip.is_file() else None
-        return seconds[uid]
-
-    actions, added = [], {}
-    for uid in units:
-        if uid in (plan.get("units") or {}):
-            actions.append({"kind": "STATIC_SHOT_SPLIT", "unit_id": uid, "status": "SKIPPED_AUTHORED_RECUT"})
-            continue
-        win = windows.get(uid)
-        if not win or win["duration"] <= 0:
-            actions.append({"kind": "STATIC_SHOT_SPLIT", "unit_id": uid, "status": "SKIPPED_NOT_IN_CUT"})
-            continue
-        pos = timeline_order.index(uid) if uid in timeline_order else -1
-        neighbours = []
-        for nb in ([timeline_order[pos + 1]] if 0 <= pos < len(timeline_order) - 1 else []) + \
-                  ([timeline_order[pos - 1]] if pos > 0 else []):
-            nwin, total = windows.get(nb), clip_seconds(nb)
-            if not nwin or not total or nb in (plan.get("units") or {}):
-                continue
-            unused = [(0.0, nwin["in"])] + [(nwin["in"] + nwin["duration"], float(total) - 0.05)]
-            neighbours.append({"unit_id": nb, "unused": [(a, b) for a, b in unused if b - a > 0]})
-        got = _ffr.static_shot_segments(uid, (win["in"], win["in"] + win["duration"]), neighbours=neighbours)
-        if got.get("status") != "PLANNED":
-            actions.append({"kind": "STATIC_SHOT_SPLIT", "unit_id": uid, "status": got.get("status")})
-            continue
-        added[uid] = {"segments": got["segments"], "reason": f"FINAL_FIX_ROUND static shot split ({got['method']})",
-                      "final_fix_round": True}
-        actions.append({"kind": "STATIC_SHOT_SPLIT", "unit_id": uid, "status": "PLANNED", "method": got["method"],
-                        **({"borrowed_from": got["borrowed_from"]} if got.get("borrowed_from") else {})})
-    if added:
-        if plan_path.is_file():
-            backup = plan_path.with_name(f"{ctx.episode}_UNIT_RECUT_PLAN.pre_final_fix.json")
-            if not backup.exists():
-                shutil.copy2(str(plan_path), str(backup))
-        merged = {"schema": _ur.PLAN_SCHEMA, "episode": ctx.episode, **{k: v for k, v in plan.items()
-                                                                         if k not in ("schema", "episode", "units")},
-                  "units": {**(plan.get("units") or {}), **added}}
-        write_json(plan_path, merged)
-    return actions
-
-
-def _final_fix_wardrobe(ctx: Any, uid: str) -> tuple[list[dict[str, Any]], list[str]]:
-    """The identity-card wardrobe rows of the characters a unit shows (editorial wardrobe contracts)."""
-    grouping = read_json(ctx.p.grouping_plan, {}) or {}
-    shot_ids = next((set(map(str, u.get("editorial_shot_ids") or [])) for u in grouping.get("units") or []
-                     if str(u.get("unit_id")) == uid), set())
-    editorial = read_json(ctx.p.editorial, {}) or {}
-    rows: dict[str, dict[str, Any]] = {}
-    for shot in editorial.get("shots") or []:
-        if str(shot.get("shot_id")) not in shot_ids:
-            continue
-        for row in (shot.get("wardrobe_contract") or {}).get("characters") or []:
-            key = str(row.get("character_id") or row.get("character") or "")
-            if key:
-                rows.setdefault(key, row)
-    return list(rows.values()), list(rows)
-
-
-def final_fix_park_units(ctx: Any, selected: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Park each selected unit's clip for ONE paid redo and record its redo sentence in
-    ``reports/<EP>_FINAL_FIX_REDO.json`` (the compile carries it as ``h3_final_fix``; S6 redoes the unit through
-    every existing gate).  S6 is reopened so the next run that includes it re-enters the wave loop."""
-    import final_fix_round as _ffr
-    path = final_fix_redo_path(ctx)
-    state = read_json(path, {}) or {"schema": _ffr.REDO_SCHEMA, "episode": ctx.episode, "units": {}}
-    park = ctx.p.video_media / f"_superseded_{ctx.run_id}_final_fix"
-    done = []
-    for row in selected:
-        uid = row["unit_id"]
-        clip = ctx.p.video_media / f"{uid}.mp4"
-        if not clip.is_file():
-            continue
-        rows, chars = _final_fix_wardrobe(ctx, uid) if "COSTUME_IDENTITY" in row["kinds"] else ([], [])
-        sentence = _ffr.redo_sentence(row["kinds"], wardrobe_rows=rows, character_ids=chars)
-        park.mkdir(parents=True, exist_ok=True)
-        clip_sha = sha256_file(clip)
-        os.replace(clip, park / clip.name)
-        rec = {"round": 1, "kind": row["kind"], "kinds": row["kinds"], "sentence": sentence,
-               "planned_credits": row.get("cost"), "parked_clip": str(park / clip.name),
-               "parked_clip_sha256": clip_sha, "on_screen_seconds": row.get("on_screen_seconds"),
-               "run_id": ctx.run_id, "recorded_at": now(), "recorded_by": TOOL_ID, "status": "PARKED"}
-        state.setdefault("units", {})[uid] = rec
-        ctx.say(f"FINAL_FIX_UNIT_REDO unit={uid} kind={row['kind']} kinds={','.join(row['kinds'])} "
-                f"planned_credits={row.get('cost')}")
-        done.append({"unit_id": uid, **{k: rec[k] for k in ("kind", "kinds", "planned_credits", "parked_clip")}})
-    if done:
-        write_json(path, state)
-        s6 = ctx.stage_state("S6")
-        s6["status"] = "REOPENED_FINAL_FIX"
-        s6["reopened"] = {"by": "final_fix_round", "units": [d["unit_id"] for d in done], "at": now()}
-        ctx.save_state()
-    return done
-
-
-def final_fix_archive_first_review(ctx: Any, report_path: str | None) -> dict[str, str]:
-    """Copy the first review's report, ledger, gate results and must-check list aside before the second review
-    overwrites them (``final_qa/final_fix_round/first_review/``)."""
-    out: dict[str, str] = {}
-    if not report_path:
-        return out
-    base = Path(str(report_path)).parent
-    dest = ctx.p.assembly / "final_qa" / "final_fix_round" / "first_review"
-    for suffix in FINAL_FIX_REVIEW_FILES:
-        src = base / f"{ctx.episode}_{suffix}"
-        if src.is_file():
-            dest.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(str(src), str(dest / src.name))
-            out[suffix] = str(dest / src.name)
-    request = REVIEWS_ROOT / ctx.episode / "final_audience_request.json"
-    if request.is_file():
-        dest.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(str(request), str(dest / request.name))
-        out["request"] = str(dest / request.name)
-    return out
-
-
-def _final_fix_credits(ctx: Any) -> float | None:
-    try:
-        return float(credits_summary(ctx).get("recorded_total_credits") or 0)
-    except Exception:  # noqa: BLE001 - bookkeeping only
-        return None
-
-
-def final_fix_voice_check(ctx: Any, uid: str, window: list[float] | None = None) -> dict[str, Any]:
-    """Speaker / voice gender mismatch at ``uid`` (E18 2026-11-20 P1): is the unit's speaker_voice_contract mapping
-    wrong (final_fix_round.voice_assignment_check against the voice registry), or does a V.O. line placed by S7
-    (``<EP>_voice_over_placement.json``) sound over the shot?  Read-only; the fix round never re-voices H3 native
-    audio, so a MAPPING_BUG is reported (record + KB + fleet note), not auto-fixed."""
-    import final_fix_round as _ffr
-    task = next((t for t in (read_json(ctx.p.video_transaction, {}) or {}).get("tasks") or []
-                 if str(t.get("unit_id") or "") == uid), None) or {}
-    machine = task.get("machine_contract") or {}
-    contract = task.get("speaker_voice_contract") or machine.get("speaker_voice_contract") or {}
-    entities = task.get("character_entities") or machine.get("character_entities") or []
-    registry_rows: list[dict[str, Any]] = []
-    try:
-        scope = getattr(ctx.p, "scope", None) or {}
-        reg_path = scope.get("voice_registry") if isinstance(scope, dict) else None
-        reg_path = reg_path or os.environ.get("QINGSHAN_VOICE_REGISTRY")
-        if reg_path:
-            registry_rows = list((read_json(Path(str(reg_path)), {}) or {}).get("major_roles") or [])
-    except Exception:  # noqa: BLE001 - no registry: the check says UNKNOWN
-        registry_rows = []
-    out = _ffr.voice_assignment_check(contract.get("bindings") or [], registry_rows, entities)
-    out["unit_id"] = uid
-    if not task:
-        out["status"] = "NO_TASK"
-    if window:
-        placement = read_json(voice_over_placement_path(ctx), {}) or {}
-        hits = [{k: r.get(k) for k in ("shot_id", "line_index", "character_id", "start", "end")}
-                for r in placement.get("rows") or []
-                if _ffr._near([float(r.get("start") or 0), float(r.get("end") or 0)], window, 0.5)]
-        if hits:
-            out["voice_over_lines"] = hits
-            out["cause_hint"] = "VOICE_OVER_PLACED_OVER_THIS_SHOT"
-    return out
-
-
-def _final_fix_annotate(ctx: Any, mapped: list[dict[str, Any]], segments: list[dict[str, Any]]) -> None:
-    """In place: voice checks on speaker / voice gender findings and the measured cause of clipped line tails
-    (tools/performance_cut rows of ``<EP>_PERFORMANCE_CUT.json``).  Best-effort, read-only."""
-    import final_fix_round as _ffr
-    perf = None
-    order = [str(s.get("unit_id")) for s in segments or []]
-    for f in mapped:
-        uid = f.get("unit_id")
-        try:
-            if f.get("kind") == "VOICE_GENDER_MISMATCH" and uid:
-                f["voice_check"] = final_fix_voice_check(ctx, str(uid), f.get("window"))
-                if f["voice_check"].get("status") == "MAPPING_BUG":
-                    ctx.say(f"FINAL_FIX_VOICE_MAPPING_BUG unit={uid} "
-                            + ",".join(str(b.get("problem")) for b in f["voice_check"].get("bugs") or []))
-                    # the bound reference itself is the wrong voice (mapping or casting): a re-render with the same
-                    # reference repeats it -> recorded (and the S4 casting check recasts it), never a paid redo
-                    f["class"] = _ffr.RECORD
-                    f["redo_skipped"] = "VOICE_MAPPING_OR_CASTING_BUG"
-            elif f.get("kind") == "DIALOGUE_TAIL_GUARD" and uid:
-                if perf is None:
-                    perf = {str(r.get("unit_id")): r for r in (read_json(
-                        ctx.p.assembly / f"{ctx.episode}_PERFORMANCE_CUT.json", {}) or {}).get("units") or []}
-                pos = order.index(str(uid)) if str(uid) in order else -1
-                nxt = perf.get(order[pos + 1]) if 0 <= pos < len(order) - 1 else None
-                f["tail_cause"] = _ffr.tail_cut_cause(perf.get(str(uid)), nxt)
-        except Exception as exc:  # noqa: BLE001 - annotation never blocks the round
-            f["annotation_error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
-
-
-def final_fix_review_findings(ctx: Any, report_path: str, cand_sha: str,
-                              segments: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
-    """The confirmed, mapped, deduped and annotated findings of one final review (None when its report is not
-    readable).  A must-check list bound to another cut is ignored."""
-    import final_fix_round as _ffr
-    if not report_path or not Path(report_path).is_file():
-        return None
-    report = read_json(Path(report_path), {}) or {}
-    checklist_path = Path(report_path).parent / f"{ctx.episode}_QA_DEFECT_CHECKLIST.json"
-    checklist = read_json(checklist_path, {}) if checklist_path.is_file() else {}
-    if isinstance(checklist, dict) and (checklist.get("bindings") or {}).get("final_video_sha256") not in (None, cand_sha):
-        checklist = {}  # a must-check list of another cut is not a finding of this one
-    mapped = _ffr.dedupe(_ffr.map_findings(_ffr.collect_findings(report, checklist), segments))
-    _final_fix_annotate(ctx, mapped, segments)
-    return mapped
-
-
-def s7_final_fix_round(ctx: Any, res: Any, final_audience: dict[str, Any], review_rejected: bool) -> dict[str, Any]:
-    """The S7 hook after the independent final review (PASS or REJECT_RECUT).  Returns {action, record} where action
-    is PROCEED (continue to final QA / release exactly as before), S7_RERUN (free fixes applied: re-run S7 now) or
-    S6_REDO_PENDING (units parked for a paid redo: S6 must run before S7).  At most one round per episode; whatever
-    the second review says, the line proceeds."""
-    import final_fix_round as _ffr
-    p = ctx.p
-    path = final_fix_record_path(ctx)
-    record = read_json(path, {}) or {}
-    cand_sha = str(final_audience.get("final_video_sha256") or sha256_file(p.final_candidate) or "")
-    verdict = "REJECT_RECUT" if review_rejected else "PASS"
-    report_path = str(final_audience.get("report") or "")
-
-    def done(rec: dict[str, Any], note: str | None = None) -> dict[str, Any]:
-        spent_now = _final_fix_credits(ctx)
-        start = rec.get("credits_at_start")
-        segments_now = (read_json(p.assembly / f"{ctx.episode}_release_timeline.json", {}) or {}).get("segments") or []
-        # the second review of a NEW cut is reconciled against the first (2026-11-20 E18: 23 of 30 "unresolved"
-        # were first-round findings never checked against the second review, counted twice)
-        second = None if note else final_fix_review_findings(ctx, report_path, cand_sha, segments_now)
-        rec.update(status="DONE", finished_at=now(),
-                   second_review={"verdict": verdict, "final_video_sha256": cand_sha, "report": report_path or None,
-                                  **({"note": note} if note else {}),
-                                  **({"findings": second} if second is not None else {})},
-                   credits_spent=(round(spent_now - float(start), 3)
-                                  if spent_now is not None and start is not None else None))
-        burn = final_fix_burn_summary(read_json(final_fix_redo_path(ctx), {}) or {})
-        if burn:
-            rec.setdefault("paid", {})["burn_checks"] = burn
-        # dedupe again: a record started by an engine without the dedupe (an episode in flight) still reconciles 1:1
-        rec["findings"] = _ffr.dedupe(rec.get("findings") or [])
-        rec["reconciliation"] = _ffr.reconcile(rec["findings"], second)
-        rec["unresolved"] = _ffr.unresolved(rec)
-        _ffr.write_record(path, rec)
-        counts = rec["reconciliation"]["counts"]
-        ctx.say(f"FINAL_FIX_ROUND_DONE verdict={verdict} episode={ctx.episode} "
-                f"units_redone={','.join(_ffr.summary(rec)['units_redone']) or '-'} "
-                f"resolved={counts.get(_ffr.RESOLVED, 0)} persists={counts.get(_ffr.PERSISTS, 0)} "
-                f"new={counts.get(_ffr.NEW, 0)} unverified={counts.get(_ffr.UNVERIFIED, 0)} "
-                f"unresolved={len(rec['unresolved'])}" + (f" ({note})" if note else ""))
-        return {"action": "PROCEED", "record": str(path), **_ffr.summary(rec)}
-
-    if record.get("status") in FINAL_FIX_IN_PROGRESS:
-        first_sha = (record.get("first_review") or {}).get("final_video_sha256")
-        if cand_sha and cand_sha != first_sha:
-            return done(record)
-        pending = final_fix_redo_pending(ctx)
-        if pending:
-            return {"action": "S6_REDO_PENDING", "record": str(path), "units": pending, **_ffr.summary(record)}
-        return done(record, "CANDIDATE_UNCHANGED_AFTER_FIX")
-    if record.get("status") == "DONE":
-        return {"action": "PROCEED", "record": str(path), **_ffr.summary(record)}
-    if record.get("status") and (record.get("first_review") or {}).get("final_video_sha256") == cand_sha:
-        return {"action": "PROCEED", "record": str(path), **_ffr.summary(record)}
-
-    base = {"episode": ctx.episode, "recorded_by": TOOL_ID, "started_at": now(),
-            "owner_policy": "never_wait_quality", "rounds_allowed": _ffr.rounds(),
-            "first_review": {"verdict": verdict, "final_video_sha256": cand_sha, "report": report_path or None}}
-    if _ffr.rounds() == 0:
-        _ffr.write_record(path, {**base, "status": "DISABLED"})
-        return {"action": "PROCEED", "record": str(path), "status": "DISABLED"}
-    segments = (read_json(p.assembly / f"{ctx.episode}_release_timeline.json", {}) or {}).get("segments") or []
-    # one finding per defect: the checklist path and the reviewer-problem path often name the same one (E18: 15
-    # problems counted as 30) -- deduped before planning and counting
-    mapped = final_fix_review_findings(ctx, report_path, cand_sha, segments) or []
-    base["findings"] = mapped
-    if not _ffr.triggered(review_rejected, mapped):
-        rec = {**base, "status": "NOT_NEEDED", "note": "first review PASS without a confirmed must-check defect"}
-        rec["unresolved"] = _ffr.unresolved(rec)
-        _ffr.write_record(path, rec)
-        return {"action": "PROCEED", "record": str(path), **_ffr.summary(rec)}
-    if not _ffr.actionable(mapped):
-        rec = {**base, "status": "NO_ACTIONABLE_FIX",
-               "note": "every confirmed finding is record-only (or has no unit); second review skipped"}
-        rec["unresolved"] = _ffr.unresolved(rec)
-        _ffr.write_record(path, rec)
-        ctx.say(f"FINAL_FIX_ROUND_DONE verdict={verdict} episode={ctx.episode} (no actionable fix; "
-                f"{len(rec['unresolved'])} finding(s) recorded)")
-        return {"action": "PROCEED", "record": str(path), **_ffr.summary(rec)}
-    if getattr(ctx, "dry", False):
-        return {"action": "PROCEED", "status": DRY, "findings": len(mapped)}
-
-    free_kinds = sorted({f["kind"] for f in mapped if f["class"] == _ffr.FREE})
-    ctx.say(f"FINAL_FIX_ROUND_START episode={ctx.episode} first_verdict={verdict} findings={len(mapped)} "
-            f"free={','.join(free_kinds) or '-'} paid_candidates="
-            f"{','.join(sorted({f['unit_id'] for f in mapped if f['class'] == _ffr.PAID and f.get('unit_id')})) or '-'}")
-    base["credits_at_start"] = _final_fix_credits(ctx)
-    base["first_review"]["archived"] = final_fix_archive_first_review(ctx, report_path)
-
-    # paid plan: one redo per unit, round cap + episode headroom, burned > costume > face by on-screen time
-    model = episode_video_model(ctx.episode)
-    seconds = {str(t.get("unit_id") or t.get("task_key")): float(t.get("duration_seconds") or 0)
-               for t in (read_json(p.video_transaction, {}) or {}).get("tasks") or []}
-    already = set(((read_json(final_fix_redo_path(ctx), {}) or {}).get("units") or {}))
-    headroom: int | None = None
-    if any(f["class"] == _ffr.PAID for f in mapped):
-        try:
-            verdict_row = ctx.budget_check(0, label="final_fix_round_headroom").get("budget_verdict") or {}
-            if verdict_row.get("headroom_credits") is not None:
-                headroom = int(verdict_row["headroom_credits"])
-        except Exception as exc:  # noqa: BLE001 - unknown headroom: no paid redo
-            ctx.say(f"   final fix round: budget headroom unavailable ({type(exc).__name__})")
-
-    def eligible(uid: str) -> str | None:
-        if model != "MiniMax-H3":
-            return f"MODEL_NOT_H3:{model}"
-        if uid in already:
-            return "ALREADY_REDONE_IN_FINAL_FIX"
-        if any(path.is_file() for path in p.video_media.glob(f"_superseded_*/{uid}.mp4")):
-            return "ALREADY_REDONE_IN_PRIOR_VIDEO_WAVE"
-        if not (p.video_media / f"{uid}.mp4").is_file():
-            return "CLIP_NOT_ON_DISK"
-        return None
-
-    paid = _ffr.plan_paid(mapped, budget=_ffr.budget_credits(), headroom=0 if headroom is None else headroom,
-                          unit_cost=lambda uid: video_task_credits(model, seconds.get(uid, 6.0), 1,
-                                                                   episode_video_resolution(ctx.episode)),
-                          eligible=eligible, unit_order=[str(s.get("unit_id")) for s in segments])
-    if headroom is None:
-        paid["headroom_note"] = "BUDGET_HEADROOM_UNKNOWN: no paid redo"
-
-    # free fixes: S7 settings + static-shot re-cut entries
-    free_actions: list[dict[str, Any]] = []
-    settings = _ffr.free_settings(free_kinds)
-    if settings["env"] or settings["kept_operator_env"]:
-        write_json(final_fix_settings_path(ctx), {"schema": _ffr.SETTINGS_SCHEMA, "episode": ctx.episode,
-                                                  "kinds": free_kinds, **settings, "recorded_at": now()})
-        for kind in free_kinds:
-            if kind in _ffr.FREE_SETTINGS:
-                free_actions.append({"kind": kind, "status": "APPLIED_ON_S7_RERUN",
-                                     "env": {k: v for k, v in settings["env"].items()
-                                             if k in _ffr.FREE_SETTINGS[kind]}})
-                ctx.say(f"FINAL_FIX_FREE_RECUT kind={kind} settings="
-                        + ",".join(f"{k}={v}" for k, v in settings["env"].items() if k in _ffr.FREE_SETTINGS[kind]))
-    static_units = sorted({f["unit_id"] for f in mapped if f["kind"] == "STATIC_SHOT_SPLIT" and f.get("unit_id")})
-    if static_units:
-        for action in final_fix_static_recut(ctx, static_units, [str(s.get("unit_id")) for s in segments]):
-            free_actions.append(action)
-            if action.get("status") == "PLANNED":
-                ctx.say(f"FINAL_FIX_FREE_RECUT kind=STATIC_SHOT_SPLIT unit={action['unit_id']} "
-                        f"method={action.get('method')}")
-    parked = final_fix_park_units(ctx, paid["selected"])
-    paid["selected"] = [row for row in paid["selected"] if row["unit_id"] in {d["unit_id"] for d in parked}]
-    paid["planned_credits"] = sum(int(row.get("cost") or 0) for row in paid["selected"])
-    applied_free = [a for a in free_actions if a.get("status") in ("PLANNED", "APPLIED_ON_S7_RERUN")]
-    if not parked and not applied_free:
-        rec = {**base, "status": "NO_ACTIONABLE_FIX", "paid": paid, "free_actions": free_actions,
-               "note": "nothing could be applied (budget / eligibility / cut); second review skipped"}
-        rec["unresolved"] = _ffr.unresolved(rec)
-        _ffr.write_record(path, rec)
-        ctx.say(f"FINAL_FIX_ROUND_DONE verdict={verdict} episode={ctx.episode} (nothing applicable)")
-        return {"action": "PROCEED", "record": str(path), **_ffr.summary(rec)}
-    status = "S6_REDO_PENDING" if parked else "S7_RERUN"
-    rec = {**base, "status": status, "paid": paid, "free_actions": free_actions}
-    _ffr.write_record(path, rec)
-    return {"action": status, "record": str(path), "units": [d["unit_id"] for d in parked], **_ffr.summary(rec),
-            **({"next": f"{RT_TOOLS / 'paid_stage.sh'} {ctx.episode} S6 S8"} if parked else {})}
 
 
 def promote_final_candidate(p: Any) -> dict[str, Any]:
@@ -11845,221 +8422,12 @@ def promote_final_candidate(p: Any) -> dict[str, Any]:
     return out
 
 
-def _gate_acceptance_orders(ctx: Any) -> list[dict[str, Any]]:
-    """The private order inbox as the S7 gate acceptances read it.
-
-    Gate acceptances are non-paid: ``roger_gate_acceptance`` validates the inbox (schema, unique seqs, latest
-    seq or self-acknowledging newer non-paid orders), the issuer and the source receipt itself.  They used to be
-    read only when ``ctx.authority_blockers`` was empty -- but that list also carries the PAID order's refusals
-    (episode scope, cap, issuer of the paid row ...), which say nothing about a gate acceptance.  A device whose
-    paid order no longer covered the episode therefore read NO orders at every S7 gate, while the read-only
-    helper (which reads the inbox directly) matched the same order (device 1101 E18, 2026-11-20).  Only the
-    coordinates an acceptance needs are required here: an absolute inbox path and a configured line owner."""
-    return _gate_acceptance_orders_diagnosed(ctx)[0]
-
-
-def _gate_acceptance_orders_diagnosed(ctx: Any) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """``_gate_acceptance_orders`` plus how the inbox was read (``roger_gate_acceptance.gate_acceptance_orders``):
-    a gate acceptance spends nothing, so an acknowledged seq that trails the inbox because of a paid row no longer
-    blanks the whole inbox at S7 (device 1101 E19, 2026-11-21)."""
-    authority = getattr(ctx, "authority", None) or {}
-    orders_path = authority.get("orders_path")
-    issuer = str(authority.get("line_owner_id") or "")
-    if not orders_path or not issuer or not Path(str(orders_path)).is_absolute():
-        return [], {"inbox": "NOT_CONFIGURED (orders_path absolute + line_owner_id required)",
-                    "orders_path": str(orders_path or ""), "line_owner_id": issuer}
-    return _rga.gate_acceptance_orders(orders_path, expected_latest_seq=authority.get("latest_order_seq") or 0,
-                                       engine_root=ENGINE, expected_issuer=issuer)
-
-
-RELEASE_LOUDNESS_GATE_ID = "RELEASE-AUDIO-LOUDNESS"
-RELEASE_LOUDNESS_MEDIA_ITEM = "UNIT_LOUDNESS_OUT_OF_ROLE_RANGE"   # historical binding key, still honoured first
-_LOUDNESS_VALUE_RE = re.compile(r"^-?\d+(?:\.\d+)?(?:LU|LUFS|DBTP)?$", re.IGNORECASE)
-
-
-def _loudness_failure_identity(failure: str) -> str:
-    """A levelling failure without its measured values: ``UNIT_LOUDNESS_OUT_OF_ROLE_RANGE:VU-03:-20.1:DIALOGUE``
-    -> ``UNIT_LOUDNESS_OUT_OF_ROLE_RANGE:VU-03:DIALOGUE``; ``ADJACENT_..:VU-01->VU-02:8.4LU`` -> ``ADJACENT_..:VU-01->VU-02``."""
-    return ":".join(part for part in str(failure).split(":") if not _LOUDNESS_VALUE_RE.match(part.strip()))
-
-
-def _loudness_binding_keys(failing: list[str]) -> list[str | None]:
-    """Media-binding keys a RELEASE-AUDIO-LOUDNESS order may use for the levelled file: the historical key,
-    every failure-code prefix (what record_supervisor_order.py derives from ``--detector``), the gate id, the
-    file role, and the plain ``decision.media_sha256``.  The sha itself must still match exactly."""
-    keys: list[str | None] = [RELEASE_LOUDNESS_MEDIA_ITEM]
-    keys += sorted({str(f).split(":", 1)[0] for f in failing if str(f)})
-    keys += [RELEASE_LOUDNESS_GATE_ID, "final_levelled", "loudness", None]
-    return keys
-
-
-def _loudness_tokens(text: str) -> frozenset[str]:
-    """Order-insensitive identity tokens of a levelling failure / order detector: measured values dropped,
-    ``VU-01->VU-02`` also split into its units, upper-cased."""
-    out: set[str] = set()
-    for part in _loudness_failure_identity(str(text)).split(":"):
-        part = part.strip().upper()
-        if not part:
-            continue
-        out.add(part)
-        if "->" in part:
-            out.update(x.strip() for x in part.split("->") if x.strip())
-    return frozenset(out)
-
-
-def _loudness_detector_covers(detector: Any, failure: str) -> bool:
-    """Does one order detector cover one failure of the levelled file it is sha-bound to?
-
-    The sha binding is exact, and a file's levelling failures are a pure function of its bytes, so on the
-    exact file the detector only has to NAME the failure, in any of the shapes recording agents use: the
-    verbatim failure; the failure with other measured values (copied from an earlier report); the failure code
-    plus its units/role in any order (``VU-03:UNIT_LOUDNESS_OUT_OF_ROLE_RANGE``, the ``<unit>:<blocker>``
-    convention of every other gate); the bare failure code; or the gate / blocker name itself."""
-    d = str(detector or "").strip()
-    if not d:
-        return False
-    if d == failure:
-        return True
-    if _rga.normalize_gate_id(d) == RELEASE_LOUDNESS_GATE_ID:
-        return True
-    code = str(failure).split(":", 1)[0].strip().upper()
-    td = _loudness_tokens(d)
-    return code in td and td <= _loudness_tokens(failure)
-
-
-def _loudness_prior_reports(p: Any, final_sha: str | None) -> dict[str, dict[str, Any]]:
-    """Levelled reports this episode parked (``<stem>__superseded_*`` beside the report, or moved into an
-    ``assembly/_superseded_*/`` folder by hand): ``{output sha: {path, picture, failures}}``."""
-    report = Path(str(p.leveled_audio_report))
-    found: list[Path] = sorted(report.parent.glob(f"{report.stem}__superseded_*{report.suffix}"))
-    for folder in sorted(report.parent.glob("_superseded_*")):
-        if folder.is_dir():
-            found += sorted(folder.glob(f"{report.stem}*{report.suffix}"))
-    prior: dict[str, dict[str, Any]] = {}
-    for parked in found:
-        old = read_json(parked, {}) or {}
-        old_sha = str((old.get("output_release") or {}).get("sha256") or "")
-        if old_sha and old_sha != final_sha:
-            prior.setdefault(old_sha, {"path": str(parked), "picture": old.get("source_video_stream_sha256"),
-                                       "failures": [str(f) for f in old.get("failures") or [] if str(f)]})
-    return prior
-
-
-def s7_release_loudness_acceptance(ctx: Any, p: Any, failing: list[str],
-                                   final_sha: str | None) -> tuple[dict[str, Any] | None, dict[str, Any]]:
-    """The line-owner order that carries a FAILed release levelling, plus how it matched (or exactly why not).
-
-    Every order row must be an active, source-receipted GATE_FAIL_ACCEPTANCE of the line owner for this episode
-    and gate (spelling normalised) -- ``roger_gate_acceptance.acceptance_row_refusal``.
-
-    Rule 1 (EXACT_SHA): the order binds the sha256 of the CURRENT levelled file (under any key, or the plain
-    ``media_sha256``) and its detectors name every current failure (``_loudness_detector_covers``).
-
-    Rule 2 (RECORDED_DRIFT_SAME_PICTURE): the order binds the sha256 of a levelled file this episode parked
-    (``_loudness_prior_reports``) that was made from the SAME picture stream, and every current failure is, by
-    identity (code + units + role, measured LU values stripped), a failure the order covered on that file.  A
-    re-level of the same cut (S7 re-entry, the final-fix-round S7 rerun, a hand-moved report) moves the numbers
-    by a few tenths and changes the sha; it does not add a failing unit.  A different picture, a new failing
-    unit/code, another episode/gate/issuer, or no receipt never matches.
-
-    ``info`` always names the rule that matched, or ``reason`` plus one ``candidates`` row per order of this
-    episode/gate saying which check refused it (row, sha, uncovered failures, drift)."""
-    failing = list(dict.fromkeys(str(f) for f in failing if str(f)))
-    info: dict[str, Any] = {"gate_id": RELEASE_LOUDNESS_GATE_ID, "failing": list(failing),
-                            "media": str(p.final_levelled), "media_sha256": final_sha}
-    if not failing or not final_sha:
-        info["reason"] = ("NO_LEVELLED_FILE (leveller produced no output: see the s7_level_native_release_audio "
-                          "step log)" if not final_sha else
-                          "NO_FAILURES_RECORDED (leveller exit != 0 but its report lists no failures)")
-        return None, info
-    orders, inbox = _gate_acceptance_orders_diagnosed(ctx)
-    info["orders_read"] = len(orders)
-    info["inbox"] = inbox
-    issuer = str((getattr(ctx, "authority", None) or {}).get("line_owner_id") or "")
-    current = read_json(p.leveled_audio_report, {}) or {}
-    picture = current.get("source_video_stream_sha256")
-    prior = _loudness_prior_reports(p, final_sha)
-    preferred = _loudness_binding_keys(failing)
-    candidates: list[dict[str, Any]] = []
-
-    def _pick(keys: list[Any]) -> Any:
-        return next((k for k in preferred if k in keys), keys[0])
-
-    for row in sorted(orders, key=lambda r: -int(r.get("seq") or 0)):
-        dec = row.get("decision") or {}
-        same_gate = (str(dec.get("episode") or "") == ctx.episode
-                     and _rga.normalize_gate_id(dec.get("gate_id")) == RELEASE_LOUDNESS_GATE_ID)
-        refusal = _rga.acceptance_row_refusal(row, episode=ctx.episode, gate_id=RELEASE_LOUDNESS_GATE_ID,
-                                              expected_issuer=issuer, engine_root=ENGINE)
-        if refusal:
-            if same_gate:
-                candidates.append({"seq": row.get("seq"), "refused": refusal})
-            continue
-        detectors = [str(d) for d in dec.get("detectors") or [] if str(d)]
-        shas = _rga.bound_shas(dec)
-        exact_keys = [k for k, v in shas.items() if v == final_sha]
-        uncovered = [f for f in failing if not any(_loudness_detector_covers(d, f) for d in detectors)]
-        if exact_keys and not uncovered:
-            info.update(rule="EXACT_SHA", media_item_id=_pick(exact_keys),
-                        coverage=("VERBATIM" if set(failing) <= set(detectors) else "BY_IDENTITY_OR_CODE"))
-            return row, info
-        cand: dict[str, Any] = {"seq": row.get("seq"),
-                                "bound_sha256": {("media_sha256" if k is None else k): v for k, v in shas.items()},
-                                "binds_current_sha": bool(exact_keys)}
-        if exact_keys:
-            cand["uncovered_failures"] = uncovered
-        drift_refusals = []
-        for key, sha in shas.items():
-            old = prior.get(sha)
-            if old is None:
-                continue
-            if not picture or old["picture"] != picture:
-                drift_refusals.append({"bound_sha256": sha, "report": old["path"], "refused": "DIFFERENT_PICTURE"})
-                continue
-            covered = {_loudness_tokens(f) for f in old["failures"]
-                       if any(_loudness_detector_covers(d, f) for d in detectors)}
-            covered |= {_loudness_tokens(d) for d in detectors if ":" in d}
-            new = [f for f in failing if _loudness_tokens(f) not in covered]
-            if new:
-                drift_refusals.append({"bound_sha256": sha, "report": old["path"],
-                                       "refused": "FAILURES_NOT_COVERED_ON_BOUND_FILE", "uncovered_failures": new})
-                continue
-            info.update(rule="RECORDED_DRIFT_SAME_PICTURE", media_item_id=key, bound_sha256=sha,
-                        bound_report=old["path"], source_video_stream_sha256=picture,
-                        failure_identities=sorted(_loudness_failure_identity(f) for f in failing))
-            return row, info
-        if drift_refusals:
-            cand["drift"] = drift_refusals
-        elif not exact_keys:
-            cand["refused"] = "SHA_NOT_CURRENT_AND_NOT_A_PARKED_LEVELLED_FILE_OF_THIS_EPISODE"
-        candidates.append(cand)
-    if not orders:
-        info["reason"] = f"NO_ORDERS_READ ({inbox.get('inbox')})"
-    else:
-        info["reason"] = "NO_ORDER_MATCHES_EPISODE_GATE_FAILURES_AND_SHA"
-        if not candidates:
-            info["reason_detail"] = f"no active GATE_FAIL_ACCEPTANCE row for {ctx.episode} {RELEASE_LOUDNESS_GATE_ID}"
-    info["candidates"] = candidates[:20]
-    info["parked_levelled_reports"] = {k[:12]: v["path"] for k, v in prior.items()}
-    info["record_hint"] = (f"record_supervisor_order.py --episode {ctx.episode} --gate-id {RELEASE_LOUDNESS_GATE_ID} "
-                           + " ".join(f"--detector '{f}'" for f in failing)
-                           + "".join(f" --media {code}={p.final_levelled}"
-                                     for code in sorted({f.split(':', 1)[0] for f in failing}))
-                           + " --order ... --context ... --orders <private inbox>; then resume S7")
-    return None, info
-
-
 def _reusable_release_level(p: Any, source: Any) -> dict[str, Any] | None:
-    """The existing levelled release candidate made from the current source picture (PASS, or a recorded FAIL).
-
-    A FAIL is reused too (field device …1324 E03, 2026-11-09): re-levelling a FAIL parked the output and wrote a
-    new one, so a RELEASE-AUDIO-LOUDNESS order bound to the measured file's sha could never be honoured on
-    re-entry.  The caller still routes a reused FAIL through the same order check (exit_code 1)."""
+    """The existing levelled release candidate, if it is a PASS made from the current source picture."""
     report = read_json(p.leveled_audio_report, {}) or {}
     source = Path(str(source))
-    status = str(report.get("status") or "")
     if not (p.final_levelled.is_file() and source.is_file()
-            and (status.startswith("PASS") or status.startswith("FAIL"))
+            and str(report.get("status") or "").startswith("PASS")
             and report.get("source_video_stream_sha256")):
         return None
     # the picture stream alone is not enough: the pitch-unify stage rewrites the AUDIO under a bit-exact
@@ -12078,22 +8446,6 @@ def _reusable_release_level(p: Any, source: Any) -> dict[str, Any] | None:
         return None
     return {"report": str(p.leveled_audio_report), "status": report["status"],
             "source_video_stream_sha256": current, "final_sha256": sha256_file(p.final_levelled)}
-
-
-def transcribe_clip(model: Any, mp4: Path, language: str, *, words: bool = False) -> list[dict[str, Any]]:
-    """One unit clip through the S7 whisper pass (``model`` = faster-whisper ``WhisperModel("small", cpu, int8)``).
-    Shared with video Q2's push-in kept window (CAMERA_GRAMMAR_V1, line owner 2026-10-29), which predicts the
-    S7 dialogue head/tail trims from the same ASR."""
-    if words:
-        segs, _ = model.transcribe(str(mp4), language=language, beam_size=5, vad_filter=True,
-                                   word_timestamps=True)
-        return [{"start": round(x.start, 3), "end": round(x.end, 3), "text": x.text.strip(),
-                 "words": [{"start": round(w.start, 3), "end": round(w.end, 3), "word": w.word}
-                           for w in (getattr(x, "words", None) or [])]}
-                for x in segs]
-    segs, _ = model.transcribe(str(mp4), language=language, beam_size=5, vad_filter=True)
-    return [{"start": round(x.start, 3), "end": round(x.end, 3), "text": x.text.strip()}
-            for x in segs]
 
 
 def transcribe_units(ctx: Ctx, media_dir: Path, episode: str, *,
@@ -12116,10 +8468,19 @@ def transcribe_units(ctx: Ctx, media_dir: Path, episode: str, *,
     clips = sorted(media_dir.glob(f"{episode}-VU-*.mp4"))
     if not clips:
         return {}
-    model = WhisperModel(_whisper_model_name(ctx_language(ctx)), device="cpu", compute_type="int8")
+    model = WhisperModel("small", device="cpu", compute_type="int8")
 
     def _one(mp4: Path) -> list[dict[str, Any]]:
-        return transcribe_clip(model, mp4, ctx_language(ctx), words=words)
+        if words:
+            segs, _ = model.transcribe(str(mp4), language=ctx_language(ctx), beam_size=5, vad_filter=True,
+                                       word_timestamps=True)
+            return [{"start": round(x.start, 3), "end": round(x.end, 3), "text": x.text.strip(),
+                     "words": [{"start": round(w.start, 3), "end": round(w.end, 3), "word": w.word}
+                               for w in (getattr(x, "words", None) or [])]}
+                    for x in segs]
+        segs, _ = model.transcribe(str(mp4), language=ctx_language(ctx), beam_size=5, vad_filter=True)
+        return [{"start": round(x.start, 3), "end": round(x.end, 3), "text": x.text.strip()}
+                for x in segs]
 
     try:
         workers = max(1, int(os.environ.get("NALU_S7_ASR_WORKERS") or 2))
@@ -12165,28 +8526,6 @@ def voice_over_speech_windows(project: dict[str, Any], unit_asr: dict[str, Any],
     return sorted(windows)
 
 
-def trimmed_unit_bounds(contract: dict[str, Any], grouping: dict[str, Any], project: dict[str, Any]
-                        ) -> dict[str, tuple[float, float]]:
-    """shot_id -> (start, end) of its unit clip on the final timeline, for units whose clip is shorter
-    than the sum of their shots' authored target_seconds (performance cut / tail trim)."""
-    clips = {str((clip.get("metadata") or {}).get("source_id") or ""): clip
-             for track in (project.get("timeline") or {}).get("videoTracks") or []
-             for clip in track.get("clips") or []}
-    target = {str(s.get("shot_id")): float(s.get("target_seconds") or 0.0) for s in contract.get("shots") or []}
-    out: dict[str, tuple[float, float]] = {}
-    for unit in grouping.get("units") or []:
-        clip = clips.get(str(unit.get("unit_id")))
-        if clip is None:
-            continue
-        sids = [str(sid) for sid in unit.get("editorial_shot_ids") or []]
-        start, duration = float(clip.get("start") or 0), float(clip.get("duration") or 0)
-        if duration <= 0 or duration + 1e-3 >= sum(target.get(sid, 0.0) for sid in sids):
-            continue
-        for sid in sids:
-            out[sid] = (start, start + duration)
-    return out
-
-
 def s7_voice_over(ctx: Ctx, res: StageResult, picture: Path, unit_asr: dict[str, Any]
                   ) -> tuple[Path, list[str]]:
     """Place and mix V.O. narration onto the rendered native cut (before burn-in subtitles).
@@ -12227,8 +8566,7 @@ def s7_voice_over(ctx: Ctx, res: StageResult, picture: Path, unit_asr: dict[str,
     speaking_units = {str(unit.get("unit_id")) for unit in grouping.get("units") or []
                       if spoken_shots & {str(sid) for sid in unit.get("editorial_shot_ids") or []}}
     rows, failures = _vo.place(ordered, shot_starts, voice_over_speech_windows(project, unit_asr, speaking_units),
-                               picture_end=media_seconds(picture),
-                               trimmed_units=trimmed_unit_bounds(read_json(p.contract, {}) or {}, grouping, project))
+                               picture_end=media_seconds(picture))
     if failures:
         return picture, failures
     mixed = p.assembly / f"{ctx.episode}_picture_native_vo.mp4"
@@ -12301,50 +8639,6 @@ def _unit_energy_db(path: Path, hop: float = 0.02) -> list[float] | None:
     return out
 
 
-def _unit_motion_energy(path: Path, width: int = 64, height: int = 112) -> list[float] | None:
-    """Per frame pair: mean absolute grey-level difference (0-255) of a ``width`` x ``height`` grey downscale of a unit
-    clip (free, local ffmpeg; the craft-standard peak-window trim).  None when the clip cannot be decoded."""
-    if not path.is_file():
-        return None
-    run = subprocess.run([_media.require_ffmpeg(), "-v", "error", "-i", str(path), "-an", "-vf",
-                          f"scale={width}:{height}:flags=area,format=gray", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
-                         capture_output=True, check=False)
-    size = width * height
-    if run.returncode != 0 or len(run.stdout) < 2 * size:
-        return None
-    count = len(run.stdout) // size
-    try:
-        import numpy as _np_motion  # noqa: PLC0415 -- the engine venv ships numpy
-        frames = _np_motion.frombuffer(run.stdout[:count * size], dtype=_np_motion.uint8).reshape(count, size)
-        diffs = _np_motion.abs(frames[1:].astype(_np_motion.int16) - frames[:-1].astype(_np_motion.int16))
-        return [round(float(v), 4) for v in diffs.mean(axis=1)]
-    except ImportError:  # pragma: no cover
-        data = run.stdout
-        return [round(sum(abs(data[i * size + j] - data[(i - 1) * size + j]) for j in range(size)) / size, 4)
-                for i in range(1, count)]
-
-
-def s7_peak_window_trim(ctx: Ctx, perf: dict[str, Any], contract: dict[str, Any],
-                        grouping: dict[str, Any]) -> dict[str, Any]:
-    """NALU_CRAFT_STANDARD_v1 S-03/S-05 (line owner 2026-11-17, option A): cut each eligible silent unit of the
-    performance-cut plan to its v1 on-screen length around the take's motion peak (tools/performance_cut
-    .apply_peak_windows; motion measured here on the unit clip, free).  The unit total never goes below the brief's
-    target_seconds x NALU_S7_PEAK_TRIM_RUNTIME_FLOOR_RATIO (0.9); NALU_S7_PEAK_TRIM=off or contract
-    ``"s7_peak_trim": "OFF"`` disables it.  Never raises: an error leaves the plan as it was."""
-    import performance_cut as _perf
-    try:
-        enabled = _perf.peak_trim_enabled(contract)
-        candidates = _perf.peak_candidates(perf, contract, grouping) if enabled else []
-        motion = {c["unit_id"]: _unit_motion_energy(ctx.p.video_media / f"{c['unit_id']}.mp4") for c in candidates}
-        brief = read_json(RUNTIME / "briefs" / f"{ctx.episode}_PRODUCTION_BRIEF.json", {}) or {}
-        target = float(brief.get("target_seconds") or SCRIPT_DEFAULT_TARGET_SECONDS)
-        floor = round(target * _perf.runtime_floor_ratio(), 3)
-        return _perf.apply_peak_windows(perf, contract, grouping, motion, runtime_floor_seconds=floor,
-                                        enabled=enabled)
-    except Exception as exc:  # noqa: BLE001 -- a pacing polish, never a blocker
-        return {"status": f"SKIPPED_ERROR:{type(exc).__name__}:{str(exc)[:160]}"}
-
-
 def s7_dialogue_tail_trim(ctx: Ctx, res: StageResult, contract: dict[str, Any]
                           ) -> tuple[dict[str, Any] | None, Path | None]:
     """CAMERA_GRAMMAR_V1 only (line owner 2026-10-23): cut each dialogue unit 0.5 s after its last line.
@@ -12379,70 +8673,12 @@ def s7_dialogue_tail_trim(ctx: Ctx, res: StageResult, contract: dict[str, Any]
                                          "removed_seconds": report["removed_seconds"]}
     head = _head.plan(contract, read_json(p.grouping_plan, {}) or {}, asr, clip_seconds, report)
     head_path = p.assembly / f"{ctx.episode}_DIALOGUE_HEAD_TRIM.json"
-    # Cut to the performance (owner 2026-11-02, lab 化神 E01; tools/performance_cut.py): every unit is cut at its
-    # head/tail to the scripted performance (unscripted speech, a repeated take, talking in a silent unit removed);
-    # the decided in/out points are written into the tail/head reports the build and later S7 steps follow.
-    import performance_cut as _perf
-    grouping = read_json(p.grouping_plan, {}) or {}
-    shot_unit = {str(s): str(u.get("unit_id")) for u in grouping.get("units") or []
-                 for s in u.get("editorial_shot_ids") or []}
-    vo_seconds: dict[str, list[float]] = {}
-    for row in (read_json(voice_over_manifest_path(ctx), {}) or {}).get("rows") or []:
-        uid = shot_unit.get(str(row.get("shot_id")))
-        if uid and row.get("duration_seconds"):
-            vo_seconds.setdefault(uid, []).append(float(row["duration_seconds"]))
-    perf = _perf.plan(contract, grouping, asr, clip_seconds, {k: v for k, v in energy.items() if v},
-                      report, head, vo_seconds)
-    # craft standard v1 (owner 2026-11-17, option A): silent units cut to their v1 length around the motion peak
-    peak = s7_peak_window_trim(ctx, perf, contract, grouping)
-    perf_path = p.assembly / f"{ctx.episode}_PERFORMANCE_CUT.json"
-    write_json(perf_path, perf)
-    report, head = _perf.merge(report, head, perf)
-    write_json(report_path, report)
     write_json(head_path, head)
-    res.receipts.append(str(perf_path))
-    res.details["performance_cut"] = {
-        "report": str(perf_path), "changed_units": perf["changed_units"],
-        "before_total_seconds": perf["before_total_seconds"], "after_total_seconds": perf["after_total_seconds"],
-        "units": [{k: r.get(k) for k in ("unit_id", "before_in", "before_out", "after_in", "after_out", "reasons")}
-                  for r in perf["units"] if r.get("reasons")],
-        "warnings": perf["warnings"],
-        "peak_trim": {k: peak.get(k) for k in ("status", "candidates", "peak_units", "head_units", "scale",
-                                               "removed_seconds", "before_total_seconds", "after_total_seconds")}}
-    if perf["warnings"]:
-        res.details.setdefault("warnings", []).extend(perf["warnings"])
-    res.details["dialogue_tail_trim"] = {"report": str(report_path), "trimmed_units": report["trimmed_units"],
-                                         "removed_seconds": report["removed_seconds"]}
     res.details["dialogue_head_trim"] = {"report": str(head_path), "trimmed_units": head["trimmed_units"],
                                          "removed_seconds": head["removed_seconds"],
                                          "apply": str(head_path) if head["trimmed_units"] else None}
-    # source seconds (captions / V.O. / sound bridge / burst mute map them through the clip in-point)
-    cut = _perf.windows(report, head, clip_seconds)
-    # the tail guard keeps a quarter second after the line even where unscripted speech starts right at its end
-    # (owner 2026-11-19): segments starting after the line end stay out of the caption / V.O. timing
-    trimmed = _head.strip_words(_trim.trim_unit_asr(_perf.cut_unit_asr(asr, cut, perf), report))
+    trimmed = _head.strip_words(_head.shift_unit_asr(_trim.trim_unit_asr(asr, report), head))
     return trimmed, (report_path if report["trimmed_units"] else None)
-
-
-def s7_measured_edit_yield_to_performance_cut(ctx: Ctx, res: StageResult, constraints_file: Path | None) -> list[str]:
-    """Units without an on-screen scripted line follow the performance cut, not the measured edit.
-
-    The measured-edit constraints are built from the S6 dialogue QA before the performance cut runs,
-    and the AgentCut build applies the measured in-point first, so a V.O.-only unit the performance
-    cut held for its narration (VO_HOLD) was cut down to the speech heard in it and S7 stopped on
-    VOICE_OVER_OVERLAPS_DIALOGUE (E13 VU-010 / VU-013).  Drops those rows from the constraints file
-    (kept under ``yielded_to_performance_cut``) and returns the unit ids.  No performance-cut report
-    (episode outside CAMERA_GRAMMAR_V1) or no constraints file: nothing changes."""
-    perf_path = ctx.p.assembly / f"{ctx.episode}_PERFORMANCE_CUT.json"
-    if constraints_file is None or not Path(constraints_file).is_file() or not perf_path.is_file():
-        return []
-    import measured_edit_constraints as _mec  # noqa: PLC0415 - engine tools dir is on sys.path
-    payload, dropped = _mec.yield_to_performance_cut(read_json(constraints_file, {}) or {},
-                                                     read_json(perf_path, {}) or {})
-    if dropped:
-        write_json(Path(constraints_file), payload)
-        res.details["measured_edit_yielded_to_performance_cut"] = dropped
-    return dropped
 
 
 def s7_push_in_compensation(ctx: Ctx, res: StageResult, contract: dict[str, Any]) -> Path | None:
@@ -12459,10 +8695,6 @@ def s7_push_in_compensation(ctx: Ctx, res: StageResult, contract: dict[str, Any]
         return None
     p = ctx.p
     report_path = p.assembly / f"{ctx.episode}_PUSH_IN_COMPENSATION.json"
-    if not _pic.applies(ctx_render_style(ctx)):  # InsightFace face widths: NOT_APPLICABLE to anime
-        write_json(report_path, _pic.not_applicable_report(ctx.episode, ctx_render_style(ctx)))
-        res.details["push_in_compensation"] = {"report": str(report_path), "status": "NOT_APPLICABLE"}
-        return None
     try:
         clips = {mp4.stem: mp4 for mp4 in sorted(p.video_media.glob(f"{ctx.episode}-VU-*.mp4"))}
         windows = _pic.cut_windows(
@@ -12518,10 +8750,8 @@ def s7_unit_audio_levelling(ctx: Ctx, res: StageResult, contract: dict[str, Any]
         pictures = {uid: Path(str(row["output"])) for uid, row in _pic.applied_sources(
             read_json(p.assembly / f"{ctx.episode}_PUSH_IN_COMPENSATION.json", {}) or {}).items()}
         ffmpeg = _media.require_ffmpeg()
-        import performance_cut as _perf  # unit ASR is in source seconds; levelling reads seconds from the in-point
         report = _smooth.build_levelling_report(
-            ctx.episode, clips, windows, roles, _perf.shift_to_cut(unit_asr or {}, windows), dict(_targets),
-            p.assembly / "unit_audio_levelling",
+            ctx.episode, clips, windows, roles, unit_asr, dict(_targets), p.assembly / "unit_audio_levelling",
             measure_fn=lambda clip, spans: _smooth.measure_spans(clip, spans, ffmpeg=ffmpeg),
             render_fn=lambda clip, picture, out, gain: _smooth.render_levelled(clip, picture, out, gain, ffmpeg=ffmpeg),
             pictures=pictures)
@@ -12613,55 +8843,6 @@ def s7_leading_burst_mute(ctx: Ctx, res: StageResult, picture: Path,
     return out
 
 
-def s7_silent_unit_stray_speech_mute(ctx: Ctx, res: StageResult, picture: Path) -> Path:
-    """Mute the murmur H3 adds to some silent units (fleet 2026-11-13: dialogue:unexpected_native_*_speech_present
-    on 10 devices), on the rendered native cut, BEFORE the L-cut mix so a bridged speaker line is never touched.
-
-    The windows are the S6 real-speech segments of units with no scripted line (tools/silent_unit_stray_speech.py),
-    used only when the QA record measured the clip on disk now.  Ambience outside the windows is kept; 30 ms ramps;
-    video stream copied, duration unchanged.  Every episode (not only CAMERA_GRAMMAR_V1): it is free and only acts
-    where S6 measured stray speech.  Report <EP>_SILENT_UNIT_STRAY_SPEECH.json; any failure only skips the mute
-    (recorded), never blocks S7."""
-    import silent_unit_stray_speech as _stray
-    p = ctx.p
-    report_path = p.assembly / f"{ctx.episode}_SILENT_UNIT_STRAY_SPEECH.json"
-    try:
-        clips = {mp4.stem: mp4 for mp4 in sorted(p.video_media.glob(f"{ctx.episode}-VU-*.mp4"))}
-        records = {uid: read_json(p.postgen_dir / uid / f"{uid}_POST_GENERATION_QA.json", None) for uid in clips}
-        report = _stray.plan(clips, {k: v for k, v in records.items() if isinstance(v, dict)}, sha256_file)
-        windows = _stray.timeline_windows(report, read_json(p.agentcut_project, {}) or {})
-        report.update({"episode": ctx.episode, "source_picture": str(picture), "timeline_windows": windows})
-        if not windows:
-            write_json(report_path, report)
-            res.details["silent_unit_stray_speech"] = {"report": str(report_path), "muted_units": 0}
-            return picture
-        out = p.assembly / f"{ctx.episode}_picture_native_straymute.mp4"
-        argv = [_media.require_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(picture),
-                "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy", "-af", _stray.mix_filter(windows),
-                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", str(out)]
-        run = subprocess.run(argv, capture_output=True, text=True, check=False)
-        res.steps.append({"name": "s7_silent_unit_stray_speech_mute", "exit_code": run.returncode, "argv": argv,
-                          "log": "in-process ffmpeg", "stderr_tail": tail(run.stderr)})
-        if run.returncode != 0 or not out.is_file() or _video_stream_hash(picture) != _video_stream_hash(out):
-            out.unlink(missing_ok=True)
-            report["status"] = "SKIPPED_MIX_FAILED"
-            write_json(report_path, report)
-            res.details["silent_unit_stray_speech"] = {"report": str(report_path), "status": report["status"]}
-            return picture
-        report.update({"status": "APPLIED", "output_picture": str(out), "output_picture_sha256": sha256_file(out),
-                       "video_stream_bit_exact": True})
-        write_json(report_path, report)
-    except Exception as exc:  # noqa: BLE001 -- the mute is a polish step, never a blocker
-        write_json(report_path, {"schema": _stray.SCHEMA, "episode": ctx.episode,
-                                 "status": f"SKIPPED_ERROR:{type(exc).__name__}:{exc}"})
-        res.details["silent_unit_stray_speech"] = {"report": str(report_path), "status": "SKIPPED_ERROR"}
-        return picture
-    res.receipts.append(str(report_path))
-    res.details["silent_unit_stray_speech"] = {"report": str(report_path), "muted_units": report["muted_units"],
-                                               "picture": str(out)}
-    return out
-
-
 def s7_sound_bridge_mix(ctx: Ctx, res: StageResult, picture: Path) -> tuple[Path, list[str]]:
     """Mix each applied L-cut's speaker audio over the reaction picture (native ducked); video copied.
 
@@ -12704,40 +8885,6 @@ def s7_sound_bridge_mix(ctx: Ctx, res: StageResult, picture: Path) -> tuple[Path
 
 
 def stage_s7(ctx: Ctx) -> StageResult:
-    """S7 with the final fix round (line owner 2026-11-20): the round's FREE settings are applied to every S7 pass of
-    the episode; free fixes re-run S7 once in this process; units parked for a paid redo stop S7 until S6 landed
-    them (``paid_stage.sh <EP> S6 S8``).  See :func:`s7_final_fix_round`."""
-    import final_fix_round as _ffr
-    pending = final_fix_redo_pending(ctx)
-    if pending:
-        res = StageResult(BLOCKED)
-        res.blockers = [f"FINAL_FIX_ROUND_S6_REDO_PENDING:{','.join(pending)}"]
-        res.details = {"final_fix_round": {"action": "S6_REDO_PENDING", "units": pending,
-                                           **_ffr.summary(read_json(final_fix_record_path(ctx), {}) or {}),
-                                           "next": f"{RT_TOOLS / 'paid_stage.sh'} {ctx.episode} S6 S8"}}
-        ctx.say(f"   S7 waits for the final-fix S6 redo of {', '.join(pending)}: run "
-                f"{RT_TOOLS / 'paid_stage.sh'} {ctx.episode} S6 S8")
-        return res
-    with _final_fix_env(ctx) as applied:
-        res = _stage_s7_pass(ctx)
-    if applied:
-        res.details["final_fix_s7_settings"] = applied
-    fix = (res.details or {}).get("final_fix_round") or {}
-    if fix.get("action") == "S7_RERUN" and not getattr(ctx, "_final_fix_rerun", False):
-        ctx._final_fix_rerun = True
-        ctx.say("-- S7: re-running assembly once with the final fix round's free fixes")
-        first = res
-        with _final_fix_env(ctx) as applied:
-            res = _stage_s7_pass(ctx)
-        res.steps = list(first.steps) + list(res.steps)
-        res.details["final_fix_round_first_pass"] = {"status": first.status, "blockers": first.blockers,
-                                                     "final_fix_round": fix}
-        if applied:
-            res.details["final_fix_s7_settings"] = applied
-    return res
-
-
-def _stage_s7_pass(ctx: Ctx) -> StageResult:
     """Q2 admission -> AgentCut project -> render -> release loudness -> final QA.
 
     Nothing in this stage stubs media.  Each link runs only when its real input
@@ -12924,8 +9071,6 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
     except Exception as exc:  # noqa: BLE001
         res.blockers = [f"SUBTITLE_ASR_FAILED:{type(exc).__name__}:{exc}"]
         return res
-    if trimmed_asr is not None:  # the performance cut ran: silent / V.O.-only units follow it alone
-        s7_measured_edit_yield_to_performance_cut(ctx, res, constraints_file)
     if tail_trim is not None:
         build_argv += ["--dialogue-tail-trim", tail_trim]
         res.details["commands"]["build_agentcut"] = q(build_argv)
@@ -12966,7 +9111,7 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
     import camera_grammar_policy as _cgp_xf
     if _cgp_xf.active(read_json(p.contract, {}) or {}, episode=ctx.episode):
         import s7_audio_smoothing as _smooth_xf
-        build_argv += ["--audio-cut-crossfade-seconds", f"{s7_cut_crossfade_seconds(_smooth_xf.CUT_CROSSFADE_S):g}"]
+        build_argv += ["--audio-cut-crossfade-seconds", f"{_smooth_xf.CUT_CROSSFADE_S:g}"]
     res.details["commands"]["build_agentcut"] = q(build_argv)
     res.details["commands"]["level_native_release_audio"] = q(level_argv)
 
@@ -13016,10 +9161,8 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
     # 5a. L-cuts (CAMERA_GRAMMAR_V1, authored sound bridges): the speaker's line plays on over the
     # reaction picture; no applied bridge -> the native picture continues unchanged.
     # 5a0. leading vocal burst (CAMERA_GRAMMAR_V1): muted on the native cut before the L-cut mix.
-    # 5a00. stray H3 murmur in silent units (every episode; S6 real-speech windows): muted before the L-cut mix.
     native_source, bridge_blockers = s7_sound_bridge_mix(
-        ctx, res, s7_silent_unit_stray_speech_mute(
-            ctx, res, s7_leading_burst_mute(ctx, res, p.picture_native, trimmed_asr)))
+        ctx, res, s7_leading_burst_mute(ctx, res, p.picture_native, trimmed_asr))
     if bridge_blockers:
         res.steps.extend(steps)
         res.blockers = bridge_blockers
@@ -13034,33 +9177,22 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
                           if captioned_source != native_source and vo_placement.is_file() else [])
     # CAMERA_GRAMMAR_V1 (lab E02 VU-001): a line too long for 2 normal-size rows becomes sequential cues
     import camera_grammar_policy as _cgp
-    # final fix round (owner 2026-11-20): a confirmed bad caption wrap turns the splitter on for any episode
     split_argv: list[Any] = (["--split-long-captions"]
-                             if _cgp.active(read_json(p.contract, {}) or {}, episode=ctx.episode)
-                             or str(os.environ.get("NALU_S7_SPLIT_LONG_CAPTIONS") or "").strip().lower()
-                             in ("1", "true", "on") else [])
+                             if _cgp.active(read_json(p.contract, {}) or {}, episode=ctx.episode) else [])
     # H3_BURNED_TEXT_COVER_V1 (line owner 2026-10-31, E12): H3 burns the spoken line into the picture; OCR the
     # band, then the captions sit on a bar over it and the bar also covers every burned-text run.
     import burned_text_cover as _btc
     cover_argv: list[Any] = []
-    if _btc.active(read_json(p.contract, {}) or {}, episode=ctx.episode, config=getattr(ctx, "config", None)):
+    if _btc.active(read_json(p.contract, {}) or {}, episode=ctx.episode):
         cover_json = p.assembly / f"{ctx.episode}_H3_BURNED_TEXT_INTERVALS.json"
         scan_step = ctx.run([VENV, ENGINE / "tools/burned_text_cover.py", "scan", captioned_source,
-                             "--episode", ctx.episode, "--contract", p.contract, "--out", cover_json],
-                            name="s7_burned_text_scan")
+                             "--out", cover_json], name="s7_burned_text_scan")
         steps.append(scan_step)
         if scan_step["exit_code"] != 0 or not cover_json.is_file():
             res.steps.extend(steps)
             res.blockers = ["H3_BURNED_TEXT_SCAN_FAILED"]
             return res
         cover_argv = ["--cover-band", "--cover-intervals", cover_json]
-        # owner 2026-11-19: boxes over the area cap / on a face are not blurred; recorded for review, never a stop
-        flagged = (read_json(cover_json, {}) or {}).get("flagged_for_review") or []
-        if flagged:
-            res.details["burned_text_cover_flagged_for_review"] = flagged
-            res.details.setdefault("warnings", []).append(
-                f"H3_BURNED_TEXT_FLAGGED_FOR_REVIEW:{len(flagged)} burned-text box(es) left unblurred "
-                "(over the area cap or on a face); see " + str(cover_json))
     sub_step = ctx.run([VENV, RT_TOOLS / "build_burnin_subtitles.py", "--episode", ctx.episode,
                         "--project", p.agentcut_project, "--asr", asr_json, "--contract", p.contract,
                         "--grouping", p.grouping_plan, "--source", captioned_source,
@@ -13077,13 +9209,11 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
     if cover_argv:
         cover_check = p.assembly / f"{ctx.episode}_H3_BURNED_TEXT_COVER_CHECK.json"
         verify_step = ctx.run([VENV, ENGINE / "tools/burned_text_cover.py", "verify", subbed,
-                               "--episode", ctx.episode,
                                "--captions", p.assembly / f"{ctx.episode}_BURNIN_SUBTITLES.json",
-                               "--intervals", cover_json, "--out", cover_check], name="s7_burned_text_verify")
+                               "--out", cover_check], name="s7_burned_text_verify")
         steps.append(verify_step)
         res.details["burned_text_cover"] = read_json(cover_check, {}) or {}
-        if verify_step["exit_code"] != 0 and s7_burned_text_cover_acceptance(
-                ctx, res, subbed, cover_check, verify_step) is None:
+        if verify_step["exit_code"] != 0:
             res.steps.extend(steps)
             res.blockers = ["H3_BURNED_TEXT_STILL_VISIBLE"]
             return res
@@ -13231,8 +9361,6 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
          "--grouping", p.grouping_plan, "--timeline", release_timeline, "--manifest", p.writer_manifest,
          "--out", speaker_map_pre, "--action-windows-out", p.assembly / f"{ctx.episode}_FINAL_CUT_ACTION_WINDOWS.json",
          "--unit-asr", p.assembly / f"{ctx.episode}_unit_asr.json", "--asr-windows-out", asr_windows_pre,
-         *(["--performance-cut", p.assembly / f"{ctx.episode}_PERFORMANCE_CUT.json"]
-           if (p.assembly / f"{ctx.episode}_PERFORMANCE_CUT.json").is_file() else []),
          *vo_argv],
         name="s7_build_final_cut_speaker_map"))
     # 5e'. voice pitch unify on the mixed, unlevelled picture (Roger 2026-10-30 1c; F4: before the leveller)
@@ -13262,8 +9390,7 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
         # the release is unchanged.  Reuse only when the recorded report PASSed and the current
         # source picture stream is byte-for-byte the one it was levelled from (E10, 2026-10-02).
         res.details["release_audio_level_reused"] = reused_level
-        steps.append({"name": "s7_level_native_release_audio", "reused": reused_level,
-                      "exit_code": 0 if str(reused_level.get("status") or "").startswith("PASS") else 1})
+        steps.append({"name": "s7_level_native_release_audio", "exit_code": 0, "reused": reused_level})
     else:
         # The picture changed (re-cut / stabilised / re-rendered): the previous levelled file and its QA
         # are evidence of a cut that no longer exists.  Park them under their sha (never deleted) so the
@@ -13281,38 +9408,32 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
         level_report = read_json(p.leveled_audio_report, {}) or {}
         failing = list(level_report.get("failures") or [])
         final_sha = sha256_file(p.final_levelled) if p.final_levelled.is_file() else None
-        order, match = s7_release_loudness_acceptance(ctx, p, failing, final_sha)
-        # which S7 path produced this levelled file: the acceptance is looked up on both, the same way
-        match["s7_path"] = ("REUSED_LEVELLED_FILE" if reused_level else
-                            "RELEVELLED" + (" (previous levelled file parked)" if res.details.get(
-                                "release_audio_level_superseded") else ""))
-        match["level_step_exit_code"] = steps[-1].get("exit_code")
-        if getattr(ctx, "_final_fix_rerun", False):
-            match["s7_pass"] = "FINAL_FIX_ROUND_S7_RERUN"
-        res.details["release_audio_loudness_acceptance_lookup"] = match
+        order = None
+        if failing and final_sha:
+            orders_path = ctx.authority.get("orders_path")
+            orders = (_rga._orders(orders_path,
+                                   expected_latest_seq=ctx.authority.get("latest_order_seq") or 0,
+                                   engine_root=ENGINE)
+                      if orders_path and not ctx.authority_blockers else [])
+            order = _rga.find_acceptance(
+                orders, episode=ctx.episode, gate_id="RELEASE-AUDIO-LOUDNESS",
+                failing=failing, media_sha256=final_sha, media_item_id="UNIT_LOUDNESS_OUT_OF_ROLE_RANGE",
+                expected_issuer=ctx.authority.get("line_owner_id") or "", engine_root=ENGINE)
         if order is None:
             res.steps.extend(steps)
             res.blockers = ["RELEASE_AUDIO_LEVELLING_FAILED"]
             res.details["missing_input"] = str(p.final_levelled)
-            res.details["hint"] = (f"release levelling FAIL not carried: {match.get('reason')} "
-                                   f"[{match['s7_path']}] -- see details.release_audio_loudness_acceptance_lookup "
-                                   "(candidates = why each order was refused; record_hint = the order that "
-                                   "would match).")
-            ctx.say(f"   !! RELEASE_AUDIO_LEVELLING_FAILED: {match.get('reason')} [{match['s7_path']}]")
+            res.details["hint"] = ("level_native_release_audio.py refuses to overwrite an existing "
+                                 "--output/--qa — bump --version if this episode was levelled once "
+                                 "already.")
             return res
-        bound_sha = match.get("bound_sha256") or final_sha
-        record = _rga.acceptance_record(order, episode=ctx.episode, gate_id=RELEASE_LOUDNESS_GATE_ID,
-                                        failing=failing, media_sha256=bound_sha,
-                                        media_item_id=match.get("media_item_id"),
+        record = _rga.acceptance_record(order, episode=ctx.episode, gate_id="RELEASE-AUDIO-LOUDNESS",
+                                        failing=failing, media_sha256=final_sha,
+                                        media_item_id="UNIT_LOUDNESS_OUT_OF_ROLE_RANGE",
                                         gate_result_path=str(p.leveled_audio_report))
-        if match.get("rule") == "RECORDED_DRIFT_SAME_PICTURE":
-            record.update(media_sha256=final_sha, binding_drift={
-                k: match.get(k) for k in ("rule", "bound_sha256", "bound_report", "source_video_stream_sha256",
-                                          "failure_identities")})
         acceptance_path = p.assembly / "final_qa" / f"{ctx.episode}_RELEASE_AUDIO_LOUDNESS_ACCEPTANCE.json"
         acceptance_path.parent.mkdir(parents=True, exist_ok=True)
         acceptance_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
-        steps[-1]["accepted_by_line_owner_order"] = order.get("seq")
         res.details["release_audio_loudness_acceptance"] = {**record, "record_path": str(acceptance_path)}
         res.receipts.append(str(acceptance_path))
         ctx.say(f"   !! RELEASE_AUDIO_LEVELLING stays FAIL ({', '.join(failing)}); continuing on line-owner order "
@@ -13384,9 +9505,7 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
                                 # (subtitle_asr_agreement >= 95 %, babble outside cues <= 1 s); read per
                                 # release segment, cached incrementally by media sha (F2: large-v3 whole-file
                                 # took 2 h on this 8 GB machine)
-                                "--readback-asr-json", p.readback_asr, "--readback-model", s7_asr_model(),
-                                # ja / ko read back in their own language (zh / en keep the historical call)
-                                *(["--language", ctx_language(ctx)] if ctx_language(ctx) in ("ja", "ko") else [])]
+                                "--readback-asr-json", p.readback_asr, "--readback-model", s7_asr_model()]
     if chain_windows_ok:
         # line windows rebuilt on the finished candidate by the post-level chain (unit-bounded, Roger 2026-10-30):
         # the pre-levelling windows sat on pre-trim offsets (E12: 13 wholly outside their unit)
@@ -13418,16 +9537,15 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
         gate_result = read_json(p.assembly / f"{ctx.episode}_FINAL_CUT_AUDIENCE_GATE.json", {}) or {}
         failing = _rga.failing_detectors(gate_result)
         final_sha = sha256_file(p.final_candidate) if p.final_candidate.is_file() else None
-        orders = _gate_acceptance_orders(ctx)
+        orders_path = ctx.authority.get("orders_path")
+        orders = (_rga._orders(orders_path,
+                               expected_latest_seq=ctx.authority.get("latest_order_seq") or 0,
+                               engine_root=ENGINE)
+                  if orders_path and not ctx.authority_blockers else [])
         order = _rga.find_acceptance(
             orders, episode=ctx.episode, gate_id="FINAL-CUT-AUDIENCE-DETECTORS",
             failing=failing, media_sha256=final_sha, media_item_id="loudness",
             expected_issuer=ctx.authority.get("line_owner_id") or "", engine_root=ENGINE)
-        # recorded after the order lookup: a FAIL an order already carried is flagged default_accepted
-        res.details["knowledge_events_detectors"] = kb_events(
-            "record_final_cut", episode=ctx.episode, kind="S7_DETECTOR", items=failing, media_sha256=final_sha,
-            evidence={"gate": "FINAL-CUT-AUDIENCE-DETECTORS"}, detector_report=str(detector_report),
-            accepted_order_seq=(order or {}).get("seq"))
         if order is None:
             res.steps.extend(steps)
             res.blockers = ["FINAL_CUT_AUDIENCE_DETECTORS_FAIL:" + str(gate_step.get("stdout_tail") or "")[-400:]]
@@ -13452,57 +9570,22 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
     res.steps.extend(steps)
     final_audience = s7_final_audience_review(ctx, res)
     res.details["final_audience_review"] = final_audience
-    review_rejected = "FINAL_AUDIENCE_REVIEW_REJECTED" in (final_audience.get("blockers") or [])
-    if review_rejected:
-        res.details["knowledge_events_final_review"] = kb_final_review_reject(ctx, final_audience)
-    if final_audience["status"] == PASS or review_rejected:
-        res.details["knowledge_events_exemplars"] = kb_success_exemplars(ctx, final_audience)
-        res.details["knowledge_events_craft_standard"] = kb_craft_standard_gaps(ctx, final_audience)
-        res.details["knowledge_events_qa_defects"] = kb_qa_defects(ctx, final_audience)
-        res.details["knowledge_events_final_review_findings"] = kb_final_review_findings(ctx, final_audience)
-    if final_audience["status"] != PASS and not review_rejected:
+    if final_audience["status"] != PASS:
         res.status = (REVIEW_REQUIRED
                       if final_audience["status"] == REVIEW_REQUIRED else BLOCKED)
         res.blockers = list(final_audience.get("blockers") or [])
-        return res
-    # ------------------------------------------- 7b. final fix round (line owner 2026-11-20: never wait on quality)
-    # One automatic round after a REJECT_RECUT / confirmed DEFECT review: free S7 re-cuts and at most one paid S6 redo
-    # per unit, then ONE more review; whatever that says, the line proceeds (final_fix_round.py).
-    final_fix = s7_final_fix_round(ctx, res, final_audience, review_rejected)
-    res.details["final_fix_round"] = final_fix
-    if final_fix.get("action") in ("S7_RERUN", "S6_REDO_PENDING"):
-        res.status = BLOCKED
-        res.blockers = (["FINAL_FIX_ROUND_S7_RERUN"] if final_fix["action"] == "S7_RERUN"
-                        else [f"FINAL_FIX_ROUND_S6_REDO_PENDING:{','.join(final_fix.get('units') or [])}"])
         return res
 
     # ------------------------------------------- 8. final-package QA (D-9/D-12)
     final_qa = s7_qa(ctx, res)
     res.details["final_qa"] = final_qa
-    failing_gates = [str(row.get("gate_id")) for row in (final_qa.get("stage_gate_rows") or [])
-                     if isinstance(row, dict) and row.get("gate_id") and row.get("status") != PASS]
     res.status = PASS if (p.final_candidate.is_file()
                           and all(step["exit_code"] == 0 or step.get("accepted_by_line_owner_order") for step in steps)
-                          and final_qa["status"] == PASS and not review_rejected) else BLOCKED
-    release: dict[str, Any] = {}
+                          and final_qa["status"] == PASS) else BLOCKED
     if res.status != PASS:
-        release = s7_default_release_acceptance(ctx, final_qa, review_rejected)
-        res.details["final_release_acceptance"] = release
-    if failing_gates:
-        # classified in the event layer: never-invoked / bookkeeping / combined-verdict rows are not failures of
-        # their own; a FAIL the default-terms release order already carried is flagged default_accepted
-        res.details["knowledge_events_final_gates"] = kb_events(
-            "record_final_gates", episode=ctx.episode, summary_path=final_qa.get("stage_gate_summary"),
-            rows=final_qa.get("stage_gate_rows") or [],
-            media_sha256=sha256_file(p.final_candidate) if p.final_candidate.is_file() else None,
-            accepted_order_seq=release.get("order_seq") if release.get("status") == PASS else None)
-    if res.status != PASS:
-        if release.get("status") != PASS:
-            res.blockers = release.get("blockers") or [value for value in (final_qa.get("blockers") or [])] or \
-                ["FINAL_PACKAGE_QA_NOT_PASS"]
-            return res
-        res.status = PASS
-        res.receipts.append(str(release["record_path"]))
+        res.blockers = [value for value in (final_qa.get("blockers") or [])] or \
+            ["FINAL_PACKAGE_QA_NOT_PASS"]
+        return res
     # ------------------------------------------- 9. promotion: candidate -> deliverable (item 0)
     # Every S7 gate is PASS or carried by a sha-bound line-owner order; only now does the cut
     # become a deliverable.  Byte copy, sha verified, tail-ad variant alongside when it exists.
@@ -13535,10 +9618,7 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
         "final_gate_summary": final_qa.get("stage_gate_summary"),
         "final_gate_status": final_qa.get("stage_gate_status"),
         "evidence_bundle": final_qa.get("bundle"),
-        # reused stages ({"reused": ...}) and order-carried gate rows have no log: the report must not crash on them
-        # (field device …1324 E01 + E02, 2026-11-07: KeyError 'log' after promotion left S7 CRASHED)
-        "steps": [{"name": step.get("name"), "exit_code": step.get("exit_code"), "log": step.get("log"),
-                   **({"reused": True} if step.get("reused") else {})}
+        "steps": [{"name": step["name"], "exit_code": step["exit_code"], "log": step["log"]}
                   for step in steps]})
     res.receipts.append(str(p.qa_report))
     # Plan §6: timing map updated after editing completes.
@@ -13659,67 +9739,7 @@ def knowledge_sync_summary(ctx: Ctx) -> dict[str, Any]:
     return payload
 
 
-def owner_review_required(ctx: Any) -> bool:
-    """``project.owner_review_required: true`` in the runtime qingshan.json restores the old S8 wait for the line
-    owner's ``approve``.  Default false (line owner 2026-11-20: never wait on quality)."""
-    config = getattr(ctx, "config", None) or {}
-    project = config.get("project") if isinstance(config.get("project"), dict) else {}
-    return project.get("owner_review_required") is True
-
-
-ENGINE_APPROVER = "engine_default_terms"
-
-
-def s8_auto_approve(ctx: Any) -> dict[str, Any]:
-    """S8 approval under the default terms, written by the engine (line owner 2026-11-20: 「不要等我了」).
-
-    Only for a released cut: S7 PASS (or reused PASS) and the deliverable on disk -- the same FINAL_CUT_READY state
-    the heartbeat publishes and continues from.  The record names the engine, the policy and every finding the final
-    fix round left unresolved.  The paid order's publication scope is carried, never widened: an order with
-    NO_PLATFORM_PUBLICATION stays deliverable-only (this pipeline has no publish path either way)."""
-    import final_fix_round as _ffr
-    p = ctx.p
-    s7 = ctx.stage_state("S7").get("status")
-    if s7 not in TERMINAL_OK or not p.final_mp4.is_file():
-        return {"status": "NOT_ELIGIBLE", "reason": f"S7={s7} deliverable={'yes' if p.final_mp4.is_file() else 'no'}"}
-    record = read_json(final_fix_record_path(ctx), {}) or {}
-    order = getattr(ctx, "paid_order", None) or {}
-    conditions = list(order.get("condition_ids") or [c.get("id") for c in order.get("conditions") or []
-                                                      if isinstance(c, dict)])
-    publication = order.get("publication_allowed") is True
-    payload = {
-        "schema": "nalu.pipeline_approval.v1",
-        "episode": ctx.episode,
-        "approved_at": now(),
-        "approved_by": ENGINE_APPROVER,
-        "owner_policy": "never_wait_quality",
-        "policy_source": "line owner 2026-11-20: 不要等我了，我自己看不过来 (quality never waits for the owner)",
-        "note": "S8 auto-approved under the default terms; the owner may still review the checkpoint afterwards",
-        "checkpoint": str(p.checkpoint),
-        "checkpoint_sha256": sha256_file(p.checkpoint),
-        "final_video": str(p.final_mp4),
-        "final_video_sha256": sha256_file(p.final_mp4),
-        "final_fix_round": _ffr.summary(record) if record else {"status": "NONE"},
-        "unresolved_findings": record.get("unresolved") or _ffr.unresolved(record),
-        "publication_allowed": publication,
-        "release_scope": ("DELIVERABLE_AND_PUBLICATION_PER_ORDER" if publication
-                          else "DELIVERABLE_ONLY_NO_PLATFORM_PUBLICATION"),
-        "paid_order": {"seq": order.get("seq"), "id": order.get("id"), "conditions": conditions},
-        "recorded_by": TOOL_ID,
-    }
-    write_json(p.approval, payload)
-    ctx.state["approval"] = {"status": "APPROVED", "approved_at": payload["approved_at"], "by": ENGINE_APPROVER,
-                             "note": payload["note"], "flag_file": str(p.approval),
-                             "owner_policy": "never_wait_quality"}
-    ctx.say(f"S8_AUTO_APPROVED episode={ctx.episode} by={ENGINE_APPROVER} "
-            f"final_fix={payload['final_fix_round'].get('status')} "
-            f"unresolved={len(payload['unresolved_findings'])} release_scope={payload['release_scope']}")
-    return {"status": "APPROVED", "flag_file": str(p.approval), "approved_by": ENGINE_APPROVER,
-            "release_scope": payload["release_scope"], "unresolved_findings": len(payload["unresolved_findings"])}
-
-
 def stage_s8(ctx: Ctx) -> StageResult:
-    import final_fix_round as _ffr
     p = ctx.p
     p.deliver.mkdir(parents=True, exist_ok=True)
     knowledge = knowledge_sync_summary(ctx)
@@ -13727,21 +9747,11 @@ def stage_s8(ctx: Ctx) -> StageResult:
     _record_line_upgrade(ctx, "line_upgrade_close", "close")  # advisory: was it read?
     write_checkpoint(ctx)
     approved = p.approval.is_file()
-    auto: dict[str, Any] | None = None
-    wait_for_owner = owner_review_required(ctx)
-    if not approved and not wait_for_owner:
-        auto = s8_auto_approve(ctx)
-        approved = auto.get("status") == "APPROVED"
-        if approved:
-            write_checkpoint(ctx)  # the checkpoint names the engine approval
     res = StageResult(PASS if approved else "AWAITING_APPROVAL")
     res.details = {
         "checkpoint": str(p.checkpoint),
         "approval_flag": str(p.approval),
         "approved": approved,
-        "approval_mode": ("OWNER_REVIEW_REQUIRED" if wait_for_owner else "ENGINE_DEFAULT_TERMS"),
-        "auto_approval": auto,
-        "final_fix_round": _ffr.summary(read_json(final_fix_record_path(ctx), {}) or {}),
         "knowledge_sync": knowledge,
         "unblock_with": (f"{VENV} {RT_TOOLS / 'nalu_pipeline.py'} approve --episode {ctx.episode} "
                          f"--by {shlex.quote(str(ctx.authority.get('line_owner_id') or '<LINE_OWNER_ID>'))}"),
@@ -13749,8 +9759,7 @@ def stage_s8(ctx: Ctx) -> StageResult:
     }
     res.receipts = [str(p.checkpoint)]
     if not approved:
-        res.blockers = (["AWAITING_LINE_OWNER_APPROVAL"] if wait_for_owner
-                        else [f"S8_AUTO_APPROVE_NOT_ELIGIBLE:{(auto or {}).get('reason')}"])
+        res.blockers = ["AWAITING_LINE_OWNER_APPROVAL"]
     return res
 
 
@@ -13769,52 +9778,6 @@ def credits_summary(ctx: Ctx) -> dict[str, Any]:
         "cost_plan_first_pass_total": (ctx.cost_plan.get("first_pass") or {}).get("total"),
         "ledger": str(RT / "budget/ledger.json"),
     }
-
-
-def qa_defect_checkpoint_lines(ctx: Any) -> list[str]:
-    """S8 owner-approval section: the final review's must-check defects (nalu_qa_defect_checklist record, with
-    timestamps and routing) and the S3 cross-character similarity, so the owner sees them before approving.
-    Advisory, never raises."""
-    try:
-        import nalu_qa_defect_checklist as _qa
-        import character_distinctness as _cd
-        p = ctx.p
-        record = read_json(p.assembly / "final_qa" / f"{ctx.episode}_QA_DEFECT_CHECKLIST.json", {}) or {}
-        lines = _qa.checkpoint_lines(record)
-        reports = getattr(p, "preprod_reports", None)
-        if reports is not None and not record.get("s6_burn_unresolved"):  # S6 burn retries that did not clear
-            state = read_json(Path(reports) / f"{ctx.episode}_S6_WAVE_STATE.json", {}) or {}
-            unresolved = (_qa.measure_s6_burn_unresolved(state) or {}).get("units")
-            if unresolved:
-                if not lines:
-                    lines = ["## Final-review must-check defects (line owner 2026-11-19)", ""]
-                lines += _qa.s6_burn_unresolved_lines(unresolved) + [""]
-        distinct = read_json(p.identity / f"{ctx.episode}_{_cd.REPORT_SUFFIX}", {}) or {}
-        pairs = _cd.lookalike_pairs(distinct)
-        if pairs:
-            if not lines:
-                lines = ["## Final-review must-check defects (line owner 2026-11-19)", ""]
-            lines += ["S3 look-alike cast (InsightFace between different characters' cards, threshold "
-                      f"{distinct.get('threshold')}; advisory, one regeneration per pair):", ""]
-            lines += [f"* `{r.get('a')}` ~ `{r.get('b')}` cosine {r.get('cosine')} — {r.get('state')}" for r in pairs]
-            lines.append("")
-        return lines
-    except Exception as exc:  # noqa: BLE001 -- the checkpoint must always be written
-        return [f"* must-check defect summary unavailable: {type(exc).__name__}", ""]
-
-
-def kb_qa_defects(ctx: Ctx, final_audience: dict[str, Any]) -> dict[str, Any]:
-    """The final review's must-check defects (``<EP>_QA_DEFECT_CHECKLIST.json`` beside the score report) as
-    ``QA_DEFECT|<item id>`` knowledge events (nalu_knowledge_events.record_qa_defects).  Best-effort."""
-    try:
-        report = str(final_audience.get("report") or "")
-        path = Path(report).parent / f"{ctx.episode}_QA_DEFECT_CHECKLIST.json" if report else None
-        if path is None or not path.is_file():
-            return {"status": "NO_QA_DEFECT_CHECKLIST"}
-        return kb_events("record_qa_defects", episode=ctx.episode, checklist_path=str(path),
-                         media_sha256=final_audience.get("final_video_sha256"))
-    except Exception as exc:  # noqa: BLE001
-        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:160]}"}
 
 
 def write_checkpoint(ctx: Ctx) -> Path:
@@ -13938,21 +9901,6 @@ def write_checkpoint(ctx: Ctx) -> Path:
         f"at close: **{lu_close.get('status') or 'NOT_RUN'}** "
         f"(briefing {(lu_close.get('knowledge_read') or {}).get('status') or '?'})")
     add("")
-    for line in qa_defect_checkpoint_lines(ctx):  # final-review must-check defects + S3 look-alike cast (2026-11-19)
-        add(line)
-    try:  # the final fix round (owner 2026-11-20) and how S8 was approved
-        import final_fix_round as _ffr
-        for line in _ffr.checkpoint_lines(read_json(final_fix_record_path(ctx), {}) or {}):
-            add(line)
-    except Exception as exc:  # noqa: BLE001 -- the checkpoint must always be written
-        add(f"* final fix round summary unavailable: {type(exc).__name__}")
-        add("")
-    approval_row = state.get("approval") or {}
-    if approval_row.get("by") == ENGINE_APPROVER:
-        add(f"* S8 approved by the engine under the default terms at {approval_row.get('approved_at')} "
-            "(owner policy never_wait_quality); unresolved findings are listed in the approval record "
-            f"`{approval_row.get('flag_file')}`")
-        add("")
     add("## Rights basis on record")
     add("")
     rights = state.get("rights_basis") or {}
@@ -14002,23 +9950,15 @@ def write_checkpoint(ctx: Ctx) -> Path:
     add("")
     add("## Approval")
     add("")
-    if owner_review_required(ctx):
-        add("`project.owner_review_required: true`: this episode does NOT advance and the next episode does NOT "
-            "start until the line owner runs:")
-        add("")
-        add("```")
-        add(f"{VENV} {RT_TOOLS / 'nalu_pipeline.py'} approve --episode {ctx.episode} "
-            f"--by {shlex.quote(str(ctx.authority.get('line_owner_id') or '<LINE_OWNER_ID>'))}")
-        add("```")
-        add("")
-        add(f"That writes `{p.approval}`, which `loop` polls.  No platform upload is ever")
-        add("performed by this pipeline.")
-    else:
-        add("Quality never waits for the line owner (owner policy 2026-11-20, `never_wait_quality`): once S7 has")
-        add(f"released the cut, S8 writes `{p.approval}` itself as `{ENGINE_APPROVER}` with every unresolved")
-        add("finding, and the line continues exactly as on FINAL_CUT_READY.  Nobody needs to run `approve` and no")
-        add("agent should ask the owner about it.  No platform upload is ever performed by this pipeline; the paid")
-        add("order's publication scope is unchanged.")
+    add("This episode does NOT advance and the next episode does NOT start until:")
+    add("")
+    add("```")
+    add(f"{VENV} {RT_TOOLS / 'nalu_pipeline.py'} approve --episode {ctx.episode} "
+        f"--by {shlex.quote(str(ctx.authority.get('line_owner_id') or '<LINE_OWNER_ID>'))}")
+    add("```")
+    add("")
+    add(f"That writes `{p.approval}`, which `loop` polls.  No platform upload is ever")
+    add("performed by this pipeline.")
     add("")
     p.checkpoint.parent.mkdir(parents=True, exist_ok=True)
     p.checkpoint.write_text("\n".join(lines), encoding="utf-8")
@@ -14345,11 +10285,7 @@ def run_episode(ctx: Ctx) -> int:
         ctx.save_state()
 
     exit_code = 0
-    looped_back = False
-    position = 0
-    while position < len(selected):
-        sid = selected[position]
-        position += 1
+    for sid in selected:
         row = ctx.stage_state(sid)
         admission = portable_asset_plan_admission(ctx, sid)
         if admission["status"] == BLOCKED:
@@ -14363,9 +10299,8 @@ def run_episode(ctx: Ctx) -> int:
         fingerprint = FINGERPRINTS.get(sid, lambda _c: None)(ctx)
         if (not ctx.force and row.get("status") in TERMINAL_OK
                 and (fingerprint is None or fingerprint == row.get("input_fingerprint"))
-                and not (sid == "S5" and (s5_keyframes_missing(ctx) or s5_q1_not_all_admitted(ctx)
-                                         or getattr(ctx.args, "s5_repair_plan", None)))
-                and not (sid == "S3" and row.get("reopen_required"))):
+                and not (sid == "S5" and (s5_keyframes_missing(ctx)
+                                          or getattr(ctx.args, "s5_repair_plan", None)))):
             ctx.say(f"\n-- {sid} {STAGE_TITLES[sid]}: SKIPPED (already PASS, inputs unchanged)")
             row["status"] = SKIPPED
             ctx.save_state()
@@ -14373,8 +10308,6 @@ def run_episode(ctx: Ctx) -> int:
         ctx.say(f"\n-- {sid} {STAGE_TITLES[sid]}")
         row["attempts"] = int(row.get("attempts") or 0) + 1
         row["started_at"] = now()
-        row.pop("reopen_required", None)   # S5 sets it again if the asset is still not locked
-        ctx._lost_response_wait = None
         try:
             result = STAGE_FUNCS[sid](ctx)
         except _media.MediaToolBlocked as exc:
@@ -14383,14 +10316,6 @@ def run_episode(ctx: Ctx) -> int:
         except Exception as exc:  # noqa: BLE001 — a stage crash must not lose state
             result = StageResult("CRASHED", exception=f"{type(exc).__name__}: {exc}")
             result.blockers = [f"STAGE_CRASHED:{type(exc).__name__}:{exc}"]
-        lost_wait = getattr(ctx, "_lost_response_wait", None)
-        if result.status == HARD_STOP and lost_wait:
-            # only lost HopsAPI creates refused the budget: a remote wait the system tick re-runs, not a stop
-            # that waits for a human (Ctx.lost_response_wait; fleet 1485 E03 / 1101 E20, 2026-11-21)
-            result.status = BLOCKED
-            result.blockers = [lost_wait["blocker"]] + [b for b in result.blockers
-                                                       if not str(b).startswith("BUDGET_HARD_STOP")]
-            result.details["lost_response_wait"] = lost_wait
         row.update({
             "status": result.status,
             "finished_at": now(),
@@ -14403,11 +10328,6 @@ def run_episode(ctx: Ctx) -> int:
                        if key != "stdout_tail" or len(str(value)) < 2000}
                       for step in result.steps],
         })
-        if sid in ("S3", "S5", "S6"):  # HopsAPI 424s: content rejection (lesson) vs outage (anomaly)
-            row["knowledge_events_provider"] = kb_events(
-                "scan_provider_rejections", episode=ctx.episode,
-                stores={"image": ENGINE / "workflow/tasks/giggle_submit_transactions" / ctx.episode,
-                        "video": ENGINE / "workflow/tasks/giggle_video_submit_transactions" / ctx.episode})
         # Time/credit ledger (Roger 2026-09-25 §六, effective E09): one append-only event
         # per stage terminal status, reactive to what the loop already knows — no new timer.
         ledger_event = _time_ledger.append_event(
@@ -14428,14 +10348,6 @@ def run_episode(ctx: Ctx) -> int:
                 + (f"   blockers: {', '.join(result.blockers)}" if result.blockers else "")
                 + f"   [{ledger_event['wall_seconds']:g}s, cum {ledger_event['episode_cumulative_seconds']:g}s]")
 
-        # final fix round (owner 2026-11-20): units parked for a paid redo -> back to S6 once, when this paid run
-        # includes S6 (paid_stage.sh <EP> S6 S8); otherwise S7 names that command and stops.
-        if (sid == "S7" and not looped_back and "S6" in selected and getattr(ctx, "paid_enabled", False)
-                and ((result.details or {}).get("final_fix_round") or {}).get("action") == "S6_REDO_PENDING"):
-            looped_back = True
-            position = selected.index("S6")
-            ctx.say("-- final fix round: back to S6 for the parked unit redo(s), then S7 again")
-            continue
         if result.status == HARD_STOP:
             ctx.say("!! budget HARD_STOP — stopping new work.  Already-started tasks may have "
                     "completed; consult stage outcomes and durable transaction receipts before resuming.")
@@ -14496,12 +10408,7 @@ def run_episode(ctx: Ctx) -> int:
             "episode": ctx.episode, "recorded_at": now(),
             "paid_enabled": ctx.paid_enabled,
             "commands": ctx.planned_commands})
-        if COMPACT_OUTPUT:
-            print(f"planned paid commands not executed ({len(ctx.planned_commands)}): "
-                  f"{ctx.p.logs / f'{ctx.run_id}_planned_paid_commands.json'}")
 
-    if COMPACT_OUTPUT:
-        print(f"full run log: {ctx.run_log}")
     print_status(ctx)
     return exit_code
 
@@ -14714,10 +10621,10 @@ def cmd_loop(args: argparse.Namespace) -> int:
         ctx = Ctx(episode, sub)
         code = run_episode(ctx)
 
-        # THE CHECKPOINT IS NOT SKIPPABLE.  Even a failed episode gets one.  A released cut was approved by
-        # S8 itself under the default terms (owner policy 2026-11-20, never_wait_quality), so the wait below
-        # ends at once; a failed episode, or a line with project.owner_review_required: true, still blocks
-        # until the approval flag exists.  There is no --yes and no timeout that self-approves.
+        # THE CHECKPOINT IS NOT SKIPPABLE.  Even a failed episode gets one, and
+        # the loop still blocks: a human has to look before the next episode
+        # starts.  There is no --yes, no --auto-approve, no timeout that
+        # self-approves.
         checkpoint = write_checkpoint(ctx)
         print(f"\n>>> CHECKPOINT {episode}: {checkpoint}", flush=True)
         print(f">>> run exit code {code}; overall {ctx.state.get('overall_status')}", flush=True)
@@ -14751,45 +10658,6 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def cmd_ab_variant(args: argparse.Namespace) -> int:
     return run_ab_variant(Ctx(args.episode, args), Path(args.variant))
-
-
-def provider_reference_exclusions_path(ctx: Ctx) -> Path:
-    """tools/provider_reference_exclusions.py declaration for this episode (runtime preproduction)."""
-    return ctx.p.rt_pre / "provider_reference_exclusions.json"
-
-
-ISOLATE_REFERENCE_TOOL = ENGINE / "tools/isolate_rejected_reference.py"
-
-
-def run_isolate_reference(ctx: Ctx, task_key: str, tries: int = 2) -> int:
-    """``paid_stage.sh <EP> --isolate-reference <TASK_KEY>``: single-reference HopsAPI probes for ONE S5 task
-    whose request settled as the zero-cost 424, through ``Ctx.paid_step`` (order must authorise S5, budget
-    reservation against the episode cap, release on exit 0).  Without --paid it prints the plan only.
-    A deterministic rejection is declared in provider_reference_exclusions.json; recompile S5 afterwards."""
-    declaration = provider_reference_exclusions_path(ctx)
-    base = [VENV, ISOLATE_REFERENCE_TOOL, "--episode", ctx.episode, "--task-key", task_key,
-            "--manifest", ctx.p.keyframe_manifest, "--declaration", declaration, "--tries", tries]
-    plan_step = ctx.run(base, name="isolate_reference_plan")
-    if plan_step["exit_code"] != 0:
-        ctx.say("   reference isolation refused before any POST: " + (plan_step.get("stdout_tail") or "")[-400:])
-        return 2
-    try:
-        plan = json.loads((plan_step.get("stdout_tail") or "").strip().splitlines()[-1])
-        planned = int(plan.get("planned_credits") or 0)
-    except (ValueError, IndexError, AttributeError):
-        planned = image_batch_credits(ctx, 12)  # isolate_rejected_reference.MAX_PROBES
-    status, step = ctx.paid_step(base + ["--paid"], name="isolate_rejected_reference", sid="S5",
-                                 planned_credits=planned, dry_argv=None,
-                                 note=f"single-reference probes for {task_key}; declaration -> {declaration}")
-    ctx.say(f"   isolate-reference {task_key} => {status}")
-    if status == PASS:
-        ctx.say(f"   next (free): recompile S5 so the declaration applies, re-review the prompt batch, then "
-                f"{RT_TOOLS / 'paid_stage.sh'} {ctx.episode} S5 S5")
-    return {PASS: 0, DRY: 0, HARD_STOP: 3}.get(status, 2)
-
-
-def cmd_isolate_reference(args: argparse.Namespace) -> int:
-    return run_isolate_reference(Ctx(args.episode, args), args.task_key, args.tries)
 
 
 # --------------------------------------------------------------------------- #
@@ -14870,16 +10738,6 @@ def build_parser() -> argparse.ArgumentParser:
     ab.add_argument("--paid", action="store_true")
     ab.add_argument("--dry-run", action="store_true")
     ab.set_defaults(func=cmd_ab_variant, force=False, from_stage=None, until=None)
-
-    iso = subs.add_parser(
-        "isolate-reference", help="single-reference HopsAPI probes for ONE S5 task rejected with a zero-cost 424; "
-                                  "declares the refused non-identity reference.  Paid only via paid_stage.sh")
-    iso.add_argument("--episode", required=True)
-    iso.add_argument("--task-key", required=True)
-    iso.add_argument("--tries", type=int, default=2)
-    iso.add_argument("--paid", action="store_true")
-    iso.add_argument("--dry-run", action="store_true")
-    iso.set_defaults(func=cmd_isolate_reference, force=False, from_stage=None, until=None)
 
     loop = subs.add_parser("loop", help="run episodes in sequence, blocking at each checkpoint")
     loop.add_argument("--start", required=True)

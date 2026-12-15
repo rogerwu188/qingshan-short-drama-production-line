@@ -91,39 +91,6 @@ def _canonical_sha256(value: Any) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _same_script_files(recorded: Any, current: dict[str, Any]) -> bool:
-    """Accept a surviving filesystem alias, never a rewritten or copied approval.
-
-    Relocating a home directory behind a symlink changes resolve() spelling.
-    Keep the signed evidence digest only when every binding still points to the
-    very same file, its measured bytes match, and all other fields are identical.
-    """
-    if not isinstance(recorded, dict):
-        return False
-    body = {k: v for k, v in recorded.items() if k != "script_evidence_sha256"}
-    if recorded.get("script_evidence_sha256") != _canonical_sha256(body):
-        return False
-
-    def equivalent(a: Any, b: Any) -> bool:
-        if isinstance(a, dict) and isinstance(b, dict):
-            if a.keys() != b.keys():
-                return False
-            if "path" in a and "sha256" in a:
-                try:
-                    old_path, new_path = Path(a["path"]), Path(b["path"])
-                    if not old_path.is_absolute() or not new_path.is_absolute():
-                        return False
-                    if not old_path.samefile(new_path):
-                        return False
-                except (OSError, TypeError, ValueError):
-                    return False
-                return all(equivalent(a[k], b[k]) for k in a if k != "path")
-            return all(equivalent(a[k], b[k]) for k in a)
-        return a == b
-
-    return equivalent(body, {k: v for k, v in current.items() if k != "script_evidence_sha256"})
-
-
 def _inside(path: Path, roots: Sequence[Path]) -> bool:
     try:
         resolved = path.resolve(strict=True)
@@ -748,8 +715,6 @@ def validate_asset_plan(
     ):
         failures.append("PLAN_RIGHTS_IDENTITY_NOTES_INVALID")
     if evidence is not None:
-        if _same_script_files(plan.get("script_evidence"), evidence):
-            evidence = plan["script_evidence"]
         if plan.get("script_evidence") != evidence:
             failures.append("SCRIPT_EVIDENCE_BINDING_MISMATCH")
         if plan.get("script_evidence_sha256") != evidence["script_evidence_sha256"]:

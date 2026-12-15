@@ -44,36 +44,9 @@ NOTES=()
 
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >>"$LOG"; }
 run() { log "\$ $*"; "$@" >>"$LOG" 2>&1; }
-install_system_tick() {
-  # line owner + boss 2026-11-10: the system cron, not the agent heartbeat, advances production every 3 min and
-  # carries the fleet channel (report + whitelisted commands); no model is involved.  Idempotent (tagged line).
-  command -v crontab >/dev/null || { STEP_system_tick=NO_CRONTAB; return; }
-  local log="$RUNTIME/runtime/system_tick.log"
-  # codex is a node script installed wherever this host's npm lives (nvm, ~/.npm-global, /usr/local ...): remember
-  # the directories of codex + node while the agent's full PATH is visible, so the cron (bare PATH) finds them too.
-  # Field devices …1037 / …0899 2026-11-10: fleet resume from the cron failed CODEX_NOT_INSTALLED.
-  local tool_dirs="" exe
-  for exe in codex node; do
-    command -v "$exe" >/dev/null 2>&1 && tool_dirs="$tool_dirs:$(dirname "$(command -v "$exe")")"
-  done
-  if [ -n "$tool_dirs" ]; then
-    printf '%s\n' "${tool_dirs#:}" > "$HOME/.nalu_tool_path"
-  elif [ -f "$HOME/.nalu_tool_path" ]; then
-    tool_dirs=":$(head -1 "$HOME/.nalu_tool_path")"
-  fi
-  local line="*/3 * * * * [ \$(stat -c\%s $log 2>/dev/null || echo 0) -gt 5000000 ] && : > $log; cd $ENGINE && NALU_ENGINE_ROOT=$ENGINE NALU_RUNTIME_ROOT=$RUNTIME NALU_WORK_ROOT=$ENGINE/workflow/nalu PATH=$HOME/.local/bin:$HOME/.npm-global/bin${tool_dirs}:/usr/local/bin:/usr/bin:/bin python3 skills/nalu-claude-code/scripts/codex_production.py tick --system >> $log 2>&1 # nalu-system-tick"
-  mkdir -p "$RUNTIME/runtime"
-  if (crontab -l 2>/dev/null | grep -v 'nalu-system-tick'; printf '%s\n' "$line") | crontab - 2>/dev/null; then
-    STEP_system_tick=OK
-  else
-    STEP_system_tick=CRONTAB_WRITE_FAILED
-  fi
-}
 finish() {  # status failed_step
   local steps="" k
-  # also when a later step is BLOCKED: the system tick carries the fleet channel that delivers the fix
-  [ "$(id -u)" != 0 ] && [ -d "$ENGINE/skills/nalu-claude-code/scripts" ] && [ -d "$RUNTIME" ] && install_system_tick
-  for k in deps engine runtime python codex_install codex_config system_tick; do
+  for k in deps engine runtime python codex_install codex_config; do
     v="STEP_$k"; steps="$steps\"$k\":\"${!v:-NOT_RUN}\","
   done
   local notes="" n
@@ -100,7 +73,7 @@ if [ $FORCE = 0 ] && [ -f "$STATE" ] && grep -q "\"status\":\"READY\"" "$STATE" 
   finish READY ""
 fi
 
-# an episode in flight (the executor running, or its last NALU_STATUS is anything but FINAL_CUT_READY / BLOCKED / FINAL_REVIEW_REQUIRED)
+# an episode in flight (the executor running, or its last NALU_STATUS is anything but FINAL_CUT_READY / BLOCKED)
 # keeps the engine + venv it started with; a new pin is applied on the first wake after it finishes.
 IN_FLIGHT="$(python3 - "$RUNTIME" "$S" <<'PY' 2>/dev/null
 import json, sys
@@ -116,13 +89,7 @@ for session in sorted((runtime / "claude_code").glob("*/session.json")):
     # run whose executor is gone without ever printing NALU_STATUS (killed or crashed): nothing is
     # running on the old engine, and deferring would keep that episode on it forever
     # (Twelve Gazes E01 2026-10-22: Codex stopped by pid to wait for an engine fix -> fix never applied)
-    # FINAL_REVIEW_REQUIRED is idle too (nothing produces; the reviewer runs outside the producer), and an engine
-    # fix is often what that review needs (field device …1324 E03, 2026-11-09: the engine-launched reviewer
-    # could never install while its episode sat in FINAL_REVIEW_REQUIRED); a live reviewer process still defers
-    reviewer = json.loads((session.parent / "final_reviewer" / "reviewer.json").read_text(encoding="utf-8")) \
-        if (session.parent / "final_reviewer" / "reviewer.json").is_file() else {}
-    if cp.alive(s.get("pid")) or cp.alive(reviewer.get("pid")) or \
-            (state is not None and state not in ("FINAL_CUT_READY", "BLOCKED", "FINAL_REVIEW_REQUIRED")):
+    if cp.alive(s.get("pid")) or (state is not None and state not in ("FINAL_CUT_READY", "BLOCKED")):
         busy.append(f"{session.parent.name}:{'RUNNING' if cp.alive(s.get('pid')) else state}")
 print(",".join(busy))
 PY
@@ -142,14 +109,10 @@ fi
 SUDO=""; sudo -n true 2>/dev/null && SUDO="sudo -n"
 if [ -n "$SUDO" ] && command -v apt-get >/dev/null; then
   run $SUDO apt-get update -qq
-  run $SUDO apt-get install -y -qq git ffmpeg fonts-noto-cjk build-essential python3-dev curl xz-utils poppler-utils
+  run $SUDO apt-get install -y -qq git ffmpeg fonts-noto-cjk build-essential python3-dev curl xz-utils
 fi
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/fonts"
-# the loudness/levelling tools need ffmpeg >= 6; Ubuntu 22.04's apt ffmpeg is 4.4 and fails them (field device
-# …1324 E01 2026-11-06: Codex fetched a static 7.x itself mid-S7).  An older ffmpeg gets the user-space static
-# build in ~/.local/bin, which is ahead of /usr/bin on PATH.
-ff_major="$(ffmpeg -version 2>/dev/null | sed -n '1s/^ffmpeg version n\{0,1\}\([0-9]*\).*/\1/p')"
-if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || [ "${ff_major:-0}" -lt 6 ] 2>/dev/null; then
+if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
   tmp="$(mktemp -d)"
   if run curl -fsSL -o "$tmp/ff.tar.xz" https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz \
      && run tar -xJf "$tmp/ff.tar.xz" -C "$tmp"; then
@@ -239,13 +202,6 @@ export NALU_ENGINE_ROOT="$ENGINE" NALU_RUNTIME_ROOT="$RUNTIME" NALU_WORK_ROOT="$
 export NALU_QA_WORKERS=1 NALU_Q2_WORKERS=1 QINGSHAN_CJK_FONT="$FONT"
 export PATH="\$HOME/.local/bin:\$HOME/.npm-global/bin:\$PATH"
 EOF
-# Japanese dialogue ASR uses faster-whisper "medium" (owner 2026-11-18, tools/portable_runtime.LANGUAGE_WHISPER_MODELS);
-# a Japanese runtime (qingshan.json project.language ja-*) or NALU_WHISPER_PREFETCH_MEDIUM=1 fetches it once, never
-# fatal: until it is there every ASR pass falls back to "small".  zh / en / ko lines never download it.
-if grep -q '"language": *"ja' "$RUNTIME/qingshan.json" 2>/dev/null || [ "${NALU_WHISPER_PREFETCH_MEDIUM:-0}" = 1 ]; then
-  .qingshan-venv/bin/python -c "from faster_whisper import download_model; download_model('medium')" >>"$LOG" 2>&1 \
-    && NOTES+=("whisper medium ready (Japanese ASR)") || NOTES+=("whisper medium not fetched; Japanese ASR uses small")
-fi
 STEP_python=OK
 
 # ---------------------------------------------------------------- 5. codex + provider

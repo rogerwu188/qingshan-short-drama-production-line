@@ -55,11 +55,8 @@ INTERNAL = re.compile(r"\b(?:CHAR|SUBSPACE|LOC|SET|PROP|AXIS|ANGLE)-[A-Z0-9-]+|\
 #: only text change, confirmed by diffing old vs new.
 V1_SHA = {
     # stamped V1 director: default strict camera lock (owner 2026-10-26); "standard" keeps the previous bytes
-    # 2026-11-09: stamped units add the time-of-day hold line (field device …1324 E02 day/night flips)
-    # 2026-11-20: stamped live-action units add the skin / hair finish negative (KO E01 "oily face" on …0080); the
-    # negative_constraints line is the only text change, confirmed by diffing the rendered text old vs new
-    True: "e62ed428d5d0ae4475203bd3d70782a6cc5fdd3a74b1a00565c73d7eade02d18",
-    "standard": "8207d8db933747dd2ca6e8ee9ad43704fa2c039c00b228e3c2c07f797451ffac",
+    True: "ca17256a0720fb406aed710a81f56a0679bbd4772e4cc4af6545beb46fc275db",
+    "standard": "27d6342dac48a9215ed16946468dc542be6a0601c5339e7c87537e06456a94b4",
     False: "838e3f8960139ef5810a783a67462bfac6cf944b0b6546c9966f6524a07d8323",
 }
 
@@ -136,11 +133,10 @@ class DirectorPromptV2Shape(unittest.TestCase):
         self.assertIn("@Image2 is Alpha's face and body. This is the same Alpha already in @Image1 — one "
                       "person; never draw a second Alpha.\n@Image3 is Beta's face and body. This is the same Beta "
                       "already in @Image1 — one person; never draw a second Beta.\n", text)
-        self.assertIn("@Audio1 is Alpha's voice, a man's voice. It gives timbre only — never speak or echo its words.",
-                      text)
+        self.assertIn("@Audio1 is Alpha's voice. It gives timbre only — never speak or echo its words.", text)
         self.assertEqual(receipt["status"], "PASS")
         self.assertEqual(receipt["h3_prompt_style"], "DIRECTOR_PROMPT_V2")
-        self.assertTrue(1000 < len(text) < 3600, len(text))  # +identity lock sentence (2026-11-20)
+        self.assertTrue(1000 < len(text) < 3500, len(text))
 
     def test_dialogue_listener_sound_and_never(self):
         text, _ = render()
@@ -151,10 +147,8 @@ class DirectorPromptV2Shape(unittest.TestCase):
         self.assertNotIn("holding Alpha's gaze", text)
         self.assertIn("Sound: Low air-conditioning hum. Cloth rustle from this action. One sleeve brush. "
                       "No background music.", text)
-        self.assertIn("Never: captions, subtitles, speech bubbles or any written words, letters or numbers on screen; "
-                      "logos or watermarks; a second copy of anyone; "
-                      "anyone else in frame; oily, glossy or sweaty skin sheen, wet-looking hair or over-sharpened "
-                      "skin texture; music; zooming in, pushing in, dollying in, moving closer to the "
+        self.assertIn("Never: captions, subtitles, letters or logos on screen; a second copy of anyone; "
+                      "anyone else in frame; music; zooming in, pushing in, dollying in, moving closer to the "
                       "face, tightening the frame.", text)  # default strict camera lock (locked, single take)
         self.assertIn("Key prop: gray long table.", text)
         self.assertIn("Time: dusk; clear weather.", text)
@@ -305,7 +299,7 @@ class AuthoredActionOverridesNoImpliedFreeze(unittest.TestCase):
             CAMERA_LOCK_STRICT, _LEGACY_CAMERA_LOCK_STRICT, is_director_v2_text,
         )
         text, _ = render()
-        legacy = _LEGACY_CAMERA_LOCK_STRICT + "\n\n" + text
+        legacy = text.replace(CAMERA_LOCK_STRICT, _LEGACY_CAMERA_LOCK_STRICT, 1)
         self.assertTrue(is_director_v2_text(text))
         self.assertTrue(is_director_v2_text(legacy))
         self.assertTrue(prompt_batch_qa.is_h3_director_v2(legacy))

@@ -60,7 +60,6 @@ import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (e
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -75,8 +74,6 @@ from nalu_qa_common import (  # noqa: E402
     manifest_reference_index, manifest_references_for, now, read_json, review_role,
     run_id, sha256_file, write_json,
 )
-
-import render_style as _render_style  # noqa: E402  per-series live_action | anime
 
 TOOL_ID = "vlm_review_protocol.v1"
 EXISTING_IDENTITY_SCHEMA = "nalu.existing_identity_views.v1"
@@ -387,12 +384,7 @@ QUESTIONNAIRES: dict[str, dict[str, dict[str, Any]]] = {
         "major_event_presence": {
             "enum": PF, "maps_to": ["post_generation_qa.basic_plot.major_event_presence"],
             "question": "Does every ordered_beats primary_action actually happen, ending in its "
-                        "completion_state?  A beat with action_kind COMBAT happens only if (1) its "
-                        "contact_and_force (or the declared evasion) is visible on screen, (2) after the "
-                        "contact the bodies keep moving into outcome_state instead of holding a pose for "
-                        "more than about one second, (3) the fighters are blocked as opponents, never "
-                        "standing side by side with both faces to the lens, and (4) every weapon keeps one "
-                        "shape for the whole clip; otherwise answer FAIL and name which of the four broke."},
+                        "completion_state?"},
         "major_dialogue_presence": {
             "enum": PFN, "maps_to": ["post_generation_qa.basic_plot.major_dialogue_presence"],
             "question": "Is every line in expectations.expected_dialogue spoken by the right "
@@ -613,17 +605,6 @@ UNDECLARED_PREFIX = "UNDECLARED:"
 # --------------------------------------------------------------------------- #
 # request
 # --------------------------------------------------------------------------- #
-
-def plates_for_asset(folder: Path, asset_id: str) -> list[Path]:
-    """Plates whose file name carries exactly this asset id.  A bare substring glob let PROP-BAMBOO pick up
-    PROP-BAMBOO-SPLIT's plate (field device …1324 E02, 2026-11-07: the identity review got two different props
-    under one id and stopped).  Ids are upper-case with hyphens, so a match must not continue with an id
-    character or a ``-<UPPER/DIGIT>`` segment; ``-plate-v1`` / ``_tsk_…`` / ``__VIEW`` still match."""
-    if not folder.is_dir():
-        return []
-    pattern = re.compile(rf"(?<![A-Za-z0-9-]){re.escape(asset_id)}(?![A-Za-z0-9]|-[A-Z0-9])")
-    return sorted(item for item in folder.glob(f"*{asset_id}*") if pattern.search(item.name))
-
 def _media_row(path: Any, role: str) -> dict[str, Any]:
     path = Path(str(path)) if path else None
     return {
@@ -644,53 +625,6 @@ RUNTIME_PREPRODUCTION = Path(f"{_np.RUNTIME_ROOT}/preproduction")
 #: claim "this is the locked person / the mapped place" — it can only see whether
 #: the frame is plausible.  Line owner 2026-11-01 item 4.
 REFERENCE_AWARE_KINDS = ("keyframe", "start_frame", "video_q2", "action_role")
-
-
-def derived_start_frame_references(row: dict[str, Any], *, episode: str) -> list[dict[str, Any]] | None:
-    """Identity/prop references for a continuity-derived start frame.
-
-    A derived start frame is the previous unit's real tail, so it has no task in the
-    keyframe manifest.  Its reference set is rebuilt from the episode's start-frame
-    semantic contract plus the character identity plates the asset library locks for
-    every character the contract declares visible.  Returns None when the contract says
-    nothing about the unit, so the caller still reports NOT_DECLARED rather than
-    inventing references.
-    """
-    unit_id = str(row.get("unit_id") or row.get("item_id") or "")
-    if not unit_id:
-        return None
-    try:
-        contracts = read_json(QaPaths(str(episode)).start_frames, {}) or {}
-    except Exception:  # noqa: BLE001 - a missing contract is NOT_DECLARED, not a crash
-        return None
-    contract = next((u for u in contracts.get("units") or [] if str(u.get("unit_id")) == unit_id), None)
-    if not contract:
-        return None
-    refs: list[dict[str, Any]] = []
-    # A derived unit's contract declares the required cast by NAME (the id list is the
-    # keyframe-task shape); resolve names through the contract's own character table.
-    wanted_ids = [str(v) for v in contract.get("required_visible_character_ids") or []]
-    if not wanted_ids:
-        name_to_id = {str(e.get("canonical_name") or ""): str(e.get("character_id") or "")
-                      for e in (Expectations(str(episode)).contract.get("character_entities") or [])}
-        wanted_ids = [name_to_id[n] for n in (contract.get("required_visible_characters") or [])
-                      if name_to_id.get(n)]
-    for character_id in wanted_ids:
-        plate = _locked_plate_path(str(character_id), episode=str(episode))
-        if plate:
-            refs.append({"role": "IDENTITY", "path": str(plate), "entity_id": str(character_id),
-                         "sub_label": "FRONT_NEUTRAL_HEADSHOT",
-                         "declared_by": "START_FRAME_SEMANTIC_CONTRACT+LOCKED_PLATE"})
-    return refs or None
-
-
-def _locked_plate_path(character_id: str, *, episode: str) -> Path | None:
-    """The locked identity plate the paid request would carry for this character."""
-    try:
-        import build_nalu_preproduction as _bp  # the same resolver the video task uses
-        return _bp._locked_identity_plate(character_id, episode=episode)
-    except Exception:  # noqa: BLE001 - no plate resolvable means the review says so
-        return None
 
 
 def review_reference_rows(references: list[dict[str, Any]] | None,
@@ -876,10 +810,7 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
         raise ValueError("IDENTITY_INTAKE_ONLY_FOR_IDENTITY_REVIEW")
     if prop_component_clarifications is not None and kind != "keyframe":
         raise ValueError("PROP_COMPONENT_CLARIFICATION_ONLY_FOR_KEYFRAME")
-    # render_style=anime: the photographic-realism question becomes the art-style question and the anime character-
-    # consistency question is added (the identity evidence InsightFace cannot give for anime faces)
-    style = _render_style.resolve_runtime(episode, contract=getattr(exp, "contract", None))
-    questionnaire = _render_style.style_questionnaire(kind, QUESTIONNAIRES[kind], style)
+    questionnaire = QUESTIONNAIRES[kind]
     if identity_intake is not None:
         # Historical reference inputs keep their verified native dimensions;
         # the requested output ratio still applies to every generated plate.
@@ -898,13 +829,7 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
         "props": sorted({str(row.get("prop"))
                          for shot in exp.shots.values()
                          for row in ((shot.get("prompt_spec") or {}).get("props") or [])
-                         if row.get("prop")} | {
-                             # Naming an observed registered entity does not
-                             # permit it in this shot. Per-shot expectations
-                             # still determine props_exactly_as_declared.
-                             str(row["name"])
-                             for row in exp.contract.get("non_character_entities", [])
-                             if row.get("name")}),
+                         if row.get("prop")}),
         "space_anchors": sorted({str(value)
                                  for shot in exp.shots.values()
                                  for value in ((shot.get("prompt_spec") or {}).get("space") or {}).values()
@@ -961,7 +886,7 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
         existing = (existing_identity_media(identity_intake, p, {r["item_id"]: r for r in rows})
                     if identity_intake is not None else {})
         for row in rows:
-            plates = plates_for_asset(p.plates, row["asset_id"])
+            plates = sorted(p.plates.glob(f"*{row['asset_id']}*")) if p.plates.is_dir() else []
             # an H3 multi-view reference sheet (character_reference_sheet.py) shows several faces of one person: it
             # is not an identity plate and never enters the identity lock / InsightFace single-face measurement
             plates = [item for item in plates if "__MULTIVIEW_REFERENCE_SHEET" not in item.name]
@@ -975,18 +900,6 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
                                 [_media_row(p.plates / f"{row['asset_id']}-plate-v1.png", "IDENTITY_PLATE")]))
             if source is not None:
                 row["media"].append(_media_row(source, "OPERATOR_SOURCE_REFERENCE"))
-        if style == _render_style.ANIME:
-            # anime cast distinctness (line owner 2026-11-19): the descriptive question compares each character with
-            # the other characters' plates, so each character item also carries one plate per peer character
-            first_plate = {row["asset_id"]: next((m for m in row["media"] if m.get("role") == "IDENTITY_PLATE"
-                                                  and Path(str(m.get("path") or "")).is_file()), None)
-                           for row in rows if str(row.get("asset_id") or "").startswith("CHAR-")}
-            for row in rows:
-                if row["asset_id"] not in first_plate:
-                    continue
-                for peer, media in first_plate.items():
-                    if peer != row["asset_id"] and media:
-                        row["media"].append({**media, "role": "PEER_CHARACTER_PLATE", "peer_character_id": peer})
     elif kind == "keyframe":
         rows = exp.keyframe_items()
         semantics = engine_module("keyframe_review_semantics")
@@ -1128,13 +1041,6 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
             if kind == "keyframe":
                 declared = manifest_references_for(
                     keyframe_refs, row["item_id"], row.get("shot_id"), row.get("unit_id"))
-                if declared is None:
-                    # A continuity-derived start frame is the previous unit's real tail, so it is
-                    # NOT a task in the keyframe manifest and has no reference list there.  Reading
-                    # only that manifest left the six derived-frame reviews of E14 with
-                    # reference_media NOT_DECLARED, and the reviewer could not answer the identity
-                    # question at all (UNCERTAIN -> reject) even though the plate exists on disk.
-                    declared = derived_start_frame_references(row, episode=episode)
             else:
                 declared = manifest_references_for(
                     video_refs, row.get("unit_id"), row.get("item_id"), row.get("shot_id"))
@@ -1165,11 +1071,6 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
             "A visible parent body, contents, other component, or uncertainty cannot use this exception."}}
 
     request_id = f"{episode}-{kind}-{run_id()}"
-    if not out:
-        # two requests of one kind built in the same second must not overwrite each other (lab E11)
-        base, n = request_id, 2
-        while (REVIEWS_ROOT / episode / f"{request_id}_request.json").exists():
-            request_id, n = f"{base}-{n}", n + 1
     out = Path(out) if out else REVIEWS_ROOT / episode / f"{request_id}_request.json"
     visual_qa_profile = selected_profile() if kind == 'keyframe' else 'STRICT'
     payload = {
@@ -1181,7 +1082,6 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
         "created_by": TOOL_ID,
         "visual_post_qa_profile": visual_qa_profile,
         "visual_post_qa_policy": policy_snapshot(visual_qa_profile),
-        **({"render_style": _render_style.ANIME} if style == _render_style.ANIME else {}),
         "reviewer_contract": _script_reviewer_contract() if kind == "script_review" else {
             "reviewer": REVIEWER_ID,
             "review_method": REVIEW_METHOD,
@@ -1280,15 +1180,13 @@ def example_answers(request: dict[str, Any]) -> dict[str, Any]:
 #: support, so it is refused (item 4).  Questions not listed here are unaffected.
 REFERENCE_CLAIM_QUESTIONS: dict[str, dict[str, tuple[str, ...]]] = {
     "keyframe": {
-        # render_style=anime adds the character-consistency question: an identity claim, so it needs the plates too
-        "IDENTITY": ("each_visible_character_identity_recognisable", "anime_character_design_matches_card"),
+        "IDENTITY": ("each_visible_character_identity_recognisable",),
         "WARDROBE": ("wardrobe_matches_bible",),
         "SPACE": ("space_anchors_match",),
         "PROP": ("props_exactly_as_declared",),
     },
     "video_q2": {
-        # render_style=anime adds the character-consistency question: an identity claim, so it needs the plates too
-        "IDENTITY": ("each_visible_character_identity_recognisable", "anime_character_design_matches_card"),
+        "IDENTITY": ("each_visible_character_identity_recognisable",),
         "WARDROBE": ("wardrobe_matches_bible",),
         "SPACE": ("space_anchors_match",),
         "PROP": ("props_present_and_end_state_as_declared",),
@@ -1533,20 +1431,6 @@ def validate_answers(request: dict[str, Any], request_sha: str,
     return failures, verdicts
 
 
-def review_output_path(request_path: Path, suffix: str, out: Path | None = None,
-                       protected: tuple[Path, ...] = ()) -> Path:
-    """Arbitrary request names must never cause an audit input to be overwritten."""
-    request_path = Path(request_path)
-    stem = request_path.stem.removesuffix("_request")
-    target = Path(out) if out is not None else request_path.with_name(stem + suffix + ".json")
-    for source in (request_path, *protected):
-        source = Path(source)
-        if (target.resolve() == source.resolve()
-                or (target.exists() and source.exists() and target.samefile(source))):
-            raise ValueError("REVIEW_OUTPUT_WOULD_OVERWRITE_INPUT")
-    return target
-
-
 def submit(request_path: Path, answers_path: Path, *, out: Path | None = None,
            materialise: bool = True) -> tuple[int, dict[str, Any]]:
     request = read_json(request_path)
@@ -1565,7 +1449,9 @@ def submit(request_path: Path, answers_path: Path, *, out: Path | None = None,
     else:
         failures, verdicts = validate_answers(request, request_sha, answers)
     episode, kind = request["episode"], request["kind"]
-    out = review_output_path(request_path, "_submitted", out, (answers_path,))
+    out = Path(out) if out else (
+        Path(request_path).with_name(Path(request_path).name.replace("_request.json",
+                                                                    "_submitted.json")))
     record = {
         "schema": SCHEMA_SUBMITTED,
         "request_id": request["request_id"],
@@ -1581,7 +1467,6 @@ def submit(request_path: Path, answers_path: Path, *, out: Path | None = None,
         "answers_path": str(answers_path),
         "answers_sha256": sha256_file(answers_path),
         "questionnaire": request["questionnaire"],
-        **({"render_style": request["render_style"]} if request.get("render_style") else {}),
         "visual_post_qa_profile": request.get('visual_post_qa_profile', 'STRICT'),
         "visual_post_qa_policy": request.get('visual_post_qa_policy'),
         "validation": {
@@ -1792,7 +1677,8 @@ def main() -> int:
         request = read_json(args.request)
         if not isinstance(request, dict) or request.get("schema") != SCHEMA_REQUEST:
             raise SystemExit(f"not a {SCHEMA_REQUEST}: {args.request}")
-        out = review_output_path(args.request, "_answers_TEMPLATE", args.out)
+        out = args.out or Path(str(args.request).replace("_request.json",
+                                                        "_answers_TEMPLATE.json"))
         write_json(out, example_answers(request))
         print(json.dumps({"status": "TEMPLATE_ONLY_NOT_A_REVIEW", "out": str(out),
                           "items": len(request["items"]),

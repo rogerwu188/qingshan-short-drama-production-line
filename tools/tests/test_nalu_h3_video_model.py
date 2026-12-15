@@ -393,20 +393,6 @@ class H3VisualCultureScopeTests(unittest.TestCase):
                                                   "visual_culture_contract": {**world, "era_lock": "EAST_ASIAN_PERIOD"}}),
                          H3_NEUTRAL_PERIOD_LOCK)
 
-    def test_declared_authored_world_wins_over_high_episode_number(self):
-        # an AUTHORED_WORLD contract at E54+ rendered "Look: EAST-ASIAN PERIOD VISUAL LOCK: Northern Song ..."
-        from tools.h3_provider_prompt_renderer import H3_AUTHORED_WORLD_LOCK, h3_visual_culture_block
-        from tools.sd2_provider_prompt_renderer import _vc_prompt_block_for_unit
-        from tools.visual_culture_contract import DEFAULT_CONTRACT, prompt_block_en
-        world = {**DEFAULT_CONTRACT, "profile_id": "VICTORIAN-LONDON-1888", "era_lock": "AUTHORED_WORLD"}
-        unit = {"unit_id": "E64-VU-001", "dialogue_language": "en", "visual_culture_contract": world}
-        self.assertEqual(h3_visual_culture_block(unit), H3_AUTHORED_WORLD_LOCK)
-        self.assertEqual(_vc_prompt_block_for_unit(unit), "")
-        # undeclared E54+ lines (Chinese or English) keep the qingshan block
-        for lang in ("zh", "en"):
-            legacy = {"unit_id": "E64-VU-001", "dialogue_language": lang, "visual_culture_contract": DEFAULT_CONTRACT}
-            self.assertEqual(h3_visual_culture_block(legacy), prompt_block_en(DEFAULT_CONTRACT))
-
 
 # --------------------------------------------------------------------------- #
 # K145: explicit video-model selection, no silent default, refused before POST.
@@ -473,8 +459,7 @@ def write_editorial(work: Path, episode: str, contract_model, top_model=None) ->
     return path
 
 
-def nalu_manifest(episode: str, model: str, *, task_models=None, prompt: Path | None = None,
-                  h3_resolution: str = "768p") -> dict:
+def nalu_manifest(episode: str, model: str, *, task_models=None, prompt: Path | None = None) -> dict:
     """The shape build_nalu_preproduction writes (generated_by, allowed_video_models, format_contract, tasks)."""
     task_models = task_models or [model]
     return {
@@ -483,7 +468,7 @@ def nalu_manifest(episode: str, model: str, *, task_models=None, prompt: Path | 
         "format_contract": {"model": model}, "machine_gate_reports": ["x"],
         "tasks": [{"task_key": f"{episode}-VU-{i + 1:03d}", "unit_id": f"{episode}-VU-{i + 1:03d}",
                    "episode": episode, "model": m, "duration_seconds": 6,
-                   "resolution": h3_resolution if m == H3_ID else "720p", "aspect_ratio": "9:16",
+                   "resolution": "768p" if m == H3_ID else "720p", "aspect_ratio": "9:16",
                    "prompt_file": str(prompt) if prompt else "p.txt", "prompt_sha256": "0" * 64,
                    "reference_images": [], "reference_sha256": []}
                   for i, m in enumerate(task_models)],
@@ -574,19 +559,18 @@ class ExplicitVideoModelSelectionTests(unittest.TestCase):
             self.assertEqual(vm.configured_video_model(), H3_ID)
             contract = bnp.select_video_model("E91")
             self.assertEqual(contract["model"], H3_ID)
-            self.assertEqual(contract["resolution"], "480p")  # owner 2026-11-12: new episodes default to 480p
+            self.assertEqual(contract["resolution"], "768p")
             self.assertEqual(json.loads(vm.record_path("E91").read_text())["video_model"], H3_ID)
             # the builder writes the editorial manifest + transaction manifest from MODEL_CONTRACT
             write_editorial(work, "E91", bnp.MODEL_CONTRACT["model"], bnp.MODEL_CONTRACT["model"])
             prompt = tmp / "E91-VU-001.txt"
             prompt.write_text("subject_definitions:\n@Image1: h3\n", encoding="utf-8")
-            manifest = nalu_manifest("E91", bnp.MODEL_CONTRACT["model"], prompt=prompt,
-                                     h3_resolution=bnp.MODEL_CONTRACT["resolution"])
+            manifest = nalu_manifest("E91", bnp.MODEL_CONTRACT["model"], prompt=prompt)
             from tools import submit_giggle_video_manifest_v2 as video
             self.assertEqual(video.require_episode_video_model(manifest, tmp / "m.json"), {"E91": H3_ID})
             payload = capture_request_payload(video, manifest["tasks"][0], tmp)
             self.assertEqual(payload["model"], H3_ID)
-            self.assertEqual(payload["resolution"], "480p")
+            self.assertEqual(payload["resolution"], "768p")
             # a config flip after the lock never re-models the episode
             (runtime / "qingshan.json").write_text(json.dumps({"generation": {"video_model": SD2_ID}}))
             self.assertEqual(bnp.select_video_model("E91")["model"], H3_ID)

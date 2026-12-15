@@ -589,13 +589,7 @@ def execute_gate(
     cmd = [sys.executable, str(ROOT / spec["tool"])]
     if spec.get("subcommand"):
         cmd.append(str(spec["subcommand"]))
-    arguments = spec.get("arguments", [])
-    if gate_id == "BGM-SOURCE-PRIORITY-AUTHENTICITY" and evidence.get("native_mix_evidence"):
-        arguments = [
-            ("--native-mix-evidence", "native_mix_evidence") if key == "bgm_stem" else (flag, key)
-            for flag, key in arguments
-        ]
-    for flag, key in arguments:
+    for flag, key in spec.get("arguments", []):
         value = evidence.get(key)
         if not value:
             missing.append(key)

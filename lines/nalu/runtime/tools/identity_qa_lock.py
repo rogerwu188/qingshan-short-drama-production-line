@@ -75,9 +75,6 @@ from nalu_qa_common import (  # noqa: E402
     read_json, sha256_file, write_json,
 )
 
-import render_style as _render_style  # noqa: E402  per-series live_action | anime
-import character_distinctness as _distinct  # noqa: E402  cross-character face distinctness (advisory)
-
 TOOL_ID = "identity_qa_lock.v1"
 GATE_ID = "CHARACTER-IDENTITY-ADMISSION"
 LIBRARY_SCHEMA = "ai_drama.production_asset_library.v1"
@@ -204,23 +201,6 @@ def measure_plate_identity(asset_id: str, plates: list[Path],
 
     result["decision"] = "PASS" if not result["failures"] else "FAIL"
     return result
-
-
-def anime_identity_measurement(item: dict[str, Any]) -> dict[str, Any]:
-    """render_style=anime: INSIGHTFACE_COSINE_V1 is NOT_APPLICABLE (it cannot separate anime characters: JA-01 probe,
-    different-character cosine 0.587 > 0.45 pass).  The identity evidence is the reviewer's structured answer to the
-    anime character-consistency question (hair colour and style, eye colour, outfit, accessories vs the card); a
-    missing or failing answer fails the lock exactly as a failed cosine did, a passing one never needs a face."""
-    answers = item.get("answers") or {}
-    failures = _render_style.vlm_identity_failures(answers)
-    measurement = _render_style.not_applicable_measurement("INSIGHTFACE_COSINE_V1")
-    measurement["vlm_identity"] = {
-        "method": _render_style.VLM_IDENTITY_METHOD, "question_id": _render_style.VLM_IDENTITY_QUESTION,
-        "answer": answers.get(_render_style.VLM_IDENTITY_QUESTION), "reviewer": REVIEWER_ID,
-        "decision": "FAIL" if failures else "PASS", "failures": failures}
-    if failures:
-        measurement.update({"decision": "FAIL", "failures": failures})
-    return measurement
 
 
 # --------------------------------------------------------------------------- #
@@ -369,34 +349,6 @@ def _qa_checks(item: dict[str, Any], questionnaire: dict[str, Any],
     return checks
 
 
-def _studio_link(project_id: str, category: str, asset_id: str, libraries: dict, plates: list[Path],
-                 deliverables: list[str], qa_status: str, review_sha: str, submitted_path: Path,
-                 submitted: dict[str, Any], episode: str) -> dict[str, Any]:
-    """Studio asset library: archive the locked plates' ORIGINALS as an asset version, link this real
-    review verdict to it, and bind it to THIS project's role.  Inert unless the library is enabled;
-    never raises into the lock (the lock has already been written when this runs)."""
-    try:
-        engine = str(Path(f"{_np.ENGINE_ROOT}"))
-        if engine not in sys.path:
-            sys.path.insert(0, engine)
-        from tools import studio_asset_library as studio
-        label = asset_id
-        for library in libraries.values():
-            row = ((library.get("assets") or {}).get(category) or {}).get(asset_id)
-            if isinstance(row, dict) and row.get("label"):
-                label = str(row["label"])
-                break
-        return studio.on_identity_lock(
-            project_id=project_id, category=category, asset_id=asset_id, label=label,
-            plates=[{"path": row["path"], "usage": row["role"], "sha256": row["sha256"]}
-                    for row in _artifacts(plates, deliverables)],
-            qa_status=qa_status, episode=episode,
-            review={"kind": "IDENTITY_QA_MACHINE_REVIEW", "sha256": review_sha,
-                    "label": submitted_path.name, "reviewer": submitted.get("reviewer") or REVIEWER_ID})
-    except Exception as exc:  # noqa: BLE001
-        return {"status": "STUDIO_LINK_NOT_RUN", "error": f"{type(exc).__name__}:{exc}"}
-
-
 def materialise(episode: str, submitted: dict[str, Any],
                 submitted_path: Path, *, rights_basis: str | None = None) -> dict[str, Any]:
     """Write qa.status + status LOCKED into both library copies, then the registry."""
@@ -415,8 +367,6 @@ def materialise(episode: str, submitted: dict[str, Any],
     rights_basis = rights_basis or submitted.get("rights_basis")
     adjudications = read_json(
         Path(f"{_np.RUNTIME_ROOT}") / "runtime/identity_source_likeness_adjudications" / f"{episode}.json", {}) or {}
-    anime = (_render_style.is_anime(submitted.get("render_style"))
-             or _render_style.resolve_runtime(episode, contract=getattr(exp, "contract", None)) == _render_style.ANIME)
 
     targets = [path for path in (p.identity_library, p.asset_library) if path.is_file()]
     if not targets:
@@ -458,7 +408,6 @@ def materialise(episode: str, submitted: dict[str, Any],
                         "reason": "non-character subject has no face to embed",
                         "failures": []}
                        if category != "characters"
-                       else anime_identity_measurement(item) if anime
                        else measure_plate_identity(asset_id, plates, source))
 
         # A scoped, evidence-bearing advisory may explain a source-view mismatch
@@ -555,9 +504,6 @@ def materialise(episode: str, submitted: dict[str, Any],
             "verdict": item["verdict"], "plate_count": len(plates),
             "objective_decision": measurement.get("decision"),
             "blockers": blockers, "libraries_updated": applied,
-            "studio_asset_library": _studio_link(
-                p.series_id, category, asset_id, libraries, plates, deliverables, qa_status,
-                review_sha, submitted_path, submitted, episode),
         })
 
     for path, library in libraries.items():
@@ -595,31 +541,9 @@ def materialise(episode: str, submitted: dict[str, Any],
             "--library", str(p.identity_library), "--episode", episode,
             "--report", str(p.identity / f"{episode}_asset_library_gate.json")]),
     }
-    record["character_distinctness"] = distinctness_summary(episode, submitted, anime=anime, paths=p)
     write_json(p.identity_qa, record)
     record["_written_to"] = str(p.identity_qa)
     return record
-
-
-def distinctness_summary(episode: str, submitted: dict[str, Any], *, anime: bool, paths: Any) -> dict[str, Any]:
-    """Cross-character distinctness in the S3 identity lock (line owner 2026-11-19).  Live-action: the S3 InsightFace
-    measurement (``<EP>_CHARACTER_DISTINCTNESS.json``, written by the S3 rounds).  Anime: the identity review's
-    descriptive ``anime_cast_design_distinct`` answers, written to the same file.  Advisory: never changes qa.status."""
-    try:
-        path = Path(paths.identity) / f"{episode}_{_distinct.REPORT_SUFFIX}"
-        if anime:
-            report = _distinct.anime_record(submitted.get("items") or [])
-            write_json(path, report)
-        else:
-            report = read_json(path, {}) or {}
-            if not report:
-                return {"status": "NOT_MEASURED", "authority": _distinct.AUTHORITY}
-        return {"status": report.get("status"), "method": report.get("method"), "report": str(path),
-                "threshold": report.get("threshold"), "too_similar": report.get("too_similar") or [],
-                "regenerated": report.get("regenerate") or [], "advisories": report.get("advisories") or [],
-                "lookalike_pairs": _distinct.lookalike_pairs(report), "authority": _distinct.AUTHORITY}
-    except Exception as exc:  # noqa: BLE001 -- advisory
-        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:160]}"}
 
 
 # --------------------------------------------------------------------------- #

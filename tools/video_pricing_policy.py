@@ -17,10 +17,6 @@ def quote(task: dict, *, runtime_root: Path | None = None) -> dict:
     seconds = Decimal(str(task.get("duration_seconds", 6)))
     if not seconds.is_finite() or seconds <= 0:
         raise ValueError("VIDEO_PRICE_INVALID_DURATION")
-    from tools import hopsapi_video_client as hopsapi
-    if hopsapi.task_uses_hopsapi(task):
-        return {"basis": "HOPSAPI_ROUTER_ESTIMATE", "reserved_credits": hopsapi.estimated_task_credits(
-            int(seconds), len(task.get("reference_images") or []), resolution=task.get("resolution"))}
     model = task.get("model")
     legacy = seconds * (14 if model == "MiniMax-H3" else 20)
     if model == "MiniMax-H3":

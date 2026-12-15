@@ -7,12 +7,6 @@ recorded as a loss, the transaction is settled as CHARGED_WRITTEN_OFF_BY_ORDER, 
 fingerprint is never resubmitted.  The charge stays in the books because the ledger counts
 archived ``*_credit_statement.json`` files; this tool changes transaction STATE only.
 
-Video units (line owner ruling A, 2026-11-11): the video submitter follows a write-off with ONE
-new attempt of the unit and archives the written-off row beside the transaction
-(``submit_giggle_video_manifest_v2.written_off_retry_open``); a second write-off stays blocked.
-Keyframe / image tasks get the same single new attempt
-(``submit_giggle_image_manifest.written_off_retry_open``).
-
 Evidence rules, all checked before anything is written:
 
 * every named transaction exists and is in an unresolved state;
@@ -34,7 +28,6 @@ import json
 import os
 import tempfile
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -42,18 +35,6 @@ SCHEMA = "qingshan.giggle_charged_write_off.v1"
 UNRESOLVED = {"CHARGE_STATE_UNRESOLVED_BATCH", "CHARGED_TASK_ID_MISSING",
               "RESPONSE_LOST_PENDING_LEDGER_RECONCILIATION"}
 NEVER_RESUBMIT = "DO_NOT_RESUBMIT_THIS_FINGERPRINT"
-#: Line owner standing ruling A (2026-11-11), applied by the engine itself to a lost HopsAPI create whose task
-#: cannot be bound after the grace period (tools/hopsapi_usage.py; fleet 1485 E03 / 1101 E20, 2026-11-21: lines
-#: must not wait for a human to paste it).  Recorded on the transaction as ``written_off_by_order`` exactly
-#: like an --apply of this tool; the reserved credits are counted as spent (``written_off_credits``).
-RULING_A_AUTHORITY = {
-    "kind": "LINE_OWNER_STANDING_RULING",
-    "order_id": "RULING-A-2026-11-11-K073",
-    "issued_by": "line_owner",
-    "verbatim": ("check whether the remote created the task / charged (if yes bind and harvest, don't resubmit); "
-                 "if not, write off per K073 counting the reserved credits as spent, then resubmit once as a new "
-                 "attempt within the episode cap"),
-}
 
 
 def load(path: Path) -> dict[str, Any] | None:
@@ -97,25 +78,6 @@ def parse_time(value: Any) -> datetime | None:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc)
-
-
-def charged_amount(value: Any) -> int | float:
-    """``charged_credits`` of a credit statement as a number.
-
-    giggle_credit_statements writes a whole amount as an int and a fractional one as a
-    string ("42.5"; H3 video is priced in half credits).  ``int("42.5")`` raised, so a
-    proven charge could not be written off at all (field E04 2026-11-14).  The amount is
-    kept exact; an unreadable or negative value records 0, as a missing one always did.
-    """
-    if isinstance(value, bool) or value is None:
-        return 0
-    try:
-        amount = Decimal(str(value).strip())
-    except (InvalidOperation, ValueError):
-        return 0
-    if not amount.is_finite() or amount < 0:
-        return 0
-    return int(amount) if amount == amount.to_integral_value() else float(amount)
 
 
 def transaction_paths(root: Path) -> dict[str, list[Path]]:
@@ -184,7 +146,7 @@ def main() -> int:
     now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     eligible: list[dict[str, Any]] = []
     refused: list[dict[str, Any]] = []
-    batch_credits: dict[str, int | float] = {}
+    batch_credits: dict[str, int] = {}
 
     for row in rows:
         key = str(row.get("task_key") or "").strip()
@@ -230,7 +192,7 @@ def main() -> int:
                 refused.append({"task_key": key, "reason": "TRANSACTION_OUTSIDE_STATEMENT_WINDOW"})
                 continue
             batch_key = str(statement_path)
-            batch_credits[batch_key] = charged_amount(statement.get("charged_credits"))
+            batch_credits[batch_key] = int(statement.get("charged_credits") or 0)
             eligible.append({
                 "task_key": key, "path": path,
                 "written_off_credits": None,

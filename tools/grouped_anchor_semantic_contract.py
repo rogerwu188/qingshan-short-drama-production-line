@@ -100,7 +100,6 @@ def validate_start_anchor_semantics(
     required_space_anchors: list[str],
     root: Path,
 ) -> dict[str, Any]:
-    from tools.global_space_layout_gate import same_media_path
     label = f"{unit_id} start_frame_semantic_contract"
     if not required_space_anchors or any(not str(value).strip() for value in required_space_anchors):
         raise ValueError(f"{label} requires at least one mapped start-space anchor")
@@ -119,8 +118,7 @@ def validate_start_anchor_semantics(
     gaps = _accepted_gaps(contract, None, label=label, unit_id=unit_id,
                           reference_sha=first_reference.get("sha256"))
     flags = gaps.get("flags") or set()
-    if not same_media_path(_resolve(root, str(contract.get("reference_path") or "")),
-                           _resolve(root, str(first_reference.get("path") or ""))):
+    if contract.get("reference_path") != first_reference.get("path"):
         raise ValueError(f"{label} reference path does not match the admitted first reference")
     if contract.get("reference_sha256") != first_reference.get("sha256"):
         raise ValueError(f"{label} reference SHA does not match the admitted first reference")
@@ -154,8 +152,7 @@ def validate_start_anchor_semantics(
     if payload.get("status") != contract.get("status"):
         raise ValueError(f"{label} evidence is not PASS")
     _accepted_gaps(contract, payload, label=label, unit_id=unit_id, reference_sha=first_reference.get("sha256"))
-    if not same_media_path(_resolve(root, str(payload.get("reference_path") or "")),
-                           _resolve(root, str(first_reference.get("path") or ""))):
+    if payload.get("reference_path") != first_reference.get("path"):
         raise ValueError(f"{label} evidence reference path mismatch")
     if payload.get("reference_sha256") != first_reference.get("sha256"):
         raise ValueError(f"{label} evidence reference SHA mismatch")

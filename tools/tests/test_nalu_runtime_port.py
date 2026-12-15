@@ -125,11 +125,6 @@ class PaidStageSubsetEntryTest(unittest.TestCase):
         self.tools.mkdir(parents=True)
         self.script = self.tools / "paid_stage.sh"
         shutil.copyfile(TOOLS / "paid_stage.sh", self.script)
-        engine_tools = self.root / "engine/tools"
-        engine_tools.mkdir()
-        for name in ("hopsapi_image_client.py", "hopsapi_video_client.py"):
-            (engine_tools / name).write_text("print('giggle')\n")
-        (self.tools / "paid_run_status.py").write_text("pass\n")
         self.runtime = self.root / "runtime"
         (self.runtime / "runtime").mkdir(parents=True)
         self.record = self.root / "calls.jsonl"
@@ -151,7 +146,6 @@ class PaidStageSubsetEntryTest(unittest.TestCase):
             "NALU_RUNTIME_ROOT": str(self.runtime), "NALU_VENV_PYTHON": sys.executable,
             "NALU_SUPERVISOR_ORDERS_PATH": str(orders), "NALU_PAID_ORDER_SEQ": "7",
             "NALU_LATEST_ORDER_SEQ": "7", "NALU_LINE_OWNER_ID": "fixture-owner",
-            "NALU_PAID_STAGE_NO_DETACH": "1", "NALU_PAID_STAGE_STREAM": "1",
             "GIGGLE_API_KEY": "not-a-real-key-offline-fixture", "TEST_CALLS": str(self.record),
         }
 
@@ -209,7 +203,7 @@ class PaidStageSubsetEntryTest(unittest.TestCase):
     def test_check_still_runs_only_read_only_budget_command(self):
         result = self.run_entry("--check", "E67")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.calls(), [{"name": "nalu_budget_ledger.py", "argv": ["--check", "--episode", "E67", "--planned-credits", "0", "--out", str(self.runtime / "runtime/paid_runs/E67/preflight_budget.json")]}])
+        self.assertEqual(self.calls(), [{"name": "nalu_budget_ledger.py", "argv": ["--check", "--episode", "E67", "--planned-credits", "0"]}])
         self.assertFalse((self.runtime / "runtime/.paid_E67.lock").exists())
 
     def test_budget_failure_stops_subset_before_pipeline(self):

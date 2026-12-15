@@ -94,9 +94,9 @@ def speaker_index(entities: Any) -> dict[str, str]:
 
 
 def partition_line(line: str, language: str = "zh") -> tuple[str, str, str]:
-    """``speaker：text``; English / Japanese / Korean may also use an ASCII colon (as build_nalu_preproduction)."""
+    """``speaker：text``; English may also use an ASCII colon (as build_nalu_preproduction)."""
     speaker, separator, spoken = line.partition("：")
-    if not separator and language in ("en", "ja", "ko"):
+    if not separator and language == "en":
         speaker, separator, spoken = line.partition(":")
     return speaker, separator, spoken
 
@@ -161,11 +161,7 @@ def in_video_dialogue(dialogue: str, entities: Any, language: str = "zh") -> str
 
 
 def contract_language(contract: dict[str, Any]) -> str:
-    """zh (default) / en / ja / ko from the contract's ``dialogue_language`` (``ja-JP`` -> ja)."""
-    value = str((contract or {}).get("dialogue_language") or "").strip().lower().replace("_", "-")
-    for code in ("ja", "ko"):
-        if value == code or value.startswith(code + "-"):
-            return code
+    value = str((contract or {}).get("dialogue_language") or "").strip().lower()
     return "en" if value.startswith("en") else "zh"
 
 
@@ -223,20 +219,13 @@ def window_failures(shots: list[dict[str, Any]], runtime: float,
 
 # --------------------------------------------------------------------------- S7
 def place(lines: list[dict[str, Any]], shot_starts: dict[str, float],
-          speech: list[tuple[float, float]], *, picture_end: float | None = None,
-          trimmed_units: dict[str, tuple[float, float]] | None = None
+          speech: list[tuple[float, float]], *, picture_end: float | None = None
           ) -> tuple[list[dict[str, Any]], list[str]]:
     """Place V.O. lines on the final timeline.
 
     ``lines``: manifest rows in editorial order with ``duration_seconds``.
     ``speech``: in-video speech windows (final-timeline seconds) from the unit ASR.
-    ``trimmed_units``: shot_id -> (start, end) of its unit on the final timeline, only for units the
-    S7 performance cut made shorter than their authored shots.  A line that would run past that end
-    at its authored offset is pulled earlier (never before the unit start + lead-in or the previous
-    line + gap), matching
-    tools/performance_cut._vo_guard, which kept the unit long enough for its V.O. played back to back.
     """
-    trimmed_units = trimmed_units or {}
     rows: list[dict[str, Any]] = []
     failures: list[str] = []
     previous_end: float | None = None
@@ -247,12 +236,6 @@ def place(lines: list[dict[str, Any]], shot_starts: dict[str, float],
             failures.append(f"VOICE_OVER_SHOT_NOT_ON_TIMELINE:{sid}:{line['line_index']}")
             continue
         start = shot_starts[sid] + LEAD_IN_SECONDS
-        bounds = trimmed_units.get(sid)
-        if bounds is not None:
-            start = min(start, bounds[1] - MIN_SEPARATION_SECONDS - float(line["duration_seconds"]))
-            start = max(start, bounds[0] + LEAD_IN_SECONDS)
-            if previous_end is not None:
-                start = max(start, previous_end + LINE_GAP_SECONDS)
         if previous_shot == sid and previous_end is not None:
             start = max(start, previous_end + LINE_GAP_SECONDS)
         if previous_end is not None:

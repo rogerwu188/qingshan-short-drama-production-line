@@ -64,42 +64,12 @@ MODEL_FAMILY_BY_NAME = {
 }
 
 
-def _episode_from_unit_id(unit_id: Any) -> str:
-    """Episode of a unit id like ``E15-VU-007`` (the nalu line's shape). Empty when unparseable."""
-    match = re.match(r"^\s*(E\d+)", str(unit_id or "").upper())
-    return match.group(1) if match else ""
-
-
 def _e51_rectification_required(unit: dict[str, Any]) -> bool:
     if unit.get("pipeline_rectification_version") == "E51_V1":
         return True
     identity = str(unit.get("episode") or unit.get("unit_id") or "").upper()
     match = re.search(r"(?:^|[^A-Z])E(\d+)", identity)
     return bool(match and int(match.group(1)) >= 51)
-
-
-def _beat_contact_seconds(action: dict[str, Any], beat_start: float, episode_origin: float | None = None) -> Any:
-    """Rebase an authored contact time onto the unit the beat is compiled into.
-
-    A writer contract may state the contact in episode seconds (``contact_time_basis =
-    EPISODE_ABSOLUTE``, which is what the nalu line's shot contracts carry); the motion-density
-    gate measures it against the beat's start inside this unit.  A contract without the basis is
-    already unit-relative and passes through unchanged.
-    """
-    value = action.get("contact_time_seconds")
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return value
-    if str(action.get("contact_time_basis") or "").upper() == "EPISODE_ABSOLUTE":
-        # Episode seconds minus the unit's own episode start == unit-relative seconds.  The
-        # episode start is the first beat's t0; subtracting a beat's own t0 as well would count
-        # the beat's offset twice.
-        if episode_origin:
-            return round(float(value) - float(episode_origin), 3)
-        origin = action.get("t0_seconds")
-        if isinstance(origin, (int, float)) and not isinstance(origin, bool):
-            return round(float(value) - float(origin), 3)
-        return round(float(value) - float(beat_start), 3)
-    return value
 
 
 def _timeline(specs: list[dict[str, Any]], duration_seconds: float) -> list[tuple[float, float]]:
@@ -156,10 +126,7 @@ def _interaction_mode(action: dict[str, Any]) -> str:
     if declared:
         return declared
     contact = str(action.get("contact_point") or "").strip()
-    if any(token in contact for token in ("一掌距离", "尚未接触", "没有接触", "未碰到", "尚未碰到", "接触前",
-                                          "本拍无接触", "无接触", "不接触", "No contact in this beat")):
-        # E15 2026-11-07 (Roger): a setup/approach beat whose contact_point says 本拍无接触 was classified
-        # CONTACT and rendered "Interaction mode: physical contact at No contact in this beat".
+    if any(token in contact for token in ("一掌距离", "尚未接触", "没有接触", "未碰到", "尚未碰到", "接触前")):
         return "THREAT_THRESHOLD"
     if contact:
         return "CONTACT"
@@ -333,15 +300,6 @@ def compile_video_execution_plan(unit: dict[str, Any], *, preproduction_only: bo
     beats = []
     internal_transitions = unit.get("internal_transition_contracts") or []
     content_timeline_duration = _content_timeline_duration(unit, duration)
-    # Episode seconds of this unit's first beat: the origin an EPISODE_ABSOLUTE contact time is
-    # rebased against (the gate then sees unit-relative seconds, like every other timing here).
-    episode_origin = next(
-        (float((spec.get("action") or {})["t0_seconds"])
-         for spec in specs
-         if isinstance((spec.get("action") or {}).get("t0_seconds"), (int, float))
-         and not isinstance((spec.get("action") or {}).get("t0_seconds"), bool)),
-        None,
-    )
     for index, (spec, (start, end)) in enumerate(zip(specs, _timeline(specs, content_timeline_duration)), 1):
         action = spec.get("action") or {}
         prop_states, prop_state_failures = compile_prop_states(
@@ -356,29 +314,12 @@ def compile_video_execution_plan(unit: dict[str, Any], *, preproduction_only: bo
             "action_patient": str(
                 (spec.get("role_semantic_disambiguation") or {}).get("action_patient") or ""
             ).strip(),
-            # COMBAT_EXCHANGE_V1: who initiates this exchange and what the other side answers.
-            # Absent for a non-combat beat; the exchange gate reads only these three keys.
-            **({"action_subject": str((spec.get("combat_choreography") or {}).get("exchange", {}).get("initiator") or "").strip(),
-                "defender_answer": str((spec.get("combat_choreography") or {}).get("exchange", {}).get("defender_answer") or "").strip(),
-                # COMBAT_EXCHANGE_V1: a declared IMPULSE is one authored blow (ch15's spear through
-                # the mastiff) and is not counted as a round; SINGLE_EXCHANGE is one attack and one
-                # answer with no bout following. fight_id ties the rounds of one bout together when
-                # it spans scenes (engage → break → re-engage).
-                "exchange_role": str((spec.get("combat_choreography") or {}).get("exchange", {}).get("role") or "").strip().upper(),
-                "fight_id": str((spec.get("combat_choreography") or {}).get("exchange", {}).get("fight_id") or "").strip(),
-                "attack_kind": str((spec.get("combat_choreography") or {}).get("exchange", {}).get("attack_kind") or
-                                   (spec.get("combat_choreography") or {}).get("exchange", {}).get("attack") or "").strip()}
-               if (spec.get("combat_choreography") or {}).get("exchange") else
-               ({"exchange_role": str((spec.get("combat_choreography") or {}).get("exchange_role") or "").strip().upper(),
-                 "fight_id": str((spec.get("combat_choreography") or {}).get("fight_id") or "").strip()}
-                if str((spec.get("combat_choreography") or {}).get("exchange_role") or "").strip().upper()
-                in {"IMPULSE", "SINGLE_EXCHANGE", "SEQUENCE"} else {})),
             "start_seconds": start,
             "end_seconds": end,
             "entry_state": str(action.get("start_state") or "").strip(),
             "entry_state_ownership": deepcopy(action.get("entry_state_ownership") or {}),
             "primary_action": str(action.get("primary_action") or "").strip(),
-            "contact_time_seconds": _beat_contact_seconds(action, start, episode_origin),
+            "contact_time_seconds": action.get("contact_time_seconds"),
             "contact_point": str(action.get("contact_point") or "").strip(),
             "force_feedback": str(
                 action.get("force_feedback") or action.get("physical_causality") or ""
@@ -540,16 +481,6 @@ def compile_video_execution_plan(unit: dict[str, Any], *, preproduction_only: bo
     plan = {
         "schema": SCHEMA,
         "unit_id": str(unit.get("unit_id") or "UNKNOWN"),
-        # Episode and scene are identity, not timing: the combat-exchange gate scopes itself by
-        # episode and adds up a fight's exchanges per scene, and a plan that omits both made it
-        # NOT_APPLICABLE on every real compile (only hand-built test plans carried them).
-        "episode": str(unit.get("episode") or _episode_from_unit_id(unit.get("unit_id")) or ""),
-        "scene_id": str(unit.get("scene_id") or ""),
-        # The gate below is entered on `unit.combat_exchange_policy`, but it scopes itself on
-        # `plan.combat_exchange_policy`: without carrying the declaration across, every unit took
-        # the gate's NOT_APPLICABLE branch and the whole policy never judged anything.
-        **({"combat_exchange_policy": str(unit["combat_exchange_policy"])}
-           if unit.get("combat_exchange_policy") else {}),
         "model_family": family,
         "duration_seconds": duration,
         "duration_authority": {
@@ -656,15 +587,4 @@ def compile_video_execution_plan(unit: dict[str, Any], *, preproduction_only: bo
     plan["motion_density_gate"] = report
     if report["status"] != "PASS":
         raise ValueError(";".join(report["failures"]))
-    # COMBAT_EXCHANGE_V1 (Roger 2026-11-05): a fight is exchanges with initiative going both
-    # ways, not one swing. Same position as the motion-density gate: judged on the authored
-    # plan before any submission, never after a paid generation. A COMBAT_IMPULSE unit is a
-    # single authored blow and reports NOT_APPLICABLE; the scene-level total (evaluate_fight)
-    # is where an episode is proven to hold enough exchanges.
-    if is_combat_unit(unit) or unit.get("combat_exchange_policy"):
-        from tools.combat_exchange_gate import evaluate as _exchange_gate
-        exchange = _exchange_gate(plan)
-        plan["combat_exchange_gate"] = exchange
-        if exchange["status"] == "FAIL":
-            raise ValueError(";".join(exchange["failures"]))
     return plan

@@ -94,22 +94,10 @@ def _cast_count(unit: dict[str, Any]) -> int:
     return len(names)
 
 
-#: A profile whose weapon_types names a two-weapon pairing describes BOTH weapons in its cue
-#: (WXC-WEAPON-01: "the saber descends ... the spear braces").  Matching it on one component let a
-#: single-knife fight inherit a spear that does not exist (nalu E14 VU-023, 2026-11-04), so an
-#: inferred match must carry the pair itself; an explicit profile_ids binding is unaffected.
-PAIRED_WEAPON_TYPES = {"SABER_SPEAR": ("SABER", "SPEAR")}
-
-
 def _infer_weapon(text: str) -> str:
-    # 矛 is the same weapon as 枪 in these scripts (ch15 writes 铁矛 and 铁枪 for one object); a fight
-    # written with 矛 only used to fall through to SABER and inherit the dual-saber profile.
-    spear_tokens = ("长枪", "枪杆", "持枪", "铁矛", "矛杆", "持矛", "长矛")
-    if "刀" in text and any(token in text for token in spear_tokens):
-        return "SABER_SPEAR"
     pairs = (
         ("绳镖", "ROPE_DART"), ("双刀", "DUAL_SABER"), ("戟", "POLEARM"), ("长枪", "SPEAR"),
-        ("枪杆", "SPEAR"), ("铁矛", "SPEAR"), ("矛杆", "SPEAR"), ("长矛", "SPEAR"), ("长棍", "STAFF"), ("棍", "STAFF"),
+        ("枪杆", "SPEAR"), ("长棍", "STAFF"), ("棍", "STAFF"),
         ("短刀", "BLADE"), ("匕首", "BLADE"), ("剑", "SWORD"), ("刀", "SABER"),
     )
     for token, value in pairs:
@@ -144,7 +132,7 @@ def _matches(value: str, accepted: list[str]) -> bool:
 
 def _candidate_score(
     row: dict[str, Any], *, unit_class: str, weapon: str, interactions: set[str],
-    cast_count: int, environment: set[str], text: str, explicit: bool = False,
+    cast_count: int, environment: set[str], text: str,
 ) -> tuple[int, list[str], list[str]]:
     reasons: list[str] = []
     rejected: list[str] = []
@@ -157,8 +145,6 @@ def _candidate_score(
         rejected.append("WEAPON_SIGNAL_UNRESOLVED")
     elif weapon != "UNKNOWN" and not _matches(weapon, weapons):
         rejected.append("WEAPON_MISMATCH")
-    elif not explicit and weapon not in PAIRED_WEAPON_TYPES and any(w in PAIRED_WEAPON_TYPES for w in weapons):
-        rejected.append("PAIRED_WEAPON_PROFILE_NEEDS_BOTH_WEAPONS")
     row_interactions = set(row.get("interaction_modes") or [])
     if "ANY" not in row_interactions and not interactions.intersection(row_interactions):
         rejected.append("INTERACTION_MISMATCH")
@@ -225,7 +211,7 @@ def select_wuxia_combat_profiles(
                 raise ValueError(f"WUXIA_PROFILE_STYLE_NOT_AUTHORIZED:{unit.get('unit_id')}:{pid}")
             score, why, rejected = _candidate_score(
                 row, unit_class=unit_class, weapon=weapon, interactions=interactions,
-                cast_count=cast_count, environment=environment, text=text, explicit=True,
+                cast_count=cast_count, environment=environment, text=text,
             )
             if rejected:
                 raise ValueError(f"WUXIA_PROFILE_EXPLICIT_CONFLICT:{unit.get('unit_id')}:{pid}:{'+'.join(rejected)}")

@@ -68,9 +68,6 @@ class SelectiveBgmS6Test(unittest.TestCase):
             "NALU_VENV_PYTHON": sys.executable,
         })
         self.env.pop("GIGGLE_API_KEY", None)
-        # the 5 s fixture cue is shorter than the 12 s no-fragment floor (bgm_cue_shaping); this test is about the
-        # transaction reuse, so the floor is lowered for it
-        self.env["NALU_BGM_MIN_CUE_SECONDS"] = "4"
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
@@ -229,32 +226,6 @@ class SelectiveBgmS6Test(unittest.TestCase):
             )
             self.assertEqual(report["status"], "PASS_CHARGED")
             self.assertEqual(report["net_charged_credits"], 8)
-        finally:
-            sys.path.remove(str(NALU_TOOLS))
-
-    def test_submit_window_ignores_shared_account_music_booked_after_response(self) -> None:
-        sys.path.insert(0, str(NALU_TOOLS))
-        try:
-            bgm = importlib.import_module("nalu_selective_bgm")
-            tx = {"source_key": "one", "task_id": "task-one",
-                  "intent_recorded_at": "2026-11-11T12:34:34.586442Z",
-                  "task_id_bound_at": "2026-11-11T12:34:37.774344Z",
-                  "finished_at": "2026-11-11T12:36:25.052066Z"}
-            rows = [{"created_at": "2026-11-11 12:30:00", "event_description": "Balance", "event_type": "Info",
-                     "credit": 0},
-                    {"created_at": "2026-11-11 12:34:37", "event_description": "GenerateMusic",
-                     "event_type": "Pay", "credit": -8},
-                    {"created_at": "2026-11-11 12:35:12", "event_description": "GenerateMusic",
-                     "event_type": "Pay", "credit": -8}]
-            report = bgm._window_isolated_ledger(tx, [tx], rows)
-            self.assertEqual(report["status"], "PASS_CHARGED")
-            self.assertEqual(report["net_charged_credits"], 8)
-            self.assertEqual(report["isolation"], "SUBMIT_RESPONSE_WINDOW")
-            # two Pay rows inside the submit->response window still fail closed
-            rows.append({"created_at": "2026-11-11 12:34:36", "event_description": "GenerateMusic",
-                         "event_type": "Pay", "credit": -8})
-            report = bgm._window_isolated_ledger(tx, [tx], rows)
-            self.assertTrue(report["status"].startswith("FAIL_WINDOW_PAY_ROW_COUNT_"))
         finally:
             sys.path.remove(str(NALU_TOOLS))
 
