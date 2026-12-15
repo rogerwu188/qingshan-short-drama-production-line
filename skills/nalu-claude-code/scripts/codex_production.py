@@ -337,6 +337,9 @@ def publish_next() -> dict[str, Any] | None:
 
     The file sent is publish_x2creel.default_video: <EP>_final_9x16_AD.mp4 (S7 tail-ad version) when
     present, else <EP>_final_9x16.mp4; the result carries published_video / published_variant."""
+    if os.environ.get("X2C_RELEASE_CONFIG"):
+        from x2c_release_queue import run_once
+        return run_once(os.environ["X2C_RELEASE_CONFIG"])
     _, runtime = roots()
     sys.path.insert(0, str(HERE))
     import publish_x2creel as px  # noqa: E402
