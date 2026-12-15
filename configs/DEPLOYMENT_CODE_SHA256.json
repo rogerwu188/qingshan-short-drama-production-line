@@ -1345,7 +1345,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/plan_compile.sh",
-      "sha256": "d4821de8ce40028154c946e46da50a44dcea5cfdedba75ee612822c7ad7decb1"
+      "sha256": "9387c6db9e89837c073d3c37001a819147d3adebb29b524194253f75ef77c315"
     },
     {
       "path": "skills/nalu-claude-code/scripts/prompt_batch_finish.sh",
@@ -8285,7 +8285,7 @@
     },
     {
       "path": "tools/tests/test_dialogue_language_es.py",
-      "sha256": "6889f0844b7ce6dab1a05c3e0f9c157253b793584cbeeb70086dbf70bf6731c4"
+      "sha256": "b3d5f9e52ec5f52945a2d27334848bc4ac588aca94f6567e83692fe4f48ed5a6"
     },
     {
       "path": "tools/tests/test_dialogue_language_ja_ko.py",

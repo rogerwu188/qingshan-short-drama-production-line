@@ -300,5 +300,30 @@ class WriterAndCraftTests(unittest.TestCase):
         self.assertEqual(cfg["project"]["language"], "es-ES")
 
 
+
+class PlanCompileLanguageTests(unittest.TestCase):
+    """El hombre de España E01 (2026-12-15): plan_compile.sh mapped every non-en language to zh, so S5's planning
+    compile timed Spanish lines on the Chinese path (DIALOGUE_CANNOT_FIT_BEFORE_SAFE_CUT)."""
+
+    def resolve(self, contract_lang, project_lang=None):
+        script = (ROOT / "skills" / "nalu-claude-code" / "scripts" / "plan_compile.sh").read_text(encoding="utf-8")
+        code = script.split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            contract, cfg = Path(tmp) / "c.json", Path(tmp) / "q.json"
+            contract.write_text(json.dumps({"dialogue_language": contract_lang} if contract_lang else {}))
+            cfg.write_text(json.dumps({"project": {"language": project_lang}} if project_lang else {}))
+            out = subprocess.run([sys.executable, "-c", code, str(contract), str(cfg)], capture_output=True, text=True)
+        return out.stdout.strip()
+
+    def test_every_supported_language_passes_through(self):
+        self.assertEqual(self.resolve("es"), "es")
+        self.assertEqual(self.resolve(None, "es-ES"), "es")
+        self.assertEqual(self.resolve("ja_JP"), "ja")
+        self.assertEqual(self.resolve("ko"), "ko")
+        self.assertEqual(self.resolve("en-US"), "en")
+        self.assertEqual(self.resolve(None, "zh-CN"), "zh")
+        self.assertEqual(self.resolve("fr"), "zh")
+        self.assertEqual(self.resolve(None), "zh")
+
 if __name__ == "__main__":
     unittest.main()
