@@ -27,7 +27,23 @@ code = lang.strip().lower().replace("_", "-").split("-")[0]
 print(code if code in ("zh", "en", "ja", "ko", "es") else "zh")
 PY
 )
-$E/.qingshan-venv/bin/python tools/compile_grouped_seedance_manifest.py --grouping-plan $PRE/${EP}_VIDEO_UNIT_GROUPING_PLAN_V1.json \
+# Render style (RENDER_STYLE_PLAN_COMPILE_V1, The Ransom of Red Chief E01 2026-12-15): resolved the way S2 / S6 resolve
+# it (contract -> brief -> runtime qingshan.json, render_style.resolve_runtime); before, this planning compile never
+# passed it and an anime / us_tv_cartoon series whose contract did not repeat render_style planned live-action prompts
+STYLE_ARG=$("$E/.qingshan-venv/bin/python" - "$E" "$R" "$EP" "$E/workflow/claude_writer_agent/scripts/${EP}_GENERATION_CONTRACT_v1.json" <<'PY'
+import json, sys
+eng, rt, ep, contract = sys.argv[1:5]
+sys.path.insert(0, eng + "/lines/nalu/runtime/tools")
+try:
+    import render_style as rs
+    try: c = json.load(open(contract, encoding="utf-8"))
+    except Exception: c = None
+    print("anime" if rs.resolve_runtime(ep, contract=c, runtime_root=rt) == rs.ANIME else "")
+except Exception:
+    print("")
+PY
+)
+$E/.qingshan-venv/bin/python tools/compile_grouped_seedance_manifest.py ${STYLE_ARG:+--render-style "$STYLE_ARG"} --grouping-plan $PRE/${EP}_VIDEO_UNIT_GROUPING_PLAN_V1.json \
   --anchor-plan $ANCHOR --editorial-seedance-manifest $PRE/${EP}_EDITORIAL_SEEDANCE_MANIFEST_V1.json \
   --generation-contract $E/workflow/claude_writer_agent/scripts/${EP}_GENERATION_CONTRACT_v1.json \
   --out $PRE/${EP}_GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.json --planning-only --planned-prompt-dir $PRE/planned_video_prompts \

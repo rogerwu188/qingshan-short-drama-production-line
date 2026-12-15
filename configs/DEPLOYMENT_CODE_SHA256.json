@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2865,
+  "file_count": 2866,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1345,7 +1345,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/plan_compile.sh",
-      "sha256": "9387c6db9e89837c073d3c37001a819147d3adebb29b524194253f75ef77c315"
+      "sha256": "ee0608ed86665e96669aa798af98709563f8a6487f0904194810eb8761636826"
     },
     {
       "path": "skills/nalu-claude-code/scripts/prompt_batch_finish.sh",
@@ -9790,6 +9790,10 @@
     {
       "path": "tools/tests/test_plain_props_policy.py",
       "sha256": "d0d64a2b30cf0e81662c00ee07d33fdba85d4f440fae2a33d3e8e720deef113d"
+    },
+    {
+      "path": "tools/tests/test_plan_compile_render_style.py",
+      "sha256": "c2c33fa60b3079780df906ca8d9dc8ed26bd696b059e09649b93b9858d948dd9"
     },
     {
       "path": "tools/tests/test_planned_beat_rendering.py",
