@@ -5645,7 +5645,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "cdaadf42feafffc9bf3e230e1ca0f663c718fb415590447e130d040588324cec"
+      "sha256": "a0f506d97a701fe3f62f1f4308b57088603dd9933b85bf84d69ba2af50eab4f7"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",

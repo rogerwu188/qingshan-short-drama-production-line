@@ -2018,6 +2018,35 @@ _PLATE_NOTE = {"MASTER": "the empty room from the master camera position",
                "SIDE": "the same empty room seen across toward the side wall",
                "REVERSE": "the same empty room seen toward the opposite side",
                "CLOSE": "a close view of the same set piece"}
+# OPEN_LOCATION_WORDING_V1 (El hombre de España E01, 2026-12-15): an outdoor location (a cobbled parking spot on
+# Las Ramblas) got "seen across the room toward the side wall" and "the empty room" -- a room and a wall the place
+# does not have.  A chunk whose location text names an outdoor place and no indoor one gets place wording; every
+# other chunk keeps the room wording byte for byte.
+OPEN_PEOPLE_PLATE_NOTE = ("the same place: its ground, landmarks and light; the people in it only show where everyone "
+                          "stands, faces come from the face pictures")
+_OPEN_PLATE_NOTE = {"MASTER": "the empty location from the master camera position",
+                    "SIDE": "the same empty location seen from the side",
+                    "REVERSE": "the same empty location seen toward the opposite side",
+                    "CLOSE": "a close view of the same set piece"}
+OPEN_SIDE_FRAMING = ", seen from the side camera position"
+ROOM_SIDE_FRAMING = ", seen across the room toward the side wall"
+_INDOOR_CUE = re.compile(
+    r"\b(?:rooms?|halls?|office|chambers?|study|bedroom|kitchen|corridor|hallway|ward|interior|inside|indoors?|"
+    r"library|lobby|suite|apartment|flat|house|mansion|palace|bar|restaurant|caf[eé]|shop|store|studio|attic|"
+    r"basement|cellar|warehouse|church|temple|courtroom|classroom|cabin|tent|hotel|parlou?r|salon|saloon|"
+    r"dining|living|bathroom|cell|prison|ballroom|gallery)\b", re.I)
+_OUTDOOR_CUE = re.compile(
+    r"\b(?:street|road|avenue|boulevard|alley|lane|parking|car park|outside|outdoors?|exterior|garden|courtyard|"
+    r"yard|park|beach|port|harbou?r|pier|dock|field|forest|woods|hill|hillside|mountain|river|lake|sea|plaza|"
+    r"square|market|rooftop|bridge|cobbled|sidewalk|pavement|ramblas|path|trail|meadow|desert|cliff|shore|"
+    r"riverbank|camp|ranch|farmyard|orchard|graveyard|cemetery|highway|crossroads|station platform)\b", re.I)
+
+
+def open_location(specs: list[dict[str, Any]]) -> bool:
+    """True when the chunk's location text names an outdoor place and no indoor one (OPEN_LOCATION_WORDING_V1)."""
+    text = " ".join(str(((sp.get("space") or {}) if isinstance(sp.get("space"), dict) else {}).get(key) or "")
+                    for sp in specs for key in ("location_en", "subspace_en"))
+    return bool(_OUTDOOR_CUE.search(text)) and not _INDOOR_CUE.search(text)
 
 
 def _v2():
@@ -2532,9 +2561,11 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             angle = str(ref.get("angle") or (named.group(1) if named and role == PLATE_ROLE else "MASTER")).upper()
             if not any(p["angle"] == angle for p in plates):
                 empty = role == PLATE_ROLE or location_reference_is_empty(ref)
+                notes, people_note = ((_OPEN_PLATE_NOTE, OPEN_PEOPLE_PLATE_NOTE) if open_location(specs)
+                                      else (_PLATE_NOTE, PEOPLE_PLATE_NOTE))
                 plates.append({"angle": angle, "picture": index, "empty": empty,
-                               "note": _en(ref.get("note_en")) or (_PLATE_NOTE.get(angle, _PLATE_NOTE["MASTER"]) if empty
-                                                                   else PEOPLE_PLATE_NOTE)})
+                               "note": _en(ref.get("note_en")) or (notes.get(angle, notes["MASTER"]) if empty
+                                                                   else people_note)})
     # people / speakers
     people: list[str] = []
     for spec in specs:
@@ -2793,7 +2824,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                            f"mouth clearly visible; {labels[profile[0]]} nearer the camera, seen in profile, facing "
                            f"{labels[speaker_cid]}")
             if angle == "SIDE":
-                framing += ", seen across the room toward the side wall"
+                framing += OPEN_SIDE_FRAMING if open_location(specs) else ROOM_SIDE_FRAMING
             for cid in in_shot:
                 row = (start.get("people") or {}).get(cid) or {}
                 where = _en(((cont.get("people") or {}).get(cid) or {}).get("where_en"))
