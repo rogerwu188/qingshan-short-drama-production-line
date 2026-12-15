@@ -49,6 +49,25 @@ class IdentityLockDefaultAcceptanceTests(unittest.TestCase):
         args.update(kw)
         return self.lock.line_owner_identity_acceptance(orders, **args)
 
+    def test_anime_reviewer_design_fail_is_coverable_but_missing_evidence_or_numbers_are_not(self):
+        # The Ransom of Red Chief E01 (us_tv_cartoon, 2026-12-15): the anime lock's only "measurement" is the
+        # reviewer's character-design answer; a FAIL there made the default acceptance unreachable (S3 deadlock)
+        import render_style
+        m = self.lock.anime_identity_measurement({"answers": {render_style.VLM_IDENTITY_QUESTION: "FAIL"}})
+        self.assertEqual(m["decision"], "FAIL")
+        acceptable, only = self.lock.acceptable_measurement_failures(m, False)
+        self.assertTrue(only)
+        self.assertEqual(acceptable, ["ANIME_VLM_IDENTITY_NOT_CONFIRMED:FAIL"])
+        rec = self._accept([_order(self.base, self.sha, detectors=["CHAR-JOHN-SIMS:APPEARANCE_CONTRADICTS"])],
+                           measurement_failures=acceptable)
+        self.assertIn("ANIME_VLM_IDENTITY_NOT_CONFIRMED:FAIL", rec["accepted_blockers"])
+        self.assertIn("VLM_REVIEW_REJECT", rec["accepted_blockers"])
+        missing = self.lock.anime_identity_measurement({"answers": {}})
+        self.assertEqual(self.lock.acceptable_measurement_failures(missing, False), ([], False))
+        mixed = {"decision": "FAIL", "failures": ["ANIME_VLM_IDENTITY_NOT_CONFIRMED:FAIL",
+                                                  "CROSS_VIEW_IDENTITY_BELOW_PASS_THRESHOLD:x.png:0.2"]}
+        self.assertFalse(self.lock.acceptable_measurement_failures(mixed, False)[1])
+
     def test_plate_bound_subject_order_admits(self):
         rec = self._accept([_order(self.base, self.sha, detectors=["CHAR-JOHN-SIMS:HAIR_LENGTH_DIFFERS"])])
         self.assertIsNotNone(rec)
