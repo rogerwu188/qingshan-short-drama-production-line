@@ -227,7 +227,10 @@ SPEECH_ONLY_MANY = ("These dialogue lines are the only speech, each once and in 
                     "description is silent visual direction, and between and after them only the room sound is heard.")
 #: the screenplay compiler's placeholder action for a dialogue beat ("Bryson says the line to Matilda"): the
 #: dialogue sentence states it already, and a speech-like sentence next to <d> invites H3 to voice the prose
-_SAYS_THE_LINE = re.compile(r"^[^.]{1,60}? (?:says|speaks|delivers) the line(?: to [^.]{1,60})?\.$")
+#: ("Ashi speaks her line to Du Tuiguan.", the English contract's paraphrase -- FILLER_SPEAKS_LINE_V1, 焚骨宴 E13)
+_SAYS_THE_LINE = re.compile(r"^(?:[^.]{1,60}? (?:says|speaks|delivers) the line|"
+                            r"[A-Z][\w'-]*(?: [A-Z][\w'-]*){0,3} (?:says|speaks|delivers) (?:her|his|their) line)"
+                            r"(?: to [^.]{1,60})?\.$")
 #: a delivery clause that is thought or intention, not voice ("Thinking of the nearer route, she begins softly")
 DELIVERY_THOUGHT = re.compile(r"\b(?:think\w*|thought|decid\w*|decision|hesitat\w*|puzzl\w*|knowing|wants?|"
                              r"wanting|hop\w*|fear\w*|remember\w*|realiz\w*|realis\w*)\b", re.I)

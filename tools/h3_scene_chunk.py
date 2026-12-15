@@ -1801,6 +1801,58 @@ def short_speech_eyeline(clause: str) -> str:
     return f"eyes on {m.group(1)}, not the lens" if m else clause
 
 
+def _trimmed_runes(text: str) -> int:
+    """Runes of ``text`` once the regular restatement / boilerplate trims (tools/h3_prompt_fit.TRIMS, the #640
+    ADDITION_RESERVE_V1 ones included) have run to the first-take budget -- what the base prompt will really weigh
+    when the renderer's _fit_reserve has compiled it.  Never the last-resort trims."""
+    try:
+        from tools import h3_prompt_fit as _fit
+    except ModuleNotFoundError:  # pragma: no cover - flat tools/ on sys.path
+        import h3_prompt_fit as _fit  # type: ignore
+    if len(text) <= LOCK_RUNE_BUDGET:
+        return len(text)
+    return len(_fit.fit_to_limit(text, min(LOCK_RUNE_BUDGET, _fit.first_take_budget()))[0])
+
+
+def lock_drop_order(locks: Iterable[str]) -> list[str]:
+    """The order lock sentences give way in when one must: the majority gender's cross-gender locks first (the lone
+    man among women is the voice H3 absorbs -- 焚骨宴 E06 VU-004), the WRONG_VOICE_REDO_V1 lock -- the redo's whole
+    point -- last.  Stable otherwise."""
+    locks = list(dict.fromkeys(locks))
+
+    def gender(lock: str) -> str:
+        return "man" if "in a man's voice" in lock else "woman" if "in a woman's voice" in lock else ""
+    count = {g: sum(1 for x in locks if gender(x) == g) for g in ("man", "woman")}
+    return sorted(locks, key=lambda x: (0 if gender(x) else 1, -count.get(gender(x), 0)))
+
+
+def fit_chunk_text(text: str, eyelines: Iterable[str], kind_rows: Iterable[str], locks: Iterable[str]) -> str:
+    """VOICE_LOCK_LAST_V1 (焚骨宴 E13, 2026-12-15): the chunk's own over-budget steps, each judged on the length AFTER
+    the regular restatement / boilerplate trims (h3_prompt_fit, run downstream by _fit_reserve) -- not on the raw
+    render.  E13 VU-005 / VU-006 rendered 10 749 / 10 791 raw runes, so the man / woman voice-lock sentences were
+    deleted although the restatement trims alone brought both under 9 800; VU-008 then came out in the wrong voice (a
+    paid redo).  Order: restatement trims (downstream, counted here) -> eyeline clauses compact -> ACTION_KINDS_V1
+    rows -> the lock sentences, last and only while the trimmed prompt is still over LOCK_RUNE_BUDGET.  A lock may
+    use part of the 600-rune addition reserve.  Returns the (untrimmed) text: _fit_reserve applies the trims."""
+    eyelines, kind_rows, locks = list(eyelines), list(kind_rows), list(locks)
+    if len(text) <= LOCK_RUNE_BUDGET or not (eyelines or kind_rows or locks):
+        return text
+    if eyelines and _trimmed_runes(text) > LOCK_RUNE_BUDGET:  # SPEECH_EYELINE_V1 compacts before any row goes
+        for clause in dict.fromkeys(eyelines):
+            text = text.replace(f", {clause}, in the voice", f", {short_speech_eyeline(clause)}, in the voice")
+    if kind_rows and _trimmed_runes(text) > LOCK_RUNE_BUDGET:  # ACTION_KINDS_V1 detail before anything authored
+        for row in reversed(kind_rows):
+            if _trimmed_runes(text) <= LOCK_RUNE_BUDGET:
+                break
+            text = text.replace(f" {_sentence(row)}", "", 1)
+    if locks and _trimmed_runes(text) > LOCK_RUNE_BUDGET:  # last resort: the provider limit is 10 000 runes
+        for lock in lock_drop_order(locks):
+            if _trimmed_runes(text) <= LOCK_RUNE_BUDGET:
+                break
+            text = text.replace(f" {lock}.", "")
+    return text
+
+
 def coverage(text: str, lines: list[dict[str, Any]], shots: int, audios: int) -> dict[str, Any]:
     """The chunk's own coverage receipt: every line verbatim inside one ``<d>``, every shot marker, every voice."""
     failures: list[str] = []
@@ -2485,7 +2537,32 @@ def _person_fact(text: str, labels: Iterable[str]) -> bool:
     return any(text.startswith(label + " is ") for label in labels if label)
 
 
-_FILLER = re.compile(r"\bsays the line to\b|\bspeaks the line\b|\bsays (?:her|his|their) line\b", re.I)
+_FILLER = re.compile(r"\bsays the line to\b|\bspeaks the line\b|\bsays (?:her|his|their) line\b|"
+                     # FILLER_SPEAKS_LINE_V1 (焚骨宴 E13 VU-005, 2026-12-15): the English contract's paraphrase "Ashi
+                     # speaks her line to Du Tuiguan." -- the whole sentence only, never a real action that speaks
+                     r"^(?-i:[A-Z][\w'-]*(?: [A-Z][\w'-]*){0,3}) speaks (?:her|his|their) line"
+                     r"(?: to [^.;,]{1,60})?\.?$", re.I)
+#: the filler's two names (speaker, addressee): "<who> says the line to <whom>" / "<who> speaks her line to <whom>"
+_FILLER_NAMES = re.compile(r"^(?P<who>[^.;,]{1,60}?) (?P<verb>(?:says|speaks) (?:the|her|his|their) line)"
+                           r"(?: to (?P<whom>[^.;,]{1,60}?))?(?P<end>\.?)$", re.I)
+
+
+_NAME_ONLY = re.compile(r"(?:the )?[A-Z][\w'-]*(?: [A-Z][\w'-]*){0,3}")
+
+
+def filler_with_labels(act: str, speaker: str, listener: str) -> str:
+    """FILLER_NAMES_V1 (焚骨宴 E13 VU-005, 2026-12-15): a filler that stays (the writer authored no business for the
+    shot) names its people with the prompt's own English labels.  The screenplay compiler builds it from the cast
+    row's english_name (screenplay_compile._en_name: "Du Tuiguan", "Liu Mama") while every other sentence of the
+    prompt uses the English contract's subject labels ("Judge Du", "Matron Liu") -- two names for one person.
+    ``speaker`` / ``listener`` are those labels ("" = keep the written name).  Not a filler: unchanged."""
+    m = _FILLER_NAMES.match(str(act or "").strip())
+    if not m or not _FILLER.search(act) or not all(
+            _NAME_ONLY.fullmatch(g) for g in (m.group("who"), m.group("whom")) if g is not None):
+        return act  # an action around the filler words ("Ashi bows and says the line to ...") is left as written
+    who = speaker or m.group("who")
+    whom = (listener or m.group("whom")) if m.group("whom") else ""
+    return f"{who} {m.group('verb')}" + (f" to {whom}" if whom else "") + m.group("end")
 
 
 def _content_bigrams(text: str) -> set[tuple[str, str]]:
@@ -2887,6 +2964,10 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                                      if _en(authored.get(k)))
                 if business:
                     act = f"{labels.get(sid_of(spec), '')}: {business}" if sid_of(spec) in labels else business
+                elif act and _FILLER.search(act):
+                    rsd = spec.get("role_semantic_disambiguation") or {}
+                    act = filler_with_labels(act, labels.get(sid_of(spec), ""),
+                                             labels.get(str(rsd.get("dialogue_listener_id") or ""), ""))
             planned = bool(act) and not filler_zh and not _FILLER.search(act) and bool(
                 str(action.get("primary_action") or "").strip())
             if act and planned:
@@ -3014,18 +3095,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                          "time_cut": (block.get("time_cuts") or {}).get(shot_ids[i] if i < len(shot_ids) else "")
                          if shot_ids and i and shot_ids[i] in (block.get("time_cuts") or {}) else None,
                          "body": [b for b in body if b]})
-    text = cp.render()
-    if len(text) > LOCK_RUNE_BUDGET and eyelines:  # SPEECH_EYELINE_V1 compacts before any motion row goes
-        for clause in dict.fromkeys(eyelines):
-            text = text.replace(f", {clause}, in the voice", f", {short_speech_eyeline(clause)}, in the voice")
-    if len(text) > LOCK_RUNE_BUDGET and kind_rows:  # ACTION_KINDS_V1 detail goes before anything authored
-        for row in reversed(kind_rows):
-            if len(text) <= LOCK_RUNE_BUDGET:
-                break
-            text = text.replace(f" {_sentence(row)}", "", 1)
-    if len(text) > LOCK_RUNE_BUDGET and locks:  # the provider limit is 10 000 runes: the lock sentences go first
-        for lock in locks:
-            text = text.replace(f" {lock}.", "")
+    text = fit_chunk_text(cp.render(), eyelines, kind_rows, locks)
     receipt = coverage(text, lines, len(cp.shots), len(cp.audios))
     if receipt["status"] != "PASS":
         raise ValueError(f"{uid}:" + ";".join(receipt["failures"]))

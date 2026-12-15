@@ -5625,7 +5625,7 @@
     },
     {
       "path": "tools/h3_official_ref_prompt.py",
-      "sha256": "d8e57e53bf258c14b5b416d60549e6def99cd90d2b1610b1da5afd80327913a8"
+      "sha256": "e59da63810c085bad752ad40ba4719a9cc26b95e991fb7ffbfca1e552c890ec2"
     },
     {
       "path": "tools/h3_prompt_fit.py",
@@ -5645,7 +5645,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "4baee6b662aa232c32aaff608fbdfd9978e2844ccc241ab8496b39fadd799cf3"
+      "sha256": "9d7a248417ab8e6d8b289ee41e8b76bdb1dc93d1dfdb3fd85e56ec0ac46dde90"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
