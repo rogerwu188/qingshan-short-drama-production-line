@@ -32,10 +32,30 @@ class OpenLocationTests(unittest.TestCase):
         # an indoor cue wins over an outdoor one (a saloon on the hill path is a room)
         self.assertFalse(hc.open_location(specs("the Summit Saloon at the top of the hill path")))
 
+    def test_the_real_input_is_the_english_setting(self):
+        # El hombre de España E01: compiled specs carry only the location ids; the H3 English contract says the place
+        ids_only = [{"space": {"global": "G", "location": "LOC-LASRAMBLAS-CAR", "subspace": "SUBSPACE-1"}}]
+        las_ramblas = {"director_v2": {"setting": "The Las Ramblas car location has fixed reference objects in the "
+                                                  "center foreground. Afternoon light filters through plane-tree "
+                                                  "leaves onto the street"}}
+        in_car = {"director_v2": {"setting": "Inside Minsu's car, the fixed interior reference objects are in the "
+                                             "foreground and the southern approach recedes beyond the windows."}}
+        hotel = {"director_v2": {"setting": "Hotel1898: foreground fixed reference objects declared within "
+                                            "ZONE-HOTEL1898-1, a warm yellow pendant light"}}
+        lobby = {"director_v2": {"setting": "The hotel lobby, the front desk in the foreground"}}
+        self.assertFalse(hc.open_location(ids_only))
+        self.assertTrue(hc.open_location(ids_only, las_ramblas))
+        self.assertTrue(hc.open_location(ids_only, in_car))          # a vehicle is no room
+        self.assertFalse(hc.open_location(ids_only, hotel))          # no cue either way: room wording kept
+        self.assertFalse(hc.open_location(ids_only, lobby))
+        self.assertFalse(hc.open_location(ids_only, {"director_v2": "not a dict"}))
+
     def test_room_wording_is_unchanged(self):
         self.assertEqual(hc.ROOM_SIDE_FRAMING, ", seen across the room toward the side wall")
         self.assertEqual(hc._PLATE_NOTE["SIDE"], "the same empty room seen across toward the side wall")
-        for text in (hc.OPEN_SIDE_FRAMING, hc.OPEN_PEOPLE_PLATE_NOTE, *hc._OPEN_PLATE_NOTE.values()):
+        self.assertIn("room's fixed furnishings", hc.NO_NEW_OBJECTS)
+        for text in (hc.OPEN_SIDE_FRAMING, hc.OPEN_PEOPLE_PLATE_NOTE, hc.OPEN_NO_NEW_OBJECTS,
+                     *hc._OPEN_PLATE_NOTE.values()):
             self.assertNotIn("room", text)
             self.assertNotIn("wall", text)
 

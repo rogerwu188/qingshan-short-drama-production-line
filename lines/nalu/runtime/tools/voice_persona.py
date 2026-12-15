@@ -125,6 +125,23 @@ def persona_text_en(value: Any) -> str:
     return _clean(value)
 
 
+#: EXCITED_TREMBLE_V1 (The Ransom of Red Chief E01, 2026-12-15): "trembling with excitement" is not a fragile voice --
+#: a tremble / quaver word whose own clause names excitement, joy or rage never makes the persona "tearful and
+#: frightened" (it was injected into the Delivery of an adult man's war-cry).  Other fragile words are unaffected.
+_TREMBLE_ZH = ("发颤", "颤抖", "微颤")
+_TREMBLE_EN = ("trembl", "tremul", "quaver", "shaky")
+_AROUSED = re.compile(r"兴奋|激动|狂喜|亢奋|欣喜|雀跃|愤怒|暴怒|狂怒|excite|thrill|glee|joy|delight|eager|elat|euphor|"
+                      r"rage|fury|furious|anger|angry|wrath|exhilar", re.I)
+_CLAUSE = re.compile(r"[^,;.!?，；。！？、]+")
+
+
+def _aroused_tremble(joined: str, start: int) -> bool:
+    for m in _CLAUSE.finditer(joined):
+        if m.start() <= start < m.end():
+            return bool(_AROUSED.search(m.group(0)))
+    return False
+
+
 def traits(*texts: Any) -> set[str]:
     """Trait tags found in the texts (zh words, English stems).  A zh word right after a negation (不温柔) is ignored."""
     found: set[str] = set()
@@ -133,13 +150,20 @@ def traits(*texts: Any) -> set[str]:
     for tag, (zh_words, en_words) in TRAITS.items():
         for w in zh_words:
             for m in re.finditer(re.escape(w), joined):
+                if tag == "fragile" and w in _TREMBLE_ZH and _aroused_tremble(joined, m.start()):
+                    continue
                 if not _NEGATION.search(joined[max(0, m.start() - 2):m.start()]):
                     found.add(tag)
                     break
             if tag in found:
                 break
-        if tag not in found and any(re.search(r"\b" + re.escape(w), low) for w in en_words):
-            found.add(tag)
+        if tag not in found:
+            for w in en_words:
+                hit = next((m for m in re.finditer(r"\b" + re.escape(w), low)
+                            if not (tag == "fragile" and w in _TREMBLE_EN and _aroused_tremble(low, m.start()))), None)
+                if hit:
+                    found.add(tag)
+                    break
     return found
 
 
