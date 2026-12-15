@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2863,
+  "file_count": 2865,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1229,7 +1229,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/voice_persona.py",
-      "sha256": "bdbb54159e544690a0698e0ea43176afce6c83e699abb6729e1ca69231f17fa7"
+      "sha256": "d0e0ef71a579256c23d70a6477b81caec45b710d9a935756346bf345b80ff05d"
     },
     {
       "path": "lines/nalu/runtime/tools/with_line_env.sh",
@@ -6153,7 +6153,7 @@
     },
     {
       "path": "tools/performance_variety.py",
-      "sha256": "40756383cab40adf898a4a707a9dac12ee8ef17bca95a045f48e9dd5e879e188"
+      "sha256": "8076013e8bf763ea98c68c8736e2375b9f0dad935903e8f445add6f4e322919f"
     },
     {
       "path": "tools/pipeline_environment_baseline.py",
@@ -7976,6 +7976,10 @@
       "sha256": "8bc9c93404db5d3d317054ae96ab6976a4ff684d40a27186666f349237642cdb"
     },
     {
+      "path": "tools/tests/test_cartoon_prompt_semantics.py",
+      "sha256": "412f517344d98f32b21a18af97e64b44141d754f7660bff3a18dc1284e22f576"
+    },
+    {
       "path": "tools/tests/test_cc_state_semantics_fix.py",
       "sha256": "8a9e18715f99ce85e397d17415597cb7e99fdcccbf000dc6b4faaec447cff769"
     },
@@ -8934,6 +8938,10 @@
     {
       "path": "tools/tests/test_h3_scene_chunk.py",
       "sha256": "54773ed7b22cece313cbce1875362e32cd12a8aafa6f4714757fed4261bdd547"
+    },
+    {
+      "path": "tools/tests/test_h3_scene_chunk_open_location.py",
+      "sha256": "d2bec7eeeaebeddc3e1826283b92d052323278df0b14618b0b0d10c2936e1d95"
     },
     {
       "path": "tools/tests/test_h3_short_unit_paid_gates.py",

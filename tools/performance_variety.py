@@ -566,6 +566,12 @@ def placeholder_beat_texts(texts: Iterable[Any], names: Iterable[Any] = (), *, m
     return list(dict.fromkeys(out))
 
 
+#: name tokens that are also ordinary words / titles: never read as a person's short name at the start of business
+_NAME_STOP = {"the", "and", "old", "young", "lady", "lord", "sir", "madam", "miss", "mister", "mrs", "master",
+              "elder", "little", "big", "red", "chief", "doctor", "judge", "captain", "officer", "uncle", "aunt",
+              "brother", "sister", "father", "mother", "his", "her", "who", "one", "man", "woman"}
+
+
 def business_sentence(label: str, business: Any, others: list[str] | None = None) -> str:
     """"While speaking, <label> <business>." ('' without English business).  Business that already names another
     person as its actor ("Ling Yao's right hand grips Shang Yujin's chin ...", ``others`` = the other labels in the
@@ -582,6 +588,24 @@ def business_sentence(label: str, business: Any, others: list[str] | None = None
     for other in sorted((o for o in others or [] if o and o.lower() != label.lower()), key=len, reverse=True):
         if re.match(rf"{re.escape(other)}(?:'s)?\b", text, flags=re.IGNORECASE):
             return f"While {label} speaks, {other}{text[len(other):]}."
+    # SHORT_NAME_ACTOR_V1 (The Ransom of Red Chief E01 VU-018, 2026-12-15): business opening with another person's
+    # first or last name ("Bill looks at the rearview mirror ...", labels "Bill Driscoll" / "Johnny Dorset") read
+    # "While speaking, Johnny Dorset bill looks ..." -- the wrong actor.  A name token of another label (not one the
+    # speaker's label shares) is that person: "While Johnny Dorset speaks, Bill Driscoll looks ...".
+    own_tokens = re.findall(r"[A-Za-z][A-Za-z'-]+", label)
+    own = {t.lower() for t in own_tokens}
+    for other in sorted((o for o in others or [] if o and o.lower() != label.lower()), key=len, reverse=True):
+        for token in re.findall(r"[A-Za-z][A-Za-z'-]{2,}", other):
+            if token.lower() in own or token.lower() in _NAME_STOP:
+                continue
+            m = re.match(rf"{re.escape(token)}(?:'s)?\b", text)  # case-sensitive: "Bill", never "bill" / "will"
+            if m:
+                return f"While {label} speaks, {other}{text[len(token):]}."
+    # the speaker's own short name opening the business ("Johnny grins ..." for "Johnny Dorset") is the speaker
+    for token in sorted(own_tokens, key=len, reverse=True):
+        if len(token) >= 3 and token.lower() not in _NAME_STOP and re.match(rf"{re.escape(token)}\s+", text):
+            text = text[len(token):].lstrip()
+            break
     if re.match(r"(?:The|A|An)\s", text):
         # a clause that opens with its own subject ("The thin-faced demon cultivator tugs ..."): never glue the label
         # onto it ("Tavern Cultivator the thin-faced ...", Mac line L01 E01-VU-028)
