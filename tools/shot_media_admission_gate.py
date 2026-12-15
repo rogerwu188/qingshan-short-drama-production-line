@@ -424,6 +424,145 @@ def _validate_population_scope_verification(
     return list(dict.fromkeys(failures))
 
 
+def population_scope_from_q1(
+    q1_dir: Path, *, episode: str, unit_id: str, expected_sha: str,
+    projection: dict[str, Any], entity_contract: dict[str, Any], root: Path = ROOT,
+) -> dict[str, Any]:
+    """Project existing exact-image Q1 observations, never planned counts, into S6.
+
+    This is not a new review or an acceptance override.  In particular a tolerated
+    extra shoulder/person remains an observed unbound entity and FAIL here.  The
+    caller may still advance other ready units; it must not manufacture a clean
+    population from the Q1's overall ADMITTED_WITH_P2 result.
+    """
+    result: dict[str, Any] = {
+        "schema": POPULATION_VERIFICATION_SCHEMA, "episode": episode, "unit_id": unit_id,
+        "status": "FAIL", "reviewed_asset_sha256": expected_sha,
+        "expected_visible_living_entity_count": projection.get("visible_living_entity_instance_total"),
+        "expected_unbound_living_entity_count": projection.get("background_population_count", 0),
+        "observed_visible_living_entity_count": None,
+        "observed_unbound_living_entity_count": None,
+        "method": "EXACT_Q1_CLOSED_SCOPE_OBSERVATION_PROJECTION_V1",
+        "not_a_new_visual_review": True, "failures": [],
+    }
+    failures = result["failures"]
+    try:
+        request_path = q1_dir / "admission_request.json"
+        request = json.loads(request_path.read_text(encoding="utf-8"))
+        if (request.get("episode") != episode or request.get("unit_id") != unit_id
+                or request.get("asset_sha256") != expected_sha):
+            raise ValueError("Q1_POPULATION_REQUEST_BINDING_MISMATCH")
+        asset = _resolve(request.get("asset_path"), root)
+        if not expected_sha or not asset.is_file() or sha256_file(asset) != expected_sha:
+            raise ValueError("Q1_POPULATION_CURRENT_ASSET_SHA_MISMATCH")
+        evidence_rows = [r for r in request.get("evidence", [])
+                         if r.get("gate_id") == "ACTION-SHOT-DESIGN-AND-STATE-HANDOFF"]
+        if len(evidence_rows) != 1:
+            raise ValueError("Q1_POPULATION_SOURCE_EVIDENCE_MISSING")
+        row = evidence_rows[0]
+        evidence_path = _resolve(row.get("evidence_path"), root)
+        if sha256_file(evidence_path) != row.get("evidence_sha256"):
+            raise ValueError("Q1_POPULATION_SOURCE_EVIDENCE_SHA_MISMATCH")
+        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+        if (evidence.get("episode") != episode or evidence.get("unit_id") != unit_id
+                or evidence.get("reviewed_asset_sha256") != expected_sha
+                or row.get("reviewed_asset_sha256") != expected_sha):
+            raise ValueError("Q1_POPULATION_SOURCE_ASSET_MISMATCH")
+        verification = evidence.get("objective_verification") or {}
+        if verification.get("method") != "VLM_STRUCTURED_STATE_QA_V1":
+            raise ValueError("Q1_POPULATION_SOURCE_METHOD_INVALID")
+        review_path = _resolve(verification.get("review_file"), root)
+        if sha256_file(review_path) != verification.get("review_file_sha256"):
+            raise ValueError("Q1_POPULATION_REVIEW_SHA_MISMATCH")
+        review = json.loads(review_path.read_text(encoding="utf-8"))
+        if review.get("episode") != episode or review.get("kind") != "keyframe":
+            raise ValueError("Q1_POPULATION_REVIEW_SCOPE_MISMATCH")
+        source_items = [item for item in review.get("items", [])
+                        if item.get("item_id") == request.get("shot_id")
+                        and (item.get("request_item") or {}).get("unit_id") == unit_id]
+        if len(source_items) != 1:
+            raise ValueError("Q1_POPULATION_REVIEW_ITEM_MISSING")
+        item = source_items[0]
+        media = [m for m in item["request_item"].get("media", []) if m.get("role") == "KEYFRAME"]
+        if (len(media) != 1 or media[0].get("sha256") != expected_sha
+                or _resolve(media[0].get("path"), root).resolve() != asset.resolve()):
+            raise ValueError("Q1_POPULATION_REVIEW_MEDIA_MISMATCH")
+        observed = item.get("observed") or {}
+        if observed != verification.get("observed"):
+            raise ValueError("Q1_POPULATION_OBSERVATION_CONTENT_MISMATCH")
+        checks = {c.get("question_id"): c.get("reviewer_answer", c.get("answer"))
+                  for c in verification.get("checks", [])}
+        for name in ("cast_exactly_as_declared", "props_exactly_as_declared"):
+            if checks.get(name) != (item.get("answers") or {}).get(name):
+                raise ValueError("Q1_POPULATION_CHECK_CONTENT_MISMATCH:" + name)
+            if checks.get(name) != "PASS":
+                failures.append("Q1_POPULATION_REVIEW_NOT_PASS:" + name)
+        result.update({
+            "reviewer": verification.get("reviewer"), "review_method": verification.get("review_method"),
+            "reviewed_at": evidence.get("reviewed_at"), "observation": item.get("observation"),
+            "source_q1_request": {"path": str(request_path), "sha256": sha256_file(request_path)},
+            "source_q1_evidence": {"path": str(evidence_path), "sha256": row["evidence_sha256"]},
+            "source_review": {"path": str(review_path), "sha256": verification["review_file_sha256"]},
+            "source_checks": checks, "source_observed": observed,
+        })
+        character_names: dict[str, set[str]] = {}
+        prop_names: dict[str, set[str]] = {}
+        living_props: set[str] = set()
+        for entity in entity_contract.get("character_entities", []):
+            eid = str(entity.get("character_id") or "")
+            for name in [eid, entity.get("canonical_name"), *(entity.get("aliases") or [])]:
+                if name and eid:
+                    character_names.setdefault(str(name), set()).add(eid)
+        for entity in entity_contract.get("non_character_entities", []):
+            eid = str(entity.get("entity_id") or "")
+            for name in [eid, entity.get("name"), *(entity.get("aliases") or [])]:
+                if name and eid:
+                    prop_names.setdefault(str(name), set()).add(eid)
+            if str(entity.get("kind") or "").upper() in {"ANIMAL", "CREATURE"}:
+                living_props.add(eid)
+        counts: dict[str, int] = {}
+        unbound: list[str] = []
+        for field, names, only_living in (
+            ("observed_visible_characters", character_names, False),
+            ("observed_visible_props", prop_names, True),
+        ):
+            values = observed.get(field)
+            if not isinstance(values, list):
+                raise ValueError("Q1_POPULATION_OBSERVATION_LIST_MISSING:" + field)
+            for value in values:
+                matches = names.get(str(value), set())
+                if not only_living and str(value).startswith("UNDECLARED:"):
+                    unbound.append(str(value))
+                    continue
+                if len(matches) != 1:
+                    failures.append("Q1_POPULATION_OBSERVED_ENTITY_UNRESOLVED:" + str(value))
+                    continue
+                eid = next(iter(matches))
+                if not only_living or eid in living_props:
+                    counts[eid] = counts.get(eid, 0) + 1
+        expected_counts = projection.get("visible_entity_instance_counts")
+        if not isinstance(expected_counts, dict) or any(type(n) is not int or n != 1 for n in expected_counts.values()):
+            # A presence list cannot prove a multi-instance group or its cardinality.
+            failures.append("Q1_POPULATION_EXPLICIT_INSTANCE_REVIEW_REQUIRED")
+        elif counts != expected_counts:
+            failures.append("Q1_POPULATION_OBSERVED_ENTITY_COUNTS_MISMATCH")
+        result.update({
+            "observed_visible_living_entity_counts": counts,
+            "observed_visible_living_entity_count": sum(counts.values()) + len(unbound),
+            "observed_unbound_living_entity_count": len(unbound),
+            "observed_unbound_living_entities": unbound,
+        })
+        if result["observed_visible_living_entity_count"] != result["expected_visible_living_entity_count"]:
+            failures.append("Q1_POPULATION_SCOPE_OBSERVED_COUNT_MISMATCH")
+        if result["observed_unbound_living_entity_count"] != result["expected_unbound_living_entity_count"]:
+            failures.append("Q1_POPULATION_SCOPE_UNBOUND_ENTITY_COUNT_MISMATCH")
+        if not failures:
+            result["status"] = "PASS"
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        failures.append(str(exc))
+    return result
+
+
 def precheck_submission_inputs(
     task: dict[str, Any],
     asset_catalog: dict[str, Any] | None = None,

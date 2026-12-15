@@ -14,6 +14,7 @@ from tools.shot_media_admission_gate import (
     compute_input_template_id,
     evaluate,
     precheck_submission_inputs,
+    population_scope_from_q1,
     validate_retry_change,
 )
 
@@ -631,6 +632,140 @@ class ShotMediaAdmissionGateTests(unittest.TestCase):
         ])
         self.assertEqual(report["status"], "TEMPLATE_DEFECT")
         self.assertFalse(report["serial_wait_introduced"])
+
+
+class PopulationQ1ProjectionTests(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.frame = self.root / "frame.png"
+        self.frame.write_bytes(b"reviewed-image")
+        self.sha = digest(self.frame)
+        self.contract = {
+            "character_entities": [{"character_id": "CHAR-A", "canonical_name": "Alice"}],
+            "non_character_entities": [
+                {"entity_id": "PROP-CAT", "name": "Cat", "kind": "CREATURE"},
+                {"entity_id": "PROP-BAG", "name": "Bag", "kind": "PROP"},
+            ],
+        }
+        self.projection = {"visible_entity_instance_counts": {"CHAR-A": 1},
+                           "visible_living_entity_instance_total": 1, "background_population_count": 0}
+        self.item = {
+            "item_id": "S1", "request_item": {"unit_id": "U1", "media": [
+                {"role": "KEYFRAME", "path": str(self.frame), "sha256": self.sha}]},
+            "observed": {"observed_visible_characters": ["Alice"], "observed_visible_props": []},
+            "answers": {"cast_exactly_as_declared": "PASS", "props_exactly_as_declared": "PASS"},
+            "observation": "Alice alone, face visible.",
+        }
+        self.write_sources()
+
+    def write_json(self, name, value):
+        path = self.root / name
+        path.write_text(json.dumps(value), encoding="utf-8")
+        return path
+
+    def write_sources(self):
+        review = self.write_json("review.json", {"episode": "E67", "kind": "keyframe", "items": [self.item]})
+        self.evidence = {
+            "episode": "E67", "unit_id": "U1", "reviewed_asset_sha256": self.sha,
+            "objective_verification": {
+                "method": "VLM_STRUCTURED_STATE_QA_V1", "reviewer": "test-reviewer",
+                "review_file": str(review), "review_file_sha256": digest(review),
+                "observed": self.item["observed"],
+                "checks": [{"question_id": k, "answer": v, "reviewer_answer": v}
+                           for k, v in self.item["answers"].items()],
+            },
+        }
+        evidence = self.write_json("evidence.json", self.evidence)
+        self.request = {
+            "episode": "E67", "unit_id": "U1", "shot_id": "S1",
+            "asset_path": str(self.frame), "asset_sha256": self.sha,
+            "evidence": [{"gate_id": "ACTION-SHOT-DESIGN-AND-STATE-HANDOFF",
+                          "reviewed_asset_sha256": self.sha, "evidence_path": str(evidence),
+                          "evidence_sha256": digest(evidence)}],
+        }
+        self.write_json("admission_request.json", self.request)
+
+    def project(self):
+        return population_scope_from_q1(self.root, episode="E67", unit_id="U1", expected_sha=self.sha,
+                                        projection=self.projection, entity_contract=self.contract, root=self.root)
+
+    def test_observed_single_person_projects_and_real_consumer_accepts(self):
+        population = self.project()
+        self.assertEqual(population["status"], "PASS")
+        self.assertEqual(population["observed_visible_living_entity_counts"], {"CHAR-A": 1})
+        self.assertEqual(population["source_review"]["sha256"], digest(self.root / "review.json"))
+        admission = self.write_json("admission.json", {
+            "status": "ADMITTED", "asset_sha256": self.sha, "downstream_status": "ADMITTED_FOR_VIDEO_SUBMIT",
+            "population_scope_verification": population,
+        })
+        task = {"episode": "E67", "media_stage": "VIDEO", "require_semantic_anchor_evidence": True,
+                "canonical_characters": ["CHAR-A"], "start_frame_sha256": self.sha,
+                "start_frame_admission_ref": str(admission), "provider_scope_projection": self.projection,
+                "reference_image_sequence": [{"role": "character", "entity_id": "CHAR-A", "path": str(self.frame)}]}
+        self.assertEqual(precheck_submission_inputs(task, root=self.root)["status"], "PASS")
+
+    def test_creature_counts_as_living_bag_does_not(self):
+        self.item["observed"]["observed_visible_props"] = ["Cat", "Bag"]
+        self.projection.update(visible_entity_instance_counts={"CHAR-A": 1, "PROP-CAT": 1},
+                               visible_living_entity_instance_total=2)
+        self.write_sources()
+        result = self.project()
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["observed_visible_living_entity_count"], 2)
+
+    def test_tolerated_unbound_person_stays_failed_and_observed(self):
+        self.item["observed"]["observed_visible_characters"].append("UNDECLARED:foreground shoulder")
+        self.item["answers"]["cast_exactly_as_declared"] = "FAIL"
+        self.write_sources()
+        self.write_json("admission_result.json", {"status": "ADMITTED_WITH_P2", "standing_policy_admission": {}})
+        result = self.project()
+        self.assertEqual(result["status"], "FAIL")
+        self.assertEqual(result["observed_unbound_living_entity_count"], 1)
+        self.assertIn("UNDECLARED:foreground shoulder", result["observed_unbound_living_entities"])
+
+    def test_expected_count_never_creates_an_observation(self):
+        self.item["observed"]["observed_visible_characters"] = []
+        self.write_sources()
+        result = self.project()
+        self.assertEqual(result["status"], "FAIL")
+        self.assertEqual(result["observed_visible_living_entity_count"], 0)
+
+    def test_duplicate_observed_person_is_not_deduplicated(self):
+        self.item["observed"]["observed_visible_characters"] = ["Alice", "Alice"]
+        self.write_sources()
+        result = self.project()
+        self.assertEqual(result["status"], "FAIL")
+        self.assertEqual(result["observed_visible_living_entity_count"], 2)
+
+    def test_multi_instance_presence_needs_explicit_review(self):
+        self.projection.update(visible_entity_instance_counts={"CHAR-A": 2}, visible_living_entity_instance_total=2)
+        self.assertIn("Q1_POPULATION_EXPLICIT_INSTANCE_REVIEW_REQUIRED", self.project()["failures"])
+
+    def test_stale_image_fails(self):
+        self.frame.write_bytes(b"replacement")
+        self.assertIn("Q1_POPULATION_CURRENT_ASSET_SHA_MISMATCH", self.project()["failures"])
+
+    def test_stale_review_fails(self):
+        (self.root / "review.json").write_text("{}", encoding="utf-8")
+        self.assertIn("Q1_POPULATION_REVIEW_SHA_MISMATCH", self.project()["failures"])
+
+    def test_stale_evidence_fails(self):
+        (self.root / "evidence.json").write_text("{}", encoding="utf-8")
+        self.assertIn("Q1_POPULATION_SOURCE_EVIDENCE_SHA_MISMATCH", self.project()["failures"])
+
+    def test_wrong_unit_fails(self):
+        self.request["unit_id"] = "U2"
+        self.write_json("admission_request.json", self.request)
+        self.assertIn("Q1_POPULATION_REQUEST_BINDING_MISMATCH", self.project()["failures"])
+
+    def test_rehashed_evidence_cannot_change_original_observations(self):
+        self.evidence["objective_verification"]["observed"] = {"observed_visible_characters": []}
+        evidence = self.write_json("evidence.json", self.evidence)
+        self.request["evidence"][0]["evidence_sha256"] = digest(evidence)
+        self.write_json("admission_request.json", self.request)
+        self.assertIn("Q1_POPULATION_OBSERVATION_CONTENT_MISMATCH", self.project()["failures"])
 
 
 if __name__ == "__main__":

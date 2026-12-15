@@ -2917,7 +2917,7 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
     and, when present and still matching the keyframe, the reviewer's action-role
     verification (reports/action_role_evidence/<unit>_action_role_verification.json)."""
     sys.path.insert(0, str(root))
-    from tools.shot_media_admission_gate import compute_input_template_id  # engine, read-only
+    from tools.shot_media_admission_gate import compute_input_template_id, population_scope_from_q1
     name2char = {e["canonical_name"]: e["character_id"] for e in contract.get("character_entities") or []}
     name2prop = {e["name"]: e["entity_id"] for e in contract.get("non_character_entities") or []}
     admission_dir = out_dir / "video_admission"
@@ -3308,6 +3308,12 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             task["action_role_evidence_status"] = "PRESENT"
         else:
             task["action_role_evidence_status"] = ("STALE_OR_FAILED" if ar else "MISSING")
+        if task.get("provider_scope_projection"):
+            admission["population_scope_verification"] = population_scope_from_q1(
+                q1.parent, episode=episode, unit_id=uid,
+                expected_sha=str(first_ref.get("sha256") or ""),
+                projection=task["provider_scope_projection"], entity_contract=contract, root=root,
+            )
         admission_path = write_json(admission_dir / f"{uid}_START_FRAME_ADMISSION_V1.json", admission)
         task["start_frame_sha256"] = str(first_ref.get("sha256") or "")
         task["start_frame_admission_ref"] = portable(admission_path, root)
