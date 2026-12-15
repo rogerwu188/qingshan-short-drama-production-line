@@ -9,9 +9,11 @@ review's specific findings before it is resubmitted:
 * a targeted edit, never a rewrite: one explicit correction per failing attribute (what failed and where, in the
   reviewer's own words where the prompt language allows it, plus the attribute's correction rule), appended as one
   marked correction block that REPLACES the previous round's block (corrections never pile up);
-* phrasing that contradicts a finding is removed from the prompt (``CONFLICTS``: e.g. "glossy" / "dewy" skin words
-  after an oily-skin finding, a push-in camera sentence after a push-in finding) -- whole sentences / lines only, and
-  never a line that carries a dialogue literal or an ``@`` reference;
+* phrasing that contradicts a finding is first rewritten in place (``FINISH_REWRITES``: "shiny face" -> "matte
+  face", 「额头泛着油光」 -> 「额头干爽」 -- the rest of the sentence, a lacquer box or a bronze mirror, stays); what
+  still contradicts is removed (``CONFLICTS``: a push-in camera sentence after a push-in finding, a sweat sentence the
+  rewrite cannot reach) -- whole sentences / lines only; neither ever touches a line that carries a dialogue literal
+  or an ``@`` reference;
 * reference selection is adjusted by the caller where the finding is about identity or costume (S3: the operator
   source photo joins the view rows; S6: the existing own-keyframe switch);
 * the diff (old -> new, which finding each change addresses) is recorded with the redo;
@@ -109,7 +111,35 @@ Q2_RULES_EN: dict[str, str] = {
                     "every object belongs to the story's period."),
 }
 _SHINE = r"\b(?:glossy|glistening|dewy|shiny|shining|oily|greasy|wet-looking|slick)\b"
-_SKIN = r"\b(?:skin|face|faces|forehead|foreheads|cheeks?|complexion|hair|brow|brows|nose|lips?|chin|jaw|neck|temples?)\b"
+# a skin word is a body part, not a prop's "face of a clock" / "hair-pin" (agent-pool trial t_7a3320949a124697)
+_SKIN_END = r"(?! (?:of|pin|pins|clip|clips|mask|masks)\b|-)"
+_SKIN = (r"\b(?:skin|face|faces|forehead|foreheads|cheeks?|complexion|hair|brow|brows|nose|lips?|chin|jaw|neck|"
+         r"temples?)\b" + _SKIN_END)
+
+# SKIN_FINISH_REWRITE_V1 (agent-pool trial t_7a3320949a124697, 2026-12-14): the finish word is rewritten in place,
+# never the whole sentence -- "She holds a glossy box against her oily forehead and raises a shiny mirror." keeps the
+# box and the mirror.  The finish binds to its subject ("its shiny face" is a prop's).
+_SKIN_RW = r"(?:skin|complexion|forehead|brow|face|nose|cheeks?|chin|hair|hairline|scalp)"
+_SHEEN_RW = r"(?:glossy|glistening|dewy|shiny|shining|greasy|sweat(?:y|-sheened)|oily|wet-looking)"
+_FINISH_RW = rf"{_SHEEN_RW}(?:,? (?:and |or )?{_SHEEN_RW})*"
+_SKIN_ZH = r"(?:皮肤|肌肤|额头|额角|脸颊|脸部|脸上|脸|面部|鼻尖|鼻子|头发|发丝)"
+_SHEEN_ZH = r"(?:泛着油光|泛油光|油光|出汗|汗津津|湿润)"
+_FLAWLESS_ZH = r"(?:完美无瑕|光洁无瑕)"
+#: failure key -> (pattern, replacement) rewritten in place before CONFLICTS; group 1, when present, keeps the subject
+FINISH_REWRITES: dict[str, tuple[tuple[str, str], ...]] = {
+    "skin_sheen": (
+        (rf"(?<!its )\b{_FINISH_RW}(?= (?:{_SKIN_RW}|(?:black|dark|long) hair){_SKIN_END}\b)", "matte"),
+        (rf"(?<!its )\b({_SKIN_RW} (?:is|are|was|were|looks?|looked|appears?|appeared|seems?|seemed) (?:slightly |very |still )?){_FINISH_RW}\b", r"\1matte"),
+        (rf"(?<!\bof )\b(?:sweat|(?:an? )?(?:oily )?sheen) on ((?:her |his |their |the )?{_SKIN_RW}){_SKIN_END}\b",
+         r"\1"),
+        (rf"{_SHEEN_ZH}(?=的?{_SKIN_ZH})|({_SKIN_ZH}){_SHEEN_ZH}", r"\1干爽"),
+    ),
+    "plate_is_photographic_not_illustrated": (
+        (rf"{_FLAWLESS_ZH}(?=的?{_SKIN_ZH})|({_SKIN_ZH}){_FLAWLESS_ZH}", r"\1自然"),
+    ),
+}
+#: "matte with sweat" reads wrong: the cause of the old finish goes with it
+_MATTE_TAIL = re.compile(r"\b(matte),? (?:with|from) (?:sweat|oil|grease)\b", re.I)
 #: failure / question key -> patterns of phrasing that contradicts the correction (removed line / sentence-wise)
 CONFLICTS: dict[str, tuple[str, ...]] = {
     # SKIN_SHEEN_SCOPE_V1 (焚骨宴 E12 VU-008, 2026-12-14): "its broken edge worn shiny" on the ebony tally card was
@@ -117,11 +147,13 @@ CONFLICTS: dict[str, tuple[str, ...]] = {
     # next to skin / face / hair; sweat is always skin
     "skin_sheen": (r"\bsweat(?:y|ing|s|-sheened)?\b",
                    _SHINE + r"\s+(?:[\w-]+\s+){0,2}" + _SKIN,
-                   _SKIN + r"[^.;,]{0,30}?" + _SHINE,
+                   # within the skin word's own clause: "her oily forehead and raises a shiny mirror" is two
+                   _SKIN + r"(?:\s+(?!(?:and|or|but|while|as|then)\b)[\w-]+){0,4}?\s+" + _SHINE,
                    r"(?:脸|额|面颊|面孔|皮肤|鼻|颊|肌肤)[^，。；]{0,6}油光|油光[^，。；]{0,4}(?:脸|额|面颊|面孔|皮肤|鼻|颊|肌肤)|"
                    r"出汗|汗津津|湿润的皮肤"),
     "push_in": (r"\b(?:push(?:es|ing)? in|dolly in|zoom(?:s|ing)? in|creep(?:s|ing)? closer)\b",),
-    "plate_is_photographic_not_illustrated": (r"完美无瑕|光洁无瑕|瓷肌|磨皮|精致妆容|网红脸",),
+    # 完美无瑕 / 光洁无瑕 of skin are rewritten (FINISH_REWRITES); a flawless jade stays
+    "plate_is_photographic_not_illustrated": (r"瓷肌|磨皮|精致妆容|网红脸",),
     "no_text_logo_watermark_or_subtitle": (r"写着|题字|招牌上的字|字样",),
     "no_burned_in_text_or_subtitle": (r"写着|题字|招牌上的字|字样",),
     "silent_speech": (r"\b(?:murmur(?:s|ing)?|whisper(?:s|ing)?|mouth(?:s|ing)? words?)\b",),
@@ -286,11 +318,34 @@ def strip_block(text: str, head: str) -> str:
     return text[:idx].rstrip() + "\n"
 
 
+def _rewrite_finishes(line: str, finishes: list[tuple[str, re.Pattern[str], str]],
+                      rows: list[dict[str, str]]) -> str:
+    """``line`` with every FINISH_REWRITES match replaced in place; one row per replacement.  A replacement keeps the
+    capital of what it replaces ("Oily skin" -> "Matte skin", "Sweat on his brow" -> "His brow") and "matte with
+    sweat" loses its "with sweat"."""
+    before = len(rows)
+    for finding, rx, repl in finishes:
+        def sub(m: re.Match[str], finding: str = finding, repl: str = repl) -> str:
+            new = m.expand(repl)
+            new = _MATTE_TAIL.sub(r"\1", new)
+            if m[0][:1].isupper() and new[:1].islower():
+                new = new[:1].upper() + new[1:]
+            rows.append({"finding": finding, "removed": m[0], "rewritten": new})
+            return new
+        line = rx.sub(sub, line)
+    if len(rows) > before:
+        line = _MATTE_TAIL.sub(r"\1", line)
+    return line
+
+
 def remove_conflicts(text: str, findings: Iterable[str]) -> tuple[str, list[dict[str, str]]]:
-    """Remove the lines (or, inside a long line, the sentences) whose phrasing contradicts a finding's correction.
-    A protected line (dialogue literal, @ reference, block header) is never touched.  (text, removed rows)."""
-    pats = [(f, re.compile(p, re.I)) for f in dict.fromkeys(findings) for p in CONFLICTS.get(f, ())]
-    if not pats:
+    """Rewrite a contradicting finish in place (``FINISH_REWRITES``), then remove the lines (or, inside a long line,
+    the sentences) whose phrasing still contradicts a finding's correction (``CONFLICTS``).  A protected line
+    (dialogue literal, @ reference, block header) is never touched.  (text, rows: {finding, removed[, rewritten]})."""
+    keys = list(dict.fromkeys(findings))
+    pats = [(f, re.compile(p, re.I)) for f in keys for p in CONFLICTS.get(f, ())]
+    finishes = [(f, re.compile(p, re.I), r) for f in keys for p, r in FINISH_REWRITES.get(f, ())]
+    if not pats and not finishes:
         return text, []
     removed: list[dict[str, str]] = []
     out_lines = []
@@ -298,6 +353,7 @@ def remove_conflicts(text: str, findings: Iterable[str]) -> tuple[str, list[dict
         if PROTECTED.search(line) or not line.strip():
             out_lines.append(line)
             continue
+        line = _rewrite_finishes(line, finishes, removed)
         # sentences keep their own punctuation and the whitespace after it
         pieces = [x for x in re.split(r"(?<=[.!?。！？；;])(?=\s|[^\s])", line) if x]
         kept = []
