@@ -47,6 +47,15 @@ class KeyframeWordingTests(unittest.TestCase):
         self.assertTrue(bkm.open_place({"space": {"location_en": "beside a cobbled parking spot on Las Ramblas"}}))
         self.assertFalse(bkm.open_place({"space": {"location_en": "the hotel lobby"}}))
         self.assertFalse(bkm.open_place({}))
+        # the builder's shot (editorial manifest) carries ids only; the generation contract's same shot says where
+        ids_only = {"space": {"global": "G", "location": "LOC-HOTEL1898", "subspace": "S"}}
+        contract = {"shots": [{"shot_id": "E01-S03-01", "prompt_spec": {"space": {
+            "location_en": "the entrance of an old hotel at the end of a narrow old-town street"}}}]}
+        self.assertFalse(bkm.open_place(ids_only))
+        self.assertTrue(bkm.open_place(ids_only, contract, "E01-S03-01"))
+        self.assertFalse(bkm.open_place(ids_only, contract, "E01-S01-01"))
+        self.assertTrue(bkm.open_place({"continuity": {"people": {"A": {
+            "where_en": "on the second stone step outside the hotel entrance"}}}}))
 
     def test_period_ban_only_for_period_worlds(self):
         self.assertIn("CONTEMPORARY", bkm._NO_PERIOD_BAN_ERAS)

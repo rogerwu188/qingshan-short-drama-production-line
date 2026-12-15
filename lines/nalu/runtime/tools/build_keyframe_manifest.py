@@ -1446,10 +1446,28 @@ from tools import location_kind as _location_kind  # noqa: E402  OPEN_LOCATION_W
 _NO_PERIOD_BAN_ERAS = {"AUTHORED_WORLD", "CONTEMPORARY", "MODERN", "PRESENT_DAY", "MODERN_URBAN", "URBAN"}
 
 
-def open_place(spec: dict[str, Any] | None) -> bool:
-    """OPEN_LOCATION_WORDING_V1 (tools/location_kind.py): the shot's authored English location names an open place."""
-    space = (spec or {}).get("space") if isinstance((spec or {}).get("space"), dict) else {}
-    return _location_kind.open_location_text(" ".join(str(space.get(k) or "") for k in ("location_en", "subspace_en")))
+def _place_texts(spec: dict[str, Any] | None) -> list[str]:
+    spec = spec if isinstance(spec, dict) else {}
+    space = spec.get("space") if isinstance(spec.get("space"), dict) else {}
+    out = [str(space.get(k) or "") for k in ("location_en", "subspace_en")]
+    cont = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
+    for row in list((cont.get("people") or {}).values()) + list(spec.get("cast") or []):
+        if isinstance(row, dict) and row.get("where_en"):
+            out.append(str(row["where_en"]))
+    return [t for t in out if t]
+
+
+def open_place(spec: dict[str, Any] | None, contract: dict[str, Any] | None = None, shot_id: str = "") -> bool:
+    """OPEN_LOCATION_WORDING_V1 (tools/location_kind.py): the shot's English location / people's places name an open
+    place.  The builder's shots come from the editorial manifest, whose space carries only the location ids (El hombre
+    de España E01 S5, 2026-12-15), so the same shot of the generation contract is read too."""
+    texts = _place_texts(spec)
+    if contract and shot_id:
+        row = next((r for r in contract.get("shots") or [] if isinstance(r, dict)
+                    and str(r.get("shot_id") or "") == str(shot_id)), None)
+        if row:
+            texts += _place_texts(row.get("prompt_spec"))
+    return _location_kind.open_location_text(" ".join(texts))
 
 
 def visual_culture_block(contract: dict[str, Any], *, exterior: bool = False, shot_scale: Any = None,
@@ -1973,7 +1991,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         entity_names=keyframe_entity_names(spec, blocking),
     )
 
-    reference_lines = reference_use_lines(bindings, role, open_place(spec))
+    reference_lines = reference_use_lines(bindings, role, open_place(spec, inputs.contract, shot_id))
 
     cast_names = [
         f"{row.get('entity_name')}（{row['entity_id']}）"
@@ -2237,7 +2255,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         *[(f"reference_{index}", line, True) for index, line in enumerate(reference_lines)],
         ("reference_note",
          (("承担空间位的是本地渲染的俯视拓扑图，只作空间几何依据；scene 位是同一地点的画面，地面、地标、固定陈设与光线照它画；"
-           if open_place(spec) else
+           if open_place(spec, inputs.contract, shot_id) else
            "承担空间位的是本地渲染的俯视拓扑图，只作空间几何依据；scene 位是同一房间的画面，墙面、家具、门窗与灯光照它画；")
           if scene_is_room_picture(bindings) else "承担空间与 scene 位的都是本地渲染的俯视拓扑图，只作空间几何依据；")
          + "不得把图中的线条、标注、网格、图例或任何文字画进正片。", True),
