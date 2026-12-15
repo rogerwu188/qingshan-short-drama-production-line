@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2862,
+  "file_count": 2863,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -5629,7 +5629,7 @@
     },
     {
       "path": "tools/h3_prompt_fit.py",
-      "sha256": "5a4846178899e022debb6e8b2781f92d5733a7e26f2b77486ccfd2892741b956"
+      "sha256": "6a973aa7ef35deebffaf4fdf942aab8d334fe3bac6628423d872eb83be0092ed"
     },
     {
       "path": "tools/h3_provider_english_contract.py",
@@ -5637,7 +5637,7 @@
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "b6b739a9d66dfc0d02084d4370ad47472edf06e9d4c400735245dea67f3e6ff6"
+      "sha256": "8898397519db4dabe20ba285d49e19e439fbde87003827db550c6725c718b660"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",
@@ -8910,6 +8910,10 @@
     {
       "path": "tools/tests/test_h3_prompt_fit_e08_vu005.py",
       "sha256": "69a98f86207fc3c1349036245dc113ed2719a201fd16873bd94fbd2fc9ff8185"
+    },
+    {
+      "path": "tools/tests/test_h3_prompt_fit_e13_vu006.py",
+      "sha256": "6acbb8c6e26f7031c9d4fe4c681bc0e92488254463fc4b4e880f16c0903b25d4"
     },
     {
       "path": "tools/tests/test_h3_prompt_rune_elisions.py",

@@ -87,6 +87,23 @@ def _shot1_start_repeat(text: str) -> str:
     return text.replace(line, " ".join(kept), 1)
 
 
+#: 焚骨宴 E13 VU-006 (2026-12-15, 10 035 runes after every trim above): the scene chunk retention line of a subject
+#: names the person again ("fully_preserved - Shen Che's face, hair and clothing."); <Subject n> already names them
+_SUBJECT_RETENTION_NAME = re.compile(
+    r"^(<Subject \d+> \(appears in [^\n)]*\): fully_preserved - )[^\n]{1,80}?'s (face, hair and clothing\.)$", re.M)
+#: the tail of a voice definition: "every line Sk speaks uses this one voice" already says the voice never changes
+_VOICE_SAME_TAIL = re.compile(r"(; every line S\d+ speaks uses this one voice), with the same timbre, pitch and age\.$",
+                              re.M)
+
+
+def _subject_retention_name(text: str) -> str:
+    return _SUBJECT_RETENTION_NAME.sub(r"\1\2", text)
+
+
+def _voice_same_tail(text: str) -> str:
+    return _VOICE_SAME_TAIL.sub(r"\1.", text)
+
+
 #: (name, trim) lowest value first
 TRIMS: tuple[tuple[str, Callable[[str], str]], ...] = (
     ("AUDIO_RETENTION_COMPACT", _audio_retention),
@@ -97,6 +114,13 @@ TRIMS: tuple[tuple[str, Callable[[str], str]], ...] = (
     ("SHOT1_START_STATE_REPEAT", _shot1_start_repeat),
 )
 
+#: only the final render (``last_resort=True``) uses these: room checks for additions keep the TRIMS budget, so a
+#: correction is never squeezed in on them
+LAST_RESORT_TRIMS: tuple[tuple[str, Callable[[str], str]], ...] = (
+    ("SUBJECT_RETENTION_NAME_REPEAT", _subject_retention_name),
+    ("VOICE_SAME_TIMBRE_TAIL", _voice_same_tail),
+)
+
 _TOKENS = re.compile(r"<(?:Audio|Picture|Subject) \d+>|\[Shot \d+\]|<d>.*?</d>", re.S)
 
 
@@ -105,14 +129,14 @@ def protected_tokens(text: str) -> set[str]:
     return set(_TOKENS.findall(text))
 
 
-def fit_to_limit(text: str, limit: int = PROVIDER_RUNE_LIMIT) -> tuple[str, list[str]]:
+def fit_to_limit(text: str, limit: int = PROVIDER_RUNE_LIMIT, *, last_resort: bool = False) -> tuple[str, list[str]]:
     """(text, applied trim names).  Unchanged when it already fits; otherwise the trims in :data:`TRIMS` order until
     it fits (it may still be over when every trim is spent -- the caller's rune gate then reports it)."""
     if len(text) <= limit:
         return text, []
     keep = protected_tokens(text)
     applied: list[str] = []
-    for name, trim in TRIMS:
+    for name, trim in TRIMS + (LAST_RESORT_TRIMS if last_resort else ()):
         trimmed = trim(text)
         if trimmed == text or not keep <= protected_tokens(trimmed):
             continue
