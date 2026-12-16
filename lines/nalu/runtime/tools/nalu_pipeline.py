@@ -7132,6 +7132,14 @@ def stage_s5(ctx: Ctx) -> StageResult:
                 f"from their findings -> REDO_NO_PROMPT_CHANGE, not resubmitted: {redo_record['no_change']}")
     if redo_record.get("rows"):
         res.details["keyframe_redo_revisions"] = redo_record
+    if needs_post and not ctx.dry:
+        # KEYFRAME_FACE_REPAIR_V1: a still rejected for a wrong face is edited against the cast sheet, not redrawn
+        face = s5_face_repair(ctx, res, q1_index, only_tasks=needs_post)
+        held = set(face.get("awaiting_review_tasks") or [])
+        if held:
+            needs_post = [k for k in needs_post if k not in held]
+            keyframes_done = list(keyframes_done) + sorted(held)
+            ctx.say(f"   S5: {len(held)} keyframe(s) with a wrong face were repaired by one edit and go to Q1: {sorted(held)}")
     if keyframes_done and needs_post:
         ctx.say(f"   D-46: {len(keyframes_done)} keyframe task(s) already admitted at the current "
                 f"image sha and are excluded from the authorised copy; "
@@ -7429,6 +7437,10 @@ def s5_finish_q1(ctx: Ctx, res: StageResult) -> StageResult:
     # as soon as the scene's keyframes exist -- before the storyboard review and Q1, whose REVIEW_REQUIRED / FAIL
     # returns used to skip it (the tail call below then finds nothing left to do)
     res.details["scene_location_stills_early"] = s5_scene_location_stills(ctx, res)
+    # KEYFRAME_FACE_REPAIR_V1: a frame whose square answer was cropped through a face is recomposed once, before Q1
+    if not ctx.dry:
+        res.details["keyframe_face_repair"] = s5_face_repair(
+            ctx, res, ctx.p.preprod / "reports/qa/q1" / f"{ctx.episode}_KEYFRAME_Q1_INDEX.json", cut_only=True)
     # PRE_VIDEO_STORYBOARD_REVIEW_V1 (1205 E18): one VLM read of the keyframes + cheap image repairs, before Q1
     res.details["storyboard_review"] = s5_storyboard_review(ctx, res)
     reused = materialise_monologue_reuse_keyframes(ctx)
@@ -7458,6 +7470,50 @@ def s5_finish_q1(ctx: Ctx, res: StageResult) -> StageResult:
     # 6) SCENE_LOCATION_STILL_V1 (device 1101 E24): one people-free still per scene place, never blocks
     res.details["scene_location_stills"] = s5_scene_location_stills(ctx, res)
     return res
+
+
+def s5_face_repair(ctx: Ctx, res: StageResult, q1_index: Path, *, only_tasks: list[str] | None = None,
+                   cut_only: bool = False) -> dict[str, Any]:
+    """KEYFRAME_FACE_REPAIR_V1 (keyframe_face_repair.py): the better second attempt on a start frame with a wrong or
+    cut-off face -- one ~1.4 credit edit, kept only when it measures better.  Returns the repaired tasks that now wait
+    for Q1 (``awaiting_review_tasks``: nothing to POST for them).  Never a gate, never blocks S5."""
+    out: dict[str, Any] = {"status": "NONE_NEEDED", "awaiting_review_tasks": []}
+    try:
+        import keyframe_face_repair as _kfr  # noqa: PLC0415
+        p = ctx.p
+        if not _kfr.enabled() or ctx_render_style(ctx) == "anime":
+            return {**out, "status": "DISABLED"}
+        manifest = read_json(p.keyframe_manifest, {}) or {}
+        key_of = {str(t.get("shot_id") or ""): str(t.get("task_key") or "") for t in manifest.get("tasks") or []}
+        index = read_json(q1_index, {}) or {}
+        rows = [r for r in _kfr.plan(episode=ctx.episode, preprod=p.preprod, manifest=manifest,
+                                     harvest=read_json(p.keyframe_harvest_status, {}) or {}, index=index,
+                                     keyframe_dir=p.keyframes)
+                if (r["kind"] == "REFRAME" or not cut_only)
+                and (only_tasks is None or key_of.get(r["shot_id"]) in set(only_tasks))]
+        if rows and getattr(ctx, "paid_enabled", True) and image_provider_info()["provider"] == "hopsapi":
+            tool = RT_TOOLS / "keyframe_face_repair.py"
+            library = p.identity_library if p.identity_library.is_file() else ctx.p.scope["asset_library"]
+            args = ["--episode", ctx.episode, "--preproduction-dir", p.preprod, "--manifest", p.keyframe_manifest,
+                    "--harvest-status", p.keyframe_harvest_status, "--q1-index", q1_index, "--keyframe-dir", p.keyframes,
+                    "--asset-library", library, "--engine-root", ENGINE]
+            status, step = ctx.paid_step([VENV, tool, "run", *args], name="s5_keyframe_face_repair", sid="S5",
+                                         planned_credits=int(-(-len(rows) * _kfr.IMAGE_CREDITS // 1)),
+                                         dry_argv=[VENV, tool, "plan", *args],
+                                         note="one edit per start frame with a wrong or cut-off face", timeout=1500)
+            res.steps.append(step)
+            out.update(qa_json(step) if status == PASS else {"status": status})
+        elif rows:
+            out["status"] = "DEFERRED"
+        reviewed = {str(r.get("item_id")): str(r.get("asset_sha256") or "") for r in index.get("results") or []}
+        for shot, key in key_of.items():
+            frame = p.keyframes / f"{shot}-keyframe-v1.png"
+            if key and frame.is_file() and _kfr.awaiting_review(p.preprod, ctx.episode, shot, {sha256_file(frame)},
+                                                                reviewed.get(shot, "")):
+                out["awaiting_review_tasks"].append(key)
+    except Exception as exc:  # noqa: BLE001 - never blocks S5
+        out.update({"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"})
+    return out
 
 
 def s5_storyboard_review(ctx: Ctx, res: StageResult) -> dict[str, Any]:

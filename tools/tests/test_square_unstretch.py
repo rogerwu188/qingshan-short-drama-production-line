@@ -101,7 +101,7 @@ class UnstretchTests(unittest.TestCase):
             self.assertEqual(image.size, (576, 1024))
 
     def test_faces_veto_and_decide(self):
-        with patch.object(images, "stretch_spectrum_margin", return_value=0.3):
+        with patch.object(images, "stretch_spectrum_margin", return_value=0.1):
             self.assertFalse(images.stretched_square(None, "9:16", [(0, 0, 70, 100)])[0])  # normal upright face
             self.assertTrue(images.stretched_square(None, "9:16", [(0, 0, 130, 100)])[0])
         with patch.object(images, "stretch_spectrum_margin", return_value=-0.3):
