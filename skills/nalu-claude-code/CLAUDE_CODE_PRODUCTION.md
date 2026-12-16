@@ -623,7 +623,8 @@ HopsAPI 图片任务成批以 `status 3 / code 424 "Provider error (request id: 
 启用了系列级改编大纲的剧（§2.0 第 5 条 ADAPTATION_PLANNER）改为先跑 `adaptation_planner.py ensure`，本集取材按大纲条目，不按 `next_chapter`。每集都是独立会话，按本合同从 §2.0 开始，另外：
 - 叙事正典开头承接上一集结尾状态；读上一集的 `<EP-1>_GENERATION_CONTRACT_v1.json` 末镜 `completion_state`，本集首镜 `entry_state` 与之一致。
 - 角色沿用：已出现的角色用**同一个** `character_id` / 名字 / 服装文字（逐字复制上一集合同里的 `character_entities` 行与 `wardrobe_garments`），
-  只给新角色起新 ID。复用角色的身份牌与配音在 `runtime/asset_library.json`、`runtime/voice_registry.json` 里是 LOCKED，S3/S4 会自动跳过，不要重做。
+  只给新角色起新 ID。**服装文字写全参考图看不到的部分**：袖长、领口、衣长、鞋的样式，外套里面穿什么；身份牌上被外套遮住的衣服，
+  本集脱了外套就要写清楚（《Everyday finds》E01 只写「奶油色圆领衫」，同一场里长袖短袖来回变）。上一集漏写的，复制时补上。复用角色的身份牌与配音在 `runtime/asset_library.json`、`runtime/voice_registry.json` 里是 LOCKED，S3/S4 会自动跳过，不要重做。
 - 地点沿用：已有地点用同一个 `location_id`；只有新地点写进本集 `new_location_place_spec.json`。S2 会以上一集的空间图为底自动扩展。
 - `asset_requirements_overlay.json` 只写本集新角色/新地点/新道具；新说话角色先补 `apply_runtime_fixups.py --character` 和 `voice_catalog.json`，
   音色要与已有角色区分（同场 F0 差 ≥ 25%）。
