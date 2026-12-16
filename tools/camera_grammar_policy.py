@@ -99,13 +99,31 @@ def normalise_scale(value: Any) -> str:
     return re.sub(r"[^A-Z]+", "_", str(value or "").strip().upper()).strip("_")
 
 
-def fixed_element_rule(shot_size: Any, people: bool = True) -> dict[str, Any]:
+HANDS = "hands"
+
+
+def framed_people(cast: Any) -> Any:
+    """True (somebody to frame), False (nobody visible) or :data:`HANDS` (HAND_INSERT_V1, ROAN "Everyday finds"
+    E02-S01-07: only a hand is in the frame -- its picture range said "head and shoulders, the face is sharp")."""
+    rows = [m for m in cast or [] if isinstance(m, dict) and (m.get("character_id") or m.get("character"))
+            and str(m.get("face_visibility") or "").upper() != "OFFSCREEN_VOICE_ONLY"]
+    if rows and all(str(m.get("face_visibility") or "").upper().startswith("HANDS_ONLY") for m in rows):
+        return HANDS
+    return bool(rows)
+
+
+def fixed_element_rule(shot_size: Any, people: Any = True) -> dict[str, Any]:
     """{scale, mode, max_required, picture_range_zh/en, rule_en, people} for one keyframe's shot size.
 
     mode: NONE_REQUIRED (close scales), AT_MOST_TWO (MEDIUM), ALL_MAPPED (anything wider / unknown).  ``people``
     False (nobody visible in the frame): the picture range frames the object, never a person."""
     scale = normalise_scale(shot_size)
+    hands = people == HANDS
+    people = bool(people) and not hands
     zh, en = (PICTURE_RANGE if people else PICTURE_RANGE_NO_PERSON).get(scale, ("", ""))
+    if hands:
+        zh = zh.replace("画面内无人物", "人物只露出手和小臂，不见脸和身体")
+        en = en.replace("no person in frame", "only the person's hand and forearm in frame, no face, no body")
     subject = "the person" if people else "the object"
     if scale in CLOSE_SCALES:
         return {"scale": scale, "mode": "NONE_REQUIRED", "max_required": 0,

@@ -1009,6 +1009,20 @@ def _owner_led(cast: Any, cid: str, text: str) -> str:
 #: a point-of-view insert that shows the seer's own reflection (「铜镜里是她自己的新脸」): the seer is in that frame
 #: a POV insert whose seen text names a hand / finger (no person): a partial-body insert (PARTIAL_BODY_INSERT_V1)
 _INSERT_BODY_PART = re.compile(r"[手指掌腕拳]|指尖|指头|手背")
+#: HAND_INSERT_V1 (ROAN "Everyday finds" E02-S01-07, 2026-12-16): an ``#插入`` whose subject is somebody's hand (Len's
+#: hand turns the envelope / 沈彻的手把信转过来) is that hand and the thing, not portraits of everybody it names --
+#: the start frame showed the other woman, in her coat, doing Len's action
+_HAND_SUBJECT = re.compile(r"^\s*(?:'s|’s|的)?\s*(?:(?:right|left)\s+)?(?:hands?|fingers?|fingertips?|thumbs?|palms?)\b|"
+                           r"^\s*的?(?:右|左|双|一只)?(?:手|指尖|指头|拇指|食指|手指|手掌|掌心)", re.I)
+
+
+def hand_insert_owner(shot: dict[str, Any], cast: "Cast") -> str:
+    """The person whose hand an insert shot is about, '' when it is no hand insert."""
+    if "插入" not in (shot.get("tags") or []):
+        return ""
+    text = next((_clean(a.get("text")) for a in shot.get("actions") or [] if _clean(a.get("text"))), "")
+    who = cast.prefix(text)
+    return who[0] if who and _HAND_SUBJECT.match(text[len(who[1]):]) else ""
 _SEER_REFLECTED = re.compile(r"(?:镜|倒影|映|水面).*(?:自己|她的脸|他的脸)|(?:自己|她|他)的?(?:脸|面容|样子).*(?:镜|倒影|映)")
 
 
@@ -2669,6 +2683,13 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                 if owner and owner in cast.rows:
                     visible.append((owner, "HANDS_ONLY_FACE_OUT_OF_FRAME"))
                     subject = owner
+            if not speaking and hand_insert_owner(sh, cast):
+                subject = hand_insert_owner(sh, cast)
+                visible = [(subject, "HANDS_ONLY_FACE_OUT_OF_FRAME")]
+                participants = []  # the hand acts on the thing; nobody else is in the frame to be acted on
+                sh.pop("interaction", None)
+                for a in sh["actions"]:
+                    a.pop("participants", None)
             if not visible and subject:
                 visible.append((subject, "FRONT_FACE_VISIBLE"))
             if speaking and not offscreen_speaker and sh.get("perf"):

@@ -687,6 +687,16 @@ class Expectations:
     def character_ids(self) -> list[str]:
         return sorted(self.wardrobe_by_id)
 
+    def room_props(self, spec: dict[str, Any], shot_id: str) -> dict[str, Any]:
+        """Every prop the shot's start state puts in the room, by name; {} without a continuity ledger."""
+        rows = (self.contract or {}).get("shots") or []
+        own = next((s.get("prompt_spec") or {} for s in rows if isinstance(s, dict) and str(s.get("shot_id")) == shot_id), {})
+        start = (((spec.get("continuity") or own.get("continuity") or {}).get("state") or {}).get("start") or {}).get("props") or {}
+        names = {str(c.get("id")): str(c.get("name") or "") for c in
+                 ((self.contract or {}).get("screenplay_v1") or {}).get("props") or [] if isinstance(c, dict)}
+        found = sorted({names.get(str(pid)) or str(pid) for pid in start})
+        return {"room_props": found} if found else {}
+
     def character_name_to_id(self) -> dict[str, str]:
         return {str(row.get("character")): str(row.get("character_id"))
                 for row in self.wardrobe_by_id.values()}
@@ -848,6 +858,10 @@ class Expectations:
                     "required_visible_props": sorted(
                         {str(row.get("prop")) for row in shot_props if isinstance(row, dict) and row.get("prop")
                          and not row.get(_shapes.REFERENCE_ONLY)}),
+                    # ROOM_PROPS_V1 (ROAN "Everyday finds" E02, 2026-12-16): the coat on the chair and the jug on the
+                    # table are in the keyframe prompt's start state; the reviewer, shown the shot's own props only,
+                    # failed eleven of twelve frames for them and the redo would have taken them out
+                    **self.room_props(spec, shot_id),
                     "space": spec.get("space") or {},
                     "required_space_anchors": [
                         (spec.get("space") or {}).get("location"),
@@ -869,7 +883,7 @@ class Expectations:
                     "resolution": shot.get("resolution") or "720p",
                     **({"fixed_element_rule": _cgp.fixed_element_rule(
                         shot.get("shot_size") or (spec.get("camera_plan") or {}).get("shot_scale"),
-                        people=bool(visible))}
+                        people=_cgp.framed_people(visible))}
                        if stamped else {}),
                 },
             })

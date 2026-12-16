@@ -1434,6 +1434,9 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                                 | {cid: dict(people[cid]) for cid in master_extra},
                                 start_props, start_set, gaze, live_places)
         _with_set_desc(start_state, set_zh)
+        for row in spec.get("cast") or []:  # HAND_INSERT_V1: where he sits is not in a frame of his hand
+            if str(row.get("face_visibility") or "").startswith("HANDS_ONLY") and row.get("character_id") in start_state["people"]:
+                start_state["people"][row["character_id"]]["hands_only"] = True
         for pid in emerging:
             start_state["props"].pop(pid, None)
         # PROP_HANDOVER_V1: what the shot's own action does to held props, then the writer's 物= with its source
@@ -1592,7 +1595,9 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             cam.update(shot_scale="MEDIUM_WIDE", scale_source="continuity_entrance")
             shot["shot_size"] = "MEDIUM_WIDE"
         # the shot's props carry the CURRENT holder / hand (a prop handed over stays in the new hand)
-        refs = spec.get("props") or []
+        # COVERED_PROP_V1: a prop still out of sight at the end of the shot is in no reference list of it either
+        refs = [r for r in spec.get("props") or [] if not (
+            (start_props.get(r.get("prop_id")) or {}).get("covered") and (props.get(r.get("prop_id")) or {}).get("covered"))]
         for ref in refs:
             state = start_props.get(ref.get("prop_id")) or props.get(ref.get("prop_id"))
             if state and state.get("holder") in gone:  # its holder has left / changed form: nobody holds it
@@ -2041,6 +2046,9 @@ def state_brief_en(state: dict[str, Any], ctx: Ctx, where: str, *, pov: bool = F
     if not pov:
         for cid, row in (state.get("people") or {}).items():
             label = ctx.en_name(cid)
+            if row.get("hands_only"):
+                out.append(f"only {label}'s hand and forearm are in the frame, no face and no body")
+                continue
             where_en = _english(ctx, "blocking", row.get("where", ""), where).rstrip(".")
             posture = POSTURE_EN.get(row.get("posture") or "", "")
             target = row.get("gaze") or {}
@@ -2099,6 +2107,9 @@ def state_brief_zh(state: dict[str, Any], ctx: Ctx) -> list[str]:
             f"侧身朝向{_target_zh(ctx, target)}，视线落在{_target_zh(ctx, target)}，不看镜头" if _target_zh(ctx, target)
             else "不看镜头")
         who, where = ctx.name(cid), row.get("where") or ""
+        if row.get("hands_only"):
+            out.append(f"画面里只有{who}的手和小臂，不见脸和身体")
+            continue
         out.append(f"{who}{' ' if re.match(r'[A-Za-z]', where) and re.search(r'[A-Za-z]$', who) else ''}{where}，{look}")
     for pid, row in (state.get("props") or {}).items():
         if _out_of_frame(state, row, ctx):

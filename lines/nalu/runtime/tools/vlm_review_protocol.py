@@ -838,6 +838,19 @@ SCALE_AWARE_SPACE_ANCHORS_QUESTION = (
     "elements in their mapped relationship.  A shown element must not contradict its mapped position.")
 
 
+#: ROOM_PROPS_V1 / SIZE_TOLERANCE_V1 (ROAN "Everyday finds" E02, 2026-12-16): twelve good-looking frames, eleven failed
+#: for the coat and the jug the prompt had asked for, eight because a waist-up frame reached the thighs.  Each is a paid
+#: redo that takes the room apart.
+ROOM_PROPS_QUESTION = (
+    "Is every prop in expectations.required_visible_props visible, and is no undeclared story prop present?  Everything "
+    "in expectations.room_props stands in this room during the shot: seen in the frame it is declared, not seen it is "
+    "fine.  Plain furniture and crockery of the place is not a story prop.")
+KEYFRAME_FRAMING_QUESTION = (
+    "Do shot size, angle and axis match expectations.camera / shot_size / axis?  A frame cut somewhat wider or tighter "
+    "than the named size (hips or thighs instead of the waist) is PASS; FAIL is another kind of shot: a person who "
+    "should fill the frame seen small, a close-up of a hand drawn as a portrait, the wrong side of the axis.")
+
+
 def _script_reviewer_contract() -> dict[str, Any]:
     """The reviewer contract for a SCRIPT read.  Same identity and sha binding as
     every other review; the rules differ because a synopsis has no pixels and a
@@ -999,7 +1012,12 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
             row["media"] = [_media_row(row.pop("media_path"), "KEYFRAME")]
         if any("fixed_element_rule" in (row.get("expectations") or {}) for row in rows):
             questionnaire = {**questionnaire, "space_anchors_match": {
-                **questionnaire["space_anchors_match"], "question": SCALE_AWARE_SPACE_ANCHORS_QUESTION}}
+                **questionnaire["space_anchors_match"], "question": SCALE_AWARE_SPACE_ANCHORS_QUESTION},
+                "camera_framing_and_axis_match": {**questionnaire["camera_framing_and_axis_match"],
+                                                  "question": KEYFRAME_FRAMING_QUESTION}}
+        if any("room_props" in (row.get("expectations") or {}) for row in rows):
+            questionnaire = {**questionnaire, "props_exactly_as_declared": {
+                **questionnaire["props_exactly_as_declared"], "question": ROOM_PROPS_QUESTION}}
     elif kind == "start_frame":
         rows = exp.start_frame_items()
         for row in rows:
