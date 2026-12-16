@@ -1880,6 +1880,7 @@ def cut_runtime_estimate(shots: list[dict[str, Any]], *, language: str = "zh", t
     silent_units = 0
     per_shot: list[dict[str, Any]] = []
     chunk_seconds = None
+    fight_seconds: dict[str, float] = {}
     if str(unit_model or "").upper() == "SCENE_CHUNK":
         # SCENE_CHUNK (tools/h3_scene_chunk.py): S7 keeps each chunk whole, so the cut is the shots' natural in-chunk
         # times (line + pad, lead-in reaction, entrance, insert, silent beat)
@@ -1889,6 +1890,7 @@ def cut_runtime_estimate(shots: list[dict[str, Any]], *, language: str = "zh", t
             except ModuleNotFoundError:  # pragma: no cover
                 import h3_scene_chunk as _hc  # type: ignore  # noqa: PLC0415
             chunk_seconds = _hc.natural_shot_seconds
+            fight_seconds = _hc.six_section_fight_seconds(shots or [], language=language)
         except Exception:  # noqa: BLE001 -- the LINE_UNIT estimate
             chunk_seconds = None
     for shot in shots or []:
@@ -1902,7 +1904,7 @@ def cut_runtime_estimate(shots: list[dict[str, Any]], *, language: str = "zh", t
         line = _clean(spec.get("dialogue") or shot.get("dialogue"))
         spoken = bool(line and line.split("：", 1)[-1].strip())
         if chunk_seconds is not None:
-            seconds = float(chunk_seconds(shot, language))
+            seconds = fight_seconds.get(_clean(shot.get("shot_id"))) or float(chunk_seconds(shot, language))
         elif spoken:
             seconds = _cut_dialogue_seconds(line, language, render_style)
         else:
