@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2894,
+  "file_count": 2895,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1057,7 +1057,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/prompt_batch_qa.py",
-      "sha256": "f2b4c31cbe8247322e8026a51ecbdc164d480c98b9238c584cddac22c41a5e05"
+      "sha256": "06c21e41db5675ff0354f14bb8b4a53693cb74c19ff99938962732f728b5c9ec"
     },
     {
       "path": "lines/nalu/runtime/tools/prompt_batch_register.py",
@@ -9850,6 +9850,10 @@
     {
       "path": "tools/tests/test_pipeline_run_survives_turn.py",
       "sha256": "d59a619fcb828aff87188659d803095b4fafce55d2a5304fe1f5f5e7eefaefa1"
+    },
+    {
+      "path": "tools/tests/test_place_is_not_a_face.py",
+      "sha256": "44eb116827187607973dff0cac96f62e25c36103e9bdbe1d2744d16e4612454f"
     },
     {
       "path": "tools/tests/test_plain_props_policy.py",
