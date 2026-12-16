@@ -1,0 +1,172 @@
+"""Start frames with the right face (焚骨宴 E14, 2026-12-16).  No network, no face model: embeddings are given."""
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+for _path in (str(ROOT), str(ROOT / "tools"), str(ROOT / "lines" / "nalu" / "runtime" / "tools")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+Image = pytest.importorskip("PIL.Image")
+np = pytest.importorskip("numpy")
+import keyframe_face_repair as kfr  # noqa: E402
+from tools import cast_face_agreement as cfa  # noqa: E402
+from tools import hopsapi_image_client as images  # noqa: E402
+
+A, B = [1.0, 0.0, 0.0], [0.5, 0.866, 0.0]
+
+
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def asset(tmp, odd=True):
+    rows, vectors = [], {}
+    for role, name, vec in (("FULL_BODY_STANDING", "E05_CHAR-X_tsk_1.png", A),
+                            (cfa.HEADSHOT, "E05_CHAR-X__FRONT_NEUTRAL_HEADSHOT_tsk_2.png", B if odd else A),
+                            (cfa.BUST, "E05_CHAR-X__THREE_QUARTER_BUST_tsk_3.png", A)):
+        path = tmp / name
+        path.write_bytes(name.encode())
+        rows.append({"role": role, "path": str(path), "sha256": sha(path)})
+        vectors[path] = vec
+    sheet = tmp / "sheet.png"
+    sheet.write_bytes(b"sheet")
+    vectors[sheet] = A
+    return {"artifacts": rows, "reference_sheets": {"DEFAULT": {"path": str(sheet), "sha256": sha(sheet)}}}, vectors
+
+
+def test_odd_headshot_is_replaced_and_the_answer_is_cached(tmp_path):
+    row, vectors = asset(tmp_path)
+    cache = tmp_path / "c.json"
+    got = cfa.agreeing_view(row, tmp_path, cache=cache, embed=lambda p: vectors[p])
+    assert got["view"] == cfa.BUST and max(got["headshot_cosines"].values()) < 0.6
+
+    def never(_):
+        raise AssertionError("measured twice")
+    assert cfa.agreeing_view(row, tmp_path, cache=cache, embed=never) == got
+
+
+def test_a_headshot_that_agrees_or_cannot_be_measured_stays(tmp_path):
+    row, vectors = asset(tmp_path, odd=False)
+    assert cfa.agreeing_view(row, tmp_path, embed=lambda p: vectors[p]) is None
+    row, _ = asset(tmp_path)
+
+    def broken(_):
+        raise RuntimeError("INSIGHTFACE_RUNTIME_UNAVAILABLE")
+    assert cfa.agreeing_view(row, tmp_path, embed=broken) is None
+
+
+def test_clear_spectrum_is_not_overruled_by_a_side_face(monkeypatch):
+    monkeypatch.setattr(images, "stretch_spectrum_margin", lambda *_: 0.262)
+    assert images.stretched_square(None, "9:16", [(0, 0, 64, 100)])[0] is True
+    monkeypatch.setattr(images, "stretch_spectrum_margin", lambda *_: 0.05)
+    assert images.stretched_square(None, "9:16", [(0, 0, 64, 100)])[0] is False
+    monkeypatch.setattr(images, "stretch_spectrum_margin", lambda *_: -0.306)
+    assert images.stretched_square(None, "9:16", [(0, 0, 120, 100)])[0] is False
+
+
+def test_crop_through_faces_keeps_the_uncut_square(tmp_path, monkeypatch):
+    path = tmp_path / "x.png"
+    Image.new("RGB", (1024, 1024), (90, 90, 90)).save(path)
+    monkeypatch.setattr(images, "stretched_square", lambda *_: (False, {}))
+    monkeypatch.setattr(images, "_detect_faces", lambda *_: [(20, 100, 150, 200), (850, 100, 150, 200)])
+    note = images.normalise_to_aspect(path, "9:16", square_cover=True)
+    assert note["faces_cut"] == 2 and Image.open(note["uncut_original"]).size == (1024, 1024)
+    assert not list(tmp_path.glob("x?*.png"))  # nothing a harvest glob could take for the frame
+    Image.new("RGB", (1024, 1024), (90, 90, 90)).save(path)
+    monkeypatch.setattr(images, "_detect_faces", lambda *_: [(450, 100, 150, 200)])
+    note = images.normalise_to_aspect(path, "9:16", square_cover=True)
+    assert note["faces_cut"] == 0 and "uncut_original" not in note
+
+
+def test_padding_round_trip_keeps_every_pixel_and_refuses_another_framing(tmp_path):
+    rng = np.random.default_rng(1)
+    frame = tmp_path / "f.png"
+    Image.fromarray(rng.integers(0, 255, (256, 144, 3), dtype="uint8")).save(frame)
+    padded, out = tmp_path / "p.png", tmp_path / "o.png"
+    box = kfr.pad_to_square(frame, padded)
+    assert kfr.cut_from_square(padded, box, 256, out)
+    assert np.array_equal(np.asarray(Image.open(out)), np.asarray(Image.open(frame)))
+    full = tmp_path / "full.png"
+    Image.fromarray(rng.integers(0, 255, (256, 256, 3), dtype="uint8")).save(full)
+    assert not kfr.cut_from_square(full, box, 256, tmp_path / "none.png")
+
+
+def face(vec, x):
+    return {"embedding": vec, "x": x, "width": 0.2, "upright": 0.75}
+
+
+def test_only_one_clear_wrong_person_is_named():
+    cast = {"CHAR-X": A, "CHAR-Y": [0.0, 0.0, 1.0]}
+    right, wrong = face([0.0, 0.1, 1.0], 0.8), face(B, 0.3)
+    got = kfr.wrong_face([wrong, right], cast)
+    assert got["character_id"] == "CHAR-X" and got["face"] is wrong
+    assert kfr.wrong_face([face(A, 0.3), right], cast) is None
+    assert kfr.wrong_face([face(B, 0.3), face([0.0, 1.0, 0.4], 0.8)], cast) is None  # two doubtful: no guess
+
+
+def setup_repair(tmp_path, code="CHARACTER-IDENTITY-ADMISSION"):
+    preprod, frames = tmp_path / "pre", tmp_path / "kf"
+    frames.mkdir()
+    frame = frames / "S1-keyframe-v1.png"
+    Image.new("RGB", (144, 256), (60, 70, 80)).save(frame)
+    plate = tmp_path / "plate.png"
+    plate.write_bytes(b"plate")
+    review = tmp_path / "review.json"
+    review.write_text(json.dumps({"items": [{"item_id": "S1", "defects": [{"code": code}]}]}))
+    manifest = {"tasks": [{"shot_id": "S1", "task_key": "S1-K", "reference_bindings": [
+        {"role": "character", "entity_id": "CHAR-X", "path": str(plate)}]}]}
+    index = {"review_file": str(review), "results": [{"item_id": "S1", "asset_sha256": sha(frame), "status": "FAIL"}]}
+    plan = dict(episode="E1", preprod=preprod, manifest=manifest, harvest={}, index=index, keyframe_dir=frames)
+    return frame, plan
+
+
+def run_repair(tmp_path, plan, after):
+    rows = kfr.plan(**plan)
+    sent = {}
+
+    def generate(job, registry, *, client, out_path, prompt, reference_paths, **_):
+        sent.update(prompt=prompt, refs=reference_paths)
+        answer = Image.open(reference_paths[0]).convert("RGB")
+        answer.paste((61, 71, 81), (70, 70, 180, 180))
+        answer.save(out_path)
+        return {"status": "READY", "cost_credits": 1.33}
+
+    def faces_of(path):
+        return [face(after if "keyframe_face_repair" in str(path) else B, 0.5)]
+    out = kfr.run(rows, episode="E1", preprod=plan["preprod"], manifest=plan["manifest"], library={},
+                  engine_root=tmp_path, client=None, generate=generate, faces_of=faces_of, embed=lambda _p: A)
+    return rows, out, sent
+
+
+def test_identity_rejection_is_edited_once_and_waits_for_review(tmp_path):
+    frame, plan = setup_repair(tmp_path)
+    old = sha(frame)
+    rows, out, sent = run_repair(tmp_path, plan, A)
+    assert [r["kind"] for r in rows] == ["FACE"] and out["repaired"] == ["S1"] and sha(frame) != old
+    assert len(sent["refs"]) == 2 and "second picture" in sent["prompt"]
+    assert Image.open(frame).size == (144, 256)
+    assert kfr.awaiting_review(plan["preprod"], "E1", "S1", {sha(frame)}, old)
+    assert not kfr.awaiting_review(plan["preprod"], "E1", "S1", {sha(frame)}, sha(frame))
+    plan["index"]["results"][0]["asset_sha256"] = sha(frame)  # rejected again: not a second time
+    assert kfr.plan(**plan) == []
+
+
+def test_an_edit_that_is_not_better_leaves_the_frame(tmp_path):
+    frame, plan = setup_repair(tmp_path)
+    old = sha(frame)
+    _, out, _ = run_repair(tmp_path, plan, B)
+    assert out["repairs"][0]["outcome"] == "NOT_BETTER_FRAME_KEPT" and sha(frame) == old
+
+
+def test_other_rejections_are_not_its_business(tmp_path):
+    _, plan = setup_repair(tmp_path, code="SCENE-AUTHORITY-LOCK")
+    assert kfr.plan(**plan) == []
+    plan["index"]["results"][0]["downstream_status"] = "ADMITTED_FOR_VIDEO_SUBMIT"
+    assert kfr.plan(**plan) == []

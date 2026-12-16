@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2906,
+  "file_count": 2909,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -785,7 +785,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "18414c963036e38617cb8a87c3ba82a224d041547484f2809c0b25a1da7e3e30"
+      "sha256": "0339e29644ce304d27ba24c7665935c32f69beee21a691d4de10aa232cb93094"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -928,6 +928,10 @@
       "sha256": "cce806eaecb38166c6ffa2ef2be369257a076cfdf15df65fef99625c7c157b7e"
     },
     {
+      "path": "lines/nalu/runtime/tools/keyframe_face_repair.py",
+      "sha256": "a4481df8baf105a233f2610527462455c75062d4be36ab063b54cb759a6d8506"
+    },
+    {
       "path": "lines/nalu/runtime/tools/keyframe_q1_builder.py",
       "sha256": "e9c43c4541a20be97bc9cab9bebc4bf51d317de827d8432a1a9bbadf2681a6a4"
     },
@@ -1001,7 +1005,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "76e6b789e5c66fbe42fce034287c0cea5232cb4d7deb869375336713757e4fe0"
+      "sha256": "cafc7215b0b5aec5649e44f606bde3b07175a54dfbd6f770a3a7530e4e412faa"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -4212,6 +4216,10 @@
       "sha256": "a309f864997badf255654cc0e788e8f9032516dacd23242a4eb064d846eab763"
     },
     {
+      "path": "tools/cast_face_agreement.py",
+      "sha256": "87788d8007c884a24af12c44ea09ee5356de457757de76e690b54dfd5618e86a"
+    },
+    {
       "path": "tools/certify_e40_u12_v78_execution_boundary.py",
       "sha256": "be6009941397dab2e8b13533695d4a58af478cbdc45030948dbcbd7140670375"
     },
@@ -5777,7 +5785,7 @@
     },
     {
       "path": "tools/hopsapi_image_client.py",
-      "sha256": "89ea3da64c2573ed265187e78f39e58c13ca265103786bc615295203ec803040"
+      "sha256": "0ca5586074b0c75a3663bae3820a1f853372d753916f789f4e4e65283929057a"
     },
     {
       "path": "tools/hopsapi_usage.py",
@@ -9200,6 +9208,10 @@
       "sha256": "3c8fbbe8c3ee35ebd56ed3be0573d1dc2e16db5e1a1cb8204142c27a794bb16b"
     },
     {
+      "path": "tools/tests/test_keyframe_face_repair.py",
+      "sha256": "415e735f2c39bbe0794ef51c75b253583bc0408142c9dbd690bd27d4a70bd9b1"
+    },
+    {
       "path": "tools/tests/test_keyframe_finalization_runtime_policy.py",
       "sha256": "b25e007d6050ab5a1ffbeacdd2773cdc8bf019d902716c9ecd2910904892ffa0"
     },
@@ -10677,7 +10689,7 @@
     },
     {
       "path": "tools/tests/test_square_unstretch.py",
-      "sha256": "8d8bb4cb1a823a3566194c31bb31e6d49b79505b54c94a65b84748aeaa6cef3c"
+      "sha256": "26a9effa9ea312ae05b1f39601da0cc5889b694b3955fc41fb19c03c0c20e727"
     },
     {
       "path": "tools/tests/test_stage_freshness.py",

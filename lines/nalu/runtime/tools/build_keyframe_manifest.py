@@ -1287,6 +1287,41 @@ def ots_listener_lines(spec: dict[str, Any]) -> list[str]:
     return lines
 
 
+def cast_face_binding(inputs: Inputs, asset_id: str, name: str) -> dict[str, Any]:
+    """The face reference of a start frame: the headshot, or (CAST_FACE_AGREEMENT_V1) the bust / full-body plate when
+    the headshot shows somebody else than the character's other pictures.  An episode that already has a keyframe
+    manifest keeps the face its frames were planned with: its prompt batch was reviewed with those references."""
+    row = entity_binding(inputs, "character", "characters", asset_id, name, "CHARACTER_IDENTITY_PLATE",
+                         view=CHARACTER_FACE_VIEW)
+    if row.get("binding_status") != "BOUND_EXACT_SHA" or row.get("view") != CHARACTER_FACE_VIEW:
+        return row
+    try:
+        manifest = Path(getattr(inputs, "dir", ".")) / f"{getattr(inputs, 'episode', '')}_KEYFRAME_IMAGE_MANIFEST_V1.json"
+        planned = [b for t in (json.loads(manifest.read_text(encoding="utf-8")).get("tasks") or [])
+                   for b in t.get("reference_bindings") or []
+                   if b.get("role") == "character" and b.get("entity_id") == asset_id] if manifest.is_file() else []
+        if planned:
+            if planned[0].get("face_agreement") and planned[0].get("view"):
+                kept = entity_binding(inputs, "character", "characters", asset_id, name, "CHARACTER_IDENTITY_PLATE",
+                                      view=str(planned[0]["view"]))
+                return {**kept, "face_agreement": planned[0]["face_agreement"]}
+            return row
+        if _render_style.normalise(inputs.render_style) == _render_style.ANIME:
+            return row
+        from tools import cast_face_agreement as _cfa  # noqa: PLC0415
+        asset = ((inputs.asset_library.get("assets") or {}).get("characters") or {}).get(row["library_asset_id"]) or {}
+        choice = _cfa.agreeing_view(asset, inputs.engine_root,
+                                    cache=Path(inputs.asset_library_path).parent / "cast_face_agreement.json")
+        if choice:
+            other = entity_binding(inputs, "character", "characters", asset_id, name, "CHARACTER_IDENTITY_PLATE",
+                                   view=choice["view"])
+            if other.get("binding_status") == "BOUND_EXACT_SHA":
+                return {**other, "face_agreement": choice}
+    except Exception:  # noqa: BLE001 - the headshot as before
+        pass
+    return row
+
+
 def build_bindings(inputs: Inputs, shot_id: str, gate_ref: str) -> tuple[list[dict[str, Any]], list[str], list[str]]:
     shot = inputs.shots[shot_id]
     sp_task = inputs.subspace_tasks[shot_id]
@@ -1310,8 +1345,7 @@ def build_bindings(inputs: Inputs, shot_id: str, gate_ref: str) -> tuple[list[di
         # K075 (nalu E14 巡山者乙): a person this shot keeps faceless (back, hands, feet) gets no face
         # plate -- a headshot tells the image model to show that face.  The wardrobe plate stays.
         if not shot_keeps_face_hidden(shot.get("prompt_spec") or {}, asset_id):
-            face_rows.append(entity_binding(inputs, "character", "characters", asset_id, name,
-                                            "CHARACTER_IDENTITY_PLATE", view=CHARACTER_FACE_VIEW))
+            face_rows.append(cast_face_binding(inputs, asset_id, name))
         if not wardrobe_plate_excluded(shot.get("prompt_spec") or {}, asset_id):
             wardrobe_rows.append(entity_binding(inputs, "character_wardrobe", "characters", asset_id, name,
                                                 "CHARACTER_WARDROBE_PLATE", view=CHARACTER_WARDROBE_VIEW))

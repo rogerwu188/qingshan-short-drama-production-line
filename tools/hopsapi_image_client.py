@@ -750,6 +750,17 @@ def subject_cover_box(width: int, height: int, aspect: str,
     return (0, top, width, top + crop_h), "UPPER_BIASED_COVER_CROP"
 
 
+#: folder beside a cropped frame that keeps the square answer when the crop cut a face
+UNCUT_DIR = "_uncut_square"
+
+
+def faces_cut(box: tuple[int, int, int, int], faces: list[tuple[int, int, int, int]] | None) -> int:
+    """How many real faces (>= half the largest one's width) the crop ``box`` cuts or drops (E14 S02-06: two people at
+    the two edges of a square; the 9:16 crop went through both faces)."""
+    real = [f for f in faces or [] if f[2] > 0 and f[2] >= 0.5 * max(g[2] for g in faces)]
+    return sum(1 for x, y, w, h in real if x < box[0] or y < box[1] or x + w > box[2] or y + h > box[3])
+
+
 #: SQUARE_UNSTRETCH_V1 (ROAN E01 S3 on 10.1.101.2, 2026-12-15): part of the square answers are not square pictures but
 #: the complete 9:16 picture scaled sideways to 2048x2048 (6 of 18 plates: faces wider than tall, a table with slab
 #: legs, FACE_COUNT_ZERO).  Cropping one keeps the distortion and throws the sides away; scaling it back returns the
@@ -758,6 +769,10 @@ def subject_cover_box(width: int, height: int, aspect: str,
 UNSTRETCH_FACTOR = 16 / 9
 STRETCH_SPECTRUM_YES = 0.04
 STRETCH_SPECTRUM_NO = -0.08
+#: a margin this clear is never overruled by a face: a head seen from the side is narrow even when stretched (焚骨宴 E14
+#: S04-01 2026-12-16: margin +0.262, profile 0.64 -> a stretched picture was cropped; 18 frames: stretched >= +0.143,
+#: true -0.306)
+STRETCH_SPECTRUM_CLEAR = 0.13
 UPRIGHT_FACE_MAX = 0.85   # width / height (in the stretched axis' terms): no stretched upright face is this narrow
 STRETCHED_FACE_MIN = 1.15
 
@@ -804,6 +819,8 @@ def stretched_square(image: Any, aspect: str, faces: list[tuple[int, int, int, i
     # in the terms of a sideways stretch (16:9: a vertical one, so the ratio is inverted)
     ratio = None if face is None else round(face[2] / face[3] if aspect != "16:9" else 0.5 * face[3] / face[2], 3)
     evidence = {"spectrum_margin": margin, "face_ratio": ratio}
+    if margin is not None and margin >= STRETCH_SPECTRUM_CLEAR:
+        return True, evidence
     if ratio is not None and ratio <= UPRIGHT_FACE_MAX:
         return False, evidence
     if margin is not None and margin >= STRETCH_SPECTRUM_YES:
@@ -907,6 +924,12 @@ def normalise_to_aspect(path: Path | str, aspect: str = "9:16", *, square_cover:
                 plan = subject_cover_box(width, height, aspect, faces)
                 verdict = "CROP"
                 result["faces_detected"] = len(faces)
+                result["faces_cut"] = faces_cut(plan[0], faces)
+                if result["faces_cut"]:  # the uncut answer is kept: keyframe_face_repair.py reframes it
+                    uncut = path.parent / UNCUT_DIR / path.name  # own folder: harvest globs match the stem
+                    uncut.parent.mkdir(parents=True, exist_ok=True)
+                    image.save(uncut, format="PNG")
+                    result["uncut_original"] = str(uncut)
             if verdict == "UNCHANGED":
                 return {**result, "status": "UNCHANGED", "size": [width, height]}
             if verdict == "TOO_WIDE":
