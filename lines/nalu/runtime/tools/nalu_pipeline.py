@@ -15738,6 +15738,9 @@ def s7_unit_recut(ctx: Ctx, res: StageResult) -> tuple[Path | None, list[str]]:
                        "--out-dir", out_dir, "--report", report]
     if overlay.is_dir():
         argv += ["--overlay-dir", overlay]
+    levelling = (res.details.get("unit_audio_levelling") or {})
+    if levelling.get("applied_units") and Path(str(levelling.get("report"))).is_file():
+        argv += ["--levelling", levelling["report"]]
     step = ctx.run(argv, name="s7_unit_recut")
     res.steps.append(step)
     payload = read_json(report, {}) or {}

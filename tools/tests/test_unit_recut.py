@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -72,6 +75,43 @@ class AppliedSourcesTests(unittest.TestCase):
                 "D": {"status": "APPLIED", "output": str(good), "output_sha256": "ff"},
             }}
             self.assertEqual(sorted(ur.applied_sources(report)), ["A"])
+
+
+class LevelledAudioTests(unittest.TestCase):
+    """ROAN E01 (2026-12-16): a re-cut unit kept its raw sound although S7 had levelled it."""
+
+    def make(self, d: Path) -> tuple[Path, Path, Path]:
+        src = d / "video"
+        src.mkdir()
+        clip, copy = src / "U.mp4", d / "U.mov"
+        for path, volume, codec in ((clip, "0dB", "aac"), (copy, "-20dB", "pcm_s16le")):
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=gray:s=64x112:r=24:d=2", "-f", "lavfi",
+                            "-i", f"sine=440:r=48000:d=2,volume={volume}", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                            "-c:a", codec, str(path)], check=True)
+        (d / "plan.json").write_text(json.dumps({"schema": ur.PLAN_SCHEMA, "units": {"U": {"segments": [seg("U", 0.0, 1.5)]}}}))
+        (d / "level.json").write_text(json.dumps({"units": {"U": {
+            "status": "APPLIED", "source_sha256": ur.sha256_file(clip), "output": str(copy),
+            "output_sha256": ur.sha256_file(copy)}}}))
+        return src, clip, copy
+
+    @staticmethod
+    def volume(path: Path) -> float:
+        err = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(path), "-af", "volumedetect", "-f", "null", "-"],
+                             capture_output=True, text=True).stderr
+        return float(re.search(r"mean_volume: (-?[\d.]+)", err).group(1))
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg")
+    def test_a_recut_plays_the_levelled_sound_while_it_belongs_to_the_clip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            src, clip, copy = self.make(d)
+            raw = ur.run(d / "plan.json", src, d / "out", d / "r.json")["units"]["U"]
+            loud = self.volume(Path(raw["output"]))
+            row = ur.run(d / "plan.json", src, d / "out", d / "r.json", levelling=d / "level.json")["units"]["U"]
+            self.assertNotIn("reused", row)  # the sound changed: rendered again
+            self.assertAlmostEqual(self.volume(Path(row["output"])), loud - 20, delta=1.5)
+            clip.write_bytes(clip.read_bytes() + b"x")  # another take: the old levelled copy is not its sound
+            self.assertEqual(ur.levelled_audio(d / "level.json", src), {})
 
 
 class DryRunTests(unittest.TestCase):
