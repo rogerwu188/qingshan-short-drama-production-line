@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2879,
+  "file_count": 2880,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1705,7 +1705,7 @@
     },
     {
       "path": "tools/audio_profile_binding.py",
-      "sha256": "c37b0ff2f1b61627c0f9ee703e8fad746c7335c40dd026ec841ec0f0fed3246c"
+      "sha256": "3c42c27b01164f84a961ce15f2ca165f44fec3132d901bd2450b02e2637b06d6"
     },
     {
       "path": "tools/audio_source_binding_gate.py",
@@ -7653,7 +7653,7 @@
     },
     {
       "path": "tools/tests/test_audio_profile_binding.py",
-      "sha256": "118192bc47ee8e4c1291d402efd4bf7984152bacebb3cda383627347def66078"
+      "sha256": "89ea225b21763ffda7765cc991a04316eb8389e1d5b4608e8a503f7acbff51e5"
     },
     {
       "path": "tools/tests/test_audio_response_lost_statement.py",
@@ -10582,6 +10582,10 @@
     {
       "path": "tools/tests/test_square_cover_crop.py",
       "sha256": "776d3af9058335a1143456f564f30b78666c514fa3be9fa90701c011d2d7405f"
+    },
+    {
+      "path": "tools/tests/test_square_unstretch.py",
+      "sha256": "8d8bb4cb1a823a3566194c31bb31e6d49b79505b54c94a65b84748aeaa6cef3c"
     },
     {
       "path": "tools/tests/test_stage_freshness.py",
