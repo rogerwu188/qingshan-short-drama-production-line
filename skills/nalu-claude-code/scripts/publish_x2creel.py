@@ -232,6 +232,23 @@ def default_video(episode: str) -> tuple[Path, str]:
     return final, "FINAL"
 
 
+def with_music_credits(description: str, episode: str, limit: int = 2000) -> str:
+    """The description plus the attribution line of the episode's library music (deliverables/<EP>/
+    <EP>_MUSIC_CREDITS.json, bgm_library.py) when a licence asks for one.  The synopsis gives way at the length
+    limit, never the credit; without credits the description is unchanged."""
+    description = str(description or "").strip()
+    try:
+        record = json.loads((runtime() / "deliverables" / episode / f"{episode}_MUSIC_CREDITS.json")
+                            .read_text(encoding="utf-8"))
+        line = str(record.get("short_line") or "").strip()
+    except (OSError, ValueError, AttributeError):
+        line = ""
+    if not line or line in description:
+        return description[:limit]
+    line = line[:limit // 2]
+    return f"{description[:limit - len(line) - 2].rstrip()}\n\n{line}".strip()
+
+
 def cmd_publish(a: argparse.Namespace) -> dict[str, Any]:
     state = load_state()
     if a.video:
@@ -278,7 +295,7 @@ def cmd_publish(a: argparse.Namespace) -> dict[str, Any]:
 
     now = datetime.now(timezone.utc).isoformat()
     if not state.get("project_id"):
-        res = call("distribution/publish", title=a.title[:100], description=a.description[:2000], category_id=cat,
+        res = call("distribution/publish", title=a.title[:100], description=with_music_credits(a.description, a.episode), category_id=cat,
                    cover_url=urls["cover"], video_urls=[urls["video"]], enable_prediction=False)
         state.update(project_id=res["project_id"], tag_id=res.get("tag_id"), category_id=cat,
                      title=a.title[:100], created_at=now)

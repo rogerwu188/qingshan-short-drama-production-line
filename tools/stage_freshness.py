@@ -113,7 +113,7 @@ STAGE_DEPENDENCIES: dict[str, tuple[Any, ...]] = {
         RT + "build_burnin_subtitles.py", RT + "build_final_cut_speaker_map.py", RT + "final_cut_*.py",
         RT + "clip_lockoff_stabilize.py", RT + "unit_recut.py", RT + "final_audience_review.py",
         RT + "final_fix_round.py", RT + "nalu_opening_title.py", RT + "nalu_selective_bgm.py",
-        RT + "nalu_bgm_default.py", RT + "bgm_cue_shaping.py", RT + "foley_sfx_layer.py",
+        RT + "nalu_bgm_default.py", RT + "bgm_cue_shaping.py", RT + "bgm_library.py", RT + "foley_sfx_layer.py",
         RT + "final_qa_evidence_bundle.py", RT + "subtitle_text_match.py",
         "tools/render_portable_timeline.py", "tools/build_agentcut_from_admitted_storyboard_sources.py",
         "tools/burned_text_*.py", "tools/verify_burned_subtitles.py", "tools/level_native_release_audio.py",

@@ -303,6 +303,10 @@ _ANCIENT_WORDS = ("east-asian period visual lock", "ancient china", "ancient chi
                   "架空王朝", "王朝")
 _SUSPENSE_WORDS = ("thriller", "horror", "crime", "murder", "detective", "serial killer", "悬疑", "惊悚", "恐怖", "罪案",
                    "凶杀", "刑侦", "探案", "灵异")
+_EAST_ASIAN_LANGUAGES = ("zh", "ja", "ko", "cn")
+_MODERN_CITY_WORDS = ("ceo", "billionaire", "penthouse", "skyscraper", "corporate", "smartphone", "modern city",
+                      "contemporary", "present-day", "modern-day", "office", "apartment", "nightclub", "rascacielos",
+                      "oficina", "apartamento", "empresa", "ciudad moderna", "escritório", "bureau")
 #: families whose instrumentation a Western strings + piano bed contradicts (palette ``line_default_bed``)
 _CULTURAL_FAMILIES = ("ancient_cn", "fantasy_xianxia")
 _STRONG_ANCIENT = ("ERA_LOCK:", "PERIOD_KEYWORD:")
@@ -440,9 +444,14 @@ def detect_family(contract: dict[str, Any], brief: Any = None, *, extra_text: st
         return "suspense_dark", f"GENRE_KEYWORD:{hit}"
     if language.startswith("en"):
         return "western_en", "DIALOGUE_LANGUAGE:en"
-    if language.startswith("es"):  # a Spanish series plays to a Western audience: the western cinematic palette
-        return "western_en", "DIALOGUE_LANGUAGE:es"
-    return "modern_urban", f"DIALOGUE_LANGUAGE:{language or 'unknown'}"
+    if not language or language[:2] in _EAST_ASIAN_LANGUAGES:
+        return "modern_urban", f"DIALOGUE_LANGUAGE:{language or 'unknown'}"
+    # any other language (Spanish, Portuguese, French ...) is scored by its setting: a present-day city story gets the
+    # modern palette, everything else the western cinematic one
+    hits = [w for w in _MODERN_CITY_WORDS if w in text]
+    if len(hits) >= 2:
+        return "modern_urban", "SETTING_KEYWORD:" + "+".join(hits[:2])
+    return "western_en", f"DIALOGUE_LANGUAGE:{language[:2]}"
 
 
 def _ancient_beats(family: str, detected: tuple[str, str]) -> bool:

@@ -237,7 +237,8 @@ def cmd_publish(a: argparse.Namespace) -> dict[str, Any]:
     state = load_state()
     open_series = state["series"].get(state.get("current_series") or "") or {}
     title = (getattr(a, "title", "") or str(brief.get("title") or "") or str(open_series.get("title") or "")).strip()[:100]
-    description = (getattr(a, "description", "") or str(brief.get("synopsis") or "")).strip()[:2000]
+    description = (getattr(a, "description", "") or str(brief.get("synopsis") or ""))
+    description = px.with_music_credits(description, a.episode)
     lang = getattr(a, "lang", "") or str(brief.get("genre_lang") or brief.get("dialogue_language") or "zh")
     key = (getattr(a, "series_key", "") or "").strip() or state.get("current_series") \
         or (derive_series_key(brief, title, lang) if title else "")

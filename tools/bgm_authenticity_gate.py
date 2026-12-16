@@ -23,7 +23,8 @@ except ModuleNotFoundError:  # Direct execution from tools/.
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE_TYPES = {"GENERATED_EPISODE_BGM", "LIBRARY_FALLBACK"}
+#: LIBRARY_PRIMARY = the prebuilt music library (owner 2026-12-15, lines/nalu/runtime/tools/bgm_library.py)
+SOURCE_TYPES = {"GENERATED_EPISODE_BGM", "LIBRARY_PRIMARY", "LIBRARY_FALLBACK"}
 DUCK_RANGE_DB = (-14.0, -6.0)
 
 
@@ -72,6 +73,10 @@ def validate_bgm_contract(project: dict) -> list[str]:
             failures.append("GENERATED_BGM_SOURCE_SHA_MISSING")
         if not str(contract.get("credit_evidence") or "").strip():
             failures.append("GENERATED_BGM_CREDIT_EVIDENCE_MISSING")
+    elif source_type == "LIBRARY_PRIMARY":
+        for field in ("music_id", "source_sha256", "credits"):
+            if not str(contract.get(field) or "").strip():
+                failures.append(f"LIBRARY_BGM_{field.upper()}_MISSING")
     else:
         if not str(contract.get("music_id") or "").strip():
             failures.append("LIBRARY_BGM_MUSIC_ID_MISSING")
@@ -195,7 +200,7 @@ def main() -> int:
             "hard_blocker": "Giggle AgentCut BGM endpoint returned HTTP 403 before a task ID was issued." if generation_status == "FAILED_HTTP_403_ZERO_CREDIT" else None,
         },
         "failures": failures,
-        "policy": "New episode BGM is primary. Generated BGM requires task, receipt, source SHA and exact credit provenance. A library fallback requires a recorded reason and cross-episode similarity PASS. Every path requires -6 to -14 dB dialogue ducking, real local sources, Audio.BGM, an audible solo stem, and a mixed output.",
+        "policy": "The prebuilt music library is primary: track id, source SHA and credit record. Generated BGM requires task, receipt, source SHA and exact credit provenance. A library fallback requires a recorded reason and cross-episode similarity PASS. Every path requires -6 to -14 dB dialogue ducking, real local sources, Audio.BGM, an audible solo stem, and a mixed output.",
     }
     output = Path(args.out).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
