@@ -4299,9 +4299,10 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
         # unconditionally.  The old guard skipped the plate whenever the character already had a
         # keyframe semantic binding, which is every character in every unit; E05 therefore shipped
         # each unit with a single 720p keyframe (face ~80 px) and no identity plate at all.
+        # WORN_CLOTHES_REFERENCE_V1: the crop the unit already carries is that person's plate; never the sheet again
+        close_crops = {str(r.get("entity_id")): Path(str(r["path"])) for r in refs
+                       if r.get("entity_id") and _face_hair_crop.FACE_MARK in Path(str(r.get("path") or "")).name}
         if not _policy_profile.uses_legacy_first_episode_exception(episode):
-            close_crops = {str(r.get("entity_id")): Path(str(r["path"])) for r in refs
-                           if r.get("entity_id") and _face_hair_crop.FACE_MARK in Path(str(r.get("path") or "")).name}
             plate_rows, plate_dropped, plate_missing = identity_plate_reference_rows(
                 plate_order, lambda character_id: close_crops.get(character_id) or _h3_reference_plate(character_id, episode=episode, state=unit_states.get(character_id)),
                 existing_paths=task["reference_images"])
@@ -4344,7 +4345,7 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             # keyframe already identifies another character still needs its own locked plate
             unbound_faces = [cid for cid in plate_order if cid not in bound]
             plate_rows, _dropped, _missing = identity_plate_reference_rows(
-                unbound_faces, lambda character_id: _h3_reference_plate(character_id, episode=episode, state=unit_states.get(character_id)),
+                unbound_faces, lambda character_id: close_crops.get(character_id) or _h3_reference_plate(character_id, episode=episode, state=unit_states.get(character_id)),
                 existing_paths=task["reference_images"])
             for row in plate_rows:
                 task["reference_images"].append(row["path"])

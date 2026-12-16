@@ -267,6 +267,18 @@ def _unquoted(text: Any) -> str:
     return re.sub(r"[\"\u201c\u300c\u2018][^\"\u201d\u300d\u2019]{1,40}[\"\u201d\u300d\u2019]", "the key word", _en(text))
 
 
+def _without_line_words(note: str, lines: list[tuple[str, str]]) -> str:
+    """The delivery note without words of the line named outside quotes ("brightness on good chair, then remember
+    falls"; 0430 E01 VU-011): runs of the line's words that hold one of four letters or more become "the words"."""
+    tokens = {w for _tag, words in lines for w in re.findall(r"[a-z']+", words.lower())}
+    def swap(match: Any) -> str:
+        return "the words" if any(len(w) >= 4 for w in re.findall(r"[a-z']+", match.group(0).lower())) else match.group(0)
+    if not note or not any(len(w) >= 4 for w in tokens):
+        return note
+    word = "(?:" + "|".join(sorted((re.escape(w) for w in tokens), key=len, reverse=True)) + ")"
+    return re.sub(rf"\b{word}\b(?: {word}\b)*", swap, note, flags=re.I)
+
+
 def spoken_in_direction(text: str, lines: list[tuple[str, str]]) -> list[str]:
     """Words of a line that the prompt repeats outside its <d>: three in a row, or any of them in quotes."""
     outside = _D.sub(" | ", text)
@@ -307,6 +319,7 @@ def facts(task: dict[str, Any], compiled: str, refs: list[dict[str, Any]]) -> di
     shots = []
     for i, spec in enumerate(specs):
         row = _shot_facts(spec, beats[i] if i < len(beats) else {}, names)
+        row["acting"]["delivery"] = _without_line_words(row["acting"]["delivery"], expected_lines(compiled))
         if single and len(specs) > 1:
             row = {"action_number": i + 1, **row}
         else:
