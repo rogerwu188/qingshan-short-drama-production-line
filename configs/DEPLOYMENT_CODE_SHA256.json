@@ -785,7 +785,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "c0d9420de159430b49573fa23ceafc3846be2777d60017c6ef6074afc4ce6e2b"
+      "sha256": "28b4a02237066e32892976f387dd343759c0b74b4b552980c3fe89029fdb2c19"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -10365,7 +10365,7 @@
     },
     {
       "path": "tools/tests/test_room_props_and_hand_insert.py",
-      "sha256": "7d286d5d224d4487a8a90dfad632f2f7bb4240b287fc1f5cd4cc1d48d195394e"
+      "sha256": "edcb9d368b957d2987e4539832b8069cc7d71c4e8705ef5ba4ede1f923782293"
     },
     {
       "path": "tools/tests/test_run_professional_writer_agent.py",
