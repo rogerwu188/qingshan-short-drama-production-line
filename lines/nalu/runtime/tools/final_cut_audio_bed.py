@@ -42,13 +42,13 @@ Method (numpy/scipy mix, picture stream copied bit-exact)
      ≈ −16 dBFS, so a spoken line ducks the pad by ≈ 13 dB (Roger's −12…−18 dB band); the ambient bed is
      NOT ducked — it is the floor that keeps every frame above −50 dBFS.
   5. SUM native + bed + pad (+ the free CC0 foley/SFX bus of foley_sfx_layer.py, ``NALU_SFX`` default ON,
-     fail-open), then ONE static programme gain (−14 − I of the mix, held back so TP stays
-     ≤ −1.5 dBTP; same constants as tools/level_native_release_audio.py, detector limit −1.0) — and NO
-     gain at all when the summed mix is already within ±0.5 LU of −14 with TP ≤ −1.0 (the normal case
-     after the leveller), so the line windows the leveller produced are left untouched.  Not
-     loudnorm: on an input already at −14.0 / −1.2 dBTP its "linear" mode cannot apply the tiny residual
-     gain under the TP ceiling and silently switches to dynamic normalisation (seen on E12), which pumps and
-     moves the per-line windows.  A static gain shifts every window by the same amount, nothing else.
+     fail-open), then the programme level (RELEASE_PEAK_LIMITER_V1, tools/true_peak_limiter.py): ONE gain to
+     −14 LUFS, and a look-ahead true-peak limiter that catches only the peaks over MIX_TP_CEILING_DBTP.  Until
+     2026-12-15 the gain itself was cut back until the highest peak fitted, so one 50 ms hit turned a whole episode
+     down by up to 6 dB (焚骨宴 E13 −20.6 LUFS).  Not loudnorm: its "linear" mode silently falls back to dynamic
+     normalisation (seen on E12), which pumps.  When the target cannot be reached without squashing the programme
+     the highest clean level is used and recorded.  The encoded file is measured again: AAC can overshoot a limited
+     peak by up to 3.6 dB (E08 left at +2.1 dBTP), so those spots alone are held lower and the sound is re-encoded.
   6. REPORT (``--report``): input/output sha256, video stream md5 equality, before/after for every target:
      silence (<−50 dBFS 10 ms frames: share, runs, seconds, longest run, digital-zero seconds), cut points
      (two definitions: mean RMS of ±150 ms < −50 dBFS, and ANY 10 ms frame < −50 dBFS within ±150 ms),
@@ -74,6 +74,7 @@ import argparse
 import hashlib
 import json
 import math
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -89,6 +90,7 @@ import bgm_cue_shaping as _shape  # noqa: E402
 sys.path.insert(0, str(Path(f"{_np.ENGINE_ROOT}")))
 from tools import dialogue_voice_metrics as dvm  # noqa: E402
 from tools import line_loudness as _lines  # noqa: E402
+from tools import true_peak_limiter as _limiter  # noqa: E402
 from tools.final_cut_audience_detectors import DEFAULTS as DETECTOR_DEFAULTS, decide_loudness  # noqa: E402
 
 SCHEMA = "nalu.final_cut_audio_bed.v1"
@@ -99,7 +101,11 @@ CUT_WINDOW_S = 0.150
 RELEASE_LUFS = -14.0
 LOUDNORM_TP = -1.5
 RELEASE_TP_LIMIT = -1.0          # detector limit (final_cut_audience_detectors release_tp)
-ON_TARGET_TOLERANCE_LU = 0.5     # programme already within this of −14 LUFS → no gain applied
+ON_TARGET_TOLERANCE_LU = 0.5     # static fallback: programme already within this of −14 LUFS → no gain applied
+KEEP_LEVEL_WITHIN_LU = 0.2       # programme already this close to −14 LUFS → only its peaks are caught
+MIX_TP_CEILING_DBTP = -2.0       # limiter ceiling before the AAC encode (it overshoots by 0.3–1.0 dB)
+ENCODED_TP_GOAL_DBTP = -1.1      # the delivered file, measured after the encode (detector limit −1.0)
+MAX_ENCODES = 5
 BED_XFADE_S = 1.0
 FLOOR_DBFS = -44.5   # broadband pink floor under every class (see shaped_noise); bed-alone min 10 ms frame ≈ −49 dBFS
 PAD_LOOP_XFADE_S = 4.0
@@ -624,7 +630,7 @@ def write_wav_f32(path: Path, audio: np.ndarray) -> None:
 
 def static_program_gain_render(mix_wav: Path, video: Path, out: Path) -> dict[str, Any]:
     """One static programme gain (no dynamics): gain = −14 − I_mix, reduced so that TP stays ≤ LOUDNORM_TP.
-    Why not loudnorm: the levelled input already sits at −14.0 LUFS / −1.2 dBTP, so loudnorm's linear mode
+    Fallback of ``final_level`` since 2026-12-15 (RELEASE_PEAK_LIMITER_V1).  Why not loudnorm: the levelled input already sits at −14.0 LUFS / −1.2 dBTP, so loudnorm's linear mode
     cannot apply even a +0.05 dB gain without breaching TP=−1.5 and silently falls back to its DYNAMIC
     normaliser (observed on E12: second pass reported normalization_type=dynamic) — which pumps and alters the
     per-line window band the leveller produced.  A static gain keeps every window at exactly (its level +
@@ -648,6 +654,69 @@ def static_program_gain_render(mix_wav: Path, video: Path, out: Path) -> dict[st
         raise RuntimeError("render failed: " + render.stderr[-2000:])
     return {"mode": "STATIC_PROGRAM_GAIN", "mix_integrated_lufs": i_in, "mix_true_peak_dbtp": tp_in,
             "gain_db": round(gain, 3), "gain_limited_by_true_peak": limited_by_tp, "already_on_target": already_on_target, "target_lufs": RELEASE_LUFS, "tp_ceiling_dbtp": LOUDNORM_TP}
+
+
+def encode_audio(wav: Path, video: Path, out: Path) -> None:
+    render = run(["ffmpeg", "-hide_banner", "-nostats", "-y", "-i", video, "-i", wav, "-map", "0:v:0", "-map", "1:a:0",
+                  "-c:v", "copy", "-ar", str(SR), "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out])
+    if render.returncode or not out.is_file():
+        raise RuntimeError("render failed: " + render.stderr[-2000:])
+
+
+def overshoot_ceiling(ceiling: np.ndarray, encoded_peaks: np.ndarray) -> tuple[np.ndarray, int]:
+    """The limiter ceiling for the next encode: lower by what the encoded file overshot (+0.5 dB), only around the
+    spots that did (one AAC frame, 21 ms, either side).  Returns (ceiling, overshooting blocks)."""
+    from scipy.ndimage import maximum_filter1d
+    peaks = np.zeros(len(ceiling))
+    m = min(len(ceiling), len(encoded_peaks))
+    peaks[:m] = encoded_peaks[:m]
+    over = np.maximum(20.0 * np.log10(np.maximum(peaks, 1e-9)) - ENCODED_TP_GOAL_DBTP, 0.0)
+    hits = int(np.sum(over > 0.0))
+    reach = 2 * int(math.ceil(0.0215 * SR / _limiter.BLOCK)) + 1
+    return ceiling - maximum_filter1d(np.where(over > 0.0, over + 0.5, 0.0), size=reach), hits
+
+
+def program_level_render(mix: np.ndarray, video: Path, out: Path, tmp: Path) -> dict[str, Any]:
+    """RELEASE_PEAK_LIMITER_V1: the mix on RELEASE_LUFS, only its stray peaks limited, the encoded file checked."""
+    measured = _lines.gated_loudness(_lines.k_weight(mix, SR), SR)
+    target = measured if abs(measured - RELEASE_LUFS) <= KEEP_LEVEL_WITHIN_LU else RELEASE_LUFS
+    ceiling = np.full(-(-len(mix) // _limiter.BLOCK), MIX_TP_CEILING_DBTP)
+    best: tuple[float, Path, dict[str, Any]] | None = None
+    encodes = []
+    for attempt in range(1, MAX_ENCODES + 1):
+        levelled, did = _limiter.normalise(mix, SR, target, ceiling)
+        wav, candidate = tmp / f"level{attempt}.wav", tmp / f"level{attempt}{out.suffix}"
+        write_wav_f32(wav, levelled)
+        encode_audio(wav, video, candidate)
+        wav.unlink(missing_ok=True)
+        peaks = _limiter.block_peaks(decode_audio(candidate))
+        tp = 20.0 * math.log10(max(float(peaks.max()), 1e-9))
+        encodes.append({"attempt": attempt, "mix_true_peak_dbtp": round(_limiter.true_peak_dbtp(levelled), 2),
+                        "encoded_true_peak_dbtp": round(tp, 2)})
+        if best is None or tp < best[0]:
+            if best is not None:
+                best[1].unlink(missing_ok=True)
+            best = (tp, candidate, did)
+        else:
+            candidate.unlink(missing_ok=True)
+        if tp <= ENCODED_TP_GOAL_DBTP:
+            break
+        ceiling, encodes[-1]["held_lower_blocks"] = overshoot_ceiling(ceiling, peaks)
+    shutil.move(str(best[1]), str(out))
+    return {"mode": "RELEASE_PEAK_LIMITER_V1", "mix_integrated_lufs": round(measured, 2),
+            "mix_true_peak_dbtp": round(_limiter.true_peak_dbtp(mix), 2), "gain_db": best[2]["gain_db"],
+            "gain_limited_by_true_peak": False, "already_on_target": target == measured, "target_lufs": RELEASE_LUFS,
+            "tp_ceiling_dbtp": MIX_TP_CEILING_DBTP, "limiter": best[2], "encodes": encodes}
+
+
+def final_level(mix: np.ndarray, video: Path, out: Path, tmp: Path) -> dict[str, Any]:
+    """The programme level; a failure falls back to the static gain (quieter, never a stop)."""
+    try:
+        return program_level_render(mix, video, out, tmp)
+    except Exception as exc:  # noqa: BLE001
+        mix_wav = tmp / "mix.wav"
+        write_wav_f32(mix_wav, mix)
+        return {**static_program_gain_render(mix_wav, video, out), "limiter_error": repr(exc)[:300]}
 
 
 # ----------------------------------------------------------------------------- measurement bundle
@@ -800,10 +869,8 @@ def main(argv: list[str] | None = None) -> int:
     mix = (native.astype(np.float32) + bed + pad + sfx).astype(np.float32)
 
     with tempfile.TemporaryDirectory(prefix="audio_bed_") as tmp:
-        mix_wav = Path(tmp) / "mix.wav"
-        write_wav_f32(mix_wav, mix)
         a.out.parent.mkdir(parents=True, exist_ok=True)
-        loudnorm = static_program_gain_render(mix_wav, a.input, a.out)
+        loudnorm = final_level(mix, a.input, a.out, Path(tmp))
         if a.stems_dir:
             a.stems_dir.mkdir(parents=True, exist_ok=True)
             write_wav_f32(a.stems_dir / "bed.wav", bed)
@@ -822,7 +889,7 @@ def main(argv: list[str] | None = None) -> int:
         "output": {"path": str(a.out), "sha256": after["sha256"], "video_stream_bit_exact": True},
         "params": {"seed": a.seed, "music_mode": a.music_mode, "bed_specs": BED_SPECS, "bed_xfade_s": BED_XFADE_S,
                    "pad_level_dbfs": pad_level_dbfs, "pad_lowpass_hz": PAD_LOWPASS_HZ, "pad_edge_fade_s": PAD_EDGE_FADE_S,
-                   "pad_loop_xfade_s": PAD_LOOP_XFADE_S, "duck": duck_applied, "loudnorm": {"I": RELEASE_LUFS, "TP": LOUDNORM_TP, **loudnorm}},
+                   "pad_loop_xfade_s": PAD_LOOP_XFADE_S, "duck": duck_applied, "loudnorm": {"I": RELEASE_LUFS, "TP": loudnorm.get("tp_ceiling_dbtp", LOUDNORM_TP), **loudnorm}},
         "bed_plan": bed_plan, "bed_rms_dbfs": round(lin_to_db(math.sqrt(float(np.mean(bed_mono ** 2)))), 2),
         "bed_min_frame_dbfs": round(float(frame_rms_db(bed_mono).min()), 2),
         "pad_regions": pad_regions, "pad_sources": pad_sources,
