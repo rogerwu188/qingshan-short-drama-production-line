@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2895,
+  "file_count": 2896,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -5653,7 +5653,7 @@
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "863ff3489db8aa11e13a0502c1e58f560c5556b1471cb9f00e7cde744fb5cc99"
+      "sha256": "abfdbd078dac2e4159882223703edd8cc11404f699762d3e2959bc1686516fed"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",
@@ -8353,7 +8353,7 @@
     },
     {
       "path": "tools/tests/test_director_pass.py",
-      "sha256": "1fe41823a09f0d50891999c55f51fc1323b12fb2fbf326e86992deddbd50c42a"
+      "sha256": "dc92b2fe67eac8675397bf8a861fed3a93388de55538e7a7cf1da59053725b12"
     },
     {
       "path": "tools/tests/test_distinctness_regenerated_card_not_reused.py",
@@ -8889,7 +8889,7 @@
     },
     {
       "path": "tools/tests/test_h3_director_prompt_v2.py",
-      "sha256": "e19d80d8ff594a3a762902df0b2bb62c4d8cd78827b26ab895dfa9ae37bca218"
+      "sha256": "2383b0210bcf2e5446d8fd3d21af6eefa5bce2cc0adbab5124d64d8d38b3803c"
     },
     {
       "path": "tools/tests/test_h3_director_v2_delivery.py",
@@ -8902,6 +8902,10 @@
     {
       "path": "tools/tests/test_h3_faceless_character_plate.py",
       "sha256": "6bf9dbd801d7dc775dcb60ee7dd6aad45e35d201f1787bfb8cb2c9a721e3022f"
+    },
+    {
+      "path": "tools/tests/test_h3_first_frame_stated.py",
+      "sha256": "2822e66364de464fb32b8fee6f736787fef6d19a63aedd6ad1d3cce1da587a9c"
     },
     {
       "path": "tools/tests/test_h3_fleet_queue.py",

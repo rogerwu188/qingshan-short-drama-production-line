@@ -2153,6 +2153,14 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
                 )
         elif index == 1:
             reference_lines.append(
+                # FIRST_FRAME_STATED_V1 (ROAN order E01, device 0430, 2026-12-16): "opening composition" let H3 invent
+                # its own opening in the dialogue clips (full body, another kitchen, then a push-in towards the
+                # keyframe).  The official guide states the picture as the first frame at 0.00 s; worded that way our
+                # own H3 tests opened on it 7 of 7 times (2026-12-15).  CAMERA_GRAMMAR_V1 units only.
+                f"@Image{index}: the actual first frame of the video at 0.00 seconds: the clip opens on this exact "
+                "picture, with its framing, shot size, camera axis, place, people, pose and state, and the action "
+                "goes on from it at once; named identity references override uncertain faces."
+                if director_active(unit, plan) else
                 f"@Image{index}: opening composition, location, camera axis, pose and state; "
                 "named identity references override uncertain faces; never copy a static pose."
             )

@@ -60,8 +60,10 @@ V1_SHA = {
     # negative_constraints line is the only text change, confirmed by diffing the rendered text old vs new
     # 2026-11-25 ("AI face"): stamped live-action units add the texture negative and, with two people, the character
     # count line; the roster no longer falls back to appearance_ch1 as wardrobe (no look text in H3)
-    True: "96a4e0fdd5e605e089ddbf0237d9081bee7f519d4ef22874fba6b7cbac6707e8",
-    "standard": "7a184023fbb78787046a2f06f92bae10d6da1f980b589ef14a9639d3bdbc4629",
+    # 2026-12-16 (FIRST_FRAME_STATED_V1, device 0430 E01): stamped units state @Image1 as the video's first frame; that
+    # line is the only text change, confirmed by diffing the rendered text old vs new
+    True: "32bc228a819a6af3e73eb276b6630eb7e5b050a636f6fe815cb85237d8755f1c",
+    "standard": "cd7f54903abd59710fd85e2221e1dfedb6c1a179638ccba6041c63104d4ee0e5",
     False: "838e3f8960139ef5810a783a67462bfac6cf944b0b6546c9966f6524a07d8323",
 }
 
