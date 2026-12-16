@@ -189,8 +189,19 @@ class Writing(Base):
                            (six_text(extra=" 她按住纸。"), "English"),
                            (six_text(extra=" CHAR-ASHI nods."), "English"),
                            (six_text(extra=" x" * 6000), "limit"),
+                           (six_text().replace("The shot begins from <Picture 1>.", ""), "first sentence"),
+                           (six_text().replace("is the first frame of [Shot 1]", "shows the room"), "first sentence"),
                            (six_text().replace("summary:\n", ""), "summary")):
             self.assertTrue(any(part in f for f in six.check(text, **rules)), part)
+
+    def test_the_line_is_not_repeated_in_the_acting_direction(self):
+        line = [("English", "Sit down before he lets you sit, Sam.")]
+        text = "She says, <d>[English] Sit down before he lets you sit, Sam.</d>"
+        self.assertEqual(six.spoken_in_direction("Her voice is low and slow. " + text, line), [])
+        self.assertTrue(six.spoken_in_direction(text + ' She leaves "sit" hanging.', line))
+        self.assertTrue(six.spoken_in_direction("She tells him to sit down before he leaves. " + text, line))
+        self.assertEqual(six.spoken_in_direction('A sign reads "B 4827". ' + text, line), [])
+        self.assertEqual(six._unquoted('slows, landing the stress on "money"'), "slows, landing the stress on the key word")
 
     def test_corrections_reach_the_writer_and_not_as_an_appended_block(self):
         task = {"h3_redo_revision": {"sentences": ["The door stays shut."]}, "h3_burn_retry": 1,
@@ -207,15 +218,15 @@ class Writing(Base):
                                 "PREVIOUS_REAL_TAIL_STATE_AUTHORITY", "SCENE_LOCATION_REFERENCE"],
             "provider_scope_projection": {"reference_identity_bindings": [
                 {"reference_index": 2, "entity_id": "CHAR-A"}, {"reference_index": 3, "entity_id": "CHAR-A"}]}})
-        self.assertEqual([r["source_index"] for r in refs], [1, 2])  # one shot: the start frame shows the place
+        self.assertEqual([r["source_index"] for r in refs], [1, 2, 6])
 
-    def test_the_place_picture_goes_only_with_a_cut_that_needs_it(self):
+    def test_one_picture_of_the_place_goes_along_the_side_the_cut_turns_to(self):
         def unit(angles, faces):
             return {"reference_images": ["/k.png", "/a.png", "/L_LOCATION_STILL.png", "/L_ANGLE_SIDE.png"],
                     "reference_roles": ["X", "CHARACTER_IDENTITY_REFERENCE", "SCENE_LOCATION_REFERENCE", "SCENE_ANGLE_PLATE"],
                     "scene_chunk": {"angles": angles}, "ordered_prompt_specs": [
                         {"cast": [{"character_id": f, "face_visibility": "FRONT_FACE_VISIBLE"}]} for f in faces]}
-        for angles, faces, sent in ((["MASTER"], "A", [1, 2]), (["MASTER", "MASTER"], "AA", [1, 2]),
+        for angles, faces, sent in ((["MASTER"], "A", [1, 2, 3]), (["MASTER", "MASTER"], "AA", [1, 2, 3]),
                                     (["MASTER", "SIDE"], "AA", [1, 2, 4]), (["MASTER", "MASTER"], "AB", [1, 2, 3])):
             self.assertEqual([r["source_index"] for r in six.references(unit(angles, faces))], sent)
 

@@ -5685,7 +5685,7 @@
     },
     {
       "path": "tools/h3_six_section.py",
-      "sha256": "91a31c107c1f1c4de06cf41160f386f6a6f6c38d9a39b641efddfa2c5389de1b"
+      "sha256": "503ce19b68e91f762c2c9b3637e2cf9151f4d7b5236679d6d35fb52c8fe02e76"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -9021,7 +9021,7 @@
     },
     {
       "path": "tools/tests/test_h3_six_section.py",
-      "sha256": "816a3228951999b008fcd2c31e463ace6d8fec87bab55663aff8f107b0cc9039"
+      "sha256": "e0b133f6db3ed3069c452c252d8935e15075e0d630663a6f67010a2d680c7ad7"
     },
     {
       "path": "tools/tests/test_h3_tail_reference_scope.py",
