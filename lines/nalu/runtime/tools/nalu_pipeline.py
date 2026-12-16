@@ -2120,6 +2120,9 @@ def script_length_check(ctx: Ctx) -> dict[str, Any]:
         # RUNTIME_BAND_V1 (owner 2026-12-15): outside target +/-10 % in either direction, with the concrete plan
         if estimate["warning"].startswith("RUNTIME_ESTIMATE_LONG"):
             out["advisory"] = f"{estimate['warning']}: {_spc.runtime_long_fix(estimate)}"
+        elif estimate["warning"] and s1_script_faithful():
+            out["advisory"] = (f"{estimate['warning']}: 客户剧本不加台词。把剧本自己写的动作拍得更全：一件事分成几步，"
+                               "每步一镜、往前走一步；补走位、手上的事和听的人的反应")
         elif estimate["warning"]:
             plan = _spc.runtime_band_plan(estimate)
             out["advisory"] = f"{estimate['warning']}: {_spc.runtime_short_fix(brief)}" + (f". {plan}" if plan else "")
@@ -2357,6 +2360,43 @@ def s1_craft_feedback(p: Any, layer_shas: dict[str, Any], compile_row: dict[str,
     fixes = (compile_row or {}).get("craft_feedback_fix") or {}
     return [f"{code} (fix: {fixes.get(code.split(':')[1], '')})" if fixes.get(code.split(":")[1]) else code
             for code in codes]
+
+
+def s1_staging_feedback(ctx: Any, p: Any, layer_shas: dict[str, Any], static_report: dict[str, Any],
+                        *, in_flight: bool = False) -> tuple[dict[str, Any], list[str]]:
+    """How the planned pictures play, and whether a customer's lines are still word for word (staging_review.py), sent to the
+    writer ONCE each while the plan is free to change; afterwards they are only recorded.  Every craft profile and every
+    episode number (Everyday finds E01 2026-12-16: the static-design findings of an episode 01 were only written to a
+    log).  Never a gate, never raises."""
+    try:
+        import staging_review as _staging  # noqa: PLC0415 -- same directory
+        contract = read_json(p.contract, {}) or {}
+        row: dict[str, Any] = {"staging": _staging.staging(contract, static_report)}
+        owed: list[str] = []
+        if row["staging"]["findings"]:
+            owed.append(f"{_staging.STAGING}:{len(row['staging']['findings'])}")
+        if s1_script_faithful():
+            import script_pacing_check as _pace  # noqa: PLC0415 -- same directory
+            source = "\n".join(_pace.source_texts_for(contract, RUNTIME, craft_profile="BILI_V1"))
+            row["customer_lines"] = _staging.customer_lines(contract, source)
+            if row["customer_lines"]["differences"]:
+                owed.append(f"{_staging.LINES}:{len(row['customer_lines']['differences'])}")
+        if in_flight or not owed:
+            return row, []
+        sha = hashlib.sha256(json.dumps(layer_shas or {}, sort_keys=True).encode("utf-8")).hexdigest()
+        state = read_json(Path(getattr(p, "logs")) / S1_INTEGRITY_LEDGER, {}) or {}
+        earlier = [str(c) for r in state.get("rounds") or [] if isinstance(r, dict) and r.get("layers_sha256") != sha
+                   for c in r.get("codes") or []]
+        send = [c for c in owed if not any(e.startswith(c.rsplit(":", 1)[0]) for e in earlier)]
+        row["sent_to_writer"] = send
+        if _staging.LINES + ":" in "".join(owed) and not any(c.startswith(_staging.LINES) for c in send):
+            s1_integrity_fleet_note(ctx, "CUSTOMER_LINES_DIFFER（改稿后仍与客户剧本不一致）:"
+                                    + "；".join(row["customer_lines"]["differences"][:6]))
+        told = {_staging.STAGING: row["staging"]["findings"],
+                _staging.LINES: (row.get("customer_lines") or {}).get("differences") or []}
+        return row, [f"{c} (fix: {'；'.join(told[c.rsplit(':', 1)[0]])[:900]})" for c in send]
+    except Exception as exc:  # noqa: BLE001 -- advice must never break S1
+        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:200]}"}, []
 
 
 #: distinct failing scripts the minor-safety finding is sent back for (then recorded only: no new BLOCK gate)
@@ -2751,6 +2791,29 @@ def s1_director_pass(ctx: Any, p: Any) -> tuple[dict[str, Any] | None, list[str]
         return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:200]}"}, []
 
 
+def s1_customer_timing(ctx: Any, p: Any) -> dict[str, Any] | None:
+    """A customer's script under the directed profile: its actions get the time the ordered length leaves them
+    (staging_review.fit_timing), written into the contract before S1 hashes it.  None when it does not apply.  Never raises."""
+    if ctx_craft_profile(ctx) != "BILI_V1" or not s1_script_faithful() or s1_pacing_in_flight(p):
+        return None
+    try:
+        import staging_review as _staging  # noqa: PLC0415 -- same directory
+        from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+        contract = read_json(p.contract, None)
+        if not isinstance(contract, dict) or s1_unit_model(ctx, contract) != "SCENE_CHUNK":
+            return {"status": "NOT_APPLICABLE"}
+        brief = read_json(RUNTIME / "briefs" / f"{ctx.episode}_PRODUCTION_BRIEF.json", {}) or {}
+        language = str(contract.get("dialogue_language") or "zh")
+        before = json.dumps(contract, ensure_ascii=False, sort_keys=True)
+        row = _staging.fit_timing(contract, float(brief.get("target_seconds") or SCRIPT_DEFAULT_TARGET_SECONDS),
+                                  lambda shot: _hc.natural_shot_seconds(shot, language))
+        if json.dumps(contract, ensure_ascii=False, sort_keys=True) != before:
+            write_json(p.contract, contract)
+        return {"status": PASS, **row}
+    except Exception as exc:  # noqa: BLE001 -- the engine's own shot lengths stand
+        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:200]}"}
+
+
 def s1_script_faithful() -> bool:
     """A ROAN customer script on this runtime (series/ROAN_JOB.json): the source checks stay gates.  Never raises."""
     try:
@@ -2758,6 +2821,19 @@ def s1_script_faithful() -> bool:
         return _ap.fidelity_mode(RUNTIME) == _ap.SCRIPT_FAITHFUL
     except Exception:  # noqa: BLE001
         return False
+
+
+#: pacing findings whose only cure is another plot or other lines (script_pacing_check / bili_adaptation_check)
+CUSTOMER_STORY_CODES = frozenset({"TOO_FEW_TURNS", "TURN_GAP_TOO_LONG", "ADAPTATION_TOO_DENSE", "ADAPTATION_TOO_THIN",
+                                  "REPORT_LINES_OVER", "SLOGAN_LINE", "DIALOGUE_ONLY_TOO_HIGH", "DIALOGUE_TIME_RATIO_LOW",
+                                  "CONVERSATION_SPLIT_ACROSS_LOCATIONS", "SCENE_SPLIT_SAME_LOCATION"})
+
+
+def s1_customer_opening_only(report: dict[str, Any]) -> bool:
+    """A customer's script whose only structure finding is how it opens (``HOOK_*``: no shock or question in the first five
+    seconds).  The opening is the customer's: recorded in the gate's report, not sent back."""
+    codes = [str(c) for c in report.get("failures") or []]
+    return bool(codes) and all(c.startswith("HOOK_") for c in codes) and s1_script_faithful()
 
 
 def s1_script_pacing(ctx: Ctx, p: Any, *, others_ok: bool) -> tuple[dict[str, Any], list[str]]:
@@ -2788,6 +2864,14 @@ def s1_script_pacing(ctx: Ctx, p: Any, *, others_ok: bool) -> tuple[dict[str, An
             import craft_ledger as _ledger  # noqa: PLC0415 -- same directory
             report = _ledger.s1_report(report, contract, episode=ctx.episode, runtime_root=RUNTIME,
                                        scripts_dir=p.contract.parent, language=ctx_language(ctx))
+        if s1_script_faithful():
+            # a customer's script: its plot and its words are not ours to change, so these are recorded, not sent back
+            story = [f for f in report.get("failures") or [] if str(f).split(":", 1)[0] in CUSTOMER_STORY_CODES]
+            if story:
+                report["customer_story_recorded"] = story
+                report["failures"] = [f for f in report["failures"] if f not in story]
+                if not report["failures"] and report.get("status") == "FAIL" and not report.get("integrity_failures"):
+                    report["status"] = PASS
         report_path = p.logs / f"{ctx.run_id}_script_pacing.json"
         write_json(report_path, report)
         integrity = _pace.integrity_blocker_codes(report)
@@ -2841,6 +2925,7 @@ def stage_s1(ctx: Ctx) -> StageResult:
         return res
     scene_order_repair = s1_repair_scene_order(ctx, p)
     director_pass, director_blockers = s1_director_pass(ctx, p)  # BILI_V1 only (WP3); LEGACY: (None, [])
+    customer_timing = s1_customer_timing(ctx, p)
     layer_shas = {name: sha256_file(path) for name, path in p.layers().items()}
 
     length = script_length_check(ctx)
@@ -2953,6 +3038,9 @@ def stage_s1(ctx: Ctx) -> StageResult:
          "--out", str(p.logs / f"{ctx.run_id}_static_design_gate.json")],
         name="s1_static_design_gate")
     static_ok = static_gate["exit_code"] == 0
+    staging_review, staging_feedback = s1_staging_feedback(
+        ctx, p, layer_shas, read_json(p.logs / f"{ctx.run_id}_static_design_gate.json", {}) or {}, in_flight=in_flight)
+    integrity_blockers += staging_feedback
     gate10_ok = gate10["exit_code"] == 0
     entity_ok = entity_verdict.get("status") == PASS
 
@@ -2973,7 +3061,8 @@ def stage_s1(ctx: Ctx) -> StageResult:
         [VENV, ENGINE / "tools/continuity_state_contract_gate.py", "--contract", p.contract,
          "--out", p.logs / f"{ctx.run_id}_continuity_state_contract_gate.json"],
         name="s1_continuity_state_contract_gate")
-    structure_ok = structure_gate["exit_code"] == 0
+    structure_ok = structure_gate["exit_code"] == 0 or s1_customer_opening_only(
+        read_json(p.logs / f"{ctx.run_id}_script_structure_contract_gate.json", {}) or {})
     continuity_ok = continuity_gate["exit_code"] == 0
     scope_check = project_scope_check(ctx, require_preproduction_map=False)
     scope_ok = scope_check["status"] == PASS
@@ -3010,6 +3099,8 @@ def stage_s1(ctx: Ctx) -> StageResult:
         # "episode N = chapter N"), active from E01, <= 2 short listed source lines per scene allowed
         source_path = s1_dialogue_register_source(ctx, p)
         register_argv = ["--craft-profile", "BILI_V1"]
+    if s1_script_faithful():
+        source_path = None  # the customer's own lines are meant to be spoken as written (staging_review.customer_lines)
     if source_path is not None:
         register_step = ctx.run(
             [VENV, ENGINE / "tools/dialogue_register_gate.py", "--contract", str(p.contract),
@@ -3085,6 +3176,9 @@ def stage_s1(ctx: Ctx) -> StageResult:
     if director_pass is not None:
         res.details["director_pass"] = director_pass
     res.details["script_length"] = length
+    res.details["staging_review"] = staging_review
+    if customer_timing is not None:
+        res.details["customer_timing"] = customer_timing
     res.details["direction_policy_gate"] = direction_policy
     res.details["cast_age_floor"] = cast_age_floor
     res.details["minor_safety"] = minor_safety

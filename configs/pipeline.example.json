@@ -4,7 +4,9 @@
   "project": {
     "title": "My Short Drama",
     "language": "zh-CN",
-    "aspect_ratio": "9:16"
+    "aspect_ratio": "9:16",
+    "craft_profile": "BILI_V1",
+    "writer_format": "SCREENPLAY_V1"
   },
   "generation": {
     "provider": "giggle",

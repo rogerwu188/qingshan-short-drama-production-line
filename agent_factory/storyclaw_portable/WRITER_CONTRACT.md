@@ -281,6 +281,12 @@ an episode already past a paid stage that relies on the default is grandfathered
 
 ## BILI_V1: prose screenplay instead of the contract JSON (writer_format SCREENPLAY_V1, owner 2026-11-23)
 
+A ROAN customer script under this profile (`series/ROAN_JOB.json`, no `drama_plan`; 2026-12-16): the brief is `BRIEF.md` with its `ADAPT` part
+replaced by `CUSTOMER_SCRIPT.md` and its `OWN` parts left out; the dialogue register gate does not run; plot and line-count pacing findings are
+recorded only (`CUSTOMER_STORY_CODES`). S1 compares the spoken lines with the script and reviews how the plan will look (`staging_review.py`); each
+finding goes back to the writer once (`SCRIPT_CRAFT_REVISE:CUSTOMER_LINES` / `:STAGING_STILL`), then it is only recorded. Silent shots and actions in
+front of a line get the time the ordered length leaves them, never more than the work described (`fit_timing`).
+
 > Who writes these files reads `docs/knowledge/screenwriter_brief/BRIEF.md` (the same text the Opus writer is sent); this section is the engineering record behind it and is not sent.
 
 Only for a series with `craft_profile: BILI_V1` and `writer_format: SCREENPLAY_V1` (`docs/knowledge/CRAFT_PROFILE.md`).

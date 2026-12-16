@@ -343,6 +343,32 @@ def write_runtime(runtime_root: Path | str, profile: str, writer_format_value: s
             "settings": settings(None, None, cfg)}
 
 
+#: what an episode leaves in a runtime from its first minute on
+_SERIES_MARKS = ("series/CURRENT_EPISODE", "series/ROAN_JOB.json", "briefs/*", "claude_code/E*",
+                 "runtime/pipeline_state/E*.json", "preproduction/E*")
+
+
+def series_started(runtime_root: Path | str) -> bool:
+    return any(any(Path(runtime_root).glob(mark)) for mark in _SERIES_MARKS)
+
+
+def ensure_new(runtime_root: Path | str) -> dict[str, Any]:
+    """setup_host.sh, on every engine update: a runtime set up before 2026-12-16 whose config names no profile would
+    start its first series on LEGACY.  One that has not begun any series gets the directed profile; a declared profile and
+    a series that has begun are left as they are."""
+    path = Path(runtime_root) / "qingshan.json"
+    try:
+        config = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"status": "NO_CONFIG"}
+    declared = from_config(config)
+    if declared is not None:
+        return {"status": "DECLARED", "craft_profile": declared}
+    if series_started(runtime_root):
+        return {"status": "SERIES_STARTED", "craft_profile": LEGACY}
+    return write_runtime(runtime_root, BILI_V1, SCREENPLAY_V1)
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse  # noqa: PLC0415
     ap = argparse.ArgumentParser(description="Per-series craft profile (runtime qingshan.json project.*).")
@@ -350,6 +376,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sh = sub.add_parser("show", help="print the resolved settings")
     sh.add_argument("--episode", default="")
+    sub.add_parser("ensure-new", help="directed profile for a runtime that names none and has not begun a series")
     st = sub.add_parser("set", help="write project.craft_profile (+ writer_format / bgm_mood_cues)")
     st.add_argument("--profile", required=True, help="LEGACY | BILI_V1")
     st.add_argument("--writer-format", default=None, help="CONTRACT_JSON | SCREENPLAY_V1")
@@ -364,6 +391,13 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "show":
         print(json.dumps({"status": "OK", "runtime": str(root),
                           "settings": settings_runtime(a.episode or None, runtime_root=root)}, ensure_ascii=False))
+        return 0
+    if a.cmd == "ensure-new":
+        try:
+            print("CRAFT_PROFILE: " + json.dumps(ensure_new(root), ensure_ascii=False))
+        except (ValueError, OSError) as exc:
+            print(json.dumps({"status": "ERROR", "reason": str(exc)[:300]}, ensure_ascii=False))
+            return 2
         return 0
     cues = None
     if a.bgm_mood_cues is not None:

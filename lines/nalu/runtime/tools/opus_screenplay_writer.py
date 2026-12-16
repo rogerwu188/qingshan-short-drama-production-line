@@ -182,10 +182,12 @@ def _clock(seconds: float) -> str:
     return f"{int(seconds) // 60} 分 {int(seconds) % 60} 秒" if seconds >= 60 else f"{seconds:g} 秒"
 
 
-def length_clause(target: Any) -> str:
+def length_clause(target: Any, *, faithful: bool = False) -> str:
     """The dispatch's length line; the episode's size itself is the last section of the brief (density_paragraph)."""
     dens = density_targets(target)
     t = dens["target_seconds"]
+    if faithful:  # the customer's scenes and lines: nothing to count towards
+        return f"- target_seconds: {t:g}（成片约 {_clock(t)}）；场次和台词照客户剧本。"
     return (f"- target_seconds: {t:g}（成片约 {_clock(t)}）；一集 {dens['scenes_min']}–{dens['scenes_max']} 场；"
             "句数和镜数上限见说明的「本集的尺寸」。")
 
@@ -214,6 +216,17 @@ def density_paragraph(target: Any, language: str = "zh") -> str:
         out.append("- **快节奏**：第 5–8 秒内第一次出手；每 15–20 秒局面动一下（小的进退也算），大的爽点仍是每 20–30 秒一个；"
                    "能在一个地点演完就不换场。")
     return "\n".join(out)
+
+
+def customer_size_paragraph(target: Any) -> str:
+    """The last section of the brief for a customer's script: its lines are given, so the size is seconds and shots only."""
+    d = density_targets(target)
+    t = d["target_seconds"]
+    return "\n".join([
+        "## 本集的尺寸", "",
+        f"- 成片 {t:g} 秒，连片尾卡在内，不超过；{t * 0.9:g} 秒以上都行。",
+        f"- 总镜数 ≤{d['shots_max']} 镜：每句台词一镜（约 3–4 秒），每个无声镜一镜（约 3 秒）。台词是剧本给的，句数不由你定；剩下的时间照第一节用在动作和反应上。",
+        "- 写完把每镜的秒数加一遍。不够就把剧本里的动作拍得更全，不拖长哪一镜；超了就把动作并进旁边的台词里。"])
 
 
 def _now() -> str:
@@ -355,11 +368,15 @@ BRIEF_DIR = ("docs", "knowledge", "screenwriter_brief")
 #: here, so another episode written within the cache's hour re-reads the shared part
 BRIEF_SPLIT = "\n\n# 本集\n\n"
 _ADAPT = re.compile(r"<!-- ADAPT:BEGIN -->\n(.*?)\n<!-- ADAPT:END -->", re.S)
+#: text that only holds when the writer makes up the story and the lines (rewrite the novel's wording, an exchange more when
+#: the episode is short, at most three silent shots); a customer's script (``faithful``) is not sent it
+_OWN = re.compile(r"<!-- OWN:BEGIN -->\n?.*?<!-- OWN:END -->\n?", re.S)
 
 
-def brief_part(engine: Path, name: str) -> str:
+def brief_part(engine: Path, name: str, *, faithful: bool = False) -> str:
     """One file of the screenwriter brief as it is sent: its notes to maintainers (HTML comments) removed."""
-    return re.sub(r"<!--.*?-->\n?", "", _read(Path(engine).joinpath(*BRIEF_DIR, name)), flags=re.S).strip()
+    raw = _read(Path(engine).joinpath(*BRIEF_DIR, name))
+    return re.sub(r"<!--.*?-->\n?", "", _OWN.sub("", raw) if faithful else raw, flags=re.S).strip()
 
 
 def episode_aspect(ep: str) -> str:
@@ -384,7 +401,7 @@ def system_prompt(engine: Path, aspect: str = "9:16", *, faithful: bool = False,
     if not raw.strip():
         raise FileNotFoundError("SCREENWRITER_BRIEF_MISSING:" + "/".join((*BRIEF_DIR, "BRIEF.md")))
     if faithful:
-        raw = _ADAPT.sub(lambda _m: brief_part(engine, "CUSTOMER_SCRIPT.md"), raw)
+        raw = _OWN.sub("", _ADAPT.sub(lambda _m: brief_part(engine, "CUSTOMER_SCRIPT.md"), raw))
     core = re.sub(r"<!--.*?-->\n?", "", raw, flags=re.S).strip()
     core = core.replace("{moods}", "、".join(f"`{m}`" for m in mood_ids(engine)) or "`tension`")
     if aspect == "16:9":
@@ -392,10 +409,10 @@ def system_prompt(engine: Path, aspect: str = "9:16", *, faithful: bool = False,
     else:
         core = core.replace("一部真人短剧", "一部竖屏真人短剧", 1)
     lang = str(language or "").strip().lower()[:2]
-    tail = [brief_part(engine, "LANG_EN.md") if lang in ("en", "es") else "",
+    tail = [brief_part(engine, "LANG_EN.md", faithful=faithful) if lang in ("en", "es") else "",
             brief_part(engine, "LANG_JA_KO.md") if lang in ("ja", "ko") else "",
             brief_part(engine, "LANDSCAPE.md") if aspect == "16:9" else "",
-            density_paragraph(target, lang)]
+            customer_size_paragraph(target) if faithful else density_paragraph(target, lang)]
     return core + BRIEF_SPLIT + "\n\n".join(p for p in tail if p) + "\n"
 
 
@@ -409,6 +426,39 @@ def source_folder(runtime: Path, chapters: list[int]) -> tuple[Path | None, dict
         if any((folder / f"ch{c:04d}.md").is_file() for c in chapters):
             return folder, {**meta, "_work_dir": str(index.parent)}
     return None, {}
+
+
+def customer_chapters(runtime: Path, ep: str) -> list[int]:
+    """The source file that holds this episode of a customer's script: chapter N when the intake split the script at its
+    own episode headings, else the first one (the whole script in one file)."""
+    n = int(re.sub(r"\D", "", str(ep)) or 1)
+    return [n] if source_folder(runtime, [n])[0] is not None else [1]
+
+
+#: a customer's script up to this size is sent whole (its cast notes, outline and adaptation notes sit outside the episodes)
+CUSTOMER_SCRIPT_CHARS = 30000
+CUSTOMER_FRONT_CHARS = 3000
+
+
+def customer_script_text(files: list[tuple[int, Path]]) -> str:
+    """What the writer reads of a customer's script: the whole delivered file when it fits, else its opening notes and
+    this episode's own part."""
+    part = "\n\n".join(_read(f) for _, f in files)
+    whole = _read(files[0][1].parent.parent / "delivered" / "script.txt") if files else ""
+    if not whole.strip():
+        return part
+    if len(whole) <= CUSTOMER_SCRIPT_CHARS:
+        return whole
+    return part if len(part) >= len(whole) * 0.9 else whole[:CUSTOMER_FRONT_CHARS].rstrip() + "\n…\n\n" + part
+
+
+def _faithful(runtime: Path) -> bool:
+    """This runtime films a customer's script (adaptation_planner.fidelity_mode).  Never raises."""
+    ap = _planner()
+    try:
+        return bool(ap is not None and ap.fidelity_mode(runtime) == ap.SCRIPT_FAITHFUL)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _planner() -> Any:
@@ -608,10 +658,11 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
         ledger = ""
     # the collective library's rules; its sample shots (framing / lighting of other shows) are for whoever films
     guidance = _read(runtime / "claude_code" / ep / "knowledge_guidance.section.md").split("\n参考写法", 1)[0]
+    faithful = _faithful(runtime)
     ap = _planner()
     plan_section = ap.writer_section(runtime, ep, compact=True) if ap is not None else ""
     out: list[str] = [f"# 派单：{work or '本剧'} {ep}" + (f"（上一集 {prev}）" if prev else "（首集）"), ""]
-    out += [length_clause(target),
+    out += [length_clause(target, faithful=faithful),
             f"- dialogue_language: {lang}。"]
     note = DIALOGUE_LANGUAGE_WRITER_NOTES.get(str(lang).strip().lower()[:2])
     if note:  # only languages with a note (zh / en / ja / ko dispatches unchanged)
@@ -620,6 +671,13 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
         out.append("- 原著：" + (f"《{work}》" if work else "") + (f" 作者 {author}" if author else "")
                    + "；大纲指定的章节原文附在最后，实际用到哪几章写进 OUTLINE 的 `source_chapters`。")
         out.append("- 原著文件路径（只是抄进 CAST_PROPS `source` 块的字符串，原文已附在下面）："
+                   + "；".join(f"第 {c} 章 {f}" for c, f in files))
+    elif files and faithful:
+        n = int(re.sub(r"\D", "", ep) or 1)
+        out.append(f"- 客户剧本：" + (f"《{work}》" if work else "") + f"，原文附在最后。本集只拍剧本里的第 {n} 集"
+                   "（没有分集标题就按派单说的那一份）；别的集、大纲和说明只用来了解前后，不拍。"
+                   f"OUTLINE 的 `source_chapters` 写 [{files[0][0]}]。")
+        out.append("- 剧本文件路径（只是抄进 CAST_PROPS `source` 块的字符串）："
                    + "；".join(f"第 {c} 章 {f}" for c, f in files))
     elif files:
         # a statement, not a question to answer (0899 E26: "需要几章取几章" + "[本集用到的章节号]" -> a bare "[26]")
@@ -669,8 +727,11 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
     if guidance:
         out += ["## 本集导演经验（集体知识库）", _cap(sanitise_for_writer(guidance), 2000), ""]
     per_chapter = 30000 if len(files) <= 2 else max(8000, 60000 // len(files))  # a plan entry may span chapters
-    for c, f in files:
-        out += [f"## 原著第 {c} 章", _cap(_read(f), per_chapter), ""]
+    if faithful and files:
+        out += ["## 客户剧本", _cap(customer_script_text(files), 3 * 30000), ""]
+    else:
+        for c, f in files:
+            out += [f"## 原著第 {c} 章", _cap(_read(f), per_chapter), ""]
     names = [n.format(ep=ep) for n in FILES]
     out += ["---", "# 交付要求",
             # 0899 E26 (2026-12-03): twice a long think and then only "[26]" as the answer -- say plainly that the
@@ -1169,9 +1230,10 @@ def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None 
     if writer_model(runtime, ep) != MODEL:
         return fallback(runtime, ep, state, "write", "WRITER_MODEL_CODEX")
     dispatch = _read(runtime / "briefs" / f"{ep}_DISPATCH.md") or _read(runtime / "claude_code" / ep / "start_brief.md")
-    chapters = chapters or default_chapters(runtime, dispatch, ep)
     ap = _planner()
-    faithful = bool(ap is not None and ap.fidelity_mode(runtime) == ap.SCRIPT_FAITHFUL)
+    faithful = _faithful(runtime)
+    # a customer's script is not a book read onwards from the last chapter: episode N is the script's episode N
+    chapters = customer_chapters(runtime, ep) if faithful else (chapters or default_chapters(runtime, dispatch, ep))
     system = system_prompt(engine, aspect="16:9" if episode_aspect(ep) == "16:9" else "9:16", faithful=faithful,
                            target=episode_target_seconds(runtime, ep), language=episode_language(runtime, ep))
     user, info = user_prompt(engine, runtime, ep, chapters)
@@ -1521,6 +1583,13 @@ def s1_feedback(engine: Path, runtime: Path, ep: str) -> str:
     reg = det.get("dialogue_register_gate") or {}
     if isinstance(reg, dict) and reg.get("status") not in (None, "PASS"):
         L.append("台词门：" + json.dumps(reg, ensure_ascii=False)[:600])
+    staging = det.get("staging_review") or {}
+    if isinstance(staging, dict) and staging.get("sent_to_writer"):  # the blocker rows above are cut at 300 characters
+        L += ["拍出来会是什么样（只改站位、手上的事、走动和反应，不加台词）："]
+        L += [f"- {x}" for x in (staging.get("staging") or {}).get("findings") or []]
+        diffs = (staging.get("customer_lines") or {}).get("differences") or []
+        if diffs:
+            L += ["和客户剧本对不上的台词（照剧本改回来）："] + [f"- {x}" for x in diffs[:20]]
     recon = length_reconcile(engine, ep, rep, length if isinstance(length, dict) else {}, blockers,
                              _brief_target(runtime, ep))
     if recon:
@@ -1630,7 +1699,9 @@ def revision_scope_rules(ep: str) -> list[str]:
     fails (an entry state naming a character not in the shot; a script word that trips the antagonist check), which
     cost round 2 (33.88 cr).  Every revision request now says: change only what is listed, keep the rest verbatim,
     and keep the hard constraints the S1 contract gates check, inside the changed scenes too."""
-    return ["改稿边界（每多一轮改稿都要多付一次费用）：",
+    customer = ["- **客户剧本：台词一字不改、不加不减、顺序不动，客户写的动作都要在。** 上面的要求凡是要你加台词、加交锋、加剧情的，"
+                "一律改用动作、走位、反应和手上的事来做，做不到就不动。"] if _faithful(roots()[1]) else []
+    return ["改稿边界（每多一轮改稿都要多付一次费用）：", *customer,
             "- 只改上面列出的问题；没点到的场、台词、动作行和标记逐字保留，不要顺手重写整场。",
             "- 改动的地方也必须守住这几条硬约束（违反任何一条 S1 会再退回一轮）：",
             f"  · 剧本里出场、说话、被动作指向的人物都要在 {ep}_CAST_PROPS.yaml 的 cast 里登记（ID 沿用 SERIES_CARD）；"

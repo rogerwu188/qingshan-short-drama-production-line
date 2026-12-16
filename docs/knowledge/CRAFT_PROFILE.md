@@ -2,6 +2,8 @@
 
 Owner decision 2026-11-23 (Bilibili benchmark ep2 + ep3, CHANGE_SPEC WP0). Every behaviour change of the script and craft redesign (WP1–WP7) sits behind one per-series profile. The default is `LEGACY`, so merging a WP changes no running series. The owner turns `BILI_V1` on per series.
 
+Since 2026-12-16 a **new** runtime starts as `BILI_V1` + `SCREENPLAY_V1`: `configs/pipeline.example.json`, which every setup path copies (`setup_host.sh`, `roan_job.py`, the manual copy in SKILL.md / DEPLOY_NEW_MACHINE.md, `qingshan_engine/cli.py`), declares it. A customer's order (Everyday finds) had been set up without it, fell back to `LEGACY` and was filmed as people taking turns at the lens. `LEGACY` remains what a `qingshan.json` without the key means, so running series keep their behaviour; on every engine update `setup_host.sh` gives a waiting runtime that names no profile and has begun no series the directed one (`craft_profile.py ensure-new`); switch one only between episodes (`craft_profile.py set`).
+
 Code: `lines/nalu/runtime/tools/craft_profile.py`. A re-export for engine `tools.*` modules lives at `tools/craft_profile.py`. Tests: `tools/tests/test_craft_profile.py`.
 
 ## Keys
