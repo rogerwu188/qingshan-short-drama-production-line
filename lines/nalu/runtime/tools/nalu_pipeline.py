@@ -18020,6 +18020,33 @@ def s7_measured_edit_yield_to_performance_cut(ctx: Ctx, res: StageResult, constr
     return dropped
 
 
+def s7_keyframe_face_widths(keyframes: Path | None, grouping: dict[str, Any], contract: dict[str, Any],
+                            app: Any) -> dict[str, float]:
+    """REFRAME_TO_KEYFRAME_V1: unit -> width of the face in its own generated keyframe, for LINE_UNIT units of one
+    shot that shows one person (a crop could cut a second person out).  Never raises: a unit that fails is left out."""
+    import cv2  # noqa: PLC0415
+    import push_in_compensation as _pic  # noqa: PLC0415
+    import scene_location_lock as _sll  # noqa: PLC0415
+    shots = {str(s.get("shot_id")): s for s in contract.get("shots") or [] if isinstance(s, dict)}
+    out: dict[str, float] = {}
+    for unit in (grouping.get("units") or []) if keyframes else []:
+        try:
+            ids = [str(s) for s in unit.get("editorial_shot_ids") or []]
+            if unit.get("h3_unit_model") == "SCENE_CHUNK" or len(ids) != 1:
+                continue
+            cast = [c for c in ((shots.get(ids[0]) or {}).get("prompt_spec") or {}).get("cast") or []
+                    if str(c.get("face_visibility") or "") != "OFFSCREEN_VOICE_ONLY"]
+            frame = keyframes / f"{ids[0]}-keyframe-v1.png"
+            if len(cast) != 1 or not frame.is_file() or _sll.is_derived_tail(frame):
+                continue
+            face = _pic.largest_face(app, cv2.imread(str(frame)))
+            if face:
+                out[str(unit.get("unit_id"))] = float(face["width"])
+        except Exception:  # noqa: BLE001 -- a polish step
+            continue
+    return out
+
+
 def s7_push_in_compensation(ctx: Ctx, res: StageResult, contract: dict[str, Any]) -> Path | None:
     """CAMERA_GRAMMAR_V1 only (line owner 2026-10-26, lab Holmes E06): remove the push-in H3 still adds to
     locked-camera units (tools/push_in_compensation.py).  Each locked unit's largest face is measured on 9 frames
@@ -18064,7 +18091,9 @@ def s7_push_in_compensation(ctx: Ctx, res: StageResult, contract: dict[str, Any]
             ctx.episode, grouping_plan, clips, windows, p.assembly / "push_in_compensation",
             measure_fn=(lambda clip, times: _pic.measure(clip, times, app, ffmpeg)) if faces else
             (lambda clip, times: []),
-            render_fn=lambda clip, out, plan: _pic.render(clip, out, plan, ffmpeg=ffmpeg, ffprobe=ffprobe))
+            render_fn=lambda clip, out, plan: _pic.render(clip, out, plan, ffmpeg=ffmpeg, ffprobe=ffprobe),
+            key_widths=s7_keyframe_face_widths(getattr(p, "keyframes", None), grouping_plan, contract, app)
+            if app is not None else None)
         write_json(report_path, report)
     except Exception as exc:  # noqa: BLE001 -- a polish step, never a blocker
         write_json(report_path, {"schema": _pic.SCHEMA, "episode": ctx.episode,

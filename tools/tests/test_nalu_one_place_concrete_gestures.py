@@ -196,33 +196,6 @@ class SceneLocationTest(unittest.TestCase):
             self.assertEqual(bnp.append_h3_scene_location_references(
                 old, plan, {k: v for k, v in ed.items() if k != "scene_location_lock"}, episode="E08"), [])
 
-    def test_a_keyframe_drawn_on_the_plate_needs_no_second_picture_of_it(self):
-        # ROOM_IN_KEYFRAME_V1 (0430 E01): the wide empty room won over the close-up keyframe in 4 of 6 clips
-        ed = self._editorial()
-        with tempfile.TemporaryDirectory() as tmp:
-            kf = Path(tmp) / "keyframes"
-            kf.mkdir()
-            opening = kf / "E08-S02-04-keyframe-v1.png"
-            opening.write_bytes(b"png")
-            plate = Path(tmp) / "LOC_PLATE.png"
-            plate.write_bytes(b"plate")
-            manifest = Path(tmp) / "E08_KEYFRAME_IMAGE_MANIFEST_V1.json"
-            plan = {"units": [{"unit_id": "U", "editorial_shot_ids": ["E08-S02-04"]}]}
-
-            def attached(scene_path) -> int:
-                manifest.write_text(json.dumps({"tasks": [{"shot_id": "E08-S02-04", "reference_bindings": [
-                    {"role": "character", "path": "face.png"}, {"role": "scene", "path": str(scene_path)}]}]}))
-                anchor = {"units": [{"unit_id": "U", "reference_image_paths": [str(opening)]}]}
-                with mock.patch.object(bnp, "_locked_scene_plate", return_value=plate):
-                    rows = bnp.append_h3_scene_location_references(anchor, plan, ed, episode="E08")
-                self.assertEqual("scene_location_reference_omitted" in anchor["units"][0], not rows)
-                return len(rows)
-
-            self.assertEqual(attached(plate), 0)
-            self.assertEqual(attached(Path(tmp) / "topology.png"), 1)  # made without it: the place is still needed
-            (kf / "E08-S02-04-keyframe-v1.derived.json").write_text("{}")
-            self.assertEqual(attached(plate), 1)  # opens on a previous tail
-
     def test_renderer_names_the_location_reference(self):
         A = "CHAR-TEST-ALPHA"
         unit, plan = build([{"cast": [A], "speaker": A}])

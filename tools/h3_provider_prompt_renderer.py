@@ -1170,6 +1170,37 @@ _EMOTION_EN = (
 )
 
 
+#: words of a line that may also stand in a description of the voice
+_LINE_STOPWORDS = frozenset("a an and are as at be but by did do does for from had has have he her him his i in is it "
+                            "its me my not of on or our she so that the their them then they this to us was we were "
+                            "what when where who why will with you your".split())
+_LINE_FRAGMENT = re.compile(r"^(?:(?:and|then|but)\s+)*(?:say|says|begin|begins|start|starts|on|through|into|under|before|"
+                            r"after|with|let|lift|finish|drop|release|put|stress|land|soften|slow|leave|hold|keep|"
+                            r"lose|raise|lower|push|pull|make|give|take|end|fade|fall|break)\b.*$", re.IGNORECASE)
+#: one-word emotions of hand-written contracts that _EMOTION_EN does not map
+_MANNER_EMOTION_EN = (("怯", "timid"), ("怜", "tender"), ("戏", "playful"), ("坚", "resolute"))
+#: H3's shortest clip is 4 s and a short line takes about one: it filled the rest with more speech
+AFTER_THE_LINE = ("After this line {who} is silent until the end of the clip, lips closed, only breathing and looking; "
+                  "the rest of the clip has room sound only.")
+VOICE_MANNER_HEAD = "tone of voice only, never words to be spoken"
+
+
+def voice_manner(direction: str, line: str) -> str:
+    """VOICE_MANNER_ONLY_V1 (ROAN order E01, device 0430, 2026-12-16): the delivery note without every clause that
+    quotes the line or tells the actor what to do.  「lift Miri slightly and leave sit hanging as a real question」 stood right behind
+    <d>Where does Miri sit?</d> and H3 went on to say "and then leave sit hanging"; six of seven dialogue clips kept
+    talking after their line, several in the words of their own note.  "" when nothing but such clauses is left."""
+    spoken = {w for w in re.findall(r"[a-z']+", line.lower()) if w not in _LINE_STOPWORDS}
+    spoken |= {w.split("'")[0] for w in spoken if "'" in w}
+    kept = []
+    for clause in re.split(r"[,.;:]\s*|\s+(?:and|then|but)\s+", direction):
+        words = re.findall(r"[a-z']+", clause.lower())
+        if not words or any(w in spoken or w.split("'")[0] in spoken for w in words) or _LINE_FRAGMENT.match(clause):
+            continue
+        kept.append(re.sub(r"^(?:and|then|but)\s+", "", clause.strip(), flags=re.IGNORECASE))
+    return ", ".join(dict.fromkeys(kept))
+
+
 def _performance_direction(performance: Any) -> str:
     """CAMERA_GRAMMAR_V1 dialogue delivery from the writer's performance column ("" = keep the canned clause)."""
     if not isinstance(performance, dict):
@@ -1626,8 +1657,21 @@ def _beat(
         evidence[f"{prefix}.DIALOGUE"] = literal
         pace = delivery_clause(source, "EN")
         # director units (CAMERA_GRAMMAR_V1): the writer's performance replaces the brisk canned clause
-        pace = _performance_direction(performance) or pace
-        if pace:
+        directed = _performance_direction(performance)
+        if directed:
+            # VOICE_MANNER_ONLY_V1: never beside the literal; assemble() states it with the voice binding
+            note = voice_manner(_plain_en(re.sub(r"[<>\[\]]", "", str(performance.get("delivery_en") or "")), 400),
+                                words)
+            felt = re.sub(r"^Performance: |\. Natural human speech.*$", "",
+                          _performance_direction({**performance, "delivery_en": ""}))
+            felt = ", ".join(x for x in (felt, *(en for zh, en in _MANNER_EMOTION_EN
+                                                if zh in str(performance.get("emotion") or ""))) if x)
+            pace = ", ".join(x for x in (felt, note[:1].lower() + note[1:]) if x) or "natural"
+            pace = (f"{label}'s {VOICE_MANNER_HEAD}: {pace}; natural human speech with real breaths and pauses, "
+                    "clear rises and falls in pitch and volume")
+            evidence[f"{prefix}.DIALOGUE_DELIVERY"] = pace
+            line += f" {AFTER_THE_LINE.format(who=label)}"
+        elif pace:
             line += " " + pace
             evidence[f"{prefix}.DIALOGUE_DELIVERY"] = pace
         evidence[f"{prefix}.DIALOGUE_SPEAKER"] = speaker.strip()
@@ -2573,6 +2617,8 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
 
     def assemble(roster: str, extras: bool = False) -> str:
         voice_text = "; ".join(voice_rows) or "No dialogue voice reference is required"
+        voice_text += "".join("; " + value for key, value in clause_evidence.items()
+                              if key.endswith(".DIALOGUE_DELIVERY") and VOICE_MANNER_HEAD in str(value))
         vocal_text = vocal_rule
         negative_rows = list(negatives)
         if extras:

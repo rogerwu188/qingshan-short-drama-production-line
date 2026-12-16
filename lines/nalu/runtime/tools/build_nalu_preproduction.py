@@ -3673,27 +3673,6 @@ def _locked_scene_plate(location_id: str, *, episode: str) -> Path | None:
         return None
 
 
-def _keyframe_shows_room(unit: dict[str, Any], ref: dict[str, Any], *, episode: str) -> bool:
-    """ROOM_IN_KEYFRAME_V1 (ROAN order E01, device 0430, 2026-12-16): the unit opens on its own generated keyframe and
-    that keyframe was drawn on this very location picture, so the clip already carries its room.  Sent as well, the
-    wide empty room won over the keyframe in 4 of 6 clips: close-ups came back as full-body shots standing in the
-    plate's own composition, one clip dissolved from the plate into its keyframe.  LINE_UNIT only; a unit opening on
-    a previous tail, or on a keyframe made without the picture, keeps the location reference."""
-    try:
-        opening = Path(str((unit.get("reference_image_paths") or [""])[0]))
-        match = re.match(r"(.+)-keyframe-v\d+\.png$", opening.name)
-        if not match or not opening.is_file() or _sll.is_derived_tail(opening):
-            return False
-        manifest = opening.parent.parent / f"{episode}_KEYFRAME_IMAGE_MANIFEST_V1.json"
-        for task in json.loads(manifest.read_text(encoding="utf-8")).get("tasks") or []:
-            if str(task.get("shot_id") or "") == match.group(1):
-                return any(row.get("role") == "scene" and str(row.get("path") or "") == str(ref.get("path"))
-                           for row in task.get("reference_bindings") or [])
-    except (OSError, ValueError, TypeError):
-        pass
-    return False
-
-
 def append_h3_scene_location_references(anchor_plan: dict[str, Any], plan: dict[str, Any],
                                         editorial: dict[str, Any], *, episode: str) -> list[dict[str, Any]]:
     """SCENE_LOCATION_LOCK_V1 (JA-01 E08 2026-11-22: shot / reverse-shot of one conversation showed three different
@@ -3725,9 +3704,6 @@ def append_h3_scene_location_references(anchor_plan: dict[str, Any], plan: dict[
             scene_plate=lambda location: _locked_scene_plate(location, episode=episode),
             room_first=str((chunk_by_unit.get(uid) or {}).get("chain_id") or "") in fight_chains)
         if not ref:
-            continue
-        if uid not in chunk_by_unit and _keyframe_shows_room(unit, ref, episode=episode):
-            unit["scene_location_reference_omitted"] = {"reason": "OPENING_KEYFRAME_DRAWN_ON_THIS_PLACE", **ref}
             continue
         decision = unit.setdefault("anchor_count_decision", {})
         roles = list(decision.get("anchor_roles") or [])

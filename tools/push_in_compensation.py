@@ -206,6 +206,33 @@ def digital_push_plan(samples: list[dict[str, Any]], window: tuple[float, float]
             "curve": curve, "anchor": {"cx": round(cx, 4), "cy": round(cy, 4)}}
 
 
+#: REFRAME_TO_KEYFRAME_V1 (ROAN order E01, device 0430, 2026-12-16): H3 opened most close-up keyframes on a wider
+#: picture of its own (a laid table, food, the waist).  The line starts at 0 s, so the opening cannot be trimmed; one
+#: constant crop towards the keyframe's framing, never above MAX_CROP, takes the invented foreground out.  Free.
+REFRAME_KIND = "REFRAME_TO_KEYFRAME"
+REFRAME_MIN = 1.25  # the keyframe's face is at least this much bigger than the clip's, else nothing is cropped
+REFRAME_ANCHOR = (0.5, 0.30)  # where the face centre goes: centred, eyes in the upper third
+
+
+def reframe_plan(samples: list[dict[str, Any]], window: tuple[float, float], key_width: float | None,
+                 *, max_crop: float = MAX_CROP) -> dict[str, Any] | None:
+    """One constant crop for a clip that opened wider than its keyframe, or None (no face, or framed as drawn)."""
+    faces = [s for s in samples if s.get("width")]
+    if not key_width or len(faces) < MIN_FACE_SAMPLES:
+        return None
+    width = _median([float(s["width"]) for s in faces])
+    ratio = float(key_width) / width if width > 0 else 0.0
+    if ratio < REFRAME_MIN:
+        return None
+    crop = min(float(max_crop), ratio)
+    cx, cy = _median([float(s["cx"]) for s in faces]), _median([float(s["cy"]) for s in faces])
+    point = {"crop": round(crop, 4), "cx": round(cx, 4), "cy": round(cy, 4)}
+    return {"status": "REFRAME", "kind": REFRAME_KIND, "keyframe_face_width": round(float(key_width), 4),
+            "clip_face_width": round(width, 4), "cap_hit": ratio > max_crop, "max_crop": point["crop"],
+            "curve": [{"t": round(float(t), 4), **point} for t in window],
+            "anchor": {"cx": REFRAME_ANCHOR[0], "cy": REFRAME_ANCHOR[1]}}
+
+
 def locked_camera_unit(unit: dict[str, Any]) -> bool:
     """Every camera plan of a grouping unit is a locked camera (STATIC / LOCKED)."""
     plans = [unit.get("camera_plan")] + [row.get("camera_plan", row) for row in unit.get("per_shot_camera_plans") or []
@@ -399,8 +426,10 @@ def plan_units(units: dict[str, Path], windows: dict[str, tuple[float, float]], 
 def build_report(episode: str, grouping: dict[str, Any], clips: dict[str, Path],
                  windows: dict[str, tuple[float, float]], out_dir: Path, *,
                  measure_fn: Callable[[Path, list[float]], list[dict[str, Any]]],
-                 render_fn: Callable[[Path, Path, dict[str, Any]], dict[str, Any]] | None = None) -> dict[str, Any]:
-    """Plan (and, with ``render_fn``, render) every locked-camera unit with a clip.  Never raises per unit: a unit
+                 render_fn: Callable[[Path, Path, dict[str, Any]], dict[str, Any]] | None = None,
+                 key_widths: dict[str, float] | None = None) -> dict[str, Any]:
+    """Plan (and, with ``render_fn``, render) every locked-camera unit with a clip.  ``key_widths``: unit -> face
+    width in its keyframe, for the units REFRAME_TO_KEYFRAME_V1 may crop.  Never raises per unit: a unit
     that fails is recorded as SKIPPED_ERROR and keeps its original clip."""
     locked = {str(u.get("unit_id")) for u in grouping.get("units") or [] if locked_camera_unit(u)}
     pushes = {str(u.get("unit_id")) for u in grouping.get("units") or [] if authored_push_unit(u)}
@@ -417,7 +446,12 @@ def build_report(episode: str, grouping: dict[str, Any], clips: dict[str, Path],
         except Exception as exc:  # noqa: BLE001 - one unit never blocks the others
             rows[uid] = {"status": f"SKIPPED_ERROR:{type(exc).__name__}:{exc}"}
             continue
-        if row["status"] == "COMPENSATE" and render_fn is not None:
+        if row["status"] in ("NO_PUSH_IN", "SKIPPED_NOT_MONOTONIC"):
+            reframe = reframe_plan(row.get("face_samples_raw") or [], windows.get(uid) or (0.0, 0.0),
+                                   (key_widths or {}).get(uid))
+            if reframe:
+                row = {**row, "push_in_status": row["status"], **reframe}
+        if row["status"] in ("COMPENSATE", "REFRAME") and render_fn is not None:
             target = out_dir / f"{uid}.mp4"
             try:
                 rendered = render_fn(clip, target, row)
@@ -430,6 +464,8 @@ def build_report(episode: str, grouping: dict[str, Any], clips: dict[str, Path],
     report = {"schema": SCHEMA, "episode": episode, "samples": SAMPLES, "growth_min": GROWTH_MIN,
               "cut_jump": CUT_JUMP, "min_face_samples": MIN_FACE_SAMPLES, "max_crop": MAX_CROP,
               "compensated_units": applied, "units": rows}
+    if key_widths:
+        report["reframed_units"] = sorted(uid for uid in applied if rows[uid].get("kind") == REFRAME_KIND)
     if pushes & set(clips):  # BILI_V1 only: a LEGACY report never carries the key
         report["digital_push_units"] = sorted(uid for uid in applied if rows[uid].get("kind") == DIGITAL_PUSH_KIND)
         report["digital_push_zoom"] = DIGITAL_PUSH_ZOOM
