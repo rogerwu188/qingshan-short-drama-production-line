@@ -92,6 +92,17 @@ class NaluCurrentPolicyProfileTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
         self.assertTrue(json.loads(completed.stdout)["static_hold_reject"])
 
+    def test_a_customer_script_sets_its_own_silent_beats(self):
+        sys.path.insert(0, str(ROOT / "lines/nalu/runtime/tools"))
+        import adaptation_planner
+        import post_generation_qa_runner as runner
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"NALU_RUNTIME_ROOT": "/x", "NALU_SERIES_SCOPE_ID": "FOBENSHIDAO"}):
+            with mock.patch.object(adaptation_planner, "fidelity_mode", return_value=adaptation_planner.SCRIPT_FAITHFUL):
+                self.assertFalse(runner.pacing_policy("E01")["static_hold_reject"])
+            with mock.patch.object(adaptation_planner, "fidelity_mode", return_value=adaptation_planner.CANON):
+                self.assertTrue(runner.pacing_policy("E01")["static_hold_reject"])
+
     def test_pipeline_current_e01_uses_current_pacing_and_configured_python(self):
         env = os.environ.copy()
         env.update({

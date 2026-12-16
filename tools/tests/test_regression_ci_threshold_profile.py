@@ -131,6 +131,14 @@ class RegressionCIThresholdProfileTests(unittest.TestCase):
             5.0,
             {"segments": [{"start": 1.0, "end": 2.0, "text": "说话"}]},
         )
+        with_english = static_hold_stats(
+            [1.0] * 150,
+            30.0,
+            [],
+            5.0,
+            {"segments": [{"start": 1.0, "end": 2.0, "text": "That's yours."}]},
+        )
+        self.assertEqual(with_english["status"], "PASS")  # 0430 E01, 2026-12-16: only Chinese counted as speech
         with_motion = static_hold_stats(
             [2.0] * 150,
             30.0,
