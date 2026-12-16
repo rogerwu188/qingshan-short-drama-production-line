@@ -1876,6 +1876,13 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
 # --------------------------------------------------------------------------- #
 # transition contracts (E-6)
 # --------------------------------------------------------------------------- #
+def _boundary_space(space: dict[str, Any]) -> dict[str, Any]:
+    """The three ids a transition state may carry (tools/grouped_transition_contract.SPACE_KEYS).  The shot's space also
+    holds the place's words since EXTERIOR_LOCATION_STILL_V1, and the copy stopped every new screenplay episode at S2
+    (焚骨宴 E14, 2026-12-15: "space must contain exactly global/location/subspace")."""
+    return {key: space.get(key) for key in ("global", "location", "subspace")}
+
+
 def build_transition(engine: Engine, previous_group: dict[str, Any], group: dict[str, Any],
                      left: dict[str, Any], right: dict[str, Any],
                      ambient: dict[str, Any]) -> dict[str, Any]:
@@ -1944,14 +1951,14 @@ def build_transition(engine: Engine, previous_group: dict[str, Any], group: dict
         "continuity_intent": "剧情、人物身份、服装、道具、地图坐标、光向与现场声全部连续，不因换镜复位",
         "source_terminal_state": {
             "scene_id": left["scene_id"],
-            "space": dict(left_space),
+            "space": _boundary_space(left_space),
             "camera_framing": previous_group["camera_plan"]["end_framing"],
             "camera_side": previous_group["camera_plan"]["camera_side"],
             "blocking": source_state,
         },
         "target_initial_state": {
             "scene_id": right["scene_id"],
-            "space": dict(right_space),
+            "space": _boundary_space(right_space),
             "camera_framing": group["camera_plan"]["start_framing"],
             "camera_side": group["camera_plan"]["camera_side"],
             "blocking": target_state,
