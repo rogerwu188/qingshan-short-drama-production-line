@@ -4635,6 +4635,31 @@ def s3_identity_redo_revisions(ctx: Any, locked: dict[str, Any] | None = None) -
     return out
 
 
+def s3_unstretch_landed_cards(ctx: Any, locked: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """SQUARE_UNSTRETCH_V1 for cards that landed before the fix (ROAN E01, 2026-12-15): a paid, not yet LOCKED card of
+    this episode that is a 9:16 picture stretched to a square is scaled back in place (free; the submitter reuses a
+    bound + harvested take whatever its sha).  Changed bytes retire the old review by themselves.  Never raises."""
+    out: list[dict[str, Any]] = []
+    try:
+        client = _image_client()
+        plates = Path(ctx.p.identity_harvest_dir)
+        name = re.compile(rf"^{re.escape(ctx.episode)}_(.+?)_(?:[0-9a-fA-F-]{{8,}}|tsk_[0-9A-Za-z_]{{8,}})\.png$")
+        for item in sorted(plates.iterdir()) if plates.is_dir() else []:
+            match = name.match(item.name)
+            if not match or not item.is_file() or match.group(1) in (locked or {}):
+                continue
+            note = client.unstretch_square_file(item)
+            if note.get("status") == "UNSTRETCHED":
+                out.append({"plate": item.name, **note})
+        if out:
+            path = ctx.p.identity / f"{ctx.episode}_IDENTITY_UNSTRETCHED.json"
+            write_json(path, {"at": now(), "plates": ((read_json(path, {}) or {}).get("plates") or []) + out})
+            ctx.say(f"   S3: {len(out)} landed card(s) were stretched to a square -> scaled back to 9:16")
+    except Exception as exc:  # noqa: BLE001 -- the S3 round goes on as before
+        out.append({"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:160]}"})
+    return out
+
+
 def s3_requirements_newer_than_s2(p: Any) -> str:
     """'' when S2's editorial manifest is at least as new as the asset requirements, else the reason."""
     try:
@@ -4703,6 +4728,10 @@ def stage_s3(ctx: Ctx) -> StageResult:
     }
     res.receipts = [str(p.identity_report), str(p.identity_match),
                     str(p.identity_library_gate), str(p.identity_plan)]
+    if not ctx.dry:
+        unstretched = s3_unstretch_landed_cards(ctx, already)
+        if unstretched:
+            res.details["identity_unstretched"] = unstretched
     # owner 2026-12-06: an identity card the review REJECTED is redone from a prompt revised by the findings
     if not ctx.dry and ctx.want_paid:
         redo = s3_identity_redo_revisions(ctx, already)

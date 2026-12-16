@@ -133,8 +133,11 @@ QUESTIONNAIRES: dict[str, dict[str, dict[str, Any]]] = {
                         "(outer_layer, inner_layer, colours, material, condition, footwear)?"},
         "palette_and_lighting_match_visual_culture": {
             "enum": PF, "maps_to": ["asset_library.qa.checks.VISUAL_CULTURE"],
-            "question": "Do palette, skin rendering and lighting match "
-                        "expectations.visual_culture_palette?"},
+            "question": "Do the colours and the skin rendering match "
+                        "expectations.visual_culture_palette?  A reference card is made on a plain neutral "
+                        "background under even, soft, frontal light on purpose: the scene light of "
+                        "lighting_language and the place itself are never expected on a card, and their "
+                        "absence is not a defect."},
         "no_forbidden_influence_visible": {
             "enum": PF, "maps_to": ["asset_library.qa.checks.FORBIDDEN_INFLUENCE"],
             "question": "Is every item in expectations.forbidden_influences absent from every plate?"},
@@ -144,8 +147,10 @@ QUESTIONNAIRES: dict[str, dict[str, dict[str, Any]]] = {
                         "signatures?"},
         "framing_and_aspect_ratio_correct": {
             "enum": PF, "maps_to": ["asset_library.qa.checks.FRAMING"],
-            "question": "Is the aspect ratio expectations.aspect_ratio and is the subject framed "
-                        "as the named deliverable requires (headshot / bust / full body)?"},
+            "question": "Is the subject framed as the named deliverable requires (headshot / bust / "
+                        "full body), with nothing needed cut off and natural, unstretched proportions?  "
+                        "The card's pixel shape (square, 9:16 or other) is not judged and is never a "
+                        "defect: a card is a reference, not a frame."},
         "face_unobstructed_and_in_focus": {
             "enum": PFN, "maps_to": ["asset_library.qa.checks.FACE_USABLE",
                                      "CHARACTER-IDENTITY-ADMISSION.canonical_reference_usability"],

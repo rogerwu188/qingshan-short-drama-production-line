@@ -301,6 +301,9 @@ def harvest_one_hopsapi(row: dict[str, Any], episode: str, output_dir: Path, raw
                 elif wants_true_16_9(row):
                     item["aspect_normalisation"] = image_client.normalise_to_aspect(
                         output, "16:9", square_cover=square_cover(row))
+                elif str(row.get("aspect_ratio") or "9:16").strip() == "9:16":
+                    # a turnaround sheet is never cropped, but a stretched one is scaled back (SQUARE_UNSTRETCH_V1)
+                    item["aspect_normalisation"] = image_client.unstretch_square_file(output)
             digest = sha256(output)
             item.update({"output_path": str(output), "sha256": digest, "bytes": output.stat().st_size})
             archived = studio_archive(output, episode, row, raw_path, studio_project_id, digest)

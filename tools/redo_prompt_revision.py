@@ -62,7 +62,7 @@ IDENTITY_RULES_ZH: dict[str, str] = {
     "single_subject_no_clone_no_extra_person": "画面里只有这一个人：没有第二个人，没有重复、分身或镜像的脸",
     "identity_consistent_across_views": "与该角色其他视图是同一个人：脸型、五官比例、发型、肤色、体型完全一致，不是长得像的亲戚",
     "wardrobe_matches_bible": "服装严格按上文服装描述：外层、内层、颜色、材质、新旧和鞋，一项不改、不加不减",
-    "palette_and_lighting_match_visual_culture": "色调、肤色表现和光线严格按上文视觉文化档案",
+    "palette_and_lighting_match_visual_culture": "色调和肤色表现严格按上文视觉文化档案；本卡仍是中性灰底、均匀柔光，不画场景灯光或场景环境",
     "no_forbidden_influence_visible": "上文禁止项一律不出现",
     "no_text_logo_watermark_or_subtitle": "画面任何位置都没有文字、字幕、标志、水印或签名",
     "framing_and_aspect_ratio_correct": "画幅与构图严格按本视图要求（头像 / 半身 / 全身）",

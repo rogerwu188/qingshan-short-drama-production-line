@@ -961,7 +961,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "988d3f8a89365d1dbc434539a107400c57e42ab10b6a5c9adc7b569f9750e5de"
+      "sha256": "1fdd05d9fc10514165bf9a4fc8a9fdee32f34e3b70c1dca8ae8a5e61c31e5b20"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1213,7 +1213,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/vlm_review_protocol.py",
-      "sha256": "102ab325cd39d2b25a8924b573dcb92829d2f1cf8e00bbe70b06e0897e8333d3"
+      "sha256": "7c50cf253190a39f811a59d6ff961b60a8e95e5028e708a0dbfa41ccfe3d55bc"
     },
     {
       "path": "lines/nalu/runtime/tools/vocal_texture.py",
@@ -5725,7 +5725,7 @@
     },
     {
       "path": "tools/harvest_giggle_image_batch.py",
-      "sha256": "85fd02c9e336bf337e968cc182f4cca02e014c063896fc327f37f734b0c5a7fe"
+      "sha256": "7934cba7c5920e3fd2e7d61714ea2b3409ba0a5291c444f8e21bc3e867dec945"
     },
     {
       "path": "tools/harvest_giggle_image_submit.py",
@@ -5733,7 +5733,7 @@
     },
     {
       "path": "tools/hopsapi_image_client.py",
-      "sha256": "a0e294f071f7f60726d44ac628a8105dcc54454f4f71a6b5836389e3ff04c687"
+      "sha256": "89ea3da64c2573ed265187e78f39e58c13ca265103786bc615295203ec803040"
     },
     {
       "path": "tools/hopsapi_usage.py",
@@ -6489,7 +6489,7 @@
     },
     {
       "path": "tools/redo_prompt_revision.py",
-      "sha256": "a7f6f07b8373577633ab744580881735f619b4bafa20e6c498f8e70d665424bd"
+      "sha256": "a6c05a10642bb043c3cd858c0016d60c43f9709600252feba4446362a6df7f3c"
     },
     {
       "path": "tools/redub_e03_recut17_cn_20260626.py",
