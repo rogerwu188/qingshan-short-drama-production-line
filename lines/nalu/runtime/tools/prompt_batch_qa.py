@@ -96,7 +96,7 @@ H3_OFFICIAL_SECTION = {"任务": "summary", "时间轴": "detailed_description",
                        "声音": "overall_soundscape", "锚点": "subject_definitions", "限制": "retention_analysis"}
 #: a face the official subject list names: every <Subject N> except the room (FACE_CAP_V1 counted "<Subject 4> is the
 #: room: ..." as a fourth face -- Mac line L03 E02 VU-006, 3 people + the room FAILED vp_h3_cast_count)
-OFFICIAL_FACE_LINE = r"^<Subject \d+> is (?!the room\b)"
+OFFICIAL_FACE_LINE = r"^<Subject \d+> is (?!the (?:room|place)\b)"
 #: build_keyframe_manifest.EXCHANGE_ENTRY_ZH (kept as a literal: this module does not import the builder)
 EXCHANGE_ENTRY_ZH = "开场：本镜动作开始前的一瞬，人物、道具、门窗都在下面「起始状态」所写的位置"
 #: MOVEMENT_EXCHANGE_V1 prompt parts (tools/h3_scene_chunk.render_exchange) and the SCENE_CHUNK caps
