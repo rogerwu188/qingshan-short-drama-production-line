@@ -455,9 +455,10 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
             segments: list[dict[str, Any]] = []
             if long_take:
                 beats = long_take["beats"]
+                pace = SIX_SECTION_BEAT_SECONDS if six is not None else LONG_TAKE_BEAT_SECONDS
                 segments = long_take_segments([[str(chain[i]["shot_id"]) for i in b] for b in beats],
-                                              close=bool(long_take["close"]))
-                group_secs = long_take_shot_seconds(beats, segments)
+                                              close=bool(long_take["close"]) and six is None, beat_seconds=pace)
+                group_secs = long_take_shot_seconds(beats, segments, beat_seconds=pace)
             content = round(sum(group_secs), 3)
             time_cuts = {}
             for i in idx:
@@ -1054,6 +1055,9 @@ LONG_TAKE_ENV = "NALU_H3_LONG_TAKE_FIGHT"
 LONG_TAKE_OPEN_SECONDS = 1
 LONG_TAKE_BEAT_SECONDS = 3
 LONG_TAKE_CLOSE_SECONDS = 2
+#: H3_SIX_SECTION_V1: two actions in 8 s were filmed as a held pose and one slow sweep (L02 E06 VU-003, 2026-12-15);
+#: a two-action clip is 1 s of wind-up and 2 s an action, 5 s in all, without the 2 s close
+SIX_SECTION_BEAT_SECONDS = 2
 LONG_TAKE_MAX_BEATS = 4
 LONG_TAKE_MIN_BEATS = 2
 SEGMENT_OPEN, SEGMENT_BEAT, SEGMENT_CLOSE = "OPEN", "BEAT", "CLOSE"
@@ -1082,6 +1086,19 @@ def six_section_planning(shots: list[dict[str, Any]]) -> Any:
         return None
 
 
+def six_section_fight_seconds(shots: list[dict[str, Any]], *, language: str = "zh") -> dict[str, float]:
+    """{shot id: its seconds in a fight clip} of an episode planned for model-written prompts, whose fight clips are
+    shorter than the shots' natural times; {} for every other episode.  The S1 runtime estimate reads it, so the script
+    is written to the episode's target."""
+    if six_section_planning(shots) is None:
+        return {}
+    try:
+        return {sid: float(sec) for row in plan_chunks(shots, language=language) if row.get(EXCHANGE_FIELD)
+                for sid, sec in zip(row["shot_ids"], row["seconds"])}
+    except Exception:  # noqa: BLE001 -- the natural times
+        return {}
+
+
 def long_take_sizes(beats: int, most: int = LONG_TAKE_MAX_BEATS) -> list[int]:
     """How a run of ``beats`` continuing exchanges falls into long units of <= 4 (as even as possible): 2 -> [2],
     4 -> [4], 5 -> [3, 2], 6 -> [3, 3], 7 -> [4, 3], 9 -> [3, 3, 3].  A lone exchange stays a 4 s exchange ([1])."""
@@ -1099,26 +1116,28 @@ def long_take_seconds(beats: int, *, close: bool) -> int:
     return min(PROVIDER_MAX_SECONDS, total)
 
 
-def long_take_segments(groups: list[list[str]], *, close: bool) -> list[dict[str, Any]]:
+def long_take_segments(groups: list[list[str]], *, close: bool,
+                       beat_seconds: int = LONG_TAKE_BEAT_SECONDS) -> list[dict[str, Any]]:
     """Contiguous ``[t0, t1)`` segments of one long unit (integer seconds from 0): OPEN, one BEAT per exchange (its
     shot ids), CLOSE when ``close`` fits the 15 s.  The OPEN segment is the first beat's wind-up, already moving."""
     segments = [{"kind": SEGMENT_OPEN, "t0": 0, "t1": LONG_TAKE_OPEN_SECONDS, "shot_ids": list(groups[0])}]
     at = LONG_TAKE_OPEN_SECONDS
     for group in groups:
-        segments.append({"kind": SEGMENT_BEAT, "t0": at, "t1": at + LONG_TAKE_BEAT_SECONDS, "shot_ids": list(group)})
-        at += LONG_TAKE_BEAT_SECONDS
+        segments.append({"kind": SEGMENT_BEAT, "t0": at, "t1": at + beat_seconds, "shot_ids": list(group)})
+        at += beat_seconds
     if close and at + LONG_TAKE_CLOSE_SECONDS <= PROVIDER_MAX_SECONDS:
         segments.append({"kind": SEGMENT_CLOSE, "t0": at, "t1": at + LONG_TAKE_CLOSE_SECONDS,
                          "shot_ids": list(groups[-1])})
     return segments
 
 
-def long_take_shot_seconds(groups: list[list[int]], segments: list[dict[str, Any]]) -> list[float]:
-    """Seconds per shot of a long unit (shot order): each beat's 3 s shared by its shots, the opening added to the
+def long_take_shot_seconds(groups: list[list[int]], segments: list[dict[str, Any]],
+                           beat_seconds: int = LONG_TAKE_BEAT_SECONDS) -> list[float]:
+    """Seconds per shot of a long unit (shot order): each beat's seconds shared by its shots, the opening added to the
     first shot and the close to the last -- they sum to the request seconds."""
     out: list[float] = []
     for group in groups:
-        tenths = LONG_TAKE_BEAT_SECONDS * 10
+        tenths = beat_seconds * 10
         out += [(tenths // len(group) + (1 if k < tenths % len(group) else 0)) / 10 for k in range(len(group))]
     out[0] += sum(s["t1"] - s["t0"] for s in segments if s["kind"] == SEGMENT_OPEN)
     out[-1] += sum(s["t1"] - s["t0"] for s in segments if s["kind"] == SEGMENT_CLOSE)

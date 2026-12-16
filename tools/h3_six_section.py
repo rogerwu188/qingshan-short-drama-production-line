@@ -52,6 +52,7 @@ DEFAULT_CAP = {SOL: 25.0, OPUS: 110.0}
 MAX_ROUNDS = 2
 UNIT_DEADLINE_S = 900.0
 CALL_TIMEOUT_S = 300.0
+STILL_LIMIT_S = 1.2
 RUNE_LIMIT = 10_000
 CUT_TOLERANCE_S = 0.35
 PREWRITE_WORKERS = 4
@@ -332,6 +333,10 @@ def facts(task: dict[str, Any], compiled: str, refs: list[dict[str, Any]]) -> di
         "music": "none; write N/A",
         "corrections_from_the_last_take": corrections(task),
     }
+    if fight:
+        for row in shots:  # the shot list's "locked" is a drama default; a fight needs a camera that goes with it
+            if row["framing"].get("camera") in ("locked", "static"):
+                row["framing"]["camera"] = "free: let it travel with the fighters"
     if fight and len(specs) > 2:
         out["note"] = "More than two physical actions are listed. Film the two that carry the story and end on their result."
     return _compact(out)
@@ -469,6 +474,8 @@ Write the six sections of MiniMax's full-reference format, following the officia
 
 Write about this clip only. Define a <Subject N> for each person, the place, and the few props this clip really shows or uses (usually four to seven subjects in all); leave out props that stay hidden or out of frame. Keep the whole prompt under 7,000 characters: the action matters more than lists.
 
+Plan the seconds before you write. Give every action the time it takes in life: a blow, a parry or a turn under a second, a step or a reach about one second, a small gesture half a second. Never stretch one small movement over several seconds. In every second somebody or something visibly moves, and the first movement starts in the first half second. When the facts leave seconds over, fill them with what those people would do next, such as a step, a reach, a look that travels, a second hand joining in, or with a camera move, rather than with a held pose. In a talking shot the speaker's body moves with the line and the listener does something.
+
 The story, the people, the props, the words and the timing are fixed. Where the facts are thin you may choose small, natural physical detail that fits. Where they list more than fits in the seconds, keep what the story needs.
 
 Answer with the prompt only, from `subject_definitions:` to the end of `non_diegetic_music:`. No comments and no code fence.
@@ -491,8 +498,12 @@ First, say in a few sentences what you would film, second by second: who is wher
 - a label whose picture shows something else, or is never explained;
 - more action or speech than the seconds allow (about 5 Chinese characters, or 3 English or Spanish words, a second).
 
+Then answer separately: where does the picture stand still, and for how long? Count as still any stretch where people only hold a position, press, stare or breathe. Speech alone is not movement.
+
+Never ask for less movement, a held pose, or things kept touching. When movement and framing collide, suggest a path or a camera move that lets the movement happen.
+
 Report at most the five points that would most change the film, and nothing else. Skip differences a viewer would not notice, do not ask for more style, and do not comment on the format.
-Answer with JSON only: {"film": "...", "issues": [{"severity": "wrong" | "unclear", "where": "...", "problem": "...", "suggestion": "..."}]}. Use "wrong" only when a viewer of the finished clip would notice an error, "unclear" when you had to guess. An empty list is a good answer."""
+Answer with JSON only: {"film": "...", "issues": [{"severity": "wrong" | "unclear", "where": "...", "problem": "...", "suggestion": "..."}], "still": [{"from_s": 0.0, "to_s": 0.0, "what": "...", "suggestion": "what could move there"}]}. Use "wrong" only when a viewer of the finished clip would notice an error, "unclear" when you had to guess. An empty list is a good answer."""
 
 
 EDITS = """Answer with replacements only, as JSON: {"edits": [{"old": "...", "new": "..."}]}. Each "old" is copied exactly from your prompt, long enough to occur once; they are applied in order. Keep every section consistent with the change."""
@@ -661,11 +672,20 @@ def write(task: dict[str, Any], compiled: str, *, model: str, reader: str = "", 
                 row["reader_error"] = f"{type(exc).__name__}:{str(exc)[:160]}"
                 break
             issues = [i for i in notes.get("issues") or [] if isinstance(i, dict) and i.get("problem")]
+            for q in notes.get("still") or []:
+                try:
+                    held = float(q["to_s"]) - float(q["from_s"])
+                except (KeyError, TypeError, ValueError, AttributeError):
+                    continue
+                if held > STILL_LIMIT_S:  # reported like any error: a clip that stands still is not a film
+                    issues.append({"severity": "wrong", "kind": "still", "where": f"{q['from_s']}-{q['to_s']} s",
+                                   "problem": f"The picture stands still for {held:.1f} s: {_en(q.get('what'))}",
+                                   "suggestion": _en(q.get("suggestion")) or "put a real movement there"})
             row.update(reader_film=_en(notes.get("film"))[:1500], reader_issues=issues, reader_credits=cost)
             # a second reading that only had to guess here and there is good enough; so is an empty first one
             if not issues or (read_rounds == MAX_ROUNDS and not any(i.get("severity") == "wrong" for i in issues)):
                 break
-            told = "\n".join(f"- [{i.get('severity')}] {i.get('where', '')}: {i['problem']} Suggestion: {i.get('suggestion', '')}" for i in issues[:10])
+            told = "\n".join(f"- [{i.get('severity')}] {i.get('where', '')}: {i['problem']} Suggestion: {i.get('suggestion', '')}" for i in issues[:12])
             turns = [turns[0], ("assistant", [{"text": text}]), ("user", [{"text": "Someone who had only your prompt and the pictures read it. They did not see the facts, so a suggestion may be mistaken; the facts and the pictures decide. Their reading:\n"
                      + _en(notes.get("film"))[:1200] + "\n\nWhat they found:\n" + told + "\n\n" + REVISE}])]
     except Exception as exc:  # noqa: BLE001 -- a failed call keeps the last checked text, else the compiled prompt

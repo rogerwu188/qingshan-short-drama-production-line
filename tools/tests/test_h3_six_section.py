@@ -154,6 +154,17 @@ class Writing(Base):
         out, llm = self.run_write(six_text(), reading(("wrong", "a")), fix, reading(("wrong", "b")), fix)
         self.assertEqual((out["status"], len(llm.calls)), ("PASS", 5))
 
+    def test_a_still_stretch_is_sent_back_like_an_error(self):
+        still = json.dumps({"film": "They hold.", "issues": [], "still": [
+            {"from_s": 0.0, "to_s": 3.0, "what": "blades pressed", "suggestion": "she tears free"}]})
+        out, llm = self.run_write(six_text(), still, json.dumps({"edits": []}), reading())
+        told = llm.calls[2]["turns"][-1][1][0]["text"]
+        self.assertIn("stands still for 3.0 s", told)
+        self.assertIn("she tears free", told)
+        short = json.dumps({"film": "x", "issues": [], "still": [{"from_s": 1, "to_s": 1.8, "what": "a look"}]})
+        out, llm = self.run_write(six_text(), short)
+        self.assertEqual(len(llm.calls), 2)
+
     def test_a_reader_that_fails_does_not_stop_the_prompt(self):
         out, _ = self.run_write(six_text(), RuntimeError("HTTP_500"))
         self.assertEqual(out["status"], "PASS")
@@ -261,8 +272,16 @@ class Planning(unittest.TestCase):
             with mock.patch.dict(os.environ, {six.ENV: ""}):
                 before = fights.rows(tag)
             self.assertEqual([s for r in rows for s in r["shot_ids"]], [s for r in before for s in r["shot_ids"]])
-            total = [sum(r["request_seconds"] for r in x) for x in (rows, before)]
-            self.assertLessEqual(abs(total[0] - total[1]) / total[1], 0.25, (tag, total))
+            for r in rows:
+                if r.get(hc.LONG_TAKE_FIELD):  # two actions in 5 s: 8 s of them was filmed as a held pose
+                    self.assertEqual((r["request_seconds"], round(sum(r["seconds"]), 1)), (5, 5.0))
+
+    def test_the_script_is_timed_with_the_shorter_fight_clips(self):
+        import screenplay_compile as sc
+        shots = fights.shots_of("L02_E04")
+        planned = sum(r["content_seconds"] for r in fights.rows("L02_E04"))
+        got = sc.cut_runtime_estimate(shots, unit_model="SCENE_CHUNK")["estimated_cut_seconds"]
+        self.assertAlmostEqual(got, planned, delta=0.2)
 
     @staticmethod
     def shot(people, scale="MEDIUM", front="CHAR-A"):

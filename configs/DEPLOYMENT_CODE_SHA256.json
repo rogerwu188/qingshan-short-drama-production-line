@@ -1141,7 +1141,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "4fe1a87f1d4dff187b73927c638562d57b8261ce522a9723fd9d876d8170266d"
+      "sha256": "98567141adf9cb10ead789dbc7661be3f7d7fbe1c9838f61a518c9db2bcd1bc2"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -5661,11 +5661,11 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "02f91e96ed260ce455456d362343fad953e41fb8ed18cf15ca82b1b46c204cfe"
+      "sha256": "f7bec6fd0a19d7ce26ce9db7bf39a1df988937cf775583ec3df71ed5c18f9fb2"
     },
     {
       "path": "tools/h3_six_section.py",
-      "sha256": "8e420c9012cf64f8a99bb048c4630c388283f01d80ee0493f376b6a3009ca4ad"
+      "sha256": "c5f66c6844ed9451a855fed604a52ff44d399b64cc65012f822ac699a176c71f"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -8989,7 +8989,7 @@
     },
     {
       "path": "tools/tests/test_h3_six_section.py",
-      "sha256": "01e2c613d9970bee05818533435cb1536accde0fd82a62af2f0691804778d3d1"
+      "sha256": "e2c1841862567fd93ccffe6fded4e90237bda5afa9c927a0ff3499e076945cbd"
     },
     {
       "path": "tools/tests/test_h3_tail_reference_scope.py",
