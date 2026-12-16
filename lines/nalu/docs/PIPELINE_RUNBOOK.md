@@ -918,6 +918,8 @@ measurement policy, not content; `post_generation_qa_runner.py` now records:
   32-item request that the pipeline would treat as pending — supersede it (`reviews/E02/_superseded/`).
 
 ## D-32 (2026-09-14 20:40Z) — selective BGM enabled on the nalu line (Roger: 启用选择性配乐，giggle 接口；E02 不加)
+
+> 2026-12-15: the music now comes from the prebuilt library first (`docs/BGM_LIBRARY.md`); `generate` runs only for a cue without a usable track.
 * Engine facts: profiles in `configs/audio_postproduction_profiles_v1_20260821.json` (FORBIDDEN / SELECTIVE /
   REQUIRED); `audio_profile_binding.classify_bgm_declaration` maps the writer's `audio_contract.bgm` to the profile
   (dict with `mode: "SELECTIVE"` → NATIVE_MULTIMODAL_SELECTIVE_BGM); `audio_postproduction_contract` requires

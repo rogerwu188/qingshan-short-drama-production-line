@@ -187,6 +187,8 @@ REQUIRED_STORYCLAW_PORTABLE_FILES = (
     "lines/nalu/runtime/tools/nalu_pipeline.py",
     "lines/nalu/runtime/tools/nalu_series_scope.py",
     "lines/nalu/runtime/tools/nalu_budget_ledger.py",
+    "lines/nalu/runtime/configs/BGM_LIBRARY_V1.json",
+    "lines/nalu/runtime/tools/bgm_library.py",
     "lines/nalu/runtime/tools/nalu_selective_bgm.py",
     "lines/nalu/runtime/tools/WIRING_NOTES.md",
     "lines/nalu/runtime/tools/bootstrap_identity_cards.py",

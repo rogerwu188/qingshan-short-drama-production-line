@@ -403,10 +403,11 @@ $P $T/record_paid_production_order.py --orders $NALU_RUNTIME_ROOT/runtime/SUPERV
 4. 预算将超上限时，按默认条款**自动追加一次**：新记一条订单，`--cap` = 原上限 × 1.5，`--order` 写「默认条款自动追加：本集预算由 X 追加到 Y」，
    同步两处坐标后继续。追加后仍不够才以 `OWNER_DECISION_REQUIRED` 停下。
 5. 背景音乐默认开启（线主 2026-10-22「背景音乐开吧」），属默认条款、由本集 S3–S6 付费订单覆盖，不是新付费类别，不要停下问：
-   合同 `audio_contract.bgm` 不写或写 `NO_BGM` 时，引擎按默认在最后一场末尾几镜配一段选择性配乐（S6 生成约 8 积分，S7 混音）；
+   合同 `audio_contract.bgm` 不写或写 `NO_BGM` 时，引擎按默认在最后一场末尾几镜配一段选择性配乐（S6 选曲、S7 混音）；
    想自己定配乐节点就写 `{"mode":"SELECTIVE","cues":[...]}`；确实不要配乐才写 `"NONE"`。
    - 编剧自写 `audio_contract.bgm` 时（线主 2026-10-23，城市实验 E03 只配了第 3 场）：cue 在开场钩子之后进入一次、持续到全集结尾（整集铺底，淡入淡出），绝不只配某一场；拿不准就不写 bgm，让本线默认规则生效。
    - 仅 BILI_V1 且开了 `bgm_mood_cues` 的系列：不写 bgm，在 `pacing.scene_plan[]` 每场写 `mood`（只用 tender / comic_bounce / heartbreak / tension / triumph / mystery / oppressive / grief_anger / relief / scheming / romance_tension；可选 `music_stop: true`），默认变成每集 2–3 条情绪 cue；配器按系列风格家族（古风/都市/悬疑/仙侠/英文）自动统一，每个情绪 2–3 个变体按集号轮换；每个变体的来源按系列缓存，只付一次。
+   - 配乐先用预制曲库（线主 2026-12-15）：按故事场景和情绪自动选曲，0 积分；机器上没有曲库或没有合适的曲子才现场生成（每段约 8 积分）。曲库在 `~/nalu_assets/bgm_library/`，不在仓库里，也绝不能提交进仓库；要改回现场生成，在 `qingshan.json` 的 `project` 写 `"bgm_library": "off"`。每集署名在 `deliverables/<EP>/<EP>_MUSIC_CREDITS.txt`，发布时自动带上。说明见 `docs/BGM_LIBRARY.md`。
    - 配器按系列风格家族（线主 2026-12-04，焚骨宴 E01 配成了西式弦乐+钢琴）：不论开没开 `bgm_mood_cues`，古代/宫斗/宅斗/侯府系列（ancient_cn）与仙侠系列的默认配乐都只用古筝、琵琶、二胡、箫、笛、古琴和中国打击乐，明确不用钢琴、不用西式管弦弦乐作主奏；悬疑只是古风里的一种情绪，不换成西式悬疑配器。编剧自写 cue 的 `brief` 也照此写配器（违背的会记进 `<EP>_BGM_INSTRUMENT_AUDIT.json`）。系列家族锁在 `<RUNTIME>/series/bgm/STYLE_FAMILY.json`（有系列 scope 时在 `sources/<scope>/bgm/`），可用 `qingshan.json` 的 `project.bgm_style_family` 覆盖。
 5. 直接进入 S3，不等任何确认。
 

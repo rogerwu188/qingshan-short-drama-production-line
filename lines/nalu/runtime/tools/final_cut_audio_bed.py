@@ -481,6 +481,19 @@ def loop_to_length(x: np.ndarray, n: int) -> np.ndarray:
     return out
 
 
+def pad_audio(source: dict[str, Any], seconds: float) -> tuple[Path, np.ndarray]:
+    """The music a pad is made of: a library track looped at its own checked seam (``selected`` is already cut to the
+    cue and may carry the track's ending), else the selected cue source."""
+    row = source.get("library")
+    if row:
+        try:
+            import bgm_library as _library  # noqa: PLC0415
+            return Path(row["file"]), _library.fit(_library.decode(row["file"]), _library.track_of(row), seconds)
+        except Exception:  # noqa: BLE001 -- the cue's own render is always there
+            pass
+    return Path(source["selected"]), decode_audio(Path(source["selected"]))
+
+
 def make_pad_source(cue_audio: np.ndarray, level_dbfs: float = PAD_LEVEL_DBFS) -> np.ndarray:
     from scipy.signal import butter, sosfiltfilt
     sos = butter(4, PAD_LOWPASS_HZ, btype="lowpass", fs=SR, output="sos")
@@ -750,9 +763,9 @@ def main(argv: list[str] | None = None) -> int:
         sources: dict[str, np.ndarray] = {}
         pad_source_lufs: dict[str, Any] = {}
         for key in {r["source_key"] for r in pad_regions}:
-            src = Path(selection["sources"][key]["selected"])
+            src, audio = pad_audio(selection["sources"][key], total_s)
             pad_sources[key] = str(src)
-            sources[key] = make_pad_source(decode_audio(src), pad_level_dbfs)
+            sources[key] = make_pad_source(audio, pad_level_dbfs)
             if level is not None and dialogue_lufs is not None:
                 sources[key], pad_source_lufs[key] = scale_to_lufs(
                     sources[key], float(dialogue_lufs) - float(level["below_dialogue_lu"]))
