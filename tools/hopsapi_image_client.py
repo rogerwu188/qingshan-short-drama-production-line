@@ -750,6 +750,104 @@ def subject_cover_box(width: int, height: int, aspect: str,
     return (0, top, width, top + crop_h), "UPPER_BIASED_COVER_CROP"
 
 
+#: SQUARE_UNSTRETCH_V1 (ROAN E01 S3 on 10.1.101.2, 2026-12-15): part of the square answers are not square pictures but
+#: the complete 9:16 picture scaled sideways to 2048x2048 (6 of 18 plates: faces wider than tall, a table with slab
+#: legs, FACE_COUNT_ZERO).  Cropping one keeps the distortion and throws the sides away; scaling it back returns the
+#: whole requested frame.  Upscaling one axis moves that axis' spectrum down by 16/9, so the two axes' spectra are
+#: compared as they are and with that shift; measured margin on the 18 plates: stretched >= +0.13, true <= -0.13.
+UNSTRETCH_FACTOR = 16 / 9
+STRETCH_SPECTRUM_YES = 0.04
+STRETCH_SPECTRUM_NO = -0.08
+UPRIGHT_FACE_MAX = 0.85   # width / height (in the stretched axis' terms): no stretched upright face is this narrow
+STRETCHED_FACE_MIN = 1.15
+
+
+def stretch_spectrum_margin(image: Any, aspect: str = "9:16") -> float | None:
+    """> 0: the square's spectra fit an ``aspect`` picture stretched to a square; < 0: a true square; None: no detail
+    to measure / numpy unavailable."""
+    try:
+        import numpy as np  # noqa: PLC0415
+    except ImportError:
+        return None
+    pixels = np.asarray(image.convert("L"), dtype=float)
+    side = min(pixels.shape)
+    if side < 256 or float(pixels.std()) < 1.0:
+        return None
+    pixels = pixels[:side, :side]
+    if aspect == "16:9":  # stretched vertically
+        pixels = pixels.T
+
+    def profile(rows: Any) -> Any:
+        rows = (rows - rows.mean(axis=1, keepdims=True)) * np.hanning(rows.shape[1])
+        return np.log10((np.abs(np.fft.rfft(rows, axis=1)) ** 2).mean(axis=0) + 1e-9)
+
+    stretched_axis, other_axis = profile(pixels), profile(pixels.T)
+    count = len(stretched_axis)
+    half = max(2, int(count * 0.012))
+
+    def at(values: Any, freqs: Any) -> Any:
+        return np.array([values[max(0, int(f * count) - half):int(f * count) + half + 1].mean() for f in freqs])
+
+    freqs = np.linspace(0.12, 0.55, 40)
+    measured = at(stretched_axis, freqs)
+    as_is = float(np.std(measured - at(other_axis, freqs)))
+    shifted = float(np.std(measured - at(other_axis, np.minimum(0.99, freqs * UNSTRETCH_FACTOR))))
+    return round(as_is - shifted, 3)
+
+
+def stretched_square(image: Any, aspect: str, faces: list[tuple[int, int, int, int]] | None = None
+                     ) -> tuple[bool, dict[str, Any]]:
+    """Is this square answer an ``aspect`` picture scaled to a square?  The spectra decide; an upright face of normal
+    proportions vetoes, and a face's proportions decide when the spectra do not."""
+    margin = stretch_spectrum_margin(image, aspect)
+    face = max((f for f in faces or [] if f[2] > 0 and f[3] > 0), key=lambda f: f[2] * f[3], default=None)
+    # in the terms of a sideways stretch (16:9: a vertical one, so the ratio is inverted)
+    ratio = None if face is None else round(face[2] / face[3] if aspect != "16:9" else 0.5 * face[3] / face[2], 3)
+    evidence = {"spectrum_margin": margin, "face_ratio": ratio}
+    if ratio is not None and ratio <= UPRIGHT_FACE_MAX:
+        return False, evidence
+    if margin is not None and margin >= STRETCH_SPECTRUM_YES:
+        return True, evidence
+    if margin is not None and margin <= STRETCH_SPECTRUM_NO:
+        return False, evidence
+    return bool(ratio is not None and ratio >= STRETCHED_FACE_MIN), evidence
+
+
+def _unstretched(image: Any, aspect: str) -> Any:
+    """The square scaled back to ``aspect`` along the stretched axis only (2048x2048 -> 1152x2048 / 2048x1152)."""
+    from PIL import Image  # noqa: PLC0415
+    width, height = image.size
+    short = int(round(min(width, height) / UNSTRETCH_FACTOR))
+    short -= short % 2
+    return image.resize((short, height) if aspect != "16:9" else (width, short), Image.LANCZOS)
+
+
+def unstretch_square_file(path: Path | str, aspect: str = "9:16") -> dict[str, Any]:
+    """SQUARE_UNSTRETCH_V1 alone, in place: a stretched square is scaled back, anything else is left untouched (no
+    crop).  Never raises."""
+    path = Path(path)
+    aspect = "16:9" if str(aspect).strip().lower().replace("x", ":") == "16:9" else "9:16"
+    try:
+        from PIL import Image  # noqa: PLC0415
+        with Image.open(path) as image:
+            image.load()
+            size = list(image.size)
+            if not is_square(*image.size):
+                return {"status": "UNCHANGED", "original_size": size, "size": size}
+            stretched, evidence = stretched_square(image, aspect, _detect_faces(image))
+            note = {"finding": SQUARE_RETURNED, "original_size": size, "target_aspect": aspect,
+                    "stretch_evidence": evidence}
+            if not stretched:
+                return {**note, "status": "UNCHANGED", "size": size}
+            fixed = _unstretched(image, aspect)
+            temporary = path.with_suffix(path.suffix + ".part")
+            fixed.save(temporary, format="PNG")
+        temporary.replace(path)
+        return {**note, "status": "UNSTRETCHED", "size": list(fixed.size)}
+    except Exception as exc:  # noqa: BLE001 -- never lose a paid image
+        return {"status": "SKIPPED_ERROR", "error": f"{type(exc).__name__}:{str(exc)[:200]}"}
+
+
 def _aspect_crop_box(width: int, height: int, aspect: str) -> tuple[str, Any, float | None]:
     """('UNCHANGED' | 'CROP' | 'TOO_WIDE', box_and_method, side_fraction) for one frame (shared by both twins)."""
     target = _TARGET_RATIOS[aspect]
@@ -793,11 +891,19 @@ def normalise_to_aspect(path: Path | str, aspect: str = "9:16", *, square_cover:
             width, height = image.size
             result: dict[str, Any] = {"original_size": [width, height], "target_aspect": aspect}
             square = is_square(width, height)
+            faces: list[tuple[int, int, int, int]] = []
             if square:
                 result["finding"] = SQUARE_RETURNED
+                faces = _detect_faces(image)
+                stretched, result["stretch_evidence"] = stretched_square(image, aspect, faces)
+                if stretched:  # SQUARE_UNSTRETCH_V1: cards and frames alike, and nothing is cropped
+                    fixed = _unstretched(image, aspect)
+                    temporary = path.with_suffix(path.suffix + ".part")
+                    fixed.save(temporary, format="PNG")
+                    temporary.replace(path)
+                    return {**result, "status": "UNSTRETCHED", "size": list(fixed.size)}
             verdict, plan, removed = _aspect_crop_box(width, height, aspect)
             if square and square_cover:
-                faces = _detect_faces(image)
                 plan = subject_cover_box(width, height, aspect, faces)
                 verdict = "CROP"
                 result["faces_detected"] = len(faces)
@@ -845,9 +951,17 @@ def aspect_bytes(data: bytes, aspect: str = "9:16") -> tuple[bytes, dict[str, An
             verdict, plan, removed = _aspect_crop_box(width, height, aspect)
             if is_square(width, height):
                 faces = _detect_faces(image)
+                stretched, evidence = stretched_square(image, aspect, faces)
+                note.update({"finding": SQUARE_RETURNED, "faces_detected": len(faces), "stretch_evidence": evidence})
+                if stretched:  # SQUARE_UNSTRETCH_V1
+                    fixed = _unstretched(image, aspect)
+                    fixed = fixed.convert("RGB") if fixed.mode not in ("RGB", "L") else fixed
+                    out = io.BytesIO()
+                    fixed.save(out, format="JPEG", quality=92)
+                    return out.getvalue(), {**note, "status": "UNSTRETCHED", "size": list(fixed.size),
+                                            "format": "JPEG"}
                 plan = subject_cover_box(width, height, aspect, faces)
                 verdict = "CROP"
-                note.update({"finding": SQUARE_RETURNED, "faces_detected": len(faces)})
             if verdict == "UNCHANGED":
                 return data, {**note, "status": "UNCHANGED"}
             if verdict == "TOO_WIDE":
