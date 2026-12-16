@@ -231,6 +231,9 @@ if [ ! -f "$RUNTIME/.nalu_setup_owner" ]; then
   run .qingshan-venv/bin/python "$S/apply_runtime_fixups.py" --runtime-root "$RUNTIME"
   printf '{"created_by":"setup_host.sh","at":"%s","pin":"%s"}\n' "$TS" "$PIN" >"$RUNTIME/.nalu_setup_owner"
 fi
+# a runtime from before 2026-12-16 that has not begun a series: without this its first one is not directed
+.qingshan-venv/bin/python lines/nalu/runtime/tools/craft_profile.py --runtime "$RUNTIME" ensure-new >>"$LOG" 2>&1 \
+  || NOTES+=("craft profile not checked (craft_profile.py ensure-new)")
 grep -q 'NALU_ENGINE_ROOT=' "$HOME/.bashrc" 2>/dev/null || cat >>"$HOME/.bashrc" <<EOF
 # NALU line (setup_host.sh)
 export NALU_ENGINE_ROOT="$ENGINE" NALU_RUNTIME_ROOT="$RUNTIME" NALU_WORK_ROOT="$ENGINE/workflow/nalu"

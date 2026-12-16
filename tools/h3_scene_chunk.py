@@ -289,6 +289,13 @@ def _half_up(value: float) -> float:
     return math.ceil(value * 2 - 1e-9) / 2
 
 
+def _positive(value: Any) -> float:
+    try:
+        return max(0.0, float(value or 0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def natural_shot_seconds(shot: dict[str, Any], language: str = "zh") -> float:
     """The shot's own playing time inside a chunk (not the 4 s single-unit floor): the line + a pad, plus the
     authored lead-in reaction / entrance; a point-of-view insert 2 s; a silent beat 2.5 s.  Rounded up to 0.5 s."""
@@ -304,6 +311,8 @@ def natural_shot_seconds(shot: dict[str, Any], language: str = "zh") -> float:
     shared = exchange_beat_seconds(beat) if beat and not dialogue and exchange_active() else None
     if shared is not None:  # MOVEMENT_EXCHANGE_V1: the beats of one engine-split exchange share its 4 s call
         return shared
+    if not dialogue and not beat and _positive(spec.get("action_seconds")):  # a customer's script (staging_review.fit_timing)
+        return max(MIN_SHOT_SECONDS, _half_up(_positive(spec.get("action_seconds"))))
     if beat and not dialogue:  # ACTION_BEATS_V1 (Mac line L02): a fight beat plays its moves, not a 2.5 s pose
         try:
             silent = max(MIN_SHOT_SECONDS, float(beat.get("seconds") or SILENT_SHOT_SECONDS))
@@ -312,6 +321,8 @@ def natural_shot_seconds(shot: dict[str, Any], language: str = "zh") -> float:
     seconds = estimated_speech_seconds(dialogue, language) + LINE_PAD_SECONDS if dialogue else silent
     if dialogue and (action.get("lead_in_reaction") or key.get("role") == "REACTION"):
         seconds += LEAD_IN_REACTION_SECONDS
+    if dialogue:
+        seconds += _positive(spec.get("action_lead_seconds"))
     if cont.get("entrance"):
         seconds += ENTRANCE_SECONDS
     return max(MIN_SHOT_SECONDS, _half_up(seconds))
@@ -350,7 +361,27 @@ def _chunk_cost(seconds: float, crosses_scene: bool) -> float:
     return cost
 
 
-def plan_chain(shots: list[dict[str, Any]], seconds: list[float]) -> list[list[int]]:
+def max_shots_per_unit(environ: dict[str, str] | None = None) -> int | None:
+    """``qingshan.json`` ``generation.h3_max_shots_per_unit`` (env NALU_H3_MAX_SHOTS_PER_UNIT first): the most shots one
+    clip may hold, None (the default) = no limit.  Blind-reviewed clips showed about one wrong prop or person per cut
+    inside a clip (焚骨宴 E14, 2026-12-16); fewer shots per clip costs more start frames and makes a redo cheaper."""
+    env = os.environ if environ is None else environ
+    value: Any = env.get("NALU_H3_MAX_SHOTS_PER_UNIT")
+    path = env.get("QINGSHAN_CONFIG") or (str(Path(env["NALU_RUNTIME_ROOT"]) / "qingshan.json")
+                                          if env.get("NALU_RUNTIME_ROOT") else "")
+    if not value and path:
+        try:
+            value = (json.loads(Path(path).read_text(encoding="utf-8")).get("generation") or {}).get(
+                "h3_max_shots_per_unit")
+        except (OSError, ValueError, AttributeError):
+            value = None
+    try:
+        return int(value) if int(value) >= 1 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def plan_chain(shots: list[dict[str, Any]], seconds: list[float], *, max_shots: int | None = None) -> list[list[int]]:
     """Optimal contiguous partition of one chain (indices), 10-15 s per chunk where possible, never > 15 s, never
     more than 3 people on screen or 3 speakers.  A single shot longer than 15 s stays alone (the writer split
     feedback is unchanged)."""
@@ -369,6 +400,8 @@ def plan_chain(shots: list[dict[str, Any]], seconds: list[float]) -> list[list[i
                 speakers.add(shot_speaker(shots[start]))
             scenes.add(shot_scene(shots[start]))
             single = start == end - 1
+            if max_shots and end - start > max_shots:
+                break
             if not single and (total > CHUNK_MAX_SECONDS + 1e-9 or len(people) > MAX_PEOPLE_PER_CHUNK
                                or len(speakers) > MAX_SPEAKERS_PER_CHUNK):
                 break
@@ -438,7 +471,8 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
         if not order:
             for s in chain:
                 order += [c for c in shot_people(s) if c not in order]
-        parts, exchanges = exchange_parts(chain, secs, fights) if fights else (plan_chain(chain, secs), set())
+        parts, exchanges = exchange_parts(chain, secs, fights) if fights else (
+            plan_chain(chain, secs, max_shots=max_shots_per_unit()), set())
         long_meta: dict[int, dict[str, Any]] = {}
         if exchanges and long_take_active():  # LONG_TAKE_FIGHT_V1
             parts, exchanges, long_meta = merge_long_takes(chain, parts, exchanges,
@@ -473,6 +507,7 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
                 lead = LEAD_IN_REACTION_SECONDS if (action.get("lead_in_reaction") or (
                     _cont(shot).get("key_moment") or {}).get("role") == "REACTION") else 0.0
                 lead += ENTRANCE_SECONDS if _cont(shot).get("entrance") else 0.0
+                lead += _positive(_spec(shot).get("action_lead_seconds"))
                 lines.append({"shot_id": str(shot["shot_id"]), "speaker_id": shot_speaker(shot),
                               "text": spoken_text(shot_dialogue(shot)), "start": round(at + min(lead, dur - 1.0), 3),
                               "end": round(at + dur, 3)})
@@ -1017,7 +1052,7 @@ def exchange_parts(chain: list[dict[str, Any]], secs: list[float], fights: set[s
 
     def flush() -> None:
         if run:
-            sub = plan_chain([chain[i] for i in run], [secs[i] for i in run])
+            sub = plan_chain([chain[i] for i in run], [secs[i] for i in run], max_shots=max_shots_per_unit())
             parts.extend([[run[j] for j in p] for p in sub])
             run.clear()
 

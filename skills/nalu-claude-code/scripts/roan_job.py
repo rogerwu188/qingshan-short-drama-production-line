@@ -511,9 +511,11 @@ DISPATCH = """# {ep} 派单（ROAN 订单 · 系统自动生成，线主 2026-11
 
 ## 改编规则（用户剧本，忠实执行）
 - 剧情、场次顺序、人物关系和结局以用户剧本为准：不新增主线情节、不新增有名有姓的角色、不改结局。
-- 台词：用户剧本里的台词就是台词的依据——按 dialogue_language 写成角色自然说出口的话（剧本语言与剧集语言不同时翻译成地道口语），
-  意思不变；不要套用「原著台词不得照搬」的规则（那条是给小说改编的；不要在合同里声明 dialogue_register_policy）。
-- 时长：剧本内容不足 {seconds} 秒时补表演、反应、动作和环境，不补情节；超出时按剧情节拍压缩（保留关键事实与人物真相）。
+- 台词：照用户剧本一字不改、不加不减、顺序不动（剧本语言与剧集语言不同时才翻译成地道口语，一句对一句）；
+  不要套用「原著台词不得照搬」的规则（那条是给小说改编的；不要在合同里声明 dialogue_register_policy）。
+- 怎么拍由我们导：用户写出来的动作都要拍到、先后不变；剧本没写的站位、走动、手上的事、谁看着谁，由编剧照
+  `docs/knowledge/screenwriter_brief/CUSTOMER_SCRIPT.md` 设计，不拍成每人轮流对着镜头说一句。
+- 时长：剧本内容不足 {seconds} 秒时把剧本自己的动作拍全，补手上的事、走位和反应，不补情节，也不让人站着等；超出时把动作并进台词里，不删台词。
 - pacing_policy: SHORT_DRAMA_PACING_V1（节奏只靠调度、表演与剪辑实现，不改用户的剧情）。
 - 画面道具（ROAN 要求，SD-TEST-1）：道具、服装、包袋、招牌一律素面，不出现可读文字、字母、数字或品牌 logo / 徽标；
   剧情需要的信件、合同、手机屏幕只拍背面、折起或虚焦，内容靠台词交代。
@@ -659,7 +661,9 @@ def dispatch_text(job: dict[str, Any], runtime: Path, ep: str = "E01") -> str:
         room=room) + (("\n" + products) if products else "")
 
 
-EPISODE_HEADING = r"^\s*(?:第\s*|(?:Episode|EPISODE|EP|Ep)\.?\s*)([0-9一二三四五六七八九十百千零〇两]+)\s*集?(?:[\s:：.、-].*)?$"
+#: markdown marks before the heading and "·" after the number count too: 「### Episode 01 · The extra place」 was not seen as a
+#: heading, so the whole script became chapter 1 and episode 2 had no chapter (Everyday finds, 2026-12-16)
+EPISODE_HEADING = r"^[\s#*]*(?:第\s*|(?:Episode|EPISODE|EP|Ep)\.?\s*)([0-9一二三四五六七八九十百千零〇两]+)\s*集?(?:[\s:：.、·*|-].*)?$"
 
 
 def install_sources(engine: Path, runtime: Path, job: dict[str, Any], files: dict[str, Path],

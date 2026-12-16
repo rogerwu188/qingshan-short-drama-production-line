@@ -251,7 +251,7 @@ class EditorialCarry(unittest.TestCase):
         except Exception as exc:  # noqa: BLE001 - the module needs the full engine tree
             raise unittest.SkipTest(f"build_nalu_preproduction not importable: {exc}")
 
-    def build(self, *, bili: bool):
+    def build(self, *, bili: bool, timing=None):
         vo = self.vo
         row = vo.shot("E01-S01-01", 3.0, "Elias：Not yet.", cast=[vo.ELIAS], speaker_id=vo.ELIAS)
         row["prompt_spec"]["action"].update(
@@ -259,6 +259,7 @@ class EditorialCarry(unittest.TestCase):
             lead_in_reaction_en="Elias exhales once", business_en="presses the token onto the desk",
             microexpression_design="眼神一冷", performance={"delivery_en": "low and clipped"})
         row["prompt_spec"]["props"] = [{"prop_id": "PROP-TOKEN", "holder_id": vo.ELIAS, "hand": "right"}]
+        row["prompt_spec"].update(timing or {})
         contract, plan_rows, index = vo.editorial_inputs([row], vo.entities(with_ledger=False))
         contract["non_character_entities"] = [{"entity_id": "PROP-TOKEN", "name": "令牌",
                                                "english_name": "war token", "description_en": "a black iron token"}]
@@ -295,6 +296,13 @@ class EditorialCarry(unittest.TestCase):
         prop = spec["props"][0]
         self.assertEqual((prop["holder_id"], prop["hand"], prop["description_en"]),
                          (self.vo.ELIAS, "right", "a black iron token"))
+
+
+    def test_the_time_a_customers_action_was_given_reaches_the_clip_plan(self):
+        """Everyday finds E02 (2026-12-16): S1 planned 82.5 s, S2 dropped the shots' seconds and planned 69.5 s."""
+        spec = self.build(bili=True, timing={"action_seconds": 4.5, "action_lead_seconds": 1.5})
+        self.assertEqual((spec["action_seconds"], spec["action_lead_seconds"]), (4.5, 1.5))
+        self.assertNotIn("action_seconds", self.build(bili=True))
 
 
 class ReactionOwnerTest(unittest.TestCase):
