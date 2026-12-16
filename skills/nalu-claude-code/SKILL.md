@@ -183,7 +183,7 @@ python3 $S/codex_production.py report                                # 给线主
   新版说明文件在下次会话生效，不需要为此重启网关。
 - `IDLE` + `BLOCKED` / `ERROR`：属于安装/环境问题的由代理修好后 `resume --message "继续"`；修不了的把 note 和日志末尾记进
   `$NALU_RUNTIME_ROOT/series/STATUS.md` 并告诉线主，本项目暂停。
-- `FINAL_REVIEW_REQUIRED`：**心跳 `tick` 自己处理**——引擎启动独立的 `codex exec` 审核者（`gpt-6.1-sol`，申报为 `hopsapi/gpt-6.1-sol`，全新会话、固定的审核说明，自己写答案并 submit），提交后自动 resume 生产者；你不用做任何事（线主 2026-11-09）。
+- `FINAL_REVIEW_REQUIRED`：**心跳 `tick` 自己处理**——引擎先让 `gpt-6.3-astra` 一次看完全片（`final_direct_review.py`，失败自动换下面这位），再不行启动独立的 `codex exec` 审核者（`gpt-6.1-sol`，申报为 `hopsapi/gpt-6.1-sol`，全新会话、固定的审核说明，自己写答案并 submit），提交后自动 resume 生产者；你不用做任何事（线主 2026-11-09）。
   只有收到 `FINAL_REVIEW_REQUIRED:EXHAUSTED`（审核者试了 2 次都没提交）或 `FINAL_REVIEW_REQUIRED:PRODUCER_STILL_STOPPED`（审核已提交但生产者仍停在终审）时才轮到你：看 `$NALU_RUNTIME_ROOT/claude_code/<EP>/final_reviewer/` 下的日志找原因；能修就修好后用子智能体（模型 `storyclaw/claude-opus-5`）按请求做一次独立终审并让它自己 submit，然后 `resume --message "继续"`；判拒不停线（按 §7 默认放行）。修不了的记进 `series/STATUS.md`。
 - `IDLE` + `FINAL_CUT_READY`：不要停，按 §6 发行，再按 §7 启动下一集。`note` 里的默认接受记录汇总进 `series/STATUS.md`。
 - `IDLE` 但没有 NALU_STATUS 行（会话异常结束）：`resume --message "继续，并在最后输出 NALU_STATUS 行"`。

@@ -58,6 +58,8 @@ CODEX_PRICES: dict[str, dict[str, float]] = {
     "gpt-6.2-sol": dict(_SOL),       # same price as 6.1 (43 usage records, zero error)
     "gpt-6.1-terra": {"input": 6.0, "cached_input": 0.3, "output": 30.0},
     "gpt-6-luna": {"input": 0.6, "cached_input": 0.06, "output": 3.0},
+    # 2026-12-16: 30 usage records, zero error; its long-context tier is unmeasured, so none is applied
+    "gpt-6.3-astra": {"input": 48.0, "cached_input": 2.4, "output": 240.0},
 }
 DEFAULT_CODEX_MODEL = "gpt-6.1-sol"
 #: the screenplay writer on claude-opus-5-5 (opus_screenplay_writer.py) records its calls here as ``llm_writer``

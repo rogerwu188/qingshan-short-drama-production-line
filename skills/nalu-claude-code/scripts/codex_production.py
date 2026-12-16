@@ -151,6 +151,10 @@ CODEX_ADAPTER = """
 # hours twice).  The producer never sees or writes the answers; the reviewer submits them itself.
 REVIEWER_MODEL = "gpt-6.1-sol"
 REVIEWER_MODEL_ID = f"hopsapi/{REVIEWER_MODEL}"   # declared in the answers; allow-listed in final_audience_review
+#: qingshan.json quality.final_review_model: one of these (final_direct_review.py: one call that sees the frames and
+#: hears the sound; the first is the default, line owner 2026-12-16) or REVIEWER_MODEL (Gemini's passes unless
+#: NALU_GEMINI_REVIEW=off, then the Codex reviewer), which is also the fall-back when the one call fails
+DIRECT_REVIEW_MODELS = ("gpt-6.3-astra",)
 MAX_REVIEWER_ATTEMPTS = 2
 REVIEW_REQUIRED_CODE = 10   # final_audience_review.py status: request prepared, no submitted review yet
 
@@ -302,6 +306,52 @@ def review_status_code(episode: str) -> int:
         return -1
 
 
+def final_review_model() -> str:
+    """``quality.final_review_model``; anything missing or unknown is the default, DIRECT_REVIEW_MODELS[0]."""
+    quality = read_json(roots()[1] / "qingshan.json").get("quality")
+    model = str((quality if isinstance(quality, dict) else {}).get("final_review_model") or "").strip()
+    return model if model in (*DIRECT_REVIEW_MODELS, REVIEWER_MODEL) else DIRECT_REVIEW_MODELS[0]
+
+
+def launch_direct_review(episode: str, request: Path, answers: Path, d: Path, state: dict[str, Any], model: str,
+                         env: dict[str, str]) -> dict[str, Any] | None:
+    """Start the one-call review ONCE per request; None = it already had its turn (failed, crashed, could not
+    start), so the caller runs the default review.  It does not use up a default attempt."""
+    request_sha = state.get("request_sha256")
+    if state.get("direct_review_request") == request_sha:
+        return None
+    engine, _ = roots()
+    tool = engine / "lines" / "nalu" / "runtime" / "tools" / "final_direct_review.py"
+    if not tool.is_file():
+        return None
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    process_id = f"direct-final-reviewer-{episode}-{ts}"
+    venv = engine / ".qingshan-venv" / "bin" / "python"
+    step3, log, record = d / f"direct_{ts}.step3.md", d / f"direct_{ts}.log", d / f"direct_{ts}.json"
+    prompt = reviewer_prompt(episode, request, answers, process_id, "")
+    step3.write_text(prompt[prompt.index("3. 逐镜（"):prompt.index("4. 按 `answer_contract`")].rstrip(), encoding="utf-8")
+    child = dict(env)
+    child.pop(KEY_ENV, None)   # Codex's provider key name; the tool resolves the line's HopsAPI key itself
+    p = provider() or {}
+    if not child.get("HOPSAPI_API_KEY") and "hopsapi" in str(p.get("base_url") or "").lower() and p.get("api_key"):
+        child["HOPSAPI_API_KEY"] = p["api_key"]
+    argv = [str(venv if venv.is_file() else sys.executable), str(tool),
+            "--request", str(request), "--answers", str(answers), "--record", str(record), "--step3", str(step3),
+            "--process-id", process_id, "--model", model, "--submit"]
+    state["direct_review_request"] = request_sha
+    try:
+        with open(log, "w", encoding="utf-8") as out:
+            proc = subprocess.Popen(with_follow_up_tick(argv), cwd=engine, stdout=out, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL, env=child, start_new_session=True)
+    except OSError:
+        return None
+    state.update({"pid": proc.pid, "log": str(log), "process_id": process_id, "model": f"hopsapi/{model}",
+                  "direct_review": str(record), "started_at": datetime.now(timezone.utc).isoformat()})
+    write_json(d / "reviewer.json", state)
+    note(f"{episode} 独立终审：引擎启动 hopsapi/{model} 直接看片终审（pid {proc.pid}；失败自动改走原来的终审）")
+    return {"status": "STARTED", "pid": proc.pid, "attempt": 0, "log": str(log)}
+
+
 #: bump when reviewer_prompt changes in a way that can turn an EXHAUSTED review into a valid one; an updated
 #: engine then gets a fresh set of reviewer attempts for the same request (…1324 E04: the sound pass rule)
 REVIEWER_PROMPT_VERSION = "4"   # 3: video-native Gemini pass + local evidence pack (2026-11-19); 4: multi-pass (11-20)
@@ -330,6 +380,12 @@ def launch_reviewer(episode: str) -> dict[str, Any]:
     attempts = int(state.get("attempts") or 0)
     if attempts >= MAX_REVIEWER_ATTEMPTS:
         return {"status": "EXHAUSTED", "attempts": attempts, "log": state.get("log")}
+    model = final_review_model()
+    if model in DIRECT_REVIEW_MODELS and not attempts:
+        started = launch_direct_review(episode, request, answers, d, state, model, env)
+        if started:
+            return started
+        note(f"{episode} 独立终审：{model} 直接看片终审没有完成，改走原来的终审（{REVIEWER_MODEL_ID}）")
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     process_id = f"codex-final-reviewer-{episode}-{ts}"
     venv = engine / ".qingshan-venv" / "bin" / "python"

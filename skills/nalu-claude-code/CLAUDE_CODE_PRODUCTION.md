@@ -583,6 +583,8 @@ S7 最后的「独立终审」要求独立进程、StoryClaw 白名单模型的�
 候选片在 `workflow/nalu/<EP>/assembly/<EP>_final_candidate_9x16.mp4`，请求在 `runtime/reviews/<EP>/final_audience_request.json`；
 终审通过前成片**不会**进 deliverables（Roger 2026-10-29）。你不得冒充审核者、不得写答案或绕过该门：报 `FINAL_REVIEW_REQUIRED`，
 note 写请求路径；编排代理安排审核者（SKILL.md §5），提交后用「继续」恢复你，你接着做终包 QA、放入 deliverables，报 `FINAL_CUT_READY`。
+终审默认由 `gpt-6.3-astra` 一次看完全片画面和声音（`final_direct_review.py`，线主 2026-12-16；每版候选片只试一次，失败自动改走 Gemini 初审 + Codex 核对；
+某部剧想退回：`qingshan.json` `quality.final_review_model` 写 `gpt-6.1-sol`）。它列的问题多：只有 P0/P1 且观众第一眼就会发现的（`viewer_notice: clear`）才付费重做，其余只记录。
 **终审后的一轮自动修复（线主 2026-11-20，`final_fix_round.py`）**：终审判拒（`REJECT_RECUT`），或判过但有确认的必查缺陷时，
 引擎自己做**一轮**修复再终审一次，第二次结论无论如何都继续（`NALU_FINAL_FIX_ROUNDS` 默认 1，0 关闭；绝不循环）：
 免费的 S7 修复（静止长镜用相邻单元未用画面切开/推近、音频床跳变→加长切点交叉淡化、配乐生硬起停→加长淡入淡出、字幕换行→拆成连续字幕、尾音被剪→加宽尾音保护）
