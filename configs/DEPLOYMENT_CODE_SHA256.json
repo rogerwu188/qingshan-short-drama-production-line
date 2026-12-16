@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2891,
+  "file_count": 2892,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -773,7 +773,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "75bdb747420d03c18276f22b8949c3f92e6358358374aa3a9a732442611ae06a"
+      "sha256": "e734ce3793d561373bf4681c7732ee54be0232aeef716eb5b0968296ff651b1a"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -10902,6 +10902,10 @@
     {
       "path": "tools/tests/test_transition_smoothness_gate.py",
       "sha256": "b3acdd0fa253e68808559963e86b48ae8cedc3051355dcf5e5e54f543a59de85"
+    },
+    {
+      "path": "tools/tests/test_transition_space_keys.py",
+      "sha256": "5b62473331c72ca6691d27f8fe000bce8d30f08f1bf1d34e5ef4afbfe7fbe072"
     },
     {
       "path": "tools/tests/test_tune_e17_scene_boundary_brightness.py",
