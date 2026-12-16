@@ -64,6 +64,7 @@ GUIDE_DIR = ROOT / "assets" / "h3_official"
 TAIL_ROLES = {"PREVIOUS_UNIT_REAL_FINAL_FRAME", "PREVIOUS_UNIT_FINAL_FRAME"}
 #: never a picture for H3: floor plans, and the previous unit's frame sent only as a state reference
 DIAGRAM = re.compile(r"space_map|SPACE_MAP|GSM-|subspace|SUBSPACE|overview", re.I)
+PLACE_ROLES = {"SCENE_LOCATION_REFERENCE", "SCENE_ANGLE_PLATE"}
 STATE_ONLY_ROLES = {"PREVIOUS_REAL_TAIL_STATE_AUTHORITY"}
 _D = re.compile(r"<d>\s*(\[[A-Za-z ]+\])?\s*(.*?)\s*</d>", re.S)
 _CUT = re.compile(r"\[Shot (\d+)\]\s*At (\d{2}):(\d{2}\.\d{1,3})")
@@ -171,6 +172,26 @@ def cut_times(task: dict[str, Any], compiled: str) -> list[float]:
     return [float(x) for x in (chunk.get("starts") or [])[1:]]
 
 
+def _place_needed(task: dict[str, Any]) -> str:
+    """'' when the start frame already shows every background of the clip, else the camera side (MASTER / SIDE / ...) a
+    later shot turns to.  An empty wide picture of the place pulls H3 to full-body wide shots (ROAN 0430 E01,
+    2026-12-15), so it goes only with a clip that cuts to a background the start frame does not show."""
+    specs = [s for s in _machine(task, "ordered_prompt_specs") or [] if isinstance(s, dict)]
+    chunk = _machine(task, "scene_chunk") or {}
+    if len(specs) < 2 or chunk.get("movement_exchange"):
+        return ""
+    angles = [str(a or "").upper() for a in chunk.get("angles") or []]
+    for angle in angles[1:]:
+        if angle != angles[0]:
+            return angle
+    def faced(spec: dict[str, Any]) -> set[str]:
+        return {str(r.get("character_id")) for r in spec.get("cast") or [] if r.get("face_visibility") == "FRONT_FACE_VISIBLE"}
+    first = faced(specs[0])
+    if first and any(faced(s) and not faced(s) & first for s in specs[1:]):  # a reverse shot
+        return "REVERSE"
+    return ""
+
+
 def references(task: dict[str, Any]) -> list[dict[str, Any]]:
     """The pictures to send, in order: the start frame, then one picture per person / prop / place.  Floor plans, a
     previous frame sent only as a state reference, and a second sheet of the same person are left out."""
@@ -183,6 +204,11 @@ def references(task: dict[str, Any]) -> list[dict[str, Any]]:
     acts = json.dumps([((s.get("action") or {}).get("primary_action"), (s.get("action") or {}).get("completion_state"))
                        for s in _machine(task, "ordered_prompt_specs") or []], ensure_ascii=False)
     unmasks = bool(re.search(r"(?:摘|揭|取|脱|掀)[^，。；]{0,6}(?:面具|面罩|鬼面)|(?:takes? off|removes?|lifts?) (?:the|his|her) mask", acts))
+    side = _place_needed(task)
+    places = [i for i, role in enumerate(roles, 1) if i > 1 and role in PLACE_ROLES and i <= len(paths)]
+    named = [i for i in places if side and f"_ANGLE_{side}." in str(paths[i - 1])]
+    still = [i for i in places if roles[i - 1] == "SCENE_LOCATION_REFERENCE"]
+    place = (named or still or places)[:1] if side else []
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for i, path in enumerate(paths, 1):
@@ -190,6 +216,8 @@ def references(task: dict[str, Any]) -> list[dict[str, Any]]:
         entity = bound.get(i) or ids.get(str(path), "")
         if i > 1:
             if role in STATE_ONLY_ROLES or role in TAIL_ROLES or DIAGRAM.search(str(path).rsplit("/workflow/", 1)[-1]):
+                continue
+            if i in places and i not in place:
                 continue
             if entity.startswith("CHAR-") and entity in seen and not unmasks:
                 continue
@@ -293,7 +321,8 @@ def facts(task: dict[str, Any], compiled: str, refs: list[dict[str, Any]]) -> di
     style = re.search(r"The target video is[^\n]*?(?=\.\s|;|\n|$)", compiled)
     tail = bool(refs) and refs[0]["role"] in TAIL_ROLES
     kind = {"CHARACTER_IDENTITY_REFERENCE": "identity reference of", "PROP_REFERENCE": "reference of the prop",
-            "SCENE_LOCATION_REFERENCE": "the place, seen empty", "SCENE_ANGLE_PLATE": "the same place from another side, empty"}
+            "SCENE_LOCATION_REFERENCE": "the empty place, for what stands behind people after a cut; its wide view is not a shot of this clip",
+            "SCENE_ANGLE_PLATE": "the empty place from another side, for what stands behind people after a cut; its wide view is not a shot of this clip"}
     prop_names = {str(r.get("prop_id")): _en(r.get("name_en") or r.get("what_en")) for s in specs
                   for r in ((s.get("continuity") or {}).get("props") or []) + ((s.get("continuity") or {}).get("held") or [])
                   if isinstance(r, dict)}

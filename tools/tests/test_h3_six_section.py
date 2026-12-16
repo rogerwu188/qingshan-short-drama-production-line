@@ -207,7 +207,17 @@ class Writing(Base):
                                 "PREVIOUS_REAL_TAIL_STATE_AUTHORITY", "SCENE_LOCATION_REFERENCE"],
             "provider_scope_projection": {"reference_identity_bindings": [
                 {"reference_index": 2, "entity_id": "CHAR-A"}, {"reference_index": 3, "entity_id": "CHAR-A"}]}})
-        self.assertEqual([r["source_index"] for r in refs], [1, 2, 6])
+        self.assertEqual([r["source_index"] for r in refs], [1, 2])  # one shot: the start frame shows the place
+
+    def test_the_place_picture_goes_only_with_a_cut_that_needs_it(self):
+        def unit(angles, faces):
+            return {"reference_images": ["/k.png", "/a.png", "/L_LOCATION_STILL.png", "/L_ANGLE_SIDE.png"],
+                    "reference_roles": ["X", "CHARACTER_IDENTITY_REFERENCE", "SCENE_LOCATION_REFERENCE", "SCENE_ANGLE_PLATE"],
+                    "scene_chunk": {"angles": angles}, "ordered_prompt_specs": [
+                        {"cast": [{"character_id": f, "face_visibility": "FRONT_FACE_VISIBLE"}]} for f in faces]}
+        for angles, faces, sent in ((["MASTER"], "A", [1, 2]), (["MASTER", "MASTER"], "AA", [1, 2]),
+                                    (["MASTER", "SIDE"], "AA", [1, 2, 4]), (["MASTER", "MASTER"], "AB", [1, 2, 3])):
+            self.assertEqual([r["source_index"] for r in six.references(unit(angles, faces))], sent)
 
 
 class Submitting(Base):
