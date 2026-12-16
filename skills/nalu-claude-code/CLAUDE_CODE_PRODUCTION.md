@@ -119,6 +119,7 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
    budget_cap/genre/dialogue_language/genre_lang/synopsis/authorization/characters/locations/owner_words）。派单给出的 title、owner_id、
    style、genre、dialogue_language、budget_cap、`authorization`（含 `rights_basis` 原话）和 owner_words **逐字复制**；`synopsis`、
    `characters`、`locations` 由你按原著写。已出现的角色和地点逐字沿用原 ID 和设定，只追加新的。
+   派单给了 `end_card_line`（客户剧本自己写的片尾卡文字）就逐字写进简报，片尾卡用它代替「未完待续」；没给就不写。
 4. `$P $S/apply_runtime_fixups.py --runtime-root $NALU_RUNTIME_ROOT --character <名>=<CHAR-ID>:<slug> ... --cap <预算> --language <dialogue_language>`，
    再 `$P $S/make_endcard.py --runtime-root $NALU_RUNTIME_ROOT --title <剧名> --subtitle "第N集 · <集名>" --language <dialogue_language>`
    （英文剧 `--subtitle "EPISODE 01 · <episode title>" --language en`；日文剧 `--subtitle "第1話 · <話タイトル>" --language ja`

@@ -15,7 +15,8 @@ The ROAN service (nalu-roan on the fleet box) dispatches an accepted brief to a 
   or a RELEASE_HELD episode's newest assembly cut, flagged ``held``) is uploaded to HopsAPI file storage (free,
   the line's key, like review_upload) and listed in ``ROAN_JOB.json`` ``deliveries``; the fleet report carries
   them (``status.roan``) and the ROAN service copies the file to our delivery storage and reports
-  episode.delivered.  One upload per tick; an expired, unreceived upload is sent again.
+  episode.delivered.  One upload per tick; an expired, unreceived upload is sent again.  An episode listed in
+  ``ROAN_JOB.json`` ``hold_delivery`` (["E02"], written by a maintainer) is never uploaded until it is taken off.
 * ``release`` (fleet ``roan_release``) the service releases the next episode (one per UTC day) and lists what it
   received; the tick starts episode N+1 only when N+1 <= released_through and N+1 <= episodes.
 * ``stop_job`` (fleet ``roan_job_stop``) the episode in flight is stopped, the job marked STOPPED and the line
@@ -1135,7 +1136,7 @@ def repair_titles(cp: Any, job: dict[str, Any], ep: str, cut: Path, reason: str)
             report: dict[str, Any] = {}
             make_endcard.render_png(title, episode_line, language, make_endcard.resolve_font(language), png,
                                     aspect="16:9" if width > height else "9:16", report=report,
-                                    size=(width, height))
+                                    size=(width, height), tagline=make_endcard.brief_line(brief))
             png.with_suffix(".json").write_text(json.dumps({**report, "title": title}, ensure_ascii=False, indent=2),
                                                 encoding="utf-8")
             rec["endcard"] = {"lines": report.get("lines"), "start": round(start, 3)}
@@ -1328,6 +1329,8 @@ def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None
         for sess in sorted((runtime / "claude_code").glob("*/session.json"), key=lambda p: ep_number(p.parent.name)):
             ep = sess.parent.name
             if not EP_RE.fullmatch(ep) or ep_number(ep) > int(job["episodes"]):
+                continue
+            if ep in (job.get("hold_delivery") or []):  # the owner watches this cut first; a maintainer lifts it
                 continue
             s = read_json(sess)
             if cp.alive(s.get("pid")):

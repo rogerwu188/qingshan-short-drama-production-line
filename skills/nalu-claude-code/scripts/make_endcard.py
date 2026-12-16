@@ -195,13 +195,23 @@ def latin_subtitle(subtitle, language):
     return " · ".join(parts)
 
 
-def make(title, subtitle, language, font, png, out, ffmpeg="ffmpeg", aspect="9:16", report=None, size=None):
+def brief_line(brief):
+    """The card's last line an episode's production brief asks for (``end_card_line``: a customer's script names its
+    own card, ROAN "Everyday finds" 2026-12-16); None = the language's 未完待续."""
+    return " ".join(str((brief or {}).get("end_card_line") or "").split()) or None
+
+
+def make(title, subtitle, language, font, png, out, ffmpeg="ffmpeg", aspect="9:16", report=None, size=None,
+         tagline=None):
     """Render the card PNG and its 3 s mp4 (silent stereo track); returns out.  ``aspect`` 16:9 -> 1280x720.
+    ``tagline`` replaces the language's 未完待续 line (:func:`brief_line`).
     ``size`` (w, h) draws it at another raster (:func:`render_png`).
     The glyph report (fonts per line, warnings) is written to ``<png>.json`` and into ``report`` when given."""
     report = {} if report is None else report
     subtitle = latin_subtitle(subtitle, language)
     sized = {"size": tuple(size)} if size else {}
+    if tagline:
+        sized["tagline"] = tagline
     png = render_png(title, subtitle, language, font, png, report=report, **sized) if not is_landscape(aspect) else \
         render_png(title, subtitle, language, font, png, aspect="16:9", report=report, **sized)
     report.update(title=title, subtitle=subtitle, language=language)

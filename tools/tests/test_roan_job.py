@@ -439,6 +439,16 @@ class DeliveryTest(unittest.TestCase):
         rj.write_json(rj.job_path(self.runtime), job)
         self.assertIsNone(rj.deliver_tick(self.cp, uploader=self.up))                     # received: done
 
+    def test_hold_delivery_keeps_a_finished_cut_on_the_box(self):
+        job = rj.load_job(self.runtime)
+        job["hold_delivery"] = ["E01"]
+        rj.write_json(rj.job_path(self.runtime), job)
+        self.assertIsNone(rj.deliver_tick(self.cp, uploader=self.up))
+        self.assertEqual((self.uploads, rj.load_job(self.runtime)["deliveries"]), ([], {}))
+        job["hold_delivery"] = []
+        rj.write_json(rj.job_path(self.runtime), job)
+        self.assertEqual(rj.deliver_tick(self.cp, uploader=self.up)["episode"], "E01")
+
     def test_held_episode_delivers_its_assembly_cut_flagged(self):
         self.cut.unlink()
         work = self.engine / "workflow" / "nalu"

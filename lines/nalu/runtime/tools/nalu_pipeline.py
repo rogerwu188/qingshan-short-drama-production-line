@@ -14793,6 +14793,8 @@ def s7_episode_endcard(ctx: Ctx, res: StageResult) -> Path | None:
         # a 768p episode's card is drawn at its 768x1344 / 1344x768 delivery raster (2026-12-05)
         size = ctx_delivery_size(ctx)
         sized = {"size": size} if size != _aspect.frame_size(ctx_aspect(ctx)) else {}
+        if _endcard.brief_line(brief):  # the customer's own card line instead of 未完待续
+            sized["tagline"] = _endcard.brief_line(brief)
         if landscape:  # 1280x720 card for a 16:9 series (2026-12-02)
             _endcard.make(series, episode_line, language, font, out.with_suffix(".png"), out,
                           ffmpeg=_media.require_ffmpeg(), aspect="16:9", report=glyphs, **sized)

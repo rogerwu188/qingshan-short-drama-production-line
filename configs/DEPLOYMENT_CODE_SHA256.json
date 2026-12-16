@@ -1005,7 +1005,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "9bd69df36e8cfb5d349c2053614edc556a39ce518f925deab0017558df798302"
+      "sha256": "888f84e63a449f8be5195a66a7524e54bbe9c888b8918df0e1b0e8348f5c484e"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1313,7 +1313,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "914e353210176d156fd5b88134bc6271b19db28fbed683dfbc19b57fa3ffd0a8"
+      "sha256": "2fbb153fdb6906e11e2486a1a96ce72b5840410a532336b0027b51bebb49489c"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -1389,7 +1389,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/make_endcard.py",
-      "sha256": "cab6876cff7b344d6cd458772fe15ea5681282e044a7a6179c116d8adc1acb58"
+      "sha256": "2000badfe63b888e352a49999609c15d40711d25f614a5ce4b56f995e8d3c131"
     },
     {
       "path": "skills/nalu-claude-code/scripts/plan_compile.sh",
@@ -1425,7 +1425,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_job.py",
-      "sha256": "7320e74de2a925ed39699968f62f0bea4e7ae2328ed313c6e605022d3d5b676b"
+      "sha256": "5dad3bba83434e0a2cf3ac5e97d6600dcc9fcc35d3087e9da0bb4ceef62cdc3f"
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_voice.py",
@@ -9349,7 +9349,7 @@
     },
     {
       "path": "tools/tests/test_leading_burst_face_count_endcard.py",
-      "sha256": "6bfeb69ef0f3e4a1765bf3c2290cb38b80d1a2d216dc6c35241ff1f02db283de"
+      "sha256": "96396c644818fd8919604201ecbfcec2806fc3fb327facdc5c4d635715db55c8"
     },
     {
       "path": "tools/tests/test_ledger_and_irony.py",
@@ -10341,7 +10341,7 @@
     },
     {
       "path": "tools/tests/test_roan_job.py",
-      "sha256": "4ab67b75f347277df1131f62363739e51117399ebde6badadecd69655921f852"
+      "sha256": "23a99bc94d7d60165bf3dfdc2a3d7126387aaf3f7161aff51f78475c7ad1ce3b"
     },
     {
       "path": "tools/tests/test_roan_sell_drama.py",
