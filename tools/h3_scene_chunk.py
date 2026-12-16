@@ -464,6 +464,7 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
     rows: list[dict[str, Any]] = []
     fights = fight_scene_ids(shots) if exchange_active() else set()
     six = six_section_planning(shots)  # H3_SIX_SECTION_V1: None unless the series' prompt writer is on
+    six_fights = _six_writes_fights(six, shots)
     for chain in chains(shots):
         secs = [natural_shot_seconds(s, language) for s in chain]
         first_cont = _cont(chain[0])
@@ -476,7 +477,7 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
         long_meta: dict[int, dict[str, Any]] = {}
         if exchanges and long_take_active():  # LONG_TAKE_FIGHT_V1
             parts, exchanges, long_meta = merge_long_takes(chain, parts, exchanges,
-                                                           max_actions=2 if six is not None else None)
+                                                           max_actions=2 if six_fights else None)
         chain_id = shot_scene(chain[0]) or str(chain[0].get("shot_id"))
         previous_angles: list[str] = []
         previous_group: list[dict[str, Any]] = []
@@ -489,9 +490,9 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
             segments: list[dict[str, Any]] = []
             if long_take:
                 beats = long_take["beats"]
-                pace = SIX_SECTION_BEAT_SECONDS if six is not None else LONG_TAKE_BEAT_SECONDS
+                pace = SIX_SECTION_BEAT_SECONDS if six_fights else LONG_TAKE_BEAT_SECONDS
                 segments = long_take_segments([[str(chain[i]["shot_id"]) for i in b] for b in beats],
-                                              close=bool(long_take["close"]) and six is None, beat_seconds=pace)
+                                              close=bool(long_take["close"]) and not six_fights, beat_seconds=pace)
                 group_secs = long_take_shot_seconds(beats, segments, beat_seconds=pace)
             content = round(sum(group_secs), 3)
             time_cuts = {}
@@ -1121,11 +1122,16 @@ def six_section_planning(shots: list[dict[str, Any]]) -> Any:
         return None
 
 
+def _six_writes_fights(six: Any, shots: list[dict[str, Any]]) -> bool:
+    """False with the writer off and for a new series' ``auto``: its fight clips stay the LONG_TAKE_FIGHT_V1 ones."""
+    return six is not None and six.fights_planned(str((shots[0] if shots else {}).get("shot_id") or "").split("-", 1)[0])
+
+
 def six_section_fight_seconds(shots: list[dict[str, Any]], *, language: str = "zh") -> dict[str, float]:
     """{shot id: its seconds in a fight clip} of an episode planned for model-written prompts, whose fight clips are
     shorter than the shots' natural times; {} for every other episode.  The S1 runtime estimate reads it, so the script
     is written to the episode's target."""
-    if six_section_planning(shots) is None:
+    if not _six_writes_fights(six_section_planning(shots), shots):
         return {}
     try:
         return {sid: float(sec) for row in plan_chunks(shots, language=language) if row.get(EXCHANGE_FIELD)

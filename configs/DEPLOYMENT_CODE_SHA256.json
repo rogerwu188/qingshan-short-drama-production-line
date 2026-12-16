@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2921,
+  "file_count": 2922,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -385,7 +385,7 @@
     },
     {
       "path": "configs/pipeline.example.json",
-      "sha256": "9a8e47614ddb462144b0a0d1e14fb90d564ec38b9c18716cfa8db02cc32b9a78"
+      "sha256": "f00d69b94bc9986a70eb558bace6866ba7c9e9d96ecb68837d2e89108b38b7d0"
     },
     {
       "path": "configs/reroll_cost_guard_policy_v1_20260716.json",
@@ -441,7 +441,7 @@
     },
     {
       "path": "docs/knowledge/CRAFT_PROFILE.md",
-      "sha256": "82dba1f562e60babe32994843617f42d08b0fffa413f6cc787019fbf9929a397"
+      "sha256": "008d5cb558614c589cc63a63a955e247bd12c127ef2f6ca9f16f8a7a3ee3686d"
     },
     {
       "path": "docs/knowledge/ENGINEERING_KNOWLEDGE_BASE.md",
@@ -777,7 +777,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
-      "sha256": "d14242aa8c70294a459fb28b622336d888b85b46d78e97e2e810d297bf655ec3"
+      "sha256": "2bbebcf579c9a7b0da7a7139e8932ff81ace1b0b4d042be2455af91afc07e931"
     },
     {
       "path": "lines/nalu/runtime/tools/build_final_cut_speaker_map.py",
@@ -793,7 +793,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "25626c4be0b211d78993dfaba003b89e44561867ff92fd08a4211be84a7d3c71"
+      "sha256": "3ef76e20d43b8aeefb2f4e5fa4809ca04721d04f68b590a6843ca913e0fa40a7"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -841,7 +841,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/craft_profile.py",
-      "sha256": "78135d880def242425d4bf8b036753e9623d8f3ac09a6d253cde422ec54f4eec"
+      "sha256": "caf81ffedfd5845abe5a29dc2c561f4f35d1d570a6467f5a0ce95c56c577f7ff"
     },
     {
       "path": "lines/nalu/runtime/tools/direct_llm.py",
@@ -1441,7 +1441,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/setup_host.sh",
-      "sha256": "ac6feaac7d27e861a2e3bc50be15cd176dd7ae6ea76fb2369670994229fbfaef"
+      "sha256": "ffe83769f26f26923477822d73c5756cddeb1405636288f4349d09b83d918fd0"
     },
     {
       "path": "skills/nalu-claude-code/scripts/x2c_creative_context.py",
@@ -5701,11 +5701,11 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "d01af6b4ae988dec6b054427511eda5a380b612d56decdef4a040d051e950d3f"
+      "sha256": "6829401146651fb454fa16d80b6f394d53770b3f1a47f1e3a4eebb3ff81ab254"
     },
     {
       "path": "tools/h3_six_section.py",
-      "sha256": "e1368317e7aeacf94ce66ae7646dc10a7ff3fbc0a49e08d610f6b6e7dbfa96ea"
+      "sha256": "b9b24f03a7edf1ea7701b4b1d745ad1eace1b91ef990741f736088976fd2b196"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -7257,7 +7257,7 @@
     },
     {
       "path": "tools/storyclaw_nalu_runtime.py",
-      "sha256": "ca7e620576c54d3224bc165c485dfebb7e5d5652b2f6848c094a4fcead54c8a3"
+      "sha256": "9c8e97ea1657301b110d15d7bffc87793b95bd6478c6cd53da0bc8ecce813303"
     },
     {
       "path": "tools/storyclaw_outbox_poller.py",
@@ -7265,7 +7265,7 @@
     },
     {
       "path": "tools/storyclaw_project_intake.py",
-      "sha256": "72df26273e4e10f7e44278ed40bc8fb2093161d6d058fd322644d479dd406bb7"
+      "sha256": "e69943de9ae2b26c481db75ec1ac44db519f8f77bf46141caa5fefb6db5a7149"
     },
     {
       "path": "tools/storyclaw_realtime_sync.py",
@@ -8305,7 +8305,7 @@
     },
     {
       "path": "tools/tests/test_customer_script_directed.py",
-      "sha256": "f9e0993f68aae2f3829e1584bcb9a3dcd366693ee8da626393e1a7086a830390"
+      "sha256": "da050cacd0099df100320c052c8539d587993abd66300bf58aa7bc5befdb186b"
     },
     {
       "path": "tools/tests/test_cut_motivation_gate.py",
@@ -9070,6 +9070,10 @@
     {
       "path": "tools/tests/test_h3_wardrobe_state_override.py",
       "sha256": "773c87207ae26bccbc78e1d833d31176ffa1cbee6d81fd3ecf6d9a58993c107c"
+    },
+    {
+      "path": "tools/tests/test_h3_writer_default.py",
+      "sha256": "a98a335ad444182f7b9c2967b2e9e409ff895add3e586ac2752dba236341d021"
     },
     {
       "path": "tools/tests/test_hard_continuation_as_submitted_start_frame.py",

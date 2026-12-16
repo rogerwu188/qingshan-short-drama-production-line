@@ -284,7 +284,8 @@ __all__ = [
 
 # --------------------------------------------------------------------------- CLI (series switch)
 def write_runtime(runtime_root: Path | str, profile: str, writer_format_value: str | None = None,
-                  mood_cues: bool | None = None, *, stamp: str | None = None) -> dict[str, Any]:
+                  mood_cues: bool | None = None, *, h3_prompt_writer: str | None = None,
+                  stamp: str | None = None) -> dict[str, Any]:
     """Set ``project.craft_profile`` (+ the two sub-switches when given) in ``<runtime>/qingshan.json``.
 
     Backs the file up first (``qingshan.json.bak-craft-<stamp>``), writes atomically, keeps the file mode and every
@@ -317,6 +318,9 @@ def write_runtime(runtime_root: Path | str, profile: str, writer_format_value: s
     if mood_cues is not None:
         project[BGM_MOOD_CUES] = bool(mood_cues)
     cfg["project"] = project
+    if h3_prompt_writer is not None:  # ensure_new only: the other default a new series starts with
+        cfg["generation"] = {**(cfg["generation"] if isinstance(cfg.get("generation"), dict) else {}),
+                             "h3_prompt_writer": h3_prompt_writer}
     backup = None
     if path.is_file():
         stamp = stamp or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -354,19 +358,24 @@ def series_started(runtime_root: Path | str) -> bool:
 
 def ensure_new(runtime_root: Path | str) -> dict[str, Any]:
     """setup_host.sh, on every engine update: a runtime set up before 2026-12-16 whose config names no profile would
-    start its first series on LEGACY.  One that has not begun any series gets the directed profile; a declared profile and
-    a series that has begun are left as they are."""
+    start its first series on LEGACY, and one without ``generation.h3_prompt_writer`` would film it with the old prompts
+    (tools/h3_six_section.py).  One that has not begun any series gets the two defaults of configs/pipeline.example.json
+    it does not name; what it names and a series that has begun are left as they are."""
     path = Path(runtime_root) / "qingshan.json"
     try:
         config = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"status": "NO_CONFIG"}
     declared = from_config(config)
-    if declared is not None:
+    generation = config.get("generation") if isinstance(config, dict) else None
+    silent = "h3_prompt_writer" not in (generation if isinstance(generation, dict) else {})
+    started = series_started(runtime_root)
+    if declared is not None and (started or not silent):
         return {"status": "DECLARED", "craft_profile": declared}
-    if series_started(runtime_root):
+    if started:
         return {"status": "SERIES_STARTED", "craft_profile": LEGACY}
-    return write_runtime(runtime_root, BILI_V1, SCREENPLAY_V1)
+    return write_runtime(runtime_root, declared or BILI_V1, None if declared else SCREENPLAY_V1,
+                         h3_prompt_writer="auto" if silent else None)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -376,7 +385,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sh = sub.add_parser("show", help="print the resolved settings")
     sh.add_argument("--episode", default="")
-    sub.add_parser("ensure-new", help="directed profile for a runtime that names none and has not begun a series")
+    sub.add_parser("ensure-new", help="the defaults of a new series for a runtime that does not name them and has not begun one")
     st = sub.add_parser("set", help="write project.craft_profile (+ writer_format / bgm_mood_cues)")
     st.add_argument("--profile", required=True, help="LEGACY | BILI_V1")
     st.add_argument("--writer-format", default=None, help="CONTRACT_JSON | SCREENPLAY_V1")

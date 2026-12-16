@@ -582,7 +582,7 @@ def init_runtime(
             "schema": "qingshan.pipeline.config.v1",
             "workspace": str(runtime),
             "project": {"title": "Nalu StoryClaw", "language": "zh-CN", "aspect_ratio": "9:16"},
-            "generation": {"provider": "giggle", "video_profile": "SD2_STANDARD_720P_9X16", "paid_requests_enabled": False, "max_parallel_tasks": 1},
+            "generation": {"provider": "giggle", "video_profile": "SD2_STANDARD_720P_9X16", "paid_requests_enabled": False, "max_parallel_tasks": 1, "h3_prompt_writer": "auto"},
             "authorization": {
                 "confirmation_receipts_root": str(p["authority_receipts"].resolve()),
                 "supervisor_orders_path": "",

@@ -84,6 +84,7 @@ def test_a_waiting_runtime_is_brought_along_and_a_begun_series_is_not(tmp_path):
     assert json.loads(config.read_text())["deployment"] == {"mode": "fleet"}
     assert cp.ensure_new(tmp_path)["status"] == "DECLARED"
     config.write_text(json.dumps({"project": {"craft_profile": "LEGACY"}}))
+    assert cp.ensure_new(tmp_path)["settings"]["craft_profile"] == "LEGACY"  # only gets the H3 prompt writer
     assert cp.ensure_new(tmp_path) == {"status": "DECLARED", "craft_profile": "LEGACY"}
     config.write_text(json.dumps(bare))
     (tmp_path / "series" / "CURRENT_EPISODE").write_text("E01")

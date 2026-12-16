@@ -18,9 +18,15 @@ The compiled prompt stays the task's prompt: fingerprints, receipts, reviews and
 result is stored per unit keyed by the compiled text and reference shas, so a re-entry is free and a redo (whose
 compiled text carries its correction) is a new write that folds the correction in.
 
-Switch, off by default: ``qingshan.json`` ``generation.h3_prompt_writer`` = ``off`` | ``gpt-6.1-sol`` |
-``claude-opus-5-5`` (env ``NALU_H3_PROMPT_WRITER`` wins).  An episode that was planned before the switch was turned on
-keeps its plan (``episode_planning``).
+Switch: ``qingshan.json`` ``generation.h3_prompt_writer`` = ``off`` | ``auto`` | ``gpt-6.1-sol`` | ``claude-opus-5-5``
+(env ``NALU_H3_PROMPT_WRITER`` wins); a config without the key is off, so a running series does not change.
+
+* ``auto`` is what a NEW series starts with (``configs/pipeline.example.json``): gpt-6.1-sol for every clip except the
+  fight clips (``fight_clip``), which are planned and sent as they are with the writer off.  An episode whose clips were
+  planned before ``auto`` was set stays as it was to its end.
+* a model name is an explicit choice and means every clip, fights included, from the next clip sent.
+
+An episode that was planned before the switch was turned on keeps its plan (``episode_planning``).
 """
 from __future__ import annotations
 
@@ -45,6 +51,7 @@ CAP_KEY = "h3_prompt_writer_credit_cap"
 ENV = "NALU_H3_PROMPT_WRITER"
 SOL, SOL_READER, OPUS = "gpt-6.1-sol", "gpt-6.2-sol", "claude-opus-5-5"
 WRITERS = (SOL, OPUS)
+AUTO = "auto"
 ALIASES = {"opus": OPUS, "claude": OPUS, "sol": SOL, "gpt": SOL}
 #: the reader is never the writer's own model
 DEFAULT_READER = {SOL: SOL_READER, OPUS: SOL}
@@ -86,12 +93,35 @@ def _config(environ: Any = None) -> dict[str, Any]:
         return {}
 
 
+def _setting(environ: Any = None) -> str:
+    env = os.environ if environ is None else environ
+    return str(env.get(ENV) or _config(env).get(CONFIG_KEY) or "").strip().lower()
+
+
 def writer(environ: Any = None) -> str:
     """The configured writer model, '' when off (the default, and any unknown value)."""
-    env = os.environ if environ is None else environ
-    value = str(env.get(ENV) or _config(env).get(CONFIG_KEY) or "").strip().lower()
-    value = ALIASES.get(value, value)
+    value = _setting(environ)
+    value = SOL if value == AUTO else ALIASES.get(value, value)
     return value if value in WRITERS else ""
+
+
+def episode_writer(episode: str) -> str:
+    """:func:`writer` for this episode: under ``auto`` '' when its clips were planned without the writer."""
+    model = writer()
+    return "" if model and _setting() == AUTO and not episode_planning(episode) else model
+
+
+def fight_clip(task: dict[str, Any]) -> bool:
+    """A clip of fight moves: the planner's own mark, or (a LINE_UNIT episode has none) the same test on its shots."""
+    chunk = _machine(task, "scene_chunk")
+    if chunk:
+        return bool(chunk.get("movement_exchange"))
+    try:
+        from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+    except ModuleNotFoundError:  # pragma: no cover - flat sys.path deployments
+        import h3_scene_chunk as _hc  # type: ignore  # noqa: PLC0415
+    return any(_hc.is_fight_shot({"prompt_spec": s}) for s in _machine(task, "ordered_prompt_specs") or []
+               if isinstance(s, dict))
 
 
 def reader_for(model: str, environ: Any = None) -> str:
@@ -101,6 +131,20 @@ def reader_for(model: str, environ: Any = None) -> str:
     return value if value in (SOL, SOL_READER, OPUS) and value != model else DEFAULT_READER[model]
 
 
+def _planning_lock(episode: str, env: Any) -> Path:
+    return Path(env["NALU_RUNTIME_ROOT"]) / "preproduction" / episode / "h3_six_section_planning.json"
+
+
+def fights_planned(episode: str) -> bool:
+    """Whether the episode's fight clips are planned for the writer too (two actions each); decided with the plan."""
+    if os.environ.get("NALU_RUNTIME_ROOT") and episode:
+        try:
+            return bool(json.loads(_planning_lock(episode, os.environ).read_text(encoding="utf-8")).get("fights", True))
+        except (OSError, ValueError, AttributeError):
+            pass
+    return _setting() != AUTO
+
+
 def episode_planning(episode: str, *, environ: Any = None) -> bool:
     """Whether this episode's units are PLANNED for the six-section path (start frame per new angle, two actions per
     fight clip).  Decided once: an episode that already has a grouping plan when the switch is first seen keeps the
@@ -108,7 +152,7 @@ def episode_planning(episode: str, *, environ: Any = None) -> bool:
     env = os.environ if environ is None else environ
     if not writer(env) or not env.get("NALU_RUNTIME_ROOT") or not episode:
         return bool(writer(env)) and not env.get("NALU_RUNTIME_ROOT")
-    lock = Path(env["NALU_RUNTIME_ROOT"]) / "preproduction" / episode / "h3_six_section_planning.json"
+    lock = _planning_lock(episode, env)
     try:
         if lock.is_file():
             return bool(json.loads(lock.read_text(encoding="utf-8")).get("planned"))
@@ -116,7 +160,7 @@ def episode_planning(episode: str, *, environ: Any = None) -> bool:
         started = (work / episode / "preproduction" / f"{episode}_VIDEO_UNIT_GROUPING_PLAN_V1.json").is_file()
         lock.parent.mkdir(parents=True, exist_ok=True)
         lock.write_text(json.dumps({"schema": "nalu.h3_six_section_planning.v1", "planned": not started,
-                                    "writer": writer(env)}) + "\n", encoding="utf-8")
+                                    "writer": writer(env), "fights": _setting(env) != AUTO}) + "\n", encoding="utf-8")
         return not started
     except (OSError, ValueError):
         return False
@@ -850,10 +894,12 @@ def _previous(task: dict[str, Any], folder: Path) -> tuple[str, str]:
 def prepare(task: dict[str, Any], compiled: str, *, llm: Llm = call_model) -> dict[str, Any] | None:
     """What the submitter sends instead of the compiled prompt: {prompt, reference_images, reference_roles, record},
     or None (switch off, unit not suited, anything failed)."""
-    model = writer()
-    if not model:
+    if not writer():
         return None
     try:
+        model = episode_writer(str(task.get("episode") or ""))
+        if not model or (_setting() == AUTO and fight_clip(task)):
+            return None
         folder = store_dir(task)
         path = folder / f"{task.get('task_key')}__{_key(task, compiled, model)}.json"
         with _LOCK:

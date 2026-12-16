@@ -452,13 +452,13 @@ def location_prompt(row: dict[str, Any], place: dict[str, Any], room: dict[str, 
     return body, source_action
 
 
-def _six_section_writer_on() -> bool:
+def _six_section_writer_on(episode: str) -> bool:
     """H3_SIX_SECTION_V1: the series' H3 prompts are written by a model, which needs a picture of each prop alone."""
     try:
         if str(ENGINE_ROOT) not in _sys.path:
             _sys.path.append(str(ENGINE_ROOT))
         from tools import h3_six_section  # noqa: PLC0415
-        return bool(h3_six_section.writer())
+        return bool(h3_six_section.episode_writer(episode))
     except Exception:  # noqa: BLE001
         return False
 
@@ -800,7 +800,7 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
             scope,
             {
                 "asset_kind": "PROP_IDENTITY_REFERENCE",
-                "physical_function": _hero.card_description(card, one_object=_six_section_writer_on()),
+                "physical_function": _hero.card_description(card, one_object=_six_section_writer_on(episode)),
                 "canonical_name": str(card.get("name") or pid),
                 "aspect_ratio": "9:16",
                 "visual_culture": visual_culture,
