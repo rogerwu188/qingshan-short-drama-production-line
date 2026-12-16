@@ -35,21 +35,26 @@ class DirectorPerformanceTest(unittest.TestCase):
         perf = {"emotion": "厌", "delivery_en": "cold and contemptuous, low and clipped, a beat of silence before the second sentence"}
         text, receipt = render_h3_prompt(*unit_plan(stamped=True, performance=perf))
         line = beat_line(text)
-        self.assertIn("Performance: cold and contemptuous, low and clipped, a beat of silence before the "
-                      "second sentence. " + TAIL, line)
+        # VOICE_MANNER_ONLY_V1 (0430 E01): the note stands with the voice binding, never beside the spoken line
+        self.assertNotIn("contemptuous", line)
+        self.assertIn("is silent until the end of the clip", line)
+        voice = next(x for x in text.splitlines() if x.startswith("voice_binding:"))
+        self.assertIn("tone of voice only, never words to be spoken: contemptuous, cold, contemptuous, low, clipped, "
+                      "a beat of silence before the second sentence; natural human speech", voice)
         self.assertNotIn(CANNED, text)
         self.assertEqual(receipt["status"], "PASS")
 
     def test_emotion_word_maps_when_delivery_en_missing(self):
         perf = {"emotion": "厌", "delivery": "普通话，清晰自然，情绪只影响语气，音色严格同登记参考。"}
-        line = beat_line(render_h3_prompt(*unit_plan(stamped=True, performance=perf))[0])
-        self.assertIn("Performance: contemptuous. " + TAIL, line)
-        line = beat_line(render_h3_prompt(*unit_plan(stamped=True, performance={"emotion": "冷静中带疑、紧张"}))[0])
-        self.assertIn("Performance: cold, suspicious, tense. ", line)
+        self.assertIn("never words to be spoken: contemptuous; ",
+                      render_h3_prompt(*unit_plan(stamped=True, performance=perf))[0])
+        self.assertIn("never words to be spoken: cold, suspicious, tense; ",
+                      render_h3_prompt(*unit_plan(stamped=True, performance={"emotion": "冷静中带疑、紧张"}))[0])
 
     def test_cjk_delivery_en_falls_back_to_the_emotion_map(self):
         perf = {"emotion": "怒", "delivery_en": "愤怒"}
-        self.assertIn("Performance: angry. ", beat_line(render_h3_prompt(*unit_plan(stamped=True, performance=perf))[0]))
+        self.assertIn("never words to be spoken: angry; ",
+                      render_h3_prompt(*unit_plan(stamped=True, performance=perf))[0])
 
     def test_unmapped_or_missing_performance_keeps_the_canned_clause(self):
         for perf in (None, {"emotion": "focused"}, {"emotion": "若有所思"}):

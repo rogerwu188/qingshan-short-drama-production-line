@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2903,
+  "file_count": 2904,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -793,7 +793,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "09a59fd5c171389aca44ce87185009dc5dc4cc0ca4812d78d0fa7561c03dd238"
+      "sha256": "e734ce3793d561373bf4681c7732ee54be0232aeef716eb5b0968296ff651b1a"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -997,7 +997,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "fd14fe34b5729bbd34b83abf1f79b52ad0af42c9ac66251e43c616eb46f25a0a"
+      "sha256": "76e6b789e5c66fbe42fce034287c0cea5232cb4d7deb869375336713757e4fe0"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -5673,7 +5673,7 @@
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "abfdbd078dac2e4159882223703edd8cc11404f699762d3e2959bc1686516fed"
+      "sha256": "09683d60d3e66f2700ae969e1054260c2ff40849f51f066db4d33c34f792e7d4"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",
@@ -6337,7 +6337,7 @@
     },
     {
       "path": "tools/push_in_compensation.py",
-      "sha256": "9afc6412a8414b33989b6caf1bd0eb678a03d6a92da269c095e7044836b7b903"
+      "sha256": "4234ba3b03f890dbfdb37347fea25ba1bf4c19952af263f45f921af1dcd859bc"
     },
     {
       "path": "tools/qa_bgm_candidates.py",
@@ -8901,7 +8901,7 @@
     },
     {
       "path": "tools/tests/test_h3_director_performance.py",
-      "sha256": "eea6f2a5bf9be9f4c758d1bce841f1fe4d32bd9e6f785de59939becd66e0c4d7"
+      "sha256": "777ad7b3078490b72076e9a2b23b5f4fff63d168b932ee63e6508b6b877103b9"
     },
     {
       "path": "tools/tests/test_h3_director_prompt.py",
@@ -9609,7 +9609,7 @@
     },
     {
       "path": "tools/tests/test_nalu_one_place_concrete_gestures.py",
-      "sha256": "af3c7e0d273003346a739f7651b6d84f8f260e200020783340f60e35667191dd"
+      "sha256": "6366bd90c5f050f3a7547646fc87ed25efe49c5fe5523f7e3fe761179a3d245f"
     },
     {
       "path": "tools/tests/test_nalu_owner_decision_queue.py",
@@ -11118,6 +11118,10 @@
     {
       "path": "tools/tests/test_voice_lock_last.py",
       "sha256": "14ac5e3dc41ab4d6326e59dd07b3e7a0bda6cec4dce5178a95271361b7869a68"
+    },
+    {
+      "path": "tools/tests/test_voice_manner_and_reframe.py",
+      "sha256": "f7c1aeb3a49c5c2006c3aff4cff4d0fbdaf28bf00c93138ed468838f2b914ba5"
     },
     {
       "path": "tools/tests/test_voice_over_narration.py",
