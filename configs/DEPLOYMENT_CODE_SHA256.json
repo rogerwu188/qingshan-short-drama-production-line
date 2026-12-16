@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2916,
+  "file_count": 2917,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -829,7 +829,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "d59199e22b925e9680b8d4187462c0f0fe4fad141fa3205207f31ef3155a24ad"
+      "sha256": "cd5aa3472fb7e4eea3c51adedf9babfb6672176433e4dedd51defe68cfb383c2"
     },
     {
       "path": "lines/nalu/runtime/tools/contract_shapes.py",
@@ -5697,11 +5697,11 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "e4c71b26d86fbc721c76baf7004b617354cc528a80e40ccb20f7576b61cb99bb"
+      "sha256": "d01af6b4ae988dec6b054427511eda5a380b612d56decdef4a040d051e950d3f"
     },
     {
       "path": "tools/h3_six_section.py",
-      "sha256": "4f301f8929082103b49c3bc8f26b12e2fd356319d0d3bb4f673171e92c72e8c1"
+      "sha256": "e1368317e7aeacf94ce66ae7646dc10a7ff3fbc0a49e08d610f6b6e7dbfa96ea"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -11234,6 +11234,10 @@
     {
       "path": "tools/tests/test_writer_checkpoint_guard.py",
       "sha256": "41dd6530f49fe395a0a6340be7666ae64f70c3558695ded3483e79b933972d05"
+    },
+    {
+      "path": "tools/tests/test_writer_facts_english.py",
+      "sha256": "b6c482c94296909d84270cd40474098a9a5afc7dc3c344340f3dee26ce331bbd"
     },
     {
       "path": "tools/tests/test_writer_first_draft_precheck.py",

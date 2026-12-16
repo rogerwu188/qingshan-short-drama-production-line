@@ -2984,6 +2984,10 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
         door = "door"
         for spec in specs:
             door = _en(((spec.get("continuity") or {}).get("set_en") or {}).get(key)) or door
+        if door == "door":
+            # set_en is on the scene's first shot only; an English description names itself (E02 of "Everyday finds":
+            # "the door stays open; the door stays closed; the door stays closed")
+            door = _en(((first_state.get("start") or {}).get("set_desc") or {}).get(key)) or door
         # set_en is sometimes a position phrase ("At the wooden door."): the object only
         door = re.sub(r"^(?:at|by|beside|near)\s+", "", door.strip().rstrip("."), flags=re.I)
         door = re.sub(r"^(?:a|an|the)\s+", "", door, flags=re.I) or "door"
