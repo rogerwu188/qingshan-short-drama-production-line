@@ -5637,7 +5637,7 @@
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "1249f2089667e791d19534a6759633c5fc9c114fdc18747639a2bc2a9120908b"
+      "sha256": "863ff3489db8aa11e13a0502c1e58f560c5556b1471cb9f00e7cde744fb5cc99"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",
@@ -8853,7 +8853,7 @@
     },
     {
       "path": "tools/tests/test_h3_director_prompt.py",
-      "sha256": "56ff08613d21fe8aba02dc4a407c3c728831487a215a0ca8747384680da63fc6"
+      "sha256": "81f1b4936936df6db86dd28030105bcfe7db48f94146aed59299695dbeea6b66"
     },
     {
       "path": "tools/tests/test_h3_director_prompt_v2.py",

@@ -9,7 +9,8 @@ from copy import deepcopy
 import hashlib
 import unittest
 
-from tools.h3_provider_prompt_renderer import director_active, render_h3_prompt
+from tools.h3_provider_prompt_renderer import (_director_roster, director_active, render_h3_prompt,
+                                                wardrobe_state_lock)
 from tools.provider_contract_boundary import compact_identity_prop_fact
 from tools.tests.test_h3_shot_scope_v1 import A, TRACK, build
 
@@ -60,6 +61,28 @@ class DirectorPromptTest(unittest.TestCase):
                       "materials between subjects", roster)
         self.assertIn("No other people, figures, silhouettes, hands or body parts appear anywhere in frame, "
                       "including the background and frame edges", roster)
+
+    def test_a_per_shot_wardrobe_state_replaces_the_base_wardrobe_and_its_reference(self):
+        # ROAN E01 VU-009: the raincoat came off, the video prompt still dressed her in it
+        unit, plan = vu011(stamped=True)
+        unit["ordered_prompt_specs"][0]["wardrobe_state_overrides"] = {A: "a plain grey shirt; the cassock is off"}
+        text, _ = render_h3_prompt(unit, plan)
+        roster = next(line for line in text.splitlines() if line.startswith("cast_roster: "))
+        self.assertIn("Alpha wears a plain grey shirt; the cassock is off", roster)
+        self.assertNotIn("worn black cassock", text)
+        self.assertEqual(_director_roster([("Alpha", "a grey shirt")], [], crowd=False, compact=True,
+                                          changed={"Alpha"}).count("wears a grey shirt"), 1)
+        lock = wardrobe_state_lock(unit, [{"path": "start.png"}, {"path": "sheet.png", "entity_id": A}], 2, A, "Alpha")
+        self.assertIn("not worn now", lock)
+        self.assertNotIn("body and wardrobe", lock)
+        # no state: the prompt is unchanged
+        self.assertEqual(wardrobe_state_lock(vu011(stamped=True)[0], [{}, {}], 2, A, "Alpha"), "")
+
+    def test_a_state_without_english_never_falls_back_to_the_wrong_clothes(self):
+        unit, plan = vu011(stamped=True)
+        unit["ordered_prompt_specs"][0]["wardrobe_state_overrides"] = {A: "\u8131\u4e0b\u5916\u8863"}
+        text, _ = render_h3_prompt(unit, plan)
+        self.assertNotIn("worn black cassock", text)
 
     def test_identity_fact_lists_beings_apart_from_props(self):
         unit, _ = vu011(stamped=True)
