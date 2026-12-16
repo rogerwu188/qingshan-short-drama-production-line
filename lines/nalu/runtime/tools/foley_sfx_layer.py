@@ -33,7 +33,8 @@ Placement
   composed from single steps with timing / gain jitter.
 
 Levels (BS.1770 K-weighted, measured here on each clip)
-  ambience beds −30 LUFS (band −32…−28) under dialogue, ducked up to 4 dB more under speech;
+  ambience beds −30 LUFS (band −32…−28) under dialogue, ducked up to 4 dB more under speech, their own peaks held
+  under −12 dBFS (a bed is a steady layer: a knock recorded inside a rain clip peaked at +5 dBFS at this level);
   spot SFX −20…−15 LUFS by event class (soft / medium / hard), ducked under speech by the native-dialogue
   envelope (up to 12 dB) and by ≥ 10 dB inside line windows, 5 ms fade-in, 40–150 ms fade-out;
   each event is scaled down if it would lift the summed programme above ``PEAK_CEIL_DBFS``.  The final
@@ -66,6 +67,10 @@ MAX_PACK_BYTES = 40 * 1024 * 1024
 DOWNLOAD_TIMEOUT_S = 90
 
 BED_TARGET_LUFS = -30.0
+#: BED_PEAK_CEILING_V1 (2026-12-15): a thump in the CC0 rain clip (crest 35 dB) came out louder than any line and pulled
+#: the whole episode down 3-4 dB (cartoon E01, 焚骨宴 E05; the fire clip did the same in E04).  18 dB over the bed level
+#: is above what wind, crowd, rain or insects do by themselves, so only such knocks are caught.
+BED_PEAK_CEIL_DBFS = BED_TARGET_LUFS + 18.0
 BED_DUCK_MAX_DB = 4.0
 BED_FADE_S = 1.5
 BED_LOOP_XFADE_S = 2.0
@@ -952,6 +957,22 @@ def _loop(x: np.ndarray, n: int) -> np.ndarray:
     return out
 
 
+def _hold_bed_peaks(chunk: np.ndarray) -> tuple[np.ndarray, dict[str, Any]]:
+    """The bed with its knocks held under BED_PEAK_CEIL_DBFS (untouched when there are none); never raises."""
+    try:
+        try:
+            from tools import true_peak_limiter as limiter  # noqa: PLC0415
+        except ImportError:
+            import sys  # noqa: PLC0415
+            root = str(Path(__file__).resolve().parents[4])
+            if root not in sys.path:
+                sys.path.append(root)
+            from tools import true_peak_limiter as limiter  # noqa: PLC0415
+        return limiter.limit(chunk.astype(np.float32), SR, BED_PEAK_CEIL_DBFS)
+    except Exception as exc:  # noqa: BLE001 -- the final limiter still catches the peak
+        return chunk, {"error": repr(exc)[:200]}
+
+
 def _fit_under_ceiling(base: np.ndarray, ev: np.ndarray, ceil: float) -> float:
     """Largest scale in (0, 1] with max|base + s·ev| ≤ ceil (1.0 when it already fits or base alone is over)."""
     if float(np.max(np.abs(base + ev))) <= ceil:
@@ -1008,10 +1029,11 @@ def render_layer(native: np.ndarray, events: list[dict[str, Any]], beds: list[di
         gain_db = BED_TARGET_LUFS - lufs
         offset = int(rng.integers(0, max(1, len(src) // 2)))
         chunk = _loop(np.concatenate([src[offset:], src[:offset]]), b - a) * db_to_lin(gain_db)
+        chunk, knocks = _hold_bed_peaks(chunk)
         chunk = _fade(chunk, BED_FADE_S, BED_FADE_S)
         bed_bus[a:b] += chunk.astype(np.float32)
         placed_beds.append({**bed, "clip_id": clip["clip_id"], "clip_lufs": round(lufs, 2), "target_lufs": BED_TARGET_LUFS,
-                            "gain_db": round(gain_db, 2)})
+                            "gain_db": round(gain_db, 2), "peak_hold": knocks})
     bed_bus *= bed_gain[:, None]
 
     under = np.asarray(base if base is not None else native, dtype=np.float32)
@@ -1098,7 +1120,7 @@ def build_sfx_layer(native: np.ndarray, segments: list[dict[str, Any]], grouping
         rms = float(np.sqrt(np.mean(sfx.astype(np.float64) ** 2))) if n else 0.0
         record.update({
             "status": "APPLIED" if (placed or placed_beds) else "NO_EVENTS",
-            "levels": {"bed_target_lufs": BED_TARGET_LUFS, "bed_duck_max_db": BED_DUCK_MAX_DB,
+            "levels": {"bed_target_lufs": BED_TARGET_LUFS, "bed_duck_max_db": BED_DUCK_MAX_DB, "bed_peak_ceiling_dbfs": BED_PEAK_CEIL_DBFS,
                        "spot_lufs": {"soft": SOFT, "medium": MEDIUM, "hard": HARD},
                        "spot_duck_max_db": SPOT_DUCK_MAX_DB, "spot_window_duck_db": SPOT_WINDOW_DUCK_DB,
                        "peak_ceiling_dbfs": PEAK_CEIL_DBFS},

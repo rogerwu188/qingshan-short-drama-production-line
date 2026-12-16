@@ -1665,3 +1665,21 @@ Cluster-2 boxes run the line in `nalu.slice` (MemoryMax=2800M, MemorySwapMax=512
 - Prompts and keyframes show the episode wardrobe bible's structured garments (outer layer / fastening /
   accessory) that the authored description does not name -- the S6 review checks against the whole bible
   (E10-VU-006/007: 阿拾's 素色软衣, 秋雁's 浅青汗巾 were never in the prompt).
+
+## S7 programme loudness: RELEASE_PEAK_LIMITER_V1 (2026-12-15)
+
+Delivered cuts left S7 at −14.1 … −20.6 LUFS (target −14): the last step put the programme on target with one static gain
+and then cut that gain back until the single highest peak fitted.  Measured on 13 episodes of one series and two
+language tests, the peaks came from two places, both fixed where they enter the mix:
+
+- **a line boost over its own peak room** (`tools/line_loudness.py`): a short ASR window over near-silence that ends on
+  the next loud word took +8 dB (+5 dBTP, E13).  A boost now stops at `PEAK_ROOM_DBFS`; a line hotter than the median
+  comes down from +0.6 LU (`HOT_TOLERANCE_LU`), so lines stay under the −12 LUFS edge once the programme is on target;
+- **a knock inside an ambience clip** (`foley_sfx_layer.py`, rain and fire clips, crest 35 dB): the bed's own peaks are
+  held under `BED_PEAK_CEIL_DBFS` (−12 dBFS).
+
+The last step (`final_cut_audio_bed.final_level`, `tools/true_peak_limiter.py`) sets one gain to −14 LUFS and catches what
+still sticks out with a look-ahead true-peak limiter.  It then measures the **encoded** file: AAC overshoots a limited peak
+(E08 left at +2.1 dBTP), so those spots alone are held lower and the sound is encoded again (at most five times).  If the
+target would need squashing, the highest clean level is used (`params.loudnorm.limiter.status = BEST_CLEAN_LEVEL`).  No
+gate, no stop; a limiter failure falls back to the old static gain.  Music stops and ducking are unchanged.

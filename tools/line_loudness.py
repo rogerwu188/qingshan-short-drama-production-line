@@ -8,8 +8,10 @@ THE MIX and pulls the outliers to the episode's median line loudness:
 
 * loudness: ITU-R BS.1770 K-weighting + 400 ms / 75 % blocks, absolute gate -70 LUFS, relative gate -10 LU
   (a line shorter than one block is measured on its whole span);
-* plan: a line within ``TOLERANCE_LU`` of the median keeps its level; any other line goes to the median, the gain
-  clamped to +-``MAX_GAIN_DB``; a line quieter than ``QUIET_FLOOR_LUFS`` is no speech and is left alone;
+* plan: a line within ``TOLERANCE_LU`` under / ``HOT_TOLERANCE_LU`` over the median keeps its level; any other line
+  goes to the median, the gain clamped to +-``MAX_GAIN_DB``; a line quieter than ``QUIET_FLOOR_LUFS`` is no speech and is left alone; a line is
+  never raised past its own peak room (``PEAK_ROOM_DBFS``): a short window over near-silence that ends on the next
+  loud word measured -25 LUFS, took +8 dB and put a +5 dBTP peak in the mix (2026-12-15, E13 65.7 s);
 * apply: the gain holds over the line window and ramps (raised cosine, ``RAMP_S``) back to unity outside it, so the
   gaps between lines -- the room tone and the music level -- are not moved.
 
@@ -25,10 +27,18 @@ import numpy as np
 
 ENV_SWITCH = "NALU_S7_LINE_LOUDNESS"
 TOLERANCE_LU = 1.0
+#: a line hotter than the median is pulled down sooner than a quiet one is raised: with the programme really on -14
+#: LUFS (2026-12-15) lines sit ~1.2 LU over it, and a line 1 LU hotter than its neighbours leaves the -12 LUFS band
+HOT_TOLERANCE_LU = 0.6
 MAX_GAIN_DB = 8.0
 QUIET_FLOOR_LUFS = -45.0
 RAMP_S = 0.06
 MIN_LINE_S = 0.25
+#: the loud parts of a raised line (98th percentile of its 5 ms peaks, ramps included) stay under this; the odd peak
+#: above is the final limiter's work
+PEAK_ROOM_DBFS = 0.0
+PEAK_FRAME_S = 0.005
+PEAK_PERCENTILE = 98.0
 BLOCK_S = 0.4
 OVERLAP = 0.75
 
@@ -85,6 +95,17 @@ def gated_loudness(weighted: np.ndarray, sr: int) -> float:
     return -0.691 + 10.0 * math.log10(float(np.mean(kept)))
 
 
+def loud_peak_dbfs(audio: np.ndarray, sr: int, start: float, end: float) -> float:
+    """98th percentile of the 5 ms sample peaks over the line and its gain ramps."""
+    x = np.abs(audio[max(0, int(round((start - RAMP_S) * sr))):max(0, int(round((end + RAMP_S) * sr)))])
+    x = x.max(axis=1) if x.ndim == 2 else x
+    frame = max(1, int(PEAK_FRAME_S * sr))
+    if len(x) < frame:
+        return 20.0 * math.log10(max(float(x.max()) if len(x) else 0.0, 1e-9))
+    frames = x[:len(x) // frame * frame].reshape(-1, frame).max(axis=1)
+    return 20.0 * math.log10(max(float(np.percentile(frames, PEAK_PERCENTILE)), 1e-9))
+
+
 def measure_lines(audio: np.ndarray, sr: int, windows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """[{start, end, lufs}] for every window at least MIN_LINE_S long (sorted by start)."""
     weighted = k_weight(audio, sr)
@@ -97,11 +118,13 @@ def measure_lines(audio: np.ndarray, sr: int, windows: list[dict[str, Any]]) -> 
         if i1 - i0 <= 0:
             continue
         rows.append({"start": round(a, 3), "end": round(b, 3), "lufs": round(gated_loudness(weighted[i0:i1], sr), 2),
+                     "loud_peak_dbfs": round(loud_peak_dbfs(audio, sr, a, b), 2),
                      **({"unit_id": w.get("unit_id")} if w.get("unit_id") else {})})
     return rows
 
 
 def plan_gains(rows: list[dict[str, Any]], *, tolerance_lu: float = TOLERANCE_LU,
+               hot_tolerance_lu: float = HOT_TOLERANCE_LU,
                max_gain_db: float = MAX_GAIN_DB) -> dict[str, Any]:
     """Each line's gain toward the median line loudness (outliers only, clamped)."""
     levels = sorted(r["lufs"] for r in rows if math.isfinite(r["lufs"]) and r["lufs"] >= QUIET_FLOOR_LUFS)
@@ -110,12 +133,17 @@ def plan_gains(rows: list[dict[str, Any]], *, tolerance_lu: float = TOLERANCE_LU
     target = levels[len(levels) // 2] if len(levels) % 2 else (levels[len(levels) // 2 - 1] + levels[len(levels) // 2]) / 2
     out = []
     for r in rows:
-        gain = 0.0
-        if math.isfinite(r["lufs"]) and r["lufs"] >= QUIET_FLOOR_LUFS and abs(target - r["lufs"]) > tolerance_lu:
+        gain, held = 0.0, {}
+        if math.isfinite(r["lufs"]) and r["lufs"] >= QUIET_FLOOR_LUFS \
+                and not -tolerance_lu <= r["lufs"] - target <= hot_tolerance_lu:
             gain = max(-max_gain_db, min(max_gain_db, target - r["lufs"]))
-        out.append(dict(r, gain_db=round(gain, 2), predicted_lufs=round(r["lufs"] + gain, 2)
+            room = PEAK_ROOM_DBFS - float(r.get("loud_peak_dbfs", -120.0))
+            if gain > 0 and gain > room:
+                gain, held = max(0.0, room), {"gain_held_by_peak_room": True}
+        out.append(dict(r, **held, gain_db=round(gain, 2), predicted_lufs=round(r["lufs"] + gain, 2)
                         if math.isfinite(r["lufs"]) else r["lufs"]))
-    return {"target_lufs": round(target, 2), "tolerance_lu": tolerance_lu, "max_gain_db": max_gain_db, "lines": out}
+    return {"target_lufs": round(target, 2), "tolerance_lu": tolerance_lu, "hot_tolerance_lu": hot_tolerance_lu,
+            "max_gain_db": max_gain_db, "lines": out}
 
 
 def gain_curve(n: int, sr: int, lines: list[dict[str, Any]], ramp_s: float = RAMP_S) -> np.ndarray:

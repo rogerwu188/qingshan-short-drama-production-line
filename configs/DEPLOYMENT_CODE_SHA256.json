@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2884,
+  "file_count": 2886,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -513,7 +513,7 @@
     },
     {
       "path": "lines/nalu/docs/PIPELINE_RUNBOOK.md",
-      "sha256": "da98dfe50c298bacfc61ef1d131aef15b480e269fc8b8b8b6f942930c18edb48"
+      "sha256": "1add45bafccbb7f1928aa6ec572912f69c241719d6e34412f5ddfa5ecb0cb107"
     },
     {
       "path": "lines/nalu/docs/PORT_PARITY_REPORT.md",
@@ -841,7 +841,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/final_cut_audio_bed.py",
-      "sha256": "f6fc08a253636674d4d851fa29360b658c9d995e2330ec3ac74dbb354d7f8453"
+      "sha256": "197ab86001ee23c599acb78b360b8c98cb467df1f10375491f87761a2a4437da"
     },
     {
       "path": "lines/nalu/runtime/tools/final_cut_shot_plan_parity.py",
@@ -865,7 +865,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/foley_sfx_layer.py",
-      "sha256": "6b2e5e81062f50ab0e1f77f55d6299c63245fb4fee2de3af7ad8781bd24ddad6"
+      "sha256": "cf2fdd3aeab7da7157b5d744ec8f6524bb67b1966928a12a234b96bf0ce00acf"
     },
     {
       "path": "lines/nalu/runtime/tools/gemini_review_passes.py",
@@ -5921,7 +5921,7 @@
     },
     {
       "path": "tools/line_loudness.py",
-      "sha256": "c0d085dbd777152a7f33cf7f67c77392a9a134a9c62569fb00394284741095cf"
+      "sha256": "894630d8f4d0dce0817d4fefeb33a275e12585cd8a2108891b35dcdd50939444"
     },
     {
       "path": "tools/line_upgrade_gate.py",
@@ -10164,6 +10164,10 @@
       "sha256": "a22fd6ad2f362a93a2721e238a3d10395d9376ea5842f3b36c2115853e1818c0"
     },
     {
+      "path": "tools/tests/test_release_peak_limiter.py",
+      "sha256": "aa74ec55461f439e2997e5bf7d3315167d96223bf4728af4f706ecd1213d1a72"
+    },
+    {
       "path": "tools/tests/test_release_signoff_integrity_gate.py",
       "sha256": "1a57801b32cc1113fa24db1cc0155689d1a98e89d0af4c69f0c5fc8ec7d35856"
     },
@@ -11174,6 +11178,10 @@
     {
       "path": "tools/transition_smoothness_gate.py",
       "sha256": "e1d2f1c8280ff82f5fd1513c33349215d43cfd896490fdc350054c02d39af1aa"
+    },
+    {
+      "path": "tools/true_peak_limiter.py",
+      "sha256": "f3ed0d9f64d84cd88cb2da3e0cdf609e9f367372683e7f1c11676573f75b0716"
     },
     {
       "path": "tools/tune_e17_scene_boundary_brightness.py",
