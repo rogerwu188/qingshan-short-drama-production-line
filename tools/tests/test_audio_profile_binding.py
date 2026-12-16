@@ -21,6 +21,19 @@ class AudioProfileBindingTests(unittest.TestCase):
             self.assertEqual(binding["creative_bgm_mode"], "FORBIDDEN")
             self.assertEqual(binding["resolved_audio_profile_id"], "NATIVE_MULTIMODAL_NO_EXTERNAL_BGM")
 
+    def test_an_absent_bgm_binds_exactly_like_no_bgm(self):
+        # ROAN E01 2026-12-16: production contract 3.5 allows both; leaving it out crashed the prompt batch compile
+        written = compile_audio_profile_binding({"episode": "E99", "audio_contract": {"bgm": "NO_BGM"}})
+        for audio in ({}, {"bgm": None}, {"bgm": ""}):
+            self.assertEqual(compile_audio_profile_binding({"episode": "E99", "audio_contract": audio}), written)
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "contract.json"
+            contract = {"episode": "E99", "audio_contract": {"ambient_by_scene": {}}}
+            path.write_text(json.dumps(contract))
+            project = {"metadata": {"episode": "E99"}}
+            apply_audio_profile_binding(project, contract, contract_path=path)
+            self.assertEqual(validate_audio_profile_binding(project), [])
+
     def test_selective_legacy_declarations_bind_selective_profile(self):
         declarations = (
             "DREAM_SCENES_ONLY_S08_S10_S11",

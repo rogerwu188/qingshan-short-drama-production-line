@@ -73,10 +73,11 @@ def compile_audio_profile_binding(generation_contract: dict, *, contract_path: P
     audio_contract = generation_contract.get("audio_contract")
     if not isinstance(audio_contract, dict):
         raise ValueError("generation contract must contain audio_contract")
-    if "bgm" not in audio_contract:
-        raise ValueError("generation contract audio_contract must contain bgm")
-
-    declaration = audio_contract["bgm"]
+    # ABSENT_BGM_IS_NO_BGM_V1 (ROAN E01 on 10.1.101.2, 2026-12-16): production contract 3.5 -- leaving bgm out and
+    # writing NO_BGM mean the same (nalu_bgm_default adds the line's default cue later); only the first crashed here.
+    declaration = audio_contract.get("bgm")
+    if declaration is None or declaration == "":
+        declaration = "NO_BGM"
     creative_mode = classify_bgm_declaration(declaration)
     profile_id = PROFILE_BY_CREATIVE_MODE[creative_mode]
     profiles = load_profiles().get("profiles") or {}
