@@ -592,7 +592,7 @@ def _face_crop_references(task: dict[str, Any]) -> list[str]:
     episode = str(task.get("episode") or "")
     if not episode or str(task.get("model") or "") != "MiniMax-H3":
         return []
-    # CLOSE_PICTURES_V1 (lines/nalu/runtime/tools/close_pictures.FACE_MARK): the engine's own face-and-hair crops
+    # lines/nalu/runtime/tools/face_hair_crop.FACE_MARK: the engine's own face-and-hair crops
     cut = [str(p) for p in task.get("reference_images") or [] if "__FACE_HAIR_CROP" in Path(str(p)).name]
     try:
         from tools.original_identity_authority import episode_pixel_crop_transport_paths
