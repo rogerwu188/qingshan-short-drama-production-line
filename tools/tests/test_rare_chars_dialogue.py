@@ -174,11 +174,11 @@ class CompileAndWriterTest(unittest.TestCase):
             self.assertEqual(osw.rare_chars_feedback(Path("/nonexistent"), rep), [])
 
     def test_addendum_and_docs_carry_the_rule(self):
-        self.assertIn("台词用常用字", osw.OPUS_ADDENDUM)
-        self.assertIn("ROAN 客户剧本的台词一字不改", osw.addendum(faithful=True))
+        self.assertIn("用常用字", osw.system_prompt(ROOT))
+        self.assertIn("台词一字不改（生僻字也不换）", osw.system_prompt(ROOT, faithful=True))
         wc = (ROOT / "agent_factory" / "storyclaw_portable" / "WRITER_CONTRACT.md").read_text(encoding="utf-8")
         self.assertIn("DIALOGUE_RARE_CHARS", wc)
-        self.assertIn("被褥 → 被子", osw.system_prompt(ROOT))  # the contract section reaches the writer
+        self.assertIn("被褥→被子", osw.system_prompt(ROOT))
 
     def test_config_is_attributed(self):
         data = json.loads(rc.CONFIG.read_text(encoding="utf-8"))

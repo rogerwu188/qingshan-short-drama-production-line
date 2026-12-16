@@ -1342,8 +1342,9 @@ def writer_chapters(runtime: Path, ep: str, *, limit: int = 6) -> list[int]:
     return entry_chapters(entry_for(runtime, ep))[:limit]
 
 
-def writer_section(runtime: Path, ep: str) -> str:
-    """The plan entry as the writer's dispatch section ('' without one)."""
+def writer_section(runtime: Path, ep: str, *, compact: bool = False) -> str:
+    """The plan entry as the writer's dispatch section ('' without one).  ``compact`` (the Opus writer): the rules on
+    how to use a plan and on ages are already in the screenwriter brief -- only this episode's facts."""
     e = entry_for(runtime, ep)
     if not e:
         return ""
@@ -1355,12 +1356,14 @@ def writer_section(runtime: Path, ep: str) -> str:
          "反转和结尾钩子**；原著的慢段落压成一笔带过。**素材这段没有冲突时**（温存、哄睡、独处、过渡、赶路），场内必须加一个外部压力："
          "对手出招、限时、威胁、第三方闯入或当众——不写两个人关起门谈条件的整集（线主「效果高于忠实」）。真的必须偏离大纲（比如大纲和正典矛盾）时，在 OUTLINE 的 yaml 里写一行 "
          "`plan_deviation: 偏离了什么、为什么`，引擎会从下一集起重做大纲。", "", entry_markdown(e)]
+    if compact:
+        L = ["## 本集改编大纲（核心冲突、反转、结尾钩子必须打到）", "", entry_markdown(e)]
     try:
         engine, _ = roots()
         ages = age_safety.ages_section(age_safety.series_cast(scripts_dir(engine), ep_num(ep)))
     except Exception:  # noqa: BLE001
         ages = ""
-    L += ["", age_safety.RULE_ZH] + ([ages.rstrip()] if ages else [])
+    L += ([""] if compact else ["", age_safety.RULE_ZH]) + ([ages.rstrip()] if ages else [])
     if nxt:
         L += ["", f"（下一集 {nxt.get('episode')} 计划：{nxt.get('core_conflict', '')}——本集结尾要能接到它。）"]
     if plan.get("arc"):

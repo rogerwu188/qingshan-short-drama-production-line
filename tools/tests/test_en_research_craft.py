@@ -196,10 +196,10 @@ class ReactionShareTest(unittest.TestCase):
 
 
 class GuidanceTest(unittest.TestCase):
-    def test_opus_addendum(self):
-        for needle in ("result_shot=", "cost=", "英文剧手艺", "重=", "谁先知道", "SCRIPT_CRAFT_REVISE:DEAD_GAP", "58%"):
-            self.assertIn(needle, w.OPUS_ADDENDUM)
-        self.assertTrue(w.OPUS_ADDENDUM.rstrip().splitlines()[-1].startswith("10. 只输出文件内容"))
+    def test_the_brief_for_an_english_series(self):
+        english = w.system_prompt(Path(w.__file__).resolve().parents[4], language="en")
+        for needle in ("result_shot=", "cost=", "重=", "谁先知道", "超过 30 秒没有新变化"):
+            self.assertIn(needle, english)
 
     def test_planner_note_only_for_english_series(self):
         with tempfile.TemporaryDirectory() as tmp:

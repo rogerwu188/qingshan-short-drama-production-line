@@ -50,19 +50,15 @@ class OpeningCheckpointsTest(unittest.TestCase):
 
 
 class WriterGuidanceTest(unittest.TestCase):
-    RULES_ZH = ("开场三个时间点", "信息改变处切听者反应", "物证特写", "有意义的留白", "接住上一集最后一个画面")
+    #: opening, reaction at an information change, evidence close-up, purposeful silence, the previous last image
+    RULES_ZH = ("前 10 秒看清谁", "观众要看到被砸中的人", "关键证据给特写", "**留白**", "接住上一集", "15–30%", "#插入", "@关键",
+                "每 20–30 秒一个爽点")
 
-    def test_opus_addendum_and_system_prompt_both_aspects(self):
-        for needle in self.RULES_ZH + ("15–35%", "15–30%", "#插入", "@关键", "爽点仍然每 20–30 秒一个"):
-            self.assertIn(needle, w.OPUS_ADDENDUM)
-        self.assertTrue(w.OPUS_ADDENDUM.rstrip().splitlines()[-1].startswith("10. 只输出文件内容"))
+    def test_the_screenwriter_brief_carries_the_rules_on_both_aspects(self):
         for aspect in ("9:16", "16:9"):
             prompt = w.system_prompt(ROOT, aspect)
-            for needle in ("研报手艺（线主 2026-12-03", "Research-report craft (owner 2026-12-03",
-                           "接住上一集最后一个画面"):
+            for needle in self.RULES_ZH:
                 self.assertIn(needle, prompt)
-        self.assertIn("横屏给他过肩 MCU", w.system_prompt(ROOT, "16:9"))
-        self.assertNotIn("横屏给他过肩 MCU", w.system_prompt(ROOT, "9:16"))
 
     def test_codex_section_carries_the_rules_untruncated_on_both_aspects(self):
         items = craft.load_items(ROOT)

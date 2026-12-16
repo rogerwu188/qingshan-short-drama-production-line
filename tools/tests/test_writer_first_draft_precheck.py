@@ -148,4 +148,6 @@ def test_a_failed_fix_keeps_the_draft_and_never_falls_back(env, monkeypatch):
 
 def test_the_first_write_prompt_states_the_hard_constraints():
     s = w.system_prompt(ROOT, target=90)
-    assert "2c. **S1 硬约束**" in s and "`@接 出=` 写最后一帧仍在进行的动作" in s and "不点名第三个人" in s
+    for rule in ("镜里只有说话的和听的两个人", "`入`、`出` 只提这一镜里的人", "先用 `{道具 …}` 声明", "谁从哪里走进来、走到哪里",
+                 "不写停住、定住", "就不要用这几个词", "没有戏的人不写进来", "≤23 镜"):
+        assert rule in s, rule

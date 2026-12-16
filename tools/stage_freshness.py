@@ -61,6 +61,7 @@ STAGE_DEPENDENCIES: dict[str, tuple[Any, ...]] = {
         "tools/dialogue_register_gate.py", "tools/continuity_state_contract_gate.py", "tools/direction_policy_gate.py",
         "configs/DIRECTION_POLICY_V1.json", "lines/nalu/runtime/configs/BGM_MOOD_PALETTE_V2.json",
         "docs/knowledge/SCREENPLAY_FORMAT_V1.md", "docs/knowledge/H3_SCRIPT_ADAPTATION_GUIDE.md",
+        "docs/knowledge/screenwriter_brief/*",  # what the screenwriter is sent
         "docs/knowledge/LANDSCAPE_16x9_CRAFT_V1.md", "tools/tests/fixtures/screenplay_e25/*",
         "workflow/claude_writer_agent/*.md",
         {"path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",

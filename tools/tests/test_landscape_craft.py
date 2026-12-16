@@ -96,9 +96,9 @@ class LandscapeWriterAndStandardTest(unittest.TestCase):
         portrait = osw.system_prompt(ROOT)
         landscape = osw.system_prompt(ROOT, aspect="16:9")
         self.assertIn("一部竖屏真人短剧", portrait)
-        self.assertNotIn("LANDSCAPE_16x9_CRAFT_V1", portrait)
+        self.assertNotIn("横屏 16:9", portrait)
         self.assertIn("一部横屏（16:9）真人短剧", landscape)
-        self.assertIn("横屏 16:9 手艺分支", landscape)
+        self.assertIn("## 横屏 16:9", landscape)
         self.assertEqual(portrait, osw.system_prompt(ROOT, aspect="9:16"))
 
     def test_codex_section_and_reviewer_request(self):

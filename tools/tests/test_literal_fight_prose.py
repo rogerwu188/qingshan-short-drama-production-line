@@ -60,8 +60,8 @@ class Advisory(unittest.TestCase):
 
 class Rules(unittest.TestCase):
     def test_writer_and_planner_carry_the_rule(self):
-        self.assertIn("原著的文学化打斗要改写成看得见的招式", writer.OPUS_ADDENDUM)
-        self.assertIn("原著的文学化打斗要改写成看得见的招式", writer.addendum())
+        self.assertIn("不写残影、剑气", writer.system_prompt(_ROOT))
+        self.assertIn("换成看得见的招式", writer.system_prompt(_ROOT))
         self.assertIn("打斗不照抄原著的文学描写", planner.PLANNER_SYSTEM)
         guide = (_ROOT / "docs" / "knowledge" / "H3_SCRIPT_ADAPTATION_GUIDE.md").read_text(encoding="utf-8")
         self.assertIn("LITERAL_FIGHT_PROSE_V1", guide)

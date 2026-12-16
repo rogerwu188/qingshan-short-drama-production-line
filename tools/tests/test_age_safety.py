@@ -135,8 +135,8 @@ def test_screenplay_flags_lines_not_bystanders():
 def test_planner_prompt_material_and_writer_carry_the_rule(tmp_path, monkeypatch):
     system = ap.planner_system(10, "E07")
     assert "人物一律成年" in system and "cast_ages" in system and "ROMANTIC_SPIKE 只给成年人物" in system
-    assert "人物一律成年" in w.OPUS_ADDENDUM and "10. 只输出文件内容" in w.OPUS_ADDENDUM
-    assert "人物一律成年" in w.addendum(faithful=True)
+    engine = Path(w.__file__).resolve().parents[4]
+    assert "人物一律成年" in w.system_prompt(engine) and "人物一律成年" in w.system_prompt(engine, faithful=True)
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     (scripts / "E06_CAST_PROPS.yaml").write_text(CAST_PROPS, encoding="utf-8")
