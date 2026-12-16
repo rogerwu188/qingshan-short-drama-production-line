@@ -1137,9 +1137,24 @@ class Expectations:
                     if str(value) not in negatives:
                         negatives.append(str(value))
             for char_id in sorted(visible_ids):
-                row = self._wardrobe_expectation(char_id, {})
-                if row:
-                    wardrobe.append(row)
+                # the clothes of the unit's own shots: a coat taken off earlier is not missing (ROAN E01, device 0430,
+                # 2026-12-16: nine good clips rejected for the raincoat the story had put on a chair)
+                worn: list[dict[str, Any]] = []
+                for shot_id in shot_ids:
+                    spec = (self.shots.get(shot_id) or {}).get("prompt_spec") or {}
+                    if not any(char_id in (str(c.get("character_id") or ""), name_to_id.get(str(c.get("character")), ""))
+                               for c in spec.get("cast") or []):
+                        continue
+                    row = self._wardrobe_expectation(char_id, {
+                        "wardrobe_state_overrides": spec.get("wardrobe_state_overrides") or {}})
+                    if row and all({k: v for k, v in old.items() if k != "shot_ids"} != row for old in worn):
+                        worn.append({**row, "shot_ids": [shot_id]})
+                    elif row:
+                        next(old for old in worn if {k: v for k, v in old.items() if k != "shot_ids"} == row)[
+                            "shot_ids"].append(shot_id)
+                if len(worn) == 1:
+                    worn[0].pop("shot_ids")  # one outfit for the whole unit: the row as it always was
+                wardrobe += worn
             first = (self.shots.get(shot_ids[0]) or {}).get("prompt_spec") or {} if shot_ids else {}
             last = (self.shots.get(shot_ids[-1]) or {}).get("prompt_spec") or {} if shot_ids else {}
             expectations = dict(plot["expectations"])
