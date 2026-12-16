@@ -592,6 +592,8 @@ def _face_crop_references(task: dict[str, Any]) -> list[str]:
     episode = str(task.get("episode") or "")
     if not episode or str(task.get("model") or "") != "MiniMax-H3":
         return []
+    # CLOSE_PICTURES_V1 (lines/nalu/runtime/tools/close_pictures.FACE_MARK): the engine's own face-and-hair crops
+    cut = [str(p) for p in task.get("reference_images") or [] if "__FACE_HAIR_CROP" in Path(str(p)).name]
     try:
         from tools.original_identity_authority import episode_pixel_crop_transport_paths
     except ModuleNotFoundError:
@@ -599,8 +601,8 @@ def _face_crop_references(task: dict[str, Any]) -> list[str]:
     try:
         crops = episode_pixel_crop_transport_paths(episode)
     except ModuleNotFoundError:  # no nalu series scope on this line
-        return []
-    return [str(p) for p in task.get("reference_images") or [] if str(p) in crops]
+        return cut
+    return [str(p) for p in task.get("reference_images") or [] if str(p) in crops or str(p) in cut]
 
 
 def provider_prompt_unit(task: dict[str, Any]) -> dict[str, Any]:

@@ -382,7 +382,9 @@ def face_crop_wardrobe_source(unit: dict[str, Any], refs: list[Any], index: int,
         canonical = str((unit.get("character_names") or {}).get(entity_id) or "").strip()
         if canonical:
             names.add(canonical)
-        if shown & names or str(entity_id) in shown:
+        plain = {re.sub(r"^the\s+", "", name.casefold()) for name in names}  # "the lead" is Lead (0430 E01)
+        if shown & names or str(entity_id) in shown \
+                or plain & {re.sub(r"^the\s+", "", name.casefold()) for name in shown}:
             return "@Image1"
     elif not entity_id:
         return "@Image1"

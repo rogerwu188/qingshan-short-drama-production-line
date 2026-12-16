@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2904,
+  "file_count": 2906,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -793,7 +793,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "e734ce3793d561373bf4681c7732ee54be0232aeef716eb5b0968296ff651b1a"
+      "sha256": "70098e33f5abde399980f3188c08b38108374f1bf5ec48f170326be75258fe35"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -826,6 +826,10 @@
     {
       "path": "lines/nalu/runtime/tools/clip_lockoff_stabilize.py",
       "sha256": "65732a662289e6132adb36dd0ba072a09126a844bc1256fe452be047ad19bf5a"
+    },
+    {
+      "path": "lines/nalu/runtime/tools/close_pictures.py",
+      "sha256": "259264b45f36e48f457123a25e130138d7826a3a260e043bab6fa27b24e6f7a7"
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
@@ -5673,7 +5677,7 @@
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "09683d60d3e66f2700ae969e1054260c2ff40849f51f066db4d33c34f792e7d4"
+      "sha256": "c7dbec7d8a2a9eb2329c619ecc5ba8c9e96cca90fd167ba4227b9cab1b1f9d37"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",
@@ -7369,7 +7373,7 @@
     },
     {
       "path": "tools/submit_giggle_video_manifest_v2.py",
-      "sha256": "87eeac77b80a8910c79a176ef3cc2298496bd864c175cc68eddbd0ad058f54a5"
+      "sha256": "b15bf2f8a571eafeb9ab02b62b42c28899aa1ac23e206aa125f6c31f7981bc90"
     },
     {
       "path": "tools/summarize_e40_u12_v63_status_chain.py",
@@ -8062,6 +8066,10 @@
     {
       "path": "tools/tests/test_clip_lens_gaze.py",
       "sha256": "a073e17105bf9d89a1303a8bc7943598d56f76d4932f6d6d0eaac062d265c618"
+    },
+    {
+      "path": "tools/tests/test_close_pictures.py",
+      "sha256": "b82f8294a1acead863108450e44687263e7b4ed33b295bfe929b16c5188029dc"
     },
     {
       "path": "tools/tests/test_codex_idle_wait.py",
