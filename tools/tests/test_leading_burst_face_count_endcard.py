@@ -267,6 +267,22 @@ class EndCardTests(unittest.TestCase):
             self.assertEqual(res.details["episode_endcard"]["subtitle"], "EPISODE 02 · The Door")
             self.assertFalse((root / "brand").exists())
 
+    @unittest.skipUnless(FFMPEG, "ffmpeg required")
+    def test_the_brief_names_the_card_line(self):
+        import nalu_pipeline
+        drawn = {}
+        for line in (None, " Watch  live "):
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                ctx = self._ctx(root, STAMPED)
+                path = root / "briefs" / "E99_PRODUCTION_BRIEF.json"
+                path.write_text(json.dumps({**json.loads(path.read_text()), **({"end_card_line": line} if line else {})}))
+                res = nalu_pipeline.StageResult(nalu_pipeline.BLOCKED)
+                with mock.patch.object(nalu_pipeline._np, "RUNTIME_ROOT", root):
+                    self.assertIsNotNone(nalu_pipeline.s7_episode_endcard(ctx, res))
+                drawn[line] = [r["text"] for r in res.details["episode_endcard"]["glyph_lines"]][-1]
+        self.assertEqual(drawn, {None: "TO BE CONTINUED", " Watch  live ": "Watch live"})
+
     def test_render_failure_falls_back(self):
         import nalu_pipeline
         with tempfile.TemporaryDirectory() as td:
