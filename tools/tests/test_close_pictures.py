@@ -70,6 +70,14 @@ class ClosePictures(unittest.TestCase):
         with mock.patch("tools.original_identity_authority.episode_pixel_crop_transport_paths", return_value=set()):
             self.assertEqual(submit._face_crop_references(task), ["/x/h__FACE_HAIR_CROP_1.png"])
 
+    def test_clothes_come_from_the_opening_picture_that_shows_her(self):
+        import h3_provider_prompt_renderer as v1
+        unit = {"start_frame_semantic_contract": {"required_visible_characters": ["the lead"]}}
+        refs = [{"path": "kf.png"}, {"path": "crop.png", "entity_id": "CHAR-LEAD"}]
+        self.assertEqual(v1.face_crop_wardrobe_source(unit, refs, 2, "CHAR-LEAD", "Lead", {"crop.png"}), "@Image1")
+        unit = {"start_frame_semantic_contract": {"required_visible_characters": ["the farmer"]}}
+        self.assertEqual(v1.face_crop_wardrobe_source(unit, refs, 2, "CHAR-LEAD", "Lead", {"crop.png"}), "")
+
 
 if __name__ == "__main__":
     unittest.main()
