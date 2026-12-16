@@ -33,6 +33,7 @@ if str(_pathlib.Path(__file__).resolve().parents[4] / "tools") not in _sys.path:
     _sys.path.append(str(_pathlib.Path(__file__).resolve().parents[4] / "tools"))
 import voice_over_narration as _vo  # V.O. narration: VOICE_ONLY_NO_PLATE lines stay out of the video
 import performance_variety as _pv  # PERFORMANCE_VARIETY_V1: varied physical business per dialogue beat
+import close_pictures as _close_pictures  # CLOSE_PICTURES_V1: a one-person close-up gets close pictures only
 import scene_location_lock as _sll  # SCENE_LOCATION_LOCK_V1: one scene, one place (JA-01 E08)
 import hero_props as _hero  # HERO_PROP_PLATE_V1: signature weapon / mask cards (Mac line L02 E03, 2026-12-09)
 import location_kind as _location_kind  # OPEN_LOCATION_WORDING_V1 / EXTERIOR_LOCATION_STILL_V1: open-place test
@@ -3452,6 +3453,16 @@ def chunk_background_people(unit: dict[str, Any], shot_ids: list[str], specs: li
         return []
 
 
+def _close_up_unit(unit: dict[str, Any], shot_ids: list[str], shots: dict[str, dict[str, Any]]) -> bool:
+    """CLOSE_PICTURES_V1: the unit is a one-person close-up on its own generated keyframe (close_pictures.py)."""
+    opening = str((unit.get("reference_image_paths") or [""])[0])
+    return _close_pictures.is_close_up_unit(shot_ids, shots, opening, bool(opening) and _sll.is_derived_tail(opening))
+
+
+def _close_pictures_dir(episode: str) -> Path:
+    return Path(f"{_np.RUNTIME_ROOT}/preproduction") / episode / "close_pictures"
+
+
 def append_h3_identity_plates(anchor_plan: dict[str, Any], plan: dict[str, Any], editorial: dict[str, Any],
                               *, episode: str) -> list[str]:
     """MiniMax-H3 renders identity, speaker and voice bindings from the unit's own references, so the
@@ -3518,8 +3529,13 @@ def append_h3_identity_plates(anchor_plan: dict[str, Any], plan: dict[str, Any],
         roles = list(decision.get("anchor_roles") or [])
         keys = list(unit.get("reference_image_task_keys") or [])
         entities: list[Any] = [None] * len(paths)
+        close_up = str(unit.get("unit_id")) not in chunk_by_unit and _close_up_unit(
+            unit, shot_ids_by_unit.get(str(unit.get("unit_id")), []), shots)
         for cid in order:
             plate = _h3_reference_plate(cid, episode=episode, state=states.get(cid))
+            headshot = _locked_identity_plate(cid, episode=episode) if close_up and plate is not None else None
+            if headshot is not None:
+                plate = _close_pictures.face_and_hair(headshot, _close_pictures_dir(episode)) or plate
             if plate is None:
                 missing.append(cid)
                 continue
@@ -3688,6 +3704,7 @@ def append_h3_scene_location_references(anchor_plan: dict[str, Any], plan: dict[
     shot_ids_by_unit = {str(u.get("unit_id")): list(u.get("editorial_shot_ids") or []) for u in plan.get("units") or []}
     chunk_by_unit = {str(u.get("unit_id")): u["scene_chunk"] for u in plan.get("units") or []
                      if u.get("h3_unit_model") == "SCENE_CHUNK" and isinstance(u.get("scene_chunk"), dict)}
+    shots = {str(row.get("shot_id")): row for row in editorial.get("shots") or []}
     # ACTION_COVERAGE_V1: a chain with a movement exchange is a fight scene -- all its units share the scene's room
     fight_chains = {str(c.get("chain_id") or "") for c in chunk_by_unit.values() if c.get("movement_exchange")}
     attached: list[dict[str, Any]] = []
@@ -3705,6 +3722,10 @@ def append_h3_scene_location_references(anchor_plan: dict[str, Any], plan: dict[
             room_first=str((chunk_by_unit.get(uid) or {}).get("chain_id") or "") in fight_chains)
         if not ref:
             continue
+        if uid not in chunk_by_unit and _close_up_unit(unit, shot_ids_by_unit.get(uid, []), shots):
+            near = _close_pictures.room_at_head_height(Path(ref["path"]), _close_pictures_dir(episode))
+            if near is not None:
+                ref = {**ref, "path": str(near), "cropped_from": ref["path"], "policy": _close_pictures.POLICY_ID}
         decision = unit.setdefault("anchor_count_decision", {})
         roles = list(decision.get("anchor_roles") or [])
         keys = list(unit.get("reference_image_task_keys") or [])
@@ -4286,8 +4307,10 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
         # keyframe semantic binding, which is every character in every unit; E05 therefore shipped
         # each unit with a single 720p keyframe (face ~80 px) and no identity plate at all.
         if not _policy_profile.uses_legacy_first_episode_exception(episode):
+            close_crops = {str(r.get("entity_id")): Path(str(r["path"])) for r in refs
+                           if r.get("entity_id") and _close_pictures.FACE_MARK in Path(str(r.get("path") or "")).name}
             plate_rows, plate_dropped, plate_missing = identity_plate_reference_rows(
-                plate_order, lambda character_id: _h3_reference_plate(character_id, episode=episode, state=unit_states.get(character_id)),
+                plate_order, lambda character_id: close_crops.get(character_id) or _h3_reference_plate(character_id, episode=episode, state=unit_states.get(character_id)),
                 existing_paths=task["reference_images"])
             for row in plate_rows:
                 task["reference_images"].append(row["path"])
