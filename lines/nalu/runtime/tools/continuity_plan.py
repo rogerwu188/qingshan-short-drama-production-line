@@ -1844,13 +1844,33 @@ def gaze_targets(visible: list[str], *, speaker: str, listener: str, key_moment:
 _HAND_PLACE = re.compile(r"[.．](?:左手|右手|双手|两手|手)")
 
 
+#: CONTAINER_NOT_EMPTY_V1 (焚骨宴 E14 S03, 2026-12-15): the seal paper leaves 「加封箱」 while the salt is 「加封箱内」; the two
+#: words are one place, and the keyframe was told the box held the salt and that it was empty
+_PLACE_SIDE = (("in", "内里中"), ("on", "上面"), ("by", "旁边侧前后"))
+
+
+def _place_key(place: str) -> tuple[str, str]:
+    """(the thing, which side of it: in / on / by, '' when the writer only names the thing)."""
+    text = re.sub(r"(?:之)?(内|里|中|上|下|旁|边|侧|前|后|面)(?:面|边|侧|部)?$", r"\1", str(place or "").strip())
+    for side, chars in _PLACE_SIDE:
+        if len(text) > 1 and text[-1] in chars:
+            return text[:-1], side
+    return text, ""
+
+
+def _occupied(place: str, used: set[str]) -> bool:
+    """Something is at ``place``, also when it was put there in other words (「箱」 / 「箱内」 / 「箱里面」)."""
+    thing, side = _place_key(place)
+    return any(thing == other and (side == at or not side or not at) for other, at in map(_place_key, used))
+
+
 def _snapshot(people: dict[str, dict[str, str]], props: dict[str, dict[str, str]], set_state: dict[str, str],
               gaze: dict[str, dict[str, str]], places: set[str]) -> dict[str, Any]:
     used = {state.get("place") for state in props.values() if state.get("place")}
     return {"people": {cid: {"where": state.get("where", ""), "posture": state.get("posture", ""),
                              **({"gaze": gaze[cid]} if cid in gaze else {})} for cid, state in people.items()},
             "props": {pid: {k: v for k, v in state.items() if v} for pid, state in props.items()},
-            "set": dict(set_state), "empty_places": sorted(p for p in places if p and p not in used
+            "set": dict(set_state), "empty_places": sorted(p for p in places if p and p not in used and not _occupied(p, used)
                                                            and not _HAND_PLACE.search(p))}
 
 
