@@ -64,6 +64,19 @@ def test_first_shot_states_everybody_and_the_hidden_letter_stays_hidden():
     assert "Len standing in the doorway" in st[0]["start_zh"][0]
 
 
+def test_the_hidden_letter_is_in_no_reference_list_before_it_comes_out():
+    ctx = cp.Ctx(resolve=lambda n: next((c for c, v in NAMES.items() if v == n), ""), name=lambda c: NAMES.get(c, c),
+                 en_name=lambda c: NAMES.get(c, c), translate=lambda field, zh, where: zh, prop_rows=PROPS)
+    shots = []
+    for i, flow in enumerate(("入=x | 出=y", "入=x | 出=y | 物=BlueEnvelope@Len.左手"), 1):
+        shots.append(({"kind": "silent", "actions": [{"text": "Len waits."}], "flow": cp.parse_flow(flow)},
+                      {"shot_id": f"E-{i}", "entry_state": "", "completion_state": "", "prompt_spec": {
+                          "cast": [{"character_id": "LEN"}], "action": {"subject_id": "LEN"},
+                          "props": [{"prop": "blue envelope", "prop_id": "P-BLUE"}, {"prop": "plates", "prop_id": "P-PLATES"}]}}))
+    cp.apply_scene({"num": "S01", "blocking": cp.parse_blocking(BLOCKING)}, shots, ctx, scene_index=0)
+    assert [[r["prop_id"] for r in s[1]["prompt_spec"]["props"]] for s in shots] == [["P-PLATES"], ["P-BLUE", "P-PLATES"]]
+
+
 def test_each_door_keeps_its_own_state():
     st = walk(BLOCKING, [(["LEN"], "Len walks in.", "入=x | 出=y")])
     assert st[0]["start"]["set"] == {"sunroom door": "open", "porch door": "closed"}

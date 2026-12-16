@@ -1414,9 +1414,7 @@ def keyframe_framing_rule(inputs: "Inputs", shot: dict[str, Any], spec: dict[str
         return None
     size = shot.get("shot_size") or (spec.get("camera_plan") or {}).get("shot_scale")
     # a frame with nobody in it (POV insert of an object) frames the object, never "head and shoulders"
-    people = any(isinstance(m, dict) and (m.get("character_id") or m.get("character"))
-                 and str(m.get("face_visibility") or "").upper() != "OFFSCREEN_VOICE_ONLY"
-                 for m in spec.get("cast") or [])
+    people = _cgp.framed_people(spec.get("cast"))
     return _cgp.fixed_element_rule(size, people=people)
 
 

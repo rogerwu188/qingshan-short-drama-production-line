@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2915,
+  "file_count": 2916,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -785,7 +785,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "7feab60355ad07441595dd0c97105684b6e6691eabc0dcd93ca1cd8c919e68e2"
+      "sha256": "c0d9420de159430b49573fa23ceafc3846be2777d60017c6ef6074afc4ce6e2b"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -829,7 +829,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "add3533ac749ff96e38518c107ff0616610fcbc6438b5768934237d726dd1c5a"
+      "sha256": "d59199e22b925e9680b8d4187462c0f0fe4fad141fa3205207f31ef3155a24ad"
     },
     {
       "path": "lines/nalu/runtime/tools/contract_shapes.py",
@@ -1017,7 +1017,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_common.py",
-      "sha256": "97470cc6f59acb5c55adf1d81316e579fc07895a07bc090f01fffef373dc4aa8"
+      "sha256": "1ecb4bf3790c121bb440a932a907994ebc87d4708bd99af13a407c595aced889"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_defect_checklist.py",
@@ -1169,7 +1169,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "00e199217265c1a2a76f1aa274a883a71d0e33d52f60f1523c770d768d77adbb"
+      "sha256": "738f018ef9e902e85b3d7391ec8f5f0aa3b85cb89b0ac7bcbf1e2bd6c192cc48"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -1261,7 +1261,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/vlm_review_protocol.py",
-      "sha256": "166faf6e5754cd5b2219e402d34aaacff631cdb231667731f9936b83655a1761"
+      "sha256": "1e2d65f8c658f0b53fbb5e51ef7c4f8422544c139164e29718a4e36ea4a6b4aa"
     },
     {
       "path": "lines/nalu/runtime/tools/vocal_texture.py",
@@ -4201,7 +4201,7 @@
     },
     {
       "path": "tools/camera_grammar_policy.py",
-      "sha256": "a1c5d759fb2f18ec0dabd2adc445aab7270c8785af562a46c67759848574343f"
+      "sha256": "aa80546c367b2cedcc21c6dda55f0abcc7c8b62a2c9d9997f4fe4e350f9613f8"
     },
     {
       "path": "tools/camera_language_selector.py",
@@ -8605,7 +8605,7 @@
     },
     {
       "path": "tools/tests/test_english_ledger.py",
-      "sha256": "6ea077581b8a542db81c78c3347daee9b067091f1755bd2fda149215485df102"
+      "sha256": "0c66b2119fd591e24622191532035a3facea57685b0ad20d7ef4db54a6d6bf6a"
     },
     {
       "path": "tools/tests/test_entity_instance_count_gate.py",
@@ -10362,6 +10362,10 @@
     {
       "path": "tools/tests/test_role_semantic_prompt_gate.py",
       "sha256": "7a352cf0224b7d8e3b92f3c898caf572f7d4d83118a73ee5343164026fba0336"
+    },
+    {
+      "path": "tools/tests/test_room_props_and_hand_insert.py",
+      "sha256": "f2361f6764f246a0726111c2eba7dd4e670cc5126bae1a942d3fadc2c917741c"
     },
     {
       "path": "tools/tests/test_run_professional_writer_agent.py",
