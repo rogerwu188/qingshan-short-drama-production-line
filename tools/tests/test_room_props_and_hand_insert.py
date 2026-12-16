@@ -47,3 +47,21 @@ def test_a_hand_frame_is_not_framed_as_a_portrait():
     assert cgp.framed_people([]) is False
     assert cgp.framed_people([*hand, {"character_id": "LEAD", "face_visibility": "FRONT_FACE_VISIBLE"}]) is True
     assert "头肩" in cgp.fixed_element_rule("CLOSE_UP")["picture_range_zh"]
+
+
+def test_the_hand_acts_on_the_thing_not_on_the_person_named(tmp_path):
+    """E02-S01-07: "... in front of Lead" made Lead the target of a frame she is not in (ACTION_TARGET_NOT_IN_CAST)."""
+    import shutil
+    src = ROOT / "tools/tests/fixtures/screenplay_e25"
+    shutil.copytree(src, tmp_path / "s")
+    play = tmp_path / "s" / "E25_SCREENPLAY.md"
+    text = play.read_text(encoding="utf-8")
+    names = [r["canonical_name"] for r in spc.compile_files(src, "E25")["contract"]["character_entities"]][:2]
+    head, sep, rest = text.partition("\n## S02")
+    play.write_text(head + f"\n\n（无声）{names[0]}的手把桌上的茶杯推到{names[1]}面前。 #插入\n" + sep + rest, encoding="utf-8")
+    shots = spc.compile_files(tmp_path / "s", "E25", en_fallback=True)["contract"]["shots"]
+    hit = [s for s in shots if "茶杯推到" in str(s["prompt_spec"]["action"].get("primary_action"))]
+    assert len(hit) == 1
+    spec = hit[0]["prompt_spec"]
+    assert [c["face_visibility"] for c in spec["cast"]] == ["HANDS_ONLY_FACE_OUT_OF_FRAME"]
+    assert spec["action"]["target_entity_id"] == spec["action"]["subject_id"] == spec["cast"][0]["character_id"]

@@ -2686,7 +2686,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             if not speaking and hand_insert_owner(sh, cast):
                 subject = hand_insert_owner(sh, cast)
                 visible = [(subject, "HANDS_ONLY_FACE_OUT_OF_FRAME")]
-                participants = []  # the hand acts on the thing; nobody else is in the frame to be acted on
+                participants, named = [], [subject]  # it acts on the thing; nobody else is in the frame to be acted on
                 sh.pop("interaction", None)
                 for a in sh["actions"]:
                     a.pop("participants", None)
