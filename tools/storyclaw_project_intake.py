@@ -260,6 +260,7 @@ def _create_project_tree(
             "paid_requests_enabled": False,
             "max_parallel_tasks": 1,
             "budget_cap_credits_per_episode": budget_cap,
+            "h3_prompt_writer": "auto",
         },
         "authorization": {
             "supervisor_orders_path": str(orders_path),

@@ -2513,6 +2513,8 @@ def main() -> int:
                                             out_dir / f"{prefix}EDITORIAL_SEEDANCE_MANIFEST_V1.json"))
     # SCENE_CHUNK unit model (tools/h3_scene_chunk.py, owner 2026-11-30): pinned per episode at its first S2
     unit_model = resolve_h3_unit_model(contract, episode, out_dir, prefix)
+    # H3_SIX_SECTION_V1: decided before this build writes the grouping plan, for a LINE_UNIT episode too
+    _scene_chunk_module().six_section_planning(editorial["shots"])
     if unit_model["h3_unit_model"] == "SCENE_CHUNK":
         # everyone the ledger has in the room joins each shot as a silent room presence (face ref, named, counted)
         presence = _scene_chunk_module().inject_room_presence(editorial["shots"], {

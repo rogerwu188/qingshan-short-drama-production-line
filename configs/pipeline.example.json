@@ -12,7 +12,8 @@
     "provider": "giggle",
     "video_profile": "SD2_STANDARD_720P_9X16",
     "paid_requests_enabled": false,
-    "max_parallel_tasks": 6
+    "max_parallel_tasks": 6,
+    "h3_prompt_writer": "auto"
   },
   "quality": {
     "prompt_preflight_required": true,
