@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from pathlib import Path
 from typing import Any, Callable
 
@@ -18,6 +19,10 @@ HEADSHOT_ODD_BELOW = 0.60
 #: ... while all the others agree with each other at least this well
 OTHERS_AGREE_FROM = 0.70
 _BACKEND: Any = None
+#: FACE_MODEL_ONCE_V1 (ROAN "Everyday finds" E02, 2026-12-16): the keyframe builder compiles its tasks in threads; each
+#: one loaded its own copy of the face model (5 GB) and the build was killed on a 2.8 GB machine.  One caller at a time:
+#: one model, and the next caller finds the answer in the cache.
+_LOCK = threading.Lock()
 
 
 def _sha(path: Path) -> str:
@@ -70,6 +75,12 @@ def pictures(asset: dict[str, Any], engine_root: Path | str) -> dict[str, tuple[
 def agreeing_view(asset: dict[str, Any], engine_root: Path | str, *, cache: Path | None = None,
                   embed: Callable[[Path], list[float] | None] = largest_face) -> dict[str, Any] | None:
     """None = keep the headshot.  Otherwise {"view", "headshot_cosines", "others_min"}: the picture to use instead."""
+    with _LOCK:
+        return _agreeing_view(asset, engine_root, cache, embed)
+
+
+def _agreeing_view(asset: dict[str, Any], engine_root: Path | str, cache: Path | None,
+                   embed: Callable[[Path], list[float] | None]) -> dict[str, Any] | None:
     try:
         found = pictures(asset, engine_root)
         replacement = next((v for v in (BUST, FULL_BODY) if v in found), None)

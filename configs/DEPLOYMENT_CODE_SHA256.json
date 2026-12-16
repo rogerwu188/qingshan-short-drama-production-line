@@ -4221,7 +4221,7 @@
     },
     {
       "path": "tools/cast_face_agreement.py",
-      "sha256": "87788d8007c884a24af12c44ea09ee5356de457757de76e690b54dfd5618e86a"
+      "sha256": "589298cfe1b70e249f174e34322b6665f608b770fe7601289767d560bc34f2bd"
     },
     {
       "path": "tools/certify_e40_u12_v78_execution_boundary.py",
@@ -9217,7 +9217,7 @@
     },
     {
       "path": "tools/tests/test_keyframe_face_repair.py",
-      "sha256": "415e735f2c39bbe0794ef51c75b253583bc0408142c9dbd690bd27d4a70bd9b1"
+      "sha256": "d86f89cfcf8d2335cb8dc1d4b260a1b50b119c24170f93585cb400094a28208c"
     },
     {
       "path": "tools/tests/test_keyframe_finalization_runtime_policy.py",
