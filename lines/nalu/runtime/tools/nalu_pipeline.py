@@ -16607,7 +16607,12 @@ def final_fix_redo_value(ctx: Any, mapped: list[dict[str, Any]]) -> list[dict[st
                 path = path if path.is_absolute() else ENGINE / path
                 if path.is_file():
                     prompts[uid] = path.read_text(encoding="utf-8")
-        skipped = _ffr.redo_value(mapped, prior=prior, prompts=prompts)
+        try:   # takes written by the six-section prompt writer open on their start frame
+            from tools import h3_six_section as _six  # noqa: PLC0415
+            opens = _six.writer() not in ("", "off")
+        except Exception:  # noqa: BLE001 - unknown: the finding is planned as before
+            opens = False
+        skipped = _ffr.redo_value(mapped, prior=prior, prompts=prompts, opens_on_start_frame=opens)
         for row in skipped:
             ctx.say(f"FINAL_FIX_REDO_NOT_BOUGHT unit={row.get('unit_id')} kind={row.get('kind')} "
                     f"family={row.get('family')} reason={row.get('reason')} (recorded; FINAL_FIX_REDO_VALUE_V1)")

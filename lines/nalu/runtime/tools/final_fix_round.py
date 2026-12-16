@@ -699,6 +699,37 @@ def _kb_scope(row: dict[str, Any]) -> dict[str, Any]:
     return {"kb_scope": scope, **({"kb_scope_reason": reason} if reason else {})}
 
 
+#: VIEWER_NOTICE_V1 (line owner 2026-12-16: gpt-6.3-astra reviews every cut and names 30-60 problems): of a one-call
+#: review only a P0 / P1 fault a viewer notices at first sight earns a paid redo; the rest is recorded.  Severity still
+#: ranks what the caps cover.  Burned text and skin sheen keep their own owner rules.  An older review carries no
+#: ``viewer_notice`` and is planned exactly as before.
+NOTICED, NOT_NOTICED = "clear", "NOT_CLEARLY_NOTICED"
+NOTICE_EXEMPT = ("BURNED_TEXT", "SKIN_SHEEN")
+NOTICE_MATCH_S = 2.0
+
+
+def noticed(problem: dict[str, Any]) -> str:
+    clear = str(problem.get("viewer_notice") or "").strip().lower() == NOTICED
+    return NOTICED if clear and severity_of(problem.get("severity")) in ("P0", "P1") else "slight"
+
+
+def checklist_notice(out: list[dict[str, Any]]) -> None:
+    """The must-check rows of a one-call review repeat its problems without a severity: each takes the notice of the
+    problem it repeats (same kind, same moment), ``slight`` when there is none."""
+    problems = [f for f in out if f["source"] == "REVIEW_PROBLEM" and f.get("viewer_notice")]
+    if not problems:
+        return
+    for f in out:
+        if f["source"] != "QA_CHECKLIST_REVIEWER":
+            continue
+        kind = classify(f.get("item"), f.get("text") or "")
+        match = next((p for p in problems if p["viewer_notice"] == NOTICED and p.get("kind_hint") == kind
+                      and _near(f.get("window"), p.get("window"), NOTICE_MATCH_S)), None)
+        f["viewer_notice"] = NOTICED if match else "slight"
+        if match:
+            f["severity"] = match.get("severity")
+
+
 def collect_findings(report: dict[str, Any] | None, checklist: dict[str, Any] | None) -> list[dict[str, Any]]:
     """Confirmed findings of one final review: reviewer DEFECTs of the must-check list, Gemini findings the reviewer
     CONFIRMED (not within GEMINI_MATCH_S of a reviewer finding of the same item), the score report's problems and an
@@ -737,9 +768,15 @@ def collect_findings(report: dict[str, Any] | None, checklist: dict[str, Any] | 
         if not isinstance(p, dict):
             continue
         span = _span(p)
-        out.append({"source": "REVIEW_PROBLEM", "item": None, "severity": p.get("severity"),
+        # a one-call review (final_direct_review.py) names the QA item itself: 30-60 free-text problems would
+        # otherwise be routed by keyword (E14 2026-12-16: prop faults read as EXTRA_SPEECH on 6 of 9 units)
+        named = str(p.get("qa_item") or "").upper()
+        out.append({"source": "REVIEW_PROBLEM", "item": named or None, "severity": p.get("severity"),
+                    **({"kind_hint": ITEM_KIND.get(named, "OTHER"),
+                        "viewer_notice": noticed(p)} if named else {}),
                     "text": f"{p.get('issue') or ''} | {p.get('fix') or ''}".strip(" |"),
                     **({"window": [round(span[0], 3), round(span[1], 3)]} if span else {}), **_kb_scope(p)})
+    checklist_notice(out)
     if "identity_color_mismatch" in (report.get("hard_fail") or []):
         out.append({"source": "REVIEW_HARD_FAIL", "item": None, "text": "identity colour mismatch (hard fail)",
                     "kind_hint": "COSTUME_IDENTITY"})
@@ -1378,6 +1415,8 @@ def map_findings(findings: list[dict[str, Any]], segments: list[dict[str, Any]])
     for f in findings:
         kind = f.get("kind_hint") or classify(f.get("item"), f.get("text") or "")
         row = {**{k: v for k, v in f.items() if k != "kind_hint"}, "kind": kind, "class": fix_class(kind)}
+        if row["class"] == PAID and kind not in NOTICE_EXEMPT and row.get("viewer_notice") not in (None, NOTICED):
+            row.update({"class": RECORD, "not_bought": NOT_NOTICED})
         seg = (tail_owner(segments, f.get("window")) if kind == "DIALOGUE_TAIL_GUARD" else None) \
             or unit_at(segments, f.get("window"))
         if seg is None and f.get("unit_id"):  # a unit-level finding (S6): its segment gives the window
@@ -1387,6 +1426,8 @@ def map_findings(findings: list[dict[str, Any]], segments: list[dict[str, Any]])
                 row["window"] = [round(float(seg["output_start"]), 3), round(float(seg["output_end"]), 3)]
         if seg is not None:
             row["unit_id"] = str(seg["unit_id"])
+            if f.get("window") and float(f["window"][0]) - float(seg["output_start"]) <= OPENING_S:
+                row["at_unit_opening"] = True
             row["on_screen_seconds"] = round(float(seg["output_end"]) - float(seg["output_start"]), 3)
         out.append(row)
     return out
@@ -1788,6 +1829,11 @@ LOW_YIELD_ENV = "NALU_FINAL_FIX_LOW_YIELD_KINDS"
 #: below this measured fix rate a paid redo is not bought (SKIN_SHEEN 5 %, LINE_MISSING 0 %)
 LOW_YIELD_MAX_RATE = 0.15
 LOW_YIELD = "LOW_FIX_RATE"
+#: a wrong face / costume already there when the unit opens, in a series whose takes open on their start frame (the
+#: six-section prompts: 9 of 9 on 焚骨宴 E14): the start frame carries it, and a redo sends the same start frame again
+#: (E14 VU-005 and VU-007, 2026-12-16: 30 credits for the same two faces)
+IN_START_FRAME = "IN_START_FRAME"
+OPENING_S = 0.4
 REPEAT_CORRECTION = "REPEAT_OF_S6_CORRECTION"
 NO_PROMPT_DELTA = "NO_PROMPT_DELTA"
 #: the unit's S6 redo-revision finding codes (h3_redo_revision.findings: video Q2 / scene-chunk line QA) -> the
@@ -1832,9 +1878,10 @@ def _s6_codes(codes: Iterable[str] | None) -> set[str]:
 
 
 def redo_value(mapped: list[dict[str, Any]], *, prior: dict[str, Iterable[str]] | None = None,
-               prompts: dict[str, str] | None = None, env: dict[str, str] | None = None) -> list[dict[str, Any]]:
+               prompts: dict[str, str] | None = None, env: dict[str, str] | None = None,
+               opens_on_start_frame: bool = False) -> list[dict[str, Any]]:
     """In place: each PAID finding a redo is not expected to fix becomes RECORD with ``redo_skipped`` (LOW_FIX_RATE,
-    REPEAT_OF_S6_CORRECTION); then a unit whose remaining redo sentences are all already in its prompt
+    REPEAT_OF_S6_CORRECTION, IN_START_FRAME); then a unit whose remaining redo sentences are all already in its prompt
     (NO_PROMPT_DELTA).  ``prior``: unit -> its S6 redo-revision finding codes; ``prompts``: unit -> the prompt text it
     was last rendered with.  Returns the skipped rows (unit, kind, family, reason).  Pure."""
     low = low_yield_kinds(env)
@@ -1860,6 +1907,8 @@ def redo_value(mapped: list[dict[str, Any]], *, prior: dict[str, Iterable[str]] 
             skip(f, LOW_YIELD, family)
         elif family not in OWNER_KEPT and _s6_codes(prior.get(str(f["unit_id"]))) & set(S6_CORRECTED.get(family, ())):
             skip(f, REPEAT_CORRECTION, family)
+        elif opens_on_start_frame and f.get("at_unit_opening") and f["kind"] in ("FACE_DRIFT", "COSTUME_IDENTITY"):
+            skip(f, IN_START_FRAME, family)
     for uid, text in (prompts or {}).items():
         rows = [f for f in mapped if f.get("class") == PAID and f.get("unit_id") == uid]
         kinds = {f["kind"] for f in rows}

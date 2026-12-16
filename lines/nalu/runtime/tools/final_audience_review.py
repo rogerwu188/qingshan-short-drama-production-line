@@ -70,6 +70,8 @@ ALLOWED_REVIEW_MODELS = {
     # line owner 2026-11-09: the engine-launched Codex reviewer (codex_production.launch_reviewer) on the line's
     # HopsAPI provider; declared as what it is, never as a storyclaw/* model
     "hopsapi/gpt-6.1-sol",
+    # the default since 2026-12-16: one call with the frames and the sound (final_direct_review.py)
+    "hopsapi/gpt-6.3-astra",
 }
 
 DIMENSIONS = (
@@ -806,6 +808,7 @@ def _validate_answers(request: dict[str, Any], request_sha: str,
             "fix": _text(problem.get("fix"), minimum=MIN_REASON_CHARS,
                          label=f"problem.{pos}.fix", failures=failures),
             **kb_scope_fields(problem),
+            **{k: str(problem[k]).strip()[:40] for k in ("qa_item", "viewer_notice") if problem.get(k)},
         })
 
     hard_fail: list[str] = []

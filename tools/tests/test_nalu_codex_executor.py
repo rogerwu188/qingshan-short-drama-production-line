@@ -390,6 +390,61 @@ class CodexExecutorTests(unittest.TestCase):
         self.assertIn("completed: true", prompt)
         self.assertEqual(self.reviewer_state()["prompt_version"], self.cp.REVIEWER_PROMPT_VERSION)
 
+    def direct_review_engine(self, code):
+        """The default review: a stand-in for final_direct_review.py that exits with ``code``."""
+        self.final_review_episode()
+        self.cp.review_status_code = lambda _ep: self.cp.REVIEW_REQUIRED_CODE
+        tool = self.engine / "lines/nalu/runtime/tools/final_direct_review.py"
+        tool.parent.mkdir(parents=True, exist_ok=True)
+        tool.write_text(f"import sys; print(sys.argv[1:]); sys.exit({code})")
+
+    def test_the_one_call_review_is_the_default(self):
+        self.direct_review_engine(0)
+        self.assertEqual(self.cp.final_review_step("E06")["status"], "STARTED")
+        state = self.reviewer_state()
+        self.reap(state["pid"])
+        self.assertEqual(state["model"], "hopsapi/gpt-6.3-astra")
+        self.assertNotIn("attempts", state)
+        log = Path(state["log"]).read_text(encoding="utf-8")
+        self.assertIn("'--submit'", log)
+        self.assertNotIn("sk-test-1234", log + json.dumps(state))
+        step3 = next(Path(state["log"]).parent.glob("direct_*.step3.md")).read_text(encoding="utf-8")
+        self.assertTrue(step3.startswith("3. 逐镜"))
+        self.assertNotIn("answer_contract", step3)
+
+    def test_failed_one_call_review_falls_back_to_the_default_reviewer(self):
+        self.direct_review_engine(4)
+        self.assertEqual(self.cp.final_review_step("E06")["status"], "STARTED")
+        self.reap(self.reviewer_state()["pid"])
+        for attempt in (1, 2):   # the default reviewer keeps both of its attempts
+            out = self.cp.final_review_step("E06")
+            self.assertEqual((out["status"], out["attempt"]), ("STARTED", attempt))
+            state = self.reviewer_state()
+            self.reap(state["pid"])
+            self.assertEqual(state["model"], "hopsapi/gpt-6.1-sol")
+        self.assertEqual(self.cp.final_review_step("E06")["status"], "EXHAUSTED")
+
+    def test_a_series_can_go_back_to_the_older_review(self):
+        self.direct_review_engine(0)
+        (self.runtime / "qingshan.json").write_text(json.dumps({"quality": {"final_review_model": "gpt-6.1-sol"}}))
+        self.assertEqual(self.cp.final_review_step("E06")["status"], "STARTED")
+        state = self.reviewer_state()
+        self.reap(state["pid"])
+        self.assertEqual(state["model"], "hopsapi/gpt-6.1-sol")
+        for quality in (None, {}, {"final_review_model": "gpt-9"}, []):
+            (self.runtime / "qingshan.json").write_text(json.dumps({"quality": quality}))
+            self.assertEqual(self.cp.final_review_model(), "gpt-6.3-astra")
+
+    def test_a_new_cut_gets_the_one_call_review_again(self):
+        self.direct_review_engine(4)
+        self.cp.final_review_step("E06")
+        self.reap(self.reviewer_state()["pid"])
+        (self.runtime / "runtime/reviews/E06/final_audience_request.json").write_text('{"schema": "y"}')
+        self.cp.final_review_step("E06")
+        state = self.reviewer_state()
+        self.reap(state["pid"])
+        self.assertEqual(state["model"], "hopsapi/gpt-6.3-astra")
+
     def test_review_status_query_gets_the_runtime_roots(self):
         # field device …1324 E03: the cron ran tick without NALU_RUNTIME_ROOT and the query read another runtime
         seen = {}
