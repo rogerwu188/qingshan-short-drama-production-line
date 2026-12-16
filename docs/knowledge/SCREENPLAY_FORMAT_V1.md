@@ -134,6 +134,7 @@ The light YAML is a stdlib subset: block mappings and lists, flow `[...]` / `{..
 | `NO_TOUCH_IN_TWO_PERSON_SCENE:<scene>` | a scene with ≥ 2 people has a contact / handover verb naming both; a contact verb in a line's parenthetical counts as the speaker touching the person spoken to | taste | — |
 | `PROP_UNDECLARED:<noun>` / `PROP_UNUSED:<id>` | prop nouns in action lines are declared; declared props are used | advisory | — |
 
+- **Report lines (ADDRESS_FORMS_V1, 焚骨宴 E13, 2026-12-16; `bili_adaptation_check.classify_line`, lists in `configs/REPORT_LINE_PATTERNS_V1.json`).** `REPORT_LINES_OVER` counted every zh line without 你 / 我 as news told to the audience, so period speech (奴婢, 民女, 本官, 「求大人…」) scored 50-64 %. A line is now talk when the speaker names himself, when it names its listener (from `dialogue_listener_id`) or opens on a form of address, in zh / en / es / ja / ko; orders and bans after a full stop and questions inside a line count too. Hard news (天兵压境, "they say", 殺された) stays a report whoever hears it. Add words to the JSON, with a line from a real script.
 - Under SCREENPLAY_V1, the phrase blacklists (`KNOWN_BOILERPLATE_PHRASES`, `placeholder_acting`) are superseded. The seq29 per-shot emotion requirement (R7B emotion field, R7C three-in-a-row) is dropped, because the compiler guarantees lexicon members.
 - LEGACY runs none of this.
 
