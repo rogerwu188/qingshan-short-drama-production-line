@@ -17829,6 +17829,10 @@ def s7_dialogue_tail_trim(ctx: Ctx, res: StageResult, contract: dict[str, Any]
             vo_seconds.setdefault(uid, []).append(float(row["duration_seconds"]))
     perf = _perf.plan(contract, grouping, asr, clip_seconds, {k: v for k, v in energy.items() if v},
                       report, head, vo_seconds)
+    script_lengths = s1_script_faithful()
+    if script_lengths:  # CUSTOMER_SHOT_LENGTHS_V1: no pacing trims of our own on a customer's script
+        perf = _perf.keep_script_lengths(perf, grouping)
+        contract = {**contract, "s7_peak_trim": "OFF", "s7_dead_trim": "OFF"}
     # craft standard v1 (owner 2026-11-17, option A): silent units cut to their v1 length around the motion peak
     peak = s7_peak_window_trim(ctx, perf, contract, grouping)
     # SCENE_CHUNK (tools/h3_scene_chunk.py): a chunk is one designed multi-shot take -- used whole, only its head /
@@ -17840,7 +17844,8 @@ def s7_dialogue_tail_trim(ctx: Ctx, res: StageResult, contract: dict[str, Any]
     internal = s7_internal_cut_trim(ctx, res, perf, asr)
     # device 1101 E27 (2026-11-25, "排队朗读"): the next speaker's line enters 0.1-0.2 s before the picture cut (J-cut;
     # the in-point moves, the renderer plays the head of the line under the previous shot, lip sync kept)
-    s7_dialogue_jcut(ctx, res, perf, contract, grouping, vo_seconds)
+    if not script_lengths:
+        s7_dialogue_jcut(ctx, res, perf, contract, grouping, vo_seconds)
     perf_path = p.assembly / f"{ctx.episode}_PERFORMANCE_CUT.json"
     write_json(perf_path, perf)
     report, head = _perf.merge(report, head, perf)

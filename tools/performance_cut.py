@@ -94,6 +94,7 @@ REASONS = ("TRIM_TAIL_UNSCRIPTED", "TRIM_HEAD_UNSCRIPTED", "DROP_REPEAT", "SILEN
            "TRIM_H3_INTERNAL_CUT",  # a fragment of the video model's own internal cut removed (h3_internal_cut_trim)
            "KEEP_HEAD_ACTION_BEAT",  # an authored pre-line action that is content stays (head_action_beat)
            "KEEP_TAIL_ACTION_SHOT",  # the unit's planned last shot has no line: its action after the line stays
+           "CUSTOMER_SHOT_LENGTH",  # a customer's script sets the length (keep_script_lengths)
            "TRIM_DEAD_HEAD", "TRIM_DEAD_TAIL", "MOTION_TAIL_CUT")  # static head / frozen tail cut on the action (s7_dead_frame_trim)
 
 try:  # traditional -> simplified (faster-whisper often answers zh in traditional characters)
@@ -766,6 +767,35 @@ def _recount(report: dict[str, Any]) -> None:
     report["after_total_seconds"] = after_total
     report["removed_seconds"] = round(float(report.get("before_total_seconds") or 0.0) - after_total, 3)
     report["changed_units"] = sum(1 for r in rows if r["changed"])
+
+
+def keep_script_lengths(report: dict[str, Any], grouping: dict[str, Any]) -> dict[str, Any]:
+    """CUSTOMER_SHOT_LENGTHS_V1 (ROAN order E01, device 0430, 2026-12-16): a customer's script sets how long each shot
+    runs, pauses included.  Trimming every clip to its line made a 90 s script about 73 s.  Each unit plays its planned
+    length from its first frame; a side is cut only where speech nobody wrote stands, or a line is said twice."""
+    planned = {str(u.get("unit_id")): float(u.get("duration_seconds") or 0) for u in grouping.get("units") or []}
+    kept = []
+    for row in report.get("units") or []:
+        uid, original = str(row.get("unit_id")), float(row.get("original_seconds") or 0)
+        reasons = list(row.get("reasons") or [])
+        if not original or "SILENT_SPEECH_WINDOW" in reasons or row.get("status") == "NOT_MATCHED":
+            continue
+        end = min(original, planned.get(uid) or original)
+        if row.get("kind") == "SPEAKING":
+            if not (row.get("removed_head_text") or "").strip():
+                row["after_in"] = 0.0
+            if not (row.get("removed_tail_text") or "").strip():
+                # never before the line has died away, even when it ran past the planned length
+                guard = float((row.get("tail_guard") or {}).get("cut") or 0)
+                row["after_out"] = round(min(original, max(end, guard)), 3)
+        else:
+            row["after_in"], row["after_out"] = 0.0, round(end, 3)
+        row["reasons"] = [r for r in reasons if r not in ("TRIM_HEAD_TO_LINE", "TRIM_TAIL_TO_LINE", "MIN_LENGTH_HOLD")
+                          ] + ["CUSTOMER_SHOT_LENGTH"]
+        kept.append(uid)
+    _recount(report)
+    report["customer_shot_lengths"] = {"policy": "CUSTOMER_SHOT_LENGTHS_V1", "units": kept}
+    return report
 
 
 def apply_peak_windows(report: dict[str, Any], contract: dict[str, Any], grouping: dict[str, Any],

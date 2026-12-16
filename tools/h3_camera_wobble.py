@@ -360,7 +360,10 @@ def classify(metrics: dict[str, Any]) -> dict[str, Any]:
             reasons.append("COUPLED_TO_SUBJECT")
         if float(metrics.get("reversals_per_s") or 0.0) >= REVERSALS_MIN_S:
             reasons.append("BACK_AND_FORTH")
-        if float(metrics.get("jitter_pct") or 0.0) >= JITTER_MIN_PCT:
+        # one move in one direction is not shake, however fast it starts (ROAN E01 VU-002, device 0430, 2026-12-16: a
+        # door swung open across the frame, 0 reversals, and the good take was bought again)
+        if float(metrics.get("jitter_pct") or 0.0) >= JITTER_MIN_PCT and (
+                metrics.get("reversals_per_s") is None or float(metrics["reversals_per_s"]) > 0):
             reasons.append("JITTER")
     if not reasons:
         return {"status": "CLEAN"}
