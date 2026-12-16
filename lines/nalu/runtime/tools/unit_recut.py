@@ -140,8 +140,25 @@ def frame_size(path: Path, ffmpeg: str = FFMPEG) -> tuple[int, int]:
     return int(width), int(height)
 
 
+def levelled_audio(report_path: Path | None, source_dir: Path) -> dict[str, Path]:
+    """unit -> the copy of its clip whose sound S7 already levelled (``<EP>_UNIT_AUDIO_LEVELLING.json``), while it still
+    belongs to the clip on disk.  A re-cut that read the raw clip went round the levelling, and the release step trusts
+    that every unit was levelled: a first line 23 dB above the shot before it (ROAN E01, device 0430, 2026-12-16)."""
+    try:
+        rows = (json.loads(Path(report_path).read_text(encoding="utf-8")) or {}).get("units") or {} if report_path else {}
+    except (OSError, ValueError):
+        return {}
+    out: dict[str, Path] = {}
+    for uid, row in rows.items() if isinstance(rows, dict) else []:
+        copy, clip = Path(str(row.get("output") or "")), source_dir / f"{uid}.mp4"
+        if row.get("status") == "APPLIED" and copy.is_file() and clip.is_file() \
+                and row.get("source_sha256") == sha256_file(clip) and row.get("output_sha256") == sha256_file(copy):
+            out[str(uid)] = copy
+    return out
+
+
 def render(uid: str, segs: list[dict[str, Any]], source_dir: Path, out: Path, ffmpeg: str = FFMPEG,
-           overlay_dir: Path | None = None) -> float:
+           overlay_dir: Path | None = None, audio: dict[str, Path] | None = None) -> float:
     inputs: list[Path] = []
     index: dict[str, int] = {}
     fc: list[str] = []
@@ -157,6 +174,15 @@ def render(uid: str, segs: list[dict[str, Any]], source_dir: Path, out: Path, ff
             inputs.append(path)
         return index[unit]
 
+    def sound(unit: str) -> int:
+        copy = (audio or {}).get(unit)
+        if copy is None:
+            return src(unit)
+        if f"{unit}:audio" not in index:
+            index[f"{unit}:audio"] = len(inputs)
+            inputs.append(copy)
+        return index[f"{unit}:audio"]
+
     for i, seg in enumerate(segs):
         vu, vi, vo = seg["video"]
         au, ai, ao = seg["audio"]
@@ -170,7 +196,7 @@ def render(uid: str, segs: list[dict[str, Any]], source_dir: Path, out: Path, ff
             reframe = (f"crop=iw*{w}:ih*{h}:iw*{x}:ih*{y},scale={width}:{height}:flags=lanczos,setsar=1,")
         fc.append(f"[{src(vu)}:v]trim=start={vi}:end={vo},setpts=PTS-STARTPTS,{reframe}fps={FPS},"
                   f"format=yuv420p[v{i}]")
-        fc.append(f"[{src(au)}:a]atrim=start={ai}:end={ao},asetpts=PTS-STARTPTS,aresample=48000,"
+        fc.append(f"[{sound(au)}:a]atrim=start={ai}:end={ao},asetpts=PTS-STARTPTS,aresample=48000,"
                   f"afade=t=in:d=0.01,afade=t=out:st={max(0.0, ao - ai - 0.01):.3f}:d=0.01[a{i}]")
         vlab.append(f"[v{i}]")
         alab.append(f"[a{i}]")
@@ -189,7 +215,9 @@ def render(uid: str, segs: list[dict[str, Any]], source_dir: Path, out: Path, ff
 
 
 def run(plan_path: Path, source_dir: Path, out_dir: Path, report_path: Path, *, variant: str | None = None,
-        dry_run: bool = False, ffmpeg: str = FFMPEG, overlay_dir: Path | None = None) -> dict[str, Any]:
+        dry_run: bool = False, ffmpeg: str = FFMPEG, overlay_dir: Path | None = None,
+        levelling: Path | None = None) -> dict[str, Any]:
+    audio = levelled_audio(levelling, source_dir)
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
     if plan.get("schema") != PLAN_SCHEMA:
         raise SystemExit(f"UNIT_RECUT_PLAN_SCHEMA:{plan.get('schema')}")
@@ -230,12 +258,15 @@ def run(plan_path: Path, source_dir: Path, out_dir: Path, report_path: Path, *, 
             "frames_borrowed_from": [u for u in used_units if u != uid],
             "sources_sha256": {u: sha256_file(clip_path(u, source_dir, overlay_dir)) for u in used_units},
             "source_files": {u: str(clip_path(u, source_dir, overlay_dir)) for u in used_units},
+            **({"levelled_audio": {u: {"path": str(audio[u]), "sha256": sha256_file(audio[u])}
+                                   for u in used_units if u in audio}} if any(u in audio for u in used_units) else {}),
             "subtitles": plan_unit.get("subtitles") or {},
             "reason": plan_unit.get("reason"),
         }
         if (prev.get("status") == "APPLIED" and prev.get("plan_digest") == digest and output.is_file()
                 and sha256_file(output) == prev.get("output_sha256")
-                and prev.get("sources_sha256") == row["sources_sha256"]):
+                and prev.get("sources_sha256") == row["sources_sha256"]
+                and prev.get("levelled_audio") == row.get("levelled_audio")):
             row.update({"status": "APPLIED", "output_sha256": prev["output_sha256"], "rendered_at": prev.get("rendered_at"),
                         "reused": True})
         elif dry_run:
@@ -248,7 +279,7 @@ def run(plan_path: Path, source_dir: Path, out_dir: Path, report_path: Path, *, 
                 stale = parked_dir / f"{output.stem}__{(sha256_file(output))[:12]}{output.suffix}"
                 output.replace(stale)
                 row["superseded_output"] = str(stale)
-            rendered = render(uid, segs, source_dir, output, ffmpeg=ffmpeg, overlay_dir=overlay_dir)
+            rendered = render(uid, segs, source_dir, output, ffmpeg=ffmpeg, overlay_dir=overlay_dir, audio=audio)
             row.update({"status": "APPLIED", "output_sha256": sha256_file(output), "rendered_at": now(),
                         "rendered_duration": rendered})
         units_out[uid] = row
@@ -286,6 +317,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--source-dir", required=True, type=Path)
     ap.add_argument("--overlay-dir", type=Path, default=None,
                     help="derived clips (e.g. lock-off stabilised) preferred over --source-dir when present")
+    ap.add_argument("--levelling", type=Path, default=None,
+                    help="<EP>_UNIT_AUDIO_LEVELLING.json: take each unit's sound from its levelled copy")
     ap.add_argument("--out-dir", required=True, type=Path)
     ap.add_argument("--report", required=True, type=Path)
     ap.add_argument("--variant", default=None, help="use variant_<X>_segments where a unit defines them")
@@ -293,7 +326,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
     report = run(args.plan, args.source_dir, args.out_dir, args.report, variant=args.variant,
-                 dry_run=args.dry_run, ffmpeg=args.ffmpeg, overlay_dir=args.overlay_dir)
+                 dry_run=args.dry_run, ffmpeg=args.ffmpeg, overlay_dir=args.overlay_dir,
+                 levelling=args.levelling)
     print(json.dumps({"status": report["status"], "applied": report["applied"], "problems": report["problems"],
                       "report": str(args.report)}, ensure_ascii=False))
     return 0 if report["status"] in ("PASS", "DRY_RUN") else 1
