@@ -172,10 +172,10 @@ def cut_times(task: dict[str, Any], compiled: str) -> list[float]:
     return [float(x) for x in (chunk.get("starts") or [])[1:]]
 
 
-def _place_needed(task: dict[str, Any]) -> str:
-    """'' when the start frame already shows every background of the clip, else the camera side (MASTER / SIDE / ...) a
-    later shot turns to.  An empty wide picture of the place pulls H3 to full-body wide shots (ROAN 0430 E01,
-    2026-12-15), so it goes only with a clip that cuts to a background the start frame does not show."""
+def _place_side(task: dict[str, Any]) -> str:
+    """The camera side (MASTER / SIDE / ... / REVERSE) a later shot of the clip turns to, '' when it keeps the first
+    one.  It picks WHICH picture of the place goes along; one always does, as background only: without it H3 invented
+    another room, with two or a "shot" reading of it close-ups came back wide (ROAN 0430 E01, 2026-12-16)."""
     specs = [s for s in _machine(task, "ordered_prompt_specs") or [] if isinstance(s, dict)]
     chunk = _machine(task, "scene_chunk") or {}
     if len(specs) < 2 or chunk.get("movement_exchange"):
@@ -204,11 +204,12 @@ def references(task: dict[str, Any]) -> list[dict[str, Any]]:
     acts = json.dumps([((s.get("action") or {}).get("primary_action"), (s.get("action") or {}).get("completion_state"))
                        for s in _machine(task, "ordered_prompt_specs") or []], ensure_ascii=False)
     unmasks = bool(re.search(r"(?:摘|揭|取|脱|掀)[^，。；]{0,6}(?:面具|面罩|鬼面)|(?:takes? off|removes?|lifts?) (?:the|his|her) mask", acts))
-    side = _place_needed(task)
-    places = [i for i, role in enumerate(roles, 1) if i > 1 and role in PLACE_ROLES and i <= len(paths)]
+    side = _place_side(task)
+    places = [i for i, role in enumerate(roles, 1) if i > 1 and role in PLACE_ROLES and i <= len(paths)
+              and not DIAGRAM.search(str(paths[i - 1]).rsplit("/workflow/", 1)[-1])]
     named = [i for i in places if side and f"_ANGLE_{side}." in str(paths[i - 1])]
     still = [i for i in places if roles[i - 1] == "SCENE_LOCATION_REFERENCE"]
-    place = (named or still or places)[:1] if side else []
+    place = (named or still or places)[:1]
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for i, path in enumerate(paths, 1):
@@ -254,10 +255,29 @@ def _shot_facts(spec: dict[str, Any], beat: dict[str, Any], names: dict[str, str
         "at_end": _en(beat.get("exit_state") or action.get("completion_state")),
         "contact": _en(action.get("contact_point")),
         "acting": {"does": _en(acted.get("visible")), "shows": _en(acted.get("leak")), "ends": _en(acted.get("end")),
-                   "delivery": _en(perf.get("delivery_en") or perf.get("delivery"))},
+                   "delivery": _unquoted(perf.get("delivery_en") or perf.get("delivery"))},
         "listener": _en(action.get("listener_reaction_en")),
         "props_that_move": moved,
     }
+
+
+def _unquoted(text: Any) -> str:
+    """A delivery note without the words it quotes from the line ('landing the stress on "money"'): H3 spoke such notes
+    aloud after the line (0430, 2026-12-16)."""
+    return re.sub(r"[\"\u201c\u300c\u2018][^\"\u201d\u300d\u2019]{1,40}[\"\u201d\u300d\u2019]", "the key word", _en(text))
+
+
+def spoken_in_direction(text: str, lines: list[tuple[str, str]]) -> list[str]:
+    """Words of a line that the prompt repeats outside its <d>: three in a row, or any of them in quotes."""
+    outside = _D.sub(" | ", text)
+    flat = " ".join(re.findall(r"[\w']+", outside.lower()))
+    quoted = [set(re.findall(r"[\w']+", q.lower())) for q in re.findall(r"[\"\u201c]([^\"\u201d\n]{1,80})[\"\u201d]", outside)]
+    found: list[str] = []
+    for _tag, words in lines:
+        tokens = re.findall(r"[\w']+", words.lower())
+        found += [" ".join(tokens[i:i + 3]) for i in range(len(tokens) - 2) if f" {' '.join(tokens[i:i + 3])} " in f" {flat} "][:2]
+        found += [" ".join(sorted(q & set(tokens))) for q in quoted if q and q <= set(tokens)]
+    return list(dict.fromkeys(found))
 
 
 def _holder(state: Any, names: dict[str, str]) -> str:
@@ -488,6 +508,12 @@ def check(text: str, *, lines: list[tuple[str, str]], cuts: list[float], picture
     loose = set(re.findall(r"<Subject (\d+)>", text)) - defined
     if loose or not defined:
         bad.append(f"Every <Subject N> must be defined in subject_definitions; undefined: {sorted(loose)}.")
+    if not re.search(r"(?m)^<Picture 1>[^\n]*\bfirst[- ]frame\b", text.split("\nsummary:")[0]) \
+            or not re.search(r"(?m)^\[Shot 1\][^\n]{0,400}<Picture 1>", text):
+        bad.append("Define <Picture 1> on its own line as the first frame of [Shot 1], and let [Shot 1] begin from <Picture 1> in its first sentence.")
+    said = spoken_in_direction(text, lines)
+    if said:
+        bad.append("Acting direction repeats words of a line, and H3 speaks such words aloud. Describe only how the voice sounds; remove: " + " | ".join(said[:6]))
     if len(text) > RUNE_LIMIT:
         bad.append(f"The prompt is {len(text)} characters; the limit is {RUNE_LIMIT}.")
     outside = re.sub(r'"[^"\n]{1,80}"', "", _D.sub("", text))
