@@ -65,3 +65,10 @@ def test_the_hand_acts_on_the_thing_not_on_the_person_named(tmp_path):
     spec = hit[0]["prompt_spec"]
     assert [c["face_visibility"] for c in spec["cast"]] == ["HANDS_ONLY_FACE_OUT_OF_FRAME"]
     assert spec["action"]["target_entity_id"] == spec["action"]["subject_id"] == spec["cast"][0]["character_id"]
+
+
+def test_the_furniture_is_named_in_words():
+    import build_keyframe_manifest as bkm
+    spec = {"space": {"location_name": "one long rectangular table"}}
+    assert "one long rectangular table" in bkm.room_furniture_line(spec, [{"role": "scene"}])
+    assert bkm.room_furniture_line(spec, [{"role": "character"}]) == "" == bkm.room_furniture_line({}, [{"role": "scene"}])

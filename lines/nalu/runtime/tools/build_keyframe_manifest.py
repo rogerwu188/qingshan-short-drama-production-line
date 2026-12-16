@@ -1430,6 +1430,17 @@ def fixed_elements_prompt_line(framing_rule: dict[str, Any] | None, fixed_ids: s
     return f"可见固定元素（必须全部出现且相对位置与拓扑图一致）：{fixed_ids}"
 
 
+def room_furniture_line(spec: dict[str, Any], bindings: list[dict[str, Any]]) -> str:
+    """ROOM_FURNITURE_IN_WORDS_V1 (ROAN "Everyday finds" E02, 2026-12-16): the prompt named the furniture by map ids only
+    (FIXED-BIRCH-KITCHEN-1), so the long table came back round in one frame and as a second table where the counter
+    should be.  The place's own description, '' when there is none or no picture of the room is sent."""
+    words = " ".join(str((spec.get("space") or {}).get("location_name") or "").split())
+    if not words or not any(str(b.get("role")) == "scene" for b in _pre.transmitted_bindings(bindings)):
+        return ""
+    return ("这个地点的固定陈设（露出哪一件，就是场景参考图里的那一件：形状、大小、颜色、位置都照它；"
+            f"不换样子，也不另添一张同类的）：{words}")
+
+
 def keyframe_eyeline(framing_rule: dict[str, Any] | None, role: dict[str, Any], spec: dict[str, Any],
                      visible_ids: list[str], contract: dict[str, Any], aspect: str = "9:16") -> str:
     """CAMERA_GRAMMAR_V1 speaking shot (line owner 2026-10-26, lab Holmes E05): the same off-lens eyeline as the H3
@@ -2299,6 +2310,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
          f"｜银幕方向：{subspace.get('screen_direction')}｜机位坐标：{subspace.get('camera_position')}"
          f"｜机位朝向：{subspace.get('camera_facing')}", True),
         ("fixed_elements", fixed_elements_line, True),
+        *([("room_furniture", furniture, False)] if (furniture := room_furniture_line(spec, bindings)) else []),
         ("blank3", "", True),
         ("size_head", "【景别与摄影】", True),
         ("shot_size", f"景别：{shot.get('shot_size')}", True),
