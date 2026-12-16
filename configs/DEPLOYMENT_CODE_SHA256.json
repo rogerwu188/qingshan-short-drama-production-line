@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2889,
+  "file_count": 2891,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -757,7 +757,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
-      "sha256": "cc66b9b72526f5ff183c5f01f77fe54034c2c34edcdaa48e9b43017ab66dc04e"
+      "sha256": "317a9381ea4cb2f0b6820f842f9b17fc28f7e31941bcb74703179142bdee3487"
     },
     {
       "path": "lines/nalu/runtime/tools/build_final_cut_speaker_map.py",
@@ -885,7 +885,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/hero_props.py",
-      "sha256": "b5dd0b7da49cd301cfc891984b921c1b1a9363a0087cb63c15cfeb5f0ae54dc9"
+      "sha256": "ca723e2dcd8228f043ca0e871fd92d7185424943ec2e1d43b14cbd6ab79d5548"
     },
     {
       "path": "lines/nalu/runtime/tools/identity_qa_lock.py",
@@ -1141,7 +1141,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "4fe1a87f1d4dff187b73927c638562d57b8261ce522a9723fd9d876d8170266d"
+      "sha256": "98567141adf9cb10ead789dbc7661be3f7d7fbe1c9838f61a518c9db2bcd1bc2"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -5661,7 +5661,11 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "eca9dc280c873eeeec9beaae37358808f85bfc22612abd3f862b99c1086a8702"
+      "sha256": "f7bec6fd0a19d7ce26ce9db7bf39a1df988937cf775583ec3df71ed5c18f9fb2"
+    },
+    {
+      "path": "tools/h3_six_section.py",
+      "sha256": "c5f66c6844ed9451a855fed604a52ff44d399b64cc65012f822ac699a176c71f"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -7345,7 +7349,7 @@
     },
     {
       "path": "tools/submit_giggle_video_manifest_v2.py",
-      "sha256": "2e9a010a78164e02b76b05050a9ef54244865f89a95a49098bb6bf05890a61eb"
+      "sha256": "87eeac77b80a8910c79a176ef3cc2298496bd864c175cc68eddbd0ad058f54a5"
     },
     {
       "path": "tools/summarize_e40_u12_v63_status_chain.py",
@@ -8982,6 +8986,10 @@
     {
       "path": "tools/tests/test_h3_silent_mouth_action_vocal_rule.py",
       "sha256": "6a9266c182478f5431cb67426f459df1d72ae63185bbd22d7ce5eecf75a58461"
+    },
+    {
+      "path": "tools/tests/test_h3_six_section.py",
+      "sha256": "e2c1841862567fd93ccffe6fded4e90237bda5afa9c927a0ff3499e076945cbd"
     },
     {
       "path": "tools/tests/test_h3_tail_reference_scope.py",
