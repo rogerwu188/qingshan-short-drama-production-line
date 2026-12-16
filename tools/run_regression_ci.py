@@ -1154,7 +1154,7 @@ def static_hold_stats(
         has_speech = any(
             float(segment.get("start", 0.0)) < end
             and float(segment.get("end", segment.get("start", 0.0))) > start
-            and re.search(r"[\u4e00-\u9fff]", str(segment.get("text", "")))
+            and re.search(r"[^\W\d_]", str(segment.get("text", "")))  # any language: an English line is speech too
             for segment in speech
         )
         first = max(0, int(math.floor(start * fps)))

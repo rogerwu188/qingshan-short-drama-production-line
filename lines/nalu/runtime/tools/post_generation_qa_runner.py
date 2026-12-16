@@ -416,7 +416,25 @@ PACING_POLICY_BY_EPISODE = {"E01": {"static_hold_seconds_max": 4.0, "static_hold
                                     "static_hold_reject": False, "authority": "D-18 advisory (E01 as delivered)"}}
 
 
+#: A customer's script sets its own silent beats (ROAN order 《Everyday finds》 E01, device 0430, 2026-12-16: "she
+#: touches the old scratch" is 5 s of a locked camera): the hold is reported, the clip is not a reject.  A frozen picture
+#: still fails.
+PACING_POLICY_SCRIPT_GIVEN = {"static_hold_seconds_max": 4.0, "static_hold_motion_max": 1.5, "static_hold_reject": False,
+                              "authority": "customer script sets the beats; D-18 advisory"}
+
+
+def _script_given() -> bool:
+    try:
+        import adaptation_planner as _ap  # noqa: PLC0415
+        runtime = os.environ.get("NALU_RUNTIME_ROOT")
+        return bool(runtime) and _ap.fidelity_mode(runtime) == _ap.SCRIPT_FAITHFUL
+    except Exception:  # noqa: BLE001 - unknown: the series rule
+        return False
+
+
 def pacing_policy(episode: str) -> dict[str, Any]:
+    if _script_given():
+        return dict(PACING_POLICY_SCRIPT_GIVEN)
     if _policy_profile.is_current():
         return dict(PACING_POLICY_DEFAULT)
     return dict(PACING_POLICY_BY_EPISODE.get(episode) or PACING_POLICY_DEFAULT)
