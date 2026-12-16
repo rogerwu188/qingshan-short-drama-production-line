@@ -934,6 +934,26 @@ ROOM_STILL_KIND = "SCENE_LOCATION_STILL"
 ROOM_KEYFRAME_KIND = "SCENE_FIRST_KEYFRAME_AS_ROOM"
 
 
+def made_with_room_binding(inputs: Any, shot_id: str, location_id: str) -> dict[str, Any] | None:
+    """ROOM_STILL_KEPT_ON_REBUILD (ROAN order E01, device 0430, 2026-12-16): the room picture a keyframe on disk was
+    made with, read from the episode's current manifest.  S5 rebuilds the manifest whenever Q1 is not all admitted yet
+    (one rejected keyframe, a crashed review request); without this every other keyframe's prompt fell back to the
+    topology wording, its bytes no longer matched the reviewed batch and no video could be submitted
+    (MISSING_OR_STALE_ARTIFACT x21).  None when it was made without one, or that picture is gone or changed."""
+    manifest = Path(getattr(inputs, "dir", ".")) / f"{getattr(inputs, 'episode', '')}_KEYFRAME_IMAGE_MANIFEST_V1.json"
+    if not manifest.is_file():
+        return None
+    for task in (json.loads(manifest.read_text(encoding="utf-8")).get("tasks") or []):
+        if str(task.get("shot_id") or "") != shot_id:
+            continue
+        for row in task.get("reference_bindings") or []:
+            if (row.get("role") == "scene" and row.get("kind") in (ROOM_STILL_KIND, ROOM_KEYFRAME_KIND)
+                    and str(row.get("entity_id") or "") == location_id and Path(str(row.get("path") or "")).is_file()
+                    and sha256_file(Path(str(row["path"]))) == row.get("sha256")):
+                return deepcopy(row)
+    return None
+
+
 def room_reference_binding(inputs: Any, shot: dict[str, Any], location_id: str) -> dict[str, Any] | None:
     """ACTION_COVERAGE_V1 location lock (owner 2026-12-09, Mac line L03 E02): a keyframe whose scene slot would be the
     top-down topology diagram (the series library row locked on it, or no plate at all) is drawn on a real picture of
@@ -945,8 +965,10 @@ def room_reference_binding(inputs: Any, shot: dict[str, Any], location_id: str) 
     try:
         shot_id = str(shot.get("shot_id") or "")
         keyframe_dir = Path(getattr(inputs, "dir", ".")) / "keyframes"
-        if not shot_id or any(keyframe_dir.glob(f"{shot_id}-keyframe-v*.png")):
+        if not shot_id:
             return None
+        if any(keyframe_dir.glob(f"{shot_id}-keyframe-v*.png")):
+            return made_with_room_binding(inputs, shot_id, location_id)
         import scene_location_lock as _sll  # noqa: PLC0415
         import scene_location_still as _sls  # noqa: PLC0415
         path: Path | None = _sls.registered_still(location_id, episode=inputs.episode, runtime_root=_np.RUNTIME_ROOT)

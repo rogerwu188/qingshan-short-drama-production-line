@@ -914,7 +914,11 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
         "props": sorted({str(row.get("prop"))
                          for shot in exp.shots.values()
                          for row in ((shot.get("prompt_spec") or {}).get("props") or [])
-                         if row.get("prop")}),
+                         if row.get("prop")}
+                        # a hand-written contract's props never reach the editorial shots: without them a reviewer
+                        # could only name the scripted table / plates as ``UNDECLARED:`` (0430 E01, 2026-12-16)
+                        | {str(row.get("prop")) for rows in (getattr(exp, "contract_props", None) or {}).values()
+                           for row in rows if isinstance(row, dict) and row.get("prop")}),
         "space_anchors": sorted({str(value)
                                  for shot in exp.shots.values()
                                  for value in ((shot.get("prompt_spec") or {}).get("space") or {}).values()

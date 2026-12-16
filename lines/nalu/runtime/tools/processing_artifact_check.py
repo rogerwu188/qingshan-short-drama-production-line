@@ -31,6 +31,8 @@ import statistics
 from pathlib import Path
 from typing import Any, Iterable
 
+import contract_shapes as _shapes
+
 SCHEMA = "nalu.processing_artifacts.v1"
 #: derived unit detail ratio / median ratio of the untouched units below this = OILY (E01: VU-005 0.78, VU-002 0.84
 #: through the old mp4v chain; untouched units 0.93-1.06 of their median)
@@ -199,7 +201,7 @@ PROP_WRITING_WORDS = re.compile(
 def ledger_prop_texts(contract: Any) -> list[str]:
     """PROP_TEXT_NOT_CAPTION_DRIFT_V1: the descriptions of the contract's ledger props that carry writing (reference
     cards and the shots' own prop rows): the text a drifting read is compared with.  [] when none.  Pure."""
-    contract = contract if isinstance(contract, dict) else {}
+    contract = _shapes.normalise(contract)
     rows: list[dict[str, Any]] = []
     props = contract.get("props")
     if isinstance(props, dict):

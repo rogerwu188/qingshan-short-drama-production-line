@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2886,
+  "file_count": 2888,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -765,7 +765,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "ad11a94b8fee841bed430ea8b505344e79767b388298bbe7223d9da583587e4a"
+      "sha256": "18414c963036e38617cb8a87c3ba82a224d041547484f2809c0b25a1da7e3e30"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -810,6 +810,10 @@
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
       "sha256": "45b80dcd4f497e8ee81aae79fdfdd9a8aac01edb6795ffee1006b9938c38b8ee"
+    },
+    {
+      "path": "lines/nalu/runtime/tools/contract_shapes.py",
+      "sha256": "be8904b6523dd8b3fb9d8184d1b2a46bdea4938cb489af0f87ddba7c382a9164"
     },
     {
       "path": "lines/nalu/runtime/tools/craft_ledger.py",
@@ -865,11 +869,11 @@
     },
     {
       "path": "lines/nalu/runtime/tools/foley_sfx_layer.py",
-      "sha256": "cf2fdd3aeab7da7157b5d744ec8f6524bb67b1966928a12a234b96bf0ce00acf"
+      "sha256": "fa8dd397248257f1f6a89deada083fa2c20fa4fd96349e71a6ad6852228bd5ce"
     },
     {
       "path": "lines/nalu/runtime/tools/gemini_review_passes.py",
-      "sha256": "bb634513eefd537154b76eefd36e829e7f08a9e63f68963e4bd8f6324d4d6f90"
+      "sha256": "b0d0ec29b9995a3b3dbb4515c502f2a5e8b33162ea07de5275b00b6944d005c9"
     },
     {
       "path": "lines/nalu/runtime/tools/gemini_video_review.py",
@@ -973,7 +977,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "b3f9eecf8ac6b51524b62b7c4c21beb8098d2339607ce4018f852421a025280d"
+      "sha256": "56e69011f6c3a0b920ba7a5bc6769994c414f153d34e987618b8a000bd053672"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -985,7 +989,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_common.py",
-      "sha256": "affa222c68effc097521dcfa7259f010b0f9d6618858e495f2702e899c00da3a"
+      "sha256": "5d775068f193dd50c817eb7f6e2f85172968127d9ddfe6263d0dd034e57227ba"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_defect_checklist.py",
@@ -1041,7 +1045,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/processing_artifact_check.py",
-      "sha256": "f2d851a51dcdc71ce8bd820ac139ce96cc963f42a32c76cb9a1de90d996f585b"
+      "sha256": "c2b260428da1325d749ccb49eea0971808505c6c22a20ac041363ae4b7b339fa"
     },
     {
       "path": "lines/nalu/runtime/tools/prompt_batch_finalize.py",
@@ -1225,7 +1229,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/vlm_review_protocol.py",
-      "sha256": "7c50cf253190a39f811a59d6ff961b60a8e95e5028e708a0dbfa41ccfe3d55bc"
+      "sha256": "166faf6e5754cd5b2219e402d34aaacff631cdb231667731f9936b83655a1761"
     },
     {
       "path": "lines/nalu/runtime/tools/vocal_texture.py",
@@ -1277,7 +1281,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "a952ebdb650e72d22cf6e6b7e2df2eb056711567938b80f4916bb37f85e7c20f"
+      "sha256": "e85cd1b46af1126c96f8569d10f402ef3edc24c494edadddf199f83310812fb0"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -7157,7 +7161,7 @@
     },
     {
       "path": "tools/stage_freshness.py",
-      "sha256": "0471093ff518396513e52393af4952c502add6bdea38874f60385dd048600f42"
+      "sha256": "83f836cd827eaca878725676e18b2e296000a7879e48f9501c0ccab138a7ea6c"
     },
     {
       "path": "tools/stage_time_ledger.py",
@@ -7537,7 +7541,7 @@
     },
     {
       "path": "tools/tests/test_action_coverage.py",
-      "sha256": "7b9a8671deba5366e78c9f6a83056496ba6a2a249a35dd73c76a3399f7130b9b"
+      "sha256": "ade2593aeb17c52a63edf7d2b62ebba4defdca931e02c0429961b63504158536"
     },
     {
       "path": "tools/tests/test_action_kinds_likeness.py",
@@ -10426,6 +10430,10 @@
     {
       "path": "tools/tests/test_script_density_gate_preflight.py",
       "sha256": "e6e62bbb8e9060dd5e40e8fdacae44edfdb4ee54d6b74ffd16422ac70fa7918f"
+    },
+    {
+      "path": "tools/tests/test_script_given_contract_shapes.py",
+      "sha256": "1a23255e5466fa331eee7b39df399f5e040c3a2ef4abb72f3a04234d43d14d0e"
     },
     {
       "path": "tools/tests/test_script_length_check.py",

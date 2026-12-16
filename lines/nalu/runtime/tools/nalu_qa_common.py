@@ -23,6 +23,7 @@ _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))  # nalu_p
 import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (env or auto-detect)
 import nalu_series_scope as _series_scope
 import nalu_media_tools as _media
+import contract_shapes as _shapes
 
 import hashlib
 import importlib
@@ -657,7 +658,8 @@ class Expectations:
                     f"{self.p.reusable_asset_library()}:{project_id}!={self.p.series_id}")
         self.requirements = read_json(self.p.asset_requirements, {}) or {}
         # the generation contract (writer-agent scripts dir); D-35 creature/prop subjects are resolved from it
-        self.contract = read_json(self.p.contract, {}) or {}
+        # SCRIPT_GIVEN_CONTRACT_SHAPES_V1: a hand-written contract may carry props as {"reference_cards": [ids]}
+        self.contract = _shapes.normalise(read_json(self.p.contract, {}) or {})
         self.shots = {str(row.get("shot_id")): row for row in self.editorial.get("shots") or []}
         # the entry_state each keyframe was BUILT for (build_keyframe_manifest.keyframe_entry_state): a movement
         # exchange's own keyframe is the moment before the move, so Q1 must not ask for the writer's mid-action
@@ -844,7 +846,8 @@ class Expectations:
                     "props": shot_props,
                     "creature_cards": self.seq19_expectations([shot_id]).get("creature_cards") or {},
                     "required_visible_props": sorted(
-                        {str(row.get("prop")) for row in shot_props if isinstance(row, dict) and row.get("prop")}),
+                        {str(row.get("prop")) for row in shot_props if isinstance(row, dict) and row.get("prop")
+                         and not row.get(_shapes.REFERENCE_ONLY)}),
                     "space": spec.get("space") or {},
                     "required_space_anchors": [
                         (spec.get("space") or {}).get("location"),

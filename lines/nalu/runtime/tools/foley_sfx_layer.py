@@ -59,6 +59,8 @@ from typing import Any, Iterable
 
 import numpy as np
 
+import contract_shapes as _shapes
+
 SCHEMA = "nalu.foley_sfx_layer.v1"
 SR = 48000
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "configs" / "FOLEY_LIBRARY_CC0_V1.json"
@@ -559,7 +561,7 @@ def shot_texts(shot: dict[str, Any]) -> list[tuple[str, str]]:
     spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
     action = spec.get("action") if isinstance(spec.get("action"), dict) else {}
     perf = action.get("performance") if isinstance(action.get("performance"), dict) else {}
-    props = spec.get("props") or shot.get("props") or []
+    props = _shapes.prop_rows(spec.get("props")) or _shapes.prop_rows(shot.get("props"))
     prop_text = _s([p.get("name") or p.get("prop_id") or p.get("description") if isinstance(p, dict) else p for p in props])
     rows = [
         ("contact_point", _s(action.get("contact_point"))),
@@ -577,7 +579,7 @@ def shot_texts(shot: dict[str, Any]) -> list[tuple[str, str]]:
 def authored_sfx(shot: dict[str, Any]) -> list[dict[str, Any]]:
     spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
     sound = spec.get("sound") if isinstance(spec.get("sound"), dict) else {}
-    rows = sound.get("sfx") or shot.get("sfx") or []
+    rows = _shapes.sound_rows(sound, "sfx", "effects") or shot.get("sfx") or []
     out = []
     for row in rows if isinstance(rows, list) else [rows]:
         if isinstance(row, dict):
@@ -617,7 +619,8 @@ def scene_profile(scene: dict[str, Any], contract: dict[str, Any], shots: list[d
     loc = _s(scene.get("location_id")).replace("-", " ").replace("_", " ")
     audio = contract.get("audio_contract") if isinstance(contract.get("audio_contract"), dict) else {}
     amb_scene = _s((audio.get("ambient_by_scene") or {}).get(sid)) if isinstance(audio.get("ambient_by_scene"), dict) else ""
-    shot_amb = " ; ".join(_s(((s.get("prompt_spec") or {}).get("sound") or {}).get("ambience")) for s in shots
+    shot_amb = " ; ".join(_s(_shapes.sound_rows((s.get("prompt_spec") or {}).get("sound"), "ambience", "ambient"))
+                          for s in shots
                           if isinstance((s.get("prompt_spec") or {}).get("sound"), dict))
     weather = _s(scene.get("weather"))
     time_id = _s(scene.get("time_id")) + " " + _s(scene.get("lighting"))
