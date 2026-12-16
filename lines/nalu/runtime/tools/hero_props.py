@@ -81,9 +81,20 @@ def hero_prop_cards(contract: dict[str, Any] | None) -> list[dict[str, Any]]:
     return [c for c in rows if _clean(c.get("entity_id")) in keep]
 
 
-def card_description(card: dict[str, Any]) -> str:
-    """The physical description the prop card is drawn from (English first: the image model reads it best)."""
-    return _clean(card.get("description_en")) or _clean(card.get("description")) or _clean(card.get("name"))
+#: a weapon's holder named beside it: the card drew both, and H3 then played a drawn sword with its scabbard on
+_CARRIER = r"(?:scabbard|sheath|holster|quiver|case|stand|holder)"
+_CARRIER_CLAUSE = re.compile(rf"\s*(?:,|;|\band\b|\bwith\b|\bin\b)\s*(?:(?:a|an|its|the|his|her)\s+)?(?:[\w-]+\s+){{0,4}}{_CARRIER}\b(?=[,;.]|\s*$)", re.I)
+_CARRIER_ZH = re.compile(r"[，、；]?(?:配|带|连|附)?[^，、；。]{0,8}(?:剑鞘|刀鞘|枪套|箭囊|鞘)(?=[，、；。]|$)")
+
+
+def card_description(card: dict[str, Any], *, one_object: bool = False) -> str:
+    """The physical description the prop card is drawn from (English first: the image model reads it best).
+    ``one_object`` (H3_SIX_SECTION_V1): the thing itself without its scabbard, holster or stand."""
+    text = _clean(card.get("description_en")) or _clean(card.get("description")) or _clean(card.get("name"))
+    if not one_object:
+        return text
+    alone = _clean(_CARRIER_ZH.sub("", _CARRIER_CLAUSE.sub("", text))) or text
+    return alone + " (The card shows this one object only: no scabbard, sheath, holster, stand or second item.)"
 
 
 #: the people-free product-style composition of a hero prop card

@@ -80,6 +80,7 @@ try:
     from h3_provider_english_contract import is_director_v2_text
     import hopsapi_video_client as hopsapi
     import h3_fleet_queue
+    import h3_six_section
 except ModuleNotFoundError:
     from tools.giggle_api_client import _image_list, _registered_asset, _request, paid_video_submission_context
     from tools.giggle_credit_statements import fetch_pay_statements, reconcile_rows
@@ -115,6 +116,7 @@ except ModuleNotFoundError:
     from tools.h3_provider_english_contract import is_director_v2_text
     from tools import hopsapi_video_client as hopsapi
     from tools import h3_fleet_queue
+    from tools import h3_six_section
 
 # Shot-scope upgrade (configs/PROMPT_SHOT_SCOPE_POLICY_V1.json): submit-boundary conflict gate
 # and loaded-module audit.  Inactive episodes/models never call either, so their request,
@@ -1931,6 +1933,27 @@ def _roan_host_reference(url: Any) -> Path | None:
         return None
 
 
+def _prewrite_six_section(tasks: list[dict[str, Any]], transactions: Path) -> None:
+    """H3_SIX_SECTION_V1: the prompts of a wave's units that will POST, written side by side before the first slot
+    opens.  Nothing to do while the series' prompt writer is off; never raises."""
+    try:
+        if not h3_six_section.writer():
+            return
+        todo = []
+        for task in tasks:
+            if not hopsapi.task_uses_hopsapi(task):
+                continue
+            path = transaction_path(transactions, task)  # read only: submit_one settles and releases under its lock
+            bound = path.is_file() and json.loads(path.read_text(encoding="utf-8")).get("task_id")
+            if not bound and not live_bindings(transactions, str(task["task_key"]), root=ROOT,
+                                               episode=str(task.get("episode") or transactions.name),
+                                               current_task=task):
+                todo.append((task, resolve(task["prompt_file"]).read_text(encoding="utf-8")))
+        h3_six_section.prewrite(todo)
+    except Exception as exc:  # noqa: BLE001 -- each unit still writes (or falls back) at its own submit
+        print(f"H3_SIX_SECTION prewrite: {type(exc).__name__}: {str(exc)[:160]}", file=sys.stderr)
+
+
 def _submit_one_hopsapi(task: dict[str, Any], receipt_dir: Path, transaction_dir: Path,
                         prompt_text: str | None, scope_evidence: dict[str, Any] | None) -> dict[str, Any]:
     """MiniMax-H3 through the HopsAPI router: upload -> intent -> ONE create POST -> bind.
@@ -1965,6 +1988,7 @@ def _submit_one_hopsapi(task: dict[str, Any], receipt_dir: Path, transaction_dir
         duration=int(duration), audio=sent_audio_references(task),
     )["request_sha256"])
     require_no_silent_resubmission(task, transaction_dir, fingerprint)
+    six = h3_six_section.prepare(task, prompt)  # H3_SIX_SECTION_V1: None unless the series' prompt writer is on
     # H3 fleet queue (owner 2026-11-12: 5 concurrent H3 tasks for the whole HopsAPI account).  Every check
     # above has decided this run POSTs; wait here for a slot -- before the uploads, whose URLs expire, and
     # before the intent, so a give-up is pre-intent and not charged.  The caller (submit_one) holds this
@@ -1973,7 +1997,7 @@ def _submit_one_hopsapi(task: dict[str, Any], receipt_dir: Path, transaction_dir
                                    transaction=transaction) if hopsapi.is_h3(task.get("model")) else None
     try:
         return _post_hopsapi_with_lease(task, receipt_dir, transaction, fingerprint, prompt, duration,
-                                        request_binding, scope_evidence, lease)
+                                        request_binding, scope_evidence, lease, six)
     finally:
         # Not bound to a task id: the POST never happened or provably created nothing -> free the slot now.
         # A lost create response ("keep") may have started a task: that lease runs out by itself (TTL).
@@ -1983,8 +2007,14 @@ def _submit_one_hopsapi(task: dict[str, Any], receipt_dir: Path, transaction_dir
 
 def _post_hopsapi_with_lease(task: dict[str, Any], receipt_dir: Path, transaction: Path, fingerprint: str,
                              prompt: str, duration: Any, request_binding: Any,
-                             scope_evidence: dict[str, Any] | None, lease: dict[str, Any] | None) -> dict[str, Any]:
-    images, audios, encoding_notes = _hopsapi_reference_uploads(task)
+                             scope_evidence: dict[str, Any] | None, lease: dict[str, Any] | None,
+                             six: dict[str, Any] | None = None) -> dict[str, Any]:
+    if six is not None:
+        # H3_SIX_SECTION_V1: the model-written text and its own picture list are what H3 receives; the task, its
+        # compiled prompt, fingerprint and reviews stay as they are (the intent records both)
+        prompt = six["prompt"]
+    images, audios, encoding_notes = _hopsapi_reference_uploads(
+        task if six is None else {**task, "reference_images": six["reference_images"]})
     payload = hopsapi.build_omni_request(
         prompt=prompt, image_urls=[row["url"] for row in images], audio_urls=[row["url"] for row in audios],
         duration=int(duration), resolution=str(task["resolution"]),
@@ -2022,6 +2052,8 @@ def _post_hopsapi_with_lease(task: dict[str, Any], receipt_dir: Path, transactio
             resolution=payload["input"].get("resolution"), aspect_ratio=payload["input"].get("aspect_ratio"),
             model=payload.get("model")),
     }
+    if six is not None:
+        intent["h3_six_section"] = six["record"]
     if scope_evidence is not None:
         intent["prompt_scope_conflict_gate"] = scope_evidence["gate"]
         intent["loaded_modules"] = scope_evidence["loaded_modules"]
@@ -2343,6 +2375,7 @@ def main() -> int:
         # The ceiling is the same: at most ``concurrency`` POSTs are in flight at any instant.
         task_iter = iter(tasks)
         in_flight: dict[Any, dict[str, Any]] = {}
+        _prewrite_six_section(tasks, transactions)
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
             def _start(task: dict[str, Any]) -> None:
                 in_flight[pool.submit(submit_one, task, receipts, transactions)] = task

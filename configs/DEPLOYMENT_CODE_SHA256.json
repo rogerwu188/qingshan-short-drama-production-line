@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2888,
+  "file_count": 2890,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -757,7 +757,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
-      "sha256": "cc66b9b72526f5ff183c5f01f77fe54034c2c34edcdaa48e9b43017ab66dc04e"
+      "sha256": "317a9381ea4cb2f0b6820f842f9b17fc28f7e31941bcb74703179142bdee3487"
     },
     {
       "path": "lines/nalu/runtime/tools/build_final_cut_speaker_map.py",
@@ -885,7 +885,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/hero_props.py",
-      "sha256": "b5dd0b7da49cd301cfc891984b921c1b1a9363a0087cb63c15cfeb5f0ae54dc9"
+      "sha256": "ca723e2dcd8228f043ca0e871fd92d7185424943ec2e1d43b14cbd6ab79d5548"
     },
     {
       "path": "lines/nalu/runtime/tools/identity_qa_lock.py",
@@ -5661,7 +5661,11 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "eca9dc280c873eeeec9beaae37358808f85bfc22612abd3f862b99c1086a8702"
+      "sha256": "02f91e96ed260ce455456d362343fad953e41fb8ed18cf15ca82b1b46c204cfe"
+    },
+    {
+      "path": "tools/h3_six_section.py",
+      "sha256": "8e420c9012cf64f8a99bb048c4630c388283f01d80ee0493f376b6a3009ca4ad"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -7345,7 +7349,7 @@
     },
     {
       "path": "tools/submit_giggle_video_manifest_v2.py",
-      "sha256": "2e9a010a78164e02b76b05050a9ef54244865f89a95a49098bb6bf05890a61eb"
+      "sha256": "87eeac77b80a8910c79a176ef3cc2298496bd864c175cc68eddbd0ad058f54a5"
     },
     {
       "path": "tools/summarize_e40_u12_v63_status_chain.py",
@@ -8982,6 +8986,10 @@
     {
       "path": "tools/tests/test_h3_silent_mouth_action_vocal_rule.py",
       "sha256": "6a9266c182478f5431cb67426f459df1d72ae63185bbd22d7ce5eecf75a58461"
+    },
+    {
+      "path": "tools/tests/test_h3_six_section.py",
+      "sha256": "01e2c613d9970bee05818533435cb1536accde0fd82a62af2f0691804778d3d1"
     },
     {
       "path": "tools/tests/test_h3_tail_reference_scope.py",
