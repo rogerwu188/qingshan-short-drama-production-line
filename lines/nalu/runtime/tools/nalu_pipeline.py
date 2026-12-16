@@ -8600,6 +8600,9 @@ def bgm_default_failed_twice(ctx: Ctx, default_info: dict[str, Any], pending: di
     blocking.  Returns the record path when the default is dropped."""
     record = bgm_dropped_record(ctx)
     if record.is_file():
+        if pending.get("status") == PASS and not pending.get("pending"):
+            record.unlink()   # every cue has its music after all (the prebuilt library, bgm_library.py)
+            return None
         return record
     if default_info.get("source") != "LINE_DEFAULT":
         return None
@@ -8758,9 +8761,9 @@ def bgm_credit_reconciled(ctx: Ctx) -> bool:
         return False
     rows = [read_json(path, {}) or {} for path in sorted(tx_dir.glob("*.json"))] if tx_dir.is_dir() else []
     completed = [row for row in rows if row.get("state") == "TERMINAL_COMPLETED" and row.get("task_id")]
-    if not rows:  # WP5-C (BILI_V1 mood cues): every source reused from the series cache -> nothing was charged
+    if not completed:  # every source came from the music library or the series cache (WP5-C) -> nothing was charged
         source_plan = read_json(bgm_work_dir(ctx) / f"{ctx.episode}_BGM_SOURCE_PLAN.json", {}) or {}
-        if source_plan.get("series_cache") and source_plan.get("generations"):
+        if source_plan.get("generations"):
             import nalu_selective_bgm as _sbgm  # noqa: PLC0415
             return _sbgm._series_cache_only(_sbgm.Paths(ctx.episode, work=bgm_work_dir(ctx), transactions=tx_dir))
     return bool(completed) and all(
@@ -17106,6 +17109,14 @@ def promote_final_candidate(p: Any) -> dict[str, Any]:
             raise RuntimeError(f"PROMOTION_SHA_MISMATCH:{src.name}")
         tmp.replace(dst)
         out[key] = str(dst); out[f"{key}_sha256"] = src_sha; out[f"{key}_action"] = "COPIED"
+    # music credits of the library tracks in this cut (bgm_library); a re-cut without them drops the old record
+    for kind in ("json", "txt"):
+        name = f"{p.deliver.name}_MUSIC_CREDITS.{kind}"
+        if (p.final_candidate.parent / name).is_file():
+            shutil.copyfile(p.final_candidate.parent / name, p.deliver / name)
+            out[f"music_credits_{kind}"] = str(p.deliver / name)
+        else:
+            (p.deliver / name).unlink(missing_ok=True)
     return out
 
 

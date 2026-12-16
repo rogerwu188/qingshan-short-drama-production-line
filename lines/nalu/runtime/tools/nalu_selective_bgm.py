@@ -32,6 +32,10 @@ Sub-commands (all offline except `generate --paid`):
             audio_postproduction_contract.validate_audio_profile and bgm_authenticity_gate can PASS.
   status    what exists / what is missing for this episode.
 
+Music library (owner 2026-12-15, bgm_library.py): ``source-plan`` gives each cue a prebuilt track (``library`` on its
+generation row, the file copied into the work dir); such a source costs nothing, has no provider transaction and is
+fitted to the cue in ``qa``.  Only a cue without a usable track stays on the generation route.
+
 Craft profile (lines/nalu/runtime/tools/craft_profile.py, ``~/nalu_lab/bili_work/CHANGE_SPEC.md`` WP5), resolved once
 in ``source-plan`` and carried by the source plan and the plan (LEGACY plans carry no new key):
 
@@ -49,6 +53,7 @@ import sys as _sys, pathlib as _pathlib
 _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[0]))  # nalu_paths lives in tools/
 import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (env or auto-detect)
 import nalu_media_tools as _media
+import bgm_library as _library
 import shutil
 try:
     from tools import craft_profile as _cp
@@ -234,6 +239,8 @@ def _source_plan_payload(p: Paths, episode: str) -> dict[str, Any]:
             **{k: float(cue[k]) for k in ("fade_in_s", "fade_out_s") if cue.get(k) is not None},
         })
 
+    library = _bind_library(p, episode, contract, bgm, cues_out, sources)
+    paid = sum(1 for row in sources.values() if not row.get("library"))
     return {
         "schema": "nalu.selective_bgm_source_plan.v1",
         "episode": episode,
@@ -248,12 +255,79 @@ def _source_plan_payload(p: Paths, episode: str) -> dict[str, Any]:
         },
         "cues": cues_out,
         "generations": list(sources.values()),
-        "planned_credits": PLANNED_CREDITS_PER_TASK * len(sources),
+        "planned_credits": PLANNED_CREDITS_PER_TASK * paid,
+        "library": library,
         "planned_credits_basis": "current provider observation: 8 credits per distinct instrumental music prompt",
         "timeline_dependency": "NONE_S6_SOURCE_GENERATION",
         **_craft_fields(bgm, shot_by_id, bili_v1),
         "status": "PASS",
     }
+
+
+def _bgm_series_dir(p: "Paths") -> Path | None:
+    """Where nalu_pipeline.bgm_series_dir keeps the series' style-family lock."""
+    root = Path(f"{_np.RUNTIME_ROOT}")
+    return series_cache_dir(p) or (root / "series" / "bgm" if (root / "series").is_dir() else None)
+
+
+def _bind_library(p: "Paths", episode: str, contract: dict[str, Any], bgm: dict[str, Any],
+                  cues_out: list[dict[str, Any]], sources: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Give every cue a library track (in place: ``cues_out[].source_key`` and ``sources``).  A cue stays on the
+    generation route when its music is already paid for, when nothing suitable is installed or on any error."""
+    try:
+        import nalu_bgm_default as _default
+        try:
+            brief, config = _cp.runtime_sources(episode)
+        except Exception:  # noqa: BLE001
+            brief, config = None, None
+        if not _library.enabled(config):
+            return {"status": "OFF"}
+        palette = _default.load_palette()
+        style = bgm.get("style_family") or _default.resolve_style_family(
+            contract, series_dir=_bgm_series_dir(p), palette=palette)["family"]
+        text = _default._signal_text(contract, brief, _default.runtime_series_text(config))
+        named = str(((config or {}).get("project") or {}).get(_default.STYLE_FAMILY_KEY) or "").strip().lower()
+        family, why = ((named, "QINGSHAN_JSON") if named in _library.EXTRA_FAMILIES
+                       else _library.library_family(text, style))
+        authored = {str(c.get("cue_id")): c for c in bgm["cues"]}
+        separate = bool(bgm.get("mood_cues"))   # a mood that returns after a story stop gets another track
+        wanted: list[dict[str, Any]] = []
+        groups: dict[str, str] = {}             # cue_id -> the cue whose track it plays
+        first: dict[str, str] = {}
+        for cue in cues_out:
+            key, cue_id = cue["source_key"], cue["cue_id"]
+            state = (read_json(p.tx / f"{key}.json", {}) or {}).get("state")
+            if state in {"TERMINAL_COMPLETED", "TASK_ID_BOUND_QUERY_PENDING", "TASK_ID_BOUND_COMPLETED_DOWNLOAD_PENDING"}:
+                continue   # this episode already paid for this source
+            groups[cue_id] = cue_id if separate else first.setdefault(key, cue_id)
+            if groups[cue_id] == cue_id:
+                wanted.append({"cue_id": cue_id, "mood": _library.cue_mood(
+                    {**authored.get(cue_id, {}), "cue_id": cue_id}, lambda t: _default.map_mood(t, palette))})
+        previous = {c: row["library"] for row in (read_json(p.source_plan, {}) or {}).get("generations") or []
+                    if row.get("library") for c in row["cue_ids"]}
+        title = _default._series_title(config) or str((brief or {}).get("title") or "")
+        bound = _library.bind(wanted, family=family, episode=episode, work=p.work, work_root=p.work.parents[2],
+                              series=title, previous=previous)
+        for cue in cues_out:
+            row = bound.get(groups.get(cue["cue_id"], ""))
+            if row is None:
+                continue
+            old = sources[cue["source_key"]]
+            old["cue_ids"].remove(cue["cue_id"])
+            if not old["cue_ids"]:
+                del sources[cue["source_key"]]
+            new = sources.setdefault(row["source_key"], {
+                "source_key": row["source_key"], "prompt": old["prompt"], "prompt_sha256": old["prompt_sha256"],
+                "cue_ids": [], "authored_coverage_seconds_required": 0.0, "library": row})
+            new["cue_ids"].append(cue["cue_id"])
+            new["authored_coverage_seconds_required"] = max(new["authored_coverage_seconds_required"],
+                                                            cue["authored_duration_seconds"])
+            cue["source_key"] = row["source_key"]
+        return {"status": "BOUND" if bound else "NO_TRACK_AVAILABLE", "family": family, "family_reason": why,
+                "cues": {c: {"track": r["id"], "mood": r["mood"], "entry": r["entry"]} for c, r in bound.items()},
+                "generated_cues": [c["cue_id"] for c in cues_out if groups.get(c["cue_id"]) not in bound]}
+    except Exception as exc:  # noqa: BLE001 -- the library never breaks the generation route
+        return {"status": f"ERROR:{type(exc).__name__}:{str(exc)[:200]}"}
 
 
 def _craft_fields(bgm: dict[str, Any], shot_by_id: dict[str, Any], bili_v1: bool) -> dict[str, Any]:
@@ -293,6 +367,8 @@ def transaction_path(p: "Paths", generation: dict[str, Any], plan: dict[str, Any
     """This episode's own transaction; else, when the source plan opted into the series cache and the cached
     source verifies, the series-cache record (a completed transaction of an earlier episode, files local)."""
     key = str(generation.get("source_key") or "")
+    if generation.get("library"):
+        return Path(generation["library"]["file"]).parent / _library.SOURCE_RECORD
     own = p.tx / f"{key}.json"
     if own.exists() or not (plan or {}).get("series_cache"):
         return own
@@ -303,7 +379,7 @@ def transaction_path(p: "Paths", generation: dict[str, Any], plan: dict[str, Any
 
 
 def from_series_cache(p: "Paths", generation: dict[str, Any], plan: dict[str, Any] | None) -> bool:
-    return transaction_path(p, generation, plan) != p.tx / f"{generation.get('source_key')}.json"
+    return not generation.get("library") and transaction_path(p, generation, plan) != p.tx / f"{generation.get('source_key')}.json"
 
 
 def store_in_series_cache(p: "Paths", generation: dict[str, Any], tx_path: Path) -> str | None:
@@ -380,6 +456,9 @@ def prompt_shas(generation: dict[str, Any]) -> set[str]:
 
 
 def _completed_transaction(tx_path: Path, generation: dict[str, Any]) -> tuple[bool, list[str]]:
+    if generation.get("library"):
+        failures = _library.check(generation["library"])
+        return not failures, failures
     tx = read_json(tx_path, {})
     failures: list[str] = []
     if not isinstance(tx, dict) or tx.get("schema") != "qingshan.storyclaw_audio_transaction.v1":
@@ -414,6 +493,9 @@ def _completed_transaction(tx_path: Path, generation: dict[str, Any]) -> tuple[b
 
 def _generation_transaction_state(p: Paths, generation: dict[str, Any],
                                   plan: dict[str, Any] | None = None) -> tuple[str, list[str]]:
+    if generation.get("library"):
+        ok, failures = _completed_transaction(transaction_path(p, generation), generation)
+        return ("COMPLETED", []) if ok else ("BLOCKED", failures)
     key = str(generation.get("source_key") or "")
     tx_path = p.tx / f"{key}.json"
     if not tx_path.exists():
@@ -506,7 +588,9 @@ def cmd_verify(a: argparse.Namespace) -> int:
         ok, failures = _completed_transaction(tx_path, generation)
         row = {"source_key": key, "status": "PASS" if ok else "FAIL", "failures": failures,
                "transaction": str(tx_path)}
-        if source_plan.get("series_cache"):   # WP5-C: reuse marker / store a verified own source for the series
+        if generation.get("library"):
+            row["library"] = generation["library"]["id"]
+        elif source_plan.get("series_cache"):   # WP5-C: reuse marker / store a verified own source for the series
             if tx_path != p.tx / f"{key}.json":
                 row["series_cache"] = "REUSED_ZERO_CREDITS"
             elif ok:
@@ -540,9 +624,11 @@ def fit_cues_to_sources(windows: dict[str, tuple[float, float]], source_seconds:
 
 def longest_source_seconds(p: "Paths", source_key: str, source_plan: dict[str, Any] | None = None) -> float:
     """Duration of the longest completed candidate for one source (0.0 when none is on disk yet)."""
-    tx = read_json(transaction_path(p, {"source_key": source_key, **next(
-        (g for g in (source_plan or {}).get("generations") or [] if g.get("source_key") == source_key), {})},
-        source_plan), {}) or {}
+    generation = {"source_key": source_key, **next(
+        (g for g in (source_plan or {}).get("generations") or [] if g.get("source_key") == source_key), {})}
+    if generation.get("library"):
+        return _library.HELD_SECONDS
+    tx = read_json(transaction_path(p, generation, source_plan), {}) or {}
     files = [Path(f["path"]) for f in _transaction_candidates(tx) if Path(f.get("path", "")).is_file()]
     return max((probe_duration(f) for f in files), default=0.0)
 
@@ -825,6 +911,18 @@ def cmd_generate(a: argparse.Namespace) -> int:
 
 
 # ----------------------------------------------------------------------------------------------- qa
+def _library_selection(gen: dict[str, Any], cues: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The library track of one source, rendered to its cue: its own ending on a cue that fades out, else cut at the
+    cue's end.  None when shaping dropped every cue of the source."""
+    if not cues:
+        return None
+    row = gen["library"]
+    closes = len(cues) == 1 and cues[0].get("end_type") == "FADE_OUT"
+    fitted = _library.render(row, max(float(c["duration"]) for c in cues), closes=closes)
+    return {"status": "PASS", "selected": str(fitted), "selected_sha256": sha256_file(fitted), "library": row,
+            "own_ending": closes, "transaction": str(Path(row["file"]).parent / _library.SOURCE_RECORD)}
+
+
 def cmd_qa(a: argparse.Namespace) -> int:
     p = Paths(a.episode, contract=a.contract, assembly=a.assembly, grouping=a.grouping,
               project=a.project, work=a.work, transactions=a.bgm_transactions_dir)
@@ -833,6 +931,14 @@ def cmd_qa(a: argparse.Namespace) -> int:
     failures = []
     for gen in plan.get("generations") or []:
         key = gen["source_key"]
+        if gen.get("library"):
+            try:
+                row = _library_selection(gen, [c for c in plan["cues"] if c["source_key"] == key])
+            except Exception as exc:  # noqa: BLE001
+                failures.append(f"LIBRARY_TRACK_NOT_RENDERED:{key}:{type(exc).__name__}:{str(exc)[:160]}"); continue
+            if row:
+                selection["sources"][key] = row
+            continue
         tx_path = transaction_path(p, gen, plan)
         tx = read_json(tx_path, {})
         files = [Path(f["path"]) for f in _transaction_candidates(tx)
@@ -956,6 +1062,61 @@ def music_level_b_volumes(plan: dict, selection: dict, picture: Path) -> dict:
     return out
 
 
+def _cue_rows(plan: dict[str, Any]) -> list[dict[str, Any]]:
+    return [{"cue_id": c["cue_id"], "narrative_function": c["narrative_function"],
+             "timeline_start": c["timeline_start"], "duration": c["duration"]} for c in plan["cues"]]
+
+
+def _write_credits(p: "Paths", rows: list[dict[str, Any]]) -> None:
+    """``<EP>_MUSIC_CREDITS.json`` / ``.txt`` beside the mix; nalu_pipeline copies both to deliverables."""
+    record_path, text_path = (p.assembly / f"{p.episode}_MUSIC_CREDITS{ext}" for ext in (".json", ".txt"))
+    if not rows:   # an earlier mix of this episode used the library, this one does not
+        record_path.unlink(missing_ok=True); text_path.unlink(missing_ok=True)
+        return
+    record = _library.episode_credits(p.episode, rows)
+    write_json(record_path, record)
+    text_path.write_text(_library.credits_text(record), encoding="utf-8")
+
+
+def _library_contract(p: "Paths", plan: dict[str, Any], selection: dict[str, Any],
+                      rows: list[dict[str, Any]]) -> dict[str, Any]:
+    first = selection["sources"][plan["cues"][0]["source_key"]]
+    return {"source_type": "LIBRARY_PRIMARY", "license_status": "LIBRARY_TRACKS_CREDITED",
+            "usage_mode": "SELECTIVE_NARRATIVE_CUES", "cues": _cue_rows(plan),
+            "dialogue_duck_db": float(plan["cues"][0]["dialogue_duck_db"]),
+            "music_id": rows[0]["id"], "music_ids": sorted({r["id"] for r in rows}),
+            "source_sha256": first["selected_sha256"],
+            "credits": str(p.assembly / f"{p.episode}_MUSIC_CREDITS.json"),
+            "generations": selection["sources"], "stem": str(p.stem), "credits_charged": 0}
+
+
+def _generated_contract(p: "Paths", plan: dict[str, Any], selection: dict[str, Any],
+                        generated: list[str]) -> dict[str, Any]:
+    key = next(iter(generated or selection["sources"]))
+    first = selection["sources"][key]
+    first_transaction = read_json(Path(str(first.get("transaction") or "")), {})
+    paid_authority = (first_transaction.get("paid_authority")
+                      if isinstance(first_transaction.get("paid_authority"), dict) else {})
+    authorization_ref = str(paid_authority.get("authorization_ref") or "").strip()
+    if not authorization_ref:
+        raise SystemExit("BGM_TRANSACTION_PAID_AUTHORIZATION_MISSING")
+    return {
+        "source_type": "GENERATED_EPISODE_BGM", "license_status": "SELF_GENERATED_ACCOUNT_OWNED",
+        "usage_mode": "SELECTIVE_NARRATIVE_CUES",
+        "cues": _cue_rows(plan),
+        "dialogue_duck_db": float(plan["cues"][0]["dialogue_duck_db"]),
+        "generation_task_id": first.get("task_id") or "OFFLINE_TEST_NO_TASK",
+        "generation_receipt": first.get("transaction") or "OFFLINE_TEST_NO_RECEIPT",
+        "source_sha256": first["selected_sha256"],
+        "credit_evidence": str(p.work / key / "CREDIT_EVIDENCE.json"),
+        "generations": selection["sources"], "stem": str(p.stem),
+        "authorization_ref": authorization_ref,
+        "authorization_status": "BOUND_TO_GENERATION_TRANSACTION",
+        "authorization_order_seq": paid_authority.get("order_seq"),
+        "authorization_orders_sha256": paid_authority.get("orders_sha256"),
+    }
+
+
 def cmd_mix(a: argparse.Namespace) -> int:
     p = Paths(a.episode, contract=a.contract, assembly=a.assembly, grouping=a.grouping,
               project=a.project, work=a.work, transactions=a.bgm_transactions_dir)
@@ -1043,30 +1204,16 @@ def cmd_mix(a: argparse.Namespace) -> int:
     tracks = (project.setdefault("timeline", {})).setdefault("audioTracks", [])
     tracks[:] = [t for t in tracks if t.get("id") != "Audio.BGM"]
     tracks.append({"id": "Audio.BGM", "clips": clips})
-    first = next(iter(selection["sources"].values()))
-    first_transaction = read_json(Path(str(first.get("transaction") or "")), {})
-    paid_authority = (first_transaction.get("paid_authority")
-                      if isinstance(first_transaction.get("paid_authority"), dict) else {})
-    authorization_ref = str(paid_authority.get("authorization_ref") or "").strip()
-    if not authorization_ref:
-        raise SystemExit("BGM_TRANSACTION_PAID_AUTHORIZATION_MISSING")
+    played = {c["source_key"] for c in plan["cues"]}
+    library_rows = [{**row["library"], "cue_id": c["cue_id"]} for c in plan["cues"]
+                    if (row := selection["sources"][c["source_key"]]).get("library")]
+    generated = [k for k in selection["sources"] if not selection["sources"][k].get("library") and k in played]
     meta = project.setdefault("metadata", {})
-    meta["bgm_contract"] = {
-        "source_type": "GENERATED_EPISODE_BGM", "license_status": "SELF_GENERATED_ACCOUNT_OWNED",
-        "usage_mode": "SELECTIVE_NARRATIVE_CUES",
-        "cues": [{"cue_id": c["cue_id"], "narrative_function": c["narrative_function"],
-                  "timeline_start": c["timeline_start"], "duration": c["duration"]} for c in plan["cues"]],
-        "dialogue_duck_db": float(plan["cues"][0]["dialogue_duck_db"]),
-        "generation_task_id": first.get("task_id") or "OFFLINE_TEST_NO_TASK",
-        "generation_receipt": first.get("transaction") or "OFFLINE_TEST_NO_RECEIPT",
-        "source_sha256": first["selected_sha256"],
-        "credit_evidence": str(p.work / next(iter(selection["sources"])) / "CREDIT_EVIDENCE.json"),
-        "generations": selection["sources"], "stem": str(p.stem),
-        "authorization_ref": authorization_ref,
-        "authorization_status": "BOUND_TO_GENERATION_TRANSACTION",
-        "authorization_order_seq": paid_authority.get("order_seq"),
-        "authorization_orders_sha256": paid_authority.get("orders_sha256"),
-    }
+    _write_credits(p, library_rows)
+    if library_rows and not generated:
+        meta["bgm_contract"] = _library_contract(p, plan, selection, library_rows)
+    else:
+        meta["bgm_contract"] = _generated_contract(p, plan, selection, generated)
     meta["bgm_cue_policy"] = {"mode": "SELECTIVE_NARRATIVE_CUES", **{k: v for k, v in plan["policy"].items() if k != "mode"},
                               "actual_cue_seconds": plan["actual_cue_seconds"], "actual_coverage_ratio": plan["actual_coverage_ratio"],
                               "actual_ambience_only_seconds": plan["actual_ambience_only_seconds"]}
@@ -1258,10 +1405,12 @@ def cmd_reconcile(a: argparse.Namespace) -> int:
 
 
 def _series_cache_only(p: "Paths") -> bool:
-    """WP5-C: every source of this episode's source plan comes from the series cache (nothing to reconcile)."""
+    """Every source of this episode's source plan was free -- from the music library or the series cache (WP5-C) --
+    so there is nothing to reconcile."""
     plan = read_json(p.source_plan, {}) or {}
     gens = plan.get("generations") or []
-    return bool(plan.get("series_cache")) and bool(gens) and all(from_series_cache(p, g, plan) for g in gens)
+    return bool(gens) and all(g.get("library") or (plan.get("series_cache") and from_series_cache(p, g, plan))
+                              for g in gens)
 
 
 def cmd_status(a: argparse.Namespace) -> int:
