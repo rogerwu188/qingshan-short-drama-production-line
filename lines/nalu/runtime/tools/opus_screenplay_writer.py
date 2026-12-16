@@ -498,6 +498,15 @@ def sanitise_for_writer(text: str) -> str:
 #: platform keys, engine switches (clauses of the dispatch that name one are dropped)
 _PRODUCER_CLAUSE = re.compile(r"owner_id|budget_cap|authorization\b|rights_basis|consent_ref|X2C|(?i:api[ _-]?key)|版权|积分|"
                               r"改编授权|授权删减|pacing_policy|source_detail_ids|默认条款|craft_profile|writer_format|writer_model|episode_display_number")
+#: an account address never goes to the writer, wherever in the material it sits (owner 2026-12-16)
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(?:com|net|org|cn|io|ai|co|me|app|dev|edu)\b")
+# (a prop mark is not an address: 当票@沈青.右手, brass_token@Mara.left)
+
+
+def without_accounts(text: str) -> str:
+    return _EMAIL.sub("（账号略）", text or "")
+
+
 #: the dispatch's own copy of sections the engine already puts in front of it (with a series plan)
 _PLAN_COPY = ("本集改编大纲", "人物屏幕年龄")
 
@@ -674,7 +683,7 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
     info = {"chapters": [c for c, _ in files], "chapter_files": [str(f) for _, f in files], "work": work,
             "author": author, "dispatch_chars": len(dispatch), "prev": prev, "series_card": bool(card),
             "prev_cast_props": bool(prev_cast), "adaptation_plan": bool(plan_section)}
-    return "\n".join(out) + "\n", info
+    return without_accounts("\n".join(out) + "\n"), info
 
 
 # ------------------------------------------------------------------------------------------------ output handling
@@ -1889,6 +1898,8 @@ def do_revise(ep: str, *, engine: Path | None = None, runtime: Path | None = Non
     write = state.get("write") or {}
     d = writer_dir(runtime, ep)
     req = _read_json(d / "request.json")
+    if isinstance(req.get("user"), str):  # a request stored before 2026-12-16 may still carry the owner's address
+        req["user"] = without_accounts(req["user"])
     prev_text = current_files_text(engine, ep) or _read(d / "write_response.txt")
     n = 0 if pre else revisions_used(state) + 1
     tag = "" if n == 1 else str(n)

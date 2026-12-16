@@ -212,14 +212,30 @@ def source_lines(row: dict[str, Any]) -> list[str]:
     return _str_list((row or {}).get("source_lines"))
 
 
+def _listener_labels(contract: dict[str, Any], language: str) -> dict[str, list[str]]:
+    """{character id: the names he answers to}: name, aliases and the title his name ends in (刘嬷嬷 -> 嬷嬷)."""
+    titles, _ = _split_patterns(report_lexicon(language).get("address") or [])
+    out: dict[str, list[str]] = {}
+    for row in (contract or {}).get("character_entities") or []:
+        if not isinstance(row, dict) or not _clean(row.get("character_id")):
+            continue
+        names = [_clean(row.get(k)) for k in ("canonical_name", "name")] + [_clean(a) for a in row.get("aliases") or []]
+        names += [title for name in names for title in titles if len(title) >= 2 and name.endswith(title)]
+        out[_clean(row["character_id"])] = sorted({n for n in names if len(n) >= 2})
+    return out
+
+
 def spoken_lines(contract: dict[str, Any], language: str) -> list[dict[str, Any]]:
     """Every spoken line with its shot, scene, speaker, writer tags and the shot's beat role."""
     import script_pacing_check as _sp  # noqa: PLC0415
     out: list[dict[str, Any]] = []
+    labels = _listener_labels(contract, language)
     for shot in (contract or {}).get("shots") or []:
         if not isinstance(shot, dict):
             continue
         spec = shot.get("prompt_spec") if isinstance(shot.get("prompt_spec"), dict) else {}
+        role = spec.get("role_semantic_disambiguation")
+        listener = _clean(role.get("dialogue_listener_id")) if isinstance(role, dict) else ""
         raw = spec.get("dialogue") if spec.get("dialogue") not in (None, "", []) else shot.get("dialogue")
         kind = _clean(spec.get("line_kind") or shot.get("line_kind")).lower()
         for row in _sp._rows(raw):
@@ -228,7 +244,7 @@ def spoken_lines(contract: dict[str, Any], language: str) -> list[dict[str, Any]
             if not norm(text):
                 continue
             out.append({"shot_id": _clean(shot.get("shot_id")), "scene_id": _clean(shot.get("scene_id")) or "SCENE",
-                        "speaker": speaker, "text": text,
+                        "speaker": speaker, "text": text, "addressed": labels.get(listener) or [],
                         "tag_report": bool(TAG_REPORT.search(words)) or kind == "report",
                         "tag_reveal": bool(TAG_REVEAL.search(words)) or kind == "reveal",
                         "beat_role": _clean(spec.get("beat_role")).upper()})
@@ -283,7 +299,15 @@ def source_details(contract: dict[str, Any], scene_ids: list[str], source: str) 
 
 
 # --------------------------------------------------------------------------- 7. report-style lines
+def _split_patterns(words: list[str]) -> tuple[list[str], list[str]]:
+    """(plain words, regular expressions) of a lexicon list; an entry ``re:…`` is an expression."""
+    return [w for w in words if w and not w.startswith("re:")], [w[3:] for w in words if w and w.startswith("re:")]
+
+
 def _has_any(text: str, words: list[str], language: str) -> bool:
+    words, patterns = _split_patterns(words)
+    if any(re.search(p, text) for p in patterns):
+        return True
     if language in ("en", "es"):  # word languages: whole words only (\b is Unicode-aware: "tú", "quédate")
         low = text.lower()
         return any(re.search(rf"\b{re.escape(w.lower())}\b", low) for w in words if w)
@@ -292,30 +316,61 @@ def _has_any(text: str, words: list[str], language: str) -> bool:
 
 def _question(text: str, language: str) -> bool:
     t = text.rstrip(" 　")
-    if t.endswith(("？", "?")):
+    if "？" in t or "?" in t:  # a question inside the line asks too (「空的？上头有箱号。」)
         return True
     return {"zh": t.rstrip("。！!…").endswith(("吗", "呢", "么")), "ja": t.rstrip("。！!…").endswith(("か", "の")),
             "ko": t.rstrip(".!…").endswith(("까", "니", "냐", "나"))}.get(language, False)
 
 
+def _clause_opens(clauses: list[str], words: list[str]) -> bool:
+    plain, patterns = _split_patterns(words)
+    return any(c.startswith(w) for c in clauses for w in plain) or any(re.match(p, c) for c in clauses for p in patterns)
+
+
+def _is_address(clause: str, words: list[str], language: str) -> bool:
+    """The clause IS a form of address (「嬷嬷」, "sir", 「クレア様」), nothing more."""
+    plain, patterns = _split_patterns(words)
+    c = clause.lower().strip("'\"¡¿「」『』 ") if language in ("en", "es") else clause.strip("「」『』“”\" ")
+    return c in plain or any(re.fullmatch(p, c) for p in patterns)
+
+
+def talks_to_someone(line: dict[str, Any], clauses: list[str], language: str, lexicon: dict[str, list[str]]
+                     ) -> bool:
+    """ADDRESS_FORMS_V1: the speaker names himself or the line addresses its listener.  Period and modern forms per
+    language live in the lexicon; the listener's own name or title counts wherever it stands (「姨娘身份尊贵」 said to
+    柳姨娘), another person's only as a clause of its own (「大人，…」), because 「老爷驾崩了」 is news about him."""
+    text = line["text"]
+    if _has_any(text, (lexicon.get("self_reference") or []) + (lexicon.get("first_person") or []), language):
+        return True
+    return (_has_any(text, line.get("addressed") or [], language)
+            or any(_is_address(c, lexicon.get("address") or [], language) for c in clauses))
+
+
 def classify_line(line: dict[str, Any], language: str, lexicon: dict[str, list[str]], props: list[str]) -> str:
-    """REPORT | SPEECH.  The writer's own tag wins; otherwise a line is REPORT when it has no address, imperative,
-    question or named prop AND matches a report pattern."""
+    """REPORT | SPEECH.  The writer's own tag wins; a line that presses on someone (you, a question, an order, a ban)
+    or handles a named prop is SPEECH; a report pattern is REPORT; then a line whose speaker names himself or addresses
+    the listener is SPEECH (ADDRESS_FORMS_V1), even beside a word that only marks time (已经, already)."""
     if line.get("tag_report"):
         return "REPORT"
     text = line["text"]
-    clauses = [c.strip("…．. ") for c in re.split(r"[，,；;：:、—]", text) if c.strip("…．. ")]
+    clauses = [c.strip("…．. ") for c in re.split(r"[，,；;：:、—。！!？?…~～]|\.(?=\s|$)", text) if c.strip("…．. ")]
     engaged = (_has_any(text, lexicon.get("second_person") or [], language) or _question(text, language)
-               or any(c.startswith(w) for c in clauses for w in lexicon.get("imperative") or [] if w)
+               or _clause_opens(clauses, lexicon.get("imperative") or [])
+               or _has_any(text, lexicon.get("prohibition") or [], language)
                or (language != "zh" and _has_any(text, lexicon.get("imperative") or [], language))
                or any(p in text for p in props))
     if engaged:
         return "SPEECH"
-    if _has_any(text, lexicon.get("report") or [], language):
+    tense = lexicon.get("tense") or []
+    report = lexicon.get("report") or []
+    if _has_any(text, [w for w in report if w not in tense], language):
+        return "REPORT"
+    if talks_to_someone(line, clauses, language, lexicon):
+        return "SPEECH"
+    if _has_any(text, tense, language):
         return "REPORT"
     # an impersonal statement: nobody in the scene is addressed or speaks of himself -- news told to the audience
-    persons = lexicon.get("first_person") or []
-    if persons and len(norm(text)) >= 6 and not _has_any(text, persons, language):
+    if lexicon.get("first_person") and len(norm(text)) >= 6:
         return "REPORT"
     return "SPEECH"
 

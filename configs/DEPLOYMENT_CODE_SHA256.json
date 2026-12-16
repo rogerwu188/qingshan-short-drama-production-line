@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2902,
+  "file_count": 2903,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -325,7 +325,7 @@
     },
     {
       "path": "configs/REPORT_LINE_PATTERNS_V1.json",
-      "sha256": "eabf00357d66d9f29ac4c1d904e94a11979428b60b58e76b28bef3131521f919"
+      "sha256": "9850693b050d7d248617c2f6026ae06bf3f72f76fb4ec36b9be0b945c57b09bb"
     },
     {
       "path": "configs/SLOGAN_PATTERNS_V1.json",
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "8374f8e55a6cb3f13850b365bfd96d6f61460181a9f4bfcc2d85e48ec9ab0dec"
+      "sha256": "10fee07adff403f739a7e7381118fad51cc46d6fd8d2a6538e72fd268022fcfa"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -757,7 +757,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/bili_adaptation_check.py",
-      "sha256": "e991c2609d1169865deb535d39f8cc62f391e2ae51c490824ccd60375a07777a"
+      "sha256": "c620ad9eb7fb53b6cbbf551dcfc59709dcac91a08e07759ecb332b56a86044b5"
     },
     {
       "path": "lines/nalu/runtime/tools/bootstrap_identity_cards.py",
@@ -1037,7 +1037,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/opus_screenplay_writer.py",
-      "sha256": "900aca2c801834c28c0037196d170676687fa5fa60651ef9772d8ee34173f818"
+      "sha256": "eb5f253f2a307f7ee1a2e60adc2d7d13cddaf77f00a678b1a32f2fafdd09f6db"
     },
     {
       "path": "lines/nalu/runtime/tools/owner_decision_queue.py",
@@ -10256,6 +10256,10 @@
       "sha256": "5d21735708e835a65dd0dee34b0dceee7a3acf5c63faf3038d2a034df0a4a8d7"
     },
     {
+      "path": "tools/tests/test_report_line_address_forms.py",
+      "sha256": "bd28c189c5c12dbd88619a27c3381057a1f8b677eba6efaed57eb66f120ce2bd"
+    },
+    {
       "path": "tools/tests/test_required_brand_outro_timeline.py",
       "sha256": "c046b2203e3b1308d226bc1fcbef08feeb6d78c65626cd85c8bb4ce6db3f9dfc"
     },
@@ -10477,7 +10481,7 @@
     },
     {
       "path": "tools/tests/test_screenwriter_brief.py",
-      "sha256": "23c20fcb8d52b37e929420cb949f64d80caa0405dc12705e8c9e49e61515faee"
+      "sha256": "2773209980b64d81f1d889bba8a907f459eafd38072ec8494f2dcaeb77323c43"
     },
     {
       "path": "tools/tests/test_script_density_gate_preflight.py",

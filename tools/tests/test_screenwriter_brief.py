@@ -193,3 +193,9 @@ def test_codex_is_sent_to_the_same_brief():
     contract = (ROOT / "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md").read_text(encoding="utf-8")
     for text in (codex, contract):
         assert "docs/knowledge/screenwriter_brief/BRIEF.md" in text
+
+
+def test_no_account_address_reaches_the_writer():
+    text = w.without_accounts("owner_id：`a.b+c@example.com`；物=当票@沈青.右手；对牌@矮案.案角；物=brass_token@Mara.left")
+    assert "example.com" not in text
+    assert "当票@沈青.右手" in text and "对牌@矮案.案角" in text and "brass_token@Mara.left" in text
