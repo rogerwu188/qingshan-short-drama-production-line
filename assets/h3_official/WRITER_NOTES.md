@@ -15,3 +15,4 @@ What real takes have taught us. Use a note only when it applies to this unit, an
 13. After the last beat something keeps moving (breath, cloth, sparks, a hand settling), so the clip does not end on a frozen frame.
 14. Writing on a prop appears only if the facts give its words, in double quotes. Dialogue is heard, never shown.
 15. The start frame shows the moment before the first movement. Leave it at once. If <Picture 1> already shows people locked together or braced, the first action is to break out of that pose.
+16. H3 builds the scene anew at every cut. In a nine-clip episode most prop errors sat on a cut: papers gone from the table, an open crate missing, a man with another face and hair. So each later [Shot N] says again, in one or two short sentences, what is on the table or cart in view, what each visible hand holds now, and who is who by the same looks and clothes as in subject_definitions ("the same man with black hair tied up and a short goatee").
