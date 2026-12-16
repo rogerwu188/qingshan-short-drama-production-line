@@ -174,6 +174,18 @@ class S5Test(unittest.TestCase):
             again = np_.s5_keyframe_redo_record(ctx, np_.s5_keyframe_redo_revisions(ctx, q1), tasks)
             self.assertEqual(again["rows"]["S01"]["status"], rev.NO_CHANGE)
             self.assertEqual(again["no_change"], ["K2"])
+            # REDO_ROUND_RESTORE: the redone image is rejected again, then accepted as it is -> round 1 stays in force
+            index = json.loads(q1.read_text(encoding="utf-8"))
+            index["results"][0]["asset_sha256"] = "cc"
+            q1.write_text(json.dumps(index), encoding="utf-8")
+            np_.s5_keyframe_redo_revisions(ctx, q1)
+            saved = json.loads((pre / "keyframe_redo_revisions.json").read_text(encoding="utf-8"))["shots"]["S01"]
+            self.assertEqual((saved["round"], saved["made_with"]["round"]), (2, 1))
+            index["results"][0]["status"] = "PASS"
+            q1.write_text(json.dumps(index), encoding="utf-8")
+            np_.s5_keyframe_redo_revisions(ctx, q1)
+            saved = json.loads((pre / "keyframe_redo_revisions.json").read_text(encoding="utf-8"))["shots"]["S01"]
+            self.assertEqual((saved["round"], saved["image_sha256"]), (1, "aa"))
 
 
 class S3Test(unittest.TestCase):

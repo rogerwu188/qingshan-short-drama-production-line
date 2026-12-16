@@ -6723,7 +6723,13 @@ def s5_keyframe_redo_revisions(ctx: Any, q1_index: Path) -> dict[str, Any]:
         dropped = [shot for shot, rec in (data.get("shots") or {}).items()
                    if shot in admitted_now and rec.get("image_sha256") == admitted_now[shot]]
         for shot in dropped:  # the revision was for this very image, which is now admitted: no redo will come
-            data["shots"].pop(shot, None)
+            made_with = data["shots"].pop(shot, None) or {}
+            if isinstance(made_with.get("made_with"), dict):
+                # REDO_ROUND_RESTORE (device 0430 E01, 2026-12-16): the image admitted now (here by a default
+                # acceptance after its second rejection) was itself made with the round before.  Dropping both rounds
+                # put S01-08's prompt back to its first text, off the registered batch, and the first video submit of
+                # the episode was refused.  The prompt keeps the text its image was made with.
+                data["shots"][shot] = made_with["made_with"]
         if dropped:
             write_json(path, data)
         rejected = [r for r in index.get("results") or [] if r.get("item_id") and not _q1_admitted(r)]
@@ -6745,7 +6751,8 @@ def s5_keyframe_redo_revisions(ctx: Any, q1_index: Path) -> dict[str, Any]:
             if prev.get("image_sha256") != row.get("asset_sha256"):  # a new rejected image: a new round
                 data.setdefault("shots", {})[shot] = {
                     "round": int(prev.get("round") or 0) + 1, "image_sha256": row.get("asset_sha256"),
-                    "review_file": index.get("review_file"), "corrections": corrections, "at": now()}
+                    "review_file": index.get("review_file"), "corrections": corrections, "at": now(),
+                    **({"made_with": {k: v for k, v in prev.items() if k != "made_with"}} if prev else {})}
             out[shot] = {"task_key": task.get("task_key"), "old_prompt_text": old_text,
                          "old_prompt_sha256": sha256_text(old_text) if old_text else None,
                          "image_sha256": row.get("asset_sha256"),

@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2892,
+  "file_count": 2893,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -977,7 +977,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "ae5c651dd62f5e8ffd21a5549c28f7129370047721c73ed15f1e2bedffbaf33c"
+      "sha256": "fd14fe34b5729bbd34b83abf1f79b52ad0af42c9ac66251e43c616eb46f25a0a"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1313,7 +1313,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "e59b1b1351f1195f11b10efccf5829ebdc3baa295139c90025e8b8a6fb0d596b"
+      "sha256": "eaad4d3f2e42f2e0a0c2bd37a93fe7210d6566cfb19a8f9c0bde057dafa14f3f"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -8356,6 +8356,10 @@
       "sha256": "e575cb2e1dc987d34632a79ce8ea0f6c925e3299649732bd332e56300d634992"
     },
     {
+      "path": "tools/tests/test_dotenv_last_owner_wins.py",
+      "sha256": "dbff9e632bb571b3b4b21f175289c75433e34dd14201c384c5afb4d316496b99"
+    },
+    {
       "path": "tools/tests/test_dramatic_quality_gate.py",
       "sha256": "4e24075f4db588c543bf08a1801eaaef24ee588347ddfd000d79de90577843d1"
     },
@@ -10125,7 +10129,7 @@
     },
     {
       "path": "tools/tests/test_redo_prompt_revision.py",
-      "sha256": "fefeb0083d8e7c23c596bb0ef40ba3370ef016550091b85b3e4d8331dcc3d2e5"
+      "sha256": "68a116bb73e6a872706d084c60d34bfeb92d65635a9b7888a1f47bc2f952f4d7"
     },
     {
       "path": "tools/tests/test_reference_image_compression.py",
