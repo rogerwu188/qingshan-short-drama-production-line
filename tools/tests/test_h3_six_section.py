@@ -334,5 +334,15 @@ class Planning(unittest.TestCase):
         self.assertTrue(text.startswith("A straight sword, black cloth on the hilt."))
 
 
+class DeliveryNote(unittest.TestCase):
+    def test_unquoted_words_of_the_line_leave_the_note(self):
+        # 0430 E01 VU-011, 2026-12-16
+        note = six._without_line_words("A faint ironic brightness on good chair, then remember falls into a softer private register.",
+                                       [("English", "The good chair. I remember.")])
+        self.assertEqual(note, "A faint ironic brightness on the words, then the words falls into a softer private register.")
+        self.assertEqual(six._without_line_words("The pitch rises at the end.", [("English", "I sit at the table.")]),
+                         "The pitch rises at the end.")
+
+
 if __name__ == "__main__":
     unittest.main()
