@@ -254,6 +254,35 @@ class MergeAndAsrTests(unittest.TestCase):
         self.assertEqual(rep["removed_seconds"], 3.258)
 
 
+class CustomerShotLengthTests(unittest.TestCase):
+    """CUSTOMER_SHOT_LENGTHS_V1 (ROAN E01, 2026-12-16): the script's shot length stays, unwritten speech goes."""
+
+    def rep(self, words, clip=4.458, planned=4.0, line="叫您干嘛？"):
+        c = contract({"S1": [("SHIDI", line)]} if line else {})
+        g = grouping({"U": ["S1"]})
+        g["units"][0]["duration_seconds"] = planned
+        e = {"U": energy(clip, loud=[(2.0, 3.0)])} if not line else None
+        return pc.keep_script_lengths(pc.plan(c, g, {"U": words}, {"U": clip}, e), g)
+
+    def test_pauses_around_a_line_stay(self):
+        r = row(self.rep([seg(*chars(1.5, "叫您干嘛"))]), "U")
+        self.assertEqual((r["after_in"], r["after_out"]), (0.0, 4.0))
+        self.assertIn("CUSTOMER_SHOT_LENGTH", r["reasons"])
+
+    def test_a_line_running_past_the_planned_length_is_not_cut(self):
+        r = row(self.rep([seg(*chars(2.6, "叫您干嘛"))], planned=3.0), "U")
+        self.assertGreater(r["after_out"], r["line_end_seconds"])
+
+    def test_speech_nobody_wrote_is_still_cut(self):
+        r = row(self.rep([seg(*chars(0.5, "叫您干嘛")), seg(*chars(2.6, "天气真好啊"))]), "U")
+        self.assertEqual(r["after_in"], 0.0)
+        self.assertLess(r["after_out"], 2.6)
+
+    def test_a_silent_shot_keeps_its_length(self):
+        r = row(self.rep([], line=""), "U")
+        self.assertEqual((r["after_in"], r["after_out"]), (0.0, 4.0))
+
+
 class PipelineWiringTests(unittest.TestCase):
     def test_s7_runs_the_performance_cut_only_inside_the_stamped_tail_trim_step(self):
         src = (REPO / "lines/nalu/runtime/tools/nalu_pipeline.py").read_text(encoding="utf-8")

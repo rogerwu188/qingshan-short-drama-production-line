@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2909,
+  "file_count": 2910,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1005,7 +1005,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "cafc7215b0b5aec5649e44f606bde3b07175a54dfbd6f770a3a7530e4e412faa"
+      "sha256": "6542cc6eb9dd8fad5314651566e12f03b977c63eb288be77766cec064a7fae58"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1017,7 +1017,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_common.py",
-      "sha256": "5d775068f193dd50c817eb7f6e2f85172968127d9ddfe6263d0dd034e57227ba"
+      "sha256": "97470cc6f59acb5c55adf1d81316e579fc07895a07bc090f01fffef373dc4aa8"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_defect_checklist.py",
@@ -5633,7 +5633,7 @@
     },
     {
       "path": "tools/h3_camera_wobble.py",
-      "sha256": "f3cda669498f55ff09614eed58d2238ffff9a30e98e9f1a50fad6410ecda172e"
+      "sha256": "6dd91c370af96f4350bb31f0cb56b02d8fa00a8059361690ec316cde1ebd3259"
     },
     {
       "path": "tools/h3_compile_anchor_freshness.py",
@@ -6197,7 +6197,7 @@
     },
     {
       "path": "tools/performance_cut.py",
-      "sha256": "7740d5f5c100624c4df9750be9dfa2e420e2b1a29822276da33881ecf8394a5c"
+      "sha256": "8d45bca4302e104860a35f4e59c116bafe60994670f4327730b6fd1973e27133"
     },
     {
       "path": "tools/performance_tempo_gate.py",
@@ -9873,7 +9873,7 @@
     },
     {
       "path": "tools/tests/test_performance_cut.py",
-      "sha256": "1a85bfded33e01886b3b8e39d52fe125f076cb5d0f72ed670909113d1b77f652"
+      "sha256": "966371af215ff63ec869b34ae388edefa672801872ff66ea2e3ca293112dece6"
     },
     {
       "path": "tools/tests/test_performance_tempo_gate_combat_contract.py",
@@ -10142,6 +10142,10 @@
     {
       "path": "tools/tests/test_q2_redo_share_cap.py",
       "sha256": "edbd7b15e5e4c4db7e4d9c8ece052f7e99c63355e1655058f9c129f508d57440"
+    },
+    {
+      "path": "tools/tests/test_q2_wardrobe_now.py",
+      "sha256": "6a46865635307f9370363d6e9ea53e09cf5b74283aac0cf127a00e765c6c9b4e"
     },
     {
       "path": "tools/tests/test_qa_bgm_vocal_confidence.py",
