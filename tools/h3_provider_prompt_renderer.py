@@ -431,6 +431,35 @@ def _plain_en(value: Any, limit: int = 220) -> str:
     return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0].rstrip(",;")
 
 
+#: WARDROBE_STATE_IN_ROSTER_V1 (ROAN E01 VU-009, 2026-12-16): the lead takes her raincoat off mid-scene; the keyframe and
+#: DIRECTOR_PROMPT_V2 followed prompt_spec.wardrobe_state_overrides, this renderer still wrote "wears ... raincoat" and
+#: locked the wardrobe to a character sheet that shows it.
+WARDROBE_STATE_LOCK = ("lock this entity's face, age, hair and body only; this reference shows earlier clothes, which are "
+                       "not worn now: wardrobe follows {source}, never this reference")
+
+
+def wardrobe_state_override(unit: dict[str, Any], entity_id: str, name: str = "") -> str:
+    """The raw per-shot wardrobe state of a person ('' = the base wardrobe): the first shot of the unit that casts
+    this person decides, as in DIRECTOR_PROMPT_V2."""
+    for spec in unit.get("ordered_prompt_specs") or []:
+        for member in spec.get("cast") or []:
+            cid, who = str(member.get("character_id") or ""), str(member.get("character") or "")
+            if not ((entity_id and cid == entity_id) or (name and who == name)):
+                continue
+            rows = spec.get("wardrobe_state_overrides")
+            rows = rows if isinstance(rows, dict) else {}
+            return str(rows.get(cid) or rows.get(who) or "").strip()
+    return ""
+
+
+def wardrobe_state_lock(unit: dict[str, Any], refs: list[Any], index: int, entity_id: str, entity_label: str) -> str:
+    """The identity lock of a reference whose clothes the unit's wardrobe state replaces; '' = the normal lock."""
+    if index == 1 or not entity_id or not wardrobe_state_override(unit, entity_id):
+        return ""
+    shown = face_crop_wardrobe_source(unit, refs, index, entity_id, entity_label, set()) == "@Image1"
+    return WARDROBE_STATE_LOCK.format(source=("@Image1 and " if shown else "") + "the written wardrobe description")
+
+
 def _director_subjects(
     unit: dict[str, Any], plan: dict[str, Any],
 ) -> tuple[list[tuple[str, str]], list[tuple[str, str]], list[str]]:
@@ -454,7 +483,10 @@ def _director_subjects(
             cid = str(member.get("character_id") or "")
             label = labels.get(cid) or _plain_en(member.get("character"), 80)
             if label and label not in people:
-                people[label] = wardrobe.get(cid) or wardrobe.get(str(member.get("character") or "")) or ""
+                name = str(member.get("character") or "")
+                state = wardrobe_state_override(unit, cid, name)
+                # a state the prompt cannot say in English still retires the base wardrobe (never the wrong clothes)
+                people[label] = _plain_en(state, 320) if state else wardrobe.get(cid) or wardrobe.get(name) or ""
         for row in spec.get("props") or []:
             label = _plain_en(row.get("english_name") or row.get("prop"), 80)
             if not label and is_being_prop(row):
@@ -478,13 +510,14 @@ def _director_subjects(
 
 
 def _director_roster(people: list[tuple[str, str]], beings: list[tuple[str, str]], *, crowd: bool,
-                     compact: bool) -> str:
+                     compact: bool, changed: frozenset[str] | set[str] = frozenset()) -> str:
     names = [label for label, _ in people] + [label for label, _ in beings]
     if not names:
         return ""
     joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
     parts = [("Named subjects: " if crowd else "The only subjects in this clip are ") + joined]
-    parts += [f"{label} wears {desc}" for label, desc in people if desc and not compact]
+    parts += [f"{label} wears {desc}" for label, desc in people
+              if desc and (not compact or label in changed)]  # a changed state is in no reference: never trimmed
     parts += [f"{label} is a non-human subject, not a prop" + (f": {look}" if look and not compact else "")
               for label, look in beings]
     if len(names) > 1:
@@ -2064,6 +2097,9 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
                 unit, refs, index, str(ref.get("entity_id") or "").strip(), entity, face_only)
             locks = (FACE_ONLY_LOCK.format(first=wardrobe_from) if wardrobe_from
                      else FACE_ONLY_LOCK_TEXT_ONLY)
+        state_lock = "" if face_crop or not director_active(unit, plan) else wardrobe_state_lock(
+            unit, refs, index, str(ref.get("entity_id") or "").strip(), entity)
+        locks = state_lock or locks
         role = str(ref.get("role") or "REFERENCE").strip()
         binding_role = str(bound.get("binding_role") or "")
         role_is_identity = binding_role == "IDENTITY" or (
@@ -2094,7 +2130,7 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
             )
             if positive_single_subject:
                 reference_lines.append(
-                    f"@Image{index}: {entity} is SUBJECT_1; {locks}; role={role}." if face_crop
+                    f"@Image{index}: {entity} is SUBJECT_1; {locks}; role={role}." if face_crop or state_lock
                     else f"@Image{index}: {entity} is SUBJECT_1; preserve this face, age, hair, body, wardrobe, "
                     f"opening pose and architectural background; role={role}."
                 )
@@ -2498,7 +2534,11 @@ def render_h3_prompt(unit: dict[str, Any], plan: dict[str, Any]) -> tuple[str, d
                      f"a single photographic insert shot of {insert_props}; no people, no hands, no body parts")
         else:
             crowd = bool(background_total or unbound_total or scope.get("anonymous_role_descriptors"))
-            roster_variants = [_director_roster(people, beings, crowd=crowd, compact=compact)
+            labels_now = _entity_labels(unit, plan)
+            changed = {labels_now.get(str(m.get("character_id") or "")) or _plain_en(m.get("character"), 80)
+                       for spec in unit.get("ordered_prompt_specs") or [] for m in spec.get("cast") or []
+                       if wardrobe_state_override(unit, str(m.get("character_id") or ""), str(m.get("character") or ""))}
+            roster_variants = [_director_roster(people, beings, crowd=crowd, compact=compact, changed=changed)
                                for compact in (False, True)] + [""]
             held = _bili.held_prop_sentences(unit, _entity_labels(unit, plan)) if bili else []
             if held:  # BILI_V1 (WP4 item 5): the declared props in hand reach the roster, not only an action mention
