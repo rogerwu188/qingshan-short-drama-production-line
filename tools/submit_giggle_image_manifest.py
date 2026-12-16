@@ -992,6 +992,40 @@ def submit_all(
     return results, failures
 
 
+def fallback_pass(tasks: list[dict[str, Any]], results: list[dict[str, Any]], failures: list[dict[str, Any]],
+                  deferred: list[dict[str, Any]], receipt_dir: Path, transaction_dir: Path, concurrency: int,
+                  provider: str) -> dict[str, Any] | None:
+    """IMAGE_FALLBACK_V1: what the main model just refused goes to the series' checked fallback model, in place in
+    ``results`` / ``failures`` / ``deferred``.  None = not used (no fallback named, nothing refused, or the main model
+    has not been refusing long enough).
+
+    One picture is never bought on both models: both go through the same per-task transaction (the fingerprint does not
+    contain the model), so a task bound on either is only harvested, and a new create needs the last one settled
+    unpaid.  Never raises: without the fallback the run is the outage it was."""
+    try:
+        model = image_client.fallback_model()
+        keys = {row["task_key"] for row in deferred if row.get("status") == "NOT_POSTED_PROVIDER_OUTAGE"}
+        keys |= {row["task_key"] for row in failures if image_client.model_refused(row.get("error"))}
+        waited = image_client.refusing_minutes(transaction_dir.parent) if model and keys else 0.0
+        if not waited or waited < image_client.fallback_after_minutes():
+            return None
+        report: dict[str, Any] = {"model": model, "main_model": image_client.MODEL,
+                                  "main_refusing_minutes": round(waited), "tasks": sorted(keys)}
+        held: list[dict[str, Any]] = []
+        with image_client.serving(model):
+            if image_client.recent_provider_outage(transaction_dir.parent):
+                return {**report, "outcome": "FALLBACK_MODEL_DOWN_TOO"}
+            got, lost = submit_all([t for t in tasks if t["task_key"] in keys], receipt_dir, transaction_dir,
+                                   concurrency, provider, deferred=held)
+        held = [row for row in held if "task_key" in row]
+        failures[:] = [row for row in failures if row["task_key"] not in keys] + lost
+        deferred[:] = [row for row in deferred if row["task_key"] not in keys] + held
+        results.extend({**row, "image_model": model} for row in got)
+        return {**report, "outcome": "FALLBACK_MODEL_DOWN_TOO" if held else "USED", "submitted": len(got), "failed": len(lost)}
+    except Exception as exc:  # noqa: BLE001
+        return {"outcome": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:200]}"}
+
+
 def _provider_declined(failure: dict[str, Any], transaction_dir: Path | None = None) -> bool:
     """True when the recorded provider response is an explicit non-200 failure (no task_id).
 
@@ -1269,6 +1303,13 @@ def main() -> int:
     canary = next((row["canary"] for row in deferred if "canary" in row), None)
     canary_rotation = next((row["canary_rotation"] for row in deferred if "canary_rotation" in row), None)
     deferred = [row for row in deferred if "canary" not in row and "canary_rotation" not in row]
+    model_fallback = (fallback_pass(tasks, results, failures, deferred, receipt_dir, transaction_dir, args.concurrency,
+                                    provider)
+                      if not args.precheck_only and provider == image_client.PROVIDER_HOPSAPI else None)
+    if (model_fallback or {}).get("outcome") == "USED":
+        provider_outage = None
+        print(f"HOPSAPI_IMAGE_FALLBACK: {image_client.MODEL} has refused for {model_fallback['main_refusing_minutes']} "
+              f"min; {model_fallback['submitted']} task(s) drawn with {model_fallback['model']}", file=sys.stderr)
     if deferred and not provider_outage:
         provider_outage = {"blocker": "HOPSAPI_IMAGE_PROVIDER_OUTAGE", "canary": canary,
                            "canary_rotation": canary_rotation,
@@ -1371,6 +1412,7 @@ def main() -> int:
         "not_posted": deferred,
         "provider_outage": provider_outage,
         "store_outage_overridden": store_outage_overridden,
+        "model_fallback": model_fallback,
         "canary": canary,
         "canary_rotation": canary_rotation,
         "provider_rejected_tasks": [

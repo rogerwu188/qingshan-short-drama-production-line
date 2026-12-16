@@ -60,6 +60,7 @@ image transaction records ``image_key: secondary``; video / LLM keep ``HOPSAPI_A
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import io
 import json
@@ -84,6 +85,34 @@ PROVIDER_ENV = "NALU_IMAGE_PROVIDER"
 API_KEY_ENV = hops.API_KEY_ENV
 GIGGLE_KEY_ENV = hops.GIGGLE_KEY_ENV
 MODEL = "gpt-image-2"
+#: IMAGE_FALLBACK_V1 (ROAN "Everyday finds" E02, 2026-12-16): gpt-image-2 refused every task for hours (424, then 403
+#: "Model not available") and a whole line waited on ten start frames.  A series whose look has been checked on another
+#: model (tools/image_model_trial.py) may name it in ``qingshan.json generation.image_fallback_model``; it serves only
+#: while the main model has been refusing for ``image_fallback_after_minutes``.  Off by default.  These models take the
+#: pixel size itself and refuse ``aspect_ratio`` (HTTP 400); flat list price per picture, credits.
+FALLBACK_MODELS = {"gpt-image-2.5-flare": 3.33, "gpt-image-2.5-sunburst": 3.33,
+                   "gpt-image-2.6-flare": 2.22, "gpt-image-2.6-sunburst": 2.22}
+FALLBACK_AFTER_MINUTES = 60
+_SERVING = MODEL
+
+
+def serving_model() -> str:
+    """The model a create is made with now (:func:`serving`); evidence about outages is read per model."""
+    return _SERVING
+
+
+@contextlib.contextmanager
+def serving(model: str):
+    """Every request built, recorded and judged inside uses ``model``.  Process-wide: the submitter's worker threads
+    must see it, and one submitter process serves one model at a time."""
+    global _SERVING
+    if model != MODEL and model not in FALLBACK_MODELS:
+        raise ValueError(f"HOPSAPI_IMAGE_MODEL_UNKNOWN:{model}")
+    before, _SERVING = _SERVING, model
+    try:
+        yield model
+    finally:
+        _SERVING = before
 #: the engine's logical image model (manifests, fingerprints, digests keep naming it): the image
 #: registry's active SKU (tools/image_model_policy.py; gpt-image-2-fast @1K since seq=54/56).  Both
 #: 1K and 2K tiers map to the probe-verified HopsAPI pixel size below.
@@ -231,6 +260,8 @@ def credits_per_image(config_path: str | Path | None = None, environ: dict[str, 
     flat = _flat_override(config_path, environ)
     if flat is not None:
         return flat
+    if serving_model() in FALLBACK_MODELS:
+        return Decimal(str(FALLBACK_MODELS[serving_model()]))
     refs = 1 if references is None else max(0, int(references))
     return IMAGE_BASE_CREDITS + IMAGE_CREDITS_PER_REFERENCE * refs
 
@@ -494,7 +525,10 @@ def build_image_request(*, prompt: str, image_urls: list[str], resolution: str,
         raise ValueError(f"HOPSAPI_IMAGE_ASPECT_RATIO_UNSUPPORTED:{ratio!r}")
     data.update({"resolution": provider_resolution(resolution), "aspect_ratio": ratio, "quality": quality,
                  "output_format": output_format})
-    return {"task": IMG2IMG if image_urls else TXT2IMG, "model": MODEL, "input": data}
+    if serving_model() != MODEL:
+        data.pop("aspect_ratio")
+        data["resolution"] = str(resolution)
+    return {"task": IMG2IMG if image_urls else TXT2IMG, "model": serving_model(), "input": data}
 
 
 def prepare_request(*, prompt: str, reference_paths: list[Any], aspect_ratio: Any = "9:16",
@@ -524,7 +558,7 @@ def prepare_request(*, prompt: str, reference_paths: list[Any], aspect_ratio: An
                                   resolution=size, quality=chosen_quality, aspect_ratio=aspect_ratio)
     return {"payload": payload, "uploads": uploads, "reference_notes": notes,
             "dropped_references": dropped, "resolution": size, "quality": chosen_quality,
-            "aspect_ratio": payload["input"]["aspect_ratio"]}
+            "aspect_ratio": provider_aspect_ratio(aspect_ratio, size)}
 
 
 def intent_fields(prepared: dict[str, Any], *, estimated_credits: float | None = None) -> dict[str, Any]:
@@ -536,7 +570,7 @@ def intent_fields(prepared: dict[str, Any], *, estimated_credits: float | None =
         "hopsapi_key_fingerprint": image_key_fingerprint(),
         # which HopsAPI account billed this image (owner 2026-12-04): "secondary" = HOPSAPI_IMAGE_API_KEY
         "image_key": image_key_label(),
-        "provider_task": payload["task"], "provider_model": MODEL,
+        "provider_task": payload["task"], "provider_model": payload["model"],
         "provider_resolution": prepared["resolution"], "provider_quality": prepared["quality"],
         "provider_resolution_tier": payload["input"].get("resolution"),
         "provider_aspect_ratio": payload["input"].get("aspect_ratio"),
@@ -578,8 +612,8 @@ def create_image_task(payload: dict[str, Any]) -> dict[str, Any]:
     if not _paid_context_active():
         raise SystemExit("paid HopsAPI image transport blocked before network: invoke a durable image "
                          "submitter; a direct POST cannot bypass the transaction and prompt gates")
-    if payload.get("model") != MODEL or payload.get("task") not in (TXT2IMG, IMG2IMG):
-        raise SystemExit("paid HopsAPI image submission blocked: only Txt2Img / Img2Img gpt-image-2 is authorised")
+    if payload.get("model") != serving_model() or payload.get("task") not in (TXT2IMG, IMG2IMG):
+        raise SystemExit("paid HopsAPI image submission blocked: only Txt2Img / Img2Img with the serving model is authorised")
     if payload["task"] == IMG2IMG and not (payload.get("input") or {}).get("images"):
         raise SystemExit("paid HopsAPI image submission blocked: Img2Img without references")
     with hops.image_key_scope():
@@ -1121,7 +1155,7 @@ def recent_provider_outage(store_root: Path, *, now: float | None = None,
             continue
         if same_key and row.get("hopsapi_key_fingerprint") != same_key:
             continue  # another key's 424s say nothing about the image key's channel
-        if row.get("provider_model") != MODEL:
+        if row.get("provider_model") != serving_model() or row.get("image_model_trial"):
             continue
         if row.get("reference_isolation_probe"):
             # tools/isolate_rejected_reference.py single-reference probes are a diagnosis of ONE task's
@@ -1192,9 +1226,65 @@ def _store_rows(store_root: Path):
         except (OSError, ValueError):
             continue
         if (isinstance(row, dict) and str(row.get("provider") or "").lower() == PROVIDER_HOPSAPI
-                and row.get("provider_model") == MODEL
+                and row.get("provider_model") == serving_model() and not row.get("image_model_trial")
                 and (not same_key or row.get("hopsapi_key_fingerprint") == same_key)):
             yield path, row
+
+
+def fallback_model(config_path: str | Path | None = None, environ: dict[str, str] | None = None) -> str:
+    """The series' checked fallback model (env NALU_IMAGE_FALLBACK_MODEL > generation.image_fallback_model); '' = off,
+    also for a name that is not in :data:`FALLBACK_MODELS` (a typo must not stop a line)."""
+    env = os.environ if environ is None else environ
+    for raw in (env.get("NALU_IMAGE_FALLBACK_MODEL"), hops._generation_config(config_path, env).get("image_fallback_model")):
+        value = str(raw or "").strip().lower()
+        if value:
+            return value if value in FALLBACK_MODELS else ""
+    return ""
+
+
+def fallback_after_minutes(config_path: str | Path | None = None, environ: dict[str, str] | None = None) -> int:
+    env = os.environ if environ is None else environ
+    try:
+        return max(0, int(hops._generation_config(config_path, env).get("image_fallback_after_minutes", FALLBACK_AFTER_MINUTES)))
+    except (TypeError, ValueError):
+        return FALLBACK_AFTER_MINUTES
+
+
+#: a create the provider turned down because the model or its own server is not there (never a content refusal)
+_MODEL_REFUSED = re.compile(r"model not available|no available|HTTP 5\d\d", re.I)
+
+
+def model_refused(text: Any) -> bool:
+    return bool(_MODEL_REFUSED.search(str(text or "")))
+
+
+def refusing_minutes(store_root: Path, *, now: float | None = None) -> float:
+    """How long the MAIN model has been refusing without one success (424s and "Model not available"), from the store;
+    0 when fewer than three refusals of two tasks say so or the newest is more than two hours old.  Free."""
+    import time as _time  # noqa: PLC0415
+    now = _time.time() if now is None else now
+    refused: list[tuple[float, str]] = []
+    worked = 0.0
+    for path in Path(store_root).glob("*/*.json"):
+        try:
+            row = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(row, dict) or row.get("provider_model") != MODEL or row.get("image_model_trial") \
+                or row.get("reference_isolation_probe"):
+            continue
+        at = _parse_utc(row.get("intent_recorded_at"))
+        if at is None:
+            continue
+        if str(row.get("provider_remote_status") or "").lower() == "completed":
+            worked = max(worked, at)
+        elif is_provider_error_failure(row) or (row.get("state") == "NOT_CHARGED_RETRYABLE" and model_refused(row.get("error"))):
+            refused.append((at, task_identity(path, row)))
+    refused = [r for r in refused if r[0] > worked]
+    if len(refused) < OUTAGE_MIN_FAILURES or len({r[1] for r in refused}) < OUTAGE_MIN_DISTINCT_TASKS \
+            or now - max(r[0] for r in refused) > 7200:
+        return 0.0
+    return (now - min(r[0] for r in refused)) / 60
 
 
 def recent_successful_task(store_root: Path, *, now: float | None = None,

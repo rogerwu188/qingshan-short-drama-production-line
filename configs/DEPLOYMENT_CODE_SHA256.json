@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2917,
+  "file_count": 2919,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -533,7 +533,7 @@
     },
     {
       "path": "lines/nalu/docs/PIPELINE_RUNBOOK.md",
-      "sha256": "60e4c60f6ecda64201ddd6f2a39ae0d7943337d37fcd15aefdacbc312be88762"
+      "sha256": "a86e79e5ddbba575f01c1b7b3ebd816311227ae870e4e9bfc989d82b4de5b13e"
     },
     {
       "path": "lines/nalu/docs/PORT_PARITY_REPORT.md",
@@ -5789,7 +5789,7 @@
     },
     {
       "path": "tools/hopsapi_image_client.py",
-      "sha256": "0ca5586074b0c75a3663bae3820a1f853372d753916f789f4e4e65283929057a"
+      "sha256": "bd7920530b9ccbb15b7d934daed1b944dc07bc3a1578146a1f97b948726e2231"
     },
     {
       "path": "tools/hopsapi_usage.py",
@@ -5822,6 +5822,10 @@
     {
       "path": "tools/image_model_policy.py",
       "sha256": "7534bf3b45c5caf6e2a1f94a0ab0eb92fcb0a7a08aa3d8b4fd39f5c77200b445"
+    },
+    {
+      "path": "tools/image_model_trial.py",
+      "sha256": "b7d5ecf66c04d6fe44c0de45e28456628bb8cff1e7ea1ef509e8db92539b3bce"
     },
     {
       "path": "tools/independent_dual_vad_dialogue_adjudication.py",
@@ -7377,7 +7381,7 @@
     },
     {
       "path": "tools/submit_giggle_image_manifest.py",
-      "sha256": "324ffac972f8b407fd5cf9bfeb325ba497efe055e86629a5769f22a736fd49c7"
+      "sha256": "51988f1929adb824a5258189c209680195c739194e96f6b627e5a82736e1b0ac"
     },
     {
       "path": "tools/submit_giggle_task_manifest.py",
@@ -9138,6 +9142,10 @@
     {
       "path": "tools/tests/test_identity_refresh.py",
       "sha256": "8c26c22e21793bb575f7772506c1e51a9d6ba2a564eb200c13a0134efd10c772"
+    },
+    {
+      "path": "tools/tests/test_image_fallback_model.py",
+      "sha256": "e5cadd4a16a6fbe6a6eb105fe23a0e5950e4066e5ee8c021fc16a70929ca9912"
     },
     {
       "path": "tools/tests/test_image_harvest_unreachable_after_key_change.py",
