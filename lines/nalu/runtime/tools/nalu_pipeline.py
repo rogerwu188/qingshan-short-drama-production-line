@@ -6381,6 +6381,16 @@ def request_review(ctx: Ctx, res: StageResult, kind: str, *, sub_stage: str,
         ctx.say(f"   {sub_stage}: no review required — the {kind} request has 0 items "
                 "(every subject reused from the prior library)")
         return detail
+    if not request_path and step.get("exit_code") not in (0, None):
+        # the request builder itself crashed (device 0430 E01, 2026-12-16): say so.  There is no request a reviewer
+        # could answer, so "review required" sent the producer looking for a file that was never written.
+        detail["status"] = "REVIEW_REQUEST_FAILED"
+        detail["error"] = (str(step.get("stderr_tail") or "").strip().splitlines() or [""])[-1][:300]
+        detail["how_to_answer"] = []
+        res.status = BLOCKED
+        res.blockers.append(f"{sub_stage}:REVIEW_REQUEST_FAILED:{kind}:{detail['error']}")
+        ctx.say(f"   !! {sub_stage}: the {kind} review request could not be built: {detail['error']}")
+        return detail
     detail["status"] = REVIEW_REQUIRED
     detail["how_to_answer"] = [
         f"{VENV} {VLM_PROTOCOL} example-answers --request {request_path}",

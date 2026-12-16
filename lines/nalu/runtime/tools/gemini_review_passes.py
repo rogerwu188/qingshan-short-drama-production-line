@@ -83,6 +83,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+import contract_shapes as _shapes
+
 SCHEMA_PASSES = "nalu.gemini_video_review.multipass.v1"
 MODE_ENV = "NALU_GEMINI_REVIEW_MODE"
 #: 80 since 2026-11-23 (owner: "many problems cannot be seen at 2 frames a second"): A at 3 fps + the tail pass E
@@ -620,7 +622,7 @@ def plan_units(contract: dict[str, Any] | None, grouping: dict[str, Any] | None,
 
     unit_id, unit, start, end, planned_seconds, scene, location, cast (角色X), action, props, dialogue (角色X：line),
     silent (no planned line), beat; ``_lines`` (the raw spoken lines, never sent) feeds the stray-voice check."""
-    contract, grouping = contract or {}, grouping or {}
+    contract, grouping = _shapes.normalise(contract), grouping or {}
     shots = {str(s.get("shot_id")): s for s in contract.get("shots") or [] if isinstance(s, dict)}
     if not shots:
         return []

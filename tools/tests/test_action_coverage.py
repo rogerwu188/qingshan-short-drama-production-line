@@ -313,6 +313,24 @@ class KeyframeRoom(unittest.TestCase):
             with mock.patch.object(bkm._np, "RUNTIME_ROOT", str(folder / "runtime")):
                 self.assertIsNone(bkm.room_reference_binding(self.inputs(folder), shot, "LOC-CLUB-CONFERENCE"))
 
+    def test_a_rebuild_keeps_the_room_picture_an_existing_keyframe_was_made_with(self):
+        # ROAN order E01 (0430, 2026-12-16): S5 rebuilt the manifest before Q1 was admitted and every prompt lost it
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "keyframes").mkdir()
+            (folder / "keyframes" / "E02-S01-10-keyframe-v1.png").write_bytes(b"made")
+            still = folder / "still.png"
+            still.write_bytes(b"room")
+            row = {"role": "scene", "entity_id": "LOC-CLUB-CONFERENCE", "kind": bkm.ROOM_STILL_KIND,
+                   "path": str(still), "sha256": hashlib.sha256(b"room").hexdigest()}
+            (folder / "E02_KEYFRAME_IMAGE_MANIFEST_V1.json").write_text(json.dumps({"tasks": [
+                {"shot_id": "E02-S01-10", "reference_bindings": [{"role": "character"}, row]}]}))
+            shot = next(s for s in editorial()["shots"] if s["shot_id"] == "E02-S01-10")
+            with mock.patch.object(bkm._np, "RUNTIME_ROOT", str(folder / "runtime")):
+                self.assertEqual(bkm.room_reference_binding(self.inputs(folder), shot, "LOC-CLUB-CONFERENCE"), row)
+                still.write_bytes(b"another room")
+                self.assertIsNone(bkm.room_reference_binding(self.inputs(folder), shot, "LOC-CLUB-CONFERENCE"))
+
     def test_topology_diagram_is_recognised(self):
         self.assertTrue(bkm._topology_artifact("space_map_assets/places/GSM-NALU-CLUB-CONFERENCE_V1.png"))
         self.assertFalse(bkm._topology_artifact("keyframes/E02-S01-01-keyframe-v1.png"))
