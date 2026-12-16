@@ -169,6 +169,11 @@ class S5Test(unittest.TestCase):
             record = json.loads((reports / "E05_KEYFRAME_REDO_PROMPTS.json").read_text(encoding="utf-8"))
             self.assertTrue(any(ln.startswith("+") for ln in record["rows"]["S01"][0]["diff"]))
             self.assertEqual(record["rows"]["S02"][0]["status"], rev.NO_CHANGE)
+            # REDO_STILL_OWED (0430 E01): the submit was refused, so the next run already reads the revised prompt as
+            # "old"; the rejected image is still the one made before it and the redo is still due
+            again = np_.s5_keyframe_redo_record(ctx, np_.s5_keyframe_redo_revisions(ctx, q1), tasks)
+            self.assertEqual(again["rows"]["S01"]["status"], rev.NO_CHANGE)
+            self.assertEqual(again["no_change"], ["K2"])
 
 
 class S3Test(unittest.TestCase):

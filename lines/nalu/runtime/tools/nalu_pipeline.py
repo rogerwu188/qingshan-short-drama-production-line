@@ -6757,6 +6757,37 @@ def s5_keyframe_redo_revisions(ctx: Any, q1_index: Path) -> dict[str, Any]:
     return out
 
 
+def s5_redo_revision_tasks(ctx: Any, batch_manifest: Path, tasks: list[dict[str, Any]]) -> list[str]:
+    """KEYFRAME_REDO_ENGINE_RECEIPTS (ROAN order E01, device 0430, 2026-12-16): the task keys whose keyframe prompt is
+    the batch-reviewed prompt revised by EXACTLY the engine's own Q1 corrections (redo_prompt_revision.revise re-applied
+    to the reviewed bytes gives the final prompt byte for byte).  Q1 rejected 15 of 17 stills; each redo task exempts
+    only its own shot in the whole-batch gate, so every one was refused over the other fourteen
+    (MISSING_OR_STALE_ARTIFACT) until a whole prepare + re-review round.  The S6 redo has had the same engine receipt
+    since 2026-12-06 (s6_q2_redo_finalization_receipts).  Any other change still goes to the reviewer.  Never raises."""
+    import redo_prompt_revision as _rev  # noqa: PLC0415 - engine tools/
+    from episode_prompt_batch_gate import planned_snapshot_path  # noqa: PLC0415 - engine tools/
+    out: list[str] = []
+    try:
+        shots = (read_json(ctx.p.preprod / "keyframe_redo_revisions.json", {}) or {}).get("shots") or {}
+        planned = {str((row.get("keyframe_prompt") or {}).get("shot_id") or ""): (row.get("keyframe_prompt") or {})
+                   for row in (read_json(batch_manifest, {}) or {}).get("rows") or []}
+        for task in tasks:
+            shot = str(task.get("shot_id") or "")
+            corrections = (shots.get(shot) or {}).get("corrections") or []
+            reviewed = str((planned.get(shot) or {}).get("sha256") or "")
+            if not corrections or not reviewed or not task.get("task_key") or task.get("prompt_sha256") == reviewed:
+                continue
+            snapshot = planned_snapshot_path(batch_manifest, reviewed)
+            if not snapshot.is_file() or sha256_file(snapshot) != reviewed:
+                continue
+            revised = _rev.revise(snapshot.read_text(encoding="utf-8"), corrections, head=_rev.HEAD_ZH)["text"]
+            if sha256_text(revised) == task.get("prompt_sha256"):
+                out.append(str(task["task_key"]))
+    except Exception as exc:  # noqa: BLE001 - without the receipt the reviewer route stays
+        ctx.say(f"   S5 keyframe redo receipts: {type(exc).__name__}: {str(exc)[:160]}")
+    return out
+
+
 def s5_keyframe_redo_record(ctx: Any, plan: dict[str, Any], tasks: list[dict[str, Any]]) -> dict[str, Any]:
     """After the build: the redo record of every rejected keyframe (old -> new prompt diff, which finding each
     change addresses) in ``reports/<EP>_KEYFRAME_REDO_PROMPTS.json``; ``no_change`` = task keys whose prompt is
@@ -6779,11 +6810,18 @@ def s5_keyframe_redo_record(ctx: Any, plan: dict[str, Any], tasks: list[dict[str
                    "diff": [ln for ln in difflib.unified_diff(old_text.splitlines(), new_text.splitlines(),
                                                              lineterm="", n=0)
                             if ln.startswith(("+", "-")) and not ln.startswith(("+++", "---"))][:120]}
+            # REDO_STILL_OWED (device 0430 E01, 2026-12-16): the revision was written into the manifest by an earlier run
+            # whose submit was refused, so "old" is already the revised prompt; the rejected image on disk was made
+            # from the text before it.  Without this all 15 refused redos read as "no change" and were never made.
+            owed = any(r.get("status") == _rev.CHANGED and r.get("rejected_image_sha256") == info.get("image_sha256")
+                       and r.get("new_prompt_sha256") == res["new_sha256"]
+                       for r in ((read_json(record, {}) or {}).get("rows") or {}).get(shot) or [] if isinstance(r, dict))
             row = _rev.record_row(res, shot_id=shot, task_key=task.get("task_key"),
-                                  rejected_image_sha256=info.get("image_sha256"), run_id=ctx.run_id)
+                                  rejected_image_sha256=info.get("image_sha256"), run_id=ctx.run_id,
+                                  **({"redo_still_owed": True} if owed and res["status"] == _rev.NO_CHANGE else {}))
             _rev.write_record(record, shot, row)
             out["rows"][shot] = {"status": res["status"], "changes": len(res["changes"])}
-            if res["status"] == _rev.NO_CHANGE and info.get("image_on_disk") and task.get("task_key"):
+            if res["status"] == _rev.NO_CHANGE and not owed and info.get("image_on_disk") and task.get("task_key"):
                 out["no_change"].append(str(task["task_key"]))
         out["record"] = str(record)
     except Exception as exc:  # noqa: BLE001
@@ -7047,6 +7085,19 @@ def stage_s5(ctx: Ctx) -> StageResult:
     _kf_receipt_dir = p.preprod / "keyframe_prompt_batch_finalization"
     stamp_out: dict[str, Any] = {}
     if _batch_manifest.is_file() and _batch_report.is_file():
+        redo_keys = s5_redo_revision_tasks(ctx, _batch_manifest, tasks)
+        if redo_keys and not ctx.dry:
+            receipt_argv = [VENV, ENGINE / "tools/attach_keyframe_prompt_batch_finalization.py", "--engine-root", ENGINE,
+                            "--manifest", p.keyframe_manifest, "--execution-id",
+                            str((read_json(_batch_manifest, {}) or {}).get("execution_id")
+                                or f"{ctx.episode}-PROMPT-BATCH-V1"),
+                            "--reviewer", "nalu_pipeline:S5_REDO_REVISION", "--review-note",
+                            "the final prompt is the reviewed prompt plus exactly the engine's Q1 corrections",
+                            "--receipt-dir", _kf_receipt_dir,
+                            "--report", p.preprod_reports / f"{ctx.episode}_KEYFRAME_REDO_RECEIPTS.json"]
+            for key in redo_keys:
+                receipt_argv += ["--task-key", key]
+            res.steps.append(ctx.run(receipt_argv, name="s5_keyframe_redo_engine_receipts"))
         # also re-attaches reviewed keyframe finalization receipts (<preprod>/keyframe_prompt_batch_finalization):
         # the manifest was just rebuilt, so a receipt attached to an earlier copy is gone (device 1101 E27 S6)
         stamp_step = ctx.run([VENV, RT_TOOLS / "stamp_reviewed_keyframe_requests.py",
