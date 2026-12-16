@@ -48,8 +48,9 @@ class VoiceDirectionTest(unittest.TestCase):
             self.assertEqual(stamped.lower().rstrip("."), ("delivery: " + text).lower(), emotion)
 
     def test_writer_and_translator_are_told(self):
-        self.assertIn("声=", osw.OPUS_ADDENDUM)
-        self.assertIn("每句台词都要有声音走向", osw.OPUS_ADDENDUM)
+        brief = osw.system_prompt(ROOT)
+        self.assertIn("`声` 声音怎么走。这五项每句都写", brief)
+        self.assertIn("同一个人每句不一样", brief)
         fmt = (ROOT / "docs" / "knowledge" / "SCREENPLAY_FORMAT_V1.md").read_text(encoding="utf-8")
         self.assertIn("声=", fmt)
 

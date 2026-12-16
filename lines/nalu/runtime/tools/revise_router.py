@@ -214,9 +214,13 @@ _RULE_SECTIONS = ("Reactions.", "Who is in frame.", "Props.", "Prop hand-overs",
 
 
 def rules_excerpt(system: str) -> str:
-    """Screenplay grammar + the compilation rules GPT's fixes touch + the anti-template table, from the writer's
-    request system prompt.  A system prompt without those headings: its first 24k characters."""
+    """What a format fix needs from the writer's request system prompt: the brief's sections on performance, staging and
+    file format (SCREENWRITER_BRIEF_V1).  A request written before the brief: the grammar, the compilation rules GPT's
+    fixes touch and the anti-template table.  Neither: the first 24k characters."""
     t = system or ""
+    i, j = t.find("\n## 三、"), t.find("\n## 七、")
+    if 0 <= i < j:
+        return t[i:j].strip()
     try:
         g0 = t.index("## Screenplay grammar")
         g1 = t.index("## Compilation", g0)

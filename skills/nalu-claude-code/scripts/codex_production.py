@@ -1218,7 +1218,7 @@ def writer_section(episode: str) -> str:
 3. 退出码 0：四个文件已写好。**不要重写、不要润色剧情和台词**；按 `{episode}_CAST_PROPS.yaml` 的 cast/locations 写生产简报
    `briefs/{episode}_PRODUCTION_BRIEF.json`（characters/locations 与它一致），跑 §2.0 第 4 步，再跑 `screenplay_compile.py {episode}`、答完英文请求、跑 S1。
    编译报错（退出码 2）只做最小的机械修复（ID 拼写、标记格式、缺的道具声明），不改戏。
-4. 退出码 10（FALLBACK：接口失败、预算、输出残缺，或 writer_model=codex）：按 §2.0/§2 自己写四个文件，照常生产；在 NALU_STATUS 的 note 里写 `writer fallback codex`。
+4. 退出码 10（FALLBACK：接口失败、预算、输出残缺，或 writer_model=codex）：先读 `docs/knowledge/screenwriter_brief/BRIEF.md`（写法和格式以它为准），自己写四个文件，编译和英文照 §2，照常生产；在 NALU_STATUS 的 note 里写 `writer fallback codex`。
 5. S1 退回改稿（SCRIPT_INTEGRITY_REVISE / SCRIPT_PACING_REVISE）时每一轮都先跑 `opus_screenplay_writer.py revise --episode {episode}`（每集最多 3 轮，Opus 改，你不改戏）；退出码 10 再自己改。
 """
 

@@ -171,7 +171,7 @@ def test_roan_job_record_forces_planner_off_and_script_faithful(env, monkeypatch
     except RuntimeError:
         pass
     system = post.bodies[0]["system"][0]["text"]
-    assert "客户提供的剧本" in system and "也可以补写原著没有的对峙、打脸" not in system
+    assert "客户提供的剧本" in system and "也可以发明原著没有的对峙、打脸" not in system
     assert "本集改编大纲" not in post.bodies[0]["messages"][0]["content"][0]["text"]
 
 
@@ -240,7 +240,7 @@ def test_writer_gets_the_plan_entry_and_its_chapters(env):
     assert w.default_chapters(rt, "", "E02") == [4, 5]
     user, info = w.user_prompt(ROOT, rt, "E02", [4, 5])
     assert "本集改编大纲" in user and "阿拾第2次以小博大" in user and "谁放的火" in user
-    assert "按下面的「本集改编大纲」取材" in user and "从第 4 章开始改编" not in user
+    assert "## 本集改编大纲（核心冲突、反转、结尾钩子必须打到）" in user and "从第 4 章开始改编" not in user
     assert info["adaptation_plan"] is True
     # no plan entry -> the old next_chapter path
     assert w.default_chapters(rt, "", "E40") in ([1, 2], [2, 3])

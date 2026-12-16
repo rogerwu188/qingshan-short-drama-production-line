@@ -103,8 +103,7 @@ def _write(env, post):
 # ------------------------------------------------------------------------------------------------ prompt assembly
 def test_system_prompt_carries_the_engine_guidance_and_the_opus_rules():
     s = w.system_prompt(ROOT)
-    for marker in ("## 2.0", "BILI_V1", "Adapt for viewers", "# Screenplay format (SCREENPLAY_V1)",
-                   "## 0.", "### 5.2", "--- E25_SCREENPLAY.md ---", "动作单独成行", "密度按 90 秒成片写", "快节奏", "scheming"):
+    for marker in ("# 编剧说明", "一集好戏", "四个文件怎么写", "样例", "动作单独成行", "成片 90 秒", "快节奏", "scheming"):
         assert marker in s, marker
     assert "@站位" in s and "@接" in s and "@过场" in s
     assert w.system_prompt(ROOT) == s  # deterministic: the cached prefix of the revision is byte-identical
@@ -354,7 +353,7 @@ def test_revision_reuses_the_cached_prefix_splices_scenes_and_runs_once(env):
     assert out["status"] == "OK"
     body = post.bodies[0]
     req = json.loads((env["runtime"] / "claude_code" / EP / "opus_writer" / "request.json").read_text())
-    assert body["system"][0]["text"] == req["system"]
+    assert "".join(b["text"] for b in body["system"]) == req["system"]
     assert body["messages"][0]["content"][0]["text"] == req["user"]      # identical prefix -> cache read
     assert body["messages"][1]["role"] == "assistant" and body["messages"][2]["role"] == "user"
     assert "SCRIPT_TOO_LONG" in body["messages"][2]["content"] and "add a reversal" in body["messages"][2]["content"]
@@ -469,11 +468,11 @@ def test_density_targets_and_feedback_numbers():
     text = "\n".join(lines)
     assert "成片 110 秒" in text and "≤125 秒" in text and "≤28 镜" in text
     assert "镜数 33 超 5 镜" in text and "名义时长 137.5 秒超 12.5 秒" in text
-    assert "≤28 镜" in w.addendum(target=110) and "≤125 秒" in w.addendum(target=110)
-    assert "快节奏" not in w.addendum(target=110)
-    fast = w.addendum(target=90)
+    assert "≤28 镜" in w.density_paragraph(110) and "≤125 秒" in w.density_paragraph(110)
+    assert "快节奏" not in w.density_paragraph(110)
+    fast = w.density_paragraph(90)
     assert "≤23 镜" in fast and "≤102.3 秒" in fast and "台词 ≤20 句" in fast and "3–4 场" in fast
-    assert "第 5–8 秒" in fast and "结尾钩子" in fast and "{density}" not in fast
+    assert "第 5–8 秒" in fast and "17–19 句" in fast
 
 
 def test_revision_without_an_opus_draft_is_codex_s(env):
@@ -626,8 +625,8 @@ def test_a_short_dispatch_sizes_the_writer_before_the_episode_brief_exists(env):
     (runtime / "briefs" / f"{EP}_DISPATCH.md").write_text("派单：E25 剑战特辑。\n- target_seconds: 45\n", encoding="utf-8")
     assert w.episode_target_seconds(runtime, EP) == 45.0
     user, _ = w.user_prompt(ROOT, runtime, EP, [226, 227])
-    assert "target_seconds: 45（成片约 45 秒，不超过 50 秒）" in user
-    assert "1 分 50 秒" not in user and "合计 ≤11 镜" in user
+    assert "target_seconds: 45（成片约 45 秒）" in user and "1 分 50 秒" not in user
+    assert "总镜数 ≤11 镜" in w.density_paragraph(w.episode_target_seconds(runtime, EP))
     assert w._brief_target(runtime, EP) == 45.0
     # the episode's own brief still wins; without either, the previous brief's next-episode target (EPISODE_90S_V1:
     # the old 110 s default becomes 90 s, an explicit other length stays); nothing at all -> 90
@@ -646,11 +645,9 @@ def test_a_short_dispatch_sizes_the_writer_before_the_episode_brief_exists(env):
 
 
 def test_the_dispatch_length_line_and_fight_beats_count_half():
-    assert w.length_clause(110) == ("- target_seconds: 110（成片约 1 分 50 秒，不超过 1 分 55 秒）；一集 4–5 场；"
-                                    "剧本名义时长 ≤125 秒、合计 ≤28 镜、台词 ≤24 句（硬上限；写手附加要求第 2 条的数字"
-                                    "就是按本集时长算的）。")
-    assert w.length_clause(90).startswith("- target_seconds: 90（成片约 1 分 30 秒，不超过 1 分 35 秒）；一集 3–4 场；"
-                                          "剧本名义时长 ≤102.3 秒、合计 ≤23 镜、台词 ≤20 句")
+    assert w.length_clause(110).startswith("- target_seconds: 110（成片约 1 分 50 秒）；一集 4–5 场；")
+    assert w.length_clause(90).startswith("- target_seconds: 90（成片约 1 分 30 秒）；一集 3–4 场；")
+    assert "本集的尺寸" in w.length_clause(90) and "## 本集的尺寸" in w.system_prompt(ROOT, target=90)
     rep = {"shots": 14, "seconds": 48, "runtime_estimate": {"target_seconds": 45}, "action_share": {"beats": 8}}
     lines = w.density_feedback(rep, 45)
     assert "现在：10 镜" in lines[-1] and "超" not in lines[-1]

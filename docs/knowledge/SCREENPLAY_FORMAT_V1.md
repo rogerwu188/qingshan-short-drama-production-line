@@ -1,5 +1,7 @@
 # Screenplay format (SCREENPLAY_V1)
 
+> Engineering reference. The screenwriter is NOT sent this file (since 2026-12-16): the writing and format rules it needs are in `docs/knowledge/screenwriter_brief/`. Error codes, compiler behaviour, incidents and experiments go here; when a rule changes what the writer must DO, change the brief too, in one plain sentence.
+
 Owner decision 2026-11-23, from the Bilibili benchmark (`~/Desktop/B站对标分析/剧本反推.md`, CHANGE_SPEC WP2). Under `craft_profile: BILI_V1` with `writer_format: SCREENPLAY_V1` (`docs/knowledge/CRAFT_PROFILE.md`), the writer writes a Chinese prose screenplay plus light YAML. S1 compiles them into the four legacy layers, so S2–S8 keep working unchanged.
 
 - Compiler: `lines/nalu/runtime/tools/screenplay_compile.py`

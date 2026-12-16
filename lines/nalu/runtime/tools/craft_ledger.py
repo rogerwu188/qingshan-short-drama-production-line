@@ -1262,18 +1262,24 @@ CODEX_NOTE_ZH = (
     "未回收的线：`craft_ledger.py open`。")
 
 
-def codex_note_zh(runtime_root: Path | None = None, episode: str | None = None, *, limit: int = 1400) -> str:
-    """The BILI_V1 start-prompt section (the caller checks the profile): the rules plus the series' open threads."""
-    text = f"{CODEX_NOTE_TITLE}\n{CODEX_NOTE_ZH}"
+def open_threads_zh(runtime_root: Path | None = None, episode: str | None = None) -> str:
+    """The series' unresolved setups / hooks in one line ('' when there are none).  Never raises."""
     try:
         ledger = load_series_ledger(runtime_root, series_id(None, runtime_root)) if runtime_root else {}
         threads = open_threads(ledger, episode) if ledger.get("episodes") else []
         if threads:
-            text += "\n本系列未回收的线（可在本集回收，pays_off 写 E<nn>:<id>）：" + "；".join(
+            return "本系列未回收的线（可在本集回收，pays_off 写 E<nn>:<id>）：" + "；".join(
                 f"{t['episode']}:{t['id']}（{t['kind']} {t['thread']}）" for t in threads[:8])
     except Exception:  # noqa: BLE001
         pass
-    return text[:limit]
+    return ""
+
+
+def codex_note_zh(runtime_root: Path | None = None, episode: str | None = None, *, limit: int = 1400) -> str:
+    """The BILI_V1 start-prompt section (the caller checks the profile): the rules plus the series' open threads."""
+    text = f"{CODEX_NOTE_TITLE}\n{CODEX_NOTE_ZH}"
+    threads = open_threads_zh(runtime_root, episode)
+    return (text + ("\n" + threads if threads else ""))[:limit]
 
 
 # --------------------------------------------------------------------------- CLI

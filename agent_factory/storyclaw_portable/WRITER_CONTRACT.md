@@ -281,6 +281,8 @@ an episode already past a paid stage that relies on the default is grandfathered
 
 ## BILI_V1: prose screenplay instead of the contract JSON (writer_format SCREENPLAY_V1, owner 2026-11-23)
 
+> Who writes these files reads `docs/knowledge/screenwriter_brief/BRIEF.md` (the same text the Opus writer is sent); this section is the engineering record behind it and is not sent.
+
 Only for a series with `craft_profile: BILI_V1` and `writer_format: SCREENPLAY_V1` (`docs/knowledge/CRAFT_PROFILE.md`).
 Every other series keeps the sections above unchanged.
 

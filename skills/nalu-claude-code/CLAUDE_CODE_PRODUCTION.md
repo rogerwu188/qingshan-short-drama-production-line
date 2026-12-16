@@ -193,6 +193,7 @@ OpenClaw 编排代理已经替你完成：引擎克隆与依赖安装、运行�
 ## 2. 四层剧本（免费）
 <!-- BILI_V1_SCREENPLAY_V1:BEGIN -->
 **本系列 `craft_profile: BILI_V1` + `writer_format: SCREENPLAY_V1`（线主 2026-11-23，B 站对标；CHANGE_SPEC WP2）：本节下面「写 build_<ep>_layers.py」整段不适用。**
+**由你自己写或改这四个文件时（writer_model=codex，或 Opus 写手退出码 10）**：先读 `docs/knowledge/screenwriter_brief/BRIEF.md`（和 Opus 写手收到的是同一份；英文 / 西语剧加读同目录 `LANG_EN.md`，日韩剧 `LANG_JA_KO.md`，横屏 `LANDSCAPE.md`，客户剧本 `CUSTOMER_SCRIPT.md`），写法和格式以它为准，`SCREENPLAY_FORMAT_V1.md` 只在查编译规则时用 `rg` 查；编译和英文孪生照本节。
 你不再写生成器脚本、不手填 40 个字段（轮转情绪、「gesture variation N」、五场同一张场景卡都出自生成器）。改为手写四个小文件
 （`workflow/claude_writer_agent/scripts/`，格式 `docs/knowledge/SCREENPLAY_FORMAT_V1.md`，样例 `tools/tests/fixtures/screenplay_e25/`）：
 - `SERIES_CARD.yaml`（每部一次，首集写，之后只追加）：一句话前提、爽点/笑点引擎（「把 X 当 Y 来演」），每个主角 want / fear / voice（用词、句子长短、节奏）/ `verbal_habit`（一个只属于他的说话习惯：短句命令、反问、口头禅、话说一半收住）/ `signature_business` / `signature_prop` / `voice_persona`（线主 2026-12-04：**声音本身**——音色、年龄感、质感、惯常态度，一行，如「低哑粗粝的中年妇人嗓，说话慢，越狠越慢，字字带冷笑」「细弱稚气的小女孩嗓，胆小，一开口就带哭腔、发颤」）+ 英文 `voice_persona_en`（不写名字、性别、年龄数字）。S4 选角按它挑音色，每个 H3 单元都用同样的话描述这个声音；已有系列缺这两个键就在下一集补上（只追加）。台词的 `声=` 要带出人物特点和情绪色彩：该哭带哭腔、该狠带冷笑或嘶声，狠角色不写成「平」「轻快不着力」。

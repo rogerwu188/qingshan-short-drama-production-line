@@ -188,8 +188,9 @@ class CompileTest(unittest.TestCase):
         self.assertEqual(block["characters"][0].get("voice_persona"), MATRON)
 
     def test_writer_and_planner_ask_for_it(self):
-        self.assertIn("voice_persona", osw.OPUS_ADDENDUM)
-        self.assertIn("哭腔", osw.OPUS_ADDENDUM)
+        brief = osw.system_prompt(Path(osw.__file__).resolve().parents[4])
+        self.assertIn("voice_persona_en", brief)
+        self.assertIn("哭腔", brief)
         self.assertIn("voice_notes", ap.PLANNER_SYSTEM)
         md = ap.entry_markdown({"episode": "E01", "voice_notes": [{"who": "春杏", "persona": GIRL,
                                                                    "moment": "一开口就带哭腔"}]})

@@ -137,8 +137,10 @@ class CompileTest(unittest.TestCase):
         self.assertIn("action_kept", tex)
 
     def test_writer_guidance(self):
-        for text in (osw.OPUS_ADDENDUM,
-                     (ROOT / "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md").read_text(encoding="utf-8"),
+        brief = osw.system_prompt(ROOT)
+        for word in ("`哭腔：`", "`发抖：`", "`气声：`", "含着食物", "嘟囔"):
+            self.assertIn(word, brief)
+        for text in ((ROOT / "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md").read_text(encoding="utf-8"),
                      (ROOT / "agent_factory/storyclaw_portable/WRITER_CONTRACT.md").read_text(encoding="utf-8"),
                      (ROOT / "docs/knowledge/SCREENPLAY_FORMAT_V1.md").read_text(encoding="utf-8")):
             for word in ("声=哭腔：", "嘟囔", "含着食物"):

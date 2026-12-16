@@ -1633,7 +1633,7 @@ Cluster-2 boxes run the line in `nalu.slice` (MemoryMax=2800M, MemorySwapMax=512
   scaled linearly: the writer's hard caps (`density_targets`: nominal ≤102.3 s, ≤23 shots, ≤20 lines, ≤3 silent
   shots, 3–4 scenes at 90 s), the S1 runtime-estimate band (0.90–1.10 ×, RUNTIME_BAND_V1), the over-long / too-short checks (1.3 × / 0.85 ×),
   the S7 floors and the planner's slicing (payoff beats inside 0..target, less source per episode).  At ≤100 s the
-  Opus addendum and the planner add the faster pace: 3–4 tight scenes, the first conflict within 5–8 s, a turn every
+  screenwriter brief (`density_paragraph`) and the planner add the faster pace: 3–4 tight scenes, the first conflict within 5–8 s, a turn every
   15–20 s, no transitional or expository dialogue, the end hook kept (effect over fidelity).
 * Which target an episode gets: the engine computes it when it opens the next episode (`codex_production
   .next_episode_target`) and the dispatch template tells Codex the number: a ROAN order keeps its per-episode length;
@@ -1646,7 +1646,7 @@ Cluster-2 boxes run the line in `nalu.slice` (MemoryMax=2800M, MemorySwapMax=512
   estimate (with S1's unit model).  What fails goes back as ONE targeted fix (`state["precheck"]`,
   `precheck_feedback.txt`) in the same cached session; the write stays RUNNING meanwhile, so Codex never compiles a
   draft that is about to change.  It is never an S1 round and never a Codex fallback: a failed fix keeps the draft and
-  S1 checks it as before.  The first-write prompt also lists the hard constraints (addendum item 2c).
+  S1 checks it as before.  The first-write prompt also lists the hard constraints (now in docs/knowledge/screenwriter_brief/BRIEF.md, SCREENWRITER_BRIEF_V1).
   `NALU_WRITER_PRECHECK=off` switches it off.
 
 ### Quality-redo corrections always reach the prompt (REDO_REVISION_FITS_V1, WARDROBE_BIBLE_IN_PROMPT_V1; 焚骨宴 E10, 2026-12-12)

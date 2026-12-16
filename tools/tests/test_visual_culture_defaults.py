@@ -116,9 +116,9 @@ class SourceBindingTests(unittest.TestCase):
 
 
 class WriterPromptTests(unittest.TestCase):
-    def test_addendum_names_the_full_block(self):
+    def test_the_brief_names_the_full_block(self):
         import opus_screenplay_writer as ow
-        text = ow.addendum()
+        text = ow.system_prompt(ROOT)
         for key in ("palette_system", "lighting_language", "forbidden_influences", "armor_tradition", "era_lock"):
             self.assertIn(key, text)
 

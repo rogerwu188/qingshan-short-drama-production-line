@@ -7,7 +7,10 @@ the episode and runs everything else (dispatch, production brief, compile, Engli
 on-screen effect matters most: there is deliberately NO faithfulness-to-the-novel check here; inventions are fine as
 long as they keep the series' own canon (series card, registered cast, the previous episode's ending).  With a series
 adaptation plan (adaptation_planner.py, owner 2026-12-03) the episode's plan entry leads the material and its chapters
-are the ones supplied; a ROAN customer script (series/ROAN_JOB.json) gets the script-faithful addendum instead.
+are the ones supplied; a ROAN customer script (series/ROAN_JOB.json) gets the script-faithful paragraph instead.
+
+What the writer is told is docs/knowledge/screenwriter_brief/ (SCREENWRITER_BRIEF_V1, owner 2026-12-16): a short brief
+for a screenwriter, never the engine's documents.  It replaced ~120k characters of them per write.
 
 One write and up to three revisions per episode (owner 2026-12-02: every S1 writer revise round stays in the Opus
 voice; Codex only on an error or the cap), all on one cached request prefix (system + user identical,
@@ -167,39 +170,50 @@ def episode_target_seconds(runtime: Path, ep: str) -> float:
     return _el.default_target(runtime)
 
 
+def episode_language(runtime: Path, ep: str) -> str:
+    """The episode's dialogue language as user_prompt() states it: its brief, else the previous one's, else zh."""
+    briefs, prev = Path(runtime) / "briefs", prev_episode(ep)
+    brief = _read_json(briefs / f"{ep}_PRODUCTION_BRIEF.json") or (_read_json(briefs / f"{prev}_PRODUCTION_BRIEF.json")
+                                                                    if prev else {})
+    return str(brief.get("dialogue_language") or "zh")
+
+
 def _clock(seconds: float) -> str:
     return f"{int(seconds) // 60} 分 {int(seconds) % 60} 秒" if seconds >= 60 else f"{seconds:g} 秒"
 
 
 def length_clause(target: Any) -> str:
-    """The dispatch's length line: cut length, scene count and the hard size, all derived from the episode target."""
+    """The dispatch's length line; the episode's size itself is the last section of the brief (density_paragraph)."""
     dens = density_targets(target)
     t = dens["target_seconds"]
-    return (f"- target_seconds: {t:g}（成片约 {_clock(t)}，不超过 {_clock(t + 5)}）；一集 {dens['scenes_min']}–"
-            f"{dens['scenes_max']} 场；剧本名义时长 ≤{dens['nominal_seconds_max']:g} 秒、合计 ≤{dens['shots_max']} 镜、"
-            f"台词 ≤{dens['dialogue_lines_max']} 句（硬上限；写手附加要求第 2 条的数字就是按本集时长算的）。")
+    return (f"- target_seconds: {t:g}（成片约 {_clock(t)}）；一集 {dens['scenes_min']}–{dens['scenes_max']} 场；"
+            "句数和镜数上限见说明的「本集的尺寸」。")
 
 
-def density_paragraph(target: Any) -> str:
-    """Item 2 of the writer addendum (the episode's size and pace), every number derived from the target."""
+#: how long a line runs, per dialogue language: (the rule of thumb, the typical line of a full-length cut)
+LINE_PROFILE = {"en": ("约每秒 3 个词", "9–12 个词"), "es": ("约每秒 3 个词", "9–12 个词"),
+                "ja": ("约每秒 6 个字", "18–22 字"), "ko": ("约每秒 5 个音节", "14–18 个音节")}
+LINE_PROFILE_ZH = ("每 4 个字约 1 秒", "13–15 个字")
+
+
+def density_paragraph(target: Any, language: str = "zh") -> str:
+    """The last section of the brief: this episode's size, every number derived from its target (EPISODE_90S_V1)."""
     d = density_targets(target)
     t = d["target_seconds"]
-    out = (f"2. **密度按 {t:g} 秒成片写**：1 个主事件（≤1 个次事件），{d['scenes_min']}–{d['scenes_max']} 场、"
-           f"约 {d['shots_typical']}–{d['shots_max']} 镜；少几个节拍、把每场挖深（同一冲突层层加码、\n"
-           "   一个看得见的转折），不要把原著的每个情节点都塞进来；台词短（一句 ≤2 个短句，多数 ≤15 字）。"
-           f"硬上限：全集台词 ≤{d['dialogue_lines_max']} 句、\n"
-           f"   `（无声）` 镜 ≤{d['silent_shots_max']} 个、合计 **≤{d['shots_max']} 镜**（镜数 = 台词句数 + `（无声）` 镜数），"
-           f"名义时长 **≤{d['nominal_seconds_max']:g} 秒**（导演还会给部分台词镜加 1.5 秒反应，宁短勿长）。\n"
-           "   交稿前自己数一遍镜数和台词句数，超了就删节拍、并句，不要靠压缩每句时长（2026-12-02 实测：36 镜 / 155 秒、"
-           "33 镜 / 137.5 秒都太长，被退回改稿）。")
+    rate, line = LINE_PROFILE.get(str(language or "").strip().lower()[:2], LINE_PROFILE_ZH)
+    lines_hi = max(1, d["dialogue_lines_max"] - 1)  # room for the shots an action line or a close-up takes for itself
+    lines_lo = max(1, min(lines_hi, int(round(d["dialogue_lines_max"] * 0.85))))
+    out = ["## 本集的尺寸", "",
+           f"- 成片 {t:g} 秒（{t * 0.9:g}–{t * 1.1:g} 秒之间都行），{d['scenes_min']}–{d['scenes_max']} 场。",
+           f"- 上限：台词 ≤{d['dialogue_lines_max']} 句；`（无声）` 镜 ≤{d['silent_shots_max']} 个；总镜数 ≤{d['shots_max']} 镜"
+           f"；每镜至少按 4 秒算，合计 ≤{d['nominal_seconds_max']:g} 秒。",
+           "- 镜数这样数：每句台词一镜，每个无声镜一镜，`@关键` 补的特写一镜；场尾单独的动作行、动到说话两人以外的人的动作行，也各占一镜。",
+           "- 打斗拍不占无声镜的名额，两拍算一镜。",
+           f"- 台词{rate}，无声镜约 3 秒。要写满 {t:g} 秒，大约是 {lines_lo}–{lines_hi} 句、平均 {line}，长短错开，再加两三个无声镜。"]
     if d["fast_pacing"]:
-        out += ("\n   **快节奏**（线主 2026-12-11：「每一集时长调整为1分半，可以让opus写手适当加快剧情节奏」；效果高于忠实原著）：\n"
-                f"   - 场少而紧：{d['scenes_min']}–{d['scenes_max']} 场，能在一个地点演完的冲突不换场；\n"
-                "   - 第一个冲突在第 5–8 秒内落下（第一句就是对抗、威胁或揭示，标 `#攻击` / `#揭示`），不做铺垫；\n"
-                "   - 节拍更密：约每 15–20 秒一次升级、反转或揭示；\n"
-                "   - 删掉过场和交代型台词（问路、寒暄、复述观众已知的信息、解释前情），信息落在动作和道具上；\n"
-                "   - 结尾钩子照留：最后一镜停在悬念上。")
-    return out
+        out.append("- **快节奏**：第 5–8 秒内第一次出手；每 15–20 秒局面动一下（小的进退也算），大的爽点仍是每 20–30 秒一个；"
+                   "能在一个地点演完就不换场。")
+    return "\n".join(out)
 
 
 def _now() -> str:
@@ -327,174 +341,25 @@ def messages_url() -> str:
 
 
 # ------------------------------------------------------------------------------------------------ prompt assembly
-def _section(text: str, start: str, stop: str | None) -> str:
-    """Lines from the heading that starts with ``start`` up to (not incl.) the next heading starting with ``stop``."""
-    lines = text.splitlines()
-    out: list[str] = []
-    on = False
-    for ln in lines:
-        if not on and ln.startswith(start):
-            on = True
-        elif on and stop is not None and ln.startswith(stop):
-            break
-        if on:
-            out.append(ln)
-    return "\n".join(out).strip()
-
-
-def _between(text: str, a: str, b: str) -> str:
-    i = text.find(a)
-    j = text.find(b, i + len(a)) if i >= 0 else -1
-    return text[i + len(a):j].strip() if i >= 0 and j > i else ""
-
-
 def mood_ids(engine: Path) -> list[str]:
     data = _read_json(Path(engine) / "lines" / "nalu" / "runtime" / "configs" / "BGM_MOOD_PALETTE_V2.json")
     moods = data.get("moods")
     return list(moods) if isinstance(moods, dict) else []
 
 
-OPUS_ADDENDUM = """=============== 写手附加要求（Opus 写手，线主 2026-12-02；与上面冲突时以本节为准） ===============
-线主最看重**成片效果**（2026-12-02/03：效果高于忠实原著）：戏要好看、观众看得懂。原著是素材不是剧本：你可以合并、跳过、调序、
-把慢段落压成一个画面，也可以补写原著没有的对峙、打脸、交易、揭穿、道具和筹码（这不是错误，不查「忠实度」），
-但必须和本系列自己的正典连续：SERIES_CARD、已登记的人物/道具/地点（ID、长相、关系、谁知道什么）、上一集结尾的状态、改编大纲里已拍完的集，一个都不能矛盾。
-`source=` 写本场借用的原著细节（有就写，找不到原文对应也不会被退回）；揭示的名字/称号要和正典（原著或本系列已用的名字）一致；台词不要与原著连续 8 字以上相同（S1 台词门）。
-派单里有「本集改编大纲」时照它写：必须打到大纲的核心冲突、反转和结尾钩子，场内怎么演由你发挥。
-
-1. **动作单独成行**：人物的身体动作、触碰、递物（抓、按、塞、递、推、扶、掰开手指……）写成台词上方或下方**独立的动作行**
-   （「阿禾把烟丝纸包塞进周小吏手里，指头在他手背上按了一下。」），台词括号里只写对谁说、怎么说（音量、快慢、停顿、重音），
-   最多带一个说话时持续的小动作。每 3 句台词至少 1 行动作行；每个两人以上的场至少一行点名双方的触碰或递物。
-1b. **打斗写成交替的拍**（线主 2026-12-08，Mac 测试线 L02 武打线「动作戏时长太少，道具连贯错误很多」：七个动作挤在一段 `（无声）` 里，成片只拍出 2.5 秒）：
-   - 一段打斗写成 **4–6 个 `（无声）` 拍，每拍单独一行**，按「出招 → 对方应招 → 反击 → 结果」交替。每拍点名谁、用哪件道具、打向哪里，
-     以及对方的身体或兵器怎么被带动（「陆惊野抽剑直刺苏长今咽喉。」「苏长今合扇格开剑脊，借力侧身滑到他左侧。」）。
-     不用「他」「她」开头，行尾标 `#攻击` 或 `#爽点:CONFRONTATION`。最后一拍下面写 `@接`。
-   - **一拍 = 一个动作、一次接触**（线主 2026-12-09，Mac 测试线 L03 E02：一个 4 秒交手单元里写了起身、被摔回、抬枪三个动作，
-     视频只演出第一下接触就定住了，后面的接枪、肘击、酒瓶落地全没拍出来）。视频模型一个 4 秒交手单元只演**第一下接触**：
-     一拍只写一个人做一个动作、碰到一处（「Santos 扣住 Diego 的左臂把他摔回椅子，椅背撞上墙。」），
-     对方的应招、反击、接住、补刀、第二枪都是**下一拍，单独一行**。不要在一拍里用「然后 / 接着 / 同时 / 再」串第二个动作，
-     也不要一拍写两个不同的人各做一件事（「A 撞门，B 接枪，C 起身」= 三拍）。
-   - 派单或 brief 的风格/题材是武打、动作、打斗类时，本集**核心打斗段至少 25–35 秒**（约 8–12 拍）。总时长不变，用删掉的对白换：
-     重复的威胁、解释、互相报名号都可以删。打斗拍不计入下面第 2 条「`（无声）` 镜」的上限；镜数上限里每个打斗拍按半镜计（一拍只有 2–3 秒），名义时长上限照旧。
-   - **原著的文学化打斗要改写成看得见的招式**（线主 2026-12-09，LITERAL_FIGHT_PROSE_V1：「化作了肉眼难辨的残影」「神仙斗法」
-     「惺惺相惜」「剑气之锋」照原文拍，效果很弱）：残影、比喻（如瀑、如电、像月色）、「势均力敌」「斗了几十招」这类总结、抽象的
-     「剑气」，一律换成具体编排——谁、往哪里移动、用哪件兵器、碰到对方哪里、看得见的结果（火星、断发、面具落地、被撞退三步）。
-     镜头和动作行里**不写比喻、不写总结**；可以在正典内自由发明具体招式（效果高于忠实原著），台词改成短、有力的一两句。
-   - **道具交接写明**：谁的道具到了别人手里，动作行要写清怎么到的（递、夺、接住、捡起、从腰间抽出），`物=` 跟着写新位置。
-     每个人用自己的兵器：苏然抬的是她自己的匕首，就写「匕首」，不要写成别人的「剑」；要用别人的东西，先写夺过来。
-     兵器扔到地上写 `物=长弓@地上`。一只手只拿一件东西。说话的人手里拿着什么，场头 `@站位 物=` 里要列出来。
-{density}
-2c. **S1 硬约束**（FIRST_DRAFT_PRECHECK_V1，焚骨宴 E08/E09 的改稿轮大多退在这几条上；交稿前逐条自查，违反任何一条 S1 都会退回一轮付费改稿）：
-   - 剧本里出场、说话、被动作指向的人物都在 `<EP>_CAST_PROPS.yaml` 的 cast 里登记（ID 沿用 SERIES_CARD），新人物同时登记；道具 owner 只写已登记的人物 ID。
-   - 一句台词这一镜里只有说话人和听的人入画：括号动作和 `@接` 的 `入=` / `出=` 不点名第三个人，更不点名不在这场的人
-     （要推、拉、递给第三个人，就写成单独的动作行）。
-   - 场中途才进来的人，在他进来的那一镜写清「谁从哪里进来、走到哪里」，不让他直接出现在台词镜里。
-   - 台词里点到的道具，在这一镜之前就要在场：先 `{道具 …}` 声明，并在场头 `@站位 物=` 或前面的 `@接 物=` 写明它在谁手里或放在哪。
-   - `@接 出=` 写最后一帧仍在进行的动作，不写停住、定住、僵住。
-   - 没有伏击、埋伏、截人的戏就不写这几个词。
-   - 第 2 条的镜数、名义时长、台词句数上限。
-3. **标记一个都不能少**（引擎靠它们排镜头、接戏、配乐）：每场 `@card`（goal/obstacle/cost/turn/result_shot/type/source/mirror_of/mood/music_stop；
-   `cost=` 这场人物押上或付出的代价，`result_shot=` 落下这场结果的那个画面——谁手里拿着什么、谁站着谁跪着，引擎让本场最后一镜停在这个画面上）、
-   `@see`、多人场 `@站位`、每句台词或无声镜下一行 `@接`、关键画面 `@关键`、第二场起每场开头 `@过场`、每句有人在画面里的台词下一行 `@演`、
-   每场 `@arc`、需要时 `（画面）`、`（无声）`、`{道具 …}`、`[某人 反应：…]`、行尾 `#` 标签。
-   `@接` 只跟在台词行或 `（无声）` 镜下面（普通动作行不是镜头，下面不写 `@接`）；`@站位`/`@接` 的 `物=` 里出现的道具都先用 `{道具 …}` 声明。
-4. **每句台词都要有声音走向**（线主 2026-12-03，0899 E24「声音情绪平」）：每句台词下面的 `@演` 必须写 `声=`，
-   画外音 / 没写 `@演` 的台词就写在台词括号里。写导演给演员的一句**声音**指令：情绪 + 音高 / 音量 / 语速 / 气息怎么走、
-   在哪里变（「声音压低、尾音发颤」「越说越快，最后一句几乎喊出来」「先拖长，再一字一顿」「笑着说，笑意在句尾收住」）。
-   同一人物每句写法要不一样，同场两人的力度、音高、语速要拉开；不要只写「冷」「急」一个字，也不要写皱眉、垂首这类脸和身体动作
-   （那些写在 `做=` 或动作行）；不要引用台词里的字（用「句尾」「后半句」「最后」指位置）。
-   `声=` 要听得出这个人物的特点和这句戏的情绪色彩（线主 2026-12-04，焚骨宴 E01「嬷嬷要再狠毒一些，小女孩一开始带着哭腔」）：
-   该哭的写哭腔、抽噎、气接不上（「一开口就带哭腔，越说越碎，句尾抽一口气」），该狠的写咬字、冷笑、嘶声（「压低嗓子一字一顿，
-   句尾带一声冷笑」），怕的写发颤；狠角色别写成「平得像念账」「轻快不着力」——可以慢、可以轻，但要听得出毒。
-   **声音质感标签**（线主 2026-12-04，特殊声音质感实验）：`声=` 可以用一个固定标签开头，后面用「：」接自由描述，
-   如 `声=哭腔：越说越碎，最后半句只剩气`、`声=发抖：开头结巴一下`、`声=气声：又急又快`。引擎把标签换成一句固定的英文
-   发声动作，并配一个看得见的动作（哭腔→流泪、下巴发抖；发抖→缩肩、手抖；气声→凑近耳语），你不用再写一遍。
-   能用：「哭腔」（真哭的那一句才用，引擎会给这句单独一个人的镜头）「发抖」「气声」（出来是压低的急促耳语）；
-   慎用：「含着食物」（效果弱，只做点缀，绝不放在推剧情的台词上，画面里要有吃的）；
-   不支持：「嘟囔」（视频模型做不出含糊，会被改成小声、压低、像自言自语，但字照样清楚）。不写标签就照常写自由描述。
-   **人物声音画像**：SERIES_CARD 每个说话人物写 `voice_persona`（一行：音色、年龄感、质感、惯常态度，如「低哑粗粝的中年妇人嗓，
-   说话慢，越狠越慢，字字带冷笑」「细弱稚气的小女孩嗓，胆小，一开口就带哭腔、发颤」）和它的英文 `voice_persona_en`
-   （「low, hoarse and rasping, slow, a cold sneer under every word」，不写名字、性别和年龄数字）。它和 `voice`（用词、句长）不同：
-   这是声音本身，选角和视频模型都按它来。已有人物缺这两个键就在本集补上（原有内容逐字保留，只追加）；派单的改编大纲给了「人物声音」就照它写。
-5. `mood=` 只用 BGM 调色板里的 id：{moods}。
-5b. **SERIES_CARD 的 `visual_culture_contract` 写全**（2026-12-08，Mac 测试线 L02/L03 新剧卡只写了世界和美术，S2 缺字段崩溃）：
-   新卡一次写齐这些键（已有卡缺哪个就在本集补上，原有内容逐字保留）：`profile_id`、`decision_owner: WRITER_DIRECTOR`、`decision_basis`、
-   `source_ref: SERIES_CARD.yaml`、`story_world`、`era_lock`（`EAST_ASIAN_PERIOD` 东方古代/仙侠 | `CONTEMPORARY` 现代 | `AUTHORED_WORLD` 其他自设世界）、
-   `production_design`、`armor_tradition`（没有盔甲就写「无盔甲」）、`image_texture`、
-   `palette_system: {{base: 底色, accent: 点色, skin: 肤色}}`、`lighting_language`（日/夜/室内的光从哪里来）、
-   `forbidden_influences`（列表，≥6 条本剧绝不能出现的时代/文化/画风漂移）。缺的键引擎会按题材补默认值（编译警告 `VISUAL_CULTURE_DEFAULTS_FILLED`），但默认值不如你写的贴本剧。
-6. `<EP>_CAST_PROPS.yaml` 的 `source:` 块写派单给的原著文件路径（`work` / `author` / `source_file` / `files: [{{chapter, path}}]`）；
-   人物、道具、地点已登记的逐字沿用原 ID 与设定，只追加新的（新人物写具体面部结构与服装）。
-7. **研报手艺**（线主 2026-12-03，对标 8 部头部短剧的拆片结论；都是写法，不加镜头、不加钱，引擎只记录、不拦）：
-   - **开场三个时间点**：成片第 3 秒、第 10 秒、第 30 秒各有一个看得见的具体事件（动作、物件、有人进场，不是一句交代）；
-     前 10 秒落下第一个清楚的冲突或反差，那一句标 `#攻击` / `#揭示`（编译会记下时间点，晚了记 `OPENING_CONFLICT_LATE`）。
-   - **信息改变处切听者反应**：揭示、威胁、交易、反转这几拍，说话人先把整句说完，再切到被这条信息砸中的人。写法：信息句后面先写一行
-     听者自己的动作，再写 `[听者 反应：…]`，然后才是听者的回话——回话镜开头 1–2 秒就是他的反应，导演层把这一镜给他的脸；
-     他不回话就用 `#反应` 独立反应特写（全集 ≤3）。只给信息改变的拍子，一场 ≤2 个；全集反应镜约占 15–35%，不要句句都写。
-   - **物证特写**：关键信息尽量落在手和道具上（戒指、铜钱、文书、令牌、伤口）。在揭示或反转那句后面用本场的
-     `@关键 看见=<谁手里的什么物件，近看是什么样> | 谁=<看的人> | 反应=… | 物=<道具>`（引擎补特写插入镜和看的人的反应），
-     或者写一镜 `（无声）<谁的手 + 什么物件> #插入`；导演层把它拍成特写（全集 ≤2 个，不算无声镜超标）。道具先用 `{道具 …}` 声明。
-   - **有意义的留白**：允许、也鼓励没人说话的片段，用动作和眼神推进剧情（递过去又收回、盯着对方的手、落下门闩），
-     全集约 15–30% 的时间没有台词。留白放在反应镜的开头、物证特写、进出场、场头 `@过场` 和结尾画面里，不靠多加 `（无声）` 镜（仍守第 2 条的上限）；
-     每段留白都要让观众看到一个变化，不是空镜，也不是一步一步的动作过程。它和节奏不冲突：爽点仍然每 20–30 秒一个，留白往往就是爽点前憋住的那口气，或者爽点后的反应。
-   - **因果同框**（线主 2026-12-04）：一个人对另一个人或物做的动作（打、推、抓、递、倒、扔、抱……），动作和它的结果写在同一行动作或
-     同一个 `（无声）` 镜里，写清谁对谁、对什么做、结果落在哪；这个动作需要的人都在这一镜。不要把动作的前半写成上一句的听者反应、
-     后半塞进下一个人的台词镜。
-   - **只用已建立的道具和陈设**（同上）：动作句和台词里要用到的每件东西，要么是已 `{道具 名 @人.手 描述}` 声明的道具，要么是这个地点
-     本来就有的陈设（`@see 环境` / 地点描述 / `@站位`）。新东西先声明（写清样子和放在哪），否则改写成不需要新东西的说法；
-     背景摆设不写进动作句。
-   - **站位是场头那一刻**（线主 2026-12-05）：`@站位` 和 `@see 关系` 只写这场第一镜时已经在场的人；后面才进门的人不写进去，
-     在他进门那一镜写「谁从哪里进来、走到哪里」。人在一镜里换了位置（走到榻边、立到窗边），就在那一镜的动作行或 `@接 姿=` 写清走到哪。
-   - **接住上一集最后一个画面**：派单「上一集结尾」一节里最后一镜的画面和动作，就是本集第一镜的起点——同一个动作、同一件东西或同一个人
-     接着往下演，5 秒内兑现上一集的钩子；不重演上一集，不做前情提要。
-7b. **英文剧手艺**（只对 `dialogue_language: en`，2026-12-07，实习生拆 6 部 ReelShort 首集 + 头部 50 部题材统计；都是写法，不加镜头、不加钱）：
-   - **第一个冲突在 10–15 秒内落下**（标 `#攻击` / `#揭示`）；一集 5–8 个故事节拍，相邻节拍间隔 10–30 秒，超过 30 秒没有新节拍会被退回一次
-     （`SCRIPT_CRAFT_REVISE:DEAD_GAP`）。拖沓的空档几乎都是**重复的一问一答、把观众已经知道的信息再说一遍、干等**：删掉，不要补。
-   - **权力用道具和「谁说了算」来演**：账单谁付、戒指谁摘、头盔谁递、offer 谁开、谁拒绝、谁罚谁——让决定当场发生在一件道具上，而不是用台词描述地位。
-   - **悬念建在「谁先知道」和「谁会相信」上**：观众或某个人物先知道真相，另一个人还不知道或者不肯信；每场让知道/相信的状态变一次。
-   - **听者镜头多**：英文样片里听者和反应镜头占约 35–43%。多写 `[X 反应：…]` 和 `听=`，让被台词砸中的人在画面里有脸、有反应（导演层目标 30–45%）。
-   - **每句英文台词标一个重音词**：`@演` 里加 `重=<这句里最该落重的那一个词>`（如 `重=never`，必须是这句台词里原样出现的词）；
-     引擎把它写进这句的发声指令（Delivery: … landing the stress on "never"），口型和语气都落在这个词上。`声=` 里照旧不引用台词里的字。
-   - 英文市场题材分布（头部 50 部）：阶层/豪门恋爱、都市/禁忌恋、家庭三类合计 58%，其余是校园、动作/犯罪、狼人、黑帮、体育；照本剧题材写，不必改题材。
-7c. **人物中途离场、变形、死去写在 `@接 姿=`**（2026-12-08，Mac 测试线 L01：商余烬倒地化成小黑蛟龙，后面三镜还把人形的他留在画里、当凌瑶的听者）：
-   有人在一场中间离开、化成别的形态（原形、兽形、化为一件东西）、死去，或被人抱走背走，就在发生的那一镜的 `@接` 写 `姿=<名字>=<状态>`。
-   - 离场写「离场」或「出画」。
-   - 变形写「原形」或「化为…」。
-   - 死去写「断气」。
-   - 被带走写「被<谁>抱走」。
-   - 回来写「回来」或「恢复人形」。
-   从下一镜起，引擎不再把他的人形放进画面，也不拿他当听者。他变成的生物或物件要先在 CAST_PROPS 的 props 里声明（生物加 `kind: CREATURE`），
-   之后按道具入画；谁拿着就写 `物=<道具>@<谁>.<手>`。对生物、物件或自己说的台词，括号写「对<道具名>」或「自言自语」，
-   `听=` 用括号写法（「（无人）」「（蛟龙昏迷）」），这句不配人形听者。
-8. **台词用常用字**（线主 2026-12-05，焚骨宴 E03）：视频模型会把生僻字念错、烧成错字（「被褥里」念成「被入离」，画面里的字烧成「补子」「礼子」）。
-   说出口的台词只用常用字，古装味靠说法、称呼和语气，不靠生僻字（被褥→被子 / 铺盖，衾→被子）；人名、称号照正典写，不改。
-   S1 会列出台词里的生僻字，改稿时把那几句换成常用的同义说法，意思和人物口气不变。ROAN 客户剧本的台词一字不改。
-9. **人物一律成年**（线主常设内容规则，2026-12-06 焚骨宴 E06）：所有人物在屏幕上都是 18 岁以上的成年人。CAST_PROPS 每个人物写
-   数字 `age:`，SERIES_CARD 每个人物也写 `age:`；原著里未成年的人物（含主角）改成 18 岁以上（如 18-19），长相、`voice_persona`
-   不写「少女、稚气、girl、teen」这类说法（派单有「人物屏幕年龄」就照它写，它覆盖已登记的 age；引擎在 S1 也会把未满 18 的
-   少年人物改成 18-19）。只有纯粹以孩子身份出场的孩子（≤14 岁）可以保持未成年，但孩子**绝不**进入恋爱、性、通房/侍妾、婚配交易、
-   勾引或任何与身体相关的剧情线。恋爱、亲密、通房这类戏只给成年人物，并守内容尺度：可以亲吻、亲密，不露点、不写性行为，
-   能在 X / YouTube / TikTok 发。大纲或原著把这类情节落在孩子身上时，改写成非性的冲突（权力、钱、诬告、差事、把柄），
-   并在 OUTLINE 写 `plan_deviation:`。S1 会标出把孩子和这类词放在同一句的地方，改稿时照改。
-10. 只输出文件内容，按派单末尾的分隔格式；不要解释，不要 Markdown 代码围栏。"""
+#: SCREENWRITER_BRIEF_V1 (owner 2026-12-16): everything the screenwriter is told lives in this folder and is written for a
+#: screenwriter.  Engineering matter (error codes, models, experiments, incidents, compiler internals) belongs in
+#: SCREENPLAY_FORMAT_V1.md / WRITER_CONTRACT.md, which are not sent; tools/tests/test_screenwriter_brief.py holds the size.
+BRIEF_DIR = ("docs", "knowledge", "screenwriter_brief")
+#: between the part every episode shares and the part that depends on the episode: request_body() puts a cache breakpoint
+#: here, so another episode written within the cache's hour re-reads the shared part
+BRIEF_SPLIT = "\n\n# 本集\n\n"
+_ADAPT = re.compile(r"<!-- ADAPT:BEGIN -->\n(.*?)\n<!-- ADAPT:END -->", re.S)
 
 
-#: a ROAN customer script (series/ROAN_JOB.json; nalu-roan 2026-12-03): the story, cast and dialogue follow the
-#: customer's script (the ad / host setup depends on them) -- only how the scenes are shot is the writer's craft
-FAITHFUL_PARAGRAPH = """本剧是**客户提供的剧本**（ROAN 订单）：故事、人物和台词以客户剧本为准，不发明剧情、不增删人物、不改人物关系和结局；
-你负责的是怎么拍——分场、动作、反应、节奏、镜头语法（下面的手艺要求照做）。必须和本系列自己的正典连续：SERIES_CARD、已登记的人物/道具/地点、上一集结尾的状态。
-S1 会检查：每场 `source=` 的剧本细节短引文（≤30 字）要在附上的剧本原文里**逐字找得到**；揭示的名字/称号与剧本一致。
-"""
-
-
-def addendum(faithful: bool = False, target: Any = None) -> str:
-    """The Opus addendum for an episode of ``target`` seconds (EPISODE_90S_V1: item 2 is derived from the target);
-    ``faithful`` (a ROAN customer script) swaps the effect-over-fidelity paragraph."""
-    text = OPUS_ADDENDUM.replace("{density}", density_paragraph(target))
-    if not faithful:
-        return text
-    head, _, rest = text.partition("\n1. **动作单独成行**")
-    first = head.split("\n", 1)[0]
-    return first + "\n" + FAITHFUL_PARAGRAPH + "\n1. **动作单独成行**" + rest
+def brief_part(engine: Path, name: str) -> str:
+    """One file of the screenwriter brief as it is sent: its notes to maintainers (HTML comments) removed."""
+    return re.sub(r"<!--.*?-->\n?", "", _read(Path(engine).joinpath(*BRIEF_DIR, name)), flags=re.S).strip()
 
 
 def episode_aspect(ep: str) -> str:
@@ -509,39 +374,29 @@ def episode_aspect(ep: str) -> str:
         return "9:16"
 
 
-def system_prompt(engine: Path, aspect: str = "9:16", *, faithful: bool = False, target: Any = None) -> str:
-    """Engine writer guidance, extracted from the engine's own files at call time (so it follows engine updates).
-    ``aspect`` 16:9 (owner 2026-12-02): the landscape craft branch (docs/knowledge/LANDSCAPE_16x9_CRAFT_V1.md) is
-    added and the series is named a landscape drama; a portrait prompt is unchanged."""
+def system_prompt(engine: Path, aspect: str = "9:16", *, faithful: bool = False, target: Any = None,
+                  language: str = "zh") -> str:
+    """The screenwriter brief (SCREENWRITER_BRIEF_V1): what never changes first, then the parts this episode needs
+    (language, landscape) and its size last.  ``faithful``: a ROAN customer script (series/ROAN_JOB.json) swaps the
+    "the novel is material" paragraph for "the customer's script leads"."""
     engine = Path(engine)
-    prod = _read(engine / "skills" / "nalu-claude-code" / "CLAUDE_CODE_PRODUCTION.md")
-    wc = _read(engine / "agent_factory" / "storyclaw_portable" / "WRITER_CONTRACT.md")
-    fmt = _read(engine / "docs" / "knowledge" / "SCREENPLAY_FORMAT_V1.md")
-    guide = _read(engine / "docs" / "knowledge" / "H3_SCRIPT_ADAPTATION_GUIDE.md")
-    fx = engine / "tools" / "tests" / "fixtures" / "screenplay_e25"
-    parts = [
-        "你是 NALU 短剧产线（青山引擎）的编剧，负责为一部竖屏真人短剧写下一集的 SCREENPLAY_V1 剧本层"
-        "（SERIES_CARD.yaml、<EP>_OUTLINE.md、<EP>_SCREENPLAY.md、<EP>_CAST_PROPS.yaml）。"
-        "下面是引擎自带的编剧规范原文。其中提到的命令、文件路径、编译、英文孪生、S1 流程由引擎和执行代理替你完成；你只负责写文件内容。",
-        "=============== 文件一：CLAUDE_CODE_PRODUCTION.md §2.0 编剧 ===============\n"
-        + _section(prod, "## 2.0", "## 2. "),
-        "=============== 文件一（续）：§2 四层剧本 BILI_V1 + SCREENPLAY_V1 段 ===============\n"
-        + _between(prod, "<!-- BILI_V1_SCREENPLAY_V1:BEGIN -->", "<!-- BILI_V1_SCREENPLAY_V1:END -->"),
-        "=============== 文件二：WRITER_CONTRACT.md（改编、节奏、BILI_V1 剧本段） ===============\n"
-        + _section(wc, "## Adapt for viewers", "## Camera grammar"),
-        "=============== 文件三：docs/knowledge/SCREENPLAY_FORMAT_V1.md ===============\n" + fmt.strip(),
-        "=============== 文件四：H3_SCRIPT_ADAPTATION_GUIDE.md §0 与 §5.2 ===============\n"
-        + _section(guide, "## 0.", "## 1.") + "\n\n" + _section(guide, "### 5.2", "## 6."),
-        "=============== 样例：tools/tests/fixtures/screenplay_e25/（只学格式，不抄内容） ===============\n"
-        + "\n".join(f"--- {n} ---\n{_read(fx / n).strip()}" for n in
-                    ("SERIES_CARD.yaml", "E25_OUTLINE.md", "E25_SCREENPLAY.md", "E25_CAST_PROPS.yaml")),
-        addendum(faithful, target).replace("{moods}", " / ".join(mood_ids(engine)) or "tension").replace("{{", "{").replace("}}", "}"),
-    ]
+    raw = _read(engine.joinpath(*BRIEF_DIR, "BRIEF.md"))
+    if not raw.strip():
+        raise FileNotFoundError("SCREENWRITER_BRIEF_MISSING:" + "/".join((*BRIEF_DIR, "BRIEF.md")))
+    if faithful:
+        raw = _ADAPT.sub(lambda _m: brief_part(engine, "CUSTOMER_SCRIPT.md"), raw)
+    core = re.sub(r"<!--.*?-->\n?", "", raw, flags=re.S).strip()
+    core = core.replace("{moods}", "、".join(f"`{m}`" for m in mood_ids(engine)) or "`tension`")
     if aspect == "16:9":
-        parts[0] = parts[0].replace("一部竖屏真人短剧", "一部横屏（16:9）真人短剧")
-        parts.insert(-1, "=============== 文件五：横屏 16:9 手艺分支（本剧是横屏，以下条目覆盖上文的竖屏镜头语法） "
-                         "===============\n" + _read(engine / "docs" / "knowledge" / "LANDSCAPE_16x9_CRAFT_V1.md").strip())
-    return "\n\n".join(p for p in parts if p.strip()) + "\n"
+        core = core.replace("一部真人短剧", "一部横屏（16:9）真人短剧", 1)
+    else:
+        core = core.replace("一部真人短剧", "一部竖屏真人短剧", 1)
+    lang = str(language or "").strip().lower()[:2]
+    tail = [brief_part(engine, "LANG_EN.md") if lang in ("en", "es") else "",
+            brief_part(engine, "LANG_JA_KO.md") if lang in ("ja", "ko") else "",
+            brief_part(engine, "LANDSCAPE.md") if aspect == "16:9" else "",
+            density_paragraph(target, lang)]
+    return core + BRIEF_SPLIT + "\n\n".join(p for p in tail if p) + "\n"
 
 
 def source_folder(runtime: Path, chapters: list[int]) -> tuple[Path | None, dict[str, Any]]:
@@ -639,6 +494,47 @@ def sanitise_for_writer(text: str) -> str:
     return "\n".join(out)
 
 
+#: SCREENWRITER_BRIEF_V1: what a dispatch carries for the producer, not for the writer -- accounts, caps, authorisations,
+#: platform keys, engine switches (clauses of the dispatch that name one are dropped)
+_PRODUCER_CLAUSE = re.compile(r"owner_id|budget_cap|authorization\b|rights_basis|consent_ref|X2C|(?i:api[ _-]?key)|版权|积分|"
+                              r"改编授权|授权删减|pacing_policy|source_detail_ids|默认条款|craft_profile|writer_format|writer_model|episode_display_number")
+#: the dispatch's own copy of sections the engine already puts in front of it (with a series plan)
+_PLAN_COPY = ("本集改编大纲", "人物屏幕年龄")
+
+
+def writer_dispatch(dispatch: str, *, plan: bool) -> str:
+    """The dispatch as the writer needs it: story, continuity and owner conditions; producer clauses, a second copy of
+    the series plan (``plan``) and headings left without content are dropped."""
+    sections = re.split(r"(?m)^(?=#{1,3} )", sanitise_for_writer(dispatch))
+    out: list[str] = []
+    for section in sections:
+        head, _, body = section.partition("\n")
+        is_head = bool(re.match(r"#{1,3} ", head))
+        title = re.sub(r"^#{1,3} ", "", head).strip() if is_head else ""
+        if plan and title.startswith(_PLAN_COPY):
+            continue
+        lines = []
+        for line in (body if is_head else section).splitlines():
+            if _PRODUCER_CLAUSE.search(line):
+                line = "".join(c for c in _CLAUSE.findall(line) if not _PRODUCER_CLAUSE.search(c)).rstrip()
+                if not re.sub(r"[\s\-*>#。；;]", "", line):
+                    continue
+            lines.append(line)
+        text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip("\n")
+        # a ### entry under a dropped plan heading goes with it: the plan's own entry heading is "### E13《…》"
+        if plan and re.match(r"### E\d+《", head):
+            continue
+        if text.strip() or (is_head and head.startswith("# ")):
+            out.append((head + "\n" if is_head else "") + text)
+    return "\n\n".join(x.strip("\n") for x in out if x.strip())
+
+
+def unregistered(rows: Any, registered: str) -> list[Any]:
+    """The brief's character / location rows whose id the previous CAST_PROPS text does not already carry."""
+    return [r for r in rows if not (isinstance(r, dict) and r.get("id") and re.search(
+        rf"\bid:\s*['\"]?{re.escape(str(r['id']))}(?![\w-])", registered))] if isinstance(rows, list) else rows
+
+
 def last_scene(screenplay: str) -> str:
     blocks = re.split(r"(?m)^(?=## S\d+)", screenplay or "")
     blocks = [b for b in blocks if b.startswith("## S")]
@@ -658,9 +554,7 @@ DIALOGUE_LANGUAGE_WRITER_NOTES = {
            "所有人物都是成年人。原著若是韩文或其他语言：只取情节、人物关系和情绪，按戏重写成西语台词，不逐句翻译原文，"
            "台词里不出现韩文、中文或英文词（人名除外）。人名照简报 characters 里定的拉丁字母写法；说话人分隔用全角「：」"
            "（半角 `:` 也认）。一句说出来约 3.5 秒 ≈ 9–11 个词（约每秒 2.9 个词），单句上限约 11 个词，长了拆成两句。"
-           "第 7b 条英文剧手艺同样适用：`重=` 标这句西语台词里原样出现的那个词。只有台词（和旁白）写西语；"
-           "动作行、`@演`、`声=`、场景和人物描述照常用中文写（引擎把中文译成英文给视频模型，不含汉字的描述会被当成"
-           "英文原样送进视频提示词，西语描述会被念出来）。"),
+           "只有台词（和旁白）写西语；动作行、`@演`、`声=`、场景和人物描述照常用中文写（写成西语会被演员念出来）。"),
 }
 
 
@@ -672,8 +566,7 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
     dispatch = _read(briefs / f"{ep}_DISPATCH.md") or _read(runtime / "claude_code" / ep / "start_brief.md")
     brief = _read_json(briefs / f"{ep}_PRODUCTION_BRIEF.json") or (_read_json(briefs / f"{prev}_PRODUCTION_BRIEF.json")
                                                                     if prev else {})
-    keep = ("title", "style", "target_seconds", "genre", "dialogue_language", "synopsis", "characters", "locations",
-            "owner_words", "episode_display_number", "craft_profile", "writer_format")
+    keep = ("title", "style", "genre", "dialogue_language", "synopsis", "characters", "locations", "owner_words")
     brief_view = {k: brief[k] for k in keep if k in brief}
     folder, meta = source_folder(runtime, chapters)
     files = [(c, folder / f"ch{c:04d}.md") for c in chapters] if folder else []
@@ -689,26 +582,34 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
     if prev and not prev_last:
         narrative = _read(scripts / f"{prev}_NARRATIVE_CANONICAL_v1.md")
         prev_last = narrative[-3000:].strip() if narrative else ""
+    for key in ("characters", "locations"):  # registered people and places are in CAST_PROPS below, word for word
+        if prev_cast and key in brief_view:
+            brief_view[key] = unregistered(brief_view[key], prev_cast)
+            if not brief_view[key]:
+                brief_view.pop(key)
+    if _PRODUCER_CLAUSE.search(str(brief_view.get("owner_words") or "")):
+        brief_view["owner_words"] = "".join(c for c in _CLAUSE.findall(str(brief_view["owner_words"]))
+                                            if not _PRODUCER_CLAUSE.search(c)) or None
+    brief_view = {k: v for k, v in brief_view.items() if v not in (None, "", [])}
     ledger = ""
     try:
         import craft_ledger  # noqa: PLC0415
-        ledger = str(craft_ledger.codex_note_zh(runtime, ep) or "")
+        ledger = str(craft_ledger.open_threads_zh(runtime, ep) or "")
     except Exception:  # noqa: BLE001
         ledger = ""
-    guidance = _read(runtime / "claude_code" / ep / "knowledge_guidance.section.md")
+    # the collective library's rules; its sample shots (framing / lighting of other shows) are for whoever films
+    guidance = _read(runtime / "claude_code" / ep / "knowledge_guidance.section.md").split("\n参考写法", 1)[0]
     ap = _planner()
-    plan_section = ap.writer_section(runtime, ep) if ap is not None else ""
+    plan_section = ap.writer_section(runtime, ep, compact=True) if ap is not None else ""
     out: list[str] = [f"# 派单：{work or '本剧'} {ep}" + (f"（上一集 {prev}）" if prev else "（首集）"), ""]
     out += [length_clause(target),
-            f"- dialogue_language: {lang}；craft_profile: BILI_V1；writer_format: SCREENPLAY_V1。",
-            "- 角色和地点：已登记的人物、道具、地点逐字沿用原 ID 和设定，只追加新的（年龄例外：按「人物屏幕年龄」，所有人物成年）。"]
+            f"- dialogue_language: {lang}。"]
     note = DIALOGUE_LANGUAGE_WRITER_NOTES.get(str(lang).strip().lower()[:2])
     if note:  # only languages with a note (zh / en / ja / ko dispatches unchanged)
         out.append(note)
     if files and plan_section:
         out.append("- 原著：" + (f"《{work}》" if work else "") + (f" 作者 {author}" if author else "")
-                   + "；本集按下面的「本集改编大纲」取材，大纲指定的原著章节原文附在后面（素材，不必逐段照搬）；"
-                   + "实际用到哪几章由你在 OUTLINE 的 `source_chapters` 里写明。")
+                   + "；大纲指定的章节原文附在最后，实际用到哪几章写进 OUTLINE 的 `source_chapters`。")
         out.append("- 原著文件路径（只是抄进 CAST_PROPS `source` 块的字符串，原文已附在下面）："
                    + "；".join(f"第 {c} 章 {f}" for c, f in files))
     elif files:
@@ -738,7 +639,9 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
         if ages:
             out += [ages, ""]
     if dispatch:
-        out += ["## 本集派单（线主条款，照办）", _cap(sanitise_for_writer(dispatch), 8000), ""]
+        dispatch_text = writer_dispatch(dispatch, plan=bool(plan_section))
+        if dispatch_text:
+            out += ["## 本集派单（照办）", _cap(dispatch_text, 8000), ""]
     if brief_view:
         out += ["## 生产简报（" + ("本集" if (briefs / f"{ep}_PRODUCTION_BRIEF.json").is_file() else f"上一集 {prev}，仅供沿用设定")
                 + "）", "```json", _cap(json.dumps(brief_view, ensure_ascii=False, indent=1), 12000), "```", ""]
@@ -753,7 +656,7 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
     if prev_last:
         out += [f"## 上一集结尾（{prev} 最后一场；本集开头承接这个状态，不重演上一集）", _cap(prev_last, 6000), ""]
     if ledger:
-        out += ["## 系列账本（伏笔/回收/钩子）", _cap(sanitise_for_writer(ledger), 3000), ""]
+        out += ["## 系列账本", _cap(sanitise_for_writer(ledger), 3000), ""]
     if guidance:
         out += ["## 本集导演经验（集体知识库）", _cap(sanitise_for_writer(guidance), 2000), ""]
     per_chapter = 30000 if len(files) <= 2 else max(8000, 60000 // len(files))  # a plan entry may span chapters
@@ -761,14 +664,12 @@ def user_prompt(engine: Path, runtime: Path, ep: str, chapters: list[int]) -> tu
         out += [f"## 原著第 {c} 章", _cap(_read(f), per_chapter), ""]
     names = [n.format(ep=ep) for n in FILES]
     out += ["---", "# 交付要求",
-            "直接写出本集的四个编剧文件（引擎会用 screenplay_compile.py 编译、跑 S1；英文孪生由另一步完成，本次不用写）。",
             # 0899 E26 (2026-12-03): twice a long think and then only "[26]" as the answer -- say plainly that the
             # files ARE the answer (no tools, nothing is opened or written by the writer)
-            "你没有任何工具：不能打开、读取或写入文件，也不能运行命令；上文提到的路径、命令、简报文件由引擎和执行代理处理，"
-            "你需要的材料都已附在本条消息里。四个文件的**完整内容就是你这次回复的正文**：思考里只做简短规划，不要在思考里起草全文；"
+            "你没有任何工具，材料都已附在本条消息里。四个文件的**完整内容就是你这次回复的正文**：思考里只做简短规划，不要在思考里起草全文；"
             "回复第一行就是 `=== FILE: SERIES_CARD.yaml ===`，不要只回复章节号、编号或一句确认"
             "（章节号写在 OUTLINE 的 `source_chapters` 里）。",
-            "按下面的分隔格式输出完整文件内容（每个分隔行下面紧跟该文件全文），不要输出别的解释：", ""]
+            "按下面的分隔格式输出（每个分隔行下面紧跟该文件全文），不要解释，不用 Markdown 代码围栏把整个文件包起来：", ""]
     out += [f"=== FILE: {n} ===\n（{n} 全文）" for n in names] + ["=== END ==="]
     info = {"chapters": [c for c, _ in files], "chapter_files": [str(f) for _, f in files], "work": work,
             "author": author, "dispatch_chars": len(dispatch), "prev": prev, "series_card": bool(card),
@@ -1053,8 +954,10 @@ class WriterCallError(RuntimeError):
 def request_body(system: str, messages: list[dict[str, Any]], *, max_tokens: int, effort: str,
                  ttl: str) -> dict[str, Any]:
     cache = {"type": "ephemeral", **({"ttl": "1h"} if ttl == "1h" else {})}
+    shared, split, own = system.partition(BRIEF_SPLIT)
+    blocks = [shared + split, own] if split and own.strip() else [system]
     return {"model": MODEL, "max_tokens": int(max_tokens), "stream": False,
-            "system": [{"type": "text", "text": system, "cache_control": cache}],
+            "system": [{"type": "text", "text": text, "cache_control": cache} for text in blocks],
             "messages": messages,
             "thinking": {"type": "adaptive"}, "output_config": {"effort": effort}}
 
@@ -1261,7 +1164,7 @@ def do_write(ep: str, chapters: list[int] | None = None, *, engine: Path | None 
     ap = _planner()
     faithful = bool(ap is not None and ap.fidelity_mode(runtime) == ap.SCRIPT_FAITHFUL)
     system = system_prompt(engine, aspect="16:9" if episode_aspect(ep) == "16:9" else "9:16", faithful=faithful,
-                           target=episode_target_seconds(runtime, ep))
+                           target=episode_target_seconds(runtime, ep), language=episode_language(runtime, ep))
     user, info = user_prompt(engine, runtime, ep, chapters)
     if not info["chapters"]:
         return fallback(runtime, ep, state, "write", f"SOURCE_CHAPTERS_NOT_FOUND:{chapters}")
@@ -2390,7 +2293,7 @@ def main(argv: list[str] | None = None) -> int:
     _, runtime = roots()
     if writer_model(runtime, ep) != MODEL:
         print(json.dumps({"status": "FALLBACK", "reason": "WRITER_MODEL_CODEX", "exit": EXIT_FALLBACK}))
-        print("NEXT: WRITE_YOURSELF (writer_model codex)")
+        print("NEXT: WRITE_YOURSELF (writer_model codex; read docs/knowledge/screenwriter_brief/BRIEF.md first)")
         return EXIT_FALLBACK
     out = run_step(a.cmd, ep, chapters, setting("wait_s", float) if a.wait is None else a.wait)
     if a.cmd == "revise" and out.get("reason") == "OPUS_REVISION_CAP":
@@ -2405,7 +2308,8 @@ def main(argv: list[str] | None = None) -> int:
             save_state(runtime, ep, state)
     print(json.dumps({k: v for k, v in out.items() if k != "usage"}, ensure_ascii=False))
     nxt = {EXIT_OK: "NEXT: COMPILE (screenplay_compile.py <EP>, answer the EN request, then S1)",
-           EXIT_FALLBACK: "NEXT: WRITE_YOURSELF (Opus writer fell back; write / revise the four files per the contract)",
+           EXIT_FALLBACK: "NEXT: WRITE_YOURSELF (Opus writer fell back; write / revise the four files per "
+                         "docs/knowledge/screenwriter_brief/BRIEF.md, then compile)",
            EXIT_RUNNING: "NEXT: RUN_AGAIN (the writer is still running; the same command re-attaches, never pays twice)"}
     print(nxt.get(int(out.get("exit") or 0), ""))
     return int(out.get("exit") or 0)
