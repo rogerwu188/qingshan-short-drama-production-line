@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2888,
+  "file_count": 2889,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -977,7 +977,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "56e69011f6c3a0b920ba7a5bc6769994c414f153d34e987618b8a000bd053672"
+      "sha256": "ae5c651dd62f5e8ffd21a5549c28f7129370047721c73ed15f1e2bedffbaf33c"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -9176,6 +9176,10 @@
       "sha256": "78776981aa11fd137220950eb1fc14d9615ba4dd1a6dc4440b18d2eb9cf500da"
     },
     {
+      "path": "tools/tests/test_keyframe_redo_engine_receipts.py",
+      "sha256": "87c11dfca05c42239a13b862fd944adcee0b84a7d834b48c1a5b2a420f3f888d"
+    },
+    {
       "path": "tools/tests/test_keyframe_reference_transport_count.py",
       "sha256": "508de80f03d6c9f230c37a4ed3de8d6b38c971452ac097f4e9dccf5a8a120ac3"
     },
@@ -10113,7 +10117,7 @@
     },
     {
       "path": "tools/tests/test_redo_prompt_revision.py",
-      "sha256": "fa23b53765a5df881ecb957e450329866b1cec2271d3b80f715c9d9600a23c39"
+      "sha256": "fefeb0083d8e7c23c596bb0ef40ba3370ef016550091b85b3e4d8331dcc3d2e5"
     },
     {
       "path": "tools/tests/test_reference_image_compression.py",
