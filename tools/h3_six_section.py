@@ -564,6 +564,7 @@ First, say in a few sentences what you would film, second by second: who is wher
 - an object or person that appears, doubles, changes hands or vanishes without a visible cause;
 - something you had to guess, or two sentences that cannot both be true;
 - a label whose picture shows something else, or is never explained;
+- at a cut: something that was on the table, in a hand or worn just before and that the new shot could show, but does not mention;
 - more action or speech than the seconds allow (about 5 Chinese characters, or 3 English or Spanish words, a second).
 
 Then answer separately: where does the picture stand still, and for how long? Count as still any stretch where people only hold a position, press, stare or breathe. Speech alone is not movement.
