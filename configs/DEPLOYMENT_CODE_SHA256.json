@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2895,
+  "file_count": 2896,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -5653,7 +5653,7 @@
     },
     {
       "path": "tools/h3_provider_prompt_renderer.py",
-      "sha256": "cd18c2bc95ea704e25c50303df9688a918dbd8cbf937fb6fc69350704fb0ed0c"
+      "sha256": "abfdbd078dac2e4159882223703edd8cc11404f699762d3e2959bc1686516fed"
     },
     {
       "path": "tools/h3_reference_sheet_guard.py",
@@ -8904,6 +8904,10 @@
       "sha256": "6bf9dbd801d7dc775dcb60ee7dd6aad45e35d201f1787bfb8cb2c9a721e3022f"
     },
     {
+      "path": "tools/tests/test_h3_first_frame_stated.py",
+      "sha256": "8fe025226967cddcab8676290445ef1982dd11edbc4f3af44c7d244b546f3b55"
+    },
+    {
       "path": "tools/tests/test_h3_fleet_queue.py",
       "sha256": "be065d85542c42ca7a0b7ba22fe4a2f8dec8763d512d67ac4aa4fe0d98a690a4"
     },
@@ -8989,7 +8993,7 @@
     },
     {
       "path": "tools/tests/test_h3_shot_scope_v1.py",
-      "sha256": "c013962b470f5e1ab07cdc6881410c74c1b44b492cc9570b963955083b90d8b5"
+      "sha256": "5a1f1f2741b9af2cfbaa54626256b6902b1eb4fa0dec5df10cd4125d3a531554"
     },
     {
       "path": "tools/tests/test_h3_silent_mouth_action_vocal_rule.py",
