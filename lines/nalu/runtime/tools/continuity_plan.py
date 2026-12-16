@@ -2142,6 +2142,8 @@ def state_changes_en(start: dict[str, Any], end: dict[str, Any], ctx: Ctx, where
             out.append(f"the {noun} is {value} by the end")
     for pid, row in (end.get("props") or {}).items():
         if (start.get("props") or {}).get(pid) != row:
+            if _out_of_frame(end, row, ctx):
+                continue  # HELD_OFF_FRAME_V1: somebody who is not in this frame has picked it up
             name = _prop_name_en(ctx, pid)
             if row.get("holder"):
                 out.append(f"the {name} ends in {ctx.en_name(row['holder'])}'s {_hand(row.get('hand'))}")

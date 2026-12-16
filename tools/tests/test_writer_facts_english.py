@@ -1,0 +1,40 @@
+"""What the six-section writer is told about a unit of an English series (ROAN "Everyday finds" E02, 2026-12-16)."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+for _p in (ROOT / "tools", ROOT, ROOT / "lines/nalu/runtime/tools"):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+from tools import h3_six_section as six  # noqa: E402
+
+NAMES = {"LEN": "Len", "JO": "Jo"}
+
+
+def shot(props, cast=("LEN",), framing="Len在Birch Lane kitchenclosed front room door旁"):
+    return six._shot_facts({"cast": [{"character_id": c, "face_visibility": "FRONT_FACE_VISIBLE"} for c in cast],
+                            "camera_plan": {"start_framing": framing, "end_framing": framing},
+                            "continuity": {"props": props}}, {}, NAMES)
+
+
+def test_half_chinese_framing_is_not_passed_on():
+    assert not shot([])["framing"]["opens_as"]
+    assert shot([], framing="Len at the table")["framing"]["opens_as"] == "Len at the table"
+
+
+def test_only_moves_seen_in_the_frame():
+    plates = {"name_en": "plates", "start": {"place_en": "on the table"}, "end": {"holder": "JO", "hand": "left"}}
+    fork = {"name_en": "fork", "start": {"holder": "JO", "hand": "right"}, "end": {"place_en": "on the plates"}}
+    letter = {"name_en": "letter", "start": {"holder": "JO"}, "end": {"holder": "LEN", "hand": "left"}}
+    down = {"name_en": "cup", "start": {"holder": "LEN", "hand": "left"}, "end": {"place_en": "on the table"}}
+    assert [m["prop"] for m in shot([plates, fork, letter, down])["props_that_move"]] == ["letter", "cup"]
+    assert [m["prop"] for m in shot([plates, fork], cast=("JO",))["props_that_move"]] == ["plates", "fork"]
+
+
+def test_looks_and_outfit_come_from_an_english_contract():
+    assert six._own_look({"appearance_ch1": "short sandy hair", "wardrobe_garments": {
+        "outer_layer": "blue work shirt;", "footwear": "boots"}}) == ("short sandy hair", "blue work shirt; boots")
+    assert six._own_look({"appearance_ch1": "短发", "wardrobe_garments": {"outer_layer": "蓝衬衫"}}) == ("", "")

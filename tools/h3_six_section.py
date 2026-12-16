@@ -228,6 +228,19 @@ def references(task: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def _plain(value: Any) -> str:
+    """English text, or '' when any of it is not."""
+    return "" if _CJK.search(str(value or "")) else _en(value)
+
+
+def _own_look(entity: dict[str, Any]) -> tuple[str, str]:
+    """(looks, outfit) the contract itself states in English: an English series needs no translation, so the translated
+    contract has no subjects and the writer was told neither (ROAN "Everyday finds" E02, 2026-12-16)."""
+    garments = entity.get("wardrobe_garments") if isinstance(entity.get("wardrobe_garments"), dict) else {}
+    outfit = "; ".join(dict.fromkeys(_plain(v).rstrip(".;") for v in garments.values() if isinstance(v, str) and _plain(v)))
+    return _plain(entity.get("appearance_ch1") or entity.get("appearance")), outfit
+
+
 def _shot_facts(spec: dict[str, Any], beat: dict[str, Any], names: dict[str, str]) -> dict[str, Any]:
     action = spec.get("action") or {}
     perf = action.get("performance") or {}
@@ -238,13 +251,18 @@ def _shot_facts(spec: dict[str, Any], beat: dict[str, Any], names: dict[str, str
     moved = [{"prop": _en(r.get("name_en") or r.get("what_en")), "from": _holder(r.get("start"), names),
               "to": _holder(r.get("end"), names)}
              for r in (cont.get("props") or []) + (cont.get("held") or []) if isinstance(r, dict)
-             and (r.get("start") or {}) != (r.get("end") or {})]
+             and (r.get("start") or {}) != (r.get("end") or {})
+             # OFF_FRAME_MOVE (ROAN "Everyday finds" E02, 2026-12-16): Jo picks the plates up while the frame is Len's hand
+             and (str((r.get("end") or {}).get("holder") or (r.get("start") or {}).get("holder") or "")
+                  in {"", *(str(c.get("character_id")) for c in spec.get("cast") or [])})]
     return {
         "framing": {"size": _en(cam.get("shot_scale")).replace("_", " ").lower(),
                     "camera": " ".join(x for x in (_en(cam.get("motion_family")).replace("_", " ").lower(),
                                                    _en(cam.get("motion_direction")).replace("NONE", "").lower()) if x),
                     "height": _en(cam.get("camera_height")).replace("_", " ").lower(),
-                    "opens_as": _en(cam.get("start_framing")), "ends_as": _en(cam.get("end_framing"))
+                    # an English series' compiler framing is half Chinese and names a set piece by rota ("Len在Birch Lane
+                    # kitchenclosed front room door beside the dresser旁"): it says nothing the facts do not
+                    "opens_as": _plain(cam.get("start_framing")), "ends_as": _plain(cam.get("end_framing"))
                     if cam.get("end_framing") != cam.get("start_framing") else ""},
         "on_screen": [names.get(str(r.get("character_id")), _en(r.get("character"))) + " ("
                       + sees.get(str(r.get("face_visibility")), _en(r.get("face_visibility")).lower().replace("_", " ")) + ")"
@@ -380,8 +398,9 @@ def facts(task: dict[str, Any], compiled: str, refs: list[dict[str, Any]]) -> di
         if lines else [],
         "people": [{"name": names.get(cid), "sex": {"男": "male", "女": "female"}.get(_en(entities[cid].get("gender")), _en(entities[cid].get("gender"))),
                     "age": _en(entities[cid].get("apparent_age_range")),
-                    "looks": _en(((v2.get("subjects") or {}).get(cid) or {}).get("appearance")),
-                    "wears_now": _wardrobe_now(task, cid, ((v2.get("subjects") or {}).get(cid) or {}).get("wardrobe"))}
+                    "looks": _en(((v2.get("subjects") or {}).get(cid) or {}).get("appearance")) or _own_look(entities[cid])[0],
+                    "wears_now": _wardrobe_now(task, cid, ((v2.get("subjects") or {}).get(cid) or {}).get("wardrobe")
+                                               or _own_look(entities[cid])[1])}
                    for cid in entities if cid in visible],
         "place": {"description": _MACHINE.sub("the place", _en(v2.get("setting") or (specs[0].get("space") or {}).get("location_en") if specs else "")),
                   "time_weather_light": _MACHINE.sub("the place", re.sub(r",? within (?:SUBSPACE[-A-Z0-9 /]+)", "", _en(english.get("space_weather_fact")))),
