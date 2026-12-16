@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2913,
+  "file_count": 2914,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "10fee07adff403f739a7e7381118fad51cc46d6fd8d2a6538e72fd268022fcfa"
+      "sha256": "ff83c8a0a263b41856e3b116ec7014bab8a7c56033a84aee71ca0068a59985d0"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -505,7 +505,7 @@
     },
     {
       "path": "docs/knowledge/screenwriter_brief/BRIEF.md",
-      "sha256": "ae852ed6e7f6dceb48ec362b0e67259e3426eecee912e77e29918eac3f9b4f65"
+      "sha256": "79bb09874a3d3bd48029803d24d4580bb9e87d0f8a6007c443a95103301d35ab"
     },
     {
       "path": "docs/knowledge/screenwriter_brief/CUSTOMER_SCRIPT.md",
@@ -777,7 +777,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
-      "sha256": "317a9381ea4cb2f0b6820f842f9b17fc28f7e31941bcb74703179142bdee3487"
+      "sha256": "d14242aa8c70294a459fb28b622336d888b85b46d78e97e2e810d297bf655ec3"
     },
     {
       "path": "lines/nalu/runtime/tools/build_final_cut_speaker_map.py",
@@ -1169,7 +1169,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "98567141adf9cb10ead789dbc7661be3f7d7fbe1c9838f61a518c9db2bcd1bc2"
+      "sha256": "00e199217265c1a2a76f1aa274a883a71d0e33d52f60f1523c770d768d77adbb"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -11190,6 +11190,10 @@
     {
       "path": "tools/tests/test_wardrobe_no_foreign_defaults.py",
       "sha256": "a08544ffdfed3bed3c7a11a47a7d41863a57ff58504e80be4cb8ef9c188ffa89"
+    },
+    {
+      "path": "tools/tests/test_wardrobe_now.py",
+      "sha256": "0a1116ac1a3edbc8ac993e679f01d62ce362799772f28def9964a927be361bf4"
     },
     {
       "path": "tools/tests/test_wardrobe_variant_registration_gate.py",
