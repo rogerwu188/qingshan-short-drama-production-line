@@ -338,6 +338,22 @@ class E04LiveCliTests(unittest.TestCase):
         self.assertEqual(set(report["unverified"]), {"lexicon_violation", "mascot_in_story", *fcd.HUMAN_REVIEW_DETECTORS})
 
 
+
+class EnglishReadback(unittest.TestCase):
+    """ROAN E01 (device 0430, 2026-12-16): English lines were transcribed as Chinese and the captions called wrong."""
+
+    def test_english_is_a_read_back_language(self):
+        import final_cut_audience_detectors as det
+        self.assertEqual(det.cue_similarity(det.normalise_subtitle_text("That's yours.", "en"),
+                                            det.normalise_subtitle_text("that's yours", "en"), "en"), 1.0)
+        self.assertLess(det.cue_similarity(det.normalise_subtitle_text("You wrote?", "en"),
+                                           det.normalise_subtitle_text("你写的吗?", "en"), "en"), 0.5)
+
+    def test_the_pipeline_names_english(self):
+        src = (Path(__file__).resolve().parents[2] / "lines/nalu/runtime/tools/nalu_pipeline.py").read_text(encoding="utf-8")
+        self.assertIn('ctx_language(ctx) in ("en", *_lang.PROFILE_LANGUAGES)', src)
+
+
 if __name__ == "__main__":
     unittest.main()
 

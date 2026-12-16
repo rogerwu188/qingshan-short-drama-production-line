@@ -457,7 +457,7 @@ def normalise_subtitle_text(text: str, language: str = "zh") -> str:
     Japanese / Korean (2026-11-18): never traditional -> simplified (it would rewrite Japanese kanji);
     Japanese katakana is folded to hiragana so a script choice of the ASR is not a mismatch.  Spanish
     (2026-12-14): accents / tildes folded (ASR and writer disagree on "esta" / "está"), ¿ ¡ dropped."""
-    if language == "es":
+    if language in ("en", "es"):
         value = unicodedata.normalize("NFKD", str(text or ""))
         value = "".join(ch for ch in value if not unicodedata.combining(ch))
         return re.sub(r"[\W_]+", "", value).lower()
@@ -598,7 +598,7 @@ def cue_similarity(expected: str, heard: str, language: str = "zh") -> float:
     if not heard:
         return 0.0
     score = _seq_similarity(expected, heard)
-    if language in ("ja", "ko", "es"):  # pinyin homophones are a Chinese rescue only
+    if language in ("en", "ja", "ko", "es"):  # pinyin homophones are a Chinese rescue only
         return round(score, 3)
     pe, ph = _pinyin(expected), _pinyin(heard)
     if pe and ph:
@@ -773,6 +773,8 @@ def load_or_run_readback(media: Path, cache: Path | None, *, model: str,
             payload = json.loads(cache.read_text(encoding="utf-8"))
         except ValueError:
             payload = None
+        if language == "en" and isinstance(payload, dict) and payload.get("language") != "en":
+            payload = None  # read back as Chinese before 2026-12-16
         if isinstance(payload, dict) and payload.get("media_sha256") == sha and isinstance(payload.get("segments"), list) \
                 and not payload.get("partial"):
             return payload["segments"], f"readback_cache:{cache.name}"
@@ -792,6 +794,7 @@ def load_or_run_readback(media: Path, cache: Path | None, *, model: str,
         cache.parent.mkdir(parents=True, exist_ok=True)
         tmp = cache.with_name(cache.name + ".tmp")
         tmp.write_text(json.dumps({"schema": "qingshan.final_cut_readback_asr.v1", "media": media.name, "media_sha256": sha,
+                                   **({"language": language} if language != "zh" else {}),
                                    "model": model, "partial": partial, "windows_done": done_index + 1 if partial else None,
                                    "window_count": len(windows) if windows else None,
                                    "segments": rows_prefix + rows}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -918,7 +921,7 @@ def evaluate_from_measurements(m: dict[str, Any], options: dict[str, Any] | None
             m.get("subtitle_cues"), m.get("readback_segments"),
             similarity=opts["subtitle_match_similarity"], window_s=opts["subtitle_match_window_s"],
             min_agreement=opts["subtitle_agreement_min"], outside_max_s=opts["outside_cue_speech_max_s"],
-            **({"language": m["language"]} if m.get("language") in ("ja", "ko", "es") else {})),
+            **({"language": m["language"]} if m.get("language") in ("en", "ja", "ko", "es") else {})),
         "loudness": decide_loudness(m.get("integrated_lufs"), m.get("true_peak_dbtp"), segments,
                                     release_lufs=opts["release_lufs"], tolerance=opts["release_lufs_tolerance"],
                                     release_tp=opts["release_tp"], window_range=opts["window_lufs_range"],
@@ -1160,8 +1163,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="cache for the whole-mix ASR read-back (subtitle_asr_agreement); reused when its media_sha256 "
                              "matches --media, written after a fresh transcription")
     parser.add_argument("--readback-model", default=DEFAULTS["readback_asr_model"])
-    parser.add_argument("--language", choices=("zh", "ja", "ko", "es"), default="zh",
-                        help="dialogue language of the subtitle read-back (ja / ko since 2026-11-18, es since "
+    parser.add_argument("--language", choices=("zh", "en", "ja", "ko", "es"), default="zh",
+                        help="dialogue language of the subtitle read-back (en since 2026-12-16: English lines were read "
+                             "back as Chinese, 'You wrote?' -> '你写的吗?'; ja / ko since 2026-11-18, es since "
                              "2026-12-14; default zh as before)")
     parser.add_argument("--no-readback", action="store_true",
                         help="skip the read-back transcription (subtitle_asr_agreement reports UNVERIFIED)")

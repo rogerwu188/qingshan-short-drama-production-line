@@ -19192,7 +19192,7 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
                                 # took 2 h on this 8 GB machine)
                                 "--readback-asr-json", p.readback_asr, "--readback-model", s7_asr_model(),
                                 # ja / ko / es read back in their own language (zh / en keep the historical call)
-                                *(["--language", ctx_language(ctx)] if ctx_language(ctx) in _lang.PROFILE_LANGUAGES
+                                *(["--language", ctx_language(ctx)] if ctx_language(ctx) in ("en", *_lang.PROFILE_LANGUAGES)
                                   else [])]
     if chain_windows_ok:
         # line windows rebuilt on the finished candidate by the post-level chain (unit-bounded, Roger 2026-10-30):
