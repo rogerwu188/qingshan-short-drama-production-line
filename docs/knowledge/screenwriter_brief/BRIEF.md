@@ -143,7 +143,7 @@ YAML 用普通的块写法，值里有冒号就加引号。
   `#先物:PROP:道具名:TILT_UP` 先见物再见人。每场最难的那一句标 `#转折`，一场一个。
 
 **4. <EP>_CAST_PROPS.yaml**：`episode`、`title`、`project_id`（等于 series_id）、`dialogue_language`、`protagonist_ids`，以及
-- `cast:` 本集出场或说话的人：`id, name, short_names, english_name, gender, age, appearance, wardrobe, voice`（写名字）`, voice_persona, voice_persona_en`。没有戏的人不写进来；只有声音的旁白，`appearance` 写 voice only。
+- `cast:` 本集出场或说话的人：`id, name, short_names, english_name, gender, age, appearance, wardrobe, voice`（写名字）`, voice_persona, voice_persona_en`。没有戏的人不写进来；只有声音的旁白，`appearance` 写 voice only。这一集穿的和他前几集的样子不同（脱了外套、换了衣服），加一行 `wardrobe_now`：现在穿的整套，用本剧语言写。
 - `props:` `id, name, aliases`（不用单字）`, owner`（本集出场的人物 ID）`, hand, description, description_en`。会动的生物也写在这里，加 `kind: CREATURE`。
 - `locations:` `id, name, time, weather, light, set_pieces`（3 件以上陈设）`, ambience`（听得见什么）`, axis`（主要陈设的左右关系）`, description, description_en`（唯一、具体的样子；车要写车型、颜色、几座、车内还是车外）。
 - `ledger:` `{id, kind, thread, scene_id, anchor}`，`anchor` 是那一镜动作或台词里的原话片段。至少 2 个 `SETUP`（埋）、2 个 `PAYOFF`（收，加 `pays_off: 埋的 id`，

@@ -3409,6 +3409,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
         # E02 2026-12-08: a 45 s duel piece, owner asks >= 70 % action and <= 3 lines, failed 35 % speech coverage)
         **({"dialogue_density": {"verdict": "WARN"}} if _ab.action_heavy(brief) else {}),
     }
+    apply_wardrobe_now(shots_out, cast_props.get("cast") or [])
     source = cast_props.get("source") if isinstance(cast_props.get("source"), dict) else {}
     sheet_switch = _clean(cast_props.get("character_reference_sheet")
                           or (brief.get("character_reference_sheet") if isinstance(brief, dict) else "")).upper()
@@ -3651,6 +3652,19 @@ def _wardrobe(row: dict[str, Any]) -> dict[str, Any]:
     return {}
 
 
+def apply_wardrobe_now(shots: list[dict[str, Any]], cast_rows: list[dict[str, Any]]) -> list[str]:
+    """WARDROBE_NOW_V1 (ROAN "Everyday finds" E02, 2026-12-16): the lead's locked cards all wear the raincoat she took
+    off in E01.  A CAST_PROPS cast row says what is worn instead in ``wardrobe_now``; it becomes every shot's
+    ``wardrobe_state_overrides``, the state the keyframe, its review and the H3 prompt already follow (the card then
+    gives face, age, hair and body only).  Returns the character ids."""
+    now = {_clean(r.get("id") or r.get("character_id")): _clean(r.get("wardrobe_now")) for r in cast_rows
+           if isinstance(r, dict) and _clean(r.get("wardrobe_now"))}
+    for shot in shots if now else []:
+        spec = shot["prompt_spec"]
+        spec["wardrobe_state_overrides"] = {**now, **(spec.get("wardrobe_state_overrides") or {})}
+    return sorted(now)
+
+
 def _prop_ref(row: dict[str, Any], cast: Cast) -> dict[str, Any]:
     owner = cast.resolve(_clean(row.get("owner"))) or _clean(row.get("owner"))
     return {"prop": _clean(row.get("name")), "prop_id": _clean(row.get("id")), "entity_id": _clean(row.get("id")),
@@ -3786,6 +3800,14 @@ def _source_binding(source: dict[str, Any], chapters: list[Any]) -> dict[str, An
         out["primary_source_chapter"] = str(chapters[0])
         out["source_chapters"] = [str(c) for c in chapters]
     files = [f for f in source.get("files") or [] if isinstance(f, dict)]
+    if out.get("source_file") and not out.get("source_sha256"):
+        # SOURCE_FILE_BARE_NAME_V1 (ROAN "Everyday finds" E02, 2026-12-16): ``source_file: script.txt`` beside the full
+        # path of the chapter: the reference row had no hash and S3 refused the requirements.  Bind the chapter file.
+        for row in files:
+            path = Path(_clean(row.get("path")))
+            if path.is_absolute() and path.is_file():
+                out.update(source_file=str(path), source_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+                break
     if files:
         out["source_files"] = files
     return out

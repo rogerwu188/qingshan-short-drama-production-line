@@ -287,6 +287,18 @@ def authored(
 # --------------------------------------------------------------------------- #
 # GSM-derived spatial topology (used when the overlay does not author it)
 # --------------------------------------------------------------------------- #
+def screenplay_wardrobe(contract: dict[str, Any], row: dict[str, Any]) -> str:
+    """What the writer dressed this character in for THIS episode (SCREENPLAY_V1), '' otherwise.
+
+    ROAN "Everyday finds" E02 (2026-12-16): the wardrobe row fell back to the previous episode's text and put back the
+    raincoat the lead had taken off; the keyframe prompt and its review read that row."""
+    if contract.get("writer_format") != "SCREENPLAY_V1":
+        return ""
+    garments = row.get("wardrobe_garments") if isinstance(row.get("wardrobe_garments"), dict) else {}
+    texts = [str(v).strip().rstrip(";；") for v in garments.values() if isinstance(v, str) and v.strip()]
+    return "" if not texts or texts == ["见生产简报"] else "; ".join(dict.fromkeys(texts))
+
+
 def fill_space_map_fields(manifest: dict[str, Any], gsm: dict[str, Any] | None,
                           episode: str) -> dict[str, Any]:
     """Give a manifest the GSM fields this builder reads when its writer did not emit them.
@@ -664,7 +676,7 @@ def build(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, str], dic
                 prior_ward = library.spec_field(candidate, "description")
                 break
         description = authored(
-            overlay_get(overlay, "wardrobe", cid, "description"),
+            overlay_get(overlay, "wardrobe", cid, "description") or screenplay_wardrobe(contract, row),
             sentinel="WARDROBE_STATE_DESCRIPTION", fallback=prior_ward,
             missing=missing, asset_id=ward_id, field="specification.description",
             fallback_source="prior_library WARD-* specification.description",
