@@ -430,6 +430,7 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
     runs between them are cut into 10-15 s chunks as before."""
     rows: list[dict[str, Any]] = []
     fights = fight_scene_ids(shots) if exchange_active() else set()
+    six = six_section_planning(shots)  # H3_SIX_SECTION_V1: None unless the series' prompt writer is on
     for chain in chains(shots):
         secs = [natural_shot_seconds(s, language) for s in chain]
         first_cont = _cont(chain[0])
@@ -440,7 +441,8 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
         parts, exchanges = exchange_parts(chain, secs, fights) if fights else (plan_chain(chain, secs), set())
         long_meta: dict[int, dict[str, Any]] = {}
         if exchanges and long_take_active():  # LONG_TAKE_FIGHT_V1
-            parts, exchanges, long_meta = merge_long_takes(chain, parts, exchanges)
+            parts, exchanges, long_meta = merge_long_takes(chain, parts, exchanges,
+                                                           max_actions=2 if six is not None else None)
         chain_id = shot_scene(chain[0]) or str(chain[0].get("shot_id"))
         previous_angles: list[str] = []
         previous_group: list[dict[str, Any]] = []
@@ -485,6 +487,10 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
                 # than the ones it needs (H3 turned the person in the frame into the new character) or on a crowd
                 own_reason = tail_start_refusal(previous_group, previous_exchange, group, exchange)
                 own_keyframe = bool(own_reason)
+            if six is not None and k > 1 and not own_keyframe and not exchange and previous_group \
+                    and not six.same_view(previous_group[-1], group[0]):
+                # a cut to another angle: a start frame drawn for that angle, never the last frame of the old one
+                own_keyframe, own_reason = True, "NEW_ANGLE"
             previous_group, previous_exchange = group, exchange
             if k > 1 and previous_angles and not own_keyframe:  # opens on the previous chunk's last frame
                 angles[0] = previous_angles[-1]
@@ -1061,12 +1067,27 @@ def long_take_active(environ: dict[str, str] | None = None) -> bool:
     return value not in {"off", "0", "false", "no", "legacy"}
 
 
-def long_take_sizes(beats: int) -> list[int]:
+def six_section_planning(shots: list[dict[str, Any]]) -> Any:
+    """The H3_SIX_SECTION_V1 module when this episode is planned for model-written prompts, else None."""
+    try:
+        try:
+            from tools import h3_six_section as _six  # noqa: PLC0415
+        except ModuleNotFoundError:  # pragma: no cover - flat sys.path deployments
+            import h3_six_section as _six  # type: ignore  # noqa: PLC0415
+        if not _six.writer():
+            return None
+        episode = str((shots[0] if shots else {}).get("shot_id") or "").split("-", 1)[0]
+        return _six if _six.episode_planning(episode) else None
+    except Exception:  # noqa: BLE001 -- planning as before
+        return None
+
+
+def long_take_sizes(beats: int, most: int = LONG_TAKE_MAX_BEATS) -> list[int]:
     """How a run of ``beats`` continuing exchanges falls into long units of <= 4 (as even as possible): 2 -> [2],
     4 -> [4], 5 -> [3, 2], 6 -> [3, 3], 7 -> [4, 3], 9 -> [3, 3, 3].  A lone exchange stays a 4 s exchange ([1])."""
     if beats <= 1:
         return [max(0, beats)]
-    units = math.ceil(beats / LONG_TAKE_MAX_BEATS)
+    units = math.ceil(beats / most)
     return [beats // units + (1 if k < beats % units else 0) for k in range(units)]
 
 
@@ -1104,13 +1125,14 @@ def long_take_shot_seconds(groups: list[list[int]], segments: list[dict[str, Any
     return [round(v, 1) for v in out]
 
 
-def merge_long_takes(chain: list[dict[str, Any]], parts: list[list[int]], exchanges: set[int]
-                     ) -> tuple[list[list[int]], set[int], dict[int, dict[str, Any]]]:
+def merge_long_takes(chain: list[dict[str, Any]], parts: list[list[int]], exchanges: set[int],
+                     max_actions: int | None = None) -> tuple[list[list[int]], set[int], dict[int, dict[str, Any]]]:
     """LONG_TAKE_FIGHT_V1: (parts, exchange part indexes, {part index: {beats, close}}) with every run of
     consecutive exchanges that CONTINUE one fight merged into long units of 2-4 beats (:func:`long_take_sizes`).  An
     exchange continues the previous one when it would open on that exchange's real tail (no START_FRAME_CAST_V1
     refusal: same people, no crowd); a long unit never shows more people than one chunk may name (FACE_CAP_V1 with
-    the creature slot).  A run of one stays a 4 s exchange."""
+    the creature slot).  A run of one stays a 4 s exchange.  ``max_actions`` (H3_SIX_SECTION_V1): a unit holds at most
+    that many written actions (shots), so a longer fight becomes more, shorter clips."""
     runs: list[list[int]] = []
     for k, idx in enumerate(parts):
         if k not in exchanges:
@@ -1160,12 +1182,13 @@ def merge_long_takes(chain: list[dict[str, Any]], parts: list[list[int]], exchan
                 out_parts.append(parts[k])
             continue
         at = 0
-        sizes = long_take_sizes(len(run))
+        sizes = long_take_sizes(len(run), min(LONG_TAKE_MAX_BEATS, max_actions or LONG_TAKE_MAX_BEATS))
         for n, size in enumerate(sizes):
             members = run[at:at + size]
             at += size
             people, shots = people_of(members)
-            if len(members) < LONG_TAKE_MIN_BEATS or len(people) > chunk_face_cap(shots):
+            if len(members) < LONG_TAKE_MIN_BEATS or len(people) > chunk_face_cap(shots) \
+                    or (max_actions and len(shots) > max_actions):
                 for k in members:  # too many faces for one call: the exchanges stay 4 s calls
                     out_exchanges.add(len(out_parts))
                     out_parts.append(parts[k])
