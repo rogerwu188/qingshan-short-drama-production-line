@@ -1169,7 +1169,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "738f018ef9e902e85b3d7391ec8f5f0aa3b85cb89b0ac7bcbf1e2bd6c192cc48"
+      "sha256": "82c21bfa0757f26a2d30e123bccdb131a72d7e36800309764a7ff41eed64c54f"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -10365,7 +10365,7 @@
     },
     {
       "path": "tools/tests/test_room_props_and_hand_insert.py",
-      "sha256": "f2361f6764f246a0726111c2eba7dd4e670cc5126bae1a942d3fadc2c917741c"
+      "sha256": "7d286d5d224d4487a8a90dfad632f2f7bb4240b287fc1f5cd4cc1d48d195394e"
     },
     {
       "path": "tools/tests/test_run_professional_writer_agent.py",
