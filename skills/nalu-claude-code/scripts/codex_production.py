@@ -1640,13 +1640,17 @@ TRANSLATE_TIMEOUT_S = 900
 
 
 def _dotenv(name: str) -> str:
-    """A NON-secret setting from the engine .env (orders path, owner id); never used for keys."""
+    """A NON-secret setting from the engine .env (orders path, owner id); never used for keys.
+
+    The LAST assignment wins, as when paid_stage.sh sources the file: each ROAN order appends its own owner, and the
+    first line belonged to the previous customer -- the default acceptance the tick recorded for 0430 E01 carried that
+    other account and was ignored, so Codex had to be woken to record it again (2026-12-16)."""
     try:
-        m = re.search(rf"^\s*(?:export\s+)?{re.escape(name)}=(.*)$",
+        rows = re.findall(rf"^\s*(?:export\s+)?{re.escape(name)}=(.*)$",
                       (roots()[0] / ".env").read_text(encoding="utf-8", errors="ignore"), re.M)
     except OSError:
         return ""
-    return m.group(1).strip().strip("'\"") if m else ""
+    return rows[-1].strip().strip("'\"") if rows else ""
 
 
 def orders_inbox() -> Path:
