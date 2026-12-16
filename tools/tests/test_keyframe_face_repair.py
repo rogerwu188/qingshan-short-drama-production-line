@@ -52,6 +52,28 @@ def test_odd_headshot_is_replaced_and_the_answer_is_cached(tmp_path):
     assert cfa.agreeing_view(row, tmp_path, cache=cache, embed=never) == got
 
 
+def test_threads_load_and_measure_once(tmp_path):
+    """ROAN "Everyday finds" E02: every builder thread loaded its own face model and the build ran out of memory."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    row, vectors = asset(tmp_path)
+    inside, most, calls, guard = [0], [0], [0], threading.Lock()
+
+    def embed(path):
+        with guard:
+            inside[0] += 1
+            calls[0] += 1
+            most[0] = max(most[0], inside[0])
+        time.sleep(0.01)
+        with guard:
+            inside[0] -= 1
+        return vectors[path]
+    with ThreadPoolExecutor(6) as pool:
+        got = list(pool.map(lambda _: cfa.agreeing_view(row, tmp_path, cache=tmp_path / "c.json", embed=embed), range(6)))
+    assert (most[0], calls[0]) == (1, 4) and all(g["view"] == cfa.BUST for g in got)
+
+
 def test_a_headshot_that_agrees_or_cannot_be_measured_stays(tmp_path):
     row, vectors = asset(tmp_path, odd=False)
     assert cfa.agreeing_view(row, tmp_path, embed=lambda p: vectors[p]) is None
