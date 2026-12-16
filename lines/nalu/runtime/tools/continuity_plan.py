@@ -43,20 +43,35 @@ CRAFT_CODE = "CONTINUITY"
 #: a shot exit that is a held pose, not an action still in progress (cut-on-action needs motion at the cut)
 HELD_POSE = re.compile(r"(?:停住|定住|不动|静止|凝住|僵住|站定|坐定|保持不动|一动不动|定格|停在原处|停下(?:来)?$)\s*[。.]?$")
 #: action words that change posture (the subject's posture in the blocking state)
+#: ENGLISH_LEDGER_V1 (ROAN "Everyday finds" E02, 2026-12-16): an English series writes its action lines, @站位 and @接 in
+#: English and every posture word below was Chinese -- Len stayed "standing in the sunroom doorway" for 22 shots after he
+#: had sat down at the table, and each start frame was asked for it.
 POSTURE_CHANGE = (
-    (re.compile(r"起身|站起|站了起来|立起|直起身"), "standing"),
-    (re.compile(r"坐下|坐回|落座|坐到"), "seated"),
+    (re.compile(r"起身|站起|站了起来|立起|直起身|"
+                r"(?i:\b(?:stands? up|standing up|gets? up|getting up|(?:gets?|getting|rises?|rising) to (?:his|her|their|its) "
+                r"feet|rises? from (?:the|his|her|a)|rising from (?:the|his|her|a)|push(?:es|ing) up from)\b)"), "standing"),
+    (re.compile(r"坐下|坐回|落座|坐到|"
+                r"(?i:\b(?:sits? down|sitting down|takes? (?:a|the|his|her) seat|(?:lowers?|lowering) (?:him|her|them)self "
+                r"(?:in|on)to|(?:bends?|bending|sinks?|sinking|settles?|settling|drops?|dropping) into (?:a|the|his|her) "
+                r"(?:\w+ )?(?:chair|seat|sofa|armchair))\b)"), "seated"),
     # KNEEL_INTO_V1 (焚骨宴 E12-S01-02, 2026-12-14): 「膝盖落进草里」 / 「跪进草里」 never made 陈七 kneel
-    (re.compile(r"跪下|跪倒|跪在|跪进|跪到|跪了下去|膝盖落[进在到地]|双膝着地|单膝着地"), "kneeling"),
-    (re.compile(r"躺下|倒下|倒在"), "lying"),
+    (re.compile(r"跪下|跪倒|跪在|跪进|跪到|跪了下去|膝盖落[进在到地]|双膝着地|单膝着地|"
+                r"(?i:\b(?:kneels? down|kneeling down|(?:drops?|dropping|sinks?|sinking|falls?) to (?:his|her|their|one) "
+                r"knees?)\b)"), "kneeling"),
+    (re.compile(r"躺下|倒下|倒在|(?i:\b(?:lies down|lying down|falls? to the (?:ground|floor))\b)"), "lying"),
     # ENTRY_POSTURE_V1 (焚骨宴 E10-S02-08): 「阿拾蹲到旧木柜前」 never changed her posture -- she stayed 「站在案前」
-    (re.compile(r"蹲下|蹲到|蹲在|蹲身|下蹲|往下蹲|蹲了下去"), "crouching"),
+    (re.compile(r"蹲下|蹲到|蹲在|蹲身|下蹲|往下蹲|蹲了下去|(?i:\b(?:crouch(?:es|ing)? down|squats? down)\b)"), "crouching"),
 )
 #: 伏 / 趴 (伏在豁口上) are lying prone (Mac line L02 E04 S01-13, 2026-12-09: she stayed "kneeling" while 伏在豁口上 and
 #: the prompt said "kneeling, Lying prone over the gap"); 起伏 / 埋伏 / 潜伏 are not a posture (:data:`NOT_PRONE`)
 POSTURE_WORDS = (("坐", "seated"), ("站", "standing"), ("立", "standing"), ("跪", "kneeling"), ("躺", "lying"),
                  ("伏", "lying"), ("趴", "lying"), ("蹲", "crouching"), ("倚", "leaning"), ("靠", "leaning"))
 NOT_PRONE = re.compile(r"[起埋潜]伏")
+#: ENGLISH_LEDGER_V1: the posture a where / ``姿=`` value written in English states (its first clause)
+POSTURE_WORD_EN = re.compile(r"\b(?:(?P<standing>standing|stands)|(?P<seated>seated|sitting|sits)|(?P<kneeling>kneeling|"
+                             r"kneels?)|(?P<lying>lying|lies)|(?P<crouching>crouching|crouche?s?|squatting|squats?))\b", re.I)
+#: ... and a value that also says where (standing at the counter / seated in the chair across from her)
+PLACE_EN = re.compile(r"\b(?:at|in|on|by|beside|behind|across|near|next to|against|opposite|between|under)\b", re.I)
 POSTURE_EN = {"seated": "seated", "standing": "standing", "kneeling": "kneeling", "lying": "lying down",
               "crouching": "crouching", "leaning": "leaning"}
 POSTURE_STAY_EN = {"seated": "stays seated", "standing": "stays standing", "kneeling": "stays kneeling",
@@ -167,7 +182,9 @@ PRESENCE_STATES = (
     ("present", re.compile(r"入场|回来|回到|返回|重新出现|在场")),
 )
 #: a bare posture word (站 / 坐着 / 起身): it changes the posture, the @站位 position stays
-BARE_POSTURE = re.compile(r"[站坐立跪躺蹲倚靠走跑][着立下起]?|起身|站起|坐下|跪下|躺下")
+BARE_POSTURE = re.compile(r"[站坐立跪躺蹲倚靠走跑][着立下起]?|起身|站起|坐下|跪下|躺下|"
+                          r"(?i:stand(?:s|ing)?(?: up)?|sit(?:s|ting)?(?: down)?|seated|kneel(?:s|ing)?(?: down)?|"
+                          r"crouch(?:es|ing)?|lying(?: down)?)")
 #: a set value that says there is no such item (门=-（露天荒原） / 门=无)
 NO_SET_ITEM = re.compile(r"^(?:[-—–－]|无|没有|none\b)", re.I)
 #: the ground is never "empty" in the ledger (a creature moving from 地面 to 碎石地 left nothing behind)
@@ -280,7 +297,8 @@ def posture_of(text: str) -> str:
             continue
         if word in ("倚", "靠") and word in head:
             return posture
-    return ""
+    m = POSTURE_WORD_EN.search(re.split(r"[,;，；]", text)[0])
+    return m.lastgroup if m else ""
 
 
 #: 「半跪转半立」 / 「坐转站」: a posture-to-posture transition written with 转 (not 转身 / 转向)
@@ -321,6 +339,11 @@ def where_in_posture(where: str, posture: str, value: str) -> str:
     碎石圈中央 + 半立 -> 半立在碎石圈中央); without one, the writer's value is the new where."""
     where = str(where or "")
     old = posture_of(where)
+    en = POSTURE_WORD_EN.search(re.split(r"[,;，；]", where)[0])
+    if en and not re.search(r"[\u4e00-\u9fff]", where):  # ENGLISH_LEDGER_V1: standing at the table -> seated at the table
+        if len(str(value or "").split()) > 1 and posture_of(value) == posture:
+            return str(value).strip()
+        return f"{where[:en.start()]}{POSTURE_EN.get(posture, '')}{where[en.end():]}".strip()
     zh_old = POSTURE_ZH.get(old, "")
     head = re.split(r"[，,；;]", where)[0].strip()
     value = str(value or "").strip()
@@ -361,6 +384,13 @@ def relocation_clause(text: str, name: str, others: Iterable[str]) -> str:
             if RELOCATES.search(clause) and not REACTION_NOT_BODY.search(clause):
                 found = clause
     return found
+
+
+def places_en(value: str) -> bool:
+    """ENGLISH_LEDGER_V1: a ``姿=`` value that says posture and place in English (standing at the counter)."""
+    value = str(value or "")
+    m = POSTURE_WORD_EN.search(re.split(r"[,;，；]", value)[0])
+    return bool(m and PLACE_EN.search(value[m.end():]))
 
 
 def relocates(value: str) -> bool:
@@ -473,7 +503,13 @@ def parse_blocking(body: str) -> dict[str, Any]:
         if key in PROP_KEYS:
             out["props"].extend(parse_prop_states(value))
         elif key in SET_KEYS:
-            out["set"][key] = value
+            # SEVERAL_SET_ITEMS_V1: 门=sunroom door·开;porch door·关 is two doors, each with its own state -- as one
+            # item all of them were "closed"
+            items = [x.strip() for x in re.split(r"[;；]", value) if x.strip()]
+            if len(items) > 1 and all(re.search(r"[·•]", x) for x in items):
+                out["set"].update({re.split(r"\s*[·•]\s*", x)[0]: x for x in items})
+            else:
+                out["set"][key] = value
         else:
             out["people"][key] = value
     return out
@@ -513,7 +549,8 @@ def presence_of(value: str) -> str:
 def posture_pairs(text: str, resolve: Callable[[str], str]) -> list[tuple[str, str]]:
     """``姿=凌瑶=侧身;商余烬=倒地（原形）`` (the flow's posture field) -> [(character id, value)]."""
     out: list[tuple[str, str]] = []
-    for part in re.split(r"\s*[;；,，]\s*", str(text or "")):
+    # an English value keeps its own commas (standing at the table, across from her); "a=x, b=y" is still two people
+    for part in re.split(r"\s*(?:[;；，]|,(?! [a-z][^=;；，,]*(?:[,;；，]|$)))\s*", str(text or "")):
         who, sep, value = part.partition("=")
         if not sep:
             who, sep, value = part.partition("：")
@@ -1012,7 +1049,33 @@ def _place_state(ctx: Ctx, row: dict[str, str], where: str) -> dict[str, str]:
     holder = ctx.resolve(row.get("holder") or "") if row.get("holder") else ""
     if row.get("holder") and not holder:  # "铜镜@案上" parsed as a holder when the place is a cast-less word
         return {"holder": "", "hand": "", "place": row["holder"]}
-    return {"holder": holder, "hand": row.get("hand") or "", "place": "" if holder else (row.get("place") or "")}
+    place = "" if holder else (row.get("place") or "")
+    return {"holder": holder, "hand": row.get("hand") or "", "place": place,
+            **({"covered": "1"} if covered_by_prop(ctx, place) else {})}
+
+
+#: a thing under one of these is still seen (桌下 / under the chair)
+_OPEN_BELOW = re.compile(r"(?:[桌案床椅凳柜架]|table|desk|bed|chair|bench|stool|shelf|cart)$", re.I)
+
+
+def on_a_prop(ctx: Ctx, place: str) -> tuple[str, str]:
+    """('on' / 'under', prop id) when the place is the top or the underside of a declared loose prop (「CreamEnvelope下」,
+    "on the plates"), ('', '') otherwise (a place in the room, inside a box, on furniture)."""
+    place = _clean(place).lower()
+    for pid in getattr(ctx, "prop_rows", None) or {}:
+        for name in ctx.prop_names(pid):
+            n = re.escape(name.lower())
+            m = re.fullmatch(rf"(?:(?P<en>on|under|beneath|below)\s+(?:the\s+)?)?{n}(?:的|之)?(?P<zh>上|下|底下?)?面?", place)
+            side = (m.group("en") or m.group("zh") or "") if m else ""
+            if side and not _OPEN_BELOW.search(name):
+                return ("on" if side in ("on", "上") else "under"), pid
+    return "", ""
+
+
+def covered_by_prop(ctx: Ctx, place: str) -> bool:
+    """COVERED_PROP_V1 (ROAN "Everyday finds" E02, 2026-12-16): the second envelope lies exactly under the first until
+    the last shot (蓝信封@白信封下); every start frame listed it, so it would have been drawn from the first one on."""
+    return bool(place) and on_a_prop(ctx, place)[0] == "under"
 
 
 def _split_beat(shot: dict[str, Any]) -> dict[str, Any]:
@@ -1155,6 +1218,11 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                 warnings.append(f"ENTRANCE_UNSHOWN:{sid}:{cid}")
             on_stage.add(cid)
         start_people = {cid: dict(people.get(cid) or {}) for cid in visible}
+        # MASTER_STATE_V1 (ROAN "Everyday finds" E02, 2026-12-16): the director frames everybody in the scene's first
+        # shot; their places and what they hold belong in its start state, not only the acting character's
+        everybody = [c for c in people if c in present_ids]
+        master_extra = [c for c in everybody if c not in visible] if index == 0 and len(everybody) >= 2 and \
+            (sh.get("key_moment") or {}).get("role") != "POV_INSERT" else []
         # PRESENCE_V1 change shot (L01 S02-03: the entry is 玄衣还在往下塌): whoever leaves / changes form IN this shot
         # starts from the shot's own entry action, not the scene-start where (往荒原外走), and the creature he becomes
         # is not there yet at the first frame
@@ -1184,8 +1252,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                 if after and after != before:
                     changes[cid] = (before, after)
                     if old_posture and after != old_posture and presence_of(value) not in PRESENCE_GONE:
-                        moved[cid] = last if relocates(last) else where_in_posture(old_where, after, last)
-                elif relocates(last) and presence_of(value) not in PRESENCE_GONE:
+                        moved[cid] = last if relocates(last) or places_en(last) else where_in_posture(old_where, after, last)
+                elif (relocates(last) or places_en(last)) and presence_of(value) not in PRESENCE_GONE:
                     moved[cid] = last
                 continue
             declared = declared_posture(value)
@@ -1211,7 +1279,7 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                     not BARE_POSTURE.fullmatch(value) and declared_posture(value) and old_posture
                     and declared_posture(value) != old_posture):
                 moved[cid] = value
-            elif not BARE_POSTURE.fullmatch(value) and relocates(value) and value not in old_where \
+            elif not BARE_POSTURE.fullmatch(value) and (relocates(value) or places_en(value)) and value not in old_where \
                     and presence_of(value) not in PRESENCE_GONE:
                 moved[cid] = value  # WHERE_FOLLOWS_MOVE_V1: the new place replaces the old one
             elif not BARE_POSTURE.fullmatch(value) and value not in old_where and "→" not in value \
@@ -1317,7 +1385,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
         _land_props_from_earlier_beats(ctx, pairs, index, props, sid, num, warnings)
         start_props = {pid: dict(state) for pid, state in props.items()}
         gone_names = [ctx.name(c) for c in gone if ctx.name(c)]
-        live_places = {p for p in scene_places if not GROUND.fullmatch(p) and not any(p.startswith(n) for n in gone_names)}
+        live_places = {p for p in scene_places if not GROUND.fullmatch(p) and not any(p.startswith(n) for n in gone_names)
+                       and not on_a_prop(ctx, p)[0]}  # "plates上空着" says nothing about a place
         # ---- STATE_LEDGER: the set (doors / windows) and every person's gaze target at START and END
         start_set = dict(set_state)
         for part in GAZE_SPLIT.split(flow.get("set", "")):
@@ -1361,7 +1430,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                     start_props[pid] = {"holder": who, "hand": hand or "", "place": ""}
         entering_where = next((f"在{v}处" for k, v in set_zh.items() if "门" in k), "")
         start_state = _snapshot({cid: (start_people.get(cid) or ({"where": entering_where, "posture": "standing"}
-                                                                 if cid in entrance else {})) for cid in visible},
+                                                                 if cid in entrance else {})) for cid in visible}
+                                | {cid: dict(people[cid]) for cid in master_extra},
                                 start_props, start_set, gaze, live_places)
         _with_set_desc(start_state, set_zh)
         for pid in emerging:
@@ -1476,8 +1546,10 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                 block["bridge_en"] = _english(ctx, "bridge", bridge, sid)
         end_people = {cid: {**(start_people.get(cid) or {}), **({"posture": changes[cid][1]} if cid in changes else {})}
                       for cid in visible if cid not in changing}  # by the end he has left / is the creature
+        end_people.update({cid: dict(people[cid]) for cid in master_extra})
         scene_places |= {state["place"] for state in props.values() if state.get("place")}
-        live_places = {p for p in scene_places if not GROUND.fullmatch(p) and not any(p.startswith(n) for n in gone_names)}
+        live_places = {p for p in scene_places if not GROUND.fullmatch(p) and not any(p.startswith(n) for n in gone_names)
+                       and not on_a_prop(ctx, p)[0]}  # "plates上空着" says nothing about a place
         end_state = _with_set_desc(_snapshot(end_people, props, set_state, gaze, live_places), set_zh)
         block["state"] = {"start": start_state, "end": end_state,
                           "start_en": state_brief_en(start_state, ctx, sid, pov=key_now.get("role") == "POV_INSERT"),
@@ -1869,9 +1941,19 @@ def _snapshot(people: dict[str, dict[str, str]], props: dict[str, dict[str, str]
     used = {state.get("place") for state in props.values() if state.get("place")}
     return {"people": {cid: {"where": state.get("where", ""), "posture": state.get("posture", ""),
                              **({"gaze": gaze[cid]} if cid in gaze else {})} for cid, state in people.items()},
-            "props": {pid: {k: v for k, v in state.items() if v} for pid, state in props.items()},
+            "props": {pid: {k: v for k, v in state.items() if v} for pid, state in props.items() if not state.get("covered")},
             "set": dict(set_state), "empty_places": sorted(p for p in places if p and p not in used and not _occupied(p, used)
                                                            and not _HAND_PLACE.search(p))}
+
+
+def _out_of_frame(state: dict[str, Any], row: dict[str, str], ctx: Ctx) -> bool:
+    """HELD_OFF_FRAME_V1 (ROAN "Everyday finds" E02, 2026-12-16): what somebody outside this frame holds is not in it --
+    "plates在Jo左手里" in a two-shot of Lead and Len asks for a third person's hand -- nor is what lies on it."""
+    if not state.get("people"):
+        return False
+    held = {p for p, r in (state.get("props") or {}).items() if r.get("holder") and r["holder"] not in state["people"]}
+    return bool((row.get("holder") and row["holder"] not in state["people"])
+                or (row.get("place") and on_a_prop(ctx, row["place"])[1] in held and held))
 
 
 def _with_set_desc(state: dict[str, Any], desc: dict[str, str]) -> dict[str, Any]:
@@ -1899,7 +1981,7 @@ def _prop_name_en(ctx: Ctx, pid: str) -> str:
     # description_en, and every start-frame fact read "Zhao Liu's both hands holds the prop" (焚骨宴 E01 2026-12-04)
     desc_en = _clean(row.get("description_en")) or (
         _english(ctx, "prop", _clean(row.get("description") or row.get("name")), pid) if row else "")
-    chunks = [c.strip() for c in re.split(r"[,;]|\.(?:\s|$)", re.sub(r"^(?:a|an|the)\s+", "", desc_en, flags=re.I))
+    chunks = [c.strip() for c in re.split(r"[,;]|\.(?:\s|$)", re.sub(r"^(?:a|an|the|one)\s+", "", desc_en, flags=re.I))
               if c.strip()]
     name = _clean(row.get("name_en")) or (noun_before_verb(chunks[0]) if chunks else "")
     if not _clean(row.get("name_en")) and len(name.split()) == 1 and len(chunks) > 1 and not re.search(
@@ -1973,6 +2055,8 @@ def state_brief_en(state: dict[str, Any], ctx: Ctx, where: str, *, pov: bool = F
                 place = f"{posture}, {where_en}"
             out.append(f"{label} is {place + ', ' if place else ''}{look}")
     for pid, row in (state.get("props") or {}).items():
+        if not pov and _out_of_frame(state, row, ctx):
+            continue
         name = _prop_name_en(ctx, pid)
         if row.get("holder"):
             out.append(f"{ctx.en_name(row['holder'])}'s {_hand(row.get('hand'))} holds the {name}")
@@ -2014,8 +2098,11 @@ def state_brief_zh(state: dict[str, Any], ctx: Ctx) -> list[str]:
         look = "直视镜头" if target.get("kind") == "lens" else (
             f"侧身朝向{_target_zh(ctx, target)}，视线落在{_target_zh(ctx, target)}，不看镜头" if _target_zh(ctx, target)
             else "不看镜头")
-        out.append(f"{ctx.name(cid)}{row.get('where') or ''}，{look}")
+        who, where = ctx.name(cid), row.get("where") or ""
+        out.append(f"{who}{' ' if re.match(r'[A-Za-z]', where) and re.search(r'[A-Za-z]$', who) else ''}{where}，{look}")
     for pid, row in (state.get("props") or {}).items():
+        if _out_of_frame(state, row, ctx):
+            continue
         name = _clean(ctx.row(pid).get("name"))
         # PROP_LOOK_IN_START_ZH_V1 (Red Chief E01 VU-012: 「地精在院内草丛」 drew a live goblin for the toppled gnome
         # ornament; El hombre de España S02-07: 「便签」 drew a yellow blank slip for the cream hotel note): a keyframe

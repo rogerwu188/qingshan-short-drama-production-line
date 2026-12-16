@@ -1874,8 +1874,11 @@ def normalize_keyframe_role_semantics(
     return role
 
 
-def reference_use_lines(bindings: list[dict[str, Any]], role: dict[str, Any], open_location: bool = False) -> list[str]:
-    """The prompt's 参考图N purpose block, numbered over the TRANSMITTED bindings only."""
+def reference_use_lines(bindings: list[dict[str, Any]], role: dict[str, Any], open_location: bool = False,
+                        worn_now: dict[str, Any] | None = None) -> list[str]:
+    """The prompt's 参考图N purpose block, numbered over the TRANSMITTED bindings only.  ``worn_now`` = the shot's
+    ``wardrobe_state_overrides``: that person's pictures show clothes he is not wearing (WARDROBE_NOW_V1) -- the plate
+    was still introduced as what locks his clothes, two lines under the text that says otherwise."""
     reference_lines: list[str] = []
     # Provider reference exclusion: the block numbers and describes only the images actually sent; an
     # excluded binding keeps its spatial authority (ids/coordinates in the text) but is never "参考图N".
@@ -1900,6 +1903,11 @@ def reference_use_lines(bindings: list[dict[str, Any]], role: dict[str, Any], op
                        else "唯一场景参考位：同一房间的无人空景，墙面、家具、门窗与灯光以此为准")
         if binding_role == "prop" and str((role.get("entity_presence") or {}).get(row["entity_id"]) or "") == "VISIBLE_AND_IDENTITY_LOCKED":
             purpose = "生物：锁定该生物的形貌、体型、毛色与特征（本帧可见）"
+        if (worn_now or {}).get(str(row["entity_id"])):
+            if binding_role == "character_wardrobe":
+                purpose = "全身像：只看该人物的体型、比例与身高；图上的衣服现在没有穿，服装只照【服装锁】画；脸不以此图为准"
+            elif binding_role in ("character", "character_reference"):
+                purpose += "；图上的衣服现在没有穿，服装只照【服装锁】画"
         # Binding bookkeeping stays out of the provider text so the prompt SHA is
         # stable across the stage-3(a) plate upgrade.
         reference_lines.append(
@@ -2086,7 +2094,8 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         entity_names=keyframe_entity_names(spec, blocking),
     )
 
-    reference_lines = reference_use_lines(bindings, role, open_place(spec, inputs.contract, shot_id))
+    reference_lines = reference_use_lines(bindings, role, open_place(spec, inputs.contract, shot_id),
+                                          worn_now=spec.get("wardrobe_state_overrides"))
 
     cast_names = [
         f"{row.get('entity_name')}（{row['entity_id']}）"

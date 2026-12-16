@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2914,
+  "file_count": 2915,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/knowledge/SCREENPLAY_FORMAT_V1.md",
-      "sha256": "ff83c8a0a263b41856e3b116ec7014bab8a7c56033a84aee71ca0068a59985d0"
+      "sha256": "aa6612e0335124980df26e140750e872a8adb730c7b6db54802dd9d4be2ce4a1"
     },
     {
       "path": "docs/knowledge/VALIDATION_REPORT.md",
@@ -517,7 +517,7 @@
     },
     {
       "path": "docs/knowledge/screenwriter_brief/LANG_EN.md",
-      "sha256": "de8647cf0651172e3d67db287bbbac62e877e37e637cd62dc4f04e88f564ae81"
+      "sha256": "d1c3f13118435b6e77a16942624313ea40ca2b4185ebade8ffd8c03cd8b2043e"
     },
     {
       "path": "docs/knowledge/screenwriter_brief/LANG_JA_KO.md",
@@ -785,7 +785,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "0339e29644ce304d27ba24c7665935c32f69beee21a691d4de10aa232cb93094"
+      "sha256": "7feab60355ad07441595dd0c97105684b6e6691eabc0dcd93ca1cd8c919e68e2"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -829,7 +829,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "8f1e7f7990d77efffe3c2459bff09e6c6bab8004951832eb5c3a599b98f93ea2"
+      "sha256": "add3533ac749ff96e38518c107ff0616610fcbc6438b5768934237d726dd1c5a"
     },
     {
       "path": "lines/nalu/runtime/tools/contract_shapes.py",
@@ -8602,6 +8602,10 @@
     {
       "path": "tools/tests/test_english_contract_forbidden_terms_lint.py",
       "sha256": "7cfc4661588bc72d8ec36c7a42088ed6bb3cf8e14ef74aa90a6985ef0d411ef0"
+    },
+    {
+      "path": "tools/tests/test_english_ledger.py",
+      "sha256": "6ea077581b8a542db81c78c3347daee9b067091f1755bd2fda149215485df102"
     },
     {
       "path": "tools/tests/test_entity_instance_count_gate.py",
