@@ -281,16 +281,29 @@ def episode_camera_note_scoped(inputs: Any) -> bool:
 # E12 2026-10-31: the image model drew Qinming bearded (S02-02), Xuyueping young and clean-shaven (S04-01)
 # and Fengyian slim (S14-02) from headshots alone -- the keyframe prompt never stated age / beard / build,
 # and H3 then copied those faces.  A contract character's ``appearance_anchor_en`` (the same fixed look the
-# H3 prompt states) becomes an 【外貌锁】 line.  Episodes already in production keep byte-identical keyframe
-# prompts (K070 precedent); E12 opts in only the shots of its controlled keyframe redo.
-APPEARANCE_LOCK_FROM_EPISODE = 13
-APPEARANCE_LOCK_SHOTS = {"E12": {"E12-S02-02", "E12-S04-01", "E12-S14-02"}}
+# H3 prompt states) becomes an 【外貌锁】 line.
+# SAYS_WHO_V1 (ROAN "Everyday finds" E03, 2026-12-17): every episode, and without an anchor from the contract's own sex,
+# age and looks.  A woman the script calls "the lead" stood in the prompt without a word saying she is a woman; all nine
+# references were sent, her face among them, and gpt-image-2.6 drew a bearded man in her clothes.  Only an episode that
+# asks for it keeps the old prompt (APPEARANCE_LOCK_OFF).
+APPEARANCE_LOCK_OFF: set[str] = set()
 
 
 def appearance_lock_active(episode: str, shot_id: str) -> bool:
-    number = episode_ordinal(episode)
-    return ((number is not None and number >= APPEARANCE_LOCK_FROM_EPISODE)
-            or shot_id in APPEARANCE_LOCK_SHOTS.get(episode, set()))
+    return str(episode) not in APPEARANCE_LOCK_OFF
+
+
+_SEX_ZH = {"female": ("女性", "woman"), "f": ("女性", "woman"), "woman": ("女性", "woman"), "女": ("女性", "woman"),
+           "male": ("男性", "man"), "m": ("男性", "man"), "man": ("男性", "man"), "男": ("男性", "man")}
+
+
+def person_words(row: dict[str, Any]) -> str:
+    """「47岁女性 (a 47-year-old woman)」 from the contract's sex and age; '' when the sex is not stated."""
+    sex = _SEX_ZH.get(str(row.get("gender") or row.get("sex") or "").strip().lower())
+    if not sex:
+        return ""
+    age = re.fullmatch(r"\s*(\d{1,3})\s*", str(row.get("apparent_age_range") or row.get("age") or ""))
+    return f"{age[1]}岁{sex[0]} (a {age[1]}-year-old {sex[1]})" if age else f"{sex[0]} (a {sex[1]})"
 
 
 def appearance_lock_lines(contract: dict[str, Any], character_ids: list[str]) -> list[str]:
@@ -299,9 +312,10 @@ def appearance_lock_lines(contract: dict[str, Any], character_ids: list[str]) ->
     lines = []
     for cid in character_ids:
         row = rows.get(cid) or {}
-        anchor = str(row.get("appearance_anchor_en") or "").strip().rstrip(".")
-        if anchor:
-            lines.append(f"- {row.get('canonical_name') or cid}（{cid}）：{anchor}")
+        anchor = str(row.get("appearance_anchor_en") or row.get("appearance_ch1") or "").strip().rstrip("。.")
+        who = person_words(row)
+        if anchor or who:
+            lines.append(f"- {row.get('canonical_name') or cid}（{cid}）：" + "；".join(x for x in (who, anchor) if x))
     return lines
 
 
