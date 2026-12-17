@@ -1308,7 +1308,7 @@ class Expectations:
                          key=lambda kv: str(kv[0]))
         for index, (unit_id, unit) in enumerate(ordered, 1):
             shot_ids = [str(value) for value in unit.get("editorial_shot_ids") or []]
-            beats, cast, props, dialogue = [], set(), set(), []
+            beats, cast, voices, props, dialogue = [], set(), set(), set(), []
             for shot_id in shot_ids:
                 spec = (self.shots.get(shot_id) or {}).get("prompt_spec") or {}
                 action = spec.get("action") or {}
@@ -1328,7 +1328,10 @@ class Expectations:
                 beats.append(beat)
                 for row in spec.get("cast") or []:
                     if row.get("character"):
-                        cast.add(str(row["character"]))
+                        # OFFSCREEN_VOICE_REVIEW_V1 (ROAN "Everyday finds" E03 VU-006, 2026-12-17): a person planned as
+                        # a voice from the next room was "not visible" and the good clip was rejected
+                        (voices if str(row.get("face_visibility") or "").upper() == "OFFSCREEN_VOICE_ONLY"
+                         else cast).add(str(row["character"]))
                 unseen = engine_module("steady_take").props_out_of_frame(spec, whole_shot=True)
                 for row in spec.get("props") or []:
                     if row.get("prop") and str(row["prop"]) not in unseen:
@@ -1346,6 +1349,7 @@ class Expectations:
                     "editorial_shot_ids": shot_ids,
                     "ordered_beats": beats,
                     "principal_characters": sorted(cast),
+                    **({"offscreen_voices": sorted(voices - cast)} if voices - cast else {}),
                     "props": sorted(props),
                     "expected_dialogue": dialogue,
                     "chronological_position": f"{index} of {len(ordered)}",
