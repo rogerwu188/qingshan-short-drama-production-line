@@ -138,6 +138,16 @@ class DryRunTests(unittest.TestCase):
             self.assertEqual(report["units"]["E99-VU-003"]["status"], "SOURCE_MISSING")
             self.assertFalse((Path(tmp) / "out").exists())
 
+    def test_a_segment_may_come_from_another_take_of_the_unit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp)
+            (src / "_alt_takes").mkdir()
+            (src / "E99-VU-009.mp4").write_bytes(b"a")
+            (src / "_alt_takes" / "E99-VU-009__take2.mp4").write_bytes(b"b")
+            (src / "_alt_takes" / "E99-VU-009.mp4").write_bytes(b"c")
+            self.assertEqual(ur.clip_path("E99-VU-009", src), src / "E99-VU-009.mp4")  # the unit's own clip first
+            self.assertEqual(ur.clip_path("E99-VU-009__take2", src), src / "_alt_takes" / "E99-VU-009__take2.mp4")
+
     def test_wrong_schema_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             plan = Path(tmp) / "plan.json"
