@@ -129,8 +129,8 @@ class RealTaskCompileTest(unittest.TestCase):
         # render keeps its three voice locks and full eyeline clauses (10 295 raw; 10 040 when they were deleted on
         # the raw length) -- the restatement trims alone make the room
         # ONE_BODY_PER_SHOT_V1 (2026-12-15): + the 126-rune one-body sentence and its space (10 295 before)
-        # VOICE_ACCENT_V1 (2026-12-17): + "accent" in three voice tails and the two-women sentence (10 422 before)
-        self.assertEqual(receipt["h3_addition_reserve"]["runes_before"], 10593)
+        # VOICE_ACCENT_V1 (2026-12-17): + the two-women sentence (10 422 before)
+        self.assertEqual(receipt["h3_addition_reserve"]["runes_before"], 10492)
         for lock in ("Shen Che's line is in a man's voice, from <Audio 1>.",
                      "Lady Liu's line is in a woman's voice, from <Audio 2>.",
                      "Ashi's line is in a woman's voice, from <Audio 3>."):

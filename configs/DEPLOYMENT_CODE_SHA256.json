@@ -5693,7 +5693,7 @@
     },
     {
       "path": "tools/h3_prompt_fit.py",
-      "sha256": "3332710e57c8804a10ca4c7690243a38a69757bd2dcad3afca9ab46c889e0b7a"
+      "sha256": "3094dc4062c7e1513478bee2a5c44bfb82e7ab36c2a0ccf638bc33071229021d"
     },
     {
       "path": "tools/h3_provider_english_contract.py",
@@ -5709,7 +5709,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "cd04fd0153089f7f78c7ead43d972eae1e98650a0b14107db16d9aa06e6e19bc"
+      "sha256": "b7a0e3d575c78839ac378a589ffeb14298d26958a0252609d320f07e0c349a1d"
     },
     {
       "path": "tools/h3_seed.py",
@@ -9045,7 +9045,7 @@
     },
     {
       "path": "tools/tests/test_h3_prompt_fit_e08_vu005.py",
-      "sha256": "568d43ba81a6d4040970b5b3f2a40036546756c74d02a50cc109c547878c1d2a"
+      "sha256": "9e0a0fa3d6e4fdf845c4932b78102ad29a5d564fff98cf6c96f1ba6b293303c9"
     },
     {
       "path": "tools/tests/test_h3_prompt_fit_e13_vu006.py",
@@ -11221,7 +11221,7 @@
     },
     {
       "path": "tools/tests/test_voice_accent_identity.py",
-      "sha256": "c9aeae68fe4e724eefa4a14739fbbc7d8a216ca6c647e07a95585a80dab2f694"
+      "sha256": "5c9e4c1ae4d74a26750ba6cb5d83c3f32ed37b164f61af76116dbb99a04dfa80"
     },
     {
       "path": "tools/tests/test_voice_cast_gate.py",

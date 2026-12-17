@@ -15,7 +15,7 @@ for extra in (ROOT, ROOT / "lines/nalu/runtime/tools", ROOT / "tools/maintainer"
 import final_audience_review as far  # noqa: E402
 import voice_accent as va  # noqa: E402
 import voice_identity as vi  # noqa: E402
-from tools import h3_prompt_fit, h3_scene_chunk as hc, h3_six_section as six  # noqa: E402
+from tools import h3_scene_chunk as hc, h3_six_section as six  # noqa: E402
 
 
 @pytest.mark.parametrize("text, accent", [
@@ -102,10 +102,8 @@ def test_prompt_words_carry_the_accent_of_this_recording(tmp_path, monkeypatch):
     assert "accent" not in hc.voice_words(other, "CHAR-JO")
 
 
-def test_two_women_are_told_apart_and_the_tail_still_trims():
+def test_two_women_are_told_apart():
     assert "S1 and S2 are different women" in hc.same_sex_voices_sentence(["S1", "S2"], "women")
-    row = "x; every line S1 speaks uses this one voice, with the same timbre, pitch, accent and age."
-    assert h3_prompt_fit._voice_same_tail(row) == "x; every line S1 speaks uses this one voice."
 
 
 def test_six_section_definition_always_names_the_accent():
