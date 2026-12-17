@@ -9045,7 +9045,7 @@
     },
     {
       "path": "tools/tests/test_h3_prompt_fit_e08_vu005.py",
-      "sha256": "21f36242319d8e24a4c3c2c560d6c93912b4cc27c88b9746631caf406ab3f8db"
+      "sha256": "568d43ba81a6d4040970b5b3f2a40036546756c74d02a50cc109c547878c1d2a"
     },
     {
       "path": "tools/tests/test_h3_prompt_fit_e13_vu006.py",
