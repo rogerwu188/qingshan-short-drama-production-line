@@ -204,3 +204,56 @@ def test_revoice_changes_only_its_window():
     assert np.array_equal(out[:rl.at(2.9)], film[:rl.at(2.9)]) and np.array_equal(out[rl.at(4.1):], film[rl.at(4.1):])
     new, old = out[rl.at(3):rl.at(4)], film[rl.at(3):rl.at(4)]
     assert abs(20 * np.log10(rl.rms(new) / rl.rms(old))) < 1.5 and rl.rms(new - old) > 0.1
+
+
+# --------------------------------------------------------------- WRONG_VOICE_TWO_SIGNALS_V1 (owner 2026-12-17)
+def _line_report(identity=None):
+    return {"status": "FAIL", "redo": True, "findings": ["LINE_WRONG_VOICE:S1:CHAR-X"], "advisory": [],
+            "lines": [{"shot_id": "S1", "speaker_id": "CHAR-JO", "expected": "Who?", "heard_window": (0.0, 2.5, 1.0)}],
+            "voice_identity": identity or {"status": "NOT_APPLICABLE"}}
+
+
+@pytest.mark.parametrize("verdict, buys", [("OTHER_VOICE", True), ("NOT_OWN_VOICE", True), ("OWN_VOICE", False),
+                                           ("TOO_SHORT", False)])
+@pytest.mark.parametrize("already_measured", [True, False])
+def test_line_retake_needs_pitch_and_voice(monkeypatch, verdict, buys, already_measured):
+    import nalu_pipeline as npl
+    row, asked = {"shot_id": "S1", "verdict": verdict, "own": 0.2, "other": 0.7}, []
+    monkeypatch.setattr(vi, "check_clip", lambda *_a, **k: asked.append(k["force"]) or {"status": "MEASURED", "lines": [row]})
+    report = _line_report({"status": "MEASURED", "lines": [row]} if already_measured else None)
+    out = npl.s6_wrong_voice_needs_both(type("C", (), {"say": staticmethod(lambda *_a: None)}), "U", Path("x"), {}, report)
+    assert asked == ([] if already_measured else [True])
+    assert out["redo"] is buys and bool(out["findings"]) is buys and out["status"] == ("FAIL" if buys else "PASS")
+    assert out["advisory"] == ([] if buys else [f"VOICE_PITCH_ONLY:S1:CHAR-X:{verdict}"])
+
+
+def test_line_retake_is_not_bought_when_nothing_can_compare(tmp_path, monkeypatch):
+    import nalu_pipeline as npl
+    monkeypatch.setenv("NALU_VOICE_ID_MODEL", str(tmp_path / "none.onnx"))
+    say = type("C", (), {"say": staticmethod(lambda *_a: None)})
+    report = _line_report()
+    report["findings"].append("LINE_MISSING:S1")
+    out = npl.s6_wrong_voice_needs_both(say, "U", tmp_path / "x.mp4", _unit(), report)
+    assert out["findings"] == ["LINE_MISSING:S1"] and out["redo"] is True   # another finding keeps its own redo
+    assert out["advisory"] == ["VOICE_PITCH_ONLY:S1:CHAR-X:NOT_MEASURED:NO_MODEL"]
+    monkeypatch.setattr(vi, "second_opinion", lambda *_a, **_k: 1 / 0)
+    assert npl.s6_wrong_voice_needs_both(say, "U", tmp_path / "x.mp4", {}, _line_report())["redo"] is False
+
+
+def test_postgen_band_reject_needs_the_voice_too(monkeypatch):
+    import unit_voice_consistency as uvc
+    voice = {"status": "FAIL", "failures": ["VOICE_OUT_OF_BAND:CHAR-JO:281.0"], "unverified": [],
+             "segments": [{"start": 0.0, "end": 2.4, "text": "Who?", "speaker": "CHAR-JO"},
+                          {"start": 3.0, "end": 4.0, "text": "I did.", "speaker": "CHAR-MIRI"}]}
+    said, seen = {"verdict": "OWN_VOICE"}, []
+    monkeypatch.setattr(vi, "check_clip", lambda _c, _t, lines, **_k: seen.append(lines) or {
+        "status": "MEASURED", "lines": [{"shot_id": x["shot_id"], **said} for x in lines]})
+    out = uvc.confirm_failures(voice, Path("x"), {})
+    assert [x["speaker_id"] for x in seen[0]] == ["CHAR-JO"]
+    assert out["status"] == "UNVERIFIED" and out["failures"] == []
+    assert out["unverified"] == ["PITCH_ONLY:VOICE_OUT_OF_BAND:CHAR-JO:281.0:OWN_VOICE"]
+    said["verdict"] = "OTHER_VOICE"
+    out = uvc.confirm_failures(voice, Path("x"), {})
+    assert out["status"] == "FAIL" and out["failures"] == voice["failures"]
+    assert uvc.confirm_failures(out, Path("x"), {}) is out   # a reused record is not asked again
+    assert uvc.confirm_failures(None, Path("x"), {}) is None

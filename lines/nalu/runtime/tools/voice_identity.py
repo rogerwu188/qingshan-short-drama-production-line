@@ -6,9 +6,12 @@ American neighbour's voice.  The references were sent right and in the right ord
 all three, because the pitches were close.  This compares a small speaker embedding of each line with every candidate's
 OWN locked voice reference, with pitch as one signal among several.
 
-It runs only when two or more people of the same sex speak in the clip or are attached to it.  It never buys a
-retake, never adds a finding, never blocks: the result is ``voice_identity`` in the clip's line report, and the final
-reviewer reads it as a hint to listen to.  No model, no onnxruntime, too little memory, any error -> NOT_MEASURED.
+It runs when two or more people of the same sex speak in the clip.  On its own it never buys a retake, never adds a
+finding, never blocks: the result is ``voice_identity`` in the clip's line report, and the final reviewer reads it as
+a hint to listen to.  No model, no onnxruntime, too little memory, any error -> NOT_MEASURED.
+
+Pitch alone buys nothing either (owner 2026-12-17): a line the pitch checks call wrong is compared here too, in any
+clip (``force``), and only a line BOTH call wrong may spend the clip's one redo (:func:`second_opinion`).
 
 The embedding is 3D-Speaker CAM++ (zh+en, Apache-2.0, 28 MB ONNX), downloaded once with a pinned sha256.  The
 filterbank is numpy only: the boxes have no torch.
@@ -255,7 +258,9 @@ def measure(request: dict[str, Any]) -> dict[str, Any]:
     """The child process: loads the model, judges, exits (its memory goes back to the box)."""
     voices = [v for v in request["voices"] if v["path"] and Path(v["path"]).is_file()
               and (not v["sha256"] or hashlib.sha256(Path(v["path"]).read_bytes()).hexdigest() == v["sha256"])]
-    if not same_sex_voices(voices):
+    own = {v["cid"] for v in voices}
+    if not (any(str(x.get("speaker_id") or "") in own for x in request["lines"]) if request.get("force")
+            else same_sex_voices(voices)):
         return {"status": "NOT_MEASURED", "reason": "VOICE_REFERENCE_NOT_LOCAL"}
     for voice in voices:
         voice["samples"] = read_audio(voice["path"])
@@ -264,12 +269,13 @@ def measure(request: dict[str, Any]) -> dict[str, Any]:
             "voices": [v["name"] for v in voices]}
 
 
-def check_clip(clip: Path, task: dict[str, Any], lines: list[dict[str, Any]], *, runtime: Path | str | None = None
-               ) -> dict[str, Any]:
-    """The clip's report.  ``lines``: scene_chunk_qa line rows with ``heard_window``.  Never raises."""
+def check_clip(clip: Path, task: dict[str, Any], lines: list[dict[str, Any]], *, runtime: Path | str | None = None,
+               force: bool = False) -> dict[str, Any]:
+    """The clip's report.  ``lines``: scene_chunk_qa line rows with ``heard_window``.  ``force``: also in a clip
+    without two voices of one sex (a pitch complaint is being checked).  Never raises."""
     try:
         voices = speakers(task)
-        if not lines or not same_sex_voices(voices):
+        if not lines or not (force or same_sex_voices(voices)):
             return {"status": "NOT_APPLICABLE"}
         if str(os.environ.get("NALU_VOICE_IDENTITY") or "").lower() in ("off", "0", "false"):
             return {"status": "NOT_MEASURED", "reason": "SWITCHED_OFF"}
@@ -280,11 +286,34 @@ def check_clip(clip: Path, task: dict[str, Any], lines: list[dict[str, Any]], *,
         if not fetch_model(model):
             return {"status": "NOT_MEASURED", "reason": "NO_MODEL"}
         done = subprocess.run([sys.executable, str(Path(__file__).resolve())], capture_output=True, text=True, timeout=180,
-                              input=json.dumps({"clip": str(clip), "model": str(model), "voices": voices, "lines": lines}))
+                              input=json.dumps({"clip": str(clip), "model": str(model), "voices": voices, "lines": lines,
+                                                "force": force}))
         return json.loads(done.stdout) if done.returncode == 0 else {
             "status": "NOT_MEASURED", "reason": (done.stderr.strip().splitlines() or [f"EXIT_{done.returncode}"])[-1][:160]}
     except Exception as exc:  # noqa: BLE001
         return {"status": "NOT_MEASURED", "reason": type(exc).__name__}
+
+
+WRONG = ("OTHER_VOICE", "NOT_OWN_VOICE")
+
+
+def second_opinion(clip: Path, task: dict[str, Any], lines: list[dict[str, Any]], *,
+                   known: dict[str, Any] | None = None, runtime: Path | str | None = None) -> list[dict[str, Any]]:
+    """One {confirmed, reason} per line that a pitch check called wrong.  ``known``: the clip's report when it was
+    already measured (rows matched by shot id); the rest is measured now.  Not measurable: not confirmed, so the
+    finding is recorded and nothing is bought."""
+    rows = {str(r.get("shot_id")): r for r in (known or {}).get("lines") or []
+            if r.get("shot_id") and r.get("verdict") != "NOT_MEASURED"}
+    left = [x for x in lines if str(x.get("shot_id")) not in rows]
+    fresh = check_clip(clip, task, left, runtime=runtime, force=True) if left else {}
+    made = iter(fresh.get("lines") or [])
+    out = []
+    for line in lines:
+        row = rows.get(str(line.get("shot_id"))) or next(made, None) or {}
+        said = str(row.get("verdict") or f"NOT_MEASURED:{fresh.get('reason') or fresh.get('status') or 'NO_ROW'}")
+        out.append({"confirmed": said in WRONG, "reason": said,
+                    **{k: row[k] for k in ("own", "other", "nearest", "nearest_id") if row.get(k) not in (None, "")}})
+    return out
 
 
 def reviewer_notes(report: dict[str, Any]) -> dict[str, Any]:
@@ -292,7 +321,7 @@ def reviewer_notes(report: dict[str, Any]) -> dict[str, Any]:
     rows = []
     for uid, unit in sorted((report.get("units") or {}).items()):
         for line in unit.get("lines") or []:
-            if line.get("verdict") in ("OTHER_VOICE", "NOT_OWN_VOICE"):
+            if line.get("verdict") in WRONG:
                 rows.append({"unit_id": uid, "speaker": line["speaker"], "line": line["text"],
                              "sounds_like": line["nearest"] if line["verdict"] == "OTHER_VOICE" else "nobody in the clip",
                              "own_voice_score": line["own"], "nearest_other_score": line["other"],
