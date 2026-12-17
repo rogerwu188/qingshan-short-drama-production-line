@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2929,
+  "file_count": 2930,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -4205,7 +4205,7 @@
     },
     {
       "path": "tools/camera_grammar_policy.py",
-      "sha256": "b1b04bd3befb2b4536af1433c3f55f36155b9d18b0879224f2a6c146fbbf8c1e"
+      "sha256": "f764073e71ff87471a28a726c6279f98e868ae0ca8c0c077bd18efd00c1fde49"
     },
     {
       "path": "tools/camera_language_selector.py",
@@ -9410,6 +9410,10 @@
     {
       "path": "tools/tests/test_line_upgrade_gate.py",
       "sha256": "2a0b4bdbf75fdfedec691c96ca1c55eef2096970441c15c3f5e9a43f1a7d7817"
+    },
+    {
+      "path": "tools/tests/test_listener_not_behind.py",
+      "sha256": "3548ef45dbe5c8d679ca00fbbd220ee36dac9a152359456c3325efbe8c8cf6be"
     },
     {
       "path": "tools/tests/test_literal_fight_prose.py",
