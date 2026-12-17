@@ -1725,8 +1725,8 @@ class ChunkPrompt:
             # voice holds for every line of the speaker
             voice = f", {a['voice']}" if a.get("voice") else ""
             defs.append(f"<Audio {a['audio']}> is the voice-timbre reference for <Subject {self.subject_no(a['cid'])}> "
-                        f"({sid}){voice}; every line {sid} speaks uses this one voice, with the same timbre, pitch, "
-                        "accent and age.")
+                        f"({sid}){voice}; every line {sid} speaks uses this one voice, with the same timbre, pitch "
+                        "and age.")
         for sex, noun in (("female", "women"), ("male", "men")):
             alike = [self.speaker_ids.get(a["cid"]) or self.speaker(a["cid"]) for a in self.audios if a.get("sex") == sex]
             if len(alike) > 1:
@@ -2475,9 +2475,7 @@ def accent_words(unit: dict[str, Any], cid: str, said: str = "") -> str:
 def same_sex_voices_sentence(sids: list[str], noun: str) -> str:
     """Two women (or two men) speak in one clip: E03 of ROAN "Everyday finds" gave the British woman's line to the
     American one in three takes out of three.  Said once, right after the voice definitions."""
-    names = ", ".join(sids[:-1]) + " and " + sids[-1]
-    return (f"{names} are different {noun} with different voices: each line keeps the voice and the accent of its own "
-            "speaker's audio, never another speaker's.")
+    return f"{', '.join(sids[:-1])} and {sids[-1]} are different {noun}: each keeps their own voice and accent."
 
 
 def voice_words(unit: dict[str, Any], cid: str) -> str:
