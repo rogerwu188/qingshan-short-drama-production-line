@@ -478,8 +478,10 @@ def facts(task: dict[str, Any], compiled: str, refs: list[dict[str, Any]]) -> di
         "pictures": pictures,
         "voices": [{"label": f"<Audio {_slot(b, n)}>", "speaker": names.get(str(b.get("character_id")), _en(b.get("speaker"))),
                     "voice": _voice(entities.get(str(b.get("character_id"))) or {}),
+                    "accent": _accent(task, str(b.get("character_id") or "")),
                     **({"off_screen": True} if b.get("offscreen_voice") else {})} for n, b in enumerate(voices, 1)]
         if lines else [],
+        "voices_must_not_mix": _alike_voices(voices, entities, names) if lines else "",
         "people": [{"name": names.get(cid), "sex": {"男": "male", "女": "female"}.get(_en(entities[cid].get("gender")), _en(entities[cid].get("gender"))),
                     "age": _en(entities[cid].get("apparent_age_range")),
                     "looks": _en(((v2.get("subjects") or {}).get(cid) or {}).get("appearance")) or _own_look(entities[cid])[0],
@@ -519,6 +521,42 @@ def _slot(binding: dict[str, Any], default: int) -> int:
 
 def _voice(entity: dict[str, Any]) -> str:
     return _en(entity.get("voice_persona_en") or entity.get("voice_persona"))
+
+
+def _accent(task: dict[str, Any], cid: str) -> str:
+    """"a Southern British English accent" of the locked voice (runtime voice_accent.py), "" when unknown."""
+    try:
+        _runtime_tools()
+        import voice_accent  # noqa: PLC0415
+        unit = {k: _machine(task, k) for k in ("character_entities", "speaker_voice_contract")}
+        return voice_accent.clause(voice_accent.prompt_accent(unit, cid))
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _alike_voices(voices: list[dict[str, Any]], entities: dict[str, Any], names: dict[str, str]) -> str:
+    """The fact for a clip where two or more women, or two or more men, speak (one took another's voice in E03 of
+    ROAN "Everyday finds")."""
+    out = []
+    for word, sexes in (("women", ("女", "female")), ("men", ("男", "male"))):
+        who = [names.get(str(b.get("character_id"))) or _en(b.get("speaker")) for b in voices
+               if str((entities.get(str(b.get("character_id"))) or {}).get("gender") or "").strip().lower() in sexes]
+        if len(who) > 1:
+            out.append(f"{', '.join(who[:-1])} and {who[-1]} are different {word} with different voices; each line "
+                       "keeps its own speaker's voice and accent")
+    return "; ".join(out)
+
+
+def with_accents(text: str, voices: list[dict[str, Any]]) -> str:
+    """The writer's text with each known accent in that <Audio N>'s definition line (added where it was left out)."""
+    head, mark, rest = text.partition("\nsummary:")
+    for row in voices:
+        accent, label = str(row.get("accent") or ""), str(row.get("label") or "")
+        core = re.sub(r"^an? | accent$", "", accent)
+        line = re.search(rf"^{re.escape(label)}[^\n]*", head, re.M) if core and label else None
+        if line and core.lower() not in line.group(0).lower():
+            head = head[:line.end()].rstrip(" .") + f", speaking with {accent}." + head[line.end():]
+    return head + mark + rest
 
 
 def _wardrobe_now(task: dict[str, Any], cid: str, base: Any) -> str:
@@ -642,6 +680,8 @@ def check(text: str, *, lines: list[tuple[str, str]], cuts: list[float], picture
 WRITER_TASK = """You write prompts for MiniMax-H3, a video model that also makes the sound. You are the director of one clip of a short drama. You get the facts of the clip and the pictures H3 will receive. Look at every picture before you write.
 
 Write the six sections of MiniMax's full-reference format, following the official guide below. Write concrete, affirmative English: what is seen and heard, in order, as one clear chain of cause and effect. Say what is there rather than what must not be. detailed_description is 350-500 words, longer only when the dialogue needs it. Define every <Picture N> and <Audio N> you are given and use each one where it applies; define every <Subject N> before using it. Every dialogue line goes in once, copied exactly from the facts, with its <d> tag. Start each shot on its own line with [Shot N], and from the second shot use the given cut times exactly. A clip without cut times is one continuous shot.
+
+When a voice has an accent in the facts, say it where you define that <Audio N> and again where that person speaks. When two women or two men speak in one clip, make plain at every line whose voice it is: each keeps the voice and the accent of their own <Audio N>.
 
 Write about this clip only. Define a <Subject N> for each person, the place, and the few props this clip really shows or uses (usually four to seven subjects in all); leave out props that stay hidden or out of frame. Keep the whole prompt under 7,000 characters: the action matters more than lists.
 
@@ -819,7 +859,7 @@ def write(task: dict[str, Any], compiled: str, *, model: str, reader: str = "", 
                         "text": "Those replacements could not be placed. Answer with the whole corrected prompt instead."}])],
                         episode=episode, tool="h3_six_section.write")
                     out["credits"] = round(out["credits"] + cost, 4)
-            text = repair(normalise(text), lines, cuts)
+            text = with_accents(repair(normalise(text), lines, cuts), known.get("voices") or [])
             bad = check(text, **rules)
             row: dict[str, Any] = {"prompt": text, "exact_failures": bad, "writer_credits": cost,
                                    "words": len(_section(text, "detailed_description").split())}

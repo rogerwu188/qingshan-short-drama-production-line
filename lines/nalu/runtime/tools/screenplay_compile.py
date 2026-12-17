@@ -3801,6 +3801,10 @@ def _character_entity(cid: str, row: dict[str, Any], series_card: dict[str, Any]
         text = (_vp().persona_text_en(value) if key.endswith("_en") else _vp().persona_text(value)) if value else ""
         if text:
             out[key] = text
+    for key in ("accent_en", "accent"):  # VOICE_ACCENT_V1: the accent the series card or the episode's cast row gives
+        value = _clean(row.get(key)) or _clean(card.get(key))
+        if value:
+            out[key] = value
     mannerisms = [m for m in (row.get("mannerisms") or []) if _clean(m)]
     if mannerisms:
         out["mannerisms"] = mannerisms

@@ -383,6 +383,16 @@ def _episode_craft_profile(episode: str) -> str:
         return "LEGACY"
 
 
+def voice_identity_hints(episode: str) -> dict[str, Any]:
+    """The lines that sounded unlike their own speaker's locked voice when S6 measured the clips (voice_identity.py);
+    {} when none.  A hint to listen to: no gate or score reads it.  Never raises."""
+    try:
+        import voice_identity  # noqa: PLC0415
+        return voice_identity.reviewer_notes(read_json(Path(QaPaths(episode).preprod) / f"{episode}_VOICE_IDENTITY.json", {}) or {})
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def script_pacing_context(episode: str) -> dict[str, Any]:
     """The S1 script pacing record (SHORT_DRAMA_PACING_V1, script_pacing_check.summary) from the episode's pipeline
     state, for the director/edit review: what the SCRIPT planned (turns, first conflict, dialogue-only share, open
@@ -496,6 +506,8 @@ def prepare(*, episode: str, video: Path, metrics_path: Path, contact_sheet: Pat
     except Exception:  # noqa: BLE001
         defect_request = {}
 
+    voice_hints = voice_identity_hints(episode)
+
     # render_style=anime: the anti_ai dimension is REDEFINED (same key, same 3.5 floor) -- clean cel-shaded stylization
     # is intended; warping, off-model frames and mid-clip style drift are what it scores (render_style.py)
     style = _render_style.normalise(render_style) or _episode_render_style(episode)
@@ -563,6 +575,7 @@ def prepare(*, episode: str, video: Path, metrics_path: Path, contact_sheet: Pat
         "subjective_checks_required": list(SUBJECTIVE_CHECKS),
         **({"craft_standard_request": craft_request} if craft_request else {}),
         **({"qa_defect_checklist_request": defect_request} if defect_request else {}),
+        **({"voice_identity_hints": voice_hints} if voice_hints else {}),
         "answer_contract": {
             "schema": ANSWERS_SCHEMA,
             "request_sha256": "sha256 of this exact request file",

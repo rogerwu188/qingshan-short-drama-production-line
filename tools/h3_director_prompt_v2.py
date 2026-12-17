@@ -151,6 +151,16 @@ def speaker_voice_persona(unit: dict[str, Any], character_id: str) -> str:
     return words
 
 
+def speaker_accent(unit: dict[str, Any], character_id: str, said: str = "") -> str:
+    """"a Southern British English accent" of the speaker's locked voice; "" when unknown or already in ``said``."""
+    _voice_gender_module()
+    try:
+        import voice_accent  # type: ignore
+    except ModuleNotFoundError:  # pragma: no cover
+        return ""
+    return "" if re.search(r"\baccent", said, re.I) else voice_accent.clause(voice_accent.prompt_accent(unit, character_id))
+
+
 def speaker_attitude_delivery(unit: dict[str, Any], character_id: str, delivery: str) -> str:
     """The line's Delivery led by the speaker's persona attitude ("venomous, a sneer in the voice"; owner 2026-12-04)."""
     _voice_gender_module()
@@ -1197,6 +1207,9 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
         persona = speaker_voice_persona(unit, str(row.get("character_id") or "")) if stamped else ""
         if persona:
             voice_kind = f"{voice_kind}, {persona}" if voice_kind else persona
+        accent = speaker_accent(unit, str(row.get("character_id") or ""), persona) if stamped else ""
+        if accent:
+            voice_kind = f"{voice_kind}, with {accent}" if voice_kind else f"a voice with {accent}"
         reference_lines.append(binding + (f", {voice_kind}" if voice_kind else "")
                                + ". It gives timbre only — never speak or echo its words.")
         evidence[f"VOICE_BINDING.{index}"] = binding

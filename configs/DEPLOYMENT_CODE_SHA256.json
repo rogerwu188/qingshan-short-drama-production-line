@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2933,
+  "file_count": 2937,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -865,7 +865,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/final_audience_review.py",
-      "sha256": "b3ef178c60d359258a51f3cf647b3a63d29f23f87963cb97d406e549e8bf8b27"
+      "sha256": "88e7e7312fcc8bcb4c6439dab96c8862629c328343f4d1604707bb9e12fdcdc9"
     },
     {
       "path": "lines/nalu/runtime/tools/final_cut_audio_bed.py",
@@ -1009,7 +1009,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "e2eb89e0753cfcab283bf0cf2e184efa77a218f113cb7c8159b1f0fc595222bd"
+      "sha256": "4aaa64026e6085a35ee4415c13cd3cf785ab17aa28c8e28599307b11a32549d9"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1157,7 +1157,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/scene_chunk_qa.py",
-      "sha256": "d3e17f21393e8a393a8458af278b0864fe9bcc50bc5111a807be8be141f52f4a"
+      "sha256": "184b41514e9fc7aed57e85217c7d71096e96d359e10843f6cdd5d6a7320bbd4c"
     },
     {
       "path": "lines/nalu/runtime/tools/scene_location_lock.py",
@@ -1173,7 +1173,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "740b15a37a5a6e2c874d81132d1d10fd4b01af4f49c9c1226b2e490047535879"
+      "sha256": "6cb4605861b27a9d7d4073edad01a731712e660499ef85c06162eebabeba036f"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -1272,12 +1272,20 @@
       "sha256": "f2bf8c7894457377bf88ebabb42c898709ee8f3796cdd4269c496b8ad822b6dd"
     },
     {
+      "path": "lines/nalu/runtime/tools/voice_accent.py",
+      "sha256": "87b82415805d3de0792bafdbb46ea50287ed77c96d80926b0e8a33dc7853688c"
+    },
+    {
       "path": "lines/nalu/runtime/tools/voice_acoustics_measured.json",
       "sha256": "bf6641eb7dfa7cc8ff74e77ced12c4e308a3e873c76c365d31693a3f7004fa24"
     },
     {
       "path": "lines/nalu/runtime/tools/voice_gender.py",
       "sha256": "dd01a24c14e2115df8fee60940ca5e3c3b23cf34ce3c72ac7ad8927e6ecf1db1"
+    },
+    {
+      "path": "lines/nalu/runtime/tools/voice_identity.py",
+      "sha256": "da1a98b1794befbb39e74ad1f662f7adce9fdaf0f714c0e2707cfd1ee4234cb2"
     },
     {
       "path": "lines/nalu/runtime/tools/voice_persona.py",
@@ -1317,7 +1325,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "7f52293970600c4f3985c1d82ee0ccec41ce2c1f8734a736997858645538452e"
+      "sha256": "3b461507d114cafa410a4303ec057b584353fd429adfacdb73f6c4234a5485a8"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -5657,7 +5665,7 @@
     },
     {
       "path": "tools/h3_director_prompt_v2.py",
-      "sha256": "16f39a49d7da3376f08bcd61a502715c71a914a2a85094441faee3e7e1496b9f"
+      "sha256": "f0aaec5ce4597ec3719f7c78ab7962028c7f2a175fd9ecdbf79e5c401ef58f40"
     },
     {
       "path": "tools/h3_english_contract_io.py",
@@ -5685,7 +5693,7 @@
     },
     {
       "path": "tools/h3_prompt_fit.py",
-      "sha256": "3094dc4062c7e1513478bee2a5c44bfb82e7ab36c2a0ccf638bc33071229021d"
+      "sha256": "3332710e57c8804a10ca4c7690243a38a69757bd2dcad3afca9ab46c889e0b7a"
     },
     {
       "path": "tools/h3_provider_english_contract.py",
@@ -5701,7 +5709,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "eb69d055450e23550ce079d8f7b65cff4c2c7f0bf2a807a8cd72b04182b16ca5"
+      "sha256": "cd04fd0153089f7f78c7ead43d972eae1e98650a0b14107db16d9aa06e6e19bc"
     },
     {
       "path": "tools/h3_seed.py",
@@ -5709,7 +5717,7 @@
     },
     {
       "path": "tools/h3_six_section.py",
-      "sha256": "a24bbcde12d4e88d6a53a36c74c5355f874b74f1e63ec29edc3f3ae8a0c74893"
+      "sha256": "087b8d9e2eeaf2674d7df76a4dd9ebca3090e10136c2aa9a9369a57834327411"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -6002,6 +6010,10 @@
     {
       "path": "tools/machine_density_reconcile.py",
       "sha256": "5a6c5e9d4398914c33993dd65c651e404eb7cdbe541930f4aa0d1f9a8aea4f2f"
+    },
+    {
+      "path": "tools/maintainer/revoice_line.py",
+      "sha256": "21da5578f01dbd1b57a181bbd62f1f76e9d5f71b34329f06a420d43a1365679e"
     },
     {
       "path": "tools/make_contact_sheet.swift",
@@ -9033,7 +9045,7 @@
     },
     {
       "path": "tools/tests/test_h3_prompt_fit_e08_vu005.py",
-      "sha256": "21f36242319d8e24a4c3c2c560d6c93912b4cc27c88b9746631caf406ab3f8db"
+      "sha256": "568d43ba81a6d4040970b5b3f2a40036546756c74d02a50cc109c547878c1d2a"
     },
     {
       "path": "tools/tests/test_h3_prompt_fit_e13_vu006.py",
@@ -11206,6 +11218,10 @@
     {
       "path": "tools/tests/test_vocal_texture.py",
       "sha256": "ee736ac38a11892030a08ed60853012a55ebb5cf686b0f903e92ec16bdd3d909"
+    },
+    {
+      "path": "tools/tests/test_voice_accent_identity.py",
+      "sha256": "c9aeae68fe4e724eefa4a14739fbbc7d8a216ca6c647e07a95585a80dab2f694"
     },
     {
       "path": "tools/tests/test_voice_cast_gate.py",
