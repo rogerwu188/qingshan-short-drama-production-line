@@ -132,7 +132,7 @@ class StageS7UnitRecutWiringTests(unittest.TestCase):
         body = src[src.index("def stage_s7("):src.index("def s7_qa(")]
         self.assertIn("s7_unit_recut(ctx, res)", body)
         self.assertIn('build_argv += ["--unit-recut", recut_report]', body)
-        self.assertIn('transcribe_units(ctx, p.video_media / "_recut", ctx.episode)', body)
+        self.assertIn('transcribe_units(ctx, p.video_media / "_recut", ctx.episode, words=True)', body)
         self.assertIn('["--unit-recut", recut_report] if recut_report is not None', body)
         helper = src[src.index("def s7_unit_recut("):src.index("def promote_final_candidate(")]
         self.assertIn('_UNIT_RECUT_PLAN.json', helper)

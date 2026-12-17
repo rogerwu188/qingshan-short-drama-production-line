@@ -138,5 +138,15 @@ class WhisperModelConstructionTest(unittest.TestCase):
         self.assertEqual(constructed, [], "no clip means no model load")
 
 
+class RecutCaptionEndTests(unittest.TestCase):
+    def test_a_recut_units_caption_ends_with_its_last_word(self):
+        asr = {"E99-VU-007": [{"start": 0.82, "end": 2.82, "text": "From who?", "words": [
+            {"start": 0.82, "end": 1.32, "word": " From"}, {"start": 1.32, "end": 1.56, "word": " who?"}]}],
+            "E99-VU-008": [{"start": 0.0, "end": 2.0, "text": "x"}], "E99-VU-009": []}
+        self.assertEqual(nalu_pipeline.recut_unit_asr(asr), {
+            "E99-VU-007": [{"start": 0.82, "end": 1.56, "text": "From who?"}],
+            "E99-VU-008": [{"start": 0.0, "end": 2.0, "text": "x"}], "E99-VU-009": []})
+
+
 if __name__ == "__main__":
     unittest.main()
