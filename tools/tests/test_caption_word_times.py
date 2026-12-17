@@ -34,6 +34,14 @@ def test_a_pause_without_punctuation_separates_two_speakers():
     assert [(s, e) for _, s, e in out] == [(1.1, 2.8), (4.5, 5.8)]
 
 
+def test_a_silence_hung_onto_the_next_word_is_a_pause():
+    seg = {"start": 1.1, "end": 5.82, "text": "stay in the kitchen I had the kettle on", "words": words(
+        (" stay", 1.1, 2.3), (" in", 2.3, 2.42), (" the", 2.42, 2.52), (" kitchen", 2.52, 2.84),
+        (" I", 2.84, 4.92), (" had", 4.92, 5.12), (" the", 5.12, 5.26), (" kettle", 5.26, 5.5), (" on", 5.5, 5.82))}
+    out = bbs.assign([{"text": "Stay in the kitchen."}, {"text": "I had the kettle on."}], [seg], 6.3, "en")
+    assert [(s, e) for _, s, e in out] == [(1.1, 2.84), (4.52, 5.82)]
+
+
 def test_without_word_times_nothing_changes():
     seg = {k: v for k, v in DOOR.items() if k != "words"}
     out = bbs.assign(LINES, [seg], 12.6, "en")

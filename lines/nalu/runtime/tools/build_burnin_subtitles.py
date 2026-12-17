@@ -423,6 +423,8 @@ def cue_boundaries(cues: list[str], start: float, end: float, segs: list[dict],
 #: the door? I did." as one segment, the span was shared out by text length, and "I did." stood on screen 0.8 s before it
 #: was said -- the pause the scene is built on
 WORD_PAUSE_S = 0.6
+#: whisper hangs a silence onto the next word ("I" 2.84-4.92 s after "kitchen", E03 VU-006): no word is said for a second
+STRETCHED_WORD_S, SPOKEN_WORD_S = 1.0, 0.4
 
 
 def split_by_words(segs: list[dict]) -> list[dict]:
@@ -433,6 +435,8 @@ def split_by_words(segs: list[dict]) -> list[dict]:
         if len(words) < 2:
             out.append(seg)
             continue
+        words = [words[0]] + [{**w, "start": round(float(w["end"]) - SPOKEN_WORD_S, 3)}
+                              if float(w["end"]) - float(w["start"]) >= STRETCHED_WORD_S else w for w in words[1:]]
         group = [words[0]]
         for prev, word in zip(words, words[1:]):
             if (float(word["start"]) - float(prev["end"]) >= WORD_PAUSE_S
