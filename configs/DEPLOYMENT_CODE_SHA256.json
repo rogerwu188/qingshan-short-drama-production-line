@@ -289,7 +289,7 @@
     },
     {
       "path": "configs/IMAGE_MODEL_CAPABILITY_REGISTRY_v1.json",
-      "sha256": "577e8e9291f1b4406181d7b76165b84f31396b0d56cb8dd3d9c55e95c25d6bf4"
+      "sha256": "1a0ed988b359738c483da3970b2f07921933e1ed21cb25b17e972bcff704a9f7"
     },
     {
       "path": "configs/KEYFRAME_CAMERA_NOTE_SCOPE_V1.json",
@@ -933,7 +933,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/keyframe_face_repair.py",
-      "sha256": "306b9f69bc1809946152fa41669a1688e7fe53c2c678d6e92749fce498bc3fb2"
+      "sha256": "0e671b1d83167d1d8d58ac3a80dfd32f27e011effd258844169954b6c7132cb4"
     },
     {
       "path": "lines/nalu/runtime/tools/keyframe_q1_builder.py",
@@ -981,7 +981,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_budget_ledger.py",
-      "sha256": "842791a512251cba848c7678a1624745f25a8fba26a5aabafb42501d300d5658"
+      "sha256": "0a9dbc84c66045d7890bea397c46d03555aaf71a30783eae06e89c4e7b843426"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_craft_standard.py",
@@ -1209,7 +1209,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/storyboard_review.py",
-      "sha256": "87db470c374e1f8e12f3a392502d4e80d8ca23e79aa9f555bfa174bf6b2e3178"
+      "sha256": "6006151283354a1a42408630f9e59559df665c49e78f4661708abef082947888"
     },
     {
       "path": "lines/nalu/runtime/tools/studio_asset_resolve.py",
@@ -1317,11 +1317,11 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "54484319e9fe01dd56933273387d7da47faed9ba77e6ee0638da61564cfa642b"
+      "sha256": "7f52293970600c4f3985c1d82ee0ccec41ce2c1f8734a736997858645538452e"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
-      "sha256": "a09c073059761801b30f3de58bccb50ed99497880c2af5273b6e078139b07c21"
+      "sha256": "98811bd2b39feccb75b065db3c500bb4c168769dc922f51455b588fedc5ecb6b"
     },
     {
       "path": "skills/nalu-claude-code/scripts/apply_runtime_fixups.py",
@@ -5793,11 +5793,11 @@
     },
     {
       "path": "tools/hopsapi_image_client.py",
-      "sha256": "b4a3fcf891a872a4769d1d2cdabe02fbc837a882f7dad783372b2da843f46a67"
+      "sha256": "8a6546c316054c8fc18ee432ced4736a6cd83dd675323dbd4998a28135ed41a8"
     },
     {
       "path": "tools/hopsapi_usage.py",
-      "sha256": "836eb7af7cae2251458a0517acd4f60771d367979fc3b3e4f7251d8afc405548"
+      "sha256": "c9bed6e2f81c6f72645be1a31c96d3ca5016042013729594287e75476d39ab6f"
     },
     {
       "path": "tools/hopsapi_video_client.py",
@@ -5825,7 +5825,7 @@
     },
     {
       "path": "tools/image_model_policy.py",
-      "sha256": "7534bf3b45c5caf6e2a1f94a0ab0eb92fcb0a7a08aa3d8b4fd39f5c77200b445"
+      "sha256": "46b8eb53b0f0fde79190d4f4fee76a3a7f58b5852cdc1ced383f0b2a38493006"
     },
     {
       "path": "tools/image_model_trial.py",
@@ -8985,7 +8985,7 @@
     },
     {
       "path": "tools/tests/test_h3_movement_exchange.py",
-      "sha256": "f464964d6291091ceb6505e4f5e6f12b79ca74130bf6e5fee93fc59c9dd578e9"
+      "sha256": "dcf923f59bab21e2fcf3803b8eb2ae5f89e1699325a0a195a3b4f34c46210bcc"
     },
     {
       "path": "tools/tests/test_h3_native_audio_whitelist_gate.py",
@@ -9101,7 +9101,7 @@
     },
     {
       "path": "tools/tests/test_hopsapi_image_aspect_ratio.py",
-      "sha256": "74d28744bb335dc52b0318c2d0573010bcd5d854cb66dd14f444ea8dc0c17d57"
+      "sha256": "e079b6ba28aa50b9689066a21c153ab3ef14207774433a5e48780c1d65ed946d"
     },
     {
       "path": "tools/tests/test_hopsapi_image_canary_rotation.py",
@@ -9113,11 +9113,11 @@
     },
     {
       "path": "tools/tests/test_hopsapi_image_transport.py",
-      "sha256": "6d09ad5ff674fe26d41fac2abc844b81a9c90b49d0668da3f1c68f96c127b421"
+      "sha256": "3b7d3156984d3934c287885db93c671007cb795f63949efeb2d06665a04a0563"
     },
     {
       "path": "tools/tests/test_hopsapi_usage_reconcile.py",
-      "sha256": "1807709d0f0f73995a280d2d3094bb3b96cbccddf9695c02cd00d3b4e3441d8c"
+      "sha256": "ae3ecf20e34088b14fa94341b4b1d82b13e4d6307fdf39feb81d851e3bd04ea9"
     },
     {
       "path": "tools/tests/test_hopsapi_video_transport.py",
@@ -9161,7 +9161,7 @@
     },
     {
       "path": "tools/tests/test_image_fallback_model.py",
-      "sha256": "d37d593ac8201ff4f01069ffdb5c86184a19d5a32f65f06005400956337cc08c"
+      "sha256": "e72f9bcf54e6be40d1ac27c2230c13a23e61faaf357097b9e259f635b14d7f38"
     },
     {
       "path": "tools/tests/test_image_harvest_unreachable_after_key_change.py",
@@ -10625,7 +10625,7 @@
     },
     {
       "path": "tools/tests/test_series_poster.py",
-      "sha256": "009c14bcbd7478b9c4e88e828b3595c2170adcfd01049c68cb24ba6993f6fd62"
+      "sha256": "c6a217eea27dc5d13667c52ab31b864f2747f135566c4dc19796a227685f010c"
     },
     {
       "path": "tools/tests/test_series_stop_recheck.py",

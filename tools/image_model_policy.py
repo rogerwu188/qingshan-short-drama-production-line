@@ -77,6 +77,16 @@ def known_image_resolutions() -> tuple[str, ...]:
     return (active, *[r for r in LEGACY_IMAGE_RESOLUTIONS if r != active])
 
 
+def hopsapi_image_model() -> str:
+    """The model every HopsAPI picture is drawn with: the one setting (``hopsapi_image.model`` in the registry)."""
+    return str((_registry().get("hopsapi_image") or {}).get("model") or "gpt-image-2.6-flare")
+
+
+def hopsapi_flat_prices() -> dict[str, float]:
+    """{model: credits per picture} of the HopsAPI models that cost the same whatever their references."""
+    return {str(k): float(v) for k, v in ((_registry().get("hopsapi_image") or {}).get("flat_credits_per_image") or {}).items()}
+
+
 def image_model_pricing(model: str | None = None) -> dict[str, Any]:
     """Planning price for ``model`` (default: active).  ``hard_upper`` is the figure the
     ledger reserves per bound task; ``credits`` is the typical observed charge or None

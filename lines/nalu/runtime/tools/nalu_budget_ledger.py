@@ -109,9 +109,9 @@ UNIT_PRICES = {
                     "lines/nalu/runtime/tools/materialize_paid_authorization.py H3_CREDITS_*",
     },
     "image_gpt_image_2_hopsapi": {
-        "credits": 1.7,
-        "credits_per_reference": 0.85,
-        "evidence": "IMAGE_PRICE_BY_REFERENCES_V1 (2026-12-08): 316 settled high 1152x2048 tasks, medians 0 refs 0.85, "
+        "credits": 2.22,
+        "evidence": "gpt-image-2.6-flare, flat per picture whatever its references (12 settled tasks 2026-12-17, 0 to 2 "
+                    "references); the default since gpt-image-2 was withdrawn. Before that: IMAGE_PRICE_BY_REFERENCES_V1 (2026-12-08): 316 settled high 1152x2048 tasks, medians 0 refs 0.85, "
                     "1 ref 1.63, 6 refs 5.96, 9 refs 8.56 -> 0.85 + 0.85 x references (1.7 at one reference); the H3 A/B "
                     "keyframes settled 2.54-5.06 and the L02 E02 S5 keyframe (9 refs) 8.5 against the old flat 1.2. "
                     "Earlier: HopsAPI probe 2026-10-30 (E09-S02-04 keyframe, high, 6 refs: cost 0.97; Txt2Img low 0.13); "

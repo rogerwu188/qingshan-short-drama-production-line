@@ -17,7 +17,7 @@ pytest.importorskip("PIL.Image")
 from tools import hopsapi_image_client as images  # noqa: E402
 from tools import submit_giggle_image_manifest as submitter  # noqa: E402
 
-FB = "gpt-image-2.6-flare"
+FB = "gpt-image-2.6-sunburst"  # any priced model that is not the default
 client = submitter.image_client
 
 
@@ -50,7 +50,7 @@ def run(store, monkeypatch, declined=()):
         asked.extend((t["task_key"], client.serving_model()) for t in tasks)
         return [{"task_key": t["task_key"], "status": "submitted", "task_id": "x"} for t in tasks], []
     monkeypatch.setattr(submitter, "submit_all", submit_all)
-    failures = [{"task_key": k, "error": "HTTP 403: Model not available: gpt-image-2"} for k in declined]
+    failures = [{"task_key": k, "error": "HTTP 403: Model not available"} for k in declined]
     deferred = [{"task_key": "A", "status": "NOT_POSTED_PROVIDER_OUTAGE"}]
     results = []
     tasks = [{"task_key": k} for k in ("A", "B", "C")]
@@ -109,7 +109,10 @@ def test_request_shape_and_one_transaction_per_picture():
     with images.serving(FB):
         other = images.build_image_request(prompt="x", image_urls=["https://a/b.png"], resolution="1152x2048", aspect_ratio="9:16")
         assert float(images.credits_per_image(references=9)) == images.FALLBACK_MODELS[FB]
-    assert main["model"] == images.MODEL and main["input"]["aspect_ratio"] == "9:16"
+    assert main["model"] == images.MODEL and "aspect_ratio" not in main["input"]
+    with images.serving(images.ASPECT_MODEL):
+        old = images.build_image_request(prompt="x", image_urls=[], resolution="1152x2048", aspect_ratio="9:16")
+    assert old["input"]["aspect_ratio"] == "9:16" and old["input"]["resolution"] == "2048x2048"
     assert other["model"] == FB and "aspect_ratio" not in other["input"] and other["input"]["resolution"] == "1152x2048"
     task = {"task_key": "A", "prompt_sha256": "p", "reference_images": []}
     before = submitter.submission_fingerprint(task)
@@ -135,3 +138,14 @@ def test_a_series_may_draw_everything_with_its_checked_model(store, monkeypatch,
     assert run(store, monkeypatch)[:2] == (None, [])
     cfg.write_text(json.dumps({"generation": {"image_fallback_model": "gpt-image-9", "image_fallback_after_minutes": 0}}))
     assert images.serving_model() == images.MODEL
+
+
+def test_the_default_model_is_one_setting():
+    """Line owner 2026-12-17: gpt-image-2 was withdrawn, every line draws with 2.6."""
+    registry = json.loads((ROOT / "configs/IMAGE_MODEL_CAPABILITY_REGISTRY_v1.json").read_text(encoding="utf-8"))["hopsapi_image"]
+    assert images.MODEL == client.MODEL == registry["model"] == "gpt-image-2.6-flare"
+    assert images.MODEL in images.FALLBACK_MODELS and images.estimated_task_credits(environ={}, references=9) == 2.22
+    assert images.estimated_batch_credits(10, environ={}, references=[9] * 10) == 23
+    for aspect, size in images.SIZE_BY_ASPECT.items():
+        body = images.build_image_request(prompt="x", image_urls=[], resolution=size, aspect_ratio=aspect)
+        assert body["input"]["resolution"] == size and "aspect_ratio" not in body["input"]

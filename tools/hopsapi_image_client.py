@@ -84,17 +84,24 @@ PROVIDERS = hops.PROVIDERS
 PROVIDER_ENV = "NALU_IMAGE_PROVIDER"
 API_KEY_ENV = hops.API_KEY_ENV
 GIGGLE_KEY_ENV = hops.GIGGLE_KEY_ENV
-MODEL = "gpt-image-2"
-#: IMAGE_FALLBACK_V1 (ROAN "Everyday finds" E02, 2026-12-16): gpt-image-2 refused every task for hours (424, then 403
+try:
+    from tools import image_model_policy as _policy
+except ModuleNotFoundError:  # pragma: no cover - flat tools/ on sys.path
+    import image_model_policy as _policy  # type: ignore[no-redef]
+#: the model of every picture: one setting, ``hopsapi_image.model`` in configs/IMAGE_MODEL_CAPABILITY_REGISTRY_v1.json
+MODEL = _policy.hopsapi_image_model()
+#: the only model that takes ``aspect_ratio`` + a resolution tier and bills its references (retired 2026-12-17)
+ASPECT_MODEL = "gpt-image-2"
+#: IMAGE_FALLBACK_V1 (written when the main model was gpt-image-2; ROAN "Everyday finds" E02, 2026-12-16): gpt-image-2 refused every task for hours (424, then 403
 #: "Model not available") and a whole line waited on ten start frames.  A series whose look has been checked on another
 #: model (tools/image_model_trial.py) may name it in ``qingshan.json generation.image_fallback_model``; it serves only
-#: while the main model has been refusing for ``image_fallback_after_minutes``.  Off by default.  These models take the
-#: pixel size itself and refuse ``aspect_ratio`` (HTTP 400); flat list price per picture, credits.
+#: while the main model has been refusing for ``image_fallback_after_minutes``.  Off by default: a refusal waits and is
+#: retried, no line moves to another model by itself.  These models take the pixel size itself and refuse
+#: ``aspect_ratio`` (HTTP 400); flat list price per picture, credits.
 #: ``image_fallback_after_minutes: 0`` = do not wait: the named model draws EVERY picture of the series (identity
 #: cards, location stills, start frames, their edits), so one episode never mixes two looks ("Everyday finds" E03,
 #: 2026-12-17: gpt-image-2 had left the price list and identity cards had no fallback at all).
-FALLBACK_MODELS = {"gpt-image-2.5-flare": 3.33, "gpt-image-2.5-sunburst": 3.33,
-                   "gpt-image-2.6-flare": 2.22, "gpt-image-2.6-sunburst": 2.22}
+FALLBACK_MODELS = _policy.hopsapi_flat_prices()
 FALLBACK_AFTER_MINUTES = 60
 _SERVING: str | None = None
 
@@ -127,7 +134,7 @@ def serving(model: str):
     """Every request built, recorded and judged inside uses ``model``.  Process-wide: the submitter's worker threads
     must see it, and one submitter process serves one model at a time."""
     global _SERVING
-    if model != MODEL and model not in FALLBACK_MODELS:
+    if model not in (MODEL, ASPECT_MODEL) and model not in FALLBACK_MODELS:
         raise ValueError(f"HOPSAPI_IMAGE_MODEL_UNKNOWN:{model}")
     before, _SERVING = _SERVING, model
     try:
@@ -156,7 +163,7 @@ OUTPUT_FORMAT = "png"
 #: 9 refs 8.56 -> BASE + PER_REFERENCE x references.
 IMAGE_BASE_CREDITS = Decimal("0.85")
 IMAGE_CREDITS_PER_REFERENCE = Decimal("0.85")
-DEFAULT_CREDITS_PER_IMAGE = IMAGE_BASE_CREDITS + IMAGE_CREDITS_PER_REFERENCE  # 1.7 (one reference)
+DEFAULT_CREDITS_PER_IMAGE = Decimal(str(FALLBACK_MODELS.get(MODEL) or IMAGE_BASE_CREDITS + IMAGE_CREDITS_PER_REFERENCE))
 
 # provider size limits (gpt-image-2): edges multiple of 16, max edge 3840, long:short <= 3:1,
 # total pixels 655,360 .. 8,294,400 (= 3840x2160)
@@ -546,7 +553,7 @@ def build_image_request(*, prompt: str, image_urls: list[str], resolution: str,
         raise ValueError(f"HOPSAPI_IMAGE_ASPECT_RATIO_UNSUPPORTED:{ratio!r}")
     data.update({"resolution": provider_resolution(resolution), "aspect_ratio": ratio, "quality": quality,
                  "output_format": output_format})
-    if serving_model() != MODEL:
+    if serving_model() != ASPECT_MODEL:
         data.pop("aspect_ratio")
         data["resolution"] = str(resolution)
     return {"task": IMG2IMG if image_urls else TXT2IMG, "model": serving_model(), "input": data}
@@ -1229,7 +1236,7 @@ HEALTH_PROBE_TASK_KEY = "HOPSAPI-IMAGE-HEALTH-PROBE"
 HEALTH_PROBE_PROMPT = "A plain grey river stone on a white table, soft daylight, photo."
 HEALTH_PROBE_RESOLUTION = "1024x1024"
 HEALTH_PROBE_QUALITY = "low"
-HEALTH_PROBE_ESTIMATED_CREDITS = 0.2
+HEALTH_PROBE_ESTIMATED_CREDITS = FALLBACK_MODELS.get(MODEL, 0.2)  # a flat price does not fall with the size
 
 
 def _evidence_key_fingerprint() -> str | None:

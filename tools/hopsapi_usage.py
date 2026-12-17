@@ -82,6 +82,7 @@ if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
 
 import hopsapi_video_client as hops  # noqa: E402
+import image_model_policy  # noqa: E402
 
 ENGINE_ROOT = TOOLS.parent
 SCHEMA = "qingshan.hopsapi_usage_reconciliation.v1"
@@ -117,7 +118,26 @@ RETRY_ARCHIVE_SUFFIX = ".lost_response_reconciled.1"
 #: the budget-gate blocker paid_run_status treats as a remote wait (the system tick re-runs the stage)
 WAIT_BLOCKER = "HOPSAPI_LOST_RESPONSE_RECONCILING"
 STORES = {"video": "giggle_video_submit_transactions", "image": "giggle_submit_transactions"}
-USAGE_MODELS = {"video": hops.H3_MODEL, "image": "gpt-image-2"}
+USAGE_MODELS = {"video": hops.H3_MODEL, "image": image_model_policy.hopsapi_image_model()}
+
+
+def lost_models(kind: str, rows: list[dict[str, Any]]) -> list[str]:
+    """The models the lost requests were sent to (each transaction records its own): the usage log is read for those,
+    so a request lost before a change of the default model is still found under the model it named."""
+    if kind != "image":
+        return [USAGE_MODELS[kind]]
+    return sorted({str(r.get("provider_model") or "") for r in rows} - {""}) or [USAGE_MODELS[kind]]
+
+
+def list_usage_of(models: list[str], **query: Any) -> dict[str, Any]:
+    """:func:`list_usage` over several models, as one listing."""
+    out: dict[str, Any] = {}
+    for model in models:
+        got = list_usage(model=model, **query)
+        out = got if not out else {**out, "rows": list(out["rows"]) + list(got["rows"])}
+    return out
+
+
 GRACE_SECONDS = {"video": int(os.environ.get("HOPSAPI_USAGE_GRACE_VIDEO_SECONDS", "1200")),
                  "image": int(os.environ.get("HOPSAPI_USAGE_GRACE_IMAGE_SECONDS", "600"))}
 WINDOW_LEAD_SECONDS = 60
@@ -364,15 +384,15 @@ def reconcile_kind(episode: str, kind: str, *, tasks_root: Path, now: datetime |
         return {"kind": kind, "status": "PENDING_GRACE", "lost": len(entries), "grace_seconds": grace,
                 "eligible_at": iso(ready_at), "task_keys": [row.get("task_key") for _p, row in entries]}
     start = min(intents) - timedelta(seconds=WINDOW_LEAD_SECONDS)
-    model = USAGE_MODELS[kind]
-    key_listing = list_usage(scope="key", start=start, end=now, kind="media", model=model)
+    models = lost_models(kind, [row for _path, row in entries])
+    key_listing = list_usage_of(models, scope="key", start=start, end=now, kind="media")
     key_ids = {str(r.get("request_id")) for r in key_listing["rows"]}
     group = [row for _path, row in entries]
     scope, scope_basis = _key_scope(group, bound_siblings(tasks_root, kind, episode), key_ids, key_fingerprint())
-    listing = key_listing if scope == "key" else list_usage(scope="account", start=start, end=now,
-                                                            kind="media", model=model)
+    listing = key_listing if scope == "key" else list_usage_of(models, scope="account", start=start, end=now,
+                                                               kind="media")
     rows = [r for r in listing["rows"] if str(r.get("kind") or "media") == "media"
-            and str(r.get("model") or model) == model and str(r.get("request_id") or "")]
+            and str(r.get("model") or models[0]) in models and str(r.get("request_id") or "")]
     bound = bound_task_ids(tasks_root)
     # a row billed before the earliest lost POST's intent cannot be any of them (adopt() refuses it too); with
     # one key shared by the whole fleet it is another device's task.  Field device …0899 E01: one foreign row

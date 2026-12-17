@@ -467,14 +467,14 @@ $P $T/record_paid_production_order.py --orders $NALU_RUNTIME_ROOT/runtime/SUPERV
   - **SCENE_CHUNK**（BILI_V1 默认）：每段 10–15 秒，是一次 H3 多镜头调用；每段最多 3 人入画、最多 3 个说话人（每人一条 `<Audio N>` 声音参考）、最多 5 张参考图；段内每个 `[Shot N]` 仍是一个说话人。
   - **LINE_UNIT**：每个单元一个说话人，带对白的单元最长 10 秒且最多 2 句，最多 9 张参考图。
   配音参考走公网 URL（S4 已上传）。
-- **图片走 HopsAPI gpt-image-2**（线主 2026-10-30）：S3 身份牌/头像/半身/多视图表、道具/场景卡，S5 关键帧/起始帧和关键帧重做，
-  一律经 HopsAPI（`POST /v1/router/task/create`，无参考图 `Txt2Img`、有参考图 `Img2Img`，模型 `gpt-image-2`，9:16 → `1152x2048`，
+- **图片走 HopsAPI `gpt-image-2.6-flare`**（线主 2026-12-17：gpt-image-2 已下架，用新版；每张固定 2.22 积分，与参考图张数无关；模型名只写在 `configs/IMAGE_MODEL_CAPABILITY_REGISTRY_v1.json` 的 `hopsapi_image.model`）：S3 身份牌/头像/半身/多视图表、道具/场景卡，S5 关键帧/起始帧和关键帧重做，
+  一律经 HopsAPI（`POST /v1/router/task/create`，无参考图 `Txt2Img`、有参考图 `Img2Img`，模型 `gpt-image-2.6-flare`，9:16 → `1152x2048`，
   quality 默认 `high`，可用 `HOPSAPI_IMAGE_QUALITY` / `generation.hopsapi_image_quality` 调）。需要 `HOPSAPI_API_KEY`（`paid_stage.sh` 跑到 S3/S5 时检查）；
-  计划价 1.2 积分/张（整批向上取整，`HOPSAPI_IMAGE_CREDITS_PER_IMAGE` 可调），实际扣费是每个任务的 `cost`（实测高质量关键帧 0.97），收割时写进事务、记入账本。
+  计划价 2.22 积分/张（固定价，整批向上取整，`HOPSAPI_IMAGE_CREDITS_PER_IMAGE` 可调），实际扣费是每个任务的 `cost`，收割时写进事务、记入账本。
   **参考图预处理规则**：长边 > 4096 px、或长宽比 > 3:1、或文件 > 20 MB 的参考图，上传前 Lanczos 缩到长边 2048（保持比例）、重编码 PNG
   （仍 > 20 MB 则 JPEG）；盘上原文件不动，事务里记原图/发送图的 sha 和尺寸（集空间全景图 16000×2200 原样上传会让提供方每次 424 失败）。
   参考图最多 16 张，超出按引擎优先顺序丢最后的并记录。HopsAPI 任务失败（status 3/4）不扣费，下次运行会自动换新尝试；响应丢失（超时/5xx）不重发，先查 HopsAPI 控制台。
-  回滚：`NALU_IMAGE_PROVIDER=giggle` 或 `generation.image_provider: "giggle"`（gpt-image-2-pro，约 11 积分/张）。下文「约 11 积分」的关键帧价在 HopsAPI 下按 1.2 计。
+  回滚：`NALU_IMAGE_PROVIDER=giggle` 或 `generation.image_provider: "giggle"`（gpt-image-2-pro，约 11 积分/张）。下文「约 11 积分」的关键帧价在 HopsAPI 下按 2.22 计。
 - **S5 关键帧**：先过整批提示词门：`$S/prompt_batch_prepare.sh <EP>` → 通读 `workflow/nalu/<EP>/preproduction/planned_video_prompts/*.txt`、`prompts/keyframes/*.txt`、`reports/<EP>_PROMPT_BATCH_DIGEST.json` →
   只读 digest 里 `review_needed_units` 列出的单元（提示词字节没变、上次已 PASS 的单元自动沿用原回执，不要再读、ANSWERS 里也不写它们；线主 2026-12-10），写 `reports/<EP>_PROMPT_BATCH_ANSWERS.json`（`{"schema":"nalu.prompt_batch_answers.v1","reviewer":"claude-code","review_method":"CLAUDE_STRUCTURED_PROMPT_REVIEW","reviewed_at":…,"units":{"<UNIT>":{"verdict":"PASS","cross_unit_continuity_checked":true,"observation":"…"}}}`）→ `$S/prompt_batch_finish.sh <EP>`（必须 register PASS）→ `paid_stage.sh <EP> S5 S5`。
   关键帧构建自带免费的读脸预检（READABLE_FACE_PRECHECK_V1）：身份锁定人物的纯侧脸 / 背对镜头措辞改写为四分之三侧脸，侧身朝向 / 跪 / 伏 / 低头且无「脸：」行时补上 READABLE_FACES 行，其余记 `READABLE_FACE_PRECHECK:<task>:<人物>:<原因>` 建议（S5 details `readable_face_precheck`），从不拦截；OTS / 声明的背影不动。
