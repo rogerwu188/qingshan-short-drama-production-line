@@ -115,7 +115,7 @@ def _shot1_start_repeat(text: str) -> str:
 _SUBJECT_RETENTION_NAME = re.compile(
     r"^(<Subject \d+> \(appears in [^\n)]*\): fully_preserved - )[^\n]{1,80}?'s (face, hair and clothing\.)$", re.M)
 #: the tail of a voice definition: "every line Sk speaks uses this one voice" already says the voice never changes
-_VOICE_SAME_TAIL = re.compile(r"(; every line S\d+ speaks uses this one voice), with the same timbre, pitch and age\.$",
+_VOICE_SAME_TAIL = re.compile(r"(; every line S\d+ speaks uses this one voice), with the same timbre, pitch,? (?:accent )?and age\.$",
                               re.M)
 
 

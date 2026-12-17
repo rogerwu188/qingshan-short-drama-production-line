@@ -256,6 +256,12 @@ def line_qa(clip: Path, block: dict[str, Any], *, language: str = "zh", anchors:
         measured_cuts = None
     report = hc.chunk_line_qa(lines, words, f0_by_line=f0, anchors=anchors or {}, language=language,
                               measured_cuts=measured_cuts, planned_cuts=hc.planned_cut_times(block))
+    try:  # where each line is heard, for the report-only voice check (voice_identity.py)
+        import voice_identity  # noqa: PLC0415
+        for row, window in zip(report["lines"], voice_identity.line_windows(words, [str(r.get("text") or "") for r in lines])):
+            row["heard_window"] = window
+    except Exception:  # noqa: BLE001
+        pass
     if faces:
         try:
             import clip_lens_gaze as _gaze  # noqa: PLC0415

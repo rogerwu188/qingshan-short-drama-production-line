@@ -5994,6 +5994,7 @@ def stage_s4(ctx: Ctx) -> StageResult:
         ref_check = s4_persona_reference_check(ctx)
         res.details["voice_persona_reference"] = {k: ref_check.get(k) for k in ("status", "counts", "file", "error")
                                                   if k in ref_check}
+        res.details["voice_accents"] = s4_voice_accents(ctx)
         # V.O. narration lines are spoken with the narrator's now-LOCKED voice reference
         s4_voice_over(ctx, res)
     return res
@@ -6141,6 +6142,35 @@ def s4_persona_reference_check(ctx: Ctx) -> dict[str, Any]:
     except Exception:  # noqa: BLE001
         pass
     return out
+
+
+def s4_voice_accents(ctx: Ctx) -> dict[str, Any]:
+    """Each locked voice's accent for every later video prompt (voice_accent.py, owner 2026-12-17: a British woman
+    spoke in her American neighbour's voice in three takes out of three).  Script, then the voice list; a voice nobody
+    describes is listened to once (one small HopsAPI call, paid runs only).  Never blocks S4."""
+    try:
+        import voice_accent as _va
+        p = ctx.p
+        catalog = read_json(Path(str(p.scope["voice_catalog"])), {}) or {}
+        rv = _roan_voice_module()
+        try:
+            host = rv.host_character(RUNTIME) if rv else None
+        except Exception:  # noqa: BLE001
+            host = None
+        out = _va.update(
+            Path(str(p.scope["voice_cast"])).with_name(_va.FILE),
+            (read_json(p.contract, {}) or {}).get("character_entities") or [],
+            read_json(Path(str(p.scope["voice_cast"])), {}) or {},
+            catalog.get("voices") if isinstance(catalog.get("voices"), dict) else {},
+            registry=read_json(Path(str(p.scope["voice_registry"])), {}) or {}, hosts={host} if host else set(),
+            provider_catalog=provider_voice_catalog_rows(ctx),
+            make_listener=lambda: _va.listener(ctx.episode, p.voice / "voice_accent_raw") if ctx.paid_enabled else None)
+        ctx.say("   VOICE_ACCENTS " + ", ".join(f"{cid}={row.get('accent') or '-'}" for cid, row in out["rows"].items())
+                + (f" waiting={','.join(out['waiting'])}" if out["waiting"] else ""))
+        return out
+    except Exception as exc:  # noqa: BLE001 - never blocks S4
+        ctx.say(f"   VOICE_ACCENTS not written ({type(exc).__name__}: {str(exc)[:160]})")
+        return {"error": type(exc).__name__}
 
 
 def archive_credit_statement(ctx: "Ctx", submit_report: Path, tag: str) -> str | None:
@@ -9600,7 +9630,8 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
         if wob is not None:
             check[_br.WOBBLE_FLAG] = _wob_summary(wob)
         if lineqa is not None:
-            check["scene_chunk_line_qa"] = {k: lineqa.get(k) for k in ("status", "redo", "findings", "advisory")}
+            check["scene_chunk_line_qa"] = {k: lineqa.get(k) for k in ("status", "redo", "findings", "advisory",
+                                                                           "voice_identity") if k in lineqa}
         if det.get("status") != "BURNED" and not attempts and not wobble and not line_redo:
             if lineqa is not None:  # a clean chunk: its per-line QA stays on record (advisories, S8 evidence)
                 state = read_json(state_path, {}) or {"schema": "nalu.s6_wave_state.v1", "waves": []}
@@ -9797,9 +9828,36 @@ def s6_chunk_line_qa(ctx: Any, uid: str, clip: Path, block: dict[str, Any]) -> d
         faces = {str(r.get("entity_id")): str(r.get("path")) for r in task.get("reference_image_sequence") or []
                  if str(r.get("entity_id") or "").startswith("CHAR-") and r.get("path") and Path(str(r["path"])).is_file()
                  and str(r.get("source") or "").startswith("IDENTITY_PLATE")}
-        return _scq.line_qa(clip, block, language=ctx_language(ctx), anchors=anchors, faces=faces or None)
+        report = _scq.line_qa(clip, block, language=ctx_language(ctx), anchors=anchors, faces=faces or None)
+        report["voice_identity"] = s6_voice_identity(ctx, uid, clip, task, report)
+        return report
     except Exception as exc:  # noqa: BLE001
         return {"status": "NOT_MEASURED", "redo": False, "findings": [], "reason": f"{type(exc).__name__}"}
+
+
+def s6_voice_identity(ctx: Any, uid: str, clip: Path, task: dict[str, Any], report: dict[str, Any]) -> dict[str, Any]:
+    """Whose voice each line is in, when two or more people of one sex speak in the clip (voice_identity.py).  Report
+    only: it stays out of ``findings`` and ``advisory``, so no retake, gate or score reads it; the final reviewer does."""
+    try:
+        import voice_identity as _vid  # noqa: PLC0415
+        path = ctx.p.video_transaction.with_name(f"{ctx.episode}_VOICE_IDENTITY.json")
+        kept = read_json(path, {}) or {"schema": _vid.SCHEMA, "units": {}}
+        sha = sha256_file(clip)
+        row = (kept.get("units") or {}).get(uid) or {}
+        if row.get("clip_sha256") == sha and row.get("status") == "MEASURED":
+            return row
+        row = {"clip_sha256": sha, **_vid.check_clip(clip, task, report.get("lines") or [], runtime=RUNTIME)}
+        if row["status"] != "NOT_APPLICABLE":
+            kept.setdefault("units", {})[uid] = row
+            write_json(path, kept)
+            for line in row.get("lines") or []:
+                if line.get("verdict") in ("OTHER_VOICE", "NOT_OWN_VOICE"):
+                    like = line["nearest"] if line["verdict"] == "OTHER_VOICE" else "nobody in the clip"
+                    ctx.say(f"   VOICE_IDENTITY unit={uid} {line['speaker']} sounds like {like} "
+                            f"({line['own']:.2f} own, {line['other']:.2f} other): {line['text'][:60]} (report only)")
+        return row
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "NOT_MEASURED", "reason": type(exc).__name__}
 
 
 def s6_voice_mapping_check(ctx: Any, uid: str, block: dict[str, Any] | None, findings: list[str]) -> dict[str, Any]:

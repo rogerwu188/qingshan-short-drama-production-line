@@ -1725,8 +1725,12 @@ class ChunkPrompt:
             # voice holds for every line of the speaker
             voice = f", {a['voice']}" if a.get("voice") else ""
             defs.append(f"<Audio {a['audio']}> is the voice-timbre reference for <Subject {self.subject_no(a['cid'])}> "
-                        f"({sid}){voice}; every line {sid} speaks uses this one voice, with the same timbre, pitch "
-                        "and age.")
+                        f"({sid}){voice}; every line {sid} speaks uses this one voice, with the same timbre, pitch, "
+                        "accent and age.")
+        for sex, noun in (("female", "women"), ("male", "men")):
+            alike = [self.speaker_ids.get(a["cid"]) or self.speaker(a["cid"]) for a in self.audios if a.get("sex") == sex]
+            if len(alike) > 1:
+                defs.append(same_sex_voices_sentence(alike, noun))
         kind = self.anime_kind if self.anime else "live-action"
         speakers = [f"<Subject {self.subject_no(c)}> ({sid})" for c, sid in self.speaker_ids.items()
                     if self.subject_no(c)]
@@ -2452,10 +2456,34 @@ def persona_words(unit: dict[str, Any], cid: str) -> str:
     return words
 
 
+def _speaker_sex(unit: dict[str, Any], cid: str) -> str:
+    try:
+        return str(_v2().speaker_voice_gender(unit, cid) or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def accent_words(unit: dict[str, Any], cid: str, said: str = "") -> str:
+    """"a Southern British English accent": the locked voice's accent (lines/nalu/runtime/tools/voice_accent.py), ""
+    when unknown or when ``said`` (the persona words) already names one."""
+    if _persona_module() is None or re.search(r"\baccent", said, re.I):  # also puts the runtime tools on the path
+        return ""
+    import voice_accent  # type: ignore  # noqa: PLC0415
+    return voice_accent.clause(voice_accent.prompt_accent(unit, cid))
+
+
+def same_sex_voices_sentence(sids: list[str], noun: str) -> str:
+    """Two women (or two men) speak in one clip: E03 of ROAN "Everyday finds" gave the British woman's line to the
+    American one in three takes out of three.  Said once, right after the voice definitions."""
+    names = ", ".join(sids[:-1]) + " and " + sids[-1]
+    return (f"{names} are different {noun} with different voices: each line keeps the voice and the accent of its own "
+            "speaker's audio, never another speaker's.")
+
+
 def voice_words(unit: dict[str, Any], cid: str) -> str:
     """"a 45-to-55-year-old man's voice" (gender + the registered apparent age) for a speaker, followed by the
-    character's voice persona when the series bible gives one -- the same words in every chunk of the episode; ""
-    when nothing is known."""
+    character's voice persona when the series bible gives one and the locked voice's accent -- the same words in every
+    chunk of the episode; "" when nothing is known."""
     try:
         gender = _v2().speaker_voice_gender(unit, cid)
     except Exception:  # noqa: BLE001
@@ -2465,7 +2493,8 @@ def voice_words(unit: dict[str, Any], cid: str) -> str:
     age = _AGE.search(str(row.get("apparent_age_range") or ""))
     noun = "woman" if gender == "female" else "man" if gender == "male" else ""
     persona = persona_words(unit, cid)
-    tail = f", {persona}" if persona else ""
+    accent = accent_words(unit, cid, persona)
+    tail = (f", {persona}" if persona else "") + (f", with {accent}" if accent else "")
     if age and noun:
         lo, hi = int(age.group(1)), int(age.group(2))
         if lo < 18:
@@ -2474,7 +2503,9 @@ def voice_words(unit: dict[str, Any], cid: str) -> str:
         return f"{article} {lo}-to-{hi}-year-old {noun}'s voice{tail}"
     if noun:
         return f"a {noun}'s voice{tail}"
-    return f"a voice that is {persona}" if persona else ""
+    if persona:
+        return f"a voice that is {persona}" + (f", with {accent}" if accent else "")
+    return f"a voice with {accent}" if accent else ""
 
 
 def _labels(unit: dict[str, Any], plan: dict[str, Any], ids: Iterable[str]) -> dict[str, str]:
@@ -2970,7 +3001,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             raise ValueError(f"{uid}:H3_SCENE_CHUNK_VOICE_MISSING:{cid}")
         match = re.search(r"(\d+)$", str(row.get("audio_slot") or ""))
         cp.audios.append({"audio": int(match.group(1)) if match else len(cp.audios) + 1, "cid": cid,
-                          "voice": voice_words(unit, cid)})
+                          "voice": voice_words(unit, cid), "sex": _speaker_sex(unit, cid)})
     prop_names = _prop_names(specs)
     beats_en = english.get("beats") or []
     lines: list[dict[str, Any]] = []
