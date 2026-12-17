@@ -323,6 +323,25 @@ def _shot_facts(spec: dict[str, Any], beat: dict[str, Any], names: dict[str, str
     }
 
 
+def _positions(spec: dict[str, Any], before: list[dict[str, Any]], names: dict[str, str], hidden: set[str]) -> list[str]:
+    """Where the people of a later shot are, when the opening state does not say it (Everyday finds E02 VU-008,
+    2026-12-17: Len stands at the table behind Jo; nobody said so, and the writer explained that the first picture does
+    not show him by seating him, between two clips in which he stands)."""
+    def where(row: dict[str, Any], cid: str) -> str:
+        return _en((((row.get("continuity") or {}).get("people") or {}).get(cid) or {}).get("where_en"))
+    out = []
+    for cast in spec.get("cast") or []:
+        cid = str(cast.get("character_id"))
+        place = where(spec, cid)
+        known = [where(b, cid) for b in before if cid in {str(c.get("character_id")) for c in b.get("cast") or []}]
+        if not place or cast.get("face_visibility") == "OFFSCREEN_VOICE_ONLY" or (known and known[-1] == place):
+            continue
+        parts = [x for x in place.split(", ") if not any(re.search(rf"\b{re.escape(h)}\b", x, re.I) for h in hidden)]
+        if parts:
+            out.append(f"{names.get(cid, _en(cast.get('character')))} is {', '.join(parts)}")
+    return out
+
+
 def _unquoted(text: Any) -> str:
     """A delivery note without the words it quotes from the line ('landing the stress on "money"'): H3 spoke such notes
     aloud after the line (0430, 2026-12-16)."""
@@ -379,8 +398,11 @@ def facts(task: dict[str, Any], compiled: str, refs: list[dict[str, Any]]) -> di
     fight = bool(chunk.get("movement_exchange") or task.get("combat_or_chase") or task.get("fight_or_chase"))
     single = len(cuts) == 1
     shots = []
+    hidden = {re.sub(r"^the ", "", n, flags=re.I) for cid, n in names.items() if n and cid not in visible}
     for i, spec in enumerate(specs):
         row = _shot_facts(spec, beats[i] if i < len(beats) else {}, names)
+        if i and not fight:
+            row["where_people_are"] = _positions(spec, specs[:i], names, hidden)
         row["acting"]["delivery"] = _without_line_words(row["acting"]["delivery"], expected_lines(compiled))
         if single and len(specs) > 1:
             row = {"action_number": i + 1, **row}

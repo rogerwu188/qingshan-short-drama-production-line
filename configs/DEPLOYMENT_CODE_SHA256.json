@@ -933,7 +933,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/keyframe_face_repair.py",
-      "sha256": "7161fba3da0cd27058aa122b720d32ba374302e44dc195e224bbc7fc6be5c4f4"
+      "sha256": "306b9f69bc1809946152fa41669a1688e7fe53c2c678d6e92749fce498bc3fb2"
     },
     {
       "path": "lines/nalu/runtime/tools/keyframe_q1_builder.py",
@@ -5705,7 +5705,7 @@
     },
     {
       "path": "tools/h3_six_section.py",
-      "sha256": "b9b24f03a7edf1ea7701b4b1d745ad1eace1b91ef990741f736088976fd2b196"
+      "sha256": "3ccf629e2ff8ab24a5a87e45413dbf82a65b659ed660de1702a075a3afe9c381"
     },
     {
       "path": "tools/harvest_e28_video_batch_v3.py",
@@ -9229,7 +9229,7 @@
     },
     {
       "path": "tools/tests/test_keyframe_detail_edit.py",
-      "sha256": "89a8a72bbf171c31b05299cad7516086103f5f8c46065377393294f4c586eae2"
+      "sha256": "d233b85305a3b40bde6ca449587f47f7046df6913bbbbb35249bd12c3fb5a345"
     },
     {
       "path": "tools/tests/test_keyframe_entry_owner_20261204.py",
@@ -11261,7 +11261,7 @@
     },
     {
       "path": "tools/tests/test_writer_facts_english.py",
-      "sha256": "b6c482c94296909d84270cd40474098a9a5afc7dc3c344340f3dee26ce331bbd"
+      "sha256": "30a62c120dedbf1e386da83e96dda5f87f31d1c6011ffc5bcdd662e28aa0a79b"
     },
     {
       "path": "tools/tests/test_writer_first_draft_precheck.py",

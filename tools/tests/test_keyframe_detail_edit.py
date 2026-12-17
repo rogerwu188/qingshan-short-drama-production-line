@@ -77,3 +77,26 @@ def test_run_replaces_the_frame_once_per_shot(tmp_path):
     assert kfr.awaiting_review(tmp_path, "E02", SHOT, {after}, before)
     index["results"][0]["asset_sha256"] = after  # the edit is rejected too: a redraw, never a second edit
     assert _plan(tmp_path, frames, index, manifest) == []
+
+
+def _answer(tmp_path, left, right):
+    """A 2048 square with grey bands and a picture between ``left`` and ``right``."""
+    import random
+    rnd = random.Random(1)
+    square = Image.new("RGB", (2048, 2048), (128, 128, 128))
+    noise = Image.new("L", (64, 64))
+    noise.putdata([rnd.randrange(256) for _ in range(64 * 64)])
+    square.paste(noise.resize((right - left, 2048)).convert("RGB"), (left, 0))
+    path = tmp_path / "answer.png"
+    square.save(path)
+    return path
+
+
+def test_a_picture_a_little_too_wide_is_kept_and_other_framings_are_not(tmp_path):
+    box, target = (448, 0, 1600, 2048), tmp_path / "cut.png"
+    assert kfr.cut_from_square(_answer(tmp_path, 448, 1600), box, 2048, target)
+    assert kfr.cut_from_square(_answer(tmp_path, 415, 1633), box, 2048, target)
+    with Image.open(target) as image:
+        assert image.size == (1152, 2048)
+    assert not kfr.cut_from_square(_answer(tmp_path, 200, 1848), box, 2048, target)   # the model used the square
+    assert not kfr.cut_from_square(_answer(tmp_path, 490, 1558), box, 2048, target)   # grey strips would be cut in
