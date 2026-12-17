@@ -419,6 +419,33 @@ def cue_boundaries(cues: list[str], start: float, end: float, segs: list[dict],
     return out
 
 
+#: CAPTION_WORD_TIMES_V1 (ROAN "Everyday finds" E03 VU-008, 2026-12-17): whisper heard "I was upstairs at ten. Who answered
+#: the door? I did." as one segment, the span was shared out by text length, and "I did." stood on screen 0.8 s before it
+#: was said -- the pause the scene is built on
+WORD_PAUSE_S = 0.6
+
+
+def split_by_words(segs: list[dict]) -> list[dict]:
+    """The segments cut at sentence ends and at pauses, from their word times; one without word times stays whole."""
+    out: list[dict] = []
+    for seg in segs:
+        words = [w for w in seg.get("words") or [] if w.get("start") is not None and w.get("end") is not None]
+        if len(words) < 2:
+            out.append(seg)
+            continue
+        group = [words[0]]
+        for prev, word in zip(words, words[1:]):
+            if (float(word["start"]) - float(prev["end"]) >= WORD_PAUSE_S
+                    or re.search(r"[.?!。？！…][\"'”’)]*$", str(prev["word"]).strip())):
+                out.append({"start": float(group[0]["start"]), "end": float(group[-1]["end"]),
+                            "text": "".join(str(w["word"]) for w in group).strip(), "words": group})
+                group = []
+            group.append(word)
+        out.append({"start": float(group[0]["start"]), "end": float(group[-1]["end"]),
+                    "text": "".join(str(w["word"]) for w in group).strip(), "words": group})
+    return out
+
+
 def assign(lines: list[dict], segs: list[dict], clip_dur: float,
            language: str = "zh") -> list[tuple[dict, float, float]]:
     """Return (line, local_start, local_end) per line."""
@@ -429,6 +456,8 @@ def assign(lines: list[dict], segs: list[dict], clip_dur: float,
     if not segs:
         span = clip_dur / len(lines)
         return [(ln, i * span, (i + 1) * span) for i, ln in enumerate(lines)]
+    if len(segs) < len(lines):
+        segs = [s for s in split_by_words(segs) if speech(s["text"], language)]
     n, m = len(lines), len(segs)
     if m >= n:
         # split segments into n consecutive groups maximising similarity (DP over boundaries)
@@ -1131,6 +1160,8 @@ def main() -> int:
         cstart, cdur = float(clip["start"]), float(clip["duration"])
         segs = asr.get(uid) or []
         valid_segs = [seg for seg in segs if speech(seg["text"], a.language)]
+        if 0 < len(valid_segs) < len(lines):  # two lines heard as one stretch: their word times tell them apart
+            segs = valid_segs = [seg for seg in split_by_words(valid_segs) if speech(seg["text"], a.language)]
         timing_basis = ("ASR_SEGMENT_MATCH" if len(valid_segs) >= len(lines) else
                         "TEXT_WEIGHTED_ESTIMATE" if valid_segs else "CLIP_SPAN_ESTIMATE")
         source_in = float(clip.get("in", 0))
