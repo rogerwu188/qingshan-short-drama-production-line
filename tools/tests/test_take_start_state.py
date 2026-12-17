@@ -59,14 +59,14 @@ def test_a_person_added_to_the_picture_gets_his_place_and_what_he_holds():
         "cast": [{"character_id": "CHAR-MIRI", "face_visibility": "FRONT_FACE_VISIBLE"},
                  {"character_id": "CHAR-JO", "face_visibility": "THREE_QUARTER_BUST"}],
         "continuity": {"present": {"CHAR-JO": where}, "people": {},
-                       "props": [{"name": "letter", "name_en": "cream letter", "start": {"holder": "CHAR-JO", "hand": "left"}}],
+                       "props": [{"name": "letter", "look_zh": "bare paper sheet", "name_en": "cream letter", "start": {"holder": "CHAR-JO", "hand": "left"}}],
                        "state": {"start": {"people": {"CHAR-MIRI": {"where": "x"}}}, "start_zh": ["Miri x", "door开着"],
                                  "start_en": ["Miri is x", "the door is open"]}}}}
     contract = {"character_entities": [{"character_id": "CHAR-JO", "canonical_name": "Jo", "english_name": "Jo"}]}
     applied: list[str] = []
     dp._apply_positions(contract, [shot], applied)
     state = shot["prompt_spec"]["continuity"]["state"]
-    assert state["start_zh"] == ["Miri x", "Jo standing by the door，不看镜头", "door开着", "letter在Jo左手里"]
+    assert state["start_zh"] == ["Miri x", "Jo standing by the door，不看镜头", "door开着", "letter（bare paper sheet）在Jo左手里"]
     assert state["start_en"][1].startswith("Jo is standing by the door") and "Jo's left hand holds the cream letter" in state["start_en"]
     dp._apply_positions(contract, [shot], applied)
     assert applied == ["POSITION:S1:CHAR-JO"] and len(state["start_zh"]) == 4

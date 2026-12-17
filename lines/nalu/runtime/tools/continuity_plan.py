@@ -2403,6 +2403,9 @@ def _prop_row(ctx: Ctx, pid: str, start: dict[str, str], end: dict[str, str], wh
     out = {"prop_id": pid, "name": _clean(row.get("name")), **({"what_en": desc_en} if desc_en else {}),
            **({"name_en": _prop_name_en(ctx, pid)} if desc_en or _clean(row.get("name_en")) else {}),
            "start": {k: v for k, v in start.items() if v}, "end": {k: v for k, v in end.items() if v}}
+    look = prop_look_zh(ctx, pid)  # the look a keyframe names the prop with (state_brief_zh), for a holder added later
+    if look and look != out["name"]:
+        out["look_zh"] = look
     if phase:
         out["state_phase"] = phase
         if phase == "changing" and life.get("change_en"):
