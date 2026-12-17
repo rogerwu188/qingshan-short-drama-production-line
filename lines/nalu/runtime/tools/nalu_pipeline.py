@@ -9631,7 +9631,8 @@ def s6_burn_check_landed(ctx: Ctx, unit_ids: list[str]) -> list[dict[str, Any]]:
             check[_br.WOBBLE_FLAG] = _wob_summary(wob)
         if lineqa is not None:
             check["scene_chunk_line_qa"] = {k: lineqa.get(k) for k in ("status", "redo", "findings", "advisory",
-                                                                           "voice_identity") if k in lineqa}
+                                                                           "voice_identity", "wrong_voice_second_opinion")
+                                              if k in lineqa}
         if det.get("status") != "BURNED" and not attempts and not wobble and not line_redo:
             if lineqa is not None:  # a clean chunk: its per-line QA stays on record (advisories, S8 evidence)
                 state = read_json(state_path, {}) or {"schema": "nalu.s6_wave_state.v1", "waves": []}
@@ -9830,7 +9831,7 @@ def s6_chunk_line_qa(ctx: Any, uid: str, clip: Path, block: dict[str, Any]) -> d
                  and str(r.get("source") or "").startswith("IDENTITY_PLATE")}
         report = _scq.line_qa(clip, block, language=ctx_language(ctx), anchors=anchors, faces=faces or None)
         report["voice_identity"] = s6_voice_identity(ctx, uid, clip, task, report)
-        return report
+        return s6_wrong_voice_needs_both(ctx, uid, clip, task, report)
     except Exception as exc:  # noqa: BLE001
         return {"status": "NOT_MEASURED", "redo": False, "findings": [], "reason": f"{type(exc).__name__}"}
 
@@ -9851,13 +9852,41 @@ def s6_voice_identity(ctx: Any, uid: str, clip: Path, task: dict[str, Any], repo
             kept.setdefault("units", {})[uid] = row
             write_json(path, kept)
             for line in row.get("lines") or []:
-                if line.get("verdict") in ("OTHER_VOICE", "NOT_OWN_VOICE"):
+                if line.get("verdict") in _vid.WRONG:
                     like = line["nearest"] if line["verdict"] == "OTHER_VOICE" else "nobody in the clip"
                     ctx.say(f"   VOICE_IDENTITY unit={uid} {line['speaker']} sounds like {like} "
                             f"({line['own']:.2f} own, {line['other']:.2f} other): {line['text'][:60]} (report only)")
         return row
     except Exception as exc:  # noqa: BLE001
         return {"status": "NOT_MEASURED", "reason": type(exc).__name__}
+
+
+def s6_wrong_voice_needs_both(ctx: Any, uid: str, clip: Path, task: dict[str, Any], report: dict[str, Any]
+                              ) -> dict[str, Any]:
+    """WRONG_VOICE_TWO_SIGNALS_V1 (owner 2026-12-17): pitch alone never buys a retake (it blamed 22 of 101 right lines).
+    A LINE_WRONG_VOICE finding stays a finding only when the voice comparison calls that line wrong too; otherwise,
+    or when the comparison cannot run, it is kept as the advisory VOICE_PITCH_ONLY and spends nothing."""
+    pitch = [f for f in report.get("findings") or [] if str(f).startswith("LINE_WRONG_VOICE:")]
+    if not pitch:
+        return report
+    by_shot = {str(r.get("shot_id")): r for r in report.get("lines") or []}
+    try:
+        import voice_identity as _vid  # noqa: PLC0415
+        said = _vid.second_opinion(clip, task, [by_shot[f.split(":")[1]] for f in pitch],
+                                   known=report.get("voice_identity"), runtime=RUNTIME)
+    except Exception as exc:  # noqa: BLE001 - no second opinion: recorded, not bought
+        said = [{"confirmed": False, "reason": f"NOT_MEASURED:{type(exc).__name__}"} for _ in pitch]
+    dropped = {f for f, row in zip(pitch, said) if not row["confirmed"]}
+    report["wrong_voice_second_opinion"] = [{"finding": f, **row} for f, row in zip(pitch, said)]
+    report["findings"] = [f for f in report["findings"] if f not in dropped]
+    report["advisory"] = list(report.get("advisory") or []) + [
+        f"VOICE_PITCH_ONLY:{':'.join(f.split(':')[1:])}:{row['reason']}" for f, row in zip(pitch, said)
+        if f in dropped]
+    report["redo"] = bool(report["findings"])
+    report["status"] = "FAIL" if report["findings"] else "PASS"
+    for f in sorted(dropped):
+        ctx.say(f"   VOICE_PITCH_ONLY unit={uid} {f}: not confirmed by the voice comparison; recorded, no redo")
+    return report
 
 
 def s6_voice_mapping_check(ctx: Any, uid: str, block: dict[str, Any] | None, findings: list[str]) -> dict[str, Any]:

@@ -182,6 +182,34 @@ def check_unit(unit_id: str, media: Path, segments: list[dict[str, Any]],
             "gender_flags": gender_flags, "speakers": speakers, "segments": attributed}
 
 
+def confirm_failures(voice: dict[str, Any] | None, media: Path, task: dict[str, Any] | None) -> dict[str, Any] | None:
+    """WRONG_VOICE_TWO_SIGNALS_V1 (owner 2026-12-17): an out-of-band pitch rejects a unit (and asks for its one paid
+    redo) only when the voice comparison (voice_identity.py) also calls one of that speaker's lines wrong.  Not
+    confirmed, or not measurable: recorded under ``unverified``, the unit is not rejected for it.  Never raises."""
+    if not voice or voice.get("status") != "FAIL" or "second_opinion" in voice:
+        return voice
+    kept, notes, opinion = [], [], []
+    for failure in voice.get("failures") or []:
+        cid = failure.split(":")[1]
+        lines = [{"shot_id": f"{cid}#{i}", "speaker_id": cid, "expected": row.get("text"),
+                  "heard_window": (float(row["start"]), float(row["end"]), 1.0)}
+                 for i, row in enumerate(voice.get("segments") or [])
+                 if row.get("speaker") == cid and row.get("start") is not None and row.get("end") is not None]
+        try:
+            import voice_identity  # noqa: PLC0415 - same directory
+            said = voice_identity.second_opinion(Path(media), task or {}, lines)
+        except Exception as exc:  # noqa: BLE001
+            said = [{"confirmed": False, "reason": f"NOT_MEASURED:{type(exc).__name__}"}]
+        opinion.append({"failure": failure, "lines": said})
+        if any(row["confirmed"] for row in said):
+            kept.append(failure)
+        else:
+            notes.append(f"PITCH_ONLY:{failure}:{said[0]['reason'] if said else 'NOT_MEASURED:NO_LINE'}")
+    unverified = sorted(set([*(voice.get("unverified") or []), *notes]))
+    return {**voice, "failures": kept, "unverified": unverified, "second_opinion": opinion,
+            "status": "FAIL" if kept else "UNVERIFIED"}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--episode", required=True)

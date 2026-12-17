@@ -1416,6 +1416,8 @@ def run(episode: str, *, review_path: Path | None = None,
         pass
     measured = parallel_map(measure, wanted)
     review_sha = sha256_file(review_path) if review_path else None
+    sent = {str(t.get("unit_id") or t.get("task_key")): t for t in (read_json(
+        p.preprod / f"{episode}_VIDEO_TRANSACTION_MANIFEST_V1.json", {}) or {}).get("tasks") or []}
 
     rows: list[dict[str, Any]] = []
     for unit_id in wanted:
@@ -1481,7 +1483,7 @@ def run(episode: str, *, review_path: Path | None = None,
         if combat and combat.get("status") == "FAIL":
             reasons.extend(f"combat_execution:{code}:{combat.get('longest_still_seconds')}s"
                            for code in combat.get("reasons") or ["COMBAT_TABLEAU_STILL"])
-        voice = measured[unit_id].get("voice")
+        voice = _uvc.confirm_failures(measured[unit_id].get("voice"), media, sent.get(unit_id))
         if voice and voice.get("status") == "FAIL":
             reasons.extend(f"voice:{value}" for value in voice.get("failures") or [])
         verdict = "ADMIT" if not reasons else "REJECT"
