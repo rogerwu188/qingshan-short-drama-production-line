@@ -882,9 +882,7 @@ class Expectations:
                     "negative_prompts": spec.get("negative_prompts") or [],
                     "aspect_ratio": shot.get("aspect_ratio") or "9:16",
                     "resolution": shot.get("resolution") or "720p",
-                    **({"fixed_element_rule": _cgp.fixed_element_rule(
-                        shot.get("shot_size") or (spec.get("camera_plan") or {}).get("shot_scale"),
-                        people=_cgp.framed_people(visible))}
+                    **({"fixed_element_rule": _cgp.shot_fixed_element_rule(shot, spec, _cgp.framed_people(visible))}
                        if stamped else {}),
                 },
             })

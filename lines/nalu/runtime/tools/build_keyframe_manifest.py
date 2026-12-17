@@ -1427,10 +1427,23 @@ def keyframe_framing_rule(inputs: "Inputs", shot: dict[str, Any], spec: dict[str
         import camera_grammar_policy as _cgp
     if not _cgp.active(inputs.contract, episode=inputs.episode):
         return None
-    size = shot.get("shot_size") or (spec.get("camera_plan") or {}).get("shot_scale")
     # a frame with nobody in it (POV insert of an object) frames the object, never "head and shoulders"
     people = _cgp.framed_people(spec.get("cast"))
-    return _cgp.fixed_element_rule(size, people=people)
+    return _cgp.shot_fixed_element_rule(shot, spec, people)
+
+
+def frame_edge_line(framing_rule: dict[str, Any] | None, people_count: int) -> str:
+    """FRAME_EDGE_V1: the last word of the prompt on where the frame ends and how several people stand in it."""
+    edge = (framing_rule or {}).get("frame_edge_zh")
+    if not edge:
+        return ""
+    line = (f"{edge}，把人裁断；脚、鞋和地板都在画面外，不画（上文写到的鞋和地面只是为了不变样）。"
+            "不为了交代房间把镜头拉远；背景只露出人身后的一角。")
+    if people_count > 1:
+        line += ("几个人离镜头有远有近，前后错开、可以互相遮住一点，各有各的重心和手上的事；不等距站成一排。"
+                 "左右位置照上文。（Staggered in depth and overlapping, never a row of evenly spaced standing figures; "
+                 "no feet, no shoes, no floor in the picture.）")
+    return line
 
 
 def fixed_elements_prompt_line(framing_rule: dict[str, Any] | None, fixed_ids: str) -> str:
@@ -1442,6 +1455,8 @@ def fixed_elements_prompt_line(framing_rule: dict[str, Any] | None, fixed_ids: s
     if framing_rule and framing_rule["mode"] == "AT_MOST_TWO":
         return (f"可见固定元素（MEDIUM 中景：最多出现其中 {framing_rule['max_required']} 件，"
                 f"其余不入画；出现的与拓扑图相对位置一致）：{fixed_ids}")
+    if framing_rule and framing_rule["mode"] == "AS_FRAMED":
+        return f"可见固定元素（只画落在取景范围里的，范围外的不入画；出现的与拓扑图相对位置一致）：{fixed_ids}"
     return f"可见固定元素（必须全部出现且相对位置与拓扑图一致）：{fixed_ids}"
 
 
@@ -2421,10 +2436,13 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         ("hard_realism", grounding_line(
             _render_style.look_text("KEYFRAME_HARD_STYLE_ZH", look) if anime else
             "真实透视、人物脚底落地、可信人体解剖与真实材质；单帧静止画面，无运动模糊特效。",
-            airborne_text(shot, spec, entry_state)), True),
+            airborne_text(shot, spec, entry_state)).replace(
+                "人物脚底落地", "人物重心落稳" if (framing_rule or {}).get("frame_edge_zh") else "人物脚底落地"), True),
         ("blank10", "", True),
         ("negative_head", "【严格禁止】", True),
         ("negatives", join(forbidden + negatives, "；"), True),
+        *([("frame_edge_head", "【取景（和上文冲突时以这里为准）】", True), ("frame_edge", edge_line, True)]
+          if (edge_line := frame_edge_line(framing_rule, len(visible_contract_ids))) else []),
         ("blank11", "", True),
     ]
 

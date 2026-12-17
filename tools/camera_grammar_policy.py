@@ -95,6 +95,43 @@ PICTURE_RANGE_NO_PERSON = {
 }
 
 
+#: FRAME_EDGE_V1 (ROAN "Everyday finds" E03, 2026-12-17): five of nine start frames planned as MEDIUM / MEDIUM_WIDE came
+#: back full length, the people evenly spaced in a row and a third of the picture floor.  The prompt said "from the
+#: waist up" once and then asked for feet on the ground, every piece of the room and each pair of shoes; MEDIUM_WIDE
+#: had no lower edge at all.  Six redraws with the edge stated last and the floor demands gone were all close enough.
+CUT_SCALES = CLOSE_SCALES + MEDIUM_SCALES + ("MEDIUM_WIDE",)
+FRAME_EDGE_ZH = {
+    "CLOSE_UP": "画面下边缘在肩部或上胸", "MEDIUM_CLOSE_UP": "画面下边缘在胸口", "MEDIUM": "画面下边缘在腰或胯",
+    "MEDIUM_WIDE": "画面下边缘在膝盖或大腿（framed from the knees up）",
+}
+#: a wider medium shot whose own text needs the feet, the ground or the whole body keeps its full length
+NEEDS_FEET = re.compile(r"脚|足尖|鞋|靴|跪|倒地|躺|趴|地上|地面|台阶|楼梯|门槛|奔跑|跑|跳|踢|全身|"
+                        r"\b(?:foot|feet|shoes?|boots?|kneel\w*|floor|ground|stairs?|stairway|threshold|"
+                        r"(?:down|up|on|off) (?:the |a |one )?(?:low )?steps?|running|runs|jump\w*|kick\w*|lying|"
+                        r"full[- ]length|full[- ]body)\b", re.I)
+
+
+def frame_edge(shot_size: Any, people: Any = True, text: str = "") -> str:
+    """Where the frame cuts the people ('' = no cut: wider scales, nobody / only hands in frame, feet are the story)."""
+    scale = normalise_scale(shot_size)
+    if people is not True or scale not in FRAME_EDGE_ZH:
+        return ""
+    if scale == "MEDIUM_WIDE" and NEEDS_FEET.search(str(text or "")):
+        return ""
+    return FRAME_EDGE_ZH[scale]
+
+
+def shot_fixed_element_rule(shot: dict[str, Any], spec: dict[str, Any], people: Any) -> dict[str, Any]:
+    """:func:`fixed_element_rule` of one shot with its frame edge -- one rule for the prompt and for its reviewer."""
+    size = shot.get("shot_size") or (spec.get("camera_plan") or {}).get("shot_scale")
+    action = spec.get("action") if isinstance(spec.get("action"), dict) else {}
+    # what the shot shows, never its wardrobe or room text: those name shoes and floors in every shot
+    text = " ".join(str(v or "") for v in (shot.get("entry_state"), shot.get("completion_state"),
+                                           action.get("primary_action")))
+    edge = frame_edge(size, people, text)
+    return {**fixed_element_rule(size, people=people, edge=edge), **({"frame_edge_zh": edge} if edge else {})}
+
+
 def normalise_scale(value: Any) -> str:
     return re.sub(r"[^A-Z]+", "_", str(value or "").strip().upper()).strip("_")
 
@@ -112,10 +149,11 @@ def framed_people(cast: Any) -> Any:
     return bool(rows)
 
 
-def fixed_element_rule(shot_size: Any, people: Any = True) -> dict[str, Any]:
+def fixed_element_rule(shot_size: Any, people: Any = True, edge: str = "") -> dict[str, Any]:
     """{scale, mode, max_required, picture_range_zh/en, rule_en, people} for one keyframe's shot size.
 
-    mode: NONE_REQUIRED (close scales), AT_MOST_TWO (MEDIUM), ALL_MAPPED (anything wider / unknown).  ``people``
+    mode: NONE_REQUIRED (close scales), AT_MOST_TWO (MEDIUM), AS_FRAMED (MEDIUM_WIDE with an ``edge``
+    from :func:`frame_edge`), ALL_MAPPED (anything wider / unknown).  ``people``
     False (nobody visible in the frame): the picture range frames the object, never a person."""
     scale = normalise_scale(shot_size)
     hands = people == HANDS
@@ -135,6 +173,13 @@ def fixed_element_rule(shot_size: Any, people: Any = True) -> dict[str, Any]:
                 "picture_range_zh": zh, "picture_range_en": en,
                 "rule_en": (f"MEDIUM: at most {MEDIUM_MAX_FIXED_ELEMENTS} of the mapped fixed elements need to "
                             f"show (in their mapped relationship); the frame is {en}.")}
+    if scale == "MEDIUM_WIDE" and people and not hands and edge:
+        return {"scale": scale, "mode": "AS_FRAMED", "max_required": None,
+                "picture_range_zh": "膝盖以上（framed from the knees up），人物占画面高度的大半",
+                "picture_range_en": "framed from the knees up, the people take most of the frame's height",
+                "rule_en": ("MEDIUM_WIDE: the frame is from the knees up; only the mapped fixed elements that fall "
+                            "inside it need to show (in their mapped relationship). Feet and floor are out of frame; "
+                            "a fixed element outside the frame is not missing.")}
     return {"scale": scale, "mode": "ALL_MAPPED", "max_required": None, "picture_range_zh": "",
             "picture_range_en": "", "rule_en": "Every mapped fixed element shows in its mapped relationship."}
 
