@@ -38,3 +38,16 @@ def test_looks_and_outfit_come_from_an_english_contract():
     assert six._own_look({"appearance_ch1": "short sandy hair", "wardrobe_garments": {
         "outer_layer": "blue work shirt;", "footwear": "boots"}}) == ("short sandy hair", "blue work shirt; boots")
     assert six._own_look({"appearance_ch1": "短发", "wardrobe_garments": {"outer_layer": "蓝衬衫"}}) == ("", "")
+
+
+def test_a_later_shot_says_where_a_person_stands_who_is_not_in_the_opening():
+    from tools import h3_six_section as six
+    def spec(cid, where):
+        return {"cast": [{"character_id": cid, "face_visibility": "FRONT_FACE_VISIBLE"}],
+                "continuity": {"people": {cid: {"where_en": where}}}}
+    names = {"CHAR-JO": "Jo", "CHAR-LEN": "Len", "CHAR-LEAD": "the lead"}
+    jo = spec("CHAR-JO", "standing at the pale worktop by the sink")
+    len_ = spec("CHAR-LEN", "standing at the corner of the table, close in front of Lead")
+    assert six._positions(len_, [jo], names, {"lead"}) == ["Len is standing at the corner of the table"]
+    assert six._positions(len_, [jo, len_], names, {"lead"}) == []          # said already
+    assert six._positions(spec("CHAR-LEN", ""), [jo], names, set()) == []
