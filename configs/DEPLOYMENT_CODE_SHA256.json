@@ -9573,7 +9573,7 @@
     },
     {
       "path": "tools/tests/test_nalu_build_voice_cast.py",
-      "sha256": "37f1d8fdf071a92b0280c90505ecf0ffab43b688603c97f828c2032a913bc32d"
+      "sha256": "595b926c4ade59a99fe391247a5ed4bce9ded818fade71388bfb49185f0aa78a"
     },
     {
       "path": "tools/tests/test_nalu_character_distinctness_and_qa_defects.py",
