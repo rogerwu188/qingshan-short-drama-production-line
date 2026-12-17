@@ -4,11 +4,15 @@
 The official video prompt opens the clip exactly on its start frame, so a wrong face there is a wrong man in the film.
 A plain redraw of the same request usually repeats the fault (焚骨宴 E14 2026-12-16: 4 of 4).  What worked, six times of
 six, was an EDIT of the frame itself: keep the picture, change only this person, with the cast sheet as the one other
-image.  Two cases, each at most once per image:
+image.  Three cases, each at most once per image:
 
 * FACE   Q1 rejected the frame for identity and a readable face in it is not this character's -> one edit against the
          character's sheet.  Kept only when the face is measurably nearer to the sheet, else the frame stays and goes the
          normal way (redraw, then the default terms).
+* DETAIL Q1 rejected the frame for something else and it was already redrawn once -> one edit that corrects only what
+         the review found.  A second redraw fixes one thing and loses another (Everyday finds E02 2026-12-17: two people
+         looked into the lens, the redraw swapped the two women; a wrong cloth was fixed, the next redraw lost it and
+         turned everybody to the lens).  Once per shot; the result goes to Q1 like any picture.
 * REFRAME the provider answered a square and the 9:16 crop cut a face -> one picture recomposed from the uncut square.
 
 The provider tends to answer an edit with a true square (other framing).  So the frame is sent padded to a square with
@@ -42,6 +46,7 @@ MIN_FACE_WIDTH = 0.08      # of the frame: smaller faces are not measurable
 SAME_PERSON_FROM = 0.60    # a readable face this near to the sheet is the right person: not edited
 MIN_GAIN = 0.01             # a lowered or turned head gains little even when the edit is right (E14 S02-03)
 BAND = 128
+DETAIL_FROM_ROUND = 2       # keyframe_redo_revisions.json: the round of redraws this rejection would be
 IDENTITY_MARKS = ("CHARACTER-IDENTITY-ADMISSION", "each_visible_character_identity_recognisable")
 
 PADDED = ("The first picture is one photograph in the middle with plain flat grey bands beside it. Return the same "
@@ -197,7 +202,33 @@ def reframe_prompt(people: int) -> str:
             "left out, two hands each. The other pictures show who they are: exactly these faces and hair." + END)
 
 
+def detail_prompt(findings: list[str], *, padded: bool = True) -> str:
+    return ((PADDED if padded else "Edit the first picture. ")
+            + "Keep everything that is not named below exactly as it is: composition, camera, light, place, every object, "
+              "every person, hair, hand and piece of clothing. Correct only this, nothing else: "
+            + " ".join(f"({n}) {text.rstrip('。. ')}." for n, text in enumerate(findings, 1))
+            + " The other pictures show who the people are: keep exactly their faces and hair." + END)
+
+
 # ------------------------------------------------------------------------------------------------ plan
+def detail_rejected(index: dict[str, Any], review: dict[str, Any], redo: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """{shot: {sha256, findings}} of the stills Q1 rejected with a described P0 / P1 fault after a redraw."""
+    items = {str(i.get("item_id")): i for i in (review or {}).get("items") or [] if isinstance(i, dict)}
+    out = {}
+    for row in (index or {}).get("results") or []:
+        shot = str(row.get("item_id") or "")
+        if not shot or row.get("status") == "PASS" or row.get("downstream_status") == "ADMITTED_FOR_VIDEO_SUBMIT":
+            continue
+        if int((((redo or {}).get("shots") or {}).get(shot) or {}).get("round") or 0) < DETAIL_FROM_ROUND:
+            continue
+        findings = [str(d.get("description") or "").strip()[:400] for d in (items.get(shot) or {}).get("defects") or []
+                    if isinstance(d, dict) and str(d.get("severity") or "").upper() in ("P0", "P1")]
+        findings = [f for f in findings if f]
+        if findings:
+            out[shot] = {"sha256": str(row.get("asset_sha256") or ""), "findings": findings[:4]}
+    return out
+
+
 def identity_rejected(index: dict[str, Any], review: dict[str, Any]) -> dict[str, str]:
     """{shot: sha the review judged} of the stills Q1 did not admit and whose findings name the identity."""
     items = {str(i.get("item_id")): i for i in (review or {}).get("items") or [] if isinstance(i, dict)}
@@ -251,9 +282,11 @@ def plan(*, episode: str, preprod: Path, manifest: dict[str, Any], harvest: dict
     tasks = {str(t.get("shot_id") or ""): t for t in manifest.get("tasks") or []}
     review = read_json(str((index or {}).get("review_file") or ""), {}) or {}
     cut, wrong, out = cut_frames(harvest, tasks), identity_rejected(index, review), []
+    detail = detail_rejected(index, review, read_json(Path(preprod) / "keyframe_redo_revisions.json", {}) or {})
+    edited = {str(r.get("shot_id")) for r in record.get("repairs") or [] if r.get("kind") == "DETAIL"}
     for shot in tasks:
         frame = Path(keyframe_dir) / f"{shot}-keyframe-v1.png"
-        if not frame.is_file() or (shot not in cut and shot not in wrong):
+        if not frame.is_file() or (shot not in cut and shot not in wrong and shot not in detail):
             continue
         sha = sha256_file(frame)
         if sha in seen:
@@ -263,6 +296,9 @@ def plan(*, episode: str, preprod: Path, manifest: dict[str, Any], harvest: dict
                 k: cut[shot][k] for k in ("uncut", "people")}})
         elif wrong.get(shot) == sha:
             out.append({"shot_id": shot, "kind": "FACE", "frame": str(frame), "source_sha256": sha})
+        elif shot not in wrong and shot not in edited and (detail.get(shot) or {}).get("sha256") == sha:
+            out.append({"shot_id": shot, "kind": "DETAIL", "frame": str(frame), "source_sha256": sha,
+                        "findings": detail[shot]["findings"]})
     return out[:MAX_REPAIRS]
 
 
@@ -301,6 +337,18 @@ def repair(row: dict[str, Any], *, task: dict[str, Any], library: dict[str, Any]
             return {**result, "outcome": "IMAGE_FAILED"}
         kept = len(faces_of(target)) >= len(faces_of(frame))
         note: dict[str, Any] = {}
+    elif row["kind"] == "DETAIL":
+        padded, answer = out_dir / f"{target.stem}.padded.png", out_dir / f"{target.stem}.answer.png"
+        box = pad_to_square(frame, padded)
+        made = generate(job, registry, client=SquareClient(client), prompt=detail_prompt(row["findings"]),
+                        out_path=answer, reference_paths=[padded, *list(cast.values())[:4]], **common)
+        result.update({"findings": row["findings"], "cost_credits": made.get("cost_credits"),
+                       "image_status": made.get("status")})
+        if made.get("status") != "READY":
+            return {**result, "outcome": "IMAGE_FAILED"}
+        if not cut_from_square(answer, box, max(box[2] + box[0], box[3] + box[1]), target):
+            return {**result, "outcome": "FRAMING_NOT_KEPT"}
+        kept, note = True, {}  # whether the fault is gone is Q1's question, not a measurement
     else:
         faces = faces_of(frame)
         vectors = {cid: v for cid, v in ((cid, embed(path)) for cid, path in cast.items()) if v}

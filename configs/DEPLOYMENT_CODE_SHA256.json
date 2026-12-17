@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2922,
+  "file_count": 2923,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -933,7 +933,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/keyframe_face_repair.py",
-      "sha256": "a4481df8baf105a233f2610527462455c75062d4be36ab063b54cb759a6d8506"
+      "sha256": "7161fba3da0cd27058aa122b720d32ba374302e44dc195e224bbc7fc6be5c4f4"
     },
     {
       "path": "lines/nalu/runtime/tools/keyframe_q1_builder.py",
@@ -9226,6 +9226,10 @@
     {
       "path": "tools/tests/test_keyframe_compile_parallel.py",
       "sha256": "5e008ad34e4ab93794eddd6ae97525e250c3d42d65e0dd870d5d7b157a774634"
+    },
+    {
+      "path": "tools/tests/test_keyframe_detail_edit.py",
+      "sha256": "89a8a72bbf171c31b05299cad7516086103f5f8c46065377393294f4c586eae2"
     },
     {
       "path": "tools/tests/test_keyframe_entry_owner_20261204.py",
