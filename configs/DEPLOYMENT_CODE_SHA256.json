@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2928,
+  "file_count": 2929,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1021,7 +1021,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_common.py",
-      "sha256": "05b039acdecfcb89158271bba779fcfaba15fe124a082167882044391f11322c"
+      "sha256": "da87fad674279c46ae77be36fbf260072ebd0a3416e35fcc7aaab21cd764fd99"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_defect_checklist.py",
@@ -1265,7 +1265,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/vlm_review_protocol.py",
-      "sha256": "a4ad61a4debc24ae371ff71709fc9385f5554ba166504dd159c8b5eeb4bf4482"
+      "sha256": "553374eae380e156749c30f2e74f8249a6f321a06d6a38bbb1126a0c645eff1a"
     },
     {
       "path": "lines/nalu/runtime/tools/vocal_texture.py",
@@ -9870,6 +9870,10 @@
     {
       "path": "tools/tests/test_offscreen_voice_empty_unit_anchor.py",
       "sha256": "7c384cb75f1eb5017b156b933e9f6ae91d8984fd0559dffd88c2f9ec2dc45ca5"
+    },
+    {
+      "path": "tools/tests/test_offscreen_voice_review.py",
+      "sha256": "358f5a4e127e679beb7feac5cadfec3f59863ef38d163de95a379d4149bc595b"
     },
     {
       "path": "tools/tests/test_oily_bar_v1.py",

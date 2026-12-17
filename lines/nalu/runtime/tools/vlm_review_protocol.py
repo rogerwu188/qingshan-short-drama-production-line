@@ -298,7 +298,8 @@ QUESTIONNAIRES: dict[str, dict[str, dict[str, Any]]] = {
         "principal_character_presence": {
             "enum": PFN, "maps_to": ["post_generation_qa.basic_plot.principal_character_presence"],
             "question": "Is every name in expectations.principal_characters present in the clip? "
-                        "NOT_APPLICABLE for a unit with no character."},
+                        "NOT_APPLICABLE for a unit with no character.  expectations.offscreen_voices are heard "
+                        "from outside the picture by design: not seeing them is correct."},
         "major_event_presence": {
             "enum": PF, "maps_to": ["post_generation_qa.basic_plot.major_event_presence"],
             "question": "Does every ordered_beats primary_action actually happen, ending in its "
@@ -311,7 +312,8 @@ QUESTIONNAIRES: dict[str, dict[str, dict[str, Any]]] = {
         "major_dialogue_presence": {
             "enum": PFN, "maps_to": ["post_generation_qa.basic_plot.major_dialogue_presence"],
             "question": "Is every line in expectations.expected_dialogue spoken by the right "
-                        "character?  NOT_APPLICABLE for a unit with no dialogue."},
+                        "character?  A line of somebody in expectations.offscreen_voices is right when it is heard "
+                        "and nobody in the picture mouths it.  NOT_APPLICABLE for a unit with no dialogue."},
         "chronological_unit_order": {
             "enum": PF, "maps_to": ["post_generation_qa.basic_plot.chronological_unit_order"],
             "question": "Do the beats run in the script's order (expectations.ordered_beats), with "
