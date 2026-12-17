@@ -262,6 +262,10 @@ def keyframe_eyeline_line(speaker: str, side: str, listener: str = "", listener_
     target = listener.strip() or "对方"
     if listener_in_frame and listener.strip():
         return (f"视线：{speaker}看向画面中位于镜头{side_zh}侧的{target}（{target}同在画内），不直视镜头"
-                f"（eyes on {target}, who is in the frame on the {side}, not looking into the lens）。")
+                f"（eyes on {target}, who is in the frame on the {side}, not looking into the lens）。"
+                # LISTENER_NOT_BEHIND_V1 (ROAN "Everyday finds" E03 clip 2, 2026-12-17): the listener stood at the door
+                # behind the speaker, so the speaker said both lines into the lens; face to face it played at once
+                f"{target}不站在{speaker}身后；两人隔着画面相对，{speaker}身体和脸已经朝着{target}那一侧"
+                f"（{target} is never behind {speaker}'s back; they face each other across the picture）。")
     return (f"视线：{speaker}的眼睛看向镜头{side_zh}侧略偏处、看着画外的{target}，不直视镜头"
             f"（eyes just off-camera to the {side}, not looking into the lens）。")
