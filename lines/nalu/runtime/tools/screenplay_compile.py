@@ -529,6 +529,8 @@ def parse(md: str) -> dict[str, Any]:
             merged_blocking["people"].update(parsed_blocking["people"])
             merged_blocking["props"].extend(parsed_blocking["props"])
             merged_blocking["set"].update(parsed_blocking["set"])
+            if parsed_blocking.get("sides"):
+                merged_blocking["sides"] = parsed_blocking["sides"]
             continue
         m = _BRIDGE.match(line)
         if m:
@@ -1250,14 +1252,14 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: 
                     # the speaker of the line just above does it (Mac line L01 E01 S03: 瘦面魔修 tugs the sleeve right
                     # after his own line; it went onto 酒肆魔修's next line and became that speaker's business)
                     prev["actions"].append({**it, "after_line": True})
-                    prev["tags"] = list(dict.fromkeys(prev["tags"] + (it.get("tags") or [])))
+                    prev["tags"] = list(dict.fromkeys(prev["tags"] + _own_tags(it)))
                     continue
                 if nxt is not None and need <= frames({**nxt, "actions": pending + [it]}, cast):
                     pending.append(it)  # the next line frames both: the action leads into it
                     continue
                 if prev is not None and not pending and prev["kind"] == "dialogue" and need <= frames(prev, cast):
                     prev["actions"].append({**it, "after_line": True})  # the line just spoken already frames both
-                    prev["tags"] = list(dict.fromkeys(prev["tags"] + (it.get("tags") or [])))
+                    prev["tags"] = list(dict.fromkeys(prev["tags"] + _own_tags(it)))
                     continue
                 # nobody adjacent frames actor + target: a short action shot of its own, before the next line
                 shot = new_shot("silent", line_no=it["line_no"])
@@ -1270,7 +1272,7 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: 
             if (prev is not None and not pending and prev["kind"] == "dialogue" and it["subject"]
                     and it["subject"] == prev.get("speaker") and (nxt is None or nxt["speaker"] != it["subject"])):
                 prev["actions"].append({**it, "after_line": True})
-                prev["tags"] = list(dict.fromkeys(prev["tags"] + (it.get("tags") or [])))
+                prev["tags"] = list(dict.fromkeys(prev["tags"] + _own_tags(it)))
                 continue
             pending.append(it)
             continue
@@ -1284,7 +1286,7 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: 
                 lead_in.append(row)
             else:
                 shots[-1]["reactions"].append(row)
-                shots[-1]["tags"] = list(dict.fromkeys(shots[-1]["tags"] + (it.get("tags") or [])))
+                shots[-1]["tags"] = list(dict.fromkeys(shots[-1]["tags"] + _own_tags(it)))
     if pending:
         shot = new_shot("silent", line_no=pending[0]["line_no"])
         shot["actions"] = pending
@@ -1298,6 +1300,9 @@ def _shot_items(scene: dict[str, Any], cast: Cast, errors: list[str], language: 
         shots[-1]["visual"].extend(visual_next)
     for shot in shots:  # the twin link only routes the @演 block of a split line; never serialised
         shot.pop("split_head", None)
+        if _cont._take.TAG in shot["tags"]:  # STEADY_TAKE_V1: no cut before this row
+            shot["tags"] = [t for t in shot["tags"] if t != _cont._take.TAG]
+            shot["same_take"] = True
         shot.pop("interaction_open", None)
     return shots
 
@@ -1683,6 +1688,11 @@ def _merge_tags(first: list[str], second: list[str]) -> list[str]:
     return list(dict.fromkeys([*first, *second]))
 
 
+def _own_tags(item: dict[str, Any]) -> list[str]:
+    """The tags a row gives the shot it is added to; "the picture goes on" is about the row's own start, not that shot's."""
+    return [t for t in item.get("tags") or [] if t != _cont._take.TAG]
+
+
 def _fold_into(target: dict[str, Any], src: dict[str, Any], where: str) -> None:
     """Fold the silent ``src`` into the dialogue ``target``: before its line (``next``) or after it (``prev``).  The
     target's own tags win the beat role (they come last); the silent shot's reactions play as the target's
@@ -1692,6 +1702,8 @@ def _fold_into(target: dict[str, Any], src: dict[str, Any], where: str) -> None:
         target["lead_in"] = [*src.get("lead_in", []), *target["lead_in"]]
         target["reactions"] = [*src.get("reactions", []), *target["reactions"]]
         target["visual"] = [*src.get("visual", []), *target.get("visual", [])]
+        if src.get("same_take") or target.get("same_take"):  # the joined shot opens where the silent row did
+            target["same_take"] = bool(src.get("same_take"))
     else:
         target["actions"] = [*target["actions"], *src["actions"]]
         target["reactions"] = [*target["reactions"], *src.get("lead_in", []), *src.get("reactions", [])]
@@ -3137,6 +3149,9 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                                   "reason": f"{scene['num']}第{index}拍接上一拍"},
                 **({"offscreen_character_ids": [speaker]} if offscreen_speaker else {}),
                 **wp6,
+                # STEADY_TAKE_V1 (#同镜): the picture above goes on.  A close-up of a thing, or the shot after one, is a cut.
+                **({_cont._take.FIELD: True} if sh.get("same_take") and beat_role != "INSERT" and len(scene_shot_ids) > 1
+                   and (shots_out[-1]["prompt_spec"].get("beat_role") != "INSERT") else {}),
             }
             shot = {
                 "shot_id": shot_id, "scene_id": sid, "location_id": loc_id, "target_seconds": target,

@@ -2372,6 +2372,11 @@ def s1_staging_feedback(ctx: Any, p: Any, layer_shas: dict[str, Any], static_rep
         import staging_review as _staging  # noqa: PLC0415 -- same directory
         contract = read_json(p.contract, {}) or {}
         row: dict[str, Any] = {"staging": _staging.staging(contract, static_report)}
+        if s1_unit_model(ctx, contract) == "SCENE_CHUNK":
+            from tools import h3_scene_chunk as _hc  # noqa: PLC0415
+            language = str(contract.get("dialogue_language") or "zh")
+            row["rhythm"] = _staging.rhythm(contract, lambda shot: _hc.natural_shot_seconds(shot, language))
+            row["staging"]["findings"] = row["rhythm"]["findings"] + row["staging"]["findings"]
         owed: list[str] = []
         if row["staging"]["findings"]:
             owed.append(f"{_staging.STAGING}:{len(row['staging']['findings'])}")

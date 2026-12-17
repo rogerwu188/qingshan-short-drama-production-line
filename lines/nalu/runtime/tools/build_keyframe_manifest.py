@@ -38,6 +38,7 @@ import nalu_paths as _np  # portable ENGINE_ROOT / RUNTIME_ROOT / VENV_PYTHON (e
 _sys.path.insert(0, str(_np.ENGINE_ROOT))  # for tools.* imports
 from tools.image_model_policy import ACTIVE_IMAGE_MODEL  # noqa: E402  (Roger 2026-10-30 seq=54)
 from tools import plain_props_policy as _plain_props  # noqa: E402  SD-TEST-1 plain props (ROAN jobs)
+from tools import steady_take as _take  # noqa: E402  STEADY_TAKE_V1: who is on which side of the frame
 import studio_asset_resolve as _studio  # noqa: E402  studio asset library: recorded sha256 -> local original
 import render_style as _render_style  # noqa: E402  per-series live_action | anime
 import action_kinds as _action_kinds  # noqa: E402  ACTION_KINDS_V1 (Mac line L03 E01, owner 2026-12-08)
@@ -1456,8 +1457,8 @@ def keyframe_eyeline(framing_rule: dict[str, Any] | None, role: dict[str, Any], 
     listener_id = str(role.get("dialogue_listener_id") or "").strip()
     names = {str(r.get("character_id") or r.get("entity_id") or ""): str(r.get("canonical_name") or "")
              for r in contract.get("character_entities") or [] if isinstance(r, dict)}
-    side = _cgp.speaker_gaze_side(speaker_id, listener_id, declared=_cgp.declared_listener_side(role, spec),
-                                  cast_ids=visible_ids)
+    side = _cgp.speaker_gaze_side(speaker_id, listener_id, declared=_cgp.declared_listener_side(role, spec)
+                                  or _take.listener_side(spec, speaker_id, listener_id), cast_ids=visible_ids)
     speaker = str(role.get("dialogue_speaker") or names.get(speaker_id) or speaker_id)
     listener = str(role.get("dialogue_listener") or names.get(listener_id) or "") if listener_id else ""
     listener_in_frame = bool(listener_id and listener_id in visible_ids)
@@ -1466,6 +1467,14 @@ def keyframe_eyeline(framing_rule: dict[str, Any] | None, role: dict[str, Any], 
         # LANDSCAPE_16x9_CRAFT_V1 §2: the two people hold the sides of the wide frame on one axis
         line += _cgp.keyframe_landscape_position_line(speaker, side["side"], listener)
     return line
+
+
+def keyframe_sides(spec: dict[str, Any], visible_ids: list[str], contract: dict[str, Any]) -> str:
+    """STEADY_TAKE_V1: who is on which side of this frame, when the writer said so (every start frame of the scene says
+    the same; Everyday finds E02 swapped brother and sister at three clip starts)."""
+    names = {str(r.get("character_id") or r.get("entity_id") or ""): str(r.get("canonical_name") or "")
+             for r in contract.get("character_entities") or [] if isinstance(r, dict)}
+    return _take.keyframe_line(spec, visible_ids, names)
 
 
 def describe_blocking(rows: list[dict[str, Any]], id_field: str, name_field: str) -> str:
@@ -2338,6 +2347,7 @@ def build_prompt(inputs: Inputs, shot_id: str, bindings: list[dict[str, Any]],
         *[(f"ots_listener_{index}", line, True) for index, line in enumerate(ots_listener_lines(spec))],
         *([("faces_readable", faces_line, True)] if (faces_line := readable_faces_line(spec, blocking)) else []),
         *([("eyeline", eyeline, True)] if eyeline else []),
+        *([("sides", sides_line, True)] if (sides_line := keyframe_sides(spec, visible_contract_ids, inputs.contract)) else []),
         ("scale",
          (f"比例基准：以人物肩宽为真实比例基准；place map "
           if framing_rule and framing_rule["mode"] == "NONE_REQUIRED" else

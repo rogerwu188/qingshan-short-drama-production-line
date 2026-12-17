@@ -68,6 +68,12 @@ try:
     from tools import craft_profile as _cp
 except ModuleNotFoundError:  # runtime tools dir only
     import craft_profile as _cp
+try:
+    from tools import steady_take as _take
+except ModuleNotFoundError:  # runtime tools dir only
+    if str(Path(__file__).resolve().parents[4] / "tools") not in sys.path:
+        sys.path.append(str(Path(__file__).resolve().parents[4] / "tools"))
+    import steady_take as _take
 
 SCHEMA = "nalu.director_pass.v1"
 VERSION = "1"
@@ -846,7 +852,7 @@ def _apply_cuts(shots: list[dict[str, Any]], applied: list[str], advisories: lis
         role = beat_role(shot)
         if (role not in CUT_PRIORITY or not speaking(shot) or _transition_mode(shot) in CUT_MODES
                 or _clean(shot.get("scene_id")) != _clean(prev.get("scene_id"))
-                or (speaking(prev) and speaker_id(prev) == speaker_id(shot))):
+                or _take.held(shot) or (speaking(prev) and speaker_id(prev) == speaker_id(shot))):
             continue
         candidates.append((CUT_PRIORITY[role], i))
     if len(candidates) > max(0, budget):
@@ -1114,10 +1120,11 @@ def _apply_scene_grammar(contract: dict[str, Any], shots: list[dict[str, Any]], 
     cuts = reaction_cut or {}
     flexible = {i: _grammar_options(shots[i]) for i in idx if _grammar_shot(shots[i])
                 and not (_spec(shots[i]).get("director") or {}).get("mirror_of")}
-    flexible = {i: o for i, o in flexible.items() if o}
+    flexible = {i: o for i, o in flexible.items() if o and not _take.held(shots[i])}
     if not flexible:
         return set()
     hardest = _hardest_index(shots, idx)
+    idx = [i for i in idx if not _take.held(shots[i])]  # STEADY_TAKE_V1: sizes are mixed from cut to cut
     sob = {i for i in flexible if texture_single(shots[i])}
     first_line = next((i for i in idx if i in flexible and i not in sob), None)
     plan: dict[int, tuple[str, str, str]] = {}
@@ -1180,7 +1187,8 @@ def _apply_scene_grammar(contract: dict[str, Any], shots: list[dict[str, Any]], 
             if j not in flexible or j == hardest or j in cuts or j in sob:
                 continue
             current = kind_of(j)
-            neighbours = {kind_of(k) for k in (j - 1, j + 1) if k in idx}
+            at = idx.index(j)
+            neighbours = {kind_of(k) for k in idx[max(0, at - 1):at] + idx[at + 1:at + 2]}
             choices = [o for o in flexible[j] if o != current and o not in neighbours and o[0] != CU]
             if current[1] != "SINGLE" and groups() <= need:
                 choices = [o for o in choices if o[1] != "SINGLE"]
@@ -1239,7 +1247,8 @@ def _set_two_shot(contract: dict[str, Any], shot: dict[str, Any], lid: str, reas
 
 
 def _apply_coverage_mix(contract: dict[str, Any], shots: list[dict[str, Any]], idx: list[int], people: set[str],
-                        applied: list[str], advisories: list[str], *, keep: set[int], en: bool = False) -> None:
+                        applied: list[str], advisories: list[str], *, keep: set[int], en: bool = False,
+                        takes_of: dict[int, list[int]] | None = None) -> None:
     """9:16: no more than COVERAGE_ONE_FACE_RUN_MAX one-face shots (single / over-the-shoulder) in a row, and a
     dialogue scene of >= COVERAGE_DIALOGUE_SCENE_LINES lines gets at least one two-face framing.  A run is broken at
     its middle by a speaking two-shot; a line whose listener reacts in frame (the reaction then reads on a face) or
@@ -1248,6 +1257,9 @@ def _apply_coverage_mix(contract: dict[str, Any], shots: list[dict[str, Any]], i
     if len(people) < 2:
         return
     lines = sum(1 for i in idx if speaking(shots[i]))
+    idx = [i for i in idx if len((takes_of or {}).get(i) or [i]) == 1]  # STEADY_TAKE_V1: a take is framed as one (_apply_takes)
+    if not idx:
+        return
     budget = max(1, lines // 3)
 
     def score(i: int) -> int:
@@ -1328,6 +1340,92 @@ def _apply_cu_mcu_ceiling(contract: dict[str, Any], shots: list[dict[str, Any]],
                          else f"16:9 ceiling: CU+MCU <= {round(ceiling * 100)} %", applied)
     if ratio() > ceiling + 1e-9:
         advisories.append(f"SHOT_GRAMMAR_CU_MCU_OVER:{ratio():.2f}")
+
+
+# --------------------------------------------------------------------------- STEADY_TAKE_V1 (ROAN "Everyday finds" E02)
+def _apply_takes(contract: dict[str, Any], shots: list[dict[str, Any]], applied: list[str]) -> None:
+    """The rows of one take are one picture: the size and camera of its first row (never tighter than a frame that holds
+    everybody), and the same people in it from the row in which each of them is there.  A listener who speaks later in
+    the take shows the mouth, not a profile or a back.  The one slow push-in stays on its row."""
+    for take in _take.takes(shots):
+        if len(take) < 2:
+            continue
+        first = shots[take[0]]
+        people: list[str] = []
+        arrives: dict[str, int] = {}
+        for i in take:
+            entering = set(_continuity(shots[i]).get("entrance") or [])
+            for cid in visible_cast(shots[i]):
+                if cid not in people:
+                    people.append(cid)
+                    arrives[cid] = i if cid in entering else take[0]
+        people = people[:MASTER_MAX_PEOPLE]
+        talkers = {speaker_id(shots[i]) for i in take if speaking(shots[i])}
+        scale = _scale(first)
+        if len(people) >= 2 and scale in _CU_MCU and not (len(people) == 2 and scale == MCU):
+            scale = MS
+        if len(people) >= 3 and scale in (MS, MCU, CU):
+            scale = MASTER_SCALE
+        for i in take:
+            shot = shots[i]
+            spec = shot.setdefault("prompt_spec", {})
+            plan = spec.setdefault("camera_plan", {})
+            before = (_scale(shot), tuple(sorted(visible_cast(shot))))
+            for cid in people:
+                if arrives[cid] > i:
+                    continue
+                face = MASTER_LISTENER_FACE if cid in talkers and cid != speaker_id(shot) else ""
+                row = _cast_row(shot, cid)
+                if row is None:
+                    spec.setdefault("cast", []).append(_added_cast_row(contract, cid, shot, face or MASTER_LISTENER_FACE))
+                    _mark_added_visible(_role(shot), cid)
+                    if isinstance(shot.get("visible_subject_ids"), list) and cid not in shot["visible_subject_ids"]:
+                        shot["visible_subject_ids"].append(cid)
+                elif face or _PARTIAL_FACE.search(_clean(row.get("face_visibility")).upper()) or \
+                        _clean(row.get("face_visibility")).upper() == TWO_SHOT_LISTENER:
+                    row["face_visibility"] = face or MASTER_LISTENER_FACE
+            for key in ("shot_scale", "camera_height", "camera_side"):
+                value = scale if key == "shot_scale" else _camera_plan(first).get(key)
+                if value:
+                    plan[key] = value
+            for key in ("start_framing", "end_framing"):
+                if isinstance(plan.get(key), str):
+                    plan[key] = _OTS_CLAUSE.sub("", plan[key])
+            shot["shot_size"] = scale
+            camera = re.sub(r"，过肩[^，；]*", "", _clean(shot.get("camera")))
+            shot["camera"] = _SCALE_HEAD.sub(scale, camera, count=1) if _SCALE_HEAD.match(camera) else camera
+            spec.setdefault("director", {})["take"] = {"first": _clean(first.get("shot_id")), "row": take.index(i) + 1,
+                                                       "rows": len(take)}
+            if before != (scale, tuple(sorted(visible_cast(shot)))):
+                applied.append(f"TAKE:{_clean(shot.get('shot_id'))}<-{_clean(first.get('shot_id'))}:{scale}:{len(people)}")
+
+
+def _apply_cut_sizes(shots: list[dict[str, Any]], applied: list[str]) -> None:
+    """Where the writer put people on sides the camera no longer turns with the speaker, so a cut between two pictures of
+    the same people at the same size is a jump: the second one is framed closer when it only talks or lands the scene,
+    wider when people do something in it."""
+    before: tuple[Any, ...] | None = None
+    for take in _take.takes(shots):
+        first = shots[take[0]]
+        people = sorted({c for i in take for c in visible_cast(shots[i])})
+        sided = bool(_take.placed(first, people)) and beat_role(first) != "INSERT"
+        now = (_clean(first.get("scene_id")), people, _scale(first))
+        scale = ""
+        if sided and len(people) >= 3 and now[2] in (CU, MCU, MS):
+            scale = MASTER_SCALE  # three people side by side do not fit a 9:16 waist-up frame
+        elif sided and before == now and now[2] in (MS, MCU) and not any(_hardest(shots[i]) for i in take):
+            talk = all(speaking(shots[i]) for i in take) or any(beat_role(shots[i]) in ("ENDING", "REVEAL") for i in take)
+            scale = MS if now[2] == MCU else MCU if talk else MASTER_SCALE
+        if scale:
+            for i in take:
+                shot = shots[i]
+                _camera_plan(shot)["shot_scale"] = shot["shot_size"] = scale
+                camera = _clean(shot.get("camera"))
+                if _SCALE_HEAD.match(camera):
+                    shot["camera"] = _SCALE_HEAD.sub(scale, camera, count=1)
+                applied.append(f"CUT_SIZE:{_clean(shot.get('shot_id'))}:{now[2]}->{scale}")
+            now = (now[0], now[1], scale)
+        before = now if sided else None
 
 
 # --------------------------------------------------------------------------- CONTINUITY_V1 (0899 E20 2026-11-30)
@@ -1533,7 +1631,7 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
     mirrors = (hints or {}).get("mirror_setups") or {}
     grammar_decided: set[int] = set()
     en = english(out)
-    cuts = reaction_cut_targets(shots, any_line=en)
+    cuts = {j: v for j, v in reaction_cut_targets(shots, any_line=en).items() if not _take.held(shots[j])}
     results = _apply_result_shots(shots, applied)
     for j, (after, reactor) in cuts.items():
         director = shots[j].setdefault("prompt_spec", {}).setdefault("director", {})
@@ -1612,7 +1710,8 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
             hardest = _hardest_index(shots, idx)
             if hardest is not None:
                 keep.add(hardest)
-            _apply_coverage_mix(out, shots, idx, people, applied, advisories, keep=keep, en=en)
+            _apply_coverage_mix(out, shots, idx, people, applied, advisories, keep=keep, en=en,
+                                takes_of={i: t for t in _take.takes(shots) for i in t})
         if push_target and not moved and not already:
             # PUSH_IN_ADJACENT_V1 (The Ransom of Red Chief E01, 2026-12-15): the scene's one push never lands next to
             # a push-in across the scene boundary (the previous scene's last shot / the next scene's first shot):
@@ -1636,6 +1735,8 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
             _apply_cu_mcu_ceiling(out, shots, grammar_decided, applied, advisories, ceiling=LANDSCAPE_CU_MCU_CEILING)
         else:
             _apply_cu_mcu_ceiling(out, shots, grammar_decided, applied, advisories)
+    _apply_takes(out, shots, applied)
+    _apply_cut_sizes(shots, applied)
     _apply_start_frame_source(shots, applied)
     _apply_cuts(shots, applied, advisories)
     advisories += silent_policy_advisories(shots, evidence)

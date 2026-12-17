@@ -43,6 +43,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable
 
+try:
+    from tools import steady_take as _take
+except ModuleNotFoundError:  # pragma: no cover - flat engine tools/ on sys.path
+    import steady_take as _take  # type: ignore
+
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "H3_SIX_SECTION_V1"
 CONFIG_KEY = "h3_prompt_writer"
@@ -213,7 +218,8 @@ def cut_times(task: dict[str, Any], compiled: str) -> list[float]:
     found = [int(m) * 60 + float(s) for _n, m, s in _CUT.findall(compiled)]
     if found:
         return found
-    return [float(x) for x in (chunk.get("starts") or [])[1:]]
+    held = chunk.get("held") or []  # STEADY_TAKE_V1: no cut where the picture goes on
+    return [float(x) for i, x in enumerate(chunk.get("starts") or []) if i and not (i < len(held) and held[i])]
 
 
 def _place_side(task: dict[str, Any]) -> str:
@@ -319,6 +325,8 @@ def _shot_facts(spec: dict[str, Any], beat: dict[str, Any], names: dict[str, str
         "acting": {"does": _en(acted.get("visible")), "shows": _en(acted.get("leak")), "ends": _en(acted.get("end")),
                    "delivery": _unquoted(perf.get("delivery_en") or perf.get("delivery"))},
         "listener": _en(action.get("listener_reaction_en")),
+        "who_is_on_which_side": _take.side_words(spec, [str(r.get("character_id")) for r in spec.get("cast") or []
+                                                        if r.get("face_visibility") != "OFFSCREEN_VOICE_ONLY"], names),
         "props_that_move": moved,
     }
 
@@ -397,6 +405,8 @@ def facts(task: dict[str, Any], compiled: str, refs: list[dict[str, Any]]) -> di
     duration = float(task.get("duration_seconds") or 0)
     fight = bool(chunk.get("movement_exchange") or task.get("combat_or_chase") or task.get("fight_or_chase"))
     single = len(cuts) == 1
+    held = [bool(h) for h in chunk.get("held") or []]
+    begins = [float(x) for x in chunk.get("starts") or []]
     shots = []
     hidden = {re.sub(r"^the ", "", n, flags=re.I) for cid, n in names.items() if n and cid not in visible}
     for i, spec in enumerate(specs):
@@ -404,7 +414,12 @@ def facts(task: dict[str, Any], compiled: str, refs: list[dict[str, Any]]) -> di
         if i and not fight:
             row["where_people_are"] = _positions(spec, specs[:i], names, hidden)
         row["acting"]["delivery"] = _without_line_words(row["acting"]["delivery"], expected_lines(compiled))
-        if single and len(specs) > 1:
+        if any(held) and len(held) == len(specs) == len(begins):
+            number = i + 1 - sum(held[:i + 1])
+            row = {"shot": number, "from_s": begins[i], "to_s": begins[i + 1] if i + 1 < len(begins) else duration,
+                   **({"same_shot_goes_on": "no cut: same camera side, same size, same people as just before"}
+                      if held[i] else {}), **row}
+        elif single and len(specs) > 1:
             row = {"action_number": i + 1, **row}
         else:
             at = cuts[i] if i < len(cuts) else None
@@ -431,6 +446,9 @@ def facts(task: dict[str, Any], compiled: str, refs: list[dict[str, Any]]) -> di
     lines = expected_lines(compiled)
     spoken = [{"speaker": names.get(str(r.get("speaker_id")), ""), "shot": _shot_of(chunk, str(r.get("shot_id")))}
               for r in chunk.get("lines") or []]
+    for r in spoken:
+        if r["shot"] and any(held):
+            r["shot"] -= sum(held[:r["shot"]])
     if len(spoken) != len(lines):
         talk = [names.get(str((s.get("role_semantic_disambiguation") or {}).get("dialogue_speaker_id") or ""), "")
                 for s in specs if _en(s.get("dialogue"))]

@@ -1746,7 +1746,8 @@ def build_editorial(contract: dict[str, Any], plan_rows: list[dict[str, Any]],
             # does not cover (validate_beat failed 4.0 and S2 fell back to LINE_UNIT on 焚骨宴 E02, 2026-12-04) and
             # was never live in production; turning room presence on is its own change.
             # a customer's script: the time S1 gave this shot's action (staging_review.fit_timing)
-            **{k: spec[k] for k in ("action_seconds", "action_lead_seconds") if spec.get(k)},
+            # STEADY_TAKE_V1: ``same_take`` -- this shot goes on in the picture of the one before
+            **{k: spec[k] for k in ("action_seconds", "action_lead_seconds", "same_take") if spec.get(k)},
             **({"continuity": {k: copy.deepcopy(v) for k, v in spec["continuity"].items() if k != "present"}}
                if isinstance(spec.get("continuity"), dict) else {}),
         }
