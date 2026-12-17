@@ -773,7 +773,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_burnin_subtitles.py",
-      "sha256": "4f06cdb100afb2d8bd11ea9fc5fac37a09b8cf768e2b7603868a8453f0304e89"
+      "sha256": "9e14182fc1b2600129c579e576584563edf6c4eb0f17ac5331f0ee5333db1e89"
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
@@ -8053,7 +8053,7 @@
     },
     {
       "path": "tools/tests/test_caption_word_times.py",
-      "sha256": "baa5cc212516f5ff5d68036c8c4e2b7d9fa88141ba6a701dccfee8787c1ebf01"
+      "sha256": "9f9f6b02549b75bc054c452fd76cbbb4e99ecd13153738aec92f4772d6a6420b"
     },
     {
       "path": "tools/tests/test_cartoon_prompt_semantics.py",
