@@ -1,6 +1,17 @@
 {
   "schema": "qingshan.image_model_capability_registry.v1",
   "portable_contract_version": "1.0.0",
+  "hopsapi_image": {
+    "model": "gpt-image-2.6-flare",
+    "flat_credits_per_image": {
+      "gpt-image-2.6-flare": 2.22,
+      "gpt-image-2.6-sunburst": 2.22,
+      "gpt-image-2.5-flare": 3.33,
+      "gpt-image-2.5-sunburst": 3.33
+    },
+    "retired": {"gpt-image-2": "refused every task with a 424 from 2026-12-17 09:02Z and left the price list; line owner 2026-12-17: 好像是下架了，你就用新版的"},
+    "basis": "ROAN Everyday finds E03, 2026-12-17: 9:16 comes back as a true 1152x2048, a square as 2048x2048; flat price whatever the references"
+  },
   "active_execution_policy": {
     "effective_from_episode": "E12",
     "effective_from_utc": "2026-10-30T03:00:00Z",

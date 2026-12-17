@@ -257,10 +257,10 @@ class KeyArtTest(unittest.TestCase):
         self.assertEqual(out["status"], "RENDERED", out)
         self.assertEqual(out["art"]["status"], "ART_GENERATED")
         [(_, _, payload)] = fake.creates()
-        self.assertEqual((payload["task"], payload["model"]), ("Img2Img", "gpt-image-2"))
+        self.assertEqual((payload["task"], payload["model"]), ("Img2Img", images.MODEL))
         self.assertEqual(len(payload["input"]["images"]), 3)
-        self.assertEqual(payload["input"]["resolution"], "2048x2048")  # tier for DEFAULT_ART_SIZE (RESOLUTION_TIER_V1)
-        self.assertEqual(payload["input"]["aspect_ratio"], "9:16")
+        self.assertEqual(payload["input"]["resolution"], "1152x2048")  # the pixel size itself (no tier)
+        self.assertNotIn("aspect_ratio", payload["input"])
         prompt = payload["input"]["prompt"]
         for phrase in ("ABSOLUTELY NO TEXT", "no letters", "no logos", "no watermarks", "bottom 30%",
                        "dark gradient zone", "reference image 1"):
@@ -308,7 +308,7 @@ class KeyArtTest(unittest.TestCase):
         self.assertEqual((first["status"], first["art"]["status"]), ("NO_ART", "ART_SUBMIT_DECLINED"))
         second = self.run_ensure(fake)
         self.assertEqual(second["art"]["status"], "ART_SUBMIT_DECLINED")
-        self.assertEqual(fake.creates()[1][2]["input"]["resolution"], "2048x2048")  # tier for REDO_ART_SIZE
+        self.assertEqual(fake.creates()[1][2]["input"]["resolution"], "1152x2048")  # REDO_ART_SIZE, the pixel size itself
         third = self.run_ensure(fake)
         self.assertEqual(third["art"]["status"], "ART_FAILED")
         self.assertEqual(len(fake.creates()), 2)

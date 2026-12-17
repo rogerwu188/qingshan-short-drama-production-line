@@ -262,6 +262,11 @@ class References(unittest.TestCase):
 class Cost(unittest.TestCase):
     """E02-size piece: the plan is about neutral against what E02 really spent on media (70.34)."""
 
+    def setUp(self):  # the comparison was made with gpt-image-2, which billed its references
+        ctx = images.serving(images.ASPECT_MODEL)
+        ctx.__enter__()
+        self.addCleanup(ctx.__exit__, None, None, None)
+
     def test_image_price_follows_the_reference_count(self):
         self.assertAlmostEqual(images.estimated_task_credits(environ={}, references=9), 8.5)  # settled 8.5 / 8.66
         self.assertAlmostEqual(images.estimated_task_credits(environ={}, references=3), 3.4)  # A/B 2.54 / 5.06

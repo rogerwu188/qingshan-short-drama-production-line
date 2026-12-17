@@ -40,7 +40,7 @@ for _path in (str(_HERE), str(_HERE.parents[3])):
 SCHEMA = "nalu.keyframe_face_repair.v1"
 MODE_ENV = "NALU_KEYFRAME_FACE_REPAIR"   # "off" disables
 MAX_REPAIRS = 4
-IMAGE_CREDITS = 1.4
+IMAGE_CREDITS = 2.22                         # one Img2Img edit on the default HopsAPI image model (flat)
 TASK_PREFIX = "keyframe_face_repair"
 MIN_FACE_WIDTH = 0.08      # of the frame: smaller faces are not measurable
 SAME_PERSON_FROM = 0.60    # a readable face this near to the sheet is the right person: not edited

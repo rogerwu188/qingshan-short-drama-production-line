@@ -37,6 +37,18 @@ def ratio_of(size: str) -> float:
     return width / height
 
 
+def setUpModule():
+    """These tests are about the request contract of gpt-image-2 (aspect ratio + tier, priced by references)."""
+    for module in {id(m): m for m in (sys.modules.get("tools.hopsapi_image_client"), sys.modules.get("hopsapi_image_client")) if m}.values():
+        module._SERVING = module.ASPECT_MODEL
+
+
+def tearDownModule():
+    for module in (sys.modules.get("tools.hopsapi_image_client"), sys.modules.get("hopsapi_image_client")):
+        if module:
+            module._SERVING = None
+
+
 class SupportedListTests(unittest.TestCase):
     def test_list_matches_the_provider_error(self):
         self.assertEqual(set(images.SUPPORTED_ASPECT_RATIOS), SUPPORTED)

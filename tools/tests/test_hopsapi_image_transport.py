@@ -60,6 +60,18 @@ def make_png(width: int, height: int, *, seed: int = 1, rows: int | None = None)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b"")
 
 
+def setUpModule():
+    """These tests are about the request contract of gpt-image-2 (aspect ratio + tier, priced by references)."""
+    for module in {id(m): m for m in (sys.modules.get("tools.hopsapi_image_client"), sys.modules.get("hopsapi_image_client")) if m}.values():
+        module._SERVING = module.ASPECT_MODEL
+
+
+def tearDownModule():
+    for module in (sys.modules.get("tools.hopsapi_image_client"), sys.modules.get("hopsapi_image_client")):
+        if module:
+            module._SERVING = None
+
+
 class FakeHops:
     """Scripted HopsAPI: records every request, answers uploads, create and queries."""
 

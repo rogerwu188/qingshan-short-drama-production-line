@@ -250,14 +250,20 @@ class ReconcileTest(unittest.TestCase):
     def test_image_kind_uses_its_model_and_shorter_grace(self):
         path = self.tx("E11-S01-01-KEYFRAME-V1", kind="image", state=usage.LOST_STATE,
                        intent_recorded_at=at(12))
-        fake = FakeUsage(rows=[row("tsk_bound_img", 11, model="gpt-image-2")])
+        fake = FakeUsage(rows=[row("tsk_bound_img", 11, model=usage.USAGE_MODELS["image"])])
         self.tx("E11-S01-02-KEYFRAME-V1", kind="image", state="SUBMITTED_TASK_ID_BOUND",
                 task_id="tsk_bound_img", intent_recorded_at=at(12))
         report = self.run_reconcile(fake)
         self.assertEqual(report["kinds"]["image"]["status"], usage.AUTO_WRITEOFF_STATE)
-        self.assertEqual(fake.calls[0]["query"]["model"], "gpt-image-2")
+        self.assertEqual(fake.calls[0]["query"]["model"], usage.USAGE_MODELS["image"])
         self.assertEqual(self.load(path)["state"], usage.AUTO_WRITEOFF_STATE)
         self.assertEqual(self.load(path)["written_off_credits"], usage.WRITEOFF_FALLBACK_CREDITS["image"])
+
+    def test_a_request_lost_on_the_old_model_is_looked_up_under_the_old_model(self):
+        self.assertEqual(usage.lost_models("image", [{"provider_model": "gpt-image-2"}, {"provider_model": "gpt-image-2.6-flare"}]),
+                         ["gpt-image-2", "gpt-image-2.6-flare"])
+        self.assertEqual(usage.lost_models("image", [{}]), [usage.USAGE_MODELS["image"]])
+        self.assertEqual(usage.lost_models("video", [{"provider_model": "x"}]), [usage.USAGE_MODELS["video"]])
 
     def test_interrupted_intent_without_task_id_is_reconciled_like_a_lost_response(self):
         # device ...0069 E15 S5 (2026-11-17): the submitter died between the intent record and the create
