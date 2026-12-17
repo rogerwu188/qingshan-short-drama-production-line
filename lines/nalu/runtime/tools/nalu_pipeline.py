@@ -12461,6 +12461,15 @@ def stage_s6(ctx: Ctx) -> StageResult:
                      if uid not in done and uid not in pending_ids and uid not in in_open
                      and (not needs or prev is None or (tails_dir / f"{prev}.png").is_file())
                      and (uid not in derived or derived[uid]["keyframe_path"].is_file())]
+        only = s6_only_units()
+        if only:  # S6_ONLY_UNITS_V1: look at the named clip(s) before the rest is bought
+            new_ready = [uid for uid in new_ready if uid in only]
+            if not new_ready and not open_waves:
+                res = StageResult(BLOCKED)
+                res.blockers.append("S6_ONLY_UNITS_DONE:" + ",".join(sorted(only & done)))
+                res.details = {"only_units": sorted(only), "done": sorted(done),
+                               "note": f"{S6_ONLY_UNITS_ENV} named these units only; run S6 without it for the rest"}
+                return res
         # Remote-in-flight bound (2026-10-13).  ``--concurrency`` only bounds how many POST threads
         # the submitter runs; it says nothing about how many units are still generating on the
         # provider's side.  A wave used to open with EVERY ready unit, so one tick could put the whole
@@ -12653,6 +12662,16 @@ def stage_s6(ctx: Ctx) -> StageResult:
         ctx._q2_auto_redo_reentered = True
         return stage_s6(ctx)
     return result
+
+
+#: S6_ONLY_UNITS_V1 (ROAN "Everyday finds" E03, 2026-12-17): a maintainer films one clip of a new way of shooting and
+#: looks at it before the rest is bought.  Comma list of unit ids for this run; unset = every ready unit, as always.
+S6_ONLY_UNITS_ENV = "NALU_S6_ONLY_UNITS"
+
+
+def s6_only_units(environ: dict[str, str] | None = None) -> set[str]:
+    env = os.environ if environ is None else environ
+    return {part.strip() for part in str(env.get(S6_ONLY_UNITS_ENV) or "").split(",") if part.strip()}
 
 
 ACTION_ROLE_EVIDENCE = RT_TOOLS / "action_role_evidence_writer.py"

@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2926,
+  "file_count": 2927,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1009,7 +1009,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "8fed04950af4635cea5058a72887b1c6f79e758a73c93ef1972a4b6b222d4b49"
+      "sha256": "59f4cdd272a813069e66d06d8c8002f6879a4680a107d61c09f9fb1e36f6e253"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -10454,6 +10454,10 @@
     {
       "path": "tools/tests/test_s6_final_pass_as_submitted.py",
       "sha256": "d0ead11b0e678719b085f1e58f3994e1eebde0b789eafb1d93058adde0aa7dc5"
+    },
+    {
+      "path": "tools/tests/test_s6_only_units.py",
+      "sha256": "8dc1e6dc199f28f44503f2bb5b4d3184b961f0f846d120731b37bf54f00a2dde"
     },
     {
       "path": "tools/tests/test_s6_owner_deferral.py",
