@@ -190,6 +190,17 @@ def test_pipeline_row_stays_out_of_every_decision(tmp_path, monkeypatch):
     assert far.voice_identity_hints("E03") == notes and far.voice_identity_hints("E04") == {}
 
 
+def test_the_s6_line_report_says_where_each_line_is_heard():
+    """2026-12-17: scene_chunk_qa's word rows say "text", the aligner read "word", so no filmed line was ever compared."""
+    import scene_chunk_qa as scq
+    block = {"lines": [{"shot_id": "S1", "speaker_id": "CHAR-A", "text": "I kept the key.", "start": 0.0, "end": 2.0},
+                       {"shot_id": "S2", "speaker_id": "CHAR-B", "text": "Which one?", "start": 2.0, "end": 4.0}]}
+    said = [(0.2, 0.4, "I"), (0.4, 0.7, "kept"), (0.7, 0.8, "the"), (0.8, 1.2, "key."), (2.5, 2.8, "Which"), (2.8, 3.1, "one?")]
+    asr = [{"start": 0.2, "end": 3.1, "text": "", "words": [{"start": a, "end": b, "word": w} for a, b, w in said]}]
+    report = scq.line_qa(Path("none.mp4"), block, language="en", asr=asr, cut_fn=lambda _clip: [2.0])
+    assert [r["heard_window"] for r in report["lines"]] == [(0.2, 1.2, 1.0), (2.5, 3.1, 1.0)]
+
+
 # ------------------------------------------------------------------------------------------- maintainer re-voicing
 def test_revoice_changes_only_its_window():
     import revoice_line as rl
