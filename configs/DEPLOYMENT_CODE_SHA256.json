@@ -1285,7 +1285,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/voice_identity.py",
-      "sha256": "fe5eb84c2bbfef9d5288537130539e09ad27e27045da1f4ed43d65d2f65f1ecf"
+      "sha256": "2bbf4d0f11230545d275bd99a764a50b0ac2ae51c24259cb29c705f45ad3c626"
     },
     {
       "path": "lines/nalu/runtime/tools/voice_persona.py",
@@ -11221,7 +11221,7 @@
     },
     {
       "path": "tools/tests/test_voice_accent_identity.py",
-      "sha256": "d16410745389bceb2b0d14d866eb05306a8dbe22659a372584e1ba52e17c9e49"
+      "sha256": "e222900b26c7702dfbf206b34b448bdd8e611df67572f15b41c2a491d4ddf922"
     },
     {
       "path": "tools/tests/test_voice_cast_gate.py",
