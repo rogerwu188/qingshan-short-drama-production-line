@@ -1400,6 +1400,54 @@ def _apply_takes(contract: dict[str, Any], shots: list[dict[str, Any]], applied:
                 applied.append(f"TAKE:{_clean(shot.get('shot_id'))}<-{_clean(first.get('shot_id'))}:{scale}:{len(people)}")
 
 
+_HAND_ZH = {"left": "左手", "right": "右手", "both": "双手"}
+_HAND_EN = {"left": "left hand holds", "right": "right hand holds", "both": "both hands hold"}
+
+
+def _apply_positions(contract: dict[str, Any], shots: list[dict[str, Any]], applied: list[str]) -> None:
+    """Everybody this pass put into a frame is in its START state too: where he stands and what he holds, from the
+    scene's own ledger.  The state was written for the row's own people, so the start frame of a take drew the sister
+    without a word about where she stands ("Everyday finds" E03 clips 2, 3, 6 and 8)."""
+    english = {_clean(r.get("character_id")): _clean(r.get("english_name") or r.get("canonical_name"))
+               for r in contract.get("character_entities") or [] if isinstance(r, dict)}
+    for shot in shots:
+        block = _continuity(shot)
+        state = block.get("state") if isinstance(block.get("state"), dict) else {}
+        start = state.get("start") if isinstance(state.get("start"), dict) else {}
+        known = start.get("people")
+        if not isinstance(known, dict) or not known or not isinstance(state.get("start_zh"), list):
+            continue
+        for cid in visible_cast(shot):
+            here = (block.get("present") or {}).get(cid)
+            if cid in known or not isinstance(here, dict) or not _clean(here.get("where")):
+                continue
+            row = _cast_row(shot, cid) or {}
+            if row.get("first_frame_visible", True) is False:
+                continue
+            name = _name_of(contract, cid, shot)
+            at, where_en = len(known), _clean(here.get("where_en"))
+            gap = " " if re.match(r"[A-Za-z]", _clean(here["where"])) and re.search(r"[A-Za-z]$", name) else ""
+            lines_zh = [f"{name}{gap}{_clean(here['where'])}，不看镜头"]
+            lines_en = [f"{english.get(cid) or name} is {where_en.rstrip('.')}, eyes away from the camera"] \
+                if where_en and where_en.isascii() else []
+            known[cid] = {"where": here["where"], "posture": here.get("posture", "")}
+            block.setdefault("people", {}).setdefault(cid, dict(here))
+            state["start_zh"][at:at] = lines_zh
+            if lines_en and isinstance(state.get("start_en"), list):
+                state["start_en"][at:at] = lines_en
+            for prop in block.get("props") or []:
+                held = prop.get("start") if isinstance(prop.get("start"), dict) else {}
+                if held.get("holder") != cid:
+                    continue
+                zh = f"{_clean(prop.get('name'))}在{name}{_HAND_ZH.get(_clean(held.get('hand')), '手')}里"
+                if zh not in state["start_zh"]:
+                    state["start_zh"].append(zh)
+                if lines_en and isinstance(state.get("start_en"), list) and _clean(prop.get("name_en")).isascii():
+                    state["start_en"].append(f"{english.get(cid) or name}'s {_HAND_EN.get(_clean(held.get('hand')), 'hand holds')} "
+                                             f"the {_clean(prop.get('name_en'))}")
+            applied.append(f"POSITION:{_clean(shot.get('shot_id'))}:{cid}")
+
+
 def _apply_cut_sizes(shots: list[dict[str, Any]], applied: list[str]) -> None:
     """Where the writer put people on sides the camera no longer turns with the speaker, so a cut between two pictures of
     the same people at the same size is a jump: the second one is framed closer when it only talks or lands the scene,
@@ -1737,6 +1785,7 @@ def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
             _apply_cu_mcu_ceiling(out, shots, grammar_decided, applied, advisories)
     _apply_takes(out, shots, applied)
     _apply_cut_sizes(shots, applied)
+    _apply_positions(out, shots, applied)
     _apply_start_frame_source(shots, applied)
     _apply_cuts(shots, applied, advisories)
     advisories += silent_policy_advisories(shots, evidence)

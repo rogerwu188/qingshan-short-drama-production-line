@@ -544,7 +544,9 @@ def park_subject_plates(plates_dir: Path, episode: str, subject_id: str) -> list
     target = plates_dir / "_distinctness_superseded"
     out = []
     for item in sorted(plates_dir.iterdir()):
-        if item.is_file() and pattern.match(item.name) and "__MULTIVIEW_REFERENCE_SHEET" not in item.name:
+        # the turnaround sheet goes with the face it shows: kept, the rejected face stayed the video model's reference
+        # of the redrawn character (ROAN "Everyday finds" E03 Miri, 2026-12-17: registered PASS at cosine > 0.45)
+        if item.is_file() and pattern.match(item.name):
             target.mkdir(parents=True, exist_ok=True)
             dest = target / item.name
             item.replace(dest)
