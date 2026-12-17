@@ -44,6 +44,11 @@ import sys
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+try:
+    from tools import steady_take as _take
+except ModuleNotFoundError:  # pragma: no cover - flat engine tools/ on sys.path
+    import steady_take as _take  # type: ignore
+
 SCHEMA = "nalu.scene_chunk.v1"
 FIELD = "h3_unit_model"
 ENV = "QINGSHAN_H3_UNIT_MODEL"
@@ -57,6 +62,8 @@ CHUNK_TARGET_SECONDS = 12.5
 CHUNK_MAX_SECONDS = 15.0
 PROVIDER_MIN_SECONDS = 4
 PROVIDER_MAX_SECONDS = 15
+#: STEADY_TAKE_V1: per shot of a chunk, True where the picture of the shot before goes on (absent: every shot is a cut)
+HELD_FIELD = "held"
 #: <= 5 pictures per call (more costs ~0.16 credit/s per picture and the 6-picture v4 call 424'd twice)
 MAX_PICTURES = 5
 MAX_PEOPLE_PER_CHUNK = 3
@@ -381,6 +388,10 @@ def max_shots_per_unit(environ: dict[str, str] | None = None) -> int | None:
         return None
 
 
+#: what splitting a held take over two calls costs the plan: more than any odd clip length
+TAKE_SPLIT_COST = 200.0
+
+
 def plan_chain(shots: list[dict[str, Any]], seconds: list[float], *, max_shots: int | None = None) -> list[list[int]]:
     """Optimal contiguous partition of one chain (indices), 10-15 s per chunk where possible, never > 15 s, never
     more than 3 people on screen or 3 speakers.  A single shot longer than 15 s stays alone (the writer split
@@ -400,7 +411,7 @@ def plan_chain(shots: list[dict[str, Any]], seconds: list[float], *, max_shots: 
                 speakers.add(shot_speaker(shots[start]))
             scenes.add(shot_scene(shots[start]))
             single = start == end - 1
-            if max_shots and end - start > max_shots:
+            if max_shots and sum(1 for k in range(start, end) if k == start or not _take.held(shots[k])) > max_shots:
                 break
             if not single and (total > CHUNK_MAX_SECONDS + 1e-9 or len(people) > MAX_PEOPLE_PER_CHUNK
                                or len(speakers) > MAX_SPEAKERS_PER_CHUNK):
@@ -408,6 +419,8 @@ def plan_chain(shots: list[dict[str, Any]], seconds: list[float], *, max_shots: 
             if best[start] is None:
                 continue
             cost = best[start][0] + (_chunk_cost(min(total, CHUNK_MAX_SECONDS), len(scenes) > 1))
+            if start and _take.held(shots[start]):  # STEADY_TAKE_V1: a take is one call unless it is longer than one
+                cost += TAKE_SPLIT_COST
             if best[end] is None or cost < best[end][0]:
                 best[end] = (cost, best[start][1] + [list(range(start, end))])
     assert best[n] is not None
@@ -444,6 +457,8 @@ def angle_for(shot: dict[str, Any], order: list[str]) -> str:
         return "CLOSE"
     scale = str((spec.get("camera_plan") or {}).get("shot_scale") or shot.get("shot_size") or "").upper()
     people = shot_people(shot)
+    if _take.placed(shot, people):  # STEADY_TAKE_V1: the writer put them on sides; the camera stays on one side of them
+        return "MASTER"
     if cont.get("master") or cont.get("entrance") or scale in {"WIDE", "MEDIUM_WIDE", "FULL", "EXTREME_WIDE"}:
         return "MASTER"
     speaker = shot_speaker(shot) if shot_dialogue(shot) else ""
@@ -513,6 +528,7 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
                               "text": spoken_text(shot_dialogue(shot)), "start": round(at + min(lead, dur - 1.0), 3),
                               "end": round(at + dur, 3)})
             angles = [angle_for(s, order) for s in group]
+            held = [i > 0 and _take.held(s) for i, s in enumerate(group)]  # STEADY_TAKE_V1: no cut at these
             exchange = k - 1 in exchanges
             # MOVEMENT_EXCHANGE_V1: an exchange right after another exchange opens on its real tail (the bind / the
             # recovery is the next move's ready pose); after a dialogue / standing chunk it opens on its own
@@ -525,12 +541,15 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
                 own_reason = tail_start_refusal(previous_group, previous_exchange, group, exchange)
                 own_keyframe = bool(own_reason)
             if six is not None and k > 1 and not own_keyframe and not exchange and previous_group \
-                    and not six.same_view(previous_group[-1], group[0]):
+                    and not _take.held(group[0]) and not six.same_view(previous_group[-1], group[0]):
                 # a cut to another angle: a start frame drawn for that angle, never the last frame of the old one
                 own_keyframe, own_reason = True, "NEW_ANGLE"
             previous_group, previous_exchange = group, exchange
             if k > 1 and previous_angles and not own_keyframe:  # opens on the previous chunk's last frame
                 angles[0] = previous_angles[-1]
+            for i in range(1, len(group)):
+                if held[i]:
+                    angles[i] = angles[i - 1]
             previous_angles = angles
             row = {
                 "schema": SCHEMA, FIELD: SCENE_CHUNK, "lines": lines, "opens_on_previous_tail": k > 1 and not own_keyframe,
@@ -542,6 +561,7 @@ def plan_chunks(shots: list[dict[str, Any]], *, language: str = "zh") -> list[di
                 "location_id": shot_location(group[0]),
                 "angles": angles,
                 "blocking_order": order,
+                **({HELD_FIELD: held} if any(held) and not exchange else {}),
                 **({"time_cuts": time_cuts} if time_cuts else {}),
             }
             if own_keyframe:
@@ -1712,7 +1732,9 @@ class ChunkPrompt:
                     if self.subject_no(c)]
         voices = " and ".join(f"<Audio {a['audio']}>" for a in self.audios)
         summary = (f"[keyframe completion + reference generation + audio reference] A {self.duration}-second "
-                   f"{self.framing} {kind} scene in {len(self.shots)} shots"
+                   f"{self.framing} {kind} scene in "
+                   + ("one continuous shot" if len(self.shots) == 1 and self.shots[0].get("beats") else
+                      f"{len(self.shots)} shots")
                    + (f" ({self.content:g} seconds of action)" if self.content and self.content != self.duration else "")
                    + f" inside <Subject {room}>, starting on <Picture 1>."
                    + (f" {', '.join(speakers)} speak in turn; {voices} give the voices." if speakers else ""))
@@ -1804,6 +1826,11 @@ class ChunkPrompt:
             parts.append(f"[Shot {index}] At {stamp(sh['start'])}, the shot cuts to {_move(sh)} {sh['framing']}{room}.")
         for text in sh.get("body") or []:
             parts.append(_sentence(text))
+        for beat in sh.get("beats") or []:  # STEADY_TAKE_V1
+            parts.append(f"From {stamp(beat['start'])} the same shot goes on without a cut, from the same camera side"
+                         + (", the camera moving in slowly and steadily:" if beat.get("push") else ":"))
+            for text in beat["body"]:
+                parts.append(_sentence(text))
         return " ".join(p for p in parts if p)
 
 
@@ -2138,7 +2165,8 @@ def planned_cut_times(unit_or_block: dict[str, Any]) -> list[float]:
     block = chunk_block(unit_or_block) or unit_or_block
     if block.get(EXCHANGE_FIELD):  # MOVEMENT_EXCHANGE_V1: one continuous shot, no internal cut
         return []
-    return [float(t) for t in (block.get("starts") or [])[1:]]
+    held = block.get(HELD_FIELD) or []
+    return [float(t) for i, t in enumerate(block.get("starts") or []) if i and not (i < len(held) and held[i])]
 
 
 def protect_planned_cuts(measured: Iterable[float], planned: Iterable[float], tolerance: float = 0.8) -> list[float]:
@@ -2801,6 +2829,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
     starts = list(block.get("starts") or [])
     angles = list(block.get("angles") or [])
     shot_ids = list(block.get("shot_ids") or [])
+    held = list(block.get(HELD_FIELD) or [])
     if len(starts) != len(specs):
         raise ValueError(f"{uid}:H3_SCENE_CHUNK_SHOT_COUNT:{len(starts)}!={len(specs)}")
     language = str(unit.get("dialogue_language") or "zh")
@@ -3007,6 +3036,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             opened = next((i for i, s in enumerate(specs, 1) if ((((s.get("continuity") or {}).get("state") or {})
                                                                    .get("end") or {}).get("set") or {}).get(key)
                            != value), len(specs))
+            opened -= sum(1 for h in held[:opened] if h)  # its [Shot N], not its row
             cp.holds.append(f"the {door} is {value} until Shot {opened}, then {end_set.get(key)} to the end")
     cp.holds.extend(posture_holds(specs, subjects_order, first_move, labels))
     # the chunk's props, described once with where they are (CONTINUITY_V1 ledger), and the general object rule
@@ -3228,6 +3258,11 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                             + f"in the voice referenced from <Audio {audio}>, says, <d>[{tag}] {words}</d>")
                 if two_shot:
                     body.append(two_shot_listener_sentence(labels[profile[0]]))
+                elif (spec.get("director") or {}).get("take") or (i < len(held) and held[i]) or (i + 1 < len(held) and held[i + 1]):
+                    quiet = [labels[c] for c in faces if c != sid]
+                    if sid in faces and quiet:  # STEADY_TAKE_V1: both mouths are in the picture, one at a time moves
+                        body.append(f"Only {labels[sid]} speaks now; {' and '.join(quiet)} listen{'s' if len(quiet) == 1 else ''} "
+                                    "with closed lips")
                 lines.append({"shot_id": shot_ids[i] if i < len(shot_ids) else "", "speaker_id": sid,
                               "text": words})
             listen_zh = action.get("listener_reaction")
@@ -3256,13 +3291,14 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                 # PROP_STATE_AT_CUT_V1 (焚骨宴 E12 VU-003/008): where a prop is when this shot BEGINS goes first --
                 # after the action it read as the prop jumping back ("the tally is now in Chen Qi's hand" after she
                 # had laid it on her knee)
-                body.insert(0, "At the cut, " + "; ".join(moved))
+                body.insert(0, ("" if i < len(held) and held[i] else "At the cut, ") + "; ".join(moved))
             for sentence in state.get("handovers_en") or []:  # PROP_HANDOVER_V1: the hand-over is an action
                 body.append(_en(sentence).rstrip("."))
             changes = [re.sub(r"\s+by the end$", "", _en(t).rstrip(".")) for t in state.get("end_changes_en") or []
                        if _en(t)]
             if changes:
-                body.append("By the end of the shot " + "; ".join(c.rstrip(".") for c in changes))
+                more = i + 1 < len(held) and held[i + 1]  # STEADY_TAKE_V1: the shot is not over yet
+                body.append(("By then " if more else "By the end of the shot ") + "; ".join(c.rstrip(".") for c in changes))
             # ACTION_KINDS_V1 (Mac line L03 E01, owner 2026-12-08): the beat's kind of motion (gun, thrown weapon,
             # blade, hand-to-hand, energy, fall) and its injury per the series content_intensity; each kind once
             # per chunk; dropped first when the prompt runs over the rune budget
@@ -3278,6 +3314,16 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
                 body.append(f"The shot ends on this image: {_lower_first_en(result_en.rstrip('.'))}")
         push = str(cam.get("motion_direction") or "").upper() == "PUSH_IN" or str(
             cam.get("motion_family") or "").upper() in ("PUSH_IN", "SLOW_PUSH")
+        sides = "" if pov else _take.side_words(spec, in_shot, labels)
+        if sides:
+            framing += f", {sides}"
+        goes_on = bool(i < len(held) and held[i])
+        if goes_on and cp.shots:  # STEADY_TAKE_V1: one picture, several beats
+            said = [*cp.shots[-1]["body"], *(b for beat in cp.shots[-1].get("beats") or [] for b in beat["body"])]
+            cp.shots[-1].setdefault("beats", []).append({"start": float(starts[i]), "push": push,
+                                                         "body": [b for b in body if b and b not in said]})
+            cp.shots[-1]["people"] = list(dict.fromkeys(cp.shots[-1]["people"] + in_shot + room_people))
+            continue
         cp.shots.append({"start": float(starts[i]), "framing": framing, "plate": plate,
                          "people": in_shot + room_people,
                          "push": push and not pov, "pov": pov, "tail_start": i == 0 and bool(block.get("opens_on_previous_tail")),

@@ -36,7 +36,16 @@ This module (pure, stdlib) turns them into data the director pass, the keyframe 
 from __future__ import annotations
 
 import re
+import sys
+from pathlib import Path
 from typing import Any, Callable, Iterable
+
+try:
+    from tools import steady_take as _take
+except ModuleNotFoundError:  # runtime tools dir only
+    if str(Path(__file__).resolve().parents[4] / "tools") not in sys.path:
+        sys.path.append(str(Path(__file__).resolve().parents[4] / "tools"))
+    import steady_take as _take
 
 SCHEMA = "nalu.continuity.v1"
 CRAFT_CODE = "CONTINUITY"
@@ -77,7 +86,9 @@ POSTURE_EN = {"seated": "seated", "standing": "standing", "kneeling": "kneeling"
 POSTURE_STAY_EN = {"seated": "stays seated", "standing": "stays standing", "kneeling": "stays kneeling",
                    "lying": "stays lying down", "crouching": "stays crouching", "leaning": "keeps leaning"}
 #: someone arriving on screen (the screenplay lexicon's entrance words + steps / doors)
-ENTRANCE = re.compile(r"走进|进门|进来|闯进|赶到|走下|走入|下到|推门|掀帘|踏进|跨进|从[^，。；]{0,8}(?:走|下|进)")
+ENTRANCE = re.compile(r"走进|进门|进来|闯进|赶到|走下|走入|下到|推门|掀帘|踏进|跨进|从[^，。；]{0,8}(?:走|下|进)|"
+                      # ENGLISH_LEDGER_V1: "Miri walks in from the kitchen" was no entrance ("Everyday finds" E03)
+                      r"(?i:\b(?:walks?|comes?|steps?|runs?|rushes|hurries|strides?|slips?|bursts?) (?:back )?(?:in|into|through)\b|\benters\b)")
 HAND_ZH = {"左手": "left", "右手": "right", "双手": "both", "两手": "both", "左": "left", "右": "right"}
 HAND_EN = {"left": "left hand", "right": "right hand", "both": "both hands"}
 #: a hand without a side: 「@陈七.手」 / 「@陈七.掌心」 is held by that person, the hand is left to the ledger
@@ -502,6 +513,8 @@ def parse_blocking(body: str) -> dict[str, Any]:
     for key, value in _pairs(body):
         if key in PROP_KEYS:
             out["props"].extend(parse_prop_states(value))
+        elif key in _take.SIDE_KEYS:  # STEADY_TAKE_V1: 侧=Lead:左;Len:右
+            out["sides"] = value
         elif key in SET_KEYS:
             # SEVERAL_SET_ITEMS_V1: 门=sunroom door·开;porch door·关 is two doors, each with its own state -- as one
             # item all of them were "closed"
@@ -518,7 +531,7 @@ def parse_blocking(body: str) -> dict[str, Any]:
 FLOW_KEYS = {"应": "answer", "答": "answer", "answer": "answer", "入": "in", "进": "in", "in": "in",
              "出": "out", "out": "out", "物": "props", "道具": "props", "props": "props",
              "姿": "posture", "posture": "posture", "看": "gaze", "视线": "gaze", "gaze": "gaze",
-             "景": "set", "set": "set"}
+             "景": "set", "set": "set", **{k: "sides" for k in _take.SIDE_KEYS}}
 KEY_KEYS = {"看见": "seen", "看到": "seen", "见": "seen", "seen": "seen", "谁": "who", "who": "who",
             "反应": "reaction", "reaction": "reaction", "物": "prop", "prop": "prop"}
 
@@ -1182,6 +1195,7 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
     if scene_index > 0 and not bridge:
         warnings.append(f"SCENE_BRIDGE_MISSING:{num}")
     on_stage = set(people)
+    sides = _take.carry({}, blocking_raw.get("sides") or "", ctx.resolve)  # STEADY_TAKE_V1
     # PRESENCE_V1: who has left / changed form before each shot (the compiler already keeps them out of the cast)
     timeline = presence_timeline([sh for sh, _ in pairs], ctx.resolve)
     prev_exit = ""
@@ -1428,7 +1442,8 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                     end_row = ends.get(pid) or {}
                     hand = end_row.get("hand") if ctx.resolve(end_row.get("holder") or "") == who else ""
                     start_props[pid] = {"holder": who, "hand": hand or "", "place": ""}
-        entering_where = next((f"在{v}处" for k, v in set_zh.items() if "门" in k), "")
+        entering_where = next((f"在{v}处" if re.search(r"[\u3400-\u9fff]", v) else "at the " + re.sub(r"^(?:the|a|an) ", "", v, flags=re.I)
+                               for k, v in set_zh.items() if "门" in k), "")
         start_state = _snapshot({cid: (start_people.get(cid) or ({"where": entering_where, "posture": "standing"}
                                                                  if cid in entrance else {})) for cid in visible}
                                 | {cid: dict(people[cid]) for cid in master_extra},
@@ -1523,6 +1538,9 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
                                  if _where_now(people, cid, changing) else {})}
                         for cid in sorted((on_stage | set(visible)) - gone)},
         }
+        if sides or flow.get("sides"):
+            block[_take.SIDES] = dict(sides)  # where the shot opens; a crossing (侧= under this row) counts from the next one
+            sides = _take.carry(sides, flow.get("sides") or "", ctx.resolve)
         if changing:  # PRESENCE_V1: the renderers state the change instead of "same face to the last frame"
             block["presence_change"] = {}
             for cid, value in posture_pairs(flow.get("posture", ""), ctx.resolve):

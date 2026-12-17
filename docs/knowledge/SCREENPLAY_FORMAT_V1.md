@@ -58,7 +58,7 @@ The light YAML is a stdlib subset: block mappings and lists, flow `[...]` / `{..
 | `{道具 名 @人.手 描述}` | a prop declaration (or in CAST_PROPS `props`) |
 | `（无声）…` | a silent shot: only a beat the viewer can read (see *Silent units* below) |
 | other prose | an action line: who, which hand, what object, what changes |
-| `#标签` at line end | `#揭示[:TYPE]` REVEAL, `#转折[:TYPE]` TURN (the scene's slow push), `#爽点:TYPE` PAYOFF, `#攻击` ATTACK, `#笑点` PUNCHLINE, `#结尾` ENDING, `#音乐` MUSIC_PASSAGE, `#静默` SILENCE, `#插入` INSERT, `#招牌` signature business, `#双关` double meaning, `#先物:PROP:名:TILT_UP` object-first entrance, `#交代` a report line, `#反应` a dedicated silent reaction close-up (`REACTION`, <= 3 per episode) |
+| `#标签` at line end | `#揭示[:TYPE]` REVEAL, `#转折[:TYPE]` TURN (the scene's slow push), `#爽点:TYPE` PAYOFF, `#攻击` ATTACK, `#笑点` PUNCHLINE, `#结尾` ENDING, `#音乐` MUSIC_PASSAGE, `#静默` SILENCE, `#插入` INSERT, `#招牌` signature business, `#双关` double meaning, `#先物:PROP:名:TILT_UP` object-first entrance, `#交代` a report line, `#反应` a dedicated silent reaction close-up (`REACTION`, <= 3 per episode), `#同镜` no cut: this row goes on in the picture of the row above (`prompt_spec.same_take`, tools/steady_take.py; ignored on a scene's first row, on an `#插入` and right after one) |
 
 `TYPE` is a `pacing.beat_sheet` type, for example `IDENTITY_REVEAL`, `REVERSAL` or `THREAT_ESCALATION`.
 

@@ -31,6 +31,8 @@ FACE_ONLY_MIN = 2
 
 _FACE = re.compile(r"\b(?:face|brows?|eyebrows?|lips?|mouth|eyes?|gaze|breath\w*|chin|jaw|cheeks?|blink\w*|smiles?|nostrils?|"
                    r"throat|swallow\w*|expression)\b|眉|唇|嘴|眼|目光|呼吸|下巴|下颌|脸|神色|表情|喉", re.I)
+_WALKS = re.compile(r"\b(?:walk\w*|step\w*|cross\w*|comes?|coming|goes|going|moves?|moving|rounds?|circl\w*|enters?|passes|passing)\b|"
+                    r"走|绕|迈|步|过去|过来|凑|冲|退|进来|出来", re.I)
 _DOES = re.compile(r"\b(?:hands?|fingers?|fingertips?|palms?|arms?|puts?|sets?|takes?|lays?|lifts? the|carr\w+|pours?|folds?|hangs?|"
                    r"drapes?|pulls?|pushes|opens? the|closes? the|shuts?|steps?|walks?|cross\w*|sits?|stands? up|rises|leans?|"
                    r"turns? (?:away|back|to the|off)|reach\w*|hands? over|wipes?|picks?)\b|"
@@ -44,6 +46,54 @@ def _alone(shot: dict[str, Any]) -> bool:
 def _face_only(shot: dict[str, Any]) -> bool:
     text = str((_dp._action(shot)).get("primary_action") or "")
     return bool(text) and _alone(shot) and not _dp.speaking(shot) and bool(_FACE.search(text)) and not _DOES.search(text)
+
+
+#: STEADY_TAKE_V1: the moods a scene is talked through in, not fought through
+QUIET_MOODS = frozenset({"tender", "heartbreak", "mystery", "grief_anger", "relief", "romance_tension"})
+QUIET_CUTS_MIN = 8        # fewer cuts than this are no rhythm yet
+QUIET_SECONDS = 4.5       # a quiet scene whose pictures run shorter than this on average is cut like an argument
+
+
+def _moods(contract: dict[str, Any]) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for rows in (contract.get("scene_states"), contract.get("pacing_scene_plan")):
+        for row in rows if isinstance(rows, list) else []:
+            card = row.get("scene_card") if isinstance(row, dict) and isinstance(row.get("scene_card"), dict) else row
+            if isinstance(card, dict) and isinstance(row, dict) and card.get("mood"):
+                out.setdefault(str(row.get("scene_id") or ""), str(card["mood"]))
+    return out
+
+
+def rhythm(contract: dict[str, Any], seconds_of: Any) -> dict[str, Any]:
+    """The scene's pictures (takes) and how long they run, and a word to the writer about a quiet scene that is cut at
+    every line.  {findings, scenes: {scene: {mood, rows, pictures, average, shortest}}}"""
+    shots = [s for s in (contract or {}).get("shots") or [] if isinstance(s, dict)]
+    moods = _moods(contract or {})
+    scenes: dict[str, Any] = {}
+    findings: list[str] = []
+    for scene, idx in _dp._scenes(shots):
+        rows = [shots[i] for i in idx]
+        lengths = [round(sum(float(seconds_of(rows[i])) for i in take), 1) for take in _dp._take.takes(rows)]
+        average = round(sum(lengths) / len(lengths), 1)
+        scenes[scene] = {"mood": moods.get(scene, ""), "rows": len(rows), "pictures": len(lengths), "average": average,
+                         "shortest": min(lengths)}
+        if moods.get(scene) in QUIET_MOODS and len(lengths) >= QUIET_CUTS_MIN and average < QUIET_SECONDS:
+            findings.append(f"{scene} 是安静的戏，却切了 {len(lengths)} 个画面，平均 {average:g} 秒一个，看着晕。同一处连着说话、做事的几行标 `#同镜` "
+                            "拍成一个画面，两个人都留在画面里、手上都有事；只在要看别的东西时才切")
+        swaps = [str(rows[i].get("shot_id") or "") for i in range(1, len(rows))
+                 if any(a != b for a, b in _changed(rows[i - 1], rows[i])) and not _walks(rows[i - 1])]
+        if swaps:
+            findings.append(f"没看见人走动就换了左右（{_ids(swaps)}）。保持原来的 `侧=`，或先写一行他走过去")
+    return {"findings": findings, "scenes": scenes}
+
+
+def _changed(before: dict[str, Any], after: dict[str, Any]) -> list[tuple[str, str]]:
+    a, b = _dp._take.sides(before), _dp._take.sides(after)
+    return [(a[c], b[c]) for c in a if c in b]
+
+
+def _walks(shot: dict[str, Any]) -> bool:
+    return bool(_WALKS.search(" ".join(str(_dp._action(shot).get(k) or "") for k in ("primary_action", "completion_state"))))
 
 
 def staging(contract: dict[str, Any], static_report: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -81,7 +131,7 @@ def staging(contract: dict[str, Any], static_report: dict[str, Any] | None = Non
         runs = sorted({f.split(":", 1)[0] for f in seen if ":R5_" in f})
         short = sorted({f.split(":", 1)[0] for f in seen if ":R8_" in f})
         if runs:
-            findings.append(f"同一个方向、同一个远近连着用（{_ids(runs)}）。换人的位置或远近")
+            findings.append(f"同一个方向、同一个远近连着用（{_ids(runs)}）。一处说完的几行标 `#同镜` 一个画面拍完；真要切，就换人的位置或远近")
         if len(short) >= 3:
             findings.append(f"给的时间不够把话说完（{_ids(short)}）")
     return {"status": "FOUND" if findings else "PASS", "findings": findings, "spoken_alone": alone_all,
