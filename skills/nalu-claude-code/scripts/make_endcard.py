@@ -133,13 +133,19 @@ def fit_lines(draw, text, font, size, min_size, language, max_width=MAX_TEXT_WID
 LANDSCAPE_W, LANDSCAPE_H = 1280, 720
 LANDSCAPE_BLOCKS = ((84, 44, 268), (36, 26, 350), (36, 26, 398))
 BACKGROUND = (14, 12, 10)
+#: ACTION_LINE: a customer's own card line ("Watch live") is what the viewer should do, not a quiet "to be continued":
+#: larger, cream white, with air above it -- the card ROAN accepted for "Everyday finds" E01 (2026-12-16).  Per block
+#: (size, smallest size, y) in 720x1280; a landscape card keeps its rows and takes only the colour.
+ACTION_BLOCKS = ((96, 48, 482), (40, 28, 620), (56, 34, 761))
+ACTION_COLOUR = (245, 238, 220)
 
 
 def is_landscape(aspect):
     return str(aspect or "").strip().lower().replace("x", ":") == "16:9"
 
 
-def render_png(title, subtitle, language, font, png, aspect="9:16", report=None, tagline=None, size=None):
+def render_png(title, subtitle, language, font, png, aspect="9:16", report=None, tagline=None, size=None,
+               action=False):
     """``report`` (a dict, optional) receives {"lines": [...], "warnings": [...]}: the font and text of every line.
     ``tagline`` replaces the language's 未完待续 line (a ROAN job's last episode draws 全剧完 / THE END, SD-AD-3).
     ``size`` (w, h): draw the card at that raster instead of 720x1280 / 1280x720 (a 768p episode's 768x1344 /
@@ -157,6 +163,10 @@ def render_png(title, subtitle, language, font, png, aspect="9:16", report=None,
               (tagline or TAGLINE[language], 40, 28, 740, (150, 140, 120)))
     if landscape:
         blocks = tuple((text, *geometry, col) for (text, _s, _m, _y, col), geometry in zip(blocks, LANDSCAPE_BLOCKS))
+    elif action and tagline:
+        blocks = tuple((text, *geometry, col) for (text, _s, _m, _y, col), geometry in zip(blocks, ACTION_BLOCKS))
+    if action and tagline:
+        blocks = (*blocks[:2], (*blocks[2][:4], ACTION_COLOUR))
     if k != 1.0:
         blocks = tuple((text, int(round(sz * k)), int(round(mn * k)), int(round(yy * k)), col)
                        for text, sz, mn, yy, col in blocks)
@@ -202,9 +212,9 @@ def brief_line(brief):
 
 
 def make(title, subtitle, language, font, png, out, ffmpeg="ffmpeg", aspect="9:16", report=None, size=None,
-         tagline=None):
+         tagline=None, action=False):
     """Render the card PNG and its 3 s mp4 (silent stereo track); returns out.  ``aspect`` 16:9 -> 1280x720.
-    ``tagline`` replaces the language's 未完待续 line (:func:`brief_line`).
+    ``tagline`` replaces the language's 未完待续 line (:func:`brief_line`); ``action`` draws it as a call (ACTION_LINE).
     ``size`` (w, h) draws it at another raster (:func:`render_png`).
     The glyph report (fonts per line, warnings) is written to ``<png>.json`` and into ``report`` when given."""
     report = {} if report is None else report
@@ -212,6 +222,8 @@ def make(title, subtitle, language, font, png, out, ffmpeg="ffmpeg", aspect="9:1
     sized = {"size": tuple(size)} if size else {}
     if tagline:
         sized["tagline"] = tagline
+        if action:
+            sized["action"] = True
     png = render_png(title, subtitle, language, font, png, report=report, **sized) if not is_landscape(aspect) else \
         render_png(title, subtitle, language, font, png, aspect="16:9", report=report, **sized)
     report.update(title=title, subtitle=subtitle, language=language)

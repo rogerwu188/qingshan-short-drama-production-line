@@ -1009,7 +1009,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "c24dfb537acfaabc372dcd0fcf0d94b77d8fe90fe83c3a7d5b153e5140f14b8d"
+      "sha256": "422b0d7bf4762262350ce0af3919c30d9f8de72a84d1778e5877b45ba608fd76"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1393,7 +1393,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/make_endcard.py",
-      "sha256": "2000badfe63b888e352a49999609c15d40711d25f614a5ce4b56f995e8d3c131"
+      "sha256": "2b7c98dec1cecf7cf695781f41b5dd303980c052113b1911eb94634e99a341bb"
     },
     {
       "path": "skills/nalu-claude-code/scripts/plan_compile.sh",
@@ -9377,7 +9377,7 @@
     },
     {
       "path": "tools/tests/test_leading_burst_face_count_endcard.py",
-      "sha256": "96396c644818fd8919604201ecbfcec2806fc3fb327facdc5c4d635715db55c8"
+      "sha256": "2912ed776534014d67edc504abb8bc3010ba5230e6b8a0ad054274b37239fbae"
     },
     {
       "path": "tools/tests/test_ledger_and_irony.py",

@@ -283,6 +283,20 @@ class EndCardTests(unittest.TestCase):
                 drawn[line] = [r["text"] for r in res.details["episode_endcard"]["glyph_lines"]][-1]
         self.assertEqual(drawn, {None: "TO BE CONTINUED", " Watch  live ": "Watch live"})
 
+    def test_a_customers_line_is_drawn_as_a_call(self):
+        import make_endcard as m
+        from PIL import Image
+        brightest = {}
+        with tempfile.TemporaryDirectory() as td:
+            for action in (False, True):
+                png = Path(td) / f"{action}.png"
+                m.render_png("Everyday finds", "EPISODE 02 · Room to open it", "en", m.resolve_font("en", ""), png,
+                             tagline="Watch live", size=(768, 1344), action=action)
+                with Image.open(png) as im:
+                    brightest[action] = max(im.convert("L").crop((0, 780, 768, 900)).getdata())
+        self.assertLess(brightest[False], 170)     # the quiet grey of a "to be continued"
+        self.assertGreater(brightest[True], 225)
+
     def test_render_failure_falls_back(self):
         import nalu_pipeline
         with tempfile.TemporaryDirectory() as td:
