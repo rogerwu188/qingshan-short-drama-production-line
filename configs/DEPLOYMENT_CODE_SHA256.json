@@ -533,7 +533,7 @@
     },
     {
       "path": "lines/nalu/docs/PIPELINE_RUNBOOK.md",
-      "sha256": "a86e79e5ddbba575f01c1b7b3ebd816311227ae870e4e9bfc989d82b4de5b13e"
+      "sha256": "b05e2dc7a5972e020f0ac1a4b07dbdd3e66f45fa3aaaf6f1043dacc93eb546a2"
     },
     {
       "path": "lines/nalu/docs/PORT_PARITY_REPORT.md",
@@ -1165,7 +1165,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/scene_location_still.py",
-      "sha256": "4714f222b68b0b41fae08d164f714f65bf88d2da129c4c12736cc5ce0cbdf3e9"
+      "sha256": "c735b5027f6e59f7498cc67eaf7ba0e4dbb19a6c22f51f02d5e65baec4501a4d"
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_checks.py",
@@ -5793,7 +5793,7 @@
     },
     {
       "path": "tools/hopsapi_image_client.py",
-      "sha256": "bd7920530b9ccbb15b7d934daed1b944dc07bc3a1578146a1f97b948726e2231"
+      "sha256": "b4a3fcf891a872a4769d1d2cdabe02fbc837a882f7dad783372b2da843f46a67"
     },
     {
       "path": "tools/hopsapi_usage.py",
@@ -7145,7 +7145,7 @@
     },
     {
       "path": "tools/series_poster.py",
-      "sha256": "bb09347b3cee1445539768ef0cb7804f1c30afa5d791a0113c0d2417aed0ae9b"
+      "sha256": "87218034cb81c9724766da8376eba9ba81076e63233be6dbdd128cdfc86fe202"
     },
     {
       "path": "tools/shot_duration_policy.py",
@@ -7385,11 +7385,11 @@
     },
     {
       "path": "tools/submit_giggle_character_asset_plan.py",
-      "sha256": "35199a7c8a646d576fd577bf4657ff6fcc8d7865cca00df53b0d68f72e44ea3e"
+      "sha256": "46df86ec3dc7b222ff0e9ef13ab1b17c9c9d476da37046dd20f7d229ed70579a"
     },
     {
       "path": "tools/submit_giggle_image_manifest.py",
-      "sha256": "51988f1929adb824a5258189c209680195c739194e96f6b627e5a82736e1b0ac"
+      "sha256": "80586bd1521d8a2fa1fea8e987331bdb3cf22f99b0c08153100e1ec779c223c5"
     },
     {
       "path": "tools/submit_giggle_task_manifest.py",
@@ -9161,7 +9161,7 @@
     },
     {
       "path": "tools/tests/test_image_fallback_model.py",
-      "sha256": "e5cadd4a16a6fbe6a6eb105fe23a0e5950e4066e5ee8c021fc16a70929ca9912"
+      "sha256": "d37d593ac8201ff4f01069ffdb5c86184a19d5a32f65f06005400956337cc08c"
     },
     {
       "path": "tools/tests/test_image_harvest_unreachable_after_key_change.py",

@@ -90,15 +90,36 @@ MODEL = "gpt-image-2"
 #: model (tools/image_model_trial.py) may name it in ``qingshan.json generation.image_fallback_model``; it serves only
 #: while the main model has been refusing for ``image_fallback_after_minutes``.  Off by default.  These models take the
 #: pixel size itself and refuse ``aspect_ratio`` (HTTP 400); flat list price per picture, credits.
+#: ``image_fallback_after_minutes: 0`` = do not wait: the named model draws EVERY picture of the series (identity
+#: cards, location stills, start frames, their edits), so one episode never mixes two looks ("Everyday finds" E03,
+#: 2026-12-17: gpt-image-2 had left the price list and identity cards had no fallback at all).
 FALLBACK_MODELS = {"gpt-image-2.5-flare": 3.33, "gpt-image-2.5-sunburst": 3.33,
                    "gpt-image-2.6-flare": 2.22, "gpt-image-2.6-sunburst": 2.22}
 FALLBACK_AFTER_MINUTES = 60
-_SERVING = MODEL
+_SERVING: str | None = None
 
 
 def serving_model() -> str:
-    """The model a create is made with now (:func:`serving`); evidence about outages is read per model."""
-    return _SERVING
+    """The model a create is made with now (:func:`serving`, else the series' own model, else :data:`MODEL`); evidence
+    about outages is read per model."""
+    return _SERVING or series_model() or MODEL
+
+
+def series_model(config_path: str | Path | None = None, environ: dict[str, str] | None = None) -> str:
+    """The checked model that draws the whole series (``image_fallback_after_minutes: 0``), else ''."""
+    path = hops._config_path(config_path, environ)
+    try:
+        stamp = path.stat().st_mtime_ns if path else 0
+    except OSError:
+        stamp = 0
+    key = (str(path), stamp, (os.environ if environ is None else environ).get("NALU_IMAGE_FALLBACK_MODEL"))
+    if key not in _SERIES_MODEL:   # read per store row: one file read per config version
+        _SERIES_MODEL.clear()
+        _SERIES_MODEL[key] = fallback_model(config_path, environ) if fallback_after_minutes(config_path, environ) == 0 else ""
+    return _SERIES_MODEL[key]
+
+
+_SERIES_MODEL: dict[tuple, str] = {}
 
 
 @contextlib.contextmanager

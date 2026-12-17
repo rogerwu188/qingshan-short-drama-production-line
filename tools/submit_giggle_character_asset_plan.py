@@ -587,7 +587,7 @@ def main() -> int:
         "model": ACTIVE_IMAGE_MODEL,
         "resolution": ACTIVE_IMAGE_RESOLUTION,
         "image_provider": provider,
-        "provider_model": image_client.MODEL if provider == image_client.PROVIDER_HOPSAPI else ACTIVE_IMAGE_MODEL,
+        "provider_model": image_client.serving_model() if provider == image_client.PROVIDER_HOPSAPI else ACTIVE_IMAGE_MODEL,
         "concurrency": max(1, args.concurrency),
         "precheck_only": args.precheck_only,
         "status": "PASS" if generation_pass and cost_pass else "FAIL",

@@ -1004,6 +1004,8 @@ def fallback_pass(tasks: list[dict[str, Any]], results: list[dict[str, Any]], fa
     unpaid.  Never raises: without the fallback the run is the outage it was."""
     try:
         model = image_client.fallback_model()
+        if model == image_client.serving_model():  # the series' own model already refused these: nothing to fall back to
+            return None
         keys = {row["task_key"] for row in deferred if row.get("status") == "NOT_POSTED_PROVIDER_OUTAGE"}
         keys |= {row["task_key"] for row in failures if image_client.model_refused(row.get("error"))}
         waited = image_client.refusing_minutes(transaction_dir.parent) if model and keys else 0.0
