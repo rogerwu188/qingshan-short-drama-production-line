@@ -1426,6 +1426,13 @@ def _upload(cp: Any, path: Path, name: str) -> dict[str, Any]:
             os.environ[hv.API_KEY_ENV] = old
 
 
+def received(runtime: Path, episode: str) -> bool:
+    """The active job's customer already has this episode.  It is finished whatever its last Codex turn said: an
+    episode a maintainer completed by running the stages himself still ends in BLOCKED there (Everyday finds E02,
+    2026-12-17), and waking that thread again would work on a cut that has been delivered."""
+    return bool(episode) and episode in (active(runtime).get("received") or [])
+
+
 def next_episode_gate(runtime: Path, episode: str) -> str:
     """'' when the tick may start the episode after ``episode``; else the reason it waits (ROAN job only)."""
     job = active(runtime)

@@ -529,6 +529,33 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual(rj.next_episode_gate(self.runtime, "E01"), "")  # no active job: normal line rules
 
 
+    def test_tick_goes_on_from_a_received_episode_whose_codex_turn_stopped(self):
+        """Everyday finds E02: finished by hand and delivered, its last turn still says BLOCKED."""
+        _write(self.runtime / "series" / "CURRENT_EPISODE", "E01\n")
+        log = self.runtime / "claude_code" / "E01" / "log.jsonl"
+        _write(log, json.dumps({"type": "result", "result": 'NALU_STATUS: {"episode":"E01","state":"BLOCKED"}'}) + "\n")
+        _write(self.runtime / "claude_code" / "E01" / "session.json",
+               json.dumps({"engine": "codex", "log": str(log), "codex_thread_id": "t"}))
+        job = rj.load_job(self.runtime)
+        job["released_through"] = 2
+        rj.write_json(rj.job_path(self.runtime), job)
+        env = {"NALU_ENGINE_ROOT": str(self.engine), "NALU_RUNTIME_ROOT": str(self.runtime)}
+        with mock.patch.dict(os.environ, env), mock.patch.object(rj, "deliver_tick", return_value=None), \
+                mock.patch.object(cpm, "engine_modification", return_value=None), \
+                mock.patch.object(cpm, "blocked_recheck", return_value=None), \
+                mock.patch.object(cpm, "resume", return_value={"status": "STARTED"}) as resume, \
+                mock.patch.object(cpm, "start_next_episode",
+                                  return_value={"status": "STARTED", "episode": "E02"}) as nxt:
+            cpm.tick(system=True)
+            nxt.assert_not_called()  # not received yet: BLOCKED stays BLOCKED
+            job["received"] = ["E01"]
+            rj.write_json(rj.job_path(self.runtime), job)
+            out = cpm.tick(system=True)
+        nxt.assert_called_once_with("E01")
+        resume.assert_not_called()
+        self.assertEqual((out["reason"], out["state_from_codex"]), ("NEXT_EPISODE_STARTED", "BLOCKED"))
+
+
 class PausedRestartTest(unittest.TestCase):
     def test_finish_on_a_paused_line_archives_but_does_not_start(self):
         with tempfile.TemporaryDirectory() as d:
