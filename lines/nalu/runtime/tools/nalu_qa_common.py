@@ -858,7 +858,7 @@ class Expectations:
                     "required_visible_props": sorted(
                         {str(row.get("prop")) for row in shot_props if isinstance(row, dict) and row.get("prop")
                          and not row.get(_shapes.REFERENCE_ONLY)}
-                        - engine_module("steady_take").props_out_of_frame(spec)),
+                        - engine_module("steady_take").props_out_of_frame({**spec, "props": shot_props})),
                     # ROOM_PROPS_V1 (ROAN "Everyday finds" E02, 2026-12-16): the coat on the chair and the jug on the
                     # table are in the keyframe prompt's start state; the reviewer, shown the shot's own props only,
                     # failed eleven of twelve frames for them and the redo would have taken them out
