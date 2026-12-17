@@ -97,9 +97,15 @@ def pad_to_square(source: Path, target: Path) -> tuple[int, int, int, int]:
         return box[0], box[1], box[0] + image.width, box[1] + image.height
 
 
+BAND_SHARE_FLAT = 0.85   # of each band's width, from the outside in, that must come back plain grey
+
+
 def cut_from_square(answer: Path, box: tuple[int, int, int, int], side: int, target: Path) -> bool:
     """Cut the picture back out of the answer.  False (nothing written) when the bands did not stay flat and grey: the
-    model used the whole square and the middle would be another framing."""
+    model used the whole square and the middle would be another framing.  A picture that came back a little wider than
+    its band edge is kept (Everyday finds E02 2026-12-17: an edit right in every detail was 28 px too wide at 2048 and
+    was thrown away, and the redraw bought instead lost the scene); one that came back narrower is not, a grey strip
+    would be cut in with it."""
     import numpy as np  # noqa: PLC0415
     from PIL import Image  # noqa: PLC0415
     with Image.open(answer) as image:
@@ -110,9 +116,14 @@ def cut_from_square(answer: Path, box: tuple[int, int, int, int], side: int, tar
             image = image.resize((side, side), Image.LANCZOS)
         pixels = np.asarray(image.convert("L"), dtype=float)
         x0, y0, x1, y1 = box
-        bands = [pixels[:, 8:x0 - 12], pixels[:, x1 + 12:side - 8]] if x0 else [pixels[8:y0 - 12], pixels[y1 + 12:side - 8]]
-        for band in bands:
+        if not x0:  # a landscape picture: its bands are above and below
+            pixels, x0, x1 = pixels.T, y0, y1
+        width = int(x0 * BAND_SHARE_FLAT)
+        for band in (pixels[:, 8:width], pixels[:, side - width:side - 8]):
             if band.size and (float(band.std()) > 12 or abs(float(band.mean()) - BAND) > 40):
+                return False
+        for strip in (pixels[:, x0 + 6:x0 + 12], pixels[:, x1 - 12:x1 - 6]):
+            if x0 and float(strip.std()) < 4 and abs(float(strip.mean()) - BAND) < 12:
                 return False
         image.crop(box).save(target, format="PNG")
     return True

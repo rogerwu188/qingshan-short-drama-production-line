@@ -933,7 +933,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/keyframe_face_repair.py",
-      "sha256": "7161fba3da0cd27058aa122b720d32ba374302e44dc195e224bbc7fc6be5c4f4"
+      "sha256": "306b9f69bc1809946152fa41669a1688e7fe53c2c678d6e92749fce498bc3fb2"
     },
     {
       "path": "lines/nalu/runtime/tools/keyframe_q1_builder.py",
@@ -9229,7 +9229,7 @@
     },
     {
       "path": "tools/tests/test_keyframe_detail_edit.py",
-      "sha256": "89a8a72bbf171c31b05299cad7516086103f5f8c46065377393294f4c586eae2"
+      "sha256": "d233b85305a3b40bde6ca449587f47f7046df6913bbbbb35249bd12c3fb5a345"
     },
     {
       "path": "tools/tests/test_keyframe_entry_owner_20261204.py",
