@@ -1104,7 +1104,8 @@ def ensure_art(engine: Path, runtime: Path, episode: str, brief: dict[str, Any],
         fingerprint = sha256_bytes(json.dumps({"task": TASK_KEY, "series_key": ident["series_key"],
                                                "prompt_sha256": prompt_sha, "attempt": attempt_no,
                                                "reference_sha256": [r["sha256"] for r in references],
-                                               "model": client.MODEL, "resolution": prepared["resolution"]},
+                                               "model": getattr(client, "serving_model", lambda: client.MODEL)(),
+                                               "resolution": prepared["resolution"]},
                                               sort_keys=True).encode("utf-8"))
         tx_path = store_root / episode / f"{TASK_KEY}__{fingerprint[:16]}.json"
         estimate = estimated_art_credits(prepared["resolution"], float(client.estimated_task_credits()))

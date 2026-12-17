@@ -573,7 +573,8 @@ def generate_one(row: dict[str, Any], registry: dict[str, Any], *, client: Any, 
         return {"location_id": location, "status": "PREPARE_FAILED", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
     fingerprint = hashlib.sha256(json.dumps({"task": task_key, "prompt_sha256": prompt_sha, "attempt": attempt_no,
                                              "reference_sha256": ref_shas,
-                                             "model": client.MODEL, "resolution": prepared["resolution"]},
+                                             "model": getattr(client, "serving_model", lambda: client.MODEL)(),
+                                             "resolution": prepared["resolution"]},
                                             sort_keys=True).encode("utf-8")).hexdigest()
     tx_path = Path(engine_root) / "workflow" / "tasks" / IMAGE_STORE_DIRNAME / episode / f"{task_key}__{fingerprint[:16]}.json"
     intent = {

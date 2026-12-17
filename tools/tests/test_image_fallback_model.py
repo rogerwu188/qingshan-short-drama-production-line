@@ -118,3 +118,20 @@ def test_request_shape_and_one_transaction_per_picture():
     with pytest.raises(ValueError):
         with images.serving("gpt-image-9"):
             pass
+
+
+def test_a_series_may_draw_everything_with_its_checked_model(store, monkeypatch, tmp_path):
+    cfg = tmp_path / "q.json"
+    monkeypatch.setenv("QINGSHAN_CONFIG", str(cfg))
+    cfg.write_text(json.dumps({"generation": {"image_fallback_model": FB}}))
+    assert images.serving_model() == images.MODEL          # named only: waits for an hour of refusals as before
+    cfg.write_text(json.dumps({"generation": {"image_fallback_model": FB, "image_fallback_after_minutes": 0}}))
+    assert images.serving_model() == client.serving_model() == FB
+    body = images.build_image_request(prompt="x", image_urls=[], resolution="1152x2048", aspect_ratio="9:16")
+    assert body["model"] == FB and "aspect_ratio" not in body["input"]
+    with images.serving(images.MODEL):
+        assert images.serving_model() == images.MODEL
+    refused(store, 3, -90)                                  # nothing left to fall back to: no second buy of a refusal
+    assert run(store, monkeypatch)[:2] == (None, [])
+    cfg.write_text(json.dumps({"generation": {"image_fallback_model": "gpt-image-9", "image_fallback_after_minutes": 0}}))
+    assert images.serving_model() == images.MODEL
