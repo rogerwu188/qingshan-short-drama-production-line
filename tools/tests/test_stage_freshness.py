@@ -1,5 +1,8 @@
 """Stage freshness (owner 2026-12-04): completed stages that ran on older engine rules are found per stage;
 free S2 is re-run by the pipeline, paid stages are only reported (fleet stale_stages + one STATUS.md line)."""
+
+from __future__ import annotations
+
 import fnmatch
 import json
 import os

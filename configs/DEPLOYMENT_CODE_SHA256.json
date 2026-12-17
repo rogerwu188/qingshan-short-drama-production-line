@@ -117,7 +117,7 @@
     },
     {
       "path": "agent_factory/claude_writer_v2/gates/writer_scene_source_declaration_gate.py",
-      "sha256": "4e1ba81c9eb7acef9f216321817ecb97331c4a5b1d6b0ab2018b82dad2ac68bb"
+      "sha256": "65482071cd4cd145f35308ebe78f174b27a908bdb340c9679d13a648a796acfb"
     },
     {
       "path": "agent_factory/claude_writer_v2/runtime/atomic_publish.py",
@@ -805,7 +805,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/camera_motion_metrics.py",
-      "sha256": "954f08fc1be765cf14c3d67a788017a8520b77d8e4fd2cdad71e1c78f558ef7b"
+      "sha256": "8f417f80b90e8394ddcb7ea6df41252e1530efc49a04ff8279ad9729a35f7d16"
     },
     {
       "path": "lines/nalu/runtime/tools/camera_move_lint.py",
@@ -6033,7 +6033,7 @@
     },
     {
       "path": "tools/measured_edit_policy.py",
-      "sha256": "56a9d68fdecd6481a4b988d69443df15c78ae26acc878e763da570ecf837bb30"
+      "sha256": "4c85f814bb4ae1cd24dfd8bff640862fce347b32e93cd44e557a52b70ea361f9"
     },
     {
       "path": "tools/mechanical_default_gate.py",
@@ -9573,7 +9573,7 @@
     },
     {
       "path": "tools/tests/test_nalu_build_voice_cast.py",
-      "sha256": "37f1d8fdf071a92b0280c90505ecf0ffab43b688603c97f828c2032a913bc32d"
+      "sha256": "595b926c4ade59a99fe391247a5ed4bce9ded818fade71388bfb49185f0aa78a"
     },
     {
       "path": "tools/tests/test_nalu_character_distinctness_and_qa_defects.py",
@@ -9781,7 +9781,7 @@
     },
     {
       "path": "tools/tests/test_nalu_s5_harvest_bound_after_failed_submit.py",
-      "sha256": "e60605aa697b0bb443195a58d0e818a4017d365691cfb2ba0dfaf26f52d3868b"
+      "sha256": "f3376c66c445bbd33689d3258dd3083128c44aa480741484f26759dd74b0cd51"
     },
     {
       "path": "tools/tests/test_nalu_s5_keyframe_needs_post.py",
@@ -10785,7 +10785,7 @@
     },
     {
       "path": "tools/tests/test_stage_freshness.py",
-      "sha256": "a436fd1a8e17355358e684bb5153883a29c41068b255abede9bbb681489e05d4"
+      "sha256": "a9f37549156aa691ac68190b4872a501a87cc95285c33c8a2805469a80b56dd3"
     },
     {
       "path": "tools/tests/test_stage_time_ledger.py",

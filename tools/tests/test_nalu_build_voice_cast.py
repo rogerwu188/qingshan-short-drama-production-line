@@ -1,11 +1,13 @@
 """build_voice_cast: measured reference bands + co-presence precheck (no provider calls)."""
 import importlib.util
 import json
+import os
 import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -39,17 +41,25 @@ class VoiceCast(unittest.TestCase):
     def test_measured_bands_and_precheck(self):
         tmp = Path(tempfile.mkdtemp())
         sawtooth_wav(tmp / "a.wav", 120.0)
-        sawtooth_wav(tmp / "b.wav", 125.0)          # nearly the same pitch → bands overlap → REQUIRES_HUMAN
+        sawtooth_wav(tmp / "b.wav", 125.0)          # nearly the same pitch → bands overlap
         registry = {"major_roles": [
             {"character_id": "CHAR-A", "status": "LOCKED_PRODUCTION_READY", "generation_voice_id": "v1", "local_reference": str(tmp / "a.wav")},
             {"character_id": "CHAR-B", "status": "LOCKED_PRODUCTION_READY", "generation_voice_id": "v2", "local_reference": str(tmp / "b.wav")}]}
         (tmp / "contract.json").write_text(json.dumps(CONTRACT)); (tmp / "registry.json").write_text(json.dumps(registry))
-        report = mod.build("EXX", tmp / "contract.json", tmp / "registry.json", tmp / "cast.json", tmp / "report.json")
+        def build():
+            return mod.build("EXX", tmp / "contract.json", tmp / "registry.json", tmp / "cast.json", tmp / "report.json")
+        # owner 2026-11-04: two different voices that sit close in pitch are fine, the overlap is only written down
+        with mock.patch.dict(os.environ, {"NALU_VOICE_COPRESENT_RULE": "TIMBRE_DISTINCT"}):
+            report = build()
+        self.assertEqual((report["status"], report["requires_human"]), ("PASS", []))
+        self.assertTrue(any(r.startswith("F0_BAND_OVERLAP_REQUIRES_HUMAN") for r in report["advisories"]), report)
+        with mock.patch.dict(os.environ, {"NALU_VOICE_COPRESENT_RULE": "F0_40HZ"}):     # the old rule, still selectable
+            report = build()
         cast = json.loads((tmp / "cast.json").read_text())
         self.assertNotIn("CHAR-SILENT", cast["characters"])            # silent characters need no voice
         f0 = cast["characters"]["CHAR-A"]["reference_f0_hz"]
         self.assertTrue(f0 and abs(f0 - 120.0) / 120.0 < 0.05)
-        self.assertEqual(report["status"], "REQUIRES_HUMAN")
+        self.assertEqual(report["status"], "FAIL")      # 5 Hz apart (Roger 2026-10-29: at least 40)
         self.assertTrue(any(r.startswith("F0_BAND_OVERLAP_REQUIRES_HUMAN") for r in report["requires_human"]))
         shutil.rmtree(tmp, ignore_errors=True)
 

@@ -3,6 +3,9 @@
 Schema: qingshan.measured_edit_policy.v1
 Structure parallels prompt_shot_scope_policy.py — reuses its active_for pattern.
 """
+
+from __future__ import annotations
+
 import json
 from pathlib import Path
 from typing import Any

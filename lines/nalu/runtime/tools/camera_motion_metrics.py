@@ -62,8 +62,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
 
-import cv2
-import numpy as np
+try:
+    import cv2
+    import numpy as np
+except ImportError:      # the portable core has no media stack; only the measurement itself needs it, not the verdicts
+    cv2 = np = None
 
 SCHEMA = "nalu.camera_motion_metrics.v1"
 
@@ -108,6 +111,8 @@ def frame_transforms(path: Path, *, work_width: int = 384, min_inliers: int = 12
     """Per-frame similarity deltas (native pixel units) and clip facts.  ``feature_mask`` (uint8 at work size, 255 =
     usable): features (and the phase-correlation fallback) come only from the masked-in region -- the background
     (:func:`background_mask`); None = the whole frame."""
+    if cv2 is None:
+        raise ModuleNotFoundError("camera motion needs opencv and numpy (pip install -e '.[media]')")
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         raise RuntimeError(f"cannot open {path}")
