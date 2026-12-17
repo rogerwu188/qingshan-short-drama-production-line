@@ -8,8 +8,13 @@ on:
 permissions:
   contents: read
 
+concurrency:  # a newer commit of the same branch replaces the run
+  group: portable-core-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
+    timeout-minutes: 20
     runs-on: ubuntu-24.04  # ubuntu-latest (26.04) has no Python 3.9 build
     strategy:
       matrix:

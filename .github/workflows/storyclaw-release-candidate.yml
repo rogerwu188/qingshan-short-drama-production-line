@@ -36,6 +36,7 @@ jobs:
   build-unpromoted-candidate:
     needs: dependency-profile-contract
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     outputs:
       previous-stable-tag: ${{ steps.stable.outputs.tag }}
       initial-release: ${{ steps.stable.outputs.initial }}
@@ -49,6 +50,9 @@ jobs:
       - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.4.0
         with:
           python-version: "3.11"
+      # The suite calls ffmpeg / ffprobe; the runner image no longer carries them.
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+        timeout-minutes: 10
       - run: python -m venv .qingshan-venv
       # The release builder runs the complete portable test suite.  Several
       # tests deliberately import the optional media stack at module load, so
