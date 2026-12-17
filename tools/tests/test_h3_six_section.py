@@ -112,7 +112,8 @@ class OffIsToday(Base):
         for i, path in enumerate(self.refs):
             path.write_bytes(transport.PNG + bytes([i]))
         task["reference_sha256"] = [transport.video.sha256(p) for p in self.refs]
-        self.assertEqual(self.request(task), GOLDEN_REQUEST)
+        with mock.patch.dict(os.environ, {"NALU_H3_SEED_MODE": "off"}):  # H3_SEED_V1 draws a new number per take
+            self.assertEqual(self.request(task), GOLDEN_REQUEST)
         self.assertFalse((self.root / "work").exists())
 
     def test_the_unit_plans_are_the_same_as_before_the_change(self):

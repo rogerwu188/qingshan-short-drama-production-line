@@ -461,7 +461,8 @@ def release_zero_cost_terminal(transaction: Path, *, now: str | None = None,
         archive = transaction.with_name(transaction.name + ZERO_COST_ARCHIVE_INFIX + task_id)
         archive.write_text(json.dumps(row, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         released = {key: row[key] for key in ("schema", "task_key", "submission_fingerprint", "provider",
-                                               "prompt_sha256", "reference_sha256", "receipt") if key in row}
+                                               "prompt_sha256", "reference_sha256", "receipt",
+                                               "h3_seed") if key in row}  # the new attempt is the same take
         released.update({
             "state": RELEASED_STATE, "credit_status": "NOT_CHARGED_RETRYABLE",
             "retry_reason": "REMOTE_TERMINAL_FAILURE_ZERO_COST",

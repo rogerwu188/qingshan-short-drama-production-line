@@ -80,6 +80,7 @@ try:
     from h3_provider_english_contract import is_director_v2_text
     import hopsapi_video_client as hopsapi
     import h3_fleet_queue
+    import h3_seed
     import h3_six_section
 except ModuleNotFoundError:
     from tools.giggle_api_client import _image_list, _registered_asset, _request, paid_video_submission_context
@@ -116,6 +117,7 @@ except ModuleNotFoundError:
     from tools.h3_provider_english_contract import is_director_v2_text
     from tools import hopsapi_video_client as hopsapi
     from tools import h3_fleet_queue
+    from tools import h3_seed
     from tools import h3_six_section
 
 # Shot-scope upgrade (configs/PROMPT_SHOT_SCOPE_POLICY_V1.json): submit-boundary conflict gate
@@ -2007,6 +2009,24 @@ def _submit_one_hopsapi(task: dict[str, Any], receipt_dir: Path, transaction_dir
             h3_fleet_queue.release(lease, "submit_failed")
 
 
+def _sent_request_record(payload: dict[str, Any], prompt: str, images: list[dict[str, Any]],
+                         audios: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the transaction keeps of the exact request."""
+    return {
+        "provider_request_sha256": hashlib.sha256(json.dumps(
+            payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest(),
+        "provider_request_input": {k: v for k, v in payload["input"].items() if k != "prompt"},
+        # content fingerprint (2026-11-22): prompt + every sent reference sha, never the upload URLs -- S6 compares
+        # it across burn retries (S6_BURN_RETRY_SAME_REQUEST)
+        "sent_prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
+        "request_content_fingerprint": _burn_retry_module().request_content_fingerprint(
+            prompt=prompt, sent_reference_sha256=[row["sha256"] for row in images],
+            sent_audio_sha256=[row.get("sha256") for row in audios], duration=payload["input"].get("duration"),
+            resolution=payload["input"].get("resolution"), aspect_ratio=payload["input"].get("aspect_ratio"),
+            model=payload.get("model"), seed=payload["input"].get("seed")),
+    }
+
+
 def _post_hopsapi_with_lease(task: dict[str, Any], receipt_dir: Path, transaction: Path, fingerprint: str,
                              prompt: str, duration: Any, request_binding: Any,
                              scope_evidence: dict[str, Any] | None, lease: dict[str, Any] | None,
@@ -2015,12 +2035,14 @@ def _post_hopsapi_with_lease(task: dict[str, Any], receipt_dir: Path, transactio
         # H3_SIX_SECTION_V1: the model-written text and its own picture list are what H3 receives; the task, its
         # compiled prompt, fingerprint and reviews stay as they are (the intent records both)
         prompt = six["prompt"]
+    seed = h3_seed.choose(task, transaction, hopsapi._generation_config())  # H3_SEED_V1: None when off
     images, audios, encoding_notes = _hopsapi_reference_uploads(
         task if six is None else {**task, "reference_images": six["reference_images"]})
     payload = hopsapi.build_omni_request(
         prompt=prompt, image_urls=[row["url"] for row in images], audio_urls=[row["url"] for row in audios],
         duration=int(duration), resolution=str(task["resolution"]),
         aspect_ratio=str(task.get("aspect_ratio") or "9:16"), model=str(task["model"]),
+        seed=seed["seed"] if seed else None,
     )
     intent = {
         "schema": "qingshan.giggle_video_submit_transaction.v1",
@@ -2042,18 +2064,17 @@ def _post_hopsapi_with_lease(task: dict[str, Any], receipt_dir: Path, transactio
         "audio_source_urls": [row["source_url"] for row in audios],
         "upload_expires_at": [row.get("expires_at") for row in [*images, *audios]],
         "reference_encoding_notes": encoding_notes,
-        "provider_request_sha256": hashlib.sha256(json.dumps(
-            payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest(),
-        "provider_request_input": {k: v for k, v in payload["input"].items() if k != "prompt"},
-        # content fingerprint (2026-11-22): prompt + every sent reference sha, never the upload URLs -- S6 compares
-        # it across burn retries (S6_BURN_RETRY_SAME_REQUEST)
-        "sent_prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
-        "request_content_fingerprint": _burn_retry_module().request_content_fingerprint(
-            prompt=prompt, sent_reference_sha256=[row["sha256"] for row in images],
-            sent_audio_sha256=[row.get("sha256") for row in audios], duration=payload["input"].get("duration"),
-            resolution=payload["input"].get("resolution"), aspect_ratio=payload["input"].get("aspect_ratio"),
-            model=payload.get("model")),
+        **_sent_request_record(payload, prompt, images, audios),
     }
+    if seed is not None:
+        intent["h3_seed"] = seed
+        if seed["seed"] is not None:
+            h3_seed.refuse_same_request(task, transaction, intent["request_content_fingerprint"]["digest"])
+
+    def note_refused_seed() -> None:  # create_task resent without the seed: record the request that went out
+        if seed is not None and h3_seed.sent(seed, payload) is not seed:
+            intent.update(h3_seed=h3_seed.sent(seed, payload), **_sent_request_record(payload, prompt, images, audios))
+
     if six is not None:
         intent["h3_six_section"] = six["record"]
     if scope_evidence is not None:
@@ -2066,6 +2087,7 @@ def _post_hopsapi_with_lease(task: dict[str, Any], receipt_dir: Path, transactio
         with paid_video_submission_context():
             response = hopsapi.create_task(payload)
     except hopsapi.HopsapiNotCharged as exc:
+        note_refused_seed()
         if lease is not None:  # no task was created: the caller frees the slot (submit_failed)
             intent["h3_lease"].update({"released_at": utc_now(), "release_reason": "submit_failed"})
         intent.update({
@@ -2081,6 +2103,7 @@ def _post_hopsapi_with_lease(task: dict[str, Any], receipt_dir: Path, transactio
             raise ProviderInsufficientCreditsError(f"provider insufficient credits: {exc}") from None
         raise RuntimeError(f"HopsAPI create declined (not charged): {exc}") from None
     except (Exception, SystemExit) as exc:
+        note_refused_seed()
         intent.update({"state": "RESPONSE_LOST_PENDING_LEDGER_RECONCILIATION", "response_lost_at": utc_now(),
                        "error": str(exc),
                        "operator_note": "HopsAPI has no idempotency key: check the HopsAPI console for a task "
@@ -2090,6 +2113,7 @@ def _post_hopsapi_with_lease(task: dict[str, Any], receipt_dir: Path, transactio
             intent["h3_lease"]["kept_until_expiry"] = True
         atomic_json(transaction, intent)
         raise
+    note_refused_seed()
     task_id = str(response["task_id"])
     if lease is not None:
         lease["bound"] = True  # from here on the lease belongs to the task: settlement releases it

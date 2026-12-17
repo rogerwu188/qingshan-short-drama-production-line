@@ -469,8 +469,16 @@ SAME_REQUEST_LOG = "S6_BURN_RETRY_SAME_REQUEST"
 SAME_RENDER_LOG = "S6_BURN_RETRY_SAME_RENDER"
 
 
+def _fingerprint_digest(row: dict[str, Any]) -> str:
+    # a seed joins only when one was sent, so every request without one keeps its digest
+    keys = (*FINGERPRINT_FIELDS, *(("seed",) if row.get("seed") is not None else ()))
+    return hashlib.sha256(json.dumps({k: row.get(k) for k in keys}, sort_keys=True,
+                                     ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
 def request_content_fingerprint(*, prompt: str, sent_reference_sha256: list[str], sent_audio_sha256: list[Any],
-                                duration: Any, resolution: Any, aspect_ratio: Any, model: Any) -> dict[str, Any]:
+                                duration: Any, resolution: Any, aspect_ratio: Any, model: Any,
+                                seed: int | None = None) -> dict[str, Any]:
     """The content fingerprint of one provider request (pure): the sent prompt's sha and every sent reference's
     sha (the bytes H3 received, after the send-time re-encode / perturbation / crop), never the upload URLs."""
     row = {"prompt_sha256": hashlib.sha256(str(prompt).encode("utf-8")).hexdigest(),
@@ -478,8 +486,9 @@ def request_content_fingerprint(*, prompt: str, sent_reference_sha256: list[str]
            "sent_audio_sha256": [str(v) for v in sent_audio_sha256 or [] if v],
            "duration": duration, "resolution": str(resolution or "").lower() or None,
            "aspect_ratio": aspect_ratio, "model": model}
-    row["digest"] = hashlib.sha256(json.dumps({k: row[k] for k in FINGERPRINT_FIELDS}, sort_keys=True,
-                                              ensure_ascii=False).encode("utf-8")).hexdigest()
+    if seed is not None:
+        row["seed"] = seed
+    row["digest"] = _fingerprint_digest(row)
     return row
 
 
@@ -501,8 +510,7 @@ def request_fingerprint(transaction: dict[str, Any] | None) -> dict[str, Any] | 
                              or row.get("resolution") or "").lower() or None,
            "aspect_ratio": (row.get("provider_request_input") or {}).get("aspect_ratio"),
            "model": row.get("model"), "rebuilt": True}
-    out["digest"] = hashlib.sha256(json.dumps({k: out.get(k) for k in FINGERPRINT_FIELDS}, sort_keys=True,
-                                              ensure_ascii=False).encode("utf-8")).hexdigest()
+    out["digest"] = _fingerprint_digest(out)
     return out
 
 
@@ -511,7 +519,7 @@ def request_delta(previous: dict[str, Any] | None, current: dict[str, Any] | Non
     SAME means the provider got the identical request again -- a retry that cannot render anything new."""
     if not previous or not current or not previous.get("digest") or not current.get("digest"):
         return {"status": "UNKNOWN", "changed": []}
-    changed = [k for k in FINGERPRINT_FIELDS if k != "sent_reference_sha256" and previous.get(k) != current.get(k)]
+    changed = [k for k in (*FINGERPRINT_FIELDS, "seed") if k != "sent_reference_sha256" and previous.get(k) != current.get(k)]
     before, after = previous.get("sent_reference_sha256") or [], current.get("sent_reference_sha256") or []
     for i in range(max(len(before), len(after))):
         if (before[i] if i < len(before) else None) != (after[i] if i < len(after) else None):

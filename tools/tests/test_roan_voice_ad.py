@@ -284,6 +284,73 @@ class VoiceRenderTest(unittest.TestCase):
                 mock.patch.object(ra, "burned_text", return_value=list(burned)):
             return ra.render(self.cp, self.job, "E01", self.cut, h3=hv, sleep=lambda s: None)
 
+    def attempts(self):
+        path = next(self.work.rglob("E01_ad_mid_h3.json"))
+        return json.loads(path.read_text(encoding="utf-8"))["attempts"]
+
+    def seeds(self, hv):
+        return [req["input"].get("seed") for req in hv.created]
+
+    def test_every_paid_take_has_its_own_seed_and_a_failed_one_is_retried_without(self):
+        hv = FakeHV(self.take, ["fail", "ok"])
+        self.render(hv)
+        first, second = self.seeds(hv)
+        self.assertIsInstance(first, int)
+        self.assertIsNone(second)  # the last try must not hang on the seed
+        self.assertEqual(self.attempts()[1]["h3_seed"]["held"], first)
+
+    def test_the_seed_switch_reaches_the_ad(self):
+        self.runtime.mkdir(parents=True, exist_ok=True)
+        (self.runtime / "qingshan.json").write_text(json.dumps({"generation": {"h3_seed": "off"}}), encoding="utf-8")
+        hv = FakeHV(self.take, ["ok"])
+        self.render(hv)
+        self.assertEqual(self.seeds(hv), [None])
+        self.assertNotIn("h3_seed", self.attempts()[0])
+
+    def test_a_lost_answer_is_not_bought_twice(self):
+        class HopsapiResponseLost(RuntimeError):
+            pass
+
+        hv = FakeHV(self.take, [])
+        calls = []
+        hv.create_task = lambda req: calls.append(req) or (_ for _ in ()).throw(HopsapiResponseLost("timeout"))
+        rec = self.render(hv)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.attempts()[-1]["status"], "RESPONSE_LOST")
+        self.assertIn("AD_VOICE_FAILED", json.dumps(rec))
+
+    def broken_then_fetched(self, broken):
+        hv = FakeHV(self.take, ["ok"])
+        with mock.patch.object(hv, broken, side_effect=OSError("network")):
+            self.render(hv)
+        self.assertEqual((len(hv.created), self.attempts()[-1]["status"]), (1, "UNRESOLVED"))
+        state = next(self.work.rglob("E01_ad_mid_h3.json"))
+        with mock.patch.object(ra, "measure_speech", return_value=self.speech), \
+                mock.patch.object(ra, "burned_text", return_value=[]):
+            out = ra.voice_ads(self.cp, self.job, "E01", ra.ad_segment(self.job, "E01"), state.parent,
+                               json.loads(state.read_text(encoding="utf-8"))["spec"], {}, hv=hv, sleep=lambda s: None)
+        self.assertEqual(len(hv.created), 1)  # fetched, not bought again
+        self.assertIn("clip", out["mid"])
+
+    def test_a_paid_take_whose_status_could_not_be_read_is_not_bought_again(self):
+        self.broken_then_fetched("query_task")
+
+    def test_a_paid_take_that_could_not_be_downloaded_is_not_bought_again(self):
+        self.broken_then_fetched("download_video")
+
+    def test_a_finished_take_without_a_link_is_not_bought_again(self):
+        hv = FakeHV(self.take, ["ok"])
+        hv.query_task = lambda t: {"remote_status": "completed", "urls": [], "cost": 6.51}
+        self.render(hv)
+        self.assertEqual((len(hv.created), self.attempts()[-1]["status"]), (1, "UNRESOLVED"))
+
+    def test_a_short_network_fault_while_polling_is_waited_out(self):
+        hv = FakeHV(self.take, ["ok"])
+        real, left = hv.query_task, [OSError("reset"), OSError("reset")]
+        hv.query_task = lambda t: (_ for _ in ()).throw(left.pop()) if left else real(t)
+        rec = self.render(hv)
+        self.assertEqual((len(hv.created), rec["mid"]["voice"]["status"]), (1, "VOICE_OVER"))
+
     def test_voice_over_mid_static_end_real_ad_seconds(self):
         hv = FakeHV(self.take, ["ok"])
         rec = self.render(hv)

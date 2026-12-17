@@ -516,7 +516,7 @@ def upload_bytes(data: bytes, *, file_name: str, upload_path: str, mime: str) ->
 # --------------------------------------------------------------------------- #
 def build_omni_request(*, prompt: str, image_urls: list[str], audio_urls: list[str], duration: int,
                        resolution: str, aspect_ratio: str = "9:16", model: str = H3_MODEL,
-                       generate_audio: bool = True) -> dict[str, Any]:
+                       generate_audio: bool = True, seed: int | None = None) -> dict[str, Any]:
     if not is_h3(model):
         raise ValueError(f"HopsAPI route serves MiniMax-H3 only, got {model!r}")
     floor = min_duration_seconds()
@@ -536,6 +536,8 @@ def build_omni_request(*, prompt: str, image_urls: list[str], audio_urls: list[s
         data["audios"] = list(audio_urls)
     data.update({"duration": int(duration), "resolution": str(resolution).lower(),
                  "aspect_ratio": aspect_ratio, "generate_audio": bool(generate_audio)})
+    if seed is not None:
+        data["seed"] = int(seed)  # tools/h3_seed.py; the gateway's field is ``input.seed``
     return {"task": OMNI_TASK, "model": H3_MODEL, "input": data}
 
 
@@ -559,13 +561,27 @@ def _insufficient(text: str) -> bool:
 
 def create_task(payload: dict[str, Any]) -> dict[str, Any]:
     """ONE POST, never retried (no server-side idempotency).  Returns the parsed response with a
-    task id; raises HopsapiNotCharged (provably no task) or HopsapiResponseLost (maybe charged)."""
+    task id; raises HopsapiNotCharged (provably no task) or HopsapiResponseLost (maybe charged).
+
+    The one exception costs nothing: a create the gateway explicitly refused because of ``input.seed`` made no
+    task, so it is sent once more without the seed.  The seed is then removed from ``payload`` itself (the caller
+    records what was really sent, whatever becomes of the second POST) and the response says ``seed_refused``."""
     if not _paid_context_active():
         raise SystemExit("paid HopsAPI video transport blocked before network: invoke the durable video "
                          "submitter; a direct POST cannot bypass the transaction and prompt-lineage gates")
     if not is_h3(payload.get("model")) or payload.get("task") != OMNI_TASK:
         raise SystemExit("paid HopsAPI submission blocked: only OmniVideo / MiniMax-H3 is authorised")
-    return post_create(payload)
+    try:
+        return post_create(payload)
+    except HopsapiNotCharged as exc:
+        request = payload.get("input") or {}
+        if request.get("seed") is None or exc.http_status is None or exc.insufficient_credits \
+                or not _h3_seed().refused(exc):
+            raise
+        refusal = str(exc)[:300]
+    print(f"[h3-seed] the provider refused the seed, sent once more without it: {refusal}", file=sys.stderr, flush=True)
+    del payload["input"]["seed"]
+    return {**post_create(payload), "seed_refused": refusal}
 
 
 def post_create(payload: dict[str, Any]) -> dict[str, Any]:
@@ -639,7 +655,7 @@ def normalize_task(body: Any, http_status: int = 200) -> dict[str, Any]:
         cost_value = 0.0  # status 3/4 are not charged (gateway billing rule)
     return {"task_id": data.get("task_id") or body.get("task_id"), "status_code": status_code,
             "remote_status": remote, "urls": result_urls(data) if remote == "completed" else [],
-            "cost": cost_value, "provider_code": code,
+            "cost": cost_value, "provider_code": code, "seed": data.get("seed"),
             "error": ((data.get("error") or data.get("message") or body.get("message"))
                       if remote in TERMINAL_FAILED else None)}
 
@@ -704,6 +720,14 @@ def download_video(url: str, destination: Path, fetch: Callable[[str], bytes] | 
             "ffprobe_verified": bool(probe)}
 
 
+def _h3_seed():
+    try:
+        from tools import h3_seed  # noqa: PLC0415
+    except ModuleNotFoundError:  # engine tools/ dir on sys.path only
+        import h3_seed  # type: ignore  # noqa: PLC0415
+    return h3_seed
+
+
 def record_settlement(transaction: Path, task_id: str, status: dict[str, Any], *, now: str,
                       blocking: bool = True) -> dict[str, Any] | None:
     """Write the provider's settlement onto the durable transaction (under its flock).  The budget
@@ -731,6 +755,7 @@ def record_settlement(transaction: Path, task_id: str, status: dict[str, Any], *
         row["provider"] = row.get("provider") or PROVIDER_HOPSAPI
         row["provider_remote_status"] = remote
         row["provider_status_observed_at"] = now
+        _h3_seed().record_returned(row, status.get("seed"))
         if remote == "completed" and status.get("cost") is not None:
             row["provider_cost_credits"] = float(status["cost"])
             row["provider_cost_recorded_at"] = now
