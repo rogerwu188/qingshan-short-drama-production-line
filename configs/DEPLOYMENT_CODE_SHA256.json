@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2925,
+  "file_count": 2926,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -793,7 +793,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "31c55469fae666437b3a34d6fab2bab1ef4dcc72186e60035106c55a1fba0e42"
+      "sha256": "6da3ffb986a536a548c27554537fd06cf3732cd8dd298d690488e75cf682bc28"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -813,7 +813,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/character_distinctness.py",
-      "sha256": "d2b85e5728aacfaea1cad2a96f01f980c8546a417bf146b9d3ca8ea7b4c6428e"
+      "sha256": "ec57f96f343ec9ecc3c34511376d2fa6ffe427748c3796d04d9be9ed27180529"
     },
     {
       "path": "lines/nalu/runtime/tools/character_reference_sheet.py",
@@ -849,7 +849,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/director_pass.py",
-      "sha256": "6bce5c7cf3e1fa8450b4b0e16bde34bd163a81d46b0874d2cd26f28859fa7dfd"
+      "sha256": "eb695ce9efe75b28ba4b9026e390414fbdcd0226f0a1e4969aa2a3394ed51744"
     },
     {
       "path": "lines/nalu/runtime/tools/episode_length.py",
@@ -1173,7 +1173,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "e2c7a9d1fe8b1737630f03494eb22975cf55c4bbe2ddf5c50cc13346eb1a5f84"
+      "sha256": "740b15a37a5a6e2c874d81132d1d10fd4b01af4f49c9c1226b2e490047535879"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -7217,7 +7217,7 @@
     },
     {
       "path": "tools/steady_take.py",
-      "sha256": "d0a26776361c0d31241648fa101d436eb56f3306c4ff436aa21e4e6354f6ecd5"
+      "sha256": "46a7ed1369dc405aea8049cb2effdc2d6834e9bf4cc145e0b9d27af277b415c8"
     },
     {
       "path": "tools/still_image_ocr_audit.py",
@@ -7385,7 +7385,7 @@
     },
     {
       "path": "tools/submit_giggle_character_asset_plan.py",
-      "sha256": "46df86ec3dc7b222ff0e9ef13ab1b17c9c9d476da37046dd20f7d229ed70579a"
+      "sha256": "d9e90de395450a599faffbcc653d4b952ba1fd887d0be397eb7ba8faaa1b0333"
     },
     {
       "path": "tools/submit_giggle_image_manifest.py",
@@ -10998,6 +10998,10 @@
     {
       "path": "tools/tests/test_tail_unit_entity_anchors.py",
       "sha256": "9f1f779fce6bf0543ae1d20e1d2f4dab40b86dc7f221dd5ef16f855a51a927e1"
+    },
+    {
+      "path": "tools/tests/test_take_start_state.py",
+      "sha256": "baa6e0f31d8e453cbf214d9a19866f80ddd69f275c97d1db8af2885adbdd7438"
     },
     {
       "path": "tools/tests/test_task_lane_global_wait_gate.py",

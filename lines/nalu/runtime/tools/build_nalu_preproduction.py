@@ -36,6 +36,7 @@ import performance_variety as _pv  # PERFORMANCE_VARIETY_V1: varied physical bus
 import face_hair_crop as _face_hair_crop  # WORN_CLOTHES_REFERENCE_V1: no picture of clothes taken off earlier
 import scene_location_lock as _sll  # SCENE_LOCATION_LOCK_V1: one scene, one place (JA-01 E08)
 import hero_props as _hero  # HERO_PROP_PLATE_V1: signature weapon / mask cards (Mac line L02 E03, 2026-12-09)
+from tools import steady_take as _take  # STEADY_TAKE_V1: map slots follow the writer's sides
 import location_kind as _location_kind  # OPEN_LOCATION_WORDING_V1 / EXTERIOR_LOCATION_STILL_V1: open-place test
 import argparse
 import copy
@@ -510,11 +511,13 @@ def build_subspace_tasks(contract: dict[str, Any], index: SpaceIndex,
 
         cast = blocking_cast(shot.get("prompt_spec") or {})
         facing = _OPPOSITE_FACING.get(str(camera.get("facing") or "north"), "south")
+        slots = _take.map_slots(shot.get("prompt_spec") or {}, [str(row["character_id"]) for row in cast],
+                                camera.get("facing"))
         char_rows = [{
             "character_id": str(row["character_id"]),
             "character": str(row.get("character") or ""),
             "zone_id": primary_zone,
-            "position": slot_point(index.zones[primary_zone]["polygon"], order, len(cast),
+            "position": slot_point(index.zones[primary_zone]["polygon"], slots[order], len(cast),
                                    max_step=person_spacing(index, room_id)),
             "facing": facing,
             "derived_from": "GENERATION_CONTRACT_CAST_AND_SHOT_BLOCKING_TEXT",

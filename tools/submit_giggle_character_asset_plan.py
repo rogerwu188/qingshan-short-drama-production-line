@@ -328,8 +328,12 @@ def _submit_hopsapi(row: dict, output_dir: Path, transaction_dir: Path, model: s
     POST -> bind.  Failures are classified per attempt (there is no Giggle statement to reconcile):
     not sent / explicitly refused without a task id is NOT_CHARGED_RETRYABLE; anything after the
     request may have arrived is RESPONSE_LOST_PENDING_LEDGER_RECONCILIATION and is never resent."""
+    # a turnaround sheet (a face over three full bodies side by side) is asked for as a square: at 9:16 gpt-image-2.6
+    # drew all four figures about 1.5 times too tall ("Everyday finds" E03, 2026-12-17); cards stay 9:16
+    sheet = "MULTIVIEW_REFERENCE_SHEET" in str(row.get("id") or "")
     prepared = image_client.prepare_request(prompt=prompt_text, reference_paths=references,
-                                            aspect_ratio="9:16", resolution=resolution, task_key=row["id"])
+                                            aspect_ratio="1:1" if sheet else "9:16", resolution=resolution,
+                                            task_key=row["id"])
     transaction = transaction_path(transaction_dir, row, model, resolution)
     intent = {
         "schema": "qingshan.giggle_submit_transaction.v1",

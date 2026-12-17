@@ -2163,7 +2163,34 @@ def _addressee(paren: str, cast: Cast) -> str:
     m = re.search(r"(?<![背])对([^，,、；;）)]+)", paren or "")
     if m:
         return cast.resolve(m.group(1)) or (cast.prefix(m.group(1)) or ("", ""))[0]
+    # ENGLISH_ADDRESSEE_V1 (ROAN "Everyday finds" E03, 2026-12-17): 「(to Miri, across the whole room)」 was not read, the
+    # listener was guessed, and the speaker's eyes went to whoever stood nearest
+    for part in re.split(r"[，,、；;]", paren or ""):
+        m = re.match(r"\s*to\s+(?:the\s+)?([A-Za-z][\w'’. -]*)", part, re.I)
+        if m:
+            who = cast.resolve(m.group(1).strip()) or cast.resolve(part.strip()[3:].strip()) \
+                or (cast.prefix(m.group(1).strip()) or ("", ""))[0]
+            if who:
+                return who
     return ""
+
+
+#: ENGLISH_TOUCH_V1: in an English action a person named only as a place ("from beside Jo, toward Miri") is not touched
+_EN_PLACED_BY = re.compile(r"\b(?:beside|behind|towards?|past|near|next to|in front of|away from|opposite|between)\s+"
+                           r"(?:the\s+)?[A-Z][\w'’-]*(?:\s+and\s+(?:the\s+)?[A-Z][\w'’-]*)?")
+
+
+def _touch_named(action_texts: list[str], named: list[str], cast: Cast) -> list[str]:
+    """The named people an action can land on: for an English action, those of the clause with the contact in it that are
+    not only a place.  A Chinese action keeps every name, as before."""
+    text = " ".join(action_texts)
+    if re.search(r"[\u3400-\u9fff]", text):
+        return named
+    hit: list[str] = []
+    for clause in re.split(r"[,.;]", text):
+        if _contact(clause):
+            hit += cast.mentions(_EN_PLACED_BY.sub(" ", clause))
+    return [c for c in named if c in hit]
 
 
 #: PRESENCE_V1 directing-script wording of a presence state
@@ -2956,7 +2983,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
             touch_partner = ""
             if _contact(" ".join(action_texts)):
                 # a group the line names only by count (「落在三个徒弟与魔物之间」) is where it happens, not who is hit
-                others_named = [c for c in named if c != actor and c not in group]
+                others_named = [c for c in _touch_named(action_texts, named, cast) if c != actor and c not in group]
                 touch_partner = others_named[0] if others_named else ""
             if sh.get("interaction") and len(sh["interaction"]) > 1 and actor == sh["interaction"][0]:
                 touch_partner = sh["interaction"][1]  # the action lands on the target the shot frames

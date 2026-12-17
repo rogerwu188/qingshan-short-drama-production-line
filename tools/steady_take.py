@@ -84,6 +84,20 @@ def placed(shot: Any, people: Iterable[str]) -> list[tuple[str, str]]:
     return [(cid, "left" if i == 0 else "right" if i == len(here) - 1 else "middle") for i, cid in enumerate(here)]
 
 
+def map_slots(shot: Any, people: list[str], camera_facing: Any) -> list[int]:
+    """Which of the map's evenly spaced slots each person of a frame stands in.  The writer's sides decide it, so the map
+    coordinates and the layout picture sent with a start frame say the same as its words ("Everyday finds" E03: the words
+    put Miri on the right, the map drew her first, at the left).  Cast order when there are no sides or the camera does not
+    look along the map's depth axis."""
+    order = [cid for cid, _ in placed(shot, people)]
+    facing = str(camera_facing or "north").strip().lower()
+    if sorted(order) != sorted(people) or facing not in ("north", "south"):
+        return list(range(len(people)))
+    if facing == "south":
+        order.reverse()
+    return [order.index(cid) for cid in people]
+
+
 def side_words(shot: Any, people: Iterable[str], names: dict[str, str]) -> str:
     """'the lead on the left of the frame, Len on the right' ('' when the writer gave no sides)."""
     rows = [(names.get(cid) or "", side) for cid, side in placed(shot, people)]
