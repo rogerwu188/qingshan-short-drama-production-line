@@ -373,6 +373,103 @@ class CodexWriterWorkflowTests(StoryClawWriterWorkflowTests):
         self.assertEqual(writer.verify_writer_handoff(self.project, "E01")["status"], "PASS")
 
 
+class DirectedBeforeSealTests(unittest.TestCase):
+    """2026-12-17: S1 directs a BILI_V1 contract (and writes the ad answer into the manifest) after the writer run sealed
+    both, and then refused its own edits as WRITER_LAYER_SHA_MISMATCH on every run.  The layers are directed before
+    the seal and nobody writes into them afterwards."""
+
+    setUp, begin, finalize = (StoryClawWriterWorkflowTests.setUp, StoryClawWriterWorkflowTests.begin,
+                              StoryClawWriterWorkflowTests.finalize)
+
+    def _write_outputs(self, task):
+        outputs = StoryClawWriterWorkflowTests._write_outputs(self, task)
+        path = outputs["generation_contract"]
+        contract = json.loads(path.read_text(encoding="utf-8"))
+        contract["character_entities"].append({"character_id": "CHAR-GUEST", "canonical_name": "Guest", "aliases": []})
+        shots = []
+        for number, speaker in enumerate((None, "Lead", "Guest", "Lead"), 1):
+            shot = copy.deepcopy(contract["shots"][0])
+            shot.update(shot_id=f"E01-S01-{number:02d}", target_seconds=4)
+            spec = shot["prompt_spec"]
+            spec["cast"] = [{"character": name, "character_id": f"CHAR-{name.upper()}", "face_visibility": "FRONT"}
+                            for name in ("Lead", "Guest")]
+            actors = spec["performance"]["actor_performance"]
+            actors["Guest"] = copy.deepcopy(actors["Lead"])
+            role = spec["role_semantic_disambiguation"]
+            role["entity_states"]["CHAR-GUEST"] = "standing"
+            role["entity_presence"]["CHAR-GUEST"] = "VISIBLE_AND_IDENTITY_LOCKED"
+            spec["referent_resolution_contract"]["resolved_source_referents"].append(
+                {"surface_form": "Guest", "entity_id": "CHAR-GUEST"})
+            if speaker:
+                listener = "Guest" if speaker == "Lead" else "Lead"
+                shot["dialogue"] = spec["dialogue"] = f"{speaker}：你昨晚来过这口井。"
+                role.update(dialogue_speaker=speaker, dialogue_speaker_id=f"CHAR-{speaker.upper()}",
+                            dialogue_listener=listener, dialogue_listener_id=f"CHAR-{listener.upper()}",
+                            lip_owner_id=f"CHAR-{speaker.upper()}")
+                spec["dialogue_delivery"] = {"pace": "中慢", "pause_map": "句中停半拍", "emphasis_words": ["昨晚"],
+                                             "volume_arc": "低起高落", "breath_pattern": "短吸后说完",
+                                             "delivery_transition": "陈述转逼问"}
+            shots.append(shot)
+        contract["shots"] = shots
+        path.write_text(json.dumps(contract, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return outputs
+
+    def _profile(self, value):
+        path = self.project / "qingshan.json"
+        config = json.loads(path.read_text(encoding="utf-8"))
+        if value is None:
+            config["project"].pop("craft_profile")
+        else:
+            config["project"]["craft_profile"] = value
+        path.write_text(json.dumps(config), encoding="utf-8")
+
+    def _s1(self, active):
+        """S1's own steps that rewrite a fresh contract, and the ad question before it."""
+        sys.path[:0] = [str(ROOT / "lines/nalu/runtime/tools")]
+        import nalu_pipeline as npl
+        import nalu_tail_ad_opt_in as ad
+        layers = {key: Path(row["path"]) for key, row in active["layers"].items()}
+        logs = self.project / "logs"
+        logs.mkdir(exist_ok=True)
+        paths = type("P", (), {"contract": layers["generation_contract"], "writer_manifest": layers["writer_manifest"],
+                               "logs": logs, "state": logs / "state.json"})()
+        ctx = type("C", (), {"craft_profile": "BILI_V1", "episode": "E01", "run_id": "r1", "p": paths})()
+        with patch.dict(os.environ, {"NALU_POLICY_PROFILE": npl._policy.CURRENT}):
+            sealed = npl.writer_layers_sealed(paths)
+            order = npl.s1_repair_scene_order(ctx, paths)
+            director, blockers = npl.s1_director_pass(ctx, paths)
+        policy = logs / "policy.json"
+        policy.write_text(json.dumps({"ask": False}), encoding="utf-8")
+        ad.run_opt_in("E01", prompts_dir=logs, answer_dir=logs, policy_path=policy, ledger_path=logs / "ads.json",
+                      manifest_path=None if sealed else layers["writer_manifest"], say=lambda _line: None)
+        self.assertEqual(blockers, [])
+        return order["status"], director["status"]
+
+    def test_a_new_project_is_directed_before_the_seal_and_s1_leaves_it_alone(self):
+        active = self.finalize(self.begin())
+        self.assertEqual(active["director_pass"]["status"], "DIRECTED")
+        contract = Path(active["layers"]["generation_contract"]["path"])
+        shots = json.loads(contract.read_text(encoding="utf-8"))["shots"]
+        self.assertTrue(any(isinstance(s["prompt_spec"].get("director"), dict) for s in shots))
+        own = json.loads(contract.with_name(contract.stem + ".pre_director.json").read_text(encoding="utf-8"))
+        self.assertEqual([s["dialogue"] for s in own["shots"]], [s["dialogue"] for s in shots])
+        self.assertEqual(self._s1(active), ("SEALED", "DIRECTED_BEFORE_SEAL"))
+        self.assertEqual(writer.verify_writer_handoff(self.project, "E01")["status"], "PASS")
+
+    def test_a_series_without_the_key_stays_as_it_was(self):
+        self._profile(None)
+        active = self.finalize(self.begin())
+        self.assertEqual(active["director_pass"]["status"], "NOT_APPLICABLE")
+        contract = json.loads(Path(active["layers"]["generation_contract"]["path"]).read_text(encoding="utf-8"))
+        self.assertFalse(any("director" in s["prompt_spec"] for s in contract["shots"]))
+
+    def test_a_contract_sealed_undirected_is_not_rewritten_by_s1(self):
+        self._profile("LEGACY")
+        active = self.finalize(self.begin())
+        self.assertEqual(self._s1(active), ("SEALED", "SEALED_UNDIRECTED"))
+        self.assertEqual(writer.verify_writer_handoff(self.project, "E01")["status"], "PASS")
+
+
 class OwnerRightsQuoteTests(unittest.TestCase):
     def test_intake_source_text_records_owner_quote_verbatim(self):
         with tempfile.TemporaryDirectory() as tmp:

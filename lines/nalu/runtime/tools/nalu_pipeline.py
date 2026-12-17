@@ -2583,6 +2583,19 @@ def s1_pacing_in_flight(p: Any) -> bool:
     return False
 
 
+def writer_layers_sealed(p: Any) -> bool:
+    """A StoryClaw writer run sealed these layers (ACTIVE_WRITER_HANDOFF.json binds this contract by sha): no stage may
+    rewrite them, or S1 refuses its own edit as WRITER_LAYER_SHA_MISMATCH on every later run.  What S1 changes in a
+    fresh contract, ``storyclaw_writer_workflow.finalize_writer_run`` does before it seals."""
+    try:
+        active = read_json(Path(p.contract).parent / "ACTIVE_WRITER_HANDOFF.json", {}) or {}
+        bound = (active.get("layers") or {}).get("generation_contract") or {}
+        return _policy.selected() == _policy.CURRENT and active.get("status") == "SEALED" \
+            and Path(str(bound.get("path") or "")).resolve() == Path(p.contract).resolve()
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def s1_repair_scene_order(ctx: Any, p: Any) -> dict[str, Any]:
     """Put shots the writer filed after the last scene back into their own scene (script_pacing_check
     .repair_scene_order) before S1 hashes and checks the layers -- free and deterministic, so SCENE_NOT_CONTIGUOUS no
@@ -2594,6 +2607,8 @@ def s1_repair_scene_order(ctx: Any, p: Any) -> dict[str, Any]:
             return {"status": "OFF"}
         if s1_pacing_in_flight(p):
             return {"status": "SKIPPED_PAID_STAGE_RAN"}
+        if writer_layers_sealed(p):
+            return {"status": "SEALED"}
         import script_pacing_check as _pace  # noqa: PLC0415 -- same directory
         contract = read_json(p.contract, None)
         if not isinstance(contract, dict):
@@ -2760,6 +2775,8 @@ def s1_director_pass(ctx: Any, p: Any) -> tuple[dict[str, Any] | None, list[str]
         contract = read_json(p.contract, None)
         if not isinstance(contract, dict):
             return {"status": "NO_CONTRACT"}, []
+        if writer_layers_sealed(p):
+            return {"status": "DIRECTED_BEFORE_SEAL" if _dp.is_directed(contract) else "SEALED_UNDIRECTED"}, []
         if s1_pacing_in_flight(p):
             # 焚骨宴 E02 (2026-12-05): an S1 re-run after a paid stage (engine pin move) recompiles the screenplay and
             # writes an UNDIRECTED contract; the skip below then left S5 / S6 on it -- no OTS / two-shot coverage, no
@@ -2770,9 +2787,7 @@ def s1_director_pass(ctx: Any, p: Any) -> tuple[dict[str, Any] | None, list[str]
             # Only while no shot-dependent paid stage (S5 keyframes onward) ran: S4's references do not depend on
             # the shots, a keyframe / clip already made on the undirected plan is never re-planned under it.
             backup = p.contract.with_name(p.contract.stem + ".pre_director.json")
-            directed = bool(contract.get("director_pass")) or any(
-                isinstance((s.get("prompt_spec") or {}).get("director"), dict)
-                for s in contract.get("shots") or [] if isinstance(s, dict))
+            directed = _dp.is_directed(contract)
             stages = (read_json(Path(p.state), {}) or {}).get("stages") or {} if getattr(p, "state", None) else {}
             shot_paid = any(str((stages.get(name) or {}).get("status") or "").upper() not in (
                 "", NOT_RUN, ROUTE_MISSING, "NOT_STARTED", "PENDING") and not str(
@@ -2799,7 +2814,8 @@ def s1_director_pass(ctx: Any, p: Any) -> tuple[dict[str, Any] | None, list[str]
 def s1_customer_timing(ctx: Any, p: Any) -> dict[str, Any] | None:
     """A customer's script under the directed profile: its actions get the time the ordered length leaves them
     (staging_review.fit_timing), written into the contract before S1 hashes it.  None when it does not apply.  Never raises."""
-    if ctx_craft_profile(ctx) != "BILI_V1" or not s1_script_faithful() or s1_pacing_in_flight(p):
+    if ctx_craft_profile(ctx) != "BILI_V1" or not s1_script_faithful() or s1_pacing_in_flight(p) \
+            or writer_layers_sealed(p):
         return None
     try:
         import staging_review as _staging  # noqa: PLC0415 -- same directory
@@ -20467,7 +20483,8 @@ def run_episode(ctx: Ctx) -> int:
         decision = _tail_ad_optin.run_opt_in(
             ctx.episode, prompts_dir=ADS_PROMPTS, answer_dir=ADS_PROMPTS,
             policy_path=ADS_POLICY, ledger_path=ADS_TRANSACTIONS / "opt_in_ledger.json",
-            manifest_path=ctx.p.writer_manifest, say=ctx.say,
+            # sealed layers are not ours to write into; the answer is in the state and the opt-in ledger either way
+            manifest_path=None if writer_layers_sealed(ctx.p) else ctx.p.writer_manifest, say=ctx.say,
             language=ctx_language(ctx), default_policy_path=ADS_DEFAULT_POLICY)
         ctx.state["tail_ad_opt_in"] = decision
         ctx.save_state()

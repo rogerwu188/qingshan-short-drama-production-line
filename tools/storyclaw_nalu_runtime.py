@@ -581,7 +581,7 @@ def init_runtime(
         _write(p["config"], {
             "schema": "qingshan.pipeline.config.v1",
             "workspace": str(runtime),
-            "project": {"title": "Nalu StoryClaw", "language": "zh-CN", "aspect_ratio": "9:16"},
+            "project": {"title": "Nalu StoryClaw", "language": "zh-CN", "aspect_ratio": "9:16", "craft_profile": "BILI_V1"},
             "generation": {"provider": "giggle", "video_profile": "SD2_STANDARD_720P_9X16", "paid_requests_enabled": False, "max_parallel_tasks": 1, "h3_prompt_writer": "auto"},
             "authorization": {
                 "confirmation_receipts_root": str(p["authority_receipts"].resolve()),

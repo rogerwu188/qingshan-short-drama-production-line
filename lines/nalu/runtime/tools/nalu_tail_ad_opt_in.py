@@ -107,7 +107,7 @@ def run_opt_in(
     answer_dir: Path,
     policy_path: Path,
     ledger_path: Path,
-    manifest_path: Path,
+    manifest_path: Path | None,
     say: Callable[[str], None],
     deadline_seconds: float = 60.0,
     language: str = "zh",
@@ -174,12 +174,12 @@ def _resolve_answer(episode: str, raw_answer: dict[str, Any] | None,
     return {"answer": value, "reason": "ANSWERED"}, "ANSWERED"
 
 
-def _write_manifest_ad_slot(manifest_path: Path, episode: str, decision: dict[str, Any], asked_at: str) -> None:
+def _write_manifest_ad_slot(manifest_path: Path | None, episode: str, decision: dict[str, Any], asked_at: str) -> None:
     """Written exactly once, pre-S1.  The writer manifest is fingerprint-pinned
     into every later stage's re-run check (nalu_pipeline.fp_s2 et al.), so this
     field must never change after S1 starts — the produced ad's sha/provenance
     lives in the mutable pipeline-state file instead (ctx.state["tail_ad"])."""
-    manifest = read_json(manifest_path)
+    manifest = read_json(manifest_path) if manifest_path else None
     if manifest is None or "ad_slot" in manifest:
         return
     sku = None
