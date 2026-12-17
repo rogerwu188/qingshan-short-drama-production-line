@@ -45,6 +45,7 @@ def test_every_place_that_writes_a_new_config_sets_it():
             if '"schema": "qingshan.pipeline.config.v1"' in text:
                 found.append(path.relative_to(ROOT).as_posix())
                 assert '"h3_prompt_writer": "auto"' in text, found[-1]
+                assert '"craft_profile": "BILI_V1"' in text, found[-1]  # else the series has no director (2026-12-17)
     assert len(found) >= 3, found  # the template every other path copies, and the two StoryClaw setups
 
 

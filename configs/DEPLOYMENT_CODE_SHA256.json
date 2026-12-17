@@ -441,7 +441,7 @@
     },
     {
       "path": "docs/knowledge/CRAFT_PROFILE.md",
-      "sha256": "008d5cb558614c589cc63a63a955e247bd12c127ef2f6ca9f16f8a7a3ee3686d"
+      "sha256": "2e2c265fc564a1c70a8dcfee43ad8aa24945f03ef5fd27390ff7c0a18b5174e6"
     },
     {
       "path": "docs/knowledge/ENGINEERING_KNOWLEDGE_BASE.md",
@@ -849,7 +849,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/director_pass.py",
-      "sha256": "4003e419755e405cbad32eeba3d8d5afa32a941caaba81c1d16f26ddaecb168c"
+      "sha256": "f90d9b9614138ab06c24a4edf924fdc8a750771ade4a0e03d78fd4bb520ac522"
     },
     {
       "path": "lines/nalu/runtime/tools/episode_length.py",
@@ -1009,7 +1009,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "3208bc999535001f496ea4bb3652d5d61ba61240d41401d839ef7e06e972e960"
+      "sha256": "3c139d89130cf91d6d514a8e3d32f8f1edc5ad6cf5e7df5e968694658f08bbfa"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1037,7 +1037,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_tail_ad_opt_in.py",
-      "sha256": "ccc0e2d887b1e5ee71b6d86e90f8d60142993a3cb879a473912da7c281160965"
+      "sha256": "1a39596c202ae329b5fc0a2a4fec126c7a1687f6c6fdb9a7e42adce524d31655"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_video_model.py",
@@ -7277,7 +7277,7 @@
     },
     {
       "path": "tools/storyclaw_nalu_runtime.py",
-      "sha256": "9c8e97ea1657301b110d15d7bffc87793b95bd6478c6cd53da0bc8ecce813303"
+      "sha256": "12e134aa0e1d5bde448919da2600a545e1a481ac5fd571d94b6403f3c116fd3c"
     },
     {
       "path": "tools/storyclaw_outbox_poller.py",
@@ -7285,7 +7285,7 @@
     },
     {
       "path": "tools/storyclaw_project_intake.py",
-      "sha256": "e69943de9ae2b26c481db75ec1ac44db519f8f77bf46141caa5fefb6db5a7149"
+      "sha256": "ac12786a2ef675febd17409521618a498b571bb97915290a030fe5cc43dc4089"
     },
     {
       "path": "tools/storyclaw_realtime_sync.py",
@@ -7321,7 +7321,7 @@
     },
     {
       "path": "tools/storyclaw_writer_workflow.py",
-      "sha256": "099fdeafeb38086fe43d9f0718ccef50b3cc4faba21dc10911d3909c8bffac9a"
+      "sha256": "a419b8c402f7ee7e97e33144b1742f8a372ec90b5417d28c24eaf51c82b668d5"
     },
     {
       "path": "tools/studio_asset_backup.py",
@@ -9105,7 +9105,7 @@
     },
     {
       "path": "tools/tests/test_h3_writer_default.py",
-      "sha256": "a98a335ad444182f7b9c2967b2e9e409ff895add3e586ac2752dba236341d021"
+      "sha256": "5b26bd21d55ac567313a1f897b20bf57a68049f28ebfbdc64231e8dc86196e41"
     },
     {
       "path": "tools/tests/test_hard_continuation_as_submitted_start_frame.py",
@@ -10925,7 +10925,7 @@
     },
     {
       "path": "tools/tests/test_storyclaw_writer_workflow.py",
-      "sha256": "c77fadad809de6c892dba3e3dc239bc1c1ccfdf1e110e78fafd35c2d3652ae8c"
+      "sha256": "55cca143d1fc45036f929fa922e9cd8efb854e6b19f3d18f173d4725debdc60b"
     },
     {
       "path": "tools/tests/test_strict_burned_line_check.py",

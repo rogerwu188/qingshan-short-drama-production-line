@@ -678,6 +678,47 @@ def _stamp_camera_grammar_policy(contract_path: Path) -> bool:
     return True
 
 
+def _direct_before_seal(root: Path, config: dict[str, Any], episode: str, contract_path: Path) -> dict[str, Any]:
+    """What S1 changes in a fresh contract, done before the layers are sealed: S1 leaves a sealed contract alone,
+    because rewriting one is WRITER_LAYER_SHA_MISMATCH for good.  Scene order for every project, the director pass for a
+    BILI_V1 one.  The writer's own contract is kept beside it.  An error leaves the contract as written: an episode
+    without a director is poorer, a stopped one is no episode."""
+    runtime_tools = str(ROOT / "lines" / "nalu" / "runtime" / "tools")
+    if runtime_tools not in sys.path:
+        sys.path.append(runtime_tools)
+    try:
+        import director_pass
+        import script_pacing_check
+        from tools import craft_profile
+
+        contract = json.loads(contract_path.read_text(encoding="utf-8"))
+        fixed, moved = script_pacing_check.repair_scene_order(contract)
+        out = fixed or contract
+        row: dict[str, Any] = {"status": "NOT_APPLICABLE", "moved_shots": moved if fixed else []}
+        try:
+            brief = json.loads((root / "briefs" / f"{episode}_PRODUCTION_BRIEF.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            brief = {}
+        if craft_profile.resolve(contract, brief, config) == craft_profile.BILI_V1:
+            if director_pass.is_directed(out):
+                row["status"] = "ALREADY_DIRECTED"
+            else:
+                directed, report = director_pass.direct(out, force=True)
+                if report.get("integrity_failures"):
+                    row.update(status="DIRECTOR_REFUSED", integrity_failures=report["integrity_failures"])
+                else:
+                    out = directed
+                    row.update(status="DIRECTED", applied=len(report.get("applied") or []))
+        if out != contract:
+            backup = contract_path.with_name(contract_path.stem + ".pre_director.json")
+            if not backup.exists():
+                backup.write_bytes(contract_path.read_bytes())
+            _atomic_json(contract_path, out)
+        return row
+    except Exception as exc:  # noqa: BLE001 -- see above
+        return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:200]}"}
+
+
 def _write_or_check_seal(paths: dict[str, Path]) -> dict[str, Any]:
     already_sealed = paths["seal"].is_file()
     args = argparse.Namespace(
@@ -766,8 +807,10 @@ def finalize_writer_run(
             raise WriterWorkflowBlocked(f"WRITER_INPUT_BUNDLE_FIELD_MISMATCH:{key}")
     _validate_bound_sources(root, marker, bundle)
     _validate_bound_rules(engine, bundle, receipt)
+    before_seal: dict[str, Any] = {"status": "ALREADY_SEALED"}
     if receipt.get("status") == "RUNNING":
         _stamp_camera_grammar_policy(paths["generation_contract"])
+        before_seal = _direct_before_seal(root, config, episode, paths["generation_contract"])
     contract, manifest = _validate_pre_manifest_outputs(paths, episode, version)
     receipt = _completed_receipt(paths)
     manifest = _materialize_manifest(paths, manifest, receipt)
@@ -807,7 +850,7 @@ def finalize_writer_run(
         raise WriterWorkflowBlocked(
             "FINALIZED_WRITER_HANDOFF_VERIFY_FAIL:" + ",".join(report["failures"][:12])
         )
-    return {**active, "verification": report}
+    return {**active, "director_pass": before_seal, "verification": report}
 
 
 def _binding_path(binding: Any, root: Path, code: str) -> Path:

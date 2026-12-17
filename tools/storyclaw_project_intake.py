@@ -253,6 +253,8 @@ def _create_project_tree(
             "title": title,
             "language": language,
             "aspect_ratio": aspect_ratio,
+            # the writer delivers the four layers itself, so writer_format stays CONTRACT_JSON
+            "craft_profile": "BILI_V1",
         },
         "generation": {
             "provider": "giggle",

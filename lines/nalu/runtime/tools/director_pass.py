@@ -1652,6 +1652,13 @@ def contract_aspect(contract: dict[str, Any], aspect: Any = None) -> str:
         return "9:16"
 
 
+def is_directed(contract: Any) -> bool:
+    """Does the contract carry the marks of this pass?  (It is not idempotent on its own output.)"""
+    return isinstance(contract, dict) and (bool(contract.get("director_pass")) or any(
+        isinstance((s.get("prompt_spec") or {}).get("director"), dict)
+        for s in contract.get("shots") or [] if isinstance(s, dict)))
+
+
 def direct(contract: dict[str, Any], *, force: bool = False, aspect: Any = None
            ) -> tuple[dict[str, Any], dict[str, Any]]:
     """(directed contract, report).  LEGACY (and ``force`` False) -> the input object itself, untouched.
