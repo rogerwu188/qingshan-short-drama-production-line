@@ -186,7 +186,7 @@ def line_windows(words: list[dict[str, Any]], texts: list[str]) -> list[tuple[fl
     split at the planned times would put a neighbour's first word into this line's sound."""
     heard, word_of = "", []
     for i, word in enumerate(words):
-        chars = _norm(word.get("word"))
+        chars = _norm(word.get("text") or word.get("word"))    # scene_chunk_qa's rows say "text"
         heard += chars
         word_of += [i] * len(chars)
     script, line_of = "", []
