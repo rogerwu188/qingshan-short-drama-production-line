@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2926,
+  "file_count": 2927,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -793,7 +793,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "6da3ffb986a536a548c27554537fd06cf3732cd8dd298d690488e75cf682bc28"
+      "sha256": "7af0306fd3158989919cd6ed75e0e018042a01473863073dd7b19fc9b18c33c8"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -829,7 +829,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/continuity_plan.py",
-      "sha256": "7c56ad71b0a5aa0f65b082d964934439df4e7240e59842e46d60cabd8452332c"
+      "sha256": "69147403d10dc3e90eafd795cd074dbd3e64e786a2cc65ef693be9dd6d96d055"
     },
     {
       "path": "lines/nalu/runtime/tools/contract_shapes.py",
@@ -849,7 +849,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/director_pass.py",
-      "sha256": "eb695ce9efe75b28ba4b9026e390414fbdcd0226f0a1e4969aa2a3394ed51744"
+      "sha256": "4003e419755e405cbad32eeba3d8d5afa32a941caaba81c1d16f26ddaecb168c"
     },
     {
       "path": "lines/nalu/runtime/tools/episode_length.py",
@@ -1009,7 +1009,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "8fed04950af4635cea5058a72887b1c6f79e758a73c93ef1972a4b6b222d4b49"
+      "sha256": "59f4cdd272a813069e66d06d8c8002f6879a4680a107d61c09f9fb1e36f6e253"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1021,7 +1021,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_common.py",
-      "sha256": "1ecb4bf3790c121bb440a932a907994ebc87d4708bd99af13a407c595aced889"
+      "sha256": "7240acbbb30da31ebb8525c57d003fa5cdc5cf48ff29ac43dae47f3a7816ec1e"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_defect_checklist.py",
@@ -7217,7 +7217,7 @@
     },
     {
       "path": "tools/steady_take.py",
-      "sha256": "46a7ed1369dc405aea8049cb2effdc2d6834e9bf4cc145e0b9d27af277b415c8"
+      "sha256": "ab1ce3784700f0ff2e919e1d640fb7c5cd213c59c275c6da5e4d9dd395c564a2"
     },
     {
       "path": "tools/still_image_ocr_audit.py",
@@ -10456,6 +10456,10 @@
       "sha256": "d0ead11b0e678719b085f1e58f3994e1eebde0b789eafb1d93058adde0aa7dc5"
     },
     {
+      "path": "tools/tests/test_s6_only_units.py",
+      "sha256": "8dc1e6dc199f28f44503f2bb5b4d3184b961f0f846d120731b37bf54f00a2dde"
+    },
+    {
       "path": "tools/tests/test_s6_owner_deferral.py",
       "sha256": "1cc1d9cf19ad2db1507927ad0813d22bf83b882b965c30513aeb337b9d4cbfbf"
     },
@@ -11001,7 +11005,7 @@
     },
     {
       "path": "tools/tests/test_take_start_state.py",
-      "sha256": "baa6e0f31d8e453cbf214d9a19866f80ddd69f275c97d1db8af2885adbdd7438"
+      "sha256": "e7250bbdb85c3031819af16fbda32779ade6f6b6083705c4b8c694e8a1e7b8ce"
     },
     {
       "path": "tools/tests/test_task_lane_global_wait_gate.py",

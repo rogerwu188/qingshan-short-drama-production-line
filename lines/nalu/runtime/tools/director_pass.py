@@ -1439,7 +1439,9 @@ def _apply_positions(contract: dict[str, Any], shots: list[dict[str, Any]], appl
                 held = prop.get("start") if isinstance(prop.get("start"), dict) else {}
                 if held.get("holder") != cid:
                     continue
-                zh = f"{_clean(prop.get('name'))}在{name}{_HAND_ZH.get(_clean(held.get('hand')), '手')}里"
+                # without its look "letter" was drawn as a second envelope in the added person's hand (E03 clips 6, 8)
+                look = f"（{_clean(prop.get('look_zh'))}）" if _clean(prop.get("look_zh")) else ""
+                zh = f"{_clean(prop.get('name'))}{look}在{name}{_HAND_ZH.get(_clean(held.get('hand')), '手')}里"
                 if zh not in state["start_zh"]:
                     state["start_zh"].append(zh)
                 if lines_en and isinstance(state.get("start_en"), list) and _clean(prop.get("name_en")).isascii():

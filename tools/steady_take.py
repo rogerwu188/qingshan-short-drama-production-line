@@ -84,6 +84,40 @@ def placed(shot: Any, people: Iterable[str]) -> list[tuple[str, str]]:
     return [(cid, "left" if i == 0 else "right" if i == len(here) - 1 else "middle") for i, cid in enumerate(here)]
 
 
+def props_out_of_frame(shot: Any, *, whole_shot: bool = False) -> set[str]:
+    """The shot's props nobody can see: in the hand of somebody who is not in the picture, or still inside another thing
+    ("Everyday finds" E03, 2026-12-17: the reviewer had to find Len's dishcloth in a picture of Jo and Miri, and the
+    letter in a sealed envelope; four good frames were rejected).  ``whole_shot``: out of the picture at the start AND at
+    the end -- what a clip is judged by.  From the writer's ledger; nothing is left out without one."""
+    spec = _spec(shot)
+    block = spec.get("continuity") if isinstance(spec.get("continuity"), dict) else {}
+    if not block or str(spec.get("beat_role") or "").upper() == "INSERT" or \
+            any(str(r.get("face_visibility") or "").startswith("HANDS_ONLY") for r in spec.get("cast") or [] if isinstance(r, dict)):
+        return set()  # an insert shows the thing, whoever holds it
+    cast = [r for r in spec.get("cast") or [] if isinstance(r, dict) and r.get("character_id")
+            and str(r.get("face_visibility") or "") != "OFFSCREEN_VOICE_ONLY"]
+    out: set[str] = set()
+    for row in block.get("props") or []:
+        if not isinstance(row, dict) or not row.get("name"):
+            continue
+        hidden = []
+        for phase in ("start", "end"):
+            at = row.get(phase) if isinstance(row.get(phase), dict) else {}
+            here = {str(r["character_id"]) for r in cast if phase == "end" or r.get("first_frame_visible", True) is not False}
+            inside = re.match(r"\s*(?:inside|in)\s+the\s", str(at.get("place_en") or ""), re.I) and "里" in str(at.get("place") or "")
+            hidden.append(bool((at.get("holder") and str(at["holder"]) not in here) or inside))
+        if hidden[0] and (hidden[1] or not whole_shot):
+            out.add(str(row["name"]))
+    # a thing whose owner has not come in yet (a clip's first row lists what the whole clip will show)
+    known = {str(r.get("name")) for key in ("props", "held") for r in block.get(key) or [] if isinstance(r, dict)}
+    around = {str(c) for c in block.get("present") or {}} | {str(r["character_id"]) for r in cast}
+    for row in spec.get("props") or []:
+        if isinstance(row, dict) and row.get("prop") and str(row["prop"]) not in known and row.get("owner_id") \
+                and str(row["owner_id"]) not in around:
+            out.add(str(row["prop"]))
+    return out
+
+
 def map_slots(shot: Any, people: list[str], camera_facing: Any) -> list[int]:
     """Which of the map's evenly spaced slots each person of a frame stands in.  The writer's sides decide it, so the map
     coordinates and the layout picture sent with a start frame say the same as its words ("Everyday finds" E03: the words

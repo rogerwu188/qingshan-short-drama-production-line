@@ -59,14 +59,14 @@ def test_a_person_added_to_the_picture_gets_his_place_and_what_he_holds():
         "cast": [{"character_id": "CHAR-MIRI", "face_visibility": "FRONT_FACE_VISIBLE"},
                  {"character_id": "CHAR-JO", "face_visibility": "THREE_QUARTER_BUST"}],
         "continuity": {"present": {"CHAR-JO": where}, "people": {},
-                       "props": [{"name": "letter", "name_en": "cream letter", "start": {"holder": "CHAR-JO", "hand": "left"}}],
+                       "props": [{"name": "letter", "look_zh": "bare paper sheet", "name_en": "cream letter", "start": {"holder": "CHAR-JO", "hand": "left"}}],
                        "state": {"start": {"people": {"CHAR-MIRI": {"where": "x"}}}, "start_zh": ["Miri x", "door开着"],
                                  "start_en": ["Miri is x", "the door is open"]}}}}
     contract = {"character_entities": [{"character_id": "CHAR-JO", "canonical_name": "Jo", "english_name": "Jo"}]}
     applied: list[str] = []
     dp._apply_positions(contract, [shot], applied)
     state = shot["prompt_spec"]["continuity"]["state"]
-    assert state["start_zh"] == ["Miri x", "Jo standing by the door，不看镜头", "door开着", "letter在Jo左手里"]
+    assert state["start_zh"] == ["Miri x", "Jo standing by the door，不看镜头", "door开着", "letter（bare paper sheet）在Jo左手里"]
     assert state["start_en"][1].startswith("Jo is standing by the door") and "Jo's left hand holds the cream letter" in state["start_en"]
     dp._apply_positions(contract, [shot], applied)
     assert applied == ["POSITION:S1:CHAR-JO"] and len(state["start_zh"]) == 4
@@ -78,3 +78,15 @@ def test_a_redrawn_character_loses_the_old_turnaround_sheet(tmp_path):
         (tmp_path / name).write_bytes(b"x")
     assert len(cd.park_subject_plates(tmp_path, "E03", "CHAR-MIRI")) == 2
     assert [p.name for p in tmp_path.glob("*.png")] == ["E03_CHAR-JO_tsk_abcdefgh3.png"]
+
+
+def test_a_prop_nobody_can_see_is_not_asked_for():
+    props = [{"prop": "dishcloth", "owner_id": "LEN"}, {"prop": "linen", "owner_id": "MIRI"}, {"prop": "letter", "owner_id": "JO"}]
+    ledger = [{"name": "dishcloth", "start": {"holder": "LEN"}, "end": {"holder": "LEN"}},
+              {"name": "letter", "start": {"place": "envelope里", "place_en": "inside the blue envelope"}, "end": {"holder": "JO"}}]
+    spec = {"cast": [{"character_id": "JO", "face_visibility": "FRONT_FACE_VISIBLE"}], "props": props,
+            "continuity": {"props": ledger, "present": {"JO": {}, "LEN": {}}}}
+    assert take.props_out_of_frame({"prompt_spec": spec}) == {"dishcloth", "linen", "letter"}
+    assert take.props_out_of_frame(spec, whole_shot=True) == {"dishcloth", "linen"}   # the letter comes out in the clip
+    assert take.props_out_of_frame({**spec, "beat_role": "INSERT"}) == set()
+    assert take.props_out_of_frame({k: v for k, v in spec.items() if k != "continuity"}) == set()
