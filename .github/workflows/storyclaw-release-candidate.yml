@@ -52,7 +52,6 @@ jobs:
           python-version: "3.11"
       # The suite calls ffmpeg / ffprobe; the runner image no longer carries them.
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-        timeout-minutes: 10
       - run: python -m venv .qingshan-venv
       # The release builder runs the complete portable test suite.  Several
       # tests deliberately import the optional media stack at module load, so

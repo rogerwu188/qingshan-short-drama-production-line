@@ -8,10 +8,6 @@ on:
 permissions:
   contents: read
 
-concurrency:  # a newer commit of the same branch replaces the run
-  group: portable-core-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   test:
     timeout-minutes: 20
