@@ -834,7 +834,8 @@ SCALE_AWARE_SPACE_ANCHORS_QUESTION = (
     "Is the depicted place the declared expectations.space (location + subspace), with the fixed elements "
     "shown as expectations.fixed_element_rule allows?  Close scales (CLOSE_UP / EXTREME_CLOSE_UP / "
     "MEDIUM_CLOSE_UP) require NO mapped fixed element: a frame filled by the person, with at most one or two "
-    "elements partly or softly behind, is PASS; MEDIUM needs at most two; wider scales need the mapped fixed "
+    "elements partly or softly behind, is PASS; MEDIUM needs at most two; a rule with mode AS_FRAMED needs only what "
+    "falls inside a knees-up frame; wider scales need the mapped fixed "
     "elements in their mapped relationship.  A shown element must not contradict its mapped position.")
 
 
@@ -845,6 +846,11 @@ ROOM_PROPS_QUESTION = (
     "Is every prop in expectations.required_visible_props visible, and is no undeclared story prop present?  Everything "
     "in expectations.room_props stands in this room during the shot: seen in the frame it is declared, not seen it is "
     "fine.  Plain furniture and crockery of the place is not a story prop.")
+#: FRAME_EDGE_V1 (ROAN "Everyday finds" E03, 2026-12-17): the prompt asks for people staggered in depth
+STAGGERED_SLOTS_QUESTION = (
+    "Is each cast member on the declared side of the picture, and is nobody the shot places in front hidden behind "
+    "somebody it places at the back?  People declared on one depth plane may stand at clearly different distances from "
+    "the camera and overlap: that is PASS.  FAIL is a wrong side or a speaker who cannot be seen.")
 KEYFRAME_FRAMING_QUESTION = (
     "Do shot size, angle and axis match expectations.camera / shot_size / axis?  A frame cut somewhat wider or tighter "
     "than the named size (hips or thighs instead of the waist) is PASS; FAIL is another kind of shot: a person who "
@@ -1015,6 +1021,9 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
                 **questionnaire["space_anchors_match"], "question": SCALE_AWARE_SPACE_ANCHORS_QUESTION},
                 "camera_framing_and_axis_match": {**questionnaire["camera_framing_and_axis_match"],
                                                   "question": KEYFRAME_FRAMING_QUESTION}}
+        if any(((row.get("expectations") or {}).get("fixed_element_rule") or {}).get("frame_edge_zh") for row in rows):
+            questionnaire = {**questionnaire, "screen_slots_and_depth_planes_match": {
+                **questionnaire["screen_slots_and_depth_planes_match"], "question": STAGGERED_SLOTS_QUESTION}}
         if any("room_props" in (row.get("expectations") or {}) for row in rows):
             questionnaire = {**questionnaire, "props_exactly_as_declared": {
                 **questionnaire["props_exactly_as_declared"], "question": ROOM_PROPS_QUESTION}}

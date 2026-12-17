@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2927,
+  "file_count": 2928,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -785,7 +785,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_keyframe_manifest.py",
-      "sha256": "a22875f3b3578c7127b21436b48c9de172c164b4260a6015847b9b3d2680322f"
+      "sha256": "7c94092dfa575d705598f530242d7a1e342b2c71b9d1f65a9a37caf4fb6baef3"
     },
     {
       "path": "lines/nalu/runtime/tools/build_measured_edit_constraints.py",
@@ -1021,7 +1021,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_common.py",
-      "sha256": "7240acbbb30da31ebb8525c57d003fa5cdc5cf48ff29ac43dae47f3a7816ec1e"
+      "sha256": "05b039acdecfcb89158271bba779fcfaba15fe124a082167882044391f11322c"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_qa_defect_checklist.py",
@@ -1265,7 +1265,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/vlm_review_protocol.py",
-      "sha256": "1e2d65f8c658f0b53fbb5e51ef7c4f8422544c139164e29718a4e36ea4a6b4aa"
+      "sha256": "a4ad61a4debc24ae371ff71709fc9385f5554ba166504dd159c8b5eeb4bf4482"
     },
     {
       "path": "lines/nalu/runtime/tools/vocal_texture.py",
@@ -4205,7 +4205,7 @@
     },
     {
       "path": "tools/camera_grammar_policy.py",
-      "sha256": "aa80546c367b2cedcc21c6dda55f0abcc7c8b62a2c9d9997f4fe4e350f9613f8"
+      "sha256": "b1b04bd3befb2b4536af1433c3f55f36155b9d18b0879224f2a6c146fbbf8c1e"
     },
     {
       "path": "tools/camera_language_selector.py",
@@ -8818,6 +8818,10 @@
     {
       "path": "tools/tests/test_frame_cadence_audit.py",
       "sha256": "71f71c3ea4347225e442f61da83b5835dbeeeaa5c9f99ae8b19c12356c3ecb20"
+    },
+    {
+      "path": "tools/tests/test_frame_edge.py",
+      "sha256": "a1ff73ce677486973c37c76075d3744d0dcaf393163a4247f5ede74aa1f333af"
     },
     {
       "path": "tools/tests/test_frame_exact_materialization_gate.py",
