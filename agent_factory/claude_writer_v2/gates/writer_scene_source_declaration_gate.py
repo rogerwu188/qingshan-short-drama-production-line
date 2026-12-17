@@ -20,6 +20,9 @@ BILI_V1（CHANGE_SPEC WP1 第 4 条，线主 2026-11-23；``--craft-profile BILI
   manifest ``structure[]``）里 ``source_detail_ids`` 非空的场即算"有源"；其余自创衔接场仍应申报在
   authorized_insertions，但只记 WARN、从不卡（--warn-is-fail 也不卡）。LEGACY 行为不变。
 """
+
+from __future__ import annotations
+
 import argparse, json, re, sys
 
 SCENE_RE = re.compile(r'E\d+-S\d+')

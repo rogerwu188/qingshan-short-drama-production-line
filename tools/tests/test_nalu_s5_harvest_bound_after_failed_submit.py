@@ -5,6 +5,9 @@ submit failed each time, the stage returned before the harvest, and the thirteen
 same batch were never polled -- nothing could finish until every task passed in one round.  The
 bound tasks are now polled (query only) after a failed submit; the stage stays BLOCKED.
 """
+
+from __future__ import annotations
+
 import importlib
 import json
 import os
