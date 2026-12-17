@@ -857,7 +857,8 @@ class Expectations:
                     "creature_cards": self.seq19_expectations([shot_id]).get("creature_cards") or {},
                     "required_visible_props": sorted(
                         {str(row.get("prop")) for row in shot_props if isinstance(row, dict) and row.get("prop")
-                         and not row.get(_shapes.REFERENCE_ONLY)}),
+                         and not row.get(_shapes.REFERENCE_ONLY)}
+                        - engine_module("steady_take").props_out_of_frame(spec)),
                     # ROOM_PROPS_V1 (ROAN "Everyday finds" E02, 2026-12-16): the coat on the chair and the jug on the
                     # table are in the keyframe prompt's start state; the reviewer, shown the shot's own props only,
                     # failed eleven of twelve frames for them and the redo would have taken them out
@@ -1141,8 +1142,9 @@ class Expectations:
                                       or name_to_id.get(str(row["character"]), ""))
                         if char_id:
                             visible_ids.add(char_id)
+                unseen = engine_module("steady_take").props_out_of_frame(spec, whole_shot=True)
                 for row in spec.get("props") or []:
-                    if row.get("prop"):
+                    if row.get("prop") and str(row["prop"]) not in unseen:
                         props.add(str(row["prop"]))
                 for value in ((spec.get("space") or {}).values()):
                     if value and str(value) not in anchors:
@@ -1329,8 +1331,9 @@ class Expectations:
                 for row in spec.get("cast") or []:
                     if row.get("character"):
                         cast.add(str(row["character"]))
+                unseen = engine_module("steady_take").props_out_of_frame(spec, whole_shot=True)
                 for row in spec.get("props") or []:
-                    if row.get("prop"):
+                    if row.get("prop") and str(row["prop"]) not in unseen:
                         props.add(str(row["prop"]))
                 if str(spec.get("dialogue") or "").strip():
                     dialogue.append({"shot_id": shot_id, "spoken_text": str(spec["dialogue"]).strip()})

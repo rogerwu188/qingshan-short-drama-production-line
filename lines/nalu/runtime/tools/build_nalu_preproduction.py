@@ -2302,7 +2302,7 @@ def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str
                 reference_path, reference_value, exists = tail, str(tail), True
         required_characters = sorted({row["character"] for row in spec.get("cast") or []
                                       if row.get("face_visibility") != "OFFSCREEN_VOICE_ONLY"})
-        required_props = sorted({row["prop"] for row in spec.get("props") or []})
+        required_props = sorted({row["prop"] for row in spec.get("props") or []} - _take.props_out_of_frame(spec))
         required_anchors = [spec["space"]["location"], spec["space"]["subspace"]]
         pending: list[str] = []
         if not exists:

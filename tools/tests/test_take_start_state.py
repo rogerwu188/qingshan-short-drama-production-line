@@ -78,3 +78,15 @@ def test_a_redrawn_character_loses_the_old_turnaround_sheet(tmp_path):
         (tmp_path / name).write_bytes(b"x")
     assert len(cd.park_subject_plates(tmp_path, "E03", "CHAR-MIRI")) == 2
     assert [p.name for p in tmp_path.glob("*.png")] == ["E03_CHAR-JO_tsk_abcdefgh3.png"]
+
+
+def test_a_prop_nobody_can_see_is_not_asked_for():
+    props = [{"prop": "dishcloth", "owner_id": "LEN"}, {"prop": "linen", "owner_id": "MIRI"}, {"prop": "letter", "owner_id": "JO"}]
+    ledger = [{"name": "dishcloth", "start": {"holder": "LEN"}, "end": {"holder": "LEN"}},
+              {"name": "letter", "start": {"place": "envelope里", "place_en": "inside the blue envelope"}, "end": {"holder": "JO"}}]
+    spec = {"cast": [{"character_id": "JO", "face_visibility": "FRONT_FACE_VISIBLE"}], "props": props,
+            "continuity": {"props": ledger, "present": {"JO": {}, "LEN": {}}}}
+    assert take.props_out_of_frame({"prompt_spec": spec}) == {"dishcloth", "linen", "letter"}
+    assert take.props_out_of_frame(spec, whole_shot=True) == {"dishcloth", "linen"}   # the letter comes out in the clip
+    assert take.props_out_of_frame({**spec, "beat_role": "INSERT"}) == set()
+    assert take.props_out_of_frame({k: v for k, v in spec.items() if k != "continuity"}) == set()
