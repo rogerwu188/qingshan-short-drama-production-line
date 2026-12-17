@@ -14795,6 +14795,9 @@ def s7_episode_endcard(ctx: Ctx, res: StageResult) -> Path | None:
         sized = {"size": size} if size != _aspect.frame_size(ctx_aspect(ctx)) else {}
         if _endcard.brief_line(brief):  # the customer's own card line instead of 未完待续
             sized["tagline"], sized["action"] = _endcard.brief_line(brief), True
+        seconds = _endcard.brief_seconds(brief)
+        if seconds != _endcard.CARD_SECONDS:
+            sized["seconds"] = seconds
         if landscape:  # 1280x720 card for a 16:9 series (2026-12-02)
             _endcard.make(series, episode_line, language, font, out.with_suffix(".png"), out,
                           ffmpeg=_media.require_ffmpeg(), aspect="16:9", report=glyphs, **sized)
@@ -14809,7 +14812,7 @@ def s7_episode_endcard(ctx: Ctx, res: StageResult) -> Path | None:
     if not out.is_file():
         res.details["episode_endcard"] = {"status": "FAILED", "reason": "NO_OUTPUT"}
         return None
-    res.details["episode_endcard"] = {"status": "APPLIED", "asset": str(out), "title": series,
+    res.details["episode_endcard"] = {"status": "APPLIED", "asset": str(out), "title": series, "seconds": seconds,
                                       "subtitle": episode_line, "language": language,
                                       "glyph_lines": glyphs.get("lines"), "glyph_warnings": glyphs.get("warnings")}
     return out
@@ -18998,7 +19001,8 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
             res.blockers = [f"ENDCARD_CONCAT_FAILED:{cc.stderr[-300:]}"]
             return res
         subbed = with_endcard
-        outro_seconds = 3.0
+        card = res.details.get("episode_endcard") or {}  # its own length (end_card_seconds); the brand card is 3 s
+        outro_seconds = float(card.get("seconds") or 3.0) if card.get("asset") == str(endcard) else 3.0
         res.details["endcard"] = {"asset": str(endcard), "picture": str(with_endcard), "seconds": outro_seconds}
     # 5d. selective narrative BGM.  Only when the writer's audio_contract.bgm declares SELECTIVE
     # (audio_profile_binding -> NATIVE_MULTIMODAL_SELECTIVE_BGM).  Every provider POST already

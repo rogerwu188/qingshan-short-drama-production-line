@@ -283,6 +283,23 @@ class EndCardTests(unittest.TestCase):
                 drawn[line] = [r["text"] for r in res.details["episode_endcard"]["glyph_lines"]][-1]
         self.assertEqual(drawn, {None: "TO BE CONTINUED", " Watch  live ": "Watch live"})
 
+    @unittest.skipUnless(FFMPEG, "ffmpeg required")
+    def test_the_brief_names_how_long_the_card_stands(self):
+        import make_endcard as m
+        import nalu_pipeline
+        self.assertEqual([m.brief_seconds({"end_card_seconds": v}) for v in (None, 5, "5", 1, 60, "x")],
+                         [3.0, 5.0, 5.0, 3.0, 8.0, 3.0])
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ctx = self._ctx(root, STAMPED)
+            path = root / "briefs" / "E99_PRODUCTION_BRIEF.json"
+            path.write_text(json.dumps({**json.loads(path.read_text()), "end_card_seconds": 5}))
+            res = nalu_pipeline.StageResult(nalu_pipeline.BLOCKED)
+            with mock.patch.object(nalu_pipeline._np, "RUNTIME_ROOT", root):
+                out = nalu_pipeline.s7_episode_endcard(ctx, res)
+            self.assertEqual(res.details["episode_endcard"]["seconds"], 5.0)
+            self.assertAlmostEqual(nalu_pipeline._probe_seconds(out), 5.0, delta=0.1)
+
     def test_a_customers_line_is_drawn_as_a_call(self):
         import make_endcard as m
         from PIL import Image

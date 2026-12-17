@@ -211,8 +211,21 @@ def brief_line(brief):
     return " ".join(str((brief or {}).get("end_card_line") or "").split()) or None
 
 
+#: how long the card stands; a brief may ask for longer (``end_card_seconds``), never for less than a reader needs
+CARD_SECONDS, CARD_SECONDS_MAX = 3.0, 8.0
+
+
+def brief_seconds(brief):
+    """Seconds the card stands: the brief's ``end_card_seconds`` (a customer's script names its card's length, ROAN
+    "Everyday finds": 5 s), between 3 and 8; anything else is 3."""
+    try:
+        return min(CARD_SECONDS_MAX, max(CARD_SECONDS, float((brief or {}).get("end_card_seconds") or CARD_SECONDS)))
+    except (TypeError, ValueError):
+        return CARD_SECONDS
+
+
 def make(title, subtitle, language, font, png, out, ffmpeg="ffmpeg", aspect="9:16", report=None, size=None,
-         tagline=None, action=False):
+         tagline=None, action=False, seconds=CARD_SECONDS):
     """Render the card PNG and its 3 s mp4 (silent stereo track); returns out.  ``aspect`` 16:9 -> 1280x720.
     ``tagline`` replaces the language's 未完待续 line (:func:`brief_line`); ``action`` draws it as a call (ACTION_LINE).
     ``size`` (w, h) draws it at another raster (:func:`render_png`).
@@ -230,7 +243,7 @@ def make(title, subtitle, language, font, png, out, ffmpeg="ffmpeg", aspect="9:1
     Path(png).with_suffix(".json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
                                               encoding="utf-8")
     subprocess.run([ffmpeg, "-v", "error", "-y", "-loop", "1", "-i", str(png), "-f", "lavfi", "-i",
-                    "anullsrc=r=48000:cl=stereo", "-t", "3", "-r", "24", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "anullsrc=r=48000:cl=stereo", "-t", f"{float(seconds):g}", "-r", "24", "-c:v", "libx264", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-shortest", str(out)], check=True)
     return out
 
