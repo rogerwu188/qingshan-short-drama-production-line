@@ -51,3 +51,18 @@ def test_a_later_shot_says_where_a_person_stands_who_is_not_in_the_opening():
     assert six._positions(len_, [jo], names, {"lead"}) == ["Len is standing at the corner of the table"]
     assert six._positions(len_, [jo, len_], names, {"lead"}) == []          # said already
     assert six._positions(spec("CHAR-LEN", ""), [jo], names, set()) == []
+
+
+def test_a_reference_pitch_that_does_not_confirm_the_sex_judges_nobody():
+    import sys
+    from pathlib import Path
+    sys.path.append(str(Path(__file__).resolve().parents[2] / "lines/nalu/runtime/tools"))
+    import scene_chunk_qa as qa
+    from tools import h3_scene_chunk as hc
+    cast = {"characters": {"CHAR-LEAD": {"gender": "female", "reference_f0_hz": 289.65},
+                           "CHAR-LEN": {"gender": "male", "reference_f0_hz": 203.11},
+                           "CHAR-MAX": {"gender": "male", "reference_f0_hz": 110.0}}}
+    anchors = qa.voice_anchors(cast)
+    assert set(anchors) == {"CHAR-LEAD", "CHAR-MAX"}
+    assert hc.voice_owner_verdict(215.7, "CHAR-LEAD", {"CHAR-LEAD": anchors["CHAR-LEAD"]})[1] == "OK"
+    assert hc.voice_owner_verdict(120.0, "CHAR-LEAD", anchors)[1] == "WRONG"   # a real man's voice is still found

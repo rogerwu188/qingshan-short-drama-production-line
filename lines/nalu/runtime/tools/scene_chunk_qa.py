@@ -93,14 +93,17 @@ def tail_check(image: Path, state_en: list[str], *, environ: dict[str, str] | No
 def anchor_contradicts_gender(row: dict[str, Any]) -> bool:
     """The cast row's reference F0 says the other gender than the row's own gender (焚骨宴 E09 CHAR-CHENQI: male,
     reference F0 253.6 Hz).  Such an anchor cannot judge whose voice a line is: H3 voices the man as a man and the
-    line lands "nearest" another male speaker -- a paid re-roll reproduces it every time (VU-007, 18 cr)."""
+    line lands "nearest" another male speaker -- a paid re-roll reproduces it every time (VU-007, 18 cr).
+    A reference in the range men and women share says nothing either (Everyday finds E02, 2026-12-17: Len, male,
+    reference 203 Hz, speaks at 102-167 Hz in every clip; his sister's lines at 216 Hz were "in Len's voice" in two
+    clips, 33 cr of retakes for lines that were right)."""
     try:
         import voice_gender as _vg  # noqa: PLC0415 -- same directory
         declared = _vg.norm_gender(row.get("gender") or row.get("voice_gender"))
         heard = _vg.f0_gender(row.get("reference_f0_hz"))
     except Exception:  # noqa: BLE001
         return False
-    return bool(declared and heard and declared != heard)
+    return bool(declared and declared != heard) if row.get("reference_f0_hz") else False
 
 
 def voice_anchors(voice_cast: dict[str, Any]) -> dict[str, float]:
