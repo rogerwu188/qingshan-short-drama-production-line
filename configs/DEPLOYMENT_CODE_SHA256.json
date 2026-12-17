@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2930,
+  "file_count": 2931,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -773,7 +773,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_burnin_subtitles.py",
-      "sha256": "dc3e3a4a1d44c1012cb60ae092d27870b30da42be8f6bed286fa81f214c6b377"
+      "sha256": "4f06cdb100afb2d8bd11ea9fc5fac37a09b8cf768e2b7603868a8453f0304e89"
     },
     {
       "path": "lines/nalu/runtime/tools/build_episode_asset_requirements.py",
@@ -1009,7 +1009,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "59f4cdd272a813069e66d06d8c8002f6879a4680a107d61c09f9fb1e36f6e253"
+      "sha256": "e2eb89e0753cfcab283bf0cf2e184efa77a218f113cb7c8159b1f0fc595222bd"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -8052,6 +8052,10 @@
       "sha256": "8bc9c93404db5d3d317054ae96ab6976a4ff684d40a27186666f349237642cdb"
     },
     {
+      "path": "tools/tests/test_caption_word_times.py",
+      "sha256": "baa5cc212516f5ff5d68036c8c4e2b7d9fa88141ba6a701dccfee8787c1ebf01"
+    },
+    {
       "path": "tools/tests/test_cartoon_prompt_semantics.py",
       "sha256": "412f517344d98f32b21a18af97e64b44141d754f7660bff3a18dc1284e22f576"
     },
@@ -10505,7 +10509,7 @@
     },
     {
       "path": "tools/tests/test_s7_asr_parallel.py",
-      "sha256": "1d598e51d8c389ff0bdfc51ebe5a0d870e42b52f172e81f7e7eca4796734ce66"
+      "sha256": "913aa00d3a0d288ced75545d521a294756291124d0402850f7bd7b05ce4e6964"
     },
     {
       "path": "tools/tests/test_s7_audio_smoothing.py",

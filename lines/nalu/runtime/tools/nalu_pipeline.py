@@ -17655,12 +17655,13 @@ def transcribe_units(ctx: Ctx, media_dir: Path, episode: str, *,
 
 
 def recut_unit_asr(asr: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
-    """Caption rows of re-cut units: each segment from its first spoken word to its last, without the word list."""
+    """Caption rows of re-cut units: each segment from its first spoken word to its last.  The word list stays: the
+    caption step times two lines heard as one segment by it (CAPTION_WORD_TIMES_V1)."""
     out = {}
     for uid, segs in (asr or {}).items():
         out[uid] = []
         for seg in segs or []:
-            row, words = {k: v for k, v in seg.items() if k != "words"}, seg.get("words") or []
+            row, words = dict(seg), seg.get("words") or []
             if words and words[-1].get("end") is not None:
                 row["end"] = max(float(row.get("start") or 0.0), min(float(row["end"]), float(words[-1]["end"])))
             out[uid].append(row)

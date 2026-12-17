@@ -143,9 +143,11 @@ class RecutCaptionEndTests(unittest.TestCase):
         asr = {"E99-VU-007": [{"start": 0.82, "end": 2.82, "text": "From who?", "words": [
             {"start": 0.82, "end": 1.32, "word": " From"}, {"start": 1.32, "end": 1.56, "word": " who?"}]}],
             "E99-VU-008": [{"start": 0.0, "end": 2.0, "text": "x"}], "E99-VU-009": []}
-        self.assertEqual(nalu_pipeline.recut_unit_asr(asr), {
+        out = nalu_pipeline.recut_unit_asr(asr)
+        self.assertEqual({u: [{k: v for k, v in r.items() if k != "words"} for r in rows] for u, rows in out.items()}, {
             "E99-VU-007": [{"start": 0.82, "end": 1.56, "text": "From who?"}],
             "E99-VU-008": [{"start": 0.0, "end": 2.0, "text": "x"}], "E99-VU-009": []})
+        self.assertEqual(len(out["E99-VU-007"][0]["words"]), 2)  # kept for the caption step
 
 
 if __name__ == "__main__":
