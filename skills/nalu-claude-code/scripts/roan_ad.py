@@ -872,6 +872,7 @@ VOICE_BGM_DUCK = 0.14        # about -17 dB under the voice
 VOICE_ATTEMPTS = 2           # one retry at most
 POLL_SECONDS = 15
 POLL_LIMIT_SECONDS = 25 * 60
+POLL_ERRORS = 10             # failed status reads in a row before the poll gives up
 MIN_RECALL = 0.5
 LEDGER = "ROAN_JOB_LEDGER.jsonl"
 _PUNCT = "，。！？、；：,.!?;:…—~～\"'“”‘’《》（）()"
@@ -980,8 +981,9 @@ def ledger(runtime: Path, row: dict[str, Any]) -> None:
 
 
 def h3_submit(hv: Any, *, prompt: str, image: bytes, audio: Path | None, seconds: int, resolution: str,
-              aspect: str, tag: str) -> str:
-    """Upload the refs, ONE create POST; returns the task id (raises on failure)."""
+              aspect: str, tag: str, seed: int | None = None, sent: dict[str, Any] | None = None) -> str:
+    """Upload the refs, ONE create POST; returns the task id (raises on failure).  ``sent`` receives the request
+    input that really went out (create_task drops a seed the provider refuses)."""
     up_i = hv.upload_bytes(image, file_name=f"{tag}_host.png", upload_path="roan_ad", mime="image/png")
     audio_urls = []
     if audio is not None:
@@ -991,28 +993,75 @@ def h3_submit(hv: Any, *, prompt: str, image: bytes, audio: Path | None, seconds
                                           upload_path="roan_ad", mime=mime)["url"])
     req = hv.build_omni_request(prompt=prompt, image_urls=[up_i["url"]], audio_urls=audio_urls, duration=seconds,
                                 resolution=resolution, aspect_ratio=aspect)
+    if seed is not None:
+        req["input"]["seed"] = seed
     old = os.environ.get("QINGSHAN_DURABLE_SUBMITTER_CONTEXT")
     os.environ["QINGSHAN_DURABLE_SUBMITTER_CONTEXT"] = "1"  # this file is the ad's durable record (txn below)
     try:
         return str(hv.create_task(req)["task_id"])
     finally:
+        if sent is not None:
+            sent.update(input=req["input"])
         if old is None:
             os.environ.pop("QINGSHAN_DURABLE_SUBMITTER_CONTEXT", None)
         else:
             os.environ["QINGSHAN_DURABLE_SUBMITTER_CONTEXT"] = old
 
 
+def take_seed(engine: Path, runtime: Path, attempts: list[dict[str, Any]]) -> tuple[Any, dict[str, Any] | None]:
+    """(tools/h3_seed module, this attempt's record) -- H3_SEED_V1; (None, None) when off or unavailable.  An attempt
+    that rendered nothing is sent again with its seed, after a provider failure without it (the last try must not
+    hang on the seed); a rejected take gets a new one."""
+    try:
+        for d in (Path(__file__).resolve().parents[3] / "tools", Path(engine) / "tools"):
+            if str(d) not in sys.path:
+                sys.path.append(str(d))
+        import h3_seed  # noqa: PLC0415
+        try:
+            config = json.loads((Path(runtime) / "qingshan.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            config = {}
+        if h3_seed.mode((config or {}).get("generation")) == h3_seed.OFF:
+            return None, None
+        last = attempts[-1] if attempts else {}
+        if last.get("status") in ("FAILED", "SUBMIT_FAILED") and h3_seed.held(last.get("h3_seed")) is not None:
+            return h3_seed, h3_seed.again(last["h3_seed"], failures=2 if last["status"] == "FAILED" else 0)
+        return h3_seed, h3_seed.fresh({h3_seed.held(a.get("h3_seed")) for a in attempts})
+    except Exception:  # noqa: BLE001 -- the seed never costs an ad
+        return None, None
+
+
 def h3_poll(hv: Any, task_id: str, *, limit: float = POLL_LIMIT_SECONDS, sleep: Callable = None) -> dict[str, Any]:
     import time  # noqa: PLC0415
     sleep = sleep or time.sleep
     t0 = time.time()
+    errors = 0
     while True:
-        st = hv.query_task(task_id)
+        try:
+            st = hv.query_task(task_id)
+            errors = 0
+        except Exception:  # noqa: BLE001 -- the clip is paid for: a short network fault is waited out
+            errors += 1
+            if errors >= POLL_ERRORS:
+                raise
+            st = {}
         if st.get("remote_status") in ("completed", "failed", "cancelled"):
             return st
         if time.time() - t0 > limit:
             return {**st, "remote_status": "timeout"}
         sleep(POLL_SECONDS)
+
+
+def _download(hv: Any, url: str, clip: Path, sleep: Callable | None) -> None:
+    import time  # noqa: PLC0415
+    for left in (2, 1, 0):
+        try:
+            hv.download_video(url, clip)
+            return
+        except Exception:  # noqa: BLE001
+            if not left:
+                raise
+            (sleep or time.sleep)(POLL_SECONDS)
 
 
 def measure_speech(clip: Path, line: str, language: str) -> dict[str, Any]:
@@ -1122,15 +1171,23 @@ def voice_ads(cp: Any, job: dict[str, Any], ep: str, seg: dict[str, Any], work: 
     def submit(kind: str) -> None:
         st = states[kind]
         n = len(st["attempts"]) + 1
-        att = {"n": n, "status": "INTENT", "at": roan_job.now_iso()}
+        seeds, seed = take_seed(engine, runtime, st["attempts"])
+        att = {"n": n, "status": "INTENT", "at": roan_job.now_iso(), **({"h3_seed": seed} if seed else {})}
         st["attempts"].append(att)
         save(kind)
+        went: dict[str, Any] = {}
         try:
             att["task_id"] = h3_submit(hv, prompt=st["prompt"], image=image, audio=audio, seconds=st["seconds"],
-                                       resolution=resolution, aspect=aspect, tag=f"{job.get('job_id')}_{ep}_{kind}")
+                                       resolution=resolution, aspect=aspect, tag=f"{job.get('job_id')}_{ep}_{kind}",
+                                       seed=(seed or {}).get("seed"), sent=went)
             att["status"] = "SUBMITTED"
         except (Exception, SystemExit) as exc:  # noqa: BLE001
-            att.update(status="SUBMIT_FAILED", error=f"{type(exc).__name__}:{str(exc)[:160]}")
+            # a lost answer may have bought the clip: never POSTed again (the ad falls back instead)
+            lost = type(exc).__name__ == "HopsapiResponseLost"
+            att.update(status="RESPONSE_LOST" if lost else "SUBMIT_FAILED",
+                       error=f"{type(exc).__name__}:{str(exc)[:160]}")
+        if seed and went.get("input") is not None:
+            att["h3_seed"] = seeds.sent(seed, went)
         save(kind)
 
     for kind in kinds:
@@ -1143,6 +1200,8 @@ def voice_ads(cp: Any, job: dict[str, Any], ep: str, seg: dict[str, Any], work: 
                   "prompt": voice_prompt(line, language, seconds, gender, audio is not None), "attempts": []}
         states[kind] = st
         last = st["attempts"][-1] if st["attempts"] else None
+        if last and last["status"] == "UNRESOLVED":
+            last["status"] = "SUBMITTED"  # bought, outcome unknown last time: ask for it again, never POST
         if last is None or (last["status"] in ("FAILED", "SUBMIT_FAILED", "REJECTED")
                             and len(st["attempts"]) < VOICE_ATTEMPTS):
             submit(kind)
@@ -1158,18 +1217,28 @@ def voice_ads(cp: Any, job: dict[str, Any], ep: str, seg: dict[str, Any], work: 
             try:
                 res = h3_poll(hv, att["task_id"], sleep=sleep)
             except Exception as exc:  # noqa: BLE001
-                res = {"remote_status": "failed", "error": f"QUERY:{str(exc)[:120]}"}
+                res = {"remote_status": "unknown", "error": f"QUERY:{str(exc)[:120]}"}
             att["cost"] = res.get("cost")
             if res.get("remote_status") == "completed" and res.get("urls"):
                 clip = work / f"{ep}_ad_{kind}_h3_{att['n']}.mp4"
                 try:
-                    hv.download_video(res["urls"][0], clip)
+                    _download(hv, res["urls"][0], clip, sleep)
+                except Exception as exc:  # noqa: BLE001 -- paid for and still there: fetch it next time
+                    att.update(status="UNRESOLVED", error=f"AD_VOICE_DOWNLOAD_FAILED:{str(exc)[:80]}")
+                    save(kind)
+                    continue
+                try:
                     chk = check_take(clip, st["line"], language, st["seconds"])
                 except Exception as exc:  # noqa: BLE001
-                    chk = {"ok": False, "retry": True, "reason": f"AD_VOICE_DOWNLOAD_FAILED:{str(exc)[:80]}"}
+                    chk = {"ok": False, "retry": True, "reason": f"AD_VOICE_CHECK_FAILED:{str(exc)[:80]}"}
                 att.update(clip=str(clip), check={k: v for k, v in chk.items() if k != "speech"},
                            speech=chk.get("speech"), status="ACCEPTED" if chk["ok"] else
                            ("REJECTED" if chk.get("retry") else "TOO_LONG"))
+            elif res.get("remote_status") not in ("failed", "cancelled"):
+                # no answer, still rendering at the limit, or done without a link: the clip may be paid for, so no second one is bought
+                att.update(status="UNRESOLVED", error=str(res.get("error") or res.get("remote_status"))[:200])
+                save(kind)
+                continue
             else:
                 att.update(status="FAILED", error=str(res.get("error") or res.get("remote_status"))[:200],
                            provider_code=res.get("provider_code"))

@@ -569,6 +569,20 @@ def arm_config(lab: Path, arm_dir: Path) -> dict[str, Any]:
     return cfg
 
 
+def lab_seed(payload: dict[str, Any], rec: dict[str, Any]) -> Any:
+    """H3_SEED_V1: a lab clip carries a recorded seed too (``h3_seed`` in the ledger); returns a function that
+    notes what was really sent.  An older ``--engine`` without tools/h3_seed.py sends what it always sent."""
+    try:
+        from tools import h3_seed  # noqa: PLC0415
+    except ImportError:
+        return lambda: None
+    if h3_seed.mode() == h3_seed.OFF:
+        return lambda: None
+    rec["h3_seed"] = h3_seed.fresh()
+    payload["input"]["seed"] = rec["h3_seed"]["seed"]
+    return lambda: rec.update(h3_seed=h3_seed.sent(rec["h3_seed"], payload))
+
+
 def input_warnings(row: dict[str, Any], cfg: dict[str, Any]) -> list[str]:
     """Lab inputs that make H3 burn the line as a subtitle where a device would not (BURN_BISECT2, 2026-11-26:
     E28 S01-05 / S01-03 / S01-06 burned in every render with first frame + faces cropped from E27's released,
@@ -642,10 +656,12 @@ def run(args: argparse.Namespace) -> int:
                     audio_urls=[upload(a, "audios") for a in chunk_inputs["audios"] if a], duration=clip_secs,
                     resolution=cfg.get("resolution") or "480p", aspect_ratio=cfg.get("aspect_ratio") or "9:16",
                     generate_audio=True)
+                note_seed = lab_seed(payload, rec)
                 rec.update(state="INTENT", prompt_sha=hashlib.sha256(row["text"].encode()).hexdigest()[:12],
                            est=cost)
                 save()
                 rec["task"] = hv.create_task(payload)["task_id"]
+                note_seed()
                 rec["state"] = "SUBMITTED"
                 spent += cost
                 save()
@@ -674,9 +690,11 @@ def run(args: argparse.Namespace) -> int:
                                                 duration=duration, resolution=cfg.get("resolution") or "480p",
                                                 aspect_ratio=cfg.get("aspect_ratio") or "9:16",
                                                 generate_audio=bool(cfg.get("generate_audio", True)))
+                note_seed = lab_seed(payload, rec)
                 rec.update(state="INTENT", prompt_sha=hashlib.sha256(row["text"].encode()).hexdigest()[:12])
                 save()
                 rec["task"] = hv.create_task(payload)["task_id"]
+                note_seed()
                 rec["state"] = "SUBMITTED"
                 spent += per_clip
                 save()
