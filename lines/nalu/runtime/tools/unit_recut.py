@@ -30,6 +30,9 @@ Rules
     ``frames_borrowed_from`` so a later audit can.
   * Only the units listed in the plan are touched; everything else keeps its AgentCut row.
 
+``"keep_cuts": true`` on a plan unit says its cuts are meant as they are (a cutaway to the listener inside a line): the
+S7 edit invariants leave that unit alone.
+
 Subtitles: a plan unit may carry ``"subtitles": {"drop": [shot_id, ...], "override": {shot_id: text}}`` for
 contract lines whose audio the re-cut removed (H3 babble) or truncated; the row copies it and
 ``build_burnin_subtitles.py --unit-recut <report>`` applies it (a dropped line is never burned in).
@@ -59,6 +62,7 @@ REPORT_SCHEMA = "nalu.unit_recut_report.v1"
 FFMPEG = os.environ.get("NALU_FFMPEG", "ffmpeg")
 FPS = 24
 TOLERANCE_S = 0.002
+ALT_TAKES_DIR = "_alt_takes"  # the harvest's own directory for a further take of a unit
 
 
 def now() -> str:
@@ -126,9 +130,14 @@ def internal_cuts(segs: list[dict[str, Any]]) -> list[float]:
 
 
 def clip_path(unit: str, source_dir: Path, overlay_dir: Path | None = None) -> Path:
-    """The clip a unit's frames come from: the overlay (derived, e.g. stabilised) when present, else the source."""
+    """The clip a unit's frames come from: the overlay (derived, e.g. stabilised) when present, else the source.
+    A name that is not a unit of the cut may be another paid take of one, kept in ``<source-dir>/_alt_takes`` (Everyday
+    finds E02 VU-009, 2026-12-17: the letter opens in the middle of both takes; the beat is whole when the start of one
+    take, the listener from the other and the end of the first are joined)."""
     if overlay_dir is not None and (overlay_dir / f"{unit}.mp4").is_file():
         return overlay_dir / f"{unit}.mp4"
+    if not (source_dir / f"{unit}.mp4").is_file() and (source_dir / ALT_TAKES_DIR / f"{unit}.mp4").is_file():
+        return source_dir / ALT_TAKES_DIR / f"{unit}.mp4"
     return source_dir / f"{unit}.mp4"
 
 

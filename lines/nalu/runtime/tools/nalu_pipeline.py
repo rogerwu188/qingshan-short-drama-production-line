@@ -15862,6 +15862,7 @@ def s7_recut_plan_invariants(ctx: Ctx, res: StageResult, plan: Path) -> tuple[Pa
     summary: dict[str, Any] = {"status": "UNCHANGED"}
     try:
         import s7_edit_invariants as _inv
+        import unit_recut as _ur
         payload = read_json(plan, {}) or {}
         units = payload.get("units") or {}
         if not isinstance(units, dict) or not units:
@@ -15879,7 +15880,7 @@ def s7_recut_plan_invariants(ctx: Ctx, res: StageResult, plan: Path) -> tuple[Pa
         overlay = p.video_media / "_stabilized"
         clip_seconds = {}
         for uid in used:
-            clip = overlay / f"{uid}.mp4" if (overlay / f"{uid}.mp4").is_file() else p.video_media / f"{uid}.mp4"
+            clip = _ur.clip_path(uid, p.video_media, overlay if overlay.is_dir() else None)
             if clip.is_file():
                 clip_seconds[uid] = _probe_seconds(clip)
         clip_seconds = {k: v for k, v in clip_seconds.items() if v}
@@ -15887,8 +15888,8 @@ def s7_recut_plan_invariants(ctx: Ctx, res: StageResult, plan: Path) -> tuple[Pa
         speaking = s7_speaking_units(ctx)
         out_units, rows = {}, []
         for uid, row in units.items():
-            if not isinstance(row, dict) or not row.get("segments"):
-                out_units[uid] = row
+            if not isinstance(row, dict) or not row.get("segments") or row.get("keep_cuts") is True:
+                out_units[uid] = row  # keep_cuts: the editor means these cuts (unit_recut.py)
                 continue
             got = _inv.sanitize_recut(str(uid), list(row["segments"]), words_by_unit=words,
                                       clip_seconds=clip_seconds, speaking_units=speaking)

@@ -319,6 +319,12 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(json.loads(plan.read_text()), authored)               # the authored plan is untouched
             segs = json.loads(out.read_text())["units"]["E21-VU-001"]["segments"]
             self.assertEqual(len(inv.visible_shots(segs)), 1)
+            # keep_cuts: the editor means the cutaway inside the line
+            authored["units"]["E21-VU-001"]["keep_cuts"] = True
+            plan.write_text(json.dumps(authored))
+            with mock.patch.object(self.P, "_probe_seconds", return_value=8.0):
+                out, summary = self.P.s7_recut_plan_invariants(ctx, res, plan)
+            self.assertEqual((out, summary["status"]), (plan, "UNCHANGED"))
 
     def test_static_recut_passes_speech_and_speaking(self):
         with tempfile.TemporaryDirectory() as tmp:
