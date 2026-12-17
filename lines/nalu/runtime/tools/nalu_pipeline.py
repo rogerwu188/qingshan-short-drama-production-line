@@ -17630,6 +17630,19 @@ def transcribe_units(ctx: Ctx, media_dir: Path, episode: str, *,
         _lowmem.release_memory()   # the model is gone; give its pages back before the S7 render / QA run
 
 
+def recut_unit_asr(asr: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+    """Caption rows of re-cut units: each segment from its first spoken word to its last, without the word list."""
+    out = {}
+    for uid, segs in (asr or {}).items():
+        out[uid] = []
+        for seg in segs or []:
+            row, words = {k: v for k, v in seg.items() if k != "words"}, seg.get("words") or []
+            if words and words[-1].get("end") is not None:
+                row["end"] = max(float(row.get("start") or 0.0), min(float(row["end"]), float(words[-1]["end"])))
+            out[uid].append(row)
+    return out
+
+
 def _transcribe_units(WhisperModel: Any, clips: list[Path], ctx: Ctx, *,  # noqa: N803
                       words: bool) -> dict[str, list[dict[str, Any]]]:
     model = WhisperModel(_whisper_model_name(ctx_language(ctx)), device="cpu", compute_type="int8")
@@ -18865,7 +18878,9 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
         if recut_report is not None:
             # re-cut units are derived clips (in=0): their lines are timed on the derived clip, not the source
             applied = (res.details.get("unit_recut") or {}).get("applied") or []
-            derived_asr = transcribe_units(ctx, p.video_media / "_recut", ctx.episode)
+            # with word times, like the source clips: without them whisper rounds a short segment up to 2 s, and the
+            # caption of "From who?" stood over the next shot of another person (Everyday finds E02, 2026-12-17)
+            derived_asr = recut_unit_asr(transcribe_units(ctx, p.video_media / "_recut", ctx.episode, words=True))
             asr = dict(asr)
             for uid in applied:
                 if uid in derived_asr:
