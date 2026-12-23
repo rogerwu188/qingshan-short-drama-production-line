@@ -5709,7 +5709,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "b7a0e3d575c78839ac378a589ffeb14298d26958a0252609d320f07e0c349a1d"
+      "sha256": "4dc6990441709237190d355509e5c75da5d66311668508a9d38543094baac4f1"
     },
     {
       "path": "tools/h3_seed.py",
