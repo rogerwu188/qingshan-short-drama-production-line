@@ -418,6 +418,29 @@ _ATTR_POSTURE = re.compile(r"(?:起身|站起|跪|坐|站|立|躺|倒|蹲)[下�
 _STEPS = re.compile(r"走|迈|上前|跨|挪步|移步|过去|过来")
 
 
+_CLAUSE_LEAD = re.compile(r"^(?:然后|随后|接着|于是|同时|这时|再|又|也)")
+
+
+def posture_actor(text: str, pattern: "re.Pattern[str]", resolve: Callable[[str], Any], default: str) -> str:
+    """POSTURE_NAMED_ACTOR_V1 (ROAN order E01-S02-01, 2026-12-23): who takes the posture ``pattern`` names -- the person a
+    clause opens with (Chinese drops a repeated subject, so it carries to the next clause), else ``default`` (the
+    shot's subject).  「领班抬手指向走廊左侧的长椅，尼拉走过去坐下」 seated The Lead, the subject, for the rest of the scene."""
+    current = default
+    for clause in re.split(r"[，,；;。！？!?]", str(text or "")):
+        head = _CLAUSE_LEAD.sub("", clause.strip())
+        for size in range(min(8, len(head)), 0, -1):
+            try:
+                cid = resolve(head[:size])
+            except Exception:  # noqa: BLE001
+                cid = None
+            if cid:
+                current = cid
+                break
+        if pattern.search(clause):
+            return current
+    return default
+
+
 def own_posture_text(text: str, names: Iterable[str]) -> str:
     """``text`` without posture clauses that modify somebody else's name (「跪在堂心的阿拾」 -> 「阿拾」)."""
     text = str(text or "")
@@ -1317,21 +1340,25 @@ def apply_scene(scene: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[st
             moved[cid] = reaction_where(moved.get(cid) or people[cid].get("where", ""), value, declared)
         subject = (spec.get("action") or {}).get("subject_id") or speaker
         for pattern, posture in POSTURE_CHANGE:
-            if subject and subject not in changes and pattern.search(own_texts):
-                before = (people.get(subject) or {}).get("posture", "")
+            # POSTURE_NAMED_ACTOR_V1: 「领班抬手指向长椅，尼拉走过去坐下」 seats Nila, not the shot's subject (The Lead)
+            who = posture_actor(own_texts, pattern, ctx.resolve, subject) if pattern.search(own_texts) else subject
+            if who != subject and who not in people:
+                who = subject
+            if who and who not in changes and pattern.search(own_texts):
+                before = (people.get(who) or {}).get("posture", "")
                 if before != posture:
-                    changes[subject] = (before, posture)
+                    changes[who] = (before, posture)
                     # STALE_WHERE_POSTURE_V1 (焚骨宴 E11-S02-11): 主母 stood up and walked over, yet the next shots
                     # said "seated on the main seat" and "standing" at once -- a where in the old posture is false now
-                    old_where = (people.get(subject) or {}).get("where", "")
-                    if subject not in moved and posture_of(old_where) and posture_of(old_where) != posture:
-                        moved[subject] = "" if relocates(own_texts) or _STEPS.search(own_texts) \
+                    old_where = (people.get(who) or {}).get("where", "")
+                    if who not in moved and posture_of(old_where) and posture_of(old_where) != posture:
+                        moved[who] = "" if relocates(own_texts) or _STEPS.search(own_texts) \
                             else where_in_posture(old_where, posture, "")
-                    elif subject not in moved and old_where and not posture_of(old_where):
+                    elif who not in moved and old_where and not posture_of(old_where):
                         # STALE_WHERE_NO_POSTURE_V1 (焚骨宴 E12-S01-02): 「只一只手从门缝伸进来，人在门外」 has no posture
                         # word, so 陈七 kneeling in the straw kept "outside the door" for the whole scene; only a
                         # screen position (画面左侧) survives a body that has changed posture
-                        moved[subject] = "，".join(c.strip() for c in re.split(r"[，,；;]", old_where)
+                        moved[who] = "，".join(c.strip() for c in re.split(r"[，,；;]", old_where)
                                                    if c.strip().startswith("画面"))
         # WHERE_FOLLOWS_ACTION_V1 (焚骨宴 E12-S02-06, 2026-12-14): 「她撑着车沿爬上板车，蜷在篮边」 moved 阿拾, yet the next
         # shot still said "standing beside the laundry basket, one arm over his shoulder" -- an action clause of the
