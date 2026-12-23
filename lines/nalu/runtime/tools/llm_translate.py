@@ -49,7 +49,8 @@ MAX_TOKENS = 16000
 PRICES = {"gpt-6-luna": (0.6, 3.0), "gpt-6.1-terra": (6.0, 30.0), "gpt-6.1-sol": (12.0, 60.0), "gpt-6.2-sol": (12.0, 60.0)}
 SYSTEM = ("You are a precise Chinese-to-English translator for a short-drama video pipeline. Translate literally and "
           "visibly: keep every object, which hand, the verb and who acts on whom; never add or drop an event; no mood "
-          "words in place of actions; character names in pinyin. Output one JSON object only, no prose, no code "
+          "words in place of actions; character names exactly as the given glossary writes them, any other name in "
+          "pinyin. Output one JSON object only, no prose, no code "
           "fences.")
 
 Post = Callable[[str, bytes, dict[str, str], float], tuple[int, bytes]]

@@ -65,8 +65,8 @@ PATTERNS: dict[str, re.Pattern[str]] = {
         r"\b(?:slash(?:es|ed)?|stabs?|stabbed|slices?|sliced|cuts? (?:into|across)|thrusts?|parr(?:y|ies|ied)|"
         r"(?:blade|sword|knife|dagger|machete) (?:edge |point )?(?:draws?|drags?|cuts?|bites?|sinks?|meets?))\b", _I),
     "hand": re.compile(
-        r"出拳|一拳|拳头[^，。；]{0,4}(?:砸|打|挥)|掌[击劈]|一掌[^，。；]{0,4}(?:拍|劈|打|推)|踢|踹|蹬在|一脚[^，。；]{0,3}(?:蹬|扫)|扫腿|肘[击撞]|膝[撞顶]|头槌|锁喉|"
-        r"掐住[^，。；]{0,3}(?:脖|喉)|按回|按倒|摁倒|反拧|推倒|撞向|扑向|过肩|擒住|绊倒|"
+        r"出拳|一拳|拳头[^，。；]{0,4}(?:砸|打|挥)|掌[击劈]|一掌[^，。；]{0,4}(?:劈|打)|踢|踹|蹬在|一脚[^，。；]{0,3}(?:蹬|扫)|扫腿|肘[击撞]|膝[撞顶]|头槌|锁喉|"
+        r"掐住[^，。；]{0,3}(?:脖|喉)|按倒|摁倒|反拧|推倒|撞向|扑向|过肩|擒住|绊倒|"
         r"\b(?:punch(?:es|ed)?|kicks?|kicked|elbows? (?:him|her)|knees? (?:him|her)|headbutts?|grapples?|wrestles?|"
         r"tackles?|chokes?|twists? (?:his|her) arm|forces? (?:him|her) (?:back|down))\b", _I),
     "energy": re.compile(
@@ -113,6 +113,27 @@ PATTERNS: dict[str, re.Pattern[str]] = {
 #: a grip / shove / pin: hand-to-hand only inside a fight beat (「手指扣住她的手腕」 is a dying man's grip)
 GRIP = re.compile(r"扣住|攥住|揪住|摁住|按住[^，。；]{0,4}(?:胳膊|肩|头|脖)|扭住|一把[^，。；]{0,3}按|"
                   r"\b(?:grabs?|grabbed|grips?|gripped|pins?|pinned|shoves?|shoved|slams? (?:him|her)|wrenches?)\b", _I)
+
+#: NONCOMBAT_HAND_BUSINESS_V1 (ROAN order E01, 2026-12-23): a palm slapped / pushed and a thing pressed back are
+#: everyday business as often as a blow -- 「一掌拍上服务铃」 (ringing a desk bell) and 「把钥匙串按回艾尔摊开的手掌」 (handing
+#: keys back) got "Close combat ... the receiver's head or body recoils" in their H3 prompts.  These count as
+#: hand-to-hand only inside a fight beat, next to a grip (「扣住 Diego 的胳膊，一把把 Diego 按回椅子上」), or when the
+#: same clause lands on a body part other than a hand (「一掌拍在他胸口」)
+AMBIGUOUS_HAND = re.compile(r"一掌[^，。；]{0,4}(?:拍|推)|按回")
+BODY_TARGET = re.compile(r"脸|面门|胸|心口|肩|(?<!手)背|头|额|后脑|脖|颈|喉|腹|肚|肋|腰|下巴|嘴|鼻|"
+                         r"\b(?:face|chest|shoulders?|back|head|neck|throat|stomach|ribs|jaw|mouth|nose)\b", _I)
+
+
+def _ambiguous_hand(blob: str, fight: bool) -> bool:
+    for m in AMBIGUOUS_HAND.finditer(blob):
+        if fight or GRIP.search(blob):
+            return True
+        start = max(blob.rfind(sep, 0, m.start()) for sep in "，。；,;") + 1
+        ends = [i for i in (blob.find(sep, m.end()) for sep in "，。；,;") if i >= 0]
+        if BODY_TARGET.search(blob[start:min(ends) if ends else len(blob)]):
+            return True
+    return False
+
 
 #: a hit that lands on a body (where injury may show)
 HIT = re.compile(r"中弹|中刀|中枪|血|伤口|(?:插|刺|捅|钉|扎|射)[进入中穿][^，。；]{0,4}(?:喉|胸|腹|肋|肩|腿|背|身|脖|颈|心口)|"
@@ -231,7 +252,7 @@ def classify(*texts: Any, fight: bool = False) -> list[str]:
     # kinds read the text with such clauses taken out (Mac line L02 E04 VU-010 got "a ring of wind ... throwing them")
     bodyless = OBJECT_KNOCK.sub("", blob)
     kinds = [k for k in KINDS if PATTERNS[k].search(bodyless if k in ("shockwave", "fall") else blob)
-             or (k == "hand" and fight and GRIP.search(blob))]
+             or (k == "hand" and ((fight and GRIP.search(blob)) or _ambiguous_hand(blob, fight)))]
     if "shockwave" in kinds and not SHOCK_SOURCE.search(bodyless):
         kinds.remove("shockwave")  # a bare 震飞 / 震退 needs a spell, a roar, a blast or a beast behind it
     if "thrown" in kinds and _WRAPS.search(blob):  # a whip / silk line that wraps its target is not a throw
