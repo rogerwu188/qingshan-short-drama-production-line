@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2939,
+  "file_count": 2940,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1121,7 +1121,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/review_fill/asr_units.py",
-      "sha256": "ac3f00270f890af1b215a4b2c4075aafa6606fe572a88f4a68bbf10565ebd3d8"
+      "sha256": "b798b75eb2808de258c889f2a491e7b3132dd2fbd77105fdb9a628e540023ac7"
     },
     {
       "path": "lines/nalu/runtime/tools/review_fill/contact_sheet.py",
@@ -1325,7 +1325,7 @@
     },
     {
       "path": "skills/nalu-claude-code/CLAUDE_CODE_PRODUCTION.md",
-      "sha256": "b5491ed75a70dce38bf873606d6725e0744192c5b8aed129fc3ed096977bca18"
+      "sha256": "89eec0a7f178b6d0f2bcdce305e6ba22f15370604f1216814d4edd833a816110"
     },
     {
       "path": "skills/nalu-claude-code/SKILL.md",
@@ -10034,6 +10034,10 @@
     {
       "path": "tools/tests/test_postgen_incremental_measurement.py",
       "sha256": "f90035ec8cbd74719eb059e902e3432fc7e9889282c5862d6f422ae3c394ee8b"
+    },
+    {
+      "path": "tools/tests/test_posture_named_actor.py",
+      "sha256": "78ffab75f92b5b6f5c21a14ec30e02d1af682dd7b73125a6a6511330b6405194"
     },
     {
       "path": "tools/tests/test_pov_insert_actor.py",
