@@ -190,12 +190,21 @@ def validate_camera_sequence(units: list[dict[str, Any]]) -> None:
     # Window position per row; per-shot rows after a unit's first shot are not window members.
     members = [unit.get("window_member", True) for unit in units]
     positions = [sum(members[:index + 1]) - 1 for index in range(len(units))]
+    previous_scene = ""
     for index, unit in enumerate(units):
         unit_id = str(unit.get("unit_id") or f"unit-{index + 1}")
         plan = validate_camera_plan(unit.get("camera_plan"), source_id=unit_id)
         unit["camera_plan"] = plan
         family = plan["motion_family"]
         direction = plan["motion_direction"]
+        scene = str(unit.get("scene_id") or "")
+        if scene and previous_scene and scene != previous_scene:
+            # CAMERA_REPEAT_SCENE_CUT_V1 (ROAN order E01, 2026-12-23): a scene cut (new place / time) separates the
+            # two moves -- the push-in that ends scene 2 and the one that opens scene 3 are not one repeated move.
+            # SCENE_CHUNK units are whole-scene chunks, so this check fired on every such pair and the episode fell
+            # back to LINE_UNIT (22 clips instead of 8).  The five-unit direction window below still counts them.
+            previous = None
+        previous_scene = scene or previous_scene
         if family == "LOCKED":
             previous = None
             continue

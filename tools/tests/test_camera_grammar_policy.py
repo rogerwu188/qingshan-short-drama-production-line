@@ -109,6 +109,20 @@ class DirectionCapsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "repeat camera motion PAN:LEFT_TO_RIGHT"):
             validate_camera_sequence(units)
 
+    def test_a_scene_cut_separates_identical_moves(self):
+        # CAMERA_REPEAT_SCENE_CUT_V1 (ROAN order E01): the push-in ending scene 2 and the one opening scene 3
+        push = {**_plan("DOLLY", "PUSH_IN"), **MARK}
+        units = [{"unit_id": "U4", "scene_id": "S02", "camera_plan": dict(push)},
+                 {"unit_id": "U5", "scene_id": "S03", "camera_plan": dict(push)}]
+        validate_camera_sequence(units)
+        units[1]["scene_id"] = "S02"  # inside one scene it is still a repeat
+        with self.assertRaisesRegex(ValueError, "repeat camera motion DOLLY:PUSH_IN"):
+            validate_camera_sequence(units)
+        for unit in units:  # no scene ids: unchanged
+            unit.pop("scene_id")
+        with self.assertRaisesRegex(ValueError, "repeat camera motion DOLLY:PUSH_IN"):
+            validate_camera_sequence(units)
+
     def test_grouping_builder_ignores_marked_directions(self):
         from tools.build_video_unit_grouping_spec import _group_camera_direction
         self.assertIsNone(_group_camera_direction([{"prompt_spec": {"camera_plan": {**_plan("PAN", "LEFT_TO_RIGHT"), **MARK}}}]))

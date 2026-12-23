@@ -61,6 +61,9 @@ def transition(previous_id="U01", current_id="U02", previous_scene="S01", curren
     }
 
 
+from tools.grouped_camera_contract import validate_camera_sequence  # noqa: E402
+
+
 class CompileVideoUnitPlanTest(unittest.TestCase):
     def setUp(self):
         self.production = {
@@ -155,7 +158,7 @@ class CompileVideoUnitPlanTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "transition_contract is required"):
             compile_grouping_spec(self.production, self.spec)
 
-    def test_rejects_adjacent_repeated_dynamic_camera_direction(self):
+    def test_adjacent_repeated_dynamic_camera_direction(self):
         repeated = {
             "shot_scale": "MEDIUM_WIDE", "lens_intent": "35mm空间跟随",
             "camera_height": "EYE_LEVEL", "camera_side": "AXIS_A",
@@ -166,9 +169,16 @@ class CompileVideoUnitPlanTest(unittest.TestCase):
         }
         self.spec["groups"][0]["camera_plan"] = copy.deepcopy(repeated)
         self.spec["groups"][1]["camera_plan"] = copy.deepcopy(repeated)
-
-        with self.assertRaisesRegex(ValueError, "repeat camera motion"):
+        # CAMERA_REPEAT_SCENE_CUT_V1: U01 (scene S01) and U02 (scene S02) sit across a scene cut, so the same move is
+        # not one repeated move; inside one scene it still is (test_camera_grammar_policy.DirectionCapsTest)
+        # (the fixture's transition contract is not bound to this framing, so the compile stops later, not here)
+        with self.assertRaises(ValueError) as caught:
             compile_grouping_spec(self.production, self.spec)
+        self.assertNotIn("repeat camera motion", str(caught.exception))
+        units = [{"unit_id": "U01", "camera_plan": copy.deepcopy(repeated)},
+                 {"unit_id": "U02", "camera_plan": copy.deepcopy(repeated)}]
+        with self.assertRaisesRegex(ValueError, "repeat camera motion"):
+            validate_camera_sequence(units)
 
     def test_preserves_fractional_editorial_durations(self):
         self.production["shots"][0]["duration_seconds"] = 4.5
