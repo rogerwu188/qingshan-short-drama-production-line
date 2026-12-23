@@ -1385,7 +1385,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/fleet_sync.py",
-      "sha256": "ac863dd16c9467a01c4ea62e0c8eadb122a2fa94c1be4ad85845cffe369cf3b5"
+      "sha256": "6d7fb4e6e14742c1b4b6e954a3ac1ea9fa56bbbf780eef4b156e313073554162"
     },
     {
       "path": "skills/nalu-claude-code/scripts/heartbeat_kick.py",
@@ -8825,7 +8825,7 @@
     },
     {
       "path": "tools/tests/test_fleet_sync.py",
-      "sha256": "188988c08396df4c4beb0312ef9ca3de7e93fd7cad541eb16ca6bbfbbb4583fd"
+      "sha256": "09524bd2fb0904abe25f110882a79c1e4ccb2b4fc4a5f08a50bb4dc003991c53"
     },
     {
       "path": "tools/tests/test_fleet_sync_language.py",

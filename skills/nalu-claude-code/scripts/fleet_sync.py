@@ -397,6 +397,56 @@ def stage_freshness(engine: Path, runtime: Path, ep: str) -> dict | None:
         return None
 
 
+def s6_progress(engine: Path, ep: str) -> dict | None:
+    """S6 clip counts for the progress display (ROAN asked for "clips done of planned", 2026-12-23).  REPORTING ONLY:
+    nothing on the device or the server may read this to decide anything.  None when the episode has no video-unit
+    plan yet (or it cannot be read), so a missing plan never shows as 0 of 0.
+
+    planned   units in ``<EP>_VIDEO_UNIT_GROUPING_PLAN_V1.json`` (the list S6 schedules from)
+    done      planned units whose clip is on disk (``<work>/<EP>/video/<unit>.mp4``).  A retake parks the old clip
+              first, so the unit drops out of ``done`` while it is redone and comes back once; never above planned
+    in_flight planned units without a clip that sit in an S6 wave not yet completed (the engine's own open-wave rule)
+    retakes   provider tasks bound to a planned unit beyond the first one per unit (current and ``_stale_*``
+              archived transactions), i.e. how many extra takes were sent to the provider"""
+    if not ep:
+        return None
+    work = Path(os.environ.get("NALU_WORK_ROOT") or engine / "workflow" / "nalu") / ep
+    try:
+        plan = json.loads((work / "preproduction" / f"{ep}_VIDEO_UNIT_GROUPING_PLAN_V1.json").read_text(encoding="utf-8"))
+        units = [str(u["unit_id"]) for u in plan.get("units") or [] if isinstance(u, dict) and u.get("unit_id")]
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+    if not units:
+        return None
+    planned = set(units)
+    done = {uid for uid in planned if (work / "video" / f"{uid}.mp4").is_file()}
+    in_flight: set[str] = set()
+    try:
+        waves = json.loads((work / "preproduction" / "reports" / f"{ep}_S6_WAVE_STATE.json")
+                           .read_text(encoding="utf-8")).get("waves") or []
+        for wave in waves:
+            if isinstance(wave, dict) and not wave.get("completed_at"):
+                in_flight |= {str(u) for u in wave.get("units") or []} & planned
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    in_flight -= done
+    tasks: dict[str, set[str]] = {}
+    store = engine / "workflow" / "tasks" / "giggle_video_submit_transactions" / ep
+    paths = list(store.glob("*__*.json")) + list(store.glob("_stale_*/*__*.json")) if store.is_dir() else []
+    for path in paths:
+        uid = path.name.split("__", 1)[0]
+        if uid not in planned:
+            continue
+        try:
+            task_id = str(json.loads(path.read_text(encoding="utf-8")).get("task_id") or "")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if task_id:
+            tasks.setdefault(uid, set()).add(task_id)
+    return {"planned": len(planned), "done": len(done), "in_flight": len(in_flight),
+            "retakes": sum(len(ids) - 1 for ids in tasks.values())}
+
+
 def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
     engine, runtime = cp.roots()
     ep = cp.current_episode() or ""
@@ -487,6 +537,10 @@ def build_status(cp: Any, tick_result: dict) -> tuple[dict, str, str]:
     except Exception:  # noqa: BLE001
         status["heartbeat_kick"] = None
     status["codex_relay"] = codex_relay_status(runtime)
+    try:  # display only (ROAN progress field); never read back to decide anything
+        status["s6"] = s6_progress(engine, ep)
+    except Exception:  # noqa: BLE001 -- the report never fails on this
+        status["s6"] = None
     fresh = stage_freshness(engine, runtime, ep)  # [{stage, ran_on, changed_files_count, est_redo_credits}]
     status["stale_stages"] = [{k: row.get(k) for k in ("stage", "ran_on", "changed_files_count", "est_redo_credits",
                                                        "kind")} for row in (fresh or {}).get("stale_stages") or []]
