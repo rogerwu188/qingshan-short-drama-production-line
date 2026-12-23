@@ -2386,10 +2386,6 @@ def _action_kind_rows(spec: dict[str, Any], action: dict[str, Any], perf: dict[s
             if not module.classify(own if _CJK.search(own) else (act or ""), fight=False):
                 return []
         kinds = module.classify(*texts, fight=_fight_beat(action) and not str(spec.get("dialogue") or "").strip())
-        if str(action.get("action_kind") or "").strip().upper() == "NON_COMBAT":
-            # DECLARED_NON_COMBAT_V1 (ROAN E01 S01-02 / S02-06, 2026-12-23): the writer's explicit NON_COMBAT wins over
-            # the word match -- 「一掌拍」 on a service bell and 「按回」 a key ring got "Close combat ... recoils"
-            kinds = [k for k in kinds if k not in module.IMPACT_KINDS]
         if not kinds:
             return []
         fires = module.fired(*texts) if hasattr(module, "fired") else True
