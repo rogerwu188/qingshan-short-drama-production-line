@@ -232,3 +232,28 @@ def test_shots_per_clip_is_a_setting_and_off_by_default(tmp_path):
     assert hc.max_shots_per_unit({}) is None
     (tmp_path / "qingshan.json").write_text(json.dumps({"generation": {"h3_max_shots_per_unit": 2}}))
     assert hc.max_shots_per_unit({"NALU_RUNTIME_ROOT": str(tmp_path)}) == 2
+
+
+def test_a_recompile_after_s4_gets_the_customer_timing_back_until_keyframes_were_bought(tmp_path, monkeypatch):
+    # CUSTOMER_TIMING_AFTER_RECOMPILE_V1 (ROAN order E01, 2026-12-23): a translation fix recompiled the contract after
+    # S4; the fitted action seconds were gone and S1 skipped the fit as "paid stage ran" (8 units / 85 s -> 6 / 71 s)
+    long = "Len lifts the stack of four plates down from the cupboard with both hands and carries it past Jo to the table."
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps(contract(*[shot(i, "Ann", action=long, others=("the lead",)) for i in range(1, 6)])),
+                    encoding="utf-8")
+    state = tmp_path / "state.json"
+    p = SimpleNamespace(contract=path, logs=tmp_path, state=state)
+    ctx = SimpleNamespace(episode="E01")
+    monkeypatch.setattr(np, "ctx_craft_profile", lambda c: "BILI_V1")
+    monkeypatch.setattr(np, "s1_script_faithful", lambda: True)
+    monkeypatch.setattr(np, "s1_unit_model", lambda c, k: "SCENE_CHUNK")
+    monkeypatch.setattr(np, "RUNTIME", tmp_path)
+    stages = {"S3": {"status": "PASS"}, "S4": {"status": "PASS"}, "S5": {"status": "DRY_PLANNED"}}
+    state.write_text(json.dumps({"stages": stages}), encoding="utf-8")
+    assert np.s1_pacing_in_flight(p) and not np.s1_shot_paid(p)
+    assert np.s1_customer_timing(ctx, p)["status"] == "PASS"
+    fitted = json.loads(path.read_text(encoding="utf-8"))
+    assert any((s["prompt_spec"].get("action_seconds") or 0) > 0 for s in fitted["shots"])
+    stages["S5"] = {"status": "PASS"}  # keyframes were bought on the plan: it is never re-planned
+    state.write_text(json.dumps({"stages": stages}), encoding="utf-8")
+    assert np.s1_shot_paid(p) and np.s1_customer_timing(ctx, p) is None

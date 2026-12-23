@@ -2811,11 +2811,27 @@ def s1_director_pass(ctx: Any, p: Any) -> tuple[dict[str, Any] | None, list[str]
         return {"status": "ERROR", "error": f"{type(exc).__name__}:{str(exc)[:200]}"}, []
 
 
+def s1_shot_paid(p: Any) -> bool:
+    """A shot-dependent paid stage (S5 keyframes onward) has a recorded run other than a dry plan.  S3 / S4 references
+    do not depend on the shots."""
+    state_path = getattr(p, "state", None)
+    stages = (read_json(Path(state_path), {}) or {}).get("stages") or {} if state_path else {}
+    for name in ("S5", "S6", "S7", "S8"):
+        status = str((stages.get(name) or {}).get("status") or "").upper()
+        if status and not status.startswith("DRY") and status not in (NOT_RUN, ROUTE_MISSING, "NOT_STARTED", "PENDING"):
+            return True
+    return False
+
+
 def s1_customer_timing(ctx: Any, p: Any) -> dict[str, Any] | None:
     """A customer's script under the directed profile: its actions get the time the ordered length leaves them
     (staging_review.fit_timing), written into the contract before S1 hashes it.  None when it does not apply.  Never raises."""
-    if ctx_craft_profile(ctx) != "BILI_V1" or not s1_script_faithful() or s1_pacing_in_flight(p) \
-            or writer_layers_sealed(p):
+    # CUSTOMER_TIMING_AFTER_RECOMPILE_V1 (ROAN order E01, 2026-12-23): a free S1 re-run after S3/S4 (a recompile for a
+    # translation fix) rewrote the contract without the fitted action seconds, and this step was skipped as "paid
+    # stage ran": the SCENE_CHUNK plan fell from 8 units / 85 s to 6 / 71 s for a 90 s order.  fit_timing is
+    # deterministic and re-derives the same numbers, so it runs until a shot-dependent paid stage (S5 onward) did.
+    if ctx_craft_profile(ctx) != "BILI_V1" or not s1_script_faithful() or writer_layers_sealed(p) \
+            or (s1_pacing_in_flight(p) and s1_shot_paid(p)):
         return None
     try:
         import staging_review as _staging  # noqa: PLC0415 -- same directory
