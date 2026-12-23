@@ -224,3 +224,63 @@ class FleetSyncTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class S6ProgressTest(unittest.TestCase):
+    """status.s6 for the ROAN progress field (2026-12-23): display only, None until the episode has a unit plan."""
+
+    def setUp(self):
+        import os
+        self._work = os.environ.pop("NALU_WORK_ROOT", None)
+
+    def tearDown(self):
+        import os
+        if self._work is not None:
+            os.environ["NALU_WORK_ROOT"] = self._work
+
+    @staticmethod
+    def _write(path: Path, data) -> None:
+        import json
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data), encoding="utf-8")
+
+    def test_none_without_a_plan(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(fleet_sync.s6_progress(Path(d), "E01"))
+            self.assertIsNone(fleet_sync.s6_progress(Path(d), ""))
+            work = Path(d) / "workflow" / "nalu" / "E01" / "preproduction"
+            self._write(work / "E01_VIDEO_UNIT_GROUPING_PLAN_V1.json", {"units": []})
+            self.assertIsNone(fleet_sync.s6_progress(Path(d), "E01"))
+            (work / "E01_VIDEO_UNIT_GROUPING_PLAN_V1.json").write_text("{not json", encoding="utf-8")
+            self.assertIsNone(fleet_sync.s6_progress(Path(d), "E01"))
+
+    def test_counts_with_a_retake_in_flight(self):
+        with tempfile.TemporaryDirectory() as d:
+            eng = Path(d)
+            work = eng / "workflow" / "nalu" / "E01"
+            units = [f"E01-VU-00{i}" for i in range(1, 5)]
+            self._write(work / "preproduction" / "E01_VIDEO_UNIT_GROUPING_PLAN_V1.json",
+                        {"units": [{"unit_id": u} for u in units]})
+            self.assertEqual(fleet_sync.s6_progress(eng, "E01"),
+                             {"planned": 4, "done": 0, "in_flight": 0, "retakes": 0})
+            for u in units[:2]:  # VU-001, VU-002 on disk; VU-003 rendering; VU-001's retake parked, not counted
+                (work / "video").mkdir(parents=True, exist_ok=True)
+                (work / "video" / f"{u}.mp4").write_bytes(b"x")
+            (work / "video" / "_superseded_r1_burn_retry1").mkdir()
+            (work / "video" / "_superseded_r1_burn_retry1" / "E01-VU-004.mp4").write_bytes(b"x")
+            self._write(work / "preproduction" / "reports" / "E01_S6_WAVE_STATE.json", {"waves": [
+                {"wave": 1, "units": units[:2], "completed_at": "t"},
+                {"wave": 2, "units": ["E01-VU-003", "E01-VU-004"], "completed_at": "t", "release_reason": "NEVER_POSTED"},
+                {"wave": 3, "units": ["E01-VU-002", "E01-VU-003", "E01-VU-004"]},  # VU-002 already back on disk
+            ]})
+            store = eng / "workflow" / "tasks" / "giggle_video_submit_transactions" / "E01"
+            self._write(store / "E01-VU-001__a.json", {"task_id": "t1"})
+            self._write(store / "E01-VU-002__a.json", {"task_id": "t2"})
+            self._write(store / "_stale_20261223T000000Z" / "E01-VU-002__b.json", {"task_id": "t2b"})  # retake 1
+            self._write(store / "E01-VU-004__a.json", {"task_id": "t4"})
+            self._write(store / "E01-VU-004__b.json", {"task_id": "t4b"})  # retake 2
+            self._write(store / "E01-VU-003__a.json", {"state": "VERIFIED_ZERO_RETRYABLE"})  # never got a task
+            self._write(store / "E09-VU-001__a.json", {"task_id": "other"})  # not in the plan
+            (store / "E01-VU-001__a.json.lock").write_text("", encoding="utf-8")
+            self.assertEqual(fleet_sync.s6_progress(eng, "E01"),
+                             {"planned": 4, "done": 2, "in_flight": 2, "retakes": 2})
