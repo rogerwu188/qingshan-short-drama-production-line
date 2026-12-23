@@ -713,7 +713,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/action_kinds.py",
-      "sha256": "5a2c48a5110d3f7c20068869f8c05c633b2b440572896f29f972f6988fe8a194"
+      "sha256": "245f2dadc9f8308514d0c4590554a9adb2a2348e171a4b10a3ba7a631f5dc082"
     },
     {
       "path": "lines/nalu/runtime/tools/action_role_evidence_writer.py",
@@ -961,7 +961,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/llm_translate.py",
-      "sha256": "d1906080a7e68cd8cf15d2b9597c26bd452b6e21803ca9c208546013aaf41c6e"
+      "sha256": "28b8d9b224c362772e9b1871d4eda78ee181091bdf8f7682c81cd941e59bc2b3"
     },
     {
       "path": "lines/nalu/runtime/tools/location_specificity.py",
@@ -1173,7 +1173,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_compile.py",
-      "sha256": "6cb4605861b27a9d7d4073edad01a731712e660499ef85c06162eebabeba036f"
+      "sha256": "50d4d5d828002c9c3b92ec2eb49f3f88b7cd5ca1a326310f559562266113af65"
     },
     {
       "path": "lines/nalu/runtime/tools/script_pacing_check.py",
@@ -5669,7 +5669,7 @@
     },
     {
       "path": "tools/h3_english_contract_io.py",
-      "sha256": "4ce131dd2df4eede709f21ed0b327db0d313a2678494f496bb6c24d3dc93e959"
+      "sha256": "1048756c18d6a6428bd00d4aae28ea3a2ea515f661993f7a2f98f603838798cf"
     },
     {
       "path": "tools/h3_fleet_queue.py",
@@ -7613,7 +7613,7 @@
     },
     {
       "path": "tools/tests/test_action_kinds_likeness.py",
-      "sha256": "ea51bb6c6cbb70a936190537f5b0e8a0de1e7d03a2b32d61b600bbe3a4d431a7"
+      "sha256": "693843b732624f177df7d4bb1ffdd0cd2db775f063f9ba6486d7814e0b59ab95"
     },
     {
       "path": "tools/tests/test_action_role_evidence_scope.py",

@@ -324,7 +324,8 @@ def bind_or_request(units: list[dict[str, Any]], answers_path: Path) -> list[dic
             "instructions": (
                 "For every unit below, fill `english` (same shape, every string non-empty, no Chinese "
                 "characters) as a faithful English rendering of `source`: concrete visible states, actions, "
-                "framings and sounds; character names in pinyin as in the identity references; never add or "
+                "framings and sounds; character names spelled exactly as the `english` template and the identity "
+                "references write them (never a new spelling, a pinyin form or a job title); never add or "
                 "drop an event. Dialogue stays out of these fields (it is rendered verbatim in Chinese). "
                 + BEAT_TEXT_RULE +
                 "Write the answers file as {\"schema\": answers_schema, \"units\": {<answer_key>: "

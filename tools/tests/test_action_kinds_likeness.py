@@ -241,3 +241,21 @@ class SplitBeatAntecedentTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoncombatHandBusinessTest(unittest.TestCase):
+    """NONCOMBAT_HAND_BUSINESS_V1 (ROAN order E01, 2026-12-23): a bell slapped and keys pressed back into a hand are
+    business, not close combat; the same verbs on a body, next to a grip or inside a fight beat still are."""
+
+    BELL = "布拉姆从尼拉身侧越过去，伸手把她压在纸单上的手背拨到一边，一掌拍上服务铃，铃响了一声。"
+    KEYS = "领班把钥匙串按回艾尔摊开的手掌，艾尔五指合上，把钥匙串攥进手里。"
+
+    def test_object_business_is_no_kind(self) -> None:
+        self.assertEqual(ak.classify(self.BELL), [])
+        self.assertEqual(ak.classify(self.KEYS), [])
+        self.assertEqual(ak.classify("开场林照一掌拍桌质问"), [])
+
+    def test_a_body_a_grip_or_a_fight_keeps_hand(self) -> None:
+        self.assertEqual(ak.classify("她一掌拍在他胸口，他退了两步"), ["hand"])
+        self.assertEqual(ak.classify(PIN), ["hand"])
+        self.assertEqual(ak.classify(self.BELL, fight=True), ["hand"])

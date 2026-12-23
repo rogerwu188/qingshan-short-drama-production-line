@@ -3589,8 +3589,7 @@ def compile_screenplay(parsed: dict[str, Any], cast_props: dict[str, Any], serie
                                         "name, no gender or age numbers (the prompt says them), no Chinese")},
                   # character names as the H3 prompt labels them (Mac line L01 E01-VU-028: 瘦面魔修 translated as
                   # "the thin-faced demon cultivator" while the prompt calls him Shoumian Moxiu)
-                  "names": {cast.name(cid): _en_name(cast, cid) for cid in cast.rows
-                            if _en_name(cast, cid) and _en_name(cast, cid) != cast.name(cid)},
+                  "names": _en_name_glossary(cast),
                   "answer_schema": EN_SCHEMA, "rows": list(tr.requests.values())}
     fallback_fields = sum(1 for s in shots_out for v in s["prompt_spec"]["action"]["field_sources"].values()
                           if v == FALLBACK)
@@ -3926,6 +3925,23 @@ def _en_action_fallback(cast: "Cast", text: str) -> str:
 def _en_reaction_fallback(cast: "Cast", rows: list[dict[str, Any]]) -> str:
     who = ", ".join(dict.fromkeys(_en_name(cast, r["who_id"]) for r in rows)) or "The listener"
     return f"{who} reacts visibly without speaking"
+
+
+def _en_name_glossary(cast: "Cast") -> dict[str, str]:
+    """Every label the Chinese text may use for a character (name + short_names) -> the English name the H3 prompt
+    labels it with.  NAME_ALIAS_GLOSSARY_V1 (ROAN order E01, 2026-12-23): an English series whose names are already
+    English (name == english_name) sent no glossary at all, and its Chinese action text says 布拉姆 / 艾尔 / 领班 -- the
+    translator wrote "Bulamu", "Aier", "the supervisor", names nobody in the prompt carries."""
+    out: dict[str, str] = {}
+    for cid, row in cast.rows.items():
+        english = _en_name(cast, cid)
+        if not english:
+            continue
+        for label in [cast.name(cid), *((row or {}).get("aliases") or []), *((row or {}).get("short_names") or [])]:
+            label = _clean(label)
+            if label and label != english:
+                out.setdefault(label, english)
+    return out
 
 
 def _en_name(cast: "Cast", cid: str) -> str:
