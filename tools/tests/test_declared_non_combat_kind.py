@@ -29,9 +29,10 @@ def _rows(text: str, kind: str | None) -> list[str]:
 
 
 class DeclaredNonCombatTest(unittest.TestCase):
-    def test_word_match_alone_still_reads_hand(self):
-        self.assertIn("hand", ak.classify(BELL, fight=False))
-        self.assertIn("hand", ak.classify(KEY, fight=False))
+    def test_word_match_alone_no_longer_reads_hand(self):
+        # NONCOMBAT_HAND_BUSINESS_V1: the classifier itself keeps a bell slap / a key return out of "hand"
+        self.assertNotIn("hand", ak.classify(BELL, fight=False))
+        self.assertNotIn("hand", ak.classify(KEY, fight=False))
 
     def test_declared_non_combat_gets_no_combat_sentence(self):
         for text in (BELL, KEY):
@@ -40,8 +41,9 @@ class DeclaredNonCombatTest(unittest.TestCase):
             self.assertFalse(any("combat" in r.lower() for r in rows), rows)
 
     def test_undeclared_and_combat_unchanged(self):
-        self.assertIn(ak.VOCAB_EN["hand"], _rows(BELL, None))
-        self.assertIn(ak.VOCAB_EN["hand"], _rows(BELL, "COMBAT"))
+        blow = "她一掌拍在他胸口，他退了两步。"
+        self.assertIn(ak.VOCAB_EN["hand"], _rows(blow, None))
+        self.assertIn(ak.VOCAB_EN["hand"], _rows(blow, "COMBAT"))
 
 
 if __name__ == "__main__":
