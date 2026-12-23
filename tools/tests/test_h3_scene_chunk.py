@@ -697,3 +697,12 @@ class ContinuationFirstShotTest(unittest.TestCase):
             first = re.search(r"^\[Shot 1\][^\n]*", text, re.M).group(0)
             self.assertNotIn("keeps its camera position and framing", first)
             self.assertRegex(first, r"(?:a static|toward a|in to a) \S")
+
+
+def test_glass_is_not_a_mirror_unless_a_face_is_seen_in_it():
+    # POV_GLASS_IS_NOT_A_MIRROR_V1 (ROAN order E01-VU-008, 2026-12-23)
+    assert not hc.reflects_a_face("The light on the doorframe turns green, and the mixing console behind the glass "
+                                  "lights up.")
+    assert hc.reflects_a_face("the bronze mirror shows Ashi's own new face")
+    assert hc.reflects_a_face("her face in the dark window glass")
+    assert hc.reflects_a_face("the still water reflects the sky")

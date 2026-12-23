@@ -303,6 +303,15 @@ def _positive(value: Any) -> float:
         return 0.0
 
 
+def reflects_a_face(seen: str) -> bool:
+    """POV_GLASS_IS_NOT_A_MIRROR_V1 (ROAN order E01-VU-008, 2026-12-23): a point-of-view insert shows the seer's own face
+    only in a mirror / reflection / water -- or in glass where a face is seen.  「the mixing console behind the glass
+    lights up」 got "Inside it is the face of <Subject 1>, reflected"."""
+    text = str(seen or "")
+    return bool(re.search(r"\b(?:mirror|reflect\w*|water)\b", text, re.I)
+                or (re.search(r"\bglass\b", text, re.I) and re.search(r"\bfaces?\b", text, re.I)))
+
+
 def natural_shot_seconds(shot: dict[str, Any], language: str = "zh") -> float:
     """The shot's own playing time inside a chunk (not the 4 s single-unit floor): the line + a pad, plus the
     authored lead-in reaction / entrance; a point-of-view insert 2 s; a silent beat 2.5 s.  Rounded up to 0.5 s."""
@@ -3140,7 +3149,7 @@ def render_unit(unit: dict[str, Any], plan: dict[str, Any], english: dict[str, A
             seen = _en(key.get("seen_en")) or _en(cam.get("start_framing_en")) or "the thing seen"
             framing = f"close point-of-view insert of {seen.rstrip('.')}"
             seer = str(key.get("seer") or "")
-            if seer in labels and re.search(r"\b(?:mirror|reflect\w*|glass|water)\b", seen, re.I):
+            if seer in labels and reflects_a_face(seen):
                 body.append(f"Inside it is the face of <Subject {cp.subject_no(seer)}>, reflected; no other "
                             "person's face appears in it")
             body.append(f"Nobody speaks; only the {cp.place_noun} is heard")

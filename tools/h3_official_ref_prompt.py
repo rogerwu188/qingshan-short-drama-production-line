@@ -329,7 +329,8 @@ def continuity_sentences(record: dict[str, Any], labels: dict[str, str], refs: l
     if key.get("role") == "POV_INSERT" and seen:
         seer = labels.get(str(key.get("seer") or ""), "")
         text = f"This shot is what {seer} sees, close: {low(seen)}." if seer else _s(seen)
-        if seer and re.search(r"\b(?:mirror|reflect\w*|glass|water)\b", seen, re.I):
+        if seer and (re.search(r"\b(?:mirror|reflect\w*|water)\b", seen, re.I)  # POV_GLASS_IS_NOT_A_MIRROR_V1
+                     or (re.search(r"\bglass\b", seen, re.I) and re.search(r"\bfaces?\b", seen, re.I))):
             pictures = [f"<Picture {r['index']}>" for r in refs if r["entity_id"] == key.get("seer") and r["identity"]
                         and r["index"] > 1]
             text += (f" The face seen in it is {seer}'s own face" + (f", as in {_join(pictures)}" if pictures else "")

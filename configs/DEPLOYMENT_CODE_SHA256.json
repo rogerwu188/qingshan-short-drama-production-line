@@ -5689,7 +5689,7 @@
     },
     {
       "path": "tools/h3_official_ref_prompt.py",
-      "sha256": "e59da63810c085bad752ad40ba4719a9cc26b95e991fb7ffbfca1e552c890ec2"
+      "sha256": "ab79b0c5ce53e5ccb4ac8b9361d0f796cfdce7650684c721309b7432fdedabef"
     },
     {
       "path": "tools/h3_prompt_fit.py",
@@ -5709,7 +5709,7 @@
     },
     {
       "path": "tools/h3_scene_chunk.py",
-      "sha256": "b7a0e3d575c78839ac378a589ffeb14298d26958a0252609d320f07e0c349a1d"
+      "sha256": "ce15161e99581418a8f96851cb123b48825e347a897796b7459901dde1e982a4"
     },
     {
       "path": "tools/h3_seed.py",
@@ -9073,7 +9073,7 @@
     },
     {
       "path": "tools/tests/test_h3_scene_chunk.py",
-      "sha256": "54773ed7b22cece313cbce1875362e32cd12a8aafa6f4714757fed4261bdd547"
+      "sha256": "70a643c3a5ee228ae66b95ab0ce2d1f25dc72b466baba40d54fe144b4b645beb"
     },
     {
       "path": "tools/tests/test_h3_scene_chunk_open_location.py",
