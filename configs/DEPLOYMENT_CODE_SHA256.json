@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2937,
+  "file_count": 2939,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -5625,7 +5625,7 @@
     },
     {
       "path": "tools/grouped_camera_contract.py",
-      "sha256": "4b7dfd4c741fc0adc3271fc47d390effdaffcb1bd0019b7f29476327a9e3086d"
+      "sha256": "62a8878ba4aa93e3e63fc5189104b93dfb65f7d07e64ce699c8647659a7392f8"
     },
     {
       "path": "tools/grouped_continuity_gate.py",
@@ -8029,7 +8029,7 @@
     },
     {
       "path": "tools/tests/test_camera_grammar_policy.py",
-      "sha256": "189359665f84b60a342e90ddd145d590982ee70b33c824797a38e6e3668c8d99"
+      "sha256": "ac1132e083a2bfbce699ec35616faf756dc96e75ca8294b444b4acc785fcf686"
     },
     {
       "path": "tools/tests/test_camera_grammar_start_frames.py",
@@ -8738,6 +8738,10 @@
     {
       "path": "tools/tests/test_fight_design_gate.py",
       "sha256": "24a1b806bef76f84ec5617968fcf02e7395a5a2f09c72a391ac3abf55499d68f"
+    },
+    {
+      "path": "tools/tests/test_fight_kind_survives_compiler_noncombat.py",
+      "sha256": "151f7d98adfc4e0f61190dfdb0e68d4631923b58b657321f1118b50f0b06a524"
     },
     {
       "path": "tools/tests/test_fight_unit_loudness_role.py",
@@ -10590,6 +10594,10 @@
     {
       "path": "tools/tests/test_screenplay_compile.py",
       "sha256": "6be72aae625885c4d540b0367532bb194ba239eb31226fa5f8902ab76a5beed6"
+    },
+    {
+      "path": "tools/tests/test_screenplay_name_glossary.py",
+      "sha256": "eb4b1224d229a434114df3d0de808e3f2c6d01f4e469487eb38aeb8f95a9d538"
     },
     {
       "path": "tools/tests/test_screenwriter_brief.py",
