@@ -153,6 +153,17 @@ class OnlyWhereTheTickWouldAnswer(_Roots):
         self.assertEqual(self.recorded, [])
 
 
+class NotAProductionRun(_Roots):
+    def test_pipeline_of_another_runtime_never_records(self):
+        self.session()   # a producer session in the env's runtime, but this pipeline runs on another one
+        ctx = type("C", (), {"episode": "E01", "dry": False, "paid_enabled": True, "say": staticmethod(print)})()
+        self.assertIsNone(npl.inline_default_orders(ctx, "S7", *self.loudness_stop()))
+        self.assertEqual(self.recorded, [])
+        os.environ.pop("NALU_RUNTIME_ROOT")
+        self.assertIsNone(npl.inline_default_orders(ctx, "S7", *self.loudness_stop()))
+        self.assertNotIn("NALU_RUNTIME_ROOT", os.environ)
+
+
 class RealRecorderRoundTrip(unittest.TestCase):
     """The real record_supervisor_order.py writes the order; the S7 release lookup reads it in the same run."""
 
@@ -180,7 +191,13 @@ class RealRecorderRoundTrip(unittest.TestCase):
                       "stage_gate_summary": ""}
                 first = npl.s7_default_release_acceptance(ctx, qa, True)
                 self.assertEqual(first["status"], npl.BLOCKED)
-                seqs = npl.inline_default_orders(ctx, "S7", first["blockers"], {"final_release_acceptance": first})
+                saved_runtime = npl.RUNTIME
+                npl.RUNTIME = runtime          # the pipeline of this runtime (paid_stage.sh exports the same roots)
+                try:
+                    seqs = npl.inline_default_orders(ctx, "S7", first["blockers"],
+                                                     {"final_release_acceptance": first})
+                finally:
+                    npl.RUNTIME = saved_runtime
                 self.assertTrue(seqs, json.dumps(first, default=str))
                 again = npl.s7_default_release_acceptance(ctx, qa, True)
                 self.assertEqual((again["status"], again["order_seq"]), (npl.PASS, seqs[0]))

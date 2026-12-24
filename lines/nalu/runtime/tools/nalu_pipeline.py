@@ -17638,10 +17638,14 @@ def inline_default_orders(ctx: Any, stage: str, blockers: list[str], details: di
         scripts = str(ENGINE / "skills" / "nalu-claude-code" / "scripts")
         if scripts not in sys.path:
             sys.path.append(scripts)
-        os.environ.setdefault("NALU_ENGINE_ROOT", str(ENGINE))
-        os.environ.setdefault("NALU_RUNTIME_ROOT", str(RUNTIME))
-        import codex_production as _cp  # noqa: PLC0415
-        out = _cp.inline_default_orders(ctx.episode, stage, list(blockers), details)
+        # only a production run: the tick / paid_stage.sh export both roots, and they name this pipeline's runtime
+        env_runtime = os.environ.get("NALU_RUNTIME_ROOT") or ""
+        if not (os.environ.get("NALU_ENGINE_ROOT") and env_runtime) \
+                or Path(env_runtime).expanduser().resolve() != Path(RUNTIME).expanduser().resolve():
+            out = {"status": "NOT_A_PRODUCTION_RUN"}
+        else:
+            import codex_production as _cp  # noqa: PLC0415
+            out = _cp.inline_default_orders(ctx.episode, stage, list(blockers), details)
     except Exception as exc:  # noqa: BLE001
         out = {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
     try:

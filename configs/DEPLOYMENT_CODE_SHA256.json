@@ -1009,7 +1009,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "59debd15fc879ea8c3291e4496e0ccb6d6da11cad4326a1c160043dfdbcd7741"
+      "sha256": "f0144d8b21484147106050bccd4c5e201a7e420a1a344d9f2d50e9c163651634"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -9673,7 +9673,7 @@
     },
     {
       "path": "tools/tests/test_nalu_inline_default_orders.py",
-      "sha256": "7617ccc287078cdbdff9c5f5ae2f788fef73423ee132b7d06c1a37f15dddecf1"
+      "sha256": "ec52434e5d60420b37b3bde4ed4f98b41540e0fe5445993c8f47095ba19d39f3"
     },
     {
       "path": "tools/tests/test_nalu_kb_final_review_evidence.py",
