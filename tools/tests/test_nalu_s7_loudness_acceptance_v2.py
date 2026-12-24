@@ -212,9 +212,11 @@ class Diagnostic(unittest.TestCase):
         for needle in ('match["s7_path"]', "REUSED_LEVELLED_FILE", "RELEVELLED", "FINAL_FIX_ROUND_S7_RERUN",
                        "match.get('reason')", 'res.blockers = ["RELEASE_AUDIO_LEVELLING_FAILED"]'):
             self.assertIn(needle, body)
-        # one call site only: every S7 pass (first, final-fix rerun, re-entry) goes through the same lookup
-        self.assertEqual(src.count("= s7_release_loudness_acceptance(ctx"), 1)
-        self.assertEqual(src.count('"RELEASE_AUDIO_LEVELLING_FAILED"'), 1)
+        # one stop site: every S7 pass (first, final-fix rerun, re-entry) goes through the same lookup; the second
+        # call is the same lookup again after an order recorded at that stop (INLINE_DEFAULT_ORDERS_V1)
+        self.assertEqual(src.count("= s7_release_loudness_acceptance(ctx"), 2)
+        self.assertEqual(src.count('res.blockers = ["RELEASE_AUDIO_LEVELLING_FAILED"]'), 1)
+        self.assertEqual(src.count('"RELEASE_AUDIO_LEVELLING_FAILED"'), 2)
 
 
 if __name__ == "__main__":

@@ -1784,6 +1784,15 @@ def mechanical_plan(episode: str, stage: str) -> dict[str, Any] | None:
         return None
     blockers = [str(b) for b in row.get("blockers") or []]
     details = row.get("details") if isinstance(row.get("details"), dict) else {}
+    return stop_default_plan(episode, stage, blockers, details)
+
+
+def stop_default_plan(episode: str, stage: str, blockers: list[str], details: dict[str, Any]
+                      ) -> dict[str, Any] | None:
+    """The tick's answer to a stop with these blockers / details (mechanical_plan without the state-file read), so
+    the engine can ask the same question in-run (INLINE_DEFAULT_ORDERS_V1)."""
+    blockers = [str(b) for b in blockers or []]
+    details = details if isinstance(details, dict) else {}
     if not blockers:
         return None
     h3 = [H3_EN_RE.search(b) for b in blockers]
@@ -2245,6 +2254,56 @@ def mechanical_step(ep: str, session: dict[str, Any], wait: dict[str, Any]) -> d
     note(f"{ep} {stage} 机械停点由心跳处理（不唤醒 Codex）：{what}，重跑 {frm}..{until}")
     log_heartbeat_handled(ep, f"MECHANICAL:{plan['kind']}", stage=stage, rerun=[frm, until])
     return {"action": "MECHANICAL_RERUN", "kind": plan["kind"], "what": what, "from": frm, "until": until}
+
+
+INLINE_ORDERS_LEDGER = "inline_default_orders.jsonl"
+INLINE_KINDS = ("RELEASE_AUDIO_LOUDNESS", "S7_GATE_DEFAULTS", "Q2_DEFAULTS")
+
+
+def inline_default_orders(episode: str, stage: str, blockers: list[str], details: dict[str, Any]) -> dict[str, Any]:
+    """INLINE_DEFAULT_ORDERS_V1 (ROAN job_da7519b5, 2026-12-23: seven S6/S7 re-runs of 4-13 min each only to read an
+    order the tick had just recorded).  The engine asks, at the stop itself, the tick's own question
+    (:func:`stop_default_plan`) and records the same §5 default-terms orders with the same tool and text; the stage
+    then reads them and goes on instead of stopping and being re-run.  Only where the tick would have answered: a
+    producer session exists, the line does not wait for the owner, the plan is one of INLINE_KINDS.  At most once per
+    stop (signature ledger) -- if the stage still stops, the tick sees it exactly as before.
+    ``{"status": "RECORDED", "seqs": [...]}`` or ``{"status": <why not>}``.  Never raises."""
+    try:
+        if str(os.environ.get("NALU_INLINE_DEFAULT_ORDERS") or "").strip().lower() in ("0", "off", "false", "no"):
+            return {"status": "OFF"}
+        if not (run_dir(episode) / "session.json").is_file():
+            return {"status": "NO_PRODUCER_SESSION"}
+        if _owner_review_required():
+            return {"status": "OWNER_REVIEW_REQUIRED"}
+        plan = stop_default_plan(episode, stage, blockers, details)
+        if plan is None or plan.get("kind") not in INLINE_KINDS:
+            return {"status": "NO_PLAN", "kind": (plan or {}).get("kind")}
+        orders = plan.get("orders") or [plan]
+        sig = hashlib.sha256(json.dumps([episode, stage, sorted(str(b) for b in blockers),
+                                         [[o["gate_id"], sorted(o["detectors"]), sorted(o["media"])] for o in orders]],
+                                        ensure_ascii=False).encode()).hexdigest()[:16]
+        ledger = run_dir(episode) / INLINE_ORDERS_LEDGER
+        try:
+            seen = {json.loads(x).get("sig") for x in ledger.read_text(encoding="utf-8").splitlines() if x.strip()}
+        except (OSError, ValueError):
+            seen = set()
+        if sig in seen:
+            return {"status": "ALREADY_TRIED", "sig": sig}
+        seqs, parts = [], []
+        for o in orders:
+            out = record_default_order(episode, o["gate_id"], o["detectors"], o["media"], o["context"])
+            if out.get("status") != "RECORDED":
+                return {"status": "RECORD_FAILED", "gate_id": o["gate_id"], "record": out, "seqs": seqs}
+            seqs.append(out.get("seq"))
+            parts.append(f"{o['gate_id']} 默认接受订单 seq={out.get('seq')}（{len(o['detectors'])} 项）")
+        with ledger.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "sig": sig,
+                                 "stage": stage, "kind": plan["kind"], "seqs": seqs}, ensure_ascii=False) + "\n")
+        note(f"{episode} {stage} 机械停点在运行中处理（不重跑）：{'；'.join(parts)} 由引擎代记，本次运行接着往下走")
+        log_heartbeat_handled(episode, f"INLINE:{plan['kind']}", stage=stage, seqs=seqs)
+        return {"status": "RECORDED", "seqs": seqs, "kind": plan["kind"]}
+    except Exception as exc:  # noqa: BLE001 -- the stop then goes to the tick exactly as before
+        return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
 
 
 def direct_run_mechanical_step(ep: str, session: dict[str, Any]) -> dict[str, Any] | None:

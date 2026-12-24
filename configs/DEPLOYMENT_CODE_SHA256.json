@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2940,
+  "file_count": 2942,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1009,7 +1009,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "d69b35023d5d33e0eacde13fc7d462e5aafa972b593064cee3a8d9cd770aa5c7"
+      "sha256": "f0144d8b21484147106050bccd4c5e201a7e420a1a344d9f2d50e9c163651634"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1357,7 +1357,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "0b67add629d089b99b4403393339bb958b5190373728117111290dcb0510de4f"
+      "sha256": "8b5d005926974944092ebbfddff95afce71c54b8c25acded3b1d9f94951dc448"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -7720,6 +7720,10 @@
       "sha256": "b37d95f6c7f35f25c1f3d9731fc04a42635936a51b0cc6c8956c07d65813c786"
     },
     {
+      "path": "tools/tests/test_asr_units_language.py",
+      "sha256": "0b88f07b71d4f1fe32231177806948239b9db01a75fea111e890b6f5fa96ce52"
+    },
+    {
       "path": "tools/tests/test_assembly_audio_continuity.py",
       "sha256": "22481bd67a2844fd6821ab039433e5eb0c7fa7f970de2e1e7154f8e36bc67e59"
     },
@@ -8685,7 +8689,7 @@
     },
     {
       "path": "tools/tests/test_episode_wall_time.py",
-      "sha256": "17ac45debee032f02e0f41c46242431cb2ba90c0fddc3fcb2d8e18e6b3b3df62"
+      "sha256": "9da0d2f771f458997328121ddd675dcd871b4d3d79dfd2bbc98e203b81d943c0"
     },
     {
       "path": "tools/tests/test_episodes_in_flight.py",
@@ -9668,6 +9672,10 @@
       "sha256": "f1d7adf8eb99605c89e1d848ef604af7df14dbdb6bca35a2f4a647698fb1db37"
     },
     {
+      "path": "tools/tests/test_nalu_inline_default_orders.py",
+      "sha256": "ec52434e5d60420b37b3bde4ed4f98b41540e0fe5445993c8f47095ba19d39f3"
+    },
+    {
       "path": "tools/tests/test_nalu_kb_final_review_evidence.py",
       "sha256": "5fdf4008f1a88b628c657bf719c0ed430701ebdbc46fdc892b8d1155518e21c2"
     },
@@ -9825,7 +9833,7 @@
     },
     {
       "path": "tools/tests/test_nalu_s7_loudness_acceptance_v2.py",
-      "sha256": "e5aa5d055c09b6d8376a5714a2c3bd94c9dd8d6717cbcaf3ce3ca66ccf5565aa"
+      "sha256": "8f8d7b1b9980b3ed851cf8f23a9096c487d65a4576b287f0292b64b77e47c60c"
     },
     {
       "path": "tools/tests/test_nalu_scoped_qa_paths.py",

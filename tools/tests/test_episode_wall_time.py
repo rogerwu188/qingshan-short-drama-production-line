@@ -221,7 +221,8 @@ class S7CollectsCameraAndDetectorStopsTests(unittest.TestCase):
         det = src.index("tools/final_cut_audience_detectors.py\",", cam)
         self.assertLess(cam, det)
         self.assertNotIn("return res", src[cam:src.index("\n", cam + 200)])
-        self.assertIn("res.blockers = deferred_s7_blockers + [", src)
+        self.assertIn("stop = deferred_s7_blockers + [", src)
+        self.assertIn("res.blockers = deferred_s7_blockers + stop[-1:]", src)
         self.assertIn("if deferred_s7_blockers:\n        res.steps.extend(steps)\n        res.blockers = "
                       "deferred_s7_blockers\n        return res", src)
 
