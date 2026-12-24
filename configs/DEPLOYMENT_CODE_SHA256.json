@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2940,
+  "file_count": 2941,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1009,7 +1009,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "d69b35023d5d33e0eacde13fc7d462e5aafa972b593064cee3a8d9cd770aa5c7"
+      "sha256": "59debd15fc879ea8c3291e4496e0ccb6d6da11cad4326a1c160043dfdbcd7741"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1357,7 +1357,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "0b67add629d089b99b4403393339bb958b5190373728117111290dcb0510de4f"
+      "sha256": "8b5d005926974944092ebbfddff95afce71c54b8c25acded3b1d9f94951dc448"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -7718,6 +7718,10 @@
     {
       "path": "tools/tests/test_are_hard_continuation_media.py",
       "sha256": "b37d95f6c7f35f25c1f3d9731fc04a42635936a51b0cc6c8956c07d65813c786"
+    },
+    {
+      "path": "tools/tests/test_asr_units_language.py",
+      "sha256": "0b88f07b71d4f1fe32231177806948239b9db01a75fea111e890b6f5fa96ce52"
     },
     {
       "path": "tools/tests/test_assembly_audio_continuity.py",

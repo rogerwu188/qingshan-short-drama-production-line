@@ -14588,51 +14588,61 @@ def s6_q2(ctx: Ctx, res: StageResult) -> dict[str, Any]:
                                              if partial else "")))
         return detail
 
-    # device 1101 E24: the review's plan answers (role / cast / location / period) are objective failures too --
-    # the same one engine redo per unit, within the episode headroom, before the admission is built
-    vlm_redo = s6_q2_auto_redo(ctx, review=review)
-    detail["vlm_auto_redo"] = vlm_redo
-    owed = s6_q2_record_oily_owed(ctx, vlm_redo, review_path)
-    if owed:
-        detail["oily_redo_owed_to_final_fix"] = owed
-    if vlm_redo.get("status") == "PARKED_FOR_REDO":
-        units = [row["unit_id"] for row in vlm_redo.get("selected") or []]
-        ctx.say("-- S6.q2: engine redo (VLM plan failure, once per unit): " + ", ".join(units))
-        detail["status"] = BLOCKED
-        detail["blockers"] = ["Q2_AUTO_REDO_PARKED:" + ",".join(units)]
-        detail["q2_auto_redo_parked"] = units
-        return detail
+    # INLINE_DEFAULT_ORDERS_V1 (ROAN job_da7519b5, 2026-12-23): a partial admission the heartbeat answers with the
+    # §5 VIDEO-Q2-ASSEMBLY-ADMISSION order is answered here instead -- the order is recorded and the admission rebuilt
+    # in this run (the frames / OCR / identity pass above is not repeated: 216 s per re-run on that episode)
+    for _q2_pass in (1, 2):
+        # device 1101 E24: the review's plan answers (role / cast / location / period) are objective failures too --
+        # the same one engine redo per unit, within the episode headroom, before the admission is built
+        vlm_redo = s6_q2_auto_redo(ctx, review=review)
+        detail["vlm_auto_redo"] = vlm_redo
+        owed = s6_q2_record_oily_owed(ctx, vlm_redo, review_path)
+        if owed:
+            detail["oily_redo_owed_to_final_fix"] = owed
+        if vlm_redo.get("status") == "PARKED_FOR_REDO":
+            units = [row["unit_id"] for row in vlm_redo.get("selected") or []]
+            ctx.say("-- S6.q2: engine redo (VLM plan failure, once per unit): " + ", ".join(units))
+            detail["status"] = BLOCKED
+            detail["blockers"] = ["Q2_AUTO_REDO_PARKED:" + ",".join(units)]
+            detail["q2_auto_redo_parked"] = units
+            return detail
 
-    # 焚骨宴 E06 (2026-12-07): owner-class items S6 cannot fix inside its one redo (an 「油腻」 face whose redo is spent,
-    # a burn beyond tolerance after its retry) and correct burns (#447) never stop S6: the engine records them and
-    # admits the clip for assembly; the S7 final-fix round takes the owner items first (owner reserve)
-    s6_burn_records_normalise(ctx)
-    detail["owner_deferral"] = s6_q2_owner_deferral(ctx, review, vlm_redo)
-    build_step = qa_run(ctx, [VIDEO_Q2, "build", "--episode", ctx.episode,
-                              "--review", review_path], name="s6_q2_build_admission")
-    res.steps.append(build_step)
-    verdict = qa_json(build_step)
-    index = read_json(Path(verdict.get("out") or ""), {}) or {}
-    detail.update({
-        "review_file": str(review_path),
-        "review_file_sha256": sha256_file(review_path),
-        "reviewed_at": review.get("reviewed_at"),
-        "verdict_counts": review.get("verdict_counts"),
-        "q2_index": verdict.get("out"),
-        "q2_status": verdict.get("status"),
-        "admitted": verdict.get("admitted"),
-        "units": verdict.get("units"),
-        "assembly_allowed_unit_ids": index.get("assembly_allowed_unit_ids"),
-        "rejected_unit_ids": index.get("rejected_unit_ids"),
-        "receipts": index.get("receipts"),
-        "review_results": index.get("review_results"),
-        "status": PASS if verdict.get("status") == "ALL_ADMITTED" else BLOCKED,
-        "blockers": ([] if verdict.get("status") == "ALL_ADMITTED"
-                     else [f"Q2_{verdict.get('status')}"] + [
-                         f"{row.get('unit_id')}:{(row.get('failures') or ['?'])[0]}"
-                         for row in (index.get("results") or [])
-                         if row.get("downstream_status") != "ADMITTED_FOR_ASSEMBLY"][:8]),
-    })
+        # 焚骨宴 E06 (2026-12-07): owner-class items S6 cannot fix inside its one redo (an 「油腻」 face whose redo is spent,
+        # a burn beyond tolerance after its retry) and correct burns (#447) never stop S6: the engine records them and
+        # admits the clip for assembly; the S7 final-fix round takes the owner items first (owner reserve)
+        s6_burn_records_normalise(ctx)
+        detail["owner_deferral"] = s6_q2_owner_deferral(ctx, review, vlm_redo)
+        build_step = qa_run(ctx, [VIDEO_Q2, "build", "--episode", ctx.episode,
+                                  "--review", review_path], name="s6_q2_build_admission")
+        res.steps.append(build_step)
+        verdict = qa_json(build_step)
+        index = read_json(Path(verdict.get("out") or ""), {}) or {}
+        detail.update({
+            "review_file": str(review_path),
+            "review_file_sha256": sha256_file(review_path),
+            "reviewed_at": review.get("reviewed_at"),
+            "verdict_counts": review.get("verdict_counts"),
+            "q2_index": verdict.get("out"),
+            "q2_status": verdict.get("status"),
+            "admitted": verdict.get("admitted"),
+            "units": verdict.get("units"),
+            "assembly_allowed_unit_ids": index.get("assembly_allowed_unit_ids"),
+            "rejected_unit_ids": index.get("rejected_unit_ids"),
+            "receipts": index.get("receipts"),
+            "review_results": index.get("review_results"),
+            "status": PASS if verdict.get("status") == "ALL_ADMITTED" else BLOCKED,
+            "blockers": ([] if verdict.get("status") == "ALL_ADMITTED"
+                         else [f"Q2_{verdict.get('status')}"] + [
+                             f"{row.get('unit_id')}:{(row.get('failures') or ['?'])[0]}"
+                             for row in (index.get("results") or [])
+                             if row.get("downstream_status") != "ADMITTED_FOR_ASSEMBLY"][:8]),
+        })
+        if (_q2_pass == 1 and detail["status"] != PASS and not detail.get("q2_auto_redo_parked")
+                and inline_default_orders(ctx, "S6", list(res.blockers or []) + list(detail.get("blockers") or []),
+                                          {"q2_admission": detail})):
+            detail["inline_default_order"] = True
+            continue
+        break
     if index.get("results"):
         detail["knowledge_events"] = kb_events(
             "record_review_round", episode=ctx.episode, stage="S6", kind="Q2",
@@ -15912,6 +15922,25 @@ def s7_camera_motion_gate(ctx: Ctx, res: StageResult) -> dict[str, Any] | None:
     ctx.say(f"   !! FINAL-CUT-CAMERA-MOTION stays FAIL ({', '.join(failing)}); continuing on line-owner order "
             f"seq={order.get('seq')} {order.get('order')!s:.40} -> {acceptance_path.name}")
     return step
+
+
+def s7_camera_gate_reread(ctx: Ctx, res: StageResult, steps: list[dict[str, Any]],
+                          deferred: list[str]) -> list[str]:
+    """INLINE_DEFAULT_ORDERS_V1: after the camera-motion order was recorded in this run, the gate is evaluated again
+    (same candidate, same measurement) exactly as the tick's re-run would; its step replaces the earlier one.
+    Returns the deferred S7 blockers left (the camera one gone when its order now carries the FAIL)."""
+    if not any(b.startswith("FINAL_CUT_CAMERA_MOTION_FAIL:") for b in deferred):
+        return deferred
+    again = s7_camera_motion_gate(ctx, res)
+    if again is None:
+        return deferred
+    for i in range(len(steps) - 1, -1, -1):
+        if steps[i].get("name") == "s7_camera_motion_gate":
+            steps[i] = again
+            break
+    if again["exit_code"] == 0 or again.get("accepted_by_line_owner_order"):
+        return [b for b in deferred if not b.startswith("FINAL_CUT_CAMERA_MOTION_FAIL:")]
+    return deferred
 
 
 BURNED_TEXT_COVER_GATE_ID = "H3-BURNED-TEXT-COVER"
@@ -17593,6 +17622,36 @@ def _loudness_prior_reports(p: Any, final_sha: str | None) -> dict[str, dict[str
             prior.setdefault(old_sha, {"path": str(parked), "picture": old.get("source_video_stream_sha256"),
                                        "failures": [str(f) for f in old.get("failures") or [] if str(f)]})
     return prior
+
+
+def inline_default_orders(ctx: Any, stage: str, blockers: list[str], details: dict[str, Any]) -> list[Any] | None:
+    """INLINE_DEFAULT_ORDERS_V1 (ROAN job_da7519b5, 2026-12-23): a stop whose §5 default-terms order the heartbeat
+    records mechanically (loudness, camera motion + audience detectors, final release, video Q2) used to end the run;
+    the tick then recorded the order and re-ran the whole stage -- S7 4-13 min, S6 4 min, seven times on one episode.
+    The heartbeat's own decision (codex_production.inline_default_orders -> stop_default_plan, the same tool, text
+    and refusals) is asked here, at the stop; when it records, the caller reads the new order and the run goes on.
+    The seqs recorded, or None (nothing recorded: the stop stands and the tick handles it exactly as before).
+    Never on a dry / unpaid run, never raises."""
+    if getattr(ctx, "dry", False) or not getattr(ctx, "paid_enabled", True):
+        return None
+    try:
+        scripts = str(ENGINE / "skills" / "nalu-claude-code" / "scripts")
+        if scripts not in sys.path:
+            sys.path.append(scripts)
+        os.environ.setdefault("NALU_ENGINE_ROOT", str(ENGINE))
+        os.environ.setdefault("NALU_RUNTIME_ROOT", str(RUNTIME))
+        import codex_production as _cp  # noqa: PLC0415
+        out = _cp.inline_default_orders(ctx.episode, stage, list(blockers), details)
+    except Exception as exc:  # noqa: BLE001
+        out = {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+    try:
+        getattr(ctx, "_inline_orders", []).append({"stage": stage, **out})
+    except Exception:  # noqa: BLE001
+        pass
+    if out.get("status") != "RECORDED":
+        return None
+    ctx.say(f"   INLINE_DEFAULT_ORDERS: {out.get('kind')} recorded seq={out.get('seqs')} in this run (no re-run)")
+    return list(out.get("seqs") or [])
 
 
 def s7_release_loudness_acceptance(ctx: Any, p: Any, failing: list[str],
@@ -19349,6 +19408,11 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
         if getattr(ctx, "_final_fix_rerun", False):
             match["s7_pass"] = "FINAL_FIX_ROUND_S7_RERUN"
         res.details["release_audio_loudness_acceptance_lookup"] = match
+        if order is None and inline_default_orders(ctx, "S7", ["RELEASE_AUDIO_LEVELLING_FAILED"], res.details):
+            # INLINE_DEFAULT_ORDERS_V1: the order the tick would record after this stop is on file -- read it now
+            order, match2 = s7_release_loudness_acceptance(ctx, p, failing, final_sha)
+            match.update({k: v for k, v in match2.items() if k not in ("s7_path", "level_step_exit_code", "s7_pass")})
+            match["inline_default_order"] = True
         if order is None:
             res.steps.extend(steps)
             res.blockers = ["RELEASE_AUDIO_LEVELLING_FAILED"]
@@ -19503,10 +19567,25 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
         if order is None:
             res.details.setdefault("s7_gate_orders_needed", []).append(
                 s7_audience_order_needed(gate_result, failing, p.final_candidate, final_sha))
-            res.steps.extend(steps)
-            res.blockers = deferred_s7_blockers + [
+            stop = deferred_s7_blockers + [
                 "FINAL_CUT_AUDIENCE_DETECTORS_FAIL:" + str(gate_step.get("stdout_tail") or "")[-400:]]
-            return res
+            if inline_default_orders(ctx, "S7", stop, res.details):
+                # INLINE_DEFAULT_ORDERS_V1: both orders of this stop are on file -- read them as the re-run would
+                deferred_s7_blockers = s7_camera_gate_reread(ctx, res, steps, deferred_s7_blockers)
+                order = _rga.find_acceptance(
+                    _gate_acceptance_orders(ctx), episode=ctx.episode, gate_id="FINAL-CUT-AUDIENCE-DETECTORS",
+                    failing=failing, media_sha256=final_sha, media_item_id="loudness",
+                    expected_issuer=ctx.authority.get("line_owner_id") or "", engine_root=ENGINE)
+                if order is not None:
+                    res.details["s7_gate_orders_recorded_inline"] = res.details.pop("s7_gate_orders_needed", None)
+                    res.details["knowledge_events_detectors"] = kb_events(
+                        "record_final_cut", episode=ctx.episode, kind="S7_DETECTOR", items=failing,
+                        media_sha256=final_sha, evidence={"gate": "FINAL-CUT-AUDIENCE-DETECTORS"},
+                        detector_report=str(detector_report), accepted_order_seq=order.get("seq"))
+            if order is None:
+                res.steps.extend(steps)
+                res.blockers = deferred_s7_blockers + stop[-1:]
+                return res
         record = _rga.acceptance_record(order, episode=ctx.episode, gate_id="FINAL-CUT-AUDIENCE-DETECTORS",
                                         failing=failing, media_sha256=final_sha, media_item_id="loudness",
                                         gate_result_path=str(p.assembly / f"{ctx.episode}_FINAL_CUT_AUDIENCE_GATE.json"))
@@ -19519,6 +19598,10 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
         ctx.say(f"   !! FINAL-CUT-AUDIENCE-DETECTORS stays FAIL ({', '.join(failing)}); continuing on line-owner order "
                 f"seq={order.get('seq')} {order.get('order')!s:.40} -> {acceptance_path.name}")
 
+    if deferred_s7_blockers and inline_default_orders(ctx, "S7", deferred_s7_blockers, res.details):
+        deferred_s7_blockers = s7_camera_gate_reread(ctx, res, steps, deferred_s7_blockers)
+        if not deferred_s7_blockers:
+            res.details["s7_gate_orders_recorded_inline"] = res.details.pop("s7_gate_orders_needed", None)
     if deferred_s7_blockers:
         res.steps.extend(steps)
         res.blockers = deferred_s7_blockers
@@ -19572,6 +19655,10 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
     release: dict[str, Any] = {}
     if res.status != PASS:
         release = s7_default_release_acceptance(ctx, final_qa, review_rejected)
+        if release.get("order_needed") and inline_default_orders(
+                ctx, "S7", list(release.get("blockers") or []), {"final_release_acceptance": release}):
+            # INLINE_DEFAULT_ORDERS_V1: the release order is on file -- the re-run would only read it
+            release = {**s7_default_release_acceptance(ctx, final_qa, review_rejected), "inline_default_order": True}
         res.details["final_release_acceptance"] = release
     if failing_gates:
         # classified in the event layer: never-invoked / bookkeeping / combined-verdict rows are not failures of
