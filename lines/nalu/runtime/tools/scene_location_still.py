@@ -735,27 +735,63 @@ def consistency_check(master: Path, plate: Path, environ: dict[str, str] | None 
         return {"status": "NOT_MEASURED", "reason": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
 
+#: PARALLEL_ANGLE_PLATES_V1 (ROAN job_da7519b5, 2026-12-23: 6 plates one after another took 941 s of S5): the plates
+#: of an episode are independent edits of their masters, so they run side by side -- at most the keyframe batch's own
+#: concurrency (submit_giggle_image_manifest --concurrency 6), each start staggered 2 s like the multi-pass review.
+#: The same requests, the same transactions, the same consistency check; only the waiting overlaps.
+ANGLE_WORKERS_ENV = "NALU_PLATE_WORKERS"
+DEFAULT_ANGLE_WORKERS = 6
+ANGLE_STAGGER_S = 2.0
+
+
+def angle_workers(environ: dict[str, str] | None = None) -> int:
+    env = os.environ if environ is None else environ
+    try:
+        return max(1, min(DEFAULT_ANGLE_WORKERS, int(str(env.get(ANGLE_WORKERS_ENV) or DEFAULT_ANGLE_WORKERS))))
+    except ValueError:
+        return DEFAULT_ANGLE_WORKERS
+
+
 def generate_angles(rows: list[dict[str, Any]], registry: dict[str, Any], *, client: Any, engine_root: Path,
                     out_dir: Path, episode: str, save: Callable[[], None], wait_seconds: float = DEFAULT_WAIT_SECONDS,
                     check: Callable[[Path, Path], dict[str, Any]] = consistency_check,
-                    anime: bool | None = None) -> list[dict[str, Any]]:
+                    anime: bool | None = None, workers: int | None = None,
+                    sleep: Callable[[float], None] = time.sleep) -> list[dict[str, Any]]:
     """One gpt-image-2 edit of the master per (location, angle), through the durable single-image path; a READY
-    plate is kept only when the consistency check does not FAIL."""
-    results = []
+    plate is kept only when the consistency check does not FAIL.  Jobs run side by side (PARALLEL_ANGLE_PLATES_V1):
+    each works on its own copy of its transaction row and every write to the shared registry (and its ``save``)
+    happens under one lock; results come back in ``rows`` order."""
+    import copy  # noqa: PLC0415
+    import threading  # noqa: PLC0415
     if anime is None:
         anime = _render_style.resolve_runtime(episode) == _render_style.ANIME
     common = angle_common(anime)
-    for row in rows:
+    lock = threading.Lock()
+    sub = registry.setdefault("angle_jobs", {})
+    workers = angle_workers() if workers is None else max(1, int(workers))
+    parallel = workers > 1 and len(rows) > 1
+
+    def one(index: int, row: dict[str, Any]) -> dict[str, Any]:
         location, angle = row["location_id"], row["angle"]
-        entry = registry.setdefault("locations", {}).setdefault(location, {})
-        sub = registry.setdefault("angle_jobs", {})
-        job_reg = {"locations": sub}
         key = f"{location}#{angle}"
+        with lock:
+            entry = registry.setdefault("locations", {}).setdefault(location, {})
+            scene_ids = list(entry.get("scene_ids") or [])
+            mine: dict[str, Any] = {"locations": {key: copy.deepcopy(sub[key])} if key in sub else {}}
+
+        def save_mine() -> None:
+            with lock:
+                if key in mine["locations"]:
+                    sub[key] = copy.deepcopy(mine["locations"][key])
+                save()
+
+        if parallel and index:
+            sleep(ANGLE_STAGGER_S * (index % workers))
         out_path = out_dir / f"{episode}_{safe_key(location)}_ANGLE_{angle}.png"
-        job_row = {"location_id": key, "scene_ids": entry.get("scene_ids") or [], "source_shot_id": "",
+        job_row = {"location_id": key, "scene_ids": scene_ids, "source_shot_id": "",
                    "source_keyframe": row["master"], "source_keyframe_sha256": row["master_sha256"]}
-        result = generate_one(job_row, job_reg, client=client, engine_root=engine_root, out_dir=out_dir,
-                              episode=episode, wait_seconds=wait_seconds, save=save,
+        result = generate_one(job_row, mine, client=client, engine_root=engine_root, out_dir=out_dir,
+                              episode=episode, wait_seconds=wait_seconds, save=save_mine,
                               prompt=ANGLE_PROMPTS[angle] + _render_style.aspect_header(
                                   common, _render_style.episode_aspect(episode)),
                               task_key=f"{TASK_PREFIX}__{safe_key(location)}__angle_{angle.lower()}",
@@ -769,10 +805,29 @@ def generate_angles(rows: list[dict[str, Any]], registry: dict[str, Any], *, cli
                          cost_credits=result.get("cost_credits"))
         elif result["status"] in ("PENDING", "SUBMITTED", "DOWNLOAD_PENDING"):
             plate["status"] = "SUBMITTED"
-        entry.setdefault("angles", {})[angle] = plate
-        save()
-        results.append({"location_id": location, "angle": angle, **plate})
-    return results
+        with lock:
+            if key in mine["locations"]:
+                sub[key] = copy.deepcopy(mine["locations"][key])
+            registry["locations"][location].setdefault("angles", {})[angle] = plate
+            save()
+        return {"location_id": location, "angle": angle, **plate}
+
+    if not parallel:
+        return [one(i, row) for i, row in enumerate(rows)]
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+    # the submit guard env var is set once for the whole pool: each job's own set/restore then never removes it
+    # while another job is between its intent and its POST
+    previous = os.environ.get("QINGSHAN_DURABLE_SUBMITTER_CONTEXT")
+    os.environ["QINGSHAN_DURABLE_SUBMITTER_CONTEXT"] = "1"
+    try:
+        with ThreadPoolExecutor(max_workers=min(workers, len(rows))) as pool:
+            futures = [pool.submit(one, i, row) for i, row in enumerate(rows)]
+            return [f.result() for f in futures]
+    finally:
+        if previous is None:
+            os.environ.pop("QINGSHAN_DURABLE_SUBMITTER_CONTEXT", None)
+        else:
+            os.environ["QINGSHAN_DURABLE_SUBMITTER_CONTEXT"] = previous
 
 
 def main(argv: list[str] | None = None) -> int:

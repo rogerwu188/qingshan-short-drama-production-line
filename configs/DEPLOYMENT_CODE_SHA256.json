@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2942,
+  "file_count": 2943,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1165,7 +1165,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/scene_location_still.py",
-      "sha256": "c735b5027f6e59f7498cc67eaf7ba0e4dbb19a6c22f51f02d5e65baec4501a4d"
+      "sha256": "1a8b92abf6b7bda785f6ac81d3c0cf22be63aa3c3dfa163d9b78cafeba06b479"
     },
     {
       "path": "lines/nalu/runtime/tools/screenplay_checks.py",
@@ -1209,7 +1209,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/storyboard_review.py",
-      "sha256": "6006151283354a1a42408630f9e59559df665c49e78f4661708abef082947888"
+      "sha256": "d3a69f97483419c24086cc018fd29090b1d5cfb1a5f9183dc8aac882744e089b"
     },
     {
       "path": "lines/nalu/runtime/tools/studio_asset_resolve.py",
@@ -9798,6 +9798,10 @@
     {
       "path": "tools/tests/test_nalu_s5_keyframe_needs_post.py",
       "sha256": "2de618ae37c4f92df8dd7bb1493afcf017abe1399fd1d0cb22b419e8bcce11da"
+    },
+    {
+      "path": "tools/tests/test_nalu_s5_parallel.py",
+      "sha256": "098d1989f4200aa93313f5e0afb6c186a8c7dbdb15cc52352eef72bc43a6c04d"
     },
     {
       "path": "tools/tests/test_nalu_s5_reopens_s3_for_unlocked_asset.py",
