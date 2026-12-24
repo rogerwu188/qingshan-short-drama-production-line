@@ -706,20 +706,54 @@ def physics_verdict(answer: dict[str, Any]) -> dict[str, Any] | None:
     return {"problem": problem, "fix": _clean(answer.get("fix"), 240), "hands": bad_hands, "floating": floating}
 
 
+#: PARALLEL_PHYSICS_V1 (ROAN job_da7519b5, 2026-12-23: the board call plus 8 one-frame physics calls one after another
+#: took 14 of the step's 20 min): the per-frame calls are independent, so they run side by side -- at most 4, each
+#: start staggered 2 s (the multi-pass final review already runs up to 6 Gemini calls this way, gemini_review_passes),
+#: with call_vlm's own 429 / 5xx retries.  Same frames, same prompt, same calls; findings in shot order.
+PHYSICS_WORKERS_ENV = "NALU_STORYBOARD_PHYSICS_WORKERS"
+DEFAULT_PHYSICS_WORKERS = 4
+PHYSICS_STAGGER_S = 2.0
+
+
+def physics_workers(environ: dict[str, str] | None = None) -> int:
+    env = os.environ if environ is None else environ
+    try:
+        return max(1, min(6, int(str(env.get(PHYSICS_WORKERS_ENV) or DEFAULT_PHYSICS_WORKERS))))
+    except ValueError:
+        return DEFAULT_PHYSICS_WORKERS
+
+
 def physics_findings(shots: list[dict[str, Any]], call: Callable[[list[dict[str, Any]]], dict[str, Any]],
-                     environ: dict[str, str] | None = None) -> tuple[dict[str, dict[str, Any]], float]:
-    """({shot_id: finding}, credits): the per-frame hands / props physics pass (IMPOSSIBLE_FRAME)."""
+                     environ: dict[str, str] | None = None, *, workers: int = 1,
+                     sleep: Callable[[float], None] = time.sleep) -> tuple[dict[str, dict[str, Any]], float]:
+    """({shot_id: finding}, credits): the per-frame hands / props physics pass (IMPOSSIBLE_FRAME).  ``workers`` > 1
+    runs the frames side by side (PARALLEL_PHYSICS_V1); the result does not depend on the order they answer in."""
     env = os.environ if environ is None else environ
     if _clean(env.get(PHYSICS_CHECK_ENV)).lower() == "off":
         return {}, 0.0
-    out: dict[str, dict[str, Any]] = {}
-    credits = 0.0
+    jobs: list[tuple[dict[str, Any], bytes]] = []
     for row in shots:
         try:
-            data = jpeg_bytes(Path(row["keyframe"]), side=PHYSICS_IMAGE_SIDE)
+            jobs.append((row, jpeg_bytes(Path(row["keyframe"]), side=PHYSICS_IMAGE_SIDE)))
         except Exception:  # noqa: BLE001 -- a missing frame is the board review's business
             continue
-        answer = call([{"text": PHYSICS_PROMPT}, image_part(data)])
+    parallel = workers > 1 and len(jobs) > 1
+
+    def one(index: int, data: bytes) -> dict[str, Any]:
+        if parallel and index:
+            sleep(PHYSICS_STAGGER_S * (index % workers))
+        return call([{"text": PHYSICS_PROMPT}, image_part(data)])
+
+    if parallel:
+        from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+        with ThreadPoolExecutor(max_workers=min(workers, len(jobs))) as pool:
+            futures = [pool.submit(one, i, data) for i, (_row, data) in enumerate(jobs)]
+            answers = [f.result() for f in futures]
+    else:
+        answers = [one(i, data) for i, (_row, data) in enumerate(jobs)]
+    out: dict[str, dict[str, Any]] = {}
+    credits = 0.0
+    for (row, _data), answer in zip(jobs, answers):
         credits += float(answer.get("credits") or 0.0)
         if answer.get("status") != "OK":
             continue
@@ -823,7 +857,8 @@ def run(*, episode: str, editorial: dict[str, Any], contract: dict[str, Any] | N
     def vlm(parts: list[dict[str, Any]]) -> dict[str, Any]:
         return call_vlm(parts, model=model, res="DEFAULT", key=key, base_url=base_url, post=post, sleep=sleep)
 
-    physics, record["credits"]["physics"] = physics_findings(shots, vlm, env)
+    physics, record["credits"]["physics"] = physics_findings(shots, vlm, env, workers=physics_workers(env),
+                                                             sleep=sleep)
     merge_physics(review, physics)
     record["physics_check"] = {"shots_flagged": sorted(physics),
                                "enabled": _clean(env.get(PHYSICS_CHECK_ENV)).lower() != "off"}
@@ -881,15 +916,20 @@ def run(*, episode: str, editorial: dict[str, Any], contract: dict[str, Any] | N
                     rparts += [{"text": f"REFERENCE [{r['reference_shot']}]"},
                                image_part(jpeg_bytes(Path(by_id[r["reference_shot"]]["keyframe"])))]
                 rparts += [{"text": f"EDITED [{r['shot_id']}]"}, image_part(jpeg_bytes(Path(r["keyframe"])))]
-            again = call_vlm(rparts, model=model, res=res, key=key, base_url=base_url, post=post, sleep=sleep)
+            # every edited frame must also be physically possible (an edit can create a floating prop): that pass
+            # always runs on the swapped frames, so it runs beside the re-check (PARALLEL_PHYSICS_V1)
+            from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+            with ThreadPoolExecutor(max_workers=1) as side:
+                physics_future = side.submit(physics_findings, [by_id[r["shot_id"]] for r in swapped], vlm, env,
+                                             workers=physics_workers(env), sleep=sleep)
+                again = call_vlm(rparts, model=model, res=res, key=key, base_url=base_url, post=post, sleep=sleep)
+                still_impossible, spent = physics_future.result()
             record["credits"]["recheck"] = round(record["credits"]["recheck"] + (again.get("credits") or 0.0), 3)
             verdicts = {_clean(x.get("shot")): x for x in (parse_json(again.get("text") or "").get("shots") or [])
                         if isinstance(x, dict)} if again.get("status") == "OK" else {}
             record[f"recheck_call{'' if round_no == 1 else f'_round{round_no}'}"] = {
                 k: again.get(k) for k in ("status", "http_status", "retries", "usage", "error")}
             fixed_again = lens_gaze_findings({"shots": [by_id[r["shot_id"]] for r in swapped]}, env)
-            # every edited frame must also be physically possible (an edit can create a floating prop)
-            still_impossible, spent = physics_findings([by_id[r["shot_id"]] for r in swapped], vlm, env)
             record["credits"]["physics"] = round(record["credits"].get("physics", 0.0) + spent, 3)
             for r in swapped:
                 verdict = verdicts.get(r["shot_id"])
