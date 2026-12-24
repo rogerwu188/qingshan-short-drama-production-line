@@ -205,10 +205,21 @@ def latin_subtitle(subtitle, language):
     return " · ".join(parts)
 
 
+#: CTA_WITHOUT_HOST_V1 (ROAN job_da7519b5, 2026-12-23; the Everyday finds rule of 2026-12-16): a customer's card line
+#: written for a host name and a room link the order did not give -- "Watch the lead live ·" -- is drawn as
+#: "Watch live": "the lead" stands for the host's name, and a separator with nothing after it for the missing link.
+_CTA_HOST_PLACEHOLDER = re.compile(r"\bthe\s+(?:lead|host|streamer)\s+(?=live\b)", re.I)
+_DANGLING_SEPARATOR = re.compile(r"[\s·•|/:\-\u2013\u2014]+$")
+
+
 def brief_line(brief):
     """The card's last line an episode's production brief asks for (``end_card_line``: a customer's script names its
-    own card, ROAN "Everyday finds" 2026-12-16); None = the language's 未完待续."""
-    return " ".join(str((brief or {}).get("end_card_line") or "").split()) or None
+    own card, ROAN "Everyday finds" 2026-12-16); None = the language's 未完待续.  The host placeholder is replaced by
+    the brief's ``host_name`` when there is one, else dropped; a dangling separator is dropped (CTA_WITHOUT_HOST_V1)."""
+    line = " ".join(str((brief or {}).get("end_card_line") or "").split())
+    host = " ".join(str((brief or {}).get("host_name") or "").split())
+    line = _CTA_HOST_PLACEHOLDER.sub(lambda _m: f"{host} " if host else "", line)
+    return _DANGLING_SEPARATOR.sub("", line).strip() or None
 
 
 #: how long the card stands; a brief may ask for longer (``end_card_seconds``), never for less than a reader needs

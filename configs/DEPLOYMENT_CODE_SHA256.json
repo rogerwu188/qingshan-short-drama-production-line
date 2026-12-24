@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2943,
+  "file_count": 2944,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1401,7 +1401,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/make_endcard.py",
-      "sha256": "47cbd901c0fa173039f0e3bc897187969723e6c609676b8cf8c3d371c8bab010"
+      "sha256": "b351bc2af2703b83e54d0978b349e5a698eb0c69a65013b97306adcff6942113"
     },
     {
       "path": "skills/nalu-claude-code/scripts/plan_compile.sh",
@@ -8630,6 +8630,10 @@
     {
       "path": "tools/tests/test_en_runtime_contractions.py",
       "sha256": "fc0854f9ab95d394bac7d8c6e321dc91681c208b0f8b7b39fbd22ad6614a626f"
+    },
+    {
+      "path": "tools/tests/test_endcard_cta_without_host.py",
+      "sha256": "b2fb8a32049b29b94ad7c5481ab29c5c825a1e4499b325bd8e7322c34c46c464"
     },
     {
       "path": "tools/tests/test_engine_restart.py",
