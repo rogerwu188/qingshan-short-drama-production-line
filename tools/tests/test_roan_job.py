@@ -295,7 +295,7 @@ class StartJobTest(unittest.TestCase):
                 self.assertEqual(started[0][0], "E01")
                 dispatch = (s.runtime / "briefs" / "E01_DISPATCH.md").read_text()
                 for needle in ("target_seconds：**90**", "dialogue_language：`zh`", "X2C 发行关闭", "male_lead",
-                               "__front", "budget_cap：500", "job_0123456789abcdef", "总集数：**2 集**"):
+                               "__SOURCE_PHOTO", "budget_cap：500", "job_0123456789abcdef", "总集数：**2 集**"):
                     self.assertIn(needle, dispatch)
                 job = rj.load_job(s.runtime)
                 self.assertEqual((job["status"], job["released_through"], job["episodes"]), ("ACTIVE", 1, 2))
