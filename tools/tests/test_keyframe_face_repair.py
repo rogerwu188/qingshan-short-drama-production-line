@@ -288,3 +288,40 @@ def test_host_closer_follows_a_host_edit_that_stayed_under_the_target(tmp_path, 
     assert out["repairs"][0]["outcome"] == "REPAIRED" and out["repairs"][0]["cosine_vs_photo_after"] == 0.8
     assert "medium close-up" in sent["prompt"] and str(photo) == str(sent["refs"][-1])
     assert [r["kind"] for r in kfr.plan(**plan)] == ["HOST_FACE"]  # new bytes: measured again, never a second closer
+
+
+def test_v1_portrait_is_redone_from_the_staged_frame_or_the_staged_frame_returns(tmp_path, monkeypatch):
+    """HOST_CLOSER v2: a v1 closer portrait (eyes in the lens) is redone once from the staged frame it replaced; under
+    0.38 the staged frame goes back."""
+    frame, plan = setup_repair(tmp_path, code="SCENE-AUTHORITY-LOCK")
+    runtime = tmp_path / "rt"
+    photo = runtime / "runtime" / "character_sources" / "CHAR-X__SOURCE_PHOTO.png"
+    photo.parent.mkdir(parents=True)
+    photo.write_bytes(b"photo")
+    (photo.parent / "ROAN_CAST_MAP.json").write_text(json.dumps(
+        {"female_lead": {"character_id": "CHAR-X", "photo": str(photo), "is_host": True}}))
+    monkeypatch.setenv("NALU_RUNTIME_ROOT", str(runtime))
+    staged_dir = plan["preprod"] / "keyframe_face_repair"
+    staged_dir.mkdir(parents=True)
+    staged = staged_dir / "S1__staged.png"
+    Image.new("RGB", (144, 256), (1, 2, 3)).save(staged)
+    kfr.write_json(kfr.record_path(plan["preprod"], "E1"), {"repairs": [
+        {"shot_id": "S1", "kind": "HOST_FACE", "source_sha256": "x", "sha256": sha(staged), "outcome": "REPAIRED",
+         "cosine_vs_photo_after": 0.31},
+        {"shot_id": "S1", "kind": "HOST_CLOSER", "source_sha256": sha(staged), "sha256": sha(frame),
+         "outcome": "REPAIRED", "cosine_vs_photo_before": 0.31, "cosine_vs_photo_after": 0.46}]})
+    rows = kfr.plan(**plan)
+    assert [r["kind"] for r in rows] == ["HOST_CLOSER"] and rows[0]["staged_frame"] == str(staged)
+    sent = {}
+
+    def generate(job, registry, *, client, out_path, prompt, reference_paths, **_):
+        sent.update(prompt=prompt, refs=reference_paths)
+        Image.open(reference_paths[0]).convert("RGB").save(out_path)
+        return {"status": "READY", "cost_credits": 2.22}
+    out = kfr.run(rows, episode="E1", preprod=plan["preprod"], manifest=plan["manifest"], library={},
+                  engine_root=tmp_path, client=None, generate=generate,
+                  faces_of=lambda p: [face(A, 0.5)], embed=lambda p: [0.0, 0.0, 1.0] if "PHOTO" in str(p) else A)
+    rep = out["repairs"][0]
+    assert rep["outcome"] == "STAGED_FRAME_RESTORED" and sha(frame) == sha(staged) and rep["version"] == 2
+    assert str(sent["refs"][0]) == str(staged) and "never on the camera" in sent["prompt"]
+    assert kfr.plan(**plan) == []
