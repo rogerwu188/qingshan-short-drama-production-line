@@ -5669,7 +5669,7 @@
     },
     {
       "path": "tools/h3_english_contract_io.py",
-      "sha256": "1048756c18d6a6428bd00d4aae28ea3a2ea515f661993f7a2f98f603838798cf"
+      "sha256": "f59433dd0b06af8fe827d6e14fa3fd27c715c8d534529bf1295bb14afeea429f"
     },
     {
       "path": "tools/h3_fleet_queue.py",
@@ -9669,7 +9669,7 @@
     },
     {
       "path": "tools/tests/test_nalu_h3_video_model.py",
-      "sha256": "2cb222a72dc8adb8ccd353b1cba9dbf1d5ccb6dd1cee11a3a87da78b7d1a9ed2"
+      "sha256": "c666f19848d46e620c2e185b65719926cfc6c48247cbfb0773868bff0f465a6b"
     },
     {
       "path": "tools/tests/test_nalu_identity_chain_fixes.py",

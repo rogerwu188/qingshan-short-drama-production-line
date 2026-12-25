@@ -267,6 +267,11 @@ def apply_answers(unit: dict[str, Any], answers: dict[str, Any]) -> dict[str, An
     row = request_row(unit, plan)
     rows = (answers or {}).get("units") or {}
     answer = rows.get(row["answer_key"]) or rows.get(str(unit.get("unit_id"))) or {}
+    if answer.get("source_digest") and answer.get("source_digest") != row["source_digest"]:
+        # H3_ENGLISH_SOURCE_DIGEST_BOUND_V1 (ROAN job_da7519b5 E01 v2, 2026-12-25): the lead was recast -- her looks and
+        # wardrobe changed in the source while the plan's execution semantics did not, and the old English (the old
+        # jacket and top) was bound on the key alone.  A recorded translation of different source text is stale.
+        answer = {"english": answer.get("english")}
     if not answer.get("english") or answer.get("execution_semantics_sha256") != plan["execution_semantics_sha256"]:
         # same source text, different plan metadata: reuse that translation for this plan
         reuse = next((r for k, r in rows.items() if (k == str(unit.get("unit_id")) or k.startswith(f"{unit.get('unit_id')}@"))
