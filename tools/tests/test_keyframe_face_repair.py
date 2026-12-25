@@ -241,3 +241,17 @@ def test_host_face_already_near_costs_nothing(tmp_path, monkeypatch):
                   embed=lambda p: A)
     assert out["repairs"][0]["outcome"] == "HOST_FACE_ALREADY_NEAR" and out["credits"] == 0
     assert kfr.plan(**plan) == []
+
+
+def test_a_sheet_face_try_does_not_close_the_host_edit(tmp_path, monkeypatch):
+    frame, plan = setup_repair(tmp_path, code="SCENE-AUTHORITY-LOCK")
+    runtime = tmp_path / "rt"
+    photo = runtime / "runtime" / "character_sources" / "p.png"
+    photo.parent.mkdir(parents=True)
+    photo.write_bytes(b"photo")
+    (photo.parent / "ROAN_CAST_MAP.json").write_text(json.dumps(
+        {"female_lead": {"character_id": "CHAR-X", "photo": str(photo), "is_host": True}}))
+    monkeypatch.setenv("NALU_RUNTIME_ROOT", str(runtime))
+    kfr.write_json(kfr.record_path(plan["preprod"], "E1"), {"repairs": [
+        {"shot_id": "S1", "kind": "FACE", "source_sha256": sha(frame), "outcome": "NOT_BETTER_FRAME_KEPT"}]})
+    assert [r["kind"] for r in kfr.plan(**plan)] == ["HOST_FACE"]
