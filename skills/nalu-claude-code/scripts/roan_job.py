@@ -1453,10 +1453,14 @@ def received(runtime: Path, episode: str) -> bool:
 
 
 def next_episode_gate(runtime: Path, episode: str) -> str:
-    """'' when the tick may start the episode after ``episode``; else the reason it waits (ROAN job only)."""
-    job = active(runtime)
+    """'' when the tick may start the episode after ``episode``; else the reason it waits (ROAN job only).  A finished
+    job (STOPPED, its redelivery closed) never opens a next episode: on 0216 (job_da7519b5 E01 v2, 2026-12-25) the
+    tick started an "E02" of a one-episode order the minute the remake was uploaded."""
+    job = load_job(runtime)
     if not job:
         return ""
+    if not active(runtime):
+        return f"ROAN_JOB_{str(job.get('status') or 'NOT_ACTIVE').upper()}"
     nxt = ep_number(episode) + 1
     if nxt > int(job.get("episodes") or 0):
         return "ROAN_JOB_ALL_EPISODES_PRODUCED"
