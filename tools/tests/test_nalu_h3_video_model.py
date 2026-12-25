@@ -111,6 +111,19 @@ class H3EnglishContractTests(unittest.TestCase):
             again = io.bind_or_request([changed], answers_path)
             self.assertEqual([r["reason"] for r in again], ["STALE_SOURCE_CHANGED"])
 
+    def test_answer_for_other_source_text_is_stale_even_with_the_same_plan(self):
+        """H3_ENGLISH_SOURCE_DIGEST_BOUND_V1: a recast changes looks / wardrobe in the source, not the plan semantics;
+        the recorded English of the old source must not bind (job_da7519b5 E01 v2, 2026-12-25)."""
+        unit = self.unit()
+        row = io.request_row(unit)
+        good = {"execution_semantics_sha256": row["execution_semantics_sha256"], "english": _fill(row["english"])}
+        stale = io.apply_answers(unit, {"units": {row["answer_key"]: {**good, "source_digest": "0" * 64}}})
+        self.assertEqual(stale["reason"], "STALE_SOURCE_CHANGED")
+        self.assertNotIn("h3_provider_english_contract", unit)
+        self.assertIsNone(io.apply_answers(unit, {"units": {row["answer_key"]: {**good,
+                                                                               "source_digest": row["source_digest"]}}}))
+        self.assertIsNone(io.apply_answers(self.unit(), {"units": {row["answer_key"]: good}}))  # legacy answer: as before
+
     def test_answer_with_chinese_or_wrong_shape_is_rejected(self):
         unit = self.unit()
         row = io.request_row(unit)
