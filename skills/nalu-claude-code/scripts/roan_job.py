@@ -585,7 +585,7 @@ DISPATCH_GENERATED = """# {ep} 派单（ROAN 订单 · 无剧本，系统原创 
 CAST_PROVIDED = """cast.mode = provided：用户提供了主演照片（`{cast_dir}`，清单 `{cast_manifest}`）：
 {rows}
 - 写完叙事正典与生成合同、定下每个角色的 character_id 之后、跑 S3 之前：按剧本判断谁是男主 / 女主 / 男二 / 女二 / 配角，
-  把对应照片**复制**为 `$NALU_RUNTIME_ROOT/runtime/character_sources/<CHAR-ID>__front<扩展名>`（文件名必须以 character_id 开头），
+  把对应照片**复制**为 `$NALU_RUNTIME_ROOT/runtime/character_sources/<CHAR-ID>__SOURCE_PHOTO<扩展名>`（文件名必须以 character_id 开头、带 `__SOURCE_PHOTO`：S3 按真人照片处理，同龄、发型照片、服装按本卡），
   并写 `$NALU_RUNTIME_ROOT/runtime/character_sources/ROAN_CAST_MAP.json`：`{{"<role>": {{"character_id": "...", "name": "...", "photo": "..."}}}}`。
 - 对应规则：成员写了「演剧本角色「名字」」的，照片给剧本里这个名字的角色（名字按剧本里的写法或其译名匹配）；
   标了「直播间主播本人」的（第 1 位）演该角色，没写名字时演剧本的主角；其余按 role 对应。

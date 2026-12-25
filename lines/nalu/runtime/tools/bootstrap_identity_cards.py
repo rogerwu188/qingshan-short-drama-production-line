@@ -678,6 +678,30 @@ SAME_IDENTITY_PLUS_SOURCE_CLAUSE_V2 = (
 )
 
 
+# ROAN_CAST_PHOTO_V1 (2026-12-25, ROAN order job_da7519b5 v2): a ROAN cast photo (`<CHAR-ID>__SOURCE_PHOTO<ext>`, written
+# by the order's writer) is a photo of the real person who plays the part today -- the room's host.  The default clause
+# de-ages her and throws her hairstyle away, the V2 clause dresses her in Tang/Song robes; neither fits a contemporary
+# order.  Here: same face, same age, hairstyle from the photo, wardrobe from the card, face evenly and brightly lit.
+SOURCE_PHOTO_MARK = "SOURCE_PHOTO"
+SOURCE_FACE_CLAUSE_PHOTO = (
+    "【参考图·最高优先级】画中人物必须是参考图里的同一个真人——同一张脸：脸型轮廓、眉骨、眼距与眼型、眼皮、"
+    "鼻梁鼻翼、嘴唇、下颌线、耳形、肤色都与参考图一致，人脸识别应判定为同一人，熟人一眼能认出是她/他本人。"
+    "参考图中的年龄即本人年龄：不年轻化、不老化、不换脸、不改五官比例、不美化成另一个人。"
+    "发型按参考图（盘发/扎发方式、发际线、额前与鬓边碎发都一致）。服装按本卡描述重新呈现，合身、利落、有型；"
+    "忽略参考图中的服装、背景、光线与画幅。脸部受光明亮均匀，五官清楚可辨。"
+    "当本卡的外貌描述与参考图的脸或发型有冲突时，以参考图为准。"
+)
+SAME_IDENTITY_PLUS_SOURCE_CLAUSE_PHOTO = (
+    "【参考图】第一张参考图是同一人物已锁定的全身身份基准照：发型、服装、体型与之一致，只改变取景与朝向。"
+    "第二张参考图是这个人物的真人照片，面部身份以第二张为最高优先级：脸型轮廓、眉骨、眼距与眼型、眼皮、鼻梁鼻翼、嘴唇、"
+    "下颌线都必须与之一致，人脸识别应判定为同一人；年龄与第二张一致，不年轻化、不换脸、不改五官比例。"
+)
+
+
+def is_photo_source(sources: list[dict[str, Any]]) -> bool:
+    return any(SOURCE_PHOTO_MARK in Path(str(row.get("file") or "")).name for row in sources or [])
+
+
 def verified_requirement_reuse(requirements: dict[str, Any]) -> set[str]:
     """Only byte-verified historical locks can omit a new generation prompt."""
     reused = set()
@@ -755,6 +779,8 @@ def source_clauses(sources: list[dict[str, Any]], *, preserve_original: bool = F
             "不年轻化、不老化、不削瘦面颊、不美颜、不换装。只调整取景、朝向与中性灰底；原图拼版中的多个角度是同一个人，输出仅一人。",
             "【参考图】第一张为同一人物全身卡，第二张为原始身份参考；原始参考的脸型、五官、年龄、肤色、发型、发饰和服装优先。"
             "只改变取景与朝向，不年轻化、不老化、不换装；输出仅一人。")
+    if is_photo_source(sources):
+        return SOURCE_FACE_CLAUSE_PHOTO, SAME_IDENTITY_PLUS_SOURCE_CLAUSE_PHOTO
     if any("SOURCE_V2" in str(row.get("file") or "") for row in sources):
         return SOURCE_FACE_CLAUSE_V2, SAME_IDENTITY_PLUS_SOURCE_CLAUSE_V2
     return SOURCE_FACE_CLAUSE, SAME_IDENTITY_PLUS_SOURCE_CLAUSE
@@ -1001,7 +1027,9 @@ def build_plan(
             # fingerprint), so it comes from an explicit per-episode policy file, not from
             # what happens to be on disk: <prompt_dir>/../view_reference_policy.json
             # {"dual_reference_subjects": ["CHAR-QINMING"]}.
-            dual = bool(sources) and (subject_id in dual_reference_subjects(prompt_dir) or redo_dual)
+            # ROAN_CAST_PHOTO_V1: a real person's photo re-anchors every view (a view from the base plate alone drifts)
+            dual = bool(sources) and (subject_id in dual_reference_subjects(prompt_dir) or redo_dual
+                                      or is_photo_source(sources))
             prompt = ensure_prompt_file(
                 prompt_dir / f"{episode}-{subject_id}__{view}{source_suffix}{regen_suffix}.txt",
                 view_prompt_text(base_text, view, reference_clause=(

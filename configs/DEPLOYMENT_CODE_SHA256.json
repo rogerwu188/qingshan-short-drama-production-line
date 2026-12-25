@@ -761,7 +761,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/bootstrap_identity_cards.py",
-      "sha256": "3cbe1f532d961537068e2e6b023d375c0effbb5b42f358977eb6f07e31da71ed"
+      "sha256": "764d2dfdb7da66588d17459bf483e8c230f79be3782c43662e258aae8c43a2c5"
     },
     {
       "path": "lines/nalu/runtime/tools/bootstrap_runtime_root.py",
@@ -1437,7 +1437,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_job.py",
-      "sha256": "7bb6dc1c4cde0c1fe3f798ca777c5efe5e8edc17406d620de83065d6354daa92"
+      "sha256": "5d97bf7b50769f96f5d53f80f81c085a964671af4ad58e90d80e360f6261e752"
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_voice.py",
@@ -9185,7 +9185,7 @@
     },
     {
       "path": "tools/tests/test_identity_original_preservation.py",
-      "sha256": "20f1551eb59005c2fe13a3859829d6eda7d61fa797766751089d62bf0fd49da1"
+      "sha256": "12d30336478af194cbf715ab7ce1dffd722b16e44a3a051309369539f0eb6132"
     },
     {
       "path": "tools/tests/test_identity_plate_id_boundary.py",
@@ -10433,7 +10433,7 @@
     },
     {
       "path": "tools/tests/test_roan_job.py",
-      "sha256": "713643833aa638c72786ac4b8757f00f8597ef8c8eb8f1c0f39f0a86c3699a68"
+      "sha256": "bb0a1880264d7280e46e5c4744f6bf2fa9d5a6992ac15843481864275461d0b0"
     },
     {
       "path": "tools/tests/test_roan_sell_drama.py",

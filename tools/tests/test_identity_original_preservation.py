@@ -44,3 +44,16 @@ class OriginalPreservation(unittest.TestCase):
             self.assertNotIn('只去除年龄痕迹', text)
         self.assertEqual(mod.source_clauses([{'file': 'original.png'}])[0], mod.SOURCE_FACE_CLAUSE)
         self.assertEqual(mod.source_clauses([{'file': 'SOURCE_V2.png'}])[0], mod.SOURCE_FACE_CLAUSE_V2)
+
+    def test_roan_cast_photo_keeps_age_and_hair_without_period_robes(self):
+        mod = importlib.import_module('bootstrap_identity_cards')
+        rows = [{'file': '/rt/character_sources/CHAR-LEAD__SOURCE_PHOTO.webp'}]
+        base, view = mod.source_clauses(rows)
+        self.assertEqual(base, mod.SOURCE_FACE_CLAUSE_PHOTO)
+        self.assertIn('不年轻化', base)
+        self.assertIn('发型按参考图', base)
+        self.assertNotIn('只去除年龄痕迹', base)
+        self.assertNotIn('唐宋', base)
+        self.assertNotIn('已年轻化', view)
+        self.assertTrue(mod.is_photo_source(rows))
+        self.assertFalse(mod.is_photo_source([{'file': '/x/SOURCE_PHOTOS_dir/CHAR-A.png'}]))
