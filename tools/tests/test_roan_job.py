@@ -439,6 +439,33 @@ class DeliveryTest(unittest.TestCase):
         rj.write_json(rj.job_path(self.runtime), job)
         self.assertIsNone(rj.deliver_tick(self.cp, uploader=self.up))                     # received: done
 
+    def test_finished_job_redelivers_only_its_open_remake_with_extras(self):
+        """REDELIVERY_SCOPE_V1: a STOPPED job uploads nothing; an OPEN redelivery uploads that episode once as the new
+        version with its extras, then closes (job_da7519b5 E01 v2, 2026-12-25)."""
+        job = rj.load_job(self.runtime)
+        job.update(status="STOPPED", received=["E01"],
+                   deliveries={"E01": {"sha256": "old", "url": "https://files.test/old", "attempt": 1}})
+        rj.write_json(rj.job_path(self.runtime), job)
+        self.assertEqual(rj.active(self.runtime), {})
+        self.assertIsNone(rj.deliver_tick(self.cp, uploader=self.up))
+        job["redelivery"] = {"episode": "E01", "version": 2, "status": "OPEN", "extras": {"lead_face_score": 0.5}}
+        job["hold_delivery"] = ["E01"]
+        rj.write_json(rj.job_path(self.runtime), job)
+        self.assertTrue(rj.active(self.runtime))
+        self.assertIsNone(rj.deliver_tick(self.cp, uploader=self.up))   # held until the maintainer releases it
+        job["hold_delivery"] = []
+        rj.write_json(rj.job_path(self.runtime), job)
+        self.assertEqual(rj.deliver_tick(self.cp, uploader=self.up)["episode"], "E01")
+        job = rj.load_job(self.runtime)
+        row = job["deliveries"]["E01"]
+        self.assertEqual((row["version"], row["lead_face_score"], row["attempt"], row["sha256"]),
+                         (2, 0.5, 2, sha(b"video-bytes")))
+        self.assertEqual(job["redelivery"]["status"], "DELIVERED")
+        self.assertEqual(rj.active(self.runtime), {})
+        self.assertIsNone(rj.deliver_tick(self.cp, uploader=self.up))
+        self.assertEqual(len(self.uploads), 1)
+        self.assertEqual(rj.report(self.runtime)["redelivery"]["status"], "DELIVERED")
+
     def test_hold_delivery_keeps_a_finished_cut_on_the_box(self):
         job = rj.load_job(self.runtime)
         job["hold_delivery"] = ["E01"]

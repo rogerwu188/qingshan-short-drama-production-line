@@ -108,10 +108,21 @@ def load_job(runtime: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) and data.get("schema") == SCHEMA else {}
 
 
+def redelivery_open(job: dict[str, Any]) -> dict[str, Any]:
+    """REDELIVERY_SCOPE_V1 (ROAN job_da7519b5 E01 v2, 2026-12-25): an episode of a finished job (STOPPED, dispatch
+    DONE) remade for the customer -- ``ROAN_JOB.json`` ``redelivery`` {episode, version, status: OPEN, extras} written
+    by the maintainer.  While it is OPEN the job counts as in production (X2C off, plain props, the order's title, the
+    remade cut delivered as a new version); the upload closes it.  {} when none is open."""
+    red = job.get("redelivery") if isinstance(job, dict) else None
+    return red if isinstance(red, dict) and red.get("status") == "OPEN" and EP_RE.fullmatch(str(red.get("episode") or "")) \
+        else {}
+
+
 def active(runtime: Path) -> dict[str, Any]:
-    """The active job ({} when none): X2C off, release gating and delivery on."""
+    """The active job ({} when none): X2C off, release gating and delivery on.  A finished job with an OPEN
+    redelivery counts too (REDELIVERY_SCOPE_V1)."""
     job = load_job(runtime)
-    return job if job.get("status") == "ACTIVE" else {}
+    return job if job.get("status") == "ACTIVE" or redelivery_open(job) else {}
 
 
 def ep_number(ep: str) -> int:
@@ -1347,6 +1358,9 @@ def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None
                 note(runtime, f"ROAN {ep} 片头/片尾剧名重画（{why}）：{fixed.get('status')}"
                               f"{'，' + str(fixed.get('error')) if fixed.get('error') else ''}")
             prev = deliveries.get(ep) or {}
+            red = redelivery_open(job)
+            if job.get("status") != "ACTIVE" and red.get("episode") != ep:  # a finished job delivers only its remake
+                continue
             drama = cut
             ad_fields: dict[str, Any] = {}
             if wants_ads(job, ep, prev):
@@ -1384,8 +1398,13 @@ def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None
                 row.update(ad_fields, drama_seconds=drama_s)
                 if ad_fields["ad_seconds"] and isinstance(total, (int, float)) and isinstance(drama_s, (int, float)):
                     row["ad_seconds"] = round(max(0.0, total - drama_s), 2)
+            if red.get("episode") == ep:  # REDELIVERY_SCOPE_V1: the remake's version and measured fields (lead_face_score)
+                extras = red.get("extras") if isinstance(red.get("extras"), dict) else {}
+                row.update({k: v for k, v in extras.items() if k not in row}, version=red.get("version"))
             if up.get("url"):
                 row.update(url=up["url"], expires_at=up.get("expires_at"))
+                if red.get("episode") == ep:
+                    red.update(status="DELIVERED", delivered_at=now_iso(), sha256=sha)
             else:
                 row["error"] = str(up.get("error") or "UPLOAD_FAILED")[:200]
             deliveries[ep] = row
@@ -1453,6 +1472,8 @@ def report(runtime: Path) -> dict[str, Any] | None:
         return None
     out = {k: job.get(k) for k in ("job_id", "brief_id", "account", "status", "episodes", "released_through",
                                    "received", "deliveries", "started_at", "e01_start", "parked_series", "video")}
+    if isinstance(job.get("redelivery"), dict):  # REDELIVERY_SCOPE_V1
+        out["redelivery"] = {k: job["redelivery"].get(k) for k in ("episode", "version", "status", "delivered_at")}
     if isinstance(job.get("voice"), dict):  # VOICE-CONSENT-1: mode / state only (never the sample or its URL)
         out["voice"] = {"mode": job["voice"].get("mode"), "status": job["voice"].get("status"),
                         "cleaned_at": (job.get("voice_cleanup") or {}).get("at")}
