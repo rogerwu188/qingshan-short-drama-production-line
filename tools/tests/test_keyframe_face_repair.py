@@ -255,3 +255,36 @@ def test_a_sheet_face_try_does_not_close_the_host_edit(tmp_path, monkeypatch):
     kfr.write_json(kfr.record_path(plan["preprod"], "E1"), {"repairs": [
         {"shot_id": "S1", "kind": "FACE", "source_sha256": sha(frame), "outcome": "NOT_BETTER_FRAME_KEPT"}]})
     assert [r["kind"] for r in kfr.plan(**plan)] == ["HOST_FACE"]
+
+
+def test_host_closer_follows_a_host_edit_that_stayed_under_the_target(tmp_path, monkeypatch):
+    """HOST_CLOSER: after one host edit left her under 0.40, one closer recomposition, kept only when nearer."""
+    frame, plan = setup_repair(tmp_path, code="SCENE-AUTHORITY-LOCK")
+    runtime = tmp_path / "rt"
+    photo = runtime / "runtime" / "character_sources" / "CHAR-X__SOURCE_PHOTO.png"
+    photo.parent.mkdir(parents=True)
+    photo.write_bytes(b"photo")
+    (photo.parent / "ROAN_CAST_MAP.json").write_text(json.dumps(
+        {"female_lead": {"character_id": "CHAR-X", "photo": str(photo), "is_host": True}}))
+    monkeypatch.setenv("NALU_RUNTIME_ROOT", str(runtime))
+    kfr.write_json(kfr.record_path(plan["preprod"], "E1"), {"repairs": [
+        {"shot_id": "S1", "kind": "HOST_FACE", "source_sha256": sha(frame), "outcome": "NOT_BETTER_FRAME_KEPT",
+         "cosine_vs_photo_before": 0.2}]})
+    rows = kfr.plan(**plan)
+    assert [r["kind"] for r in rows] == ["HOST_CLOSER"] and rows[0]["score_before"] == 0.2
+    P, near = [0.0, 0.0, 1.0], [0.0, 0.6, 0.8]
+    sent = {}
+
+    def generate(job, registry, *, client, out_path, prompt, reference_paths, **_):
+        sent.update(prompt=prompt, refs=reference_paths)
+        answer = Image.open(reference_paths[0]).convert("RGB")
+        answer.paste((10, 20, 30), (0, 0, 40, 40))
+        answer.save(out_path)
+        return {"status": "READY", "cost_credits": 2.22}
+    out = kfr.run(rows, episode="E1", preprod=plan["preprod"], manifest=plan["manifest"], library={},
+                  engine_root=tmp_path, client=None, generate=generate,
+                  faces_of=lambda p: [face(near if "keyframe_face_repair" in str(p) else A, 0.5)],
+                  embed=lambda p: P if "PHOTO" in str(p) else A)
+    assert out["repairs"][0]["outcome"] == "REPAIRED" and out["repairs"][0]["cosine_vs_photo_after"] == 0.8
+    assert "medium close-up" in sent["prompt"] and str(photo) == str(sent["refs"][-1])
+    assert [r["kind"] for r in kfr.plan(**plan)] == ["HOST_FACE"]  # new bytes: measured again, never a second closer
