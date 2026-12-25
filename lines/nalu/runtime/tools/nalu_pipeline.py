@@ -12986,6 +12986,17 @@ def s6_planned_credits_for_unbound(ctx: Ctx) -> int:
             f"({len(tasks) - len(unbound)} already bound in the durable store)")
     return planned
 
+def s6_clips_missing(ctx: Any) -> list[str]:
+    """Planned units (S2 unit timing map) whose clip is not on disk.  A passed S6 whose clips were parked (a §4 redo, a
+    recast: ROAN job_da7519b5 E01 v2, 2026-12-25) must run again instead of SKIPPED_ALREADY_PASS.  Never raises."""
+    try:
+        timing = read_json(ctx.p.preprod_reports / f"{ctx.episode}_UNIT_TIMING_MAP_S2.json", {}) or {}
+        units = [str(u.get("unit_id")) for u in timing.get("units") or [] if isinstance(u, dict) and u.get("unit_id")]
+        return [u for u in units if not (ctx.p.video_media / f"{u}.mp4").is_file()]
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def s6_unbound_task_keys(ctx: Ctx) -> list[str]:
     """Task keys of the current transaction manifest with no SUBMITTED_TASK_ID_BOUND record."""
     manifest = read_json(ctx.p.video_transaction, {}) or {}
@@ -20611,6 +20622,7 @@ def run_episode(ctx: Ctx) -> int:
         if (not ctx.force and sid not in refresh.get("force", ()) and row.get("status") in TERMINAL_OK
                 and (fingerprint is None or fingerprint == row.get("input_fingerprint"))
                 and not (sid == "S5" and (s5_keyframes_missing(ctx) or s5_q1_not_all_admitted(ctx)))
+                and not (sid == "S6" and s6_clips_missing(ctx))
                 and not (sid == "S3" and row.get("reopen_required"))):
             ctx.say(f"\n-- {sid} {STAGE_TITLES[sid]}: SKIPPED (already PASS, inputs unchanged)")
             row["status"] = SKIPPED
