@@ -52,7 +52,9 @@ def roan_display_title(runtime_root: Path) -> str:
         job = json.loads((Path(runtime_root) / "series" / "ROAN_JOB.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return ""
-    if not isinstance(job, dict) or job.get("status") != "ACTIVE":
+    red = job.get("redelivery") if isinstance(job, dict) else None  # REDELIVERY_SCOPE_V1: a finished job's remake
+    if not isinstance(job, dict) or not (job.get("status") == "ACTIVE"
+                                         or (isinstance(red, dict) and red.get("status") == "OPEN")):
         return ""
     return str(job.get("display_title") or "").strip()
 

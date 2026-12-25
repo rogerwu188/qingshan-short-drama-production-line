@@ -40,6 +40,15 @@ def _runtime(runtime_root: str | os.PathLike[str] | None) -> Path | None:
     return Path(root).expanduser() if root else None
 
 
+def job_in_production(job: object) -> bool:
+    """A ROAN job whose rules apply: ACTIVE, or finished with an OPEN redelivery (REDELIVERY_SCOPE_V1, 2026-12-25:
+    the E01 v2 remake of job_da7519b5 lost the plain-props line because the job was STOPPED)."""
+    if not isinstance(job, dict):
+        return False
+    red = job.get("redelivery")
+    return job.get("status") == "ACTIVE" or (isinstance(red, dict) and red.get("status") == "OPEN")
+
+
 def active(runtime_root: str | os.PathLike[str] | None = None) -> bool:
     """True for an active ROAN job or an explicit ``generation.plain_props``.  Never raises."""
     root = _runtime(runtime_root)
@@ -47,7 +56,7 @@ def active(runtime_root: str | os.PathLike[str] | None = None) -> bool:
         return False
     try:
         job = json.loads((root / "series" / "ROAN_JOB.json").read_text(encoding="utf-8"))
-        if isinstance(job, dict) and job.get("status") == "ACTIVE":
+        if job_in_production(job):
             return True
     except (OSError, ValueError):
         pass
@@ -77,7 +86,7 @@ def featured_products(runtime_root: str | os.PathLike[str] | None = None) -> lis
         job = json.loads((root / "series" / "ROAN_JOB.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    if not isinstance(job, dict) or job.get("status") != "ACTIVE":
+    if not job_in_production(job):
         return []
     return [str(p.get("name")) for p in job.get("products") or [] if isinstance(p, dict) and p.get("name")]
 

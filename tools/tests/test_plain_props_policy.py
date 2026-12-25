@@ -35,6 +35,13 @@ class PlainPropsTest(unittest.TestCase):
             (rt / "qingshan.json").unlink()
             (rt / "series" / "ROAN_JOB.json").write_text(json.dumps({"status": "ACTIVE"}), "utf-8")
             self.assertTrue(pp.active(rt))
+            # REDELIVERY_SCOPE_V1: a finished job's open remake keeps the rule; a closed one does not
+            red = {"status": "STOPPED", "redelivery": {"episode": "E01", "status": "OPEN"}}
+            (rt / "series" / "ROAN_JOB.json").write_text(json.dumps(red), "utf-8")
+            self.assertTrue(pp.active(rt))
+            red["redelivery"]["status"] = "DELIVERED"
+            (rt / "series" / "ROAN_JOB.json").write_text(json.dumps(red), "utf-8")
+            self.assertFalse(pp.active(rt))
 
     def test_keyframe_block_carries_the_rule_on_a_roan_job(self):
         self.assertNotIn(pp.KEYFRAME_ZH, bkm.visual_culture_block(CONTRACT))
