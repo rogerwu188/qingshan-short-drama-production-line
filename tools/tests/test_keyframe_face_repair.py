@@ -325,3 +325,4 @@ def test_v1_portrait_is_redone_from_the_staged_frame_or_the_staged_frame_returns
     assert rep["outcome"] == "STAGED_FRAME_RESTORED" and sha(frame) == sha(staged) and rep["version"] == 2
     assert str(sent["refs"][0]) == str(staged) and "never on the camera" in sent["prompt"]
     assert kfr.plan(**plan) == []
+    assert kfr.awaiting_review(plan["preprod"], "E1", "S1", {sha(frame)}, "")  # restored frame goes to Q1, not a redraw

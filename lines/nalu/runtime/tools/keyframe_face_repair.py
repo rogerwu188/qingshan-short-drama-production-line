@@ -419,7 +419,8 @@ def plan(*, episode: str, preprod: Path, manifest: dict[str, Any], harvest: dict
 def awaiting_review(preprod: Path, episode: str, shot: str, shas: set[str], reviewed_sha: str) -> bool:
     """The repaired bytes are on disk and Q1 has not judged them yet: nothing to submit, they go to Q1."""
     record = read_json(record_path(preprod, episode), {}) or {}
-    return any(r.get("shot_id") == shot and r.get("outcome") == "REPAIRED" and r.get("sha256") in shas
+    return any(r.get("shot_id") == shot and r.get("outcome") in ("REPAIRED", "STAGED_FRAME_RESTORED")
+               and r.get("sha256") in shas
                and r.get("sha256") != reviewed_sha for r in record.get("repairs") or [])
 
 
