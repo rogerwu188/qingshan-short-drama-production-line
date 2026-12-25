@@ -198,11 +198,19 @@ def matched_faces(faces: list[dict[str, Any]], cast: dict[str, list[float]]) -> 
 
 
 def host_subject(runtime_root: Path | str | None = None) -> dict[str, Any] | None:
-    """{character_id, photo} of a ROAN order's host cast member with a photo on disk, else None."""
+    """{character_id, photo} of a ROAN order's host cast member with a photo on disk, else None.
+
+    HOST_ROLE_FROM_JOB_V1 (ROAN job_381041d8, 2026-12-25): the writer writes ROAN_CAST_MAP.json as
+    ``{role: {character_id, name, photo}}`` (roan_job.CAST_PROVIDED) with no ``is_host``; the host is named in
+    ``series/ROAN_JOB.json`` ``cast_files[].is_host`` by role (as roan_voice.host_character reads it).  A map row
+    whose role is the job's host role counts as the host, so an automatic order no longer skips the host-face path."""
     root = Path(runtime_root or os.environ.get("NALU_RUNTIME_ROOT") or "").expanduser()
     data = read_json(root.joinpath(*CAST_MAP), {}) if str(root) not in ("", ".") else {}
-    for row in (data or {}).values() if isinstance(data, dict) else []:
-        if isinstance(row, dict) and row.get("is_host") and row.get("character_id"):
+    job = read_json(root / "series" / "ROAN_JOB.json", {}) if str(root) not in ("", ".") else {}
+    host_roles = {str(c.get("role") or "") for c in (job or {}).get("cast_files") or []
+                  if isinstance(c, dict) and c.get("is_host") and c.get("role")}
+    for role, row in (data or {}).items() if isinstance(data, dict) else []:
+        if isinstance(row, dict) and (row.get("is_host") or role in host_roles) and row.get("character_id"):
             photo = Path(str(row.get("photo") or ""))
             photo = photo if photo.is_absolute() else root / photo
             if photo.is_file():

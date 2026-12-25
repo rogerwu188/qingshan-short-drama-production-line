@@ -326,3 +326,22 @@ def test_v1_portrait_is_redone_from_the_staged_frame_or_the_staged_frame_returns
     assert str(sent["refs"][0]) == str(staged) and "never on the camera" in sent["prompt"]
     assert kfr.plan(**plan) == []
     assert kfr.awaiting_review(plan["preprod"], "E1", "S1", {sha(frame)}, "")  # restored frame goes to Q1, not a redraw
+
+
+def test_host_role_comes_from_the_roan_job_when_the_cast_map_has_no_is_host(tmp_path):
+    """HOST_ROLE_FROM_JOB_V1 (ROAN job_381041d8 E01): the writer's ROAN_CAST_MAP.json has no is_host; the job's
+    cast_files name the host by role, and that row is the host.  Another role is never taken for her."""
+    runtime = tmp_path / "rt"
+    photo = runtime / "runtime" / "character_sources" / "CHAR-LEAD__SOURCE_PHOTO.webp"
+    photo.parent.mkdir(parents=True)
+    photo.write_bytes(b"photo")
+    other = photo.parent / "CHAR-B__SOURCE_PHOTO.webp"
+    other.write_bytes(b"photo")
+    (photo.parent / "ROAN_CAST_MAP.json").write_text(json.dumps(
+        {"male_lead": {"character_id": "CHAR-B", "photo": str(other)},
+         "female_lead": {"character_id": "CHAR-LEAD", "name": "The Lead", "photo": str(photo)}}))
+    assert kfr.host_subject(runtime) is None   # no job: nobody is the host
+    (runtime / "series").mkdir()
+    (runtime / "series" / "ROAN_JOB.json").write_text(json.dumps(
+        {"cast_files": [{"order": 1, "role": "female_lead", "is_host": True}, {"order": 2, "role": "male_lead"}]}))
+    assert kfr.host_subject(runtime) == {"character_id": "CHAR-LEAD", "photo": str(photo)}
