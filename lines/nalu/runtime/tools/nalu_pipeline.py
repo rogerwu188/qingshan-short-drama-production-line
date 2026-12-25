@@ -7651,7 +7651,9 @@ def s5_face_repair(ctx: Ctx, res: StageResult, q1_index: Path, *, only_tasks: li
                                      harvest=read_json(p.keyframe_harvest_status, {}) or {}, index=index,
                                      keyframe_dir=p.keyframes)
                 if (r["kind"] == "REFRAME" or not cut_only)
-                and (only_tasks is None or key_of.get(r["shot_id"]) in set(only_tasks))]
+                # HOST_FACE_V1: every start frame of the host is measured before video, not only the ones being redrawn
+                and (only_tasks is None or key_of.get(r["shot_id"]) in set(only_tasks)
+                     or (r["kind"] == "HOST_FACE" and not cut_only))]
         if rows and getattr(ctx, "paid_enabled", True) and image_provider_info()["provider"] == "hopsapi":
             tool = RT_TOOLS / "keyframe_face_repair.py"
             library = p.identity_library if p.identity_library.is_file() else ctx.p.scope["asset_library"]

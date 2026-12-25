@@ -351,13 +351,17 @@ def plan(*, episode: str, preprod: Path, manifest: dict[str, Any], harvest: dict
     host = host_subject(runtime_root)
     if host:  # HOST_FACE_V1: measured in the run (one record per image closes it, the edit or "already near")
         planned = {r["shot_id"] for r in out}
+        # only a HOST_FACE record closes an image for HOST_FACE: a sheet FACE edit that was not kept, or a DETAIL edit,
+        # must not keep the host's photo edit away (job_da7519b5 E01 v2 on 0216: S01-01's FACE try blocked it)
+        host_seen = {str(r.get(k)) for r in record.get("repairs") or [] if r.get("kind") == "HOST_FACE"
+                     for k in ("source_sha256", "sha256") if r.get(k)}
         for shot, task in tasks.items():
             frame = Path(keyframe_dir) / f"{shot}-keyframe-v1.png"
             binds = {str(r.get("entity_id")) for r in task.get("reference_bindings") or [] if r.get("role") == "character"}
             if shot in planned or host["character_id"] not in binds or not frame.is_file():
                 continue
             sha = sha256_file(frame)
-            if sha not in seen and len([r for r in out if r["kind"] == "HOST_FACE"]) < MAX_HOST_EDITS:
+            if sha not in host_seen and len([r for r in out if r["kind"] == "HOST_FACE"]) < MAX_HOST_EDITS:
                 out.append({"shot_id": shot, "kind": "HOST_FACE", "frame": str(frame), "source_sha256": sha, **host})
     return out
 
