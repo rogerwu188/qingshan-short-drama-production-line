@@ -192,3 +192,52 @@ def test_other_rejections_are_not_its_business(tmp_path):
     assert kfr.plan(**plan) == []
     plan["index"]["results"][0]["downstream_status"] = "ADMITTED_FOR_VIDEO_SUBMIT"
     assert kfr.plan(**plan) == []
+
+
+def test_host_face_is_edited_toward_her_photo_once(tmp_path, monkeypatch):
+    """HOST_FACE_V1 (ROAN job_da7519b5 E01 v2): the room host's face in a start frame is edited toward her photo when it
+    measures below 0.40; kept only when nearer, one record per image."""
+    frame, plan = setup_repair(tmp_path, code="SCENE-AUTHORITY-LOCK")  # no identity rejection
+    runtime = tmp_path / "rt"
+    photo = runtime / "runtime" / "character_sources" / "CHAR-X__SOURCE_PHOTO.png"
+    photo.parent.mkdir(parents=True)
+    photo.write_bytes(b"photo")
+    (photo.parent / "ROAN_CAST_MAP.json").write_text(json.dumps(
+        {"female_lead": {"character_id": "CHAR-X", "photo": str(photo), "is_host": True}}))
+    monkeypatch.setenv("NALU_RUNTIME_ROOT", str(runtime))
+    rows = kfr.plan(**plan)
+    assert [r["kind"] for r in rows] == ["HOST_FACE"]
+    P, near = [0.0, 0.0, 1.0], [0.0, 0.6, 0.8]   # photo vector, an edit nearer to it
+    sent = {}
+
+    def generate(job, registry, *, client, out_path, prompt, reference_paths, **_):
+        sent.update(prompt=prompt, refs=reference_paths)
+        Image.open(reference_paths[0]).convert("RGB").save(out_path)
+        return {"status": "READY", "cost_credits": 2.22}
+
+    def faces_of(path):
+        return [face(near if "keyframe_face_repair" in str(path) else A, 0.5)]
+    out = kfr.run(rows, episode="E1", preprod=plan["preprod"], manifest=plan["manifest"], library={},
+                  engine_root=tmp_path, client=None, generate=generate, faces_of=faces_of,
+                  embed=lambda p: P if "PHOTO" in str(p) else A)
+    rep = out["repairs"][0]
+    assert rep["outcome"] == "REPAIRED" and rep["cosine_vs_photo_before"] == 0.0 and rep["cosine_vs_photo_after"] == 0.8
+    assert str(photo) in [str(r) for r in sent["refs"]] and "second and third pictures" in sent["prompt"]
+    assert kfr.plan(**plan) == []   # the repaired bytes are recorded: not a second time
+
+
+def test_host_face_already_near_costs_nothing(tmp_path, monkeypatch):
+    frame, plan = setup_repair(tmp_path, code="SCENE-AUTHORITY-LOCK")
+    runtime = tmp_path / "rt"
+    photo = runtime / "runtime" / "character_sources" / "p.png"
+    photo.parent.mkdir(parents=True)
+    photo.write_bytes(b"photo")
+    (photo.parent / "ROAN_CAST_MAP.json").write_text(json.dumps(
+        {"female_lead": {"character_id": "CHAR-X", "photo": str(photo), "is_host": True}}))
+    monkeypatch.setenv("NALU_RUNTIME_ROOT", str(runtime))
+    rows = kfr.plan(**plan)
+    out = kfr.run(rows, episode="E1", preprod=plan["preprod"], manifest=plan["manifest"], library={},
+                  engine_root=tmp_path, client=None, generate=None, faces_of=lambda p: [face(A, 0.5)],
+                  embed=lambda p: A)
+    assert out["repairs"][0]["outcome"] == "HOST_FACE_ALREADY_NEAR" and out["credits"] == 0
+    assert kfr.plan(**plan) == []
