@@ -466,6 +466,17 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual(len(self.uploads), 1)
         self.assertEqual(rj.report(self.runtime)["redelivery"]["status"], "DELIVERED")
 
+    def test_a_stopped_job_never_opens_a_next_episode_or_publishes(self):
+        job = rj.load_job(self.runtime)
+        job.update(status="STOPPED", episodes=1, released_through=1,
+                   redelivery={"episode": "E01", "status": "DELIVERED"})
+        rj.write_json(rj.job_path(self.runtime), job)
+        self.assertEqual(rj.next_episode_gate(self.runtime, "E01"), "ROAN_JOB_STOPPED")
+        with mock.patch.dict(os.environ, {"NALU_ENGINE_ROOT": str(self.engine), "NALU_RUNTIME_ROOT": str(self.runtime)}):
+            self.assertIsNone(cpm.publish_next())
+        rj.job_path(self.runtime).unlink()
+        self.assertEqual(rj.next_episode_gate(self.runtime, "E01"), "")
+
     def test_hold_delivery_keeps_a_finished_cut_on_the_box(self):
         job = rj.load_job(self.runtime)
         job["hold_delivery"] = ["E01"]
@@ -553,7 +564,8 @@ class DeliveryTest(unittest.TestCase):
         self.assertTrue(ok, out)
         self.assertEqual(rj.load_job(self.runtime)["status"], "STOPPED")
         self.assertTrue((self.runtime / "series" / "PAUSED").is_file())
-        self.assertEqual(rj.next_episode_gate(self.runtime, "E01"), "")  # no active job: normal line rules
+        # a stopped job keeps its runtime a ROAN runtime: no next episode (0216, 2026-12-25: an "E02" of a 1-episode order)
+        self.assertEqual(rj.next_episode_gate(self.runtime, "E01"), "ROAN_JOB_STOPPED")
 
 
     def test_tick_goes_on_from_a_received_episode_whose_codex_turn_stopped(self):

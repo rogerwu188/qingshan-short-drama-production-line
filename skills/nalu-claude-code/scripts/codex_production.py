@@ -2937,8 +2937,8 @@ def publish_next() -> dict[str, Any] | None:
     _, runtime = roots()
     sys.path.insert(0, str(HERE))
     import roan_job  # noqa: E402
-    if roan_job.active(runtime):  # a ROAN order (phase 2, 2026-11-30): X2C off, the cut goes to ROAN (deliver_tick)
-        return None
+    if roan_job.load_job(runtime):  # a ROAN order (phase 2, 2026-11-30): X2C off, the cut goes to ROAN (deliver_tick);
+        return None                 # also once the job is STOPPED -- its episodes are the customer's, never X2C's
     import publish_x2creel as px  # noqa: E402
     import publish_x2c_matrix as mx  # noqa: E402
     matrix = mx.matrix_mode()  # X2C 设备矩阵 API: clean final, series_key + episode_number from the brief

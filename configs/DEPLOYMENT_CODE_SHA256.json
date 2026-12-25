@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2944,
+  "file_count": 2945,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1357,7 +1357,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/codex_production.py",
-      "sha256": "8b5d005926974944092ebbfddff95afce71c54b8c25acded3b1d9f94951dc448"
+      "sha256": "e70a9e00c06b43d8b2e807adaebe18a0cd213a097fbb6c066df99fdcb376c366"
     },
     {
       "path": "skills/nalu-claude-code/scripts/collective_provision.py",
@@ -1437,7 +1437,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_job.py",
-      "sha256": "e4ea543e6fa2bf85da512eb2084f6182e4d7a187ee2efc5c9d73018b00d898d5"
+      "sha256": "b1588261cadc4fc9581e41f03f048787d5d54e35178b6674e3bc1aa89ac9a6d6"
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_voice.py",
@@ -10433,7 +10433,7 @@
     },
     {
       "path": "tools/tests/test_roan_job.py",
-      "sha256": "de11a4475b036de817fbe44ddfe0484f75648ef8768b94ecda41d0d15ba2c67d"
+      "sha256": "adcfcfd268fad39e5b3a0d6d4673a2829ddbfc8b8c27ca81548e31a06054a3e3"
     },
     {
       "path": "tools/tests/test_roan_sell_drama.py",
@@ -10510,6 +10510,10 @@
     {
       "path": "tools/tests/test_s6_chain_step_latency.py",
       "sha256": "d056a5254c37aadb26ab23e32628b9ac44b6863c1b09be4edf6772eacb102bd5"
+    },
+    {
+      "path": "tools/tests/test_s6_clips_missing.py",
+      "sha256": "fce33d7265925f18c9d90fabe536fe991c8e9970cfbb4b441da6b0bbd879e505"
     },
     {
       "path": "tools/tests/test_s6_final_pass_as_submitted.py",
