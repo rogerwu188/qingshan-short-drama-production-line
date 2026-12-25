@@ -221,12 +221,29 @@ def host_face_prompt(place: str, *, padded: bool = True) -> str:
 
 
 def host_closer_prompt(place: str) -> str:
+    # v2 (2026-12-25): v1 asked for her face "turned towards the camera" and gave four smiling portraits into the lens in
+    # the middle of a tense scene; the drama comes first -- three-quarter turn, eyes on the person she deals with
     return ("Turn the first picture into one tall vertical photograph of the same moment with the camera moved closer to "
-            f"{place}: a medium close-up of her from mid-chest up, her head up and her face turned towards the camera, "
-            "evenly and brightly lit. The same place, light, colours, clothes and the same things in the same hands; she "
-            "stays on the same side of the frame. The other people stay in the picture, staggered behind her or at the edge "
-            "of the frame, partly visible; nobody is added. Her face and hair exactly as the second picture shows them -- "
-            "she is the same real woman as the third picture." + END)
+            f"{place}: a medium close-up of her from mid-chest up, her face larger in the frame and evenly, brightly lit. "
+            "Her head stays turned three-quarters towards the person she is dealing with in this moment, her eyes on that "
+            "person, never on the camera; her expression is the one this moment of the scene asks for -- serious, uneasy "
+            "or firm, as in the first picture -- not a smile for the camera. The same place, light, colours, clothes and "
+            "the same things in the same hands; she stays on the same side of the frame. The other people stay in the "
+            "picture, staggered behind her or at the edge of the frame, partly visible; nobody is added. Her face and hair "
+            "exactly as the second picture shows them -- she is the same real woman as the third picture." + END)
+
+
+#: v2 closers redo the v1 portraits once from the staged frame they replaced; kept at HOST_CLOSER_KEEP, else the staged
+#: frame goes back (a coordinator ruling for job_da7519b5: drama over score)
+HOST_CLOSER_VERSION = 2
+HOST_CLOSER_KEEP = 0.38
+
+
+def _png_with_sha(folder: Path, sha: str) -> Path | None:
+    for path in sorted(Path(folder).glob("*.png")) if Path(folder).is_dir() else []:
+        if sha256_file(path) == sha:
+            return path
+    return None
 
 
 def wrong_face(faces: list[dict[str, Any]], cast: dict[str, list[float]]) -> dict[str, Any] | None:
@@ -373,7 +390,10 @@ def plan(*, episode: str, preprod: Path, manifest: dict[str, Any], harvest: dict
             if shot in planned or host["character_id"] not in binds or not frame.is_file():
                 continue
             sha = sha256_file(frame)
-            if sha not in host_seen and len([r for r in out if r["kind"] == "HOST_FACE"]) < MAX_HOST_EDITS:
+            closers = [r for r in record.get("repairs") or [] if r.get("shot_id") == shot and r.get("kind") == "HOST_CLOSER"]
+            portrait = any(int(r.get("version") or 1) < HOST_CLOSER_VERSION and r.get("outcome") == "REPAIRED"
+                           and r.get("sha256") == sha for r in closers)
+            if not portrait and sha not in host_seen and len([r for r in out if r["kind"] == "HOST_FACE"]) < MAX_HOST_EDITS:
                 out.append({"shot_id": shot, "kind": "HOST_FACE", "frame": str(frame), "source_sha256": sha, **host})
                 continue
             # HOST_CLOSER: the host edit of exactly this image left her under the target -> one closer picture per shot
@@ -381,8 +401,16 @@ def plan(*, episode: str, preprod: Path, manifest: dict[str, Any], harvest: dict
                          and r.get("kind") == "HOST_FACE" and sha in (r.get("sha256"), r.get("source_sha256"))), None)
             score = (last or {}).get("cosine_vs_photo_after") if (last or {}).get("outcome") == "REPAIRED" \
                 else (last or {}).get("cosine_vs_photo_before")
-            closer_done = any(r.get("shot_id") == shot and r.get("kind") == "HOST_CLOSER" for r in record.get("repairs") or [])
-            if last and isinstance(score, (int, float)) and score < HOST_FACE_TARGET and not closer_done:
+            current = [r for r in closers if int(r.get("version") or 1) >= HOST_CLOSER_VERSION]
+            old_portrait = next((r for r in reversed(closers) if int(r.get("version") or 1) < HOST_CLOSER_VERSION
+                                 and r.get("outcome") == "REPAIRED" and r.get("sha256") == sha), None)
+            if old_portrait and not current:  # a v1 portrait on disk: redo once from the staged frame it replaced
+                staged = _png_with_sha(Path(preprod) / "keyframe_face_repair", str(old_portrait.get("source_sha256")))
+                if staged is not None:
+                    out.append({"shot_id": shot, "kind": "HOST_CLOSER", "frame": str(frame), "source_sha256": sha,
+                                "staged_frame": str(staged), "score_before": old_portrait.get("cosine_vs_photo_before"),
+                                **host})
+            elif last and isinstance(score, (int, float)) and score < HOST_FACE_TARGET and not closers:
                 out.append({"shot_id": shot, "kind": "HOST_CLOSER", "frame": str(frame), "source_sha256": sha,
                             "score_before": score, **host})
     return out
@@ -391,7 +419,8 @@ def plan(*, episode: str, preprod: Path, manifest: dict[str, Any], harvest: dict
 def awaiting_review(preprod: Path, episode: str, shot: str, shas: set[str], reviewed_sha: str) -> bool:
     """The repaired bytes are on disk and Q1 has not judged them yet: nothing to submit, they go to Q1."""
     record = read_json(record_path(preprod, episode), {}) or {}
-    return any(r.get("shot_id") == shot and r.get("outcome") == "REPAIRED" and r.get("sha256") in shas
+    return any(r.get("shot_id") == shot and r.get("outcome") in ("REPAIRED", "STAGED_FRAME_RESTORED")
+               and r.get("sha256") in shas
                and r.get("sha256") != reviewed_sha for r in record.get("repairs") or [])
 
 
@@ -436,6 +465,10 @@ def repair(row: dict[str, Any], *, task: dict[str, Any], library: dict[str, Any]
             return {**result, "outcome": "FRAMING_NOT_KEPT"}
         kept, note = True, {}  # whether the fault is gone is Q1's question, not a measurement
     elif row["kind"] == "HOST_CLOSER":
+        result["version"] = HOST_CLOSER_VERSION
+        staged = Path(row["staged_frame"]) if row.get("staged_frame") else None
+        if staged is not None:  # start from the staged frame, not the portrait on disk
+            frame = staged
         cid, photo = row["character_id"], Path(row["photo"])
         photo_vec = embed(photo)
         headshot = next((Path(str(a.get("path"))) for a in ((library.get("assets") or {}).get("characters") or {})
@@ -456,6 +489,13 @@ def repair(row: dict[str, Any], *, task: dict[str, Any], library: dict[str, Any]
         best = max((_cfa.cosine(f["embedding"], photo_vec) for f in faces_of(target)), default=0.0)
         note = {"cosine_vs_photo_after": round(best, 3)}
         kept = best >= float(row.get("score_before") or 0) + MIN_GAIN
+        if staged is not None:
+            kept = best >= HOST_CLOSER_KEEP
+            if not kept:  # the v1 portrait leaves: the staged frame goes back on disk
+                frame = Path(row["frame"])
+                shutil.copyfile(staged, frame)
+                return {**result, **note, "outcome": "STAGED_FRAME_RESTORED", "sha256": sha256_file(frame)}
+            frame = Path(row["frame"])
     elif row["kind"] == "HOST_FACE":
         cid, photo = row["character_id"], Path(row["photo"])
         faces = faces_of(frame)
