@@ -14,6 +14,9 @@ image.  Three cases, each at most once per image:
          looked into the lens, the redraw swapped the two women; a wrong cloth was fixed, the next redraw lost it and
          turned everybody to the lens).  Once per shot; the result goes to Q1 like any picture.
 * REFRAME the provider answered a square and the 9:16 crop cut a face -> one picture recomposed from the uncut square.
+* HOST_FACE a ROAN order whose cast photo is the room's host (``ROAN_CAST_MAP.json`` ``is_host``): a start frame in which
+         the host's readable face measures below HOST_FACE_TARGET against her photo gets one edit of that face and hair,
+         with the photo and the locked headshot as references.  Kept only when it measures nearer to the photo.
 
 The provider tends to answer an edit with a true square (other framing).  So the frame is sent padded to a square with
 flat bands and the middle is cut out again: the composition stays pixel for pixel where it was.
@@ -48,6 +51,11 @@ MIN_GAIN = 0.01             # a lowered or turned head gains little even when th
 BAND = 128
 DETAIL_FROM_ROUND = 2       # keyframe_redo_revisions.json: the round of redraws this rejection would be
 IDENTITY_MARKS = ("CHARACTER-IDENTITY-ADMISSION", "each_visible_character_identity_recognisable")
+#: HOST_FACE_V1 (ROAN job_da7519b5 E01 v2, 2026-12-25): a ROAN order whose lead is the room's host is measured against
+#: the host's own photo; ROAN's same-person line is 0.363 and video loses some, so a start frame aims at 0.40
+HOST_FACE_TARGET = 0.40
+MAX_HOST_EDITS = 8
+CAST_MAP = ("runtime", "character_sources", "ROAN_CAST_MAP.json")
 
 PADDED = ("The first picture is one photograph in the middle with plain flat grey bands beside it. Return the same "
           "layout: the photograph at exactly the same place and size, the grey bands untouched, plain and flat. Edit only "
@@ -169,9 +177,8 @@ def frame_faces(path: Path) -> list[dict[str, Any]]:
     return sorted((f for f in out if f["width"] >= MIN_FACE_WIDTH and f["upright"] >= 0.62), key=lambda f: f["x"])
 
 
-def wrong_face(faces: list[dict[str, Any]], cast: dict[str, list[float]]) -> dict[str, Any] | None:
-    """The one face to edit.  Faces are given to the cast one to one, best match first, so a right face never counts for
-    somebody else; of the pairs left below SAME_PERSON_FROM the worst is taken.  None when nothing can be told."""
+def matched_faces(faces: list[dict[str, Any]], cast: dict[str, list[float]]) -> list[dict[str, Any]]:
+    """Faces given to the cast one to one, best match first: [{character_id, cosine, face}]."""
     from tools.cast_face_agreement import cosine  # noqa: PLC0415
     pairs = sorted(((cosine(f["embedding"], v), i, cid) for i, f in enumerate(faces) for cid, v in cast.items()),
                    reverse=True)
@@ -184,6 +191,36 @@ def wrong_face(faces: list[dict[str, Any]], cast: dict[str, list[float]]) -> dic
         used_faces.add(index)
         used_cast.add(cid)
         matched.append({"character_id": cid, "cosine": round(score, 3), "face": faces[index]})
+    return matched
+
+
+def host_subject(runtime_root: Path | str | None = None) -> dict[str, Any] | None:
+    """{character_id, photo} of a ROAN order's host cast member with a photo on disk, else None."""
+    root = Path(runtime_root or os.environ.get("NALU_RUNTIME_ROOT") or "").expanduser()
+    data = read_json(root.joinpath(*CAST_MAP), {}) if str(root) not in ("", ".") else {}
+    for row in (data or {}).values() if isinstance(data, dict) else []:
+        if isinstance(row, dict) and row.get("is_host") and row.get("character_id"):
+            photo = Path(str(row.get("photo") or ""))
+            photo = photo if photo.is_absolute() else root / photo
+            if photo.is_file():
+                return {"character_id": str(row["character_id"]), "photo": str(photo)}
+    return None
+
+
+def host_face_prompt(place: str, *, padded: bool = True) -> str:
+    return ((PADDED if padded else "Edit the first picture. ")
+            + "Keep everything exactly as it is: composition, camera, light, place, every object, every other person, every "
+              f"pose, hand and piece of clothing. Change only the face and hair of {place}: this is the woman of the second "
+              "and third pictures (the same real person). Give her exactly that face -- eyes and eyelids, brows, nose, lips, "
+              "jaw, skin -- and that hairstyle and hairline, so a friend would know her at a glance. Keep the pose, the "
+              "direction of the head and eyes, the expression and the clothes of the first picture; her face well lit."
+            + END)
+
+
+def wrong_face(faces: list[dict[str, Any]], cast: dict[str, list[float]]) -> dict[str, Any] | None:
+    """The one face to edit.  Faces are given to the cast one to one, best match first, so a right face never counts for
+    somebody else; of the pairs left below SAME_PERSON_FROM the worst is taken.  None when nothing can be told."""
+    matched = matched_faces(faces, cast)
     doubtful = [m for m in matched if m["cosine"] < SAME_PERSON_FROM]
     # two doubtful pairs may be each other's: which person to change is then a guess
     return doubtful[0] if len(doubtful) == 1 else None
@@ -286,7 +323,7 @@ def cast_pictures(task: dict[str, Any], library: dict[str, Any], engine_root: Pa
 
 
 def plan(*, episode: str, preprod: Path, manifest: dict[str, Any], harvest: dict[str, Any], index: dict[str, Any],
-         keyframe_dir: Path) -> list[dict[str, Any]]:
+         keyframe_dir: Path, runtime_root: Path | str | None = None) -> list[dict[str, Any]]:
     """What is owed now; free.  One repair per image: a record for these bytes (made or made from) closes it."""
     record = read_json(record_path(preprod, episode), {}) or {}
     seen = {str(r.get(k)) for r in record.get("repairs") or [] for k in ("source_sha256", "sha256") if r.get(k)}
@@ -310,7 +347,19 @@ def plan(*, episode: str, preprod: Path, manifest: dict[str, Any], harvest: dict
         elif shot not in wrong and shot not in edited and (detail.get(shot) or {}).get("sha256") == sha:
             out.append({"shot_id": shot, "kind": "DETAIL", "frame": str(frame), "source_sha256": sha,
                         "findings": detail[shot]["findings"]})
-    return out[:MAX_REPAIRS]
+    out = out[:MAX_REPAIRS]
+    host = host_subject(runtime_root)
+    if host:  # HOST_FACE_V1: measured in the run (one record per image closes it, the edit or "already near")
+        planned = {r["shot_id"] for r in out}
+        for shot, task in tasks.items():
+            frame = Path(keyframe_dir) / f"{shot}-keyframe-v1.png"
+            binds = {str(r.get("entity_id")) for r in task.get("reference_bindings") or [] if r.get("role") == "character"}
+            if shot in planned or host["character_id"] not in binds or not frame.is_file():
+                continue
+            sha = sha256_file(frame)
+            if sha not in seen and len([r for r in out if r["kind"] == "HOST_FACE"]) < MAX_HOST_EDITS:
+                out.append({"shot_id": shot, "kind": "HOST_FACE", "frame": str(frame), "source_sha256": sha, **host})
+    return out
 
 
 def awaiting_review(preprod: Path, episode: str, shot: str, shas: set[str], reviewed_sha: str) -> bool:
@@ -360,6 +409,34 @@ def repair(row: dict[str, Any], *, task: dict[str, Any], library: dict[str, Any]
         if not cut_from_square(answer, box, max(box[2] + box[0], box[3] + box[1]), target):
             return {**result, "outcome": "FRAMING_NOT_KEPT"}
         kept, note = True, {}  # whether the fault is gone is Q1's question, not a measurement
+    elif row["kind"] == "HOST_FACE":
+        cid, photo = row["character_id"], Path(row["photo"])
+        faces = faces_of(frame)
+        vectors = {c: v for c, v in ((c, embed(path)) for c, path in cast.items()) if v}
+        photo_vec = embed(photo)
+        mine = next((m for m in matched_faces(faces, vectors) if m["character_id"] == cid), None)
+        if mine is None or not photo_vec:
+            return {**result, "character_id": cid, "outcome": "NO_READABLE_HOST_FACE", "cost_credits": 0.0}
+        before = round(_cfa.cosine(mine["face"]["embedding"], photo_vec), 3)
+        result.update({"character_id": cid, "cosine_vs_photo_before": before})
+        if before >= HOST_FACE_TARGET:
+            return {**result, "outcome": "HOST_FACE_ALREADY_NEAR", "cost_credits": 0.0}
+        headshot = next((Path(str(a.get("path"))) for a in ((library.get("assets") or {}).get("characters") or {})
+                         .get(cid, {}).get("artifacts") or [] if a.get("role") == "FRONT_NEUTRAL_HEADSHOT"
+                         and Path(str(a.get("path"))).is_file()), cast.get(cid))
+        padded, answer = out_dir / f"{target.stem}.padded.png", out_dir / f"{target.stem}.answer.png"
+        box = pad_to_square(frame, padded)
+        made = generate(job, registry, client=SquareClient(client), prompt=host_face_prompt(where(mine["face"], faces)),
+                        out_path=answer, reference_paths=[padded, photo, *([headshot] if headshot else [])], **common)
+        result.update({"cost_credits": made.get("cost_credits"), "image_status": made.get("status")})
+        if made.get("status") != "READY":
+            return {**result, "outcome": "IMAGE_FAILED"}
+        if not cut_from_square(answer, box, max(box[2] + box[0], box[3] + box[1]), target):
+            return {**result, "outcome": "FRAMING_NOT_KEPT"}
+        after = [f for f in faces_of(target) if abs(f["x"] - mine["face"]["x"]) < 0.12]
+        best = max((_cfa.cosine(f["embedding"], photo_vec) for f in after), default=0.0)
+        note = {"cosine_vs_photo_after": round(best, 3)}
+        kept = best >= before + MIN_GAIN
     else:
         faces = faces_of(frame)
         vectors = {cid: v for cid, v in ((cid, embed(path)) for cid, path in cast.items()) if v}
