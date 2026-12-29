@@ -2264,6 +2264,131 @@ def wave_start_frame_overrides(wave_rows: list[dict[str, Any]]) -> dict[str, str
             if row.get("reference_path") and Path(str(row["reference_path"])).is_file()}
 
 
+ADMITTED_START_FRAME_FALLBACK_POLICY = "START_FRAME_RESOLVES_TO_ADMITTED_KEYFRAME_V1"
+_KEYFRAME_OPENING_SOURCES = ("NEW_EVENT_GENERATED_KEYFRAME", "CONTINUITY_DERIVED_KEYFRAME")
+
+
+def admitted_keyframe_shas(out_dir: Path) -> set[str]:
+    """sha256 of every keyframe image a Q1 admission admitted for video submit (any unit of the episode)."""
+    shas: set[str] = set()
+    for path in sorted((out_dir / "reports" / "qa" / "q1").glob("*/admission_result.json")):
+        try:
+            row = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if row.get("downstream_status") == "ADMITTED_FOR_VIDEO_SUBMIT" and row.get("asset_sha256"):
+            shas.add(str(row["asset_sha256"]))
+    return shas
+
+
+def _shot_scene(shot: dict[str, Any]) -> str:
+    scene = shot.get("scene_id") or (shot.get("prompt_spec") or {}).get("scene_id")
+    if scene:
+        return str(scene)
+    match = re.match(r"^(.*-S\d+)-\d+$", str(shot.get("shot_id") or ""))
+    return match.group(1) if match else ""
+
+
+def resolve_start_keyframe_fallbacks(anchor_plan: dict[str, Any], editorial: dict[str, Any], keyframe_dir: Path,
+                                     admitted_shas: set[str], full_grouping: dict[str, Any] | None = None,
+                                     exclude_units: set[str] | None = None,
+                                     start_frame_overrides: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """START_FRAME_RESOLVES_TO_ADMITTED_KEYFRAME_V1 (fleet .23 E01, 2026-12-29): the S6 rebuild re-groups the units
+    with the engine on disk.  An engine update between S5 and S6 (#737 changed action_beats) merged S03's chunks
+    differently, so VU-005 / VU-008 opened on S03-03 / S03-12 -- keyframes S5 never drew, for a grouping it never
+    saw -- and S6 stopped on ARE_START_FRAME_MEDIA_NOT_BOUND although every drawn frame was admitted.  After S5 no
+    stage draws a unit's new-event keyframe, so a unit that opens on a keyframe that is not on disk opens on the
+    nearest ADMITTED keyframe of its own scene instead: earlier shots first (an earlier state, never one the unit has
+    not reached), then shots inside the unit; never a frame another unit already opens on.  The unit's own entry
+    state stays the semantic contract, so the start-frame / action-role reviews judge the image against it.
+    Units in ``exclude_units`` (own keyframe drawn by S6 itself) and units without an admitted candidate keep the
+    missing keyframe (still blocked, as before).  Mutates ``anchor_plan``; returns one row per re-pointed unit."""
+    exclude = exclude_units or set()
+    overrides = start_frame_overrides or {}
+    shots = [row for row in editorial.get("shots") or [] if row.get("shot_id")]
+    index = {str(row["shot_id"]): i for i, row in enumerate(shots)}
+    scene_of = {str(row["shot_id"]): _shot_scene(row) for row in shots}
+    sha_cache: dict[str, str] = {}
+
+    def admitted(path: Path) -> bool:
+        if not path.is_file():
+            return False
+        key = str(path)
+        if key not in sha_cache:
+            sha_cache[key] = sha256_file(path)
+        return sha_cache[key] in admitted_shas
+
+    def frame(shot_id: str) -> Path:
+        return keyframe_dir / f"{shot_id}-keyframe-v1.png"
+
+    order = [str(u.get("unit_id")) for u in (full_grouping or anchor_plan).get("units") or []]
+    first_shot = {str(u.get("unit_id")): str((u.get("editorial_shot_ids") or [""])[0])
+                  for u in (full_grouping or {}).get("units") or []}
+    used: set[str] = set()
+    for unit in anchor_plan.get("units") or []:
+        paths = unit.get("reference_image_paths") or []
+        if paths and paths[0] and Path(str(paths[0])).is_file():
+            used.add(str(Path(str(paths[0])).name))
+    for uid, shot_id in first_shot.items():
+        if shot_id and frame(shot_id).is_file():
+            used.add(frame(shot_id).name)
+    used.update(Path(p).name for p in overrides.values())
+
+    needing = []
+    for unit in anchor_plan.get("units") or []:
+        uid = str(unit.get("unit_id"))
+        opening = unit.get("opening_anchor_contract") or {}
+        paths = unit.get("reference_image_paths") or []
+        keys = [str(k) for k in unit.get("reference_image_task_keys") or []]
+        if (uid in exclude or uid in overrides or not paths or not keys or keys[0] not in index
+                or opening.get("source") not in _KEYFRAME_OPENING_SOURCES or Path(str(paths[0])).is_file()):
+            continue
+        needing.append(unit)
+    needing.sort(key=lambda u: order.index(str(u["unit_id"])) if str(u["unit_id"]) in order else len(order))
+
+    rows: list[dict[str, Any]] = []
+    for unit in needing:
+        missing_shot = str(unit["reference_image_task_keys"][0])
+        scene = scene_of.get(missing_shot, "")
+        own = [str(s) for s in unit.get("editorial_shot_ids") or []] or \
+            [str(s) for g in (full_grouping or {}).get("units") or [] if str(g.get("unit_id")) == str(unit["unit_id"])
+             for s in g.get("editorial_shot_ids") or []]
+        at = index[missing_shot]
+        candidates = []
+        for shot_id, i in index.items():
+            if shot_id == missing_shot or scene_of.get(shot_id) != scene or frame(shot_id).name in used:
+                continue
+            if i > at and shot_id not in own:
+                continue  # a later shot outside the unit shows a state the unit never reaches
+            if admitted(frame(shot_id)):
+                candidates.append((0 if i < at else 1, abs(i - at), shot_id))
+        if not candidates:
+            continue
+        _, _, chosen = min(candidates)
+        path = frame(chosen)
+        used.add(path.name)
+        unit["reference_image_paths"] = [str(path), *list(unit["reference_image_paths"])[1:]]
+        opening = unit.setdefault("opening_anchor_contract", {})
+        if opening.get("materialized_path"):
+            opening["materialized_path"] = str(path)
+        row = {"policy": ADMITTED_START_FRAME_FALLBACK_POLICY, "unit_id": str(unit["unit_id"]),
+               "missing_shot_id": missing_shot, "fallback_shot_id": chosen, "fallback_path": str(path),
+               "fallback_sha256": sha_cache.get(str(path)), "scene_id": scene,
+               "relation": "EARLIER_SHOT_SAME_SCENE" if index[chosen] < at else "LATER_SHOT_SAME_UNIT"}
+        unit["start_keyframe_fallback"] = row
+        rows.append(row)
+    if rows:
+        still_missing = set()
+        for unit in anchor_plan.get("units") or []:
+            for key, value in zip(unit.get("reference_image_task_keys") or [], unit.get("reference_image_paths") or []):
+                if str(key) in index and not (value and Path(str(value)).is_file()):
+                    still_missing.add(str(key))
+        anchor_plan["missing_anchor_shot_ids"] = [s for s in anchor_plan.get("missing_anchor_shot_ids") or []
+                                                  if s in still_missing]
+        anchor_plan["start_keyframe_fallbacks"] = rows
+    return rows
+
+
 def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str, Any],
                                 root: Path, grouping: dict[str, Any] | None = None,
                                 tails_dir: Path | None = None,
@@ -2824,6 +2949,13 @@ def main() -> int:
         # was just attached above (E14 wave 6).
         _full = json.loads(full_plan_path.read_text(encoding="utf-8")) if args.ready_units else None
         anchor_plan = engine.anchor_build(grouping_x, editorial, keyframe_dir, full_grouping=_full)
+        if args.ready_units:
+            # S6 rebuild: S5 is over, so a start keyframe the current grouping names but S5 never drew resolves to
+            # the nearest admitted keyframe of the scene (START_FRAME_RESOLVES_TO_ADMITTED_KEYFRAME_V1)
+            resolve_start_keyframe_fallbacks(
+                anchor_plan, editorial, keyframe_dir, admitted_keyframe_shas(out_dir),
+                full_grouping=_full or grouping_x, exclude_units=set(own_start_units),
+                start_frame_overrides=start_frame_overrides)
         anchor_plan["video_unit_grouping_plan_sha256"] = sha256_file(plan_path_x)
         anchor_plan["keyframe_dir"] = str(keyframe_dir)
         anchor_plan["keyframe_dir_exists"] = keyframe_dir.is_dir()
