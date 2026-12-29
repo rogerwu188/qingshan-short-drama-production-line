@@ -85,11 +85,26 @@ AMBIGUOUS_BUSINESS = re.compile(r"侧身|翻身|闪过|攥住|扣住|挡[住下]
                                 r"(?i:swings?|blocks?|casts?)")
 
 
+#: PASSIVE_BURST_NOT_FIGHT_V1 (ROAN 「好物种草」 E01-S03-14, 2026-12-29): 「隔壁前门被人从外面撞开」 -- a door burst open by
+#: somebody off screen is an event, not a move of anyone in the shot.  A lone passive 被…撞开 in its clause made a quiet
+#: family dinner a fight scene (every silent shot of it an exchange: "each contact visibly shakes the body", impact
+#: sound).  The active 「用左肩撞开会议室的门」 (L03 E02, the gunfight's opening beat) stays a move.
+PASSIVE_BURST = re.compile(r"被[^，,。；;！!？?]{0,10}撞开")
+
+
+def _passive_burst(text: str, match: re.Match[str]) -> bool:
+    if match.group(0) != "撞开":
+        return False
+    start = max(text.rfind(mark, 0, match.start()) for mark in "，,。；;！!？?") + 1
+    return bool(PASSIVE_BURST.search(text[start:match.end()]))
+
+
 def combat_words(text: str, *, loose: bool = False) -> list[str]:
-    """The fight-move words of ``text``; ordinary business words (:data:`AMBIGUOUS_BUSINESS`) count only ``loose``
-    (inside a fight: 「苏长今侧身闪过」 in a duel is a move)."""
-    return [m.group(0) for m in COMBAT.finditer(_clean(text))
-            if loose or not AMBIGUOUS_BUSINESS.fullmatch(m.group(0))]
+    """The fight-move words of ``text``; ordinary business words (:data:`AMBIGUOUS_BUSINESS`) and a passive
+    被…撞开 (:data:`PASSIVE_BURST`) count only ``loose`` (inside a fight: 「苏长今侧身闪过」 in a duel is a move)."""
+    text = _clean(text)
+    return [m.group(0) for m in COMBAT.finditer(text)
+            if loose or not (AMBIGUOUS_BUSINESS.fullmatch(m.group(0)) or _passive_burst(text, m))]
 
 
 def is_combat(text: str, *, loose: bool = False) -> bool:
