@@ -2954,7 +2954,11 @@ def main() -> int:
             # the nearest admitted keyframe of the scene (START_FRAME_RESOLVES_TO_ADMITTED_KEYFRAME_V1)
             resolve_start_keyframe_fallbacks(
                 anchor_plan, editorial, keyframe_dir, admitted_keyframe_shas(out_dir),
-                full_grouping=_full or grouping_x, exclude_units=set(own_start_units),
+                full_grouping=_full or grouping_x,
+                # only units whose own keyframe S6 itself draws (tail rejected / submitted without the tail); the
+                # CONTINUITY_V1 ledger's own-start units open on S5 keyframes, which S6 never draws (.23 E01: the
+                # ledger listed every unit, so #739 re-pointed nothing)
+                exclude_units=set(tail_rejected_units | as_submitted_own_units),
                 start_frame_overrides=start_frame_overrides)
         anchor_plan["video_unit_grouping_plan_sha256"] = sha256_file(plan_path_x)
         anchor_plan["keyframe_dir"] = str(keyframe_dir)

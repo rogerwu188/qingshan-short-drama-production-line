@@ -119,6 +119,10 @@ class AdmittedStartFrameFallbackTests(unittest.TestCase):
         hook = src.index("resolve_start_keyframe_fallbacks(\n")
         guard = src.rindex("if args.ready_units:", 0, hook)
         self.assertLess(hook - guard, 400)
+        call = src[hook:src.index("start_frame_overrides=start_frame_overrides)", hook)]
+        # the CONTINUITY_V1 ledger's own-start set holds every new-event unit: excluding it disabled the fallback
+        self.assertNotIn("exclude_units=set(own_start_units)", call)
+        self.assertIn("tail_rejected_units | as_submitted_own_units", call)
 
 
 if __name__ == "__main__":
