@@ -45,6 +45,17 @@ class TableTest(unittest.TestCase):
                 pattern = dep["path"] if isinstance(dep, dict) else dep
                 self.assertTrue(any(fnmatch.fnmatchcase(p, pattern) for p in tracked), f"{sid}: {pattern}")
 
+    def test_s2_covers_the_runtime_modules_the_chunk_planner_loads(self):
+        # .23 E01 (2026-12-29): an action_beats change regrouped the chunks but S2 was not stale, so S5 drew start
+        # frames for the old grouping and S6 bound keyframes that were never drawn
+        import re
+        src = (ROOT / "tools" / "h3_scene_chunk.py").read_text(encoding="utf-8")
+        loaded = set(re.findall(r'_runtime_module\("([a-z_]+)"\)', src))
+        self.assertIn("action_beats", loaded)
+        s2 = {d for d in sf.STAGE_DEPENDENCIES["S2"] if isinstance(d, str)}
+        for name in sorted(loaded):
+            self.assertIn(sf.RT + name + ".py", s2, name)
+
     def test_every_stage_has_a_row_and_a_kind(self):
         self.assertEqual(set(sf.STAGE_DEPENDENCIES), set(sf.STAGES))
         self.assertEqual(set(sf.PAID) & set(sf.AUTO_REFRESH), set())

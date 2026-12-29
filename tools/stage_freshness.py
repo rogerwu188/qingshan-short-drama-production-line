@@ -76,6 +76,10 @@ STAGE_DEPENDENCIES: dict[str, tuple[Any, ...]] = {
         RT + "scene_location_lock.py", RT + "continuity_plan.py", RT + "craft_profile.py", RT + "render_style.py",
         RT + "visual_culture_defaults.py",
         "tools/h3_scene_chunk.py", "tools/camera_grammar_policy.py",
+        # the runtime modules h3_scene_chunk / screenplay_compile load (_runtime_module): a fight-word change in
+        # action_beats regroups the chunks, so S2 must refresh before S5 draws the start frames (.23 E01, 2026-12-29:
+        # #737 regrouped S03 after the update, S5 drew the old grouping, S6 bound S03-03/S03-12 that were never drawn)
+        RT + "action_beats.py", RT + "action_kinds.py", RT + "likeness_guard.py",
     ),
     "S3": (  # identity plates / sheets / cards (paid images)
         RT + "bootstrap_identity_cards.py", RT + "identity_qa_lock.py", RT + "character_distinctness.py",

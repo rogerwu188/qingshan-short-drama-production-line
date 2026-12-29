@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2945,
+  "file_count": 2946,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -7225,7 +7225,7 @@
     },
     {
       "path": "tools/stage_freshness.py",
-      "sha256": "4c2999c9b747fa3217b264f54edd7efc787963df8a266f106c58d02918536151"
+      "sha256": "da7d94396e304fa0e127b85a67d09a4f159f926c7c13376874992df64c86a908"
     },
     {
       "path": "tools/stage_time_ledger.py",
@@ -9972,6 +9972,10 @@
       "sha256": "d65357e3bd6a2b14ce7b9a6d62f2e10d78c5567bd42948171c9639bdfe268740"
     },
     {
+      "path": "tools/tests/test_passive_burst_not_fight.py",
+      "sha256": "90a168dfe5bc470a90d80e18c40c29b19da7259d1fdfe00ca3d80f0c70cf4c9d"
+    },
+    {
       "path": "tools/tests/test_performance_cut.py",
       "sha256": "966371af215ff63ec869b34ae388edefa672801872ff66ea2e3ca293112dece6"
     },
@@ -10817,7 +10821,7 @@
     },
     {
       "path": "tools/tests/test_stage_freshness.py",
-      "sha256": "a9f37549156aa691ac68190b4872a501a87cc95285c33c8a2805469a80b56dd3"
+      "sha256": "00c2fc437efa3e193b46557a02f9512c58968c8acd44b126d80787a16b6bafab"
     },
     {
       "path": "tools/tests/test_stage_time_ledger.py",
