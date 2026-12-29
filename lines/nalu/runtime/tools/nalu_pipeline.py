@@ -15910,9 +15910,8 @@ def s7_camera_motion_gate(ctx: Ctx, res: StageResult) -> dict[str, Any] | None:
     if status == "PASS" or not final_sha:
         return step
     orders = _gate_acceptance_orders(ctx)
-    order = _rga.find_acceptance(orders, episode=ctx.episode, gate_id="FINAL-CUT-CAMERA-MOTION", failing=failing,
-                                 media_sha256=final_sha, media_item_id="camera_motion",
-                                 expected_issuer=ctx.authority.get("line_owner_id") or "", engine_root=ENGINE)
+    order, order_key = s7_gate_order(ctx, orders, gate_id="FINAL-CUT-CAMERA-MOTION", failing=failing,
+                                     media_sha256=final_sha, primary_item="camera_motion")
     if order is None:
         # S7_GATE_ORDERS_NEEDED (Mac lines L02 E04 / L03 E03, 2026-12-09): the exact §5 default-terms order this FAIL
         # needs, so the heartbeat records it instead of waking Codex (L02 E04 spent ~8 cr on these S7 orders, two
@@ -15925,7 +15924,7 @@ def s7_camera_motion_gate(ctx: Ctx, res: StageResult) -> dict[str, Any] | None:
                                 "acceptable": "CAMERA_METRICS_UNAVAILABLE" not in failing}
         return step
     record = _rga.acceptance_record(order, episode=ctx.episode, gate_id="FINAL-CUT-CAMERA-MOTION", failing=failing,
-                                    media_sha256=final_sha, media_item_id="camera_motion", gate_result_path=str(gate_json))
+                                    media_sha256=final_sha, media_item_id=order_key, gate_result_path=str(gate_json))
     acceptance_path = p.assembly / "final_qa" / f"{ctx.episode}_CAMERA_MOTION_GATE_ACCEPTANCE.json"
     acceptance_path.parent.mkdir(parents=True, exist_ok=True)
     acceptance_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -15935,6 +15934,20 @@ def s7_camera_motion_gate(ctx: Ctx, res: StageResult) -> dict[str, Any] | None:
     ctx.say(f"   !! FINAL-CUT-CAMERA-MOTION stays FAIL ({', '.join(failing)}); continuing on line-owner order "
             f"seq={order.get('seq')} {order.get('order')!s:.40} -> {acceptance_path.name}")
     return step
+
+
+def s7_gate_order(ctx: Any, orders: list[dict[str, Any]], *, gate_id: str, failing: list[str],
+                  media_sha256: str | None, primary_item: str) -> tuple[dict[str, Any] | None, str | None]:
+    """S7_GATE_ORDER_ANY_KEY_V1 (fleet .23 E01, 2026-12-29): an S7 gate order binds the exact final-cut sha under the
+    gate's engine key (``camera_motion`` / ``loudness``) or -- as the gate's own order_needed lists them and
+    record_supervisor_order writes them -- under each failing detector's ``<item>:`` prefix.  The runner looked under
+    the engine key only, so a correct order bound under the detector key never matched: S7 re-ran three times on
+    FINAL-CUT-CAMERA-MOTION "without an order" with seq 89/91 on file for the same sha.  The sha binding stays
+    exact; only the key may vary.  Returns (order, matched key)."""
+    keys: list[str | None] = [primary_item, *[str(d).split(":", 1)[0] for d in failing], None]
+    return _rga.find_acceptance_any_binding(
+        orders, episode=ctx.episode, gate_id=gate_id, failing=failing, media_sha256=media_sha256,
+        expected_issuer=ctx.authority.get("line_owner_id") or "", media_item_ids=keys, engine_root=ENGINE)
 
 
 def s7_camera_gate_reread(ctx: Ctx, res: StageResult, steps: list[dict[str, Any]],
@@ -19572,10 +19585,8 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
         failing = _rga.failing_detectors(gate_result)
         final_sha = sha256_file(p.final_candidate) if p.final_candidate.is_file() else None
         orders = _gate_acceptance_orders(ctx)
-        order = _rga.find_acceptance(
-            orders, episode=ctx.episode, gate_id="FINAL-CUT-AUDIENCE-DETECTORS",
-            failing=failing, media_sha256=final_sha, media_item_id="loudness",
-            expected_issuer=ctx.authority.get("line_owner_id") or "", engine_root=ENGINE)
+        order, order_key = s7_gate_order(ctx, orders, gate_id="FINAL-CUT-AUDIENCE-DETECTORS", failing=failing,
+                                         media_sha256=final_sha, primary_item="loudness")
         # recorded after the order lookup: a FAIL an order already carried is flagged default_accepted
         res.details["knowledge_events_detectors"] = kb_events(
             "record_final_cut", episode=ctx.episode, kind="S7_DETECTOR", items=failing, media_sha256=final_sha,
@@ -19589,10 +19600,9 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
             if inline_default_orders(ctx, "S7", stop, res.details):
                 # INLINE_DEFAULT_ORDERS_V1: both orders of this stop are on file -- read them as the re-run would
                 deferred_s7_blockers = s7_camera_gate_reread(ctx, res, steps, deferred_s7_blockers)
-                order = _rga.find_acceptance(
-                    _gate_acceptance_orders(ctx), episode=ctx.episode, gate_id="FINAL-CUT-AUDIENCE-DETECTORS",
-                    failing=failing, media_sha256=final_sha, media_item_id="loudness",
-                    expected_issuer=ctx.authority.get("line_owner_id") or "", engine_root=ENGINE)
+                order, order_key = s7_gate_order(ctx, _gate_acceptance_orders(ctx),
+                                                 gate_id="FINAL-CUT-AUDIENCE-DETECTORS", failing=failing,
+                                                 media_sha256=final_sha, primary_item="loudness")
                 if order is not None:
                     res.details["s7_gate_orders_recorded_inline"] = res.details.pop("s7_gate_orders_needed", None)
                     res.details["knowledge_events_detectors"] = kb_events(
@@ -19604,7 +19614,7 @@ def _stage_s7_pass(ctx: Ctx) -> StageResult:
                 res.blockers = deferred_s7_blockers + stop[-1:]
                 return res
         record = _rga.acceptance_record(order, episode=ctx.episode, gate_id="FINAL-CUT-AUDIENCE-DETECTORS",
-                                        failing=failing, media_sha256=final_sha, media_item_id="loudness",
+                                        failing=failing, media_sha256=final_sha, media_item_id=order_key,
                                         gate_result_path=str(p.assembly / f"{ctx.episode}_FINAL_CUT_AUDIENCE_GATE.json"))
         acceptance_path = p.assembly / "final_qa" / f"{ctx.episode}_LINE_OWNER_GATE_ACCEPTANCE.json"
         acceptance_path.parent.mkdir(parents=True, exist_ok=True)
