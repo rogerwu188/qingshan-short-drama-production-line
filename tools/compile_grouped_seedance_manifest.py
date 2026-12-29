@@ -1060,13 +1060,18 @@ def compile_manifest(grouping: dict[str, Any], anchors: dict[str, Any], editoria
                                  "planning_only": True,
                                  "planning_note": "unverified in planning compile; exact-SHA evidence is checked at the strict compile"}
         else:
+            # START_FRAME_RESOLVES_TO_ADMITTED_KEYFRAME_V1: a start frame the S6 rebuild re-pointed to an admitted
+            # keyframe of an earlier / in-unit shot is verified against that shot (its spec and mapped space, as its
+            # start-frame contract records them), not against the unit's own first shot it was never drawn for
+            fallback_row = shot_by_id.get(str((anchor.get("start_keyframe_fallback") or {}).get("fallback_shot_id") or ""))
             semantic_contract = validate_start_anchor_semantics(
                 anchor.get("start_frame_semantic_contract"),
                 unit_id=unit_id,
                 first_reference=references[0],
-                first_prompt_spec=prompt_specs[0],
+                first_prompt_spec=(fallback_row.get("prompt_spec") or prompt_specs[0]) if fallback_row else prompt_specs[0],
                 camera_plan=camera_plan,
-                required_space_anchors=(transition_contract or {}).get("anchor_semantic_requirements", {}).get(
+                required_space_anchors=(anchor.get("required_start_space_anchors") or []) if fallback_row else
+                (transition_contract or {}).get("anchor_semantic_requirements", {}).get(
                     "target_space_anchors", anchor.get("required_start_space_anchors") or []
                 ),
                 root=ROOT,

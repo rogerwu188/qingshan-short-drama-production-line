@@ -114,6 +114,27 @@ class AdmittedStartFrameFallbackTests(unittest.TestCase):
             self.assertEqual(rows, [])
             self.assertEqual(case.start("E01-VU-005"), "E01-S03-03-keyframe-v1.png")
 
+    def test_start_frame_contract_and_compile_judge_the_fallback_shot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            case = Case(tmp)
+            for row in case.editorial["shots"]:
+                row["prompt_spec"] = {"cast": [], "props": [], "action": {"start_state": f"entry {row['shot_id']}"},
+                                      "space": {"location": "LOC", "subspace": f"SUB-{row['shot_id']}"},
+                                      "visual_design": {"still_prompt_contract": "entry only"}}
+            case.resolve()
+            rows = {r["unit_id"]: r for r in bnp.build_start_frame_contracts(case.anchor, case.editorial, case.out,
+                                                                              case.full)}
+            unit5 = rows["E01-VU-005"]
+            self.assertEqual(unit5["derived_from"]["shot_id"], "E01-S03-02")
+            self.assertEqual(unit5["required_space_anchors"], ["LOC", "SUB-E01-S03-02"])
+            self.assertEqual(unit5["start_keyframe_fallback"]["missing_shot_id"], "E01-S03-03")
+            self.assertEqual(rows["E01-VU-006"]["derived_from"]["shot_id"], "E01-S03-06")
+            self.assertNotIn("start_keyframe_fallback", rows["E01-VU-006"])
+        src = (ROOT / "tools" / "compile_grouped_seedance_manifest.py").read_text(encoding="utf-8")
+        call = src[src.index("fallback_row = shot_by_id.get("):src.index("root=ROOT,", src.index("fallback_row = shot_by_id.get("))]
+        self.assertIn('anchor.get("required_start_space_anchors")', call)
+        self.assertIn('fallback_row.get("prompt_spec")', call)
+
     def test_fallback_runs_only_on_the_s6_rebuild(self):
         src = (TOOLS / "build_nalu_preproduction.py").read_text(encoding="utf-8")
         hook = src.index("resolve_start_keyframe_fallbacks(\n")

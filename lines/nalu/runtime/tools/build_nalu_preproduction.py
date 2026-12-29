@@ -2412,6 +2412,11 @@ def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str
         shot_id = next((k for k in keys if k in by_shot), "") or grouping_first.get(str(unit.get("unit_id")), "") \
             or (keys[0] if keys else "")
         first_shot = by_shot.get(str((unit.get("editorial_shot_ids") or [shot_id])[0])) or by_shot.get(shot_id)
+        # START_FRAME_RESOLVES_TO_ADMITTED_KEYFRAME_V1: a re-pointed start frame is judged as what it was drawn and
+        # admitted for -- its own shot's entry state, cast, props and space (the compile validates the same)
+        fallback_shot = str((unit.get("start_keyframe_fallback") or {}).get("fallback_shot_id") or "")
+        if fallback_shot in by_shot:
+            shot_id, first_shot = fallback_shot, by_shot[fallback_shot]
         if first_shot is None:
             first_shot = by_shot[sorted(by_shot)[0]]
         spec = first_shot["prompt_spec"]
@@ -2484,6 +2489,8 @@ def build_start_frame_contracts(anchor_plan: dict[str, Any], editorial: dict[str
                 "keyframe_source": spec.get("keyframe_source"),
                 "camera_start_framing": (unit.get("event_boundary_decision") or {}).get("boundary_class"),
             },
+            **({"start_keyframe_fallback": unit["start_keyframe_fallback"]}
+               if fallback_shot in by_shot else {}),
             "reference_path": reference_value or None,
             "reference_sha256": sha256_file(reference_path) if exists else None,
             "evidence_ref": expected_ref if receipt is not None else None,
