@@ -143,7 +143,9 @@ class AdmittedStartFrameFallbackTests(unittest.TestCase):
         call = src[hook:src.index("start_frame_overrides=start_frame_overrides)", hook)]
         # the CONTINUITY_V1 ledger's own-start set holds every new-event unit: excluding it disabled the fallback
         self.assertNotIn("exclude_units=set(own_start_units)", call)
-        self.assertIn("tail_rejected_units | as_submitted_own_units", call)
+        # nor the submitted-without-tail set: after the POST the re-entry rebuild lost VU-005/008's start frames
+        self.assertIn("exclude_units=set(tail_rejected_units)", call)
+        self.assertNotIn("as_submitted_own_units", call)
 
 
 if __name__ == "__main__":

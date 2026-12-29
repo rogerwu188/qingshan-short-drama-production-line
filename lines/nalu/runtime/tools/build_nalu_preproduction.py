@@ -2962,10 +2962,12 @@ def main() -> int:
             resolve_start_keyframe_fallbacks(
                 anchor_plan, editorial, keyframe_dir, admitted_keyframe_shas(out_dir),
                 full_grouping=_full or grouping_x,
-                # only units whose own keyframe S6 itself draws (tail rejected / submitted without the tail); the
-                # CONTINUITY_V1 ledger's own-start units open on S5 keyframes, which S6 never draws (.23 E01: the
-                # ledger listed every unit, so #739 re-pointed nothing)
-                exclude_units=set(tail_rejected_units | as_submitted_own_units),
+                # only units whose own keyframe S6 itself draws (tail rejected).  The CONTINUITY_V1 ledger's
+                # own-start units open on S5 keyframes, which S6 never draws (.23 E01: the ledger listed every unit,
+                # so #739 re-pointed nothing); a unit submitted without the tail opened on the image this same
+                # deterministic fallback chose (.23 E01: once VU-005/008 were submitted, #740 excluded them and the
+                # re-entry rebuild lost their start frames again -> ARE_START_FRAME_MEDIA_NOT_BOUND)
+                exclude_units=set(tail_rejected_units),
                 start_frame_overrides=start_frame_overrides)
         anchor_plan["video_unit_grouping_plan_sha256"] = sha256_file(plan_path_x)
         anchor_plan["keyframe_dir"] = str(keyframe_dir)
