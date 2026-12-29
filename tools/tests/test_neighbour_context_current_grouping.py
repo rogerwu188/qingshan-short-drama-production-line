@@ -48,8 +48,40 @@ class NeighbourContextTests(unittest.TestCase):
 
     def test_ready_units_rebuild_uses_the_matched_context(self):
         src = (TOOLS / "build_nalu_preproduction.py").read_text(encoding="utf-8")
-        self.assertIn("context_units_path=(write_neighbour_context_units(out_dir, prefix, full_plan_path)\n"
-                      "                                                 if args.ready_units else", src)
+        self.assertIn("planning_compile=_neighbour_planning_compile)", src)
+        call = src[src.index("context_units_path=(write_neighbour_context_units("):]
+        self.assertIn("if args.ready_units else", call[:400])
+
+    def test_missing_units_come_from_a_planning_compile_of_the_current_grouping(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            full = out / "E01_VIDEO_UNIT_GROUPING_PLAN_V1.json"
+            full.write_text(json.dumps({"units": [
+                {"unit_id": "E01-VU-006", "editorial_shot_ids": ["S03-06", "S03-07", "S03-08"]},
+                {"unit_id": "E01-VU-007", "editorial_shot_ids": ["S03-09", "S03-10", "S03-11"]}]}))
+            (out / "E01_GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.json").write_text(json.dumps({"units": [
+                _row("E01-VU-006", ["S03-05"], "old"), _row("E01-VU-007", ["S03-06"], "old")]}))
+            # a one-unit redo wave: the strict compile holds VU-007 only
+            (out / "E01_GROUPED_SEEDANCE_MANIFEST_V1.json").write_text(json.dumps({"units": [
+                _row("E01-VU-007", ["S03-09", "S03-10", "S03-11"], "strict")]}))
+            calls = []
+
+            def planning_compile(path):
+                calls.append(path)
+                path.write_text(json.dumps({"units": [_row("E01-VU-006", ["S03-06", "S03-07", "S03-08"], "plan"),
+                                                      _row("E01-VU-007", ["S03-09", "S03-10", "S03-11"], "plan")]}))
+                return True
+            path = bnp.write_neighbour_context_units(out, "E01_", full, planning_compile=planning_compile)
+            rows = {r["unit_id"]: r["ordered_prompt_specs"][0]["tag"] for r in json.loads(path.read_text())["units"]}
+            self.assertEqual(rows, {"E01-VU-006": "plan", "E01-VU-007": "strict"})
+            self.assertEqual(len(calls), 1)
+            # every unit covered: no compile
+            calls.clear()
+            (out / "E01_GROUPED_SEEDANCE_MANIFEST_V1.json").write_text(json.dumps({"units": [
+                _row("E01-VU-006", ["S03-06", "S03-07", "S03-08"], "strict"),
+                _row("E01-VU-007", ["S03-09", "S03-10", "S03-11"], "strict")]}))
+            bnp.write_neighbour_context_units(out, "E01_", full, planning_compile=planning_compile)
+            self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":

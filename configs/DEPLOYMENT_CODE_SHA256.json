@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2947,
+  "file_count": 2948,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -793,7 +793,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/build_nalu_preproduction.py",
-      "sha256": "3f56cd5c3671e5d0109641343fd2a1f8d68315f6892be6f0d18c51b97e6ba47a"
+      "sha256": "5ee9623bab5ebc4868f1b9ea880367a234ba259369a1bf7e6e05501eb5aff928"
     },
     {
       "path": "lines/nalu/runtime/tools/build_voice_cast.py",
@@ -9878,6 +9878,10 @@
     {
       "path": "tools/tests/test_native_audio_loudness_contract.py",
       "sha256": "816570c9848c70c772da94978fa48d262694cf618fe45066f035f2fa68e9acb2"
+    },
+    {
+      "path": "tools/tests/test_neighbour_context_current_grouping.py",
+      "sha256": "738190ce2a01166071511262e6a09ff25973b989809203bcbbcb9c4dcd8649d4"
     },
     {
       "path": "tools/tests/test_new_space_cut_transition_scope.py",
