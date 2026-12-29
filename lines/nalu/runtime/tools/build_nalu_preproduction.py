@@ -3163,7 +3163,7 @@ def main() -> int:
             return []
         return ["--fight-scope-grouping-plan", str(full_plan), "--fight-scope-anchor-plan", str(full_anchor)]
 
-    compile_attempt = run_cli(engine, [
+    compile_argv = [
         str(root / "tools" / "compile_grouped_seedance_manifest.py"),
         "--grouping-plan", str(plan_path), "--anchor-plan", str(compile_anchor_path),
         "--editorial-seedance-manifest", str(editorial_path),
@@ -3185,7 +3185,24 @@ def main() -> int:
         # A rolling wave is a slice of the episode: COMBAT_EXCHANGE_V1 adds a declared fight up over the
         # full grouping plan (planning-only compile), not over the few units in the wave (E15 2026-11-07).
         *_fight_scope_args(plan, out_dir, prefix),
-    ], root)
+    ]
+    compile_attempt = run_cli(engine, compile_argv, root)
+
+    def _neighbour_planning_compile(out_path: Path) -> bool:
+        # the same compiler, planning-only, over the FULL current grouping (free, no network): beat specs for every
+        # unit, for the read-only neighbours of a rolling wave (NEIGHBOUR_CONTEXT_MATCHES_CURRENT_GROUPING_V1)
+        full_anchor_x = out_dir / f"{prefix}VIDEO_UNIT_ANCHOR_PLAN_H3_COMPILE_V1.json"
+        if not full_anchor_x.is_file():
+            full_anchor_x = out_dir / f"{prefix}VIDEO_UNIT_ANCHOR_PLAN_V1.json"
+        argv = list(compile_argv)
+        swap = {"--grouping-plan": str(full_plan_path), "--anchor-plan": str(full_anchor_x), "--out": str(out_path)}
+        for flag, value in swap.items():
+            argv[argv.index(flag) + 1] = value
+        for flag in ("--final-prompt-dir", "--fight-scope-grouping-plan", "--fight-scope-anchor-plan"):
+            if flag in argv:
+                i = argv.index(flag)
+                del argv[i:i + 2]
+        return run_cli(engine, [*argv, "--planning-only"], root)["returncode"] == 0
     stage("4.4_compile_grouped_seedance_manifest",
           "PASS" if compile_attempt["returncode"] == 0 else "BLOCKED",
           blocking_check=last_error(compile_attempt), attempt=compile_attempt)
@@ -3202,7 +3219,9 @@ def main() -> int:
                              # Only used to give a read-only neighbour the beat specs the
                              # grouping plan does not carry; per-unit camera/scene are taken
                              # from the grouping plan itself.
-                             context_units_path=(write_neighbour_context_units(out_dir, prefix, full_plan_path)
+                             context_units_path=(write_neighbour_context_units(
+                                                     out_dir, prefix, full_plan_path,
+                                                     planning_compile=_neighbour_planning_compile)
                                                  if args.ready_units else
                                                  out_dir / f"{prefix}GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.json"))
         transaction["blocking_note"] = "prompt files compiled by stage 4.4 (strict) for every task in this manifest"
@@ -4758,7 +4777,8 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
 NEIGHBOUR_CONTEXT_POLICY = "NEIGHBOUR_CONTEXT_MATCHES_CURRENT_GROUPING_V1"
 
 
-def write_neighbour_context_units(out_dir: Path, prefix: str, full_plan_path: Path) -> Path:
+def write_neighbour_context_units(out_dir: Path, prefix: str, full_plan_path: Path,
+                                  planning_compile: Any = None) -> Path:
     """NEIGHBOUR_CONTEXT_MATCHES_CURRENT_GROUPING_V1 (fleet .23 E01, 2026-12-29): the paid submitter validates a
     rolling wave's boundaries against read-only neighbours whose beat specs come from this context file.  It used
     to be the S2 PLANNING manifest; after an engine update re-grouped S03 (10 -> 8 units) that file still held the
@@ -4772,7 +4792,30 @@ def write_neighbour_context_units(out_dir: Path, prefix: str, full_plan_path: Pa
                for u in full.get("units") or []}
     rows: dict[str, Any] = {}
     dropped: list[str] = []
-    for name in (f"{prefix}GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.json", f"{prefix}GROUPED_SEEDANCE_MANIFEST_V1.json"):
+    # a one-unit redo wave (.23 E01 Q2 redo of VU-007) leaves the strict compile with that unit alone and the S2
+    # planning rows are of the old grouping: the missing units then come from a planning-only compile of the FULL
+    # current grouping (``planning_compile(out_path) -> bool``, free)
+    private = out_dir / f"{prefix}GROUPED_SEEDANCE_NEIGHBOUR_PLANNING_V1.json"
+    names = [f"{prefix}GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.json", private.name,
+             f"{prefix}GROUPED_SEEDANCE_MANIFEST_V1.json"]
+
+    def _matched(name: str) -> set[str]:
+        try:
+            units = json.loads((out_dir / name).read_text(encoding="utf-8")).get("units") or []
+        except (OSError, ValueError):
+            return set()
+        return {str(r.get("unit_id")) for r in units
+                if [str(x) for x in r.get("editorial_shot_ids") or []] == current.get(str(r.get("unit_id")))}
+
+    covered = _matched(names[0]) | _matched(names[2])
+    if planning_compile is not None and set(current) - covered:
+        if private.is_file():
+            private.unlink()
+        try:
+            planning_compile(private)
+        except Exception:  # noqa: BLE001 -- the neighbours stay missing; the submitter stops on missing specs
+            pass
+    for name in names:
         path = out_dir / name
         if not path.is_file():
             continue
