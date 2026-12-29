@@ -3202,7 +3202,9 @@ def main() -> int:
                              # Only used to give a read-only neighbour the beat specs the
                              # grouping plan does not carry; per-unit camera/scene are taken
                              # from the grouping plan itself.
-                             context_units_path=(out_dir / f"{prefix}GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.json"))
+                             context_units_path=(write_neighbour_context_units(out_dir, prefix, full_plan_path)
+                                                 if args.ready_units else
+                                                 out_dir / f"{prefix}GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.json"))
         transaction["blocking_note"] = "prompt files compiled by stage 4.4 (strict) for every task in this manifest"
         if MODEL_CONTRACT["model"] == "MiniMax-H3":
             h3 = render_h3_final_prompts(transaction, out_dir=out_dir, root=root, episode=episode,
@@ -4752,6 +4754,45 @@ def finalize_video_tasks(transaction: dict[str, Any], compiled_units: dict[str, 
             scope["global_context_units"] = portable(Path(context_units_path), root)
             scope["global_context_units_sha256"] = sha256_file(Path(context_units_path))
         transaction["staged_generation_scope"] = scope
+
+NEIGHBOUR_CONTEXT_POLICY = "NEIGHBOUR_CONTEXT_MATCHES_CURRENT_GROUPING_V1"
+
+
+def write_neighbour_context_units(out_dir: Path, prefix: str, full_plan_path: Path) -> Path:
+    """NEIGHBOUR_CONTEXT_MATCHES_CURRENT_GROUPING_V1 (fleet .23 E01, 2026-12-29): the paid submitter validates a
+    rolling wave's boundaries against read-only neighbours whose beat specs come from this context file.  It used
+    to be the S2 PLANNING manifest; after an engine update re-grouped S03 (10 -> 8 units) that file still held the
+    old units, so re-submitting VU-006 alone checked its inbound transition against the OLD VU-005 (S03-02..04)
+    and failed "source space is not bound to predecessor terminal beat".  The context now holds, per unit of the
+    CURRENT full grouping, the strict compile's row (else the planning row) -- only when the row's
+    editorial_shot_ids equal the unit's current shots.  A neighbour with no matching row is left out, so the
+    submitter stops on missing specs instead of validating against another grouping."""
+    full = json.loads(Path(full_plan_path).read_text(encoding="utf-8"))
+    current = {str(u.get("unit_id")): [str(x) for x in u.get("editorial_shot_ids") or []]
+               for u in full.get("units") or []}
+    rows: dict[str, Any] = {}
+    dropped: list[str] = []
+    for name in (f"{prefix}GROUPED_SEEDANCE_MANIFEST_PLANNING_V1.json", f"{prefix}GROUPED_SEEDANCE_MANIFEST_V1.json"):
+        path = out_dir / name
+        if not path.is_file():
+            continue
+        try:
+            units = json.loads(path.read_text(encoding="utf-8")).get("units") or []
+        except (OSError, ValueError):
+            continue
+        for row in units:
+            uid = str(row.get("unit_id") or "")
+            if uid in current and [str(x) for x in row.get("editorial_shot_ids") or []] == current[uid]:
+                rows[uid] = row  # the strict compile (read last) wins
+            elif uid:
+                dropped.append(f"{name}:{uid}")
+    return write_json(out_dir / f"{prefix}GROUPED_SEEDANCE_NEIGHBOUR_CONTEXT_V1.json", {
+        "schema": "qingshan.neighbour_context_units.v1", "policy": NEIGHBOUR_CONTEXT_POLICY,
+        "full_grouping_plan_sha256": sha256_file(Path(full_plan_path)),
+        "units": [rows[uid] for uid in current if uid in rows],
+        "dropped_rows_from_other_groupings": sorted(set(dropped)),
+    })
+
 
 SCENE_CHUNK_START_NOTES = "scene_chunk_start_notes.json"
 
