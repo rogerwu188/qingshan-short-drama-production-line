@@ -1370,6 +1370,10 @@ def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None
                     cut = out
                     ad_fields = {"ad_seconds": float(adr.get("ad_seconds") or 0), "ad": {
                         "placements": adr.get("placements"), "warnings": (adr.get("warnings") or [])[:6]}}
+                    for k in ("mid", "end"):  # AD-STATS-1: each placement's spliced length (ad_mid / ad_end_seconds)
+                        s = (adr.get(k) or {}).get("seconds") if isinstance(adr.get(k), dict) else None
+                        if isinstance(s, (int, float)) and not isinstance(s, bool) and s > 0:
+                            ad_fields[f"ad_{k}_seconds"] = round(float(s), 2)
                     voice = {k: {f: (adr.get(k) or {}).get("voice", {}).get(f) for f in ("status", "reason", "seconds")}
                              for k in ("mid", "end") if (adr.get(k) or {}).get("voice")}
                     if voice:  # SD-AD-4: per placement VOICE_OVER / STATIC_FALLBACK (+ ad_line_too_long)
