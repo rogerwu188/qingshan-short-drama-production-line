@@ -299,6 +299,15 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual(row["sha256"], hashlib.sha256(b"story+ads").hexdigest())
         self.assertIn("ROAN 交付 E01", (self.runtime / "series" / "STATUS.md").read_text(encoding="utf-8"))
 
+    def test_row_carries_each_placements_seconds(self):
+        def renderer(cp, job, ep, cut):  # AD-STATS-1: mid and end lengths next to the total
+            return {"status": "APPLIED", "out": str(self.with_ads), "ad_seconds": 13.0, "placements": ["end", "mid"],
+                    "mid": {"at": 49.08, "seconds": 8.0}, "end": {"seconds": 5.0}}
+        with mock.patch.object(rj, "_duration", self.durations):
+            rj.deliver_tick(self.cp, uploader=self.up, repairer=False, ad_renderer=renderer)
+        row = rj.load_job(self.runtime)["deliveries"]["E01"]
+        self.assertEqual((row["ad_mid_seconds"], row["ad_end_seconds"]), (8.0, 5.0))
+
     def test_failed_ad_render_delivers_the_story_with_zero_ad_seconds(self):
         def renderer(cp, job, ep, cut):
             return {"status": "FAILED", "error": "RuntimeError:AD_NO_HOST_PHOTO"}

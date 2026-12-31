@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2948,
+  "file_count": 2949,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1437,7 +1437,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_job.py",
-      "sha256": "b1588261cadc4fc9581e41f03f048787d5d54e35178b6674e3bc1aa89ac9a6d6"
+      "sha256": "2fa4a305564d49a942ee4702f25c0701052554289059882617710326d9f9c27b"
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_voice.py",
@@ -10433,7 +10433,7 @@
     },
     {
       "path": "tools/tests/test_roan_ad.py",
-      "sha256": "51821f98afe2cd2b96395252fafd9389e037c85030d0e5ea601d8a9ef2f27b53"
+      "sha256": "8e6f4c58c4146c78ea78075e855dc2315685b9454f478db8d86a9b44be7cfa16"
     },
     {
       "path": "tools/tests/test_roan_end_cta.py",
@@ -10590,6 +10590,10 @@
     {
       "path": "tools/tests/test_s7_edit_invariants.py",
       "sha256": "1dbc31b1884b49809c0b698454bb883ad97f8ca958565c7906897b44977d2403"
+    },
+    {
+      "path": "tools/tests/test_s7_gate_order_any_key.py",
+      "sha256": "ced9ade230f546d97f6170f24fddd5e789eec8cf1cb36ed26bcf017819ca81bf"
     },
     {
       "path": "tools/tests/test_s7_reentry_keeps_order_bound_candidate.py",
