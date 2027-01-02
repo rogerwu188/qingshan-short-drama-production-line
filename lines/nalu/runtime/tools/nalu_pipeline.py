@@ -8109,6 +8109,30 @@ def find_q1_gate_order(ctx: Ctx, orders: list[dict[str, Any]], row: dict[str, An
                                      engine_root=ENGINE) if dets else None
         if order is not None:
             return order, key, dets
+    # Q1_ORDER_ANY_DETECTOR_WORDING_V1 (ROAN 声音的钥匙 E01 S5, 2027-01-02: 8 paid keyframe rounds, ~17 cr each;
+    # 豪门千金 12-25 pitfall 4): the recording agent names a still's failures in the reviewer's words
+    # ("E01-S02-01:PROP_MISSING", "E01-S01-01:CAST_IDENTITY_PRESENCE") instead of the engine's "<item>:<gate>" /
+    # "<item>:<CHAR-ID>" detector, so a default-terms order bound to the exact current sha never matched and S5
+    # redrew the still.  An order of the same gate that binds THIS still's exact sha and names at least one detector
+    # of this still is the same decision; every other check (issuer, active, receipt, gate, sha) stays exact.
+    # Per-gate orders only: one start-frame order (order_gate_id) must still name every failing Q1 gate itself.
+    if order_gate_id:
+        return None, str(row.get("item_id") or ""), list(detectors)
+    sha = str(row.get("asset_sha256") or "")
+    for key, _dets in q1_order_bindings(row, detectors):
+        written = sorted({str(d) for o in orders or [] if isinstance(o, dict)
+                          for d in ((o.get("decision") or {}).get("detectors") or [])
+                          if str(d).startswith(f"{key}:")
+                          # a named character is an engine-form detector: it admits that character only
+                          and not str(d)[len(key) + 1:].startswith("CHAR-")
+                          and _rga.normalize_gate_id((o.get("decision") or {}).get("gate_id"))
+                          == _rga.normalize_gate_id(order_gate_id or gate_id)})
+        for det in written:
+            order = _rga.find_acceptance(orders, episode=ctx.episode, gate_id=order_gate_id or gate_id, failing=[det],
+                                         media_sha256=sha, media_item_id=key, expected_issuer=issuer,
+                                         engine_root=ENGINE)
+            if order is not None:
+                return order, key, [det]
     return None, str(row.get("item_id") or ""), list(detectors)
 
 
