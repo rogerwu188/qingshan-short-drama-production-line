@@ -1402,6 +1402,11 @@ def deliver_tick(cp: Any, *, uploader: Callable | None = None, now: float | None
                 row.update(ad_fields, drama_seconds=drama_s)
                 if ad_fields["ad_seconds"] and isinstance(total, (int, float)) and isinstance(drama_s, (int, float)):
                     row["ad_seconds"] = round(max(0.0, total - drama_s), 2)
+            if not prev.get("url"):
+                # MEASURED_FIELDS_SURVIVE_UPLOAD_V1 (声音的钥匙 E01, 2027-01-02): a maintainer writes the measured fields
+                # (lead_face_score, lead_face_score_detail) into deliveries.<EP> while the cut is held; the first
+                # upload used to replace that row and drop them
+                row.update({k: v for k, v in prev.items() if k.startswith("lead_face_score") and k not in row})
             if red.get("episode") == ep:  # REDELIVERY_SCOPE_V1: the remake's version and measured fields (lead_face_score)
                 extras = red.get("extras") if isinstance(red.get("extras"), dict) else {}
                 row.update({k: v for k, v in extras.items() if k not in row}, version=red.get("version"))

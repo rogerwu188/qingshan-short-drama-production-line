@@ -439,6 +439,22 @@ class DeliveryTest(unittest.TestCase):
         rj.write_json(rj.job_path(self.runtime), job)
         self.assertIsNone(rj.deliver_tick(self.cp, uploader=self.up))                     # received: done
 
+    def test_measured_fields_written_while_held_survive_the_first_upload(self):
+        """MEASURED_FIELDS_SURVIVE_UPLOAD_V1: lead_face_score written into deliveries.E01 under hold_delivery is kept."""
+        job = rj.load_job(self.runtime)
+        job["hold_delivery"] = ["E01"]
+        job["deliveries"] = {"E01": {"lead_face_score": 0.41, "lead_face_score_detail": {"frames": 90}}}
+        rj.write_json(rj.job_path(self.runtime), job)
+        self.assertIsNone(rj.deliver_tick(self.cp, uploader=self.up))
+        job = rj.load_job(self.runtime)
+        job["hold_delivery"] = []
+        rj.write_json(rj.job_path(self.runtime), job)
+        self.assertEqual(rj.deliver_tick(self.cp, uploader=self.up)["episode"], "E01")
+        row = rj.load_job(self.runtime)["deliveries"]["E01"]
+        self.assertEqual((row["lead_face_score"], row["lead_face_score_detail"], row["sha256"]),
+                         (0.41, {"frames": 90}, sha(b"video-bytes")))
+        self.assertTrue(row["url"])
+
     def test_finished_job_redelivers_only_its_open_remake_with_extras(self):
         """REDELIVERY_SCOPE_V1: a STOPPED job uploads nothing; an OPEN redelivery uploads that episode once as the new
         version with its extras, then closes (job_da7519b5 E01 v2, 2026-12-25)."""

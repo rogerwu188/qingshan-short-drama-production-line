@@ -1441,7 +1441,7 @@
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_job.py",
-      "sha256": "2fa4a305564d49a942ee4702f25c0701052554289059882617710326d9f9c27b"
+      "sha256": "3efea8bc53862a0afd5fb6b2081c6e7f1c7e7c4826b53b28c3cfcc1ee7bbad22"
     },
     {
       "path": "skills/nalu-claude-code/scripts/roan_voice.py",
@@ -10457,7 +10457,7 @@
     },
     {
       "path": "tools/tests/test_roan_job.py",
-      "sha256": "adcfcfd268fad39e5b3a0d6d4673a2829ddbfc8b8c27ca81548e31a06054a3e3"
+      "sha256": "654cf9afcf05df63e7bf1269e65c08e2e094d1cae7de29af12cb668cb78a655b"
     },
     {
       "path": "tools/tests/test_roan_sell_drama.py",
