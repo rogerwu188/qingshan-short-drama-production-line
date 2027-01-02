@@ -77,6 +77,7 @@ from nalu_qa_common import (  # noqa: E402
 )
 
 import render_style as _render_style  # noqa: E402  per-series live_action | anime
+import cast_photo_look as _photo_look  # noqa: E402  CAST_PHOTO_OWNS_LOOK_V1 (2027-01-02)
 
 TOOL_ID = "vlm_review_protocol.v1"
 
@@ -1002,6 +1003,9 @@ def build_request(kind: str, episode: str, *, items_filter: list[str] | None = N
                                 [_media_row(p.plates / f"{row['asset_id']}-plate-v1.png", "IDENTITY_PLATE")]))
             if source is not None:
                 row["media"].append(_media_row(source, "OPERATOR_SOURCE_REFERENCE"))
+                if _photo_look.is_photo_path(source):
+                    # CAST_PHOTO_OWNS_LOOK_V1: hair / expression are judged against the real person's photo
+                    row["expectations"] = _photo_look.review_expectations(row.get("expectations") or {})
         if style == _render_style.ANIME:
             # anime cast distinctness (line owner 2026-11-19): the descriptive question compares each character with
             # the other characters' plates, so each character item also carries one plate per peer character

@@ -761,7 +761,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/bootstrap_identity_cards.py",
-      "sha256": "764d2dfdb7da66588d17459bf483e8c230f79be3782c43662e258aae8c43a2c5"
+      "sha256": "660dba2da2ce9b4648d7fd3b5a61e54ecaad89a72e3c641c40e6d9f274f624b0"
     },
     {
       "path": "lines/nalu/runtime/tools/bootstrap_runtime_root.py",
@@ -1009,7 +1009,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "e674aecd9bd3b42b640572e283bfc7a2a1284cdaf3226015e7b4f985c4ee349e"
+      "sha256": "6d7718d6de251c10f2d19a644d7eec8591cff933e0dbf2fb37fe2f273f189c54"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -1265,7 +1265,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/vlm_review_protocol.py",
-      "sha256": "553374eae380e156749c30f2e74f8249a6f321a06d6a38bbb1126a0c645eff1a"
+      "sha256": "fd6c727d564b077828aee0b10476f57c423e6a8d22caae9ad63e8502f87aa832"
     },
     {
       "path": "lines/nalu/runtime/tools/vocal_texture.py",
