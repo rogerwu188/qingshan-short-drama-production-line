@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2951,
+  "file_count": 2953,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -1013,7 +1013,7 @@
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_pipeline.py",
-      "sha256": "6d7718d6de251c10f2d19a644d7eec8591cff933e0dbf2fb37fe2f273f189c54"
+      "sha256": "c2a1c3b3e55b43a2281b0a3fa0f14caaf26639a6e6183c0a27d4ac0761d91fbb"
     },
     {
       "path": "lines/nalu/runtime/tools/nalu_policy_profile.py",
@@ -9920,6 +9920,10 @@
       "sha256": "03f7323810bac0bda7f3649cd63b4a539717f9025a06fea4de6838303c3f42cf"
     },
     {
+      "path": "tools/tests/test_official_clause_sentence_case.py",
+      "sha256": "b6ba84a37bbefcb5be7f9f928412b7a7a06163945e9eaee2804c704b7f1c81af"
+    },
+    {
       "path": "tools/tests/test_offscreen_speaker_object_insert.py",
       "sha256": "b7074df49873a75b50c553b79536a44b9d6b740236490df93f172d4d3c2f7271"
     },
@@ -10242,6 +10246,10 @@
     {
       "path": "tools/tests/test_q1_no_character_insert_detector.py",
       "sha256": "2e0367218aefac9a6b7e5fc627d8c4f6bc65860a7b8a56a5be3e09a7d8ac3690"
+    },
+    {
+      "path": "tools/tests/test_q1_order_any_detector_wording.py",
+      "sha256": "81c71f93938703eb2a8a606ea8702270d7f77fad8640adbe364f1233dfb382fc"
     },
     {
       "path": "tools/tests/test_q1_stale_unit_binding.py",
