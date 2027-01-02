@@ -5669,7 +5669,7 @@
     },
     {
       "path": "tools/h3_director_prompt_v2.py",
-      "sha256": "d61d04e4776c086261920f572e71af5c20ed39232dc0d6b65e2577b13c60fe44"
+      "sha256": "d17a289c85c33bf3b52370d73475495e372f7da2edc466bd7dc58fe19cbb6163"
     },
     {
       "path": "tools/h3_english_contract_io.py",

@@ -437,14 +437,30 @@ def _id_label(entity_id: str) -> str:
 
 def subject_label(unit: dict[str, Any], plan: dict[str, Any], entity_id: str, fallback: Any = "") -> str:
     labels = v1._entity_labels(unit, plan)
-    if labels.get(entity_id):
+    if labels.get(entity_id) and not INTERNAL_ID.search(labels[entity_id]):
         return labels[entity_id]
     row = _catalog(unit).get(entity_id) or {}
     for value in (row.get("english_name"), *(row.get("aliases") or []), row.get("canonical_name"), fallback):
         label = _en(value, 80)
-        if label:
+        if label and not INTERNAL_ID.search(label):  # SUBJECT_ANSWER_NO_IDS_V1: an id is never a display name
             return label
     return _id_label(entity_id) or entity_id
+
+
+_CHAR_ID = re.compile(r"\b(?:CHAR|PROP)-[A-Z0-9][A-Z0-9_-]*")
+
+
+def subject_answer_text(value: Any, label_by_id: dict[str, str], limit: int = 400) -> str:
+    """SUBJECT_ANSWER_NO_IDS_V1 (ROAN 声音的钥匙 on 0205, E01-VU-001, 2027-01-02): the English contract's
+    ``director_v2.subjects`` look / appearance / wardrobe answers may name another cast member by its internal id
+    ("same coat as CHAR-NILA"); the renderer copied them verbatim and its own self-check stopped S5 on
+    INTERNAL_ID_IN_PROMPT.  A character / prop id becomes that subject's display name; any other id goes through
+    ``scrub``.  Text without ids is returned exactly as ``_en`` gives it."""
+    text = _en(value, limit)
+    if not text or not INTERNAL_ID.search(text):
+        return text
+    text = _CHAR_ID.sub(lambda m: label_by_id.get(m.group(0)) or _id_label(m.group(0)) or "", text)
+    return scrub(text) if INTERNAL_ID.search(text) else text
 
 
 def subject_sources(unit: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1233,12 +1249,14 @@ def render_director_v2(unit: dict[str, Any], plan: dict[str, Any], contract: dic
             gait = {"biped": "moves upright on two legs", "quadruped": "moves on four legs",
                     "slithering": "has no legs and slithers along the ground", "flying": "flies on its wings"}.get(
                 str(card.get("locomotion") or "").strip().lower(), "")
-            look = _en(answer.get("look")) or _en(s.get("look"))
+            look = subject_answer_text(answer.get("look"), label_by_id) or subject_answer_text(s.get("look"), label_by_id)
             return "; ".join(v for v in ("a living non-human subject, not a prop", look, gait) if v)
         # stamped: wardrobe only, the reference image owns the face, skin and look (line owner 2026-11-25,
         # "AI face"); unstamped units keep appearance + wardrobe byte-identically
-        appearance = "" if stamped else (_en(answer.get("appearance")) or _en(s.get("appearance")))
-        wardrobe = _en(answer.get("wardrobe")) or _en(s.get("wardrobe"))
+        appearance = "" if stamped else (subject_answer_text(answer.get("appearance"), label_by_id)
+                                         or subject_answer_text(s.get("appearance"), label_by_id))
+        wardrobe = (subject_answer_text(answer.get("wardrobe"), label_by_id)
+                    or subject_answer_text(s.get("wardrobe"), label_by_id))
         if wardrobe and appearance and wardrobe.lower() in appearance.lower():
             wardrobe = ""
         return " ".join(_sentence(v) for v in (appearance, wardrobe) if v).rstrip(".")
