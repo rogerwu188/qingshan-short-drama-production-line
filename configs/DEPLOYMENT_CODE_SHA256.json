@@ -1,7 +1,7 @@
 {
   "schema": "qingshan.deployment_code_integrity.v1",
   "scope": "PUBLIC_REUSABLE_ENGINE_NOT_PRIVATE_RUNTIME",
-  "file_count": 2949,
+  "file_count": 2951,
   "files": [
     {
       "path": "agent_factory/AGENTS.md",
@@ -810,6 +810,10 @@
     {
       "path": "lines/nalu/runtime/tools/camera_move_lint.py",
       "sha256": "09ce93f88d91d2d7e7a379d8974e6210cd1c8d6830ec99536a7693d1ab64e471"
+    },
+    {
+      "path": "lines/nalu/runtime/tools/cast_photo_look.py",
+      "sha256": "56e002f029323993d034a3908e0308b16b052d2d8fadaac0754b9acefc1dd991"
     },
     {
       "path": "lines/nalu/runtime/tools/character_distinctness.py",
@@ -5665,7 +5669,7 @@
     },
     {
       "path": "tools/h3_director_prompt_v2.py",
-      "sha256": "f0aaec5ce4597ec3719f7c78ab7962028c7f2a175fd9ecdbf79e5c401ef58f40"
+      "sha256": "d61d04e4776c086261920f572e71af5c20ed39232dc0d6b65e2577b13c60fe44"
     },
     {
       "path": "tools/h3_english_contract_io.py",
@@ -8078,6 +8082,10 @@
     {
       "path": "tools/tests/test_cartoon_prompt_semantics.py",
       "sha256": "412f517344d98f32b21a18af97e64b44141d754f7660bff3a18dc1284e22f576"
+    },
+    {
+      "path": "tools/tests/test_cast_photo_owns_look.py",
+      "sha256": "2acfc76d1168f2bde0c74f4d3c02bad1ed9ed5a050ca521137079c5cbc856e19"
     },
     {
       "path": "tools/tests/test_cc_state_semantics_fix.py",

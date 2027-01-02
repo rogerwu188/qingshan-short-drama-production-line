@@ -1899,7 +1899,9 @@ def director_v2_self_check(text: str, unit: dict[str, Any], plan: dict[str, Any]
                         else f"{window}: {label}'s face stays out of frame")
             if official:  # OFFICIAL_REF_V1 states the clause inside [Shot 1] prose, without the window prefix
                 expected = expected.split(": ", 1)[1]
-            if expected not in text:
+            # OFFICIAL_CLAUSE_SENTENCE_CASE_V1 (ROAN 声音的钥匙 E01-VU-006, 2027-01-02): the official prose opens the
+            # sentence with a capital, so a lower-case label ("the lead") reads "The lead is seen from behind ..."
+            if expected not in text and not (official and expected[:1].upper() + expected[1:] in text):
                 findings.append(f"PARTIAL_CLAUSE_MISSING:BEAT.{index + 1}:{label}")
     findings.extend(locked_camera_conflicts(text))
     outside = re.sub(r"<d>\[[A-Za-z]+\].*?</d>", "", text, flags=re.S)
