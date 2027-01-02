@@ -56,6 +56,7 @@ import episode_previs as _previs  # plan §4: zero-credit previs, run before eve
 import unit_timing_map as _timing  # plan §6: beat/shot/request/returned/cut durations, recorded separately
 import voice_over_narration as _vo  # V.O. narration: S4 synthesis, S7 placement/mix
 import lang_profile as _lang  # zh/en/ja/ko dialogue-language profile (2026-11-18)
+import cast_photo_look as _photo_look  # CAST_PHOTO_OWNS_LOOK_V1: a ROAN cast photo owns hair / expression (2027-01-02)
 
 import argparse
 import copy
@@ -4728,6 +4729,16 @@ def s3_identity_redo_revisions(ctx: Any, locked: dict[str, Any] | None = None) -
                 out["rows"][sid] = "REDO_CAP_REACHED"
                 continue
             corrections = _rev.review_corrections(item, _rev.IDENTITY_RULES_ZH)
+            if _photo_look.photo_source_for(sid, (getattr(ctx.p, "scope", None) or {}).get("character_sources")
+                                          or CHARACTER_SOURCES):
+                # CAST_PHOTO_OWNS_LOOK_V1: the real person's photo owns hair / expression -- a finding about them (or
+                # about the customer photo itself) must not pull the redo away from the photo
+                corrections = _photo_look.photo_corrections(corrections)
+                if not corrections:
+                    _rev.write_record(record, sid, {"status": "PHOTO_OWNED_FINDINGS_ONLY", "review_sha256": review_sha,
+                                                    "at": now()})
+                    out["rows"][sid] = "PHOTO_OWNED_FINDINGS_ONLY"
+                    continue
             base = plan_rows.get(sid) or {}
             old_path = Path(str(base.get("prompt_file") or ""))
             old_text = old_path.read_text(encoding="utf-8") if base.get("prompt_file") and old_path.is_file() else ""

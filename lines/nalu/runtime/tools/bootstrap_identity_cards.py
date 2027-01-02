@@ -78,6 +78,7 @@ from tools.visual_culture_contract import authored_world_prompt_block, is_author
 import render_style as _render_style  # noqa: E402  (runtime tools dir: per-series live_action | anime)
 import character_distinctness as _distinct  # noqa: E402  (cross-character face distinctness, 2026-11-19)
 from tools import redo_prompt_revision as _redo_rev  # noqa: E402  (a quality redo changes the prompt, 2026-12-06)
+import cast_photo_look as _photo_look  # noqa: E402  CAST_PHOTO_OWNS_LOOK_V1 (2027-01-02)
 import identity_sheen as _sheen  # noqa: E402  (IDENTITY_MATTE_V1: identity images are never oily, 2026-12-13)
 
 #: 2026-10-16 (miniPC 《画皮》 E01 CODE_BLOCKER): every identity plate got the qingshan Northern-Song
@@ -835,6 +836,8 @@ def view_prompt_text(base_prompt: str, view: str, *, reference_clause: str) -> s
         text = text.replace("正面中性表情、无动作、直立、目视镜头",
                             {"FRONT_NEUTRAL_HEADSHOT": "正面中性表情头像、目视镜头",
                              "THREE_QUARTER_BUST": "四分之三侧身半身像、中性表情"}[view])
+    if reference_clause in (SOURCE_FACE_CLAUSE_PHOTO, SAME_IDENTITY_PLUS_SOURCE_CLAUSE_PHOTO):
+        text = _photo_look.photo_view_text(text)  # CAST_PHOTO_OWNS_LOOK_V1: the view composition's 中性表情 too
     marker = "【视觉文化档案】"
     if marker in text:
         text = text.replace(marker, reference_clause + "\n\n" + marker, 1)
@@ -971,6 +974,10 @@ def build_plan(
             base_text = _redo_rev.revise(base_text, redo.get("corrections") or [], head=_redo_rev.HEAD_ZH)["text"]
             base_prompt = ensure_prompt_file(prompt_dir / f"{episode}-{subject_id}{regen_suffix}.txt", base_text)
             redo_dual = bool(redo.get("dual_reference"))
+        if is_photo_source(sources):
+            # CAST_PHOTO_OWNS_LOOK_V1: the real person's photo owns hair and expression (cast_photo_look.py); the
+            # derived prompt files are written only when absent, so cards already drawn keep their fingerprint
+            base_text = _photo_look.photo_card_text(base_text)
         views = list(subject.get("card_deliverables") or [BASE_VIEW])
         if BASE_VIEW not in views:
             views.insert(0, BASE_VIEW)
